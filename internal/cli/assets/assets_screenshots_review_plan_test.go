@@ -13,6 +13,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -20,23 +21,25 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	reviewshots "github.com/rudrankriyam/App-Store-Connect-CLI/internal/screenshots"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/uploadlock"
 )
 
-func TestExecuteScreenshotReviewPlanApplyUsesConcurrentUploads(t *testing.T) {
+func TestExecuteScreenshotReviewPlanApplyUploadsASetConcurrently(t *testing.T) {
 	setupAssetsPlanAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	t.Setenv("ASC_APP_ID", "")
+	t.Cleanup(uploadlock.SetDirForTest(t.TempDir()))
 
 	outputDir := t.TempDir()
 	file1 := writeAssetsTestPNGWithSize(t, outputDir, "01-home.png", 1242, 2688)
 	file2 := writeAssetsTestPNGWithSize(t, outputDir, "02-details.png", 1242, 2688)
-
-	manifestPath := filepath.Join(outputDir, defaultReviewManifestFile)
-	writeAssetsReviewManifest(t, manifestPath, reviewshots.ReviewManifest{
+	writeAssetsReviewManifest(t, filepath.Join(outputDir, defaultReviewManifestFile), reviewshots.ReviewManifest{
 		GeneratedAt: "2026-03-16T00:00:00Z",
 		FramedDir:   outputDir,
 		OutputDir:   outputDir,
@@ -49,14 +52,8 @@ func TestExecuteScreenshotReviewPlanApplyUsesConcurrentUploads(t *testing.T) {
 		t.Fatalf("SaveApprovals() error: %v", err)
 	}
 
-	var seq atomic.Int32
-	var inFlight atomic.Int32
-	var maxInFlight atomic.Int32
-	bothArrived := make(chan struct{})
-	var closeOnce sync.Once
-	var checksums sync.Map
-
 	origTransport := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = origTransport })
 	http.DefaultTransport = assetsUploadRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-123":
@@ -65,86 +62,48 @@ func TestExecuteScreenshotReviewPlanApplyUsesConcurrentUploads(t *testing.T) {
 			return assetsJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-en","attributes":{"locale":"en-US"}}],"links":{}}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/loc-en/appScreenshotSets":
 			return assetsJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`)
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
+		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/appScreenshotSets/set-1/"):
 			return assetsJSONResponse(http.StatusOK, `{"data":[],"links":{}}`)
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots":
-			return assetsJSONResponse(http.StatusOK, `{"data":[],"links":{}}`)
-		case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshots":
-			n := seq.Add(1)
-			id := "shot-" + string(rune('0'+n))
-			var body struct {
-				Data struct {
-					Attributes struct {
-						FileName string `json:"fileName"`
-						FileSize int64  `json:"fileSize"`
-					} `json:"attributes"`
-				} `json:"data"`
-			}
-			_ = json.NewDecoder(req.Body).Decode(&body)
-			size := body.Data.Attributes.FileSize
-			name := body.Data.Attributes.FileName
-			return assetsJSONResponse(http.StatusCreated, `{"data":{"type":"appScreenshots","id":"`+id+`","attributes":{"fileName":"`+name+`","fileSize":`+jsonInt(size)+`,"uploadOperations":[{"method":"PUT","url":"https://upload.example.test/`+id+`","length":`+jsonInt(size)+`,"offset":0}]}}}`)
-		case req.Method == http.MethodPut && req.URL.Host == "upload.example.test":
-			cur := inFlight.Add(1)
-			for {
-				prev := maxInFlight.Load()
-				if cur <= prev || maxInFlight.CompareAndSwap(prev, cur) {
-					break
-				}
-			}
-			if cur >= 2 {
-				closeOnce.Do(func() { close(bothArrived) })
-			} else {
-				select {
-				case <-bothArrived:
-				case <-time.After(150 * time.Millisecond):
-				}
-			}
-			inFlight.Add(-1)
-			return assetsJSONResponse(http.StatusOK, `{}`)
-		case req.Method == http.MethodPatch && strings.HasPrefix(req.URL.Path, "/v1/appScreenshots/"):
-			id := strings.TrimPrefix(req.URL.Path, "/v1/appScreenshots/")
-			var patch struct {
-				Data struct {
-					Attributes struct {
-						SourceFileChecksum string `json:"sourceFileChecksum"`
-					} `json:"attributes"`
-				} `json:"data"`
-			}
-			_ = json.NewDecoder(req.Body).Decode(&patch)
-			checksums.Store(id, patch.Data.Attributes.SourceFileChecksum)
-			return assetsJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"`+id+`","attributes":{"uploaded":true,"sourceFileChecksum":"`+patch.Data.Attributes.SourceFileChecksum+`","assetDeliveryState":{"state":"COMPLETE"}}}}`)
-		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/appScreenshots/"):
-			id := strings.TrimPrefix(req.URL.Path, "/v1/appScreenshots/")
-			sum, _ := checksums.Load(id)
-			sumStr, _ := sum.(string)
-			return assetsJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"`+id+`","attributes":{"uploaded":true,"sourceFileChecksum":"`+sumStr+`","assetDeliveryState":{"state":"COMPLETE"}}}}`)
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
 			return assetsJSONResponse(http.StatusNoContent, ``)
 		default:
-			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
-			return nil, nil
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+			return assetsJSONResponse(http.StatusNotFound, `{}`)
 		}
 	})
-	t.Cleanup(func() { http.DefaultTransport = origTransport })
 
-	if _, err := executeScreenshotReviewPlan(context.Background(), newAssetsClientTestDeps(shared.GetASCClient), screenshotReviewPlanOptions{
-		AppID:           "123456789",
-		VersionID:       "version-123",
-		ReviewOutputDir: outputDir,
-		Apply:           true,
-		Confirm:         true,
-	}); err != nil {
+	previous := uploadOneScreenshot
+	t.Cleanup(func() { uploadOneScreenshot = previous })
+	var inFlight, maxInFlight atomic.Int32
+	uploadOneScreenshot = func(_ context.Context, _ io.Writer, _ *asc.Client, _, filePath, _ string, _ openedScreenshotFiles) (asc.AssetUploadResultItem, screenshotPendingAsset, error) {
+		current := inFlight.Add(1)
+		for {
+			seen := maxInFlight.Load()
+			if current <= seen || maxInFlight.CompareAndSwap(seen, current) {
+				break
+			}
+		}
+		time.Sleep(time.Millisecond)
+		inFlight.Add(-1)
+		return asc.AssetUploadResultItem{AssetID: filepath.Base(filePath), FileName: filepath.Base(filePath)}, screenshotPendingAsset{}, nil
+	}
+
+	var err error
+	synctest.Test(t, func(*testing.T) {
+		_, err = executeScreenshotReviewPlan(context.Background(), newAssetsClientTestDeps(shared.GetASCClient), screenshotReviewPlanOptions{
+			AppID:           "123456789",
+			VersionID:       "version-123",
+			ReviewOutputDir: outputDir,
+			Apply:           true,
+			Confirm:         true,
+		})
+	})
+	if err != nil {
 		t.Fatalf("executeScreenshotReviewPlan(apply) error = %v", err)
 	}
-	if got := maxInFlight.Load(); got < 2 {
-		t.Fatalf("max concurrent screenshot PUTs = %d, want >= 2", got)
+	if got := maxInFlight.Load(); got != 2 {
+		t.Fatalf("max concurrent screenshot uploads in one set = %d, want 2", got)
 	}
-}
-
-func jsonInt(v int64) string {
-	b, _ := json.Marshal(v)
-	return string(b)
 }
 
 func TestExecuteScreenshotReviewPlanPlanModeReturnsBeforeUploadWhenBlockingIssuesExist(t *testing.T) {
