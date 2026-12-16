@@ -166,7 +166,7 @@ func (c *Client) exchangeTokenOnce(ctx context.Context, privateKey *ecdsa.Privat
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		tokenErr := fmt.Errorf("token request failed: %w", err)
-		if ctx.Err() == nil {
+		if ctx.Err() == nil && asc.IsTransientTransportError(err) {
 			return tokenCache{}, &asc.RetryableError{Err: tokenErr}
 		}
 		return tokenCache{}, tokenErr
@@ -176,7 +176,7 @@ func (c *Client) exchangeTokenOnce(ctx context.Context, privateKey *ecdsa.Privat
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		readErr := fmt.Errorf("read token response: %w", err)
-		if ctx.Err() == nil {
+		if ctx.Err() == nil && asc.IsTransientTransportError(err) {
 			return tokenCache{}, &asc.RetryableError{Err: readErr}
 		}
 		return tokenCache{}, readErr

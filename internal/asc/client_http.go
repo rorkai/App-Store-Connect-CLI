@@ -562,6 +562,12 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 	return data, nil
 }
 
+// IsTransientTransportError reports whether a transport failure is worth
+// retrying, such as a reset connection or a network timeout.
+func IsTransientTransportError(err error) bool {
+	return isTransientTransportError(err)
+}
+
 func isTransientTransportError(err error) bool {
 	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false
