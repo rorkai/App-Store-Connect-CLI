@@ -48,7 +48,7 @@ func newReviewHistoryCommand(d *shared.Deps) *ffcli.Command {
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
 	platform := fs.String("platform", "", "Filter by platform: IOS, MAC_OS, TV_OS, VISION_OS (comma-separated)")
 	state := fs.String("state", "", "Filter by state (comma-separated)")
-	version := fs.String("version", "", "Filter by version string (e.g. 1.2.0); reads every page")
+	version := fs.String("version", "", "Filter by version string (e.g. 1.2.0); reads every page, so --limit cannot be combined with it")
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
 	output := d.BindOutputFlags(fs)
