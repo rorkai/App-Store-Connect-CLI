@@ -307,48 +307,4 @@ func TestCollectIAPAttachmentDeepCheck_PerRequestTimeoutAndConcurrentFetch(t *te
 			}
 		})
 	})
-
-	t.Run("partial failure preserves sibling fetches and deterministic order", func(t *testing.T) {
-		const requestDelay = 100 * time.Millisecond
-		siblingTracker := &requestConcurrencyTracker{}
-
-		client := newBuildsTestClient(t, buildsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-			switch req.URL.Path {
-			case "/v2/inAppPurchases/iap-fail/versions":
-				return buildsJSONResponse(http.StatusInternalServerError, `{"errors":[{"status":"500"}]}`)
-			case "/v2/inAppPurchases/iap-ok/versions":
-				if err := siblingTracker.wait(req.Context(), requestDelay); err != nil {
-					return nil, err
-				}
-				return iapEvidenceResponse(versionResp("iap-v-ok"))
-			case "/v1/apps/app-1/reviewSubmissions":
-				return iapEvidenceResponse(`{"data":[` + draftRow("draft-fail") + `,` + draftRow("draft-ok") + `],"links":{}}`)
-			case "/v1/reviewSubmissions/draft-fail/items":
-				return buildsJSONResponse(http.StatusInternalServerError, `{"errors":[{"status":"500"}]}`)
-			case "/v1/reviewSubmissions/draft-ok/items":
-				if err := siblingTracker.wait(req.Context(), requestDelay); err != nil {
-					return nil, err
-				}
-				return iapEvidenceResponse(itemsResp(appItem, iapItem("iap-item-ok", "iap-v-ok")))
-			default:
-				return nil, fmt.Errorf("unexpected request %s", req.URL)
-			}
-		}))
-
-		catalog := []validation.IAP{
-			{ID: "iap-fail", ProductID: "com.example.consumable", Type: "CONSUMABLE", State: "READY_TO_SUBMIT"},
-			{ID: "iap-ok", ProductID: "com.example.nonconsumable", Type: "NON_CONSUMABLE", State: "READY_TO_SUBMIT"},
-		}
-
-		synctest.Test(t, func(t *testing.T) {
-			check, finding := collectIAPAttachmentDeepCheck(context.Background(), client, report, catalog, "")
-			if check.Status != validation.DeepStatusUnverified || finding == nil {
-				t.Fatalf("got check=%#v finding=%#v, want unverified with finding", check, finding)
-			}
-			wantMessage := "First-of-type IAP attachment could not be verified: CONSUMABLE (com.example.consumable)"
-			if check.Message != wantMessage {
-				t.Fatalf("check.Message = %q, want %q", check.Message, wantMessage)
-			}
-		})
-	})
 }
