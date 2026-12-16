@@ -169,8 +169,7 @@ Examples:
 					} else if len(includeValues) == 0 {
 						flagName = "--info-id"
 					}
-					fmt.Fprintf(d.IO.ErrOut, "Error: %s cannot be used with version localization flags\n", flagName)
-					return flag.ErrHelp
+					return shared.WithDiagnostic(d.UsageErrorf("%s cannot be used with version localization flags", flagName), shared.DiagnosticConflictingInput, flagName)
 				}
 			}
 
