@@ -1341,7 +1341,13 @@ func uploadBuildArtifactAndWaitForID(ctx context.Context, d *shared.Deps, client
 	}
 
 	fmt.Fprintf(d.IO.ErrOut, "Uploading %s (%d bytes) to App Store Connect...\n", fileInfo.Name(), fileInfo.Size())
-	uploadCtx, uploadCancel := contextWithPublishUploadTimeout(ctx, d, uploadTimeout, overrideUploadTimeout)
+	var uploadCtx context.Context
+	var uploadCancel context.CancelFunc
+	if overrideUploadTimeout {
+		uploadCtx, uploadCancel = shared.ContextWithTimeoutDuration(ctx, uploadTimeout)
+	} else {
+		uploadCtx, uploadCancel = d.MediaUploadTimeout(ctx, fileInfo.Size())
+	}
 	err = asc.ExecuteUploadOperationsFromFile(uploadCtx, artifactFile, fileResp.Data.Attributes.UploadOperations)
 	uploadCancel()
 	if err != nil {
