@@ -136,7 +136,15 @@ Examples:
 			if err != nil {
 				err = fmt.Errorf("finance reports: %w", err)
 				if asc.IsNotFound(err) {
-					return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: financeReportNotFoundHint}, financeReportNotFoundHint)
+					parameter := ""
+					if regionCode == "ZZ" || regionCode == "Z1" {
+						parameter = "--date"
+					}
+					return shared.WithDiagnostic(
+						shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: financeReportNotFoundHint}, financeReportNotFoundHint),
+						shared.DiagnosticResourceNotFound,
+						parameter,
+					)
 				}
 				return err
 			}

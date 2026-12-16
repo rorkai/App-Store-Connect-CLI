@@ -12,6 +12,7 @@ import (
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestFinanceReportsValidationErrors(t *testing.T) {
@@ -128,10 +129,11 @@ func TestFinanceRegionsCommandOutputsJSON(t *testing.T) {
 func TestFinanceReportsNotFoundExplainsReportAvailability(t *testing.T) {
 	const detail = "The requested report was not found."
 	reg := asctest.NewRegistry(t)
-	for range 2 {
-		reg.Register(asctest.GET("/v1/financeReports", "filter[vendorNumber]=12345678", "filter[reportType]=FINANCIAL", "filter[regionCode]=US", "filter[reportDate]=2999-12"),
-			asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"`+detail+`"}]}`))
+	notFound := asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"`+detail+`"}]}`)
+	for range 3 {
+		reg.Register(asctest.GET("/v1/financeReports", "filter[vendorNumber]=12345678", "filter[reportType]=FINANCIAL", "filter[regionCode]=US", "filter[reportDate]=2999-12"), notFound)
 	}
+	reg.Register(asctest.GET("/v1/financeReports", "filter[vendorNumber]=12345678", "filter[reportType]=FINANCIAL", "filter[regionCode]=ZZ", "filter[reportDate]=2999-12"), notFound)
 
 	outputPath := filepath.Join(t.TempDir(), "finance.tsv.gz")
 
@@ -156,4 +158,11 @@ func TestFinanceReportsNotFoundExplainsReportAvailability(t *testing.T) {
 	}
 	checkStateRecoveryHint(t, stderr, rootcmd.ExitNotFound, http.StatusNotFound,
 		[]string{"first Friday", "asc finance regions", "--vendor"}, []string{detail, "12345678", outputPath})
+
+	for _, tc := range []struct{ region, parameter string }{{"US", ""}, {"ZZ", "--date"}} {
+		_, _, runErr := runRootWithDeps(t, stubClient(t, reg), "finance", "reports", "--vendor", "12345678", "--report-type", "FINANCIAL", "--region", tc.region, "--date", "2999-12", "--output", outputPath)
+		if diag, ok := shared.DiagnosticFromError(runErr); !ok || diag.Code != shared.DiagnosticResourceNotFound || diag.Parameter != tc.parameter {
+			t.Fatalf("region %s: diagnostic = %+v (ok=%v), want resource_not_found on %q", tc.region, diag, ok, tc.parameter)
+		}
+	}
 }
