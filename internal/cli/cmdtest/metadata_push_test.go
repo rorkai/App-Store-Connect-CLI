@@ -1541,68 +1541,80 @@ func TestMetadataPushDryRunUsesExplicitAppInfoOverride(t *testing.T) {
 }
 
 func TestMetadataPushDryRunAutoResolvesAppInfoByVersionState(t *testing.T) {
-	setupAuth(t)
-	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
-	t.Setenv("ASC_APP_ID", "")
-
-	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "app-info"), 0o755); err != nil {
-		t.Fatalf("mkdir app-info: %v", err)
+	tests := []struct {
+		name         string
+		appInfoState string
+		wantStderr   string
+	}{
+		{name: "state match", appInfoState: "PREPARE_FOR_SUBMISSION"},
+		{name: "sole non-live fallback", appInfoState: "WAITING_FOR_REVIEW", wantStderr: "Multiple app infos found for app 123456789, auto-selected appinfo-target (WAITING_FOR_REVIEW).\n"},
 	}
-	if err := os.WriteFile(filepath.Join(dir, "app-info", "en-US.json"), []byte(`{"name":"App Name"}`), 0o644); err != nil {
-		t.Fatalf("write app-info file: %v", err)
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			t.Setenv("ASC_APP_ID", "")
 
-	reg := asctest.NewRegistry(t)
-	reg.Install()
-	reg.Register(asctest.GET("/v1/apps/123456789/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.3", "limit=10"),
-		asctest.JSON(http.StatusOK, `{
-				"data":[
-					{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}}
-				],
-				"links":{"next":""}
-			}`))
-	reg.Register(asctest.GET("/v1/apps/123456789/appInfos"),
-		asctest.JSON(http.StatusOK, `{
-				"data":[
-					{"type":"appInfos","id":"appinfo-ready","attributes":{"state":"READY_FOR_DISTRIBUTION"}},
-					{"type":"appInfos","id":"appinfo-target","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}
-				]
-			}`))
-	reg.Register(asctest.GET("/v1/appInfos/appinfo-target/appInfoLocalizations", "limit=200"),
-		asctest.JSON(http.StatusOK, `{"data":[],"links":{"next":""}}`))
+			dir := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(dir, "app-info"), 0o755); err != nil {
+				t.Fatalf("mkdir app-info: %v", err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "app-info", "en-US.json"), []byte(`{"name":"App Name"}`), 0o644); err != nil {
+				t.Fatalf("write app-info file: %v", err)
+			}
 
-	root := RootCommand("1.2.3")
-	root.FlagSet.SetOutput(io.Discard)
+			reg := asctest.NewRegistry(t)
+			reg.Install()
+			reg.Register(asctest.GET("/v1/apps/123456789/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.3", "limit=10"),
+				asctest.JSON(http.StatusOK, `{
+					"data":[
+						{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}}
+					],
+					"links":{"next":""}
+				}`))
+			reg.Register(asctest.GET("/v1/apps/123456789/appInfos"),
+				asctest.JSON(http.StatusOK, `{
+					"data":[
+						{"type":"appInfos","id":"appinfo-ready","attributes":{"state":"READY_FOR_DISTRIBUTION"}},
+						{"type":"appInfos","id":"appinfo-target","attributes":{"state":"`+tt.appInfoState+`"}}
+					]
+				}`))
+			reg.Register(asctest.GET("/v1/appInfos/appinfo-target/appInfoLocalizations", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[],"links":{"next":""}}`))
 
-	stdout, stderr := captureOutput(t, func() {
-		if err := root.Parse([]string{
-			"metadata", "push",
-			"--app", "123456789",
-			"--version", "1.2.3",
-			"--platform", "IOS",
-			"--dir", dir,
-			"--dry-run",
-		}); err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-		if err := root.Run(context.Background()); err != nil {
-			t.Fatalf("run error: %v", err)
-		}
-	})
+			root := RootCommand("1.2.3")
+			root.FlagSet.SetOutput(io.Discard)
 
-	if stderr != "" {
-		t.Fatalf("expected empty stderr, got %q", stderr)
-	}
+			stdout, stderr := captureOutput(t, func() {
+				if err := root.Parse([]string{
+					"metadata", "push",
+					"--app", "123456789",
+					"--version", "1.2.3",
+					"--platform", "IOS",
+					"--dir", dir,
+					"--dry-run",
+				}); err != nil {
+					t.Fatalf("parse error: %v", err)
+				}
+				if err := root.Run(context.Background()); err != nil {
+					t.Fatalf("run error: %v", err)
+				}
+			})
 
-	var payload struct {
-		AppInfoID string `json:"appInfoId"`
-	}
-	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
-		t.Fatalf("unmarshal output: %v\nstdout=%q", err, stdout)
-	}
-	if payload.AppInfoID != "appinfo-target" {
-		t.Fatalf("expected auto-resolved appInfoId appinfo-target, got %+v", payload)
+			if stderr != tt.wantStderr {
+				t.Fatalf("stderr = %q, want %q", stderr, tt.wantStderr)
+			}
+
+			var payload struct {
+				AppInfoID string `json:"appInfoId"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+				t.Fatalf("unmarshal output: %v\nstdout=%q", err, stdout)
+			}
+			if payload.AppInfoID != "appinfo-target" {
+				t.Fatalf("expected auto-resolved appInfoId appinfo-target, got %+v", payload)
+			}
+		})
 	}
 }
 

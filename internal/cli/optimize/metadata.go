@@ -130,7 +130,7 @@ func resolveSearchAppInfoID(ctx context.Context, d *shared.Deps, client *asc.Cli
 		return strings.TrimSpace(appInfos.Data[0].ID), nil
 	}
 	candidates := asc.AppInfoCandidates(appInfos.Data)
-	if resolvedID, ok := asc.AutoResolveAppInfoIDByVersionState(candidates, versionState); ok {
+	if resolvedID, ok := shared.AutoResolveVersionAppInfoID(d.IO.ErrOut, appID, candidates, versionState); ok {
 		return resolvedID, nil
 	}
 	return "", shared.AmbiguousAppInfoError(appID, "--app-info", candidates)

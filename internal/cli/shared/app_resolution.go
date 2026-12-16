@@ -173,7 +173,7 @@ func resolveAppInfoIDUncheckedTo(ctx context.Context, stderr io.Writer, client *
 		return candidates[0].ID, nil
 	}
 	if selected, ok := AutoSelectAppInfo(candidates); ok {
-		fmt.Fprintf(stderr, "Multiple app infos found for app %s, auto-selected %s (%s).\n", appID, selected.ID, selected.State)
+		printAppInfoAutoSelected(stderr, appID, selected)
 		return selected.ID, nil
 	}
 	return "", AmbiguousAppInfoError(appID, appInfoFlag, candidates)
@@ -185,16 +185,37 @@ func resolveAppInfoIDUncheckedTo(ctx context.Context, stderr io.Writer, client *
 // state follows the next version through review (WAITING_FOR_REVIEW,
 // IN_REVIEW, REJECTED, ...).
 func AutoSelectAppInfo(candidates []asc.AppInfoCandidate) (asc.AppInfoCandidate, bool) {
-	id, ok := asc.AutoResolveAppInfoIDByVersionState(candidates, "PREPARE_FOR_SUBMISSION")
+	id, _, ok := asc.AutoResolveAppInfoIDByVersionState(candidates, "PREPARE_FOR_SUBMISSION")
 	if !ok {
 		return asc.AppInfoCandidate{}, false
 	}
+	return appInfoCandidateByID(candidates, id)
+}
+
+// AutoResolveVersionAppInfoID resolves the app info backing a version in
+// versionState and writes the auto-selection notice to stderr when no app info
+// matched that state and the sole non-live one was picked instead.
+func AutoResolveVersionAppInfoID(stderr io.Writer, appID string, candidates []asc.AppInfoCandidate, versionState string) (string, bool) {
+	id, fallback, ok := asc.AutoResolveAppInfoIDByVersionState(candidates, versionState)
+	if ok && fallback {
+		if selected, found := appInfoCandidateByID(candidates, id); found {
+			printAppInfoAutoSelected(stderr, appID, selected)
+		}
+	}
+	return id, ok
+}
+
+func appInfoCandidateByID(candidates []asc.AppInfoCandidate, id string) (asc.AppInfoCandidate, bool) {
 	for _, candidate := range candidates {
 		if candidate.ID == id {
 			return candidate, true
 		}
 	}
 	return asc.AppInfoCandidate{}, false
+}
+
+func printAppInfoAutoSelected(stderr io.Writer, appID string, selected asc.AppInfoCandidate) {
+	fmt.Fprintf(stderr, "Multiple app infos found for app %s, auto-selected %s (%s).\n", appID, selected.ID, selected.State)
 }
 
 // ResolveOwnedAppInfoID resolves the app info ID and verifies that an explicit

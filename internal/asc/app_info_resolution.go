@@ -170,7 +170,7 @@ func (c *Client) ResolveAppInfoIDForAppStoreVersion(ctx context.Context, version
 
 	candidates := appInfos
 
-	if resolvedID, ok := AutoResolveAppInfoIDByVersionState(candidates, ResolveAppStoreVersionState(versionResp.Data.Attributes)); ok {
+	if resolvedID, _, ok := AutoResolveAppInfoIDByVersionState(candidates, ResolveAppStoreVersionState(versionResp.Data.Attributes)); ok {
 		return resolvedID, nil
 	}
 
@@ -207,16 +207,16 @@ func AppInfoCandidates(appInfos []Resource[AppInfoAttributes]) []AppInfoCandidat
 
 // AutoResolveAppInfoIDByVersionState resolves the app info backing a version:
 // the single candidate matching the version state, else, for a version that has
-// not shipped, the sole non-live app info.
-func AutoResolveAppInfoIDByVersionState(candidates []AppInfoCandidate, versionState string) (string, bool) {
+// not shipped, the sole non-live app info. fallback reports the latter.
+func AutoResolveAppInfoIDByVersionState(candidates []AppInfoCandidate, versionState string) (id string, fallback, ok bool) {
 	if id, ok := matchAppInfoIDByVersionState(candidates, versionState); ok {
-		return id, true
+		return id, false, true
 	}
 	if !versionUsesNextAppInfo(versionState) {
-		return "", false
+		return "", false, false
 	}
 	selected, ok := SoleNonLiveAppInfo(candidates)
-	return selected.ID, ok
+	return selected.ID, ok, ok
 }
 
 // SoleNonLiveAppInfo returns the only current app info that is not live. An

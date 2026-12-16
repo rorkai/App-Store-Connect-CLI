@@ -391,7 +391,7 @@ func resolveMultipleAppInfoAgeRating(ctx context.Context, client *asc.Client, re
 	}
 
 	candidates := asc.AppInfoCandidates(result.response.Data)
-	ageRatingAppInfoID, ok := asc.AutoResolveAppInfoIDByVersionState(candidates, versionState)
+	ageRatingAppInfoID, _, ok := asc.AutoResolveAppInfoIDByVersionState(candidates, versionState)
 	if !ok {
 		return fmt.Errorf("failed to fetch age rating declaration: %w", &shared.AmbiguousSelectionError{
 			Kind:        "app info",

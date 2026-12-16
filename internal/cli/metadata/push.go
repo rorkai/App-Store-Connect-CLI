@@ -584,7 +584,7 @@ func resolveMetadataAppInfoID(
 
 	candidates := asc.AppInfoCandidates(resp.Data)
 
-	if resolvedID, ok := asc.AutoResolveAppInfoIDByVersionState(candidates, versionState); ok {
+	if resolvedID, ok := shared.AutoResolveVersionAppInfoID(d.IO.ErrOut, appID, candidates, versionState); ok {
 		return resolvedID, nil
 	}
 
