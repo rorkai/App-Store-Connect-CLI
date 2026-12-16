@@ -1170,6 +1170,12 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 	certificates.Data = certificatesForProfileCreation(certificates.Data, options.ProfileType, certificateCutoff())
 	if len(certificates.Data) == 0 {
 		if !options.CreateMissingCertificate {
+			if days := int(options.MinimumCertificateValidity / (24 * time.Hour)); days > 0 {
+				return nil, nil, false, fmt.Errorf(
+					"no active certificates valid for at least %d more days available to create %s profile",
+					days, options.ProfileType,
+				)
+			}
 			return nil, nil, false, fmt.Errorf(
 				"no active, unexpired certificates available to create %s profile",
 				options.ProfileType,
