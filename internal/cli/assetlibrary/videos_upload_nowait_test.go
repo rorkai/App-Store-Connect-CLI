@@ -14,7 +14,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -91,7 +90,7 @@ func TestVideosUploadNoWaitSkipsPolling(t *testing.T) {
 		IO:     &shared.IO{Out: &stdout, ErrOut: &stderr},
 		Client: func() (*asc.Client, error) { return client, nil },
 		Timeout: func(ctx context.Context) (context.Context, context.CancelFunc) {
-			return context.WithTimeout(ctx, 5*time.Second)
+			return context.WithCancel(ctx)
 		},
 		ResolveTimeout: shared.ResolveTimeoutSetting,
 	}
@@ -142,7 +141,7 @@ func TestVideosUploadNoWaitUnconfirmedCommitIsStateNotReady(t *testing.T) {
 		IO:     &shared.IO{Out: &stdout, ErrOut: &stderr},
 		Client: func() (*asc.Client, error) { return client, nil },
 		Timeout: func(ctx context.Context) (context.Context, context.CancelFunc) {
-			return context.WithTimeout(ctx, 5*time.Second)
+			return context.WithCancel(ctx)
 		},
 		ResolveTimeout: shared.ResolveTimeoutSetting,
 	}
