@@ -498,9 +498,9 @@ func fetchAppInfoWithIncludedLocalizations(ctx context.Context, d *shared.Deps, 
 	selectedID := ""
 	if len(candidates) == 1 {
 		selectedID = candidates[0].ID
-	} else if selected, ok := asc.AutoResolveAppInfoIDByVersionState(candidates, "PREPARE_FOR_SUBMISSION"); ok {
-		fmt.Fprintf(d.IO.ErrOut, "Multiple app infos found for app %s, auto-selected %s (PREPARE_FOR_SUBMISSION).\n", appID, selected)
-		selectedID = selected
+	} else if selected, ok := shared.AutoSelectAppInfo(candidates); ok {
+		fmt.Fprintf(d.IO.ErrOut, "Multiple app infos found for app %s, auto-selected %s (%s).\n", appID, selected.ID, selected.State)
+		selectedID = selected.ID
 	} else {
 		return "", nil, shared.AmbiguousAppInfoError(appID, "--app-info", candidates)
 	}

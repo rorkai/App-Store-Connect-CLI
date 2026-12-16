@@ -393,7 +393,9 @@ func resolveMultipleAppInfoAgeRating(ctx context.Context, client *asc.Client, re
 	candidates := asc.AppInfoCandidates(result.response.Data)
 	ageRatingAppInfoID, ok := asc.AutoResolveAppInfoIDByVersionState(candidates, versionState)
 	if !ok && versionUsesNextAppInfo(versionState) {
-		ageRatingAppInfoID, ok = soleNonLiveAppInfoID(candidates)
+		var selected asc.AppInfoCandidate
+		selected, ok = shared.SoleNonLiveAppInfo(candidates)
+		ageRatingAppInfoID = selected.ID
 	}
 	if !ok {
 		return fmt.Errorf("failed to fetch age rating declaration: %w", &shared.AmbiguousSelectionError{
@@ -450,21 +452,6 @@ func versionUsesNextAppInfo(versionState string) bool {
 	default:
 		return true
 	}
-}
-
-// soleNonLiveAppInfoID returns the only current app info that is not live.
-func soleNonLiveAppInfoID(candidates []asc.AppInfoCandidate) (string, bool) {
-	selected := ""
-	for _, candidate := range asc.CurrentAppInfoCandidates(candidates) {
-		if shared.IsLiveAppStoreVersionState(candidate.State) {
-			continue
-		}
-		if candidate.ID == "" || selected != "" {
-			return "", false
-		}
-		selected = candidate.ID
-	}
-	return selected, selected != ""
 }
 
 func selectAppInfoResource(resources []asc.Resource[asc.AppInfoAttributes], appInfoID string) (asc.Resource[asc.AppInfoAttributes], bool) {

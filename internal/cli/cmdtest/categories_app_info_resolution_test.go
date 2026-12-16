@@ -21,7 +21,7 @@ func TestCategoriesSetFailsWhenAppInfoIsAmbiguous(t *testing.T) {
 	reg.Install()
 	reg.Register(asctest.GET("/v1/apps/123456789/appInfos"), asctest.JSON(http.StatusOK, `{
 			"data":[
-				{"type":"appInfos","id":"info-live","attributes":{"state":"READY_FOR_DISTRIBUTION"}},
+				{"type":"appInfos","id":"info-review","attributes":{"state":"WAITING_FOR_REVIEW"}},
 				{"type":"appInfos","id":"info-rejected","attributes":{"state":"REJECTED"}}
 			]
 		}`))
@@ -39,7 +39,7 @@ func TestCategoriesSetFailsWhenAppInfoIsAmbiguous(t *testing.T) {
 	for _, want := range []string{
 		`2 app infos match app "123456789"; pass --app-info with one of:`,
 		`asc apps info list --app "123456789"`,
-		"READY_FOR_DISTRIBUTION",
+		"WAITING_FOR_REVIEW",
 		"REJECTED",
 	} {
 		if !strings.Contains(runErr.Error(), want) {

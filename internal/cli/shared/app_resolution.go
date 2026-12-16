@@ -172,11 +172,38 @@ func resolveAppInfoIDUncheckedTo(ctx context.Context, stderr io.Writer, client *
 	if len(candidates) == 1 {
 		return candidates[0].ID, nil
 	}
-	if selected, ok := asc.AutoResolveAppInfoIDByVersionState(candidates, "PREPARE_FOR_SUBMISSION"); ok {
-		fmt.Fprintf(stderr, "Multiple app infos found for app %s, auto-selected %s (PREPARE_FOR_SUBMISSION).\n", appID, selected)
-		return selected, nil
+	if selected, ok := AutoSelectAppInfo(candidates); ok {
+		fmt.Fprintf(stderr, "Multiple app infos found for app %s, auto-selected %s (%s).\n", appID, selected.ID, selected.State)
+		return selected.ID, nil
 	}
 	return "", AmbiguousAppInfoError(appID, appInfoFlag, candidates)
+}
+
+// AutoSelectAppInfo picks the app info for the app's next version when an app
+// has several current ones: the one prepared for submission, else the only
+// one that is not live. That app info is shared by every platform, so its
+// state follows the next version through review (WAITING_FOR_REVIEW,
+// IN_REVIEW, REJECTED, ...).
+func AutoSelectAppInfo(candidates []asc.AppInfoCandidate) (asc.AppInfoCandidate, bool) {
+	if id, ok := asc.AutoResolveAppInfoIDByVersionState(candidates, "PREPARE_FOR_SUBMISSION"); ok {
+		return asc.AppInfoCandidate{ID: id, State: "PREPARE_FOR_SUBMISSION"}, true
+	}
+	return SoleNonLiveAppInfo(candidates)
+}
+
+// SoleNonLiveAppInfo returns the only current app info that is not live.
+func SoleNonLiveAppInfo(candidates []asc.AppInfoCandidate) (asc.AppInfoCandidate, bool) {
+	var selected asc.AppInfoCandidate
+	for _, candidate := range asc.CurrentAppInfoCandidates(candidates) {
+		if IsLiveAppStoreVersionState(candidate.State) {
+			continue
+		}
+		if candidate.ID == "" || selected.ID != "" {
+			return asc.AppInfoCandidate{}, false
+		}
+		selected = candidate
+	}
+	return selected, selected.ID != ""
 }
 
 // ResolveOwnedAppInfoID resolves the app info ID and verifies that an explicit
