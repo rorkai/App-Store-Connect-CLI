@@ -1,0 +1,52 @@
+package cmdtest
+
+import (
+	"errors"
+	"path/filepath"
+	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+)
+
+func TestSubscriptionsPricingAvailabilityWithoutAvailabilityIsNotConfigured(t *testing.T) {
+	const (
+		availabilityPath  = "/v1/subscriptions/9000000002/subscriptionAvailability"
+		notConfiguredBody = `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'subscriptionAvailabilities' with id '9000000002'"}]}`
+		unknownBody       = `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'subscriptions' with id '9000000002'"}]}`
+		wantStderr        = "Subscription 9000000002 has no availability configured yet; create it with: asc subscriptions pricing availability edit --subscription-id 9000000002 --territories \"USA\"\n"
+	)
+	for _, test := range []struct {
+		name          string
+		subcommand    string
+		body          string
+		notConfigured bool
+	}{
+		{name: "view", subcommand: "view", body: notConfiguredBody, notConfigured: true},
+		{name: "available territories", subcommand: "available-territories", body: notConfiguredBody, notConfigured: true},
+		{name: "unknown subscription stays not found", subcommand: "view", body: unknownBody},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			t.Setenv("ASC_APP_ID", "")
+			useServerTransport(t, newNotFoundServer(t, availabilityPath, test.body))
+
+			stdout, stderr, runErr := runRootCommand(t, []string{"subscriptions", "pricing", "availability", test.subcommand, "--subscription-id", "9000000002", "--output", "json"})
+
+			if stdout != "" {
+				t.Fatalf("expected empty stdout, got %q", stdout)
+			}
+			if !test.notConfigured {
+				if got := cmd.ExitCodeFromError(runErr); got != cmd.ExitNotFound || !errors.Is(runErr, asc.ErrNotFound) {
+					t.Fatalf("expected not-found exit %d, got %d (%v)", cmd.ExitNotFound, got, runErr)
+				}
+				return
+			}
+			assertNotConfiguredExpectedNegative(t, runErr)
+			if stderr != wantStderr {
+				t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
+			}
+		})
+	}
+}
