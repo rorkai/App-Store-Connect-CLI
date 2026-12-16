@@ -31,6 +31,11 @@ func coverageSets(counts map[string]int) string {
 
 func runScreenshotsCoverage(t *testing.T, setsByLocale map[string]map[string]int, args ...string) (asc.ScreenshotCoverageResult, error) {
 	t.Helper()
+	return runScreenshotsCoverageArgs(t, setsByLocale, append([]string{"--app", "123456789", "--version", "1.0"}, args...))
+}
+
+func runScreenshotsCoverageArgs(t *testing.T, setsByLocale map[string]map[string]int, args []string) (asc.ScreenshotCoverageResult, error) {
+	t.Helper()
 	setupAuth(t)
 	t.Setenv("ASC_APP_ID", "")
 
@@ -61,7 +66,7 @@ func runScreenshotsCoverage(t *testing.T, setsByLocale map[string]map[string]int
 	}))
 
 	stdout, _, err := runRootWithDeps(t, func() (*asc.Client, error) { return client, nil },
-		append([]string{"screenshots", "coverage", "--app", "123456789", "--version", "1.0", "--output", "json"}, args...)...)
+		append([]string{"screenshots", "coverage", "--output", "json"}, args...)...)
 	var result asc.ScreenshotCoverageResult
 	if strings.TrimSpace(stdout) != "" {
 		if jsonErr := json.Unmarshal([]byte(stdout), &result); jsonErr != nil {
@@ -145,5 +150,15 @@ func TestScreenshotsCoverageStrictExitsWhenPrimaryLocaleMissesRequiredSet(t *tes
 
 	if _, err := runScreenshotsCoverage(t, sets, "--ipa", ipa); err != nil {
 		t.Fatalf("without --strict, run error = %v, want nil", err)
+	}
+}
+
+func TestScreenshotsCoverageReadsTheAppFromAVersionID(t *testing.T) {
+	result, err := runScreenshotsCoverageArgs(t, map[string]map[string]int{"en-US": {"APP_IPHONE_67": 3}}, []string{"--version", "ver-1"})
+	if err != nil {
+		t.Fatalf("run error: %v", err)
+	}
+	if result.AppID != "123456789" || result.VersionID != "ver-1" || result.PrimaryLocale != "en-US" || !result.Complete {
+		t.Fatalf("result = %+v, want app 123456789 read from version ver-1", result)
 	}
 }

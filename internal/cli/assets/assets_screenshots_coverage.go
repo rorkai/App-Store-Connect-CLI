@@ -55,7 +55,7 @@ func coverageRequirementsForIPA(deviceFamilies []int) []asc.ScreenshotCoverageRe
 func NewAssetsScreenshotsCoverageCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("coverage", flag.ExitOnError)
 
-	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact app name (or ASC_APP_ID env)")
+	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact app name (or ASC_APP_ID env); optional with a version ID")
 	version := fs.String("version", "", "App Store version ID or version string")
 	platform := fs.String("platform", "", "Platform: IOS, MAC_OS, TV_OS, VISION_OS (defaults to IOS with version strings)")
 	ipaPath := fs.String("ipa", "", "Path to the version's .ipa; its UIDeviceFamily decides whether iPhone and iPad screenshots are required")
@@ -65,7 +65,7 @@ func NewAssetsScreenshotsCoverageCommand(d *shared.Deps) *ffcli.Command {
 
 	return &ffcli.Command{
 		Name:       "coverage",
-		ShortUsage: "asc screenshots coverage --app \"APP_ID\" --version \"VERSION_OR_ID\" [--ipa PATH] [--locale \"en-US,de-DE\"] [--strict]",
+		ShortUsage: "asc screenshots coverage (--app \"APP_ID\" --version \"VERSION\" | --version \"VERSION_ID\") [--ipa PATH] [--locale \"en-US,de-DE\"] [--strict]",
 		ShortHelp:  "Report required screenshot sets that a version is missing, per locale.",
 		LongHelp: `Report required screenshot sets that a version is missing, per locale.
 
@@ -92,7 +92,7 @@ iPhone Duo screenshots (APP_IPHONE_DUO); this report does not require them yet.
 Examples:
   asc screenshots coverage --app "123456789" --version "1.2.3"
   asc screenshots coverage --app "123456789" --version "1.2.3" --ipa "./build/App.ipa" --strict
-  asc screenshots coverage --app "123456789" --version "VERSION_ID" --locale "en-US,de-DE"`,
+  asc screenshots coverage --version "VERSION_ID" --locale "en-US,de-DE"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -130,7 +130,8 @@ type screenshotCoverageOptions struct {
 
 func executeScreenshotCoverageCommand(ctx context.Context, d *shared.Deps, opts screenshotCoverageOptions) (*asc.ScreenshotCoverageResult, error) {
 	appSelector := d.ResolveAppSelector(opts.AppID)
-	if strings.TrimSpace(appSelector.Value) == "" {
+	appless := strings.TrimSpace(appSelector.Value) == ""
+	if appless && (strings.TrimSpace(opts.Version) == "" || shared.IsAppStoreVersionString(strings.TrimSpace(opts.Version))) {
 		fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")
 		return nil, shared.MissingRequiredUsageError("--app")
 	}
@@ -174,10 +175,14 @@ func executeScreenshotCoverageCommand(ctx context.Context, d *shared.Deps, opts 
 
 	ctx = asc.WithNoRedirectReads(ctx)
 	requestCtx, cancel := d.Timeout(ctx)
-	resolvedAppID, err := shared.ResolveScopedAppID(requestCtx, client, appSelector)
-	var resolvedVersion string
-	if err == nil {
-		versionID, resolvedVersion, platform, err = resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionID, platform)
+	var resolvedAppID, resolvedVersion string
+	if appless {
+		resolvedAppID, resolvedVersion, platform, err = screenshotVersionByID(requestCtx, client, versionID, platform)
+	} else {
+		resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
+		if err == nil {
+			versionID, resolvedVersion, platform, err = resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionID, platform)
+		}
 	}
 	var app *asc.AppResponse
 	if err == nil {
