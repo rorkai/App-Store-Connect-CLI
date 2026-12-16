@@ -455,7 +455,7 @@ func TestAssetsScreenshotsUploadCommandValidatesFlagsBeforeUpload(t *testing.T) 
 		},
 		{
 			name:     "missing upload mode",
-			want:     "choose an upload mode: --version-localization VERSION_LOCALIZATION_ID; (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID; or --resume ARTIFACT_PATH",
+			want:     "choose an upload mode: --version-localization VERSION_LOCALIZATION_ID; (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID; or --resume ARTIFACT_PATH\nHint: Select an upload target with --version-localization VERSION_LOCALIZATION_ID, or (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID. To resume a failure artifact instead (without --path), pass --resume ARTIFACT_PATH with --app APP_ID (or ASC_APP_ID), --version-localization VERSION_LOCALIZATION_ID, and --device-type DEVICE_TYPE.",
 			wantCode: shared.DiagnosticRequiredInputMissing,
 		},
 		{

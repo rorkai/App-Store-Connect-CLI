@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -603,6 +604,16 @@ func TestRunScreenshotsUploadValidationJSONRecoveryHint(t *testing.T) {
 			}
 			if stdout.Len() != 0 || strings.Contains(stderr.String(), "UNKNOWN_DEVICE") || strings.Contains(stderr.String(), "LOC_ID") || strings.Contains(stderr.String(), "My App") {
 				t.Fatalf("JSON error leaked invocation values: %q", stderr.String())
+			}
+
+			text := shared.DefaultDeps()
+			var textErr bytes.Buffer
+			text.IO.Out, text.IO.ErrOut = io.Discard, &textErr
+			if got := RunWithDeps(args[1:], "test-version", text); got != ExitUsage {
+				t.Fatalf("text exit = %d, want %d, stderr = %q", got, ExitUsage, textErr.String())
+			}
+			if got := strings.Count(textErr.String(), envelope.Error.Hint); got > 1 || got == 0 && !strings.Contains(textErr.String(), "\nHint: ") {
+				t.Fatalf("text stderr shows the JSON hint %d times and no other hint: hint = %q, stderr = %q", got, envelope.Error.Hint, textErr.String())
 			}
 		})
 	}
