@@ -58,6 +58,11 @@ func TestReviewsRatingsValidationErrors(t *testing.T) {
 			wantErr: "--workers must be at least 1",
 		},
 		{
+			name:    "reviews ratings workers without all",
+			args:    []string{"reviews", "ratings", "--app", "123", "--workers", "4"},
+			wantErr: "--workers requires --all",
+		},
+		{
 			name:    "reviews ratings rejects positional args",
 			args:    []string{"reviews", "ratings", "--app", "123", "extra"},
 			wantErr: `unexpected argument "extra"`,

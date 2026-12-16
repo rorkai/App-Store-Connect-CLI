@@ -73,6 +73,9 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error: --workers must be at least 1")
 				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticInvalidInput, "--workers")
 			}
+			if !*all && shared.FlagProvided(fs, "workers") {
+				return shared.WithDiagnostic(d.UsageError("--workers requires --all"), shared.DiagnosticConflictingInput, "--workers")
+			}
 			if _, err := itunes.NormalizeCountryCode(*country); err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error: "+err.Error())
 				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticInvalidInput, "--country")
