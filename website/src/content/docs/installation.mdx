@@ -17,17 +17,13 @@ Go 1.27 raises the minimum macOS version to 13. If you use an older Mac, retain 
 
 ## Homebrew (recommended)
 
-The easiest way to install `asc` on macOS:
+The easiest way to install `asc` on macOS or Linux:
 
 ```bash
-brew install rorkai/tap/asc
+brew install asc
 ```
 
-The tap installs the signed and notarized release binary. macOS keeps the keychain approval for a stored API key across its upgrades, so you choose "Always Allow" once.
-
-`brew install asc` builds `asc` from source instead. That build is signed again on every upgrade, so macOS asks for keychain approval after each update. To switch, run `brew uninstall asc`, then `brew install rorkai/tap/asc`.
-
-On Linux, `brew install asc` installs `asc` from Homebrew core.
+On macOS, a stored API key needs keychain approval again after each `brew upgrade asc`, because Homebrew builds and signs `asc` anew. To keep the approval across upgrades, install the signed and notarized release from the tap instead: run `brew uninstall asc`, then `brew install rorkai/tap/asc`.
 
 <Note>
   Homebrew automatically manages updates. Run `brew upgrade asc` to get the latest version.
