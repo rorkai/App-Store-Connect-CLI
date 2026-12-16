@@ -130,7 +130,7 @@ Examples:
 				Overwrite:    *overwrite,
 			})
 			if err != nil {
-				return fmt.Errorf("xcode export-options generate: %w", err)
+				return xcodeCommandError("xcode export-options generate", err)
 			}
 
 			return d.PrintOutputWithRenderers(

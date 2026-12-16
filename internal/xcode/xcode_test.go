@@ -144,6 +144,27 @@ func TestValidateExistingPathReportsMissingInputPath(t *testing.T) {
 	}
 }
 
+func TestValidateExistingPathReportsWrongInputKindAsInputError(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "Demo.xcarchive")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		err  error
+		flag string
+	}{
+		{validateExistingPath(filepath.Join(dir, "Demo.json"), ".xcodeproj", "--project"), "--project"},
+		{validateExistingPath(file, ".xcarchive", "--archive-path"), "--archive-path"},
+		{validateExistingFile(dir, "--export-options"), "--export-options"},
+	} {
+		var input *InputError
+		if !errors.As(test.err, &input) || input.Flag != test.flag {
+			t.Errorf("expected InputError for %s, got %v", test.flag, test.err)
+		}
+	}
+}
+
 func TestValidateExistingPathAllowsTrailingSeparator(t *testing.T) {
 	workspacePath := filepath.Join(t.TempDir(), "Demo.xcworkspace")
 	if err := os.MkdirAll(workspacePath, 0o755); err != nil {
