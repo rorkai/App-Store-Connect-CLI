@@ -201,6 +201,9 @@ func screenshotUploadRetryError(d *shared.Deps, result asc.AppScreenshotUploadRe
 	if errors.Is(cause, errSkippedScreenshotMissing) {
 		hint = screenshotSetInspectionRecovery
 		fmt.Fprintln(d.IO.ErrOut, "Hint:", hint)
+	} else if diagnostic, ok := shared.DiagnosticFromError(cause); ok && diagnostic.Code == shared.DiagnosticResourceConflict {
+		hint = "A screenshot file or the screenshot set changed during the upload and no longer matches this receipt. " + screenshotCleanupJSONHint(replace)
+		fmt.Fprintln(d.IO.ErrOut, "Hint: a screenshot file or the screenshot set changed during the upload and no longer matches this receipt;", screenshotCleanupHint(replace))
 	} else if progress.PendingDeletions > 0 || len(progress.CleanupFailures) > 0 || hasFailedAsset || errors.Is(cause, errScreenshotReceiptCannotDelete) {
 		hint = screenshotCleanupJSONHint(replace)
 		fmt.Fprintln(d.IO.ErrOut, "Hint:", screenshotCleanupHint(replace))
@@ -321,7 +324,7 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 			}
 			current := slices.Index(orderedIDs, skippedResults[i].AssetID)
 			if current < 0 {
-				return screenshotUploadPreparedState{}, shared.WithJSONRecoveryHint(errSkippedScreenshotMissing, screenshotSetInspectionRecovery)
+				return screenshotUploadPreparedState{}, shared.WithJSONRecoveryHint(screenshotStateConflict(errSkippedScreenshotMissing), screenshotSetInspectionRecovery)
 			}
 			if current != position {
 				skippedResults[i].State = "would-reorder"

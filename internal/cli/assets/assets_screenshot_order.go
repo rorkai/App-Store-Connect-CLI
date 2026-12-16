@@ -228,7 +228,7 @@ func validatePendingScreenshotChecksum(sourceRootPath string, pending screenshot
 		return err
 	}
 	if !strings.EqualFold(strings.TrimSpace(checksum), strings.TrimSpace(pending.Checksum)) {
-		return fmt.Errorf("pending screenshot file changed after upload: %q", pending.FilePath)
+		return screenshotStateConflict(fmt.Errorf("pending screenshot file changed after upload: %q", pending.FilePath))
 	}
 	return nil
 }
@@ -236,7 +236,7 @@ func validatePendingScreenshotChecksum(sourceRootPath string, pending screenshot
 func validatePendingScreenshotRemoteChecksum(assetID, actual, expected string) error {
 	actual, expected = strings.TrimSpace(actual), strings.TrimSpace(expected)
 	if actual != "" && expected != "" && !strings.EqualFold(actual, expected) {
-		return fmt.Errorf("pending screenshot source checksum does not match for asset %s", assetID)
+		return screenshotStateConflict(fmt.Errorf("pending screenshot source checksum does not match for asset %s", assetID))
 	}
 	return nil
 }

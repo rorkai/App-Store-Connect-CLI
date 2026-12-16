@@ -646,6 +646,18 @@ func settleExistingScreenshotChecksums(ctx context.Context, stderr io.Writer, cl
 
 var errSkippedScreenshotMissing = errors.New("screenshot set changed during --skip-existing; inspect it before retrying")
 
+// screenshotStateConflict classifies a local file or remote screenshot set
+// that changed while an upload was in progress.
+func screenshotStateConflict(err error) error {
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticResourceConflict, "")
+}
+
+// uploadCommitNotConfirmed classifies a commit that App Store Connect has not
+// confirmed yet.
+func uploadCommitNotConfirmed(err error) error {
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
+}
+
 func syncSkippedScreenshotOrder(ctx context.Context, client *asc.Client, setID string, files []string, skippedResults, uploadedResults []asc.AssetUploadResultItem) ([]string, error) {
 	currentOrder, err := GetOrderedAppScreenshotIDs(ctx, client, setID)
 	if err != nil {
@@ -654,7 +666,7 @@ func syncSkippedScreenshotOrder(ctx context.Context, client *asc.Client, setID s
 
 	for _, skipped := range skippedResults {
 		if !slices.Contains(currentOrder, skipped.AssetID) {
-			return nil, errSkippedScreenshotMissing
+			return nil, screenshotStateConflict(errSkippedScreenshotMissing)
 		}
 	}
 	orderedIDs := orderAssetIDsForLocalFiles(currentOrder, files, skippedResults, uploadedResults)
@@ -948,9 +960,9 @@ func currentScreenshotDeliveryState(ctx context.Context, client *asc.Client, scr
 	case "FAILED":
 		return state, screenshotDeliveryFailedError(screenshotID, delivery.Errors)
 	case "":
-		return "", fmt.Errorf("screenshot %s upload commit not confirmed: missing delivery state", screenshotID)
+		return "", uploadCommitNotConfirmed(fmt.Errorf("screenshot %s upload commit not confirmed: missing delivery state", screenshotID))
 	default:
-		return "", fmt.Errorf("screenshot %s upload commit not confirmed: delivery state %q", screenshotID, state)
+		return "", uploadCommitNotConfirmed(fmt.Errorf("screenshot %s upload commit not confirmed: delivery state %q", screenshotID, state))
 	}
 }
 

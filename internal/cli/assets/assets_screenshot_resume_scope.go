@@ -131,12 +131,12 @@ func (scope *screenshotResumeScope) verifyLiveMembership(ctx context.Context) er
 		}
 		for id := range appearances {
 			if !scope.members[id] {
-				return false, false, fmt.Errorf("screenshot membership changed during resume")
+				return false, false, screenshotStateConflict(errors.New("screenshot membership changed during resume"))
 			}
 		}
 		for id := range scope.members {
 			if appearances[id] != 2 && id != scope.unobservedReservation {
-				return false, false, fmt.Errorf("screenshot membership changed during resume")
+				return false, false, screenshotStateConflict(errors.New("screenshot membership changed during resume"))
 			}
 		}
 		if id := scope.unobservedReservation; id != "" && appearances[id] != 2 {
