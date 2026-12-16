@@ -140,6 +140,9 @@ Examples:
 			}
 			defaultOutput := fmt.Sprintf("sales_report_%s_%s.tsv.gz", outputDate, string(salesType))
 			compressedPath, decompressedPath := shared.ResolveReportOutputPaths(*output, defaultOutput, ".tsv", *decompress)
+			if err := checkAnalyticsOutputFilesAvailable(d, compressedPath, decompressedPath); err != nil {
+				return fmt.Errorf("analytics sales: %w", err)
+			}
 
 			compressedSize, err := d.DownloadReportToFile(ctx, compressedPath, func(requestCtx context.Context, client *asc.Client) (*asc.ReportDownload, error) {
 				return client.GetSalesReport(requestCtx, asc.SalesReportParams{
