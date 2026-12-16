@@ -1408,30 +1408,82 @@ func deleteExistingPreviews(ctx context.Context, client *asc.Client, previews []
 	return nil
 }
 
+func isFailedPreview(attrs asc.AppPreviewAttributes) bool {
+	if attrs.VideoDeliveryState != nil && attrs.VideoDeliveryState.State != nil &&
+		strings.EqualFold(strings.TrimSpace(*attrs.VideoDeliveryState.State), "FAILED") {
+		return true
+	}
+	return attrs.AssetDeliveryState != nil &&
+		strings.EqualFold(strings.TrimSpace(attrs.AssetDeliveryState.State), "FAILED")
+}
+
+func failedPreviewSkipError(filePath string, preview asc.Resource[asc.AppPreviewAttributes], filenameOnly bool) error {
+	assetID := strings.TrimSpace(preview.ID)
+	assetLabel := assetID
+	deleteID := assetID
+	if assetLabel == "" {
+		assetLabel = "<missing asset ID>"
+		deleteID = "PREVIEW_ID"
+	}
+	if filenameOnly {
+		return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf(
+			"local preview %q shares a filename with failed remote preview %q, but the remote checksum is unavailable; this may be a filename collision. Inspect it before deleting any asset. If it is the failed asset for this file, delete it with asc video-previews delete --id %q --confirm, then retry --skip-existing",
+			filepath.Base(filePath),
+			assetLabel,
+			deleteID,
+		)), shared.DiagnosticStateNotReady, "")
+	}
+	return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf(
+		"local preview %q matches failed remote preview %q; no remote assets were changed for this preview set. Delete the failed asset with asc video-previews delete --id %q --confirm, then retry --skip-existing",
+		filepath.Base(filePath),
+		assetLabel,
+		deleteID,
+	)), shared.DiagnosticStateNotReady, "")
+}
+
 func filterExistingPreviewFiles(files []string, previews []asc.Resource[asc.AppPreviewAttributes]) ([]string, []asc.AssetUploadResultItem, error) {
-	existingByChecksum := make(map[string]asc.Resource[asc.AppPreviewAttributes], len(previews))
+	existingByChecksum := make(map[string][]asc.Resource[asc.AppPreviewAttributes], len(previews))
 	for _, preview := range previews {
-		checksum := strings.TrimSpace(preview.Attributes.SourceFileChecksum)
+		checksum := strings.ToLower(strings.TrimSpace(preview.Attributes.SourceFileChecksum))
 		if checksum == "" {
 			continue
 		}
-		if _, exists := existingByChecksum[checksum]; !exists {
-			existingByChecksum[checksum] = preview
+		matches := existingByChecksum[checksum]
+		seen := false
+		for _, existing := range matches {
+			if preview.ID != "" && preview.ID == existing.ID {
+				seen = true
+				break
+			}
+		}
+		if !seen {
+			existingByChecksum[checksum] = append(matches, preview)
 		}
 	}
 
 	filtered := make([]string, 0, len(files))
 	skipped := make([]asc.AssetUploadResultItem, 0)
 	for _, filePath := range files {
+		for _, existing := range previews {
+			if !isFailedPreview(existing.Attributes) || strings.TrimSpace(existing.Attributes.SourceFileChecksum) != "" || !strings.EqualFold(strings.TrimSpace(existing.Attributes.FileName), filepath.Base(filePath)) {
+				continue
+			}
+			return nil, nil, failedPreviewSkipError(filePath, existing, true)
+		}
 		checksum, err := computeFileChecksum(filePath)
 		if err != nil {
 			return nil, nil, err
 		}
-		if existing, exists := existingByChecksum[checksum]; exists {
+		if matches := existingByChecksum[checksum]; len(matches) > 0 {
+			for _, existing := range matches {
+				if isFailedPreview(existing.Attributes) {
+					return nil, nil, failedPreviewSkipError(filePath, existing, false)
+				}
+			}
 			skipped = append(skipped, asc.AssetUploadResultItem{
 				FileName: filepath.Base(filePath),
 				FilePath: filePath,
-				AssetID:  existing.ID,
+				AssetID:  matches[0].ID,
 				State:    "skipped",
 				Skipped:  true,
 			})
