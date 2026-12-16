@@ -111,7 +111,6 @@ func TestReadOnlyPriceImportAfterEarlierFailureExitsReadOnly(t *testing.T) {
 			reg.Register(pricePoints("USA"), usaPricePoints)
 			reg.Register(pricePoints("JPN"),
 				asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"pp-jpn","attributes":{"customerPrice":"19.99"}}],"links":{}}`))
-			reg.Register(prices, asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 			var code int
 			stdout, stderr := captureOutput(t, func() {
 				code = cmd.Run([]string{"subscriptions", "pricing", "prices", "import", "--subscription-id", "8000000001", "--input", input, "--confirm", "--output", "json"}, "1.0.0")
