@@ -69,8 +69,10 @@ func deleteSessionEntryLocked(selection backendSelection, key string) error {
 // a process configured with a different ASC_WEB_SESSION_CACHE_BACKEND, and it
 // is removed only when it carries the same stamp.
 //
-// When the current entry cannot be read, or the caller has no stamp to
-// compare, the unconditional delete stands: a proven-stale jar left on disk is
+// A keychain that cannot be read for an account missing from the file cache
+// fails the delete instead, since that keychain may hold a newer session.
+// When the current entry cannot otherwise be read, or the caller has no stamp
+// to compare, the unconditional delete stands: a proven-stale jar left on disk is
 // reloaded by the next invocation and burns another 2FA code against the same
 // failure.
 func DeleteSessionIfMatches(username string, loaded *AuthSession) (bool, error) {
@@ -98,6 +100,10 @@ func DeleteSessionIfMatches(username string, loaded *AuthSession) (bool, error) 
 			readSelection = selected
 		}
 		current, origin, ok, err := readSessionBySelection(readSelection, key)
+		var keychainReadErr *sessionKeychainReadError
+		if errors.As(err, &keychainReadErr) {
+			return err
+		}
 		if err != nil {
 			deleted = true
 			return deleteSessionEntryLocked(readSelection, key)
