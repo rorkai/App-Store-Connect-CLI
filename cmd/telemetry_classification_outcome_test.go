@@ -146,6 +146,19 @@ func TestRunTelemetryClassificationNotFoundPaths(t *testing.T) {
 			wantParam:     "",
 			wantStderrSub: "Check --app, ASC_APP_ID, or app_id in your asc config",
 		},
+		{
+			name: "apps update unknown app ID",
+			args: []string{"apps", "update", "--id", "999999999", "--primary-locale", "en-US"},
+			handler: func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusNotFound)
+				fmt.Fprint(w, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'apps' with id '999999999'"}]}`)
+			},
+			wantExit:      ExitNotFound,
+			wantOutcome:   telemetry.OutcomeNotFound,
+			wantParam:     "",
+			wantStderrSub: "Hint: No app with this ID is visible to this API key. Check the ID and that the key belongs to the app's team",
+		},
 	}
 
 	for _, test := range tests {
