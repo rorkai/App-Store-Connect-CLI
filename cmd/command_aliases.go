@@ -366,6 +366,18 @@ func groupViewForFlags(group *ffcli.Command, groupPath string, args []string) *f
 		}
 		next, consumed := consumeFlagToken(leaf.FlagSet, token, args, index)
 		if !consumed {
+			if leaf.FlagSet.Lookup(rootProfileFlagName) == nil && hasValidFlagPrefix(token) {
+				if flagName, _, hasInlineValue := strings.Cut(strings.TrimLeft(token, "-"), "="); flagName == rootProfileFlagName {
+					if hasInlineValue {
+						index++
+						continue
+					}
+					if _, ok := hoistedProfileValue(leaf, args, index); ok {
+						index += 2
+						continue
+					}
+				}
+			}
 			return nil
 		}
 		// A boolean given a spaced true or false, as the leaf accepts it.

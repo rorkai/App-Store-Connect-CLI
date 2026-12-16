@@ -159,11 +159,12 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	if aliased := resolveCommandAliases(root, args); !slices.Equal(aliased, args) {
 		if topLevelCommand(root, aliased) != topLevelCommand(root, args) {
 			root = rootCommandForArgs(versionInfo, d, aliased)
+			aliased = hoistRootProfileFlag(root, aliased)
 			aliased = resolveCommandAliases(root, normalizeSpacedBooleanFlags(root, aliased))
 		}
-		// The first normalization stopped at the guessed token, so flags after
-		// the resolved command still need theirs.
-		args = normalizeSpacedBooleanFlags(root, aliased)
+		// The first hoist and normalization stopped at the guessed token, so
+		// flags after the resolved command still need theirs.
+		args = normalizeSpacedBooleanFlags(root, hoistRootProfileFlag(root, aliased))
 	}
 	analysis := analyzeInvocation(root, args)
 	runCtx, stopSignals := shared.NotifyTerminationContext(context.Background())
