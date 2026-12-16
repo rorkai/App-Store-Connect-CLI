@@ -463,6 +463,9 @@ func filterSuggestion(analysis invocationAnalysis, commandName string, args []st
 // suggestion names each value with a placeholder.
 func writeCallerFlags(suggestion, safeSuggestion *strings.Builder, flags *flag.FlagSet, args []string, skip []string) {
 	for i := 0; i < len(args); {
+		if args[i] == "--" {
+			break
+		}
 		start := i
 		next, consumed := consumeFlagToken(flags, args[i], args, i)
 		if !consumed {
@@ -529,6 +532,9 @@ func readFilterArgs(args []string) ([]filterPair, bool, bool) {
 	var pairs []filterPair
 	exact := true
 	for i := 0; i < len(args); i++ {
+		if args[i] == "--" {
+			break
+		}
 		if !strings.HasPrefix(args[i], "-") {
 			continue
 		}

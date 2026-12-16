@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,10 +21,12 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/api"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/schema"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/diagnosticoutput"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/keychainprompt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
@@ -91,15 +95,42 @@ func withoutStdinFlagValue(message string) string {
 }
 
 var (
-	emitTelemetry                 = telemetry.EmitWithContext
-	suppressKeychainInteractionFn = keychainprompt.Suppress
+	emitTelemetry                  = telemetry.EmitWithContext
+	suppressKeychainInteractionFn  = keychainprompt.Suppress
+	serializeKeychainInteractionFn = keychainprompt.Serialize
+	keychainPromptVisibleFn        = keychainprompt.CanPrompt
 )
 
-func shouldSuppressKeychainPrompts(d *shared.Deps) bool {
-	if d == nil || d.IO == nil {
-		return true
+// keychainApprovalWait bounds how long a run without a terminal waits for
+// someone at this Mac to answer a keychain approval dialog.
+const keychainApprovalWait = 2 * time.Minute
+
+// limitKeychainPrompts leaves keychain prompts as they are for a run with a
+// terminal. Without one, a CI, SSH, or other session that cannot show a
+// dialog has nobody to answer it, so prompts are turned off; a run in the
+// user's desktop session keeps them but waits for other runs' dialogs, so
+// runs started together show one.
+func limitKeychainPrompts(d *shared.Deps) (restore func()) {
+	if d != nil && d.IO != nil && (d.IO.StdinTTY || d.IO.StderrTTY) {
+		return func() {}
 	}
-	return !d.IO.StdinTTY && !d.IO.StderrTTY
+	if shared.IsCIEnvironment() || isSSHSession() || !keychainPromptVisibleFn() {
+		return suppressKeychainInteractionFn()
+	}
+	dir := ""
+	if path, err := config.GlobalPath(); err == nil {
+		dir = filepath.Dir(path)
+	}
+	return serializeKeychainInteractionFn(dir, keychainApprovalWait)
+}
+
+func isSSHSession() bool {
+	for _, key := range []string{"SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"} {
+		if strings.TrimSpace(os.Getenv(key)) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // Run executes the CLI using the provided args (not including argv[0]) and version string.
@@ -433,11 +464,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 
 	runUsageOutput := &bytes.Buffer{}
 	restoreRunUsageOutput := redirectCommandFlagOutput(analysis.command, runUsageOutput)
-	restoreKeychainInteraction := func() {}
-	if shouldSuppressKeychainPrompts(d) {
-		restoreKeychainInteraction = suppressKeychainInteractionFn()
-	}
-	defer restoreKeychainInteraction()
+	defer limitKeychainPrompts(d)()
 	start := d.Now()
 	commandCtx, apiOperation := shared.WithAPIOperationRecord(runCtx)
 	commandCtx, uploads := telemetry.WithMediaUploadRecord(commandCtx, commandName)
@@ -1441,9 +1468,23 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return "asc apps info list makes a single request and has no --paginate; omit --paginate for the first page, or fetch all pages with asc api GET /v1/apps/APP_ID/appInfos --paginate."
 	case commandName == "asc localizations create" && flagName == "type":
 		return "asc localizations create creates App Store version localizations (--version VERSION_ID, or --app APP_ID --version VERSION). Create a new app-info locale with asc apps rename --app APP_ID --locale LOCALE --name TITLE (or sync files with asc metadata push), or update an existing app-info locale with asc localizations update --type app-info --app APP_ID --locale LOCALE --subtitle SUBTITLE."
+	case (flagName == "key-id" || flagName == "issuer-id" || flagName == "private-key") && !hasOwnCredentialFlags(commandName):
+		return "App Store Connect API key credentials are not command flags. Store the key once with " + auth.LoginCommandExample + ", or set ASC_KEY_ID, ASC_ISSUER_ID and ASC_PRIVATE_KEY_PATH for one run."
 	default:
 		return ""
 	}
+}
+
+// hasOwnCredentialFlags reports whether a command family takes credentials of
+// another service as flags, so a misplaced credential flag there is not an
+// App Store Connect API key.
+func hasOwnCredentialFlags(commandName string) bool {
+	for _, family := range []string{"asc ads", "asc storekit", "asc cloudkit", "asc web", "asc signing", "asc certificates", "asc alternative-distribution"} {
+		if commandName == family || strings.HasPrefix(commandName, family+" ") {
+			return true
+		}
+	}
+	return false
 }
 
 func priceScheduleIncludeHint(commandName string) string {

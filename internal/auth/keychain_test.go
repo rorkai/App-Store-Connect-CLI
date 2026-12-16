@@ -3440,6 +3440,7 @@ func TestGetCredentialsWithSource_KeychainFailureReturnsSentinel(t *testing.T) {
 	// The messages mirror the stringified OSStatus errors go-keychain produces.
 	const denied = "Failed to query keychain: The user name or passphrase you entered is not correct. (-25293)"
 	const canceled = "Failed to query keychain: User canceled the operation. (-128)"
+	const configCopy = `{"default_key_name":"agent","keys":[{"name":"agent","key_id":"CFGKEY","issuer_id":"CFGISSUER","private_key_path":"/tmp/AuthKey.p8"}]}`
 	tests := []struct {
 		name    string
 		keyring keyring.Keyring
@@ -3453,6 +3454,8 @@ func TestGetCredentialsWithSource_KeychainFailureReturnsSentinel(t *testing.T) {
 		{name: "needs approval with prompts off", keyring: failingKeyring{err: fmt.Errorf("%w (-25293)", ErrKeychainInteractionNotAllowed)}, want: ErrKeychainInteractionNotAllowed, notWant: ErrKeychainAccessDenied, message: "keychain interaction not allowed (-25293); run `asc auth status --validate` once in Terminal and choose \"Always Allow\""},
 		{name: "legacy item needs approval with prompts off", keyring: keyring.NewArrayKeyring(nil), legacy: listedKeyring{failingKeyring: failingKeyring{err: fmt.Errorf("%w (-25308)", ErrKeychainInteractionNotAllowed)}, keys: []string{keyringKey("legacy")}}, want: ErrKeychainInteractionNotAllowed, notWant: ErrKeychainAccessDenied, message: "keychain interaction not allowed (-25308); run `asc auth status --validate` once in Terminal and choose \"Always Allow\""},
 		{name: "other failure", keyring: failingKeyring{err: errors.New(canceled)}, want: ErrKeychainReadFailed, notWant: ErrKeychainAccessDenied, message: canceled},
+		{name: "approval dialog denied skips the config copy", keyring: listedKeyring{failingKeyring: failingKeyring{err: fmt.Errorf("%w (-25293)", ErrKeychainAccessDenied)}, keys: []string{keyringKey("agent")}}, config: configCopy, want: ErrKeychainAccessDenied, notWant: ErrKeychainInteractionNotAllowed, message: "keychain access denied (-25293); run `asc auth status --validate` once in Terminal and choose \"Always Allow\""},
+		{name: "approval dialog cancelled skips the config copy", keyring: listedKeyring{failingKeyring: failingKeyring{err: fmt.Errorf("%w (-128)", ErrKeychainAccessDenied)}, keys: []string{keyringKey("agent")}}, config: configCopy, want: ErrKeychainAccessDenied, notWant: ErrKeychainInteractionNotAllowed},
 		{name: "unparsable config", keyring: keyring.NewArrayKeyring(nil), config: "{", want: config.ErrParse, notWant: ErrKeychainReadFailed},
 	}
 	for _, test := range tests {
@@ -3488,6 +3491,66 @@ func TestGetCredentialsWithSource_KeychainFailureReturnsSentinel(t *testing.T) {
 			}
 			if test.message != "" && err.Error() != test.message {
 				t.Fatalf("GetCredentialsWithSource() error text = %q, want %q", err, test.message)
+			}
+		})
+	}
+}
+
+func TestGetCredentialsWithSource_ExplicitProfilePropagatesConfigErrorsWhenKeychainAvailable(t *testing.T) {
+	tests := []struct {
+		name    string
+		setup   func(t *testing.T, configPath string)
+		want    error
+		notWant error
+	}{
+		{
+			name: "corrupt JSON",
+			setup: func(t *testing.T, configPath string) {
+				if err := os.WriteFile(configPath, []byte("{"), 0o600); err != nil {
+					t.Fatalf("WriteFile(config) error: %v", err)
+				}
+			},
+			want:    config.ErrParse,
+			notWant: ErrProfileNotFound,
+		},
+		{
+			name: "incomplete credentials",
+			setup: func(t *testing.T, configPath string) {
+				cfg := &config.Config{
+					Keys: []config.Credential{
+						{
+							Name:     "client",
+							KeyID:    "KEY123",
+							IssuerID: "ISSUER123",
+						},
+					},
+				}
+				if err := config.SaveAt(configPath, cfg); err != nil {
+					t.Fatalf("SaveAt() error: %v", err)
+				}
+			},
+			want:    ErrIncompleteCredentials,
+			notWant: ErrProfileNotFound,
+		},
+		{
+			name:    "missing config file",
+			setup:   func(t *testing.T, configPath string) {},
+			want:    ErrProfileNotFound,
+			notWant: config.ErrNotFound,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			kr, _ := withSeparateKeyrings(t)
+			storeCredentialInKeyring(t, kr, "other", "OTHER-KEY", "OTHER-ISSUER", "/tmp/other.p8")
+			configPath := os.Getenv("ASC_CONFIG_PATH")
+			test.setup(t, configPath)
+
+			_, _, err := GetCredentialsWithSource("client")
+			if !errors.Is(err, test.want) || (test.notWant != nil && errors.Is(err, test.notWant)) {
+				t.Fatalf("GetCredentialsWithSource(%q) error = %v, want %v and not %v", "client", err, test.want, test.notWant)
 			}
 		})
 	}

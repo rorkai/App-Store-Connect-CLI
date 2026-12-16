@@ -62,6 +62,16 @@ func TestMetadataPullValidationErrors(t *testing.T) {
 			args:    []string{"metadata", "pull", "--app", "123456789", "--version", "1.2.3", "--dir", fileDir},
 			wantErr: "Error: --dir must be a directory",
 		},
+		{
+			name:    "dir is a file with a trailing slash",
+			args:    []string{"metadata", "pull", "--app", "123456789", "--version", "1.2.3", "--dir", fileDir + string(filepath.Separator)},
+			wantErr: "Error: --dir must be a directory",
+		},
+		{
+			name:    "dir is below a file",
+			args:    []string{"metadata", "pull", "--app", "123456789", "--version", "1.2.3", "--dir", filepath.Join(fileDir, "metadata")},
+			wantErr: "Error: --dir must be a directory",
+		},
 	}
 
 	for _, test := range tests {

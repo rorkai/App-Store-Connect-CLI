@@ -371,6 +371,7 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 	})
 
 	var supportsIPad *bool
+	var binaryLocalizations *validation.BinaryLocalizations
 	buildSDKName := ""
 	if opts.IPA != nil {
 		if err := checkLocalIPAMatchesVersion(
@@ -385,6 +386,10 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 		value := opts.IPA.SupportsIPad()
 		supportsIPad = &value
 		buildSDKName = opts.IPA.SDKName
+		binaryLocalizations = &validation.BinaryLocalizations{
+			Folders:           opts.IPA.Localizations,
+			DevelopmentRegion: opts.IPA.DevelopmentRegion,
+		}
 	}
 
 	report := validation.Validate(validation.Input{
@@ -419,6 +424,7 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 		MediaPlacements:             mediaDelivery.placements,
 		MediaReadGaps:               mediaDelivery.gaps,
 		SupportsIPad:                supportsIPad,
+		BinaryLocalizations:         binaryLocalizations,
 		Subscriptions:               subscriptions,
 		SubscriptionFetchSkipReason: subscriptionFetchSkipReason,
 		IAPs:                        iaps,
@@ -434,7 +440,9 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 		CustomProductPageKeywordsSkipReason: customProductPageKeywordsSkipReason,
 	}, opts.Strict)
 	if opts.Deep {
-		check, finding := collectIAPAttachmentDeepCheck(ctx, client, report, iaps, iapFetchSkipReason)
+		deepCtx, cancelDeep := d.ReadSequenceTimeout(ctx)
+		check, finding := collectIAPAttachmentDeepCheck(deepCtx, client, report, iaps, iapFetchSkipReason)
+		cancelDeep()
 		if ctx.Err() != nil {
 			return validation.Report{}, ctx.Err()
 		}

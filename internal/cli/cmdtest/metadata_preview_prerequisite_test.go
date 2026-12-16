@@ -42,7 +42,6 @@ func TestMetadataPreviewPlanIncludesPrerequisites(t *testing.T) {
 				reg.Register(asctest.GET("/v1/apps/123456789/appStoreVersions", "filter[versionString]=1.0", "limit=200"),
 					asctest.JSON(200, `{"data":[{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}}]}`))
 				reg.Register(asctest.GET("/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations", "limit=200"), asctest.JSON(200, localizations))
-				reg.Register(asctest.GET("/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations"), asctest.JSON(200, localizations))
 				if localeExists {
 					reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/LOC/appPreviewSets", "include=appPreviews", "limit[appPreviews]=50"),
 						asctest.JSON(200, `{"data":[]}`))

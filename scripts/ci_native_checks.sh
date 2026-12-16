@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Build the CLI and run the tests that need a native macOS or Windows host.
-# Shared by PR, main, and release CI. --fast, for PRs only, drops work that
-# main and the release always repeat.
+# Shared by PR, main, and release CI. PRs pass --fast to skip the Intel macOS
+# build, which main and the release repeat.
 set -euo pipefail
 
-check="${1:?usage: ci_native_checks.sh <macos|security-key|telemetry-windows|windows> [--fast]}"
+check="${1:?usage: ci_native_checks.sh <macos [--fast]|security-key|telemetry-windows|windows>}"
 fast="${2:-}"
-if [ -n "$fast" ] && [ "$fast" != "--fast" ]; then
-  echo "unknown option: $fast" >&2
+if [ -n "$fast" ] && [ "$check $fast" != "macos --fast" ]; then
+  echo "unsupported option for $check: $fast" >&2
   exit 2
 fi
 export ASC_BYPASS_KEYCHAIN=1
@@ -35,12 +35,7 @@ security_key() {
   CGO_LDFLAGS="-O2 -g $(pkg-config --libs libfido2)"
   export CGO_ENABLED=1 GOMAXPROCS=4 GOFLAGS=-p=4 CGO_LDFLAGS
   go build -tags fido2 -ldflags="-s -w" -o build/asc_dev_fido2_macos .
-  packages=(./internal/securitykey ./internal/web ./internal/cli/web)
-  if [ -z "$fast" ]; then
-    # Only flag registration tests match here, and PRs run those on Linux.
-    packages+=(./internal/cli/cmdtest)
-  fi
-  go test -race -tags fido2 -p=4 -parallel=4 -count=1 "${packages[@]}" -run 'SecurityKey|SecurityChallenge|TwoFactorDelivery|TwoFactorPreference|SignCancelledBeforeDeviceDiscovery'
+  go test -race -tags fido2 -p=4 -parallel=4 -count=1 ./internal/securitykey ./internal/web ./internal/cli/web -run 'SecurityKey|SecurityChallenge|TwoFactorDelivery|TwoFactorPreference|SignCancelledBeforeDeviceDiscovery'
 }
 
 telemetry_windows() {

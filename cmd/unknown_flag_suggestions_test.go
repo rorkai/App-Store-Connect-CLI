@@ -440,6 +440,25 @@ func TestWriteCallerFlagsHidesSecretValues(t *testing.T) {
 	}
 }
 
+func TestFilterSuggestionIgnoresArgsAfterTerminator(t *testing.T) {
+	root := RootCommand("1.0.0")
+	args := []string{"builds", "list", "--filter[app]=1234567890", "--", "--output", "json", "--filter[version]=7"}
+	analysis := analyzeInvocation(root, args)
+	suggestion, safeSuggestion, notes, ok := filterSuggestion(analysis, "asc builds list", args)
+	if !ok {
+		t.Fatal("filterSuggestion() = false, want true")
+	}
+	if suggestion != "asc builds list --app 1234567890" {
+		t.Fatalf("suggestion = %q, want %q", suggestion, "asc builds list --app 1234567890")
+	}
+	if safeSuggestion != "asc builds list --app APP_ID" {
+		t.Fatalf("safeSuggestion = %q, want %q", safeSuggestion, "asc builds list --app APP_ID")
+	}
+	if len(notes) != 0 {
+		t.Fatalf("notes = %v, want empty", notes)
+	}
+}
+
 // TestRun_FilterExpressionNamesTheMappedFlags covers the REST filter
 // spellings callers guess (`--filter[app]=X`, `--filter app:X`,
 // `--filter "app=X,version=7"`). The error names the command with the flags

@@ -79,6 +79,7 @@ def select_shard(items: list[str], shard_index: int, shard_total: int) -> list[s
 def run_package_shard(args: argparse.Namespace) -> int:
     packages = go_list(args.packages)
     excluded = normalize_packages(args.exclude)
+    split_set = normalize_packages(args.split) if args.split_workers > 1 else set()
     selected = select_shard(
         [package for package in packages if package not in excluded],
         args.shard_index,
@@ -93,37 +94,106 @@ def run_package_shard(args: argparse.Namespace) -> int:
         print(f"  {package}", flush=True)
     if not selected:
         return 0
-    return subprocess.run([GO, "test", *args.go_test_args, *selected]).returncode
+    split_pkgs = [package for package in selected if package in split_set]
+    plain_pkgs = [package for package in selected if package not in split_set]
+    status = 0
+    if plain_pkgs:
+        rc = subprocess.run([GO, "test", *args.go_test_args, *plain_pkgs]).returncode
+        if rc != 0:
+            status = rc
+    for package in split_pkgs:
+        rc = run_compiled_test_shard(package, 0, 1, args.split_workers, args.go_test_args)
+        if rc != 0:
+            status = rc
+    return status
 
 
-def run_test_shard(args: argparse.Namespace) -> int:
+def run_compiled_test_shard(
+    package: str,
+    shard_index: int,
+    shard_total: int,
+    workers: int,
+    go_test_args: list[str],
+) -> int:
     # `go test -list` followed by `go test -run` links the test binary twice, so
     # build it once. -s -w matches what `go test` links when it keeps no binary.
-    binary_args = test_binary_args(args.go_test_args)
-    directory = run_capture([GO, "list", "-f", "{{.Dir}}", args.package])[0]
+    binary_args = test_binary_args(go_test_args)
+    directory = run_capture([GO, "list", "-f", "{{.Dir}}", package])[0]
     with tempfile.TemporaryDirectory(prefix="go-test-shard-") as output:
         binary = os.path.join(output, "shard.test.exe")
-        vet = [arg for arg in args.go_test_args if arg == "-vet=off"]
-        build = subprocess.run([GO, "test", "-c", *vet, "-ldflags=-s -w", "-o", binary, args.package])
+        vet = [arg for arg in go_test_args if arg == "-vet=off"]
+        build = subprocess.run([GO, "test", "-c", *vet, "-ldflags=-s -w", "-o", binary, package])
         if build.returncode != 0:
             return build.returncode
         listing = subprocess.run(
             [binary, "-test.list=^Test"], check=True, text=True, stdout=subprocess.PIPE, cwd=directory
         )
         tests = [line for line in listing.stdout.splitlines() if line.startswith("Test")]
-        selected = select_shard(tests, args.shard_index, args.shard_total)
+        selected = select_shard(tests, shard_index, shard_total)
         print(
-            f"Selected {len(selected)} of {len(tests)} test(s) from {args.package} for shard "
-            f"{args.shard_index + 1}/{args.shard_total}",
+            f"Selected {len(selected)} of {len(tests)} test(s) from {package} for shard "
+            f"{shard_index + 1}/{shard_total}",
             flush=True,
         )
         if not selected:
             return 0
-        return subprocess.run(
-            [binary, "-test.paniconexit0", "-test.timeout=10m", *binary_args, f"-test.run={run_pattern(selected)}"],
-            cwd=directory,
-            env={**os.environ, "PWD": directory},
-        ).returncode
+        worker_count = min(workers, len(selected))
+        if worker_count <= 1:
+            return subprocess.run(
+                [binary, "-test.paniconexit0", "-test.timeout=10m", *binary_args, f"-test.run={run_pattern(selected)}"],
+                cwd=directory,
+                env={**os.environ, "PWD": directory},
+            ).returncode
+
+        runs = []
+        failed = []
+        try:
+            for worker in range(worker_count):
+                batch = select_shard(selected, worker, worker_count)
+                if not batch:
+                    continue
+                log = open(os.path.join(output, f"worker-{worker}.log"), "w+b")
+                command = [
+                    binary,
+                    "-test.paniconexit0",
+                    "-test.timeout=10m",
+                    *binary_args,
+                    f"-test.run={run_pattern(batch)}",
+                ]
+                env = {**os.environ, "PWD": directory, "GOMAXPROCS": "1"}
+                process = subprocess.Popen(
+                    command,
+                    cwd=directory,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    env=env,
+                    start_new_session=True,
+                )
+                runs.append((f"{package} worker {worker + 1}/{worker_count} ({len(batch)} tests)", log, process))
+            for label, log, process in runs:
+                rc = process.wait()
+                log.seek(0)
+                print(f"==> {label} (exit {rc})", flush=True)
+                sys.stdout.buffer.write(log.read())
+                sys.stdout.flush()
+                if rc != 0:
+                    failed.append(label)
+        finally:
+            for _, log, process in runs:
+                if process.poll() is None:
+                    try:
+                        os.killpg(process.pid, signal.SIGTERM)
+                    except (ProcessLookupError, PermissionError):
+                        pass
+                process.wait()
+                log.close()
+        for label in failed:
+            print(f"FAILED: {label}", file=sys.stderr)
+        return 1 if failed else 0
+
+
+def run_test_shard(args: argparse.Namespace) -> int:
+    return run_compiled_test_shard(args.package, args.shard_index, args.shard_total, args.workers, args.go_test_args)
 
 
 def test_binary_args(go_test_args: list[str]) -> list[str]:
@@ -236,6 +306,8 @@ def parse_args() -> argparse.Namespace:
     package_parser = subparsers.add_parser("packages")
     package_parser.add_argument("--packages", nargs="+", default=["./..."])
     package_parser.add_argument("--exclude", action="append", default=[])
+    package_parser.add_argument("--split", action="append", default=[])
+    package_parser.add_argument("--split-workers", type=int, default=1)
     package_parser.add_argument("--shard-index", type=int, required=True)
     package_parser.add_argument("--shard-total", type=int, required=True)
     package_parser.add_argument("go_test_args", nargs=argparse.REMAINDER)
@@ -244,6 +316,7 @@ def parse_args() -> argparse.Namespace:
     test_parser.add_argument("--package", required=True)
     test_parser.add_argument("--shard-index", type=int, required=True)
     test_parser.add_argument("--shard-total", type=int, required=True)
+    test_parser.add_argument("--workers", type=int, default=1)
     test_parser.add_argument("go_test_args", nargs=argparse.REMAINDER)
 
     local_parser = subparsers.add_parser("local")
@@ -260,6 +333,10 @@ def parse_args() -> argparse.Namespace:
         if args.jobs < 0:
             parser.error("--jobs must be a positive integer")
         return args
+    if args.mode == "packages" and args.split_workers < 1:
+        parser.error("--split-workers must be at least 1")
+    if args.mode == "tests" and args.workers < 1:
+        parser.error("--workers must be at least 1")
     if args.shard_total < 1:
         parser.error("--shard-total must be at least 1")
     if args.shard_index < 0 or args.shard_index >= args.shard_total:

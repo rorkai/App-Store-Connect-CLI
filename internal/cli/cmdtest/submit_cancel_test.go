@@ -68,7 +68,7 @@ func TestSubmitCancelByVersionIDFallsBackToLegacyDelete(t *testing.T) {
 			"relationships": {"app": {"data": {"type": "apps", "id": "app-1"}}}
 		}
 	}`))
-	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
+	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 	reg.Register(asctest.GET("/v1/appStoreVersions/version-456/appStoreVersionSubmission"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersionSubmissions","id":"legacy-submission-456"}}`))
 	reg.Register(asctest.PATCH("/v1/reviewSubmissions/legacy-submission-456").JSONBody(`{"data":{"type":"reviewSubmissions","id":"legacy-submission-456","attributes":{"canceled":true}}}`), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
 	reg.Register(asctest.DELETE("/v1/appStoreVersionSubmissions/legacy-submission-456"), asctest.JSON(http.StatusNoContent, ""))
@@ -109,7 +109,7 @@ func TestSubmitCancelByVersionIDTreatsCancelingModernSubmissionAsSuccess(t *test
 			"relationships": {"app": {"data": {"type": "apps", "id": "app-1"}}}
 		}
 	}`))
-	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{
+	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{
 		"data": [{
 			"type": "reviewSubmissions",
 			"id": "review-submission-456",
@@ -144,7 +144,7 @@ func TestSubmitCancelByVersionIDTreatsCancelingModernSubmissionAsSuccess(t *test
 
 	wantRequests := []string{
 		"GET /v1/appStoreVersions/version-456?include=app",
-		"GET /v1/apps/app-1/reviewSubmissions?include=appStoreVersionForReview&limit=200",
+		"GET /v1/apps/app-1/reviewSubmissions?filter%5Bplatform%5D=IOS&include=appStoreVersionForReview&limit=200",
 	}
 	requests := submitCancelRequestURIs(reg)
 	if !reflect.DeepEqual(requests, wantRequests) {
@@ -164,7 +164,7 @@ func TestSubmitCancelByVersionIDModernConflictDoesNotFallBackToLegacy(t *testing
 			"relationships": {"app": {"data": {"type": "apps", "id": "app-1"}}}
 		}
 	}`))
-	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{
+	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{
 		"data": [{
 			"type": "reviewSubmissions",
 			"id": "review-submission-456",
@@ -208,7 +208,7 @@ func TestSubmitCancelByVersionIDModernConflictRefreshesCancelingStateToSuccess(t
 			"relationships": {"app": {"data": {"type": "apps", "id": "app-1"}}}
 		}
 	}`))
-	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{
+	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{
 		"data": [{
 			"type": "reviewSubmissions",
 			"id": "review-submission-456",
@@ -253,7 +253,7 @@ func TestSubmitCancelByVersionIDModernConflictRefreshesCancelingStateToSuccess(t
 
 	wantRequests := []string{
 		"GET /v1/appStoreVersions/version-456?include=app",
-		"GET /v1/apps/app-1/reviewSubmissions?include=appStoreVersionForReview&limit=200",
+		"GET /v1/apps/app-1/reviewSubmissions?filter%5Bplatform%5D=IOS&include=appStoreVersionForReview&limit=200",
 		"PATCH /v1/reviewSubmissions/review-submission-456",
 		"GET /v1/reviewSubmissions/review-submission-456",
 	}
@@ -359,7 +359,7 @@ func TestSubmitCancelByVersionIDModernLookupErrorFallsBackToLegacy(t *testing.T)
 			"relationships": {"app": {"data": {"type": "apps", "id": "app-1"}}}
 		}
 	}`))
-	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"INTERNAL_ERROR","title":"Server Error"}]}`))
+	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"INTERNAL_ERROR","title":"Server Error"}]}`))
 	reg.Register(asctest.GET("/v1/appStoreVersions/version-123/appStoreVersionSubmission"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersionSubmissions","id":"legacy-submission-123"}}`))
 	reg.Register(asctest.PATCH("/v1/reviewSubmissions/legacy-submission-123").JSONBody(`{"data":{"type":"reviewSubmissions","id":"legacy-submission-123","attributes":{"canceled":true}}}`), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
 	reg.Register(asctest.DELETE("/v1/appStoreVersionSubmissions/legacy-submission-123"), asctest.JSON(http.StatusNoContent, ""))
@@ -378,7 +378,7 @@ func TestSubmitCancelByVersionIDModernLookupErrorFallsBackToLegacy(t *testing.T)
 
 	wantRequests := []string{
 		"GET /v1/appStoreVersions/version-123?include=app",
-		"GET /v1/apps/app-1/reviewSubmissions?include=appStoreVersionForReview&limit=200",
+		"GET /v1/apps/app-1/reviewSubmissions?filter%5Bplatform%5D=IOS&include=appStoreVersionForReview&limit=200",
 		"GET /v1/appStoreVersions/version-123/appStoreVersionSubmission",
 		"PATCH /v1/reviewSubmissions/legacy-submission-123",
 		"DELETE /v1/appStoreVersionSubmissions/legacy-submission-123",
@@ -420,7 +420,7 @@ func TestSubmitCancelByVersionIDLegacyForbiddenSurfacesPermissionError(t *testin
 			"relationships": {"app": {"data": {"type": "apps", "id": "app-1"}}}
 		}
 	}`))
-	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
+	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 	reg.Register(asctest.GET("/v1/appStoreVersions/version-forbidden/appStoreVersionSubmission"), asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden"}]}`))
 
 	stdout, _, err := runRootWithDeps(t, stubClient(t, reg), "submit", "cancel", "--version-id", "version-forbidden", "--confirm")
@@ -460,7 +460,7 @@ func TestSubmitCancelByVersionIDReportsFinishedReviewSubmission(t *testing.T) {
 					"relationships": {"app": {"data": {"type": "apps", "id": "app-1"}}}
 				}
 			}`))
-			reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{
+			reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{
 				"data": [{
 					"type": "reviewSubmissions",
 					"id": "historical-submission",
@@ -499,7 +499,7 @@ func TestSubmitCancelByVersionIDReportsFinishedReviewSubmission(t *testing.T) {
 
 			wantRequests := []string{
 				"GET /v1/appStoreVersions/version-456?include=app",
-				"GET /v1/apps/app-1/reviewSubmissions?include=appStoreVersionForReview&limit=200",
+				"GET /v1/apps/app-1/reviewSubmissions?filter%5Bplatform%5D=IOS&include=appStoreVersionForReview&limit=200",
 				"GET /v1/appStoreVersions/version-456/appStoreVersionSubmission",
 			}
 			requests := submitCancelRequestURIs(reg)
@@ -556,7 +556,7 @@ func TestSubmitCancelByVersionIDModernConflictExplainsRefreshedState(t *testing.
 			"relationships": {"app": {"data": {"type": "apps", "id": "app-1"}}}
 		}
 	}`))
-	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{
+	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{
 		"data": [{
 			"type": "reviewSubmissions",
 			"id": "review-submission-456",
@@ -601,7 +601,7 @@ func TestSubmitCancelByVersionIDLegacyLookupConflictExplainsState(t *testing.T) 
 			"relationships": {"app": {"data": {"type": "apps", "id": "app-1"}}}
 		}
 	}`))
-	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
+	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 	reg.Register(asctest.GET("/v1/appStoreVersions/version-456/appStoreVersionSubmission"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersionSubmissions","id":"submission-456"}}`))
 	reg.Register(asctest.PATCH("/v1/reviewSubmissions/submission-456").JSONBody(`{"data":{"type":"reviewSubmissions","id":"submission-456","attributes":{"canceled":true}}}`), asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"CONFLICT","title":"Resource state is invalid.","detail":"Resource is not in cancellable state"}]}`))
 	reg.Register(asctest.GET("/v1/reviewSubmissions/submission-456"), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"submission-456","attributes":{"state":"COMPLETE"}}}`))

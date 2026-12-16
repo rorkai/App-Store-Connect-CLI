@@ -67,6 +67,27 @@ func analyzeInvocation(root *ffcli.Command, args []string) invocationAnalysis {
 			i++
 			continue
 		}
+		if token == "--" {
+			if i+1 >= len(args) {
+				return invocationAnalysis{command: current, shape: shapeForCommand(current, sawFlag)}
+			}
+			if sub := findDirectSubcommand(current, args[i+1]); sub != nil {
+				current = sub
+				i += 2
+				continue
+			}
+			if len(current.Subcommands) > 0 {
+				if current.Name == "snitch" {
+					return invocationAnalysis{command: current, shape: telemetry.InvocationShapeLeaf}
+				}
+				return invocationAnalysis{
+					command:      current,
+					shape:        telemetry.InvocationShapeUnknownChild,
+					unknownToken: args[i+1],
+				}
+			}
+			return invocationAnalysis{command: current, shape: telemetry.InvocationShapeLeaf}
+		}
 		if sub := findDirectSubcommand(current, token); sub != nil {
 			current = sub
 			i++

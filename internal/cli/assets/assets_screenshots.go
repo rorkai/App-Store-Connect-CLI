@@ -648,11 +648,17 @@ func screenshotUploadMissingTargetHint(opts screenshotUploadCommandOptions) stri
 }
 
 func screenshotMutationAppUsageError(d *shared.Deps, appValue string, err error) error {
-	code, hint := shared.DiagnosticInvalidInput, screenshotMutationAppValueHint
 	if d.ResolveAppID(appValue) == "" {
-		code, hint = shared.DiagnosticRequiredInputMissing, screenshotMutationAppHint
+		return shared.WithJSONRecoveryHint(screenshotUsageError(d, err.Error(), shared.DiagnosticRequiredInputMissing, "--app"), screenshotMutationAppHint)
 	}
-	return shared.WithJSONRecoveryHint(screenshotUsageError(d, err.Error(), code, "--app"), hint)
+	return withScreenshotUsageHint(d, screenshotUsageError(d, err.Error(), shared.DiagnosticInvalidInput, "--app"), screenshotMutationAppValueHint)
+}
+
+// withScreenshotUsageHint prints hint after the usage error so text output
+// names the same next step as the JSON error.
+func withScreenshotUsageHint(d *shared.Deps, err error, hint string) error {
+	fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", hint)
+	return shared.WithJSONRecoveryHint(err, hint)
 }
 
 func screenshotVersionByID(ctx context.Context, client *asc.Client, versionID, platform string) (string, string, string, error) {
@@ -1173,7 +1179,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 		}
 		canonicalLocale, err := shared.CanonicalizeAppStoreLocalizationLocale(localeValue)
 		if err != nil {
-			return nil, shared.WithJSONRecoveryHint(screenshotUsageError(d, fmt.Sprintf("--locale: %v", err), shared.DiagnosticInvalidInput, "--locale"), "Pass one App Store localization code with --locale, for example en-US.")
+			return nil, withScreenshotUsageHint(d, screenshotUsageError(d, fmt.Sprintf("--locale: %v", err), shared.DiagnosticInvalidInput, "--locale"), "Pass one App Store localization code with --locale, for example en-US.")
 		}
 		localeValue = canonicalLocale
 	}
@@ -1186,7 +1192,10 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 				message = hint
 			}
 			fmt.Fprintln(d.IO.ErrOut, "Error: "+message)
-			return nil, shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError(""), hint)
+			if message == hint {
+				return nil, shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError(""), hint)
+			}
+			return nil, withScreenshotUsageHint(d, shared.MissingRequiredUsageError(""), hint)
 		}
 	} else if appModeRequested && (!opts.Replace || appFlagValue == "" || versionValue != "" || versionIDValue != "" || platformValue != "") {
 		parameter := screenshotLocalizationConflictParameter(versionValue, versionIDValue, platformValue, localeValue)
@@ -1208,11 +1217,11 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 		const versionHint = "With --app, pass either --version VERSION or --version-id VERSION_ID."
 		if versionValue == "" && versionIDValue == "" {
 			fmt.Fprintln(d.IO.ErrOut, "Error: --version or --version-id is required with --app")
-			return nil, shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError(""), versionHint)
+			return nil, withScreenshotUsageHint(d, shared.MissingRequiredUsageError(""), versionHint)
 		}
 		if versionValue != "" && versionIDValue != "" {
 			fmt.Fprintln(d.IO.ErrOut, "Error: --version and --version-id are mutually exclusive")
-			return nil, shared.WithJSONRecoveryHint(shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--version-id"), versionHint)
+			return nil, withScreenshotUsageHint(d, shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--version-id"), versionHint)
 		}
 	}
 
@@ -1234,7 +1243,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 	}
 	if opts.Replace && !opts.DryRun && !opts.Confirm {
 		fmt.Fprintln(d.IO.ErrOut, "Error: --confirm is required to delete existing screenshots with --replace")
-		return nil, shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError("--confirm"), "--replace deletes screenshots in the target set that are not in --path. Preview the changes with --replace --dry-run, then rerun with --replace --confirm.")
+		return nil, withScreenshotUsageHint(d, shared.MissingRequiredUsageError("--confirm"), "--replace deletes screenshots in the target set that are not in --path. Preview the changes with --replace --dry-run, then rerun with --replace --confirm.")
 	}
 	if opts.Replace {
 		appFlagValue, err = screenshotMutationAppID(d, appFlagValue, "--replace")
@@ -1244,7 +1253,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 		ctx = asc.WithNoRedirectReads(ctx)
 	}
 	if opts.Confirm && !opts.Replace {
-		return nil, shared.WithJSONRecoveryHint(screenshotUsageError(d, "--confirm only applies to --replace", shared.DiagnosticInvalidInput, "--confirm"), "Remove --confirm to append the files, or add --replace to make the set match --path.")
+		return nil, withScreenshotUsageHint(d, screenshotUsageError(d, "--confirm only applies to --replace", shared.DiagnosticInvalidInput, "--confirm"), "Remove --confirm to append the files, or add --replace to make the set match --path.")
 	}
 	if opts.MaxScreenshots < 0 {
 		return nil, screenshotUsageError(d, "--max-screenshots must be zero or greater", shared.DiagnosticInvalidInput, "--max-screenshots")

@@ -584,8 +584,15 @@ func uploadScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, 
 		warnCreatedScreenshotLocalizations(d.IO.ErrOut, unreportedLocales)
 	}()
 
+	locales := make([]string, 0, len(plansByLocale))
+	for locale := range plansByLocale {
+		locales = append(locales, locale)
+	}
+	slices.Sort(locales)
+
 	results = make([]ScreenshotUploadResult, 0, len(plans))
-	for locale, localePlans := range plansByLocale {
+	for _, locale := range locales {
+		localePlans := plansByLocale[locale]
 		localizationID := localeToID[locale]
 		if localizationID == "" {
 			createCtx, createCancel := migrateRequestContext(ctx, d)
@@ -599,6 +606,11 @@ func uploadScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, 
 			createdLocales = append(createdLocales, locale)
 		}
 
+		plannedTypes := make(map[string]struct{}, len(localePlans))
+		for _, plan := range localePlans {
+			plannedTypes[asc.CanonicalScreenshotDisplayTypeForAPI(plan.DisplayType)] = struct{}{}
+		}
+
 		existingSets, err := client.GetAllAppScreenshotSets(ctx, localizationID, asc.WithAppScreenshotSetsRequestContext(requestContext))
 		if err != nil {
 			return sortedScreenshotResults(results), fmt.Errorf("migrate import: failed to fetch screenshot sets for %s: %w", locale, err)
@@ -608,14 +620,18 @@ func uploadScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, 
 		existingIDsByName := make(map[string]map[string]string)
 		existingOrderByType := make(map[string][]string)
 		for _, set := range existingSets.Data {
-			setByType[set.Attributes.ScreenshotDisplayType] = set.ID
+			canonicalDisplayType := asc.CanonicalScreenshotDisplayTypeForAPI(set.Attributes.ScreenshotDisplayType)
+			setByType[canonicalDisplayType] = set.ID
+			if _, ok := plannedTypes[canonicalDisplayType]; !ok {
+				continue
+			}
 			orderCtx, orderCancel := migrateRequestContext(ctx, d)
 			orderedIDs, err := assets.GetOrderedAppScreenshotIDs(orderCtx, client, set.ID)
 			orderCancel()
 			if err != nil {
 				return sortedScreenshotResults(results), fmt.Errorf("migrate import: failed to fetch screenshot relationship order for %s: %w", set.ID, err)
 			}
-			existingOrderByType[set.Attributes.ScreenshotDisplayType] = orderedIDs
+			existingOrderByType[canonicalDisplayType] = orderedIDs
 			screenshots, err := client.GetAllAppScreenshots(ctx, set.ID, asc.WithAppScreenshotsRequestContext(requestContext))
 			if err != nil {
 				return sortedScreenshotResults(results), fmt.Errorf("migrate import: failed to fetch screenshots for %s: %w", set.ID, err)
@@ -631,8 +647,8 @@ func uploadScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, 
 					}
 				}
 			}
-			existingFiles[set.Attributes.ScreenshotDisplayType] = fileNames
-			existingIDsByName[set.Attributes.ScreenshotDisplayType] = fileIDs
+			existingFiles[canonicalDisplayType] = fileNames
+			existingIDsByName[canonicalDisplayType] = fileIDs
 		}
 
 		for _, plan := range localePlans {

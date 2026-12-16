@@ -24,7 +24,7 @@ import (
 // access is explicitly denied (e.g. user clicked "Deny" on the prompt).
 //
 // This is distinct from keychain being unavailable (`keyring.ErrNoAvailImpl`).
-var ErrKeychainAccessDenied = errors.New("keychain access denied")
+var ErrKeychainAccessDenied = keychainprompt.ErrAccessDenied
 
 // ErrKeychainInteractionNotAllowed is returned when a keychain item needs the
 // user's approval while keychain prompts are off for a run without a terminal.
@@ -483,8 +483,12 @@ func GetCredentialsWithSource(profile string) (*config.Config, string, error) {
 			return configFromCredential(lookup.credential), "keychain", nil
 		}
 		if profile != "" {
-			if cfg, configErr := getCredentialsFromConfig(profile); configErr == nil {
+			cfg, configErr := getCredentialsFromConfig(profile)
+			if configErr == nil {
 				return cfg, "config", nil
+			}
+			if !errors.Is(configErr, config.ErrNotFound) {
+				return nil, "", configErr
 			}
 			return nil, "", fmt.Errorf("%w for profile %q", ErrProfileNotFound, profile)
 		}
@@ -534,14 +538,14 @@ func GetCredentialsWithSource(profile string) (*config.Config, string, error) {
 const keychainApprovalCommand = "asc auth status --validate"
 
 // WrapKeychainAccessError marks a macOS Keychain ACL failure with
-// ErrKeychainAccessDenied. A read that needed approval while prompts were off
+// ErrKeychainAccessDenied and names grantCommand to approve the item. A read that needed approval while prompts were off
 // gets ErrKeychainInteractionNotAllowed and names the way out: run
 // grantCommand once in Terminal, or set bypassEnv. An empty bypassEnv leaves
 // the bypass out, for a caller it cannot help.
 func WrapKeychainAccessError(err error, grantCommand, bypassEnv string) error {
 	switch {
 	case errors.Is(err, ErrKeychainAccessDenied):
-		return err
+		return fmt.Errorf("%w; run `%s` once in Terminal and choose \"Always Allow\"", err, grantCommand)
 	case isKeychainInteractionNotAllowedError(err):
 		if !errors.Is(err, ErrKeychainInteractionNotAllowed) {
 			err = fmt.Errorf("%w: %w", ErrKeychainInteractionNotAllowed, err)
@@ -551,7 +555,7 @@ func WrapKeychainAccessError(err error, grantCommand, bypassEnv string) error {
 		}
 		return fmt.Errorf("%w; run `%s` once in Terminal and choose \"Always Allow\", or set %s=1 to bypass the keychain", err, grantCommand, bypassEnv)
 	case isKeychainAccessDeniedError(err):
-		return fmt.Errorf("%w: %w", ErrKeychainAccessDenied, err)
+		return fmt.Errorf("%w: %w; run `%s` once in Terminal and choose \"Always Allow\"", ErrKeychainAccessDenied, err, grantCommand)
 	}
 	return err
 }

@@ -1993,6 +1993,17 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"--team-id is not a global flag", "asc cloudkit containers list --team-id TEAM_ID", "--profile=NAME"},
 		},
 		{
+			name:    "apps list key-id",
+			args:    []string{"apps", "list", "--key-id", "DO_NOT_PRINT"},
+			want:    []string{"asc auth login --name MyKey --key-id KEY_ID", "ASC_KEY_ID, ASC_ISSUER_ID and ASC_PRIVATE_KEY_PATH"},
+			without: "--bundle-id",
+		},
+		{
+			name: "root private-key flag",
+			args: []string{"--private-key", "DO_NOT_PRINT", "apps", "list"},
+			want: []string{"asc auth login --name MyKey --key-id KEY_ID", "ASC_KEY_ID, ASC_ISSUER_ID and ASC_PRIVATE_KEY_PATH"},
+		},
+		{
 			name: "apps info list paginate",
 			args: []string{"apps", "info", "list", "--app", "123456789", "--paginate"},
 			want: []string{"makes a single request", "omit --paginate for the first page", "asc api GET /v1/apps/APP_ID/appInfos --paginate"},

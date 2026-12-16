@@ -17,7 +17,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -745,5 +748,414 @@ func TestDeviceURLRejectsTerminalSequencesAndNeutralizesFormulas(t *testing.T) {
 		if want := strings.TrimSpace(record.Name); roundTrip[i].Name != want {
 			t.Errorf("register-batch read name %q, want %q", roundTrip[i].Name, want)
 		}
+	}
+}
+
+func TestDeviceURLConfirmDoesNotBlockEnrollProfileOrOtherCallbacksDuringAPI(t *testing.T) {
+	t.Setenv("ASC_TIMEOUT", "10s")
+	t.Setenv("ASC_TIMEOUT_SECONDS", "")
+
+	const (
+		udidA = "AAAA000011112222"
+		udidB = "BBBB000011112222"
+	)
+	firstEntered := make(chan struct{})
+	releaseFirst := make(chan struct{})
+	var firstOnce, releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(releaseFirst) }) }
+	defer release()
+
+	var posts atomic.Int32
+	client := newDeviceURLTestClient(t, func(req *http.Request) *http.Response {
+		if req.Method == http.MethodGet {
+			return deviceURLJSON(http.StatusOK, `{"data":[]}`)
+		}
+		payload, _ := io.ReadAll(req.Body)
+		if bytes.Contains(payload, []byte(udidA)) {
+			firstOnce.Do(func() { close(firstEntered) })
+			select {
+			case <-releaseFirst:
+			case <-req.Context().Done():
+				return deviceURLJSON(http.StatusGatewayTimeout, `{"errors":[]}`)
+			}
+		}
+		id := posts.Add(1)
+		return deviceURLJSON(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"devices","id":"dev-%d"}}`, id))
+	})
+
+	pageURL, cancel, done := startDeviceURLTestSession(t, client)
+	callbackA := deviceURLProfileCallback(t, pageURL)
+
+	type postResult struct {
+		status int
+		body   string
+		err    error
+	}
+	transport := &http.Transport{DisableKeepAlives: true}
+	firstDone := make(chan postResult, 1)
+	go func() {
+		resp, err := (&http.Client{Transport: transport}).Post(callbackA, "application/json", strings.NewReader(`{"UDID":"`+udidA+`","PRODUCT":"iPhone"}`))
+		if err != nil {
+			firstDone <- postResult{err: err}
+			return
+		}
+		defer resp.Body.Close()
+		body, readErr := io.ReadAll(resp.Body)
+		firstDone <- postResult{status: resp.StatusCode, body: string(body), err: readErr}
+	}()
+
+	select {
+	case <-firstEntered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first callback did not reach ASC API")
+	}
+
+	httpClient := &http.Client{Timeout: 2 * time.Second, Transport: transport}
+
+	enrollResp, err := httpClient.Get(pageURL)
+	if err != nil {
+		t.Fatalf("enroll blocked during API call: %v", err)
+	}
+	enrollResp.Body.Close()
+	if enrollResp.StatusCode != http.StatusOK {
+		t.Fatalf("enroll status = %d, want 200", enrollResp.StatusCode)
+	}
+
+	profileResp, err := httpClient.Get(strings.Replace(pageURL, "/enroll?", "/profile?", 1))
+	if err != nil {
+		t.Fatalf("profile blocked during API call: %v", err)
+	}
+	profileBody, err := io.ReadAll(profileResp.Body)
+	profileResp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if profileResp.StatusCode != http.StatusOK {
+		t.Fatalf("profile status = %d body = %s", profileResp.StatusCode, profileBody)
+	}
+	var profile struct {
+		PayloadContent struct {
+			URL string `plist:"URL"`
+		} `plist:"PayloadContent"`
+	}
+	if _, err := plist.Unmarshal(profileBody, &profile); err != nil {
+		t.Fatal(err)
+	}
+	callbackB := profile.PayloadContent.URL
+
+	secondResp, err := httpClient.Post(callbackB, "application/json", strings.NewReader(`{"UDID":"`+udidB+`","PRODUCT":"iPhone"}`))
+	if err != nil {
+		t.Fatalf("second callback blocked during API call: %v", err)
+	}
+	secondBody, err := io.ReadAll(secondResp.Body)
+	secondResp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if secondResp.StatusCode != http.StatusOK || !strings.Contains(string(secondBody), `"registered"`) {
+		t.Fatalf("second callback status = %d body = %s", secondResp.StatusCode, secondBody)
+	}
+
+	release()
+
+	select {
+	case res := <-firstDone:
+		if res.err != nil {
+			t.Fatalf("first callback error: %v", res.err)
+		}
+		if res.status != http.StatusOK || !strings.Contains(res.body, `"registered"`) {
+			t.Fatalf("first callback status = %d body = %s", res.status, res.body)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("first callback did not finish after release")
+	}
+
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("server did not stop")
+	}
+	if got := posts.Load(); got != 2 {
+		t.Fatalf("posts = %d, want 2", got)
+	}
+}
+
+func TestDeviceURLConcurrentSameUDIDAndMaxDevicesSafety(t *testing.T) {
+	t.Run("same_udid_dedupes", func(t *testing.T) {
+		entered := make(chan struct{})
+		release := make(chan struct{})
+		var enteredOnce, releaseOnce sync.Once
+		releaseFn := func() { releaseOnce.Do(func() { close(release) }) }
+		defer releaseFn()
+
+		var posts atomic.Int32
+		client := newDeviceURLTestClient(t, func(req *http.Request) *http.Response {
+			if req.Method == http.MethodGet {
+				return deviceURLJSON(http.StatusOK, `{"data":[]}`)
+			}
+			enteredOnce.Do(func() { close(entered) })
+			<-release
+			id := posts.Add(1)
+			return deviceURLJSON(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"devices","id":"dev-%d"}}`, id))
+		})
+
+		server := &deviceURLServer{
+			token:    "token",
+			platform: "IOS",
+			confirm:  true,
+			client:   client,
+			timeout:  shared.ContextWithTimeout,
+			seen:     map[string]struct{}{},
+		}
+		tokens := []string{
+			mustDeviceCallbackToken(t, server),
+			mustDeviceCallbackToken(t, server),
+			mustDeviceCallbackToken(t, server),
+		}
+		udids := []string{"ABCDEF0123456789", "abcdef01-2345-6789", "ABCDEF0123456789"}
+		recorders := make([]*httptest.ResponseRecorder, len(tokens))
+
+		var wg sync.WaitGroup
+		runOne := func(i int) {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				rec := httptest.NewRecorder()
+				req := httptest.NewRequest(http.MethodPost, "/callback?token="+tokens[i], strings.NewReader(`{"UDID":"`+udids[i]+`","PRODUCT":"iPhone"}`))
+				server.callback(rec, req)
+				recorders[i] = rec
+			}()
+		}
+
+		runOne(0)
+		select {
+		case <-entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("first request did not enter ASC API")
+		}
+		runOne(1)
+		runOne(2)
+
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			server.mu.Lock()
+			ready := server.callbackTokens[tokens[1]] != "" && server.callbackTokens[tokens[2]] != ""
+			server.mu.Unlock()
+			if ready {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("concurrent same-UDID requests did not claim tokens while first was in-flight")
+			}
+			runtime.Gosched()
+		}
+
+		releaseFn()
+		wg.Wait()
+
+		if got := posts.Load(); got != 1 {
+			t.Fatalf("posts = %d, want 1", got)
+		}
+		var registered, skipped int
+		for i, rec := range recorders {
+			if rec.Code != http.StatusOK {
+				t.Fatalf("request %d status = %d body = %s", i, rec.Code, rec.Body.String())
+			}
+			var record asc.DeviceURLRegistration
+			if err := json.Unmarshal(rec.Body.Bytes(), &record); err != nil {
+				t.Fatalf("request %d decode error: %v", i, err)
+			}
+			switch record.Status {
+			case "registered":
+				registered++
+			case "skipped":
+				skipped++
+			default:
+				t.Fatalf("request %d unexpected status %q", i, record.Status)
+			}
+		}
+		if registered != 1 || skipped != 2 {
+			t.Fatalf("registered = %d skipped = %d, want 1 and 2", registered, skipped)
+		}
+		if len(server.devices) != 1 {
+			t.Fatalf("len(server.devices) = %d, want 1", len(server.devices))
+		}
+	})
+
+	t.Run("max_devices_enforced", func(t *testing.T) {
+		const (
+			maxDevices = 2
+			total      = 5
+		)
+		entered := make(chan struct{}, total)
+		release := make(chan struct{})
+		var releaseOnce sync.Once
+		releaseFn := func() { releaseOnce.Do(func() { close(release) }) }
+		defer releaseFn()
+
+		var posts atomic.Int32
+		client := newDeviceURLTestClient(t, func(req *http.Request) *http.Response {
+			if req.Method == http.MethodGet {
+				return deviceURLJSON(http.StatusOK, `{"data":[]}`)
+			}
+			entered <- struct{}{}
+			<-release
+			id := posts.Add(1)
+			return deviceURLJSON(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"devices","id":"dev-%d"}}`, id))
+		})
+
+		server := &deviceURLServer{
+			token:      "token",
+			platform:   "IOS",
+			confirm:    true,
+			client:     client,
+			timeout:    shared.ContextWithTimeout,
+			seen:       map[string]struct{}{},
+			maxDevices: maxDevices,
+			limitDone:  make(chan struct{}),
+		}
+		tokens := make([]string, total)
+		for i := range tokens {
+			tokens[i] = mustDeviceCallbackToken(t, server)
+		}
+		recorders := make([]*httptest.ResponseRecorder, total)
+
+		var wg sync.WaitGroup
+		for i := 0; i < total; i++ {
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				rec := httptest.NewRecorder()
+				udid := fmt.Sprintf("UDID0000000%d", idx)
+				req := httptest.NewRequest(http.MethodPost, "/callback?token="+tokens[idx], strings.NewReader(`{"UDID":"`+udid+`","PRODUCT":"iPhone"}`))
+				server.callback(rec, req)
+				recorders[idx] = rec
+			}(i)
+		}
+
+		for i := 0; i < maxDevices; i++ {
+			select {
+			case <-entered:
+			case <-time.After(5 * time.Second):
+				t.Fatalf("only %d/%d requests entered ASC API", i, maxDevices)
+			}
+		}
+
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			server.mu.Lock()
+			claimed := 0
+			for _, tok := range tokens {
+				if server.callbackTokens[tok] != "" {
+					claimed++
+				}
+			}
+			server.mu.Unlock()
+			if claimed == total {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("only %d/%d requests claimed tokens", claimed, total)
+			}
+			runtime.Gosched()
+		}
+
+		select {
+		case <-entered:
+			t.Fatal("more than --max-devices requests entered ASC API concurrently")
+		default:
+		}
+
+		releaseFn()
+		wg.Wait()
+
+		select {
+		case <-server.limitDone:
+		case <-time.After(5 * time.Second):
+			t.Fatal("limitDone was not closed after reaching --max-devices")
+		}
+
+		if got := posts.Load(); got != maxDevices {
+			t.Fatalf("posts = %d, want %d", got, maxDevices)
+		}
+		var okCount, goneCount int
+		for i, rec := range recorders {
+			switch rec.Code {
+			case http.StatusOK:
+				if !strings.Contains(rec.Body.String(), `"registered"`) {
+					t.Fatalf("request %d unexpected 200 body: %s", i, rec.Body.String())
+				}
+				okCount++
+			case http.StatusGone:
+				goneCount++
+			default:
+				t.Fatalf("request %d unexpected status %d body = %s", i, rec.Code, rec.Body.String())
+			}
+		}
+		if okCount != maxDevices || goneCount != total-maxDevices {
+			t.Fatalf("ok = %d gone = %d, want %d and %d", okCount, goneCount, maxDevices, total-maxDevices)
+		}
+		if len(server.devices) != maxDevices || server.accepted != maxDevices || !server.limitReached {
+			t.Fatalf("devices = %d accepted = %d limitReached = %v", len(server.devices), server.accepted, server.limitReached)
+		}
+	})
+}
+
+func TestDeviceURLStopRecordsDeviceCreatedDuringShutdown(t *testing.T) {
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	client := newDeviceURLTestClient(t, func(req *http.Request) *http.Response {
+		if req.Method == http.MethodGet {
+			return deviceURLJSON(http.StatusOK, `{"data":[]}`)
+		}
+		close(entered)
+		<-release
+		return deviceURLJSON(http.StatusCreated, `{"data":{"type":"devices","id":"dev-1"}}`)
+	})
+	server := &deviceURLServer{
+		token:    "token",
+		platform: "IOS",
+		confirm:  true,
+		client:   client,
+		timeout:  shared.ContextWithTimeout,
+		seen:     map[string]struct{}{},
+	}
+	token := mustDeviceCallbackToken(t, server)
+	callbackDone := make(chan struct{})
+	go func() {
+		defer close(callbackDone)
+		req := httptest.NewRequest(http.MethodPost, "/callback?token="+token, strings.NewReader(`{"UDID":"ABCDEF0123456789","PRODUCT":"iPhone"}`))
+		server.callback(httptest.NewRecorder(), req)
+	}()
+	<-entered
+
+	stopped := make(chan int, 1)
+	go func() {
+		server.mu.Lock()
+		defer server.mu.Unlock()
+		server.stopLocked()
+		stopped <- len(server.devices)
+	}()
+	for {
+		server.mu.Lock()
+		isStopped := server.stopped
+		server.mu.Unlock()
+		if isStopped {
+			break
+		}
+		runtime.Gosched()
+	}
+	close(release)
+
+	if got := <-stopped; got != 1 {
+		t.Fatalf("devices recorded at stop = %d, want 1", got)
+	}
+	<-callbackDone
+	if server.accepted != 1 || len(server.outputRows) != 1 {
+		t.Fatalf("accepted = %d outputRows = %d, want 1 and 1", server.accepted, len(server.outputRows))
 	}
 }

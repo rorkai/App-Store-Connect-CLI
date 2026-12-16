@@ -91,3 +91,29 @@ func TestInspectIPAToleratesMalformedDeviceFamily(t *testing.T) {
 		t.Fatalf("manifest = %+v", manifest)
 	}
 }
+
+func TestInspectIPAInfoPlistReadsAppLocalizations(t *testing.T) {
+	ipa := zipArtifact(t, map[string][]byte{
+		"Payload/Demo.app/Info.plist": plistXML(t, map[string]any{
+			"CFBundleIdentifier":        "com.example.demo",
+			"CFBundleDevelopmentRegion": "en",
+		}),
+		"Payload/Demo.app/Base.lproj/LaunchScreen.storyboardc/Info.plist":  []byte("x"),
+		"Payload/Demo.app/tr.lproj/InfoPlist.strings":                      []byte("x"),
+		"Payload/Demo.app/pt-BR.lproj/InfoPlist.strings":                   []byte("x"),
+		"Payload/Demo.app/pt-BR.lproj/Localizable.strings":                 []byte("x"),
+		"Payload/Demo.app/Frameworks/Kit.framework/ja.lproj/Kit.strings":   []byte("x"),
+		"Payload/Demo.app/PlugIns/Widget.appex/fr.lproj/InfoPlist.strings": []byte("x"),
+	})
+
+	manifest, err := InspectIPAInfoPlist(bytes.NewReader(ipa), int64(len(ipa)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"Base", "pt-BR", "tr"}; !reflect.DeepEqual(manifest.Localizations, want) {
+		t.Fatalf("localizations = %#v, want %#v", manifest.Localizations, want)
+	}
+	if manifest.DevelopmentRegion != "en" {
+		t.Fatalf("development region = %q, want en", manifest.DevelopmentRegion)
+	}
+}

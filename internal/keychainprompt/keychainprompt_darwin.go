@@ -6,33 +6,222 @@ package keychainprompt
 #cgo CFLAGS: -Wno-deprecated-declarations
 #cgo LDFLAGS: -framework Security
 #include <Security/Security.h>
+#include <Security/AuthSession.h>
 */
 import "C"
 
 import (
 	"errors"
 	"fmt"
+	"os"
 	"slices"
+	"sync"
 	"sync/atomic"
+	"time"
 
 	gokeychain "github.com/99designs/go-keychain"
 	"github.com/99designs/keyring"
+	"golang.org/x/sys/unix"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
-var suppressed atomic.Bool
+var (
+	suppressed atomic.Bool
+	serialized atomic.Pointer[serialConfig]
+	// timedOutRestore undoes the Suppress a timed-out serialized read
+	// switched to.
+	timedOutRestore atomic.Pointer[func()]
+	suppressFn      = Suppress
 
-// Suppress turns off keychain prompts for this process until the returned
-// function is called.
-func Suppress() (restore func()) {
-	var allowed C.Boolean
-	if C.SecKeychainGetUserInteractionAllowed(&allowed) != C.errSecSuccess || allowed == 0 ||
-		C.SecKeychainSetUserInteractionAllowed(0) != C.errSecSuccess {
+	// suppressMu guards suppressCount and suppressOwned: prompts stay off
+	// until every Suppress has been restored.
+	suppressMu    sync.Mutex
+	suppressCount int
+	suppressOwned bool
+
+	interactionAllowed = func() (allowed, ok bool) {
+		var value C.Boolean
+		if C.SecKeychainGetUserInteractionAllowed(&value) != C.errSecSuccess {
+			return false, false
+		}
+		return value != 0, true
+	}
+	setInteractionAllowed = func(allowed bool) bool {
+		var value C.Boolean
+		if allowed {
+			value = 1
+		}
+		return C.SecKeychainSetUserInteractionAllowed(value) == C.errSecSuccess
+	}
+)
+
+const lockFileName = "keychain-prompt.lock"
+
+type serialConfig struct {
+	dir     string
+	timeout time.Duration
+	after   func(time.Duration) <-chan time.Time
+}
+
+// Serialize makes keychain reads in this process wait for reads in other asc
+// processes, through a lock file in dir, so runs started together show one
+// approval dialog instead of one each. A read that has not finished within
+// timeout fails with ErrInteractionNotAllowed. Prompts stay on.
+func Serialize(dir string, timeout time.Duration) (restore func()) {
+	return serialize(dir, timeout, time.After)
+}
+
+func serialize(dir string, timeout time.Duration, after func(time.Duration) <-chan time.Time) func() {
+	serialized.Store(&serialConfig{dir: dir, timeout: timeout, after: after})
+	return func() {
+		serialized.Store(nil)
+		if restore := timedOutRestore.Swap(nil); restore != nil {
+			(*restore)()
+		}
+	}
+}
+
+// CanPrompt reports whether this process's security session can show a
+// keychain dialog: it has graphics access and is not a remote login.
+func CanPrompt() bool {
+	var id C.SecuritySessionId
+	var attrs C.SessionAttributeBits
+	if C.SessionGetInfo(C.callerSecuritySession, &id, &attrs) != C.errSessionSuccess {
+		return false
+	}
+	return attrs&C.sessionHasGraphicAccess != 0 && attrs&C.sessionIsRemote == 0
+}
+
+// lock takes the cross-process prompt lock. Without a usable lock file the
+// read goes ahead unserialized.
+func (c *serialConfig) lock() (unlock func()) {
+	root, err := rootfs.New(c.dir)
+	if err != nil {
 		return func() {}
 	}
-	suppressed.Store(true)
+	defer root.Close()
+	if root.MkdirAll(".", 0o700) != nil {
+		return func() {}
+	}
+	osRoot, err := root.OpenRoot()
+	if err != nil {
+		return func() {}
+	}
+	defer osRoot.Close()
+	file, err := osRoot.OpenFile(lockFileName, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return func() {}
+	}
+	for {
+		err = unix.Flock(int(file.Fd()), unix.LOCK_EX)
+		if !errors.Is(err, unix.EINTR) {
+			break
+		}
+	}
+	if err != nil {
+		_ = file.Close()
+		return func() {}
+	}
 	return func() {
-		suppressed.Store(false)
-		C.SecKeychainSetUserInteractionAllowed(1)
+		_ = unix.Flock(int(file.Fd()), unix.LOCK_UN)
+		_ = file.Close()
+	}
+}
+
+func (g guard) serializedGet(c *serialConfig, key string) (keyring.Item, error) {
+	type result struct {
+		item keyring.Item
+		err  error
+	}
+	done := make(chan result, 1)
+	var abandoned atomic.Bool
+	go func() {
+		unlock := c.lock()
+		defer unlock()
+		if abandoned.Load() {
+			return
+		}
+		item, err := g.read(key)
+		done <- result{item, err}
+	}()
+	select {
+	case r := <-done:
+		return r.item, r.err
+	case <-c.after(c.timeout):
+		abandoned.Store(true)
+		// The abandoned read may still hold the lock and its dialog; later
+		// reads in this process fail fast instead of waiting on it again.
+		// Prompts go off before reads stop being serialized, so no read in
+		// between can prompt without a time limit.
+		restore := suppressFn()
+		if serialized.CompareAndSwap(c, nil) {
+			timedOutRestore.Store(&restore)
+		} else {
+			restore()
+		}
+		return keyring.Item{}, fmt.Errorf("%w: no approval within %s", ErrInteractionNotAllowed, c.timeout)
+	}
+}
+
+// read is keyring's Get with the keychain's status kept for an item that
+// needs approval, whose approval dialog was denied or cancelled; any other
+// failure is keyring.ErrKeyNotFound, as keyring reports it.
+func (g guard) read(key string) (keyring.Item, error) {
+	results, err := g.query(key)
+	var status gokeychain.Error
+	if errors.As(err, &status) {
+		switch status {
+		case gokeychain.ErrorInteractionNotAllowed:
+			return keyring.Item{}, fmt.Errorf("%w (%d)", ErrInteractionNotAllowed, status)
+		case gokeychain.ErrorAuthFailed, errUserCanceled:
+			return keyring.Item{}, fmt.Errorf("%w (%d)", ErrAccessDenied, status)
+		}
+	}
+	if err != nil || len(results) == 0 {
+		return keyring.Item{}, keyring.ErrKeyNotFound
+	}
+	return keyring.Item{
+		Key:         key,
+		Data:        results[0].Data,
+		Label:       results[0].Label,
+		Description: results[0].Description,
+	}, nil
+}
+
+// errUserCanceled is errSecUserCanceled: the approval dialog was cancelled.
+const errUserCanceled = gokeychain.Error(-128)
+
+// Suppress turns off keychain prompts for this process until the returned
+// function is called. Prompts come back on only after every Suppress still in
+// effect has been restored, and only if this package turned them off.
+func Suppress() (restore func()) {
+	suppressMu.Lock()
+	defer suppressMu.Unlock()
+	if suppressCount == 0 {
+		allowed, ok := interactionAllowed()
+		if !ok {
+			return func() {}
+		}
+		suppressOwned = allowed && setInteractionAllowed(false)
+	}
+	suppressCount++
+	suppressed.Store(suppressOwned)
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			suppressMu.Lock()
+			defer suppressMu.Unlock()
+			suppressCount--
+			if suppressCount > 0 {
+				return
+			}
+			if suppressOwned {
+				setInteractionAllowed(true)
+			}
+			suppressOwned = false
+			suppressed.Store(false)
+		})
 	}
 }
 
@@ -47,33 +236,53 @@ func Wrap(kr keyring.Keyring, cfg keyring.Config) keyring.Keyring {
 	if cfg.KeychainName != "" {
 		path = cfg.KeychainName + ".keychain"
 	}
-	return guard{Keyring: kr, probe: func(account string) error {
+	return guard{Keyring: kr, query: func(account string) ([]gokeychain.QueryResult, error) {
 		query := gokeychain.NewItem()
 		query.SetSecClass(gokeychain.SecClassGenericPassword)
 		query.SetService(cfg.ServiceName)
 		query.SetAccount(account)
 		query.SetMatchLimit(gokeychain.MatchLimitOne)
+		query.SetReturnAttributes(true)
 		query.SetReturnData(true)
 		if path != "" {
 			query.SetMatchSearchList(gokeychain.NewWithPath(path))
 		}
-		_, err := gokeychain.QueryItem(query)
-		return err
+		return gokeychain.QueryItem(query)
 	}}
 }
 
 type guard struct {
 	keyring.Keyring
-	probe func(account string) error
+	query func(account string) ([]gokeychain.QueryResult, error)
+}
+
+// Set never prompts while reads are serialized: a write that needs approval
+// fails instead of opening a dialog nothing waits on.
+func (g guard) Set(item keyring.Item) error {
+	if serialized.Load() != nil {
+		defer suppressFn()()
+	}
+	return g.Keyring.Set(item)
+}
+
+// Remove never prompts while reads are serialized, as Set.
+func (g guard) Remove(key string) error {
+	if serialized.Load() != nil {
+		defer suppressFn()()
+	}
+	return g.Keyring.Remove(key)
 }
 
 func (g guard) Get(key string) (keyring.Item, error) {
+	if c := serialized.Load(); c != nil {
+		return g.serializedGet(c, key)
+	}
 	item, err := g.Keyring.Get(key)
 	if !errors.Is(err, keyring.ErrKeyNotFound) || !suppressed.Load() {
 		return item, err
 	}
 	var status gokeychain.Error
-	if errors.As(g.probe(key), &status) && (status == gokeychain.ErrorInteractionNotAllowed || status == gokeychain.ErrorAuthFailed) {
+	if _, probeErr := g.query(key); errors.As(probeErr, &status) && (status == gokeychain.ErrorInteractionNotAllowed || status == gokeychain.ErrorAuthFailed) {
 		return keyring.Item{}, fmt.Errorf("%w (%d)", ErrInteractionNotAllowed, status)
 	}
 	return item, err

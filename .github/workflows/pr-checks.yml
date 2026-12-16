@@ -112,7 +112,7 @@ jobs:
 
       - name: Cache Go tools
         id: go-tools-cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ~/go/bin
           key: ${{ runner.os }}-${{ runner.arch }}-go-tools-${{ steps.go-tool-versions.outputs.key }}
@@ -173,7 +173,7 @@ jobs:
 
       - name: Cache Go tools
         id: go-tools-cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ~/go/bin
           key: ${{ runner.os }}-${{ runner.arch }}-go-tools-${{ steps.go-tool-versions.outputs.key }}
@@ -183,7 +183,7 @@ jobs:
         run: make tools
 
       - name: Cache lint analysis
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ${{ github.workspace }}/.golangci-cache
           key: golangci-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'Makefile', '.golangci.yml') }}-${{ github.sha }}
@@ -264,15 +264,13 @@ jobs:
       matrix:
         include:
           - name: packages 1/2
-            command: python3 scripts/go_test_shard.py packages --packages ./... --exclude ./cmd --exclude ./internal/cli/cmdtest --shard-index 0 --shard-total 2 -- -short -vet=off
+            command: python3 scripts/go_test_shard.py packages --packages ./... --exclude ./cmd --exclude ./internal/cli/cmdtest --split ./internal/cli/signing --split ./internal/xcode --split-workers 4 --shard-index 0 --shard-total 2 -- -short -vet=off
           - name: packages 2/2
-            command: python3 scripts/go_test_shard.py packages --packages ./... --exclude ./cmd --exclude ./internal/cli/cmdtest --shard-index 1 --shard-total 2 -- -short -vet=off
-          - name: cmd
-            command: go test -short -vet=off ./cmd
-          - name: cmdtest 1/2
-            command: python3 scripts/go_test_shard.py tests --package ./internal/cli/cmdtest --shard-index 0 --shard-total 2 -- -short -vet=off
-          - name: cmdtest 2/2
-            command: python3 scripts/go_test_shard.py tests --package ./internal/cli/cmdtest --shard-index 1 --shard-total 2 -- -short -vet=off
+            command: python3 scripts/go_test_shard.py packages --packages ./... --exclude ./cmd --exclude ./internal/cli/cmdtest --split ./internal/cli/signing --split ./internal/xcode --split-workers 4 --shard-index 1 --shard-total 2 -- -short -vet=off
+          - name: cmd-and-cmdtest
+            command: |
+              go test -short -vet=off ./cmd
+              python3 scripts/go_test_shard.py tests --package ./internal/cli/cmdtest --shard-index 0 --shard-total 1 --workers 4 -- -short -vet=off
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -411,7 +409,7 @@ jobs:
           workload: build-security-key macOS
 
       - name: Build and test the security-key backend
-        run: bash scripts/ci_native_checks.sh security-key --fast
+        run: bash scripts/ci_native_checks.sh security-key
 
   build-windows:
     needs: changes
@@ -428,7 +426,7 @@ jobs:
           workload: build-Windows
 
       - name: Build and test on Windows
-        run: bash scripts/ci_native_checks.sh windows --fast
+        run: bash scripts/ci_native_checks.sh windows
         shell: bash
 
   ordinary-build:
