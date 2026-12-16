@@ -736,11 +736,25 @@ func newDefaultHTTPClient(timeout time.Duration) *http.Client {
 	if clonedTransport.WriteBufferSize < defaultHTTPWriteBufferSize {
 		clonedTransport.WriteBufferSize = defaultHTTPWriteBufferSize
 	}
+	CheckConnectionHealth(clonedTransport)
 
 	return &http.Client{
 		Timeout:   timeout,
 		Transport: clonedTransport,
 	}
+}
+
+// CheckConnectionHealth makes transport ping an HTTP/2 connection that has
+// received nothing for 10s and close it when the ping gets no answer within 5s.
+// Requests waiting on a connection whose peer vanished then fail with a
+// retryable error instead of waiting out their deadline. A slow server still
+// answers pings, so its responses are not cut short.
+func CheckConnectionHealth(transport *http.Transport) {
+	if transport.HTTP2 == nil {
+		transport.HTTP2 = &http.HTTP2Config{}
+	}
+	transport.HTTP2.SendPingTimeout = 10 * time.Second
+	transport.HTTP2.PingTimeout = 5 * time.Second
 }
 
 func newClientWithHTTPClient(keyID, issuerID, privateKeyPath string, httpClient *http.Client) (*Client, error) {

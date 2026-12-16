@@ -171,12 +171,18 @@ func WithHTTPClient(httpClient *http.Client) ClientOption {
 }
 
 // WithTransport sends the client's requests through transport, keeping the
-// request timeout of its HTTP client.
+// request timeout of its HTTP client. An *http.Transport is cloned so the
+// client can close HTTP/2 connections that stop answering.
 func WithTransport(transport http.RoundTripper) ClientOption {
 	return func(client *Client) {
 		timeout := asc.ResolveTimeout()
 		if client.httpClient != nil {
 			timeout = client.httpClient.Timeout
+		}
+		if shared, ok := transport.(*http.Transport); ok {
+			cloned := shared.Clone()
+			asc.CheckConnectionHealth(cloned)
+			transport = cloned
 		}
 		client.httpClient = &http.Client{Timeout: timeout, Transport: transport}
 	}
