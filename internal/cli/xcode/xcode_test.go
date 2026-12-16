@@ -1575,13 +1575,18 @@ func TestXcodeExportWaitRequiresPositivePollInterval(t *testing.T) {
 	}
 }
 
-func TestXcodeExportRejectsPollIntervalWithoutWait(t *testing.T) {
+func TestXcodeExportAllowsPollIntervalWithoutWait(t *testing.T) {
 	restore := overrideXcodeCommandTestHooks(t)
 	defer restore()
 
 	runExport = func(context.Context, localxcode.ExportOptions) (*localxcode.ExportResult, error) {
-		t.Fatal("expected usage error before export")
-		return nil, nil
+		return &localxcode.ExportResult{
+			ArchivePath: "/tmp/Demo.xcarchive",
+			IPAPath:     "/tmp/Demo.ipa",
+			BundleID:    "com.example.demo",
+			Version:     "1.2.3",
+			BuildNumber: "42",
+		}, nil
 	}
 
 	d := newXcodeTestDeps(nil)
@@ -1591,21 +1596,25 @@ func TestXcodeExportRejectsPollIntervalWithoutWait(t *testing.T) {
 		"--archive-path", "Demo.xcarchive",
 		"--export-options", "ExportOptions.plist",
 		"--ipa-path", "Demo.ipa",
-		"--poll-interval", "5s",
+		"--poll-interval", "0s",
+		"--output", "json",
 	}); err != nil {
 		t.Fatalf("failed to parse flags: %v", err)
 	}
 
 	var runErr error
-	_, stderr := captureCommandOutput(t, d, func() error {
+	stdout, stderr := captureCommandOutput(t, d, func() error {
 		runErr = cmd.Exec(context.Background(), nil)
 		return runErr
 	})
-	if !errors.Is(runErr, flag.ErrHelp) {
-		t.Fatalf("Exec() error = %v, want flag.ErrHelp", runErr)
+	if runErr != nil {
+		t.Fatalf("Exec() error: %v", runErr)
 	}
-	if !strings.Contains(stderr, "Error: --poll-interval requires --wait") {
-		t.Fatalf("expected poll interval usage error, got %q", stderr)
+	if strings.TrimSpace(stdout) == "" {
+		t.Fatal("expected JSON output")
+	}
+	if strings.TrimSpace(stderr) != "" {
+		t.Fatalf("expected no stderr output without --wait, got %q", stderr)
 	}
 }
 
