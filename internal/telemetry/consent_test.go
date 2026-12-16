@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -177,6 +178,12 @@ func TestEmitSendsNothingWhenNoticeCannotBeRecorded(t *testing.T) {
 }
 
 func TestConcurrentFirstRunsAllRecordTheNotice(t *testing.T) {
+	synctest.Test(t, testConcurrentFirstRunsAllRecordTheNotice)
+}
+
+// The bubble's clock stands still while the lock holder does file I/O, so the
+// notice lock wait is measured against the holder's waits, not the disk speed.
+func testConcurrentFirstRunsAllRecordTheNotice(t *testing.T) {
 	enableTelemetryForTest(t)
 
 	const runs = 12
