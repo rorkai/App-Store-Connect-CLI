@@ -428,3 +428,29 @@ func TestCommandOwnedProfileFlagInventory(t *testing.T) {
 		}
 	}
 }
+
+func TestRun_TrailingProfileWithAliasesAndGroupShorthands(t *testing.T) {
+	t.Run("aliases with trailing profile", func(t *testing.T) {
+		for _, args := range [][]string{
+			{"versions", "get", "--version-id", "123", "--profile=prod", "--help"},
+			{"app-infos", "list", "--app", "123", "--profile", "prod", "--help"},
+		} {
+			resetReportFlags(t)
+			code := Run(args, "1.0.0")
+			if code != ExitSuccess {
+				t.Fatalf("Run(%q) = %d, want %d", args, code, ExitSuccess)
+			}
+		}
+	})
+
+	t.Run("group shorthand with trailing profile", func(t *testing.T) {
+		root := RootCommand("1.0.0")
+		args := []string{"versions", "--app", "123", "--profile", "prod"}
+		aliased := resolveCommandAliases(root, args)
+		got := hoistRootProfileFlag(root, aliased)
+		want := []string{"--profile=prod", "versions", "list", "--app", "123"}
+		if !slices.Equal(got, want) {
+			t.Fatalf("resolve+hoist(%q) = %q, want %q", args, got, want)
+		}
+	})
+}
