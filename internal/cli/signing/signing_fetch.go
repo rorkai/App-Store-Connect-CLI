@@ -1217,6 +1217,9 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 				return nil, nil, false, err
 			}
 		}
+		if days := int(options.MinimumCertificateValidity / (24 * time.Hour)); days > 0 && len(certificatesForProfileCreation([]asc.Resource[asc.CertificateAttributes]{created}, options.ProfileType, certificateCutoff())) == 0 {
+			return nil, nil, false, fmt.Errorf("created certificate %s expires %s, within --minimum-validity-days %d; no profile was created", created.ID, created.Attributes.ExpirationDate, days)
+		}
 		certificates.Data = []asc.Resource[asc.CertificateAttributes]{created}
 	}
 	profile, err := createSigningProfile(ctx, client, options, profileName, certificates.Data, deviceIDs, replacement)
