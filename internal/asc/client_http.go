@@ -226,37 +226,56 @@ func (c *Client) doWithHTTPClient(ctx context.Context, method, path string, body
 	return request(ctx)
 }
 
+// minHedgedReadBudget is the shortest deadline worth a second send. Shorter
+// per-stage deadlines finish or fail too soon for a stalled send to matter.
+const minHedgedReadBudget = 10 * time.Second
+
 // hedgedRead sends a read again when the first send has no answer by half of
 // the remaining deadline, and returns the first success. A stalled read would
 // otherwise spend the whole budget and leave no time to retry it.
 func hedgedRead(ctx context.Context, request func(context.Context) ([]byte, error)) ([]byte, error) {
 	deadline, ok := ctx.Deadline()
-	if !ok {
+	if !ok || time.Until(deadline) < minHedgedReadBudget {
 		return request(ctx)
 	}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
 	type result struct {
 		data []byte
 		err  error
 	}
+	ctx, cancel := context.WithCancel(ctx)
 	results := make(chan result, 2)
+	sent, received := 0, 0
 	send := func() {
-		data, err := request(ctx)
-		results <- result{data, err}
+		sent++
+		go func() {
+			data, err := request(ctx)
+			results <- result{data, err}
+		}()
 	}
-	go send()
+	defer func() {
+		cancel()
+		for ; received < sent; received++ {
+			<-results
+		}
+	}()
+
+	send()
 	timer := time.NewTimer(time.Until(deadline) / 2)
 	defer timer.Stop()
+	var r result
 	select {
-	case r := <-results:
+	case r = <-results:
+		received++
 		return r.data, r.err
 	case <-timer.C:
 	}
-	go send()
-	r := <-results
-	if r.err != nil {
+	send()
+	for received < sent {
 		r = <-results
+		received++
+		if r.err == nil {
+			break
+		}
 	}
 	return r.data, r.err
 }

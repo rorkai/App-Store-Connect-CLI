@@ -474,7 +474,7 @@ func TestClientDo_ResendsStalledReadBeforeDeadline(t *testing.T) {
 					}
 					_, _ = w.Write([]byte(`{"data":[]}`))
 				})})
-				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 				defer cancel()
 
 				body, err := client.do(ctx, tc.method, "/v1/betaGroups", strings.NewReader(`{}`))
