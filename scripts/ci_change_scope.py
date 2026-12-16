@@ -103,6 +103,7 @@ PLATFORM_SOURCE = re.compile(
 )
 PLATFORM_SUFFIX = re.compile(r"_(?:darwin|linux|windows|amd64|arm64)(?:_(?:amd64|arm64))?(?:_test)?\.go$")
 SECURITY_KEY_SOURCE = re.compile(r"^//go:build .*\bfido2\b", re.MULTILINE)
+CGO_IMPORT = re.compile(r'^\s*(?:import\s+)?"C"(?:\s|$)', re.MULTILINE)
 # Go compiles these into a package without any Go file naming them.
 COMPILED_SUFFIXES = (".c", ".cc", ".cpp", ".cxx", ".m", ".h", ".hh", ".hpp", ".hxx", ".s", ".S", ".sx", ".syso")
 
@@ -193,7 +194,7 @@ def native_checks(paths: Iterable[str], root: Path = REPO_ROOT) -> list[str]:
         directories.add(source.parent)
     # vet on Linux skips cgo files, so only a macOS build compiles them.
     if "macos" not in selected and any(
-        'import "C"' in sibling.read_text(errors="replace")
+        CGO_IMPORT.search(sibling.read_text(errors="replace"))
         for directory in directories
         for sibling in directory.glob("*.go")
     ):

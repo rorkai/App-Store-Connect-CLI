@@ -22,43 +22,49 @@ GOVULNCHECK_WORKFLOW = ROOT / ".github/workflows/govulncheck.yml"
 DEPENDABOT_CONFIG = ROOT / ".github/dependabot.yml"
 MAKEFILE = ROOT / "Makefile"
 NATIVE_SCRIPT = ROOT / "scripts/ci_native_checks.sh"
-DARWIN_13 = 'CGO_CFLAGS="-O2 -g -mmacosx-version-min=13.0" CGO_ENABLED="1" CGO_LDFLAGS="-O2 -g -mmacosx-version-min=13.0"'
-DARWIN_TEST = DARWIN_13.replace('CGO_ENABLED="1" ', "")
-FIDO2 = 'CGO_ENABLED="1" CGO_LDFLAGS="-O2 -g -lfido2" GOFLAGS="-p=4" GOMAXPROCS="4"'
+DARWIN_CFLAGS = "CGO_CFLAGS='-O2 -g -mmacosx-version-min=13.0'"
+DARWIN_LDFLAGS = "CGO_LDFLAGS='-O2 -g -mmacosx-version-min=13.0'"
+DARWIN_TEST = f"{DARWIN_CFLAGS} {DARWIN_LDFLAGS} go test -short"
+DARWIN_BUILD = f"{DARWIN_CFLAGS} CGO_ENABLED=1 {DARWIN_LDFLAGS}"
+FIDO2 = "CGO_ENABLED=1 CGO_LDFLAGS='-O2 -g -lfido2' GOFLAGS=-p=4 GOMAXPROCS=4"
 # Check name -> (PR job, runner, every command it runs with the environment that shapes it).
 NATIVE_CHECKS = {
     "macos": ("build-macos", "macos-latest", [
-        f"{DARWIN_TEST} go test -short ./internal/screenshots",
-        f"{DARWIN_TEST} go test -short -count=1 ./internal/rootfs",
-        f"{DARWIN_TEST} go test -short -count=1 ./internal/artifacts -run ^TestVerifyMachOChecks(SystemBinary|LaunchConstrainedBinary)IntegrityAndTrust$",
-        f"{DARWIN_TEST} go test -short -count=1 ./internal/secureopen -run NoInherit",
-        f"{DARWIN_TEST} go test -short -count=1 ./internal/cli/certificates -run ACL|OwnerOnlyAtCreation",
-        f'{DARWIN_13} GOARCH="arm64" GOOS="darwin" MACOSX_DEPLOYMENT_TARGET="13.0" go build -ldflags=-s -w -o build/asc_dev_macos_arm64 .',
-        f'{DARWIN_13} GOARCH="amd64" GOOS="darwin" MACOSX_DEPLOYMENT_TARGET="13.0" go build -ldflags=-s -w -o build/asc_dev_macos_amd64 .',
+        f"{DARWIN_TEST} ./internal/screenshots",
+        f"{DARWIN_TEST} -count=1 ./internal/rootfs",
+        f"{DARWIN_TEST} -count=1 ./internal/artifacts -run '^TestVerifyMachOChecks(SystemBinary|LaunchConstrainedBinary)IntegrityAndTrust$'",
+        f"{DARWIN_TEST} -count=1 ./internal/secureopen -run NoInherit",
+        f"{DARWIN_TEST} -count=1 ./internal/cli/certificates -run 'ACL|OwnerOnlyAtCreation'",
+        *(
+            f"{DARWIN_BUILD} GOARCH={arch} GOOS=darwin MACOSX_DEPLOYMENT_TARGET=13.0 go build '-ldflags=-s -w' -o build/asc_dev_macos_{arch} ."
+            for arch in ("arm64", "amd64")
+        ),
     ]),
     "security-key": ("build-security-key", "macos-latest", [
         "brew install libfido2 pkg-config",
         "pkg-config --atleast-version=1.14.0 libfido2",
         "pkg-config --libs libfido2",
-        f"{FIDO2} go build -tags fido2 -ldflags=-s -w -o build/asc_dev_fido2_macos .",
+        f"{FIDO2} go build -tags fido2 '-ldflags=-s -w' -o build/asc_dev_fido2_macos .",
         # cmdtest would take minutes to compile here, and Linux runs all of it.
         f"{FIDO2} go test -race -tags fido2 -p=4 -parallel=4 -count=1 ./internal/securitykey ./internal/web ./internal/cli/web"
-        " -run SecurityKey|SecurityChallenge|TwoFactorDelivery|TwoFactorPreference|SignCancelledBeforeDeviceDiscovery",
+        " -run 'SecurityKey|SecurityChallenge|TwoFactorDelivery|TwoFactorPreference|SignCancelledBeforeDeviceDiscovery'",
     ]),
     "telemetry-windows": ("telemetry-windows-tests", "windows-latest", ["go test -short ./internal/telemetry"]),
     "windows": ("build-windows", "windows-latest", [
-        'CGO_ENABLED="0" GOARCH="amd64" GOOS="windows" go build -ldflags=-s -w -o build/asc_dev_windows_amd64.exe .',
-        'CGO_ENABLED="0" GOMAXPROCS="1" go test -v -p=1 -parallel=1 -count=1 ./internal/workflow -run ^TestWorkflowEnv(Subprocess|CaseAmbiguity|OrderedInputs|LegacyResume)$',
-        'CGO_ENABLED="0" go test -count=1 ./internal/screenshots',
-        'CGO_ENABLED="0" go test -short -count=1 ./internal/secureopen',
-        'CGO_ENABLED="0" go test -short -count=1 -v ./internal/cli/shared -run ^(TestSafeWriteFileNoSymlink|TestPublishStagedFileNoReplace|TestWriteNewFileNoSymlink'
-        "|TestCleanupIncompleteFile|TestDefaultDepsAbsIsFilepathAbsOnWindows|TestDepsAbsResolvesAgainstInjectedDirectoryOnWindows)",
-        'CGO_ENABLED="0" go test -short -count=1 ./internal/cli/certificates -run ^TestCreateCertificateExportStagingFileProtectsDACLAtCreation$',
-        'CGO_ENABLED="0" go test -short -count=1 ./internal/rootfs',
-        'CGO_ENABLED="0" go test -short -count=1 ./internal/xcode -run ^TestSigningApplyUnsupportedOnWindowsLeavesProjectUntouched$',
-        'CGO_ENABLED="0" go test -short -count=1 ./internal/cli/xcode -run ^TestXcodeSigning(Plan|Apply)',
-        'ASC_WINDOWS_CREDENTIAL_SMOKE="1" ASC_WINDOWS_SMOKE_BINARY="../../../build/asc_dev_windows_amd64.exe" CGO_ENABLED="0"'
-        " go test -count=1 ./internal/cli/auth -run ^TestWindowsCredentialManagerNativeRoundTrip$",
+        "CGO_ENABLED=0 GOARCH=amd64 GOOS=windows go build '-ldflags=-s -w' -o build/asc_dev_windows_amd64.exe .",
+        "CGO_ENABLED=0 GOMAXPROCS=1 go test -v -p=1 -parallel=1 -count=1 ./internal/workflow"
+        " -run '^TestWorkflowEnv(Subprocess|CaseAmbiguity|OrderedInputs|LegacyResume)$'",
+        "CGO_ENABLED=0 go test -count=1 ./internal/screenshots",
+        "CGO_ENABLED=0 go test -short -count=1 ./internal/secureopen",
+        "CGO_ENABLED=0 go test -short -count=1 -v ./internal/cli/shared"
+        " -run '^(TestSafeWriteFileNoSymlink|TestPublishStagedFileNoReplace|TestWriteNewFileNoSymlink|TestCleanupIncompleteFile"
+        "|TestDefaultDepsAbsIsFilepathAbsOnWindows|TestDepsAbsResolvesAgainstInjectedDirectoryOnWindows)'",
+        "CGO_ENABLED=0 go test -short -count=1 ./internal/cli/certificates -run '^TestCreateCertificateExportStagingFileProtectsDACLAtCreation$'",
+        "CGO_ENABLED=0 go test -short -count=1 ./internal/rootfs",
+        "CGO_ENABLED=0 go test -short -count=1 ./internal/xcode -run '^TestSigningApplyUnsupportedOnWindowsLeavesProjectUntouched$'",
+        "CGO_ENABLED=0 go test -short -count=1 ./internal/cli/xcode -run '^TestXcodeSigning(Plan|Apply)'",
+        "ASC_WINDOWS_CREDENTIAL_SMOKE=1 ASC_WINDOWS_SMOKE_BINARY=../../../build/asc_dev_windows_amd64.exe CGO_ENABLED=0"
+        " go test -count=1 ./internal/cli/auth -run '^TestWindowsCredentialManagerNativeRoundTrip$'",
     ]),
 }
 
@@ -283,11 +289,11 @@ def job_block(workflow: str, job: str) -> str:
 
 
 FAKE_TOOL = """#!/usr/bin/env python3
-import os, re, sys
+import os, re, shlex, sys
 name, args = os.path.basename(sys.argv[0]), sys.argv[1:]
-shown = [f'{key}="{value}"' for key, value in sorted(os.environ.items())
+shown = [f"{key}={shlex.quote(value)}" for key, value in sorted(os.environ.items())
          if re.match(r"CGO_|GO(?:ARCH|FLAGS|MAXPROCS|OS)$|MACOSX_|ASC_WINDOWS_", key)]
-command = " ".join([*(shown if name == "go" else []), name, *args])
+command = " ".join([*(shown if name == "go" else []), shlex.join([name, *args])])
 with open(os.environ["FAKE_LOG"], "a") as log:
     log.write(command + "\\n")
 if name == "go" and args[0] == "test" and os.environ.get("ASC_BYPASS_KEYCHAIN") != "1":
@@ -327,12 +333,12 @@ def assert_native_script_contract() -> None:
     assert run_native_script("unknown")[0] != 0
 
 
-def go_dependencies(packages: set[str], goos: str) -> set[str]:
+def go_dependencies(packages: set[str], goos: str, tags: str) -> set[str]:
     """Module-relative directories of everything the packages' tests build against."""
     listing = subprocess.run(
-        ["go", "list", "-test", "-deps", "-f", "{{if .Module}}{{if .Module.Main}}{{.Dir}}{{end}}{{end}}",
+        ["go", "list", "-test", "-deps", f"-tags={tags}", "-f", "{{if .Module}}{{if .Module.Main}}{{.Dir}}{{end}}{{end}}",
          *(f"./{package}" for package in sorted(packages))],
-        cwd=ROOT, env={**os.environ, "GOOS": goos, "CGO_ENABLED": "0"}, check=True, capture_output=True, text=True,
+        cwd=ROOT, env={**os.environ, "GOOS": goos, "CGO_ENABLED": "1" if goos == "darwin" else "0"}, check=True, capture_output=True, text=True,
     ).stdout
     return {Path(line).relative_to(ROOT).as_posix() for line in listing.splitlines() if line}
 
@@ -345,7 +351,9 @@ def assert_native_selection_covers_tested_packages() -> None:
         missing = {package for package in tested if not ci_change_scope.within(package + "/", listed)}
         missing |= {
             package
-            for package in go_dependencies(tested, runner.replace("macos-latest", "darwin").replace("windows-latest", "windows"))
+            for package in go_dependencies(
+                tested, "darwin" if runner == "macos-latest" else "windows", "fido2" if check == "security-key" else ""
+            )
             if not ci_change_scope.within(package + "/", listed | ci_change_scope.NATIVE_NEUTRAL_PACKAGES)
         }
         assert not missing, f"scripts/ci_change_scope.py: {check} must also cover {sorted(missing)}"
@@ -354,7 +362,8 @@ def assert_native_selection_covers_tested_packages() -> None:
         assert all(check in ci_change_scope.native_checks([path]) for path in entry_points), f"{check} must cover the CLI entry points"
         block = job_block(PR_WORKFLOW.read_text(), job)
         assert f"runs-on: {runner}" in block
-        assert f"contains(needs.changes.outputs.native_checks, '\"{check}\"')" in block
+        telemetry = "needs.changes.outputs.scope == 'telemetry' || " if check == "telemetry-windows" else ""
+        assert f"    if: {telemetry}contains(needs.changes.outputs.native_checks, '\"{check}\"')\n" in block
         main_workflow = MAIN_WORKFLOW.read_text()
         assert f"run: bash scripts/ci_native_checks.sh {check}\n" in block
         if check == "telemetry-windows":
@@ -375,22 +384,7 @@ def assert_release_runs_native_checks() -> None:
         # quality-tests already runs the whole suite on macOS.
         assert (f"- check: {check}\n            runner: {runner}\n" in native) == (check != "macos")
     assert "CHECK: ${{ matrix.check }}\n" in native
-    script = step_script(native, "Run native checks")
-    for files, passes in (
-        ({"scripts/ci_native_checks.sh": '[ "$1" = windows ]'}, True),
-        ({"scripts/ci_native_checks.sh": "exit 1"}, False),
-        # Sources older than the script ran these checks inline on every PR.
-        ({".github/workflows/pr-checks.yml": "go build -o build/asc_dev_windows_amd64.exe ."}, True),
-        ({".github/workflows/pr-checks.yml": "go build ."}, False),
-    ):
-        with tempfile.TemporaryDirectory(prefix="asc-release-native-") as directory:
-            for name, content in files.items():
-                (Path(directory) / name).parent.mkdir(parents=True)
-                (Path(directory) / name).write_text(content)
-            result = subprocess.run(
-                ["bash", "-e", "-c", script], cwd=directory, env={**os.environ, "CHECK": "windows"}, capture_output=True, check=False
-            )
-            assert (result.returncode == 0) == passes, f"release native checks with {files} exited {result.returncode}"
+    assert '        run: bash scripts/ci_native_checks.sh "$CHECK"\n' in native
 
 
 def assert_pr_gates_enforce_selected_native_checks() -> None:
@@ -444,7 +438,18 @@ def assert_pr_gates_enforce_selected_native_checks() -> None:
 def assert_pr_change_detection_ignores_main() -> None:
     changes = job_block(PR_WORKFLOW.read_text(), "changes")
     assert "fetch-depth: 2" in changes
-    assert "grep -q '^native_checks=\\[.*\\]$'" in changes, "a missing selection must fail instead of selecting nothing"
+    validator = re.search(r"( +check='.*?\n +fi\n)", changes, re.DOTALL)
+    assert validator is not None
+    every = '["macos","security-key","telemetry-windows","windows"]'
+    for selection, valid in (
+        ("[]", True), ('["windows"]', True), (every, True),
+        ("", False), ("[", False), ("null", False), ("[windows]", False), ("[null]", False), ('["window"]', False), ('["windows",]', False),
+    ):
+        result = subprocess.run(
+            ["bash", "-e", "-c", textwrap.dedent(validator.group(1))],
+            env={**os.environ, "selection": f"scope=full\nnative_checks={selection}"}, capture_output=True, check=False,
+        )
+        assert (result.returncode == 0) == valid, f"change detection mishandles native_checks={selection!r}"
     assert 'files="$(git diff --name-only --no-renames HEAD^1 HEAD)"' in changes, (
         "diff the merge commit against main, or a PR behind main selects everything main changed"
     )

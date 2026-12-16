@@ -126,6 +126,7 @@ class ChangeScopeTest(unittest.TestCase):
             "internal/cli/shared/other.go": "package shared",
             "internal/key/key.go": "//go:build fido2\n\npackage key",
             "internal/keychain/native_darwin.c": "int x;",
+            "internal/link/link.go": 'package link\n\nimport (\n\t"fmt"\n\n\t// #cgo darwin LDFLAGS: -lx\n\t"C"\n)',
             "internal/lock/lock_arm64.go": "package lock",
             "internal/lock/lock_windows.go": "package lock",
             "internal/lock/lock_other.go": "//go:build !windows\n\npackage lock",
@@ -157,6 +158,7 @@ class ChangeScopeTest(unittest.TestCase):
                 (["internal/lock/lock_other.go"], ["macos", "windows"]),
                 # Only a macOS build compiles the cgo file beside this one.
                 (["internal/keychain/keychain.go"], ["macos"]),
+                (["internal/link/link.go"], ["macos"]),
                 (["internal/cli/iap/iap.go", "internal/web/auth.go"], ["security-key"]),
                 (["internal/cli/iap/deleted.go"], every),
                 (["go.mod"], every),

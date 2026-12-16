@@ -60,8 +60,9 @@ jobs:
             wall|docs|website|telemetry|full) ;;
             *) echo "invalid CI scope: $scope" >&2; exit 1 ;;
           esac
-          if ! grep -q '^native_checks=\[.*\]$' <<< "$selection"; then
-            echo "change detection selected no native check list" >&2
+          check='"(macos|security-key|telemetry-windows|windows)"'
+          if ! grep -Eqx "native_checks=\[($check(,$check)*)?\]" <<< "$selection"; then
+            echo "change detection selected no valid native check list" >&2
             exit 1
           fi
           printf '%s\n' "$selection" >> "$GITHUB_OUTPUT"
