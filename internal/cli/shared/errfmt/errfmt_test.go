@@ -435,6 +435,12 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			notWant:     []string{"asc testflight testers list"},
 		},
 		{
+			name:        "signing fetch certificate limit reached",
+			commandPath: "asc signing fetch",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"There is a problem with the request entity","detail":"You already have a current Distribution certificate or a pending certificate request."}]}`,
+			wantSubstr:  []string{"Hint:", "asc certificates list --certificate-type TYPE", "asc certificates revoke --id CERT_ID --confirm"},
+		},
+		{
 			name:        "analytics request state conflict",
 			commandPath: "asc analytics request",
 			body:        `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Conflict","detail":"Apple conflict detail."}]}`,
