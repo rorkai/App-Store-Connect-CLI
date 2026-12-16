@@ -85,12 +85,14 @@ func newAppsInfoViewCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Get App Store version localization metadata.
 
 If multiple versions exist and no --version-id/--version is provided, the most
-recently created version is used.
+recently created version is used. With --info-id, it shows that app info
+instead.
 
 Examples:
   asc apps info view --app "APP_ID"
   asc apps info view --app "APP_ID" --version "1.2.3" --platform IOS
   asc apps info view --version-id "VERSION_ID"
+  asc apps info view --info-id "APP_INFO_ID"
   asc apps info view --info-id "APP_INFO_ID" --fields state,primaryCategory
   asc apps info view --info-id "APP_INFO_ID" --age-rating-fields socialMedia,socialMediaAgeRestricted
   asc apps info view --info-id "APP_INFO_ID" --include "ageRatingDeclaration"
@@ -133,11 +135,7 @@ Examples:
 			if len(ageRatingFieldValues) > 0 {
 				includeValues = addInclude(includeValues, "ageRatingDeclaration")
 			}
-			appInfoMode := len(includeValues) > 0 || len(fieldValues) > 0
-			if infoIDValue != "" && !appInfoMode {
-				fmt.Fprintln(d.IO.ErrOut, "Error: --info-id requires --include, --fields, or --age-rating-fields")
-				return flag.ErrHelp
-			}
+			appInfoMode := len(includeValues) > 0 || len(fieldValues) > 0 || infoIDValue != ""
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
 			if err != nil {
@@ -168,6 +166,8 @@ Examples:
 						flagName = "--fields"
 					} else if len(ageRatingFieldValues) > 0 {
 						flagName = "--age-rating-fields"
+					} else if len(includeValues) == 0 {
+						flagName = "--info-id"
 					}
 					fmt.Fprintf(d.IO.ErrOut, "Error: %s cannot be used with version localization flags\n", flagName)
 					return flag.ErrHelp
