@@ -93,6 +93,7 @@ func TestReviewsRatingsUsesASCAppID(t *testing.T) {
 }
 
 func TestReviewsRatingsAppNotInStorefrontExitsNotFound(t *testing.T) {
+	const ratingsAppNotFoundHint = "Ratings come from the public App Store, so the app must be live there. --app takes the app's numeric App Store ID, exact bundle ID, or exact App Store name; find the ID with `asc apps list --output json` and use a data[].id."
 	tests := []struct {
 		name      string
 		args      []string
@@ -107,14 +108,20 @@ func TestReviewsRatingsAppNotInStorefrontExitsNotFound(t *testing.T) {
 			},
 		},
 		{
-			name:      "unresolvable bundle id",
-			args:      []string{"reviews", "ratings", "--app", "com.example.missing"},
-			wantLines: []string{"Error: reviews ratings: could not resolve --app; pass a numeric App Store ID, exact bundle ID, or exact app name"},
+			name: "unresolvable bundle id",
+			args: []string{"reviews", "ratings", "--app", "com.example.missing"},
+			wantLines: []string{
+				"Error: reviews ratings: could not resolve --app; pass a numeric App Store ID, exact bundle ID, or exact app name",
+				"Hint: " + ratingsAppNotFoundHint,
+			},
 		},
 		{
-			name:      "all countries",
-			args:      []string{"reviews", "ratings", "--app", "123", "--all"},
-			wantLines: []string{"Error: reviews ratings: app not found in any country: 123"},
+			name: "all countries",
+			args: []string{"reviews", "ratings", "--app", "123", "--all"},
+			wantLines: []string{
+				"Error: reviews ratings: app not found in any country: 123",
+				"Hint: " + ratingsAppNotFoundHint,
+			},
 		},
 	}
 
@@ -132,6 +139,16 @@ func TestReviewsRatingsAppNotInStorefrontExitsNotFound(t *testing.T) {
 				t.Fatalf("expected empty stdout, got %q", stdout)
 			}
 			assertStderrLines(t, stderr, test.wantLines...)
+
+			_, stderr, _ = runWithHTTPTransport(t, nil, transport, append([]string{"--error-format", "json"}, test.args...)...)
+			var envelope struct {
+				Error struct {
+					Type string `json:"type"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil || envelope.Error.Type != "resource_not_found" {
+				t.Fatalf("JSON error type = %q (err=%v), want resource_not_found: %s", envelope.Error.Type, err, stderr)
+			}
 		})
 	}
 }
