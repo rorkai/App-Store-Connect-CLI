@@ -158,3 +158,25 @@ func TestGetCredentialsWithSource_DisappearingOnlyCredentialFallsBackToConfig(t 
 		t.Fatalf("unexpected credential resolved: %+v", cfg)
 	}
 }
+
+func TestGetCredentialsWithSource_SkipsMetadataReadWhenDescriptionPresent(t *testing.T) {
+	counting := withCountingKeyring(t)
+	item, err := keyringItemForCredential("alpha", credentialPayload{
+		KeyID:          "ALPHA-KEY",
+		IssuerID:       "ALPHA-ISSUER",
+		PrivateKeyPath: "/tmp/alpha.p8",
+	})
+	if err != nil {
+		t.Fatalf("keyringItemForCredential(alpha) error: %v", err)
+	}
+	if err := counting.Set(item); err != nil {
+		t.Fatalf("Set(alpha) error: %v", err)
+	}
+
+	if _, _, err := GetCredentialsWithSource("alpha"); err != nil {
+		t.Fatalf("GetCredentialsWithSource(alpha) error: %v", err)
+	}
+	if len(counting.getMetadataKeys) != 0 {
+		t.Fatalf("expected 0 GetMetadata calls when description carries metadata, got %v", counting.getMetadataKeys)
+	}
+}

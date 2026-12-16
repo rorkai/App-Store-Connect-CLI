@@ -366,10 +366,13 @@ func credentialFromKeyringKey(
 	descriptionMetadata := parseCredentialMetadataDescription(item.Description)
 	metadataNeedsBackfill := !hasCredentialMetadata(descriptionMetadata)
 	metadataModifiedAt := time.Time{}
-	if metadataInfo, metadataErr := kr.GetMetadata(key); metadataErr == nil {
-		metadataModifiedAt = metadataInfo.ModificationTime
-	}
 	if metadataNeedsBackfill {
+		if metadataInfo, metadataErr := kr.GetMetadata(key); metadataErr == nil {
+			metadataModifiedAt = metadataInfo.ModificationTime
+		}
+		if storedMetadata == nil {
+			storedMetadata = loadStoredKeychainMetadata()
+		}
 		if stored, ok := storedMetadata[name]; ok &&
 			storedKeychainMetadataMatches(stored, metadataModifiedAt) &&
 			credentialMetadataMatchesPayload(storedKeychainMetadataSummary(stored), payload) {
