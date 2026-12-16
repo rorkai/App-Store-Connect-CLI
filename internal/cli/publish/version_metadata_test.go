@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -64,16 +65,16 @@ func TestLoadPublishVersionMetadataValuesReadsOnlyVersionLocalizationFields(t *t
 func TestApplyPublishVersionMetadataRetainsPartialResultsAndArtifact(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("ASC_MAX_RETRIES", "0")
-	patches := 0
+	var patches atomic.Int32
 	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionLocalizations":
 			return publishJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"en-id","attributes":{"locale":"en-US","description":"Old English"}},{"type":"appStoreVersionLocalizations","id":"fr-id","attributes":{"locale":"fr-FR","description":"Old French"}}],"links":{"next":""}}`), nil
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersionLocalizations/en-id":
-			patches++
+			patches.Add(1)
 			return publishJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"en-id","attributes":{"locale":"en-US","description":"New English","whatsNew":"English notes"}}}`), nil
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersionLocalizations/fr-id":
-			patches++
+			patches.Add(1)
 			return publishJSONResponse(http.StatusBadRequest, `{"errors":[{"status":"400","code":"ENTITY_ERROR","detail":"French rejected"}]}`), nil
 		default:
 			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
@@ -90,8 +91,8 @@ func TestApplyPublishVersionMetadataRetainsPartialResultsAndArtifact(t *testing.
 			"fr-FR": {"description": "New French", "whatsNew": "French notes"},
 		},
 	})
-	if err == nil || patches != 2 || len(results) != 2 {
-		t.Fatalf("expected visible partial publish result, results=%+v patches=%d err=%v", results, patches, err)
+	if err == nil || patches.Load() != 2 || len(results) != 2 {
+		t.Fatalf("expected visible partial publish result, results=%+v patches=%d err=%v", results, patches.Load(), err)
 	}
 	if !strings.Contains(err.Error(), "retry artifact: .asc/reports/localizations-upload/") {
 		t.Fatalf("expected retry artifact in publish error: %v", err)
@@ -176,7 +177,7 @@ func TestApplyPublishVersionMetadataPreservesZeroResultAPIError(t *testing.T) {
 func TestApplyPublishVersionMetadataUsesFreshDeadlinePerLocale(t *testing.T) {
 	t.Setenv("ASC_TIMEOUT", "100ms")
 	t.Setenv("ASC_MAX_RETRIES", "0")
-	patches := 0
+	var patches atomic.Int32
 	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionLocalizations":
@@ -185,11 +186,11 @@ func TestApplyPublishVersionMetadataUsesFreshDeadlinePerLocale(t *testing.T) {
 				{"type":"appStoreVersionLocalizations","id":"fr-id","attributes":{"locale":"fr-FR","description":"Old French"}}
 			],"links":{"next":""}}`), nil
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersionLocalizations/en-id":
-			patches++
+			patches.Add(1)
 			time.Sleep(60 * time.Millisecond)
 			return publishJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"en-id","attributes":{"description":"New English"}}}`), nil
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersionLocalizations/fr-id":
-			patches++
+			patches.Add(1)
 			deadline, ok := req.Context().Deadline()
 			if !ok || time.Until(deadline) != 100*time.Millisecond {
 				t.Fatalf("expected fresh second-locale deadline, remaining=%s", time.Until(deadline))
@@ -213,8 +214,8 @@ func TestApplyPublishVersionMetadataUsesFreshDeadlinePerLocale(t *testing.T) {
 			},
 		})
 	})
-	if err != nil || patches != 2 || len(results) != 2 {
-		t.Fatalf("unexpected metadata batch: results=%+v patches=%d err=%v", results, patches, err)
+	if err != nil || patches.Load() != 2 || len(results) != 2 {
+		t.Fatalf("unexpected metadata batch: results=%+v patches=%d err=%v", results, patches.Load(), err)
 	}
 }
 
