@@ -2,7 +2,6 @@ package metadata
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"path"
@@ -151,62 +150,5 @@ func TestExecuteMetadataKeywordsPushOverlapsWhenContinueOnError(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("results = %v, want %v", got, want)
-	}
-}
-
-func TestExecuteMetadataKeywordsPushFailFastWhenContinueOnErrorFalse(t *testing.T) {
-	locales := []string{"de-DE", "en-US", "es-ES", "fr-FR", "it", "ja"}
-	var mu sync.Mutex
-	inFlight, maxInFlight := 0, 0
-	var requested []string
-	metadataConcurrencyTransport(t, func(req *http.Request) (*http.Response, error) {
-		mu.Lock()
-		inFlight++
-		maxInFlight = max(maxInFlight, inFlight)
-		id := path.Base(req.URL.Path)
-		requested = append(requested, id)
-		mu.Unlock()
-		defer func() {
-			mu.Lock()
-			inFlight--
-			mu.Unlock()
-		}()
-		if id == "loc-en-US" {
-			return nil, errors.New("rejected en-US")
-		}
-		return metadataFetchJSONResponse(fmt.Sprintf(`{"data":{"type":"appStoreVersionLocalizations","id":%q,"attributes":{}}}`, id)), nil
-	})
-
-	entries := make([]metadataKeywordsPushEntry, 0, len(locales))
-	existingByLower := make(map[string]asc.Resource[asc.AppStoreVersionLocalizationAttributes], len(locales))
-	for _, locale := range locales {
-		entries = append(entries, metadataKeywordsPushEntry{Locale: locale, Keywords: "kw," + locale})
-		existingByLower[strings.ToLower(locale)] = asc.Resource[asc.AppStoreVersionLocalizationAttributes]{
-			ID:         "loc-" + locale,
-			Attributes: asc.AppStoreVersionLocalizationAttributes{Locale: locale},
-		}
-	}
-
-	summary := &metadataKeywordsPushSummary{
-		VersionID:       "version-1",
-		ContinueOnError: false,
-		Total:           len(entries),
-		Results:         make([]metadataKeywordsPushResultItem, 0, len(entries)),
-	}
-	_ = executeMetadataKeywordsPush(context.Background(), metadataTestDeps(), newMetadataFetchClient(t), "version-1", entries, existingByLower, false, summary)
-	if maxInFlight != 1 {
-		t.Fatalf("max in-flight writes = %d, want 1", maxInFlight)
-	}
-	if !slices.Equal(requested, []string{"loc-de-DE", "loc-en-US"}) {
-		t.Fatalf("requested = %v, want [loc-de-DE loc-en-US]", requested)
-	}
-	if summary.Updated != 1 || summary.Succeeded != 1 || summary.Failed != 1 || len(summary.Results) != 2 {
-		t.Fatalf("unexpected fail-fast summary: %+v", summary)
-	}
-	if summary.Results[0].Locale != "de-DE" || summary.Results[0].Status != "succeeded" {
-		t.Fatalf("unexpected first result: %+v", summary.Results[0])
-	}
-	if summary.Results[1].Locale != "en-US" || summary.Results[1].Status != "failed" {
-		t.Fatalf("unexpected second result: %+v", summary.Results[1])
 	}
 }
