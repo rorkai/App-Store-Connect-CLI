@@ -370,44 +370,18 @@ jobs:
         include:
           - name: macOS
             runner: macos-latest
-            command: |
-              export CGO_CFLAGS="-O2 -g -mmacosx-version-min=13.0"
-              export CGO_LDFLAGS="-O2 -g -mmacosx-version-min=13.0"
-              ASC_BYPASS_KEYCHAIN=1 go test -short ./internal/screenshots
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/rootfs
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/artifacts -run '^TestVerifyMachOChecks(SystemBinary|LaunchConstrainedBinary)IntegrityAndTrust$'
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/secureopen -run 'NoInherit'
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/cli/certificates -run 'ACL|OwnerOnlyAtCreation'
-              MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 go build -o build/asc_dev_macos_amd64 .
-              MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -o build/asc_dev_macos_arm64 .
+            command: bash scripts/ci_native_checks.sh macos
           - name: Linux
             runner: ubuntu-latest
             command: |
-              CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o build/asc_dev_linux_amd64 .
-              CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o build/asc_dev_linux_arm64 .
+              CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o build/asc_dev_linux_amd64 .
+              CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o build/asc_dev_linux_arm64 .
           - name: Windows
             runner: windows-latest
-            command: |
-              export CGO_ENABLED=0
-              CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o build/asc_dev_windows_amd64.exe .
-              ASC_BYPASS_KEYCHAIN=1 go test -count=1 ./internal/screenshots
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/secureopen
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 -v ./internal/cli/shared -run '^(TestSafeWriteFileNoSymlink|TestPublishStagedFileNoReplace|TestWriteNewFileNoSymlink|TestCleanupIncompleteFile|TestDefaultDepsAbsIsFilepathAbsOnWindows|TestDepsAbsResolvesAgainstInjectedDirectoryOnWindows)'
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/cli/certificates -run '^TestCreateCertificateExportStagingFileProtectsDACLAtCreation$'
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/rootfs
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/xcode -run '^TestSigningApplyUnsupportedOnWindowsLeavesProjectUntouched$'
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/cli/xcode -run '^TestXcodeSigning(Plan|Apply)'
-              ASC_BYPASS_KEYCHAIN=1 ASC_WINDOWS_CREDENTIAL_SMOKE=1 ASC_WINDOWS_SMOKE_BINARY=../../../build/asc_dev_windows_amd64.exe go test -count=1 ./internal/cli/auth -run '^TestWindowsCredentialManagerNativeRoundTrip$'
+            command: bash scripts/ci_native_checks.sh windows
           - name: security-key macOS
             runner: macos-latest
-            command: |
-              brew install libfido2 pkg-config
-              pkg-config --atleast-version=1.14.0 libfido2
-              # Go's cache key includes explicit cgo flags, so include Homebrew's current library path.
-              CGO_LDFLAGS="-O2 -g $(pkg-config --libs libfido2)"
-              export CGO_ENABLED=1 GOMAXPROCS=4 GOFLAGS=-p=4 CGO_LDFLAGS
-              go build -tags fido2 -o build/asc_dev_fido2_macos .
-              ASC_BYPASS_KEYCHAIN=1 go test -race -tags fido2 -p=4 -parallel=4 -count=1 ./internal/securitykey ./internal/web ./internal/cli/web ./internal/cli/cmdtest -run 'SecurityKey|SecurityChallenge|TwoFactorDelivery|TwoFactorPreference|SignCancelledBeforeDeviceDiscovery'
+            command: bash scripts/ci_native_checks.sh security-key
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -417,24 +391,12 @@ jobs:
         with:
           workload: build-${{ matrix.name }}
 
-      - name: Create build directory
-        run: mkdir -p build
-        shell: bash
-
       - name: Build for ${{ matrix.name }}
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
           HOMEBREW_NO_ENV_HINTS: "1"
-        run: |
-          output="$(mktemp)"
-          {
-          ${{ matrix.command }}
-          } 2>&1 | tee "$output"
-          if grep -F '[no tests to run]' "$output"; then
-            echo "a go test -run pattern above matches no test" >&2
-            exit 1
-          fi
+        run: ${{ matrix.command }}
         shell: bash
 
       - name: Save Go cache

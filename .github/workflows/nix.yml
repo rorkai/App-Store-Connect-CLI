@@ -3,13 +3,14 @@ name: Nix flake
 # `nix run` catches packages that evaluate and build but fail at exec time.
 on:
   # No branch filter: stacked pull requests target other pull request branches.
+  # Go source reaches the package only through the compiler, which PR Checks
+  # already runs, so source-only pull requests wait for the push to main.
   pull_request:
     paths:
       - "**.nix"
       - "flake.lock"
       - "go.mod"
       - "go.sum"
-      - "**.go"
       - ".github/workflows/nix.yml"
   push:
     branches: [main]

@@ -10,6 +10,8 @@ import tempfile
 import textwrap
 from pathlib import Path
 
+import ci_change_scope
+
 
 ROOT = Path(__file__).resolve().parent.parent
 PR_WORKFLOW = ROOT / ".github/workflows/pr-checks.yml"
@@ -19,6 +21,39 @@ WEBSITE_WORKFLOW = ROOT / ".github/workflows/website-checks.yml"
 GOVULNCHECK_WORKFLOW = ROOT / ".github/workflows/govulncheck.yml"
 DEPENDABOT_CONFIG = ROOT / ".github/dependabot.yml"
 MAKEFILE = ROOT / "Makefile"
+NATIVE_SCRIPT = ROOT / "scripts/ci_native_checks.sh"
+# Check name -> (PR job, runner, commands that must keep running).
+NATIVE_CHECKS = {
+    "macos": ("build-macos", "macos-latest", (
+        'export CGO_CFLAGS="-O2 -g -mmacosx-version-min=13.0"',
+        'export CGO_LDFLAGS="-O2 -g -mmacosx-version-min=13.0"',
+        "go test -short ./internal/screenshots",
+        "go test -short -count=1 ./internal/rootfs",
+        "go test -short -count=1 ./internal/secureopen -run 'NoInherit'",
+        "go test -short -count=1 ./internal/cli/certificates -run 'ACL|OwnerOnlyAtCreation'",
+        "MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 go build",
+        "MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build",
+    )),
+    "security-key": ("build-security-key", "macos-latest", (
+        "brew install libfido2 pkg-config",
+        "pkg-config --atleast-version=1.14.0 libfido2",
+        'CGO_LDFLAGS="-O2 -g $(pkg-config --libs libfido2)"',
+        "export CGO_ENABLED=1 GOMAXPROCS=4 GOFLAGS=-p=4 CGO_LDFLAGS",
+        "go build -tags fido2",
+        "packages=(./internal/securitykey ./internal/web ./internal/cli/web)",
+        "packages+=(./internal/cli/cmdtest)",
+        'go test -race -tags fido2 -p=4 -parallel=4 -count=1 "${packages[@]}"',
+    )),
+    "windows": ("build-windows", "windows-latest", (
+        "export CGO_ENABLED=0",
+        "GOOS=windows GOARCH=amd64 go build",
+        "go test -count=1 ./internal/screenshots",
+        "go test -short -count=1 ./internal/secureopen",
+        "go test -short -count=1 ./internal/cli/certificates -run '^TestCreateCertificateExportStagingFileProtectsDACLAtCreation$'",
+        "go test -short -count=1 ./internal/rootfs",
+        "ASC_WINDOWS_CREDENTIAL_SMOKE=1 ASC_WINDOWS_SMOKE_BINARY=../../../build/asc_dev_windows_amd64.exe go test -count=1 ./internal/cli/auth -run '^TestWindowsCredentialManagerNativeRoundTrip$'",
+    )),
+}
 
 
 def assert_nix_cache_contract() -> None:
@@ -240,28 +275,111 @@ def job_block(workflow: str, job: str) -> str:
     return workflow[start:end]
 
 
-def matrix_command_for_runner(job: str, runner: str) -> str:
-    marker = f"runner: {runner}"
-    start = job.find(marker)
-    if start < 0:
-        return ""
-    rest = job[start:]
-    command_at = rest.find("command: |")
-    next_runner = rest.find("\n            runner:", len(marker))
-    if command_at < 0 or (0 <= next_runner < command_at):
-        return ""
-    command = rest[command_at:]
-    bounds = [
-        index
-        for index in (
-            command.find("\n          - name:"),
-            command.find("\n    steps:"),
+def native_function(script: str, check: str) -> str:
+    return shell_functions(script)[check.replace("-", "_")]
+
+
+def assert_native_script(script: str) -> None:
+    for check, (_, _, commands) in NATIVE_CHECKS.items():
+        body = native_function(script, check)
+        for command in commands:
+            assert command in body, f"{NATIVE_SCRIPT}: {check} must run {command!r}"
+    assert "export ASC_BYPASS_KEYCHAIN=1" in script, "native tests must bypass the keychain"
+    assert "set -euo pipefail" in script
+    assert "if grep -F '[no tests to run]' \"$output\"; then" in script, (
+        "native checks must fail when a go test -run pattern matches no test"
+    )
+
+
+def assert_native_script_rejects_weakened_checks() -> None:
+    script = NATIVE_SCRIPT.read_text()
+    assert_native_script(script)
+    for command in [command for _, _, commands in NATIVE_CHECKS.values() for command in commands]:
+        try:
+            assert_native_script(script.replace(command, "true"))
+        except AssertionError:
+            continue
+        raise AssertionError(f"guard accepts native checks with {command!r} removed")
+
+
+def assert_native_selection_covers_tested_packages() -> None:
+    """A PR that edits a natively tested package must run that package's native tests."""
+    script = NATIVE_SCRIPT.read_text()
+    for check, (job, runner, _) in NATIVE_CHECKS.items():
+        # PRs skip cmdtest here because the Linux shards run all of it.
+        tested = set(re.findall(r"\./(internal/[a-z0-9/]+)", native_function(script, check))) - {"internal/cli/cmdtest"}
+        assert tested, f"{check} must test something"
+        missing = tested - ci_change_scope.NATIVE_CHECK_PACKAGES[check]
+        assert not missing, f"scripts/ci_change_scope.py: {check} must also cover {sorted(missing)}"
+        block = job_block(PR_WORKFLOW.read_text(), job)
+        assert f"runs-on: {runner}" in block
+        assert f"contains(needs.changes.outputs.native_checks, '\"{check}\"')" in block
+        assert f"run: bash scripts/ci_native_checks.sh {check} --fast" in block
+        assert f"command: bash scripts/ci_native_checks.sh {check}\n" in job_block(MAIN_WORKFLOW.read_text(), "build-platforms"), (
+            f"main must run {check} in full"
         )
-        if index >= 0
-    ]
-    if bounds:
-        command = command[: min(bounds)]
-    return command
+    every = json.dumps(sorted(ci_change_scope.NATIVE_CHECK_PACKAGES), separators=(",", ":"))
+    assert f"'native_checks={every}'" in job_block(PR_WORKFLOW.read_text(), "changes"), (
+        "a PR that changes CI itself must run every native check"
+    )
+
+    release = RELEASE_WORKFLOW.read_text()
+    native = job_block(release, "native-checks")
+    assert 'bash scripts/ci_native_checks.sh "$CHECK"\n' in native, "the release must run native checks in full"
+    for check, runner in (("windows", "windows-latest"), ("security-key", "macos-latest")):
+        assert f"- check: {check}\n            runner: {runner}" in native
+    assert "      - native-checks\n" in job_block(release, "build")
+    assert "needs.native-checks.result == 'success'" in job_block(release, "build")
+
+
+def render(script: str, values: dict[str, str]) -> str:
+    def value(match: re.Match[str]) -> str:
+        expression = match.group(1)
+        selected = re.fullmatch(r"contains\(needs\.changes\.outputs\.native_checks, '(.*)'\)", expression)
+        if selected:
+            return str(selected.group(1) in values["needs.changes.outputs.native_checks"]).lower()
+        return values[expression]
+
+    return re.sub(r"\$\{\{ (.*?) \}\}", value, script)
+
+
+def assert_pr_gates_enforce_selected_native_checks() -> None:
+    """Run the real gate scripts: skipping is fine only for a check that was not selected."""
+    workflow = PR_WORKFLOW.read_text()
+    build = step_script(job_block(workflow, "build"), "Verify selected builds")
+    tests = step_script(job_block(workflow, "unit-tests"), "Verify selected tests")
+    jobs = {check: f"needs.{job}.result" for check, (job, _, _) in NATIVE_CHECKS.items()}
+    jobs["telemetry-windows"] = "needs.telemetry-windows-tests.result"
+    for check, job in jobs.items():
+        for selected in (False, True):
+            for outcome in ("success", "skipped", "failure", "cancelled"):
+                values = {
+                    "needs.changes.result": "success",
+                    "needs.changes.outputs.scope": "full",
+                    "needs.changes.outputs.native_checks": json.dumps([check] if selected else []),
+                    "needs.build-linux.result": "success",
+                    "needs.ordinary-build.result": "skipped",
+                    "needs.unit-test-shards.result": "success",
+                    "needs.telemetry-linux-tests.result": "skipped",
+                    **{name: "skipped" for name in jobs.values()},
+                    job: outcome,
+                }
+                script = tests if check == "telemetry-windows" else build
+                result = subprocess.run(
+                    ["bash", "-e", "-c", render(script, values)], capture_output=True, text=True, check=False
+                )
+                passes = outcome == "success" or (outcome == "skipped" and not selected)
+                assert (result.returncode == 0) == passes, (
+                    f"{check}: selected={selected} outcome={outcome} exited {result.returncode}\n{result.stdout}{result.stderr}"
+                )
+
+
+def assert_pr_change_detection_ignores_main() -> None:
+    changes = job_block(PR_WORKFLOW.read_text(), "changes")
+    assert "fetch-depth: 2" in changes
+    assert 'files="$(git diff --name-only --no-renames HEAD^1 HEAD)"' in changes, (
+        "diff the merge commit against main, or a PR behind main selects everything main changed"
+    )
 
 
 def assert_optimized_workflow(path: Path, test_job: str) -> None:
@@ -333,73 +451,16 @@ def assert_optimized_workflow_text(path: Path, workflow: str, test_job: str) -> 
     assert "go test" in tests, f"{path}: {test_job} must invoke go test"
     assert 'ASC_BYPASS_KEYCHAIN: "1"' in tests, f"{path}: {test_job} must bypass the keychain for all commands"
 
-    build_platforms = job_block(workflow, "build-platforms")
+    linux, arches = ("build-linux", ("amd64",)) if path == PR_WORKFLOW else ("build-platforms", ("amd64", "arm64"))
+    build_platforms = job_block(workflow, linux)
     assert "needs.changes.outputs.scope == 'full'" in build_platforms
-    assert "if grep -F '[no tests to run]' \"$output\"; then" in build_platforms, (
-        f"{path}: build-platforms must fail when a go test -run pattern matches no test"
-    )
-    for runner in ("macos-latest", "ubuntu-latest", "windows-latest"):
-        assert f"runner: {runner}" in build_platforms, f"{path}: missing native build runner {runner}"
-    assert "go test -short ./internal/screenshots" in build_platforms, f"{path}: missing Darwin-only tests"
-    assert "ASC_BYPASS_KEYCHAIN=1 go test -count=1 ./internal/screenshots" in build_platforms, (
-        f"{path}: missing Windows screenshot runtime tests"
-    )
-    for runner in ("macos-latest", "windows-latest"):
-        command = matrix_command_for_runner(build_platforms, runner)
-        assert "ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/rootfs" in command, (
-            f"{path}: {runner} must run ./internal/rootfs with the keychain bypass"
-        )
-    windows = matrix_command_for_runner(build_platforms, "windows-latest")
-    macos = matrix_command_for_runner(build_platforms, "macos-latest")
-    for runner, command, tests in (
-        ("macos-latest", macos, (
-            "ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/secureopen -run 'NoInherit'",
-            "ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/cli/certificates -run 'ACL|OwnerOnlyAtCreation'",
-        )),
-        ("windows-latest", windows, (
-            "ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/secureopen\n",
-            "ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/cli/certificates -run '^TestCreateCertificateExportStagingFileProtectsDACLAtCreation$'",
-        )),
-    ):
-        for test in tests:
-            assert test in command, f"{path}: {runner} must run native file-permission test {test.strip()!r}"
-    assert "ASC_BYPASS_KEYCHAIN=1 ASC_WINDOWS_CREDENTIAL_SMOKE=1 ASC_WINDOWS_SMOKE_BINARY=../../../build/asc_dev_windows_amd64.exe go test -count=1 ./internal/cli/auth -run '^TestWindowsCredentialManagerNativeRoundTrip$'" in windows, (
-        f"{path}: missing opt-in native Windows Credential Manager smoke"
-    )
-    for variable in ("CGO_CFLAGS", "CGO_LDFLAGS"):
-        assert f'export {variable}="-O2 -g -mmacosx-version-min=13.0"' in macos, (
-            f"{path}: Darwin minimum must participate in the CGO build cache key"
-        )
-    for arch in ("amd64", "arm64"):
-        command = f"MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 GOOS=darwin GOARCH={arch} go build"
-        assert command in build_platforms, f"{path}: missing cgo-enabled Darwin {arch} build"
-        assert f"asc_dev_macos_{arch}" in build_platforms
-    for os_name, arch in (("linux", "amd64"), ("linux", "arm64"), ("windows", "amd64")):
-        command = f"CGO_ENABLED=0 GOOS={os_name} GOARCH={arch} go build"
-        assert command in build_platforms, f"{path}: missing cgo-disabled {os_name} {arch} build"
+    for arch in arches:
+        command = f"CGO_ENABLED=0 GOOS=linux GOARCH={arch} go build"
+        assert command in build_platforms, f"{path}: missing cgo-disabled linux {arch} build"
 
-    # Native backend failures must block the existing platform build gate.
-    for name, runner, install in (
-        ("security-key macOS", "macos-latest", "brew install libfido2 pkg-config"),
-    ):
-        entry = re.search(
-            rf"          - name: {re.escape(name)}\n(.*?)(?=\n          - name:|\n    steps:)",
-            build_platforms,
-            re.DOTALL,
-        )
-        assert entry is not None, f"{path}: missing native {name} build"
-        command = entry.group(1)
-        for required in (
-            f"runner: {runner}",
-            install,
-            "pkg-config --atleast-version=1.14.0 libfido2",
-            'CGO_LDFLAGS="-O2 -g $(pkg-config --libs libfido2)"',
-            "export CGO_ENABLED=1 GOMAXPROCS=4 GOFLAGS=-p=4 CGO_LDFLAGS",
-            "go build -tags fido2",
-            "ASC_BYPASS_KEYCHAIN=1 go test -race -tags fido2 -p=4 -parallel=4 -count=1",
-            "./internal/securitykey ./internal/web ./internal/cli/web ./internal/cli/cmdtest",
-        ):
-            assert required in command, f"{path}: {name} must run {required!r}"
+    assert "ASC_BYPASS_KEYCHAIN=1 go test" in job_block(workflow, "telemetry-linux-tests"), (
+        f"{path}: telemetry tests must bypass the keychain"
+    )
 
     ordinary_build = job_block(workflow, "ordinary-build")
     assert "needs.changes.outputs.scope == 'telemetry'" in ordinary_build
@@ -409,10 +470,10 @@ def assert_optimized_workflow_text(path: Path, workflow: str, test_job: str) -> 
     assert "go build ./..." not in ordinary_build
 
     build = job_block(workflow, "build")
-    assert "needs: [changes, build-platforms, ordinary-build]" in build
     assert "if: always()" in build
-    assert "needs.build-platforms.result" in build
-    assert "needs.ordinary-build.result" in build
+    for job in (linux, "ordinary-build", *(job for job, _, _ in NATIVE_CHECKS.values() if path == PR_WORKFLOW)):
+        assert re.search(rf"needs: \[[^]]*\b{job}\b", build), f"{path}: build must wait for {job}"
+        assert f"needs.{job}.result" in build, f"{path}: build must require {job}"
 
 
 def assert_optimized_workflow_rejects_weakened_checks() -> None:
@@ -429,29 +490,11 @@ def assert_optimized_workflow_rejects_weakened_checks() -> None:
             "GOOS=${{ matrix.goos }} go vet ./...",
             "needs.lint.result",
             "needs.vet-platforms.result",
-            "./internal/secureopen -run 'NoInherit'",
-            "./internal/cli/certificates -run 'ACL|OwnerOnlyAtCreation'",
-            "./internal/cli/certificates -run '^TestCreateCertificateExportStagingFileProtectsDACLAtCreation$'",
             "python3 scripts/go_test_shard.py",
             "--packages ./...",
             "ASC_BYPASS_KEYCHAIN=1",
             'ASC_BYPASS_KEYCHAIN: "1"',
-            'export CGO_CFLAGS="-O2 -g -mmacosx-version-min=13.0"',
-            'export CGO_LDFLAGS="-O2 -g -mmacosx-version-min=13.0"',
-            "MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 go build",
-            "MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build",
             "CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build",
-            "CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build",
-            "CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build",
-            "brew install libfido2 pkg-config",
-            "pkg-config --atleast-version=1.14.0 libfido2",
-            'CGO_LDFLAGS="-O2 -g $(pkg-config --libs libfido2)"',
-            "export CGO_ENABLED=1 GOMAXPROCS=4 GOFLAGS=-p=4 CGO_LDFLAGS",
-            "go build -tags fido2",
-            "ASC_BYPASS_KEYCHAIN=1 go test -race -tags fido2 -p=4 -parallel=4 -count=1",
-            "./internal/securitykey ./internal/web ./internal/cli/web ./internal/cli/cmdtest",
-            "ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/rootfs",
-            "if grep -F '[no tests to run]' \"$output\"; then",
         ):
             assert command in workflow, f"{path}: expected to find {command!r}"
             weakened = workflow.replace(command, "true")
@@ -460,23 +503,6 @@ def assert_optimized_workflow_rejects_weakened_checks() -> None:
             except AssertionError:
                 continue
             raise AssertionError(f"{path}: guard accepts CI with {command!r} removed")
-
-        rootfs_command = "              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/rootfs\n"
-        windows_only_removed = workflow
-        last = workflow.rfind(rootfs_command)
-        if last >= 0:
-            windows_only_removed = workflow[:last] + workflow[last + len(rootfs_command) :]
-        for runner, weakened in (
-            ("macOS", workflow.replace(rootfs_command, "", 1)),
-            ("Windows", windows_only_removed),
-        ):
-            try:
-                assert_optimized_workflow_text(path, weakened, test_job)
-            except AssertionError:
-                continue
-            raise AssertionError(
-                f"{path}: guard accepts CI with ./internal/rootfs removed from {runner} only"
-            )
 
 
 def step_script(job: str, step_name: str) -> str:
@@ -971,7 +997,7 @@ def assert_ci_workload_caches() -> None:
     assert_workload_cache_save_action((ROOT / ".github/actions/save-go-cache/action.yml").read_text())
     assert_go_toolchain_workflows([(action_path, action)])
     assert "save-go-cache" not in PR_WORKFLOW.read_text(), "PR runs must not save workload caches"
-    for path in (MAIN_WORKFLOW, WEBSITE_WORKFLOW, ROOT / ".github/workflows/codeql.yml"):
+    for path in (MAIN_WORKFLOW, ROOT / ".github/workflows/codeql.yml"):
         for job in re.split(r"(?m)^(?=  [a-z][a-z-]*:\n)", path.read_text()):
             if "uses: ./.github/actions/setup-go-cache" in job:
                 assert job.rstrip().endswith("uses: ./.github/actions/save-go-cache"), (
@@ -985,10 +1011,15 @@ def assert_ci_workload_caches() -> None:
         raise AssertionError(f"cache accepts missing identity {token}")
     for path, test_job in ((PR_WORKFLOW, "unit-test-shards"), (MAIN_WORKFLOW, "test-shards")):
         workflow = path.read_text()
-        for job, workload in (("quality-checks", "quality"), ("lint", "lint"), ("vet-platforms", "vet-${{ matrix.goos }}"), (test_job, "test-${{ matrix.name }}"), ("build-platforms", "build-${{ matrix.name }}")):
+        for job, workload in (("quality-checks", "quality"), ("lint", "lint"), ("vet-platforms", "vet-${{ matrix.goos }}"), (test_job, "test-${{ matrix.name }}")):
             block = job_block(workflow, job)
             assert "uses: ./.github/actions/setup-go-cache" in block, f"{path}: {job} must own its compiled cache"
             assert "workload: " + workload in block
+        if path == MAIN_WORKFLOW:
+            names = re.findall(r"- name: (.*)\n            runner:", job_block(workflow, "build-platforms"))
+            restored = re.findall(r"workload: build-(.*)\n", PR_WORKFLOW.read_text())
+            assert sorted(names) == sorted(restored), "PR builds must restore the caches that main's builds save"
+            assert "workload: build-${{ matrix.name }}" in job_block(workflow, "build-platforms")
         quality = job_block(workflow, "quality-checks")
         assert "- parallel:" not in quality, f"{path}: Go producers must not contend on one quality runner"
         shards = job_block(workflow, test_job)
@@ -1021,6 +1052,10 @@ def main() -> None:
     assert_optimized_workflow(PR_WORKFLOW, "unit-test-shards")
     assert_optimized_workflow(MAIN_WORKFLOW, "test-shards")
     assert_optimized_workflow_rejects_weakened_checks()
+    assert_native_script_rejects_weakened_checks()
+    assert_native_selection_covers_tested_packages()
+    assert_pr_gates_enforce_selected_native_checks()
+    assert_pr_change_detection_ignores_main()
 
     pr = PR_WORKFLOW.read_text()
     for required_job in ("format-and-lint", "unit-tests", "build"):
@@ -1032,7 +1067,8 @@ def main() -> None:
     assert "workflow_call:" in website
     assert "runs-on: ubuntu-latest" in job_block(website, "website")
     assert "make check-website-docs" in website
-    assert "uses: ./.github/actions/setup-go-cache" in website and "workload: website" in website
+    assert "uses: ./.github/actions/setup-go-cache" in website and "workload: quality" in website
+    assert "save-go-cache" not in website, "only the quality job may save the cache that website checks share"
     assert "cache: true" not in website, "website must not freeze a dependency-only setup-go cache"
 
     main = MAIN_WORKFLOW.read_text()

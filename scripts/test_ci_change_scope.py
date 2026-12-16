@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Tests for conservative CI change-scope classification."""
 
+import tempfile
 import unittest
+from pathlib import Path
 
 import ci_change_scope
 
@@ -111,6 +113,45 @@ class ChangeScopeTest(unittest.TestCase):
     def test_dedicated_workflow_impact_matches_owned_paths(self) -> None:
         self.assertTrue(ci_change_scope.affects_website(["website/src/content/docs/guides/testflight.mdx"]))
         self.assertFalse(ci_change_scope.affects_website(["docs/TESTING.md"]))
+
+    def test_native_checks_follow_the_code_they_cover(self) -> None:
+        every = ["macos", "security-key", "telemetry-windows", "windows"]
+        sources = {
+            "internal/cli/iap/iap.go": "package iap",
+            "internal/cli/paths/paths.go": "package paths\nvar windows = runtime.GOOS == \"windows\"",
+            "internal/keychain/keychain.go": "package keychain",
+            "internal/keychain/native.go": '//go:build darwin && cgo\n\npackage keychain\n\nimport "C"',
+            "internal/lock/lock_windows.go": "package lock",
+            "internal/lock/lock_other.go": "//go:build !windows\n\npackage lock",
+            "internal/telemetry/client.go": "package telemetry",
+            "internal/web/auth.go": "package web",
+            "internal/workflow/state.go": "package workflow",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path, source in sources.items():
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_text(source)
+            for paths, expected in (
+                (["internal/cli/iap/iap.go"], []),
+                (["docs/TESTING.md"], []),
+                (["internal/web/auth.go"], ["security-key"]),
+                (["internal/workflow/state.go"], ["windows"]),
+                (["internal/telemetry/client.go"], ["telemetry-windows"]),
+                (["internal/screenshots/testdata/golden.json"], ["macos", "windows"]),
+                (["internal/cli/paths/paths.go"], ["macos", "windows"]),
+                (["internal/lock/lock_windows.go"], ["macos", "windows"]),
+                (["internal/lock/lock_other.go"], ["macos", "windows"]),
+                # Only a macOS build compiles the cgo file beside this one.
+                (["internal/keychain/keychain.go"], ["macos"]),
+                (["internal/cli/iap/iap.go", "internal/web/auth.go"], ["security-key"]),
+                (["internal/cli/iap/deleted.go"], every),
+                (["go.mod"], every),
+                (["scripts/ci_native_checks.sh"], every),
+                ([], every),
+            ):
+                with self.subTest(paths=paths):
+                    self.assertEqual(ci_change_scope.native_checks(paths, root), expected)
 
 
 if __name__ == "__main__":

@@ -712,7 +712,7 @@ func validateReleaseFanout(data []byte) error {
 		return fmt.Errorf("missing frozen source/reuse outputs")
 	}
 	freshCondition := "needs.prepare.outputs.published != 'true' && needs.resolve.outputs.reused != 'true'"
-	for _, name := range []string{"quality", "quality-tests", "macos", "portable"} {
+	for _, name := range []string{"quality", "quality-tests", "native-checks", "macos", "portable"} {
 		job, ok := workflow.Jobs[name]
 		if !ok || job.If != freshCondition {
 			return fmt.Errorf("%s must run only for fresh candidates", name)
@@ -721,8 +721,11 @@ func validateReleaseFanout(data []byte) error {
 			return fmt.Errorf("%s must depend on source resolver", name)
 		}
 		runner := "macos-latest"
-		if name == "portable" {
+		switch name {
+		case "portable":
 			runner = "ubuntu-latest"
+		case "native-checks":
+			runner = "${{ matrix.runner }}"
 		}
 		if job.RunsOn != runner {
 			return fmt.Errorf("%s has wrong platform", name)
@@ -759,10 +762,10 @@ func validateReleaseFanout(data []byte) error {
 	if !tools || !join {
 		return fmt.Errorf("assembly must use current workflow tools and validate exact-source canonical assets")
 	}
-	if fmt.Sprint(build.Needs) != "[prepare resolve quality quality-tests macos portable]" {
+	if fmt.Sprint(build.Needs) != "[prepare resolve quality quality-tests native-checks macos portable]" {
 		return fmt.Errorf("candidate join missing a fresh gate")
 	}
-	expected := "always() && needs.prepare.result == 'success' && needs.resolve.result == 'success' && (needs.resolve.outputs.reused == 'true' || (needs.quality.result == 'success' && needs.quality-tests.result == 'success' && needs.macos.result == 'success' && needs.portable.result == 'success'))"
+	expected := "always() && needs.prepare.result == 'success' && needs.resolve.result == 'success' && (needs.resolve.outputs.reused == 'true' || (needs.quality.result == 'success' && needs.quality-tests.result == 'success' && needs.native-checks.result == 'success' && needs.macos.result == 'success' && needs.portable.result == 'success'))"
 	if build.If != expected {
 		return fmt.Errorf("candidate join permits failed gates or blocks qualified reuse")
 	}
@@ -778,6 +781,8 @@ func TestReleaseWorkflowFreshFanoutGates(t *testing.T) {
 		{"needs.quality.result == 'success'", "needs.quality.result != 'cancelled'"},
 		{"needs.quality-tests.result == 'success'", "needs.quality-tests.result != 'cancelled'"},
 		{"      - quality-tests\n", ""},
+		{"needs.native-checks.result == 'success'", "needs.native-checks.result != 'cancelled'"},
+		{"      - native-checks\n", ""},
 		{"needs.macos.result == 'success'", "needs.macos.result != 'cancelled'"},
 		{"needs.portable.result == 'success'", "needs.portable.result != 'cancelled'"},
 		{"cache: false", "cache: true"},
