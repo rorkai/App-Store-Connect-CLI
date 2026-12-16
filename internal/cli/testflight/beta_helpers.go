@@ -61,7 +61,13 @@ func resolveBetaGroupIDs(ctx context.Context, client *asc.Client, appID, rawGrou
 	if err != nil {
 		return nil, err
 	}
+	seenNext := make(map[string]struct{})
 	for groups.Links.Next != "" {
+		nextIdentity := asc.PaginationURLIdentity(groups.Links.Next)
+		if _, ok := seenNext[nextIdentity]; ok {
+			return nil, asc.ErrRepeatedPaginationURL
+		}
+		seenNext[nextIdentity] = struct{}{}
 		canonical, err := client.ValidateNoRedirectReadContinuation(ctx, groups.Links.Next, "/v1/apps/"+url.PathEscape(appID)+"/betaGroups")
 		if err != nil {
 			return nil, err

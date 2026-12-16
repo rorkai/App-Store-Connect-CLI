@@ -2347,6 +2347,44 @@ func TestFindRecentBuildUploadIDPaginatesUntilUploadWithinCompletedExportWindow(
 	}
 }
 
+func TestFindRecentBuildUploadIDStopsOnRepeatedNextLink(t *testing.T) {
+	originalTransport := http.DefaultTransport
+	t.Cleanup(func() {
+		http.DefaultTransport = originalTransport
+	})
+
+	requests := 0
+	http.DefaultTransport = xcodeCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if err := req.Context().Err(); err != nil {
+			return nil, err
+		}
+		requests++
+		if req.URL.Path != "/v1/apps/app-123/buildUploads" {
+			return nil, fmt.Errorf("unexpected path: %s", req.URL.Path)
+		}
+		return xcodeCommandJSONResponse(`{
+			"data": [],
+			"links": {
+				"next": "https://api.appstoreconnect.apple.com/v1/apps/app-123/buildUploads?cursor=page-2"
+			}
+		}`)
+	})
+
+	client := newXcodeCommandTestClient(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_, found, err := findRecentBuildUploadID(ctx, client, "app-123", "1.2.3", "42", "IOS", time.Time{}, time.Time{})
+	if !errors.Is(err, asc.ErrRepeatedPaginationURL) {
+		t.Fatalf("findRecentBuildUploadID() error = %v, want %v", err, asc.ErrRepeatedPaginationURL)
+	}
+	if found {
+		t.Fatal("expected no upload from a repeated next link")
+	}
+	if requests != 2 {
+		t.Fatalf("expected 2 build upload requests, got %d", requests)
+	}
+}
+
 func TestFindRecentBuildUploadIDContinuesPagingForCreatedDateOnlyUploads(t *testing.T) {
 	originalTransport := http.DefaultTransport
 	t.Cleanup(func() {

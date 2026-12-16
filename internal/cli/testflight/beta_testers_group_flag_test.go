@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -89,6 +90,32 @@ func TestResolveBetaGroupIDs_SingleFetchResolvesAllTokens(t *testing.T) {
 	}
 	if requests != 1 {
 		t.Fatalf("beta group fetches = %d, want 1", requests)
+	}
+}
+
+func TestResolveBetaGroupIDs_StopsOnRepeatedNextLink(t *testing.T) {
+	requests := 0
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		requests++
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(map[string]any{
+			"data":  []map[string]any{{"type": "betaGroups", "id": "group-beta", "attributes": map[string]any{"name": "Beta"}}},
+			"links": map[string]string{"next": "https://api.appstoreconnect.apple.com/v1/apps/123456789/betaGroups?cursor=2"},
+		}); err != nil {
+			t.Errorf("encode response: %v", err)
+		}
+	}))
+	t.Cleanup(server.Close)
+	client := newBetaGroupResolutionClient(t, server)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	_, err := resolveBetaGroupIDs(ctx, client, "123456789", "Beta")
+	if !errors.Is(err, asc.ErrRepeatedPaginationURL) {
+		t.Fatalf("resolveBetaGroupIDs() error = %v, want %v", err, asc.ErrRepeatedPaginationURL)
+	}
+	if requests != 2 {
+		t.Fatalf("beta group fetches = %d, want 2", requests)
 	}
 }
 
