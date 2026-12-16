@@ -852,7 +852,7 @@ ok review submissions-items-ids --id X --output X
 ok review submissions-list --app X --limit X --output X
 ok review submit --app X --version X --build-id X --confirm --output X
 unknown-command review view --app X --output X
-unknown-command review-submissions --help
+ok review-submissions --help
 ok sandbox list --output X
 ok schema --help
 ok search agreement --output X
@@ -1225,8 +1225,8 @@ unknown-flag review submit --submission X --compliance X
 unknown-command review-detail --help
 unknown-command review-detail show --app X
 unknown-command review-details view --app X --version-id X --output X
-unknown-command review-submissions list --app X --output X
-unknown-command review-submissions view --review-submission-id X --output X
+ok review-submissions list --app X --output X
+ok review-submissions view --review-submission-id X --output X
 unknown-flag storekit notifications test --app X --output X
 unknown-command submission get X
 unknown-command submissions apply-compliance --submission X --file X --json
