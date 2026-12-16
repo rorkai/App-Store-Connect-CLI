@@ -63,7 +63,7 @@ func TestCompactSearchPlanDiagnosticRemovesProviderHTMLAndCapsLength(t *testing.
 		"<!DOCTYPE html><html><head><title>500 Internal Server Error</title></head>",
 		"<body>Apple returned a provider fragment",
 	} {
-		errorText := "retry limit exceeded after 4 retries: HTTP 500: " + marker + "Apple returned a very long response that must not stretch the terminal table beyond a useful screenshot width"
+		errorText := "retry limit exceeded after 4 attempts: HTTP 500: " + marker + "Apple returned a very long response that must not stretch the terminal table beyond a useful screenshot width"
 		got := asc.CompactDiagnostic(errorText)
 		if strings.Contains(strings.ToLower(got), "html") || strings.Contains(got, "provider fragment") || strings.Contains(got, "Internal Server Error") {
 			t.Fatalf("compact diagnostic retained provider HTML from %q: %q", marker, got)
@@ -71,7 +71,7 @@ func TestCompactSearchPlanDiagnosticRemovesProviderHTMLAndCapsLength(t *testing.
 		if len([]rune(got)) > 72 {
 			t.Fatalf("compact diagnostic length = %d, want <= 72: %q", len([]rune(got)), got)
 		}
-		if got != "retry limit exceeded after 4 retries: HTTP 500" {
+		if got != "retry limit exceeded after 4 attempts: HTTP 500" {
 			t.Fatalf("compact diagnostic = %q", got)
 		}
 	}

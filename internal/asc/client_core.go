@@ -298,12 +298,12 @@ func GetRetryAfter(err error) time.Duration {
 }
 
 type retryBudgetExceededError struct {
-	retries int
-	err     error
+	attempts int
+	err      error
 }
 
 func (e *retryBudgetExceededError) Error() string {
-	return fmt.Sprintf("retry limit exceeded after %d retries: %v", e.retries, e.err)
+	return fmt.Sprintf("retry limit exceeded after %d attempts: %v", e.attempts, e.err)
 }
 
 func (e *retryBudgetExceededError) Unwrap() error {
@@ -539,7 +539,7 @@ func withRetry[T any](ctx context.Context, fn func() (T, error), opts RetryOptio
 			if contextErr := ctx.Err(); contextErr != nil {
 				return zero, &retryCancelledError{contextErr: contextErr, err: err}
 			}
-			return zero, &retryBudgetExceededError{retries: retryCount + 1, err: err}
+			return zero, &retryBudgetExceededError{attempts: retryCount + 1, err: err}
 		}
 
 		if ResolveRetryLogEnabled() {
@@ -568,7 +568,7 @@ func withRetry[T any](ctx context.Context, fn func() (T, error), opts RetryOptio
 			// deadline.
 			return zero, &retryCancelledError{
 				contextErr: ctx.Err(),
-				err:        &retryBudgetExceededError{retries: retryCount, err: err},
+				err:        &retryBudgetExceededError{attempts: retryCount, err: err},
 			}
 		case <-time.After(delay):
 			// Continue to next retry
