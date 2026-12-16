@@ -89,7 +89,7 @@ func TestRunLocalizationsUsageErrorsNameTheFlag(t *testing.T) {
 		{
 			name:          "oversized app name by id",
 			args:          []string{"--type", "app-info", "--id", "loc-1", "--name", strings.Repeat("界", 31)},
-			wantStderr:    "Error: --name exceeds 30 characters",
+			wantStderr:    "Error: --name is 31 characters; App Store Connect allows at most 30. Remove at least 1 character.",
 			wantKind:      telemetry.ErrorKindInvalidValue,
 			wantCode:      invalid,
 			wantParameter: "--name",
@@ -97,7 +97,7 @@ func TestRunLocalizationsUsageErrorsNameTheFlag(t *testing.T) {
 		{
 			name:          "oversized subtitle by locale",
 			args:          []string{"--type", "app-info", "--app", "100000001", "--locale", "en-US", "--subtitle", strings.Repeat("s", 31)},
-			wantStderr:    "Error: --subtitle exceeds 30 characters",
+			wantStderr:    "Error: --subtitle is 31 characters; App Store Connect allows at most 30. Remove at least 1 character.",
 			wantKind:      telemetry.ErrorKindInvalidValue,
 			wantCode:      invalid,
 			wantParameter: "--subtitle",

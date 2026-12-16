@@ -338,7 +338,7 @@ func buildMetadataKeywordPreview(keywords []string) (string, int, int, []string,
 	if issue := validation.KeywordFieldLengthIssue(details.field); issue != nil {
 		issues = append(issues, MetadataKeywordIssue{
 			Severity:     "error",
-			Message:      fmt.Sprintf("keywords exceed %d %s", issue.Limit, issue.Unit),
+			Message:      issue.Message(),
 			KeywordField: details.field,
 			Length:       issue.Length,
 			Limit:        issue.Limit,

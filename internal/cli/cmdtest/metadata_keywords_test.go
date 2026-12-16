@@ -134,10 +134,10 @@ func TestMetadataKeywordsImportDryRunReportsOverLimitCharacterIssue(t *testing.T
 	if payload.Valid {
 		t.Fatalf("expected invalid preview payload, got %+v", payload)
 	}
-	if len(payload.Issues) != 1 || payload.Issues[0].Locale != "ja" || payload.Issues[0].Message != "keywords exceed 100 characters" || payload.Issues[0].Length != 101 || payload.Issues[0].Limit != 100 {
+	if len(payload.Issues) != 1 || payload.Issues[0].Locale != "ja" || payload.Issues[0].Message != "keywords are 101 characters; App Store Connect allows at most 100. Remove at least 1 character." || payload.Issues[0].Length != 101 || payload.Issues[0].Limit != 100 {
 		t.Fatalf("unexpected issues payload: %+v", payload.Issues)
 	}
-	if len(payload.Results) != 1 || payload.Results[0].Action != "invalid" || payload.Results[0].Reason != "keywords exceed 100 characters" {
+	if len(payload.Results) != 1 || payload.Results[0].Action != "invalid" || payload.Results[0].Reason != "keywords are 101 characters; App Store Connect allows at most 100. Remove at least 1 character." {
 		t.Fatalf("unexpected result payload: %+v", payload.Results)
 	}
 }

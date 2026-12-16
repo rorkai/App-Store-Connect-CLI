@@ -134,7 +134,7 @@ func AuditKeywords(input KeywordAuditInput, strict bool) KeywordAuditReport {
 				Severity:            SeverityError,
 				Locale:              locale,
 				Field:               "keywords",
-				Message:             fmt.Sprintf("keywords exceed %d %s", issue.Limit, issue.Unit),
+				Message:             issue.Message(),
 				Remediation:         fmt.Sprintf("Shorten keywords to %d %s or fewer", issue.Limit, issue.Unit),
 				UsedCharacters:      issue.Length,
 				RemainingCharacters: 0,

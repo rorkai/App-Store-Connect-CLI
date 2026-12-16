@@ -392,7 +392,7 @@ func updateAppInfoLocalization(ctx context.Context, d *shared.Deps, p updateAppI
 		Subtitle: p.subtitle,
 	}) {
 		flagName := "--" + issue.Field
-		return shared.WithMaxLengthDiagnostic(d.UsageErrorf("%s exceeds %d %s", flagName, issue.Limit, issue.Unit), flagName, issue.Limit)
+		return shared.WithMaxLengthDiagnostic(d.UsageError("--"+issue.Message()), flagName, issue.Limit)
 	}
 
 	client, err := d.Client()

@@ -489,7 +489,7 @@ func TestMetadataValidateWarnsForOverlongURLs(t *testing.T) {
 	if issue.Length != 256 || issue.Limit != 255 {
 		t.Fatalf("expected length 256 and limit 255, got %+v", issue)
 	}
-	if !strings.Contains(issue.Message, "support URL exceeds 255 characters") {
+	if !strings.Contains(issue.Message, "support URL is 256 characters; App Store Connect allows at most 255. Remove at least 1 character.") {
 		t.Fatalf("expected URL length message, got %+v", issue)
 	}
 }

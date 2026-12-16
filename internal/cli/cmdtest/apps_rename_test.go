@@ -35,8 +35,8 @@ func TestAppsRenameValidatesRequiredFlagsBeforeClient(t *testing.T) {
 		{name: "missing locale", args: []string{"--app", "100000001", "--name", "New Name"}, wantStderr: "Error: --locale is required\n"},
 		{name: "missing name", args: []string{"--app", "100000001", "--locale", "en-US"}, wantStderr: "Error: --name is required\n"},
 		{name: "invalid locale", args: []string{"--app", "100000001", "--locale", "not_a_locale", "--name", "New Name"}, wantStderr: "Error: invalid locale \"not_a_locale\": must match pattern like en or en-US\n"},
-		{name: "name too long", args: []string{"--app", "100000001", "--locale", "en-US", "--name", strings.Repeat("x", validation.LimitName+1)}, wantStderr: fmt.Sprintf("Error: --name exceeds %d characters\n", validation.LimitName)},
-		{name: "Unicode name too long", args: []string{"--app", "100000001", "--locale", "ja", "--name", strings.Repeat("名", validation.LimitName+1)}, wantStderr: fmt.Sprintf("Error: --name exceeds %d characters\n", validation.LimitName)},
+		{name: "name too long", args: []string{"--app", "100000001", "--locale", "en-US", "--name", strings.Repeat("x", validation.LimitName+1)}, wantStderr: fmt.Sprintf("Error: --name is %d characters; App Store Connect allows at most %d. Remove at least 1 character.\n", validation.LimitName+1, validation.LimitName)},
+		{name: "Unicode name too long", args: []string{"--app", "100000001", "--locale", "ja", "--name", strings.Repeat("名", validation.LimitName+1)}, wantStderr: fmt.Sprintf("Error: --name is %d characters; App Store Connect allows at most %d. Remove at least 1 character.\n", validation.LimitName+1, validation.LimitName)},
 	}
 
 	for _, test := range tests {

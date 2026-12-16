@@ -65,7 +65,7 @@ func TestAppSetupInfoSetRejectsOverLimitLocalizationBeforeClient(t *testing.T) {
 				"--locale", "en-US",
 				test.fieldFlag, strings.Repeat("x", test.limit+1),
 			)
-			wantError := fmt.Sprintf("--%s exceeds %d characters", test.field, test.limit)
+			wantError := fmt.Sprintf("--%s is %d characters; App Store Connect allows at most %d. Remove at least 1 character.", test.field, test.limit+1, test.limit)
 			if runErr == nil || !errors.Is(runErr, flag.ErrHelp) || !strings.Contains(runErr.Error(), wantError) {
 				t.Errorf("expected %q usage error, got %v", wantError, runErr)
 			}

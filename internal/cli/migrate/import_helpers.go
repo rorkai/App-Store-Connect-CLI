@@ -290,7 +290,7 @@ func prepareAppInfoLocalizationAttributes(localizations []AppInfoFastlaneLocaliz
 			Name:     attrs.Name,
 			Subtitle: attrs.Subtitle,
 		}) {
-			return nil, fmt.Errorf("migrate import: locale %q: %s exceeds %d %s", loc.Locale, issue.Field, issue.Limit, issue.Unit)
+			return nil, fmt.Errorf("migrate import: locale %q: %s", loc.Locale, issue.Message())
 		}
 		prepared = append(prepared, preparedAppInfoLocalization{
 			localization: loc,
