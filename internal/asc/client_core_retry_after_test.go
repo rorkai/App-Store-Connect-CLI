@@ -1046,6 +1046,54 @@ func TestClientDoStream_RespectsAndRecordsSharedRateLimitCooldown(t *testing.T) 
 	}
 }
 
+func TestClientDoStream_RetriesRateLimitBeforeReturningBody(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "3")
+	t.Setenv("ASC_MAX_DELAY", "5s")
+	resetConfigCacheForTest()
+	t.Cleanup(resetConfigCacheForTest)
+
+	var attempts atomic.Int32
+	var body []byte
+	var streamErr error
+
+	synctest.Test(t, func(*testing.T) {
+		handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if attempts.Add(1) == 1 {
+				w.Header().Set("Retry-After", "1")
+				w.WriteHeader(http.StatusTooManyRequests)
+				_, _ = io.WriteString(w, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED","title":"Too many requests"}]}`)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, "full report body")
+		})
+
+		client := &Client{
+			httpClient: &http.Client{Transport: inProcessTransport(handler)},
+			keyID:      "KEY123",
+			issuerID:   "ISS456",
+			privateKey: testJWTPrivateKey(t),
+		}
+
+		resp, err := client.doStream(context.Background(), "https://api.appstoreconnect.apple.com/v1/salesReports", "application/a-gzip")
+		streamErr = err
+		if resp != nil {
+			body, _ = io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+		}
+	})
+
+	if streamErr != nil {
+		t.Fatalf("doStream() error: %v", streamErr)
+	}
+	if got := attempts.Load(); got != 2 {
+		t.Fatalf("expected 2 requests (one retry), got %d", got)
+	}
+	if string(body) != "full report body" {
+		t.Fatalf("body = %q, want %q", body, "full report body")
+	}
+}
+
 func TestClientDo_SharedRateLimitCooldownRefusesReadOnlyPostImmediately(t *testing.T) {
 	t.Setenv("ASC_MAX_RETRIES", "0")
 	t.Setenv("ASC_MAX_DELAY", "5s")
