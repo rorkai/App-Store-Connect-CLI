@@ -119,8 +119,9 @@ func newWebAuthCapabilitiesCommand(d *shared.Deps) *ffcli.Command {
 
 Return exact role metadata for an App Store Connect API key using Apple web-session endpoints, then map those roles to the bundled Apple capability reference.
 Use "asc account status" to check whether the API credential can list apps.
-Add --app APP_ID to check access to a specific app. This read probe confirms
-access to that resource. The web command reports the documented role capabilities.
+Add --app APP_ID to asc account status to check access to a specific app. This
+read probe confirms access to that resource. The web command reports the
+documented role capabilities.
 
 JSON output includes:
   - exact role codes and role details
