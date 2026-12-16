@@ -83,36 +83,47 @@ func TestUploadAppClipHeaderImage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat file: %v", err)
 	}
+	sum := md5.Sum([]byte("header-image"))
 
-	client := newUploadTestClient(t, func(req *http.Request) (*http.Response, error) {
-		switch req.URL.Path {
-		case "/v1/appClipHeaderImages":
-			body := fmt.Sprintf(`{"data":{"type":"appClipHeaderImages","id":"img-1","attributes":{"uploadOperations":[{"method":"PUT","url":"%s","length":%d,"offset":0}]}}}`, server.URL, fileInfo.Size())
-			return jsonResponse(http.StatusCreated, body), nil
-		case "/v1/appClipHeaderImages/img-1":
-			assertAppClipImageCommit(t, req, []byte("header-image"))
-			body := `{"data":{"type":"appClipHeaderImages","id":"img-1","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`
-			return jsonResponse(http.StatusOK, body), nil
-		default:
-			return jsonResponse(http.StatusNotFound, `{"errors":[{"title":"not found"}]}`), nil
-		}
-	})
+	for _, commitStatus := range []int{http.StatusOK, http.StatusServiceUnavailable} {
+		t.Run(http.StatusText(commitStatus), func(t *testing.T) {
+			commits := 0
+			client := newUploadTestClient(t, func(req *http.Request) (*http.Response, error) {
+				switch req.Method + " " + req.URL.Path {
+				case "POST /v1/appClipHeaderImages":
+					body := fmt.Sprintf(`{"data":{"type":"appClipHeaderImages","id":"img-1","attributes":{"uploadOperations":[{"method":"PUT","url":"%s","length":%d,"offset":0}]}}}`, server.URL, fileInfo.Size())
+					return jsonResponse(http.StatusCreated, body), nil
+				case "PATCH /v1/appClipHeaderImages/img-1":
+					commits++
+					assertAppClipImageCommit(t, req, []byte("header-image"))
+					if commitStatus != http.StatusOK {
+						return jsonResponse(commitStatus, `{"errors":[{"status":"503","code":"UNAVAILABLE","title":"Service unavailable"}]}`), nil
+					}
+					body := `{"data":{"type":"appClipHeaderImages","id":"img-1","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`
+					return jsonResponse(http.StatusOK, body), nil
+				case "GET /v1/appClipHeaderImages/img-1":
+					body := fmt.Sprintf(`{"data":{"type":"appClipHeaderImages","id":"img-1","attributes":{"sourceFileChecksum":%q,"assetDeliveryState":{"state":"UPLOAD_COMPLETE"}}}}`, hex.EncodeToString(sum[:]))
+					return jsonResponse(http.StatusOK, body), nil
+				default:
+					return jsonResponse(http.StatusNotFound, `{"errors":[{"title":"not found"}]}`), nil
+				}
+			})
 
-	result, err := client.UploadAppClipHeaderImage(context.Background(), "loc-1", filePath)
-	if err != nil {
-		t.Fatalf("UploadAppClipHeaderImage() error: %v", err)
-	}
-	if !uploadCalled {
-		t.Fatalf("expected upload operation to be called")
-	}
-	if result.ID != "img-1" {
-		t.Fatalf("expected result id img-1, got %s", result.ID)
-	}
-	if result.LocalizationID != "loc-1" {
-		t.Fatalf("expected localization id loc-1, got %s", result.LocalizationID)
-	}
-	if result.AssetDeliveryState != "COMPLETE" {
-		t.Fatalf("expected state COMPLETE, got %s", result.AssetDeliveryState)
+			result, err := client.UploadAppClipHeaderImage(context.Background(), "loc-1", filePath)
+			if err != nil {
+				t.Fatalf("UploadAppClipHeaderImage() error: %v", err)
+			}
+			if !uploadCalled || commits != 1 {
+				t.Fatalf("upload called = %t, commits = %d, want one upload and one commit", uploadCalled, commits)
+			}
+			wantState := "COMPLETE"
+			if commitStatus != http.StatusOK {
+				wantState = "UPLOAD_COMPLETE"
+			}
+			if result.ID != "img-1" || result.LocalizationID != "loc-1" || result.AssetDeliveryState != wantState {
+				t.Fatalf("result = %+v, want img-1 in loc-1 with state %s", result, wantState)
+			}
+		})
 	}
 }
 

@@ -1,8 +1,11 @@
 package asc
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -229,6 +232,38 @@ func TestIsMissingResourceOfType(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			if got := IsMissingResourceOfType(test.err, test.resourceType); got != test.want {
 				t.Fatalf("IsMissingResourceOfType() = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
+func TestUploadCommitMayHaveApplied(t *testing.T) {
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	transient := &RetryableError{Err: io.ErrUnexpectedEOF}
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		err  error
+		want bool
+	}{
+		{name: "request timeout", err: &APIError{StatusCode: http.StatusRequestTimeout}, want: true},
+		{name: "state conflict", err: &APIError{StatusCode: http.StatusConflict, AllCodes: []string{"STATE_ERROR"}}, want: true},
+		{name: "conflict with another cause", err: &APIError{StatusCode: http.StatusConflict, AllCodes: []string{"STATE_ERROR", "ENTITY_ERROR"}}},
+		{name: "client error", err: &APIError{StatusCode: http.StatusUnprocessableEntity}},
+		{name: "lost success body", err: &responseBodyReadError{err: io.ErrUnexpectedEOF}, want: true},
+		{name: "transient transport", err: transient, want: true},
+		{name: "retry budget exhausted", err: &retryBudgetExceededError{err: transient}},
+		{name: "request deadline", err: context.DeadlineExceeded, want: true},
+		{name: "caller canceled", ctx: canceled, err: &APIError{StatusCode: http.StatusServiceUnavailable}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := tc.ctx
+			if ctx == nil {
+				ctx = context.Background()
+			}
+			if got := UploadCommitMayHaveApplied(ctx, tc.err); got != tc.want {
+				t.Fatalf("UploadCommitMayHaveApplied(%v) = %t, want %t", tc.err, got, tc.want)
 			}
 		})
 	}

@@ -16,7 +16,7 @@ import (
 )
 
 func TestAssetLibraryImageProgress(t *testing.T) {
-	for _, outcome := range []string{"ready", "failed", "canceled", "ready-on-commit", "commit-reply-lost", "commit-still-awaiting", "commit-rejected"} {
+	for _, outcome := range []string{"ready", "failed", "canceled", "ready-on-commit", "commit-reply-lost", "commit-server-error", "commit-still-awaiting", "commit-rejected"} {
 		t.Run(outcome, func(t *testing.T) {
 			setFastAssetUploadRetries(t, "1")
 			t.Cleanup(SetMediaPollIntervalsForTest(time.Nanosecond, time.Nanosecond))
@@ -46,7 +46,12 @@ func TestAssetLibraryImageProgress(t *testing.T) {
 					}
 					if outcome == "commit-rejected" {
 						w.WriteHeader(http.StatusConflict)
-						fmt.Fprint(w, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Image commit rejected"}]}`)
+						fmt.Fprint(w, `{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"Image commit rejected"}]}`)
+						return
+					}
+					if outcome == "commit-server-error" {
+						w.WriteHeader(http.StatusServiceUnavailable)
+						fmt.Fprint(w, `{"errors":[{"status":"503","code":"UNAVAILABLE","title":"Service unavailable"}]}`)
 						return
 					}
 					if outcome == "ready-on-commit" {
@@ -66,11 +71,12 @@ func TestAssetLibraryImageProgress(t *testing.T) {
 						return
 					}
 					state := "PROCESSING"
-					if outcome == "commit-reply-lost" {
+					commitUnconfirmed := outcome == "commit-reply-lost" || outcome == "commit-server-error"
+					if commitUnconfirmed {
 						state = "UPLOAD_COMPLETE"
 					}
 					asset := ""
-					if polls > 1 && (outcome != "commit-reply-lost" || polls > 2) {
+					if polls > 1 && (!commitUnconfirmed || polls > 2) {
 						if outcome == "failed" {
 							state = "FAILED"
 						} else {
@@ -123,7 +129,7 @@ func TestAssetLibraryImageProgress(t *testing.T) {
 				}
 				return
 			}
-			ready := outcome == "ready" || outcome == "ready-on-commit" || outcome == "commit-reply-lost"
+			ready := outcome == "ready" || outcome == "ready-on-commit" || outcome == "commit-reply-lost" || outcome == "commit-server-error"
 			if (err == nil) != ready {
 				t.Fatalf("outcome %s error %v", outcome, err)
 			}
@@ -147,8 +153,8 @@ func TestAssetLibraryImageProgress(t *testing.T) {
 			if final.Stage != "processing" || final.Status != wantStatus || final.ErrorCode != wantCode {
 				t.Fatalf("final = %+v", final)
 			}
-			if outcome == "commit-reply-lost" && (commits != 1 || polls != 3) {
-				t.Fatalf("commit reply lost: %d commits, %d readbacks, want 1 commit and 3 reads", commits, polls)
+			if (outcome == "commit-reply-lost" || outcome == "commit-server-error") && (commits != 1 || polls != 3) {
+				t.Fatalf("unconfirmed commit: %d commits, %d readbacks, want 1 commit and 3 reads", commits, polls)
 			}
 			if result.Diagnostics[1].RetryCount != 1 || attempts != 2 {
 				t.Fatalf("retry diagnostics %+v attempts %d", result.Diagnostics[1], attempts)
