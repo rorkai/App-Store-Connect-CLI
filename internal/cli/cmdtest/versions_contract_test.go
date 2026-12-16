@@ -265,6 +265,21 @@ func TestVersionsReleaseAttributeValidationBeforeAuth(t *testing.T) {
 			want: "Error: versions create: --earliest-release-date must be an RFC3339 timestamp",
 		},
 		{
+			name: "update date that is not a timestamp",
+			args: []string{"versions", "update", "--version-id", "version-1", "--earliest-release-date", "next tuesday"},
+			want: "Error: versions update: --earliest-release-date must be an RFC3339 timestamp",
+		},
+		{
+			name: "update blank date",
+			args: []string{"versions", "update", "--version-id", "version-1", "--earliest-release-date", "  "},
+			want: "Error: versions update: --earliest-release-date must be an RFC3339 timestamp",
+		},
+		{
+			name: "update blank version",
+			args: []string{"versions", "update", "--version-id", "version-1", "--version", "  "},
+			want: "Error: versions update: --version must not be empty",
+		},
+		{
 			name: "create date with a non-scheduled release type",
 			args: []string{"versions", "create", "--app", "app-1", "--version", "1.0", "--release-type", "MANUAL", "--earliest-release-date", "2026-02-01T08:00:00+00:00"},
 			want: "Error: versions create: --earliest-release-date requires --release-type SCHEDULED, got --release-type MANUAL",

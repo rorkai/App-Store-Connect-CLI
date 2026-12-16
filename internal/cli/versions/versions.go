@@ -597,11 +597,9 @@ be combined with skip, which would leave the build unattached.`,
 				return shared.WithDiagnostic(d.UsageErrorf("versions create: %v", err), shared.DiagnosticInvalidInput, "--release-type")
 			}
 
-			earliestReleaseDateValue := strings.TrimSpace(*earliestReleaseDate)
-			if *earliestReleaseDate != "" {
-				if _, ok := shared.ParseRFC3339Date(earliestReleaseDateValue); !ok {
-					return shared.WithDiagnostic(d.UsageErrorf("versions create: --earliest-release-date must be an RFC3339 timestamp (e.g., 2026-02-01T08:00:00+00:00), got %q", *earliestReleaseDate), shared.DiagnosticInvalidInput, "--earliest-release-date")
-				}
+			earliestReleaseDateValue, err := validateEarliestReleaseDate(d, "versions create", *earliestReleaseDate)
+			if err != nil {
+				return err
 			}
 			normalizedReleaseType, err = releaseTypeForEarliestReleaseDate(d, "versions create", normalizedReleaseType, earliestReleaseDateValue)
 			if err != nil {
@@ -910,13 +908,21 @@ Examples:
 			if err != nil {
 				return shared.WithDiagnostic(d.UsageErrorf("versions update: %v", err), shared.DiagnosticInvalidInput, "--review-type")
 			}
-			normalizedReleaseType, err = releaseTypeForEarliestReleaseDate(d, "versions update", normalizedReleaseType, *earliestReleaseDate)
+			earliestReleaseDateValue, err := validateEarliestReleaseDate(d, "versions update", *earliestReleaseDate)
 			if err != nil {
 				return err
 			}
+			normalizedReleaseType, err = releaseTypeForEarliestReleaseDate(d, "versions update", normalizedReleaseType, earliestReleaseDateValue)
+			if err != nil {
+				return err
+			}
+			versionStringValue := strings.TrimSpace(*versionString)
+			if *versionString != "" && versionStringValue == "" {
+				return shared.WithDiagnostic(d.UsageError("versions update: --version must not be empty"), shared.DiagnosticInvalidInput, "--version")
+			}
 
 			// Check that at least one update field is provided
-			if *copyright == "" && normalizedReleaseType == "" && normalizedReviewType == "" && *earliestReleaseDate == "" && *versionString == "" && !downloadable.IsSet() {
+			if *copyright == "" && normalizedReleaseType == "" && normalizedReviewType == "" && earliestReleaseDateValue == "" && versionStringValue == "" && !downloadable.IsSet() {
 				return d.UpdateFlagRequired(fs, copyright, releaseType, reviewType, earliestReleaseDate, versionString, &downloadable)
 			}
 
@@ -960,11 +966,11 @@ Examples:
 			if normalizedReviewType != "" {
 				attrs.ReviewType = &normalizedReviewType
 			}
-			if *earliestReleaseDate != "" {
-				attrs.EarliestReleaseDate = earliestReleaseDate
+			if earliestReleaseDateValue != "" {
+				attrs.EarliestReleaseDate = &earliestReleaseDateValue
 			}
-			if *versionString != "" {
-				attrs.VersionString = versionString
+			if versionStringValue != "" {
+				attrs.VersionString = &versionStringValue
 			}
 			if downloadable.IsSet() {
 				value := downloadable.Value()
@@ -1356,6 +1362,17 @@ func normalizeAppStoreVersionReleaseType(value string) (string, error) {
 	default:
 		return "", fmt.Errorf("--release-type must be one of: MANUAL, AFTER_APPROVAL, SCHEDULED")
 	}
+}
+
+func validateEarliestReleaseDate(d *shared.Deps, command, raw string) (string, error) {
+	value := strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	if _, ok := shared.ParseRFC3339Date(value); !ok {
+		return "", shared.WithDiagnostic(d.UsageErrorf("%s: --earliest-release-date must be an RFC3339 timestamp (e.g., 2026-02-01T08:00:00+00:00), got %q", command, raw), shared.DiagnosticInvalidInput, "--earliest-release-date")
+	}
+	return value, nil
 }
 
 // releaseTypeForEarliestReleaseDate returns SCHEDULED when a date is given
