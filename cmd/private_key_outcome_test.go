@@ -91,6 +91,12 @@ func TestRunUnusableCredentialSetupIsAuthErrorWithDiagnostic(t *testing.T) {
 			wantParameter: "--profile",
 		},
 		{
+			name:       "config that holds no credentials",
+			config:     `{"app_id":"123"}`,
+			configMode: 0o600,
+			wantStderr: "missing authentication. Run 'asc auth login'",
+		},
+		{
 			name:          "unparsable config file",
 			config:        `{"keys":[`,
 			configMode:    0o600,
