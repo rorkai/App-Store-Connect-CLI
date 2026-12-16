@@ -120,6 +120,46 @@ func TestVideosUploadNoWaitSkipsPolling(t *testing.T) {
 	}
 }
 
+func TestVideosUploadNoWaitUnconfirmedCommitIsStateNotReady(t *testing.T) {
+	videoPath, _ := setupNoWaitVideoFixture(t)
+	uploadServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer uploadServer.Close()
+	client := manifestTestClient(t, manifestRoundTrip(func(req *http.Request) (*http.Response, error) {
+		body := `{"errors":[{"status":"404","detail":"unexpected route"}]}`
+		status := http.StatusNotFound
+		switch req.Method + " " + req.URL.Path {
+		case "GET /v1/appAssetLibraryRefData":
+			status, body = http.StatusOK, `{"data":[{"attributes":{"videoSpecs":[{"dimensions":{"minWidth":1920,"maxWidth":3840,"minHeight":1280,"maxHeight":2560},"aspectRatio":"3:2","compatiblePlacementTypes":["APP_STORE_SEARCH_RESULTS_ASSET"],"frameRates":[{"minFps":30,"maxFps":30}],"duration":{"min":"PT5S","max":"PT30S"},"fileExtensions":[".mp4"],"mimeTypes":["video/mp4"],"maxFileSize":524288000}]}}]}`
+		case "POST /v1/appAssetLibraryVideos":
+			status, body = http.StatusCreated, `{"data":{"id":"video-1","type":"appAssetLibraryVideos","attributes":{"state":"AWAITING_UPLOAD","uploadOperations":[{"method":"PUT","url":"`+uploadServer.URL+`/video","offset":0,"length":21}]}}}`
+		case "PATCH /v1/appAssetLibraryVideos/video-1":
+			status, body = http.StatusOK, `{"data":{"id":"video-1","type":"appAssetLibraryVideos","attributes":{"state":"AWAITING_UPLOAD"}}}`
+		}
+		return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+	}))
+	var stdout, stderr bytes.Buffer
+	d := &shared.Deps{
+		IO:     &shared.IO{Out: &stdout, ErrOut: &stderr},
+		Client: func() (*asc.Client, error) { return client, nil },
+		Timeout: func(ctx context.Context) (context.Context, context.CancelFunc) {
+			return context.WithTimeout(ctx, 5*time.Second)
+		},
+		ResolveTimeout: shared.ResolveTimeoutSetting,
+	}
+	cmd := videosUploadCommand(d)
+	cmd.FlagSet.SetOutput(io.Discard)
+	if err := cmd.FlagSet.Parse([]string{"--library-id", "library-1", "--file", videoPath, "--no-wait", "--output", "json"}); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+	err := cmd.Exec(context.Background(), cmd.FlagSet.Args())
+	if err == nil || !strings.Contains(err.Error(), `video video-1 upload commit not confirmed (state "AWAITING_UPLOAD")`) {
+		t.Fatalf("Exec() error = %v", err)
+	}
+	if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticStateNotReady {
+		t.Fatalf("diagnostic = %+v, %v; want %s", diagnostic, ok, shared.DiagnosticStateNotReady)
+	}
+}
+
 func TestVideosUploadNoWaitRejectsPollInterval(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	d := &shared.Deps{
