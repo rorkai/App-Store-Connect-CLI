@@ -141,9 +141,10 @@ func persistKeychainMetadata(cred Credential) {
 	_ = config.UpdateAt(context.Background(), path, func(cfg *config.Config, _ bool) error {
 		for i := range cfg.KeychainMetadata {
 			if strings.TrimSpace(cfg.KeychainMetadata[i].Name) == name {
-				metadata.PrivateKeyPath = cfg.KeychainMetadata[i].PrivateKeyPath
-				metadata.PublicKeySHA256 = cfg.KeychainMetadata[i].PublicKeySHA256
-				cfg.KeychainMetadata[i] = metadata
+				entry := metadata
+				entry.PrivateKeyPath = cfg.KeychainMetadata[i].PrivateKeyPath
+				entry.PublicKeySHA256 = cfg.KeychainMetadata[i].PublicKeySHA256
+				cfg.KeychainMetadata[i] = entry
 				return nil
 			}
 		}

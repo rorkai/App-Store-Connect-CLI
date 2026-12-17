@@ -43,9 +43,9 @@ func removeFromConfigIfPresent(name string, includeGlobal bool) error {
 		return err
 	}
 
-	removed := false
-	missingCredential := false
+	var removed, missingCredential bool
 	err = config.UpdateAllAt(context.Background(), paths, func(cfgs []*config.Config, exists []bool) error {
+		removed, missingCredential = false, false
 		for i, cfg := range cfgs {
 			// A missing config file holds no matching credential.
 			if exists[i] && removeCredentialFromConfig(cfg, name) {

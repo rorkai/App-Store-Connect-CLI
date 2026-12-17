@@ -42,12 +42,18 @@ func UpdateAt(ctx context.Context, path string, update func(cfg *Config, exists 
 
 // UpdateAllAt is UpdateAt for several distinct config files: it locks them
 // all, applies update to all of them at once, and writes each one update
-// changed. When a write fails, it restores the files it already wrote.
+// changed. When a write fails, it restores the files it already wrote. It
+// first applies update without the locks and returns without locking or
+// writing anything when no file would change, so update may run twice.
 func UpdateAllAt(ctx context.Context, paths []string, update func(cfgs []*Config, exists []bool) error) error {
 	for _, path := range paths {
 		if err := checkWritablePath(path); err != nil {
 			return err
 		}
+	}
+	_, _, changes, err := applyUpdate(paths, update, func() {})
+	if err != nil || !slices.ContainsFunc(changes, func(data []byte) bool { return data != nil }) {
+		return err
 	}
 	unlock, err := lockConfigs(ctx, paths)
 	if err != nil {
@@ -55,6 +61,27 @@ func UpdateAllAt(ctx context.Context, paths []string, update func(cfgs []*Config
 	}
 	defer unlock()
 
+	exists, originals, changes, err := applyUpdate(paths, update, afterUpdateLoadHook)
+	if err != nil {
+		return err
+	}
+	written := make([]int, 0, len(paths))
+	for i, data := range changes {
+		if data == nil {
+			continue
+		}
+		if err := writeConfigFile(paths[i], data); err != nil {
+			err = fmt.Errorf("failed to write config: %w", err)
+			return errors.Join(err, restoreConfigs(paths, originals, exists, written))
+		}
+		written = append(written, i)
+	}
+	return nil
+}
+
+// applyUpdate loads the configs at paths, applies update to them, and returns
+// the marshalled config for each one update changed, nil for the others.
+func applyUpdate(paths []string, update func(cfgs []*Config, exists []bool) error, afterLoad func()) ([]bool, [][]byte, [][]byte, error) {
 	cfgs := make([]*Config, len(paths))
 	exists := make([]bool, len(paths))
 	originals := make([][]byte, len(paths))
@@ -64,38 +91,32 @@ func UpdateAllAt(ctx context.Context, paths []string, update func(cfgs []*Config
 		case errors.Is(err, ErrNotFound):
 			cfg = &Config{}
 		case err != nil:
-			return err
+			return nil, nil, nil, err
 		default:
 			exists[i] = true
 		}
 		data, err := marshalConfig(cfg)
 		if err != nil {
-			return err
+			return nil, nil, nil, err
 		}
 		cfgs[i], originals[i] = cfg, data
 	}
-	afterUpdateLoadHook()
+	afterLoad()
 
 	if err := update(cfgs, exists); err != nil {
-		return err
+		return nil, nil, nil, err
 	}
-
-	written := make([]int, 0, len(paths))
-	for i, path := range paths {
-		data, err := marshalConfig(cfgs[i])
+	changes := make([][]byte, len(paths))
+	for i, cfg := range cfgs {
+		data, err := marshalConfig(cfg)
 		if err != nil {
-			return err
+			return nil, nil, nil, err
 		}
-		if bytes.Equal(data, originals[i]) {
-			continue
+		if !bytes.Equal(data, originals[i]) {
+			changes[i] = data
 		}
-		if err := writeConfigFile(path, data); err != nil {
-			err = fmt.Errorf("failed to write config: %w", err)
-			return errors.Join(err, restoreConfigs(paths, originals, exists, written))
-		}
-		written = append(written, i)
 	}
-	return nil
+	return exists, originals, changes, nil
 }
 
 func restoreConfigs(paths []string, originals [][]byte, exists []bool, written []int) error {
@@ -108,7 +129,7 @@ func restoreConfigs(paths []string, originals [][]byte, exists []bool, written [
 			err = os.Remove(paths[i])
 		}
 		if err != nil {
-			restoreErrors = append(restoreErrors, fmt.Errorf("restore config %q: %w", paths[i], err))
+			restoreErrors = append(restoreErrors, fmt.Errorf("restore config %q: %s", paths[i], err.Error()))
 		}
 	}
 	return errors.Join(restoreErrors...)
@@ -137,7 +158,11 @@ func marshalConfig(cfg *Config) ([]byte, error) {
 func lockConfigs(ctx context.Context, paths []string) (func(), error) {
 	ordered := make([]string, len(paths))
 	for i, path := range paths {
-		ordered[i] = filepath.Clean(path)
+		dir, err := resolveConfigDir(filepath.Dir(path))
+		if err != nil {
+			return nil, fmt.Errorf("failed to lock config: %w", err)
+		}
+		ordered[i] = filepath.Join(dir, filepath.Base(path))
 	}
 	slices.Sort(ordered)
 	if len(slices.Compact(slices.Clone(ordered))) != len(ordered) {
@@ -163,14 +188,24 @@ func lockConfigs(ctx context.Context, paths []string) (func(), error) {
 	return unlockAll, nil
 }
 
+// resolveConfigDir creates dir and returns its absolute path with symlinks
+// resolved, so paths reaching one directory share one lock.
+func resolveConfigDir(dir string) (string, error) {
+	if err := ensureConfigDirPath(dir); err != nil {
+		return "", err
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(abs)
+}
+
 // lockConfig takes an exclusive lock on the 0600 file beside path, waiting
 // until ctx ends while another process holds it.
 func lockConfig(ctx context.Context, path string) (func(), error) {
 	dir := filepath.Dir(path)
 	lockName := filepath.Base(path) + ".lock"
-	if err := ensureConfigDirPath(dir); err != nil {
-		return nil, fmt.Errorf("failed to lock config: %w", err)
-	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to lock config: %w", err)

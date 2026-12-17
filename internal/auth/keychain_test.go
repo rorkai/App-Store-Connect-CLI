@@ -1930,12 +1930,14 @@ func TestKeychainReadDoesNotCreateConfigFile(t *testing.T) {
 	keyPath := filepath.Join(t.TempDir(), "AuthKey_KEY.p8")
 	writeECDSAPEM(t, keyPath, 0o600, true)
 	storeCredentialInKeyring(t, kr, "agent", "KEY", "ISS", keyPath)
+	configDir := filepath.Join(t.TempDir(), ".asc")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(configDir, "config.json"))
 
 	if _, err := GetCredentials("agent"); err != nil {
 		t.Fatalf("GetCredentials() error: %v", err)
 	}
-	if _, err := os.Stat(os.Getenv("ASC_CONFIG_PATH")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("Stat(config) error = %v; want no config file after a keychain read", err)
+	if _, err := os.Stat(configDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Stat(config dir) error = %v; want no config dir, config, or lock file after a keychain read", err)
 	}
 }
 

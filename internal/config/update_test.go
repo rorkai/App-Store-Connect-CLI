@@ -88,8 +88,8 @@ func TestUpdateAtStopsWaitingForLockWhenContextEnds(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	err = UpdateAt(ctx, path, func(*Config, bool) error {
-		t.Fatal("update ran while another holder had the lock")
+	err = UpdateAt(ctx, path, func(cfg *Config, _ bool) error {
+		cfg.AppID = "changed"
 		return nil
 	})
 	if !errors.Is(err, context.Canceled) {
@@ -97,5 +97,37 @@ func TestUpdateAtStopsWaitingForLockWhenContextEnds(t *testing.T) {
 	}
 	if _, err := LoadAt(path); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("LoadAt() error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestUpdateAllAtRejectsPathsReachingOneConfig(t *testing.T) {
+	dir := t.TempDir()
+	resolvedDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatalf("EvalSymlinks() error: %v", err)
+	}
+	tests := []struct {
+		name  string
+		other string
+	}{
+		{name: "relative path", other: "config.json"},
+		{name: "symlinked directory", other: filepath.Join(resolvedDir, "config.json")},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if test.other == filepath.Join(dir, "config.json") {
+				t.Skip("the temporary directory has no symlink to cross")
+			}
+			t.Chdir(dir)
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			err := UpdateAllAt(ctx, []string{filepath.Join(dir, "config.json"), test.other}, func(cfgs []*Config, _ []bool) error {
+				cfgs[0].AppID = "changed"
+				return nil
+			})
+			if err == nil || errors.Is(err, context.Canceled) {
+				t.Fatalf("UpdateAllAt() error = %v; want a duplicate path error, not a wait on its own lock", err)
+			}
+		})
 	}
 }
