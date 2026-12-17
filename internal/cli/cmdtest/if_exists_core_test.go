@@ -126,6 +126,7 @@ type ifExistsReply struct {
 // original conflict, print nothing, and send no request beyond the listed ones.
 func TestIfExistsConflictsWithoutAMatchKeepFailing(t *testing.T) {
 	const (
+		bundleGet        = "GET /v1/bundleIds/bundle-1"
 		capabilitiesPost = "POST /v1/bundleIdCapabilities"
 		capabilitiesGet  = "GET /v1/bundleIds/bundle-1/bundleIdCapabilities"
 		reviewItemsPost  = "POST /v1/reviewSubmissionItems"
@@ -169,24 +170,25 @@ func TestIfExistsConflictsWithoutAMatchKeepFailing(t *testing.T) {
 		{
 			name:         "capabilities add default fail keeps Apple's detail",
 			args:         capabilityArgs,
-			replies:      map[string]ifExistsReply{capabilitiesPost: {http.StatusConflict, capabilityExists409}},
+			replies:      map[string]ifExistsReply{bundleGet: {http.StatusOK, bundleResource}, capabilitiesPost: {http.StatusConflict, capabilityExists409}},
 			wantErr:      "The capability is already enabled for this bundle ID.",
-			wantRequests: []string{capabilitiesPost},
+			wantRequests: []string{bundleGet, capabilitiesPost},
 		},
 		{
 			name:         "capabilities add skip does not read back a rejected type",
 			args:         with(capabilityArgs, "--if-exists", "skip"),
-			replies:      map[string]ifExistsReply{capabilitiesPost: {http.StatusConflict, capabilityTypeRejected409}},
-			wantRequests: []string{capabilitiesPost},
+			replies:      map[string]ifExistsReply{bundleGet: {http.StatusOK, bundleResource}, capabilitiesPost: {http.StatusConflict, capabilityTypeRejected409}},
+			wantRequests: []string{bundleGet, capabilitiesPost},
 		},
 		{
 			name: "capabilities add skip read-back finds nothing",
 			args: with(capabilityArgs, "--if-exists", "skip"),
 			replies: map[string]ifExistsReply{
+				bundleGet:        {http.StatusOK, bundleResource},
 				capabilitiesPost: {http.StatusConflict, capabilityExists409},
 				capabilitiesGet:  {http.StatusOK, noCapabilities},
 			},
-			wantRequests: []string{capabilitiesPost, capabilitiesGet},
+			wantRequests: []string{bundleGet, capabilitiesPost, capabilitiesGet},
 		},
 		{
 			name:         "review items-add default fail",

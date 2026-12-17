@@ -41,6 +41,7 @@ func NewManagementClient(token string, transport http.RoundTripper, after func(t
 		token: token,
 		httpClient: &http.Client{
 			Transport: transport,
+			Timeout:   asc.ResolveTimeout(),
 			// A redirect would resend the token header to another host.
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse

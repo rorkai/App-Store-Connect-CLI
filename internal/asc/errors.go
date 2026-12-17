@@ -364,6 +364,23 @@ func hasAPIErrorCodePrefix(code string, prefixes ...string) bool {
 	return false
 }
 
+// IsProfileNameTakenError reports App Store Connect's 409 for a provisioning
+// profile name that a profile in the account already holds, an INVALID one
+// included. Apple sends the generic ENTITY_ERROR code for it, so the detail,
+// "Multiple profiles found with the name '...'", is the only signal.
+func IsProfileNameTakenError(err error) bool {
+	apiErr, ok := errors.AsType[*APIError](err)
+	if !ok || apiErr == nil || !apiErr.Is(ErrConflict) {
+		return false
+	}
+	for _, detail := range append([]string{apiErr.Detail}, apiErr.AllDetails...) {
+		if strings.Contains(strings.ToLower(detail), "multiple profiles found with the name") {
+			return true
+		}
+	}
+	return false
+}
+
 // IsMissingResourceOfType reports whether err is App Store Connect's 404 for a
 // related resource that has not been created yet, such as an app without an
 // availability record or price schedule. It keys on the HTTP status and the

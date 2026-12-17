@@ -119,15 +119,6 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 			want: "Error: bundle-ids capabilities add: failed to create: There is a problem with the request entity: Please select at least one configuration for Sign In with Apple.\n" +
 				`Hint: Sign in with Apple needs a configuration. To enable it as a primary App ID: asc bundle-ids capabilities add --bundle "BUNDLE1234" --capability APPLE_ID_AUTH --settings ` + signInSettings + "\n",
 		},
-		{
-			name:       "bundle identifier instead of the resource ID",
-			wantJSON:   "asc bundle-ids list --identifier",
-			bundle:     "com.example.app",
-			capability: "PUSH_NOTIFICATIONS",
-			body:       `{"errors":[{"id":"ee5ac3f3-1d0d-40d4-86c7-2a4592a36f09","status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"The provided entity includes a relationship with an invalid value","source":{"pointer":"data/relationships/bundleIds"}}]}`,
-			want: "Error: bundle-ids capabilities add: failed to create: The provided entity includes a relationship with an invalid value: The provided entity includes a relationship with an invalid value\n" +
-				`Hint: --bundle takes the bundle ID's resource ID (for example ABCDE12345), not its identifier "com.example.app". Look the ID up with asc bundle-ids list --identifier "com.example.app", then rerun with --bundle set to it.` + "\n",
-		},
 	}
 
 	for _, test := range tests {
@@ -135,8 +126,10 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 			t.Setenv("ASC_APP_ID", "")
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 			reg := asctest.NewRegistry(t)
-			reg.Register(asctest.POST("/v1/bundleIdCapabilities"), asctest.JSON(http.StatusConflict, test.body))
-			reg.Register(asctest.POST("/v1/bundleIdCapabilities"), asctest.JSON(http.StatusConflict, test.body))
+			for range 2 {
+				reg.Register(asctest.GET("/v1/bundleIds/"+test.bundle), asctest.JSON(http.StatusOK, `{"data":{"type":"bundleIds","id":"`+test.bundle+`","attributes":{"identifier":"com.example.app","platform":"IOS"}}}`))
+				reg.Register(asctest.POST("/v1/bundleIdCapabilities"), asctest.JSON(http.StatusConflict, test.body))
+			}
 
 			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "bundle-ids", "capabilities", "add",
 				"--bundle", test.bundle, "--capability", test.capability, "--output", "json")
@@ -152,7 +145,7 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 			}
 			stdout, stderr, code = runWithDeps(t, stubClient(t, reg), "--error-format", "json", "bundle-ids", "capabilities", "add",
 				"--bundle", test.bundle, "--capability", test.capability, "--output", "json")
-			if code != cmd.ExitConflict || len(reg.Requests()) != 2 {
+			if code != cmd.ExitConflict || len(reg.Requests()) != 4 {
 				t.Fatalf("JSON exit %d, stderr %q, requests %v", code, stderr, reg.Requests())
 			}
 			checkCatalogCommandHint(t, stdout, stderr, code, http.StatusConflict, test.wantJSON,
@@ -161,21 +154,90 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 	}
 }
 
-// TestBundleIDsCapabilitiesListIdentifierNotFoundHint pins the lookup hint for
-// Apple's 404 when --bundle is the reverse-DNS identifier, not the resource ID.
-func TestBundleIDsCapabilitiesListIdentifierNotFoundHint(t *testing.T) {
-	t.Setenv("ASC_APP_ID", "")
-	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
-	reg := asctest.NewRegistry(t)
-	body := `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'bundleIds' with id 'com.example.app'"}]}`
-	reg.Register(asctest.GET("/v1/bundleIds/com.example.app/bundleIdCapabilities"), asctest.JSON(http.StatusNotFound, body))
-	reg.Register(asctest.GET("/v1/bundleIds/com.example.app/bundleIdCapabilities"), asctest.JSON(http.StatusNotFound, body))
-
-	_, stderr, code := runWithDeps(t, stubClient(t, reg), "bundle-ids", "capabilities", "list", "--bundle", "com.example.app")
-	want := `Hint: --bundle takes the bundle ID's resource ID (for example ABCDE12345), not its identifier "com.example.app". Look the ID up with asc bundle-ids list --identifier "com.example.app", then rerun with --bundle set to it.` + "\n"
-	if code != cmd.ExitNotFound || !strings.HasSuffix(stderr, want) {
-		t.Fatalf("exit code = %d, stderr = %q, want hint %q", code, stderr, want)
+// TestBundleIDsCapabilitiesBundleIdentifier covers --bundle given as the
+// bundle identifier on list and add: an exact match resolves to its resource
+// ID, several exact matches refuse before any write, and no match is a typed
+// not-found that names the lookup.
+func TestBundleIDsCapabilitiesBundleIdentifier(t *testing.T) {
+	const (
+		identifier404 = `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'bundleIds' with id 'com.example.app'"}]}`
+		extension     = `{"type":"bundleIds","id":"EXT1234567","attributes":{"identifier":"com.example.app.widget","platform":"IOS"}}`
+		iosBundle     = `{"type":"bundleIds","id":"IOS1234567","attributes":{"identifier":"com.example.app","platform":"IOS"}}`
+		macBundle     = `{"type":"bundleIds","id":"MAC1234567","attributes":{"identifier":"com.example.app","platform":"MAC_OS"}}`
+		capability    = `{"type":"bundleIdCapabilities","id":"IOS1234567_ICLOUD","attributes":{"capabilityType":"ICLOUD"}}`
+	)
+	tests := []struct {
+		name       string
+		args       []string
+		matches    string
+		register   func(*asctest.Registry)
+		wantCode   int
+		wantStdout string
+		wantStderr string
+		wantJSON   string
+	}{
+		{
+			name:    "list resolves the identifier",
+			args:    []string{"list"},
+			matches: extension + "," + iosBundle,
+			register: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET("/v1/bundleIds/IOS1234567/bundleIdCapabilities"), asctest.JSON(http.StatusOK, `{"data":[`+capability+`],"links":{}}`))
+			},
+			wantCode:   cmd.ExitSuccess,
+			wantStdout: `"id":"IOS1234567_ICLOUD"`,
+		},
+		{
+			name:    "add resolves the identifier",
+			args:    []string{"add", "--capability", "ICLOUD"},
+			matches: extension + "," + iosBundle,
+			register: func(reg *asctest.Registry) {
+				reg.Register(asctest.POST("/v1/bundleIdCapabilities").JSONBody(`{"data":{"type":"bundleIdCapabilities","attributes":{"capabilityType":"ICLOUD"},"relationships":{"bundleId":{"data":{"type":"bundleIds","id":"IOS1234567"}}}}}`),
+					asctest.JSON(http.StatusCreated, `{"data":`+capability+`}`))
+			},
+			wantCode:   cmd.ExitSuccess,
+			wantStdout: `"id":"IOS1234567_ICLOUD"`,
+		},
+		{
+			name:       "add refuses an identifier several bundle IDs share",
+			args:       []string{"add", "--capability", "ICLOUD"},
+			matches:    iosBundle + "," + macBundle,
+			wantCode:   cmd.ExitError,
+			wantStderr: "Error: bundle-ids capabilities add: 2 bundle IDs match \"com.example.app\"; pass --bundle with one of:\n  IOS1234567  com.example.app  IOS\n  MAC1234567  com.example.app  MAC_OS\n",
+		},
+		{
+			name:       "list names the lookup when no bundle ID matches",
+			args:       []string{"list"},
+			matches:    extension,
+			wantCode:   cmd.ExitNotFound,
+			wantStderr: `Hint: No bundle ID has the resource ID or identifier "com.example.app". List them with asc bundle-ids list --paginate, then rerun with --bundle set to a data[].id or attributes.identifier.` + "\n",
+			wantJSON:   "asc bundle-ids list --paginate",
+		},
 	}
-	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "bundle-ids", "capabilities", "list", "--bundle", "com.example.app")
-	checkCatalogCommandHint(t, stdout, stderr, code, http.StatusNotFound, "asc bundle-ids list --identifier", []string{"com.example.app"})
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/bundleIds/com.example.app"), asctest.JSON(http.StatusNotFound, identifier404))
+			reg.Register(asctest.GET("/v1/bundleIds", "filter[identifier]=com.example.app", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[`+test.matches+`],"links":{}}`))
+			if test.register != nil {
+				test.register(reg)
+			}
+
+			args := append([]string{"bundle-ids", "capabilities"}, test.args...)
+			args = append(args, "--bundle", "com.example.app", "--output", "json")
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
+			if code != test.wantCode || !strings.Contains(stdout, test.wantStdout) || !strings.HasSuffix(stderr, test.wantStderr) {
+				t.Fatalf("exit %d stdout %q stderr %q, want exit %d stdout containing %q stderr ending %q", code, stdout, stderr, test.wantCode, test.wantStdout, test.wantStderr)
+			}
+			if test.wantJSON == "" {
+				return
+			}
+			reg.Register(asctest.GET("/v1/bundleIds/com.example.app"), asctest.JSON(http.StatusNotFound, identifier404))
+			reg.Register(asctest.GET("/v1/bundleIds", "filter[identifier]=com.example.app", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[`+test.matches+`],"links":{}}`))
+			stdout, stderr, code = runWithDeps(t, stubClient(t, reg), append([]string{"--error-format", "json"}, args...)...)
+			checkCatalogCommandHint(t, stdout, stderr, code, 0, test.wantJSON, []string{"com.example.app"})
+		})
+	}
 }

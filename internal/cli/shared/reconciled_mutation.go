@@ -43,9 +43,21 @@ func RunReconciledMutationWith[T any](
 	return runReconciledMutation(ctx, d.Timeout, d.After, mutate, readback, true)
 }
 
+// MutationOutcomeUnknownError marks an ambiguous mutation that was sent once
+// and whose readbacks could not prove it applied. Callers must check state
+// before sending it again.
+type MutationOutcomeUnknownError struct {
+	Err error
+}
+
+func (e *MutationOutcomeUnknownError) Error() string { return e.Err.Error() }
+
+func (e *MutationOutcomeUnknownError) Unwrap() error { return e.Err }
+
 // RunReconciledMutationNoReplayWith executes an ambiguous mutation once and
 // uses immediate and one delayed readback to determine whether that attempt
-// applied. It never replays a mutation after a negative readback.
+// applied. It never replays a mutation after a negative readback; an unproven
+// attempt returns a *MutationOutcomeUnknownError.
 // Deterministic failures are returned directly so strict API errors keep their
 // existing classification. The mutation's deadline comes from d.Timeout and the
 // backoff runs on d.After.
@@ -109,7 +121,7 @@ func runReconciledMutation[T any](
 		}
 		if !replay {
 			if retry >= retryOpts.MaxRetries {
-				return zero, "", mutationErr
+				return zero, "", &MutationOutcomeUnknownError{Err: mutationErr}
 			}
 			if err := sleepForMutationRetry(ctx, after, mutationReadbackDelay(retryOpts, retry, mutationErr)); err != nil {
 				return zero, "", err
@@ -122,7 +134,7 @@ func runReconciledMutation[T any](
 			if matches {
 				return value, ReconciledMutationRecovered, nil
 			}
-			return zero, "", mutationErr
+			return zero, "", &MutationOutcomeUnknownError{Err: mutationErr}
 		}
 		if isRateLimitRejection(mutationErr) || !IsTransientMutationError(ctx, mutationErr) || retry >= retryOpts.MaxRetries {
 			return zero, "", mutationErr

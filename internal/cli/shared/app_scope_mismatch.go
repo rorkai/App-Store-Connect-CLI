@@ -18,10 +18,21 @@ func (e *AppScopeMismatchError) Error() string { return e.Err.Error() }
 func (e *AppScopeMismatchError) Unwrap() error { return e.Err }
 
 // ConfiguredAppScopeHint explains a mismatch whose selected app came from
-// ASC_APP_ID or the config default app rather than --app, and names the fix.
-// It returns "" when the selected app is not the configured one.
-func (d *Deps) ConfiguredAppScopeHint(mismatch *AppScopeMismatchError) string {
-	return d.configuredAppHint(mismatch.SelectedAppID, "pass --app "+strings.TrimSpace(mismatch.OwnerAppID)+" to use the app that owns it")
+// ASC_APP_ID or the config default app rather than --app, and names the fix:
+// --app when the command has one (appFlag), otherwise ASC_APP_ID. A command
+// without --app takes its app only from that configuration, so its hint reads
+// no setting again. It returns "" when the selected app is not the configured
+// one.
+func (d *Deps) ConfiguredAppScopeHint(mismatch *AppScopeMismatchError, appFlag bool) string {
+	selected := strings.TrimSpace(mismatch.SelectedAppID)
+	owner := strings.TrimSpace(mismatch.OwnerAppID)
+	if selected == "" {
+		return ""
+	}
+	if !appFlag {
+		return fmt.Sprintf("App %s was selected from ASC_APP_ID or the default app in your asc config; set ASC_APP_ID=%s to use the app that owns it, or set ASC_APP_ID= (empty) to use the ID alone.", selected, owner)
+	}
+	return d.configuredAppHint(selected, "pass --app "+owner+" to use the app that owns it")
 }
 
 // ConfiguredAppSelectorHint explains a selector that matched nothing in an

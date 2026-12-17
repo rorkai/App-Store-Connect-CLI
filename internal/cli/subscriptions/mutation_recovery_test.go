@@ -15,36 +15,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-func TestRunReconciledMutationRetriesOnlyAfterNegativeReadback(t *testing.T) {
-	t.Setenv("ASC_MAX_RETRIES", "1")
-	t.Setenv("ASC_BASE_DELAY", "1ms")
-	t.Setenv("ASC_MAX_DELAY", "1ms")
-
-	mutations := 0
-	readbacks := 0
-	status, err := runReconciledMutation(
-		context.Background(),
-		shared.DefaultDeps(),
-		func(context.Context) (bool, error) {
-			readbacks++
-			return false, nil
-		},
-		func(context.Context) error {
-			mutations++
-			if mutations == 1 {
-				return &asc.RetryableError{Err: errors.New("temporary failure")}
-			}
-			return nil
-		},
-	)
-	if err != nil {
-		t.Fatalf("runReconciledMutation() error: %v", err)
-	}
-	if status != reconciledMutationCreated || mutations != 2 || readbacks != 2 {
-		t.Fatalf("unexpected recovery: status=%q mutations=%d readbacks=%d", status, mutations, readbacks)
-	}
-}
-
 func TestIsTransientMutationErrorSkipsExhaustedClientRateLimit(t *testing.T) {
 	t.Setenv("ASC_MAX_RETRIES", "1")
 	t.Setenv("ASC_BASE_DELAY", "1ms")
@@ -257,14 +227,14 @@ func TestApplyEqualizedPricesDoesNotSleepOnUnhonoredRetryAfter(t *testing.T) {
 	}
 }
 
-func TestRunReconciledMutationRetriesChildDeadlineAfterNegativeReadback(t *testing.T) {
+func TestRunReconciledMutationNeverReplaysTimedOutCreateAfterStaleReadbacks(t *testing.T) {
 	t.Setenv("ASC_MAX_RETRIES", "1")
 	t.Setenv("ASC_BASE_DELAY", "1ms")
 	t.Setenv("ASC_MAX_DELAY", "1ms")
 
 	mutations := 0
 	readbacks := 0
-	status, err := runReconciledMutation(
+	_, err := runReconciledMutation(
 		context.Background(),
 		shared.DefaultDeps(),
 		func(context.Context) (bool, error) {
@@ -273,17 +243,14 @@ func TestRunReconciledMutationRetriesChildDeadlineAfterNegativeReadback(t *testi
 		},
 		func(context.Context) error {
 			mutations++
-			if mutations == 1 {
-				return context.DeadlineExceeded
-			}
-			return nil
+			return context.DeadlineExceeded
 		},
 	)
-	if err != nil {
-		t.Fatalf("runReconciledMutation() error: %v", err)
+	if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); !unknown || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected an unknown outcome that keeps the timeout, got %v", err)
 	}
-	if status != reconciledMutationCreated || mutations != 2 || readbacks != 2 {
-		t.Fatalf("unexpected recovery: status=%q mutations=%d readbacks=%d", status, mutations, readbacks)
+	if mutations != 1 || readbacks != 2 {
+		t.Fatalf("expected one create and two readbacks, mutations=%d readbacks=%d", mutations, readbacks)
 	}
 }
 
