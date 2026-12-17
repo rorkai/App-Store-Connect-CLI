@@ -523,6 +523,12 @@ func TestJSONErrorOmitsUnreviewedTextHint(t *testing.T) {
 }
 
 func TestJSONErrorReportsProviderRetryAfter(t *testing.T) {
+	_, notaryWrite := asc.RetryIdempotent(t.Context(), http.MethodPost, func() (struct{}, error) {
+		return struct{}{}, &asc.RetryableError{Err: &asc.APIError{StatusCode: http.StatusTooManyRequests}, RetryAfter: 30 * time.Second}
+	})
+	if _, ok := errors.AsType[*asc.RetryableError](notaryWrite); ok {
+		t.Fatalf("terminal error is still retryable: %#v", notaryWrite)
+	}
 	tests := []struct {
 		name string
 		err  error
@@ -532,6 +538,7 @@ func TestJSONErrorReportsProviderRetryAfter(t *testing.T) {
 		{name: "StoreKit", err: &storekit.APIError{StatusCode: http.StatusTooManyRequests, RetryAfter: time.Now().Add(90 * time.Second)}, want: 90},
 		{name: "CloudKit management", err: &cloudkit.APIError{StatusCode: http.StatusServiceUnavailable, RetryAfterSeconds: 30}, want: 30},
 		{name: "CloudKit Web Services", err: &cloudkit.WebServicesError{StatusCode: http.StatusServiceUnavailable, RetryAfter: 2500 * time.Millisecond}, want: 3},
+		{name: "terminal provider error from a single-attempt write", err: notaryWrite, want: 30},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
