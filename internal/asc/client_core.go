@@ -343,6 +343,9 @@ func (e *retryCancelledError) Unwrap() []error {
 // terminal.
 type retryDelayExceededError struct {
 	err error
+	// capped reports that the delay exceeded MaxDelay, which no deadline
+	// would change.
+	capped bool
 }
 
 func (e *retryDelayExceededError) Error() string {
@@ -359,6 +362,14 @@ func (e *retryDelayExceededError) Unwrap() error {
 func IsRetryDelayExceeded(err error) bool {
 	var delayErr *retryDelayExceededError
 	return errors.As(err, &delayErr)
+}
+
+// IsRetryDelayCapped reports whether a retryable failure was returned because
+// its server-provided delay exceeds the configured MaxDelay, regardless of any
+// context deadline.
+func IsRetryDelayCapped(err error) bool {
+	delayErr, ok := errors.AsType[*retryDelayExceededError](err)
+	return ok && delayErr.capped
 }
 
 // RetryOptions configures retry behavior.
@@ -492,7 +503,7 @@ func withRetry[T any](ctx context.Context, fn func() (T, error), opts RetryOptio
 						return zero, &retryDelayExceededError{err: fmt.Errorf(
 							"%s: upstream server asked to wait %s, exceeding the %s retry cap and the context deadline (%s remaining); raise ASC_MAX_DELAY and the request timeout to wait longer: %w",
 							retryDelayCategory(err), delay, opts.MaxDelay, remaining.Round(time.Millisecond), err,
-						)}
+						), capped: true}
 					}
 					return zero, &retryDelayExceededError{err: fmt.Errorf(
 						"%s: upstream server asked to wait %s, which cannot be honored before the context deadline (%s remaining): %w",
@@ -520,7 +531,7 @@ func withRetry[T any](ctx context.Context, fn func() (T, error), opts RetryOptio
 			return zero, &retryDelayExceededError{err: fmt.Errorf(
 				"%s: upstream server asked to wait %s, exceeding the %s retry cap (raise ASC_MAX_DELAY to wait longer): %w",
 				category, delay, opts.MaxDelay, err,
-			)}
+			), capped: true}
 		}
 
 		if retryPreservesErrorOnDeadline(err) {

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -529,6 +530,24 @@ func TestJSONErrorReportsProviderRetryAfter(t *testing.T) {
 	if _, ok := errors.AsType[*asc.RetryableError](notaryWrite); ok {
 		t.Fatalf("terminal error is still retryable: %#v", notaryWrite)
 	}
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	asc.ResetConfigCacheForTest()
+	t.Cleanup(asc.ResetConfigCacheForTest)
+	adsTokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "30")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer adsTokenServer.Close()
+	adsKeyPath := filepath.Join(t.TempDir(), "ads.p8")
+	writeRunTestECDSAPEM(t, adsKeyPath)
+	adsClient, err := appleads.NewClient(appleads.Credentials{ClientID: "CLIENT", TeamID: "TEAM", KeyID: "KEY", PrivateKeyPath: adsKeyPath}, appleads.WithTokenURL(adsTokenServer.URL), appleads.WithHTTPClient(adsTokenServer.Client()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, adsToken := adsClient.AccessToken(t.Context())
+	if _, ok := errors.AsType[*asc.RetryableError](adsToken); ok {
+		t.Fatalf("terminal Apple Ads token error is still retryable: %#v", adsToken)
+	}
 	tests := []struct {
 		name string
 		err  error
@@ -539,6 +558,7 @@ func TestJSONErrorReportsProviderRetryAfter(t *testing.T) {
 		{name: "CloudKit management", err: &cloudkit.APIError{StatusCode: http.StatusServiceUnavailable, RetryAfterSeconds: 30}, want: 30},
 		{name: "CloudKit Web Services", err: &cloudkit.WebServicesError{StatusCode: http.StatusServiceUnavailable, RetryAfter: 2500 * time.Millisecond}, want: 3},
 		{name: "terminal provider error from a single-attempt write", err: notaryWrite, want: 30},
+		{name: "terminal Apple Ads token error", err: adsToken, want: 30},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -56,8 +56,9 @@ type tokenCache struct {
 }
 
 type terminalTokenError struct {
-	msg    string
-	causes []error
+	msg        string
+	causes     []error
+	retryAfter time.Duration
 }
 
 func (e *terminalTokenError) Error() string {
@@ -66,6 +67,11 @@ func (e *terminalTokenError) Error() string {
 
 func (e *terminalTokenError) Unwrap() []error {
 	return e.causes
+}
+
+// RetryAfterDelay reports how long the token endpoint asked the caller to wait.
+func (e *terminalTokenError) RetryAfterDelay() time.Duration {
+	return e.retryAfter
 }
 
 func stripRetryableError(err error) error {
@@ -90,8 +96,9 @@ func stripRetryableError(err error) error {
 		causes = append(causes, cause)
 	}
 	return &terminalTokenError{
-		msg:    err.Error(),
-		causes: causes,
+		msg:        err.Error(),
+		causes:     causes,
+		retryAfter: asc.GetRetryAfter(err),
 	}
 }
 
@@ -173,7 +180,7 @@ func (c *Client) refreshToken(ctx context.Context) (refreshed tokenCache, deadli
 	}, retryOptions)
 	if err != nil {
 		_, hasDeadline := ctx.Deadline()
-		return tokenCache{}, hasDeadline && asc.IsRetryDelayExceeded(err), stripRetryableError(err)
+		return tokenCache{}, hasDeadline && asc.IsRetryDelayExceeded(err) && !asc.IsRetryDelayCapped(err), stripRetryableError(err)
 	}
 	return refreshed, false, nil
 }
