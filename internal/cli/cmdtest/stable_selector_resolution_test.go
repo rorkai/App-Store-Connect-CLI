@@ -561,6 +561,26 @@ func TestViewResolvesStableSelectorWithAppFlag(t *testing.T) {
 			},
 			args: []string{"iap", "view", "--app", "123", "--id", "com.example.pro"}, wantID: "iap-1", requests: 2,
 		},
+		{
+			name: "subscription numeric product ID",
+			register: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET("/v1/apps/1/subscriptionGroups", "limit=200"),
+					asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Premium"}}]}`))
+				reg.Register(asctest.GET("/v1/subscriptionGroups/group-1/subscriptions", "filter[productId]=2024", "limit=200"),
+					asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptions","id":"sub-2024","attributes":{"name":"Annual","productId":"2024"}}]}`))
+				reg.Register(asctest.GET("/v1/subscriptions/sub-2024"), asctest.JSON(http.StatusOK, `{"data":{"type":"subscriptions","id":"sub-2024"}}`))
+			},
+			args: []string{"subscriptions", "view", "--app", "1", "--id", "2024"}, wantID: "sub-2024", requests: 3,
+		},
+		{
+			name: "in-app purchase numeric product ID",
+			register: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET("/v1/apps/123/inAppPurchasesV2", "filter[productId]=2024", "limit=200"),
+					asctest.JSON(http.StatusOK, `{"data":[{"type":"inAppPurchases","id":"iap-2024","attributes":{"name":"Spring Sale","productId":"2024","inAppPurchaseType":"CONSUMABLE"}}]}`))
+				reg.Register(asctest.GET("/v2/inAppPurchases/iap-2024"), asctest.JSON(http.StatusOK, `{"data":{"type":"inAppPurchases","id":"iap-2024"}}`))
+			},
+			args: []string{"iap", "view", "--app", "123", "--id", "2024"}, wantID: "iap-2024", requests: 2,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setupStableSelectorAuth(t)

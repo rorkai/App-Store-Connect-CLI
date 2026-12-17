@@ -372,12 +372,9 @@ Examples:
 		},
 		NotFoundHint: "--id takes the in-app purchase's ID, product ID or exact name. Find it with asc iap list --app APP_ID --paginate --output json and use its data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			if shared.SelectorNeedsLookup(id) {
-				resolved, err := shared.ResolveIAPIDWithAppSelector(ctx, client, d.ResolveAppSelector(*appID), id)
-				if err != nil {
-					return nil, err
-				}
-				id = resolved
+			id, err := shared.ResolveIAPIDWithAppSelector(ctx, client, d.ResolveAppSelector(*appID), id)
+			if err != nil {
+				return nil, err
 			}
 			if *legacy {
 				return client.GetInAppPurchase(ctx, id)
