@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 const (
@@ -159,14 +161,13 @@ func (c *Client) listTeamKeys(ctx context.Context) ([]teamAPIKey, error) {
 	}
 
 	nextPath := "/apiKeys?include=createdBy,revokedBy,provider&sort=-isActive,-revokingDate&limit=2000"
-	visited := map[string]struct{}{}
+	var pages asc.NextPageGuard
 	payloads := make([]teamKeyPayload, 0, 1)
 
 	for nextPath != "" {
-		if _, seen := visited[nextPath]; seen {
+		if pages.Repeats(nextPath) {
 			return nil, fmt.Errorf("team keys pagination loop detected")
 		}
-		visited[nextPath] = struct{}{}
 
 		body, err := c.doIrisV1Request(ctx, http.MethodGet, nextPath, nil)
 		if err != nil {
@@ -256,14 +257,13 @@ func (c *Client) listIndividualKeys(ctx context.Context) ([]individualAPIKey, er
 	}
 
 	nextPath := "/apiKeys?include=visibleApps,createdByActor,revokedByActor&limit[visibleApps]=3&limit=2000"
-	visited := map[string]struct{}{}
+	var pages asc.NextPageGuard
 	payloads := make([]individualKeyPayload, 0, 1)
 
 	for nextPath != "" {
-		if _, seen := visited[nextPath]; seen {
+		if pages.Repeats(nextPath) {
 			return nil, fmt.Errorf("individual keys pagination loop detected")
 		}
-		visited[nextPath] = struct{}{}
 
 		body, err := c.doIrisV2Request(ctx, http.MethodGet, nextPath, nil)
 		if err != nil {
@@ -358,14 +358,13 @@ func (c *Client) listActors(ctx context.Context) ([]olympusActor, error) {
 	}
 
 	nextPath := "/actors?include=provider,person&limit=2000"
-	visited := map[string]struct{}{}
+	var pages asc.NextPageGuard
 	payloads := make([]actorsPayload, 0, 1)
 
 	for nextPath != "" {
-		if _, seen := visited[nextPath]; seen {
+		if pages.Repeats(nextPath) {
 			return nil, fmt.Errorf("actors pagination loop detected")
 		}
-		visited[nextPath] = struct{}{}
 
 		body, err := c.doOlympusGet(ctx, nextPath)
 		if err != nil {

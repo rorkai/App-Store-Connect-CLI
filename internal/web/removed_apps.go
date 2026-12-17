@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 const (
@@ -73,12 +75,11 @@ func (c *Client) ListRemovedApps(ctx context.Context, opts RemovedAppsListOption
 	}
 
 	result := &RemovedAppsListResponse{Data: []RemovedApp{}}
-	visited := map[string]struct{}{}
+	var pages asc.NextPageGuard
 	for strings.TrimSpace(path) != "" {
-		if _, seen := visited[path]; seen {
+		if pages.Repeats(path) {
 			return nil, fmt.Errorf("removed apps pagination loop detected")
 		}
-		visited[path] = struct{}{}
 
 		page, err := c.fetchRemovedAppsPage(ctx, path)
 		if err != nil {

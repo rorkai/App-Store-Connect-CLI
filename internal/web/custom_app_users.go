@@ -212,7 +212,7 @@ func (c *Client) listCustomAppUsers(ctx context.Context, appID string, paginate 
 	}
 	firstPath := customAppUsersCollectionPath(appID)
 	currentPath := firstPath
-	visited := make(map[string]struct{})
+	var pages asc.NextPageGuard
 	var result *CustomAppUsersListResult
 	var allData []json.RawMessage
 	seenIDs := make(map[string]struct{})
@@ -220,10 +220,9 @@ func (c *Client) listCustomAppUsers(ctx context.Context, appID string, paginate 
 	pageCount := 0
 
 	for {
-		if _, seen := visited[currentPath]; seen {
+		if pages.Repeats(currentPath) {
 			return nil, fmt.Errorf("custom app users pagination loop detected")
 		}
-		visited[currentPath] = struct{}{}
 
 		body, err := c.doJSONAPIRequest(ctx, c.baseURL, currentPath)
 		if err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -264,6 +265,87 @@ func TestReviewReadersTerminateSelfReferentialNext(t *testing.T) {
 			}
 			if requests > 2 {
 				t.Fatalf("expected loop detection within 2 requests, got %d", requests)
+			}
+		})
+	}
+}
+
+// A next link that repeats an earlier page with its query in another order
+// and in absolute form is the same request, so the loop must stop before
+// fetching it again.
+func TestWebListReadersDetectReorderedRepeatNextLink(t *testing.T) {
+	tests := []struct {
+		name    string
+		wantErr string
+		collect func(*Client) error
+	}{
+		{
+			name:    "individual keys",
+			wantErr: "individual keys pagination loop detected",
+			collect: func(client *Client) error {
+				_, err := client.listIndividualKeys(context.Background())
+				return err
+			},
+		},
+		{
+			name:    "individual API keys for user",
+			wantErr: "individual API keys pagination loop detected",
+			collect: func(client *Client) error {
+				_, err := client.ListIndividualAPIKeysForUser(context.Background(), "user-1")
+				return err
+			},
+		},
+		{
+			name:    "review iaps",
+			wantErr: "review iaps pagination loop detected",
+			collect: func(client *Client) error {
+				_, _, err := client.FindReviewIAP(context.Background(), "app-1", "iap-1")
+				return err
+			},
+		},
+		{
+			name:    "review subscriptions",
+			wantErr: "review subscriptions pagination loop detected",
+			collect: func(client *Client) error {
+				_, err := client.ListReviewSubscriptions(context.Background(), "app-1")
+				return err
+			},
+		},
+		{
+			name:    "subscription prices",
+			wantErr: "subscription prices pagination loop detected",
+			collect: func(client *Client) error {
+				_, err := client.ListSubscriptionPrices(context.Background(), "sub-1", "USA")
+				return err
+			},
+		},
+		{
+			name:    "removed apps",
+			wantErr: "removed apps pagination loop detected",
+			collect: func(client *Client) error {
+				_, err := client.ListRemovedApps(context.Background(), RemovedAppsListOptions{Paginate: true})
+				return err
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requests := 0
+			client := testWebClientWithHandler(t, func(r *http.Request) *http.Response {
+				requests++
+				params := strings.Split(r.URL.RawQuery, "&")
+				slices.Reverse(params)
+				next := r.URL.Scheme + "://" + r.URL.Host + r.URL.EscapedPath() + "?" + strings.Join(params, "&")
+				return jsonTestResponse(r, `{"data":[],"links":{"next":"`+next+`"}}`)
+			})
+
+			err := tt.collect(client)
+			if err == nil || err.Error() != tt.wantErr {
+				t.Fatalf("error = %v, want %q", err, tt.wantErr)
+			}
+			if requests != 1 {
+				t.Fatalf("requests = %d, want 1", requests)
 			}
 		})
 	}
