@@ -91,7 +91,7 @@ Examples:
 			if strings.TrimSpace(*environment) != "" {
 				parsed, err := storekitapi.ParseEnvironment(*environment)
 				if err != nil {
-					return d.UsageError("--environment must be one of: production, sandbox")
+					return d.UsageErr(&shared.InvalidFlagValueError{Flag: "--environment", Allowed: []string{string(storekitapi.Production), string(storekitapi.Sandbox)}})
 				}
 				wantEnvironment = parsed
 			}

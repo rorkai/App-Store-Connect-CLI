@@ -54,7 +54,11 @@ func resolveEnvironment(flagValue *string) (storekitapi.Environment, error) {
 	if value == "" {
 		return "", &shared.MissingFlagError{Flag: "--environment", Message: "--environment is required (or set ASC_STOREKIT_ENVIRONMENT)"}
 	}
-	return storekitapi.ParseEnvironment(value)
+	environment, err := storekitapi.ParseEnvironment(value)
+	if err != nil {
+		return "", &shared.InvalidFlagValueError{Flag: "--environment", Allowed: []string{string(storekitapi.Production), string(storekitapi.Sandbox)}, Message: err.Error()}
+	}
+	return environment, nil
 }
 
 func resolveCredentialsWithSource(flags commonFlags) (storekitapi.Credentials, string, error) {
@@ -67,7 +71,7 @@ func resolveCredentialsWithSource(flags commonFlags) (storekitapi.Credentials, s
 	strict := parseBoolEnv("ASC_STOREKIT_STRICT_AUTH")
 	if profile != "" {
 		if strict && hasEnvironmentKeyCredentials() {
-			return storekitapi.Credentials{}, "", fmt.Errorf("mixed StoreKit authentication sources detected: profile and ASC_STOREKIT_* key credentials")
+			return storekitapi.Credentials{}, "", shared.WithDiagnostic(errors.New("mixed StoreKit authentication sources detected: profile and ASC_STOREKIT_* key credentials"), shared.DiagnosticConflictingInput, profileSource)
 		}
 		credentials, _, err := storekitapi.GetCredentialsWithSource(profile)
 		if err != nil {
@@ -143,7 +147,7 @@ func credentialsFromEnvironment() (storekitapi.Credentials, bool, error) {
 	anyKeyValue := credentials.KeyID != "" || credentials.IssuerID != "" || credentials.PrivateKeyPath != "" || credentials.PrivateKeyPEM != ""
 	complete := credentials.KeyID != "" && credentials.IssuerID != "" && (credentials.PrivateKeyPath != "" || credentials.PrivateKeyPEM != "")
 	if anyKeyValue && !complete {
-		return storekitapi.Credentials{}, false, fmt.Errorf("incomplete StoreKit environment credentials: set ASC_STOREKIT_KEY_ID, ASC_STOREKIT_ISSUER_ID, and one of ASC_STOREKIT_PRIVATE_KEY_PATH, ASC_STOREKIT_PRIVATE_KEY, or ASC_STOREKIT_PRIVATE_KEY_B64")
+		return storekitapi.Credentials{}, false, shared.WithDiagnostic(errors.New("incomplete StoreKit environment credentials: set ASC_STOREKIT_KEY_ID, ASC_STOREKIT_ISSUER_ID, and one of ASC_STOREKIT_PRIVATE_KEY_PATH, ASC_STOREKIT_PRIVATE_KEY, or ASC_STOREKIT_PRIVATE_KEY_B64"), shared.DiagnosticRequiredInputMissing, "")
 	}
 	return credentials, complete, nil
 }

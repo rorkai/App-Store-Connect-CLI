@@ -39,6 +39,9 @@ The exit code and the text error are unchanged unless the table says so.
 | `asc subscriptions offers introductory create --all-territories` on a subscription with no availability yet | `resource_not_found` | `state_not_ready`, with the `asc subscriptions pricing availability edit` next step |
 | `asc web apps create` with a `--primary-locale` outside the App Store locale list, such as `xx-ZZ` | Apple's error, after sign-in and the Bundle ID check | `invalid_input`, a usage error (exit `2`) before sign-in; `en_us` is sent as `en-US` |
 | Any `asc web` command when the web session broker refuses a request (403), including the read that opens the brokered session | varies (`authentication_required` where the command did not handle it) | `dependency_failed`, with a hint not to retry or sign in again |
+| `asc storekit` commands with an invalid `--environment` or `ASC_STOREKIT_ENVIRONMENT`, and `asc storekit retention-messaging performance` commands outside `sandbox` | `usage_error` | `invalid_input`, with the accepted environments in the hint |
+| `asc storekit` commands with only some of the `ASC_STOREKIT_*` key credentials set | `usage_error` | `required_input_missing` |
+| `asc storekit` commands with `--storekit-profile` or `ASC_STOREKIT_PROFILE` while `ASC_STOREKIT_STRICT_AUTH` is set and `ASC_STOREKIT_*` key credentials are present | `usage_error` | `conflicting_input` |
 
 A missing required flag whose error names the command first, such as
 `Error: screenshots reorder: --set-id is required`, now reports

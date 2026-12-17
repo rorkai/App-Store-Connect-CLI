@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"image"
@@ -546,9 +547,17 @@ func parseUUIDFlag(d *shared.Deps, name, value string) (string, error) {
 	return parsed.String(), nil
 }
 
+// usageOrWrap reports a client setup error as a usage error when it is about
+// the command's input, such as a missing or invalid flag or conflicting or
+// incomplete credentials, and as a command failure otherwise.
 func usageOrWrap(d *shared.Deps, command string, err error) error {
-	message := err.Error()
-	if strings.HasPrefix(message, "--") || strings.HasPrefix(message, "environment must") || strings.HasPrefix(message, "performance tests require") || strings.HasPrefix(message, "incomplete StoreKit environment") || strings.HasPrefix(message, "mixed StoreKit authentication") {
+	if diagnostic, ok := shared.DiagnosticFromError(err); ok {
+		switch diagnostic.Code.ErrorType() {
+		case shared.DiagnosticRequiredInputMissing, shared.DiagnosticInvalidInput, shared.DiagnosticConflictingInput:
+			return d.UsageErr(err)
+		}
+	}
+	if _, ok := errors.AsType[*shared.InvalidFlagValueError](err); ok {
 		return d.UsageErr(err)
 	}
 	return fmt.Errorf("%s: %w", command, err)
@@ -560,7 +569,7 @@ func resolveSandboxClient(ctx context.Context, d *shared.Deps, common commonFlag
 		return nil, err
 	}
 	if environment != storekitapi.Sandbox {
-		return nil, fmt.Errorf("performance tests require --environment sandbox")
+		return nil, &shared.InvalidFlagValueError{Flag: "--environment", Allowed: []string{string(storekitapi.Sandbox)}, Message: "performance tests require --environment sandbox"}
 	}
 	client, _, err := resolveClient(ctx, d, common)
 	return client, err

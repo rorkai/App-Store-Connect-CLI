@@ -340,11 +340,16 @@ func UsageError(message string) error {
 }
 
 func usageErrorTo(stderr io.Writer, message string) error {
+	return usageErrorKindTo(stderr, classifyUsageMessage(strings.TrimSpace(SanitizeTerminal(message))), message)
+}
+
+// usageErrorKindTo is usageErrorTo with the kind given by the caller.
+func usageErrorKindTo(stderr io.Writer, kind UsageErrorKind, message string) error {
 	trimmed := strings.TrimSpace(SanitizeTerminal(message))
 	if trimmed != "" {
 		fmt.Fprintf(stderr, "Error: %s\n", trimmed)
 	}
-	return classifiedUsageError{kind: classifyUsageMessage(trimmed), message: trimmed}
+	return classifiedUsageError{kind: kind, message: trimmed}
 }
 
 // InvalidFlagValueError reports a flag value outside the values the flag
