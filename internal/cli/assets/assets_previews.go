@@ -971,7 +971,8 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 		result.State = state
 	}
 	if len(created.Data.Attributes.UploadOperations) == 0 {
-		return result, asc.WithUploadPhase(asc.UploadPhaseReserve, fmt.Errorf("reserve preview: no upload operations returned for %q", info.Name()))
+		err := fmt.Errorf("reserve preview: no upload operations returned for %q", info.Name())
+		return result, asc.WithUploadPhase(asc.UploadPhaseReserve, shared.WithDiagnostic(shared.NewValidationError(shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: previewReservationRecovery}, previewReservationRecovery)), shared.DiagnosticRequestFailed, ""))
 	}
 
 	if err := client.UploadAssetFromFile(ctx, file, info.Size(), created.Data.Attributes.UploadOperations); err != nil {
@@ -1218,6 +1219,8 @@ func getAllAppPreviews(ctx context.Context, client *asc.Client, setID string) ([
 }
 
 const previewCommitRecovery = "App Store Connect has not confirmed the preview upload. Check the set with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID`, then rerun the upload for any preview that is missing."
+
+const previewReservationRecovery = "App Store Connect reserved the preview without upload instructions. Check the set with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID`, delete any preview this upload left behind with `asc video-previews delete --id PREVIEW_ID --confirm`, then rerun the upload."
 
 func previewCommitHint(err error) error {
 	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: previewCommitRecovery}, previewCommitRecovery)

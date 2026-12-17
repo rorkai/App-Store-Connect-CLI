@@ -137,25 +137,28 @@ func appendScreenshotUploadFailure(result *asc.AppScreenshotUploadResult, progre
 	})
 }
 
-var errScreenshotReceiptCannotDelete = errors.New("resume receipts do not authorize screenshot deletion")
+var errScreenshotReceiptCannotDelete = screenshotStateConflict(errors.New("resume receipts do not authorize screenshot deletion"))
 
 func screenshotCleanupHint(replace bool) string {
 	if replace {
 		return "inspect the intended app, localization, and device, then run a fresh explicitly targeted screenshots upload --replace --dry-run and a separately confirmed --replace --confirm for that exact target"
 	}
-	return "inspect the intended screenshot set, keep completed screenshots, and remove only reservations you have verified are stuck and no longer in use. Preview the missing files with asc screenshots upload --skip-existing --dry-run, then upload them with --skip-existing"
+	return "inspect the intended screenshot set with `" + screenshotSetInspect + "`, keep completed screenshots, and delete only reservations you have verified are stuck and no longer in use with `" + screenshotReservationDelete + "`. Preview the missing files with asc screenshots upload --skip-existing --dry-run, then upload them with --skip-existing"
 }
 
 const (
 	screenshotReplacePreview = "asc screenshots upload --app APP_ID --version-localization LOCALIZATION_ID --device-type DEVICE_TYPE --path SCREENSHOT_PATH --replace --dry-run"
 	screenshotAppendPreview  = "asc screenshots upload --version-localization LOCALIZATION_ID --device-type DEVICE_TYPE --path SCREENSHOT_PATH --skip-existing --dry-run"
+
+	screenshotSetInspect        = "asc screenshots list --version-localization LOCALIZATION_ID --output json"
+	screenshotReservationDelete = "asc screenshots delete --id SCREENSHOT_ID --confirm"
 )
 
 func screenshotCleanupJSONHint(replace bool) string {
 	if replace {
 		return "Inspect the intended app, localization and device. Preview a fresh replacement with `" + screenshotReplacePreview + "`. Review the preview before separately confirming a replacement."
 	}
-	return "Inspect the intended set and keep completed screenshots. Remove only independently verified stuck reservations. Preview the missing files with `" + screenshotAppendPreview + "` before uploading them."
+	return "Inspect the intended set with `" + screenshotSetInspect + "` and keep completed screenshots. Delete only independently verified stuck reservations, with `" + screenshotReservationDelete + "`. Preview the missing files with `" + screenshotAppendPreview + "` before uploading them."
 }
 
 func screenshotDestructiveRecoveryError(replace bool) error {
@@ -194,17 +197,21 @@ func screenshotUploadRetryError(d *shared.Deps, result asc.AppScreenshotUploadRe
 	}
 	err := fmt.Errorf("%s: %w", summary, cause)
 	fmt.Fprint(d.IO.ErrOut, errfmt.FormatStderr(err))
-	hasFailedAsset := slices.ContainsFunc(progress.PendingAssets, func(asset screenshotPendingAsset) bool {
-		return strings.EqualFold(strings.TrimSpace(asset.State), "FAILED")
+	// A FAILED asset, or a reservation that never received its bytes, cannot be
+	// resumed from a receipt: --resume refuses both.
+	hasUnresumableAsset := slices.ContainsFunc(progress.PendingAssets, func(asset screenshotPendingAsset) bool {
+		state := strings.TrimSpace(asset.State)
+		return strings.EqualFold(state, "FAILED") || strings.EqualFold(state, "AWAITING_UPLOAD")
 	})
+	receiptCannotDelete := errors.Is(cause, errScreenshotReceiptCannotDelete)
 	hint := "Check the intended target independently. Read failureArtifactPath from stdout and run asc screenshots upload --resume FILE --app APP_ID --version-localization VERSION_LOCALIZATION_ID --device-type DEVICE_TYPE."
 	if errors.Is(cause, errSkippedScreenshotMissing) {
 		hint = screenshotSetInspectionRecovery
 		fmt.Fprintln(d.IO.ErrOut, "Hint:", hint)
-	} else if diagnostic, ok := shared.DiagnosticFromError(cause); ok && diagnostic.Code == shared.DiagnosticResourceConflict {
+	} else if diagnostic, ok := shared.DiagnosticFromError(cause); ok && diagnostic.Code == shared.DiagnosticResourceConflict && !receiptCannotDelete {
 		hint = "A screenshot file or the screenshot set changed during the upload and no longer matches this receipt. " + screenshotCleanupJSONHint(replace)
 		fmt.Fprintln(d.IO.ErrOut, "Hint: a screenshot file or the screenshot set changed during the upload and no longer matches this receipt;", screenshotCleanupHint(replace))
-	} else if progress.PendingDeletions > 0 || len(progress.CleanupFailures) > 0 || hasFailedAsset || errors.Is(cause, errScreenshotReceiptCannotDelete) {
+	} else if progress.PendingDeletions > 0 || len(progress.CleanupFailures) > 0 || hasUnresumableAsset || receiptCannotDelete {
 		hint = screenshotCleanupJSONHint(replace)
 		fmt.Fprintln(d.IO.ErrOut, "Hint:", screenshotCleanupHint(replace))
 	} else if quotedPath, ok := shared.ShellQuote(result.FailureArtifactPath); ok {

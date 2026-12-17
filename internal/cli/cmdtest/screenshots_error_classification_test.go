@@ -20,6 +20,7 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 		wantExit      int
 		wantCode      shared.DiagnosticCode
 		wantParameter string
+		wantJSONHint  string
 	}{
 		{
 			name:          "unsupported device type",
@@ -116,6 +117,56 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 			wantCode:    shared.DiagnosticStateNotReady,
 		},
 		{
+			name: "screenshot reservation without upload operations",
+			args: []string{"screenshots", "upload", "--version-localization", "LOC_123", "--device-type", "IPHONE_65", "--output", "json"},
+			responses: func(t *testing.T) ([]string, roundTripFunc) {
+				t.Chdir(t.TempDir())
+				file := writeCmdtestScreenshotPNG(t, t.TempDir(), "01-home.png")
+				return []string{"--path", file}, func(req *http.Request) (*http.Response, error) {
+					switch {
+					case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets":
+						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`)
+					case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/appScreenshotSets/set-1/"):
+						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[],"links":{}}`)
+					case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshots":
+						return screenshotsUploadJSONResponse(http.StatusCreated, `{"data":{"type":"appScreenshots","id":"new-1","attributes":{"assetDeliveryState":{"state":"AWAITING_UPLOAD"}}}}`)
+					}
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+					return screenshotsUploadJSONResponse(http.StatusNotFound, `{"errors":[]}`)
+				}
+			},
+			wantMessage:  `no upload operations returned for "01-home.png"`,
+			wantExit:     rootcmd.ExitError,
+			wantCode:     shared.DiagnosticRequestFailed,
+			wantJSONHint: "`asc screenshots delete --id SCREENSHOT_ID --confirm`",
+		},
+		{
+			name: "preview reservation without upload operations",
+			args: []string{"video-previews", "upload", "--version-localization", "LOC_123", "--device-type", "IPHONE_65", "--output", "json"},
+			responses: func(t *testing.T) ([]string, roundTripFunc) {
+				dir := t.TempDir()
+				writePreviewFile(t, filepath.Join(dir, "01-first.mov"))
+				return []string{"--path", dir}, func(req *http.Request) (*http.Response, error) {
+					switch {
+					case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123/appPreviewSets":
+						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[{"type":"appPreviewSets","id":"set-1","attributes":{"previewType":"IPHONE_65"}}],"links":{}}`)
+					case req.Method == http.MethodGet && req.URL.Path == "/v1/appPreviewSets/set-1/appPreviews":
+						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[],"links":{}}`)
+					case req.Method == http.MethodPost && req.URL.Path == "/v1/appPreviews":
+						return screenshotsUploadJSONResponse(http.StatusCreated, `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"assetDeliveryState":{"state":"AWAITING_UPLOAD"}}}}`)
+					case req.Method == http.MethodDelete && req.URL.Path == "/v1/appPreviews/preview-1":
+						return screenshotsUploadJSONResponse(http.StatusNoContent, ``)
+					}
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+					return screenshotsUploadJSONResponse(http.StatusNotFound, `{"errors":[]}`)
+				}
+			},
+			wantMessage:  `reserve preview: no upload operations returned for "01-first.mov"`,
+			wantExit:     rootcmd.ExitError,
+			wantCode:     shared.DiagnosticRequestFailed,
+			wantJSONHint: "`asc video-previews delete --id PREVIEW_ID --confirm`",
+		},
+		{
 			name: "preview delivery failed",
 			args: []string{"video-previews", "upload", "--version-localization", "LOC_123", "--device-type", "IPHONE_65", "--output", "json"},
 			responses: func(t *testing.T) ([]string, roundTripFunc) {
@@ -178,6 +229,9 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 			diagnostic, ok := shared.DiagnosticFromError(runErr)
 			if !ok || diagnostic.Code != test.wantCode || diagnostic.Parameter != test.wantParameter {
 				t.Fatalf("diagnostic = %+v (ok=%v), want %s on %q", diagnostic, ok, test.wantCode, test.wantParameter)
+			}
+			if hint := shared.JSONRecoveryHint(runErr); !strings.Contains(hint, test.wantJSONHint) {
+				t.Fatalf("JSON recovery hint = %q, want it to contain %q", hint, test.wantJSONHint)
 			}
 		})
 	}

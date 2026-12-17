@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 type screenshotUploadProgress struct {
@@ -98,7 +99,7 @@ func resumeScreenshotsWithOrderStateWithOpenedFiles(ctx context.Context, stderr 
 		if len(remainingFiles) > 0 {
 			progress.FailedFile = remainingFiles[0]
 		}
-		return progress, fmt.Errorf("resume artifact contains multiple in-flight screenshot assets")
+		return progress, screenshotStateConflict(fmt.Errorf("resume artifact contains multiple in-flight screenshot assets"))
 	}
 	if len(pendingAssets) == 1 {
 		pending := pendingAssets[0]
@@ -108,7 +109,7 @@ func resumeScreenshotsWithOrderStateWithOpenedFiles(ctx context.Context, stderr 
 			if len(remainingFiles) > 0 {
 				progress.FailedFile = remainingFiles[0]
 			}
-			return progress, fmt.Errorf("pending screenshot asset does not match the first pending file")
+			return progress, screenshotStateConflict(fmt.Errorf("pending screenshot asset does not match the first pending file"))
 		}
 
 		result, updatedPending, err := reconcilePendingScreenshotAsset(ctx, stderr, client, pending, sourceRootPath)
@@ -218,7 +219,8 @@ func reconcilePendingScreenshotAsset(ctx context.Context, stderr io.Writer, clie
 		return asc.AssetUploadResultItem{}, pending, errScreenshotReceiptCannotDelete
 	default:
 		pending.State = remoteState
-		return asc.AssetUploadResultItem{}, pending, fmt.Errorf("screenshot %s has unrecognized delivery state %q", pending.AssetID, remoteState)
+		err := fmt.Errorf("screenshot %s has unrecognized delivery state %q", pending.AssetID, remoteState)
+		return asc.AssetUploadResultItem{}, pending, shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
 	}
 }
 

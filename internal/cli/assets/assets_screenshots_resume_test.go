@@ -902,8 +902,72 @@ func TestResumeScreenshotsRefusesDestructivePendingRecovery(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), "receipts do not authorize screenshot deletion") || reads != 1 || writes != 0 {
 				t.Fatalf("error=%v reads=%d writes=%d", err, reads, writes)
 			}
+			if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticResourceConflict {
+				t.Fatalf("diagnostic = %+v (ok=%v), want resource_conflict", diagnostic, ok)
+			}
 			if len(progress.Results) != 0 || len(progress.PendingAssets) != 1 || progress.PendingAssets[0].AssetID != "untrusted-asset" {
 				t.Fatalf("pending recovery state changed: %+v", progress)
+			}
+		})
+	}
+}
+
+// A receipt this CLI did not write, or an asset in a state it does not know,
+// stops the resume before any write with a typed error.
+func TestResumeScreenshotsClassifiesUnresumablePendingAssets(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		remoteState string
+		pending     func(first, second string) []screenshotPendingAsset
+		wantError   string
+		wantCode    shared.DiagnosticCode
+	}{
+		{
+			name: "multiple in-flight assets",
+			pending: func(first, second string) []screenshotPendingAsset {
+				return []screenshotPendingAsset{{FilePath: first, AssetID: "pending-1", State: "UPLOADED"}, {FilePath: second, AssetID: "pending-2", State: "UPLOADED"}}
+			},
+			wantError: "resume artifact contains multiple in-flight screenshot assets",
+			wantCode:  shared.DiagnosticResourceConflict,
+		},
+		{
+			name: "pending asset for another file",
+			pending: func(_, second string) []screenshotPendingAsset {
+				return []screenshotPendingAsset{{FilePath: second, AssetID: "pending-1", State: "UPLOADED"}}
+			},
+			wantError: "pending screenshot asset does not match the first pending file",
+			wantCode:  shared.DiagnosticResourceConflict,
+		},
+		{
+			name:        "unrecognized delivery state",
+			remoteState: "PROCESSING",
+			pending: func(first, _ string) []screenshotPendingAsset {
+				return []screenshotPendingAsset{{FilePath: first, AssetID: "pending-1", State: "UPLOADED"}}
+			},
+			wantError: `screenshot pending-1 has unrecognized delivery state "PROCESSING"`,
+			wantCode:  shared.DiagnosticStateNotReady,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			first := writeAssetsTestPNG(t, dir, "01-home.png")
+			second := writeAssetsTestPNG(t, dir, "02-settings.png")
+			writes := 0
+			client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				if req.Method != http.MethodGet || tc.remoteState == "" {
+					writes++
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				writeAssetsTestJSON(w, http.StatusOK, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"pending-1","attributes":{"assetDeliveryState":{"state":%q}}}}`, tc.remoteState))
+			}))
+			_, err := resumeScreenshotsWithOrderStateWithOpenedFiles(context.Background(), nil, shared.ContextWithTimeout,
+				client, "set-1", nil, []string{first, second}, tc.pending(first, second), dir, true, true, nil)
+			if err == nil || err.Error() != tc.wantError || writes != 0 {
+				t.Fatalf("error=%v writes=%d, want %q", err, writes, tc.wantError)
+			}
+			if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != tc.wantCode || !shared.IsValidationError(err) {
+				t.Fatalf("diagnostic = %+v (ok=%v), want %s", diagnostic, ok, tc.wantCode)
 			}
 		})
 	}
