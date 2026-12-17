@@ -470,6 +470,43 @@ func TestBuildsAddGroupsDiagnoses422AfterAssignment(t *testing.T) {
 	})
 }
 
+func TestBuildsAddGroupsMissingBetaAppDescriptionNamesLocalizationCommands(t *testing.T) {
+	newFixture := func(t *testing.T) *addGroupsDiagnosticsFixture {
+		t.Helper()
+		return (&addGroupsDiagnosticsFixture{reg: asctest.NewRegistry(t)}).
+			groups(addGroupsExternalGroupsBody).
+			build(http.StatusOK, addGroupsReadyBuildBody).
+			detail(http.StatusOK, addGroupsReadyDetailBody).
+			post(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE.MISSING_BETA_APP_DESCRIPTION","title":"The request entity is not processable.","detail":"A beta app description is required."}]}`)
+	}
+	fixture := newFixture(t)
+	fixture.reg.Install()
+	_, stderr, runErr := runAddGroupsDiagnostics(t, fixture)
+	if rootcmd.ExitCodeFromError(runErr) != rootcmd.ExitHTTPUnprocessable {
+		t.Fatalf("exit code = %d, want HTTP 422 mapping (err=%v)", rootcmd.ExitCodeFromError(runErr), runErr)
+	}
+	for _, want := range []string{
+		`asc testflight app-localizations list --app "app-1"`,
+		`asc testflight app-localizations update --id "LOCALIZATION_ID" --description "DESCRIPTION"`,
+		`asc testflight app-localizations create --app "app-1" --locale "en-US" --description "DESCRIPTION"`,
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Fatalf("stderr = %q, want %q", stderr, want)
+		}
+	}
+	t.Run("json", func(t *testing.T) {
+		fixture := newFixture(t)
+		_, stderr, code := runWithDeps(t, stubClient(t, fixture.reg), "--error-format", "json",
+			"builds", "add-groups", "--build-id", "build-1", "--group", "group-1", "--output", "json")
+		checkStateRecoveryHint(t, stderr, code, http.StatusUnprocessableEntity,
+			[]string{"beta app description", "asc testflight app-localizations update --id LOCALIZATION_ID --description DESCRIPTION"},
+			[]string{"build-1", "app-1"})
+		if code != rootcmd.ExitHTTPUnprocessable {
+			t.Fatalf("exit %d, stderr %q", code, stderr)
+		}
+	})
+}
+
 func TestBuildsAddGroupsSendsAllBuildsInternalGroupSeparately(t *testing.T) {
 	const (
 		allBuildsGroupsBody = `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"QA","isInternalGroup":true,"hasAccessToAllBuilds":true}},{"type":"betaGroups","id":"group-2","attributes":{"name":"Beta","isInternalGroup":false}}]}`
