@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/url"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -448,17 +449,39 @@ func commonCommandPathRecoveryForOS(root *ffcli.Command, analysis invocationAnal
 }
 
 // repeatedProgramNameRecovery names the command `asc asc builds list` meant:
-// the same args without the repeated program name.
+// the same args without the repeated program name. Root flags may sit on
+// either side of the repeated name. When the rest is not a real command
+// path, it names the help of the deepest command that is.
 func repeatedProgramNameRecovery(root *ffcli.Command, args []string, commandStart int, goos string) (string, string, string, bool) {
 	rest := args[commandStart+1:]
-	if len(rest) == 0 {
+	pathStart := leadingCommandArgIndex(root, rest)
+	if pathStart == len(rest) {
 		return "", "", "", false
 	}
-	canonical := getCommandName(&ffcli.Command{Name: root.Name, Subcommands: registry.NewCatalog("").CommandsFor(rest[0])}, rest)
-	if !strings.Contains(canonical, " ") {
+	current := &ffcli.Command{Subcommands: registry.NewCatalog("").CommandsFor(rest[pathStart])}
+	path := []string{root.Name}
+	end := pathStart
+	for ; end < len(rest) && !strings.HasPrefix(rest[end], "-"); end++ {
+		sub := findDirectSubcommand(current, rest[end])
+		if sub == nil {
+			break
+		}
+		path = append(path, sub.Name)
+		current = sub
+	}
+	// A group takes no flags or operands of its own besides --help.
+	resolved := len(current.Subcommands) == 0 || end == len(rest) || isTerminalRecoveryHelpSuffix(rest[end:])
+	if len(path) < 2 {
 		return "", "", "", false
 	}
-	suggested, ok := renderSuggestedCommandForOS(append(recoverySuggestedRootArgs(root, args[:commandStart]), rest...), goos)
+	canonical := strings.Join(path, " ")
+	suggestedArgs := recoverySuggestedRootArgs(root, append(slices.Clone(args[:commandStart]), rest[:pathStart]...))
+	if resolved {
+		suggestedArgs = append(suggestedArgs, rest[pathStart:]...)
+	} else {
+		suggestedArgs = append(append(suggestedArgs, path[1:]...), "--help")
+	}
+	suggested, ok := renderSuggestedCommandForOS(suggestedArgs, goos)
 	if !ok {
 		suggested = canonical
 	}
