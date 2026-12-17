@@ -22,13 +22,17 @@ The exit code and the text error are unchanged unless the table says so.
 | `asc subscriptions setup --price-point-id` with a price point from a territory other than `--price-territory` | App Store Connect's error, after the subscription is created | `invalid_input` (exit `2`) before any request |
 | `asc subscriptions setup --price-point-id` with a price point from another subscription at a price this subscription lacks | a `set_price` failure after earlier writes | `invalid_input` at `resolve_price_point`, before any price write |
 | An invalid or empty `--include` on `asc localizations list` and `view`, and on the `list` and `view` commands under `asc app-events localizations`, `asc product-pages custom-pages localizations` and `asc product-pages experiments treatments localizations` | `usage_error` | `invalid_input` |
+| A value outside a flag's allowed list on any command that validates it against that list, such as `--platform`, `--state`, `--include`, `--fields` or `--sort` (for example `asc status --platform FOO` or `asc versions list --platform FOO`); the JSON hint lists the allowed values | `usage_error` | `invalid_input` |
 | A version or app info that belongs to a different app than the selected one | `command_failed` | `invalid_input` |
 | `asc auth login --network` when App Store Connect answers the check with 401, or with 403 for a key whose role cannot list apps | `authentication_rejected` (401), `request_failed` (403) | `authentication_required`, like the same response on any other command |
 | `asc auth login --network` when App Store Connect answers the check with 404 | `request_failed` | `resource_not_found` |
+| `asc web auth export` without `--apple-id`, other last-web-session lookups, and `asc cloudkit auth status`, when the keychain holding the web session cannot be read | no cached web session | the keychain access error, with the step that grants access |
 | `asc builds wait` when `--timeout` expires before the build is ready | `command_failed` | `state_not_ready` |
 | `asc iap import`, `asc iap versions localizations import` and `asc subscriptions versions localizations import` with a description over 55 characters | App Store Connect's 409, after earlier writes | a usage error (exit `2`) before any request |
 | `asc screenshots upload` when time runs out while App Store Connect is still processing a screenshot | `command_failed` | `state_not_ready` |
 | `asc metadata validate` on a `--dir` that holds no metadata files | `state_not_ready` | `invalid_input` |
+| `asc asset-library manifest apply` when a placement target changed after planning, and `asc asset-library manifest plan`, `manifest apply` and `videos upload` when the source file changed while being read | `command_failed` | `resource_conflict` |
+| `asc ads` spend-risk commands such as `asc ads ad-groups create` and `asc ads keywords create`, and `asc ads ad-accounts update` with a `delegations` payload, run without `--confirm` | `usage_error` | `required_input_missing` |
 | `asc subscriptions offers introductory create --all-territories` on a subscription with no availability yet | `resource_not_found` | `state_not_ready`, with the `asc subscriptions pricing availability edit` next step |
 | Any `asc web` command when the web session broker refuses a request (403), including the read that opens the brokered session | varies (`authentication_required` where the command did not handle it) | `dependency_failed`, with a hint not to retry or sign in again |
 

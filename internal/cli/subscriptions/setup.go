@@ -270,15 +270,15 @@ Examples:
 
 			groupReferenceNameValue, err := resolveSubscriptionsSetupAlias(*groupReferenceName, *groupRefNameAlias, "--group-reference-name", "--group-ref-name")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			referenceNameValue, err := resolveSubscriptionsSetupAlias(*referenceName, *refNameAlias, "--reference-name", "--ref-name")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			displayNameValue, err := resolveSubscriptionsSetupAlias(*displayName, *nameAlias, "--display-name", "--name")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			priceTerritoryValue := strings.TrimSpace(*priceTerritory)
@@ -288,12 +288,12 @@ Examples:
 			if priceTerritoryValue != "" {
 				priceTerritoryValue, err = ascterritory.Normalize(priceTerritoryValue)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 			territoryValues, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			opts := subscriptionsSetupOptions{
@@ -345,7 +345,7 @@ Examples:
 
 			normalizedPeriod, err := normalizeSubscriptionPeriod(*subscriptionPeriod, false)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			opts.SubscriptionPeriod = normalizedPeriod
 			if opts.EnableMonthlyCommitment && opts.SubscriptionPeriod != asc.SubscriptionPeriodOneYear {
@@ -402,7 +402,7 @@ Examples:
 				return d.UsageError("--price cannot be empty")
 			}
 			if err := shared.ValidateFinitePriceFlag("--price", opts.Price); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if shared.FlagProvided(fs, "tier") && opts.Tier <= 0 {
 				return d.UsageError("--tier must be a positive integer")
@@ -436,7 +436,7 @@ Examples:
 			if strings.TrimSpace(*startDate) != "" {
 				normalizedStartDate, err := shared.NormalizeDate(*startDate, "--start-date")
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				opts.StartDate = normalizedStartDate
 			}

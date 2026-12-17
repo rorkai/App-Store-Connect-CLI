@@ -1,6 +1,7 @@
 package shots
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -36,7 +37,7 @@ func parseTextBoxFlags(d *shared.Deps, enabled bool, values textBoxFlagValues) (
 	if values.colorSet {
 		color := strings.TrimSpace(values.color)
 		if err := screenshots.ValidateTextBoxColor(color); err != nil {
-			return textBoxFlags{}, shared.WithDiagnostic(d.UsageError("--text-box-color "+err.Error()), shared.DiagnosticInvalidInput, "--text-box-color")
+			return textBoxFlags{}, shared.WithDiagnostic(d.UsageErr(fmt.Errorf("--text-box-color %w", err)), shared.DiagnosticInvalidInput, "--text-box-color")
 		}
 		flags.color = color
 	}

@@ -186,7 +186,7 @@ test also guards schema-only changes.
 The drift test reads the `internal/web` source with `go/ast`. From each
 exported function and method it follows calls into unexported functions of
 the package and evaluates the method and URL handed to `net/http`
-(`doRequestBaseWithHTTPClient`, `doDeveloperPortalHTTP`,
+(`prepareRequest`, `doDeveloperPortalHTTP`,
 `appleauth.DoTwoFactorJSONRequest`, and every other `http.NewRequest`). It
 cannot see:
 

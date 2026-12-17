@@ -285,7 +285,7 @@ func (c *Client) privateKey() (*ecdsa.PrivateKey, error) {
 		key, err = auth.LoadPrivateKey(c.credentials.PrivateKeyPath)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("invalid private key: %w", err)
+		return nil, unusableCredentialsError{err: fmt.Errorf("invalid private key: %w", err)}
 	}
 	c.privateKeyValue = key
 	return key, nil

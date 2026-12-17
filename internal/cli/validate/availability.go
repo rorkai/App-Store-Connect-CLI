@@ -37,19 +37,21 @@ func fetchAvailableTerritoryDetails(ctx context.Context, client *asc.Client, app
 		return "", nil, 0, nil
 	}
 
-	nextURL := ""
-	for {
-		territoryResp, requestErr := doReadinessRequest(ctx, func(requestCtx context.Context) (*asc.TerritoryAvailabilitiesResponse, error) {
-			if strings.TrimSpace(nextURL) != "" {
-				return client.GetTerritoryAvailabilities(requestCtx, availabilityID, asc.NextURL[asc.TerritoryAvailabilitiesOption](nextURL))
-			}
-			return client.GetTerritoryAvailabilities(requestCtx, availabilityID, asc.Limit[asc.TerritoryAvailabilitiesOption](200))
+	firstPage, err := doReadinessRequest(ctx, func(requestCtx context.Context) (*asc.TerritoryAvailabilitiesResponse, error) {
+		return client.GetTerritoryAvailabilities(requestCtx, availabilityID, asc.Limit[asc.TerritoryAvailabilitiesOption](200))
+	})
+	if err != nil {
+		return availabilityID, nil, availableTerritories, fmt.Errorf("failed to fetch territory availabilities: %w", err)
+	}
+	err = asc.PaginateEach(ctx, firstPage, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		return doReadinessRequest(ctx, func(requestCtx context.Context) (*asc.TerritoryAvailabilitiesResponse, error) {
+			return client.GetTerritoryAvailabilities(requestCtx, availabilityID, asc.NextURL[asc.TerritoryAvailabilitiesOption](nextURL))
 		})
-		err = requestErr
-		if err != nil {
-			return availabilityID, nil, availableTerritories, fmt.Errorf("failed to fetch territory availabilities: %w", err)
+	}, func(page asc.PaginatedResponse) error {
+		territoryResp, ok := page.(*asc.TerritoryAvailabilitiesResponse)
+		if !ok {
+			return fmt.Errorf("unexpected territory availabilities response type: %T", page)
 		}
-
 		for _, territoryAvailability := range territoryResp.Data {
 			if territoryAvailability.Attributes.Available {
 				availableTerritories++
@@ -61,11 +63,10 @@ func fetchAvailableTerritoryDetails(ctx context.Context, client *asc.Client, app
 				territoryIDs[strings.TrimSpace(territoryID)] = struct{}{}
 			}
 		}
-
-		nextURL = strings.TrimSpace(territoryResp.Links.Next)
-		if nextURL == "" {
-			break
-		}
+		return nil
+	})
+	if err != nil {
+		return availabilityID, nil, availableTerritories, fmt.Errorf("failed to fetch territory availabilities: %w", err)
 	}
 
 	ids := make([]string, 0, len(territoryIDs))

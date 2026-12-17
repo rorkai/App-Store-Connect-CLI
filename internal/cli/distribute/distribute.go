@@ -79,7 +79,7 @@ Examples:
 				return d.UsageError("--ipa is required")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			file, size, err := openIPA(d, *ipaPath)
 			if err != nil {
@@ -137,17 +137,17 @@ Examples:
 				return d.UsageError("--ipa is required")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			prepareOptions := distribution.PrepareOptions{
 				Title: *title, Channel: *channel, SourceRevision: *sourceRevision, SourceURL: *sourceURL,
 			}
 			if err := distribution.ValidatePrepareOptions(prepareOptions); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			root, relativeOutput, err := resolveOutput(d, *outputDir)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			file, size, err := openIPA(d, *ipaPath)
 			if err != nil {

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
 )
 
@@ -15,10 +16,12 @@ func TestRunAdsMissingCredentialsIsAuthError(t *testing.T) {
 	const remediation = "run 'asc ads auth login' to store Apple Ads credentials, set ASC_ADS_* environment credentials, or pass --ads-profile"
 
 	tests := []struct {
-		name       string
-		config     string
-		args       []string
-		wantStderr string
+		name           string
+		config         string
+		env            map[string]string
+		args           []string
+		wantStderr     string
+		wantDiagnostic shared.DiagnosticCode
 	}{
 		{
 			name:       "auth discover without config",
@@ -58,6 +61,36 @@ func TestRunAdsMissingCredentialsIsAuthError(t *testing.T) {
 			args:       []string{"ads", "api", "request", "--method", "GET", "--path", "v1/me", "--ads-profile", "Missing"},
 			wantStderr: `Error: ads api request: credentials not found for profile "Missing"`,
 		},
+		{
+			name:           "incomplete environment credentials",
+			env:            map[string]string{"ASC_ADS_CLIENT_ID": "client"},
+			args:           []string{"ads", "auth", "discover"},
+			wantStderr:     "Error: ads auth discover: incomplete Apple Ads environment credentials: set ASC_ADS_CLIENT_ID, ASC_ADS_TEAM_ID, ASC_ADS_KEY_ID, and one of ASC_ADS_PRIVATE_KEY_PATH, ASC_ADS_PRIVATE_KEY, or ASC_ADS_PRIVATE_KEY_B64",
+			wantDiagnostic: shared.DiagnosticRequiredInputMissing,
+		},
+		{
+			name:           "private key environment is not base64",
+			env:            map[string]string{"ASC_ADS_PRIVATE_KEY_B64": "@@@"},
+			args:           []string{"ads", "campaigns", "find", "--ad-account", "1"},
+			wantStderr:     "Error: ads: ASC_ADS_PRIVATE_KEY_B64 is not valid base64: illegal base64 data at input byte 0",
+			wantDiagnostic: shared.DiagnosticInvalidInput,
+		},
+		{
+			name:           "strict auth with mixed sources",
+			env:            map[string]string{"ASC_ADS_STRICT_AUTH": "1", "ASC_ADS_PROFILE": "Ads", "ASC_ADS_ACCESS_TOKEN": "token"},
+			args:           []string{"ads", "auth", "discover"},
+			wantStderr:     "Error: ads auth discover: mixed Apple Ads authentication sources detected: profile and ASC_ADS_ACCESS_TOKEN",
+			wantDiagnostic: shared.DiagnosticConflictingInput,
+		},
+		{
+			name: "unreadable private key",
+			env: map[string]string{
+				"ASC_ADS_CLIENT_ID": "client", "ASC_ADS_TEAM_ID": "team", "ASC_ADS_KEY_ID": "key",
+				"ASC_ADS_PRIVATE_KEY": "not a key",
+			},
+			args:       []string{"ads", "campaigns", "find", "--ad-account", "1"},
+			wantStderr: "Error: ads campaigns find: invalid private key: invalid PEM data",
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -70,6 +103,9 @@ func TestRunAdsMissingCredentialsIsAuthError(t *testing.T) {
 				"ASC_ADS_ORG_ID", "ASC_ADS_AD_ACCOUNT_ID",
 			} {
 				t.Setenv(key, "")
+			}
+			for key, value := range test.env {
+				t.Setenv(key, value)
 			}
 			configPath := filepath.Join(tempDir, "config.json")
 			t.Setenv("HOME", tempDir)
@@ -112,11 +148,11 @@ func TestRunAdsMissingCredentialsIsAuthError(t *testing.T) {
 			if gotExitCode != ExitAuth ||
 				gotContext.OutcomeKind != telemetry.OutcomeAuthError ||
 				gotContext.FailureStage != telemetry.FailureStageValidation ||
-				gotContext.DiagnosticCode != "" ||
+				gotContext.DiagnosticCode != string(test.wantDiagnostic) ||
 				gotContext.FailureParameter != "" {
-				t.Fatalf("telemetry exit=%d outcome=%q stage=%q diagnostic=%q parameter=%q, want exit=%d outcome=%q stage=%q and no diagnostic or parameter",
+				t.Fatalf("telemetry exit=%d outcome=%q stage=%q diagnostic=%q parameter=%q, want exit=%d outcome=%q stage=%q diagnostic=%q and no parameter",
 					gotExitCode, gotContext.OutcomeKind, gotContext.FailureStage, gotContext.DiagnosticCode, gotContext.FailureParameter,
-					ExitAuth, telemetry.OutcomeAuthError, telemetry.FailureStageValidation)
+					ExitAuth, telemetry.OutcomeAuthError, telemetry.FailureStageValidation, test.wantDiagnostic)
 			}
 		})
 	}

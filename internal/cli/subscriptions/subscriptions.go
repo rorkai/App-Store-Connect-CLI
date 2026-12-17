@@ -130,15 +130,15 @@ Examples:
 				var err error
 				includes, err = shared.NormalizeSelection(*include, []string{"subscriptions", "subscriptionGroupLocalizations", "versions"}, "--include")
 				if err != nil {
-					return d.UsageError("subscriptions groups list: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups list: %w", err))
 				}
 				groupFields, err = shared.NormalizeSelection(*fields, subscriptionGroupVersionGroupFields, "--fields")
 				if err != nil {
-					return d.UsageError("subscriptions groups list: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups list: %w", err))
 				}
 				includedVersionFields, err = shared.NormalizeSelection(*versionFields, subscriptionGroupVersionFields, "--version-fields")
 				if err != nil {
-					return d.UsageError("subscriptions groups list: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups list: %w", err))
 				}
 				includedSubscriptionFields, err = normalizeSelectionFlag(d, fs, *subscriptionFields, "--subscription-fields", subscriptionFieldsList())
 				if err != nil {
@@ -255,15 +255,15 @@ Examples:
 				}
 				includes, err := shared.NormalizeSelection(*include, []string{"subscriptions", "subscriptionGroupLocalizations", "versions"}, "--include")
 				if err != nil {
-					return d.UsageError("subscriptions groups view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups view: %w", err))
 				}
 				groupFields, err := shared.NormalizeSelection(*fields, subscriptionGroupVersionGroupFields, "--fields")
 				if err != nil {
-					return d.UsageError("subscriptions groups view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups view: %w", err))
 				}
 				includedVersionFields, err := shared.NormalizeSelection(*versionFields, subscriptionGroupVersionFields, "--version-fields")
 				if err != nil {
-					return d.UsageError("subscriptions groups view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups view: %w", err))
 				}
 				includedSubscriptionFields, err := normalizeSelectionFlag(d, fs, *subscriptionFields, "--subscription-fields", subscriptionFieldsList())
 				if err != nil {
@@ -1028,7 +1028,7 @@ func priceListSelectionUsageError(d *shared.Deps, name string, allowed []string,
 	flagName := "--" + name
 	return shared.WithDiagnostic(
 		shared.WithJSONRecoveryHint(
-			d.UsageError(err.Error()),
+			d.UsageErr(err),
 			fmt.Sprintf("Pass a comma-separated %s list from: %s.", flagName, strings.Join(allowed, ", ")),
 		),
 		shared.DiagnosticInvalidInput,
@@ -1119,7 +1119,7 @@ Examples:
 				normalized, err := normalizeSubscriptionPlanType(*planType)
 				if err != nil {
 					return shared.WithDiagnostic(
-						shared.WithJSONRecoveryHint(d.UsageError(err.Error()), "Pass MONTHLY or UPFRONT for --plan-type."),
+						shared.WithJSONRecoveryHint(d.UsageErr(err), "Pass MONTHLY or UPFRONT for --plan-type."),
 						shared.DiagnosticInvalidInput,
 						"--plan-type",
 					)
@@ -1130,7 +1130,7 @@ Examples:
 			selectedTerritories, err := normalizeOptionalTerritoryFilter(fs, *territory)
 			if err != nil {
 				return shared.WithDiagnostic(
-					shared.WithJSONRecoveryHint(d.UsageError(err.Error()), "Pass comma-separated territories for --territory as alpha-2 or alpha-3 codes or exact English country names, such as US, USA, or United States."),
+					shared.WithJSONRecoveryHint(d.UsageErr(err), "Pass comma-separated territories for --territory as alpha-2 or alpha-3 codes or exact English country names, such as US, USA, or United States."),
 					shared.DiagnosticInvalidInput,
 					"--territory",
 				)
@@ -1140,7 +1140,7 @@ Examples:
 			selectedPricePointIDs, err := normalizeOptionalCSVFilter(fs, "price-point-id", *pricePointIDs, false)
 			if err != nil {
 				return shared.WithDiagnostic(
-					shared.WithJSONRecoveryHint(d.UsageError(err.Error()), "Pass non-empty comma-separated price point IDs for --price-point-id."),
+					shared.WithJSONRecoveryHint(d.UsageErr(err), "Pass non-empty comma-separated price point IDs for --price-point-id."),
 					shared.DiagnosticInvalidInput,
 					"--price-point-id",
 				)
@@ -1174,7 +1174,7 @@ Examples:
 			}
 			selectedIncludes, err := normalizeOptionalSelection(fs, "include", *include, subscriptionPriceListIncludes)
 			if err != nil {
-				return shared.WithDiagnostic(subscriptionPriceListIncludeError{d.UsageError(err.Error())}, shared.DiagnosticInvalidInput, "--include")
+				return shared.WithDiagnostic(subscriptionPriceListIncludeError{d.UsageErr(err)}, shared.DiagnosticInvalidInput, "--include")
 			}
 			if slices.Contains(selectedPriceFields, "territory") || len(selectedTerritoryFields) != 0 {
 				selectedIncludes = appendIncludeForFields(selectedIncludes, []string{"territory"}, "territory")
@@ -1729,7 +1729,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 			if territoryID != "" {
 				normalizedTerritory, normalizeErr := ascterritory.Normalize(territoryID)
 				if normalizeErr != nil {
-					return d.UsageError(normalizeErr.Error())
+					return d.UsageErr(normalizeErr)
 				}
 				territoryID = normalizedTerritory
 			}
@@ -1748,7 +1748,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 				return err
 			}
 			if err := validatePlanTypeTerritory(planTypeValue, territoryID, "--territory"); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if *force && planTypeValue == asc.SubscriptionPlanTypeMonthly {
 				return d.UsageError("--force only repairs UPFRONT prices")
@@ -1770,7 +1770,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 				}
 				input, err := readSubscriptionPriceTiersInput(d, *additionalTiers)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				if input == nil || *input == nil {
 					return d.UsageError("--additional-price-tiers must contain an array")
@@ -1865,7 +1865,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 
 			matchingPrice, err := findMatchingSubscriptionPrice(ctx, d, client, id, pricePoint, territoryID, attrs, tiers...)
 			if errors.Is(err, errSubscriptionPriceTierIntentRequired) {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err != nil {
 				return fmt.Errorf("subscriptions prices add: failed to check matching price: %w", err)
@@ -1938,7 +1938,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 				return client.CreateSubscriptionPrice(requestCtx, id, pricePoint, territoryID, attrs, tiers...)
 			})
 			if errors.Is(err, errSubscriptionPriceTierIntentRequired) {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err != nil {
 				if replayReadFailed {
@@ -2084,7 +2084,7 @@ Examples:
 
 				resp, err := client.GetSubscriptionAvailability(requestCtx, availabilityValue, option)
 				if err != nil {
-					return fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err)
+					return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err), "--availability-id", "Find the subscription's availability ID with asc subscriptions pricing availability view --subscription-id SUB_ID --output json and use its data.id.")
 				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
@@ -2096,7 +2096,7 @@ Examples:
 
 			resp, err := readSubscriptionAvailability(ctx, d, client, "subscriptions pricing availability view", subscriptionValue, option)
 			if err != nil {
-				return err
+				return shared.WithNotFoundRecovery(err, "--subscription-id", subscriptionIDNotFoundHint)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -2330,14 +2330,14 @@ Confirmation is required when --billing-mode monthly-commitment is selected.`,
 
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(territoryIDs) == 0 {
 				return d.RequiredFlag("--territories")
 			}
 			normalizedBillingMode, err := normalizeSubscriptionBillingMode(*billingMode)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if normalizedBillingMode == subscriptionBillingModeMonthlyCommitment {
 				if *availableInNew {

@@ -46,7 +46,7 @@ func NormalizeAppStoreVersionPlatform(value string) (string, error) {
 		return "", fmt.Errorf("--platform is required")
 	}
 	if _, ok := appStoreVersionPlatforms[normalized]; !ok {
-		return "", fmt.Errorf("--platform must be one of: %s", strings.Join(appStoreVersionPlatformList(), ", "))
+		return "", &InvalidFlagValueError{Flag: "--platform", Allowed: appStoreVersionPlatformList()}
 	}
 	return normalized, nil
 }
@@ -65,7 +65,7 @@ func ValidateBetaFeedbackPlatformFilters(appPlatform, devicePlatform string) err
 		}
 		for _, value := range values {
 			if _, ok := appStoreVersionPlatforms[asc.NormalizePlatformName(value)]; !ok {
-				return fmt.Errorf("%s must be one of: %s", filter.flag, strings.Join(appStoreVersionPlatformList(), ", "))
+				return &InvalidFlagValueError{Flag: filter.flag, Allowed: appStoreVersionPlatformList()}
 			}
 		}
 	}
@@ -81,7 +81,7 @@ func NormalizeAppStoreVersionPlatforms(values []string) ([]string, error) {
 	for _, value := range values {
 		platform := asc.NormalizePlatformName(value)
 		if _, ok := appStoreVersionPlatforms[platform]; !ok {
-			return nil, fmt.Errorf("--platform must be one of: %s", strings.Join(appStoreVersionPlatformList(), ", "))
+			return nil, &InvalidFlagValueError{Flag: "--platform", Allowed: appStoreVersionPlatformList()}
 		}
 		platforms = append(platforms, platform)
 	}
@@ -95,7 +95,7 @@ func NormalizeAppStoreVersionStates(values []string) ([]string, error) {
 	}
 	for _, value := range values {
 		if _, ok := appStoreVersionStates[value]; !ok {
-			return nil, fmt.Errorf("--state must be one of: %s", strings.Join(appStoreVersionStateList(), ", "))
+			return nil, &InvalidFlagValueError{Flag: "--state", Allowed: appStoreVersionStateList()}
 		}
 	}
 	return values, nil

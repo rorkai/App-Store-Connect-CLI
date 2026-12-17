@@ -77,7 +77,7 @@ accepted by ` + "`set`" + `.
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			catalog, err := runWebSessionRequestWith(ctx, d, authFlags, "Fetching application tax category catalog", "web apps tax-category list", func(requestCtx context.Context, session *webcore.AuthSession) (webcore.TaxCategoryCatalog, error) {
 				return listWebAppTaxCategoriesFn(requestCtx, newWebClientFn(session))
@@ -114,7 +114,7 @@ default observed in App Store Connect.
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			resolvedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if resolvedAppID == "" {
@@ -201,7 +201,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			resolvedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if resolvedAppID == "" {
@@ -244,7 +244,7 @@ Examples:
 			}
 			desiredConditions, err := normalizeWebTaxConditionIDs([]string(conditionIDs))
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := validateWebTaxConditions(catalog.Categories, selectedCategory, desiredConditions); err != nil {
 				return err

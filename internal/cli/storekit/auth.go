@@ -109,7 +109,7 @@ Examples:
 			if *network {
 				target, err := resolveEnvironment(environment)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				client, err := storekitapi.NewClient(credentials, target, storekitapi.WithTransport(d.HTTPTransport()))
 				if err != nil {
@@ -209,7 +209,7 @@ Examples:
 				}
 				target, err := resolveEnvironment(environment)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				result.Environment = string(target)
 				failures := 0

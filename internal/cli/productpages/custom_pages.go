@@ -102,23 +102,23 @@ Examples:
 				var err error
 				visibleValues, err = normalizeCustomPagesVisible(*visible)
 				if err != nil {
-					return d.UsageError("custom-pages list: " + err.Error())
+					return d.UsageErr(fmt.Errorf("custom-pages list: %w", err))
 				}
 				pageFields, err = shared.NormalizeSelection(*fields, customPagesFields, "--fields")
 				if err != nil {
-					return d.UsageError("custom-pages list: " + err.Error())
+					return d.UsageErr(fmt.Errorf("custom-pages list: %w", err))
 				}
 				appFieldValues, err = shared.NormalizeSelection(*appFields, shared.AppFieldsList(), "--app-fields")
 				if err != nil {
-					return d.UsageError("custom-pages list: " + err.Error())
+					return d.UsageErr(fmt.Errorf("custom-pages list: %w", err))
 				}
 				versionFieldValues, err = shared.NormalizeSelection(*versionFields, customPagesVersionFields, "--version-fields")
 				if err != nil {
-					return d.UsageError("custom-pages list: " + err.Error())
+					return d.UsageErr(fmt.Errorf("custom-pages list: %w", err))
 				}
 				includeValues, err = shared.NormalizeSelection(*include, customPagesIncludes, "--include")
 				if err != nil {
-					return d.UsageError("custom-pages list: " + err.Error())
+					return d.UsageErr(fmt.Errorf("custom-pages list: %w", err))
 				}
 				if len(appFieldValues) > 0 && !shared.HasInclude(includeValues, "app") {
 					return customPagesListIncludeRequirementUsageError(d, "--app-fields", "custom-pages list: --app-fields requires --include app")

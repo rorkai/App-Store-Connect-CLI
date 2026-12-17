@@ -103,7 +103,7 @@ func NewClient(credentials Credentials, opts ...ClientOption) (*Client, error) {
 		client.now = time.Now
 	}
 	if err := validateCredentials(client.credentials); err != nil {
-		return nil, err
+		return nil, unusableCredentialsError{err: err}
 	}
 	return client, nil
 }

@@ -22,7 +22,7 @@ var openBrokeredSessionFn = webcore.OpenBrokeredSession
 func webBrokerFromEnv(d *shared.Deps) (webcore.Broker, bool, error) {
 	broker, ok, err := webcore.BrokerFromEnv()
 	if err != nil {
-		return broker, ok, d.UsageError(err.Error())
+		return broker, ok, d.UsageErr(err)
 	}
 	return broker, ok, nil
 }
