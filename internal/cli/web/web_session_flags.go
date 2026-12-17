@@ -180,9 +180,6 @@ func withWebAuthHint(err error, operation string) error {
 	if webcore.IsDeveloperPortalSessionError(err) {
 		return fmt.Errorf("%s failed: %w", operation, err)
 	}
-	if refusal := lentRequestRefusalError(operation, err); refusal != nil {
-		return refusal
-	}
 	if forbidden, ok := webForbiddenError(err, operation, ""); ok {
 		return forbidden
 	}

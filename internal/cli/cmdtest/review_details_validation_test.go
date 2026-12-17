@@ -384,21 +384,26 @@ func TestReviewDetailsVersionSelectorsCheckSelectedAppBeforeReadsOrWrites(t *tes
 			t.Setenv("ASC_APP_ID", "100000001")
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 			reg := asctest.NewRegistry(t)
-			reg.Register(asctest.GET("/v1/appStoreVersions/version-1", "include=app"), asctest.JSON(http.StatusOK,
-				`{"data":{"type":"appStoreVersions","id":"version-1","relationships":{"app":{"data":{"type":"apps","id":"200000002"}}}}}`))
-
-			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), test.args...)
-			if err == nil || !strings.Contains(err.Error()+stderr, `version "version-1" belongs to app "200000002", not "100000001"`) {
-				t.Fatalf("err=%v stderr=%q, want selected-app ownership failure", err, stderr)
+			for range 2 {
+				reg.Register(asctest.GET("/v1/appStoreVersions/version-1", "include=app"), asctest.JSON(http.StatusOK,
+					`{"data":{"type":"appStoreVersions","id":"version-1","relationships":{"app":{"data":{"type":"apps","id":"200000002"}}}}}`))
 			}
-			if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "Set ASC_APP_ID to the app that owns the version, or set ASC_APP_ID= (empty)") {
-				t.Fatalf("JSON recovery hint = %q, want the ASC_APP_ID fix", hint)
+
+			stdout, stderr, _ := runWithDeps(t, stubClient(t, reg), test.args...)
+			if !strings.Contains(stderr, `version "version-1" belongs to app "200000002", not "100000001"`) ||
+				!strings.Contains(stderr, "Hint: App 100000001 was selected from ASC_APP_ID or the default app in your asc config; set ASC_APP_ID=200000002 to use the app that owns it, or set ASC_APP_ID= (empty) to use the ID alone.") {
+				t.Fatalf("stderr=%q, want the selected-app ownership failure and the ASC_APP_ID fix", stderr)
 			}
 			if stdout != "" {
 				t.Fatalf("expected no output, got %q", stdout)
 			}
 			if requests := reg.Requests(); len(requests) != 1 {
 				t.Fatalf("expected one ownership lookup and no detail read/write, got %d requests", len(requests))
+			}
+
+			_, stderr, _ = runWithDeps(t, stubClient(t, reg), append([]string{"--error-format", "json"}, test.args...)...)
+			if !strings.Contains(stderr, "Set ASC_APP_ID=OWNER_APP_ID for the app that owns it") || strings.Contains(stderr, "200000002") {
+				t.Fatalf("JSON stderr = %q, want the ASC_APP_ID fix without app IDs", stderr)
 			}
 		})
 	}
