@@ -81,7 +81,7 @@ Examples:
 				var err error
 				certificateTypes, err = shared.CanonicalCertificateTypes("--certificate-type", *certificateType)
 				if err != nil {
-					return d.UsageErrorf("merchant-ids certificates list: %v", err)
+					return d.UsageErr(fmt.Errorf("merchant-ids certificates list: %w", err))
 				}
 				fieldsValue, err = normalizeCertificateFields(*fields, "--fields")
 				if err != nil {

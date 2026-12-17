@@ -28,6 +28,7 @@ var invalidFlagValueNormalizers = map[string]bool{
 	"NormalizeVersionMetadataCopyFields":  true,
 	"NormalizeOfferCodeEnvironment":       true,
 	"ValidateSort":                        true,
+	"CanonicalCertificateTypes":           true,
 }
 
 var textUsageWriters = map[string]bool{

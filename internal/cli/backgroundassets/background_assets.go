@@ -85,7 +85,7 @@ Examples:
 				var err error
 				versionsPlatforms, err = parseBackgroundAssetPlatformsCSV("--versions-platform", *versionsPlatform)
 				if err != nil {
-					return d.UsageErrorf("background-assets list: %v", err)
+					return d.UsageErr(fmt.Errorf("background-assets list: %w", err))
 				}
 				if err := shared.ValidateSort(*sortBy, backgroundAssetSortValues...); err != nil {
 					return d.UsageErr(fmt.Errorf("background-assets list: %w", err))
@@ -95,7 +95,7 @@ Examples:
 				if strings.TrimSpace(*archived) != "" {
 					value, err := shared.ParseBoolFlag(*archived, "--archived")
 					if err != nil {
-						return d.UsageErrorf("background-assets list: %v", err)
+						return d.UsageErr(fmt.Errorf("background-assets list: %w", err))
 					}
 					archivedFilter = []string{strconv.FormatBool(value)}
 				}

@@ -73,13 +73,13 @@ func parseBackgroundAssetPlatformsCSV(flagName, value string) ([]string, error) 
 	}
 	values := shared.SplitCSV(value)
 	if len(values) == 0 {
-		return nil, fmt.Errorf("%s must be one of: %s", flagName, strings.Join(shared.PlatformList(), ", "))
+		return nil, &shared.InvalidFlagValueError{Flag: flagName, Allowed: shared.PlatformList()}
 	}
 	platforms := make([]string, 0, len(values))
 	for _, item := range values {
-		platform, err := shared.NormalizePlatform(item)
+		platform, err := shared.NormalizePlatform(flagName, item)
 		if err != nil {
-			return nil, fmt.Errorf("%s must be one of: %s", flagName, strings.Join(shared.PlatformList(), ", "))
+			return nil, err
 		}
 		platforms = append(platforms, string(platform))
 	}

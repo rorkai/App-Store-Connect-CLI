@@ -113,7 +113,7 @@ Examples:
 				var err error
 				certificateTypes, err = shared.CanonicalCertificateTypes("--certificate-type", *certificateType)
 				if err != nil {
-					return d.UsageErrorf("certificates list: %v", err)
+					return d.UsageErr(fmt.Errorf("certificates list: %w", err))
 				}
 				sortValue, err = normalizeCertificateSort(*sort)
 				if err != nil {
@@ -129,7 +129,7 @@ Examples:
 				}
 				includeValues, err = normalizeCertificatesInclude(*include)
 				if err != nil {
-					return d.UsageErrorf("certificates list: %v", err)
+					return d.UsageErr(fmt.Errorf("certificates list: %w", err))
 				}
 				if len(passTypeIDFieldsValue) > 0 && !shared.HasInclude(includeValues, "passTypeId") {
 					const message = "--pass-type-id-fields requires --include passTypeId"

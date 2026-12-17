@@ -60,7 +60,7 @@ func CanonicalCertificateTypes(flagName, csv string) ([]string, error) {
 	for _, value := range SplitCSV(csv) {
 		canonical, ok := CanonicalCertificateType(value)
 		if !ok {
-			return nil, fmt.Errorf("%s must be one of: %s (got %q)", flagName, strings.Join(CertificateCreateTypeList(), ", "), value)
+			return nil, &InvalidFlagValueError{Flag: flagName, Allowed: CertificateCreateTypeList(), List: true, Message: fmt.Sprintf("%s must be one of: %s (got %q)", flagName, strings.Join(CertificateCreateTypeList(), ", "), value)}
 		}
 		types = append(types, canonical)
 	}
