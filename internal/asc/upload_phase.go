@@ -1,6 +1,9 @@
 package asc
 
-import "errors"
+import (
+	"context"
+	"errors"
+)
 
 // UploadPhase names the step of a media upload that was running when it
 // stopped: reserving the asset, transferring its bytes to Apple's upload
@@ -40,4 +43,23 @@ func UploadPhaseOf(err error) UploadPhase {
 		return marked.phase
 	}
 	return ""
+}
+
+// ErrUploadDeadline marks an error caused by the deadline that
+// ASC_UPLOAD_TIMEOUT controls, so the error hint names that setting even when
+// the message itself does not mention an upload.
+var ErrUploadDeadline = errors.New("upload deadline reached")
+
+type uploadDeadlineError struct{ error }
+
+func (e uploadDeadlineError) Unwrap() []error { return []error{e.error, ErrUploadDeadline} }
+
+// MarkUploadDeadline marks a deadline error as an upload deadline. Callers use
+// it only where the upload context, not a request context, bounds the work.
+// Other errors are returned unchanged.
+func MarkUploadDeadline(err error) error {
+	if err == nil || !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return uploadDeadlineError{err}
 }

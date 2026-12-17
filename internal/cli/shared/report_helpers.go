@@ -123,7 +123,7 @@ func (d *Deps) DownloadReportToFile(ctx context.Context, path string, fetch func
 
 	size, err := d.WriteStreamToFile(path, download.Body)
 	if err != nil {
-		return 0, WithDownloadTimeoutHint(ctx, requestCtx, fmt.Errorf("failed to write report: %w", err))
+		return 0, WithDownloadTimeoutHint(ctx, requestCtx, MarkDownloadDeadline(fmt.Errorf("failed to write report: %w", err)))
 	}
 	return size, nil
 }
