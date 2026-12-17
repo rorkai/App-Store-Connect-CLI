@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func useSubscriptionGroupVersionTestServer(t *testing.T, handler http.HandlerFunc) func() (*asc.Client, error) {
@@ -208,5 +209,27 @@ func TestSubscriptionGroupVersionLocalizationsResolveNewestByGroupID(t *testing.
 	}
 	if !strings.Contains(stdout, `"loc-1"`) {
 		t.Fatalf("unexpected stdout: %s", stdout)
+	}
+}
+
+// Catches a versionless group losing the JSON recovery command that the text
+// error already names.
+func TestSubscriptionGroupVersionLocalizationsWithoutVersionsNameCreateCommand(t *testing.T) {
+	client := useSubscriptionGroupVersionTestServer(t, func(w http.ResponseWriter, req *http.Request) {
+		if req.Method != http.MethodGet || req.URL.Path != "/v1/subscriptionGroups/group-1/versions" {
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"data":[],"links":{}}`)
+	})
+
+	_, _, err := runRootWithDeps(t, client, "subscriptions", "groups", "versions", "localizations", "list", "--group-id", "group-1", "--output", "json")
+	if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticResourceNotFound || diagnostic.Parameter != "--group-id" {
+		t.Fatalf("err = %v, diagnostic = %+v (ok=%v), want resource_not_found for --group-id", err, diagnostic, ok)
+	}
+	if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "asc subscriptions groups versions create --group-id GROUP_ID") {
+		t.Fatalf("JSON hint = %q, want the group version create command", hint)
 	}
 }
