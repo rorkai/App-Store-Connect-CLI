@@ -567,6 +567,9 @@ func TestUploadScreenshotsSkipExistingChecksumTimeoutIncludesAssetID(t *testing.
 	if !strings.Contains(err.Error(), "unsettled-1") || !strings.Contains(strings.ToLower(err.Error()), "checksum") {
 		t.Fatalf("expected checksum timeout to preserve the asset ID, got %v", err)
 	}
+	if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticStateNotReady {
+		t.Fatalf("diagnostic = %+v (ok=%v), want %s for a screenshot still processing", diagnostic, ok, shared.DiagnosticStateNotReady)
+	}
 	if createCalls != 0 {
 		t.Fatalf("expected no screenshot reservation after checksum timeout, got %d", createCalls)
 	}
