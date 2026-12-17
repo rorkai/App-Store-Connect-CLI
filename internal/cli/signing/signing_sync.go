@@ -358,7 +358,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			}
 			if *matchExtensions && !hasTargetsPath {
 				requestCtx, cancel := d.Timeout(ctx)
-				expanded, expandErr := matchedSyncTargetBundles(requestCtx, client, bundle)
+				expanded, expandErr := matchedSyncTargetBundles(requestCtx, client, bundle, profType)
 				cancel()
 				if expandErr != nil {
 					return fmt.Errorf("signing sync push: %w", expandErr)
@@ -419,7 +419,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			// Fetch signing assets from ASC.
 			fmt.Fprintln(d.IO.ErrOut, "Fetching signing assets from App Store Connect...")
 
-			bundleIDResp, err := shared.FindBundleID(requestCtx, client, bundle)
+			bundleIDResp, err := shared.FindUniqueBundleID(requestCtx, client, bundle, "", signingBundleIDPlatforms(profType)...)
 			if err != nil {
 				return fmt.Errorf("signing sync push: %w", err)
 			}
@@ -1304,8 +1304,8 @@ func profileDirectoryName(profileType string) string {
 
 // matchedSyncTargetBundles expands --match-extensions into the parent bundle
 // ID and its registered extensions, within the batch target limit.
-func matchedSyncTargetBundles(ctx context.Context, client *asc.Client, bundle string) ([]string, error) {
-	expanded, err := listSigningBundleIDs(ctx, client, bundle, true)
+func matchedSyncTargetBundles(ctx context.Context, client *asc.Client, bundle, profileType string) ([]string, error) {
+	expanded, err := listSigningBundleIDs(ctx, client, bundle, profileType, true)
 	if err != nil {
 		return nil, err
 	}

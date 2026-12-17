@@ -58,3 +58,10 @@ A missing required flag whose error names the command first, such as
 - An App Store Connect API resource name typed as a command, such as
   `asc ci-build-runs` or `asc subscriptionPrices`, now suggests the `asc`
   commands that manage it instead of only pointing at `asc --help`.
+- `asc signing fetch` and `asc signing sync push` with a `--bundle-id` (or
+  `--targets-file` identifier) registered on more than one platform now use
+  the bundle ID that `--profile-type` can sign: `IOS` or `UNIVERSAL` for iOS,
+  tvOS and Mac Catalyst profiles, `MAC_OS` or `UNIVERSAL` for macOS profiles.
+  They used the first match, which could create or replace the profile for
+  the other platform's bundle ID. When more than one bundle ID still fits,
+  the command stops before any write and lists them.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -26,21 +27,40 @@ func FindBundleID(ctx context.Context, client *asc.Client, identifier string) (*
 
 // FindUniqueBundleID is FindBundleID for callers that must not pick one of
 // several bundle IDs sharing an identifier, such as one per platform. It reads
-// every page and returns an AmbiguousSelectionError naming flag when more than
-// one bundle ID matches exactly.
-func FindUniqueBundleID(ctx context.Context, client *asc.Client, identifier, flag string) (*asc.BundleIDResponse, error) {
+// every page and selects the match with SelectUniqueBundleID.
+func FindUniqueBundleID(ctx context.Context, client *asc.Client, identifier, flag string, platforms ...asc.BundleIDPlatform) (*asc.BundleIDResponse, error) {
 	matches, err := findExactBundleIDs(ctx, client, identifier, false)
 	if err != nil {
 		return nil, err
 	}
-	if len(matches) > 1 {
-		candidates := make([]AmbiguousCandidate, 0, len(matches))
-		for _, match := range matches {
-			candidates = append(candidates, AmbiguousCandidate{ID: match.ID, Label: match.Attributes.Identifier, Extra: string(match.Attributes.Platform)})
-		}
-		return nil, AmbiguousError("bundle ID", flag, identifier, candidates)
+	match, err := SelectUniqueBundleID(identifier, flag, matches, platforms...)
+	if err != nil {
+		return nil, err
 	}
-	return &asc.BundleIDResponse{Data: matches[0]}, nil
+	return &asc.BundleIDResponse{Data: match}, nil
+}
+
+// SelectUniqueBundleID returns the only bundle ID in matches, which all share
+// identifier. When several match, the one whose platform is in platforms is
+// used; otherwise it returns an AmbiguousSelectionError naming flag.
+func SelectUniqueBundleID(identifier, flag string, matches []asc.Resource[asc.BundleIDAttributes], platforms ...asc.BundleIDPlatform) (asc.Resource[asc.BundleIDAttributes], error) {
+	if len(matches) == 1 {
+		return matches[0], nil
+	}
+	var compatible []asc.Resource[asc.BundleIDAttributes]
+	for _, match := range matches {
+		if slices.Contains(platforms, match.Attributes.Platform) {
+			compatible = append(compatible, match)
+		}
+	}
+	if len(compatible) == 1 {
+		return compatible[0], nil
+	}
+	candidates := make([]AmbiguousCandidate, 0, len(matches))
+	for _, match := range matches {
+		candidates = append(candidates, AmbiguousCandidate{ID: match.ID, Label: match.Attributes.Identifier, Extra: string(match.Attributes.Platform)})
+	}
+	return asc.Resource[asc.BundleIDAttributes]{}, AmbiguousError("bundle ID", flag, identifier, candidates)
 }
 
 func findExactBundleIDs(ctx context.Context, client *asc.Client, identifier string, firstOnly bool) ([]asc.Resource[asc.BundleIDAttributes], error) {
