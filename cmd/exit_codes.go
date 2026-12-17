@@ -86,6 +86,11 @@ func ExitCodeFromError(err error) int {
 	if errors.Is(err, asc.ErrNotFound) {
 		return ExitNotFound
 	}
+	// A failure typed resource_not_found exits like Apple's 404, whichever
+	// layer found the resource missing.
+	if diagnostic, ok := shared.DiagnosticFromError(err); ok && diagnostic.Code == shared.DiagnosticResourceNotFound {
+		return ExitNotFound
+	}
 	if errors.Is(err, asc.ErrConflict) {
 		return ExitConflict
 	}
