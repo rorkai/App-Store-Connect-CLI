@@ -143,6 +143,9 @@ func TestSubscriptionVersionLocalizationsListBySubscription(t *testing.T) {
 				if diagnostic, ok := shared.DiagnosticFromError(runErr); !ok || diagnostic.Code != shared.DiagnosticResourceNotFound || diagnostic.Parameter != "--subscription-id" {
 					t.Fatalf("diagnostic = %+v (ok=%v), want resource_not_found for --subscription-id", diagnostic, ok)
 				}
+				if hint := shared.JSONRecoveryHint(runErr); !strings.Contains(hint, "asc subscriptions versions create --subscription-id SUBSCRIPTION_ID") {
+					t.Fatalf("JSON hint = %q, want the version create command", hint)
+				}
 				if stdout != "" {
 					t.Fatalf("stdout = %q, want empty", stdout)
 				}
