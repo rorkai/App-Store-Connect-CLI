@@ -164,11 +164,13 @@ func readSubscriptionReviewScreenshot(ctx context.Context, d *shared.Deps, clien
 	return resp, true, nil
 }
 
+const subscriptionReviewScreenshotReplaceHint = "The subscription already has a review screenshot. Find its ID with asc subscriptions review screenshots view --subscription-id SUB_ID, delete it with asc subscriptions review screenshots delete --screenshot-id SHOT_ID --confirm, then upload the file again."
+
 func existingSubscriptionReviewScreenshotConflict(resp *asc.SubscriptionAppStoreReviewScreenshotResponse, message string) error {
 	id := strings.TrimSpace(resp.Data.ID)
 	if id != "" {
 		return shared.WithDiagnostic(
-			newSubscriptionReviewScreenshotConflictError("%s (id %s); delete it first with: asc subscriptions review screenshots delete --screenshot-id %q --confirm", message, id, id),
+			shared.WithJSONRecoveryHint(newSubscriptionReviewScreenshotConflictError("%s (id %s); delete it first with: asc subscriptions review screenshots delete --screenshot-id %q --confirm", message, id, id), subscriptionReviewScreenshotReplaceHint),
 			shared.DiagnosticResourceConflict,
 			"",
 		)
@@ -201,7 +203,7 @@ func classifySubscriptionReviewScreenshot(resp *asc.SubscriptionAppStoreReviewSc
 	attrs := resp.Data.Attributes
 	state := subscriptionReviewScreenshotDeliveryState(resp)
 	if state == "FAILED" {
-		return "", shared.WithDiagnostic(newSubscriptionReviewScreenshotConflictError("existing %s", subscriptionReviewScreenshotDeliveryError(resp)), shared.DiagnosticResourceConflict, "")
+		return "", shared.WithDiagnostic(shared.WithJSONRecoveryHint(newSubscriptionReviewScreenshotConflictError("existing %s", subscriptionReviewScreenshotDeliveryError(resp)), subscriptionReviewScreenshotReplaceHint), shared.DiagnosticResourceConflict, "")
 	}
 
 	remoteChecksum := strings.TrimSpace(attrs.SourceFileChecksum)
