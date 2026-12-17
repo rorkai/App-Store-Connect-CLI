@@ -16,10 +16,11 @@ func TestRun_SalesVersionRecoveryHint(t *testing.T) {
 		subtype    string
 		version    string
 		allowed    string
+		kind       string
 	}{
-		{"malformed version", "SALES", "SUMMARY", "1.0", "1_0"},
-		{"unsupported version", "SUBSCRIPTION", "SUMMARY", "1_9999", "1_3, 1_4"},
-		{"unsupported tuple", "SALES", "DETAILED", "1_0", ""},
+		{"malformed version", "SALES", "SUMMARY", "1.0", "1_0", "usage_error"},
+		{"unsupported version", "SUBSCRIPTION", "SUMMARY", "1_9999", "1_3, 1_4", "usage_error"},
+		{"unsupported tuple", "SALES", "DETAILED", "1_0", "", "invalid_input"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -40,7 +41,7 @@ func TestRun_SalesVersionRecoveryHint(t *testing.T) {
 			}
 			failure := envelope.Error
 			if stdout != "" || strings.Contains(stderr, "12345678") || strings.Contains(stderr, "1_9999") ||
-				failure.Type != "usage_error" || failure.ExitCode != ExitUsage {
+				failure.Type != test.kind || failure.ExitCode != ExitUsage {
 				t.Fatalf("unexpected output: stdout=%q stderr=%q", stdout, stderr)
 			}
 			namesDefault := strings.Contains(failure.Hint, "Omit --version")
