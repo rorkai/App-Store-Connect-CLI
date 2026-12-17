@@ -291,7 +291,7 @@ Examples:
 				OutputPath:  outputDir,
 			}
 
-			bundleIDs, err := listSigningBundleIDs(requestCtx, client, bundle, *matchExtensions && !*strictMatch)
+			bundleIDs, err := listSigningBundleIDs(requestCtx, client, bundle, profType, *matchExtensions && !*strictMatch)
 			if err != nil {
 				return fmt.Errorf("signing fetch: %w", err)
 			}
@@ -860,18 +860,21 @@ func bundleIdentifierMatches(parent, candidate string, matchExtensions bool) boo
 // registered extension bundle IDs when matchExtensions is set. App Store
 // Connect's filter[identifier] is a prefix/substring match, so the filtered
 // list is read in full and narrowed client-side to the exact identifier and
-// its dotted descendants.
-func listSigningBundleIDs(ctx context.Context, client *asc.Client, identifier string, matchExtensions bool) ([]asc.Resource[asc.BundleIDAttributes], error) {
+// its dotted descendants. An identifier registered on several platforms
+// resolves to the bundle ID that profileType can sign.
+func listSigningBundleIDs(ctx context.Context, client *asc.Client, identifier, profileType string, matchExtensions bool) ([]asc.Resource[asc.BundleIDAttributes], error) {
+	platforms := signingBundleIDPlatforms(profileType)
 	if !matchExtensions || strings.Contains(identifier, "*") {
-		exact, err := shared.FindBundleID(ctx, client, identifier)
+		exact, err := shared.FindUniqueBundleID(ctx, client, identifier, "", platforms...)
 		if err != nil {
 			return nil, err
 		}
 		return []asc.Resource[asc.BundleIDAttributes]{exact.Data}, nil
 	}
 
-	var exact *asc.Resource[asc.BundleIDAttributes]
-	var extensions []asc.Resource[asc.BundleIDAttributes]
+	var exact []asc.Resource[asc.BundleIDAttributes]
+	extensions := make(map[string][]asc.Resource[asc.BundleIDAttributes])
+	var extensionOrder []string
 	seen := make(map[string]struct{})
 	var nextGuard asc.NextPageGuard
 	next := ""
@@ -892,12 +895,13 @@ func listSigningBundleIDs(ctx context.Context, client *asc.Client, identifier st
 			candidate := strings.TrimSpace(item.Attributes.Identifier)
 			switch {
 			case strings.EqualFold(candidate, strings.TrimSpace(identifier)):
-				if exact == nil {
-					matched := item
-					exact = &matched
-				}
+				exact = append(exact, item)
 			case bundleIdentifierMatches(identifier, candidate, true):
-				extensions = append(extensions, item)
+				key := strings.ToLower(candidate)
+				if _, exists := extensions[key]; !exists {
+					extensionOrder = append(extensionOrder, key)
+				}
+				extensions[key] = append(extensions[key], item)
 			default:
 				continue
 			}
@@ -912,10 +916,36 @@ func listSigningBundleIDs(ctx context.Context, client *asc.Client, identifier st
 		page++
 		next = resp.Links.Next
 	}
-	if exact == nil {
+	if len(exact) == 0 {
 		return nil, fmt.Errorf("bundle ID not found: %s", identifier)
 	}
-	return append([]asc.Resource[asc.BundleIDAttributes]{*exact}, extensions...), nil
+	selected, err := shared.SelectUniqueBundleID(identifier, "", exact, platforms...)
+	if err != nil {
+		return nil, err
+	}
+	matched := []asc.Resource[asc.BundleIDAttributes]{selected}
+	for _, key := range extensionOrder {
+		extension, err := shared.SelectUniqueBundleID(extensions[key][0].Attributes.Identifier, "", extensions[key], platforms...)
+		if err != nil {
+			return nil, err
+		}
+		matched = append(matched, extension)
+	}
+	return matched, nil
+}
+
+// signingBundleIDPlatforms returns the bundle ID platforms a profileType can
+// sign. iOS, tvOS, and Mac Catalyst profiles use iOS App IDs.
+func signingBundleIDPlatforms(profileType string) []asc.BundleIDPlatform {
+	profileType = strings.ToUpper(strings.TrimSpace(profileType))
+	switch {
+	case strings.HasPrefix(profileType, "MAC_APP_"):
+		return []asc.BundleIDPlatform{asc.BundleIDPlatformMacOS, asc.BundleIDPlatformUniversal}
+	case strings.HasPrefix(profileType, "IOS_"), strings.HasPrefix(profileType, "TVOS_"), strings.HasPrefix(profileType, "MAC_CATALYST_"):
+		return []asc.BundleIDPlatform{asc.BundleIDPlatformIOS, asc.BundleIDPlatformUniversal}
+	default:
+		return nil
+	}
 }
 
 func findCertificates(ctx context.Context, client *asc.Client, profileType, certType string) (*asc.CertificatesResponse, error) {

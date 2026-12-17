@@ -177,7 +177,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 		unchanged := make([]signingSyncBatchTarget, 0, len(bundleIDs))
 		for _, bundleID := range bundleIDs {
 			requestCtx, cancelRequest := d.Timeout(ctx)
-			bundleIDResponse, err := shared.FindBundleID(requestCtx, client, bundleID)
+			bundleIDResponse, err := shared.FindUniqueBundleID(requestCtx, client, bundleID, "", signingBundleIDPlatforms(options.ProfileType)...)
 			cancelRequest()
 			if err != nil {
 				return partial(fmt.Errorf("resolve bundle ID %s: %w", bundleID, err), targets)
@@ -240,7 +240,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 	}
 	for _, bundleID := range bundleIDs {
 		requestCtx, cancelRequest := d.Timeout(ctx)
-		bundleIDResponse, err := shared.FindBundleID(requestCtx, client, bundleID)
+		bundleIDResponse, err := shared.FindUniqueBundleID(requestCtx, client, bundleID, "", signingBundleIDPlatforms(options.ProfileType)...)
 		if err != nil {
 			cancelRequest()
 			return partial(
