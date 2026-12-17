@@ -100,8 +100,8 @@ type tokenFlight struct {
 	done  chan struct{}
 	token string
 	err   error
-	// abandoned reports that the refresh ended because its initiator's
-	// context did; waiters retry with their own contexts instead.
+	// abandoned reports that the refresh ended because of its initiator's
+	// context or deadline; waiters retry with their own contexts instead.
 	abandoned bool
 }
 
@@ -144,14 +144,14 @@ func (c *Client) bearerToken(ctx context.Context) (string, error) {
 // runTokenFlight refreshes the token and publishes the outcome to the callers
 // that joined flight. Failures are not cached: the next caller starts anew.
 func (c *Client) runTokenFlight(ctx context.Context, flight *tokenFlight) (string, error) {
-	refreshed, err := c.refreshToken(ctx)
+	refreshed, deadlineBound, err := c.refreshToken(ctx)
 
 	c.tokenMu.Lock()
 	if err == nil {
 		c.token = refreshed
 	}
 	flight.token, flight.err = refreshed.accessToken, err
-	flight.abandoned = err != nil && ctx.Err() != nil
+	flight.abandoned = err != nil && (deadlineBound || ctx.Err() != nil)
 	c.tokenFlight = nil
 	c.tokenMu.Unlock()
 	close(flight.done)
@@ -159,20 +159,23 @@ func (c *Client) runTokenFlight(ctx context.Context, flight *tokenFlight) (strin
 	return refreshed.accessToken, err
 }
 
-func (c *Client) refreshToken(ctx context.Context) (tokenCache, error) {
+// refreshToken reports deadlineBound when the refresh failed only because a
+// retry wait could not fit before ctx's deadline.
+func (c *Client) refreshToken(ctx context.Context) (refreshed tokenCache, deadlineBound bool, err error) {
 	privateKey, err := c.privateKey()
 	if err != nil {
-		return tokenCache{}, err
+		return tokenCache{}, false, err
 	}
 
 	retryOptions := asc.ResolveRetryOptions()
-	refreshed, err := asc.WithRetry(ctx, func() (tokenCache, error) {
+	refreshed, err = asc.WithRetry(ctx, func() (tokenCache, error) {
 		return c.exchangeTokenOnce(ctx, privateKey, retryOptions.MaxDelay)
 	}, retryOptions)
 	if err != nil {
-		return tokenCache{}, stripRetryableError(err)
+		_, hasDeadline := ctx.Deadline()
+		return tokenCache{}, hasDeadline && asc.IsRetryDelayExceeded(err), stripRetryableError(err)
 	}
-	return refreshed, nil
+	return refreshed, false, nil
 }
 
 func (c *Client) exchangeTokenOnce(ctx context.Context, privateKey *ecdsa.PrivateKey, maxRetryDelay time.Duration) (tokenCache, error) {
