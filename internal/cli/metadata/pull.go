@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -110,6 +111,9 @@ Examples:
 			}
 			dirRoot, err := rootfs.New(dirValue)
 			if err != nil {
+				if !errors.Is(err, syscall.ENOTDIR) {
+					return shared.ClassifyLocalFileError(fmt.Errorf("--dir %q: %w", dirValue, err), "--dir", "")
+				}
 				return shared.WithDiagnostic(
 					d.InvalidUsageErrorf("--dir must be a directory; %v. Pass a new or existing directory, for example: --dir ./metadata", err),
 					shared.DiagnosticInvalidInput,

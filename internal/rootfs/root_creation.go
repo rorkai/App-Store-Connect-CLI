@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 )
 
 type rootCreation struct {
@@ -32,7 +33,7 @@ func resolveRootSelection(absolute string) (string, string, []string, error) {
 				return "", "", nil, fmt.Errorf("stat existing ancestor %q: %w", candidate, err)
 			}
 			if !resolvedInfo.IsDir() {
-				return "", "", nil, fmt.Errorf("trusted root ancestor %q is not a directory", candidate)
+				return "", "", nil, &os.PathError{Op: "inspect trusted root ancestor", Path: candidate, Err: syscall.ENOTDIR}
 			}
 			suffix := make([]string, len(reversedSuffix))
 			for index := range reversedSuffix {
