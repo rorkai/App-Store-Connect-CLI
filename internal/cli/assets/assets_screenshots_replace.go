@@ -35,9 +35,41 @@ func screenshotReservationRecoveryError(setID, assetID, state string) error {
 	setArg, setOK := screenshotRecoveryIDArgument(setID)
 	assetArg, assetOK := screenshotRecoveryIDArgument(assetID)
 	if !setOK || !assetOK {
-		return fmt.Errorf("screenshot reservation %q in set %q is %s. Inspect the set in App Store Connect and remove the reservation only after confirming it is no longer in use, then preview a fresh replacement", assetID, setID, state)
+		return screenshotReservationConflict(fmt.Errorf("screenshot reservation %q in set %q is %s. Inspect the set in App Store Connect and remove the reservation only after confirming it is no longer in use, then preview a fresh replacement", assetID, setID, state))
 	}
-	return fmt.Errorf("screenshot reservation %q is %s. Inspect the selected set with asc screenshots list --set-id %s --fields fileName,assetDeliveryState --paginate. If this reservation is no longer in use, remove it with asc screenshots delete --id %s --confirm, then run a fresh --replace --dry-run for the same app, localization, and device before using --replace --confirm", assetID, state, setArg, assetArg)
+	return screenshotReservationConflict(fmt.Errorf("screenshot reservation %q is %s. Inspect the selected set with asc screenshots list --set-id %s --fields fileName,assetDeliveryState --paginate. If this reservation is no longer in use, remove it with asc screenshots delete --id %s --confirm, then run a fresh --replace --dry-run for the same app, localization, and device before using --replace --confirm", assetID, state, setArg, assetArg))
+}
+
+const (
+	screenshotSetStateInspect = "asc screenshots list --set-id SET_ID --fields fileName,assetDeliveryState --paginate"
+
+	screenshotReservationRecoveryHint = "A failed or unfinished screenshot reservation blocks the replacement. Inspect the set with `" + screenshotSetStateInspect + "`. If the reservation is no longer in use, delete it with `asc screenshots delete --id SCREENSHOT_ID --confirm`, then preview a fresh replacement with `" + screenshotReplacePreview + "`."
+
+	screenshotReplacementNotReadyHint = "App Store Connect is still processing a screenshot in the set. Wait for it to finish, check it with `" + screenshotSetStateInspect + "`, then preview the replacement again with `" + screenshotReplacePreview + "`."
+
+	screenshotLegacyReceiptHint = "This receipt predates scoped replacements and cannot be resumed. Inspect the set with `" + screenshotSetStateInspect + "`, then preview a fresh replacement with `" + screenshotReplacePreview + "`."
+)
+
+func screenshotReservationConflict(err error) error {
+	return screenshotStateConflict(shared.WithJSONRecoveryHint(err, screenshotReservationRecoveryHint))
+}
+
+// screenshotReplacementConflict classifies a replacement whose set no longer
+// matches what the command read.
+func screenshotReplacementConflict(err error) error {
+	return screenshotStateConflict(shared.WithJSONRecoveryHint(err, "The screenshot set changed since the replacement was planned. "+screenshotCleanupJSONHint(true)))
+}
+
+// screenshotReplacementNotReady classifies a replacement that must wait for
+// App Store Connect to finish processing a screenshot.
+func screenshotReplacementNotReady(err error) error {
+	return screenshotStateNotReady(shared.WithJSONRecoveryHint(err, screenshotReplacementNotReadyHint))
+}
+
+// screenshotLegacyReceiptError classifies a pre-scoped replacement receipt
+// that lacks what a resume needs.
+func screenshotLegacyReceiptError(err error) error {
+	return shared.WithDiagnostic(shared.NewValidationError(shared.WithJSONRecoveryHint(err, screenshotLegacyReceiptHint)), shared.DiagnosticFileInvalidFormat, "--resume")
 }
 
 func screenshotMutationAppID(d *shared.Deps, value, operation string) (string, error) {
@@ -65,7 +97,7 @@ func verifyScreenshotLocalizationApp(ctx context.Context, client *asc.Client, ap
 		return fmt.Errorf("cannot verify screenshot localization: %w", err)
 	}
 	if localization.Data.ID != localizationID || localization.Data.Type != asc.ResourceTypeAppStoreVersionLocalizations {
-		return fmt.Errorf("cannot verify screenshot localization %q", localizationID)
+		return screenshotUnverifiableResponse(fmt.Errorf("cannot verify screenshot localization %q", localizationID))
 	}
 	var relationships struct {
 		AppStoreVersion asc.Relationship `json:"appStoreVersion"`
@@ -75,7 +107,7 @@ func verifyScreenshotLocalizationApp(ctx context.Context, client *asc.Client, ap
 	}
 	version := relationships.AppStoreVersion.Data
 	if version.Type != asc.ResourceTypeAppStoreVersions || strings.TrimSpace(version.ID) == "" {
-		return fmt.Errorf("cannot verify the version owning screenshot localization %q", localizationID)
+		return screenshotUnverifiableResponse(fmt.Errorf("cannot verify the version owning screenshot localization %q", localizationID))
 	}
 	_, err = shared.ResolveOwnedAppStoreVersionByID(ctx, client, appID, version.ID, "")
 	return err
@@ -101,7 +133,7 @@ func replacementInventory[T any](ctx context.Context, cfg screenshotUploadConfig
 		return nil, nil, err
 	}
 	if set.ID != setID {
-		return nil, nil, fmt.Errorf("replacement screenshot set no longer belongs to the selected localization and device")
+		return nil, nil, screenshotStateConflict(errors.New("replacement screenshot set no longer belongs to the selected localization and device"))
 	}
 	return readScreenshotInventory(ctx, cfg.Client, setID, cfg.RequestContext)
 }
@@ -118,18 +150,18 @@ func readScreenshotInventory(ctx context.Context, client *asc.Client, setID stri
 	members := make(map[string]bool, len(response.Data))
 	for _, item := range response.Data {
 		if item.ID == "" || members[item.ID] || item.Type != asc.ResourceTypeAppScreenshots {
-			return nil, nil, fmt.Errorf("cannot verify replacement screenshot membership")
+			return nil, nil, screenshotUnverifiableResponse(errors.New("cannot verify replacement screenshot membership"))
 		}
 		members[item.ID] = true
 	}
 	for _, id := range order {
 		if !members[id] {
-			return response.Data, order, errScreenshotInventoryChanged
+			return response.Data, order, screenshotStateConflict(errScreenshotInventoryChanged)
 		}
 		delete(members, id)
 	}
 	if len(members) != 0 {
-		return response.Data, order, errScreenshotInventoryChanged
+		return response.Data, order, screenshotStateConflict(errScreenshotInventoryChanged)
 	}
 	return response.Data, order, nil
 }
@@ -232,7 +264,7 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 	for _, item := range existing {
 		present[item.ID] = true
 		if previous != nil && !known[item.ID] {
-			return asc.AppScreenshotUploadResult{}, fmt.Errorf("screenshot %s appeared after replacement failed; inspect the set before starting a new replacement", item.ID)
+			return asc.AppScreenshotUploadResult{}, screenshotReplacementConflict(fmt.Errorf("screenshot %s appeared after replacement failed; inspect the set before starting a new replacement", item.ID))
 		}
 		state := ""
 		if item.Attributes.AssetDeliveryState != nil {
@@ -245,7 +277,7 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 			}
 			expected, ok := plan.Checksums[source]
 			if !ok || (owned.Checksum != "" && !strings.EqualFold(owned.Checksum, expected)) {
-				return asc.AppScreenshotUploadResult{}, fmt.Errorf("cannot verify pending screenshot %s against the replacement source", item.ID)
+				return asc.AppScreenshotUploadResult{}, screenshotReplacementConflict(fmt.Errorf("cannot verify pending screenshot %s against the replacement source", item.ID))
 			}
 			if err := validatePendingScreenshotRemoteChecksum(item.ID, item.Attributes.SourceFileChecksum, expected); err != nil {
 				return asc.AppScreenshotUploadResult{}, err
@@ -260,9 +292,9 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 				if !cleanup[item.ID] {
 					continue
 				}
-				return asc.AppScreenshotUploadResult{}, fmt.Errorf("screenshot %s is still processing; wait for it to finish before resuming cleanup", item.ID)
+				return asc.AppScreenshotUploadResult{}, screenshotReplacementNotReady(fmt.Errorf("screenshot %s is still processing; wait for it to finish before resuming cleanup", item.ID))
 			default:
-				return asc.AppScreenshotUploadResult{}, fmt.Errorf("cannot verify pending screenshot %s with state %q", item.ID, state)
+				return asc.AppScreenshotUploadResult{}, screenshotReplacementNotReady(fmt.Errorf("cannot verify pending screenshot %s with state %q", item.ID, state))
 			}
 		}
 		if state == "FAILED" || state == "AWAITING_UPLOAD" {
@@ -274,7 +306,7 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		}
 		checksum, valid := replacementChecksum(item.Attributes.SourceFileChecksum)
 		if !valid || state != "COMPLETE" {
-			return asc.AppScreenshotUploadResult{}, fmt.Errorf("cannot verify screenshot %s: replacement requires COMPLETE assets with source checksums; finish or inspect the existing upload first", item.ID)
+			return asc.AppScreenshotUploadResult{}, screenshotReplacementNotReady(fmt.Errorf("cannot verify screenshot %s: replacement requires COMPLETE assets with source checksums; finish or inspect the existing upload first", item.ID))
 		}
 		item.Attributes.SourceFileChecksum = checksum
 		verified = append(verified, item)
@@ -330,7 +362,7 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 			return asc.AppScreenshotUploadResult{}, err
 		}
 		if len(current) != 0 {
-			return asc.AppScreenshotUploadResult{}, fmt.Errorf("new screenshot set is no longer empty; inspect it before replacing")
+			return asc.AppScreenshotUploadResult{}, screenshotReplacementConflict(errors.New("new screenshot set is no longer empty; inspect it before replacing"))
 		}
 	}
 	uploadCtx, cancel := cfg.UploadContext(withAssetUploadWork(ctx, files))
@@ -376,7 +408,7 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 			return finish(err)
 		}
 		if !sameReplacementInventory(existing, current) || !sameAssetIDOrder(order, currentOrder) {
-			return finish(fmt.Errorf("screenshot set changed before replacement deletion; inspect it before retrying"))
+			return finish(screenshotStateConflict(errors.New("screenshot set changed before replacement deletion; inspect it before retrying")))
 		}
 	}
 	for len(plan.Remove) > 0 {
@@ -410,7 +442,7 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		return finish(err)
 	}
 	if len(current) != len(desired) {
-		return finish(fmt.Errorf("screenshot set changed before replacement ordering"))
+		return finish(screenshotStateConflict(errors.New("screenshot set changed before replacement ordering")))
 	}
 	want := make(map[string]bool, len(desired))
 	for _, id := range desired {
@@ -418,7 +450,7 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 	}
 	for _, id := range current {
 		if !want[id] {
-			return finish(fmt.Errorf("screenshot %s appeared before replacement ordering", id))
+			return finish(screenshotStateConflict(fmt.Errorf("screenshot %s appeared before replacement ordering", id)))
 		}
 	}
 	if !sameAssetIDOrder(current, desired) {
@@ -430,7 +462,7 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 			return finish(err)
 		}
 		if !sameAssetIDOrder(confirmed, desired) {
-			return finish(fmt.Errorf("replacement screenshot order was not confirmed by App Store Connect"))
+			return finish(screenshotStateNotReady(errors.New("replacement screenshot order was not confirmed by App Store Connect")))
 		}
 	}
 	return finish(nil)
@@ -481,7 +513,7 @@ func prepareLegacyScreenshotReplacement(ctx context.Context, d *shared.Deps, cli
 		artifact.DisplayType = asc.CanonicalScreenshotDisplayTypeForAPI(displayType)
 	}
 	if strings.TrimSpace(artifact.VersionLocalizationID) == "" || strings.TrimSpace(artifact.DisplayType) == "" {
-		return fmt.Errorf("cannot verify legacy replacement scope: the artifact needs versionLocalizationId and displayType; inspect the set and start a new scoped replacement")
+		return screenshotLegacyReceiptError(errors.New("cannot verify legacy replacement scope: the artifact needs versionLocalizationId and displayType; inspect the set and start a new scoped replacement"))
 	}
 	cfg := screenshotUploadConfig[asc.AppScreenshotUploadResult]{
 		Deps: d, Client: client, LocalizationID: artifact.VersionLocalizationID,
@@ -506,11 +538,11 @@ func prepareLegacyScreenshotReplacement(ctx context.Context, d *shared.Deps, cli
 	orderOnly := len(artifact.PendingFiles) == 0 && len(artifact.PendingAssets) == 0 && len(artifact.CleanupFailures) == 0
 	for _, item := range current {
 		if !known[item.ID] {
-			return fmt.Errorf("screenshot %s is not recorded in the legacy replacement artifact; inspect the set before starting a new replacement", item.ID)
+			return screenshotReplacementConflict(fmt.Errorf("screenshot %s is not recorded in the legacy replacement artifact; inspect the set before starting a new replacement", item.ID))
 		}
 		if orderOnly {
 			if _, valid := replacementChecksum(item.Attributes.SourceFileChecksum); !valid || item.Attributes.AssetDeliveryState == nil || item.Attributes.AssetDeliveryState.State != "COMPLETE" {
-				return fmt.Errorf("cannot verify screenshot %s for legacy replacement ordering; inspect its state and checksum", item.ID)
+				return screenshotReplacementNotReady(fmt.Errorf("cannot verify screenshot %s for legacy replacement ordering; inspect its state and checksum", item.ID))
 			}
 		}
 	}
@@ -520,17 +552,17 @@ func prepareLegacyScreenshotReplacement(ctx context.Context, d *shared.Deps, cli
 			want[id] = true
 		}
 		if len(want) != len(artifact.OrderedIDs) || len(order) != len(want) {
-			return fmt.Errorf("legacy replacement membership changed; inspect the set before reordering")
+			return screenshotReplacementConflict(errors.New("legacy replacement membership changed; inspect the set before reordering"))
 		}
 		for _, id := range order {
 			if !want[id] {
-				return fmt.Errorf("legacy replacement membership changed; inspect the set before reordering")
+				return screenshotReplacementConflict(errors.New("legacy replacement membership changed; inspect the set before reordering"))
 			}
 		}
 		return nil
 	}
 	if len(artifact.Files) == 0 {
-		return fmt.Errorf("cannot verify legacy replacement source: the artifact has no complete file list; inspect the set and start a new scoped replacement")
+		return screenshotLegacyReceiptError(errors.New("cannot verify legacy replacement source: the artifact has no complete file list; inspect the set and start a new scoped replacement"))
 	}
 	plan := &screenshotReplacement{Checksums: make(map[string]string, len(artifact.Files))}
 	for _, path := range artifact.Files {

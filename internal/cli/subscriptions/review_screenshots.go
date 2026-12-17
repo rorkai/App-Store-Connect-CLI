@@ -315,7 +315,7 @@ func waitForSubscriptionReviewScreenshotDelivery(ctx context.Context, d *shared.
 			if lastState != "" {
 				stateDetail = " after delivery state " + lastState
 			}
-			return nil, shared.MarkUploadDeadline(fmt.Errorf("timed out waiting for screenshot %s delivery%s: %w; the screenshot was uploaded and App Store Connect may still finish processing it; rerun the same command to resume waiting", screenshotID, stateDetail, err))
+			return nil, shared.MediaDeliveryTimeout(shared.MarkUploadDeadline(fmt.Errorf("timed out waiting for screenshot %s delivery%s: %w; the screenshot was uploaded and App Store Connect may still finish processing it; rerun the same command to resume waiting", screenshotID, stateDetail, err)), lastState)
 		}
 		return nil, err
 	}

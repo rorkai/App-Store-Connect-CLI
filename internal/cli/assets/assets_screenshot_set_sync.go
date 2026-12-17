@@ -2,11 +2,13 @@ package assets
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func syncScreenshotSetIncrementally[T any](ctx context.Context, cfg screenshotUploadConfig[T]) (T, error) {
@@ -17,8 +19,14 @@ func syncScreenshotSetIncrementally[T any](ctx context.Context, cfg screenshotUp
 	if cfg.RequestContext == nil {
 		cfg.RequestContext = cfg.Deps.Timeout
 	}
+	syncRecovery := func(err error) error {
+		if cfg.JSONRecovery.Inspect == "" {
+			return err
+		}
+		return screenshotWriteRecovery(err, cfg.JSONRecovery.Inspect)
+	}
 	if len(cfg.Files) > appScreenshotSetMaxScreenshots {
-		return zero, fmt.Errorf("screenshot set limit is %d files", appScreenshotSetMaxScreenshots)
+		return zero, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("screenshot set limit is %d files", appScreenshotSetMaxScreenshots)), shared.DiagnosticInvalidInput, "--path")
 	}
 	root, err := resolveScreenshotUploadRoot(cfg.Deps, cfg.RootPath, cfg.Files)
 	if err != nil {
@@ -41,7 +49,7 @@ func syncScreenshotSetIncrementally[T any](ctx context.Context, cfg screenshotUp
 			return zero, err
 		}
 		if previous, ok := checksumSources[sum.Hash]; ok {
-			return zero, fmt.Errorf("incremental sync requires distinct source checksums: %q and %q", previous, path)
+			return zero, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("incremental sync requires distinct source checksums: %q and %q", previous, path)), shared.DiagnosticInvalidInput, "--path")
 		}
 		checksumSources[sum.Hash] = path
 		checksums[path] = sum.Hash
@@ -64,7 +72,7 @@ func syncScreenshotSetIncrementally[T any](ctx context.Context, cfg screenshotUp
 	for i, item := range existing {
 		checksum, valid := replacementChecksum(item.Attributes.SourceFileChecksum)
 		if !valid || item.Attributes.AssetDeliveryState == nil || item.Attributes.AssetDeliveryState.State != "COMPLETE" {
-			return zero, fmt.Errorf("cannot verify screenshot %s: incremental sync requires COMPLETE assets with source checksums; inspect the set before retrying", item.ID)
+			return zero, syncRecovery(screenshotStateNotReady(fmt.Errorf("cannot verify screenshot %s: incremental sync requires COMPLETE assets with source checksums; inspect the set before retrying", item.ID)))
 		}
 		existing[i].Attributes.SourceFileChecksum = checksum
 	}
@@ -118,7 +126,7 @@ func syncScreenshotSetIncrementally[T any](ctx context.Context, cfg screenshotUp
 			return finish(err)
 		}
 		if len(current) != 0 {
-			return finish(fmt.Errorf("new screenshot set is no longer empty; inspect it before syncing"))
+			return finish(syncRecovery(screenshotStateConflict(errors.New("new screenshot set is no longer empty; inspect it before syncing"))))
 		}
 	}
 	if len(obsolete) > 0 {
@@ -127,7 +135,7 @@ func syncScreenshotSetIncrementally[T any](ctx context.Context, cfg screenshotUp
 			return finish(err)
 		}
 		if !sameReplacementInventory(existing, current) || !sameAssetIDOrder(order, currentOrder) {
-			return finish(fmt.Errorf("screenshot set changed before incremental deletion; preview a fresh sync"))
+			return finish(syncRecovery(screenshotStateConflict(errors.New("screenshot set changed before incremental deletion; preview a fresh sync"))))
 		}
 	}
 	expected := append([]asc.Resource[asc.AppScreenshotAttributes]{}, existing...)
@@ -167,7 +175,7 @@ func syncScreenshotSetIncrementally[T any](ctx context.Context, cfg screenshotUp
 			return finish(err)
 		}
 		if !sameReplacementInventory(expected, current) {
-			return finish(fmt.Errorf("screenshot set changed before incremental deletion; preview a fresh sync"))
+			return finish(syncRecovery(screenshotStateConflict(errors.New("screenshot set changed before incremental deletion; preview a fresh sync"))))
 		}
 	}
 	if err := deleteAssets(obsolete[deleteBeforeUpload:]); err != nil {
@@ -179,7 +187,7 @@ func syncScreenshotSetIncrementally[T any](ctx context.Context, cfg screenshotUp
 		return finish(err)
 	}
 	if !sameReplacementInventory(expected, inventory) {
-		return finish(fmt.Errorf("screenshot set changed before incremental ordering; inspect the set"))
+		return finish(syncRecovery(screenshotStateConflict(errors.New("screenshot set changed before incremental ordering; inspect the set"))))
 	}
 	if !sameAssetIDOrder(current, desired) {
 		if err := SetOrderedAppScreenshots(uploadCtx, cfg.Client, set.ID, desired); err != nil {
@@ -190,7 +198,7 @@ func syncScreenshotSetIncrementally[T any](ctx context.Context, cfg screenshotUp
 			return finish(err)
 		}
 		if !sameAssetIDOrder(confirmed, desired) {
-			return finish(fmt.Errorf("incremental screenshot order was not confirmed by App Store Connect"))
+			return finish(syncRecovery(screenshotStateNotReady(errors.New("incremental screenshot order was not confirmed by App Store Connect"))))
 		}
 	}
 	return finish(nil)

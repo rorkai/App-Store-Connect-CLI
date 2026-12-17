@@ -652,6 +652,18 @@ func screenshotStateConflict(err error) error {
 	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticResourceConflict, "")
 }
 
+// screenshotStateNotReady classifies a screenshot or set state that App Store
+// Connect has not finished reaching.
+func screenshotStateNotReady(err error) error {
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
+}
+
+// screenshotUnverifiableResponse classifies an App Store Connect response that
+// cannot prove the screenshot set's membership or ownership.
+func screenshotUnverifiableResponse(err error) error {
+	return shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, "")
+}
+
 // uploadCommitNotConfirmed classifies a commit that App Store Connect has not
 // confirmed yet.
 func uploadCommitNotConfirmed(err error) error {
@@ -1026,10 +1038,7 @@ func waitForScreenshotSettlement(ctx context.Context, stderr io.Writer, client *
 		if errors.Is(context.Cause(ctx), errAssetUploadDeadline) {
 			err = fmt.Errorf("screenshot upload failed: %w", err)
 		}
-		if lastState != "" {
-			err = shared.WithDiagnostic(err, shared.DiagnosticStateNotReady, "")
-		}
-		return lastRemote, err
+		return lastRemote, shared.MediaDeliveryTimeout(err, lastState)
 	}
 	return lastRemote, err
 }
