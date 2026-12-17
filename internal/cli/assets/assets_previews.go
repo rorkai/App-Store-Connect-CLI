@@ -971,7 +971,7 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 		result.State = state
 	}
 	if len(created.Data.Attributes.UploadOperations) == 0 {
-		return result, asc.WithUploadPhase(asc.UploadPhaseReserve, fmt.Errorf("reserve preview: no upload operations returned for %q", info.Name()))
+		return result, asc.WithUploadPhase(asc.UploadPhaseReserve, shared.WithDiagnostic(fmt.Errorf("reserve preview: no upload operations returned for %q", info.Name()), shared.DiagnosticRequestFailed, ""))
 	}
 
 	if err := client.UploadAssetFromFile(ctx, file, info.Size(), created.Data.Attributes.UploadOperations); err != nil {

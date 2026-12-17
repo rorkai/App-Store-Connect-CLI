@@ -167,7 +167,7 @@ func waitForAssetDeliveryState(ctx context.Context, assetID string, fetch func(c
 	}, asc.PollOptions{})
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return lastState, fmt.Errorf("timed out waiting for asset %s delivery: %w", assetID, err)
+			return lastState, shared.MediaDeliveryTimeout(fmt.Errorf("timed out waiting for asset %s delivery: %w", assetID, err), lastState)
 		}
 		return lastState, err
 	}

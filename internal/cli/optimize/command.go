@@ -79,10 +79,10 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppSelector := d.ResolveAppID(*appID)
 			if resolvedAppSelector == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			if strings.TrimSpace(*version) == "" {
-				return d.UsageError("--version is required")
+				return d.RequiredFlagError("--version", "--version is required")
 			}
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {

@@ -188,7 +188,7 @@ func resolveBuildByNumberSelection(
 
 	appID := d.ResolveAppID(strings.TrimSpace(opts.AppID))
 	if appID == "" {
-		return nil, d.UsageError("--app is required (or set ASC_APP_ID)")
+		return nil, d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 	}
 
 	buildNumber := strings.TrimSpace(opts.BuildNumber)
@@ -253,7 +253,7 @@ func resolveBuildByNumberSelection(
 	}
 
 	var buildsResp *asc.BuildsResponse
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	for page := 1; ; page++ {
 		buildsResp, err = client.GetBuilds(ctx, resolvedAppID, buildOpts...)
 		if err != nil {
@@ -267,11 +267,9 @@ func resolveBuildByNumberSelection(
 		if page >= resolveBuildSelectionMaxPages {
 			return nil, fmt.Errorf("failed to paginate builds: exceeded the %d-page safety limit; narrow the build-number query", resolveBuildSelectionMaxPages)
 		}
-		nextIdentity := asc.PaginationURLIdentity(nextURL)
-		if _, seen := seenNext[nextIdentity]; seen {
+		if nextGuard.Repeats(nextURL) {
 			return nil, fmt.Errorf("failed to paginate builds: %w: %s", asc.ErrRepeatedPaginationURL, nextURL)
 		}
-		seenNext[nextIdentity] = struct{}{}
 		scopedURL, err := client.ValidateNoRedirectReadContinuationQuery(ctx, nextURL, "/v1/builds", expectedQuery)
 		if err != nil {
 			return nil, err
@@ -304,7 +302,7 @@ func resolveBuildByNumberSelectionSince(
 	threshold := since.UTC()
 	var selected *asc.Resource[asc.BuildAttributes]
 	pageOpts := append([]asc.BuildsOption{}, buildOpts...)
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 
 	for page := 1; ; page++ {
 		if page > resolveBuildSelectionMaxPages {
@@ -321,11 +319,9 @@ func resolveBuildByNumberSelectionSince(
 
 		nextURL := strings.TrimSpace(buildsResp.Links.Next)
 		if nextURL != "" {
-			nextIdentity := asc.PaginationURLIdentity(nextURL)
-			if _, seen := seenNext[nextIdentity]; seen {
+			if nextGuard.Repeats(nextURL) {
 				return nil, fmt.Errorf("failed to paginate builds: %w: %s", asc.ErrRepeatedPaginationURL, nextURL)
 			}
-			seenNext[nextIdentity] = struct{}{}
 			pageOpts = []asc.BuildsOption{asc.NextURL[asc.BuildsOption](nextURL)}
 		}
 

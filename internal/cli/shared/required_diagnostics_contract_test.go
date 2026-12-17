@@ -7,8 +7,10 @@ import (
 	"go/token"
 	"io/fs"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -79,5 +81,92 @@ func isMissingRequiredUsageErrorCall(function ast.Expr) bool {
 		return expression.Sel.Name == "MissingRequiredUsageError"
 	default:
 		return false
+	}
+}
+
+// TestRequiredFlagErrorsAreTypedWhereCreated fails when a missing-flag error is
+// written by hand ("--x is required") instead of with RequiredFlag,
+// RequiredFlagError or MissingFlagError, which keep the flag for the JSON
+// error type. Only helpers whose "%s" label is never a flag may write it.
+func TestRequiredFlagErrorsAreTypedWhereCreated(t *testing.T) {
+	t.Parallel()
+
+	allowed := map[string]string{
+		"appleads/client.go:expandPath":                                              "label is a URL path parameter",
+		"asc/client_linkages_generic.go:getTypedResourceLinkages":                    "label is a resource ID argument",
+		"asc/client_retention_messages.go:requireRetentionMessageID":                 "label is a resource ID argument",
+		"cli/ads/endpoints.go:requireNonEmptyJSONString":                             "label is a JSON body field",
+		"cli/distribute/device_observation.go:validateDeviceObservationText":         "label is a device result field",
+		"cli/distribute/orchestration_state.go:validatePersistedDistributionPlan":    "label is a saved state field",
+		"cli/distribute/orchestration_state.go:validatePersistedDistributionReceipt": "label is a saved state field",
+		"cli/metadata/foundation.go:validatePathSegment":                             "label is a path segment name",
+		"cli/signing/signing_resign_pipeline.go:validateSigningResignOptions":        "label is an option description",
+		"cli/signing/signing_run.go:normalizeSigningRunExpectedSHA256":               "label is an option description",
+		"storekit/server_api.go:pathWithID":                                          "label is a URL path parameter",
+		"xcode/install.go:validateInstallText":                                       "label is a device result field; --device-id is checked first",
+	}
+	message := regexp.MustCompile(`^(?:[a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*)*: )?(?:--[a-z0-9][a-z0-9-]*|%s) is required(?: \(.*\))?$`)
+	constructors := map[string]bool{
+		"Errorf": true, "New": true, "Sprintf": true,
+		"UsageError": true, "UsageErrorf": true, "UsageErrorCtx": true, "UsageErrorfCtx": true,
+		"InvalidInputError": true, "InvalidInputErrorf": true, "usageErrorTo": true, "usageErrorfTo": true,
+	}
+
+	_, currentFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("locate required diagnostics contract test")
+	}
+	internalDir := filepath.Dir(filepath.Dir(filepath.Dir(currentFile)))
+	fset := token.NewFileSet()
+	var handWritten []string
+	err := filepath.WalkDir(internalDir, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		file, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			return fmt.Errorf("parse %s: %w", path, err)
+		}
+		relative, err := filepath.Rel(internalDir, path)
+		if err != nil {
+			return err
+		}
+		relative = filepath.ToSlash(relative)
+		for _, declaration := range file.Decls {
+			function := "(package)"
+			if decl, ok := declaration.(*ast.FuncDecl); ok {
+				function = decl.Name.Name
+			}
+			ast.Inspect(declaration, func(node ast.Node) bool {
+				call, ok := node.(*ast.CallExpr)
+				if !ok || len(call.Args) == 0 || !constructors[calledName(call.Fun)] {
+					return true
+				}
+				literal, ok := call.Args[0].(*ast.BasicLit)
+				if !ok || literal.Kind != token.STRING {
+					return true
+				}
+				text, err := strconv.Unquote(literal.Value)
+				if err != nil || !message.MatchString(text) {
+					return true
+				}
+				if _, ok := allowed[relative+":"+function]; ok {
+					return true
+				}
+				handWritten = append(handWritten, fmt.Sprintf("%s:%d (%s)", relative, fset.Position(call.Pos()).Line, function))
+				return true
+			})
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("scan required-flag errors: %v", err)
+	}
+	if len(handWritten) > 0 {
+		sort.Strings(handWritten)
+		t.Fatalf("found %d hand-written required-flag errors; use RequiredFlag, RequiredFlagError, or MissingFlagError:\n%s", len(handWritten), strings.Join(handWritten, "\n"))
 	}
 }

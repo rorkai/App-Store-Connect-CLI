@@ -344,7 +344,7 @@ Examples:
 				return fmt.Errorf("webhooks deliveries: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.WebhookDeliveriesOption{
@@ -426,7 +426,7 @@ Examples:
 				return fmt.Errorf("webhooks deliveries links: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.LinkagesOption{
@@ -435,9 +435,6 @@ Examples:
 			}
 
 			if *paginate {
-				if trimmedID == "" {
-					return d.RequiredFlag("--webhook-id")
-				}
 				paginateOpts := append(opts, asc.Limit[asc.LinkagesOption](webhooksMaxLimit))
 				firstPage, err := client.GetWebhookDeliveriesRelationships(requestCtx, trimmedID, paginateOpts...)
 				if err != nil {

@@ -3,28 +3,52 @@ package shared
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
-// ErrUploadDeadline marks an error caused by the deadline that
-// ASC_UPLOAD_TIMEOUT controls, so the error hint names that setting even when
-// the message itself does not mention an upload.
-var ErrUploadDeadline = errors.New("upload deadline reached")
+// ErrDownloadDeadline marks an error caused by the download deadline that
+// ASC_UPLOAD_TIMEOUT controls, so the error hint names that setting.
+var ErrDownloadDeadline = errors.New("download deadline reached")
 
-type uploadDeadlineError struct{ error }
+// ErrTimeoutFlagDeadline marks an error caused by the deadline a command's own
+// --timeout flag sets. Its message already names the flag, so no environment
+// timeout hint applies.
+var ErrTimeoutFlagDeadline = errors.New("--timeout deadline reached")
 
-func (e uploadDeadlineError) Unwrap() []error { return []error{e.error, ErrUploadDeadline} }
+type deadlineMarkError struct {
+	error
+	marker error
+}
 
-// MarkUploadDeadline marks a deadline error as an upload deadline. Callers use
-// it only after checking that their upload context, not a request context,
-// expired. Other errors are returned unchanged.
-func MarkUploadDeadline(err error) error {
+func (e deadlineMarkError) Unwrap() []error { return []error{e.error, e.marker} }
+
+func markDeadline(err, marker error) error {
 	if err == nil || !errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
-	return uploadDeadlineError{err}
+	return deadlineMarkError{error: err, marker: marker}
+}
+
+// MarkDownloadDeadline marks a deadline error as a download deadline. Other
+// errors are returned unchanged.
+func MarkDownloadDeadline(err error) error { return markDeadline(err, ErrDownloadDeadline) }
+
+// MarkTimeoutFlagDeadline marks a deadline error as the one a command's
+// --timeout flag set. Other errors are returned unchanged.
+func MarkTimeoutFlagDeadline(err error) error { return markDeadline(err, ErrTimeoutFlagDeadline) }
+
+// MediaDeliveryTimeout classifies a media delivery wait that ran out of time
+// after App Store Connect reported a delivery state as state_not_ready: the
+// asset exists and is still processing. Other errors, and a timeout before any
+// state was read, are returned unchanged.
+func MediaDeliveryTimeout(err error, lastState string) error {
+	if err == nil || strings.TrimSpace(lastState) == "" || !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return WithDiagnostic(err, DiagnosticStateNotReady, "")
 }
 
 // TimeoutSetting names a timeout a user sets in the environment or the config

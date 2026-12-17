@@ -873,7 +873,7 @@ func listSigningBundleIDs(ctx context.Context, client *asc.Client, identifier st
 	var exact *asc.Resource[asc.BundleIDAttributes]
 	var extensions []asc.Resource[asc.BundleIDAttributes]
 	seen := make(map[string]struct{})
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	next := ""
 	page := 1
 	for {
@@ -906,10 +906,9 @@ func listSigningBundleIDs(ctx context.Context, client *asc.Client, identifier st
 		if strings.TrimSpace(resp.Links.Next) == "" {
 			break
 		}
-		if _, repeated := seenNext[resp.Links.Next]; repeated {
-			return nil, fmt.Errorf("list bundle IDs page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		if err := nextGuard.Check(page+1, resp.Links.Next); err != nil {
+			return nil, fmt.Errorf("list bundle IDs %w", err)
 		}
-		seenNext[resp.Links.Next] = struct{}{}
 		page++
 		next = resp.Links.Next
 	}
@@ -935,7 +934,7 @@ func findCertificates(ctx context.Context, client *asc.Client, profileType, cert
 		next  string
 	)
 	page := 1
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	for {
 		resp, err := client.GetCertificates(
 			ctx,
@@ -951,10 +950,9 @@ func findCertificates(ctx context.Context, client *asc.Client, profileType, cert
 		if strings.TrimSpace(resp.Links.Next) == "" {
 			break
 		}
-		if _, ok := seenNext[resp.Links.Next]; ok {
-			return nil, fmt.Errorf("page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		if err := nextGuard.Check(page+1, resp.Links.Next); err != nil {
+			return nil, err
 		}
-		seenNext[resp.Links.Next] = struct{}{}
 		page++
 		next = resp.Links.Next
 	}
@@ -1495,7 +1493,7 @@ func findStaleSigningProfiles(ctx context.Context, client *asc.Client, bundleIDR
 	stale := []asc.SigningStaleProfile{}
 	next := ""
 	page := 1
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	now := clock()
 	for {
 		profiles, err := client.GetBundleIDProfiles(ctx, bundleIDResourceID, asc.Limit[asc.BundleIDProfilesOption](200), asc.NextURL[asc.BundleIDProfilesOption](next))
@@ -1516,10 +1514,9 @@ func findStaleSigningProfiles(ctx context.Context, client *asc.Client, bundleIDR
 		if strings.TrimSpace(profiles.Links.Next) == "" {
 			return stale, nil
 		}
-		if _, ok := seenNext[profiles.Links.Next]; ok {
-			return nil, fmt.Errorf("page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		if err := nextGuard.Check(page+1, profiles.Links.Next); err != nil {
+			return nil, err
 		}
-		seenNext[profiles.Links.Next] = struct{}{}
 		page++
 		next = profiles.Links.Next
 	}
@@ -1548,7 +1545,7 @@ func findActiveProfiles(ctx context.Context, client *asc.Client, bundleIDResourc
 	var matches []asc.Resource[asc.ProfileAttributes]
 	next := ""
 	page := 1
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	for {
 		profiles, err := client.GetBundleIDProfiles(
 			ctx,
@@ -1583,10 +1580,9 @@ func findActiveProfiles(ctx context.Context, client *asc.Client, bundleIDResourc
 			})
 			return matches, nil
 		}
-		if _, ok := seenNext[profiles.Links.Next]; ok {
-			return nil, fmt.Errorf("page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		if err := nextGuard.Check(page+1, profiles.Links.Next); err != nil {
+			return nil, err
 		}
-		seenNext[profiles.Links.Next] = struct{}{}
 		page++
 		next = profiles.Links.Next
 	}
@@ -1599,7 +1595,7 @@ func findProfileCertificates(ctx context.Context, client *asc.Client, profileID,
 		next  string
 	)
 	page := 1
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	for {
 		response, err := client.GetProfileCertificates(
 			ctx,
@@ -1615,10 +1611,9 @@ func findProfileCertificates(ctx context.Context, client *asc.Client, profileID,
 		if strings.TrimSpace(response.Links.Next) == "" {
 			break
 		}
-		if _, ok := seenNext[response.Links.Next]; ok {
-			return nil, fmt.Errorf("page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		if err := nextGuard.Check(page+1, response.Links.Next); err != nil {
+			return nil, err
 		}
-		seenNext[response.Links.Next] = struct{}{}
 		page++
 		next = response.Links.Next
 	}

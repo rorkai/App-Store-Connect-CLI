@@ -1,7 +1,6 @@
 package shared
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -24,7 +23,7 @@ var bundleIDPlatformValues = map[string]asc.BundleIDPlatform{
 func NormalizePlatform(flagName, value string) (asc.Platform, error) {
 	normalized := asc.NormalizePlatformName(value)
 	if normalized == "" {
-		return "", fmt.Errorf("%s is required", flagName)
+		return "", &MissingFlagError{Flag: flagName}
 	}
 	platform, ok := platformValues[normalized]
 	if !ok {
@@ -43,7 +42,7 @@ func PlatformList() []string {
 func NormalizeBundleIDPlatform(flagName, value string) (asc.BundleIDPlatform, error) {
 	normalized := strings.ToUpper(strings.TrimSpace(value))
 	if normalized == "" {
-		return "", fmt.Errorf("%s is required", flagName)
+		return "", &MissingFlagError{Flag: flagName}
 	}
 	platform, ok := bundleIDPlatformValues[normalized]
 	if !ok {

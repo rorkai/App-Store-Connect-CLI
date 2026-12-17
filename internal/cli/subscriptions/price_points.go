@@ -99,7 +99,7 @@ Examples:
 
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" && strings.TrimSpace(*next) == "" {
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 
 			if *stream && !*paginate {
@@ -423,7 +423,7 @@ Examples:
 
 		id := strings.TrimSpace(*pricePointID)
 		if id == "" && strings.TrimSpace(*next) == "" {
-			return d.UsageError("--price-point-id is required")
+			return d.RequiredFlagError("--price-point-id", "--price-point-id is required")
 		}
 
 		territories, err := normalizeOptionalTerritoryFilter(fs, *territory)
@@ -480,7 +480,7 @@ Examples:
 			return fmt.Errorf("%s: %w", errorPrefix, err)
 		}
 
-		requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+		requestCtx, cancel := d.Timeout(ctx)
 		defer cancel()
 
 		fetchPage := func(pageCtx context.Context, nextURL string, pageLimit int) (asc.PaginatedResponse, error) {

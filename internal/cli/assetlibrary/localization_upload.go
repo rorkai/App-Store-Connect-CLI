@@ -128,7 +128,7 @@ func uploadLibraryFiles(ctx context.Context, client *asc.Client, libraryID strin
 			item.State, item.Error = "upload-failed", err.Error()
 			failure := fmt.Errorf("upload %s: %w (%d of %d file(s) uploaded, 0 placed; the localization is unchanged, and the receipt lists uploaded assets)", item.FileName, err, i, len(files))
 			var hint shared.JSONHint = "No placements were created. Inspect existing assets using the IDs in the receipt. Reuse verified assets and perform only missing uploads, then create the intended placements."
-			if errors.Is(err, shared.ErrUploadDeadline) {
+			if errors.Is(err, asc.ErrUploadDeadline) {
 				hint += " For a slow upload, allow more time with ASC_UPLOAD_TIMEOUT=45m after verifying its current state."
 			}
 			return shared.WithJSONRecoveryHint(failure, hint)

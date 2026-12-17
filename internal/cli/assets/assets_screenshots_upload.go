@@ -654,6 +654,18 @@ func screenshotStateConflict(err error) error {
 	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticResourceConflict, "")
 }
 
+// screenshotStateNotReady classifies a screenshot or set state that App Store
+// Connect has not finished reaching.
+func screenshotStateNotReady(err error) error {
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
+}
+
+// screenshotUnverifiableResponse classifies an App Store Connect response that
+// cannot prove the screenshot set's membership or ownership.
+func screenshotUnverifiableResponse(err error) error {
+	return shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, "")
+}
+
 // uploadCommitNotConfirmed classifies a commit that App Store Connect has not
 // confirmed yet.
 func uploadCommitNotConfirmed(err error) error {
@@ -852,12 +864,14 @@ func uploadScreenshotAssetFromFile(ctx context.Context, stderr io.Writer, client
 		State:    "AWAITING_UPLOAD",
 	}
 	if len(created.Data.Attributes.UploadOperations) == 0 {
-		return asc.AssetUploadResultItem{}, pending, asc.WithUploadPhase(asc.UploadPhaseReserve, fmt.Errorf("no upload operations returned for %q", info.Name()))
+		err := asc.WithUploadPhase(asc.UploadPhaseReserve, shared.WithDiagnostic(fmt.Errorf("no upload operations returned for %q", info.Name()), shared.DiagnosticRequestFailed, ""))
+		return discardScreenshotReservation(ctx, stderr, client, pending, err)
 	}
 
 	if err := client.UploadAssetFromFile(ctx, file, info.Size(), created.Data.Attributes.UploadOperations); err != nil {
-		return asc.AssetUploadResultItem{}, pending, asc.WithUploadPhase(asc.UploadPhaseTransfer, err)
+		return discardScreenshotReservation(ctx, stderr, client, pending, asc.WithUploadPhase(asc.UploadPhaseTransfer, err))
 	}
+	// A commit's outcome can be unknown, so the reservation is kept from here on.
 	pending.State = "UPLOADED"
 
 	state, err := commitAndWaitForScreenshotDelivery(ctx, stderr, client, pending)
@@ -874,6 +888,25 @@ func uploadScreenshotAssetFromFile(ctx context.Context, stderr io.Writer, client
 		AssetID:  created.Data.ID,
 		State:    state,
 	}, screenshotPendingAsset{}, nil
+}
+
+// discardScreenshotReservation deletes a reservation this upload created and
+// never committed, so the file stays resumable with nothing left behind. When
+// the delete fails, the reservation stays pending for the cleanup hint.
+func discardScreenshotReservation(ctx context.Context, stderr io.Writer, client *asc.Client, pending screenshotPendingAsset, cause error) (asc.AssetUploadResultItem, screenshotPendingAsset, error) {
+	deleteCtx, cancel := shared.ContextWithTimeout(context.WithoutCancel(shared.ContextWithoutTimeout(ctx)))
+	defer cancel()
+	if err := client.DeleteAppScreenshot(deleteCtx, pending.AssetID); err != nil && !asc.IsNotFound(err) {
+		deleteCommand := "asc screenshots delete --id SCREENSHOT_ID --confirm"
+		if quoted, ok := shared.ShellQuote(pending.AssetID); ok {
+			deleteCommand = "asc screenshots delete --id " + quoted + " --confirm"
+		}
+		return asc.AssetUploadResultItem{}, pending, fmt.Errorf("%w; deleting the reserved screenshot also failed, delete it with `%s`: %w", cause, deleteCommand, err)
+	}
+	if stderr != nil {
+		fmt.Fprintf(stderr, "Deleted reserved screenshot %s\n", asc.SanitizeTerminalText(pending.AssetID))
+	}
+	return asc.AssetUploadResultItem{}, screenshotPendingAsset{}, cause
 }
 
 func validateOpenedScreenshotFileFormat(filePath string, file *os.File) error {
@@ -1026,12 +1059,9 @@ func waitForScreenshotSettlement(ctx context.Context, stderr io.Writer, client *
 	if errors.Is(err, context.DeadlineExceeded) {
 		err = fmt.Errorf("timed out waiting for screenshot %s checksum settlement%s: %w", assetID, stateDetail, err)
 		if errors.Is(context.Cause(ctx), errAssetUploadDeadline) {
-			err = fmt.Errorf("screenshot upload failed: %w", err)
+			err = asc.MarkUploadDeadline(fmt.Errorf("screenshot upload failed: %w", err))
 		}
-		if lastState != "" {
-			err = shared.WithDiagnostic(err, shared.DiagnosticStateNotReady, "")
-		}
-		return lastRemote, err
+		return lastRemote, shared.MediaDeliveryTimeout(err, lastState)
 	}
 	return lastRemote, err
 }

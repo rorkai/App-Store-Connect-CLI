@@ -99,7 +99,7 @@ Examples:
 				return fmt.Errorf("pre-release-versions builds list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.PreReleaseVersionBuildsOption{
@@ -108,9 +108,6 @@ Examples:
 			}
 
 			if *paginate {
-				if idValue == "" {
-					return d.RequiredFlag("--id")
-				}
 				paginateOpts := append(opts, asc.Limit[asc.PreReleaseVersionBuildsOption](200))
 				firstPage, err := client.GetPreReleaseVersionBuilds(requestCtx, idValue, paginateOpts...)
 				if err != nil {

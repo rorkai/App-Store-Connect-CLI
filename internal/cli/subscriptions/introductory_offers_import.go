@@ -82,7 +82,7 @@ Examples:
 				duration, err := normalizeSubscriptionOfferDuration(*offerDuration)
 				if err != nil {
 					fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-					return flag.ErrHelp
+					return shared.HelpErrorFor(err)
 				}
 				normalizedOfferDuration = string(duration)
 			}
@@ -91,7 +91,7 @@ Examples:
 				mode, err := normalizeSubscriptionOfferMode(*offerMode)
 				if err != nil {
 					fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-					return flag.ErrHelp
+					return shared.HelpErrorFor(err)
 				}
 				normalizedOfferMode = string(mode)
 			}

@@ -135,7 +135,7 @@ Examples:
 				return fmt.Errorf("%s: %w", errorPrefix, err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if *paginate {
@@ -512,7 +512,7 @@ Examples:
 func normalizeReviewSubmissionItemType(value string) (asc.ReviewSubmissionItemType, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("--item-type is required")
+		return "", &shared.MissingFlagError{Flag: "--item-type"}
 	}
 	if guidance, ok := removedReviewSubmissionItemTypeGuidance(trimmed); ok {
 		return "", errors.New(guidance)

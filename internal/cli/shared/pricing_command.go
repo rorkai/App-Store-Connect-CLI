@@ -249,7 +249,7 @@ func pricingDefaultStartDate(now time.Time) string {
 func normalizePricingStartDate(value string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("--start-date is required")
+		return "", &MissingFlagError{Flag: "--start-date"}
 	}
 	return parsePricingDate("--start-date", trimmed)
 }

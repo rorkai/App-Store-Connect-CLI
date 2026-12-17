@@ -2,7 +2,6 @@ package pricing
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -619,34 +618,15 @@ func decodeAppPriceResourceID(resourceID string) (string, string, bool) {
 }
 
 func decodeAppPriceResourceMetadata(resourceID string) (appPriceResourceMetadata, bool) {
-	resourceID = strings.TrimSpace(resourceID)
-	if resourceID == "" {
+	decoded, ok := shared.DecodePriceID(resourceID)
+	if !ok {
 		return appPriceResourceMetadata{}, false
 	}
-
-	decoded, err := base64.RawURLEncoding.DecodeString(resourceID)
-	if err != nil {
-		decoded, err = base64.URLEncoding.DecodeString(resourceID)
-		if err != nil {
-			return appPriceResourceMetadata{}, false
-		}
-	}
-
-	var payload struct {
-		TerritoryID      string  `json:"t"`
-		PricePointID     string  `json:"p"`
-		StartDateSeconds float64 `json:"sd"`
-		EndDateSeconds   float64 `json:"ed"`
-	}
-	if err := json.Unmarshal(decoded, &payload); err != nil {
-		return appPriceResourceMetadata{}, false
-	}
-
 	return appPriceResourceMetadata{
-		TerritoryID:  strings.ToUpper(strings.TrimSpace(payload.TerritoryID)),
-		PricePointID: strings.TrimSpace(payload.PricePointID),
-		StartDate:    scheduleDateFromUnixSeconds(payload.StartDateSeconds),
-		EndDate:      scheduleDateFromUnixSeconds(payload.EndDateSeconds),
+		TerritoryID:  decoded.TerritoryID,
+		PricePointID: decoded.PricePointID,
+		StartDate:    scheduleDateFromUnixSeconds(decoded.StartDateSeconds),
+		EndDate:      scheduleDateFromUnixSeconds(decoded.EndDateSeconds),
 	}, true
 }
 

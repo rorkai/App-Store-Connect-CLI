@@ -51,7 +51,7 @@ func resolveAppID(ctx context.Context, d *shared.Deps, client *asc.Client, appFl
 	if appID := d.ResolveAppID(""); appID != "" {
 		return appID, nil
 	}
-	return "", fmt.Errorf("--app is required (or set ASC_APP_ID or provide Deliverfile app_identifier)")
+	return "", &shared.MissingFlagError{Flag: "--app", Message: "--app is required (or set ASC_APP_ID or provide Deliverfile app_identifier)"}
 }
 
 func resolveVersionID(ctx context.Context, client *asc.Client, versionFlag string, appID string, config DeliverfileConfig) (string, error) {
@@ -59,7 +59,7 @@ func resolveVersionID(ctx context.Context, client *asc.Client, versionFlag strin
 		return strings.TrimSpace(versionFlag), nil
 	}
 	if strings.TrimSpace(config.AppVersion) == "" || strings.TrimSpace(config.Platform) == "" {
-		return "", fmt.Errorf("--version-id is required (or set Deliverfile app_version and platform)")
+		return "", &shared.MissingFlagError{Flag: "--version-id", Message: "--version-id is required (or set Deliverfile app_version and platform)"}
 	}
 	if client == nil {
 		return "", fmt.Errorf("deliverfile app_version requires API access to resolve version ID")

@@ -997,6 +997,25 @@ func TestGetBundleIDs_SplitIdentifierFilterRejectsRepeatedNextURL(t *testing.T) 
 	}
 }
 
+func TestPaginateBundleIDsRejectsRepeatedNextURL(t *testing.T) {
+	// The second page repeats the first page's next link as a relative URL.
+	firstPage := &BundleIDsResponse{Links: Links{Next: "https://api.appstoreconnect.apple.com/v1/bundleIds?cursor=AQ"}}
+	fetches := 0
+	_, err := PaginateBundleIDs(context.Background(), firstPage, func(context.Context, string) (*BundleIDsResponse, error) {
+		fetches++
+		if fetches > 5 {
+			return nil, fmt.Errorf("pagination did not stop after %d fetches", fetches-1)
+		}
+		return &BundleIDsResponse{Links: Links{Next: "/v1/bundleIds?cursor=AQ"}}, nil
+	})
+	if !errors.Is(err, ErrRepeatedPaginationURL) {
+		t.Fatalf("expected ErrRepeatedPaginationURL, got %v", err)
+	}
+	if fetches != 1 {
+		t.Fatalf("expected the repeated link to stop after one fetch, got %d", fetches)
+	}
+}
+
 func TestGetBundleIDs_SortsAfterSplitIdentifierFilter(t *testing.T) {
 	identifiers := make([]string, 0, 250)
 	for i := 0; i < 250; i++ {

@@ -52,7 +52,7 @@ func resolveEnvironment(flagValue *string) (storekitapi.Environment, error) {
 		value = strings.TrimSpace(os.Getenv("ASC_STOREKIT_ENVIRONMENT"))
 	}
 	if value == "" {
-		return "", fmt.Errorf("--environment is required (or set ASC_STOREKIT_ENVIRONMENT)")
+		return "", &shared.MissingFlagError{Flag: "--environment", Message: "--environment is required (or set ASC_STOREKIT_ENVIRONMENT)"}
 	}
 	return storekitapi.ParseEnvironment(value)
 }
@@ -78,7 +78,7 @@ func resolveCredentialsWithSource(flags commonFlags) (storekitapi.Credentials, s
 		}
 		credentials.BundleID = resolveBundleID(flags.BundleID, credentials.BundleID)
 		if credentials.BundleID == "" {
-			return storekitapi.Credentials{}, "", fmt.Errorf("--bundle-id is required (or set ASC_STOREKIT_BUNDLE_ID or store it in the StoreKit profile)")
+			return storekitapi.Credentials{}, "", &shared.MissingFlagError{Flag: "--bundle-id", Message: "--bundle-id is required (or set ASC_STOREKIT_BUNDLE_ID or store it in the StoreKit profile)"}
 		}
 		return credentials, profileSource, nil
 	}
@@ -89,7 +89,7 @@ func resolveCredentialsWithSource(flags commonFlags) (storekitapi.Credentials, s
 	if environmentSet {
 		environmentCredentials.BundleID = resolveBundleID(flags.BundleID, environmentCredentials.BundleID)
 		if environmentCredentials.BundleID == "" {
-			return storekitapi.Credentials{}, "", fmt.Errorf("--bundle-id is required (or set ASC_STOREKIT_BUNDLE_ID)")
+			return storekitapi.Credentials{}, "", &shared.MissingFlagError{Flag: "--bundle-id", Message: "--bundle-id is required (or set ASC_STOREKIT_BUNDLE_ID)"}
 		}
 		return environmentCredentials, "ASC_STOREKIT_* environment credentials", nil
 	}
@@ -102,7 +102,7 @@ func resolveCredentialsWithSource(flags commonFlags) (storekitapi.Credentials, s
 	}
 	credentials.BundleID = resolveBundleID(flags.BundleID, credentials.BundleID)
 	if credentials.BundleID == "" {
-		return storekitapi.Credentials{}, "", fmt.Errorf("--bundle-id is required (or set ASC_STOREKIT_BUNDLE_ID or store it in the StoreKit profile)")
+		return storekitapi.Credentials{}, "", &shared.MissingFlagError{Flag: "--bundle-id", Message: "--bundle-id is required (or set ASC_STOREKIT_BUNDLE_ID or store it in the StoreKit profile)"}
 	}
 	return credentials, source, nil
 }

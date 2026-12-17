@@ -612,7 +612,7 @@ func fetchAlreadyAttachedBackgroundAssetVersions(ctx context.Context, d *shared.
 		return nil, fmt.Errorf("list submission items: %w", err)
 	}
 	page := first
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	for pageNumber := 1; ; pageNumber++ {
 		for _, item := range page.Data {
 			if item.Relationships == nil || item.Relationships.BackgroundAssetVersion == nil {
@@ -639,10 +639,9 @@ func fetchAlreadyAttachedBackgroundAssetVersions(ctx context.Context, d *shared.
 		if pageNumber >= backgroundAssetsReviewSubmissionItemsMaxPages {
 			return nil, fmt.Errorf("paginate submission items: page %d exceeds the maximum of %d pages", pageNumber+1, backgroundAssetsReviewSubmissionItemsMaxPages)
 		}
-		if _, exists := seenNext[nextURL]; exists {
-			return nil, fmt.Errorf("paginate submission items: page %d: %w", pageNumber+1, asc.ErrRepeatedPaginationURL)
+		if err := nextGuard.Check(pageNumber+1, nextURL); err != nil {
+			return nil, fmt.Errorf("paginate submission items: %w", err)
 		}
-		seenNext[nextURL] = struct{}{}
 		pageCtx, pageCancel := backgroundAssetSubmitRequestContext(ctx, d)
 		page, err = client.GetReviewSubmissionItemsStrict(pageCtx, submissionID, asc.NextURL[asc.ReviewSubmissionItemsOption](nextURL), asc.WithReviewSubmissionItemsInclude([]string{"backgroundAssetVersion"}))
 		pageCancel()

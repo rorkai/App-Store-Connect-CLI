@@ -161,13 +161,6 @@ func (processStdout) Write(p []byte) (int, error) { return os.Stdout.Write(p) }
 
 func (processStderr) Write(p []byte) (int, error) { return os.Stderr.Write(p) }
 
-func (d *Deps) ReadSequenceTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
-	if d.ResolveTimeout == nil || d.ResolveTimeout(RequestTimeoutSetting, 0) > 0 {
-		return d.Timeout(ctx)
-	}
-	return context.WithCancel(asc.WithReadRequestTimeout(ctx, d.Timeout))
-}
-
 // DownloadTimeout bounds a streamed download, including the body copy. Client
 // and request timeouts also cover that copy, so the short request budget aborts
 // a large report mid-transfer. Downloads use d's upload budget.
@@ -312,6 +305,12 @@ func (d *Deps) InvalidInputErrorf(format string, args ...any) error {
 // RequiredFlag is RequiredFlag with the "Error:" line written to d's stderr.
 func (d *Deps) RequiredFlag(name string) error {
 	return requiredFlagTo(d.IO.ErrOut, name)
+}
+
+// RequiredFlagError is RequiredFlagError with the "Error:" line written to d's
+// stderr.
+func (d *Deps) RequiredFlagError(name, message string) error {
+	return requiredFlagErrorTo(d.IO.ErrOut, name, message)
 }
 
 // UpdateFlagRequired reports an update command run without any of its update

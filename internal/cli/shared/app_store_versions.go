@@ -43,7 +43,7 @@ var appStoreVersionStates = map[string]struct{}{
 func NormalizeAppStoreVersionPlatform(value string) (string, error) {
 	normalized := asc.NormalizePlatformName(value)
 	if normalized == "" {
-		return "", fmt.Errorf("--platform is required")
+		return "", &MissingFlagError{Flag: "--platform"}
 	}
 	if _, ok := appStoreVersionPlatforms[normalized]; !ok {
 		return "", &InvalidFlagValueError{Flag: "--platform", Allowed: appStoreVersionPlatformList()}

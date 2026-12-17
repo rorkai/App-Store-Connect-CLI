@@ -150,10 +150,10 @@ No product or group is deleted.`,
 			}
 			appID := d.ResolveAppID(*app)
 			if appID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			if strings.TrimSpace(*file) == "" {
-				return d.UsageError("--file is required")
+				return d.RequiredFlagError("--file", "--file is required")
 			}
 			useSavedPlan := false
 			fs.Visit(func(f *flag.Flag) {

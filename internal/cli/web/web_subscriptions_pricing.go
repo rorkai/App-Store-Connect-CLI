@@ -119,7 +119,7 @@ resolution but does not mutate App Store Connect.
 			scheduledDate := strings.TrimSpace(*startDate)
 			switch {
 			case id == "":
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			case len(territoryID) != 3:
 				return d.UsageError("--territory must be a three-letter territory ID")
 			case territoryID == "USA":
@@ -220,7 +220,7 @@ resolution but does not mutate App Store Connect.
 			}
 			result.PricesCreated = true
 			result.CompletedStage = asc.WebMonthlyCommitmentStagePrices
-			verifyCtx, verifyCancel := d.Timeout(ctx)
+			verifyCtx, verifyCancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
 			defer verifyCancel()
 			if verifyErr := verifyMonthlyCommitmentBootstrap(verifyCtx, d, client, result); verifyErr != nil {
 				result.Failure = verifyErr.Error()
@@ -259,7 +259,7 @@ func newWebSubscriptionsPricingAdjustedEqualizationsViewCommand(d *shared.Deps) 
 			id := strings.TrimSpace(*pricePointID)
 			normalizedPlanType := strings.ToUpper(strings.TrimSpace(*planType))
 			if id == "" {
-				return d.UsageError("--price-point-id is required")
+				return d.RequiredFlagError("--price-point-id", "--price-point-id is required")
 			}
 			if normalizedPlanType != "MONTHLY" {
 				return d.UsageError(`--plan-type only supports "MONTHLY"; Apple's endpoint rejects UPFRONT`)

@@ -98,7 +98,7 @@ Examples:
 			resolvedAppID, err := resolvePublicAppID(*appID)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error: "+err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			normalizedCountry, err := normalizePublicCountry(*country)
@@ -218,7 +218,7 @@ Examples:
 			resolvedAppID, err := resolvePublicAppID(*appID)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error: "+err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 			normalizedCountry, err := normalizePublicCountry(*country)
 			if err != nil {
@@ -285,7 +285,7 @@ Examples:
 			resolvedAppID, err := resolvePublicAppID(*appID)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error: "+err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 			normalizedCountry, err := normalizePublicCountry(*country)
 			if err != nil {
@@ -376,7 +376,7 @@ const publicAppNotFoundHint = "The App Store has no public listing for this --ap
 func resolvePublicAppID(appID string) (string, error) {
 	appID = strings.TrimSpace(appID)
 	if appID == "" {
-		return "", fmt.Errorf("--app is required")
+		return "", &shared.MissingFlagError{Flag: "--app"}
 	}
 	if err := validatePublicAppID(appID); err != nil {
 		return "", fmt.Errorf("--app must be a numeric App Store app ID")

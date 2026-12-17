@@ -446,6 +446,46 @@ func TestSigningFetchPaginationRejectsRepeatedNextURL(t *testing.T) {
 			},
 			wantSecond: "https://api.appstoreconnect.apple.com/v1/profiles/profile-main/certificates?cursor=repeat",
 		},
+		{
+			name:     "stale bundle ID profiles",
+			path:     "/v1/bundleIds/bundle-main/profiles",
+			response: `{"data":[],"links":{"next":"https://api.appstoreconnect.apple.com/v1/bundleIds/bundle-main/profiles?cursor=repeat"}}`,
+			fetch: func(ctx context.Context, client *asc.Client) error {
+				_, err := findStaleSigningProfiles(ctx, client, "bundle-main", "IOS_APP_STORE", time.Now)
+				return err
+			},
+			wantSecond: "https://api.appstoreconnect.apple.com/v1/bundleIds/bundle-main/profiles?cursor=repeat",
+		},
+		{
+			name:     "latest expired bundle ID profile",
+			path:     "/v1/bundleIds/bundle-main/profiles",
+			response: `{"data":[],"links":{"next":"https://api.appstoreconnect.apple.com/v1/bundleIds/bundle-main/profiles?cursor=repeat"}}`,
+			fetch: func(ctx context.Context, client *asc.Client) error {
+				_, err := findLatestExpiredProfile(ctx, client, "bundle-main", "IOS_APP_STORE", time.Now)
+				return err
+			},
+			wantSecond: "https://api.appstoreconnect.apple.com/v1/bundleIds/bundle-main/profiles?cursor=repeat",
+		},
+		{
+			name:     "enabled devices",
+			path:     "/v1/devices",
+			response: `{"data":[],"links":{"next":"https://api.appstoreconnect.apple.com/v1/devices?cursor=repeat"}}`,
+			fetch: func(ctx context.Context, client *asc.Client) error {
+				_, err := listEnabledProfileDeviceIDs(ctx, client, "IOS_APP_DEVELOPMENT", false)
+				return err
+			},
+			wantSecond: "https://api.appstoreconnect.apple.com/v1/devices?cursor=repeat",
+		},
+		{
+			name:     "profile devices",
+			path:     "/v1/profiles/profile-main/devices",
+			response: `{"data":[],"links":{"next":"https://api.appstoreconnect.apple.com/v1/profiles/profile-main/devices?cursor=repeat"}}`,
+			fetch: func(ctx context.Context, client *asc.Client) error {
+				_, err := listProfileDevices(ctx, client, "profile-main")
+				return err
+			},
+			wantSecond: "https://api.appstoreconnect.apple.com/v1/profiles/profile-main/devices?cursor=repeat",
+		},
 	}
 
 	for _, tt := range tests {

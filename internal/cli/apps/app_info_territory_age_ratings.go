@@ -93,7 +93,7 @@ Examples:
 				return fmt.Errorf("apps info territory-age-ratings list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if resolvedAppID != "" {

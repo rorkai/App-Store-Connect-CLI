@@ -174,7 +174,7 @@ Subscriptions:
 
 			resolvedAppID := d.ResolveAppID(*appID)
 			if resolvedAppID == "" {
-				return shared.WithDiagnostic(d.UsageError("--app is required (or set ASC_APP_ID)"), shared.DiagnosticRequiredInputMissing, "--app")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			var normalizedPlatform string
@@ -225,7 +225,7 @@ func runValidate(ctx context.Context, d *shared.Deps, opts validateOptions) erro
 		if clientErr != nil {
 			err = clientErr
 		} else {
-			resolveCtx, cancel := d.ReadSequenceTimeout(ctx)
+			resolveCtx, cancel := d.Timeout(ctx)
 			resolved, resolveErr := d.ResolveAndAnnounceDefaultAppStoreVersion(resolveCtx, client, opts.AppID, opts.Platform, "--version")
 			cancel()
 			if resolveErr != nil {

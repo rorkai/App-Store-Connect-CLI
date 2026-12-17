@@ -440,7 +440,7 @@ Examples:
 				return fmt.Errorf("subscriptions list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if resolvedAppID != "" {
@@ -669,7 +669,7 @@ Examples:
 			period, err := normalizeSubscriptionPeriod(*subscriptionPeriod, false)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			client, err := d.Client()
@@ -851,7 +851,7 @@ Examples:
 			period, err := normalizeSubscriptionPeriod(*subscriptionPeriod, false)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			if name == "" && note == "" && period == "" && !*familySharable && !groupLevel.IsSet() && len(markets) == 0 && seatStatus == "" {
@@ -1220,7 +1220,7 @@ Examples:
 				return d.PrintResolvedPrices(resp, *output.Output, *output.Pretty)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			nextURL := strings.TrimSpace(*next)
@@ -1442,7 +1442,7 @@ func findMatchingSubscriptionPrice(ctx context.Context, d *shared.Deps, client *
 	}
 
 	var count priceCollectionCount
-	seenPages := map[string]bool{}
+	var nextGuard asc.NextPageGuard
 	guardedTerritories := map[string]bool{}
 	immediate := strings.TrimSpace(attrs.StartDate) == ""
 	today := subscriptionPricingToday(d)
@@ -1600,11 +1600,9 @@ func findMatchingSubscriptionPrice(ctx context.Context, d *shared.Deps, client *
 		if err != nil {
 			return nil, err
 		}
-		identity := asc.PaginationURLIdentity(nextURL)
-		if seenPages[identity] {
+		if nextGuard.Repeats(nextURL) {
 			return nil, asc.ErrRepeatedPaginationURL
 		}
-		seenPages[identity] = true
 		opts = []asc.SubscriptionPricesOption{asc.NextURL[asc.SubscriptionPricesOption](nextURL)}
 	}
 }
@@ -2193,7 +2191,7 @@ Examples:
 				requestContext = asc.WithNoRedirectReads(requestContext)
 			}
 			if subscriptionValue != "" && nextURL == "" {
-				lookupCtx, lookupCancel := d.ReadSequenceTimeout(requestContext)
+				lookupCtx, lookupCancel := d.Timeout(requestContext)
 				subscriptionValue, err = shared.ResolveSubscriptionIDWithAppSelector(lookupCtx, client, appSelector, subscriptionValue)
 				lookupCancel()
 				if err != nil {
@@ -2213,7 +2211,7 @@ Examples:
 				expectedPath = fmt.Sprintf("/v1/subscriptionAvailabilities/%s/availableTerritories", availabilityValue)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(requestContext)
+			requestCtx, cancel := d.Timeout(requestContext)
 			defer cancel()
 
 			opts := []asc.SubscriptionAvailabilityTerritoriesOption{

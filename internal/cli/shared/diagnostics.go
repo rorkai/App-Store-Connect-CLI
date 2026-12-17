@@ -124,11 +124,21 @@ func ClassifyLocalFileError(err error, parameter string, contentCode DiagnosticC
 	return WithDiagnostic(NewValidationError(err), code, parameter)
 }
 
+// missingFlagReporter is an error that reports a required flag that was not
+// given: *MissingFlagError, or the matching type of a package below the CLI.
+type missingFlagReporter interface {
+	error
+	MissingFlag() string
+}
+
 // DiagnosticFromError returns the outermost allowlisted diagnostic annotation
 // in err's chain.
 func DiagnosticFromError(err error) (Diagnostic, bool) {
 	var carrier diagnosticCarrier
 	if !errors.As(err, &carrier) {
+		if missing, ok := errors.AsType[missingFlagReporter](err); ok {
+			return Diagnostic{Code: DiagnosticRequiredInputMissing, Parameter: missing.MissingFlag()}, true
+		}
 		return Diagnostic{}, false
 	}
 	diagnostic := carrier.Diagnostic()

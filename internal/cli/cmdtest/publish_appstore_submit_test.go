@@ -967,6 +967,7 @@ func TestPublishAppStoreSubmitDefaultPathHonorsASCTimeout(t *testing.T) {
 
 	var localizationBudget time.Duration
 	var subscriptionBudget time.Duration
+	var reviewSubmissionBudget time.Duration
 
 	installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if resp, err, ok := respondToPublishAppLookup(t, req); ok {
@@ -1016,6 +1017,7 @@ func TestPublishAppStoreSubmitDefaultPathHonorsASCTimeout(t *testing.T) {
 				return nil, errors.New("test transport assertion failed")
 			}
 			localizationBudget = time.Until(deadline)
+			time.Sleep(200 * time.Millisecond)
 			return jsonResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-en","attributes":{"locale":"en-US","description":"Description","keywords":"keyword","supportUrl":"https://example.com/support","whatsNew":"Bug fixes"}}]}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/appInfos":
 			return jsonResponse(http.StatusOK, submitPreflightAppInfosJSON("app-1", completeAgeRatingAttributes))
@@ -1032,6 +1034,9 @@ func TestPublishAppStoreSubmitDefaultPathHonorsASCTimeout(t *testing.T) {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/reviewSubmissions":
 			return jsonResponse(http.StatusOK, `{"data":[],"links":{"self":"/v1/apps/app-1/reviewSubmissions"}}`)
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/reviewSubmissions":
+			if deadline, ok := req.Context().Deadline(); ok {
+				reviewSubmissionBudget = time.Until(deadline)
+			}
 			return nil, stopErr
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/reviewSubmissionItems":
 			return jsonResponse(http.StatusCreated, `{"data":{"type":"reviewSubmissionItems","id":"item-1"}}`)
@@ -1075,9 +1080,12 @@ func TestPublishAppStoreSubmitDefaultPathHonorsASCTimeout(t *testing.T) {
 	if subscriptionBudget <= 0 || subscriptionBudget > time.Second {
 		t.Fatalf("expected subscription preflight to honor ASC_TIMEOUT-derived budget, got %v", subscriptionBudget)
 	}
+	if reviewSubmissionBudget != 250*time.Millisecond {
+		t.Fatalf("expected review submission to get its own ASC_TIMEOUT budget after slow preflights, got %v", reviewSubmissionBudget)
+	}
 }
 
-func TestPublishAppStoreSubmitDefaultTimeoutUsesSharedPipelineBudget(t *testing.T) {
+func TestPublishAppStoreSubmitDefaultTimeoutUsesPipelineTimeoutPerStep(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	t.Setenv("ASC_APP_ID", "")
@@ -1224,9 +1232,7 @@ func TestPublishAppStoreSubmitDefaultTimeoutUsesSharedPipelineBudget(t *testing.
 	if subscriptionBudget < time.Minute {
 		t.Fatalf("expected subscription preflight to inherit publish pipeline timeout, got %v", subscriptionBudget)
 	}
-	// The default publish path should keep consuming one shared timeout budget
-	// across preflight and submission instead of refreshing a fresh deadline.
-	if reviewSubmissionBudget >= localizationBudget-5*time.Millisecond {
-		t.Fatalf("expected review submission budget %v to be lower than localization preflight budget %v", reviewSubmissionBudget, localizationBudget)
+	if reviewSubmissionBudget < time.Minute {
+		t.Fatalf("expected review submission to get its own publish pipeline timeout, got %v", reviewSubmissionBudget)
 	}
 }

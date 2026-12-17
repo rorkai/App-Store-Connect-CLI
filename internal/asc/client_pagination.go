@@ -255,15 +255,24 @@ type NextPageGuard struct {
 // Check records nextURL, the link to page, and returns ErrRepeatedPaginationURL
 // when an earlier page already advertised it.
 func (g *NextPageGuard) Check(page int, nextURL string) error {
+	if g.Repeats(nextURL) {
+		return fmt.Errorf("page %d: %w", page, ErrRepeatedPaginationURL)
+	}
+	return nil
+}
+
+// Repeats records nextURL and reports whether an earlier page already
+// advertised it. Callers that keep their own error text use it instead of Check.
+func (g *NextPageGuard) Repeats(nextURL string) bool {
 	if g.seen == nil {
 		g.seen = make(map[string]struct{})
 	}
 	identity := PaginationURLIdentity(nextURL)
 	if _, ok := g.seen[identity]; ok {
-		return fmt.Errorf("page %d: %w", page, ErrRepeatedPaginationURL)
+		return true
 	}
 	g.seen[identity] = struct{}{}
-	return nil
+	return false
 }
 
 // PaginationURLIdentity returns the request identity used for cycle

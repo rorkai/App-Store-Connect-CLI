@@ -174,10 +174,10 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := d.ResolveAppID(*appID)
 			if strings.TrimSpace(resolvedAppID) == "" {
-				return shared.WithDiagnostic(d.UsageError("--app is required (or set ASC_APP_ID)"), shared.DiagnosticRequiredInputMissing, "--app")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			if *filePath == "" {
-				return shared.WithDiagnostic(d.UsageError("--file is required"), shared.DiagnosticRequiredInputMissing, "--file")
+				return d.RequiredFlagError("--file", "--file is required")
 			}
 
 			normalizedResponseState, err := normalizeReviewResponseState(*responseState)
@@ -779,7 +779,7 @@ func fetchReviewBatchReviewInfoWithPageLimit(ctx context.Context, client *asc.Cl
 
 	found := make(map[string]reviewBatchReviewInfo, len(targets))
 	nextURL := ""
-	seenNextURLs := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	page := 0
 	for {
 		if page >= maxPages {
@@ -814,10 +814,9 @@ func fetchReviewBatchReviewInfoWithPageLimit(ctx context.Context, client *asc.Cl
 		if len(found) == len(wanted) || next == "" {
 			break
 		}
-		if _, exists := seenNextURLs[next]; exists {
-			return found, fmt.Errorf("page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		if err := nextGuard.Check(page+1, next); err != nil {
+			return found, err
 		}
-		seenNextURLs[next] = struct{}{}
 		nextURL = next
 	}
 

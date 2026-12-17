@@ -9,7 +9,7 @@ import (
 )
 
 func readAppPPPSchedule(ctx context.Context, d *shared.Deps, client *asc.Client, appID string) (shared.PPPScheduleSnapshot, error) {
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 	schedule, err := client.GetAppPriceSchedule(requestCtx, appID)
 	if err != nil {

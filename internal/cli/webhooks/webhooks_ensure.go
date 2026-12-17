@@ -85,7 +85,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("webhooks ensure: %w", err)
 			}
-			readCtx, cancelRead := d.ReadSequenceTimeout(ctx)
+			readCtx, cancelRead := d.Timeout(ctx)
 			defer cancelRead()
 
 			firstPage, err := client.GetAppWebhooks(readCtx, resolvedAppID, asc.Limit[asc.WebhooksOption](webhooksMaxLimit))

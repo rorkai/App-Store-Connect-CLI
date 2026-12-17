@@ -556,7 +556,7 @@ Examples:
 					return fmt.Errorf("app-setup localizations upload: %w", err)
 				}
 
-				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+				requestCtx, cancel := d.Timeout(ctx)
 				resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
 				cancel()
 				if err != nil {

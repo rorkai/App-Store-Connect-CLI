@@ -177,7 +177,7 @@ func betaGroupContainsBuild(ctx context.Context, client *asc.Client, groupID, bu
 	if err != nil {
 		return false, err
 	}
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	pageNumber := 1
 	for {
 		for _, linkage := range page.Data {
@@ -189,10 +189,9 @@ func betaGroupContainsBuild(ctx context.Context, client *asc.Client, groupID, bu
 		if nextURL == "" {
 			return false, nil
 		}
-		if _, seen := seenNext[nextURL]; seen {
-			return false, fmt.Errorf("page %d: %w", pageNumber+1, asc.ErrRepeatedPaginationURL)
+		if err := nextGuard.Check(pageNumber+1, nextURL); err != nil {
+			return false, err
 		}
-		seenNext[nextURL] = struct{}{}
 		pageNumber++
 		page, err = client.GetBetaGroupBuildsRelationships(ctx, groupID, asc.NextURL[asc.LinkagesOption](nextURL))
 		if err != nil {

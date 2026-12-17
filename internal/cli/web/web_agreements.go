@@ -173,13 +173,13 @@ Examples:
 
 			resolvedAgreementID := strings.TrimSpace(*agreementID)
 			if resolvedAgreementID == "" {
-				return d.UsageError("--agreement-id is required")
+				return d.RequiredFlagError("--agreement-id", "--agreement-id is required")
 			}
 			// Keep the operator's path byte-for-byte; trimming would silently
 			// redirect the write (and any --overwrite) to a different file.
 			outPath := *out
 			if strings.TrimSpace(outPath) == "" {
-				return d.UsageError("--out is required")
+				return d.RequiredFlagError("--out", "--out is required")
 			}
 			destination, err := newAgreementDownloadDestination(d, outPath)
 			if err != nil {
@@ -338,7 +338,7 @@ Examples:
 			resolvedAgreementIDs := uniqueTrimmedStrings(agreementIDs)
 			switch {
 			case len(resolvedAgreementIDs) == 0:
-				return d.UsageError("--agreement-id is required")
+				return d.RequiredFlagError("--agreement-id", "--agreement-id is required")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}
@@ -377,7 +377,7 @@ Examples:
 			// whose failure would falsely report an unverified acceptance.
 			// The write already happened; give the verification read its own
 			// timeout window instead of whatever the accept request left over.
-			verifyCtx, cancelVerify := d.Timeout(ctx)
+			verifyCtx, cancelVerify := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
 			defer cancelVerify()
 			var status *asc.WebAgreementsStatusResult
 			err = withWebSpinnerWith(d, "Verifying Apple Developer Program agreement status", func() error {

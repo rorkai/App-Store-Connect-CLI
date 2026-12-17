@@ -151,7 +151,7 @@ func ValidateTestOptions(opts TestOptions) error {
 			return fmt.Errorf("exactly one of --workspace, --project, or --package-path is required")
 		}
 		if opts.Scheme == "" {
-			return fmt.Errorf("--scheme is required")
+			return missingFlag("--scheme")
 		}
 		if opts.ProjectPath != "" && !strings.EqualFold(filepath.Ext(opts.ProjectPath), ".xcodeproj") {
 			return fmt.Errorf("--project must end with .xcodeproj")
@@ -173,7 +173,7 @@ func ValidateTestOptions(opts TestOptions) error {
 			return fmt.Errorf("--scheme cannot be used with --action test-without-building")
 		}
 		if opts.XctestrunPath == "" {
-			return fmt.Errorf("--xctestrun is required")
+			return missingFlag("--xctestrun")
 		}
 		if opts.Configuration != "" {
 			return fmt.Errorf("--configuration cannot be used with --action test-without-building")
@@ -188,7 +188,7 @@ func ValidateTestOptions(opts TestOptions) error {
 		return fmt.Errorf("--action must be one of: test, build-for-testing, test-without-building")
 	}
 	if len(opts.Destinations) == 0 {
-		return fmt.Errorf("--destination is required")
+		return missingFlag("--destination")
 	}
 	for _, destination := range opts.Destinations {
 		if err := validateTestValue(destination, "--destination"); err != nil {

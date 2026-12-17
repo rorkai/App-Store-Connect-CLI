@@ -68,7 +68,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" {
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 
 			client, err := d.Client()
@@ -185,17 +185,17 @@ Examples:
 
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" {
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 			if strings.TrimSpace(*planType) == "" {
-				return d.UsageError("--plan-type is required")
+				return d.RequiredFlagError("--plan-type", "--plan-type is required")
 			}
 			normalizedPlanType, err := normalizeSubscriptionPlanType(*planType)
 			if err != nil {
 				return d.UsageErr(err)
 			}
 			if !territories.Provided() {
-				return d.UsageError("--territories is required")
+				return d.RequiredFlagError("--territories", "--territories is required")
 			}
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(territories.String())
 			if err != nil {

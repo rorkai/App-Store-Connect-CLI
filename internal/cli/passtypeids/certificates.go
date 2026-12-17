@@ -97,7 +97,7 @@ Examples:
 				return fmt.Errorf("pass-type-ids certificates list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.PassTypeIDCertificatesOption{
@@ -202,7 +202,7 @@ Examples:
 				return fmt.Errorf("pass-type-ids certificates view: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.LinkagesOption{

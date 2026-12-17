@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -141,7 +140,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			bundleID := strings.TrimSpace(*id)
 			if bundleID == "" {
-				return d.UsageError("--id is required")
+				return d.RequiredFlagError("--id", "--id is required")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 				return d.UsageErr(err)
@@ -196,10 +195,10 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if strings.TrimSpace(*name) == "" {
-				return d.UsageError("--name is required")
+				return d.RequiredFlagError("--name", "--name is required")
 			}
 			if strings.TrimSpace(*sku) == "" {
-				return d.UsageError("--sku is required")
+				return d.RequiredFlagError("--sku", "--sku is required")
 			}
 			appIDs, err := parseAppBundleAppIDs(*apps)
 			if err != nil {
@@ -324,7 +323,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			bundleID := strings.TrimSpace(*id)
 			if bundleID == "" {
-				return d.UsageError("--id is required")
+				return d.RequiredFlagError("--id", "--id is required")
 			}
 			appIDs, err := parseAppBundleAppIDs(*apps)
 			if err != nil {
@@ -370,7 +369,7 @@ func webAppBundleReviewCommand(d *shared.Deps, name, shortHelp, longHelp string,
 		Exec: func(ctx context.Context, args []string) error {
 			bundleID := strings.TrimSpace(*id)
 			if bundleID == "" {
-				return d.UsageError("--id is required")
+				return d.RequiredFlagError("--id", "--id is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -396,7 +395,7 @@ func webAppBundleReviewCommand(d *shared.Deps, name, shortHelp, longHelp string,
 
 func parseAppBundleAppIDs(raw string) ([]string, error) {
 	if strings.TrimSpace(raw) == "" {
-		return nil, errors.New("--apps is required")
+		return nil, &shared.MissingFlagError{Flag: "--apps"}
 	}
 	var ids []string
 	for part := range strings.SplitSeq(raw, ",") {

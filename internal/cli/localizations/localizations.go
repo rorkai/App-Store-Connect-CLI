@@ -251,7 +251,7 @@ Examples:
 					return fmt.Errorf("localizations list: %w", err)
 				}
 
-				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+				requestCtx, cancel := d.Timeout(ctx)
 				defer cancel()
 
 				nextValue := strings.TrimSpace(*next)
@@ -370,7 +370,7 @@ Examples:
 					return fmt.Errorf("localizations list: %w", err)
 				}
 
-				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+				requestCtx, cancel := d.Timeout(ctx)
 				defer cancel()
 
 				resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
@@ -747,7 +747,7 @@ Examples:
 					return fmt.Errorf("localizations download: %w", err)
 				}
 
-				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+				requestCtx, cancel := d.Timeout(ctx)
 				defer cancel()
 				appSelector := d.ResolveAppSelector(*appID)
 				scopedToApp := appSelector.Value != ""
@@ -836,7 +836,7 @@ Examples:
 					return fmt.Errorf("localizations download: %w", err)
 				}
 
-				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+				requestCtx, cancel := d.Timeout(ctx)
 				defer cancel()
 
 				resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
@@ -995,7 +995,7 @@ Examples:
 
 				submitOpts := shared.SubmitReadinessOptions{}
 				if sharedVersionLocalizationValuesNeedUpdateContext(valuesByLocale) {
-					readinessCtx, readinessCancel := d.ReadSequenceTimeout(ctx)
+					readinessCtx, readinessCancel := d.Timeout(ctx)
 					submitOpts = shared.ResolveSubmitReadinessOptionsForVersionBestEffort(readinessCtx, client, resolvedVersionID, "", "")
 					readinessCancel()
 				}
@@ -1054,7 +1054,7 @@ Examples:
 					return fmt.Errorf("localizations upload: %w", err)
 				}
 
-				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+				requestCtx, cancel := d.Timeout(ctx)
 				resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
 				cancel()
 				if err != nil {

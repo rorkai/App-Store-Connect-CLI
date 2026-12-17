@@ -210,7 +210,7 @@ profiles reference. It cannot be combined with --next. With --fields, both
 				return fmt.Errorf("profiles list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.ProfilesOption{
@@ -675,7 +675,7 @@ func downloadAllProfiles(ctx context.Context, d *shared.Deps, dir string, opts [
 	if err != nil {
 		return fmt.Errorf("profiles download: %w", err)
 	}
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 	paginated, err := d.PaginateWithSpinner(requestCtx,
 		func(ctx context.Context) (asc.PaginatedResponse, error) { return client.GetProfiles(ctx, opts...) },

@@ -69,7 +69,7 @@ Modes:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := d.ResolveAppID(*appID)
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			sourcePath := strings.TrimSpace(*path)
@@ -90,7 +90,7 @@ Modes:
 			var sourceValues map[string]map[string]string
 			var targetValues map[string]map[string]string
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if hasPath {

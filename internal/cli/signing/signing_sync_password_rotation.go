@@ -91,7 +91,7 @@ Examples:
 					return err
 				}
 				if repo == "" {
-					return d.UsageError("--repo is required")
+					return d.RequiredFlagError("--repo", "--repo is required")
 				}
 			case signingSyncStorageObject:
 				if err := rejectGitOnlySigningSyncFlags(d, provided, selectedStorage); err != nil {
@@ -107,11 +107,11 @@ Examples:
 			}
 			currentPath := strings.TrimSpace(*passwordFile)
 			if currentPath == "" {
-				return d.UsageError("--password-file is required")
+				return d.RequiredFlagError("--password-file", "--password-file is required")
 			}
 			newPath := strings.TrimSpace(*newPasswordFile)
 			if newPath == "" {
-				return d.UsageError("--new-password-file is required")
+				return d.RequiredFlagError("--new-password-file", "--new-password-file is required")
 			}
 			if selectedStorage == signingSyncStorageGit && selectedBranch == "" {
 				return d.UsageError("--branch must not be empty")
