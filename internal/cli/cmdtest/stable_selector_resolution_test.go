@@ -541,6 +541,7 @@ func TestViewResolvesStableSelectorWithAppFlag(t *testing.T) {
 		name     string
 		register func(*asctest.Registry)
 		args     []string
+		appEnv   string
 		wantID   string
 		requests int
 	}{
@@ -581,10 +582,24 @@ func TestViewResolvesStableSelectorWithAppFlag(t *testing.T) {
 			},
 			args: []string{"iap", "view", "--app", "123", "--id", "2024"}, wantID: "iap-2024", requests: 2,
 		},
+		{
+			name: "subscription numeric ID with ambient app",
+			register: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET("/v1/subscriptions/8000000001"), asctest.JSON(http.StatusOK, `{"data":{"type":"subscriptions","id":"8000000001"}}`))
+			},
+			args: []string{"subscriptions", "view", "--id", "8000000001"}, appEnv: "1", wantID: "8000000001", requests: 1,
+		},
+		{
+			name: "in-app purchase numeric ID with ambient app",
+			register: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET("/v2/inAppPurchases/8000000001"), asctest.JSON(http.StatusOK, `{"data":{"type":"inAppPurchases","id":"8000000001"}}`))
+			},
+			args: []string{"iap", "view", "--id", "8000000001"}, appEnv: "123", wantID: "8000000001", requests: 1,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setupStableSelectorAuth(t)
-			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_APP_ID", test.appEnv)
 
 			reg := asctest.NewRegistry(t)
 			reg.Install()

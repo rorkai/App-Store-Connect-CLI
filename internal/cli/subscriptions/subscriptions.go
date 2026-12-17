@@ -773,9 +773,13 @@ Examples:
 		},
 		NotFoundHint: "--id takes the subscription's ID, product ID or exact name. Find it with asc subscriptions list --app APP_ID --paginate --output json and use its data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			id, err := shared.ResolveSubscriptionIDWithAppSelector(ctx, client, d.ResolveAppSelector(*appID), id)
-			if err != nil {
-				return nil, err
+			appSelector := d.ResolveAppSelector(*appID)
+			if shared.SelectorNeedsLookup(id) || appSelector.Source == shared.AppSelectorFromFlag {
+				resolved, err := shared.ResolveSubscriptionIDWithAppSelector(ctx, client, appSelector, id)
+				if err != nil {
+					return nil, err
+				}
+				id = resolved
 			}
 			return client.GetSubscription(ctx, id, opts...)
 		},
