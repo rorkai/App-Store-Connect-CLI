@@ -164,11 +164,27 @@ var iapDescriptionConstraints = shared.CommandConstraints{Rules: []shared.Constr
 }}}
 
 func validateIAPDescriptionLength(d *shared.Deps, description string) error {
+	if iapDescriptionTooLong(description) {
+		return shared.WithMaxLengthDiagnostic(d.UsageErrorf("--description must be at most %d characters", iapDescriptionMaxLength), "--description", iapDescriptionMaxLength)
+	}
+	return nil
+}
+
+// iapDescriptionTooLong is the one in-app purchase description limit every
+// writer checks: setup, localization create/update, and both imports.
+func iapDescriptionTooLong(description string) bool {
 	characters := displaywidth.StringGraphemes(strings.TrimSpace(description))
 	for count := 1; characters.Next(); count++ {
 		if count > iapDescriptionMaxLength {
-			return shared.WithMaxLengthDiagnostic(d.UsageErrorf("--description must be at most %d characters", iapDescriptionMaxLength), "--description", iapDescriptionMaxLength)
+			return true
 		}
+	}
+	return false
+}
+
+func validateIAPDescriptionImportValues(values map[string]string) error {
+	if iapDescriptionTooLong(values["description"]) {
+		return fmt.Errorf("field \"description\" must be at most %d characters", iapDescriptionMaxLength)
 	}
 	return nil
 }

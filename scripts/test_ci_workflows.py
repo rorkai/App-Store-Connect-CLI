@@ -417,7 +417,25 @@ def assert_release_runs_native_checks() -> None:
         # quality-tests already runs the whole suite on macOS.
         assert (f"- check: {check}\n            runner: {runner}\n" in native) == (check != "macos")
     assert "CHECK: ${{ matrix.check }}\n" in native
-    assert '        run: bash scripts/ci_native_checks.sh "$CHECK"\n' in native
+    assert "ref: ${{ github.workflow_sha }}\n          path: workflow-source\n" in native
+    script = step_script(native, "Run native checks")
+
+    def run(source_has_script: bool, exit_code: int = 0) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory(prefix="asc-release-native-") as directory:
+            root = Path(directory)
+            copies = [root / "workflow-source/scripts/ci_native_checks.sh"]
+            if source_has_script:
+                copies.append(root / "scripts/ci_native_checks.sh")
+            for copy in copies:
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                copy.write_text(f'echo "{copy.relative_to(root)} $1" >> log\nexit {exit_code}\n')
+            result = subprocess.run(["bash", "-e", "-c", script], cwd=root, env={**os.environ, "CHECK": "windows"}, capture_output=True, check=False)
+            return result.returncode, (root / "log").read_text()
+
+    # A release source runs its own checks; one that predates the script must still run them.
+    assert run(True) == (0, "scripts/ci_native_checks.sh windows\n")
+    assert run(False) == (0, "workflow-source/scripts/ci_native_checks.sh windows\n")
+    assert run(True, 1)[0] != 0 and run(False, 1)[0] != 0, "a failing native check must fail the release"
 
 
 def assert_pr_gates_enforce_selected_native_checks() -> None:

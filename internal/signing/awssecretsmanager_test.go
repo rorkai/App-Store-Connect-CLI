@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/aws/aws-sdk-go-v2/credentials/processcreds"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager/types"
@@ -370,18 +371,25 @@ func TestAWSSecretsManagerBoundsCredentialDiscovery(t *testing.T) {
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "example-secret")
 
 	budgets := 0
-	if _, err := NewAWSSecretsManagerStore(context.Background(), AWSSecretsManagerOptions{
+	store, err := NewAWSSecretsManagerStore(context.Background(), AWSSecretsManagerOptions{
 		Region: awsTestRegion,
 		Prefix: awsTestPrefix,
 		RequestContext: func(ctx context.Context) (context.Context, context.CancelFunc) {
 			budgets++
 			return context.WithTimeout(ctx, time.Minute)
 		},
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatalf("NewAWSSecretsManagerStore() error: %v", err)
 	}
 	if budgets != 1 {
 		t.Fatalf("request budgets applied during credential discovery = %d, want 1", budgets)
+	}
+	// A caller budget without a deadline must not leave a stalled request
+	// waiting forever: the client bounds each attempt on its own.
+	client, ok := store.api.(*secretsmanager.Client).Options().HTTPClient.(*awshttp.BuildableClient)
+	if !ok || client.GetTimeout() <= 0 {
+		t.Fatalf("Secrets Manager HTTP client = %#v, want a per-request timeout", store.api.(*secretsmanager.Client).Options().HTTPClient)
 	}
 }
 
