@@ -2110,6 +2110,25 @@ func (c *Client) doRequestBaseWithHTTPClient(client *http.Client, ctx context.Co
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	send, err := c.prepareRequest(client, ctx, baseURL, method, path, body, headers)
+	if err != nil {
+		return nil, err
+	}
+	// Reads are retried on transient statuses; writes are sent once.
+	return asc.RetryIdempotent(ctx, method, send)
+}
+
+// doRequestBaseOnce sends a request exactly once for a caller that runs its
+// own retry loop, so two retry loops never stack.
+func (c *Client) doRequestBaseOnce(ctx context.Context, baseURL, method, path string, body any, headers http.Header) ([]byte, error) {
+	send, err := c.prepareRequest(c.httpClient, ctx, baseURL, method, path, body, headers)
+	if err != nil {
+		return nil, err
+	}
+	return send()
+}
+
+func (c *Client) prepareRequest(client *http.Client, ctx context.Context, baseURL, method, path string, body any, headers http.Header) (func() ([]byte, error), error) {
 	fullURL := strings.TrimSpace(path)
 	if !strings.HasPrefix(fullURL, "https://") && !strings.HasPrefix(fullURL, "http://") {
 		fullURL = strings.TrimRight(baseURL, "/") + path
@@ -2126,21 +2145,10 @@ func (c *Client) doRequestBaseWithHTTPClient(client *http.Client, ctx context.Co
 			return nil, fmt.Errorf("failed to marshal request body: %w", err)
 		}
 	}
-
-	// Reads are retried on transient statuses; writes are sent once, and so
-	// are reads whose caller runs its own retry loop.
-	retryMethod := method
-	if ctx.Value(callerRetriesKey{}) != nil {
-		retryMethod = ""
-	}
-	return asc.RetryIdempotent(ctx, retryMethod, func() ([]byte, error) {
+	return func() ([]byte, error) {
 		return c.sendRequest(client, ctx, method, fullURL, path, jsonBody, headers)
-	})
+	}, nil
 }
-
-// callerRetriesKey marks a request context whose caller retries on its own,
-// so the request is sent once instead of stacking two retry loops.
-type callerRetriesKey struct{}
 
 func (c *Client) sendRequest(client *http.Client, ctx context.Context, method, fullURL, path string, jsonBody []byte, headers http.Header) ([]byte, error) {
 	if err := c.waitForRateLimit(ctx); err != nil {

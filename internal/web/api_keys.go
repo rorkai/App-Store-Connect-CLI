@@ -273,7 +273,7 @@ func (c *Client) DownloadAPIKey(ctx context.Context, keyID string) ([]byte, erro
 	query := url.Values{}
 	query.Set("fields[apiKeys]", "privateKey")
 	path := "/apiKeys/" + url.PathEscape(keyID) + "?" + query.Encode()
-	body, err := c.doIrisV1Request(context.WithValue(ctx, callerRetriesKey{}, true), http.MethodGet, path, nil)
+	body, err := c.doRequestBaseOnce(ctx, irisV1BaseURL, http.MethodGet, path, nil, integrationsHeaders(integrationsAPIRefererURL))
 	if err != nil {
 		return nil, err
 	}
