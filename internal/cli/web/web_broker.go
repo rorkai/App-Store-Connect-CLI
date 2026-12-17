@@ -105,6 +105,13 @@ func dsaBrokerRefusalError(operation string, err error) error {
 		"The web session broker does not lend Digital Services Act trader pages, so do not retry; ask the Account Holder to check DSA trader status in App Store Connect under Business (https://appstoreconnect.apple.com/business).", err)
 }
 
+// lentRequestRefusalError explains a broker's 403 refusal of any request the
+// broker does not lend. It returns nil for any other error.
+func lentRequestRefusalError(operation string, err error) error {
+	return brokerRefusalError(operation, "the lent web session can't send this request",
+		"The web session broker does not lend this request, so do not retry or sign in again; do this step in App Store Connect (https://appstoreconnect.apple.com) or ask the broker's owner.", err)
+}
+
 // brokerRefusalError reports a broker's 403 as a refusal no retry or sign-in
 // fixes. It returns nil for any other error.
 func brokerRefusalError(operation, problem, hint string, err error) error {

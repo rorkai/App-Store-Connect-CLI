@@ -128,12 +128,16 @@ Examples:
 			}
 		},
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetPerfPowerMetricsForBuild(
+			resp, err := client.GetPerfPowerMetricsForBuild(
 				ctx, id,
 				asc.WithPerfPowerMetricsPlatforms(platforms),
 				asc.WithPerfPowerMetricsMetricTypes(metricTypes),
 				asc.WithPerfPowerMetricsDeviceTypes(shared.SplitCSV(*deviceType)),
 			)
+			if err != nil {
+				return nil, buildDataNotFoundError(ctx, client, "", "performance metrics", "metrics", id, err)
+			}
+			return resp, nil
 		},
 	})
 }

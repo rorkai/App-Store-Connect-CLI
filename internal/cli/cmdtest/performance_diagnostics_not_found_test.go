@@ -50,6 +50,8 @@ func TestPerformanceDiagnosticsListNotFoundHint(t *testing.T) {
 	const unknownHint = "Hint: The build may exist without diagnostic data: Apple reports diagnostics for App Store versions only after a few days of significant usage. Check that the build exists with `asc builds info --build-id \"build-1\"`.\n"
 	for _, test := range []struct {
 		name        string
+		command     []string
+		path        string
 		extra       []string
 		query       []string
 		buildStatus int
@@ -60,14 +62,18 @@ func TestPerformanceDiagnosticsListNotFoundHint(t *testing.T) {
 		{name: "build exists paginate", extra: []string{"--paginate"}, query: []string{"limit=200"}, buildStatus: http.StatusOK, buildBody: `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42"}}}`, hint: existsHint},
 		{name: "build missing", buildStatus: http.StatusNotFound, buildBody: `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`, hint: missingHint},
 		{name: "build lookup forbidden", buildStatus: http.StatusForbidden, buildBody: `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR"}]}`, hint: unknownHint},
+		{name: "metrics view build missing", command: []string{"performance", "metrics", "view"}, path: "/v1/builds/build-1/perfPowerMetrics", buildStatus: http.StatusNotFound, buildBody: `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`, hint: missingHint},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			if test.command == nil {
+				test.command, test.path = []string{"performance", "diagnostics", "list"}, "/v1/builds/build-1/diagnosticSignatures"
+			}
 			reg := asctest.NewRegistry(t)
-			reg.Register(asctest.GET("/v1/builds/build-1/diagnosticSignatures", test.query...),
+			reg.Register(asctest.GET(test.path, test.query...),
 				asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"`+detail+`"}]}`))
 			reg.Register(asctest.GET("/v1/builds/build-1"), asctest.JSON(test.buildStatus, test.buildBody))
 
-			args := append([]string{"performance", "diagnostics", "list", "--build-id", "build-1"}, test.extra...)
+			args := append(append(test.command, "--build-id", "build-1"), test.extra...)
 			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
 			if code != cmd.ExitNotFound {
 				t.Fatalf("exit code = %d, want %d; stderr=%q", code, cmd.ExitNotFound, stderr)

@@ -146,7 +146,7 @@ func TestWebBusinessAgreementsAcceptPreflightAndSingleWrite(t *testing.T) {
 		{name: "configuration not outstanding", list: strings.ReplaceAll(businessAgreementsFixture, `"availableNewContractConfigId":"config-new"`, `"availableNewContractConfigId":"other-config"`), want: "not an outstanding configuration"},
 		{name: "ambiguous configuration", list: string(duplicateJSON), want: "matches multiple agreements"},
 		{name: "missing assigned entity", list: strings.ReplaceAll(businessAgreementsFixture, `"legalEntityId":"entity-test"`, `"legalEntityId":""`), want: "assigned legal entity"},
-		{name: "entity not ready", list: strings.ReplaceAll(businessAgreementsFixture, `"readyForSignAgreement":true`, `"readyForSignAgreement":false`), want: "not ready"},
+		{name: "entity not ready", list: strings.ReplaceAll(businessAgreementsFixture, `"readyForSignAgreement":true`, `"readyForSignAgreement":false`), want: "Check its state with `asc web business agreements list`"},
 		{name: "no acceptance action", list: strings.ReplaceAll(businessAgreementsFixture, "Action.view.AgreeToTerms", "Action.view.ViewTerms"), want: "does not offer acceptance"},
 		{name: "terms provider mismatch", terms: strings.ReplaceAll(businessTermsFixture, "provider-public", "other-provider"), want: "terms do not match"},
 		{name: "terms configuration mismatch", terms: strings.ReplaceAll(businessTermsFixture, "config-new", "other-config"), want: "terms do not match"},

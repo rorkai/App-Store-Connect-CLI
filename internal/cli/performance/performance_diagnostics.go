@@ -117,10 +117,13 @@ Examples:
 }
 
 // diagnosticsListNotFoundError carries which of Apple's two 404 causes a
-// diagnostics listing hit, as found by reading the build itself.
+// build's diagnostics or metrics read hit, as found by reading the build
+// itself, and what data the read asked for.
 type diagnosticsListNotFoundError struct {
 	error
-	build diagnosticsBuildLookup
+	build   diagnosticsBuildLookup
+	data    string
+	reports string
 }
 
 func (e diagnosticsListNotFoundError) Unwrap() error { return e.error }
@@ -141,34 +144,43 @@ func DiagnosticsListRecoveryHint(err error) string {
 	}
 	switch failure.build {
 	case diagnosticsBuildExists:
-		return "The build exists but has no diagnostic data. Apple reports diagnostics only for App Store builds after a few days of significant usage."
+		return "The build exists but has no " + failure.data + ". Apple reports " + failure.reports + " only for App Store builds after a few days of significant usage."
 	case diagnosticsBuildMissing:
 		return "--build-id takes the build's ID, not its build number. List builds with asc builds list --app APP_ID --output json and use a data[].id value."
 	}
-	return "Verify the build with asc builds info --build-id BUILD_ID. An existing build may have no diagnostic data."
+	return "Verify the build with asc builds info --build-id BUILD_ID. An existing build may have no " + failure.data + "."
 }
 
 // diagnosticsListFetchError answers Apple's 404 for a build's diagnostic
 // signatures, which Apple returns both for an unknown build and for a build
 // without diagnostic data, by reading the build to say which one it is.
 func diagnosticsListFetchError(ctx context.Context, client *asc.Client, buildID string, err error) error {
-	err = fmt.Errorf("performance diagnostics list: failed to fetch: %w", err)
+	return buildDataNotFoundError(ctx, client, "performance diagnostics list", "diagnostic data", "diagnostics", buildID, err)
+}
+
+// buildDataNotFoundError answers Apple's 404 for data read under a build by
+// reading the build to say whether the build or only its data is missing. An
+// empty command leaves the error unprefixed for a caller that prefixes it.
+func buildDataNotFoundError(ctx context.Context, client *asc.Client, command, data, reports, buildID string, err error) error {
+	if command != "" {
+		err = fmt.Errorf("%s: failed to fetch: %w", command, err)
+	}
 	if !asc.IsNotFound(err) {
 		return err
 	}
 	build := diagnosticsBuildUnknown
 	parameter := ""
-	hint := fmt.Sprintf("The build may exist without diagnostic data: Apple reports diagnostics for App Store versions only after a few days of significant usage. Check that the build exists with `asc builds info --build-id %q`.", buildID)
+	hint := fmt.Sprintf("The build may exist without %s: Apple reports %s for App Store versions only after a few days of significant usage. Check that the build exists with `asc builds info --build-id %q`.", data, reports, buildID)
 	if _, lookupErr := client.GetBuild(ctx, buildID); lookupErr == nil {
 		build = diagnosticsBuildExists
-		hint = fmt.Sprintf("Build %q exists, but App Store Connect has no diagnostic data for it: Apple reports diagnostics only for App Store builds after a few days of significant usage, so retrying now will not help.", buildID)
+		hint = fmt.Sprintf("Build %q exists, but App Store Connect has no %s for it: Apple reports %s only for App Store builds after a few days of significant usage, so retrying now will not help.", buildID, data, reports)
 	} else if asc.IsNotFound(lookupErr) {
 		build = diagnosticsBuildMissing
 		parameter = "--build-id"
 		hint = fmt.Sprintf("No build has ID %q. --build-id takes the build's ID, not its build number. Find it with `asc builds list --app APP_ID --output json` and pass the matching build's data[].id.", buildID)
 	}
 	return shared.WithDiagnostic(&shared.HintedError{
-		Err:  diagnosticsListNotFoundError{error: err, build: build},
+		Err:  diagnosticsListNotFoundError{error: err, build: build, data: data, reports: reports},
 		Hint: hint,
 	}, shared.DiagnosticResourceNotFound, parameter)
 }

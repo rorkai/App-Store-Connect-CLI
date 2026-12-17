@@ -475,8 +475,8 @@ func developerAppGroupError(err error, command string) error {
 		return nil
 	}
 	rendered := withWebAuthHint(err, command)
-	if diagnostic, ok := shared.DiagnosticFromError(err); ok {
-		return shared.WithDiagnostic(rendered, diagnostic.Code, diagnostic.Parameter)
+	if _, ok := shared.DiagnosticFromError(rendered); ok {
+		return rendered
 	}
 	return shared.WithDiagnostic(rendered, developerAppGroupDiagnosticCode(err), "")
 }

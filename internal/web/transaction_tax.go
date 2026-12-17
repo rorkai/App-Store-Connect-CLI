@@ -759,6 +759,9 @@ func transactionTaxOperationError(operation string, err error) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return transactionTaxUnknownError(operation, err)
 	}
+	if refusal, ok := errors.AsType[*BrokerError](err); ok {
+		return fmt.Errorf("transaction tax %s failed: %w", operation, &BrokerError{Status: refusal.Status})
+	}
 	return fmt.Errorf("transaction tax %s failed", operation)
 }
 

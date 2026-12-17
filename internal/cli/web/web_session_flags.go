@@ -156,8 +156,7 @@ func withWebAuthHint(err error, operation string) error {
 	if webcore.IsDeveloperPortalSessionError(err) {
 		return fmt.Errorf("%s failed: %w", operation, err)
 	}
-	if refusal := brokerRefusalError(operation, "the lent web session can't send this request",
-		"The web session broker does not lend this request, so do not retry or sign in again; do this step in App Store Connect (https://appstoreconnect.apple.com) or ask the broker's owner.", err); refusal != nil {
+	if refusal := lentRequestRefusalError(operation, err); refusal != nil {
 		return refusal
 	}
 	if apiErr, ok := errors.AsType[*webcore.APIError](err); ok && apiErr.Status == http.StatusForbidden {

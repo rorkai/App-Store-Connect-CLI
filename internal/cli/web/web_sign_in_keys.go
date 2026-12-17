@@ -88,7 +88,7 @@ func newWebSignInKeysViewCommand(d *shared.Deps) *ffcli.Command {
 		}
 		key, err := newDeveloperPortalClient(session, portalFlags).GetDeveloperSignInKey(requestCtx, *keyID)
 		if err != nil {
-			return err
+			return withWebAuthHint(err, "web sign-in-keys view")
 		}
 		persistDeveloperPortalSessionWith(d, session)
 		headers := []string{"Key ID", "Name", "Can Download"}
