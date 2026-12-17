@@ -99,7 +99,7 @@ Examples:
 				return fmt.Errorf("metadata keywords audit: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)

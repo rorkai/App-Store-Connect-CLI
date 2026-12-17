@@ -844,7 +844,7 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 			}, err
 		}
 
-		summaryCtx, summaryCancel := d.ReadSequenceTimeout(ctx)
+		summaryCtx, summaryCancel := d.Timeout(ctx)
 		summary, err := resolveIAPPriceSummary(summaryCtx, client, iapResp.Data, opts.BaseTerritory, now)
 		summaryCancel()
 		if err != nil {
@@ -867,7 +867,7 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 			}, fmt.Errorf("base territory mismatch: got %q want %q", summary.BaseTerritory, opts.BaseTerritory)
 		}
 		if isFutureSetupStartDate(opts.StartDate, now) {
-			scheduledPriceCtx, scheduledPriceCancel := d.ReadSequenceTimeout(ctx)
+			scheduledPriceCtx, scheduledPriceCancel := d.Timeout(ctx)
 			scheduledPrice, scheduledStartDate, err := verifyScheduledIAPSetupPrice(scheduledPriceCtx, client, result.IAPID, opts.BaseTerritory, opts.StartDate, expectedVerificationPrice)
 			scheduledPriceCancel()
 			if err != nil {
@@ -1342,7 +1342,7 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 	}
 
 	if len(opts.Territories) > 0 {
-		availabilityCtx, availabilityCancel := d.ReadSequenceTimeout(ctx)
+		availabilityCtx, availabilityCancel := d.Timeout(ctx)
 		availabilityID, matches, err := findExistingIAPSetupAvailability(availabilityCtx, client, iapID, opts)
 		availabilityCancel()
 		if err != nil {

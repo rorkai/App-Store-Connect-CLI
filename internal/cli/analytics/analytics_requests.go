@@ -62,7 +62,7 @@ Examples:
 			}
 
 			if *reuseExisting {
-				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+				requestCtx, cancel := d.Timeout(ctx)
 				defer cancel()
 
 				result, err := createOrReuseAnalyticsReportRequest(requestCtx, d, client, resolvedAppID, normalizedAccessType)
@@ -172,7 +172,7 @@ Examples:
 				return fmt.Errorf("analytics requests: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			var response *asc.AnalyticsReportRequestsResponse

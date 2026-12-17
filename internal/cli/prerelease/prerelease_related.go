@@ -99,7 +99,7 @@ Examples:
 				return fmt.Errorf("pre-release-versions builds list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.PreReleaseVersionBuildsOption{

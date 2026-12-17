@@ -184,7 +184,7 @@ func checkMetadataVersionsExistOnApp(ctx context.Context, d *shared.Deps, app, p
 	if err != nil {
 		return err
 	}
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	appID, err := shared.ResolveAppIDWithLookup(requestCtx, client, app)

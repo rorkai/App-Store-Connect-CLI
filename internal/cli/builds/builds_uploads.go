@@ -89,7 +89,7 @@ Examples:
 				return fmt.Errorf("builds uploads list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.BuildUploadsOption{
@@ -232,7 +232,7 @@ Examples:
 				return fmt.Errorf("builds uploads files list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.BuildUploadFilesOption{

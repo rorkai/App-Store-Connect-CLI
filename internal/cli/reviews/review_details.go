@@ -103,7 +103,7 @@ Examples:
 				return fmt.Errorf("review details-get: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			requestCtx = reviewDetailsReadContext(requestCtx, appSelector)
 
@@ -176,7 +176,7 @@ Examples:
 				return fmt.Errorf("review details-for-version: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			appSelector := d.ResolveAppSelector("")
 			requestCtx = reviewDetailsReadContext(requestCtx, appSelector)

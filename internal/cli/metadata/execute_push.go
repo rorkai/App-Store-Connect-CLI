@@ -132,7 +132,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	}
 	defer client.CloseUploadConnections()
 
-	resolveCtx, resolveCancel := d.ReadSequenceTimeout(ctx)
+	resolveCtx, resolveCancel := d.Timeout(ctx)
 	resolvedAppID, err = shared.ResolveScopedAppID(resolveCtx, client, appSelector)
 	resolveCancel()
 	if err != nil {
@@ -250,7 +250,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	}
 	submitOpts := shared.SubmitReadinessOptions{}
 	if versionCreateWarningsNeedUpdateContext(localVersion, remoteVersion) {
-		readinessCtx, readinessCancel := d.ReadSequenceTimeout(ctx)
+		readinessCtx, readinessCancel := d.Timeout(ctx)
 		submitOpts = shared.ResolveSubmitReadinessOptionsForVersionBestEffort(readinessCtx, client, versionIDValue, resolvedAppID, platformValue)
 		readinessCancel()
 	}

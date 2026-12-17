@@ -80,7 +80,7 @@ Examples:
 				return fmt.Errorf("pre-release-versions list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.PreReleaseVersionsOption{

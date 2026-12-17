@@ -142,7 +142,7 @@ Examples:
 				return fmt.Errorf("app-tags list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.AppTagsOption{
@@ -424,7 +424,7 @@ Examples:
 				return fmt.Errorf("app-tags territories: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.TerritoriesOption{
@@ -501,7 +501,7 @@ Examples:
 				return fmt.Errorf("app-tags territories-links: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.LinkagesOption{
@@ -576,7 +576,7 @@ Examples:
 				return fmt.Errorf("app-tags links: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.LinkagesOption{

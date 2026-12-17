@@ -881,7 +881,7 @@ func loginWithOptionalTwoFactorUsing(ctx context.Context, d *shared.Deps, progre
 	explicitSignIn := isWebSignIn(ctx)
 	consumedCodeNotice, _ := ctx.Value(consumedCodeNoticeContextKey{}).(bool)
 	// Credential/keychain prompts may consume the initial command budget.
-	ctx, cancel := d.Timeout(shared.ContextWithoutTimeout(ctx))
+	ctx, cancel := d.ResolvedTimeout(shared.ContextWithoutTimeout(ctx), asc.DefaultTimeout)
 	defer cancel()
 	// Keep explicit-login authority when stripping a caller's timeout values.
 	if explicitSignIn {
@@ -1032,7 +1032,7 @@ func loginWithOptionalTwoFactorUsing(ctx context.Context, d *shared.Deps, progre
 			code = resolvedCode
 		}
 		submitCode := func(code string) error {
-			verifyCtx, cancel := d.Timeout(shared.ContextWithoutTimeout(ctx))
+			verifyCtx, cancel := d.ResolvedTimeout(shared.ContextWithoutTimeout(ctx), asc.DefaultTimeout)
 			defer cancel()
 			return withWebSpinnerWith(d, "Verifying two-factor code", func() error {
 				return submitTwoFactorCodeFn(verifyCtx, session, code)
@@ -1625,7 +1625,7 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 		// Interactive password and 2FA entry can outlast the caller's request
 		// deadline, so bound every attempt with a fresh timeout derived from the
 		// untimed parent context instead of an already-expired one.
-		loginCtx, cancel := d.Timeout(shared.ContextWithoutTimeout(ctx))
+		loginCtx, cancel := d.ResolvedTimeout(shared.ContextWithoutTimeout(ctx), asc.DefaultTimeout)
 		defer cancel()
 		// Stripping the timeout also drops values layered above it.
 		loginCtx = contextWithTwoFactorPreference(loginCtx, twoFactorPreference)
@@ -1845,7 +1845,7 @@ func restoreCachedWebProvider(ctx context.Context, d *shared.Deps, session, cach
 			hint := fmt.Sprintf("Sign-in landed on provider %d. To refresh the session for cached provider %d, run 'asc web auth login --provider-id %d' %s.", session.ProviderID, cached.ProviderID, cached.ProviderID, how)
 			return reportProviderSwitchRefusal(d, refused, hint)
 		}
-		providerCtx, cancel := d.Timeout(shared.ContextWithoutTimeout(ctx))
+		providerCtx, cancel := d.ResolvedTimeout(shared.ContextWithoutTimeout(ctx), asc.DefaultTimeout)
 		defer cancel()
 		if err := selectWebProviderFn(providerCtx, session, webcore.ProviderSelection{ProviderID: cached.ProviderID}); err != nil {
 			return fmt.Errorf("web auth signed in, but could not switch back to provider %d used by the cached web session: %w; run 'asc web auth login --provider-id ID' to choose another provider", cached.ProviderID, err)
@@ -1884,7 +1884,7 @@ func selectResolvedWebSessionProviderWith(ctx context.Context, d *shared.Deps, s
 	}
 	// Interactive 2FA may outlive the request budget used to start login.
 	// Renew only the internal timeout, preserving caller cancellation.
-	providerCtx, cancel := d.Timeout(shared.ContextWithoutTimeout(ctx))
+	providerCtx, cancel := d.ResolvedTimeout(shared.ContextWithoutTimeout(ctx), asc.DefaultTimeout)
 	defer cancel()
 	if err := selectWebProviderFn(providerCtx, session, selection); err != nil {
 		if refused, ok := errors.AsType[*webcore.ProviderSwitchRefusedError](err); ok {
@@ -2133,7 +2133,7 @@ in by itself, and autoSignInPausedUntil when a sign-in cooldown is active.
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
 			defer cancel()
 
 			trimmedAppleID := strings.TrimSpace(*appleID)

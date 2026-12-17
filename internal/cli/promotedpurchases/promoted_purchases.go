@@ -80,7 +80,7 @@ Examples:
 				return fmt.Errorf("promoted-purchases list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.PromotedPurchasesOption{
@@ -193,7 +193,7 @@ Examples:
 
 			// App Store Connect answers 500 when the product relationship names
 			// no product of this type in the app, so resolve and verify it first.
-			lookupCtx, lookupCancel := d.ReadSequenceTimeout(ctx)
+			lookupCtx, lookupCancel := d.Timeout(ctx)
 			if productTypeValue == promotedPurchaseProductTypeSubscription {
 				productIDValue, err = shared.ResolveSubscriptionID(lookupCtx, client, resolvedAppID, productIDValue)
 			} else {

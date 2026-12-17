@@ -103,7 +103,7 @@ Examples:
 				return fmt.Errorf("reviews summarizations: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.CustomerReviewSummarizationsOption{
