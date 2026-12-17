@@ -2094,7 +2094,10 @@ Examples:
 func reportSubscriptionAvailabilityNotConfigured(d *shared.Deps, commandName, subscriptionID string) error {
 	safeID := asc.SanitizeTerminalText(subscriptionID)
 	fmt.Fprintf(d.IO.ErrOut, "Subscription %s has no availability configured yet; create it with: asc subscriptions pricing availability edit --subscription-id %s --territories \"USA\"\n", safeID, safeID)
-	return shared.NewNotConfiguredReportedError(fmt.Errorf("%s: subscription %q has no availability configured", commandName, subscriptionID))
+	return shared.NewNotConfiguredReportedError(
+		fmt.Errorf("%s: subscription %q has no availability configured", commandName, subscriptionID),
+		"This subscription has no availability yet. Create it with asc subscriptions pricing availability edit --subscription-id SUBSCRIPTION_ID --territories USA.",
+	)
 }
 
 // newSubscriptionsAvailabilityAvailableTerritoriesCommand returns the available territories subcommand.

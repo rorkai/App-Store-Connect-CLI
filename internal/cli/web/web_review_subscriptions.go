@@ -136,13 +136,14 @@ func reviewSubscriptionAttachPreflight(d *shared.Deps, appID string, subscriptio
 		fmt.Fprintln(d.IO.ErrOut, "Hint: Complete the outstanding App Store Connect action for this subscription, then retry once it reaches READY_TO_SUBMIT.")
 	}
 
-	return shared.WithJSONRecoveryHint(shared.NewNotConfiguredReportedError(
+	return shared.NewNotConfiguredReportedError(
 		fmt.Errorf(
 			"web review subscriptions attach: subscription %q is %s; Apple only allows attach once it reaches READY_TO_SUBMIT",
 			subscriptionID,
 			state,
 		),
-	), recovery)
+		recovery,
+	)
 }
 
 // reviewSubscriptionBrokerRefusalError explains a broker's 403 refusal of
@@ -497,12 +498,13 @@ func reviewSubscriptionGroupAttachPreflight(d *shared.Deps, appID, groupID strin
 		)
 	}
 
-	return shared.WithJSONRecoveryHint(shared.NewNotConfiguredReportedError(
+	return shared.NewNotConfiguredReportedError(
 		fmt.Errorf(
 			"web review subscriptions attach-group: group %q has no READY_TO_SUBMIT subscriptions to attach",
 			groupID,
 		),
-	), recovery)
+		recovery,
+	)
 }
 
 func loadReviewSubscriptionsWithLabelWith(ctx context.Context, d *shared.Deps, client *webcore.Client, appID, label string) ([]webcore.ReviewSubscription, error) {

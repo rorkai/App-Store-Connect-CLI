@@ -286,12 +286,14 @@ func NewValidationReportedError(err error) error {
 // NewNotConfiguredReportedError classifies an already-printed expected
 // negative for a resource that has not been configured yet, such as an app
 // without an availability record. It maps to the validation exit code and the
-// state_not_ready diagnostic instead of a not-found API failure.
-func NewNotConfiguredReportedError(err error) error {
+// state_not_ready diagnostic instead of a not-found API failure. jsonHint is
+// the next step the command printed to stderr, rewritten with placeholders
+// instead of invocation values, for the JSON error envelope.
+func NewNotConfiguredReportedError(err error, jsonHint string) error {
 	if err == nil {
 		return nil
 	}
-	return WithDiagnostic(NewStderrReportedError(NewValidationError(err)), DiagnosticStateNotReady, "")
+	return WithJSONRecoveryHint(WithDiagnostic(NewStderrReportedError(NewValidationError(err)), DiagnosticStateNotReady, ""), jsonHint)
 }
 
 // NewErrorWithCause preserves err's rendered message and classification while

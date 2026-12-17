@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
@@ -170,6 +171,9 @@ func TestValidateTestFlightFailsWhenFixtureIsIncomplete(t *testing.T) {
 
 			if _, ok := errors.AsType[ReportedError](runErr); !ok {
 				t.Fatalf("expected ReportedError, got %v", runErr)
+			}
+			if hint := shared.JSONRecoveryHint(runErr); !strings.Contains(hint, "rerun asc validate testflight") {
+				t.Fatalf("JSON hint = %q, want it to say to rerun asc validate testflight", hint)
 			}
 			var report validation.TestFlightReport
 			if err := json.Unmarshal([]byte(stdout), &report); err != nil {

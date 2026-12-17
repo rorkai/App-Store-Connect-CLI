@@ -92,6 +92,15 @@ func assertNotConfiguredExpectedNegative(t *testing.T, runErr error) {
 	if !ok || diagnostic.Code != shared.DiagnosticStateNotReady {
 		t.Fatalf("expected %q diagnostic, got %+v (ok=%v)", shared.DiagnosticStateNotReady, diagnostic, ok)
 	}
+	hint := shared.JSONRecoveryHint(runErr)
+	if !strings.Contains(hint, " asc ") {
+		t.Fatalf("JSON hint = %q, want the command that configures the resource", hint)
+	}
+	if _, id, found := strings.Cut(runErr.Error(), `"`); found {
+		if id, _, _ = strings.Cut(id, `"`); strings.Contains(hint, id) {
+			t.Fatalf("JSON hint = %q, must not echo %q", hint, id)
+		}
+	}
 }
 
 func runPricingAvailabilityView(t *testing.T, server *httptest.Server, args ...string) (string, string, error) {
