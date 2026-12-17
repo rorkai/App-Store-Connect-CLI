@@ -189,16 +189,15 @@ func newIAPVersionLocalizationsViewCommand(d *shared.Deps) *ffcli.Command {
 	var includes, localizationFieldValues, versionFieldValues []string
 
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
-		FlagSetName:        "versions localizations view",
-		Name:               "view",
-		ShortUsage:         `asc iap versions localizations view --localization-id "LOCALIZATION_ID"`,
-		ShortHelp:          "View a version-scoped IAP localization.",
-		LongHelp:           "View a version-scoped IAP localization.",
-		IDFlag:             "localization-id",
-		IDUsage:            "Localization ID",
-		IDType:             "inAppPurchaseLocalizations",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		FlagSetName: "versions localizations view",
+		Name:        "view",
+		ShortUsage:  `asc iap versions localizations view --localization-id "LOCALIZATION_ID"`,
+		ShortHelp:   "View a version-scoped IAP localization.",
+		LongHelp:    "View a version-scoped IAP localization.",
+		IDFlag:      "localization-id",
+		IDUsage:     "Localization ID",
+		IDType:      "inAppPurchaseLocalizations",
+		Deps:        d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			include := fs.String("include", "", "Include relationship: version")
 			localizationFields := fs.String("localization-fields", "", "fields[inAppPurchaseLocalizations] (comma-separated)")
@@ -291,16 +290,15 @@ func newIAPVersionLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 
 func newIAPVersionLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
-		FlagSetName:        "versions localizations delete",
-		Name:               "delete",
-		ShortUsage:         `asc iap versions localizations delete --localization-id "LOCALIZATION_ID" --confirm`,
-		ShortHelp:          "Delete a version-scoped IAP localization.",
-		LongHelp:           "Delete a version-scoped IAP localization.",
-		IDFlag:             "localization-id",
-		IDUsage:            "Localization ID",
-		IDType:             "inAppPurchaseLocalizations",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		FlagSetName: "versions localizations delete",
+		Name:        "delete",
+		ShortUsage:  `asc iap versions localizations delete --localization-id "LOCALIZATION_ID" --confirm`,
+		ShortHelp:   "Delete a version-scoped IAP localization.",
+		LongHelp:    "Delete a version-scoped IAP localization.",
+		IDFlag:      "localization-id",
+		IDUsage:     "Localization ID",
+		IDType:      "inAppPurchaseLocalizations",
+		Deps:        d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteInAppPurchaseLocalizationV2(ctx, id)
 		},

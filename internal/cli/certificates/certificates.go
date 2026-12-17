@@ -193,10 +193,9 @@ func newCertificatesGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc certificates view --id "CERT_ID"
   asc certificates view --id "CERT_ID" --include passTypeId`,
-		IDUsage:            "Certificate ID",
-		IDType:             "certificates",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDUsage: "Certificate ID",
+		IDType:  "certificates",
+		Deps:    d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			include := fs.String("include", "", "Include related resources: passTypeId")
 			includedFields := shared.BindIncludedFieldFlags(fs, map[string]string{"passTypeId": "passTypeIds"})

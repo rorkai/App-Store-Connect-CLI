@@ -45,10 +45,9 @@ func newMarketplaceSearchDetailsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc marketplace search-details view --app "APP_ID"`,
-		IDFlag:             "app",
-		IDUsage:            "App Store Connect app ID (or ASC_APP_ID env)",
-		ResolveApp:         true,
-		RequiredDiagnostic: true,
+		IDFlag:     "app",
+		IDUsage:    "App Store Connect app ID (or ASC_APP_ID env)",
+		ResolveApp: true,
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(marketplaceSearchDetailFieldsList(), ", "))
 			return func() (err error) {
@@ -147,11 +146,10 @@ func newMarketplaceSearchDetailsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc marketplace search-details delete --search-detail-id "DETAIL_ID" --confirm`,
-		IDFlag:             "search-detail-id",
-		IDUsage:            "Marketplace search detail ID",
-		IDType:             "marketplaceSearchDetails",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "search-detail-id",
+		IDUsage: "Marketplace search detail ID",
+		IDType:  "marketplaceSearchDetails",
+		Deps:    d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteMarketplaceSearchDetail(ctx, id)
 		},

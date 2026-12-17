@@ -147,9 +147,8 @@ func newDevicesGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc devices view --id "DEVICE_ID"
   asc devices view --id "DEVICE_ID" --fields "name,udid,platform,status"`,
-		IDUsage:            "Device ID",
-		IDType:             "devices",
-		RequiredDiagnostic: true,
+		IDUsage: "Device ID",
+		IDType:  "devices",
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Fields to include: addedDate, deviceClass, model, name, platform, status, udid")
 			return func() (err error) {

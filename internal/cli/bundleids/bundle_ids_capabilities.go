@@ -306,10 +306,9 @@ func newBundleIDsCapabilitiesRemoveCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc bundle-ids capabilities remove --id "CAPABILITY_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Capability ID",
-		IDType:             "bundleIdCapabilities",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Capability ID",
+		IDType:  "bundleIdCapabilities",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteBundleIDCapability(ctx, id)
 		},

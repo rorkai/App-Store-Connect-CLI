@@ -155,11 +155,10 @@ func newPassTypeIDsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc pass-type-ids view --pass-type-id "PASS_ID"`,
-		IDFlag:             "pass-type-id",
-		IDUsage:            "Pass type ID",
-		IDType:             "passTypeIds",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "pass-type-id",
+		IDUsage: "Pass type ID",
+		IDType:  "passTypeIds",
+		Deps:    d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(passTypeIDFieldsList(), ", "))
 			certificateFields := fs.String("certificate-fields", "", "Certificate fields to include: "+strings.Join(shared.CertificateFieldsList(), ", "))
@@ -293,11 +292,10 @@ func newPassTypeIDsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc pass-type-ids delete --pass-type-id "PASS_ID" --confirm`,
-		IDFlag:             "pass-type-id",
-		IDUsage:            "Pass type ID",
-		IDType:             "passTypeIds",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "pass-type-id",
+		IDUsage: "Pass type ID",
+		IDType:  "passTypeIds",
+		Deps:    d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeletePassTypeID(ctx, id)
 		},

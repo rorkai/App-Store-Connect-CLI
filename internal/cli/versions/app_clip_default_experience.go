@@ -35,10 +35,9 @@ func newVersionsAppClipDefaultExperienceGetCommand(d *shared.Deps) *ffcli.Comman
 
 Examples:
   asc versions app-clip-default-experience view --version-id "VERSION_ID"`,
-		IDFlag:             "version-id",
-		IDUsage:            "App Store version ID",
-		IDType:             "appStoreVersions",
-		RequiredDiagnostic: true,
+		IDFlag:  "version-id",
+		IDUsage: "App Store version ID",
+		IDType:  "appStoreVersions",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppStoreVersionAppClipDefaultExperience(ctx, id)
 		},

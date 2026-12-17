@@ -34,9 +34,8 @@ func newCertificatesRelationshipsPassTypeIDCommand(d *shared.Deps) *ffcli.Comman
 
 Examples:
   asc certificates links pass-type-id --id "CERT_ID"`,
-		IDUsage:            "Certificate ID",
-		IDType:             "certificates",
-		RequiredDiagnostic: true,
+		IDUsage: "Certificate ID",
+		IDType:  "certificates",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetCertificatePassTypeIDRelationship(ctx, id)
 		},

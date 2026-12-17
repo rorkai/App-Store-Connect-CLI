@@ -49,7 +49,6 @@ Examples:
 		ParentFlag:           "leaderboard-id",
 		ParentUsage:          "Game Center leaderboard ID",
 		ParentType:           "gameCenterLeaderboards",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, leaderboardId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -69,9 +68,8 @@ func newGameCenterLeaderboardLocalizationsGetCommand(d *shared.Deps) *ffcli.Comm
 
 Examples:
   asc game-center leaderboards localizations view --id "LOCALIZATION_ID"`,
-		IDUsage:            "Game Center leaderboard localization ID",
-		IDType:             "gameCenterLeaderboardLocalizations",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center leaderboard localization ID",
+		IDType:  "gameCenterLeaderboardLocalizations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterLeaderboardLocalization(ctx, id)
 		},
@@ -147,10 +145,9 @@ func newGameCenterLeaderboardLocalizationsDeleteCommand(d *shared.Deps) *ffcli.C
 
 Examples:
   asc game-center leaderboards localizations delete --id "LOCALIZATION_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Game Center leaderboard localization ID",
-		IDType:             "gameCenterLeaderboardLocalizations",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Game Center leaderboard localization ID",
+		IDType:  "gameCenterLeaderboardLocalizations",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterLeaderboardLocalization(ctx, id)
 		},
@@ -186,9 +183,8 @@ func newGameCenterLeaderboardLocalizationImageGetCommand(d *shared.Deps) *ffcli.
 
 Examples:
   asc game-center leaderboards localizations image view --id "LOCALIZATION_ID"`,
-		IDUsage:            "Game Center leaderboard localization ID",
-		IDType:             "gameCenterLeaderboardLocalizations",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center leaderboard localization ID",
+		IDType:  "gameCenterLeaderboardLocalizations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterLeaderboardLocalizationImage(ctx, id)
 		},

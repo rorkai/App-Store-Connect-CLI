@@ -40,7 +40,6 @@ Examples:
 		ParentFlag:           "version-id",
 		ParentUsage:          "App Store version ID",
 		ParentType:           "appStoreVersions",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, parentID string, limit int, next string) (asc.PaginatedResponse, error) {

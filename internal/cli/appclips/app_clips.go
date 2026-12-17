@@ -57,7 +57,6 @@ Examples:
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID env)",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		NoSpinner:            true,
 		PaginateIgnoresLimit: true,
 		NextConflicts:        []string{"bundle-id"},
@@ -91,10 +90,9 @@ func newAppClipsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-clips view --id "CLIP_ID"`,
-		IDUsage:            "App Clip ID",
-		IDType:             "appClips",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDUsage: "App Clip ID",
+		IDType:  "appClips",
+		Deps:    d,
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppClip(ctx, id)
 		},

@@ -62,7 +62,6 @@ Examples:
 		ParentFlag:           "custom-page-version-id",
 		ParentUsage:          "Custom product page version ID",
 		ParentType:           "appCustomProductPageVersions",
-		RequiredDiagnostic:   true,
 		LimitMax:             productPagesMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
@@ -106,12 +105,11 @@ func newCustomPageLocalizationsGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc product-pages custom-pages localizations view --localization-id "LOCALIZATION_ID"
   asc product-pages custom-pages localizations view --localization-id "LOCALIZATION_ID" --include placements --placements-limit 50`,
-		IDFlag:             "localization-id",
-		IDUsage:            "Custom product page localization ID",
-		IDType:             "appCustomProductPageLocalizations",
-		RequiredDiagnostic: true,
-		ErrorPrefix:        "custom-pages localizations view",
-		Deps:               d,
+		IDFlag:      "localization-id",
+		IDUsage:     "Custom product page localization ID",
+		IDType:      "appCustomProductPageLocalizations",
+		ErrorPrefix: "custom-pages localizations view",
+		Deps:        d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			include := shared.BindLocalizationIncludeFlags(fs, "Include related resources", customPageLocalizationIncludeList())
 			return func() (err error) {
@@ -191,11 +189,10 @@ func newCustomPageLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc product-pages custom-pages localizations delete --localization-id "LOCALIZATION_ID" --confirm`,
-		IDFlag:             "localization-id",
-		IDUsage:            "Custom product page localization ID",
-		IDType:             "appCustomProductPageLocalizations",
-		RequiredDiagnostic: true,
-		ErrorPrefix:        "custom-pages localizations delete",
+		IDFlag:      "localization-id",
+		IDUsage:     "Custom product page localization ID",
+		IDType:      "appCustomProductPageLocalizations",
+		ErrorPrefix: "custom-pages localizations delete",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppCustomProductPageLocalization(ctx, id)
 		},

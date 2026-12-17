@@ -64,7 +64,6 @@ Examples:
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID env)",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		LookupParent:         gameCenterDetailParent("game-center activities list"),
@@ -85,9 +84,8 @@ func newGameCenterActivitiesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center activities view --id "ACTIVITY_ID"`,
-		IDUsage:            "Game Center activity ID",
-		IDType:             "gameCenterActivities",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center activity ID",
+		IDType:  "gameCenterActivities",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterActivity(ctx, id)
 		},
@@ -347,10 +345,9 @@ func newGameCenterActivitiesDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center activities delete --id "ACTIVITY_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Game Center activity ID",
-		IDType:             "gameCenterActivities",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Game Center activity ID",
+		IDType:  "gameCenterActivities",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterActivity(ctx, id)
 		},
@@ -573,7 +570,6 @@ Examples:
 		ParentFlag:           "activity-id",
 		ParentUsage:          "Game Center activity ID",
 		ParentType:           "gameCenterActivities",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, activityId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -593,9 +589,8 @@ func newGameCenterActivityVersionsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center activities versions view --id "VERSION_ID"`,
-		IDUsage:            "Game Center activity version ID",
-		IDType:             "gameCenterActivityVersions",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center activity version ID",
+		IDType:  "gameCenterActivityVersions",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterActivityVersion(ctx, id)
 		},
@@ -694,7 +689,6 @@ Examples:
 		ParentFlag:           "version-id",
 		ParentUsage:          "Game Center activity version ID",
 		ParentType:           "gameCenterActivityVersions",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, versionId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -714,9 +708,8 @@ func newGameCenterActivityLocalizationsGetCommand(d *shared.Deps) *ffcli.Command
 
 Examples:
   asc game-center activities localizations view --id "LOCALIZATION_ID"`,
-		IDUsage:            "Game Center activity localization ID",
-		IDType:             "gameCenterActivityLocalizations",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center activity localization ID",
+		IDType:  "gameCenterActivityLocalizations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterActivityLocalization(ctx, id)
 		},
@@ -784,10 +777,9 @@ func newGameCenterActivityLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Comm
 
 Examples:
   asc game-center activities localizations delete --id "LOCALIZATION_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Game Center activity localization ID",
-		IDType:             "gameCenterActivityLocalizations",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Game Center activity localization ID",
+		IDType:  "gameCenterActivityLocalizations",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterActivityLocalization(ctx, id)
 		},
@@ -880,9 +872,8 @@ func newGameCenterActivityImagesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center activities images view --id "IMAGE_ID"`,
-		IDUsage:            "Activity image ID",
-		IDType:             "gameCenterActivityImages",
-		RequiredDiagnostic: true,
+		IDUsage: "Activity image ID",
+		IDType:  "gameCenterActivityImages",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterActivityImage(ctx, id)
 		},
@@ -900,10 +891,9 @@ func newGameCenterActivityImagesDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center activities images delete --id "IMAGE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Activity image ID",
-		IDType:             "gameCenterActivityImages",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Activity image ID",
+		IDType:  "gameCenterActivityImages",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterActivityImage(ctx, id)
 		},
@@ -948,7 +938,6 @@ Examples:
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID env)",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		LookupParent:         gameCenterDetailParent("game-center activities releases list"),
@@ -989,10 +978,9 @@ func newGameCenterActivityReleasesDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center activities releases delete --id "RELEASE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Game Center activity release ID",
-		IDType:             "gameCenterActivityVersionReleases",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Game Center activity release ID",
+		IDType:  "gameCenterActivityVersionReleases",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterActivityVersionRelease(ctx, id)
 		},
@@ -1028,9 +1016,8 @@ func newGameCenterActivityLocalizationImageGetCommand(d *shared.Deps) *ffcli.Com
 
 Examples:
   asc game-center activities localizations image view --id "LOC_ID"`,
-		IDUsage:            "Game Center activity localization ID",
-		IDType:             "gameCenterActivityLocalizations",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center activity localization ID",
+		IDType:  "gameCenterActivityLocalizations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterActivityLocalizationImage(ctx, id)
 		},
@@ -1063,9 +1050,8 @@ func newGameCenterActivityVersionDefaultImageGetCommand(d *shared.Deps) *ffcli.C
 
 Examples:
   asc game-center activities versions default-image view --id "VERSION_ID"`,
-		IDUsage:            "Game Center activity version ID",
-		IDType:             "gameCenterActivityVersions",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center activity version ID",
+		IDType:  "gameCenterActivityVersions",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterActivityVersionDefaultImage(ctx, id)
 		},

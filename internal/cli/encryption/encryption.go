@@ -87,7 +87,6 @@ Examples:
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID)",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		NextConflicts:        []string{"build-id", "fields", "document-fields", "include", "build-limit"},
@@ -156,9 +155,8 @@ func newEncryptionDeclarationsGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc encryption declarations view --id "DECL_ID"
   asc encryption declarations view --id "DECL_ID" --include appEncryptionDeclarationDocument --document-fields "fileName,fileSize"`,
-		IDUsage:            "Encryption declaration ID (required)",
-		IDType:             "appEncryptionDeclarations",
-		RequiredDiagnostic: true,
+		IDUsage: "Encryption declaration ID (required)",
+		IDType:  "appEncryptionDeclarations",
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(shared.EncryptionDeclarationFieldsList(), ", "))
 			documentFields := fs.String("document-fields", "", "Document fields to include: "+strings.Join(shared.EncryptionDocumentFieldsList(), ", "))
@@ -577,9 +575,8 @@ func newEncryptionDocumentsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc encryption documents view --id "DOC_ID"`,
-		IDUsage:            "Document ID (required)",
-		IDType:             "appEncryptionDeclarationDocuments",
-		RequiredDiagnostic: true,
+		IDUsage: "Document ID (required)",
+		IDType:  "appEncryptionDeclarationDocuments",
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(shared.EncryptionDocumentFieldsList(), ", "))
 			return func() (err error) {

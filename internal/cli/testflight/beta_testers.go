@@ -362,10 +362,9 @@ Examples:
   asc testflight beta-testers view --id "TESTER_ID"
 
 See also: asc testflight beta-testers beta-groups list --id "TESTER_ID" for the tester's group membership.`,
-		IDUsage:            "Beta tester ID",
-		IDType:             "betaTesters",
-		RequiredDiagnostic: true,
-		ErrorPrefix:        "beta-testers view",
+		IDUsage:     "Beta tester ID",
+		IDType:      "betaTesters",
+		ErrorPrefix: "beta-testers view",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBetaTester(ctx, id)
 		},

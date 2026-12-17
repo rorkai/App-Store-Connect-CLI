@@ -57,7 +57,6 @@ Examples:
 		ParentFlag:           "background-asset-id",
 		ParentUsage:          "Background asset ID",
 		ParentType:           "backgroundAssets",
-		RequiredDiagnostic:   true,
 		LimitMax:             backgroundAssetsMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
@@ -134,10 +133,9 @@ func newBackgroundAssetsVersionsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc background-assets versions view --version-id "VERSION_ID"`,
-		IDFlag:             "version-id",
-		IDUsage:            "Background asset version ID",
-		IDType:             "backgroundAssetVersions",
-		RequiredDiagnostic: true,
+		IDFlag:  "version-id",
+		IDUsage: "Background asset version ID",
+		IDType:  "backgroundAssetVersions",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBackgroundAssetVersion(ctx, id)
 		},

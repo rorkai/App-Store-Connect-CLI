@@ -167,9 +167,8 @@ Examples:
   asc apps view --id "APP_ID" --include appInfos,appStoreVersions
   asc apps view --id "APP_ID" --output table
   asc apps view --id "APP_ID" --fields "subscriptionStatusUrl,subscriptionStatusUrlVersion,subscriptionStatusUrlForSandbox,subscriptionStatusUrlVersionForSandbox" --output json`,
-		IDUsage:            "App Store Connect app ID, bundle ID, or exact app name",
-		IDType:             "apps",
-		RequiredDiagnostic: true,
+		IDUsage: "App Store Connect app ID, bundle ID, or exact app name",
+		IDType:  "apps",
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "app", "id")
 			shared.BindFlagAlias(fs, "app-id", "id")

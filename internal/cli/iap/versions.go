@@ -231,16 +231,15 @@ func newIAPVersionsViewCommand(d *shared.Deps) *ffcli.Command {
 	var opts []asc.IAPVersionGetOption
 
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
-		FlagSetName:        "versions view",
-		Name:               "view",
-		ShortUsage:         `asc iap versions view --version-id "VERSION_ID" [flags]`,
-		ShortHelp:          "View an in-app purchase version.",
-		LongHelp:           "View an in-app purchase version.\n\nExamples:\n  asc iap versions view --version-id \"VERSION_ID\" --include localizations,images",
-		IDFlag:             "version-id",
-		IDUsage:            "In-app purchase version ID",
-		IDType:             "inAppPurchaseVersions",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		FlagSetName: "versions view",
+		Name:        "view",
+		ShortUsage:  `asc iap versions view --version-id "VERSION_ID" [flags]`,
+		ShortHelp:   "View an in-app purchase version.",
+		LongHelp:    "View an in-app purchase version.\n\nExamples:\n  asc iap versions view --version-id \"VERSION_ID\" --include localizations,images",
+		IDFlag:      "version-id",
+		IDUsage:     "In-app purchase version ID",
+		IDType:      "inAppPurchaseVersions",
+		Deps:        d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "id", "version-id")
 			include := fs.String("include", "", "Include relationships: inAppPurchase,image,images,localizations")

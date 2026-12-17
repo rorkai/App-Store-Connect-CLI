@@ -191,7 +191,7 @@ func readCommand(d *shared.Deps, parent, name, help, selector, path string, coll
 					return err
 				}
 			} else if selector != "" && next == "" && resourceID == "" {
-				return d.MissingUsageErrorf("asset-library: --%s is required", selector)
+				return d.RequiredFlagError("--"+selector, "asset-library: --"+selector+" is required")
 			}
 			query := url.Values{}
 			var err error

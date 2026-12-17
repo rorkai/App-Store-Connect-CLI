@@ -129,9 +129,8 @@ func newBetaAppLocalizationsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc beta-app-localizations view --id "LOCALIZATION_ID"`,
-		IDUsage:            "Beta app localization ID",
-		IDType:             "betaAppLocalizations",
-		RequiredDiagnostic: true,
+		IDUsage: "Beta app localization ID",
+		IDType:  "betaAppLocalizations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBetaAppLocalization(ctx, id)
 		},
@@ -309,10 +308,9 @@ func newBetaAppLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc beta-app-localizations delete --id "LOCALIZATION_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Beta app localization ID",
-		IDType:             "betaAppLocalizations",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Beta app localization ID",
+		IDType:  "betaAppLocalizations",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteBetaAppLocalization(ctx, id)
 		},

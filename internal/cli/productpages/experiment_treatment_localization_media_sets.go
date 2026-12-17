@@ -47,7 +47,6 @@ Examples:
 		ParentFlag:           "localization-id",
 		ParentUsage:          "Treatment localization ID",
 		ParentType:           "appStoreVersionExperimentTreatmentLocalizations",
-		RequiredDiagnostic:   true,
 		LimitMax:             productPagesMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,

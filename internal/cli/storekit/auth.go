@@ -77,7 +77,7 @@ Examples:
 			}
 			for _, item := range required {
 				if strings.TrimSpace(item.value) == "" {
-					return d.MissingUsageError(item.name + " is required")
+					return d.RequiredFlag(item.name)
 				}
 			}
 			if *skipValidation && *network {

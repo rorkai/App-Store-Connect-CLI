@@ -54,12 +54,11 @@ func newPreOrdersGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc pre-orders view --app "123456789"`,
-		IDFlag:             "app",
-		IDUsage:            "App Store Connect app ID (or ASC_APP_ID)",
-		ResolveApp:         true,
-		RequiredDiagnostic: true,
-		FetchErrorPrefix:   "pre-orders view",
-		Deps:               d,
+		IDFlag:           "app",
+		IDUsage:          "App Store Connect app ID (or ASC_APP_ID)",
+		ResolveApp:       true,
+		FetchErrorPrefix: "pre-orders view",
+		Deps:             d,
 		Fetch: func(ctx context.Context, client *asc.Client, appID string) (any, error) {
 			resp, err := client.GetAppAvailabilityV2(ctx, appID)
 			if shared.IsAppAvailabilityMissing(err) {

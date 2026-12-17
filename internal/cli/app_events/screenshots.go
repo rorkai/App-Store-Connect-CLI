@@ -206,10 +206,9 @@ func newAppEventScreenshotsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-events screenshots view --screenshot-id "SHOT_ID"`,
-		IDFlag:             "screenshot-id",
-		IDUsage:            "App event screenshot ID",
-		IDType:             "appEventScreenshots",
-		RequiredDiagnostic: true,
+		IDFlag:  "screenshot-id",
+		IDUsage: "App event screenshot ID",
+		IDType:  "appEventScreenshots",
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "id", "screenshot-id")
 			return nil
@@ -319,10 +318,9 @@ func newAppEventScreenshotsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-events screenshots delete --screenshot-id "SHOT_ID" --confirm`,
-		IDFlag:             "screenshot-id",
-		IDUsage:            "App event screenshot ID",
-		IDType:             "appEventScreenshots",
-		RequiredDiagnostic: true,
+		IDFlag:  "screenshot-id",
+		IDUsage: "App event screenshot ID",
+		IDType:  "appEventScreenshots",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppEventScreenshot(ctx, id)
 		},

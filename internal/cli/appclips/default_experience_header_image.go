@@ -34,11 +34,10 @@ func newAppClipDefaultExperienceHeaderImageGetCommand(d *shared.Deps) *ffcli.Com
 
 Examples:
   asc app-clips default-experiences header-image view --localization-id "LOCALIZATION_ID"`,
-		IDFlag:             "localization-id",
-		IDUsage:            "Default experience localization ID",
-		IDType:             "appClipDefaultExperienceLocalizations",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "localization-id",
+		IDUsage: "Default experience localization ID",
+		IDType:  "appClipDefaultExperienceLocalizations",
+		Deps:    d,
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppClipDefaultExperienceLocalizationHeaderImage(ctx, id)
 		},

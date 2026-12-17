@@ -184,16 +184,15 @@ func newSubscriptionsGroupsVersionsViewCommand(d *shared.Deps) *ffcli.Command {
 	var opts []asc.SubscriptionGroupVersionsOption
 
 	return buildVersionViewCommand(shared.IDGetCommandConfig{
-		FlagSetName:        "groups versions view",
-		Name:               "view",
-		ShortUsage:         `asc subscriptions groups versions view --version-id "VERSION_ID" [flags]`,
-		ShortHelp:          "View a subscription group version.",
-		LongHelp:           "View a subscription group version.\n\nExamples:\n  asc subscriptions groups versions view --version-id \"VERSION_ID\" --include localizations",
-		IDFlag:             "version-id",
-		IDUsage:            "Subscription group version ID",
-		IDType:             "subscriptionGroupVersions",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		FlagSetName: "groups versions view",
+		Name:        "view",
+		ShortUsage:  `asc subscriptions groups versions view --version-id "VERSION_ID" [flags]`,
+		ShortHelp:   "View a subscription group version.",
+		LongHelp:    "View a subscription group version.\n\nExamples:\n  asc subscriptions groups versions view --version-id \"VERSION_ID\" --include localizations",
+		IDFlag:      "version-id",
+		IDUsage:     "Subscription group version ID",
+		IDType:      "subscriptionGroupVersions",
+		Deps:        d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "id", "version-id")
 			include := fs.String("include", "", "Include relationships: subscriptionGroup,localizations")

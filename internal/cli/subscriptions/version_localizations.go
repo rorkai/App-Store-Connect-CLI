@@ -190,7 +190,7 @@ func newSubscriptionsVersionLocalizationsViewCommand(d *shared.Deps) *ffcli.Comm
 		FlagSetName: "versions localizations view",
 		Name:        "view", ShortUsage: "asc subscriptions versions localizations view --id \"LOCALIZATION_ID\"", ShortHelp: "View a version-scoped localization.",
 		LongHelp: "View a version-scoped subscription localization by ID.",
-		IDUsage:  "Subscription localization ID", IDType: "subscriptionLocalizations", RequiredDiagnostic: true,
+		IDUsage:  "Subscription localization ID", IDType: "subscriptionLocalizations",
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Sparse fields for subscriptionLocalizations")
 			versionFields := fs.String("version-fields", "", "Sparse fields for included subscriptionVersions")
@@ -350,16 +350,15 @@ Examples:
 // newSubscriptionsVersionLocalizationsDeleteCommand deletes a v2 localization.
 func newSubscriptionsVersionLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
-		Deps:               d,
-		FlagSetName:        "versions localizations delete",
-		Name:               "delete",
-		ShortUsage:         "asc subscriptions versions localizations delete --id \"LOCALIZATION_ID\" --confirm",
-		ShortHelp:          "Delete a version-scoped localization.",
-		LongHelp:           "Delete a version-scoped subscription localization.",
-		IDFlag:             "id",
-		IDUsage:            "Subscription localization ID",
-		IDType:             "subscriptionLocalizations",
-		RequiredDiagnostic: true,
+		Deps:        d,
+		FlagSetName: "versions localizations delete",
+		Name:        "delete",
+		ShortUsage:  "asc subscriptions versions localizations delete --id \"LOCALIZATION_ID\" --confirm",
+		ShortHelp:   "Delete a version-scoped localization.",
+		LongHelp:    "Delete a version-scoped subscription localization.",
+		IDFlag:      "id",
+		IDUsage:     "Subscription localization ID",
+		IDType:      "subscriptionLocalizations",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteSubscriptionLocalizationV2(ctx, id)
 		},

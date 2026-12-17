@@ -142,7 +142,7 @@ func runArtifactInfo(ctx context.Context, d *shared.Deps, config artifactInfoCon
 	}
 	path := strings.TrimSpace(config.Path)
 	if path == "" {
-		return d.MissingUsageErrorf("%s: --path is required", config.Kind)
+		return d.RequiredFlagError("--path", config.Kind+": --path is required")
 	}
 	if _, err := shared.ValidateOutputFormat(config.Output, config.Pretty); err != nil {
 		return d.UsageErr(err)

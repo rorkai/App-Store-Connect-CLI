@@ -309,11 +309,10 @@ Examples:
   asc iap view --id "IAP_ID" --include appStoreReviewScreenshot,inAppPurchaseLocalizations
   asc iap view --id "IAP_ID" --fields name,versions
   asc iap view --id "IAP_ID" --legacy`,
-		IDFlag:             "id",
-		IDUsage:            "In-app purchase ID, product ID, or exact current name",
-		IDType:             "inAppPurchases",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "id",
+		IDUsage: "In-app purchase ID, product ID, or exact current name",
+		IDType:  "inAppPurchases",
+		Deps:    d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "iap-id", "id")
 			appID = fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env; required when --id uses a product ID or name)")
@@ -548,10 +547,9 @@ func newIAPDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc iap delete --id "IAP_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "In-app purchase ID",
-		IDType:             "inAppPurchases",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "In-app purchase ID",
+		IDType:  "inAppPurchases",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteInAppPurchaseV2(ctx, id)
 		},

@@ -62,7 +62,6 @@ Examples:
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID)",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		LimitMax:             productPagesMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
@@ -206,12 +205,11 @@ func newCustomPagesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc product-pages custom-pages view --custom-page-id "PAGE_ID"`,
-		IDFlag:             "custom-page-id",
-		IDUsage:            "Custom product page ID",
-		IDType:             "appCustomProductPages",
-		RequiredDiagnostic: true,
-		ErrorPrefix:        "custom-pages view",
-		Deps:               d,
+		IDFlag:      "custom-page-id",
+		IDUsage:     "Custom product page ID",
+		IDType:      "appCustomProductPages",
+		ErrorPrefix: "custom-pages view",
+		Deps:        d,
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppCustomProductPage(ctx, id)
 		},
@@ -348,11 +346,10 @@ func newCustomPagesDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc product-pages custom-pages delete --custom-page-id "PAGE_ID" --confirm`,
-		IDFlag:             "custom-page-id",
-		IDUsage:            "Custom product page ID",
-		IDType:             "appCustomProductPages",
-		RequiredDiagnostic: true,
-		ErrorPrefix:        "custom-pages delete",
+		IDFlag:      "custom-page-id",
+		IDUsage:     "Custom product page ID",
+		IDType:      "appCustomProductPages",
+		ErrorPrefix: "custom-pages delete",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppCustomProductPage(ctx, id)
 		},

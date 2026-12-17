@@ -52,7 +52,6 @@ Examples:
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID env)",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		LookupParent:         gameCenterDetailParent("game-center app-versions list"),
@@ -73,9 +72,8 @@ func newGameCenterAppVersionsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center app-versions view --id "GC_APP_VERSION_ID"`,
-		IDUsage:            "Game Center app version ID",
-		IDType:             "gameCenterAppVersions",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center app version ID",
+		IDType:  "gameCenterAppVersions",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterAppVersion(ctx, id)
 		},
@@ -194,7 +192,6 @@ Examples:
 		ParentFlag:           "id",
 		ParentUsage:          "Game Center app version ID",
 		ParentType:           "gameCenterAppVersions",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -229,9 +226,8 @@ func newGameCenterAppVersionAppStoreVersionGetCommand(d *shared.Deps) *ffcli.Com
 
 Examples:
   asc game-center app-versions app-store-version view --id "GC_APP_VERSION_ID"`,
-		IDUsage:            "Game Center app version ID",
-		IDType:             "gameCenterAppVersions",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center app version ID",
+		IDType:  "gameCenterAppVersions",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterAppVersionAppStoreVersion(ctx, id)
 		},

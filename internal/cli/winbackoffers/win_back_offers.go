@@ -709,10 +709,9 @@ func newWinBackOffersDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc win-back-offers delete --id "OFFER_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Win-back offer ID",
-		IDType:             "winBackOffers",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Win-back offer ID",
+		IDType:  "winBackOffers",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteWinBackOffer(ctx, id)
 		},

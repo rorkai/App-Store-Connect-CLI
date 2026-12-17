@@ -52,7 +52,6 @@ Examples:
 		ParentFlag:           "localization-id",
 		ParentUsage:          "App Store version localization ID",
 		ParentType:           "appStoreVersionLocalizations",
-		RequiredDiagnostic:   true,
 		LimitMax:             200,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,

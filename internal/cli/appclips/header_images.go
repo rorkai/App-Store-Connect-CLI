@@ -41,10 +41,9 @@ func newAppClipHeaderImagesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-clips header-images view --id "IMAGE_ID"`,
-		IDUsage:            "Header image ID",
-		IDType:             "appClipHeaderImages",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDUsage: "Header image ID",
+		IDType:  "appClipHeaderImages",
+		Deps:    d,
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppClipHeaderImage(ctx, id)
 		},
@@ -110,11 +109,10 @@ func newAppClipHeaderImagesDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-clips header-images delete --id "IMAGE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Header image ID",
-		IDType:             "appClipHeaderImages",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "id",
+		IDUsage: "Header image ID",
+		IDType:  "appClipHeaderImages",
+		Deps:    d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppClipHeaderImage(ctx, id)
 		},

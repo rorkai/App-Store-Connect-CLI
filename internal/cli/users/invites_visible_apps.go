@@ -43,7 +43,6 @@ Examples:
 		ParentFlag:           "id",
 		ParentUsage:          "Invitation ID",
 		ParentType:           "userInvitations",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		Deps:                 d,

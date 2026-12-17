@@ -450,7 +450,6 @@ func TestBuildPaginatedListCommandOptions(t *testing.T) {
 				ShortUsage:           "asc items list [flags]",
 				ParentFlag:           "id",
 				TopLevel:             tt.topLevel,
-				RequiredDiagnostic:   true,
 				PaginateIgnoresLimit: true,
 				NoSpinner:            true,
 				NextConflicts:        []string{"id", "filter"},
@@ -614,7 +613,6 @@ func TestBuildPaginatedListCommandResolveApp(t *testing.T) {
 				ParentFlag:           "app",
 				ParentUsage:          "App Store Connect app ID (or ASC_APP_ID env)",
 				ResolveApp:           true,
-				RequiredDiagnostic:   true,
 				PaginateIgnoresLimit: true,
 				NoSpinner:            true,
 				ErrorPrefix:          "items list",
@@ -703,15 +701,14 @@ func TestBuildIDGetCommandResolveApp(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			var fetched string
 			cmd := BuildIDGetCommand(IDGetCommandConfig{
-				FlagSetName:        "view",
-				Name:               "view",
-				ShortUsage:         "asc items view [flags]",
-				IDFlag:             "app",
-				IDUsage:            "App Store Connect app ID (or ASC_APP_ID env)",
-				ResolveApp:         true,
-				RequiredDiagnostic: true,
-				ErrorPrefix:        "items view",
-				Deps:               newBuilderTestDeps(&stdout, &stderr),
+				FlagSetName: "view",
+				Name:        "view",
+				ShortUsage:  "asc items view [flags]",
+				IDFlag:      "app",
+				IDUsage:     "App Store Connect app ID (or ASC_APP_ID env)",
+				ResolveApp:  true,
+				ErrorPrefix: "items view",
+				Deps:        newBuilderTestDeps(&stdout, &stderr),
 				Fetch: func(_ context.Context, _ *asc.Client, id string) (any, error) {
 					fetched = id
 					return map[string]string{"id": id}, nil
@@ -786,10 +783,9 @@ func TestBuildIDGetCommandOptions(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			var fields *string
 			cmd := BuildIDGetCommand(IDGetCommandConfig{
-				FlagSetName:        "view",
-				Name:               "view",
-				ShortUsage:         "asc items view --id ITEM_ID",
-				RequiredDiagnostic: true,
+				FlagSetName: "view",
+				Name:        "view",
+				ShortUsage:  "asc items view --id ITEM_ID",
 				Flags: func(fs *flag.FlagSet) func() error {
 					fields = fs.String("fields", "", "Fields")
 					return func() error {
@@ -865,16 +861,6 @@ func TestBuildConfirmDeleteCommandOptions(t *testing.T) {
 			wantStderr:    "Error: --confirm is required\n",
 		},
 		{
-			name: "missing confirm reports the required diagnostic without RequiredDiagnostic",
-			args: []string{"--id", "item-1"},
-			configure: func(c *ConfirmDeleteCommandConfig) {
-				c.RequiredDiagnostic = false
-			},
-			wantErr:       "--confirm is required",
-			wantParameter: "--confirm",
-			wantStderr:    "Error: --confirm is required\n",
-		},
-		{
 			name: "confirm flag uses the configured usage",
 			args: []string{"--id", "item-1", "--confirm"},
 			configure: func(c *ConfirmDeleteCommandConfig) {
@@ -902,13 +888,12 @@ func TestBuildConfirmDeleteCommandOptions(t *testing.T) {
 
 			var stdout, stderr bytes.Buffer
 			config := ConfirmDeleteCommandConfig{
-				FlagSetName:        "delete",
-				Name:               "delete",
-				ShortUsage:         "asc items delete --id ITEM_ID --confirm",
-				RequiredDiagnostic: true,
-				ErrorPrefix:        "items delete",
-				DeleteErrorPrefix:  "items delete: failed to delete",
-				Deps:               newBuilderTestDeps(&stdout, &stderr),
+				FlagSetName:       "delete",
+				Name:              "delete",
+				ShortUsage:        "asc items delete --id ITEM_ID --confirm",
+				ErrorPrefix:       "items delete",
+				DeleteErrorPrefix: "items delete: failed to delete",
+				Deps:              newBuilderTestDeps(&stdout, &stderr),
 				Delete: func(context.Context, *asc.Client, string) error {
 					return tt.deleteErr
 				},

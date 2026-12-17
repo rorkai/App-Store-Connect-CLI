@@ -35,10 +35,9 @@ func newAppsSubscriptionGracePeriodGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc apps subscription-grace-period view --app "APP_ID"`,
-		IDFlag:             "app",
-		IDUsage:            "App Store Connect app ID (or ASC_APP_ID env)",
-		ResolveApp:         true,
-		RequiredDiagnostic: true,
+		IDFlag:     "app",
+		IDUsage:    "App Store Connect app ID (or ASC_APP_ID env)",
+		ResolveApp: true,
 		Fetch: func(ctx context.Context, client *asc.Client, appID string) (any, error) {
 			return client.GetAppSubscriptionGracePeriod(ctx, appID)
 		},

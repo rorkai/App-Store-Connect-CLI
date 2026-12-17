@@ -125,9 +125,8 @@ func newGameCenterDetailsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center details view --id "DETAIL_ID"`,
-		IDUsage:            "Game Center detail ID",
-		IDType:             "gameCenterDetails",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center detail ID",
+		IDType:  "gameCenterDetails",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterDetail(ctx, id)
 		},
@@ -303,7 +302,6 @@ Examples:
 		ParentFlag:           "id",
 		ParentUsage:          "Game Center detail ID",
 		ParentType:           "gameCenterDetails",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -338,9 +336,8 @@ func newGameCenterDetailsGroupGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center details group view --id "DETAIL_ID"`,
-		IDUsage:            "Game Center detail ID",
-		IDType:             "gameCenterDetails",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center detail ID",
+		IDType:  "gameCenterDetails",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterDetailGameCenterGroup(ctx, id)
 		},
@@ -378,7 +375,6 @@ Examples:
 		ParentFlag:           "id",
 		ParentUsage:          "Game Center detail ID",
 		ParentType:           "gameCenterDetails",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -418,7 +414,6 @@ Examples:
 		ParentFlag:           "id",
 		ParentUsage:          "Game Center detail ID",
 		ParentType:           "gameCenterDetails",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -458,7 +453,6 @@ Examples:
 		ParentFlag:           "id",
 		ParentUsage:          "Game Center detail ID",
 		ParentType:           "gameCenterDetails",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -498,7 +492,6 @@ Examples:
 		ParentFlag:           "id",
 		ParentUsage:          "Game Center detail ID",
 		ParentType:           "gameCenterDetails",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -538,7 +531,6 @@ Examples:
 		ParentFlag:           "id",
 		ParentUsage:          "Game Center detail ID",
 		ParentType:           "gameCenterDetails",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -578,7 +570,6 @@ Examples:
 		ParentFlag:           "id",
 		ParentUsage:          "Game Center detail ID",
 		ParentType:           "gameCenterDetails",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {

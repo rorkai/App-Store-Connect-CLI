@@ -43,10 +43,9 @@ func newAnalyticsReportsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc analytics reports view --report-id "REPORT_ID"`,
-		IDFlag:             "report-id",
-		IDUsage:            "Analytics report ID",
-		IDType:             "analyticsReports",
-		RequiredDiagnostic: true,
+		IDFlag:  "report-id",
+		IDUsage: "Analytics report ID",
+		IDType:  "analyticsReports",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAnalyticsReport(ctx, id)
 		},
@@ -68,7 +67,6 @@ Examples:
 		ParentFlag:           "report-id",
 		ParentUsage:          "Analytics report ID",
 		ParentType:           "analyticsReports",
-		RequiredDiagnostic:   true,
 		LimitMax:             analyticsMaxLimit,
 		PaginateIgnoresLimit: true,
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -104,7 +102,6 @@ Examples:
 		ParentFlag:           "request-id",
 		ParentUsage:          "Analytics report request ID",
 		ParentType:           "analyticsReportRequests",
-		RequiredDiagnostic:   true,
 		LimitMax:             analyticsMaxLimit,
 		PaginateIgnoresLimit: true,
 		NextConflicts:        []string{"category", "name"},

@@ -63,7 +63,6 @@ Examples:
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID)",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		LimitMax:             webhooksMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
@@ -85,10 +84,9 @@ func newWebhooksGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc webhooks view --webhook-id "WEBHOOK_ID"`,
-		IDFlag:             "webhook-id",
-		IDUsage:            "Webhook ID",
-		IDType:             "webhooks",
-		RequiredDiagnostic: true,
+		IDFlag:  "webhook-id",
+		IDUsage: "Webhook ID",
+		IDType:  "webhooks",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetWebhook(ctx, id)
 		},
@@ -266,10 +264,9 @@ func newWebhooksDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc webhooks delete --webhook-id "WEBHOOK_ID" --confirm`,
-		IDFlag:             "webhook-id",
-		IDUsage:            "Webhook ID",
-		IDType:             "webhooks",
-		RequiredDiagnostic: true,
+		IDFlag:  "webhook-id",
+		IDUsage: "Webhook ID",
+		IDType:  "webhooks",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteWebhook(ctx, id)
 		},

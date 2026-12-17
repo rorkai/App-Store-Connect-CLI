@@ -55,7 +55,6 @@ Examples:
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID env)",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		NextConflicts:        []string{"device-family", "state", "fields", "limit"},
@@ -106,9 +105,8 @@ func newAccessibilityGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc accessibility view --id "DECLARATION_ID"
   asc accessibility view --id "DECLARATION_ID" --fields "deviceFamily,state"`,
-		IDUsage:            "Accessibility declaration ID (required)",
-		IDType:             "accessibilityDeclarations",
-		RequiredDiagnostic: true,
+		IDUsage: "Accessibility declaration ID (required)",
+		IDType:  "accessibilityDeclarations",
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(accessibilityDeclarationFieldList(), ", "))
 			return func() (err error) {
@@ -285,11 +283,10 @@ func newAccessibilityDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc accessibility delete --id "DECLARATION_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Accessibility declaration ID (required)",
-		IDType:             "accessibilityDeclarations",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "id",
+		IDUsage: "Accessibility declaration ID (required)",
+		IDType:  "accessibilityDeclarations",
+		Deps:    d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAccessibilityDeclaration(ctx, id)
 		},

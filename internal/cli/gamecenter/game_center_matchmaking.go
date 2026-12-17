@@ -93,9 +93,8 @@ func newGameCenterMatchmakingQueuesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center matchmaking queues view --id "QUEUE_ID"`,
-		IDUsage:            "Matchmaking queue ID",
-		IDType:             "gameCenterMatchmakingQueues",
-		RequiredDiagnostic: true,
+		IDUsage: "Matchmaking queue ID",
+		IDType:  "gameCenterMatchmakingQueues",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterMatchmakingQueue(ctx, id)
 		},
@@ -223,10 +222,9 @@ func newGameCenterMatchmakingQueuesDeleteCommand(d *shared.Deps) *ffcli.Command 
 
 Examples:
   asc game-center matchmaking queues delete --id "QUEUE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Matchmaking queue ID",
-		IDType:             "gameCenterMatchmakingQueues",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Matchmaking queue ID",
+		IDType:  "gameCenterMatchmakingQueues",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterMatchmakingQueue(ctx, id)
 		},
@@ -294,9 +292,8 @@ func newGameCenterMatchmakingRuleSetsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center matchmaking rule-sets view --id "RULE_SET_ID"`,
-		IDUsage:            "Matchmaking rule set ID",
-		IDType:             "gameCenterMatchmakingRuleSets",
-		RequiredDiagnostic: true,
+		IDUsage: "Matchmaking rule set ID",
+		IDType:  "gameCenterMatchmakingRuleSets",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterMatchmakingRuleSet(ctx, id)
 		},
@@ -434,10 +431,9 @@ func newGameCenterMatchmakingRuleSetsDeleteCommand(d *shared.Deps) *ffcli.Comman
 
 Examples:
   asc game-center matchmaking rule-sets delete --id "RULE_SET_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Matchmaking rule set ID",
-		IDType:             "gameCenterMatchmakingRuleSets",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Matchmaking rule set ID",
+		IDType:  "gameCenterMatchmakingRuleSets",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterMatchmakingRuleSet(ctx, id)
 		},
@@ -478,7 +474,6 @@ Examples:
 		ParentFlag:           "rule-set-id",
 		ParentUsage:          "Matchmaking rule set ID",
 		ParentType:           "gameCenterMatchmakingRuleSets",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, ruleSetId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -524,7 +519,6 @@ Examples:
 		ParentFlag:           "rule-set-id",
 		ParentUsage:          "Matchmaking rule set ID",
 		ParentType:           "gameCenterMatchmakingRuleSets",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, ruleSetId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -703,10 +697,9 @@ func newGameCenterMatchmakingRulesDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center matchmaking rules delete --id "RULE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Matchmaking rule ID",
-		IDType:             "gameCenterMatchmakingRules",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Matchmaking rule ID",
+		IDType:  "gameCenterMatchmakingRules",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterMatchmakingRule(ctx, id)
 		},
@@ -753,7 +746,6 @@ Examples:
 		ParentFlag:           "rule-set-id",
 		ParentUsage:          "Matchmaking rule set ID",
 		ParentType:           "gameCenterMatchmakingRuleSets",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, ruleSetId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -891,10 +883,9 @@ func newGameCenterMatchmakingTeamsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center matchmaking teams delete --id "TEAM_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Matchmaking team ID",
-		IDType:             "gameCenterMatchmakingTeams",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Matchmaking team ID",
+		IDType:  "gameCenterMatchmakingTeams",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterMatchmakingTeam(ctx, id)
 		},

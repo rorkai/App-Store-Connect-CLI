@@ -194,11 +194,10 @@ func newAppClipAdvancedExperiencesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-clips advanced-experiences view --experience-id "EXP_ID"`,
-		IDFlag:             "experience-id",
-		IDUsage:            "Advanced experience ID",
-		IDType:             "appClipAdvancedExperiences",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "experience-id",
+		IDUsage: "Advanced experience ID",
+		IDType:  "appClipAdvancedExperiences",
+		Deps:    d,
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppClipAdvancedExperience(ctx, id)
 		},
@@ -504,13 +503,12 @@ func newAppClipAdvancedExperiencesDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-clips advanced-experiences delete --experience-id "EXP_ID" --confirm`,
-		IDFlag:             "experience-id",
-		IDUsage:            "Advanced experience ID",
-		IDType:             "appClipAdvancedExperiences",
-		RequiredDiagnostic: true,
-		ConfirmUsage:       "Confirm removal",
-		DeleteErrorPrefix:  "app-clips advanced-experiences delete: failed to remove",
-		Deps:               d,
+		IDFlag:            "experience-id",
+		IDUsage:           "Advanced experience ID",
+		IDType:            "appClipAdvancedExperiences",
+		ConfirmUsage:      "Confirm removal",
+		DeleteErrorPrefix: "app-clips advanced-experiences delete: failed to remove",
+		Deps:              d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppClipAdvancedExperience(ctx, id)
 		},

@@ -59,7 +59,6 @@ Examples:
 		ParentFlag:           "id",
 		ParentUsage:          "EULA ID",
 		ParentType:           "endUserLicenseAgreements",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		Deps:                 d,

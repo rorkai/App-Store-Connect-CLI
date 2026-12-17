@@ -362,10 +362,9 @@ func newReviewDetailsAttachmentsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc review attachments-delete --id "ATTACHMENT_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Review attachment ID (required)",
-		IDType:             "appStoreReviewAttachments",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Review attachment ID (required)",
+		IDType:  "appStoreReviewAttachments",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppStoreReviewAttachment(ctx, id)
 		},

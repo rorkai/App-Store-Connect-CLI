@@ -143,9 +143,8 @@ func newBuildsUploadsViewCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc builds uploads view --id "UPLOAD_ID"`,
-		IDUsage:            "Build upload ID",
-		IDType:             "buildUploads",
-		RequiredDiagnostic: true,
+		IDUsage: "Build upload ID",
+		IDType:  "buildUploads",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBuildUpload(ctx, id)
 		},
@@ -164,10 +163,9 @@ func newBuildsUploadsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc builds uploads delete --id "UPLOAD_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Build upload ID",
-		IDType:             "buildUploads",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Build upload ID",
+		IDType:  "buildUploads",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteBuildUpload(ctx, id)
 		},
@@ -281,9 +279,8 @@ func newBuildsUploadFilesViewCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc builds uploads files view --id "FILE_ID"`,
-		IDUsage:            "Build upload file ID",
-		IDType:             "buildUploadFiles",
-		RequiredDiagnostic: true,
+		IDUsage: "Build upload file ID",
+		IDType:  "buildUploadFiles",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBuildUploadFile(ctx, id)
 		},

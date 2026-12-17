@@ -88,10 +88,9 @@ func newGameCenterLeaderboardSetImagesDeleteCommand(d *shared.Deps) *ffcli.Comma
 
 Examples:
   asc game-center leaderboard-sets images delete --id "IMAGE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Leaderboard set image ID",
-		IDType:             "gameCenterLeaderboardSetImages",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Leaderboard set image ID",
+		IDType:  "gameCenterLeaderboardSetImages",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterLeaderboardSetImage(ctx, id)
 		},

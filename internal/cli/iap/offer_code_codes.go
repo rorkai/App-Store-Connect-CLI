@@ -51,7 +51,6 @@ Examples:
 		ParentFlag:           "offer-code-id",
 		ParentUsage:          "Offer code ID",
 		ParentType:           "inAppPurchaseOfferCodes",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, offerCodeID string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -75,11 +74,10 @@ func newIAPOfferCodesCustomCodesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc iap offer-codes custom-codes view --custom-code-id "CUSTOM_CODE_ID"`,
-		IDFlag:             "custom-code-id",
-		IDUsage:            "Custom code ID",
-		IDType:             "inAppPurchaseOfferCodeCustomCodes",
-		RequiredDiagnostic: true,
-		NotFoundHint:       "List the offer code's custom codes with asc iap offer-codes custom-codes list --offer-code-id OFFER_CODE_ID --paginate --output json and use a data[].id.",
+		IDFlag:       "custom-code-id",
+		IDUsage:      "Custom code ID",
+		IDType:       "inAppPurchaseOfferCodeCustomCodes",
+		NotFoundHint: "List the offer code's custom codes with asc iap offer-codes custom-codes list --offer-code-id OFFER_CODE_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetInAppPurchaseOfferCodeCustomCode(ctx, id)
 		},
@@ -232,7 +230,6 @@ Examples:
 		ParentFlag:           "offer-code-id",
 		ParentUsage:          "Offer code ID",
 		ParentType:           "inAppPurchaseOfferCodes",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, offerCodeID string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -256,11 +253,10 @@ func newIAPOfferCodesOneTimeCodesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc iap offer-codes one-time-codes view --one-time-code-id "ONE_TIME_USE_CODE_ID"`,
-		IDFlag:             "one-time-code-id",
-		IDUsage:            "One-time use code batch ID",
-		IDType:             "inAppPurchaseOfferCodeOneTimeUseCodes",
-		RequiredDiagnostic: true,
-		NotFoundHint:       "List the offer code's batches with asc iap offer-codes one-time-codes list --offer-code-id OFFER_CODE_ID --paginate --output json and use a data[].id.",
+		IDFlag:       "one-time-code-id",
+		IDUsage:      "One-time use code batch ID",
+		IDType:       "inAppPurchaseOfferCodeOneTimeUseCodes",
+		NotFoundHint: "List the offer code's batches with asc iap offer-codes one-time-codes list --offer-code-id OFFER_CODE_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetInAppPurchaseOfferCodeOneTimeUseCode(ctx, id)
 		},
