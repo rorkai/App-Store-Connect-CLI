@@ -160,7 +160,7 @@ Examples:
 				for _, territory := range selected {
 					row, exists := byTerritory[territory]
 					if !exists {
-						return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("subscriptions pricing ppp: requested territory %s has no current price", territory)), shared.DiagnosticResourceNotFound, "--territory")
+						return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("subscriptions pricing ppp: requested territory %s has no current price", territory)), shared.DiagnosticStateNotReady, "--territory")
 					}
 					scoped = append(scoped, row)
 				}
