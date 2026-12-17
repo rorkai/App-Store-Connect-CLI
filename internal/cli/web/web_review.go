@@ -827,7 +827,7 @@ func reviewDraftMessagesContext(ctx context.Context, d *shared.Deps) (context.Co
 // best-effort app-scoped thread lookup, so time spent there cannot expire the
 // budget the essential review requests rely on.
 func reviewAppThreadsContext(ctx context.Context, d *shared.Deps) (context.Context, context.CancelFunc) {
-	return d.Timeout(shared.ContextWithoutTimeout(ctx))
+	return d.ResolvedTimeout(shared.ContextWithoutTimeout(ctx), asc.DefaultTimeout)
 }
 
 // loadAppThreads reads every resolution center thread on an app. The app-scoped

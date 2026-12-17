@@ -377,7 +377,7 @@ Examples:
 			// whose failure would falsely report an unverified acceptance.
 			// The write already happened; give the verification read its own
 			// timeout window instead of whatever the accept request left over.
-			verifyCtx, cancelVerify := d.Timeout(ctx)
+			verifyCtx, cancelVerify := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
 			defer cancelVerify()
 			var status *asc.WebAgreementsStatusResult
 			err = withWebSpinnerWith(d, "Verifying Apple Developer Program agreement status", func() error {
