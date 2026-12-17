@@ -557,6 +557,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 
 	if runErr != nil {
 		runErr = explainAppScopeMismatch(runErr, analysis.command, d)
+		runErr = shared.ExplainWebBrokerRefusal(runErr)
 		runErr = tagMissingApp(runErr, analysis.command)
 		diagnosticErr = runErr
 		if commandName == "asc screenshots list" && diagnosticCodeFromError(runErr) == string(shared.DiagnosticConflictingInput) {
