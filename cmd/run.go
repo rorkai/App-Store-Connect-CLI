@@ -699,16 +699,26 @@ func tagMissingApp(err error, command *ffcli.Command) error {
 // selected app, types it, and names the fix: the text hint names the apps,
 // the JSON hint only placeholders.
 func explainAppScopeMismatch(err error, command *ffcli.Command, d *shared.Deps) error {
-	mismatch, ok := errors.AsType[*shared.AppScopeMismatchError](err)
-	if !ok || command == nil || command.FlagSet == nil {
-		return err
-	}
-	if _, hinted := errors.AsType[*shared.HintedError](err); hinted {
+	if command == nil || command.FlagSet == nil {
 		return err
 	}
 	appFlag := command.FlagSet.Lookup("app") != nil
 	explicit := false
 	command.FlagSet.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "app" })
+	if appID, ok := shared.SelectorNotFoundAppID(err); ok {
+		hinted, ok := errors.AsType[*shared.HintedError](err)
+		if configured := d.ConfiguredAppSelectorHint(appID); ok && appFlag && !explicit && configured != "" {
+			return &shared.HintedError{Err: err, Hint: configured + " " + hinted.Hint}
+		}
+		return err
+	}
+	mismatch, ok := errors.AsType[*shared.AppScopeMismatchError](err)
+	if !ok {
+		return err
+	}
+	if _, hinted := errors.AsType[*shared.HintedError](err); hinted {
+		return err
+	}
 	hint, jsonHint, parameter := mismatch.OwnerAppHint(), appScopeMismatchJSONHint, "--app"
 	configured := d.ConfiguredAppScopeHint(mismatch, appFlag)
 	switch {
