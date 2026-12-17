@@ -121,41 +121,93 @@ func validateSalesReportTuple(reportType asc.SalesReportType, reportSubType asc.
 	return err
 }
 
+type salesReportCombination struct {
+	reportType  asc.SalesReportType
+	subType     asc.SalesReportSubType
+	frequencies []asc.SalesReportFrequency
+	versions    []asc.SalesReportVersion
+}
+
+// salesReportCombinations mirrors Apple's "Download sales and trends reports" table.
+var salesReportCombinations = func() []salesReportCombination {
+	daily := []asc.SalesReportFrequency{asc.SalesReportFrequencyDaily}
+	monthly := []asc.SalesReportFrequency{asc.SalesReportFrequencyMonthly}
+	yearly := []asc.SalesReportFrequency{asc.SalesReportFrequencyYearly}
+	all := []asc.SalesReportFrequency{asc.SalesReportFrequencyDaily, asc.SalesReportFrequencyWeekly, asc.SalesReportFrequencyMonthly, asc.SalesReportFrequencyYearly}
+	v1_0 := []asc.SalesReportVersion{asc.SalesReportVersion1_0}
+	installsYearly := []asc.SalesReportVersion{asc.SalesReportVersion1_0, asc.SalesReportVersion1_1}
+	return []salesReportCombination{
+		{asc.SalesReportTypeFirstAnnual, asc.SalesReportSubTypeDetailed, daily, v1_0},
+		{asc.SalesReportTypeFirstAnnual, asc.SalesReportSubTypeSummary, yearly, v1_0},
+		{asc.SalesReportTypeInstalls, asc.SalesReportSubTypeSummaryChannel, yearly, installsYearly},
+		{asc.SalesReportTypeInstalls, asc.SalesReportSubTypeSummaryInstallType, yearly, installsYearly},
+		{asc.SalesReportTypeInstalls, asc.SalesReportSubTypeSummary, monthly, []asc.SalesReportVersion{asc.SalesReportVersion1_2}},
+		{asc.SalesReportTypeInstalls, asc.SalesReportSubTypeSummaryTerritory, yearly, installsYearly},
+		{asc.SalesReportTypeInstalls, asc.SalesReportSubTypeDetailed, monthly, []asc.SalesReportVersion{asc.SalesReportVersion1_2}},
+		{asc.SalesReportTypeInstalls, asc.SalesReportSubTypeDetailed, yearly, installsYearly},
+		{asc.SalesReportTypeNewsstand, asc.SalesReportSubTypeDetailed, []asc.SalesReportFrequency{asc.SalesReportFrequencyDaily, asc.SalesReportFrequencyWeekly}, v1_0},
+		{asc.SalesReportTypePreOrder, asc.SalesReportSubTypeSummary, all, v1_0},
+		{asc.SalesReportTypeSales, asc.SalesReportSubTypeSummary, all, v1_0},
+		{asc.SalesReportTypeSubscriber, asc.SalesReportSubTypeDetailed, daily, []asc.SalesReportVersion{asc.SalesReportVersion1_3}},
+		{asc.SalesReportTypeSubscription, asc.SalesReportSubTypeSummary, daily, []asc.SalesReportVersion{asc.SalesReportVersion1_3, asc.SalesReportVersion1_4}},
+		{asc.SalesReportTypeSubscriptionEvent, asc.SalesReportSubTypeSummary, daily, []asc.SalesReportVersion{asc.SalesReportVersion1_3}},
+		{asc.SalesReportTypeSubscriptionOfferCodeRedemption, asc.SalesReportSubTypeSummary, daily, v1_0},
+		{asc.SalesReportTypeWinBackEligibility, asc.SalesReportSubTypeSummary, daily, v1_0},
+	}
+}()
+
 func allowedSalesReportVersions(reportType asc.SalesReportType, reportSubType asc.SalesReportSubType, frequency asc.SalesReportFrequency) ([]asc.SalesReportVersion, error) {
-	versions := []asc.SalesReportVersion(nil)
-	switch {
-	case reportType == asc.SalesReportTypeFirstAnnual && reportSubType == asc.SalesReportSubTypeDetailed && frequency == asc.SalesReportFrequencyDaily:
-		versions = []asc.SalesReportVersion{asc.SalesReportVersion1_0}
-	case reportType == asc.SalesReportTypeFirstAnnual && reportSubType == asc.SalesReportSubTypeSummary && frequency == asc.SalesReportFrequencyYearly:
-		versions = []asc.SalesReportVersion{asc.SalesReportVersion1_0}
-	case reportType == asc.SalesReportTypeInstalls && frequency == asc.SalesReportFrequencyYearly &&
-		(reportSubType == asc.SalesReportSubTypeSummaryChannel || reportSubType == asc.SalesReportSubTypeSummaryInstallType || reportSubType == asc.SalesReportSubTypeSummaryTerritory || reportSubType == asc.SalesReportSubTypeDetailed):
-		versions = []asc.SalesReportVersion{asc.SalesReportVersion1_0, asc.SalesReportVersion1_1}
-	case reportType == asc.SalesReportTypeInstalls && frequency == asc.SalesReportFrequencyMonthly &&
-		(reportSubType == asc.SalesReportSubTypeSummary || reportSubType == asc.SalesReportSubTypeDetailed):
-		versions = []asc.SalesReportVersion{asc.SalesReportVersion1_2}
-	case reportType == asc.SalesReportTypeNewsstand && reportSubType == asc.SalesReportSubTypeDetailed &&
-		(frequency == asc.SalesReportFrequencyDaily || frequency == asc.SalesReportFrequencyWeekly):
-		versions = []asc.SalesReportVersion{asc.SalesReportVersion1_0}
-	case reportType == asc.SalesReportTypePreOrder && reportSubType == asc.SalesReportSubTypeSummary:
-		versions = []asc.SalesReportVersion{asc.SalesReportVersion1_0}
-	case reportType == asc.SalesReportTypeSales && reportSubType == asc.SalesReportSubTypeSummary:
-		versions = []asc.SalesReportVersion{asc.SalesReportVersion1_0}
-	case reportType == asc.SalesReportTypeSubscriber && reportSubType == asc.SalesReportSubTypeDetailed && frequency == asc.SalesReportFrequencyDaily:
-		versions = []asc.SalesReportVersion{asc.SalesReportVersion1_3}
-	case reportType == asc.SalesReportTypeSubscription && reportSubType == asc.SalesReportSubTypeSummary && frequency == asc.SalesReportFrequencyDaily:
-		versions = []asc.SalesReportVersion{asc.SalesReportVersion1_3, asc.SalesReportVersion1_4}
-	case reportType == asc.SalesReportTypeSubscriptionEvent && reportSubType == asc.SalesReportSubTypeSummary && frequency == asc.SalesReportFrequencyDaily:
-		versions = []asc.SalesReportVersion{asc.SalesReportVersion1_3}
-	case reportType == asc.SalesReportTypeSubscriptionOfferCodeRedemption && reportSubType == asc.SalesReportSubTypeSummary && frequency == asc.SalesReportFrequencyDaily:
-		versions = []asc.SalesReportVersion{asc.SalesReportVersion1_0}
-	case reportType == asc.SalesReportTypeWinBackEligibility && reportSubType == asc.SalesReportSubTypeSummary && frequency == asc.SalesReportFrequencyDaily:
-		versions = []asc.SalesReportVersion{asc.SalesReportVersion1_0}
+	for _, combination := range salesReportCombinations {
+		if combination.reportType == reportType && combination.subType == reportSubType && slices.Contains(combination.frequencies, frequency) {
+			return combination.versions, nil
+		}
 	}
-	if len(versions) == 0 {
-		return nil, fmt.Errorf("unsupported sales report combination: --type %s --subtype %s --frequency %s", reportType, reportSubType, frequency)
+	return nil, fmt.Errorf("unsupported sales report combination: --type %s --subtype %s --frequency %s", reportType, reportSubType, frequency)
+}
+
+// unsupportedSalesReportFlag names the flag to change for an unsupported combination.
+func unsupportedSalesReportFlag(reportType asc.SalesReportType, reportSubType asc.SalesReportSubType) string {
+	for _, combination := range salesReportCombinations {
+		if combination.reportType == reportType && combination.subType == reportSubType {
+			return "--frequency"
+		}
 	}
-	return versions, nil
+	return "--subtype"
+}
+
+// salesReportTypeCombinations lists each supported subtype and its frequencies for a report type.
+func salesReportTypeCombinations(reportType asc.SalesReportType) string {
+	var subTypes []asc.SalesReportSubType
+	frequencies := map[asc.SalesReportSubType][]string{}
+	for _, combination := range salesReportCombinations {
+		if combination.reportType != reportType {
+			continue
+		}
+		if _, seen := frequencies[combination.subType]; !seen {
+			subTypes = append(subTypes, combination.subType)
+		}
+		for _, frequency := range combination.frequencies {
+			frequencies[combination.subType] = append(frequencies[combination.subType], string(frequency))
+		}
+	}
+	parts := make([]string, 0, len(subTypes))
+	for _, subType := range subTypes {
+		parts = append(parts, fmt.Sprintf("%s (%s)", subType, strings.Join(frequencies[subType], ", ")))
+	}
+	return strings.Join(parts, ", ")
+}
+
+func salesReportCombinationsHelp() string {
+	var lines []string
+	var seen []asc.SalesReportType
+	for _, combination := range salesReportCombinations {
+		if slices.Contains(seen, combination.reportType) {
+			continue
+		}
+		seen = append(seen, combination.reportType)
+		lines = append(lines, fmt.Sprintf("  %s: %s", combination.reportType, salesReportTypeCombinations(combination.reportType)))
+	}
+	return "Supported combinations (--type: --subtype (--frequency)):\n" + strings.Join(lines, "\n")
 }
 
 func joinSalesReportVersions(versions []asc.SalesReportVersion) string {

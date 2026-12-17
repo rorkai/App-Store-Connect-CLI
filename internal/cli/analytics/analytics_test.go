@@ -461,6 +461,20 @@ func TestAnalyticsSalesValidationDiagnostics(t *testing.T) {
 			wantHint:  "asc analytics sales --help",
 		},
 		{
+			name:      "unsupported frequency for subtype",
+			args:      []string{"analytics", "sales", "--vendor", "12345678", "--type", "INSTALLS", "--subtype", "SUMMARY", "--frequency", "DAILY"},
+			wantCode:  shared.DiagnosticInvalidInput,
+			wantParam: "--frequency",
+			wantHint:  "SUMMARY (MONTHLY)",
+		},
+		{
+			name:      "unsupported subtype for type",
+			args:      []string{"analytics", "sales", "--vendor", "12345678", "--type", "WIN_BACK_ELIGIBILITY", "--subtype", "DETAILED", "--frequency", "DAILY"},
+			wantCode:  shared.DiagnosticInvalidInput,
+			wantParam: "--subtype",
+			wantHint:  "--type WIN_BACK_ELIGIBILITY supports --subtype (--frequency): SUMMARY (DAILY).",
+		},
+		{
 			name:      "missing weekly date",
 			args:      []string{"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "SUMMARY", "--frequency", "WEEKLY"},
 			wantCode:  shared.DiagnosticRequiredInputMissing,
