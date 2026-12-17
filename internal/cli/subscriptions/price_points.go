@@ -479,7 +479,7 @@ Examples:
 			return fmt.Errorf("%s: %w", errorPrefix, err)
 		}
 
-		requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+		requestCtx, cancel := d.Timeout(ctx)
 		defer cancel()
 
 		fetchPage := func(pageCtx context.Context, nextURL string, pageLimit int) (asc.PaginatedResponse, error) {

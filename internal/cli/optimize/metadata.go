@@ -23,7 +23,7 @@ func resolveSearchMetadata(ctx context.Context, d *shared.Deps, appSelector, ver
 		return resolvedSearchMetadata{}, err
 	}
 
-	lookupCtx, cancel := d.ReadSequenceTimeout(ctx)
+	lookupCtx, cancel := d.Timeout(ctx)
 	appID, err := shared.ResolveAppIDWithLookup(lookupCtx, client, appSelector)
 	cancel()
 	if err != nil {

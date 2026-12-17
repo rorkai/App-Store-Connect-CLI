@@ -166,16 +166,18 @@ func generateJWTForAudience(keyID, issuerID string, privateKey *ecdsa.PrivateKey
 	return signedToken, nil
 }
 
-type readRequestTimeoutKey struct{}
+type requestTimeoutKey struct{}
 
-func WithReadRequestTimeout(ctx context.Context, timeout RequestContextFunc) context.Context {
-	return context.WithValue(ctx, readRequestTimeoutKey{}, timeout)
+// WithRequestTimeout returns ctx with timeout applied to each request sent
+// with it, whatever its method.
+func WithRequestTimeout(ctx context.Context, timeout RequestContextFunc) context.Context {
+	return context.WithValue(ctx, requestTimeoutKey{}, timeout)
 }
 
-// ApplyReadRequestTimeout bounds one read request by the timeout set with
-// WithReadRequestTimeout, if any.
-func ApplyReadRequestTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
-	if timeout, _ := ctx.Value(readRequestTimeoutKey{}).(RequestContextFunc); timeout != nil {
+// ApplyRequestTimeout bounds one request by the timeout set with
+// WithRequestTimeout, if any.
+func ApplyRequestTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
+	if timeout, _ := ctx.Value(requestTimeoutKey{}).(RequestContextFunc); timeout != nil {
 		return timeout(ctx)
 	}
 	return ctx, func() {}
@@ -199,11 +201,8 @@ func (c *Client) do(ctx context.Context, method, path string, body io.Reader) ([
 // doWithHTTPClient shares retry and rate-limit behavior after callers
 // validate the request target.
 func (c *Client) doWithHTTPClient(ctx context.Context, method, path string, body io.Reader, httpClient *http.Client) ([]byte, error) {
-	if method == http.MethodGet {
-		var cancel context.CancelFunc
-		ctx, cancel = ApplyReadRequestTimeout(ctx)
-		defer cancel()
-	}
+	ctx, cancel := ApplyRequestTimeout(ctx)
+	defer cancel()
 	request, err := c.replayableRequestWithHTTPClient(method, path, body, httpClient)
 	if err != nil {
 		return nil, err
@@ -254,7 +253,7 @@ func RetryGuardedMutation[T any](ctx context.Context, attempt func(context.Conte
 // shape for a transient build-upload propagation failure and a permanently
 // invalid app ID, so status and error detail alone cannot classify it safely.
 func (c *Client) doAppBuildUploadsRead(ctx context.Context, path string) ([]byte, error) {
-	ctx, cancel := ApplyReadRequestTimeout(ctx)
+	ctx, cancel := ApplyRequestTimeout(ctx)
 	defer cancel()
 
 	request, err := c.replayableRequest(http.MethodGet, path, nil)

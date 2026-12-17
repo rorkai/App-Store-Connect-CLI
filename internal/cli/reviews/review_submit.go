@@ -283,7 +283,7 @@ Examples:
 					return withReplaceInReviewHint(err, resolvedAppID, resolvedVersionID, buildID)
 				}
 				if len(*subscriptionIDs) > 0 || len(*subscriptionGroupIDs) > 0 {
-					checkCtx, checkCancel := d.ReadSequenceTimeout(ctx)
+					checkCtx, checkCancel := d.Timeout(ctx)
 					err := submitcli.CheckReviewSubmitSubscriptionSelectors(checkCtx, client, resolvedAppID, *subscriptionIDs, *subscriptionGroupIDs)
 					checkCancel()
 					if err != nil {

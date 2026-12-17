@@ -440,7 +440,7 @@ Examples:
 				return fmt.Errorf("subscriptions list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if resolvedAppID != "" {
@@ -1220,7 +1220,7 @@ Examples:
 				return d.PrintResolvedPrices(resp, *output.Output, *output.Pretty)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			nextURL := strings.TrimSpace(*next)
@@ -2185,7 +2185,7 @@ Examples:
 				requestContext = asc.WithNoRedirectReads(requestContext)
 			}
 			if subscriptionValue != "" && nextURL == "" {
-				lookupCtx, lookupCancel := d.ReadSequenceTimeout(requestContext)
+				lookupCtx, lookupCancel := d.Timeout(requestContext)
 				subscriptionValue, err = shared.ResolveSubscriptionIDWithAppSelector(lookupCtx, client, appSelector, subscriptionValue)
 				lookupCancel()
 				if err != nil {
@@ -2210,7 +2210,7 @@ Examples:
 				expectedPath = fmt.Sprintf("/v1/subscriptionAvailabilities/%s/availableTerritories", availabilityValue)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(requestContext)
+			requestCtx, cancel := d.Timeout(requestContext)
 			defer cancel()
 
 			opts := []asc.SubscriptionAvailabilityTerritoriesOption{

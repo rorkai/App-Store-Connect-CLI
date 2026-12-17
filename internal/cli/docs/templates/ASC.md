@@ -233,7 +233,7 @@ Use `asc <command> --help` for subcommands and flags.
 - `ASC_APP_ID` - Default app ID
 - `ASC_PROFILE` - Default auth profile
 - `ASC_READ_ONLY` - Refuse every mutating request; refusals exit `6`
-- `ASC_TIMEOUT`, `ASC_TIMEOUT_SECONDS` - Request timeout
+- `ASC_TIMEOUT`, `ASC_TIMEOUT_SECONDS` - Request timeout, 30s by default and applied to each request; a value you set also caps a command's whole run of requests
 - `ASC_UPLOAD_TIMEOUT`, `ASC_UPLOAD_TIMEOUT_SECONDS` - Upload and streamed download timeout
 - `ASC_DEBUG` - Debug output (`api` enables HTTP logs)
 - `ASC_STOREKIT_KEY_ID`, `ASC_STOREKIT_ISSUER_ID`, `ASC_STOREKIT_PRIVATE_KEY_PATH` - StoreKit In-App Purchase API authentication

@@ -206,7 +206,7 @@ Examples:
 				return fmt.Errorf("beta-testers list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.BetaTestersOption{

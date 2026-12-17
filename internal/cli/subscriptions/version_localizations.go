@@ -104,7 +104,7 @@ Examples:
 					return fmt.Errorf("subscriptions versions localizations list: %w", err)
 				}
 			}
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			firstPageLimit := *limit
 			if *paginate && firstPageLimit == 0 {
@@ -158,7 +158,7 @@ func newSubscriptionsVersionLocalizationsLinksCommand(d *shared.Deps) *ffcli.Com
 			if err != nil {
 				return fmt.Errorf("subscriptions versions localizations links: %w", err)
 			}
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			firstPageLimit := *limit
 			if *paginate && firstPageLimit == 0 {
@@ -376,7 +376,7 @@ func resolveNewestSubscriptionVersionID(ctx context.Context, d *shared.Deps, cli
 	if err != nil {
 		return "", err
 	}
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 	resp, err := client.GetSubscriptionVersions(requestCtx, subscriptionID, asc.Limit[asc.SubscriptionVersionsOption](200))
 	if err != nil {

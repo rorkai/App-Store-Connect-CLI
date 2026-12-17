@@ -79,7 +79,7 @@ Examples:
 				return fmt.Errorf("certificates developer-id-check: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			paginated, err := d.PaginateWithSpinner(

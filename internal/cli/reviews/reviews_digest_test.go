@@ -1,7 +1,6 @@
 package reviews
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"reflect"
@@ -14,62 +13,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
-
-func TestReviewsDigestUsesReadSequenceTimeout(t *testing.T) {
-	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
-	t.Setenv("ASC_APP_ID", "")
-
-	var (
-		timeoutCalls    atomic.Int32
-		requestCount    atomic.Int32
-		missingDeadline atomic.Int32
-	)
-
-	transport := reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-		requestCount.Add(1)
-		if _, ok := req.Context().Deadline(); !ok {
-			missingDeadline.Add(1)
-		}
-		switch req.URL.Path {
-		case "/v1/apps/app-1/customerReviews":
-			return reviewJSONResponse(http.StatusOK, `{"data":[{"type":"customerReviews","id":"r1","attributes":{"rating":5,"title":"Great","body":"Works","createdDate":"2026-10-20T10:00:00Z","territory":"USA"}}]}`)
-		case "/v1/apps/app-1/appStoreVersions":
-			return reviewJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"v1","attributes":{"versionString":"1.0","platform":"IOS"}}]}`)
-		case "/v1/appStoreVersions/v1/customerReviews":
-			return reviewJSONResponse(http.StatusOK, `{"data":[{"type":"customerReviews","id":"r1","attributes":{"createdDate":"2026-10-20T10:00:00Z"}}]}`)
-		default:
-			t.Errorf("unexpected request: %s %s", req.Method, req.URL.RequestURI())
-			return reviewJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404","title":"Not Found"}]}`)
-		}
-	})
-
-	d, _, stderr := newReviewTestDeps(newReviewDetailsTestClient(t, transport))
-	d.ResolveTimeout = func(setting shared.TimeoutSetting, defaultTimeout time.Duration) time.Duration {
-		return defaultTimeout
-	}
-	d.Timeout = func(parent context.Context) (context.Context, context.CancelFunc) {
-		timeoutCalls.Add(1)
-		return context.WithTimeout(parent, 5*time.Second)
-	}
-
-	if err := newReviewsDigestCommand(d).ParseAndRun(context.Background(), []string{"--app", "app-1", "--since", "2026-10-16", "--output", "json"}); err != nil {
-		t.Fatalf("ParseAndRun() error = %v, stderr = %q", err, stderr.String())
-	}
-	if stderr.Len() != 0 {
-		t.Fatalf("expected empty stderr, got %q", stderr.String())
-	}
-	if gotRequests := requestCount.Load(); gotRequests != 3 {
-		t.Fatalf("request count = %d, want 3", gotRequests)
-	}
-	if gotTimeouts := timeoutCalls.Load(); gotTimeouts != requestCount.Load() {
-		t.Fatalf("per-request timeout calls = %d, want %d", gotTimeouts, requestCount.Load())
-	}
-	if missingDeadline.Load() != 0 {
-		t.Fatalf("requests missing deadline = %d, want 0", missingDeadline.Load())
-	}
-}
 
 func TestCollectReviewDigestVersionsBoundedConcurrencyAndDeterministicAssignment(t *testing.T) {
 	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")

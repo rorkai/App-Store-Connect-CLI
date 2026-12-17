@@ -433,7 +433,7 @@ func appsList(d *shared.Deps, ctx context.Context, fs *flag.FlagSet, command str
 		return fmt.Errorf("apps: %w", err)
 	}
 
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	opts := []asc.AppsOption{

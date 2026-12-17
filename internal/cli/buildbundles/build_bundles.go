@@ -281,7 +281,7 @@ Examples:
 				return fmt.Errorf("build-bundles app-clip invocations list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.BetaAppClipInvocationsOption{

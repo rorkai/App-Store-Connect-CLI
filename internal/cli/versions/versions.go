@@ -162,7 +162,7 @@ Examples:
 				return fmt.Errorf("versions list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if strings.TrimSpace(*next) == "" {
@@ -463,7 +463,7 @@ equivalent to --include appStoreVersionSubmission.`,
 				return fmt.Errorf("versions view: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			if trimmedID == "" {
 				trimmedID, _, err = shared.ResolveAppStoreVersionIDAndStateForReadWithFlag(requestCtx, client, resolvedAppID, trimmedVersion, resolvedPlatform, "--version-id", versionsViewRetryCommand)
@@ -1194,7 +1194,7 @@ Examples:
 // resolveAttachBuildVersion returns the version ID and the train its builds
 // come from, checking that a --version-id belongs to the app.
 func resolveAttachBuildVersion(ctx context.Context, d *shared.Deps, client *asc.Client, appSelector shared.AppSelector, versionID, version, platform string) (string, builds.VersionBuildScope, error) {
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 	requestCtx = asc.WithNoRedirectReads(requestCtx)
 

@@ -121,7 +121,7 @@ Examples:
 				return shared.WithNotFoundRecovery(err, "--subscription-id", subscriptionIDNotFoundHint)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.SubscriptionIntroductoryOffersOption{

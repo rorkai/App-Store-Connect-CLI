@@ -295,7 +295,7 @@ func TestGetBuildUploadsTopLevelNextURLDoesNotVerifyCallerApp(t *testing.T) {
 	}
 }
 
-func TestClientGetBuildUploads_AppliesReadRequestTimeout(t *testing.T) {
+func TestClientGetBuildUploads_AppliesRequestTimeout(t *testing.T) {
 	t.Setenv("ASC_MAX_RETRIES", "1")
 	t.Setenv("ASC_BASE_DELAY", "1ms")
 	t.Setenv("ASC_MAX_DELAY", "10s")
@@ -307,7 +307,7 @@ func TestClientGetBuildUploads_AppliesReadRequestTimeout(t *testing.T) {
 
 		var called atomic.Int32
 		client := newTestClient(t, nil, rateLimited, okResp)
-		ctx := WithReadRequestTimeout(context.Background(), func(parent context.Context) (context.Context, context.CancelFunc) {
+		ctx := WithRequestTimeout(context.Background(), func(parent context.Context) (context.Context, context.CancelFunc) {
 			called.Add(1)
 			return context.WithTimeout(parent, 100*time.Millisecond)
 		})

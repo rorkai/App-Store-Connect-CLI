@@ -99,7 +99,7 @@ Examples:
 				return fmt.Errorf("pre-release-versions relationships view: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			// A next-page URL replaces the version path in the request, so a

@@ -946,7 +946,8 @@ func RollbackReviewSubscriptionItems(
 ) error {
 	// Undo on a fresh timeout that ignores the command's deadline and Ctrl-C,
 	// so a timed-out or interrupted failure still cleans up after itself.
-	ctx, cancel := d.Timeout(context.WithoutCancel(ctx))
+	// Ctrl-C cannot stop it, so the whole undo keeps one deadline of its own.
+	ctx, cancel := d.ResolvedTimeout(context.WithoutCancel(ctx), asc.DefaultTimeout)
 	defer cancel()
 
 	notes := []string{}

@@ -95,7 +95,7 @@ Examples:
 				return fmt.Errorf("categories subcategories: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.AppCategoriesOption{

@@ -172,7 +172,7 @@ Examples:
 				if err := d.RequireAppForStableSelector(appSelector.Value, id, "--subscription-id"); err != nil {
 					return err
 				}
-				resolveCtx, resolveCancel := d.ReadSequenceTimeout(ctx)
+				resolveCtx, resolveCancel := d.Timeout(ctx)
 				id, err = shared.ResolveSubscriptionIDWithAppSelector(resolveCtx, client, appSelector, id)
 				resolveCancel()
 				if err != nil {
@@ -180,7 +180,7 @@ Examples:
 				}
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.WinBackOffersOption{
@@ -522,7 +522,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("win-back-offers create: %w", err)
 			}
-			resolveCtx, resolveCancel := d.ReadSequenceTimeout(ctx)
+			resolveCtx, resolveCancel := d.Timeout(ctx)
 			subscription, err = shared.ResolveSubscriptionIDWithAppSelector(resolveCtx, client, appSelector, subscription)
 			resolveCancel()
 			if err != nil {
@@ -793,7 +793,7 @@ Examples:
 				return fmt.Errorf("win-back-offers prices: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.WinBackOfferPricesOption{
@@ -902,7 +902,7 @@ Examples:
 				if err := d.RequireAppForStableSelector(appSelector.Value, id, "--subscription-id"); err != nil {
 					return err
 				}
-				resolveCtx, resolveCancel := d.ReadSequenceTimeout(ctx)
+				resolveCtx, resolveCancel := d.Timeout(ctx)
 				id, err = shared.ResolveSubscriptionIDWithAppSelector(resolveCtx, client, appSelector, id)
 				resolveCancel()
 				if err != nil {
@@ -910,7 +910,7 @@ Examples:
 				}
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			fetchPage := func(ctx context.Context, perPage int, nextURL string) (asc.PaginatedResponse, error) {

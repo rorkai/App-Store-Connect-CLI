@@ -232,7 +232,7 @@ func executeScreenshotReviewPlan(ctx context.Context, d *shared.Deps, opts scree
 	}
 	defer client.CloseUploadConnections()
 
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 	requestCtx = asc.WithNoRedirectReads(requestCtx)
 

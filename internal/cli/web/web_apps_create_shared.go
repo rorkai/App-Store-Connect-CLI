@@ -359,7 +359,7 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 			return fmt.Errorf("web apps create failed: --access requires official App Store Connect API authentication: %w", err)
 		}
 		if len(userIDs) > 0 {
-			lookupCtx, lookupCancel := d.ReadSequenceTimeout(ctx)
+			lookupCtx, lookupCancel := d.Timeout(ctx)
 			defer lookupCancel()
 			if lookupErr := withWebSpinnerWith(d, "Checking users", func() error {
 				return ensureAppCreateUsersExist(lookupCtx, d, accessClient, userIDs)

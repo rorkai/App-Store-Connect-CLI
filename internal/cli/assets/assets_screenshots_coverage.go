@@ -174,7 +174,7 @@ func executeScreenshotCoverageCommand(ctx context.Context, d *shared.Deps, opts 
 	}
 
 	ctx = asc.WithNoRedirectReads(ctx)
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	var resolvedAppID, resolvedVersion string
 	if appless {
 		resolvedAppID, resolvedVersion, platform, err = screenshotVersionByID(requestCtx, client, versionID, platform)

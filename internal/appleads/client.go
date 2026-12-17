@@ -239,11 +239,8 @@ func (c *Client) requestForVersion(ctx context.Context, version APIVersion, meth
 	if err != nil {
 		return nil, err
 	}
-	if method == http.MethodGet {
-		var cancel context.CancelFunc
-		ctx, cancel = asc.ApplyReadRequestTimeout(ctx)
-		defer cancel()
-	}
+	ctx, cancel := asc.ApplyRequestTimeout(ctx)
+	defer cancel()
 	var retryOptions asc.RetryOptions
 	if retrySafe {
 		retryOptions = asc.ResolveRetryOptions()

@@ -311,7 +311,7 @@ rows still print and the command then exits 1.`,
 				return fmt.Errorf("status: %w", err)
 			}
 
-			lookupCtx, cancel := d.ReadSequenceTimeout(ctx)
+			lookupCtx, cancel := d.Timeout(ctx)
 			resolvedAppID, err = shared.ResolveAppIDWithLookup(lookupCtx, client, resolvedAppID)
 			cancel()
 			if err != nil {
@@ -331,7 +331,7 @@ rows still print and the command then exits 1.`,
 				return err
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			resp, err := collectDashboard(requestCtx, client, resolvedAppID, normalizedPlatform, includes, false)
@@ -364,7 +364,7 @@ func watchDashboard(ctx context.Context, d *shared.Deps, client *asc.Client, app
 	}
 
 	for poll := 1; maxPolls == 0 || poll <= maxPolls; poll++ {
-		requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+		requestCtx, cancel := d.Timeout(ctx)
 		resp, err := collectDashboard(requestCtx, client, appID, platform, includes, true)
 		cancel()
 		if err != nil {

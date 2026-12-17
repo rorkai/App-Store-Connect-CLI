@@ -74,7 +74,7 @@ Examples:
 				return fmt.Errorf("review attachments-list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.AppStoreReviewAttachmentsOption{
