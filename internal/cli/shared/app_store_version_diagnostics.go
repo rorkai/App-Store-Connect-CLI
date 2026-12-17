@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -95,7 +96,7 @@ func withAppStoreVersionNotFoundDiagnostics(ctx context.Context, client *asc.Cli
 	platform = strings.ToUpper(strings.TrimSpace(platform))
 	listing, err := readAppStoreVersionDiagnosticListing(ctx, client, appID, platform)
 	if err != nil {
-		return notFound
+		return withAppStoreVersionNotFoundRecovery(notFound, "", "")
 	}
 
 	safeAppID := sanitizeAmbiguousText(appID)
@@ -110,7 +111,7 @@ func withAppStoreVersionNotFoundDiagnostics(ctx context.Context, client *asc.Cli
 		} else {
 			lines = append(lines, noAppStoreVersionsOnPlatformLine(ctx, client, appID, safeAppID, safeVersion, safePlatform))
 		}
-		return appendAppStoreVersionDiagnostics(notFound, lines)
+		return withAppStoreVersionNotFoundRecovery(appendAppStoreVersionDiagnostics(notFound, lines), safeAppID, lines[len(lines)-1])
 	}
 
 	if safePlatform == "" {
@@ -132,7 +133,24 @@ func withAppStoreVersionNotFoundDiagnostics(ctx context.Context, client *asc.Cli
 	} else {
 		lines = append(lines, fmt.Sprintf("Retry with one of the listed version strings, or create it: %s", versionsCreateCommand(safeAppID, safeVersion, safePlatform)))
 	}
-	return appendAppStoreVersionDiagnostics(notFound, lines)
+	return withAppStoreVersionNotFoundRecovery(appendAppStoreVersionDiagnostics(notFound, lines), safeAppID, lines[len(lines)-1])
+}
+
+// withAppStoreVersionNotFoundRecovery classifies a missing version as a
+// resource_not_found on --version and carries the retry guidance into the
+// JSON error, which does not show the listing. The guidance names only
+// sanitized version strings, platforms, and version IDs; the app ID becomes
+// APP_ID. Guidance that refers to the listing first says how to read it.
+func withAppStoreVersionNotFoundRecovery(err error, safeAppID, retryLine string) error {
+	const listVersions = "List the app's versions with asc versions list --app APP_ID."
+	hint := listVersions + " Retry with an exact --version and --platform."
+	if retryLine != "" {
+		hint = strings.ReplaceAll(retryLine, strconv.Quote(safeAppID), "APP_ID")
+		if strings.Contains(hint, "listed") {
+			hint = listVersions + " " + hint
+		}
+	}
+	return WithDiagnostic(WithJSONRecoveryHint(err, hint), DiagnosticResourceNotFound, "--version")
 }
 
 // WithNoDefaultAppStoreVersionReadDiagnostics appends the app's versions on
@@ -161,7 +179,7 @@ func WithNoDefaultAppStoreVersionReadDiagnostics(ctx context.Context, client *as
 	} else {
 		lines = append(lines, "Retry with one of the listed version strings and its platform.")
 	}
-	return appendAppStoreVersionDiagnostics(notFound, lines)
+	return withAppStoreVersionNotFoundRecovery(appendAppStoreVersionDiagnostics(notFound, lines), safeAppID, lines[len(lines)-1])
 }
 
 func noExistingAppStoreVersionReadLine(version, platform string) string {
