@@ -10,6 +10,7 @@ import (
 	"time"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 const pricingCurrentScheduleBody = `{"data":{"type":"appPriceSchedules","id":"schedule-1","attributes":{}}}`
@@ -118,6 +119,9 @@ func TestPricingCurrentNoBaseTerritoryPriceIsExpectedNegative(t *testing.T) {
 			}
 			if !strings.Contains(runErr.Error(), `pricing current: app "app-1" has no current price for base territory USA`) {
 				t.Fatalf("unexpected error: %v", runErr)
+			}
+			if hint := shared.JSONRecoveryHint(runErr); !strings.Contains(hint, "asc pricing schedule create --app APP_ID --base-territory BASE_TERRITORY") {
+				t.Fatalf("JSON hint = %q, want the pricing schedule create command", hint)
 			}
 		})
 	}

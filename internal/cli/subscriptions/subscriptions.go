@@ -450,6 +450,13 @@ Examples:
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
 
+			withGroupIDRecovery := func(err error) error {
+				if nextURL != "" {
+					return err
+				}
+				return shared.WithNotFoundRecovery(err, "--group-id", subscriptionGroupIDHint)
+			}
+
 			opts := []asc.SubscriptionsOption{
 				asc.Limit[asc.SubscriptionsOption](*limit),
 				asc.NextURL[asc.SubscriptionsOption](nextURL),
@@ -464,7 +471,7 @@ Examples:
 				paginateOpts := append(opts, asc.Limit[asc.SubscriptionsOption](200))
 				firstPage, err := client.GetSubscriptions(requestCtx, id, paginateOpts...)
 				if err != nil {
-					return fmt.Errorf("subscriptions list: failed to fetch: %w", err)
+					return withGroupIDRecovery(fmt.Errorf("subscriptions list: failed to fetch: %w", err))
 				}
 
 				resp, err := asc.PaginateAll(requestCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
@@ -479,7 +486,7 @@ Examples:
 
 			resp, err := client.GetSubscriptions(requestCtx, id, opts...)
 			if err != nil {
-				return fmt.Errorf("subscriptions list: failed to fetch: %w", err)
+				return withGroupIDRecovery(fmt.Errorf("subscriptions list: failed to fetch: %w", err))
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -957,6 +964,8 @@ type subscriptionPriceListResolvedConflict struct {
 }
 
 func (e subscriptionPriceListResolvedConflict) Unwrap() error { return e.error }
+
+const subscriptionGroupIDHint = "--group-id takes a subscription group ID. List them with asc subscriptions groups list --app APP_ID --paginate --output json and use data[].id, or list every subscription for the app with asc subscriptions list --app APP_ID."
 
 const subscriptionPriceListIDHint = "--subscription-id (or --id) takes the subscription's ID, product ID or exact name. Find it with asc subscriptions list --app APP_ID --paginate --output json and use its data[].id. If the value is a price point ID, filter by it instead: asc subscriptions pricing prices list --subscription-id SUB_ID --price-point-id PRICE_POINT_ID."
 

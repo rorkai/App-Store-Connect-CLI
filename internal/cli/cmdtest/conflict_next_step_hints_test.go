@@ -235,12 +235,21 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 	}
 }
 
-func TestConflictNamesMetadataFileOnNameTaken(t *testing.T) {
+func TestConflictNamesMetadataNextStep(t *testing.T) {
 	const nameTakenBody = `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT","title":"The provided entity includes an attribute with a value that has already been used on a different account.","detail":"Apple conflict detail.","source":{"pointer":"/data/attributes/name"}}]}`
+	const relationshipInvalidBody = `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"Apple conflict detail."}]}`
+	const nameTakenHint = "app-info/<locale>.json"
+	const stateHint = "asc apps info list --app APP_ID --fields state"
 
-	for _, command := range []string{"push", "apply"} {
+	for _, test := range []struct{ command, body, wantHint string }{
+		{"push", nameTakenBody, nameTakenHint},
+		{"apply", nameTakenBody, nameTakenHint},
+		{"push", relationshipInvalidBody, stateHint},
+		{"apply", relationshipInvalidBody, stateHint},
+	} {
+		command := test.command
 		for _, mode := range []string{"text", "json"} {
-			t.Run(command+"/"+mode, func(t *testing.T) {
+			t.Run(command+"/"+test.wantHint+"/"+mode, func(t *testing.T) {
 				t.Setenv("ASC_APP_ID", "")
 				t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
@@ -262,7 +271,7 @@ func TestConflictNamesMetadataFileOnNameTaken(t *testing.T) {
 						asctest.JSON(http.StatusOK, `{"data":[{"type":"appInfoLocalizations","id":"loc-1","attributes":{"locale":"en-US","name":"Existing Name"}}],"links":{"next":""}}`))
 				}
 				reg.Register(asctest.PATCH("/v1/appInfoLocalizations/loc-1").JSONBody(`{"data":{"type":"appInfoLocalizations","id":"loc-1","attributes":{"name":"Taken App Name"}}}`),
-					asctest.JSON(http.StatusConflict, nameTakenBody))
+					asctest.JSON(http.StatusConflict, test.body))
 
 				args := []string{}
 				if mode == "json" {
@@ -278,8 +287,8 @@ func TestConflictNamesMetadataFileOnNameTaken(t *testing.T) {
 					t.Fatalf("metadata %s hint must not suggest nonexistent --name flag: %q", command, stderr)
 				}
 				if mode == "text" {
-					if !strings.Contains(stderr, "Hint:") || !strings.Contains(stderr, "app-info/<locale>.json") {
-						t.Fatalf("text stderr = %q, want app-info/<locale>.json hint", stderr)
+					if !strings.Contains(stderr, "Hint:") || !strings.Contains(stderr, test.wantHint) {
+						t.Fatalf("text stderr = %q, want hint containing %q", stderr, test.wantHint)
 					}
 					return
 				}
@@ -294,7 +303,7 @@ func TestConflictNamesMetadataFileOnNameTaken(t *testing.T) {
 				if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
 					t.Fatalf("decode JSON stderr %q: %v", stderr, err)
 				}
-				if envelope.Error.HTTPStatus != http.StatusConflict || !strings.Contains(envelope.Error.Hint, "app-info/<locale>.json") {
+				if envelope.Error.HTTPStatus != http.StatusConflict || !strings.Contains(envelope.Error.Hint, test.wantHint) {
 					t.Fatalf("unexpected JSON error %+v", envelope.Error)
 				}
 			})

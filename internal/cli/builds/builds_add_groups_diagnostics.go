@@ -62,8 +62,18 @@ func reportBuildBetaGroupAssignmentFailure(
 		buildID,
 		appleUnprocessableDetail(apiErr),
 	)
-	lines := readBuildBetaGroupStateDiagnostics(ctx, client, buildID, assignmentIncludesExternalGroup(groups), false)
+	reported := shared.NewStderrReportedError(shared.NewValidationError(
+		shared.NewErrorWithCause(errors.New(message), originalErr),
+	))
 	fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", shared.SanitizeTerminal(message))
+	if missingBetaAppDescription(apiErr) {
+		fmt.Fprintf(d.IO.ErrOut, "External testing needs a beta app description. List the app's TestFlight localizations: asc testflight app-localizations list --app %q\n", appID)
+		fmt.Fprintln(d.IO.ErrOut, `Set the description on one: asc testflight app-localizations update --id "LOCALIZATION_ID" --description "DESCRIPTION"`)
+		fmt.Fprintf(d.IO.ErrOut, "Or create one: asc testflight app-localizations create --app %q --locale \"en-US\" --description \"DESCRIPTION\"\n", appID)
+		return shared.WithJSONRecoveryHint(shared.WithDiagnostic(reported, shared.DiagnosticStateNotReady, ""),
+			"External testing needs a beta app description. List the app's TestFlight localizations with asc testflight app-localizations list --app APP_ID, then set it with asc testflight app-localizations update --id LOCALIZATION_ID --description DESCRIPTION, or create one with asc testflight app-localizations create --app APP_ID --locale en-US --description DESCRIPTION. Then retry.")
+	}
+	lines := readBuildBetaGroupStateDiagnostics(ctx, client, buildID, assignmentIncludesExternalGroup(groups), false)
 	for _, line := range lines {
 		fmt.Fprintln(d.IO.ErrOut, shared.SanitizeTerminal(line))
 	}
@@ -71,11 +81,19 @@ func reportBuildBetaGroupAssignmentFailure(
 		fmt.Fprintf(d.IO.ErrOut, "Re-check the current build state before retrying: asc builds info --build-id %q\n", buildID)
 	}
 
-	reported := shared.NewStderrReportedError(shared.NewValidationError(
-		shared.NewErrorWithCause(errors.New(message), originalErr),
-	))
 	return shared.WithJSONRecoveryHint(shared.WithDiagnostic(reported, shared.DiagnosticStateNotReady, ""),
 		"Check processing, expiry and export compliance with asc builds info --build-id BUILD_ID --include buildBetaDetail. Verify the build is eligible for the selected groups before retrying.")
+}
+
+// missingBetaAppDescription reports whether Apple refused the assignment
+// because the app has no beta app description for external testing.
+func missingBetaAppDescription(apiErr *asc.APIError) bool {
+	for _, code := range append([]string{apiErr.Code}, apiErr.AllCodes...) {
+		if strings.HasSuffix(strings.ToUpper(strings.TrimSpace(code)), ".MISSING_BETA_APP_DESCRIPTION") {
+			return true
+		}
+	}
+	return false
 }
 
 // rejectsInternalGroup reports whether Apple's 422 names an internal group, as

@@ -357,6 +357,8 @@ var conflictNextSteps = map[string]string{
 	"asc review submit":             "Check the app's review state and blockers with `asc review status --app APP_ID` and `asc review doctor --app APP_ID`.",
 	"asc age-rating edit":           "Read the stored declaration with `asc age-rating view --app APP_ID` (or --app-info-id or --version-id), then retry with the rejected flag's prerequisites: --social-media true needs --user-generated-content true, and --social-media-age-restricted true needs --age-assurance, --social-media, and --user-generated-content true. Content levels take NONE, INFREQUENT, or FREQUENT.",
 	"asc apps rename":               "Check the locale's current name with `asc localizations list --app APP_ID --type app-info --locale LOCALE` before retrying the rename.",
+	"asc metadata push":             metadataConflictNextStep,
+	"asc metadata apply":            metadataConflictNextStep,
 	"asc localizations update":      "Check the version's state with `asc versions view --version-id VERSION_ID`, or for app-info localizations `asc localizations list --app APP_ID --type app-info --app-info-fields state`.",
 	"asc testflight testers add":    "Check the tester's current state with `asc testflight testers list --app APP_ID --email EMAIL`.",
 	"asc testflight testers invite": "Check the tester's current state with `asc testflight testers list --app APP_ID --email EMAIL`.",
@@ -377,6 +379,7 @@ var conflictNextSteps = map[string]string{
 const (
 	nameTakenCode                                  = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT"
 	nameTakenNextStep                              = "Another developer's app already uses this name, so App Store Connect kept the current one. Retry with a different --name."
+	metadataConflictNextStep                       = "The failed action's error on stdout names what App Store Connect rejected. Check the states of the app info and version this targets with `asc apps info list --app APP_ID --fields state` and `asc versions view --app APP_ID --version VERSION`, and pass --app-info APP_INFO_ID to target a different app info."
 	metadataNameTakenNextStep                      = "Another developer's app already uses this name, so App Store Connect kept the current one. Change the app-info `name` in app-info/<locale>.json under --dir and retry."
 	certificateLimitNextStep                       = "If Apple refused a new certificate because the team already has the maximum for this type, list them with `asc certificates list --certificate-type TYPE` and revoke one no longer used with `asc certificates revoke --id CERT_ID --confirm`."
 	iapReviewScreenshotCreateConflictHint          = "An in-app purchase can have only one review screenshot and only accepts uploads in an editable state. Inspect any existing screenshot with `asc iap review-screenshots view --iap-id IAP_ID`, delete it with `asc iap review-screenshots delete --screenshot-id SCREENSHOT_ID --confirm` if replacing it, or check the in-app purchase state with `asc iap view --iap-id IAP_ID`."

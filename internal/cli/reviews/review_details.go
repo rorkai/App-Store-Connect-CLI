@@ -181,7 +181,7 @@ Examples:
 			appSelector := d.ResolveAppSelector("")
 			requestCtx = reviewDetailsReadContext(requestCtx, appSelector)
 
-			if err := verifyReviewDetailsVersionOwner(requestCtx, client, appSelector, versionValue, "review details-for-version"); err != nil {
+			if err := verifyReviewDetailsVersionOwner(requestCtx, client, appSelector, versionValue, "review details-for-version", false); err != nil {
 				return err
 			}
 
@@ -228,7 +228,11 @@ func printReviewDetailForVersion(ctx context.Context, d *shared.Deps, client *as
 	return d.PrintOutput(presentableReviewDetail(resp, includeSensitive), *output.Output, *output.Pretty)
 }
 
-func verifyReviewDetailsVersionOwner(ctx context.Context, client *asc.Client, appSelector shared.AppSelector, versionValue, command string) error {
+// reviewDetailsConfiguredAppScopeHint is the fix for a version outside the app
+// that ASC_APP_ID or the config default selected, for commands without --app.
+const reviewDetailsConfiguredAppScopeHint = "The version belongs to a different app than the one ASC_APP_ID or the default app in your asc config selects. Set ASC_APP_ID to the app that owns the version, or set ASC_APP_ID= (empty) to read the version by its ID alone."
+
+func verifyReviewDetailsVersionOwner(ctx context.Context, client *asc.Client, appSelector shared.AppSelector, versionValue, command string, hasAppFlag bool) error {
 	if appSelector.Value == "" {
 		return nil
 	}
@@ -241,6 +245,9 @@ func verifyReviewDetailsVersionOwner(ctx context.Context, client *asc.Client, ap
 			if diagnostic, ok := shared.DiagnosticFromError(err); ok && diagnostic.Parameter == "--version-id" {
 				err = fmt.Errorf("%w. For an intentional standalone ID, set ASC_APP_ID=", err)
 				err = shared.WithDiagnostic(err, diagnostic.Code, diagnostic.Parameter)
+				if _, mismatch := errors.AsType[*shared.AppScopeMismatchError](err); mismatch && !hasAppFlag {
+					err = shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: reviewDetailsConfiguredAppScopeHint}, reviewDetailsConfiguredAppScopeHint)
+				}
 			}
 		}
 		err = shared.WithAppStoreVersionIDRecovery(err)
@@ -445,7 +452,7 @@ Any other 409 keeps failing.`,
 			appSelector := d.ResolveAppSelector("")
 			requestCtx = reviewDetailsReadContext(requestCtx, appSelector)
 
-			if err := verifyReviewDetailsVersionOwner(requestCtx, client, appSelector, versionValue, "review details-create"); err != nil {
+			if err := verifyReviewDetailsVersionOwner(requestCtx, client, appSelector, versionValue, "review details-create", false); err != nil {
 				return err
 			}
 
@@ -605,7 +612,7 @@ Examples:
 					return err
 				}
 			} else {
-				if err := verifyReviewDetailsVersionOwner(requestCtx, client, appSelector, versionValue, "review details-update"); err != nil {
+				if err := verifyReviewDetailsVersionOwner(requestCtx, client, appSelector, versionValue, "review details-update", true); err != nil {
 					return err
 				}
 				existing, err = client.GetAppStoreReviewDetailForVersion(requestCtx, versionValue)

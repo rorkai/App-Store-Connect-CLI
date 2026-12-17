@@ -297,10 +297,16 @@ func TestRunReviewDetailsFileDiagnostics(t *testing.T) {
 		t.Fatal(err)
 	}
 	envPassword := filepath.Join(dir, "env-password-review.json")
+	syntax := filepath.Join(dir, "syntax-review.json")
+	wantDetail := map[string]string{
+		invalid: "Remove the 1 unsupported field from --file",
+		syntax:  "Fix the JSON syntax at line 3, column 2 of --file.",
+	}
 	for path, payload := range map[string]string{
 		empty:       `{}`,
 		password:    `{"demoAccountPassword":"private-password-fixture"}`,
 		envPassword: `{"demoAccountPassword":"@env:ASC_PRIVATE_REVIEW_PASSWORD"}`,
+		syntax:      "{\n \"notes\": \"private\"\n \"contactPhone\": \"1\"\n}",
 	} {
 		if err := os.WriteFile(path, []byte(payload), 0o600); err != nil {
 			t.Fatal(err)
@@ -330,6 +336,7 @@ func TestRunReviewDetailsFileDiagnostics(t *testing.T) {
 		{"missing file", "plan", filepath.Join(dir, "missing-review.json"), shared.DiagnosticFileNotFound, ExitUsage, nil},
 		{"plan schema", "plan", invalid, shared.DiagnosticFileInvalidFormat, ExitUsage, nil},
 		{"set schema", "set", invalid, shared.DiagnosticFileInvalidFormat, ExitUsage, nil},
+		{"plan syntax", "plan", syntax, shared.DiagnosticFileInvalidFormat, ExitUsage, nil},
 		{"plan empty", "plan", empty, shared.DiagnosticFileInvalidFormat, ExitUsage, nil},
 		{"set empty", "set", empty, shared.DiagnosticFileInvalidFormat, ExitUsage, nil},
 		{"plan password", "plan", password, shared.DiagnosticFileInvalidFormat, ExitUsage, nil},
@@ -372,6 +379,9 @@ func TestRunReviewDetailsFileDiagnostics(t *testing.T) {
 					if !strings.Contains(envelope.Error.Hint, recovery) {
 						t.Fatalf("schema hint must explain %q: %+v", recovery, envelope.Error)
 					}
+				}
+				if detail := wantDetail[test.path]; !strings.HasPrefix(envelope.Error.Hint, detail) {
+					t.Fatalf("schema hint must start with %q: %+v", detail, envelope.Error)
 				}
 			}
 			if strings.Contains(stderr.String(), filepath.Base(test.path)) || strings.Contains(stderr.String(), "private") {
