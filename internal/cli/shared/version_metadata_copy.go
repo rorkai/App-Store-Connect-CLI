@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -159,12 +160,14 @@ func CopyVersionMetadataFromSource(
 		var failed atomic.Bool
 		limiter := make(chan struct{}, versionMetadataCopyConcurrency)
 		var writes sync.WaitGroup
+		started := 0
 		for index, item := range copies {
 			limiter <- struct{}{}
 			if failed.Load() {
 				<-limiter
 				break
 			}
+			started++
 			writes.Go(func() {
 				defer func() { <-limiter }()
 				if _, err := client.UpdateAppStoreVersionLocalization(ctx, item.destinationID, item.attributes.UpdateAttributes()); err != nil {
@@ -174,6 +177,13 @@ func CopyVersionMetadataFromSource(
 			})
 		}
 		writes.Wait()
+		if failed.Load() && started < len(copies) {
+			notAttempted := make([]string, 0, len(copies)-started)
+			for _, item := range copies[started:] {
+				notAttempted = append(notAttempted, strconv.Quote(item.locale))
+			}
+			copyErrs = append(copyErrs, fmt.Errorf("did not attempt locales %s after the failure", strings.Join(notAttempted, ", ")))
+		}
 		if err := errors.Join(copyErrs...); err != nil {
 			return nil, err
 		}
