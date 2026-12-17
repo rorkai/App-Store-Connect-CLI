@@ -149,10 +149,17 @@ jobs:
         if: contains(fromJSON('["docs", "full"]'), needs.changes.outputs.scope)
         run: make check-docs
 
+  # Each job lints every other package. Both restore the caches that main's
+  # whole-module lint saves.
   lint:
     needs: changes
     if: contains(fromJSON('["telemetry", "full"]'), needs.changes.outputs.scope)
+    name: lint (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -192,10 +199,12 @@ jobs:
             golangci-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'Makefile', '.golangci.yml') }}-
 
       - name: Run lint
+        shell: bash
         run: |
           go_tools_bin="$(go env GOPATH)/bin"
           export PATH="$go_tools_bin:$PATH"
-          make lint
+          packages="$(go list -f '{{.Dir}}' ./... | sort | awk 'NR % 2 == ${{ matrix.shard }} % 2' | paste -sd' ' -)"
+          make lint LINT_PACKAGES="$packages"
 
   vet-platforms:
     needs: changes

@@ -31,6 +31,7 @@ GO_TOOLCHAIN_VERSION := $(shell $(GO) env GOVERSION)
 GOFMT := $(shell $(GO) env GOROOT)/bin/gofmt
 # Cold hosted runners can require more than ten minutes for the full-module lint.
 GOLANGCI_LINT_TIMEOUT ?= 15m
+LINT_PACKAGES ?= ./...
 INSTALL_PREFIX ?= /usr/local/bin
 GOFUMPT_VERSION ?= v0.12.0
 GOLANGCI_LINT_VERSION ?= v2.14.0
@@ -169,11 +170,11 @@ lint:
 			*) echo "$(YELLOW)golangci-lint does not match $(GOLANGCI_LINT_VERSION) built with $(GO_TOOLCHAIN_VERSION): $$(golangci-lint version 2>&1)$(NC)"; \
 			   echo "$(YELLOW)Run: make tools$(NC)"; exit 1;; \
 		esac; \
-		GOLANGCI_LINT_CACHE="$(CURDIR)/.golangci-cache" golangci-lint run --timeout=$(GOLANGCI_LINT_TIMEOUT) ./...; \
+		GOLANGCI_LINT_CACHE="$(CURDIR)/.golangci-cache" golangci-lint run --timeout=$(GOLANGCI_LINT_TIMEOUT) $(LINT_PACKAGES); \
 	else \
-		echo "$(YELLOW)golangci-lint not found; falling back to 'go vet ./...'.$(NC)"; \
+		echo "$(YELLOW)golangci-lint not found; falling back to 'go vet'.$(NC)"; \
 		echo "$(YELLOW)Install with: make tools$(NC)"; \
-		$(GO) vet ./...; \
+		$(GO) vet $(LINT_PACKAGES); \
 	fi
 
 # Format code

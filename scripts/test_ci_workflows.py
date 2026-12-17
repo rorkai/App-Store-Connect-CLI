@@ -124,6 +124,38 @@ def assert_lint_timeout_budget() -> None:
     assert int(match.group(1)) >= 15, "full-module lint needs at least a 15-minute cold-run budget"
 
 
+def assert_lint_covers_every_package() -> None:
+    makefile = MAKEFILE.read_text()
+    assert re.search(r"^LINT_PACKAGES \?= \./\.\.\.$", makefile, re.MULTILINE), "make lint must default to the whole module"
+    assert re.search(r"golangci-lint run [^\n]*\$\(LINT_PACKAGES\);", makefile)
+    main_lint = step_script(job_block(MAIN_WORKFLOW.read_text(), "lint"), "Run lint")
+    assert main_lint.rstrip().splitlines()[-1] == "make lint", "main must lint the whole module"
+
+    job = job_block(PR_WORKFLOW.read_text(), "lint")
+    shards = re.search(r"\n        shard: \[(.*)\]\n", job)
+    assert shards and "shell: bash" in job, "a go list failure must fail the lint shard"
+    script = step_script(job, "Run lint")
+    packages = [f"/src/p{index}" for index in range(7)]
+    linted = []
+    with tempfile.TemporaryDirectory(prefix="asc-lint-shards-") as directory:
+        root = Path(directory)
+        for name, body in (
+            ("go", f'if [ "$1" = env ]; then echo "{root}"; else printf "%s\\n" {" ".join(packages)}; fi'),
+            ("make", f'printf "%s\\n" "$@" > "{root}/arguments"'),
+        ):
+            (root / name).write_text(f"#!/bin/sh\n{body}\n")
+            (root / name).chmod(0o755)
+        env = dict(os.environ, PATH=directory + os.pathsep + os.environ["PATH"])
+        for shard in shards.group(1).split(", "):
+            subprocess.run(
+                ["bash", "-euo", "pipefail", "-c", script.replace("${{ matrix.shard }}", shard)], env=env, check=True
+            )
+            target, selection = (root / "arguments").read_text().splitlines()
+            assert target == "lint" and selection.startswith("LINT_PACKAGES=")
+            linted += selection.removeprefix("LINT_PACKAGES=").split()
+    assert sorted(linted) == packages, "the PR lint shards must cover every package exactly once"
+
+
 def assert_go_toolchain_source() -> None:
     workflow_dir = ROOT / ".github/workflows"
     workflows = sorted([*workflow_dir.glob("*.yml"), *workflow_dir.glob("*.yaml")])
@@ -1179,6 +1211,7 @@ def main() -> None:
     assert_test_order_smoke_is_off_the_pr_path()
     assert_go_tool_cache_identity()
     assert_lint_timeout_budget()
+    assert_lint_covers_every_package()
     assert_go_toolchain_source_accepts_normalized_scalars()
     assert_go_toolchain_source_rejects_step_local_violations()
     assert_go_toolchain_source()
