@@ -460,11 +460,7 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 	}
 
 	paginate := flags.paginate != nil && *flags.paginate
-	timeout := d.Timeout
-	if paginate {
-		timeout = d.Timeout
-	}
-	requestCtx, cancel := timeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	var result appleads.RawResponse
