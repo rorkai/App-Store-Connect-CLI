@@ -233,7 +233,10 @@ func reportAppPriceScheduleNotConfigured(d *shared.Deps, appID, format string, p
 	}
 	safeAppID := asc.SanitizeTerminalText(appID)
 	fmt.Fprintf(d.IO.ErrOut, "App %s has no price schedule configured yet; create it with: %s\n", safeAppID, appPriceScheduleCreateHint(safeAppID, "USA"))
-	return shared.NewNotConfiguredReportedError(fmt.Errorf("pricing current: app %q has no price schedule configured", appID))
+	return shared.NewNotConfiguredReportedError(
+		fmt.Errorf("pricing current: app %q has no price schedule configured", appID),
+		"This app has no price schedule yet. Create one with asc pricing schedule create --app APP_ID --base-territory USA and either --free or --price PRICE.",
+	)
 }
 
 // appPriceScheduleNoCurrentBasePrice is the not-configured reason when the
@@ -274,7 +277,10 @@ func reportNoCurrentBasePrice(d *shared.Deps, appID string, missing noCurrentBas
 		next = fmt.Sprintf(" (the next base price starts %s)", asc.SanitizeTerminalText(missing.NextStartDate))
 	}
 	fmt.Fprintf(d.IO.ErrOut, "App %s has no current price for base territory %s%s; set one with: %s\n", safeAppID, safeTerritory, next, appPriceScheduleCreateHint(safeAppID, safeTerritory))
-	return shared.NewNotConfiguredReportedError(fmt.Errorf("pricing current: app %q has no current price for base territory %s", appID, missing.BaseTerritory))
+	return shared.NewNotConfiguredReportedError(
+		fmt.Errorf("pricing current: app %q has no current price for base territory %s", appID, missing.BaseTerritory),
+		"This app has no current price in its base territory. Set one with asc pricing schedule create --app APP_ID --base-territory BASE_TERRITORY and either --free or --price PRICE, using baseTerritory from stdout.",
+	)
 }
 
 // appPriceScheduleCreateHint is the remediation command for a missing app

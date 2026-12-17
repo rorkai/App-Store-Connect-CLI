@@ -91,7 +91,10 @@ Examples:
 						appArg = "--app " + asc.SanitizeTerminalText(appValue) + " "
 					}
 					fmt.Fprintf(d.IO.ErrOut, "In-app purchase %s has no availability configured yet; create it with: asc iap pricing availability set %s--iap-id %s --all-territories, or choose territories with --territories \"USA\"\n", safeIAPID, appArg, safeIAPID)
-					return shared.NewNotConfiguredReportedError(fmt.Errorf("iap pricing availability view: in-app purchase %q has no availability configured", iapValue))
+					return shared.NewNotConfiguredReportedError(
+						fmt.Errorf("iap pricing availability view: in-app purchase %q has no availability configured", iapValue),
+						"This in-app purchase has no availability yet. Create it with asc iap pricing availability set --iap-id IAP_ID --all-territories, or choose territories with --territories USA.",
+					)
 				}
 				return fmt.Errorf("iap pricing availability view: failed to fetch: %w", err)
 			}

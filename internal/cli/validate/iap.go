@@ -108,7 +108,7 @@ func runValidateIAP(ctx context.Context, d *shared.Deps, opts validateIAPOptions
 	}
 
 	if report.Summary.Blocking > 0 {
-		return shared.WithDiagnostic(shared.NewValidationReportedError(fmt.Errorf("validate iap: found %d blocking issue(s)", report.Summary.Blocking)), shared.DiagnosticStateNotReady, "")
+		return blockingIssuesError("validate iap", report.Summary.Blocking)
 	}
 
 	return nil

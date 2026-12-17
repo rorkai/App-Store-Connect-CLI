@@ -328,5 +328,8 @@ func waitForSubscriptionReviewScreenshotDelivery(ctx context.Context, d *shared.
 func reportSubscriptionReviewScreenshotNotConfigured(d *shared.Deps, commandName, subscriptionID string) error {
 	safeID := asc.SanitizeTerminalText(subscriptionID)
 	fmt.Fprintf(d.IO.ErrOut, "Subscription %s has no App Store review screenshot yet; upload one with: asc subscriptions review screenshots create --subscription-id %s --file \"./screenshot.png\"\n", safeID, safeID)
-	return shared.NewNotConfiguredReportedError(fmt.Errorf("%s: subscription %q has no App Store review screenshot", commandName, subscriptionID))
+	return shared.NewNotConfiguredReportedError(
+		fmt.Errorf("%s: subscription %q has no App Store review screenshot", commandName, subscriptionID),
+		"This subscription has no App Store review screenshot yet. Upload one with asc subscriptions review screenshots create --subscription-id SUBSCRIPTION_ID --file SCREENSHOT_PATH.",
+	)
 }
