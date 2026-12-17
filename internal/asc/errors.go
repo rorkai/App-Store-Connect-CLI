@@ -43,6 +43,25 @@ func IsResponseBodyReadError(err error) bool {
 	return errors.As(err, &readErr)
 }
 
+type successResponseDecodeError struct {
+	err error
+}
+
+func (e *successResponseDecodeError) Error() string {
+	return e.err.Error()
+}
+
+func (e *successResponseDecodeError) Unwrap() error {
+	return e.err
+}
+
+// IsUnreadableSuccessResponse reports whether App Store Connect accepted a
+// request but its response body could not be read or decoded.
+func IsUnreadableSuccessResponse(err error) bool {
+	_, undecodable := errors.AsType[*successResponseDecodeError](err)
+	return undecodable || IsResponseBodyReadError(err)
+}
+
 // UploadCommitMayHaveApplied reports whether a failed asset upload commit may
 // still have been applied, so callers should read the asset back instead of
 // failing or replaying the commit.
