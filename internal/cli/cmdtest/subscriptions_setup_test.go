@@ -395,7 +395,7 @@ func TestSubscriptionsSetupRejectsAppleMissingMetadataState(t *testing.T) {
 			t.Fatalf("expected MISSING_METADATA failure, got %v", err)
 		}
 	})
-	if want := "Error: subscriptions setup: verify_state: apple reports subscription state MISSING_METADATA after setup\n"; stderr != want {
+	if want := "Error: subscriptions setup: verify_state: apple reports subscription state MISSING_METADATA after setup\nHint: Run asc validate subscriptions --app APP_ID to list the metadata Apple still needs, add it, and run the validation again.\n"; stderr != want {
 		t.Fatalf("stderr = %q, want %q", stderr, want)
 	}
 	if err := json.Unmarshal([]byte(stdout), &result); err != nil {
