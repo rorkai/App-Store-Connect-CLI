@@ -631,7 +631,7 @@ func (index *subscriptionIntroductoryOfferImportStateIndex) sameOfferLocked(offe
 func (index *subscriptionIntroductoryOfferImportStateIndex) addUnresolved(target subscriptionIntroductoryOfferImportResolvedRow, err error) {
 	index.mu.Lock()
 	defer index.mu.Unlock()
-	index.unresolved = append(index.unresolved, subscriptionIntroductoryOfferImportUnresolved{row: target, err: err})
+	index.unresolved = append(index.unresolved, subscriptionIntroductoryOfferImportUnresolved{row: index.withStartDateLocked(target), err: err})
 }
 
 func (index *subscriptionIntroductoryOfferImportStateIndex) unresolvedErr(target subscriptionIntroductoryOfferImportResolvedRow) error {
@@ -818,10 +818,14 @@ func (index *subscriptionIntroductoryOfferImportStateIndex) add(target subscript
 	}
 	index.mu.Lock()
 	defer index.mu.Unlock()
+	index.offers = append(index.offers, index.withStartDateLocked(target))
+}
+
+func (index *subscriptionIntroductoryOfferImportStateIndex) withStartDateLocked(target subscriptionIntroductoryOfferImportResolvedRow) subscriptionIntroductoryOfferImportResolvedRow {
 	if strings.TrimSpace(target.startDate) == "" {
 		target.startDate = shared.PricingDate(index.now).Format(equalizeDateLayout)
 	}
-	index.offers = append(index.offers, target)
+	return target
 }
 
 // introductoryOfferStartDateMatches compares an existing offer's start date
