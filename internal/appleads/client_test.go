@@ -804,75 +804,68 @@ func TestAppleAdsAPIErrorSanitizesTerminalSequences(t *testing.T) {
 }
 
 func TestBearerTokenSerializesConcurrentRefreshes(t *testing.T) {
-	var tokenRequests atomic.Int32
-	firstStarted := make(chan struct{})
-	release := make(chan struct{})
+	synctest.Test(t, func(t *testing.T) {
+		var tokenRequests atomic.Int32
+		release := make(chan struct{})
 
-	client, err := NewClient(Credentials{
-		ClientID:      "CLIENT123",
-		TeamID:        "TEAM123",
-		KeyID:         "KEY123",
-		PrivateKeyPEM: marshalECPrivateKeyPEM(t, testPrivateKey(t)),
-	}, WithTokenURL("https://appleid.test/auth/oauth2/token"), WithHTTPClient(&http.Client{
-		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-			if tokenRequests.Add(1) == 1 {
-				close(firstStarted)
-				<-release
-			}
-			return jsonResponse(http.StatusOK, `{"access_token":"SHARED_TOKEN","token_type":"Bearer","expires_in":3600}`), nil
-		}),
-	}))
-	if err != nil {
-		t.Fatalf("NewClient() error: %v", err)
-	}
+		client, err := NewClient(Credentials{
+			ClientID:      "CLIENT123",
+			TeamID:        "TEAM123",
+			KeyID:         "KEY123",
+			PrivateKeyPEM: marshalECPrivateKeyPEM(t, testPrivateKey(t)),
+		}, WithTokenURL("https://appleid.test/auth/oauth2/token"), WithHTTPClient(&http.Client{
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if tokenRequests.Add(1) == 1 {
+					<-release
+				}
+				return jsonResponse(http.StatusOK, `{"access_token":"SHARED_TOKEN","token_type":"Bearer","expires_in":3600}`), nil
+			}),
+		}))
+		if err != nil {
+			t.Fatalf("NewClient() error: %v", err)
+		}
 
-	const liveCallers = 5
-	tokens := make([]string, liveCallers)
-	errs := make([]error, liveCallers)
+		const liveCallers = 5
+		tokens := make([]string, liveCallers)
+		errs := make([]error, liveCallers)
+		var wg sync.WaitGroup
+		for i := range liveCallers {
+			wg.Go(func() {
+				tokens[i], errs[i] = client.AccessToken(context.Background())
+			})
+		}
+		synctest.Wait()
 
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		tokens[0], errs[0] = client.AccessToken(context.Background())
-	}()
+		// The canceled waiter joins the in-flight refresh before it is
+		// canceled, so it must leave on its own context.
+		canceledCtx, cancel := context.WithCancel(context.Background())
+		waiterErr := make(chan error, 1)
+		go func() {
+			_, err := client.AccessToken(canceledCtx)
+			waiterErr <- err
+		}()
+		synctest.Wait()
+		cancel()
+		if err := <-waiterErr; !errors.Is(err, context.Canceled) {
+			close(release)
+			t.Fatalf("canceled waiter error = %v, want context.Canceled", err)
+		}
 
-	<-firstStarted
-
-	for i := 1; i < liveCallers; i++ {
-		wg.Add(1)
-		go func(idx int) {
-			defer wg.Done()
-			tokens[idx], errs[idx] = client.AccessToken(context.Background())
-		}(i)
-	}
-
-	canceledCtx, cancel := context.WithCancel(context.Background())
-	waiterErr := make(chan error, 1)
-	go func() {
-		_, err := client.AccessToken(canceledCtx)
-		waiterErr <- err
-	}()
-	cancel()
-	if err := <-waiterErr; !errors.Is(err, context.Canceled) {
 		close(release)
-		t.Fatalf("canceled waiter error = %v, want context.Canceled", err)
-	}
+		wg.Wait()
 
-	close(release)
-	wg.Wait()
-
-	for i := range liveCallers {
-		if errs[i] != nil {
-			t.Fatalf("caller %d error = %v, want nil", i, errs[i])
+		for i := range liveCallers {
+			if errs[i] != nil {
+				t.Fatalf("caller %d error = %v, want nil", i, errs[i])
+			}
+			if tokens[i] != "SHARED_TOKEN" {
+				t.Fatalf("caller %d token = %q, want SHARED_TOKEN", i, tokens[i])
+			}
 		}
-		if tokens[i] != "SHARED_TOKEN" {
-			t.Fatalf("caller %d token = %q, want SHARED_TOKEN", i, tokens[i])
+		if got := tokenRequests.Load(); got != 1 {
+			t.Fatalf("token HTTP requests = %d, want 1", got)
 		}
-	}
-	if got := tokenRequests.Load(); got != 1 {
-		t.Fatalf("token HTTP requests = %d, want 1", got)
-	}
+	})
 }
 
 func TestBearerTokenRetriesTransientErrorsWithoutAmplification(t *testing.T) {
@@ -1027,62 +1020,62 @@ func TestBearerTokenDoesNotRetryTerminalTokenErrors(t *testing.T) {
 }
 
 func TestBearerTokenCanceledRefreshIsNotSharedOrCached(t *testing.T) {
-	var tokenRequests atomic.Int32
-	firstStarted := make(chan struct{})
+	synctest.Test(t, func(t *testing.T) {
+		var tokenRequests atomic.Int32
 
-	client, err := NewClient(Credentials{
-		ClientID:      "CLIENT123",
-		TeamID:        "TEAM123",
-		KeyID:         "KEY123",
-		PrivateKeyPEM: marshalECPrivateKeyPEM(t, testPrivateKey(t)),
-	}, WithTokenURL("https://appleid.test/auth/oauth2/token"), WithHTTPClient(&http.Client{
-		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-			if tokenRequests.Add(1) == 1 {
-				close(firstStarted)
-				<-req.Context().Done()
-				return nil, req.Context().Err()
-			}
-			return jsonResponse(http.StatusOK, `{"access_token":"FRESH_TOKEN","token_type":"Bearer","expires_in":3600}`), nil
-		}),
-	}))
-	if err != nil {
-		t.Fatalf("NewClient() error: %v", err)
-	}
-
-	holderCtx, cancelHolder := context.WithCancel(context.Background())
-	holderErr := make(chan error, 1)
-	go func() {
-		_, err := client.AccessToken(holderCtx)
-		holderErr <- err
-	}()
-	<-firstStarted
-
-	const waiters = 3
-	tokens := make([]string, waiters)
-	errs := make([]error, waiters)
-	var wg sync.WaitGroup
-	for i := range waiters {
-		wg.Add(1)
-		go func(idx int) {
-			defer wg.Done()
-			tokens[idx], errs[idx] = client.AccessToken(context.Background())
-		}(i)
-	}
-
-	cancelHolder()
-	if err := <-holderErr; !errors.Is(err, context.Canceled) {
-		t.Fatalf("holder error = %v, want context.Canceled", err)
-	}
-	wg.Wait()
-
-	for i := range waiters {
-		if errs[i] != nil || tokens[i] != "FRESH_TOKEN" {
-			t.Fatalf("waiter %d = (%q, %v), want FRESH_TOKEN", i, tokens[i], errs[i])
+		client, err := NewClient(Credentials{
+			ClientID:      "CLIENT123",
+			TeamID:        "TEAM123",
+			KeyID:         "KEY123",
+			PrivateKeyPEM: marshalECPrivateKeyPEM(t, testPrivateKey(t)),
+		}, WithTokenURL("https://appleid.test/auth/oauth2/token"), WithHTTPClient(&http.Client{
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if tokenRequests.Add(1) == 1 {
+					<-req.Context().Done()
+					return nil, req.Context().Err()
+				}
+				return jsonResponse(http.StatusOK, `{"access_token":"FRESH_TOKEN","token_type":"Bearer","expires_in":3600}`), nil
+			}),
+		}))
+		if err != nil {
+			t.Fatalf("NewClient() error: %v", err)
 		}
-	}
-	if got := tokenRequests.Load(); got != 2 {
-		t.Fatalf("token HTTP requests = %d, want 2 (canceled refresh, then one fresh refresh)", got)
-	}
+
+		holderCtx, cancelHolder := context.WithCancel(context.Background())
+		holderErr := make(chan error, 1)
+		go func() {
+			_, err := client.AccessToken(holderCtx)
+			holderErr <- err
+		}()
+		synctest.Wait()
+
+		// Every waiter joins the holder's refresh before the holder cancels it.
+		const waiters = 3
+		tokens := make([]string, waiters)
+		errs := make([]error, waiters)
+		var wg sync.WaitGroup
+		for i := range waiters {
+			wg.Go(func() {
+				tokens[i], errs[i] = client.AccessToken(context.Background())
+			})
+		}
+		synctest.Wait()
+
+		cancelHolder()
+		if err := <-holderErr; !errors.Is(err, context.Canceled) {
+			t.Fatalf("holder error = %v, want context.Canceled", err)
+		}
+		wg.Wait()
+
+		for i := range waiters {
+			if errs[i] != nil || tokens[i] != "FRESH_TOKEN" {
+				t.Fatalf("waiter %d = (%q, %v), want FRESH_TOKEN", i, tokens[i], errs[i])
+			}
+		}
+		if got := tokenRequests.Load(); got != 2 {
+			t.Fatalf("token HTTP requests = %d, want 2 (canceled refresh, then one fresh refresh)", got)
+		}
+	})
 }
 
 func TestBearerTokenSharesFailedRefreshWithWaiters(t *testing.T) {
