@@ -168,7 +168,7 @@ Examples:
 				uploadErr = shared.WithDiagnostic(shared.NewValidationError(uploadErr), shared.DiagnosticStateNotReady, "")
 			}
 			if errors.Is(uploadCtx.Err(), context.DeadlineExceeded) {
-				return fmt.Errorf("asset-library videos upload operation: %w", uploadErr)
+				return asc.MarkUploadDeadline(fmt.Errorf("asset-library videos upload operation: %w", uploadErr))
 			}
 			return fmt.Errorf("asset-library videos upload: %w", uploadErr)
 		}

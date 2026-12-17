@@ -243,7 +243,7 @@ sendLoop:
 		return nil
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return MarkUploadDeadline(err)
 	}
 	return fmt.Errorf("upload operations incomplete: completed %d of %d", completedCount, len(operations))
 }
