@@ -86,11 +86,6 @@ func ExitCodeFromError(err error) int {
 	if errors.Is(err, asc.ErrNotFound) {
 		return ExitNotFound
 	}
-	// A failure typed resource_not_found exits like Apple's 404, whichever
-	// layer found the resource missing.
-	if diagnostic, ok := shared.DiagnosticFromError(err); ok && diagnostic.Code == shared.DiagnosticResourceNotFound {
-		return ExitNotFound
-	}
 	if errors.Is(err, asc.ErrConflict) {
 		return ExitConflict
 	}
@@ -110,6 +105,11 @@ func ExitCodeFromError(err error) int {
 		if status := httpStatusFromError(err); status > 0 {
 			return HTTPStatusToExitCode(status)
 		}
+	}
+	// A local lookup typed resource_not_found exits like Apple's 404. Apple's
+	// own status, mapped above, wins over a diagnostic added later.
+	if diagnostic, ok := shared.DiagnosticFromError(err); ok && diagnostic.Code == shared.DiagnosticResourceNotFound {
+		return ExitNotFound
 	}
 
 	// Generic error
