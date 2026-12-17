@@ -522,7 +522,7 @@ func (c *Client) listDeveloperAppGroupAssignments(ctx context.Context, groupID s
 	query.Set("limit[bundleIdCapabilities]", strconv.Itoa(developerBundleIDCapabilitiesIncludeLimit))
 
 	assignments := []DeveloperAppGroupAssignment{}
-	seenNext := make(map[string]struct{})
+	var pages asc.NextPageGuard
 	seenBundleIDs := make(map[string]struct{})
 	collected := 0
 	var total *int
@@ -598,10 +598,9 @@ func (c *Client) listDeveloperAppGroupAssignments(ctx context.Context, groupID s
 			}
 			break
 		}
-		if _, repeated := seenNext[next]; repeated {
+		if pages.Repeats(next) {
 			return nil, fmt.Errorf("developer portal Bundle ID listing repeated pagination cursor while checking App Group assignments")
 		}
-		seenNext[next] = struct{}{}
 		nextURL, err := url.Parse(next)
 		if err != nil {
 			return nil, fmt.Errorf("invalid Developer Portal Bundle ID pagination link: %w", err)

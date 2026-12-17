@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 const reviewSubscriptionsFields = "productId,name,state,isAppStoreReviewInProgress,submitWithNextAppStoreVersion"
@@ -100,13 +102,12 @@ func (c *Client) ListReviewSubscriptions(ctx context.Context, appID string) ([]R
 	nextPath := queryPath("/apps/"+url.PathEscape(appID)+"/subscriptionGroups", query)
 	allResources := make([]jsonAPIResource, 0, 64)
 	allIncluded := make([]jsonAPIResource, 0, 256)
-	visited := map[string]struct{}{}
+	var pages asc.NextPageGuard
 
 	for nextPath != "" {
-		if _, seen := visited[nextPath]; seen {
+		if pages.Repeats(nextPath) {
 			return nil, fmt.Errorf("review subscriptions pagination loop detected")
 		}
-		visited[nextPath] = struct{}{}
 
 		responseBody, err := c.doRequest(ctx, http.MethodGet, nextPath, nil)
 		if err != nil {

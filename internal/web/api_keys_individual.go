@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 const individualAPIKeyResourceType = "apiKeys"
@@ -112,14 +114,13 @@ func (c *Client) ListIndividualAPIKeysForUser(ctx context.Context, userID string
 	query.Set("include", "createdByActor,revokedByActor")
 	query.Set("filter[createdByActor]", "USER:"+userID)
 	nextPath := "/apiKeys?" + query.Encode()
-	visited := map[string]struct{}{}
+	var pages asc.NextPageGuard
 	keys := make([]IndividualAPIKey, 0)
 	pagesFetched := 0
 	for nextPath != "" {
-		if _, seen := visited[nextPath]; seen {
+		if pages.Repeats(nextPath) {
 			return nil, fmt.Errorf("individual API keys pagination loop detected")
 		}
-		visited[nextPath] = struct{}{}
 
 		body, err := c.doIrisV2Request(ctx, http.MethodGet, nextPath, nil)
 		if err != nil {

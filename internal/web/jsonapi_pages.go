@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 // fetchJSONAPIPages follows links.next across JSON:API list responses, merging
@@ -38,13 +40,12 @@ func (c *Client) fetchJSONAPIPagesFromWithOptions(ctx context.Context, baseURL, 
 		Data:     make([]jsonAPIResource, 0),
 		Included: make([]jsonAPIResource, 0),
 	}
-	visited := map[string]struct{}{}
+	var pages asc.NextPageGuard
 
 	for nextPath != "" {
-		if _, seen := visited[nextPath]; seen {
+		if pages.Repeats(nextPath) {
 			return jsonAPIListPayload{}, fmt.Errorf("%s pagination loop detected", responseName)
 		}
-		visited[nextPath] = struct{}{}
 		currentPath := nextPath
 
 		responseBody, err := c.doJSONAPIRequest(ctx, baseURL, nextPath)

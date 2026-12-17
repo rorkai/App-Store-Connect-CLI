@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 // reviewIAPFields contains the fields accepted by the legacy Iris IAP listing.
@@ -67,15 +69,14 @@ func (c *Client) FindReviewIAP(ctx context.Context, appID, iapID string) (Review
 	query.Set("sort", "referenceName")
 
 	nextPath := queryPath("/apps/"+url.PathEscape(appID)+"/inAppPurchases", query)
-	visited := map[string]struct{}{}
+	var pages asc.NextPageGuard
 	productIDMatches := make([]ReviewIAP, 0, 1)
 	referenceNameMatches := make([]ReviewIAP, 0, 1)
 
 	for nextPath != "" {
-		if _, seen := visited[nextPath]; seen {
+		if pages.Repeats(nextPath) {
 			return ReviewIAP{}, false, fmt.Errorf("review iaps pagination loop detected")
 		}
-		visited[nextPath] = struct{}{}
 
 		responseBody, err := c.doRequest(ctx, http.MethodGet, nextPath, nil)
 		if err != nil {
