@@ -843,7 +843,7 @@ func TestRun_GroupUnknownFlagNamesSubcommandsThatAcceptIt(t *testing.T) {
 		t.Fatalf("stdout = %q, want empty", stdout)
 	}
 	want := "Error: unknown flag `--app` for `asc iap`\n" +
-		"Did you mean a subcommand? These accept `--app`: list, create, import, setup\n" +
+		"Did you mean a subcommand? These accept `--app`: list, view, create, import, setup\n" +
 		"For help:\n  asc iap --help\n"
 	if stderr != want {
 		t.Fatalf("stderr = %q, want %q", stderr, want)

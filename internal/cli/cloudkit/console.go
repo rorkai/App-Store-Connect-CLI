@@ -195,7 +195,10 @@ func newConsole(d *shared.Deps, session *webcore.AuthSession) *console {
 func openConsole(ctx context.Context, d *shared.Deps, appleIDFlag string) (*console, string, error) {
 	session, source, err := webcli.ResolveCloudKitConsoleSession(ctx, d, appleIDFlag)
 	if errors.Is(err, shared.ErrMissingWebSession) {
-		appleID := webcli.CloudKitConsoleAppleID(appleIDFlag)
+		appleID, appleIDErr := webcli.CloudKitConsoleAppleID(appleIDFlag)
+		if appleIDErr != nil {
+			return nil, "", appleIDErr
+		}
 		_, cached, _ := webcore.LoadCachedSession(appleID)
 		return nil, "", consoleSessionError(appleID, cached)
 	}

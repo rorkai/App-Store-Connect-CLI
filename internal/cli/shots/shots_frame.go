@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/screenshots"
@@ -417,7 +418,7 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 				return err
 			}
 
-			timeoutCtx, cancel := d.Timeout(ctx)
+			timeoutCtx, cancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
 			defer cancel()
 
 			if inputSet {

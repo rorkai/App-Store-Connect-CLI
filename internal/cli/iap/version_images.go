@@ -151,6 +151,7 @@ func newIAPVersionImagesViewCommand(d *shared.Deps) *ffcli.Command {
 				return nil
 			}
 		},
+		NotFoundHint: "List the version's images with asc iap versions images list --version-id VERSION_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetInAppPurchaseImageV2(ctx, id, asc.WithIAPImageV2Fields(fields))
 		},

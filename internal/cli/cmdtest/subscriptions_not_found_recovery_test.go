@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -10,14 +11,21 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 )
 
-func TestSubscriptionsReadNotFoundNamesSelectorAndNextCommand(t *testing.T) {
-	const notFoundBody = `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'subscriptionGroups' with id 'missing-1'"}]}`
+func TestSubscriptionAndIAPReadNotFoundNamesSelectorAndNextCommand(t *testing.T) {
 	for _, test := range []struct {
 		name     string
 		args     []string
 		path     string
 		wantHint string
 	}{
+		{name: "subscription availability by ID", args: []string{"subscriptions", "pricing", "availability", "view", "--availability-id", "missing-1"}, path: "/v1/subscriptionAvailabilities/missing-1", wantHint: "asc subscriptions pricing availability view --subscription-id SUB_ID --output json"},
+		{name: "subscription availability by subscription", args: []string{"subscriptions", "pricing", "availability", "view", "--subscription-id", "8000000001"}, path: "/v1/subscriptions/8000000001/subscriptionAvailability", wantHint: "asc subscriptions list --app APP_ID --paginate --output json"},
+		{name: "subscription price point", args: []string{"subscriptions", "pricing", "price-points", "view", "--price-point-id", "missing-1"}, path: "/v1/subscriptionPricePoints/missing-1", wantHint: "asc subscriptions pricing price-points list --subscription-id SUB_ID --territory TERRITORY --paginate --output json"},
+		{name: "in-app purchase availability by IAP", args: []string{"iap", "pricing", "availability", "view", "--iap-id", "8000000001"}, path: "/v2/inAppPurchases/8000000001/inAppPurchaseAvailability", wantHint: "asc iap list --app APP_ID --paginate --output json"},
+		{name: "in-app purchase availability by ID", args: []string{"iap", "pricing", "availabilities", "view", "--id", "missing-1"}, path: "/v1/inAppPurchaseAvailabilities/missing-1", wantHint: "asc iap pricing availability view --iap-id IAP_ID --output json"},
+		{name: "in-app purchase price schedule by IAP", args: []string{"iap", "pricing", "schedules", "view", "--iap-id", "8000000001"}, path: "/v2/inAppPurchases/8000000001/iapPriceSchedule", wantHint: "asc iap list --app APP_ID --paginate --output json"},
+		{name: "in-app purchase price schedule by ID", args: []string{"iap", "pricing", "schedules", "view", "--schedule-id", "missing-1"}, path: "/v1/inAppPurchasePriceSchedules/missing-1", wantHint: "asc iap pricing schedules view --iap-id IAP_ID --output json"},
+		{name: "in-app purchase version image", args: []string{"iap", "versions", "image", "--version-id", "missing-1"}, path: "/v1/inAppPurchaseVersions/missing-1/image", wantHint: "asc iap versions list --iap-id IAP_ID --paginate --output json"},
 		{
 			name:     "list by group",
 			args:     []string{"subscriptions", "list", "--group-id", "missing-1"},
@@ -42,10 +50,39 @@ func TestSubscriptionsReadNotFoundNamesSelectorAndNextCommand(t *testing.T) {
 			path:     "/v1/subscriptions/8000000001/appStoreReviewScreenshot",
 			wantHint: "asc subscriptions list --app APP_ID --paginate --output json",
 		},
+		{name: "subscription by ID", args: []string{"subscriptions", "view", "--id", "8000000001"}, path: "/v1/subscriptions/8000000001", wantHint: "asc subscriptions list --app APP_ID --paginate --output json"},
+		{name: "group by ID", args: []string{"subscriptions", "groups", "view", "--id", "missing-1"}, path: "/v1/subscriptionGroups/missing-1", wantHint: "asc subscriptions groups list --app APP_ID --paginate --output json"},
+		{name: "grace period", args: []string{"subscriptions", "grace-periods", "view", "--id", "missing-1"}, path: "/v1/subscriptionGracePeriods/missing-1", wantHint: "asc apps subscription-grace-period view --app APP_ID --output json"},
+		{name: "group version", args: []string{"subscriptions", "groups", "versions", "view", "--version-id", "missing-1"}, path: "/v1/subscriptionGroupVersions/missing-1", wantHint: "asc subscriptions groups versions list --group-id GROUP_ID --paginate --output json"},
+		{name: "group version localization", args: []string{"subscriptions", "groups", "versions", "localizations", "view", "--id", "missing-1"}, path: "/v2/subscriptionGroupLocalizations/missing-1", wantHint: "asc subscriptions groups versions localizations list --version-id VERSION_ID --paginate --output json"},
+		{name: "subscription version", args: []string{"subscriptions", "versions", "view", "--id", "missing-1"}, path: "/v1/subscriptionVersions/missing-1", wantHint: "asc subscriptions versions list --subscription-id SUB_ID --paginate --output json"},
+		{name: "subscription version localization", args: []string{"subscriptions", "versions", "localizations", "view", "--id", "missing-1"}, path: "/v2/subscriptionLocalizations/missing-1", wantHint: "asc subscriptions versions localizations list --version-id VERSION_ID --paginate --output json"},
+		{name: "subscription version image", args: []string{"subscriptions", "versions", "images", "view", "--id", "missing-1"}, path: "/v2/subscriptionImages/missing-1", wantHint: "asc subscriptions versions images list --version-id VERSION_ID --paginate --output json"},
+		{name: "introductory offers by subscription", args: []string{"subscriptions", "offers", "introductory", "list", "--subscription-id", "8000000001"}, path: "/v1/subscriptions/8000000001/introductoryOffers", wantHint: "asc subscriptions list --app APP_ID --paginate --output json"},
+		{name: "introductory offers by subscription paginate", args: []string{"subscriptions", "offers", "introductory", "list", "--subscription-id", "8000000001", "--paginate"}, path: "/v1/subscriptions/8000000001/introductoryOffers", wantHint: "asc subscriptions list --app APP_ID --paginate --output json"},
+		{name: "subscription offer code", args: []string{"subscriptions", "offers", "offer-codes", "view", "--offer-code-id", "missing-1"}, path: "/v1/subscriptionOfferCodes/missing-1", wantHint: "asc subscriptions offers offer-codes list --subscription-id SUB_ID --paginate --output json"},
+		{name: "subscription one-time code batch", args: []string{"subscriptions", "offers", "offer-codes", "one-time-codes", "view", "--batch-id", "missing-1"}, path: "/v1/subscriptionOfferCodeOneTimeUseCodes/missing-1", wantHint: "asc subscriptions offers offer-codes one-time-codes list --offer-code-id OFFER_CODE_ID --paginate --output json"},
+		{name: "promotional offer", args: []string{"subscriptions", "offers", "promotional", "view", "--id", "missing-1"}, path: "/v1/subscriptionPromotionalOffers/missing-1", wantHint: "asc subscriptions offers promotional list --subscription-id SUB_ID --paginate --output json"},
+		{name: "retention offer", args: []string{"subscriptions", "offers", "retention", "view", "--id", "missing-1"}, path: "/v1/retentionOffers/missing-1", wantHint: "asc subscriptions offers retention list --subscription-id SUB_ID --paginate --output json"},
+		{name: "app store review screenshot by subscription", args: []string{"subscriptions", "review", "app-store-screenshot", "view", "--subscription-id", "8000000001"}, path: "/v1/subscriptions/8000000001/appStoreReviewScreenshot", wantHint: "asc subscriptions list --app APP_ID --paginate --output json"},
+		{name: "in-app purchase by ID", args: []string{"iap", "view", "--id", "8000000001"}, path: "/v2/inAppPurchases/8000000001", wantHint: "asc iap list --app APP_ID --paginate --output json"},
+		{name: "in-app purchase content by IAP", args: []string{"iap", "content", "view", "--iap-id", "8000000001"}, path: "/v2/inAppPurchases/8000000001/content", wantHint: "asc iap list --app APP_ID --paginate --output json"},
+		{name: "in-app purchase content by ID", args: []string{"iap", "content", "view", "--content-id", "missing-1"}, path: "/v1/inAppPurchaseContents/missing-1", wantHint: "asc iap content view --iap-id IAP_ID --output json"},
+		{name: "in-app purchase review screenshot by IAP", args: []string{"iap", "review-screenshots", "view", "--iap-id", "8000000001"}, path: "/v2/inAppPurchases/8000000001/appStoreReviewScreenshot", wantHint: "asc iap list --app APP_ID --paginate --output json"},
+		{name: "in-app purchase review screenshot by ID", args: []string{"iap", "review-screenshots", "view", "--screenshot-id", "missing-1"}, path: "/v1/inAppPurchaseAppStoreReviewScreenshots/missing-1", wantHint: "asc iap review-screenshots view --iap-id IAP_ID"},
+		{name: "in-app purchase offer code", args: []string{"iap", "offer-codes", "view", "--offer-code-id", "missing-1"}, path: "/v1/inAppPurchaseOfferCodes/missing-1", wantHint: "asc iap offer-codes list --iap-id IAP_ID --paginate --output json"},
+		{name: "in-app purchase custom code", args: []string{"iap", "offer-codes", "custom-codes", "view", "--custom-code-id", "missing-1"}, path: "/v1/inAppPurchaseOfferCodeCustomCodes/missing-1", wantHint: "asc iap offer-codes custom-codes list --offer-code-id OFFER_CODE_ID --paginate --output json"},
+		{name: "in-app purchase one-time code batch", args: []string{"iap", "offer-codes", "one-time-codes", "view", "--one-time-code-id", "missing-1"}, path: "/v1/inAppPurchaseOfferCodeOneTimeUseCodes/missing-1", wantHint: "asc iap offer-codes one-time-codes list --offer-code-id OFFER_CODE_ID --paginate --output json"},
+		{name: "in-app purchase version", args: []string{"iap", "versions", "view", "--version-id", "missing-1"}, path: "/v1/inAppPurchaseVersions/missing-1", wantHint: "asc iap versions list --iap-id IAP_ID --paginate --output json"},
+		{name: "in-app purchase version image", args: []string{"iap", "versions", "images", "view", "--image-id", "missing-1"}, path: "/v2/inAppPurchaseImages/missing-1", wantHint: "asc iap versions images list --version-id VERSION_ID --paginate --output json"},
+		{name: "in-app purchase version localization", args: []string{"iap", "versions", "localizations", "view", "--localization-id", "missing-1"}, path: "/v2/inAppPurchaseLocalizations/missing-1", wantHint: "asc iap versions localizations list --version-id VERSION_ID --paginate --output json"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv("ASC_APP_ID", "")
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			// Each path starts with the resource Apple reports as missing: /v1/{type}/{id}.
+			segments := strings.Split(test.path, "/")
+			notFoundBody := fmt.Sprintf(`{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type '%s' with id '%s'"}]}`, segments[2], segments[3])
 			client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				if req.Method != http.MethodGet || req.URL.Path != test.path {
 					t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())

@@ -33,7 +33,7 @@ func relationshipLimitCommandCases() []relationshipLimitCommandCase {
 		},
 		{
 			name: "subscriptions view", command: newSubscriptionsGetCommand,
-			baseArgs:  []string{"--id", "sub-1"},
+			baseArgs:  []string{"--id", "8000000001"},
 			canonical: []string{"versions-limit"}, removed: []string{"version-limit"},
 		},
 		{

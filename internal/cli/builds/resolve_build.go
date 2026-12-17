@@ -141,7 +141,7 @@ func validateResolveBuildOptions(d *shared.Deps, opts ResolveBuildOptions) error
 		return shared.WithDiagnostic(
 			d.UsageError("--build-id or --app is required (or set ASC_APP_ID)"),
 			shared.DiagnosticRequiredInputMissing,
-			"",
+			"--app",
 		)
 	}
 	if len(opts.ProcessingStateValues) > 0 && !opts.Latest {

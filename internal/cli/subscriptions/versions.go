@@ -265,6 +265,7 @@ Examples:
 				return err
 			}
 		},
+		NotFoundHint: "List the subscription's versions with asc subscriptions versions list --subscription-id SUB_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetSubscriptionVersion(
 				ctx, id,

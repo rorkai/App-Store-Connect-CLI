@@ -1244,7 +1244,7 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 	profile, err := createSigningProfile(ctx, client, options, profileName, certificates.Data, deviceIDs, replacement)
 	// A replacement keeps the name of the profile it deleted, so only a default
 	// name moves on. Each attempt reruns the caller's preflight for its name.
-	for rotation := 2; replacement == nil && profileNameIsHeld(err) && rotation <= maxProfileNameRotations; rotation++ {
+	for rotation := 2; replacement == nil && asc.IsProfileNameTakenError(err) && rotation <= maxProfileNameRotations; rotation++ {
 		profileName = rotatedProfileCreateName(options.ProfileType, options.BundleIdentifier, now, rotation)
 		profile, err = createSigningProfile(ctx, client, options, profileName, certificates.Data, deviceIDs, replacement)
 	}
@@ -1728,12 +1728,6 @@ func profileCreateName(profileType string, now time.Time) string {
 // rotatedProfileCreateName numbers a default name that a profile already holds.
 func rotatedProfileCreateName(profileType, bundleIdentifier string, now time.Time, rotation int) string {
 	return profileNameWithPrefix(fmt.Sprintf("%s-%d", profileCreateName(profileType, now), rotation), bundleIdentifier)
-}
-
-// profileNameIsHeld reports App Store Connect's rejection of a name that any
-// profile in the account holds, including an INVALID one.
-func profileNameIsHeld(err error) bool {
-	return errors.Is(err, asc.ErrConflict) && strings.Contains(strings.ToLower(err.Error()), "multiple profiles found")
 }
 
 // profileCreateNameForTarget preserves the historical type/date prefix while

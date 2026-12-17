@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager/types"
@@ -91,7 +92,7 @@ func NewAWSSecretsManagerStore(ctx context.Context, options AWSSecretsManagerOpt
 		// Credential discovery can reach container or instance metadata, so
 		// it shares the per-request budget used by the API calls below.
 		loadCtx, cancel := boundedRequestContext(options.RequestContext, ctx)
-		configuration, err := config.LoadDefaultConfig(loadCtx, config.WithRegion(region))
+		configuration, err := config.LoadDefaultConfig(loadCtx, config.WithRegion(region), config.WithHTTPClient(awshttp.NewBuildableClient().WithTimeout(defaultRemoteRequestTimeout)))
 		cancel()
 		if err != nil {
 			return nil, fmt.Errorf("load AWS configuration: %w", sanitizedAWSSecretsError(err))

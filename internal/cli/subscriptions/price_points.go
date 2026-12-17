@@ -324,7 +324,7 @@ Examples:
 
 			resp, err := client.GetSubscriptionPricePoint(requestCtx, id, asc.WithSubscriptionPricePointFields(selectedFields))
 			if err != nil {
-				return fmt.Errorf("subscriptions price-points view: failed to fetch: %w", err)
+				return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions price-points view: failed to fetch: %w", err), "--price-point-id", "List the subscription's price points with asc subscriptions pricing price-points list --subscription-id SUB_ID --territory TERRITORY --paginate --output json and use a data[].id.")
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)

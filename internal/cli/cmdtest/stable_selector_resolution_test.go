@@ -536,6 +536,54 @@ func TestSubscriptionPromotedPurchaseViewResolvesStableSelectorWithAppFlag(t *te
 	}
 }
 
+func TestViewResolvesStableSelectorWithAppFlag(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		register func(*asctest.Registry)
+		args     []string
+		wantID   string
+		requests int
+	}{
+		{
+			name: "subscription",
+			register: func(reg *asctest.Registry) {
+				registerMonthlySubscriptionLookup(reg)
+				reg.Register(asctest.GET("/v1/subscriptions/sub-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"subscriptions","id":"sub-1"}}`))
+			},
+			args: []string{"subscriptions", "view", "--app", "1", "--id", "com.example.monthly"}, wantID: "sub-1", requests: 3,
+		},
+		{
+			name: "in-app purchase",
+			register: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET("/v1/apps/123/inAppPurchasesV2", "filter[productId]=com.example.pro", "limit=200"),
+					asctest.JSON(http.StatusOK, `{"data":[{"type":"inAppPurchases","id":"iap-1","attributes":{"name":"Pro","productId":"com.example.pro","inAppPurchaseType":"CONSUMABLE"}}]}`))
+				reg.Register(asctest.GET("/v2/inAppPurchases/iap-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"inAppPurchases","id":"iap-1"}}`))
+			},
+			args: []string{"iap", "view", "--app", "123", "--id", "com.example.pro"}, wantID: "iap-1", requests: 2,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupStableSelectorAuth(t)
+			t.Setenv("ASC_APP_ID", "")
+
+			reg := asctest.NewRegistry(t)
+			reg.Install()
+			test.register(reg)
+
+			stdout, stderr, runErr := runRootCommand(t, test.args)
+			if runErr != nil {
+				t.Fatalf("expected nil error, got %v", runErr)
+			}
+			if stderr != "" {
+				t.Fatalf("expected empty stderr, got %q", stderr)
+			}
+			if requests := len(reg.Requests()); requests != test.requests || !strings.Contains(stdout, `"id":"`+test.wantID+`"`) {
+				t.Fatalf("requests=%d stdout=%q", requests, stdout)
+			}
+		})
+	}
+}
+
 func TestIAPOfferCodesCreateStopsBeforeMutationWhenLookupFails(t *testing.T) {
 	setupStableSelectorAuth(t)
 

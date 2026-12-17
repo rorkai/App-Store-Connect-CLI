@@ -274,6 +274,7 @@ func newIAPVersionsViewCommand(d *shared.Deps) *ffcli.Command {
 				return nil
 			}
 		},
+		NotFoundHint: "List the in-app purchase's versions with asc iap versions list --iap-id IAP_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetInAppPurchaseVersion(ctx, id, opts...)
 		},
@@ -304,7 +305,7 @@ func newIAPVersionImageCommand(d *shared.Deps) *ffcli.Command {
 			defer cancel()
 			resp, err := client.GetInAppPurchaseVersionImage(requestCtx, id, asc.WithIAPVersionImageFields(fields))
 			if err != nil {
-				return fmt.Errorf("iap versions image: failed to fetch: %w", err)
+				return shared.WithNotFoundRecovery(fmt.Errorf("iap versions image: failed to fetch: %w", err), "--version-id", "List the in-app purchase's versions with asc iap versions list --iap-id IAP_ID --paginate --output json and use a data[].id.")
 			}
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},

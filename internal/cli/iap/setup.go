@@ -164,11 +164,27 @@ var iapDescriptionConstraints = shared.CommandConstraints{Rules: []shared.Constr
 }}}
 
 func validateIAPDescriptionLength(d *shared.Deps, description string) error {
+	if iapDescriptionTooLong(description) {
+		return shared.WithMaxLengthDiagnostic(d.UsageErrorf("--description must be at most %d characters", iapDescriptionMaxLength), "--description", iapDescriptionMaxLength)
+	}
+	return nil
+}
+
+// iapDescriptionTooLong is the one in-app purchase description limit every
+// writer checks: setup, localization create/update, and both imports.
+func iapDescriptionTooLong(description string) bool {
 	characters := displaywidth.StringGraphemes(strings.TrimSpace(description))
 	for count := 1; characters.Next(); count++ {
 		if count > iapDescriptionMaxLength {
-			return shared.WithMaxLengthDiagnostic(d.UsageErrorf("--description must be at most %d characters", iapDescriptionMaxLength), "--description", iapDescriptionMaxLength)
+			return true
 		}
+	}
+	return false
+}
+
+func validateIAPDescriptionImportValues(values map[string]string) error {
+	if iapDescriptionTooLong(values["description"]) {
+		return fmt.Errorf("field \"description\" must be at most %d characters", iapDescriptionMaxLength)
 	}
 	return nil
 }
@@ -372,6 +388,9 @@ Examples:
 				if selectorCount > 1 {
 					return d.UsageError("--price-point-id, --tier, and --price are mutually exclusive")
 				}
+				if meta, ok := decodeIAPPriceResourceMetadata(opts.PricePointID); ok && meta.TerritoryID != "" && meta.TerritoryID != opts.BaseTerritory {
+					return shared.WithDiagnostic(d.UsageErrorf("--price-point-id is a %s price point, but --base-territory is %s; pass a %s price point from asc iap pricing price-points list --iap-id IAP_ID --territory %s", meta.TerritoryID, opts.BaseTerritory, opts.BaseTerritory, opts.BaseTerritory), shared.DiagnosticInvalidInput, "--price-point-id")
+				}
 			}
 
 			if strings.TrimSpace(*startDate) != "" {
@@ -572,6 +591,9 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 		}
 		if opts.PricePointID != "" {
 			pricePointStep.Message = "used explicit price point id"
+			if resolvedPricePointID != opts.PricePointID {
+				pricePointStep.Message = "matched explicit price point id to this in-app purchase"
+			}
 		}
 		result.Steps = append(result.Steps, pricePointStep)
 		result.ResolvedPricePointID = strings.TrimSpace(resolvedPricePointID)
@@ -811,7 +833,7 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 	hasPricing := opts.hasPricing(opts.StartDate)
 	if hasPricing {
 		pricePointCtx, pricePointCancel := d.Timeout(ctx)
-		expectedVerificationPrice, err := resolveExpectedIAPSetupVerificationPrice(pricePointCtx, d, client, result.IAPID, opts)
+		expectedVerificationPrice, err := resolveExpectedIAPSetupVerificationPrice(pricePointCtx, d, client, result.IAPID, result.ResolvedPricePointID, opts)
 		pricePointCancel()
 		if err != nil {
 			verification.Status = "failed"
@@ -1091,7 +1113,7 @@ func verifyScheduledIAPSetupPrice(ctx context.Context, client *asc.Client, iapID
 	}, matched.StartDate, nil
 }
 
-func resolveExpectedIAPSetupVerificationPrice(ctx context.Context, d *shared.Deps, client *asc.Client, iapID string, opts iapSetupOptions) (string, error) {
+func resolveExpectedIAPSetupVerificationPrice(ctx context.Context, d *shared.Deps, client *asc.Client, iapID, resolvedPricePointID string, opts iapSetupOptions) (string, error) {
 	if opts.Price != "" {
 		return opts.Price, nil
 	}
@@ -1115,12 +1137,12 @@ func resolveExpectedIAPSetupVerificationPrice(ctx context.Context, d *shared.Dep
 	}
 
 	for _, tier := range tiers {
-		if strings.TrimSpace(tier.PricePointID) == strings.TrimSpace(opts.PricePointID) {
+		if strings.TrimSpace(tier.PricePointID) == strings.TrimSpace(resolvedPricePointID) {
 			return strings.TrimSpace(tier.CustomerPrice), nil
 		}
 	}
 
-	return "", fmt.Errorf("price point %q not found in %s during verification", opts.PricePointID, opts.BaseTerritory)
+	return "", fmt.Errorf("price point %q not found in %s during verification", resolvedPricePointID, opts.BaseTerritory)
 }
 
 func printIAPSetupResult(d *shared.Deps, result *iapSetupResult, format string, pretty bool) error {
@@ -1351,7 +1373,8 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 }
 
 func resolveIAPSetupPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, iapID string, opts iapSetupOptions) (string, error) {
-	if opts.PricePointID != "" {
+	meta, encoded := decodeIAPPriceResourceMetadata(opts.PricePointID)
+	if opts.PricePointID != "" && (!encoded || meta.IAPID == "" || meta.IAPID == iapID) {
 		return opts.PricePointID, nil
 	}
 	pricePointCtx, pricePointCancel := d.Timeout(ctx)
@@ -1359,6 +1382,22 @@ func resolveIAPSetupPricePoint(ctx context.Context, d *shared.Deps, client *asc.
 	pricePointCancel()
 	if err != nil {
 		return "", err
+	}
+	if opts.PricePointID != "" {
+		// Apple encodes the in-app purchase into each price point ID, so an ID
+		// copied from another purchase names the same price on this one.
+		for _, tier := range tiers {
+			if iapPricePointKey(tier.PricePointID) == meta.PricePointID {
+				return tier.PricePointID, nil
+			}
+		}
+		return "", shared.WithJSONRecoveryHint(
+			&shared.HintedError{
+				Err:  shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("--price-point-id belongs to in-app purchase %s and matches no %s price point of in-app purchase %s", meta.IAPID, opts.BaseTerritory, iapID)), shared.DiagnosticInvalidInput, "--price-point-id"),
+				Hint: fmt.Sprintf("List this in-app purchase's price points with asc iap pricing price-points list --iap-id %s --territory %s.", shared.SanitizeTerminal(iapID), opts.BaseTerritory),
+			},
+			"List this in-app purchase's price points with asc iap pricing price-points list --iap-id IAP_ID --territory TERRITORY.",
+		)
 	}
 	if opts.Tier > 0 {
 		return shared.ResolvePricePointByTier(tiers, opts.Tier)
@@ -1463,10 +1502,6 @@ func findExistingIAPSetupPriceSchedule(ctx context.Context, client *asc.Client, 
 		if err != nil {
 			return "", false, err
 		}
-	}
-	if meta, ok := decodeIAPPriceResourceMetadata(pricePointID); ok &&
-		((meta.IAPID != "" && meta.IAPID != iapID) || (meta.TerritoryID != "" && meta.TerritoryID != opts.BaseTerritory)) {
-		return scheduleID, false, nil
 	}
 	wantPricePointID := iapPricePointKey(pricePointID)
 	for _, entry := range entries {

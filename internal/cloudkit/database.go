@@ -615,7 +615,7 @@ func (c *DatabaseClient) do(ctx context.Context, method, path string, query url.
 	}
 	retryable := method == http.MethodGet || readonly.HasReadIntent(ctx)
 	for attempt := 0; ; attempt++ {
-		data, retryAfter, err := c.send(ctx, method, requestURL, payload)
+		data, err := c.send(ctx, method, requestURL, payload)
 		if err == nil {
 			if out == nil || len(bytes.TrimSpace(data)) == 0 {
 				return nil
@@ -629,10 +629,7 @@ func (c *DatabaseClient) do(ctx context.Context, method, path string, query url.
 		if !retryable || !ok || (apiErr.StatusCode != http.StatusTooManyRequests && apiErr.StatusCode != http.StatusServiceUnavailable) || attempt == maxRetries {
 			return err
 		}
-		delay := retryAfter
-		if apiErr.RetryAfterSeconds > 0 {
-			delay = time.Duration(apiErr.RetryAfterSeconds) * time.Second
-		}
+		delay := apiErr.RetryAfterDelay()
 		if delay <= 0 {
 			delay = fallbackBackoff << attempt
 		}
@@ -647,14 +644,14 @@ func (c *DatabaseClient) do(ctx context.Context, method, path string, query url.
 	}
 }
 
-func (c *DatabaseClient) send(ctx context.Context, method, requestURL string, payload []byte) ([]byte, time.Duration, error) {
+func (c *DatabaseClient) send(ctx context.Context, method, requestURL string, payload []byte) ([]byte, error) {
 	var reader io.Reader
 	if payload != nil {
 		reader = bytes.NewReader(payload)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, requestURL, reader)
 	if err != nil {
-		return nil, 0, fmt.Errorf("create CloudKit request: %w", err)
+		return nil, fmt.Errorf("create CloudKit request: %w", err)
 	}
 	req.Header.Set(userTokenHeader, c.token)
 	req.Header.Set("Accept", "application/json")
@@ -663,18 +660,18 @@ func (c *DatabaseClient) send(ctx context.Context, method, requestURL string, pa
 	}
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, 0, fmt.Errorf("CloudKit request failed: %w", err)
+		return nil, fmt.Errorf("CloudKit request failed: %w", err)
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxManagementResponse+1))
 	if err != nil {
-		return nil, 0, fmt.Errorf("read CloudKit response: %w", err)
+		return nil, fmt.Errorf("read CloudKit response: %w", err)
 	}
 	if len(data) > maxManagementResponse {
-		return nil, 0, fmt.Errorf("CloudKit response exceeds %d bytes", maxManagementResponse)
+		return nil, fmt.Errorf("CloudKit response exceeds %d bytes", maxManagementResponse)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, asc.ParseRetryAfter(resp.Header.Get("Retry-After")), parseAPIError(resp.StatusCode, data)
+		return nil, parseAPIError(resp.StatusCode, resp.Header, data)
 	}
-	return data, 0, nil
+	return data, nil
 }

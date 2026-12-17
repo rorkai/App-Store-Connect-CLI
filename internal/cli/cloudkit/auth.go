@@ -14,6 +14,7 @@ import (
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	authsvc "github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	webcli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/web"
@@ -372,7 +373,12 @@ const consoleRejectedHint = "CloudKit Console rejected the session; run `asc clo
 // signs in and never writes the session.
 func consoleSessionStatus(ctx context.Context, d *shared.Deps, appleIDFlag string, scope cloudkitcore.Scope) authStatusCredential {
 	entry := authStatusCredential{Type: "consoleSession"}
-	session, ok, err := webcore.LoadCachedSession(webcli.CloudKitConsoleAppleID(appleIDFlag))
+	appleID, err := webcli.CloudKitConsoleAppleID(appleIDFlag)
+	if err != nil {
+		entry.Error = err.Error()
+		return entry
+	}
+	session, ok, err := webcore.LoadCachedSession(appleID)
 	if err != nil {
 		entry.Error = err.Error()
 		return entry
@@ -384,7 +390,7 @@ func consoleSessionStatus(ctx context.Context, d *shared.Deps, appleIDFlag strin
 	entry.Configured, entry.Source, entry.AppleID = true, "web session cache", c.appleID
 	reqCtx, cancel := d.Timeout(ctx)
 	defer cancel()
-	err = webcore.ProbeCloudKitConsoleSession(reqCtx, &http.Client{Jar: session.Client.Jar, Transport: d.HTTPTransport()})
+	err = webcore.ProbeCloudKitConsoleSession(reqCtx, &http.Client{Jar: session.Client.Jar, Transport: d.HTTPTransport(), Timeout: asc.ResolveTimeout()})
 	if errors.Is(err, webcore.ErrCloudKitConsoleSessionRejected) {
 		entry.Accepted = new(false)
 		entry.Error = consoleRejectedHint

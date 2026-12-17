@@ -74,7 +74,7 @@ Examples:
 			sortBy = fs.String("sort", "", "Sort by: "+strings.Join(backgroundAssetVersionSortValues, ", "))
 			return func() error {
 				var err error
-				platforms, err = parseBackgroundAssetEnumCSV("--platform", *platform, shared.PlatformList())
+				platforms, err = parseBackgroundAssetPlatformsCSV("--platform", *platform)
 				if err != nil {
 					return d.UsageErrorf("background-assets versions list: %v", err)
 				}

@@ -476,15 +476,30 @@ jobs:
           go-version-file: go.mod
           cache: false
 
+      - name: Checkout workflow native checks
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: workflow-source
+          persist-credentials: false
+
       # PRs run these only when they touch the platform code, so every release
-      # repeats them. The macOS tests already run in quality-tests.
+      # repeats them. The macOS tests already run in quality-tests. A source
+      # that predates the script gets this workflow's copy, whose no-tests
+      # guard fails if a check names a test that source lacks.
       - name: Run native checks
         env:
           CHECK: ${{ matrix.check }}
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
           HOMEBREW_NO_ENV_HINTS: "1"
-        run: bash scripts/ci_native_checks.sh "$CHECK"
+        run: |
+          script=scripts/ci_native_checks.sh
+          if [ ! -f "$script" ]; then
+            echo "::notice::Release source predates scripts/ci_native_checks.sh; running this workflow's native checks against it"
+            script=workflow-source/scripts/ci_native_checks.sh
+          fi
+          bash "$script" "$CHECK"
         shell: bash
 
   macos:

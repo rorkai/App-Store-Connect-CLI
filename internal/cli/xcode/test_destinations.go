@@ -64,7 +64,7 @@ Examples:
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 				return d.UsageErr(err)
 			}
-			readCtx, cancel := d.Timeout(ctx)
+			readCtx, cancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
 			defer cancel()
 			result, err := listTestDestinations(readCtx, normalized, *availableOnly)
 			if err != nil {
