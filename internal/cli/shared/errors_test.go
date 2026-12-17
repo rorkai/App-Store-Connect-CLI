@@ -338,7 +338,6 @@ func TestAppRequiredRecoveryHintNamesOnlyAMissingAppFlag(t *testing.T) {
 		message string
 		want    string
 	}{
-		{"--app is required (or set ASC_APP_ID)", AppRequiredHint},
 		{"--group-id or --app is required (or set ASC_APP_ID)", ""},
 		{"--id is required (or set ASC_APP_ID)", ""},
 		{"--app-clip-id is required (or set ASC_APP_ID)", ""},
@@ -347,6 +346,9 @@ func TestAppRequiredRecoveryHintNamesOnlyAMissingAppFlag(t *testing.T) {
 		if got := AppRequiredRecoveryHint(usageErrorTo(io.Discard, test.message)); got != test.want {
 			t.Errorf("AppRequiredRecoveryHint(%q) = %q, want %q", test.message, got, test.want)
 		}
+	}
+	if got := AppRequiredRecoveryHint(requiredFlagErrorTo(io.Discard, "--app", "--app is required (or set ASC_APP_ID)")); got != AppRequiredHint {
+		t.Errorf("AppRequiredRecoveryHint(missing --app) = %q, want %q", got, AppRequiredHint)
 	}
 	if got := AppRequiredRecoveryHint(requireAppForStableSelectorTo(io.Discard, "", "Pro Monthly", "--subscription-id")); got != AppRequiredHint {
 		t.Errorf("AppRequiredRecoveryHint(stable selector without app) = %q, want %q", got, AppRequiredHint)

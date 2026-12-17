@@ -11,7 +11,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/diagnosticoutput"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 // ReportedError marks an error whose result the command already reported,
