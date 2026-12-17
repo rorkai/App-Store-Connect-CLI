@@ -363,7 +363,8 @@ func missingBuilderInput(d *Deps, resolveApp bool, name string) error {
 	if !resolveApp {
 		return missingBuilderFlag(d, name)
 	}
-	return d.RequiredFlagError("--"+name, "--"+name+" is required (or set ASC_APP_ID)")
+	fmt.Fprintf(d.IO.ErrOut, "Error: --%s is required (or set ASC_APP_ID)\n", name)
+	return MissingRequiredUsageError("--" + name)
 }
 
 // PricePointEqualizationsCommandConfig configures a standard equalizations list
