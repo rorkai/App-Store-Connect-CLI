@@ -268,13 +268,15 @@ func explainConsoleError(err error, appleID, teamID, containerID string) error {
 	if !ok || (apiErr.StatusCode != http.StatusForbidden && apiErr.StatusCode != http.StatusNotFound) {
 		return err
 	}
-	var hint, parameter string
+	var hint, jsonHint, parameter string
 	switch {
 	case containerID != "":
 		hint = fmt.Sprintf("Apple says container %s in team %s does not exist or %s cannot reach it. Check --container with `asc cloudkit containers list --team-id %s`.", containerID, teamID, appleID, teamID)
+		jsonHint = "Apple says the --container container in the --team-id team does not exist or the --apple-id account cannot reach it. Check --container with `asc cloudkit containers list --team-id TEAM_ID`."
 		parameter = "--container"
 	case teamID != "":
 		hint = fmt.Sprintf("Apple says team %s does not exist or %s cannot reach it. Check --team-id with `asc cloudkit console status`.", teamID, appleID)
+		jsonHint = "Apple says the --team-id team does not exist or the --apple-id account cannot reach it. Check --team-id with `asc cloudkit console status`."
 		parameter = "--team-id"
 	default:
 		return err
@@ -283,7 +285,7 @@ func explainConsoleError(err error, appleID, teamID, containerID string) error {
 		err = fmt.Errorf("%w: %w", err, asc.ErrNotFound)
 	}
 	err = shared.WithDiagnostic(err, shared.DiagnosticResourceNotFound, parameter)
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, jsonHint)
 }
 
 // consoleTarget is the team and container a Console command acts on.

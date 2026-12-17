@@ -247,7 +247,7 @@ func explainRecordsError(err error, backend string) error {
 	if err == nil {
 		return nil
 	}
-	hint := ""
+	hint, jsonHint := "", ""
 	switch {
 	case errors.Is(err, readonly.ErrRefused):
 		return err
@@ -271,9 +271,12 @@ func explainRecordsError(err error, backend string) error {
 		if field == "" {
 			field = "the field named above"
 		}
-		hint = fmt.Sprintf("Mark %s %s in the record type's development schema (asc cloudkit schema export, edit, asc cloudkit schema import), then deploy it to production with asc cloudkit schema deploy.", field, index)
+		const markHint = "Mark %s %s in the record type's development schema (asc cloudkit schema export, edit, asc cloudkit schema import), then deploy it to production with asc cloudkit schema deploy."
+		hint = fmt.Sprintf(markHint, field, index)
+		jsonHint = fmt.Sprintf(markHint, "the field named in the error", index)
 		if field == "recordName" || field == "___recordID" {
 			hint = fmt.Sprintf("Mark recordName (___recordID) %s in the record type's development schema: CloudKit needs it to query a record type without a filter on another queryable field.", index)
+			jsonHint = hint
 		}
 	case httpStatus(err) == http.StatusInternalServerError:
 		hint = userTokenServerErrorHint
@@ -283,7 +286,10 @@ func explainRecordsError(err error, backend string) error {
 	default:
 		return err
 	}
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+	if jsonHint == "" {
+		jsonHint = hint
+	}
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, jsonHint)
 }
 
 func httpStatus(err error) int {
