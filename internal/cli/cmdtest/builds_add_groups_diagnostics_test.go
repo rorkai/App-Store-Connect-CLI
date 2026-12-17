@@ -486,7 +486,7 @@ func TestBuildsAddGroupsSendsAllBuildsInternalGroupSeparately(t *testing.T) {
 		internalResp asctest.Responder
 		args         []string
 		wantStdout   string
-		wantStderr   string
+		wantText     string
 		absentStderr string
 		wantFailure  bool
 	}{
@@ -495,7 +495,7 @@ func TestBuildsAddGroupsSendsAllBuildsInternalGroupSeparately(t *testing.T) {
 			groupInput:   "group-1,group-2",
 			internalResp: asctest.JSON(http.StatusUnprocessableEntity, rejectedBody),
 			wantStdout:   `{"buildId":"build-1","groupIds":["group-2"],"action":"added","alreadyCoveredGroupIds":["group-1"]}`,
-			wantStderr:   `Internal group "QA" (group-1) has access to all builds, so App Store Connect adds builds to it automatically`,
+			wantText:     `Internal group "QA" (group-1) has access to all builds, so App Store Connect adds builds to it automatically`,
 		},
 		{
 			name:         "rejected all-builds group alone",
@@ -507,7 +507,7 @@ func TestBuildsAddGroupsSendsAllBuildsInternalGroupSeparately(t *testing.T) {
 				"├──────────┼───────────┼────────┼───────────────────────────┤\n" +
 				"│ build-1  │           │ added  │ group-1                   │\n" +
 				"└──────────┴───────────┴────────┴───────────────────────────┘",
-			wantStderr: "No groups needed adding to build build-1",
+			wantText: "No groups needed adding to build build-1",
 		},
 		{
 			// Apple requires Xcode Cloud builds to be added to groups manually,
@@ -516,13 +516,13 @@ func TestBuildsAddGroupsSendsAllBuildsInternalGroupSeparately(t *testing.T) {
 			groupInput:   "group-1,group-2",
 			internalResp: asctest.JSON(http.StatusNoContent, ""),
 			wantStdout:   `{"buildId":"build-1","groupIds":["group-2","group-1"],"action":"added"}`,
-			wantStderr:   "Successfully added 2 group(s) to build build-1",
+			wantText:     "Successfully added 2 group(s) to build build-1",
 		},
 		{
 			name:         "other 422 keeps Apple's reason without advising to drop the group",
 			groupInput:   "group-1",
 			internalResp: asctest.JSON(http.StatusUnprocessableEntity, stateBody),
-			wantStderr:   "App Store Connect rejected adding beta groups to build build-1 (HTTP 422): The build is not ready.",
+			wantText:     "App Store Connect rejected adding beta groups to build build-1 (HTTP 422): The build is not ready.",
 			absentStderr: "leave it out of --group",
 			wantFailure:  true,
 		},
@@ -530,7 +530,7 @@ func TestBuildsAddGroupsSendsAllBuildsInternalGroupSeparately(t *testing.T) {
 			name:         "other 422 after the external group was added",
 			groupInput:   "group-1,group-2",
 			internalResp: asctest.JSON(http.StatusUnprocessableEntity, stateBody),
-			wantStderr:   "Beta groups group-2 were already added to build build-1. After resolving the error, rerun the same command",
+			wantText:     "Beta groups group-2 were already added to build build-1. After resolving the error, rerun the same command",
 			absentStderr: "leave it out of --group",
 			wantFailure:  true,
 		},
@@ -560,8 +560,8 @@ func TestBuildsAddGroupsSendsAllBuildsInternalGroupSeparately(t *testing.T) {
 			if strings.TrimSpace(stdout) != testCase.wantStdout {
 				t.Fatalf("stdout = %q, want %q", stdout, testCase.wantStdout)
 			}
-			if !strings.Contains(stderr, testCase.wantStderr) {
-				t.Fatalf("stderr = %q, want %q", stderr, testCase.wantStderr)
+			if !strings.Contains(stderr, testCase.wantText) {
+				t.Fatalf("stderr = %q, want %q", stderr, testCase.wantText)
 			}
 			if testCase.absentStderr != "" && strings.Contains(stderr, testCase.absentStderr) {
 				t.Fatalf("stderr = %q, must not contain %q", stderr, testCase.absentStderr)
@@ -703,19 +703,48 @@ func TestBuildsAddGroupsPreflightFailsClosedWhenBuildStateUnavailable(t *testing
 }
 
 func TestBuildsAddGroupsPreflightFailsClosedWhenExternalStateUnavailable(t *testing.T) {
-	fixture := newAddGroupsDiagnosticsFixture(t).
-		groups(addGroupsExternalGroupsBody).
-		build(http.StatusOK, addGroupsReadyBuildBody).
-		detail(http.StatusServiceUnavailable, `{"errors":[{"status":"503","code":"SERVICE_UNAVAILABLE","detail":"temporarily unavailable"}]}`)
-	_, stderr, runErr := runAddGroupsDiagnostics(t, fixture)
-	if runErr == nil {
-		t.Fatal("expected unavailable external-state preflight failure")
+	tests := []struct {
+		name     string
+		status   int
+		body     string
+		wantText string
+		wantCode shared.DiagnosticCode
+	}{
+		{
+			name:     "provider unavailable",
+			status:   http.StatusServiceUnavailable,
+			body:     `{"errors":[{"status":"503","code":"SERVICE_UNAVAILABLE","detail":"temporarily unavailable"}]}`,
+			wantText: "cannot verify external beta state for build build-1",
+			wantCode: shared.DiagnosticRequestFailed,
+		},
+		{
+			name:     "build has no buildBetaDetail",
+			status:   http.StatusNotFound,
+			body:     `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'buildBetaDetails' with id 'build-1'"}]}`,
+			wantText: "has no TestFlight record (buildBetaDetail)",
+			wantCode: shared.DiagnosticStateNotReady,
+		},
 	}
-	if fixture.postCount() != 0 {
-		t.Fatalf("postCount = %d, want zero", fixture.postCount())
-	}
-	if !strings.Contains(stderr, "cannot verify external beta state for build build-1") {
-		t.Fatalf("stderr = %q, want fail-closed external-state diagnostic", stderr)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newAddGroupsDiagnosticsFixture(t).
+				groups(addGroupsExternalGroupsBody).
+				build(http.StatusOK, addGroupsReadyBuildBody).
+				detail(tc.status, tc.body)
+			_, stderr, runErr := runAddGroupsDiagnostics(t, fixture)
+			if runErr == nil {
+				t.Fatal("expected external-state preflight failure")
+			}
+			if fixture.postCount() != 0 {
+				t.Fatalf("postCount = %d, want zero", fixture.postCount())
+			}
+			if !strings.Contains(stderr+shared.JSONRecoveryHint(runErr), tc.wantText) {
+				t.Fatalf("stderr = %q, err = %v, want %q", stderr, runErr, tc.wantText)
+			}
+			if diagnostic, ok := shared.DiagnosticFromError(runErr); !ok || diagnostic.Code != tc.wantCode {
+				t.Fatalf("diagnostic = %+v (ok=%v), want %s", diagnostic, ok, tc.wantCode)
+			}
+		})
 	}
 }
 
