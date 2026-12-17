@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -347,6 +348,15 @@ func TestIsTransientWaitError(t *testing.T) {
 			ctx:  context.Background(),
 			err:  fmt.Errorf("retry limit exceeded after 3 attempts: %w", &RetryableError{Err: errors.New("503")}),
 			want: true,
+		},
+		{
+			name: "hourly limit used up",
+			ctx:  context.Background(),
+			err: &RetryableError{
+				Err:        &retryableStatusError{apiErr: &APIError{StatusCode: http.StatusTooManyRequests}, hourlyLimitUsedUp: true},
+				RetryAfter: time.Hour,
+			},
+			want: false,
 		},
 		{name: "server error", ctx: context.Background(), err: &APIError{StatusCode: 503, Title: "unavailable"}, want: true},
 		{name: "client error", ctx: context.Background(), err: &APIError{StatusCode: 401, Title: "unauthorized"}, want: false},
