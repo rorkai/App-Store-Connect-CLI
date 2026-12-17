@@ -1287,6 +1287,33 @@ func TestRun_UnknownCommandsReturnConciseRecovery(t *testing.T) {
 				"  asc xcode-cloud workflows --help\n",
 		},
 		{
+			name: "repeated program name before an unknown child",
+			args: []string{"asc", "builds", "lst"},
+			wantStderr: "Error: unknown command `asc asc`\n" +
+				"Try:\n" +
+				"  asc builds --help\n" +
+				"For help:\n" +
+				"  asc --help\n",
+		},
+		{
+			name: "repeated program name before a group with flags",
+			args: []string{"asc", "builds", "--app", "APP_ID"},
+			wantStderr: "Error: unknown command `asc asc`\n" +
+				"Try:\n" +
+				"  asc builds --help\n" +
+				"For help:\n" +
+				"  asc --help\n",
+		},
+		{
+			name: "repeated program name before root flags",
+			args: []string{"asc", "--profile", "p", "builds", "list"},
+			wantStderr: "Error: unknown command `asc asc`\n" +
+				"Try:\n" +
+				"  asc --profile p builds list\n" +
+				"For help:\n" +
+				"  asc --help\n",
+		},
+		{
 			name: "no close match",
 			args: []string{"builds", "qqqqq"},
 			wantStderr: "Error: unknown command `asc builds qqqqq`\n" +
