@@ -263,7 +263,7 @@ func (s *GitLabSecureFilesStore) replace(ctx context.Context, existing gitLabSec
 		recoveryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultRemoteRequestTimeout)
 		defer cancel()
 		if restoreErr := s.upload(recoveryCtx, name, previous); restoreErr != nil {
-			return fmt.Errorf("%w; restoring the previous secure file %s also failed: %w", uploadErr, name, restoreErr)
+			return fmt.Errorf("%w; restoring the previous secure file %s also failed: %s", uploadErr, name, restoreErr.Error())
 		}
 		return fmt.Errorf("%w; the previous secure file %s was restored", uploadErr, name)
 	}

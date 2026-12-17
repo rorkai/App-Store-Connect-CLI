@@ -458,7 +458,7 @@ func uploadPreparedRoutingCoverageFile(ctx context.Context, d *shared.Deps, clie
 		cleanupErr := client.DeleteRoutingAppCoverage(cleanupCtx, coverageID)
 		cleanupCancel()
 		if cleanupErr != nil && !asc.IsNotFound(cleanupErr) {
-			return response, fmt.Errorf("%w (also failed to delete routing coverage reservation %s: %w)", original, coverageID, cleanupErr)
+			return response, fmt.Errorf("%w (also failed to delete routing coverage reservation %s: %s)", original, coverageID, cleanupErr.Error())
 		}
 		return nil, original
 	}

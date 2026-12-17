@@ -2,6 +2,7 @@ package release
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -371,7 +372,7 @@ func TestApplyRoutingCoverageStepReportsNewIDWhenReservationCleanupFails(t *test
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/routingAppCoverages":
 			return releaseJSONResponse(http.StatusCreated, `{"data":{"type":"routingAppCoverages","id":"COVERAGE_NEW","attributes":{"uploadOperations":[]}}}`)
 		case req.Method == http.MethodDelete && req.URL.Path == "/v1/routingAppCoverages/COVERAGE_NEW":
-			return releaseJSONResponse(http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"cleanup unavailable"}]}`)
+			return releaseJSONResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","detail":"cleanup refused"}]}`)
 		default:
 			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
 		}
@@ -381,6 +382,9 @@ func TestApplyRoutingCoverageStepReportsNewIDWhenReservationCleanupFails(t *test
 	outcome, err := applyPreparedRoutingCoverageStep(context.Background(), d, newReleaseTestClient(t), "VERSION_123", prepareReleaseRoutingCoverage(t, coveragePath), false)
 	if err == nil || !strings.Contains(err.Error(), "also failed to delete routing coverage reservation COVERAGE_NEW") {
 		t.Fatalf("applyPreparedRoutingCoverageStep() error = %v, want retained-reservation diagnostic", err)
+	}
+	if errors.Is(err, asc.ErrConflict) {
+		t.Fatalf("applyPreparedRoutingCoverageStep() error = %v, want the cleanup conflict kept out of the error chain so it cannot replace the original failure's exit code", err)
 	}
 	details, ok := outcome.Details.(routingCoverageStepDetails)
 	if !ok || details.Action != "replace" || details.CoverageID != "COVERAGE_NEW" {
