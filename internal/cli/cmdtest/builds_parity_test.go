@@ -38,7 +38,7 @@ func TestBuildsParityValidationErrors(t *testing.T) {
 		{
 			name:    "builds links missing build",
 			args:    []string{"builds", "links", "view", "--type", "app"},
-			wantErr: "--build-id or --app is required",
+			wantErr: "--build-id or --app is required (or set ASC_APP_ID)\nHint: Find the app's ID with `asc apps list` and pass it with --app.\n",
 		},
 		{
 			name:    "builds links invalid type",

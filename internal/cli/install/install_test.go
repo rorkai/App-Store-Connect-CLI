@@ -81,13 +81,19 @@ func populatePinnedSkillsFixture(t *testing.T, sourceDir string, names []string)
 
 func runInstallCommand(t *testing.T) error {
 	t.Helper()
-	cmd := NewInstallSkillsCommand(&shared.Deps{
+	return runInstallCommandWithDeps(t, &shared.Deps{
 		IO: &shared.IO{In: strings.NewReader(""), Out: io.Discard, ErrOut: io.Discard},
 		Now: func() time.Time {
 			return time.Date(2026, time.July, 30, 12, 0, 0, 0, time.UTC)
 		},
-		Timeout: shared.ContextWithTimeout,
+		Timeout:        shared.ContextWithTimeout,
+		ResolveTimeout: shared.ResolveTimeoutSetting,
 	})
+}
+
+func runInstallCommandWithDeps(t *testing.T, d *shared.Deps) error {
+	t.Helper()
+	cmd := NewInstallSkillsCommand(d)
 	if err := cmd.Parse(nil); err != nil {
 		t.Fatalf("parse error: %v", err)
 	}
@@ -598,7 +604,14 @@ func TestInstallSkillsAppliesASCTimeoutToGit(t *testing.T) {
 		return nil
 	}
 
-	if err := runInstallCommand(t); err != nil {
+	// The checkout is not an App Store Connect request, so its deadline must
+	// not depend on the command's request budget.
+	if err := runInstallCommandWithDeps(t, &shared.Deps{
+		IO:             &shared.IO{In: strings.NewReader(""), Out: io.Discard, ErrOut: io.Discard},
+		Now:            time.Now,
+		Timeout:        func(ctx context.Context) (context.Context, context.CancelFunc) { return context.WithCancel(ctx) },
+		ResolveTimeout: shared.ResolveTimeoutSetting,
+	}); err != nil {
 		t.Fatalf("install: %v", err)
 	}
 }

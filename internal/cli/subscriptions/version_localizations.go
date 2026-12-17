@@ -248,6 +248,7 @@ Any other 409 keeps failing.`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 			if nameValue == "" {
 				return d.RequiredFlag("--name")
 			}
+			description.value = strings.TrimSpace(description.value)
 			if err := validateSubscriptionDescriptionLength(d, description.value); err != nil {
 				return err
 			}
@@ -316,6 +317,7 @@ Examples:
 			if !name.set && !description.set && !*clearName && !*clearDescription {
 				return d.UpdateFlagRequired(fs, &name, &description, clearName, clearDescription)
 			}
+			description.value = strings.TrimSpace(description.value)
 			if err := validateSubscriptionDescriptionLength(d, description.value); err != nil {
 				return err
 			}

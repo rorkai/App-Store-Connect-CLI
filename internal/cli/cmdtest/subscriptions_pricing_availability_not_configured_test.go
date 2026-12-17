@@ -18,13 +18,14 @@ func TestSubscriptionsPricingAvailabilityWithoutAvailabilityIsNotConfigured(t *t
 	)
 	for _, test := range []struct {
 		name          string
-		subcommand    string
+		args          []string
 		body          string
 		notConfigured bool
 	}{
-		{name: "view", subcommand: "view", body: notConfiguredBody, notConfigured: true},
-		{name: "available territories", subcommand: "available-territories", body: notConfiguredBody, notConfigured: true},
-		{name: "unknown subscription stays not found", subcommand: "view", body: unknownBody},
+		{name: "view", args: []string{"subscriptions", "pricing", "availability", "view"}, body: notConfiguredBody, notConfigured: true},
+		{name: "available territories", args: []string{"subscriptions", "pricing", "availability", "available-territories"}, body: notConfiguredBody, notConfigured: true},
+		{name: "introductory offers for all territories", args: []string{"subscriptions", "offers", "introductory", "create", "--all-territories", "--offer-duration", "ONE_MONTH", "--offer-mode", "FREE_TRIAL", "--number-of-periods", "1"}, body: notConfiguredBody, notConfigured: true},
+		{name: "unknown subscription stays not found", args: []string{"subscriptions", "pricing", "availability", "view"}, body: unknownBody},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)
@@ -32,7 +33,7 @@ func TestSubscriptionsPricingAvailabilityWithoutAvailabilityIsNotConfigured(t *t
 			t.Setenv("ASC_APP_ID", "")
 			useServerTransport(t, newNotFoundServer(t, availabilityPath, test.body))
 
-			stdout, stderr, runErr := runRootCommand(t, []string{"subscriptions", "pricing", "availability", test.subcommand, "--subscription-id", "9000000002", "--output", "json"})
+			stdout, stderr, runErr := runRootCommand(t, append(test.args, "--subscription-id", "9000000002", "--output", "json"))
 
 			if stdout != "" {
 				t.Fatalf("expected empty stdout, got %q", stdout)

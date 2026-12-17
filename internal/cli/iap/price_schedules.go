@@ -123,7 +123,7 @@ Examples:
 
 				resp, err := client.GetInAppPurchasePriceScheduleByID(requestCtx, scheduleValue, opts...)
 				if err != nil {
-					return fmt.Errorf("iap pricing schedules view: failed to fetch: %w", err)
+					return shared.WithNotFoundRecovery(fmt.Errorf("iap pricing schedules view: failed to fetch: %w", err), "--schedule-id", "Find the in-app purchase's price schedule ID with asc iap pricing schedules view --iap-id IAP_ID --output json and use its data.id.")
 				}
 
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -139,7 +139,7 @@ Examples:
 
 			resp, err := client.GetInAppPurchasePriceSchedule(requestCtx, iapValue, opts...)
 			if err != nil {
-				return fmt.Errorf("iap pricing schedules view: failed to fetch: %w", err)
+				return shared.WithNotFoundRecovery(fmt.Errorf("iap pricing schedules view: failed to fetch: %w", err), "--iap-id", iapIDNotFoundHint)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)

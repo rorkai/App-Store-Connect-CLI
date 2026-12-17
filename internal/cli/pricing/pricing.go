@@ -660,7 +660,7 @@ func resolveTerritoryAvailabilitiesAvailability(ctx context.Context, d *shared.D
 	}
 	appID := d.ResolveAppID(appFlag)
 	if appID == "" {
-		return d.UsageError("--app or --availability is required (or set ASC_APP_ID)")
+		return shared.WithDiagnostic(d.UsageError("--app or --availability is required (or set ASC_APP_ID)"), shared.DiagnosticRequiredInputMissing, "--app")
 	}
 
 	client, err := d.Client()

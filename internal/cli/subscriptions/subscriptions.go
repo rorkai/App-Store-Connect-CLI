@@ -2084,7 +2084,7 @@ Examples:
 
 				resp, err := client.GetSubscriptionAvailability(requestCtx, availabilityValue, option)
 				if err != nil {
-					return fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err)
+					return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err), "--availability-id", "Find the subscription's availability ID with asc subscriptions pricing availability view --subscription-id SUB_ID --output json and use its data.id.")
 				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
@@ -2094,20 +2094,31 @@ Examples:
 				return err
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			resp, err := client.GetSubscriptionAvailabilityForSubscription(requestCtx, subscriptionValue, option)
+			resp, err := readSubscriptionAvailability(ctx, d, client, "subscriptions pricing availability view", subscriptionValue, option)
 			if err != nil {
-				if asc.IsMissingResourceOfType(err, "subscriptionAvailabilities") {
-					return reportSubscriptionAvailabilityNotConfigured(d, "subscriptions pricing availability view", subscriptionValue)
-				}
-				return fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err)
+				return shared.WithNotFoundRecovery(err, "--subscription-id", subscriptionIDNotFoundHint)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+// readSubscriptionAvailability reads a subscription's availability and turns
+// Apple's missing-availability 404 into the not-configured error with the
+// command that creates it.
+func readSubscriptionAvailability(ctx context.Context, d *shared.Deps, client *asc.Client, commandName, subscriptionID string, opts ...asc.SubscriptionAvailabilityOption) (*asc.SubscriptionAvailabilityResponse, error) {
+	requestCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+
+	resp, err := client.GetSubscriptionAvailabilityForSubscription(requestCtx, subscriptionID, opts...)
+	if err != nil {
+		if asc.IsMissingResourceOfType(err, "subscriptionAvailabilities") {
+			return nil, reportSubscriptionAvailabilityNotConfigured(d, commandName, subscriptionID)
+		}
+		return nil, fmt.Errorf("%s: failed to fetch subscription availability: %w", commandName, err)
+	}
+	return resp, nil
 }
 
 func reportSubscriptionAvailabilityNotConfigured(d *shared.Deps, commandName, subscriptionID string) error {
@@ -2192,14 +2203,9 @@ Examples:
 					return err
 				}
 
-				availabilityCtx, availabilityCancel := d.Timeout(requestContext)
-				availability, fetchErr := client.GetSubscriptionAvailabilityForSubscription(availabilityCtx, subscriptionValue)
-				availabilityCancel()
+				availability, fetchErr := readSubscriptionAvailability(requestContext, d, client, "subscriptions pricing availability available-territories", subscriptionValue)
 				if fetchErr != nil {
-					if asc.IsMissingResourceOfType(fetchErr, "subscriptionAvailabilities") {
-						return reportSubscriptionAvailabilityNotConfigured(d, "subscriptions pricing availability available-territories", subscriptionValue)
-					}
-					return fmt.Errorf("subscriptions pricing availability available-territories: failed to resolve availability: %w", fetchErr)
+					return fetchErr
 				}
 				if availability == nil || strings.TrimSpace(availability.Data.ID) == "" {
 					return fmt.Errorf("subscriptions pricing availability available-territories: subscription availability response did not include an ID")

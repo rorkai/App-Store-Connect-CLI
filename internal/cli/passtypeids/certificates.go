@@ -87,6 +87,10 @@ Examples:
 			if err != nil {
 				return d.UsageErrorf("pass-type-ids certificates list: %v", err)
 			}
+			certificateTypes, err := shared.CanonicalCertificateTypes("--certificate-type", *certificateType)
+			if err != nil {
+				return d.UsageErrorf("pass-type-ids certificates list: %v", err)
+			}
 
 			client, err := d.Client()
 			if err != nil {
@@ -104,7 +108,6 @@ Examples:
 			if len(displayNameValues) > 0 {
 				opts = append(opts, asc.WithPassTypeIDCertificatesFilterDisplayNames(displayNameValues))
 			}
-			certificateTypes := shared.SplitCSVUpper(*certificateType)
 			if len(certificateTypes) > 0 {
 				opts = append(opts, asc.WithPassTypeIDCertificatesFilterCertificateTypes(certificateTypes))
 			}
