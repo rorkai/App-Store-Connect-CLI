@@ -42,6 +42,10 @@ func TestUsageErrorRecordsTheOneRequiredFlag(t *testing.T) {
 		{"--declared is required (supported values: true, false)", "--declared"},
 		{"--app or --info-id is required (or set ASC_APP_ID)", ""},
 		{"--app is required when --all is set", ""},
+		{"screenshots reorder: --set-id is required", "--set-id"},
+		{"builds dsyms: --app is required (or set ASC_APP_ID)", "--app"},
+		{"apply metadata: --allow-deletes is required to apply delete operations", ""},
+		{"--app: --id is required", ""},
 	} {
 		t.Run(tt.message, func(t *testing.T) {
 			var err error
