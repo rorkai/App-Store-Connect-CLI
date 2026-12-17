@@ -1,6 +1,7 @@
 package appleads
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -397,13 +398,6 @@ func isKeyringUnavailable(err error) bool {
 }
 
 func storeInConfigAt(name string, payload credentialPayload, path string) error {
-	cfg, err := config.LoadAt(path)
-	if err != nil {
-		if !errors.Is(err, config.ErrNotFound) {
-			return err
-		}
-		cfg = &config.Config{}
-	}
 	name = strings.TrimSpace(name)
 	replacement := config.AdsCredential{
 		Name:           name,
@@ -414,21 +408,23 @@ func storeInConfigAt(name string, payload credentialPayload, path string) error 
 		OrgID:          payload.OrgID,
 		AdAccountID:    payload.AdAccountID,
 	}
-	replaced := false
-	for i := range cfg.Ads.Keys {
-		if cfg.Ads.Keys[i].Name == name {
-			cfg.Ads.Keys[i] = replacement
-			replaced = true
-			break
+	return config.UpdateAt(context.Background(), path, func(cfg *config.Config, _ bool) error {
+		replaced := false
+		for i := range cfg.Ads.Keys {
+			if cfg.Ads.Keys[i].Name == name {
+				cfg.Ads.Keys[i] = replacement
+				replaced = true
+				break
+			}
 		}
-	}
-	if !replaced {
-		cfg.Ads.Keys = append(cfg.Ads.Keys, replacement)
-	}
-	cfg.Ads.DefaultKeyName = name
-	cfg.Ads.OrgID = payload.OrgID
-	cfg.Ads.AdAccountID = payload.AdAccountID
-	return config.SaveAt(path, cfg)
+		if !replaced {
+			cfg.Ads.Keys = append(cfg.Ads.Keys, replacement)
+		}
+		cfg.Ads.DefaultKeyName = name
+		cfg.Ads.OrgID = payload.OrgID
+		cfg.Ads.AdAccountID = payload.AdAccountID
+		return nil
+	})
 }
 
 func removeFromConfigIfPresent(name string) error {
@@ -436,29 +432,30 @@ func removeFromConfigIfPresent(name string) error {
 	if err != nil {
 		return err
 	}
-	cfg, err := config.LoadAt(path)
-	if err != nil {
-		return err
-	}
-	filtered := cfg.Ads.Keys[:0]
-	removed := false
-	for _, cred := range cfg.Ads.Keys {
-		if cred.Name == name {
-			removed = true
-			continue
+	return config.UpdateAt(context.Background(), path, func(cfg *config.Config, exists bool) error {
+		if !exists {
+			return config.ErrNotFound
 		}
-		filtered = append(filtered, cred)
-	}
-	if !removed {
-		return keyring.ErrKeyNotFound
-	}
-	cfg.Ads.Keys = filtered
-	if cfg.Ads.DefaultKeyName == name {
-		cfg.Ads.DefaultKeyName = ""
-		cfg.Ads.OrgID = ""
-		cfg.Ads.AdAccountID = ""
-	}
-	return config.SaveAt(path, cfg)
+		filtered := cfg.Ads.Keys[:0]
+		removed := false
+		for _, cred := range cfg.Ads.Keys {
+			if cred.Name == name {
+				removed = true
+				continue
+			}
+			filtered = append(filtered, cred)
+		}
+		if !removed {
+			return keyring.ErrKeyNotFound
+		}
+		cfg.Ads.Keys = filtered
+		if cfg.Ads.DefaultKeyName == name {
+			cfg.Ads.DefaultKeyName = ""
+			cfg.Ads.OrgID = ""
+			cfg.Ads.AdAccountID = ""
+		}
+		return nil
+	})
 }
 
 func clearConfigCredentials() error {
@@ -466,19 +463,14 @@ func clearConfigCredentials() error {
 	if err != nil {
 		return err
 	}
-	cfg, err := config.LoadAt(path)
-	if err != nil {
-		if errors.Is(err, config.ErrNotFound) {
-			return nil
-		}
-		return err
-	}
-	cfg.Ads.DefaultKeyName = ""
-	cfg.Ads.Keys = nil
-	cfg.Ads.KeychainMetadata = nil
-	cfg.Ads.OrgID = ""
-	cfg.Ads.AdAccountID = ""
-	return config.SaveAt(path, cfg)
+	return config.UpdateAt(context.Background(), path, func(cfg *config.Config, _ bool) error {
+		cfg.Ads.DefaultKeyName = ""
+		cfg.Ads.Keys = nil
+		cfg.Ads.KeychainMetadata = nil
+		cfg.Ads.OrgID = ""
+		cfg.Ads.AdAccountID = ""
+		return nil
+	})
 }
 
 func saveDefaultName(name, orgID, adAccountID string) error {
@@ -486,17 +478,12 @@ func saveDefaultName(name, orgID, adAccountID string) error {
 	if err != nil {
 		return err
 	}
-	cfg, err := config.LoadAt(path)
-	if err != nil {
-		if !errors.Is(err, config.ErrNotFound) {
-			return err
-		}
-		cfg = &config.Config{}
-	}
-	cfg.Ads.DefaultKeyName = strings.TrimSpace(name)
-	cfg.Ads.OrgID = strings.TrimSpace(orgID)
-	cfg.Ads.AdAccountID = strings.TrimSpace(adAccountID)
-	return config.SaveAt(path, cfg)
+	return config.UpdateAt(context.Background(), path, func(cfg *config.Config, _ bool) error {
+		cfg.Ads.DefaultKeyName = strings.TrimSpace(name)
+		cfg.Ads.OrgID = strings.TrimSpace(orgID)
+		cfg.Ads.AdAccountID = strings.TrimSpace(adAccountID)
+		return nil
+	})
 }
 
 func clearDefaultNameIf(name string) error {
@@ -504,20 +491,14 @@ func clearDefaultNameIf(name string) error {
 	if err != nil {
 		return err
 	}
-	cfg, err := config.LoadAt(path)
-	if err != nil {
-		if errors.Is(err, config.ErrNotFound) {
-			return nil
+	return config.UpdateAt(context.Background(), path, func(cfg *config.Config, _ bool) error {
+		if cfg.Ads.DefaultKeyName == name {
+			cfg.Ads.DefaultKeyName = ""
+			cfg.Ads.OrgID = ""
+			cfg.Ads.AdAccountID = ""
 		}
-		return err
-	}
-	if cfg.Ads.DefaultKeyName == name {
-		cfg.Ads.DefaultKeyName = ""
-		cfg.Ads.OrgID = ""
-		cfg.Ads.AdAccountID = ""
-		return config.SaveAt(path, cfg)
-	}
-	return nil
+		return nil
+	})
 }
 
 func listFromConfig() ([]StoredCredential, error) {

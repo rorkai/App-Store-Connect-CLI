@@ -1,6 +1,7 @@
 package cloudkit
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -216,21 +217,13 @@ func configToken(cfg *config.Config, t TokenType) *string {
 // reports whether the file changed. Clearing a token in a missing config
 // writes nothing.
 func setConfigToken(path string, t TokenType, token string) (bool, error) {
-	cfg, err := config.LoadAt(path)
-	if err != nil {
-		if !errors.Is(err, config.ErrNotFound) {
-			return false, err
-		}
-		if token == "" {
-			return false, nil
-		}
-		cfg = &config.Config{}
-	}
-	if *configToken(cfg, t) == token {
-		return false, nil
-	}
-	*configToken(cfg, t) = token
-	return true, config.SaveAt(path, cfg)
+	changed := false
+	err := config.UpdateAt(context.Background(), path, func(cfg *config.Config, _ bool) error {
+		changed = *configToken(cfg, t) != token
+		*configToken(cfg, t) = token
+		return nil
+	})
+	return changed, err
 }
 
 func openKeyring() (keyring.Keyring, error) {

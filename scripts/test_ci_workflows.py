@@ -62,6 +62,7 @@ NATIVE_CHECKS = {
         "|TestDefaultDepsAbsIsFilepathAbsOnWindows|TestDepsAbsResolvesAgainstInjectedDirectoryOnWindows)'",
         "CGO_ENABLED=0 go test -short -count=1 ./internal/cli/certificates -run '^TestCreateCertificateExportStagingFileProtectsDACLAtCreation$'",
         "CGO_ENABLED=0 go test -short -count=1 ./internal/rootfs",
+        "CGO_ENABLED=0 go test -short -count=1 ./internal/config -run '^TestUpdateAt'",
         "CGO_ENABLED=0 go test -short -count=1 ./internal/xcode -run '^TestSigningApplyUnsupportedOnWindowsLeavesProjectUntouched$'",
         "CGO_ENABLED=0 go test -short -count=1 ./internal/cli/xcode -run '^TestXcodeSigning(Plan|Apply)'",
         "ASC_WINDOWS_CREDENTIAL_SMOKE=1 ASC_WINDOWS_SMOKE_BINARY=../../../build/asc_dev_windows_amd64.exe CGO_ENABLED=0"

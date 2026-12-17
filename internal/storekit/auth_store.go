@@ -1,6 +1,7 @@
 package storekit
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -388,13 +389,6 @@ func storeInConfigAt(name string, payload credentialPayload, path string) error 
 	if name == "" {
 		return fmt.Errorf("credential name is required")
 	}
-	cfg, err := config.LoadAt(path)
-	if err != nil {
-		if !errors.Is(err, config.ErrNotFound) {
-			return err
-		}
-		cfg = &config.Config{}
-	}
 	replacement := config.StoreKitCredential{
 		Name:           name,
 		KeyID:          payload.KeyID,
@@ -402,19 +396,21 @@ func storeInConfigAt(name string, payload credentialPayload, path string) error 
 		PrivateKeyPath: payload.PrivateKeyPath,
 		BundleID:       payload.BundleID,
 	}
-	replaced := false
-	for i := range cfg.StoreKit.Keys {
-		if cfg.StoreKit.Keys[i].Name == name {
-			cfg.StoreKit.Keys[i] = replacement
-			replaced = true
-			break
+	return config.UpdateAt(context.Background(), path, func(cfg *config.Config, _ bool) error {
+		replaced := false
+		for i := range cfg.StoreKit.Keys {
+			if cfg.StoreKit.Keys[i].Name == name {
+				cfg.StoreKit.Keys[i] = replacement
+				replaced = true
+				break
+			}
 		}
-	}
-	if !replaced {
-		cfg.StoreKit.Keys = append(cfg.StoreKit.Keys, replacement)
-	}
-	cfg.StoreKit.DefaultKeyName = name
-	return config.SaveAt(path, cfg)
+		if !replaced {
+			cfg.StoreKit.Keys = append(cfg.StoreKit.Keys, replacement)
+		}
+		cfg.StoreKit.DefaultKeyName = name
+		return nil
+	})
 }
 
 func removeFromConfigIfPresent(name string) error {
@@ -445,27 +441,28 @@ func removeFromConfigIfPresent(name string) error {
 }
 
 func removeFromConfigAtIfPresent(name, path string) error {
-	cfg, err := config.LoadAt(path)
-	if err != nil {
-		return err
-	}
-	filtered := cfg.StoreKit.Keys[:0]
-	removed := false
-	for _, credential := range cfg.StoreKit.Keys {
-		if credential.Name == name {
-			removed = true
-			continue
+	return config.UpdateAt(context.Background(), path, func(cfg *config.Config, exists bool) error {
+		if !exists {
+			return config.ErrNotFound
 		}
-		filtered = append(filtered, credential)
-	}
-	if !removed {
-		return keyring.ErrKeyNotFound
-	}
-	cfg.StoreKit.Keys = filtered
-	if cfg.StoreKit.DefaultKeyName == name {
-		cfg.StoreKit.DefaultKeyName = ""
-	}
-	return config.SaveAt(path, cfg)
+		filtered := cfg.StoreKit.Keys[:0]
+		removed := false
+		for _, credential := range cfg.StoreKit.Keys {
+			if credential.Name == name {
+				removed = true
+				continue
+			}
+			filtered = append(filtered, credential)
+		}
+		if !removed {
+			return keyring.ErrKeyNotFound
+		}
+		cfg.StoreKit.Keys = filtered
+		if cfg.StoreKit.DefaultKeyName == name {
+			cfg.StoreKit.DefaultKeyName = ""
+		}
+		return nil
+	})
 }
 
 func clearConfigCredentials() error {
@@ -475,19 +472,11 @@ func clearConfigCredentials() error {
 	}
 	var mutationErrors []error
 	for _, path := range paths {
-		cfg, err := config.LoadAt(path)
+		err := config.UpdateAt(context.Background(), path, func(cfg *config.Config, _ bool) error {
+			cfg.StoreKit = config.StoreKitConfig{}
+			return nil
+		})
 		if err != nil {
-			if errors.Is(err, config.ErrNotFound) {
-				continue
-			}
-			mutationErrors = append(mutationErrors, fmt.Errorf("load StoreKit config %q: %w", path, err))
-			continue
-		}
-		if !hasStoreKitConfig(cfg) {
-			continue
-		}
-		cfg.StoreKit = config.StoreKitConfig{}
-		if err := config.SaveAt(path, cfg); err != nil {
 			mutationErrors = append(mutationErrors, fmt.Errorf("clear StoreKit config %q: %w", path, err))
 		}
 	}
@@ -503,15 +492,10 @@ func saveDefaultName(name string) error {
 }
 
 func saveDefaultNameAt(name, path string) error {
-	cfg, err := config.LoadAt(path)
-	if err != nil {
-		if !errors.Is(err, config.ErrNotFound) {
-			return err
-		}
-		cfg = &config.Config{}
-	}
-	cfg.StoreKit.DefaultKeyName = strings.TrimSpace(name)
-	return config.SaveAt(path, cfg)
+	return config.UpdateAt(context.Background(), path, func(cfg *config.Config, _ bool) error {
+		cfg.StoreKit.DefaultKeyName = strings.TrimSpace(name)
+		return nil
+	})
 }
 
 func clearDefaultNameIf(name string) error {
@@ -521,19 +505,14 @@ func clearDefaultNameIf(name string) error {
 	}
 	var mutationErrors []error
 	for _, path := range paths {
-		cfg, err := config.LoadAt(path)
+		err := config.UpdateAt(context.Background(), path, func(cfg *config.Config, _ bool) error {
+			if cfg.StoreKit.DefaultKeyName == name {
+				cfg.StoreKit.DefaultKeyName = ""
+			}
+			return nil
+		})
 		if err != nil {
-			if errors.Is(err, config.ErrNotFound) {
-				continue
-			}
-			mutationErrors = append(mutationErrors, fmt.Errorf("load StoreKit config %q: %w", path, err))
-			continue
-		}
-		if cfg.StoreKit.DefaultKeyName == name {
-			cfg.StoreKit.DefaultKeyName = ""
-			if err := config.SaveAt(path, cfg); err != nil {
-				mutationErrors = append(mutationErrors, fmt.Errorf("update StoreKit config %q: %w", path, err))
-			}
+			mutationErrors = append(mutationErrors, fmt.Errorf("update StoreKit config %q: %w", path, err))
 		}
 	}
 	return errors.Join(mutationErrors...)

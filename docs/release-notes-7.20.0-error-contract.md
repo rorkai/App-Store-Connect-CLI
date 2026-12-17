@@ -89,6 +89,10 @@ otherwise.
 
 ## Other changes
 
+- Concurrent `asc` processes that write the same config file, such as
+  `asc auth switch` while another run records keychain metadata, no longer
+  lose each other's changes. Writers now take a lock on a `config.json.lock`
+  file beside the config.
 - A run without a terminal on a Mac desktop session, such as a script or an
   editor task, now shows the keychain approval dialog when a keychain item
   needs approval. 7.19.x turned prompts off for every run without a terminal.
