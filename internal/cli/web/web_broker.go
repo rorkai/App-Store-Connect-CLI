@@ -94,32 +94,27 @@ func resolveBrokeredWebSession(ctx context.Context, d *shared.Deps, broker webco
 // It returns nil for any other error, including a broker's rate limit or
 // outage, which a retry can fix.
 func agreementsBrokerRefusalError(operation string, err error) error {
-	refusal, ok := errors.AsType[*webcore.BrokerError](err)
-	if !ok || refusal.Status != http.StatusForbidden {
-		return nil
-	}
-	const hint = "The web session broker does not lend agreement pages, so do not retry; " + webcore.BrokerAgreementsHandOff + "."
-	return shared.WithDiagnostic(
-		shared.WithJSONRecoveryHint(&shared.HintedError{
-			Err:  fmt.Errorf("%s failed: agreement status can't be read through the lent web session: %w", operation, err),
-			Hint: hint,
-		}, hint),
-		shared.DiagnosticDependencyFailed,
-		"",
-	)
+	return brokerRefusalError(operation, "agreement status can't be read through the lent web session",
+		"The web session broker does not lend agreement pages, so do not retry; "+webcore.BrokerAgreementsHandOff+".", err)
 }
 
 // dsaBrokerRefusalError explains a broker's 403 refusal of a Digital Services
 // Act status read without revealing broker or account details.
 func dsaBrokerRefusalError(operation string, err error) error {
+	return brokerRefusalError(operation, "DSA status can't be read through the lent web session",
+		"The web session broker does not lend Digital Services Act trader pages, so do not retry; ask the Account Holder to check DSA trader status in App Store Connect under Business (https://appstoreconnect.apple.com/business).", err)
+}
+
+// brokerRefusalError reports a broker's 403 as a refusal no retry or sign-in
+// fixes. It returns nil for any other error.
+func brokerRefusalError(operation, problem, hint string, err error) error {
 	refusal, ok := errors.AsType[*webcore.BrokerError](err)
 	if !ok || refusal.Status != http.StatusForbidden {
 		return nil
 	}
-	const hint = "The web session broker does not lend Digital Services Act trader pages, so do not retry; ask the Account Holder to check DSA trader status in App Store Connect under Business (https://appstoreconnect.apple.com/business)."
 	return shared.WithDiagnostic(
 		shared.WithJSONRecoveryHint(&shared.HintedError{
-			Err:  fmt.Errorf("%s failed: DSA status can't be read through the lent web session: %w", operation, err),
+			Err:  fmt.Errorf("%s failed: %s: %w", operation, problem, err),
 			Hint: hint,
 		}, hint),
 		shared.DiagnosticDependencyFailed,
