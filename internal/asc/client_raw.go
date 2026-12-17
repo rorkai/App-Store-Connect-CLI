@@ -98,7 +98,7 @@ func validateRawRequestTarget(target string) error {
 // context for every page request.
 func (c *Client) RawPaginatedGET(ctx context.Context, path string, requestContext RequestContextFunc) ([]byte, error) {
 	var merged *rawEnvelope
-	seenNext := make(map[string]struct{})
+	var guard NextPageGuard
 	target := path
 	for page := 1; ; page++ {
 		pageCtx, cancel := requestContextFor(ctx, requestContext)
@@ -129,11 +129,9 @@ func (c *Client) RawPaginatedGET(ctx context.Context, path string, requestContex
 		if err := validateNextURL(next); err != nil {
 			return nil, fmt.Errorf("page %d: %w", page+1, err)
 		}
-		nextIdentity := PaginationURLIdentity(next)
-		if _, ok := seenNext[nextIdentity]; ok {
-			return nil, fmt.Errorf("page %d: %w", page+1, ErrRepeatedPaginationURL)
+		if err := guard.Check(page+1, next); err != nil {
+			return nil, err
 		}
-		seenNext[nextIdentity] = struct{}{}
 		target = next
 	}
 	return merged.marshal()

@@ -166,14 +166,13 @@ func fetchReviewSubmissions(ctx context.Context, d *shared.Deps, client *asc.Cli
 		}
 
 		current := resp
-		seenNext := make(map[string]struct{})
+		var nextGuard asc.NextPageGuard
 		page := 1
 		for current != nil && strings.TrimSpace(current.Links.Next) != "" {
 			nextURL := strings.TrimSpace(current.Links.Next)
-			if _, ok := seenNext[nextURL]; ok {
-				return fmt.Errorf("page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+			if err := nextGuard.Check(page+1, nextURL); err != nil {
+				return err
 			}
-			seenNext[nextURL] = struct{}{}
 
 			nextResp, err := client.GetReviewSubmissions(ctx, appID, asc.NextURL[asc.ReviewSubmissionsOption](nextURL))
 			if err != nil {

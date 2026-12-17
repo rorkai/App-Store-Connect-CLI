@@ -244,7 +244,7 @@ func listSigningNukeProfiles(ctx context.Context, d *shared.Deps, client *asc.Cl
 	var profiles []asc.Resource[asc.ProfileAttributes]
 	next := ""
 	page := 1
-	seenNext := make(map[string]struct{})
+	var guard asc.NextPageGuard
 	for {
 		requestCtx, cancel := d.Timeout(ctx)
 		options := []asc.ProfilesOption{asc.NextURL[asc.ProfilesOption](next)}
@@ -264,10 +264,9 @@ func listSigningNukeProfiles(ctx context.Context, d *shared.Deps, client *asc.Cl
 		if strings.TrimSpace(response.Links.Next) == "" {
 			break
 		}
-		if _, ok := seenNext[response.Links.Next]; ok {
-			return nil, fmt.Errorf("page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		if err := guard.Check(page+1, response.Links.Next); err != nil {
+			return nil, err
 		}
-		seenNext[response.Links.Next] = struct{}{}
 		page++
 		next = response.Links.Next
 	}
@@ -285,7 +284,7 @@ func listSigningNukeCertificates(ctx context.Context, d *shared.Deps, client *as
 	var certificates []asc.Resource[asc.CertificateAttributes]
 	next := ""
 	page := 1
-	seenNext := make(map[string]struct{})
+	var guard asc.NextPageGuard
 	for {
 		requestCtx, cancel := d.Timeout(ctx)
 		options := []asc.CertificatesOption{asc.NextURL[asc.CertificatesOption](next)}
@@ -305,10 +304,9 @@ func listSigningNukeCertificates(ctx context.Context, d *shared.Deps, client *as
 		if strings.TrimSpace(response.Links.Next) == "" {
 			break
 		}
-		if _, ok := seenNext[response.Links.Next]; ok {
-			return nil, fmt.Errorf("page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		if err := guard.Check(page+1, response.Links.Next); err != nil {
+			return nil, err
 		}
-		seenNext[response.Links.Next] = struct{}{}
 		page++
 		next = response.Links.Next
 	}

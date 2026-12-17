@@ -41,7 +41,7 @@ func findRecentBuildUploadID(ctx context.Context, client *asc.Client, appID, ver
 		return "", false, err
 	}
 
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	for {
 		for _, upload := range resp.Data {
 			associationAt, hasAssociationAt := buildUploadAssociationTime(upload.Attributes)
@@ -64,11 +64,9 @@ func findRecentBuildUploadID(ctx context.Context, client *asc.Client, appID, ver
 		if nextURL == "" {
 			return "", false, nil
 		}
-		nextIdentity := asc.PaginationURLIdentity(nextURL)
-		if _, ok := seenNext[nextIdentity]; ok {
+		if nextGuard.Repeats(nextURL) {
 			return "", false, asc.ErrRepeatedPaginationURL
 		}
-		seenNext[nextIdentity] = struct{}{}
 		resp, err = client.GetBuildUploads(ctx, appID, asc.NextURL[asc.BuildUploadsOption](nextURL))
 		if err != nil {
 			return "", false, err

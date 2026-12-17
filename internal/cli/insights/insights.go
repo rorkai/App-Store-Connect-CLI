@@ -1289,8 +1289,8 @@ func fetchAnalyticsReportInstances(
 	var (
 		instances []asc.Resource[asc.AnalyticsReportInstanceAttributes]
 		next      string
+		nextGuard asc.NextPageGuard
 	)
-	seen := make(map[string]struct{})
 
 	for {
 		var (
@@ -1303,11 +1303,9 @@ func fetchAnalyticsReportInstances(
 			pageOpts = append(pageOpts, opts...)
 			resp, err = readAnalyticsPage(ctx, d, client.GetAnalyticsReportInstances, reportID, pageOpts...)
 		} else {
-			identity := asc.PaginationURLIdentity(next)
-			if _, repeated := seen[identity]; repeated {
+			if nextGuard.Repeats(next) {
 				return nil, fmt.Errorf("insights: detected repeated analytics report instance pagination URL")
 			}
-			seen[identity] = struct{}{}
 			resp, err = readAnalyticsPage(ctx, d, client.GetAnalyticsReportInstances, reportID, asc.NextURL[asc.AnalyticsReportInstancesOption](next))
 		}
 		if err != nil {
