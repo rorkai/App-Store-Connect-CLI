@@ -82,17 +82,33 @@ func withDurationFlagHint(message string, flagSet *flag.FlagSet) string {
 	return strings.TrimSuffix(message, "parse error") + "use a duration with a unit, such as " + example + " or 15m"
 }
 
-var goFlagParseStdinFlagValue = &lazyregexp.Regexp{Expr: `^invalid boolean value "(?:[^"\\]|\\.)*" for --([^\s:]+-stdin): parse error$`}
+var goFlagParseBoolValue = &lazyregexp.Regexp{Expr: `^invalid boolean value "(?:[^"\\]|\\.)*" for (--[^\s:]+): parse error$`}
 
-// withoutStdinFlagValue replaces the parse error for a value passed to a
-// stdin flag, because that value may be the secret the flag keeps out of the
-// command line.
-func withoutStdinFlagValue(message string) string {
-	match := goFlagParseStdinFlagValue.FindStringSubmatch(message)
+// boolFlagValueHint names the flag in a bool flag's parse error and the
+// values it takes, without the value that failed to parse. A stdin flag's
+// value may be the secret the flag keeps out of the command line.
+func boolFlagValueHint(message string) (flagName, hint string) {
+	match := goFlagParseBoolValue.FindStringSubmatch(message)
 	if match == nil {
-		return message
+		return "", ""
 	}
-	return "--" + match[1] + " takes no value; pipe the input to stdin instead of passing it as an argument"
+	if strings.HasSuffix(match[1], "-stdin") {
+		return match[1], match[1] + " takes no value; pipe the input to stdin instead of passing it as an argument"
+	}
+	return match[1], match[1] + " takes true or false, or no value"
+}
+
+// withBoolFlagValueHint replaces the standard flag package's generic parse
+// error for a bool flag with the values the flag takes.
+func withBoolFlagValueHint(message string) string {
+	flagName, hint := boolFlagValueHint(message)
+	switch {
+	case hint == "":
+		return message
+	case strings.HasSuffix(flagName, "-stdin"):
+		return hint
+	}
+	return strings.TrimSuffix(message, "parse error") + hint
 }
 
 var (
@@ -273,6 +289,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			return ExitUsage
 		}
 		badFlagSyntax := parseErr.Error()
+		boolFlagName := ""
 		failureType = "invalid_flag"
 		if firstLine, _, _ := strings.Cut(parseOutput.String(), "\n"); strings.HasPrefix(firstLine, "bad flag syntax:") {
 			badFlagSyntax = firstLine
@@ -375,6 +392,8 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 		} else if strings.HasPrefix(badFlagSyntax, "bad flag syntax:") {
 			fmt.Fprintf(d.IO.ErrOut, "Error: %s\nFor help:\n  asc --help\n", shared.SanitizeTerminal(badFlagSyntax))
 		} else {
+			firstLine, _, _ := strings.Cut(strings.TrimSpace(parseOutput.String()), "\n")
+			boolFlagName, diagnosticHint = boolFlagValueHint(withDoubleDashFlagName(firstLine))
 			printParseFailure(d.IO.ErrOut, parseErr, parseOutput.String(), parseOutput.flagSet, analysis, parseFailureHelpCommand(root, args, parseOutput.owner))
 		}
 		// Every non-help error returned by command-tree parsing is invalid usage,
@@ -386,7 +405,11 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 				return ExitError
 			}
 		}
-		emitImmediateTelemetry(args, root, versionInfo, parseFailureContext(analysis))
+		failureContext := parseFailureContext(analysis)
+		if boolFlagName != "" {
+			failureContext.FailureParameter = boolFlagName
+		}
+		emitImmediateTelemetry(args, root, versionInfo, failureContext)
 		return ExitUsage
 	}
 
@@ -961,7 +984,7 @@ func printParseFailure(stderr io.Writer, parseErr error, parseOutput string, fla
 				fmt.Fprintf(
 					stderr,
 					"Error: %s\nFor help:\n  %s --help\n",
-					shared.SanitizeTerminal(withoutStdinFlagValue(withDurationFlagHint(withDoubleDashFlagName(firstLine), flagSet))),
+					shared.SanitizeTerminal(withBoolFlagValueHint(withDurationFlagHint(withDoubleDashFlagName(firstLine), flagSet))),
 					commandName,
 				)
 			}

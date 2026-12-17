@@ -30,12 +30,12 @@ func TestRunKnownFlagParseFailuresAreConcise(t *testing.T) {
 		{
 			name: "invalid boolean",
 			args: []string{"builds", "list", "--paginate", "nope"},
-			want: `invalid boolean value "nope" for --paginate: parse error`,
+			want: `invalid boolean value "nope" for --paginate: --paginate takes true or false, or no value`,
 		},
 		{
 			name: "invalid boolean with equals",
 			args: []string{"builds", "list", "--paginate=nope"},
-			want: `invalid boolean value "nope" for --paginate: parse error`,
+			want: `invalid boolean value "nope" for --paginate: --paginate takes true or false, or no value`,
 		},
 		{
 			name: "flag typed with one dash",
