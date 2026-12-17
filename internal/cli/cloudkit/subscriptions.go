@@ -85,8 +85,7 @@ func explainSubscriptionsError(err error, backend string, scope cloudkitcore.Sco
 	if !errors.Is(err, asc.ErrNotFound) {
 		return explainRecordsError(err, backend)
 	}
-	parameter := "--id"
-	hint := fmt.Sprintf("List subscription IDs with `asc cloudkit subscriptions list --container %s --environment %s --database %s`.", scope.Container, scope.Environment, scope.Database)
+	parameter, hint := "--id", ""
 	if apiErr, ok := errors.AsType[*cloudkitcore.APIError](err); ok && apiErr.NotFoundTarget() == "container" {
 		parameter, hint = "--container", containerNotFoundHint
 	}
@@ -96,8 +95,13 @@ func explainSubscriptionsError(err error, backend string, scope cloudkitcore.Sco
 			parameter, hint = "--type", "Check that the record type exists in this environment's schema; record type names are case-sensitive."
 		}
 	}
+	jsonHint := hint
+	if hint == "" {
+		hint = fmt.Sprintf("List subscription IDs with `asc cloudkit subscriptions list --container %s --environment %s --database %s`.", scope.Container, scope.Environment, scope.Database)
+		jsonHint = "List subscription IDs with `asc cloudkit subscriptions list --container ID --environment ENV --database DB`."
+	}
 	err = shared.WithDiagnostic(err, shared.DiagnosticResourceNotFound, parameter)
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, jsonHint)
 }
 
 func subscriptionRows(body json.RawMessage) ([][]string, error) {

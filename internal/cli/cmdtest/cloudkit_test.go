@@ -303,6 +303,96 @@ func TestCloudKitErrorsExitWithTheRightCodeAndHint(t *testing.T) {
 	}
 }
 
+// The JSON hint is source-defined guidance: it names the command to run with
+// placeholders and never echoes an Apple ID, team, container or field name.
+func TestCloudKitJSONHintsOmitInvocationAndAppleValues(t *testing.T) {
+	const container = "iCloud.com.example.app"
+	for _, tc := range []struct {
+		name     string
+		run      func(t *testing.T) (string, int)
+		wantExit int
+		wantHint string
+		omit     []string
+	}{
+		{
+			name: "console unknown container",
+			run: func(t *testing.T) (string, int) {
+				isolateCloudKitEnv(t)
+				seedConsoleSession(t)
+				diffPath := "GET " + consoleContainerPath + "/schema/diff"
+				transport, _ := consoleFake(t,
+					map[string][]string{diffPath: {`{"code":403,"message":"authorization-failed","reason":"User doesn't have access to container or container does not exist","requestUuid":"1d2c3b4a-0000-4000-8000-000000000000"}`}},
+					map[string]int{diffPath: http.StatusForbidden})
+				_, stderr, code := runCloudKit(t, transport, "", "--error-format", "json", "cloudkit", "schema", "deploy", "--container", container, "--team-id", "TEAM123", "--apple-id", consoleTestAppleID)
+				return stderr, code
+			},
+			wantExit: rootcmd.ExitNotFound,
+			wantHint: "asc cloudkit containers list --team-id TEAM_ID",
+			omit:     []string{container, "TEAM123", consoleTestAppleID},
+		},
+		{
+			name: "missing zone",
+			run: func(t *testing.T) (string, int) {
+				setupCloudKitUserToken(t)
+				fake := &ckUserFake{respond: func(ckCall, int) (int, string) {
+					return http.StatusOK, `{"zones":[{"atomic":true,"zoneName":"Notes","zoneType":"REGULAR_CUSTOM_ZONE"}]}`
+				}}
+				_, stderr, code := runCloudKitRecords(t, fake, append([]string{"--error-format", "json"}, ckDevArgs("cloudkit", "zones", "delete", "--name", "Gone", "--dry-run")...)...)
+				return stderr, code
+			},
+			wantExit: rootcmd.ExitNotFound,
+			wantHint: "asc cloudkit zones list --container ID --environment ENV --database DB",
+			omit:     []string{container, "Gone"},
+		},
+		{
+			name: "missing subscription",
+			run: func(t *testing.T) (string, int) {
+				key := ckSubEnv(t, true)
+				transport, _ := ckSubServer(t, key, map[string][]*http.Response{"POST " + ckSubWebPrefix + "lookup": {cloudKitJSONResponse(http.StatusOK, ckSubWebMissing)}})
+				_, stderr, code := runCloudKit(t, transport, "", "--error-format", "json", "cloudkit", "subscriptions", "delete", "--container", container, "--environment", "development", "--id", "new-notes", "--confirm")
+				return stderr, code
+			},
+			wantExit: rootcmd.ExitNotFound,
+			wantHint: "asc cloudkit subscriptions list --container ID --environment ENV --database DB",
+			omit:     []string{container, "new-notes"},
+		},
+		{
+			name: "field not marked queryable",
+			run: func(t *testing.T) (string, int) {
+				setupCloudKitUserToken(t)
+				fake := &ckUserFake{respond: func(ckCall, int) (int, string) {
+					return http.StatusBadRequest, `{"code":400,"message":"bad-request","reason":"Field 'noteBody' is not marked queryable","requestUuid":"u1"}`
+				}}
+				_, stderr, code := runCloudKitRecords(t, fake, append([]string{"--error-format", "json"}, ckDevArgs("cloudkit", "records", "query", "--database", "private", "--type", "Note", "--filter", "noteBody == x")...)...)
+				return stderr, code
+			},
+			wantExit: rootcmd.ExitHTTPBadRequest,
+			wantHint: "Mark the field named in the error QUERYABLE",
+			omit:     []string{"noteBody"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stderr, code := tc.run(t)
+			var envelope struct {
+				Error struct {
+					Hint string `json:"hint"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(strings.TrimSpace(stderr)), &envelope); err != nil {
+				t.Fatalf("decode JSON error %q: %v", stderr, err)
+			}
+			if code != tc.wantExit || !strings.Contains(envelope.Error.Hint, tc.wantHint) {
+				t.Fatalf("exit %d, hint %q; want exit %d with %q", code, envelope.Error.Hint, tc.wantExit, tc.wantHint)
+			}
+			for _, value := range tc.omit {
+				if strings.Contains(envelope.Error.Hint, value) {
+					t.Fatalf("hint %q echoes %q", envelope.Error.Hint, value)
+				}
+			}
+		})
+	}
+}
+
 func TestCloudKitAuthLoginStatusLogout(t *testing.T) {
 	configPath := isolateCloudKitEnv(t)
 	const token = "0123456789abcdef0123456789abcdefWXYZ"
