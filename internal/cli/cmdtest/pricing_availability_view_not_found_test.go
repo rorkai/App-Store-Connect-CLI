@@ -111,6 +111,9 @@ func TestPricingAvailabilityViewNotConfiguredIsExpectedNegative(t *testing.T) {
 	if stderr != wantStderr {
 		t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
 	}
+	if hint := shared.JSONRecoveryHint(runErr); !strings.Contains(hint, "asc pricing availability create --app APP_ID") {
+		t.Fatalf("JSON hint = %q, want the pricing availability create command", hint)
+	}
 	if stdout != "" {
 		t.Fatalf("expected empty stdout, got %q", stdout)
 	}

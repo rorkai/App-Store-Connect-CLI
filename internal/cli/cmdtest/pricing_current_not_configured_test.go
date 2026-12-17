@@ -93,6 +93,9 @@ func TestPricingCurrentNotConfiguredIsExpectedNegative(t *testing.T) {
 			if stderr != wantStderr {
 				t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
 			}
+			if hint := shared.JSONRecoveryHint(runErr); !strings.Contains(hint, "asc pricing schedule create --app APP_ID --base-territory USA") {
+				t.Fatalf("JSON hint = %q, want the pricing schedule create command", hint)
+			}
 			for _, want := range test.wantTable {
 				if !strings.Contains(stdout, want) {
 					t.Fatalf("expected table to contain %q, got %q", want, stdout)
