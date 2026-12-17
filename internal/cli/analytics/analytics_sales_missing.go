@@ -36,7 +36,7 @@ func SalesReportUnavailableHint(err error) string {
 	if missing.noSales {
 		return "Apple reported no sales for this period. Check the report date. Use --allow-missing to get available=false when a report file is unavailable."
 	}
-	return "Apple says the report is not available yet. Check the report date and retry later, or use --allow-missing to get available=false."
+	return "Apple says the report is not available yet: daily reports appear the day after, weekly reports on the Monday after the week, monthly reports five days after the month ends and yearly reports six days after the year ends, by about 8 a.m. Pacific. Pass a --date that is already published, or use --allow-missing to get available=false."
 }
 
 func salesReportPeriod(freq asc.SalesReportFrequency, reportDate string, now time.Time) (time.Time, time.Time) {

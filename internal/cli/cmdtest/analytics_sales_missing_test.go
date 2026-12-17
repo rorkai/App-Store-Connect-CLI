@@ -161,7 +161,7 @@ func TestAnalyticsSalesJSONReportFailureHints(t *testing.T) {
 		hint   string
 	}{
 		{"no sales", "There were no sales for the date specified. private-detail", "no sales"},
-		{"unavailable", "Report is not available yet. private-detail", "not available yet"},
+		{"unavailable", "Report is not available yet. private-detail", "daily reports appear the day after, weekly reports on the Monday after the week, monthly reports five days after the month ends and yearly reports six days after the year ends, by about 8 a.m. Pacific"},
 		{"unrelated", "The requested vendor was not found. private-detail", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
