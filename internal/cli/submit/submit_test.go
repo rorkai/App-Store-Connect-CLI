@@ -1204,6 +1204,46 @@ func TestFindReviewSubmissionForVersion_FallsBackToSubmissionItems(t *testing.T)
 	}
 }
 
+func TestFindReviewSubmissionForVersion_RejectsRepeatedPaginationURL(t *testing.T) {
+	const submissionsNext = "https://api.appstoreconnect.apple.com/v1/apps/app-123/reviewSubmissions?cursor=AQ"
+	const itemsNext = "https://api.appstoreconnect.apple.com/v1/reviewSubmissions/review-submission-123/items?cursor=AQ"
+	tests := []struct {
+		name            string
+		submissionsNext string
+		itemsNext       string
+	}{
+		{name: "review submissions", submissionsNext: submissionsNext},
+		{name: "review submission items", itemsNext: itemsNext},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requests := 0
+			client := newSubmitTestClient(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				requests++
+				if requests > 6 {
+					return nil, fmt.Errorf("pagination did not stop after %d requests", requests-1)
+				}
+				switch req.URL.Path {
+				case "/v1/apps/app-123/reviewSubmissions":
+					return submitJSONResponse(http.StatusOK, `{
+						"data": [{"type": "reviewSubmissions", "id": "review-submission-123", "attributes": {"state": "READY_FOR_REVIEW"}}],
+						"links": {"next": "`+tt.submissionsNext+`"}
+					}`)
+				case "/v1/reviewSubmissions/review-submission-123/items":
+					return submitJSONResponse(http.StatusOK, `{"data": [], "links": {"next": "`+tt.itemsNext+`"}}`)
+				default:
+					return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.RequestURI())
+				}
+			}))
+
+			_, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123", "")
+			if !errors.Is(err, asc.ErrRepeatedPaginationURL) {
+				t.Fatalf("findReviewSubmissionForVersion() error = %v, want %v", err, asc.ErrRepeatedPaginationURL)
+			}
+		})
+	}
+}
+
 func TestFindReviewSubmissionForVersion_ContinuesAfterPerSubmissionLookupErrors(t *testing.T) {
 	requests := make([]string, 0, 3)
 	client := newSubmitTestClient(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {

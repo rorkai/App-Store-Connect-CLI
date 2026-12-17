@@ -248,18 +248,22 @@ func resolveTiersWithFetcher(
 
 	var entries []pricePointEntry
 	var nextURL string
+	seenNext := make(map[string]struct{})
 
-	for {
-		page, err := fetchPage(nextURL)
+	for page := 1; ; page++ {
+		tierPage, err := fetchPage(nextURL)
 		if err != nil {
 			return nil, err
 		}
-		entries = append(entries, page.entries...)
+		entries = append(entries, tierPage.entries...)
 
-		if page.nextURL == "" {
+		if tierPage.nextURL == "" {
 			break
 		}
-		nextURL = page.nextURL
+		if err := markTierPageSeen(seenNext, tierPage.nextURL, page); err != nil {
+			return nil, err
+		}
+		nextURL = tierPage.nextURL
 	}
 
 	sort.Slice(entries, func(i, j int) bool {
@@ -325,22 +329,37 @@ func ResolvePricePointByTier(tiers []TierEntry, tier int) (string, error) {
 
 func resolveFreeAppPricePointWithFetcher(territory string, fetchPage freePricePointPageFetcher) (string, error) {
 	var nextURL string
+	seenNext := make(map[string]struct{})
 
-	for {
-		page, err := fetchPage(nextURL)
+	for page := 1; ; page++ {
+		freePage, err := fetchPage(nextURL)
 		if err != nil {
 			return "", err
 		}
-		if page.found {
-			return page.pricePointID, nil
+		if freePage.found {
+			return freePage.pricePointID, nil
 		}
-		if page.nextURL == "" {
+		if freePage.nextURL == "" {
 			break
 		}
-		nextURL = page.nextURL
+		if err := markTierPageSeen(seenNext, freePage.nextURL, page); err != nil {
+			return "", err
+		}
+		nextURL = freePage.nextURL
 	}
 
 	return "", fmt.Errorf("no free ($0) price point found for territory %s", territory)
+}
+
+// markTierPageSeen records nextURL and fails when an earlier page already
+// advertised it, so a cursor that loops back cannot page forever.
+func markTierPageSeen(seen map[string]struct{}, nextURL string, page int) error {
+	identity := asc.PaginationURLIdentity(nextURL)
+	if _, ok := seen[identity]; ok {
+		return fmt.Errorf("fetch price points: page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+	}
+	seen[identity] = struct{}{}
+	return nil
 }
 
 func findFreePricePointID(pricePoints []asc.Resource[asc.AppPricePointV3Attributes]) (string, bool) {
