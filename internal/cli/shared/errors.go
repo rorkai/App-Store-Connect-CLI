@@ -224,8 +224,8 @@ func IsPrintedToStderr(err error) bool {
 // usage page. The returned error maps to usage exit code 2.
 func NewReportedUsageError(kind UsageErrorKind, message string) error {
 	trimmed := strings.TrimSpace(message)
-	if kind != UsageErrorMissingRequired && kind != UsageErrorInvalidValue && kind != UsageErrorOther {
-		kind = classifyUsageMessage(trimmed)
+	if kind != UsageErrorMissingRequired && kind != UsageErrorInvalidValue {
+		kind = UsageErrorOther
 	}
 	return reportedUsageError{kind: kind, message: trimmed}
 }
@@ -334,16 +334,56 @@ func IsValidationError(err error) bool {
 }
 
 // UsageError prints a CLI validation error and returns flag.ErrHelp so callers
-// map the failure to usage exit code semantics.
+// map the failure to usage exit code semantics. Its kind is UsageErrorOther:
+// use InvalidUsageError for a value the command rejects and MissingUsageError
+// for input the command needs, or UsageErr for an error value, whose type
+// gives the kind.
 func UsageError(message string) error {
 	return usageErrorTo(diagnosticoutput.Writer(os.Stderr), message)
 }
 
 func usageErrorTo(stderr io.Writer, message string) error {
-	return usageErrorKindTo(stderr, classifyUsageMessage(strings.TrimSpace(SanitizeTerminal(message))), message)
+	return usageErrorKindTo(stderr, UsageErrorOther, message)
 }
 
-// usageErrorKindTo is usageErrorTo with the kind given by the caller.
+// InvalidUsageError is UsageError for a value the command rejects.
+func InvalidUsageError(message string) error {
+	return invalidUsageErrorTo(diagnosticoutput.Writer(os.Stderr), message)
+}
+
+// InvalidUsageErrorf is InvalidUsageError with a formatted message.
+func InvalidUsageErrorf(format string, args ...any) error {
+	return InvalidUsageError(fmt.Sprintf(format, args...))
+}
+
+func invalidUsageErrorTo(stderr io.Writer, message string) error {
+	return usageErrorKindTo(stderr, UsageErrorInvalidValue, message)
+}
+
+func invalidUsageErrorfTo(stderr io.Writer, format string, args ...any) error {
+	return invalidUsageErrorTo(stderr, fmt.Sprintf(format, args...))
+}
+
+// MissingUsageError is UsageError for input the command needs and did not
+// get.
+func MissingUsageError(message string) error {
+	return missingUsageErrorTo(diagnosticoutput.Writer(os.Stderr), message)
+}
+
+// MissingUsageErrorf is MissingUsageError with a formatted message.
+func MissingUsageErrorf(format string, args ...any) error {
+	return MissingUsageError(fmt.Sprintf(format, args...))
+}
+
+func missingUsageErrorTo(stderr io.Writer, message string) error {
+	return usageErrorKindTo(stderr, UsageErrorMissingRequired, message)
+}
+
+func missingUsageErrorfTo(stderr io.Writer, format string, args ...any) error {
+	return missingUsageErrorTo(stderr, fmt.Sprintf(format, args...))
+}
+
+// usageErrorKindTo writes the "Error:" line and returns a usage error of kind.
 func usageErrorKindTo(stderr io.Writer, kind UsageErrorKind, message string) error {
 	trimmed := strings.TrimSpace(SanitizeTerminal(message))
 	if trimmed != "" {
@@ -415,7 +455,7 @@ func UsageErr(err error) error {
 }
 
 func usageErrTo(stderr io.Writer, message string, err error) error {
-	usage := usageErrorTo(stderr, message)
+	usage := usageErrorKindTo(stderr, usageKindOf(err), message)
 	invalid, ok := errors.AsType[*InvalidFlagValueError](err)
 	if !ok {
 		return withDiagnosticOf(usage, err)
@@ -537,13 +577,20 @@ func AppRequiredRecoveryHint(err error) string {
 	return ""
 }
 
-func classifyUsageMessage(message string) UsageErrorKind {
-	lower := strings.ToLower(message)
-	if strings.Contains(lower, "required") {
-		return UsageErrorMissingRequired
+// usageKindOf returns the usage error kind err's type states: its own usage
+// kind, an invalid flag value, or the kind its diagnostic names.
+func usageKindOf(err error) UsageErrorKind {
+	if _, ok := errors.AsType[*InvalidFlagValueError](err); ok {
+		return UsageErrorInvalidValue
 	}
-	for _, phrase := range []string{"invalid", "unsupported", "not supported", "must be", "must not", "cannot be", "mutually exclusive"} {
-		if strings.Contains(lower, phrase) {
+	if kind := ClassifyUsageError(err); kind != "" {
+		return kind
+	}
+	if diagnostic, ok := DiagnosticFromError(err); ok {
+		switch diagnostic.Code.ErrorType() {
+		case DiagnosticRequiredInputMissing:
+			return UsageErrorMissingRequired
+		case DiagnosticInvalidInput, DiagnosticConflictingInput:
 			return UsageErrorInvalidValue
 		}
 	}
