@@ -15,13 +15,16 @@ const (
 	reconciledMutationReconciled reconciledMutationStatus = "reconciled"
 )
 
+// runReconciledMutation sends a create once. An ambiguous failure is settled
+// only by readback; it is never replayed, because a stale readback cannot rule
+// out that App Store Connect already accepted it.
 func runReconciledMutation(
 	ctx context.Context,
 	d *shared.Deps,
 	readback func(context.Context) (bool, error),
 	mutate func(context.Context) error,
 ) (reconciledMutationStatus, error) {
-	_, status, err := shared.RunReconciledMutationWith(
+	_, status, err := shared.RunReconciledMutationNoReplayWith(
 		ctx,
 		d,
 		func(requestCtx context.Context) (struct{}, error) {

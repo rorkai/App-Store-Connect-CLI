@@ -64,6 +64,28 @@ func parseBackgroundAssetEnumCSV(flagName, value string, allowed []string) ([]st
 	return values, nil
 }
 
+// parseBackgroundAssetPlatformsCSV parses a comma-separated platform flag with
+// the shared platform spelling rules, so macOS, tvOS and visionOS are accepted
+// like everywhere else --platform is.
+func parseBackgroundAssetPlatformsCSV(flagName, value string) ([]string, error) {
+	if strings.TrimSpace(value) == "" {
+		return nil, nil
+	}
+	values := shared.SplitCSV(value)
+	if len(values) == 0 {
+		return nil, fmt.Errorf("%s must be one of: %s", flagName, strings.Join(shared.PlatformList(), ", "))
+	}
+	platforms := make([]string, 0, len(values))
+	for _, item := range values {
+		platform, err := shared.NormalizePlatform(item)
+		if err != nil {
+			return nil, fmt.Errorf("%s must be one of: %s", flagName, strings.Join(shared.PlatformList(), ", "))
+		}
+		platforms = append(platforms, string(platform))
+	}
+	return platforms, nil
+}
+
 func normalizeBackgroundAssetUploadFileAssetType(value string) (asc.BackgroundAssetUploadFileAssetType, error) {
 	normalized := strings.ToUpper(strings.TrimSpace(value))
 	normalized = strings.ReplaceAll(normalized, "-", "_")

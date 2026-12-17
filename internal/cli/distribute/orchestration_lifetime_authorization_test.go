@@ -170,7 +170,11 @@ func TestPreflightDistributionPublicationBoundsCredentialResolution(t *testing.T
 		return nil, time.Time{}, nil
 	}
 
-	if err := preflightDistributionPublication(context.Background(), newDistributeTestDeps(), validDistributionOrchestrationConfig().Publication); err != nil {
+	// Credential resolution is not an App Store Connect request, so its bound
+	// must not come from the command's request budget.
+	d := newDistributeTestDeps()
+	d.Timeout = func(ctx context.Context) (context.Context, context.CancelFunc) { return context.WithCancel(ctx) }
+	if err := preflightDistributionPublication(context.Background(), d, validDistributionOrchestrationConfig().Publication); err != nil {
 		t.Fatal(err)
 	}
 }

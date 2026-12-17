@@ -15,6 +15,13 @@ import (
 
 // StoreCredentialsWithKeyType stores credentials with an explicit App Store Connect key type.
 func StoreCredentialsWithKeyType(name, keyID, issuerID, keyPath, keyType string) error {
+	if keyPath != "" && !filepath.IsAbs(keyPath) {
+		absPath, err := filepath.Abs(keyPath)
+		if err != nil {
+			return fmt.Errorf("resolve private key path: %w", err)
+		}
+		keyPath = absPath
+	}
 	payload := credentialPayload{
 		KeyID:          keyID,
 		IssuerID:       issuerID,
