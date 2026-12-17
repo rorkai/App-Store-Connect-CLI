@@ -520,6 +520,12 @@ func validateAccessibilityURL(value string) (string, error) {
 	return value, nil
 }
 
+// appsValueUsageError types a rejected flag value whose error message already
+// lists the accepted values, and repeats that list in the JSON hint.
+func appsValueUsageError(d *shared.Deps, err error, flagName string) error {
+	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(err.Error()), err.Error()+"."), shared.DiagnosticInvalidInput, flagName)
+}
+
 func appsSelectionUsageError(d *shared.Deps, err error, flagName string, allowed []string) error {
 	return shared.WithDiagnostic(
 		shared.WithJSONRecoveryHint(

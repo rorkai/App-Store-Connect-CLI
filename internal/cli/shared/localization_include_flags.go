@@ -46,12 +46,13 @@ func (f *LocalizationIncludeFlags) ResolveWith(d *Deps) ([]string, int, error) {
 }
 
 func (f *LocalizationIncludeFlags) resolveTo(stderr io.Writer) ([]string, int, error) {
+	includeHint := "Pass a comma-separated --include list from: " + strings.Join(f.allowed, ", ") + "."
 	include, err := NormalizeSelection(f.include.String(), f.allowed, "--include")
 	if err != nil {
-		return nil, 0, usageErrorTo(stderr, err.Error())
+		return nil, 0, WithDiagnostic(WithJSONRecoveryHint(usageErrorTo(stderr, err.Error()), includeHint), DiagnosticInvalidInput, "--include")
 	}
 	if f.include.Provided() && len(include) == 0 {
-		return nil, 0, usageErrorTo(stderr, "--include must not be empty")
+		return nil, 0, WithDiagnostic(WithJSONRecoveryHint(usageErrorTo(stderr, "--include must not be empty"), includeHint), DiagnosticInvalidInput, "--include")
 	}
 	limitProvided := false
 	f.fs.Visit(func(fl *flag.Flag) {

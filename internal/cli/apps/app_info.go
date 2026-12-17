@@ -118,7 +118,7 @@ Examples:
 
 			includeValues, err := normalizeAppInfoInclude(*include)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return appsSelectionUsageError(d, err, "--include", appInfoIncludeList())
 			}
 			included, err := includedFields.ResolveWith(d, "apps info view", *next, includeValues)
 			if err != nil {
@@ -126,11 +126,11 @@ Examples:
 			}
 			fieldValues, err := normalizeSparseField(fs, *fields, shared.AppInfoSparseFields, "--fields")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return appsSelectionUsageError(d, err, "--fields", shared.AppInfoSparseFields)
 			}
 			ageRatingFieldValues, err := normalizeSparseField(fs, *ageRatingFields, shared.AgeRatingDeclarationSparseFields, "--age-rating-fields")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return appsSelectionUsageError(d, err, "--age-rating-fields", shared.AgeRatingDeclarationSparseFields)
 			}
 			if len(ageRatingFieldValues) > 0 {
 				includeValues = addInclude(includeValues, "ageRatingDeclaration")
@@ -139,11 +139,11 @@ Examples:
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
 			if err != nil {
-				return d.UsageError(err.Error())
+				return appsValueUsageError(d, err, "--platform")
 			}
 			states, err := shared.NormalizeAppStoreVersionStates(shared.SplitCSVUpper(*state))
 			if err != nil {
-				return d.UsageError(err.Error())
+				return appsValueUsageError(d, err, "--state")
 			}
 			if err := shared.ValidateAppStoreVersionStateFilterCombination(states); err != nil {
 				return d.UsageError(err.Error())
@@ -380,11 +380,11 @@ Examples:
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
 			if err != nil {
-				return d.UsageError(err.Error())
+				return appsValueUsageError(d, err, "--platform")
 			}
 			states, err := shared.NormalizeAppStoreVersionStates(shared.SplitCSVUpper(*state))
 			if err != nil {
-				return d.UsageError(err.Error())
+				return appsValueUsageError(d, err, "--state")
 			}
 			if err := shared.ValidateAppStoreVersionStateFilterCombination(states); err != nil {
 				return d.UsageError(err.Error())

@@ -116,7 +116,7 @@ Examples:
 				IncludeSoftwareEntity: true,
 			})
 			if err != nil {
-				return fmt.Errorf("apps public view: %w", err)
+				return fmt.Errorf("apps public view: %w", shared.WithNotFoundRecovery(err, "--app", publicAppNotFoundHint))
 			}
 
 			return d.PrintOutputWithRenderers(app, *output.Output, *output.Pretty, func() error {
@@ -370,6 +370,8 @@ Examples:
 		},
 	}
 }
+
+const publicAppNotFoundHint = "The App Store has no public listing for this --app in this --country storefront. An app that is unreleased, removed from sale, or not offered there has none; retry with another --country, or read the App Store Connect record with `asc apps view --id APP_ID`."
 
 func resolvePublicAppID(appID string) (string, error) {
 	appID = strings.TrimSpace(appID)
