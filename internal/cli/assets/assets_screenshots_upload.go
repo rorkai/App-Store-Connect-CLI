@@ -902,7 +902,7 @@ func discardScreenshotReservation(ctx context.Context, stderr io.Writer, client 
 		if quoted, ok := shared.ShellQuote(pending.AssetID); ok {
 			deleteCommand = "asc screenshots delete --id " + quoted + " --confirm"
 		}
-		return asc.AssetUploadResultItem{}, pending, fmt.Errorf("%w; deleting the reserved screenshot also failed, delete it with `%s`: %v", cause, deleteCommand, err)
+		return asc.AssetUploadResultItem{}, pending, fmt.Errorf("%w; deleting the reserved screenshot also failed, delete it with `%s`: %s", cause, deleteCommand, err.Error())
 	}
 	if stderr != nil {
 		fmt.Fprintf(stderr, "Deleted reserved screenshot %s\n", asc.SanitizeTerminalText(pending.AssetID))
