@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -635,10 +636,14 @@ func TestReviewDoctorUsesTimedContextForReadinessReport(t *testing.T) {
 	})
 
 	builderCalled := false
-	reviewReadinessReportBuilder = func(ctx context.Context, _ *shared.Deps, opts validatecli.ReadinessOptions) (validation.Report, error) {
+	reviewReadinessReportBuilder = func(ctx context.Context, d *shared.Deps, opts validatecli.ReadinessOptions) (validation.Report, error) {
 		builderCalled = true
-		if _, ok := ctx.Deadline(); !ok {
-			t.Fatal("expected readiness report builder to receive timeout-bound context")
+		client, err := d.Client()
+		if err != nil {
+			return validation.Report{}, err
+		}
+		if _, err := client.GetApp(ctx, opts.AppID); err != nil {
+			return validation.Report{}, err
 		}
 		return validation.Report{
 			AppID:     opts.AppID,
@@ -650,8 +655,17 @@ func TestReviewDoctorUsesTimedContextForReadinessReport(t *testing.T) {
 	if err := os.WriteFile(keyPath, []byte(os.Getenv("ASC_PRIVATE_KEY")), 0o600); err != nil {
 		t.Fatalf("write test key: %v", err)
 	}
+	var mu sync.Mutex
+	var unbounded []string
 	transport := reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if _, ok := req.Context().Deadline(); !ok {
+			mu.Lock()
+			unbounded = append(unbounded, req.URL.Path)
+			mu.Unlock()
+		}
 		switch req.URL.Path {
+		case "/v1/apps/123456789":
+			return reviewJSONResponse(http.StatusOK, `{"data":{"type":"apps","id":"123456789","attributes":{"name":"Example","bundleId":"com.example.app"}}}`)
 		case "/v1/appStoreVersions/ver-1":
 			if req.URL.Query().Get("include") != "app" {
 				t.Fatalf("expected include=app, got %q", req.URL.Query().Get("include"))
@@ -694,6 +708,9 @@ func TestReviewDoctorUsesTimedContextForReadinessReport(t *testing.T) {
 	}
 	if !builderCalled {
 		t.Fatal("expected readiness report builder to be called")
+	}
+	if len(unbounded) > 0 {
+		t.Fatalf("requests sent without a deadline: %v", unbounded)
 	}
 }
 
