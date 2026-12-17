@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -86,7 +88,7 @@ func TestWebBusinessDSAStatus(t *testing.T) {
 	}
 }
 
-func TestWebBusinessDSAStatusBrokerForbiddenExplainsLentSession(t *testing.T) {
+func TestWebBrokerForbiddenExplainsLentSession(t *testing.T) {
 	t.Setenv("ASC_WEB_MIN_REQUEST_INTERVAL", "0")
 	originalResolve := resolveSessionFn
 	t.Cleanup(func() { resolveSessionFn = originalResolve })
@@ -106,29 +108,44 @@ func TestWebBusinessDSAStatusBrokerForbiddenExplainsLentSession(t *testing.T) {
 			},
 		}, "broker", nil
 	}
+	privacyFile := filepath.Join(t.TempDir(), "privacy.json")
+	if err := os.WriteFile(privacyFile, []byte(`{"schemaVersion":1,"dataUsages":[{"category":"EMAIL_ADDRESS","purposes":["APP_FUNCTIONALITY"],"dataProtections":["DATA_LINKED_TO_YOU"]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
-	d, stdout, _ := newWebTestDeps()
-	err := NewWebCommand(d).ParseAndRun(context.Background(), []string{"business", "dsa", "status", "--output", "json"})
-	if err == nil {
-		t.Fatal("expected broker 403 error, got nil")
-	}
-	if stdout.Len() != 0 {
-		t.Fatalf("stdout = %q, want empty", stdout.String())
-	}
-	if strings.Contains(err.Error(), "private-") || strings.Contains(strings.ToLower(err.Error()), accountID) {
-		t.Fatalf("error exposed private values: %v", err)
-	}
-	if !strings.Contains(err.Error(), "DSA status can't be read through the lent web session") {
-		t.Fatalf("error = %v, want lent-session explanation", err)
-	}
-	hinted, ok := errors.AsType[*shared.HintedError](err)
-	if !ok || !strings.Contains(hinted.Hint, "Digital Services Act") || !strings.Contains(hinted.Hint, "https://appstoreconnect.apple.com/business") {
-		t.Fatalf("hint = %+v, want actionable DSA broker hint", hinted)
-	}
-	if got := shared.JSONRecoveryHint(err); got != hinted.Hint {
-		t.Fatalf("JSONRecoveryHint = %q, want %q", got, hinted.Hint)
-	}
-	if diag, ok := shared.DiagnosticFromError(err); !ok || diag.Code != shared.DiagnosticDependencyFailed {
-		t.Fatalf("diagnostic = (%+v, %v), want %q", diag, ok, shared.DiagnosticDependencyFailed)
+	for _, tc := range []struct {
+		name, problem, hint string
+		args                []string
+		redactsBroker       bool
+	}{
+		{name: "dsa status", redactsBroker: true, problem: "DSA status can't be read through the lent web session", hint: "https://appstoreconnect.apple.com/business", args: []string{"business", "dsa", "status"}},
+		{name: "privacy apply", problem: "the lent web session can't send this request", hint: "do not retry or sign in again", args: []string{"privacy", "apply", "--app", "123456789", "--file", privacyFile}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, stdout, _ := newWebTestDeps()
+			err := NewWebCommand(d).ParseAndRun(context.Background(), append(tc.args, "--output", "json"))
+			if err == nil {
+				t.Fatal("expected broker 403 error, got nil")
+			}
+			if stdout.Len() != 0 {
+				t.Fatalf("stdout = %q, want empty", stdout.String())
+			}
+			if tc.redactsBroker && strings.Contains(err.Error(), "private-") || strings.Contains(strings.ToLower(err.Error()), accountID) {
+				t.Fatalf("error exposed private values: %v", err)
+			}
+			if !strings.Contains(err.Error(), tc.problem) {
+				t.Fatalf("error = %v, want %q", err, tc.problem)
+			}
+			hinted, ok := errors.AsType[*shared.HintedError](err)
+			if !ok || !strings.Contains(hinted.Hint, tc.hint) {
+				t.Fatalf("hint = %+v, want %q", hinted, tc.hint)
+			}
+			if got := shared.JSONRecoveryHint(err); got != hinted.Hint {
+				t.Fatalf("JSONRecoveryHint = %q, want %q", got, hinted.Hint)
+			}
+			if diag, ok := shared.DiagnosticFromError(err); !ok || diag.Code != shared.DiagnosticDependencyFailed {
+				t.Fatalf("diagnostic = (%+v, %v), want %q", diag, ok, shared.DiagnosticDependencyFailed)
+			}
+		})
 	}
 }
