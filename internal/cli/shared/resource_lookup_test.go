@@ -278,6 +278,11 @@ func TestResolveIAPID_WithAppContextRejectsNumericResourceOutsideSelectedApp(t *
 	if !strings.Contains(err.Error(), `in-app purchase resource ID "2024" is not a member of selected app "app-1"`) {
 		t.Fatalf("expected selected-app resource-ID diagnostic, got %v", err)
 	}
+	// Catches a missing ID being blamed on an unnamed owner app instead of
+	// naming the command that lists the app's in-app purchases.
+	if hint := JSONRecoveryHint(err); !strings.Contains(hint, "asc iap list --app APP_ID") || strings.Contains(hint, "owns it") {
+		t.Fatalf("JSON hint = %q, want the list command and no owner-app claim", hint)
+	}
 	// Catches a selector miss being reported as an unclassified failure.
 	if diagnostic, ok := DiagnosticFromError(err); !ok || diagnostic.Code != DiagnosticResourceNotFound {
 		t.Fatalf("diagnostic = %+v (ok=%v), want resource_not_found", diagnostic, ok)
