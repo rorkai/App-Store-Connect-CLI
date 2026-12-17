@@ -609,14 +609,14 @@ func uploadMultipartToS3(ctx context.Context, creds S3Credentials, data io.Reade
 	parts, err := uploadMultipartParts(ctx, client, host, encodedPath, creds, uploadID, data, contentLength)
 	if err != nil {
 		if abortErr := abortMultipartUpload(ctx, client, host, encodedPath, creds, uploadID); abortErr != nil {
-			return fmt.Errorf("%w (abort failed: %w)", err, abortErr)
+			return fmt.Errorf("%w (abort failed: %s)", err, abortErr.Error())
 		}
 		return err
 	}
 
 	if err := completeMultipartUploadWithClient(ctx, client, host, encodedPath, creds, uploadID, parts); err != nil {
 		if abortErr := abortMultipartUpload(ctx, client, host, encodedPath, creds, uploadID); abortErr != nil {
-			return fmt.Errorf("%w (abort failed: %w)", err, abortErr)
+			return fmt.Errorf("%w (abort failed: %s)", err, abortErr.Error())
 		}
 		return err
 	}

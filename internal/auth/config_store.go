@@ -76,7 +76,7 @@ func removeFromConfigIfPresent(name string, includeGlobal bool) error {
 				}
 			}
 			if rollbackErr := errors.Join(rollbackErrors...); rollbackErr != nil {
-				return fmt.Errorf("%w; restore earlier config credentials: %w", err, rollbackErr)
+				return fmt.Errorf("%w; restore earlier config credentials: %s", err, rollbackErr.Error())
 			}
 			return err
 		}
