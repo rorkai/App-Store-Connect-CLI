@@ -65,8 +65,9 @@ func useServerTransport(t *testing.T, server *httptest.Server) {
 
 // assertNotConfiguredExpectedNegative checks the shared expected-negative
 // contract: exit code 1, validation stage, already reported, no not-found
-// classification, and the state_not_ready diagnostic.
-func assertNotConfiguredExpectedNegative(t *testing.T, runErr error) {
+// classification, the state_not_ready diagnostic, and the JSON hint naming the
+// command that configures the resource.
+func assertNotConfiguredExpectedNegative(t *testing.T, runErr error, wantHint string) {
 	t.Helper()
 	if runErr == nil {
 		t.Fatal("expected expected-negative error")
@@ -92,14 +93,8 @@ func assertNotConfiguredExpectedNegative(t *testing.T, runErr error) {
 	if !ok || diagnostic.Code != shared.DiagnosticStateNotReady {
 		t.Fatalf("expected %q diagnostic, got %+v (ok=%v)", shared.DiagnosticStateNotReady, diagnostic, ok)
 	}
-	hint := shared.JSONRecoveryHint(runErr)
-	if !strings.Contains(hint, " asc ") {
-		t.Fatalf("JSON hint = %q, want the command that configures the resource", hint)
-	}
-	if _, id, found := strings.Cut(runErr.Error(), `"`); found {
-		if id, _, _ = strings.Cut(id, `"`); strings.Contains(hint, id) {
-			t.Fatalf("JSON hint = %q, must not echo %q", hint, id)
-		}
+	if hint := shared.JSONRecoveryHint(runErr); hint != wantHint {
+		t.Fatalf("JSON hint = %q, want %q", hint, wantHint)
 	}
 }
 
@@ -115,13 +110,10 @@ func TestPricingAvailabilityViewNotConfiguredIsExpectedNegative(t *testing.T) {
 
 	stdout, stderr, runErr := runPricingAvailabilityView(t, server, "pricing", "availability", "view", "--app", "app-1", "--output", "json")
 
-	assertNotConfiguredExpectedNegative(t, runErr)
+	assertNotConfiguredExpectedNegative(t, runErr, "This app has no availability yet. Create it with asc pricing availability create --app APP_ID --territory USA --available true --available-in-new-territories true.")
 	wantStderr := `App app-1 has no availability configured yet; create it with: asc pricing availability create --app app-1 --territory "USA" --available true --available-in-new-territories true` + "\n"
 	if stderr != wantStderr {
 		t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
-	}
-	if hint := shared.JSONRecoveryHint(runErr); !strings.Contains(hint, "asc pricing availability create --app APP_ID") {
-		t.Fatalf("JSON hint = %q, want the pricing availability create command", hint)
 	}
 	if stdout != "" {
 		t.Fatalf("expected empty stdout, got %q", stdout)
