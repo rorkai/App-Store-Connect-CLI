@@ -22,10 +22,21 @@ import (
 )
 
 func TestRunOptInJSONError(t *testing.T) {
-	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	t.Setenv("ASC_CONFIG_PATH", configPath)
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("DO_NOT_TRACK", "1")
 	t.Setenv("ASC_DEFAULT_OUTPUT", "invalid")
+	for _, name := range []string{"ASC_STOREKIT_ENVIRONMENT", "ASC_STOREKIT_PROFILE", "ASC_STOREKIT_ISSUER_ID", "ASC_STOREKIT_PRIVATE_KEY_PATH", "ASC_STOREKIT_PRIVATE_KEY", "ASC_STOREKIT_PRIVATE_KEY_B64", "ASC_STOREKIT_BUNDLE_ID"} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("ASC_STOREKIT_BYPASS_KEYCHAIN", "1")
+	t.Setenv("ASC_STOREKIT_KEY_ID", "partial-key-id")
+	t.Setenv("ASC_STOREKIT_STRICT_AUTH", "1")
+	storeKitProfile := storekit.Credentials{KeyID: "PROFILE_KEY", IssuerID: "PROFILE_ISSUER", PrivateKeyPath: "/profiles/SubscriptionKey.p8", BundleID: "com.example.profile"}
+	if err := storekit.StoreCredentialsConfigAt("saved", storeKitProfile, configPath); err != nil {
+		t.Fatal(err)
+	}
 	query := filepath.Join(t.TempDir(), "query.json")
 	if err := os.WriteFile(query, []byte("[]"), 0o600); err != nil {
 		t.Fatal(err)
@@ -52,6 +63,10 @@ func TestRunOptInJSONError(t *testing.T) {
 		{"missing flag reported by a validator", []string{"--error-format=json", "subscriptions", "offers", "offer-codes", "create", "--subscription-id", "123", "--name", "SPRING"}, ExitUsage, "required_input_missing"},
 		{"missing flag before the usage page", []string{"--error-format=json", "iap", "create", "--app", "123", "--ref-name", "Pro", "--product-id", "com.example.pro"}, ExitUsage, "required_input_missing"},
 		{"missing flag after the command name", []string{"--error-format=json", "screenshots", "reorder", "--ids", "a,b"}, ExitUsage, "required_input_missing"},
+		{"invalid storekit environment", []string{"--error-format=json", "storekit", "retention-messaging", "messages", "list", "--environment", "staging"}, ExitUsage, "invalid_input"},
+		{"storekit performance test outside sandbox", []string{"--error-format=json", "storekit", "retention-messaging", "performance", "view", "--request-id", "request-1", "--environment", "production"}, ExitUsage, "invalid_input"},
+		{"incomplete storekit environment credentials", []string{"--error-format=json", "storekit", "retention-messaging", "messages", "list", "--environment", "sandbox"}, ExitUsage, "required_input_missing"},
+		{"storekit profile mixed with environment credentials", []string{"--error-format=json", "storekit", "retention-messaging", "messages", "list", "--environment", "sandbox", "--storekit-profile", "saved"}, ExitUsage, "conflicting_input"},
 		{"ads query shape", []string{"--error-format=json", "ads", "campaigns", "find", "--file", query}, ExitError, "file_invalid_format"},
 		{"ads missing file", []string{"--error-format=json", "ads", "api", "request", "--method", "POST", "--path", "v1/campaigns/query", "--file", query + ".missing"}, ExitError, "file_not_found"},
 		{"legacy usage writer", []string{"--error-format=json", "profiles", "download", "--all", "--id", "X"}, ExitUsage, "usage_error"},

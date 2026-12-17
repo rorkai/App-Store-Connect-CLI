@@ -40,7 +40,9 @@ func recoverBoolFlagTailArgsTo(stderr io.Writer, original *flag.FlagSet, args []
 	})
 
 	if err := reparsed.Parse(remaining); err != nil {
-		return usageErrorTo(stderr, err.Error())
+		// A parse failure is a flag or flag value the command does not accept,
+		// as the root parser reports the same failures.
+		return usageErrorKindTo(stderr, UsageErrorInvalidValue, err.Error())
 	}
 	if extras := reparsed.Args(); len(extras) > 0 {
 		return usageErrorfTo(stderr, "unexpected argument(s): %s", strings.Join(extras, " "))

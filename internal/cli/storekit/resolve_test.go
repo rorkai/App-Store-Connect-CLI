@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	storekitapi "github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
 )
 
@@ -60,6 +61,9 @@ func TestResolveCredentialsWithExplicitProfileStrictAuthRejectsIncompleteEnviron
 	if err == nil || !strings.Contains(err.Error(), "mixed StoreKit authentication sources") {
 		t.Fatalf("resolveCredentialsWithSource() error = %v", err)
 	}
+	if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticConflictingInput || diagnostic.Parameter != "--storekit-profile" {
+		t.Fatalf("DiagnosticFromError() = %#v, %v, want conflicting --storekit-profile", diagnostic, ok)
+	}
 }
 
 func TestResolveCredentialsWithoutProfileRejectsIncompleteEnvironmentCredentials(t *testing.T) {
@@ -70,6 +74,9 @@ func TestResolveCredentialsWithoutProfileRejectsIncompleteEnvironmentCredentials
 	_, _, err := resolveCredentialsWithSource(commonFlags{})
 	if err == nil || !strings.Contains(err.Error(), "incomplete StoreKit environment credentials") {
 		t.Fatalf("resolveCredentialsWithSource() error = %v", err)
+	}
+	if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticRequiredInputMissing {
+		t.Fatalf("DiagnosticFromError() = %#v, %v, want required input missing", diagnostic, ok)
 	}
 }
 
