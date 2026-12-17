@@ -908,7 +908,8 @@ func fetchSubscriptionAvailabilityTerritories(ctx context.Context, client *asc.C
 func fetchSubscriptionAvailabilityTerritoriesByID(ctx context.Context, client *asc.Client, availabilityID string) ([]string, metadataCheckStatus, error) {
 	allTerritories := make([]string, 0)
 	nextURL := ""
-	for {
+	var guard asc.NextPageGuard
+	for page := 1; ; page++ {
 		territoryResp, requestErr := doReadinessRequest(ctx, func(requestCtx context.Context) (*asc.TerritoriesResponse, error) {
 			if strings.TrimSpace(nextURL) != "" {
 				return client.GetSubscriptionAvailabilityAvailableTerritories(requestCtx, availabilityID, asc.NextURL[asc.SubscriptionAvailabilityTerritoriesOption](nextURL))
@@ -932,6 +933,9 @@ func fetchSubscriptionAvailabilityTerritoriesByID(ctx context.Context, client *a
 		nextURL = strings.TrimSpace(territoryResp.Links.Next)
 		if nextURL == "" {
 			break
+		}
+		if err := guard.Check(page+1, nextURL); err != nil {
+			return nil, metadataCheckStatus{}, err
 		}
 	}
 
