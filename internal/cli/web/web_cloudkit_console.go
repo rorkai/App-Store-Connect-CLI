@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"strings"
 
@@ -66,14 +67,21 @@ func ResolveCloudKitConsoleSession(ctx context.Context, d *shared.Deps, appleID 
 
 // CloudKitConsoleAppleID returns the Apple Account a CloudKit Console command
 // uses: the flag value, then ASC_WEB_APPLE_ID, then the last or only cached
-// web session. It is empty when none applies.
-func CloudKitConsoleAppleID(flagValue string) string {
+// web session. It is empty when none applies; a cache that cannot be read is
+// returned as an error.
+func CloudKitConsoleAppleID(flagValue string) (string, error) {
 	if appleID := strings.TrimSpace(flagValue); appleID != "" {
-		return appleID
+		return appleID, nil
 	}
 	if appleID := envAppleID(); appleID != "" {
-		return appleID
+		return appleID, nil
 	}
-	appleID, _, _ := webcore.DefaultCachedAppleIDWithSource()
-	return strings.TrimSpace(appleID)
+	appleID, _, err := defaultCachedAppleIDFn()
+	if _, ambiguous := errors.AsType[*webcore.AmbiguousCachedSessionError](err); ambiguous || errors.Is(err, webcore.ErrNoCachedSession) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(appleID), nil
 }

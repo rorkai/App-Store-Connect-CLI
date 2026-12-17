@@ -373,7 +373,12 @@ const consoleRejectedHint = "CloudKit Console rejected the session; run `asc clo
 // signs in and never writes the session.
 func consoleSessionStatus(ctx context.Context, d *shared.Deps, appleIDFlag string, scope cloudkitcore.Scope) authStatusCredential {
 	entry := authStatusCredential{Type: "consoleSession"}
-	session, ok, err := webcore.LoadCachedSession(webcli.CloudKitConsoleAppleID(appleIDFlag))
+	appleID, err := webcli.CloudKitConsoleAppleID(appleIDFlag)
+	if err != nil {
+		entry.Error = err.Error()
+		return entry
+	}
+	session, ok, err := webcore.LoadCachedSession(appleID)
 	if err != nil {
 		entry.Error = err.Error()
 		return entry
