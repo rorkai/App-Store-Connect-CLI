@@ -580,7 +580,11 @@ func TestSigningSyncImportSourceCloneDeadlineAndCleanup(t *testing.T) {
 	defer cancel()
 	var bounded bool
 	var temporaryRoot string
-	_, _, _, err := openOpenSSLImportSource(ctx, testSigningDeps(), "https://example.invalid/signing.git", "master", func(store *signingpkg.GitStore, cloneCtx context.Context, _ bool) error {
+	// The clone is not an App Store Connect request, so its deadline must not
+	// depend on the command's request budget.
+	d := testSigningDeps()
+	d.Timeout = func(ctx context.Context) (context.Context, context.CancelFunc) { return context.WithCancel(ctx) }
+	_, _, _, err := openOpenSSLImportSource(ctx, d, "https://example.invalid/signing.git", "master", func(store *signingpkg.GitStore, cloneCtx context.Context, _ bool) error {
 		_, bounded = cloneCtx.Deadline()
 		temporaryRoot = filepath.Dir(store.LocalDir)
 		cancel()

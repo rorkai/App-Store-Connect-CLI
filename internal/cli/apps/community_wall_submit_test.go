@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -789,6 +790,50 @@ func TestWaitForRepoReturnsFriendlyTimeoutAfterSleepCancellation(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "timed out waiting for fork tester/App-Store-Connect-CLI") {
 		t.Fatalf("expected friendly timeout error, got %v", err)
+	}
+}
+
+func TestWaitForRepoGivesUpWhenTheForkNeverAppears(t *testing.T) {
+	// The fork appears only long after the wait's limit, so a wait without a
+	// limit of its own returns success instead of an error.
+	var mu sync.Mutex
+	checks := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		checks++
+		appeared := checks > 10*communityWallForkWaitChecks
+		mu.Unlock()
+		if !appeared {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"full_name":"tester/App-Store-Connect-CLI"}`))
+	}))
+	defer server.Close()
+
+	previousAPIBase := communityWallGitHubAPIBase
+	previousHTTPClient := communityWallGitHubClient
+	communityWallGitHubAPIBase = server.URL
+	communityWallGitHubClient = func() *http.Client { return server.Client() }
+	t.Cleanup(func() {
+		communityWallGitHubAPIBase = previousAPIBase
+		communityWallGitHubClient = previousHTTPClient
+	})
+
+	client := communityWallGitHubClientAPI{Token: "token", after: func(time.Duration) <-chan time.Time {
+		fired := make(chan time.Time, 1)
+		fired <- time.Time{}
+		return fired
+	}}
+	err := client.waitForRepo(context.Background(), "tester", "App-Store-Connect-CLI")
+	if err == nil || !strings.Contains(err.Error(), "timed out waiting for fork tester/App-Store-Connect-CLI") {
+		t.Fatalf("waitForRepo() error = %v, want the fork wait to time out", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if checks != communityWallForkWaitChecks {
+		t.Fatalf("checked for the fork %d times, want %d", checks, communityWallForkWaitChecks)
 	}
 }
 

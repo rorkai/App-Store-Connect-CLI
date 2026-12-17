@@ -114,6 +114,13 @@ Examples:
 				}
 			}
 
+			withIDRecovery := func(err error) error {
+				if strings.TrimSpace(*next) != "" {
+					return err
+				}
+				return shared.WithNotFoundRecovery(err, "--subscription-id", subscriptionIDNotFoundHint)
+			}
+
 			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
@@ -133,7 +140,7 @@ Examples:
 				}
 				firstPage, err := client.GetSubscriptionIntroductoryOffers(requestCtx, id, paginateOpts...)
 				if err != nil {
-					return fmt.Errorf("subscriptions introductory-offers list: failed to fetch: %w", err)
+					return withIDRecovery(fmt.Errorf("subscriptions introductory-offers list: failed to fetch: %w", err))
 				}
 
 				resp, err := asc.PaginateAll(requestCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
@@ -148,7 +155,7 @@ Examples:
 
 			resp, err := client.GetSubscriptionIntroductoryOffers(requestCtx, id, opts...)
 			if err != nil {
-				return fmt.Errorf("subscriptions introductory-offers list: failed to fetch: %w", err)
+				return withIDRecovery(fmt.Errorf("subscriptions introductory-offers list: failed to fetch: %w", err))
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)

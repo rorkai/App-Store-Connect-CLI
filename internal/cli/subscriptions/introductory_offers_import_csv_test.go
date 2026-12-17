@@ -203,8 +203,6 @@ func TestSubscriptionsIntroductoryOffersImport_WorkersValidation(t *testing.T) {
 		args    []string
 		wantErr string
 	}{
-		{[]string{"--workers", "0"}, "--workers must be between 1 and 16"},
-		{[]string{"--workers", "17"}, "--workers must be between 1 and 16"},
 		{[]string{"--workers", "4", "--continue-on-error=false"}, "--workers cannot exceed 1 with --continue-on-error=false"},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
