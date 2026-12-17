@@ -4,6 +4,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -142,7 +144,7 @@ func printStrayPositionalOperands(stderr io.Writer, root *ffcli.Command, args []
 			fmt.Fprintf(stderr, "Did you mean: %s\n", hint)
 		}
 	} else if len(reported) == 1 {
-		if name, ok := strayOperandFlagName(commandName, flagSet); ok {
+		if name, ok := strayOperandFlagName(commandName, reported[0], flagSet); ok {
 			safeHint = "Pass the value by flag. Try " + commandName + " --" + name + " VALUE."
 			if hint, rendered := strayPositionalHint(commandName, name, reported[0], runtime.GOOS); rendered {
 				fmt.Fprintf(stderr, "Did you mean: %s\n", hint)
@@ -161,10 +163,15 @@ var strayOperandValueFlags = map[string]string{
 	"asc snitch flush": "file",
 }
 
-// strayOperandFlagName picks the flag to suggest for a single stray operand:
-// the command's primary identifier flag, or else its reviewed value flag when
-// the command defines it and the caller has not already passed it.
-func strayOperandFlagName(commandName string, flagSet *flag.FlagSet) (string, bool) {
+// strayOperandFlagName picks the flag to suggest for a single stray operand.
+// A path-like operand goes to the command's one path flag or to none, since it
+// is never an identifier. Otherwise it is the command's primary identifier
+// flag, or else its reviewed value flag when the command defines it and the
+// caller has not already passed it.
+func strayOperandFlagName(commandName, operand string, flagSet *flag.FlagSet) (string, bool) {
+	if isPathLikeOperand(operand) {
+		return strayOperandPathFlagName(flagSet)
+	}
 	if name, ok := shared.PrimaryIDFlagName(flagSet); ok {
 		return name, true
 	}
@@ -176,6 +183,48 @@ func strayOperandFlagName(commandName string, flagSet *flag.FlagSet) (string, bo
 		return name, !provided
 	}
 	return buildSelectorStrayOperandFlagName(commandName, flagSet)
+}
+
+// isPathLikeOperand reports whether an operand reads as a filesystem path:
+// it starts at the root, home, or current or parent directory, ends with a
+// separator, or names an existing directory.
+func isPathLikeOperand(operand string) bool {
+	for _, prefix := range []string{"/", "./", "../", "~/", `.\`, `..\`} {
+		if strings.HasPrefix(operand, prefix) {
+			return true
+		}
+	}
+	if operand == "." || operand == ".." || strings.HasSuffix(operand, "/") || filepath.IsAbs(operand) {
+		return true
+	}
+	info, err := os.Stat(operand)
+	return err == nil && info.IsDir()
+}
+
+// strayOperandPathFlagName returns the command's single path flag, --dir,
+// --path, or --file, when the caller has not already passed it.
+func strayOperandPathFlagName(flagSet *flag.FlagSet) (string, bool) {
+	if flagSet == nil {
+		return "", false
+	}
+	match := ""
+	for _, name := range []string{"dir", "path", "file"} {
+		if item := flagSet.Lookup(name); item == nil || shared.IsFlagAlias(item) {
+			continue
+		}
+		if match != "" {
+			return "", false
+		}
+		match = name
+	}
+	if match == "" {
+		return "", false
+	}
+	provided := false
+	flagSet.Visit(func(item *flag.Flag) {
+		provided = provided || item.Name == match
+	})
+	return match, !provided
 }
 
 func buildSelectorStrayOperandFlagName(commandName string, flagSet *flag.FlagSet) (string, bool) {

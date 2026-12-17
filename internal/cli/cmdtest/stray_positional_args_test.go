@@ -49,6 +49,18 @@ func TestStrayPositionalOperandsNameTheTokenAndFlag(t *testing.T) {
 			wantHint: "Did you mean: asc pricing availability create --app 37",
 		},
 		{
+			name:     "metadata validate with a directory path",
+			args:     []string{"metadata", "validate", "./metadata"},
+			wantErr:  `Error: unexpected argument "./metadata"`,
+			wantHint: "Did you mean: asc metadata validate --dir ./metadata",
+		},
+		{
+			name:    "apps view with a path and no path flag",
+			args:    []string{"apps", "view", "./metadata"},
+			wantErr: `Error: unexpected argument "./metadata"`,
+			noHint:  true,
+		},
+		{
 			name:    "auth login without a primary identifier flag",
 			args:    []string{"auth", "login", "26"},
 			wantErr: `Error: unexpected argument "26"`,
