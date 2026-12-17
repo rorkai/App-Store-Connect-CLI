@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
@@ -410,6 +412,46 @@ func TestWithWebAuthHintCoversSessionInfoAuthStatus(t *testing.T) {
 			t.Fatalf("expected safe sign-in guidance for %d, got %q", status, hint)
 		}
 
+	}
+}
+
+func TestWithWebAuthHintForbiddenGuidance(t *testing.T) {
+	const roleHint = "Run asc web auth status and verify the selected Apple account has access to the requested action."
+	tests := []struct {
+		name          string
+		body          string
+		wantHint      string
+		wantInMessage bool
+	}{
+		{
+			name:          "required agreement",
+			body:          `{"errors":[{"status":"403","code":"FORBIDDEN.REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED","title":"A required agreement is missing or has expired","detail":"This request requires an in-effect agreement that has not been signed or has expired."}]}`,
+			wantHint:      asc.RequiredAgreementRemediation("FORBIDDEN.REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED"),
+			wantInMessage: true,
+		},
+		{
+			name:     "role",
+			body:     `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Access denied","detail":"no access"}]}`,
+			wantHint: roleHint,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			session := &webcore.AuthSession{Client: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusForbidden, Body: io.NopCloser(strings.NewReader(test.body)), Header: http.Header{}}, nil
+			})}}
+			_, err := webcore.NewClient(session).GetAppAvailability(context.Background(), "app-1")
+			if err == nil {
+				t.Fatal("GetAppAvailability() error = nil, want 403")
+			}
+			reported := withWebAuthHint(err, "web apps availability view")
+			if hint := shared.JSONRecoveryHint(reported); hint != test.wantHint {
+				t.Fatalf("JSON hint = %q, want %q", hint, test.wantHint)
+			}
+			if strings.Contains(reported.Error(), test.wantHint) != test.wantInMessage {
+				t.Fatalf("withWebAuthHint() = %q, want hint in message = %v", reported.Error(), test.wantInMessage)
+			}
+		})
 	}
 }
 
