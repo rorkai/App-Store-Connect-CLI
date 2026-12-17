@@ -1800,6 +1800,9 @@ func TestGetCredentialsWithSourceUsesRecordedKeyFileWhenKeychainNeedsApproval(t 
 		}
 	}
 	earlierRead := func(t *testing.T, kr keyring.Keyring, keyPath string) {
+		if err := config.SaveAt(os.Getenv("ASC_CONFIG_PATH"), &config.Config{}); err != nil {
+			t.Fatalf("SaveAt() error: %v", err)
+		}
 		storeCredentialInKeyring(t, kr, "agent", "KEY", "ISS", keyPath)
 		if _, err := GetCredentials("agent"); err != nil {
 			t.Fatalf("GetCredentials() error: %v", err)
@@ -1882,6 +1885,13 @@ func TestRecordedKeyFileLeavesRepoConfigUntouched(t *testing.T) {
 	kr, _ := withSeparateKeyrings(t)
 	t.Setenv("ASC_CONFIG_PATH", "")
 	t.Setenv("HOME", t.TempDir())
+	globalPath, err := config.GlobalPath()
+	if err != nil {
+		t.Fatalf("GlobalPath() error: %v", err)
+	}
+	if err := config.SaveAt(globalPath, &config.Config{}); err != nil {
+		t.Fatalf("SaveAt(global) error: %v", err)
+	}
 	repo := t.TempDir()
 	repoConfig := filepath.Join(repo, ".asc", "config.json")
 	if err := config.SaveAt(repoConfig, &config.Config{AppID: "123"}); err != nil {
@@ -1912,6 +1922,20 @@ func TestRecordedKeyFileLeavesRepoConfigUntouched(t *testing.T) {
 	}
 	if !bytes.Equal(before, after) {
 		t.Fatalf("repo config changed:\n%s", after)
+	}
+}
+
+func TestKeychainReadDoesNotCreateConfigFile(t *testing.T) {
+	kr, _ := withSeparateKeyrings(t)
+	keyPath := filepath.Join(t.TempDir(), "AuthKey_KEY.p8")
+	writeECDSAPEM(t, keyPath, 0o600, true)
+	storeCredentialInKeyring(t, kr, "agent", "KEY", "ISS", keyPath)
+
+	if _, err := GetCredentials("agent"); err != nil {
+		t.Fatalf("GetCredentials() error: %v", err)
+	}
+	if _, err := os.Stat(os.Getenv("ASC_CONFIG_PATH")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Stat(config) error = %v; want no config file after a keychain read", err)
 	}
 }
 

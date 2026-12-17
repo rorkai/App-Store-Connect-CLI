@@ -175,8 +175,9 @@ func publicKeySHA256(privateKeyPEM string) (string, error) {
 
 // recordKeychainKeyFile records in the keychain metadata the key file a
 // keychain credential came from, while that file holds the stored key, and
-// clears a recorded file that no longer does.
-func recordKeychainKeyFile(cred Credential) {
+// clears a recorded file that no longer does. Without createConfig, it only
+// updates an existing config file.
+func recordKeychainKeyFile(cred Credential, createConfig bool) {
 	name := strings.TrimSpace(cred.Name)
 	if name == "" {
 		return
@@ -196,7 +197,7 @@ func recordKeychainKeyFile(cred Credential) {
 		return
 	}
 	cfg, err := config.LoadAt(path)
-	if errors.Is(err, config.ErrNotFound) {
+	if createConfig && errors.Is(err, config.ErrNotFound) {
 		cfg, err = &config.Config{}, nil
 	}
 	if err != nil {

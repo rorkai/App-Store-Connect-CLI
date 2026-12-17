@@ -831,7 +831,7 @@ func selectCredential(profile string, credentials []Credential) (Credential, boo
 }
 
 func maybeBackfillCredentialMetadata(cred Credential) {
-	recordKeychainKeyFile(cred)
+	recordKeychainKeyFile(cred, false)
 	if !cred.MetadataNeedsBackfill {
 		return
 	}
