@@ -403,23 +403,19 @@ func FindReviewSubscriptionGroupRecord(subscriptions []ReviewSubscriptionRecord,
 	return nil, fmt.Errorf("subscription group %q resolved to %q but was not present in review results", selector, candidate.ID)
 }
 
-// WithReviewSelectorDiagnostic attaches validation diagnostics only to local
-// selector-resolution errors, preserving remote/transport errors as-is.
+// WithReviewSelectorDiagnostic attaches validation diagnostics only to the
+// selector-resolution errors returned by FindReviewSubscriptionRecord and
+// FindReviewSubscriptionGroupRecord, preserving other errors as-is.
 func WithReviewSelectorDiagnostic(err error, parameter string) error {
-	if err == nil {
-		return nil
-	}
-	lower := strings.ToLower(err.Error())
-	if !shared.IsAmbiguousSelection(err) &&
-		!strings.Contains(lower, "selector") &&
-		!strings.Contains(lower, "not found") &&
-		!strings.Contains(lower, " matches ") &&
-		!strings.Contains(lower, "unexpected resource type") {
-		return err
-	}
 	code := shared.DiagnosticInvalidInput
-	if strings.Contains(lower, "not found") {
+	switch diagnostic, _ := shared.DiagnosticFromError(err); {
+	case err == nil:
+		return nil
+	case diagnostic.Code == shared.DiagnosticResourceNotFound:
 		code = shared.DiagnosticResourceNotFound
+	case errors.Is(err, inputerror.ErrRequired), shared.IsAmbiguousSelection(err):
+	default:
+		return err
 	}
 	return shared.WithDiagnostic(shared.NewValidationError(err), code, parameter)
 }

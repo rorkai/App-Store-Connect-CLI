@@ -146,12 +146,12 @@ func verifyReviewIAPBelongsToApp(ctx context.Context, client reviewIAPFinder, ap
 	iap, found, err := client.FindReviewIAP(ctx, appID, iapID)
 	if err != nil {
 		if ambiguous := reviewIAPAmbiguousSelectionError(err); ambiguous != nil {
-			return webcore.ReviewIAP{}, fmt.Errorf("verify in-app purchase %q under app %q: %w", iapID, appID, ambiguous)
+			return webcore.ReviewIAP{}, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("verify in-app purchase %q under app %q: %w", iapID, appID, ambiguous)), shared.DiagnosticInvalidInput, "--iap-id")
 		}
 		return webcore.ReviewIAP{}, fmt.Errorf("verify in-app purchase %q under app %q: %w", iapID, appID, err)
 	}
 	if !found {
-		return webcore.ReviewIAP{}, fmt.Errorf("in-app purchase %q was not found under app %q; refusing to attach", iapID, appID)
+		return webcore.ReviewIAP{}, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("in-app purchase %q was not found under app %q; refusing to attach", iapID, appID)), shared.DiagnosticResourceNotFound, "--iap-id")
 	}
 	if strings.TrimSpace(iap.ID) == "" {
 		return webcore.ReviewIAP{}, fmt.Errorf("in-app purchase %q under app %q is missing an iris resource id; refusing to attach", iapID, appID)
@@ -230,7 +230,7 @@ expose the public numeric ASC IAP id, so that numeric id is not resolved by this
 
 			reviewIAP, err := verifyReviewIAPBelongsToApp(requestCtx, client, trimmedAppID, trimmedIAPID)
 			if err != nil {
-				return fmt.Errorf("web review iaps attach: %w", withReviewSelectorDiagnostic(err, "--iap-id"))
+				return fmt.Errorf("web review iaps attach: %w", err)
 			}
 			resolvedV2ID, err := client.ResolveReviewIAPV2ID(requestCtx, trimmedAppID, reviewIAP.ProductID)
 			if err != nil {
