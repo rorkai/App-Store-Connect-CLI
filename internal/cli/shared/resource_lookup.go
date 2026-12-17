@@ -231,7 +231,8 @@ func ResolveIAPIDWithAppSelector(ctx context.Context, client *asc.Client, appSel
 	if err != nil {
 		return "", err
 	}
-	return ResolveIAPID(ctx, client, appID, selector)
+	id, err := ResolveIAPID(ctx, client, appID, selector)
+	return id, withScopedAppNotFound(err, appSelector)
 }
 
 // ResolveSubscriptionID resolves a subscription selector to its canonical ASC ID.
@@ -264,7 +265,22 @@ func ResolveSubscriptionIDWithAppSelector(ctx context.Context, client *asc.Clien
 	if err != nil {
 		return "", err
 	}
-	return ResolveSubscriptionID(ctx, client, appID, selector)
+	id, err := ResolveSubscriptionID(ctx, client, appID, selector)
+	return id, withScopedAppNotFound(err, appSelector)
+}
+
+// withScopedAppNotFound attributes App Store Connect's 404 for the selected
+// app to --app when the user passed it, so a later not-found recovery for the
+// resource selector does not claim it.
+func withScopedAppNotFound(err error, appSelector AppSelector) error {
+	if !asc.IsMissingResourceOfType(err, "apps") {
+		return err
+	}
+	parameter := ""
+	if appSelector.Source == AppSelectorFromFlag {
+		parameter = "--app"
+	}
+	return WithDiagnostic(err, DiagnosticResourceNotFound, parameter)
 }
 
 func resolveIAPCandidate(ctx context.Context, client iapSelectorClient, appID, selector string) (ExactSelectorCandidate, error) {

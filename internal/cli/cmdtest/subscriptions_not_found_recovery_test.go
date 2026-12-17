@@ -113,22 +113,31 @@ func TestSubscriptionAndIAPReadNotFoundNamesSelectorAndNextCommand(t *testing.T)
 }
 
 func TestSubscriptionAndIAPViewKeepAppNotFoundDiagnostic(t *testing.T) {
+	const missingAppBody = `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'apps' with id '123'"}]}`
 	for _, test := range []struct {
-		name   string
-		args   []string
-		idHint string
+		name      string
+		appEnv    string
+		args      []string
+		idHint    string
+		path      string
+		status    int
+		body      string
+		parameter string
 	}{
-		{name: "subscription", args: []string{"subscriptions", "view", "--app", "Missing App", "--id", "com.example.monthly"}, idHint: "asc subscriptions list"},
-		{name: "in-app purchase", args: []string{"iap", "view", "--app", "Missing App", "--id", "com.example.pro"}, idHint: "asc iap list"},
+		{name: "subscription", args: []string{"subscriptions", "view", "--app", "Missing App", "--id", "com.example.monthly"}, idHint: "asc subscriptions list", path: "/v1/apps", status: http.StatusOK, body: `{"data":[],"links":{}}`, parameter: "--app"},
+		{name: "in-app purchase", args: []string{"iap", "view", "--app", "Missing App", "--id", "com.example.pro"}, idHint: "asc iap list", path: "/v1/apps", status: http.StatusOK, body: `{"data":[],"links":{}}`, parameter: "--app"},
+		{name: "subscription in missing app ID", args: []string{"subscriptions", "view", "--app", "123", "--id", "com.example.monthly"}, idHint: "asc subscriptions list", path: "/v1/apps/123/subscriptionGroups", status: http.StatusNotFound, body: missingAppBody, parameter: "--app"},
+		{name: "in-app purchase in missing app ID", args: []string{"iap", "view", "--app", "123", "--id", "com.example.pro"}, idHint: "asc iap list", path: "/v1/apps/123/inAppPurchasesV2", status: http.StatusNotFound, body: missingAppBody, parameter: "--app"},
+		{name: "in-app purchase in missing default app ID", appEnv: "123", args: []string{"iap", "view", "--id", "com.example.pro"}, idHint: "asc iap list", path: "/v1/apps/123/inAppPurchasesV2", status: http.StatusNotFound, body: missingAppBody},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_APP_ID", test.appEnv)
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 			client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
-				if req.Method != http.MethodGet || req.URL.Path != "/v1/apps" {
+				if req.Method != http.MethodGet || req.URL.Path != test.path {
 					t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
 				}
-				return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+				return jsonHTTPResponse(test.status, test.body), nil
 			}))
 
 			stdout, stderr, code := runWithDeps(t, client, append([]string{"--error-format", "json"}, test.args...)...)
@@ -149,8 +158,8 @@ func TestSubscriptionAndIAPViewKeepAppNotFoundDiagnostic(t *testing.T) {
 			}
 
 			_, _, err := runRootWithDeps(t, client, test.args...)
-			if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticResourceNotFound || diagnostic.Parameter != "--app" {
-				t.Fatalf("diagnostic = %+v (ok=%v), want resource_not_found on --app", diagnostic, ok)
+			if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticResourceNotFound || diagnostic.Parameter != test.parameter {
+				t.Fatalf("diagnostic = %+v (ok=%v), want resource_not_found on %q", diagnostic, ok, test.parameter)
 			}
 		})
 	}
