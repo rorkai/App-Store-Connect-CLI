@@ -606,13 +606,15 @@ func TestSubscriptionsIntroductoryOffersImport_SkipsExactExistingOffer(t *testin
 func TestSubscriptionsIntroductoryOffersImport_AmbiguousCreateIsNeverReplayed(t *testing.T) {
 	tests := []struct {
 		name           string
+		csv            string
 		staleReadbacks bool
 		wantReads      int
 		wantReconciled int
 		wantFailed     int
 	}{
-		{name: "readback proves the create", wantReads: 2, wantReconciled: 1},
-		{name: "stale readbacks report an unknown outcome", staleReadbacks: true, wantReads: 3, wantFailed: 1},
+		{name: "readback proves the create", csv: "territory\nUSA\n", wantReads: 2, wantReconciled: 1},
+		{name: "stale readbacks report an unknown outcome", csv: "territory\nUSA\n", staleReadbacks: true, wantReads: 3, wantFailed: 1},
+		{name: "an identical later row is not created again", csv: "territory\nUSA\nUSA\n", staleReadbacks: true, wantReads: 3, wantFailed: 2},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -644,7 +646,7 @@ func TestSubscriptionsIntroductoryOffersImport_AmbiguousCreateIsNeverReplayed(t 
 				}
 			})
 
-			csvPath := writeTempIntroOffersCSV(t, "territory\nUSA\n")
+			csvPath := writeTempIntroOffersCSV(t, test.csv)
 			root := RootCommand("1.2.3")
 			root.FlagSet.SetOutput(io.Discard)
 			var runErr error
@@ -680,8 +682,10 @@ func TestSubscriptionsIntroductoryOffersImport_AmbiguousCreateIsNeverReplayed(t 
 			if postCount != 1 || readCount != test.wantReads || summary.Reconciled != test.wantReconciled || summary.Failed != test.wantFailed {
 				t.Fatalf("unexpected recovery: summary=%+v posts=%d reads=%d", summary, postCount, readCount)
 			}
-			if test.wantFailed > 0 && !strings.Contains(summary.Failures[0].Error, "could not confirm whether App Store Connect created the offer") {
-				t.Fatalf("expected an unknown-outcome failure, got %+v", summary.Failures)
+			for _, failure := range summary.Failures {
+				if !strings.Contains(failure.Error, "could not confirm whether App Store Connect created the offer") {
+					t.Fatalf("expected an unknown-outcome failure, got %+v", summary.Failures)
+				}
 			}
 		})
 	}
