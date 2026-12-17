@@ -14,7 +14,7 @@ import (
 func TestUsageErrorPreservesValidationMessage(t *testing.T) {
 	var usageErr error
 	_, stderr := captureOutput(t, func() {
-		usageErr = UsageError("--limit must be positive")
+		usageErr = InvalidUsageError("--limit must be positive")
 	})
 
 	if usageErr.Error() != "--limit must be positive" {
@@ -158,33 +158,29 @@ func TestDepsInvalidInputErrorReportsWithoutUsagePage(t *testing.T) {
 	if got := ClassifyUsageError(err); got != UsageErrorInvalidValue {
 		t.Fatalf("ClassifyUsageError() = %q, want %q", got, UsageErrorInvalidValue)
 	}
-	if got := ClassifyUsageError(d.InvalidInputError("auth login: --key-json field \"key_id\" is required")); got != UsageErrorMissingRequired {
-		t.Fatalf("ClassifyUsageError() = %q, want %q, as UsageError classifies it", got, UsageErrorMissingRequired)
-	}
 }
 
-func TestNewReportedUsageErrorNormalizesUnknownKind(t *testing.T) {
-	err := NewReportedUsageError(UsageErrorKind("unknown"), "--app is required")
-	if got := ClassifyUsageError(err); got != UsageErrorMissingRequired {
-		t.Fatalf("ClassifyUsageError() = %q, want %q", got, UsageErrorMissingRequired)
-	}
-}
-
-func TestUsageErrorClassifiesRefusedValuesAndCombinations(t *testing.T) {
-	tests := []struct {
-		message string
-		want    UsageErrorKind
+// TestUsageErrorKindComesFromTheCreator fails if a usage error's kind is read
+// from its message again: each creator states its kind, whatever the text says.
+func TestUsageErrorKindComesFromTheCreator(t *testing.T) {
+	d := &Deps{IO: &IO{ErrOut: io.Discard}}
+	messages := []string{"--app is required", "--limit must be positive", "unexpected argument"}
+	for _, tt := range []struct {
+		name   string
+		create func(string) error
+		want   UsageErrorKind
 	}{
-		{"--build-id cannot be combined with --app, --latest, or --build-number", UsageErrorInvalidValue},
-		{"--version 1_0 is not supported for --type SALES --subtype SUMMARY --frequency DAILY", UsageErrorInvalidValue},
-		{"--branch must not be empty", UsageErrorInvalidValue},
-		{"--tag and --branch are mutually exclusive", UsageErrorInvalidValue},
-		{"--overwrite requires --path", UsageErrorOther},
-	}
-	for _, test := range tests {
-		err := usageErrorTo(io.Discard, test.message)
-		if got := ClassifyUsageError(err); got != test.want {
-			t.Errorf("ClassifyUsageError(%q) = %q, want %q", test.message, got, test.want)
+		{name: "UsageError", create: d.UsageError, want: UsageErrorOther},
+		{name: "InvalidUsageError", create: d.InvalidUsageError, want: UsageErrorInvalidValue},
+		{name: "MissingUsageError", create: d.MissingUsageError, want: UsageErrorMissingRequired},
+		{name: "InvalidInputError", create: d.InvalidInputError, want: UsageErrorInvalidValue},
+		{name: "UsageErr of a plain error", create: func(message string) error { return d.UsageErr(errors.New(message)) }, want: UsageErrorOther},
+		{name: "NewReportedUsageError without a kind", create: func(message string) error { return NewReportedUsageError("", message) }, want: UsageErrorOther},
+	} {
+		for _, message := range messages {
+			if got := ClassifyUsageError(tt.create(message)); got != tt.want {
+				t.Errorf("%s(%q) kind = %q, want %q", tt.name, message, got, tt.want)
+			}
 		}
 	}
 }
