@@ -83,11 +83,11 @@ Examples:
 
 			trimmedVersion := strings.TrimSpace(*version)
 			if trimmedVersion == "" {
-				return d.RequiredFlag("--version")
+				return d.RequiredFlagError("--version", "--version is required")
 			}
 			trimmedBuildID := strings.TrimSpace(*buildID)
 			if trimmedBuildID == "" {
-				return d.RequiredFlag("--build-id")
+				return d.RequiredFlagError("--build-id", "--build-id is required")
 			}
 
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)

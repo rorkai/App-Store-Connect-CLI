@@ -75,7 +75,7 @@ Examples:
 			wantBundleID := strings.TrimSpace(*expectedBundleID)
 			wantName := strings.TrimSpace(*expectedName)
 			if selector == "" {
-				return d.RequiredFlag("--app")
+				return d.RequiredFlagError("--app", "--app is required")
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err

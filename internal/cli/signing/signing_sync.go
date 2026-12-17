@@ -259,13 +259,13 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 					return d.UsageError(readErr.Error())
 				}
 			} else if bundle == "" {
-				return d.RequiredFlag("--bundle-id")
+				return d.RequiredFlagError("--bundle-id", "--bundle-id is required")
 			} else {
 				targetBundles = []string{bundle}
 			}
 			profType := strings.ToUpper(strings.TrimSpace(*profileType))
 			if profType == "" {
-				return d.RequiredFlag("--profile-type")
+				return d.RequiredFlagError("--profile-type", "--profile-type is required")
 			}
 			repo := strings.TrimSpace(*repoURL)
 			storageSelection, err := parseSigningSyncStorage(d, fs, storageFlags, repo, *branch)

@@ -113,7 +113,7 @@ Examples:
 					return err
 				}
 				if !risking.IsSet() {
-					return d.RequiredFlag("--refund-risking-preference")
+					return d.RequiredFlagError("--refund-risking-preference", "--refund-risking-preference is required")
 				}
 				request.RefundRiskingPreference = risking.Value()
 				if shared.FlagProvided(fs, "revoke-seat-quantity") {
@@ -173,7 +173,7 @@ Examples:
 					return err
 				}
 				if !revoke.IsSet() {
-					return d.RequiredFlag("--revoke")
+					return d.RequiredFlagError("--revoke", "--revoke is required")
 				}
 				request.RefundItem.Revoke = revoke.Value()
 				if risking.IsSet() {

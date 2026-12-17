@@ -104,13 +104,13 @@ Examples:
 				return d.UsageError(err.Error())
 			}
 			if len(regionValues) != 1 {
-				return d.RequiredFlag("--region")
+				return d.RequiredFlagError("--region", "--region is required")
 			}
 			resolvedRegion := regionValues[0]
 
 			pathValue := strings.TrimSpace(*inputPath)
 			if pathValue == "" {
-				return d.RequiredFlag("--input")
+				return d.RequiredFlagError("--input", "--input is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

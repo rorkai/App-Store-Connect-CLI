@@ -617,7 +617,7 @@ func newWebReviewSubscriptionsAttachCommand(d *shared.Deps) *ffcli.Command {
 			case trimmedAppID == "":
 				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			case trimmedSubscriptionID == "":
-				return d.RequiredFlag("--subscription-id")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}
@@ -725,7 +725,7 @@ func newWebReviewSubscriptionsAttachGroupCommand(d *shared.Deps) *ffcli.Command 
 			case trimmedAppID == "":
 				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			case trimmedGroupID == "":
-				return d.RequiredFlag("--group-id")
+				return d.RequiredFlagError("--group-id", "--group-id is required")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}
@@ -860,7 +860,7 @@ func newWebReviewSubscriptionsRemoveCommand(d *shared.Deps) *ffcli.Command {
 			case trimmedAppID == "":
 				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			case trimmedSubscriptionID == "":
-				return d.RequiredFlag("--subscription-id")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}
@@ -946,7 +946,7 @@ func newWebReviewSubscriptionsRemoveGroupCommand(d *shared.Deps) *ffcli.Command 
 			case trimmedAppID == "":
 				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			case trimmedGroupID == "":
-				return d.RequiredFlag("--group-id")
+				return d.RequiredFlagError("--group-id", "--group-id is required")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}

@@ -209,7 +209,7 @@ Examples:
 			}
 			resolvedCategoryID := strings.TrimSpace(*categoryID)
 			if resolvedCategoryID == "" {
-				return d.RequiredFlag("--category")
+				return d.RequiredFlagError("--category", "--category is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

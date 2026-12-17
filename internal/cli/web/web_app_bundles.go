@@ -141,7 +141,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			bundleID := strings.TrimSpace(*id)
 			if bundleID == "" {
-				return d.RequiredFlag("--id")
+				return d.RequiredFlagError("--id", "--id is required")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 				return d.UsageError(err.Error())
@@ -196,10 +196,10 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if strings.TrimSpace(*name) == "" {
-				return d.RequiredFlag("--name")
+				return d.RequiredFlagError("--name", "--name is required")
 			}
 			if strings.TrimSpace(*sku) == "" {
-				return d.RequiredFlag("--sku")
+				return d.RequiredFlagError("--sku", "--sku is required")
 			}
 			appIDs, err := parseAppBundleAppIDs(*apps)
 			if err != nil {
@@ -324,7 +324,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			bundleID := strings.TrimSpace(*id)
 			if bundleID == "" {
-				return d.RequiredFlag("--id")
+				return d.RequiredFlagError("--id", "--id is required")
 			}
 			appIDs, err := parseAppBundleAppIDs(*apps)
 			if err != nil {
@@ -370,7 +370,7 @@ func webAppBundleReviewCommand(d *shared.Deps, name, shortHelp, longHelp string,
 		Exec: func(ctx context.Context, args []string) error {
 			bundleID := strings.TrimSpace(*id)
 			if bundleID == "" {
-				return d.RequiredFlag("--id")
+				return d.RequiredFlagError("--id", "--id is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

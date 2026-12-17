@@ -76,7 +76,7 @@ Examples:
 				return err
 			}
 			if strings.TrimSpace(*ipaPath) == "" {
-				return d.RequiredFlag("--ipa")
+				return d.RequiredFlagError("--ipa", "--ipa is required")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 				return d.UsageError(err.Error())
@@ -134,7 +134,7 @@ Examples:
 				return err
 			}
 			if strings.TrimSpace(*ipaPath) == "" {
-				return d.RequiredFlag("--ipa")
+				return d.RequiredFlagError("--ipa", "--ipa is required")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 				return d.UsageError(err.Error())

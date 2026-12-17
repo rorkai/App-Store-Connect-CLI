@@ -82,7 +82,7 @@ Examples:
 				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			if strings.TrimSpace(*version) == "" {
-				return d.RequiredFlag("--version")
+				return d.RequiredFlagError("--version", "--version is required")
 			}
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {

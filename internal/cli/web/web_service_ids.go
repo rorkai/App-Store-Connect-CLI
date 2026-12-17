@@ -150,7 +150,7 @@ Example:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedID := strings.TrimSpace(*serviceID)
 			if resolvedID == "" {
-				return d.RequiredFlag("--service-id")
+				return d.RequiredFlagError("--service-id", "--service-id is required")
 			}
 			if err := validateDeveloperPortalFlagsWith(d, portalFlags); err != nil {
 				return err
@@ -219,10 +219,10 @@ Example:
 			resolvedIdentifier := strings.TrimSpace(*identifier)
 			resolvedName := strings.TrimSpace(*name)
 			if resolvedIdentifier == "" {
-				return d.RequiredFlag("--identifier")
+				return d.RequiredFlagError("--identifier", "--identifier is required")
 			}
 			if resolvedName == "" {
-				return d.RequiredFlag("--name")
+				return d.RequiredFlagError("--name", "--name is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -296,10 +296,10 @@ Example:
 			resolvedID := strings.TrimSpace(*serviceID)
 			resolvedName := strings.TrimSpace(*name)
 			if resolvedID == "" {
-				return d.RequiredFlag("--service-id")
+				return d.RequiredFlagError("--service-id", "--service-id is required")
 			}
 			if resolvedName == "" {
-				return d.RequiredFlag("--name")
+				return d.RequiredFlagError("--name", "--name is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -371,7 +371,7 @@ Example:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedID := strings.TrimSpace(*serviceID)
 			if resolvedID == "" {
-				return d.RequiredFlag("--service-id")
+				return d.RequiredFlagError("--service-id", "--service-id is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

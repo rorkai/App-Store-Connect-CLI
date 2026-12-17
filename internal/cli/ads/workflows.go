@@ -56,7 +56,7 @@ func platformCampaignStatusWorkflowCommand(d *shared.Deps, name, status, shortHe
 func executePlatformCampaignStatusWorkflow(ctx context.Context, d *shared.Deps, commandName, status string, flags platformCampaignStatusWorkflowFlags) error {
 	campaignID := value(flags.campaign)
 	if campaignID == "" {
-		return d.RequiredFlag("--campaign")
+		return d.RequiredFlagError("--campaign", "--campaign is required")
 	}
 	if status != "PAUSED" {
 		if err := d.RequireConfirm(flags.confirm != nil && *flags.confirm); err != nil {

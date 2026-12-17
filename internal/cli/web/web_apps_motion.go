@@ -199,7 +199,7 @@ func validateWebAppsMotionInput(d *shared.Deps, output shared.OutputFlags, versi
 	}
 	version := strings.TrimSpace(versionID)
 	if version == "" {
-		return "", d.RequiredFlag("--version-id")
+		return "", d.RequiredFlagError("--version-id", "--version-id is required")
 	}
 	return version, nil
 }

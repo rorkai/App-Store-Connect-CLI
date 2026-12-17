@@ -99,11 +99,11 @@ Examples:
 
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" {
-				return d.RequiredFlag("--subscription-id")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 			monthlyPrice := strings.TrimSpace(*price)
 			if monthlyPrice == "" {
-				return d.RequiredFlag("--price")
+				return d.RequiredFlagError("--price", "--price is required")
 			}
 			if err := shared.ValidateFinitePriceFlag("--price", monthlyPrice); err != nil {
 				return d.UsageError(err.Error())
@@ -121,7 +121,7 @@ Examples:
 				return d.UsageError(err.Error())
 			}
 			if len(territoryIDs) == 0 {
-				return d.RequiredFlag("--territories")
+				return d.RequiredFlagError("--territories", "--territories is required")
 			}
 			territoryIDs, excluded := filterMonthlyCommitmentTerritories(territoryIDs)
 			printMonthlyCommitmentTerritoryWarning(d, excluded)
@@ -260,14 +260,14 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" {
-				return d.RequiredFlag("--subscription-id")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
 				return d.UsageError(err.Error())
 			}
 			if len(territoryIDs) == 0 {
-				return d.RequiredFlag("--territories")
+				return d.RequiredFlagError("--territories", "--territories is required")
 			}
 			territoryIDs, excluded := filterMonthlyCommitmentTerritories(territoryIDs)
 			printMonthlyCommitmentTerritoryWarning(d, excluded)
@@ -341,7 +341,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" {
-				return d.RequiredFlag("--subscription-id")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 			var planTypeFilter asc.SubscriptionPlanType
 			planTypeProvided := shared.FlagProvided(fs, "plan-type")

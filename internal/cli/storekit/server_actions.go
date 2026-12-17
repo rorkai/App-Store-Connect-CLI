@@ -131,7 +131,7 @@ Examples:
 					return d.UsageError("--customer-consented must be explicitly true")
 				}
 				if !sample.IsSet() {
-					return d.RequiredFlag("--sample-content-provided")
+					return d.RequiredFlagError("--sample-content-provided", "--sample-content-provided is required")
 				}
 				request = storekitapi.ConsumptionRequest{CustomerConsented: true, SampleContentProvided: sample.Value(), DeliveryStatus: storekitapi.DeliveryStatus(strings.ToUpper(strings.TrimSpace(*delivery))), RefundPreference: storekitapi.RefundPreference(strings.ToUpper(strings.TrimSpace(*refund)))}
 				deliveryValues := []string{"DELIVERED", "UNDELIVERED_QUALITY_ISSUE", "UNDELIVERED_WRONG_ITEM", "UNDELIVERED_SERVER_OUTAGE", "UNDELIVERED_OTHER"}
@@ -209,7 +209,7 @@ func (f extensionFlags) request(d *shared.Deps, fs *flag.FlagSet, bulk bool) (st
 		return request, d.UsageError("--days must be between 1 and 90")
 	}
 	if !shared.FlagProvided(fs, "reason") {
-		return request, d.RequiredFlag("--reason")
+		return request, d.RequiredFlagError("--reason", "--reason is required")
 	}
 	if *f.reason < 0 || *f.reason > 3 {
 		return request, d.UsageError("--reason must be between 0 and 3")

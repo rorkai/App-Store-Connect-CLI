@@ -321,10 +321,10 @@ Examples:
 				return d.UsageError("--app is required when creating a new group")
 			}
 			if opts.ReferenceName == "" {
-				return d.RequiredFlag("--reference-name")
+				return d.RequiredFlagError("--reference-name", "--reference-name is required")
 			}
 			if opts.ProductID == "" {
-				return d.RequiredFlag("--product-id")
+				return d.RequiredFlagError("--product-id", "--product-id is required")
 			}
 			if err := validateSubscriptionReviewFlags(d, fs, opts.ReviewNote, opts.GroupLevel); err != nil {
 				return err

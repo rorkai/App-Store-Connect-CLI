@@ -59,7 +59,7 @@ Examples:
 				return err
 			}
 			if strings.TrimSpace(keywords.String()) == "" {
-				return d.RequiredFlag("--keywords")
+				return d.RequiredFlagError("--keywords", "--keywords is required")
 			}
 			normalizedKeywords, err := normalizeKeywordList(d, keywords.String())
 			if err != nil {

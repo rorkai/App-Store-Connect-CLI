@@ -1924,7 +1924,7 @@ Examples:
 			}
 			resolvedFilePath := *filePath
 			if resolvedFilePath == "" {
-				return d.RequiredFlag("--file")
+				return d.RequiredFlagError("--file", "--file is required")
 			}
 
 			declaration, err := parsePrivacyDeclarationFile(d, resolvedFilePath)
@@ -2026,7 +2026,7 @@ Examples:
 			}
 			resolvedFilePath := *filePath
 			if resolvedFilePath == "" {
-				return d.RequiredFlag("--file")
+				return d.RequiredFlagError("--file", "--file is required")
 			}
 			if *allowDeletes && !*confirm {
 				return d.UsageError("--confirm is required when --allow-deletes is set")

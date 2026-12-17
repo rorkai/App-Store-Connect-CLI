@@ -153,7 +153,7 @@ No product or group is deleted.`,
 				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			if strings.TrimSpace(*file) == "" {
-				return d.RequiredFlag("--file")
+				return d.RequiredFlagError("--file", "--file is required")
 			}
 			useSavedPlan := false
 			fs.Visit(func(f *flag.Flag) {

@@ -1071,7 +1071,7 @@ Examples:
 			}
 			trimmedThreadID := strings.TrimSpace(*threadID)
 			if trimmedThreadID == "" {
-				return d.RequiredFlag("--thread-id")
+				return d.RequiredFlagError("--thread-id", "--thread-id is required")
 			}
 			trimmedAppID := strings.TrimSpace(*appID)
 			if shared.FlagProvided(fs, "app") && trimmedAppID == "" {

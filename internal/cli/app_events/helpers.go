@@ -291,7 +291,7 @@ func resolveAppEventLocalizationID(ctx context.Context, d *shared.Deps, client *
 	}
 	eventID = strings.TrimSpace(eventID)
 	if eventID == "" {
-		return "", d.RequiredFlag("--event-id")
+		return "", d.RequiredFlagError("--event-id", "--event-id is required")
 	}
 	locale = strings.TrimSpace(locale)
 	if locale == "" {

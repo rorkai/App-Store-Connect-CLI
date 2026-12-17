@@ -184,7 +184,7 @@ Examples:
 			}
 			keyIDValue := strings.TrimSpace(*keyID)
 			if keyIDValue == "" {
-				return d.RequiredFlag("--key-id")
+				return d.RequiredFlagError("--key-id", "--key-id is required")
 			}
 
 			details, err := runWebSessionRequestWith(ctx, d, authFlags, "Loading App Store Connect API key", "web api-keys view", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.APIKey, error) {
@@ -250,7 +250,7 @@ Examples:
 
 			resolvedKeyID := strings.TrimSpace(*keyID)
 			if resolvedKeyID == "" {
-				return d.RequiredFlag("--key-id")
+				return d.RequiredFlagError("--key-id", "--key-id is required")
 			}
 			resolvedKind, err := normalizeWebAPIKeyKind(*kind)
 			if err != nil {
@@ -457,7 +457,7 @@ Examples:
 
 			nameValue := strings.TrimSpace(*name)
 			if nameValue == "" {
-				return d.RequiredFlag("--name")
+				return d.RequiredFlagError("--name", "--name is required")
 			}
 			roleValue, err := normalizeWebAPIKeyRole(d, *role)
 			if err != nil {
@@ -465,7 +465,7 @@ Examples:
 			}
 			outputDirValue := strings.TrimSpace(*outputDir)
 			if outputDirValue == "" {
-				return d.RequiredFlag("--output-dir")
+				return d.RequiredFlagError("--output-dir", "--output-dir is required")
 			}
 			outputRoot, err := rootfs.New(d.OSPath(outputDirValue))
 			if err != nil {

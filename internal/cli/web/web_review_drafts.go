@@ -266,7 +266,7 @@ func validateWebReviewDraftIDs(d *shared.Deps, appID, threadID string) (string, 
 	}
 	thread := strings.TrimSpace(threadID)
 	if thread == "" {
-		return "", "", d.RequiredFlag("--thread-id")
+		return "", "", d.RequiredFlagError("--thread-id", "--thread-id is required")
 	}
 	return app, thread, nil
 }

@@ -168,7 +168,7 @@ func parseSigningSyncStorage(d *shared.Deps, fs *flag.FlagSet, flags *signingSyn
 			}
 		}
 		if selection.repoURL == "" {
-			return signingSyncStorageSelection{}, d.RequiredFlag("--repo")
+			return signingSyncStorageSelection{}, d.RequiredFlagError("--repo", "--repo is required")
 		}
 	case signingSyncStorageGitLab:
 		if err := rejectGitOnlySigningSyncFlags(d, provided, kind); err != nil {

@@ -75,7 +75,7 @@ Example:
 		Exec: func(ctx context.Context, args []string) error {
 			id := strings.TrimSpace(*configID)
 			if id == "" {
-				return d.RequiredFlag("--contract-config-id")
+				return d.RequiredFlagError("--contract-config-id", "--contract-config-id is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

@@ -315,10 +315,10 @@ Examples:
 			opts.Type = normalizedType
 
 			if opts.ReferenceName == "" {
-				return d.RequiredFlag("--reference-name")
+				return d.RequiredFlagError("--reference-name", "--reference-name is required")
 			}
 			if opts.ProductID == "" {
-				return d.RequiredFlag("--product-id")
+				return d.RequiredFlagError("--product-id", "--product-id is required")
 			}
 			if shared.FlagProvided(fs, "review-note") && opts.ReviewNote == "" {
 				return d.UsageError("--review-note cannot be empty")

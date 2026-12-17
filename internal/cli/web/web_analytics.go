@@ -225,7 +225,7 @@ Examples:
 			}
 			measureList := shared.SplitCSV(*measures)
 			if len(measureList) == 0 {
-				return d.RequiredFlag("--measures")
+				return d.RequiredFlagError("--measures", "--measures is required")
 			}
 			resolvedFrequency, err := resolveAnalyticsFrequency(d, *frequency)
 			if err != nil {
@@ -359,11 +359,11 @@ func newWebAnalyticsCohortsCommand(d *shared.Deps) *ffcli.Command {
 			}
 			measureList := shared.SplitCSV(*measures)
 			if len(measureList) == 0 {
-				return d.RequiredFlag("--measures")
+				return d.RequiredFlagError("--measures", "--measures is required")
 			}
 			periodList := shared.SplitCSV(*periods)
 			if len(periodList) == 0 {
-				return d.RequiredFlag("--periods")
+				return d.RequiredFlagError("--periods", "--periods is required")
 			}
 			resolvedFrequency, err := resolveAnalyticsFrequency(d, *frequency)
 			if err != nil {

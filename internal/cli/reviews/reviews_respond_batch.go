@@ -177,7 +177,7 @@ Examples:
 				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			if *filePath == "" {
-				return d.RequiredFlag("--file")
+				return d.RequiredFlagError("--file", "--file is required")
 			}
 
 			normalizedResponseState, err := normalizeReviewResponseState(*responseState)

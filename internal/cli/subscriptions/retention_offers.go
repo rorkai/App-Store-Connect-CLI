@@ -112,7 +112,7 @@ Examples:
 
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" && strings.TrimSpace(*next) == "" {
-				return d.RequiredFlag("--subscription-id")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 
 			opts, err := read.options(d, fs, command, *next)
@@ -258,7 +258,7 @@ Examples:
 			}
 			offerID := strings.TrimSpace(*id)
 			if offerID == "" {
-				return d.RequiredFlag("--id")
+				return d.RequiredFlagError("--id", "--id is required")
 			}
 
 			client, err := d.Client()
@@ -350,7 +350,7 @@ Examples:
 			}
 			pricePointIDs := shared.SplitUniqueCSV(prices.String())
 			if len(pricePointIDs) == 0 {
-				return d.RequiredFlag("--price")
+				return d.RequiredFlagError("--price", "--price is required")
 			}
 
 			client, err := d.Client()
@@ -436,7 +436,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			offerID := strings.TrimSpace(*id)
 			if offerID == "" {
-				return d.RequiredFlag("--id")
+				return d.RequiredFlagError("--id", "--id is required")
 			}
 			if !paidMonths.set && !waitMonths.set {
 				return d.UpdateFlagRequired(fs, &paidMonths, &waitMonths)
@@ -577,7 +577,7 @@ Examples:
 
 			offerID := strings.TrimSpace(*id)
 			if offerID == "" && strings.TrimSpace(*next) == "" {
-				return d.RequiredFlag("--id")
+				return d.RequiredFlagError("--id", "--id is required")
 			}
 
 			fieldsValue, err := normalizeSelectionFlag(d, fs, *fields, "--fields", []string{"territory", "subscriptionPricePoint"})
@@ -677,11 +677,11 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" {
-				return d.RequiredFlag("--subscription-id")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 			ids := shared.SplitUniqueCSV(offerIDs.String())
 			if len(ids) == 0 {
-				return d.RequiredFlag("--retention-offer-id")
+				return d.RequiredFlagError("--retention-offer-id", "--retention-offer-id is required")
 			}
 			if confirm != nil {
 				if err := d.RequireConfirm(*confirm); err != nil {

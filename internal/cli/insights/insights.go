@@ -94,7 +94,7 @@ Examples:
 
 			sourceName := strings.ToLower(strings.TrimSpace(*source))
 			if sourceName == "" {
-				return d.RequiredFlag("--source")
+				return d.RequiredFlagError("--source", "--source is required")
 			}
 			if !isAllowedSource(sourceName) {
 				return d.UsageErrorf("--source must be one of: %s, %s", sourceAnalytics, sourceSales)

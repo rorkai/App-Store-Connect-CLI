@@ -59,7 +59,7 @@ func validateReviewIAPAttachInputs(d *shared.Deps, appID, iapID string, confirm 
 	case shared.SelectorNeedsLookup(appID):
 		return d.UsageError("--app must be a numeric App Store Connect app ID")
 	case strings.TrimSpace(iapID) == "":
-		return d.RequiredFlag("--iap-id")
+		return d.RequiredFlagError("--iap-id", "--iap-id is required")
 	case !confirm:
 		return d.RequireConfirm(confirm)
 	default:

@@ -81,7 +81,7 @@ Examples:
 				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			if strings.TrimSpace(*territory) == "" {
-				return d.RequiredFlag("--territory")
+				return d.RequiredFlagError("--territory", "--territory is required")
 			}
 			if !availableInNewTerritories.IsSet() {
 				return d.RequiredFlagError("--available-in-new-territories", "--available-in-new-territories is required (true or false)")

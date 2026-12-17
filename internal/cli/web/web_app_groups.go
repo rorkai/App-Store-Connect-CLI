@@ -148,10 +148,10 @@ Example:
 			resolvedName := strings.TrimSpace(*name)
 			resolvedIdentifier := strings.TrimSpace(*identifier)
 			if resolvedName == "" {
-				return d.RequiredFlag("--name")
+				return d.RequiredFlagError("--name", "--name is required")
 			}
 			if resolvedIdentifier == "" {
-				return d.RequiredFlag("--identifier")
+				return d.RequiredFlagError("--identifier", "--identifier is required")
 			}
 			if err := webcore.ValidateDeveloperAppGroupIdentifier(resolvedIdentifier); err != nil {
 				return d.UsageError("--" + err.Error())
@@ -222,9 +222,9 @@ Example:
 			resolvedBundleID := strings.TrimSpace(*bundleID)
 			switch {
 			case resolvedGroupID == "":
-				return d.RequiredFlag("--group")
+				return d.RequiredFlagError("--group", "--group is required")
 			case resolvedBundleID == "":
-				return d.RequiredFlag("--bundle-id")
+				return d.RequiredFlagError("--bundle-id", "--bundle-id is required")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}
@@ -289,9 +289,9 @@ Example:
 			resolvedBundleID := strings.TrimSpace(*bundleID)
 			switch {
 			case resolvedGroupID == "":
-				return d.RequiredFlag("--group-id")
+				return d.RequiredFlagError("--group-id", "--group-id is required")
 			case resolvedBundleID == "":
-				return d.RequiredFlag("--bundle-id")
+				return d.RequiredFlagError("--bundle-id", "--bundle-id is required")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}
@@ -352,7 +352,7 @@ Example:
 			resolvedBundleID := strings.TrimSpace(*bundleID)
 			switch {
 			case resolvedBundleID == "":
-				return d.RequiredFlag("--bundle-id")
+				return d.RequiredFlagError("--bundle-id", "--bundle-id is required")
 			case len(groupIDs) == 0:
 				return d.UsageError("at least one --group is required")
 			case !*confirm:
@@ -412,7 +412,7 @@ Example:
 			resolvedGroupID := strings.TrimSpace(*groupID)
 			switch {
 			case resolvedGroupID == "":
-				return d.RequiredFlag("--group-id")
+				return d.RequiredFlagError("--group-id", "--group-id is required")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}

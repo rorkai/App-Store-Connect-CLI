@@ -171,7 +171,7 @@ func executeMetadataKeywordsImportWithState(d *shared.Deps, opts metadataKeyword
 	}
 	inputValue := strings.TrimSpace(opts.Input)
 	if inputValue == "" {
-		return keywordImportPayload{}, d.RequiredFlag("--input")
+		return keywordImportPayload{}, d.RequiredFlagError("--input", "--input is required")
 	}
 	formatValue, err := resolveMetadataKeywordImportFormat(inputValue, opts.Format)
 	if err != nil {
