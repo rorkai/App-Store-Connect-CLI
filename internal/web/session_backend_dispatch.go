@@ -174,18 +174,27 @@ func readSessionFromFileWithKeychainFallbackOrigin(key string, fallbackKeychain 
 
 	sess, ok, keychainErr := readSessionFromKeychain(key)
 	if keychainErr != nil {
-		// A malformed store holds no resumable session, like a malformed file entry.
-		if err != nil || isKeyringUnavailable(keychainErr) || errors.Is(keychainErr, errMalformedSessionStore) {
+		if err != nil {
 			return persistedSession{}, sessionEntryOriginNone, false, err
 		}
-		// Sessions are saved in the keychain by default, so an unreadable
-		// keychain may hold this account's session.
-		return persistedSession{}, sessionEntryOriginNone, false, &sessionKeychainReadError{err: auth.WrapKeychainAccessError(keychainErr, "asc web auth login", "")}
+		return persistedSession{}, sessionEntryOriginNone, false, keychainFallbackReadError(keychainErr)
 	}
 	if err != nil && !ok {
 		return persistedSession{}, sessionEntryOriginNone, false, err
 	}
 	return sess, sessionEntryOriginWhenFound(sessionEntryOriginKeychain, ok), ok, nil
+}
+
+// keychainFallbackReadError reports a keychain read that failed after the
+// file cache missed. A platform without a keychain and a malformed store hold
+// no resumable session, like a malformed file entry. Any other failure is
+// returned: sessions are saved in the keychain by default, so an unreadable
+// keychain may hold the session.
+func keychainFallbackReadError(err error) error {
+	if isKeyringUnavailable(err) || errors.Is(err, errMalformedSessionStore) {
+		return nil
+	}
+	return &sessionKeychainReadError{err: auth.WrapKeychainAccessError(err, "asc web auth login", "")}
 }
 
 // sessionKeychainReadError is a keychain read that failed while looking up an
@@ -308,7 +317,7 @@ func readLastSessionBySelection(selection backendSelection) (persistedSession, s
 		}
 		sess, key, ok, err := readLastSessionFromKeychainWithKey()
 		if err != nil {
-			return persistedSession{}, sessionEntryOriginNone, "", false, nil
+			return persistedSession{}, sessionEntryOriginNone, "", false, keychainFallbackReadError(err)
 		}
 		return sess, sessionEntryOriginWhenFound(sessionEntryOriginKeychain, ok), key, ok, nil
 	default:
