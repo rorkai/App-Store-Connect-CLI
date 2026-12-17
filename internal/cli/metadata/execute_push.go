@@ -93,6 +93,9 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 		return PushPlanResult{}, nil, d.UsageErr(err)
 	}
 
+	if err := requireMetadataDir(d, dirValue, dirFlag, includes); err != nil {
+		return PushPlanResult{}, nil, fmt.Errorf("%s: %w", errorPrefix, err)
+	}
 	clip, previews, cleanup, err := loadStoreAssetInputs(ctx, dirValue, includes)
 	if err != nil {
 		return PushPlanResult{}, nil, fmt.Errorf("%s: %w", errorPrefix, err)
@@ -102,9 +105,6 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 		return PushPlanResult{}, nil, err
 	}
 	settingScopes := selectedMetadataSettingScopes(includes)
-	if err := requireMetadataSettingsDir(d, dirValue, dirFlag, settingScopes); err != nil {
-		return PushPlanResult{}, nil, fmt.Errorf("%s: %w", errorPrefix, err)
-	}
 	localSettings := make([]map[string]string, len(settingScopes))
 	for i, scope := range settingScopes {
 		localSettings[i], err = readMetadataSettingFile(d, dirValue, scope, "--include", "--include "+scope.name+" requires")
