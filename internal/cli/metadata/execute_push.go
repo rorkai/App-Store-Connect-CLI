@@ -121,7 +121,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	}
 
 	if err := validateDefaultClearFields(localBundle, versionValue); err != nil {
-		return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, err.Error(), metadataDefaultClearHint)
+		return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, err, metadataDefaultClearHint)
 	}
 
 	localizationsSelected := localBundle.appInfoManaged || localBundle.versionManaged
@@ -228,12 +228,12 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 		}
 	}
 	if err := validateVersionClearOnlyLocales(localVersion, remoteVersion); err != nil {
-		return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, err.Error(), metadataVersionClearOnlyHint)
+		return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, err, metadataVersionClearOnlyHint)
 	}
 	lateAppInfoIDs := map[string]string(nil)
 	if err := validateMetadataCreatePrerequisites(localAppInfo, remoteAppInfo); err != nil {
 		if opts.DryRun || ifExistsMode == shared.IfExistsFail {
-			return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, err.Error(), metadataCreateNameHint)
+			return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, err, metadataCreateNameHint)
 		}
 		var missingLocale string
 		lateAppInfoIDs, missingLocale, err = findLateExistingAppInfoLocalizations(ctx, d, client, appInfoIDValue, localAppInfo, remoteAppInfo)
@@ -241,7 +241,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 			return PushPlanResult{}, nil, fmt.Errorf("%s: %w", errorPrefix, err)
 		}
 		if missingLocale != "" {
-			return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, fmt.Sprintf("app-info localization %q requires name when creating a new locale", missingLocale), metadataCreateNameHint)
+			return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, fmt.Errorf("app-info localization %q requires name when creating a new locale", missingLocale), metadataCreateNameHint)
 		}
 	}
 	warningMode := shared.SubmitReadinessCreateModePlanned

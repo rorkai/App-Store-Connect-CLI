@@ -85,7 +85,7 @@ Examples:
 			}
 			if rawPlatformRequestRequiresPrePayloadConfirmation(methodValue, pathOnly) && !*confirm {
 				if message := rawPlatformRequestConfirmMessage(methodValue, pathOnly, nil); message != "" {
-					return d.UsageError(message)
+					return d.MissingUsageError(message)
 				}
 			}
 			var payload json.RawMessage
@@ -96,7 +96,7 @@ Examples:
 				}
 			}
 			if message := rawPlatformRequestConfirmMessage(methodValue, pathOnly, payload); message != "" && !*confirm {
-				return d.UsageError(message)
+				return d.MissingUsageError(message)
 			}
 			client, effectiveAdAccountID, err := resolvePlatformClientAndAdAccountID(ctx, d, common, contextKind)
 			if err != nil {

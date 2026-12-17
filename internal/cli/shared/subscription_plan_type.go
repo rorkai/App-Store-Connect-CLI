@@ -44,7 +44,7 @@ func bindTargetSubscriptionPlanTypeFlagTo(stderr io.Writer, fs *flag.FlagSet) fu
 		}
 		planType, err := NormalizeSubscriptionPlanType(*value, "--"+targetSubscriptionPlanTypeFlagName)
 		if err != nil {
-			return "", usageErrorTo(stderr, err.Error())
+			return "", invalidUsageErrorTo(stderr, err.Error())
 		}
 		return planType, nil
 	}

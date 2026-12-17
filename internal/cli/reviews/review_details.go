@@ -38,7 +38,7 @@ func reviewDetailsReadContext(ctx context.Context, appSelector shared.AppSelecto
 }
 
 func reviewDetailSelectorConflict(d *shared.Deps, message, parameter string) error {
-	err := shared.WithDiagnostic(d.UsageError(message), shared.DiagnosticConflictingInput, parameter)
+	err := shared.WithDiagnostic(d.InvalidUsageError(message), shared.DiagnosticConflictingInput, parameter)
 	return shared.WithJSONRecoveryHint(err, reviewDetailSelectorRule+" To select a version, pass --version-id with optional --app.")
 }
 

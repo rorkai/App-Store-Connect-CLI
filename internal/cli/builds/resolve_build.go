@@ -29,7 +29,7 @@ const buildNumberRequiresPlatformMessage = "--platform is required with --build-
 
 func missingBuildNumberPlatform(d *shared.Deps) error {
 	return shared.WithDiagnostic(
-		shared.WithJSONRecoveryHint(d.UsageError(buildNumberRequiresPlatformMessage), buildNumberRequiresPlatformMessage),
+		shared.WithJSONRecoveryHint(d.MissingUsageError(buildNumberRequiresPlatformMessage), buildNumberRequiresPlatformMessage),
 		shared.DiagnosticRequiredInputMissing,
 		"--platform",
 	)

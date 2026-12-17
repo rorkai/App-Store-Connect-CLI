@@ -157,7 +157,10 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			request := webcore.DeveloperWebsitePushIDCreateRequest{Name: *name, Identifier: *identifier}
 			if err := request.Validate(); err != nil {
-				return d.UsageError(websitePushIDCreateUsageError(err))
+				if errors.Is(err, webcore.ErrWebsitePushIDFieldRequired) {
+					return d.MissingUsageError(websitePushIDCreateUsageError(err))
+				}
+				return d.InvalidUsageError(websitePushIDCreateUsageError(err))
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

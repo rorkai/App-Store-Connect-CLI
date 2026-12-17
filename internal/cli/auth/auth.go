@@ -1841,7 +1841,7 @@ Examples:
 				// UsageError writes the "Error:" line first, so the exact
 				// re-invocation is appended straight after it and still lands
 				// ahead of the usage page ffcli renders for flag.ErrHelp.
-				usageErr := d.UsageError(authTokenConfirmRequiredMessage)
+				usageErr := d.MissingUsageError(authTokenConfirmRequiredMessage)
 				if invocation, ok := authTokenConfirmInvocation(fs); ok {
 					fmt.Fprintf(d.IO.ErrOut, "Re-run: %s\n", invocation)
 				}

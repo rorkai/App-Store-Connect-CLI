@@ -14,18 +14,6 @@ import (
 
 var errBetaTesterNotFound = errors.New("beta tester not found")
 
-// usageErrorFromValidation turns a validation failure raised by a parsing
-// helper into a usage error so the command exits 2, preserving both the
-// diagnostic the helper attached and the command-path rewrites the command
-// tree installed on ctx.
-func usageErrorFromValidation(ctx context.Context, d *shared.Deps, format string, err error) error {
-	usageErr := d.UsageErrorfCtx(ctx, format, err)
-	if diagnostic, ok := shared.DiagnosticFromError(err); ok {
-		return shared.WithDiagnostic(usageErr, diagnostic.Code, diagnostic.Parameter)
-	}
-	return usageErr
-}
-
 // parseCreateRelationshipIDs reads a create command's relationship flag. A
 // provided flag with no IDs is a usage error, so it is never dropped silently.
 func parseCreateRelationshipIDs(d *shared.Deps, value *shared.OnceCSVValue, flagName string) ([]string, error) {

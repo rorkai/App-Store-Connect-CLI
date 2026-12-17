@@ -152,7 +152,7 @@ Examples:
 			}
 			if *matchExtensions && *createMissingCertificate {
 				const message = "--match-extensions cannot be combined with --create-missing-certificate; create the certificate with a single-bundle fetch first"
-				return d.UsageError(message)
+				return d.InvalidUsageError(message)
 			}
 			if !*deleteStale {
 				for _, dependent := range []struct {

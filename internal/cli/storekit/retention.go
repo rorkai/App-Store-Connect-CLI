@@ -378,7 +378,7 @@ func endpointSetCommand(d *shared.Deps) *ffcli.Command {
 			return err
 		}
 		if err := storekitapi.ValidateRealtimeURL(*realtimeURL); err != nil {
-			return d.UsageError("--url " + strings.TrimPrefix(err.Error(), "realtime URL "))
+			return d.InvalidUsageError("--url " + strings.TrimPrefix(err.Error(), "realtime URL "))
 		}
 		client, _, err := resolveClient(ctx, d, common)
 		if err != nil {

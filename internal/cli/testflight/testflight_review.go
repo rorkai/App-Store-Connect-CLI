@@ -723,7 +723,7 @@ Examples:
 
 			fieldsValue, err := normalizeBetaRecruitmentCriterionOptionsFields(*fields)
 			if err != nil {
-				return usageErrorFromValidation(ctx, d, "testflight recruitment options: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("testflight recruitment options: %w", err))
 			}
 
 			client, err := d.Client()
@@ -776,7 +776,7 @@ Examples:
 
 			filterValues, err := parseDeviceFamilyOsVersionFilters(*filters)
 			if err != nil {
-				return usageErrorFromValidation(ctx, d, "testflight recruitment set: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("testflight recruitment set: %w", err))
 			}
 			if len(filterValues) == 0 {
 				return d.RequiredFlag("--os-version-filter")

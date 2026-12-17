@@ -38,7 +38,7 @@ func validatePaginationFlags(ctx context.Context, stderr io.Writer, fs *flag.Fla
 	}
 	next, _ := flagValue(fs, "next").(string)
 	if err := validateNextURL(next); err != nil {
-		return WithDiagnostic(usageErrorfTo(stderr, "%s: %v", command, err), DiagnosticInvalidInput, "--next")
+		return WithDiagnostic(invalidUsageErrorfTo(stderr, "%s: %v", command, err), DiagnosticInvalidInput, "--next")
 	}
 	return rejectNextFlagConflicts(stderr, fs, next, command, append([]string{"limit"}, nextConflicts...)...)
 }

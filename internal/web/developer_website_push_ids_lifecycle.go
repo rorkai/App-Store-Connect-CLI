@@ -101,6 +101,10 @@ func (e *DeveloperWebsitePushIDUnverifiedError) Unwrap() error {
 }
 
 // Validate checks the source-backed Website Push ID input constraints.
+// ErrWebsitePushIDFieldRequired marks a Website Push ID create request that is
+// missing its name or identifier.
+var ErrWebsitePushIDFieldRequired = errors.New("required")
+
 func (r DeveloperWebsitePushIDCreateRequest) Validate() error {
 	_, err := r.validate()
 	return err
@@ -111,13 +115,13 @@ func (r DeveloperWebsitePushIDCreateRequest) validate() (DeveloperWebsitePushIDC
 	r.Identifier = strings.TrimSpace(r.Identifier)
 	switch {
 	case r.Name == "":
-		return r, fmt.Errorf("name is required")
+		return r, fmt.Errorf("name is %w", ErrWebsitePushIDFieldRequired)
 	case len(r.Name) > 50:
 		return r, fmt.Errorf("name must be at most 50 characters")
 	case !websitePushIDNamePattern.MatchString(r.Name):
 		return r, fmt.Errorf("name may contain only letters, numbers, and spaces")
 	case r.Identifier == "":
-		return r, fmt.Errorf("identifier is required")
+		return r, fmt.Errorf("identifier is %w", ErrWebsitePushIDFieldRequired)
 	case len(r.Identifier) > 155:
 		return r, fmt.Errorf("identifier must be at most 155 characters")
 	case !websitePushIDIdentifierPattern.MatchString(r.Identifier):

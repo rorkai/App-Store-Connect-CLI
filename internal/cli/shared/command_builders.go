@@ -371,7 +371,7 @@ func missingBuilderInput(d *Deps, diagnostic, resolveApp bool, name string) erro
 	}
 	message := fmt.Sprintf("--%s is required (or set ASC_APP_ID)", name)
 	if !diagnostic {
-		return d.UsageError(message)
+		return d.MissingUsageError(message)
 	}
 	fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", message)
 	return MissingRequiredUsageError("--" + name)

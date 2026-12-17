@@ -49,7 +49,7 @@ func (f *LocalizationIncludeFlags) resolveTo(stderr io.Writer) ([]string, int, e
 	includeHint := JSONHint("Pass a comma-separated --include list from: " + strings.Join(f.allowed, ", ") + ".")
 	include, err := NormalizeSelection(f.include.String(), f.allowed, "--include")
 	if err != nil {
-		return nil, 0, WithDiagnostic(WithJSONRecoveryHint(usageErrorTo(stderr, err.Error()), includeHint), DiagnosticInvalidInput, "--include")
+		return nil, 0, WithDiagnostic(WithJSONRecoveryHint(invalidUsageErrorTo(stderr, err.Error()), includeHint), DiagnosticInvalidInput, "--include")
 	}
 	if f.include.Provided() && len(include) == 0 {
 		return nil, 0, WithDiagnostic(WithJSONRecoveryHint(invalidUsageErrorTo(stderr, "--include must not be empty"), includeHint), DiagnosticInvalidInput, "--include")

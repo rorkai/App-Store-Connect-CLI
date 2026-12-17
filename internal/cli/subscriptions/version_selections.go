@@ -17,7 +17,7 @@ func normalizeSelectionFlag(d *shared.Deps, fs *flag.FlagSet, value, flagName st
 	}
 	if provided && len(values) == 0 {
 		hint := flagName + " must not be empty"
-		return nil, shared.WithJSONRecoveryHint(d.UsageError(hint), shared.JSONHint(hint))
+		return nil, shared.WithJSONRecoveryHint(d.InvalidUsageError(hint), shared.JSONHint(hint))
 	}
 	return values, nil
 }

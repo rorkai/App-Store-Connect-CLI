@@ -406,7 +406,7 @@ Examples:
 			}
 			if !*confirm {
 				message := "--confirm is required: users invite invites the person to join your App Store Connect team"
-				return shared.WithDiagnostic(d.UsageError(message), shared.DiagnosticRequiredInputMissing, "--confirm")
+				return shared.WithDiagnostic(d.MissingUsageError(message), shared.DiagnosticRequiredInputMissing, "--confirm")
 			}
 			if clientErr != nil {
 				return fmt.Errorf("users invite: %w", clientErr)

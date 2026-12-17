@@ -218,7 +218,7 @@ func validatePublishExportOptionsFlags(d *shared.Deps, values *publishLocalBuild
 func validatePublishExportXcodebuildArgs(d *shared.Deps, args []string) error {
 	if err := localxcode.ValidateExportXcodebuildArgs(args); err != nil {
 		message := strings.Replace(err.Error(), "--xcodebuild-flag", "--export-xcodebuild-flag", 1)
-		return d.UsageError(message)
+		return d.InvalidUsageError(message)
 	}
 	return nil
 }

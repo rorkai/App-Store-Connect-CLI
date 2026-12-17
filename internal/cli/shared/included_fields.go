@@ -171,7 +171,7 @@ func (f *IncludedFieldFlags) resolveTo(stderr io.Writer, command, next string, i
 		allowedHint := JSONHint("Pass a comma-separated " + flagName + " list from: " + strings.Join(field.fields, ", ") + ".")
 		values, err := NormalizeSelection(*field.value, field.fields, flagName)
 		if err != nil {
-			return nil, WithDiagnostic(WithJSONRecoveryHint(usageErrorfTo(stderr, "%s: %v", command, err), allowedHint), DiagnosticInvalidInput, flagName)
+			return nil, WithDiagnostic(WithJSONRecoveryHint(invalidUsageErrorfTo(stderr, "%s: %v", command, err), allowedHint), DiagnosticInvalidInput, flagName)
 		}
 		if len(values) == 0 {
 			return nil, WithDiagnostic(WithJSONRecoveryHint(invalidUsageErrorfTo(stderr, "%s: %s must not be empty", command, flagName), allowedHint), DiagnosticInvalidInput, flagName)

@@ -40,7 +40,7 @@ func validateResolutionCenterMessageLength(d *shared.Deps, flagName, body string
 	}
 	message := fmt.Sprintf("%s is %s characters; a Resolution Center message holds at most %s. Remove at least %s %s.",
 		flagName, formatWebReviewCount(length), formatWebReviewCount(resolutionCenterMessageMaxCharacters), formatWebReviewCount(over), unit)
-	return shared.WithDiagnostic(d.UsageError(message), shared.DiagnosticInvalidInput, flagName)
+	return shared.WithDiagnostic(d.InvalidUsageError(message), shared.DiagnosticInvalidInput, flagName)
 }
 
 // formatWebReviewCount writes a non-negative count with thousands separators.
