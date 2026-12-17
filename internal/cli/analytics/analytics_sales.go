@@ -129,7 +129,7 @@ Examples:
 						shared.DiagnosticInvalidInput,
 						unsupportedSalesReportFlag(salesType, subType),
 						err,
-						shared.JSONHint(fmt.Sprintf("--type %s supports --subtype (--frequency): %s.", salesType, salesReportTypeCombinations(salesType))),
+						shared.JSONHint("This --type supports --subtype (--frequency): "+salesReportTypeCombinations(salesType)+"."),
 					)
 				}
 				return shared.NewErrorWithCause(d.UsageErr(fmt.Errorf("analytics sales: %w", err)), err)
