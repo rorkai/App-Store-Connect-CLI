@@ -355,7 +355,7 @@ Examples:
 			if trimmedIPAPath != "" {
 				if err := localxcode.ValidateExportDestination(trimmedIPAPath, *overwrite, directUpload); err != nil {
 					if localxcode.IsExportDestinationUsageError(err) {
-						return d.UsageError(err.Error())
+						return d.UsageErrorFor(err)
 					}
 					return fmt.Errorf("xcode export: %w", err)
 				}
@@ -363,14 +363,14 @@ Examples:
 			if trimmedPKGPath != "" {
 				if err := localxcode.ValidateExportPKGDestination(trimmedPKGPath, *overwrite, directUpload); err != nil {
 					if localxcode.IsExportDestinationUsageError(err) {
-						return d.UsageError(err.Error())
+						return d.UsageErrorFor(err)
 					}
 					return fmt.Errorf("xcode export: %w", err)
 				}
 			}
 			if err := localxcode.ValidateExportDir(osPath(d, *exportDir), trimmedIPAPath, trimmedPKGPath, *overwrite, directUpload); err != nil {
 				if localxcode.IsExportDestinationUsageError(err) {
-					return d.UsageError(err.Error())
+					return d.UsageErrorFor(err)
 				}
 				return fmt.Errorf("xcode export: %w", err)
 			}
@@ -394,7 +394,7 @@ Examples:
 					}
 					if err != nil {
 						if localxcode.IsExportDestinationUsageError(err) {
-							return d.UsageError(err.Error())
+							return d.UsageErrorFor(err)
 						}
 						return fmt.Errorf("xcode export: %w", err)
 					}

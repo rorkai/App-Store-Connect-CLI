@@ -181,7 +181,7 @@ Examples:
 				opts.ParallelTesting = &enabled
 			}
 			if err := localxcode.ValidateTestOptions(opts); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErrorFor(err)
 			}
 			if opts.PackagePath != "" {
 				if err := localxcode.ValidateTestPackagePath(opts.PackagePath); err != nil {

@@ -309,6 +309,17 @@ func (d *Deps) RequiredFlag(name string) error {
 	return requiredFlagTo(d.IO.ErrOut, name)
 }
 
+// RequiredFlagError is RequiredFlagError with the "Error:" line written to d's
+// stderr.
+func (d *Deps) RequiredFlagError(name, message string) error {
+	return requiredFlagErrorTo(d.IO.ErrOut, name, message)
+}
+
+// UsageErrorFor is UsageErrorFor with the "Error:" line written to d's stderr.
+func (d *Deps) UsageErrorFor(err error) error {
+	return usageErrorForTo(d.IO.ErrOut, err)
+}
+
 // UpdateFlagRequired reports an update command run without any of its update
 // flags. It prints "Error: at least one update flag is required (--a, --b)" to
 // d's stderr and returns MissingRequiredUsageError.

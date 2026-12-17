@@ -239,7 +239,7 @@ func validateLocalBuildSelectors(d *shared.Deps, values *publishLocalBuildFlagVa
 		return d.UsageError("exactly one of --workspace or --project is required")
 	}
 	if values.trimmedScheme() == "" {
-		return d.UsageError("--scheme is required")
+		return d.RequiredFlag("--scheme")
 	}
 	values.resolvedFloor = nil
 	if values.localBuildNumberFloor == nil || !*values.localBuildNumberFloor {

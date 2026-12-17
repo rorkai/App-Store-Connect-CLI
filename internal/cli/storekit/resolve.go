@@ -12,6 +12,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 	storekitapi "github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
 )
 
@@ -52,7 +53,7 @@ func resolveEnvironment(flagValue *string) (storekitapi.Environment, error) {
 		value = strings.TrimSpace(os.Getenv("ASC_STOREKIT_ENVIRONMENT"))
 	}
 	if value == "" {
-		return "", fmt.Errorf("--environment is required (or set ASC_STOREKIT_ENVIRONMENT)")
+		return "", requiredflag.NewWithMessage("--environment", "--environment is required (or set ASC_STOREKIT_ENVIRONMENT)")
 	}
 	return storekitapi.ParseEnvironment(value)
 }
@@ -78,7 +79,7 @@ func resolveCredentialsWithSource(flags commonFlags) (storekitapi.Credentials, s
 		}
 		credentials.BundleID = resolveBundleID(flags.BundleID, credentials.BundleID)
 		if credentials.BundleID == "" {
-			return storekitapi.Credentials{}, "", fmt.Errorf("--bundle-id is required (or set ASC_STOREKIT_BUNDLE_ID or store it in the StoreKit profile)")
+			return storekitapi.Credentials{}, "", requiredflag.NewWithMessage("--bundle-id", "--bundle-id is required (or set ASC_STOREKIT_BUNDLE_ID or store it in the StoreKit profile)")
 		}
 		return credentials, profileSource, nil
 	}
@@ -89,7 +90,7 @@ func resolveCredentialsWithSource(flags commonFlags) (storekitapi.Credentials, s
 	if environmentSet {
 		environmentCredentials.BundleID = resolveBundleID(flags.BundleID, environmentCredentials.BundleID)
 		if environmentCredentials.BundleID == "" {
-			return storekitapi.Credentials{}, "", fmt.Errorf("--bundle-id is required (or set ASC_STOREKIT_BUNDLE_ID)")
+			return storekitapi.Credentials{}, "", requiredflag.NewWithMessage("--bundle-id", "--bundle-id is required (or set ASC_STOREKIT_BUNDLE_ID)")
 		}
 		return environmentCredentials, "ASC_STOREKIT_* environment credentials", nil
 	}
@@ -102,7 +103,7 @@ func resolveCredentialsWithSource(flags commonFlags) (storekitapi.Credentials, s
 	}
 	credentials.BundleID = resolveBundleID(flags.BundleID, credentials.BundleID)
 	if credentials.BundleID == "" {
-		return storekitapi.Credentials{}, "", fmt.Errorf("--bundle-id is required (or set ASC_STOREKIT_BUNDLE_ID or store it in the StoreKit profile)")
+		return storekitapi.Credentials{}, "", requiredflag.NewWithMessage("--bundle-id", "--bundle-id is required (or set ASC_STOREKIT_BUNDLE_ID or store it in the StoreKit profile)")
 	}
 	return credentials, source, nil
 }

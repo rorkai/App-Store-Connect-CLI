@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -141,7 +141,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			bundleID := strings.TrimSpace(*id)
 			if bundleID == "" {
-				return d.UsageError("--id is required")
+				return d.RequiredFlag("--id")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 				return d.UsageError(err.Error())
@@ -196,14 +196,14 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if strings.TrimSpace(*name) == "" {
-				return d.UsageError("--name is required")
+				return d.RequiredFlag("--name")
 			}
 			if strings.TrimSpace(*sku) == "" {
-				return d.UsageError("--sku is required")
+				return d.RequiredFlag("--sku")
 			}
 			appIDs, err := parseAppBundleAppIDs(*apps)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErrorFor(err)
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -324,11 +324,11 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			bundleID := strings.TrimSpace(*id)
 			if bundleID == "" {
-				return d.UsageError("--id is required")
+				return d.RequiredFlag("--id")
 			}
 			appIDs, err := parseAppBundleAppIDs(*apps)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErrorFor(err)
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -370,7 +370,7 @@ func webAppBundleReviewCommand(d *shared.Deps, name, shortHelp, longHelp string,
 		Exec: func(ctx context.Context, args []string) error {
 			bundleID := strings.TrimSpace(*id)
 			if bundleID == "" {
-				return d.UsageError("--id is required")
+				return d.RequiredFlag("--id")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -396,7 +396,7 @@ func webAppBundleReviewCommand(d *shared.Deps, name, shortHelp, longHelp string,
 
 func parseAppBundleAppIDs(raw string) ([]string, error) {
 	if strings.TrimSpace(raw) == "" {
-		return nil, errors.New("--apps is required")
+		return nil, requiredflag.New("--apps")
 	}
 	var ids []string
 	for part := range strings.SplitSeq(raw, ",") {

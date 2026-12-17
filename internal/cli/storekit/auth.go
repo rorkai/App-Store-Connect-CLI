@@ -109,7 +109,7 @@ Examples:
 			if *network {
 				target, err := resolveEnvironment(environment)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErrorFor(err)
 				}
 				client, err := storekitapi.NewClient(credentials, target, storekitapi.WithTransport(d.HTTPTransport()))
 				if err != nil {
@@ -209,7 +209,7 @@ Examples:
 				}
 				target, err := resolveEnvironment(environment)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErrorFor(err)
 				}
 				result.Environment = string(target)
 				failures := 0
@@ -251,7 +251,7 @@ func authSwitchCommand(d *shared.Deps) *ffcli.Command {
 		Exec: func(ctx context.Context, args []string) error {
 			cleanName := strings.TrimSpace(*name)
 			if cleanName == "" {
-				return d.UsageError("--name is required")
+				return d.RequiredFlag("--name")
 			}
 			if err := storekitapi.SetDefaultCredentials(cleanName); err != nil {
 				return fmt.Errorf("storekit auth switch: %w", err)

@@ -107,7 +107,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			sourceName := strings.ToLower(strings.TrimSpace(*source))
 			if sourceName == "" {
-				return d.UsageError("--source is required")
+				return d.RequiredFlag("--source")
 			}
 			if sourceName != "sales" {
 				return d.UsageError("--source must be sales")
@@ -115,22 +115,22 @@ Examples:
 
 			resolvedAppID := d.ResolveAppID(*appID)
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			resolvedVendor := d.ResolveVendorNumber(*vendor)
 			if resolvedVendor == "" {
-				return d.UsageError("--vendor is required (or set ASC_VENDOR_NUMBER)")
+				return d.RequiredFlagError("--vendor", "--vendor is required (or set ASC_VENDOR_NUMBER)")
 			}
 
 			if strings.TrimSpace(*from) == "" {
-				return d.UsageError("--from is required")
+				return d.RequiredFlag("--from")
 			}
 			if strings.TrimSpace(*to) == "" {
-				return d.UsageError("--to is required")
+				return d.RequiredFlag("--to")
 			}
 			if strings.TrimSpace(*frequency) == "" {
-				return d.UsageError("--frequency is required")
+				return d.RequiredFlag("--frequency")
 			}
 
 			freq, err := normalizeSalesReportFrequency(*frequency)

@@ -15,6 +15,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	sandboxcmd "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/sandbox"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -281,23 +282,23 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			firstNameValue, err := normalizeWebSandboxName("--first-name", *firstName)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErrorFor(err)
 			}
 			lastNameValue, err := normalizeWebSandboxName("--last-name", *lastName)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErrorFor(err)
 			}
 			emailValue, err := normalizeWebSandboxEmail(*email)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErrorFor(err)
 			}
 			passwordValue, err := normalizeWebSandboxPassword(*password)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErrorFor(err)
 			}
 			territoryValue, err := sandboxcmd.NormalizeSandboxTerritoryCode(*territory)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErrorFor(err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
@@ -343,7 +344,7 @@ Examples:
 func normalizeWebSandboxName(flagName, value string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("%s is required", flagName)
+		return "", requiredflag.New(flagName)
 	}
 	return trimmed, nil
 }
@@ -351,7 +352,7 @@ func normalizeWebSandboxName(flagName, value string) (string, error) {
 func normalizeWebSandboxEmail(value string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("--email is required")
+		return "", requiredflag.New("--email")
 	}
 	parsedAddress, err := mail.ParseAddress(trimmed)
 	if err != nil || parsedAddress == nil || strings.TrimSpace(parsedAddress.Address) != trimmed {
@@ -363,7 +364,7 @@ func normalizeWebSandboxEmail(value string) (string, error) {
 func normalizeWebSandboxPassword(value string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("--password is required")
+		return "", requiredflag.New("--password")
 	}
 
 	hasUpper := false

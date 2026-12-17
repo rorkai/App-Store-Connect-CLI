@@ -26,6 +26,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/itunes"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 const (
@@ -136,11 +137,17 @@ type communityWallGitHubClientAPI struct {
 
 type communityWallUsageError struct {
 	message string
+	cause   error
 }
 
 func (e communityWallUsageError) Error() string {
+	if e.cause != nil {
+		return e.cause.Error()
+	}
 	return e.message
 }
+
+func (e communityWallUsageError) Unwrap() error { return e.cause }
 
 func (e communityWallUsageError) Is(target error) bool {
 	return target == errCommunityWallUsage
@@ -187,7 +194,7 @@ Examples:
 			if err != nil {
 				if errors.Is(err, errCommunityWallUsage) {
 					fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err.Error())
-					return flag.ErrHelp
+					return shared.HelpErrorFor(err)
 				}
 				return fmt.Errorf("apps wall submit: %w", err)
 			}
@@ -209,7 +216,7 @@ Examples:
 			if err != nil {
 				if errors.Is(err, errCommunityWallUsage) {
 					fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err.Error())
-					return flag.ErrHelp
+					return shared.HelpErrorFor(err)
 				}
 				return fmt.Errorf("apps wall submit: %w", err)
 			}
@@ -279,7 +286,7 @@ func collectCommunityWallSubmitInput(appIDValue, nameValue, linkValue, countryVa
 
 	if appIDValue == "" && linkValue == "" {
 		if !canPrompt {
-			return communityWallSubmitInput{}, communityWallUsageError{message: "--app is required"}
+			return communityWallSubmitInput{}, communityWallUsageError{cause: requiredflag.New("--app")}
 		}
 		prompted, err := communityWallPromptSubmitText(
 			"App ID:",

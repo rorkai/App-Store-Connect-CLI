@@ -559,7 +559,7 @@ func newWebReviewSubscriptionsListCommand(d *shared.Deps) *ffcli.Command {
 			trimmedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if trimmedAppID == "" {
 				return shared.WithDiagnostic(
-					d.UsageError("--app is required (or set ASC_APP_ID)"),
+					d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)"),
 					shared.DiagnosticRequiredInputMissing,
 					"--app",
 				)
@@ -615,9 +615,9 @@ func newWebReviewSubscriptionsAttachCommand(d *shared.Deps) *ffcli.Command {
 			trimmedSubscriptionID := strings.TrimSpace(*subscriptionID)
 			switch {
 			case trimmedAppID == "":
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			case trimmedSubscriptionID == "":
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlag("--subscription-id")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}
@@ -723,9 +723,9 @@ func newWebReviewSubscriptionsAttachGroupCommand(d *shared.Deps) *ffcli.Command 
 			trimmedGroupID := strings.TrimSpace(*groupID)
 			switch {
 			case trimmedAppID == "":
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			case trimmedGroupID == "":
-				return d.UsageError("--group-id is required")
+				return d.RequiredFlag("--group-id")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}
@@ -858,9 +858,9 @@ func newWebReviewSubscriptionsRemoveCommand(d *shared.Deps) *ffcli.Command {
 			trimmedSubscriptionID := strings.TrimSpace(*subscriptionID)
 			switch {
 			case trimmedAppID == "":
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			case trimmedSubscriptionID == "":
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlag("--subscription-id")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}
@@ -944,9 +944,9 @@ func newWebReviewSubscriptionsRemoveGroupCommand(d *shared.Deps) *ffcli.Command 
 			trimmedGroupID := strings.TrimSpace(*groupID)
 			switch {
 			case trimmedAppID == "":
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			case trimmedGroupID == "":
-				return d.UsageError("--group-id is required")
+				return d.RequiredFlag("--group-id")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}

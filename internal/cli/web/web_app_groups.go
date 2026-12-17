@@ -148,10 +148,10 @@ Example:
 			resolvedName := strings.TrimSpace(*name)
 			resolvedIdentifier := strings.TrimSpace(*identifier)
 			if resolvedName == "" {
-				return d.UsageError("--name is required")
+				return d.RequiredFlag("--name")
 			}
 			if resolvedIdentifier == "" {
-				return d.UsageError("--identifier is required")
+				return d.RequiredFlag("--identifier")
 			}
 			if err := webcore.ValidateDeveloperAppGroupIdentifier(resolvedIdentifier); err != nil {
 				return d.UsageError("--" + err.Error())
@@ -222,9 +222,9 @@ Example:
 			resolvedBundleID := strings.TrimSpace(*bundleID)
 			switch {
 			case resolvedGroupID == "":
-				return d.UsageError("--group is required")
+				return d.RequiredFlag("--group")
 			case resolvedBundleID == "":
-				return d.UsageError("--bundle-id is required")
+				return d.RequiredFlag("--bundle-id")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}
@@ -289,9 +289,9 @@ Example:
 			resolvedBundleID := strings.TrimSpace(*bundleID)
 			switch {
 			case resolvedGroupID == "":
-				return d.UsageError("--group-id is required")
+				return d.RequiredFlag("--group-id")
 			case resolvedBundleID == "":
-				return d.UsageError("--bundle-id is required")
+				return d.RequiredFlag("--bundle-id")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}
@@ -352,7 +352,7 @@ Example:
 			resolvedBundleID := strings.TrimSpace(*bundleID)
 			switch {
 			case resolvedBundleID == "":
-				return d.UsageError("--bundle-id is required")
+				return d.RequiredFlag("--bundle-id")
 			case len(groupIDs) == 0:
 				return d.UsageError("at least one --group is required")
 			case !*confirm:
@@ -412,7 +412,7 @@ Example:
 			resolvedGroupID := strings.TrimSpace(*groupID)
 			switch {
 			case resolvedGroupID == "":
-				return d.UsageError("--group-id is required")
+				return d.RequiredFlag("--group-id")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}

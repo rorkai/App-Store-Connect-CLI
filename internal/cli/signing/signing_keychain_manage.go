@@ -245,10 +245,10 @@ Examples:
 
 func parseSigningKeychainPasswordOptions(d *shared.Deps, keychainPath, passwordPath string, timeout int, timeoutSet, noTimeout bool, partition, identitySHA string) (signingKeychainPasswordOptions, error) {
 	if strings.TrimSpace(keychainPath) == "" {
-		return signingKeychainPasswordOptions{}, d.UsageError("signing keychain: --keychain is required")
+		return signingKeychainPasswordOptions{}, d.RequiredFlagError("--keychain", "signing keychain: --keychain is required")
 	}
 	if strings.TrimSpace(passwordPath) == "" {
-		return signingKeychainPasswordOptions{}, d.UsageError("signing keychain: --keychain-password-file is required")
+		return signingKeychainPasswordOptions{}, d.RequiredFlagError("--keychain-password-file", "signing keychain: --keychain-password-file is required")
 	}
 	if timeoutSet && noTimeout {
 		return signingKeychainPasswordOptions{}, d.UsageError("signing keychain: --timeout and --no-timeout are mutually exclusive")

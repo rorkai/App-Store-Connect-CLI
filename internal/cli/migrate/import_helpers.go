@@ -15,6 +15,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assets"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
@@ -51,7 +52,7 @@ func resolveAppID(ctx context.Context, d *shared.Deps, client *asc.Client, appFl
 	if appID := d.ResolveAppID(""); appID != "" {
 		return appID, nil
 	}
-	return "", fmt.Errorf("--app is required (or set ASC_APP_ID or provide Deliverfile app_identifier)")
+	return "", requiredflag.NewWithMessage("--app", "--app is required (or set ASC_APP_ID or provide Deliverfile app_identifier)")
 }
 
 func resolveVersionID(ctx context.Context, client *asc.Client, versionFlag string, appID string, config DeliverfileConfig) (string, error) {
@@ -59,7 +60,7 @@ func resolveVersionID(ctx context.Context, client *asc.Client, versionFlag strin
 		return strings.TrimSpace(versionFlag), nil
 	}
 	if strings.TrimSpace(config.AppVersion) == "" || strings.TrimSpace(config.Platform) == "" {
-		return "", fmt.Errorf("--version-id is required (or set Deliverfile app_version and platform)")
+		return "", requiredflag.NewWithMessage("--version-id", "--version-id is required (or set Deliverfile app_version and platform)")
 	}
 	if client == nil {
 		return "", fmt.Errorf("deliverfile app_version requires API access to resolve version ID")

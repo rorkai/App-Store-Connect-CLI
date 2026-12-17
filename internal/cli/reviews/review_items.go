@@ -13,6 +13,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 func newReviewItemsCommand(d *shared.Deps) *ffcli.Command {
@@ -513,7 +514,7 @@ Examples:
 func normalizeReviewSubmissionItemType(value string) (asc.ReviewSubmissionItemType, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("--item-type is required")
+		return "", requiredflag.New("--item-type")
 	}
 	if guidance, ok := removedReviewSubmissionItemTypeGuidance(trimmed); ok {
 		return "", errors.New(guidance)

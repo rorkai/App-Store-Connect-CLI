@@ -1071,7 +1071,7 @@ Examples:
 			}
 			trimmedThreadID := strings.TrimSpace(*threadID)
 			if trimmedThreadID == "" {
-				return d.UsageError("--thread-id is required")
+				return d.RequiredFlag("--thread-id")
 			}
 			trimmedAppID := strings.TrimSpace(*appID)
 			if shared.FlagProvided(fs, "app") && trimmedAppID == "" {
@@ -1196,7 +1196,7 @@ func newWebReviewListCommand(d *shared.Deps) *ffcli.Command {
 		Exec: func(ctx context.Context, args []string) error {
 			trimmedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if trimmedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			states, err := parseSubmissionStates(d, *stateCSV)
 			if err != nil {
@@ -1254,7 +1254,7 @@ are never returned because this surface is read-only.
 			trimmedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if trimmedAppID == "" {
 				return shared.WithDiagnostic(
-					d.UsageError("--app is required (or set ASC_APP_ID)"),
+					d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)"),
 					shared.DiagnosticRequiredInputMissing,
 					"--app",
 				)
@@ -1355,7 +1355,7 @@ With --thread-id, the thread must belong to --app; any other thread is refused.
 			trimmedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if trimmedAppID == "" {
 				return shared.WithDiagnostic(
-					d.UsageError("--app is required (or set ASC_APP_ID)"),
+					d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)"),
 					shared.DiagnosticRequiredInputMissing,
 					"--app",
 				)

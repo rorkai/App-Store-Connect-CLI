@@ -79,14 +79,14 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppSelector := d.ResolveAppID(*appID)
 			if resolvedAppSelector == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			if strings.TrimSpace(*version) == "" {
-				return d.UsageError("--version is required")
+				return d.RequiredFlag("--version")
 			}
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErrorFor(err)
 			}
 			normalizedCountry := strings.ToUpper(strings.TrimSpace(*country))
 			if len(normalizedCountry) != 2 || normalizedCountry[0] < 'A' || normalizedCountry[0] > 'Z' || normalizedCountry[1] < 'A' || normalizedCountry[1] > 'Z' {

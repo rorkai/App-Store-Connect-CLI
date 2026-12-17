@@ -91,7 +91,7 @@ Examples:
 			if platformValue != "" {
 				platformValue, err = shared.NormalizeAppStoreVersionPlatform(platformValue)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErrorFor(err)
 				}
 			}
 

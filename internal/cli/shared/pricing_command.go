@@ -11,6 +11,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 // PricingSetCommandConfig configures pricing set commands.
@@ -249,7 +250,7 @@ func pricingDefaultStartDate(now time.Time) string {
 func normalizePricingStartDate(value string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("--start-date is required")
+		return "", requiredflag.New("--start-date")
 	}
 	return parsePricingDate("--start-date", trimmed)
 }

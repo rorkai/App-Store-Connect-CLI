@@ -71,7 +71,7 @@ func newWebAppsDeclarationsListCommand(d *shared.Deps) *ffcli.Command {
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			accountID, client, requestCtx, cancel, err := resolveWebComplianceClient(ctx, d, authFlags, "web apps declarations list")
@@ -127,7 +127,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			accountID, client, requestCtx, cancel, err := resolveWebComplianceClient(ctx, d, authFlags, "web apps medical-device view")

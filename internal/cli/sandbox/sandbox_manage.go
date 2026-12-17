@@ -38,7 +38,7 @@ Examples:
 			}
 			if strings.TrimSpace(*email) != "" {
 				if err := validateSandboxEmail(*email); err != nil {
-					return d.UsageErrorf("sandbox view: %v", err)
+					return d.UsageErrorFor(fmt.Errorf("sandbox view: %w", err))
 				}
 			}
 
@@ -96,7 +96,7 @@ Examples:
 			}
 			if strings.TrimSpace(*email) != "" {
 				if err := validateSandboxEmail(*email); err != nil {
-					return d.UsageErrorf("sandbox update: %v", err)
+					return d.UsageErrorFor(fmt.Errorf("sandbox update: %w", err))
 				}
 			}
 
@@ -187,7 +187,7 @@ Examples:
 			}
 			if strings.TrimSpace(*email) != "" {
 				if err := validateSandboxEmail(*email); err != nil {
-					return d.UsageErrorf("sandbox clear-history: %v", err)
+					return d.UsageErrorFor(fmt.Errorf("sandbox clear-history: %w", err))
 				}
 			}
 

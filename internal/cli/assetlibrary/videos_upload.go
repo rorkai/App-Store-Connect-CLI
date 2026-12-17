@@ -123,7 +123,7 @@ Examples:
 		}
 		source := strings.TrimSpace(*path)
 		if source == "" {
-			return d.UsageError("asset-library videos upload: --file is required")
+			return d.RequiredFlagError("--file", "asset-library videos upload: --file is required")
 		}
 		staged, err := stageLibraryVideo(ctx, d, "asset-library videos upload", "--file", source)
 		if err != nil {

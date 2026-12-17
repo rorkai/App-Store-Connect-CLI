@@ -97,7 +97,7 @@ Examples:
 				}
 				var err error
 				if platformValues, err = normalizeDevicePlatforms(shared.SplitCSV(*platform)); err != nil {
-					return fmt.Errorf("devices list: %w", d.UsageError(err.Error()))
+					return fmt.Errorf("devices list: %w", d.UsageErrorFor(err))
 				}
 				if statusValue, err = normalizeDeviceStatus(*status); err != nil {
 					return d.UsageErrorf("devices list: %v", err)

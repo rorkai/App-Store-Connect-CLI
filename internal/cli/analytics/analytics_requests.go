@@ -143,7 +143,7 @@ Examples:
 			}
 			if strings.TrimSpace(*requestID) != "" {
 				if err := validateAnalyticsRequestID(*requestID); err != nil {
-					return d.UsageErrorf("analytics requests: %v", err)
+					return d.UsageErrorFor(fmt.Errorf("analytics requests: %w", err))
 				}
 			}
 
@@ -361,7 +361,7 @@ Examples:
 				return d.RequiredFlag("--request-id")
 			}
 			if err := validateAnalyticsRequestID(id); err != nil {
-				return d.UsageErrorf("analytics requests delete: %v", err)
+				return d.UsageErrorFor(fmt.Errorf("analytics requests delete: %w", err))
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -466,7 +466,7 @@ Examples:
 			}
 			if strings.TrimSpace(*requestID) != "" {
 				if err := validateAnalyticsRequestID(*requestID); err != nil {
-					return d.UsageErrorf("analytics view: %v", err)
+					return d.UsageErrorFor(fmt.Errorf("analytics view: %w", err))
 				}
 			}
 			if strings.TrimSpace(*instanceID) != "" {
@@ -633,7 +633,7 @@ Examples:
 				return d.RequiredFlag("--instance-id")
 			}
 			if err := validateAnalyticsRequestID(*requestID); err != nil {
-				return d.UsageErrorf("analytics download: %v", err)
+				return d.UsageErrorFor(fmt.Errorf("analytics download: %w", err))
 			}
 			if _, err := asc.ValidateResourcePathSegment(*instanceID); err != nil {
 				return d.UsageErrorf("analytics download: --instance-id: %v", err)

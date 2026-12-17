@@ -156,7 +156,7 @@ func runMetadataKeywordsPlanLikeCommand(
 
 func validateMetadataKeywordsRemoteInputs(d *shared.Deps, appID string, version string, dir string, platform string) (string, string, string, error) {
 	if strings.TrimSpace(d.ResolveAppSelector(appID).Value) == "" {
-		return "", "", "", d.UsageError("--app is required (or set ASC_APP_ID)")
+		return "", "", "", d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 	}
 
 	dirValue, versionValue, err := validateMetadataKeywordDirVersion(d, dir, version)
@@ -168,7 +168,7 @@ func validateMetadataKeywordsRemoteInputs(d *shared.Deps, appID string, version 
 	if platformValue != "" {
 		normalizedPlatform, platformErr := shared.NormalizeAppStoreVersionPlatform(platformValue)
 		if platformErr != nil {
-			return "", "", "", d.UsageError(platformErr.Error())
+			return "", "", "", d.UsageErrorFor(platformErr)
 		}
 		platformValue = normalizedPlatform
 	}

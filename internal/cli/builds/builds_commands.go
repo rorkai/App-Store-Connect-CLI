@@ -738,7 +738,7 @@ Examples:
 			if strings.TrimSpace(*platform) != "" {
 				normalizedPlatform, err := shared.NormalizePlatform(*platform)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErrorFor(err)
 				}
 				platformValue = string(normalizedPlatform)
 			}

@@ -65,7 +65,7 @@ func (d *Deps) NormalizeLatestBuildSelectionOptions(appID, version, platform, pr
 
 func normalizeLatestBuildSelectionOptionsTo(stderr io.Writer, resolveApp func(string) string, appID, version, platform, processingState string, excludeExpired bool) (LatestBuildSelectionOptions, error) {
 	if resolveApp(strings.TrimSpace(appID)) == "" {
-		return LatestBuildSelectionOptions{}, usageErrorTo(stderr, "--app is required (or set ASC_APP_ID)")
+		return LatestBuildSelectionOptions{}, requiredFlagErrorTo(stderr, "--app", "--app is required (or set ASC_APP_ID)")
 	}
 
 	processingStateValues, err := normalizeBuildProcessingStateFilterTo(stderr, processingState, BuildProcessingStateFilterOptions{})
@@ -77,7 +77,7 @@ func normalizeLatestBuildSelectionOptionsTo(stderr io.Writer, resolveApp func(st
 	if normalizedPlatform != "" {
 		normalizedPlatform, err = NormalizeAppStoreVersionPlatform(normalizedPlatform)
 		if err != nil {
-			return LatestBuildSelectionOptions{}, usageErrorTo(stderr, err.Error())
+			return LatestBuildSelectionOptions{}, usageErrorForTo(stderr, err)
 		}
 	}
 
@@ -230,7 +230,7 @@ func resolveBuildSelectionScope(ctx context.Context, stderr io.Writer, resolveAp
 
 	resolvedAppID := resolveApp(opts.AppID)
 	if resolvedAppID == "" {
-		return nil, usageErrorTo(stderr, "--app is required (or set ASC_APP_ID)")
+		return nil, requiredFlagErrorTo(stderr, "--app", "--app is required (or set ASC_APP_ID)")
 	}
 
 	lookupCtx, lookupCancel := contextWithTimeout(ctx)

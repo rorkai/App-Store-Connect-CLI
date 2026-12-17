@@ -92,7 +92,7 @@ func creativePlacementReorderCommand(d *Deps, parentOptions []placementParent, p
 				return d.UsageErrorf("placements reorder: --placement-ids %v", err)
 			}
 			if len(placementIDs) == 0 {
-				return d.UsageError("placements reorder: --placement-ids is required")
+				return d.RequiredFlagError("--placement-ids", "placements reorder: --placement-ids is required")
 			}
 			client, err := d.Client()
 			if err != nil {

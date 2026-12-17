@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"howett.net/plist"
 )
@@ -46,11 +47,17 @@ type ExportResult struct {
 
 type exportDestinationUsageError struct {
 	message string
+	cause   error
 }
 
 func (e exportDestinationUsageError) Error() string {
+	if e.cause != nil {
+		return e.cause.Error()
+	}
 	return e.message
 }
+
+func (e exportDestinationUsageError) Unwrap() error { return e.cause }
 
 // IsExportDestinationUsageError reports whether destination preflight failed
 // because of deterministic CLI input rather than a filesystem access error.
@@ -74,7 +81,7 @@ func ValidateExportDestination(ipaPath string, overwrite, directUpload bool) err
 func validateExportArtifactDestination(path, flagName, ext, description string, overwrite, directUpload bool) error {
 	path = strings.TrimSpace(path)
 	if path == "" {
-		return exportDestinationUsageError{message: fmt.Sprintf("%s is required", flagName)}
+		return exportDestinationUsageError{cause: requiredflag.New(flagName)}
 	}
 	if !strings.EqualFold(filepath.Ext(path), ext) {
 		return exportDestinationUsageError{message: fmt.Sprintf("%s must end with %s", flagName, ext)}
@@ -410,10 +417,10 @@ func IsDirectUploadMode(exportOptionsPlistPath string) bool {
 
 func validateExportOptions(opts ExportOptions) error {
 	if opts.ArchivePath == "" {
-		return fmt.Errorf("--archive-path is required")
+		return requiredflag.New("--archive-path")
 	}
 	if opts.ExportOptions == "" {
-		return fmt.Errorf("--export-options is required")
+		return requiredflag.New("--export-options")
 	}
 	if opts.IPAPath != "" && opts.PKGPath != "" {
 		return fmt.Errorf("--ipa-path and --pkg-path are mutually exclusive")

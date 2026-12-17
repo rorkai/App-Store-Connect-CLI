@@ -34,7 +34,7 @@ func waitForBuildInfo(
 	if opts.Platform != "" {
 		platform, err := shared.NormalizeAppStoreVersionPlatform(opts.Platform)
 		if err != nil {
-			return nil, d.UsageError(err.Error())
+			return nil, d.UsageErrorFor(err)
 		}
 		selector.Platform = platform
 	}

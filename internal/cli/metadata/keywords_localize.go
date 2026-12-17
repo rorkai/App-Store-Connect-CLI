@@ -111,7 +111,7 @@ func executeMetadataKeywordsLocalize(d *shared.Deps, opts metadataKeywordsLocali
 		return MetadataKeywordsLocalizeResult{}, d.UsageError(err.Error())
 	}
 	if len(opts.TargetLocales) == 0 {
-		return MetadataKeywordsLocalizeResult{}, d.UsageError("--to-locales is required")
+		return MetadataKeywordsLocalizeResult{}, d.RequiredFlag("--to-locales")
 	}
 
 	targets := make([]string, 0, len(opts.TargetLocales))

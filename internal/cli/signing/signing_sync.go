@@ -144,7 +144,7 @@ func resolveSyncPassword(d *shared.Deps, passwordFile string) (string, error) {
 	if password := os.Getenv(signingSyncPasswordEnvVar); password != "" {
 		return password, nil
 	}
-	return "", d.UsageError("--password-file is required (or set ASC_SIGNING_SYNC_PASSWORD)")
+	return "", d.RequiredFlagError("--password-file", "--password-file is required (or set ASC_SIGNING_SYNC_PASSWORD)")
 }
 
 func trimPasswordFileNewline(password string) string {
@@ -259,13 +259,13 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 					return d.UsageError(readErr.Error())
 				}
 			} else if bundle == "" {
-				return d.UsageError("--bundle-id is required")
+				return d.RequiredFlag("--bundle-id")
 			} else {
 				targetBundles = []string{bundle}
 			}
 			profType := strings.ToUpper(strings.TrimSpace(*profileType))
 			if profType == "" {
-				return d.UsageError("--profile-type is required")
+				return d.RequiredFlag("--profile-type")
 			}
 			repo := strings.TrimSpace(*repoURL)
 			storageSelection, err := parseSigningSyncStorage(d, fs, storageFlags, repo, *branch)

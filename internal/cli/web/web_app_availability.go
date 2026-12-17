@@ -78,13 +78,13 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			if strings.TrimSpace(*territory) == "" {
-				return d.UsageError("--territory is required")
+				return d.RequiredFlag("--territory")
 			}
 			if !availableInNewTerritories.IsSet() {
-				return d.UsageError("--available-in-new-territories is required (true or false)")
+				return d.RequiredFlagError("--available-in-new-territories", "--available-in-new-territories is required (true or false)")
 			}
 
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territory)

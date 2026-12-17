@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"strings"
 	"syscall"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 // DiagnosticCode is a privacy-safe, low-cardinality reason for a command
@@ -128,6 +130,9 @@ func ClassifyLocalFileError(err error, parameter string, contentCode DiagnosticC
 func DiagnosticFromError(err error) (Diagnostic, bool) {
 	var carrier diagnosticCarrier
 	if !errors.As(err, &carrier) {
+		if flag := requiredflag.Flag(err); flag != "" {
+			return Diagnostic{Code: DiagnosticRequiredInputMissing, Parameter: flag}, true
+		}
 		return Diagnostic{}, false
 	}
 	diagnostic := carrier.Diagnostic()

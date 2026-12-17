@@ -321,10 +321,10 @@ Examples:
 				return d.UsageError("--app is required when creating a new group")
 			}
 			if opts.ReferenceName == "" {
-				return d.UsageError("--reference-name is required")
+				return d.RequiredFlag("--reference-name")
 			}
 			if opts.ProductID == "" {
-				return d.UsageError("--product-id is required")
+				return d.RequiredFlag("--product-id")
 			}
 			if err := validateSubscriptionReviewFlags(d, fs, opts.ReviewNote, opts.GroupLevel); err != nil {
 				return err
@@ -332,7 +332,7 @@ Examples:
 
 			normalizedPeriod, err := normalizeSubscriptionPeriod(*subscriptionPeriod, false)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErrorFor(err)
 			}
 			opts.SubscriptionPeriod = normalizedPeriod
 			if opts.EnableMonthlyCommitment && opts.SubscriptionPeriod != asc.SubscriptionPeriodOneYear {

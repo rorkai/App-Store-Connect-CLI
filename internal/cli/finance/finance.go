@@ -116,11 +116,11 @@ Examples:
 			}
 			reportDate, err := normalizeFinanceReportDate(*date)
 			if err != nil {
-				return d.UsageErrorf("finance reports: %v", err)
+				return d.UsageErrorFor(fmt.Errorf("finance reports: %w", err))
 			}
 			regionCode, err := normalizeFinanceReportRegion(normalizedReportType, *region)
 			if err != nil {
-				return d.UsageErrorf("finance reports: %v", err)
+				return d.UsageErrorFor(fmt.Errorf("finance reports: %w", err))
 			}
 			defaultOutput := fmt.Sprintf("finance_report_%s_%s_%s.tsv.gz", reportDate, string(normalizedReportType), regionCode)
 			compressedPath, decompressedPath := shared.ResolveReportOutputPaths(*output, defaultOutput, ".tsv", *decompress)

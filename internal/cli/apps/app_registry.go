@@ -125,7 +125,7 @@ type appsRegistryPullOptions struct {
 func appsRegistryPull(d *shared.Deps, ctx context.Context, opts appsRegistryPullOptions) error {
 	path := strings.TrimSpace(opts.Path)
 	if path == "" {
-		return d.UsageError("--path is required")
+		return d.RequiredFlag("--path")
 	}
 	if opts.PruneMissing && !opts.DryRun && !opts.Confirm {
 		return d.UsageError("--confirm is required with --prune-missing unless --dry-run is set")

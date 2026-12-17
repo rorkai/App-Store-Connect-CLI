@@ -12,6 +12,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 type commonFlags struct {
@@ -20,13 +21,13 @@ type commonFlags struct {
 	AdAccount  *string
 }
 
-var errAdAccountRequired = errors.New("--ad-account is required (or set ASC_ADS_AD_ACCOUNT_ID or an Ads profile ad_account_id)")
+var errAdAccountRequired = requiredflag.NewWithMessage("--ad-account", "--ad-account is required (or set ASC_ADS_AD_ACCOUNT_ID or an Ads profile ad_account_id)")
 
 func resolvePlatformClientAndAdAccountID(ctx context.Context, d *shared.Deps, flags commonFlags, contextKind appleads.ContextKind) (*appleads.Client, string, error) {
 	_ = ctx
 	client, adAccountID, err := resolvePlatformClient(d, flags, contextKind)
 	if errors.Is(err, errAdAccountRequired) {
-		return nil, "", shared.WithJSONRecoveryHint(d.UsageError(err.Error()), "Run asc ads auth discover with the same Ads profile and pass an accessible account ID with --ad-account.")
+		return nil, "", shared.WithJSONRecoveryHint(d.UsageErrorFor(err), "Run asc ads auth discover with the same Ads profile and pass an accessible account ID with --ad-account.")
 	}
 	return client, adAccountID, err
 }

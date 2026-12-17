@@ -69,10 +69,10 @@ Examples:
 			bundlePath := osPath(d, strings.TrimSpace(*xcresult))
 			reportPath := osPath(d, strings.TrimSpace(*reportFile))
 			if bundlePath == "" {
-				return d.UsageError("xcode test junit: --xcresult is required")
+				return d.RequiredFlagError("--xcresult", "xcode test junit: --xcresult is required")
 			}
 			if reportPath == "" {
-				return d.UsageError("xcode test junit: --report-file is required")
+				return d.RequiredFlagError("--report-file", "xcode test junit: --report-file is required")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 				return d.UsageError(err.Error())

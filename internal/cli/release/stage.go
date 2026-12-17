@@ -78,21 +78,21 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := d.ResolveAppID(*appID)
 			if strings.TrimSpace(resolvedAppID) == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			trimmedVersion := strings.TrimSpace(*version)
 			if trimmedVersion == "" {
-				return d.UsageError("--version is required")
+				return d.RequiredFlag("--version")
 			}
 			trimmedBuildID := strings.TrimSpace(*buildID)
 			if trimmedBuildID == "" {
-				return d.UsageError("--build-id is required")
+				return d.RequiredFlag("--build-id")
 			}
 
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErrorFor(err)
 			}
 			if *timeout <= 0 {
 				return d.UsageError("--timeout must be greater than 0")

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 var appStoreVersionPlatforms = map[string]struct{}{
@@ -43,7 +44,7 @@ var appStoreVersionStates = map[string]struct{}{
 func NormalizeAppStoreVersionPlatform(value string) (string, error) {
 	normalized := asc.NormalizePlatformName(value)
 	if normalized == "" {
-		return "", fmt.Errorf("--platform is required")
+		return "", requiredflag.New("--platform")
 	}
 	if _, ok := appStoreVersionPlatforms[normalized]; !ok {
 		return "", fmt.Errorf("--platform must be one of: %s", strings.Join(appStoreVersionPlatformList(), ", "))

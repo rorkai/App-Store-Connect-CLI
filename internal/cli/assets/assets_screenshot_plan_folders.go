@@ -11,6 +11,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -37,7 +38,7 @@ func NormalizeScreenshotPlanDeviceTypes(deviceTypes []string) ([]string, error) 
 		types = append(types, display)
 	}
 	if len(types) == 0 {
-		return nil, fmt.Errorf("--device-type is required")
+		return nil, requiredflag.New("--device-type")
 	}
 	return types, nil
 }

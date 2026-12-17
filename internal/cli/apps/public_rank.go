@@ -65,7 +65,7 @@ Examples:
 			resolvedAppID, err := resolvePublicAppID(*appID)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error: "+err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 			termValue := strings.TrimSpace(*term)
 			if termValue == "" {

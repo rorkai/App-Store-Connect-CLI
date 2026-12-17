@@ -81,7 +81,7 @@ Examples:
 				LogWriter:        d.IO.ChildStderr(),
 			}
 			if err := localxcode.ValidateBuildOptions(opts); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErrorFor(err)
 			}
 			if emptyFlag := firstExplicitlyEmptyFlag(fs, "configuration", "destination", "derived-data-path", "result-bundle-path"); emptyFlag != "" {
 				return d.UsageErrorf("--%s must not be empty", emptyFlag)

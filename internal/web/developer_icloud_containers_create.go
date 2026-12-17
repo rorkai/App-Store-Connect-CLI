@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 // DeveloperICloudContainerIdentifierPrefix is the literal prefix Apple
@@ -60,7 +61,7 @@ type developerICloudContainerCreateData struct {
 // dots. The CLI never adds the prefix on the caller's behalf.
 func ValidateDeveloperICloudContainerIdentifier(identifier string) error {
 	if identifier == "" {
-		return fmt.Errorf("--identifier is required")
+		return requiredflag.New("--identifier")
 	}
 	if !strings.HasPrefix(identifier, DeveloperICloudContainerIdentifierPrefix) {
 		if len(identifier) >= len(DeveloperICloudContainerIdentifierPrefix) && strings.EqualFold(identifier[:len(DeveloperICloudContainerIdentifierPrefix)], DeveloperICloudContainerIdentifierPrefix) {
@@ -106,7 +107,7 @@ func (c *Client) CreateDeveloperICloudContainer(ctx context.Context, request Dev
 		return nil, err
 	}
 	if request.Name == "" {
-		return nil, fmt.Errorf("--name is required")
+		return nil, requiredflag.New("--name")
 	}
 	if err := c.ensureDeveloperPortalSession(ctx); err != nil {
 		return nil, err

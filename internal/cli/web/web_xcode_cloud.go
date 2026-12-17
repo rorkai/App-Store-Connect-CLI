@@ -11,6 +11,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -268,11 +269,11 @@ Examples:
 			primaryProductID := requestedProductIDs[0]
 			if err := validateDateFlag("--start", *start); err != nil {
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err)
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 			if err := validateDateFlag("--end", *end); err != nil {
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err)
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, sessionFlags)
@@ -390,11 +391,11 @@ Examples:
 			}
 			if err := validateDateFlag("--start", *start); err != nil {
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err)
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 			if err := validateDateFlag("--end", *end); err != nil {
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err)
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, sessionFlags)
@@ -1243,7 +1244,7 @@ func formatUsageBar(value, total int) string {
 func validateDateFlag(name, value string) error {
 	value = strings.TrimSpace(value)
 	if value == "" {
-		return fmt.Errorf("%s is required", name)
+		return requiredflag.New(name)
 	}
 	if _, err := time.Parse("2006-01-02", value); err != nil {
 		return fmt.Errorf("%s must be YYYY-MM-DD (got %q)", name, value)

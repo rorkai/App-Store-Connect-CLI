@@ -233,7 +233,7 @@ Example:
 			}
 			requestedID := strings.TrimSpace(*recipientID)
 			if requestedID == "" {
-				return d.UsageError("--id is required")
+				return d.RequiredFlag("--id")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

@@ -20,6 +20,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/distribution"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
@@ -329,10 +330,13 @@ func Install(ctx context.Context, options InstallOptions) (*asc.XcodeInstallResu
 
 func validateInstallOptions(options InstallOptions) error {
 	if options.IPAPath == "" {
-		return fmt.Errorf("--ipa is required")
+		return requiredflag.New("--ipa")
 	}
 	if !strings.EqualFold(filepath.Ext(options.IPAPath), ".ipa") {
 		return fmt.Errorf("--ipa must end with .ipa")
+	}
+	if options.DeviceID == "" {
+		return requiredflag.New("--device-id")
 	}
 	if err := validateInstallText(options.DeviceID, "--device-id"); err != nil {
 		return err

@@ -72,7 +72,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			dirValue := strings.TrimSpace(*dir)
 			if dirValue == "" {
-				return d.UsageError("--dir is required")
+				return d.RequiredFlag("--dir")
 			}
 
 			localeValue, err := validateLocale(*locale)

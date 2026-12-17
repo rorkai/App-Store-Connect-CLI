@@ -187,13 +187,13 @@ Examples:
 			resolvedIdentifier := strings.TrimSpace(*identifier)
 			resolvedName := strings.TrimSpace(*name)
 			if resolvedIdentifier == "" {
-				return d.UsageError("--identifier is required")
+				return d.RequiredFlag("--identifier")
 			}
 			if err := webcore.ValidateDeveloperICloudContainerIdentifier(resolvedIdentifier); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErrorFor(err)
 			}
 			if resolvedName == "" {
-				return d.UsageError("--name is required")
+				return d.RequiredFlag("--name")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

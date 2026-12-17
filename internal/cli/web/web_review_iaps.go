@@ -55,11 +55,11 @@ func renderReviewIAPMutationMarkdown(d *shared.Deps, payload reviewIAPMutationOu
 func validateReviewIAPAttachInputs(d *shared.Deps, appID, iapID string, confirm bool) error {
 	switch {
 	case strings.TrimSpace(appID) == "":
-		return d.UsageError("--app is required (or set ASC_APP_ID)")
+		return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 	case shared.SelectorNeedsLookup(appID):
 		return d.UsageError("--app must be a numeric App Store Connect app ID")
 	case strings.TrimSpace(iapID) == "":
-		return d.UsageError("--iap-id is required")
+		return d.RequiredFlag("--iap-id")
 	case !confirm:
 		return d.RequireConfirm(confirm)
 	default:

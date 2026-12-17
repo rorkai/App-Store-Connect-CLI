@@ -20,6 +20,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 	localxcode "github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
@@ -185,7 +186,7 @@ Examples:
 			target, err := validateStaplerDetailsFn(staplerTargetPath(d, filePath.String()))
 			if err != nil {
 				if isStaplerTargetUsageError(err) {
-					return d.UsageErrorf("notarization staple: %v", err)
+					return d.UsageErrorFor(fmt.Errorf("notarization staple: %w", err))
 				}
 				return reportStaplerTargetFilesystemFailure(d.IO.ErrOut, "staple")
 			}
@@ -319,7 +320,7 @@ Examples:
 			target, err := validateStaplerDetailsFn(staplerTargetPath(d, filePath.String()))
 			if err != nil {
 				if isStaplerTargetUsageError(err) {
-					return d.UsageErrorf("notarization validate: %v", err)
+					return d.UsageErrorFor(fmt.Errorf("notarization validate: %w", err))
 				}
 				return reportStaplerTargetFilesystemFailure(d.IO.ErrOut, "validate")
 			}
@@ -835,7 +836,7 @@ func validateStaplerRegularFileThroughSearch(absolute, workingDirectoryPath stri
 
 func validateStaplerTargetDetails(pathValue string) (*validatedStaplerTarget, error) {
 	if strings.TrimSpace(pathValue) == "" {
-		return nil, newStaplerTargetUsageError(errors.New("--file is required"))
+		return nil, newStaplerTargetUsageError(requiredflag.New("--file"))
 	}
 	if strings.ContainsRune(pathValue, 0) {
 		return nil, newStaplerTargetUsageError(errors.New("--file must not contain a NUL byte"))

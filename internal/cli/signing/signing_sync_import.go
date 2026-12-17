@@ -123,10 +123,10 @@ Examples:
 			}
 			sourceLocation := strings.TrimSpace(*source)
 			if sourceLocation == "" {
-				return d.UsageError("--source is required")
+				return d.RequiredFlag("--source")
 			}
 			if *sourcePassword == "" {
-				return d.UsageError("--source-password is required")
+				return d.RequiredFlag("--source-password")
 			}
 			if *confirm && *dryRun {
 				return d.UsageError("--confirm and --dry-run are mutually exclusive")

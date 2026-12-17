@@ -98,7 +98,7 @@ Examples:
 
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" && strings.TrimSpace(*next) == "" {
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlag("--subscription-id")
 			}
 
 			if *stream && !*paginate {
@@ -422,7 +422,7 @@ Examples:
 
 		id := strings.TrimSpace(*pricePointID)
 		if id == "" && strings.TrimSpace(*next) == "" {
-			return d.UsageError("--price-point-id is required")
+			return d.RequiredFlag("--price-point-id")
 		}
 
 		territories, err := normalizeOptionalTerritoryFilter(fs, *territory)

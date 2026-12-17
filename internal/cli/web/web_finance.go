@@ -110,7 +110,7 @@ Example:
 			}
 			outPath := *outputPath
 			if strings.TrimSpace(outPath) == "" {
-				return d.UsageError("--output-path is required")
+				return d.RequiredFlag("--output-path")
 			}
 			destination, err := newTransactionTaxDownloadDestination(d, outPath)
 			if err != nil {

@@ -260,7 +260,7 @@ Examples:
 			normalizedAssetType, err := normalizeAppEventAssetType(*assetType)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			timeCode, err := videoClipCreateTimeCode(d, fs)

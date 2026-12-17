@@ -12,6 +12,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 // NewNominationsCommand returns the nominations command with subcommands.
@@ -340,13 +341,13 @@ Examples:
 			normalizedType, err := normalizeNominationType(*nomType)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			normalizedPublishStart, err := normalizeNominationPublishDate("--publish-start-date", *publishStartDate, true)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			deviceFamilyValues, err := normalizeNominationDeviceFamilies(shared.SplitCSVUpper(deviceFamilies.String()))
@@ -358,7 +359,7 @@ Examples:
 			normalizedPublishEnd, err := normalizeNominationPublishDate("--publish-end-date", *publishEndDate, false)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 			if err := shared.ValidateEndNotBeforeStart("--publish-start-date", normalizedPublishStart, "--publish-end-date", normalizedPublishEnd); err != nil {
 				return d.UsageError(err.Error())
@@ -518,7 +519,7 @@ Examples:
 					normalized, err := normalizeNominationType(*nomType)
 					if err != nil {
 						fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-						return flag.ErrHelp
+						return shared.HelpErrorFor(err)
 					}
 					nomTypeValue := asc.NominationType(normalized)
 					attrsValue.Type = &nomTypeValue
@@ -539,7 +540,7 @@ Examples:
 					normalized, err := normalizeNominationPublishDate("--publish-start-date", *publishStartDate, true)
 					if err != nil {
 						fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-						return flag.ErrHelp
+						return shared.HelpErrorFor(err)
 					}
 					attrsValue.PublishStartDate = &normalized
 				}
@@ -547,7 +548,7 @@ Examples:
 					normalized, err := normalizeNominationPublishDate("--publish-end-date", *publishEndDate, true)
 					if err != nil {
 						fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-						return flag.ErrHelp
+						return shared.HelpErrorFor(err)
 					}
 					attrsValue.PublishEndDate = &normalized
 				}
@@ -558,21 +559,21 @@ Examples:
 						return flag.ErrHelp
 					}
 					if len(deviceFamilyValues) == 0 {
-						return d.UsageError("nominations update: --device-families is required")
+						return d.RequiredFlagError("--device-families", "nominations update: --device-families is required")
 					}
 					attrsValue.DeviceFamilies = normalizeNominationDeviceFamilyAttributes(deviceFamilyValues)
 				}
 				if visited["locales"] {
 					localesValue := shared.SplitCSV(locales.String())
 					if len(localesValue) == 0 {
-						return d.UsageError("nominations update: --locales is required")
+						return d.RequiredFlagError("--locales", "nominations update: --locales is required")
 					}
 					attrsValue.Locales = localesValue
 				}
 				if visited["supplemental-materials-uris"] {
 					supplementalValue := shared.SplitCSV(supplementalMaterialsURIs.String())
 					if len(supplementalValue) == 0 {
-						return d.UsageError("nominations update: --supplemental-materials-uris is required")
+						return d.RequiredFlagError("--supplemental-materials-uris", "nominations update: --supplemental-materials-uris is required")
 					}
 					attrsValue.SupplementalMaterialsURIs = supplementalValue
 				}
@@ -606,21 +607,21 @@ Examples:
 				if visited["app"] {
 					appValues := shared.SplitCSV(appIDs.String())
 					if len(appValues) == 0 {
-						return d.UsageError("nominations update: --app is required")
+						return d.RequiredFlagError("--app", "nominations update: --app is required")
 					}
 					relationshipValue.RelatedApps = buildNominationRelationshipList(asc.ResourceTypeApps, appValues)
 				}
 				if visited["in-app-events"] {
 					eventValues := shared.SplitCSV(inAppEvents.String())
 					if len(eventValues) == 0 {
-						return d.UsageError("nominations update: --in-app-events is required")
+						return d.RequiredFlagError("--in-app-events", "nominations update: --in-app-events is required")
 					}
 					relationshipValue.InAppEvents = buildNominationRelationshipList(asc.ResourceTypeAppEvents, eventValues)
 				}
 				if visited["supported-territories"] {
 					territoryValues := shared.SplitCSV(supportedTerritories.String())
 					if len(territoryValues) == 0 {
-						return d.UsageError("nominations update: --supported-territories is required")
+						return d.RequiredFlagError("--supported-territories", "nominations update: --supported-territories is required")
 					}
 					relationshipValue.SupportedTerritories = buildNominationRelationshipList(asc.ResourceTypeTerritories, territoryValues)
 				}
@@ -673,7 +674,7 @@ Examples:
 func normalizeNominationType(value string) (string, error) {
 	trimmed := strings.ToUpper(strings.TrimSpace(value))
 	if trimmed == "" {
-		return "", fmt.Errorf("--type is required")
+		return "", requiredflag.New("--type")
 	}
 	if _, ok := nominationTypes[trimmed]; !ok {
 		return "", fmt.Errorf("--type must be one of: %s", strings.Join(nominationTypeList(), ", "))
@@ -759,7 +760,7 @@ func normalizeNominationPublishDate(flagName, value string, required bool) (stri
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
 		if required {
-			return "", fmt.Errorf("%s is required", flagName)
+			return "", requiredflag.New(flagName)
 		}
 		return "", nil
 	}

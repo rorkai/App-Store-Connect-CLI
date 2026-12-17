@@ -10,12 +10,13 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 func validateSandboxEmail(value string) error {
 	address := strings.TrimSpace(value)
 	if address == "" {
-		return fmt.Errorf("--email is required")
+		return requiredflag.New("--email")
 	}
 	if _, err := mail.ParseAddress(address); err != nil {
 		return fmt.Errorf("--email must be a valid email address")
@@ -28,7 +29,7 @@ func validateSandboxEmail(value string) error {
 func NormalizeSandboxTerritoryCode(value string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("--territory is required")
+		return "", requiredflag.New("--territory")
 	}
 	normalized, err := ascterritory.Normalize(trimmed)
 	if err != nil {

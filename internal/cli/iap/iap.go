@@ -12,6 +12,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 var iapListStates = []string{
@@ -406,7 +407,7 @@ Examples:
 			normalizedType, err := normalizeIAPType(*iapType)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			name := strings.TrimSpace(*refName)
@@ -548,7 +549,7 @@ Examples:
 func normalizeIAPType(value string) (string, error) {
 	normalized := strings.TrimSpace(strings.ToUpper(value))
 	if normalized == "" {
-		return "", fmt.Errorf("--type is required")
+		return "", requiredflag.New("--type")
 	}
 	if slices.Contains(asc.ValidIAPTypes, normalized) {
 		return normalized, nil

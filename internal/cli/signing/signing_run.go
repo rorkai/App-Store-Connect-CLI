@@ -382,11 +382,11 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			identity := strings.TrimSpace(*identityPath)
 			if identity == "" {
-				return d.UsageError("--identity is required")
+				return d.RequiredFlag("--identity")
 			}
 			profile := strings.TrimSpace(*profilePath)
 			if profile == "" {
-				return d.UsageError("--profile is required")
+				return d.RequiredFlag("--profile")
 			}
 			purposeValue := strings.TrimSpace(*purpose)
 			if purposeValue != signingRunPurposeReleaseTesting {

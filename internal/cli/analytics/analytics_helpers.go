@@ -12,6 +12,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 const analyticsMaxLimit = 200
@@ -232,7 +233,7 @@ func normalizeAnalyticsAccessType(value string) (asc.AnalyticsAccessType, error)
 
 func validateAnalyticsRequestID(value string) error {
 	if strings.TrimSpace(value) == "" {
-		return fmt.Errorf("--request-id is required")
+		return requiredflag.New("--request-id")
 	}
 	if !uuidPattern.MatchString(strings.TrimSpace(value)) {
 		return fmt.Errorf("--request-id must be a valid UUID")

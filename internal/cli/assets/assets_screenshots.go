@@ -539,7 +539,7 @@ func executeScreenshotListCommand(ctx context.Context, opts screenshotListComman
 		if platformValue != "" {
 			parsedPlatform, platformErr := shared.NormalizeAppStoreVersionPlatform(platformValue)
 			if platformErr != nil {
-				return nil, d.UsageError(platformErr.Error())
+				return nil, d.UsageErrorFor(platformErr)
 			}
 			normalizedPlatform = parsedPlatform
 		} else if versionValue != "" {

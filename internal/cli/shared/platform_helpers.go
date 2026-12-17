@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 var platformValues = map[string]asc.Platform{
@@ -24,7 +25,7 @@ var bundleIDPlatformValues = map[string]asc.BundleIDPlatform{
 func NormalizePlatform(value string) (asc.Platform, error) {
 	normalized := asc.NormalizePlatformName(value)
 	if normalized == "" {
-		return "", fmt.Errorf("--platform is required")
+		return "", requiredflag.New("--platform")
 	}
 	platform, ok := platformValues[normalized]
 	if !ok {
@@ -42,7 +43,7 @@ func PlatformList() []string {
 func NormalizeBundleIDPlatform(value string) (asc.BundleIDPlatform, error) {
 	normalized := strings.ToUpper(strings.TrimSpace(value))
 	if normalized == "" {
-		return "", fmt.Errorf("--platform is required")
+		return "", requiredflag.New("--platform")
 	}
 	platform, ok := bundleIDPlatformValues[normalized]
 	if !ok {

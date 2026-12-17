@@ -42,16 +42,16 @@ Example:
 		FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if strings.TrimSpace(*archivePath) == "" {
-				return d.UsageError("--archive-path is required")
+				return d.RequiredFlag("--archive-path")
 			}
 			if strings.TrimSpace(*configPath) == "" {
-				return d.UsageError("--config is required")
+				return d.RequiredFlag("--config")
 			}
 			if strings.TrimSpace(*planPath) == "" {
-				return d.UsageError("--plan is required")
+				return d.RequiredFlag("--plan")
 			}
 			if strings.TrimSpace(*stateDir) == "" {
-				return d.UsageError("--state-dir is required")
+				return d.RequiredFlag("--state-dir")
 			}
 			if err := validateDistributionOutputFormat(d, *output.Output, *output.Pretty); err != nil {
 				return err
@@ -99,7 +99,7 @@ Example:
 				return d.UsageError("--confirm must be a 64-character lowercase SHA-256 plan hash")
 			}
 			if strings.TrimSpace(*planPath) == "" {
-				return d.UsageError("--plan is required")
+				return d.RequiredFlag("--plan")
 			}
 			if err := validateDistributionOutputFormat(d, *output.Output, *output.Pretty); err != nil {
 				return err
@@ -209,13 +209,13 @@ func distributionRunCommand(d *shared.Deps, name, help string, execute distribut
 func validateDistributionRunFlags(d *shared.Deps, runID, stateDir, format string, pretty bool) error {
 	runID = strings.TrimSpace(runID)
 	if runID == "" {
-		return d.UsageError("--run is required")
+		return d.RequiredFlag("--run")
 	}
 	if !distributionRunIDPattern.MatchString(runID) {
 		return d.UsageError("--run must be a drun_ identifier returned by distribute apply")
 	}
 	if strings.TrimSpace(stateDir) == "" {
-		return d.UsageError("--state-dir is required")
+		return d.RequiredFlag("--state-dir")
 	}
 	if err := validateDistributionOutputFormat(d, format, pretty); err != nil {
 		return err

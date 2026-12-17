@@ -122,7 +122,7 @@ func parseDSYMSelection(d *shared.Deps, input dsymFlagInput) (dsymSelection, err
 	if selection.Resolve.Platform != "" {
 		normalized, err := shared.NormalizeAppStoreVersionPlatform(selection.Resolve.Platform)
 		if err != nil {
-			return dsymSelection{}, d.UsageErrorf("builds dsyms: %s", err.Error())
+			return dsymSelection{}, d.UsageErrorFor(fmt.Errorf("builds dsyms: %w", err))
 		}
 		selection.Resolve.Platform = normalized
 	}
@@ -146,7 +146,7 @@ func parseDSYMSelection(d *shared.Deps, input dsymFlagInput) (dsymSelection, err
 			return dsymSelection{}, err
 		}
 	} else if d.ResolveAppID(selection.Resolve.AppID) == "" {
-		return dsymSelection{}, d.UsageError("builds dsyms: --app is required (or set ASC_APP_ID)")
+		return dsymSelection{}, d.RequiredFlagError("--app", "builds dsyms: --app is required (or set ASC_APP_ID)")
 	}
 	return selection, nil
 }

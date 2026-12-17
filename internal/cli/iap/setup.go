@@ -305,20 +305,20 @@ Examples:
 			}
 
 			if opts.AppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			normalizedType, err := normalizeIAPType(*iapType)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErrorFor(err)
 			}
 			opts.Type = normalizedType
 
 			if opts.ReferenceName == "" {
-				return d.UsageError("--reference-name is required")
+				return d.RequiredFlag("--reference-name")
 			}
 			if opts.ProductID == "" {
-				return d.UsageError("--product-id is required")
+				return d.RequiredFlag("--product-id")
 			}
 			if shared.FlagProvided(fs, "review-note") && opts.ReviewNote == "" {
 				return d.UsageError("--review-note cannot be empty")

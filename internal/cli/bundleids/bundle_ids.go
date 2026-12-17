@@ -277,7 +277,7 @@ Examples:
 			}
 			platformValue, err := shared.NormalizeBundleIDPlatform(*platform)
 			if err != nil {
-				return fmt.Errorf("bundle-ids create: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids create: %w", d.UsageErrorFor(err))
 			}
 			seedIDValue := strings.TrimSpace(*seedID)
 			seedIDSet := shared.FlagProvided(fs, "seed-id")

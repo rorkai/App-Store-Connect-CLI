@@ -30,6 +30,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/diagnosticoutput"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 // ANSI escape codes for bold text
@@ -1750,7 +1751,7 @@ func validateOutputFormatAllowed(flagName, format string, pretty bool, allowed .
 func normalizeDate(value, flagName string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("%s is required", flagName)
+		return "", requiredflag.New(flagName)
 	}
 	parsed, err := time.Parse("2006-01-02", trimmed)
 	if err != nil {

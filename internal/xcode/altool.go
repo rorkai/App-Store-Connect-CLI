@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
 
@@ -181,10 +182,10 @@ func validateValidateOptions(opts ValidateOptions) error {
 
 func validateBuildStatusOptions(opts BuildStatusOptions) error {
 	if opts.AppleID == "" {
-		return fmt.Errorf("--apple-id is required")
+		return requiredflag.New("--apple-id")
 	}
 	if opts.BundleVersion == "" {
-		return fmt.Errorf("--bundle-version is required")
+		return requiredflag.New("--bundle-version")
 	}
 	if (opts.APIKey == "") != (opts.APIIssuer == "") {
 		return fmt.Errorf("--api-key and --api-issuer must be provided together")

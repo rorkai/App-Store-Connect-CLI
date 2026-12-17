@@ -1825,7 +1825,7 @@ Examples:
 			resolvedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if resolvedAppID == "" {
 				return shared.WithDiagnostic(
-					d.UsageError("--app is required (or set ASC_APP_ID)"),
+					d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)"),
 					shared.DiagnosticRequiredInputMissing,
 					"--app",
 				)
@@ -1920,11 +1920,11 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			resolvedFilePath := *filePath
 			if resolvedFilePath == "" {
-				return d.UsageError("--file is required")
+				return d.RequiredFlag("--file")
 			}
 
 			declaration, err := parsePrivacyDeclarationFile(d, resolvedFilePath)
@@ -2022,11 +2022,11 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			resolvedFilePath := *filePath
 			if resolvedFilePath == "" {
-				return d.UsageError("--file is required")
+				return d.RequiredFlag("--file")
 			}
 			if *allowDeletes && !*confirm {
 				return d.UsageError("--confirm is required when --allow-deletes is set")
@@ -2192,7 +2192,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

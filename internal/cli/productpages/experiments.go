@@ -11,6 +11,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 // newExperimentsCommand returns the experiments command group.
@@ -264,7 +265,7 @@ Examples:
 			trafficValue, err := parseTrafficProportion(*trafficProportion)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			if *v2 {
@@ -277,7 +278,7 @@ Examples:
 				platformValue, err := shared.NormalizePlatform(*platform)
 				if err != nil {
 					fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-					return flag.ErrHelp
+					return shared.HelpErrorFor(err)
 				}
 
 				client, err := d.Client()
@@ -359,7 +360,7 @@ Examples:
 				value, err := parseTrafficProportion(*trafficProportion)
 				if err != nil {
 					fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-					return flag.ErrHelp
+					return shared.HelpErrorFor(err)
 				}
 				trafficPtr = &value
 			}
@@ -513,7 +514,7 @@ func experimentStateList() []string {
 func parseTrafficProportion(raw string) (int, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return 0, fmt.Errorf("--traffic-proportion is required")
+		return 0, requiredflag.New("--traffic-proportion")
 	}
 	value, err := strconv.Atoi(raw)
 	if err != nil {

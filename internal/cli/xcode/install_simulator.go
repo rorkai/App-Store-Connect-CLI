@@ -38,7 +38,7 @@ Example:
 		Exec: func(ctx context.Context, args []string) error {
 			opts := localxcode.SimulatorInstallOptions{AppPath: osPath(d, *app), UDID: *udid, Timeout: *timeout}
 			if err := localxcode.ValidateSimulatorInstallOptions(opts); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErrorFor(err)
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 				return d.UsageError(err.Error())

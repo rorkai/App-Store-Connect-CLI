@@ -173,13 +173,13 @@ Examples:
 
 			resolvedAgreementID := strings.TrimSpace(*agreementID)
 			if resolvedAgreementID == "" {
-				return d.UsageError("--agreement-id is required")
+				return d.RequiredFlag("--agreement-id")
 			}
 			// Keep the operator's path byte-for-byte; trimming would silently
 			// redirect the write (and any --overwrite) to a different file.
 			outPath := *out
 			if strings.TrimSpace(outPath) == "" {
-				return d.UsageError("--out is required")
+				return d.RequiredFlag("--out")
 			}
 			destination, err := newAgreementDownloadDestination(d, outPath)
 			if err != nil {
@@ -338,7 +338,7 @@ Examples:
 			resolvedAgreementIDs := uniqueTrimmedStrings(agreementIDs)
 			switch {
 			case len(resolvedAgreementIDs) == 0:
-				return d.UsageError("--agreement-id is required")
+				return d.RequiredFlag("--agreement-id")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}

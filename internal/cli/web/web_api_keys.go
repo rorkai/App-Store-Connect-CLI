@@ -15,6 +15,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 	webref "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web/reference"
@@ -183,7 +184,7 @@ Examples:
 			}
 			keyIDValue := strings.TrimSpace(*keyID)
 			if keyIDValue == "" {
-				return d.UsageError("--key-id is required")
+				return d.RequiredFlag("--key-id")
 			}
 
 			details, err := runWebSessionRequestWith(ctx, d, authFlags, "Loading App Store Connect API key", "web api-keys view", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.APIKey, error) {
@@ -249,7 +250,7 @@ Examples:
 
 			resolvedKeyID := strings.TrimSpace(*keyID)
 			if resolvedKeyID == "" {
-				return d.UsageError("--key-id is required")
+				return d.RequiredFlag("--key-id")
 			}
 			resolvedKind, err := normalizeWebAPIKeyKind(*kind)
 			if err != nil {
@@ -456,15 +457,15 @@ Examples:
 
 			nameValue := strings.TrimSpace(*name)
 			if nameValue == "" {
-				return d.UsageError("--name is required")
+				return d.RequiredFlag("--name")
 			}
 			roleValue, err := normalizeWebAPIKeyRole(d, *role)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErrorFor(err)
 			}
 			outputDirValue := strings.TrimSpace(*outputDir)
 			if outputDirValue == "" {
-				return d.UsageError("--output-dir is required")
+				return d.RequiredFlag("--output-dir")
 			}
 			outputRoot, err := rootfs.New(d.OSPath(outputDirValue))
 			if err != nil {
@@ -591,7 +592,7 @@ Examples:
 func normalizeWebAPIKeyRole(d *shared.Deps, value string) (string, error) {
 	role := strings.ToUpper(strings.TrimSpace(value))
 	if role == "" {
-		return "", fmt.Errorf("--role is required")
+		return "", requiredflag.New("--role")
 	}
 	if !isWebAPIKeyRoleIdentifier(role) {
 		return "", fmt.Errorf("--role must be a role identifier such as ADMIN or APP_MANAGER (letters, digits, and underscores; case-insensitive)")

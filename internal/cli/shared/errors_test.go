@@ -4,61 +4,94 @@ import (
 	"bytes"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 func TestUsageErrorPreservesValidationMessage(t *testing.T) {
 	var usageErr error
 	_, stderr := captureOutput(t, func() {
-		usageErr = UsageError("--app is required")
+		usageErr = UsageError("--limit must be positive")
 	})
 
-	if usageErr.Error() != "--app is required" {
-		t.Fatalf("UsageError().Error() = %q, want %q", usageErr.Error(), "--app is required")
+	if usageErr.Error() != "--limit must be positive" {
+		t.Fatalf("UsageError().Error() = %q, want %q", usageErr.Error(), "--limit must be positive")
 	}
 	if !errors.Is(usageErr, flag.ErrHelp) {
 		t.Fatalf("UsageError() should unwrap to flag.ErrHelp, got %v", usageErr)
 	}
-	if got := ClassifyUsageError(usageErr); got != UsageErrorMissingRequired {
-		t.Fatalf("ClassifyUsageError() = %q, want %q", got, UsageErrorMissingRequired)
+	if got := ClassifyUsageError(usageErr); got != UsageErrorInvalidValue {
+		t.Fatalf("ClassifyUsageError() = %q, want %q", got, UsageErrorInvalidValue)
 	}
-	if got, ok := DiagnosticFromError(usageErr); !ok || got.Code != DiagnosticRequiredInputMissing || got.Parameter != "--app" {
-		t.Fatalf("DiagnosticFromError() = %+v, %v, want required_input_missing for --app", got, ok)
-	}
-	if !strings.Contains(stderr, "Error: --app is required") {
+	if !strings.Contains(stderr, "Error: --limit must be positive") {
 		t.Fatalf("UsageError() stderr = %q", stderr)
 	}
 }
 
-func TestUsageErrorRecordsTheOneRequiredFlag(t *testing.T) {
+func TestRequiredFlagErrorsKeepTheFlagThroughEveryReportingPath(t *testing.T) {
+	validatorErr := fmt.Errorf("finance reports: %w", requiredflag.New("--date"))
 	for _, tt := range []struct {
-		message       string
-		wantParameter string
+		name        string
+		report      func() error
+		wantStderr  string
+		wantMessage string
+		wantFlag    string
+		wantHelp    bool
 	}{
-		{"--app is required (or set ASC_APP_ID)", "--app"},
-		{"--declared is required (supported values: true, false)", "--declared"},
-		{"--app or --info-id is required (or set ASC_APP_ID)", ""},
-		{"--app is required when --all is set", ""},
-		{"screenshots reorder: --set-id is required", "--set-id"},
-		{"builds dsyms: --app is required (or set ASC_APP_ID)", "--app"},
-		{"apply metadata: --allow-deletes is required to apply delete operations", ""},
-		{"--app: --id is required", ""},
+		{
+			name:        "message with a note",
+			report:      func() error { return RequiredFlagError("--app", "builds dsyms: --app is required (or set ASC_APP_ID)") },
+			wantStderr:  "Error: builds dsyms: --app is required (or set ASC_APP_ID)\n",
+			wantMessage: "builds dsyms: --app is required (or set ASC_APP_ID)",
+			wantFlag:    "--app",
+		},
+		{
+			name:        "validator error printed as a usage error",
+			report:      func() error { return UsageErrorFor(validatorErr) },
+			wantStderr:  "Error: finance reports: --date is required\n",
+			wantMessage: "finance reports: --date is required",
+			wantFlag:    "--date",
+		},
+		{
+			name:        "validator error printed before the usage page",
+			report:      func() error { return HelpErrorFor(validatorErr) },
+			wantMessage: flag.ErrHelp.Error(),
+			wantFlag:    "--date",
+			wantHelp:    true,
+		},
+		{
+			name:        "untyped validator error",
+			report:      func() error { return UsageErrorFor(errors.New("--app or --info-id is required")) },
+			wantStderr:  "Error: --app or --info-id is required\n",
+			wantMessage: "--app or --info-id is required",
+		},
 	} {
-		t.Run(tt.message, func(t *testing.T) {
+		t.Run(tt.name, func(t *testing.T) {
 			var err error
-			captureOutput(t, func() { err = UsageError(tt.message) })
+			_, stderr := captureOutput(t, func() { err = tt.report() })
+			if stderr != tt.wantStderr {
+				t.Fatalf("stderr = %q, want %q", stderr, tt.wantStderr)
+			}
+			if err.Error() != tt.wantMessage || !errors.Is(err, flag.ErrHelp) {
+				t.Fatalf("error = %q (is ErrHelp %t), want %q", err, errors.Is(err, flag.ErrHelp), tt.wantMessage)
+			}
+			if got := ClassifyUsageError(err) == ""; got != tt.wantHelp {
+				t.Fatalf("usage page shown = %t, want %t", got, tt.wantHelp)
+			}
 			diagnostic, ok := DiagnosticFromError(err)
-			if tt.wantParameter == "" {
+			if tt.wantFlag == "" {
 				if ok {
 					t.Fatalf("DiagnosticFromError() = %+v, want none", diagnostic)
 				}
 				return
 			}
-			if !ok || diagnostic.Code != DiagnosticRequiredInputMissing || diagnostic.Parameter != tt.wantParameter {
-				t.Fatalf("DiagnosticFromError() = %+v, %v, want required_input_missing for %s", diagnostic, ok, tt.wantParameter)
+			if !ok || diagnostic.Code != DiagnosticRequiredInputMissing || diagnostic.Parameter != tt.wantFlag {
+				t.Fatalf("DiagnosticFromError() = %+v, %t, want required_input_missing for %s", diagnostic, ok, tt.wantFlag)
 			}
 		})
 	}

@@ -83,7 +83,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if strings.TrimSpace(keywords.String()) == "" {
-				return d.UsageError("--keywords is required")
+				return d.RequiredFlag("--keywords")
 			}
 			normalizedKeywords, err := normalizeKeywordList(d, keywords.String())
 			if err != nil {

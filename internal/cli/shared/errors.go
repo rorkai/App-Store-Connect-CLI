@@ -345,14 +345,8 @@ func usageErrorTo(stderr io.Writer, message string) error {
 	if trimmed != "" {
 		fmt.Fprintf(stderr, "Error: %s\n", trimmed)
 	}
-	err := classifiedUsageError{kind: classifyUsageMessage(trimmed), message: trimmed}
-	if match := requiredFlagMessage.FindStringSubmatch(trimmed); match != nil {
-		return WithDiagnostic(err, DiagnosticRequiredInputMissing, match[1])
-	}
-	return err
+	return classifiedUsageError{kind: classifyUsageMessage(trimmed), message: trimmed}
 }
-
-var requiredFlagMessage = &lazyregexp.Regexp{Expr: `^(?:[a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*)*: )?(--[a-z0-9][a-z0-9-]*) is required(?: \([^()]*\))?$`}
 
 // UsageErrorf formats and returns a usage-class validation error.
 func UsageErrorf(format string, args ...any) error {
@@ -387,6 +381,49 @@ func RequiredFlag(name string) error {
 func requiredFlagTo(stderr io.Writer, name string) error {
 	fmt.Fprintln(stderr, "Error: "+name+" is required")
 	return MissingRequiredUsageError(name)
+}
+
+// RequiredFlagError reports a missing required flag whose message adds a
+// command prefix or a note, such as "--app is required (or set ASC_APP_ID)":
+// it prints "Error: <message>" to stderr and returns a usage error typed as
+// required_input_missing for name.
+func RequiredFlagError(name, message string) error {
+	return requiredFlagErrorTo(diagnosticoutput.Writer(os.Stderr), name, message)
+}
+
+func requiredFlagErrorTo(stderr io.Writer, name, message string) error {
+	trimmed := strings.TrimSpace(SanitizeTerminal(message))
+	fmt.Fprintf(stderr, "Error: %s\n", trimmed)
+	return WithDiagnostic(
+		classifiedUsageError{kind: UsageErrorMissingRequired, message: trimmed},
+		DiagnosticRequiredInputMissing,
+		name,
+	)
+}
+
+// UsageErrorFor is UsageError(err.Error()) that keeps err's diagnostic, so a
+// validator's typed error, such as a requiredflag.MissingError, keeps its JSON
+// type.
+func UsageErrorFor(err error) error {
+	return usageErrorForTo(diagnosticoutput.Writer(os.Stderr), err)
+}
+
+func usageErrorForTo(stderr io.Writer, err error) error {
+	return withDiagnosticOf(usageErrorTo(stderr, err.Error()), err)
+}
+
+// HelpErrorFor returns flag.ErrHelp carrying err's diagnostic, for a command
+// that has already printed err and shows its usage page after it.
+func HelpErrorFor(err error) error {
+	return withDiagnosticOf(flag.ErrHelp, err)
+}
+
+// withDiagnosticOf returns target carrying source's diagnostic, if any.
+func withDiagnosticOf(target, source error) error {
+	if diagnostic, ok := DiagnosticFromError(source); ok {
+		return WithDiagnostic(target, diagnostic.Code, diagnostic.Parameter)
+	}
+	return target
 }
 
 // InvalidValueUsageError classifies an invalid or conflicting input after the

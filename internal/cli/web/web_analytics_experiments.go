@@ -150,7 +150,7 @@ The API returns the experiment's full range, without --start or --end filters.
 		FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if strings.TrimSpace(*experimentID) == "" {
-				return d.UsageError("--experiment is required")
+				return d.RequiredFlag("--experiment")
 			}
 			id, err := webcore.NormalizeAnalyticsExperimentID(*experimentID)
 			if err != nil {

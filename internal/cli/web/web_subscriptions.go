@@ -103,7 +103,7 @@ Examples:
 			trimmedPlanAvailabilityID := strings.TrimSpace(*planAvailabilityID)
 			switch {
 			case trimmedSubscriptionID == "":
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlag("--subscription-id")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}

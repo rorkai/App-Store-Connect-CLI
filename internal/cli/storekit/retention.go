@@ -549,7 +549,7 @@ func parseUUIDFlag(d *shared.Deps, name, value string) (string, error) {
 func usageOrWrap(d *shared.Deps, command string, err error) error {
 	message := err.Error()
 	if strings.HasPrefix(message, "--") || strings.HasPrefix(message, "environment must") || strings.HasPrefix(message, "performance tests require") || strings.HasPrefix(message, "incomplete StoreKit environment") || strings.HasPrefix(message, "mixed StoreKit authentication") {
-		return d.UsageError(message)
+		return d.UsageErrorFor(err)
 	}
 	return fmt.Errorf("%s: %w", command, err)
 }

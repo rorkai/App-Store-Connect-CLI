@@ -295,7 +295,7 @@ func runCertificateExport(_ context.Context, d *shared.Deps, opts certificateExp
 
 func validateCertificateExportInputPath(d *shared.Deps, path, flagName string) (string, error) {
 	if strings.TrimSpace(path) == "" {
-		return "", d.UsageErrorf("%s is required", flagName)
+		return "", d.RequiredFlag(flagName)
 	}
 	if isCertificateExportDirectoryPath(path) {
 		return "", d.UsageErrorf("%s must be a file path", flagName)
@@ -305,7 +305,7 @@ func validateCertificateExportInputPath(d *shared.Deps, path, flagName string) (
 
 func validateCertificateExportOutputPath(d *shared.Deps, path string) (string, error) {
 	if strings.TrimSpace(path) == "" {
-		return "", d.UsageError("--p12-out is required")
+		return "", d.RequiredFlag("--p12-out")
 	}
 	if path == "-" {
 		return "", d.UsageError("--p12-out must be a file path, not stdout")

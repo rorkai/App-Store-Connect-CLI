@@ -225,7 +225,7 @@ Examples:
 			}
 			measureList := shared.SplitCSV(*measures)
 			if len(measureList) == 0 {
-				return d.UsageError("--measures is required")
+				return d.RequiredFlag("--measures")
 			}
 			resolvedFrequency, err := resolveAnalyticsFrequency(d, *frequency)
 			if err != nil {
@@ -359,11 +359,11 @@ func newWebAnalyticsCohortsCommand(d *shared.Deps) *ffcli.Command {
 			}
 			measureList := shared.SplitCSV(*measures)
 			if len(measureList) == 0 {
-				return d.UsageError("--measures is required")
+				return d.RequiredFlag("--measures")
 			}
 			periodList := shared.SplitCSV(*periods)
 			if len(periodList) == 0 {
-				return d.UsageError("--periods is required")
+				return d.RequiredFlag("--periods")
 			}
 			resolvedFrequency, err := resolveAnalyticsFrequency(d, *frequency)
 			if err != nil {
@@ -429,7 +429,7 @@ func resolveAnalyticsQueryFlags(d *shared.Deps, appID, startDate, endDate string
 			return "", "", "", d.RequiredFlag(date.flag)
 		}
 		if err := validateDateFlag(date.flag, date.value); err != nil {
-			return "", "", "", d.UsageError(err.Error())
+			return "", "", "", d.UsageErrorFor(err)
 		}
 	}
 	startTime, _ := time.Parse("2006-01-02", strings.TrimSpace(startDate))

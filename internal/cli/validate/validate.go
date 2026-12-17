@@ -174,7 +174,7 @@ Subscriptions:
 
 			resolvedAppID := d.ResolveAppID(*appID)
 			if resolvedAppID == "" {
-				return shared.WithDiagnostic(d.UsageError("--app is required (or set ASC_APP_ID)"), shared.DiagnosticRequiredInputMissing, "--app")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			var normalizedPlatform string

@@ -83,11 +83,11 @@ Examples:
 			}
 			userIDValue := strings.TrimSpace(*userID)
 			if userIDValue == "" {
-				return d.UsageError("--user-id is required")
+				return d.RequiredFlag("--user-id")
 			}
 			outputDirValue := strings.TrimSpace(*outputDir)
 			if outputDirValue == "" {
-				return d.UsageError("--output-dir is required")
+				return d.RequiredFlag("--output-dir")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

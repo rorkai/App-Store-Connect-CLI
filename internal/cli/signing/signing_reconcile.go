@@ -23,6 +23,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/deviceset"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -295,13 +296,13 @@ Example:
 
 func validateSigningReconcilePlanFlags(archivePath, devicesFile string, minimumValidityDays, maxMutations int, stateDir string) error {
 	if strings.TrimSpace(archivePath) == "" {
-		return shared.WithDiagnostic(fmt.Errorf("--archive-path is required"), shared.DiagnosticRequiredInputMissing, "--archive-path")
+		return requiredflag.New("--archive-path")
 	}
 	if !strings.EqualFold(filepath.Ext(strings.TrimSpace(archivePath)), ".xcarchive") {
 		return shared.WithDiagnostic(fmt.Errorf("--archive-path must end with .xcarchive"), shared.DiagnosticInvalidInput, "--archive-path")
 	}
 	if strings.TrimSpace(devicesFile) == "" {
-		return shared.WithDiagnostic(fmt.Errorf("--devices-file is required"), shared.DiagnosticRequiredInputMissing, "--devices-file")
+		return requiredflag.New("--devices-file")
 	}
 	if minimumValidityDays < 0 {
 		return shared.WithDiagnostic(fmt.Errorf("--minimum-validity-days must be at least 0"), shared.DiagnosticInvalidInput, "--minimum-validity-days")
@@ -313,7 +314,7 @@ func validateSigningReconcilePlanFlags(archivePath, devicesFile string, minimumV
 		return shared.WithDiagnostic(fmt.Errorf("--max-mutations must be at least 1"), shared.DiagnosticInvalidInput, "--max-mutations")
 	}
 	if strings.TrimSpace(stateDir) == "" {
-		return shared.WithDiagnostic(fmt.Errorf("--state-dir is required"), shared.DiagnosticRequiredInputMissing, "--state-dir")
+		return requiredflag.New("--state-dir")
 	}
 	return nil
 }

@@ -92,7 +92,7 @@ Examples:
 			}
 			outputPathValue := *outputPath
 			if strings.TrimSpace(outputPathValue) == "" {
-				return d.UsageError("--output-path is required")
+				return d.RequiredFlag("--output-path")
 			}
 			trimmedAppleID := strings.TrimSpace(*appleID)
 

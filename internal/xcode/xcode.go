@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 var (
@@ -68,7 +70,7 @@ func statInputPath(pathValue, flagName string) (os.FileInfo, error) {
 func validateExistingPath(pathValue, suffix, flagName string) error {
 	trimmed := strings.TrimSpace(pathValue)
 	if trimmed == "" {
-		return fmt.Errorf("%s is required", flagName)
+		return requiredflag.New(flagName)
 	}
 	normalized := filepath.Clean(trimmed)
 	if !strings.EqualFold(filepath.Ext(normalized), suffix) {
@@ -87,7 +89,7 @@ func validateExistingPath(pathValue, suffix, flagName string) error {
 func validateExistingFile(pathValue, flagName string) error {
 	trimmed := strings.TrimSpace(pathValue)
 	if trimmed == "" {
-		return fmt.Errorf("%s is required", flagName)
+		return requiredflag.New(flagName)
 	}
 	info, err := statInputPath(trimmed, flagName)
 	if err != nil {

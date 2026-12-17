@@ -189,7 +189,7 @@ Examples:
 					return d.UsageError("--build-id cannot be combined with --workspace or --project")
 				}
 				if versionValue == "" {
-					return d.UsageError("--version is required")
+					return d.RequiredFlag("--version")
 				}
 			case uploadMode:
 				if buildIDValue != "" {
@@ -262,7 +262,7 @@ Examples:
 
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErrorFor(err)
 			}
 			normalizedPlatform, err = validatePublishPrebuiltArtifactPlatform(d, ipaValue, pkgValue, normalizedPlatform, setFlags["platform"])
 			if err != nil {
@@ -762,7 +762,7 @@ Examples:
 					return d.UsageError("--pkg cannot be combined with --workspace or --project")
 				}
 				if versionValue == "" {
-					return d.UsageError("--version is required")
+					return d.RequiredFlag("--version")
 				}
 			case ipaValue == "" && pkgValue == "":
 				fmt.Fprintf(d.IO.ErrOut, "Error: --ipa or --pkg is required\n\n")
@@ -781,7 +781,7 @@ Examples:
 
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErrorFor(err)
 			}
 			normalizedPlatform, err = validatePublishPrebuiltArtifactPlatform(d, ipaValue, pkgValue, normalizedPlatform, setFlags["platform"])
 			if err != nil {

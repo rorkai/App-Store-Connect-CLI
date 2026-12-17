@@ -67,7 +67,7 @@ func runAllApps(ctx context.Context, d *shared.Deps, fs *flag.FlagSet, allApps b
 		var err error
 		normalizedPlatform, err = shared.NormalizeAppStoreVersionPlatform(platform)
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErrorFor(err)
 		}
 	}
 	var since time.Time

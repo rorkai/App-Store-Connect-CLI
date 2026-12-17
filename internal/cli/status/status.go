@@ -302,7 +302,7 @@ rows still print and the command then exits 1.`,
 			if strings.TrimSpace(*platform) != "" {
 				normalizedPlatform, err = shared.NormalizeAppStoreVersionPlatform(*platform)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErrorFor(err)
 				}
 			}
 

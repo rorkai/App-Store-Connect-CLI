@@ -76,7 +76,7 @@ func ResolveBuild(ctx context.Context, d *shared.Deps, client *asc.Client, opts 
 		if platform != "" {
 			normalized, err := shared.NormalizeAppStoreVersionPlatform(platform)
 			if err != nil {
-				return nil, d.UsageError(err.Error())
+				return nil, d.UsageErrorFor(err)
 			}
 			platform = normalized
 		}
@@ -188,7 +188,7 @@ func resolveBuildByNumberSelection(
 
 	appID := d.ResolveAppID(strings.TrimSpace(opts.AppID))
 	if appID == "" {
-		return nil, d.UsageError("--app is required (or set ASC_APP_ID)")
+		return nil, d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 	}
 
 	buildNumber := strings.TrimSpace(opts.BuildNumber)
@@ -199,7 +199,7 @@ func resolveBuildByNumberSelection(
 	}
 	platform, err := shared.NormalizeAppStoreVersionPlatform(platform)
 	if err != nil {
-		return nil, d.UsageError(err.Error())
+		return nil, d.UsageErrorFor(err)
 	}
 
 	resolvedAppID, err := shared.ResolveAppIDWithLookup(ctx, client, appID)

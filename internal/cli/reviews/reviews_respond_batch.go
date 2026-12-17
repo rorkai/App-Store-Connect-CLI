@@ -174,10 +174,10 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := d.ResolveAppID(*appID)
 			if strings.TrimSpace(resolvedAppID) == "" {
-				return shared.WithDiagnostic(d.UsageError("--app is required (or set ASC_APP_ID)"), shared.DiagnosticRequiredInputMissing, "--app")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			if *filePath == "" {
-				return shared.WithDiagnostic(d.UsageError("--file is required"), shared.DiagnosticRequiredInputMissing, "--file")
+				return d.RequiredFlag("--file")
 			}
 
 			normalizedResponseState, err := normalizeReviewResponseState(*responseState)
