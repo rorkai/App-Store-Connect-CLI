@@ -428,6 +428,9 @@ Examples:
 				if selectorCount > 1 {
 					return d.UsageError("--price-point-id, --tier, and --price are mutually exclusive")
 				}
+				if err := d.PricePointTerritoryError(opts.PricePointID, "--price-territory", opts.PriceTerritory, "asc subscriptions pricing price-points list --subscription-id SUBSCRIPTION_ID"); err != nil {
+					return err
+				}
 			}
 
 			if strings.TrimSpace(*startDate) != "" {
@@ -1213,7 +1216,7 @@ func verifySubscriptionsSetupState(ctx context.Context, d *shared.Deps, client *
 
 	if opts.hasPricing(opts.StartDate) {
 		pricePointCtx, pricePointCancel := d.Timeout(ctx)
-		expectedPrice, err := resolveExpectedSubscriptionSetupVerificationPrice(pricePointCtx, d, client, result.SubscriptionID, opts)
+		expectedPrice, err := resolveExpectedSubscriptionSetupVerificationPrice(pricePointCtx, d, client, result.SubscriptionID, result.ResolvedPricePointID, opts)
 		pricePointCancel()
 		if err != nil {
 			verification.Status = "failed"
@@ -1967,13 +1970,20 @@ func subscriptionsSetupAvailabilityMessage(opts subscriptionsSetupOptions, terri
 }
 
 func resolveExpectedSubscriptionSetupPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, subID string, opts subscriptionsSetupOptions) (string, error) {
-	if opts.PricePointID != "" {
+	foreign, isForeign := shared.ForeignProductPricePoint(opts.PricePointID, subID)
+	if opts.PricePointID != "" && !isForeign {
 		return opts.PricePointID, nil
 	}
 
 	tiers, err := d.ResolveSubscriptionTiers(ctx, client, subID, opts.PriceTerritory, opts.RefreshTierCache)
 	if err != nil {
 		return "", fmt.Errorf("subscriptions setup: resolve price point: %w", err)
+	}
+	if isForeign {
+		return shared.MatchForeignProductPricePoint(tiers, foreign, "subscription", subID, opts.PriceTerritory,
+			fmt.Sprintf("List this subscription's price points with asc subscriptions pricing price-points list --subscription-id %s --territory %s.", shared.SanitizeTerminal(subID), opts.PriceTerritory),
+			"List this subscription's price points with asc subscriptions pricing price-points list --subscription-id SUBSCRIPTION_ID --territory TERRITORY.",
+		)
 	}
 	if opts.Tier > 0 {
 		id, err := shared.ResolvePricePointByTier(tiers, opts.Tier)
@@ -1989,7 +1999,7 @@ func resolveExpectedSubscriptionSetupPricePoint(ctx context.Context, d *shared.D
 	return id, nil
 }
 
-func resolveExpectedSubscriptionSetupVerificationPrice(ctx context.Context, d *shared.Deps, client *asc.Client, subID string, opts subscriptionsSetupOptions) (string, error) {
+func resolveExpectedSubscriptionSetupVerificationPrice(ctx context.Context, d *shared.Deps, client *asc.Client, subID, resolvedPricePointID string, opts subscriptionsSetupOptions) (string, error) {
 	if opts.Price != "" {
 		return opts.Price, nil
 	}
@@ -2009,11 +2019,11 @@ func resolveExpectedSubscriptionSetupVerificationPrice(ctx context.Context, d *s
 		return "", fmt.Errorf("tier %d not found during verification", opts.Tier)
 	}
 	for _, tier := range tiers {
-		if strings.TrimSpace(tier.PricePointID) == strings.TrimSpace(opts.PricePointID) {
+		if strings.TrimSpace(tier.PricePointID) == strings.TrimSpace(resolvedPricePointID) {
 			return strings.TrimSpace(tier.CustomerPrice), nil
 		}
 	}
-	return "", fmt.Errorf("price point %q not found in %s during verification", opts.PricePointID, opts.PriceTerritory)
+	return "", fmt.Errorf("price point %q not found in %s during verification", resolvedPricePointID, opts.PriceTerritory)
 }
 
 func printSubscriptionsSetupResult(d *shared.Deps, result *subscriptionsSetupResult, format string, pretty bool) error {

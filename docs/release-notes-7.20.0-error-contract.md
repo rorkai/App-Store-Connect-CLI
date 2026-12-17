@@ -19,6 +19,8 @@ The exit code and the text error are unchanged unless the table says so.
 | `asc metadata pull`, `asc metadata push` and `asc metadata plan` with an unsupported `--include` or `--platform` | `usage_error` | `invalid_input` |
 | `asc apps info view` with an invalid `--include`, `--fields`, `--age-rating-fields`, `--platform` or `--state`; `asc apps info edit` with an invalid `--platform` or `--state` | `usage_error` | `invalid_input` |
 | `asc iap setup --price-point-id` with a price point from a territory other than `--base-territory` | `resource_conflict` (exit `5`) on a rerun | `invalid_input` (exit `2`) before any request |
+| `asc subscriptions setup --price-point-id` with a price point from a territory other than `--price-territory` | App Store Connect's error, after the subscription is created | `invalid_input` (exit `2`) before any request |
+| `asc subscriptions setup --price-point-id` with a price point from another subscription at a price this subscription lacks | a `set_price` failure after earlier writes | `invalid_input` at `resolve_price_point`, before any price write |
 | An invalid or empty `--include` on `asc localizations list` and `view`, and on the `list` and `view` commands under `asc app-events localizations`, `asc product-pages custom-pages localizations` and `asc product-pages experiments treatments localizations` | `usage_error` | `invalid_input` |
 | A version or app info that belongs to a different app than the selected one | `command_failed` | `invalid_input` |
 | `asc auth login --network` when App Store Connect answers the check with 401, or with 403 for a key whose role cannot list apps | `authentication_rejected` (401), `request_failed` (403) | `authentication_required`, like the same response on any other command |
