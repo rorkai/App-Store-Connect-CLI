@@ -536,6 +536,7 @@ func TestSubscriptionsPricesImport_AutoStartDateAndEarliestAdoption(t *testing.T
 		postedDates := make(map[string][]string)
 		var subStateReads atomic.Int32
 		var pricesReads atomic.Int32
+		var tierReads atomic.Int32
 
 		rt := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 			switch {
@@ -546,6 +547,7 @@ func TestSubscriptionsPricesImport_AutoStartDateAndEarliestAdoption(t *testing.T
 				subStateReads.Add(1)
 				return pricesImportJSONResponse(http.StatusOK, `{"data":{"type":"subscriptions","id":"8000000001","attributes":{"state":"APPROVED"}}}`), nil
 			case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionPriceTiers":
+				tierReads.Add(1)
 				return pricesImportJSONResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
 			case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionPrices":
 				body, _ := io.ReadAll(req.Body)
@@ -605,6 +607,9 @@ func TestSubscriptionsPricesImport_AutoStartDateAndEarliestAdoption(t *testing.T
 		}
 		if pricesReads.Load() != 1 {
 			t.Fatalf("subscription prices reads = %d, want 1 (422 probe must not trigger readback)", pricesReads.Load())
+		}
+		if tierReads.Load() != 1 {
+			t.Fatalf("price tier reads = %d, want 1 for a subscription with no tiers", tierReads.Load())
 		}
 		mu.Lock()
 		defer mu.Unlock()
