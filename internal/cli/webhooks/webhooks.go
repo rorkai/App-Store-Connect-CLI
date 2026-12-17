@@ -435,9 +435,6 @@ Examples:
 			}
 
 			if *paginate {
-				if trimmedID == "" {
-					return d.RequiredFlag("--webhook-id")
-				}
 				paginateOpts := append(opts, asc.Limit[asc.LinkagesOption](webhooksMaxLimit))
 				firstPage, err := client.GetWebhookDeliveriesRelationships(requestCtx, trimmedID, paginateOpts...)
 				if err != nil {

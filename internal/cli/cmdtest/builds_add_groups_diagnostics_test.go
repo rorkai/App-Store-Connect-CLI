@@ -480,10 +480,10 @@ func TestBuildsAddGroupsMissingBetaAppDescriptionNamesLocalizationCommands(t *te
 			post(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE.MISSING_BETA_APP_DESCRIPTION","title":"The request entity is not processable.","detail":"A beta app description is required."}]}`)
 	}
 	fixture := newFixture(t)
-	fixture.reg.Install()
-	_, stderr, runErr := runAddGroupsDiagnostics(t, fixture)
-	if rootcmd.ExitCodeFromError(runErr) != rootcmd.ExitHTTPUnprocessable {
-		t.Fatalf("exit code = %d, want HTTP 422 mapping (err=%v)", rootcmd.ExitCodeFromError(runErr), runErr)
+	_, stderr, code := runWithDeps(t, stubClient(t, fixture.reg),
+		"builds", "add-groups", "--build-id", "build-1", "--group", "group-1", "--output", "json")
+	if code != rootcmd.ExitHTTPUnprocessable {
+		t.Fatalf("exit code = %d, want HTTP 422 mapping; stderr %q", code, stderr)
 	}
 	for _, want := range []string{
 		`asc testflight app-localizations list --app "app-1"`,

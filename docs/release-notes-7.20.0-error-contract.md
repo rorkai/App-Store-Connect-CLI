@@ -31,6 +31,7 @@ The exit code and the text error are unchanged unless the table says so.
 | `asc iap import`, `asc iap versions localizations import` and `asc subscriptions versions localizations import` with a description over 55 characters | App Store Connect's 409, after earlier writes | a usage error (exit `2`) before any request |
 | `asc screenshots upload` when time runs out while App Store Connect is still processing a screenshot | `command_failed` | `state_not_ready` |
 | `asc metadata validate` on a `--dir` that holds no metadata files | `state_not_ready` | `invalid_input` |
+| `asc metadata push` and `asc metadata plan` with a `--dir` that does not exist, whatever `--include` selects | `invalid_input` | `file_not_found` |
 | A bare value where a flag-only command needs a flag, such as `asc apps view 123` | `usage_error` | `invalid_input` |
 | An unknown or repeated command, or a bare value on a flag-only command, run with `--report junit` when the report file cannot be written | `command_failed` (some cases crashed) | `resource_conflict` when the file already exists, exit code `1` as before |
 | `asc asset-library manifest apply` when a placement target changed after planning, and `asc asset-library manifest plan`, `manifest apply` and `videos upload` when the source file changed while being read | `command_failed` | `resource_conflict` |

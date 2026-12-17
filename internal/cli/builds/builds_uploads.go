@@ -241,9 +241,6 @@ Examples:
 			}
 
 			if *paginate {
-				if uploadValue == "" {
-					return d.RequiredFlag("--upload")
-				}
 
 				paginateOpts := append(opts, asc.Limit[asc.BuildUploadFilesOption](200))
 				resp, err := d.PaginateWithSpinner(

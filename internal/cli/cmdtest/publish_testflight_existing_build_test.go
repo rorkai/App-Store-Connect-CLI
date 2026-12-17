@@ -942,21 +942,35 @@ func TestPublishTestflightExistingBuildWithWaitRetriesPropagation404(t *testing.
 func TestPublishTestflightExistingBuild404IncludesDiagnosticHintsWithoutExtraReads(t *testing.T) {
 	tests := []struct {
 		name         string
+		status       int
 		body         string
+		wantExit     int
 		wantHint     string
 		wantJSONHint string
 	}{
 		{
 			name:         "build propagation 404",
+			status:       http.StatusNotFound,
+			wantExit:     rootcmd.ExitNotFound,
 			body:         `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'builds' with id 'build-1'"}]}`,
 			wantHint:     "--wait",
 			wantJSONHint: "--wait",
 		},
 		{
 			name:         "beta group 404",
+			status:       http.StatusNotFound,
+			wantExit:     rootcmd.ExitNotFound,
 			body:         `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'betaGroups' with id 'group-1'"}]}`,
 			wantHint:     "asc testflight groups list",
 			wantJSONHint: "asc testflight groups list",
+		},
+		{
+			name:         "missing beta app description 422",
+			status:       http.StatusUnprocessableEntity,
+			wantExit:     rootcmd.ExitHTTPUnprocessable,
+			body:         `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE.MISSING_BETA_APP_DESCRIPTION","title":"The request entity is not processable.","detail":"A beta app description is required."}]}`,
+			wantHint:     `asc testflight app-localizations list --app "123"`,
+			wantJSONHint: "asc testflight app-localizations update --id LOCALIZATION_ID --description DESCRIPTION",
 		},
 	}
 
@@ -978,7 +992,7 @@ func TestPublishTestflightExistingBuild404IncludesDiagnosticHintsWithoutExtraRea
 			reg.Register(asctest.GET("/v1/builds/build-1/preReleaseVersion"),
 				asctest.JSON(http.StatusOK, `{"data":{"type":"preReleaseVersions","id":"pr-1","attributes":{"version":"1.2.3","platform":"IOS"}}}`))
 			reg.Register(asctest.POST("/v1/builds/build-1/relationships/betaGroups").JSONBody(`{"data":[{"type":"betaGroups","id":"group-1"}]}`),
-				asctest.JSON(http.StatusNotFound, tc.body))
+				asctest.JSON(tc.status, tc.body))
 
 			_, _, runErr := runRootWithDeps(t, stubClient(t, reg), []string{
 				"publish", "testflight",
@@ -989,12 +1003,12 @@ func TestPublishTestflightExistingBuild404IncludesDiagnosticHintsWithoutExtraRea
 			if runErr == nil {
 				t.Fatal("expected failure")
 			}
-			if got := rootcmd.ExitCodeFromError(runErr); got != rootcmd.ExitNotFound {
-				t.Fatalf("exit code = %d, want %d", got, rootcmd.ExitNotFound)
+			if got := rootcmd.ExitCodeFromError(runErr); got != tc.wantExit {
+				t.Fatalf("exit code = %d, want %d", got, tc.wantExit)
 			}
 			var apiErr *asc.APIError
-			if !errors.As(runErr, &apiErr) || apiErr.StatusCode != http.StatusNotFound {
-				t.Fatalf("expected HTTP 404 APIError in chain, got %v", runErr)
+			if !errors.As(runErr, &apiErr) || apiErr.StatusCode != tc.status {
+				t.Fatalf("expected HTTP %d APIError in chain, got %v", tc.status, runErr)
 			}
 			if len(reg.Requests()) != 6 {
 				t.Fatalf("request count = %d, want 6 with no confirming GET or retry", len(reg.Requests()))
