@@ -325,7 +325,11 @@ type retryCancelledError struct {
 }
 
 func (e *retryCancelledError) Error() string {
-	return fmt.Sprintf("retry cancelled: %v", e.contextErr)
+	last := e.err
+	if exhausted, ok := last.(*retryBudgetExceededError); ok {
+		last = exhausted.err
+	}
+	return fmt.Sprintf("retry cancelled: %v; last error: %v", e.contextErr, last)
 }
 
 func (e *retryCancelledError) Unwrap() []error {

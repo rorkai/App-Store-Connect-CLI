@@ -186,29 +186,15 @@ func classify(path string, err error) ClassifiedError {
 		}
 	}
 
-	if errors.Is(err, context.DeadlineExceeded) {
-		// A wait that already names its --timeout flag needs no second,
-		// conflicting knob.
-		if strings.Contains(err.Error(), "--timeout") {
-			return ClassifiedError{Message: err.Error()}
-		}
-		hint := requestTimeoutHint
-		if errors.Is(err, shared.ErrUploadDeadline) || isUploadTimeoutError(err) {
-			hint = uploadTimeoutHint
-		} else if strings.Contains(err.Error(), "failed to write report") {
-			hint = downloadTimeoutHint
-		}
-		return ClassifiedError{
-			Message: err.Error(),
-			Hint:    hint,
-		}
-	}
-
 	if IsNetworkFailure(err) {
 		if IsNetworkAccessBlocked(err) {
 			return ClassifiedError{Message: err.Error(), Hint: BlockedNetworkHint}
 		}
 		return ClassifiedError{Message: err.Error(), Hint: networkHint}
+	}
+
+	if errors.Is(err, context.DeadlineExceeded) {
+		return ClassifiedError{Message: err.Error(), Hint: TimeoutHint(err)}
 	}
 
 	var apiErr *asc.APIError
@@ -272,14 +258,37 @@ func classify(path string, err error) ClassifiedError {
 // DNS, TLS, proxy, or a dropped connection) rather than a server response or
 // local work. It matches the transport error types, never a bare io.EOF, so a
 // truncated local file is not mistaken for a network problem.
+//
+// A transport error caused by the caller's context (a request timeout or
+// cancellation) is not a network failure. A retry that the context stopped
+// after connection failures still is one: its cause is the connection.
 func IsNetworkFailure(err error) bool {
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	var transportErr error
+	if urlErr, ok := errors.AsType[*url.Error](err); ok {
+		transportErr = urlErr
+	} else if sanitized, ok := errors.AsType[*urlsanitize.TransportError](err); ok {
+		transportErr = sanitized
+	} else if opErr, ok := errors.AsType[*net.OpError](err); ok {
+		transportErr = opErr
+	} else {
 		return false
 	}
-	_, isURLError := errors.AsType[*url.Error](err)
-	_, isTransportError := errors.AsType[*urlsanitize.TransportError](err)
-	_, isOpError := errors.AsType[*net.OpError](err)
-	return isURLError || isTransportError || isOpError
+	return !errors.Is(transportErr, context.Canceled) && !errors.Is(transportErr, context.DeadlineExceeded)
+}
+
+// TimeoutHint names the setting that bounds the deadline err exceeded, or
+// returns "" when err already names its --timeout flag.
+func TimeoutHint(err error) string {
+	switch {
+	case strings.Contains(err.Error(), "--timeout"):
+		return ""
+	case errors.Is(err, shared.ErrUploadDeadline) || isUploadTimeoutError(err):
+		return uploadTimeoutHint
+	case strings.Contains(err.Error(), "failed to write report"):
+		return downloadTimeoutHint
+	default:
+		return requestTimeoutHint
+	}
 }
 
 // IsNetworkAccessBlocked reports whether a dial failed before any request was
