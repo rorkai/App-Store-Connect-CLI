@@ -154,6 +154,33 @@ func TestVersionsViewMissingVersionStringNamesListCommandInJSON(t *testing.T) {
 	}
 }
 
+func TestVersionsViewMissingVersionStringSuggestsOnlyReads(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=2.0", "limit=10"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[platform]=IOS", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.0","platform":"IOS","appVersionState":"PREPARE_FOR_SUBMISSION"}}]}`))
+
+	root := RootCommand("test")
+	root.FlagSet.SetOutput(io.Discard)
+	var runErr error
+	captureOutput(t, func() {
+		if err := root.Parse([]string{"versions", "view", "--app", "app-1", "--version", "2.0", "--output", "table"}); err != nil {
+			t.Fatalf("parse error: %v", err)
+		}
+		runErr = root.Run(context.Background())
+	})
+	if !asc.IsNotFound(runErr) {
+		t.Fatalf("expected not found error, got %v", runErr)
+	}
+	msg := runErr.Error()
+	if !strings.Contains(msg, `retry with the exact existing version and platform: --version 1.0 --platform IOS`) || strings.Contains(msg, "asc versions update") || strings.Contains(msg, "asc versions create") {
+		t.Fatalf("error = %q, want only a read retry", msg)
+	}
+}
+
 func TestVersionsViewSelectorValidationBeforeClient(t *testing.T) {
 	tests := []struct {
 		name       string

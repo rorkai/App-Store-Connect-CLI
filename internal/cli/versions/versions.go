@@ -363,6 +363,10 @@ func printAppStoreVersionsList(d *shared.Deps, versions *asc.AppStoreVersionsRes
 
 const versionsViewVersionNotFoundHint = "No App Store version has this --version on this --platform. List versions with asc versions list --app APP_ID --platform PLATFORM --output json, then retry with an existing data[].attributes.versionString or pass its data[].id to --version-id."
 
+func versionsViewRetryCommand(version, platform string) string {
+	return fmt.Sprintf("--version %s --platform %s", version, platform)
+}
+
 func newVersionsViewCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("versions view", flag.ExitOnError)
 
@@ -462,7 +466,7 @@ equivalent to --include appStoreVersionSubmission.`,
 			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 			if trimmedID == "" {
-				trimmedID, err = shared.ResolveAppStoreVersionID(requestCtx, client, resolvedAppID, trimmedVersion, resolvedPlatform)
+				trimmedID, _, err = shared.ResolveAppStoreVersionIDAndStateForReadWithFlag(requestCtx, client, resolvedAppID, trimmedVersion, resolvedPlatform, "--version-id", versionsViewRetryCommand)
 				if err != nil {
 					if _, isAPIErr := errors.AsType[*asc.APIError](err); !isAPIErr {
 						err = shared.WithNotFoundRecovery(err, "--version", versionsViewVersionNotFoundHint)
