@@ -69,6 +69,7 @@ func MigrateKeychainToConfig(opts MigrateKeychainToConfigOptions) (MigrateKeycha
 	}
 
 	err = config.UpdateAt(context.Background(), configPath, func(cfg *config.Config, _ bool) error {
+		result.Migrated = nil
 		migratedConfigCreds := make([]config.Credential, 0, len(credentials))
 		seenConfigNames := make(map[string]string, len(credentials))
 		for _, cred := range credentials {
