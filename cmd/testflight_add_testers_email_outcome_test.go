@@ -45,8 +45,8 @@ func TestRunTestFlightGroupsAddTestersUnknownEmailIsExpectedNegative(t *testing.
 			"testflight", "groups", "add-testers",
 			"--group", "group-1",
 			"--email", "new@example.com",
-		}, "4.0.0"); code != ExitError {
-			t.Fatalf("Run() exit code = %d, want %d", code, ExitError)
+		}, "4.0.0"); code != ExitNotFound {
+			t.Fatalf("Run() exit code = %d, want %d", code, ExitNotFound)
 		}
 	})
 

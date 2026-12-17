@@ -343,20 +343,24 @@ func TestRunAvailabilityEditPreflight(t *testing.T) {
 			t.Cleanup(shared.SetAvailabilityClientFactory(func() (*asc.Client, error) { return client, nil }))
 			gotExit, gotContext := captureOutcomeTelemetry(t)
 			args := []string{"--error-format=json", "pricing", "availability", "edit", "--app", "app-1", "--available", "true"}
+			wantExit := ExitError
+			if tc.code == shared.DiagnosticResourceNotFound {
+				wantExit = ExitNotFound
+			}
 			stdout, stderr := captureCommandOutput(t, func() {
-				if code := Run(append(args, tc.args...), "7.14.0"); code != ExitError {
-					t.Fatalf("exit code = %d, want %d", code, ExitError)
+				if code := Run(append(args, tc.args...), "7.14.0"); code != wantExit {
+					t.Fatalf("exit code = %d, want %d", code, wantExit)
 				}
 			})
 			var envelope struct{ Error jsonError }
 			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
 				t.Fatalf("invalid JSON error: %v, stderr=%q", err, stderr)
 			}
-			if stdout != "" || envelope.Error.Type != string(tc.code) || envelope.Error.ExitCode != ExitError ||
+			if stdout != "" || envelope.Error.Type != string(tc.code) || envelope.Error.ExitCode != wantExit ||
 				!strings.Contains(envelope.Error.Hint, tc.read) || !strings.Contains(envelope.Error.Hint, tc.flag) {
 				t.Errorf("stdout=%q stderr=%q", stdout, stderr)
 			}
-			assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, tc.code, tc.flag)
+			assertOutcome(t, *gotExit, *gotContext, wantExit, telemetry.OutcomeExpectedNegative, tc.code, tc.flag)
 		})
 	}
 }
