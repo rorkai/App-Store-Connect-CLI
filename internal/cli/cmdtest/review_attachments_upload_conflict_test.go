@@ -12,49 +12,45 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
-// POST /v1/appStoreReviewAttachments and PATCH /v1/appStoreReviewAttachments/{id}
-// document 409 responses. A reservation without upload operations leaves an
-// attachment that the upload cannot finish.
-func TestReviewAttachmentsUploadNamesListAndDeleteCommands(t *testing.T) {
+// attachments-upload deletes the attachment it reserved when the upload fails
+// before the commit, exactly once, and never after a commit attempt. POST,
+// PATCH, and DELETE on /v1/appStoreReviewAttachments document 409 responses.
+func TestReviewAttachmentsUploadDiscardsItsReservationBeforeCommit(t *testing.T) {
 	const (
-		conflictBody = `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"attachment conflict detail"}]}`
-		reserved     = `{"data":{"type":"appStoreReviewAttachments","id":"att-1","attributes":{"fileName":"review.pdf","fileSize":17,"uploadOperations":[{"method":"PUT","url":"https://upload.example/att-1","length":17,"offset":0}]}}}`
+		conflictBody = `{"errors":[{"status":"409","code":"STATE_ERROR","title":"conflict","detail":"conflict"}]}`
+		withOps      = `{"data":{"type":"appStoreReviewAttachments","id":"att-1","attributes":{"fileName":"review.pdf","fileSize":17,"uploadOperations":[{"method":"PUT","url":"https://upload.example/att-1","length":17,"offset":0}]}}}`
+		withoutOps   = `{"data":{"type":"appStoreReviewAttachments","id":"att-1","attributes":{"fileName":"review.pdf","fileSize":17}}}`
 	)
 	tests := []struct {
-		name     string
-		register func(reg *asctest.Registry)
-		wantExit int
-		wantType string
-		wantText string
+		name                                        string
+		createStatus                                int
+		createBody                                  string
+		transferFails, commitConflicts, deleteFails bool
+		wantExit                                    int
+		wantType                                    string
+		wantDeletes, wantCommits                    int
+		wantStderr, wantJSONHint                    string
 	}{
 		{
-			name: "create conflict",
-			register: func(reg *asctest.Registry) {
-				reg.Register(asctest.POST("/v1/appStoreReviewAttachments"), asctest.JSON(http.StatusConflict, conflictBody))
-			},
-			wantExit: cmd.ExitConflict,
-			wantType: "resource_conflict",
-			wantText: "attachment conflict detail",
+			name: "create conflict", createStatus: http.StatusConflict, createBody: conflictBody, wantExit: cmd.ExitConflict, wantType: "resource_conflict",
+			wantStderr:   "Hint: App Store Connect refused the attachment for the current state of this review detail. Check the attachments it already has with `asc review attachments-list --review-detail REVIEW_DETAIL_ID` before retrying.\n",
+			wantJSONHint: "asc review attachments-list --review-detail REVIEW_DETAIL_ID",
 		},
 		{
-			name: "commit conflict",
-			register: func(reg *asctest.Registry) {
-				reg.Register(asctest.POST("/v1/appStoreReviewAttachments"), asctest.JSON(http.StatusCreated, reserved))
-				reg.Register(asctest.PATCH("/v1/appStoreReviewAttachments/att-1"), asctest.JSON(http.StatusConflict, conflictBody))
-			},
-			wantExit: cmd.ExitConflict,
-			wantType: "resource_conflict",
-			wantText: "failed to commit upload",
+			name: "reservation without upload operations", createStatus: http.StatusCreated, createBody: withoutOps, wantExit: cmd.ExitError, wantType: "request_failed", wantDeletes: 1,
+			wantStderr: "Deleted reserved attachment att-1\n",
 		},
 		{
-			name: "reservation without upload operations",
-			register: func(reg *asctest.Registry) {
-				reg.Register(asctest.POST("/v1/appStoreReviewAttachments"), asctest.JSON(http.StatusCreated,
-					`{"data":{"type":"appStoreReviewAttachments","id":"att-1","attributes":{"fileName":"review.pdf","fileSize":17}}}`))
-			},
-			wantExit: cmd.ExitError,
-			wantType: "request_failed",
-			wantText: "no upload operations returned",
+			name: "transfer failure", createStatus: http.StatusCreated, createBody: withOps, transferFails: true, wantDeletes: 1,
+			wantStderr: "Deleted reserved attachment att-1\n",
+		},
+		{
+			name: "commit conflict keeps the reservation", createStatus: http.StatusCreated, createBody: withOps, commitConflicts: true, wantExit: cmd.ExitConflict, wantType: "resource_conflict", wantCommits: 1,
+			wantStderr: "Hint: App Store Connect refused to finish this attachment. Check its state with `asc review attachments-get --id ATTACHMENT_ID`.", wantJSONHint: "asc review attachments-delete --id ATTACHMENT_ID --confirm",
+		},
+		{
+			name: "failed delete names the reservation", createStatus: http.StatusCreated, createBody: withoutOps, deleteFails: true, wantExit: cmd.ExitError, wantType: "request_failed", wantDeletes: 1,
+			wantStderr: "Delete it with `asc review attachments-delete --id att-1 --confirm` before retrying the upload.", wantJSONHint: "asc review attachments-delete --id ATTACHMENT_ID --confirm",
 		},
 	}
 	for _, test := range tests {
@@ -70,23 +66,52 @@ func TestReviewAttachmentsUploadNamesListAndDeleteCommands(t *testing.T) {
 				if req.Method != http.MethodPut || req.URL.Host != "upload.example" {
 					t.Fatalf("unexpected upload request: %s %s", req.Method, req.URL)
 				}
+				if test.transferFails {
+					return screenshotsUploadJSONResponse(http.StatusForbidden, `{}`)
+				}
 				return screenshotsUploadJSONResponse(http.StatusOK, `{}`)
 			}))
-			reg := asctest.NewRegistry(t)
-			for range 2 {
-				test.register(reg)
-			}
+			deletes, commits := 0, 0
+			api := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch {
+				case req.Method == http.MethodPost && req.URL.Path == "/v1/appStoreReviewAttachments":
+					return screenshotsUploadJSONResponse(test.createStatus, test.createBody)
+				case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreReviewAttachments/att-1":
+					commits++
+					if test.commitConflicts {
+						return screenshotsUploadJSONResponse(http.StatusConflict, conflictBody)
+					}
+					return screenshotsUploadJSONResponse(http.StatusOK, withOps)
+				case req.Method == http.MethodDelete && req.URL.Path == "/v1/appStoreReviewAttachments/att-1":
+					deletes++
+					if commits > 0 {
+						t.Error("deleted the attachment after a commit attempt")
+					}
+					if test.deleteFails {
+						return screenshotsUploadJSONResponse(http.StatusConflict, conflictBody)
+					}
+					return screenshotsUploadJSONResponse(http.StatusNoContent, "")
+				}
+				t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+				return screenshotsUploadJSONResponse(http.StatusNotFound, `{}`)
+			})
 
-			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
-			if code != test.wantExit || stdout != "" {
+			stdout, stderr, code := runWithDeps(t, stubClient(t, api), args...)
+			if code == 0 || (test.wantExit != 0 && code != test.wantExit) || stdout != "" {
 				t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
 			}
-			const wantHint = "Hint: List the review detail's attachments with `asc review attachments-list --review-detail REVIEW_DETAIL_ID`. Delete an attachment you no longer need, or one this upload left unfinished, with `asc review attachments-delete --id ATTACHMENT_ID --confirm`, then retry the upload.\n"
-			if !strings.Contains(stderr, test.wantText) || !strings.Contains(stderr, wantHint) {
-				t.Fatalf("stderr = %q, want %q and %q", stderr, test.wantText, wantHint)
+			if !strings.Contains(stderr, test.wantStderr) {
+				t.Fatalf("stderr = %q, want %q", stderr, test.wantStderr)
+			}
+			if deletes != test.wantDeletes || commits != test.wantCommits {
+				t.Fatalf("deletes = %d, commits = %d, want %d and %d", deletes, commits, test.wantDeletes, test.wantCommits)
+			}
+			if test.wantType == "" {
+				return
 			}
 
-			stdout, stderr, code = runWithDeps(t, stubClient(t, reg), append([]string{"--error-format", "json"}, args...)...)
+			deletes, commits = 0, 0
+			stdout, stderr, code = runWithDeps(t, stubClient(t, api), append([]string{"--error-format", "json"}, args...)...)
 			if code != test.wantExit || stdout != "" {
 				t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
 			}
@@ -97,13 +122,13 @@ func TestReviewAttachmentsUploadNamesListAndDeleteCommands(t *testing.T) {
 					ExitCode int    `json:"exit_code"`
 				} `json:"error"`
 			}
-			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+			if err := json.Unmarshal([]byte(stderr[strings.LastIndex(stderr, `{"schema_version"`):]), &envelope); err != nil {
 				t.Fatalf("decode JSON error: %v, got %q", err, stderr)
 			}
-			if envelope.Error.Type != test.wantType || envelope.Error.ExitCode != test.wantExit || !strings.Contains(envelope.Error.Hint, "asc review attachments-delete --id ATTACHMENT_ID --confirm") {
+			if envelope.Error.Type != test.wantType || envelope.Error.ExitCode != test.wantExit || !strings.Contains(envelope.Error.Hint, test.wantJSONHint) {
 				t.Fatalf("JSON error = %+v", envelope.Error)
 			}
-			for _, private := range []string{"detail-1", "att-1", "attachment conflict detail"} {
+			for _, private := range []string{"detail-1", "att-1"} {
 				if strings.Contains(envelope.Error.Hint, private) {
 					t.Fatalf("JSON hint exposed %q: %q", private, envelope.Error.Hint)
 				}
