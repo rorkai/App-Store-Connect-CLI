@@ -27,6 +27,7 @@ The exit code and the text error are unchanged unless the table says so.
 | `asc screenshots upload` when time runs out while App Store Connect is still processing a screenshot | `command_failed` | `state_not_ready` |
 | `asc metadata validate` on a `--dir` that holds no metadata files | `state_not_ready` | `invalid_input` |
 | `asc subscriptions offers introductory create --all-territories` on a subscription with no availability yet | `resource_not_found` | `state_not_ready`, with the `asc subscriptions pricing availability edit` next step |
+| `asc web apps create` with a `--primary-locale` outside the App Store locale list, such as `xx-ZZ` | Apple's error, after sign-in and the Bundle ID check | `invalid_input`, a usage error (exit `2`) before sign-in; `en_us` is sent as `en-US` |
 | `asc web sign-in-keys view`, `asc web app-groups`, `asc web auth capabilities` and `asc web finance transaction-tax download` when the web session broker refuses the request (403) | varies | `dependency_failed`, with a hint not to retry or sign in again |
 
 A missing required flag whose error names the command first, such as
