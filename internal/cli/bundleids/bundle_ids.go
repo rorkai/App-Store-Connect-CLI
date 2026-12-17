@@ -237,9 +237,8 @@ func newBundleIDsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc bundle-ids view --id "BUNDLE_ID"`,
-		IDUsage:            "Bundle ID",
-		IDType:             "bundleIds",
-		RequiredDiagnostic: true,
+		IDUsage: "Bundle ID",
+		IDType:  "bundleIds",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBundleID(ctx, id)
 		},
@@ -368,10 +367,9 @@ func newBundleIDsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc bundle-ids delete --id "BUNDLE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Bundle ID",
-		IDType:             "bundleIds",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Bundle ID",
+		IDType:  "bundleIds",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteBundleID(ctx, id)
 		},

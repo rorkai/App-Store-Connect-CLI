@@ -69,7 +69,6 @@ Examples:
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID)",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		LimitMax:             backgroundAssetsMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
@@ -136,9 +135,8 @@ func newBackgroundAssetsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc background-assets view --id "ASSET_ID"`,
-		IDUsage:            "Background asset ID",
-		IDType:             "backgroundAssets",
-		RequiredDiagnostic: true,
+		IDUsage: "Background asset ID",
+		IDType:  "backgroundAssets",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBackgroundAsset(ctx, id)
 		},

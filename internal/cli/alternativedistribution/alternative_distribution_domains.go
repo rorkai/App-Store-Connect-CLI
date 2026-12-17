@@ -67,10 +67,9 @@ func newAlternativeDistributionDomainsGetCommand(d *shared.Deps) *ffcli.Command 
 
 Examples:
   asc alternative-distribution domains view --domain-id "DOMAIN_ID"`,
-		IDFlag:             "domain-id",
-		IDUsage:            "Alternative distribution domain ID",
-		IDType:             "alternativeDistributionDomains",
-		RequiredDiagnostic: true,
+		IDFlag:  "domain-id",
+		IDUsage: "Alternative distribution domain ID",
+		IDType:  "alternativeDistributionDomains",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAlternativeDistributionDomain(ctx, id)
 		},
@@ -111,10 +110,9 @@ func newAlternativeDistributionDomainsDeleteCommand(d *shared.Deps) *ffcli.Comma
 
 Examples:
   asc alternative-distribution domains delete --domain-id "DOMAIN_ID" --confirm`,
-		IDFlag:             "domain-id",
-		IDUsage:            "Alternative distribution domain ID",
-		IDType:             "alternativeDistributionDomains",
-		RequiredDiagnostic: true,
+		IDFlag:  "domain-id",
+		IDUsage: "Alternative distribution domain ID",
+		IDType:  "alternativeDistributionDomains",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAlternativeDistributionDomain(ctx, id)
 		},

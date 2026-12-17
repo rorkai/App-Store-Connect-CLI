@@ -58,7 +58,6 @@ Examples:
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID)",
 		ParentType:           "apps",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		NextConflicts:        []string{"build-id", "fields", "document-fields", "include", "build-limit"},

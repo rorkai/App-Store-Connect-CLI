@@ -105,11 +105,13 @@ func TestRequiredFlagErrorsAreTypedWhereCreated(t *testing.T) {
 		"storekit/server_api.go:pathWithID":                                          "label is a URL path parameter",
 		"xcode/install.go:validateInstallText":                                       "label is a device result field; --device-id is checked first",
 	}
-	message := regexp.MustCompile(`^(?:[a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*)*: )?(?:--[a-z0-9][a-z0-9-]*|%s) is required(?: \(.*\))?$`)
+	message := regexp.MustCompile(`^(?:(?:%s|[a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*)*): )?(?:--[a-z0-9][a-z0-9-]*|--%s|%s) is required(?: \(.*\))?$`)
+	suffix := regexp.MustCompile(`^ is required(?: \(.*\))?$`)
 	constructors := map[string]bool{
 		"Errorf": true, "New": true, "Sprintf": true,
 		"UsageError": true, "UsageErrorf": true, "UsageErrorCtx": true, "UsageErrorfCtx": true,
 		"InvalidInputError": true, "InvalidInputErrorf": true, "usageErrorTo": true, "usageErrorfTo": true,
+		"MissingUsageError": true, "MissingUsageErrorf": true, "missingUsageErrorTo": true, "missingUsageErrorfTo": true,
 	}
 
 	_, currentFile, _, ok := runtime.Caller(0)
@@ -145,12 +147,7 @@ func TestRequiredFlagErrorsAreTypedWhereCreated(t *testing.T) {
 				if !ok || len(call.Args) == 0 || !constructors[calledName(call.Fun)] {
 					return true
 				}
-				literal, ok := call.Args[0].(*ast.BasicLit)
-				if !ok || literal.Kind != token.STRING {
-					return true
-				}
-				text, err := strconv.Unquote(literal.Value)
-				if err != nil || !message.MatchString(text) {
+				if !handWrittenRequiredFlag(call.Args, message, suffix) {
 					return true
 				}
 				if _, ok := allowed[relative+":"+function]; ok {
@@ -169,4 +166,27 @@ func TestRequiredFlagErrorsAreTypedWhereCreated(t *testing.T) {
 		sort.Strings(handWritten)
 		t.Fatalf("found %d hand-written required-flag errors; use RequiredFlag, RequiredFlagError, or MissingFlagError:\n%s", len(handWritten), strings.Join(handWritten, "\n"))
 	}
+}
+
+// handWrittenRequiredFlag reports whether a constructor's message argument is
+// a required-flag message, either as a literal or as name + " is required".
+func handWrittenRequiredFlag(args []ast.Expr, message, suffix *regexp.Regexp) bool {
+	for _, arg := range args {
+		if binary, ok := arg.(*ast.BinaryExpr); ok && binary.Op == token.ADD {
+			if text, ok := stringLiteral(binary.Y); ok && suffix.MatchString(text) {
+				return true
+			}
+		}
+	}
+	text, ok := stringLiteral(args[0])
+	return ok && message.MatchString(text)
+}
+
+func stringLiteral(expression ast.Expr) (string, bool) {
+	literal, ok := expression.(*ast.BasicLit)
+	if !ok || literal.Kind != token.STRING {
+		return "", false
+	}
+	text, err := strconv.Unquote(literal.Value)
+	return text, err == nil
 }

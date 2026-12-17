@@ -36,10 +36,9 @@ func newAppClipDomainStatusCacheCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-clips domain-status cache --build-bundle-id "BUILD_BUNDLE_ID"`,
-		IDFlag:             "build-bundle-id",
-		IDUsage:            "Build bundle ID",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "build-bundle-id",
+		IDUsage: "Build bundle ID",
+		Deps:    d,
 		Fetch: func(ctx context.Context, client *asc.Client, buildBundleID string) (any, error) {
 			resp, err := client.GetBuildBundleAppClipDomainCacheStatus(ctx, buildBundleID)
 			if err != nil {
@@ -63,10 +62,9 @@ func newAppClipDomainStatusDebugCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-clips domain-status debug --build-bundle-id "BUILD_BUNDLE_ID"`,
-		IDFlag:             "build-bundle-id",
-		IDUsage:            "Build bundle ID",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "build-bundle-id",
+		IDUsage: "Build bundle ID",
+		Deps:    d,
 		Fetch: func(ctx context.Context, client *asc.Client, buildBundleID string) (any, error) {
 			resp, err := client.GetBuildBundleAppClipDomainDebugStatus(ctx, buildBundleID)
 			if err != nil {

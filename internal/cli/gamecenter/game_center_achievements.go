@@ -157,9 +157,8 @@ func newGameCenterAchievementsGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc game-center achievements view --id "ACHIEVEMENT_ID"
   asc game-center achievements view --id "ACHIEVEMENT_ID" --v2`,
-		IDUsage:            "Game Center achievement ID",
-		IDType:             "gameCenterAchievements",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center achievement ID",
+		IDType:  "gameCenterAchievements",
 		Flags: func(fs *flag.FlagSet) func() error {
 			v2 = fs.Bool("v2", false, "Use v2 achievements endpoint")
 			return nil
@@ -584,7 +583,6 @@ Examples:
 		ParentFlag:           "achievement-id",
 		ParentUsage:          "Game Center achievement ID",
 		ParentType:           "gameCenterAchievements",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, achievementId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -604,9 +602,8 @@ func newGameCenterAchievementLocalizationsGetCommand(d *shared.Deps) *ffcli.Comm
 
 Examples:
   asc game-center achievements localizations view --id "LOC_ID"`,
-		IDUsage:            "Game Center achievement localization ID",
-		IDType:             "gameCenterAchievementLocalizations",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center achievement localization ID",
+		IDType:  "gameCenterAchievementLocalizations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterAchievementLocalization(ctx, id)
 		},
@@ -678,10 +675,9 @@ func newGameCenterAchievementLocalizationsDeleteCommand(d *shared.Deps) *ffcli.C
 
 Examples:
   asc game-center achievements localizations delete --id "LOC_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Game Center achievement localization ID",
-		IDType:             "gameCenterAchievementLocalizations",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Game Center achievement localization ID",
+		IDType:  "gameCenterAchievementLocalizations",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterAchievementLocalization(ctx, id)
 		},
@@ -726,7 +722,6 @@ Examples:
 		ParentFlag:           "achievement-id",
 		ParentUsage:          "Game Center achievement ID",
 		ParentType:           "gameCenterAchievements",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, achievementId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -800,10 +795,9 @@ func newGameCenterAchievementReleasesDeleteCommand(d *shared.Deps) *ffcli.Comman
 
 Examples:
   asc game-center achievements releases delete --id "RELEASE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Game Center achievement release ID",
-		IDType:             "gameCenterAchievementReleases",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Game Center achievement release ID",
+		IDType:  "gameCenterAchievementReleases",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterAchievementRelease(ctx, id)
 		},
@@ -892,10 +886,9 @@ func newGameCenterAchievementImagesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center achievements images view --id "IMAGE_ID"`,
-		IDUsage:            "Game Center achievement image ID",
-		IDType:             "gameCenterAchievementImages",
-		RequiredDiagnostic: true,
-		FetchErrorPrefix:   "game-center achievements images view",
+		IDUsage:          "Game Center achievement image ID",
+		IDType:           "gameCenterAchievementImages",
+		FetchErrorPrefix: "game-center achievements images view",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterAchievementImage(ctx, id)
 		},
@@ -913,10 +906,9 @@ func newGameCenterAchievementImagesDeleteCommand(d *shared.Deps) *ffcli.Command 
 
 Examples:
   asc game-center achievements images delete --id "IMAGE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Game Center achievement image ID",
-		IDType:             "gameCenterAchievementImages",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Game Center achievement image ID",
+		IDType:  "gameCenterAchievementImages",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterAchievementImage(ctx, id)
 		},
@@ -952,9 +944,8 @@ func newGameCenterAchievementGroupAchievementGetCommand(d *shared.Deps) *ffcli.C
 
 Examples:
   asc game-center achievements group-achievement view --id "ACHIEVEMENT_ID"`,
-		IDUsage:            "Game Center achievement ID",
-		IDType:             "gameCenterAchievements",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center achievement ID",
+		IDType:  "gameCenterAchievements",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterAchievementGroupAchievement(ctx, id)
 		},
@@ -987,9 +978,8 @@ func newGameCenterAchievementLocalizationImageGetCommand(d *shared.Deps) *ffcli.
 
 Examples:
   asc game-center achievements localizations image view --id "LOC_ID"`,
-		IDUsage:            "Game Center achievement localization ID",
-		IDType:             "gameCenterAchievementLocalizations",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center achievement localization ID",
+		IDType:  "gameCenterAchievementLocalizations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterAchievementLocalizationImage(ctx, id)
 		},
@@ -1022,9 +1012,8 @@ func newGameCenterAchievementLocalizationAchievementGetCommand(d *shared.Deps) *
 
 Examples:
   asc game-center achievements localizations achievement view --id "LOC_ID"`,
-		IDUsage:            "Game Center achievement localization ID",
-		IDType:             "gameCenterAchievementLocalizations",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center achievement localization ID",
+		IDType:  "gameCenterAchievementLocalizations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterAchievementLocalizationAchievement(ctx, id)
 		},

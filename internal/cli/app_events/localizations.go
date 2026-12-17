@@ -58,7 +58,6 @@ Examples:
 		ParentFlag:           "event-id",
 		ParentUsage:          "App event ID",
 		ParentType:           "appEvents",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		NextConflicts:        []string{"include", "placements-limit"},
@@ -99,10 +98,9 @@ func newAppEventLocalizationsGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc app-events localizations view --localization-id "LOC_ID"
   asc app-events localizations view --localization-id "LOC_ID" --include placements --placements-limit 50`,
-		IDFlag:             "localization-id",
-		IDUsage:            "App event localization ID",
-		IDType:             "appEventLocalizations",
-		RequiredDiagnostic: true,
+		IDFlag:  "localization-id",
+		IDUsage: "App event localization ID",
+		IDType:  "appEventLocalizations",
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "id", "localization-id")
 			include := shared.BindLocalizationIncludeFlags(fs, "Include related resources", appEventLocalizationIncludeList())
@@ -195,10 +193,9 @@ func newAppEventLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-events localizations delete --localization-id "LOC_ID" --confirm`,
-		IDFlag:             "localization-id",
-		IDUsage:            "App event localization ID",
-		IDType:             "appEventLocalizations",
-		RequiredDiagnostic: true,
+		IDFlag:  "localization-id",
+		IDUsage: "App event localization ID",
+		IDType:  "appEventLocalizations",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppEventLocalization(ctx, id)
 		},

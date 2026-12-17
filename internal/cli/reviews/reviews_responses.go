@@ -89,9 +89,8 @@ func newReviewsResponseGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc reviews response view --id "RESPONSE_ID"
   asc reviews response view --id "RESPONSE_ID" --output table`,
-		IDUsage:            "Customer review response ID (required)",
-		IDType:             "customerReviewResponses",
-		RequiredDiagnostic: true,
+		IDUsage: "Customer review response ID (required)",
+		IDType:  "customerReviewResponses",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetCustomerReviewResponse(ctx, id)
 		},
@@ -110,10 +109,9 @@ This action removes your response from the review and cannot be undone.
 
 Examples:
   asc reviews response delete --id "RESPONSE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Customer review response ID (required)",
-		IDType:             "customerReviewResponses",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Customer review response ID (required)",
+		IDType:  "customerReviewResponses",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteCustomerReviewResponse(ctx, id)
 		},

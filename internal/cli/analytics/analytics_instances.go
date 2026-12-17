@@ -45,10 +45,9 @@ func newAnalyticsInstancesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc analytics instances view --instance-id "INSTANCE_ID"`,
-		IDFlag:             "instance-id",
-		IDUsage:            "Analytics report instance ID",
-		IDType:             "analyticsReportInstances",
-		RequiredDiagnostic: true,
+		IDFlag:  "instance-id",
+		IDUsage: "Analytics report instance ID",
+		IDType:  "analyticsReportInstances",
 		Flags: func(fs *flag.FlagSet) func() error {
 			instanceID := fs.Lookup("instance-id").Value
 			return func() error {
@@ -85,7 +84,6 @@ Examples:
 		ParentFlag:           "instance-id",
 		ParentUsage:          "Analytics report instance ID",
 		ParentType:           "analyticsReportInstances",
-		RequiredDiagnostic:   true,
 		LimitMax:             analyticsMaxLimit,
 		PaginateIgnoresLimit: true,
 		Flags: func(fs *flag.FlagSet) func() error {
@@ -129,7 +127,6 @@ Examples:
 		ParentFlag:           "report-id",
 		ParentUsage:          "Analytics report ID",
 		ParentType:           "analyticsReports",
-		RequiredDiagnostic:   true,
 		LimitMax:             analyticsMaxLimit,
 		PaginateIgnoresLimit: true,
 		NextConflicts:        []string{"granularity", "processing-date"},

@@ -141,11 +141,10 @@ func newMerchantIDsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc merchant-ids view --merchant-id "MERCHANT_ID"`,
-		IDFlag:             "merchant-id",
-		IDUsage:            "Merchant ID",
-		IDType:             "merchantIds",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "merchant-id",
+		IDUsage: "Merchant ID",
+		IDType:  "merchantIds",
+		Deps:    d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(merchantIDFieldsList(), ", "))
 			certificateFields := fs.String("certificate-fields", "", "Certificate fields to include: "+strings.Join(shared.CertificateFieldsList(), ", "))
@@ -280,11 +279,10 @@ func newMerchantIDsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc merchant-ids delete --merchant-id "MERCHANT_ID" --confirm`,
-		IDFlag:             "merchant-id",
-		IDUsage:            "Merchant ID",
-		IDType:             "merchantIds",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "merchant-id",
+		IDUsage: "Merchant ID",
+		IDType:  "merchantIds",
+		Deps:    d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteMerchantID(ctx, id)
 		},

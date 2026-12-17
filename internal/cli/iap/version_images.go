@@ -131,16 +131,15 @@ func newIAPVersionImagesViewCommand(d *shared.Deps) *ffcli.Command {
 	var fields []string
 
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
-		FlagSetName:        "versions images view",
-		Name:               "view",
-		ShortUsage:         `asc iap versions images view --image-id "IMAGE_ID"`,
-		ShortHelp:          "View a version-scoped IAP image.",
-		LongHelp:           "View a version-scoped IAP image.",
-		IDFlag:             "image-id",
-		IDUsage:            "Image ID",
-		IDType:             "inAppPurchaseImages",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		FlagSetName: "versions images view",
+		Name:        "view",
+		ShortUsage:  `asc iap versions images view --image-id "IMAGE_ID"`,
+		ShortHelp:   "View a version-scoped IAP image.",
+		LongHelp:    "View a version-scoped IAP image.",
+		IDFlag:      "image-id",
+		IDUsage:     "Image ID",
+		IDType:      "inAppPurchaseImages",
+		Deps:        d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			imageFields := fs.String("image-fields", "", "fields[inAppPurchaseImages] (comma-separated)")
 			return func() (err error) {
@@ -194,16 +193,15 @@ func newIAPVersionImagesUpdateCommand(d *shared.Deps) *ffcli.Command {
 
 func newIAPVersionImagesDeleteCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
-		FlagSetName:        "versions images delete",
-		Name:               "delete",
-		ShortUsage:         `asc iap versions images delete --image-id "IMAGE_ID" --confirm`,
-		ShortHelp:          "Delete a version-scoped IAP image.",
-		LongHelp:           "Delete a version-scoped IAP image.",
-		IDFlag:             "image-id",
-		IDUsage:            "Image ID",
-		IDType:             "inAppPurchaseImages",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		FlagSetName: "versions images delete",
+		Name:        "delete",
+		ShortUsage:  `asc iap versions images delete --image-id "IMAGE_ID" --confirm`,
+		ShortHelp:   "Delete a version-scoped IAP image.",
+		LongHelp:    "Delete a version-scoped IAP image.",
+		IDFlag:      "image-id",
+		IDUsage:     "Image ID",
+		IDType:      "inAppPurchaseImages",
+		Deps:        d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteInAppPurchaseImageV2(ctx, id)
 		},

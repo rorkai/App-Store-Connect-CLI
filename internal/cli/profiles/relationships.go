@@ -42,9 +42,8 @@ func newProfilesRelationshipsBundleIDCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc profiles links bundle-id --id "PROFILE_ID"`,
-		IDUsage:            "Profile ID",
-		IDType:             "profiles",
-		RequiredDiagnostic: true,
+		IDUsage: "Profile ID",
+		IDType:  "profiles",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetProfileBundleIDRelationship(ctx, id)
 		},
@@ -66,7 +65,6 @@ Examples:
 		ParentFlag:           "id",
 		ParentUsage:          "Profile ID",
 		ParentType:           "profiles",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		Deps:                 d,
@@ -105,7 +103,6 @@ Examples:
 		ParentFlag:           "id",
 		ParentUsage:          "Profile ID",
 		ParentType:           "profiles",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		Deps:                 d,

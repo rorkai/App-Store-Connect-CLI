@@ -1687,8 +1687,7 @@ Status values: Accepted, In Progress, Invalid, Rejected.
 Examples:
   asc notarization status --id "SUBMISSION_ID"
   asc notarization status --id "SUBMISSION_ID" --output table`,
-		IDUsage:            "Submission ID (required)",
-		RequiredDiagnostic: true,
+		IDUsage: "Submission ID (required)",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetNotarizationStatus(ctx, id)
 		},

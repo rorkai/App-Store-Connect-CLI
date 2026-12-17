@@ -265,10 +265,9 @@ func newSubscriptionsReviewScreenshotsDeleteCommand(d *shared.Deps) *ffcli.Comma
 
 Examples:
   asc subscriptions review-screenshots delete --screenshot-id "SHOT_ID" --confirm`,
-		IDFlag:             "screenshot-id",
-		IDUsage:            "Review screenshot ID",
-		IDType:             "subscriptionAppStoreReviewScreenshots",
-		RequiredDiagnostic: true,
+		IDFlag:  "screenshot-id",
+		IDUsage: "Review screenshot ID",
+		IDType:  "subscriptionAppStoreReviewScreenshots",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteSubscriptionAppStoreReviewScreenshot(ctx, id)
 		},

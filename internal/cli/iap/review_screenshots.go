@@ -410,10 +410,9 @@ func newIAPReviewScreenshotsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc iap review-screenshots delete --screenshot-id "SHOT_ID" --confirm`,
-		IDFlag:             "screenshot-id",
-		IDUsage:            "Review screenshot ID",
-		IDType:             "inAppPurchaseAppStoreReviewScreenshots",
-		RequiredDiagnostic: true,
+		IDFlag:  "screenshot-id",
+		IDUsage: "Review screenshot ID",
+		IDType:  "inAppPurchaseAppStoreReviewScreenshots",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteInAppPurchaseAppStoreReviewScreenshot(ctx, id)
 		},

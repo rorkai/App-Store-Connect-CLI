@@ -111,7 +111,6 @@ Examples:
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID env)",
 		ParentType:           "apps",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		NextConflicts:        []string{"limit", "include", "fields", "version-fields", "subscription-fields", "localization-fields", "versions-limit"},
@@ -236,11 +235,10 @@ func newSubscriptionsGroupsGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc subscriptions groups view --id "GROUP_ID"
   asc subscriptions groups view --id "GROUP_ID" --localization-fields name,locale,state`,
-		IDFlag:             "id",
-		IDUsage:            "Subscription group ID",
-		IDType:             "subscriptionGroups",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "id",
+		IDUsage: "Subscription group ID",
+		IDType:  "subscriptionGroups",
+		Deps:    d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			bindSubscriptionGroupIDAliases(fs)
 			include := fs.String("include", "", "Include relationships: subscriptions,subscriptionGroupLocalizations,versions")
@@ -329,10 +327,9 @@ func newSubscriptionsGroupsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc subscriptions groups delete --id "GROUP_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Subscription group ID",
-		IDType:             "subscriptionGroups",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Subscription group ID",
+		IDType:  "subscriptionGroups",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteSubscriptionGroup(ctx, id)
 		},
@@ -728,11 +725,10 @@ Examples:
   asc subscriptions view --id "SUB_ID" --include versions --versions-limit 10
   asc subscriptions view --id "SUB_ID" --include subscriptionLocalizations,appStoreReviewScreenshot
   asc subscriptions view --id "SUB_ID" --fields name --price-fields startDate,planType`,
-		IDFlag:             "id",
-		IDUsage:            "Subscription ID, product ID, or exact current name",
-		IDType:             "subscriptions",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "id",
+		IDUsage: "Subscription ID, product ID, or exact current name",
+		IDType:  "subscriptions",
+		Deps:    d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "subscription-id", "id")
 			appID = fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env; required when --id uses a product ID or name)")
@@ -956,10 +952,9 @@ func newSubscriptionsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc subscriptions delete --id "SUB_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Subscription ID",
-		IDType:             "subscriptions",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Subscription ID",
+		IDType:  "subscriptions",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteSubscription(ctx, id)
 		},

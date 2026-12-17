@@ -230,7 +230,7 @@ func newSubscriptionsVersionsViewCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc subscriptions versions view --id "VERSION_ID"
   asc subscriptions versions view --id "VERSION_ID" --include images,localizations --images-limit 10 --localizations-limit 10`,
-		IDUsage: "Subscription version ID", IDType: "subscriptionVersions", RequiredDiagnostic: true,
+		IDUsage: "Subscription version ID", IDType: "subscriptionVersions",
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "version-id", "id")
 			fields := fs.String("fields", "", "Sparse fields for subscriptionVersions")

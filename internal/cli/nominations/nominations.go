@@ -195,9 +195,8 @@ func newNominationsGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc nominations view --id "NOMINATION_ID"
   asc nominations view --id "NOMINATION_ID" --include relatedApps`,
-		IDUsage:            "Nomination ID (required)",
-		IDType:             "nominations",
-		RequiredDiagnostic: true,
+		IDUsage: "Nomination ID (required)",
+		IDType:  "nominations",
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(nominationFieldsList(), ", "))
 			include := fs.String("include", "", "Include related resources: "+strings.Join(nominationIncludeList(), ", "))
@@ -657,10 +656,9 @@ func newNominationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc nominations delete --id "NOMINATION_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Nomination ID (required)",
-		IDType:             "nominations",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Nomination ID (required)",
+		IDType:  "nominations",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteNomination(ctx, id)
 		},

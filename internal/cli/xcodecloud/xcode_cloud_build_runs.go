@@ -124,7 +124,6 @@ Examples:
 		ParentFlag:           "run-id",
 		ParentUsage:          "Build run ID to list builds for",
 		ParentType:           "ciBuildRuns",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		FetchErrorPrefix:     "xcode-cloud build-runs builds",
 		Deps:                 d,

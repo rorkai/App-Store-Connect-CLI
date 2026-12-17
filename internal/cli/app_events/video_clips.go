@@ -209,10 +209,9 @@ func newAppEventVideoClipsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-events video-clips view --clip-id "CLIP_ID"`,
-		IDFlag:             "clip-id",
-		IDUsage:            "App event video clip ID",
-		IDType:             "appEventVideoClips",
-		RequiredDiagnostic: true,
+		IDFlag:  "clip-id",
+		IDUsage: "App event video clip ID",
+		IDType:  "appEventVideoClips",
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "id", "clip-id")
 			return nil
@@ -414,10 +413,9 @@ func newAppEventVideoClipsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-events video-clips delete --clip-id "CLIP_ID" --confirm`,
-		IDFlag:             "clip-id",
-		IDUsage:            "App event video clip ID",
-		IDType:             "appEventVideoClips",
-		RequiredDiagnostic: true,
+		IDFlag:  "clip-id",
+		IDUsage: "App event video clip ID",
+		IDType:  "appEventVideoClips",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppEventVideoClip(ctx, id)
 		},

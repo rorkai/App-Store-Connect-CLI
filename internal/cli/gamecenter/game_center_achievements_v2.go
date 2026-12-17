@@ -73,7 +73,6 @@ Examples:
 		ParentFlag:           "achievement-id",
 		ParentUsage:          "Game Center achievement ID",
 		ParentType:           "gameCenterAchievements",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, achievementId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -93,9 +92,8 @@ func newGameCenterAchievementVersionsV2GetCommand(d *shared.Deps) *ffcli.Command
 
 Examples:
   asc game-center achievements v2 versions view --id "VERSION_ID"`,
-		IDUsage:            "Game Center achievement version ID",
-		IDType:             "gameCenterAchievementVersions",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center achievement version ID",
+		IDType:  "gameCenterAchievementVersions",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterAchievementVersion(ctx, id)
 		},
@@ -157,7 +155,6 @@ Examples:
 		ParentFlag:           "version-id",
 		ParentUsage:          "Game Center achievement version ID",
 		ParentType:           "gameCenterAchievementVersions",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, versionId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -177,9 +174,8 @@ func newGameCenterAchievementLocalizationsV2GetCommand(d *shared.Deps) *ffcli.Co
 
 Examples:
   asc game-center achievements v2 localizations view --id "LOC_ID"`,
-		IDUsage:            "Game Center achievement localization ID",
-		IDType:             "gameCenterAchievementLocalizations",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center achievement localization ID",
+		IDType:  "gameCenterAchievementLocalizations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterAchievementLocalizationV2(ctx, id)
 		},
@@ -249,10 +245,9 @@ func newGameCenterAchievementLocalizationsV2DeleteCommand(d *shared.Deps) *ffcli
 
 Examples:
   asc game-center achievements v2 localizations delete --id "LOC_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Game Center achievement localization ID",
-		IDType:             "gameCenterAchievementLocalizations",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Game Center achievement localization ID",
+		IDType:  "gameCenterAchievementLocalizations",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterAchievementLocalizationV2(ctx, id)
 		},
@@ -399,10 +394,9 @@ func newGameCenterAchievementImagesV2DeleteCommand(d *shared.Deps) *ffcli.Comman
 
 Examples:
   asc game-center achievements v2 images delete --id "IMAGE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Game Center achievement image ID",
-		IDType:             "gameCenterAchievementImages",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Game Center achievement image ID",
+		IDType:  "gameCenterAchievementImages",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterAchievementImageV2(ctx, id)
 		},

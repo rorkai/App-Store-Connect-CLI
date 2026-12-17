@@ -43,7 +43,6 @@ Examples:
 		ParentFlag:           "custom-page-id",
 		ParentUsage:          "Custom product page ID",
 		ParentType:           "appCustomProductPages",
-		RequiredDiagnostic:   true,
 		LimitMax:             productPagesMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
@@ -69,12 +68,11 @@ func newCustomPageVersionsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc product-pages custom-pages versions view --custom-page-version-id "VERSION_ID"`,
-		IDFlag:             "custom-page-version-id",
-		IDUsage:            "Custom product page version ID",
-		IDType:             "appCustomProductPageVersions",
-		RequiredDiagnostic: true,
-		ErrorPrefix:        "custom-pages versions view",
-		Deps:               d,
+		IDFlag:      "custom-page-version-id",
+		IDUsage:     "Custom product page version ID",
+		IDType:      "appCustomProductPageVersions",
+		ErrorPrefix: "custom-pages versions view",
+		Deps:        d,
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppCustomProductPageVersion(ctx, id)
 		},

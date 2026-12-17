@@ -58,7 +58,6 @@ Examples:
 		ParentFlag:           "treatment-id",
 		ParentUsage:          "Treatment ID",
 		ParentType:           "appStoreVersionExperimentTreatments",
-		RequiredDiagnostic:   true,
 		LimitMax:             productPagesMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
@@ -101,12 +100,11 @@ func newExperimentTreatmentLocalizationsGetCommand(d *shared.Deps) *ffcli.Comman
 Examples:
   asc product-pages experiments treatments localizations view --localization-id "LOCALIZATION_ID"
   asc product-pages experiments treatments localizations view --localization-id "LOCALIZATION_ID" --include placements --placements-limit 50`,
-		IDFlag:             "localization-id",
-		IDUsage:            "Treatment localization ID",
-		IDType:             "appStoreVersionExperimentTreatmentLocalizations",
-		RequiredDiagnostic: true,
-		ErrorPrefix:        "experiments treatments localizations view",
-		Deps:               d,
+		IDFlag:      "localization-id",
+		IDUsage:     "Treatment localization ID",
+		IDType:      "appStoreVersionExperimentTreatmentLocalizations",
+		ErrorPrefix: "experiments treatments localizations view",
+		Deps:        d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			include := shared.BindLocalizationIncludeFlags(fs, "Include related resources", treatmentLocalizationIncludeList())
 			return func() (err error) {
@@ -158,11 +156,10 @@ func newExperimentTreatmentLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Com
 
 Examples:
   asc product-pages experiments treatments localizations delete --localization-id "LOCALIZATION_ID" --confirm`,
-		IDFlag:             "localization-id",
-		IDUsage:            "Treatment localization ID",
-		IDType:             "appStoreVersionExperimentTreatmentLocalizations",
-		RequiredDiagnostic: true,
-		ErrorPrefix:        "experiments treatments localizations delete",
+		IDFlag:      "localization-id",
+		IDUsage:     "Treatment localization ID",
+		IDType:      "appStoreVersionExperimentTreatmentLocalizations",
+		ErrorPrefix: "experiments treatments localizations delete",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppStoreVersionExperimentTreatmentLocalization(ctx, id)
 		},

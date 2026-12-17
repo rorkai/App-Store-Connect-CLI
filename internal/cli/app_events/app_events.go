@@ -62,7 +62,6 @@ Examples:
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID env)",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		NextConflicts:        []string{"event-state", "id", "fields", "localization-fields", "include", "localizations-limit"},
@@ -148,11 +147,10 @@ func newAppEventsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-events view --event-id "EVENT_ID"`,
-		IDFlag:             "event-id",
-		IDUsage:            "App event ID",
-		IDType:             "appEvents",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "event-id",
+		IDUsage: "App event ID",
+		IDType:  "appEvents",
+		Deps:    d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "id", "event-id")
 			return nil
@@ -474,11 +472,10 @@ func newAppEventsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-events delete --event-id "EVENT_ID" --confirm`,
-		IDFlag:             "event-id",
-		IDUsage:            "App event ID",
-		IDType:             "appEvents",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "event-id",
+		IDUsage: "App event ID",
+		IDType:  "appEvents",
+		Deps:    d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppEvent(ctx, id)
 		},

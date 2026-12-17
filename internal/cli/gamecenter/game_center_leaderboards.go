@@ -128,10 +128,9 @@ func newGameCenterLeaderboardImagesDeleteCommand(d *shared.Deps) *ffcli.Command 
 
 Examples:
   asc game-center leaderboards images delete --id "IMAGE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Game Center leaderboard image ID",
-		IDType:             "gameCenterLeaderboardImages",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Game Center leaderboard image ID",
+		IDType:  "gameCenterLeaderboardImages",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterLeaderboardImage(ctx, id)
 		},
@@ -248,9 +247,8 @@ func newGameCenterLeaderboardsGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc game-center leaderboards view --id "LEADERBOARD_ID"
   asc game-center leaderboards view --id "LEADERBOARD_ID" --v2`,
-		IDUsage:            "Game Center leaderboard ID",
-		IDType:             "gameCenterLeaderboards",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center leaderboard ID",
+		IDType:  "gameCenterLeaderboards",
 		Flags: func(fs *flag.FlagSet) func() error {
 			v2 = fs.Bool("v2", false, "Use v2 leaderboards endpoint")
 			return nil
@@ -789,9 +787,8 @@ func newGameCenterLeaderboardGroupLeaderboardGetCommand(d *shared.Deps) *ffcli.C
 
 Examples:
   asc game-center leaderboards group-leaderboard view --id "LEADERBOARD_ID"`,
-		IDUsage:            "Game Center leaderboard ID",
-		IDType:             "gameCenterLeaderboards",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center leaderboard ID",
+		IDType:  "gameCenterLeaderboards",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterLeaderboardGroupLeaderboard(ctx, id)
 		},
@@ -833,7 +830,6 @@ Examples:
 		ParentFlag:           "leaderboard-id",
 		ParentUsage:          "Game Center leaderboard ID",
 		ParentType:           "gameCenterLeaderboards",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, leaderboardId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -909,10 +905,9 @@ func newGameCenterLeaderboardReleasesDeleteCommand(d *shared.Deps) *ffcli.Comman
 
 Examples:
   asc game-center leaderboards releases delete --id "RELEASE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Game Center leaderboard release ID",
-		IDType:             "gameCenterLeaderboardReleases",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Game Center leaderboard release ID",
+		IDType:  "gameCenterLeaderboardReleases",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterLeaderboardRelease(ctx, id)
 		},

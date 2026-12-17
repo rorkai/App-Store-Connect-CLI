@@ -416,10 +416,9 @@ func newProfilesGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc profiles view --id "PROFILE_ID"
   asc profiles view --id "PROFILE_ID" --include bundleId,certificates,devices`,
-		IDUsage:            "Profile ID",
-		IDType:             "profiles",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDUsage: "Profile ID",
+		IDType:  "profiles",
+		Deps:    d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			include := fs.String("include", "", "Include related resources: bundleId, certificates, devices")
 			includedFields := shared.BindIncludedFieldFlags(fs, map[string]string{"bundleId": "bundleIds", "certificates": "certificates", "devices": "devices"})
@@ -530,11 +529,10 @@ func newProfilesDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc profiles delete --id "PROFILE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Profile ID",
-		IDType:             "profiles",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "id",
+		IDUsage: "Profile ID",
+		IDType:  "profiles",
+		Deps:    d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteProfile(ctx, id)
 		},

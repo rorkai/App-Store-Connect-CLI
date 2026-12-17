@@ -53,7 +53,6 @@ Examples:
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID)",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		NextConflicts:        []string{"fields"},
@@ -92,10 +91,9 @@ func newAndroidIosMappingGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc android-ios-mapping view --mapping-id "MAPPING_ID"`,
-		IDFlag:             "mapping-id",
-		IDUsage:            "Mapping ID",
-		IDType:             "androidToIosAppMappingDetails",
-		RequiredDiagnostic: true,
+		IDFlag:  "mapping-id",
+		IDUsage: "Mapping ID",
+		IDType:  "androidToIosAppMappingDetails",
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Fields to return (comma-separated: "+strings.Join(androidIosMappingFieldsList(), ", ")+")")
 			return func() (err error) {
@@ -264,11 +262,10 @@ func newAndroidIosMappingDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc android-ios-mapping delete --mapping-id "MAPPING_ID" --confirm`,
-		IDFlag:             "mapping-id",
-		IDUsage:            "Mapping ID",
-		IDType:             "androidToIosAppMappingDetails",
-		RequiredDiagnostic: true,
-		DeleteErrorPrefix:  "android-ios-mapping delete",
+		IDFlag:            "mapping-id",
+		IDUsage:           "Mapping ID",
+		IDType:            "androidToIosAppMappingDetails",
+		DeleteErrorPrefix: "android-ios-mapping delete",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAndroidToIosAppMappingDetail(ctx, id)
 		},

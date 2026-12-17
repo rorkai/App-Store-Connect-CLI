@@ -24,9 +24,8 @@ Examples:
   asc reviews view --id "REVIEW_ID"
   asc reviews view --id "REVIEW_ID" --fields rating,title,reviewTerritory
   asc reviews view --id "REVIEW_ID" --include response,reviewTerritory --territory-fields currency`,
-		IDUsage:            "Customer review ID",
-		IDType:             "customerReviews",
-		RequiredDiagnostic: true,
+		IDUsage: "Customer review ID",
+		IDType:  "customerReviews",
 		Flags: func(fs *flag.FlagSet) func() error {
 			selection := BindReviewSelectionFlags(fs)
 			return func() (err error) {

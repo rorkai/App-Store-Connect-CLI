@@ -48,7 +48,6 @@ Examples:
   asc app-clips invocations list --build-bundle-id "BUILD_BUNDLE_ID" --paginate`,
 		ParentFlag:           "build-bundle-id",
 		ParentUsage:          "Build bundle ID",
-		RequiredDiagnostic:   true,
 		NoSpinner:            true,
 		PaginateIgnoresLimit: true,
 		Deps:                 d,
@@ -80,11 +79,10 @@ func newAppClipInvocationsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-clips invocations view --invocation-id "INVOCATION_ID"`,
-		IDFlag:             "invocation-id",
-		IDUsage:            "Invocation ID",
-		IDType:             "betaAppClipInvocations",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "invocation-id",
+		IDUsage: "Invocation ID",
+		IDType:  "betaAppClipInvocations",
+		Deps:    d,
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBetaAppClipInvocation(ctx, id)
 		},
@@ -203,11 +201,10 @@ func newAppClipInvocationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-clips invocations delete --invocation-id "INVOCATION_ID" --confirm`,
-		IDFlag:             "invocation-id",
-		IDUsage:            "Invocation ID",
-		IDType:             "betaAppClipInvocations",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "invocation-id",
+		IDUsage: "Invocation ID",
+		IDType:  "betaAppClipInvocations",
+		Deps:    d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteBetaAppClipInvocation(ctx, id)
 		},

@@ -126,10 +126,9 @@ func newPromotedPurchasesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc promoted-purchases view --promoted-purchase-id "PROMO_ID"`,
-		IDFlag:             "promoted-purchase-id",
-		IDUsage:            "Promoted purchase ID",
-		IDType:             "promotedPurchases",
-		RequiredDiagnostic: true,
+		IDFlag:  "promoted-purchase-id",
+		IDUsage: "Promoted purchase ID",
+		IDType:  "promotedPurchases",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetPromotedPurchase(ctx, id)
 		},

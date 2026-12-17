@@ -72,10 +72,9 @@ func newAlternativeDistributionKeysGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc alternative-distribution keys view --key-id "KEY_ID"`,
-		IDFlag:             "key-id",
-		IDUsage:            "Alternative distribution key ID",
-		IDType:             "alternativeDistributionKeys",
-		RequiredDiagnostic: true,
+		IDFlag:  "key-id",
+		IDUsage: "Alternative distribution key ID",
+		IDType:  "alternativeDistributionKeys",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAlternativeDistributionKey(ctx, id)
 		},
@@ -155,10 +154,9 @@ func newAlternativeDistributionKeysDeleteCommand(d *shared.Deps) *ffcli.Command 
 
 Examples:
   asc alternative-distribution keys delete --key-id "KEY_ID" --confirm`,
-		IDFlag:             "key-id",
-		IDUsage:            "Alternative distribution key ID",
-		IDType:             "alternativeDistributionKeys",
-		RequiredDiagnostic: true,
+		IDFlag:  "key-id",
+		IDUsage: "Alternative distribution key ID",
+		IDType:  "alternativeDistributionKeys",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAlternativeDistributionKey(ctx, id)
 		},

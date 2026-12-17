@@ -153,12 +153,11 @@ func newBuildLocalizationsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc build-localizations view --id "LOCALIZATION_ID"`,
-		IDFlag:             "id",
-		IDUsage:            "Localization ID",
-		IDType:             "appStoreVersionLocalizations",
-		RequiredDiagnostic: true,
-		FetchErrorPrefix:   "build-localizations view",
-		Deps:               d,
+		IDFlag:           "id",
+		IDUsage:          "Localization ID",
+		IDType:           "appStoreVersionLocalizations",
+		FetchErrorPrefix: "build-localizations view",
+		Deps:             d,
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppStoreVersionLocalization(ctx, id)
 		},
@@ -324,11 +323,10 @@ func newBuildLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc build-localizations delete --id "LOCALIZATION_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Localization ID",
-		IDType:             "appStoreVersionLocalizations",
-		RequiredDiagnostic: true,
-		DeleteErrorPrefix:  "build-localizations delete",
+		IDFlag:            "id",
+		IDUsage:           "Localization ID",
+		IDType:            "appStoreVersionLocalizations",
+		DeleteErrorPrefix: "build-localizations delete",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppStoreVersionLocalization(ctx, id)
 		},

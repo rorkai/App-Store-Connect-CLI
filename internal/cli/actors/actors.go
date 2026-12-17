@@ -44,7 +44,6 @@ Examples:
   asc actors list --id "ID1,ID2" --fields "actorType,userEmail"
   asc actors list --id "ID1,ID2" --paginate`,
 		ParentUsage:          "Actor ID(s), comma-separated",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		NextConflicts:        []string{"id", "fields", "limit"},
@@ -85,9 +84,8 @@ func newActorsViewCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc actors view --id "ACTOR_ID"
   asc actors view --id "ACTOR_ID" --fields "actorType,userEmail"`,
-		IDUsage:            "Actor ID",
-		IDType:             "actors",
-		RequiredDiagnostic: true,
+		IDUsage: "Actor ID",
+		IDType:  "actors",
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(actorFieldsList(), ", "))
 			return func() (err error) {

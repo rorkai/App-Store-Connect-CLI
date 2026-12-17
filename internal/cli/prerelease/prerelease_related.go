@@ -39,9 +39,8 @@ func newPreReleaseVersionsAppGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc pre-release-versions app view --id "PR_ID"`,
-		IDUsage:            "Pre-release version ID",
-		IDType:             "preReleaseVersions",
-		RequiredDiagnostic: true,
+		IDUsage: "Pre-release version ID",
+		IDType:  "preReleaseVersions",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetPreReleaseVersionApp(ctx, id)
 		},

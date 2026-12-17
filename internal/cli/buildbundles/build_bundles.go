@@ -117,7 +117,6 @@ Examples:
   asc build-bundles file-sizes list --id "BUILD_BUNDLE_ID" --paginate`,
 		ParentFlag:           "id",
 		ParentUsage:          "Build bundle ID",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		Deps:                 d,
@@ -172,8 +171,7 @@ func newBuildBundlesAppClipCacheStatusGetCommand(d *shared.Deps) *ffcli.Command 
 
 Examples:
   asc build-bundles app-clip cache-status view --id "BUILD_BUNDLE_ID"`,
-		IDUsage:            "Build bundle ID",
-		RequiredDiagnostic: true,
+		IDUsage: "Build bundle ID",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			resp, err := client.GetBuildBundleAppClipDomainCacheStatus(ctx, id)
 			if err != nil {
@@ -213,8 +211,7 @@ func newBuildBundlesAppClipDebugStatusGetCommand(d *shared.Deps) *ffcli.Command 
 
 Examples:
   asc build-bundles app-clip debug-status view --id "BUILD_BUNDLE_ID"`,
-		IDUsage:            "Build bundle ID",
-		RequiredDiagnostic: true,
+		IDUsage: "Build bundle ID",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			resp, err := client.GetBuildBundleAppClipDomainDebugStatus(ctx, id)
 			if err != nil {

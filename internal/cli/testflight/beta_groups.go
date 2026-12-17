@@ -1090,10 +1090,9 @@ func newBetaGroupsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight beta-groups view --id "GROUP_ID"`,
-		IDUsage:            "Beta group ID",
-		IDType:             "betaGroups",
-		RequiredDiagnostic: true,
-		ErrorPrefix:        "beta-groups view",
+		IDUsage:     "Beta group ID",
+		IDType:      "betaGroups",
+		ErrorPrefix: "beta-groups view",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBetaGroup(ctx, id)
 		},

@@ -34,9 +34,8 @@ func newEncryptionDeclarationsAppGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc encryption declarations app view --id "DECL_ID"`,
-		IDUsage:            "Encryption declaration ID (required)",
-		IDType:             "appEncryptionDeclarations",
-		RequiredDiagnostic: true,
+		IDUsage: "Encryption declaration ID (required)",
+		IDType:  "appEncryptionDeclarations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppEncryptionDeclarationApp(ctx, id)
 		},
@@ -69,9 +68,8 @@ func newEncryptionDeclarationsDeclarationDocumentGetCommand(d *shared.Deps) *ffc
 
 Examples:
   asc encryption declarations app-encryption-declaration-document view --id "DECL_ID"`,
-		IDUsage:            "Encryption declaration ID (required)",
-		IDType:             "appEncryptionDeclarations",
-		RequiredDiagnostic: true,
+		IDUsage: "Encryption declaration ID (required)",
+		IDType:  "appEncryptionDeclarations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppEncryptionDeclarationDocumentForDeclaration(ctx, id)
 		},

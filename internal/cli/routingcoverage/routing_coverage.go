@@ -45,10 +45,9 @@ func newRoutingCoverageGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc routing-coverage view --version-id "VERSION_ID"`,
-		IDFlag:             "version-id",
-		IDUsage:            "App Store version ID (required)",
-		IDType:             "appStoreVersions",
-		RequiredDiagnostic: true,
+		IDFlag:  "version-id",
+		IDUsage: "App Store version ID (required)",
+		IDType:  "appStoreVersions",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetRoutingAppCoverageForVersion(ctx, id)
 		},
@@ -65,9 +64,8 @@ func newRoutingCoverageInfoCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc routing-coverage info --id "COVERAGE_ID"`,
-		IDUsage:            "Routing app coverage ID (required)",
-		IDType:             "routingAppCoverages",
-		RequiredDiagnostic: true,
+		IDUsage: "Routing app coverage ID (required)",
+		IDType:  "routingAppCoverages",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetRoutingAppCoverage(ctx, id)
 		},
@@ -134,10 +132,9 @@ func newRoutingCoverageDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc routing-coverage delete --id "COVERAGE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Routing app coverage ID (required)",
-		IDType:             "routingAppCoverages",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Routing app coverage ID (required)",
+		IDType:  "routingAppCoverages",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteRoutingAppCoverage(ctx, id)
 		},

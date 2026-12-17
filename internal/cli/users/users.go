@@ -166,9 +166,8 @@ func newUsersGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc users view --id "USER_ID"
   asc users view --id "USER_ID" --include visibleApps`,
-		IDUsage:            "User ID",
-		IDType:             "users",
-		RequiredDiagnostic: true,
+		IDUsage: "User ID",
+		IDType:  "users",
 		Flags: func(fs *flag.FlagSet) func() error {
 			include := fs.String("include", "", "Include related resources: visibleApps")
 			// Apple rejects these spec fields[apps] values with 400 on users view.
@@ -314,10 +313,9 @@ func newUsersDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc users delete --id "USER_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "User ID",
-		IDType:             "users",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "User ID",
+		IDType:  "users",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteUser(ctx, id)
 		},
@@ -497,9 +495,8 @@ func newUsersInvitesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc users invites view --id "INVITE_ID"`,
-		IDUsage:            "Invitation ID",
-		IDType:             "userInvitations",
-		RequiredDiagnostic: true,
+		IDUsage: "Invitation ID",
+		IDType:  "userInvitations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetUserInvitation(ctx, id)
 		},
@@ -517,12 +514,11 @@ func newUsersInvitesRevokeCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc users invites revoke --id "INVITE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Invitation ID",
-		IDType:             "userInvitations",
-		RequiredDiagnostic: true,
-		ConfirmUsage:       "Confirm revocation",
-		DeleteErrorPrefix:  "users invites revoke: failed to revoke",
+		IDFlag:            "id",
+		IDUsage:           "Invitation ID",
+		IDType:            "userInvitations",
+		ConfirmUsage:      "Confirm revocation",
+		DeleteErrorPrefix: "users invites revoke: failed to revoke",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteUserInvitation(ctx, id)
 		},

@@ -63,7 +63,6 @@ Examples:
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID env)",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		LookupParent:         gameCenterDetailParent("game-center groups list"),
@@ -91,9 +90,8 @@ func newGameCenterGroupsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center groups view --id "GROUP_ID"`,
-		IDUsage:            "Game Center group ID",
-		IDType:             "gameCenterGroups",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center group ID",
+		IDType:  "gameCenterGroups",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterGroup(ctx, id)
 		},
@@ -159,10 +157,9 @@ func newGameCenterGroupsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center groups delete --id "GROUP_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Game Center group ID",
-		IDType:             "gameCenterGroups",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Game Center group ID",
+		IDType:  "gameCenterGroups",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterGroup(ctx, id)
 		},
@@ -208,7 +205,6 @@ Examples:
 		ParentFlag:           "group-id",
 		ParentUsage:          "Game Center group ID",
 		ParentType:           "gameCenterGroups",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		Flags: func(fs *flag.FlagSet) func() error {
@@ -320,7 +316,6 @@ Examples:
 		ParentFlag:           "group-id",
 		ParentUsage:          "Game Center group ID",
 		ParentType:           "gameCenterGroups",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		Flags: func(fs *flag.FlagSet) func() error {
@@ -430,7 +425,6 @@ Examples:
 		ParentFlag:           "group-id",
 		ParentUsage:          "Game Center group ID",
 		ParentType:           "gameCenterGroups",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		Flags: func(fs *flag.FlagSet) func() error {
@@ -477,7 +471,6 @@ Examples:
 		ParentFlag:           "group-id",
 		ParentUsage:          "Game Center group ID",
 		ParentType:           "gameCenterGroups",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, groupId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -521,7 +514,6 @@ Examples:
 		ParentFlag:           "group-id",
 		ParentUsage:          "Game Center group ID",
 		ParentType:           "gameCenterGroups",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, groupId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -561,7 +553,6 @@ Examples:
 		ParentFlag:           "group-id",
 		ParentUsage:          "Game Center group ID",
 		ParentType:           "gameCenterGroups",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, groupId string, limit int, next string) (asc.PaginatedResponse, error) {

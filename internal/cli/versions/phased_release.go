@@ -70,12 +70,11 @@ func newPhasedReleaseGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc versions phased-release view --version-id "VERSION_ID"`,
-		IDFlag:             "version-id",
-		IDUsage:            "App Store version ID (required)",
-		IDType:             "appStoreVersions",
-		RequiredDiagnostic: true,
-		ErrorPrefix:        "phased-release view",
-		FetchErrorPrefix:   "phased-release view",
+		IDFlag:           "version-id",
+		IDUsage:          "App Store version ID (required)",
+		IDType:           "appStoreVersions",
+		ErrorPrefix:      "phased-release view",
+		FetchErrorPrefix: "phased-release view",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppStoreVersionPhasedRelease(ctx, id)
 		},
@@ -219,13 +218,12 @@ immediately when it goes live (no gradual rollout).
 
 Examples:
   asc versions phased-release delete --id "PHASED_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Phased release ID (required)",
-		IDType:             "appStoreVersionPhasedReleases",
-		RequiredDiagnostic: true,
-		ConfirmUsage:       "Confirm deletion (required)",
-		ErrorPrefix:        "phased-release delete",
-		DeleteErrorPrefix:  "phased-release delete",
+		IDFlag:            "id",
+		IDUsage:           "Phased release ID (required)",
+		IDType:            "appStoreVersionPhasedReleases",
+		ConfirmUsage:      "Confirm deletion (required)",
+		ErrorPrefix:       "phased-release delete",
+		DeleteErrorPrefix: "phased-release delete",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppStoreVersionPhasedRelease(ctx, id)
 		},

@@ -35,9 +35,8 @@ func newBetaAppLocalizationsAppGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc beta-app-localizations app view --id "LOCALIZATION_ID"`,
-		IDUsage:            "Beta app localization ID",
-		IDType:             "betaAppLocalizations",
-		RequiredDiagnostic: true,
+		IDUsage: "Beta app localization ID",
+		IDType:  "betaAppLocalizations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBetaAppLocalizationApp(ctx, id)
 		},

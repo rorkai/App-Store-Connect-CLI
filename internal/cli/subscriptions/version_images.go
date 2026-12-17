@@ -205,7 +205,7 @@ func newSubscriptionsVersionImagesViewCommand(d *shared.Deps) *ffcli.Command {
 		FlagSetName: "versions images view",
 		Name:        "view", ShortUsage: "asc subscriptions versions images view --id \"IMAGE_ID\"", ShortHelp: "View a version-scoped image.",
 		LongHelp: "View a version-scoped subscription image by ID.",
-		IDUsage:  "Subscription image ID", IDType: "subscriptionImages", RequiredDiagnostic: true,
+		IDUsage:  "Subscription image ID", IDType: "subscriptionImages",
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Sparse fields for subscriptionImages")
 			return func() (err error) {
@@ -309,16 +309,15 @@ func newSubscriptionsVersionImagesUpdateCommand(d *shared.Deps) *ffcli.Command {
 // newSubscriptionsVersionImagesDeleteCommand deletes a v2 image.
 func newSubscriptionsVersionImagesDeleteCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
-		Deps:               d,
-		FlagSetName:        "versions images delete",
-		Name:               "delete",
-		ShortUsage:         "asc subscriptions versions images delete --id \"IMAGE_ID\" --confirm",
-		ShortHelp:          "Delete a version-scoped image.",
-		LongHelp:           "Delete a version-scoped subscription image.",
-		IDFlag:             "id",
-		IDUsage:            "Subscription image ID",
-		IDType:             "subscriptionImages",
-		RequiredDiagnostic: true,
+		Deps:        d,
+		FlagSetName: "versions images delete",
+		Name:        "delete",
+		ShortUsage:  "asc subscriptions versions images delete --id \"IMAGE_ID\" --confirm",
+		ShortHelp:   "Delete a version-scoped image.",
+		LongHelp:    "Delete a version-scoped subscription image.",
+		IDFlag:      "id",
+		IDUsage:     "Subscription image ID",
+		IDType:      "subscriptionImages",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteSubscriptionImageV2(ctx, id)
 		},

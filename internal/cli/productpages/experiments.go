@@ -207,12 +207,11 @@ func newExperimentsGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc product-pages experiments view --experiment-id "EXPERIMENT_ID"
   asc product-pages experiments view --experiment-id "EXPERIMENT_ID" --v2`,
-		IDFlag:             "experiment-id",
-		IDUsage:            "Experiment ID",
-		IDType:             "appStoreVersionExperiments",
-		RequiredDiagnostic: true,
-		ErrorPrefix:        "experiments view",
-		Deps:               d,
+		IDFlag:      "experiment-id",
+		IDUsage:     "Experiment ID",
+		IDType:      "appStoreVersionExperiments",
+		ErrorPrefix: "experiments view",
+		Deps:        d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			v2 = fs.Bool("v2", false, "Use v2 experiments endpoint")
 			return nil

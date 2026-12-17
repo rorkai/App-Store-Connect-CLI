@@ -44,7 +44,6 @@ Examples:
 		ParentFlag:           "set-id",
 		ParentUsage:          "Game Center leaderboard set ID",
 		ParentType:           "gameCenterLeaderboardSets",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, setId string, limit int, next string) (asc.PaginatedResponse, error) {

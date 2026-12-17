@@ -176,16 +176,15 @@ func newSubscriptionsGroupsVersionLocalizationsViewCommand(d *shared.Deps) *ffcl
 	var opts []asc.SubscriptionGroupVersionLocalizationsOption
 
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
-		FlagSetName:        "groups versions localizations view",
-		Name:               "view",
-		ShortUsage:         `asc subscriptions groups versions localizations view --id "LOCALIZATION_ID"`,
-		ShortHelp:          "View a version-scoped subscription group localization.",
-		LongHelp:           "View a version-scoped subscription group localization.",
-		IDFlag:             "id",
-		IDUsage:            "Subscription group localization ID",
-		IDType:             "subscriptionGroupLocalizations",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		FlagSetName: "groups versions localizations view",
+		Name:        "view",
+		ShortUsage:  `asc subscriptions groups versions localizations view --id "LOCALIZATION_ID"`,
+		ShortHelp:   "View a version-scoped subscription group localization.",
+		LongHelp:    "View a version-scoped subscription group localization.",
+		IDFlag:      "id",
+		IDUsage:     "Subscription group localization ID",
+		IDType:      "subscriptionGroupLocalizations",
+		Deps:        d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			include := fs.String("include", "", "Include relationship: version")
 			fields := fs.String("fields", "", "Localization fields: name,customAppName,locale,version")
@@ -266,16 +265,15 @@ func newSubscriptionsGroupsVersionLocalizationsUpdateCommand(d *shared.Deps) *ff
 // newSubscriptionsGroupsVersionLocalizationsDeleteCommand deletes a v2 localization.
 func newSubscriptionsGroupsVersionLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
-		FlagSetName:        "groups versions localizations delete",
-		Name:               "delete",
-		ShortUsage:         `asc subscriptions groups versions localizations delete --id "LOCALIZATION_ID" --confirm`,
-		ShortHelp:          "Delete a version-scoped subscription group localization.",
-		LongHelp:           "Delete a version-scoped subscription group localization.",
-		IDFlag:             "id",
-		IDUsage:            "Subscription group localization ID",
-		IDType:             "subscriptionGroupLocalizations",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		FlagSetName: "groups versions localizations delete",
+		Name:        "delete",
+		ShortUsage:  `asc subscriptions groups versions localizations delete --id "LOCALIZATION_ID" --confirm`,
+		ShortHelp:   "Delete a version-scoped subscription group localization.",
+		LongHelp:    "Delete a version-scoped subscription group localization.",
+		IDFlag:      "id",
+		IDUsage:     "Subscription group localization ID",
+		IDType:      "subscriptionGroupLocalizations",
+		Deps:        d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteSubscriptionGroupLocalizationV2(ctx, id)
 		},

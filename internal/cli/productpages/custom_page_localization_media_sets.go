@@ -45,7 +45,6 @@ Examples:
 		ParentFlag:           "localization-id",
 		ParentUsage:          "Custom product page localization ID",
 		ParentType:           "appCustomProductPageLocalizations",
-		RequiredDiagnostic:   true,
 		LimitMax:             productPagesMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,

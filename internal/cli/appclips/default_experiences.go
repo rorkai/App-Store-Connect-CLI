@@ -55,7 +55,6 @@ Examples:
 		ParentFlag:           "app-clip-id",
 		ParentUsage:          "App Clip ID",
 		ParentType:           "appClips",
-		RequiredDiagnostic:   true,
 		NoSpinner:            true,
 		PaginateIgnoresLimit: true,
 		Deps:                 d,
@@ -91,10 +90,9 @@ func newAppClipDefaultExperiencesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-clips default-experiences view --experience-id "EXP_ID"`,
-		IDFlag:             "experience-id",
-		IDUsage:            "Default experience ID",
-		IDType:             "appClipDefaultExperiences",
-		RequiredDiagnostic: true,
+		IDFlag:  "experience-id",
+		IDUsage: "Default experience ID",
+		IDType:  "appClipDefaultExperiences",
 		Flags: func(fs *flag.FlagSet) func() error {
 			include := fs.String("include", "", "Include relationships: "+strings.Join(appClipDefaultExperienceIncludeList(), ", "))
 			includedFields := shared.BindIncludedFieldFlags(fs, map[string]string{
@@ -259,11 +257,10 @@ func newAppClipDefaultExperiencesDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-clips default-experiences delete --experience-id "EXP_ID" --confirm`,
-		IDFlag:             "experience-id",
-		IDUsage:            "Default experience ID",
-		IDType:             "appClipDefaultExperiences",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "experience-id",
+		IDUsage: "Default experience ID",
+		IDType:  "appClipDefaultExperiences",
+		Deps:    d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppClipDefaultExperience(ctx, id)
 		},
@@ -283,10 +280,9 @@ func newAppClipDefaultExperienceReviewDetailCommand(d *shared.Deps) *ffcli.Comma
 
 Examples:
   asc app-clips default-experiences review-detail --experience-id "EXP_ID"`,
-		IDFlag:             "experience-id",
-		IDUsage:            "Default experience ID",
-		IDType:             "appClipDefaultExperiences",
-		RequiredDiagnostic: true,
+		IDFlag:  "experience-id",
+		IDUsage: "Default experience ID",
+		IDType:  "appClipDefaultExperiences",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppClipDefaultExperienceReviewDetail(ctx, id)
 		},
@@ -304,10 +300,9 @@ func newAppClipDefaultExperienceReleaseWithAppStoreVersionCommand(d *shared.Deps
 
 Examples:
   asc app-clips default-experiences release-with-app-store-version --experience-id "EXP_ID"`,
-		IDFlag:             "experience-id",
-		IDUsage:            "Default experience ID",
-		IDType:             "appClipDefaultExperiences",
-		RequiredDiagnostic: true,
+		IDFlag:  "experience-id",
+		IDUsage: "Default experience ID",
+		IDType:  "appClipDefaultExperiences",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppClipDefaultExperienceReleaseWithAppStoreVersion(ctx, id)
 		},

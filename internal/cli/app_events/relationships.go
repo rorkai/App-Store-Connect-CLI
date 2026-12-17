@@ -24,7 +24,6 @@ Examples:
 		ParentFlag:           "event-id",
 		ParentUsage:          "App event ID",
 		ParentType:           "appEvents",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {

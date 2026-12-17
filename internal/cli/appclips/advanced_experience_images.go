@@ -40,10 +40,9 @@ func newAppClipAdvancedExperienceImagesGetCommand(d *shared.Deps) *ffcli.Command
 
 Examples:
   asc app-clips advanced-experiences images view --id "IMAGE_ID"`,
-		IDUsage:            "Image ID",
-		IDType:             "appClipAdvancedExperienceImages",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDUsage: "Image ID",
+		IDType:  "appClipAdvancedExperienceImages",
+		Deps:    d,
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppClipAdvancedExperienceImage(ctx, id)
 		},
