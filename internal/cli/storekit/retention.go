@@ -101,7 +101,7 @@ func imagesUploadCommand(d *shared.Deps) *ffcli.Command {
 		}
 		data, err := readPNG(*file, imageSize)
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		client, environment, err := resolveClient(ctx, d, common)
 		if err != nil {
@@ -198,7 +198,7 @@ func messagesUploadCommand(d *shared.Deps) *ffcli.Command {
 		}
 		message, err := readMessage(*file)
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		client, environment, err := resolveClient(ctx, d, common)
 		if err != nil {
@@ -549,7 +549,7 @@ func parseUUIDFlag(d *shared.Deps, name, value string) (string, error) {
 func usageOrWrap(d *shared.Deps, command string, err error) error {
 	message := err.Error()
 	if strings.HasPrefix(message, "--") || strings.HasPrefix(message, "environment must") || strings.HasPrefix(message, "performance tests require") || strings.HasPrefix(message, "incomplete StoreKit environment") || strings.HasPrefix(message, "mixed StoreKit authentication") {
-		return d.UsageErrorFor(err)
+		return d.UsageErr(err)
 	}
 	return fmt.Errorf("%s: %w", command, err)
 }

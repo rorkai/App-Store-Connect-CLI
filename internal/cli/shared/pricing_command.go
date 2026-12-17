@@ -11,7 +11,6 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 // PricingSetCommandConfig configures pricing set commands.
@@ -93,7 +92,7 @@ func NewPricingSetCommand(config PricingSetCommandConfig) *ffcli.Command {
 			if baseTerritoryInput != "" {
 				normalizedBaseTerritory, normalizeErr := ascterritory.Normalize(baseTerritoryInput)
 				if normalizeErr != nil {
-					return WithDiagnostic(d.UsageError(normalizeErr.Error()), DiagnosticInvalidInput, "--base-territory")
+					return WithDiagnostic(d.UsageErr(normalizeErr), DiagnosticInvalidInput, "--base-territory")
 				}
 				baseTerritoryValue = normalizedBaseTerritory
 			}
@@ -109,7 +108,7 @@ func NewPricingSetCommand(config PricingSetCommandConfig) *ffcli.Command {
 				normalized, normalizeErr := normalizePricingStartDate(startDateValue)
 				if normalizeErr != nil {
 					return WithDiagnostic(
-						d.UsageError(normalizeErr.Error()),
+						d.UsageErr(normalizeErr),
 						DiagnosticInvalidInput,
 						"--start-date",
 					)
@@ -250,7 +249,7 @@ func pricingDefaultStartDate(now time.Time) string {
 func normalizePricingStartDate(value string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", requiredflag.New("--start-date")
+		return "", &MissingFlagError{Flag: "--start-date"}
 	}
 	return parsePricingDate("--start-date", trimmed)
 }
@@ -281,7 +280,7 @@ func validateTemporaryPriceFlags(d *Deps, fs *flag.FlagSet, endDate, returnPrice
 	}
 	normalized, err := parsePricingDate("--end-date", strings.TrimSpace(endDate))
 	if err != nil {
-		return "", WithDiagnostic(d.UsageError(err.Error()), DiagnosticInvalidInput, "--end-date")
+		return "", WithDiagnostic(d.UsageErr(err), DiagnosticInvalidInput, "--end-date")
 	}
 	if returnPricePoint == "" {
 		fmt.Fprintln(d.IO.ErrOut, "Error: --end-date requires --return-price-point, the price that applies after the end date")

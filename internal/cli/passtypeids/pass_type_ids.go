@@ -81,21 +81,21 @@ Examples:
 					return d.UsageError("pass-type-ids list: --limit-certificates must be between 1 and 50")
 				}
 				if err := shared.ValidateSort(*sort, passTypeIDSortList()...); err != nil {
-					return d.UsageErrorf("pass-type-ids list: %v", err)
+					return d.UsageErr(fmt.Errorf("pass-type-ids list: %w", err))
 				}
 
 				var err error
 				fieldsValue, err = normalizePassTypeIDFields(*fields, "--fields")
 				if err != nil {
-					return d.UsageErrorf("pass-type-ids list: %v", err)
+					return d.UsageErr(fmt.Errorf("pass-type-ids list: %w", err))
 				}
 				certificateFieldsValue, err = normalizeCertificateFields(*certificateFields, "--certificate-fields")
 				if err != nil {
-					return d.UsageErrorf("pass-type-ids list: %v", err)
+					return d.UsageErr(fmt.Errorf("pass-type-ids list: %w", err))
 				}
 				includeValue, err = normalizePassTypeIDInclude(*include)
 				if err != nil {
-					return d.UsageErrorf("pass-type-ids list: %v", err)
+					return d.UsageErr(fmt.Errorf("pass-type-ids list: %w", err))
 				}
 				if len(certificateFieldsValue) > 0 && !shared.HasInclude(includeValue, "certificates") {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --certificate-fields requires --include certificates")
@@ -171,15 +171,15 @@ Examples:
 				}
 				fieldsValue, err := normalizePassTypeIDFields(*fields, "--fields")
 				if err != nil {
-					return d.UsageErrorf("pass-type-ids view: %v", err)
+					return d.UsageErr(fmt.Errorf("pass-type-ids view: %w", err))
 				}
 				certificateFieldsValue, err := normalizeCertificateFields(*certificateFields, "--certificate-fields")
 				if err != nil {
-					return d.UsageErrorf("pass-type-ids view: %v", err)
+					return d.UsageErr(fmt.Errorf("pass-type-ids view: %w", err))
 				}
 				includeValue, err := normalizePassTypeIDInclude(*include)
 				if err != nil {
-					return d.UsageErrorf("pass-type-ids view: %v", err)
+					return d.UsageErr(fmt.Errorf("pass-type-ids view: %w", err))
 				}
 				if len(certificateFieldsValue) > 0 && !shared.HasInclude(includeValue, "certificates") {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --certificate-fields requires --include certificates")

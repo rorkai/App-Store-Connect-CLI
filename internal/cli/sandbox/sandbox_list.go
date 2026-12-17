@@ -43,7 +43,7 @@ Examples:
 			}
 			if strings.TrimSpace(*email) != "" {
 				if err := validateSandboxEmail(*email); err != nil {
-					return d.UsageErrorFor(fmt.Errorf("sandbox list: %w", err))
+					return d.UsageErr(fmt.Errorf("sandbox list: %w", err))
 				}
 			}
 			normalizedTerritory, err := normalizeSandboxTerritoryFilter(*territory)

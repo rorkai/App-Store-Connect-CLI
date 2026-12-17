@@ -59,7 +59,7 @@ func parseTokenTypeFlag(d *shared.Deps, value string) (cloudkitcore.TokenType, e
 	}
 	t, err := cloudkitcore.ParseTokenType(value)
 	if err != nil {
-		return "", d.UsageError(err.Error())
+		return "", d.UsageErr(err)
 	}
 	return t, nil
 }
@@ -106,7 +106,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if d.IO.StdinTerminal() {
 				return d.UsageError("--token-stdin needs the token piped to stdin")
@@ -236,15 +236,15 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			userScope := cloudkitcore.Scope{Container: strings.TrimSpace(*container), Environment: strings.ToLower(strings.TrimSpace(*environment))}
 			if userScope.Container != "" {
 				if _, err := cloudkitcore.PathSegment("container", userScope.Container); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				if _, err := cloudkitcore.ParseEnvironment(userScope.Environment); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			} else if shared.FlagProvided(fs, "environment") {
 				return d.UsageError("--environment needs --container")
@@ -476,7 +476,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			removed, err := cloudkitcore.RemoveToken(t)
 			if err != nil {

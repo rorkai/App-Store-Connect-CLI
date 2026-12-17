@@ -49,7 +49,7 @@ Examples:
 				return d.UsageError("notarization package does not accept positional arguments")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if strings.TrimSpace(file.String()) == "" || !strings.EqualFold(filepath.Ext(filepath.Clean(file.String())), ".app") {
 				return d.UsageError("notarization package: --file must specify a signed .app directory")
@@ -63,7 +63,7 @@ Examples:
 			target, err := validateStaplerTargetDetails(staplerTargetPath(d, file.String()))
 			if err != nil {
 				if isStaplerTargetUsageError(err) {
-					return d.UsageErrorFor(fmt.Errorf("notarization package: %w", err))
+					return d.UsageErr(fmt.Errorf("notarization package: %w", err))
 				}
 				return fmt.Errorf("notarization package: %w", err)
 			}

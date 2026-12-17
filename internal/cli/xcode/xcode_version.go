@@ -117,7 +117,7 @@ func parseXcodebuildSettingsLookup(d *shared.Deps, value string) (localxcode.Bui
 	}
 	policy, err := localxcode.ParseBuildSettingsLookupPolicy(value)
 	if err != nil {
-		return "", d.UsageError(err.Error())
+		return "", d.UsageErr(err)
 	}
 	return policy, nil
 }
@@ -381,7 +381,7 @@ Examples:
 
 			parsed, err := localxcode.ParseBumpType(*bumpType)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			if *remote.next && parsed != localxcode.BumpBuild {

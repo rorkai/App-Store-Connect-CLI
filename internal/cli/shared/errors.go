@@ -347,6 +347,77 @@ func usageErrorTo(stderr io.Writer, message string) error {
 	return classifiedUsageError{kind: classifyUsageMessage(trimmed), message: trimmed}
 }
 
+// InvalidFlagValueError reports a flag value outside the values the flag
+// accepts. The normalizers that know a flag's allowed values return it so the
+// usage error built from it can name the flag and those values for JSON
+// callers without parsing the message.
+type InvalidFlagValueError struct {
+	Flag    string
+	Allowed []string
+	// List marks a comma-separated flag, so the hint asks for a list.
+	List bool
+	// Message replaces the default "<flag> must be one of: ..." text.
+	Message string
+	// Hint is source-defined guidance appended to the JSON hint.
+	Hint string
+}
+
+func (e *InvalidFlagValueError) Error() string {
+	if e.Message != "" {
+		return e.Message
+	}
+	return fmt.Sprintf("%s must be one of: %s", e.Flag, strings.Join(e.Allowed, ", "))
+}
+
+func (e *InvalidFlagValueError) recoveryHint() string {
+	hint := fmt.Sprintf("%s must be one of: %s.", e.Flag, strings.Join(e.Allowed, ", "))
+	if e.List {
+		hint = fmt.Sprintf("Pass a comma-separated %s list from: %s.", e.Flag, strings.Join(e.Allowed, ", "))
+	}
+	if e.Hint != "" {
+		hint += " " + e.Hint
+	}
+	return hint
+}
+
+// MissingFlagError reports that a required flag was not given. Validators
+// return it where they find the flag missing, so every layer that reports the
+// error keeps the flag for JSON callers without parsing the message. Packages
+// below the CLI that cannot import shared report the same thing with their own
+// error type that has a MissingFlag method.
+type MissingFlagError struct {
+	Flag string
+	// Message replaces the default "<flag> is required" text.
+	Message string
+}
+
+func (e *MissingFlagError) Error() string {
+	if e.Message != "" {
+		return e.Message
+	}
+	return e.Flag + " is required"
+}
+
+// MissingFlag returns the flag that was not given.
+func (e *MissingFlagError) MissingFlag() string { return e.Flag }
+
+// UsageErr is UsageError for an error value. It prints err's text the same
+// way, and when err carries an *InvalidFlagValueError it reports invalid_input
+// on that flag with a JSON hint built from the flag's allowed values. Any
+// other diagnostic err carries, such as a missing flag, is kept.
+func UsageErr(err error) error {
+	return usageErrTo(diagnosticoutput.Writer(os.Stderr), err.Error(), err)
+}
+
+func usageErrTo(stderr io.Writer, message string, err error) error {
+	usage := usageErrorTo(stderr, message)
+	invalid, ok := errors.AsType[*InvalidFlagValueError](err)
+	if !ok {
+		return withDiagnosticOf(usage, err)
+	}
+	return WithDiagnostic(WithJSONRecoveryHint(usage, invalid.recoveryHint()), DiagnosticInvalidInput, invalid.Flag)
+}
+
 // UsageErrorf formats and returns a usage-class validation error.
 func UsageErrorf(format string, args ...any) error {
 	return UsageError(fmt.Sprintf(format, args...))
@@ -398,17 +469,6 @@ func requiredFlagErrorTo(stderr io.Writer, name, message string) error {
 		DiagnosticRequiredInputMissing,
 		name,
 	)
-}
-
-// UsageErrorFor is UsageError(err.Error()) that keeps err's diagnostic, so a
-// validator's typed error, such as a requiredflag.MissingError, keeps its JSON
-// type.
-func UsageErrorFor(err error) error {
-	return usageErrorForTo(diagnosticoutput.Writer(os.Stderr), err)
-}
-
-func usageErrorForTo(stderr io.Writer, err error) error {
-	return withDiagnosticOf(usageErrorTo(stderr, err.Error()), err)
 }
 
 // HelpErrorFor returns flag.ErrHelp carrying err's diagnostic, for a command

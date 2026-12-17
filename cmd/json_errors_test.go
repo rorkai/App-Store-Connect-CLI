@@ -83,6 +83,45 @@ func TestRunOptInJSONError(t *testing.T) {
 	}
 }
 
+func TestRunJSONErrorTypesInvalidPlatformAlike(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("DO_NOT_TRACK", "1")
+	dir := t.TempDir()
+	const wantHint = "--platform must be one of: IOS, MAC_OS, TV_OS, VISION_OS."
+	for _, args := range [][]string{
+		{"apps", "info", "view", "--app", "1", "--platform", "FOO"},
+		{"metadata", "pull", "--app", "1", "--version", "1.0", "--dir", dir, "--platform", "FOO"},
+		{"metadata", "keywords", "audit", "--app", "1", "--version", "1.0", "--platform", "FOO"},
+		{"localizations", "list", "--app", "1", "--version", "1.0", "--platform", "FOO"},
+		{"versions", "list", "--app", "1", "--platform", "FOO"},
+		{"status", "--app", "1", "--platform", "FOO"},
+		{"builds", "wait", "--app", "1", "--build-number", "1", "--platform", "FOO"},
+	} {
+		t.Run(strings.Join(args[:2], " "), func(t *testing.T) {
+			d := shared.DefaultDeps()
+			d.Client = func() (*asc.Client, error) { return nil, shared.ErrMissingAuth }
+			var stdout, stderr bytes.Buffer
+			d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+			if got := RunWithDeps(append([]string{"--error-format=json"}, args...), "test-version", d); got != ExitUsage {
+				t.Fatalf("exit = %d, want %d, stderr = %q", got, ExitUsage, stderr.String())
+			}
+			var envelope struct {
+				Error struct {
+					Type string `json:"type"`
+					Hint string `json:"hint"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal(stderr.Bytes(), &envelope); err != nil {
+				t.Fatalf("stderr must be one JSON error: %v, got %q", err, stderr.String())
+			}
+			if envelope.Error.Type != "invalid_input" || envelope.Error.Hint != wantHint {
+				t.Fatalf("error = %+v, want invalid_input with hint %q", envelope.Error, wantHint)
+			}
+		})
+	}
+}
+
 func TestRunJSONErrorForKeychainApprovalNamesWorkingRecoveries(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv("ASC_APP_ID", "")

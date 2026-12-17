@@ -81,13 +81,13 @@ Examples:
 				LogWriter:        d.IO.ChildStderr(),
 			}
 			if err := localxcode.ValidateBuildOptions(opts); err != nil {
-				return d.UsageErrorFor(err)
+				return d.UsageErr(err)
 			}
 			if emptyFlag := firstExplicitlyEmptyFlag(fs, "configuration", "destination", "derived-data-path", "result-bundle-path"); emptyFlag != "" {
 				return d.UsageErrorf("--%s must not be empty", emptyFlag)
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			if containerNotice != "" {

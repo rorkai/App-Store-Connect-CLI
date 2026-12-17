@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -346,7 +345,7 @@ func BuildSigningPlan(opts SigningPlanOptions) (*SigningPlan, error) {
 func buildSigningPlan(opts SigningPlanOptions) (*signingPlanBuild, error) {
 	defer beginSigningPlanRootScope()()
 	if strings.TrimSpace(opts.ProjectPath) == "" {
-		return nil, requiredflag.New("--project")
+		return nil, missingFlag("--project")
 	}
 	var settingsPath string
 	var settings *signingSettingsManifest

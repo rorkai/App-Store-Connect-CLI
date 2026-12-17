@@ -195,7 +195,7 @@ Examples:
 
 func validateWebAppsMotionInput(d *shared.Deps, output shared.OutputFlags, versionID string) (string, error) {
 	if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-		return "", d.UsageError(err.Error())
+		return "", d.UsageErr(err)
 	}
 	version := strings.TrimSpace(versionID)
 	if version == "" {

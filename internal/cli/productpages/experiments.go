@@ -11,7 +11,6 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 // newExperimentsCommand returns the experiments command group.
@@ -275,7 +274,7 @@ Examples:
 					return shared.MissingRequiredUsageError("--app")
 				}
 
-				platformValue, err := shared.NormalizePlatform(*platform)
+				platformValue, err := shared.NormalizePlatform("--platform", *platform)
 				if err != nil {
 					fmt.Fprintln(d.IO.ErrOut, "Error:", err)
 					return shared.HelpErrorFor(err)
@@ -514,7 +513,7 @@ func experimentStateList() []string {
 func parseTrafficProportion(raw string) (int, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return 0, requiredflag.New("--traffic-proportion")
+		return 0, &shared.MissingFlagError{Flag: "--traffic-proportion"}
 	}
 	value, err := strconv.Atoi(raw)
 	if err != nil {

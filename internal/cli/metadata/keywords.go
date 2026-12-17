@@ -254,7 +254,7 @@ func resolveExistingVersionLocalizationPath(d *shared.Deps, dir string, version 
 			return "", d.UsageErrorf("invalid metadata keywords file %q: %v", entry.Name(), localeErr)
 		}
 		if err := recordCanonicalLocaleFile(seenLocales, resolvedLocale, entry.Name()); err != nil {
-			return "", d.UsageError(err.Error())
+			return "", d.UsageErr(err)
 		}
 		if resolvedLocale == canonicalLocale {
 			existingPath = filepath.Join(versionPath, entry.Name())

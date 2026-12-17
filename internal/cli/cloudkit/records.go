@@ -119,13 +119,13 @@ func (f scopeFlags) scope(d *shared.Deps) (cloudkitcore.Scope, error) {
 		return cloudkitcore.Scope{}, d.RequiredFlag("--container")
 	}
 	if _, err := cloudkitcore.PathSegment("container", *f.container); err != nil {
-		return cloudkitcore.Scope{}, d.UsageError(err.Error())
+		return cloudkitcore.Scope{}, d.UsageErr(err)
 	}
 	if strings.TrimSpace(*f.environment) == "" {
 		return cloudkitcore.Scope{}, d.RequiredFlag("--environment")
 	}
 	if _, err := cloudkitcore.ParseEnvironment(*f.environment); err != nil {
-		return cloudkitcore.Scope{}, d.UsageError(err.Error())
+		return cloudkitcore.Scope{}, d.UsageErr(err)
 	}
 	database, err := cloudkitcore.ParseDatabase(*f.database)
 	if err != nil || !slices.Contains(f.databases, database) {
@@ -141,7 +141,7 @@ func (f scopeFlags) scope(d *shared.Deps) (cloudkitcore.Scope, error) {
 			return cloudkitcore.Scope{}, d.RequiredFlag("--zone")
 		}
 		if _, err := cloudkitcore.PathSegment("zone", *f.zone); err != nil {
-			return cloudkitcore.Scope{}, d.UsageError(err.Error())
+			return cloudkitcore.Scope{}, d.UsageErr(err)
 		}
 		scope.Zone = strings.TrimSpace(*f.zone)
 	}
@@ -155,7 +155,7 @@ func (f scopeFlags) scope(d *shared.Deps) (cloudkitcore.Scope, error) {
 		}
 		if owner != "" {
 			if _, err := cloudkitcore.PathSegment("zone-owner", owner); err != nil {
-				return cloudkitcore.Scope{}, d.UsageError(err.Error())
+				return cloudkitcore.Scope{}, d.UsageErr(err)
 			}
 		}
 		scope.ZoneOwner = owner
@@ -333,7 +333,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			scope, err := scopeFlags.scope(d)
 			if err != nil {
@@ -399,14 +399,14 @@ func parseQueryFlags(d *shared.Deps, recordType string, filters, sorts []string)
 	for _, raw := range filters {
 		filter, err := cloudkitcore.ParseFilter(raw)
 		if err != nil {
-			return req, d.UsageError("--filter: " + err.Error())
+			return req, d.UsageErr(fmt.Errorf("--filter: %w", err))
 		}
 		req.Filters = append(req.Filters, filter)
 	}
 	for _, raw := range sorts {
 		sort, err := cloudkitcore.ParseSort(raw)
 		if err != nil {
-			return req, d.UsageError("--sort: " + err.Error())
+			return req, d.UsageErr(fmt.Errorf("--sort: %w", err))
 		}
 		req.Sorts = append(req.Sorts, sort)
 	}
@@ -468,7 +468,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			scope, err := scopeFlags.scope(d)
 			if err != nil {
@@ -553,7 +553,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			scope, err := scopeFlags.scope(d)
 			if err != nil {
@@ -627,7 +627,7 @@ func recordNameFlags(d *shared.Deps, names []string) ([]string, error) {
 	for _, name := range names {
 		name = strings.TrimSpace(name)
 		if _, err := cloudkitcore.PathSegment("name", name); err != nil {
-			return nil, d.UsageError(err.Error())
+			return nil, d.UsageErr(err)
 		}
 		if !seen[name] {
 			seen[name] = true
@@ -725,7 +725,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			scope, err := scopeFlags.scope(d)
 			if err != nil {
@@ -751,7 +751,7 @@ Examples:
 				return d.InvalidInputErrorf("cloudkit records upsert: %v", err)
 			}
 			if err := applyAssetFiles(records, cleanFile, assetFlags); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := checkAssetFiles(records, scope.Database); err != nil {
 				return d.InvalidInputErrorf("cloudkit records upsert: %v", err)
@@ -842,7 +842,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			scope, err := scopeFlags.scope(d)
 			if err != nil {

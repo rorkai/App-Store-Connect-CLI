@@ -17,7 +17,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -37,10 +36,10 @@ var (
 // ValidateSimulatorInstallOptions validates flags without files or device tools.
 func ValidateSimulatorInstallOptions(options SimulatorInstallOptions) error {
 	if strings.TrimSpace(options.AppPath) == "" {
-		return requiredflag.New("--app")
+		return missingFlag("--app")
 	}
 	if strings.TrimSpace(options.UDID) == "" {
-		return requiredflag.New("--udid")
+		return missingFlag("--udid")
 	}
 	if !simulatorUUID.MatchString(options.UDID) {
 		return fmt.Errorf("--udid must be an exact simulator UUID")

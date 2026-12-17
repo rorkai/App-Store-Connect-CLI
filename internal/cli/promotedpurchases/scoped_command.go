@@ -131,15 +131,15 @@ Examples:
 		}
 
 		if err := validateExplicitPromotedPurchaseFields(cmd.FlagSet); err != nil {
-			return d.UsageError(errorPrefix + ": " + err.Error())
+			return d.UsageErr(fmt.Errorf("%s: %w", errorPrefix, err))
 		}
 		iapFields, err := shared.NormalizeSelection(iapFieldsValue, promotedPurchaseIAPFields, "--iap-fields")
 		if err != nil {
-			return d.UsageError(errorPrefix + ": " + err.Error())
+			return d.UsageErr(fmt.Errorf("%s: %w", errorPrefix, err))
 		}
 		subscriptionFields, err := shared.NormalizeSelection(subscriptionFieldsValue, promotedPurchaseSubscriptionFields, "--subscription-fields")
 		if err != nil {
-			return d.UsageError(errorPrefix + ": " + err.Error())
+			return d.UsageErr(fmt.Errorf("%s: %w", errorPrefix, err))
 		}
 
 		client, err := d.Client()
@@ -241,15 +241,15 @@ Examples:
 			return d.UsageErrorf("%s: --promoted-purchase-id and --%s are mutually exclusive", errorPrefix, ownerIDFlag)
 		}
 		if err := validateExplicitPromotedPurchaseFields(cmd.FlagSet); err != nil {
-			return d.UsageError(errorPrefix + ": " + err.Error())
+			return d.UsageErr(fmt.Errorf("%s: %w", errorPrefix, err))
 		}
 		iapFields, err := shared.NormalizeSelection(stringFlagValue(cmd.FlagSet, "iap-fields"), promotedPurchaseIAPFields, "--iap-fields")
 		if err != nil {
-			return d.UsageError(errorPrefix + ": " + err.Error())
+			return d.UsageErr(fmt.Errorf("%s: %w", errorPrefix, err))
 		}
 		subscriptionFields, err := shared.NormalizeSelection(stringFlagValue(cmd.FlagSet, "subscription-fields"), promotedPurchaseSubscriptionFields, "--subscription-fields")
 		if err != nil {
-			return d.UsageError(errorPrefix + ": " + err.Error())
+			return d.UsageErr(fmt.Errorf("%s: %w", errorPrefix, err))
 		}
 
 		client, err := d.Client()

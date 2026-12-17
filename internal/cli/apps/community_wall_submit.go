@@ -26,7 +26,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/itunes"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 const (
@@ -289,7 +288,7 @@ func collectCommunityWallSubmitInput(appIDValue, nameValue, linkValue, countryVa
 
 	if appIDValue == "" && linkValue == "" {
 		if !canPrompt {
-			return communityWallSubmitInput{}, communityWallUsageError{cause: requiredflag.New("--app")}
+			return communityWallSubmitInput{}, communityWallUsageError{cause: &shared.MissingFlagError{Flag: "--app"}}
 		}
 		prompted, err := communityWallPromptSubmitText(
 			"App ID:",

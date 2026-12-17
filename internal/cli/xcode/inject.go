@@ -18,7 +18,6 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -140,7 +139,7 @@ Examples:
 			if err != nil {
 				var usageErr xcodeInjectUsageError
 				if errors.As(err, &usageErr) {
-					return d.UsageErrorFor(usageErr)
+					return d.UsageErr(usageErr)
 				}
 				return fmt.Errorf("xcode inject: %w", err)
 			}
@@ -183,7 +182,7 @@ func newXcodeInjectUsageError(format string, args ...any) error {
 func runXcodeInject(opts xcodeInjectOptions) (xcodeInjectResult, error) {
 	opts.ManifestPath = strings.TrimSpace(opts.ManifestPath)
 	if opts.ManifestPath == "" {
-		return xcodeInjectResult{}, xcodeInjectUsageError{cause: requiredflag.New("--manifest")}
+		return xcodeInjectResult{}, xcodeInjectUsageError{cause: &shared.MissingFlagError{Flag: "--manifest"}}
 	}
 
 	manifest, err := readXcodeInjectManifest(opts.ManifestPath)

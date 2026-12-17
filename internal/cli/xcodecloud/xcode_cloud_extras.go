@@ -134,19 +134,19 @@ Examples:
 			}
 			appInfoFieldValues, err := normalizeCiProductAppSparseField(fs, *appInfoFields, shared.AppInfoSparseFields, "--app-info-fields")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			iapFieldValues, err := normalizeCiProductAppSparseField(fs, *iapFields, shared.AppInAppPurchaseSparseFields, "--iap-fields")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			groupFieldValues, err := normalizeCiProductAppSparseField(fs, *subscriptionGroupFields, shared.SubscriptionGroupSparseFields, "--subscription-group-fields")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			retentionMessageFieldValues, err := normalizeCiProductAppSparseField(fs, *retentionMessageFields, shared.RetentionMessageSparseFields, "--retention-message-fields")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			d.WarnDeprecatedAppInfoFields(appInfoFieldValues, "")
@@ -345,23 +345,23 @@ func xcodeCloudProductsList(ctx context.Context, d *shared.Deps, flags ciProduct
 	}
 	fields, err := normalizeCiProductsSelection(flags.flagSet, *flags.fields, ciProductsFieldsValues, "--fields")
 	if err != nil {
-		return d.UsageErrorf("xcode-cloud products: %v", err)
+		return d.UsageErr(fmt.Errorf("xcode-cloud products: %w", err))
 	}
 	appFields, err := normalizeCiProductsSelection(flags.flagSet, *flags.appFields, ciProductsAppFieldsValues, "--app-fields")
 	if err != nil {
-		return d.UsageErrorf("xcode-cloud products: %v", err)
+		return d.UsageErr(fmt.Errorf("xcode-cloud products: %w", err))
 	}
 	bundleIDFields, err := normalizeCiProductsSelection(flags.flagSet, *flags.bundleIDFields, ciProductsBundleIDFieldsValues, "--bundle-id-fields")
 	if err != nil {
-		return d.UsageErrorf("xcode-cloud products: %v", err)
+		return d.UsageErr(fmt.Errorf("xcode-cloud products: %w", err))
 	}
 	scmRepositoryFields, err := normalizeCiProductsSelection(flags.flagSet, *flags.scmRepositoryFields, ciProductsScmRepositoryFieldsValues, "--scm-repository-fields")
 	if err != nil {
-		return d.UsageErrorf("xcode-cloud products: %v", err)
+		return d.UsageErr(fmt.Errorf("xcode-cloud products: %w", err))
 	}
 	include, err := normalizeCiProductsSelection(flags.flagSet, *flags.include, ciProductsIncludeValues, "--include")
 	if err != nil {
-		return d.UsageErrorf("xcode-cloud products: %v", err)
+		return d.UsageErr(fmt.Errorf("xcode-cloud products: %w", err))
 	}
 	if shared.FlagProvided(flags.flagSet, "primary-repositories-limit") && (*flags.primaryRepositoriesLimit < 1 || *flags.primaryRepositoriesLimit > 50) {
 		return d.UsageError("xcode-cloud products: --primary-repositories-limit must be between 1 and 50")

@@ -15,7 +15,6 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 	webref "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web/reference"
@@ -121,7 +120,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			keys, err := runWebSessionRequestWith(ctx, d, authFlags, "Loading App Store Connect API keys", "web api-keys list", func(requestCtx context.Context, session *webcore.AuthSession) ([]webcore.APIKeyListItem, error) {
@@ -180,7 +179,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			keyIDValue := strings.TrimSpace(*keyID)
 			if keyIDValue == "" {
@@ -245,7 +244,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			resolvedKeyID := strings.TrimSpace(*keyID)
@@ -254,7 +253,7 @@ Examples:
 			}
 			resolvedKind, err := normalizeWebAPIKeyKind(*kind)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -452,7 +451,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			nameValue := strings.TrimSpace(*name)
@@ -461,7 +460,7 @@ Examples:
 			}
 			roleValue, err := normalizeWebAPIKeyRole(d, *role)
 			if err != nil {
-				return d.UsageErrorFor(err)
+				return d.UsageErr(err)
 			}
 			outputDirValue := strings.TrimSpace(*outputDir)
 			if outputDirValue == "" {
@@ -592,7 +591,7 @@ Examples:
 func normalizeWebAPIKeyRole(d *shared.Deps, value string) (string, error) {
 	role := strings.ToUpper(strings.TrimSpace(value))
 	if role == "" {
-		return "", requiredflag.New("--role")
+		return "", &shared.MissingFlagError{Flag: "--role"}
 	}
 	if !isWebAPIKeyRoleIdentifier(role) {
 		return "", fmt.Errorf("--role must be a role identifier such as ADMIN or APP_MANAGER (letters, digits, and underscores; case-insensitive)")

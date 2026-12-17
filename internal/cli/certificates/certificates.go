@@ -110,30 +110,26 @@ Examples:
 						return d.UsageErrorf("certificates list: --%s must not be empty", selector.name)
 					}
 				}
-				certificateTypes = nil
-				for _, value := range shared.SplitCSV(*certificateType) {
-					canonical, ok := shared.CanonicalCertificateType(value)
-					if !ok {
-						return d.UsageErrorf("certificates list: --certificate-type must be one of: %s (got %q)", strings.Join(shared.CertificateCreateTypeList(), ", "), value)
-					}
-					certificateTypes = append(certificateTypes, canonical)
-				}
 				var err error
+				certificateTypes, err = shared.CanonicalCertificateTypes("--certificate-type", *certificateType)
+				if err != nil {
+					return d.UsageErr(fmt.Errorf("certificates list: %w", err))
+				}
 				sortValue, err = normalizeCertificateSort(*sort)
 				if err != nil {
-					return d.UsageErrorf("certificates list: %v", err)
+					return d.UsageErr(fmt.Errorf("certificates list: %w", err))
 				}
 				fieldsValue, err = normalizeCertificateFields(*fields, "--fields")
 				if err != nil {
-					return d.UsageErrorf("certificates list: %v", err)
+					return d.UsageErr(fmt.Errorf("certificates list: %w", err))
 				}
 				passTypeIDFieldsValue, err = normalizeCertificatePassTypeIDFields(*passTypeIDFields, "--pass-type-id-fields")
 				if err != nil {
-					return d.UsageErrorf("certificates list: %v", err)
+					return d.UsageErr(fmt.Errorf("certificates list: %w", err))
 				}
 				includeValues, err = normalizeCertificatesInclude(*include)
 				if err != nil {
-					return d.UsageErrorf("certificates list: %v", err)
+					return d.UsageErr(fmt.Errorf("certificates list: %w", err))
 				}
 				if len(passTypeIDFieldsValue) > 0 && !shared.HasInclude(includeValues, "passTypeId") {
 					const message = "--pass-type-id-fields requires --include passTypeId"

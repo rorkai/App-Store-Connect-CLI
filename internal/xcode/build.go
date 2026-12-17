@@ -13,8 +13,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 var userCacheDirFn = os.UserCacheDir
@@ -59,7 +57,7 @@ func ValidateBuildOptions(opts BuildOptions) error {
 		return err
 	}
 	if opts.Scheme == "" {
-		return requiredflag.New("--scheme")
+		return missingFlag("--scheme")
 	}
 	if opts.ProjectPath != "" && !strings.EqualFold(filepath.Ext(opts.ProjectPath), ".xcodeproj") {
 		return fmt.Errorf("--project must end with .xcodeproj")

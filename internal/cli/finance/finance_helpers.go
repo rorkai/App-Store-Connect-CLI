@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func normalizeFinanceReportType(value string) (asc.FinanceReportType, error) {
@@ -24,7 +24,7 @@ func normalizeFinanceReportType(value string) (asc.FinanceReportType, error) {
 func normalizeFinanceReportDate(value string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", requiredflag.New("--date")
+		return "", &shared.MissingFlagError{Flag: "--date"}
 	}
 	parsed, err := time.Parse("2006-01", trimmed)
 	if err != nil {
@@ -36,7 +36,7 @@ func normalizeFinanceReportDate(value string) (string, error) {
 func normalizeFinanceReportRegion(reportType asc.FinanceReportType, value string) (string, error) {
 	regionCode := strings.ToUpper(strings.TrimSpace(value))
 	if regionCode == "" {
-		return "", requiredflag.New("--region")
+		return "", &shared.MissingFlagError{Flag: "--region"}
 	}
 	if reportType == asc.FinanceReportTypeFinanceDetail && regionCode != "Z1" {
 		return "", fmt.Errorf("--region must be Z1 for FINANCE_DETAIL reports")

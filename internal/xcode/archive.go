@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 type ArchiveOptions struct {
@@ -134,10 +133,10 @@ func validateArchiveOptions(opts ArchiveOptions) error {
 		return fmt.Errorf("--source-provenance requires --project; a workspace does not identify the producing checkout")
 	}
 	if opts.Scheme == "" {
-		return requiredflag.New("--scheme")
+		return missingFlag("--scheme")
 	}
 	if opts.ArchivePath == "" {
-		return requiredflag.New("--archive-path")
+		return missingFlag("--archive-path")
 	}
 	if !strings.EqualFold(filepath.Ext(opts.ArchivePath), ".xcarchive") {
 		return fmt.Errorf("--archive-path must end with .xcarchive")

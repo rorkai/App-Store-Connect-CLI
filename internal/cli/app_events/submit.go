@@ -52,7 +52,7 @@ Examples:
 
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {
-				return d.UsageErrorFor(fmt.Errorf("app-events submit: %w", err))
+				return d.UsageErr(fmt.Errorf("app-events submit: %w", err))
 			}
 
 			client, err := d.Client()

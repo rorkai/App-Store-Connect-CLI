@@ -107,7 +107,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			identity := strings.TrimSpace(*identityPath)
 			if identity == "" {
@@ -127,7 +127,7 @@ Examples:
 			}
 			expectedDigest, err := normalizeOptionalSigningKeychainSHA256(*expectedCertificateSHA256)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

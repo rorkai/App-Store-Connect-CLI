@@ -243,7 +243,7 @@ Examples:
 				}
 				if testNotesValue != "" {
 					if err := shared.ValidateBuildLocalizationLocale(localeValue); err != nil {
-						return d.UsageError(err.Error())
+						return d.UsageErr(err)
 					}
 					normalizedNotes, normalizeErr := shared.NormalizeTestNotesForCommand(d.IO.ErrOut, "--test-notes", testNotesValue)
 					if normalizeErr != nil {
@@ -262,7 +262,7 @@ Examples:
 
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {
-				return d.UsageErrorFor(err)
+				return d.UsageErr(err)
 			}
 			normalizedPlatform, err = validatePublishPrebuiltArtifactPlatform(d, ipaValue, pkgValue, normalizedPlatform, setFlags["platform"])
 			if err != nil {
@@ -781,7 +781,7 @@ Examples:
 
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {
-				return d.UsageErrorFor(err)
+				return d.UsageErr(err)
 			}
 			normalizedPlatform, err = validatePublishPrebuiltArtifactPlatform(d, ipaValue, pkgValue, normalizedPlatform, setFlags["platform"])
 			if err != nil {

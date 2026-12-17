@@ -1929,11 +1929,11 @@ Examples:
 
 			declaration, err := parsePrivacyDeclarationFile(d, resolvedFilePath)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			desiredTuples, err := declarationToTupleSet(declaration)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
@@ -2034,11 +2034,11 @@ Examples:
 
 			declaration, err := parsePrivacyDeclarationFile(d, resolvedFilePath)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			desiredTuples, err := declarationToTupleSet(declaration)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)

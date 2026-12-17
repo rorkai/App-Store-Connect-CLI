@@ -13,7 +13,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 type subscriptionBillingMode string
@@ -106,11 +105,11 @@ Examples:
 				return d.RequiredFlagError("--price", "--price is required")
 			}
 			if err := shared.ValidateFinitePriceFlag("--price", monthlyPrice); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			priceTerritoryID, err := normalizeMonthlyCommitmentTerritory(*priceTerritory, "--price-territory")
 			if err != nil {
-				return d.UsageErrorFor(err)
+				return d.UsageErr(err)
 			}
 			if _, excluded := monthlyCommitmentExcludedTerritories[priceTerritoryID]; excluded {
 				return d.UsageError("--price-territory cannot be USA for monthly-commitment billing")
@@ -118,7 +117,7 @@ Examples:
 
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(territoryIDs) == 0 {
 				return d.RequiredFlagError("--territories", "--territories is required")
@@ -264,7 +263,7 @@ Examples:
 			}
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(territoryIDs) == 0 {
 				return d.RequiredFlagError("--territories", "--territories is required")
@@ -351,7 +350,7 @@ Examples:
 				}
 				normalized, err := normalizeSubscriptionPlanType(*planType)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				planTypeFilter = normalized
 			}
@@ -405,7 +404,7 @@ func parseSubscriptionPricePlanType(d *shared.Deps, fs *flag.FlagSet, value stri
 	}
 	planType, err := normalizeSubscriptionPlanType(value)
 	if err != nil {
-		return "", d.UsageError(err.Error())
+		return "", d.UsageErr(err)
 	}
 	return planType, nil
 }
@@ -439,7 +438,7 @@ func normalizeSubscriptionBillingMode(value string) (subscriptionBillingMode, er
 func normalizeMonthlyCommitmentTerritory(value string, flagName string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", requiredflag.New(flagName)
+		return "", &shared.MissingFlagError{Flag: flagName}
 	}
 	territory, err := ascterritory.Normalize(trimmed)
 	if err != nil {

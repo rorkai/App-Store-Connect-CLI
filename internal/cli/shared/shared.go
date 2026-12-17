@@ -30,7 +30,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/diagnosticoutput"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 // ANSI escape codes for bold text
@@ -1751,7 +1750,7 @@ func validateOutputFormatAllowed(flagName, format string, pretty bool, allowed .
 func normalizeDate(value, flagName string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", requiredflag.New(flagName)
+		return "", &MissingFlagError{Flag: flagName}
 	}
 	parsed, err := time.Parse("2006-01-02", trimmed)
 	if err != nil {
@@ -2296,7 +2295,7 @@ func validateSort(value string, allowed ...string) error {
 	if slices.Contains(allowed, value) {
 		return nil
 	}
-	return fmt.Errorf("--sort must be one of: %s", strings.Join(allowed, ", "))
+	return &InvalidFlagValueError{Flag: "--sort", Allowed: allowed}
 }
 
 // ValidateInclude validates a comma-separated --include value against the set

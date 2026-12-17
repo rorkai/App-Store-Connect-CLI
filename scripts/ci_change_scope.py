@@ -40,7 +40,6 @@ NATIVE_FOUNDATIONS = {
     "internal/pppindex",
     "internal/ratebudget",
     "internal/readonly",
-    "internal/requiredflag",
     "internal/rootfs",
     "internal/screenshotcatalog",
     "internal/secureopen",

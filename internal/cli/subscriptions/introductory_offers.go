@@ -85,11 +85,11 @@ Examples:
 
 			selectedTerritories, err := normalizeOptionalTerritoryFilter(fs, *territory)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			selectedIncludes, err := normalizeOptionalSelection(fs, "include", *include, subscriptionIntroductoryOfferIncludeList())
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			selectedSubscriptionFields, err := normalizeSparseFieldsFlag(d, fs, *next, "subscription-fields", *subscriptionFields, subscriptionFieldsList())
 			if err != nil {
@@ -340,7 +340,7 @@ Timeouts:
 				}
 			}
 			if err := shared.ValidateEndNotBeforeStart("--start-date", normalizedStartDate, "--end-date", normalizedEndDate); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			territoryProvided := shared.FlagProvided(fs, "territory")

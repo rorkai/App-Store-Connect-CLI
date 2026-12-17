@@ -9,8 +9,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 func TestUsageErrorPreservesValidationMessage(t *testing.T) {
@@ -34,7 +32,7 @@ func TestUsageErrorPreservesValidationMessage(t *testing.T) {
 }
 
 func TestRequiredFlagErrorsKeepTheFlagThroughEveryReportingPath(t *testing.T) {
-	validatorErr := fmt.Errorf("finance reports: %w", requiredflag.New("--date"))
+	validatorErr := fmt.Errorf("finance reports: %w", &MissingFlagError{Flag: "--date"})
 	for _, tt := range []struct {
 		name        string
 		report      func() error
@@ -52,7 +50,7 @@ func TestRequiredFlagErrorsKeepTheFlagThroughEveryReportingPath(t *testing.T) {
 		},
 		{
 			name:        "validator error printed as a usage error",
-			report:      func() error { return UsageErrorFor(validatorErr) },
+			report:      func() error { return UsageErr(validatorErr) },
 			wantStderr:  "Error: finance reports: --date is required\n",
 			wantMessage: "finance reports: --date is required",
 			wantFlag:    "--date",
@@ -66,7 +64,7 @@ func TestRequiredFlagErrorsKeepTheFlagThroughEveryReportingPath(t *testing.T) {
 		},
 		{
 			name:        "untyped validator error",
-			report:      func() error { return UsageErrorFor(errors.New("--app or --info-id is required")) },
+			report:      func() error { return UsageErr(errors.New("--app or --info-id is required")) },
 			wantStderr:  "Error: --app or --info-id is required\n",
 			wantMessage: "--app or --info-id is required",
 		},

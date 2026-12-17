@@ -109,7 +109,7 @@ Examples:
 			return err
 		}
 		if isPreOrdersListUsageError(err) {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		return err
 	}
@@ -161,12 +161,12 @@ Examples:
 
 			normalizedReleaseDate, err := normalizePreOrderReleaseDate(*releaseDate)
 			if err != nil {
-				return d.UsageErrorFor(fmt.Errorf("pre-orders enable: %w", err))
+				return d.UsageErr(fmt.Errorf("pre-orders enable: %w", err))
 			}
 
 			territories, err := shared.NormalizeASCTerritoryCSV(*territory)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(territories) == 0 {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --territory must include at least one value")
@@ -370,7 +370,7 @@ Examples:
 			if strings.TrimSpace(*releaseDate) != "" {
 				normalizedReleaseDate, err := normalizePreOrderReleaseDate(*releaseDate)
 				if err != nil {
-					return d.UsageErrorFor(fmt.Errorf("pre-orders update: %w", err))
+					return d.UsageErr(fmt.Errorf("pre-orders update: %w", err))
 				}
 				attrs.ReleaseDate = &normalizedReleaseDate
 				hasAttr = true

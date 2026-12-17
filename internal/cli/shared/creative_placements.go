@@ -71,7 +71,7 @@ func creativePlacementsListCommand(d *Deps, parentOptions []placementParent, pre
 			}
 			parent, localizationID, assetFilters, err := parents.listParent(*next != "")
 			if err != nil {
-				usage := d.UsageError(prefix + " placements list: " + err.Error())
+				usage := d.UsageErr(fmt.Errorf("%s placements list: %w", prefix, err))
 				if diagnostic, ok := DiagnosticFromError(err); ok {
 					return WithDiagnostic(usage, diagnostic.Code, diagnostic.Parameter)
 				}

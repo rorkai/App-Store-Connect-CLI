@@ -102,11 +102,11 @@ Example:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			resolvedDate := strings.TrimSpace(*date)
 			if _, _, err := normalizeTransactionTaxDateForCLI(resolvedDate); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			outPath := *outputPath
 			if strings.TrimSpace(outPath) == "" {

@@ -41,7 +41,7 @@ func newWebSignInKeysListCommand(d *shared.Deps) *ffcli.Command {
 			return err
 		}
 		if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
 		defer cancel()
@@ -79,7 +79,7 @@ func newWebSignInKeysViewCommand(d *shared.Deps) *ffcli.Command {
 			return err
 		}
 		if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
 		defer cancel()
@@ -202,7 +202,7 @@ func webDeveloperKeyRevokeCommand(d *shared.Deps, kind developerKeyKind) *ffcli.
 			return err
 		}
 		if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
 		defer cancel()
@@ -278,7 +278,7 @@ func webDeveloperKeySaveCommand(d *shared.Deps, kind developerKeyKind, create bo
 			return err
 		}
 		if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		root, err := rootfs.New(d.OSPath(strings.TrimSpace(*outputDir)))
 		if err != nil {

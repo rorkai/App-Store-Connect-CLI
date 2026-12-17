@@ -86,7 +86,7 @@ func isMissingRequiredUsageErrorCall(function ast.Expr) bool {
 
 // TestRequiredFlagErrorsAreTypedWhereCreated fails when a missing-flag error is
 // written by hand ("--x is required") instead of with RequiredFlag,
-// RequiredFlagError or requiredflag.New, which keep the flag for the JSON
+// RequiredFlagError or MissingFlagError, which keep the flag for the JSON
 // error type. Only helpers whose "%s" label is never a flag may write it.
 func TestRequiredFlagErrorsAreTypedWhereCreated(t *testing.T) {
 	t.Parallel()
@@ -167,17 +167,6 @@ func TestRequiredFlagErrorsAreTypedWhereCreated(t *testing.T) {
 	}
 	if len(handWritten) > 0 {
 		sort.Strings(handWritten)
-		t.Fatalf("found %d hand-written required-flag errors; use RequiredFlag, RequiredFlagError, or requiredflag.New:\n%s", len(handWritten), strings.Join(handWritten, "\n"))
-	}
-}
-
-func calledName(function ast.Expr) string {
-	switch expression := function.(type) {
-	case *ast.Ident:
-		return expression.Name
-	case *ast.SelectorExpr:
-		return expression.Sel.Name
-	default:
-		return ""
+		t.Fatalf("found %d hand-written required-flag errors; use RequiredFlag, RequiredFlagError, or MissingFlagError:\n%s", len(handWritten), strings.Join(handWritten, "\n"))
 	}
 }

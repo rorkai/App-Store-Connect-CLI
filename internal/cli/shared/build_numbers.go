@@ -77,7 +77,7 @@ func normalizeLatestBuildSelectionOptionsTo(stderr io.Writer, resolveApp func(st
 	if normalizedPlatform != "" {
 		normalizedPlatform, err = NormalizeAppStoreVersionPlatform(normalizedPlatform)
 		if err != nil {
-			return LatestBuildSelectionOptions{}, usageErrorForTo(stderr, err)
+			return LatestBuildSelectionOptions{}, usageErrTo(stderr, err.Error(), err)
 		}
 	}
 

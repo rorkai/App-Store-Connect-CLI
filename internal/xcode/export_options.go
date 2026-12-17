@@ -11,8 +11,6 @@ import (
 	"strings"
 
 	"howett.net/plist"
-
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 const (
@@ -253,13 +251,13 @@ func normalizeExportOptionsGenerateOptions(opts ExportOptionsGenerateOptions) Ex
 
 func validateExportOptionsGenerateOptions(opts ExportOptionsGenerateOptions) error {
 	if opts.ArchivePath == "" {
-		return requiredflag.New("--archive-path")
+		return missingFlag("--archive-path")
 	}
 	if err := ValidateExportOptionsArchivePath(opts.ArchivePath); err != nil {
 		return err
 	}
 	if opts.OutputPath == "" {
-		return requiredflag.New("--output-path")
+		return missingFlag("--output-path")
 	}
 	if _, err := NormalizeExportOptionsMethod(opts.Method); err != nil {
 		return err

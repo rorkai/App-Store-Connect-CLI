@@ -62,7 +62,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			result, err := listSigningKeychains(ctx)
 			if err != nil {
@@ -113,7 +113,7 @@ Examples:
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := applySigningKeychainPasswordCommand(ctx, d, &options, "set-partition-list"); err != nil {
 				return err
@@ -135,7 +135,7 @@ func newSigningKeychainLockCommand(d *shared.Deps) *ffcli.Command {
 		UsageFunc:  d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := requireKeychainHost("lock"); err != nil {
 				return err
@@ -176,7 +176,7 @@ Examples:
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := requireKeychainHost("delete"); err != nil {
 				return err
@@ -233,7 +233,7 @@ Examples:
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := run(ctx, &options); err != nil {
 				return err

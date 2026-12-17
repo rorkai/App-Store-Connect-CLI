@@ -86,7 +86,7 @@ Examples:
 				return d.UsageError("web removed-apps list: --next cannot be combined with --paginate")
 			}
 			if err := validateRemovedAppsNextURL(nextValue); err != nil {
-				return d.UsageError("web removed-apps list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("web removed-apps list: %w", err))
 			}
 			if err := d.RejectNextFlagConflicts(fs, nextValue, "web removed-apps list", "limit"); err != nil {
 				return err
@@ -140,7 +140,7 @@ func newWebRemovedAppsRestoreCommand(d *shared.Deps) *ffcli.Command {
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
 			defer cancel()

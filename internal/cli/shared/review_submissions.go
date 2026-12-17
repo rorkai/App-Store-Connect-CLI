@@ -26,7 +26,7 @@ func NormalizeReviewSubmissionStates(values []string) ([]string, error) {
 	}
 	for _, value := range values {
 		if _, ok := reviewSubmissionStates[strings.ToUpper(strings.TrimSpace(value))]; !ok {
-			return nil, fmt.Errorf("--state must be one of: %s", strings.Join(reviewSubmissionStateList(), ", "))
+			return nil, &InvalidFlagValueError{Flag: "--state", Allowed: reviewSubmissionStateList()}
 		}
 	}
 	return values, nil

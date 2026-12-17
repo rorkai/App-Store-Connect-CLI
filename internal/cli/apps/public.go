@@ -12,7 +12,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/itunes"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 var newPublicItunesClient = itunes.NewClient
@@ -377,7 +376,7 @@ const publicAppNotFoundHint = "The App Store has no public listing for this --ap
 func resolvePublicAppID(appID string) (string, error) {
 	appID = strings.TrimSpace(appID)
 	if appID == "" {
-		return "", requiredflag.New("--app")
+		return "", &shared.MissingFlagError{Flag: "--app"}
 	}
 	if err := validatePublicAppID(appID); err != nil {
 		return "", fmt.Errorf("--app must be a numeric App Store app ID")

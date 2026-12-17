@@ -65,7 +65,7 @@ func parseSigningSyncObjectStorage(d *shared.Deps, flags *signingSyncObjectFlags
 		return signingpkg.ObjectStorageOptions{}, d.UsageErrorf("--object-bucket is required with --storage %s", signingSyncStorageObject)
 	}
 	if err := signingpkg.ValidateObjectStorageOptions(options); err != nil {
-		return signingpkg.ObjectStorageOptions{}, d.UsageError(err.Error())
+		return signingpkg.ObjectStorageOptions{}, d.UsageErr(err)
 	}
 	return options, nil
 }
@@ -187,7 +187,7 @@ func parseSigningSyncStorage(d *shared.Deps, fs *flag.FlagSet, flags *signingSyn
 			return signingSyncStorageSelection{}, d.UsageErrorf("--gitlab-token-file is required with --storage %s", signingSyncStorageGitLab)
 		}
 		if err := signingpkg.ValidateArtifactPrefix(selection.prefix); err != nil {
-			return signingSyncStorageSelection{}, d.UsageError(err.Error())
+			return signingSyncStorageSelection{}, d.UsageErr(err)
 		}
 	case signingSyncStorageAWS:
 		if err := rejectGitOnlySigningSyncFlags(d, provided, kind); err != nil {
@@ -205,7 +205,7 @@ func parseSigningSyncStorage(d *shared.Deps, fs *flag.FlagSet, flags *signingSyn
 			return signingSyncStorageSelection{}, d.UsageErrorf("--region is required with --storage %s", signingSyncStorageAWS)
 		}
 		if err := signingpkg.ValidateArtifactPrefix(selection.prefix); err != nil {
-			return signingSyncStorageSelection{}, d.UsageError(err.Error())
+			return signingSyncStorageSelection{}, d.UsageErr(err)
 		}
 	case signingSyncStorageObject:
 		if err := rejectGitOnlySigningSyncFlags(d, provided, kind); err != nil {
@@ -276,7 +276,7 @@ func (s signingSyncStorageSelection) transport(ctx context.Context, d *shared.De
 			UploadContext:  d.UploadTimeout,
 		})
 		if err != nil {
-			return nil, d.UsageError(err.Error())
+			return nil, d.UsageErr(err)
 		}
 		return signingSyncRemoteTransport{kind: s.kind, label: "GitLab Secure Files", backend: backend, stderr: d.IO.ErrOut}, nil
 	case signingSyncStorageAWS:

@@ -208,7 +208,7 @@ func validatePublishExportOptionsFlags(d *shared.Deps, values *publishLocalBuild
 	}
 	style, err := localxcode.NormalizeExportOptionsSigningStyle(*values.signingStyle)
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	*values.signingStyle = style
 	*values.teamID = strings.TrimSpace(*values.teamID)
@@ -314,7 +314,7 @@ func resolveLocalBuildConfig(d *shared.Deps, values *publishLocalBuildFlagValues
 		config.PKGPath = d.OSPath(config.PKGPath)
 		if err := localxcode.ValidateExportPKGDestination(config.PKGPath, true, false); err != nil {
 			if localxcode.IsExportDestinationUsageError(err) {
-				return publishLocalBuildConfig{}, d.UsageError(err.Error())
+				return publishLocalBuildConfig{}, d.UsageErr(err)
 			}
 			return publishLocalBuildConfig{}, fmt.Errorf("validate local-build PKG destination: %w", err)
 		}
@@ -363,7 +363,7 @@ func runPublishLocalBuild(ctx context.Context, d *shared.Deps, client *asc.Clien
 	}
 	signingStyle, err := localxcode.NormalizeExportOptionsSigningStyle(config.SigningStyle)
 	if err != nil {
-		return nil, d.UsageError(err.Error())
+		return nil, d.UsageErr(err)
 	}
 	config.SigningStyle = signingStyle
 	isPKG := strings.EqualFold(strings.TrimSpace(platform), "MAC_OS")
@@ -377,7 +377,7 @@ func runPublishLocalBuild(ctx context.Context, d *shared.Deps, client *asc.Clien
 	}
 	if err := validateExportDestination(artifactPath, true, false); err != nil {
 		if localxcode.IsExportDestinationUsageError(err) {
-			return nil, d.UsageError(err.Error())
+			return nil, d.UsageErr(err)
 		}
 		return nil, fmt.Errorf("validate local-build export destination: %w", err)
 	}
@@ -386,7 +386,7 @@ func runPublishLocalBuild(ctx context.Context, d *shared.Deps, client *asc.Clien
 	}
 	if err := preflightExportDestination(artifactPath, true, false); err != nil {
 		if localxcode.IsExportDestinationUsageError(err) {
-			return nil, d.UsageError(err.Error())
+			return nil, d.UsageErr(err)
 		}
 		return nil, fmt.Errorf("preflight local-build export destination: %w", err)
 	}

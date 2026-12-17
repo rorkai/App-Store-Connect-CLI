@@ -77,7 +77,7 @@ Examples:
 
 			localeValue, err := validateLocale(*locale)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			versionValue := strings.TrimSpace(*version)
@@ -85,7 +85,7 @@ Examples:
 				var versionErr error
 				versionValue, versionErr = validatePathSegment("version", versionValue)
 				if versionErr != nil {
-					return d.UsageError(versionErr.Error())
+					return d.UsageErr(versionErr)
 				}
 			}
 

@@ -13,7 +13,6 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 func newReviewItemsCommand(d *shared.Deps) *ffcli.Command {
@@ -210,30 +209,29 @@ func reviewItemsListOptions(d *shared.Deps, limit int, next, fields, include, ia
 
 	itemFields, err := shared.NormalizeSelection(fields, reviewSubmissionItemFields, "--fields")
 	if err != nil {
-		return nil, shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--fields")
+		return nil, shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--fields")
 	}
 	includes, err := shared.NormalizeSelection(include, reviewSubmissionItemIncludes, "--include")
 	if err != nil {
 		for _, name := range shared.SplitCSV(include) {
 			switch name {
 			case "inAppPurchase", "subscription", "subscriptionGroup":
-				message := err.Error() + ". " + reviewProductIncludeHint
-				return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(message), reviewProductIncludeHint), shared.DiagnosticInvalidInput, "--include")
+				return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageErr(fmt.Errorf("%w. %s", err, reviewProductIncludeHint)), reviewProductIncludeHint), shared.DiagnosticInvalidInput, "--include")
 			}
 		}
-		return nil, shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--include")
+		return nil, shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--include")
 	}
 	iapFields, err := shared.NormalizeSelection(iapVersionFields, reviewSubmissionItemIAPVersionFields, "--iap-version-fields")
 	if err != nil {
-		return nil, shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--iap-version-fields")
+		return nil, shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--iap-version-fields")
 	}
 	subscriptionFields, err := shared.NormalizeSelection(subscriptionVersionFields, reviewSubmissionItemSubscriptionVersionFields, "--subscription-version-fields")
 	if err != nil {
-		return nil, shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--subscription-version-fields")
+		return nil, shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--subscription-version-fields")
 	}
 	groupFields, err := shared.NormalizeSelection(subscriptionGroupVersionFields, reviewSubmissionItemSubscriptionGroupVersionFields, "--subscription-group-version-fields")
 	if err != nil {
-		return nil, shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--subscription-group-version-fields")
+		return nil, shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--subscription-group-version-fields")
 	}
 	addVersionRelationship := func(versionFields []string, relationship string) {
 		if len(versionFields) == 0 {
@@ -318,7 +316,7 @@ Examples:
 
 			normalizedType, err := normalizeReviewSubmissionItemType(*itemType)
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--item-type")
+				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--item-type")
 			}
 
 			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip)
@@ -514,7 +512,7 @@ Examples:
 func normalizeReviewSubmissionItemType(value string) (asc.ReviewSubmissionItemType, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", requiredflag.New("--item-type")
+		return "", &shared.MissingFlagError{Flag: "--item-type"}
 	}
 	if guidance, ok := removedReviewSubmissionItemTypeGuidance(trimmed); ok {
 		return "", errors.New(guidance)

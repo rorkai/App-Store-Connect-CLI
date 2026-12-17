@@ -11,7 +11,6 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -1244,7 +1243,7 @@ func formatUsageBar(value, total int) string {
 func validateDateFlag(name, value string) error {
 	value = strings.TrimSpace(value)
 	if value == "" {
-		return requiredflag.New(name)
+		return &shared.MissingFlagError{Flag: name}
 	}
 	if _, err := time.Parse("2006-01-02", value); err != nil {
 		return fmt.Errorf("%s must be YYYY-MM-DD (got %q)", name, value)

@@ -100,7 +100,7 @@ Example:
 				return d.UsageError("--bundle-id must not be empty")
 			}
 			if _, err := shared.ValidateOutputFormat(*format.Output, *format.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			result, err := executeSigningResignFn(ctx, d, signingResignOptions{
 				IPAPath:              *ipaPath,
@@ -113,7 +113,7 @@ Example:
 			})
 			if err != nil {
 				if isSigningResignUsageError(err) {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				// The implementation normally classifies path-bearing failures
 				// before returning. Keep the public command boundary defensive for

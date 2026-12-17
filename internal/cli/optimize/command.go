@@ -86,7 +86,7 @@ Examples:
 			}
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {
-				return d.UsageErrorFor(err)
+				return d.UsageErr(err)
 			}
 			normalizedCountry := strings.ToUpper(strings.TrimSpace(*country))
 			if len(normalizedCountry) != 2 || normalizedCountry[0] < 'A' || normalizedCountry[0] > 'Z' || normalizedCountry[1] < 'A' || normalizedCountry[1] > 'Z' {
@@ -98,11 +98,11 @@ Examples:
 			}
 			normalizedLocale, err := shared.NormalizeAppStoreLocalizationLocale(*locale)
 			if err != nil {
-				return d.UsageError("--locale " + err.Error())
+				return d.UsageErr(fmt.Errorf("--locale %w", err))
 			}
 			window, err := resolveSearchPlanWindow(*windowValue, d.Now())
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			metadata, err := resolveSearchMetadataForPlan(ctx, d, resolvedAppSelector, strings.TrimSpace(*version), normalizedPlatform, strings.TrimSpace(*appInfoID), normalizedLocale)

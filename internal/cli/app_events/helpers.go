@@ -10,7 +10,6 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 const appEventAssetUploadDefaultTimeout = 10 * time.Minute
@@ -96,7 +95,7 @@ func validateAppEventPurchaseRequirement(value string) error {
 func normalizeAppEventAssetType(value string) (string, error) {
 	normalized := strings.ToUpper(strings.TrimSpace(value))
 	if normalized == "" {
-		return "", requiredflag.New("--asset-type")
+		return "", &shared.MissingFlagError{Flag: "--asset-type"}
 	}
 	if slices.Contains(asc.ValidAppEventAssetTypes, normalized) {
 		return normalized, nil
@@ -108,7 +107,7 @@ func normalizeRFC3339(value, flagName string, required bool) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
 		if required {
-			return "", requiredflag.New(flagName)
+			return "", &shared.MissingFlagError{Flag: flagName}
 		}
 		return "", nil
 	}

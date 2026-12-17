@@ -192,14 +192,14 @@ Examples:
 			}
 			normalizedPlanType, err := normalizeSubscriptionPlanType(*planType)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if !territories.Provided() {
 				return d.RequiredFlagError("--territories", "--territories is required")
 			}
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(territories.String())
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(territoryIDs) == 0 {
 				return d.UsageError(

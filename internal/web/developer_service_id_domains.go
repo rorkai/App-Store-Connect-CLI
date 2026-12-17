@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 const (
@@ -32,13 +31,13 @@ type DeveloperServiceIDDomainsSetRequest struct {
 func NormalizeDeveloperServiceIDDomainsSetRequest(r DeveloperServiceIDDomainsSetRequest) (DeveloperServiceIDDomainsSetRequest, error) {
 	r.ServiceID = strings.TrimSpace(r.ServiceID)
 	if r.ServiceID == "" {
-		return r, requiredflag.New("--service-id")
+		return r, missingFlag("--service-id")
 	}
 	if len(r.Domains) == 0 || (len(r.Domains) == 1 && strings.TrimSpace(r.Domains[0]) == "") {
-		return r, requiredflag.New("--domain")
+		return r, missingFlag("--domain")
 	}
 	if len(r.ReturnURLs) == 0 || (len(r.ReturnURLs) == 1 && strings.TrimSpace(r.ReturnURLs[0]) == "") {
-		return r, requiredflag.New("--return-url")
+		return r, missingFlag("--return-url")
 	}
 	r.Domains = append([]string(nil), r.Domains...)
 	r.ReturnURLs = append([]string(nil), r.ReturnURLs...)

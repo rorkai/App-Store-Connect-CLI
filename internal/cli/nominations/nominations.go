@@ -12,7 +12,6 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 )
 
 // NewNominationsCommand returns the nominations command with subcommands.
@@ -83,7 +82,7 @@ Examples:
 					return shared.MissingRequiredUsageError("--status")
 				}
 				if err := shared.ValidateSort(*sort, nominationSortList()...); err != nil {
-					return d.UsageErrorf("nominations list: %v", err)
+					return d.UsageErr(fmt.Errorf("nominations list: %w", err))
 				}
 				if *inAppEventsLimit != 0 && (*inAppEventsLimit < 1 || *inAppEventsLimit > 50) {
 					return d.UsageError("nominations list: --in-app-events-limit must be between 1 and 50")
@@ -362,7 +361,7 @@ Examples:
 				return shared.HelpErrorFor(err)
 			}
 			if err := shared.ValidateEndNotBeforeStart("--publish-start-date", normalizedPublishStart, "--publish-end-date", normalizedPublishEnd); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -595,7 +594,7 @@ Examples:
 				}
 				if attrsValue.PublishStartDate != nil && attrsValue.PublishEndDate != nil {
 					if err := shared.ValidateEndNotBeforeStart("--publish-start-date", *attrsValue.PublishStartDate, "--publish-end-date", *attrsValue.PublishEndDate); err != nil {
-						return d.UsageError(err.Error())
+						return d.UsageErr(err)
 					}
 				}
 				attrs = &attrsValue
@@ -674,7 +673,7 @@ Examples:
 func normalizeNominationType(value string) (string, error) {
 	trimmed := strings.ToUpper(strings.TrimSpace(value))
 	if trimmed == "" {
-		return "", requiredflag.New("--type")
+		return "", &shared.MissingFlagError{Flag: "--type"}
 	}
 	if _, ok := nominationTypes[trimmed]; !ok {
 		return "", fmt.Errorf("--type must be one of: %s", strings.Join(nominationTypeList(), ", "))
@@ -760,7 +759,7 @@ func normalizeNominationPublishDate(flagName, value string, required bool) (stri
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
 		if required {
-			return "", requiredflag.New(flagName)
+			return "", &shared.MissingFlagError{Flag: flagName}
 		}
 		return "", nil
 	}

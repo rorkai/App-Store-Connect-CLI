@@ -73,7 +73,7 @@ Examples:
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
@@ -190,7 +190,7 @@ Examples:
 				return d.RequiredFlagError("--identifier", "--identifier is required")
 			}
 			if err := webcore.ValidateDeveloperICloudContainerIdentifier(resolvedIdentifier); err != nil {
-				return d.UsageErrorFor(err)
+				return d.UsageErr(err)
 			}
 			if resolvedName == "" {
 				return d.RequiredFlagError("--name", "--name is required")
@@ -202,7 +202,7 @@ Examples:
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)

@@ -20,7 +20,6 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/requiredflag"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 	localxcode "github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
@@ -181,12 +180,12 @@ Examples:
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			target, err := validateStaplerDetailsFn(staplerTargetPath(d, filePath.String()))
 			if err != nil {
 				if isStaplerTargetUsageError(err) {
-					return d.UsageErrorFor(fmt.Errorf("notarization staple: %w", err))
+					return d.UsageErr(fmt.Errorf("notarization staple: %w", err))
 				}
 				return reportStaplerTargetFilesystemFailure(d.IO.ErrOut, "staple")
 			}
@@ -315,12 +314,12 @@ Examples:
 				return d.UsageError("notarization validate does not accept positional arguments")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			target, err := validateStaplerDetailsFn(staplerTargetPath(d, filePath.String()))
 			if err != nil {
 				if isStaplerTargetUsageError(err) {
-					return d.UsageErrorFor(fmt.Errorf("notarization validate: %w", err))
+					return d.UsageErr(fmt.Errorf("notarization validate: %w", err))
 				}
 				return reportStaplerTargetFilesystemFailure(d.IO.ErrOut, "validate")
 			}
@@ -836,7 +835,7 @@ func validateStaplerRegularFileThroughSearch(absolute, workingDirectoryPath stri
 
 func validateStaplerTargetDetails(pathValue string) (*validatedStaplerTarget, error) {
 	if strings.TrimSpace(pathValue) == "" {
-		return nil, newStaplerTargetUsageError(requiredflag.New("--file"))
+		return nil, newStaplerTargetUsageError(&shared.MissingFlagError{Flag: "--file"})
 	}
 	if strings.ContainsRune(pathValue, 0) {
 		return nil, newStaplerTargetUsageError(errors.New("--file must not contain a NUL byte"))
@@ -1886,15 +1885,16 @@ const notarizationPollMaxBackoff = 2 * time.Minute
 // a terminal state, the wait deadline expires, or a status check fails for a
 // reason that will not resolve on its own. Transient failures (transport errors,
 // request timeouts, and retryable HTTP statuses) are reported on stderr and
-// retried with backoff, because the archive is already uploaded and the
-// submission keeps progressing server-side.
+// retried with backoff, or after the server's Retry-After when that is longer,
+// because the archive is already uploaded and the submission keeps progressing
+// server-side. This loop owns retry timing, so each status check is sent once.
 func waitForNotarization(ctx context.Context, d *shared.Deps, client *asc.Client, submissionID string, pollInterval time.Duration) (*asc.NotarySubmissionStatusResponse, error) {
 	consecutiveFailures := 0
 	var lastTransientErr error
 
 	for {
 		requestCtx, cancel := d.Timeout(ctx)
-		resp, err := client.GetNotarizationStatus(requestCtx, submissionID)
+		resp, err := client.PollNotarizationStatus(requestCtx, submissionID)
 		cancel()
 
 		delay := pollInterval
@@ -1919,7 +1919,10 @@ func waitForNotarization(ctx context.Context, d *shared.Deps, client *asc.Client
 		case isTransientNotarizationPollError(err):
 			consecutiveFailures++
 			lastTransientErr = err
-			delay = notarizationPollBackoff(pollInterval, consecutiveFailures)
+			delay = max(notarizationPollBackoff(pollInterval, consecutiveFailures), asc.GetRetryAfter(err))
+			if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < delay {
+				return nil, fmt.Errorf("timed out waiting for notarization: the status check asked to wait %s, past the wait deadline (last status check failed: %w): %w", delay, err, context.DeadlineExceeded)
+			}
 			fmt.Fprintf(d.IO.ErrOut, "Warning: notarization status check failed (%v); retrying in %s\n", err, delay)
 		default:
 			return nil, fmt.Errorf("failed to check status: %w", err)
@@ -1956,9 +1959,8 @@ func notarizationWaitEndedError(ctx context.Context, lastTransientErr error) err
 }
 
 // isTransientNotarizationPollError reports whether a status-check failure is
-// worth retrying. A status read retries transient HTTP statuses only briefly,
-// so the wait loop keeps polling after those retries run out, and it also
-// classifies transport failures and per-request timeouts itself.
+// worth retrying. Each status read is sent once, so the wait loop classifies
+// transient HTTP statuses, transport failures, and per-request timeouts itself.
 func isTransientNotarizationPollError(err error) bool {
 	if err == nil {
 		return false

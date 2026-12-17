@@ -279,6 +279,11 @@ func (d *Deps) UsageError(message string) error {
 	return usageErrorTo(d.IO.ErrOut, message)
 }
 
+// UsageErr is UsageErr with the "Error:" line written to d's stderr.
+func (d *Deps) UsageErr(err error) error {
+	return usageErrTo(d.IO.ErrOut, err.Error(), err)
+}
+
 // UsageErrorf is UsageErrorf with the "Error:" line written to d's stderr.
 func (d *Deps) UsageErrorf(format string, args ...any) error {
 	return d.UsageError(fmt.Sprintf(format, args...))
@@ -313,11 +318,6 @@ func (d *Deps) RequiredFlag(name string) error {
 // stderr.
 func (d *Deps) RequiredFlagError(name, message string) error {
 	return requiredFlagErrorTo(d.IO.ErrOut, name, message)
-}
-
-// UsageErrorFor is UsageErrorFor with the "Error:" line written to d's stderr.
-func (d *Deps) UsageErrorFor(err error) error {
-	return usageErrorForTo(d.IO.ErrOut, err)
 }
 
 // UpdateFlagRequired reports an update command run without any of its update

@@ -65,7 +65,7 @@ Examples:
 			}
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {
-				return d.UsageErrorFor(err)
+				return d.UsageErr(err)
 			}
 
 			packIDs := shared.SplitCSV(*assetPackIdentifiers)
