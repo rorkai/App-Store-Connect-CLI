@@ -241,7 +241,7 @@ func TestRunMetadataLocalizationAndVersionDiagnosticsJSONAndText(t *testing.T) {
 		return nil, errors.New("offline validation unexpectedly reached the network: " + req.URL.String())
 	})
 
-	runCase := func(t *testing.T, args []string, wantExit int, wantType, wantParam, wantTextHint, wantJSONHint string, forbidInJSON ...string) {
+	runCase := func(t *testing.T, args []string, wantExit int, wantType, wantParam, wantTextHint, wantJSONHint string, forbidInJSON ...string) string {
 		t.Helper()
 
 		_, textStderr := captureCommandOutput(t, func() {
@@ -288,6 +288,7 @@ func TestRunMetadataLocalizationAndVersionDiagnosticsJSONAndText(t *testing.T) {
 				t.Fatalf("json stderr leaked private value %q: %q", forbidden, jsonStderr)
 			}
 		}
+		return envelope.Error.Hint
 	}
 
 	t.Run("validate missing version directory", func(t *testing.T) {
@@ -406,7 +407,10 @@ func TestRunMetadataLocalizationAndVersionDiagnosticsJSONAndText(t *testing.T) {
 			{"metadata", "validate", "--dir", dir},
 			{"metadata", "push", "--app", "123456789", "--version", "1.0.0", "--dir", dir},
 		} {
-			runCase(t, args, ExitUsage, "invalid_input", "--dir", "Hint:", "use one of: en-AU, en-CA, en-GB, en-US", dir)
+			hint := runCase(t, args, ExitUsage, "invalid_input", "--dir", "Hint:", "Rename the file to one of these locales: en-AU, en-CA, en-GB, en-US", dir)
+			if strings.Contains(hint, "en.json") || strings.Contains(hint, `"en"`) {
+				t.Fatalf("JSON hint repeats the file name: %q", hint)
+			}
 		}
 	})
 

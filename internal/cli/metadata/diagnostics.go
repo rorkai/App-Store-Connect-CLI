@@ -108,8 +108,13 @@ func metadataLocaleFileError(d *shared.Deps, scope, fileName string, cause error
 	message := fmt.Sprintf("invalid %s localization file %q: %v", scope, fileName, cause)
 	err := d.UsageError(message)
 	writeMetadataHint(d, metadataLocaleFilenameHint)
+	jsonHint := metadataLocaleFilenameHint
+	var localeErr *metadataLocaleError
+	if errors.As(cause, &localeErr) && len(localeErr.candidates) > 0 {
+		jsonHint = "Rename the file to one of these locales: " + strings.Join(localeErr.candidates, ", ") + ". " + jsonHint
+	}
 	return shared.WithDiagnostic(
-		shared.WithJSONRecoveryHint(err, message+". "+metadataLocaleFilenameHint),
+		shared.WithJSONRecoveryHint(err, jsonHint),
 		shared.DiagnosticInvalidInput,
 		"--dir",
 	)
