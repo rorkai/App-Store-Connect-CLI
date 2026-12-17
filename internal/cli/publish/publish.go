@@ -575,6 +575,9 @@ Examples:
 					result.NotificationRecovery = publishNotificationRecovery(buildResp.Data.ID)
 				}
 				wrapped := wrapPublishTestFlightAddGroupsError(err)
+				if shared.IsMissingBetaAppDescription(err) {
+					return reportPartialFailure(failureStage, shared.DiagnoseMissingBetaAppDescription(wrapped, resolvedPublishAppID))
+				}
 				return reportPartialFailure(failureStage, shared.DiagnoseBuildBetaGroupNotFound(wrapped, shared.BuildBetaGroupNotFoundOptions{
 					AppID:              resolvedPublishAppID,
 					BuildID:            buildResp.Data.ID,
