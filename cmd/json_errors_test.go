@@ -17,6 +17,8 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
 )
 
 func TestRunOptInJSONError(t *testing.T) {
@@ -452,6 +454,34 @@ func TestJSONErrorOmitsUnreviewedTextHint(t *testing.T) {
 	if envelope.Error.ExitCode != ExitError || envelope.Error.Type != "command_failed" ||
 		strings.Contains(stderr.String(), "private-provider-detail") || strings.Contains(stderr.String(), "private-text-only-hint") {
 		t.Fatalf("unexpected envelope: %s", stderr.String())
+	}
+}
+
+func TestJSONErrorReportsProviderRetryAfter(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want int64
+	}{
+		{name: "shared retry error", err: &asc.RetryableError{Err: errors.New("rate limited"), RetryAfter: 1500 * time.Millisecond}, want: 2},
+		{name: "StoreKit", err: &storekit.APIError{StatusCode: http.StatusTooManyRequests, RetryAfter: time.Now().Add(90 * time.Second)}, want: 90},
+		{name: "CloudKit management", err: &cloudkit.APIError{StatusCode: http.StatusServiceUnavailable, RetryAfterSeconds: 30}, want: 30},
+		{name: "CloudKit Web Services", err: &cloudkit.WebServicesError{StatusCode: http.StatusServiceUnavailable, RetryAfter: 2500 * time.Millisecond}, want: 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			writeJSONError(&stderr, ExitError, "", "", tt.err, "")
+			var envelope struct {
+				Error jsonError `json:"error"`
+			}
+			if err := json.Unmarshal(stderr.Bytes(), &envelope); err != nil {
+				t.Fatalf("decode JSON error: %v", err)
+			}
+			if envelope.Error.RetryAfterSeconds != tt.want {
+				t.Fatalf("retry_after_seconds = %d, want %d: %s", envelope.Error.RetryAfterSeconds, tt.want, stderr.String())
+			}
+		})
 	}
 }
 
