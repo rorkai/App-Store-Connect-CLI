@@ -92,8 +92,8 @@ otherwise.
   `--match-extensions` skips extensions registered only on such a platform.
 - `asc bundle-ids create` no longer answers Apple's 409 by pointing at a
   bundle ID this team registered for another platform. It now says the
-  identifier is registered only for that platform and that a new App ID
-  needs a different `--identifier` or `--platform UNIVERSAL`.
+  identifier is registered only for that platform and points to
+  `asc bundle-ids list --identifier` before choosing a different `--identifier`.
 
 ## Other changes
 

@@ -327,9 +327,9 @@ func explainBundleIDCreateConflict(ctx context.Context, client *asc.Client, iden
 		for _, value := range platformErr.Registered {
 			registered = append(registered, string(value))
 		}
-		hint := fmt.Sprintf("This team registered %s only for %s. A new %s App ID needs a different --identifier, or register the identifier with --platform UNIVERSAL.", identifier, strings.Join(registered, " and "), platform)
+		hint := fmt.Sprintf("This team registered %s only for %s. Inspect it with `asc bundle-ids list --identifier %s` before choosing a different --identifier.", identifier, strings.Join(registered, " and "), identifier)
 		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint},
-			"This team registered this identifier only for another platform. A new App ID for this platform needs a different --identifier, or register the identifier with --platform UNIVERSAL.")
+			"This team registered this identifier only for another platform. Inspect it with `asc bundle-ids list --identifier IDENTIFIER` before choosing a different --identifier.")
 	case lookupErr == nil && existing != nil:
 		id := strings.TrimSpace(existing.Data.ID)
 		hint := fmt.Sprintf("This team already registered %s as bundle ID %s; use it instead of creating another (asc bundle-ids view --id %s).", identifier, id, id)
