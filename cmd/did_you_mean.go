@@ -654,11 +654,10 @@ func kebabToken(token string) string {
 	return strings.ToLower(camelCaseBoundary.ReplaceAllString(strings.TrimSpace(token), "$1-$2"))
 }
 
-// curatedChildSynonyms looks a guess up in unknownChildSynonyms in its kebab
-// spelling, then as a plural (`tester`, `territory`), since the table keys
-// carry one spelling of each resource. A verb is never pluralized: `set` is
-// not `sets`.
-func curatedChildSynonyms(commandName, token string) ([]string, bool) {
+// synonymKeys spells a guess the ways the synonym tables key it: kebab, then as
+// a plural (`tester`, `territory`), since the table keys carry one spelling of
+// each resource. A verb is never pluralized: `set` is not `sets`.
+func synonymKeys(token string) []string {
 	kebab := kebabToken(token)
 	keys := []string{kebab}
 	if !isGenericChildVerb(kebab) {
@@ -667,7 +666,13 @@ func curatedChildSynonyms(commandName, token string) ([]string, bool) {
 			keys = append(keys, stem+"ies")
 		}
 	}
-	for _, key := range keys {
+	return keys
+}
+
+// curatedChildSynonyms looks a guess up in unknownChildSynonyms under each of
+// its synonymKeys spellings.
+func curatedChildSynonyms(commandName, token string) ([]string, bool) {
+	for _, key := range synonymKeys(token) {
 		if invocations, ok := unknownChildSynonyms[commandName][key]; ok {
 			return invocations, true
 		}
@@ -711,6 +716,10 @@ func unknownChildSuggestions(command *ffcli.Command, commandName, token string) 
 		if target, ok := commandPathAliases[commandName][kebab]; ok {
 			return []string{"asc " + strings.Join(target, " ") + " --help"}
 		}
+	}
+
+	if resources := restResourceSuggestions(commandName, token); len(resources) > 0 {
+		return resources
 	}
 
 	visible := visibleSubcommandNames(command)
