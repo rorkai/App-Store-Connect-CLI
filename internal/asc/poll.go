@@ -168,7 +168,7 @@ func IsTransientWaitError(ctx context.Context, err error) bool {
 	if ctx != nil && ctx.Err() != nil {
 		return false
 	}
-	if IsRetryDelayExceeded(err) {
+	if IsRetryDelayExceeded(err) || isHourlyLimitUsedUp(err) {
 		return false
 	}
 	if IsRetryable(err) {
