@@ -17,6 +17,7 @@ func TestVersionMetadataJSONErrorsNameTheNextStep(t *testing.T) {
 		name     string
 		args     []string
 		versions []string
+		listed   string
 		public   bool
 		wantCode int
 		wantType string
@@ -34,6 +35,15 @@ func TestVersionMetadataJSONErrorsNameTheNextStep(t *testing.T) {
 			wantType: "resource_not_found",
 			wantHint: "`asc versions create --app APP_ID --version VERSION --platform PLATFORM`",
 		},
+		{
+			name:     "metadata pull without a default version",
+			args:     []string{"metadata", "pull", "--app", "100000001", "--dir", "metadata"},
+			versions: []string{editableVersionStateQuery, removedEditableStateQuery, liveVersionStateQuery, liveVersionModernStateQuery},
+			listed:   `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.0","platform":"IOS","appVersionState":"IN_REVIEW"}}],"links":{"next":""}}`,
+			wantCode: rootcmd.ExitNotFound,
+			wantType: "resource_not_found",
+			wantHint: "The app has no editable or live App Store version.",
+		},
 		{name: "apps public view missing listing", args: []string{"apps", "public", "view", "--app", "100000001"}, public: true, wantCode: rootcmd.ExitNotFound, wantType: "resource_not_found", wantHint: "retry with another --country"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -42,6 +52,10 @@ func TestVersionMetadataJSONErrorsNameTheNextStep(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			for _, query := range test.versions {
 				reg.Register(asctest.GET("/v1/apps/100000001/appStoreVersions", query, "limit=200"), asctest.JSON(http.StatusOK, noVersions))
+			}
+			if test.listed != "" {
+				reg.Register(asctest.GET("/v1/apps/100000001/appStoreVersions", "limit=1"), asctest.JSON(http.StatusOK, test.listed))
+				reg.Register(asctest.GET("/v1/apps/100000001/appStoreVersions", "limit=200"), asctest.JSON(http.StatusOK, test.listed))
 			}
 			if test.public {
 				asctest.SwapDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {

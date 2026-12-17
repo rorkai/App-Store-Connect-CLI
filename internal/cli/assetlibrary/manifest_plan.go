@@ -294,7 +294,7 @@ func planCreativeSource(ctx context.Context, d *shared.Deps, root rootfs.Root, e
 		return result, err
 	}
 	if n != result.FileSize {
-		return result, fmt.Errorf("source changed while hashing")
+		return result, creativeStateConflict(fmt.Errorf("source changed while hashing"))
 	}
 	result.ContentSHA256 = hex.EncodeToString(hash.Sum(nil))
 	identity, _ := json.Marshal([]string{"asc-creative-source-v1", creativeAssetCategory, result.MediaType, result.MediaFormat, result.ContentSHA256, result.PosterFrameMode, result.PreviewFrameTimeCode})

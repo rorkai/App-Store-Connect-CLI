@@ -182,7 +182,7 @@ Examples:
 
 			normalizedResponseState, err := normalizeReviewResponseState(*responseState)
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--response-state")
+				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--response-state")
 			}
 
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
@@ -198,7 +198,7 @@ Examples:
 				case errors.Is(err, os.ErrPermission):
 					code = shared.DiagnosticFilePermissionDenied
 				}
-				return shared.WithDiagnostic(d.UsageError(err.Error()), code, "--file")
+				return shared.WithDiagnostic(d.UsageErr(err), code, "--file")
 			}
 
 			client, err := d.Client()

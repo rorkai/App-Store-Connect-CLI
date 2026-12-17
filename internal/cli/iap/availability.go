@@ -61,7 +61,7 @@ Examples:
 				return d.RequiredFlag("--iap-id")
 			}
 			if err := shared.ValidateInclude(*include, "availableTerritories"); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -147,7 +147,7 @@ Examples:
 			if !*allTerritories {
 				normalized, err := shared.NormalizeASCTerritoryCSV(territories.String())
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				if len(normalized) == 0 {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --territories or --all-territories is required")

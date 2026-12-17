@@ -54,7 +54,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			client, err := managementClient(d)
 			if err != nil {
@@ -122,7 +122,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			limitSet := shared.FlagProvided(fs, "limit")
 			if limitSet && *limit < 1 {

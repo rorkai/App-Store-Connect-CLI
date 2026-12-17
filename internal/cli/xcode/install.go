@@ -65,16 +65,16 @@ Examples:
 				Launch:   *launch,
 			}
 			if err := localxcode.ValidateInstallOptions(options); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			result, installErr := runInstall(ctx, options)
 			var inputErr *localxcode.InstallInputError
 			if errors.As(installErr, &inputErr) {
-				return d.UsageError(inputErr.Error())
+				return d.UsageErr(inputErr)
 			}
 			if result != nil {
 				if outputErr := printInstallOutput(d, result, *output.Output, *output.Pretty); outputErr != nil {

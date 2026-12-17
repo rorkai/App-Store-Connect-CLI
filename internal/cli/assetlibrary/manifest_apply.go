@@ -261,7 +261,7 @@ Keep this journal to resume and to reuse completed sources for additional locale
 					return err
 				}
 				if staged.SourceKey != plan.Entries[i].SourceKey {
-					return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("source changed during snapshot: %s", entry.File)), shared.DiagnosticResourceConflict, "")
+					return creativeStateConflict(fmt.Errorf("source changed during snapshot: %s", entry.File))
 				}
 			}
 			if err = validateCreativeApplyTargets(plan, manifest, j.receipt, *replace); err != nil {
@@ -375,7 +375,7 @@ Keep this journal to resume and to reuse completed sources for additional locale
 					return fmt.Errorf("target %s journal outcome cannot be reconciled; inspect it before retrying", key)
 				}
 				if !sameCreativePlacements(current, entry.ExistingPlacements) {
-					return fmt.Errorf("target %s changed after planning; no assignment sent", key)
+					return creativeStateConflict(fmt.Errorf("target %s changed after planning; no assignment sent", key))
 				}
 				expected := manifest.Entries[i]
 				if len(current) > 0 && (!*replace || len(current) != 1 || current[0].ID != expected.ExpectedPlacementID || current[0].AssetID != expected.ExpectedAssetID || current[0].MediaType != entry.MediaType) {

@@ -221,13 +221,13 @@ Examples:
 			args, err := parseInterspersedSearchFlags(fs, args)
 			if err != nil {
 				if errors.Is(err, errRootProfileAfterPositional) {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				fmt.Fprintf(d.IO.ErrOut, "Error: %v\n", err)
 				return flag.ErrHelp
 			}
 			if err := shared.ValidateBoundOutputFlags(fs); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(args) == 0 {
 				fmt.Fprintln(d.IO.ErrOut, "Error: search query is required")
@@ -257,7 +257,7 @@ Examples:
 					return nil
 				},
 			); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			return nil
 		},
