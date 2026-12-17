@@ -228,6 +228,9 @@ Examples:
 				if stateIndex.matches(row) {
 					return reconciledMutationSkipped, nil
 				}
+				if err := stateIndex.unresolvedErr(row); err != nil {
+					return "", err
+				}
 				attrs := asc.SubscriptionIntroductoryOfferCreateAttributes{
 					Duration:                   asc.SubscriptionOfferDuration(row.offerDuration),
 					OfferMode:                  asc.SubscriptionOfferMode(row.offerMode),
@@ -258,7 +261,9 @@ Examples:
 					},
 				)
 				if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](rowErr); unknown {
-					return "", fmt.Errorf("could not confirm whether App Store Connect created the offer; check asc subscriptions offers introductory list --subscription-id %s --territory %s before rerunning the import, which skips offers that already exist: %w", summary.SubscriptionID, row.territory, rowErr)
+					err := fmt.Errorf("could not confirm whether App Store Connect created the offer; check asc subscriptions offers introductory list --subscription-id %s --territory %s before rerunning the import, which skips offers that already exist: %w", summary.SubscriptionID, row.territory, rowErr)
+					stateIndex.addUnresolved(row, err)
+					return "", err
 				}
 				if rowErr != nil {
 					return "", rowErr
@@ -417,6 +422,14 @@ type subscriptionIntroductoryOfferImportStateIndex struct {
 	mu     sync.RWMutex
 	offers []subscriptionIntroductoryOfferImportResolvedRow
 	now    time.Time
+	// unresolved holds creates whose outcome stayed unknown, so an identical
+	// later row fails with the same error instead of sending the create again.
+	unresolved []subscriptionIntroductoryOfferImportUnresolved
+}
+
+type subscriptionIntroductoryOfferImportUnresolved struct {
+	row subscriptionIntroductoryOfferImportResolvedRow
+	err error
 }
 
 type subscriptionIntroductoryOfferImportFailureArtifact struct {
@@ -597,18 +610,39 @@ func (index *subscriptionIntroductoryOfferImportStateIndex) matches(target subsc
 
 func (index *subscriptionIntroductoryOfferImportStateIndex) matchesLocked(target subscriptionIntroductoryOfferImportResolvedRow) bool {
 	for _, offer := range index.offers {
-		if strings.EqualFold(offer.territory, target.territory) &&
-			offer.pricePointID == target.pricePointID &&
-			offer.planType == target.planType &&
-			offer.offerDuration == target.offerDuration &&
-			offer.offerMode == target.offerMode &&
-			offer.numberOfPeriods == target.numberOfPeriods &&
-			introductoryOfferStartDateMatches(offer.startDate, target.startDate, index.now) &&
-			offer.endDate == target.endDate {
+		if index.sameOfferLocked(offer, target) {
 			return true
 		}
 	}
 	return false
+}
+
+func (index *subscriptionIntroductoryOfferImportStateIndex) sameOfferLocked(offer, target subscriptionIntroductoryOfferImportResolvedRow) bool {
+	return strings.EqualFold(offer.territory, target.territory) &&
+		offer.pricePointID == target.pricePointID &&
+		offer.planType == target.planType &&
+		offer.offerDuration == target.offerDuration &&
+		offer.offerMode == target.offerMode &&
+		offer.numberOfPeriods == target.numberOfPeriods &&
+		introductoryOfferStartDateMatches(offer.startDate, target.startDate, index.now) &&
+		offer.endDate == target.endDate
+}
+
+func (index *subscriptionIntroductoryOfferImportStateIndex) addUnresolved(target subscriptionIntroductoryOfferImportResolvedRow, err error) {
+	index.mu.Lock()
+	defer index.mu.Unlock()
+	index.unresolved = append(index.unresolved, subscriptionIntroductoryOfferImportUnresolved{row: target, err: err})
+}
+
+func (index *subscriptionIntroductoryOfferImportStateIndex) unresolvedErr(target subscriptionIntroductoryOfferImportResolvedRow) error {
+	index.mu.RLock()
+	defer index.mu.RUnlock()
+	for _, unresolved := range index.unresolved {
+		if index.sameOfferLocked(unresolved.row, target) {
+			return unresolved.err
+		}
+	}
+	return nil
 }
 
 // overlapping returns the existing offers in the target's territory and plan
