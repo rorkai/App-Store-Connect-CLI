@@ -602,11 +602,6 @@ func enrichRuntimeFailureContext(event telemetry.EventContext, err error) teleme
 	if err == nil || event.OutcomeKind != telemetry.OutcomeInternalError || shared.IsLocalProcessFailure(err) {
 		return event
 	}
-	if event.DiagnosticCode == string(shared.DiagnosticDSYMNotReady) || event.DiagnosticCode == string(shared.DiagnosticStateNotReady) {
-		event.FailureStage = telemetry.FailureStageValidation
-		event.OutcomeKind = telemetry.OutcomeExpectedNegative
-		return event
-	}
 	if event.HTTPStatus == 0 {
 		if _, ok := errors.AsType[*asc.RetryableError](err); ok {
 			event.FailureStage = telemetry.FailureStageRequest
