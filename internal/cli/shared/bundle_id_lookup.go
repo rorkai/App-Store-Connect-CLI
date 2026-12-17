@@ -106,6 +106,7 @@ func findExactBundleIDs(ctx context.Context, client *asc.Client, identifier stri
 	page := 1
 	var nextGuard asc.NextPageGuard
 	var matches []asc.Resource[asc.BundleIDAttributes]
+	seen := make(map[string]struct{})
 	for {
 		opts := []asc.BundleIDsOption{asc.WithBundleIDsFilterIdentifier(identifier), asc.Limit[asc.BundleIDsOption](200)}
 		if next != "" {
@@ -116,7 +117,11 @@ func findExactBundleIDs(ctx context.Context, client *asc.Client, identifier stri
 			return nil, err
 		}
 		for _, item := range resp.Data {
+			if _, exists := seen[item.ID]; exists {
+				continue
+			}
 			if strings.EqualFold(strings.TrimSpace(item.Attributes.Identifier), want) {
+				seen[item.ID] = struct{}{}
 				matches = append(matches, item)
 				if firstOnly {
 					return matches, nil
