@@ -256,6 +256,26 @@ func createScopedAppScreenshot(ctx context.Context, client *asc.Client, setID, f
 	return response, asc.WithUploadPhase(asc.UploadPhaseReserve, err)
 }
 
+// deleteScopedAppScreenshotReservation deletes a reservation this run created
+// and never committed, and drops it from the resume scope so sibling uploads
+// still match the live set.
+func deleteScopedAppScreenshotReservation(ctx context.Context, client *asc.Client, assetID string) error {
+	scope, _ := ctx.Value(screenshotResumeScopeKey{}).(*screenshotResumeScope)
+	if scope == nil {
+		return client.DeleteAppScreenshot(ctx, assetID)
+	}
+	scope.mu.Lock()
+	defer scope.mu.Unlock()
+	err := client.DeleteAppScreenshot(ctx, assetID)
+	if err == nil || asc.IsNotFound(err) {
+		delete(scope.members, assetID)
+		if scope.unobservedReservation == assetID {
+			scope.unobservedReservation = ""
+		}
+	}
+	return err
+}
+
 func commitScopedAppScreenshot(ctx context.Context, client *asc.Client, assetID, checksum string) (*asc.AppScreenshotResponse, error) {
 	if strings.TrimSpace(assetID) == "" {
 		return nil, fmt.Errorf("screenshot ID is %w", inputerror.ErrRequired)
