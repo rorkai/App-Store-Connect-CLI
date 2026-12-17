@@ -2185,7 +2185,7 @@ Examples:
 				requestContext = asc.WithNoRedirectReads(requestContext)
 			}
 			if subscriptionValue != "" && nextURL == "" {
-				lookupCtx, lookupCancel := d.Timeout(requestContext)
+				lookupCtx, lookupCancel := d.ReadSequenceTimeout(requestContext)
 				subscriptionValue, err = shared.ResolveSubscriptionIDWithAppSelector(lookupCtx, client, appSelector, subscriptionValue)
 				lookupCancel()
 				if err != nil {

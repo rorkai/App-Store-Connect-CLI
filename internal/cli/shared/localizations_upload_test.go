@@ -1145,8 +1145,8 @@ func testUploadVersionLocalizations_BoundedConcurrencyAndDeterministicOrder(t *t
 	if err != nil {
 		t.Fatalf("UploadVersionLocalizations() error: %v", err)
 	}
-	if maxInFlight != localizationWriteConcurrency {
-		t.Fatalf("max in-flight writes = %d, want %d", maxInFlight, localizationWriteConcurrency)
+	if maxInFlight < 2 || maxInFlight != localizationWriteConcurrency {
+		t.Fatalf("max in-flight writes = %d, want %d (more than one)", maxInFlight, localizationWriteConcurrency)
 	}
 	got := make([]string, 0, len(results))
 	want := make([]string, 0, len(locales))

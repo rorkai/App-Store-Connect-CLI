@@ -25,7 +25,7 @@ func resolveIAPLookupID(ctx context.Context, d *shared.Deps, client *asc.Client,
 }
 
 func resolveIAPLookupIDWithTimeout(ctx context.Context, d *shared.Deps, client *asc.Client, appValue, selector string) (string, error) {
-	lookupCtx, cancel := d.Timeout(ctx)
+	lookupCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 
 	return resolveIAPLookupID(lookupCtx, d, client, appValue, selector)

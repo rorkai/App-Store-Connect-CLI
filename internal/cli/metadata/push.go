@@ -1524,16 +1524,9 @@ type metadataLocaleResult struct {
 // once as the serial loop did.
 func runMetadataLocaleWrites(locales []string, apply func(string) metadataLocaleResult) ([]ApplyAction, error) {
 	results := make([]metadataLocaleResult, len(locales))
-	limiter := make(chan struct{}, metadataWriteConcurrency)
-	var workers sync.WaitGroup
-	for index, locale := range locales {
-		limiter <- struct{}{}
-		workers.Go(func() {
-			defer func() { <-limiter }()
-			results[index] = apply(locale)
-		})
-	}
-	workers.Wait()
+	shared.RunBounded(len(locales), metadataWriteConcurrency, func(index int) {
+		results[index] = apply(locales[index])
+	})
 
 	actions := make([]ApplyAction, 0)
 	applyErrors := make([]error, 0)

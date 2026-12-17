@@ -57,7 +57,7 @@ Examples:
 				return fmt.Errorf("submit status: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer func() {
 				if cancel != nil {
 					cancel()

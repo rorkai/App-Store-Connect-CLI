@@ -102,6 +102,9 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 		return PushPlanResult{}, nil, err
 	}
 	settingScopes := selectedMetadataSettingScopes(includes)
+	if err := requireMetadataSettingsDir(d, dirValue, dirFlag, settingScopes); err != nil {
+		return PushPlanResult{}, nil, fmt.Errorf("%s: %w", errorPrefix, err)
+	}
 	localSettings := make([]map[string]string, len(settingScopes))
 	for i, scope := range settingScopes {
 		localSettings[i], err = readMetadataSettingFile(d, dirValue, scope, "--include", "--include "+scope.name+" requires")
@@ -129,7 +132,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	}
 	defer client.CloseUploadConnections()
 
-	resolveCtx, resolveCancel := d.Timeout(ctx)
+	resolveCtx, resolveCancel := d.ReadSequenceTimeout(ctx)
 	resolvedAppID, err = shared.ResolveScopedAppID(resolveCtx, client, appSelector)
 	resolveCancel()
 	if err != nil {
@@ -247,7 +250,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	}
 	submitOpts := shared.SubmitReadinessOptions{}
 	if versionCreateWarningsNeedUpdateContext(localVersion, remoteVersion) {
-		readinessCtx, readinessCancel := d.Timeout(ctx)
+		readinessCtx, readinessCancel := d.ReadSequenceTimeout(ctx)
 		submitOpts = shared.ResolveSubmitReadinessOptionsForVersionBestEffort(readinessCtx, client, versionIDValue, resolvedAppID, platformValue)
 		readinessCancel()
 	}

@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -11,7 +12,6 @@ import (
 )
 
 func TestSubscriptionAndIAPReadNotFoundNamesSelectorAndNextCommand(t *testing.T) {
-	const notFoundBody = `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'subscriptionGroups' with id 'missing-1'"}]}`
 	for _, test := range []struct {
 		name     string
 		args     []string
@@ -80,6 +80,9 @@ func TestSubscriptionAndIAPReadNotFoundNamesSelectorAndNextCommand(t *testing.T)
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv("ASC_APP_ID", "")
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			// Each path starts with the resource Apple reports as missing: /v1/{type}/{id}.
+			segments := strings.Split(test.path, "/")
+			notFoundBody := fmt.Sprintf(`{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type '%s' with id '%s'"}]}`, segments[2], segments[3])
 			client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				if req.Method != http.MethodGet || req.URL.Path != test.path {
 					t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())

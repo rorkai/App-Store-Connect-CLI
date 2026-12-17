@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -253,22 +252,9 @@ func applyMetadataKeywordChanges(
 	}
 
 	outcomes := make([]keywordApplyOutcome, len(work))
-	if len(work) <= 1 {
-		for index, item := range work {
-			outcomes[index] = applyOne(item)
-		}
-	} else {
-		limiter := make(chan struct{}, metadataWriteConcurrency)
-		var workers sync.WaitGroup
-		for index, item := range work {
-			limiter <- struct{}{}
-			workers.Go(func() {
-				defer func() { <-limiter }()
-				outcomes[index] = applyOne(item)
-			})
-		}
-		workers.Wait()
-	}
+	shared.RunBounded(len(work), metadataWriteConcurrency, func(index int) {
+		outcomes[index] = applyOne(work[index])
+	})
 
 	summary := metadataKeywordsApplySummary{
 		Total:   len(outcomes),

@@ -244,6 +244,26 @@ func TestRun_UnknownChildOffersSynonymSuggestions(t *testing.T) {
 				"  asc --help\n",
 		},
 		{
+			name: "camelCase token whose curated key is one word",
+			args: []string{"builds", "TestFlight"},
+			wantStderr: "Error: unknown command `asc builds TestFlight`\n" +
+				"Try:\n" +
+				"  asc publish testflight --app APP_ID --ipa PATH --group GROUP_ID\n" +
+				"  asc builds add-groups --build-id BUILD_ID --group GROUP_ID\n" +
+				"For help:\n" +
+				"  asc builds --help\n",
+		},
+		{
+			name: "camelCase whoami",
+			args: []string{"whoAmI"},
+			wantStderr: "Error: unknown command `asc whoAmI`\n" +
+				"Try:\n" +
+				"  asc auth status\n" +
+				"  asc auth doctor\n" +
+				"For help:\n" +
+				"  asc --help\n",
+		},
+		{
 			name: "fuzzy typo points to runnable command help",
 			args: []string{"builds", "lsit"},
 			wantStderr: "Error: unknown command `asc builds lsit`\n" +

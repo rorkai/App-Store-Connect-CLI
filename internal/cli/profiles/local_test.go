@@ -3,6 +3,7 @@ package profiles
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -502,13 +503,23 @@ func TestProfilesLocalCleanRemovesExpiredMacOSProfile(t *testing.T) {
 				t.Cleanup(func() { deleteLocalProfileFile = original })
 			}
 
-			cmd := newProfilesLocalCleanCommand(newTestDeps())
+			deps := newTestDeps()
+			cmd := newProfilesLocalCleanCommand(deps)
 			if err := cmd.Parse([]string{"--install-dir", installDir, "--expired", "--confirm", "--output", "json"}); err != nil {
 				t.Fatalf("parse clean flags: %v", err)
 			}
 			err = cmd.Run(context.Background())
 			if tt.wantErr == "" && err != nil {
 				t.Fatalf("clean expired macOS profile: %v", err)
+			}
+			if tt.wantErr == "" {
+				var result localCleanResult
+				if err := json.Unmarshal(deps.IO.Out.(*bytes.Buffer).Bytes(), &result); err != nil {
+					t.Fatalf("decode clean output: %v", err)
+				}
+				if result.Deleted != 1 || result.Skipped != 0 {
+					t.Fatalf("deleted = %d, skipped = %d, want 1 and 0", result.Deleted, result.Skipped)
+				}
 			}
 			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
 				t.Fatalf("clean error = %v, want %q", err, tt.wantErr)
