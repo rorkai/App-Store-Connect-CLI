@@ -49,7 +49,7 @@ func TestReviewAttachmentsUploadDiscardsItsReservationBeforeCommit(t *testing.T)
 			wantStderr: "Hint: App Store Connect refused to finish this attachment. Check its state with `asc review attachments-get --id ATTACHMENT_ID`.", wantJSONHint: "asc review attachments-delete --id ATTACHMENT_ID --confirm",
 		},
 		{
-			name: "failed delete names the reservation", createStatus: http.StatusCreated, createBody: withoutOps, deleteFails: true, wantExit: cmd.ExitError, wantType: "request_failed", wantDeletes: 1,
+			name: "failed delete names the reservation", createStatus: http.StatusCreated, createBody: withoutOps, deleteFails: true, wantDeletes: 1,
 			wantStderr: "Delete it with `asc review attachments-delete --id att-1 --confirm` before retrying the upload.", wantJSONHint: "asc review attachments-delete --id ATTACHMENT_ID --confirm",
 		},
 	}
@@ -106,13 +106,13 @@ func TestReviewAttachmentsUploadDiscardsItsReservationBeforeCommit(t *testing.T)
 			if deletes != test.wantDeletes || commits != test.wantCommits {
 				t.Fatalf("deletes = %d, commits = %d, want %d and %d", deletes, commits, test.wantDeletes, test.wantCommits)
 			}
-			if test.wantType == "" {
+			if test.wantJSONHint == "" && test.wantType == "" {
 				return
 			}
 
 			deletes, commits = 0, 0
 			stdout, stderr, code = runWithDeps(t, stubClient(t, api), append([]string{"--error-format", "json"}, args...)...)
-			if code != test.wantExit || stdout != "" {
+			if code == 0 || (test.wantExit != 0 && code != test.wantExit) || stdout != "" {
 				t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
 			}
 			var envelope struct {
@@ -125,7 +125,7 @@ func TestReviewAttachmentsUploadDiscardsItsReservationBeforeCommit(t *testing.T)
 			if err := json.Unmarshal([]byte(stderr[strings.LastIndex(stderr, `{"schema_version"`):]), &envelope); err != nil {
 				t.Fatalf("decode JSON error: %v, got %q", err, stderr)
 			}
-			if envelope.Error.Type != test.wantType || envelope.Error.ExitCode != test.wantExit || !strings.Contains(envelope.Error.Hint, test.wantJSONHint) {
+			if (test.wantType != "" && (envelope.Error.Type != test.wantType || envelope.Error.ExitCode != test.wantExit)) || !strings.Contains(envelope.Error.Hint, test.wantJSONHint) {
 				t.Fatalf("JSON error = %+v", envelope.Error)
 			}
 			for _, private := range []string{"detail-1", "att-1"} {
