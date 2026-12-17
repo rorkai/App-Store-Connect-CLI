@@ -146,6 +146,8 @@ func TestUserFixCommandsUsePlaceholdersOnly(t *testing.T) {
 		{"appInfoLocalization", "name", `asc localizations update --type app-info --id "loc-1" --name "APP_NAME"`},
 		{"appInfoLocalization", "privacyPolicyUrl", `asc localizations update --type app-info --id "loc-1" --privacy-policy-url "PRIVACY_POLICY_URL"`},
 		{"appInfoLocalization", "privacyChoicesUrl", `asc localizations update --type app-info --id "loc-1" --privacy-choices-url "PRIVACY_CHOICES_URL"`},
+		{"appInfoLocalization", "privacyPolicyText", `asc localizations update --type app-info --id "loc-1" --privacy-policy-text "PRIVACY_POLICY_TEXT"`},
+		{"betaAppReviewDetail", "contactEmail", `asc testflight review edit --id "loc-1" --contact-email "EMAIL"`},
 	}
 	for _, test := range tests {
 		t.Run(test.resourceType+"/"+test.field, func(t *testing.T) {

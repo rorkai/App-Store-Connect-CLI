@@ -334,16 +334,17 @@ func TestScreenshotPresenceChecks_MissingSetsForLocalization(t *testing.T) {
 		t.Fatalf("expected screenshots.required.localization_missing_sets check")
 	}
 
-	foundEN := false
+	want := `asc screenshots upload --app "app-1" --version-id "ver-1" --locale "en-US" --path "SCREENSHOTS_DIR" --device-type "DEVICE_TYPE"`
 	for _, c := range checks {
 		if c.ID == "screenshots.required.localization_missing_sets" && c.Locale == "en-US" {
-			foundEN = true
-			break
+			fix := publicAPIResolutionCommand(Report{AppID: "app-1", VersionID: "ver-1"}, c)
+			if len(fix.commands) != 1 || fix.commands[0] != want || !fix.needsUserInput {
+				t.Fatalf("fix = %+v, want %s", fix, want)
+			}
+			return
 		}
 	}
-	if !foundEN {
-		t.Fatalf("expected missing-sets check for en-US, got %v", checks)
-	}
+	t.Fatalf("expected missing-sets check for en-US, got %v", checks)
 }
 
 func TestScreenshotPresenceChecks_EmptySet(t *testing.T) {

@@ -115,6 +115,9 @@ type CheckResult struct {
 	// buildProcessing marks a build still processing, the only state that
 	// asc builds wait can carry to VALID.
 	buildProcessing bool
+	// whatsNewLocalizationExists marks a build that already has a What to
+	// Test localization for the finding's locale, so the fix updates it.
+	whatsNewLocalizationExists bool
 }
 
 // Summary aggregates check counts by severity.

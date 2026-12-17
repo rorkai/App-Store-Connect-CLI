@@ -32,11 +32,12 @@ func requiredFieldChecks(primaryLocale string, versionString string, firstVersio
 	if strings.TrimSpace(primaryLocale) != "" {
 		if !hasLocale(versionLocs, primaryLocale) {
 			checks = append(checks, CheckResult{
-				ID:          "metadata.required.primary_locale",
-				Severity:    SeverityError,
-				Locale:      primaryLocale,
-				Message:     "primary locale is missing from version localizations",
-				Remediation: "Add a version localization for the primary locale",
+				ID:           "metadata.required.primary_locale",
+				Severity:     SeverityError,
+				Locale:       primaryLocale,
+				ResourceType: "appStoreVersionLocalization",
+				Message:      "primary locale is missing from version localizations",
+				Remediation:  "Add a version localization for the primary locale",
 			})
 		}
 		if !hasLocaleAppInfo(appInfoLocs, primaryLocale) {

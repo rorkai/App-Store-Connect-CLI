@@ -9,8 +9,15 @@ func TestRequiredFieldChecks_MissingPrimaryLocale(t *testing.T) {
 		{Locale: "fr-FR", Name: "Name", PrivacyPolicyURL: "https://example.com/privacy"},
 	})
 
-	if !hasCheckID(checks, "metadata.required.primary_locale") {
-		t.Fatalf("expected primary locale check")
+	var commands []string
+	for _, check := range checks {
+		if check.ID == "metadata.required.primary_locale" {
+			commands = append(commands, publicAPIResolutionCommand(Report{VersionID: "ver-1"}, check).commands...)
+		}
+	}
+	want := `asc localizations create --version "ver-1" --locale "en-US"`
+	if len(commands) != 1 || commands[0] != want {
+		t.Fatalf("primary locale fix commands = %q, want only %s for the version localization", commands, want)
 	}
 }
 

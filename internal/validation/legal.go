@@ -173,7 +173,7 @@ func tvOSPrivacyPolicyTextChecks(platform string, appInfoLocs []AppInfoLocalizat
 			ResourceType: "appInfoLocalization",
 			ResourceID:   loc.ID,
 			Message:      "privacy policy text is required for Apple TV",
-			Remediation:  "Set it via: asc localizations update --type app-info --id LOCALIZATION_ID --privacy-policy-text \"...\"",
+			Remediation:  "Provide privacy policy text for this localization",
 		})
 	}
 	return checks

@@ -11,7 +11,8 @@ func ValidateTestFlight(input TestFlightInput, strict bool) TestFlightReport {
 	checks = append(checks, testflightBuildChecks(input.BuildID, input.Build)...)
 	checks = append(checks, testflightBuildAppChecks(input.AppID, input.BuildAppID, input.Build)...)
 	checks = append(checks, betaReviewDetailsChecks(input.BetaReviewDetails)...)
-	checks = append(checks, betaWhatsNewChecks(input.AppPrimaryLocale, input.BetaBuildLocalizations)...)
+	checks = append(checks, betaWhatsNewChecks(input.Build, input.AppPrimaryLocale, input.BetaBuildLocalizations)...)
+	attachFixCommands(input.AppID, "", checks)
 
 	summary := summarize(checks, strict)
 
@@ -123,11 +124,11 @@ func missingBetaReviewDetailsField(field string, resourceID string) CheckResult 
 		ResourceType: "betaAppReviewDetail",
 		ResourceID:   resourceID,
 		Message:      "beta app review detail field is missing",
-		Remediation:  "Complete TestFlight beta app review details in App Store Connect",
+		Remediation:  "Complete TestFlight beta app review details",
 	}
 }
 
-func betaWhatsNewChecks(primaryLocale string, localizations []BetaBuildLocalization) []CheckResult {
+func betaWhatsNewChecks(build *Build, primaryLocale string, localizations []BetaBuildLocalization) []CheckResult {
 	primaryLocale = strings.TrimSpace(primaryLocale)
 
 	// Conservative requiredness: ensure at least one localization has "What to Test"
@@ -144,13 +145,24 @@ func betaWhatsNewChecks(primaryLocale string, localizations []BetaBuildLocalizat
 		message = fmt.Sprintf(`"What to Test" is missing (expected at least one localization, e.g. %s)`, primaryLocale)
 	}
 
-	return []CheckResult{
-		{
-			ID:          "testflight.whats_new.missing",
-			Severity:    SeverityError,
-			Field:       "whatsNew",
-			Message:     message,
-			Remediation: `Add "What to Test" notes for the build in App Store Connect (TestFlight)`,
-		},
+	check := CheckResult{
+		ID:          "testflight.whats_new.missing",
+		Severity:    SeverityError,
+		Field:       "whatsNew",
+		Locale:      primaryLocale,
+		Message:     message,
+		Remediation: `Add "What to Test" notes for the build`,
 	}
+	if build != nil {
+		check.ResourceType = "build"
+		check.ResourceID = strings.TrimSpace(build.ID)
+	}
+	for _, loc := range localizations {
+		if check.Locale == "" || strings.EqualFold(loc.Locale, check.Locale) {
+			check.Locale = loc.Locale
+			check.whatsNewLocalizationExists = true
+			break
+		}
+	}
+	return []CheckResult{check}
 }
