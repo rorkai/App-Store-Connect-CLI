@@ -957,7 +957,7 @@ func executePrivacyStep(ctx context.Context, client privacyMutationClient, appID
 // exactly the failure where reconciliation matters most - so this derives a new
 // deadline from the command context while still honouring its cancellation.
 func recheckPrivacyRemoteUsages(ctx context.Context, d *shared.Deps, client privacyUsageReader, appID string) ([]webcore.AppDataUsage, error) {
-	recheckCtx, cancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
+	recheckCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 	return withWebSpinnerValueWith(d,
 		"Re-reading privacy state after failure",

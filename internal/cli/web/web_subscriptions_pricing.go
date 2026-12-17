@@ -220,7 +220,7 @@ resolution but does not mutate App Store Connect.
 			}
 			result.PricesCreated = true
 			result.CompletedStage = asc.WebMonthlyCommitmentStagePrices
-			verifyCtx, verifyCancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
+			verifyCtx, verifyCancel := d.Timeout(ctx)
 			defer verifyCancel()
 			if verifyErr := verifyMonthlyCommitmentBootstrap(verifyCtx, d, client, result); verifyErr != nil {
 				result.Failure = verifyErr.Error()
