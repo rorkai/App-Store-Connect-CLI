@@ -284,6 +284,7 @@ Examples:
 				return nil
 			}
 		},
+		NotFoundHint: "--id takes a subscription group ID. List them with asc subscriptions groups list --app APP_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetSubscriptionGroup(ctx, id, opts...)
 		},
@@ -708,26 +709,33 @@ Examples:
 
 // newSubscriptionsGetCommand returns the subscriptions view subcommand.
 func newSubscriptionsGetCommand(d *shared.Deps) *ffcli.Command {
-	var opts []asc.SubscriptionOption
+	var (
+		opts  []asc.SubscriptionOption
+		appID *string
+	)
 
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "view",
 		ShortUsage: "asc subscriptions view --id \"SUB_ID\"",
-		ShortHelp:  "View a subscription by ID.",
-		LongHelp: `View a subscription by ID.
+		ShortHelp:  "View a subscription by ID, product ID, or exact name.",
+		LongHelp: `View a subscription by ID, product ID, or exact name.
+
+A product ID or name needs --app (or ASC_APP_ID).
 
 Examples:
   asc subscriptions view --id "SUB_ID"
+  asc subscriptions view --id "com.example.monthly" --app "APP_ID"
   asc subscriptions view --id "SUB_ID" --include versions --versions-limit 10
   asc subscriptions view --id "SUB_ID" --include subscriptionLocalizations,appStoreReviewScreenshot
   asc subscriptions view --id "SUB_ID" --fields name --price-fields startDate,planType`,
 		IDFlag:             "id",
-		IDUsage:            "Subscription ID",
+		IDUsage:            "Subscription ID, product ID, or exact current name",
 		IDType:             "subscriptions",
 		RequiredDiagnostic: true,
 		Deps:               d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "subscription-id", "id")
+			appID = fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env; required when --id uses a product ID or name)")
 			fields := fs.String("fields", "", "Subscription fields: "+strings.Join(subscriptionFieldsList(), ", "))
 			versionFields := fs.String("version-fields", "", "Sparse fields for included subscriptionVersions")
 			relatedFields := bindSubscriptionRelatedFieldFlags(fs)
@@ -754,6 +762,9 @@ Examples:
 				if err != nil {
 					return err
 				}
+				if err := d.RequireAppForStableSelector(d.ResolveAppSelector(*appID).Value, fs.Lookup("id").Value.String(), "--id"); err != nil {
+					return err
+				}
 				opts = []asc.SubscriptionOption{
 					asc.WithSubscriptionFields(fieldValues),
 					asc.WithSubscriptionIncludedVersionFields(versionFieldValues),
@@ -764,7 +775,15 @@ Examples:
 				return nil
 			}
 		},
+		NotFoundHint: "--id takes the subscription's ID, product ID or exact name. Find it with asc subscriptions list --app APP_ID --paginate --output json and use its data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			if shared.SelectorNeedsLookup(id) {
+				resolved, err := shared.ResolveSubscriptionIDWithAppSelector(ctx, client, d.ResolveAppSelector(*appID), id)
+				if err != nil {
+					return nil, err
+				}
+				id = resolved
+			}
 			return client.GetSubscription(ctx, id, opts...)
 		},
 	})
@@ -2075,20 +2094,31 @@ Examples:
 				return err
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			resp, err := client.GetSubscriptionAvailabilityForSubscription(requestCtx, subscriptionValue, option)
+			resp, err := readSubscriptionAvailability(ctx, d, client, "subscriptions pricing availability view", subscriptionValue, option)
 			if err != nil {
-				if asc.IsMissingResourceOfType(err, "subscriptionAvailabilities") {
-					return reportSubscriptionAvailabilityNotConfigured(d, "subscriptions pricing availability view", subscriptionValue)
-				}
-				return fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err)
+				return err
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+// readSubscriptionAvailability reads a subscription's availability and turns
+// Apple's missing-availability 404 into the not-configured error with the
+// command that creates it.
+func readSubscriptionAvailability(ctx context.Context, d *shared.Deps, client *asc.Client, commandName, subscriptionID string, opts ...asc.SubscriptionAvailabilityOption) (*asc.SubscriptionAvailabilityResponse, error) {
+	requestCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+
+	resp, err := client.GetSubscriptionAvailabilityForSubscription(requestCtx, subscriptionID, opts...)
+	if err != nil {
+		if asc.IsMissingResourceOfType(err, "subscriptionAvailabilities") {
+			return nil, reportSubscriptionAvailabilityNotConfigured(d, commandName, subscriptionID)
+		}
+		return nil, fmt.Errorf("%s: failed to fetch subscription availability: %w", commandName, err)
+	}
+	return resp, nil
 }
 
 func reportSubscriptionAvailabilityNotConfigured(d *shared.Deps, commandName, subscriptionID string) error {
@@ -2173,14 +2203,9 @@ Examples:
 					return err
 				}
 
-				availabilityCtx, availabilityCancel := d.Timeout(requestContext)
-				availability, fetchErr := client.GetSubscriptionAvailabilityForSubscription(availabilityCtx, subscriptionValue)
-				availabilityCancel()
+				availability, fetchErr := readSubscriptionAvailability(requestContext, d, client, "subscriptions pricing availability available-territories", subscriptionValue)
 				if fetchErr != nil {
-					if asc.IsMissingResourceOfType(fetchErr, "subscriptionAvailabilities") {
-						return reportSubscriptionAvailabilityNotConfigured(d, "subscriptions pricing availability available-territories", subscriptionValue)
-					}
-					return fmt.Errorf("subscriptions pricing availability available-territories: failed to resolve availability: %w", fetchErr)
+					return fetchErr
 				}
 				if availability == nil || strings.TrimSpace(availability.Data.ID) == "" {
 					return fmt.Errorf("subscriptions pricing availability available-territories: subscription availability response did not include an ID")

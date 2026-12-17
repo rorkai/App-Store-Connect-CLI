@@ -536,6 +536,28 @@ func TestSubscriptionPromotedPurchaseViewResolvesStableSelectorWithAppFlag(t *te
 	}
 }
 
+func TestSubscriptionsViewResolvesStableSelectorWithAppFlag(t *testing.T) {
+	setupStableSelectorAuth(t)
+	t.Setenv("ASC_APP_ID", "")
+
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	registerMonthlySubscriptionLookup(reg)
+	reg.Register(asctest.GET("/v1/subscriptions/sub-1"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"subscriptions","id":"sub-1"}}`))
+
+	stdout, stderr, runErr := runRootCommand(t, []string{"subscriptions", "view", "--app", "1", "--id", "com.example.monthly"})
+	if runErr != nil {
+		t.Fatalf("expected nil error, got %v", runErr)
+	}
+	if stderr != "" {
+		t.Fatalf("expected empty stderr, got %q", stderr)
+	}
+	if requests := len(reg.Requests()); requests != 3 || !strings.Contains(stdout, `"id":"sub-1"`) {
+		t.Fatalf("requests=%d stdout=%q", requests, stdout)
+	}
+}
+
 func TestIAPOfferCodesCreateStopsBeforeMutationWhenLookupFails(t *testing.T) {
 	setupStableSelectorAuth(t)
 

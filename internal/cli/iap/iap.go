@@ -363,6 +363,7 @@ Examples:
 				return nil
 			}
 		},
+		NotFoundHint: "--id takes the in-app purchase's ID. Find it with asc iap list --app APP_ID --paginate --output json and use its data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			if *legacy {
 				return client.GetInAppPurchase(ctx, id)

@@ -40,6 +40,10 @@ type IDGetCommandConfig struct {
 	// FetchErrorPrefix wraps errors returned by Fetch. It defaults to
 	// ErrorPrefix followed by ": failed to fetch".
 	FetchErrorPrefix string
+	// NotFoundHint names the command that lists valid IDs. When set, a 404
+	// from Fetch is reported as a missing resource selected by the ID flag.
+	// The hint must not include invocation values.
+	NotFoundHint string
 
 	// Flags registers command-specific flags and returns their validation,
 	// which runs after the ID check. The returned function may be nil.
@@ -105,7 +109,11 @@ func BuildIDGetCommand(config IDGetCommandConfig) *ffcli.Command {
 
 			resp, err := config.Fetch(requestCtx, client, idValue)
 			if err != nil {
-				return fmt.Errorf("%s: %w", fetchErrorPrefix, err)
+				err = fmt.Errorf("%s: %w", fetchErrorPrefix, err)
+				if config.NotFoundHint != "" {
+					err = WithNotFoundRecovery(err, "--"+idFlagName, config.NotFoundHint)
+				}
+				return err
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)

@@ -113,6 +113,7 @@ func TestBundleIDCapabilitiesAddWithSettings(t *testing.T) {
 
 	wantPayload := `{"data":{"type":"bundleIdCapabilities","attributes":{"capabilityType":"MARZIPAN","settings":[{"key":"ENABLED_FOR_MAC_APP_SETUP","options":[{"key":"USE_IOS_APPID","enabled":true}]}]},"relationships":{"bundleId":{"data":{"type":"bundleIds","id":"bundle1"}}}}}` + "\n"
 	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/bundleIds/bundle1"), asctest.JSON(http.StatusOK, `{"data":{"type":"bundleIds","id":"bundle1","attributes":{"identifier":"com.example.app","platform":"IOS"}}}`))
 	reg.Register(asctest.POST("/v1/bundleIdCapabilities").JSONBody(wantPayload),
 		asctest.JSON(http.StatusCreated, `{"data":{"type":"bundleIdCapabilities","id":"cap1","attributes":{"capabilityType":"MARZIPAN","settings":[{"key":"ENABLED_FOR_MAC_APP_SETUP","options":[{"key":"USE_IOS_APPID","enabled":true}]}]}}}`))
 
@@ -125,7 +126,7 @@ func TestBundleIDCapabilitiesAddWithSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run error: %v", err)
 	}
-	if payload := reg.Requests()[0].Body; string(payload) != wantPayload {
+	if payload := reg.Requests()[1].Body; string(payload) != wantPayload {
 		t.Fatalf("request body = %q, want %q", payload, wantPayload)
 	}
 	if stderr != "" {

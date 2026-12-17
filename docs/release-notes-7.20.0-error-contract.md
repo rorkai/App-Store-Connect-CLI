@@ -8,6 +8,7 @@ Changed in 7.20.0. Scripts that branch on the `--error-format json` error
 | Command and case | 7.19.x | 7.20.0 |
 |---|---|---|
 | `asc web finance transaction-tax download` when the web session broker refuses the request (403) | `1` | `3`, like the other web commands that use a brokered session |
+| `asc subscriptions offers introductory create --all-territories` on a subscription with no availability yet | `4` | `1`, like `asc subscriptions pricing availability view` |
 
 ## JSON error types
 
@@ -19,10 +20,14 @@ The exit code and the text error are unchanged unless the table says so.
 | `asc apps info view` with an invalid `--include`, `--fields`, `--age-rating-fields`, `--platform` or `--state`; `asc apps info edit` with an invalid `--platform` or `--state` | `usage_error` | `invalid_input` |
 | An invalid or empty `--include` on `asc localizations list` and `view`, and on the `list` and `view` commands under `asc app-events localizations`, `asc product-pages custom-pages localizations` and `asc product-pages experiments treatments localizations` | `usage_error` | `invalid_input` |
 | A version or app info that belongs to a different app than the selected one | `command_failed` | `invalid_input` |
+| `asc auth login --network` when App Store Connect answers the check with 401, or with 403 for a key whose role cannot list apps | `authentication_rejected` (401), `request_failed` (403) | `authentication_required`, like the same response on any other command |
+| `asc auth login --network` when App Store Connect answers the check with 404 | `request_failed` | `resource_not_found` |
 | `asc builds wait` when `--timeout` expires before the build is ready | `command_failed` | `state_not_ready` |
+| `asc iap import`, `asc iap versions localizations import` and `asc subscriptions versions localizations import` with a description over 55 characters | App Store Connect's 409, after earlier writes | a usage error (exit `2`) before any request |
 | `asc screenshots upload` when time runs out while App Store Connect is still processing a screenshot | `command_failed` | `state_not_ready` |
 | `asc metadata validate` on a `--dir` that holds no metadata files | `state_not_ready` | `invalid_input` |
 | `asc asset-library manifest apply` when a placement target changed after planning, and `asc asset-library manifest plan`, `manifest apply` and `videos upload` when the source file changed while being read | `command_failed` | `resource_conflict` |
+| `asc subscriptions offers introductory create --all-territories` on a subscription with no availability yet | `resource_not_found` | `state_not_ready`, with the `asc subscriptions pricing availability edit` next step |
 | `asc web sign-in-keys view`, `asc web app-groups`, `asc web auth capabilities` and `asc web finance transaction-tax download` when the web session broker refuses the request (403) | varies | `dependency_failed`, with a hint not to retry or sign in again |
 
 A missing required flag whose error names the command first, such as
