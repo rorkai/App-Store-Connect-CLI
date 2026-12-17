@@ -163,7 +163,10 @@ func retryAfterSeconds(bodySeconds int, header http.Header) int {
 		return bodySeconds
 	}
 	delay := asc.ParseRetryAfter(header.Get("Retry-After"))
-	return int((delay + time.Second - 1) / time.Second)
+	if delay <= 0 {
+		return 0
+	}
+	return int(1 + (delay-1)/time.Second)
 }
 
 // Team is one team in a TeamsResponse.
