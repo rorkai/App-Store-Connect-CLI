@@ -320,7 +320,16 @@ Examples:
 // the general conflict hint, which lists every cause.
 func explainBundleIDCreateConflict(ctx context.Context, client *asc.Client, identifier string, platform asc.BundleIDPlatform, err error) error {
 	existing, lookupErr := shared.FindUniqueBundleID(ctx, client, identifier, "", platform, asc.BundleIDPlatformUniversal)
+	var platformErr *shared.BundleIDPlatformError
 	switch {
+	case errors.As(lookupErr, &platformErr):
+		registered := make([]string, 0, len(platformErr.Registered))
+		for _, value := range platformErr.Registered {
+			registered = append(registered, string(value))
+		}
+		hint := fmt.Sprintf("This team registered %s only for %s. A new %s App ID needs a different --identifier, or register the identifier with --platform UNIVERSAL.", identifier, strings.Join(registered, " and "), platform)
+		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint},
+			"This team registered this identifier only for another platform. A new App ID for this platform needs a different --identifier, or register the identifier with --platform UNIVERSAL.")
 	case lookupErr == nil && existing != nil:
 		id := strings.TrimSpace(existing.Data.ID)
 		hint := fmt.Sprintf("This team already registered %s as bundle ID %s; use it instead of creating another (asc bundle-ids view --id %s).", identifier, id, id)
