@@ -83,25 +83,25 @@ Examples:
 			platformValue := strings.TrimSpace(*platform)
 
 			if *pollInterval <= 0 {
-				return d.UsageError("--poll-interval must be greater than 0")
+				return waitUsageError(d, "--poll-interval must be greater than 0", shared.DiagnosticInvalidInput, "--poll-interval")
 			}
 			if *timeout <= 0 {
-				return d.UsageError("--timeout must be greater than 0")
+				return waitUsageError(d, "--timeout must be greater than 0", shared.DiagnosticInvalidInput, "--timeout")
 			}
 
 			if buildValue != "" {
 				if strings.TrimSpace(*appID) != "" || *latest || versionValue != "" || buildNumberValue != "" || platformValue != "" || sinceValue != "" {
-					return d.UsageError("--build-id is mutually exclusive with app-scoped selectors (--app, --latest, --version, --build-number, --platform, --since)")
+					return waitUsageError(d, "--build-id is mutually exclusive with app-scoped selectors (--app, --latest, --version, --build-number, --platform, --since)", shared.DiagnosticConflictingInput, "--build-id")
 				}
 			} else {
 				if resolvedAppID == "" {
-					return d.UsageError("--app is required when --build-id is not provided")
+					return waitUsageError(d, "--app is required when --build-id is not provided", shared.DiagnosticRequiredInputMissing, "--app")
 				}
 				if *latest && buildNumberValue != "" {
-					return d.UsageError("--latest and --build-number are mutually exclusive")
+					return waitUsageError(d, "--latest and --build-number are mutually exclusive", shared.DiagnosticConflictingInput, "--build-number")
 				}
 				if !*latest && buildNumberValue == "" {
-					return d.UsageError("--latest or --build-number is required when using --app")
+					return waitUsageError(d, "--latest or --build-number is required when using --app", shared.DiagnosticRequiredInputMissing, "")
 				}
 				if buildNumberValue != "" && platformValue == "" {
 					return missingBuildNumberPlatform(d)
@@ -113,7 +113,7 @@ Examples:
 				var err error
 				normalizedPlatform, err = shared.NormalizeAppStoreVersionPlatform(platformValue)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return waitUsageError(d, err.Error(), shared.DiagnosticInvalidInput, "--platform")
 				}
 			}
 
@@ -121,7 +121,7 @@ Examples:
 			if sinceValue != "" {
 				parsedSince, err := parseBuildUploadedTimestamp(sinceValue)
 				if err != nil {
-					return d.UsageError("--since must be an RFC3339 timestamp (e.g., 2026-03-02T18:00:00Z)")
+					return waitUsageError(d, "--since must be an RFC3339 timestamp (e.g., 2026-03-02T18:00:00Z)", shared.DiagnosticInvalidInput, "--since")
 				}
 				sinceTime = &parsedSince
 			}
@@ -448,4 +448,10 @@ func buildProcessingFailureError(
 		shared.DiagnosticStateNotReady,
 		"",
 	)
+}
+
+// waitUsageError reports a builds wait input error with its diagnostic and
+// repeats the source-defined message as the JSON recovery hint.
+func waitUsageError(d *shared.Deps, message string, code shared.DiagnosticCode, parameter string) error {
+	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(message), message), code, parameter)
 }
