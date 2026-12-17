@@ -123,25 +123,17 @@ case "${url}" in
     ;;
 esac
 `
-	if writeErr := os.WriteFile(filepath.Join(stubDir, "curl"), []byte(curlStub), 0o755); writeErr != nil {
-		t.Fatalf("write curl stub: %v", writeErr)
-	}
-	if writeErr := os.WriteFile(filepath.Join(stubDir, "sleep"), []byte("#!/usr/bin/env bash\nexit 0\n"), 0o755); writeErr != nil {
-		t.Fatalf("write sleep stub: %v", writeErr)
-	}
+	writeExecutableStub(t, filepath.Join(stubDir, "curl"), curlStub)
+	writeExecutableStub(t, filepath.Join(stubDir, "sleep"), "#!/usr/bin/env bash\nexit 0\n")
 
 	unameOS := "Linux"
 	if goos == "darwin" {
 		unameOS = "Darwin"
 	}
 	unameStub := fmt.Sprintf("#!/usr/bin/env bash\ncase \"$1\" in\n-s) echo %q ;;\n-m) echo %q ;;\nesac\n", unameOS, runtime.GOARCH)
-	if writeErr := os.WriteFile(filepath.Join(stubDir, "uname"), []byte(unameStub), 0o755); writeErr != nil {
-		t.Fatalf("write uname stub: %v", writeErr)
-	}
+	writeExecutableStub(t, filepath.Join(stubDir, "uname"), unameStub)
 	swVersStub := "#!/usr/bin/env bash\nprintf '%s\\n' \"$STUB_MACOS_VERSION\"\n"
-	if writeErr := os.WriteFile(filepath.Join(stubDir, "sw_vers"), []byte(swVersStub), 0o755); writeErr != nil {
-		t.Fatalf("write sw_vers stub: %v", writeErr)
-	}
+	writeExecutableStub(t, filepath.Join(stubDir, "sw_vers"), swVersStub)
 
 	cmd := exec.Command("bash", filepath.Join(repoRoot, "install.sh"))
 	cmd.Dir = workDir

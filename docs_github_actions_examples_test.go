@@ -347,9 +347,7 @@ func writeASCStub(t *testing.T, argsFile string) string {
 	stubDir := t.TempDir()
 	stub := "#!/bin/sh\nfor arg in \"$@\"; do printf '%s\\n' \"$arg\" >> " + argsFile + "; done\n"
 	stubPath := filepath.Join(stubDir, "asc")
-	if err := os.WriteFile(stubPath, []byte(stub), 0o700); err != nil {
-		t.Fatalf("write asc stub: %v", err)
-	}
+	writeExecutableStub(t, stubPath, stub)
 	return stubDir
 }
 
