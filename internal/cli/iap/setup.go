@@ -156,7 +156,6 @@ type iapSetupVerification struct {
 	ReviewScreenshotState    string   `json:"reviewScreenshotState,omitempty"`
 }
 
-// newIAPSetupCommand returns the high-level IAP bootstrap workflow command.
 // iapDescriptionConstraints declares the --description limit that
 // validateIAPDescriptionLength enforces.
 var iapDescriptionConstraints = shared.CommandConstraints{Rules: []shared.ConstraintRule{{
@@ -189,6 +188,7 @@ func validateIAPDescriptionImportValues(values map[string]string) error {
 	return nil
 }
 
+// newIAPSetupCommand returns the high-level IAP bootstrap workflow command.
 func newIAPSetupCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("setup", flag.ExitOnError)
 
