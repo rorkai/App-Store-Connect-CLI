@@ -206,7 +206,7 @@ Examples:
 			}
 			encoding, err := shared.ParsePKCS12Encoding(*p12Encoding)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if *createMissingCertificate && strings.TrimSpace(*identityPasswordFile) == "" {
 				return d.RequiredFlag("--identity-password-file")

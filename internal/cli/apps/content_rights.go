@@ -133,7 +133,7 @@ Examples:
 
 			declaration, err := parseContentRightsValue(*usesThirdParty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()

@@ -324,7 +324,7 @@ func ExecuteScreenshotSetUpload[T any](ctx context.Context, d *shared.Deps, opts
 	displayType, err := normalizeScreenshotDisplayType(trimmedDeviceType)
 	if err != nil {
 		if opts.InvalidDeviceTypeIsUsage {
-			return zero, d.UsageError(err.Error())
+			return zero, d.UsageErr(err)
 		}
 		return zero, invalidDeviceTypeError(err)
 	}
@@ -512,7 +512,7 @@ func executeScreenshotListCommand(ctx context.Context, opts screenshotListComman
 
 	versionValue, versionIDValue, err := normalizeScreenshotVersionSelector(versionValue, versionIDValue)
 	if err != nil {
-		return nil, d.UsageError(err.Error())
+		return nil, d.UsageErr(err)
 	}
 
 	if locID == "" {
@@ -539,7 +539,7 @@ func executeScreenshotListCommand(ctx context.Context, opts screenshotListComman
 		if platformValue != "" {
 			parsedPlatform, platformErr := shared.NormalizeAppStoreVersionPlatform(platformValue)
 			if platformErr != nil {
-				return nil, d.UsageError(platformErr.Error())
+				return nil, d.UsageErr(platformErr)
 			}
 			normalizedPlatform = parsedPlatform
 		} else if versionValue != "" {
@@ -549,7 +549,7 @@ func executeScreenshotListCommand(ctx context.Context, opts screenshotListComman
 		if localeValue != "" {
 			canonicalLocale, err := shared.CanonicalizeAppStoreLocalizationLocale(localeValue)
 			if err != nil {
-				return nil, d.UsageError(err.Error())
+				return nil, d.UsageErr(err)
 			}
 			localeValue = canonicalLocale
 		}
@@ -851,7 +851,7 @@ Examples:
 			if filter != "" {
 				normalized, err := normalizeScreenshotDisplayType(filter)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				entry, ok := asc.ScreenshotSizeEntryForDisplayType(normalized)
 				if !ok {
@@ -1329,7 +1329,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 
 	normalizedPlatform, err := resolveAppScopedScreenshotPlatform(versionValue, platformValue)
 	if err != nil {
-		return nil, screenshotUsageError(d, err.Error(), shared.DiagnosticInvalidInput, "--platform")
+		return nil, d.UsageErr(err)
 	}
 
 	var localeAssets []screenshotLocaleAssetFiles

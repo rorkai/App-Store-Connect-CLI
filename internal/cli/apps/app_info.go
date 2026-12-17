@@ -118,7 +118,7 @@ Examples:
 
 			includeValues, err := normalizeAppInfoInclude(*include)
 			if err != nil {
-				return appsSelectionUsageError(d, err, "--include", appInfoIncludeList())
+				return d.UsageErr(err)
 			}
 			included, err := includedFields.ResolveWith(d, "apps info view", *next, includeValues)
 			if err != nil {
@@ -126,11 +126,11 @@ Examples:
 			}
 			fieldValues, err := normalizeSparseField(fs, *fields, shared.AppInfoSparseFields, "--fields")
 			if err != nil {
-				return appsSelectionUsageError(d, err, "--fields", shared.AppInfoSparseFields)
+				return d.UsageErr(err)
 			}
 			ageRatingFieldValues, err := normalizeSparseField(fs, *ageRatingFields, shared.AgeRatingDeclarationSparseFields, "--age-rating-fields")
 			if err != nil {
-				return appsSelectionUsageError(d, err, "--age-rating-fields", shared.AgeRatingDeclarationSparseFields)
+				return d.UsageErr(err)
 			}
 			if len(ageRatingFieldValues) > 0 {
 				includeValues = addInclude(includeValues, "ageRatingDeclaration")
@@ -139,14 +139,14 @@ Examples:
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
 			if err != nil {
-				return appsValueUsageError(d, err, "--platform")
+				return d.UsageErr(err)
 			}
 			states, err := shared.NormalizeAppStoreVersionStates(shared.SplitCSVUpper(*state))
 			if err != nil {
-				return appsValueUsageError(d, err, "--state")
+				return d.UsageErr(err)
 			}
 			if err := shared.ValidateAppStoreVersionStateFilterCombination(states); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := validateAppInfoVersionPlatform(d, *version, platforms); err != nil {
 				return err
@@ -381,14 +381,14 @@ Examples:
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
 			if err != nil {
-				return appsValueUsageError(d, err, "--platform")
+				return d.UsageErr(err)
 			}
 			states, err := shared.NormalizeAppStoreVersionStates(shared.SplitCSVUpper(*state))
 			if err != nil {
-				return appsValueUsageError(d, err, "--state")
+				return d.UsageErr(err)
 			}
 			if err := shared.ValidateAppStoreVersionStateFilterCombination(states); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := validateAppInfoVersionPlatform(d, *version, platforms); err != nil {
 				return err
@@ -410,18 +410,18 @@ Examples:
 			}
 			if localeValue != "" {
 				if err := shared.ValidateBuildLocalizationLocale(localeValue); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 			for _, localeItem := range localesValue {
 				if err := shared.ValidateBuildLocalizationLocale(localeItem); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 			copyFromLocaleValue := strings.TrimSpace(*copyFromLocale)
 			if copyFromLocaleValue != "" {
 				if err := shared.ValidateBuildLocalizationLocale(copyFromLocaleValue); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				if localeValue == "" || len(localesValue) > 0 || fromDirValue != "" || *dryRun {
 					return d.UsageError("--copy-from-locale can only be used with --locale in single-locale mode")
@@ -450,17 +450,17 @@ Examples:
 				return d.UpdateFlagRequired(fs, copyFromLocale, fromDir, description, keywords, supportURL, marketingURL, promotionalText, whatsNew)
 			}
 			if err := shared.ValidateVersionLocalizationAttributes(inlineAttrs); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			var valuesByLocale map[string]asc.AppStoreVersionLocalizationAttributes
 			if fromDirValue != "" {
 				valuesByLocale, err = readAppInfoSetLocalesFromDir(fromDirValue)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				if err := shared.ValidateVersionLocalizationAttributesByLocale(valuesByLocale); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 

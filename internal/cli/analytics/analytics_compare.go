@@ -135,32 +135,32 @@ Examples:
 
 			freq, err := normalizeSalesReportFrequency(*frequency)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			salesType, err := normalizeAnalyticsCompareReportType(*reportType)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			subType, err := normalizeAnalyticsCompareReportSubType(*reportSubType)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if *byCurrency && (salesType != asc.SalesReportTypeSales || subType != asc.SalesReportSubTypeSummary) {
 				return d.UsageError("--by-currency requires --type SALES and --subtype SUMMARY")
 			}
 			if err := validateSalesReportTuple(salesType, subType, freq); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			baselineStart, baselineEnd, err := normalizeCompareDateRange(*from, *fromEnd, freq, "--from", "--from-end")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			compStart, compEnd, err := normalizeCompareDateRange(*to, *toEnd, freq, "--to", "--to-end")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()

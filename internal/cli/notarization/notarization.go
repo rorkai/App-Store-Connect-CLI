@@ -180,7 +180,7 @@ Examples:
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			target, err := validateStaplerDetailsFn(staplerTargetPath(d, filePath.String()))
 			if err != nil {
@@ -314,7 +314,7 @@ Examples:
 				return d.UsageError("notarization validate does not accept positional arguments")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			target, err := validateStaplerDetailsFn(staplerTargetPath(d, filePath.String()))
 			if err != nil {
