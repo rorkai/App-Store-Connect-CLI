@@ -205,7 +205,7 @@ func resolveDSYMTargets(ctx context.Context, d *shared.Deps, client *asc.Client,
 	if selection.selectsByMarketingVersion() {
 		return resolveSelectedDSYMTargets(ctx, d, client, selection)
 	}
-	requestCtx, cancel := d.Timeout(ctx)
+	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 	buildResp, err := ResolveBuild(requestCtx, d, client, selection.Resolve)
 	if err != nil {

@@ -68,7 +68,7 @@ Examples:
 				return fmt.Errorf("builds metrics beta-usages: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			buildID := ""
