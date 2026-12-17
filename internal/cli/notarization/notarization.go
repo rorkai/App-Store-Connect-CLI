@@ -1955,9 +1955,9 @@ func notarizationWaitEndedError(ctx context.Context, lastTransientErr error) err
 }
 
 // isTransientNotarizationPollError reports whether a status-check failure is
-// worth retrying. The Notary API path has no client-side retry wrapper, so the
-// wait loop classifies transport failures, per-request timeouts, and retryable
-// HTTP statuses itself.
+// worth retrying. A status read retries transient HTTP statuses only briefly,
+// so the wait loop keeps polling after those retries run out, and it also
+// classifies transport failures and per-request timeouts itself.
 func isTransientNotarizationPollError(err error) bool {
 	if err == nil {
 		return false

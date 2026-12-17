@@ -24,6 +24,9 @@ func TestMain(m *testing.M) {
 	// Pin the config path to a file that never exists.
 	_ = os.Setenv("ASC_CONFIG_PATH", filepath.Join(tempDir, "config.json"))
 	_ = os.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	// The core web package tests read retries; here each fake response is
+	// served once so request sequences stay exact.
+	_ = os.Setenv("ASC_MAX_RETRIES", "0")
 	// The core web package tests the default and rate-limit behavior.
 	restorePacing := webcore.DisableRequestPacingForTesting()
 	_ = os.Setenv("ASC_WEB_SESSION_CACHE_DIR", tempDir)
