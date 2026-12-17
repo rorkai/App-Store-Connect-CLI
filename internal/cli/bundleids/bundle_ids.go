@@ -304,7 +304,7 @@ Examples:
 			if err != nil {
 				err = fmt.Errorf("bundle-ids create: failed to create: %w", err)
 				if errors.Is(err, asc.ErrConflict) {
-					return explainBundleIDCreateConflict(requestCtx, client, identifierValue, err)
+					return explainBundleIDCreateConflict(requestCtx, client, identifierValue, platformValue, err)
 				}
 				return err
 			}
@@ -318,8 +318,8 @@ Examples:
 // refuses a create with 409, because Apple's error does not say whether this
 // team already registered the identifier. When the read fails, the error keeps
 // the general conflict hint, which lists every cause.
-func explainBundleIDCreateConflict(ctx context.Context, client *asc.Client, identifier string, err error) error {
-	existing, lookupErr := shared.FindBundleID(ctx, client, identifier)
+func explainBundleIDCreateConflict(ctx context.Context, client *asc.Client, identifier string, platform asc.BundleIDPlatform, err error) error {
+	existing, lookupErr := shared.FindUniqueBundleID(ctx, client, identifier, "", platform, asc.BundleIDPlatformUniversal)
 	switch {
 	case lookupErr == nil && existing != nil:
 		id := strings.TrimSpace(existing.Data.ID)

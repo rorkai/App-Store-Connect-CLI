@@ -141,10 +141,12 @@ func TestMatchedSyncTargetBundlesRejectsMoreThanBatchLimit(t *testing.T) {
 
 func TestSigningFetchSelectsBundleIDForProfilePlatform(t *testing.T) {
 	tests := []struct {
-		name        string
-		profileType string
-		bundles     string
-		wantBundle  string
+		name            string
+		profileType     string
+		bundles         string
+		args            []string
+		wantBundle      string
+		wantPlatformErr bool
 	}{
 		{
 			name:        "iOS profile skips a macOS bundle ID listed first",
@@ -162,6 +164,19 @@ func TestSigningFetchSelectsBundleIDForProfilePlatform(t *testing.T) {
 			name:        "two bundle IDs fit the profile platform",
 			profileType: "IOS_APP_STORE",
 			bundles:     `{"type":"bundleIds","id":"bundle-ios","attributes":{"identifier":"com.example.app","platform":"IOS"}},{"type":"bundleIds","id":"bundle-universal","attributes":{"identifier":"com.example.app","platform":"UNIVERSAL"}}`,
+		},
+		{
+			name:            "iOS profile refuses an identifier registered only for macOS",
+			profileType:     "IOS_APP_STORE",
+			bundles:         `{"type":"bundleIds","id":"bundle-mac","attributes":{"identifier":"com.example.app","platform":"MAC_OS"}}`,
+			wantPlatformErr: true,
+		},
+		{
+			name:        "matched extensions skip one registered only for macOS",
+			profileType: "IOS_APP_STORE",
+			bundles:     `{"type":"bundleIds","id":"bundle-finder","attributes":{"identifier":"com.example.app.finder","platform":"MAC_OS"}},{"type":"bundleIds","id":"bundle-ios","attributes":{"identifier":"com.example.app","platform":"IOS"}}`,
+			args:        []string{"--match-extensions"},
+			wantBundle:  "bundle-ios",
 		},
 	}
 	for _, test := range tests {
@@ -202,16 +217,23 @@ func TestSigningFetchSelectsBundleIDForProfilePlatform(t *testing.T) {
 			d.Client = func() (*asc.Client, error) { return client, nil }
 			cmd := newSigningFetchCommand(d)
 			cmd.FlagSet.SetOutput(io.Discard)
-			if err := cmd.Parse([]string{
+			if err := cmd.Parse(append([]string{
 				"--bundle-id", "com.example.app",
 				"--profile-type", test.profileType,
 				"--create-missing",
 				"--output", t.TempDir(),
-			}); err != nil {
+			}, test.args...)); err != nil {
 				t.Fatal(err)
 			}
 			err := cmd.Run(context.Background())
 
+			if test.wantPlatformErr {
+				var platformErr *shared.BundleIDPlatformError
+				if !errors.As(err, &platformErr) || len(profileBundles) != 0 {
+					t.Fatalf("err = %v, profile creates = %v; want a platform error before any create", err, profileBundles)
+				}
+				return
+			}
 			if test.wantBundle == "" {
 				var ambiguous *shared.AmbiguousSelectionError
 				if !errors.As(err, &ambiguous) || len(profileBundles) != 0 {
