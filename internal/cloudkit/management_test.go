@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -61,6 +62,18 @@ func TestManagementClientRetriesThrottledRequests(t *testing.T) {
 			responses:      []stubResponse{{status: http.StatusTooManyRequests, retryAfter: "120"}},
 			wantStatus:     http.StatusTooManyRequests,
 			wantRetryAfter: 2 * time.Minute,
+		},
+		{
+			name:           "fails fast on a header wait too long to represent",
+			responses:      []stubResponse{{status: http.StatusTooManyRequests, retryAfter: "9999999999"}},
+			wantStatus:     http.StatusTooManyRequests,
+			wantRetryAfter: math.MaxInt64,
+		},
+		{
+			name:           "fails fast on a body wait too long to represent",
+			responses:      []stubResponse{{status: http.StatusTooManyRequests, body: `{"retryAfterSeconds":9223372037}`}},
+			wantStatus:     http.StatusTooManyRequests,
+			wantRetryAfter: math.MaxInt64,
 		},
 		{
 			name:       "does not retry other errors",
