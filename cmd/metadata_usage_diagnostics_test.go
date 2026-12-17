@@ -378,7 +378,7 @@ func TestRunMetadataLocalizationAndVersionDiagnosticsJSONAndText(t *testing.T) {
 		)
 	})
 
-	t.Run("unreadable localization file gets no schema hint", func(t *testing.T) {
+	t.Run("unreadable localization file names the file problem", func(t *testing.T) {
 		dir := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(dir, "app-info"), 0o755); err != nil {
 			t.Fatal(err)
@@ -390,7 +390,23 @@ func TestRunMetadataLocalizationAndVersionDiagnosticsJSONAndText(t *testing.T) {
 			{"metadata", "validate", "--dir", dir},
 			{"metadata", "push", "--app", "123456789", "--version", "1.0.0", "--dir", dir},
 		} {
-			runCase(t, args, ExitUsage, "usage_error", "", "", "--help", dir, "flat JSON object")
+			runCase(t, args, ExitUsage, "invalid_input", "--dir", "regular file", "regular file", dir, "flat JSON object")
+		}
+	})
+
+	t.Run("ambiguous locale file name keeps the reason", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "version", "1.0.0"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "version", "1.0.0", "en.json"), []byte(`{"description":"Good description"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, args := range [][]string{
+			{"metadata", "validate", "--dir", dir},
+			{"metadata", "push", "--app", "123456789", "--version", "1.0.0", "--dir", dir},
+		} {
+			runCase(t, args, ExitUsage, "invalid_input", "--dir", "Hint:", "use one of: en-AU, en-CA, en-GB, en-US", dir)
 		}
 	})
 

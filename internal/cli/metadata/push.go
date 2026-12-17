@@ -419,7 +419,7 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 			locale := strings.TrimSuffix(entry.Name(), ".json")
 			resolvedLocale, localeErr := validateLocale(locale)
 			if localeErr != nil {
-				return localMetadataBundle{}, metadataUsageHintError(d, "", fmt.Sprintf("invalid app-info localization file %q: %v", entry.Name(), localeErr), metadataLocaleFilenameHint)
+				return localMetadataBundle{}, metadataLocaleFileError(d, "app-info", entry.Name(), localeErr)
 			}
 			if err := recordCanonicalLocaleFile(seenAppInfoLocales, resolvedLocale, entry.Name()); err != nil {
 				return localMetadataBundle{}, d.UsageError(err.Error())
@@ -459,7 +459,7 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 			locale := strings.TrimSuffix(entry.Name(), ".json")
 			resolvedLocale, localeErr := validateLocale(locale)
 			if localeErr != nil {
-				return localMetadataBundle{}, metadataUsageHintError(d, "", fmt.Sprintf("invalid version localization file %q: %v", entry.Name(), localeErr), metadataLocaleFilenameHint)
+				return localMetadataBundle{}, metadataLocaleFileError(d, "version", entry.Name(), localeErr)
 			}
 			if err := recordCanonicalLocaleFile(seenVersionLocales, resolvedLocale, entry.Name()); err != nil {
 				return localMetadataBundle{}, d.UsageError(err.Error())
