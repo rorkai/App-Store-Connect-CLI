@@ -3,6 +3,7 @@ package shared
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -18,18 +19,21 @@ type EncodedPriceID struct {
 	EndDateSeconds   float64
 }
 
-// DecodePriceID decodes an Apple-encoded price or price point ID. It reports
-// false for any other ID.
-func DecodePriceID(id string) (EncodedPriceID, bool) {
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return EncodedPriceID{}, false
-	}
-	decoded, err := base64.RawURLEncoding.DecodeString(id)
+// ErrPriceIDPayload reports a base64 price ID whose content is not Apple's
+// price ID JSON.
+var ErrPriceIDPayload = errors.New("price ID does not hold Apple's encoded price fields")
+
+// ParsePriceID decodes an Apple-encoded price or price point ID, padded or
+// not, in either base64 alphabet. It returns the base64 error when id is not
+// base64, and ErrPriceIDPayload when the decoded bytes are not the JSON
+// payload.
+func ParsePriceID(id string) (EncodedPriceID, error) {
+	trimmed := strings.TrimRight(strings.TrimSpace(id), "=")
+	decoded, err := base64.RawURLEncoding.DecodeString(trimmed)
 	if err != nil {
-		decoded, err = base64.URLEncoding.DecodeString(id)
+		decoded, err = base64.RawStdEncoding.DecodeString(trimmed)
 		if err != nil {
-			return EncodedPriceID{}, false
+			return EncodedPriceID{}, err
 		}
 	}
 	var payload struct {
@@ -40,7 +44,7 @@ func DecodePriceID(id string) (EncodedPriceID, bool) {
 		EndDateSeconds   float64 `json:"ed"`
 	}
 	if err := json.Unmarshal(decoded, &payload); err != nil {
-		return EncodedPriceID{}, false
+		return EncodedPriceID{}, ErrPriceIDPayload
 	}
 	return EncodedPriceID{
 		ProductID:        strings.TrimSpace(payload.ProductID),
@@ -48,7 +52,17 @@ func DecodePriceID(id string) (EncodedPriceID, bool) {
 		PricePointID:     strings.TrimSpace(payload.PricePointID),
 		StartDateSeconds: payload.StartDateSeconds,
 		EndDateSeconds:   payload.EndDateSeconds,
-	}, true
+	}, nil
+}
+
+// DecodePriceID is ParsePriceID for callers that treat any other ID as
+// opaque. It reports false for an empty or non-encoded ID.
+func DecodePriceID(id string) (EncodedPriceID, bool) {
+	if strings.TrimSpace(id) == "" {
+		return EncodedPriceID{}, false
+	}
+	decoded, err := ParsePriceID(id)
+	return decoded, err == nil
 }
 
 // PricePointKey returns the tier code inside an Apple-encoded price or price
