@@ -147,15 +147,11 @@ func serveDeviceRegistration(ctx context.Context, d *shared.Deps, options device
 	if errors.Is(serveErr, http.ErrServerClosed) {
 		serveErr = nil
 	}
-	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer shutdownCancel()
-	if err := httpServer.Shutdown(shutdownCtx); err != nil {
-		_ = httpServer.Close()
-		serveErr = errors.Join(serveErr, fmt.Errorf("stop registration server: %w", err))
+	if err := serverState.stop(httpServer); err != nil {
+		serveErr = errors.Join(serveErr, err)
 	}
 	serverState.mu.Lock()
 	defer serverState.mu.Unlock()
-	serverState.stopLocked()
 	if !options.Confirm {
 		if err := writeDeviceRegistrationBatch(options.OutputFile, serverState.outputRows); err != nil {
 			return nil, err
@@ -482,6 +478,21 @@ func (server *deviceURLServer) registerDeviceConfirm(ctx context.Context, name, 
 		return "", "", err
 	}
 	return "registered", created.Data.ID, nil
+}
+
+// stop ends the session, then shuts down httpServer. Creates already sent run
+// to their own request timeout, so they finish before the shutdown budget starts.
+func (server *deviceURLServer) stop(httpServer *http.Server) error {
+	server.mu.Lock()
+	server.stopLocked()
+	server.mu.Unlock()
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer shutdownCancel()
+	if err := httpServer.Shutdown(shutdownCtx); err != nil {
+		_ = httpServer.Close()
+		return fmt.Errorf("stop registration server: %w", err)
+	}
+	return nil
 }
 
 // stopLocked ends the session and waits for in-flight registrations, so a

@@ -12,12 +12,12 @@ import (
 	"encoding/pem"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1058,60 +1058,94 @@ func TestDeviceURLConcurrentSameUDIDAndMaxDevicesSafety(t *testing.T) {
 }
 
 func TestDeviceURLStopRecordsDeviceCreatedDuringShutdown(t *testing.T) {
-	entered := make(chan struct{})
-	release := make(chan struct{})
-	client := newDeviceURLTestClient(t, func(req *http.Request) *http.Response {
-		if req.Method == http.MethodGet {
-			return deviceURLJSON(http.StatusOK, `{"data":[]}`)
+	t.Setenv("ASC_TIMEOUT", "10s")
+	t.Setenv("ASC_TIMEOUT_SECONDS", "")
+	synctest.Test(t, func(t *testing.T) {
+		entered := make(chan struct{})
+		client := newDeviceURLTestClient(t, func(req *http.Request) *http.Response {
+			if req.Method == http.MethodGet {
+				return deviceURLJSON(http.StatusOK, `{"data":[]}`)
+			}
+			close(entered)
+			// The create outlasts the registration server's shutdown budget.
+			time.Sleep(5 * time.Second)
+			return deviceURLJSON(http.StatusCreated, `{"data":{"type":"devices","id":"dev-1"}}`)
+		})
+		server := &deviceURLServer{
+			token:    "token",
+			platform: "IOS",
+			confirm:  true,
+			client:   client,
+			timeout:  shared.ContextWithTimeout,
+			seen:     map[string]struct{}{},
 		}
-		close(entered)
-		<-release
-		return deviceURLJSON(http.StatusCreated, `{"data":{"type":"devices","id":"dev-1"}}`)
+		sessionCtx, endSession := context.WithCancel(context.Background())
+		mux := http.NewServeMux()
+		mux.HandleFunc("/callback", server.callback)
+		listener := newPipeListener()
+		httpServer := &http.Server{Handler: mux, BaseContext: func(net.Listener) context.Context { return sessionCtx }}
+		go func() { _ = httpServer.Serve(listener) }()
+		transport := &http.Transport{DialContext: listener.dial}
+		defer transport.CloseIdleConnections()
+		callbackURL := "http://device.test/callback?token=" + mustDeviceCallbackToken(t, server)
+		callbackDone := make(chan struct{})
+		go func() {
+			defer close(callbackDone)
+			resp, err := (&http.Client{Transport: transport}).Post(callbackURL, "application/json", strings.NewReader(`{"UDID":"ABCDEF0123456789","PRODUCT":"iPhone"}`))
+			if err == nil {
+				_, _ = io.Copy(io.Discard, resp.Body)
+				resp.Body.Close()
+			}
+		}()
+		<-entered
+
+		// The session cancels every request context before it stops, as on TTL expiry, Ctrl-C, or --max-devices.
+		endSession()
+		if err := server.stop(httpServer); err != nil {
+			t.Fatalf("stop = %v, want nil", err)
+		}
+		<-callbackDone
+		if len(server.devices) != 1 || server.accepted != 1 || len(server.outputRows) != 1 {
+			t.Fatalf("devices = %d accepted = %d outputRows = %d, want 1, 1, and 1", len(server.devices), server.accepted, len(server.outputRows))
+		}
 	})
-	server := &deviceURLServer{
-		token:    "token",
-		platform: "IOS",
-		confirm:  true,
-		client:   client,
-		timeout:  shared.ContextWithTimeout,
-		seen:     map[string]struct{}{},
-	}
-	token := mustDeviceCallbackToken(t, server)
-	requestCtx, cancelRequest := context.WithCancel(context.Background())
-	defer cancelRequest()
-	callbackDone := make(chan struct{})
-	go func() {
-		defer close(callbackDone)
-		req := httptest.NewRequestWithContext(requestCtx, http.MethodPost, "/callback?token="+token, strings.NewReader(`{"UDID":"ABCDEF0123456789","PRODUCT":"iPhone"}`))
-		server.callback(httptest.NewRecorder(), req)
-	}()
-	<-entered
+}
 
-	// The session cancels every request context before it stops, as on TTL expiry or Ctrl-C.
-	cancelRequest()
-	stopped := make(chan int, 1)
-	go func() {
-		server.mu.Lock()
-		defer server.mu.Unlock()
-		server.stopLocked()
-		stopped <- len(server.devices)
-	}()
-	for {
-		server.mu.Lock()
-		isStopped := server.stopped
-		server.mu.Unlock()
-		if isStopped {
-			break
-		}
-		runtime.Gosched()
-	}
-	close(release)
+// pipeListener serves in-memory connections, so a synctest bubble can run a real http.Server.
+type pipeListener struct {
+	conns  chan net.Conn
+	closed chan struct{}
+	once   sync.Once
+}
 
-	if got := <-stopped; got != 1 {
-		t.Fatalf("devices recorded at stop = %d, want 1", got)
+func newPipeListener() *pipeListener {
+	return &pipeListener{conns: make(chan net.Conn), closed: make(chan struct{})}
+}
+
+func (l *pipeListener) Accept() (net.Conn, error) {
+	select {
+	case conn := <-l.conns:
+		return conn, nil
+	case <-l.closed:
+		return nil, net.ErrClosed
 	}
-	<-callbackDone
-	if server.accepted != 1 || len(server.outputRows) != 1 {
-		t.Fatalf("accepted = %d outputRows = %d, want 1 and 1", server.accepted, len(server.outputRows))
+}
+
+func (l *pipeListener) Close() error {
+	l.once.Do(func() { close(l.closed) })
+	return nil
+}
+
+func (l *pipeListener) Addr() net.Addr { return &net.UnixAddr{Name: "pipe", Net: "pipe"} }
+
+func (l *pipeListener) dial(ctx context.Context, _, _ string) (net.Conn, error) {
+	serverConn, clientConn := net.Pipe()
+	select {
+	case l.conns <- serverConn:
+		return clientConn, nil
+	case <-l.closed:
+		return nil, net.ErrClosed
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
 }
