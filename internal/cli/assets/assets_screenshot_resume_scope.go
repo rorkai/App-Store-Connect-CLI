@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +31,9 @@ type screenshotResumeScope struct {
 	members               map[string]bool
 	verifiedOrder         []string
 	unobservedReservation string
+	// Reservations this run deleted that may still be listed until the
+	// delete propagates. Each is dropped once both views stop listing it.
+	deletedReservations map[string]bool
 }
 
 func prepareScreenshotResumeScope(ctx context.Context, d *shared.Deps, client *asc.Client, artifact screenshotUploadFailureArtifact, target screenshotResumeTarget) (context.Context, error) {
@@ -113,7 +117,8 @@ func prepareScreenshotResumeScope(ctx context.Context, d *shared.Deps, client *a
 	return context.WithValue(ctx, screenshotResumeScopeKey{}, scope), nil
 }
 
-// A successful create can precede its appearance in either membership view.
+// A successful create can precede its appearance in either membership view,
+// and a successful delete can precede its disappearance from them.
 // All writes hold mu, so only the last reservation may still be propagating.
 func (scope *screenshotResumeScope) verifyLiveMembership(ctx context.Context) error {
 	const maxChecks = 3
@@ -121,7 +126,7 @@ func (scope *screenshotResumeScope) verifyLiveMembership(ctx context.Context) er
 	_, err := asc.PollUntil(ctx, min(2*time.Second, asc.MediaPollInterval(ctx, 1)), func(ctx context.Context) (bool, bool, error) {
 		checks++
 		items, order, err := replacementInventory(ctx, scope.config, scope.setID)
-		if err != nil && (scope.unobservedReservation == "" || !errors.Is(err, errScreenshotInventoryChanged)) {
+		if err != nil && ((scope.unobservedReservation == "" && len(scope.deletedReservations) == 0) || !errors.Is(err, errScreenshotInventoryChanged)) {
 			return false, false, err
 		}
 		// Each view has unique IDs. Every previously observed member must be in both.
@@ -133,7 +138,7 @@ func (scope *screenshotResumeScope) verifyLiveMembership(ctx context.Context) er
 			appearances[id]++
 		}
 		for id := range appearances {
-			if !scope.members[id] {
+			if !scope.members[id] && !scope.deletedReservations[id] {
 				return false, false, screenshotStateConflict(errors.New("screenshot membership changed during resume"))
 			}
 		}
@@ -149,7 +154,12 @@ func (scope *screenshotResumeScope) verifyLiveMembership(ctx context.Context) er
 			return false, false, nil
 		}
 		scope.unobservedReservation = ""
-		scope.verifiedOrder = order
+		for id := range scope.deletedReservations {
+			if appearances[id] == 0 {
+				delete(scope.deletedReservations, id)
+			}
+		}
+		scope.verifiedOrder = slices.DeleteFunc(order, func(id string) bool { return scope.deletedReservations[id] })
 		return true, true, nil
 	})
 	return err
@@ -272,6 +282,10 @@ func deleteScopedAppScreenshotReservation(ctx context.Context, client *asc.Clien
 		if scope.unobservedReservation == assetID {
 			scope.unobservedReservation = ""
 		}
+		if scope.deletedReservations == nil {
+			scope.deletedReservations = make(map[string]bool)
+		}
+		scope.deletedReservations[assetID] = true
 	}
 	return err
 }
