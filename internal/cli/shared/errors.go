@@ -456,12 +456,7 @@ func UsageErr(err error) error {
 }
 
 func usageErrTo(stderr io.Writer, message string, err error) error {
-	usage := usageErrorKindTo(stderr, usageKindOf(err), message)
-	invalid, ok := errors.AsType[*InvalidFlagValueError](err)
-	if !ok {
-		return withDiagnosticOf(usage, err)
-	}
-	return WithDiagnostic(WithJSONRecoveryHint(usage, invalid.recoveryHint()), DiagnosticInvalidInput, invalid.Flag)
+	return withDiagnosticOf(usageErrorKindTo(stderr, usageKindOf(err), message), err)
 }
 
 // UsageErrorf formats and returns a usage-class validation error.
@@ -523,8 +518,13 @@ func HelpErrorFor(err error) error {
 	return withDiagnosticOf(flag.ErrHelp, err)
 }
 
-// withDiagnosticOf returns target carrying source's diagnostic, if any.
+// withDiagnosticOf returns target carrying source's diagnostic, if any. An
+// *InvalidFlagValueError in source reports invalid_input on its flag with a
+// JSON hint built from the flag's allowed values.
 func withDiagnosticOf(target, source error) error {
+	if invalid, ok := errors.AsType[*InvalidFlagValueError](source); ok {
+		return WithDiagnostic(WithJSONRecoveryHint(target, invalid.recoveryHint()), DiagnosticInvalidInput, invalid.Flag)
+	}
 	if diagnostic, ok := DiagnosticFromError(source); ok {
 		return WithDiagnostic(target, diagnostic.Code, diagnostic.Parameter)
 	}

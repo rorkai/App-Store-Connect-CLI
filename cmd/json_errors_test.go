@@ -119,6 +119,7 @@ func TestRunJSONErrorTypesInvalidPlatformAlike(t *testing.T) {
 		{"versions", "list", "--app", "1", "--platform", "FOO"},
 		{"status", "--app", "1", "--platform", "FOO"},
 		{"builds", "wait", "--app", "1", "--build-number", "1", "--platform", "FOO"},
+		{"product-pages", "experiments", "create", "--v2", "--app", "1", "--name", "Test", "--traffic-proportion", "25", "--platform", "FOO"},
 	} {
 		t.Run(strings.Join(args[:2], " "), func(t *testing.T) {
 			d := shared.DefaultDeps()
