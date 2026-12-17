@@ -2,6 +2,7 @@ package shared
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -173,10 +174,8 @@ func CopyVersionMetadataFromSource(
 			})
 		}
 		writes.Wait()
-		for _, err := range copyErrs {
-			if err != nil {
-				return nil, err
-			}
+		if err := errors.Join(copyErrs...); err != nil {
+			return nil, err
 		}
 	}
 

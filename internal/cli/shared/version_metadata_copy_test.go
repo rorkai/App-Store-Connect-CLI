@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"strings"
 	"sync"
@@ -153,7 +154,7 @@ func TestCopyVersionMetadataFromSourceFailureKeepsEarlierLocalesWritten(t *testi
 			mu.Lock()
 			patched[id] = true
 			mu.Unlock()
-			if id == "dst-3" {
+			if id == "dst-1" || id == "dst-3" {
 				return versionMetadataCopyTestResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"description is invalid"}]}`)
 			}
 			time.Sleep(time.Second)
@@ -161,16 +162,12 @@ func TestCopyVersionMetadataFromSourceFailureKeepsEarlierLocalesWritten(t *testi
 		})
 
 		_, err := CopyVersionMetadataFromSource(context.Background(), client, copyVersionMetadataTestOptions())
-		if err == nil || !strings.Contains(err.Error(), `locale "l3"`) {
-			t.Fatalf("CopyVersionMetadataFromSource() error = %v, want failure for locale l3", err)
+		if err == nil || !strings.Contains(err.Error(), `locale "l1"`) || !strings.Contains(err.Error(), `locale "l3"`) {
+			t.Fatalf("CopyVersionMetadataFromSource() error = %v, want failures for locales l1 and l3", err)
 		}
-		for _, id := range []string{"dst-0", "dst-1", "dst-2"} {
-			if !patched[id] {
-				t.Fatalf("%s was not PATCHed before the reported l3 failure; patched = %v", id, patched)
-			}
-		}
-		if patched["dst-5"] {
-			t.Fatalf("dst-5 was PATCHed after the l3 failure was known; patched = %v", patched)
+		want := map[string]bool{"dst-0": true, "dst-1": true, "dst-2": true, "dst-3": true}
+		if !maps.Equal(patched, want) {
+			t.Fatalf("patched = %v, want %v: the first batch finishes and nothing starts after a failure", patched, want)
 		}
 	})
 }
