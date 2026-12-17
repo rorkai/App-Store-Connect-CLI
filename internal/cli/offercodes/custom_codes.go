@@ -127,7 +127,7 @@ Examples:
 				normalized, err := normalizeOfferCodeExpirationDate(*expirationDate)
 				if err != nil {
 					fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-					return flag.ErrHelp
+					return shared.HelpErrorFor(err)
 				}
 				normalizedExpiration = &normalized
 			}

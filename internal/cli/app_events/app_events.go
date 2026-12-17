@@ -259,7 +259,7 @@ Examples:
 			if eventSchedule.allTerritories {
 				// Resolve the territories before creating anything, so a failed
 				// lookup leaves no event behind.
-				territoryCtx, cancelTerritories := d.ReadSequenceTimeout(ctx)
+				territoryCtx, cancelTerritories := d.Timeout(ctx)
 				defer cancelTerritories()
 
 				territoryIDs, err := shared.FetchAvailableTerritoryIDs(territoryCtx, client, resolvedAppID)

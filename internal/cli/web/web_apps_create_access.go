@@ -149,7 +149,7 @@ func rollbackAppCreateVisibleApps(ctx context.Context, d *shared.Deps, client *a
 	if len(userIDs) == 0 {
 		return nil
 	}
-	rollbackCtx, cancel := d.Timeout(context.WithoutCancel(shared.ContextWithoutTimeout(ctx)))
+	rollbackCtx, cancel := d.ResolvedTimeout(context.WithoutCancel(shared.ContextWithoutTimeout(ctx)), asc.DefaultTimeout)
 	defer cancel()
 	var rollbackErrs []error
 	for _, userID := range userIDs {

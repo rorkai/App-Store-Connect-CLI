@@ -258,7 +258,7 @@ func resolveSubscriptionPriceDeriveLookupID(
 	selector string,
 	flagName string,
 ) (string, error) {
-	lookupCtx, cancel := d.ReadSequenceTimeout(ctx)
+	lookupCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	appSelector := d.ResolveAppSelector(appValue)

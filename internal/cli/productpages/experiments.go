@@ -116,7 +116,7 @@ Examples:
 					return fmt.Errorf("experiments list: %w", err)
 				}
 
-				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+				requestCtx, cancel := d.Timeout(ctx)
 				defer cancel()
 
 				opts := []asc.AppStoreVersionExperimentsV2Option{
@@ -157,7 +157,7 @@ Examples:
 				return fmt.Errorf("experiments list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.AppStoreVersionExperimentsOption{
@@ -264,7 +264,7 @@ Examples:
 			trafficValue, err := parseTrafficProportion(*trafficProportion)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			if *v2 {
@@ -277,7 +277,7 @@ Examples:
 				platformValue, err := shared.NormalizePlatform("--platform", *platform)
 				if err != nil {
 					fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-					return flag.ErrHelp
+					return shared.HelpErrorFor(err)
 				}
 
 				client, err := d.Client()
@@ -359,7 +359,7 @@ Examples:
 				value, err := parseTrafficProportion(*trafficProportion)
 				if err != nil {
 					fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-					return flag.ErrHelp
+					return shared.HelpErrorFor(err)
 				}
 				trafficPtr = &value
 			}
@@ -513,7 +513,7 @@ func experimentStateList() []string {
 func parseTrafficProportion(raw string) (int, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return 0, fmt.Errorf("--traffic-proportion is required")
+		return 0, &shared.MissingFlagError{Flag: "--traffic-proportion"}
 	}
 	value, err := strconv.Atoi(raw)
 	if err != nil {

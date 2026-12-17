@@ -63,7 +63,7 @@ Examples:
 			target, err := validateStaplerTargetDetails(staplerTargetPath(d, file.String()))
 			if err != nil {
 				if isStaplerTargetUsageError(err) {
-					return d.UsageErrorf("notarization package: %v", err)
+					return d.UsageErr(fmt.Errorf("notarization package: %w", err))
 				}
 				return fmt.Errorf("notarization package: %w", err)
 			}

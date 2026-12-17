@@ -84,7 +84,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedWebsitePushID := strings.TrimSpace(*websitePushID)
 			if resolvedWebsitePushID == "" {
-				return d.UsageError("--website-push-id is required")
+				return d.RequiredFlagError("--website-push-id", "--website-push-id is required")
 			}
 			if err := validateDeveloperPortalFlagsWith(d, portalFlags); err != nil {
 				return err
@@ -220,7 +220,7 @@ Example:
 		Exec: func(ctx context.Context, args []string) error {
 			request := webcore.DeveloperWebsitePushIDDeleteRequest{WebsitePushID: *websitePushID}
 			if err := request.Validate(); err != nil {
-				return d.UsageError("--website-push-id is required")
+				return d.RequiredFlagError("--website-push-id", "--website-push-id is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

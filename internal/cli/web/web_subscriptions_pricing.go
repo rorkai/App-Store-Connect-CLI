@@ -119,7 +119,7 @@ resolution but does not mutate App Store Connect.
 			scheduledDate := strings.TrimSpace(*startDate)
 			switch {
 			case id == "":
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			case len(territoryID) != 3:
 				return d.UsageError("--territory must be a three-letter territory ID")
 			case territoryID == "USA":
@@ -259,7 +259,7 @@ func newWebSubscriptionsPricingAdjustedEqualizationsViewCommand(d *shared.Deps) 
 			id := strings.TrimSpace(*pricePointID)
 			normalizedPlanType := strings.ToUpper(strings.TrimSpace(*planType))
 			if id == "" {
-				return d.UsageError("--price-point-id is required")
+				return d.RequiredFlagError("--price-point-id", "--price-point-id is required")
 			}
 			if normalizedPlanType != "MONTHLY" {
 				return d.UsageError(`--plan-type only supports "MONTHLY"; Apple's endpoint rejects UPFRONT`)

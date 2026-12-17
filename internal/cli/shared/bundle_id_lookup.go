@@ -47,7 +47,7 @@ func findExactBundleIDs(ctx context.Context, client *asc.Client, identifier stri
 	want := strings.TrimSpace(identifier)
 	next := ""
 	page := 1
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	var matches []asc.Resource[asc.BundleIDAttributes]
 	for {
 		opts := []asc.BundleIDsOption{asc.WithBundleIDsFilterIdentifier(identifier), asc.Limit[asc.BundleIDsOption](200)}
@@ -72,10 +72,9 @@ func findExactBundleIDs(ctx context.Context, client *asc.Client, identifier stri
 			}
 			return matches, nil
 		}
-		if _, repeated := seenNext[resp.Links.Next]; repeated {
-			return nil, fmt.Errorf("list bundle IDs page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		if err := nextGuard.Check(page+1, resp.Links.Next); err != nil {
+			return nil, fmt.Errorf("list bundle IDs %w", err)
 		}
-		seenNext[resp.Links.Next] = struct{}{}
 		page++
 		next = resp.Links.Next
 	}

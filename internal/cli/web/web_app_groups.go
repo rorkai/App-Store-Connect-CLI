@@ -148,10 +148,10 @@ Example:
 			resolvedName := strings.TrimSpace(*name)
 			resolvedIdentifier := strings.TrimSpace(*identifier)
 			if resolvedName == "" {
-				return d.UsageError("--name is required")
+				return d.RequiredFlagError("--name", "--name is required")
 			}
 			if resolvedIdentifier == "" {
-				return d.UsageError("--identifier is required")
+				return d.RequiredFlagError("--identifier", "--identifier is required")
 			}
 			if err := webcore.ValidateDeveloperAppGroupIdentifier(resolvedIdentifier); err != nil {
 				return d.UsageErr(fmt.Errorf("--%w", err))
@@ -222,9 +222,9 @@ Example:
 			resolvedBundleID := strings.TrimSpace(*bundleID)
 			switch {
 			case resolvedGroupID == "":
-				return d.UsageError("--group is required")
+				return d.RequiredFlagError("--group", "--group is required")
 			case resolvedBundleID == "":
-				return d.UsageError("--bundle-id is required")
+				return d.RequiredFlagError("--bundle-id", "--bundle-id is required")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}
@@ -289,9 +289,9 @@ Example:
 			resolvedBundleID := strings.TrimSpace(*bundleID)
 			switch {
 			case resolvedGroupID == "":
-				return d.UsageError("--group-id is required")
+				return d.RequiredFlagError("--group-id", "--group-id is required")
 			case resolvedBundleID == "":
-				return d.UsageError("--bundle-id is required")
+				return d.RequiredFlagError("--bundle-id", "--bundle-id is required")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}
@@ -352,7 +352,7 @@ Example:
 			resolvedBundleID := strings.TrimSpace(*bundleID)
 			switch {
 			case resolvedBundleID == "":
-				return d.UsageError("--bundle-id is required")
+				return d.RequiredFlagError("--bundle-id", "--bundle-id is required")
 			case len(groupIDs) == 0:
 				return d.UsageError("at least one --group is required")
 			case !*confirm:
@@ -412,7 +412,7 @@ Example:
 			resolvedGroupID := strings.TrimSpace(*groupID)
 			switch {
 			case resolvedGroupID == "":
-				return d.UsageError("--group-id is required")
+				return d.RequiredFlagError("--group-id", "--group-id is required")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}

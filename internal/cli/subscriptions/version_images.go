@@ -64,7 +64,7 @@ func newSubscriptionsVersionImagesListCommand(d *shared.Deps) *ffcli.Command {
 			if err != nil {
 				return fmt.Errorf("subscriptions versions images list: %w", err)
 			}
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			firstPageLimit := *limit
 			if *paginate && firstPageLimit == 0 {
@@ -145,7 +145,7 @@ func newSubscriptionsVersionImagesLinksCommand(d *shared.Deps) *ffcli.Command {
 			if err != nil {
 				return fmt.Errorf("subscriptions versions images links: %w", err)
 			}
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			firstPageLimit := *limit
 			if *paginate && firstPageLimit == 0 {
@@ -288,7 +288,7 @@ func newSubscriptionsVersionImagesUpdateCommand(d *shared.Deps) *ffcli.Command {
 				return d.RequiredFlag("--id")
 			}
 			if !uploaded.IsSet() {
-				return d.UsageError("--uploaded is required")
+				return d.RequiredFlagError("--uploaded", "--uploaded is required")
 			}
 			value := uploaded.Value()
 			client, err := d.Client()

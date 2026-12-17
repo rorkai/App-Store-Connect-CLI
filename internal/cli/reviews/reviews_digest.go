@@ -129,7 +129,7 @@ Each attempt starts from the committed cursor, or the explicit initial date:
 			if err != nil {
 				return fmt.Errorf("reviews digest: %w", err)
 			}
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			result, err := buildReviewDigest(requestCtx, client, resolvedAppID, cursor, *lowest)

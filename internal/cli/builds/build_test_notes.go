@@ -113,7 +113,7 @@ Examples:
 
 			if *paginate {
 				paginateOpts := append(opts, asc.Limit[asc.BetaBuildLocalizationsOption](200))
-				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+				requestCtx, cancel := d.Timeout(ctx)
 				defer cancel()
 				resp, err := d.PaginateWithSpinner(
 					requestCtx,

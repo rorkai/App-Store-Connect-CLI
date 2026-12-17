@@ -25,12 +25,13 @@ func TestCustomPageScreenshotIncrementalSync(t *testing.T) {
 		dryRun, noOp, changed, pending, failUpload, full, duplicate, failCommit bool
 		duplicateRemote                                                         bool
 		wantError                                                               string
+		wantCode                                                                shared.DiagnosticCode
 	}{
 		{name: "preview", dryRun: true},
 		{name: "apply"},
 		{name: "unchanged", noOp: true},
-		{name: "processing asset", pending: true, wantError: "incremental sync requires COMPLETE assets with source checksums"},
-		{name: "inventory changed", changed: true, wantError: "screenshot set changed before incremental deletion"},
+		{name: "processing asset", pending: true, wantError: "incremental sync requires COMPLETE assets with source checksums", wantCode: shared.DiagnosticStateNotReady},
+		{name: "inventory changed", changed: true, wantError: "screenshot set changed before incremental deletion", wantCode: shared.DiagnosticResourceConflict},
 		{name: "partial upload", failUpload: true, wantError: "upload rejected"},
 		{name: "partial commit", failCommit: true, wantError: "commit rejected"},
 		{name: "full set", full: true},
@@ -181,6 +182,12 @@ func TestCustomPageScreenshotIncrementalSync(t *testing.T) {
 			if tc.wantError != "" {
 				if runErr == nil || !strings.Contains(runErr.Error(), tc.wantError) {
 					t.Fatalf("error=%v, want %q", runErr, tc.wantError)
+				}
+				if tc.wantCode != "" {
+					diagnostic, ok := shared.DiagnosticFromError(runErr)
+					if !ok || diagnostic.Code != tc.wantCode || !strings.Contains(shared.JSONRecoveryHint(runErr), customPageScreenshotSetsListCommand) {
+						t.Errorf("diagnostic %+v (ok=%v), hint %q; want %s naming the screenshot-sets list command", diagnostic, ok, shared.JSONRecoveryHint(runErr), tc.wantCode)
+					}
 				}
 				if tc.duplicateRemote {
 					hint := shared.JSONRecoveryHint(runErr)

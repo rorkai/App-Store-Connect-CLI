@@ -122,7 +122,7 @@ type auditApp struct {
 }
 
 func auditTargetApps(ctx context.Context, d *shared.Deps, client *asc.Client, only []string, paginate bool) ([]auditApp, bool, error) {
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	wanted := map[string]bool{}
@@ -132,7 +132,7 @@ func auditTargetApps(ctx context.Context, d *shared.Deps, client *asc.Client, on
 
 	apps := []auditApp{}
 	next := ""
-	seenNext := map[string]struct{}{}
+	var nextGuard asc.NextPageGuard
 	page := 1
 	for {
 		opts := []asc.AppsOption{asc.Limit[asc.AppsOption](200)}
@@ -153,10 +153,9 @@ func auditTargetApps(ctx context.Context, d *shared.Deps, client *asc.Client, on
 		if next == "" || !paginate {
 			break
 		}
-		if _, seen := seenNext[next]; seen {
-			return nil, false, fmt.Errorf("page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		if err := nextGuard.Check(page+1, next); err != nil {
+			return nil, false, err
 		}
-		seenNext[next] = struct{}{}
 		page++
 	}
 

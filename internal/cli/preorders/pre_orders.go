@@ -161,7 +161,7 @@ Examples:
 
 			normalizedReleaseDate, err := normalizePreOrderReleaseDate(*releaseDate)
 			if err != nil {
-				return d.UsageErrorf("pre-orders enable: %v", err)
+				return d.UsageErr(fmt.Errorf("pre-orders enable: %w", err))
 			}
 
 			territories, err := shared.NormalizeASCTerritoryCSV(*territory)
@@ -178,7 +178,7 @@ Examples:
 				return fmt.Errorf("pre-orders enable: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			availabilityResp, err := client.GetAppAvailabilityV2(requestCtx, resolvedAppID)
@@ -370,7 +370,7 @@ Examples:
 			if strings.TrimSpace(*releaseDate) != "" {
 				normalizedReleaseDate, err := normalizePreOrderReleaseDate(*releaseDate)
 				if err != nil {
-					return d.UsageErrorf("pre-orders update: %v", err)
+					return d.UsageErr(fmt.Errorf("pre-orders update: %w", err))
 				}
 				attrs.ReleaseDate = &normalizedReleaseDate
 				hasAttr = true

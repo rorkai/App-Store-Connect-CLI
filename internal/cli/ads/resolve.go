@@ -20,7 +20,7 @@ type commonFlags struct {
 	AdAccount  *string
 }
 
-var errAdAccountRequired = errors.New("--ad-account is required (or set ASC_ADS_AD_ACCOUNT_ID or an Ads profile ad_account_id)")
+var errAdAccountRequired = &shared.MissingFlagError{Flag: "--ad-account", Message: "--ad-account is required (or set ASC_ADS_AD_ACCOUNT_ID or an Ads profile ad_account_id)"}
 
 func resolvePlatformClientAndAdAccountID(ctx context.Context, d *shared.Deps, flags commonFlags, contextKind appleads.ContextKind) (*appleads.Client, string, error) {
 	_ = ctx

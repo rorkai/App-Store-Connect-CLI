@@ -262,11 +262,11 @@ func validateWebReviewDraftOutput(d *shared.Deps, output shared.OutputFlags) err
 func validateWebReviewDraftIDs(d *shared.Deps, appID, threadID string) (string, string, error) {
 	app := strings.TrimSpace(d.ResolveAppID(appID))
 	if app == "" {
-		return "", "", d.UsageError("--app is required (or set ASC_APP_ID)")
+		return "", "", d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 	}
 	thread := strings.TrimSpace(threadID)
 	if thread == "" {
-		return "", "", d.UsageError("--thread-id is required")
+		return "", "", d.RequiredFlagError("--thread-id", "--thread-id is required")
 	}
 	return app, thread, nil
 }

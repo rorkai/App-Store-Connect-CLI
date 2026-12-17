@@ -37,7 +37,7 @@ func NormalizeScreenshotPlanDeviceTypes(deviceTypes []string) ([]string, error) 
 		types = append(types, display)
 	}
 	if len(types) == 0 {
-		return nil, fmt.Errorf("--device-type is required")
+		return nil, &shared.MissingFlagError{Flag: "--device-type"}
 	}
 	return types, nil
 }

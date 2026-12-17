@@ -88,10 +88,10 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			if !declared.IsSet() {
-				return d.UsageError("--declared is required (supported values: true, false)")
+				return d.RequiredFlagError("--declared", "--declared is required (supported values: true, false)")
 			}
 
 			regionsProvided := shared.FlagProvided(fs, "countries-or-regions")

@@ -139,11 +139,11 @@ Examples:
 func generateCSRFiles(d *shared.Deps, opts csrGenerateOptions) (*csrGenerateResult, []byte, error) {
 	keyOutValue := strings.TrimSpace(opts.KeyOut)
 	if keyOutValue == "" {
-		return nil, nil, fmt.Errorf("--key-out is required")
+		return nil, nil, &shared.MissingFlagError{Flag: "--key-out"}
 	}
 	csrOutValue := strings.TrimSpace(opts.CSROut)
 	if csrOutValue == "" {
-		return nil, nil, fmt.Errorf("--csr-out is required")
+		return nil, nil, &shared.MissingFlagError{Flag: "--csr-out"}
 	}
 	if err := validateCSRPairOutputPaths(d, keyOutValue, csrOutValue); err != nil {
 		return nil, nil, err

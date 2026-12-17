@@ -111,7 +111,7 @@ func iapPPPSurface(d *shared.Deps, client *asc.Client, iapID string) shared.Pric
 			_, err := client.CreateInAppPurchasePriceSchedule(requestCtx, iapID, attrs)
 			return err
 		},
-		PricePointKey: iapPricePointKey,
+		PricePointKey: shared.PricePointKey,
 	}
 }
 

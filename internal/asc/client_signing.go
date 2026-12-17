@@ -102,7 +102,7 @@ func PaginateBundleIDs(ctx context.Context, firstPage *BundleIDsResponse, fetchN
 	includedPresent := false
 	page := firstPage
 	pageNumber := 1
-	seenNext := make(map[string]struct{})
+	var guard NextPageGuard
 
 	for {
 		result.Data = append(result.Data, page.Data...)
@@ -115,10 +115,9 @@ func PaginateBundleIDs(ctx context.Context, firstPage *BundleIDsResponse, fetchN
 		if next == "" {
 			break
 		}
-		if _, ok := seenNext[next]; ok {
-			return result, fmt.Errorf("page %d: %w", pageNumber+1, ErrRepeatedPaginationURL)
+		if err := guard.Check(pageNumber+1, next); err != nil {
+			return result, err
 		}
-		seenNext[next] = struct{}{}
 		pageNumber++
 
 		nextPage, err := fetchNext(ctx, next)
@@ -188,7 +187,7 @@ func (c *Client) getBundleIDsWithSplitIdentifierFilter(ctx context.Context, quer
 		chunkQuery := *query
 		chunkQuery.identifier = strings.Join(chunk, ",")
 		page := 1
-		seenNext := make(map[string]struct{})
+		var guard NextPageGuard
 
 		for {
 			resp, err := c.getBundleIDsPage(ctx, &chunkQuery)
@@ -204,10 +203,9 @@ func (c *Client) getBundleIDsWithSplitIdentifierFilter(ctx context.Context, quer
 			if next == "" || !query.splitPagination {
 				break
 			}
-			if _, ok := seenNext[next]; ok {
-				return nil, fmt.Errorf("page %d: %w", page+1, ErrRepeatedPaginationURL)
+			if err := guard.Check(page+1, next); err != nil {
+				return nil, err
 			}
-			seenNext[next] = struct{}{}
 			page++
 			chunkQuery = bundleIDsQuery{listQuery: listQuery{nextURL: next}}
 		}

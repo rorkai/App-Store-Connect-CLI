@@ -125,13 +125,10 @@ Examples:
 				return fmt.Errorf("%s: %w", cmdPath, err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if *paginate {
-				if testerValue == "" {
-					return d.RequiredFlag("--tester-id")
-				}
 				resp, err := d.PaginateWithSpinner(
 					requestCtx,
 					func(ctx context.Context) (asc.PaginatedResponse, error) {

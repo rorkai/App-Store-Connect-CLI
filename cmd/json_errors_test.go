@@ -30,6 +30,10 @@ func TestRunOptInJSONError(t *testing.T) {
 	if err := os.WriteFile(query, []byte("[]"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	existingReport := filepath.Join(t.TempDir(), "junit.xml")
+	if err := os.WriteFile(existingReport, []byte("<testsuites/>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, tt := range []struct {
 		name string
 		args []string
@@ -41,14 +45,20 @@ func TestRunOptInJSONError(t *testing.T) {
 		{"removed group child", []string{"--error-format=json", "review", "items-get"}, ExitUsage, "unknown_command"},
 		{"unknown flag", []string{"--error-format", "json", "apps", "list", "--not-a-flag"}, ExitUsage, "invalid_flag"},
 		{"unknown root flag before format", []string{"--not-a-flag", "--error-format=json", "apps", "list"}, ExitUsage, "invalid_flag"},
-		{"stray leaf operand", []string{"--error-format=json", "apps", "view", "123"}, ExitUsage, "usage_error"},
+		{"stray leaf operand", []string{"--error-format=json", "apps", "view", "123"}, ExitUsage, "invalid_input"},
 		{"group flag before subcommand", []string{"--error-format", "json", "reviews", "--stars", "1", "list", "--app", "123"}, ExitUsage, "invalid_input"},
 		{"literal flag query with invalid limit", []string{"--error-format=json", "search", "--output", "json", "--limit", "0", "--", "--app"}, ExitUsage, "usage_error"},
 		{"missing input", []string{"--error-format=json", "metadata", "push", "--output", "json"}, ExitUsage, "required_input_missing"},
+		{"missing flag reported by a validator", []string{"--error-format=json", "subscriptions", "offers", "offer-codes", "create", "--subscription-id", "123", "--name", "SPRING"}, ExitUsage, "required_input_missing"},
+		{"missing flag before the usage page", []string{"--error-format=json", "iap", "create", "--app", "123", "--ref-name", "Pro", "--product-id", "com.example.pro"}, ExitUsage, "required_input_missing"},
+		{"missing flag after the command name", []string{"--error-format=json", "screenshots", "reorder", "--ids", "a,b"}, ExitUsage, "required_input_missing"},
 		{"ads query shape", []string{"--error-format=json", "ads", "campaigns", "find", "--file", query}, ExitError, "file_invalid_format"},
 		{"ads missing file", []string{"--error-format=json", "ads", "api", "request", "--method", "POST", "--path", "v1/campaigns/query", "--file", query + ".missing"}, ExitError, "file_not_found"},
 		{"legacy usage writer", []string{"--error-format=json", "profiles", "download", "--all", "--id", "X"}, ExitUsage, "usage_error"},
 		{"auth", []string{"--error-format=json", "apps", "list"}, ExitAuth, "authentication_required"},
+		{"unknown child with unwritable report", []string{"--error-format=json", "--report", "junit", "--report-file", existingReport, "builds", "lsit"}, ExitError, "resource_conflict"},
+		{"repeated program name with unwritable report", []string{"--error-format=json", "--report", "junit", "--report-file", existingReport, "asc", "apps", "list"}, ExitError, "resource_conflict"},
+		{"stray operand with unwritable report", []string{"--error-format=json", "--report", "junit", "--report-file", existingReport, "apps", "view", "123"}, ExitError, "resource_conflict"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			d := shared.DefaultDeps()

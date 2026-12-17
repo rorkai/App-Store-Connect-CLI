@@ -156,7 +156,7 @@ func runMetadataKeywordsPlanLikeCommand(
 
 func validateMetadataKeywordsRemoteInputs(d *shared.Deps, appID string, version string, dir string, platform string) (string, string, string, error) {
 	if strings.TrimSpace(d.ResolveAppSelector(appID).Value) == "" {
-		return "", "", "", d.UsageError("--app is required (or set ASC_APP_ID)")
+		return "", "", "", d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 	}
 
 	dirValue, versionValue, err := validateMetadataKeywordDirVersion(d, dir, version)
@@ -201,7 +201,7 @@ func executeMetadataKeywordsPlan(ctx context.Context, d *shared.Deps, opts metad
 		return MetadataKeywordsPlanResult{}, fmt.Errorf("auth: %w", err)
 	}
 
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, d.ResolveAppSelector(opts.AppID))
@@ -236,7 +236,7 @@ func executeMetadataKeywordsPlan(ctx context.Context, d *shared.Deps, opts metad
 	sortPlanItems(updates)
 	submitOpts := shared.SubmitReadinessOptions{}
 	if versionCreateWarningsNeedUpdateContext(localPatches, remoteVersion) {
-		readinessCtx, readinessCancel := d.ReadSequenceTimeout(ctx)
+		readinessCtx, readinessCancel := d.Timeout(ctx)
 		submitOpts = shared.ResolveSubmitReadinessOptionsForVersionBestEffort(readinessCtx, client, versionIDValue, resolvedAppID, platformValue)
 		readinessCancel()
 	}

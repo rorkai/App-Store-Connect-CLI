@@ -66,7 +66,7 @@ func lifecycleCommand(d *shared.Deps, action, resourceType string) *ffcli.Comman
 			}
 			assetID := strings.TrimSpace(*id)
 			if assetID == "" {
-				return d.UsageError("asset-library: --id is required")
+				return d.RequiredFlagError("--id", "asset-library: --id is required")
 			}
 			if !resourceIDPattern.MatchString(assetID) {
 				return d.UsageError("asset-library: --id must be a resource ID")
@@ -82,7 +82,7 @@ func lifecycleCommand(d *shared.Deps, action, resourceType string) *ffcli.Comman
 			case "rename":
 				value := strings.TrimSpace(*name)
 				if value == "" {
-					return d.UsageError("asset-library rename: --name is required")
+					return d.RequiredFlagError("--name", "asset-library rename: --name is required")
 				}
 				attrs["referenceName"] = value
 				result.ReferenceName = value

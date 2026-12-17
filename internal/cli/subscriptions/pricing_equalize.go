@@ -111,7 +111,7 @@ Examples:
 				return fmt.Errorf("equalize: %w", err)
 			}
 
-			resolveCtx, resolveCancel := d.ReadSequenceTimeout(ctx)
+			resolveCtx, resolveCancel := d.Timeout(ctx)
 			subID, err = resolveSubscriptionLookupID(resolveCtx, d, client, *appID, subID)
 			resolveCancel()
 			if err != nil {

@@ -6,7 +6,9 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -336,27 +338,37 @@ func TestWebAgreementsAcceptFailsWhenVerificationReadFails(t *testing.T) {
 }
 
 func TestWebAgreementsAcceptVerificationGetsFreshTimeout(t *testing.T) {
-	stubWebAgreementsSession(t)
-	stubWebAgreementsAccept(t, &asc.WebAgreementsStatusResult{
-		TeamID:     "TEAM123456",
-		Agreements: []asc.WebAgreement{acceptedAgreement("XG8DNV4HYY", "5031")},
-	}, nil)
-
-	var acceptDeadline, verifyDeadline time.Time
-	origAccept := acceptAgreementsFn
-	origHistory := getAgreementHistoryFn
+	t.Setenv("ASC_TIMEOUT", "")
+	t.Setenv("ASC_TIMEOUT_SECONDS", "")
+	t.Setenv("ASC_WEB_MIN_REQUEST_INTERVAL", "0")
+	origResolveSession, origNewWebClient, origPersist := resolveSessionFn, newWebClientFn, persistWebSessionFn
 	t.Cleanup(func() {
-		acceptAgreementsFn = origAccept
-		getAgreementHistoryFn = origHistory
+		resolveSessionFn, newWebClientFn, persistWebSessionFn = origResolveSession, origNewWebClient, origPersist
 	})
-	acceptAgreementsFn = func(ctx context.Context, client *webcore.Client, req webcore.AgreementsAcceptRequest) (*asc.WebAgreementsAcceptResult, error) {
-		acceptDeadline, _ = ctx.Deadline()
-		time.Sleep(30 * time.Millisecond)
-		return origAccept(ctx, client, req)
-	}
-	getAgreementHistoryFn = func(ctx context.Context, client *webcore.Client) (*asc.WebAgreementsStatusResult, error) {
-		verifyDeadline, _ = ctx.Deadline()
-		return origHistory(ctx, client)
+	newWebClientFn = webcore.NewClient
+	persistWebSessionFn = func(*webcore.AuthSession) error { return nil }
+
+	const history = `{"resultCode":0,"agreements":[{"agreementDownloadUrl":"/services-account/agreement/XG8DNV4HYY/content/pdf","dateEffective":1787060333000,"dateAccepted":1787158607000,"dateAgreeBy":1790899199000,"status":"active","version":"5031","isAgreementPLA":true,"agreementId":"XG8DNV4HYY","title":"Apple Developer Program License Agreement"}]}`
+	remaining := map[string]time.Duration{}
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		name := path.Base(req.URL.Path)
+		if deadline, ok := req.Context().Deadline(); ok {
+			remaining[name] = time.Until(deadline)
+		} else {
+			remaining[name] = 0
+		}
+		body := history
+		switch name {
+		case "listTeams.action":
+			body = `{"teams":[{"teamId":"TEAM123456","name":"Example Team","status":"active"}]}`
+		case "acceptAgreements":
+			// A slow accept used to leave the verification read only what remained.
+			time.Sleep(20 * time.Second)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+	})
+	resolveSessionFn = func(ctx context.Context, appleID, password, twoFactorCode string) (*webcore.AuthSession, string, error) {
+		return &webcore.AuthSession{Client: &http.Client{Transport: transport}}, "cache", nil
 	}
 
 	d, depsStdout, depsStderr := newWebTestDeps()
@@ -371,11 +383,10 @@ func TestWebAgreementsAcceptVerificationGetsFreshTimeout(t *testing.T) {
 			t.Fatalf("Exec() error: %v", execErr)
 		}
 	})
-	if acceptDeadline.IsZero() || verifyDeadline.IsZero() {
-		t.Fatalf("deadlines accept=%v verify=%v, want both requests bounded by a timeout", acceptDeadline, verifyDeadline)
-	}
-	if verifyDeadline.Sub(acceptDeadline) != 30*time.Millisecond {
-		t.Fatalf("verification deadline %v is not fresh relative to accept deadline %v; the post-mutation read must get its own timeout", verifyDeadline, acceptDeadline)
+	for _, name := range []string{"acceptAgreements", "getAgreementHistory"} {
+		if got, ok := remaining[name]; !ok || got != asc.DefaultTimeout {
+			t.Fatalf("%s request had %v left (sent = %v), want its own %v request timeout; all: %v", name, got, ok, asc.DefaultTimeout, remaining)
+		}
 	}
 }
 

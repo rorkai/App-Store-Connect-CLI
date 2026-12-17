@@ -93,7 +93,7 @@ func newWebAppsComplianceListCommand(d *shared.Deps) *ffcli.Command {
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			accountID, client, requestCtx, cancel, err := resolveWebComplianceClient(ctx, d, authFlags, "web apps compliance list")
@@ -188,7 +188,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			declaration := webcore.AppComplianceDeclaration{
 				Requirement:          strings.ToUpper(strings.TrimSpace(*requirement)),
@@ -203,7 +203,7 @@ Examples:
 				return d.UsageError("--requirement must be one of: SECURITY_ASSESSMENT, AI_GENERATED_CONTENT")
 			}
 			if !declared.IsSet() {
-				return d.UsageError("--declared is required (supported values: true, false)")
+				return d.RequiredFlagError("--declared", "--declared is required (supported values: true, false)")
 			}
 
 			// Each answer takes exactly the evidence Apple's form asks for.

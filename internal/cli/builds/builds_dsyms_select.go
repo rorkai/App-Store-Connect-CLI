@@ -146,7 +146,7 @@ func parseDSYMSelection(d *shared.Deps, input dsymFlagInput) (dsymSelection, err
 			return dsymSelection{}, err
 		}
 	} else if d.ResolveAppID(selection.Resolve.AppID) == "" {
-		return dsymSelection{}, d.UsageError("builds dsyms: --app is required (or set ASC_APP_ID)")
+		return dsymSelection{}, d.RequiredFlagError("--app", "builds dsyms: --app is required (or set ASC_APP_ID)")
 	}
 	return selection, nil
 }
@@ -205,7 +205,7 @@ func resolveDSYMTargets(ctx context.Context, d *shared.Deps, client *asc.Client,
 	if selection.selectsByMarketingVersion() {
 		return resolveSelectedDSYMTargets(ctx, d, client, selection)
 	}
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 	buildResp, err := ResolveBuild(requestCtx, d, client, selection.Resolve)
 	if err != nil {
@@ -372,7 +372,7 @@ func listDSYMTargets(ctx context.Context, d *shared.Deps, client *asc.Client, ap
 
 	var targets []dsymTarget
 	page := first
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	for page != nil {
 		pageTargets, stop, err := dsymTargetsFromPage(page, exactVersion, minVersion, after, excludeExpired)
 		if err != nil {
@@ -382,11 +382,9 @@ func listDSYMTargets(ctx context.Context, d *shared.Deps, client *asc.Client, ap
 		if stop || strings.TrimSpace(page.Links.Next) == "" {
 			break
 		}
-		identity := asc.PaginationURLIdentity(page.Links.Next)
-		if _, repeated := seenNext[identity]; repeated {
+		if nextGuard.Repeats(page.Links.Next) {
 			return nil, fmt.Errorf("builds dsyms: failed to list builds: %w", asc.ErrRepeatedPaginationURL)
 		}
-		seenNext[identity] = struct{}{}
 		nextCtx, nextCancel := d.Timeout(ctx)
 		page, err = client.GetBuilds(nextCtx, appID, asc.NextURL[asc.BuildsOption](page.Links.Next))
 		nextCancel()

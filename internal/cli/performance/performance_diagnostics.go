@@ -79,7 +79,7 @@ Examples:
 				return fmt.Errorf("performance diagnostics list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.DiagnosticSignaturesOption{

@@ -72,7 +72,7 @@ Examples:
 				return fmt.Errorf("app-events screenshots links: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			resolvedLocalizationID := strings.TrimSpace(*localizationID)
@@ -151,7 +151,7 @@ Examples:
 				return fmt.Errorf("app-events screenshots list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			resolvedLocalizationID := strings.TrimSpace(*localizationID)
@@ -255,7 +255,7 @@ Examples:
 			normalizedAssetType, err := normalizeAppEventAssetType(*assetType)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			file, info, err := openAssetFile(pathValue)

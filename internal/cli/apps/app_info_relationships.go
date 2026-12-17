@@ -107,7 +107,7 @@ Examples:
 				return fmt.Errorf("apps info relationships %s: %w", name, err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if resolvedAppID != "" {
@@ -182,7 +182,7 @@ Examples:
 				return fmt.Errorf("apps info relationships view: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if resolvedAppID != "" {

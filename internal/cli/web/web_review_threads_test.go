@@ -590,7 +590,9 @@ func TestReviewDraftMessagesContextGetsOperationSizedBudget(t *testing.T) {
 
 func TestReviewAppThreadsContextIsIndependentOfRequestBudget(t *testing.T) {
 	d, _, _ := newWebTestDeps()
-	t.Setenv("ASC_TIMEOUT", "")
+	// With ASC_TIMEOUT set, the lookup gets a renewed cap; without it, each
+	// web request gets its own timeout from the web client.
+	t.Setenv("ASC_TIMEOUT", "30s")
 
 	requestCtx, cancelRequest := shared.ContextWithTimeout(context.Background())
 	appThreadsCtx, cancelAppThreads := reviewAppThreadsContext(requestCtx, d)

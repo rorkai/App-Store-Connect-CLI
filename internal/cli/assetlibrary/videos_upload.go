@@ -123,7 +123,7 @@ Examples:
 		}
 		source := strings.TrimSpace(*path)
 		if source == "" {
-			return d.UsageError("asset-library videos upload: --file is required")
+			return d.RequiredFlagError("--file", "asset-library videos upload: --file is required")
 		}
 		staged, err := stageLibraryVideo(ctx, d, "asset-library videos upload", "--file", source)
 		if err != nil {
@@ -168,7 +168,7 @@ Examples:
 				uploadErr = shared.WithDiagnostic(shared.NewValidationError(uploadErr), shared.DiagnosticStateNotReady, "")
 			}
 			if errors.Is(uploadCtx.Err(), context.DeadlineExceeded) {
-				return fmt.Errorf("asset-library videos upload operation: %w", uploadErr)
+				return asc.MarkUploadDeadline(fmt.Errorf("asset-library videos upload operation: %w", uploadErr))
 			}
 			return fmt.Errorf("asset-library videos upload: %w", uploadErr)
 		}

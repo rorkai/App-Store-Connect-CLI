@@ -2,6 +2,8 @@ package validate
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -152,6 +154,25 @@ func TestFetchSubscriptionAvailabilityTerritoriesNormalizesTerritoryIDs(t *testi
 	}
 	if availableInNew == nil || !*availableInNew || !status.Verified {
 		t.Fatalf("unexpected availability metadata: availableInNew=%v status=%+v", availableInNew, status)
+	}
+}
+
+func TestFetchSubscriptionAvailabilityTerritoriesRejectsRepeatedNextURL(t *testing.T) {
+	requests := 0
+	client := newBuildsTestClient(t, buildsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		requests++
+		if requests > 6 {
+			return nil, fmt.Errorf("pagination did not stop after %d requests", requests-1)
+		}
+		return buildsJSONResponse(http.StatusOK, `{"data":[{"type":"territories","id":"USA"}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/subscriptionAvailabilities/availability-1/availableTerritories?cursor=AQ"}}`)
+	}))
+
+	_, _, err := fetchSubscriptionAvailabilityTerritoriesByID(context.Background(), client, "availability-1")
+	if !errors.Is(err, asc.ErrRepeatedPaginationURL) {
+		t.Fatalf("error = %v, want %v", err, asc.ErrRepeatedPaginationURL)
+	}
+	if requests != 2 {
+		t.Fatalf("requests = %d, want 2", requests)
 	}
 }
 

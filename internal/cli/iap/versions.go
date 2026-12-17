@@ -207,7 +207,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("iap versions list: %w", err)
 			}
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			resp, err := client.GetInAppPurchaseVersions(requestCtx, id, opts...)
 			if err != nil {
@@ -414,7 +414,7 @@ func iapVersionLinkagesCommand(d *shared.Deps, name string, parentIAP bool) *ffc
 			if err != nil {
 				return fmt.Errorf("iap versions links %s: %w", name, err)
 			}
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			fetchPage := func(pageCtx context.Context, opts ...asc.LinkagesOption) (*asc.LinkagesResponse, error) {
 				if parentIAP {

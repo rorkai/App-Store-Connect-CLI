@@ -31,13 +31,13 @@ type DeveloperServiceIDDomainsSetRequest struct {
 func NormalizeDeveloperServiceIDDomainsSetRequest(r DeveloperServiceIDDomainsSetRequest) (DeveloperServiceIDDomainsSetRequest, error) {
 	r.ServiceID = strings.TrimSpace(r.ServiceID)
 	if r.ServiceID == "" {
-		return r, fmt.Errorf("--service-id is required")
+		return r, missingFlag("--service-id")
 	}
 	if len(r.Domains) == 0 || (len(r.Domains) == 1 && strings.TrimSpace(r.Domains[0]) == "") {
-		return r, fmt.Errorf("--domain is required")
+		return r, missingFlag("--domain")
 	}
 	if len(r.ReturnURLs) == 0 || (len(r.ReturnURLs) == 1 && strings.TrimSpace(r.ReturnURLs[0]) == "") {
-		return r, fmt.Errorf("--return-url is required")
+		return r, missingFlag("--return-url")
 	}
 	r.Domains = append([]string(nil), r.Domains...)
 	r.ReturnURLs = append([]string(nil), r.ReturnURLs...)

@@ -2,8 +2,7 @@ package winbackoffers
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"strconv"
@@ -172,7 +171,7 @@ Examples:
 				if err := d.RequireAppForStableSelector(appSelector.Value, id, "--subscription-id"); err != nil {
 					return err
 				}
-				resolveCtx, resolveCancel := d.ReadSequenceTimeout(ctx)
+				resolveCtx, resolveCancel := d.Timeout(ctx)
 				id, err = shared.ResolveSubscriptionIDWithAppSelector(resolveCtx, client, appSelector, id)
 				resolveCancel()
 				if err != nil {
@@ -180,7 +179,7 @@ Examples:
 				}
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.WinBackOffersOption{
@@ -522,7 +521,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("win-back-offers create: %w", err)
 			}
-			resolveCtx, resolveCancel := d.ReadSequenceTimeout(ctx)
+			resolveCtx, resolveCancel := d.Timeout(ctx)
 			subscription, err = shared.ResolveSubscriptionIDWithAppSelector(resolveCtx, client, appSelector, subscription)
 			resolveCancel()
 			if err != nil {
@@ -793,7 +792,7 @@ Examples:
 				return fmt.Errorf("win-back-offers prices: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.WinBackOfferPricesOption{
@@ -889,7 +888,7 @@ Examples:
 
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" && strings.TrimSpace(*next) == "" {
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 
 			client, err := d.Client()
@@ -902,7 +901,7 @@ Examples:
 				if err := d.RequireAppForStableSelector(appSelector.Value, id, "--subscription-id"); err != nil {
 					return err
 				}
-				resolveCtx, resolveCancel := d.ReadSequenceTimeout(ctx)
+				resolveCtx, resolveCancel := d.Timeout(ctx)
 				id, err = shared.ResolveSubscriptionIDWithAppSelector(resolveCtx, client, appSelector, id)
 				resolveCancel()
 				if err != nil {
@@ -910,7 +909,7 @@ Examples:
 				}
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			fetchPage := func(ctx context.Context, perPage int, nextURL string) (asc.PaginatedResponse, error) {
@@ -1076,19 +1075,14 @@ func winBackOfferPriceIncludeList() []string {
 }
 
 // territoryFromPricePointID extracts the territory code embedded in a
-// subscriptionPricePoint ID. Price point IDs are unpadded base64 of
-// {"s":"<subscriptionID>","t":"<territory>","p":"<pricePoint>"}.
+// subscriptionPricePoint ID.
 func territoryFromPricePointID(id string) (string, error) {
-	trimmed := strings.TrimRight(strings.TrimSpace(id), "=")
-	decoded, err := base64.RawStdEncoding.DecodeString(trimmed)
+	decoded, err := shared.ParsePriceID(id)
+	if errors.Is(err, shared.ErrPriceIDPayload) || (err == nil && decoded.TerritoryID == "") {
+		return "", fmt.Errorf("--price %q does not decode to a subscription price point ID", id)
+	}
 	if err != nil {
 		return "", fmt.Errorf("--price %q is not a subscription price point ID: %w", id, err)
 	}
-	var payload struct {
-		Territory string `json:"t"`
-	}
-	if err := json.Unmarshal(decoded, &payload); err != nil || payload.Territory == "" {
-		return "", fmt.Errorf("--price %q does not decode to a subscription price point ID", id)
-	}
-	return payload.Territory, nil
+	return decoded.TerritoryID, nil
 }

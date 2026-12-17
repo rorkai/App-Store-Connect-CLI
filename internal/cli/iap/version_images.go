@@ -49,7 +49,7 @@ func newIAPVersionImagesListCommand(d *shared.Deps) *ffcli.Command {
 			if err != nil {
 				return fmt.Errorf("iap versions images list: %w", err)
 			}
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			firstPageLimit := *limit
 			if *paginate && firstPageLimit == 0 {

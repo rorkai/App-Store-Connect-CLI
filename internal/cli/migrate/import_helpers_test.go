@@ -342,7 +342,8 @@ func TestUploadScreenshots_FailedUploadDeletesLaterUploadsAndOmitsLaterSkips(t *
 	}
 
 	sort.Strings(deleted)
-	if want := []string{"02-b", "03-c"}; !reflect.DeepEqual(deleted, want) {
+	// 01-a's transfer was rejected before any commit, so its own reservation is deleted too.
+	if want := []string{"01-a", "02-b", "03-c"}; !reflect.DeepEqual(deleted, want) {
 		t.Fatalf("deleted = %v, want %v", deleted, want)
 	}
 	if reordered {

@@ -19,6 +19,8 @@ The exit code and the text error are unchanged unless the table says so.
 | `asc metadata pull`, `asc metadata push` and `asc metadata plan` with an unsupported `--include` or `--platform` | `usage_error` | `invalid_input` |
 | `asc apps info view` with an invalid `--include`, `--fields`, `--age-rating-fields`, `--platform` or `--state`; `asc apps info edit` with an invalid `--platform` or `--state` | `usage_error` | `invalid_input` |
 | `asc iap setup --price-point-id` with a price point from a territory other than `--base-territory` | `resource_conflict` (exit `5`) on a rerun | `invalid_input` (exit `2`) before any request |
+| `asc subscriptions setup --price-point-id` with a price point from a territory other than `--price-territory` | App Store Connect's error, after the subscription is created | `invalid_input` (exit `2`) before any request |
+| `asc subscriptions setup --price-point-id` with a price point from another subscription at a price this subscription lacks | a `set_price` failure after earlier writes | `invalid_input` at `resolve_price_point`, before any price write |
 | An invalid or empty `--include` on `asc localizations list` and `view`, and on the `list` and `view` commands under `asc app-events localizations`, `asc product-pages custom-pages localizations` and `asc product-pages experiments treatments localizations` | `usage_error` | `invalid_input` |
 | A value outside a flag's allowed list on any command that validates it against that list, such as `--platform`, `--state`, `--include`, `--fields` or `--sort` (for example `asc status --platform FOO` or `asc versions list --platform FOO`); the JSON hint lists the allowed values | `usage_error` | `invalid_input` |
 | A version or app info that belongs to a different app than the selected one | `command_failed` | `invalid_input` |
@@ -29,9 +31,13 @@ The exit code and the text error are unchanged unless the table says so.
 | `asc iap import`, `asc iap versions localizations import` and `asc subscriptions versions localizations import` with a description over 55 characters | App Store Connect's 409, after earlier writes | a usage error (exit `2`) before any request |
 | `asc screenshots upload` when time runs out while App Store Connect is still processing a screenshot | `command_failed` | `state_not_ready` |
 | `asc metadata validate` on a `--dir` that holds no metadata files | `state_not_ready` | `invalid_input` |
+| `asc metadata push` and `asc metadata plan` with a `--dir` that does not exist, whatever `--include` selects | `invalid_input` | `file_not_found` |
+| A bare value where a flag-only command needs a flag, such as `asc apps view 123` | `usage_error` | `invalid_input` |
+| An unknown or repeated command, or a bare value on a flag-only command, run with `--report junit` when the report file cannot be written | `command_failed` (some cases crashed) | `resource_conflict` when the file already exists, exit code `1` as before |
 | `asc asset-library manifest apply` when a placement target changed after planning, and `asc asset-library manifest plan`, `manifest apply` and `videos upload` when the source file changed while being read | `command_failed` | `resource_conflict` |
 | `asc ads` spend-risk commands such as `asc ads ad-groups create` and `asc ads keywords create`, and `asc ads ad-accounts update` with a `delegations` payload, run without `--confirm` | `usage_error` | `required_input_missing` |
 | `asc subscriptions offers introductory create --all-territories` on a subscription with no availability yet | `resource_not_found` | `state_not_ready`, with the `asc subscriptions pricing availability edit` next step |
+| `asc web apps create` with a `--primary-locale` outside the App Store locale list, such as `xx-ZZ` | Apple's error, after sign-in and the Bundle ID check | `invalid_input`, a usage error (exit `2`) before sign-in; `en_us` is sent as `en-US` |
 | Any `asc web` command when the web session broker refuses a request (403), including the read that opens the brokered session | varies (`authentication_required` where the command did not handle it) | `dependency_failed`, with a hint not to retry or sign in again |
 
 A missing required flag whose error names the command first, such as

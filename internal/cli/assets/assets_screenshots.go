@@ -564,7 +564,7 @@ func executeScreenshotListCommand(ctx context.Context, opts screenshotListComman
 		resolvedVersionID := versionIDValue
 		if versionValue != "" || appValue != "" {
 			ctx = asc.WithNoRedirectReads(ctx)
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			resolvedAppID, resolveErr := shared.ResolveScopedAppID(requestCtx, client, appSelector)
 			if resolveErr == nil {
 				resolvedVersionID, _, _, resolveErr = resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionIDValue, normalizedPlatform, shared.VersionAndPlatformRetryCommand)
@@ -1361,7 +1361,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 	}
 	defer release()
 
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	resolvedAppID := appFlagValue

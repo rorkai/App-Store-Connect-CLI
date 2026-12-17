@@ -343,7 +343,7 @@ Examples:
 func normalizeWebSandboxName(flagName, value string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("%s is required", flagName)
+		return "", &shared.MissingFlagError{Flag: flagName}
 	}
 	return trimmed, nil
 }
@@ -351,7 +351,7 @@ func normalizeWebSandboxName(flagName, value string) (string, error) {
 func normalizeWebSandboxEmail(value string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("--email is required")
+		return "", &shared.MissingFlagError{Flag: "--email"}
 	}
 	parsedAddress, err := mail.ParseAddress(trimmed)
 	if err != nil || parsedAddress == nil || strings.TrimSpace(parsedAddress.Address) != trimmed {
@@ -363,7 +363,7 @@ func normalizeWebSandboxEmail(value string) (string, error) {
 func normalizeWebSandboxPassword(value string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("--password is required")
+		return "", &shared.MissingFlagError{Flag: "--password"}
 	}
 
 	hasUpper := false
