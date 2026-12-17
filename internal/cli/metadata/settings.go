@@ -152,22 +152,23 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 		}
 		return nil, shared.ClassifyLocalFileError(fmt.Errorf("failed to read %s: %w", path, err), parameter, shared.DiagnosticInvalidInput)
 	}
-	invalidSchemaWithHint := func(hintOverride, format string, args ...any) error {
+	invalidSchemaWithHint := func(hintOverride, detail, format string, args ...any) error {
 		err := d.UsageErrorf("invalid metadata schema in %s: %s", path, fmt.Sprintf(format, args...))
 		err = shared.WithDiagnostic(err, shared.DiagnosticFileInvalidFormat, parameter)
-		schemaErr := settingsSchemaError{error: err, filename: scope.fileName, scope: scope.name, parameter: parameter, hintOverride: hintOverride}
+		schemaErr := settingsSchemaError{error: err, filename: scope.fileName, scope: scope.name, parameter: parameter, hintOverride: hintOverride, detail: detail}
 		writeMetadataHint(d, schemaErr.hint())
 		return schemaErr
 	}
-	invalidSchema := func(format string, args ...any) error {
-		return invalidSchemaWithHint("", format, args...)
-	}
 	var raw map[string]json.RawMessage
 	if err := decodeMetadataSettingFields(data, &raw); err != nil {
-		return nil, invalidSchema("%v", err)
+		if syntaxErr, ok := errors.AsType[*json.SyntaxError](err); ok {
+			line, column := jsonOffsetPosition(data, syntaxErr.Offset)
+			return nil, invalidSchemaWithHint("", fmt.Sprintf("Fix the JSON syntax at line %d, column %d of %s.", line, column, parameter), "line %d, column %d: %v", line, column, err)
+		}
+		return nil, invalidSchemaWithHint("", parameter+" must hold one JSON object that names each field once.", "%v", err)
 	}
 	values := make(map[string]string, len(raw))
-	var unknown, problems []string
+	var unknown, problems, invalidFields []string
 	var secretEnvHint string
 	for _, key := range slices.Sorted(maps.Keys(raw)) {
 		rawValue := raw[key]
@@ -182,6 +183,7 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 		value, err := decodeMetadataSettingValue(d, dir, field, rawValue)
 		if err != nil {
 			problems = append(problems, err.Error())
+			invalidFields = append(invalidFields, field.name)
 			if envErr, ok := errors.AsType[unsetMetadataSecretEnvError](err); ok && secretEnvHint == "" {
 				secretEnvHint = fmt.Sprintf(
 					"Set the referenced @env:NAME environment variable, switch %s to @file:PATH, or remove %s from %s to keep the existing App Store Connect value unchanged.",
@@ -197,6 +199,7 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 			values[field.name+metadataSecretReferenceSuffix] = reference
 		}
 	}
+	var details []string
 	if len(unknown) > 0 {
 		noun := "field"
 		if len(unknown) > 1 {
@@ -207,17 +210,21 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 			names = append(names, known.name)
 		}
 		problems = slices.Insert(problems, 0, fmt.Sprintf("unknown %s %s; %s fields: %s", noun, strings.Join(unknown, ", "), scope.name, strings.Join(names, ", ")))
+		details = append(details, fmt.Sprintf("Remove the %d unsupported %s from %s; supported fields: %s.", len(unknown), noun, parameter, strings.Join(names, ", ")))
+	}
+	if len(invalidFields) > 0 {
+		details = append(details, fmt.Sprintf("Fix the value of %s in %s.", strings.Join(invalidFields, ", "), parameter))
 	}
 	if len(problems) > 0 {
 		hintOverride := ""
 		if len(unknown) == 0 && len(problems) == 1 && secretEnvHint != "" {
 			hintOverride = secretEnvHint
 		}
-		return nil, invalidSchemaWithHint(hintOverride, "%s", strings.Join(problems, "; "))
+		return nil, invalidSchemaWithHint(hintOverride, strings.Join(details, " "), "%s", strings.Join(problems, "; "))
 	}
 	if scope.validate != nil {
 		if err := scope.validate(values, false); err != nil {
-			return nil, invalidSchema("%v", err)
+			return nil, invalidSchemaWithHint("", err.Error()+".", "%v", err)
 		}
 	}
 	return values, nil
@@ -441,6 +448,14 @@ func redactMetadataSetting(field metadataSettingField, value string) string {
 		return metadataRedactedValue
 	}
 	return value
+}
+
+// jsonOffsetPosition returns the 1-based line and column of the byte that
+// ended at offset, the position encoding/json reports for a syntax error.
+func jsonOffsetPosition(data []byte, offset int64) (line, column int) {
+	prefix := data[:min(max(offset-1, 0), int64(len(data)))]
+	line = bytes.Count(prefix, []byte("\n")) + 1
+	return line, len(prefix) - bytes.LastIndexByte(prefix, '\n')
 }
 
 func decodeMetadataSettingFields(data []byte, target *map[string]json.RawMessage) error {

@@ -15,6 +15,9 @@ type settingsSchemaError struct {
 	scope        string
 	parameter    string
 	hintOverride string
+	// detail names what to fix without echoing file contents, for the JSON
+	// error envelope, which omits the error message.
+	detail string
 }
 
 func (e settingsSchemaError) Unwrap() error { return e.error }
@@ -64,6 +67,9 @@ func (e settingsSchemaError) hint() string {
 // SettingsSchemaHint returns recovery guidance for a metadata or review settings file.
 func SettingsSchemaHint(err error) string {
 	if failure, ok := errors.AsType[settingsSchemaError](err); ok {
+		if failure.parameter == "--file" && failure.detail != "" {
+			return failure.detail + " " + failure.hint()
+		}
 		return failure.hint()
 	}
 	return ""
