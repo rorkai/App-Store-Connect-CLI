@@ -291,6 +291,36 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc review submissions-submit --id SUBMISSION_ID --confirm",
 		},
 	},
+	"asc iap pricing": {
+		"view": {
+			"asc iap pricing summary --iap-id IAP_ID",
+			"asc iap pricing schedules view --iap-id IAP_ID",
+			"asc iap pricing price-points list --iap-id IAP_ID",
+		},
+		"list": {
+			"asc iap pricing summary --iap-id IAP_ID",
+			"asc iap pricing schedules view --iap-id IAP_ID",
+			"asc iap pricing price-points list --iap-id IAP_ID",
+		},
+		"get": {
+			"asc iap pricing summary --iap-id IAP_ID",
+			"asc iap pricing schedules view --iap-id IAP_ID",
+			"asc iap pricing price-points list --iap-id IAP_ID",
+		},
+		"show": {
+			"asc iap pricing summary --iap-id IAP_ID",
+			"asc iap pricing schedules view --iap-id IAP_ID",
+			"asc iap pricing price-points list --iap-id IAP_ID",
+		},
+		"set": {
+			"asc iap pricing schedules create --iap-id IAP_ID --base-territory TERRITORY --price PRICE",
+			"asc iap pricing price-points list --iap-id IAP_ID",
+		},
+		"update": {
+			"asc iap pricing schedules create --iap-id IAP_ID --base-territory TERRITORY --price PRICE",
+			"asc iap pricing price-points list --iap-id IAP_ID",
+		},
+	},
 	"asc iap pricing availability": {
 		"territories": {
 			"asc iap pricing availability view --iap-id IAP_ID",
