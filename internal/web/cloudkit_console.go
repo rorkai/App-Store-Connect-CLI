@@ -67,6 +67,8 @@ func (cloudKitConsoleJar) SetCookies(*url.URL, []*http.Cookie) {}
 // the Console loads first: unlike /users/current, Apple checks the sign-in
 // for it.
 func ProbeCloudKitConsoleSession(ctx context.Context, client *http.Client) error {
+	ctx, cancel := requestContext(ctx)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, cloudKitConsoleAPIBase+"/users/current/setup", nil)
 	if err != nil {
 		return err

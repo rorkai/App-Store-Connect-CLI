@@ -892,6 +892,8 @@ func getAuthServiceKey(ctx context.Context, client *http.Client) (string, error)
 	} else if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
+	ctx, cancel := requestContext(ctx)
+	defer cancel()
 
 	req, err := http.NewRequestWithContext(ctx, "GET", "https://appstoreconnect.apple.com/olympus/v1/app/config?hostname=itunesconnect.apple.com", nil)
 	if err != nil {
@@ -939,6 +941,8 @@ func getAuthServiceKey(ctx context.Context, client *http.Client) (string, error)
 }
 
 func getAuthServiceKeyFromSignout(ctx context.Context, client *http.Client) (string, error) {
+	ctx, cancel := requestContext(ctx)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, appStoreBaseURL+"/logout", nil)
 	if err != nil {
 		return "", err
@@ -1248,6 +1252,8 @@ func numToHex(number *big.Int) string {
 }
 
 func getHashcash(ctx context.Context, client *http.Client, serviceKey string) (string, error) {
+	ctx, cancel := requestContext(ctx)
+	defer cancel()
 	endpoint := authServiceURL + "/signin?widgetKey=" + url.QueryEscape(serviceKey)
 	req, err := http.NewRequestWithContext(ctx, "GET", endpoint, nil)
 	if err != nil {
@@ -1341,6 +1347,8 @@ func isAppleTrustCookieName(name string) bool {
 }
 
 func signinInit(ctx context.Context, client *http.Client, username, aBase64, serviceKey string) (*signinInitResponse, error) {
+	ctx, cancel := requestContext(ctx)
+	defer cancel()
 	reqBody := map[string]any{
 		"accountName": username,
 		"protocols":   []string{"s2k", "s2k_fo"},
@@ -1382,6 +1390,8 @@ func signinInit(ctx context.Context, client *http.Client, username, aBase64, ser
 }
 
 func signinComplete(ctx context.Context, client *http.Client, username, m1, m2 string, challenge json.RawMessage, serviceKey, hashcash string) error {
+	ctx, cancel := requestContext(ctx)
+	defer cancel()
 	reqBody := struct {
 		AccountName string          `json:"accountName"`
 		RememberMe  bool            `json:"rememberMe"`
@@ -1451,6 +1461,8 @@ func getSessionInfo(ctx context.Context, client *http.Client) (*sessionInfo, err
 }
 
 func getSessionInfoAt(ctx context.Context, client *http.Client, endpoint string) (*sessionInfo, error) {
+	ctx, cancel := requestContext(ctx)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", endpoint, nil)
 	if err != nil {
 		return nil, err
@@ -1622,7 +1634,9 @@ func SelectProvider(ctx context.Context, session *AuthSession, selection Provide
 	if err != nil {
 		return fmt.Errorf("failed to build provider selection payload: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, olympusSessionURL, bytes.NewReader(payload))
+	requestCtx, cancel := requestContext(ctx)
+	defer cancel()
+	req, err := http.NewRequestWithContext(requestCtx, http.MethodPost, olympusSessionURL, bytes.NewReader(payload))
 	if err != nil {
 		return err
 	}
@@ -1680,6 +1694,8 @@ func appleSessionHeaders(session *AuthSession) http.Header {
 }
 
 func getAuthOptions(ctx context.Context, session *AuthSession) (*authOptionsResponse, error) {
+	ctx, cancel := requestContext(ctx)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", authServiceURL, nil)
 	if err != nil {
 		return nil, err
@@ -1854,7 +1870,9 @@ func submitPhoneCode(ctx context.Context, session *AuthSession, code string, pho
 }
 
 func finalizeTwoFactor(ctx context.Context, session *AuthSession) error {
-	req, err := http.NewRequestWithContext(ctx, "GET", authServiceURL+"/2sv/trust", nil)
+	requestCtx, cancel := requestContext(ctx)
+	defer cancel()
+	req, err := http.NewRequestWithContext(requestCtx, "GET", authServiceURL+"/2sv/trust", nil)
 	if err != nil {
 		return err
 	}
@@ -2107,9 +2125,8 @@ func (c *Client) doRequestBase(ctx context.Context, baseURL, method, path string
 }
 
 func (c *Client) doRequestBaseWithHTTPClient(client *http.Client, ctx context.Context, baseURL, method, path string, body any, headers http.Header) ([]byte, error) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
+	ctx, cancel := requestContext(ctx)
+	defer cancel()
 	send, err := c.prepareRequest(client, ctx, baseURL, method, path, body, headers)
 	if err != nil {
 		return nil, err
@@ -2118,9 +2135,23 @@ func (c *Client) doRequestBaseWithHTTPClient(client *http.Client, ctx context.Co
 	return asc.RetryIdempotent(ctx, method, send)
 }
 
+// requestContext bounds one web request, retries included, by the request
+// timeout unless ctx already has a deadline.
+func requestContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if _, ok := ctx.Deadline(); ok {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, asc.ResolveTimeout())
+}
+
 // doRequestBaseOnce sends a request exactly once for a caller that runs its
 // own retry loop, so two retry loops never stack.
 func (c *Client) doRequestBaseOnce(ctx context.Context, baseURL, method, path string, body any, headers http.Header) ([]byte, error) {
+	ctx, cancel := requestContext(ctx)
+	defer cancel()
 	send, err := c.prepareRequest(c.httpClient, ctx, baseURL, method, path, body, headers)
 	if err != nil {
 		return nil, err
