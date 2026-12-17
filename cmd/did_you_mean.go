@@ -102,6 +102,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"sales":                       {"asc analytics sales --vendor VENDOR_NUMBER --type SALES --subtype SUMMARY --frequency DAILY"},
 		"territories":                 {"asc pricing territories list"},
 		"testers":                     {"asc testflight testers list --app APP_ID"},
+		"whoami":                      {"asc auth status", "asc auth doctor"},
 	},
 	"asc ads": {
 		"keywords": {
@@ -643,6 +644,37 @@ func buildUUIDOperandCommand(commandName, token string) (string, bool) {
 	return "asc builds info --build-id", true
 }
 
+// camelCaseBoundary matches the lower-to-upper boundary of a camelCase word,
+// such as the `aG` in `betaGroups`.
+var camelCaseBoundary = &lazyregexp.Regexp{Expr: `([a-z0-9])([A-Z])`}
+
+// kebabToken spells a guessed token the way asc names commands: lowercase, with
+// Apple's camelCase resource names (`inAppPurchases`) split into words.
+func kebabToken(token string) string {
+	return strings.ToLower(camelCaseBoundary.ReplaceAllString(strings.TrimSpace(token), "$1-$2"))
+}
+
+// curatedChildSynonyms looks a guess up in unknownChildSynonyms in its kebab
+// spelling, then as a plural (`tester`, `territory`), since the table keys
+// carry one spelling of each resource. A verb is never pluralized: `set` is
+// not `sets`.
+func curatedChildSynonyms(commandName, token string) ([]string, bool) {
+	kebab := kebabToken(token)
+	keys := []string{kebab}
+	if !isGenericChildVerb(kebab) {
+		keys = append(keys, kebab+"s")
+		if stem, ok := strings.CutSuffix(kebab, "y"); ok {
+			keys = append(keys, stem+"ies")
+		}
+	}
+	for _, key := range keys {
+		if invocations, ok := unknownChildSynonyms[commandName][key]; ok {
+			return invocations, true
+		}
+	}
+	return nil, false
+}
+
 // unknownChildSuggestions returns the strongest non-empty suggestion tier for
 // an unknown subcommand of command (rendered as commandName): curated synonyms
 // for the exact token, then generic verb aliases the group can satisfy, then
@@ -669,12 +701,16 @@ func unknownChildSuggestions(command *ffcli.Command, commandName, token string) 
 	}
 
 	normalized := strings.ToLower(strings.TrimSpace(token))
-	curated, isCurated := unknownChildSynonyms[commandName][normalized]
-	if isCurated {
+	if curated, ok := curatedChildSynonyms(commandName, token); ok {
 		for _, invocation := range curated {
 			add(invocation)
 		}
 		return suggestions
+	}
+	if kebab := kebabToken(token); kebab != normalized {
+		if target, ok := commandPathAliases[commandName][kebab]; ok {
+			return []string{"asc " + strings.Join(target, " ") + " --help"}
+		}
 	}
 
 	visible := visibleSubcommandNames(command)
