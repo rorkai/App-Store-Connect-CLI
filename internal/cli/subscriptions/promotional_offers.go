@@ -165,7 +165,7 @@ Examples:
 				asc.WithSubscriptionPromotionalOfferInclude(includeRelationshipForFields(selectedSubscriptionFields, "subscription")),
 			)
 			if err != nil {
-				return fmt.Errorf("subscriptions promotional-offers view: failed to fetch: %w", err)
+				return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions promotional-offers view: failed to fetch: %w", err), "--id", "List the subscription's promotional offers with asc subscriptions offers promotional list --subscription-id SUB_ID --paginate --output json and use a data[].id.")
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)

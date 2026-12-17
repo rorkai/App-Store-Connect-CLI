@@ -10,6 +10,7 @@ import (
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/itunes"
 )
@@ -36,7 +37,7 @@ const (
 // commands use, sending through d's transport.
 func newKeywordsItunesClient(d *shared.Deps) *itunes.Client {
 	client := itunes.NewClient()
-	client.HTTPClient = &http.Client{Transport: d.HTTPTransport()}
+	client.HTTPClient = &http.Client{Transport: d.HTTPTransport(), Timeout: asc.ResolveTimeout()}
 	return client
 }
 

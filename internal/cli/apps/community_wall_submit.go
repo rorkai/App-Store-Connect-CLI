@@ -37,6 +37,9 @@ const (
 	communityWallGitHubMaxBodyBytes   = 8192
 	defaultCommunityWallSubmitOutput  = "json"
 	defaultCommunityWallSubmitMessage = "Create the fork, branch, commit, and pull request"
+	// GitHub creates a fork asynchronously. Checking once a second, the wait
+	// gives up after about two minutes.
+	communityWallForkWaitChecks = 120
 )
 
 var (
@@ -932,7 +935,7 @@ func (client communityWallGitHubClientAPI) createFork(ctx context.Context, owner
 }
 
 func (client communityWallGitHubClientAPI) waitForRepo(ctx context.Context, owner, repo string) error {
-	for {
+	for checks := 1; ; checks++ {
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("timed out waiting for fork %s/%s: %w", owner, repo, err)
 		}
@@ -946,6 +949,9 @@ func (client communityWallGitHubClientAPI) waitForRepo(ctx context.Context, owne
 		}
 		if repoInfo != nil {
 			return nil
+		}
+		if checks >= communityWallForkWaitChecks {
+			return fmt.Errorf("timed out waiting for fork %s/%s: GitHub had not created it after %d checks", owner, repo, checks)
 		}
 
 		select {

@@ -44,6 +44,7 @@ Examples:
 		IDUsage:            "Subscription grace period ID",
 		IDType:             "subscriptionGracePeriods",
 		RequiredDiagnostic: true,
+		NotFoundHint:       "Find the app's grace period ID with asc apps subscription-grace-period view --app APP_ID --output json and use its data.id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetSubscriptionGracePeriod(ctx, id)
 		},

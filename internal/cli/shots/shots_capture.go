@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/screenshots"
 )
@@ -79,7 +80,7 @@ macOS: app must be running. Captures the frontmost visible window by bundle ID.
 				OutputDir: absOut, WaitForLabel: strings.TrimSpace(*waitLabel),
 			}
 
-			timeoutCtx, cancel := d.Timeout(ctx)
+			timeoutCtx, cancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
 			defer cancel()
 
 			result, err := screenshots.Capture(timeoutCtx, req)

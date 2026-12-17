@@ -163,8 +163,21 @@ var subscriptionDescriptionConstraints = shared.CommandConstraints{Rules: []shar
 }}}
 
 func validateSubscriptionDescriptionLength(d *shared.Deps, description string) error {
-	if utf8.RuneCountInString(strings.TrimSpace(description)) > subscriptionDescriptionMaxLength {
+	if subscriptionDescriptionTooLong(description) {
 		return shared.WithMaxLengthDiagnostic(d.UsageErrorf("--description must be at most %d characters", subscriptionDescriptionMaxLength), "--description", subscriptionDescriptionMaxLength)
+	}
+	return nil
+}
+
+// subscriptionDescriptionTooLong is the one subscription description limit
+// every writer checks: setup, localization create/update, and import.
+func subscriptionDescriptionTooLong(description string) bool {
+	return utf8.RuneCountInString(strings.TrimSpace(description)) > subscriptionDescriptionMaxLength
+}
+
+func validateSubscriptionDescriptionImportValues(values map[string]string) error {
+	if subscriptionDescriptionTooLong(values["description"]) {
+		return fmt.Errorf("field \"description\" must be at most %d characters", subscriptionDescriptionMaxLength)
 	}
 	return nil
 }

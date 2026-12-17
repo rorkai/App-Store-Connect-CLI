@@ -270,7 +270,7 @@ Examples:
 
 			resp, err := client.GetRetentionOffer(requestCtx, offerID, opts...)
 			if err != nil {
-				return fmt.Errorf("%s: failed to fetch: %w", command, err)
+				return shared.WithNotFoundRecovery(fmt.Errorf("%s: failed to fetch: %w", command, err), "--id", "List the subscription's retention offers with asc subscriptions offers retention list --subscription-id SUB_ID --paginate --output json and use a data[].id.")
 			}
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},

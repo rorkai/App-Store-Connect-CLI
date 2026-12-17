@@ -212,7 +212,7 @@ Examples:
 				asc.WithSubscriptionOfferCodeInclude(includeRelationshipForFields(selectedSubscriptionFields, "subscription")),
 			)
 			if err != nil {
-				return fmt.Errorf("subscriptions offer-codes view: failed to fetch: %w", err)
+				return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions offer-codes view: failed to fetch: %w", err), "--offer-code-id", "List the subscription's offer codes with asc subscriptions offers offer-codes list --subscription-id SUB_ID --paginate --output json and use a data[].id.")
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -465,6 +465,7 @@ Examples:
 		IDUsage:            "One-time use code batch ID",
 		IDType:             "subscriptionOfferCodeOneTimeUseCodes",
 		RequiredDiagnostic: true,
+		NotFoundHint:       "List the offer code's batches with asc subscriptions offers offer-codes one-time-codes list --offer-code-id OFFER_CODE_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetSubscriptionOfferCodeOneTimeUseCode(ctx, id)
 		},

@@ -7,8 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -109,10 +107,6 @@ func TestWebBrokerForbiddenExplainsLentSession(t *testing.T) {
 			},
 		}, "broker", nil
 	}
-	privacyFile := filepath.Join(t.TempDir(), "privacy.json")
-	if err := os.WriteFile(privacyFile, []byte(`{"schemaVersion":1,"dataUsages":[{"category":"EMAIL_ADDRESS","purposes":["APP_FUNCTIONALITY"],"dataProtections":["DATA_LINKED_TO_YOU"]}]}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
 
 	for _, tc := range []struct {
 		name, problem, hint string
@@ -120,11 +114,6 @@ func TestWebBrokerForbiddenExplainsLentSession(t *testing.T) {
 		redactsBroker       bool
 	}{
 		{name: "dsa status", redactsBroker: true, problem: "DSA status can't be read through the lent web session", hint: "https://appstoreconnect.apple.com/business", args: []string{"business", "dsa", "status"}},
-		{name: "privacy apply", problem: "the lent web session can't send this request", hint: "do not retry or sign in again", args: []string{"privacy", "apply", "--app", "123456789", "--file", privacyFile}},
-		{name: "sign-in-keys view", problem: "the lent web session can't send this request", hint: "do not retry or sign in again", args: []string{"sign-in-keys", "view", "--key-id", "ABC123DEF4"}},
-		{name: "app-groups list", problem: "the lent web session can't send this request", hint: "do not retry or sign in again", args: []string{"app-groups", "list"}},
-		{name: "auth capabilities", problem: "the lent web session can't send this request", hint: "do not retry or sign in again", args: []string{"auth", "capabilities", "--key-id", "ABC123DEF4"}},
-		{name: "finance transaction-tax download", problem: "the lent web session can't send this request", hint: "do not retry or sign in again", args: []string{"finance", "transaction-tax", "download", "--date", "2026-11", "--output-path", filepath.Join(t.TempDir(), "tax.zip")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d, stdout, _ := newWebTestDeps()

@@ -77,7 +77,7 @@ Examples:
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 				return d.UsageError(err.Error())
 			}
-			readCtx, cancel := d.Timeout(ctx)
+			readCtx, cancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
 			defer cancel()
 			summary, err := loadXCResultSummary(readCtx, bundlePath)
 			if err != nil {

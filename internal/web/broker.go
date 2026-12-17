@@ -93,6 +93,12 @@ func (e *BrokerError) Error() string {
 	return fmt.Sprintf("web session broker refused the request (%s): %s", code, e.Message)
 }
 
+// BrokerRefusedRequest reports a 403: the broker does not lend this request,
+// so neither a retry nor a new sign-in changes its answer.
+func (e *BrokerError) BrokerRefusedRequest() bool {
+	return e.Status == http.StatusForbidden
+}
+
 // HTTPStatusCode returns the broker's status.
 func (e *BrokerError) HTTPStatusCode() int {
 	return e.Status
