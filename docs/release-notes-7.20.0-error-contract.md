@@ -100,3 +100,12 @@ otherwise.
   keeps the file pending in the resume receipt, so `--resume` can upload it.
   It never deletes after a commit attempt. See
   [release-notes-media-upload-state-error-types.md](release-notes-media-upload-state-error-types.md).
+- `asc auth logout --all` now exits non-zero with the keychain approval hint
+  when the current or legacy keychain is locked or refuses access, after it has
+  already removed the config credentials. 7.19.2 reported success and left the
+  keychain entries in place.
+- In `asc submit status`, `asc submit cancel --version-id`, `asc validate`,
+  `asc validate subscriptions`, and `asc pricing availability view`, an error
+  from page 2 onward of a paged read now starts its message with `page N:`,
+  such as `page 2: ...`, like other paged reads. The exit code and the JSON
+  error type are unchanged.
