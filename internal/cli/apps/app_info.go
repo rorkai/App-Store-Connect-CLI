@@ -76,7 +76,7 @@ func newAppsInfoViewCommand(d *shared.Deps) *ffcli.Command {
 		"secondarySubcategoryOne": "appCategories",
 		"secondarySubcategoryTwo": "appCategories",
 	})
-	fields := fs.String("fields", "", "Sparse app info fields: "+strings.Join(shared.AppInfoSparseFields, ", ")+" (deprecated; removed from API 4.5; prefer asc age-rating view)")
+	fields := fs.String("fields", "", "Sparse app info fields: "+strings.Join(shared.AppInfoSparseFields, ", ")+" (kidsAgeBand is deprecated; removed from API 4.5; prefer asc age-rating view)")
 	ageRatingFields := fs.String("age-rating-fields", "", "Sparse fields for included age rating declaration: "+strings.Join(shared.AgeRatingDeclarationSparseFields, ", "))
 	output := d.BindOutputFlags(fs)
 

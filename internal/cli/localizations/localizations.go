@@ -61,7 +61,7 @@ func newLocalizationsListCommand(d *shared.Deps) *ffcli.Command {
 	var platform localizationPlatformFlag
 	fs.Var(&platform, "platform", "Platform used to pick the version when --version is omitted or is a version string with --app: IOS, MAC_OS, TV_OS, or VISION_OS")
 	locType := fs.String("type", shared.LocalizationTypeVersion, "Localization type: version (default) or app-info")
-	appInfoFields := fs.String("app-info-fields", "", "Sparse app info fields for app-info localizations: "+strings.Join(shared.AppInfoSparseFields, ", ")+" (deprecated; removed from API 4.5; prefer age-rating data)")
+	appInfoFields := fs.String("app-info-fields", "", "Sparse app info fields for app-info localizations: "+strings.Join(shared.AppInfoSparseFields, ", ")+" (kidsAgeBand is deprecated; removed from API 4.5; prefer age-rating data)")
 	include := shared.BindLocalizationIncludeFlags(fs, "Include related resources for version localizations", versionLocalizationIncludeList())
 	includedFields := shared.BindIncludedFieldFlags(fs, map[string]string{"appStoreVersion": "appStoreVersions", "appScreenshotSets": "appScreenshotSets", "appPreviewSets": "appPreviewSets"})
 	locale := fs.String("locale", "", "Filter by locale(s), comma-separated")
