@@ -1291,6 +1291,8 @@ func validateSuggestionQuery(spec appleads.EndpointSpec, body json.RawMessage) e
 	return nil
 }
 
+var reportNow = time.Now
+
 func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 	var payload struct {
 		Filters   []querySelectorFilter `json:"filters"`
@@ -1405,7 +1407,7 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 	}
 	start, startErr := time.Parse("2006-01-02", strings.TrimSpace(payload.TimeRange.Start))
 	end, endErr := time.Parse("2006-01-02", strings.TrimSpace(payload.TimeRange.End))
-	if startErr == nil && granularity == "HOURLY" && start.Before(time.Now().UTC().AddDate(0, 0, -366)) {
+	if startErr == nil && granularity == "HOURLY" && start.Before(reportNow().UTC().AddDate(0, 0, -366)) {
 		return fmt.Errorf("HOURLY granularity requires timeRange.start within the last 365 days")
 	}
 	if startErr != nil || endErr != nil {
