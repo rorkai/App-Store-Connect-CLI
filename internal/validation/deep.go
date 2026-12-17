@@ -213,7 +213,16 @@ func publicAPIResolutionCommand(report Report, check CheckResult) fixCommand {
 				fmt.Sprintf("asc pricing schedule create --app %q --free --base-territory %q", appID, "BASE_TERRITORY"),
 			)
 		}
-	case "screenshots.required.any":
+	case "metadata.required.localizations", "metadata.required.primary_locale":
+		versionID := strings.TrimSpace(report.VersionID)
+		if versionID == "" || (check.ID == "metadata.required.primary_locale" && check.ResourceType != "appStoreVersionLocalization") {
+			return fixCommand{}
+		}
+		if locale := strings.TrimSpace(check.Locale); locale != "" {
+			return knownFix(fmt.Sprintf("asc localizations create --version %q --locale %q", versionID, locale))
+		}
+		return userFix(fmt.Sprintf("asc localizations create --version %q --locale %q", versionID, "LOCALE"))
+	case "screenshots.required.any", "screenshots.required.localization_missing_sets":
 		appID, versionID := strings.TrimSpace(report.AppID), strings.TrimSpace(report.VersionID)
 		if appID != "" && versionID != "" {
 			// The screenshot files and their display type are the developer's:
@@ -255,6 +264,22 @@ func publicAPIResolutionCommand(report Report, check CheckResult) fixCommand {
 		if flag, example := reviewDetailsResolutionField(field); flag != "" {
 			return userFix(fmt.Sprintf("asc review details-update --id %q --%s %q", resourceID, flag, example))
 		}
+	case "betaAppReviewDetail":
+		if flag, example := reviewDetailsResolutionField(field); flag != "" {
+			return userFix(fmt.Sprintf("asc testflight review edit --id %q --%s %q", resourceID, flag, example))
+		}
+	case "build":
+		if check.ID == "testflight.whats_new.missing" {
+			locale := strings.TrimSpace(check.Locale)
+			if locale == "" {
+				locale = "LOCALE"
+			}
+			action := "create"
+			if check.whatsNewLocalizationExists {
+				action = "update"
+			}
+			return userFix(fmt.Sprintf("asc builds test-notes %s --build-id %q --locale %q --whats-new %q", action, resourceID, locale, "WHAT_TO_TEST"))
+		}
 	}
 	return fixCommand{}
 }
@@ -279,6 +304,8 @@ func localizationResolutionField(field string) (string, string) {
 		return "privacy-policy-url", "PRIVACY_POLICY_URL"
 	case "privacyChoicesUrl":
 		return "privacy-choices-url", "PRIVACY_CHOICES_URL"
+	case "privacyPolicyText":
+		return "privacy-policy-text", "PRIVACY_POLICY_TEXT"
 	default:
 		return "", ""
 	}

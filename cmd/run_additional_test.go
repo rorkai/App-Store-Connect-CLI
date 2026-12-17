@@ -948,8 +948,16 @@ func TestRun_MetadataValidateFindingsEmitExpectedNegative(t *testing.T) {
 		gotContext = eventContext
 	}
 
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "app-info"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "app-info", "en-US.json"), []byte(`{"name":"`+strings.Repeat("n", 31)+`"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
 	stdout, stderr := captureCommandOutput(t, func() {
-		if code := Run([]string{"metadata", "validate", "--dir", t.TempDir()}, "1.0.0"); code != ExitError {
+		if code := Run([]string{"metadata", "validate", "--dir", dir}, "1.0.0"); code != ExitError {
 			t.Fatalf("Run() exit code = %d, want %d", code, ExitError)
 		}
 	})

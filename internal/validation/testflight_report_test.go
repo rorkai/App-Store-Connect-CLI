@@ -57,9 +57,16 @@ func TestValidateTestFlight_MissingWhatsNew(t *testing.T) {
 		},
 	}, false)
 
-	if !hasCheckID(report.Checks, "testflight.whats_new.missing") {
-		t.Fatalf("expected testflight.whats_new.missing check, got %v", report.Checks)
+	want := `asc builds test-notes update --build-id "build-1" --locale "en-US" --whats-new "WHAT_TO_TEST"`
+	for _, check := range report.Checks {
+		if check.ID == "testflight.whats_new.missing" {
+			if check.Resolution == nil || len(check.Resolution.Commands) != 1 || check.Resolution.Commands[0] != want || !check.Resolution.NeedsUserInput {
+				t.Fatalf("resolution = %+v, want %s", check.Resolution, want)
+			}
+			return
+		}
 	}
+	t.Fatalf("expected testflight.whats_new.missing check, got %v", report.Checks)
 }
 
 func TestValidateTestFlight_Pass(t *testing.T) {

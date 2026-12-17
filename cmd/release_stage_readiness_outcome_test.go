@@ -92,7 +92,7 @@ func TestRunReleaseStageReadinessBlockersAreExpectedNegative(t *testing.T) {
 	}
 	if !strings.HasPrefix(stderr, "Error: release stage: validate_readiness: ") ||
 		strings.Count(stderr, "\n  - ") != 5 ||
-		!strings.Contains(stderr, "\n  - no version localizations found: Add at least one App Store version localization\n") ||
+		!strings.Contains(stderr, "\n  - no version localizations found: Add at least one App Store version localization: asc localizations create --version \"ver-1\" --locale \"LOCALE\"") ||
 		!strings.HasSuffix(stderr, "more\nRun: asc validate --app \"app-1\" --version \"1.0.0\" --platform \"IOS\"\n") {
 		t.Fatalf("stderr = %q, want readiness summary with blockers and the validate command", stderr)
 	}
