@@ -209,6 +209,24 @@ func TestUnknownFlagSuggestionRankingTiers(t *testing.T) {
 			want:     []string{"id"},
 		},
 		{
+			name: "language is the locale filter",
+			flags: func(fs *flag.FlagSet) {
+				fs.String("locale", "", "Filter by locale(s), comma-separated")
+				fs.String("limit", "", "Maximum results per page")
+			},
+			unknown: "--language",
+			want:    []string{"locale"},
+		},
+		{
+			name: "all fetches every page",
+			flags: func(fs *flag.FlagSet) {
+				fs.Bool("paginate", false, "Automatically fetch all pages")
+				fs.String("app", "", "App Store Connect app ID")
+			},
+			unknown: "--all",
+			want:    []string{"paginate"},
+		},
+		{
 			name: "typo resolves to the nearest name",
 			flags: func(fs *flag.FlagSet) {
 				fs.String("app", "", "App Store Connect app ID")
