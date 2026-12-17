@@ -105,7 +105,7 @@ func libraryImageDeadlineError(uploadCtx context.Context, result asc.AssetLibrar
 	if !errors.Is(uploadCtx.Err(), context.DeadlineExceeded) {
 		return err
 	}
-	err = shared.MarkUploadDeadline(err)
+	err = asc.MarkUploadDeadline(err)
 	if !result.Uploaded || result.ImageID == "" {
 		return err
 	}

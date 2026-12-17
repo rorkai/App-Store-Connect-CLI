@@ -243,7 +243,7 @@ sendLoop:
 		return nil
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return MarkUploadDeadline(err)
 	}
 	return fmt.Errorf("upload operations incomplete: completed %d of %d", completedCount, len(operations))
 }
@@ -329,7 +329,7 @@ func executeUploadOperation(ctx context.Context, file *os.File, task uploadTask,
 		return struct{}{}, nil
 	}, uploadOpts.RetryOpts)
 	if err != nil {
-		return fmt.Errorf("upload operation %d: %w", task.index, err)
+		return MarkUploadDeadline(fmt.Errorf("upload operation %d: %w", task.index, err))
 	}
 	return nil
 }

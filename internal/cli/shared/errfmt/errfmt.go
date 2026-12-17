@@ -281,14 +281,14 @@ func IsNetworkFailure(err error) bool {
 }
 
 // TimeoutHint names the setting that bounds the deadline err exceeded, or
-// returns "" when err already names its --timeout flag.
+// returns "" when err is nil or already names its --timeout flag.
 func TimeoutHint(err error) string {
 	switch {
-	case strings.Contains(err.Error(), "--timeout"):
+	case err == nil, errors.Is(err, shared.ErrTimeoutFlagDeadline):
 		return ""
-	case errors.Is(err, shared.ErrUploadDeadline) || isUploadTimeoutError(err):
+	case errors.Is(err, asc.ErrUploadDeadline):
 		return uploadTimeoutHint
-	case strings.Contains(err.Error(), "failed to write report"):
+	case errors.Is(err, shared.ErrDownloadDeadline):
 		return downloadTimeoutHint
 	default:
 		return requestTimeoutHint
@@ -335,14 +335,6 @@ func appNotFoundBundleID(apiErr *asc.APIError) string {
 		return ""
 	}
 	return id
-}
-
-func isUploadTimeoutError(err error) bool {
-	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "upload failed") ||
-		strings.Contains(msg, "upload operation") ||
-		strings.Contains(msg, "multipart upload") ||
-		strings.Contains(msg, "s3 upload")
 }
 
 // containsPrivacyError checks whether the error references app data usage /
@@ -605,7 +597,7 @@ func JSONRecoveryHint(path string, err error) string {
 		return keychainReadFailedHint
 	case errors.Is(err, shared.ErrMissingAuth):
 		return missingAuthHint
-	case errors.Is(err, shared.ErrUploadDeadline):
+	case errors.Is(err, asc.ErrUploadDeadline):
 		return uploadTimeoutHint + " Continue only after verifying the outcome of any write."
 	}
 
