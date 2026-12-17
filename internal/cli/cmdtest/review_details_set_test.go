@@ -143,9 +143,10 @@ func TestReviewDetailsMissingFile(t *testing.T) {
 							Error struct {
 								Type     string `json:"type"`
 								ExitCode int    `json:"exit_code"`
+								Hint     string `json:"hint"`
 							} `json:"error"`
 						}
-						if err := json.Unmarshal([]byte(stderr), &result); err != nil || result.Error.Type != "file_not_found" || result.Error.ExitCode != 2 {
+						if err := json.Unmarshal([]byte(stderr), &result); err != nil || result.Error.Type != "file_not_found" || result.Error.ExitCode != 2 || !strings.Contains(result.Error.Hint, `{"contactFirstName":"Dev"`) {
 							t.Fatalf("stderr=%q decode error=%v", stderr, err)
 						}
 					} else if !strings.Contains(stderr, "--file does not exist: "+path) || strings.Contains(stderr, "symlink") {

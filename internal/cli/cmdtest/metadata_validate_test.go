@@ -596,8 +596,11 @@ func TestMetadataValidateReportsErrorForEmptyDirectory(t *testing.T) {
 	if _, ok := errors.AsType[ReportedError](runErr); !ok {
 		t.Fatalf("expected ReportedError, got %v", runErr)
 	}
-	if stderr != "" {
-		t.Fatalf("expected empty stderr, got %q", stderr)
+	if diagnostic, ok := shared.DiagnosticFromError(runErr); !ok || diagnostic.Code != shared.DiagnosticInvalidInput || diagnostic.Parameter != "--dir" {
+		t.Fatalf("diagnostic = %+v, found=%t, want invalid_input on --dir", diagnostic, ok)
+	}
+	if !strings.Contains(stderr, "Hint: ") || !strings.Contains(stderr, "asc metadata pull --app APP_ID --version VERSION --dir ./metadata") {
+		t.Fatalf("expected a hint naming asc metadata pull on stderr, got %q", stderr)
 	}
 	if !strings.Contains(stdout, "no metadata .json files found") {
 		t.Fatalf("expected empty-directory issue in output, got %q", stdout)

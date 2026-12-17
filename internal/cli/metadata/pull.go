@@ -122,7 +122,7 @@ Examples:
 			if platformValue != "" {
 				normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(platformValue)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return metadataInvalidFlagValueError(d, "--platform", err)
 				}
 				platformValue = normalizedPlatform
 			}
@@ -133,7 +133,7 @@ Examples:
 
 			includes, err := parseIncludes(*include)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return metadataInvalidFlagValueError(d, "--include", err)
 			}
 
 			client, err := d.Client()
@@ -499,7 +499,11 @@ func parseIncludes(value string) ([]string, error) {
 	for _, item := range includes {
 		normalized := strings.ToLower(strings.TrimSpace(item))
 		if normalized != includeLocalizations && normalized != "app-clip" && normalized != "previews" && !isMetadataSettingScope(normalized) {
-			return nil, fmt.Errorf("--include supports %s", strings.Join(append([]string{includeLocalizations, "app-clip", "previews"}, metadataSettingScopeNames()...), ", "))
+			supported := strings.Join(append([]string{includeLocalizations, "app-clip", "previews"}, metadataSettingScopeNames()...), ", ")
+			if strings.HasPrefix(normalized, "screenshot") {
+				return nil, fmt.Errorf("--include supports %s; transfer screenshots with asc screenshots upload or asc screenshots download", supported)
+			}
+			return nil, fmt.Errorf("--include supports %s", supported)
 		}
 		unique[normalized] = struct{}{}
 	}

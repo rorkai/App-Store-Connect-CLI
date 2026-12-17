@@ -148,7 +148,10 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 	}
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, shared.WithDiagnostic(d.UsageErrorf("%s %s", missingFilePrefix, path), shared.DiagnosticFileNotFound, parameter)
+			hint := settingsSchemaError{filename: scope.fileName, scope: scope.name, parameter: parameter}.hint()
+			missing := d.UsageErrorf("%s %s", missingFilePrefix, path)
+			writeMetadataHint(d, hint)
+			return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(missing, hint), shared.DiagnosticFileNotFound, parameter)
 		}
 		return nil, shared.ClassifyLocalFileError(fmt.Errorf("failed to read %s: %w", path, err), parameter, shared.DiagnosticInvalidInput)
 	}

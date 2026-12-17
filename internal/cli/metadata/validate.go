@@ -149,13 +149,18 @@ Examples:
 			}
 
 			if result.ErrorCount > 0 {
+				hint, code, parameter := metadataValidateReportJSONHint, shared.DiagnosticStateNotReady, ""
+				if result.FilesScanned == 0 {
+					hint, code, parameter = fmt.Sprintf(metadataRootDirHint, "--dir"), shared.DiagnosticInvalidInput, "--dir"
+					writeMetadataHint(d, hint)
+				}
 				return shared.WithDiagnostic(
 					shared.WithJSONRecoveryHint(
 						shared.NewValidationReportedError(fmt.Errorf("metadata validate: found %d error(s)", result.ErrorCount)),
-						metadataValidateReportJSONHint,
+						hint,
 					),
-					shared.DiagnosticStateNotReady,
-					"",
+					code,
+					parameter,
 				)
 			}
 			return nil

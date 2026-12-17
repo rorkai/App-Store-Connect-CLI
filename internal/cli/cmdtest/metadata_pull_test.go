@@ -32,6 +32,8 @@ func TestMetadataPullValidationErrors(t *testing.T) {
 		wantStderr    string
 		wantParameter string
 		wantConcise   bool
+		// wantInvalid names the flag an invalid_input diagnostic must carry.
+		wantInvalid string
 	}{
 		{
 			name:          "missing app",
@@ -53,9 +55,16 @@ func TestMetadataPullValidationErrors(t *testing.T) {
 			wantErr: `Error: --version takes the version string alone; pass --version "1.0.0" --platform IOS`,
 		},
 		{
-			name:    "invalid include",
-			args:    []string{"metadata", "pull", "--app", "123456789", "--version", "1.2.3", "--dir", "./metadata", "--include", "screenshots"},
-			wantErr: "Error: --include supports localizations, app-clip, previews",
+			name:        "invalid include",
+			args:        []string{"metadata", "pull", "--app", "123456789", "--version", "1.2.3", "--dir", "./metadata", "--include", "screenshots"},
+			wantErr:     "Error: --include supports localizations, app-clip, previews, categories, age-rating, review-information; transfer screenshots with asc screenshots upload or asc screenshots download",
+			wantInvalid: "--include",
+		},
+		{
+			name:        "invalid platform",
+			args:        []string{"metadata", "pull", "--app", "123456789", "--version", "1.2.3", "--dir", "./metadata", "--platform", "iPhone"},
+			wantErr:     "Error: --platform must be one of: IOS, MAC_OS, TV_OS, VISION_OS",
+			wantInvalid: "--platform",
 		},
 		{
 			name:    "dir is a file",
@@ -88,6 +97,11 @@ func TestMetadataPullValidationErrors(t *testing.T) {
 				}
 			} else if !errors.Is(runErr, flag.ErrHelp) {
 				t.Fatalf("expected ErrHelp, got %v", runErr)
+			}
+			if test.wantInvalid != "" {
+				if diagnostic, ok := shared.DiagnosticFromError(runErr); !ok || diagnostic.Code != shared.DiagnosticInvalidInput || diagnostic.Parameter != test.wantInvalid {
+					t.Fatalf("diagnostic = %+v, found=%t, want invalid_input on %s", diagnostic, ok, test.wantInvalid)
+				}
 			}
 			if stdout != "" {
 				t.Fatalf("expected empty stdout, got %q", stdout)
