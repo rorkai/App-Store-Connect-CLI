@@ -1,11 +1,6 @@
 package shared
 
-import (
-	"errors"
-	"net/http"
-
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
-)
+import "errors"
 
 // ErrMissingWebSession reports that an `asc web` command needs a signed-in
 // Apple web session that is not cached and cannot be created without a
@@ -40,8 +35,8 @@ const WebBrokerRefusalHint = "The web session broker does not lend this request,
 // dependency_failed with WebBrokerRefusalHint, unless the command already gave
 // it a more specific next step. It returns any other error unchanged.
 func ExplainWebBrokerRefusal(err error) error {
-	refusal, ok := errors.AsType[*web.BrokerError](err)
-	if !ok || refusal.Status != http.StatusForbidden {
+	var refusal interface{ BrokerRefusedRequest() bool }
+	if !errors.As(err, &refusal) || !refusal.BrokerRefusedRequest() {
 		return err
 	}
 	if _, hinted := errors.AsType[*HintedError](err); hinted {
