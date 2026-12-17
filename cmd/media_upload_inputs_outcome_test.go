@@ -263,14 +263,16 @@ func TestRunScreenshotUploadCapacityRefusalsAreExpected(t *testing.T) {
 	}
 
 	tests := []struct {
-		name     string
-		existing int
-		extra    []string
-		message  string
+		name      string
+		existing  int
+		extra     []string
+		message   string
+		code      shared.DiagnosticCode
+		parameter string
 	}{
-		{name: "full set", existing: 10, message: "already has 10 screenshot(s), so no upload slots remain"},
-		{name: "append exceeds set capacity", existing: 9, message: "uploading 2 more would exceed App Store screenshot set limit 10"},
-		{name: "explicit limit is already met", existing: 9, extra: []string{"--max-screenshots", "9"}, message: "--max-screenshots 9 leaves no upload slots"},
+		{name: "full set", existing: 10, message: "already has 10 screenshot(s), so no upload slots remain", code: shared.DiagnosticResourceConflict},
+		{name: "append exceeds set capacity", existing: 9, message: "uploading 2 more would exceed App Store screenshot set limit 10", code: shared.DiagnosticResourceConflict},
+		{name: "explicit limit is already met", existing: 9, extra: []string{"--max-screenshots", "9"}, message: "--max-screenshots 9 leaves no upload slots", code: shared.DiagnosticInvalidInput, parameter: "--max-screenshots"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -307,7 +309,7 @@ func TestRunScreenshotUploadCapacityRefusalsAreExpected(t *testing.T) {
 			if stdout != "" || !strings.Contains(stderr, test.message) {
 				t.Fatalf("stdout = %q, stderr = %q, want only capacity error %q", stdout, stderr, test.message)
 			}
-			assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, "", "")
+			assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, test.code, test.parameter)
 			if gotContext.FailureStage != telemetry.FailureStageValidation {
 				t.Fatalf("failure stage = %q, want %q", gotContext.FailureStage, telemetry.FailureStageValidation)
 			}
