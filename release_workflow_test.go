@@ -939,9 +939,7 @@ func TestReleaseWorkflowMacOSArchivesOmitAppleDouble(t *testing.T) {
 				t.Fatalf("set macOS archive attribute: %v %s", err, output)
 			}
 			stub := "#!/bin/sh\nprintf '%s\\n' " + strings.Repeat("a", 40) + "\n"
-			if err := os.WriteFile(filepath.Join(dir, "git"), []byte(stub), 0o755); err != nil {
-				t.Fatal(err)
-			}
+			writeExecutableStub(t, filepath.Join(dir, "git"), stub)
 			command := exec.Command("bash", "-e", "-o", "pipefail", "-c", script)
 			command.Dir = dir
 			command.Env = append(environment, "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "VERSION=1.2.3")
@@ -1001,9 +999,7 @@ if [ "$*" != "api --paginate repos/test/repo/actions/runs/123/artifacts?per_page
 fi
 cat "$GH_STUB_JSON"
 `
-			if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(stub), 0o755); err != nil {
-				t.Fatal(err)
-			}
+			writeExecutableStub(t, filepath.Join(dir, "gh"), stub)
 			command := exec.Command("bash", "-e", "-o", "pipefail", "-c", script)
 			command.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "GH_STUB_JSON="+jsonPath, "RUNNER_TEMP="+dir, "GITHUB_OUTPUT="+outputPath, "GITHUB_RUN_ID=123", "GH_REPO=test/repo")
 			output, err := command.CombinedOutput()
@@ -1135,9 +1131,7 @@ case "$*" in
 esac
 `
 			for name, contents := range map[string]string{"gh": stub, "git": "#!/bin/sh\nprintf '%s\\n' " + sha + "\n"} {
-				if err := os.WriteFile(filepath.Join(dir, name), []byte(contents), 0o755); err != nil {
-					t.Fatal(err)
-				}
+				writeExecutableStub(t, filepath.Join(dir, name), contents)
 			}
 			command := exec.Command("bash", "-e", "-o", "pipefail", "-c", script)
 			command.Dir = dir
