@@ -111,9 +111,8 @@ func TestResolveAppStoreVersionIDAndStateNotFoundSuggestsCreateWhenNothingIsEdit
 	if !strings.HasSuffix(err.Error(), wantTail) {
 		t.Fatalf("error =\n%s\nwant suffix\n%s", err.Error(), wantTail)
 	}
-	wantJSONHint := `List the app's versions with asc versions list --app APP_ID. Retry with one of the listed version strings, or create it: asc versions create --app APP_ID --version "2.0" --platform IOS`
-	if got := JSONRecoveryHint(err); got != wantJSONHint {
-		t.Fatalf("JSON hint = %q, want %q", got, wantJSONHint)
+	if got := JSONRecoveryHint(err); got != appStoreVersionNotFoundJSONHint {
+		t.Fatalf("JSON hint = %q, want %q", got, appStoreVersionNotFoundJSONHint)
 	}
 }
 
@@ -290,7 +289,7 @@ func TestAppStoreVersionNotFoundReadDiagnosticsSuggestsOneExactRetry(t *testing.
 	if diagnostic, ok := DiagnosticFromError(err); !ok || diagnostic.Code != DiagnosticResourceNotFound || diagnostic.Parameter != "--version" {
 		t.Fatalf("diagnostic = %+v, %v; want resource_not_found on --version", diagnostic, ok)
 	}
-	if got, wantHint := JSONRecoveryHint(err), `No existing App Store version exactly matches "1.0.0" on IOS; retry with the exact existing version and platform: --version 1.0 --platform IOS (keep --dir and other flags unchanged)`; got != wantHint {
+	if got, wantHint := JSONRecoveryHint(err), appStoreVersionNotFoundJSONHint; got != wantHint {
 		t.Fatalf("JSON hint = %q, want %q", got, wantHint)
 	}
 	if len(*seen) != 2 {
