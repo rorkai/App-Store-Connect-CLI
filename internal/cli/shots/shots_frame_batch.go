@@ -135,7 +135,7 @@ func runFrameBatch(ctx context.Context, opts frameBatchOptions) error {
 		defer root.Close()
 		// Bound only the wait for another run's lock; each input below gets
 		// its own render timeout.
-		lockCtx, cancelLock := d.Timeout(ctx)
+		lockCtx, cancelLock := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
 		defer cancelLock()
 		opts.settings.renderer = screenshots.FrameRendererVersion(lockCtx)
 		err = screenshots.WithFrameResumeLock(lockCtx, root, func() error {
@@ -216,7 +216,7 @@ func frameBatchFile(ctx context.Context, inputRoot, outputRoot rootfs.Root, job 
 		file.Error = err.Error()
 		return file
 	}
-	fileCtx, cancel := settings.deps.Timeout(ctx)
+	fileCtx, cancel := settings.deps.ResolvedTimeout(ctx, asc.DefaultTimeout)
 	defer cancel()
 
 	request := screenshots.FrameRequest{
