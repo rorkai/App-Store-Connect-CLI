@@ -323,7 +323,7 @@ func validatePrivatePublishIntentRequest(d *shared.Deps, request privatePublishI
 		{"intent-path", request.IntentPath},
 	} {
 		if strings.TrimSpace(item.value) == "" {
-			return d.MissingUsageErrorf("--%s is required", item.name)
+			return d.RequiredFlag("--" + item.name)
 		}
 	}
 	if _, err := core.ValidateEndpoint(request.Endpoint); err != nil {

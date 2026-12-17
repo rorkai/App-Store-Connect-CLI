@@ -529,7 +529,7 @@ func leafCommand(d *shared.Deps, name, usage, help string, fs *flag.FlagSet, exe
 
 func requireFlag(d *shared.Deps, name, value string) error {
 	if strings.TrimSpace(value) == "" {
-		return d.MissingUsageError(name + " is required")
+		return d.RequiredFlag(name)
 	}
 	return nil
 }

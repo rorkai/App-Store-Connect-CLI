@@ -327,7 +327,7 @@ Examples:
 				{"price", prices.String()},
 			} {
 				if strings.TrimSpace(required.value) == "" {
-					return d.MissingUsageErrorf("--%s is required", required.name)
+					return d.RequiredFlag("--" + required.name)
 				}
 			}
 			durationValue, ok := subscriptionOfferDurationMap[strings.ToUpper(strings.TrimSpace(*duration))]

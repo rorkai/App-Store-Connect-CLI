@@ -92,7 +92,7 @@ Example:
 			}
 			for _, item := range required {
 				if strings.TrimSpace(item.value) == "" {
-					return d.MissingUsageError(item.name + " is required")
+					return d.RequiredFlag(item.name)
 				}
 			}
 			bundleIDSet := shared.FlagProvided(fs, "bundle-id")
