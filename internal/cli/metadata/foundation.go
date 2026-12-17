@@ -499,7 +499,7 @@ func validateLocale(locale string) (string, error) {
 		if len(candidates) == 1 {
 			return candidates[0], nil
 		}
-		return "", fmt.Errorf("ambiguous locale %q; use one of: %s", resolved, strings.Join(candidates, ", "))
+		return "", newMetadataLocaleError("ambiguous locale %q; use one of: %s", resolved, candidates)
 	}
 
 	root := shared.LocaleRoot(normalizedCode)
@@ -508,25 +508,41 @@ func validateLocale(locale string) (string, error) {
 			if len(candidates) == 1 {
 				return candidates[0], nil
 			}
-			return "", fmt.Errorf("ambiguous locale %q; use one of: %s", resolved, strings.Join(candidates, ", "))
+			return "", newMetadataLocaleError("ambiguous locale %q; use one of: %s", resolved, candidates)
 		}
 		if len(candidates) > 0 {
-			return "", fmt.Errorf("unsupported locale %q; use one of: %s", resolved, strings.Join(candidates, ", "))
+			return "", newMetadataLocaleError("unsupported locale %q; use one of: %s", resolved, candidates)
 		}
 	}
 
 	if len(normalizedCode) > 20 || !localePattern.MatchString(normalizedCode) {
 		if suggestions := shared.SuggestCanonicalLocaleCodes(aliasKey, supportedMetadataLocales(), supportedMetadataLocaleByFold()); len(suggestions) > 0 {
-			return "", fmt.Errorf("invalid locale %q; did you mean: %s", resolved, strings.Join(suggestions, ", "))
+			return "", newMetadataLocaleError("invalid locale %q; did you mean: %s", resolved, suggestions)
 		}
 		return "", fmt.Errorf("invalid locale %q", resolved)
 	}
 
 	if suggestions := shared.SuggestCanonicalLocaleCodes(normalizedCode, supportedMetadataLocales(), supportedMetadataLocaleByFold()); len(suggestions) > 0 {
-		return "", fmt.Errorf("unsupported locale %q; did you mean: %s", resolved, strings.Join(suggestions, ", "))
+		return "", newMetadataLocaleError("unsupported locale %q; did you mean: %s", resolved, suggestions)
 	}
 	return "", fmt.Errorf("unsupported locale %q", resolved)
 }
+
+// metadataLocaleError is a locale rejection that carries the catalog locale
+// codes it suggests, so callers can repeat them without the rejected value.
+type metadataLocaleError struct {
+	message    string
+	candidates []string
+}
+
+func newMetadataLocaleError(format, resolved string, candidates []string) error {
+	return &metadataLocaleError{
+		message:    fmt.Sprintf(format, resolved, strings.Join(candidates, ", ")),
+		candidates: candidates,
+	}
+}
+
+func (e *metadataLocaleError) Error() string { return e.message }
 
 func normalizeMetadataLocaleAliasKey(value string) string {
 	normalized := strings.ToLower(strings.TrimSpace(value))
