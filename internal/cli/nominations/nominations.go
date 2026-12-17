@@ -82,37 +82,37 @@ Examples:
 					return shared.MissingRequiredUsageError("--status")
 				}
 				if err := shared.ValidateSort(*sort, nominationSortList()...); err != nil {
-					return d.UsageErrorf("nominations list: %v", err)
+					return d.UsageErr(fmt.Errorf("nominations list: %w", err))
 				}
 				if *inAppEventsLimit != 0 && (*inAppEventsLimit < 1 || *inAppEventsLimit > 50) {
-					return d.UsageError("nominations list: --in-app-events-limit must be between 1 and 50")
+					return d.InvalidUsageError("nominations list: --in-app-events-limit must be between 1 and 50")
 				}
 				if *relatedAppsLimit != 0 && (*relatedAppsLimit < 1 || *relatedAppsLimit > 50) {
-					return d.UsageError("nominations list: --related-apps-limit must be between 1 and 50")
+					return d.InvalidUsageError("nominations list: --related-apps-limit must be between 1 and 50")
 				}
 				if *supportedTerritoriesLimit != 0 && (*supportedTerritoriesLimit < 1 || *supportedTerritoriesLimit > 200) {
-					return d.UsageError("nominations list: --supported-territories-limit must be between 1 and 200")
+					return d.InvalidUsageError("nominations list: --supported-territories-limit must be between 1 and 200")
 				}
 
 				var err error
 				statusValues, err = normalizeNominationStates(statusInput)
 				if err != nil {
-					return d.UsageErrorf("nominations list: %v", err)
+					return d.UsageErr(fmt.Errorf("nominations list: %w", err))
 				}
 
 				typeValues, err = normalizeNominationTypes(shared.SplitCSVUpper(*nomType))
 				if err != nil {
-					return d.UsageErrorf("nominations list: %v", err)
+					return d.UsageErr(fmt.Errorf("nominations list: %w", err))
 				}
 
 				fieldsValue, err = normalizeNominationFields(*fields)
 				if err != nil {
-					return d.UsageErrorf("nominations list: %v", err)
+					return d.UsageErr(fmt.Errorf("nominations list: %w", err))
 				}
 
 				includeValues, err = normalizeNominationInclude(*include)
 				if err != nil {
-					return d.UsageErrorf("nominations list: %v", err)
+					return d.UsageErr(fmt.Errorf("nominations list: %w", err))
 				}
 				included, err = includedFields.ResolveWith(d, "nominations list", next.String(), includeValues)
 				if err != nil {
@@ -195,9 +195,8 @@ func newNominationsGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc nominations view --id "NOMINATION_ID"
   asc nominations view --id "NOMINATION_ID" --include relatedApps`,
-		IDUsage:            "Nomination ID (required)",
-		IDType:             "nominations",
-		RequiredDiagnostic: true,
+		IDUsage: "Nomination ID (required)",
+		IDType:  "nominations",
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(nominationFieldsList(), ", "))
 			include := fs.String("include", "", "Include related resources: "+strings.Join(nominationIncludeList(), ", "))
@@ -207,19 +206,19 @@ Examples:
 			supportedTerritoriesLimit = fs.Int("supported-territories-limit", 0, "Maximum included supported territories (1-200)")
 			return func() (err error) {
 				if *inAppEventsLimit != 0 && (*inAppEventsLimit < 1 || *inAppEventsLimit > 50) {
-					return d.UsageError("nominations view: --in-app-events-limit must be between 1 and 50")
+					return d.InvalidUsageError("nominations view: --in-app-events-limit must be between 1 and 50")
 				}
 				if *relatedAppsLimit != 0 && (*relatedAppsLimit < 1 || *relatedAppsLimit > 50) {
-					return d.UsageError("nominations view: --related-apps-limit must be between 1 and 50")
+					return d.InvalidUsageError("nominations view: --related-apps-limit must be between 1 and 50")
 				}
 				if *supportedTerritoriesLimit != 0 && (*supportedTerritoriesLimit < 1 || *supportedTerritoriesLimit > 200) {
-					return d.UsageError("nominations view: --supported-territories-limit must be between 1 and 200")
+					return d.InvalidUsageError("nominations view: --supported-territories-limit must be between 1 and 200")
 				}
 				if fieldsValue, err = normalizeNominationFields(*fields); err != nil {
-					return d.UsageErrorf("nominations view: %v", err)
+					return d.UsageErr(fmt.Errorf("nominations view: %w", err))
 				}
 				if includeValues, err = normalizeNominationInclude(*include); err != nil {
-					return d.UsageErrorf("nominations view: %v", err)
+					return d.UsageErr(fmt.Errorf("nominations view: %w", err))
 				}
 				if included, err = includedFields.ResolveWith(d, "nominations view", "", includeValues); err != nil {
 					return err
@@ -265,7 +264,7 @@ const nominationNameMaxLength = 60
 
 func validateNominationName(d *shared.Deps, name string) error {
 	if length := utf8.RuneCountInString(name); length > nominationNameMaxLength {
-		err := d.UsageErrorf("--name must be at most %d characters (got %d)", nominationNameMaxLength, length)
+		err := d.InvalidUsageErrorf("--name must be at most %d characters (got %d)", nominationNameMaxLength, length)
 		return shared.WithMaxLengthDiagnostic(err, "--name", nominationNameMaxLength)
 	}
 	return nil
@@ -340,13 +339,13 @@ Examples:
 			normalizedType, err := normalizeNominationType(*nomType)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			normalizedPublishStart, err := normalizeNominationPublishDate("--publish-start-date", *publishStartDate, true)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			deviceFamilyValues, err := normalizeNominationDeviceFamilies(shared.SplitCSVUpper(deviceFamilies.String()))
@@ -358,10 +357,10 @@ Examples:
 			normalizedPublishEnd, err := normalizeNominationPublishDate("--publish-end-date", *publishEndDate, false)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 			if err := shared.ValidateEndNotBeforeStart("--publish-start-date", normalizedPublishStart, "--publish-end-date", normalizedPublishEnd); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -518,7 +517,7 @@ Examples:
 					normalized, err := normalizeNominationType(*nomType)
 					if err != nil {
 						fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-						return flag.ErrHelp
+						return shared.HelpErrorFor(err)
 					}
 					nomTypeValue := asc.NominationType(normalized)
 					attrsValue.Type = &nomTypeValue
@@ -539,7 +538,7 @@ Examples:
 					normalized, err := normalizeNominationPublishDate("--publish-start-date", *publishStartDate, true)
 					if err != nil {
 						fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-						return flag.ErrHelp
+						return shared.HelpErrorFor(err)
 					}
 					attrsValue.PublishStartDate = &normalized
 				}
@@ -547,7 +546,7 @@ Examples:
 					normalized, err := normalizeNominationPublishDate("--publish-end-date", *publishEndDate, true)
 					if err != nil {
 						fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-						return flag.ErrHelp
+						return shared.HelpErrorFor(err)
 					}
 					attrsValue.PublishEndDate = &normalized
 				}
@@ -558,21 +557,21 @@ Examples:
 						return flag.ErrHelp
 					}
 					if len(deviceFamilyValues) == 0 {
-						return d.UsageError("nominations update: --device-families is required")
+						return d.RequiredFlagError("--device-families", "nominations update: --device-families is required")
 					}
 					attrsValue.DeviceFamilies = normalizeNominationDeviceFamilyAttributes(deviceFamilyValues)
 				}
 				if visited["locales"] {
 					localesValue := shared.SplitCSV(locales.String())
 					if len(localesValue) == 0 {
-						return d.UsageError("nominations update: --locales is required")
+						return d.RequiredFlagError("--locales", "nominations update: --locales is required")
 					}
 					attrsValue.Locales = localesValue
 				}
 				if visited["supplemental-materials-uris"] {
 					supplementalValue := shared.SplitCSV(supplementalMaterialsURIs.String())
 					if len(supplementalValue) == 0 {
-						return d.UsageError("nominations update: --supplemental-materials-uris is required")
+						return d.RequiredFlagError("--supplemental-materials-uris", "nominations update: --supplemental-materials-uris is required")
 					}
 					attrsValue.SupplementalMaterialsURIs = supplementalValue
 				}
@@ -594,7 +593,7 @@ Examples:
 				}
 				if attrsValue.PublishStartDate != nil && attrsValue.PublishEndDate != nil {
 					if err := shared.ValidateEndNotBeforeStart("--publish-start-date", *attrsValue.PublishStartDate, "--publish-end-date", *attrsValue.PublishEndDate); err != nil {
-						return d.UsageError(err.Error())
+						return d.UsageErr(err)
 					}
 				}
 				attrs = &attrsValue
@@ -606,21 +605,21 @@ Examples:
 				if visited["app"] {
 					appValues := shared.SplitCSV(appIDs.String())
 					if len(appValues) == 0 {
-						return d.UsageError("nominations update: --app is required")
+						return d.RequiredFlagError("--app", "nominations update: --app is required")
 					}
 					relationshipValue.RelatedApps = buildNominationRelationshipList(asc.ResourceTypeApps, appValues)
 				}
 				if visited["in-app-events"] {
 					eventValues := shared.SplitCSV(inAppEvents.String())
 					if len(eventValues) == 0 {
-						return d.UsageError("nominations update: --in-app-events is required")
+						return d.RequiredFlagError("--in-app-events", "nominations update: --in-app-events is required")
 					}
 					relationshipValue.InAppEvents = buildNominationRelationshipList(asc.ResourceTypeAppEvents, eventValues)
 				}
 				if visited["supported-territories"] {
 					territoryValues := shared.SplitCSV(supportedTerritories.String())
 					if len(territoryValues) == 0 {
-						return d.UsageError("nominations update: --supported-territories is required")
+						return d.RequiredFlagError("--supported-territories", "nominations update: --supported-territories is required")
 					}
 					relationshipValue.SupportedTerritories = buildNominationRelationshipList(asc.ResourceTypeTerritories, territoryValues)
 				}
@@ -657,10 +656,9 @@ func newNominationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc nominations delete --id "NOMINATION_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Nomination ID (required)",
-		IDType:             "nominations",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Nomination ID (required)",
+		IDType:  "nominations",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteNomination(ctx, id)
 		},
@@ -673,7 +671,7 @@ Examples:
 func normalizeNominationType(value string) (string, error) {
 	trimmed := strings.ToUpper(strings.TrimSpace(value))
 	if trimmed == "" {
-		return "", fmt.Errorf("--type is required")
+		return "", &shared.MissingFlagError{Flag: "--type"}
 	}
 	if _, ok := nominationTypes[trimmed]; !ok {
 		return "", fmt.Errorf("--type must be one of: %s", strings.Join(nominationTypeList(), ", "))
@@ -759,7 +757,7 @@ func normalizeNominationPublishDate(flagName, value string, required bool) (stri
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
 		if required {
-			return "", fmt.Errorf("%s is required", flagName)
+			return "", &shared.MissingFlagError{Flag: flagName}
 		}
 		return "", nil
 	}

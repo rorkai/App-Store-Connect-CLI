@@ -60,9 +60,9 @@ Examples:
 
 			platformValue := ""
 			if strings.TrimSpace(*platform) != "" {
-				normalizedPlatform, err := shared.NormalizePlatform(*platform)
+				normalizedPlatform, err := shared.NormalizePlatform("--platform", *platform)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				platformValue = string(normalizedPlatform)
 			}
@@ -83,7 +83,7 @@ Examples:
 				return fmt.Errorf("builds count: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			resolvedAppID, err = shared.ResolveAppIDWithLookup(requestCtx, client, resolvedAppID)

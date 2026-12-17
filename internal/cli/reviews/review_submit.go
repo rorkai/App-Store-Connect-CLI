@@ -119,13 +119,13 @@ Examples:
 				return shared.MissingRequiredUsageError("")
 			}
 			if strings.TrimSpace(*version) != "" && strings.TrimSpace(*versionID) != "" {
-				return shared.WithDiagnostic(d.UsageError("--version and --version-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--version-id")
+				return shared.WithDiagnostic(d.InvalidUsageError("--version and --version-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--version-id")
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
 			}
 			if *replaceInReview && *dryRun {
-				return shared.WithDiagnostic(d.UsageError("--replace-in-review cannot be combined with --dry-run"), shared.DiagnosticConflictingInput, "--replace-in-review")
+				return shared.WithDiagnostic(d.InvalidUsageError("--replace-in-review cannot be combined with --dry-run"), shared.DiagnosticConflictingInput, "--replace-in-review")
 			}
 
 			visited := map[string]bool{}
@@ -137,7 +137,7 @@ Examples:
 			if strings.TrimSpace(*version) != "" || visited["platform"] {
 				normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 				if err != nil {
-					return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--platform")
+					return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--platform")
 				}
 				requestedPlatform = normalizedPlatform
 			}
@@ -283,7 +283,7 @@ Examples:
 					return withReplaceInReviewHint(err, resolvedAppID, resolvedVersionID, buildID)
 				}
 				if len(*subscriptionIDs) > 0 || len(*subscriptionGroupIDs) > 0 {
-					checkCtx, checkCancel := d.ReadSequenceTimeout(ctx)
+					checkCtx, checkCancel := d.Timeout(ctx)
 					err := submitcli.CheckReviewSubmitSubscriptionSelectors(checkCtx, client, resolvedAppID, *subscriptionIDs, *subscriptionGroupIDs)
 					checkCancel()
 					if err != nil {

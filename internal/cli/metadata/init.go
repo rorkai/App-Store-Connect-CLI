@@ -72,12 +72,12 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			dirValue := strings.TrimSpace(*dir)
 			if dirValue == "" {
-				return d.UsageError("--dir is required")
+				return d.RequiredFlagError("--dir", "--dir is required")
 			}
 
 			localeValue, err := validateLocale(*locale)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			versionValue := strings.TrimSpace(*version)
@@ -85,7 +85,7 @@ Examples:
 				var versionErr error
 				versionValue, versionErr = validatePathSegment("version", versionValue)
 				if versionErr != nil {
-					return d.UsageError(versionErr.Error())
+					return d.UsageErr(versionErr)
 				}
 			}
 
@@ -180,7 +180,7 @@ func ensureNoExistingInitTargets(plans []WritePlan) error {
 		if _, err := os.Lstat(plan.Path); err == nil {
 			refusal := shared.NewValidationError(fmt.Errorf("metadata init: refusing to overwrite existing file %s", plan.Path))
 			return shared.WithDiagnostic(
-				shared.WithJSONRecoveryHint(&shared.HintedError{Err: refusal, Hint: metadataInitExistingTargetsHint}, metadataInitExistingTargetsHint),
+				shared.WithRecoveryHints(refusal, metadataInitExistingTargetsHint, metadataInitExistingTargetsHint),
 				shared.DiagnosticStateNotReady,
 				"",
 			)

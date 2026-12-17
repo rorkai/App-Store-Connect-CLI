@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // Version-resolution diagnostics run after a lookup or create has already
@@ -150,6 +151,8 @@ func withAppStoreVersionNotFoundRecovery(err error) error {
 // every platform to a failed default-version selection for a read, which
 // considers only editable and live versions, and the exact retry when one
 // listed version can be read. An empty or failed listing returns notFound.
+// notFound keeps its own classification and JSON hint, since the caller
+// passed no --version or --platform to blame.
 func WithNoDefaultAppStoreVersionReadDiagnostics(ctx context.Context, client *asc.Client, appID string, retryCommand AppStoreVersionRetryCommand, notFound error) error {
 	appID = strings.TrimSpace(appID)
 	listing, err := readAppStoreVersionDiagnosticListing(ctx, client, appID, "")
@@ -172,7 +175,7 @@ func WithNoDefaultAppStoreVersionReadDiagnostics(ctx context.Context, client *as
 	} else {
 		lines = append(lines, "Retry with one of the listed version strings and its platform.")
 	}
-	return withAppStoreVersionNotFoundRecovery(appendAppStoreVersionDiagnostics(notFound, lines))
+	return appendAppStoreVersionDiagnostics(notFound, lines)
 }
 
 func noExistingAppStoreVersionReadLine(version, platform string) string {
@@ -327,7 +330,7 @@ type appStoreVersionCreateConflict struct {
 	editable          bool
 }
 
-func versionsCreateConflictJSONHint(conflict appStoreVersionCreateConflict, allowIfExists bool) string {
+func versionsCreateConflictJSONHint(conflict appStoreVersionCreateConflict, allowIfExists bool) JSONHint {
 	switch {
 	case conflict.duplicate && allowIfExists:
 		return "This version already exists on the selected platform. Reuse it with --if-exists skip or --if-exists update, or inspect versions with asc versions list --app APP_ID."
@@ -351,7 +354,7 @@ func readAppStoreVersionCreateConflict(ctx context.Context, client *asc.Client, 
 	version = strings.TrimSpace(version)
 	platform = strings.ToUpper(strings.TrimSpace(platform))
 	if platform == "" {
-		return appStoreVersionCreateConflict{}, errors.New("platform is required")
+		return appStoreVersionCreateConflict{}, fmt.Errorf("platform is %w", inputerror.ErrRequired)
 	}
 	listing, err := readAppStoreVersionDiagnosticListing(ctx, client, appID, platform)
 	if err != nil {
@@ -401,7 +404,7 @@ func readAppStoreVersionCreateConflict(ctx context.Context, client *asc.Client, 
 
 func readAppStoreVersionDiagnosticListing(ctx context.Context, client *asc.Client, appID, platform string) (appStoreVersionDiagnosticListing, error) {
 	if client == nil || appID == "" {
-		return appStoreVersionDiagnosticListing{}, errors.New("app ID is required")
+		return appStoreVersionDiagnosticListing{}, fmt.Errorf("app ID is %w", inputerror.ErrRequired)
 	}
 	if err := ctx.Err(); err != nil {
 		return appStoreVersionDiagnosticListing{}, err

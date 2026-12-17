@@ -54,7 +54,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			client, err := managementClient(d)
 			if err != nil {
@@ -122,11 +122,11 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			limitSet := shared.FlagProvided(fs, "limit")
 			if limitSet && *limit < 1 {
-				return d.UsageError("--limit must be greater than 0")
+				return d.InvalidUsageError("--limit must be greater than 0")
 			}
 			if err := checkTeamIDFlag(d, *teamID); err != nil {
 				return err

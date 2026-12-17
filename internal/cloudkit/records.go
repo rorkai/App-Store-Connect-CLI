@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
@@ -219,7 +220,7 @@ func ParseSort(raw string) (Sort, error) {
 	field, direction, _ := strings.Cut(strings.TrimSpace(raw), ":")
 	field = strings.TrimSpace(field)
 	if field == "" {
-		return Sort{}, fmt.Errorf("invalid sort %q: field name is required", raw)
+		return Sort{}, fmt.Errorf("invalid sort %q: field name is %w", raw, inputerror.ErrRequired)
 	}
 	switch strings.ToLower(strings.TrimSpace(direction)) {
 	case "", "asc":
@@ -270,7 +271,7 @@ func ParseInputRecords(data []byte, defaultRecordType string) ([]InputRecord, er
 		r := &records[i]
 		r.RecordName = strings.TrimSpace(r.RecordName)
 		if r.RecordName == "" {
-			return nil, fmt.Errorf("record[%d]: recordName is required", i)
+			return nil, fmt.Errorf("record[%d]: recordName is %w", i, inputerror.ErrRequired)
 		}
 		if r.RecordName == "." || r.RecordName == ".." {
 			return nil, fmt.Errorf("record[%d]: recordName must not be %q or %q", i, ".", "..")
@@ -284,7 +285,7 @@ func ParseInputRecords(data []byte, defaultRecordType string) ([]InputRecord, er
 			r.RecordType = strings.TrimSpace(defaultRecordType)
 		}
 		if r.RecordType == "" {
-			return nil, fmt.Errorf("record %q: recordType is required (set it in the file or pass --type)", r.RecordName)
+			return nil, fmt.Errorf("record %q: recordType is %w (set it in the file or pass --type)", r.RecordName, inputerror.ErrRequired)
 		}
 		if len(r.Fields) == 0 {
 			return nil, fmt.Errorf("record %q: fields must not be empty", r.RecordName)

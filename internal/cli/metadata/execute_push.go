@@ -64,7 +64,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	}
 	dirFlag := cmp.Or(opts.DirFlag, "--dir")
 	if strings.TrimSpace(opts.ReviewDir) != "" && !opts.DryRun && !opts.Confirm {
-		return PushPlanResult{}, nil, d.UsageError("--confirm is required when applying an approved metadata plan")
+		return PushPlanResult{}, nil, d.MissingUsageError("--confirm is required when applying an approved metadata plan")
 	}
 
 	// Unset means fail: release orchestration builds these options without a
@@ -79,7 +79,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	if platformValue != "" {
 		normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(platformValue)
 		if err != nil {
-			return PushPlanResult{}, nil, metadataInvalidFlagValueError(d, "--platform", err)
+			return PushPlanResult{}, nil, d.UsageErr(err)
 		}
 		platformValue = normalizedPlatform
 	}
@@ -90,9 +90,12 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	}
 	includes, err := parseIncludes(includeValue)
 	if err != nil {
-		return PushPlanResult{}, nil, metadataInvalidFlagValueError(d, "--include", err)
+		return PushPlanResult{}, nil, d.UsageErr(err)
 	}
 
+	if err := requireMetadataDir(d, dirValue, dirFlag, includes); err != nil {
+		return PushPlanResult{}, nil, fmt.Errorf("%s: %w", errorPrefix, err)
+	}
 	clip, previews, cleanup, err := loadStoreAssetInputs(ctx, dirValue, includes)
 	if err != nil {
 		return PushPlanResult{}, nil, fmt.Errorf("%s: %w", errorPrefix, err)
@@ -102,9 +105,6 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 		return PushPlanResult{}, nil, err
 	}
 	settingScopes := selectedMetadataSettingScopes(includes)
-	if err := requireMetadataSettingsDir(d, dirValue, dirFlag, settingScopes); err != nil {
-		return PushPlanResult{}, nil, fmt.Errorf("%s: %w", errorPrefix, err)
-	}
 	localSettings := make([]map[string]string, len(settingScopes))
 	for i, scope := range settingScopes {
 		localSettings[i], err = readMetadataSettingFile(d, dirValue, scope, "--include", "--include "+scope.name+" requires")
@@ -121,7 +121,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	}
 
 	if err := validateDefaultClearFields(localBundle, versionValue); err != nil {
-		return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, err.Error(), metadataDefaultClearHint)
+		return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, err, metadataDefaultClearHint)
 	}
 
 	localizationsSelected := localBundle.appInfoManaged || localBundle.versionManaged
@@ -132,7 +132,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	}
 	defer client.CloseUploadConnections()
 
-	resolveCtx, resolveCancel := d.ReadSequenceTimeout(ctx)
+	resolveCtx, resolveCancel := d.Timeout(ctx)
 	resolvedAppID, err = shared.ResolveScopedAppID(resolveCtx, client, appSelector)
 	resolveCancel()
 	if err != nil {
@@ -223,17 +223,17 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 			_, remoteExists := remoteVersion[preview.Locale]
 			_, localExists := localVersion[preview.Locale]
 			if remoteExists && !localExists {
-				return PushPlanResult{}, nil, d.UsageErrorf("version localization %q is required by local previews but would be deleted; add version/%s/%s.json to retain it, or exclude previews before deleting it", preview.Locale, versionValue, preview.Locale)
+				return PushPlanResult{}, nil, d.MissingUsageErrorf("version localization %q is required by local previews but would be deleted; add version/%s/%s.json to retain it, or exclude previews before deleting it", preview.Locale, versionValue, preview.Locale)
 			}
 		}
 	}
 	if err := validateVersionClearOnlyLocales(localVersion, remoteVersion); err != nil {
-		return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, err.Error(), metadataVersionClearOnlyHint)
+		return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, err, metadataVersionClearOnlyHint)
 	}
 	lateAppInfoIDs := map[string]string(nil)
 	if err := validateMetadataCreatePrerequisites(localAppInfo, remoteAppInfo); err != nil {
 		if opts.DryRun || ifExistsMode == shared.IfExistsFail {
-			return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, err.Error(), metadataCreateNameHint)
+			return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, err, metadataCreateNameHint)
 		}
 		var missingLocale string
 		lateAppInfoIDs, missingLocale, err = findLateExistingAppInfoLocalizations(ctx, d, client, appInfoIDValue, localAppInfo, remoteAppInfo)
@@ -241,7 +241,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 			return PushPlanResult{}, nil, fmt.Errorf("%s: %w", errorPrefix, err)
 		}
 		if missingLocale != "" {
-			return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, fmt.Sprintf("app-info localization %q requires name when creating a new locale", missingLocale), metadataCreateNameHint)
+			return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, fmt.Errorf("app-info localization %q requires name when creating a new locale", missingLocale), metadataCreateNameHint)
 		}
 	}
 	warningMode := shared.SubmitReadinessCreateModePlanned
@@ -250,7 +250,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	}
 	submitOpts := shared.SubmitReadinessOptions{}
 	if versionCreateWarningsNeedUpdateContext(localVersion, remoteVersion) {
-		readinessCtx, readinessCancel := d.ReadSequenceTimeout(ctx)
+		readinessCtx, readinessCancel := d.Timeout(ctx)
 		submitOpts = shared.ResolveSubmitReadinessOptionsForVersionBestEffort(readinessCtx, client, versionIDValue, resolvedAppID, platformValue)
 		readinessCancel()
 	}
@@ -321,7 +321,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 					desired[field] = value
 				}
 				if err := scope.validate(desired, true); err != nil {
-					return PushPlanResult{}, warnings, d.UsageErrorf("%s: invalid %s settings: %v", errorPrefix, scope.name, err)
+					return PushPlanResult{}, warnings, d.InvalidUsageErrorf("%s: invalid %s settings: %v", errorPrefix, scope.name, err)
 				}
 			}
 			settingPlans = append(settingPlans, plan)
@@ -344,22 +344,22 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 
 	if len(result.Deletes) > 0 {
 		if !opts.AllowDeletes {
-			return PushPlanResult{}, nil, d.UsageError("--allow-deletes is required to apply delete operations")
+			return PushPlanResult{}, nil, d.MissingUsageError("--allow-deletes is required to apply delete operations")
 		}
 		if !opts.Confirm {
-			return PushPlanResult{}, nil, d.UsageError("--confirm is required when applying delete operations")
+			return PushPlanResult{}, nil, d.MissingUsageError("--confirm is required when applying delete operations")
 		}
 	}
 	if !opts.Confirm {
 		for _, update := range result.Updates {
 			if update.Reason == "field cleared locally" {
-				return PushPlanResult{}, nil, d.UsageError("--confirm is required when applying field clear operations")
+				return PushPlanResult{}, nil, d.MissingUsageError("--confirm is required when applying field clear operations")
 			}
 		}
 	}
 	if ifExistsMode == shared.IfExistsUpdate && !opts.Confirm {
 		if scope, locale, ok := firstPlannedCreateClear(localAppInfo, remoteAppInfo, localVersion, remoteVersion); ok {
-			return PushPlanResult{}, nil, d.UsageError(fmt.Sprintf("--confirm is required when --if-exists update may apply field clear operations (%s localization %q is planned as a create and clears fields if it already exists)", scope, locale))
+			return PushPlanResult{}, nil, d.MissingUsageError(fmt.Sprintf("--confirm is required when --if-exists update may apply field clear operations (%s localization %q is planned as a create and clears fields if it already exists)", scope, locale))
 		}
 	}
 

@@ -41,7 +41,7 @@ func analyticsResolveRequested(d *shared.Deps, fs *flag.FlagSet) (bool, error) {
 	}
 	for _, name := range analyticsInstanceIDs {
 		if provided[name] {
-			err := d.UsageErrorf("--%s cannot be combined with --%s", analyticsResolveFlags[resolving], name)
+			err := d.InvalidUsageErrorf("--%s cannot be combined with --%s", analyticsResolveFlags[resolving], name)
 			parameter := name
 			if name == "output" {
 				parameter = analyticsResolveFlags[resolving]
@@ -66,7 +66,7 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 	}
 	since, err := parseAnalyticsSince(opts.since, d.Now())
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	outputDir := strings.TrimSpace(opts.outputDir)
 	if outputDir == "" {
@@ -74,14 +74,14 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 	}
 	granularity := strings.ToUpper(strings.TrimSpace(opts.granularity))
 	if !slices.Contains([]string{"DAILY", "WEEKLY", "MONTHLY"}, granularity) {
-		return d.UsageError("--granularity must be one of: DAILY, WEEKLY, MONTHLY")
+		return d.InvalidUsageError("--granularity must be one of: DAILY, WEEKLY, MONTHLY")
 	}
 	category := strings.ToUpper(strings.TrimSpace(opts.category))
 	if category != "" && !slices.Contains(analyticsReportCategories, category) {
-		return d.UsageErrorf("--category must be one of: %s", strings.Join(analyticsReportCategories, ", "))
+		return d.InvalidUsageErrorf("--category must be one of: %s", strings.Join(analyticsReportCategories, ", "))
 	}
 	if _, err := shared.ValidateOutputFormat(opts.outputFormat, opts.pretty); err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 
 	outputDir = filepath.Clean(outputDir)
@@ -116,8 +116,8 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 	})
 	if len(instances) == 0 {
 		err := analyticsNotReadyError(fmt.Errorf("report %q has no %s instances processed on or after %s", selected.ID, granularity, since))
-		hint := fmt.Sprintf("List the processing dates Apple has produced with asc analytics instances list --report-id %q --granularity %s --paginate.", selected.ID, granularity)
-		return analyticsHintedError(err, hint)
+		return shared.WithRecoveryTemplate(err, "List the processing dates Apple has produced with asc analytics instances list --report-id REPORT_ID --granularity GRANULARITY --paginate.",
+			"REPORT_ID", strconv.Quote(selected.ID), "GRANULARITY", granularity)
 	}
 	sort.Slice(instances, func(i, j int) bool {
 		a, b := &instances[i], &instances[j]
@@ -172,7 +172,7 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 }
 
 func resolveAnalyticsDownloadRequest(ctx context.Context, d *shared.Deps, client *asc.Client, appID string, create bool, result *asc.AnalyticsReportResolvedDownloadResult) (bool, error) {
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 	requests, err := listAnalyticsReportRequestsForReuse(requestCtx, client, appID)
 	if err != nil {
@@ -186,8 +186,8 @@ func resolveAnalyticsDownloadRequest(ctx context.Context, d *shared.Deps, client
 	}
 	if !create {
 		err := analyticsNotFoundError(fmt.Errorf("no active analytics report request for app %q", appID), "--app")
-		hint := fmt.Sprintf("Create one with asc analytics request --app %q --access-type ONGOING --reuse-existing, or add --create-request. Apple then needs up to 48 hours to produce the first reports.", appID)
-		return false, analyticsHintedError(err, hint)
+		return false, shared.WithRecoveryTemplate(err, "Create one with asc analytics request --app APP_ID --access-type ONGOING --reuse-existing, or add --create-request. Apple then needs up to 48 hours to produce the first reports.",
+			"APP_ID", strconv.Quote(appID))
 	}
 	request, err := createOrReuseAnalyticsReportRequest(requestCtx, d, client, appID, asc.AnalyticsAccessTypeOngoing)
 	if err != nil {
@@ -204,12 +204,12 @@ func resolveAnalyticsDownloadReport(ctx context.Context, d *shared.Deps, client 
 	}
 	if len(reports) == 0 {
 		message := fmt.Sprintf("analytics report request %q has no reports yet", requestID)
-		hint := "Apple needs up to 48 hours to produce the first reports for a new request; rerun the same command later."
+		var hint shared.JSONHint = "Apple needs up to 48 hours to produce the first reports for a new request; rerun the same command later."
 		if created {
 			message = fmt.Sprintf("created analytics report request %q; Apple has not produced its reports yet", requestID)
 			hint = "Apple needs up to 48 hours to produce the first reports; rerun the same command later without --create-request."
 		}
-		return asc.Resource[asc.AnalyticsReportAttributes]{}, analyticsHintedError(analyticsNotReadyError(errors.New(message)), hint)
+		return asc.Resource[asc.AnalyticsReportAttributes]{}, shared.WithRecoveryTemplate(analyticsNotReadyError(errors.New(message)), hint)
 	}
 	var matches []asc.Resource[asc.AnalyticsReportAttributes]
 	for _, candidate := range reports {
@@ -223,8 +223,8 @@ func resolveAnalyticsDownloadReport(ctx context.Context, d *shared.Deps, client 
 		return matches[0], nil
 	case 0:
 		err := analyticsNotFoundError(fmt.Errorf("report %q not found for request %q", report, requestID), "--report")
-		hint := fmt.Sprintf("List the report names with asc analytics reports list --request-id %q --paginate.", requestID)
-		return asc.Resource[asc.AnalyticsReportAttributes]{}, analyticsHintedError(err, hint)
+		return asc.Resource[asc.AnalyticsReportAttributes]{}, shared.WithRecoveryTemplate(err, "List the report names with asc analytics reports list --request-id REQUEST_ID --paginate.",
+			"REQUEST_ID", strconv.Quote(requestID))
 	}
 	candidates := make([]shared.AmbiguousCandidate, 0, len(matches))
 	for _, match := range matches {
@@ -248,8 +248,4 @@ func parseAnalyticsSince(value string, now time.Time) (string, error) {
 		return date.Format(time.DateOnly), nil
 	}
 	return "", errors.New("--since must be a number of days such as 30d, or a YYYY-MM-DD date")
-}
-
-func analyticsHintedError(err error, hint string) error {
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
 }

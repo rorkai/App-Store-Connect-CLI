@@ -1800,20 +1800,37 @@ func TestGetCredentialsWithSourceUsesRecordedKeyFileWhenKeychainNeedsApproval(t 
 		}
 	}
 	earlierRead := func(t *testing.T, kr keyring.Keyring, keyPath string) {
+		if err := config.SaveAt(os.Getenv("ASC_CONFIG_PATH"), &config.Config{}); err != nil {
+			t.Fatalf("SaveAt() error: %v", err)
+		}
 		storeCredentialInKeyring(t, kr, "agent", "KEY", "ISS", keyPath)
 		if _, err := GetCredentials("agent"); err != nil {
 			t.Fatalf("GetCredentials() error: %v", err)
 		}
 	}
 	tests := []struct {
-		name    string
-		profile string
-		record  func(*testing.T, keyring.Keyring, string)
-		change  func(*testing.T, string)
-		wantErr bool
+		name       string
+		profile    string
+		record     func(*testing.T, keyring.Keyring, string)
+		change     func(*testing.T, string)
+		individual bool
+		wantErr    bool
 	}{
 		{name: "recorded at login", record: login},
+		{name: "individual key recorded at login", individual: true, record: func(t *testing.T, _ keyring.Keyring, keyPath string) {
+			if err := StoreCredentialsWithKeyType("agent", "KEY", "", keyPath, config.CredentialKeyTypeIndividual); err != nil {
+				t.Fatalf("StoreCredentialsWithKeyType() error: %v", err)
+			}
+		}},
 		{name: "recorded by an earlier read", profile: "agent", record: earlierRead},
+		{name: "relative path read from another directory", record: func(t *testing.T, kr keyring.Keyring, keyPath string) {
+			t.Chdir(filepath.Dir(keyPath))
+			login(t, kr, filepath.Base(keyPath))
+			t.Chdir(t.TempDir())
+			if _, err := GetCredentials("agent"); err != nil {
+				t.Fatalf("GetCredentials() error: %v", err)
+			}
+		}},
 		{name: "file now holds another key", record: login, wantErr: true, change: func(t *testing.T, keyPath string) {
 			writeECDSAPEM(t, keyPath, 0o600, true)
 		}},
@@ -1856,7 +1873,7 @@ func TestGetCredentialsWithSourceUsesRecordedKeyFileWhenKeychainNeedsApproval(t 
 				if !errors.Is(err, ErrKeychainInteractionNotAllowed) {
 					t.Fatalf("GetCredentialsWithSource() = %+v, %v; want the approval error", got, err)
 				}
-			} else if err != nil || got.KeyID != "KEY" || got.IssuerID != "ISS" || got.PrivateKeyPEM != string(keyPEM) {
+			} else if err != nil || got.KeyID != "KEY" || (got.IssuerID == "ISS") == test.individual || config.IsIndividualCredentialKeyType(got.KeyType) != test.individual || got.PrivateKeyPEM != string(keyPEM) {
 				t.Fatalf("GetCredentialsWithSource() = %+v, %v; want the key from %s", got, err, keyPath)
 			}
 			data, err := os.ReadFile(os.Getenv("ASC_CONFIG_PATH"))
@@ -1874,6 +1891,13 @@ func TestRecordedKeyFileLeavesRepoConfigUntouched(t *testing.T) {
 	kr, _ := withSeparateKeyrings(t)
 	t.Setenv("ASC_CONFIG_PATH", "")
 	t.Setenv("HOME", t.TempDir())
+	globalPath, err := config.GlobalPath()
+	if err != nil {
+		t.Fatalf("GlobalPath() error: %v", err)
+	}
+	if err := config.SaveAt(globalPath, &config.Config{}); err != nil {
+		t.Fatalf("SaveAt(global) error: %v", err)
+	}
 	repo := t.TempDir()
 	repoConfig := filepath.Join(repo, ".asc", "config.json")
 	if err := config.SaveAt(repoConfig, &config.Config{AppID: "123"}); err != nil {
@@ -1904,6 +1928,22 @@ func TestRecordedKeyFileLeavesRepoConfigUntouched(t *testing.T) {
 	}
 	if !bytes.Equal(before, after) {
 		t.Fatalf("repo config changed:\n%s", after)
+	}
+}
+
+func TestKeychainReadDoesNotCreateConfigFile(t *testing.T) {
+	kr, _ := withSeparateKeyrings(t)
+	keyPath := filepath.Join(t.TempDir(), "AuthKey_KEY.p8")
+	writeECDSAPEM(t, keyPath, 0o600, true)
+	storeCredentialInKeyring(t, kr, "agent", "KEY", "ISS", keyPath)
+	configDir := filepath.Join(t.TempDir(), ".asc")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(configDir, "config.json"))
+
+	if _, err := GetCredentials("agent"); err != nil {
+		t.Fatalf("GetCredentials() error: %v", err)
+	}
+	if _, err := os.Stat(configDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Stat(config dir) error = %v; want no config dir, config, or lock file after a keychain read", err)
 	}
 }
 

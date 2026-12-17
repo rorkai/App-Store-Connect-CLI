@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/screenshots"
@@ -185,7 +186,7 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 				if len(watchUnsupportedFlags) == 1 {
 					parameter = watchUnsupportedFlags[0]
 				}
-				return shared.WithDiagnostic(d.UsageError(fmt.Sprintf(
+				return shared.WithDiagnostic(d.InvalidUsageError(fmt.Sprintf(
 					"%s cannot be used with --watch; watch mode regenerates from the Koubou YAML config",
 					strings.Join(watchUnsupportedFlags, ", "),
 				)), shared.DiagnosticConflictingInput, parameter)
@@ -197,14 +198,14 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 				return shared.WithDiagnostic(d.UsageError("--parallel-workers requires --input-dir"), shared.DiagnosticConflictingInput, "--parallel-workers")
 			}
 			if maxWorkers := runtime.NumCPU(); *parallelWorkers < 1 || *parallelWorkers > maxWorkers {
-				return shared.WithDiagnostic(d.UsageError(fmt.Sprintf("--parallel-workers must be between 1 and %d", maxWorkers)), shared.DiagnosticInvalidInput, "--parallel-workers")
+				return shared.WithDiagnostic(d.InvalidUsageError(fmt.Sprintf("--parallel-workers must be between 1 and %d", maxWorkers)), shared.DiagnosticInvalidInput, "--parallel-workers")
 			}
 			if inputDirSet && (strings.TrimSpace(*outputPath) != "" || strings.TrimSpace(*name) != "") {
 				parameter := "--output-path"
 				if strings.TrimSpace(*outputPath) == "" {
 					parameter = "--name"
 				}
-				return shared.WithDiagnostic(d.UsageError("--output-path and --name cannot be used with --input-dir; outputs are named <input>-<device>.png in --output-dir"), shared.DiagnosticConflictingInput, parameter)
+				return shared.WithDiagnostic(d.InvalidUsageError("--output-path and --name cannot be used with --input-dir; outputs are named <input>-<device>.png in --output-dir"), shared.DiagnosticConflictingInput, parameter)
 			}
 			if !*watch {
 				switch {
@@ -220,10 +221,10 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 				return shared.WithDiagnostic(d.UsageError("--watch-raw-dir requires --watch-review-dir"), shared.DiagnosticConflictingInput, "--watch-raw-dir")
 			}
 			if watchReviewDirSet && strings.TrimSpace(*watchReviewDir) == "" {
-				return shared.WithDiagnostic(d.UsageError("--watch-review-dir must not be empty"), shared.DiagnosticInvalidInput, "--watch-review-dir")
+				return shared.WithDiagnostic(d.InvalidUsageError("--watch-review-dir must not be empty"), shared.DiagnosticInvalidInput, "--watch-review-dir")
 			}
 			if watchDebounceSet && *watchDebounce <= 0 {
-				return shared.WithDiagnostic(d.UsageError("--watch-debounce must be greater than 0"), shared.DiagnosticInvalidInput, "--watch-debounce")
+				return shared.WithDiagnostic(d.InvalidUsageError("--watch-debounce must be greater than 0"), shared.DiagnosticInvalidInput, "--watch-debounce")
 			}
 			if configSet {
 				absConfig, err := d.Abs(configVal)
@@ -280,11 +281,11 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--config")
 			}
 			if configSet && (frameColorSet || fontSet || textPositionSet) {
-				return shared.WithDiagnostic(d.UsageError("--frame-color, --font, and --text-position cannot be used with --config; set the frame, font, and text positions in the YAML config instead"), shared.DiagnosticConflictingInput, "--config")
+				return shared.WithDiagnostic(d.InvalidUsageError("--frame-color, --font, and --text-position cannot be used with --config; set the frame, font, and text positions in the YAML config instead"), shared.DiagnosticConflictingInput, "--config")
 			}
 			textBoxDetailSet := textBoxColorSet || textBoxPaddingSet || textBoxRadiusSet
 			if configSet && (*textBox || textBoxDetailSet) {
-				return shared.WithDiagnostic(d.UsageError("--text-box, --text-box-color, --text-box-padding, and --text-box-radius cannot be used with --config; set box on the text items in the YAML config instead"), shared.DiagnosticConflictingInput, "--config")
+				return shared.WithDiagnostic(d.InvalidUsageError("--text-box, --text-box-color, --text-box-padding, and --text-box-radius cannot be used with --config; set box on the text items in the YAML config instead"), shared.DiagnosticConflictingInput, "--config")
 			}
 			boxFlags, err := parseTextBoxFlags(d, *textBox, textBoxFlagValues{
 				color:      *textBoxColor,
@@ -300,11 +301,11 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 
 			frameColorID, err := screenshots.ResolveFrameColor(deviceVal, *frameColor)
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError("--frame-color: "+err.Error()), shared.DiagnosticInvalidInput, "--frame-color")
+				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("--frame-color: %w", err)), shared.DiagnosticInvalidInput, "--frame-color")
 			}
 			textPositionVal, err := screenshots.ParseTextPosition(*textPosition)
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError("--text-position: "+err.Error()), shared.DiagnosticInvalidInput, "--text-position")
+				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("--text-position: %w", err)), shared.DiagnosticInvalidInput, "--text-position")
 			}
 			hasTextSource := strings.TrimSpace(*title) != "" || strings.TrimSpace(*subtitle) != "" || strings.TrimSpace(*overlayConfig) != ""
 			if fontSet && !hasTextSource {
@@ -318,7 +319,7 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 			}
 			if textBoxDetailSet && !*textBox && strings.TrimSpace(*overlayConfig) == "" {
 				parameter := boxFlags.firstDetailFlag()
-				return shared.WithDiagnostic(d.UsageError(parameter+" requires --text-box or an --overlay-config textBox entry"), shared.DiagnosticConflictingInput, parameter)
+				return shared.WithDiagnostic(d.MissingUsageError(parameter+" requires --text-box or an --overlay-config textBox entry"), shared.DiagnosticConflictingInput, parameter)
 			}
 			fontFamily := strings.TrimSpace(*font)
 			var fontFile *screenshots.FontFile
@@ -326,7 +327,7 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 				// Keep the path literal; only the family-name form is trimmed.
 				fontFile, err = screenshots.LoadFontFile(userPath(d, *font))
 				if err != nil {
-					return shared.WithDiagnostic(d.UsageError("--font: "+err.Error()), shared.DiagnosticInvalidInput, "--font")
+					return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("--font: %w", err)), shared.DiagnosticInvalidInput, "--font")
 				}
 				fontFamily = ""
 			}
@@ -364,11 +365,11 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 					return fmt.Errorf("screenshots frame: %w", err)
 				}
 				if err := screenshots.ValidateOverlayTextBoxes(loaded, *textBox); err != nil {
-					return shared.WithDiagnostic(d.UsageError("--overlay-config: "+err.Error()), shared.DiagnosticInvalidInput, "--overlay-config")
+					return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("--overlay-config: %w", err)), shared.DiagnosticInvalidInput, "--overlay-config")
 				}
 				if textBoxDetailSet && !*textBox && !screenshots.OverlayEnablesTextBox(loaded) {
 					parameter := boxFlags.firstDetailFlag()
-					return shared.WithDiagnostic(d.UsageError(parameter+" requires --text-box or an --overlay-config textBox entry"), shared.DiagnosticConflictingInput, parameter)
+					return shared.WithDiagnostic(d.MissingUsageError(parameter+" requires --text-box or an --overlay-config textBox entry"), shared.DiagnosticConflictingInput, parameter)
 				}
 				settings.overlay = &loaded
 				settings.overlayHash = hash
@@ -417,7 +418,7 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 				return err
 			}
 
-			timeoutCtx, cancel := d.Timeout(ctx)
+			timeoutCtx, cancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
 			defer cancel()
 
 			if inputSet {

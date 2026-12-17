@@ -138,10 +138,10 @@ func validateLibraryUploadFlags(d *shared.Deps, assetLibrary bool, placementGrou
 		return nil
 	}
 	if skipExisting {
-		return shared.WithDiagnostic(d.UsageError("--asset-library cannot be combined with --skip-existing"), shared.DiagnosticConflictingInput, "--asset-library")
+		return shared.WithDiagnostic(d.InvalidUsageError("--asset-library cannot be combined with --skip-existing"), shared.DiagnosticConflictingInput, "--asset-library")
 	}
 	if replace {
-		return shared.WithDiagnostic(d.UsageError("--asset-library cannot be combined with --replace; remove placements with asc asset-library placements delete"), shared.DiagnosticConflictingInput, "--asset-library")
+		return shared.WithDiagnostic(d.InvalidUsageError("--asset-library cannot be combined with --replace; remove placements with asc asset-library placements delete"), shared.DiagnosticConflictingInput, "--asset-library")
 	}
 	return nil
 }
@@ -167,7 +167,7 @@ func waitForAssetDeliveryState(ctx context.Context, assetID string, fetch func(c
 	}, asc.PollOptions{})
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return lastState, fmt.Errorf("timed out waiting for asset %s delivery: %w", assetID, err)
+			return lastState, shared.MediaDeliveryTimeout(fmt.Errorf("timed out waiting for asset %s delivery: %w", assetID, err), lastState)
 		}
 		return lastState, err
 	}

@@ -18,13 +18,14 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
 func normalizeScreenshotDisplayType(input string) (string, error) {
 	value := strings.ToUpper(strings.TrimSpace(input))
 	if value == "" {
-		return "", fmt.Errorf("device type is required")
+		return "", fmt.Errorf("device type is %w", inputerror.ErrRequired)
 	}
 	if !strings.HasPrefix(value, "APP_") && !strings.HasPrefix(value, "IMESSAGE_") {
 		value = "APP_" + value
@@ -66,7 +67,7 @@ func uploadScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, 
 
 func findScreenshotSetWithAccess(ctx context.Context, client *asc.Client, localizationID, displayType string, access ScreenshotSetAccess, requestContext asc.RequestContextFunc) (asc.Resource[asc.AppScreenshotSetAttributes], error) {
 	if access.List == nil {
-		return asc.Resource[asc.AppScreenshotSetAttributes]{}, fmt.Errorf("screenshot set list function is required")
+		return asc.Resource[asc.AppScreenshotSetAttributes]{}, fmt.Errorf("screenshot set list function is %w", inputerror.ErrRequired)
 	}
 	if requestContext == nil {
 		requestContext = shared.ContextWithTimeout
@@ -100,7 +101,7 @@ func ensureScreenshotSetWithAccess(ctx context.Context, client *asc.Client, loca
 
 func ensureScreenshotSetWithCreated(ctx context.Context, client *asc.Client, localizationID, displayType string, access ScreenshotSetAccess, requestContext asc.RequestContextFunc, turn *screenshotWriteTurn) (asc.Resource[asc.AppScreenshotSetAttributes], bool, error) {
 	if access.Create == nil {
-		return asc.Resource[asc.AppScreenshotSetAttributes]{}, false, fmt.Errorf("screenshot set create function is required")
+		return asc.Resource[asc.AppScreenshotSetAttributes]{}, false, fmt.Errorf("screenshot set create function is %w", inputerror.ErrRequired)
 	}
 	if requestContext == nil {
 		requestContext = shared.ContextWithTimeout
@@ -140,10 +141,10 @@ func uploadScreenshotsWithConfig[T any](ctx context.Context, cfg screenshotUploa
 	var zero T
 
 	if cfg.Client == nil {
-		return zero, fmt.Errorf("client is required")
+		return zero, fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	if cfg.BuildResult == nil {
-		return zero, fmt.Errorf("build result function is required")
+		return zero, fmt.Errorf("build result function is %w", inputerror.ErrRequired)
 	}
 	if cfg.RequestContext == nil {
 		cfg.RequestContext = cfg.Deps.Timeout
@@ -193,7 +194,9 @@ func uploadScreenshotsWithConfig[T any](ctx context.Context, cfg screenshotUploa
 		existingScreenshots = existingResp.Data
 	}
 	if cfg.SkipExisting && len(existingScreenshots) > 0 {
-		settleCtx, settleCancel := cfg.RequestContext(ctx)
+		// Settling polls until Apple finishes processing, so it waits on the
+		// media budget rather than one request's.
+		settleCtx, settleCancel := cfg.UploadContext(ctx)
 		existingScreenshots, err = settleExistingScreenshotChecksums(settleCtx, cfg.Deps.IO.ErrOut, cfg.Client, existingScreenshots)
 		settleCancel()
 		if err != nil {
@@ -363,10 +366,10 @@ func deleteExistingScreenshots(ctx context.Context, client *asc.Client, screensh
 	return deleted, nil
 }
 
-func screenshotWriteRecovery(err error, inspectCommand string) error {
+func screenshotWriteRecovery(err error, inspectCommand shared.JSONHint) error {
 	hint := "The screenshot set may have changed. Check the receipt for acknowledged changes and " +
 		"inspect the original set with `" + inspectCommand + "` before retrying. Upload only missing files after verifying the current set."
-	if causeHint := shared.JSONRecoveryHint(err); causeHint != "" {
+	if causeHint := shared.CarriedJSONHint(err); causeHint != "" {
 		hint += " " + causeHint
 	}
 	return shared.WithJSONRecoveryHint(err, hint)
@@ -376,7 +379,7 @@ func filterExistingScreenshotFiles(files []string, screenshots []asc.Resource[as
 	return filterScreenshotFilesByChecksum(files, screenshots, inspectCommand, "", screenshotFileChecksumFunc)
 }
 
-func failedScreenshotSkipError(filePath string, screenshot asc.Resource[asc.AppScreenshotAttributes], inspectCommand, inspectJSONCommand string, filenameOnly bool) error {
+func failedScreenshotSkipError(filePath string, screenshot asc.Resource[asc.AppScreenshotAttributes], inspectCommand string, inspectJSONCommand shared.JSONHint, filenameOnly bool) error {
 	assetID := strings.TrimSpace(screenshot.ID)
 	assetLabel := assetID
 	deleteID := assetID
@@ -384,7 +387,7 @@ func failedScreenshotSkipError(filePath string, screenshot asc.Resource[asc.AppS
 		assetLabel = "<missing asset ID>"
 		deleteID = "SCREENSHOT_ID"
 	}
-	recovery := screenshotSetInspectionRecovery + " Verify that the failed screenshot belongs to the intended file. Only after verifying the match, delete it with asc screenshots delete --id SCREENSHOT_ID --confirm and preview the upload again with --skip-existing --dry-run."
+	var recovery shared.JSONHint = screenshotSetInspectionRecovery + " Verify that the failed screenshot belongs to the intended file. Only after verifying the match, delete it with asc screenshots delete --id SCREENSHOT_ID --confirm and preview the upload again with --skip-existing --dry-run."
 	if inspectJSONCommand != "" {
 		recovery = screenshotOwnerInspectionRecovery(inspectJSONCommand) + " Verify the failed screenshot belongs to the intended file. Remove it only after verifying the match in this set."
 	}
@@ -408,7 +411,7 @@ func failedScreenshotSkipError(filePath string, screenshot asc.Resource[asc.AppS
 	)), recovery), shared.DiagnosticStateNotReady, "")
 }
 
-func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[asc.AppScreenshotAttributes], inspectCommand, inspectJSONCommand string, fileChecksum func(string) (string, error)) ([]string, []asc.AssetUploadResultItem, error) {
+func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[asc.AppScreenshotAttributes], inspectCommand string, inspectJSONCommand shared.JSONHint, fileChecksum func(string) (string, error)) ([]string, []asc.AssetUploadResultItem, error) {
 	existingByChecksum := make(map[string][]asc.Resource[asc.AppScreenshotAttributes], len(screenshots))
 	for _, screenshot := range screenshots {
 		checksum := strings.ToLower(strings.TrimSpace(screenshot.Attributes.SourceFileChecksum))
@@ -541,7 +544,7 @@ func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[
 
 const screenshotSetInspectionRecovery = "Find the intended device set with asc screenshots list --version-localization LOCALIZATION_ID --output json. If you selected by version and locale, use asc screenshots list --app APP_ID --version VERSION --locale LOCALE. Then inspect the selected set with asc screenshots list --set-id SET_ID --paginate --output json."
 
-func screenshotOwnerInspectionRecovery(command string) string {
+func screenshotOwnerInspectionRecovery(command shared.JSONHint) shared.JSONHint {
 	return "Inspect the intended device set with `" + command + "`."
 }
 
@@ -554,7 +557,7 @@ func screenshotInspectionCommand(localizationID string) string {
 }
 
 func screenshotChecksumNotReady(ctx context.Context, id string) error {
-	hint := "Retry --skip-existing without --no-wait to check for duplicates before uploading."
+	var hint shared.JSONHint = "Retry --skip-existing without --no-wait to check for duplicates before uploading."
 	if ctx != nil && ctx.Value(screenshotResumeScopeKey{}) != nil {
 		hint = "Retry --resume without --no-wait to check for duplicates before uploading."
 	}
@@ -650,6 +653,18 @@ var errSkippedScreenshotMissing = errors.New("screenshot set changed during --sk
 // that changed while an upload was in progress.
 func screenshotStateConflict(err error) error {
 	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticResourceConflict, "")
+}
+
+// screenshotStateNotReady classifies a screenshot or set state that App Store
+// Connect has not finished reaching.
+func screenshotStateNotReady(err error) error {
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
+}
+
+// screenshotUnverifiableResponse classifies an App Store Connect response that
+// cannot prove the screenshot set's membership or ownership.
+func screenshotUnverifiableResponse(err error) error {
+	return shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, "")
 }
 
 // uploadCommitNotConfirmed classifies a commit that App Store Connect has not
@@ -809,7 +824,7 @@ func openedScreenshotFileForPath(files openedScreenshotFiles, filePath string) *
 
 func uploadScreenshotAssetFromFile(ctx context.Context, stderr io.Writer, client *asc.Client, setID, filePath string, file *os.File) (asc.AssetUploadResultItem, screenshotPendingAsset, error) {
 	if file == nil {
-		return asc.AssetUploadResultItem{}, screenshotPendingAsset{}, fmt.Errorf("screenshot file is required")
+		return asc.AssetUploadResultItem{}, screenshotPendingAsset{}, fmt.Errorf("screenshot file is %w", inputerror.ErrRequired)
 	}
 	info, err := file.Stat()
 	if err != nil {
@@ -850,12 +865,14 @@ func uploadScreenshotAssetFromFile(ctx context.Context, stderr io.Writer, client
 		State:    "AWAITING_UPLOAD",
 	}
 	if len(created.Data.Attributes.UploadOperations) == 0 {
-		return asc.AssetUploadResultItem{}, pending, asc.WithUploadPhase(asc.UploadPhaseReserve, fmt.Errorf("no upload operations returned for %q", info.Name()))
+		err := asc.WithUploadPhase(asc.UploadPhaseReserve, shared.WithDiagnostic(fmt.Errorf("no upload operations returned for %q", info.Name()), shared.DiagnosticRequestFailed, ""))
+		return discardScreenshotReservation(ctx, stderr, client, pending, err)
 	}
 
 	if err := client.UploadAssetFromFile(ctx, file, info.Size(), created.Data.Attributes.UploadOperations); err != nil {
-		return asc.AssetUploadResultItem{}, pending, asc.WithUploadPhase(asc.UploadPhaseTransfer, err)
+		return discardScreenshotReservation(ctx, stderr, client, pending, asc.WithUploadPhase(asc.UploadPhaseTransfer, err))
 	}
+	// A commit's outcome can be unknown, so the reservation is kept from here on.
 	pending.State = "UPLOADED"
 
 	state, err := commitAndWaitForScreenshotDelivery(ctx, stderr, client, pending)
@@ -872,6 +889,25 @@ func uploadScreenshotAssetFromFile(ctx context.Context, stderr io.Writer, client
 		AssetID:  created.Data.ID,
 		State:    state,
 	}, screenshotPendingAsset{}, nil
+}
+
+// discardScreenshotReservation deletes a reservation this upload created and
+// never committed, so the file stays resumable with nothing left behind. When
+// the delete fails, the reservation stays pending for the cleanup hint.
+func discardScreenshotReservation(ctx context.Context, stderr io.Writer, client *asc.Client, pending screenshotPendingAsset, cause error) (asc.AssetUploadResultItem, screenshotPendingAsset, error) {
+	deleteCtx, cancel := shared.ContextWithTimeout(context.WithoutCancel(shared.ContextWithoutTimeout(ctx)))
+	defer cancel()
+	if err := deleteScopedAppScreenshotReservation(deleteCtx, client, pending.AssetID); err != nil && !asc.IsNotFound(err) {
+		deleteCommand := "asc screenshots delete --id SCREENSHOT_ID --confirm"
+		if quoted, ok := shared.ShellQuote(pending.AssetID); ok {
+			deleteCommand = "asc screenshots delete --id " + quoted + " --confirm"
+		}
+		return asc.AssetUploadResultItem{}, pending, fmt.Errorf("%w; deleting the reserved screenshot also failed, delete it with `%s`: %s", cause, deleteCommand, err.Error())
+	}
+	if stderr != nil {
+		fmt.Fprintf(stderr, "Deleted reserved screenshot %s\n", asc.SanitizeTerminalText(pending.AssetID))
+	}
+	return asc.AssetUploadResultItem{}, screenshotPendingAsset{}, cause
 }
 
 func validateOpenedScreenshotFileFormat(filePath string, file *os.File) error {
@@ -974,7 +1010,7 @@ func screenshotDeliveryFailedError(screenshotID string, errs []asc.ErrorDetail) 
 func waitForScreenshotSettlement(ctx context.Context, stderr io.Writer, client *asc.Client, screenshotID, expectedChecksum string) (asc.Resource[asc.AppScreenshotAttributes], error) {
 	assetID := strings.TrimSpace(screenshotID)
 	if assetID == "" {
-		return asc.Resource[asc.AppScreenshotAttributes]{}, fmt.Errorf("screenshot asset ID is required for checksum settlement")
+		return asc.Resource[asc.AppScreenshotAttributes]{}, fmt.Errorf("screenshot asset ID is %w for checksum settlement", inputerror.ErrRequired)
 	}
 
 	lastState := ""
@@ -1024,12 +1060,9 @@ func waitForScreenshotSettlement(ctx context.Context, stderr io.Writer, client *
 	if errors.Is(err, context.DeadlineExceeded) {
 		err = fmt.Errorf("timed out waiting for screenshot %s checksum settlement%s: %w", assetID, stateDetail, err)
 		if errors.Is(context.Cause(ctx), errAssetUploadDeadline) {
-			err = fmt.Errorf("screenshot upload failed: %w", err)
+			err = asc.MarkUploadDeadline(fmt.Errorf("screenshot upload failed: %w", err))
 		}
-		if lastState != "" {
-			err = shared.WithDiagnostic(err, shared.DiagnosticStateNotReady, "")
-		}
-		return lastRemote, err
+		return lastRemote, shared.MediaDeliveryTimeout(err, lastState)
 	}
 	return lastRemote, err
 }

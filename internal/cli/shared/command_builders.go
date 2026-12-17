@@ -30,9 +30,6 @@ type IDGetCommandConfig struct {
 	// ASC_APP_ID and the config file; a missing app is reported as
 	// "--<flag> is required (or set ASC_APP_ID)".
 	ResolveApp bool
-	// RequiredDiagnostic reports a missing ID flag with the required-input
-	// diagnostic instead of a plain usage error.
-	RequiredDiagnostic bool
 
 	// ErrorPrefix wraps the client error. It defaults to the command path in
 	// ShortUsage without "asc ".
@@ -43,7 +40,7 @@ type IDGetCommandConfig struct {
 	// NotFoundHint names the command that lists valid IDs. When set, a 404
 	// from Fetch is reported as a missing resource selected by the ID flag.
 	// The hint must not include invocation values.
-	NotFoundHint string
+	NotFoundHint JSONHint
 
 	// Flags registers command-specific flags and returns their validation,
 	// which runs after the ID check. The returned function may be nil.
@@ -93,7 +90,7 @@ func BuildIDGetCommand(config IDGetCommandConfig) *ffcli.Command {
 		Exec: func(ctx context.Context, args []string) error {
 			idValue := readBuilderFlag(d, *id, config.ResolveApp)
 			if idValue == "" {
-				return missingBuilderInput(d, config.RequiredDiagnostic, config.ResolveApp, idFlagName)
+				return missingBuilderInput(d, config.ResolveApp, idFlagName)
 			}
 			if err := validate(); err != nil {
 				return err
@@ -154,9 +151,6 @@ type PaginatedListCommandConfig struct {
 	// app-scoped parents. It preserves whether the app came from a flag or
 	// configuration so scoped resolution can enforce the configured contract.
 	LookupParentSelector func(context.Context, *asc.Client, AppSelector) (string, error)
-	// RequiredDiagnostic reports a missing parent flag with the
-	// required-input diagnostic instead of a plain usage error.
-	RequiredDiagnostic bool
 
 	LimitMax int
 	// PaginateIgnoresLimit makes --paginate request LimitMax items per page
@@ -232,7 +226,7 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 
 	timeout := config.ContextTimeout
 	if timeout == nil {
-		timeout = d.ReadSequenceTimeout
+		timeout = d.Timeout
 	}
 	errorPrefix := builderDefault(config.ErrorPrefix, commandErrorPrefixFromUsage(config.ShortUsage))
 	fetchErrorPrefix := builderDefault(config.FetchErrorPrefix, errorPrefix+": failed to fetch")
@@ -273,7 +267,7 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 			resolvedParentID = readBuilderFlag(d, *parentID, config.ResolveApp)
 		}
 		if !config.TopLevel && resolvedParentID == "" && strings.TrimSpace(*next) == "" {
-			return missingBuilderInput(d, config.RequiredDiagnostic, config.ResolveApp, parentFlagName)
+			return missingBuilderInput(d, config.ResolveApp, parentFlagName)
 		}
 		if err := validate(); err != nil {
 			return err
@@ -365,15 +359,11 @@ func readBuilderFlag(d *Deps, value string, resolveApp bool) string {
 
 // missingBuilderInput reports a missing parent or ID flag; an app flag names
 // its ASC_APP_ID fallback.
-func missingBuilderInput(d *Deps, diagnostic, resolveApp bool, name string) error {
+func missingBuilderInput(d *Deps, resolveApp bool, name string) error {
 	if !resolveApp {
-		return missingBuilderFlag(d, diagnostic, name)
+		return missingBuilderFlag(d, name)
 	}
-	message := fmt.Sprintf("--%s is required (or set ASC_APP_ID)", name)
-	if !diagnostic {
-		return d.UsageError(message)
-	}
-	fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", message)
+	fmt.Fprintf(d.IO.ErrOut, "Error: --%s is required (or set ASC_APP_ID)\n", name)
 	return MissingRequiredUsageError("--" + name)
 }
 
@@ -460,7 +450,7 @@ Examples:
 			return func() error {
 				for _, value := range SplitCSV(*include) {
 					if value != "territory" {
-						return d.UsageError("--include must be: territory")
+						return d.InvalidUsageError("--include must be: territory")
 					}
 				}
 				prefix := commandErrorPrefixFromUsage(cmd.ShortUsage)
@@ -499,9 +489,6 @@ type ConfirmDeleteCommandConfig struct {
 	// IDType is the API resource type named by the ID flag; see
 	// IDGetCommandConfig.IDType.
 	IDType string
-	// RequiredDiagnostic reports a missing ID flag with the required-input
-	// diagnostic instead of a plain usage error.
-	RequiredDiagnostic bool
 	// ConfirmUsage is the --confirm flag usage. It defaults to
 	// "Confirm deletion".
 	ConfirmUsage string
@@ -558,7 +545,7 @@ func BuildConfirmDeleteCommand(config ConfirmDeleteCommandConfig) *ffcli.Command
 		Exec: func(ctx context.Context, args []string) error {
 			idValue := strings.TrimSpace(*id)
 			if idValue == "" {
-				return missingBuilderFlag(d, config.RequiredDiagnostic, idFlagName)
+				return missingBuilderFlag(d, idFlagName)
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -607,12 +594,8 @@ func bindBuilderFlags(fs *flag.FlagSet, bind func(*flag.FlagSet) func() error) f
 	return validate
 }
 
-func missingBuilderFlag(d *Deps, diagnostic bool, name string) error {
-	if !diagnostic {
-		return d.UsageErrorf("--%s is required", name)
-	}
-	fmt.Fprintf(d.IO.ErrOut, "Error: --%s is required\n", name)
-	return MissingRequiredUsageError("--" + name)
+func missingBuilderFlag(d *Deps, name string) error {
+	return d.RequiredFlag("--" + name)
 }
 
 // bindBuilderIDFlag registers a builder's ID flag, accepting the resource's

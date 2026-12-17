@@ -16,7 +16,7 @@ func newAppsInfoListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("apps info list", flag.ExitOnError)
 
 	appID := shared.BindResourceIDFlag(fs, "app", "apps", "App Store Connect app ID (or ASC_APP_ID env)")
-	fields := fs.String("fields", "", "Sparse app info fields: "+strings.Join(shared.AppInfoSparseFields, ", ")+" (deprecated; removed from API 4.5; prefer asc age-rating view)")
+	fields := fs.String("fields", "", "Sparse app info fields: "+strings.Join(shared.AppInfoSparseFields, ", ")+" (kidsAgeBand is deprecated; removed from API 4.5; prefer asc age-rating view)")
 	ageRatingFields := fs.String("age-rating-fields", "", "Sparse fields for included age rating declaration: "+strings.Join(shared.AgeRatingDeclarationSparseFields, ", "))
 	include := fs.String("include", "", "Include related resources: "+strings.Join(appInfoIncludeList(), ", "))
 	output := d.BindOutputFlags(fs)
@@ -49,15 +49,15 @@ Examples:
 			}
 			fieldValues, err := normalizeSparseField(fs, *fields, shared.AppInfoSparseFields, "--fields")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			ageRatingFieldValues, err := normalizeSparseField(fs, *ageRatingFields, shared.AgeRatingDeclarationSparseFields, "--age-rating-fields")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			includeValues, err := normalizeAppInfoInclude(*include)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			d.WarnDeprecatedAppInfoFields(fieldValues, "")
@@ -67,7 +67,7 @@ Examples:
 				return fmt.Errorf("apps info list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)

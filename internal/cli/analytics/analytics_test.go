@@ -472,7 +472,7 @@ func TestAnalyticsSalesValidationDiagnostics(t *testing.T) {
 			args:      []string{"analytics", "sales", "--vendor", "12345678", "--type", "WIN_BACK_ELIGIBILITY", "--subtype", "DETAILED", "--frequency", "DAILY"},
 			wantCode:  shared.DiagnosticInvalidInput,
 			wantParam: "--subtype",
-			wantHint:  "--type WIN_BACK_ELIGIBILITY supports --subtype (--frequency): SUMMARY (DAILY).",
+			wantHint:  "This --type supports --subtype (--frequency): SUMMARY (DAILY).",
 		},
 		{
 			name:      "missing weekly date",

@@ -71,7 +71,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -79,7 +79,7 @@ Examples:
 				return fmt.Errorf("certificates developer-id-check: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			paginated, err := d.PaginateWithSpinner(

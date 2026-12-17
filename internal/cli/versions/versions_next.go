@@ -48,13 +48,13 @@ Examples:
 			}
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {
-				return d.UsageErrorf("versions next: %v", err)
+				return d.UsageErr(fmt.Errorf("versions next: %w", err))
 			}
 			bumpValue := strings.ToLower(strings.TrimSpace(*bump))
 			switch bumpValue {
 			case shared.VersionBumpMajor, shared.VersionBumpMinor, shared.VersionBumpPatch:
 			default:
-				return d.UsageErrorf("versions next: --bump must be one of major, minor, patch (got %q)", *bump)
+				return d.InvalidUsageErrorf("versions next: --bump must be one of major, minor, patch (got %q)", *bump)
 			}
 
 			client, err := d.Client()
@@ -62,7 +62,7 @@ Examples:
 				return fmt.Errorf("versions next: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			resolvedAppID, err = shared.ResolveAppIDWithLookup(requestCtx, client, resolvedAppID)

@@ -47,26 +47,26 @@ func timeWindow(d *shared.Deps, since, start, end string) (time.Time, time.Time,
 	if strings.TrimSpace(end) != "" {
 		parsed, err := time.Parse(time.RFC3339, strings.TrimSpace(end))
 		if err != nil {
-			return time.Time{}, time.Time{}, d.UsageError("--end must be an RFC 3339 time, such as 2026-12-05T10:00:00Z")
+			return time.Time{}, time.Time{}, d.InvalidUsageError("--end must be an RFC 3339 time, such as 2026-12-05T10:00:00Z")
 		}
 		to = parsed.UTC()
 	}
 	if strings.TrimSpace(start) != "" {
 		if strings.TrimSpace(since) != "" {
-			return time.Time{}, time.Time{}, d.UsageError("--since and --start are mutually exclusive")
+			return time.Time{}, time.Time{}, d.InvalidUsageError("--since and --start are mutually exclusive")
 		}
 		from, err := time.Parse(time.RFC3339, strings.TrimSpace(start))
 		if err != nil {
-			return time.Time{}, time.Time{}, d.UsageError("--start must be an RFC 3339 time, such as 2026-12-04T10:00:00Z")
+			return time.Time{}, time.Time{}, d.InvalidUsageError("--start must be an RFC 3339 time, such as 2026-12-04T10:00:00Z")
 		}
 		if !from.Before(to) {
-			return time.Time{}, time.Time{}, d.UsageError("--start must be before --end")
+			return time.Time{}, time.Time{}, d.InvalidUsageError("--start must be before --end")
 		}
 		return from.UTC(), to, nil
 	}
 	window, err := time.ParseDuration(strings.TrimSpace(since))
 	if err != nil || window <= 0 {
-		return time.Time{}, time.Time{}, d.UsageError("--since must be a positive duration, such as 30m, 24h or 168h")
+		return time.Time{}, time.Time{}, d.InvalidUsageError("--since must be a positive duration, such as 30m, 24h or 168h")
 	}
 	return to.Add(-window), to, nil
 }
@@ -110,7 +110,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err
@@ -121,16 +121,16 @@ Examples:
 			}
 			chartID, ok := telemetryMetrics[strings.ToLower(strings.TrimSpace(*metric))]
 			if !ok {
-				return d.UsageErrorf("--metric must be one of: %s", sortedMetricNames())
+				return d.InvalidUsageErrorf("--metric must be one of: %s", sortedMetricNames())
 			}
 			grain := strings.ToLower(strings.TrimSpace(*granularity))
 			if !slices.Contains(telemetryGranularities, grain) {
-				return d.UsageErrorf("--granularity must be one of: %s", strings.Join(telemetryGranularities, ", "))
+				return d.InvalidUsageErrorf("--granularity must be one of: %s", strings.Join(telemetryGranularities, ", "))
 			}
 			if grain != "custom" {
 				windowSet := shared.FlagProvided(fs, "since", "start", "end")
 				if windowSet {
-					return d.UsageErrorf("--granularity %s returns Apple's fixed window ending at today 00:00 UTC; drop --since, --start and --end, or use --granularity custom", grain)
+					return d.InvalidUsageErrorf("--granularity %s returns Apple's fixed window ending at today 00:00 UTC; drop --since, --start and --end, or use --granularity custom", grain)
 				}
 			}
 			from, to, err := timeWindow(d, sinceFlag(fs, *since), *start, *end)
@@ -204,7 +204,7 @@ func logFilterValues(d *shared.Deps, name, value string, allowed []string) ([]st
 	for i, v := range values {
 		j := slices.IndexFunc(allowed, func(a string) bool { return strings.EqualFold(a, v) })
 		if j < 0 {
-			return nil, d.UsageErrorf("--%s must be one of: %s", name, strings.Join(allowed, ", "))
+			return nil, d.InvalidUsageErrorf("--%s must be one of: %s", name, strings.Join(allowed, ", "))
 		}
 		values[i] = allowed[j]
 	}
@@ -256,7 +256,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err
@@ -266,7 +266,7 @@ Examples:
 				return err
 			}
 			if *limit < 1 || *limit > maxLogsPerPage {
-				return d.UsageErrorf("--limit must be between 1 and %d", maxLogsPerPage)
+				return d.InvalidUsageErrorf("--limit must be between 1 and %d", maxLogsPerPage)
 			}
 			var filter cloudkitcore.LogsFilter
 			if filter.OperationType, err = logFilterValues(d, "operation", *operation, logOperations); err != nil {
@@ -283,7 +283,7 @@ Examples:
 			}
 			if db := strings.ToLower(strings.TrimSpace(*database)); db != "" {
 				if !slices.Contains(databaseTypes, db) {
-					return d.UsageErrorf("--database must be one of: %s", strings.Join(databaseTypes, ", "))
+					return d.InvalidUsageErrorf("--database must be one of: %s", strings.Join(databaseTypes, ", "))
 				}
 				filter.Database = strings.ToUpper(db)
 			}
@@ -634,7 +634,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err

@@ -32,9 +32,8 @@ func newBackgroundAssetsAppStoreReleasesGetCommand(d *shared.Deps) *ffcli.Comman
 
 Examples:
   asc background-assets app-store-releases view --id "RELEASE_ID"`,
-		IDUsage:            "Release ID",
-		IDType:             "backgroundAssetVersionAppStoreReleases",
-		RequiredDiagnostic: true,
+		IDUsage: "Release ID",
+		IDType:  "backgroundAssetVersionAppStoreReleases",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBackgroundAssetVersionAppStoreRelease(ctx, id)
 		},
@@ -67,9 +66,8 @@ func newBackgroundAssetsExternalBetaReleasesGetCommand(d *shared.Deps) *ffcli.Co
 
 Examples:
   asc background-assets external-beta-releases view --id "RELEASE_ID"`,
-		IDUsage:            "Release ID",
-		IDType:             "backgroundAssetVersionExternalBetaReleases",
-		RequiredDiagnostic: true,
+		IDUsage: "Release ID",
+		IDType:  "backgroundAssetVersionExternalBetaReleases",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBackgroundAssetVersionExternalBetaRelease(ctx, id)
 		},
@@ -100,9 +98,8 @@ func newBackgroundAssetsInternalBetaReleasesGetCommand(d *shared.Deps) *ffcli.Co
 
 Examples:
   asc background-assets internal-beta-releases view --id "RELEASE_ID"`,
-		IDUsage:            "Release ID",
-		IDType:             "backgroundAssetVersionInternalBetaReleases",
-		RequiredDiagnostic: true,
+		IDUsage: "Release ID",
+		IDType:  "backgroundAssetVersionInternalBetaReleases",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBackgroundAssetVersionInternalBetaRelease(ctx, id)
 		},

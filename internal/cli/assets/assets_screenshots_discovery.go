@@ -15,6 +15,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // collectScreenshotUploadFiles returns the screenshots to upload from path and
@@ -29,7 +30,7 @@ func collectScreenshotUploadFiles(path string, maxScreenshots int) ([]string, []
 		return nil, nil, err
 	}
 	if len(files) == 0 {
-		hint := "The directory is empty. Add PNG or JPEG screenshots or point --path at a screenshot."
+		var hint shared.JSONHint = "The directory is empty. Add PNG or JPEG screenshots or point --path at a screenshot."
 		if hasSubdirs {
 			hint = "Single-locale uploads do not scan subdirectories. Point --path directly at the folder containing the PNG or JPEG screenshots."
 		} else if len(skipped) > 0 {
@@ -113,8 +114,8 @@ func limitScreenshotUploadFiles(files []string, maxScreenshots int, source strin
 			appScreenshotSetMaxScreenshots,
 			appScreenshotSetMaxScreenshots,
 		))
-		return nil, shared.WithJSONRecoveryHint(validation, fmt.Sprintf(
-			"Reduce the selected screenshots to %d or fewer for each set before retrying.", appScreenshotSetMaxScreenshots))
+		return nil, shared.WithJSONRecoveryHint(validation, shared.JSONHint(fmt.Sprintf(
+			"Reduce the selected screenshots to %d or fewer for each set before retrying.", appScreenshotSetMaxScreenshots)))
 	}
 	return files, nil
 }
@@ -217,7 +218,7 @@ func screenshotSetCapacityError(err error) error {
 	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticResourceConflict, "")
 }
 
-func screenshotCapacityRecovery(recovery ScreenshotSetJSONRecovery, instruction, appVersionAlternative string) string {
+func screenshotCapacityRecovery(recovery ScreenshotSetJSONRecovery, instruction, appVersionAlternative shared.JSONHint) shared.JSONHint {
 	if recovery.Inspect != "" {
 		return screenshotOwnerInspectionRecovery(recovery.Inspect) + " " + instruction + " Before freeing a slot, independently verify which screenshot in this set is safe to remove. " + recovery.Replacement
 	}
@@ -228,7 +229,7 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 	var zero asc.AppScreenshotFanoutUploadResult
 
 	if cfg.Client == nil {
-		return zero, fmt.Errorf("client is required")
+		return zero, fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	if cfg.RequestContext == nil {
 		cfg.RequestContext = cfg.Deps.Timeout

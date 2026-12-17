@@ -54,7 +54,7 @@ func parseIfExistsModeTo(stderr io.Writer, raw string, supported ...IfExistsMode
 			return value, nil
 		}
 	}
-	return "", usageErrorfTo(stderr, "--%s must be one of %s (got %q)", ifExistsFlagName, strings.Join(modes, ", "), strings.TrimSpace(raw))
+	return "", invalidUsageErrorfTo(stderr, "--%s must be one of %s (got %q)", ifExistsFlagName, strings.Join(modes, ", "), strings.TrimSpace(raw))
 }
 
 // ParseOptionalIfExistsMode is ParseIfExistsMode for a value that may legitimately
@@ -179,7 +179,7 @@ func IfExistsSkipHint(err error, condition, rerun string) error {
 	if rerun != "" {
 		hint = fmt.Sprintf("If %s, rerun with --if-exists skip to read it back and exit 0 without changing it: %s", condition, rerun)
 	}
-	return WithJSONRecoveryHint(&HintedError{Err: err, Hint: hint}, "If the resource already exists, "+recovery)
+	return WithRecoveryHints(err, hint, "If the resource already exists, "+recovery)
 }
 
 // IfExistsSkipRerun renders the command at path with the root flags and the

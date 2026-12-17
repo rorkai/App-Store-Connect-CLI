@@ -62,14 +62,14 @@ func lifecycleCommand(d *shared.Deps, action, resourceType string) *ffcli.Comman
 		LongHelp: help + " Apple validates asset eligibility. This command does not submit App Review.",
 		FlagSet:  fs, UsageFunc: d.DefaultUsageFunc, Exec: func(ctx context.Context, args []string) error {
 			if err := shared.ValidateBoundOutputFlags(fs); err != nil {
-				return d.UsageErrorf("asset-library %s: %v", action, err)
+				return d.UsageErr(fmt.Errorf("asset-library %s: %w", action, err))
 			}
 			assetID := strings.TrimSpace(*id)
 			if assetID == "" {
-				return d.UsageError("asset-library: --id is required")
+				return d.RequiredFlagError("--id", "asset-library: --id is required")
 			}
 			if !resourceIDPattern.MatchString(assetID) {
-				return d.UsageError("asset-library: --id must be a resource ID")
+				return d.InvalidUsageError("asset-library: --id must be a resource ID")
 			}
 			if confirm != nil {
 				if err := d.RequireConfirm(*confirm); err != nil {
@@ -82,7 +82,7 @@ func lifecycleCommand(d *shared.Deps, action, resourceType string) *ffcli.Comman
 			case "rename":
 				value := strings.TrimSpace(*name)
 				if value == "" {
-					return d.UsageError("asset-library rename: --name is required")
+					return d.RequiredFlagError("--name", "asset-library rename: --name is required")
 				}
 				attrs["referenceName"] = value
 				result.ReferenceName = value
@@ -93,7 +93,7 @@ func lifecycleCommand(d *shared.Deps, action, resourceType string) *ffcli.Comman
 			case "set-poster-frame":
 				value := strings.TrimSpace(*timeCode)
 				if !libraryTimeCode.MatchString(value) {
-					return d.UsageError("asset-library set-poster-frame: --time-code must be HH:MM:SS:FF or HH:MM:SS.mmm")
+					return d.InvalidUsageError("asset-library set-poster-frame: --time-code must be HH:MM:SS:FF or HH:MM:SS.mmm")
 				}
 				attrs["previewFrameTimeCode"] = value
 				result.PreviewFrameTimeCode = value

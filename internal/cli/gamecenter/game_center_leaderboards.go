@@ -128,10 +128,9 @@ func newGameCenterLeaderboardImagesDeleteCommand(d *shared.Deps) *ffcli.Command 
 
 Examples:
   asc game-center leaderboards images delete --id "IMAGE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Game Center leaderboard image ID",
-		IDType:             "gameCenterLeaderboardImages",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Game Center leaderboard image ID",
+		IDType:  "gameCenterLeaderboardImages",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterLeaderboardImage(ctx, id)
 		},
@@ -181,7 +180,7 @@ Examples:
 				return fmt.Errorf("game-center leaderboards list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			gcDetailID := ""
@@ -248,9 +247,8 @@ func newGameCenterLeaderboardsGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc game-center leaderboards view --id "LEADERBOARD_ID"
   asc game-center leaderboards view --id "LEADERBOARD_ID" --v2`,
-		IDUsage:            "Game Center leaderboard ID",
-		IDType:             "gameCenterLeaderboards",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center leaderboard ID",
+		IDType:  "gameCenterLeaderboards",
 		Flags: func(fs *flag.FlagSet) func() error {
 			v2 = fs.Bool("v2", false, "Use v2 leaderboards endpoint")
 			return nil
@@ -515,7 +513,7 @@ Examples:
 			if provided["formatter"] {
 				val := strings.TrimSpace(strings.ToUpper(*formatter))
 				if !isValidLeaderboardFormatter(val) {
-					return d.UsageErrorf("--formatter must be one of: %s", strings.Join(asc.ValidLeaderboardFormatters, ", "))
+					return d.InvalidUsageErrorf("--formatter must be one of: %s", strings.Join(asc.ValidLeaderboardFormatters, ", "))
 				}
 				attrs.DefaultFormatter = &val
 				hasUpdate = true
@@ -524,7 +522,7 @@ Examples:
 			if provided["sort"] {
 				val := strings.TrimSpace(strings.ToUpper(*sortType))
 				if !isValidScoreSortType(val) {
-					return d.UsageErrorf("--sort must be one of: %s", strings.Join(asc.ValidScoreSortTypes, ", "))
+					return d.InvalidUsageErrorf("--sort must be one of: %s", strings.Join(asc.ValidScoreSortTypes, ", "))
 				}
 				attrs.ScoreSortType = &val
 				hasUpdate = true
@@ -533,7 +531,7 @@ Examples:
 			if provided["submission-type"] {
 				val := strings.TrimSpace(strings.ToUpper(*submissionType))
 				if !isValidSubmissionType(val) {
-					return d.UsageErrorf("--submission-type must be one of: %s", strings.Join(asc.ValidSubmissionTypes, ", "))
+					return d.InvalidUsageErrorf("--submission-type must be one of: %s", strings.Join(asc.ValidSubmissionTypes, ", "))
 				}
 				attrs.SubmissionType = &val
 				hasUpdate = true
@@ -542,7 +540,7 @@ Examples:
 			if provided["score-range-start"] {
 				val := strings.TrimSpace(*scoreRangeStart)
 				if val == "" {
-					return d.UsageError("--score-range-start must not be empty")
+					return d.InvalidUsageError("--score-range-start must not be empty")
 				}
 				attrs.ScoreRangeStart = &val
 				hasUpdate = true
@@ -551,7 +549,7 @@ Examples:
 			if provided["score-range-end"] {
 				val := strings.TrimSpace(*scoreRangeEnd)
 				if val == "" {
-					return d.UsageError("--score-range-end must not be empty")
+					return d.InvalidUsageError("--score-range-end must not be empty")
 				}
 				attrs.ScoreRangeEnd = &val
 				hasUpdate = true
@@ -789,9 +787,8 @@ func newGameCenterLeaderboardGroupLeaderboardGetCommand(d *shared.Deps) *ffcli.C
 
 Examples:
   asc game-center leaderboards group-leaderboard view --id "LEADERBOARD_ID"`,
-		IDUsage:            "Game Center leaderboard ID",
-		IDType:             "gameCenterLeaderboards",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center leaderboard ID",
+		IDType:  "gameCenterLeaderboards",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterLeaderboardGroupLeaderboard(ctx, id)
 		},
@@ -833,7 +830,6 @@ Examples:
 		ParentFlag:           "leaderboard-id",
 		ParentUsage:          "Game Center leaderboard ID",
 		ParentType:           "gameCenterLeaderboards",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, leaderboardId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -909,10 +905,9 @@ func newGameCenterLeaderboardReleasesDeleteCommand(d *shared.Deps) *ffcli.Comman
 
 Examples:
   asc game-center leaderboards releases delete --id "RELEASE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Game Center leaderboard release ID",
-		IDType:             "gameCenterLeaderboardReleases",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Game Center leaderboard release ID",
+		IDType:  "gameCenterLeaderboardReleases",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterLeaderboardRelease(ctx, id)
 		},
@@ -962,15 +957,15 @@ func parseLeaderboardRecurrence(d *shared.Deps, fs *flag.FlagSet) (leaderboardRe
 
 	if recurrence.startDate != "" {
 		if _, err := time.Parse(time.RFC3339, recurrence.startDate); err != nil {
-			return recurrence, d.UsageError("--recurrence-start-date must be an RFC 3339 date-time, such as 2026-12-01T00:00:00Z")
+			return recurrence, d.InvalidUsageError("--recurrence-start-date must be an RFC 3339 date-time, such as 2026-12-01T00:00:00Z")
 		}
 	}
 	if duration := recurrence.duration; duration != "" &&
 		(duration == "PT" || !leaderboardRecurrenceDuration.MatchString(duration)) {
-		return recurrence, d.UsageError("--recurrence-duration must be an ISO 8601 duration with time components only, such as PT168H for a week")
+		return recurrence, d.InvalidUsageError("--recurrence-duration must be an ISO 8601 duration with time components only, such as PT168H for a week")
 	}
 	if rule := recurrence.rule; rule != "" && !leaderboardRecurrenceRule.MatchString(rule) {
-		return recurrence, d.UsageError("--recurrence-rule must be FREQ=MINUTELY, HOURLY, or DAILY with ;INTERVAL=N, such as FREQ=DAILY;INTERVAL=7")
+		return recurrence, d.InvalidUsageError("--recurrence-rule must be FREQ=MINUTELY, HOURLY, or DAILY with ;INTERVAL=N, such as FREQ=DAILY;INTERVAL=7")
 	}
 
 	return recurrence, nil
@@ -979,7 +974,7 @@ func parseLeaderboardRecurrence(d *shared.Deps, fs *flag.FlagSet) (leaderboardRe
 func leaderboardRecurrenceFlagValue(d *shared.Deps, fs *flag.FlagSet, name string) (string, error) {
 	value := strings.TrimSpace(fs.Lookup(name).Value.String())
 	if shared.FlagProvided(fs, name) && value == "" {
-		return "", d.UsageErrorf("--%s must not be blank", name)
+		return "", d.InvalidUsageErrorf("--%s must not be blank", name)
 	}
 	return value, nil
 }

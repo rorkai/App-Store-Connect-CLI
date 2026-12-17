@@ -29,6 +29,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/diagnosticoutput"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
@@ -1069,7 +1070,7 @@ func noDefaultProfileError(reason string, names []string, listErr error) error {
 		message += "; listing saved profiles failed: " + listErr.Error()
 	}
 	const hint = "Pass --profile NAME, or run `asc auth switch --name NAME` to set the default profile."
-	err := WithJSONRecoveryHint(&HintedError{Err: missingAuthError{msg: SanitizeTerminal(message), cause: listErr}, Hint: hint}, hint)
+	err := WithRecoveryHints(missingAuthError{msg: SanitizeTerminal(message), cause: listErr}, hint, hint)
 	return WithDiagnostic(err, DiagnosticRequiredInputMissing, "--"+RootProfileFlagName)
 }
 
@@ -1214,7 +1215,7 @@ func newASCClientFromResolvedCredentials(resolved resolvedCredentials, timeout t
 		// credentials, so report it like missing authentication.
 		var rendered error = missingAuthError{msg: err.Error(), cause: err}
 		if kind == auth.PrivateKeyPermissionsInsecure {
-			rendered = WithJSONRecoveryHint(&HintedError{Err: rendered, Hint: insecurePrivateKeyHint}, insecurePrivateKeyHint)
+			rendered = WithRecoveryHints(rendered, insecurePrivateKeyHint, insecurePrivateKeyHint)
 		}
 		return nil, WithPrivateKeyDiagnostic(rendered, err)
 	}
@@ -1536,12 +1537,12 @@ func printOutputWithRenderersTo(out, errOut io.Writer, data any, format string, 
 		err = printJSONOutput(out, data, pretty)
 	case "table":
 		if tableRenderer == nil {
-			return fmt.Errorf("table renderer is required")
+			return fmt.Errorf("table renderer is %w", inputerror.ErrRequired)
 		}
 		err = tableRenderer()
 	case "markdown":
 		if markdownRenderer == nil {
-			return fmt.Errorf("markdown renderer is required")
+			return fmt.Errorf("markdown renderer is %w", inputerror.ErrRequired)
 		}
 		err = markdownRenderer()
 	default:
@@ -1695,7 +1696,7 @@ func outputValidationUsageError(err error) error {
 		return reported
 	}
 	hint := fmt.Sprintf("Pass %s with one of: %s.", failure.flag, failure.formats)
-	return WithDiagnostic(WithJSONRecoveryHint(reported, hint), DiagnosticInvalidInput, failure.flag)
+	return WithDiagnostic(WithJSONRecoveryHint(reported, JSONHint(hint)), DiagnosticInvalidInput, failure.flag)
 }
 
 // canonicalOutputFormats resolves aliases and drops duplicates so the advertised
@@ -1750,7 +1751,7 @@ func validateOutputFormatAllowed(flagName, format string, pretty bool, allowed .
 func normalizeDate(value, flagName string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("%s is required", flagName)
+		return "", &MissingFlagError{Flag: flagName}
 	}
 	parsed, err := time.Parse("2006-01-02", trimmed)
 	if err != nil {
@@ -2004,7 +2005,7 @@ func rejectGivenEmptyAppFlag(path []*ffcli.Command, stderr io.Writer) error {
 	if !blank {
 		return nil
 	}
-	return WithDiagnostic(usageErrorTo(stderr, "--app must not be empty"), DiagnosticInvalidInput, "--app")
+	return WithDiagnostic(invalidUsageErrorTo(stderr, "--app must not be empty"), DiagnosticInvalidInput, "--app")
 }
 
 type AppSelectorSource uint8
@@ -2114,8 +2115,23 @@ func contextWithoutCurrentTimeout(ctx context.Context) context.Context {
 	return ctx
 }
 
+// contextWithTimeout bounds App Store Connect requests made with the returned
+// context. Each request gets its own request timeout, so a slow lookup does not
+// use up the time of the requests after it. An ASC_TIMEOUT or timeout setting
+// the user sets explicitly also caps the whole sequence.
 func contextWithTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
-	return withTimeoutContext(ctx, asc.ResolveTimeout())
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if asc.ResolveTimeoutWithDefault(0) > 0 {
+		return withTimeoutContext(ctx, asc.ResolveTimeout())
+	}
+	sequenceCtx, cancel := context.WithCancel(asc.WithRequestTimeout(ctx, requestTimeoutContext))
+	return context.WithValue(sequenceCtx, timeoutParentContextKey{}, ctx), cancel
+}
+
+func requestTimeoutContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, asc.ResolveTimeout())
 }
 
 func contextWithUploadTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -2295,7 +2311,7 @@ func validateSort(value string, allowed ...string) error {
 	if slices.Contains(allowed, value) {
 		return nil
 	}
-	return fmt.Errorf("--sort must be one of: %s", strings.Join(allowed, ", "))
+	return &InvalidFlagValueError{Flag: "--sort", Allowed: allowed}
 }
 
 // ValidateInclude validates a comma-separated --include value against the set

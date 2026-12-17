@@ -41,7 +41,6 @@ Examples:
 		ParentFlag:           "localization-id",
 		ParentUsage:          "App event localization ID",
 		ParentType:           "appEventLocalizations",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, parentID string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -85,7 +84,6 @@ Examples:
 		ParentFlag:           "localization-id",
 		ParentUsage:          "App event localization ID",
 		ParentType:           "appEventLocalizations",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, parentID string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -113,7 +111,6 @@ Examples:
 		ParentFlag:           "localization-id",
 		ParentUsage:          "App event localization ID",
 		ParentType:           "appEventLocalizations",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -138,7 +135,6 @@ Examples:
 		ParentFlag:           "localization-id",
 		ParentUsage:          "App event localization ID",
 		ParentType:           "appEventLocalizations",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {

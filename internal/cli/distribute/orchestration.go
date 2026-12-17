@@ -15,9 +15,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/signing"
 	core "github.com/rudrankriyam/App-Store-Connect-CLI/internal/distribution"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	localxcode "github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
 )
@@ -351,7 +353,7 @@ func executeDistributionApply(ctx context.Context, d *shared.Deps, request distr
 		return nil, fmt.Errorf("read distribution plan: %w", err)
 	}
 	if request.Confirmation != plan.PlanHash {
-		return nil, d.UsageError("--confirm must be the exact planHash")
+		return nil, d.InvalidUsageError("--confirm must be the exact planHash")
 	}
 	if !plan.Ready {
 		return nil, fmt.Errorf("distribution plan is blocked")
@@ -1503,7 +1505,7 @@ func validPreparedResultFromPublishForOrchestration(receipt core.PublishReceipt,
 
 func canonicalAbsolutePath(value string) (string, error) {
 	if strings.TrimSpace(value) == "" {
-		return "", fmt.Errorf("path is required")
+		return "", fmt.Errorf("path is %w", inputerror.ErrRequired)
 	}
 	abs, err := filepath.Abs(filepath.Clean(value))
 	if err != nil {
@@ -1514,7 +1516,7 @@ func canonicalAbsolutePath(value string) (string, error) {
 
 func resolveDistributionConfigPath(configPath, value string) (string, error) {
 	if strings.TrimSpace(value) == "" {
-		return "", fmt.Errorf("path is required")
+		return "", fmt.Errorf("path is %w", inputerror.ErrRequired)
 	}
 	if filepath.IsAbs(value) {
 		return canonicalAbsolutePath(value)
@@ -1660,7 +1662,7 @@ func preflightDistributionPublication(ctx context.Context, d *shared.Deps, confi
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	credentialCtx, cancel := d.Timeout(ctx)
+	credentialCtx, cancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
 	defer cancel()
 	_, credentialLimit, err := newObjectStore(credentialCtx, core.S3StoreConfig{Endpoint: config.Endpoint, DownloadEndpoint: config.DownloadEndpoint, Region: config.Region, Bucket: config.Bucket, AddressingStyle: config.AddressingStyle, HTTPClient: objectStoreHTTPClient(d)})
 	if err != nil {

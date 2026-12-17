@@ -72,33 +72,33 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			rawType := strings.TrimSpace(*profileType)
 			if rawType == "" {
-				return d.UsageError("--profile-type is required")
+				return d.RequiredFlagError("--profile-type", "--profile-type is required")
 			}
 			profType, err := normalizeSigningPullProfileType(rawType)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			repo := strings.TrimSpace(*repoURL)
 			if repo == "" {
-				return d.UsageError("--repo is required")
+				return d.RequiredFlagError("--repo", "--repo is required")
 			}
 			selectedBranch := strings.TrimSpace(*branch)
 			if selectedBranch == "" {
-				return d.UsageError("--branch must not be empty")
+				return d.InvalidUsageError("--branch must not be empty")
 			}
 			if *confirm && *dryRun {
-				return d.UsageError("--confirm and --dry-run are mutually exclusive")
+				return d.InvalidUsageError("--confirm and --dry-run are mutually exclusive")
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
 			}
 			certificateTypes, err := resolveSigningCertificateTypes(profType, *certType)
 			if err != nil {
-				return d.UsageErrorf("--certificate-type: %v", err)
+				return d.UsageErr(fmt.Errorf("--certificate-type: %w", err))
 			}
 			password, err := resolveSyncPassword(d, *passwordFile)
 			if err != nil {
@@ -244,7 +244,7 @@ func listSigningNukeProfiles(ctx context.Context, d *shared.Deps, client *asc.Cl
 	var profiles []asc.Resource[asc.ProfileAttributes]
 	next := ""
 	page := 1
-	seenNext := make(map[string]struct{})
+	var guard asc.NextPageGuard
 	for {
 		requestCtx, cancel := d.Timeout(ctx)
 		options := []asc.ProfilesOption{asc.NextURL[asc.ProfilesOption](next)}
@@ -264,10 +264,9 @@ func listSigningNukeProfiles(ctx context.Context, d *shared.Deps, client *asc.Cl
 		if strings.TrimSpace(response.Links.Next) == "" {
 			break
 		}
-		if _, ok := seenNext[response.Links.Next]; ok {
-			return nil, fmt.Errorf("page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		if err := guard.Check(page+1, response.Links.Next); err != nil {
+			return nil, err
 		}
-		seenNext[response.Links.Next] = struct{}{}
 		page++
 		next = response.Links.Next
 	}
@@ -285,7 +284,7 @@ func listSigningNukeCertificates(ctx context.Context, d *shared.Deps, client *as
 	var certificates []asc.Resource[asc.CertificateAttributes]
 	next := ""
 	page := 1
-	seenNext := make(map[string]struct{})
+	var guard asc.NextPageGuard
 	for {
 		requestCtx, cancel := d.Timeout(ctx)
 		options := []asc.CertificatesOption{asc.NextURL[asc.CertificatesOption](next)}
@@ -305,10 +304,9 @@ func listSigningNukeCertificates(ctx context.Context, d *shared.Deps, client *as
 		if strings.TrimSpace(response.Links.Next) == "" {
 			break
 		}
-		if _, ok := seenNext[response.Links.Next]; ok {
-			return nil, fmt.Errorf("page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		if err := guard.Check(page+1, response.Links.Next); err != nil {
+			return nil, err
 		}
-		seenNext[response.Links.Next] = struct{}{}
 		page++
 		next = response.Links.Next
 	}

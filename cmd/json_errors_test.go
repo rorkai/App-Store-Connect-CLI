@@ -22,12 +22,27 @@ import (
 )
 
 func TestRunOptInJSONError(t *testing.T) {
-	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	t.Setenv("ASC_CONFIG_PATH", configPath)
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("DO_NOT_TRACK", "1")
 	t.Setenv("ASC_DEFAULT_OUTPUT", "invalid")
+	for _, name := range []string{"ASC_STOREKIT_ENVIRONMENT", "ASC_STOREKIT_PROFILE", "ASC_STOREKIT_ISSUER_ID", "ASC_STOREKIT_PRIVATE_KEY_PATH", "ASC_STOREKIT_PRIVATE_KEY", "ASC_STOREKIT_PRIVATE_KEY_B64", "ASC_STOREKIT_BUNDLE_ID"} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("ASC_STOREKIT_BYPASS_KEYCHAIN", "1")
+	t.Setenv("ASC_STOREKIT_KEY_ID", "partial-key-id")
+	t.Setenv("ASC_STOREKIT_STRICT_AUTH", "1")
+	storeKitProfile := storekit.Credentials{KeyID: "PROFILE_KEY", IssuerID: "PROFILE_ISSUER", PrivateKeyPath: "/profiles/SubscriptionKey.p8", BundleID: "com.example.profile"}
+	if err := storekit.StoreCredentialsConfigAt("saved", storeKitProfile, configPath); err != nil {
+		t.Fatal(err)
+	}
 	query := filepath.Join(t.TempDir(), "query.json")
 	if err := os.WriteFile(query, []byte("[]"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	existingReport := filepath.Join(t.TempDir(), "junit.xml")
+	if err := os.WriteFile(existingReport, []byte("<testsuites/>"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, tt := range []struct {
@@ -41,14 +56,24 @@ func TestRunOptInJSONError(t *testing.T) {
 		{"removed group child", []string{"--error-format=json", "review", "items-get"}, ExitUsage, "unknown_command"},
 		{"unknown flag", []string{"--error-format", "json", "apps", "list", "--not-a-flag"}, ExitUsage, "invalid_flag"},
 		{"unknown root flag before format", []string{"--not-a-flag", "--error-format=json", "apps", "list"}, ExitUsage, "invalid_flag"},
-		{"stray leaf operand", []string{"--error-format=json", "apps", "view", "123"}, ExitUsage, "usage_error"},
+		{"stray leaf operand", []string{"--error-format=json", "apps", "view", "123"}, ExitUsage, "invalid_input"},
 		{"group flag before subcommand", []string{"--error-format", "json", "reviews", "--stars", "1", "list", "--app", "123"}, ExitUsage, "invalid_input"},
 		{"literal flag query with invalid limit", []string{"--error-format=json", "search", "--output", "json", "--limit", "0", "--", "--app"}, ExitUsage, "usage_error"},
 		{"missing input", []string{"--error-format=json", "metadata", "push", "--output", "json"}, ExitUsage, "required_input_missing"},
+		{"missing flag reported by a validator", []string{"--error-format=json", "subscriptions", "offers", "offer-codes", "create", "--subscription-id", "123", "--name", "SPRING"}, ExitUsage, "required_input_missing"},
+		{"missing flag before the usage page", []string{"--error-format=json", "iap", "create", "--app", "123", "--ref-name", "Pro", "--product-id", "com.example.pro"}, ExitUsage, "required_input_missing"},
+		{"missing flag after the command name", []string{"--error-format=json", "screenshots", "reorder", "--ids", "a,b"}, ExitUsage, "required_input_missing"},
+		{"invalid storekit environment", []string{"--error-format=json", "storekit", "retention-messaging", "messages", "list", "--environment", "staging"}, ExitUsage, "invalid_input"},
+		{"storekit performance test outside sandbox", []string{"--error-format=json", "storekit", "retention-messaging", "performance", "view", "--request-id", "request-1", "--environment", "production"}, ExitUsage, "invalid_input"},
+		{"incomplete storekit environment credentials", []string{"--error-format=json", "storekit", "retention-messaging", "messages", "list", "--environment", "sandbox"}, ExitUsage, "required_input_missing"},
+		{"storekit profile mixed with environment credentials", []string{"--error-format=json", "storekit", "retention-messaging", "messages", "list", "--environment", "sandbox", "--storekit-profile", "saved"}, ExitUsage, "conflicting_input"},
 		{"ads query shape", []string{"--error-format=json", "ads", "campaigns", "find", "--file", query}, ExitError, "file_invalid_format"},
 		{"ads missing file", []string{"--error-format=json", "ads", "api", "request", "--method", "POST", "--path", "v1/campaigns/query", "--file", query + ".missing"}, ExitError, "file_not_found"},
 		{"legacy usage writer", []string{"--error-format=json", "profiles", "download", "--all", "--id", "X"}, ExitUsage, "usage_error"},
 		{"auth", []string{"--error-format=json", "apps", "list"}, ExitAuth, "authentication_required"},
+		{"unknown child with unwritable report", []string{"--error-format=json", "--report", "junit", "--report-file", existingReport, "builds", "lsit"}, ExitError, "resource_conflict"},
+		{"repeated program name with unwritable report", []string{"--error-format=json", "--report", "junit", "--report-file", existingReport, "asc", "apps", "list"}, ExitError, "resource_conflict"},
+		{"stray operand with unwritable report", []string{"--error-format=json", "--report", "junit", "--report-file", existingReport, "apps", "view", "123"}, ExitError, "resource_conflict"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			d := shared.DefaultDeps()
@@ -75,6 +100,46 @@ func TestRunOptInJSONError(t *testing.T) {
 			}
 			if envelope.SchemaVersion != 1 || envelope.Error.Type != tt.kind || envelope.Error.ExitCode != tt.exit || envelope.Error.Message == "" || envelope.Error.Hint == "" {
 				t.Fatalf("unexpected error envelope: %s", stderr.String())
+			}
+		})
+	}
+}
+
+func TestRunJSONErrorTypesInvalidPlatformAlike(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("DO_NOT_TRACK", "1")
+	dir := t.TempDir()
+	const wantHint = "--platform must be one of: IOS, MAC_OS, TV_OS, VISION_OS."
+	for _, args := range [][]string{
+		{"apps", "info", "view", "--app", "1", "--platform", "FOO"},
+		{"metadata", "pull", "--app", "1", "--version", "1.0", "--dir", dir, "--platform", "FOO"},
+		{"metadata", "keywords", "audit", "--app", "1", "--version", "1.0", "--platform", "FOO"},
+		{"localizations", "list", "--app", "1", "--version", "1.0", "--platform", "FOO"},
+		{"versions", "list", "--app", "1", "--platform", "FOO"},
+		{"status", "--app", "1", "--platform", "FOO"},
+		{"builds", "wait", "--app", "1", "--build-number", "1", "--platform", "FOO"},
+		{"product-pages", "experiments", "create", "--v2", "--app", "1", "--name", "Test", "--traffic-proportion", "25", "--platform", "FOO"},
+	} {
+		t.Run(strings.Join(args[:2], " "), func(t *testing.T) {
+			d := shared.DefaultDeps()
+			d.Client = func() (*asc.Client, error) { return nil, shared.ErrMissingAuth }
+			var stdout, stderr bytes.Buffer
+			d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+			if got := RunWithDeps(append([]string{"--error-format=json"}, args...), "test-version", d); got != ExitUsage {
+				t.Fatalf("exit = %d, want %d, stderr = %q", got, ExitUsage, stderr.String())
+			}
+			var envelope struct {
+				Error struct {
+					Type string `json:"type"`
+					Hint string `json:"hint"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal(stderr.Bytes(), &envelope); err != nil {
+				t.Fatalf("stderr must be one JSON error: %v, got %q", err, stderr.String())
+			}
+			if envelope.Error.Type != "invalid_input" || envelope.Error.Hint != wantHint {
+				t.Fatalf("error = %+v, want invalid_input with hint %q", envelope.Error, wantHint)
 			}
 		})
 	}
@@ -458,6 +523,12 @@ func TestJSONErrorOmitsUnreviewedTextHint(t *testing.T) {
 }
 
 func TestJSONErrorReportsProviderRetryAfter(t *testing.T) {
+	_, notaryWrite := asc.RetryIdempotent(t.Context(), http.MethodPost, func() (struct{}, error) {
+		return struct{}{}, &asc.RetryableError{Err: &asc.APIError{StatusCode: http.StatusTooManyRequests}, RetryAfter: 30 * time.Second}
+	})
+	if _, ok := errors.AsType[*asc.RetryableError](notaryWrite); ok {
+		t.Fatalf("terminal error is still retryable: %#v", notaryWrite)
+	}
 	tests := []struct {
 		name string
 		err  error
@@ -467,6 +538,7 @@ func TestJSONErrorReportsProviderRetryAfter(t *testing.T) {
 		{name: "StoreKit", err: &storekit.APIError{StatusCode: http.StatusTooManyRequests, RetryAfter: time.Now().Add(90 * time.Second)}, want: 90},
 		{name: "CloudKit management", err: &cloudkit.APIError{StatusCode: http.StatusServiceUnavailable, RetryAfterSeconds: 30}, want: 30},
 		{name: "CloudKit Web Services", err: &cloudkit.WebServicesError{StatusCode: http.StatusServiceUnavailable, RetryAfter: 2500 * time.Millisecond}, want: 3},
+		{name: "terminal provider error from a single-attempt write", err: notaryWrite, want: 30},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -754,7 +826,7 @@ func TestRunValidateAndSalesDiagnosticsJSONRecovery(t *testing.T) {
 			args:      []string{"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "DETAILED", "--frequency", "DAILY"},
 			exit:      ExitUsage,
 			kind:      "invalid_input",
-			wantHints: []string{"--type SALES supports --subtype (--frequency): SUMMARY (DAILY"},
+			wantHints: []string{"This --type supports --subtype (--frequency): SUMMARY (DAILY"},
 			forbid:    []string{"12345678"},
 		},
 	} {

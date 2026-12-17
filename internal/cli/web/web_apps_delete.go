@@ -10,6 +10,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -75,7 +76,7 @@ Examples:
 			wantBundleID := strings.TrimSpace(*expectedBundleID)
 			wantName := strings.TrimSpace(*expectedName)
 			if selector == "" {
-				return d.UsageError("--app is required")
+				return d.RequiredFlagError("--app", "--app is required")
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
@@ -146,7 +147,7 @@ Examples:
 func resolveWebAppDeleteTarget(ctx context.Context, client *webcore.Client, selector string) (string, *webcore.AppResponse, error) {
 	selector = strings.TrimSpace(selector)
 	if selector == "" {
-		return "", nil, fmt.Errorf("app selector is required")
+		return "", nil, fmt.Errorf("app selector is %w", inputerror.ErrRequired)
 	}
 	if shared.IsNumericAppID(selector) {
 		return selector, nil, nil

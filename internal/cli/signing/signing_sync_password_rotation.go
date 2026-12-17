@@ -77,7 +77,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			selectedStorage := strings.ToLower(strings.TrimSpace(*storage))
@@ -91,7 +91,7 @@ Examples:
 					return err
 				}
 				if repo == "" {
-					return d.UsageError("--repo is required")
+					return d.RequiredFlagError("--repo", "--repo is required")
 				}
 			case signingSyncStorageObject:
 				if err := rejectGitOnlySigningSyncFlags(d, provided, selectedStorage); err != nil {
@@ -103,18 +103,18 @@ Examples:
 					return err
 				}
 			default:
-				return d.UsageErrorf("signing sync rotate-password supports only --storage %s or --storage %s", signingSyncStorageGit, signingSyncStorageObject)
+				return d.InvalidUsageErrorf("signing sync rotate-password supports only --storage %s or --storage %s", signingSyncStorageGit, signingSyncStorageObject)
 			}
 			currentPath := strings.TrimSpace(*passwordFile)
 			if currentPath == "" {
-				return d.UsageError("--password-file is required")
+				return d.RequiredFlagError("--password-file", "--password-file is required")
 			}
 			newPath := strings.TrimSpace(*newPasswordFile)
 			if newPath == "" {
-				return d.UsageError("--new-password-file is required")
+				return d.RequiredFlagError("--new-password-file", "--new-password-file is required")
 			}
 			if selectedStorage == signingSyncStorageGit && selectedBranch == "" {
-				return d.UsageError("--branch must not be empty")
+				return d.InvalidUsageError("--branch must not be empty")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

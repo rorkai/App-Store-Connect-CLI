@@ -75,24 +75,24 @@ Examples:
 			certificatesLimit = fs.Int("certificates-limit", 0, "Maximum included certificates per merchant ID (1-50)")
 			return func() error {
 				if *certificatesLimit != 0 && (*certificatesLimit < 1 || *certificatesLimit > 50) {
-					return d.UsageError("merchant-ids list: --certificates-limit must be between 1 and 50")
+					return d.InvalidUsageError("merchant-ids list: --certificates-limit must be between 1 and 50")
 				}
 				if err := shared.ValidateSort(*sort, merchantIDSortValues...); err != nil {
-					return d.UsageErrorf("merchant-ids list: %v", err)
+					return d.UsageErr(fmt.Errorf("merchant-ids list: %w", err))
 				}
 
 				var err error
 				fieldsValue, err = normalizeMerchantIDFields(*fields, "--fields")
 				if err != nil {
-					return d.UsageErrorf("merchant-ids list: %v", err)
+					return d.UsageErr(fmt.Errorf("merchant-ids list: %w", err))
 				}
 				certificateFieldsValue, err = normalizeCertificateFields(*certificateFields, "--certificate-fields")
 				if err != nil {
-					return d.UsageErrorf("merchant-ids list: %v", err)
+					return d.UsageErr(fmt.Errorf("merchant-ids list: %w", err))
 				}
 				includeValue, err = normalizeMerchantIDInclude(*include, "--include")
 				if err != nil {
-					return d.UsageErrorf("merchant-ids list: %v", err)
+					return d.UsageErr(fmt.Errorf("merchant-ids list: %w", err))
 				}
 				if len(certificateFieldsValue) > 0 && !shared.HasInclude(includeValue, "certificates") {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --certificate-fields requires --include certificates")
@@ -141,11 +141,10 @@ func newMerchantIDsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc merchant-ids view --merchant-id "MERCHANT_ID"`,
-		IDFlag:             "merchant-id",
-		IDUsage:            "Merchant ID",
-		IDType:             "merchantIds",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "merchant-id",
+		IDUsage: "Merchant ID",
+		IDType:  "merchantIds",
+		Deps:    d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(merchantIDFieldsList(), ", "))
 			certificateFields := fs.String("certificate-fields", "", "Certificate fields to include: "+strings.Join(shared.CertificateFieldsList(), ", "))
@@ -153,19 +152,19 @@ Examples:
 			certificatesLimit = fs.Int("certificates-limit", 0, "Maximum included certificates per merchant ID (1-50)")
 			return func() (err error) {
 				if *certificatesLimit != 0 && (*certificatesLimit < 1 || *certificatesLimit > 50) {
-					return d.UsageError("merchant-ids view: --certificates-limit must be between 1 and 50")
+					return d.InvalidUsageError("merchant-ids view: --certificates-limit must be between 1 and 50")
 				}
 				fieldsValue, err = normalizeMerchantIDFields(*fields, "--fields")
 				if err != nil {
-					return d.UsageErrorf("merchant-ids view: %v", err)
+					return d.UsageErr(fmt.Errorf("merchant-ids view: %w", err))
 				}
 				certificateFieldsValue, err = normalizeCertificateFields(*certificateFields, "--certificate-fields")
 				if err != nil {
-					return d.UsageErrorf("merchant-ids view: %v", err)
+					return d.UsageErr(fmt.Errorf("merchant-ids view: %w", err))
 				}
 				includeValue, err = normalizeMerchantIDInclude(*include, "--include")
 				if err != nil {
-					return d.UsageErrorf("merchant-ids view: %v", err)
+					return d.UsageErr(fmt.Errorf("merchant-ids view: %w", err))
 				}
 				if len(certificateFieldsValue) > 0 && !shared.HasInclude(includeValue, "certificates") {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --certificate-fields requires --include certificates")
@@ -280,11 +279,10 @@ func newMerchantIDsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc merchant-ids delete --merchant-id "MERCHANT_ID" --confirm`,
-		IDFlag:             "merchant-id",
-		IDUsage:            "Merchant ID",
-		IDType:             "merchantIds",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "merchant-id",
+		IDUsage: "Merchant ID",
+		IDType:  "merchantIds",
+		Deps:    d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteMerchantID(ctx, id)
 		},

@@ -377,6 +377,8 @@ func (c *Client) doDeveloperPortalHTTPAndCapture(ctx context.Context, method, re
 }
 
 func (c *Client) doDeveloperPortalHTTP(ctx context.Context, method, requestURL string, body any, headers http.Header) ([]byte, *http.Response, error) {
+	ctx, cancel := requestContext(ctx)
+	defer cancel()
 	if c == nil || c.httpClient == nil {
 		return nil, nil, fmt.Errorf("web client is not configured for Developer Portal")
 	}

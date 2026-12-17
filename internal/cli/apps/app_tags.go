@@ -92,30 +92,30 @@ Examples:
 			}
 
 			if err := shared.ValidateSort(*sort, "name", "-name"); err != nil {
-				return d.UsageErrorf("app-tags list: %v", err)
+				return d.UsageErr(fmt.Errorf("app-tags list: %w", err))
 			}
 			if *territoryLimit != 0 && (*territoryLimit < 1 || *territoryLimit > 50) {
-				return d.UsageErrorf("app-tags list: --territory-limit must be between 1 and 50")
+				return d.InvalidUsageErrorf("app-tags list: --territory-limit must be between 1 and 50")
 			}
 
 			visibleValues, err := normalizeAppTagVisibilityFilter(*visible)
 			if err != nil {
-				return d.UsageErrorf("app-tags list: %v", err)
+				return d.UsageErr(fmt.Errorf("app-tags list: %w", err))
 			}
 
 			fieldsValue, err := normalizeAppTagFields(*fields)
 			if err != nil {
-				return d.UsageErrorf("app-tags list: %v", err)
+				return d.UsageErr(fmt.Errorf("app-tags list: %w", err))
 			}
 
 			includeValues, err := normalizeAppTagInclude(*include)
 			if err != nil {
-				return d.UsageErrorf("app-tags list: %v", err)
+				return d.UsageErr(fmt.Errorf("app-tags list: %w", err))
 			}
 
 			territoryFieldsValue, err := normalizeTerritoryFields(*territoryFields)
 			if err != nil {
-				return d.UsageErrorf("app-tags list: %v", err)
+				return d.UsageErr(fmt.Errorf("app-tags list: %w", err))
 			}
 
 			if len(territoryFieldsValue) > 0 && !shared.HasInclude(includeValues, "territories") {
@@ -142,7 +142,7 @@ Examples:
 				return fmt.Errorf("app-tags list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.AppTagsOption{
@@ -230,22 +230,22 @@ Examples:
 			}
 
 			if *territoryLimit != 0 && (*territoryLimit < 1 || *territoryLimit > 50) {
-				return d.UsageError("app-tags view: --territory-limit must be between 1 and 50")
+				return d.InvalidUsageError("app-tags view: --territory-limit must be between 1 and 50")
 			}
 
 			fieldsValue, err := normalizeAppTagFields(*fields)
 			if err != nil {
-				return d.UsageErrorf("app-tags view: %v", err)
+				return d.UsageErr(fmt.Errorf("app-tags view: %w", err))
 			}
 
 			includeValues, err := normalizeAppTagInclude(*include)
 			if err != nil {
-				return d.UsageErrorf("app-tags view: %v", err)
+				return d.UsageErr(fmt.Errorf("app-tags view: %w", err))
 			}
 
 			territoryFieldsValue, err := normalizeTerritoryFields(*territoryFields)
 			if err != nil {
-				return d.UsageErrorf("app-tags view: %v", err)
+				return d.UsageErr(fmt.Errorf("app-tags view: %w", err))
 			}
 
 			includeTerritories := shared.HasInclude(includeValues, "territories")
@@ -414,7 +414,7 @@ Examples:
 
 			fieldsValue, err := normalizeTerritoryFields(*fields)
 			if err != nil {
-				return d.UsageErrorf("app-tags territories: %v", err)
+				return d.UsageErr(fmt.Errorf("app-tags territories: %w", err))
 			}
 
 			warnAppTagTerritoryDeprecation(d)
@@ -424,7 +424,7 @@ Examples:
 				return fmt.Errorf("app-tags territories: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.TerritoriesOption{
@@ -501,7 +501,7 @@ Examples:
 				return fmt.Errorf("app-tags territories-links: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.LinkagesOption{
@@ -576,7 +576,7 @@ Examples:
 				return fmt.Errorf("app-tags links: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.LinkagesOption{

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"unicode"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
@@ -162,7 +163,7 @@ func validateValidateOptions(opts ValidateOptions) error {
 	hasIPA := opts.IPAPath != ""
 	hasPKG := opts.PKGPath != ""
 	if !hasIPA && !hasPKG {
-		return fmt.Errorf("--ipa or --pkg is required")
+		return fmt.Errorf("--ipa or --pkg is %w", inputerror.ErrRequired)
 	}
 	if hasIPA && hasPKG {
 		return fmt.Errorf("--ipa and --pkg are mutually exclusive")
@@ -181,10 +182,10 @@ func validateValidateOptions(opts ValidateOptions) error {
 
 func validateBuildStatusOptions(opts BuildStatusOptions) error {
 	if opts.AppleID == "" {
-		return fmt.Errorf("--apple-id is required")
+		return missingFlag("--apple-id")
 	}
 	if opts.BundleVersion == "" {
-		return fmt.Errorf("--bundle-version is required")
+		return missingFlag("--bundle-version")
 	}
 	if (opts.APIKey == "") != (opts.APIIssuer == "") {
 		return fmt.Errorf("--api-key and --api-issuer must be provided together")

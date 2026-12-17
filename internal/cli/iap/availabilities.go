@@ -38,12 +38,12 @@ func newIAPAvailabilitiesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc iap pricing availabilities view --id "AVAILABILITY_ID"`,
-		IDUsage:            "Availability ID",
-		IDType:             "inAppPurchaseAvailabilities",
-		RequiredDiagnostic: true,
-		ErrorPrefix:        "iap availabilities view",
+		IDUsage:     "Availability ID",
+		IDType:      "inAppPurchaseAvailabilities",
+		ErrorPrefix: "iap availabilities view",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetInAppPurchaseAvailabilityByID(ctx, id)
+			resp, err := client.GetInAppPurchaseAvailabilityByID(ctx, id)
+			return resp, shared.WithNotFoundRecovery(err, "--id", "Find the in-app purchase's availability ID with asc iap pricing availability view --iap-id IAP_ID --output json and use its data.id.")
 		},
 	})
 }
@@ -64,7 +64,6 @@ Examples:
 		ParentFlag:           "id",
 		ParentUsage:          "Availability ID",
 		ParentType:           "inAppPurchaseAvailabilities",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		ErrorPrefix:          "iap availabilities available-territories",

@@ -125,14 +125,14 @@ type appsRegistryPullOptions struct {
 func appsRegistryPull(d *shared.Deps, ctx context.Context, opts appsRegistryPullOptions) error {
 	path := strings.TrimSpace(opts.Path)
 	if path == "" {
-		return d.UsageError("--path is required")
+		return d.RequiredFlagError("--path", "--path is required")
 	}
 	if opts.PruneMissing && !opts.DryRun && !opts.Confirm {
-		return d.UsageError("--confirm is required with --prune-missing unless --dry-run is set")
+		return d.MissingUsageError("--confirm is required with --prune-missing unless --dry-run is set")
 	}
 	output, err := shared.ValidateOutputFormat(opts.Output, opts.Pretty)
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	opts.Output = output
 
@@ -146,7 +146,7 @@ func appsRegistryPull(d *shared.Deps, ctx context.Context, opts appsRegistryPull
 		return fmt.Errorf("apps registry pull: %w", err)
 	}
 
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	response, err := d.PaginateWithSpinner(

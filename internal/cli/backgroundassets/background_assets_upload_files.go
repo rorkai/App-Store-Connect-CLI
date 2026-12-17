@@ -47,7 +47,6 @@ Examples:
 		ParentFlag:           "version-id",
 		ParentUsage:          "Background asset version ID",
 		ParentType:           "backgroundAssetVersions",
-		RequiredDiagnostic:   true,
 		LimitMax:             backgroundAssetsMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
@@ -71,10 +70,9 @@ func newBackgroundAssetsUploadFilesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc background-assets upload-files view --upload-file-id "UPLOAD_FILE_ID"`,
-		IDFlag:             "upload-file-id",
-		IDUsage:            "Background asset upload file ID",
-		IDType:             "backgroundAssetUploadFiles",
-		RequiredDiagnostic: true,
+		IDFlag:  "upload-file-id",
+		IDUsage: "Background asset upload file ID",
+		IDType:  "backgroundAssetUploadFiles",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBackgroundAssetUploadFile(ctx, id)
 		},
@@ -118,7 +116,7 @@ Examples:
 
 			typeValue, err := normalizeBackgroundAssetUploadFileAssetType(*assetType)
 			if err != nil {
-				return d.UsageErrorf("background-assets upload-files create: %v", err)
+				return d.UsageErr(fmt.Errorf("background-assets upload-files create: %w", err))
 			}
 
 			info, err := os.Lstat(pathValue)
@@ -224,7 +222,7 @@ Examples:
 			}
 			uploadedBool, err := shared.ParseBoolFlag(uploadedValue, "--uploaded")
 			if err != nil {
-				return d.UsageErrorf("background-assets upload-files update: %v", err)
+				return d.UsageErr(fmt.Errorf("background-assets upload-files update: %w", err))
 			}
 
 			pathValue := strings.TrimSpace(*filePath)

@@ -23,6 +23,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/itunes"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
@@ -36,6 +37,9 @@ const (
 	communityWallGitHubMaxBodyBytes   = 8192
 	defaultCommunityWallSubmitOutput  = "json"
 	defaultCommunityWallSubmitMessage = "Create the fork, branch, commit, and pull request"
+	// GitHub creates a fork asynchronously. Checking once a second, the wait
+	// gives up after about two minutes.
+	communityWallForkWaitChecks = 120
 )
 
 var (
@@ -136,11 +140,17 @@ type communityWallGitHubClientAPI struct {
 
 type communityWallUsageError struct {
 	message string
+	cause   error
 }
 
 func (e communityWallUsageError) Error() string {
+	if e.cause != nil {
+		return e.cause.Error()
+	}
 	return e.message
 }
+
+func (e communityWallUsageError) Unwrap() error { return e.cause }
 
 func (e communityWallUsageError) Is(target error) bool {
 	return target == errCommunityWallUsage
@@ -187,7 +197,7 @@ Examples:
 			if err != nil {
 				if errors.Is(err, errCommunityWallUsage) {
 					fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err.Error())
-					return flag.ErrHelp
+					return shared.HelpErrorFor(err)
 				}
 				return fmt.Errorf("apps wall submit: %w", err)
 			}
@@ -209,7 +219,7 @@ Examples:
 			if err != nil {
 				if errors.Is(err, errCommunityWallUsage) {
 					fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err.Error())
-					return flag.ErrHelp
+					return shared.HelpErrorFor(err)
 				}
 				return fmt.Errorf("apps wall submit: %w", err)
 			}
@@ -229,7 +239,7 @@ Examples:
 func resolveCommunityWallGitHubIdentity(ctx context.Context) (string, string, error) {
 	if _, _, err := communityWallGHCommandRunner(ctx, "auth", "status"); err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
-			return "", "", fmt.Errorf("gh CLI is required; install it from https://cli.github.com/")
+			return "", "", fmt.Errorf("gh CLI is %w; install it from https://cli.github.com/", inputerror.ErrRequired)
 		}
 		return "", "", fmt.Errorf("gh auth status failed; run 'gh auth login' first")
 	}
@@ -237,7 +247,7 @@ func resolveCommunityWallGitHubIdentity(ctx context.Context) (string, string, er
 	stdout, stderr, err := communityWallGHCommandRunner(ctx, "auth", "token")
 	if err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
-			return "", "", fmt.Errorf("gh CLI is required; install it from https://cli.github.com/")
+			return "", "", fmt.Errorf("gh CLI is %w; install it from https://cli.github.com/", inputerror.ErrRequired)
 		}
 		message := strings.TrimSpace(string(stderr))
 		if message == "" {
@@ -279,7 +289,7 @@ func collectCommunityWallSubmitInput(appIDValue, nameValue, linkValue, countryVa
 
 	if appIDValue == "" && linkValue == "" {
 		if !canPrompt {
-			return communityWallSubmitInput{}, communityWallUsageError{message: "--app is required"}
+			return communityWallSubmitInput{}, communityWallUsageError{cause: &shared.MissingFlagError{Flag: "--app"}}
 		}
 		prompted, err := communityWallPromptSubmitText(
 			"App ID:",
@@ -378,7 +388,7 @@ func promptCommunityWallSubmitText(message, help string, validator shared.Prompt
 
 func validateCommunityWallRequiredValue(value string) error {
 	if strings.TrimSpace(value) == "" {
-		return fmt.Errorf("value is required")
+		return fmt.Errorf("value is %w", inputerror.ErrRequired)
 	}
 	return nil
 }
@@ -386,7 +396,7 @@ func validateCommunityWallRequiredValue(value string) error {
 func validateCommunityWallLinkValue(value string) error {
 	value = strings.TrimSpace(value)
 	if value == "" {
-		return fmt.Errorf("value is required")
+		return fmt.Errorf("value is %w", inputerror.ErrRequired)
 	}
 	if err := validateCommunityWallHTTPURL(value); err != nil {
 		return fmt.Errorf("must be a valid http/https URL")
@@ -646,10 +656,10 @@ func normalizeCommunityWallSourceEntry(entry communityWallEntry, index int) (com
 	entry.Icon = strings.TrimSpace(entry.Icon)
 
 	if entry.App == "" {
-		return communityWallEntry{}, fmt.Errorf("entry #%d: 'app' is required", index)
+		return communityWallEntry{}, fmt.Errorf("entry #%d: 'app' is %w", index, inputerror.ErrRequired)
 	}
 	if entry.Link == "" {
-		return communityWallEntry{}, fmt.Errorf("entry #%d: 'link' is required", index)
+		return communityWallEntry{}, fmt.Errorf("entry #%d: 'link' is %w", index, inputerror.ErrRequired)
 	}
 	if err := validateCommunityWallHTTPURL(entry.Link); err != nil {
 		return communityWallEntry{}, fmt.Errorf("entry #%d: 'link' must be a valid http/https URL", index)
@@ -925,7 +935,7 @@ func (client communityWallGitHubClientAPI) createFork(ctx context.Context, owner
 }
 
 func (client communityWallGitHubClientAPI) waitForRepo(ctx context.Context, owner, repo string) error {
-	for {
+	for checks := 1; ; checks++ {
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("timed out waiting for fork %s/%s: %w", owner, repo, err)
 		}
@@ -939,6 +949,9 @@ func (client communityWallGitHubClientAPI) waitForRepo(ctx context.Context, owne
 		}
 		if repoInfo != nil {
 			return nil
+		}
+		if checks >= communityWallForkWaitChecks {
+			return fmt.Errorf("timed out waiting for fork %s/%s: GitHub had not created it after %d checks", owner, repo, checks)
 		}
 
 		select {

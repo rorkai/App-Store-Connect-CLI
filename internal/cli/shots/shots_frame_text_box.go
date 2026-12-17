@@ -1,6 +1,7 @@
 package shots
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -36,20 +37,20 @@ func parseTextBoxFlags(d *shared.Deps, enabled bool, values textBoxFlagValues) (
 	if values.colorSet {
 		color := strings.TrimSpace(values.color)
 		if err := screenshots.ValidateTextBoxColor(color); err != nil {
-			return textBoxFlags{}, shared.WithDiagnostic(d.UsageError("--text-box-color "+err.Error()), shared.DiagnosticInvalidInput, "--text-box-color")
+			return textBoxFlags{}, shared.WithDiagnostic(d.UsageErr(fmt.Errorf("--text-box-color %w", err)), shared.DiagnosticInvalidInput, "--text-box-color")
 		}
 		flags.color = color
 	}
 	if values.paddingSet {
 		if values.padding < 0 {
-			return textBoxFlags{}, shared.WithDiagnostic(d.UsageError("--text-box-padding must be >= 0"), shared.DiagnosticInvalidInput, "--text-box-padding")
+			return textBoxFlags{}, shared.WithDiagnostic(d.InvalidUsageError("--text-box-padding must be >= 0"), shared.DiagnosticInvalidInput, "--text-box-padding")
 		}
 		padding := values.padding
 		flags.padding = &padding
 	}
 	if values.radiusSet {
 		if values.radius < 0 {
-			return textBoxFlags{}, shared.WithDiagnostic(d.UsageError("--text-box-radius must be >= 0"), shared.DiagnosticInvalidInput, "--text-box-radius")
+			return textBoxFlags{}, shared.WithDiagnostic(d.InvalidUsageError("--text-box-radius must be >= 0"), shared.DiagnosticInvalidInput, "--text-box-radius")
 		}
 		radius := values.radius
 		flags.radius = &radius
@@ -109,5 +110,5 @@ func (flags textBoxFlags) requireUsed(d *shared.Deps) error {
 		return nil
 	}
 	parameter := flags.firstDetailFlag()
-	return shared.WithDiagnostic(d.UsageError(parameter+" has no effect: no framed input has a title or keyword with a text box enabled by --text-box or its --overlay-config entry"), shared.DiagnosticConflictingInput, parameter)
+	return shared.WithDiagnostic(d.InvalidUsageError(parameter+" has no effect: no framed input has a title or keyword with a text box enabled by --text-box or its --overlay-config entry"), shared.DiagnosticConflictingInput, parameter)
 }

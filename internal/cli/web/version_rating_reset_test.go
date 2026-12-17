@@ -17,6 +17,9 @@ import (
 
 func stubVersionRatingResetSession(t *testing.T) {
 	t.Helper()
+	// With ASC_TIMEOUT set, the command caps the operation; without it, each
+	// web request gets its own timeout from the web client.
+	t.Setenv("ASC_TIMEOUT", "30s")
 	originalResolver := resolveSessionFn
 	originalClient := newWebClientFn
 	t.Cleanup(func() {

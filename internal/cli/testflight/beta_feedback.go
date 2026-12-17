@@ -59,10 +59,9 @@ func newTestFlightFeedbackViewCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight feedback view --submission-id "SUBMISSION_ID"`,
-		IDFlag:             "submission-id",
-		IDUsage:            "Feedback submission ID",
-		IDType:             "betaFeedbackScreenshotSubmissions",
-		RequiredDiagnostic: true,
+		IDFlag:  "submission-id",
+		IDUsage: "Feedback submission ID",
+		IDType:  "betaFeedbackScreenshotSubmissions",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBetaFeedbackScreenshotSubmission(ctx, id)
 		},
@@ -79,10 +78,9 @@ func newTestFlightFeedbackDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight feedback delete --submission-id "SUBMISSION_ID" --confirm`,
-		IDFlag:             "submission-id",
-		IDUsage:            "Feedback submission ID",
-		IDType:             "betaFeedbackScreenshotSubmissions",
-		RequiredDiagnostic: true,
+		IDFlag:  "submission-id",
+		IDUsage: "Feedback submission ID",
+		IDType:  "betaFeedbackScreenshotSubmissions",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteBetaFeedbackScreenshotSubmission(ctx, id)
 		},
@@ -139,10 +137,9 @@ func newTestFlightCrashesViewCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight crashes view --submission-id "SUBMISSION_ID"`,
-		IDFlag:             "submission-id",
-		IDUsage:            "Crash submission ID",
-		IDType:             "betaFeedbackCrashSubmissions",
-		RequiredDiagnostic: true,
+		IDFlag:  "submission-id",
+		IDUsage: "Crash submission ID",
+		IDType:  "betaFeedbackCrashSubmissions",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBetaFeedbackCrashSubmission(ctx, id)
 		},
@@ -159,10 +156,9 @@ func newTestFlightCrashesDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight crashes delete --submission-id "SUBMISSION_ID" --confirm`,
-		IDFlag:             "submission-id",
-		IDUsage:            "Crash submission ID",
-		IDType:             "betaFeedbackCrashSubmissions",
-		RequiredDiagnostic: true,
+		IDFlag:  "submission-id",
+		IDUsage: "Crash submission ID",
+		IDType:  "betaFeedbackCrashSubmissions",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteBetaFeedbackCrashSubmission(ctx, id)
 		},

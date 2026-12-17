@@ -85,7 +85,7 @@ Examples:
 			id := strings.TrimSpace(*versionID)
 			group := strings.TrimSpace(*groupID)
 			if id != "" && group != "" {
-				return d.UsageError("--version-id and --group-id are mutually exclusive")
+				return d.InvalidUsageError("--version-id and --group-id are mutually exclusive")
 			}
 			if id == "" && group == "" && strings.TrimSpace(*next) == "" {
 				return d.RequiredFlag("--version-id")
@@ -96,7 +96,7 @@ Examples:
 			}
 			opts, err := subscriptionGroupVersionLocalizationOptions(*include, *fields, *versionFields, firstPageLimit, *next)
 			if err != nil {
-				return d.UsageError("subscriptions groups versions localizations list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("subscriptions groups versions localizations list: %w", err))
 			}
 			client, err := d.Client()
 			if err != nil {
@@ -108,7 +108,7 @@ Examples:
 					return fmt.Errorf("subscriptions groups versions localizations list: %w", err)
 				}
 			}
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			resp, err := client.GetSubscriptionGroupVersionLocalizations(requestCtx, id, opts...)
 			if err != nil {
@@ -176,16 +176,15 @@ func newSubscriptionsGroupsVersionLocalizationsViewCommand(d *shared.Deps) *ffcl
 	var opts []asc.SubscriptionGroupVersionLocalizationsOption
 
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
-		FlagSetName:        "groups versions localizations view",
-		Name:               "view",
-		ShortUsage:         `asc subscriptions groups versions localizations view --id "LOCALIZATION_ID"`,
-		ShortHelp:          "View a version-scoped subscription group localization.",
-		LongHelp:           "View a version-scoped subscription group localization.",
-		IDFlag:             "id",
-		IDUsage:            "Subscription group localization ID",
-		IDType:             "subscriptionGroupLocalizations",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		FlagSetName: "groups versions localizations view",
+		Name:        "view",
+		ShortUsage:  `asc subscriptions groups versions localizations view --id "LOCALIZATION_ID"`,
+		ShortHelp:   "View a version-scoped subscription group localization.",
+		LongHelp:    "View a version-scoped subscription group localization.",
+		IDFlag:      "id",
+		IDUsage:     "Subscription group localization ID",
+		IDType:      "subscriptionGroupLocalizations",
+		Deps:        d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			include := fs.String("include", "", "Include relationship: version")
 			fields := fs.String("fields", "", "Localization fields: name,customAppName,locale,version")
@@ -193,7 +192,7 @@ func newSubscriptionsGroupsVersionLocalizationsViewCommand(d *shared.Deps) *ffcl
 			return func() (err error) {
 				opts, err = subscriptionGroupVersionLocalizationOptions(*include, *fields, *versionFields, 0, "")
 				if err != nil {
-					return d.UsageError("subscriptions groups versions localizations view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups versions localizations view: %w", err))
 				}
 				return nil
 			}
@@ -266,16 +265,15 @@ func newSubscriptionsGroupsVersionLocalizationsUpdateCommand(d *shared.Deps) *ff
 // newSubscriptionsGroupsVersionLocalizationsDeleteCommand deletes a v2 localization.
 func newSubscriptionsGroupsVersionLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
-		FlagSetName:        "groups versions localizations delete",
-		Name:               "delete",
-		ShortUsage:         `asc subscriptions groups versions localizations delete --id "LOCALIZATION_ID" --confirm`,
-		ShortHelp:          "Delete a version-scoped subscription group localization.",
-		LongHelp:           "Delete a version-scoped subscription group localization.",
-		IDFlag:             "id",
-		IDUsage:            "Subscription group localization ID",
-		IDType:             "subscriptionGroupLocalizations",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		FlagSetName: "groups versions localizations delete",
+		Name:        "delete",
+		ShortUsage:  `asc subscriptions groups versions localizations delete --id "LOCALIZATION_ID" --confirm`,
+		ShortHelp:   "Delete a version-scoped subscription group localization.",
+		LongHelp:    "Delete a version-scoped subscription group localization.",
+		IDFlag:      "id",
+		IDUsage:     "Subscription group localization ID",
+		IDType:      "subscriptionGroupLocalizations",
+		Deps:        d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteSubscriptionGroupLocalizationV2(ctx, id)
 		},
@@ -286,7 +284,7 @@ func newSubscriptionsGroupsVersionLocalizationsDeleteCommand(d *shared.Deps) *ff
 }
 
 func resolveNewestSubscriptionGroupVersionID(ctx context.Context, d *shared.Deps, client *asc.Client, groupID string) (string, error) {
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 	resp, err := client.GetSubscriptionGroupVersions(requestCtx, groupID, asc.Limit[asc.SubscriptionGroupVersionsOption](200))
 	if err != nil {

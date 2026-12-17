@@ -161,13 +161,6 @@ func (processStdout) Write(p []byte) (int, error) { return os.Stdout.Write(p) }
 
 func (processStderr) Write(p []byte) (int, error) { return os.Stderr.Write(p) }
 
-func (d *Deps) ReadSequenceTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
-	if d.ResolveTimeout == nil || d.ResolveTimeout(RequestTimeoutSetting, 0) > 0 {
-		return d.Timeout(ctx)
-	}
-	return context.WithCancel(asc.WithReadRequestTimeout(ctx, d.Timeout))
-}
-
 // DownloadTimeout bounds a streamed download, including the body copy. Client
 // and request timeouts also cover that copy, so the short request budget aborts
 // a large report mid-transfer. Downloads use d's upload budget.
@@ -274,9 +267,30 @@ func (d *Deps) RenderLocalizationUploadResult(result *asc.LocalizationUploadResu
 	return renderLocalizationUploadResultTo(d.IO.Out, result, markdown)
 }
 
+// PrintHint writes a "Hint:" line to d's stderr after an "Error:" line the
+// command already printed. An empty hint prints nothing.
+func (d *Deps) PrintHint(hint string) {
+	if d == nil || d.IO == nil || d.IO.ErrOut == nil || hint == "" {
+		return
+	}
+	fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", hint)
+}
+
+// WithUsageHint prints hint as a "Hint:" line and attaches it as err's JSON
+// recovery hint, so text and JSON output name the same next step.
+func (d *Deps) WithUsageHint(err error, hint JSONHint) error {
+	d.PrintHint(string(hint))
+	return WithJSONRecoveryHint(err, hint)
+}
+
 // UsageError is UsageError with the "Error:" line written to d's stderr.
 func (d *Deps) UsageError(message string) error {
 	return usageErrorTo(d.IO.ErrOut, message)
+}
+
+// UsageErr is UsageErr with the "Error:" line written to d's stderr.
+func (d *Deps) UsageErr(err error) error {
+	return usageErrTo(d.IO.ErrOut, err.Error(), err)
 }
 
 // UsageErrorf is UsageErrorf with the "Error:" line written to d's stderr.
@@ -284,11 +298,35 @@ func (d *Deps) UsageErrorf(format string, args ...any) error {
 	return d.UsageError(fmt.Sprintf(format, args...))
 }
 
+// InvalidUsageError is InvalidUsageError with the "Error:" line written to
+// d's stderr.
+func (d *Deps) InvalidUsageError(message string) error {
+	return invalidUsageErrorTo(d.IO.ErrOut, message)
+}
+
+// InvalidUsageErrorf is InvalidUsageErrorf with the "Error:" line written to
+// d's stderr.
+func (d *Deps) InvalidUsageErrorf(format string, args ...any) error {
+	return invalidUsageErrorfTo(d.IO.ErrOut, format, args...)
+}
+
+// MissingUsageError is MissingUsageError with the "Error:" line written to
+// d's stderr.
+func (d *Deps) MissingUsageError(message string) error {
+	return missingUsageErrorTo(d.IO.ErrOut, message)
+}
+
+// MissingUsageErrorf is MissingUsageErrorf with the "Error:" line written to
+// d's stderr.
+func (d *Deps) MissingUsageErrorf(format string, args ...any) error {
+	return missingUsageErrorfTo(d.IO.ErrOut, format, args...)
+}
+
 // InvalidInputError reports input that was passed correctly on the command
 // line but whose content is refused, such as a private key file with open
 // permissions or a malformed key file. Like UsageError it writes the "Error:"
-// line to d's stderr and maps to the usage exit code 2 with the same usage
-// classification. Unlike UsageError it does not wrap flag.ErrHelp, so the
+// line to d's stderr and maps to the usage exit code 2, with the invalid value
+// kind. Unlike UsageError it does not wrap flag.ErrHelp, so the
 // command's usage page is not printed after a message that already names the
 // problem and, where the caller adds them, the commands that fix it.
 func (d *Deps) InvalidInputError(message string) error {
@@ -296,7 +334,7 @@ func (d *Deps) InvalidInputError(message string) error {
 	if trimmed != "" {
 		fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", trimmed)
 	}
-	return NewReportedUsageError(classifyUsageMessage(trimmed), trimmed)
+	return NewReportedUsageError(UsageErrorInvalidValue, trimmed)
 }
 
 // InvalidInputErrorf is InvalidInputError with a formatted message.
@@ -307,6 +345,12 @@ func (d *Deps) InvalidInputErrorf(format string, args ...any) error {
 // RequiredFlag is RequiredFlag with the "Error:" line written to d's stderr.
 func (d *Deps) RequiredFlag(name string) error {
 	return requiredFlagTo(d.IO.ErrOut, name)
+}
+
+// RequiredFlagError is RequiredFlagError with the "Error:" line written to d's
+// stderr.
+func (d *Deps) RequiredFlagError(name, message string) error {
+	return requiredFlagErrorTo(d.IO.ErrOut, name, message)
 }
 
 // UpdateFlagRequired reports an update command run without any of its update

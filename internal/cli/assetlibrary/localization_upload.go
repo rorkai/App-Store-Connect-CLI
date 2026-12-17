@@ -127,8 +127,8 @@ func uploadLibraryFiles(ctx context.Context, client *asc.Client, libraryID strin
 		if err != nil {
 			item.State, item.Error = "upload-failed", err.Error()
 			failure := fmt.Errorf("upload %s: %w (%d of %d file(s) uploaded, 0 placed; the localization is unchanged, and the receipt lists uploaded assets)", item.FileName, err, i, len(files))
-			hint := "No placements were created. Inspect existing assets using the IDs in the receipt. Reuse verified assets and perform only missing uploads, then create the intended placements."
-			if errors.Is(err, shared.ErrUploadDeadline) {
+			var hint shared.JSONHint = "No placements were created. Inspect existing assets using the IDs in the receipt. Reuse verified assets and perform only missing uploads, then create the intended placements."
+			if errors.Is(err, asc.ErrUploadDeadline) {
 				hint += " For a slow upload, allow more time with ASC_UPLOAD_TIMEOUT=45m after verifying its current state."
 			}
 			return shared.WithJSONRecoveryHint(failure, hint)
@@ -191,7 +191,7 @@ func prepareLibraryImage(d *shared.Deps, command, path, group string, reference 
 	}
 	if err := matchLibraryImageSpec(file, group, reference, specs); err != nil {
 		file.Close()
-		return libraryFile{}, d.UsageErrorf("%s: %s: %v", command, filepath.Base(path), err)
+		return libraryFile{}, d.UsageErr(fmt.Errorf("%s: %s: %w", command, filepath.Base(path), err))
 	}
 	return libraryFile{path: path, close: func() { file.Close() }, send: func(ctx context.Context, client *asc.Client, libraryID string) (string, error) {
 		uploadCtx, cancel := libraryImageUploadContext(ctx, d, size)
@@ -218,7 +218,7 @@ func prepareLibraryVideo(ctx context.Context, d *shared.Deps, command, path stri
 	}
 	if err := matchLibraryVideoSpecIn(reference, nativeMediaCategory, specs, staged.properties, staged.size, filepath.Ext(path)); err != nil {
 		staged.close()
-		return libraryFile{}, d.UsageErrorf("%s: %s: %v", command, filepath.Base(path), err)
+		return libraryFile{}, d.UsageErr(fmt.Errorf("%s: %s: %w", command, filepath.Base(path), err))
 	}
 	return libraryFile{path: path, close: staged.close, send: func(ctx context.Context, client *asc.Client, libraryID string) (string, error) {
 		uploadCtx, cancel := libraryVideoUploadContext(ctx, d)
@@ -463,12 +463,12 @@ func resolvePlacementGroup(d *shared.Deps, reference []byte, upload Localization
 	if upload.PlacementGroup != "" {
 		maxCount, ok := limits[upload.PlacementGroup]
 		if !ok {
-			return "", 0, d.UsageErrorf("placement group %q is not offered for %s on App Store versions; offered groups: %s", upload.PlacementGroup, upload.PlacementType, strings.Join(offered, ", "))
+			return "", 0, d.InvalidUsageErrorf("placement group %q is not offered for %s on App Store versions; offered groups: %s", upload.PlacementGroup, upload.PlacementType, strings.Join(offered, ", "))
 		}
 		return upload.PlacementGroup, maxCount, nil
 	}
 	if len(matches) != 1 {
-		return "", 0, d.UsageErrorf("%d placement groups match %s for %s; choose one with --placement-group from: %s", len(matches), upload.Slot, upload.PlacementType, strings.Join(offered, ", "))
+		return "", 0, d.InvalidUsageErrorf("%d placement groups match %s for %s; choose one with --placement-group from: %s", len(matches), upload.Slot, upload.PlacementType, strings.Join(offered, ", "))
 	}
 	return matches[0], limits[matches[0]], nil
 }

@@ -4,61 +4,102 @@ import (
 	"bytes"
 	"errors"
 	"flag"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
+	"io/fs"
+	"path/filepath"
 	"reflect"
+	"regexp"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 func TestUsageErrorPreservesValidationMessage(t *testing.T) {
 	var usageErr error
 	_, stderr := captureOutput(t, func() {
-		usageErr = UsageError("--app is required")
+		usageErr = InvalidUsageError("--limit must be positive")
 	})
 
-	if usageErr.Error() != "--app is required" {
-		t.Fatalf("UsageError().Error() = %q, want %q", usageErr.Error(), "--app is required")
+	if usageErr.Error() != "--limit must be positive" {
+		t.Fatalf("UsageError().Error() = %q, want %q", usageErr.Error(), "--limit must be positive")
 	}
 	if !errors.Is(usageErr, flag.ErrHelp) {
 		t.Fatalf("UsageError() should unwrap to flag.ErrHelp, got %v", usageErr)
 	}
-	if got := ClassifyUsageError(usageErr); got != UsageErrorMissingRequired {
-		t.Fatalf("ClassifyUsageError() = %q, want %q", got, UsageErrorMissingRequired)
+	if got := ClassifyUsageError(usageErr); got != UsageErrorInvalidValue {
+		t.Fatalf("ClassifyUsageError() = %q, want %q", got, UsageErrorInvalidValue)
 	}
-	if got, ok := DiagnosticFromError(usageErr); !ok || got.Code != DiagnosticRequiredInputMissing || got.Parameter != "--app" {
-		t.Fatalf("DiagnosticFromError() = %+v, %v, want required_input_missing for --app", got, ok)
-	}
-	if !strings.Contains(stderr, "Error: --app is required") {
+	if !strings.Contains(stderr, "Error: --limit must be positive") {
 		t.Fatalf("UsageError() stderr = %q", stderr)
 	}
 }
 
-func TestUsageErrorRecordsTheOneRequiredFlag(t *testing.T) {
+func TestRequiredFlagErrorsKeepTheFlagThroughEveryReportingPath(t *testing.T) {
+	validatorErr := fmt.Errorf("finance reports: %w", &MissingFlagError{Flag: "--date"})
 	for _, tt := range []struct {
-		message       string
-		wantParameter string
+		name        string
+		report      func() error
+		wantStderr  string
+		wantMessage string
+		wantFlag    string
+		wantHelp    bool
 	}{
-		{"--app is required (or set ASC_APP_ID)", "--app"},
-		{"--declared is required (supported values: true, false)", "--declared"},
-		{"--app or --info-id is required (or set ASC_APP_ID)", ""},
-		{"--app is required when --all is set", ""},
-		{"screenshots reorder: --set-id is required", "--set-id"},
-		{"builds dsyms: --app is required (or set ASC_APP_ID)", "--app"},
-		{"apply metadata: --allow-deletes is required to apply delete operations", ""},
-		{"--app: --id is required", ""},
+		{
+			name:        "message with a note",
+			report:      func() error { return RequiredFlagError("--app", "builds dsyms: --app is required (or set ASC_APP_ID)") },
+			wantStderr:  "Error: builds dsyms: --app is required (or set ASC_APP_ID)\n",
+			wantMessage: "builds dsyms: --app is required (or set ASC_APP_ID)",
+			wantFlag:    "--app",
+		},
+		{
+			name:        "validator error printed as a usage error",
+			report:      func() error { return UsageErr(validatorErr) },
+			wantStderr:  "Error: finance reports: --date is required\n",
+			wantMessage: "finance reports: --date is required",
+			wantFlag:    "--date",
+		},
+		{
+			name:        "validator error printed before the usage page",
+			report:      func() error { return HelpErrorFor(validatorErr) },
+			wantMessage: flag.ErrHelp.Error(),
+			wantFlag:    "--date",
+			wantHelp:    true,
+		},
+		{
+			name:        "untyped validator error",
+			report:      func() error { return UsageErr(errors.New("--app or --info-id is required")) },
+			wantStderr:  "Error: --app or --info-id is required\n",
+			wantMessage: "--app or --info-id is required",
+		},
 	} {
-		t.Run(tt.message, func(t *testing.T) {
+		t.Run(tt.name, func(t *testing.T) {
 			var err error
-			captureOutput(t, func() { err = UsageError(tt.message) })
+			_, stderr := captureOutput(t, func() { err = tt.report() })
+			if stderr != tt.wantStderr {
+				t.Fatalf("stderr = %q, want %q", stderr, tt.wantStderr)
+			}
+			if err.Error() != tt.wantMessage || !errors.Is(err, flag.ErrHelp) {
+				t.Fatalf("error = %q (is ErrHelp %t), want %q", err, errors.Is(err, flag.ErrHelp), tt.wantMessage)
+			}
+			if got := ClassifyUsageError(err) == ""; got != tt.wantHelp {
+				t.Fatalf("usage page shown = %t, want %t", got, tt.wantHelp)
+			}
 			diagnostic, ok := DiagnosticFromError(err)
-			if tt.wantParameter == "" {
+			if tt.wantFlag == "" {
 				if ok {
 					t.Fatalf("DiagnosticFromError() = %+v, want none", diagnostic)
 				}
 				return
 			}
-			if !ok || diagnostic.Code != DiagnosticRequiredInputMissing || diagnostic.Parameter != tt.wantParameter {
-				t.Fatalf("DiagnosticFromError() = %+v, %v, want required_input_missing for %s", diagnostic, ok, tt.wantParameter)
+			if !ok || diagnostic.Code != DiagnosticRequiredInputMissing || diagnostic.Parameter != tt.wantFlag {
+				t.Fatalf("DiagnosticFromError() = %+v, %t, want required_input_missing for %s", diagnostic, ok, tt.wantFlag)
 			}
 		})
 	}
@@ -127,34 +168,100 @@ func TestDepsInvalidInputErrorReportsWithoutUsagePage(t *testing.T) {
 	if got := ClassifyUsageError(err); got != UsageErrorInvalidValue {
 		t.Fatalf("ClassifyUsageError() = %q, want %q", got, UsageErrorInvalidValue)
 	}
-	if got := ClassifyUsageError(d.InvalidInputError("auth login: --key-json field \"key_id\" is required")); got != UsageErrorMissingRequired {
-		t.Fatalf("ClassifyUsageError() = %q, want %q, as UsageError classifies it", got, UsageErrorMissingRequired)
-	}
 }
 
-func TestNewReportedUsageErrorNormalizesUnknownKind(t *testing.T) {
-	err := NewReportedUsageError(UsageErrorKind("unknown"), "--app is required")
-	if got := ClassifyUsageError(err); got != UsageErrorMissingRequired {
-		t.Fatalf("ClassifyUsageError() = %q, want %q", got, UsageErrorMissingRequired)
-	}
-}
-
-func TestUsageErrorClassifiesRefusedValuesAndCombinations(t *testing.T) {
-	tests := []struct {
-		message string
-		want    UsageErrorKind
+// TestUsageErrorKindComesFromTheCreator fails if a usage error's kind is read
+// from its message again: each creator states its kind, whatever the text says.
+func TestUsageErrorKindComesFromTheCreator(t *testing.T) {
+	d := &Deps{IO: &IO{ErrOut: io.Discard}}
+	messages := []string{"--app is required", "--limit must be positive", "unexpected argument"}
+	for _, tt := range []struct {
+		name   string
+		create func(string) error
+		want   UsageErrorKind
 	}{
-		{"--build-id cannot be combined with --app, --latest, or --build-number", UsageErrorInvalidValue},
-		{"--version 1_0 is not supported for --type SALES --subtype SUMMARY --frequency DAILY", UsageErrorInvalidValue},
-		{"--branch must not be empty", UsageErrorInvalidValue},
-		{"--tag and --branch are mutually exclusive", UsageErrorInvalidValue},
-		{"--overwrite requires --path", UsageErrorOther},
-	}
-	for _, test := range tests {
-		err := usageErrorTo(io.Discard, test.message)
-		if got := ClassifyUsageError(err); got != test.want {
-			t.Errorf("ClassifyUsageError(%q) = %q, want %q", test.message, got, test.want)
+		{name: "UsageError", create: d.UsageError, want: UsageErrorOther},
+		{name: "InvalidUsageError", create: d.InvalidUsageError, want: UsageErrorInvalidValue},
+		{name: "MissingUsageError", create: d.MissingUsageError, want: UsageErrorMissingRequired},
+		{name: "InvalidInputError", create: d.InvalidInputError, want: UsageErrorInvalidValue},
+		{name: "UsageErr of a plain error", create: func(message string) error { return d.UsageErr(errors.New(message)) }, want: UsageErrorInvalidValue},
+		{name: "UsageErr of a required-input error", create: func(message string) error { return d.UsageErr(fmt.Errorf("%s: %w", message, inputerror.ErrRequired)) }, want: UsageErrorMissingRequired},
+		{name: "NewReportedUsageError without a kind", create: func(message string) error { return NewReportedUsageError("", message) }, want: UsageErrorOther},
+	} {
+		for _, message := range messages {
+			if got := ClassifyUsageError(tt.create(message)); got != tt.want {
+				t.Errorf("%s(%q) kind = %q, want %q", tt.name, message, got, tt.want)
+			}
 		}
+	}
+
+	// UsageErr reads missing input only from the error's type, so an error
+	// whose message says something is required must wrap
+	// inputerror.ErrRequired, or it reaches the operator as an invalid value.
+	_, currentFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("locate test file")
+	}
+	repoRoot := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(currentFile))))
+	required := regexp.MustCompile(`(^|[^A-Za-z])required([^A-Za-z]|$)`)
+	notMissingInput := map[string]bool{
+		"2fa required: two-factor code command interrupted: %w":                                           true,
+		"2fa required: two-factor code command failed: %s":                                                true,
+		"2fa required: two-factor code command failed: %w":                                                true,
+		"2fa required: waiting for the two-factor code command to produce a new code was interrupted: %w": true,
+		"2fa required: the configured two-factor code command did not produce a code other than the one the expired session already consumed within %s: wait for it to produce a new code, then re-run": true,
+		"security key required by Apple: %w; after installing a supported build, run 'asc web auth login --two-factor-method security-key' explicitly":                                                  true,
+		"security key required by Apple; retry with --two-factor-method security-key":                                                                                                                   true,
+		"web apps create failed: access grant partially applied; manual access repair may be required: %w":                                                                                              true,
+	}
+	fset := token.NewFileSet()
+	var untyped []string
+	for _, dir := range []string{filepath.Join(repoRoot, "internal", "cli"), filepath.Join(repoRoot, "cmd")} {
+		err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return walkErr
+			}
+			file, err := parser.ParseFile(fset, path, nil, 0)
+			if err != nil {
+				return err
+			}
+			ast.Inspect(file, func(node ast.Node) bool {
+				call, ok := node.(*ast.CallExpr)
+				if !ok || len(call.Args) == 0 {
+					return true
+				}
+				selector, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok || (selector.Sel.Name != "Errorf" && selector.Sel.Name != "New") {
+					return true
+				}
+				if pkg, ok := selector.X.(*ast.Ident); !ok || (pkg.Name != "fmt" && pkg.Name != "errors") {
+					return true
+				}
+				literal, ok := call.Args[0].(*ast.BasicLit)
+				if !ok || literal.Kind != token.STRING || !required.MatchString(literal.Value) {
+					return true
+				}
+				if text, err := strconv.Unquote(literal.Value); err == nil && notMissingInput[text] {
+					return true
+				}
+				for _, arg := range call.Args[1:] {
+					if sel, ok := arg.(*ast.SelectorExpr); ok && sel.Sel.Name == "ErrRequired" {
+						return true
+					}
+				}
+				position := fset.Position(call.Pos())
+				relative, _ := filepath.Rel(repoRoot, position.Filename)
+				untyped = append(untyped, fmt.Sprintf("%s:%d", relative, position.Line))
+				return true
+			})
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("scan %s: %v", dir, err)
+		}
+	}
+	if len(untyped) > 0 {
+		t.Errorf("errors saying something is required must wrap inputerror.ErrRequired:\n%s", strings.Join(untyped, "\n"))
 	}
 }
 
@@ -305,8 +412,7 @@ func TestAppRequiredRecoveryHintNamesOnlyAMissingAppFlag(t *testing.T) {
 		message string
 		want    string
 	}{
-		{"--app is required (or set ASC_APP_ID)", AppRequiredHint},
-		{"--group-id or --app is required (or set ASC_APP_ID)", AppRequiredHint},
+		{"--group-id or --app is required (or set ASC_APP_ID)", ""},
 		{"--id is required (or set ASC_APP_ID)", ""},
 		{"--app-clip-id is required (or set ASC_APP_ID)", ""},
 	}
@@ -314,5 +420,11 @@ func TestAppRequiredRecoveryHintNamesOnlyAMissingAppFlag(t *testing.T) {
 		if got := AppRequiredRecoveryHint(usageErrorTo(io.Discard, test.message)); got != test.want {
 			t.Errorf("AppRequiredRecoveryHint(%q) = %q, want %q", test.message, got, test.want)
 		}
+	}
+	if got := AppRequiredRecoveryHint(requiredFlagErrorTo(io.Discard, "--app", "--app is required (or set ASC_APP_ID)")); got != AppRequiredHint {
+		t.Errorf("AppRequiredRecoveryHint(missing --app) = %q, want %q", got, AppRequiredHint)
+	}
+	if got := AppRequiredRecoveryHint(requireAppForStableSelectorTo(io.Discard, "", "Pro Monthly", "--subscription-id")); got != AppRequiredHint {
+		t.Errorf("AppRequiredRecoveryHint(stable selector without app) = %q, want %q", got, AppRequiredHint)
 	}
 }

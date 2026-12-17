@@ -52,13 +52,13 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			outputFormat, err := validateAdsRawOutput(output)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			methodValue := strings.ToUpper(strings.TrimSpace(*method))
 			switch methodValue {
 			case http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete:
 			default:
-				return d.UsageError("--method must be one of: GET, POST, PUT, DELETE")
+				return d.InvalidUsageError("--method must be one of: GET, POST, PUT, DELETE")
 			}
 			pathValue := strings.TrimSpace(*path)
 			if pathValue == "" {
@@ -71,21 +71,21 @@ Examples:
 			}
 			contextKind, err := rawPlatformRequestContextKind(methodValue, pathValue)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if contextKind == appleads.ContextNone && value(common.AdAccount) != "" {
-				return d.UsageError("--ad-account is not supported for this context-free endpoint")
+				return d.InvalidUsageError("--ad-account is not supported for this context-free endpoint")
 			}
 			pathOnly, err := platformPathOnly(pathValue)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if message := rawPlatformRequestMultipartMessage(methodValue, pathOnly); message != "" {
 				return d.UsageError(message)
 			}
 			if rawPlatformRequestRequiresPrePayloadConfirmation(methodValue, pathOnly) && !*confirm {
 				if message := rawPlatformRequestConfirmMessage(methodValue, pathOnly, nil); message != "" {
-					return d.UsageError(message)
+					return d.MissingUsageError(message)
 				}
 			}
 			var payload json.RawMessage
@@ -96,7 +96,7 @@ Examples:
 				}
 			}
 			if message := rawPlatformRequestConfirmMessage(methodValue, pathOnly, payload); message != "" && !*confirm {
-				return d.UsageError(message)
+				return d.MissingUsageError(message)
 			}
 			client, effectiveAdAccountID, err := resolvePlatformClientAndAdAccountID(ctx, d, common, contextKind)
 			if err != nil {
@@ -272,10 +272,10 @@ func validateRawPlatformAdAccountPathID(d *shared.Deps, method, pathOnly, effect
 		return nil
 	}
 	if effectiveAdAccountID == "" {
-		return d.UsageError("--ad-account is required for v1/ad-accounts/{id} and must match the path ID")
+		return d.MissingUsageError("--ad-account is required for v1/ad-accounts/{id} and must match the path ID")
 	}
 	if effectiveAdAccountID != parts[2] {
-		return d.UsageError(fmt.Sprintf("--ad-account %q must match the v1/ad-accounts path ID %q", effectiveAdAccountID, parts[2]))
+		return d.InvalidUsageError(fmt.Sprintf("--ad-account %q must match the v1/ad-accounts path ID %q", effectiveAdAccountID, parts[2]))
 	}
 	return nil
 }

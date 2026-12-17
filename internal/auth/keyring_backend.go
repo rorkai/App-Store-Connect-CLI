@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
@@ -127,13 +128,6 @@ func persistKeychainMetadata(cred Credential) {
 	if err != nil {
 		return
 	}
-	cfg, err := config.LoadAt(path)
-	if err != nil && !errors.Is(err, config.ErrNotFound) {
-		return
-	}
-	if cfg == nil {
-		cfg = &config.Config{}
-	}
 	metadata := config.KeychainMetadata{
 		Name:       name,
 		KeyID:      strings.TrimSpace(cred.KeyID),
@@ -144,20 +138,19 @@ func persistKeychainMetadata(cred Credential) {
 	if (metadata.KeyID == "" && metadata.IssuerID == "" && metadata.KeyType == "") || metadata.ModifiedAt == "" {
 		return
 	}
-	updated := false
-	for i := range cfg.KeychainMetadata {
-		if strings.TrimSpace(cfg.KeychainMetadata[i].Name) == name {
-			metadata.PrivateKeyPath = cfg.KeychainMetadata[i].PrivateKeyPath
-			metadata.PublicKeySHA256 = cfg.KeychainMetadata[i].PublicKeySHA256
-			cfg.KeychainMetadata[i] = metadata
-			updated = true
-			break
+	_ = config.UpdateAt(context.Background(), path, func(cfg *config.Config, _ bool) error {
+		for i := range cfg.KeychainMetadata {
+			if strings.TrimSpace(cfg.KeychainMetadata[i].Name) == name {
+				entry := metadata
+				entry.PrivateKeyPath = cfg.KeychainMetadata[i].PrivateKeyPath
+				entry.PublicKeySHA256 = cfg.KeychainMetadata[i].PublicKeySHA256
+				cfg.KeychainMetadata[i] = entry
+				return nil
+			}
 		}
-	}
-	if !updated {
 		cfg.KeychainMetadata = append(cfg.KeychainMetadata, metadata)
-	}
-	_ = config.SaveAt(path, cfg)
+		return nil
+	})
 }
 
 func publicKeySHA256(privateKeyPEM string) (string, error) {
@@ -175,10 +168,17 @@ func publicKeySHA256(privateKeyPEM string) (string, error) {
 
 // recordKeychainKeyFile records in the keychain metadata the key file a
 // keychain credential came from, while that file holds the stored key, and
-// clears a recorded file that no longer does.
-func recordKeychainKeyFile(cred Credential) {
+// clears a recorded file that no longer does. Without createConfig, it only
+// updates an existing config file.
+func recordKeychainKeyFile(cred Credential, createConfig bool) {
 	name := strings.TrimSpace(cred.Name)
 	if name == "" {
+		return
+	}
+	keyPath := strings.TrimSpace(cred.PrivateKeyPath)
+	if keyPath != "" && !filepath.IsAbs(keyPath) {
+		// A path stored relative to the login directory names a different
+		// file from any other directory, so it neither records nor clears.
 		return
 	}
 	fingerprint, err := publicKeySHA256(cred.PrivateKeyPEM)
@@ -189,52 +189,43 @@ func recordKeychainKeyFile(cred Credential) {
 	if err != nil {
 		return
 	}
-	cfg, err := config.LoadAt(path)
-	if errors.Is(err, config.ErrNotFound) {
-		cfg, err = &config.Config{}, nil
-	}
-	if err != nil {
-		return
-	}
-	index := -1
-	for i := range cfg.KeychainMetadata {
-		if strings.TrimSpace(cfg.KeychainMetadata[i].Name) == name {
-			index = i
-			break
+	_ = config.UpdateAt(context.Background(), path, func(cfg *config.Config, exists bool) error {
+		if !exists && !createConfig {
+			return config.ErrNotFound
 		}
-	}
-	keyPath := strings.TrimSpace(cred.PrivateKeyPath)
-	if keyPath != "" {
-		if absPath, err := filepath.Abs(keyPath); err == nil {
-			keyPath = absPath
+		index := -1
+		for i := range cfg.KeychainMetadata {
+			if strings.TrimSpace(cfg.KeychainMetadata[i].Name) == name {
+				index = i
+				break
+			}
 		}
-	}
-	entry := config.KeychainMetadata{
-		Name:            name,
-		KeyID:           strings.TrimSpace(cred.KeyID),
-		IssuerID:        strings.TrimSpace(cred.IssuerID),
-		KeyType:         normalizedStoredKeyType(cred.KeyType),
-		PrivateKeyPath:  keyPath,
-		PublicKeySHA256: fingerprint,
-	}
-	if index >= 0 {
-		entry.ModifiedAt = cfg.KeychainMetadata[index].ModifiedAt
-		if cfg.KeychainMetadata[index] == entry {
-			return
+		entry := config.KeychainMetadata{
+			Name:            name,
+			KeyID:           strings.TrimSpace(cred.KeyID),
+			IssuerID:        strings.TrimSpace(cred.IssuerID),
+			KeyType:         normalizedStoredKeyType(cred.KeyType),
+			PrivateKeyPath:  keyPath,
+			PublicKeySHA256: fingerprint,
 		}
-	}
-	if !keyFileHolds(keyPath, fingerprint) {
-		if index < 0 || cfg.KeychainMetadata[index].PrivateKeyPath == "" && cfg.KeychainMetadata[index].PublicKeySHA256 == "" {
-			return
+		if index >= 0 {
+			entry.ModifiedAt = cfg.KeychainMetadata[index].ModifiedAt
+			if cfg.KeychainMetadata[index] == entry {
+				return nil
+			}
 		}
-		cfg.KeychainMetadata[index].PrivateKeyPath = ""
-		cfg.KeychainMetadata[index].PublicKeySHA256 = ""
-	} else if index < 0 {
-		cfg.KeychainMetadata = append(cfg.KeychainMetadata, entry)
-	} else {
-		cfg.KeychainMetadata[index] = entry
-	}
-	_ = config.SaveAt(path, cfg)
+		if !keyFileHolds(keyPath, fingerprint) {
+			if index >= 0 {
+				cfg.KeychainMetadata[index].PrivateKeyPath = ""
+				cfg.KeychainMetadata[index].PublicKeySHA256 = ""
+			}
+		} else if index < 0 {
+			cfg.KeychainMetadata = append(cfg.KeychainMetadata, entry)
+		} else {
+			cfg.KeychainMetadata[index] = entry
+		}
+		return nil
+	})
 }
 
 // keyFileHolds reports whether the key file at keyPath holds the private key
@@ -259,7 +250,10 @@ func credentialsFromRecordedKeyFile(name string) (*config.Config, bool) {
 		return nil, false
 	}
 	entry, ok := loadStoredKeychainMetadata()[name]
-	if !ok || entry.PrivateKeyPath == "" || entry.PublicKeySHA256 == "" || entry.KeyID == "" || entry.IssuerID == "" {
+	if !ok || entry.PrivateKeyPath == "" || entry.PublicKeySHA256 == "" || entry.KeyID == "" {
+		return nil, false
+	}
+	if entry.IssuerID == "" && !config.IsIndividualCredentialKeyType(entry.KeyType) {
 		return nil, false
 	}
 	privateKeyPEM, err := loadPrivateKeyPEMForStorage(entry.PrivateKeyPath)

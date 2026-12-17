@@ -155,7 +155,7 @@ Inspect/delete only your own partial resources before choosing a new journal.
 Keep this journal to resume and to reuse completed sources for additional locales.`,
 		Exec: func(ctx context.Context, args []string) (resultErr error) {
 			if err := shared.ValidateBoundOutputFlags(fs); err != nil {
-				return d.UsageErrorf("manifest apply: %v", err)
+				return d.UsageErr(fmt.Errorf("manifest apply: %w", err))
 			}
 			appID, versionID := d.ResolveAppID(*app), strings.TrimSpace(*version)
 			for _, required := range []struct{ name, value string }{{"--app", appID}, {"--version-id", versionID}, {"--manifest", *path}, {"--journal", *journal}} {
@@ -164,7 +164,7 @@ Keep this journal to resume and to reuse completed sources for additional locale
 				}
 			}
 			if !*confirm {
-				return d.UsageError("manifest apply: --confirm is required")
+				return d.RequiredFlagError("--confirm", "manifest apply: --confirm is required")
 			}
 			if !shared.IsNumericAppID(appID) || strings.HasPrefix(appID, "0") {
 				return d.UsageError("--app requires a canonical numeric app ID")
@@ -191,7 +191,7 @@ Keep this journal to resume and to reuse completed sources for additional locale
 			}
 			manifest, err := decodeCreativeManifest(data)
 			if err != nil {
-				return d.UsageErrorf("manifest: %v", err)
+				return d.UsageErr(fmt.Errorf("manifest: %w", err))
 			}
 			for _, entry := range manifest.Entries {
 				if entry.ExpectedPlacementID != "" && !*replace {
@@ -261,7 +261,7 @@ Keep this journal to resume and to reuse completed sources for additional locale
 					return err
 				}
 				if staged.SourceKey != plan.Entries[i].SourceKey {
-					return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("source changed during snapshot: %s", entry.File)), shared.DiagnosticResourceConflict, "")
+					return creativeStateConflict(fmt.Errorf("source changed during snapshot: %s", entry.File))
 				}
 			}
 			if err = validateCreativeApplyTargets(plan, manifest, j.receipt, *replace); err != nil {
@@ -375,7 +375,7 @@ Keep this journal to resume and to reuse completed sources for additional locale
 					return fmt.Errorf("target %s journal outcome cannot be reconciled; inspect it before retrying", key)
 				}
 				if !sameCreativePlacements(current, entry.ExistingPlacements) {
-					return fmt.Errorf("target %s changed after planning; no assignment sent", key)
+					return creativeStateConflict(fmt.Errorf("target %s changed after planning; no assignment sent", key))
 				}
 				expected := manifest.Entries[i]
 				if len(current) > 0 && (!*replace || len(current) != 1 || current[0].ID != expected.ExpectedPlacementID || current[0].AssetID != expected.ExpectedAssetID || current[0].MediaType != entry.MediaType) {

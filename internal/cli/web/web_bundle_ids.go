@@ -93,7 +93,7 @@ Examples:
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
@@ -164,7 +164,7 @@ Examples:
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
@@ -281,7 +281,7 @@ Authentication:
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
@@ -388,12 +388,12 @@ Authentication:
 			var settings []webcore.BundleIDCapabilitySetting
 			if provided["settings-json"] {
 				if strings.TrimSpace(*settingsJSON) == "" {
-					return shared.WithDiagnostic(d.UsageError("--settings-json must be a JSON array, got empty input"), shared.DiagnosticInvalidInput, "--settings-json")
+					return shared.WithDiagnostic(d.InvalidUsageError("--settings-json must be a JSON array, got empty input"), shared.DiagnosticInvalidInput, "--settings-json")
 				}
 				var err error
 				settings, err = parseWebBundleIDCapabilitySettings(*settingsJSON)
 				if err != nil {
-					return shared.WithDiagnostic(d.UsageErrorf("--settings-json must be a JSON array: %v", err), shared.DiagnosticInvalidInput, "--settings-json")
+					return shared.WithDiagnostic(d.InvalidUsageErrorf("--settings-json must be a JSON array: %v", err), shared.DiagnosticInvalidInput, "--settings-json")
 				}
 			}
 			var associations map[string][]string
@@ -401,14 +401,14 @@ Authentication:
 				var err error
 				associations, err = parseWebBundleIDCapabilityAssociations(*associationsJSON)
 				if err != nil {
-					return shared.WithDiagnostic(d.UsageErrorf("--associations-json must be a JSON object of resource ID arrays: %v", err), shared.DiagnosticInvalidInput, "--associations-json")
+					return shared.WithDiagnostic(d.InvalidUsageErrorf("--associations-json must be a JSON object of resource ID arrays: %v", err), shared.DiagnosticInvalidInput, "--associations-json")
 				}
 			}
 			if err := validateDeveloperPortalFlagsWith(d, portalFlags); err != nil {
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
@@ -519,7 +519,7 @@ Examples:
 
 			settings, err := parseWebBundleIDCapabilitySettings(*settingsJSON)
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageErrorf("--settings-json must be a JSON array of capability settings: %v", err), shared.DiagnosticInvalidInput, "--settings-json")
+				return shared.WithDiagnostic(d.InvalidUsageErrorf("--settings-json must be a JSON array of capability settings: %v", err), shared.DiagnosticInvalidInput, "--settings-json")
 			}
 			if !*confirm {
 				fmt.Fprintln(d.IO.ErrOut, webBundleIDSyncAppClipConfirmMigrationWarning)

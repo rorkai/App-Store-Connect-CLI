@@ -62,7 +62,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if *limit < 1 || *limit > 200 {
-				return d.UsageErrorf("categories list: --limit must be between 1 and 200")
+				return d.InvalidUsageErrorf("categories list: --limit must be between 1 and 200")
 			}
 			if err := d.ValidatePaginationFlags(ctx, fs, "categories list", 200, "limit"); err != nil {
 				return err
@@ -73,7 +73,7 @@ Examples:
 				return fmt.Errorf("categories list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.AppCategoriesOption{

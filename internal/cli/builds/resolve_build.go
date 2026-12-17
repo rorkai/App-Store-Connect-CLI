@@ -11,6 +11,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // ResolveBuildOptions configures how a build is resolved.
@@ -29,7 +30,7 @@ const buildNumberRequiresPlatformMessage = "--platform is required with --build-
 
 func missingBuildNumberPlatform(d *shared.Deps) error {
 	return shared.WithDiagnostic(
-		shared.WithJSONRecoveryHint(d.UsageError(buildNumberRequiresPlatformMessage), buildNumberRequiresPlatformMessage),
+		shared.WithJSONRecoveryHint(d.MissingUsageError(buildNumberRequiresPlatformMessage), buildNumberRequiresPlatformMessage),
 		shared.DiagnosticRequiredInputMissing,
 		"--platform",
 	)
@@ -56,7 +57,7 @@ func ResolveBuild(ctx context.Context, d *shared.Deps, client *asc.Client, opts 
 		return nil, err
 	}
 	if client == nil {
-		return nil, fmt.Errorf("build client is required")
+		return nil, fmt.Errorf("build client is %w", inputerror.ErrRequired)
 	}
 
 	buildNumber := strings.TrimSpace(opts.BuildNumber)
@@ -76,7 +77,7 @@ func ResolveBuild(ctx context.Context, d *shared.Deps, client *asc.Client, opts 
 		if platform != "" {
 			normalized, err := shared.NormalizeAppStoreVersionPlatform(platform)
 			if err != nil {
-				return nil, d.UsageError(err.Error())
+				return nil, d.UsageErr(err)
 			}
 			platform = normalized
 		}
@@ -116,7 +117,7 @@ func validateResolveBuildOptions(d *shared.Deps, opts ResolveBuildOptions) error
 	if buildID != "" && hasExplicitAppSelectors {
 		return shared.WithDiagnostic(
 			shared.WithJSONRecoveryHint(
-				d.UsageError("--build-id cannot be combined with --app, --latest, --build-number, --version, --platform, --processing-state, --exclude-expired, or --not-expired"),
+				d.InvalidUsageError("--build-id cannot be combined with --app, --latest, --build-number, --version, --platform, --processing-state, --exclude-expired, or --not-expired"),
 				"Pass --build-id BUILD_ID without --app, --latest, --build-number, --version, --platform, --processing-state, --exclude-expired, or --not-expired, or omit --build-id to select a build with --app.",
 			),
 			shared.DiagnosticConflictingInput,
@@ -126,7 +127,7 @@ func validateResolveBuildOptions(d *shared.Deps, opts ResolveBuildOptions) error
 	if opts.Latest && buildNumber != "" {
 		return shared.WithDiagnostic(
 			shared.WithJSONRecoveryHint(
-				d.UsageError("--latest and --build-number are mutually exclusive"),
+				d.InvalidUsageError("--latest and --build-number are mutually exclusive"),
 				"Pass --latest for the newest build, or --build-number BUILD_NUMBER --platform PLATFORM for a specific build, not both.",
 			),
 			shared.DiagnosticConflictingInput,
@@ -139,9 +140,9 @@ func validateResolveBuildOptions(d *shared.Deps, opts ResolveBuildOptions) error
 
 	if d.ResolveAppID(appInput) == "" {
 		return shared.WithDiagnostic(
-			d.UsageError("--build-id or --app is required (or set ASC_APP_ID)"),
+			d.MissingUsageError("--build-id or --app is required (or set ASC_APP_ID)"),
 			shared.DiagnosticRequiredInputMissing,
-			"",
+			"--app",
 		)
 	}
 	if len(opts.ProcessingStateValues) > 0 && !opts.Latest {
@@ -159,7 +160,7 @@ func validateResolveBuildOptions(d *shared.Deps, opts ResolveBuildOptions) error
 	}
 	if !opts.Latest && buildNumber == "" {
 		return shared.WithDiagnostic(
-			d.UsageError("--build-id, --latest, or --build-number is required"),
+			d.MissingUsageError("--build-id, --latest, or --build-number is required"),
 			shared.DiagnosticRequiredInputMissing,
 			"",
 		)
@@ -169,7 +170,7 @@ func validateResolveBuildOptions(d *shared.Deps, opts ResolveBuildOptions) error
 	}
 	if platform != "" {
 		if _, err := shared.NormalizeAppStoreVersionPlatform(platform); err != nil {
-			return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--platform")
+			return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--platform")
 		}
 	}
 	return nil
@@ -183,12 +184,12 @@ func resolveBuildByNumberSelection(
 	allowEmpty bool,
 ) (*asc.BuildResponse, error) {
 	if client == nil {
-		return nil, fmt.Errorf("build client is required")
+		return nil, fmt.Errorf("build client is %w", inputerror.ErrRequired)
 	}
 
 	appID := d.ResolveAppID(strings.TrimSpace(opts.AppID))
 	if appID == "" {
-		return nil, d.UsageError("--app is required (or set ASC_APP_ID)")
+		return nil, d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 	}
 
 	buildNumber := strings.TrimSpace(opts.BuildNumber)
@@ -199,7 +200,7 @@ func resolveBuildByNumberSelection(
 	}
 	platform, err := shared.NormalizeAppStoreVersionPlatform(platform)
 	if err != nil {
-		return nil, d.UsageError(err.Error())
+		return nil, d.UsageErr(err)
 	}
 
 	resolvedAppID, err := shared.ResolveAppIDWithLookup(ctx, client, appID)
@@ -253,7 +254,7 @@ func resolveBuildByNumberSelection(
 	}
 
 	var buildsResp *asc.BuildsResponse
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	for page := 1; ; page++ {
 		buildsResp, err = client.GetBuilds(ctx, resolvedAppID, buildOpts...)
 		if err != nil {
@@ -267,11 +268,9 @@ func resolveBuildByNumberSelection(
 		if page >= resolveBuildSelectionMaxPages {
 			return nil, fmt.Errorf("failed to paginate builds: exceeded the %d-page safety limit; narrow the build-number query", resolveBuildSelectionMaxPages)
 		}
-		nextIdentity := asc.PaginationURLIdentity(nextURL)
-		if _, seen := seenNext[nextIdentity]; seen {
+		if nextGuard.Repeats(nextURL) {
 			return nil, fmt.Errorf("failed to paginate builds: %w: %s", asc.ErrRepeatedPaginationURL, nextURL)
 		}
-		seenNext[nextIdentity] = struct{}{}
 		scopedURL, err := client.ValidateNoRedirectReadContinuationQuery(ctx, nextURL, "/v1/builds", expectedQuery)
 		if err != nil {
 			return nil, err
@@ -304,7 +303,7 @@ func resolveBuildByNumberSelectionSince(
 	threshold := since.UTC()
 	var selected *asc.Resource[asc.BuildAttributes]
 	pageOpts := append([]asc.BuildsOption{}, buildOpts...)
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 
 	for page := 1; ; page++ {
 		if page > resolveBuildSelectionMaxPages {
@@ -321,11 +320,9 @@ func resolveBuildByNumberSelectionSince(
 
 		nextURL := strings.TrimSpace(buildsResp.Links.Next)
 		if nextURL != "" {
-			nextIdentity := asc.PaginationURLIdentity(nextURL)
-			if _, seen := seenNext[nextIdentity]; seen {
+			if nextGuard.Repeats(nextURL) {
 				return nil, fmt.Errorf("failed to paginate builds: %w: %s", asc.ErrRepeatedPaginationURL, nextURL)
 			}
-			seenNext[nextIdentity] = struct{}{}
 			pageOpts = []asc.BuildsOption{asc.NextURL[asc.BuildsOption](nextURL)}
 		}
 

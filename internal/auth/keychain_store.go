@@ -15,6 +15,13 @@ import (
 
 // StoreCredentialsWithKeyType stores credentials with an explicit App Store Connect key type.
 func StoreCredentialsWithKeyType(name, keyID, issuerID, keyPath, keyType string) error {
+	if keyPath != "" && !filepath.IsAbs(keyPath) {
+		absPath, err := filepath.Abs(keyPath)
+		if err != nil {
+			return fmt.Errorf("resolve private key path: %w", err)
+		}
+		keyPath = absPath
+	}
 	payload := credentialPayload{
 		KeyID:          keyID,
 		IssuerID:       issuerID,
@@ -127,7 +134,7 @@ func storeCredentialPayload(name string, payload credentialPayload, storeConfig 
 	if err := storeInKeychain(name, payload); err == nil {
 		if err := removePreNormalizedKeychainEntries(name, legacyAvailable); err != nil {
 			if rollbackErr := restoreCurrentKeychainItem(name, previousCanonical, previousCanonicalFound); rollbackErr != nil {
-				return fmt.Errorf("%w; restore canonical credential: %w", err, rollbackErr)
+				return fmt.Errorf("%w; restore canonical credential: %s", err, rollbackErr.Error())
 			}
 			return err
 		}
@@ -143,7 +150,7 @@ func storeCredentialPayload(name string, payload credentialPayload, storeConfig 
 			PrivateKeyPath: payload.PrivateKeyPath,
 			PrivateKeyPEM:  payload.PrivateKeyPEM,
 			KeyType:        payload.KeyType,
-		})
+		}, true)
 		return saveDefaultName(name)
 	} else if !isKeyringUnavailable(err) {
 		return err
@@ -219,7 +226,7 @@ func removeKeychainItems(items []keychainItemSnapshot) ([]keychainItemSnapshot, 
 			}
 			removeErr := fmt.Errorf("remove %s credential %q: %w", snapshot.source, snapshot.item.Key, err)
 			if rollbackErr := restoreKeychainItems(removed); rollbackErr != nil {
-				return removed, fmt.Errorf("%w; restore removed credentials: %w", removeErr, rollbackErr)
+				return removed, fmt.Errorf("%w; restore removed credentials: %s", removeErr, rollbackErr.Error())
 			}
 			return nil, removeErr
 		}

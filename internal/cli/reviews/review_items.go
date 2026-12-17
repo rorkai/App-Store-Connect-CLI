@@ -126,7 +126,7 @@ Examples:
 			if strings.TrimSpace(*next) != "" {
 				submissionValue, err = asc.ReviewSubmissionItemsCursorSubmissionID(*next)
 				if err != nil {
-					return shared.WithDiagnostic(shared.NewValidationError(d.UsageErrorf("%s: %v", errorPrefix, err)), shared.DiagnosticInvalidInput, "--next")
+					return shared.WithDiagnostic(shared.NewValidationError(d.UsageErr(fmt.Errorf("%s: %w", errorPrefix, err))), shared.DiagnosticInvalidInput, "--next")
 				}
 			}
 
@@ -135,7 +135,7 @@ Examples:
 				return fmt.Errorf("%s: %w", errorPrefix, err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if *paginate {
@@ -204,35 +204,34 @@ var (
 func reviewItemsListOptions(d *shared.Deps, limit int, next, fields, include, iapVersionFields, subscriptionVersionFields, subscriptionGroupVersionFields string) ([]asc.ReviewSubmissionItemsOption, error) {
 	if strings.TrimSpace(next) != "" && (limit != 0 || strings.TrimSpace(fields) != "" || strings.TrimSpace(include) != "" ||
 		strings.TrimSpace(iapVersionFields) != "" || strings.TrimSpace(subscriptionVersionFields) != "" || strings.TrimSpace(subscriptionGroupVersionFields) != "") {
-		return nil, shared.WithDiagnostic(d.UsageError("--next cannot be combined with --limit, --fields, --include, or version sparse-field flags"), shared.DiagnosticConflictingInput, "")
+		return nil, shared.WithDiagnostic(d.InvalidUsageError("--next cannot be combined with --limit, --fields, --include, or version sparse-field flags"), shared.DiagnosticConflictingInput, "")
 	}
 
 	itemFields, err := shared.NormalizeSelection(fields, reviewSubmissionItemFields, "--fields")
 	if err != nil {
-		return nil, shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--fields")
+		return nil, shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--fields")
 	}
 	includes, err := shared.NormalizeSelection(include, reviewSubmissionItemIncludes, "--include")
 	if err != nil {
 		for _, name := range shared.SplitCSV(include) {
 			switch name {
 			case "inAppPurchase", "subscription", "subscriptionGroup":
-				message := err.Error() + ". " + reviewProductIncludeHint
-				return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(message), reviewProductIncludeHint), shared.DiagnosticInvalidInput, "--include")
+				return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageErr(fmt.Errorf("%w. %s", err, reviewProductIncludeHint)), reviewProductIncludeHint), shared.DiagnosticInvalidInput, "--include")
 			}
 		}
-		return nil, shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--include")
+		return nil, shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--include")
 	}
 	iapFields, err := shared.NormalizeSelection(iapVersionFields, reviewSubmissionItemIAPVersionFields, "--iap-version-fields")
 	if err != nil {
-		return nil, shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--iap-version-fields")
+		return nil, shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--iap-version-fields")
 	}
 	subscriptionFields, err := shared.NormalizeSelection(subscriptionVersionFields, reviewSubmissionItemSubscriptionVersionFields, "--subscription-version-fields")
 	if err != nil {
-		return nil, shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--subscription-version-fields")
+		return nil, shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--subscription-version-fields")
 	}
 	groupFields, err := shared.NormalizeSelection(subscriptionGroupVersionFields, reviewSubmissionItemSubscriptionGroupVersionFields, "--subscription-group-version-fields")
 	if err != nil {
-		return nil, shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--subscription-group-version-fields")
+		return nil, shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--subscription-group-version-fields")
 	}
 	addVersionRelationship := func(versionFields []string, relationship string) {
 		if len(versionFields) == 0 {
@@ -317,7 +316,7 @@ Examples:
 
 			normalizedType, err := normalizeReviewSubmissionItemType(*itemType)
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--item-type")
+				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--item-type")
 			}
 
 			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip)
@@ -398,10 +397,10 @@ Examples:
 			resolvedProvided := shared.FlagProvided(fs, "resolved")
 			removedProvided := shared.FlagProvided(fs, "removed")
 			if resolvedProvided && *clearResolved {
-				return fmt.Errorf("%s: %w", errorPrefix, shared.WithDiagnostic(d.UsageError("--resolved cannot be combined with --clear-resolved"), shared.DiagnosticConflictingInput, ""))
+				return fmt.Errorf("%s: %w", errorPrefix, shared.WithDiagnostic(d.InvalidUsageError("--resolved cannot be combined with --clear-resolved"), shared.DiagnosticConflictingInput, ""))
 			}
 			if removedProvided && *clearRemoved {
-				return fmt.Errorf("%s: %w", errorPrefix, shared.WithDiagnostic(d.UsageError("--removed cannot be combined with --clear-removed"), shared.DiagnosticConflictingInput, ""))
+				return fmt.Errorf("%s: %w", errorPrefix, shared.WithDiagnostic(d.InvalidUsageError("--removed cannot be combined with --clear-removed"), shared.DiagnosticConflictingInput, ""))
 			}
 			if !resolvedProvided && !removedProvided && !*clearResolved && !*clearRemoved {
 				return fmt.Errorf("%s: %w", errorPrefix, d.UpdateFlagRequired(fs, resolved, removed, clearResolved, clearRemoved))
@@ -423,7 +422,7 @@ Examples:
 					return fmt.Errorf("%s: %w", errorPrefix, err)
 				}
 				if value && !*confirm {
-					return fmt.Errorf("%s: %w", errorPrefix, shared.WithDiagnostic(d.UsageError("--confirm is required when --removed=true"), shared.DiagnosticRequiredInputMissing, "--confirm"))
+					return fmt.Errorf("%s: %w", errorPrefix, shared.WithDiagnostic(d.MissingUsageError("--confirm is required when --removed=true"), shared.DiagnosticRequiredInputMissing, "--confirm"))
 				}
 				attrs.Removed = &asc.NullableBool{Value: &value}
 			} else if *clearRemoved {
@@ -455,7 +454,7 @@ func parseReviewSubmissionItemBool(d *shared.Deps, value, name string) (bool, er
 	case "false":
 		return false, nil
 	default:
-		return false, shared.WithDiagnostic(d.UsageErrorf("%s must be true or false", name), shared.DiagnosticInvalidInput, name)
+		return false, shared.WithDiagnostic(d.InvalidUsageErrorf("%s must be true or false", name), shared.DiagnosticInvalidInput, name)
 	}
 }
 
@@ -513,7 +512,7 @@ Examples:
 func normalizeReviewSubmissionItemType(value string) (asc.ReviewSubmissionItemType, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("--item-type is required")
+		return "", &shared.MissingFlagError{Flag: "--item-type"}
 	}
 	if guidance, ok := removedReviewSubmissionItemTypeGuidance(trimmed); ok {
 		return "", errors.New(guidance)
@@ -748,5 +747,5 @@ func withReviewItemResolveHint(err error) error {
 		return err
 	}
 	const hint = "Only items App Review rejected (state REJECTED) take --resolved. See each item's state with `asc review items list --submission SUBMISSION_ID`. When none is REJECTED there is nothing to resolve: edit the version if the fix needs it, then resubmit with `asc review submissions-submit --id SUBMISSION_ID --confirm`."
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+	return shared.WithRecoveryHints(err, hint, hint)
 }

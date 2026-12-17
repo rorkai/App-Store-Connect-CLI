@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 )
@@ -141,7 +142,7 @@ func ExecuteUploadOperationsFromFile(ctx context.Context, file *os.File, operati
 		ctx = context.Background()
 	}
 	if file == nil {
-		return errors.New("upload source file is required")
+		return fmt.Errorf("upload source file is %w", inputerror.ErrRequired)
 	}
 	if len(operations) == 0 {
 		return errors.New("no upload operations provided")
@@ -243,7 +244,7 @@ sendLoop:
 		return nil
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return MarkUploadDeadline(err)
 	}
 	return fmt.Errorf("upload operations incomplete: completed %d of %d", completedCount, len(operations))
 }
@@ -329,7 +330,7 @@ func executeUploadOperation(ctx context.Context, file *os.File, task uploadTask,
 		return struct{}{}, nil
 	}, uploadOpts.RetryOpts)
 	if err != nil {
-		return fmt.Errorf("upload operation %d: %w", task.index, err)
+		return MarkUploadDeadline(fmt.Errorf("upload operation %d: %w", task.index, err))
 	}
 	return nil
 }
@@ -391,7 +392,7 @@ func VerifySourceFileChecksumsFromFile(file *os.File, expected *Checksums) (*Che
 		return nil, errors.New("no checksum algorithms provided")
 	}
 	if file == nil {
-		return nil, errors.New("checksum source file is required")
+		return nil, fmt.Errorf("checksum source file is %w", inputerror.ErrRequired)
 	}
 
 	var fileExpectedHash string
@@ -498,7 +499,7 @@ func ComputeFileChecksum(filePath string, algorithm ChecksumAlgorithm) (*Checksu
 // without changing its current offset.
 func ComputeFileChecksumFromFile(file *os.File, algorithm ChecksumAlgorithm) (*Checksum, error) {
 	if file == nil {
-		return nil, errors.New("checksum source file is required")
+		return nil, fmt.Errorf("checksum source file is %w", inputerror.ErrRequired)
 	}
 	hasher, err := newChecksumHasher(algorithm)
 	if err != nil {

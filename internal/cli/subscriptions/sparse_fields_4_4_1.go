@@ -10,7 +10,7 @@ import (
 
 func normalizeSparseFieldsFlag(d *shared.Deps, fs *flag.FlagSet, next, name, value string, allowed []string) ([]string, error) {
 	if strings.TrimSpace(next) != "" && shared.FlagProvided(fs, name) {
-		return nil, d.UsageErrorf("--next cannot be combined with --%s", name)
+		return nil, d.InvalidUsageErrorf("--next cannot be combined with --%s", name)
 	}
 	return normalizeSelectionFlag(d, fs, value, "--"+name, allowed)
 }

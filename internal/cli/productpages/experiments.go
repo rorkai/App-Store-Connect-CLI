@@ -85,7 +85,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if *v2 && shared.FlagProvided(fs, "version-id") {
-				return d.UsageError("--version-id cannot be used with --v2; v2 experiments are listed by app: asc product-pages experiments list --v2 --app APP_ID")
+				return d.InvalidUsageError("--version-id cannot be used with --v2; v2 experiments are listed by app: asc product-pages experiments list --v2 --app APP_ID")
 			}
 			if err := d.ValidatePaginationFlags(ctx, fs, "product-pages experiments list", productPagesMaxLimit, "state"); err != nil {
 				return err
@@ -116,7 +116,7 @@ Examples:
 					return fmt.Errorf("experiments list: %w", err)
 				}
 
-				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+				requestCtx, cancel := d.Timeout(ctx)
 				defer cancel()
 
 				opts := []asc.AppStoreVersionExperimentsV2Option{
@@ -157,7 +157,7 @@ Examples:
 				return fmt.Errorf("experiments list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.AppStoreVersionExperimentsOption{
@@ -207,12 +207,11 @@ func newExperimentsGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc product-pages experiments view --experiment-id "EXPERIMENT_ID"
   asc product-pages experiments view --experiment-id "EXPERIMENT_ID" --v2`,
-		IDFlag:             "experiment-id",
-		IDUsage:            "Experiment ID",
-		IDType:             "appStoreVersionExperiments",
-		RequiredDiagnostic: true,
-		ErrorPrefix:        "experiments view",
-		Deps:               d,
+		IDFlag:      "experiment-id",
+		IDUsage:     "Experiment ID",
+		IDType:      "appStoreVersionExperiments",
+		ErrorPrefix: "experiments view",
+		Deps:        d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			v2 = fs.Bool("v2", false, "Use v2 experiments endpoint")
 			return nil
@@ -251,7 +250,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if *v2 && shared.FlagProvided(fs, "version-id") {
-				return d.UsageError("--version-id cannot be used with --v2; v2 experiments are created by app: asc product-pages experiments create --v2 --app APP_ID --platform IOS")
+				return d.InvalidUsageError("--version-id cannot be used with --v2; v2 experiments are created by app: asc product-pages experiments create --v2 --app APP_ID --platform IOS")
 			}
 			if !*v2 && shared.FlagProvided(fs, "platform") {
 				return d.UsageError("--platform requires --v2; run asc product-pages experiments create --v2 --app APP_ID --platform IOS, or omit --platform for v1 experiments")
@@ -264,7 +263,7 @@ Examples:
 			trafficValue, err := parseTrafficProportion(*trafficProportion)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			if *v2 {
@@ -274,10 +273,10 @@ Examples:
 					return shared.MissingRequiredUsageError("--app")
 				}
 
-				platformValue, err := shared.NormalizePlatform(*platform)
+				platformValue, err := shared.NormalizePlatform("--platform", *platform)
 				if err != nil {
 					fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-					return flag.ErrHelp
+					return shared.HelpErrorFor(err)
 				}
 
 				client, err := d.Client()
@@ -359,7 +358,7 @@ Examples:
 				value, err := parseTrafficProportion(*trafficProportion)
 				if err != nil {
 					fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-					return flag.ErrHelp
+					return shared.HelpErrorFor(err)
 				}
 				trafficPtr = &value
 			}
@@ -513,7 +512,7 @@ func experimentStateList() []string {
 func parseTrafficProportion(raw string) (int, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return 0, fmt.Errorf("--traffic-proportion is required")
+		return 0, &shared.MissingFlagError{Flag: "--traffic-proportion"}
 	}
 	value, err := strconv.Atoi(raw)
 	if err != nil {

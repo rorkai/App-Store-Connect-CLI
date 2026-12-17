@@ -28,7 +28,7 @@ func (d *Deps) RequireConfirm(confirm bool) error {
 }
 
 func missingConfirmTo(stderr io.Writer) error {
-	return WithDiagnostic(usageErrorTo(stderr, "--confirm is required"), DiagnosticRequiredInputMissing, "--confirm")
+	return WithDiagnostic(missingUsageErrorTo(stderr, "--confirm is required"), DiagnosticRequiredInputMissing, "--confirm")
 }
 
 // RequireConfirmUnlessDryRun enforces the apply decision for commands that turn
@@ -50,7 +50,7 @@ func requireConfirmUnlessDryRunTo(stderr io.Writer, dryRun, confirm bool) error 
 		return nil
 	}
 	return WithDiagnostic(
-		usageErrorTo(stderr, "--confirm is required unless --dry-run is set"),
+		missingUsageErrorTo(stderr, "--confirm is required unless --dry-run is set"),
 		DiagnosticRequiredInputMissing,
 		"--confirm",
 	)

@@ -99,7 +99,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			session, source, err := signIn.SignInCloudKitConsole(ctx, d)
 			if err != nil {
@@ -153,7 +153,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			c, source, err := openConsole(ctx, d, *appleID)
 			if authErr, ok := errors.AsType[*consoleAuthError](err); ok {
@@ -195,7 +195,10 @@ func newConsole(d *shared.Deps, session *webcore.AuthSession) *console {
 func openConsole(ctx context.Context, d *shared.Deps, appleIDFlag string) (*console, string, error) {
 	session, source, err := webcli.ResolveCloudKitConsoleSession(ctx, d, appleIDFlag)
 	if errors.Is(err, shared.ErrMissingWebSession) {
-		appleID := webcli.CloudKitConsoleAppleID(appleIDFlag)
+		appleID, appleIDErr := webcli.CloudKitConsoleAppleID(appleIDFlag)
+		if appleIDErr != nil {
+			return nil, "", appleIDErr
+		}
 		_, cached, _ := webcore.LoadCachedSession(appleID)
 		return nil, "", consoleSessionError(appleID, cached)
 	}
@@ -259,7 +262,7 @@ func (e *consoleAuthError) Unwrap() error { return cloudkitcore.ErrAuth }
 
 func consoleSessionError(appleID string, expired bool) error {
 	err := &consoleAuthError{appleID: appleID, expired: expired}
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: consoleLoginHint}, consoleLoginHint)
+	return shared.WithRecoveryHints(err, consoleLoginHint, consoleLoginHint)
 }
 
 // explainConsoleError names the team or container a 403 or 404 is about.
@@ -268,7 +271,8 @@ func explainConsoleError(err error, appleID, teamID, containerID string) error {
 	if !ok || (apiErr.StatusCode != http.StatusForbidden && apiErr.StatusCode != http.StatusNotFound) {
 		return err
 	}
-	var hint, jsonHint, parameter string
+	var hint, parameter string
+	var jsonHint shared.JSONHint
 	switch {
 	case containerID != "":
 		hint = fmt.Sprintf("Apple says container %s in team %s does not exist or %s cannot reach it. Check --container with `asc cloudkit containers list --team-id %s`.", containerID, teamID, appleID, teamID)
@@ -285,7 +289,7 @@ func explainConsoleError(err error, appleID, teamID, containerID string) error {
 		err = fmt.Errorf("%w: %w", err, asc.ErrNotFound)
 	}
 	err = shared.WithDiagnostic(err, shared.DiagnosticResourceNotFound, parameter)
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, jsonHint)
+	return shared.WithRecoveryHints(err, hint, jsonHint)
 }
 
 // consoleTarget is the team and container a Console command acts on.
@@ -315,7 +319,7 @@ func (f consoleTargetFlags) check(d *shared.Deps) error {
 		return d.RequiredFlag("--container")
 	}
 	if _, err := cloudkitcore.PathSegment("container", *f.container); err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	return checkTeamIDFlag(d, *f.teamID)
 }
@@ -338,14 +342,14 @@ func (f consoleTargetFlags) resolve(ctx context.Context, d *shared.Deps, c *cons
 			ids = append(ids, team.TeamID)
 		}
 		if len(ids) != 1 {
-			return consoleTarget{}, d.UsageErrorf("--team-id is required: %s reaches %d teams (%s)", c.appleID, len(ids), strings.Join(ids, ", "))
+			return consoleTarget{}, d.MissingUsageErrorf("--team-id is required: %s reaches %d teams (%s)", c.appleID, len(ids), strings.Join(ids, ", "))
 		}
 		teamID = ids[0]
 	}
 	containerID := strings.TrimSpace(*f.container)
 	path, err := cloudkitcore.ContainerPath(teamID, containerID)
 	if err != nil {
-		return consoleTarget{}, d.UsageError(err.Error())
+		return consoleTarget{}, d.UsageErr(err)
 	}
 	return consoleTarget{teamID: teamID, containerID: containerID, path: path}, nil
 }
@@ -360,7 +364,7 @@ func parseEnvironmentFlag(d *shared.Deps, value string) (string, error) {
 	}
 	env, err := cloudkitcore.ParseEnvironment(value)
 	if err != nil {
-		return "", d.UsageError(err.Error())
+		return "", d.UsageErr(err)
 	}
 	return env, nil
 }

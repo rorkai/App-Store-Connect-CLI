@@ -68,7 +68,7 @@ func TestBackgroundAssetsListsSendOnlyTheFiltersAndSortRequested(t *testing.T) {
 		},
 		{
 			name:     "asset list sends platforms and sort",
-			args:     append(append([]string{}, assetArgs...), "--versions-platform", "ios, MAC_OS", "--sort", "-createdDate"),
+			args:     append(append([]string{}, assetArgs...), "--versions-platform", "ios, macOS", "--sort", "-createdDate"),
 			wantPath: assetsPath,
 			wantQuery: []string{
 				"filter[versions.platforms]=IOS,MAC_OS",
@@ -83,7 +83,7 @@ func TestBackgroundAssetsListsSendOnlyTheFiltersAndSortRequested(t *testing.T) {
 		{
 			name: "version list sends every filter and sort",
 			args: append(append([]string{}, versionArgs...),
-				"--platform", "vision_os,TV_OS",
+				"--platform", "vision_os,tvOS",
 				"--state", "failed,COMPLETE",
 				"--version", "1, 2",
 				"--internal-beta-state", "ready_for_testing",

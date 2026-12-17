@@ -9,6 +9,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 func addVersionToSubmissionOrRecover(
@@ -81,7 +82,7 @@ func validateReviewSubmissionBeforeAdd(
 	platform = strings.ToUpper(strings.TrimSpace(platform))
 	versionID = strings.TrimSpace(versionID)
 	if submissionID == "" || appID == "" || platform == "" || versionID == "" {
-		return false, fmt.Errorf("submission, app, platform, and version IDs are required")
+		return false, fmt.Errorf("submission, app, platform, and version IDs are %w", inputerror.ErrRequired)
 	}
 
 	refreshed, err := client.GetReviewSubmissionStrict(
@@ -122,7 +123,7 @@ func verifyReviewSubmissionForSubmit(
 	platform = strings.ToUpper(strings.TrimSpace(platform))
 	versionID = strings.TrimSpace(versionID)
 	if submissionID == "" || appID == "" || platform == "" || versionID == "" {
-		return reviewSubmissionItemSummary{}, fmt.Errorf("submission, app, platform, and version IDs are required")
+		return reviewSubmissionItemSummary{}, fmt.Errorf("submission, app, platform, and version IDs are %w", inputerror.ErrRequired)
 	}
 
 	refreshed, err := client.GetReviewSubmissionStrict(
@@ -190,7 +191,7 @@ func validateReviewSubmissionForMutation(submission *asc.ReviewSubmissionResourc
 	appID = strings.TrimSpace(appID)
 	platform = strings.ToUpper(strings.TrimSpace(platform))
 	if submission == nil {
-		return fmt.Errorf("review submission response is required")
+		return fmt.Errorf("review submission response is %w", inputerror.ErrRequired)
 	}
 	if submission.Type != asc.ResourceTypeReviewSubmissions {
 		return fmt.Errorf("review submission %s returned resource type %q, not %q", expectedID, submission.Type, asc.ResourceTypeReviewSubmissions)
@@ -241,7 +242,7 @@ func validateReviewSubmissionForMutation(submission *asc.ReviewSubmissionResourc
 
 func validateReviewSubmissionCreateReceipt(receipt *asc.ReviewSubmissionResponse, appID, platform string) error {
 	if receipt == nil {
-		return fmt.Errorf("review submission create response is required")
+		return fmt.Errorf("review submission create response is %w", inputerror.ErrRequired)
 	}
 	if receipt.Data.Type != asc.ResourceTypeReviewSubmissions {
 		return fmt.Errorf("created review submission returned resource type %q, not %q", receipt.Data.Type, asc.ResourceTypeReviewSubmissions)
@@ -327,16 +328,16 @@ func prepareReviewSubmission(
 	dryRun bool,
 ) (submitCreateReviewSubmissionPreparation, error) {
 	if ctx == nil {
-		return submitCreateReviewSubmissionPreparation{}, fmt.Errorf("review submission preparation context is required")
+		return submitCreateReviewSubmissionPreparation{}, fmt.Errorf("review submission preparation context is %w", inputerror.ErrRequired)
 	}
 	if client == nil {
-		return submitCreateReviewSubmissionPreparation{}, fmt.Errorf("review submission preparation client is required")
+		return submitCreateReviewSubmissionPreparation{}, fmt.Errorf("review submission preparation client is %w", inputerror.ErrRequired)
 	}
 	appID = strings.TrimSpace(appID)
 	platform = strings.TrimSpace(platform)
 	versionID = strings.TrimSpace(versionID)
 	if appID == "" || platform == "" || versionID == "" {
-		return submitCreateReviewSubmissionPreparation{}, fmt.Errorf("app, platform, and version IDs are required")
+		return submitCreateReviewSubmissionPreparation{}, fmt.Errorf("app, platform, and version IDs are %w", inputerror.ErrRequired)
 	}
 	if maxPages <= 0 {
 		return submitCreateReviewSubmissionPreparation{}, fmt.Errorf("review submission discovery page limit must be positive")
@@ -363,10 +364,10 @@ func prepareReviewSubmission(
 		return submitCreateReviewSubmissionPreparation{}, fmt.Errorf("query ready review submissions: %w", err)
 	}
 	if existing == nil {
-		return submitCreateReviewSubmissionPreparation{}, fmt.Errorf("query ready review submissions: response is required")
+		return submitCreateReviewSubmissionPreparation{}, fmt.Errorf("query ready review submissions: response is %w", inputerror.ErrRequired)
 	}
 	if existing.Data == nil {
-		return submitCreateReviewSubmissionPreparation{}, fmt.Errorf("query ready review submissions: response data is required")
+		return submitCreateReviewSubmissionPreparation{}, fmt.Errorf("query ready review submissions: response data is %w", inputerror.ErrRequired)
 	}
 	expectedSubmissions, submissionsTotalKnown := asc.ParsePagingTotalOK(existing.Meta)
 	existing.Links.Next = strings.TrimSpace(existing.Links.Next)
@@ -382,10 +383,10 @@ func prepareReviewSubmission(
 			return nil, nextErr
 		}
 		if next == nil {
-			return nil, fmt.Errorf("response is required")
+			return nil, fmt.Errorf("response is %w", inputerror.ErrRequired)
 		}
 		if next.Data == nil {
-			return nil, fmt.Errorf("response data is required")
+			return nil, fmt.Errorf("response data is %w", inputerror.ErrRequired)
 		}
 		if nextTotal, ok := asc.ParsePagingTotalOK(next.Meta); ok {
 			if submissionsTotalKnown && nextTotal != expectedSubmissions {
@@ -512,7 +513,7 @@ func reviewSubmissionAppStoreVersionID(submission *asc.ReviewSubmissionResource)
 
 func validateReviewSubmissionForPreparation(submission *asc.ReviewSubmissionResource) error {
 	if submission == nil {
-		return fmt.Errorf("resource is required")
+		return fmt.Errorf("resource is %w", inputerror.ErrRequired)
 	}
 	if submission.Type != asc.ResourceTypeReviewSubmissions {
 		return fmt.Errorf("resource type must be %q, got %q", asc.ResourceTypeReviewSubmissions, submission.Type)
@@ -677,15 +678,15 @@ func summarizeReviewSubmissionItemsWithPageLimit(
 	var summary reviewSubmissionItemSummary
 
 	if ctx == nil {
-		return summary, fmt.Errorf("review submission item context is required")
+		return summary, fmt.Errorf("review submission item context is %w", inputerror.ErrRequired)
 	}
 	submissionID = strings.TrimSpace(submissionID)
 	targetVersionID = strings.TrimSpace(targetVersionID)
 	if client == nil {
-		return summary, fmt.Errorf("review submission item client is required")
+		return summary, fmt.Errorf("review submission item client is %w", inputerror.ErrRequired)
 	}
 	if submissionID == "" || targetVersionID == "" {
-		return summary, fmt.Errorf("submission and target version IDs are required")
+		return summary, fmt.Errorf("submission and target version IDs are %w", inputerror.ErrRequired)
 	}
 	if maxPages <= 0 {
 		return summary, fmt.Errorf("review submission item page limit must be positive")
@@ -708,10 +709,10 @@ func summarizeReviewSubmissionItemsWithPageLimit(
 		return summary, err
 	}
 	if resp == nil {
-		return summary, fmt.Errorf("review submission items response is required")
+		return summary, fmt.Errorf("review submission items response is %w", inputerror.ErrRequired)
 	}
 	if resp.Data == nil {
-		return summary, fmt.Errorf("review submission items response data is required")
+		return summary, fmt.Errorf("review submission items response data is %w", inputerror.ErrRequired)
 	}
 
 	page := 0
@@ -727,7 +728,7 @@ func summarizeReviewSubmissionItemsWithPageLimit(
 			return fmt.Errorf("unexpected review submission items response type %T", pageResponse)
 		}
 		if pageItems.Data == nil {
-			return fmt.Errorf("review submission items response data is required")
+			return fmt.Errorf("review submission items response data is %w", inputerror.ErrRequired)
 		}
 		pageItems.Links.Next = strings.TrimSpace(pageItems.Links.Next)
 		for index := range pageItems.Data {
@@ -839,7 +840,7 @@ func reviewSubmissionItemVersionID(item asc.ReviewSubmissionItemResource) string
 
 func validateReviewSubmissionItemForInspection(item *asc.ReviewSubmissionItemResource) error {
 	if item == nil {
-		return fmt.Errorf("resource is required")
+		return fmt.Errorf("resource is %w", inputerror.ErrRequired)
 	}
 	if item.Type != asc.ResourceTypeReviewSubmissionItems {
 		return fmt.Errorf("resource type must be %q, got %q", asc.ResourceTypeReviewSubmissionItems, item.Type)

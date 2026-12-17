@@ -89,15 +89,15 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := d.ResolveAppID(*appID)
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			sourceName := strings.ToLower(strings.TrimSpace(*source))
 			if sourceName == "" {
-				return d.UsageError("--source is required")
+				return d.RequiredFlagError("--source", "--source is required")
 			}
 			if !isAllowedSource(sourceName) {
-				return d.UsageErrorf("--source must be one of: %s, %s", sourceAnalytics, sourceSales)
+				return d.InvalidUsageErrorf("--source must be one of: %s, %s", sourceAnalytics, sourceSales)
 			}
 			if *byCurrency && sourceName != sourceSales {
 				return d.UsageError("--by-currency requires --source sales")
@@ -105,14 +105,14 @@ Examples:
 
 			weekStart, err := normalizeWeekStart(*week)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			resolvedVendor := ""
 			if sourceName == sourceSales {
 				resolvedVendor = d.ResolveVendorNumber(*vendor)
 				if resolvedVendor == "" {
-					return d.UsageError("--vendor is required for --source sales (or set ASC_VENDOR_NUMBER)")
+					return d.MissingUsageError("--vendor is required for --source sales (or set ASC_VENDOR_NUMBER)")
 				}
 			}
 
@@ -174,17 +174,17 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := d.ResolveAppID(*appID)
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			resolvedVendor := d.ResolveVendorNumber(*vendor)
 			if resolvedVendor == "" {
-				return d.UsageError("--vendor is required (or set ASC_VENDOR_NUMBER)")
+				return d.RequiredFlagError("--vendor", "--vendor is required (or set ASC_VENDOR_NUMBER)")
 			}
 
 			reportDate, err := normalizeInsightsDate(*date, "--date")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -1289,8 +1289,8 @@ func fetchAnalyticsReportInstances(
 	var (
 		instances []asc.Resource[asc.AnalyticsReportInstanceAttributes]
 		next      string
+		nextGuard asc.NextPageGuard
 	)
-	seen := make(map[string]struct{})
 
 	for {
 		var (
@@ -1303,11 +1303,9 @@ func fetchAnalyticsReportInstances(
 			pageOpts = append(pageOpts, opts...)
 			resp, err = readAnalyticsPage(ctx, d, client.GetAnalyticsReportInstances, reportID, pageOpts...)
 		} else {
-			identity := asc.PaginationURLIdentity(next)
-			if _, repeated := seen[identity]; repeated {
+			if nextGuard.Repeats(next) {
 				return nil, fmt.Errorf("insights: detected repeated analytics report instance pagination URL")
 			}
-			seen[identity] = struct{}{}
 			resp, err = readAnalyticsPage(ctx, d, client.GetAnalyticsReportInstances, reportID, asc.NextURL[asc.AnalyticsReportInstancesOption](next))
 		}
 		if err != nil {

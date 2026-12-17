@@ -23,6 +23,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/deviceset"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -295,13 +296,13 @@ Example:
 
 func validateSigningReconcilePlanFlags(archivePath, devicesFile string, minimumValidityDays, maxMutations int, stateDir string) error {
 	if strings.TrimSpace(archivePath) == "" {
-		return shared.WithDiagnostic(fmt.Errorf("--archive-path is required"), shared.DiagnosticRequiredInputMissing, "--archive-path")
+		return &shared.MissingFlagError{Flag: "--archive-path"}
 	}
 	if !strings.EqualFold(filepath.Ext(strings.TrimSpace(archivePath)), ".xcarchive") {
 		return shared.WithDiagnostic(fmt.Errorf("--archive-path must end with .xcarchive"), shared.DiagnosticInvalidInput, "--archive-path")
 	}
 	if strings.TrimSpace(devicesFile) == "" {
-		return shared.WithDiagnostic(fmt.Errorf("--devices-file is required"), shared.DiagnosticRequiredInputMissing, "--devices-file")
+		return &shared.MissingFlagError{Flag: "--devices-file"}
 	}
 	if minimumValidityDays < 0 {
 		return shared.WithDiagnostic(fmt.Errorf("--minimum-validity-days must be at least 0"), shared.DiagnosticInvalidInput, "--minimum-validity-days")
@@ -313,7 +314,7 @@ func validateSigningReconcilePlanFlags(archivePath, devicesFile string, minimumV
 		return shared.WithDiagnostic(fmt.Errorf("--max-mutations must be at least 1"), shared.DiagnosticInvalidInput, "--max-mutations")
 	}
 	if strings.TrimSpace(stateDir) == "" {
-		return shared.WithDiagnostic(fmt.Errorf("--state-dir is required"), shared.DiagnosticRequiredInputMissing, "--state-dir")
+		return &shared.MissingFlagError{Flag: "--state-dir"}
 	}
 	return nil
 }
@@ -373,7 +374,7 @@ func readProtectedFileBounded(path string, limit int64) ([]byte, error) {
 }
 
 func protectedDevicesFileUsageError(d *shared.Deps, err error) error {
-	rendered := d.UsageError("invalid devices file: " + protectedInputDiagnostic(err))
+	rendered := d.InvalidUsageError("invalid devices file: " + protectedInputDiagnostic(err))
 	return shared.NewErrorWithCause(rendered, err)
 }
 
@@ -395,7 +396,7 @@ func protectedInputDiagnostic(err error) string {
 }
 
 func invalidDevicesFileUsageError(d *shared.Deps, err error) error {
-	rendered := d.UsageError("invalid devices file: " + invalidDevicesFileDiagnostic(err))
+	rendered := d.InvalidUsageError("invalid devices file: " + invalidDevicesFileDiagnostic(err))
 	return shared.NewErrorWithCause(rendered, err)
 }
 
@@ -455,13 +456,13 @@ func decodeSigningDevicesFile(data []byte) (signingDevicesFile, error) {
 		udid := strings.TrimSpace(device.UDID)
 		platform := strings.ToUpper(strings.TrimSpace(device.Platform))
 		if name == "" {
-			return signingDevicesFile{}, fmt.Errorf("devices[%d].name is required", index)
+			return signingDevicesFile{}, fmt.Errorf("devices[%d].name is %w", index, inputerror.ErrRequired)
 		}
 		if len(name) > reconcileDeviceNameMaxBytes || !safeReconcileDeviceName(name) {
 			return signingDevicesFile{}, fmt.Errorf("devices[%d].name must be 1-%d printable characters without control or bidi formatting", index, reconcileDeviceNameMaxBytes)
 		}
 		if udid == "" {
-			return signingDevicesFile{}, fmt.Errorf("devices[%d].udid is required", index)
+			return signingDevicesFile{}, fmt.Errorf("devices[%d].udid is %w", index, inputerror.ErrRequired)
 		}
 		if platform != string(asc.DevicePlatformIOS) {
 			return signingDevicesFile{}, fmt.Errorf("devices[%d].platform must be IOS", index)

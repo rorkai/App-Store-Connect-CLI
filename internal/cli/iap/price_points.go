@@ -81,7 +81,7 @@ Examples:
 			includes := shared.SplitCSV(*include)
 			for _, value := range includes {
 				if value != "territory" {
-					return d.UsageError("--include must be: territory")
+					return d.InvalidUsageError("--include must be: territory")
 				}
 			}
 			included, err := includedFields.ResolveWith(d, "iap price-points list", *next, includes)
@@ -95,7 +95,7 @@ Examples:
 				MaxPrice: strings.TrimSpace(*maxPrice),
 			}
 			if err := priceFilter.Validate(); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -118,7 +118,7 @@ Examples:
 			}
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territory)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(territoryIDs) > 0 {
 				opts = append(opts, asc.WithIAPPricePointsTerritory(strings.Join(territoryIDs, ",")))

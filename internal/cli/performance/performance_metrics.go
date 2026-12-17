@@ -57,11 +57,11 @@ Examples:
 
 			platforms, err := normalizePerfPowerMetricPlatforms(shared.SplitCSVUpper(*platform), "--platform")
 			if err != nil {
-				return d.UsageErrorf("performance metrics list: %v", err)
+				return d.UsageErr(fmt.Errorf("performance metrics list: %w", err))
 			}
 			metricTypes, err := normalizePerfPowerMetricTypes(shared.SplitCSVUpper(*metricType))
 			if err != nil {
-				return d.UsageErrorf("performance metrics list: %v", err)
+				return d.UsageErr(fmt.Errorf("performance metrics list: %w", err))
 			}
 
 			client, err := d.Client()
@@ -104,12 +104,11 @@ func newPerformanceMetricsGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc performance metrics view --build-id "BUILD_ID"
   asc performance metrics view --build-id "BUILD_ID" --metric-type "MEMORY" --device-type "iPhone15,2"`,
-		IDFlag:             "build-id",
-		IDUsage:            "Build ID to fetch metrics for",
-		IDType:             "builds",
-		RequiredDiagnostic: true,
-		FetchErrorPrefix:   "performance metrics view",
-		Deps:               d,
+		IDFlag:           "build-id",
+		IDUsage:          "Build ID to fetch metrics for",
+		IDType:           "builds",
+		FetchErrorPrefix: "performance metrics view",
+		Deps:             d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "build", "build-id")
 			platform := fs.String("platform", "", "Platform filter (IOS)")
@@ -118,11 +117,11 @@ Examples:
 			return func() (err error) {
 				platforms, err = normalizePerfPowerMetricPlatforms(shared.SplitCSVUpper(*platform), "--platform")
 				if err != nil {
-					return d.UsageErrorf("performance metrics view: %v", err)
+					return d.UsageErr(fmt.Errorf("performance metrics view: %w", err))
 				}
 				metricTypes, err = normalizePerfPowerMetricTypes(shared.SplitCSVUpper(*metricType))
 				if err != nil {
-					return d.UsageErrorf("performance metrics view: %v", err)
+					return d.UsageErr(fmt.Errorf("performance metrics view: %w", err))
 				}
 				return nil
 			}

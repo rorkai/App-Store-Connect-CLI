@@ -57,7 +57,7 @@ func ValidateBuildOptions(opts BuildOptions) error {
 		return err
 	}
 	if opts.Scheme == "" {
-		return fmt.Errorf("--scheme is required")
+		return missingFlag("--scheme")
 	}
 	if opts.ProjectPath != "" && !strings.EqualFold(filepath.Ext(opts.ProjectPath), ".xcodeproj") {
 		return fmt.Errorf("--project must end with .xcodeproj")

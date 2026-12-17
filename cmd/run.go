@@ -404,6 +404,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 		if analysis.unknownFlag && isUnknownFlagParseFailure(parseErr, parseOutput.String()) {
 			commandName := getCommandName(root, args)
 			if err := writeUsageJUnitReport(commandName, unknownFlagError(analysis, commandName)); err != nil {
+				diagnosticErr = err
 				printUsageJUnitReportFailure(d.IO.ErrOut, commandName, versionInfo, analysis, err)
 				return ExitError
 			}
@@ -443,8 +444,10 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	if invalid, suggested, canonical, ok := commonCommandPathRecovery(root, analysis, args); ok {
 		diagnosticHint = "Use " + canonical + ". Run " + canonical + " --help for supported flags."
 		failureType = "unknown_command"
+		diagnosticErr = commonCommandPathRecoveryError(invalid)
 		fmt.Fprintf(d.IO.ErrOut, "Error: unknown command `%s`\nTry:\n  %s\nFor help:\n  %s --help\n", invalid, suggested, commandName)
-		if err := writeUsageJUnitReport(commandName, commonCommandPathRecoveryError(invalid)); err != nil {
+		if err := writeUsageJUnitReport(commandName, diagnosticErr); err != nil {
+			diagnosticErr = err
 			printUsageJUnitReportFailure(d.IO.ErrOut, commandName, versionInfo, analysis, err)
 			return ExitError
 		}
@@ -460,7 +463,9 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			suggestFrom.command = &ffcli.Command{Name: root.Name, Subcommands: registry.NewCatalogWithDeps(versionInfo, d).All()}
 		}
 		diagnosticHint = printConciseUnknownCommand(d.IO.ErrOut, suggestFrom, commandName)
-		if err := writeUsageJUnitReport(commandName, unknownCommandError(analysis, commandName)); err != nil {
+		diagnosticErr = unknownCommandError(analysis, commandName)
+		if err := writeUsageJUnitReport(commandName, diagnosticErr); err != nil {
+			diagnosticErr = err
 			printUsageJUnitReportFailure(d.IO.ErrOut, commandName, versionInfo, analysis, err)
 			return ExitError
 		}
@@ -474,7 +479,9 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	if operands := strayPositionalOperands(analysis, commandName); len(operands) > 0 {
 		diagnosticHint = printStrayPositionalOperands(d.IO.ErrOut, root, args, commandName, operands, analysis.command.FlagSet)
 		strayErr := shared.WithDiagnostic(strayPositionalError(operands), shared.DiagnosticInvalidInput, "")
+		diagnosticErr = strayErr
 		if err := writeUsageJUnitReport(commandName, strayErr); err != nil {
+			diagnosticErr = err
 			printUsageJUnitReportFailure(d.IO.ErrOut, commandName, versionInfo, analysis, err)
 			return ExitError
 		}
@@ -557,6 +564,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 
 	if runErr != nil {
 		runErr = explainAppScopeMismatch(runErr, analysis.command, d)
+		runErr = shared.ExplainWebBrokerRefusal(runErr)
 		runErr = tagMissingApp(runErr, analysis.command)
 		diagnosticErr = runErr
 		if commandName == "asc screenshots list" && diagnosticCodeFromError(runErr) == string(shared.DiagnosticConflictingInput) {
@@ -599,11 +607,6 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 
 func enrichRuntimeFailureContext(event telemetry.EventContext, err error) telemetry.EventContext {
 	if err == nil || event.OutcomeKind != telemetry.OutcomeInternalError || shared.IsLocalProcessFailure(err) {
-		return event
-	}
-	if event.DiagnosticCode == string(shared.DiagnosticDSYMNotReady) || event.DiagnosticCode == string(shared.DiagnosticStateNotReady) {
-		event.FailureStage = telemetry.FailureStageValidation
-		event.OutcomeKind = telemetry.OutcomeExpectedNegative
 		return event
 	}
 	if event.HTTPStatus == 0 {
@@ -683,7 +686,7 @@ func tagMissingApp(err error, command *ffcli.Command) error {
 		if _, hinted := errors.AsType[*shared.HintedError](err); hinted || hint == "" {
 			return err
 		}
-		return shared.WithNotFoundRecovery(err, "", hint)
+		return shared.WithNotFoundRecovery(err, "", shared.JSONHint(hint))
 	}
 	parameter := ""
 	command.FlagSet.Visit(func(f *flag.Flag) {
@@ -698,29 +701,50 @@ func tagMissingApp(err error, command *ffcli.Command) error {
 // selected app, types it, and names the fix: the text hint names the apps,
 // the JSON hint only placeholders.
 func explainAppScopeMismatch(err error, command *ffcli.Command, d *shared.Deps) error {
+	if command == nil || command.FlagSet == nil {
+		return err
+	}
+	appFlag := command.FlagSet.Lookup("app") != nil
+	explicit := false
+	command.FlagSet.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "app" })
+	if appID, ok := shared.SelectorNotFoundAppID(err); ok {
+		hinted, ok := errors.AsType[*shared.HintedError](err)
+		if configured := d.ConfiguredAppSelectorHint(appID); ok && appFlag && !explicit && configured != "" {
+			return &shared.HintedError{Err: err, Hint: configured + " " + hinted.Hint}
+		}
+		return err
+	}
 	mismatch, ok := errors.AsType[*shared.AppScopeMismatchError](err)
-	if !ok || command == nil || command.FlagSet == nil || command.FlagSet.Lookup("app") == nil {
+	if !ok {
 		return err
 	}
 	if _, hinted := errors.AsType[*shared.HintedError](err); hinted {
 		return err
 	}
-	explicit := false
-	command.FlagSet.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "app" })
-	hint, jsonHint := mismatch.OwnerAppHint(), appScopeMismatchJSONHint
-	if configured := d.ConfiguredAppScopeHint(mismatch); !explicit && configured != "" {
+	hint, parameter := mismatch.OwnerAppHint(), "--app"
+	var jsonHint shared.JSONHint = appScopeMismatchJSONHint
+	configured := d.ConfiguredAppScopeHint(mismatch, appFlag)
+	switch {
+	case !appFlag && configured == "":
+		return err
+	case !appFlag:
+		hint, jsonHint, parameter = configured, configuredAppScopeMismatchWithoutAppFlagJSONHint, ""
+	case !explicit && configured != "":
 		hint, jsonHint = configured, configuredAppScopeMismatchJSONHint
 	}
-	err = shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, jsonHint)
+	err = shared.WithRecoveryHints(err, hint, jsonHint)
 	if _, typed := shared.DiagnosticFromError(err); typed {
 		return err
 	}
-	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--app")
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, parameter)
 }
 
 const (
 	appScopeMismatchJSONHint           = "The resource belongs to a different app than the selected one. Pass --app OWNER_APP_ID for the app that owns it (the text error names it), or pass a resource ID from the selected app."
 	configuredAppScopeMismatchJSONHint = "The resource belongs to a different app than ASC_APP_ID or the default app in your asc config selects. Pass --app OWNER_APP_ID for the app that owns it (the text error names it)."
+	// configuredAppScopeMismatchWithoutAppFlagJSONHint is for commands that
+	// take their app only from ASC_APP_ID or the config default app.
+	configuredAppScopeMismatchWithoutAppFlagJSONHint = "The resource belongs to a different app than ASC_APP_ID or the default app in your asc config selects. Set ASC_APP_ID=OWNER_APP_ID for the app that owns it (the text error names it), or set ASC_APP_ID= (empty) to use the ID alone."
 )
 
 // withAPIOperation adds what `asc api` recorded while it ran to the

@@ -24,7 +24,7 @@ func executeScreenshotSetListCommand(ctx context.Context, d *shared.Deps, setID,
 		for i, value := range values {
 			value = strings.TrimSpace(value)
 			if !slices.Contains(screenshotSetListFields, value) {
-				return d.UsageErrorf("screenshots list: --fields must be one of: %s", strings.Join(screenshotSetListFields, ", "))
+				return d.InvalidUsageErrorf("screenshots list: --fields must be one of: %s", strings.Join(screenshotSetListFields, ", "))
 			}
 			values[i] = value
 		}

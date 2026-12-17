@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -15,16 +16,22 @@ func TestRunAppScopeMismatchNamesConfiguredAppSource(t *testing.T) {
 		if req.Method == http.MethodGet && req.URL.Path == "/v1/appInfos/info-1" {
 			return buildFailureJSONResponse(http.StatusOK, appInfoBody)
 		}
+		if req.Method == http.MethodGet && req.URL.Path == "/v1/apps/111111111/inAppPurchasesV2" {
+			return buildFailureJSONResponse(http.StatusOK, `{"data":[],"links":{}}`)
+		}
 		t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
 		return buildFailureJSONResponse(http.StatusInternalServerError, "")
 	}
 	command := []string{"localizations", "list", "--type", "app-info", "--app-info", "info-1"}
+	const mismatch = `app info "info-1" belongs to app "222222222", not "111111111"`
 
 	for _, test := range []struct {
 		name      string
 		envAppID  string
 		config    string
 		args      []string
+		wantCode  int
+		wantErr   string
 		wantHints []string
 		wantJSON  string
 	}{
@@ -45,6 +52,14 @@ func TestRunAppScopeMismatchNamesConfiguredAppSource(t *testing.T) {
 			envAppID:  "333333333",
 			args:      append([]string{"localizations", "list", "--app", "111111111"}, command[2:]...),
 			wantHints: []string{"--app 222222222", "resource ID from app 111111111"},
+		},
+		{
+			name:      "ASC_APP_ID in-app purchase ID outside the app",
+			envAppID:  "111111111",
+			args:      []string{"iap", "content", "view", "--iap-id", "2024"},
+			wantCode:  ExitNotFound,
+			wantErr:   `in-app purchase resource ID "2024" is not a member of selected app "111111111"`,
+			wantHints: []string{"App 111111111 was selected from ASC_APP_ID because --app was not passed", "asc iap list --app APP_ID"},
 		},
 		{
 			name:     "ASC_APP_ID JSON",
@@ -76,8 +91,8 @@ func TestRunAppScopeMismatchNamesConfiguredAppSource(t *testing.T) {
 			_, stderr := captureCommandOutput(t, func() {
 				code = Run(test.args, "1.0.0")
 			})
-			if code != ExitError {
-				t.Fatalf("exit = %d, want %d", code, ExitError)
+			if wantCode := cmp.Or(test.wantCode, ExitError); code != wantCode {
+				t.Fatalf("exit = %d, want %d", code, wantCode)
 			}
 
 			if test.wantJSON != "" {
@@ -98,8 +113,8 @@ func TestRunAppScopeMismatchNamesConfiguredAppSource(t *testing.T) {
 				}
 				return
 			}
-			if !strings.Contains(stderr, `app info "info-1" belongs to app "222222222", not "111111111"`) {
-				t.Fatalf("stderr = %q, want the mismatch", stderr)
+			if wantErr := cmp.Or(test.wantErr, mismatch); !strings.Contains(stderr, wantErr) {
+				t.Fatalf("stderr = %q, want %q", stderr, wantErr)
 			}
 			for _, want := range test.wantHints {
 				if !strings.Contains(stderr, "Hint: ") || !strings.Contains(stderr, want) {

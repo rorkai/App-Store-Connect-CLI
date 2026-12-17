@@ -19,6 +19,7 @@ func newIAPVersionLocalizationsImportCommand(d *shared.Deps) *ffcli.Command {
 		ResourceType:        "inAppPurchaseLocalizations",
 		OptionalField:       "description",
 		ExampleValues:       `{"en-US": {"name": "Pro", "description": "Remove limits"}, "de-DE": {"name": "Pro"}}`,
+		ValidateValues:      shared.ValidateProductLocalizationDescriptionImportValues,
 		NewClient:           d.Client,
 		Deps:                d,
 		Ops:                 iapVersionLocalizationImportOps,

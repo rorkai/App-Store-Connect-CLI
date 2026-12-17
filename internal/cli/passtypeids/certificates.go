@@ -66,7 +66,7 @@ Examples:
 			if strings.TrimSpace(*next) != "" {
 				derivedID, err := passTypeIDFromCertificatesNextURL(*next, false)
 				if err != nil {
-					return d.UsageErrorf("pass-type-ids certificates list: %v", err)
+					return d.UsageErr(fmt.Errorf("pass-type-ids certificates list: %w", err))
 				}
 				if passTypeIDValue != "" && passTypeIDValue != derivedID {
 					return d.UsageError("pass-type-ids certificates list: --pass-type-id must match the pass type ID in --next")
@@ -80,12 +80,16 @@ Examples:
 				return shared.MissingRequiredUsageError("--pass-type-id")
 			}
 			if err := shared.ValidateSort(*sort, passTypeIDCertificatesSortList()...); err != nil {
-				return d.UsageErrorf("pass-type-ids certificates list: %v", err)
+				return d.UsageErr(fmt.Errorf("pass-type-ids certificates list: %w", err))
 			}
 
 			fieldsValue, err := normalizeCertificateFields(*fields, "--fields")
 			if err != nil {
-				return d.UsageErrorf("pass-type-ids certificates list: %v", err)
+				return d.UsageErr(fmt.Errorf("pass-type-ids certificates list: %w", err))
+			}
+			certificateTypes, err := shared.CanonicalCertificateTypes("--certificate-type", *certificateType)
+			if err != nil {
+				return d.UsageErr(fmt.Errorf("pass-type-ids certificates list: %w", err))
 			}
 
 			client, err := d.Client()
@@ -93,7 +97,7 @@ Examples:
 				return fmt.Errorf("pass-type-ids certificates list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.PassTypeIDCertificatesOption{
@@ -104,7 +108,6 @@ Examples:
 			if len(displayNameValues) > 0 {
 				opts = append(opts, asc.WithPassTypeIDCertificatesFilterDisplayNames(displayNameValues))
 			}
-			certificateTypes := shared.SplitCSVUpper(*certificateType)
 			if len(certificateTypes) > 0 {
 				opts = append(opts, asc.WithPassTypeIDCertificatesFilterCertificateTypes(certificateTypes))
 			}
@@ -180,7 +183,7 @@ Examples:
 			if strings.TrimSpace(*next) != "" {
 				derivedID, err := passTypeIDFromCertificatesNextURL(*next, true)
 				if err != nil {
-					return d.UsageErrorf("pass-type-ids certificates view: %v", err)
+					return d.UsageErr(fmt.Errorf("pass-type-ids certificates view: %w", err))
 				}
 				if passTypeIDValue != "" && passTypeIDValue != derivedID {
 					return d.UsageError("pass-type-ids certificates view: --pass-type-id must match the pass type ID in --next")
@@ -199,7 +202,7 @@ Examples:
 				return fmt.Errorf("pass-type-ids certificates view: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.LinkagesOption{

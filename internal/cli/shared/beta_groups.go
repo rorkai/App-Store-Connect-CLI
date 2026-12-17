@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 type betaGroupsClient interface {
@@ -223,7 +224,7 @@ func resolveBetaGroupsFromList(inputGroups []string, groups *asc.BetaGroupsRespo
 	}
 
 	if len(resolvedIDs) == 0 {
-		return nil, fmt.Errorf("at least one beta group is required")
+		return nil, fmt.Errorf("at least one beta group is %w", inputerror.ErrRequired)
 	}
 
 	resolvedGroups := make([]ResolvedBetaGroup, 0, len(resolvedIDs))

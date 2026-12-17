@@ -78,42 +78,42 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := d.ResolveAppID(*appID)
 			if strings.TrimSpace(resolvedAppID) == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			trimmedVersion := strings.TrimSpace(*version)
 			if trimmedVersion == "" {
-				return d.UsageError("--version is required")
+				return d.RequiredFlagError("--version", "--version is required")
 			}
 			trimmedBuildID := strings.TrimSpace(*buildID)
 			if trimmedBuildID == "" {
-				return d.UsageError("--build-id is required")
+				return d.RequiredFlagError("--build-id", "--build-id is required")
 			}
 
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if *timeout <= 0 {
-				return d.UsageError("--timeout must be greater than 0")
+				return d.InvalidUsageError("--timeout must be greater than 0")
 			}
 
 			copyFieldsValue, err := shared.NormalizeVersionMetadataCopyFields(copyFields.String(), "--copy-fields")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			excludeFieldsValue, err := shared.NormalizeVersionMetadataCopyFields(excludeFields.String(), "--exclude-fields")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			trimmedMetadataDir := strings.TrimSpace(*metadataDir)
 			trimmedCopyMetadataFrom := strings.TrimSpace(*copyMetadataFrom)
 			if trimmedCopyMetadataFrom == "" && (len(copyFieldsValue) > 0 || len(excludeFieldsValue) > 0) {
-				return d.UsageError("--copy-metadata-from is required when using --copy-fields or --exclude-fields")
+				return d.MissingUsageError("--copy-metadata-from is required when using --copy-fields or --exclude-fields")
 			}
 			if (trimmedMetadataDir == "" && trimmedCopyMetadataFrom == "") || (trimmedMetadataDir != "" && trimmedCopyMetadataFrom != "") {
-				return d.UsageError("exactly one of --metadata-dir or --copy-metadata-from is required")
+				return d.MissingUsageError("exactly one of --metadata-dir or --copy-metadata-from is required")
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
@@ -126,7 +126,7 @@ Examples:
 			if trimmedCopyMetadataFrom != "" {
 				selectedCopyFields, err = shared.ResolveVersionMetadataCopyFields(copyFieldsValue, excludeFieldsValue)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 
@@ -135,7 +135,7 @@ Examples:
 			if trimmedRoutingCoverageFile != "" {
 				prepared, prepareErr := routingcoveragecli.PrepareRoutingCoverageFile(d, trimmedRoutingCoverageFile)
 				if prepareErr != nil {
-					return d.UsageError(fmt.Sprintf("--routing-coverage-file is not usable: %v", prepareErr))
+					return d.UsageErr(fmt.Errorf("--routing-coverage-file is not usable: %w", prepareErr))
 				}
 				trimmedRoutingCoverageFile = prepared.Path
 				preparedRoutingCoverageFile = &prepared

@@ -54,12 +54,11 @@ func newPreOrdersGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc pre-orders view --app "123456789"`,
-		IDFlag:             "app",
-		IDUsage:            "App Store Connect app ID (or ASC_APP_ID)",
-		ResolveApp:         true,
-		RequiredDiagnostic: true,
-		FetchErrorPrefix:   "pre-orders view",
-		Deps:               d,
+		IDFlag:           "app",
+		IDUsage:          "App Store Connect app ID (or ASC_APP_ID)",
+		ResolveApp:       true,
+		FetchErrorPrefix: "pre-orders view",
+		Deps:             d,
 		Fetch: func(ctx context.Context, client *asc.Client, appID string) (any, error) {
 			resp, err := client.GetAppAvailabilityV2(ctx, appID)
 			if shared.IsAppAvailabilityMissing(err) {
@@ -109,7 +108,7 @@ Examples:
 			return err
 		}
 		if isPreOrdersListUsageError(err) {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		return err
 	}
@@ -161,12 +160,12 @@ Examples:
 
 			normalizedReleaseDate, err := normalizePreOrderReleaseDate(*releaseDate)
 			if err != nil {
-				return d.UsageErrorf("pre-orders enable: %v", err)
+				return d.UsageErr(fmt.Errorf("pre-orders enable: %w", err))
 			}
 
 			territories, err := shared.NormalizeASCTerritoryCSV(*territory)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(territories) == 0 {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --territory must include at least one value")
@@ -178,7 +177,7 @@ Examples:
 				return fmt.Errorf("pre-orders enable: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			availabilityResp, err := client.GetAppAvailabilityV2(requestCtx, resolvedAppID)
@@ -370,7 +369,7 @@ Examples:
 			if strings.TrimSpace(*releaseDate) != "" {
 				normalizedReleaseDate, err := normalizePreOrderReleaseDate(*releaseDate)
 				if err != nil {
-					return d.UsageErrorf("pre-orders update: %v", err)
+					return d.UsageErr(fmt.Errorf("pre-orders update: %w", err))
 				}
 				attrs.ReleaseDate = &normalizedReleaseDate
 				hasAttr = true
@@ -381,7 +380,7 @@ Examples:
 				hasAttr = true
 				if !v {
 					if attrs.ReleaseDate != nil {
-						return d.UsageError("--release-date cannot be set when disabling pre-orders (releaseDate must be null)")
+						return d.InvalidUsageError("--release-date cannot be set when disabling pre-orders (releaseDate must be null)")
 					}
 					attrs.ClearReleaseDate = true
 				}

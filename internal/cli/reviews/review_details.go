@@ -38,7 +38,7 @@ func reviewDetailsReadContext(ctx context.Context, appSelector shared.AppSelecto
 }
 
 func reviewDetailSelectorConflict(d *shared.Deps, message, parameter string) error {
-	err := shared.WithDiagnostic(d.UsageError(message), shared.DiagnosticConflictingInput, parameter)
+	err := shared.WithDiagnostic(d.InvalidUsageError(message), shared.DiagnosticConflictingInput, parameter)
 	return shared.WithJSONRecoveryHint(err, reviewDetailSelectorRule+" To select a version, pass --version-id with optional --app.")
 }
 
@@ -93,7 +93,7 @@ Examples:
 				}
 				normalized, err := shared.NormalizeAppStoreVersionPlatform(platformValue)
 				if err != nil {
-					return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--platform")
+					return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--platform")
 				}
 				platformValue = normalized
 			}
@@ -103,7 +103,7 @@ Examples:
 				return fmt.Errorf("review details-get: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			requestCtx = reviewDetailsReadContext(requestCtx, appSelector)
 
@@ -176,12 +176,12 @@ Examples:
 				return fmt.Errorf("review details-for-version: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			appSelector := d.ResolveAppSelector("")
 			requestCtx = reviewDetailsReadContext(requestCtx, appSelector)
 
-			if err := verifyReviewDetailsVersionOwner(requestCtx, client, appSelector, versionValue, "review details-for-version", false); err != nil {
+			if err := verifyReviewDetailsVersionOwner(requestCtx, client, appSelector, versionValue, "review details-for-version"); err != nil {
 				return err
 			}
 
@@ -228,11 +228,7 @@ func printReviewDetailForVersion(ctx context.Context, d *shared.Deps, client *as
 	return d.PrintOutput(presentableReviewDetail(resp, includeSensitive), *output.Output, *output.Pretty)
 }
 
-// reviewDetailsConfiguredAppScopeHint is the fix for a version outside the app
-// that ASC_APP_ID or the config default selected, for commands without --app.
-const reviewDetailsConfiguredAppScopeHint = "The version belongs to a different app than the one ASC_APP_ID or the default app in your asc config selects. Set ASC_APP_ID to the app that owns the version, or set ASC_APP_ID= (empty) to read the version by its ID alone."
-
-func verifyReviewDetailsVersionOwner(ctx context.Context, client *asc.Client, appSelector shared.AppSelector, versionValue, command string, hasAppFlag bool) error {
+func verifyReviewDetailsVersionOwner(ctx context.Context, client *asc.Client, appSelector shared.AppSelector, versionValue, command string) error {
 	if appSelector.Value == "" {
 		return nil
 	}
@@ -245,9 +241,6 @@ func verifyReviewDetailsVersionOwner(ctx context.Context, client *asc.Client, ap
 			if diagnostic, ok := shared.DiagnosticFromError(err); ok && diagnostic.Parameter == "--version-id" {
 				err = fmt.Errorf("%w. For an intentional standalone ID, set ASC_APP_ID=", err)
 				err = shared.WithDiagnostic(err, diagnostic.Code, diagnostic.Parameter)
-				if _, mismatch := errors.AsType[*shared.AppScopeMismatchError](err); mismatch && !hasAppFlag {
-					err = shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: reviewDetailsConfiguredAppScopeHint}, reviewDetailsConfiguredAppScopeHint)
-				}
 			}
 		}
 		err = shared.WithAppStoreVersionIDRecovery(err)
@@ -452,7 +445,7 @@ Any other 409 keeps failing.`,
 			appSelector := d.ResolveAppSelector("")
 			requestCtx = reviewDetailsReadContext(requestCtx, appSelector)
 
-			if err := verifyReviewDetailsVersionOwner(requestCtx, client, appSelector, versionValue, "review details-create", false); err != nil {
+			if err := verifyReviewDetailsVersionOwner(requestCtx, client, appSelector, versionValue, "review details-create"); err != nil {
 				return err
 			}
 
@@ -612,7 +605,7 @@ Examples:
 					return err
 				}
 			} else {
-				if err := verifyReviewDetailsVersionOwner(requestCtx, client, appSelector, versionValue, "review details-update", true); err != nil {
+				if err := verifyReviewDetailsVersionOwner(requestCtx, client, appSelector, versionValue, "review details-update"); err != nil {
 					return err
 				}
 				existing, err = client.GetAppStoreReviewDetailForVersion(requestCtx, versionValue)
@@ -693,7 +686,7 @@ func withReviewDetailExistsHint(mode shared.IfExistsMode, err error) error {
 		return err
 	}
 	const hint = "This version already has review details. Rerun the same command with --if-exists update to apply these flags to them, or --if-exists skip to keep them as they are."
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+	return shared.WithRecoveryHints(err, hint, hint)
 }
 
 // reviewDetailsCreateExistsCodes lists the Apple 409 codes accepted as "an

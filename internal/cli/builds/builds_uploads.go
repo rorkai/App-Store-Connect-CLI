@@ -81,7 +81,7 @@ Examples:
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
 			if err != nil {
-				return d.UsageErrorf("builds uploads list: %v", err)
+				return d.UsageErr(fmt.Errorf("builds uploads list: %w", err))
 			}
 
 			client, err := d.Client()
@@ -89,7 +89,7 @@ Examples:
 				return fmt.Errorf("builds uploads list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.BuildUploadsOption{
@@ -143,9 +143,8 @@ func newBuildsUploadsViewCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc builds uploads view --id "UPLOAD_ID"`,
-		IDUsage:            "Build upload ID",
-		IDType:             "buildUploads",
-		RequiredDiagnostic: true,
+		IDUsage: "Build upload ID",
+		IDType:  "buildUploads",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBuildUpload(ctx, id)
 		},
@@ -164,10 +163,9 @@ func newBuildsUploadsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc builds uploads delete --id "UPLOAD_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Build upload ID",
-		IDType:             "buildUploads",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Build upload ID",
+		IDType:  "buildUploads",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteBuildUpload(ctx, id)
 		},
@@ -232,7 +230,7 @@ Examples:
 				return fmt.Errorf("builds uploads files list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.BuildUploadFilesOption{
@@ -241,9 +239,6 @@ Examples:
 			}
 
 			if *paginate {
-				if uploadValue == "" {
-					return d.RequiredFlag("--upload")
-				}
 
 				paginateOpts := append(opts, asc.Limit[asc.BuildUploadFilesOption](200))
 				resp, err := d.PaginateWithSpinner(
@@ -284,9 +279,8 @@ func newBuildsUploadFilesViewCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc builds uploads files view --id "FILE_ID"`,
-		IDUsage:            "Build upload file ID",
-		IDType:             "buildUploadFiles",
-		RequiredDiagnostic: true,
+		IDUsage: "Build upload file ID",
+		IDType:  "buildUploadFiles",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBuildUploadFile(ctx, id)
 		},

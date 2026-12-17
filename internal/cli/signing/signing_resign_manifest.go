@@ -19,6 +19,7 @@ import (
 	"howett.net/plist"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/infoplist"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -148,7 +149,7 @@ func decodeSigningResignManifest(data []byte) (signingResignManifest, error) {
 
 func validateSigningResignProfilePath(value string) error {
 	if strings.TrimSpace(value) == "" {
-		return fmt.Errorf("profilePath is required")
+		return fmt.Errorf("profilePath is %w", inputerror.ErrRequired)
 	}
 	if strings.ContainsRune(value, '\\') {
 		return fmt.Errorf("profilePath must use relative slash-separated components")

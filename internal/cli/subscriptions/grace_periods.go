@@ -41,10 +41,9 @@ func newSubscriptionsGracePeriodsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc subscriptions grace-periods view --id "GRACE_PERIOD_ID"`,
-		IDUsage:            "Subscription grace period ID",
-		IDType:             "subscriptionGracePeriods",
-		RequiredDiagnostic: true,
-		NotFoundHint:       "Find the app's grace period ID with asc apps subscription-grace-period view --app APP_ID --output json and use its data.id.",
+		IDUsage:      "Subscription grace period ID",
+		IDType:       "subscriptionGracePeriods",
+		NotFoundHint: "Find the app's grace period ID with asc apps subscription-grace-period view --app APP_ID --output json and use its data.id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetSubscriptionGracePeriod(ctx, id)
 		},
@@ -83,12 +82,12 @@ Examples:
 			durationValue, err := normalizeSubscriptionGracePeriodDuration(*duration, false)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 			renewalTypeValue, err := normalizeSubscriptionGracePeriodRenewalType(*renewalType, false)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 			if !optIn.IsSet() && !sandboxOptIn.IsSet() && durationValue == "" && renewalTypeValue == "" {
 				return d.UpdateFlagRequired(fs, &optIn, &sandboxOptIn, duration, renewalType)

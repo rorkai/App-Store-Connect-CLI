@@ -58,7 +58,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if emptyFlag := firstExplicitlyEmptyFlag(fs, "workspace", "project"); emptyFlag != "" {
-				return d.UsageErrorf("--%s must not be empty", emptyFlag)
+				return d.InvalidUsageErrorf("--%s must not be empty", emptyFlag)
 			}
 			if *workspacePath == "" && *projectPath == "" && strings.TrimSpace(*scheme) == "" {
 				return d.RequiredFlag("--scheme")
@@ -81,13 +81,13 @@ Examples:
 				LogWriter:        d.IO.ChildStderr(),
 			}
 			if err := localxcode.ValidateBuildOptions(opts); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if emptyFlag := firstExplicitlyEmptyFlag(fs, "configuration", "destination", "derived-data-path", "result-bundle-path"); emptyFlag != "" {
-				return d.UsageErrorf("--%s must not be empty", emptyFlag)
+				return d.InvalidUsageErrorf("--%s must not be empty", emptyFlag)
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			if containerNotice != "" {

@@ -2,45 +2,71 @@ package shared
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 type jsonRecoveryHintCarrier interface {
 	error
-	jsonRecoveryHint() string
+	jsonRecoveryHint() JSONHint
 }
+
+// JSONHint is recovery guidance for the JSON error envelope. JSON output is
+// read by agents and logs, so it must be source-defined text with placeholders
+// only: never invocation values or provider text. Untyped string constants
+// convert implicitly; any other value needs an explicit JSONHint conversion,
+// which TestJSONHintConversionsAreReviewed requires to be reviewed.
+type JSONHint string
 
 type jsonRecoveryError struct {
 	error
-	hint string
+	hint JSONHint
 }
 
-func (e jsonRecoveryError) Unwrap() error            { return e.error }
-func (e jsonRecoveryError) jsonRecoveryHint() string { return e.hint }
+func (e jsonRecoveryError) Unwrap() error              { return e.error }
+func (e jsonRecoveryError) jsonRecoveryHint() JSONHint { return e.hint }
 
 // WithJSONRecoveryHint attaches source-defined guidance for the JSON envelope.
-// The hint must not include arbitrary provider text or invocation values.
-func WithJSONRecoveryHint(err error, hint string) error {
+func WithJSONRecoveryHint(err error, hint JSONHint) error {
 	if err == nil || hint == "" {
 		return err
 	}
 	return jsonRecoveryError{error: err, hint: hint}
 }
 
+// WithRecoveryHints adds textHint to the text error and jsonHint to the JSON
+// envelope. textHint may name invocation values; jsonHint may not.
+func WithRecoveryHints(err error, textHint string, jsonHint JSONHint) error {
+	return WithJSONRecoveryHint(&HintedError{Err: err, Hint: textHint}, jsonHint)
+}
+
+// WithRecoveryTemplate adds hint to the JSON envelope as written, with its
+// placeholders, and to the text error with each placeholder replaced by its
+// value. replacements alternates placeholder and value, as in
+// strings.NewReplacer.
+func WithRecoveryTemplate(err error, hint JSONHint, replacements ...string) error {
+	return WithRecoveryHints(err, strings.NewReplacer(replacements...).Replace(string(hint)), hint)
+}
+
 // WithNotFoundRecovery classifies an App Store Connect 404 as a missing
 // resource selected by parameter and adds hint, which names the command that
 // lists valid IDs, to the text and JSON errors. Any other error is returned
-// unchanged. The hint must not include invocation values.
-func WithNotFoundRecovery(err error, parameter, hint string) error {
+// unchanged.
+func WithNotFoundRecovery(err error, parameter string, hint JSONHint) error {
 	if !asc.IsNotFound(err) {
 		return err
 	}
-	return WithDiagnostic(WithJSONRecoveryHint(&HintedError{Err: err, Hint: hint}, hint), DiagnosticResourceNotFound, parameter)
+	return WithDiagnostic(WithRecoveryHints(err, string(hint), hint), DiagnosticResourceNotFound, parameter)
 }
 
 // JSONRecoveryHint reads only guidance explicitly provided for JSON output.
 func JSONRecoveryHint(err error) string {
+	return string(CarriedJSONHint(err))
+}
+
+// CarriedJSONHint returns err's JSON recovery hint for reuse in a new one.
+func CarriedJSONHint(err error) JSONHint {
 	if recovery, ok := errors.AsType[jsonRecoveryHintCarrier](err); ok {
 		return recovery.jsonRecoveryHint()
 	}

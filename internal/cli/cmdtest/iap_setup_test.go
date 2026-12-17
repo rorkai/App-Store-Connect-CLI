@@ -153,6 +153,19 @@ func TestIAPSetupValidationErrors(t *testing.T) {
 			wantErr: "--price-point-id, --tier, and --price are mutually exclusive",
 		},
 		{
+			name: "price point from another territory",
+			args: []string{
+				"iap", "setup",
+				"--app", "APP_ID",
+				"--type", "NON_CONSUMABLE",
+				"--reference-name", "Pro Lifetime",
+				"--product-id", "lifetime",
+				"--base-territory", "USA",
+				"--price-point-id", base64.RawURLEncoding.EncodeToString([]byte(`{"s":"iap-1","t":"CAN","p":"10035"}`)),
+			},
+			wantErr: "--price-point-id is a CAN price point, but --base-territory is USA",
+		},
+		{
 			name: "blank review note",
 			args: []string{
 				"iap", "setup",
@@ -1803,6 +1816,9 @@ func (f *iapSetupCatalogFake) RoundTrip(req *http.Request) (*http.Response, erro
 		return jsonHTTPResponse(http.StatusCreated, f.iapJSON()), nil
 	case req.Method == http.MethodGet && path == "/v2/inAppPurchases/iap-1":
 		return jsonHTTPResponse(http.StatusOK, f.iapJSON()), nil
+	case req.Method == http.MethodGet && path == "/v2/inAppPurchases/iap-1/pricePoints":
+		return jsonHTTPResponse(http.StatusOK, fmt.Sprintf(`{"data":[{"type":"inAppPurchasePricePoints","id":%q,"attributes":{"customerPrice":"0.99","proceeds":"0.70"}},{"type":"inAppPurchasePricePoints","id":%q,"attributes":{"customerPrice":"1.99","proceeds":"1.40"}}],"links":{}}`,
+			iapSetupPricePointID("10035"), iapSetupPricePointID("10036"))), nil
 	case req.Method == http.MethodGet && path == "/v2/inAppPurchases/iap-1/versions":
 		items := ""
 		if f.versionID != "" {
@@ -2042,12 +2058,25 @@ func existingIAPSetupArgs(t *testing.T) []string {
 }
 
 func TestIAPSetupRerunReusesMatchingResourcesWithoutWrites(t *testing.T) {
+	for _, tc := range []struct{ name, requestPricePointID string }{
+		{name: "same price point", requestPricePointID: iapSetupPricePointID("10035")},
+		{name: "same price copied from another in-app purchase", requestPricePointID: base64.RawURLEncoding.EncodeToString([]byte(`{"s":"iap-2","t":"USA","p":"10035"}`))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testIAPSetupRerunReusesMatchingResourcesWithoutWrites(t, tc.requestPricePointID)
+		})
+	}
+}
+
+func testIAPSetupRerunReusesMatchingResourcesWithoutWrites(t *testing.T, requestPricePointID string) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	fake := newExistingIAPSetupCatalog(t)
 	asctest.SwapDefaultTransport(t, fake)
+	args := existingIAPSetupArgs(t)
+	args[slices.Index(args, "--price-point-id")+1] = requestPricePointID
 
-	stdout, stderr, err := runCommand(t, existingIAPSetupArgs(t))
+	stdout, stderr, err := runCommand(t, args)
 	if err != nil {
 		t.Fatalf("run error: %v\nstderr=%s", err, stderr)
 	}
@@ -2096,8 +2125,7 @@ func TestIAPSetupRerunReportsConflictWithoutWrites(t *testing.T) {
 		{name: "price point", mutate: func(f *iapSetupCatalogFake) {
 			f.pricePointID, f.priceID = iapSetupPricePointID("10036"), iapSetupPriceID("10036")
 		}, failedStep: "create_price_schedule", wantError: "asc iap pricing schedules create --iap-id iap-1"},
-		{name: "price point from another in-app purchase", requestPricePointID: base64.RawURLEncoding.EncodeToString([]byte(`{"s":"iap-2","t":"USA","p":"10035"}`)), failedStep: "create_price_schedule", wantError: "asc iap pricing schedules create --iap-id iap-1"},
-		{name: "price point from another territory", requestPricePointID: base64.RawURLEncoding.EncodeToString([]byte(`{"s":"iap-1","t":"CAN","p":"10035"}`)), failedStep: "create_price_schedule", wantError: "asc iap pricing schedules create --iap-id iap-1"},
+		{name: "price point from another in-app purchase at another price", requestPricePointID: base64.RawURLEncoding.EncodeToString([]byte(`{"s":"iap-2","t":"USA","p":"10036"}`)), failedStep: "create_price_schedule", wantError: "asc iap pricing schedules create --iap-id iap-1"},
 		{name: "availability territory", mutate: func(f *iapSetupCatalogFake) { f.territories = []string{"USA"} }, failedStep: "set_availability", wantError: "asc iap pricing availability set --iap-id iap-1"},
 		{name: "review screenshot checksum", mutate: func(f *iapSetupCatalogFake) { f.screenshotChecksum = "other" }, failedStep: "upload_review_screenshot", wantError: "asc iap review-screenshots delete --screenshot-id shot-1 --confirm"},
 	} {
@@ -2162,7 +2190,7 @@ func TestIAPSetupRerunCreatesOnlyMissingAvailability(t *testing.T) {
 }
 
 func TestIAPSetupRerunReusesAndVerifiesEquivalentValues(t *testing.T) {
-	description := strings.Repeat("界", 54) + "👩‍🚀"
+	description := strings.Repeat("界", 50) + "👩‍🚀"
 	for _, tc := range []struct {
 		name   string
 		mutate func(*iapSetupCatalogFake)

@@ -168,18 +168,18 @@ func (f *IncludedFieldFlags) resolveTo(stderr io.Writer, command, next string, i
 			continue
 		}
 		flagName := "--" + field.name
-		allowedHint := "Pass a comma-separated " + flagName + " list from: " + strings.Join(field.fields, ", ") + "."
+		allowedHint := JSONHint("Pass a comma-separated " + flagName + " list from: " + strings.Join(field.fields, ", ") + ".")
 		values, err := NormalizeSelection(*field.value, field.fields, flagName)
 		if err != nil {
-			return nil, WithDiagnostic(WithJSONRecoveryHint(usageErrorfTo(stderr, "%s: %v", command, err), allowedHint), DiagnosticInvalidInput, flagName)
+			return nil, WithDiagnostic(WithJSONRecoveryHint(invalidUsageErrorfTo(stderr, "%s: %v", command, err), allowedHint), DiagnosticInvalidInput, flagName)
 		}
 		if len(values) == 0 {
-			return nil, WithDiagnostic(WithJSONRecoveryHint(usageErrorfTo(stderr, "%s: %s must not be empty", command, flagName), allowedHint), DiagnosticInvalidInput, flagName)
+			return nil, WithDiagnostic(WithJSONRecoveryHint(invalidUsageErrorfTo(stderr, "%s: %s must not be empty", command, flagName), allowedHint), DiagnosticInvalidInput, flagName)
 		}
 		if !slices.ContainsFunc(field.includes, func(include string) bool { return HasInclude(includes, include) }) {
 			includeChoice := strings.Join(field.includes, " or ")
-			includeHint := "Pass --include " + includeChoice + " with " + flagName + ", or omit " + flagName + "."
-			return nil, WithDiagnostic(WithJSONRecoveryHint(usageErrorfTo(stderr, "%s: %s requires --include %s", command, flagName, includeChoice), includeHint), DiagnosticConflictingInput, flagName)
+			includeHint := JSONHint("Pass --include " + includeChoice + " with " + flagName + ", or omit " + flagName + ".")
+			return nil, WithDiagnostic(WithJSONRecoveryHint(missingUsageErrorfTo(stderr, "%s: %s requires --include %s", command, flagName, includeChoice), includeHint), DiagnosticConflictingInput, flagName)
 		}
 		resolved[field.resourceType] = values
 	}

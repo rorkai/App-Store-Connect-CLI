@@ -36,10 +36,10 @@ var (
 // ValidateSimulatorInstallOptions validates flags without files or device tools.
 func ValidateSimulatorInstallOptions(options SimulatorInstallOptions) error {
 	if strings.TrimSpace(options.AppPath) == "" {
-		return fmt.Errorf("--app is required")
+		return missingFlag("--app")
 	}
 	if strings.TrimSpace(options.UDID) == "" {
-		return fmt.Errorf("--udid is required")
+		return missingFlag("--udid")
 	}
 	if !simulatorUUID.MatchString(options.UDID) {
 		return fmt.Errorf("--udid must be an exact simulator UUID")

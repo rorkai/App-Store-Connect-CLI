@@ -82,7 +82,7 @@ tax picker. The opaque IDs returned here are accepted by ` + "`set`" + `.
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			catalog, err := runWebSessionRequestWith(ctx, d, authFlags, "Fetching In-App Purchase tax category catalog", "web iap tax-category list", func(requestCtx context.Context, session *webcore.AuthSession) (webcore.TaxCategoryCatalog, error) {
@@ -121,11 +121,11 @@ not add an inferred effective-category field.
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			resolvedIAPID := strings.TrimSpace(*iapID)
 			if resolvedIAPID == "" {
-				return d.UsageError("--iap is required")
+				return d.RequiredFlagError("--iap", "--iap is required")
 			}
 
 			current, err := runWebSessionRequestWith(ctx, d, authFlags, "Fetching In-App Purchase tax category", "web iap tax-category view", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.IAPTaxCategory, error) {
@@ -189,22 +189,22 @@ reported without an automatic retry.
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			resolvedIAPID := strings.TrimSpace(*iapID)
 			if resolvedIAPID == "" {
-				return d.UsageError("--iap is required")
+				return d.RequiredFlagError("--iap", "--iap is required")
 			}
 			resolvedCategoryID := strings.TrimSpace(*categoryID)
 			if resolvedCategoryID == "" {
-				return d.UsageError("--category is required")
+				return d.RequiredFlagError("--category", "--category is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
 			}
 			desiredConditions, err := normalizeWebTaxConditionIDs([]string(conditionIDs))
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
@@ -236,13 +236,13 @@ reported without an automatic retry.
 
 			selectedCategory := findIAPTaxCategory(catalog.Categories, resolvedCategoryID)
 			if selectedCategory == nil {
-				return d.UsageErrorf("category %q was not returned by the ADDON tax catalog", resolvedCategoryID)
+				return d.InvalidUsageErrorf("category %q was not returned by the ADDON tax catalog", resolvedCategoryID)
 			}
 			if err := validateIAPTaxCategorySelection(catalog.Categories, selectedCategory); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := validateIAPTaxConditions(catalog.Categories, selectedCategory, desiredConditions); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			changed := current == nil || !current.Configured || strings.TrimSpace(current.CategoryID) != resolvedCategoryID || !sameWebTaxConditionSet(current.EnabledConditionIDs, desiredConditions)
@@ -303,11 +303,11 @@ An ambiguous delete is reported without an automatic retry.
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			resolvedIAPID := strings.TrimSpace(*iapID)
 			if resolvedIAPID == "" {
-				return d.UsageError("--iap is required")
+				return d.RequiredFlagError("--iap", "--iap is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

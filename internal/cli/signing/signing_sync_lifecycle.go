@@ -76,7 +76,7 @@ func listEnabledProfileDeviceIDs(ctx context.Context, client *asc.Client, profil
 	ids := []string{}
 	next := ""
 	page := 1
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	for {
 		options := []asc.DevicesOption{asc.NextURL[asc.DevicesOption](next)}
 		if next == "" {
@@ -97,10 +97,9 @@ func listEnabledProfileDeviceIDs(ctx context.Context, client *asc.Client, profil
 		if strings.TrimSpace(response.Links.Next) == "" {
 			break
 		}
-		if _, ok := seenNext[response.Links.Next]; ok {
-			return nil, fmt.Errorf("list enabled devices: page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		if err := nextGuard.Check(page+1, response.Links.Next); err != nil {
+			return nil, fmt.Errorf("list enabled devices: %w", err)
 		}
-		seenNext[response.Links.Next] = struct{}{}
 		page++
 		next = response.Links.Next
 	}
@@ -116,7 +115,7 @@ func listProfileDevices(ctx context.Context, client *asc.Client, profileID strin
 	var devices []asc.Resource[asc.DeviceAttributes]
 	next := ""
 	page := 1
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	for {
 		options := []asc.ProfileDevicesOption{asc.NextURL[asc.ProfileDevicesOption](next)}
 		if next == "" {
@@ -130,10 +129,9 @@ func listProfileDevices(ctx context.Context, client *asc.Client, profileID strin
 		if strings.TrimSpace(response.Links.Next) == "" {
 			return devices, nil
 		}
-		if _, ok := seenNext[response.Links.Next]; ok {
-			return nil, fmt.Errorf("list devices for profile %s: page %d: %w", profileID, page+1, asc.ErrRepeatedPaginationURL)
+		if err := nextGuard.Check(page+1, response.Links.Next); err != nil {
+			return nil, fmt.Errorf("list devices for profile %s: %w", profileID, err)
 		}
-		seenNext[response.Links.Next] = struct{}{}
 		page++
 		next = response.Links.Next
 	}
@@ -185,7 +183,7 @@ func findLatestExpiredProfile(ctx context.Context, client *asc.Client, bundleIDR
 	var selectedExpiry string
 	next := ""
 	page := 1
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	for {
 		profiles, err := client.GetBundleIDProfiles(ctx, bundleIDResourceID, asc.Limit[asc.BundleIDProfilesOption](200), asc.NextURL[asc.BundleIDProfilesOption](next))
 		if err != nil {
@@ -209,10 +207,9 @@ func findLatestExpiredProfile(ctx context.Context, client *asc.Client, bundleIDR
 		if strings.TrimSpace(profiles.Links.Next) == "" {
 			return selected, nil
 		}
-		if _, ok := seenNext[profiles.Links.Next]; ok {
-			return nil, fmt.Errorf("page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		if err := nextGuard.Check(page+1, profiles.Links.Next); err != nil {
+			return nil, err
 		}
-		seenNext[profiles.Links.Next] = struct{}{}
 		page++
 		next = profiles.Links.Next
 	}
@@ -349,7 +346,7 @@ func parseProfileExpiry(value string) (time.Time, bool) {
 // before any secret read, client creation, or network request.
 func validateSigningSyncLifecycleFlags(d *shared.Deps, profileType, storageKind, deviceIDs string, renewExpired, forceForNewDevices, includeMac bool) error {
 	if forceForNewDevices && !isDeviceProfileType(profileType) {
-		return d.UsageErrorf("--force-for-new-devices requires a development or ad hoc profile type; %s profiles have no device list", profileType)
+		return d.InvalidUsageErrorf("--force-for-new-devices requires a development or ad hoc profile type; %s profiles have no device list", profileType)
 	}
 	if includeMac && !forceForNewDevices {
 		return d.UsageError("--include-mac-in-profiles requires --force-for-new-devices")
@@ -358,10 +355,10 @@ func validateSigningSyncLifecycleFlags(d *shared.Deps, profileType, storageKind,
 		return d.UsageError("--include-mac-in-profiles supports only IOS_APP_DEVELOPMENT and IOS_APP_ADHOC profiles")
 	}
 	if includeMac && strings.TrimSpace(deviceIDs) != "" {
-		return d.UsageError("--include-mac-in-profiles cannot be combined with --device; list Mac device IDs in --device instead")
+		return d.InvalidUsageError("--include-mac-in-profiles cannot be combined with --device; list Mac device IDs in --device instead")
 	}
 	if (renewExpired || forceForNewDevices) && storageKind != signingSyncStorageGit {
-		return d.UsageErrorf("--renew-expired and --force-for-new-devices require --storage %s so replaced profiles can be removed from the store", signingSyncStorageGit)
+		return d.MissingUsageErrorf("--renew-expired and --force-for-new-devices require --storage %s so replaced profiles can be removed from the store", signingSyncStorageGit)
 	}
 	return nil
 }

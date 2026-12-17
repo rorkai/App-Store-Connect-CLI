@@ -62,7 +62,6 @@ Examples:
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID)",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		LimitMax:             productPagesMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
@@ -92,33 +91,33 @@ Examples:
 					{name: "include", value: *include},
 				} {
 					if providedQueryFlags[queryFlag.name] && len(shared.SplitCSV(queryFlag.value)) == 0 {
-						return d.UsageError(fmt.Sprintf("custom-pages list: --%s must not be empty", queryFlag.name))
+						return d.InvalidUsageError(fmt.Sprintf("custom-pages list: --%s must not be empty", queryFlag.name))
 					}
 				}
 				if providedQueryFlags["versions-limit"] && (*versionsLimit < 1 || *versionsLimit > customPagesMaxVersionsLimit) {
-					return d.UsageError(fmt.Sprintf("custom-pages list: --versions-limit must be between 1 and %d", customPagesMaxVersionsLimit))
+					return d.InvalidUsageError(fmt.Sprintf("custom-pages list: --versions-limit must be between 1 and %d", customPagesMaxVersionsLimit))
 				}
 
 				var err error
 				visibleValues, err = normalizeCustomPagesVisible(*visible)
 				if err != nil {
-					return d.UsageError("custom-pages list: " + err.Error())
+					return d.UsageErr(fmt.Errorf("custom-pages list: %w", err))
 				}
 				pageFields, err = shared.NormalizeSelection(*fields, customPagesFields, "--fields")
 				if err != nil {
-					return d.UsageError("custom-pages list: " + err.Error())
+					return d.UsageErr(fmt.Errorf("custom-pages list: %w", err))
 				}
 				appFieldValues, err = shared.NormalizeSelection(*appFields, shared.AppFieldsList(), "--app-fields")
 				if err != nil {
-					return d.UsageError("custom-pages list: " + err.Error())
+					return d.UsageErr(fmt.Errorf("custom-pages list: %w", err))
 				}
 				versionFieldValues, err = shared.NormalizeSelection(*versionFields, customPagesVersionFields, "--version-fields")
 				if err != nil {
-					return d.UsageError("custom-pages list: " + err.Error())
+					return d.UsageErr(fmt.Errorf("custom-pages list: %w", err))
 				}
 				includeValues, err = shared.NormalizeSelection(*include, customPagesIncludes, "--include")
 				if err != nil {
-					return d.UsageError("custom-pages list: " + err.Error())
+					return d.UsageErr(fmt.Errorf("custom-pages list: %w", err))
 				}
 				if len(appFieldValues) > 0 && !shared.HasInclude(includeValues, "app") {
 					return customPagesListIncludeRequirementUsageError(d, "--app-fields", "custom-pages list: --app-fields requires --include app")
@@ -206,12 +205,11 @@ func newCustomPagesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc product-pages custom-pages view --custom-page-id "PAGE_ID"`,
-		IDFlag:             "custom-page-id",
-		IDUsage:            "Custom product page ID",
-		IDType:             "appCustomProductPages",
-		RequiredDiagnostic: true,
-		ErrorPrefix:        "custom-pages view",
-		Deps:               d,
+		IDFlag:      "custom-page-id",
+		IDUsage:     "Custom product page ID",
+		IDType:      "appCustomProductPages",
+		ErrorPrefix: "custom-pages view",
+		Deps:        d,
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppCustomProductPage(ctx, id)
 		},
@@ -258,7 +256,7 @@ Examples:
 
 			template := asc.AppCustomProductPageTemplate{AppStoreVersionID: strings.TrimSpace(*fromVersion), CustomPageID: strings.TrimSpace(*fromCustomPage)}
 			if template.AppStoreVersionID != "" && template.CustomPageID != "" {
-				return d.UsageError("--from-version and --from-custom-page are mutually exclusive")
+				return d.InvalidUsageError("--from-version and --from-custom-page are mutually exclusive")
 			}
 
 			client, err := d.Client()
@@ -348,11 +346,10 @@ func newCustomPagesDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc product-pages custom-pages delete --custom-page-id "PAGE_ID" --confirm`,
-		IDFlag:             "custom-page-id",
-		IDUsage:            "Custom product page ID",
-		IDType:             "appCustomProductPages",
-		RequiredDiagnostic: true,
-		ErrorPrefix:        "custom-pages delete",
+		IDFlag:      "custom-page-id",
+		IDUsage:     "Custom product page ID",
+		IDType:      "appCustomProductPages",
+		ErrorPrefix: "custom-pages delete",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppCustomProductPage(ctx, id)
 		},

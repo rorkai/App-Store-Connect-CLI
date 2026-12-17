@@ -184,6 +184,9 @@ func TestWebReviewIAPsAttachRefusesIAPOutsideApp(t *testing.T) {
 	if !strings.Contains(err.Error(), `in-app purchase "9000000001" was not found under app "123456789"`) {
 		t.Fatalf("expected app-scoping error, got %v", err)
 	}
+	if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticResourceNotFound || diagnostic.Parameter != "--iap-id" {
+		t.Fatalf("diagnostic = %+v, found=%t, want resource_not_found for --iap-id", diagnostic, ok)
+	}
 }
 
 func TestWebReviewIAPsAttachRejectsAmbiguousSelectorBeforeMutation(t *testing.T) {
@@ -233,6 +236,38 @@ func TestWebReviewIAPsAttachRejectsAmbiguousSelectorBeforeMutation(t *testing.T)
 	}
 	if postCalls != 0 {
 		t.Fatalf("expected no attach request, got %d", postCalls)
+	}
+}
+
+func TestWebReviewIAPsAttachKeepsLookupTransportFailureUnclassified(t *testing.T) {
+	origResolveSession := resolveSessionFn
+	t.Cleanup(func() { resolveSessionFn = origResolveSession })
+
+	resolveSessionFn = func(ctx context.Context, appleID, password, twoFactorCode string) (*webcore.AuthSession, string, error) {
+		return &webcore.AuthSession{
+			Client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Method != http.MethodGet || req.URL.Path != "/iris/v1/apps/123456789/inAppPurchases" {
+					t.Fatalf("unexpected request: %s %s", req.Method, req.URL.Path)
+				}
+				return nil, errors.New("connection reset by peer")
+			})},
+		}, "cache", nil
+	}
+
+	d, _, _ := newWebTestDeps()
+	cmd := newWebReviewIAPsAttachCommand(d)
+	if err := cmd.FlagSet.Parse([]string{"--app", "123456789", "--iap-id", "Not Found Bonus", "--confirm"}); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+	err := cmd.Exec(context.Background(), nil)
+	if err == nil || !strings.Contains(err.Error(), "connection reset by peer") {
+		t.Fatalf("expected transport failure, got %v", err)
+	}
+	if diagnostic, ok := shared.DiagnosticFromError(err); ok {
+		t.Fatalf("transport failure received selector diagnostic %+v: %v", diagnostic, err)
+	}
+	if shared.IsValidationError(err) {
+		t.Fatalf("transport failure classified as validation: %v", err)
 	}
 }
 

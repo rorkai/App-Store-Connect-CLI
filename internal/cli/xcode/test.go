@@ -120,7 +120,7 @@ Examples:
 				return flag.ErrHelp
 			}
 			if emptyFlag := firstExplicitlyEmptyFlag(fs, "workspace", "project", "package-path", "scheme", "action", "configuration", "test-plan", "xctestrun", "derived-data-path", "result-bundle-path"); emptyFlag != "" {
-				return d.UsageErrorf("--%s must not be empty", emptyFlag)
+				return d.InvalidUsageErrorf("--%s must not be empty", emptyFlag)
 			}
 			var nonPositiveFlag string
 			fs.Visit(func(f *flag.Flag) {
@@ -129,7 +129,7 @@ Examples:
 				}
 			})
 			if nonPositiveFlag != "" {
-				return d.UsageErrorf("--%s must be at least 1", nonPositiveFlag)
+				return d.InvalidUsageErrorf("--%s must be at least 1", nonPositiveFlag)
 			}
 
 			containerNotice := ""
@@ -181,15 +181,15 @@ Examples:
 				opts.ParallelTesting = &enabled
 			}
 			if err := localxcode.ValidateTestOptions(opts); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if opts.PackagePath != "" {
 				if err := localxcode.ValidateTestPackagePath(opts.PackagePath); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			if containerNotice != "" {

@@ -55,7 +55,6 @@ Examples:
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID env)",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		NextConflicts:        []string{"device-family", "state", "fields", "limit"},
@@ -68,15 +67,15 @@ Examples:
 				var err error
 				deviceFamilies, err = normalizeAccessibilityDeviceFamilies(shared.SplitCSVUpper(*deviceFamily))
 				if err != nil {
-					return d.UsageErrorf("accessibility list: %v", err)
+					return d.UsageErr(fmt.Errorf("accessibility list: %w", err))
 				}
 				states, err = normalizeAccessibilityStates(shared.SplitCSVUpper(*state))
 				if err != nil {
-					return d.UsageErrorf("accessibility list: %v", err)
+					return d.UsageErr(fmt.Errorf("accessibility list: %w", err))
 				}
 				fieldsValue, err = normalizeAccessibilityDeclarationFields(*fields)
 				if err != nil {
-					return d.UsageErrorf("accessibility list: %v", err)
+					return d.UsageErr(fmt.Errorf("accessibility list: %w", err))
 				}
 				return nil
 			}
@@ -106,14 +105,13 @@ func newAccessibilityGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc accessibility view --id "DECLARATION_ID"
   asc accessibility view --id "DECLARATION_ID" --fields "deviceFamily,state"`,
-		IDUsage:            "Accessibility declaration ID (required)",
-		IDType:             "accessibilityDeclarations",
-		RequiredDiagnostic: true,
+		IDUsage: "Accessibility declaration ID (required)",
+		IDType:  "accessibilityDeclarations",
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(accessibilityDeclarationFieldList(), ", "))
 			return func() (err error) {
 				if fieldsValue, err = normalizeAccessibilityDeclarationFields(*fields); err != nil {
-					return d.UsageErrorf("accessibility view: %v", err)
+					return d.UsageErr(fmt.Errorf("accessibility view: %w", err))
 				}
 				return nil
 			}
@@ -167,7 +165,7 @@ Examples:
 
 			normalizedDeviceFamily, err := normalizeAccessibilityDeviceFamily(deviceFamilyValue)
 			if err != nil {
-				return d.UsageErrorf("accessibility create: %v", err)
+				return d.UsageErr(fmt.Errorf("accessibility create: %w", err))
 			}
 
 			attrs, err := buildAccessibilityDeclarationCreateAttributes(normalizedDeviceFamily, map[string]string{
@@ -182,7 +180,7 @@ Examples:
 				"supports-voiceover":                         *supportsVoiceover,
 			})
 			if err != nil {
-				return d.UsageErrorf("accessibility create: %v", err)
+				return d.UsageErr(fmt.Errorf("accessibility create: %w", err))
 			}
 
 			client, err := d.Client()
@@ -250,7 +248,7 @@ Examples:
 				"supports-voiceover":                         *supportsVoiceover,
 			})
 			if err != nil {
-				return d.UsageErrorf("accessibility update: %v", err)
+				return d.UsageErr(fmt.Errorf("accessibility update: %w", err))
 			}
 
 			if !asc.HasAccessibilityDeclarationUpdates(attrs) {
@@ -285,11 +283,10 @@ func newAccessibilityDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc accessibility delete --id "DECLARATION_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Accessibility declaration ID (required)",
-		IDType:             "accessibilityDeclarations",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "id",
+		IDUsage: "Accessibility declaration ID (required)",
+		IDType:  "accessibilityDeclarations",
+		Deps:    d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAccessibilityDeclaration(ctx, id)
 		},

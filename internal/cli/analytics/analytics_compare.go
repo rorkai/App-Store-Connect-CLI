@@ -107,60 +107,60 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			sourceName := strings.ToLower(strings.TrimSpace(*source))
 			if sourceName == "" {
-				return d.UsageError("--source is required")
+				return d.RequiredFlagError("--source", "--source is required")
 			}
 			if sourceName != "sales" {
-				return d.UsageError("--source must be sales")
+				return d.InvalidUsageError("--source must be sales")
 			}
 
 			resolvedAppID := d.ResolveAppID(*appID)
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			resolvedVendor := d.ResolveVendorNumber(*vendor)
 			if resolvedVendor == "" {
-				return d.UsageError("--vendor is required (or set ASC_VENDOR_NUMBER)")
+				return d.RequiredFlagError("--vendor", "--vendor is required (or set ASC_VENDOR_NUMBER)")
 			}
 
 			if strings.TrimSpace(*from) == "" {
-				return d.UsageError("--from is required")
+				return d.RequiredFlagError("--from", "--from is required")
 			}
 			if strings.TrimSpace(*to) == "" {
-				return d.UsageError("--to is required")
+				return d.RequiredFlagError("--to", "--to is required")
 			}
 			if strings.TrimSpace(*frequency) == "" {
-				return d.UsageError("--frequency is required")
+				return d.RequiredFlagError("--frequency", "--frequency is required")
 			}
 
 			freq, err := normalizeSalesReportFrequency(*frequency)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			salesType, err := normalizeAnalyticsCompareReportType(*reportType)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			subType, err := normalizeAnalyticsCompareReportSubType(*reportSubType)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if *byCurrency && (salesType != asc.SalesReportTypeSales || subType != asc.SalesReportSubTypeSummary) {
 				return d.UsageError("--by-currency requires --type SALES and --subtype SUMMARY")
 			}
 			if err := validateSalesReportTuple(salesType, subType, freq); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			baselineStart, baselineEnd, err := normalizeCompareDateRange(*from, *fromEnd, freq, "--from", "--from-end")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			compStart, compEnd, err := normalizeCompareDateRange(*to, *toEnd, freq, "--to", "--to-end")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -188,7 +188,7 @@ Examples:
 				return fmt.Errorf("analytics compare: %w", err)
 			}
 
-			fetchCtx, fetchCancel := d.ReadSequenceTimeout(ctx)
+			fetchCtx, fetchCancel := d.Timeout(ctx)
 			defer fetchCancel()
 
 			periods := fetchAndAggregate(fetchCtx, client, resolvedVendor, scope, [][]string{baselineDates, compDates}, salesType, subType, freq, *byCurrency)

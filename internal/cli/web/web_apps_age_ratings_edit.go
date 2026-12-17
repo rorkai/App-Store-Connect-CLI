@@ -46,7 +46,7 @@ to null to clear the Age Suitability URL.`,
 				return d.RequiredFlag("--id")
 			}
 			if declarationID == "." || declarationID == ".." {
-				return d.UsageError("--id must be a declaration ID")
+				return d.InvalidUsageError("--id must be a declaration ID")
 			}
 			path := strings.TrimSpace(*input)
 			if path == "" {
@@ -56,11 +56,11 @@ to null to clear the Age Suitability URL.`,
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			edit, err := readWebAgeRatingEditInput(d.OSPath(path))
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			result, err := runWebSessionRequestWith(ctx, d, authFlags, "Saving age rating declaration", command, func(requestCtx context.Context, session *webcore.AuthSession) (json.RawMessage, error) {

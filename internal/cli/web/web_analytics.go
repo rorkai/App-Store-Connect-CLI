@@ -225,7 +225,7 @@ Examples:
 			}
 			measureList := shared.SplitCSV(*measures)
 			if len(measureList) == 0 {
-				return d.UsageError("--measures is required")
+				return d.RequiredFlagError("--measures", "--measures is required")
 			}
 			resolvedFrequency, err := resolveAnalyticsFrequency(d, *frequency)
 			if err != nil {
@@ -359,11 +359,11 @@ func newWebAnalyticsCohortsCommand(d *shared.Deps) *ffcli.Command {
 			}
 			measureList := shared.SplitCSV(*measures)
 			if len(measureList) == 0 {
-				return d.UsageError("--measures is required")
+				return d.RequiredFlagError("--measures", "--measures is required")
 			}
 			periodList := shared.SplitCSV(*periods)
 			if len(periodList) == 0 {
-				return d.UsageError("--periods is required")
+				return d.RequiredFlagError("--periods", "--periods is required")
 			}
 			resolvedFrequency, err := resolveAnalyticsFrequency(d, *frequency)
 			if err != nil {
@@ -429,13 +429,13 @@ func resolveAnalyticsQueryFlags(d *shared.Deps, appID, startDate, endDate string
 			return "", "", "", d.RequiredFlag(date.flag)
 		}
 		if err := validateDateFlag(date.flag, date.value); err != nil {
-			return "", "", "", d.UsageError(err.Error())
+			return "", "", "", d.UsageErr(err)
 		}
 	}
 	startTime, _ := time.Parse("2006-01-02", strings.TrimSpace(startDate))
 	endTime, _ := time.Parse("2006-01-02", strings.TrimSpace(endDate))
 	if endTime.Before(startTime) {
-		return "", "", "", d.UsageError("--end must be on or after --start")
+		return "", "", "", d.InvalidUsageError("--end must be on or after --start")
 	}
 	return resolvedAppID, strings.TrimSpace(startDate), strings.TrimSpace(endDate), nil
 }
@@ -443,7 +443,7 @@ func resolveAnalyticsQueryFlags(d *shared.Deps, appID, startDate, endDate string
 func resolveAnalyticsFrequency(d *shared.Deps, value string) (string, error) {
 	frequency, err := webcore.NormalizeAnalyticsFrequency(value)
 	if err != nil {
-		return "", d.UsageError("--" + err.Error())
+		return "", d.UsageErr(fmt.Errorf("--%w", err))
 	}
 	return frequency, nil
 }
@@ -464,7 +464,7 @@ func parseAnalyticsDimensionFilters(d *shared.Deps, rawFilters []string) ([]webc
 		key = strings.TrimSpace(key)
 		value = strings.TrimSpace(value)
 		if !ok || key == "" || value == "" || strings.HasPrefix(key, "-") {
-			return nil, d.UsageError("--filter must be in key=value format (for example productPage=<id>)")
+			return nil, d.InvalidUsageError("--filter must be in key=value format (for example productPage=<id>)")
 		}
 		entry, exists := byKey[key]
 		if !exists {

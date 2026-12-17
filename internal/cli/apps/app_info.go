@@ -1,6 +1,7 @@
 package apps
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // newAppsInfoCommand returns the apps info command with subcommands.
@@ -74,7 +76,7 @@ func newAppsInfoViewCommand(d *shared.Deps) *ffcli.Command {
 		"secondarySubcategoryOne": "appCategories",
 		"secondarySubcategoryTwo": "appCategories",
 	})
-	fields := fs.String("fields", "", "Sparse app info fields: "+strings.Join(shared.AppInfoSparseFields, ", ")+" (deprecated; removed from API 4.5; prefer asc age-rating view)")
+	fields := fs.String("fields", "", "Sparse app info fields: "+strings.Join(shared.AppInfoSparseFields, ", ")+" (kidsAgeBand is deprecated; removed from API 4.5; prefer asc age-rating view)")
 	ageRatingFields := fs.String("age-rating-fields", "", "Sparse fields for included age rating declaration: "+strings.Join(shared.AgeRatingDeclarationSparseFields, ", "))
 	output := d.BindOutputFlags(fs)
 
@@ -106,7 +108,7 @@ Examples:
 			}
 			infoIDValue := strings.TrimSpace(*infoID)
 			if strings.TrimSpace(*version) != "" && strings.TrimSpace(*versionID) != "" {
-				return d.UsageError("--version and --version-id are mutually exclusive")
+				return d.InvalidUsageError("--version and --version-id are mutually exclusive")
 			}
 
 			appSelector := d.ResolveAppSelector(*appID)
@@ -118,7 +120,7 @@ Examples:
 
 			includeValues, err := normalizeAppInfoInclude(*include)
 			if err != nil {
-				return appsSelectionUsageError(d, err, "--include", appInfoIncludeList())
+				return d.UsageErr(err)
 			}
 			included, err := includedFields.ResolveWith(d, "apps info view", *next, includeValues)
 			if err != nil {
@@ -126,11 +128,11 @@ Examples:
 			}
 			fieldValues, err := normalizeSparseField(fs, *fields, shared.AppInfoSparseFields, "--fields")
 			if err != nil {
-				return appsSelectionUsageError(d, err, "--fields", shared.AppInfoSparseFields)
+				return d.UsageErr(err)
 			}
 			ageRatingFieldValues, err := normalizeSparseField(fs, *ageRatingFields, shared.AgeRatingDeclarationSparseFields, "--age-rating-fields")
 			if err != nil {
-				return appsSelectionUsageError(d, err, "--age-rating-fields", shared.AgeRatingDeclarationSparseFields)
+				return d.UsageErr(err)
 			}
 			if len(ageRatingFieldValues) > 0 {
 				includeValues = addInclude(includeValues, "ageRatingDeclaration")
@@ -139,14 +141,14 @@ Examples:
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
 			if err != nil {
-				return appsValueUsageError(d, err, "--platform")
+				return d.UsageErr(err)
 			}
 			states, err := shared.NormalizeAppStoreVersionStates(shared.SplitCSVUpper(*state))
 			if err != nil {
-				return appsValueUsageError(d, err, "--state")
+				return d.UsageErr(err)
 			}
 			if err := shared.ValidateAppStoreVersionStateFilterCombination(states); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := validateAppInfoVersionPlatform(d, *version, platforms); err != nil {
 				return err
@@ -169,7 +171,7 @@ Examples:
 					} else if len(includeValues) == 0 {
 						flagName = "--info-id"
 					}
-					return shared.WithDiagnostic(d.UsageErrorf("%s cannot be used with version localization flags", flagName), shared.DiagnosticConflictingInput, flagName)
+					return shared.WithDiagnostic(d.InvalidUsageErrorf("%s cannot be used with version localization flags", flagName), shared.DiagnosticConflictingInput, flagName)
 				}
 			}
 
@@ -180,7 +182,7 @@ Examples:
 				return fmt.Errorf("apps info view: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			readCtx := requestCtx
 			if resolvedAppID != "" {
@@ -219,19 +221,19 @@ Examples:
 			if resolvedAppID != "" && nextURLValue != "" && strings.TrimSpace(*versionID) == "" && strings.TrimSpace(*version) == "" {
 				cursorVersionID, err := appStoreVersionLocalizationCursorID(nextURLValue)
 				if err != nil {
-					return d.UsageErrorf("apps info view: %v", err)
+					return d.UsageErr(fmt.Errorf("apps info view: %w", err))
 				}
 				expectedPath := fmt.Sprintf("/v1/appStoreVersions/%s/appStoreVersionLocalizations", cursorVersionID)
 				nextURLValue, err = client.ValidateNoRedirectReadContinuation(readCtx, nextURLValue, expectedPath)
 				if err != nil {
-					return d.UsageErrorf("apps info view: %v", err)
+					return d.UsageErr(fmt.Errorf("apps info view: %w", err))
 				}
 				versionResource, err := shared.ResolveOwnedAppStoreVersionByID(readCtx, client, resolvedAppID, cursorVersionID, "")
 				if err != nil {
 					return fmt.Errorf("apps info view: %w", err)
 				}
 				if len(platforms) > 0 && !slices.Contains(platforms, string(versionResource.Attributes.Platform)) {
-					return d.UsageErrorf("apps info view: cursor version platform %q does not match --platform", versionResource.Attributes.Platform)
+					return d.InvalidUsageErrorf("apps info view: cursor version platform %q does not match --platform", versionResource.Attributes.Platform)
 				}
 				if !asc.AppStoreVersionMatchesStateFilter(versionResource.Attributes, states) {
 					return d.UsageError("apps info view: cursor version does not match --state")
@@ -246,6 +248,7 @@ Examples:
 					strings.TrimSpace(*version),
 					platforms,
 					states,
+					shared.VersionAndPlatformRetryCommand,
 				)
 				if err != nil {
 					return fmt.Errorf("apps info view: %w", err)
@@ -257,7 +260,7 @@ Examples:
 				expectedPath := fmt.Sprintf("/v1/appStoreVersions/%s/appStoreVersionLocalizations", versionResourceID)
 				canonicalURL, err := client.ValidateNoRedirectReadContinuation(readCtx, nextURLValue, expectedPath)
 				if err != nil {
-					return d.UsageErrorf("apps info view: %v", err)
+					return d.UsageErr(fmt.Errorf("apps info view: %w", err))
 				}
 				nextURLValue = canonicalURL
 			}
@@ -368,7 +371,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if strings.TrimSpace(*version) != "" && strings.TrimSpace(*versionID) != "" {
-				return d.UsageError("--version and --version-id are mutually exclusive")
+				return d.InvalidUsageError("--version and --version-id are mutually exclusive")
 			}
 
 			appSelector := d.ResolveAppSelector(*appID)
@@ -380,14 +383,14 @@ Examples:
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
 			if err != nil {
-				return appsValueUsageError(d, err, "--platform")
+				return d.UsageErr(err)
 			}
 			states, err := shared.NormalizeAppStoreVersionStates(shared.SplitCSVUpper(*state))
 			if err != nil {
-				return appsValueUsageError(d, err, "--state")
+				return d.UsageErr(err)
 			}
 			if err := shared.ValidateAppStoreVersionStateFilterCombination(states); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := validateAppInfoVersionPlatform(d, *version, platforms); err != nil {
 				return err
@@ -397,11 +400,11 @@ Examples:
 			localesValue := shared.SplitUniqueCSV(*locales)
 			fromDirValue := strings.TrimSpace(*fromDir)
 			if localeValue != "" && len(localesValue) > 0 {
-				return d.UsageError("--locale and --locales are mutually exclusive")
+				return d.InvalidUsageError("--locale and --locales are mutually exclusive")
 			}
 			if fromDirValue != "" {
 				if localeValue != "" || len(localesValue) > 0 {
-					return d.UsageError("--from-dir cannot be used with --locale or --locales")
+					return d.InvalidUsageError("--from-dir cannot be used with --locale or --locales")
 				}
 			}
 			if fromDirValue == "" && localeValue == "" && len(localesValue) == 0 {
@@ -409,24 +412,24 @@ Examples:
 			}
 			if localeValue != "" {
 				if err := shared.ValidateBuildLocalizationLocale(localeValue); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 			for _, localeItem := range localesValue {
 				if err := shared.ValidateBuildLocalizationLocale(localeItem); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 			copyFromLocaleValue := strings.TrimSpace(*copyFromLocale)
 			if copyFromLocaleValue != "" {
 				if err := shared.ValidateBuildLocalizationLocale(copyFromLocaleValue); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				if localeValue == "" || len(localesValue) > 0 || fromDirValue != "" || *dryRun {
 					return d.UsageError("--copy-from-locale can only be used with --locale in single-locale mode")
 				}
 				if strings.EqualFold(copyFromLocaleValue, localeValue) {
-					return d.UsageError("--copy-from-locale must be different from --locale")
+					return d.InvalidUsageError("--copy-from-locale must be different from --locale")
 				}
 			}
 
@@ -440,7 +443,7 @@ Examples:
 			}
 			hasInlineUpdates := appInfoSetHasAnyUpdates(inlineAttrs)
 			if fromDirValue != "" && hasInlineUpdates {
-				return d.UsageError("--from-dir cannot be used with inline update flags")
+				return d.InvalidUsageError("--from-dir cannot be used with inline update flags")
 			}
 			if fromDirValue == "" && !hasInlineUpdates && copyFromLocaleValue == "" {
 				if shared.FlagProvided(fs, "promotional-text") && strings.TrimSpace(*promotionalText) == "" {
@@ -449,17 +452,17 @@ Examples:
 				return d.UpdateFlagRequired(fs, copyFromLocale, fromDir, description, keywords, supportURL, marketingURL, promotionalText, whatsNew)
 			}
 			if err := shared.ValidateVersionLocalizationAttributes(inlineAttrs); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			var valuesByLocale map[string]asc.AppStoreVersionLocalizationAttributes
 			if fromDirValue != "" {
 				valuesByLocale, err = readAppInfoSetLocalesFromDir(fromDirValue)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				if err := shared.ValidateVersionLocalizationAttributesByLocale(valuesByLocale); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 
@@ -468,7 +471,7 @@ Examples:
 				return fmt.Errorf("apps info edit: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			readCtx := requestCtx
 			if resolvedAppID != "" {
@@ -490,6 +493,7 @@ Examples:
 				strings.TrimSpace(*version),
 				platforms,
 				states,
+				nil,
 			)
 			if err != nil {
 				return fmt.Errorf("apps info edit: %w", err)
@@ -559,9 +563,9 @@ Examples:
 				return err
 			}
 			if batchResult.Failed > 0 {
-				summaryErr := fmt.Errorf("apps info edit: %d locale(s) failed", batchResult.Failed)
+				summaryErr := shared.NewBatchWriteError(fmt.Sprintf("apps info edit: %d locale(s) failed", batchResult.Failed), batchErr)
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", summaryErr.Error())
-				return shared.NewStderrReportedError(shared.NewErrorWithCause(summaryErr, batchErr))
+				return shared.NewStderrReportedError(summaryErr)
 			}
 			return nil
 		},
@@ -795,7 +799,7 @@ func runAppInfoSetBatch(
 	sem := make(chan struct{}, workers)
 	var wg sync.WaitGroup
 	createWarningAttrs := make([]asc.AppStoreVersionLocalizationAttributes, len(locales))
-	readOnlyRefusals := make([]error, len(locales))
+	failures := make([]error, len(locales))
 	for idx, locale := range locales {
 		idx := idx
 		locale := locale
@@ -824,8 +828,8 @@ func runAppInfoSetBatch(
 				attrs.Locale = locale
 				resp, createErr := client.CreateAppStoreVersionLocalization(ctx, versionID, attrs.CreateAttributes())
 				if createErr != nil {
-					readOnlyRefusals[idx] = shared.KeepReadOnlyRefusal(nil, createErr)
 					if !appInfoSetIsConflictError(createErr) {
+						failures[idx] = createErr
 						localeResult.Status = "failed"
 						localeResult.Error = createErr.Error()
 						results[idx] = localeResult
@@ -833,12 +837,14 @@ func runAppInfoSetBatch(
 					}
 					refetchedLocalization, found, fetchErr := fetchAppInfoSetLocalizationByLocale(ctx, client, versionID, locale)
 					if fetchErr != nil {
+						failures[idx] = fetchErr
 						localeResult.Status = "failed"
 						localeResult.Error = fetchErr.Error()
 						results[idx] = localeResult
 						return
 					}
 					if !found {
+						failures[idx] = createErr
 						localeResult.Status = "failed"
 						localeResult.Error = createErr.Error()
 						results[idx] = localeResult
@@ -867,7 +873,7 @@ func runAppInfoSetBatch(
 
 			resp, updateErr := client.UpdateAppStoreVersionLocalization(ctx, existingID, attrs.UpdateAttributes())
 			if updateErr != nil {
-				readOnlyRefusals[idx] = shared.KeepReadOnlyRefusal(nil, updateErr)
+				failures[idx] = updateErr
 				localeResult.Status = "failed"
 				localeResult.Error = updateErr.Error()
 				localeResult.LocalizationID = existingID
@@ -888,9 +894,10 @@ func runAppInfoSetBatch(
 	wg.Wait()
 
 	warnings := make([]shared.SubmitReadinessCreateWarning, 0, len(locales))
-	var refused error
+	var refused, firstFailure error
 	for idx, locale := range locales {
-		refused = shared.KeepReadOnlyRefusal(refused, readOnlyRefusals[idx])
+		refused = shared.KeepReadOnlyRefusal(refused, failures[idx])
+		firstFailure = cmp.Or(firstFailure, failures[idx])
 		if existingByLocale[strings.ToLower(locale)] != "" || results[idx].Status != "success" {
 			continue
 		}
@@ -899,7 +906,7 @@ func runAppInfoSetBatch(
 		}
 	}
 
-	return buildAppInfoSetBatchResult(appID, versionID, false, results), shared.NormalizeSubmitReadinessCreateWarnings(warnings), refused
+	return buildAppInfoSetBatchResult(appID, versionID, false, results), shared.NormalizeSubmitReadinessCreateWarnings(warnings), cmp.Or(refused, firstFailure)
 }
 
 func fetchAppInfoSetLocalizationByLocale(ctx context.Context, client *asc.Client, versionID, locale string) (asc.Resource[asc.AppStoreVersionLocalizationAttributes], bool, error) {
@@ -1144,6 +1151,9 @@ func warnAppInfoSetSubmitIncompleteLocale(d *shared.Deps, locale string, attrs a
 	fmt.Fprint(d.IO.ErrOut, warning)
 }
 
+// resolveAppStoreVersionForAppInfo selects the version. Read commands pass
+// readRetryCommand so a missing version gets read-only retry guidance; writes
+// pass nil.
 func resolveAppStoreVersionForAppInfo(
 	ctx context.Context,
 	client *asc.Client,
@@ -1152,6 +1162,7 @@ func resolveAppStoreVersionForAppInfo(
 	version string,
 	platforms []string,
 	states []string,
+	readRetryCommand shared.AppStoreVersionRetryCommand,
 ) (asc.Resource[asc.AppStoreVersionAttributes], error) {
 	readCtx := ctx
 	if strings.TrimSpace(appID) != "" {
@@ -1169,14 +1180,14 @@ func resolveAppStoreVersionForAppInfo(
 	}
 
 	if strings.TrimSpace(appID) == "" {
-		return asc.Resource[asc.AppStoreVersionAttributes]{}, fmt.Errorf("app id is required")
+		return asc.Resource[asc.AppStoreVersionAttributes]{}, fmt.Errorf("app id is %w", inputerror.ErrRequired)
 	}
 
 	if strings.TrimSpace(version) != "" {
 		if len(platforms) != 1 {
-			return asc.Resource[asc.AppStoreVersionAttributes]{}, fmt.Errorf("--platform is required with --version")
+			return asc.Resource[asc.AppStoreVersionAttributes]{}, fmt.Errorf("--platform is %w with --version", inputerror.ErrRequired)
 		}
-		resolvedVersionID, err := shared.ResolveAppStoreVersionID(readCtx, client, appID, strings.TrimSpace(version), platforms[0])
+		resolvedVersionID, _, err := shared.ResolveAppStoreVersionIDAndStateForReadWithFlag(readCtx, client, appID, strings.TrimSpace(version), platforms[0], "--version-id", readRetryCommand)
 		if err != nil {
 			return asc.Resource[asc.AppStoreVersionAttributes]{}, err
 		}

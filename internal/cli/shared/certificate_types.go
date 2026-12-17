@@ -51,6 +51,22 @@ func CanonicalCertificateType(value string) (string, bool) {
 	return normalized, true
 }
 
+// CanonicalCertificateTypes returns the canonical certificate types for a
+// comma-separated flag value, or an error naming flagName when any value is
+// not a CertificateType. Certificate list filters must send these values:
+// App Store Connect matches filter[certificateType] exactly.
+func CanonicalCertificateTypes(flagName, csv string) ([]string, error) {
+	var types []string
+	for _, value := range SplitCSV(csv) {
+		canonical, ok := CanonicalCertificateType(value)
+		if !ok {
+			return nil, &InvalidFlagValueError{Flag: flagName, Allowed: CertificateCreateTypeList(), List: true, Message: fmt.Sprintf("%s must be one of: %s (got %q)", flagName, strings.Join(CertificateCreateTypeList(), ", "), value)}
+		}
+		types = append(types, canonical)
+	}
+	return types, nil
+}
+
 // applePayCertificateTypePrefix marks the certificate types Apple issues against
 // a merchant ID. Creating one requires the merchantId relationship in
 // CertificateCreateRequest.
@@ -107,7 +123,7 @@ func (d *Deps) ValidateCertificateCreateType(flagName, value string) (string, er
 func validateCertificateCreateTypeTo(stderr io.Writer, flagName, value string) (string, error) {
 	canonical, ok := CanonicalCertificateType(value)
 	if !ok {
-		return "", usageErrorfTo(stderr,
+		return "", invalidUsageErrorfTo(stderr,
 			"%s must be one of: %s (got %q)",
 			flagName,
 			strings.Join(CertificateCreateTypeList(), ", "),

@@ -131,7 +131,7 @@ Example:
 			}
 			version := strings.TrimSpace(*versionID)
 			if version == "" {
-				return d.UsageError("--version-id is required")
+				return d.RequiredFlagError("--version-id", "--version-id is required")
 			}
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
 			defer cancel()
@@ -202,7 +202,7 @@ Example:
 			}
 			text := strings.TrimSpace(*justification)
 			if text == "" {
-				return d.UsageError("--justification is required")
+				return d.RequiredFlagError("--justification", "--justification is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -315,7 +315,7 @@ Example:
 			}
 			version := strings.TrimSpace(*versionID)
 			if version == "" {
-				return d.UsageError("--version-id is required")
+				return d.RequiredFlagError("--version-id", "--version-id is required")
 			}
 			rows, err := readWebReviewSandboxFile(d, *file)
 			if err != nil {
@@ -564,7 +564,7 @@ Example:
 
 func validateWebReviewSandboxCommonInput(d *shared.Deps, output shared.OutputFlags) error {
 	if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	return nil
 }
@@ -572,11 +572,11 @@ func validateWebReviewSandboxCommonInput(d *shared.Deps, output shared.OutputFla
 func requireWebReviewSandboxRowFlags(d *shared.Deps, versionID, entitlement string) (string, string, error) {
 	version := strings.TrimSpace(versionID)
 	if version == "" {
-		return "", "", d.UsageError("--version-id is required")
+		return "", "", d.RequiredFlagError("--version-id", "--version-id is required")
 	}
 	key := strings.TrimSpace(entitlement)
 	if key == "" {
-		return "", "", d.UsageError("--entitlement is required")
+		return "", "", d.RequiredFlagError("--entitlement", "--entitlement is required")
 	}
 	return version, key, nil
 }

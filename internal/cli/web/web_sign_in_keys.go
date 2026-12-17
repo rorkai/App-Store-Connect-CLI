@@ -41,7 +41,7 @@ func newWebSignInKeysListCommand(d *shared.Deps) *ffcli.Command {
 			return err
 		}
 		if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
 		defer cancel()
@@ -73,13 +73,13 @@ func newWebSignInKeysViewCommand(d *shared.Deps) *ffcli.Command {
 			return d.RequiredFlag("--key-id")
 		}
 		if !webSignInKeyIDPattern.MatchString(*keyID) {
-			return shared.WithDiagnostic(d.UsageError("invalid --key-id"), shared.DiagnosticInvalidInput, "--key-id")
+			return shared.WithDiagnostic(d.InvalidUsageError("invalid --key-id"), shared.DiagnosticInvalidInput, "--key-id")
 		}
 		if err := validateDeveloperPortalFlagsWith(d, portalFlags); err != nil {
 			return err
 		}
 		if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
 		defer cancel()
@@ -193,7 +193,7 @@ func webDeveloperKeyRevokeCommand(d *shared.Deps, kind developerKeyKind) *ffcli.
 			return d.RequiredFlag("--key-id")
 		}
 		if !webSignInKeyIDPattern.MatchString(id) {
-			return shared.WithDiagnostic(d.UsageError("invalid --key-id"), shared.DiagnosticInvalidInput, "--key-id")
+			return shared.WithDiagnostic(d.InvalidUsageError("invalid --key-id"), shared.DiagnosticInvalidInput, "--key-id")
 		}
 		if err := d.RequireConfirm(*confirm); err != nil {
 			return err
@@ -202,7 +202,7 @@ func webDeveloperKeyRevokeCommand(d *shared.Deps, kind developerKeyKind) *ffcli.
 			return err
 		}
 		if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
 		defer cancel()
@@ -263,10 +263,10 @@ func webDeveloperKeySaveCommand(d *shared.Deps, kind developerKeyKind, create bo
 			return d.RequiredFlag("--key-id")
 		}
 		if create && kind.bundleScoped && !webSignInKeyIDPattern.MatchString(bundleID) {
-			return shared.WithDiagnostic(d.UsageError("--bundle-id must be an opaque Bundle ID resource ID"), shared.DiagnosticInvalidInput, "--bundle-id")
+			return shared.WithDiagnostic(d.InvalidUsageError("--bundle-id must be an opaque Bundle ID resource ID"), shared.DiagnosticInvalidInput, "--bundle-id")
 		}
 		if !create && !webSignInKeyIDPattern.MatchString(keyID) {
-			return shared.WithDiagnostic(d.UsageError("invalid --key-id"), shared.DiagnosticInvalidInput, "--key-id")
+			return shared.WithDiagnostic(d.InvalidUsageError("invalid --key-id"), shared.DiagnosticInvalidInput, "--key-id")
 		}
 		if strings.TrimSpace(*outputDir) == "" {
 			return d.RequiredFlag("--output-dir")
@@ -278,7 +278,7 @@ func webDeveloperKeySaveCommand(d *shared.Deps, kind developerKeyKind, create bo
 			return err
 		}
 		if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		root, err := rootfs.New(d.OSPath(strings.TrimSpace(*outputDir)))
 		if err != nil {

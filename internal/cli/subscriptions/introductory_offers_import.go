@@ -82,7 +82,7 @@ Examples:
 				duration, err := normalizeSubscriptionOfferDuration(*offerDuration)
 				if err != nil {
 					fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-					return flag.ErrHelp
+					return shared.HelpErrorFor(err)
 				}
 				normalizedOfferDuration = string(duration)
 			}
@@ -91,7 +91,7 @@ Examples:
 				mode, err := normalizeSubscriptionOfferMode(*offerMode)
 				if err != nil {
 					fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-					return flag.ErrHelp
+					return shared.HelpErrorFor(err)
 				}
 				normalizedOfferMode = string(mode)
 			}
@@ -228,6 +228,9 @@ Examples:
 				if stateIndex.matches(row) {
 					return reconciledMutationSkipped, nil
 				}
+				if err := stateIndex.unresolvedErr(row); err != nil {
+					return "", err
+				}
 				attrs := asc.SubscriptionIntroductoryOfferCreateAttributes{
 					Duration:                   asc.SubscriptionOfferDuration(row.offerDuration),
 					OfferMode:                  asc.SubscriptionOfferMode(row.offerMode),
@@ -257,6 +260,11 @@ Examples:
 						return err
 					},
 				)
+				if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](rowErr); unknown {
+					err := fmt.Errorf("could not confirm whether App Store Connect created the offer; check asc subscriptions offers introductory list --subscription-id %s --territory %s before rerunning the import, which skips offers that already exist: %w", summary.SubscriptionID, row.territory, rowErr)
+					stateIndex.addUnresolved(row, err)
+					return "", err
+				}
 				if rowErr != nil {
 					return "", rowErr
 				}
@@ -322,7 +330,7 @@ Examples:
 					}
 					pendingGroups[pos] = append(pendingGroups[pos], i)
 				}
-				runBoundedWorkers(len(pendingGroups), *workers, func(pos int) {
+				shared.RunBounded(len(pendingGroups), *workers, func(pos int) {
 					for _, idx := range pendingGroups[pos] {
 						status, rowErr := writeRow(resolvedRows[idx])
 						outcomes[idx] = rowOutcome{status: status, err: rowErr}
@@ -414,6 +422,14 @@ type subscriptionIntroductoryOfferImportStateIndex struct {
 	mu     sync.RWMutex
 	offers []subscriptionIntroductoryOfferImportResolvedRow
 	now    time.Time
+	// unresolved holds creates whose outcome stayed unknown, so an identical
+	// later row fails with the same error instead of sending the create again.
+	unresolved []subscriptionIntroductoryOfferImportUnresolved
+}
+
+type subscriptionIntroductoryOfferImportUnresolved struct {
+	row subscriptionIntroductoryOfferImportResolvedRow
+	err error
 }
 
 type subscriptionIntroductoryOfferImportFailureArtifact struct {
@@ -594,18 +610,39 @@ func (index *subscriptionIntroductoryOfferImportStateIndex) matches(target subsc
 
 func (index *subscriptionIntroductoryOfferImportStateIndex) matchesLocked(target subscriptionIntroductoryOfferImportResolvedRow) bool {
 	for _, offer := range index.offers {
-		if strings.EqualFold(offer.territory, target.territory) &&
-			offer.pricePointID == target.pricePointID &&
-			offer.planType == target.planType &&
-			offer.offerDuration == target.offerDuration &&
-			offer.offerMode == target.offerMode &&
-			offer.numberOfPeriods == target.numberOfPeriods &&
-			introductoryOfferStartDateMatches(offer.startDate, target.startDate, index.now) &&
-			offer.endDate == target.endDate {
+		if index.sameOfferLocked(offer, target) {
 			return true
 		}
 	}
 	return false
+}
+
+func (index *subscriptionIntroductoryOfferImportStateIndex) sameOfferLocked(offer, target subscriptionIntroductoryOfferImportResolvedRow) bool {
+	return strings.EqualFold(offer.territory, target.territory) &&
+		offer.pricePointID == target.pricePointID &&
+		offer.planType == target.planType &&
+		offer.offerDuration == target.offerDuration &&
+		offer.offerMode == target.offerMode &&
+		offer.numberOfPeriods == target.numberOfPeriods &&
+		introductoryOfferStartDateMatches(offer.startDate, target.startDate, index.now) &&
+		offer.endDate == target.endDate
+}
+
+func (index *subscriptionIntroductoryOfferImportStateIndex) addUnresolved(target subscriptionIntroductoryOfferImportResolvedRow, err error) {
+	index.mu.Lock()
+	defer index.mu.Unlock()
+	index.unresolved = append(index.unresolved, subscriptionIntroductoryOfferImportUnresolved{row: target, err: err})
+}
+
+func (index *subscriptionIntroductoryOfferImportStateIndex) unresolvedErr(target subscriptionIntroductoryOfferImportResolvedRow) error {
+	index.mu.RLock()
+	defer index.mu.RUnlock()
+	for _, unresolved := range index.unresolved {
+		if index.sameOfferLocked(unresolved.row, target) {
+			return unresolved.err
+		}
+	}
+	return nil
 }
 
 // overlapping returns the existing offers in the target's territory and plan
@@ -771,11 +808,8 @@ func subscriptionIntroductoryOfferImportOverlapError(subscriptionID string, exis
 	if len(details) > subscriptionIntroductoryOfferImportMaxListedOverlaps && !pointsAtDryRunJSON {
 		hints = append(hints, "The conflict rows of `--dry-run --output json` list every overlapping row and the end dates of what it overlaps.")
 	}
-	recovery := "Rows overlap existing introductory offers or earlier input rows in the same territory. Find the offer IDs with asc subscriptions offers introductory list --subscription-id SUBSCRIPTION_ID --territory TERRITORY. Delete each overlapping offer with asc subscriptions offers introductory delete --id OFFER_ID --confirm and remove each row that overlaps an earlier row, then rerun, or, when everything a row overlaps ends before the row does, start the row on or after the latest of those end dates."
-	return shared.WithJSONRecoveryHint(&shared.HintedError{
-		Err:  shared.WithDiagnostic(err, shared.DiagnosticResourceConflict, "--input"),
-		Hint: strings.Join(hints, " "),
-	}, recovery)
+	const recovery = "Rows overlap existing introductory offers or earlier input rows in the same territory. Find the offer IDs with asc subscriptions offers introductory list --subscription-id SUBSCRIPTION_ID --territory TERRITORY. Delete each overlapping offer with asc subscriptions offers introductory delete --id OFFER_ID --confirm and remove each row that overlaps an earlier row, then rerun, or, when everything a row overlaps ends before the row does, start the row on or after the latest of those end dates."
+	return shared.WithRecoveryHints(shared.WithDiagnostic(err, shared.DiagnosticResourceConflict, "--input"), strings.Join(hints, " "), recovery)
 }
 
 func (index *subscriptionIntroductoryOfferImportStateIndex) add(target subscriptionIntroductoryOfferImportResolvedRow) {

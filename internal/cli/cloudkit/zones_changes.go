@@ -47,14 +47,14 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			scope, err := scopeFlags.scope(d)
 			if err != nil {
 				return err
 			}
 			if shared.FlagProvided(fs, "limit") && (*limit < 1 || *limit > cloudkitcore.MaxBatchSize) {
-				return d.UsageErrorf("--limit must be between 1 and %d", cloudkitcore.MaxBatchSize)
+				return d.InvalidUsageErrorf("--limit must be between 1 and %d", cloudkitcore.MaxBatchSize)
 			}
 			client, err := userTokenClient(d)
 			if err != nil {

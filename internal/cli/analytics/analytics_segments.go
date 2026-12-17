@@ -3,6 +3,7 @@ package analytics
 import (
 	"context"
 	"flag"
+	"fmt"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -39,15 +40,14 @@ func newAnalyticsSegmentsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc analytics segments view --segment-id "SEGMENT_ID"`,
-		IDFlag:             "segment-id",
-		IDUsage:            "Analytics report segment ID",
-		IDType:             "analyticsReportSegments",
-		RequiredDiagnostic: true,
+		IDFlag:  "segment-id",
+		IDUsage: "Analytics report segment ID",
+		IDType:  "analyticsReportSegments",
 		Flags: func(fs *flag.FlagSet) func() error {
 			segmentID := fs.Lookup("segment-id").Value
 			return func() error {
 				if _, err := asc.ValidateResourcePathSegment(strings.TrimSpace(segmentID.String())); err != nil {
-					return d.UsageErrorf("analytics segments view: --segment-id: %v", err)
+					return d.UsageErr(fmt.Errorf("analytics segments view: --segment-id: %w", err))
 				}
 				return nil
 			}
@@ -79,7 +79,6 @@ Examples:
 		ParentFlag:           "instance-id",
 		ParentUsage:          "Analytics report instance ID",
 		ParentType:           "analyticsReportInstances",
-		RequiredDiagnostic:   true,
 		LimitMax:             analyticsMaxLimit,
 		PaginateIgnoresLimit: true,
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {

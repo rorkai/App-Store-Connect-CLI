@@ -25,7 +25,7 @@ func appsListFlags(d *shared.Deps, fs *flag.FlagSet) (output shared.OutputFlags,
 	limit = fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	next = fs.String("next", "", shared.NextFlagUsage)
 	paginate = fs.Bool("paginate", false, shared.PaginateFlagUsage)
-	appInfoFields = fs.String("app-info-fields", "", "Sparse fields for included app info records: "+strings.Join(shared.AppInfoSparseFields, ", ")+" (deprecated; removed from API 4.5; prefer asc age-rating view)")
+	appInfoFields = fs.String("app-info-fields", "", "Sparse fields for included app info records: "+strings.Join(shared.AppInfoSparseFields, ", ")+" (kidsAgeBand is deprecated; removed from API 4.5; prefer asc age-rating view)")
 	iapFields = fs.String("iap-fields", "", "Sparse fields for included in-app purchases: "+strings.Join(shared.AppInAppPurchaseSparseFields, ", "))
 	subscriptionGroupFields = fs.String("subscription-group-fields", "", "Sparse fields for included subscription groups: "+strings.Join(shared.SubscriptionGroupSparseFields, ", "))
 	retentionMessageFields = fs.String("retention-message-fields", "", "Sparse fields for included retention messages: "+strings.Join(shared.RetentionMessageSparseFields, ", "))
@@ -167,36 +167,35 @@ Examples:
   asc apps view --id "APP_ID" --include appInfos,appStoreVersions
   asc apps view --id "APP_ID" --output table
   asc apps view --id "APP_ID" --fields "subscriptionStatusUrl,subscriptionStatusUrlVersion,subscriptionStatusUrlForSandbox,subscriptionStatusUrlVersionForSandbox" --output json`,
-		IDUsage:            "App Store Connect app ID, bundle ID, or exact app name",
-		IDType:             "apps",
-		RequiredDiagnostic: true,
+		IDUsage: "App Store Connect app ID, bundle ID, or exact app name",
+		IDType:  "apps",
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "app", "id")
 			shared.BindFlagAlias(fs, "app-id", "id")
 			fields := fs.String("fields", "", "App attribute fields to return, comma-separated: "+strings.Join(appAttributeFields, ", "))
-			appInfoFields := fs.String("app-info-fields", "", "Sparse fields for included app info records: "+strings.Join(shared.AppInfoSparseFields, ", ")+" (deprecated; removed from API 4.5; prefer asc age-rating view)")
+			appInfoFields := fs.String("app-info-fields", "", "Sparse fields for included app info records: "+strings.Join(shared.AppInfoSparseFields, ", ")+" (kidsAgeBand is deprecated; removed from API 4.5; prefer asc age-rating view)")
 			iapFields := fs.String("iap-fields", "", "Sparse fields for included in-app purchases: "+strings.Join(shared.AppInAppPurchaseSparseFields, ", "))
 			subscriptionGroupFields := fs.String("subscription-group-fields", "", "Sparse fields for included subscription groups: "+strings.Join(shared.SubscriptionGroupSparseFields, ", "))
 			retentionMessageFields := fs.String("retention-message-fields", "", "Sparse fields for included retention messages: "+strings.Join(shared.RetentionMessageSparseFields, ", "))
 			include := fs.String("include", "", "Include related resources: "+strings.Join(appViewIncludeValues, ", "))
 			return func() (err error) {
 				if requestedIncludes, err = shared.NormalizeSelection(*include, appViewIncludeValues, "--include"); err != nil {
-					return appsSelectionUsageError(d, err, "--include", appViewIncludeValues)
+					return d.UsageErr(err)
 				}
 				if fieldValues, err = normalizeSparseField(fs, *fields, appAttributeFields, "--fields"); err != nil {
-					return appsSelectionUsageError(d, err, "--fields", appAttributeFields)
+					return d.UsageErr(err)
 				}
 				if appInfoFieldValues, err = normalizeSparseField(fs, *appInfoFields, shared.AppInfoSparseFields, "--app-info-fields"); err != nil {
-					return appsSelectionUsageError(d, err, "--app-info-fields", shared.AppInfoSparseFields)
+					return d.UsageErr(err)
 				}
 				if iapFieldValues, err = normalizeSparseField(fs, *iapFields, shared.AppInAppPurchaseSparseFields, "--iap-fields"); err != nil {
-					return appsSelectionUsageError(d, err, "--iap-fields", shared.AppInAppPurchaseSparseFields)
+					return d.UsageErr(err)
 				}
 				if groupFieldValues, err = normalizeSparseField(fs, *subscriptionGroupFields, shared.SubscriptionGroupSparseFields, "--subscription-group-fields"); err != nil {
-					return appsSelectionUsageError(d, err, "--subscription-group-fields", shared.SubscriptionGroupSparseFields)
+					return d.UsageErr(err)
 				}
 				if retentionMessageFieldValues, err = normalizeSparseField(fs, *retentionMessageFields, shared.RetentionMessageSparseFields, "--retention-message-fields"); err != nil {
-					return appsSelectionUsageError(d, err, "--retention-message-fields", shared.RetentionMessageSparseFields)
+					return d.UsageErr(err)
 				}
 
 				d.WarnDeprecatedAppInfoFields(appInfoFieldValues, "")
@@ -291,7 +290,7 @@ Examples:
 			if localeValue := strings.TrimSpace(*primaryLocale); localeValue != "" {
 				canonicalLocale, err := shared.ResolveSupportedAppStoreLocalizationLocale(localeValue)
 				if err != nil {
-					return d.UsageErrorf("apps update: %v", err)
+					return d.UsageErr(fmt.Errorf("apps update: %w", err))
 				}
 				attrs.PrimaryLocale = &canonicalLocale
 			}
@@ -312,20 +311,20 @@ Examples:
 				case asc.GroupPurchaseInvitationModeAppleHosted, asc.GroupPurchaseInvitationModeDeveloperHosted:
 					attrs.GroupPurchaseInvitationMode = &mode
 				default:
-					return d.UsageErrorf("--group-purchase-invitation-mode must be %s or %s", asc.GroupPurchaseInvitationModeAppleHosted, asc.GroupPurchaseInvitationModeDeveloperHosted)
+					return d.InvalidUsageErrorf("--group-purchase-invitation-mode must be %s or %s", asc.GroupPurchaseInvitationModeAppleHosted, asc.GroupPurchaseInvitationModeDeveloperHosted)
 				}
 			}
 			if shared.FlagProvided(fs, "accessibility-url") {
 				value, err := validateAccessibilityURL(*accessibilityURL)
 				if err != nil {
-					return d.UsageErrorf("--accessibility-url: %v", err)
+					return d.UsageErr(fmt.Errorf("--accessibility-url: %w", err))
 				}
 				attrs.AccessibilityURL = &value
 			}
 			if shared.FlagProvided(fs, "subscription-status-url") {
 				value, err := validateNotificationURL(*subscriptionStatusURL)
 				if err != nil {
-					return d.UsageErrorf("--subscription-status-url: %v", err)
+					return d.UsageErr(fmt.Errorf("--subscription-status-url: %w", err))
 				}
 				version := asc.SubscriptionStatusURLVersionV2
 				attrs.SubscriptionStatusURL = &value
@@ -334,7 +333,7 @@ Examples:
 			if shared.FlagProvided(fs, "sandbox-subscription-status-url") {
 				value, err := validateNotificationURL(*sandboxSubscriptionStatusURL)
 				if err != nil {
-					return d.UsageErrorf("--sandbox-subscription-status-url: %v", err)
+					return d.UsageErr(fmt.Errorf("--sandbox-subscription-status-url: %w", err))
 				}
 				version := asc.SubscriptionStatusURLVersionV2
 				attrs.SubscriptionStatusURLForSandbox = &value
@@ -376,7 +375,7 @@ func appsList(d *shared.Deps, ctx context.Context, fs *flag.FlagSet, command str
 	}
 	next = strings.TrimSpace(next)
 	if err := shared.ValidateSort(sort, "name", "-name", "bundleId", "-bundleId", "sku", "-sku"); err != nil {
-		return d.UsageErrorf("apps: %v", err)
+		return d.UsageErr(fmt.Errorf("apps: %w", err))
 	}
 	if next != "" {
 		if parsed, err := url.Parse(next); err != nil || parsed.Path != "/v1/apps" {
@@ -386,44 +385,44 @@ func appsList(d *shared.Deps, ctx context.Context, fs *flag.FlagSet, command str
 	versionStateValues := shared.SplitCSVUpper(versionState)
 	if shared.FlagProvided(fs, "version-state") {
 		if strings.TrimSpace(versionState) == "" {
-			return d.UsageError("--version-state must not be empty")
+			return d.InvalidUsageError("--version-state must not be empty")
 		}
 		if csvContainsEmptyValue(versionState) {
-			return d.UsageError("--version-state must not contain empty values")
+			return d.InvalidUsageError("--version-state must not contain empty values")
 		}
 	}
 	versionStateValues, err := normalizeAppVersionStateFilters(versionStateValues)
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	reviewSubmissionStateValues := shared.SplitCSVUpper(reviewSubmissionState)
 	if shared.FlagProvided(fs, "review-submission-state") {
 		if strings.TrimSpace(reviewSubmissionState) == "" {
-			return d.UsageError("--review-submission-state must not be empty")
+			return d.InvalidUsageError("--review-submission-state must not be empty")
 		}
 		if csvContainsEmptyValue(reviewSubmissionState) {
-			return d.UsageError("--review-submission-state must not contain empty values")
+			return d.InvalidUsageError("--review-submission-state must not contain empty values")
 		}
 	}
 	reviewSubmissionStateValues, err = normalizeReviewSubmissionStateFilters(reviewSubmissionStateValues)
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	appInfoFieldValues, err := normalizeSparseField(fs, appInfoFields, shared.AppInfoSparseFields, "--app-info-fields")
 	if err != nil {
-		return appsSelectionUsageError(d, err, "--app-info-fields", shared.AppInfoSparseFields)
+		return d.UsageErr(err)
 	}
 	iapFieldValues, err := normalizeSparseField(fs, iapFields, shared.AppInAppPurchaseSparseFields, "--iap-fields")
 	if err != nil {
-		return appsSelectionUsageError(d, err, "--iap-fields", shared.AppInAppPurchaseSparseFields)
+		return d.UsageErr(err)
 	}
 	groupFieldValues, err := normalizeSparseField(fs, subscriptionGroupFields, shared.SubscriptionGroupSparseFields, "--subscription-group-fields")
 	if err != nil {
-		return appsSelectionUsageError(d, err, "--subscription-group-fields", shared.SubscriptionGroupSparseFields)
+		return d.UsageErr(err)
 	}
 	retentionMessageFieldValues, err := normalizeSparseField(fs, retentionMessageFields, shared.RetentionMessageSparseFields, "--retention-message-fields")
 	if err != nil {
-		return appsSelectionUsageError(d, err, "--retention-message-fields", shared.RetentionMessageSparseFields)
+		return d.UsageErr(err)
 	}
 
 	d.WarnDeprecatedAppInfoFields(appInfoFieldValues, next)
@@ -433,7 +432,7 @@ func appsList(d *shared.Deps, ctx context.Context, fs *flag.FlagSet, command str
 		return fmt.Errorf("apps: %w", err)
 	}
 
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	opts := []asc.AppsOption{
@@ -518,23 +517,6 @@ func validateAccessibilityURL(value string) (string, error) {
 		return "", fmt.Errorf("must be an absolute HTTP or HTTPS URL without credentials")
 	}
 	return value, nil
-}
-
-// appsValueUsageError types a rejected flag value whose error message already
-// lists the accepted values, and repeats that list in the JSON hint.
-func appsValueUsageError(d *shared.Deps, err error, flagName string) error {
-	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(err.Error()), err.Error()+"."), shared.DiagnosticInvalidInput, flagName)
-}
-
-func appsSelectionUsageError(d *shared.Deps, err error, flagName string, allowed []string) error {
-	return shared.WithDiagnostic(
-		shared.WithJSONRecoveryHint(
-			d.UsageError(err.Error()),
-			fmt.Sprintf("Pass a comma-separated %s list from: %s.", flagName, strings.Join(allowed, ", ")),
-		),
-		shared.DiagnosticInvalidInput,
-		flagName,
-	)
 }
 
 // These attributes are supported by GET /v1/apps/{id} and preserved by AppAttributes.

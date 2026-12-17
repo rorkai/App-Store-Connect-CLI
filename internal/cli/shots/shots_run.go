@@ -101,7 +101,7 @@ The original failure is retained. Evidence paths are relative to output_dir.`,
 }
 
 func classifyRunPreflightError(err error, bundleOverride bool) error {
-	diagnose := func(code shared.DiagnosticCode, parameter, hint string) error {
+	diagnose := func(code shared.DiagnosticCode, parameter string, hint shared.JSONHint) error {
 		return shared.WithJSONRecoveryHint(shared.WithDiagnostic(shared.NewValidationError(err), code, parameter), hint)
 	}
 	if validation, ok := errors.AsType[*screenshots.PlanValidationError](err); ok {

@@ -86,7 +86,7 @@ Examples:
 				}
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.IAPOfferCodesOption{
@@ -133,11 +133,10 @@ func newIAPOfferCodesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc iap offer-codes view --offer-code-id "CODE_ID"`,
-		IDFlag:             "offer-code-id",
-		IDUsage:            "Offer code ID",
-		IDType:             "inAppPurchaseOfferCodes",
-		RequiredDiagnostic: true,
-		NotFoundHint:       "List the in-app purchase's offer codes with asc iap offer-codes list --iap-id IAP_ID --paginate --output json and use a data[].id.",
+		IDFlag:       "offer-code-id",
+		IDUsage:      "Offer code ID",
+		IDType:       "inAppPurchaseOfferCodes",
+		NotFoundHint: "List the in-app purchase's offer codes with asc iap offer-codes list --iap-id IAP_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetInAppPurchaseOfferCode(ctx, id)
 		},

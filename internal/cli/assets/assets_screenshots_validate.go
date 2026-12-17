@@ -436,7 +436,7 @@ const screenshotValidateHint = " Run asc screenshots validate --path SCREENSHOT_
 func screenshotFilesError(result *screenshotValidateResult) error {
 	messages := make([]string, 0, result.ErrorCount)
 	var diagnostic shared.DiagnosticCode
-	var hint string
+	var hint shared.JSONHint
 	for _, issue := range result.Issues {
 		if issue.Severity != screenshotValidateSeverityError {
 			continue
@@ -451,7 +451,7 @@ func screenshotFilesError(result *screenshotValidateResult) error {
 			case "format_mismatch":
 				hint = "Match the file extension to the encoded image format."
 			case "alpha_channel", "duplicate_content":
-				hint = issue.Remediation
+				hint = shared.JSONHint(issue.Remediation)
 			default:
 				hint = "Use a readable PNG or JPEG screenshot."
 			}

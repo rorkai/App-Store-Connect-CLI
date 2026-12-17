@@ -20,6 +20,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -47,11 +48,11 @@ type signingCertificateCreateRequest struct {
 func createMissingSigningCertificate(ctx context.Context, client *asc.Client, request signingCertificateCreateRequest) (asc.Resource[asc.CertificateAttributes], createdSigningIdentity, error) {
 	certificateType := strings.TrimSpace(request.CertificateType)
 	if certificateType == "" {
-		return asc.Resource[asc.CertificateAttributes]{}, createdSigningIdentity{}, fmt.Errorf("certificate type is required")
+		return asc.Resource[asc.CertificateAttributes]{}, createdSigningIdentity{}, fmt.Errorf("certificate type is %w", inputerror.ErrRequired)
 	}
 	for _, path := range []string{request.KeyPath, request.CSRPath, request.P12Path} {
 		if strings.TrimSpace(path) == "" {
-			return asc.Resource[asc.CertificateAttributes]{}, createdSigningIdentity{}, fmt.Errorf("certificate output path is required")
+			return asc.Resource[asc.CertificateAttributes]{}, createdSigningIdentity{}, fmt.Errorf("certificate output path is %w", inputerror.ErrRequired)
 		}
 	}
 	if len(request.Password) == 0 {
@@ -185,7 +186,7 @@ type signingCertificateOutputs struct {
 
 func (outputs *signingCertificateOutputs) Prepare(paths []string, replace bool) error {
 	if outputs == nil {
-		return fmt.Errorf("certificate outputs are required")
+		return fmt.Errorf("certificate outputs are %w", inputerror.ErrRequired)
 	}
 	if outputs.prepared {
 		if outputs.replace != replace || len(outputs.paths) != len(paths) {
@@ -218,7 +219,7 @@ func (outputs *signingCertificateOutputs) Prepare(paths []string, replace bool) 
 	for _, path := range paths {
 		if strings.TrimSpace(path) == "" {
 			closeOnError()
-			return fmt.Errorf("certificate output path is required")
+			return fmt.Errorf("certificate output path is %w", inputerror.ErrRequired)
 		}
 		absolute, err := filepath.Abs(path)
 		if err != nil {
@@ -373,7 +374,7 @@ func primarySigningCertificateType(profileType, explicit string) (string, error)
 	}
 	primary := strings.TrimSpace(strings.Split(value, ",")[0])
 	if primary == "" {
-		return "", fmt.Errorf("certificate type is required")
+		return "", fmt.Errorf("certificate type is %w", inputerror.ErrRequired)
 	}
 	return primary, nil
 }

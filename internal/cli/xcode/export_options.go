@@ -84,21 +84,21 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			trimmedDestination := strings.TrimSpace(*destination)
 			if trimmedDestination != "export" && trimmedDestination != "upload" {
-				return d.UsageError("--destination must be one of: export, upload")
+				return d.InvalidUsageError("--destination must be one of: export, upload")
 			}
 			trimmedSigningStyle, err := localxcode.NormalizeExportOptionsSigningStyle(*signingStyle)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			trimmedMethod, err := localxcode.NormalizeExportOptionsMethod(*method)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if trimmedMethod != "app-store-connect" && trimmedDestination != "export" {
-				return d.UsageErrorf("%s requires destination=export", trimmedMethod)
+				return d.MissingUsageErrorf("%s requires destination=export", trimmedMethod)
 			}
 			if err := localxcode.ValidateExportOptionsMethodSigningStyle(trimmedMethod, trimmedSigningStyle); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			trimmedArchivePath := osPath(d, strings.TrimSpace(*archivePath))
@@ -117,7 +117,7 @@ Examples:
 				return d.RequiredFlag("--output-path")
 			}
 			if err := localxcode.ValidateExportOptionsArchivePath(trimmedArchivePath); err != nil {
-				return d.UsageErrorf("xcode export-options generate: %v", err)
+				return d.UsageErr(fmt.Errorf("xcode export-options generate: %w", err))
 			}
 
 			result, err := runGenerateExportOptions(ctx, localxcode.ExportOptionsGenerateOptions{

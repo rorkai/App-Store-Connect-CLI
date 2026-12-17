@@ -43,17 +43,17 @@ Examples:
 				return shared.MissingRequiredUsageError("--app")
 			}
 			if _, err := asc.ValidateResourcePathSegment(resolvedAppID); err != nil {
-				return d.UsageErrorf("analytics request: --app: %v", err)
+				return d.UsageErr(fmt.Errorf("analytics request: --app: %w", err))
 			}
 			if strings.TrimSpace(*accessType) == "" {
 				return d.RequiredFlag("--access-type")
 			}
 			normalizedAccessType, err := normalizeAnalyticsAccessType(*accessType)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -62,7 +62,7 @@ Examples:
 			}
 
 			if *reuseExisting {
-				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+				requestCtx, cancel := d.Timeout(ctx)
 				defer cancel()
 
 				result, err := createOrReuseAnalyticsReportRequest(requestCtx, d, client, resolvedAppID, normalizedAccessType)
@@ -139,11 +139,11 @@ Examples:
 			}
 			resolvedAppID := d.ResolveAppID(*appID)
 			if err := validateAnalyticsRequestsCursor(*next, resolvedAppID); err != nil {
-				return d.UsageErrorf("analytics requests: %v", err)
+				return d.UsageErr(fmt.Errorf("analytics requests: %w", err))
 			}
 			if strings.TrimSpace(*requestID) != "" {
 				if err := validateAnalyticsRequestID(*requestID); err != nil {
-					return d.UsageErrorf("analytics requests: %v", err)
+					return d.UsageErr(fmt.Errorf("analytics requests: %w", err))
 				}
 			}
 
@@ -151,15 +151,15 @@ Examples:
 			if strings.TrimSpace(*accessType) != "" {
 				accessTypeValue, err := normalizeAnalyticsAccessType(*accessType)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				normalizedAccessType = accessTypeValue
 			}
 			if normalizedAccessType != "" && strings.TrimSpace(*requestID) != "" {
-				return d.UsageError("--access-type cannot be used with --request-id")
+				return d.InvalidUsageError("--access-type cannot be used with --request-id")
 			}
 			if normalizedAccessType != "" && strings.TrimSpace(*next) != "" {
-				return d.UsageError("--access-type cannot be used with --next")
+				return d.InvalidUsageError("--access-type cannot be used with --next")
 			}
 
 			if resolvedAppID == "" && strings.TrimSpace(*next) == "" && strings.TrimSpace(*requestID) == "" {
@@ -172,7 +172,7 @@ Examples:
 				return fmt.Errorf("analytics requests: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			var response *asc.AnalyticsReportRequestsResponse
@@ -361,7 +361,7 @@ Examples:
 				return d.RequiredFlag("--request-id")
 			}
 			if err := validateAnalyticsRequestID(id); err != nil {
-				return d.UsageErrorf("analytics requests delete: %v", err)
+				return d.UsageErr(fmt.Errorf("analytics requests delete: %w", err))
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -466,23 +466,23 @@ Examples:
 			}
 			if strings.TrimSpace(*requestID) != "" {
 				if err := validateAnalyticsRequestID(*requestID); err != nil {
-					return d.UsageErrorf("analytics view: %v", err)
+					return d.UsageErr(fmt.Errorf("analytics view: %w", err))
 				}
 			}
 			if strings.TrimSpace(*instanceID) != "" {
 				if _, err := asc.ValidateResourcePathSegment(*instanceID); err != nil {
-					return d.UsageErrorf("analytics view: --instance-id: %v", err)
+					return d.UsageErr(fmt.Errorf("analytics view: --instance-id: %w", err))
 				}
 			}
 			if err := validateAnalyticsViewCursor(*next, *requestID); err != nil {
-				return d.UsageErrorf("analytics view: %v", err)
+				return d.UsageErr(fmt.Errorf("analytics view: %w", err))
 			}
 
 			var processingDateFilter string
 			if processingDateProvided {
 				normalized, normalizeErr := normalizeAnalyticsProcessingDateFilter(*processingDate)
 				if normalizeErr != nil {
-					return d.UsageErrorf("analytics view: %v", normalizeErr)
+					return d.UsageErr(fmt.Errorf("analytics view: %w", normalizeErr))
 				}
 				processingDateFilter = normalized
 			}
@@ -490,7 +490,7 @@ Examples:
 			if granularityProvided {
 				normalized, normalizeErr := normalizeAnalyticsGranularities(*granularity)
 				if normalizeErr != nil {
-					return d.UsageErrorf("analytics view: %v", normalizeErr)
+					return d.UsageErr(fmt.Errorf("analytics view: %w", normalizeErr))
 				}
 				granularities = normalized
 			}
@@ -556,11 +556,11 @@ Examples:
 }
 
 func analyticsViewLookupMiss(err error, parameter string, moreReports bool) error {
-	hint := "List available instances and their processing dates with asc analytics view --request-id REQUEST_ID --paginate --output json."
+	var hint shared.JSONHint = "List available instances and their processing dates with asc analytics view --request-id REQUEST_ID --paginate --output json."
 	if moreReports {
 		hint = "Add --paginate to the same command to search the remaining report pages."
 	}
-	return analyticsNotFoundError(shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint), parameter)
+	return analyticsNotFoundError(shared.WithRecoveryHints(err, string(hint), hint), parameter)
 }
 
 // newAnalyticsDownloadCommand downloads analytics report data.
@@ -633,10 +633,10 @@ Examples:
 				return d.RequiredFlag("--instance-id")
 			}
 			if err := validateAnalyticsRequestID(*requestID); err != nil {
-				return d.UsageErrorf("analytics download: %v", err)
+				return d.UsageErr(fmt.Errorf("analytics download: %w", err))
 			}
 			if _, err := asc.ValidateResourcePathSegment(*instanceID); err != nil {
-				return d.UsageErrorf("analytics download: --instance-id: %v", err)
+				return d.UsageErr(fmt.Errorf("analytics download: --instance-id: %w", err))
 			}
 			destination := strings.TrimSpace(*outputDir)
 			if err := validateAnalyticsSegmentDownloadFlags(d, fs, *allSegments, destination); err != nil {
@@ -644,7 +644,7 @@ Examples:
 			}
 			if *allSegments {
 				if _, err := shared.ValidateOutputFormat(*outputFlags.OutputFormat, *outputFlags.Pretty); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				result, err := downloadAnalyticsInstance(ctx, d, strings.TrimSpace(*requestID), strings.TrimSpace(*instanceID), destination, *decompress)
 				if err != nil {
@@ -657,13 +657,13 @@ Examples:
 			}
 			if strings.TrimSpace(*segmentID) != "" {
 				if _, err := asc.ValidateResourcePathSegment(*segmentID); err != nil {
-					return d.UsageErrorf("analytics download: --segment-id: %v", err)
+					return d.UsageErr(fmt.Errorf("analytics download: --segment-id: %w", err))
 				}
 			}
 
 			defaultOutput := analyticsDownloadDefaultOutput(*requestID, *instanceID, *segmentID)
 			compressedPath, decompressedPath := shared.ResolveReportOutputPaths(*output, defaultOutput, ".csv", *decompress)
-			if err := checkAnalyticsOutputFilesAvailable(d, compressedPath, decompressedPath); err != nil {
+			if err := d.CheckReportOutputsAvailable(compressedPath, decompressedPath); err != nil {
 				return fmt.Errorf("analytics download: %w", err)
 			}
 

@@ -140,11 +140,10 @@ func newAppClipInvocationLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Comma
 
 Examples:
   asc app-clips invocations localizations delete --localization-id "LOC_ID" --confirm`,
-		IDFlag:             "localization-id",
-		IDUsage:            "Localization ID",
-		IDType:             "betaAppClipInvocationLocalizations",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "localization-id",
+		IDUsage: "Localization ID",
+		IDType:  "betaAppClipInvocationLocalizations",
+		Deps:    d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteBetaAppClipInvocationLocalization(ctx, id)
 		},

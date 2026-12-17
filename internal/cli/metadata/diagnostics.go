@@ -83,50 +83,33 @@ func localizationSchemaUsageError(d *shared.Deps, scope, filePath string, cause 
 			code = fileCode
 		}
 		err := d.UsageErrorf("cannot read metadata file %s: %v", filePath, cause)
-		writeMetadataHint(d, metadataUnreadableFileHint)
-		return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, metadataUnreadableFileHint), code, "--dir")
+		return shared.WithDiagnostic(d.WithUsageHint(err, metadataUnreadableFileHint), code, "--dir")
 	}
-	usageErr := d.UsageErrorf("invalid metadata schema in %s: %v", filePath, cause)
+	usageErr := d.InvalidUsageErrorf("invalid metadata schema in %s: %v", filePath, cause)
 	schemaErr := settingsSchemaError{error: usageErr, scope: scope}
-	writeMetadataHint(d, schemaErr.hint())
+	d.PrintHint(schemaErr.hint())
 	return shared.WithDiagnostic(schemaErr, shared.DiagnosticFileInvalidFormat, "")
 }
 
-func metadataUsageHintError(d *shared.Deps, parameter, message, hint string) error {
-	err := d.UsageError(message)
-	writeMetadataHint(d, hint)
-	return shared.WithDiagnostic(
-		shared.WithJSONRecoveryHint(err, hint),
-		shared.DiagnosticInvalidInput,
-		parameter,
-	)
+func metadataUsageHintError(d *shared.Deps, parameter string, err error, hint shared.JSONHint) error {
+	return shared.WithDiagnostic(d.WithUsageHint(d.UsageErr(err), hint), shared.DiagnosticInvalidInput, parameter)
 }
 
 // metadataLocaleFileError reports a localization file under --dir whose name
 // is not a supported locale.
 func metadataLocaleFileError(d *shared.Deps, scope, fileName string, cause error) error {
 	message := fmt.Sprintf("invalid %s localization file %q: %v", scope, fileName, cause)
-	err := d.UsageError(message)
-	writeMetadataHint(d, metadataLocaleFilenameHint)
-	jsonHint := metadataLocaleFilenameHint
+	err := d.InvalidUsageError(message)
+	d.PrintHint(metadataLocaleFilenameHint)
+	var jsonHint shared.JSONHint = metadataLocaleFilenameHint
 	var localeErr *metadataLocaleError
 	if errors.As(cause, &localeErr) && len(localeErr.candidates) > 0 {
-		jsonHint = "Rename the file to one of these locales: " + strings.Join(localeErr.candidates, ", ") + ". " + jsonHint
+		jsonHint = "Rename the file to one of these locales: " + shared.JSONHint(strings.Join(localeErr.candidates, ", ")) + ". " + jsonHint
 	}
 	return shared.WithDiagnostic(
 		shared.WithJSONRecoveryHint(err, jsonHint),
 		shared.DiagnosticInvalidInput,
 		"--dir",
-	)
-}
-
-// metadataInvalidFlagValueError reports an unsupported value for parameter,
-// whose message lists the supported values, as invalid input on that flag.
-func metadataInvalidFlagValueError(d *shared.Deps, parameter string, err error) error {
-	return shared.WithDiagnostic(
-		shared.WithJSONRecoveryHint(d.UsageError(err.Error()), err.Error()+"."),
-		shared.DiagnosticInvalidInput,
-		parameter,
 	)
 }
 

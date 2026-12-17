@@ -67,10 +67,10 @@ func NewCategoriesSetCommand(config CategoriesSetCommandConfig) *ffcli.Command {
 			}
 
 			if appIDValue == "" {
-				return d.UsageErrorf("%s: --app is required (or set ASC_APP_ID)", config.ErrorPrefix)
+				return d.RequiredFlagError("--app", config.ErrorPrefix+": --app is required (or set ASC_APP_ID)")
 			}
 			if primaryValue == "" {
-				return d.UsageErrorf("%s: --primary is required", config.ErrorPrefix)
+				return d.RequiredFlagError("--primary", config.ErrorPrefix+": --primary is required")
 			}
 
 			client, err := getASCClient()

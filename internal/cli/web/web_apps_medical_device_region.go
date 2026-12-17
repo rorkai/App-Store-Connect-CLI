@@ -97,20 +97,20 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			regionValues, err := webcore.NormalizeMedicalDeviceDeclarationRegions([]string{*region})
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(regionValues) != 1 {
-				return d.UsageError("--region is required")
+				return d.RequiredFlagError("--region", "--region is required")
 			}
 			resolvedRegion := regionValues[0]
 
 			pathValue := strings.TrimSpace(*inputPath)
 			if pathValue == "" {
-				return d.UsageError("--input is required")
+				return d.RequiredFlagError("--input", "--input is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -118,7 +118,7 @@ Examples:
 
 			options, metadata, err := readWebMedicalDeviceRegionInput(d.OSPath(pathValue))
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if metadata.RegistrationNumberProvided && !options.Declaration {
 				return d.UsageError("registrationNumber is only supported when declaration is true")
@@ -127,7 +127,7 @@ Examples:
 				return d.UsageError("supportInfo is only supported when declaration is true")
 			}
 			if err := webcore.ValidateMedicalDeviceRegionOptions(resolvedRegion, options); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			accountID, client, requestCtx, cancel, err := resolveWebComplianceClient(ctx, d, authFlags, "web apps medical-device region set")

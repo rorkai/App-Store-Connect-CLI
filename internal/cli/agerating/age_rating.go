@@ -114,11 +114,11 @@ Examples:
 			}
 			fieldValues, err := shared.NormalizeSelection(*fields, shared.AgeRatingDeclarationSparseFields, "--fields")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			fieldsProvided := shared.FlagProvided(fs, "fields")
 			if fieldsProvided && len(fieldValues) == 0 {
-				return d.UsageError("--fields must not be empty")
+				return d.InvalidUsageError("--fields must not be empty")
 			}
 
 			client, err := d.Client()
@@ -126,7 +126,7 @@ Examples:
 				return fmt.Errorf("age-rating view: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if appValue != "" {
@@ -258,15 +258,15 @@ Examples:
 
 			if idFlagProvided || idValue != "" {
 				if appFlagProvided || appValue != "" {
-					err := d.UsageError("--id cannot be combined with --app, ASC_APP_ID, or a configured app; omit --id to edit the selected app scope. For direct mode, set ASC_APP_ID= and omit --app and other scope selectors.")
+					err := d.InvalidUsageError("--id cannot be combined with --app, ASC_APP_ID, or a configured app; omit --id to edit the selected app scope. For direct mode, set ASC_APP_ID= and omit --app and other scope selectors.")
 					return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, "Omit --id to edit the selected app scope (or pass --app APP_ID), or clear ASC_APP_ID= and omit --app, --app-info-id, and --version-id for direct --id mode."), shared.DiagnosticConflictingInput, "--id")
 				}
 				if appInfoFlagProvided || appInfoValue != "" {
-					err := d.UsageError("--id cannot be combined with --app-info-id; omit --id to edit the selected app-info scope. For direct mode, set ASC_APP_ID= and omit --app-info-id and other scope selectors.")
+					err := d.InvalidUsageError("--id cannot be combined with --app-info-id; omit --id to edit the selected app-info scope. For direct mode, set ASC_APP_ID= and omit --app-info-id and other scope selectors.")
 					return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, "Omit --id to edit the selected app-info scope, or omit --app-info-id (and clear ASC_APP_ID=) for direct --id mode."), shared.DiagnosticConflictingInput, "--id")
 				}
 				if versionFlagProvided || versionValue != "" {
-					err := d.UsageError("--id cannot be combined with --version-id; omit --id to edit the selected version scope. For direct mode, set ASC_APP_ID= and omit --version-id and other scope selectors.")
+					err := d.InvalidUsageError("--id cannot be combined with --version-id; omit --id to edit the selected version scope. For direct mode, set ASC_APP_ID= and omit --version-id and other scope selectors.")
 					return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, "Omit --id to edit the selected version scope, or omit --version-id (and clear ASC_APP_ID=) for direct --id mode."), shared.DiagnosticConflictingInput, "--id")
 				}
 			}
@@ -282,7 +282,7 @@ Examples:
 			}
 
 			if emptyBooleanFlag != "" {
-				return d.UsageErrorf("--%s must be true or false", emptyBooleanFlag)
+				return d.InvalidUsageErrorf("--%s must be true or false", emptyBooleanFlag)
 			}
 
 			values := map[string]string{
@@ -328,15 +328,15 @@ Examples:
 
 			gracProvided := shared.FlagProvided(fs, "grac-rating-classification-number")
 			if gracProvided && *clearGracNumber {
-				return d.UsageError("--grac-rating-classification-number cannot be combined with --clear-grac-rating-classification-number")
+				return d.InvalidUsageError("--grac-rating-classification-number cannot be combined with --clear-grac-rating-classification-number")
 			}
 			gracValue := strings.TrimSpace(*gracNumber)
 			if gracProvided && gracValue == "" {
-				return d.UsageError("--grac-rating-classification-number must not be empty")
+				return d.InvalidUsageError("--grac-rating-classification-number must not be empty")
 			}
 			attributes, err := buildAgeRatingAttributes(values)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := validateAgeRatingDependencies(d, attributes); err != nil {
 				return err
@@ -442,23 +442,23 @@ func explainAgeRatingEditError(err error) error {
 		}
 	}
 	if strings.HasPrefix(apiErr.Code, "STATE_ERROR") {
-		return shared.WithDiagnostic(shared.WithJSONRecoveryHint(&shared.HintedError{Err: wrapped, Hint: ageRatingStateConflictHint}, ageRatingStateConflictHint), shared.DiagnosticStateNotReady, "")
+		return shared.WithDiagnostic(shared.WithRecoveryHints(wrapped, ageRatingStateConflictHint, ageRatingStateConflictHint), shared.DiagnosticStateNotReady, "")
 	}
 	return shared.WithDiagnostic(wrapped, shared.DiagnosticResourceConflict, "")
 }
 
 func validateAgeRatingDependencies(d *shared.Deps, attrs asc.AgeRatingDeclarationAttributes) error {
 	if boolIsTrue(nullableBoolValue(attrs.SocialMedia)) && boolIsFalse(attrs.UserGeneratedContent) {
-		return d.UsageError("--social-media true cannot be combined with --user-generated-content false")
+		return d.InvalidUsageError("--social-media true cannot be combined with --user-generated-content false")
 	}
 	if boolIsTrue(nullableBoolValue(attrs.SocialMediaAgeRestricted)) && boolIsFalse(attrs.AgeAssurance) {
-		return d.UsageError("--social-media-age-restricted true cannot be combined with --age-assurance false")
+		return d.InvalidUsageError("--social-media-age-restricted true cannot be combined with --age-assurance false")
 	}
 	if boolIsTrue(nullableBoolValue(attrs.SocialMediaAgeRestricted)) && boolIsFalse(nullableBoolValue(attrs.SocialMedia)) {
-		return d.UsageError("--social-media-age-restricted true cannot be combined with --social-media false")
+		return d.InvalidUsageError("--social-media-age-restricted true cannot be combined with --social-media false")
 	}
 	if boolIsTrue(nullableBoolValue(attrs.SocialMediaAgeRestricted)) && boolIsFalse(attrs.UserGeneratedContent) {
-		return d.UsageError("--social-media-age-restricted true cannot be combined with --user-generated-content false")
+		return d.InvalidUsageError("--social-media-age-restricted true cannot be combined with --user-generated-content false")
 	}
 	return nil
 }

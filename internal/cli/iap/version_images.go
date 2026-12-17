@@ -43,13 +43,13 @@ func newIAPVersionImagesListCommand(d *shared.Deps) *ffcli.Command {
 			}
 			fields, err := shared.NormalizeSelection(*imageFields, iapVersionImageFields, "--image-fields")
 			if err != nil {
-				return d.UsageError("iap versions images list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap versions images list: %w", err))
 			}
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("iap versions images list: %w", err)
 			}
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			firstPageLimit := *limit
 			if *paginate && firstPageLimit == 0 {
@@ -131,22 +131,21 @@ func newIAPVersionImagesViewCommand(d *shared.Deps) *ffcli.Command {
 	var fields []string
 
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
-		FlagSetName:        "versions images view",
-		Name:               "view",
-		ShortUsage:         `asc iap versions images view --image-id "IMAGE_ID"`,
-		ShortHelp:          "View a version-scoped IAP image.",
-		LongHelp:           "View a version-scoped IAP image.",
-		IDFlag:             "image-id",
-		IDUsage:            "Image ID",
-		IDType:             "inAppPurchaseImages",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		FlagSetName: "versions images view",
+		Name:        "view",
+		ShortUsage:  `asc iap versions images view --image-id "IMAGE_ID"`,
+		ShortHelp:   "View a version-scoped IAP image.",
+		LongHelp:    "View a version-scoped IAP image.",
+		IDFlag:      "image-id",
+		IDUsage:     "Image ID",
+		IDType:      "inAppPurchaseImages",
+		Deps:        d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			imageFields := fs.String("image-fields", "", "fields[inAppPurchaseImages] (comma-separated)")
 			return func() (err error) {
 				fields, err = shared.NormalizeSelection(*imageFields, iapVersionImageFields, "--image-fields")
 				if err != nil {
-					return d.UsageError("iap versions images view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("iap versions images view: %w", err))
 				}
 				return nil
 			}
@@ -175,7 +174,7 @@ func newIAPVersionImagesUpdateCommand(d *shared.Deps) *ffcli.Command {
 			}
 			uploadedValue, err := strconv.ParseBool(strings.TrimSpace(*uploaded))
 			if err != nil {
-				return d.UsageError("iap versions images update: --uploaded must be true or false")
+				return d.InvalidUsageError("iap versions images update: --uploaded must be true or false")
 			}
 			client, err := d.Client()
 			if err != nil {
@@ -194,16 +193,15 @@ func newIAPVersionImagesUpdateCommand(d *shared.Deps) *ffcli.Command {
 
 func newIAPVersionImagesDeleteCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
-		FlagSetName:        "versions images delete",
-		Name:               "delete",
-		ShortUsage:         `asc iap versions images delete --image-id "IMAGE_ID" --confirm`,
-		ShortHelp:          "Delete a version-scoped IAP image.",
-		LongHelp:           "Delete a version-scoped IAP image.",
-		IDFlag:             "image-id",
-		IDUsage:            "Image ID",
-		IDType:             "inAppPurchaseImages",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		FlagSetName: "versions images delete",
+		Name:        "delete",
+		ShortUsage:  `asc iap versions images delete --image-id "IMAGE_ID" --confirm`,
+		ShortHelp:   "Delete a version-scoped IAP image.",
+		LongHelp:    "Delete a version-scoped IAP image.",
+		IDFlag:      "image-id",
+		IDUsage:     "Image ID",
+		IDType:      "inAppPurchaseImages",
+		Deps:        d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteInAppPurchaseImageV2(ctx, id)
 		},

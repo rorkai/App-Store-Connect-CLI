@@ -140,7 +140,7 @@ Examples:
 			}
 
 			if *versionsLimit != 0 && (*versionsLimit < 1 || *versionsLimit > 50) {
-				return d.UsageError("iap list: --versions-limit must be between 1 and 50")
+				return d.InvalidUsageError("iap list: --versions-limit must be between 1 and 50")
 			}
 			if *legacy && strings.TrimSpace(*fields) != "" {
 				return d.UsageError("iap list: --fields requires the v2 endpoint")
@@ -153,7 +153,7 @@ Examples:
 			}
 			for _, name := range []string{"product-id", "name", "state", "type", "sort"} {
 				if *legacy && shared.FlagProvided(fs, name) {
-					return d.UsageErrorf("iap list: --%s requires the v2 endpoint", name)
+					return d.MissingUsageErrorf("iap list: --%s requires the v2 endpoint", name)
 				}
 			}
 			for _, selector := range []struct {
@@ -167,37 +167,37 @@ Examples:
 				{"sort", *sort},
 			} {
 				if shared.FlagProvided(fs, selector.name) && strings.TrimSpace(selector.value) == "" {
-					return d.UsageErrorf("iap list: --%s must not be empty", selector.name)
+					return d.InvalidUsageErrorf("iap list: --%s must not be empty", selector.name)
 				}
 			}
 
 			productIDValues, err := normalizeIAPListCSV(*productID, "--product-id")
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			nameValues, err := normalizeIAPListCSV(*name, "--name")
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			stateValues, err := normalizeIAPListEnum(*state, "--state", iapListStates)
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			typeValues, err := normalizeIAPListEnum(*iapType, "--type", asc.ValidIAPTypes)
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			sortValues, err := normalizeIAPListSort(*sort)
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			fieldValues, err := shared.NormalizeSelection(*fields, iapVersionIAPFields, "--fields")
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			includeValues, err := shared.NormalizeSelection(*include, iapListIncludes, "--include")
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			included, err := includedFields.ResolveWith(d, "iap list", *next, includeValues)
 			if err != nil {
@@ -208,7 +208,7 @@ Examples:
 			}
 			versionFieldValues, err := shared.NormalizeSelection(*versionFields, iapVersionFields, "--version-fields")
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 
 			client, err := d.Client()
@@ -216,7 +216,7 @@ Examples:
 				return fmt.Errorf("iap list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.IAPOption{
@@ -290,28 +290,32 @@ Examples:
 func newIAPGetCommand(d *shared.Deps) *ffcli.Command {
 	var (
 		legacy *bool
+		appID  *string
 		opts   []asc.IAPGetOption
 	)
 
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "view",
 		ShortUsage: "asc iap view --id \"IAP_ID\"",
-		ShortHelp:  "View an in-app purchase by ID.",
-		LongHelp: `View an in-app purchase by ID.
+		ShortHelp:  "View an in-app purchase by ID, product ID, or exact name.",
+		LongHelp: `View an in-app purchase by ID, product ID, or exact name.
+
+A product ID or name needs --app (or ASC_APP_ID).
 
 Examples:
   asc iap view --id "IAP_ID"
+  asc iap view --id "com.example.pro" --app "APP_ID"
   asc iap view --id "IAP_ID" --include-versions --versions-limit 10
   asc iap view --id "IAP_ID" --include appStoreReviewScreenshot,inAppPurchaseLocalizations
   asc iap view --id "IAP_ID" --fields name,versions
   asc iap view --id "IAP_ID" --legacy`,
-		IDFlag:             "id",
-		IDUsage:            "In-app purchase ID",
-		IDType:             "inAppPurchases",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "id",
+		IDUsage: "In-app purchase ID, product ID, or exact current name",
+		IDType:  "inAppPurchases",
+		Deps:    d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "iap-id", "id")
+			appID = fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env; required when --id uses a product ID or name)")
 			legacy = fs.Bool("legacy", false, "Use legacy v1 in-app purchase endpoint")
 			include := fs.String("include", "", "Include relationships (comma-separated, v2 only): "+strings.Join(iapViewIncludes, ", "))
 			includedResources := maps.Clone(iapIncludedResources)
@@ -323,7 +327,7 @@ Examples:
 			versionFields := fs.String("version-fields", "", "fields[inAppPurchaseVersions] (comma-separated, v2 only)")
 			return func() error {
 				if *versionsLimit != 0 && (*versionsLimit < 1 || *versionsLimit > 50) {
-					return d.UsageError("iap view: --versions-limit must be between 1 and 50")
+					return d.InvalidUsageError("iap view: --versions-limit must be between 1 and 50")
 				}
 				if *legacy && strings.TrimSpace(*fields) != "" {
 					return d.UsageError("iap view: --fields requires the v2 endpoint")
@@ -336,11 +340,11 @@ Examples:
 				}
 				fieldValues, err := shared.NormalizeSelection(*fields, iapVersionIAPFields, "--fields")
 				if err != nil {
-					return d.UsageError("iap view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("iap view: %w", err))
 				}
 				includeValues, err := shared.NormalizeSelection(*include, iapViewIncludes, "--include")
 				if err != nil {
-					return d.UsageError("iap view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("iap view: %w", err))
 				}
 				included, err := includedFields.ResolveWith(d, "iap view", "", includeValues)
 				if err != nil {
@@ -351,7 +355,10 @@ Examples:
 				}
 				versionFieldValues, err := shared.NormalizeSelection(*versionFields, iapVersionFields, "--version-fields")
 				if err != nil {
-					return d.UsageError("iap view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("iap view: %w", err))
+				}
+				if err := d.RequireAppForStableSelector(d.ResolveAppSelector(*appID).Value, fs.Lookup("id").Value.String(), "--id"); err != nil {
+					return err
 				}
 				opts = []asc.IAPGetOption{
 					asc.WithIAPGetFields(fieldValues),
@@ -363,8 +370,15 @@ Examples:
 				return nil
 			}
 		},
-		NotFoundHint: "--id takes the in-app purchase's ID. Find it with asc iap list --app APP_ID --paginate --output json and use its data[].id.",
+		NotFoundHint: "--id takes the in-app purchase's ID, product ID or exact name. Find it with asc iap list --app APP_ID --paginate --output json and use its data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			if shared.SelectorNeedsLookup(id) {
+				resolved, err := shared.ResolveIAPIDWithAppSelector(ctx, client, d.ResolveAppSelector(*appID), id)
+				if err != nil {
+					return nil, err
+				}
+				id = resolved
+			}
 			if *legacy {
 				return client.GetInAppPurchase(ctx, id)
 			}
@@ -407,7 +421,7 @@ Examples:
 			normalizedType, err := normalizeIAPType(*iapType)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			name := strings.TrimSpace(*refName)
@@ -533,10 +547,9 @@ func newIAPDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc iap delete --id "IAP_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "In-app purchase ID",
-		IDType:             "inAppPurchases",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "In-app purchase ID",
+		IDType:  "inAppPurchases",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteInAppPurchaseV2(ctx, id)
 		},
@@ -549,7 +562,7 @@ Examples:
 func normalizeIAPType(value string) (string, error) {
 	normalized := strings.TrimSpace(strings.ToUpper(value))
 	if normalized == "" {
-		return "", fmt.Errorf("--type is required")
+		return "", &shared.MissingFlagError{Flag: "--type"}
 	}
 	if slices.Contains(asc.ValidIAPTypes, normalized) {
 		return normalized, nil

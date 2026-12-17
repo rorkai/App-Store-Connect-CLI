@@ -279,9 +279,8 @@ func newTestFlightReviewAppGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight review app view --id "DETAIL_ID"`,
-		IDUsage:            "Beta app review detail ID",
-		IDType:             "betaAppReviewDetails",
-		RequiredDiagnostic: true,
+		IDUsage: "Beta app review detail ID",
+		IDType:  "betaAppReviewDetails",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBetaAppReviewDetailApp(ctx, id)
 		},
@@ -352,7 +351,7 @@ Examples:
 				return fmt.Errorf("testflight review submissions list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.BetaAppReviewSubmissionsOption{
@@ -453,9 +452,8 @@ func newTestFlightReviewSubmissionsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight review submissions view --id "SUBMISSION_ID"`,
-		IDUsage:            "Beta app review submission ID",
-		IDType:             "betaAppReviewSubmissions",
-		RequiredDiagnostic: true,
+		IDUsage: "Beta app review submission ID",
+		IDType:  "betaAppReviewSubmissions",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBetaAppReviewSubmission(ctx, id)
 		},
@@ -473,9 +471,8 @@ func newTestFlightReviewSubmissionsBuildCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight review submissions build --id "SUBMISSION_ID"`,
-		IDUsage:            "Beta app review submission ID",
-		IDType:             "betaAppReviewSubmissions",
-		RequiredDiagnostic: true,
+		IDUsage: "Beta app review submission ID",
+		IDType:  "betaAppReviewSubmissions",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBetaAppReviewSubmissionBuild(ctx, id)
 		},
@@ -585,9 +582,8 @@ func newTestFlightBetaDetailsBuildGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight beta-details build view --id "DETAIL_ID"`,
-		IDUsage:            "Build beta detail ID",
-		IDType:             "buildBetaDetails",
-		RequiredDiagnostic: true,
+		IDUsage: "Build beta detail ID",
+		IDType:  "buildBetaDetails",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBuildBetaDetailBuild(ctx, id)
 		},
@@ -684,10 +680,9 @@ func newTestFlightRecruitmentDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight recruitment delete --id "CRITERIA_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Recruitment criteria ID",
-		IDType:             "betaRecruitmentCriteria",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Recruitment criteria ID",
+		IDType:  "betaRecruitmentCriteria",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteBetaRecruitmentCriteria(ctx, id)
 		},
@@ -723,7 +718,7 @@ Examples:
 
 			fieldsValue, err := normalizeBetaRecruitmentCriterionOptionsFields(*fields)
 			if err != nil {
-				return usageErrorFromValidation(ctx, d, "testflight recruitment options: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("testflight recruitment options: %w", err))
 			}
 
 			client, err := d.Client()
@@ -776,7 +771,7 @@ Examples:
 
 			filterValues, err := parseDeviceFamilyOsVersionFilters(*filters)
 			if err != nil {
-				return usageErrorFromValidation(ctx, d, "testflight recruitment set: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("testflight recruitment set: %w", err))
 			}
 			if len(filterValues) == 0 {
 				return d.RequiredFlag("--os-version-filter")
@@ -955,10 +950,9 @@ func newTestFlightMetricsPublicLinkCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight metrics public-link --group "GROUP_ID"`,
-		IDFlag:             "group",
-		IDUsage:            "Beta group ID",
-		IDType:             "betaGroups",
-		RequiredDiagnostic: true,
+		IDFlag:  "group",
+		IDUsage: "Beta group ID",
+		IDType:  "betaGroups",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBetaGroupPublicLinkUsages(ctx, id)
 		},
@@ -976,10 +970,9 @@ func newTestFlightMetricsTestersCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight metrics testers --group "GROUP_ID"`,
-		IDFlag:             "group",
-		IDUsage:            "Beta group ID",
-		IDType:             "betaGroups",
-		RequiredDiagnostic: true,
+		IDFlag:  "group",
+		IDUsage: "Beta group ID",
+		IDType:  "betaGroups",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBetaGroupTesterUsages(ctx, id)
 		},

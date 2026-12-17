@@ -170,11 +170,10 @@ func newLocalizationsScreenshotSetsDeleteCommand(d *shared.Deps) *ffcli.Command 
 
 Examples:
   asc localizations screenshot-sets delete --id "SCREENSHOT_SET_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "App screenshot set ID",
-		IDType:             "appScreenshotSets",
-		RequiredDiagnostic: true,
-		DeleteErrorPrefix:  "localizations screenshot-sets delete",
+		IDFlag:            "id",
+		IDUsage:           "App screenshot set ID",
+		IDType:            "appScreenshotSets",
+		DeleteErrorPrefix: "localizations screenshot-sets delete",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppScreenshotSet(ctx, id)
 		},
@@ -214,10 +213,10 @@ Examples:
 				next := fs.Lookup("next").Value.String()
 				*include = strings.TrimSpace(*include)
 				if *include != "" && strings.TrimSpace(next) != "" {
-					return d.UsageError("localizations screenshot-sets list: --next cannot be combined with --include")
+					return d.InvalidUsageError("localizations screenshot-sets list: --next cannot be combined with --include")
 				}
 				if *include != "" && *include != "appScreenshots" {
-					return d.UsageError("localizations screenshot-sets list: --include must be appScreenshots")
+					return d.InvalidUsageError("localizations screenshot-sets list: --include must be appScreenshots")
 				}
 				var err error
 				included, err = includedFields.ResolveWith(d, "localizations screenshot-sets list", next, shared.SplitCSV(*include))

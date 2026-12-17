@@ -102,19 +102,19 @@ Example:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			resolvedDate := strings.TrimSpace(*date)
 			if _, _, err := normalizeTransactionTaxDateForCLI(resolvedDate); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			outPath := *outputPath
 			if strings.TrimSpace(outPath) == "" {
-				return d.UsageError("--output-path is required")
+				return d.RequiredFlagError("--output-path", "--output-path is required")
 			}
 			destination, err := newTransactionTaxDownloadDestination(d, outPath)
 			if err != nil {
-				return d.UsageErrorf("--output-path must be a file path: %v", err)
+				return d.InvalidUsageErrorf("--output-path must be a file path: %v", err)
 			}
 			defer destination.close()
 			if err := destination.check(); err != nil {

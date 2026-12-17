@@ -298,12 +298,12 @@ func parseEnvVarSetRequest(
 		return envVarSetRequest{}, d.RequiredFlag("--workflow-id")
 	}
 	if _, err := shared.ValidateOutputFormat(outputFormat, pretty); err != nil {
-		return envVarSetRequest{}, d.UsageError(err.Error())
+		return envVarSetRequest{}, d.UsageErr(err)
 	}
 
 	if batchStdin {
 		if shared.FlagProvided(fs, "name", "value", "value-stdin", "secret") {
-			return envVarSetRequest{}, d.UsageError("--batch-stdin cannot be combined with --name, --value, --value-stdin, or --secret")
+			return envVarSetRequest{}, d.InvalidUsageError("--batch-stdin cannot be combined with --name, --value, --value-stdin, or --secret")
 		}
 		entries, err := readEnvVarBatchStdin(ctx, d)
 		if err != nil {
@@ -322,7 +322,7 @@ func parseEnvVarSetRequest(
 		return envVarSetRequest{}, d.RequiredFlag("--name")
 	}
 	if valueStdin && shared.FlagProvided(fs, "value") {
-		return envVarSetRequest{}, d.UsageError("--value and --value-stdin are mutually exclusive")
+		return envVarSetRequest{}, d.InvalidUsageError("--value and --value-stdin are mutually exclusive")
 	}
 
 	varValue := value
@@ -402,7 +402,7 @@ func readStdinLimited(ctx context.Context, d *shared.Deps, flagName, terminalMsg
 		return nil, fmt.Errorf("xcode-cloud env-vars set: read stdin: %w", res.err)
 	}
 	if int64(len(res.data)) > maxBytes {
-		return nil, d.UsageErrorf("%s: stdin exceeds the %d-byte limit", flagName, maxBytes)
+		return nil, d.InvalidUsageErrorf("%s: stdin exceeds the %d-byte limit", flagName, maxBytes)
 	}
 	return res.data, nil
 }
@@ -413,10 +413,10 @@ func readEnvVarValueStdin(ctx context.Context, d *shared.Deps) (string, error) {
 		return "", err
 	}
 	if bytes.IndexByte(data, 0) >= 0 {
-		return "", d.UsageError("--value-stdin: stdin must not contain NUL bytes")
+		return "", d.InvalidUsageError("--value-stdin: stdin must not contain NUL bytes")
 	}
 	if !utf8.Valid(data) {
-		return "", d.UsageError("--value-stdin: stdin must be valid UTF-8")
+		return "", d.InvalidUsageError("--value-stdin: stdin must be valid UTF-8")
 	}
 	val := trimSingleTrailingLineEnding(string(data))
 	if val == "" {
@@ -442,10 +442,10 @@ func readEnvVarBatchStdin(ctx context.Context, d *shared.Deps) ([]envVarSetEntry
 
 func parseEnvVarBatchJSON(d *shared.Deps, data []byte) ([]envVarSetEntry, error) {
 	if bytes.IndexByte(data, 0) >= 0 {
-		return nil, d.UsageError("--batch-stdin: stdin must not contain NUL bytes")
+		return nil, d.InvalidUsageError("--batch-stdin: stdin must not contain NUL bytes")
 	}
 	if !utf8.Valid(data) {
-		return nil, d.UsageError("--batch-stdin: stdin must be valid UTF-8")
+		return nil, d.InvalidUsageError("--batch-stdin: stdin must be valid UTF-8")
 	}
 	if isBlankJSONWhitespace(data) {
 		return nil, d.UsageError("--batch-stdin: stdin JSON payload is empty")
@@ -457,7 +457,7 @@ func parseEnvVarBatchJSON(d *shared.Deps, data []byte) ([]envVarSetEntry, error)
 	dec := json.NewDecoder(bytes.NewReader(data))
 	tok, err := dec.Token()
 	if err != nil {
-		return nil, d.UsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
+		return nil, d.InvalidUsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
 	}
 
 	var entries []envVarSetEntry
@@ -474,7 +474,7 @@ func parseEnvVarBatchJSON(d *shared.Deps, data []byte) ([]envVarSetEntry, error)
 	}
 
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return nil, d.UsageErrorf("--batch-stdin: unexpected trailing JSON data at byte offset %d", dec.InputOffset())
+		return nil, d.InvalidUsageErrorf("--batch-stdin: unexpected trailing JSON data at byte offset %d", dec.InputOffset())
 	}
 	if len(entries) == 0 {
 		return nil, d.UsageError("--batch-stdin: batch input must contain at least one variable")
@@ -484,7 +484,7 @@ func parseEnvVarBatchJSON(d *shared.Deps, data []byte) ([]envVarSetEntry, error)
 	for i, entry := range entries {
 		key := foldEnvVarKey(entry.Name)
 		if _, exists := seen[key]; exists {
-			return nil, d.UsageErrorf("--batch-stdin: duplicate variable name %q at index %d", entry.Name, i)
+			return nil, d.InvalidUsageErrorf("--batch-stdin: duplicate variable name %q at index %d", entry.Name, i)
 		}
 		seen[key] = struct{}{}
 	}
@@ -522,34 +522,34 @@ func validateJSONNoUnpairedSurrogates(d *shared.Deps, data []byte) error {
 		escapeStart := i
 		i++
 		if i >= len(data) {
-			return d.UsageErrorf("--batch-stdin: invalid JSON at byte offset %d", escapeStart)
+			return d.InvalidUsageErrorf("--batch-stdin: invalid JSON at byte offset %d", escapeStart)
 		}
 		if data[i] != 'u' {
 			continue
 		}
 		if i+4 >= len(data) {
-			return d.UsageErrorf("--batch-stdin: invalid JSON Unicode escape at byte offset %d", escapeStart)
+			return d.InvalidUsageErrorf("--batch-stdin: invalid JSON Unicode escape at byte offset %d", escapeStart)
 		}
 		unit, ok := parseJSONHexUint16(data[i+1 : i+5])
 		if !ok {
-			return d.UsageErrorf("--batch-stdin: invalid JSON Unicode escape at byte offset %d", escapeStart)
+			return d.InvalidUsageErrorf("--batch-stdin: invalid JSON Unicode escape at byte offset %d", escapeStart)
 		}
 		i += 4
 		if !utf16.IsSurrogate(rune(unit)) {
 			continue
 		}
 		if unit >= 0xDC00 {
-			return d.UsageErrorf("--batch-stdin: invalid JSON Unicode surrogate at byte offset %d", escapeStart)
+			return d.InvalidUsageErrorf("--batch-stdin: invalid JSON Unicode surrogate at byte offset %d", escapeStart)
 		}
 		if i+6 >= len(data) || data[i+1] != '\\' || data[i+2] != 'u' {
-			return d.UsageErrorf("--batch-stdin: unpaired JSON Unicode surrogate at byte offset %d", escapeStart)
+			return d.InvalidUsageErrorf("--batch-stdin: unpaired JSON Unicode surrogate at byte offset %d", escapeStart)
 		}
 		low, ok := parseJSONHexUint16(data[i+3 : i+7])
 		if !ok {
-			return d.UsageErrorf("--batch-stdin: invalid JSON Unicode escape at byte offset %d", i+1)
+			return d.InvalidUsageErrorf("--batch-stdin: invalid JSON Unicode escape at byte offset %d", i+1)
 		}
 		if low < 0xDC00 || low > 0xDFFF {
-			return d.UsageErrorf("--batch-stdin: invalid JSON Unicode surrogate pair at byte offset %d", escapeStart)
+			return d.InvalidUsageErrorf("--batch-stdin: invalid JSON Unicode surrogate pair at byte offset %d", escapeStart)
 		}
 		i += 6
 	}
@@ -585,29 +585,29 @@ func parseEnvVarBatchWrapper(d *shared.Deps, dec *json.Decoder) ([]envVarSetEntr
 	for dec.More() {
 		keyTok, err := dec.Token()
 		if err != nil {
-			return nil, d.UsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
+			return nil, d.InvalidUsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
 		}
 		key, ok := keyTok.(string)
 		if !ok {
-			return nil, d.UsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
+			return nil, d.InvalidUsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
 		}
 		foldedKey := foldEnvVarKey(key)
 		if _, exists := seenKeys[foldedKey]; exists {
-			return nil, d.UsageErrorf("--batch-stdin: wrapper object has a duplicate field at byte offset %d", dec.InputOffset())
+			return nil, d.InvalidUsageErrorf("--batch-stdin: wrapper object has a duplicate field at byte offset %d", dec.InputOffset())
 		}
 		seenKeys[foldedKey] = struct{}{}
 
 		if key != "variables" {
-			return nil, d.UsageErrorf(`--batch-stdin: wrapper object has an unknown field at byte offset %d (allowed: "variables")`, dec.InputOffset())
+			return nil, d.InvalidUsageErrorf(`--batch-stdin: wrapper object has an unknown field at byte offset %d (allowed: "variables")`, dec.InputOffset())
 		}
 		hasVariables = true
 
 		valTok, err := dec.Token()
 		if err != nil {
-			return nil, d.UsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
+			return nil, d.InvalidUsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
 		}
 		if valTok != json.Delim('[') {
-			return nil, d.UsageError(`--batch-stdin: "variables" must be a JSON array`)
+			return nil, d.InvalidUsageError(`--batch-stdin: "variables" must be a JSON array`)
 		}
 		entries, err = parseEnvVarBatchArray(d, dec)
 		if err != nil {
@@ -617,7 +617,7 @@ func parseEnvVarBatchWrapper(d *shared.Deps, dec *json.Decoder) ([]envVarSetEntr
 
 	endTok, err := dec.Token()
 	if err != nil || endTok != json.Delim('}') {
-		return nil, d.UsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
+		return nil, d.InvalidUsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
 	}
 	if !hasVariables {
 		return nil, d.UsageError(`--batch-stdin: wrapper object requires a "variables" array`)
@@ -629,14 +629,14 @@ func parseEnvVarBatchArray(d *shared.Deps, dec *json.Decoder) ([]envVarSetEntry,
 	entries := make([]envVarSetEntry, 0)
 	for index := 0; dec.More(); index++ {
 		if index >= maxEnvVarBatchEntries {
-			return nil, d.UsageErrorf("--batch-stdin: batch exceeds the %d-variable limit", maxEnvVarBatchEntries)
+			return nil, d.InvalidUsageErrorf("--batch-stdin: batch exceeds the %d-variable limit", maxEnvVarBatchEntries)
 		}
 		tok, err := dec.Token()
 		if err != nil {
-			return nil, d.UsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
+			return nil, d.InvalidUsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
 		}
 		if tok != json.Delim('{') {
-			return nil, d.UsageErrorf("--batch-stdin: variable at index %d must be a JSON object", index)
+			return nil, d.InvalidUsageErrorf("--batch-stdin: variable at index %d must be a JSON object", index)
 		}
 		entry, err := parseEnvVarBatchEntry(d, dec, index)
 		if err != nil {
@@ -647,7 +647,7 @@ func parseEnvVarBatchArray(d *shared.Deps, dec *json.Decoder) ([]envVarSetEntry,
 
 	endTok, err := dec.Token()
 	if err != nil || endTok != json.Delim(']') {
-		return nil, d.UsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
+		return nil, d.InvalidUsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
 	}
 	return entries, nil
 }
@@ -664,15 +664,15 @@ func parseEnvVarBatchEntry(d *shared.Deps, dec *json.Decoder, index int) (envVar
 	for dec.More() {
 		keyTok, err := dec.Token()
 		if err != nil {
-			return envVarSetEntry{}, d.UsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
+			return envVarSetEntry{}, d.InvalidUsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
 		}
 		key, ok := keyTok.(string)
 		if !ok {
-			return envVarSetEntry{}, d.UsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
+			return envVarSetEntry{}, d.InvalidUsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
 		}
 		foldedKey := foldEnvVarKey(key)
 		if _, exists := seenKeys[foldedKey]; exists {
-			return envVarSetEntry{}, d.UsageErrorf("--batch-stdin: variable at index %d has a duplicate field at byte offset %d", index, dec.InputOffset())
+			return envVarSetEntry{}, d.InvalidUsageErrorf("--batch-stdin: variable at index %d has a duplicate field at byte offset %d", index, dec.InputOffset())
 		}
 		seenKeys[foldedKey] = struct{}{}
 
@@ -680,55 +680,55 @@ func parseEnvVarBatchEntry(d *shared.Deps, dec *json.Decoder, index int) (envVar
 		case "name":
 			valTok, err := dec.Token()
 			if err != nil {
-				return envVarSetEntry{}, d.UsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
+				return envVarSetEntry{}, d.InvalidUsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
 			}
 			s, ok := valTok.(string)
 			if !ok {
-				return envVarSetEntry{}, d.UsageErrorf(`--batch-stdin: variable at index %d requires a string "name"`, index)
+				return envVarSetEntry{}, d.MissingUsageErrorf(`--batch-stdin: variable at index %d requires a string "name"`, index)
 			}
 			if strings.ContainsRune(s, 0) {
-				return envVarSetEntry{}, d.UsageErrorf(`--batch-stdin: variable at index %d "name" must not contain NUL bytes`, index)
+				return envVarSetEntry{}, d.InvalidUsageErrorf(`--batch-stdin: variable at index %d "name" must not contain NUL bytes`, index)
 			}
 			name = strings.TrimSpace(s)
 		case "value":
 			valTok, err := dec.Token()
 			if err != nil {
-				return envVarSetEntry{}, d.UsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
+				return envVarSetEntry{}, d.InvalidUsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
 			}
 			s, ok := valTok.(string)
 			if !ok {
-				return envVarSetEntry{}, d.UsageErrorf(`--batch-stdin: variable at index %d requires a string "value"`, index)
+				return envVarSetEntry{}, d.MissingUsageErrorf(`--batch-stdin: variable at index %d requires a string "value"`, index)
 			}
 			if strings.ContainsRune(s, 0) {
-				return envVarSetEntry{}, d.UsageErrorf(`--batch-stdin: variable at index %d "value" must not contain NUL bytes`, index)
+				return envVarSetEntry{}, d.InvalidUsageErrorf(`--batch-stdin: variable at index %d "value" must not contain NUL bytes`, index)
 			}
 			value = s
 			hasValue = true
 		case "secret":
 			valTok, err := dec.Token()
 			if err != nil {
-				return envVarSetEntry{}, d.UsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
+				return envVarSetEntry{}, d.InvalidUsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
 			}
 			b, ok := valTok.(bool)
 			if !ok {
-				return envVarSetEntry{}, d.UsageErrorf(`--batch-stdin: variable at index %d "secret" must be a boolean`, index)
+				return envVarSetEntry{}, d.InvalidUsageErrorf(`--batch-stdin: variable at index %d "secret" must be a boolean`, index)
 			}
 			isSecret = b
 		default:
-			return envVarSetEntry{}, d.UsageErrorf("--batch-stdin: variable at index %d has an unknown field at byte offset %d (allowed: name, value, secret)", index, dec.InputOffset())
+			return envVarSetEntry{}, d.InvalidUsageErrorf("--batch-stdin: variable at index %d has an unknown field at byte offset %d (allowed: name, value, secret)", index, dec.InputOffset())
 		}
 	}
 
 	endTok, err := dec.Token()
 	if err != nil || endTok != json.Delim('}') {
-		return envVarSetEntry{}, d.UsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
+		return envVarSetEntry{}, d.InvalidUsageErrorf("--batch-stdin: invalid JSON at byte offset %d", dec.InputOffset())
 	}
 
 	if name == "" {
-		return envVarSetEntry{}, d.UsageErrorf(`--batch-stdin: variable at index %d requires a non-empty "name"`, index)
+		return envVarSetEntry{}, d.MissingUsageErrorf(`--batch-stdin: variable at index %d requires a non-empty "name"`, index)
 	}
 	if !hasValue || value == "" {
-		return envVarSetEntry{}, d.UsageErrorf(`--batch-stdin: variable at index %d requires a non-empty "value"`, index)
+		return envVarSetEntry{}, d.MissingUsageErrorf(`--batch-stdin: variable at index %d requires a non-empty "value"`, index)
 	}
 
 	return envVarSetEntry{

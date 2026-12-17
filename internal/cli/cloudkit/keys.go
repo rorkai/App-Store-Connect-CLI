@@ -81,7 +81,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err
@@ -164,7 +164,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err
@@ -180,9 +180,9 @@ Examples:
 			publicPath, outPath := strings.TrimSpace(*publicKey), strings.TrimSpace(*out)
 			switch {
 			case publicPath != "" && outPath != "":
-				return d.UsageError("--public-key and --out cannot be used together")
+				return d.InvalidUsageError("--public-key and --out cannot be used together")
 			case publicPath == "" && outPath == "":
-				return d.UsageError("--public-key or --out is required")
+				return d.MissingUsageError("--public-key or --out is required")
 			case *overwrite && outPath == "":
 				return d.UsageError("--overwrite needs --out")
 			}
@@ -208,13 +208,13 @@ Examples:
 				if !*overwrite {
 					if reserved, err = shared.OpenNewFileNoFollow(outPath, 0o600); err != nil {
 						if errors.Is(err, os.ErrExist) {
-							return d.UsageErrorf("%s already exists; pass --overwrite to replace it", outPath)
+							return d.InvalidUsageErrorf("%s already exists; pass --overwrite to replace it", outPath)
 						}
 						return fmt.Errorf("write private key: %w", err)
 					}
 					defer reserved.Close()
 				} else if info, err := os.Lstat(outPath); err == nil && info.Mode()&os.ModeSymlink != 0 {
-					return d.UsageErrorf("refusing to overwrite symlink %q", outPath)
+					return d.InvalidUsageErrorf("refusing to overwrite symlink %q", outPath)
 				} else if err := checkWritableDir(filepath.Dir(outPath)); err != nil {
 					return fmt.Errorf("write private key: %w", err)
 				}
@@ -361,7 +361,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err
@@ -375,7 +375,7 @@ Examples:
 				return d.RequiredFlag("--key-id")
 			}
 			if _, err := cloudkitcore.PathSegment("key-id", id); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			plan, err := planOnly(ctx, *dryRun, *confirm, true, "keys revoke")
 			if err != nil {

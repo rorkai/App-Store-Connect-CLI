@@ -58,19 +58,19 @@ Examples:
 				return d.RequiredFlag("--run-id")
 			}
 			if *timeout < 0 {
-				return d.UsageError("--timeout must be greater than or equal to 0")
+				return d.InvalidUsageError("--timeout must be greater than or equal to 0")
 			}
 			if *wait && *pollInterval <= 0 {
-				return d.UsageError("--poll-interval must be greater than 0")
+				return d.InvalidUsageError("--poll-interval must be greater than 0")
 			}
 			if !*wait && shared.FlagProvided(fs, "poll-interval") {
 				return d.UsageError("--poll-interval requires --wait")
 			}
 			if *skipLogs && strings.TrimSpace(*saveLogs) != "" {
-				return d.UsageError("--save-logs and --skip-logs are mutually exclusive")
+				return d.InvalidUsageError("--save-logs and --skip-logs are mutually exclusive")
 			}
 			if shared.FlagProvided(fs, "save-logs") && strings.TrimSpace(*saveLogs) == "" {
-				return d.UsageError("--save-logs must not be empty")
+				return d.InvalidUsageError("--save-logs must not be empty")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 				return err
@@ -164,7 +164,7 @@ func waitForBuildRunForDoctor(ctx context.Context, client *asc.Client, runID str
 			return nil, fmt.Errorf("canceled waiting for build run %s (last status: %s): %w", runID, lastStatus, err)
 		}
 		if ctx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
-			return nil, fmt.Errorf("timed out waiting for build run %s (last status: %s); check this run with a longer --timeout: %w", runID, lastStatus, err)
+			return nil, shared.MarkTimeoutFlagDeadline(fmt.Errorf("timed out waiting for build run %s (last status: %s); check this run with a longer --timeout: %w", runID, lastStatus, err))
 		}
 		return nil, err
 	}

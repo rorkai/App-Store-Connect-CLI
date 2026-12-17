@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 const (
@@ -183,7 +185,7 @@ func normalizeMedicalDeviceRegions(values []string) ([]string, error) {
 		regions = append(regions, region)
 	}
 	if len(regions) == 0 {
-		return nil, fmt.Errorf("at least one medical device country/region is required")
+		return nil, fmt.Errorf("at least one medical device country/region is %w", inputerror.ErrRequired)
 	}
 	slices.Sort(regions)
 	return regions, nil
@@ -247,10 +249,10 @@ func (c *Client) listComplianceRequirements(ctx context.Context, accountID, appI
 	accountID = strings.TrimSpace(accountID)
 	appID = strings.TrimSpace(appID)
 	if accountID == "" {
-		return nil, fmt.Errorf("account id is required")
+		return nil, fmt.Errorf("account id is %w", inputerror.ErrRequired)
 	}
 	if appID == "" {
-		return nil, fmt.Errorf("app id is required")
+		return nil, fmt.Errorf("app id is %w", inputerror.ErrRequired)
 	}
 
 	path := "/ppm/complianceform/v1/accounts/" + url.PathEscape(accountID) + "/requirements?contentId=" + url.QueryEscape(appID)

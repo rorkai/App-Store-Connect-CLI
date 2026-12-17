@@ -62,7 +62,6 @@ Examples:
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID env)",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		NextConflicts:        []string{"event-state", "id", "fields", "localization-fields", "include", "localizations-limit"},
@@ -89,30 +88,30 @@ Examples:
 						continue
 					}
 					if err := validateAppEventCSV(selection.value, "--"+selection.name); err != nil {
-						return d.UsageErrorf("app-events list: %v", err)
+						return d.UsageErr(fmt.Errorf("app-events list: %w", err))
 					}
 				}
 				localizationsLimitProvided := shared.FlagProvided(fs, "localizations-limit")
 				if localizationsLimitProvided && (*localizationsLimit < 1 || *localizationsLimit > 50) {
-					return d.UsageErrorf("app-events list: --localizations-limit must be between 1 and 50")
+					return d.InvalidUsageErrorf("app-events list: --localizations-limit must be between 1 and 50")
 				}
 
 				var err error
 				stateValues, err = normalizeAppEventStates(*eventState)
 				if err != nil {
-					return d.UsageErrorf("app-events list: %v", err)
+					return d.UsageErr(fmt.Errorf("app-events list: %w", err))
 				}
 				fieldValues, err = shared.NormalizeSelection(*fields, appEventFieldsList(), "--fields")
 				if err != nil {
-					return d.UsageErrorf("app-events list: %v", err)
+					return d.UsageErr(fmt.Errorf("app-events list: %w", err))
 				}
 				localizationFieldValues, err = shared.NormalizeSelection(*localizationFields, appEventLocalizationFieldsList(), "--localization-fields")
 				if err != nil {
-					return d.UsageErrorf("app-events list: %v", err)
+					return d.UsageErr(fmt.Errorf("app-events list: %w", err))
 				}
 				includeValues, err = shared.NormalizeSelection(*include, appEventIncludeList(), "--include")
 				if err != nil {
-					return d.UsageErrorf("app-events list: %v", err)
+					return d.UsageErr(fmt.Errorf("app-events list: %w", err))
 				}
 				if len(localizationFieldValues) > 0 && !shared.HasInclude(includeValues, "localizations") {
 					return d.UsageError("app-events list: --localization-fields requires --include localizations")
@@ -148,11 +147,10 @@ func newAppEventsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-events view --event-id "EVENT_ID"`,
-		IDFlag:             "event-id",
-		IDUsage:            "App event ID",
-		IDType:             "appEvents",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "event-id",
+		IDUsage: "App event ID",
+		IDType:  "appEvents",
+		Deps:    d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "id", "event-id")
 			return nil
@@ -259,7 +257,7 @@ Examples:
 			if eventSchedule.allTerritories {
 				// Resolve the territories before creating anything, so a failed
 				// lookup leaves no event behind.
-				territoryCtx, cancelTerritories := d.ReadSequenceTimeout(ctx)
+				territoryCtx, cancelTerritories := d.Timeout(ctx)
 				defer cancelTerritories()
 
 				territoryIDs, err := shared.FetchAvailableTerritoryIDs(territoryCtx, client, resolvedAppID)
@@ -474,11 +472,10 @@ func newAppEventsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-events delete --event-id "EVENT_ID" --confirm`,
-		IDFlag:             "event-id",
-		IDUsage:            "App event ID",
-		IDType:             "appEvents",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "event-id",
+		IDUsage: "App event ID",
+		IDType:  "appEvents",
+		Deps:    d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppEvent(ctx, id)
 		},

@@ -3,6 +3,7 @@ package shared
 import (
 	"errors"
 	"io/fs"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -123,11 +124,21 @@ func ClassifyLocalFileError(err error, parameter string, contentCode DiagnosticC
 	return WithDiagnostic(NewValidationError(err), code, parameter)
 }
 
+// missingFlagReporter is an error that reports a required flag that was not
+// given: *MissingFlagError, or the matching type of a package below the CLI.
+type missingFlagReporter interface {
+	error
+	MissingFlag() string
+}
+
 // DiagnosticFromError returns the outermost allowlisted diagnostic annotation
 // in err's chain.
 func DiagnosticFromError(err error) (Diagnostic, bool) {
 	var carrier diagnosticCarrier
 	if !errors.As(err, &carrier) {
+		if missing, ok := errors.AsType[missingFlagReporter](err); ok {
+			return Diagnostic{Code: DiagnosticRequiredInputMissing, Parameter: missing.MissingFlag()}, true
+		}
 		return Diagnostic{}, false
 	}
 	diagnostic := carrier.Diagnostic()
@@ -149,13 +160,19 @@ func (code DiagnosticCode) ErrorType() DiagnosticCode {
 	}
 }
 
-// IsKnownDiagnosticCode reports whether code belongs to the bounded public
-// diagnostic taxonomy.
-func IsKnownDiagnosticCode(code DiagnosticCode) bool {
-	switch code.ErrorType() {
-	case DiagnosticRequiredInputMissing,
+// DiagnosticCodes returns every code in the bounded public diagnostic
+// taxonomy, including the codes that report as another error type.
+func DiagnosticCodes() []DiagnosticCode {
+	return []DiagnosticCode{
+		DiagnosticRequiredInputMissing,
+		DiagnosticWebSessionMissing,
+		DiagnosticWebSessionAmbiguous,
 		DiagnosticInvalidInput,
 		DiagnosticConflictingInput,
+		DiagnosticPlatformWithLocalizationID,
+		DiagnosticPlatformWithAppInfo,
+		DiagnosticPlatformWithVersionID,
+		DiagnosticConflictingPlatforms,
 		DiagnosticFileNotFound,
 		DiagnosticFilePermissionDenied,
 		DiagnosticFilePermissionsInsecure,
@@ -168,9 +185,12 @@ func IsKnownDiagnosticCode(code DiagnosticCode) bool {
 		DiagnosticDSYMNotReady,
 		DiagnosticDependencyFailed,
 		DiagnosticRequestFailed,
-		DiagnosticInternalError:
-		return true
-	default:
-		return false
+		DiagnosticInternalError,
 	}
+}
+
+// IsKnownDiagnosticCode reports whether code belongs to the bounded public
+// diagnostic taxonomy.
+func IsKnownDiagnosticCode(code DiagnosticCode) bool {
+	return slices.Contains(DiagnosticCodes(), code)
 }

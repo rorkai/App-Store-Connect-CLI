@@ -47,7 +47,6 @@ Examples:
 		ParentFlag:           "localization-id",
 		ParentUsage:          "Treatment localization ID",
 		ParentType:           "appStoreVersionExperimentTreatmentLocalizations",
-		RequiredDiagnostic:   true,
 		LimitMax:             productPagesMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
@@ -154,7 +153,7 @@ Examples:
 					return d.RequiredFlag("--localization-id")
 				}
 				if trimmedNext != "" {
-					return d.UsageError("product-pages experiments treatments localizations screenshot-sets list: --next cannot be combined with --include-screenshots")
+					return d.InvalidUsageError("product-pages experiments treatments localizations screenshot-sets list: --next cannot be combined with --include-screenshots")
 				}
 				if !*paginate {
 					return d.UsageError("experiments treatments localizations screenshot-sets list: --include-screenshots requires --paginate")

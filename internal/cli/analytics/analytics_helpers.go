@@ -11,6 +11,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
@@ -232,7 +233,7 @@ func normalizeAnalyticsAccessType(value string) (asc.AnalyticsAccessType, error)
 
 func validateAnalyticsRequestID(value string) error {
 	if strings.TrimSpace(value) == "" {
-		return fmt.Errorf("--request-id is required")
+		return &shared.MissingFlagError{Flag: "--request-id"}
 	}
 	if !uuidPattern.MatchString(strings.TrimSpace(value)) {
 		return fmt.Errorf("--request-id must be a valid UUID")
@@ -281,7 +282,7 @@ func normalizeReportDate(value string, frequency asc.SalesReportFrequency) (stri
 		if frequency == asc.SalesReportFrequencyDaily {
 			return "", nil
 		}
-		return "", fmt.Errorf("--date is required for %s reports", frequency)
+		return "", fmt.Errorf("--date is %w for %s reports", inputerror.ErrRequired, frequency)
 	}
 	switch frequency {
 	case asc.SalesReportFrequencyMonthly:
@@ -396,7 +397,7 @@ func findAnalyticsReportInstance(ctx context.Context, d *shared.Deps, client *as
 
 func visitAnalyticsReports(ctx context.Context, d *shared.Deps, client *asc.Client, requestID string, limit int, next string, paginate bool, visit func(asc.Resource[asc.AnalyticsReportAttributes]) (bool, error)) (asc.Links, error) {
 	var links asc.Links
-	seen := make(map[string]bool)
+	var nextGuard asc.NextPageGuard
 
 	if limit <= 0 {
 		limit = analyticsMaxLimit
@@ -407,10 +408,9 @@ func visitAnalyticsReports(ctx context.Context, d *shared.Deps, client *asc.Clie
 		var resp *asc.AnalyticsReportsResponse
 		var err error
 		if nextURL != "" {
-			if seen[nextURL] {
+			if nextGuard.Repeats(nextURL) {
 				return asc.Links{}, fmt.Errorf("failed to fetch reports: detected repeated pagination URL")
 			}
-			seen[nextURL] = true
 			resp, err = getAnalyticsReportsPage(ctx, d, client, requestID, asc.NextURL[asc.AnalyticsReportsOption](nextURL))
 		} else {
 			resp, err = getAnalyticsReportsPage(ctx, d, client, requestID, asc.Limit[asc.AnalyticsReportsOption](limit))
@@ -448,18 +448,17 @@ func fetchAnalyticsReportInstances(ctx context.Context, d *shared.Deps, client *
 // fetchAnalyticsReportInstancesMatchingID stops at an exact match when instanceID is set.
 func fetchAnalyticsReportInstancesMatchingID(ctx context.Context, d *shared.Deps, client *asc.Client, reportID, instanceID string, opts ...asc.AnalyticsReportInstancesOption) ([]asc.Resource[asc.AnalyticsReportInstanceAttributes], error) {
 	var (
-		all  []asc.Resource[asc.AnalyticsReportInstanceAttributes]
-		next string
-		seen = make(map[string]bool)
+		all       []asc.Resource[asc.AnalyticsReportInstanceAttributes]
+		next      string
+		nextGuard asc.NextPageGuard
 	)
 	for {
 		var resp *asc.AnalyticsReportInstancesResponse
 		var err error
 		if next != "" {
-			if seen[next] {
+			if nextGuard.Repeats(next) {
 				return nil, fmt.Errorf("analytics view: detected repeated instance pagination URL")
 			}
-			seen[next] = true
 			resp, err = getAnalyticsReportInstancesPage(ctx, d, client, reportID, asc.NextURL[asc.AnalyticsReportInstancesOption](next))
 		} else {
 			firstPageOpts := make([]asc.AnalyticsReportInstancesOption, 0, len(opts)+1)
@@ -637,18 +636,17 @@ func fetchAnalyticsReportSegments(ctx context.Context, d *shared.Deps, client *a
 // not-ready handling, but stops paging once the requested segment has been seen.
 func fetchAnalyticsReportSegmentsUntilMatch(ctx context.Context, d *shared.Deps, client *asc.Client, instanceID, segmentID string) ([]asc.Resource[asc.AnalyticsReportSegmentAttributes], error) {
 	var (
-		all  []asc.Resource[asc.AnalyticsReportSegmentAttributes]
-		next string
-		seen = make(map[string]bool)
+		all       []asc.Resource[asc.AnalyticsReportSegmentAttributes]
+		next      string
+		nextGuard asc.NextPageGuard
 	)
 	for {
 		var resp *asc.AnalyticsReportSegmentsResponse
 		var err error
 		if next != "" {
-			if seen[next] {
+			if nextGuard.Repeats(next) {
 				return nil, fmt.Errorf("analytics view: detected repeated segment pagination URL")
 			}
-			seen[next] = true
 			resp, err = getAnalyticsReportSegmentsPage(ctx, d, client, instanceID, asc.NextURL[asc.AnalyticsReportSegmentsOption](next))
 		} else {
 			resp, err = getAnalyticsReportSegmentsPage(ctx, d, client, instanceID, asc.Limit[asc.AnalyticsReportSegmentsOption](analyticsMaxLimit))

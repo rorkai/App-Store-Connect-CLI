@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -44,15 +45,14 @@ func newAnalyticsInstancesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc analytics instances view --instance-id "INSTANCE_ID"`,
-		IDFlag:             "instance-id",
-		IDUsage:            "Analytics report instance ID",
-		IDType:             "analyticsReportInstances",
-		RequiredDiagnostic: true,
+		IDFlag:  "instance-id",
+		IDUsage: "Analytics report instance ID",
+		IDType:  "analyticsReportInstances",
 		Flags: func(fs *flag.FlagSet) func() error {
 			instanceID := fs.Lookup("instance-id").Value
 			return func() error {
 				if _, err := asc.ValidateResourcePathSegment(strings.TrimSpace(instanceID.String())); err != nil {
-					return d.UsageErrorf("analytics instances view: --instance-id: %v", err)
+					return d.UsageErr(fmt.Errorf("analytics instances view: --instance-id: %w", err))
 				}
 				return nil
 			}
@@ -62,7 +62,7 @@ Examples:
 			if apiErr, ok := errors.AsType[*asc.APIError](err); ok && apiErr.HTTPStatusCode() == http.StatusNotFound {
 				const hint = "Find current instance IDs with `asc analytics reports links --report-id REPORT_ID --paginate --output json` (use `data[].id`) " +
 					"or `asc analytics view --request-id REQUEST_ID --paginate --output json` (use `data[].instances[].id`)."
-				return nil, shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+				return nil, shared.WithRecoveryHints(err, hint, hint)
 			}
 			return instance, err
 		},
@@ -84,7 +84,6 @@ Examples:
 		ParentFlag:           "instance-id",
 		ParentUsage:          "Analytics report instance ID",
 		ParentType:           "analyticsReportInstances",
-		RequiredDiagnostic:   true,
 		LimitMax:             analyticsMaxLimit,
 		PaginateIgnoresLimit: true,
 		Flags: func(fs *flag.FlagSet) func() error {
@@ -92,7 +91,7 @@ Examples:
 			return func() error {
 				if id := strings.TrimSpace(instanceID.String()); id != "" {
 					if _, err := asc.ValidateResourcePathSegment(id); err != nil {
-						return d.UsageErrorf("analytics instances links: --instance-id: %v", err)
+						return d.UsageErr(fmt.Errorf("analytics instances links: --instance-id: %w", err))
 					}
 				}
 				return nil
@@ -128,7 +127,6 @@ Examples:
 		ParentFlag:           "report-id",
 		ParentUsage:          "Analytics report ID",
 		ParentType:           "analyticsReports",
-		RequiredDiagnostic:   true,
 		LimitMax:             analyticsMaxLimit,
 		PaginateIgnoresLimit: true,
 		NextConflicts:        []string{"granularity", "processing-date"},
@@ -140,19 +138,19 @@ Examples:
 				if strings.TrimSpace(*granularity) != "" {
 					normalized, err := normalizeAnalyticsGranularities(*granularity)
 					if err != nil {
-						return d.UsageErrorf("analytics instances list: %v", err)
+						return d.UsageErr(fmt.Errorf("analytics instances list: %w", err))
 					}
 					granularities = normalized
 				}
 				processingDates = nil
 				dates := shared.SplitCSV(*processingDate)
 				if strings.TrimSpace(*processingDate) != "" && len(dates) == 0 {
-					return d.UsageError("analytics instances list: --processing-date must be in YYYY-MM-DD format")
+					return d.InvalidUsageError("analytics instances list: --processing-date must be in YYYY-MM-DD format")
 				}
 				for _, value := range dates {
 					normalized, err := normalizeAnalyticsProcessingDateFilter(value)
 					if err != nil {
-						return d.UsageErrorf("analytics instances list: %v", err)
+						return d.UsageErr(fmt.Errorf("analytics instances list: %w", err))
 					}
 					processingDates = append(processingDates, normalized)
 				}

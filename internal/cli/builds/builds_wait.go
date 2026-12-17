@@ -12,6 +12,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 const (
@@ -113,7 +114,7 @@ Examples:
 				var err error
 				normalizedPlatform, err = shared.NormalizeAppStoreVersionPlatform(platformValue)
 				if err != nil {
-					return waitUsageError(d, err.Error(), shared.DiagnosticInvalidInput, "--platform")
+					return d.UsageErr(err)
 				}
 			}
 
@@ -342,7 +343,7 @@ func applyWaitSinceConstraint(buildResp *asc.BuildResponse, since *time.Time) (*
 func parseBuildUploadedTimestamp(raw string) (time.Time, error) {
 	value := strings.TrimSpace(raw)
 	if value == "" {
-		return time.Time{}, fmt.Errorf("timestamp is required")
+		return time.Time{}, fmt.Errorf("timestamp is %w", inputerror.ErrRequired)
 	}
 	timestamp, err := time.Parse(time.RFC3339Nano, value)
 	if err != nil {
@@ -452,6 +453,6 @@ func buildProcessingFailureError(
 
 // waitUsageError reports a builds wait input error with its diagnostic and
 // repeats the source-defined message as the JSON recovery hint.
-func waitUsageError(d *shared.Deps, message string, code shared.DiagnosticCode, parameter string) error {
-	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(message), message), code, parameter)
+func waitUsageError(d *shared.Deps, message shared.JSONHint, code shared.DiagnosticCode, parameter string) error {
+	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(string(message)), message), code, parameter)
 }

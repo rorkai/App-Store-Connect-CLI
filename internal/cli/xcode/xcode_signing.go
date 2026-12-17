@@ -137,22 +137,22 @@ Examples:
 					{"--skip-target", strings.Join(skipTargets, ",")},
 				} {
 					if strings.TrimSpace(item.value) != "" {
-						return d.UsageErrorf("%s requires --profile", item.name)
+						return d.MissingUsageErrorf("%s requires --profile", item.name)
 					}
 				}
 			}
 			method, err := normalizeSigningExportMethod(*exportMethod)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			// An explicitly empty value must not fall back to the flag default;
 			// silently relocating the plan and receipt would hide where the
 			// artifacts were written.
 			if strings.TrimSpace(*stateDir) == "" {
-				return d.UsageErrorf("--state-dir must not be empty")
+				return d.InvalidUsageErrorf("--state-dir must not be empty")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			exportOptionsPath := osPath(d, strings.TrimSpace(*exportOptionsOut))
 			if exportOptionsPath != "" {
@@ -238,7 +238,7 @@ Examples:
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			result, err := runApplySigningPlan(localxcode.SigningApplyOptions{
 				PlanPath:              osPath(d, strings.TrimSpace(*planPath)),

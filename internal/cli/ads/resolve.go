@@ -20,13 +20,13 @@ type commonFlags struct {
 	AdAccount  *string
 }
 
-var errAdAccountRequired = errors.New("--ad-account is required (or set ASC_ADS_AD_ACCOUNT_ID or an Ads profile ad_account_id)")
+var errAdAccountRequired = &shared.MissingFlagError{Flag: "--ad-account", Message: "--ad-account is required (or set ASC_ADS_AD_ACCOUNT_ID or an Ads profile ad_account_id)"}
 
 func resolvePlatformClientAndAdAccountID(ctx context.Context, d *shared.Deps, flags commonFlags, contextKind appleads.ContextKind) (*appleads.Client, string, error) {
 	_ = ctx
 	client, adAccountID, err := resolvePlatformClient(d, flags, contextKind)
 	if errors.Is(err, errAdAccountRequired) {
-		return nil, "", shared.WithJSONRecoveryHint(d.UsageError(err.Error()), "Run asc ads auth discover with the same Ads profile and pass an accessible account ID with --ad-account.")
+		return nil, "", shared.WithJSONRecoveryHint(d.UsageErr(err), "Run asc ads auth discover with the same Ads profile and pass an accessible account ID with --ad-account.")
 	}
 	return client, adAccountID, err
 }
@@ -70,13 +70,13 @@ func resolveCredentialsWithSource(flags commonFlags) (appleads.Credentials, stri
 	strict := parseBoolEnv("ASC_ADS_STRICT_AUTH")
 	if profile != "" {
 		if strict && accessToken != "" {
-			return appleads.Credentials{}, "", fmt.Errorf("mixed Apple Ads authentication sources detected: profile and ASC_ADS_ACCESS_TOKEN")
+			return appleads.Credentials{}, "", unusableAdsCredentialsError(fmt.Errorf("mixed Apple Ads authentication sources detected: profile and ASC_ADS_ACCESS_TOKEN"), shared.DiagnosticConflictingInput)
 		}
 		if strict {
 			if _, ok, err := envCredentials(); err != nil {
 				return appleads.Credentials{}, "", err
 			} else if ok {
-				return appleads.Credentials{}, "", fmt.Errorf("mixed Apple Ads authentication sources detected: profile and ASC_ADS_* key credentials")
+				return appleads.Credentials{}, "", unusableAdsCredentialsError(fmt.Errorf("mixed Apple Ads authentication sources detected: profile and ASC_ADS_* key credentials"), shared.DiagnosticConflictingInput)
 			}
 		}
 		credentials, _, err := appleads.GetCredentialsWithSource(profile)
@@ -93,7 +93,7 @@ func resolveCredentialsWithSource(flags commonFlags) (appleads.Credentials, stri
 			if _, ok, err := envCredentials(); err != nil {
 				return appleads.Credentials{}, "", err
 			} else if ok {
-				return appleads.Credentials{}, "", fmt.Errorf("mixed Apple Ads authentication sources detected: ASC_ADS_ACCESS_TOKEN and ASC_ADS_* key credentials")
+				return appleads.Credentials{}, "", unusableAdsCredentialsError(fmt.Errorf("mixed Apple Ads authentication sources detected: ASC_ADS_ACCESS_TOKEN and ASC_ADS_* key credentials"), shared.DiagnosticConflictingInput)
 			}
 		}
 		return appleads.Credentials{AccessToken: accessToken}, "ASC_ADS_ACCESS_TOKEN", nil
@@ -129,14 +129,21 @@ func missingAdsCredentialsError(err error) error {
 	return shared.NewErrorWithCause(err, appleads.ErrMissingCredentials)
 }
 
+// unusableAdsCredentialsError reports an Apple Ads credential setup the
+// command cannot use the way missing credentials are reported, with the
+// diagnostic that names what is wrong with it.
+func unusableAdsCredentialsError(err error, code shared.DiagnosticCode) error {
+	return shared.WithDiagnostic(missingAdsCredentialsError(err), code, "")
+}
+
 func envCredentials() (appleads.Credentials, bool, error) {
 	rawOrgID := os.Getenv("ASC_ADS_ORG_ID")
 	if err := appleads.ValidateOrgID(rawOrgID); err != nil {
-		return appleads.Credentials{}, false, fmt.Errorf("ASC_ADS_ORG_ID: %w", err)
+		return appleads.Credentials{}, false, unusableAdsCredentialsError(fmt.Errorf("ASC_ADS_ORG_ID: %w", err), shared.DiagnosticInvalidInput)
 	}
 	rawAdAccountID := os.Getenv("ASC_ADS_AD_ACCOUNT_ID")
 	if err := appleads.ValidateAdAccountID(rawAdAccountID); err != nil {
-		return appleads.Credentials{}, false, fmt.Errorf("ASC_ADS_AD_ACCOUNT_ID: %w", err)
+		return appleads.Credentials{}, false, unusableAdsCredentialsError(fmt.Errorf("ASC_ADS_AD_ACCOUNT_ID: %w", err), shared.DiagnosticInvalidInput)
 	}
 	credentials := appleads.Credentials{
 		ClientID:       strings.TrimSpace(os.Getenv("ASC_ADS_CLIENT_ID")),
@@ -151,7 +158,7 @@ func envCredentials() (appleads.Credentials, bool, error) {
 	if privateKeyB64 != "" {
 		decoded, err := base64.StdEncoding.DecodeString(privateKeyB64)
 		if err != nil {
-			return appleads.Credentials{}, false, fmt.Errorf("ASC_ADS_PRIVATE_KEY_B64 is not valid base64: %w", err)
+			return appleads.Credentials{}, false, unusableAdsCredentialsError(fmt.Errorf("ASC_ADS_PRIVATE_KEY_B64 is not valid base64: %w", err), shared.DiagnosticInvalidInput)
 		}
 		if credentials.PrivateKeyPEM == "" {
 			credentials.PrivateKeyPEM = string(decoded)
@@ -167,7 +174,7 @@ func envCredentials() (appleads.Credentials, bool, error) {
 		credentials.PrivateKeyPath != "" ||
 		credentials.PrivateKeyPEM != ""
 	if !complete && keyEnvSet {
-		return appleads.Credentials{}, false, fmt.Errorf("incomplete Apple Ads environment credentials: set ASC_ADS_CLIENT_ID, ASC_ADS_TEAM_ID, ASC_ADS_KEY_ID, and one of ASC_ADS_PRIVATE_KEY_PATH, ASC_ADS_PRIVATE_KEY, or ASC_ADS_PRIVATE_KEY_B64")
+		return appleads.Credentials{}, false, unusableAdsCredentialsError(fmt.Errorf("incomplete Apple Ads environment credentials: set ASC_ADS_CLIENT_ID, ASC_ADS_TEAM_ID, ASC_ADS_KEY_ID, and one of ASC_ADS_PRIVATE_KEY_PATH, ASC_ADS_PRIVATE_KEY, or ASC_ADS_PRIVATE_KEY_B64"), shared.DiagnosticRequiredInputMissing)
 	}
 	return credentials, complete, nil
 }

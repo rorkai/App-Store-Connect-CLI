@@ -29,8 +29,8 @@ func triggerConflictRecovery(err error, data asc.CiBuildRunCreateData, namedWork
 	}
 
 	const advice = "Apple rejected the trigger. Check the workflow and source before trying again.\n  asc xcode-cloud workflows view --id %s\n  asc xcode-cloud %s %s"
-	hint := fmt.Sprintf(advice, "WORKFLOW_ID", lookup, placeholder)
-	text := hint
+	hint := shared.JSONHint(fmt.Sprintf(advice, "WORKFLOW_ID", lookup, placeholder))
+	text := string(hint)
 	workflow, workflowOK := shared.ShellQuote(source.Workflow.Data.ID)
 	value, sourceOK := shared.ShellQuote(id)
 	if workflowOK && sourceOK {
@@ -38,7 +38,7 @@ func triggerConflictRecovery(err error, data asc.CiBuildRunCreateData, namedWork
 	}
 	parameter := triggerConflictParameter(apiErr, data, namedWorkflow, namedRef)
 	err = shared.WithDiagnostic(err, shared.DiagnosticResourceConflict, parameter)
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: text}, hint)
+	return shared.WithRecoveryHints(err, text, hint)
 }
 
 // Keep the parameter paired with the first API error code. Without a known

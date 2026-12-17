@@ -12,6 +12,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -55,11 +56,11 @@ func renderReviewIAPMutationMarkdown(d *shared.Deps, payload reviewIAPMutationOu
 func validateReviewIAPAttachInputs(d *shared.Deps, appID, iapID string, confirm bool) error {
 	switch {
 	case strings.TrimSpace(appID) == "":
-		return d.UsageError("--app is required (or set ASC_APP_ID)")
+		return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 	case shared.SelectorNeedsLookup(appID):
-		return d.UsageError("--app must be a numeric App Store Connect app ID")
+		return d.InvalidUsageError("--app must be a numeric App Store Connect app ID")
 	case strings.TrimSpace(iapID) == "":
-		return d.UsageError("--iap-id is required")
+		return d.RequiredFlagError("--iap-id", "--iap-id is required")
 	case !confirm:
 		return d.RequireConfirm(confirm)
 	default:
@@ -113,7 +114,7 @@ func selectReviewIAPSubmission(d *shared.Deps, submissions []webcore.ReviewSubmi
 	for _, candidate := range candidates {
 		ids = append(ids, candidate.ID)
 	}
-	return webcore.ReviewSubmission{}, d.UsageErrorf("multiple READY_FOR_REVIEW drafts; select one with --submission: %s", strings.Join(ids, ", "))
+	return webcore.ReviewSubmission{}, d.InvalidUsageErrorf("multiple READY_FOR_REVIEW drafts; select one with --submission: %s", strings.Join(ids, ", "))
 }
 
 func findReviewIAPItem(ctx context.Context, client *webcore.Client, submissionID, versionID string) (string, error) {
@@ -139,18 +140,18 @@ func findReviewIAPItem(ctx context.Context, client *webcore.Client, submissionID
 
 func verifyReviewIAPBelongsToApp(ctx context.Context, client reviewIAPFinder, appID, iapID string) (webcore.ReviewIAP, error) {
 	if client == nil {
-		return webcore.ReviewIAP{}, fmt.Errorf("app-scoped IAP verification client is required")
+		return webcore.ReviewIAP{}, fmt.Errorf("app-scoped IAP verification client is %w", inputerror.ErrRequired)
 	}
 
 	iap, found, err := client.FindReviewIAP(ctx, appID, iapID)
 	if err != nil {
 		if ambiguous := reviewIAPAmbiguousSelectionError(err); ambiguous != nil {
-			return webcore.ReviewIAP{}, fmt.Errorf("verify in-app purchase %q under app %q: %w", iapID, appID, ambiguous)
+			return webcore.ReviewIAP{}, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("verify in-app purchase %q under app %q: %w", iapID, appID, ambiguous)), shared.DiagnosticInvalidInput, "--iap-id")
 		}
 		return webcore.ReviewIAP{}, fmt.Errorf("verify in-app purchase %q under app %q: %w", iapID, appID, err)
 	}
 	if !found {
-		return webcore.ReviewIAP{}, fmt.Errorf("in-app purchase %q was not found under app %q; refusing to attach", iapID, appID)
+		return webcore.ReviewIAP{}, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("in-app purchase %q was not found under app %q; refusing to attach", iapID, appID)), shared.DiagnosticResourceNotFound, "--iap-id")
 	}
 	if strings.TrimSpace(iap.ID) == "" {
 		return webcore.ReviewIAP{}, fmt.Errorf("in-app purchase %q under app %q is missing an iris resource id; refusing to attach", iapID, appID)
@@ -214,7 +215,7 @@ expose the public numeric ASC IAP id, so that numeric id is not resolved by this
 			trimmedIAPID := strings.TrimSpace(*iapID)
 			trimmedSubmissionID := strings.TrimSpace(*submissionID)
 			if *submissionID != "" && trimmedSubmissionID == "" {
-				return d.UsageError("--submission must not be blank")
+				return d.InvalidUsageError("--submission must not be blank")
 			}
 			if err := validateReviewIAPAttachInputs(d, trimmedAppID, trimmedIAPID, *confirm); err != nil {
 				return err
@@ -229,7 +230,7 @@ expose the public numeric ASC IAP id, so that numeric id is not resolved by this
 
 			reviewIAP, err := verifyReviewIAPBelongsToApp(requestCtx, client, trimmedAppID, trimmedIAPID)
 			if err != nil {
-				return fmt.Errorf("web review iaps attach: %w", withReviewSelectorDiagnostic(err, "--iap-id"))
+				return fmt.Errorf("web review iaps attach: %w", err)
 			}
 			resolvedV2ID, err := client.ResolveReviewIAPV2ID(requestCtx, trimmedAppID, reviewIAP.ProductID)
 			if err != nil {

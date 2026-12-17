@@ -34,9 +34,8 @@ func newAppsCIProductGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc apps ci-product view --id "APP_ID"`,
-		IDUsage:            "App Store Connect app ID",
-		IDType:             "apps",
-		RequiredDiagnostic: true,
+		IDUsage: "App Store Connect app ID",
+		IDType:  "apps",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppCiProduct(ctx, id)
 		},

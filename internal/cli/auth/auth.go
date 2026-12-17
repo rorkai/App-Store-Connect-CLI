@@ -188,7 +188,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			normalizedOutput, err := shared.ValidateOutputFormatAllowed(*output.Output, *output.Pretty, "text", "json")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if *fix && !*confirm {
 				return d.UsageError("--fix requires --confirm")
@@ -281,7 +281,7 @@ func doctorMigrationSuggestionResolver(ctx context.Context, d *shared.Deps) auth
 			return result
 		}
 
-		requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+		requestCtx, cancel := d.Timeout(ctx)
 		defer cancel()
 
 		if needsAppLookup {
@@ -381,7 +381,7 @@ func validateStoredCredential(ctx context.Context, cred authsvc.Credential) erro
 		if isPermissionOnlyFailure(err) {
 			return &permissionWarning{err: err}
 		}
-		return withNetworkDiagnostic(err, err)
+		return withValidationDiagnostic(err, err)
 	}
 	return nil
 }
@@ -427,15 +427,32 @@ func validateLoginCredentials(ctx context.Context, keyID, issuerID, keyPath, pri
 	}
 	if network {
 		if err := loginNetworkValidate(ctx, keyID, issuerID, keyPath, privateKeyPEM, keyType); err != nil {
-			return withNetworkDiagnostic(fmt.Errorf("network validation failed: %w", err), err)
+			return withLoginNetworkDiagnostic(fmt.Errorf("network validation failed: %w", err), err)
 		}
 	}
 	return nil
 }
 
-func withNetworkDiagnostic(rendered, cause error) error {
-	// An agreement-blocked 403 is reported like the same error on any other
-	// command: an authentication failure that carries the agreement guidance.
+// withLoginNetworkDiagnostic types a failed login network check. A failure
+// that carries an App Store Connect HTTP status is left to the central error
+// classifier, so it is reported like the same response on any other command;
+// only a failure without a response, such as a transport error, is typed
+// request_failed here.
+func withLoginNetworkDiagnostic(rendered, cause error) error {
+	if status, ok := errors.AsType[interface {
+		error
+		HTTPStatusCode() int
+	}](cause); ok && status.HTTPStatusCode() > 0 {
+		return rendered
+	}
+	return shared.WithDiagnostic(rendered, shared.DiagnosticRequestFailed, "")
+}
+
+// withValidationDiagnostic types one failed auth status --validate probe. The
+// command reports every probe in its output and exits 1, so the probe's own
+// error never reaches the central classifier; this diagnostic is the only
+// type the summary error can carry.
+func withValidationDiagnostic(rendered, cause error) error {
 	if asc.IsRequiredAgreementError(cause) {
 		return rendered
 	}
@@ -520,7 +537,7 @@ func printPrivateKeyNotFoundHint(d *shared.Deps, cause error, keyPath string) {
 // privateKeyPermissionJSONHint offers --fix-permissions in the JSON error for
 // an over-permissive key file the caller can change, matching the text
 // remediation, without naming the file's path.
-func privateKeyPermissionJSONHint(cause error, keyPath, flagName string) string {
+func privateKeyPermissionJSONHint(cause error, keyPath string, flagName shared.JSONHint) shared.JSONHint {
 	if kind, _ := authsvc.PrivateKeyErrorKindOf(cause); kind != authsvc.PrivateKeyPermissionsInsecure {
 		return ""
 	}
@@ -702,13 +719,13 @@ so commands continue to work even if the original .p8 file is removed.`,
 				return shared.WithDiagnostic(d.UsageError("--local requires --bypass-keychain or ASC_BYPASS_KEYCHAIN set to 1/true/yes/on"), shared.DiagnosticInvalidInput, "--local")
 			}
 			if *skipValidation && *network {
-				return shared.WithDiagnostic(d.UsageError("--skip-validation and --network are mutually exclusive"), shared.DiagnosticConflictingInput, "--skip-validation")
+				return shared.WithDiagnostic(d.InvalidUsageError("--skip-validation and --network are mutually exclusive"), shared.DiagnosticConflictingInput, "--skip-validation")
 			}
 			privateKeyPEM := ""
 			if shared.FlagProvided(fs, "key-json") {
 				for _, conflicting := range []string{"key-id", "issuer-id", "private-key"} {
 					if shared.FlagProvided(fs, conflicting) {
-						return shared.WithDiagnostic(d.UsageErrorf("--key-json cannot be combined with --%s", conflicting), shared.DiagnosticConflictingInput, "--key-json")
+						return shared.WithDiagnostic(d.InvalidUsageErrorf("--key-json cannot be combined with --%s", conflicting), shared.DiagnosticConflictingInput, "--key-json")
 					}
 				}
 				if strings.TrimSpace(*keyJSON) == "" {
@@ -722,7 +739,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 					explicit := config.NormalizeCredentialKeyType(*keyType)
 					if explicit == config.CredentialKeyTypeIndividual || (loaded.KeyType != "" && explicit != loaded.KeyType) {
 						return shared.WithDiagnostic(
-							d.UsageErrorf(`--key-type %s conflicts with "in_house": %t in the --key-json file`, explicit, loaded.KeyType == config.CredentialKeyTypeEnterprise),
+							d.InvalidUsageErrorf(`--key-type %s conflicts with "in_house": %t in the --key-json file`, explicit, loaded.KeyType == config.CredentialKeyTypeEnterprise),
 							shared.DiagnosticConflictingInput,
 							"--key-type",
 						)
@@ -762,14 +779,14 @@ so commands continue to work even if the original .p8 file is removed.`,
 			*keyID = trimmedKeyID
 			normalizedKeyType := config.NormalizeCredentialKeyType(*keyType)
 			if !config.IsValidCredentialKeyType(normalizedKeyType) {
-				return shared.WithDiagnostic(d.UsageError("--key-type must be one of: team, individual, enterprise"), shared.DiagnosticInvalidInput, "--key-type")
+				return shared.WithDiagnostic(d.InvalidUsageError("--key-type must be one of: team, individual, enterprise"), shared.DiagnosticInvalidInput, "--key-type")
 			}
 			trimmedIssuerID := strings.TrimSpace(*issuerID)
 			if normalizedKeyType != config.CredentialKeyTypeIndividual && trimmedIssuerID == "" {
 				return d.RequiredFlag("--issuer-id")
 			}
 			if normalizedKeyType == config.CredentialKeyTypeIndividual && trimmedIssuerID != "" {
-				return shared.WithDiagnostic(d.UsageError("--issuer-id must be omitted when --key-type individual"), shared.DiagnosticConflictingInput, "--issuer-id")
+				return shared.WithDiagnostic(d.InvalidUsageError("--issuer-id must be omitted when --key-type individual"), shared.DiagnosticConflictingInput, "--issuer-id")
 			}
 			*issuerID = trimmedIssuerID
 			if privateKeyPEM == "" && strings.TrimSpace(*keyPath) == "" {
@@ -873,7 +890,7 @@ func omittedLoginProfileName(d *shared.Deps, bypassKeychain, local bool) (string
 		return defaultLoginProfileName, nil
 	}
 	return "", shared.WithDiagnostic(
-		d.UsageErrorf(
+		d.MissingUsageErrorf(
 			"--name is required when profiles already exist (%s); re-run with --name %q to update that profile, or --name with a new name to add one",
 			strings.Join(names, ", "), names[0],
 		),
@@ -970,13 +987,13 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			normalizedOutput, err := shared.ValidateOutputFormatAllowed(*output.Output, *output.Pretty, "table", "json")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
 			}
 			if *local && *configPath != "" {
-				return d.UsageError("--local and --config are mutually exclusive")
+				return d.InvalidUsageError("--local and --config are mutually exclusive")
 			}
 
 			targetConfigPath := *configPath
@@ -1148,14 +1165,14 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			confirmProvided := shared.FlagProvided(fs, "confirm")
 			if confirmProvided && !*confirm {
-				return d.UsageError("--confirm must be true when specified")
+				return d.InvalidUsageError("--confirm must be true when specified")
 			}
 			trimmedName := strings.TrimSpace(*name)
 			if trimmedName == "" && *name != "" {
-				return d.UsageError("--name cannot be blank")
+				return d.InvalidUsageError("--name cannot be blank")
 			}
 			if trimmedName != "" && *all {
-				return d.UsageError("--all and --name are mutually exclusive")
+				return d.InvalidUsageError("--all and --name are mutually exclusive")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -1226,7 +1243,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			normalizedOutput, err := shared.ValidateOutputFormatAllowed(*output.Output, *output.Pretty, "table", "json")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			credentialLister := listCredentialSummaries
@@ -1238,18 +1255,12 @@ Examples:
 			if err != nil {
 				warning, ok := errors.AsType[*authsvc.CredentialsWarning](err)
 				if corrupt, isCorrupt := errors.AsType[*authsvc.InvalidKeychainEntryError](err); !ok && isCorrupt {
-					return shared.WithJSONRecoveryHint(&shared.HintedError{
-						Err: fmt.Errorf("auth status: failed to list credentials: %w", err),
-						Hint: shared.SanitizeTerminal(fmt.Sprintf(
-							"The keychain entry for profile %q is not valid. Remove it with `asc auth logout --name %q --confirm` and store the key again with `asc auth login`.",
-							corrupt.Name, corrupt.Name)),
-					}, "A keychain profile is invalid. Identify the affected profile, and verify you still have its API key. Remove only that profile with asc auth logout --name PROFILE --confirm, then add its key back with asc auth login.")
+					return shared.WithRecoveryHints(fmt.Errorf("auth status: failed to list credentials: %w", err), shared.SanitizeTerminal(fmt.Sprintf(
+						"The keychain entry for profile %q is not valid. Remove it with `asc auth logout --name %q --confirm` and store the key again with `asc auth login`.",
+						corrupt.Name, corrupt.Name)), "A keychain profile is invalid. Identify the affected profile, and verify you still have its API key. Remove only that profile with asc auth logout --name PROFILE --confirm, then add its key back with asc auth login.")
 				}
 				if !ok && errors.Is(err, authsvc.ErrKeychainReadFailed) {
-					return shared.WithJSONRecoveryHint(&shared.HintedError{
-						Err:  shared.UnreadableKeychainError(fmt.Errorf("auth status: cannot read the system keychain: %w", err)),
-						Hint: unreadableKeychainHint,
-					}, unreadableKeychainHint)
+					return shared.WithRecoveryHints(shared.UnreadableKeychainError(fmt.Errorf("auth status: cannot read the system keychain: %w", err)), unreadableKeychainHint, unreadableKeychainHint)
 				}
 				if !ok {
 					return fmt.Errorf("auth status: failed to list credentials: %w", err)
@@ -1566,7 +1577,7 @@ func authStatusBearerToken(ctx context.Context, validate bool) *authStatusBearer
 	client, _, err := shared.BearerTokenClient(0)
 	if err == nil {
 		if err = probeCredential(ctx, client, ""); err != nil && !isPermissionOnlyFailure(err) {
-			err = withNetworkDiagnostic(err, err)
+			err = withValidationDiagnostic(err, err)
 		}
 		// The command may have replaced ASC_BEARER_TOKEN; report the token
 		// the probe actually sent.
@@ -1714,11 +1725,11 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			trimmedName := strings.TrimSpace(*name)
 			if trimmedName == "" && *name != "" {
-				return d.UsageError("--name cannot be blank")
+				return d.InvalidUsageError("--name cannot be blank")
 			}
 			normalizedOutput, err := shared.ValidateOutputFormatAllowed(*output.Output, *output.Pretty, "text", "json")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			cred, err := shared.ResolveAuthCredentials(trimmedName)
@@ -1820,17 +1831,17 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			trimmedName := strings.TrimSpace(*name)
 			if trimmedName == "" && *name != "" {
-				return d.UsageError("--name cannot be blank")
+				return d.InvalidUsageError("--name cannot be blank")
 			}
 			normalizedOutput, err := shared.ValidateOutputFormatAllowed(*output.Output, *output.Pretty, "text", "json")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if !*confirm {
 				// UsageError writes the "Error:" line first, so the exact
 				// re-invocation is appended straight after it and still lands
 				// ahead of the usage page ffcli renders for flag.ErrHelp.
-				usageErr := d.UsageError(authTokenConfirmRequiredMessage)
+				usageErr := d.MissingUsageError(authTokenConfirmRequiredMessage)
 				if invocation, ok := authTokenConfirmInvocation(fs); ok {
 					fmt.Fprintf(d.IO.ErrOut, "Re-run: %s\n", invocation)
 				}

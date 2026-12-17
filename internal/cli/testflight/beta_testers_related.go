@@ -111,7 +111,7 @@ Examples:
 				testerValue = aliasValue
 			} else if aliasValue != "" && aliasValue != testerValue {
 				return shared.WithDiagnostic(
-					d.UsageErrorCtx(ctx, cmdPath+": --tester-id and --id must match"),
+					d.InvalidUsageErrorCtx(ctx, cmdPath+": --tester-id and --id must match"),
 					shared.DiagnosticConflictingInput,
 					"",
 				)
@@ -125,13 +125,10 @@ Examples:
 				return fmt.Errorf("%s: %w", cmdPath, err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if *paginate {
-				if testerValue == "" {
-					return d.RequiredFlag("--tester-id")
-				}
 				resp, err := d.PaginateWithSpinner(
 					requestCtx,
 					func(ctx context.Context) (asc.PaginatedResponse, error) {

@@ -74,7 +74,7 @@ Examples:
 
 			periodValue, err := normalizeBetaTesterUsagePeriod(*period)
 			if err != nil {
-				return usageErrorFromValidation(ctx, d, "%v", err)
+				return d.UsageErrCtx(ctx, err)
 			}
 
 			client, err := d.Client()

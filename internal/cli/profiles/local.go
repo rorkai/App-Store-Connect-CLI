@@ -17,6 +17,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	xcodecore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
 )
@@ -37,7 +38,7 @@ iOS, tvOS, and legacy profiles may use .mobileprovision.`
 var profileUUIDValidationRegex = &lazyregexp.Regexp{Expr: `(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`}
 
 var (
-	errProfilesInstallDirRequired = errors.New("--install-dir is required on non-macOS platforms")
+	errProfilesInstallDirRequired = fmt.Errorf("--install-dir is %w on non-macOS platforms", inputerror.ErrRequired)
 	profilesRuntimeGOOS           = runtime.GOOS
 	profilesUserHomeDirFn         = os.UserHomeDir
 	activeXcodeMajorVersionFn     = xcodecore.ActiveXcodeMajorVersion
@@ -165,7 +166,7 @@ Examples:
 				return shared.MissingRequiredUsageError("")
 			}
 			if pathValue != "" && idValue != "" {
-				return d.UsageError("--path and --id are mutually exclusive")
+				return d.InvalidUsageError("--path and --id are mutually exclusive")
 			}
 
 			resolvedInstallDir, err := resolveProfilesInstallDirForCommand(ctx, d, *installDir, "profiles local install")
@@ -433,7 +434,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			if !*expiredOnly {
 				// At least one clean mode is required; currently only --expired exists.
-				return d.UsageError("at least one clean mode is required (e.g. --expired)")
+				return d.MissingUsageError("at least one clean mode is required (e.g. --expired)")
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
@@ -532,7 +533,7 @@ func resolveProfilesInstallDirForCommand(ctx context.Context, d *shared.Deps, va
 		return installDir, nil
 	}
 	if errors.Is(err, errProfilesInstallDirRequired) {
-		return "", d.UsageError(err.Error())
+		return "", d.UsageErr(err)
 	}
 	return "", fmt.Errorf("%s: resolve install directory: %w", commandName, err)
 }

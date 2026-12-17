@@ -17,6 +17,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
@@ -92,7 +93,7 @@ func parseSubmissionStates(d *shared.Deps, stateCSV string) ([]string, error) {
 		filtered = append(filtered, state)
 	}
 	if len(invalid) > 0 {
-		return nil, d.UsageErrorf("--state contains unsupported value(s): %s", strings.Join(invalid, ", "))
+		return nil, d.InvalidUsageErrorf("--state contains unsupported value(s): %s", strings.Join(invalid, ", "))
 	}
 	return filtered, nil
 }
@@ -687,7 +688,7 @@ func normalizeAttachmentFilename(attachment webcore.ReviewAttachment) string {
 // prefix is the root-relative output directory.
 func newDownloadRootWith(d *shared.Deps, outDir string) (rootfs.Root, string, error) {
 	if outDir == "" {
-		return rootfs.Root{}, "", fmt.Errorf("output directory is required")
+		return rootfs.Root{}, "", fmt.Errorf("output directory is %w", inputerror.ErrRequired)
 	}
 	absolute, err := d.Abs(outDir)
 	if err != nil {
@@ -918,7 +919,7 @@ func downloadAttachmentsForShow(
 		if strings.TrimSpace(pattern) != "" {
 			matched, err := filepath.Match(pattern, attachment.FileName)
 			if err != nil {
-				return nil, nil, d.UsageErrorf("--pattern is invalid: %v", err)
+				return nil, nil, d.InvalidUsageErrorf("--pattern is invalid: %v", err)
 			}
 			if !matched {
 				continue
@@ -1067,15 +1068,15 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			trimmedThreadID := strings.TrimSpace(*threadID)
 			if trimmedThreadID == "" {
-				return d.UsageError("--thread-id is required")
+				return d.RequiredFlagError("--thread-id", "--thread-id is required")
 			}
 			trimmedAppID := strings.TrimSpace(*appID)
 			if shared.FlagProvided(fs, "app") && trimmedAppID == "" {
-				return d.UsageError("--app must not be empty")
+				return d.InvalidUsageError("--app must not be empty")
 			}
 			messageBody, err := readWebReviewDraftBody(d, fs, *message, *bodyFile)
 			if err != nil {
@@ -1196,7 +1197,7 @@ func newWebReviewListCommand(d *shared.Deps) *ffcli.Command {
 		Exec: func(ctx context.Context, args []string) error {
 			trimmedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if trimmedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			states, err := parseSubmissionStates(d, *stateCSV)
 			if err != nil {
@@ -1254,7 +1255,7 @@ are never returned because this surface is read-only.
 			trimmedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if trimmedAppID == "" {
 				return shared.WithDiagnostic(
-					d.UsageError("--app is required (or set ASC_APP_ID)"),
+					d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)"),
 					shared.DiagnosticRequiredInputMissing,
 					"--app",
 				)
@@ -1355,7 +1356,7 @@ With --thread-id, the thread must belong to --app; any other thread is refused.
 			trimmedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if trimmedAppID == "" {
 				return shared.WithDiagnostic(
-					d.UsageError("--app is required (or set ASC_APP_ID)"),
+					d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)"),
 					shared.DiagnosticRequiredInputMissing,
 					"--app",
 				)
@@ -1364,14 +1365,14 @@ With --thread-id, the thread must belong to --app; any other thread is refused.
 			if shared.FlagProvided(fs, "thread-id") {
 				if trimmedThreadID == "" {
 					return shared.WithDiagnostic(
-						d.UsageError("--thread-id must not be empty"),
+						d.InvalidUsageError("--thread-id must not be empty"),
 						shared.DiagnosticInvalidInput,
 						"--thread-id",
 					)
 				}
 				if strings.TrimSpace(*submissionID) != "" {
 					return shared.WithDiagnostic(
-						d.UsageError("--thread-id and --submission are mutually exclusive"),
+						d.InvalidUsageError("--thread-id and --submission are mutually exclusive"),
 						shared.DiagnosticConflictingInput,
 						"--thread-id",
 					)
@@ -1381,7 +1382,7 @@ With --thread-id, the thread must belong to --app; any other thread is refused.
 			if trimmedPattern != "" {
 				if _, err := filepath.Match(trimmedPattern, "sample.png"); err != nil {
 					return shared.WithDiagnostic(
-						d.UsageErrorf("--pattern is invalid: %v", err),
+						d.InvalidUsageErrorf("--pattern is invalid: %v", err),
 						shared.DiagnosticInvalidInput,
 						"--pattern",
 					)

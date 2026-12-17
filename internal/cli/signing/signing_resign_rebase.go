@@ -8,6 +8,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 const (
@@ -1024,7 +1026,7 @@ func signingResignExistingApplicationIdentifierPrefix(existing map[string]any, b
 		prefix = candidate
 	}
 	if prefix == "" {
-		return "", fmt.Errorf("existing application-identifier is required for team claim rebasing")
+		return "", fmt.Errorf("existing application-identifier is %w for team claim rebasing", inputerror.ErrRequired)
 	}
 	return prefix, nil
 }

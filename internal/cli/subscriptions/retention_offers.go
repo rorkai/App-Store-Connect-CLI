@@ -112,7 +112,7 @@ Examples:
 
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" && strings.TrimSpace(*next) == "" {
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 
 			opts, err := read.options(d, fs, command, *next)
@@ -130,7 +130,7 @@ Examples:
 				}
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts = append(opts, asc.WithRetentionOffersLimit(*limit), asc.WithRetentionOffersNextURL(*next))
@@ -213,10 +213,10 @@ func (f *retentionOfferReadFlags) options(d *shared.Deps, fs *flag.FlagSet, comm
 	}
 	if *f.pricesLimit != 0 {
 		if *f.pricesLimit < 1 || *f.pricesLimit > retentionOffersPricesMaxLimit {
-			return nil, d.UsageErrorf("%s: --prices-limit must be between 1 and %d", command, retentionOffersPricesMaxLimit)
+			return nil, d.InvalidUsageErrorf("%s: --prices-limit must be between 1 and %d", command, retentionOffersPricesMaxLimit)
 		}
 		if !shared.HasInclude(include, "prices") {
-			return nil, d.UsageErrorf("%s: --prices-limit requires --include prices", command)
+			return nil, d.MissingUsageErrorf("%s: --prices-limit requires --include prices", command)
 		}
 	}
 	includedFields, err := f.included.ResolveWith(d, command, next, include)
@@ -258,7 +258,7 @@ Examples:
 			}
 			offerID := strings.TrimSpace(*id)
 			if offerID == "" {
-				return d.UsageError("--id is required")
+				return d.RequiredFlagError("--id", "--id is required")
 			}
 
 			client, err := d.Client()
@@ -327,19 +327,19 @@ Examples:
 				{"price", prices.String()},
 			} {
 				if strings.TrimSpace(required.value) == "" {
-					return d.UsageErrorf("--%s is required", required.name)
+					return d.RequiredFlag("--" + required.name)
 				}
 			}
 			durationValue, ok := subscriptionOfferDurationMap[strings.ToUpper(strings.TrimSpace(*duration))]
 			if !ok {
-				return d.UsageErrorf("%s: --duration must be one of: %s", command, strings.Join(subscriptionOfferDurationValues, ", "))
+				return d.InvalidUsageErrorf("%s: --duration must be one of: %s", command, strings.Join(subscriptionOfferDurationValues, ", "))
 			}
 			modeValue, ok := subscriptionOfferModeMap[strings.ToUpper(strings.TrimSpace(*offerMode))]
 			if !ok {
-				return d.UsageErrorf("%s: --offer-mode must be one of: %s", command, strings.Join(subscriptionOfferModeValues, ", "))
+				return d.InvalidUsageErrorf("%s: --offer-mode must be one of: %s", command, strings.Join(subscriptionOfferModeValues, ", "))
 			}
 			if periodCount.value < 1 {
-				return d.UsageErrorf("%s: --period-count must be greater than 0", command)
+				return d.InvalidUsageErrorf("%s: --period-count must be greater than 0", command)
 			}
 			if err := validateRetentionOfferEligibility(d, command, paidMonths, waitMonths); err != nil {
 				return err
@@ -350,7 +350,7 @@ Examples:
 			}
 			pricePointIDs := shared.SplitUniqueCSV(prices.String())
 			if len(pricePointIDs) == 0 {
-				return d.UsageError("--price is required")
+				return d.RequiredFlagError("--price", "--price is required")
 			}
 
 			client, err := d.Client()
@@ -436,7 +436,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			offerID := strings.TrimSpace(*id)
 			if offerID == "" {
-				return d.UsageError("--id is required")
+				return d.RequiredFlagError("--id", "--id is required")
 			}
 			if !paidMonths.set && !waitMonths.set {
 				return d.UpdateFlagRequired(fs, &paidMonths, &waitMonths)
@@ -473,10 +473,10 @@ Examples:
 // retention messaging guide documents.
 func validateRetentionOfferEligibility(d *shared.Deps, command string, paidMonths, waitMonths optionalInt) error {
 	if paidMonths.set && (paidMonths.value < 1 || paidMonths.value > 24) && !slices.Contains([]int{36, 48, 60}, paidMonths.value) {
-		return d.UsageErrorf("%s: --eligibility-paid-months must be 1-24, 36, 48, or 60", command)
+		return d.InvalidUsageErrorf("%s: --eligibility-paid-months must be 1-24, 36, 48, or 60", command)
 	}
 	if waitMonths.set && (waitMonths.value < 2 || waitMonths.value > 24) {
-		return d.UsageErrorf("%s: --eligibility-wait-months must be between 2 and 24", command)
+		return d.InvalidUsageErrorf("%s: --eligibility-wait-months must be between 2 and 24", command)
 	}
 	return nil
 }
@@ -577,7 +577,7 @@ Examples:
 
 			offerID := strings.TrimSpace(*id)
 			if offerID == "" && strings.TrimSpace(*next) == "" {
-				return d.UsageError("--id is required")
+				return d.RequiredFlagError("--id", "--id is required")
 			}
 
 			fieldsValue, err := normalizeSelectionFlag(d, fs, *fields, "--fields", []string{"territory", "subscriptionPricePoint"})
@@ -594,14 +594,14 @@ Examples:
 			}
 			territoryFilter, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageErrorf("%s: %v", command, err)
+				return d.UsageErr(fmt.Errorf("%s: %w", command, err))
 			}
 
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("%s: %w", command, err)
 			}
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.RetentionOfferPricesOption{
@@ -677,11 +677,11 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" {
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 			ids := shared.SplitUniqueCSV(offerIDs.String())
 			if len(ids) == 0 {
-				return d.UsageError("--retention-offer-id is required")
+				return d.RequiredFlagError("--retention-offer-id", "--retention-offer-id is required")
 			}
 			if confirm != nil {
 				if err := d.RequireConfirm(*confirm); err != nil {

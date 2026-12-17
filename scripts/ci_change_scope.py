@@ -35,6 +35,7 @@ NATIVE_FOUNDATIONS = {
     "internal/diagnosticoutput",
     "internal/distribution",
     "internal/infoplist",
+    "internal/inputerror",
     "internal/keychainprompt",
     "internal/lazyregexp",
     "internal/pppindex",

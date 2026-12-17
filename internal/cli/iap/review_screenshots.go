@@ -70,7 +70,7 @@ Examples:
 			}
 			fieldValues, err := shared.NormalizeSelection(*iapFields, iapVersionIAPFields, "--iap-fields")
 			if err != nil {
-				return d.UsageError("iap review-screenshots view: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap review-screenshots view: %w", err))
 			}
 
 			client, err := d.Client()
@@ -254,7 +254,7 @@ Examples:
 					return d.RequiredFlag("--file")
 				}
 				if checksumValue != "" || uploaded.IsSet() {
-					return d.UsageError("--file cannot be combined with --checksum or --uploaded")
+					return d.InvalidUsageError("--file cannot be combined with --checksum or --uploaded")
 				}
 			} else if *confirm {
 				return d.UsageError("--confirm can only be used with --file")
@@ -263,7 +263,7 @@ Examples:
 				return d.UpdateFlagRequired(fs, checksum, &uploaded, filePath)
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			if fileProvided {
@@ -410,10 +410,9 @@ func newIAPReviewScreenshotsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc iap review-screenshots delete --screenshot-id "SHOT_ID" --confirm`,
-		IDFlag:             "screenshot-id",
-		IDUsage:            "Review screenshot ID",
-		IDType:             "inAppPurchaseAppStoreReviewScreenshots",
-		RequiredDiagnostic: true,
+		IDFlag:  "screenshot-id",
+		IDUsage: "Review screenshot ID",
+		IDType:  "inAppPurchaseAppStoreReviewScreenshots",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteInAppPurchaseAppStoreReviewScreenshot(ctx, id)
 		},

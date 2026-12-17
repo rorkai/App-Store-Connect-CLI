@@ -16,6 +16,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // NewEncryptionCommand returns the encryption command group, built on d.
@@ -86,7 +87,6 @@ Examples:
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID)",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		NextConflicts:        []string{"build-id", "fields", "document-fields", "include", "build-limit"},
@@ -102,21 +102,21 @@ Examples:
 			buildLimit = fs.Int("build-limit", 0, "Maximum included builds per declaration (1-50)")
 			return func() error {
 				if *buildLimit != 0 && (*buildLimit < 1 || *buildLimit > 50) {
-					return d.UsageError("encryption declarations list: --build-limit must be between 1 and 50")
+					return d.InvalidUsageError("encryption declarations list: --build-limit must be between 1 and 50")
 				}
 
 				var err error
 				fieldsValue, err = normalizeEncryptionDeclarationFields(*fields)
 				if err != nil {
-					return d.UsageErrorf("encryption declarations list: %v", err)
+					return d.UsageErr(fmt.Errorf("encryption declarations list: %w", err))
 				}
 				documentFieldsValue, err = normalizeEncryptionDocumentFields(*documentFields, "--document-fields")
 				if err != nil {
-					return d.UsageErrorf("encryption declarations list: %v", err)
+					return d.UsageErr(fmt.Errorf("encryption declarations list: %w", err))
 				}
 				includeValue, err = normalizeEncryptionDeclarationInclude(*include)
 				if err != nil {
-					return d.UsageErrorf("encryption declarations list: %v", err)
+					return d.UsageErr(fmt.Errorf("encryption declarations list: %w", err))
 				}
 				included, err = includedFields.ResolveWith(d, "encryption declarations list", next.String(), includeValue)
 				return err
@@ -155,9 +155,8 @@ func newEncryptionDeclarationsGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc encryption declarations view --id "DECL_ID"
   asc encryption declarations view --id "DECL_ID" --include appEncryptionDeclarationDocument --document-fields "fileName,fileSize"`,
-		IDUsage:            "Encryption declaration ID (required)",
-		IDType:             "appEncryptionDeclarations",
-		RequiredDiagnostic: true,
+		IDUsage: "Encryption declaration ID (required)",
+		IDType:  "appEncryptionDeclarations",
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(shared.EncryptionDeclarationFieldsList(), ", "))
 			documentFields := fs.String("document-fields", "", "Document fields to include: "+strings.Join(shared.EncryptionDocumentFieldsList(), ", "))
@@ -166,16 +165,16 @@ Examples:
 			buildLimit = fs.Int("build-limit", 0, "Maximum included builds (1-50)")
 			return func() (err error) {
 				if *buildLimit != 0 && (*buildLimit < 1 || *buildLimit > 50) {
-					return d.UsageError("encryption declarations view: --build-limit must be between 1 and 50")
+					return d.InvalidUsageError("encryption declarations view: --build-limit must be between 1 and 50")
 				}
 				if fieldsValue, err = normalizeEncryptionDeclarationFields(*fields); err != nil {
-					return d.UsageErrorf("encryption declarations view: %v", err)
+					return d.UsageErr(fmt.Errorf("encryption declarations view: %w", err))
 				}
 				if documentFieldsValue, err = normalizeEncryptionDocumentFields(*documentFields, "--document-fields"); err != nil {
-					return d.UsageErrorf("encryption declarations view: %v", err)
+					return d.UsageErr(fmt.Errorf("encryption declarations view: %w", err))
 				}
 				if includeValue, err = normalizeEncryptionDeclarationInclude(*include); err != nil {
-					return d.UsageErrorf("encryption declarations view: %v", err)
+					return d.UsageErr(fmt.Errorf("encryption declarations view: %w", err))
 				}
 				included, err = includedFields.ResolveWith(d, "encryption declarations view", "", includeValue)
 				return err
@@ -303,7 +302,7 @@ Examples:
 
 			if visited["plist"] {
 				if plistValue == "" {
-					return d.UsageError("--plist must not be empty")
+					return d.InvalidUsageError("--plist must not be empty")
 				}
 				return updatePlistExemption(d.IO.ErrOut, d.Abs, plistValue)
 			}
@@ -340,7 +339,7 @@ For details, see:
 func updatePlistExemption(stderr io.Writer, abs func(string) (string, error), plistPath string) error {
 	displayPath := strings.TrimSpace(plistPath)
 	if displayPath == "" {
-		return fmt.Errorf("encryption declarations exempt-declare: plist path is required")
+		return fmt.Errorf("encryption declarations exempt-declare: plist path is %w", inputerror.ErrRequired)
 	}
 
 	safePath, err := validatePlistPathNoSymlinkComponents(abs, displayPath)
@@ -576,14 +575,13 @@ func newEncryptionDocumentsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc encryption documents view --id "DOC_ID"`,
-		IDUsage:            "Document ID (required)",
-		IDType:             "appEncryptionDeclarationDocuments",
-		RequiredDiagnostic: true,
+		IDUsage: "Document ID (required)",
+		IDType:  "appEncryptionDeclarationDocuments",
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(shared.EncryptionDocumentFieldsList(), ", "))
 			return func() (err error) {
 				if fieldsValue, err = normalizeEncryptionDocumentFields(*fields, "--fields"); err != nil {
-					return d.UsageErrorf("encryption documents view: %v", err)
+					return d.UsageErr(fmt.Errorf("encryption documents view: %w", err))
 				}
 				return nil
 			}

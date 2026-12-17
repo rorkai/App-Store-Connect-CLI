@@ -10,6 +10,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // betaGroupMembershipReadBack records, for one group, which of the requested
@@ -81,10 +82,10 @@ func readBackBetaGroupMembership(
 ) (betaGroupMembershipReadBack, error) {
 	result := betaGroupMembershipReadBack{groupID: strings.TrimSpace(groupID)}
 	if client == nil {
-		return betaGroupMembershipReadBack{}, fmt.Errorf("client is required")
+		return betaGroupMembershipReadBack{}, fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	if result.groupID == "" {
-		return betaGroupMembershipReadBack{}, fmt.Errorf("groupID is required")
+		return betaGroupMembershipReadBack{}, fmt.Errorf("groupID is %w", inputerror.ErrRequired)
 	}
 
 	requested := make([]string, 0, len(testerIDs))

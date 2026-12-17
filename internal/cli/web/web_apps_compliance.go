@@ -93,7 +93,7 @@ func newWebAppsComplianceListCommand(d *shared.Deps) *ffcli.Command {
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			accountID, client, requestCtx, cancel, err := resolveWebComplianceClient(ctx, d, authFlags, "web apps compliance list")
@@ -188,7 +188,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			declaration := webcore.AppComplianceDeclaration{
 				Requirement:          strings.ToUpper(strings.TrimSpace(*requirement)),
@@ -200,10 +200,10 @@ Examples:
 				DryRun:               *dryRun,
 			}
 			if declaration.Requirement != complianceSecurityAssessment && declaration.Requirement != complianceAIGeneratedContent {
-				return d.UsageError("--requirement must be one of: SECURITY_ASSESSMENT, AI_GENERATED_CONTENT")
+				return d.InvalidUsageError("--requirement must be one of: SECURITY_ASSESSMENT, AI_GENERATED_CONTENT")
 			}
 			if !declared.IsSet() {
-				return d.UsageError("--declared is required (supported values: true, false)")
+				return d.RequiredFlagError("--declared", "--declared is required (supported values: true, false)")
 			}
 
 			// Each answer takes exactly the evidence Apple's form asks for.
@@ -221,17 +221,17 @@ Examples:
 			for _, name := range []string{"proof", "report", "filing-type", "filing-name", "filing-number", "third-party-technology"} {
 				switch {
 				case slices.Contains(required, name) && !provided[name]:
-					return d.UsageErrorf("--%s is required for %s", name, answer)
+					return d.MissingUsageErrorf("--%s is required for %s", name, answer)
 				case !slices.Contains(required, name) && provided[name]:
-					return d.UsageErrorf("--%s does not apply to %s", name, answer)
+					return d.InvalidUsageErrorf("--%s does not apply to %s", name, answer)
 				}
 			}
 			if len(required) == 4 && declaration.FilingType != "LLM" && declaration.FilingType != "ALGORITHM" {
-				return d.UsageError("--filing-type must be one of: LLM, ALGORITHM")
+				return d.InvalidUsageError("--filing-type must be one of: LLM, ALGORITHM")
 			}
 			if provided["third-party-authorization"] != declaration.ThirdPartyTechnology {
 				if declaration.ThirdPartyTechnology {
-					return d.UsageError("--third-party-authorization is required with --third-party-technology true")
+					return d.MissingUsageError("--third-party-authorization is required with --third-party-technology true")
 				}
 				return d.UsageError("--third-party-authorization does not apply with --third-party-technology false")
 			}

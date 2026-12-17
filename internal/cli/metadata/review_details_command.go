@@ -80,7 +80,7 @@ Examples:
 				return d.RequiredFlag("--file")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			path, err := filepath.Abs(strings.TrimSpace(*file))
 			if err != nil {
@@ -93,8 +93,8 @@ Examples:
 				return err
 			}
 			if len(local) == 0 {
-				err := d.UsageError("invalid review details file: --file must contain at least one field")
-				writeMetadataHint(d, reviewDetailsFileSchemaHint)
+				err := d.InvalidUsageError("invalid review details file: --file must contain at least one field")
+				d.PrintHint(reviewDetailsFileSchemaHint)
 				return settingsSchemaError{
 					error:     shared.WithDiagnostic(err, shared.DiagnosticFileInvalidFormat, "--file"),
 					parameter: "--file",
@@ -131,12 +131,12 @@ Examples:
 			if remote == nil {
 				for _, field := range []string{"contactFirstName", "contactPhone", "demoAccountRequired"} {
 					if strings.TrimSpace(desired[field]) == "" {
-						return d.UsageErrorf("%s is required to create review details", field)
+						return d.MissingUsageErrorf("%s is required to create review details", field)
 					}
 				}
 			}
 			if err := scope.validate(desired, true); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			plan, adds, updates := buildMetadataSettingPlan(scope, local, remote)
 			changes := append(adds, updates...)

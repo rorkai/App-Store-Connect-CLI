@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 var (
@@ -27,7 +29,7 @@ func validateWorkspaceProjectPair(workspacePath, projectPath string) error {
 	hasWorkspace := workspacePath != ""
 	hasProject := projectPath != ""
 	if hasWorkspace == hasProject {
-		return fmt.Errorf("exactly one of --workspace or --project is required")
+		return fmt.Errorf("exactly one of --workspace or --project is %w", inputerror.ErrRequired)
 	}
 	return nil
 }
@@ -68,7 +70,7 @@ func statInputPath(pathValue, flagName string) (os.FileInfo, error) {
 func validateExistingPath(pathValue, suffix, flagName string) error {
 	trimmed := strings.TrimSpace(pathValue)
 	if trimmed == "" {
-		return fmt.Errorf("%s is required", flagName)
+		return missingFlag(flagName)
 	}
 	normalized := filepath.Clean(trimmed)
 	if !strings.EqualFold(filepath.Ext(normalized), suffix) {
@@ -87,7 +89,7 @@ func validateExistingPath(pathValue, suffix, flagName string) error {
 func validateExistingFile(pathValue, flagName string) error {
 	trimmed := strings.TrimSpace(pathValue)
 	if trimmed == "" {
-		return fmt.Errorf("%s is required", flagName)
+		return missingFlag(flagName)
 	}
 	info, err := statInputPath(trimmed, flagName)
 	if err != nil {
@@ -191,3 +193,14 @@ func containsArg(args []string, want string) bool {
 	}
 	return false
 }
+
+// missingFlagError reports a required command-line flag that was not given.
+// Its MissingFlag method lets the CLI report the flag for JSON callers.
+type missingFlagError struct{ flag string }
+
+func missingFlag(flag string) error { return &missingFlagError{flag: flag} }
+
+func (e *missingFlagError) Error() string { return e.flag + " is required" }
+
+// MissingFlag returns the flag that was not given.
+func (e *missingFlagError) MissingFlag() string { return e.flag }

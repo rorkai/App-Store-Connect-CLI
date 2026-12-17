@@ -202,7 +202,7 @@ func executeScreenshotReviewPlan(ctx context.Context, d *shared.Deps, opts scree
 	versionValue := strings.TrimSpace(opts.Version)
 	versionIDValue := strings.TrimSpace(opts.VersionID)
 	if versionValue == "" && versionIDValue == "" {
-		return nil, d.UsageError("--version or --version-id is required")
+		return nil, d.MissingUsageError("--version or --version-id is required")
 	}
 	if opts.Apply {
 		if err := d.RequireConfirm(opts.Confirm); err != nil {
@@ -210,7 +210,7 @@ func executeScreenshotReviewPlan(ctx context.Context, d *shared.Deps, opts scree
 		}
 	}
 	if versionValue != "" && versionIDValue != "" {
-		return nil, d.UsageError("--version and --version-id are mutually exclusive")
+		return nil, d.InvalidUsageError("--version and --version-id are mutually exclusive")
 	}
 	if opts.SkipExisting && opts.Replace {
 		return nil, mediaUploadModeConflict(d)
@@ -218,12 +218,12 @@ func executeScreenshotReviewPlan(ctx context.Context, d *shared.Deps, opts scree
 
 	versionValue, versionIDValue, err := normalizeScreenshotVersionSelector(versionValue, versionIDValue)
 	if err != nil {
-		return nil, d.UsageError(err.Error())
+		return nil, d.UsageErr(err)
 	}
 
 	normalizedPlatform, err := resolveAppScopedScreenshotPlatform(versionValue, opts.Platform)
 	if err != nil {
-		return nil, d.UsageError(err.Error())
+		return nil, d.UsageErr(err)
 	}
 
 	client, err := d.Client()
@@ -232,7 +232,7 @@ func executeScreenshotReviewPlan(ctx context.Context, d *shared.Deps, opts scree
 	}
 	defer client.CloseUploadConnections()
 
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 	requestCtx = asc.WithNoRedirectReads(requestCtx)
 
@@ -255,7 +255,11 @@ func executeScreenshotReviewPlan(ctx context.Context, d *shared.Deps, opts scree
 		return nil, fmt.Errorf("screenshots %s: %w", reviewPlanVerb(opts.Apply), err)
 	}
 
-	resolvedVersionID, resolvedVersion, resolvedPlatform, err := resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionIDValue, normalizedPlatform)
+	var readRetryCommand shared.AppStoreVersionRetryCommand
+	if !opts.Apply {
+		readRetryCommand = shared.VersionAndPlatformRetryCommand
+	}
+	resolvedVersionID, resolvedVersion, resolvedPlatform, err := resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionIDValue, normalizedPlatform, readRetryCommand)
 	if err != nil {
 		return nil, fmt.Errorf("screenshots %s: %w", reviewPlanVerb(opts.Apply), screenshotVersionSelectorError(err, opts.Version))
 	}
@@ -489,12 +493,15 @@ func printScreenshotReviewPlanResult(d *shared.Deps, result *screenshotReviewPla
 	)
 }
 
-func resolveScreenshotPlanVersion(ctx context.Context, client *asc.Client, appID, version, versionID, platform string) (string, string, string, error) {
+// resolveScreenshotPlanVersion finds the target version. Read commands pass
+// readRetryCommand so a missing version gets read-only retry guidance; writes
+// pass nil.
+func resolveScreenshotPlanVersion(ctx context.Context, client *asc.Client, appID, version, versionID, platform string, readRetryCommand shared.AppStoreVersionRetryCommand) (string, string, string, error) {
 	ctx = asc.WithNoRedirectReads(ctx)
 	version = strings.TrimSpace(version)
 	versionID = strings.TrimSpace(versionID)
 	if versionID == "" {
-		resolvedVersionID, err := shared.ResolveAppStoreVersionID(ctx, client, appID, version, strings.TrimSpace(platform))
+		resolvedVersionID, _, err := shared.ResolveAppStoreVersionIDAndStateForReadWithFlag(ctx, client, appID, version, strings.TrimSpace(platform), "--version-id", readRetryCommand)
 		if err != nil {
 			return "", "", "", err
 		}

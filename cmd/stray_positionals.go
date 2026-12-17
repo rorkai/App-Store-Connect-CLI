@@ -140,7 +140,7 @@ func printStrayPositionalOperands(stderr io.Writer, root *ffcli.Command, args []
 	var safeHint string
 	if reported := reportedStrayOperands(operands); len(reported) == 1 && isRedundantLeafVerb(commandName, reported[0]) {
 		safeHint = "Remove " + reported[0] + "; " + commandName + " already does that."
-		if hint, ok := withoutStrayVerb(root, args, commandName, reported[0]); ok {
+		if hint, ok := withoutStrayVerb(root, args, commandName, reported[0], flagSet); ok {
 			fmt.Fprintf(stderr, "Did you mean: %s\n", hint)
 		}
 	} else if len(reported) == 1 {
@@ -267,7 +267,7 @@ func isRedundantLeafVerb(commandName, operand string) bool {
 // withoutStrayVerb renders the caller's invocation without the redundant verb.
 // It gives up unless the verb appears exactly once after the command path,
 // because otherwise it cannot tell the stray operand from a flag value.
-func withoutStrayVerb(root *ffcli.Command, args []string, commandName, verb string) (string, bool) {
+func withoutStrayVerb(root *ffcli.Command, args []string, commandName, verb string, flagSet *flag.FlagSet) (string, bool) {
 	start := leadingCommandArgIndex(root, args)
 	after := start
 	for _, name := range strings.Fields(commandName)[1:] {
@@ -290,7 +290,7 @@ func withoutStrayVerb(root *ffcli.Command, args []string, commandName, verb stri
 		return "", false
 	}
 	suggested := recoverySuggestedRootArgs(root, args[:start])
-	suggested = append(suggested, args[start:index]...)
-	suggested = append(suggested, args[index+1:]...)
+	rest := append(slices.Clone(args[start:index]), args[index+1:]...)
+	suggested = append(suggested, redactSecretFlagValues(flagSet, rest)...)
 	return renderSuggestedCommandForOS(suggested, runtime.GOOS)
 }

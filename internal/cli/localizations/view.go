@@ -45,7 +45,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			normalizedType, err := shared.NormalizeLocalizationType(*locType)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			resourceType, allowedFields := "appStoreVersionLocalizations", versionLocalizationFieldList()
 			if normalizedType == shared.LocalizationTypeAppInfo {
@@ -53,11 +53,11 @@ Examples:
 			}
 			fieldValues, err := shared.NormalizeSelection(*fields, allowedFields, "--fields")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			fieldsProvided := shared.FlagProvided(fs, "fields")
 			if fieldsProvided && len(fieldValues) == 0 {
-				return d.UsageError("--fields must not be empty")
+				return d.InvalidUsageError("--fields must not be empty")
 			}
 			if include.Provided() && normalizedType != shared.LocalizationTypeVersion {
 				return d.UsageError("--include requires --type version")
@@ -191,7 +191,7 @@ func appInfoLocalizationFieldList() []string {
 	return []string{"locale", "name", "subtitle", "privacyPolicyUrl", "privacyChoicesUrl", "privacyPolicyText", "appInfo"}
 }
 
-func localizationViewNotFoundHint(locType string) string {
+func localizationViewNotFoundHint(locType string) shared.JSONHint {
 	if locType == shared.LocalizationTypeAppInfo {
 		return "--id takes an app-info localization ID (not an app ID, app-info ID, or version ID). Find it with asc localizations list --app APP_ID --type app-info --output json and pass data[].id."
 	}

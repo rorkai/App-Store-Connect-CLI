@@ -9,6 +9,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // AppPriceRequestRunner runs one App Store Connect request. Callers that share
@@ -94,7 +95,7 @@ type AppBasePriceStatus struct {
 func FetchAppBasePriceStatus(ctx context.Context, client *asc.Client, scheduleID string, run AppPriceRequestRunner, now func() time.Time, resolvePaidPrice bool) (AppBasePriceStatus, error) {
 	scheduleID = strings.TrimSpace(scheduleID)
 	if client == nil || scheduleID == "" {
-		return AppBasePriceStatus{}, fmt.Errorf("app price schedule ID is required")
+		return AppBasePriceStatus{}, fmt.Errorf("app price schedule ID is %w", inputerror.ErrRequired)
 	}
 	if run == nil {
 		run = appPriceRequestRunner(shared.ContextWithTimeout)

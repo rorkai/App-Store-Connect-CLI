@@ -41,10 +41,9 @@ func newAppClipReviewDetailsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-clips review-details view --id "DETAIL_ID"`,
-		IDUsage:            "Review detail ID",
-		IDType:             "appClipAppStoreReviewDetails",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDUsage: "Review detail ID",
+		IDType:  "appClipAppStoreReviewDetails",
+		Deps:    d,
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppClipAppStoreReviewDetail(ctx, id)
 		},

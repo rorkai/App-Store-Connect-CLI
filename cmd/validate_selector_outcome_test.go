@@ -33,7 +33,7 @@ func TestRunValidateSelectorFailuresAreClassified(t *testing.T) {
 			name:          "explicit version not found",
 			args:          []string{"--version", "9.9"},
 			filtered:      `{"data":[],"links":{}}`,
-			wantCode:      ExitError,
+			wantCode:      ExitNotFound,
 			wantStderr:    `app store version not found for version "9.9"`,
 			wantOutcome:   telemetry.OutcomeExpectedNegative,
 			wantDiagnosis: "resource_not_found",

@@ -176,6 +176,10 @@ func TestStrayReadVerbOnLeafSuggestsTheLeafWithoutIt(t *testing.T) {
 			want: "Error: unexpected argument \"get\"\nDid you mean: asc apps view\nFor help:\n  asc apps view --help\n",
 		},
 		{
+			args: []string{"cloudkit", "records", "view", "get", "--private-key", "S3CR3T"},
+			want: "Error: unexpected argument \"get\"\nDid you mean: asc cloudkit records view --private-key PRIVATE_KEY\nFor help:\n  asc cloudkit records view --help\n",
+		},
+		{
 			args: []string{"apps", "get", "6820049510", "--output", "json"},
 			want: "Error: unexpected argument \"6820049510\"\nDid you mean: asc apps view --id 6820049510\nFor help:\n  asc apps view --help\n",
 		},

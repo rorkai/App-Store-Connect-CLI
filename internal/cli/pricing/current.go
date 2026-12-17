@@ -2,7 +2,6 @@ package pricing
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -85,7 +84,7 @@ Examples:
 			}
 			requestedTerritories, err := shared.NormalizeASCTerritoryCSV(*territory)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			requestedTerritories = uniqueUpperList(requestedTerritories)
 			if strings.TrimSpace(*territory) != "" && len(requestedTerritories) == 0 {
@@ -238,6 +237,10 @@ func reportAppPriceScheduleNotConfigured(d *shared.Deps, appID, format string, p
 		"This app has no price schedule yet. Create one with asc pricing schedule create --app APP_ID --base-territory USA and either --free or --price PRICE.",
 	)
 }
+
+// currentPriceMissingTerritoryHint names the command that lists every
+// territory with a current price.
+const currentPriceMissingTerritoryHint shared.JSONHint = "Run asc pricing current --app APP_ID --all-territories to list the territories that have a current price today."
 
 // appPriceScheduleNoCurrentBasePrice is the not-configured reason when the
 // price schedule exists but has no price for its base territory today.
@@ -538,7 +541,9 @@ func buildAppCurrentPricingResult(
 	}
 
 	if len(missingTerritories) > 0 {
-		return nil, fmt.Errorf("no current price found for territories: %s", strings.Join(missingTerritories, ", "))
+		err := fmt.Errorf("no current price found for territories: %s", strings.Join(missingTerritories, ", "))
+		hinted := shared.WithRecoveryTemplate(err, currentPriceMissingTerritoryHint, "APP_ID", asc.SanitizeTerminalText(appID))
+		return nil, shared.WithDiagnostic(shared.NewValidationError(hinted), shared.DiagnosticStateNotReady, "--territory")
 	}
 
 	sortCurrentTerritoryPrices(currentPrices, baseTerritory)
@@ -619,34 +624,15 @@ func decodeAppPriceResourceID(resourceID string) (string, string, bool) {
 }
 
 func decodeAppPriceResourceMetadata(resourceID string) (appPriceResourceMetadata, bool) {
-	resourceID = strings.TrimSpace(resourceID)
-	if resourceID == "" {
+	decoded, ok := shared.DecodePriceID(resourceID)
+	if !ok {
 		return appPriceResourceMetadata{}, false
 	}
-
-	decoded, err := base64.RawURLEncoding.DecodeString(resourceID)
-	if err != nil {
-		decoded, err = base64.URLEncoding.DecodeString(resourceID)
-		if err != nil {
-			return appPriceResourceMetadata{}, false
-		}
-	}
-
-	var payload struct {
-		TerritoryID      string  `json:"t"`
-		PricePointID     string  `json:"p"`
-		StartDateSeconds float64 `json:"sd"`
-		EndDateSeconds   float64 `json:"ed"`
-	}
-	if err := json.Unmarshal(decoded, &payload); err != nil {
-		return appPriceResourceMetadata{}, false
-	}
-
 	return appPriceResourceMetadata{
-		TerritoryID:  strings.ToUpper(strings.TrimSpace(payload.TerritoryID)),
-		PricePointID: strings.TrimSpace(payload.PricePointID),
-		StartDate:    scheduleDateFromUnixSeconds(payload.StartDateSeconds),
-		EndDate:      scheduleDateFromUnixSeconds(payload.EndDateSeconds),
+		TerritoryID:  decoded.TerritoryID,
+		PricePointID: decoded.PricePointID,
+		StartDate:    scheduleDateFromUnixSeconds(decoded.StartDateSeconds),
+		EndDate:      scheduleDateFromUnixSeconds(decoded.EndDateSeconds),
 	}, true
 }
 

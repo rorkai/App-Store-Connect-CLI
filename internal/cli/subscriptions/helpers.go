@@ -111,7 +111,7 @@ var subscriptionCustomerEligibilityMap = map[string]asc.SubscriptionCustomerElig
 func normalizeSubscriptionOfferDuration(value string) (asc.SubscriptionOfferDuration, error) {
 	normalized := strings.ToUpper(strings.TrimSpace(value))
 	if normalized == "" {
-		return "", fmt.Errorf("--offer-duration is required")
+		return "", &shared.MissingFlagError{Flag: "--offer-duration"}
 	}
 	if duration, ok := subscriptionOfferDurationMap[normalized]; ok {
 		return duration, nil
@@ -123,7 +123,7 @@ func normalizeSubscriptionPeriod(value string, required bool) (asc.SubscriptionP
 	normalized := strings.ToUpper(strings.TrimSpace(value))
 	if normalized == "" {
 		if required {
-			return "", fmt.Errorf("--subscription-period is required")
+			return "", &shared.MissingFlagError{Flag: "--subscription-period"}
 		}
 		return "", nil
 	}
@@ -137,7 +137,7 @@ func normalizeSubscriptionGracePeriodDuration(value string, required bool) (stri
 	normalized := strings.ToUpper(strings.TrimSpace(value))
 	if normalized == "" {
 		if required {
-			return "", fmt.Errorf("--duration is required")
+			return "", &shared.MissingFlagError{Flag: "--duration"}
 		}
 		return "", nil
 	}
@@ -151,7 +151,7 @@ func normalizeSubscriptionGracePeriodRenewalType(value string, required bool) (a
 	normalized := strings.ToUpper(strings.TrimSpace(value))
 	if normalized == "" {
 		if required {
-			return "", fmt.Errorf("--renewal-type is required")
+			return "", &shared.MissingFlagError{Flag: "--renewal-type"}
 		}
 		return "", nil
 	}
@@ -164,7 +164,7 @@ func normalizeSubscriptionGracePeriodRenewalType(value string, required bool) (a
 func normalizeSubscriptionOfferMode(value string) (asc.SubscriptionOfferMode, error) {
 	normalized := strings.ToUpper(strings.TrimSpace(value))
 	if normalized == "" {
-		return "", fmt.Errorf("--offer-mode is required")
+		return "", &shared.MissingFlagError{Flag: "--offer-mode"}
 	}
 	if mode, ok := subscriptionOfferModeMap[normalized]; ok {
 		return mode, nil
@@ -176,7 +176,7 @@ func normalizeSubscriptionOfferEligibility(value string, required bool) (asc.Sub
 	normalized := strings.ToUpper(strings.TrimSpace(value))
 	if normalized == "" {
 		if required {
-			return "", fmt.Errorf("--offer-eligibility is required")
+			return "", &shared.MissingFlagError{Flag: "--offer-eligibility"}
 		}
 		return "", nil
 	}
@@ -189,7 +189,7 @@ func normalizeSubscriptionOfferEligibility(value string, required bool) (asc.Sub
 func normalizeSubscriptionCustomerEligibilities(value string) ([]asc.SubscriptionCustomerEligibility, error) {
 	values := shared.SplitCSVUpper(value)
 	if len(values) == 0 {
-		return nil, fmt.Errorf("--customer-eligibilities is required")
+		return nil, &shared.MissingFlagError{Flag: "--customer-eligibilities"}
 	}
 
 	eligibilities := make([]asc.SubscriptionCustomerEligibility, 0, len(values))

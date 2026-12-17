@@ -18,10 +18,9 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/suggest"
 )
 
-const capabilityBundleHelp = `For list and add, --bundle takes the bundle resource ID. To look it up, run:
-  asc bundle-ids list --identifier "com.example.app" --paginate
-The filter can also return extensions. Use the id of the single record whose
-attributes.identifier matches exactly. Stop if there is no unique match.`
+const capabilityBundleHelp = `--bundle accepts the bundle ID's resource ID or its bundle identifier
+(com.example.app). An identifier must match exactly one bundle ID; when it
+matches several, rerun with one of the listed resource IDs.`
 
 // newBundleIDsCapabilitiesCommand returns the bundle IDs capabilities command group.
 func newBundleIDsCapabilitiesCommand(d *shared.Deps) *ffcli.Command {
@@ -34,7 +33,7 @@ func newBundleIDsCapabilitiesCommand(d *shared.Deps) *ffcli.Command {
 ` + capabilityBundleHelp + `
 
 Examples:
-  asc bundle-ids capabilities list --bundle "BUNDLE_RESOURCE_ID"
+  asc bundle-ids capabilities list --bundle "com.example.app"
   asc bundle-ids capabilities add --bundle "BUNDLE_RESOURCE_ID" --capability ICLOUD
   asc bundle-ids capabilities update --id "CAPABILITY_ID" --settings '[{"key":"ICLOUD_VERSION","options":[{"key":"XCODE_6","enabled":true}]}]'
   asc bundle-ids capabilities remove --id "CAPABILITY_ID" --confirm`,
@@ -51,7 +50,7 @@ Examples:
 func newBundleIDsCapabilitiesListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("list", flag.ExitOnError)
 
-	bundleID := shared.BindResourceIDFlag(fs, "bundle", "bundleIds", "Bundle resource ID from bundle-ids list")
+	bundleID := shared.BindResourceIDFlag(fs, "bundle", "bundleIds", "Bundle ID resource ID or identifier")
 	shared.BindFlagAlias(fs, "bundle-id", "bundle")
 	next := fs.String("next", "", shared.NextFlagUsage)
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
@@ -67,7 +66,7 @@ func newBundleIDsCapabilitiesListCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc bundle-ids capabilities list --bundle "BUNDLE_RESOURCE_ID"
-  asc bundle-ids capabilities list --bundle "BUNDLE_RESOURCE_ID" --paginate`,
+  asc bundle-ids capabilities list --bundle "com.example.app" --paginate`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -84,17 +83,24 @@ Examples:
 				return fmt.Errorf("bundle-ids capabilities list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.BundleIDCapabilitiesOption{
 				asc.NextURL[asc.BundleIDCapabilitiesOption](*next),
 			}
 
+			if bundleValue != "" && strings.TrimSpace(*next) == "" {
+				bundleValue, err = resolveCapabilityBundleID(requestCtx, client, bundleValue)
+				if err != nil {
+					return fmt.Errorf("bundle-ids capabilities list: %w", err)
+				}
+			}
+
 			if *paginate {
 				firstPage, err := client.GetBundleIDCapabilities(requestCtx, bundleValue, opts...)
 				if err != nil {
-					return withCapabilitiesListNotFoundHint(fmt.Errorf("bundle-ids capabilities list: failed to fetch: %w", err), bundleValue)
+					return fmt.Errorf("bundle-ids capabilities list: failed to fetch: %w", err)
 				}
 
 				paginated, err := asc.PaginateAll(requestCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
@@ -109,7 +115,7 @@ Examples:
 
 			resp, err := client.GetBundleIDCapabilities(requestCtx, bundleValue, opts...)
 			if err != nil {
-				return withCapabilitiesListNotFoundHint(fmt.Errorf("bundle-ids capabilities list: failed to fetch: %w", err), bundleValue)
+				return fmt.Errorf("bundle-ids capabilities list: failed to fetch: %w", err)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -121,7 +127,7 @@ Examples:
 func newBundleIDsCapabilitiesAddCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("add", flag.ExitOnError)
 
-	bundleID := shared.BindResourceIDFlag(fs, "bundle", "bundleIds", "Bundle resource ID from bundle-ids list")
+	bundleID := shared.BindResourceIDFlag(fs, "bundle", "bundleIds", "Bundle ID resource ID or identifier")
 	capability := fs.String("capability", "", "Capability type (e.g., ICLOUD, IN_APP_PURCHASE)")
 	settings := fs.String("settings", "", "Capability settings as a structure-validated JSON array (optional)")
 	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip, shared.IfExistsUpdate)
@@ -167,7 +173,7 @@ the API cannot create, even when that capability is already enabled.`,
 
 			settingsValue, err := parseCapabilitySettings(*settings)
 			if err != nil {
-				return d.UsageErrorf("bundle-ids capabilities add: %v", err)
+				return d.UsageErr(fmt.Errorf("bundle-ids capabilities add: %w", err))
 			}
 
 			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip, shared.IfExistsUpdate)
@@ -183,14 +189,19 @@ the API cannot create, even when that capability is already enabled.`,
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
+			resolvedBundle, err := resolveCapabilityBundleID(requestCtx, client, bundleValue)
+			if err != nil {
+				return fmt.Errorf("bundle-ids capabilities add: %w", err)
+			}
+
 			attrs := asc.BundleIDCapabilityCreateAttributes{
 				CapabilityType: capabilityValue,
 				Settings:       settingsValue,
 			}
-			resp, err := client.CreateBundleIDCapability(requestCtx, bundleValue, attrs)
+			resp, err := client.CreateBundleIDCapability(requestCtx, resolvedBundle, attrs)
 			if err != nil {
 				existing, handled, resolveErr := shared.ResolveIfExistsConflict(ifExistsMode, err, capabilitiesAddExistsCodes, func() (*asc.BundleIDCapabilityResponse, bool, error) {
-					return findExistingBundleIDCapability(requestCtx, client, bundleValue, capabilityValue)
+					return findExistingBundleIDCapability(requestCtx, client, resolvedBundle, capabilityValue)
 				})
 				if resolveErr != nil {
 					resolveErr = shared.WithIfExistsSkipHint(fmt.Errorf("bundle-ids capabilities add: failed to create: %w", resolveErr), ifExistsMode, capabilitiesAddExistsCodes,
@@ -254,7 +265,7 @@ Examples:
 			capabilityValue := strings.ToUpper(strings.TrimSpace(*capabilityType))
 			settingsValue, err := parseCapabilitySettings(*settings)
 			if err != nil {
-				return d.UsageErrorf("bundle-ids capabilities update: %v", err)
+				return d.UsageErr(fmt.Errorf("bundle-ids capabilities update: %w", err))
 			}
 
 			// Treat empty settings arrays as no-op updates.
@@ -295,10 +306,9 @@ func newBundleIDsCapabilitiesRemoveCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc bundle-ids capabilities remove --id "CAPABILITY_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Capability ID",
-		IDType:             "bundleIdCapabilities",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Capability ID",
+		IDType:  "bundleIdCapabilities",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteBundleIDCapability(ctx, id)
 		},
@@ -488,9 +498,8 @@ var apiCapabilityTypes = []string{
 
 // withCapabilitiesAddConflictHint names the next step for the 409s Apple
 // returns on POST /v1/bundleIdCapabilities that are not existence conflicts:
-// a capability type outside the API's enum, Sign in with Apple without a
-// configuration, and a --bundle that is a bundle identifier rather than the
-// bundle ID's resource ID. Every entry of Apple's errors[] is consulted, so a
+// a capability type outside the API's enum and Sign in with Apple without a
+// configuration. Every entry of Apple's errors[] is consulted, so a
 // cause reported after the first still gets its hint. Every other error is
 // returned unchanged.
 func withCapabilitiesAddConflictHint(err error, bundle, capability string) error {
@@ -504,47 +513,21 @@ func withCapabilitiesAddConflictHint(err error, bundle, capability string) error
 	}
 	for _, entry := range entries {
 		if hint, recovery := capabilitiesAddConflictEntryHints(entry, bundle, capability); hint != "" {
-			return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, recovery)
+			return shared.WithRecoveryHints(err, hint, recovery)
 		}
 	}
 	return err
 }
 
-func capabilitiesAddConflictEntryHints(entry asc.APIErrorEntry, bundle, capability string) (string, string) {
+func capabilitiesAddConflictEntryHints(entry asc.APIErrorEntry, bundle, capability string) (string, shared.JSONHint) {
 	switch {
 	case entry.Code == "ENTITY_ERROR.ATTRIBUTE.TYPE" && strings.Contains(entry.Detail, "for the attribute 'capabilityType'"):
-		return capabilityTypeRejectedHint(bundle, capability, false), capabilityTypeRejectedHint("BUNDLE_ID", capability, true)
+		return capabilityTypeRejectedHint(bundle, capability, false), shared.JSONHint(capabilityTypeRejectedHint("BUNDLE_ID", capability, true))
 	case strings.Contains(entry.Detail, "at least one configuration for Sign In with Apple"):
 		return fmt.Sprintf("Sign in with Apple needs a configuration. To enable it as a primary App ID: asc bundle-ids capabilities add --bundle %q --capability APPLE_ID_AUTH --settings %s", bundle, signInWithAppleSettings),
 			"Sign in with Apple needs a configuration. For a primary App ID, use asc bundle-ids capabilities add --bundle BUNDLE_ID --capability APPLE_ID_AUTH --settings " + signInWithAppleSettings + " after verifying the settings."
-	case entry.Code == "ENTITY_ERROR.RELATIONSHIP.INVALID":
-		return bundleIdentifierHints(bundle)
 	}
 	return "", ""
-}
-
-// bundleIdentifierHints explains a --bundle that is a bundle identifier
-// rather than the bundle ID's resource ID. Bundle ID resource IDs are
-// alphanumeric; a dot means the caller passed the reverse-DNS identifier.
-func bundleIdentifierHints(bundle string) (string, string) {
-	if !strings.Contains(bundle, ".") {
-		return "", ""
-	}
-	return fmt.Sprintf("--bundle takes the bundle ID's resource ID (for example ABCDE12345), not its identifier %q. Look the ID up with asc bundle-ids list --identifier %q, then rerun with --bundle set to it.", bundle, bundle),
-		"Look up the bundle resource ID with asc bundle-ids list --identifier IDENTIFIER. Pass its data[].id as --bundle BUNDLE_ID."
-}
-
-// withCapabilitiesListNotFoundHint names the lookup for Apple's 404 on a
-// --bundle that is a bundle identifier. Every other error is returned
-// unchanged.
-func withCapabilitiesListNotFoundHint(err error, bundle string) error {
-	if !asc.IsNotFound(err) {
-		return err
-	}
-	if hint, recovery := bundleIdentifierHints(bundle); hint != "" {
-		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, recovery)
-	}
-	return err
 }
 
 func capabilityTypeRejectedHint(bundle, capability string, jsonMode bool) string {

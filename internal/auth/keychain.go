@@ -388,7 +388,7 @@ func RemoveCredentialsWithOptions(name string, opts RemoveOptions) error {
 		!errors.Is(configErr, config.ErrNotFound) &&
 		!errors.Is(configErr, keyring.ErrKeyNotFound) {
 		if rollbackErr := restoreKeychainItems(removed); rollbackErr != nil {
-			return fmt.Errorf("%w; restore removed credentials: %w", configErr, rollbackErr)
+			return fmt.Errorf("%w; restore removed credentials: %s", configErr, rollbackErr.Error())
 		}
 		return configErr
 	}
@@ -831,7 +831,7 @@ func selectCredential(profile string, credentials []Credential) (Credential, boo
 }
 
 func maybeBackfillCredentialMetadata(cred Credential) {
-	recordKeychainKeyFile(cred)
+	recordKeychainKeyFile(cred, false)
 	if !cred.MetadataNeedsBackfill {
 		return
 	}

@@ -17,6 +17,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 const (
@@ -174,15 +175,15 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := d.ResolveAppID(*appID)
 			if strings.TrimSpace(resolvedAppID) == "" {
-				return shared.WithDiagnostic(d.UsageError("--app is required (or set ASC_APP_ID)"), shared.DiagnosticRequiredInputMissing, "--app")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			if *filePath == "" {
-				return shared.WithDiagnostic(d.UsageError("--file is required"), shared.DiagnosticRequiredInputMissing, "--file")
+				return d.RequiredFlagError("--file", "--file is required")
 			}
 
 			normalizedResponseState, err := normalizeReviewResponseState(*responseState)
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--response-state")
+				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--response-state")
 			}
 
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
@@ -198,7 +199,7 @@ Examples:
 				case errors.Is(err, os.ErrPermission):
 					code = shared.DiagnosticFilePermissionDenied
 				}
-				return shared.WithDiagnostic(d.UsageError(err.Error()), code, "--file")
+				return shared.WithDiagnostic(d.UsageErr(err), code, "--file")
 			}
 
 			client, err := d.Client()
@@ -490,7 +491,7 @@ func (s *reviewBatchTokenStream) parseReply(replyIndex int) error {
 				trimmed := strings.TrimSpace(raw)
 				reviewID := cloneTrimmedReviewBatchString(raw, trimmed)
 				if reviewID == "" {
-					return fmt.Errorf("replies[%d].reviewIds[%d] is required", replyIndex, len(reviewIDs))
+					return fmt.Errorf("replies[%d].reviewIds[%d] is %w", replyIndex, len(reviewIDs), inputerror.ErrRequired)
 				}
 				if _, exists := s.seenIDs[reviewID]; exists {
 					return fmt.Errorf("duplicate review id %q", reviewID)
@@ -507,7 +508,7 @@ func (s *reviewBatchTokenStream) parseReply(replyIndex int) error {
 	}
 
 	if !hasResponse || response == "" {
-		return fmt.Errorf("replies[%d].response is required", replyIndex)
+		return fmt.Errorf("replies[%d].response is %w", replyIndex, inputerror.ErrRequired)
 	}
 	if len(reviewIDs) == 0 {
 		return fmt.Errorf("replies[%d].reviewIds must contain at least one review id", replyIndex)
@@ -779,7 +780,7 @@ func fetchReviewBatchReviewInfoWithPageLimit(ctx context.Context, client *asc.Cl
 
 	found := make(map[string]reviewBatchReviewInfo, len(targets))
 	nextURL := ""
-	seenNextURLs := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	page := 0
 	for {
 		if page >= maxPages {
@@ -814,10 +815,9 @@ func fetchReviewBatchReviewInfoWithPageLimit(ctx context.Context, client *asc.Cl
 		if len(found) == len(wanted) || next == "" {
 			break
 		}
-		if _, exists := seenNextURLs[next]; exists {
-			return found, fmt.Errorf("page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		if err := nextGuard.Check(page+1, next); err != nil {
+			return found, err
 		}
-		seenNextURLs[next] = struct{}{}
 		nextURL = next
 	}
 

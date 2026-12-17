@@ -9,6 +9,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -111,7 +112,7 @@ func explainAppsCreateError(err error) error {
 
 func promptAppsCreateFields(d *shared.Deps, opts *AppsCreateRunOptions) error {
 	if opts == nil {
-		return fmt.Errorf("app create options are required")
+		return fmt.Errorf("app create options are %w", inputerror.ErrRequired)
 	}
 	fullWizard := strings.TrimSpace(opts.Name) == "" && strings.TrimSpace(opts.BundleID) == "" && strings.TrimSpace(opts.SKU) == ""
 
@@ -188,7 +189,7 @@ func promptAppsCreateFields(d *shared.Deps, opts *AppsCreateRunOptions) error {
 
 func promptAppsCreateAppleID(appleID *string) error {
 	if appleID == nil {
-		return fmt.Errorf("apple id target is required")
+		return fmt.Errorf("apple id target is %w", inputerror.ErrRequired)
 	}
 	value := strings.TrimSpace(*appleID)
 	if err := appCreateAskOneFn(&shared.PromptInput{
@@ -203,7 +204,7 @@ func promptAppsCreateAppleID(appleID *string) error {
 
 func promptAppsCreatePassword(password *string) error {
 	if password == nil {
-		return fmt.Errorf("password target is required")
+		return fmt.Errorf("password target is %w", inputerror.ErrRequired)
 	}
 	value := *password
 	if err := appCreateAskOneFn(&shared.PromptPassword{
@@ -313,7 +314,7 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 		return err
 	}
 	if opts.IfExists == shared.IfExistsSkip && access != "" {
-		return d.UsageError("--if-exists skip cannot be combined with --access: skip leaves an existing app unchanged, so the access change would not be applied")
+		return d.InvalidUsageError("--if-exists skip cannot be combined with --access: skip leaves an existing app unchanged, so the access change would not be applied")
 	}
 
 	missingName := opts.Name == ""
@@ -332,7 +333,7 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 				missingFlags = append(missingFlags, "--sku")
 			}
 			return shared.WithDiagnostic(
-				d.UsageError(fmt.Sprintf("missing required flags: %s", strings.Join(missingFlags, ", "))),
+				d.MissingUsageError(fmt.Sprintf("missing required flags: %s", strings.Join(missingFlags, ", "))),
 				shared.DiagnosticRequiredInputMissing,
 				soleMissingFlag(missingFlags),
 			)
@@ -343,6 +344,11 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 	}
 
 	opts = normalizeAppsCreateRunOptions(opts)
+	canonicalLocale, err := shared.ResolveSupportedAppStoreLocalizationLocale(opts.PrimaryLocale)
+	if err != nil {
+		return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("web apps create: %w", err)), shared.DiagnosticInvalidInput, "--primary-locale")
+	}
+	opts.PrimaryLocale = canonicalLocale
 
 	var ifExistsClient *asc.Client
 	if opts.IfExists == shared.IfExistsSkip {
@@ -359,7 +365,7 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 			return fmt.Errorf("web apps create failed: --access requires official App Store Connect API authentication: %w", err)
 		}
 		if len(userIDs) > 0 {
-			lookupCtx, lookupCancel := d.ReadSequenceTimeout(ctx)
+			lookupCtx, lookupCancel := d.Timeout(ctx)
 			defer lookupCancel()
 			if lookupErr := withWebSpinnerWith(d, "Checking users", func() error {
 				return ensureAppCreateUsersExist(lookupCtx, d, accessClient, userIDs)
@@ -484,7 +490,7 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 		err = explainAppsCreateError(err)
 		if !opts.AutoRename && !conflictHandled && webcore.IsDuplicateAppNameError(err) {
 			const hint = "Apple reports that the app name is already in use. Choose a different --name before retrying."
-			return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+			return shared.WithRecoveryHints(err, hint, hint)
 		}
 		if opts.IfExists != shared.IfExistsSkip && isWebAppCreateExistsConflict(err) {
 			return shared.IfExistsSkipHint(err, fmt.Sprintf("this account already has the app with bundle ID %s and SKU %s", opts.BundleID, opts.SKU), webAppsCreateSkipRerun(opts))

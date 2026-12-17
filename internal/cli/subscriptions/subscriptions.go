@@ -111,7 +111,6 @@ Examples:
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID env)",
 		ParentType:           "apps",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		NextConflicts:        []string{"limit", "include", "fields", "version-fields", "subscription-fields", "localization-fields", "versions-limit"},
@@ -125,20 +124,20 @@ Examples:
 			versionsLimit = fs.Int("versions-limit", 0, "Maximum included versions (1-50)")
 			return func() error {
 				if *versionsLimit != 0 && (*versionsLimit < 1 || *versionsLimit > 50) {
-					return d.UsageError("subscriptions groups list: --versions-limit must be between 1 and 50")
+					return d.InvalidUsageError("subscriptions groups list: --versions-limit must be between 1 and 50")
 				}
 				var err error
 				includes, err = shared.NormalizeSelection(*include, []string{"subscriptions", "subscriptionGroupLocalizations", "versions"}, "--include")
 				if err != nil {
-					return d.UsageError("subscriptions groups list: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups list: %w", err))
 				}
 				groupFields, err = shared.NormalizeSelection(*fields, subscriptionGroupVersionGroupFields, "--fields")
 				if err != nil {
-					return d.UsageError("subscriptions groups list: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups list: %w", err))
 				}
 				includedVersionFields, err = shared.NormalizeSelection(*versionFields, subscriptionGroupVersionFields, "--version-fields")
 				if err != nil {
-					return d.UsageError("subscriptions groups list: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups list: %w", err))
 				}
 				includedSubscriptionFields, err = normalizeSelectionFlag(d, fs, *subscriptionFields, "--subscription-fields", subscriptionFieldsList())
 				if err != nil {
@@ -236,11 +235,10 @@ func newSubscriptionsGroupsGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc subscriptions groups view --id "GROUP_ID"
   asc subscriptions groups view --id "GROUP_ID" --localization-fields name,locale,state`,
-		IDFlag:             "id",
-		IDUsage:            "Subscription group ID",
-		IDType:             "subscriptionGroups",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "id",
+		IDUsage: "Subscription group ID",
+		IDType:  "subscriptionGroups",
+		Deps:    d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			bindSubscriptionGroupIDAliases(fs)
 			include := fs.String("include", "", "Include relationships: subscriptions,subscriptionGroupLocalizations,versions")
@@ -251,19 +249,19 @@ Examples:
 			versionsLimit := fs.Int("versions-limit", 0, "Maximum included versions (1-50)")
 			return func() error {
 				if *versionsLimit != 0 && (*versionsLimit < 1 || *versionsLimit > 50) {
-					return d.UsageError("subscriptions groups view: --versions-limit must be between 1 and 50")
+					return d.InvalidUsageError("subscriptions groups view: --versions-limit must be between 1 and 50")
 				}
 				includes, err := shared.NormalizeSelection(*include, []string{"subscriptions", "subscriptionGroupLocalizations", "versions"}, "--include")
 				if err != nil {
-					return d.UsageError("subscriptions groups view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups view: %w", err))
 				}
 				groupFields, err := shared.NormalizeSelection(*fields, subscriptionGroupVersionGroupFields, "--fields")
 				if err != nil {
-					return d.UsageError("subscriptions groups view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups view: %w", err))
 				}
 				includedVersionFields, err := shared.NormalizeSelection(*versionFields, subscriptionGroupVersionFields, "--version-fields")
 				if err != nil {
-					return d.UsageError("subscriptions groups view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups view: %w", err))
 				}
 				includedSubscriptionFields, err := normalizeSelectionFlag(d, fs, *subscriptionFields, "--subscription-fields", subscriptionFieldsList())
 				if err != nil {
@@ -329,10 +327,9 @@ func newSubscriptionsGroupsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc subscriptions groups delete --id "GROUP_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Subscription group ID",
-		IDType:             "subscriptionGroups",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Subscription group ID",
+		IDType:  "subscriptionGroups",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteSubscriptionGroup(ctx, id)
 		},
@@ -404,7 +401,7 @@ Examples:
 				return err
 			}
 			if id != "" && appFlag != "" {
-				return d.UsageError("--group-id and --app are mutually exclusive")
+				return d.InvalidUsageError("--group-id and --app are mutually exclusive")
 			}
 			fieldValues, err := normalizeSelectionFlag(d, fs, *fields, "--fields", subscriptionFieldsList())
 			if err != nil {
@@ -431,7 +428,7 @@ Examples:
 				}
 				if len(selected) > 0 {
 					hint := "Selections with " + strings.Join(selected, ", ") + " require --group-id instead of --app. Find groups with asc subscriptions groups list --app APP_ID --paginate."
-					return shared.WithJSONRecoveryHint(d.UsageError(hint), hint)
+					return shared.WithJSONRecoveryHint(d.UsageError(hint), shared.JSONHint(hint))
 				}
 			}
 
@@ -440,7 +437,7 @@ Examples:
 				return fmt.Errorf("subscriptions list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if resolvedAppID != "" {
@@ -669,7 +666,7 @@ Examples:
 			period, err := normalizeSubscriptionPeriod(*subscriptionPeriod, false)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			client, err := d.Client()
@@ -728,11 +725,10 @@ Examples:
   asc subscriptions view --id "SUB_ID" --include versions --versions-limit 10
   asc subscriptions view --id "SUB_ID" --include subscriptionLocalizations,appStoreReviewScreenshot
   asc subscriptions view --id "SUB_ID" --fields name --price-fields startDate,planType`,
-		IDFlag:             "id",
-		IDUsage:            "Subscription ID, product ID, or exact current name",
-		IDType:             "subscriptions",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "id",
+		IDUsage: "Subscription ID, product ID, or exact current name",
+		IDType:  "subscriptions",
+		Deps:    d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "subscription-id", "id")
 			appID = fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env; required when --id uses a product ID or name)")
@@ -842,16 +838,16 @@ Examples:
 			seatStatus := strings.ToUpper(strings.TrimSpace(*multiSeatStatus))
 			if visited["multi-seat-status"] {
 				if seatStatus == "" {
-					return d.UsageError("--multi-seat-status must not be empty")
+					return d.InvalidUsageError("--multi-seat-status must not be empty")
 				}
 				if seatStatus != "ENABLED" && seatStatus != "DISABLED" {
-					return d.UsageError("--multi-seat-status must be one of: ENABLED, DISABLED")
+					return d.InvalidUsageError("--multi-seat-status must be one of: ENABLED, DISABLED")
 				}
 			}
 			period, err := normalizeSubscriptionPeriod(*subscriptionPeriod, false)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			if name == "" && note == "" && period == "" && !*familySharable && !groupLevel.IsSet() && len(markets) == 0 && seatStatus == "" {
@@ -956,10 +952,9 @@ func newSubscriptionsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc subscriptions delete --id "SUB_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Subscription ID",
-		IDType:             "subscriptions",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Subscription ID",
+		IDType:  "subscriptions",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteSubscription(ctx, id)
 		},
@@ -1017,10 +1012,10 @@ func PriceListRecoveryHint(err error) string {
 
 func priceListResolvedConflictError(d *shared.Deps, flagName string) error {
 	conflict := subscriptionPriceListResolvedConflict{
-		error:    d.UsageErrorf("--resolved cannot be combined with %s", flagName),
+		error:    d.InvalidUsageErrorf("--resolved cannot be combined with %s", flagName),
 		flagName: flagName,
 	}
-	fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", PriceListRecoveryHint(conflict))
+	d.PrintHint(PriceListRecoveryHint(conflict))
 	return shared.WithDiagnostic(conflict, shared.DiagnosticConflictingInput, flagName)
 }
 
@@ -1028,8 +1023,8 @@ func priceListSelectionUsageError(d *shared.Deps, name string, allowed []string,
 	flagName := "--" + name
 	return shared.WithDiagnostic(
 		shared.WithJSONRecoveryHint(
-			d.UsageError(err.Error()),
-			fmt.Sprintf("Pass a comma-separated %s list from: %s.", flagName, strings.Join(allowed, ", ")),
+			d.UsageErr(err),
+			shared.JSONHint(fmt.Sprintf("Pass a comma-separated %s list from: %s.", flagName, strings.Join(allowed, ", "))),
 		),
 		shared.DiagnosticInvalidInput,
 		flagName,
@@ -1111,7 +1106,7 @@ Examples:
 			if planTypeProvided {
 				if strings.TrimSpace(*planType) == "" {
 					return shared.WithDiagnostic(
-						shared.WithJSONRecoveryHint(d.UsageError("invalid value for --plan-type: cannot be empty"), "Pass MONTHLY or UPFRONT for --plan-type."),
+						shared.WithJSONRecoveryHint(d.InvalidUsageError("invalid value for --plan-type: cannot be empty"), "Pass MONTHLY or UPFRONT for --plan-type."),
 						shared.DiagnosticInvalidInput,
 						"--plan-type",
 					)
@@ -1119,7 +1114,7 @@ Examples:
 				normalized, err := normalizeSubscriptionPlanType(*planType)
 				if err != nil {
 					return shared.WithDiagnostic(
-						shared.WithJSONRecoveryHint(d.UsageError(err.Error()), "Pass MONTHLY or UPFRONT for --plan-type."),
+						shared.WithJSONRecoveryHint(d.UsageErr(err), "Pass MONTHLY or UPFRONT for --plan-type."),
 						shared.DiagnosticInvalidInput,
 						"--plan-type",
 					)
@@ -1130,7 +1125,7 @@ Examples:
 			selectedTerritories, err := normalizeOptionalTerritoryFilter(fs, *territory)
 			if err != nil {
 				return shared.WithDiagnostic(
-					shared.WithJSONRecoveryHint(d.UsageError(err.Error()), "Pass comma-separated territories for --territory as alpha-2 or alpha-3 codes or exact English country names, such as US, USA, or United States."),
+					shared.WithJSONRecoveryHint(d.UsageErr(err), "Pass comma-separated territories for --territory as alpha-2 or alpha-3 codes or exact English country names, such as US, USA, or United States."),
 					shared.DiagnosticInvalidInput,
 					"--territory",
 				)
@@ -1140,7 +1135,7 @@ Examples:
 			selectedPricePointIDs, err := normalizeOptionalCSVFilter(fs, "price-point-id", *pricePointIDs, false)
 			if err != nil {
 				return shared.WithDiagnostic(
-					shared.WithJSONRecoveryHint(d.UsageError(err.Error()), "Pass non-empty comma-separated price point IDs for --price-point-id."),
+					shared.WithJSONRecoveryHint(d.UsageErr(err), "Pass non-empty comma-separated price point IDs for --price-point-id."),
 					shared.DiagnosticInvalidInput,
 					"--price-point-id",
 				)
@@ -1167,14 +1162,14 @@ Examples:
 			}
 			if shared.FlagProvided(fs, "additional-price-tiers-limit") && (*additionalTiersLimit < 1 || *additionalTiersLimit > 50) {
 				return shared.WithDiagnostic(
-					shared.WithJSONRecoveryHint(d.UsageError("--additional-price-tiers-limit must be between 1 and 50"), "Pass an integer between 1 and 50 for --additional-price-tiers-limit."),
+					shared.WithJSONRecoveryHint(d.InvalidUsageError("--additional-price-tiers-limit must be between 1 and 50"), "Pass an integer between 1 and 50 for --additional-price-tiers-limit."),
 					shared.DiagnosticInvalidInput,
 					"--additional-price-tiers-limit",
 				)
 			}
 			selectedIncludes, err := normalizeOptionalSelection(fs, "include", *include, subscriptionPriceListIncludes)
 			if err != nil {
-				return shared.WithDiagnostic(subscriptionPriceListIncludeError{d.UsageError(err.Error())}, shared.DiagnosticInvalidInput, "--include")
+				return shared.WithDiagnostic(subscriptionPriceListIncludeError{d.UsageErr(err)}, shared.DiagnosticInvalidInput, "--include")
 			}
 			if slices.Contains(selectedPriceFields, "territory") || len(selectedTerritoryFields) != 0 {
 				selectedIncludes = appendIncludeForFields(selectedIncludes, []string{"territory"}, "territory")
@@ -1220,7 +1215,7 @@ Examples:
 				return d.PrintResolvedPrices(resp, *output.Output, *output.Pretty)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			nextURL := strings.TrimSpace(*next)
@@ -1442,7 +1437,7 @@ func findMatchingSubscriptionPrice(ctx context.Context, d *shared.Deps, client *
 	}
 
 	var count priceCollectionCount
-	seenPages := map[string]bool{}
+	var nextGuard asc.NextPageGuard
 	guardedTerritories := map[string]bool{}
 	immediate := strings.TrimSpace(attrs.StartDate) == ""
 	today := subscriptionPricingToday(d)
@@ -1561,10 +1556,7 @@ func findMatchingSubscriptionPrice(ctx context.Context, d *shared.Deps, client *
 			}
 			if ambiguousTerritories[targetTerritory] {
 				const recovery = "Inspect the full schedule with asc subscriptions pricing prices list --subscription-id SUBSCRIPTION_ID --territory TERRITORY --paginate. Verify the price for new subscribers in App Store Connect before changing prices. Use --start-date only when you intend to schedule a future change."
-				return nil, shared.WithJSONRecoveryHint(&shared.HintedError{
-					Err:  fmt.Errorf("subscription %s has ambiguous current prices for %s", subID, targetTerritory),
-					Hint: recovery,
-				}, recovery)
+				return nil, shared.WithRecoveryHints(fmt.Errorf("subscription %s has ambiguous current prices for %s", subID, targetTerritory), recovery, recovery)
 			}
 			for _, price := range candidates {
 				current := currentPrices[verifiedSubscriptionPriceTerritory(price.Relationships)]
@@ -1603,11 +1595,9 @@ func findMatchingSubscriptionPrice(ctx context.Context, d *shared.Deps, client *
 		if err != nil {
 			return nil, err
 		}
-		identity := asc.PaginationURLIdentity(nextURL)
-		if seenPages[identity] {
+		if nextGuard.Repeats(nextURL) {
 			return nil, asc.ErrRepeatedPaginationURL
 		}
-		seenPages[identity] = true
 		opts = []asc.SubscriptionPricesOption{asc.NextURL[asc.SubscriptionPricesOption](nextURL)}
 	}
 }
@@ -1714,7 +1704,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 			priceValue := strings.TrimSpace(*price)
 
 			if shared.FlagProvided(fs, "tier") && tierValue <= 0 {
-				return d.UsageError("--tier must be a positive integer")
+				return d.InvalidUsageError("--tier must be a positive integer")
 			}
 			if err := shared.ValidatePriceSelectionFlags(pricePoint, tierValue, priceValue); err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
@@ -1729,7 +1719,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 			if territoryID != "" {
 				normalizedTerritory, normalizeErr := ascterritory.Normalize(territoryID)
 				if normalizeErr != nil {
-					return d.UsageError(normalizeErr.Error())
+					return d.UsageErr(normalizeErr)
 				}
 				territoryID = normalizedTerritory
 			}
@@ -1748,7 +1738,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 				return err
 			}
 			if err := validatePlanTypeTerritory(planTypeValue, territoryID, "--territory"); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if *force && planTypeValue == asc.SubscriptionPlanTypeMonthly {
 				return d.UsageError("--force only repairs UPFRONT prices")
@@ -1756,21 +1746,21 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 			trimmedStartDate := strings.TrimSpace(*startDate)
 			if trimmedStartDate != "" {
 				if _, err := time.Parse("2006-01-02", trimmedStartDate); err != nil {
-					return shared.WithDiagnostic(d.UsageErrorf("--start-date must be in YYYY-MM-DD format"), shared.DiagnosticInvalidInput, "--start-date")
+					return shared.WithDiagnostic(d.InvalidUsageErrorf("--start-date must be in YYYY-MM-DD format"), shared.DiagnosticInvalidInput, "--start-date")
 				}
 			}
 
 			var tiers []asc.ProposedSubscriptionPriceTier
 			if shared.FlagProvided(fs, "additional-price-tiers") {
 				if *force {
-					return d.UsageError("--additional-price-tiers cannot be combined with --force")
+					return d.InvalidUsageError("--additional-price-tiers cannot be combined with --force")
 				}
 				if strings.TrimSpace(*additionalTiers) == "" {
-					return d.UsageError("--additional-price-tiers must not be empty")
+					return d.InvalidUsageError("--additional-price-tiers must not be empty")
 				}
 				input, err := readSubscriptionPriceTiersInput(d, *additionalTiers)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				if input == nil || *input == nil {
 					return d.UsageError("--additional-price-tiers must contain an array")
@@ -1865,7 +1855,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 
 			matchingPrice, err := findMatchingSubscriptionPrice(ctx, d, client, id, pricePoint, territoryID, attrs, tiers...)
 			if errors.Is(err, errSubscriptionPriceTierIntentRequired) {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err != nil {
 				return fmt.Errorf("subscriptions prices add: failed to check matching price: %w", err)
@@ -1938,7 +1928,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 				return client.CreateSubscriptionPrice(requestCtx, id, pricePoint, territoryID, attrs, tiers...)
 			})
 			if errors.Is(err, errSubscriptionPriceTierIntentRequired) {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err != nil {
 				if replayReadFailed {
@@ -2084,7 +2074,7 @@ Examples:
 
 				resp, err := client.GetSubscriptionAvailability(requestCtx, availabilityValue, option)
 				if err != nil {
-					return fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err)
+					return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err), "--availability-id", "Find the subscription's availability ID with asc subscriptions pricing availability view --subscription-id SUB_ID --output json and use its data.id.")
 				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
@@ -2094,20 +2084,31 @@ Examples:
 				return err
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			resp, err := client.GetSubscriptionAvailabilityForSubscription(requestCtx, subscriptionValue, option)
+			resp, err := readSubscriptionAvailability(ctx, d, client, "subscriptions pricing availability view", subscriptionValue, option)
 			if err != nil {
-				if asc.IsMissingResourceOfType(err, "subscriptionAvailabilities") {
-					return reportSubscriptionAvailabilityNotConfigured(d, "subscriptions pricing availability view", subscriptionValue)
-				}
-				return fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err)
+				return shared.WithNotFoundRecovery(err, "--subscription-id", subscriptionIDNotFoundHint)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+// readSubscriptionAvailability reads a subscription's availability and turns
+// Apple's missing-availability 404 into the not-configured error with the
+// command that creates it.
+func readSubscriptionAvailability(ctx context.Context, d *shared.Deps, client *asc.Client, commandName, subscriptionID string, opts ...asc.SubscriptionAvailabilityOption) (*asc.SubscriptionAvailabilityResponse, error) {
+	requestCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+
+	resp, err := client.GetSubscriptionAvailabilityForSubscription(requestCtx, subscriptionID, opts...)
+	if err != nil {
+		if asc.IsMissingResourceOfType(err, "subscriptionAvailabilities") {
+			return nil, reportSubscriptionAvailabilityNotConfigured(d, commandName, subscriptionID)
+		}
+		return nil, fmt.Errorf("%s: failed to fetch subscription availability: %w", commandName, err)
+	}
+	return resp, nil
 }
 
 func reportSubscriptionAvailabilityNotConfigured(d *shared.Deps, commandName, subscriptionID string) error {
@@ -2158,7 +2159,7 @@ Examples:
 				var err error
 				nextURL, expectedPath, err = validateSubscriptionAvailabilityTerritoriesNextURL(nextURL)
 				if err != nil {
-					return d.UsageError(fmt.Sprintf("--next: %v", err))
+					return d.UsageErr(fmt.Errorf("--next: %w", err))
 				}
 			}
 			if availabilityValue == "" && subscriptionValue == "" && nextURL == "" {
@@ -2166,7 +2167,7 @@ Examples:
 				return shared.MissingRequiredUsageError("")
 			}
 			if availabilityValue != "" && subscriptionValue != "" {
-				return d.UsageError("--availability-id and --subscription-id are mutually exclusive")
+				return d.InvalidUsageError("--availability-id and --subscription-id are mutually exclusive")
 			}
 			if subscriptionValue == "" && shared.FlagProvided(fs, "app") {
 				return d.UsageError("--app requires --subscription-id")
@@ -2185,21 +2186,16 @@ Examples:
 				requestContext = asc.WithNoRedirectReads(requestContext)
 			}
 			if subscriptionValue != "" && nextURL == "" {
-				lookupCtx, lookupCancel := d.ReadSequenceTimeout(requestContext)
+				lookupCtx, lookupCancel := d.Timeout(requestContext)
 				subscriptionValue, err = shared.ResolveSubscriptionIDWithAppSelector(lookupCtx, client, appSelector, subscriptionValue)
 				lookupCancel()
 				if err != nil {
 					return err
 				}
 
-				availabilityCtx, availabilityCancel := d.Timeout(requestContext)
-				availability, fetchErr := client.GetSubscriptionAvailabilityForSubscription(availabilityCtx, subscriptionValue)
-				availabilityCancel()
+				availability, fetchErr := readSubscriptionAvailability(requestContext, d, client, "subscriptions pricing availability available-territories", subscriptionValue)
 				if fetchErr != nil {
-					if asc.IsMissingResourceOfType(fetchErr, "subscriptionAvailabilities") {
-						return reportSubscriptionAvailabilityNotConfigured(d, "subscriptions pricing availability available-territories", subscriptionValue)
-					}
-					return fmt.Errorf("subscriptions pricing availability available-territories: failed to resolve availability: %w", fetchErr)
+					return fetchErr
 				}
 				if availability == nil || strings.TrimSpace(availability.Data.ID) == "" {
 					return fmt.Errorf("subscriptions pricing availability available-territories: subscription availability response did not include an ID")
@@ -2210,7 +2206,7 @@ Examples:
 				expectedPath = fmt.Sprintf("/v1/subscriptionAvailabilities/%s/availableTerritories", availabilityValue)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(requestContext)
+			requestCtx, cancel := d.Timeout(requestContext)
 			defer cancel()
 
 			opts := []asc.SubscriptionAvailabilityTerritoriesOption{
@@ -2324,25 +2320,25 @@ Confirmation is required when --billing-mode monthly-commitment is selected.`,
 
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(territoryIDs) == 0 {
 				return d.RequiredFlag("--territories")
 			}
 			normalizedBillingMode, err := normalizeSubscriptionBillingMode(*billingMode)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if normalizedBillingMode == subscriptionBillingModeMonthlyCommitment {
 				if *availableInNew {
-					return d.UsageError("--available-in-new-territories is not supported for MONTHLY plan availability")
+					return d.InvalidUsageError("--available-in-new-territories is not supported for MONTHLY plan availability")
 				}
 				territoryIDs, excluded := filterMonthlyCommitmentTerritories(territoryIDs)
 				if len(territoryIDs) == 0 {
 					return d.UsageError("no eligible monthly-commitment territories remain after excluding USA")
 				}
 				if !*confirm {
-					return d.UsageError("--confirm is required for monthly-commitment availability changes")
+					return d.MissingUsageError("--confirm is required for monthly-commitment availability changes")
 				}
 				printMonthlyCommitmentTerritoryWarning(d, excluded)
 			}

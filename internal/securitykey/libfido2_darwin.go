@@ -31,6 +31,8 @@ import (
 	"sync"
 	"time"
 	"unsafe"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 var initialize sync.Once
@@ -49,7 +51,7 @@ func Sign(ctx context.Context, request Request, pin string) (*Assertion, error) 
 		return nil, fmt.Errorf("security-key PIN must not contain a NUL byte")
 	}
 	if request.RelyingParty == "" || strings.IndexByte(request.RelyingParty, 0) >= 0 || len(request.CredentialIDs) == 0 {
-		return nil, fmt.Errorf("security-key relying party and credential allow-list are required")
+		return nil, fmt.Errorf("security-key relying party and credential allow-list are %w", inputerror.ErrRequired)
 	}
 	ctx, cancel := context.WithTimeout(ctx, AssertionTimeout)
 	defer cancel()

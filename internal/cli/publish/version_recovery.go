@@ -7,6 +7,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 func findOrCreatePublishAppStoreVersion(ctx context.Context, d *shared.Deps, client *asc.Client, appID, version string, platform asc.Platform) (*asc.AppStoreVersionResponse, error) {
@@ -14,7 +15,7 @@ func findOrCreatePublishAppStoreVersion(ctx context.Context, d *shared.Deps, cli
 	version = strings.TrimSpace(version)
 	platformValue := strings.ToUpper(strings.TrimSpace(string(platform)))
 	if appID == "" || version == "" || platformValue == "" {
-		return nil, fmt.Errorf("app ID, version, and platform are required")
+		return nil, fmt.Errorf("app ID, version, and platform are %w", inputerror.ErrRequired)
 	}
 
 	readVersion := func(parent context.Context) (*asc.AppStoreVersionResponse, bool, error) {

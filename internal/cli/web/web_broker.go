@@ -22,7 +22,7 @@ var openBrokeredSessionFn = webcore.OpenBrokeredSession
 func webBrokerFromEnv(d *shared.Deps) (webcore.Broker, bool, error) {
 	broker, ok, err := webcore.BrokerFromEnv()
 	if err != nil {
-		return broker, ok, d.UsageError(err.Error())
+		return broker, ok, d.UsageErr(err)
 	}
 	return broker, ok, nil
 }
@@ -34,7 +34,7 @@ func refuseUnderWebBroker(d *shared.Deps, command string) error {
 	if _, ok, err := webBrokerFromEnv(d); !ok || err != nil {
 		return err
 	}
-	return d.UsageError(command + " is unavailable while " + webcore.WebBrokerURLEnv + " is set: the broker holds the Apple web session, so sign in to Apple through the broker's owner instead")
+	return d.InvalidUsageError(command + " is unavailable while " + webcore.WebBrokerURLEnv + " is set: the broker holds the Apple web session, so sign in to Apple through the broker's owner instead")
 }
 
 // refuseSignInFlagsUnderWebBroker stops a command given a flag that only
@@ -83,7 +83,7 @@ func resolveBrokeredWebSession(ctx context.Context, d *shared.Deps, broker webco
 		appleID, source = envAppleID(), webAppleIDEnv
 	}
 	if appleID != "" && !strings.EqualFold(appleID, session.UserEmail) {
-		return nil, d.UsageError(source + " does not match the account of the brokered web session")
+		return nil, d.InvalidUsageError(source + " does not match the account of the brokered web session")
 	}
 	return session, nil
 }
@@ -105,25 +105,15 @@ func dsaBrokerRefusalError(operation string, err error) error {
 		"The web session broker does not lend Digital Services Act trader pages, so do not retry; ask the Account Holder to check DSA trader status in App Store Connect under Business (https://appstoreconnect.apple.com/business).", err)
 }
 
-// lentRequestRefusalError explains a broker's 403 refusal of any request the
-// broker does not lend. It returns nil for any other error.
-func lentRequestRefusalError(operation string, err error) error {
-	return brokerRefusalError(operation, "the lent web session can't send this request",
-		"The web session broker does not lend this request, so do not retry or sign in again; do this step in App Store Connect (https://appstoreconnect.apple.com) or ask the broker's owner.", err)
-}
-
 // brokerRefusalError reports a broker's 403 as a refusal no retry or sign-in
 // fixes. It returns nil for any other error.
-func brokerRefusalError(operation, problem, hint string, err error) error {
+func brokerRefusalError(operation, problem string, hint shared.JSONHint, err error) error {
 	refusal, ok := errors.AsType[*webcore.BrokerError](err)
 	if !ok || refusal.Status != http.StatusForbidden {
 		return nil
 	}
 	return shared.WithDiagnostic(
-		shared.WithJSONRecoveryHint(&shared.HintedError{
-			Err:  fmt.Errorf("%s failed: %s: %w", operation, problem, err),
-			Hint: hint,
-		}, hint),
+		shared.WithRecoveryHints(fmt.Errorf("%s failed: %s: %w", operation, problem, err), string(hint), hint),
 		shared.DiagnosticDependencyFailed,
 		"",
 	)

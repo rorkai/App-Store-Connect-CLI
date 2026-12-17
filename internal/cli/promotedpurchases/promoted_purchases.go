@@ -66,7 +66,7 @@ Examples:
 				return flag.ErrHelp
 			}
 			if err := shared.ValidateNextURL(*next); err != nil {
-				return d.UsageErrorf("promoted-purchases list: %v", err)
+				return d.UsageErr(fmt.Errorf("promoted-purchases list: %w", err))
 			}
 
 			resolvedAppID := d.ResolveAppID(*appID)
@@ -80,7 +80,7 @@ Examples:
 				return fmt.Errorf("promoted-purchases list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.PromotedPurchasesOption{
@@ -126,10 +126,9 @@ func newPromotedPurchasesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc promoted-purchases view --promoted-purchase-id "PROMO_ID"`,
-		IDFlag:             "promoted-purchase-id",
-		IDUsage:            "Promoted purchase ID",
-		IDType:             "promotedPurchases",
-		RequiredDiagnostic: true,
+		IDFlag:  "promoted-purchase-id",
+		IDUsage: "Promoted purchase ID",
+		IDType:  "promotedPurchases",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetPromotedPurchase(ctx, id)
 		},
@@ -193,7 +192,7 @@ Examples:
 
 			// App Store Connect answers 500 when the product relationship names
 			// no product of this type in the app, so resolve and verify it first.
-			lookupCtx, lookupCancel := d.ReadSequenceTimeout(ctx)
+			lookupCtx, lookupCancel := d.Timeout(ctx)
 			if productTypeValue == promotedPurchaseProductTypeSubscription {
 				productIDValue, err = shared.ResolveSubscriptionID(lookupCtx, client, resolvedAppID, productIDValue)
 			} else {

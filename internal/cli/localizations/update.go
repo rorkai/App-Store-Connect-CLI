@@ -13,6 +13,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
@@ -106,7 +107,7 @@ At least one field flag must be provided.`,
 		Exec: func(ctx context.Context, args []string) error {
 			localizationIDValue := strings.TrimSpace(*localizationID)
 			if shared.FlagProvided(fs, "id") && localizationIDValue == "" {
-				err := shared.WithJSONRecoveryHint(d.UsageError("--id must not be empty"),
+				err := shared.WithJSONRecoveryHint(d.InvalidUsageError("--id must not be empty"),
 					"Pass a localization ID or omit --id to select by parent and locale.")
 				return shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, "--id")
 			}
@@ -127,13 +128,13 @@ At least one field flag must be provided.`,
 			}
 			normalizedType, err := shared.NormalizeLocalizationType(*locType)
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageErrorf("localizations update: %v", err), shared.DiagnosticInvalidInput, "--type")
+				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("localizations update: %w", err)), shared.DiagnosticInvalidInput, "--type")
 			}
 			if err := platform.checkConflict(d); err != nil {
 				return err
 			}
 			if platform.provided && platform.value == "" {
-				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError("--platform must not be empty"), platformValuesHint), shared.DiagnosticInvalidInput, "--platform")
+				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.InvalidUsageError("--platform must not be empty"), platformValuesHint), shared.DiagnosticInvalidInput, "--platform")
 			}
 			versionFields, appInfoFields := activeProvidedFlags(fs, versionFieldNames...), activeProvidedFlags(fs, appInfoFieldNames...)
 			if len(versionFields) > 0 && len(appInfoFields) > 0 {
@@ -142,7 +143,7 @@ At least one field flag must be provided.`,
 					conflicting = versionFields[0]
 				}
 				return shared.WithDiagnostic(
-					d.UsageErrorf(
+					d.InvalidUsageErrorf(
 						"localizations update: version fields (%s) and app-info fields (%s) cannot be combined in one command; update version fields with --type version and app-info fields with --type app-info in separate commands",
 						strings.Join(versionFields, ", "),
 						strings.Join(appInfoFields, ", "),
@@ -162,7 +163,7 @@ At least one field flag must be provided.`,
 				return shared.WithDiagnostic(d.UsageError("--app-info requires --type app-info"), shared.DiagnosticConflictingInput, "--app-info")
 			}
 			if shared.FlagProvided(fs, "app-info") && strings.TrimSpace(*appInfoID) == "" {
-				err := shared.WithJSONRecoveryHint(d.UsageError("--app-info must not be empty"),
+				err := shared.WithJSONRecoveryHint(d.InvalidUsageError("--app-info must not be empty"),
 					"Pass an app info ID or omit --app-info to select it automatically.")
 				return shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, "--app-info")
 			}
@@ -170,7 +171,7 @@ At least one field flag must be provided.`,
 				return err
 			}
 			if (*clearSubtitle || *clearPrivacyPolicyURL || *clearPromotionalText) && !*confirm {
-				return shared.WithDiagnostic(d.UsageError("--confirm is required to clear localization fields"), shared.DiagnosticRequiredInputMissing, "--confirm")
+				return shared.WithDiagnostic(d.MissingUsageError("--confirm is required to clear localization fields"), shared.DiagnosticRequiredInputMissing, "--confirm")
 			}
 
 			localeValue := ""
@@ -182,7 +183,7 @@ At least one field flag must be provided.`,
 				}
 				localeValue, err = shared.CanonicalizeAppStoreLocalizationLocale(localeValue)
 				if err != nil {
-					return shared.WithDiagnostic(d.UsageError("--locale: "+err.Error()), shared.DiagnosticInvalidInput, "--locale")
+					return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("--locale: %w", err)), shared.DiagnosticInvalidInput, "--locale")
 				}
 			}
 
@@ -204,13 +205,11 @@ At least one field flag must be provided.`,
 				}
 				if len(versionFields) > 0 {
 					const hint = `Pass --type version (or omit --type) when updating version fields (--description, --keywords, --whats-new, --promotional-text, --support-url, --marketing-url, --clear-promotional-text), for example: asc localizations update --id LOCALIZATION_ID --description "Text".`
-					err := shared.WithDiagnostic(
-						d.UsageError("--type version is required for version update flags"),
+					return shared.WithDiagnostic(
+						d.WithUsageHint(d.MissingUsageError("--type version is required for version update flags"), hint),
 						shared.DiagnosticRequiredInputMissing,
 						"--type",
 					)
-					fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", hint)
-					return shared.WithJSONRecoveryHint(err, hint)
 				}
 				if !hasAnyAppInfoField(params) {
 					if err := emptyClearableFlagError(d, fs, normalizedType); err != nil {
@@ -237,13 +236,11 @@ At least one field flag must be provided.`,
 				}
 				if len(appInfoFields) > 0 {
 					const hint = `Pass --type app-info when updating app-info fields (--name, --subtitle, --privacy-policy-url, --privacy-choices-url, --privacy-policy-text, --clear-subtitle, --clear-privacy-policy-url), for example: asc localizations update --type app-info --id LOCALIZATION_ID --name "App Name".`
-					err := shared.WithDiagnostic(
-						d.UsageError("--type app-info is required for app-info update flags"),
+					return shared.WithDiagnostic(
+						d.WithUsageHint(d.MissingUsageError("--type app-info is required for app-info update flags"), hint),
 						shared.DiagnosticRequiredInputMissing,
 						"--type",
 					)
-					fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", hint)
-					return shared.WithJSONRecoveryHint(err, hint)
 				}
 				if !hasAnyVersionField(params) {
 					if err := emptyClearableFlagError(d, fs, normalizedType); err != nil {
@@ -279,14 +276,14 @@ func validateClearFlags(d *shared.Deps, fs *flag.FlagSet, normalizedType string)
 			continue
 		}
 		if normalizedType != rule.supportedLocType {
-			return shared.WithDiagnostic(d.UsageErrorf(
+			return shared.WithDiagnostic(d.MissingUsageErrorf(
 				"localizations update: --%s requires --type %s",
 				rule.clearFlag,
 				rule.supportedTypeLabel,
 			), shared.DiagnosticConflictingInput, "--"+rule.clearFlag)
 		}
 		if shared.FlagProvided(fs, rule.setFlag) {
-			return shared.WithDiagnostic(d.UsageErrorf(
+			return shared.WithDiagnostic(d.InvalidUsageErrorf(
 				"localizations update: --%s and --%s are mutually exclusive; pass --%s to set a value or --%s --confirm to clear it",
 				rule.setFlag,
 				rule.clearFlag,
@@ -362,10 +359,9 @@ func activeProvidedFlags(fs *flag.FlagSet, names ...string) []string {
 	return active
 }
 
-func missingUpdateLocale(err error, lookup string) error {
+func missingUpdateLocale(err error, lookup shared.JSONHint) error {
 	hint := "Check the stored locales with " + lookup + " and pass an existing value to --locale."
-	refusal := &shared.HintedError{Err: shared.NewValidationError(err), Hint: hint}
-	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(refusal, hint), shared.DiagnosticResourceNotFound, "--locale")
+	return shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(err), string(hint), hint), shared.DiagnosticResourceNotFound, "--locale")
 }
 
 type updateAppInfoParams struct {
@@ -392,7 +388,7 @@ func updateAppInfoLocalization(ctx context.Context, d *shared.Deps, p updateAppI
 		Subtitle: p.subtitle,
 	}) {
 		flagName := "--" + issue.Field
-		return shared.WithMaxLengthDiagnostic(d.UsageError("--"+issue.Message()), flagName, issue.Limit)
+		return shared.WithMaxLengthDiagnostic(d.InvalidUsageError("--"+issue.Message()), flagName, issue.Limit)
 	}
 
 	client, err := d.Client()
@@ -472,7 +468,7 @@ type appInfoLocalizationOwnershipResponse struct {
 func verifyAppInfoLocalizationOwnership(ctx context.Context, client *asc.Client, localizationID, appID string) error {
 	localizationID = strings.TrimSpace(localizationID)
 	if localizationID == "" {
-		return fmt.Errorf("app info localization ID is required")
+		return fmt.Errorf("app info localization ID is %w", inputerror.ErrRequired)
 	}
 	body, err := client.RawRequestWithQuery(
 		ctx,
@@ -516,7 +512,7 @@ func verifyAppInfoLocalizationOwnership(ctx context.Context, client *asc.Client,
 		return fmt.Errorf("resolve owner for app info localization %q: %w", localizationID, err)
 	}
 	if !strings.EqualFold(strings.TrimSpace(ownerAppID), strings.TrimSpace(appID)) {
-		return fmt.Errorf("app info localization %q belongs to app %q, not %q", localizationID, ownerAppID, appID)
+		return &shared.AppScopeMismatchError{Err: fmt.Errorf("app info localization %q belongs to app %q, not %q", localizationID, ownerAppID, appID), OwnerAppID: ownerAppID, SelectedAppID: appID}
 	}
 	return nil
 }
@@ -609,7 +605,7 @@ func updateVersionLocalization(ctx context.Context, d *shared.Deps, p updateVers
 		{"--marketing-url", asc.AppStoreVersionLocalizationAttributes{MarketingURL: attrs.MarketingURL}},
 	} {
 		if err := shared.ValidateVersionLocalizationAttributes(field.attrs); err != nil {
-			return shared.WithDiagnostic(d.UsageErrorf("%s: %v", field.flag, err), shared.DiagnosticInvalidInput, field.flag)
+			return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("%s: %w", field.flag, err)), shared.DiagnosticInvalidInput, field.flag)
 		}
 	}
 

@@ -18,6 +18,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assetlibrary"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
 )
@@ -198,27 +199,27 @@ Examples:
 			}
 			if *replace && !*dryRun && !*confirm {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --confirm is required to delete existing previews with --replace")
-				return withScreenshotUsageHint(d, shared.MissingRequiredUsageError("--confirm"), "--replace deletes every existing preview in the target set before uploading. Preview the changes with --replace --dry-run, then rerun with --replace --confirm.")
+				return d.WithUsageHint(shared.MissingRequiredUsageError("--confirm"), "--replace deletes every existing preview in the target set before uploading. Preview the changes with --replace --dry-run, then rerun with --replace --confirm.")
 			}
 			if *confirm && !*replace {
 				return d.UsageError("--confirm only applies to --replace")
 			}
 			if *noWait && *assetLibrary {
-				return d.UsageError("--no-wait cannot be combined with --asset-library; use asc asset-library videos upload --no-wait")
+				return d.InvalidUsageError("--no-wait cannot be combined with --asset-library; use asc asset-library videos upload --no-wait")
 			}
 			if *noWait && shared.FlagProvided(fs, "poll-interval") {
-				return d.UsageError("--no-wait cannot be combined with --poll-interval")
+				return d.InvalidUsageError("--no-wait cannot be combined with --poll-interval")
 			}
 			frameTimeCode := strings.TrimSpace(*timeCode)
 			if shared.FlagProvided(fs, "time-code") {
 				if *assetLibrary {
-					return d.UsageError("--time-code cannot be combined with --asset-library; set the poster frame with asc asset-library videos set-poster-frame")
+					return d.InvalidUsageError("--time-code cannot be combined with --asset-library; set the poster frame with asc asset-library videos set-poster-frame")
 				}
 				if *noWait {
-					return d.UsageError("--no-wait cannot be combined with --time-code; set the poster frame later with asc video-previews set-poster-frame")
+					return d.InvalidUsageError("--no-wait cannot be combined with --time-code; set the poster frame later with asc video-previews set-poster-frame")
 				}
 				if !isValidPreviewFrameTimeCode(frameTimeCode) {
-					return d.UsageError("--time-code must be in HH:MM:SS:FF or HH:MM:SS.mmm format (e.g., 00:00:05:00 or 00:00:05.000)")
+					return d.InvalidUsageError("--time-code must be in HH:MM:SS:FF or HH:MM:SS.mmm format (e.g., 00:00:05:00 or 00:00:05.000)")
 				}
 			}
 
@@ -360,7 +361,7 @@ Examples:
 				return shared.MissingRequiredUsageError("")
 			}
 			if idValue != "" && locID != "" {
-				return d.UsageError("--id and --version-localization are mutually exclusive")
+				return d.InvalidUsageError("--id and --version-localization are mutually exclusive")
 			}
 
 			outputFile := strings.TrimSpace(*outputPath)
@@ -371,7 +372,7 @@ Examples:
 					return shared.MissingRequiredUsageError("--output")
 				}
 				if strings.HasSuffix(outputFile, string(filepath.Separator)) {
-					return d.UsageError("--output must be a file path")
+					return d.InvalidUsageError("--output must be a file path")
 				}
 			}
 			if locID != "" {
@@ -718,11 +719,10 @@ func NewAssetsPreviewsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc video-previews delete --id "PREVIEW_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Preview ID",
-		IDType:             "appPreviews",
-		RequiredDiagnostic: true,
-		DeleteErrorPrefix:  "video-previews delete",
+		IDFlag:            "id",
+		IDUsage:           "Preview ID",
+		IDType:            "appPreviews",
+		DeleteErrorPrefix: "video-previews delete",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppPreview(ctx, id)
 		},
@@ -790,7 +790,7 @@ Examples:
 func normalizePreviewType(input string) (string, error) {
 	value := strings.ToUpper(strings.TrimSpace(input))
 	if value == "" {
-		return "", fmt.Errorf("device type is required")
+		return "", fmt.Errorf("device type is %w", inputerror.ErrRequired)
 	}
 	value = strings.TrimPrefix(value, "APP_")
 	if value == "IPHONE_69" {
@@ -971,7 +971,7 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 		result.State = state
 	}
 	if len(created.Data.Attributes.UploadOperations) == 0 {
-		return result, asc.WithUploadPhase(asc.UploadPhaseReserve, fmt.Errorf("reserve preview: no upload operations returned for %q", info.Name()))
+		return result, asc.WithUploadPhase(asc.UploadPhaseReserve, shared.WithDiagnostic(fmt.Errorf("reserve preview: no upload operations returned for %q", info.Name()), shared.DiagnosticRequestFailed, ""))
 	}
 
 	if err := client.UploadAssetFromFile(ctx, file, info.Size(), created.Data.Attributes.UploadOperations); err != nil {
@@ -1073,7 +1073,7 @@ func validatePreviewFiles(files []string, enforceCapacity bool) error {
 
 func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, localizationID, previewType string, files []string, skipExisting, replace, dryRun bool, timeCode string) (asc.AppPreviewUploadResult, error) {
 	if client == nil {
-		return asc.AppPreviewUploadResult{}, fmt.Errorf("client is required")
+		return asc.AppPreviewUploadResult{}, fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	if err := validatePreviewFiles(files, !skipExisting); err != nil {
 		return asc.AppPreviewUploadResult{}, err
@@ -1220,7 +1220,7 @@ func getAllAppPreviews(ctx context.Context, client *asc.Client, setID string) ([
 const previewCommitRecovery = "App Store Connect has not confirmed the preview upload. Check the set with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID`, then rerun the upload for any preview that is missing."
 
 func previewCommitHint(err error) error {
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: previewCommitRecovery}, previewCommitRecovery)
+	return shared.WithRecoveryHints(err, previewCommitRecovery, previewCommitRecovery)
 }
 
 type previewAssetUploadFunc func(context.Context, *asc.Client, string, string) (asc.AssetUploadResultItem, error)
@@ -1338,7 +1338,7 @@ func containsAssetUploadResult(results []asc.AssetUploadResultItem, item asc.Ass
 // getOrderedAppPreviewIDs returns preview IDs in the current remote order.
 func getOrderedAppPreviewIDs(ctx context.Context, client *asc.Client, setID string) ([]string, error) {
 	if client == nil {
-		return nil, fmt.Errorf("client is required")
+		return nil, fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 
 	firstPage, err := client.GetAppPreviewSetAppPreviewsRelationships(ctx, setID, asc.Limit[asc.LinkagesOption](200))
@@ -1354,7 +1354,7 @@ func getOrderedAppPreviewIDs(ctx context.Context, client *asc.Client, setID stri
 // setOrderedAppPreviews replaces the preview relationships for a set in the provided order.
 func setOrderedAppPreviews(ctx context.Context, client *asc.Client, setID string, orderedIDs []string) error {
 	if client == nil {
-		return fmt.Errorf("client is required")
+		return fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	return client.UpdateAppPreviewSetAppPreviewsRelationship(ctx, setID, normalizeAssetIDs(orderedIDs))
 }
@@ -1364,7 +1364,7 @@ func setOrderedAppPreviews(ctx context.Context, client *asc.Client, setID string
 // is skipped when the set is already in the desired order.
 func syncPreviewOrder(ctx context.Context, client *asc.Client, setID string, files []string, skippedResults, uploadedResults []asc.AssetUploadResultItem) error {
 	if client == nil {
-		return fmt.Errorf("client is required")
+		return fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	setID = strings.TrimSpace(setID)
 	if setID == "" || (len(skippedResults) == 0 && len(uploadedResults) == 0) {
@@ -1470,30 +1470,35 @@ func filterExistingPreviewFiles(files []string, previews []asc.Resource[asc.AppP
 	filtered := make([]string, 0, len(files))
 	skipped := make([]asc.AssetUploadResultItem, 0)
 	for _, filePath := range files {
-		for _, existing := range previews {
-			if !isFailedPreview(existing.Attributes) || strings.TrimSpace(existing.Attributes.SourceFileChecksum) != "" || !strings.EqualFold(strings.TrimSpace(existing.Attributes.FileName), filepath.Base(filePath)) {
-				continue
-			}
-			return nil, nil, failedPreviewSkipError(filePath, existing, true)
-		}
 		checksum, err := computeFileChecksum(filePath)
 		if err != nil {
 			return nil, nil, err
 		}
 		if matches := existingByChecksum[checksum]; len(matches) > 0 {
-			for _, existing := range matches {
-				if isFailedPreview(existing.Attributes) {
-					return nil, nil, failedPreviewSkipError(filePath, existing, false)
+			usableIndex := -1
+			for i, existing := range matches {
+				if !isFailedPreview(existing.Attributes) {
+					usableIndex = i
+					break
 				}
+			}
+			if usableIndex < 0 {
+				return nil, nil, failedPreviewSkipError(filePath, matches[0], false)
 			}
 			skipped = append(skipped, asc.AssetUploadResultItem{
 				FileName: filepath.Base(filePath),
 				FilePath: filePath,
-				AssetID:  matches[0].ID,
+				AssetID:  matches[usableIndex].ID,
 				State:    "skipped",
 				Skipped:  true,
 			})
 			continue
+		}
+		for _, existing := range previews {
+			if !isFailedPreview(existing.Attributes) || strings.TrimSpace(existing.Attributes.SourceFileChecksum) != "" || !strings.EqualFold(strings.TrimSpace(existing.Attributes.FileName), filepath.Base(filePath)) {
+				continue
+			}
+			return nil, nil, failedPreviewSkipError(filePath, existing, true)
 		}
 		filtered = append(filtered, filePath)
 	}

@@ -109,20 +109,20 @@ func parseDSYMSelection(d *shared.Deps, input dsymFlagInput) (dsymSelection, err
 
 	if selection.MinVersion != "" {
 		if _, err := compareMarketingVersions(selection.MinVersion, selection.MinVersion); err != nil {
-			return dsymSelection{}, d.UsageErrorf("builds dsyms: --min-version must be a dotted numeric version (got %q)", selection.MinVersion)
+			return dsymSelection{}, d.InvalidUsageErrorf("builds dsyms: --min-version must be a dotted numeric version (got %q)", selection.MinVersion)
 		}
 	}
 	if strings.TrimSpace(input.AfterRaw) != "" {
 		parsed, err := time.Parse(time.RFC3339, strings.TrimSpace(input.AfterRaw))
 		if err != nil {
-			return dsymSelection{}, d.UsageErrorf("builds dsyms: --after-uploaded-date must be RFC3339, for example 2026-09-01T00:00:00Z (got %q)", strings.TrimSpace(input.AfterRaw))
+			return dsymSelection{}, d.InvalidUsageErrorf("builds dsyms: --after-uploaded-date must be RFC3339, for example 2026-09-01T00:00:00Z (got %q)", strings.TrimSpace(input.AfterRaw))
 		}
 		selection.After = &parsed
 	}
 	if selection.Resolve.Platform != "" {
 		normalized, err := shared.NormalizeAppStoreVersionPlatform(selection.Resolve.Platform)
 		if err != nil {
-			return dsymSelection{}, d.UsageErrorf("builds dsyms: %s", err.Error())
+			return dsymSelection{}, d.UsageErr(fmt.Errorf("builds dsyms: %w", err))
 		}
 		selection.Resolve.Platform = normalized
 	}
@@ -134,7 +134,7 @@ func parseDSYMSelection(d *shared.Deps, input dsymFlagInput) (dsymSelection, err
 	}
 	if selection.selectsByMarketingVersion() && selection.Resolve.Version != "" {
 		if _, err := parseMarketingVersion(selection.Resolve.Version); err != nil {
-			return dsymSelection{}, d.UsageErrorf("builds dsyms: --version must be a dotted numeric version (got %q)", selection.Resolve.Version)
+			return dsymSelection{}, d.InvalidUsageErrorf("builds dsyms: --version must be a dotted numeric version (got %q)", selection.Resolve.Version)
 		}
 	}
 
@@ -146,7 +146,7 @@ func parseDSYMSelection(d *shared.Deps, input dsymFlagInput) (dsymSelection, err
 			return dsymSelection{}, err
 		}
 	} else if d.ResolveAppID(selection.Resolve.AppID) == "" {
-		return dsymSelection{}, d.UsageError("builds dsyms: --app is required (or set ASC_APP_ID)")
+		return dsymSelection{}, d.RequiredFlagError("--app", "builds dsyms: --app is required (or set ASC_APP_ID)")
 	}
 	return selection, nil
 }
@@ -169,34 +169,34 @@ func validateDSYMSelection(d *shared.Deps, selection dsymSelection, timeoutSet, 
 	buildID := selection.Resolve.BuildID
 	hasRange := selection.All || selection.MinVersion != "" || selection.After != nil
 	if buildID != "" && (selection.Resolve.Latest || selection.Live || hasRange || selection.Resolve.Version != "" || selection.Resolve.BuildNumber != "" || selection.Resolve.Platform != "" || selection.Resolve.ExcludeExpired) {
-		return d.UsageError("builds dsyms: --build-id cannot be combined with --app, --latest, --version, --build-number, --platform, --all, --min-version, --after-uploaded-date, --exclude-expired, or --not-expired")
+		return d.InvalidUsageError("builds dsyms: --build-id cannot be combined with --app, --latest, --version, --build-number, --platform, --all, --min-version, --after-uploaded-date, --exclude-expired, or --not-expired")
 	}
 	if selection.Resolve.Latest && selection.Live {
-		return d.UsageError("builds dsyms: --version live cannot be combined with --latest")
+		return d.InvalidUsageError("builds dsyms: --version live cannot be combined with --latest")
 	}
 	if selection.Resolve.Latest && (selection.Resolve.BuildNumber != "") {
-		return d.UsageError("builds dsyms: --latest and --build-number are mutually exclusive")
+		return d.InvalidUsageError("builds dsyms: --latest and --build-number are mutually exclusive")
 	}
 	if selection.Live && selection.Resolve.BuildNumber != "" {
-		return d.UsageError("builds dsyms: --version live cannot be combined with --build-number")
+		return d.InvalidUsageError("builds dsyms: --version live cannot be combined with --build-number")
 	}
 	if selection.Live && selection.MinVersion != "" {
-		return d.UsageError("builds dsyms: --version live cannot be combined with --min-version")
+		return d.InvalidUsageError("builds dsyms: --version live cannot be combined with --min-version")
 	}
 	if selection.Resolve.Latest && hasRange {
-		return d.UsageError("builds dsyms: --latest cannot be combined with --all, --min-version, or --after-uploaded-date")
+		return d.InvalidUsageError("builds dsyms: --latest cannot be combined with --all, --min-version, or --after-uploaded-date")
 	}
 	if selection.Resolve.BuildNumber != "" && hasRange {
-		return d.UsageError("builds dsyms: --build-number cannot be combined with --all, --min-version, or --after-uploaded-date")
+		return d.InvalidUsageError("builds dsyms: --build-number cannot be combined with --all, --min-version, or --after-uploaded-date")
 	}
 	if !selection.Wait && (timeoutSet || pollSet) {
 		return d.UsageError("builds dsyms: --timeout and --poll-interval require --wait")
 	}
 	if selection.Wait && timeout <= 0 {
-		return d.UsageError("builds dsyms: --timeout must be greater than 0")
+		return d.InvalidUsageError("builds dsyms: --timeout must be greater than 0")
 	}
 	if selection.Wait && poll <= 0 {
-		return d.UsageError("builds dsyms: --poll-interval must be greater than 0")
+		return d.InvalidUsageError("builds dsyms: --poll-interval must be greater than 0")
 	}
 	return nil
 }
@@ -205,7 +205,7 @@ func resolveDSYMTargets(ctx context.Context, d *shared.Deps, client *asc.Client,
 	if selection.selectsByMarketingVersion() {
 		return resolveSelectedDSYMTargets(ctx, d, client, selection)
 	}
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 	buildResp, err := ResolveBuild(requestCtx, d, client, selection.Resolve)
 	if err != nil {
@@ -372,7 +372,7 @@ func listDSYMTargets(ctx context.Context, d *shared.Deps, client *asc.Client, ap
 
 	var targets []dsymTarget
 	page := first
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	for page != nil {
 		pageTargets, stop, err := dsymTargetsFromPage(page, exactVersion, minVersion, after, excludeExpired)
 		if err != nil {
@@ -382,11 +382,9 @@ func listDSYMTargets(ctx context.Context, d *shared.Deps, client *asc.Client, ap
 		if stop || strings.TrimSpace(page.Links.Next) == "" {
 			break
 		}
-		identity := asc.PaginationURLIdentity(page.Links.Next)
-		if _, repeated := seenNext[identity]; repeated {
+		if nextGuard.Repeats(page.Links.Next) {
 			return nil, fmt.Errorf("builds dsyms: failed to list builds: %w", asc.ErrRepeatedPaginationURL)
 		}
-		seenNext[identity] = struct{}{}
 		nextCtx, nextCancel := d.Timeout(ctx)
 		page, err = client.GetBuilds(nextCtx, appID, asc.NextURL[asc.BuildsOption](page.Links.Next))
 		nextCancel()

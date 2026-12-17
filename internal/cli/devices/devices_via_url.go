@@ -26,6 +26,7 @@ import (
 	"github.com/mdp/qrterminal/v3"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -146,15 +147,11 @@ func serveDeviceRegistration(ctx context.Context, d *shared.Deps, options device
 	if errors.Is(serveErr, http.ErrServerClosed) {
 		serveErr = nil
 	}
-	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer shutdownCancel()
-	if err := httpServer.Shutdown(shutdownCtx); err != nil {
-		_ = httpServer.Close()
-		serveErr = errors.Join(serveErr, fmt.Errorf("stop registration server: %w", err))
+	if err := serverState.stop(httpServer); err != nil {
+		serveErr = errors.Join(serveErr, err)
 	}
 	serverState.mu.Lock()
 	defer serverState.mu.Unlock()
-	serverState.stopLocked()
 	if !options.Confirm {
 		if err := writeDeviceRegistrationBatch(options.OutputFile, serverState.outputRows); err != nil {
 			return nil, err
@@ -465,7 +462,14 @@ func (server *deviceURLServer) registerDeviceConfirm(ctx context.Context, name, 
 	if existing != nil {
 		return "skipped", existing.Data.ID, nil
 	}
-	created, err := server.client.CreateDevice(requestCtx, asc.DeviceCreateAttributes{
+	if err := ctx.Err(); err != nil {
+		return "", "", err
+	}
+	// Once sent, the create must finish even if the session ends, so the
+	// summary records a device App Store Connect may already have created.
+	createCtx, createCancel := server.timeout(context.WithoutCancel(ctx))
+	defer createCancel()
+	created, err := server.client.CreateDevice(createCtx, asc.DeviceCreateAttributes{
 		Name:     name,
 		UDID:     udid,
 		Platform: asc.DevicePlatform(server.platform),
@@ -474,6 +478,21 @@ func (server *deviceURLServer) registerDeviceConfirm(ctx context.Context, name, 
 		return "", "", err
 	}
 	return "registered", created.Data.ID, nil
+}
+
+// stop ends the session, then shuts down httpServer. Creates already sent run
+// to their own request timeout, so they finish before the shutdown budget starts.
+func (server *deviceURLServer) stop(httpServer *http.Server) error {
+	server.mu.Lock()
+	server.stopLocked()
+	server.mu.Unlock()
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer shutdownCancel()
+	if err := httpServer.Shutdown(shutdownCtx); err != nil {
+		_ = httpServer.Close()
+		return fmt.Errorf("stop registration server: %w", err)
+	}
+	return nil
 }
 
 // stopLocked ends the session and waits for in-flight registrations, so a
@@ -611,7 +630,7 @@ func deviceRegistrationProfile(callback string) ([]byte, error) {
 
 func writeDeviceRegistrationBatch(path string, records []deviceBatchRecord) error {
 	if strings.TrimSpace(path) == "" {
-		return fmt.Errorf("--output-file is required without --confirm")
+		return fmt.Errorf("--output-file is %w without --confirm", inputerror.ErrRequired)
 	}
 	root, err := rootfs.New(filepath.Dir(path))
 	if err != nil {
@@ -680,7 +699,7 @@ func newDeviceRegistrationToken() (string, error) {
 func validateDeviceRegisterListen(d *shared.Deps, address string, allowPublic bool) error {
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {
-		return d.UsageErrorf("--listen must be host:port: %v", err)
+		return d.InvalidUsageErrorf("--listen must be host:port: %v", err)
 	}
 	if allowPublic {
 		return nil
@@ -690,7 +709,7 @@ func validateDeviceRegisterListen(d *shared.Deps, address string, allowPublic bo
 	}
 	ip := net.ParseIP(host)
 	if ip == nil || !ip.IsLoopback() {
-		return d.UsageError("--listen must be a loopback address unless you explicitly bind a public address")
+		return d.InvalidUsageError("--listen must be a loopback address unless you explicitly bind a public address")
 	}
 	return nil
 }
@@ -719,10 +738,10 @@ func subtleTokenEqual(got, want string) bool {
 
 func validateDeviceURLServeOptions(d *shared.Deps, options deviceURLServeOptions) error {
 	if options.TTL <= 0 {
-		return d.UsageError("--ttl must be greater than zero")
+		return d.InvalidUsageError("--ttl must be greater than zero")
 	}
 	if options.MaxDevices < 0 {
-		return d.UsageError("--max-devices must be at least 1")
+		return d.InvalidUsageError("--max-devices must be at least 1")
 	}
 	if err := validateDeviceRegisterListen(d, options.Listen, options.ListenExplicit); err != nil {
 		return err
@@ -731,15 +750,15 @@ func validateDeviceURLServeOptions(d *shared.Deps, options deviceURLServeOptions
 		return d.UsageError("--name cannot contain control characters")
 	}
 	if options.Confirm && options.OutputFile != "" {
-		return d.UsageError("--output-file cannot be combined with --confirm")
+		return d.InvalidUsageError("--output-file cannot be combined with --confirm")
 	}
 	if raw := strings.TrimSpace(options.PublicURL); raw != "" {
 		parsed, err := url.Parse(raw)
 		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || parsed.Opaque != "" {
-			return d.UsageError("--public-url must be an absolute HTTP(S) base URL without credentials, query, or fragment")
+			return d.InvalidUsageError("--public-url must be an absolute HTTP(S) base URL without credentials, query, or fragment")
 		}
 		if parsed.Path != "" && parsed.Path != "/" {
-			return d.UsageError("--public-url must not contain a path prefix")
+			return d.InvalidUsageError("--public-url must not contain a path prefix")
 		}
 	}
 	return nil

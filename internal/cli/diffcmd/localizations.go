@@ -69,7 +69,7 @@ Modes:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := d.ResolveAppID(*appID)
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			sourcePath := strings.TrimSpace(*path)
@@ -80,30 +80,30 @@ Modes:
 			hasPath := sourcePath != ""
 			hasFromVersion := sourceVersion != ""
 			if hasPath && hasFromVersion {
-				return d.UsageError("--path and --from-version are mutually exclusive")
+				return d.InvalidUsageError("--path and --from-version are mutually exclusive")
 			}
 			if !hasPath && !hasFromVersion {
-				return d.UsageError("either --path or --from-version is required")
+				return d.MissingUsageError("either --path or --from-version is required")
 			}
 
 			var plan localizationDiffPlan
 			var sourceValues map[string]map[string]string
 			var targetValues map[string]map[string]string
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if hasPath {
 				if targetVersion == "" {
-					return d.UsageError("--version is required when using --path")
+					return d.MissingUsageError("--version is required when using --path")
 				}
 				if targetToVersion != "" {
-					return d.UsageError("--to-version cannot be used with --path; use --version")
+					return d.InvalidUsageError("--to-version cannot be used with --path; use --version")
 				}
 
 				localValues, err := readAndValidateLocalLocalizations(sourcePath)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 
 				client, err := d.Client()
@@ -131,10 +131,10 @@ Modes:
 				)
 			} else {
 				if targetToVersion == "" {
-					return d.UsageError("--to-version is required when using --from-version")
+					return d.MissingUsageError("--to-version is required when using --from-version")
 				}
 				if targetVersion != "" {
-					return d.UsageError("--version cannot be used with --from-version; use --to-version")
+					return d.InvalidUsageError("--version cannot be used with --from-version; use --to-version")
 				}
 
 				client, err := d.Client()
@@ -279,10 +279,10 @@ func validateVersionBelongsToApp(ctx context.Context, d *shared.Deps, client *as
 		return fmt.Errorf("diff localizations: failed to resolve app for version %q: %w", resolvedVersionID, err)
 	}
 	if actualAppID == "" {
-		return d.UsageErrorf("could not determine owning app for version %q", resolvedVersionID)
+		return d.InvalidUsageErrorf("could not determine owning app for version %q", resolvedVersionID)
 	}
 	if actualAppID != expectedAppID {
-		return d.UsageErrorf("version %q belongs to app %q, expected --app %q", resolvedVersionID, actualAppID, expectedAppID)
+		return d.InvalidUsageErrorf("version %q belongs to app %q, expected --app %q", resolvedVersionID, actualAppID, expectedAppID)
 	}
 
 	return nil

@@ -75,16 +75,16 @@ Examples:
 			}
 			versionFilter := strings.TrimSpace(*version)
 			if versionFilter != "" && shared.FlagProvided(fs, "limit") {
-				return shared.WithDiagnostic(d.UsageError("--limit cannot be used with --version"), shared.DiagnosticConflictingInput, "--limit")
+				return shared.WithDiagnostic(d.InvalidUsageError("--limit cannot be used with --version"), shared.DiagnosticConflictingInput, "--limit")
 			}
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--platform")
+				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--platform")
 			}
 			states, err := shared.NormalizeReviewSubmissionStates(shared.SplitCSVUpper(*state))
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--state")
+				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--state")
 			}
 
 			resolvedAppID := d.ResolveAppID(*appID)
@@ -98,7 +98,7 @@ Examples:
 				return fmt.Errorf("review history: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.ReviewSubmissionsOption{
@@ -166,14 +166,13 @@ func fetchReviewSubmissions(ctx context.Context, d *shared.Deps, client *asc.Cli
 		}
 
 		current := resp
-		seenNext := make(map[string]struct{})
+		var nextGuard asc.NextPageGuard
 		page := 1
 		for current != nil && strings.TrimSpace(current.Links.Next) != "" {
 			nextURL := strings.TrimSpace(current.Links.Next)
-			if _, ok := seenNext[nextURL]; ok {
-				return fmt.Errorf("page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+			if err := nextGuard.Check(page+1, nextURL); err != nil {
+				return err
 			}
-			seenNext[nextURL] = struct{}{}
 
 			nextResp, err := client.GetReviewSubmissions(ctx, appID, asc.NextURL[asc.ReviewSubmissionsOption](nextURL))
 			if err != nil {

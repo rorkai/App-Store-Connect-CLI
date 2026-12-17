@@ -73,7 +73,7 @@ func creativePlacementWriteCommand(d *Deps, parentOptions []placementParent, pre
 		Name: operation, ShortHelp: shortHelp, ShortUsage: usage, FlagSet: fs, UsageFunc: d.DefaultUsageFunc, LongHelp: longHelp,
 		Exec: func(ctx context.Context, args []string) error {
 			if err := ValidateBoundOutputFlags(fs); err != nil {
-				return d.UsageErrorf("placements "+operation+": %v", err)
+				return d.UsageErr(fmt.Errorf("placements %s: %w", operation, err))
 			}
 			parent, localizationID, given := parents.chosen()
 			if len(parentOptions) > 1 && given != 1 {
@@ -187,7 +187,7 @@ func creativePlacementWriteCommand(d *Deps, parentOptions []placementParent, pre
 				}
 				if (existing.MediaType == "IMAGE" && videoID != "") || (existing.MediaType == "VIDEO" && imageID != "") {
 					hint := "Use --" + strings.ToLower(existing.MediaType) + "-id to match the existing placement, or select a different --placement-id."
-					return WithJSONRecoveryHint(creativePlacementUsageError(d, "placements swap: "+hint, DiagnosticConflictingInput, "--"+mediaRelationship+"-id"), hint)
+					return WithJSONRecoveryHint(creativePlacementUsageError(d, "placements swap: "+hint, DiagnosticConflictingInput, "--"+mediaRelationship+"-id"), JSONHint(hint))
 				}
 				placementGroup = strings.TrimSpace(existing.PlacementGroup)
 				if placementGroup != "" {
@@ -214,7 +214,7 @@ func creativePlacementWriteCommand(d *Deps, parentOptions []placementParent, pre
 			if err != nil {
 				if swap && IsIfExistsConflict(err, []string{"ENTITY_ERROR.RELATIONSHIP.INVALID"}) {
 					const hint = "Inspect the current placement with asc asset-library placements view --id PLACEMENT_ID. Check its localization, media type and placement group against the replacement before retrying."
-					err = WithJSONRecoveryHint(&HintedError{Err: err, Hint: hint}, hint)
+					err = WithRecoveryHints(err, hint, hint)
 				}
 				return fmt.Errorf("placements %s: %w", operation, err)
 			}
@@ -319,12 +319,12 @@ func creativePlacementDeleteCommand(d *Deps, prefix string) *ffcli.Command {
 		LongHelp: "Remove one placement with --id, or remove --placement-ids sequentially using the public DELETE endpoint. Supply exactly one of these flags and --confirm. Apple does not expose the website batch deletion route through the public API. Multiple deletes are not atomic: processing stops on the first error and prints a partial receipt of deleted IDs and the failed ID before returning failure. Library media remains available for reuse. IDs are authoritative: this command does not validate a placement's localization or type. Inspect placements before retrying an uncertain failure; earlier successful deletes are not rolled back.\n\nExamples:\n  asc " + prefix + " placements delete --id PLACEMENT_ID --confirm\n  asc " + prefix + " placements delete --placement-ids FIRST_ID,SECOND_ID --confirm",
 		Exec: func(ctx context.Context, args []string) error {
 			if err := ValidateBoundOutputFlags(fs); err != nil {
-				return d.UsageErrorf("placements delete: %v", err)
+				return d.UsageErr(fmt.Errorf("placements delete: %w", err))
 			}
 			placementID := strings.TrimSpace(*id)
 			placementIDs, err := placementIDsCSV(*ids)
 			if err != nil {
-				return d.UsageErrorf("placements delete: --placement-ids %v", err)
+				return d.UsageErr(fmt.Errorf("placements delete: --placement-ids %w", err))
 			}
 			if (placementID == "") == (len(placementIDs) == 0) {
 				return d.UsageError("placements delete: supply exactly one of --id or --placement-ids")

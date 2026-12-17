@@ -79,15 +79,15 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			userIDValue := strings.TrimSpace(*userID)
 			if userIDValue == "" {
-				return d.UsageError("--user-id is required")
+				return d.RequiredFlagError("--user-id", "--user-id is required")
 			}
 			outputDirValue := strings.TrimSpace(*outputDir)
 			if outputDirValue == "" {
-				return d.UsageError("--output-dir is required")
+				return d.RequiredFlagError("--output-dir", "--output-dir is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -95,7 +95,7 @@ Examples:
 
 			outputRoot, err := rootfs.New(d.OSPath(outputDirValue))
 			if err != nil {
-				return d.UsageErrorf("invalid --output-dir: %v", err)
+				return d.InvalidUsageErrorf("invalid --output-dir: %v", err)
 			}
 			defer outputRoot.Close()
 			if err := outputRoot.MkdirAll(".", 0o700); err != nil {

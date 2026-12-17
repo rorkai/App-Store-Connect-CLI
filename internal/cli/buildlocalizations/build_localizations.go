@@ -83,7 +83,7 @@ Examples:
 
 			locales := shared.SplitCSV(*locale)
 			if err := shared.ValidateBuildLocalizationLocales(locales); err != nil {
-				return d.UsageErrorf("build-localizations list: %v", err)
+				return d.UsageErr(fmt.Errorf("build-localizations list: %w", err))
 			}
 
 			client, err := d.Client()
@@ -91,7 +91,7 @@ Examples:
 				return fmt.Errorf("build-localizations list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			// A links.next URL already names its version, so --build-id is
@@ -106,7 +106,7 @@ Examples:
 					return fmt.Errorf("build-localizations list: %w", err)
 				}
 				if nextURL != "" && !isVersionLocalizationsPage(nextURL, versionID) {
-					return d.UsageErrorf("build-localizations list: --next is not a page of the App Store version attached to --build-id %q", build)
+					return d.InvalidUsageErrorf("build-localizations list: --next is not a page of the App Store version attached to --build-id %q", build)
 				}
 			}
 
@@ -153,12 +153,11 @@ func newBuildLocalizationsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc build-localizations view --id "LOCALIZATION_ID"`,
-		IDFlag:             "id",
-		IDUsage:            "Localization ID",
-		IDType:             "appStoreVersionLocalizations",
-		RequiredDiagnostic: true,
-		FetchErrorPrefix:   "build-localizations view",
-		Deps:               d,
+		IDFlag:           "id",
+		IDUsage:          "Localization ID",
+		IDType:           "appStoreVersionLocalizations",
+		FetchErrorPrefix: "build-localizations view",
+		Deps:             d,
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppStoreVersionLocalization(ctx, id)
 		},
@@ -203,7 +202,7 @@ Examples:
 				return d.RequiredFlag("--locale")
 			}
 			if err := shared.ValidateBuildLocalizationLocale(localeValue); err != nil {
-				return d.UsageErrorf("build-localizations create: %v", err)
+				return d.UsageErr(fmt.Errorf("build-localizations create: %w", err))
 			}
 
 			whatsNewValue := strings.TrimSpace(*whatsNew)
@@ -215,7 +214,7 @@ Examples:
 				attrs.WhatsNew = whatsNewValue
 			}
 			if err := shared.ValidateVersionLocalizationAttributes(attrs); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -292,7 +291,7 @@ Examples:
 				WhatsNew: whatsNewValue,
 			}
 			if err := shared.ValidateVersionLocalizationAttributes(attrs); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -324,11 +323,10 @@ func newBuildLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc build-localizations delete --id "LOCALIZATION_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Localization ID",
-		IDType:             "appStoreVersionLocalizations",
-		RequiredDiagnostic: true,
-		DeleteErrorPrefix:  "build-localizations delete",
+		IDFlag:            "id",
+		IDUsage:           "Localization ID",
+		IDType:            "appStoreVersionLocalizations",
+		DeleteErrorPrefix: "build-localizations delete",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppStoreVersionLocalization(ctx, id)
 		},

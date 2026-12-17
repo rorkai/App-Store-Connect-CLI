@@ -21,6 +21,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
@@ -111,7 +112,7 @@ Examples:
 		},
 		Exec: func(ctx context.Context, args []string) error {
 			if len(args) == 0 {
-				return d.UsageError("description is required")
+				return d.MissingUsageError("description is required")
 			}
 
 			description, err := descriptionFromArgs(d, args, fs)
@@ -121,7 +122,7 @@ Examples:
 
 			sev := strings.TrimSpace(strings.ToLower(*severity))
 			if !isValidSeverity(sev) {
-				return d.UsageErrorf("--severity must be one of: %s", strings.Join(validSeverities, ", "))
+				return d.InvalidUsageErrorf("--severity must be one of: %s", strings.Join(validSeverities, ", "))
 			}
 
 			entry := LogEntry{
@@ -183,7 +184,7 @@ Examples:
 			}
 
 			if token == "" {
-				return fmt.Errorf("snitch: GITHUB_TOKEN or GH_TOKEN is required to create issues")
+				return fmt.Errorf("snitch: GITHUB_TOKEN or GH_TOKEN is %w to create issues", inputerror.ErrRequired)
 			}
 
 			issue, err := createIssue(requestCtx, d, token, entry)
@@ -229,7 +230,7 @@ func descriptionFromArgs(d *shared.Deps, args []string, fs *flag.FlagSet) (strin
 
 	description := strings.TrimSpace(strings.Join(parts, " "))
 	if description == "" {
-		return "", d.UsageError("description must not be empty")
+		return "", d.InvalidUsageError("description must not be empty")
 	}
 
 	return description, nil
@@ -576,7 +577,7 @@ func validateRequestedLabels(ctx context.Context, d *shared.Deps, token string, 
 
 	if len(unknown) > 0 {
 		sort.Strings(unknown)
-		return nil, d.UsageErrorf("--label must reference existing repo labels; unknown label(s): %s", strings.Join(unknown, ", "))
+		return nil, d.InvalidUsageErrorf("--label must reference existing repo labels; unknown label(s): %s", strings.Join(unknown, ", "))
 	}
 
 	return validated, nil

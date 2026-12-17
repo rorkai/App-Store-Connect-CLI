@@ -63,7 +63,6 @@ Examples:
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID)",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		LimitMax:             webhooksMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
@@ -85,10 +84,9 @@ func newWebhooksGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc webhooks view --webhook-id "WEBHOOK_ID"`,
-		IDFlag:             "webhook-id",
-		IDUsage:            "Webhook ID",
-		IDType:             "webhooks",
-		RequiredDiagnostic: true,
+		IDFlag:  "webhook-id",
+		IDUsage: "Webhook ID",
+		IDType:  "webhooks",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetWebhook(ctx, id)
 		},
@@ -142,7 +140,7 @@ Examples:
 
 			eventTypes, err := normalizeWebhookEvents(events.String())
 			if err != nil {
-				return fmt.Errorf("webhooks create: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("webhooks create: %w", d.UsageErr(err))
 			}
 
 			client, err := d.Client()
@@ -222,7 +220,7 @@ Examples:
 			if strings.TrimSpace(events.String()) != "" {
 				eventTypes, err := normalizeWebhookEvents(events.String())
 				if err != nil {
-					return fmt.Errorf("webhooks update: %w", d.UsageError(err.Error()))
+					return fmt.Errorf("webhooks update: %w", d.UsageErr(err))
 				}
 				attrs.EventTypes = eventTypes
 				hasUpdate = true
@@ -266,10 +264,9 @@ func newWebhooksDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc webhooks delete --webhook-id "WEBHOOK_ID" --confirm`,
-		IDFlag:             "webhook-id",
-		IDUsage:            "Webhook ID",
-		IDType:             "webhooks",
-		RequiredDiagnostic: true,
+		IDFlag:  "webhook-id",
+		IDUsage: "Webhook ID",
+		IDType:  "webhooks",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteWebhook(ctx, id)
 		},
@@ -344,7 +341,7 @@ Examples:
 				return fmt.Errorf("webhooks deliveries: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.WebhookDeliveriesOption{
@@ -416,7 +413,7 @@ Examples:
 			if trimmedID == "" && trimmedNext != "" {
 				derivedID, err := extractWebhookIDFromNextURL(trimmedNext)
 				if err != nil {
-					return d.UsageErrorf("webhooks deliveries links: %v", err)
+					return d.UsageErr(fmt.Errorf("webhooks deliveries links: %w", err))
 				}
 				trimmedID = derivedID
 			}
@@ -426,7 +423,7 @@ Examples:
 				return fmt.Errorf("webhooks deliveries links: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.LinkagesOption{
@@ -435,9 +432,6 @@ Examples:
 			}
 
 			if *paginate {
-				if trimmedID == "" {
-					return d.RequiredFlag("--webhook-id")
-				}
 				paginateOpts := append(opts, asc.Limit[asc.LinkagesOption](webhooksMaxLimit))
 				firstPage, err := client.GetWebhookDeliveriesRelationships(requestCtx, trimmedID, paginateOpts...)
 				if err != nil {

@@ -345,7 +345,7 @@ func BuildSigningPlan(opts SigningPlanOptions) (*SigningPlan, error) {
 func buildSigningPlan(opts SigningPlanOptions) (*signingPlanBuild, error) {
 	defer beginSigningPlanRootScope()()
 	if strings.TrimSpace(opts.ProjectPath) == "" {
-		return nil, fmt.Errorf("--project is required")
+		return nil, missingFlag("--project")
 	}
 	var settingsPath string
 	var settings *signingSettingsManifest

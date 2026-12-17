@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -27,12 +28,13 @@ func clearConfigCredentials(includeGlobal bool) error {
 }
 
 func clearConfigCredentialsAt(path string) error {
-	cfg, err := config.LoadAt(path)
-	if err != nil {
-		return err
-	}
-	removeCredentialFromConfig(cfg, "")
-	return config.SaveAt(path, cfg)
+	return config.UpdateAt(context.Background(), path, func(cfg *config.Config, exists bool) error {
+		if !exists {
+			return config.ErrNotFound
+		}
+		removeCredentialFromConfig(cfg, "")
+		return nil
+	})
 }
 
 func removeFromConfigIfPresent(name string, includeGlobal bool) error {
@@ -41,49 +43,21 @@ func removeFromConfigIfPresent(name string, includeGlobal bool) error {
 		return err
 	}
 
-	type configRemoval struct {
-		path     string
-		original *config.Config
-		updated  *config.Config
-	}
-	removals := make([]configRemoval, 0, len(paths))
-	missingCredential := false
-	for _, path := range paths {
-		cfg, err := config.LoadAt(path)
-		if errors.Is(err, config.ErrNotFound) {
+	var removed, missingCredential bool
+	err = config.UpdateAllAt(context.Background(), paths, func(cfgs []*config.Config, exists []bool) error {
+		removed, missingCredential = false, false
+		for i, cfg := range cfgs {
 			// A missing config file holds no matching credential.
-			missingCredential = true
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		updated := cloneConfigForCredentialRemoval(cfg)
-		if !removeCredentialFromConfig(updated, name) {
-			missingCredential = true
-			continue
-		}
-		removals = append(removals, configRemoval{path: path, original: cfg, updated: updated})
-	}
-
-	for index, removal := range removals {
-		if err := config.SaveAt(removal.path, removal.updated); err != nil {
-			rollbackErrors := make([]error, 0, index+1)
-			for rollbackIndex := index; rollbackIndex >= 0; rollbackIndex-- {
-				prior := removals[rollbackIndex]
-				if rollbackErr := config.SaveAt(prior.path, prior.original); rollbackErr != nil {
-					rollbackErrors = append(rollbackErrors, fmt.Errorf("restore config %q: %w", prior.path, rollbackErr))
-				}
+			if exists[i] && removeCredentialFromConfig(cfg, name) {
+				removed = true
+			} else {
+				missingCredential = true
 			}
-			if rollbackErr := errors.Join(rollbackErrors...); rollbackErr != nil {
-				return fmt.Errorf("%w; restore earlier config credentials: %w", err, rollbackErr)
-			}
-			return err
 		}
-	}
-
-	if len(removals) > 0 {
 		return nil
+	})
+	if err != nil || removed {
+		return err
 	}
 	if missingCredential {
 		return keyring.ErrKeyNotFound
@@ -165,36 +139,32 @@ func storeInConfig(name string, payload credentialPayload) error {
 }
 
 func storeInConfigAt(name string, payload credentialPayload, configPath string) error {
-	cfg, err := config.LoadAt(configPath)
-	if err != nil && !errors.Is(err, config.ErrNotFound) {
-		return err
-	}
-	if cfg == nil {
-		cfg = &config.Config{}
-	}
 	if payload.PrivateKeyPath != "" && !filepath.IsAbs(payload.PrivateKeyPath) {
-		payload.PrivateKeyPath, err = filepath.Abs(payload.PrivateKeyPath)
+		absPath, err := filepath.Abs(payload.PrivateKeyPath)
 		if err != nil {
 			return fmt.Errorf("resolve private key path: %w", err)
 		}
+		payload.PrivateKeyPath = absPath
 	}
 
 	name = strings.TrimSpace(name)
 	keyType := normalizedStoredKeyType(payload.KeyType)
-	upsertConfigCredential(cfg, config.Credential{
-		Name:           name,
-		KeyID:          payload.KeyID,
-		IssuerID:       payload.IssuerID,
-		PrivateKeyPath: payload.PrivateKeyPath,
-		KeyType:        keyType,
-	})
+	return config.UpdateAt(context.Background(), configPath, func(cfg *config.Config, _ bool) error {
+		upsertConfigCredential(cfg, config.Credential{
+			Name:           name,
+			KeyID:          payload.KeyID,
+			IssuerID:       payload.IssuerID,
+			PrivateKeyPath: payload.PrivateKeyPath,
+			KeyType:        keyType,
+		})
 
-	cfg.KeyID = payload.KeyID
-	cfg.IssuerID = payload.IssuerID
-	cfg.PrivateKeyPath = payload.PrivateKeyPath
-	cfg.KeyType = keyType
-	cfg.DefaultKeyName = name
-	return config.SaveAt(configPath, cfg)
+		cfg.KeyID = payload.KeyID
+		cfg.IssuerID = payload.IssuerID
+		cfg.PrivateKeyPath = payload.PrivateKeyPath
+		cfg.KeyType = keyType
+		cfg.DefaultKeyName = name
+		return nil
+	})
 }
 
 func hasCompleteCredentials(cfg *config.Config) bool {
@@ -468,13 +438,17 @@ func SetDefaultCredentials(name string) error {
 }
 
 func saveDefaultName(name string) error {
-	cfg, path, err := loadDefaultNameConfig()
+	_, path, err := loadDefaultNameConfig()
 	if err != nil && !errors.Is(err, config.ErrNotFound) {
 		return err
 	}
-	if cfg == nil {
-		cfg = &config.Config{}
-	}
+	return config.UpdateAt(context.Background(), path, func(cfg *config.Config, _ bool) error {
+		setDefaultName(cfg, name)
+		return nil
+	})
+}
+
+func setDefaultName(cfg *config.Config, name string) {
 	legacyName := strings.TrimSpace(cfg.DefaultKeyName)
 	if legacyName == "" {
 		legacyName = "default"
@@ -496,7 +470,6 @@ func saveDefaultName(name string) error {
 			}
 		}
 	}
-	return config.SaveAt(path, cfg)
 }
 
 func defaultName() (string, error) {
@@ -511,18 +484,19 @@ func defaultName() (string, error) {
 }
 
 func clearDefaultNameIf(name string) error {
-	cfg, path, err := loadDefaultNameConfig()
+	_, path, err := loadDefaultNameConfig()
 	if err != nil {
 		if errors.Is(err, config.ErrNotFound) {
 			return nil
 		}
 		return err
 	}
-	if strings.TrimSpace(cfg.DefaultKeyName) == strings.TrimSpace(name) {
-		cfg.DefaultKeyName = ""
-		return config.SaveAt(path, cfg)
-	}
-	return nil
+	return config.UpdateAt(context.Background(), path, func(cfg *config.Config, _ bool) error {
+		if strings.TrimSpace(cfg.DefaultKeyName) == strings.TrimSpace(name) {
+			cfg.DefaultKeyName = ""
+		}
+		return nil
+	})
 }
 
 // loadDefaultNameConfig returns the config that holds the default profile

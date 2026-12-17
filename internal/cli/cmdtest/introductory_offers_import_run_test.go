@@ -603,66 +603,91 @@ func TestSubscriptionsIntroductoryOffersImport_SkipsExactExistingOffer(t *testin
 	}
 }
 
-func TestSubscriptionsIntroductoryOffersImport_ReconcilesAmbiguousCreateWithoutReplay(t *testing.T) {
-	setupAuth(t)
-	t.Setenv("ASC_MAX_RETRIES", "2")
+func TestSubscriptionsIntroductoryOffersImport_AmbiguousCreateIsNeverReplayed(t *testing.T) {
+	tests := []struct {
+		name           string
+		csv            string
+		staleReadbacks bool
+		wantReads      int
+		wantReconciled int
+		wantFailed     int
+	}{
+		{name: "readback proves the create", csv: "territory\nUSA\n", wantReads: 2, wantReconciled: 1},
+		{name: "stale readbacks report an unknown outcome", csv: "territory\nUSA\n", staleReadbacks: true, wantReads: 3, wantFailed: 1},
+		{name: "an identical later row is not created again", csv: "territory\nUSA\nUSA\n", staleReadbacks: true, wantReads: 3, wantFailed: 2},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_MAX_RETRIES", "2")
+			t.Setenv("ASC_BASE_DELAY", "1ms")
+			t.Setenv("ASC_MAX_DELAY", "1ms")
 
-	originalTransport := http.DefaultTransport
-	t.Cleanup(func() { http.DefaultTransport = originalTransport })
-	readCount := 0
-	postCount := 0
-	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		switch {
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000003/introductoryOffers":
-			assertIntroductoryOfferImportStateQuery(t, req)
-			readCount++
-			if readCount == 1 {
-				return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+			originalTransport := http.DefaultTransport
+			t.Cleanup(func() { http.DefaultTransport = originalTransport })
+			readCount := 0
+			postCount := 0
+			http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch {
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000003/introductoryOffers":
+					assertIntroductoryOfferImportStateQuery(t, req)
+					readCount++
+					if readCount == 1 || test.staleReadbacks {
+						return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+					}
+					body := `{"data":[{"type":"subscriptionIntroductoryOffers","id":"offer-created","attributes":{"startDate":"2020-01-01","duration":"ONE_WEEK","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{}}`
+					return jsonHTTPResponse(http.StatusOK, body), nil
+				case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionIntroductoryOffers":
+					postCount++
+					return jsonHTTPResponse(http.StatusGatewayTimeout, `{"errors":[{"status":"504","code":"UNEXPECTED_ERROR","detail":"ambiguous"}]}`), nil
+				default:
+					t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+					return nil, nil
+				}
+			})
+
+			csvPath := writeTempIntroOffersCSV(t, test.csv)
+			root := RootCommand("1.2.3")
+			root.FlagSet.SetOutput(io.Discard)
+			var runErr error
+			stdout, _ := captureOutput(t, func() {
+				if err := root.Parse([]string{
+					"subscriptions", "offers", "introductory", "import",
+					"--subscription-id", "8000000003",
+					"--input", csvPath,
+					"--offer-duration", "ONE_WEEK",
+					"--offer-mode", "FREE_TRIAL",
+					"--number-of-periods", "1",
+					"--output", "json",
+					"--confirm",
+				}); err != nil {
+					t.Fatalf("parse error: %v", err)
+				}
+				runErr = root.Run(context.Background())
+			})
+			if (runErr != nil) != (test.wantFailed > 0) {
+				t.Fatalf("run error = %v, want failure %v", runErr, test.wantFailed > 0)
 			}
-			body := `{"data":[{"type":"subscriptionIntroductoryOffers","id":"offer-created","attributes":{"startDate":"2020-01-01","duration":"ONE_WEEK","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{}}`
-			return jsonHTTPResponse(http.StatusOK, body), nil
-		case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionIntroductoryOffers":
-			postCount++
-			return jsonHTTPResponse(http.StatusGatewayTimeout, `{"errors":[{"status":"504","code":"UNEXPECTED_ERROR","detail":"ambiguous"}]}`), nil
-		default:
-			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
-			return nil, nil
-		}
-	})
 
-	csvPath := writeTempIntroOffersCSV(t, "territory\nUSA\n")
-	root := RootCommand("1.2.3")
-	root.FlagSet.SetOutput(io.Discard)
-	stdout, _ := captureOutput(t, func() {
-		if err := root.Parse([]string{
-			"subscriptions", "offers", "introductory", "import",
-			"--subscription-id", "8000000003",
-			"--input", csvPath,
-			"--offer-duration", "ONE_WEEK",
-			"--offer-mode", "FREE_TRIAL",
-			"--number-of-periods", "1",
-			"--output", "json",
-			"--confirm",
-		}); err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-		if err := root.Run(context.Background()); err != nil {
-			t.Fatalf("run error: %v", err)
-		}
-	})
-
-	var summary struct {
-		Reconciled int `json:"reconciled"`
-		Failed     int `json:"failed"`
-		Results    []struct {
-			Status string `json:"status"`
-		} `json:"results"`
-	}
-	if err := json.Unmarshal([]byte(stdout), &summary); err != nil {
-		t.Fatalf("parse summary: %v", err)
-	}
-	if summary.Reconciled != 1 || summary.Failed != 0 || postCount != 1 || readCount != 2 || len(summary.Results) != 1 || summary.Results[0].Status != "reconciled" {
-		t.Fatalf("unexpected recovery: summary=%+v posts=%d reads=%d", summary, postCount, readCount)
+			var summary struct {
+				Reconciled int `json:"reconciled"`
+				Failed     int `json:"failed"`
+				Failures   []struct {
+					Error string `json:"error"`
+				} `json:"failures"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &summary); err != nil {
+				t.Fatalf("parse summary: %v", err)
+			}
+			if postCount != 1 || readCount != test.wantReads || summary.Reconciled != test.wantReconciled || summary.Failed != test.wantFailed {
+				t.Fatalf("unexpected recovery: summary=%+v posts=%d reads=%d", summary, postCount, readCount)
+			}
+			for _, failure := range summary.Failures {
+				if !strings.Contains(failure.Error, "could not confirm whether App Store Connect created the offer") {
+					t.Fatalf("expected an unknown-outcome failure, got %+v", summary.Failures)
+				}
+			}
+		})
 	}
 }
 

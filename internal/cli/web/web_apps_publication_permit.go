@@ -42,10 +42,10 @@ func newWebAppsChinaPublicationPermitViewCommand(d *shared.Deps) *ffcli.Command 
 			}
 			resolvedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			result, err := runWebSessionRequestWith(ctx, d, authFlags, "Fetching publication permit", command, func(requestCtx context.Context, session *webcore.AuthSession) (json.RawMessage, error) {
 				return newWebClientFn(session).GetAppPublicationPermit(requestCtx, resolvedAppID)

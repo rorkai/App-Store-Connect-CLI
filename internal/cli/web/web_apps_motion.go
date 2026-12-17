@@ -132,7 +132,7 @@ Examples:
 				return err
 			}
 			if !highMotion.IsSet() {
-				return d.UsageError("--high-motion is required (supported values: true, false)")
+				return d.RequiredFlagError("--high-motion", "--high-motion is required (supported values: true, false)")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -180,8 +180,8 @@ Examples:
 			if err != nil {
 				err = withWebAuthHint(err, "web apps motion set")
 				if acknowledged {
-					hint := "Apple acknowledged the update. Read the current answer with asc web apps motion view --version-id VERSION_ID. Rerun the original set command only if the answer differs."
-					if causeHint := shared.JSONRecoveryHint(err); causeHint != "" {
+					var hint shared.JSONHint = "Apple acknowledged the update. Read the current answer with asc web apps motion view --version-id VERSION_ID. Rerun the original set command only if the answer differs."
+					if causeHint := shared.CarriedJSONHint(err); causeHint != "" {
 						hint += " " + causeHint
 					}
 					err = shared.WithJSONRecoveryHint(err, hint)
@@ -195,11 +195,11 @@ Examples:
 
 func validateWebAppsMotionInput(d *shared.Deps, output shared.OutputFlags, versionID string) (string, error) {
 	if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-		return "", d.UsageError(err.Error())
+		return "", d.UsageErr(err)
 	}
 	version := strings.TrimSpace(versionID)
 	if version == "" {
-		return "", d.UsageError("--version-id is required")
+		return "", d.RequiredFlagError("--version-id", "--version-id is required")
 	}
 	return version, nil
 }

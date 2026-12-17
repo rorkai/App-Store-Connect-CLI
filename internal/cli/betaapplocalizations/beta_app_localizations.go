@@ -70,7 +70,7 @@ Examples:
 
 			locales := shared.SplitCSV(*locale)
 			if err := shared.ValidateBuildLocalizationLocales(locales); err != nil {
-				return d.UsageErrorfCtx(ctx, "beta-app-localizations list: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("beta-app-localizations list: %w", err))
 			}
 
 			client, err := d.Client()
@@ -78,7 +78,7 @@ Examples:
 				return fmt.Errorf("beta-app-localizations list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.BetaAppLocalizationsOption{
@@ -129,9 +129,8 @@ func newBetaAppLocalizationsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc beta-app-localizations view --id "LOCALIZATION_ID"`,
-		IDUsage:            "Beta app localization ID",
-		IDType:             "betaAppLocalizations",
-		RequiredDiagnostic: true,
+		IDUsage: "Beta app localization ID",
+		IDType:  "betaAppLocalizations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBetaAppLocalization(ctx, id)
 		},
@@ -174,7 +173,7 @@ Examples:
 				return d.RequiredFlag("--locale")
 			}
 			if err := shared.ValidateBuildLocalizationLocale(localeValue); err != nil {
-				return d.UsageErrorfCtx(ctx, "beta-app-localizations create: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("beta-app-localizations create: %w", err))
 			}
 
 			attrs := asc.BetaAppLocalizationCreateAttributes{
@@ -309,10 +308,9 @@ func newBetaAppLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc beta-app-localizations delete --id "LOCALIZATION_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Beta app localization ID",
-		IDType:             "betaAppLocalizations",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Beta app localization ID",
+		IDType:  "betaAppLocalizations",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteBetaAppLocalization(ctx, id)
 		},

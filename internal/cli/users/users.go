@@ -89,39 +89,39 @@ Examples:
 					provided[f.Name] = true
 				})
 				if provided["visible-apps-limit"] && (*visibleAppsLimit < 1 || *visibleAppsLimit > 50) {
-					return d.UsageErrorf("users list: --visible-apps-limit must be between 1 and 50")
+					return d.InvalidUsageErrorf("users list: --visible-apps-limit must be between 1 and 50")
 				}
 				visibleAppValues = shared.SplitCSV(*visibleApp)
 				if provided["visible-app"] && len(visibleAppValues) == 0 {
-					return d.UsageErrorf("users list: --visible-app must not be empty")
+					return d.InvalidUsageErrorf("users list: --visible-app must not be empty")
 				}
 				var err error
 				if roleValues, err = normalizeUserRoles(*role, "--role"); err != nil {
-					return d.UsageErrorf("users list: %v", err)
+					return d.UsageErr(fmt.Errorf("users list: %w", err))
 				}
 				if sortValues, err = normalizeUsersSort(*sort, "--sort"); err != nil {
-					return d.UsageErrorf("users list: %v", err)
+					return d.UsageErr(fmt.Errorf("users list: %w", err))
 				}
 				if provided["sort"] && len(sortValues) == 0 {
-					return d.UsageErrorf("users list: --sort must not be empty")
+					return d.InvalidUsageErrorf("users list: --sort must not be empty")
 				}
 				if fieldsValue, err = normalizeUsersFields(*fields, "--fields"); err != nil {
-					return d.UsageErrorf("users list: %v", err)
+					return d.UsageErr(fmt.Errorf("users list: %w", err))
 				}
 				if provided["fields"] && len(fieldsValue) == 0 {
-					return d.UsageErrorf("users list: --fields must not be empty")
+					return d.InvalidUsageErrorf("users list: --fields must not be empty")
 				}
 				if appFieldsValue, err = normalizeUsersAppFields(*appFields, "--app-fields"); err != nil {
-					return d.UsageErrorf("users list: %v", err)
+					return d.UsageErr(fmt.Errorf("users list: %w", err))
 				}
 				if provided["app-fields"] && len(appFieldsValue) == 0 {
-					return d.UsageErrorf("users list: --app-fields must not be empty")
+					return d.InvalidUsageErrorf("users list: --app-fields must not be empty")
 				}
 				if includeValue, err = normalizeUsersInclude(*include); err != nil {
-					return d.UsageErrorf("users list: %v", err)
+					return d.UsageErr(fmt.Errorf("users list: %w", err))
 				}
 				if provided["include"] && len(includeValue) == 0 {
-					return d.UsageErrorf("users list: --include must not be empty")
+					return d.InvalidUsageErrorf("users list: --include must not be empty")
 				}
 				if len(appFieldsValue) > 0 && !shared.HasInclude(includeValue, "visibleApps") {
 					return d.UsageErrorf("users list: --app-fields requires --include visibleApps")
@@ -166,9 +166,8 @@ func newUsersGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc users view --id "USER_ID"
   asc users view --id "USER_ID" --include visibleApps`,
-		IDUsage:            "User ID",
-		IDType:             "users",
-		RequiredDiagnostic: true,
+		IDUsage: "User ID",
+		IDType:  "users",
 		Flags: func(fs *flag.FlagSet) func() error {
 			include := fs.String("include", "", "Include related resources: visibleApps")
 			// Apple rejects these spec fields[apps] values with 400 on users view.
@@ -178,7 +177,7 @@ Examples:
 			}})
 			return func() (err error) {
 				if includeValues, err = normalizeUsersInclude(*include); err != nil {
-					return d.UsageErrorf("users view: %v", err)
+					return d.UsageErr(fmt.Errorf("users view: %w", err))
 				}
 				included, err = includedFields.ResolveWith(d, "users view", "", includeValues)
 				return err
@@ -229,7 +228,7 @@ Examples:
 
 			roleValues, err := normalizeUserRoles(roles.String(), "--roles")
 			if err != nil {
-				return d.UsageErrorf("users update: %v", err)
+				return d.UsageErr(fmt.Errorf("users update: %w", err))
 			}
 			if len(roleValues) == 0 {
 				return d.RequiredFlag("--roles")
@@ -314,10 +313,9 @@ func newUsersDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc users delete --id "USER_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "User ID",
-		IDType:             "users",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "User ID",
+		IDType:  "users",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteUser(ctx, id)
 		},
@@ -376,7 +374,7 @@ Examples:
 
 			roleValues, err := normalizeUserRoles(roles.String(), "--roles")
 			if err != nil {
-				return d.UsageErrorf("users invite: %v", err)
+				return d.UsageErr(fmt.Errorf("users invite: %w", err))
 			}
 			if len(roleValues) == 0 {
 				return d.RequiredFlag("--roles")
@@ -406,7 +404,7 @@ Examples:
 			}
 			if !*confirm {
 				message := "--confirm is required: users invite invites the person to join your App Store Connect team"
-				return shared.WithDiagnostic(d.UsageError(message), shared.DiagnosticRequiredInputMissing, "--confirm")
+				return shared.WithDiagnostic(d.MissingUsageError(message), shared.DiagnosticRequiredInputMissing, "--confirm")
 			}
 			if clientErr != nil {
 				return fmt.Errorf("users invite: %w", clientErr)
@@ -497,9 +495,8 @@ func newUsersInvitesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc users invites view --id "INVITE_ID"`,
-		IDUsage:            "Invitation ID",
-		IDType:             "userInvitations",
-		RequiredDiagnostic: true,
+		IDUsage: "Invitation ID",
+		IDType:  "userInvitations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetUserInvitation(ctx, id)
 		},
@@ -517,12 +514,11 @@ func newUsersInvitesRevokeCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc users invites revoke --id "INVITE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Invitation ID",
-		IDType:             "userInvitations",
-		RequiredDiagnostic: true,
-		ConfirmUsage:       "Confirm revocation",
-		DeleteErrorPrefix:  "users invites revoke: failed to revoke",
+		IDFlag:            "id",
+		IDUsage:           "Invitation ID",
+		IDType:            "userInvitations",
+		ConfirmUsage:      "Confirm revocation",
+		DeleteErrorPrefix: "users invites revoke: failed to revoke",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteUserInvitation(ctx, id)
 		},

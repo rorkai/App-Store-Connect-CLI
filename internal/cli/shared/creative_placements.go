@@ -64,25 +64,25 @@ func creativePlacementsListCommand(d *Deps, parentOptions []placementParent, pre
 		ShortUsage: shortUsage, FlagSet: fs, UsageFunc: d.DefaultUsageFunc, LongHelp: longHelp,
 		Exec: func(ctx context.Context, args []string) error {
 			if err := ValidateBoundOutputFlags(fs); err != nil {
-				return d.UsageErrorf(prefix+" placements list: %v", err)
+				return d.UsageErr(fmt.Errorf("%s placements list: %w", prefix, err))
 			}
 			if err := d.ValidatePaginationFlags(ctx, fs, prefix+" placements list", 200, append([]string{"placement-type", "placement-group", "include", "limit"}, filters.Names()...)...); err != nil {
 				return err
 			}
 			parent, localizationID, assetFilters, err := parents.listParent(*next != "")
 			if err != nil {
-				usage := d.UsageError(prefix + " placements list: " + err.Error())
+				usage := d.UsageErr(fmt.Errorf("%s placements list: %w", prefix, err))
 				if diagnostic, ok := DiagnosticFromError(err); ok {
 					return WithDiagnostic(usage, diagnostic.Code, diagnostic.Parameter)
 				}
 				return usage
 			}
 			if name := filters.rejectedBy(parent.resource); name != "" {
-				return WithDiagnostic(d.UsageErrorf(prefix+" placements list: --%s cannot be combined with --%s", name, parent.flag), DiagnosticConflictingInput, "--"+name)
+				return WithDiagnostic(d.InvalidUsageErrorf(prefix+" placements list: --%s cannot be combined with --%s", name, parent.flag), DiagnosticConflictingInput, "--"+name)
 			}
 			if parent.resource == "retentionMessageVersions" {
 				if name := firstSetFlag(fs, "placement-type", "placement-group", "state", "version-localization", "custom-page-localization", "treatment-localization", "event-localization", "placement-id", "sort", "limit", "next", "paginate"); name != "" {
-					return d.UsageErrorf(prefix+" placements list: --%s is not supported with --%s; a retention message version has at most one placement", name, parent.flag)
+					return d.InvalidUsageErrorf(prefix+" placements list: --%s is not supported with --%s; a retention message version has at most one placement", name, parent.flag)
 				}
 			}
 			allowedTypes := listTypes
@@ -92,17 +92,17 @@ func creativePlacementsListCommand(d *Deps, parentOptions []placementParent, pre
 			kinds, err := validatedPlacementCSV(*kind, allowedTypes)
 			if err != nil {
 				if !legacy {
-					return d.UsageErrorf(prefix+" placements list: --placement-type %v; allowed with --%s: %s", err, parent.flag, strings.Join(allowedTypes, ", "))
+					return d.UsageErr(fmt.Errorf("%s placements list: --placement-type %w; allowed with --%s: %s", prefix, err, parent.flag, strings.Join(allowedTypes, ", ")))
 				}
-				return d.UsageErrorf(prefix+" placements list: --placement-type %v", err)
+				return d.UsageErr(fmt.Errorf("%s placements list: --placement-type %w", prefix, err))
 			}
 			groups, err := placementIDsCSV(*group)
 			if err != nil {
-				return d.UsageErrorf(prefix+" placements list: --placement-group %v", err)
+				return d.UsageErr(fmt.Errorf("%s placements list: --placement-group %w", prefix, err))
 			}
 			includes, err := validatedPlacementCSV(*include, includeValues)
 			if err != nil {
-				return d.UsageErrorf(prefix+" placements list: --include %v", err)
+				return d.UsageErr(fmt.Errorf("%s placements list: --include %w", prefix, err))
 			}
 			included, err := includedFields.ResolveWith(d, prefix+" placements list", *next, SplitCSV(includes))
 			if err != nil {
@@ -110,12 +110,12 @@ func creativePlacementsListCommand(d *Deps, parentOptions []placementParent, pre
 			}
 			q := url.Values{}
 			if err := filters.Apply(q); err != nil {
-				return d.UsageErrorf(prefix+" placements list: %v", err)
+				return d.UsageErr(fmt.Errorf("%s placements list: %w", prefix, err))
 			}
 			target := *next
 			if target == "" {
 				if !placementLocalizationID.MatchString(localizationID) {
-					return d.UsageError(prefix + " placements list: --" + parent.flag + " must be a resource ID")
+					return d.InvalidUsageError(prefix + " placements list: --" + parent.flag + " must be a resource ID")
 				}
 				target = "/v1/" + parent.resource + "/" + url.PathEscape(localizationID) + "/placements"
 				if parent.resource == "retentionMessageVersions" {
@@ -205,22 +205,22 @@ func creativePlacementViewCommand(d *Deps, prefix string) *ffcli.Command {
 		LongHelp: "Read one asset placement with the public GET endpoint. IDs are authoritative: Apple's endpoint has no localization parent, so this command does not check that the placement belongs to this command group's localization type. JSON preserves Apple's full envelope and included resources.\n\nExamples:\n  asc " + prefix + " placements view --id PLACEMENT_ID\n  asc " + prefix + " placements view --id PLACEMENT_ID --include image,video\n  asc " + prefix + " placements view --id PLACEMENT_ID --fields state,stateDetails --output table",
 		Exec: func(ctx context.Context, args []string) error {
 			if err := ValidateBoundOutputFlags(fs); err != nil {
-				return d.UsageErrorf(prefix+" placements view: %v", err)
+				return d.UsageErr(fmt.Errorf("%s placements view: %w", prefix, err))
 			}
 			placementID := strings.TrimSpace(*id)
 			if placementID == "" {
-				return d.UsageError(prefix + " placements view: --id is required")
+				return d.MissingUsageError(prefix + " placements view: --id is required")
 			}
 			if !creativePlacementID.MatchString(placementID) {
-				return d.UsageError(prefix + " placements view: --id must be a resource ID")
+				return d.InvalidUsageError(prefix + " placements view: --id must be a resource ID")
 			}
 			includes, err := validatedPlacementCSV(*include, creativePlacementViewIncludes)
 			if err != nil {
-				return d.UsageErrorf(prefix+" placements view: --include %v", err)
+				return d.UsageErr(fmt.Errorf("%s placements view: --include %w", prefix, err))
 			}
 			selectedFields, err := validatedPlacementCSV(*fields, creativePlacementViewFields)
 			if err != nil {
-				return d.UsageErrorf(prefix+" placements view: --fields %v", err)
+				return d.UsageErr(fmt.Errorf("%s placements view: --fields %w", prefix, err))
 			}
 			target := "/v1/appAssetLibraryPlacements/" + url.PathEscape(placementID)
 			q := url.Values{}

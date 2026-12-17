@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 type scopedContinuationClient interface {
@@ -52,7 +53,7 @@ func BindCollectionNextURL(ctx context.Context, client scopedContinuationClient,
 			continue
 		}
 		if len(expected) != 1 || len(actual) != 1 || actual[0] != expected[0] {
-			return "", fmt.Errorf("collection pagination URL changed a required scope filter")
+			return "", fmt.Errorf("collection pagination URL changed a %w scope filter", inputerror.ErrRequired)
 		}
 	}
 	return parsed.RequestURI(), nil

@@ -14,6 +14,7 @@ import (
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	storekitapi "github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
 )
 
@@ -53,7 +54,7 @@ Examples:
 			var report json.RawMessage
 			if err := flags.validate(d, func() (err error) {
 				if report, err = readExternalPurchaseReport(d, *file); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				return nil
 			}, requiredFlag{"--file", *file}); err != nil {
@@ -113,7 +114,7 @@ func readExternalPurchaseReport(d *shared.Deps, path string) (json.RawMessage, e
 		return nil, fmt.Errorf("--file: requestIdentifier must be a UUID")
 	}
 	if strings.TrimSpace(report.ExternalPurchaseID) == "" {
-		return nil, fmt.Errorf("--file: externalPurchaseId is required")
+		return nil, fmt.Errorf("--file: externalPurchaseId is %w", inputerror.ErrRequired)
 	}
 	if !slices.Contains(externalPurchaseReportStatuses, report.Status) {
 		return nil, fmt.Errorf("--file: status must be one of: %s", strings.Join(externalPurchaseReportStatuses, ", "))

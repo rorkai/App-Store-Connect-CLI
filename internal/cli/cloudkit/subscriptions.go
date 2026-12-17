@@ -95,13 +95,13 @@ func explainSubscriptionsError(err error, backend string, scope cloudkitcore.Sco
 			parameter, hint = "--type", "Check that the record type exists in this environment's schema; record type names are case-sensitive."
 		}
 	}
-	jsonHint := hint
+	jsonHint := shared.JSONHint(hint)
 	if hint == "" {
 		hint = fmt.Sprintf("List subscription IDs with `asc cloudkit subscriptions list --container %s --environment %s --database %s`.", scope.Container, scope.Environment, scope.Database)
 		jsonHint = "List subscription IDs with `asc cloudkit subscriptions list --container ID --environment ENV --database DB`."
 	}
 	err = shared.WithDiagnostic(err, shared.DiagnosticResourceNotFound, parameter)
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, jsonHint)
+	return shared.WithRecoveryHints(err, hint, jsonHint)
 }
 
 func subscriptionRows(body json.RawMessage) ([][]string, error) {
@@ -124,7 +124,7 @@ func subscriptionIDFlag(d *shared.Deps, value string) (string, error) {
 		return "", d.RequiredFlag("--id")
 	}
 	if _, err := cloudkitcore.PathSegment("id", id); err != nil {
-		return "", d.UsageError(err.Error())
+		return "", d.UsageErr(err)
 	}
 	return id, nil
 }
@@ -154,7 +154,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			scope, client, err := flags.client(d)
 			if err != nil {
@@ -200,7 +200,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			subscriptionID, err := subscriptionIDFlag(d, *id)
 			if err != nil {
@@ -274,10 +274,10 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if db := strings.TrimSpace(*flags.scope.database); db == cloudkitcore.DatabasePrivate || db == cloudkitcore.DatabaseShared {
-				return d.UsageErrorf("--database %s: asc's supported credentials can't create subscriptions in the private or shared database; an app on a device signed in to the Apple Account creates them", db)
+				return d.InvalidUsageErrorf("--database %s: asc's supported credentials can't create subscriptions in the private or shared database; an app on a device signed in to the Apple Account creates them", db)
 			}
 			if strings.EqualFold(strings.TrimSpace(*flags.serverKey.auth), "user") {
 				return d.UsageError("--auth user: the CloudKit user token cannot create subscriptions; use a server-to-server key")
@@ -301,12 +301,12 @@ Examples:
 				return d.RequiredFlag("--fires-on")
 			}
 			if subscription.FiresOn, err = cloudkitcore.ParseFiresOn(*firesOn); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			for _, raw := range filters {
 				filter, err := cloudkitcore.ParseFilter(raw)
 				if err != nil {
-					return d.UsageError("--filter: " + err.Error())
+					return d.UsageErr(fmt.Errorf("--filter: %w", err))
 				}
 				subscription.Filters = append(subscription.Filters, filter)
 			}
@@ -327,7 +327,7 @@ Examples:
 			}
 			web, ok := backend.(*cloudkitcore.WebServicesClient)
 			if !ok {
-				return d.UsageErrorf("creating a subscription needs a server-to-server key, which the CloudKit user token cannot replace: pass --key-id and --private-key, or set %s and %s, with a key from CloudKit Console > Settings > Tokens & Keys", keyIDEnvVar, privateKeyPathEnvVar)
+				return d.MissingUsageErrorf("creating a subscription needs a server-to-server key, which the CloudKit user token cannot replace: pass --key-id and --private-key, or set %s and %s, with a key from CloudKit Console > Settings > Tokens & Keys", keyIDEnvVar, privateKeyPathEnvVar)
 			}
 			noteBackend(d, web)
 			if idSet {
@@ -407,7 +407,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			subscriptionID, err := subscriptionIDFlag(d, *id)
 			if err != nil {

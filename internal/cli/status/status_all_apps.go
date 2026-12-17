@@ -59,7 +59,7 @@ func runAllApps(ctx context.Context, d *shared.Deps, fs *flag.FlagSet, allApps b
 		}
 	})
 	if conflict != "" {
-		return d.UsageError(fmt.Sprintf("--all-apps cannot be combined with --%s", conflict))
+		return d.InvalidUsageError(fmt.Sprintf("--all-apps cannot be combined with --%s", conflict))
 	}
 
 	normalizedPlatform := ""
@@ -67,7 +67,7 @@ func runAllApps(ctx context.Context, d *shared.Deps, fs *flag.FlagSet, allApps b
 		var err error
 		normalizedPlatform, err = shared.NormalizeAppStoreVersionPlatform(platform)
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 	}
 	var since time.Time
@@ -76,7 +76,7 @@ func runAllApps(ctx context.Context, d *shared.Deps, fs *flag.FlagSet, allApps b
 		if !ok {
 			date, err := time.Parse(time.DateOnly, trimmed)
 			if err != nil {
-				return d.UsageError("--reviews-since must be an RFC3339 timestamp or YYYY-MM-DD date")
+				return d.InvalidUsageError("--reviews-since must be an RFC3339 timestamp or YYYY-MM-DD date")
 			}
 			parsed = date
 		}

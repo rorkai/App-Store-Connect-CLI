@@ -22,6 +22,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 type endpointFlagValues struct {
@@ -417,15 +418,15 @@ func confirmFlagUsage(spec appleads.EndpointSpec) string {
 func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.EndpointSpec, flags endpointFlagValues) error {
 	outputFormat, err := validateAdsRawOutput(flags.output)
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	pathParams, err := collectPathParams(spec, flags)
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	query, err := collectQuery(spec, flags)
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	if spec.RequiresConfirm && flags.confirm != nil {
 		if err := d.RequireConfirm(*flags.confirm); err != nil {
@@ -433,7 +434,7 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 		}
 	}
 	if spec.RiskConfirm && spec.RiskConfirmBodyField == "" && flags.confirm != nil && !*flags.confirm {
-		return d.UsageError("--confirm is required to acknowledge " + riskConfirmationImpact)
+		return missingConfirm(d.MissingUsageError("--confirm is required to acknowledge " + riskConfirmationImpact))
 	}
 	body, err := readBody(d, spec, flags)
 	if err != nil {
@@ -444,8 +445,8 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 		if !ok {
 			diagnostic = shared.Diagnostic{Code: shared.DiagnosticInvalidInput, Parameter: "--file"}
 		}
-		usageErr := shared.WithDiagnostic(d.UsageError(err.Error()), diagnostic.Code, diagnostic.Parameter)
-		return shared.WithJSONRecoveryHint(usageErr, shared.JSONRecoveryHint(err))
+		usageErr := shared.WithDiagnostic(d.UsageErr(err), diagnostic.Code, diagnostic.Parameter)
+		return shared.WithJSONRecoveryHint(usageErr, shared.CarriedJSONHint(err))
 	}
 
 	client, adAccountID, err := resolvePlatformClientAndAdAccountID(ctx, d, flags.common, spec.Context)
@@ -459,11 +460,7 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 	}
 
 	paginate := flags.paginate != nil && *flags.paginate
-	timeout := d.Timeout
-	if paginate {
-		timeout = d.ReadSequenceTimeout
-	}
-	requestCtx, cancel := timeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	var result appleads.RawResponse
@@ -589,7 +586,7 @@ func collectPathParams(spec appleads.EndpointSpec, flags endpointFlagValues) (ma
 		ptr := flags.pathStrings[param.Name]
 		value := value(ptr)
 		if param.Required && value == "" {
-			return nil, fmt.Errorf("--%s is required", param.Flag)
+			return nil, fmt.Errorf("--%s is %w", param.Flag, inputerror.ErrRequired)
 		}
 		if value != "" && param.Type == appleads.ParamInt {
 			if parsed, err := strconv.ParseInt(value, 10, 64); err != nil {
@@ -612,7 +609,7 @@ func collectQuery(spec appleads.EndpointSpec, flags endpointFlagValues) (url.Val
 			provided := shared.FlagProvided(flags.flagSet, param.Flag)
 			if raw == 0 {
 				if param.Required {
-					return nil, fmt.Errorf("--%s is required", param.Flag)
+					return nil, fmt.Errorf("--%s is %w", param.Flag, inputerror.ErrRequired)
 				}
 				if provided && (param.Name == "limit" || param.Name == "pageSize") {
 					maxLimit := appleads.MaxPageLimit(spec)
@@ -657,7 +654,7 @@ func collectQuery(spec appleads.EndpointSpec, flags endpointFlagValues) (url.Val
 				}
 				if len(rawValues) == 0 {
 					if param.Required {
-						return nil, fmt.Errorf("--%s is required", param.Flag)
+						return nil, fmt.Errorf("--%s is %w", param.Flag, inputerror.ErrRequired)
 					}
 					continue
 				}
@@ -683,7 +680,7 @@ func collectQuery(spec appleads.EndpointSpec, flags endpointFlagValues) (url.Val
 			}
 			if raw == "" {
 				if param.Required {
-					return nil, fmt.Errorf("--%s is required", param.Flag)
+					return nil, fmt.Errorf("--%s is %w", param.Flag, inputerror.ErrRequired)
 				}
 				continue
 			}
@@ -713,7 +710,7 @@ func isASCIIAlpha(value byte) bool {
 func validatePlatformAppSearch(query url.Values) error {
 	text := strings.TrimSpace(query.Get("query"))
 	if text == "" && strings.TrimSpace(query.Get("cpids")) == "" && query.Get("returnOwnedApps") != "true" {
-		return fmt.Errorf("at least one of --query, --cpids, or --return-owned-apps is required")
+		return fmt.Errorf("at least one of --query, --cpids, or --return-owned-apps is %w", inputerror.ErrRequired)
 	}
 	if text == "" {
 		return nil
@@ -797,11 +794,11 @@ func readAdsPayload(d *shared.Deps, path string, kind shared.JSONPayloadKind) (j
 	if !ok {
 		return nil, err
 	}
-	hint := "Check the --file path and read permissions."
+	var hint shared.JSONHint = "Check the --file path and read permissions."
 	if diagnostic.Code == shared.DiagnosticFileInvalidFormat {
 		hint = "Pass valid JSON with --file or pipe it to --file -."
 		if kind != shared.JSONPayloadAny {
-			hint = fmt.Sprintf("Pass a JSON %s with --file or pipe it to --file -.", kind)
+			hint = shared.JSONHint(fmt.Sprintf("Pass a JSON %s with --file or pipe it to --file -.", kind))
 		}
 	}
 	return nil, shared.WithJSONRecoveryHint(err, hint)
@@ -815,14 +812,11 @@ func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, conf
 	if len(body) == 0 {
 		return nil
 	}
-	if spec.RiskConfirm && !confirmed && riskConfirmationRequired(spec, body) {
-		if spec.RiskConfirmBodyField != "" {
-			if spec.Name == "platform-update-campaign" {
-				return missingConfirm(fmt.Errorf("--confirm is required unless status is %q and only non-spend fields are changed", spec.RiskConfirmBodyValue))
-			}
-			return missingConfirm(fmt.Errorf("--confirm is required unless %s is explicitly %q; otherwise acknowledge %s", spec.RiskConfirmBodyField, spec.RiskConfirmBodyValue, riskConfirmationImpact))
+	if spec.RiskConfirm && spec.RiskConfirmBodyField != "" && !confirmed && riskConfirmationRequired(spec, body) {
+		if spec.Name == "platform-update-campaign" {
+			return missingConfirm(fmt.Errorf("--confirm is %w unless status is %q and only non-spend fields are changed", inputerror.ErrRequired, spec.RiskConfirmBodyValue))
 		}
-		return missingConfirm(fmt.Errorf("--confirm is required to acknowledge %s", riskConfirmationImpact))
+		return missingConfirm(fmt.Errorf("--confirm is %w unless %s is explicitly %q; otherwise acknowledge %s", inputerror.ErrRequired, spec.RiskConfirmBodyField, spec.RiskConfirmBodyValue, riskConfirmationImpact))
 	}
 	if spec.Method == http.MethodPost && strings.HasPrefix(spec.Path, "v1/") && strings.HasSuffix(spec.Path, "/query") {
 		if err := validatePlatformQueryMigration(spec, body); err != nil {
@@ -832,16 +826,16 @@ func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, conf
 	switch spec.Name {
 	case "platform-query-keywords", "platform-query-negative-keywords":
 		if err := validateKeywordQuerySelector(spec.Name, body); err != nil {
-			return shared.WithJSONRecoveryHint(err, spec.BodyHint)
+			return shared.WithJSONRecoveryHint(err, shared.JSONHint(spec.BodyHint))
 		}
 	case "platform-query-category-suggestions", "platform-query-phrase-suggestions":
 		if err := validateSuggestionQuery(spec, body); err != nil {
-			return shared.WithJSONRecoveryHint(err, spec.BodyHint)
+			return shared.WithJSONRecoveryHint(err, shared.JSONHint(spec.BodyHint))
 		}
 	}
 	if spec.BodyType == "AppsReportingRequest" {
 		if err := validateAppsReportingRequest(spec.Name, body); err != nil {
-			return shared.WithJSONRecoveryHint(err, spec.BodyHint)
+			return shared.WithJSONRecoveryHint(err, shared.JSONHint(spec.BodyHint))
 		}
 	}
 	if spec.Name != "platform-create-ad-account" && spec.Name != "platform-update-ad-account" {
@@ -858,7 +852,7 @@ func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, conf
 		}
 		features, ok := payload["productFeatures"]
 		if !ok {
-			return fmt.Errorf("productFeatures is required")
+			return fmt.Errorf("productFeatures is %w", inputerror.ErrRequired)
 		}
 		if err := validateProductFeatures(features); err != nil {
 			return err
@@ -877,7 +871,7 @@ func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, conf
 	}
 	if delegations, present := payload["delegations"]; present {
 		if spec.ConfirmBodyField == "delegations" && !confirmed {
-			return fmt.Errorf("--confirm is required when replacing delegations")
+			return missingConfirm(fmt.Errorf("--confirm is %w when replacing delegations", inputerror.ErrRequired))
 		}
 		if err := validateDelegations(delegations); err != nil {
 			return err
@@ -1009,7 +1003,7 @@ func validatePlatformQueryMigration(spec appleads.EndpointSpec, body json.RawMes
 	}
 	if len(migrations) > 0 {
 		hint := strings.Join(migrations, "; ")
-		return shared.WithJSONRecoveryHint(fmt.Errorf("platform API v1 query payload uses legacy v5 fields: %s", hint), "Update the JSON in --file: "+hint)
+		return shared.WithJSONRecoveryHint(fmt.Errorf("platform API v1 query payload uses legacy v5 fields: %s", hint), "Update the JSON in --file: "+shared.JSONHint(hint))
 	}
 	return nil
 }
@@ -1491,7 +1485,7 @@ func nestedRiskConfirmationPayload(payload map[string]json.RawMessage, fieldPath
 func requireNonEmptyJSONString(payload map[string]json.RawMessage, field string) error {
 	raw, ok := payload[field]
 	if !ok {
-		return fmt.Errorf("%s is required", field)
+		return fmt.Errorf("%s is %w", field, inputerror.ErrRequired)
 	}
 	var value string
 	if err := json.Unmarshal(raw, &value); err != nil || strings.TrimSpace(value) == "" {
@@ -1524,7 +1518,7 @@ func validateDelegations(raw json.RawMessage) error {
 		}
 		rawType, ok := delegation["resourceType"]
 		if !ok {
-			return fmt.Errorf("delegations[%d].resourceType is required", index)
+			return fmt.Errorf("delegations[%d].resourceType is %w", index, inputerror.ErrRequired)
 		}
 		var resourceType string
 		if err := json.Unmarshal(rawType, &resourceType); err != nil || (resourceType != "CONTENT_PROVIDER" && resourceType != "BUSINESS_BRAND") {

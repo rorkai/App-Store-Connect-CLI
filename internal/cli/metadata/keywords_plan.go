@@ -156,7 +156,7 @@ func runMetadataKeywordsPlanLikeCommand(
 
 func validateMetadataKeywordsRemoteInputs(d *shared.Deps, appID string, version string, dir string, platform string) (string, string, string, error) {
 	if strings.TrimSpace(d.ResolveAppSelector(appID).Value) == "" {
-		return "", "", "", d.UsageError("--app is required (or set ASC_APP_ID)")
+		return "", "", "", d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 	}
 
 	dirValue, versionValue, err := validateMetadataKeywordDirVersion(d, dir, version)
@@ -168,7 +168,7 @@ func validateMetadataKeywordsRemoteInputs(d *shared.Deps, appID string, version 
 	if platformValue != "" {
 		normalizedPlatform, platformErr := shared.NormalizeAppStoreVersionPlatform(platformValue)
 		if platformErr != nil {
-			return "", "", "", d.UsageError(platformErr.Error())
+			return "", "", "", d.UsageErr(platformErr)
 		}
 		platformValue = normalizedPlatform
 	}
@@ -201,7 +201,7 @@ func executeMetadataKeywordsPlan(ctx context.Context, d *shared.Deps, opts metad
 		return MetadataKeywordsPlanResult{}, fmt.Errorf("auth: %w", err)
 	}
 
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, d.ResolveAppSelector(opts.AppID))
@@ -236,7 +236,7 @@ func executeMetadataKeywordsPlan(ctx context.Context, d *shared.Deps, opts metad
 	sortPlanItems(updates)
 	submitOpts := shared.SubmitReadinessOptions{}
 	if versionCreateWarningsNeedUpdateContext(localPatches, remoteVersion) {
-		readinessCtx, readinessCancel := d.ReadSequenceTimeout(ctx)
+		readinessCtx, readinessCancel := d.Timeout(ctx)
 		submitOpts = shared.ResolveSubmitReadinessOptionsForVersionBestEffort(readinessCtx, client, versionIDValue, resolvedAppID, platformValue)
 		readinessCancel()
 	}
@@ -285,13 +285,13 @@ func executeMetadataKeywordsPlan(ctx context.Context, d *shared.Deps, opts metad
 func loadMetadataKeywordLocalState(d *shared.Deps, dir, version string) (map[string]keywordLocalState, error) {
 	resolvedVersion, err := validatePathSegment("version", version)
 	if err != nil {
-		return nil, d.UsageError(err.Error())
+		return nil, d.UsageErr(err)
 	}
 	versionPath := filepath.Join(strings.TrimSpace(dir), versionDirName, resolvedVersion)
 	entries, err := os.ReadDir(versionPath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, d.UsageErrorf("no version localization files found in %s", versionPath)
+			return nil, d.MissingUsageErrorf("no version localization files found in %s", versionPath)
 		}
 		return nil, fmt.Errorf("failed to read %s: %w", versionPath, err)
 	}
@@ -308,10 +308,10 @@ func loadMetadataKeywordLocalState(d *shared.Deps, dir, version string) (map[str
 		}
 		locale, localeErr := validateMetadataKeywordLocale(rawLocale)
 		if localeErr != nil {
-			return nil, d.UsageErrorf("invalid metadata keywords file %q: %v", entry.Name(), localeErr)
+			return nil, d.InvalidUsageErrorf("invalid metadata keywords file %q: %v", entry.Name(), localeErr)
 		}
 		if err := recordCanonicalLocaleFile(seenLocales, locale, entry.Name()); err != nil {
-			return nil, d.UsageError(err.Error())
+			return nil, d.UsageErr(err)
 		}
 
 		path := filepath.Join(versionPath, entry.Name())
@@ -325,7 +325,7 @@ func loadMetadataKeywordLocalState(d *shared.Deps, dir, version string) (map[str
 		states[locale] = buildMetadataKeywordLocalState(locale, path, localization)
 	}
 	if len(states) == 0 {
-		return nil, d.UsageErrorf("no keyword metadata files with a non-empty keywords field were found in %s", versionPath)
+		return nil, d.MissingUsageErrorf("no keyword metadata files with a non-empty keywords field were found in %s", versionPath)
 	}
 	return states, nil
 }

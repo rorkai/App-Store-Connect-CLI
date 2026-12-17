@@ -57,7 +57,7 @@ Examples:
 			}
 			eventTypes, err := normalizeWebhookEvents(events.String())
 			if err != nil {
-				return fmt.Errorf("webhooks ensure: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("webhooks ensure: %w", d.UsageErr(err))
 			}
 			var secret string
 			secretEnvSet, nameSet := false, false
@@ -66,7 +66,7 @@ Examples:
 				nameSet = nameSet || f.Name == "name"
 			})
 			if nameSet && strings.TrimSpace(*name) == "" {
-				return d.UsageError("--name cannot be blank")
+				return d.InvalidUsageError("--name cannot be blank")
 			}
 			if envName := strings.TrimSpace(*secretEnv); secretEnvSet {
 				if envName == "" {
@@ -74,7 +74,7 @@ Examples:
 				}
 				secret = d.Getenv(envName)
 				if secret == "" {
-					return d.UsageErrorf("--secret-env %s: environment variable is not set or empty", envName)
+					return d.MissingUsageErrorf("--secret-env %s: environment variable is not set or empty", envName)
 				}
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
@@ -85,7 +85,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("webhooks ensure: %w", err)
 			}
-			readCtx, cancelRead := d.ReadSequenceTimeout(ctx)
+			readCtx, cancelRead := d.Timeout(ctx)
 			defer cancelRead()
 
 			firstPage, err := client.GetAppWebhooks(readCtx, resolvedAppID, asc.Limit[asc.WebhooksOption](webhooksMaxLimit))
@@ -119,7 +119,7 @@ Examples:
 			result := &asc.WebhookEnsureResult{AppID: resolvedAppID, URL: trimmedURL, Enabled: true, EventTypes: eventTypes}
 			if len(matches) == 0 {
 				if secret == "" {
-					return d.UsageErrorf("--secret-env is required to create a webhook for %s", trimmedURL)
+					return d.MissingUsageErrorf("--secret-env is required to create a webhook for %s", trimmedURL)
 				}
 				webhookName := strings.TrimSpace(*name)
 				if webhookName == "" {

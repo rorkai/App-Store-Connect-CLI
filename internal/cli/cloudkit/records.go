@@ -119,17 +119,17 @@ func (f scopeFlags) scope(d *shared.Deps) (cloudkitcore.Scope, error) {
 		return cloudkitcore.Scope{}, d.RequiredFlag("--container")
 	}
 	if _, err := cloudkitcore.PathSegment("container", *f.container); err != nil {
-		return cloudkitcore.Scope{}, d.UsageError(err.Error())
+		return cloudkitcore.Scope{}, d.UsageErr(err)
 	}
 	if strings.TrimSpace(*f.environment) == "" {
 		return cloudkitcore.Scope{}, d.RequiredFlag("--environment")
 	}
 	if _, err := cloudkitcore.ParseEnvironment(*f.environment); err != nil {
-		return cloudkitcore.Scope{}, d.UsageError(err.Error())
+		return cloudkitcore.Scope{}, d.UsageErr(err)
 	}
 	database, err := cloudkitcore.ParseDatabase(*f.database)
 	if err != nil || !slices.Contains(f.databases, database) {
-		return cloudkitcore.Scope{}, d.UsageErrorf("--database must be %s for this command", strings.Join(f.databases, " or "))
+		return cloudkitcore.Scope{}, d.InvalidUsageErrorf("--database must be %s for this command", strings.Join(f.databases, " or "))
 	}
 	scope := cloudkitcore.Scope{
 		Container:   strings.TrimSpace(*f.container),
@@ -141,7 +141,7 @@ func (f scopeFlags) scope(d *shared.Deps) (cloudkitcore.Scope, error) {
 			return cloudkitcore.Scope{}, d.RequiredFlag("--zone")
 		}
 		if _, err := cloudkitcore.PathSegment("zone", *f.zone); err != nil {
-			return cloudkitcore.Scope{}, d.UsageError(err.Error())
+			return cloudkitcore.Scope{}, d.UsageErr(err)
 		}
 		scope.Zone = strings.TrimSpace(*f.zone)
 	}
@@ -155,7 +155,7 @@ func (f scopeFlags) scope(d *shared.Deps) (cloudkitcore.Scope, error) {
 		}
 		if owner != "" {
 			if _, err := cloudkitcore.PathSegment("zone-owner", owner); err != nil {
-				return cloudkitcore.Scope{}, d.UsageError(err.Error())
+				return cloudkitcore.Scope{}, d.UsageErr(err)
 			}
 		}
 		scope.ZoneOwner = owner
@@ -189,7 +189,7 @@ func (f serverKeyFlags) backend(d *shared.Deps, scope cloudkitcore.Scope) (cloud
 	auth := strings.ToLower(strings.TrimSpace(*f.auth))
 	switch {
 	case auth != "" && auth != "server" && auth != "user":
-		return nil, d.UsageErrorf("--auth must be server or user, got %q", *f.auth)
+		return nil, d.InvalidUsageErrorf("--auth must be server or user, got %q", *f.auth)
 	case auth == "server" && scope.Database != cloudkitcore.DatabasePublic:
 		return nil, d.UsageError("--auth server reaches only the public database; the private and shared databases need --auth user")
 	case auth == "user" && (flagKeyID != "" || flagKeyPath != ""):
@@ -213,20 +213,20 @@ func (f serverKeyFlags) backend(d *shared.Deps, scope cloudkitcore.Scope) (cloud
 			}
 			return cloudkitcore.NewWebServicesClient(keyID, key, cloudkitcore.WithTransport(d.HTTPTransport())), nil
 		case flagKeyID != "":
-			return nil, d.UsageErrorf("--key-id needs --private-key or %s", privateKeyPathEnvVar)
+			return nil, d.MissingUsageErrorf("--key-id needs --private-key or %s", privateKeyPathEnvVar)
 		case flagKeyPath != "":
-			return nil, d.UsageErrorf("--private-key needs --key-id or %s", keyIDEnvVar)
+			return nil, d.MissingUsageErrorf("--private-key needs --key-id or %s", keyIDEnvVar)
 		case auth == "server":
-			return nil, d.UsageErrorf("--auth server needs --key-id and --private-key, or %s and %s", keyIDEnvVar, privateKeyPathEnvVar)
+			return nil, d.MissingUsageErrorf("--auth server needs --key-id and --private-key, or %s and %s", keyIDEnvVar, privateKeyPathEnvVar)
 		}
 	}
 	resolved, err := cloudkitcore.ResolveToken(cloudkitcore.UserToken)
 	if err != nil {
-		hint := cloudkitcore.UserToken.LoginHint()
+		hint := shared.JSONHint(cloudkitcore.UserToken.LoginHint())
 		if scope.Database == cloudkitcore.DatabasePublic {
-			hint = fmt.Sprintf("Pass --key-id and --private-key (or set %s and %s) with a server-to-server key, or set %s, or save a user token with `asc cloudkit auth login --type user --token-stdin`.", keyIDEnvVar, privateKeyPathEnvVar, cloudkitcore.UserToken.EnvVar())
+			hint = shared.JSONHint(fmt.Sprintf("Pass --key-id and --private-key (or set %s and %s) with a server-to-server key, or set %s, or save a user token with `asc cloudkit auth login --type user --token-stdin`.", keyIDEnvVar, privateKeyPathEnvVar, cloudkitcore.UserToken.EnvVar()))
 		}
-		return nil, shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+		return nil, shared.WithRecoveryHints(err, string(hint), hint)
 	}
 	return cloudkitcore.NewDatabaseClient(resolved.Token, d.HTTPTransport(), d.After), nil
 }
@@ -235,8 +235,8 @@ func (f serverKeyFlags) backend(d *shared.Deps, scope cloudkitcore.Scope) (cloud
 func userTokenClient(d *shared.Deps) (*cloudkitcore.DatabaseClient, error) {
 	resolved, err := cloudkitcore.ResolveToken(cloudkitcore.UserToken)
 	if err != nil {
-		hint := cloudkitcore.UserToken.LoginHint()
-		return nil, shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+		hint := shared.JSONHint(cloudkitcore.UserToken.LoginHint())
+		return nil, shared.WithRecoveryHints(err, string(hint), hint)
 	}
 	return cloudkitcore.NewDatabaseClient(resolved.Token, d.HTTPTransport(), d.After), nil
 }
@@ -247,7 +247,8 @@ func explainRecordsError(err error, backend string) error {
 	if err == nil {
 		return nil
 	}
-	hint, jsonHint := "", ""
+	var hint string
+	var jsonHint shared.JSONHint
 	switch {
 	case errors.Is(err, readonly.ErrRefused):
 		return err
@@ -273,10 +274,10 @@ func explainRecordsError(err error, backend string) error {
 		}
 		const markHint = "Mark %s %s in the record type's development schema (asc cloudkit schema export, edit, asc cloudkit schema import), then deploy it to production with asc cloudkit schema deploy."
 		hint = fmt.Sprintf(markHint, field, index)
-		jsonHint = fmt.Sprintf(markHint, "the field named in the error", index)
+		jsonHint = shared.JSONHint(fmt.Sprintf(markHint, "the field named in the error", index))
 		if field == "recordName" || field == "___recordID" {
 			hint = fmt.Sprintf("Mark recordName (___recordID) %s in the record type's development schema: CloudKit needs it to query a record type without a filter on another queryable field.", index)
-			jsonHint = hint
+			jsonHint = shared.JSONHint(hint)
 		}
 	case httpStatus(err) == http.StatusInternalServerError:
 		hint = userTokenServerErrorHint
@@ -287,9 +288,9 @@ func explainRecordsError(err error, backend string) error {
 		return err
 	}
 	if jsonHint == "" {
-		jsonHint = hint
+		jsonHint = shared.JSONHint(hint)
 	}
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, jsonHint)
+	return shared.WithRecoveryHints(err, hint, jsonHint)
 }
 
 func httpStatus(err error) int {
@@ -333,7 +334,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			scope, err := scopeFlags.scope(d)
 			if err != nil {
@@ -343,7 +344,7 @@ Examples:
 				return d.UsageError("--zone must name a custom zone: Apple keeps no change history for _defaultZone")
 			}
 			if shared.FlagProvided(fs, "limit") && (*limit < 1 || *limit > cloudkitcore.MaxBatchSize) {
-				return d.UsageErrorf("--limit must be between 1 and %d", cloudkitcore.MaxBatchSize)
+				return d.InvalidUsageErrorf("--limit must be between 1 and %d", cloudkitcore.MaxBatchSize)
 			}
 			client, err := userTokenClient(d)
 			if err != nil {
@@ -399,14 +400,14 @@ func parseQueryFlags(d *shared.Deps, recordType string, filters, sorts []string)
 	for _, raw := range filters {
 		filter, err := cloudkitcore.ParseFilter(raw)
 		if err != nil {
-			return req, d.UsageError("--filter: " + err.Error())
+			return req, d.UsageErr(fmt.Errorf("--filter: %w", err))
 		}
 		req.Filters = append(req.Filters, filter)
 	}
 	for _, raw := range sorts {
 		sort, err := cloudkitcore.ParseSort(raw)
 		if err != nil {
-			return req, d.UsageError("--sort: " + err.Error())
+			return req, d.UsageErr(fmt.Errorf("--sort: %w", err))
 		}
 		req.Sorts = append(req.Sorts, sort)
 	}
@@ -468,7 +469,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			scope, err := scopeFlags.scope(d)
 			if err != nil {
@@ -478,7 +479,7 @@ Examples:
 				return d.RequiredFlag("--type")
 			}
 			if *limit < 1 || *limit > cloudkitcore.MaxBatchSize {
-				return d.UsageErrorf("--limit must be between 1 and %d", cloudkitcore.MaxBatchSize)
+				return d.InvalidUsageErrorf("--limit must be between 1 and %d", cloudkitcore.MaxBatchSize)
 			}
 			req, err := parseQueryFlags(d, *recordType, filters, sorts)
 			if err != nil {
@@ -553,7 +554,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			scope, err := scopeFlags.scope(d)
 			if err != nil {
@@ -627,7 +628,7 @@ func recordNameFlags(d *shared.Deps, names []string) ([]string, error) {
 	for _, name := range names {
 		name = strings.TrimSpace(name)
 		if _, err := cloudkitcore.PathSegment("name", name); err != nil {
-			return nil, d.UsageError(err.Error())
+			return nil, d.UsageErr(err)
 		}
 		if !seen[name] {
 			seen[name] = true
@@ -635,7 +636,7 @@ func recordNameFlags(d *shared.Deps, names []string) ([]string, error) {
 		}
 	}
 	if len(out) > cloudkitcore.MaxBatchSize {
-		return nil, d.UsageErrorf("--name accepts at most %d records", cloudkitcore.MaxBatchSize)
+		return nil, d.InvalidUsageErrorf("--name accepts at most %d records", cloudkitcore.MaxBatchSize)
 	}
 	return out, nil
 }
@@ -725,7 +726,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			scope, err := scopeFlags.scope(d)
 			if err != nil {
@@ -736,7 +737,7 @@ Examples:
 				return d.RequiredFlag("--file")
 			}
 			if *batchSize < 1 || *batchSize > cloudkitcore.MaxBatchSize {
-				return d.UsageErrorf("--batch-size must be between 1 and %d", cloudkitcore.MaxBatchSize)
+				return d.InvalidUsageErrorf("--batch-size must be between 1 and %d", cloudkitcore.MaxBatchSize)
 			}
 			plan, err := planOnly(ctx, *dryRun, *confirm, isProduction(scope), "records upsert")
 			if err != nil {
@@ -751,7 +752,7 @@ Examples:
 				return d.InvalidInputErrorf("cloudkit records upsert: %v", err)
 			}
 			if err := applyAssetFiles(records, cleanFile, assetFlags); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := checkAssetFiles(records, scope.Database); err != nil {
 				return d.InvalidInputErrorf("cloudkit records upsert: %v", err)
@@ -842,7 +843,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			scope, err := scopeFlags.scope(d)
 			if err != nil {
@@ -855,9 +856,9 @@ Examples:
 			cleanType := strings.TrimSpace(*recordType)
 			switch {
 			case len(recordNames) > 0 && cleanType != "":
-				return d.UsageError("--name and --type are mutually exclusive")
+				return d.InvalidUsageError("--name and --type are mutually exclusive")
 			case len(recordNames) == 0 && cleanType == "":
-				return d.UsageError("--name or --type is required")
+				return d.MissingUsageError("--name or --type is required")
 			case len(filters) > 0 && cleanType == "":
 				return d.UsageError("--filter needs --type")
 			}

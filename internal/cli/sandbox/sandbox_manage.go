@@ -38,7 +38,7 @@ Examples:
 			}
 			if strings.TrimSpace(*email) != "" {
 				if err := validateSandboxEmail(*email); err != nil {
-					return d.UsageErrorf("sandbox view: %v", err)
+					return d.UsageErr(fmt.Errorf("sandbox view: %w", err))
 				}
 			}
 
@@ -96,17 +96,17 @@ Examples:
 			}
 			if strings.TrimSpace(*email) != "" {
 				if err := validateSandboxEmail(*email); err != nil {
-					return d.UsageErrorf("sandbox update: %v", err)
+					return d.UsageErr(fmt.Errorf("sandbox update: %w", err))
 				}
 			}
 
 			normalizedTerritory, err := normalizeSandboxTerritoryFilter(*territory)
 			if err != nil {
-				return d.UsageErrorf("sandbox update: %v", err)
+				return d.UsageErr(fmt.Errorf("sandbox update: %w", err))
 			}
 			normalizedRate, err := normalizeSandboxRenewalRate(*subscriptionRenewalRate)
 			if err != nil {
-				return d.UsageErrorf("sandbox update: %v", err)
+				return d.UsageErr(fmt.Errorf("sandbox update: %w", err))
 			}
 
 			if !interruptPurchases.IsSet() && normalizedTerritory == "" && normalizedRate == "" {
@@ -187,7 +187,7 @@ Examples:
 			}
 			if strings.TrimSpace(*email) != "" {
 				if err := validateSandboxEmail(*email); err != nil {
-					return d.UsageErrorf("sandbox clear-history: %v", err)
+					return d.UsageErr(fmt.Errorf("sandbox clear-history: %w", err))
 				}
 			}
 

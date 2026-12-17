@@ -26,7 +26,6 @@ Examples:
 		ParentFlag:           "offer-code-id",
 		ParentUsage:          "Offer code ID",
 		ParentType:           "inAppPurchaseOfferCodes",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {

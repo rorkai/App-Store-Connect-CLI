@@ -92,7 +92,7 @@ func TestReviewItemNotReviewableHintsMatchesAlreadyInAnotherSubmission(t *testin
 	if !strings.Contains(hint, "active-sub-99") {
 		t.Fatalf("hint = %q, want active-sub-99", hint)
 	}
-	if !strings.Contains(recovery, "already on another submission") {
+	if !strings.Contains(string(recovery), "already on another submission") {
 		t.Fatalf("recovery = %q, want already on another submission", recovery)
 	}
 }

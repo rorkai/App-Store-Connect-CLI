@@ -160,7 +160,7 @@ Subscriptions:
 			trimmedVersion := strings.TrimSpace(*version)
 			trimmedVersionID := strings.TrimSpace(*versionID)
 			if trimmedVersion != "" && trimmedVersionID != "" {
-				return shared.WithDiagnostic(d.UsageError("--version and --version-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--version-id")
+				return shared.WithDiagnostic(d.InvalidUsageError("--version and --version-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--version-id")
 			}
 			trimmedAppleID := strings.TrimSpace(*appleID)
 			if trimmedAppleID != "" && !*deep {
@@ -168,20 +168,20 @@ Subscriptions:
 			}
 			if *deep {
 				if _, _, err := webcore.BrokerFromEnv(); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 
 			resolvedAppID := d.ResolveAppID(*appID)
 			if resolvedAppID == "" {
-				return shared.WithDiagnostic(d.UsageError("--app is required (or set ASC_APP_ID)"), shared.DiagnosticRequiredInputMissing, "--app")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			var normalizedPlatform string
 			if strings.TrimSpace(*platform) != "" {
 				value, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 				if err != nil {
-					return shared.WithDiagnostic(d.UsageErrorf("validate: %v", err), shared.DiagnosticInvalidInput, "--platform")
+					return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("validate: %w", err)), shared.DiagnosticInvalidInput, "--platform")
 				}
 				normalizedPlatform = value
 			}
@@ -225,7 +225,7 @@ func runValidate(ctx context.Context, d *shared.Deps, opts validateOptions) erro
 		if clientErr != nil {
 			err = clientErr
 		} else {
-			resolveCtx, cancel := d.ReadSequenceTimeout(ctx)
+			resolveCtx, cancel := d.Timeout(ctx)
 			resolved, resolveErr := d.ResolveAndAnnounceDefaultAppStoreVersion(resolveCtx, client, opts.AppID, opts.Platform, "--version")
 			cancel()
 			if resolveErr != nil {
@@ -283,7 +283,7 @@ func runValidate(ctx context.Context, d *shared.Deps, opts validateOptions) erro
 
 // blockingIssuesError reports that the report already printed to stdout has
 // blocking checks, and tells JSON error readers how to clear them.
-func blockingIssuesError(command string, blocking int) error {
+func blockingIssuesError(command shared.JSONHint, blocking int) error {
 	return shared.WithJSONRecoveryHint(
 		shared.WithDiagnostic(shared.NewValidationReportedError(fmt.Errorf("%s: found %d blocking issue(s)", command, blocking)), shared.DiagnosticStateNotReady, ""),
 		"Fix the blocking checks listed in the stdout report, using each check's remediation, then rerun asc "+command+" with the same flags.",

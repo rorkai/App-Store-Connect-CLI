@@ -83,7 +83,7 @@ Examples:
 				}
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.SubscriptionPromotionalOffersOption{
@@ -220,13 +220,13 @@ Examples:
 			duration, err := normalizeSubscriptionOfferDuration(*offerDuration)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			mode, err := normalizeSubscriptionOfferMode(*offerMode)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			if *numberOfPeriods <= 0 {
@@ -339,10 +339,9 @@ func newSubscriptionsPromotionalOffersDeleteCommand(d *shared.Deps) *ffcli.Comma
 
 Examples:
   asc subscriptions promotional-offers delete --id "OFFER_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Promotional offer ID",
-		IDType:             "subscriptionPromotionalOffers",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Promotional offer ID",
+		IDType:  "subscriptionPromotionalOffers",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteSubscriptionPromotionalOffer(ctx, id)
 		},
@@ -369,7 +368,6 @@ Examples:
 		ParentFlag:           "id",
 		ParentUsage:          "Promotional offer ID",
 		ParentType:           "subscriptionPromotionalOffers",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		NextConflicts:        []string{"limit", "price-point-fields"},

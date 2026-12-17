@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net/http"
 	"net/url"
 	"strings"
 
@@ -127,7 +126,7 @@ Example:
 				return d.RequiredFlag("--product-id")
 			}
 			if *value <= 0 {
-				return d.UsageError("--value must be greater than 0")
+				return d.InvalidUsageError("--value must be greater than 0")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -218,9 +217,8 @@ func withNextBuildNumberSetHint(err error) error {
 	if err == nil {
 		return nil
 	}
-	var apiErr *webcore.APIError
-	if errors.As(err, &apiErr) && apiErr.Status == http.StatusForbidden {
-		return fmt.Errorf("xcode-cloud settings next-build-number set failed: changing the next build number requires the App Store Connect Admin or App Manager role: %w", err)
+	if forbidden, ok := webForbiddenError(err, "xcode-cloud settings next-build-number set", "changing the next build number requires the App Store Connect Admin or App Manager role"); ok {
+		return forbidden
 	}
 	return withWebAuthHint(err, "xcode-cloud settings next-build-number set")
 }

@@ -94,7 +94,7 @@ Example:
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
@@ -150,13 +150,13 @@ Example:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedID := strings.TrimSpace(*serviceID)
 			if resolvedID == "" {
-				return d.UsageError("--service-id is required")
+				return d.RequiredFlagError("--service-id", "--service-id is required")
 			}
 			if err := validateDeveloperPortalFlagsWith(d, portalFlags); err != nil {
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
@@ -219,10 +219,10 @@ Example:
 			resolvedIdentifier := strings.TrimSpace(*identifier)
 			resolvedName := strings.TrimSpace(*name)
 			if resolvedIdentifier == "" {
-				return d.UsageError("--identifier is required")
+				return d.RequiredFlagError("--identifier", "--identifier is required")
 			}
 			if resolvedName == "" {
-				return d.UsageError("--name is required")
+				return d.RequiredFlagError("--name", "--name is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -231,7 +231,7 @@ Example:
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
@@ -296,10 +296,10 @@ Example:
 			resolvedID := strings.TrimSpace(*serviceID)
 			resolvedName := strings.TrimSpace(*name)
 			if resolvedID == "" {
-				return d.UsageError("--service-id is required")
+				return d.RequiredFlagError("--service-id", "--service-id is required")
 			}
 			if resolvedName == "" {
-				return d.UsageError("--name is required")
+				return d.RequiredFlagError("--name", "--name is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -308,7 +308,7 @@ Example:
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
@@ -371,7 +371,7 @@ Example:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedID := strings.TrimSpace(*serviceID)
 			if resolvedID == "" {
-				return d.UsageError("--service-id is required")
+				return d.RequiredFlagError("--service-id", "--service-id is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -380,7 +380,7 @@ Example:
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
@@ -525,7 +525,7 @@ Example:
 				ServiceID: *serviceID, Domains: strings.Split(*domain, ","), ReturnURLs: strings.Split(*returnURL, ","),
 			})
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err = d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -534,7 +534,7 @@ Example:
 				return err
 			}
 			if _, err = shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
 			defer cancel()

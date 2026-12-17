@@ -101,7 +101,7 @@ func buildSubscriptionsPricingSummaryCommand(d *shared.Deps,
 			}
 			territoryFilter, err := ascterritory.Normalize(territoryInput)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -112,7 +112,7 @@ func buildSubscriptionsPricingSummaryCommand(d *shared.Deps,
 			var subs []subWithGroup
 
 			if requestedSubID != "" {
-				resolveCtx, resolveCancel := d.ReadSequenceTimeout(ctx)
+				resolveCtx, resolveCancel := d.Timeout(ctx)
 				requestedSubID, err = resolveSubscriptionLookupID(resolveCtx, d, client, requestedAppID, requestedSubID)
 				resolveCancel()
 				if err != nil {

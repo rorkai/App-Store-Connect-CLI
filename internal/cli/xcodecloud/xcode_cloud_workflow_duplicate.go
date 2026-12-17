@@ -13,6 +13,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // ciWorkflowCreateRelationships lists the relationships POST /v1/ciWorkflows requires.
@@ -54,7 +55,7 @@ func buildCiWorkflowDuplicatePayload(source json.RawMessage, opts ciWorkflowDupl
 
 	for _, key := range []string{"containerFilePath", "actions"} {
 		if isEmptyJSON(attributes[key]) {
-			return nil, fmt.Errorf("source workflow %s is missing required attribute %q", opts.sourceWorkflowID, key)
+			return nil, fmt.Errorf("source workflow %s is missing %w attribute %q", opts.sourceWorkflowID, inputerror.ErrRequired, key)
 		}
 	}
 
@@ -125,11 +126,7 @@ func buildCiWorkflowDuplicatePayload(source json.RawMessage, opts ciWorkflowDupl
 	}
 	if len(missing) > 0 {
 		sort.Strings(missing)
-		return nil, fmt.Errorf(
-			"source workflow %s did not include the %s relationship linkage required to create a copy",
-			opts.sourceWorkflowID,
-			strings.Join(missing, ", "),
-		)
+		return nil, fmt.Errorf("source workflow %s did not include the %s relationship linkage %w to create a copy", opts.sourceWorkflowID, strings.Join(missing, ", "), inputerror.ErrRequired)
 	}
 
 	payload, err := json.Marshal(map[string]any{

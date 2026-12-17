@@ -87,7 +87,7 @@ Examples:
 				return fmt.Errorf("%s: %w", cmdPath, err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			gcDetailID := ""
@@ -158,7 +158,6 @@ Examples:
 		ParentFlag:           "leaderboard-id",
 		ParentUsage:          "Game Center leaderboard ID",
 		ParentType:           "gameCenterLeaderboards",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, leaderboardId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -178,9 +177,8 @@ func newGameCenterLeaderboardVersionsV2GetCommand(d *shared.Deps) *ffcli.Command
 
 Examples:
   asc game-center leaderboards v2 versions view --id "VERSION_ID"`,
-		IDUsage:            "Game Center leaderboard version ID",
-		IDType:             "gameCenterLeaderboardVersions",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center leaderboard version ID",
+		IDType:  "gameCenterLeaderboardVersions",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterLeaderboardVersion(ctx, id)
 		},
@@ -242,7 +240,6 @@ Examples:
 		ParentFlag:           "version-id",
 		ParentUsage:          "Game Center leaderboard version ID",
 		ParentType:           "gameCenterLeaderboardVersions",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, versionId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -262,9 +259,8 @@ func newGameCenterLeaderboardLocalizationsV2GetCommand(d *shared.Deps) *ffcli.Co
 
 Examples:
   asc game-center leaderboards v2 localizations view --id "LOC_ID"`,
-		IDUsage:            "Game Center leaderboard localization ID",
-		IDType:             "gameCenterLeaderboardLocalizations",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center leaderboard localization ID",
+		IDType:  "gameCenterLeaderboardLocalizations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterLeaderboardLocalizationV2(ctx, id)
 		},
@@ -340,10 +336,9 @@ func newGameCenterLeaderboardLocalizationsV2DeleteCommand(d *shared.Deps) *ffcli
 
 Examples:
   asc game-center leaderboards v2 localizations delete --id "LOC_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Game Center leaderboard localization ID",
-		IDType:             "gameCenterLeaderboardLocalizations",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Game Center leaderboard localization ID",
+		IDType:  "gameCenterLeaderboardLocalizations",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterLeaderboardLocalizationV2(ctx, id)
 		},
@@ -490,10 +485,9 @@ func newGameCenterLeaderboardImagesV2DeleteCommand(d *shared.Deps) *ffcli.Comman
 
 Examples:
   asc game-center leaderboards v2 images delete --id "IMAGE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Game Center leaderboard image ID",
-		IDType:             "gameCenterLeaderboardImages",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Game Center leaderboard image ID",
+		IDType:  "gameCenterLeaderboardImages",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterLeaderboardImageV2(ctx, id)
 		},

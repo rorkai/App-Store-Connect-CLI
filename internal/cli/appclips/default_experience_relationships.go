@@ -36,10 +36,9 @@ func newAppClipDefaultExperienceReviewDetailRelationshipCommand(d *shared.Deps) 
 
 Examples:
   asc app-clips default-experiences links app-store-review-detail --experience-id "EXP_ID"`,
-		IDFlag:             "experience-id",
-		IDUsage:            "Default experience ID",
-		IDType:             "appClipDefaultExperiences",
-		RequiredDiagnostic: true,
+		IDFlag:  "experience-id",
+		IDUsage: "Default experience ID",
+		IDType:  "appClipDefaultExperiences",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppClipDefaultExperienceReviewDetailRelationship(ctx, id)
 		},
@@ -57,10 +56,9 @@ func newAppClipDefaultExperienceReleaseWithAppStoreVersionRelationshipCommand(d 
 
 Examples:
   asc app-clips default-experiences links release-with-app-store-version --experience-id "EXP_ID"`,
-		IDFlag:             "experience-id",
-		IDUsage:            "Default experience ID",
-		IDType:             "appClipDefaultExperiences",
-		RequiredDiagnostic: true,
+		IDFlag:  "experience-id",
+		IDUsage: "Default experience ID",
+		IDType:  "appClipDefaultExperiences",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppClipDefaultExperienceReleaseWithAppStoreVersionRelationship(ctx, id)
 		},

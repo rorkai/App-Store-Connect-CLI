@@ -88,15 +88,15 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			if !declared.IsSet() {
-				return d.UsageError("--declared is required (supported values: true, false)")
+				return d.RequiredFlagError("--declared", "--declared is required (supported values: true, false)")
 			}
 
 			regionsProvided := shared.FlagProvided(fs, "countries-or-regions")
 			if regionsProvided && strings.TrimSpace(*countriesOrRegions) == "" {
-				return d.UsageError("--countries-or-regions must not be empty")
+				return d.InvalidUsageError("--countries-or-regions must not be empty")
 			}
 
 			var selectedRegions []string
@@ -108,7 +108,7 @@ Examples:
 				var err error
 				selectedRegions, err = webcore.NormalizeMedicalDeviceDeclarationRegions(values)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 			if declared.Value() {

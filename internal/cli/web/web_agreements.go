@@ -168,22 +168,22 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			resolvedAgreementID := strings.TrimSpace(*agreementID)
 			if resolvedAgreementID == "" {
-				return d.UsageError("--agreement-id is required")
+				return d.RequiredFlagError("--agreement-id", "--agreement-id is required")
 			}
 			// Keep the operator's path byte-for-byte; trimming would silently
 			// redirect the write (and any --overwrite) to a different file.
 			outPath := *out
 			if strings.TrimSpace(outPath) == "" {
-				return d.UsageError("--out is required")
+				return d.RequiredFlagError("--out", "--out is required")
 			}
 			destination, err := newAgreementDownloadDestination(d, outPath)
 			if err != nil {
-				return d.UsageErrorf("--out must be a file path: %v", err)
+				return d.InvalidUsageErrorf("--out must be a file path: %v", err)
 			}
 			defer destination.close()
 			if err := destination.check(*overwrite); err != nil {
@@ -338,7 +338,7 @@ Examples:
 			resolvedAgreementIDs := uniqueTrimmedStrings(agreementIDs)
 			switch {
 			case len(resolvedAgreementIDs) == 0:
-				return d.UsageError("--agreement-id is required")
+				return d.RequiredFlagError("--agreement-id", "--agreement-id is required")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}

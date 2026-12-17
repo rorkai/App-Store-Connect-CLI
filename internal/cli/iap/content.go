@@ -59,7 +59,7 @@ Examples:
 			}
 			fieldValues, err := shared.NormalizeSelection(*iapFields, iapVersionIAPFields, "--iap-fields")
 			if err != nil {
-				return d.UsageError("iap content view: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap content view: %w", err))
 			}
 
 			client, err := d.Client()

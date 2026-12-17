@@ -9,6 +9,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 var (
@@ -277,7 +278,7 @@ func CollectReviewSubscriptionDraftItems(ctx context.Context, client *asc.Client
 func FindReviewSubscriptionRecord(subscriptions []ReviewSubscriptionRecord, selector string) (*ReviewSubscriptionRecord, error) {
 	selector = strings.TrimSpace(selector)
 	if selector == "" {
-		return nil, fmt.Errorf("subscription selector is required")
+		return nil, fmt.Errorf("subscription selector is %w", inputerror.ErrRequired)
 	}
 
 	var idMatches []ReviewSubscriptionRecord
@@ -352,7 +353,7 @@ func FindReviewSubscriptionRecordsByGroup(subscriptions []ReviewSubscriptionReco
 func FindReviewSubscriptionGroupRecord(subscriptions []ReviewSubscriptionRecord, selector string) (*ReviewSubscriptionRecord, error) {
 	selector = strings.TrimSpace(selector)
 	if selector == "" {
-		return nil, fmt.Errorf("subscription group selector is required")
+		return nil, fmt.Errorf("subscription group selector is %w", inputerror.ErrRequired)
 	}
 
 	groups := make([]ReviewSubscriptionRecord, 0)
@@ -402,23 +403,19 @@ func FindReviewSubscriptionGroupRecord(subscriptions []ReviewSubscriptionRecord,
 	return nil, fmt.Errorf("subscription group %q resolved to %q but was not present in review results", selector, candidate.ID)
 }
 
-// WithReviewSelectorDiagnostic attaches validation diagnostics only to local
-// selector-resolution errors, preserving remote/transport errors as-is.
+// WithReviewSelectorDiagnostic attaches validation diagnostics only to the
+// selector-resolution errors returned by FindReviewSubscriptionRecord and
+// FindReviewSubscriptionGroupRecord, preserving other errors as-is.
 func WithReviewSelectorDiagnostic(err error, parameter string) error {
-	if err == nil {
-		return nil
-	}
-	lower := strings.ToLower(err.Error())
-	if !shared.IsAmbiguousSelection(err) &&
-		!strings.Contains(lower, "selector") &&
-		!strings.Contains(lower, "not found") &&
-		!strings.Contains(lower, " matches ") &&
-		!strings.Contains(lower, "unexpected resource type") {
-		return err
-	}
 	code := shared.DiagnosticInvalidInput
-	if strings.Contains(lower, "not found") {
+	switch diagnostic, _ := shared.DiagnosticFromError(err); {
+	case err == nil:
+		return nil
+	case diagnostic.Code == shared.DiagnosticResourceNotFound:
 		code = shared.DiagnosticResourceNotFound
+	case errors.Is(err, inputerror.ErrRequired), shared.IsAmbiguousSelection(err):
+	default:
+		return err
 	}
 	return shared.WithDiagnostic(shared.NewValidationError(err), code, parameter)
 }
@@ -946,7 +943,8 @@ func RollbackReviewSubscriptionItems(
 ) error {
 	// Undo on a fresh timeout that ignores the command's deadline and Ctrl-C,
 	// so a timed-out or interrupted failure still cleans up after itself.
-	ctx, cancel := d.Timeout(context.WithoutCancel(ctx))
+	// Ctrl-C cannot stop it, so the whole undo keeps one deadline of its own.
+	ctx, cancel := d.ResolvedTimeout(context.WithoutCancel(ctx), asc.DefaultTimeout)
 	defer cancel()
 
 	notes := []string{}

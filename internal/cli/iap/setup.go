@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/clipperhouse/displaywidth"
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -21,8 +20,6 @@ import (
 )
 
 const (
-	iapDescriptionMaxLength = 55
-
 	iapSetupStepCreateIAP           = "create_iap"
 	iapSetupStepCreateVersion       = "create_version"
 	iapSetupStepCreateLocalization  = "create_localization"
@@ -157,22 +154,6 @@ type iapSetupVerification struct {
 }
 
 // newIAPSetupCommand returns the high-level IAP bootstrap workflow command.
-// iapDescriptionConstraints declares the --description limit that
-// validateIAPDescriptionLength enforces.
-var iapDescriptionConstraints = shared.CommandConstraints{Rules: []shared.ConstraintRule{{
-	Kind: "maxLength", Flags: []string{"--description"}, Maximum: new(iapDescriptionMaxLength), Unit: "graphemeClusters", TrimSpace: true,
-}}}
-
-func validateIAPDescriptionLength(d *shared.Deps, description string) error {
-	characters := displaywidth.StringGraphemes(strings.TrimSpace(description))
-	for count := 1; characters.Next(); count++ {
-		if count > iapDescriptionMaxLength {
-			return shared.WithMaxLengthDiagnostic(d.UsageErrorf("--description must be at most %d characters", iapDescriptionMaxLength), "--description", iapDescriptionMaxLength)
-		}
-	}
-	return nil
-}
-
 func newIAPSetupCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("setup", flag.ExitOnError)
 
@@ -187,7 +168,7 @@ func newIAPSetupCommand(d *shared.Deps) *ffcli.Command {
 	locale := fs.String("locale", "", "Locale for the first localization (e.g., en-US)")
 	displayName := fs.String("display-name", "", "Display name for the first localization")
 	nameAlias := fs.String("name", "", "Display name alias")
-	description := fs.String("description", "", fmt.Sprintf("Description for the first localization (at most %d characters)", iapDescriptionMaxLength))
+	description := fs.String("description", "", fmt.Sprintf("Description for the first localization (at most %d characters)", shared.ProductLocalizationDescriptionMaxLength))
 
 	baseTerritory := fs.String("base-territory", "", "Base territory input for the initial price schedule (accepts alpha-2, alpha-3, or exact English country name)")
 	pricePointID := fs.String("price-point-id", "", "Explicit price point ID for the initial price schedule")
@@ -200,7 +181,7 @@ func newIAPSetupCommand(d *shared.Deps) *ffcli.Command {
 	reviewScreenshot := fs.String("review-screenshot", "", "Path to the App Review screenshot for the in-app purchase")
 	noVerify := fs.Bool("no-verify", false, "Skip post-create readback verification for faster execution")
 	output := d.BindOutputFlags(fs)
-	shared.SetCommandConstraints(fs, iapDescriptionConstraints)
+	shared.SetCommandConstraints(fs, shared.ProductLocalizationDescriptionConstraints)
 
 	shared.HideFlagFromHelp(fs.Lookup("ref-name"))
 	shared.HideFlagFromHelp(fs.Lookup("name"))
@@ -245,40 +226,34 @@ Examples:
 
 			referenceNameValue, err := resolveIAPSetupAlias(*referenceName, *refNameAlias, "--reference-name", "--ref-name")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			displayNameValue, err := resolveIAPSetupAlias(*displayName, *nameAlias, "--display-name", "--name")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			baseTerritoryValue := strings.TrimSpace(*baseTerritory)
 			if shared.FlagProvided(fs, "base-territory") && baseTerritoryValue == "" {
-				return d.UsageError("--base-territory cannot be empty")
+				return d.InvalidUsageError("--base-territory cannot be empty")
 			}
 			if baseTerritoryValue != "" {
 				baseTerritoryValue, err = ascterritory.Normalize(baseTerritoryValue)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 
 			territoryValues, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if shared.FlagProvided(fs, "territories") && len(territoryValues) == 0 {
-				return d.UsageError("--territories cannot be empty")
+				return d.InvalidUsageError("--territories cannot be empty")
 			}
 			if *availableInNewTerritories && len(territoryValues) == 0 {
 				const hint = `Pass --territories (for example --territories "USA,GBR"), list valid territory IDs with asc pricing territories list, or enable all territories after creation with asc iap pricing availability set --iap-id IAP_ID --all-territories --available-in-new-territories.`
 				return shared.WithDiagnostic(
-					shared.WithJSONRecoveryHint(
-						&shared.HintedError{
-							Err:  d.UsageError("--territories is required when --available-in-new-territories is provided. " + hint),
-							Hint: hint,
-						},
-						hint,
-					),
+					shared.WithRecoveryHints(d.MissingUsageError("--territories is required when --available-in-new-territories is provided. "+hint), hint, hint),
 					shared.DiagnosticRequiredInputMissing,
 					"--territories",
 				)
@@ -305,56 +280,56 @@ Examples:
 			}
 
 			if opts.AppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			normalizedType, err := normalizeIAPType(*iapType)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			opts.Type = normalizedType
 
 			if opts.ReferenceName == "" {
-				return d.UsageError("--reference-name is required")
+				return d.RequiredFlagError("--reference-name", "--reference-name is required")
 			}
 			if opts.ProductID == "" {
-				return d.UsageError("--product-id is required")
+				return d.RequiredFlagError("--product-id", "--product-id is required")
 			}
 			if shared.FlagProvided(fs, "review-note") && opts.ReviewNote == "" {
-				return d.UsageError("--review-note cannot be empty")
+				return d.InvalidUsageError("--review-note cannot be empty")
 			}
 
 			hasLocalization := opts.Locale != "" || opts.DisplayName != "" || opts.Description != "" ||
 				shared.FlagProvided(fs, "locale") || shared.FlagProvided(fs, "display-name") || shared.FlagProvided(fs, "name")
 			if hasLocalization {
 				if opts.Locale == "" {
-					return d.UsageError("--locale is required when localization flags are provided")
+					return d.MissingUsageError("--locale is required when localization flags are provided")
 				}
 				if opts.DisplayName == "" {
-					return d.UsageError("--display-name is required when localization flags are provided")
+					return d.MissingUsageError("--display-name is required when localization flags are provided")
 				}
-				if err := validateIAPDescriptionLength(d, opts.Description); err != nil {
+				if err := shared.ValidateProductLocalizationDescription(d, opts.Description); err != nil {
 					return err
 				}
 			}
 
 			if shared.FlagProvided(fs, "price-point-id") && opts.PricePointID == "" {
-				return d.UsageError("--price-point-id cannot be empty")
+				return d.InvalidUsageError("--price-point-id cannot be empty")
 			}
 			if shared.FlagProvided(fs, "price") && opts.Price == "" {
-				return d.UsageError("--price cannot be empty")
+				return d.InvalidUsageError("--price cannot be empty")
 			}
 			if err := shared.ValidateFinitePriceFlag("--price", opts.Price); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if shared.FlagProvided(fs, "tier") && opts.Tier <= 0 {
-				return d.UsageError("--tier must be a positive integer")
+				return d.InvalidUsageError("--tier must be a positive integer")
 			}
 
 			hasPricing := opts.hasPricing(*startDate)
 			if hasPricing {
 				if opts.BaseTerritory == "" {
-					return d.UsageError("--base-territory is required when pricing flags are provided")
+					return d.MissingUsageError("--base-territory is required when pricing flags are provided")
 				}
 				selectorCount := 0
 				if opts.PricePointID != "" {
@@ -367,24 +342,27 @@ Examples:
 					selectorCount++
 				}
 				if selectorCount == 0 {
-					return d.UsageError("one of --price-point-id, --tier, or --price is required when pricing flags are provided")
+					return d.MissingUsageError("one of --price-point-id, --tier, or --price is required when pricing flags are provided")
 				}
 				if selectorCount > 1 {
-					return d.UsageError("--price-point-id, --tier, and --price are mutually exclusive")
+					return d.InvalidUsageError("--price-point-id, --tier, and --price are mutually exclusive")
+				}
+				if err := d.PricePointTerritoryError(opts.PricePointID, "--base-territory", opts.BaseTerritory, "asc iap pricing price-points list --iap-id IAP_ID"); err != nil {
+					return err
 				}
 			}
 
 			if strings.TrimSpace(*startDate) != "" {
 				normalizedStartDate, err := normalizeIAPDate(*startDate, "--start-date")
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				opts.StartDate = normalizedStartDate
 			}
 
 			reviewScreenshotPath := strings.TrimSpace(*reviewScreenshot)
 			if shared.FlagProvided(fs, "review-screenshot") && reviewScreenshotPath == "" {
-				return d.UsageError("--review-screenshot cannot be empty")
+				return d.InvalidUsageError("--review-screenshot cannot be empty")
 			}
 			if reviewScreenshotPath != "" {
 				screenshot, cleanup, err := openIAPSetupReviewScreenshot(d, reviewScreenshotPath)
@@ -572,6 +550,9 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 		}
 		if opts.PricePointID != "" {
 			pricePointStep.Message = "used explicit price point id"
+			if resolvedPricePointID != opts.PricePointID {
+				pricePointStep.Message = "matched explicit price point id to this in-app purchase"
+			}
 		}
 		result.Steps = append(result.Steps, pricePointStep)
 		result.ResolvedPricePointID = strings.TrimSpace(resolvedPricePointID)
@@ -811,7 +792,7 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 	hasPricing := opts.hasPricing(opts.StartDate)
 	if hasPricing {
 		pricePointCtx, pricePointCancel := d.Timeout(ctx)
-		expectedVerificationPrice, err := resolveExpectedIAPSetupVerificationPrice(pricePointCtx, d, client, result.IAPID, opts)
+		expectedVerificationPrice, err := resolveExpectedIAPSetupVerificationPrice(pricePointCtx, d, client, result.IAPID, result.ResolvedPricePointID, opts)
 		pricePointCancel()
 		if err != nil {
 			verification.Status = "failed"
@@ -822,7 +803,7 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 			}, err
 		}
 
-		summaryCtx, summaryCancel := d.ReadSequenceTimeout(ctx)
+		summaryCtx, summaryCancel := d.Timeout(ctx)
 		summary, err := resolveIAPPriceSummary(summaryCtx, client, iapResp.Data, opts.BaseTerritory, now)
 		summaryCancel()
 		if err != nil {
@@ -845,7 +826,7 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 			}, fmt.Errorf("base territory mismatch: got %q want %q", summary.BaseTerritory, opts.BaseTerritory)
 		}
 		if isFutureSetupStartDate(opts.StartDate, now) {
-			scheduledPriceCtx, scheduledPriceCancel := d.ReadSequenceTimeout(ctx)
+			scheduledPriceCtx, scheduledPriceCancel := d.Timeout(ctx)
 			scheduledPrice, scheduledStartDate, err := verifyScheduledIAPSetupPrice(scheduledPriceCtx, client, result.IAPID, opts.BaseTerritory, opts.StartDate, expectedVerificationPrice)
 			scheduledPriceCancel()
 			if err != nil {
@@ -1091,7 +1072,7 @@ func verifyScheduledIAPSetupPrice(ctx context.Context, client *asc.Client, iapID
 	}, matched.StartDate, nil
 }
 
-func resolveExpectedIAPSetupVerificationPrice(ctx context.Context, d *shared.Deps, client *asc.Client, iapID string, opts iapSetupOptions) (string, error) {
+func resolveExpectedIAPSetupVerificationPrice(ctx context.Context, d *shared.Deps, client *asc.Client, iapID, resolvedPricePointID string, opts iapSetupOptions) (string, error) {
 	if opts.Price != "" {
 		return opts.Price, nil
 	}
@@ -1115,12 +1096,12 @@ func resolveExpectedIAPSetupVerificationPrice(ctx context.Context, d *shared.Dep
 	}
 
 	for _, tier := range tiers {
-		if strings.TrimSpace(tier.PricePointID) == strings.TrimSpace(opts.PricePointID) {
+		if strings.TrimSpace(tier.PricePointID) == strings.TrimSpace(resolvedPricePointID) {
 			return strings.TrimSpace(tier.CustomerPrice), nil
 		}
 	}
 
-	return "", fmt.Errorf("price point %q not found in %s during verification", opts.PricePointID, opts.BaseTerritory)
+	return "", fmt.Errorf("price point %q not found in %s during verification", resolvedPricePointID, opts.BaseTerritory)
 }
 
 func printIAPSetupResult(d *shared.Deps, result *iapSetupResult, format string, pretty bool) error {
@@ -1320,7 +1301,7 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 	}
 
 	if len(opts.Territories) > 0 {
-		availabilityCtx, availabilityCancel := d.ReadSequenceTimeout(ctx)
+		availabilityCtx, availabilityCancel := d.Timeout(ctx)
 		availabilityID, matches, err := findExistingIAPSetupAvailability(availabilityCtx, client, iapID, opts)
 		availabilityCancel()
 		if err != nil {
@@ -1351,7 +1332,8 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 }
 
 func resolveIAPSetupPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, iapID string, opts iapSetupOptions) (string, error) {
-	if opts.PricePointID != "" {
+	foreign, isForeign := shared.ForeignProductPricePoint(opts.PricePointID, iapID)
+	if opts.PricePointID != "" && !isForeign {
 		return opts.PricePointID, nil
 	}
 	pricePointCtx, pricePointCancel := d.Timeout(ctx)
@@ -1359,6 +1341,12 @@ func resolveIAPSetupPricePoint(ctx context.Context, d *shared.Deps, client *asc.
 	pricePointCancel()
 	if err != nil {
 		return "", err
+	}
+	if isForeign {
+		return shared.MatchForeignProductPricePoint(tiers, foreign, "in-app purchase", iapID, opts.BaseTerritory,
+			fmt.Sprintf("List this in-app purchase's price points with asc iap pricing price-points list --iap-id %s --territory %s.", shared.SanitizeTerminal(iapID), opts.BaseTerritory),
+			"List this in-app purchase's price points with asc iap pricing price-points list --iap-id IAP_ID --territory TERRITORY.",
+		)
 	}
 	if opts.Tier > 0 {
 		return shared.ResolvePricePointByTier(tiers, opts.Tier)
@@ -1384,7 +1372,7 @@ func withIAPSetupPricePointHint(err error, iapID, territory, price string) error
 		listCmd += " --territory " + safeTerritory
 	}
 	hint := fmt.Sprintf("List available price points with %s.", listCmd)
-	jsonHint := "List available price points with asc iap pricing price-points list --iap-id IAP_ID --territory TERRITORY."
+	var jsonHint shared.JSONHint = "List available price points with asc iap pricing price-points list --iap-id IAP_ID --territory TERRITORY."
 	if parsed, parseErr := strconv.ParseFloat(strings.TrimSpace(price), 64); parseErr == nil && parsed == 0 {
 		scope := "this territory"
 		if safeTerritory != "" {
@@ -1393,7 +1381,7 @@ func withIAPSetupPricePointHint(err error, iapID, territory, price string) error
 		hint = fmt.Sprintf("Apple may not offer a 0 price point for this in-app purchase in %s. List available price points with %s, or omit pricing flags to configure pricing later.", scope, listCmd)
 		jsonHint = "Apple may not offer a 0 price point for this in-app purchase in this territory. List available price points with asc iap pricing price-points list --iap-id IAP_ID --territory TERRITORY, or omit pricing flags to configure pricing later."
 	}
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, jsonHint)
+	return shared.WithRecoveryHints(err, hint, jsonHint)
 }
 
 func findExistingIAPSetupLocalization(ctx context.Context, client *asc.Client, versionID, locale string) (asc.Resource[asc.InAppPurchaseLocalizationAttributes], bool, error) {
@@ -1464,14 +1452,10 @@ func findExistingIAPSetupPriceSchedule(ctx context.Context, client *asc.Client, 
 			return "", false, err
 		}
 	}
-	if meta, ok := decodeIAPPriceResourceMetadata(pricePointID); ok &&
-		((meta.IAPID != "" && meta.IAPID != iapID) || (meta.TerritoryID != "" && meta.TerritoryID != opts.BaseTerritory)) {
-		return scheduleID, false, nil
-	}
-	wantPricePointID := iapPricePointKey(pricePointID)
+	wantPricePointID := shared.PricePointKey(pricePointID)
 	for _, entry := range entries {
 		if strings.ToUpper(strings.TrimSpace(entry.TerritoryID)) == opts.BaseTerritory &&
-			iapPricePointKey(entry.PricePointID) == wantPricePointID &&
+			shared.PricePointKey(entry.PricePointID) == wantPricePointID &&
 			strings.TrimSpace(entry.StartDate) == opts.StartDate {
 			return scheduleID, true, nil
 		}

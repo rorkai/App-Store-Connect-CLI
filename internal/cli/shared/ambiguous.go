@@ -71,14 +71,14 @@ func AmbiguousError(kind, flag, selector string, candidates []AmbiguousCandidate
 // asc. The message and exit code are unchanged.
 func (e *AmbiguousSelectionError) ValidationFailure() bool { return true }
 
-func (e *AmbiguousSelectionError) jsonRecoveryHint() string {
+func (e *AmbiguousSelectionError) jsonRecoveryHint() JSONHint {
 	if e.Kind != "app info" {
 		return ""
 	}
-	hint := "List the app infos with asc apps info list --app APP_ID --output json."
+	const hint = "List the app infos with asc apps info list --app APP_ID --output json."
 	switch e.Flag {
 	case "--info-id", "--app-info", "--app-info-id":
-		return hint + " Choose the matching data[].id and pass " + e.Flag + " APP_INFO_ID."
+		return hint + " Choose the matching data[].id and pass " + JSONHint(e.Flag) + " APP_INFO_ID."
 	default:
 		return hint
 	}

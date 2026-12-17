@@ -233,7 +233,7 @@ Example:
 			}
 			requestedID := strings.TrimSpace(*recipientID)
 			if requestedID == "" {
-				return d.UsageError("--id is required")
+				return d.RequiredFlagError("--id", "--id is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -299,7 +299,7 @@ func resolveWebDistributionUsersAppID(d *shared.Deps, value string) (string, err
 
 func validateWebDistributionUsersOutput(d *shared.Deps, output shared.OutputFlags) error {
 	if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	return nil
 }

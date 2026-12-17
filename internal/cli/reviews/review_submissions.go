@@ -97,19 +97,19 @@ Examples:
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--platform")
+				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--platform")
 			}
 			states, err := shared.NormalizeReviewSubmissionStates(shared.SplitCSVUpper(*state))
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--state")
+				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--state")
 			}
 			normalizedItemFields, err := shared.NormalizeSelection(*itemFields, reviewSubmissionItemFields, "--item-fields")
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--item-fields")
+				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--item-fields")
 			}
 			normalizedIncludes, err := shared.NormalizeSelection(*include, reviewSubmissionIncludes, "--include")
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--include")
+				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--include")
 			}
 			included, err := includedFields.ResolveWith(d, command, *next, normalizedIncludes)
 			if err != nil {
@@ -124,7 +124,7 @@ Examples:
 				return fmt.Errorf("review submissions-list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.ReviewSubmissionsOption{
@@ -221,11 +221,11 @@ Examples:
 			}
 			normalizedItemFields, err := shared.NormalizeSelection(*itemFields, reviewSubmissionItemFields, "--item-fields")
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--item-fields")
+				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--item-fields")
 			}
 			normalizedIncludes, err := shared.NormalizeSelection(*include, reviewSubmissionIncludes, "--include")
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--include")
+				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--include")
 			}
 			included, err := includedFields.ResolveWith(d, "review submissions-get", "", normalizedIncludes)
 			if err != nil {
@@ -309,7 +309,7 @@ Examples:
 
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {
-				return fmt.Errorf("review submissions-create: %w", shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--platform"))
+				return fmt.Errorf("review submissions-create: %w", shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--platform"))
 			}
 
 			client, err := d.Client()
@@ -391,32 +391,32 @@ Examples:
 			submittedProvided := shared.FlagProvided(fs, "submitted")
 			canceledProvided := shared.FlagProvided(fs, "canceled")
 			if platformProvided && *clearPlatform {
-				return shared.WithDiagnostic(d.UsageError("--platform cannot be combined with --clear-platform"), shared.DiagnosticConflictingInput, "")
+				return shared.WithDiagnostic(d.InvalidUsageError("--platform cannot be combined with --clear-platform"), shared.DiagnosticConflictingInput, "")
 			}
 			if submittedProvided && *clearSubmitted {
-				return shared.WithDiagnostic(d.UsageError("--submitted cannot be combined with --clear-submitted"), shared.DiagnosticConflictingInput, "")
+				return shared.WithDiagnostic(d.InvalidUsageError("--submitted cannot be combined with --clear-submitted"), shared.DiagnosticConflictingInput, "")
 			}
 			if canceledProvided && *clearCanceled {
-				return shared.WithDiagnostic(d.UsageError("--canceled cannot be combined with --clear-canceled"), shared.DiagnosticConflictingInput, "")
+				return shared.WithDiagnostic(d.InvalidUsageError("--canceled cannot be combined with --clear-canceled"), shared.DiagnosticConflictingInput, "")
 			}
 			if !platformProvided && !submittedProvided && !canceledProvided && !*clearPlatform && !*clearSubmitted && !*clearCanceled {
 				return d.UpdateFlagRequired(fs, platform, submitted, canceled, clearPlatform, clearSubmitted, clearCanceled)
 			}
 			if canceledProvided && *canceled && !*confirm {
-				return shared.WithDiagnostic(d.UsageError("--confirm is required when --canceled=true"), shared.DiagnosticRequiredInputMissing, "--confirm")
+				return shared.WithDiagnostic(d.MissingUsageError("--confirm is required when --canceled=true"), shared.DiagnosticRequiredInputMissing, "--confirm")
 			}
 			if submittedProvided && *submitted && !*confirm {
-				return shared.WithDiagnostic(d.UsageError("--confirm is required when --submitted=true"), shared.DiagnosticRequiredInputMissing, "--confirm")
+				return shared.WithDiagnostic(d.MissingUsageError("--confirm is required when --submitted=true"), shared.DiagnosticRequiredInputMissing, "--confirm")
 			}
 			if submittedProvided && *submitted && canceledProvided && *canceled {
-				return shared.WithDiagnostic(d.UsageError("--submitted=true cannot be combined with --canceled=true"), shared.DiagnosticConflictingInput, "")
+				return shared.WithDiagnostic(d.InvalidUsageError("--submitted=true cannot be combined with --canceled=true"), shared.DiagnosticConflictingInput, "")
 			}
 
 			attrs := asc.ReviewSubmissionUpdateAttributes{}
 			if platformProvided {
 				normalized, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 				if err != nil {
-					return fmt.Errorf("review submissions-update: %w", shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--platform"))
+					return fmt.Errorf("review submissions-update: %w", shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--platform"))
 				}
 				value := asc.Platform(normalized)
 				attrs.Platform = &asc.NullablePlatform{Value: &value}
@@ -609,7 +609,7 @@ Examples:
 				return fmt.Errorf("review submissions-items-ids: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.LinkagesOption{

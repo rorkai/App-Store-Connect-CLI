@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 //go:embed apple_role_capabilities.json
@@ -125,7 +127,7 @@ func Load() (*Snapshot, error) {
 
 func validateSnapshot(v *Snapshot) error {
 	if v == nil {
-		return fmt.Errorf("reference snapshot is required")
+		return fmt.Errorf("reference snapshot is %w", inputerror.ErrRequired)
 	}
 
 	groupByID := make(map[string]struct{}, len(v.Groups))

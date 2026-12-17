@@ -80,7 +80,7 @@ func filterQuery(d *shared.Deps, fs *flag.FlagSet, fields []filterField) (url.Va
 		for i, token := range tokens {
 			tokens[i] = strings.TrimSpace(token)
 			if tokens[i] == "" || !field.valid(tokens[i]) {
-				return nil, d.UsageErrorf("asset-library: --%s contains an empty or unsupported token %q", field.flag, tokens[i])
+				return nil, d.InvalidUsageErrorf("asset-library: --%s contains an empty or unsupported token %q", field.flag, tokens[i])
 			}
 		}
 		values.Set(field.key, strings.Join(tokens, ","))

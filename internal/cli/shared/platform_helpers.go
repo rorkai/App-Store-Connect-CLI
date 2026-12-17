@@ -1,7 +1,6 @@
 package shared
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -20,15 +19,15 @@ var bundleIDPlatformValues = map[string]asc.BundleIDPlatform{
 	"UNIVERSAL": asc.BundleIDPlatformUniversal,
 }
 
-// NormalizePlatform validates and normalizes a platform string.
-func NormalizePlatform(value string) (asc.Platform, error) {
+// NormalizePlatform validates and normalizes the platform value of flagName.
+func NormalizePlatform(flagName, value string) (asc.Platform, error) {
 	normalized := asc.NormalizePlatformName(value)
 	if normalized == "" {
-		return "", fmt.Errorf("--platform is required")
+		return "", &MissingFlagError{Flag: flagName}
 	}
 	platform, ok := platformValues[normalized]
 	if !ok {
-		return "", fmt.Errorf("--platform must be one of: %s", strings.Join(platformList(), ", "))
+		return "", &InvalidFlagValueError{Flag: flagName, Allowed: platformList()}
 	}
 	return platform, nil
 }
@@ -38,15 +37,16 @@ func PlatformList() []string {
 	return platformList()
 }
 
-// NormalizeBundleIDPlatform validates and normalizes a BundleIdPlatform value.
-func NormalizeBundleIDPlatform(value string) (asc.BundleIDPlatform, error) {
+// NormalizeBundleIDPlatform validates and normalizes the BundleIdPlatform
+// value of flagName.
+func NormalizeBundleIDPlatform(flagName, value string) (asc.BundleIDPlatform, error) {
 	normalized := strings.ToUpper(strings.TrimSpace(value))
 	if normalized == "" {
-		return "", fmt.Errorf("--platform is required")
+		return "", &MissingFlagError{Flag: flagName}
 	}
 	platform, ok := bundleIDPlatformValues[normalized]
 	if !ok {
-		return "", fmt.Errorf("--platform must be one of: %s", strings.Join(BundleIDPlatformList(), ", "))
+		return "", &InvalidFlagValueError{Flag: flagName, Allowed: BundleIDPlatformList()}
 	}
 	return platform, nil
 }

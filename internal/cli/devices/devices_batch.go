@@ -14,6 +14,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -66,7 +67,7 @@ Examples:
 
 			defaultPlatform, err := normalizeDevicePlatform(*platform)
 			if err != nil {
-				return fmt.Errorf("devices register-batch: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("devices register-batch: %w", d.UsageErr(err))
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
@@ -175,7 +176,7 @@ Examples:
 func readDeviceBatchTSV(d *shared.Deps, path, defaultPlatform string) ([]deviceBatchRecord, error) {
 	defaultPlatform, err := normalizeDevicePlatform(defaultPlatform)
 	if err != nil {
-		return nil, d.UsageError(err.Error())
+		return nil, d.UsageErr(err)
 	}
 
 	file, err := rootfs.OpenFile(path)
@@ -295,11 +296,11 @@ func parseDeviceBatchRow(d *shared.Deps, row []string, line int, defaultPlatform
 	}
 	udid := strings.TrimSpace(row[0])
 	if udid == "" || normalizeDeviceUDIDForComparison(udid) == "" {
-		return deviceBatchRecord{}, fmt.Errorf("line %d: device UDID is required", line)
+		return deviceBatchRecord{}, fmt.Errorf("line %d: device UDID is %w", line, inputerror.ErrRequired)
 	}
 	name := strings.TrimSpace(unneutralizeSpreadsheetCell(strings.TrimSpace(row[1])))
 	if name == "" {
-		return deviceBatchRecord{}, fmt.Errorf("line %d: device name is required", line)
+		return deviceBatchRecord{}, fmt.Errorf("line %d: device name is %w", line, inputerror.ErrRequired)
 	}
 
 	platform := defaultPlatform
@@ -310,11 +311,11 @@ func parseDeviceBatchRow(d *shared.Deps, row []string, line int, defaultPlatform
 		}
 	}
 	if platform == "" {
-		return deviceBatchRecord{}, fmt.Errorf("line %d: device platform is required (provide a third column or --platform)", line)
+		return deviceBatchRecord{}, fmt.Errorf("line %d: device platform is %w (provide a third column or --platform)", line, inputerror.ErrRequired)
 	}
 	platform, err := normalizeDevicePlatform(platform)
 	if err != nil {
-		return deviceBatchRecord{}, fmt.Errorf("line %d: %w", line, d.UsageError(err.Error()))
+		return deviceBatchRecord{}, fmt.Errorf("line %d: %w", line, d.UsageErr(err))
 	}
 
 	return deviceBatchRecord{Row: line, UDID: udid, Name: name, Platform: platform}, nil

@@ -75,7 +75,7 @@ supplied there is nothing to apply, so update behaves like skip. Any other
 				return err
 			}
 			if platform.provided && platform.value == "" {
-				return shared.WithJSONRecoveryHint(d.UsageError("--platform must not be empty"), platformValuesHint)
+				return shared.WithJSONRecoveryHint(d.InvalidUsageError("--platform must not be empty"), platformValuesHint)
 			}
 
 			vid := strings.TrimSpace(*versionID)
@@ -94,7 +94,7 @@ supplied there is nothing to apply, so update behaves like skip. Any other
 			}
 			normalizedLocale, err := shared.CanonicalizeAppStoreLocalizationLocale(localeValue)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			localeValue = normalizedLocale
 
@@ -113,7 +113,7 @@ supplied there is nothing to apply, so update behaves like skip. Any other
 				MarketingURL:    strings.TrimSpace(*marketingURL),
 			}
 			if err := shared.ValidateVersionLocalizationAttributes(attrs); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()

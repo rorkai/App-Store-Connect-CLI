@@ -21,6 +21,7 @@ func newSubscriptionsVersionLocalizationsImportCommand(d *shared.Deps) *ffcli.Co
 		ResourceType:        "subscriptionLocalizations",
 		OptionalField:       "description",
 		ExampleValues:       `{"en-US": {"name": "Premium", "description": "All features"}, "de-DE": {"name": "Premium"}}`,
+		ValidateValues:      shared.ValidateProductLocalizationDescriptionImportValues,
 		NewClient:           d.Client,
 		Deps:                d,
 		Ops:                 subscriptionVersionLocalizationImportOps,

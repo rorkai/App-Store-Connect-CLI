@@ -52,7 +52,7 @@ Examples:
 			id := strings.TrimSpace(*versionID)
 			iap := strings.TrimSpace(*iapID)
 			if id != "" && iap != "" {
-				return d.UsageError("--version-id and --iap-id are mutually exclusive")
+				return d.InvalidUsageError("--version-id and --iap-id are mutually exclusive")
 			}
 			if iap == "" && shared.FlagProvided(fs, "app") {
 				return d.UsageError("--app requires --iap-id")
@@ -62,15 +62,15 @@ Examples:
 			}
 			includes, err := shared.NormalizeSelection(*include, []string{"version"}, "--include")
 			if err != nil {
-				return d.UsageError("iap versions localizations list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap versions localizations list: %w", err))
 			}
 			localizationFieldValues, err := shared.NormalizeSelection(*localizationFields, iapVersionLocalizationFields, "--localization-fields")
 			if err != nil {
-				return d.UsageError("iap versions localizations list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap versions localizations list: %w", err))
 			}
 			versionFieldValues, err := shared.NormalizeSelection(*versionFields, iapVersionFields, "--version-fields")
 			if err != nil {
-				return d.UsageError("iap versions localizations list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap versions localizations list: %w", err))
 			}
 			client, err := d.Client()
 			if err != nil {
@@ -82,7 +82,7 @@ Examples:
 					return fmt.Errorf("iap versions localizations list: %w", err)
 				}
 			}
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			firstPageLimit := *limit
 			if *paginate && firstPageLimit == 0 {
@@ -118,10 +118,10 @@ func newIAPVersionLocalizationsCreateCommand(d *shared.Deps) *ffcli.Command {
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "inAppPurchaseVersions", "In-app purchase version ID")
 	name := fs.String("name", "", "Localization name")
 	locale := fs.String("locale", "", "Locale (for example, en-US)")
-	description := fs.String("description", "", fmt.Sprintf("Description (at most %d characters)", iapDescriptionMaxLength))
+	description := fs.String("description", "", fmt.Sprintf("Description (at most %d characters)", shared.ProductLocalizationDescriptionMaxLength))
 	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip)
 	output := d.BindOutputFlags(fs)
-	shared.SetCommandConstraints(fs, iapDescriptionConstraints)
+	shared.SetCommandConstraints(fs, shared.ProductLocalizationDescriptionConstraints)
 	return &ffcli.Command{
 		Name: "create", ShortUsage: `asc iap versions localizations create --version-id "VERSION_ID" --name "Name" --locale "en-US"`, ShortHelp: "Create a localization for an IAP version.",
 		LongHelp: `Create a localization for an IAP version.
@@ -146,7 +146,7 @@ Examples:
 			if localeValue == "" {
 				return d.RequiredFlag("--locale")
 			}
-			if err := validateIAPDescriptionLength(d, *description); err != nil {
+			if err := shared.ValidateProductLocalizationDescription(d, *description); err != nil {
 				return err
 			}
 			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip)
@@ -189,16 +189,15 @@ func newIAPVersionLocalizationsViewCommand(d *shared.Deps) *ffcli.Command {
 	var includes, localizationFieldValues, versionFieldValues []string
 
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
-		FlagSetName:        "versions localizations view",
-		Name:               "view",
-		ShortUsage:         `asc iap versions localizations view --localization-id "LOCALIZATION_ID"`,
-		ShortHelp:          "View a version-scoped IAP localization.",
-		LongHelp:           "View a version-scoped IAP localization.",
-		IDFlag:             "localization-id",
-		IDUsage:            "Localization ID",
-		IDType:             "inAppPurchaseLocalizations",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		FlagSetName: "versions localizations view",
+		Name:        "view",
+		ShortUsage:  `asc iap versions localizations view --localization-id "LOCALIZATION_ID"`,
+		ShortHelp:   "View a version-scoped IAP localization.",
+		LongHelp:    "View a version-scoped IAP localization.",
+		IDFlag:      "localization-id",
+		IDUsage:     "Localization ID",
+		IDType:      "inAppPurchaseLocalizations",
+		Deps:        d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			include := fs.String("include", "", "Include relationship: version")
 			localizationFields := fs.String("localization-fields", "", "fields[inAppPurchaseLocalizations] (comma-separated)")
@@ -206,15 +205,15 @@ func newIAPVersionLocalizationsViewCommand(d *shared.Deps) *ffcli.Command {
 			return func() (err error) {
 				includes, err = shared.NormalizeSelection(*include, []string{"version"}, "--include")
 				if err != nil {
-					return d.UsageError("iap versions localizations view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("iap versions localizations view: %w", err))
 				}
 				localizationFieldValues, err = shared.NormalizeSelection(*localizationFields, iapVersionLocalizationFields, "--localization-fields")
 				if err != nil {
-					return d.UsageError("iap versions localizations view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("iap versions localizations view: %w", err))
 				}
 				versionFieldValues, err = shared.NormalizeSelection(*versionFields, iapVersionFields, "--version-fields")
 				if err != nil {
-					return d.UsageError("iap versions localizations view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("iap versions localizations view: %w", err))
 				}
 				return nil
 			}
@@ -237,10 +236,10 @@ func newIAPVersionLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	shared.BindFlagAlias(fs, "id", "localization-id")
 	name := fs.String("name", "", "Localization name")
 	clearName := fs.Bool("clear-name", false, "Clear the localization name")
-	description := fs.String("description", "", fmt.Sprintf("Description (at most %d characters)", iapDescriptionMaxLength))
+	description := fs.String("description", "", fmt.Sprintf("Description (at most %d characters)", shared.ProductLocalizationDescriptionMaxLength))
 	clearDescription := fs.Bool("clear-description", false, "Clear the description")
 	output := d.BindOutputFlags(fs)
-	shared.SetCommandConstraints(fs, iapDescriptionConstraints)
+	shared.SetCommandConstraints(fs, shared.ProductLocalizationDescriptionConstraints)
 	return &ffcli.Command{
 		Name: "update", ShortUsage: `asc iap versions localizations update --localization-id "LOCALIZATION_ID" [flags]`, ShortHelp: "Update a version-scoped IAP localization.", LongHelp: "Update a version-scoped IAP localization.\n\nExamples:\n  asc iap versions localizations update --localization-id \"LOCALIZATION_ID\" --name \"New Name\"\n  asc iap versions localizations update --localization-id \"LOCALIZATION_ID\" --clear-description", FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -250,15 +249,15 @@ func newIAPVersionLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 			}
 			nameSet, descriptionSet := shared.FlagProvided(fs, "name"), shared.FlagProvided(fs, "description")
 			if nameSet && *clearName {
-				return d.UsageError("iap versions localizations update: --name and --clear-name are mutually exclusive")
+				return d.InvalidUsageError("iap versions localizations update: --name and --clear-name are mutually exclusive")
 			}
 			if descriptionSet && *clearDescription {
-				return d.UsageError("iap versions localizations update: --description and --clear-description are mutually exclusive")
+				return d.InvalidUsageError("iap versions localizations update: --description and --clear-description are mutually exclusive")
 			}
 			if !nameSet && !descriptionSet && !*clearName && !*clearDescription {
 				return d.UpdateFlagRequired(fs, name, clearName, description, clearDescription)
 			}
-			if err := validateIAPDescriptionLength(d, *description); err != nil {
+			if err := shared.ValidateProductLocalizationDescription(d, *description); err != nil {
 				return err
 			}
 			attrs := asc.InAppPurchaseLocalizationUpdateAttributes{}
@@ -291,16 +290,15 @@ func newIAPVersionLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 
 func newIAPVersionLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
-		FlagSetName:        "versions localizations delete",
-		Name:               "delete",
-		ShortUsage:         `asc iap versions localizations delete --localization-id "LOCALIZATION_ID" --confirm`,
-		ShortHelp:          "Delete a version-scoped IAP localization.",
-		LongHelp:           "Delete a version-scoped IAP localization.",
-		IDFlag:             "localization-id",
-		IDUsage:            "Localization ID",
-		IDType:             "inAppPurchaseLocalizations",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		FlagSetName: "versions localizations delete",
+		Name:        "delete",
+		ShortUsage:  `asc iap versions localizations delete --localization-id "LOCALIZATION_ID" --confirm`,
+		ShortHelp:   "Delete a version-scoped IAP localization.",
+		LongHelp:    "Delete a version-scoped IAP localization.",
+		IDFlag:      "localization-id",
+		IDUsage:     "Localization ID",
+		IDType:      "inAppPurchaseLocalizations",
+		Deps:        d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteInAppPurchaseLocalizationV2(ctx, id)
 		},
@@ -334,10 +332,7 @@ func withIAPVersionLocalizationExistsHint(ctx context.Context, client *asc.Clien
 		}
 		if unmodifiable {
 			const newVersion = "asc iap versions create --iap-id IAP_ID"
-			return shared.WithJSONRecoveryHint(&shared.HintedError{
-				Err:  shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--locale"),
-				Hint: fmt.Sprintf("Version %s already has localization %s for %s and can no longer be edited. To keep it unchanged and exit 0, rerun with `%s`. To change it, create a new version with `%s`.", versionID, localization.ID, attrs.Locale, skipRerun, newVersion),
-			}, "The locale already exists on this version, which can no longer be edited. To keep it unchanged and exit 0, rerun the same command with --if-exists skip. To change it, create a new version with "+newVersion+".")
+			return shared.WithRecoveryHints(shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--locale"), fmt.Sprintf("Version %s already has localization %s for %s and can no longer be edited. To keep it unchanged and exit 0, rerun with `%s`. To change it, create a new version with `%s`.", versionID, localization.ID, attrs.Locale, skipRerun, newVersion), "The locale already exists on this version, which can no longer be edited. To keep it unchanged and exit 0, rerun the same command with --if-exists skip. To change it, create a new version with "+newVersion+".")
 		}
 		update := fmt.Sprintf("asc iap versions localizations update --localization-id %s --name %s", localization.ID, shellQuotedRemediationArgument(attrs.Name, "NAME"))
 		if attrs.Description != nil && attrs.Description.Value != nil {
@@ -347,14 +342,11 @@ func withIAPVersionLocalizationExistsHint(ctx context.Context, client *asc.Clien
 		if skipRerun != "" {
 			hint += fmt.Sprintf(" To keep it unchanged and exit 0, rerun with `%s`.", skipRerun)
 		}
-		recovery := "The locale already exists on this version. Find its ID with asc iap versions localizations list --version-id VERSION_ID and change it with asc iap versions localizations update --localization-id LOCALIZATION_ID."
+		var recovery shared.JSONHint = "The locale already exists on this version. Find its ID with asc iap versions localizations list --version-id VERSION_ID and change it with asc iap versions localizations update --localization-id LOCALIZATION_ID."
 		if skipRerun != "" {
 			recovery += " To keep it unchanged and exit 0, rerun the same command with --if-exists skip."
 		}
-		return shared.WithJSONRecoveryHint(&shared.HintedError{
-			Err:  shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--locale"),
-			Hint: hint,
-		}, recovery)
+		return shared.WithRecoveryHints(shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--locale"), hint, recovery)
 	}
 	return createErr
 }
@@ -381,7 +373,7 @@ func resolveNewestIAPVersionID(ctx context.Context, d *shared.Deps, client *asc.
 	if err != nil {
 		return "", err
 	}
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 	resp, err := client.GetInAppPurchaseVersions(requestCtx, iapID, asc.Limit[asc.IAPVersionsOption](200))
 	if err != nil {

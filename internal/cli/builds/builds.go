@@ -68,7 +68,7 @@ readiness, the command stops without sending that request.`,
 			if *submit && *dryRun {
 				return shared.WithDiagnostic(
 					shared.WithJSONRecoveryHint(
-						d.UsageError("--submit cannot be used with --dry-run"),
+						d.InvalidUsageError("--submit cannot be used with --dry-run"),
 						"Pass --submit --confirm to submit for beta review, or --dry-run to preview without changes, not both.",
 					),
 					shared.DiagnosticConflictingInput,
@@ -147,7 +147,7 @@ readiness, the command stops without sending that request.`,
 					if len(addResult.AddedGroupIDs) == 0 {
 						return err
 					}
-					rerun := "After resolving the error, rerun the same command; App Store Connect accepts adding a group the build already has."
+					var rerun shared.JSONHint = "After resolving the error, rerun the same command; App Store Connect accepts adding a group the build already has."
 					if *submit {
 						rerun += " The beta app review was not submitted."
 					}
@@ -252,7 +252,7 @@ Examples:
 				v := false
 				attrs.UsesNonExemptEncryption = &v
 			default:
-				return d.UsageError("--uses-non-exempt-encryption must be 'true' or 'false'")
+				return d.InvalidUsageError("--uses-non-exempt-encryption must be 'true' or 'false'")
 			}
 
 			client, err := d.Client()

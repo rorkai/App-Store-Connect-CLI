@@ -72,7 +72,7 @@ func (t schemaTarget) check(d *shared.Deps) error {
 		return d.RequiredFlag("--container")
 	}
 	if _, err := cloudkitcore.PathSegment("container", *t.container); err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	return checkTeamIDFlag(d, *t.teamID)
 }
@@ -132,7 +132,7 @@ Examples:
 			} else {
 				var err error
 				if format, err = shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 			if err := target.check(d); err != nil {
@@ -143,7 +143,7 @@ Examples:
 			}
 			env, err := cloudkitcore.ParseEnvironment(*environment)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if out != "" && !*overwrite {
 				if err := rootfs.CheckCreateNewFile(out); err != nil {
@@ -245,7 +245,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err
@@ -326,7 +326,7 @@ func runSchemaValidate(ctx context.Context, d *shared.Deps, fs *flag.FlagSet, ar
 	}
 	format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	if err := target.check(d); err != nil {
 		return err
@@ -455,7 +455,7 @@ asc cloudkit schema export --environment development --out schema.ckdb
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err
@@ -488,19 +488,19 @@ asc cloudkit schema export --environment development --out schema.ckdb
 			}
 			toAPI, err := cloudkitcore.ParseEnvironment(toValue)
 			if err != nil {
-				return d.UsageError(toFlag + " must be development or production")
+				return d.InvalidUsageError(toFlag + " must be development or production")
 			}
 			var fromAPI string
 			if envMode {
 				if fromAPI, err = cloudkitcore.ParseEnvironment(fromValue); err != nil {
-					return d.UsageError("--from must be development or production")
+					return d.InvalidUsageError("--from must be development or production")
 				}
 				if fromAPI == toAPI {
-					return d.UsageError("--from and --to must be different environments")
+					return d.InvalidUsageError("--from and --to must be different environments")
 				}
 			}
 			if *failOnBreaking && toAPI != "PRODUCTION" {
-				return d.UsageError("--fail-on-breaking requires " + toFlag + " production")
+				return d.MissingUsageError("--fail-on-breaking requires " + toFlag + " production")
 			}
 			fromLabel := strings.ToLower(strings.TrimSpace(fromValue))
 			var fromSchema []byte
@@ -580,7 +580,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err
@@ -630,8 +630,8 @@ Examples:
 
 const schemaFixHint = "Fix the schema at the line and column Apple names, then check it with `asc cloudkit schema validate`."
 
-func withHint(err error, hint string) error {
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+func withHint(err error, hint shared.JSONHint) error {
+	return shared.WithRecoveryHints(err, string(hint), hint)
 }
 
 // readSchemaFlag reads the --file schema through rootfs, refusing symlinks,

@@ -22,6 +22,10 @@ const capabilityTypeRejected409 = `{"errors":[{"id":"032ccc48-fe85-44e8-bd80-c41
 // Apple's 201 when an enabled API-creatable capability is added again,
 // recorded live against app 6759231657's bundle ID (links trimmed): Apple is
 // already idempotent here and answers with the existing resource.
+// bundleResource answers GET /v1/bundleIds/bundle-1, the lookup capabilities
+// add makes to resolve --bundle before creating.
+const bundleResource = `{"data":{"type":"bundleIds","id":"bundle-1","attributes":{"identifier":"com.example.app","platform":"IOS"}}}`
+
 const capabilityDuplicateCreated201 = `{"data":{"type":"bundleIdCapabilities","id":"bundle-1_IN_APP_PURCHASE","attributes":{"capabilityType":"IN_APP_PURCHASE"},"relationships":{"bundleId":{"data":{"type":"bundleIds","id":"bundle-1"}}}}}`
 
 const existingCapabilities = `{"data":[{"type":"bundleIdCapabilities","id":"cap-icloud","attributes":{"capabilityType":"ICLOUD","settings":[]}},{"type":"bundleIdCapabilities","id":"cap-push","attributes":{"capabilityType":"PUSH_NOTIFICATIONS"}}],"links":{}}`
@@ -58,6 +62,9 @@ func TestCapabilitiesAddIfExistsSkipPassesThroughAppleIdempotentCreate(t *testin
 		"bundle-ids", "capabilities", "add", "--bundle", "bundle-1",
 		"--capability", "IN_APP_PURCHASE", "--if-exists", "skip", "--output", "json",
 	}, func(req ifExistsRequest) (*http.Response, error) {
+		if req.Method == http.MethodGet && req.Path == "/v1/bundleIds/bundle-1" {
+			return jsonResponse(http.StatusOK, bundleResource)
+		}
 		if req.Method == http.MethodPost && req.Path == "/v1/bundleIdCapabilities" {
 			return jsonResponse(http.StatusCreated, capabilityDuplicateCreated201)
 		}
@@ -67,8 +74,8 @@ func TestCapabilitiesAddIfExistsSkipPassesThroughAppleIdempotentCreate(t *testin
 	if runErr != nil {
 		t.Fatalf("run error: %v", runErr)
 	}
-	if len(seen) != 1 {
-		t.Fatalf("requests = %+v, want only the POST", seen)
+	if len(seen) != 2 {
+		t.Fatalf("requests = %+v, want the bundle lookup and the POST", seen)
 	}
 	if !strings.Contains(stdout, `"id":"bundle-1_IN_APP_PURCHASE"`) {
 		t.Fatalf("stdout = %q, want Apple's 201 envelope", stdout)
@@ -84,6 +91,8 @@ func TestCapabilitiesAddIfExistsSkipReturnsExistingCapability(t *testing.T) {
 		"--capability", "ICLOUD", "--if-exists", "skip", "--output", "json",
 	}, func(req ifExistsRequest) (*http.Response, error) {
 		switch {
+		case req.Method == http.MethodGet && req.Path == "/v1/bundleIds/bundle-1":
+			return jsonResponse(http.StatusOK, bundleResource)
 		case req.Method == http.MethodPost && req.Path == "/v1/bundleIdCapabilities":
 			return jsonResponse(http.StatusConflict, capabilityExists409)
 		case req.Method == http.MethodGet && req.Path == "/v1/bundleIds/bundle-1/bundleIdCapabilities":
@@ -96,8 +105,8 @@ func TestCapabilitiesAddIfExistsSkipReturnsExistingCapability(t *testing.T) {
 	if runErr != nil {
 		t.Fatalf("run error: %v", runErr)
 	}
-	if len(seen) != 2 {
-		t.Fatalf("requests = %+v, want POST then the read-back GET", seen)
+	if len(seen) != 3 {
+		t.Fatalf("requests = %+v, want the bundle lookup, POST, then the read-back GET", seen)
 	}
 	if !strings.Contains(stdout, `"id":"cap-icloud"`) || !strings.Contains(stdout, "ICLOUD") {
 		t.Fatalf("stdout = %q, want the existing ICLOUD capability", stdout)
@@ -118,6 +127,8 @@ func TestCapabilitiesAddIfExistsUpdatePatchesSettings(t *testing.T) {
 		"--if-exists", "update", "--output", "json",
 	}, func(req ifExistsRequest) (*http.Response, error) {
 		switch {
+		case req.Method == http.MethodGet && req.Path == "/v1/bundleIds/bundle-1":
+			return jsonResponse(http.StatusOK, bundleResource)
 		case req.Method == http.MethodPost && req.Path == "/v1/bundleIdCapabilities":
 			return jsonResponse(http.StatusConflict, capabilityExists409)
 		case req.Method == http.MethodGet && req.Path == "/v1/bundleIds/bundle-1/bundleIdCapabilities":
@@ -138,8 +149,8 @@ func TestCapabilitiesAddIfExistsUpdatePatchesSettings(t *testing.T) {
 	if runErr != nil {
 		t.Fatalf("run error: %v", runErr)
 	}
-	if len(seen) != 3 {
-		t.Fatalf("requests = %+v, want POST, read-back, PATCH", seen)
+	if len(seen) != 4 {
+		t.Fatalf("requests = %+v, want the bundle lookup, POST, read-back, PATCH", seen)
 	}
 	if !strings.Contains(stdout, "XCODE_6") {
 		t.Fatalf("stdout = %q, want the PATCH response", stdout)
@@ -157,6 +168,8 @@ func TestCapabilitiesAddIfExistsUpdateWithoutSettingsDoesNotPatch(t *testing.T) 
 		"--capability", "ICLOUD", "--if-exists", "update", "--output", "json",
 	}, func(req ifExistsRequest) (*http.Response, error) {
 		switch {
+		case req.Method == http.MethodGet && req.Path == "/v1/bundleIds/bundle-1":
+			return jsonResponse(http.StatusOK, bundleResource)
 		case req.Method == http.MethodPost && req.Path == "/v1/bundleIdCapabilities":
 			return jsonResponse(http.StatusConflict, capabilityExists409)
 		case req.Method == http.MethodGet && req.Path == "/v1/bundleIds/bundle-1/bundleIdCapabilities":
@@ -169,8 +182,8 @@ func TestCapabilitiesAddIfExistsUpdateWithoutSettingsDoesNotPatch(t *testing.T) 
 	if runErr != nil {
 		t.Fatalf("run error: %v", runErr)
 	}
-	if len(seen) != 2 {
-		t.Fatalf("requests = %+v, want POST then the read-back GET only", seen)
+	if len(seen) != 3 {
+		t.Fatalf("requests = %+v, want the bundle lookup, POST, then the read-back GET only", seen)
 	}
 	if !strings.Contains(stderr, "left unchanged") {
 		t.Fatalf("stderr = %q, want the left-unchanged outcome", stderr)

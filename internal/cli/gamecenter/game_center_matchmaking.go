@@ -93,9 +93,8 @@ func newGameCenterMatchmakingQueuesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center matchmaking queues view --id "QUEUE_ID"`,
-		IDUsage:            "Matchmaking queue ID",
-		IDType:             "gameCenterMatchmakingQueues",
-		RequiredDiagnostic: true,
+		IDUsage: "Matchmaking queue ID",
+		IDType:  "gameCenterMatchmakingQueues",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterMatchmakingQueue(ctx, id)
 		},
@@ -223,10 +222,9 @@ func newGameCenterMatchmakingQueuesDeleteCommand(d *shared.Deps) *ffcli.Command 
 
 Examples:
   asc game-center matchmaking queues delete --id "QUEUE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Matchmaking queue ID",
-		IDType:             "gameCenterMatchmakingQueues",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Matchmaking queue ID",
+		IDType:  "gameCenterMatchmakingQueues",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterMatchmakingQueue(ctx, id)
 		},
@@ -294,9 +292,8 @@ func newGameCenterMatchmakingRuleSetsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center matchmaking rule-sets view --id "RULE_SET_ID"`,
-		IDUsage:            "Matchmaking rule set ID",
-		IDType:             "gameCenterMatchmakingRuleSets",
-		RequiredDiagnostic: true,
+		IDUsage: "Matchmaking rule set ID",
+		IDType:  "gameCenterMatchmakingRuleSets",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterMatchmakingRuleSet(ctx, id)
 		},
@@ -434,10 +431,9 @@ func newGameCenterMatchmakingRuleSetsDeleteCommand(d *shared.Deps) *ffcli.Comman
 
 Examples:
   asc game-center matchmaking rule-sets delete --id "RULE_SET_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Matchmaking rule set ID",
-		IDType:             "gameCenterMatchmakingRuleSets",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Matchmaking rule set ID",
+		IDType:  "gameCenterMatchmakingRuleSets",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterMatchmakingRuleSet(ctx, id)
 		},
@@ -478,7 +474,6 @@ Examples:
 		ParentFlag:           "rule-set-id",
 		ParentUsage:          "Matchmaking rule set ID",
 		ParentType:           "gameCenterMatchmakingRuleSets",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, ruleSetId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -524,7 +519,6 @@ Examples:
 		ParentFlag:           "rule-set-id",
 		ParentUsage:          "Matchmaking rule set ID",
 		ParentType:           "gameCenterMatchmakingRuleSets",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, ruleSetId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -588,7 +582,7 @@ Examples:
 			if strings.TrimSpace(*weight) != "" {
 				val, err := parseMatchmakingRuleWeight(*weight)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				attrs.Weight = &val
 			}
@@ -654,7 +648,7 @@ Examples:
 			if strings.TrimSpace(*weight) != "" {
 				val, err := parseMatchmakingRuleWeight(*weight)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				attrs.Weight = &val
 				hasUpdate = true
@@ -703,10 +697,9 @@ func newGameCenterMatchmakingRulesDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center matchmaking rules delete --id "RULE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Matchmaking rule ID",
-		IDType:             "gameCenterMatchmakingRules",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Matchmaking rule ID",
+		IDType:  "gameCenterMatchmakingRules",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterMatchmakingRule(ctx, id)
 		},
@@ -753,7 +746,6 @@ Examples:
 		ParentFlag:           "rule-set-id",
 		ParentUsage:          "Matchmaking rule set ID",
 		ParentType:           "gameCenterMatchmakingRuleSets",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, ruleSetId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -891,10 +883,9 @@ func newGameCenterMatchmakingTeamsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center matchmaking teams delete --id "TEAM_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Matchmaking team ID",
-		IDType:             "gameCenterMatchmakingTeams",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Matchmaking team ID",
+		IDType:  "gameCenterMatchmakingTeams",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterMatchmakingTeam(ctx, id)
 		},
@@ -1154,7 +1145,7 @@ Examples:
 // does not document, and returns the canonical group-by dimensions to send.
 func resolveRuleMetricsDimensions(d *shared.Deps, name string, support ruleMetricsSupport, groupBy string, filterResult string) ([]string, error) {
 	if strings.TrimSpace(filterResult) != "" && !support.filterResult {
-		return nil, d.UsageErrorf("game-center matchmaking metrics %s: --filter-result is not supported by this endpoint (supported filters: --filter-queue)", name)
+		return nil, d.InvalidUsageErrorf("game-center matchmaking metrics %s: --filter-result is not supported by this endpoint (supported filters: --filter-queue)", name)
 	}
 
 	requested := shared.SplitCSV(groupBy)
@@ -1162,7 +1153,7 @@ func resolveRuleMetricsDimensions(d *shared.Deps, name string, support ruleMetri
 	for _, value := range requested {
 		canonical, ok := canonicalRuleMetricsGroupBy(support.groupBy, value)
 		if !ok {
-			return nil, d.UsageErrorf("game-center matchmaking metrics %s: unsupported --group-by value %q (supported values: %s)", name, value, strings.Join(support.groupBy, ", "))
+			return nil, d.InvalidUsageErrorf("game-center matchmaking metrics %s: unsupported --group-by value %q (supported values: %s)", name, value, strings.Join(support.groupBy, ", "))
 		}
 		dimensions = append(dimensions, canonical)
 	}
@@ -1197,7 +1188,7 @@ func runMetricsQueue(ctx context.Context, d *shared.Deps, name string, fs *flag.
 		return fmt.Errorf("game-center matchmaking metrics %s: %w", name, err)
 	}
 
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	opts := []asc.GCMatchmakingMetricsOption{
@@ -1279,7 +1270,7 @@ func runMetricsRule(ctx context.Context, d *shared.Deps, name string, fs *flag.F
 		return fmt.Errorf("game-center matchmaking metrics %s: %w", name, err)
 	}
 
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	opts := []asc.GCMatchmakingMetricsOption{

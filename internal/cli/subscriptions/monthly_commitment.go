@@ -93,34 +93,34 @@ Examples:
 				return err
 			}
 			if *availableInNew {
-				return d.UsageError("--available-in-new-territories is not supported for MONTHLY plan availability")
+				return d.InvalidUsageError("--available-in-new-territories is not supported for MONTHLY plan availability")
 			}
 
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" {
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 			monthlyPrice := strings.TrimSpace(*price)
 			if monthlyPrice == "" {
-				return d.UsageError("--price is required")
+				return d.RequiredFlagError("--price", "--price is required")
 			}
 			if err := shared.ValidateFinitePriceFlag("--price", monthlyPrice); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			priceTerritoryID, err := normalizeMonthlyCommitmentTerritory(*priceTerritory, "--price-territory")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if _, excluded := monthlyCommitmentExcludedTerritories[priceTerritoryID]; excluded {
-				return d.UsageError("--price-territory cannot be USA for monthly-commitment billing")
+				return d.InvalidUsageError("--price-territory cannot be USA for monthly-commitment billing")
 			}
 
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(territoryIDs) == 0 {
-				return d.UsageError("--territories is required")
+				return d.RequiredFlagError("--territories", "--territories is required")
 			}
 			territoryIDs, excluded := filterMonthlyCommitmentTerritories(territoryIDs)
 			printMonthlyCommitmentTerritoryWarning(d, excluded)
@@ -259,14 +259,14 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" {
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(territoryIDs) == 0 {
-				return d.UsageError("--territories is required")
+				return d.RequiredFlagError("--territories", "--territories is required")
 			}
 			territoryIDs, excluded := filterMonthlyCommitmentTerritories(territoryIDs)
 			printMonthlyCommitmentTerritoryWarning(d, excluded)
@@ -340,17 +340,17 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" {
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 			var planTypeFilter asc.SubscriptionPlanType
 			planTypeProvided := shared.FlagProvided(fs, "plan-type")
 			if planTypeProvided {
 				if strings.TrimSpace(*planType) == "" {
-					return d.UsageError("invalid value for --plan-type: cannot be empty")
+					return d.InvalidUsageError("invalid value for --plan-type: cannot be empty")
 				}
 				normalized, err := normalizeSubscriptionPlanType(*planType)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				planTypeFilter = normalized
 			}
@@ -404,7 +404,7 @@ func parseSubscriptionPricePlanType(d *shared.Deps, fs *flag.FlagSet, value stri
 	}
 	planType, err := normalizeSubscriptionPlanType(value)
 	if err != nil {
-		return "", d.UsageError(err.Error())
+		return "", d.UsageErr(err)
 	}
 	return planType, nil
 }
@@ -438,7 +438,7 @@ func normalizeSubscriptionBillingMode(value string) (subscriptionBillingMode, er
 func normalizeMonthlyCommitmentTerritory(value string, flagName string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("%s is required", flagName)
+		return "", &shared.MissingFlagError{Flag: flagName}
 	}
 	territory, err := ascterritory.Normalize(trimmed)
 	if err != nil {
@@ -493,19 +493,16 @@ func validateMonthlyCommitmentPriceRange(subscriptionID, territoryID, monthlyPri
 	max := new(big.Rat).Mul(upfront, big.NewRat(3, 2))
 	if total.Cmp(upfront) < 0 || total.Cmp(max) > 0 {
 		minMonthly, maxMonthly := monthlyCommitmentPriceBounds(upfront)
-		return shared.WithDiagnostic(shared.WithJSONRecoveryHint(&shared.HintedError{
-			Err: shared.NewValidationError(fmt.Errorf(
-				"monthly commitment total %s is outside the allowed range [%s, %s] based on upfront price %s",
-				formatMoneyRat(total),
-				formatMoneyRat(upfront),
-				formatMoneyRat(max),
-				formatMoneyRat(upfront),
-			)),
-			Hint: fmt.Sprintf(
-				"In %s, pass a --price from %s to %s, so that 12 payments total from the upfront annual price to 1.5 times it. List the prices Apple offers in that range with %s.",
-				territoryID, minMonthly, maxMonthly, monthlyPricePointsCommand(subscriptionID, territoryID, minMonthly, maxMonthly),
-			),
-		}, "Pass a --price whose 12 monthly payments total between the upfront annual price and 1.5 times that price. "+monthlyPricePointsJSONHint), shared.DiagnosticInvalidInput, "--price")
+		return shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(fmt.Errorf(
+			"monthly commitment total %s is outside the allowed range [%s, %s] based on upfront price %s",
+			formatMoneyRat(total),
+			formatMoneyRat(upfront),
+			formatMoneyRat(max),
+			formatMoneyRat(upfront),
+		)), fmt.Sprintf(
+			"In %s, pass a --price from %s to %s, so that 12 payments total from the upfront annual price to 1.5 times it. List the prices Apple offers in that range with %s.",
+			territoryID, minMonthly, maxMonthly, monthlyPricePointsCommand(subscriptionID, territoryID, minMonthly, maxMonthly),
+		), "Pass a --price whose 12 monthly payments total between the upfront annual price and 1.5 times that price. "+monthlyPricePointsJSONHint), shared.DiagnosticInvalidInput, "--price")
 	}
 	return nil
 }
@@ -537,13 +534,10 @@ func monthlyPricePointsCommand(subscriptionID, territoryID, minMonthly, maxMonth
 // missingUpfrontPriceError reports territories that have no UPFRONT price yet,
 // which monthly-commitment billing builds on, with the commands that set one.
 func missingUpfrontPriceError(err error, subscriptionID string, territoryIDs []string, parameter string) error {
-	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(&shared.HintedError{
-		Err: shared.NewValidationError(err),
-		Hint: fmt.Sprintf(
-			"Monthly-commitment billing needs an UPFRONT price in each territory first. Set one in %s with `asc subscriptions pricing prices set --subscription-id %q --territory %s --price \"PRICE\"`, or in every territory from one base price with `asc subscriptions pricing equalize --subscription-id %q --base-price \"PRICE\" --confirm`, then run this command again.",
-			strings.Join(territoryIDs, ", "), subscriptionID, territoryIDs[0], subscriptionID,
-		),
-	}, "Set an UPFRONT price in each intended territory before enabling monthly commitment. Use asc subscriptions pricing prices set --subscription-id SUBSCRIPTION_ID --territory TERRITORY --price PRICE for a missing upfront price."), shared.DiagnosticStateNotReady, parameter)
+	return shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(err), fmt.Sprintf(
+		"Monthly-commitment billing needs an UPFRONT price in each territory first. Set one in %s with `asc subscriptions pricing prices set --subscription-id %q --territory %s --price \"PRICE\"`, or in every territory from one base price with `asc subscriptions pricing equalize --subscription-id %q --base-price \"PRICE\" --confirm`, then run this command again.",
+		strings.Join(territoryIDs, ", "), subscriptionID, territoryIDs[0], subscriptionID,
+	), "Set an UPFRONT price in each intended territory before enabling monthly commitment. Use asc subscriptions pricing prices set --subscription-id SUBSCRIPTION_ID --territory TERRITORY --price PRICE for a missing upfront price."), shared.DiagnosticStateNotReady, parameter)
 }
 
 func parsePositiveMoneyRat(value string, label string) (*big.Rat, error) {
@@ -679,11 +673,8 @@ func prepareMonthlySubscriptionPrices(
 			if upfront, parseErr := parsePositiveMoneyRat(upfrontPrices[normalizedTerritoryID], "upfront price"); parseErr == nil {
 				minMonthly, maxMonthly = monthlyCommitmentPriceBounds(upfront)
 			}
-			return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(&shared.HintedError{
-				Err: shared.NewValidationError(fmt.Errorf("resolve monthly price for %s: %w", territoryID, err)),
-				Hint: fmt.Sprintf("List the prices Apple offers in %s with %s and pass one of them as --price.",
-					normalizedTerritoryID, monthlyPricePointsCommand(subscriptionID, normalizedTerritoryID, minMonthly, maxMonthly)),
-			}, monthlyPricePointsJSONHint+" Pass one of the supported amounts as --price."), shared.DiagnosticInvalidInput, "--price")
+			return nil, shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(fmt.Errorf("resolve monthly price for %s: %w", territoryID, err)), fmt.Sprintf("List the prices Apple offers in %s with %s and pass one of them as --price.",
+				normalizedTerritoryID, monthlyPricePointsCommand(subscriptionID, normalizedTerritoryID, minMonthly, maxMonthly)), monthlyPricePointsJSONHint+" Pass one of the supported amounts as --price."), shared.DiagnosticInvalidInput, "--price")
 		}
 		resolvedMonthlyPrice := monthlyPrice
 		for _, tier := range tiers {
@@ -772,15 +763,14 @@ func subscriptionPlanAvailabilityTerritories(
 ) ([]string, error) {
 	territoryIDs := make([]string, 0)
 	seenTerritories := make(map[string]struct{})
-	seenNextURLs := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	nextURL := ""
 	for {
 		opts := []asc.LinkagesOption{asc.Limit[asc.LinkagesOption](200)}
 		if nextURL != "" {
-			if _, seen := seenNextURLs[nextURL]; seen {
+			if nextGuard.Repeats(nextURL) {
 				return nil, fmt.Errorf("repeated pagination URL: %s", nextURL)
 			}
-			seenNextURLs[nextURL] = struct{}{}
 			opts = []asc.LinkagesOption{asc.NextURL[asc.LinkagesOption](nextURL)}
 		}
 

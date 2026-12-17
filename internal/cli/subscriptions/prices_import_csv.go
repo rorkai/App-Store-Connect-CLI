@@ -17,6 +17,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 type subscriptionPriceImportCSVRow struct {
@@ -73,7 +74,7 @@ func subscriptionImportCSVOpenError(err error) error {
 	if !ok {
 		return err
 	}
-	hint := "Check that --input points to an existing CSV file you can read."
+	const hint = "Check that --input points to an existing CSV file you can read."
 	return shared.WithJSONRecoveryHint(shared.WithDiagnostic(shared.NewValidationError(err), code, "--input"), hint)
 }
 
@@ -128,7 +129,7 @@ func readSubscriptionPricesImportCSV(d *shared.Deps, path string) ([]subscriptio
 
 func parseSubscriptionPricesImportCSVHeader(d *shared.Deps, header []string) (map[string]int, error) {
 	if len(header) == 0 {
-		return nil, d.UsageError("CSV header row is required")
+		return nil, d.MissingUsageError("CSV header row is required")
 	}
 
 	knownIdx := make(map[string]int)
@@ -139,16 +140,16 @@ func parseSubscriptionPricesImportCSVHeader(d *shared.Deps, header []string) (ma
 			continue
 		}
 		if _, exists := knownIdx[canonical]; exists {
-			return nil, d.UsageErrorf("duplicate CSV column %q", canonical)
+			return nil, d.InvalidUsageErrorf("duplicate CSV column %q", canonical)
 		}
 		knownIdx[canonical] = idx
 	}
 
 	if _, ok := knownIdx["territory"]; !ok {
-		return nil, d.UsageError(`CSV header must include required column "territory"`)
+		return nil, d.MissingUsageError(`CSV header must include required column "territory"`)
 	}
 	if _, ok := knownIdx["price"]; !ok {
-		return nil, d.UsageError(`CSV header must include required column "price"`)
+		return nil, d.MissingUsageError(`CSV header must include required column "price"`)
 	}
 	return knownIdx, nil
 }
@@ -166,27 +167,27 @@ func parseSubscriptionPricesImportCSVRow(d *shared.Deps, record []string, column
 	if startDate != "" {
 		normalized, err := normalizeSubscriptionPriceImportDate(startDate)
 		if err != nil {
-			return subscriptionPriceImportCSVRow{}, d.UsageErrorf("row %d: %v", rowNumber, err)
+			return subscriptionPriceImportCSVRow{}, d.UsageErr(fmt.Errorf("row %d: %w", rowNumber, err))
 		}
 		startDate = normalized
 	}
 
 	currencyCode := strings.ToUpper(strings.TrimSpace(get("currency_code")))
 	if currencyCode != "" && !isISO4217Code(currencyCode) {
-		return subscriptionPriceImportCSVRow{}, d.UsageErrorf("row %d: currency_code must be a 3-letter ISO 4217 code", rowNumber)
+		return subscriptionPriceImportCSVRow{}, d.InvalidUsageErrorf("row %d: currency_code must be a 3-letter ISO 4217 code", rowNumber)
 	}
 
 	preserved, preservedSet, err := parseSubscriptionPriceImportBool(get("preserved"))
 	if err != nil {
-		return subscriptionPriceImportCSVRow{}, d.UsageErrorf("row %d: preserved must be true or false", rowNumber)
+		return subscriptionPriceImportCSVRow{}, d.InvalidUsageErrorf("row %d: preserved must be true or false", rowNumber)
 	}
 	preserveCurrentPrice, preserveCurrentPriceSet, err := parseSubscriptionPriceImportBool(get("preserve_current_price"))
 	if err != nil {
-		return subscriptionPriceImportCSVRow{}, d.UsageErrorf("row %d: preserve_current_price must be true or false", rowNumber)
+		return subscriptionPriceImportCSVRow{}, d.InvalidUsageErrorf("row %d: preserve_current_price must be true or false", rowNumber)
 	}
 	switch {
 	case preservedSet && preserveCurrentPriceSet && preserved != preserveCurrentPrice:
-		return subscriptionPriceImportCSVRow{}, d.UsageErrorf("row %d: preserved and preserve_current_price must match when both are provided", rowNumber)
+		return subscriptionPriceImportCSVRow{}, d.InvalidUsageErrorf("row %d: preserved and preserve_current_price must match when both are provided", rowNumber)
 	case preserveCurrentPriceSet:
 		preserved = preserveCurrentPrice
 		preservedSet = true
@@ -196,7 +197,7 @@ func parseSubscriptionPricesImportCSVRow(d *shared.Deps, record []string, column
 	if value := get("plan_type"); value != "" {
 		planType, err = normalizeSubscriptionPlanType(value)
 		if err != nil {
-			return subscriptionPriceImportCSVRow{}, d.UsageErrorf("row %d: plan_type must be one of: MONTHLY, UPFRONT", rowNumber)
+			return subscriptionPriceImportCSVRow{}, d.InvalidUsageErrorf("row %d: plan_type must be one of: MONTHLY, UPFRONT", rowNumber)
 		}
 	}
 
@@ -400,7 +401,7 @@ func resolveSubscriptionPriceImportTerritoryID(raw string) (string, error) {
 func normalizeSubscriptionPriceImportPrice(value string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("price is required")
+		return "", fmt.Errorf("price is %w", inputerror.ErrRequired)
 	}
 	rat := new(big.Rat)
 	if _, ok := rat.SetString(trimmed); !ok {

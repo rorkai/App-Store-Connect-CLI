@@ -20,6 +20,7 @@ import (
 	"unicode"
 
 	core "github.com/rudrankriyam/App-Store-Connect-CLI/internal/distribution"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
@@ -441,7 +442,7 @@ func newDistributionID(prefix string) (string, error) {
 
 func sealDistributionPlan(plan *persistedDistributionPlan) error {
 	if plan == nil {
-		return fmt.Errorf("distribution plan is required")
+		return fmt.Errorf("distribution plan is %w", inputerror.ErrRequired)
 	}
 	hash, err := canonicalDistributionPlanHash(*plan)
 	if err != nil {
@@ -516,7 +517,7 @@ func validatePersistedDistributionPlan(plan persistedDistributionPlan) error {
 		}
 	}
 	if err := validateDistributionText("identity.certificateResourceId", plan.Identity.CertificateResourceID, 256); err != nil {
-		return fmt.Errorf("identity.certificateResourceId is required and bounded")
+		return fmt.Errorf("identity.certificateResourceId is %w and bounded", inputerror.ErrRequired)
 	}
 	if plan.Ready && plan.Identity.CertificateResourceID == "" {
 		return fmt.Errorf("ready plan requires identity.certificateResourceId")
@@ -538,14 +539,14 @@ func validatePersistedDistributionPlan(plan persistedDistributionPlan) error {
 		"archive.teamId": plan.Archive.TeamID, "identity.teamId": plan.Identity.TeamID,
 	} {
 		if value == "" {
-			return fmt.Errorf("%s is required", name)
+			return fmt.Errorf("%s is %w", name, inputerror.ErrRequired)
 		}
 		if err := validateDistributionText(name, value, 256); err != nil {
 			return err
 		}
 	}
 	if plan.Archive.Title == "" || plan.Archive.PublishedTitle == "" {
-		return fmt.Errorf("archive.title and archive.publishedTitle are required")
+		return fmt.Errorf("archive.title and archive.publishedTitle are %w", inputerror.ErrRequired)
 	}
 	if err := validateDistributionText("archive.title", plan.Archive.Title, 512); err != nil {
 		return err
@@ -785,7 +786,7 @@ func validatePersistedDistributionRunState(state persistedDistributionRunState) 
 
 func validatePersistedDistributionRunStateForRoot(stateDir string, state persistedDistributionRunState) error {
 	if strings.TrimSpace(stateDir) == "" {
-		return fmt.Errorf("distribution state root is required")
+		return fmt.Errorf("distribution state root is %w", inputerror.ErrRequired)
 	}
 	if _, err := filepath.Abs(filepath.Clean(stateDir)); err != nil {
 		return fmt.Errorf("resolve distribution state root: %w", err)
@@ -1315,7 +1316,7 @@ func validatePersistedDistributionReceipt(receipt persistedDistributionReceipt) 
 		"teamId": receipt.TeamID, "profileResourceId": receipt.ProfileResourceID, "profileUuid": receipt.ProfileUUID,
 	} {
 		if value == "" {
-			return fmt.Errorf("%s is required", name)
+			return fmt.Errorf("%s is %w", name, inputerror.ErrRequired)
 		}
 		if err := validateDistributionText(name, value, 256); err != nil {
 			return err

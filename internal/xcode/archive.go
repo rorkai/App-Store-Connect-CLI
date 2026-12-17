@@ -133,10 +133,10 @@ func validateArchiveOptions(opts ArchiveOptions) error {
 		return fmt.Errorf("--source-provenance requires --project; a workspace does not identify the producing checkout")
 	}
 	if opts.Scheme == "" {
-		return fmt.Errorf("--scheme is required")
+		return missingFlag("--scheme")
 	}
 	if opts.ArchivePath == "" {
-		return fmt.Errorf("--archive-path is required")
+		return missingFlag("--archive-path")
 	}
 	if !strings.EqualFold(filepath.Ext(opts.ArchivePath), ".xcarchive") {
 		return fmt.Errorf("--archive-path must end with .xcarchive")

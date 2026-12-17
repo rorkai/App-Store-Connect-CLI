@@ -9,7 +9,6 @@ import (
 	"io"
 	"sort"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -18,6 +17,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	validatecmd "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/validate"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
@@ -33,8 +33,6 @@ const (
 	subscriptionsSetupStepSetPrice                = "set_price"
 	subscriptionsSetupStepSetAvailability         = "set_availability"
 	subscriptionsSetupStepVerifyState             = "verify_state"
-
-	subscriptionDescriptionMaxLength = 55
 )
 
 type subscriptionsSetupOptions struct {
@@ -156,19 +154,6 @@ func newSubscriptionsSetupConflictError(format string, args ...any) error {
 }
 
 // newSubscriptionsSetupCommand returns the high-level subscriptions bootstrap workflow command.
-// subscriptionDescriptionConstraints declares the --description limit that
-// validateSubscriptionDescriptionLength enforces.
-var subscriptionDescriptionConstraints = shared.CommandConstraints{Rules: []shared.ConstraintRule{{
-	Kind: "maxLength", Flags: []string{"--description"}, Maximum: new(subscriptionDescriptionMaxLength), Unit: "unicodeCodePoints", TrimSpace: true,
-}}}
-
-func validateSubscriptionDescriptionLength(d *shared.Deps, description string) error {
-	if utf8.RuneCountInString(strings.TrimSpace(description)) > subscriptionDescriptionMaxLength {
-		return shared.WithMaxLengthDiagnostic(d.UsageErrorf("--description must be at most %d characters", subscriptionDescriptionMaxLength), "--description", subscriptionDescriptionMaxLength)
-	}
-	return nil
-}
-
 func newSubscriptionsSetupCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("setup", flag.ExitOnError)
 
@@ -192,7 +177,7 @@ func newSubscriptionsSetupCommand(d *shared.Deps) *ffcli.Command {
 	locale := fs.String("locale", "", "Locale for the first subscription localization (e.g., en-US)")
 	displayName := fs.String("display-name", "", "Display name for the first subscription localization")
 	nameAlias := fs.String("name", "", "Display name alias")
-	description := fs.String("description", "", fmt.Sprintf("Description for the first subscription localization (at most %d characters)", subscriptionDescriptionMaxLength))
+	description := fs.String("description", "", fmt.Sprintf("Description for the first subscription localization (at most %d characters)", shared.ProductLocalizationDescriptionMaxLength))
 	reviewScreenshot := fs.String("review-screenshot", "", "Path to the App Review screenshot for the subscription")
 
 	priceTerritory := fs.String("price-territory", "", "Territory used to resolve and verify the initial subscription price (accepts alpha-2, alpha-3, or exact English country name)")
@@ -208,7 +193,7 @@ func newSubscriptionsSetupCommand(d *shared.Deps) *ffcli.Command {
 	noVerify := fs.Bool("no-verify", false, "Skip post-create readback verification for faster execution")
 	repair := fs.Bool("repair", false, "Atomically rebuild and re-save the complete equalized price matrix")
 	output := d.BindOutputFlags(fs)
-	shared.SetCommandConstraints(fs, subscriptionDescriptionConstraints)
+	shared.SetCommandConstraints(fs, shared.ProductLocalizationDescriptionConstraints)
 
 	shared.HideFlagFromHelp(fs.Lookup("group-ref-name"))
 	shared.HideFlagFromHelp(fs.Lookup("ref-name"))
@@ -257,30 +242,30 @@ Examples:
 
 			groupReferenceNameValue, err := resolveSubscriptionsSetupAlias(*groupReferenceName, *groupRefNameAlias, "--group-reference-name", "--group-ref-name")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			referenceNameValue, err := resolveSubscriptionsSetupAlias(*referenceName, *refNameAlias, "--reference-name", "--ref-name")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			displayNameValue, err := resolveSubscriptionsSetupAlias(*displayName, *nameAlias, "--display-name", "--name")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			priceTerritoryValue := strings.TrimSpace(*priceTerritory)
 			if shared.FlagProvided(fs, "price-territory") && priceTerritoryValue == "" {
-				return d.UsageError("--price-territory cannot be empty")
+				return d.InvalidUsageError("--price-territory cannot be empty")
 			}
 			if priceTerritoryValue != "" {
 				priceTerritoryValue, err = ascterritory.Normalize(priceTerritoryValue)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 			territoryValues, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			opts := subscriptionsSetupOptions{
@@ -312,19 +297,19 @@ Examples:
 			}
 
 			if opts.GroupID == "" && opts.GroupReferenceName == "" {
-				return d.UsageError("one of --group-id or --group-reference-name is required")
+				return d.MissingUsageError("one of --group-id or --group-reference-name is required")
 			}
 			if opts.GroupID != "" && opts.GroupReferenceName != "" {
-				return d.UsageError("--group-id and --group-reference-name are mutually exclusive")
+				return d.InvalidUsageError("--group-id and --group-reference-name are mutually exclusive")
 			}
 			if opts.GroupID == "" && opts.AppID == "" {
-				return d.UsageError("--app is required when creating a new group")
+				return d.MissingUsageError("--app is required when creating a new group")
 			}
 			if opts.ReferenceName == "" {
-				return d.UsageError("--reference-name is required")
+				return d.RequiredFlagError("--reference-name", "--reference-name is required")
 			}
 			if opts.ProductID == "" {
-				return d.UsageError("--product-id is required")
+				return d.RequiredFlagError("--product-id", "--product-id is required")
 			}
 			if err := validateSubscriptionReviewFlags(d, fs, opts.ReviewNote, opts.GroupLevel); err != nil {
 				return err
@@ -332,35 +317,35 @@ Examples:
 
 			normalizedPeriod, err := normalizeSubscriptionPeriod(*subscriptionPeriod, false)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			opts.SubscriptionPeriod = normalizedPeriod
 			if opts.EnableMonthlyCommitment && opts.SubscriptionPeriod != asc.SubscriptionPeriodOneYear {
 				return d.UsageError("--enable-monthly-commitment requires --subscription-period ONE_YEAR")
 			}
 			if opts.EnableMonthlyCommitment {
-				return d.UsageError("--enable-monthly-commitment is not supported by setup yet; create the ONE_YEAR subscription first, then run `asc subscriptions pricing monthly-commitment enable`")
+				return d.InvalidUsageError("--enable-monthly-commitment is not supported by setup yet; create the ONE_YEAR subscription first, then run `asc subscriptions pricing monthly-commitment enable`")
 			}
 
 			if opts.hasLocalization() ||
 				shared.FlagProvided(fs, "locale", "display-name", "name") {
 				if opts.Locale == "" {
-					return d.UsageError("--locale is required when localization flags are provided")
+					return d.MissingUsageError("--locale is required when localization flags are provided")
 				}
 				if opts.DisplayName == "" {
-					return d.UsageError("--display-name is required when localization flags are provided")
+					return d.MissingUsageError("--display-name is required when localization flags are provided")
 				}
-				if err := validateSubscriptionDescriptionLength(d, opts.Description); err != nil {
+				if err := shared.ValidateProductLocalizationDescription(d, opts.Description); err != nil {
 					return err
 				}
 			}
 			if opts.hasGroupLocalization() ||
 				shared.FlagProvided(fs, "group-locale", "group-display-name") {
 				if opts.GroupLocale == "" {
-					return d.UsageError("--group-locale is required when group localization flags are provided")
+					return d.MissingUsageError("--group-locale is required when group localization flags are provided")
 				}
 				if opts.GroupDisplayName == "" {
-					return d.UsageError("--group-display-name is required when group localization flags are provided")
+					return d.MissingUsageError("--group-display-name is required when group localization flags are provided")
 				}
 			}
 			if opts.hasLocalization() || opts.hasGroupLocalization() {
@@ -383,21 +368,21 @@ Examples:
 			}
 
 			if shared.FlagProvided(fs, "price-point-id") && opts.PricePointID == "" {
-				return d.UsageError("--price-point-id cannot be empty")
+				return d.InvalidUsageError("--price-point-id cannot be empty")
 			}
 			if shared.FlagProvided(fs, "price") && opts.Price == "" {
-				return d.UsageError("--price cannot be empty")
+				return d.InvalidUsageError("--price cannot be empty")
 			}
 			if err := shared.ValidateFinitePriceFlag("--price", opts.Price); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if shared.FlagProvided(fs, "tier") && opts.Tier <= 0 {
-				return d.UsageError("--tier must be a positive integer")
+				return d.InvalidUsageError("--tier must be a positive integer")
 			}
 			hasPricing := opts.hasPricing(*startDate)
 			if hasPricing {
 				if opts.PriceTerritory == "" {
-					return d.UsageError("--price-territory is required when pricing flags are provided")
+					return d.MissingUsageError("--price-territory is required when pricing flags are provided")
 				}
 				selectorCount := 0
 				if opts.PricePointID != "" {
@@ -410,23 +395,26 @@ Examples:
 					selectorCount++
 				}
 				if selectorCount == 0 {
-					return d.UsageError("one of --price-point-id, --tier, or --price is required when pricing flags are provided")
+					return d.MissingUsageError("one of --price-point-id, --tier, or --price is required when pricing flags are provided")
 				}
 				if selectorCount > 1 {
-					return d.UsageError("--price-point-id, --tier, and --price are mutually exclusive")
+					return d.InvalidUsageError("--price-point-id, --tier, and --price are mutually exclusive")
+				}
+				if err := d.PricePointTerritoryError(opts.PricePointID, "--price-territory", opts.PriceTerritory, "asc subscriptions pricing price-points list --subscription-id SUBSCRIPTION_ID"); err != nil {
+					return err
 				}
 			}
 
 			if strings.TrimSpace(*startDate) != "" {
 				normalizedStartDate, err := shared.NormalizeDate(*startDate, "--start-date")
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				opts.StartDate = normalizedStartDate
 			}
 
 			if opts.hasAvailability() && len(subscriptionsSetupAvailabilityTerritories(opts)) == 0 {
-				return d.UsageError("--territories is required when availability flags are provided unless --price-territory can be used to derive availability")
+				return d.MissingUsageError("--territories is required when availability flags are provided unless --price-territory can be used to derive availability")
 			}
 
 			result, runErr := executeSubscriptionsSetup(ctx, d, opts)
@@ -693,7 +681,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 			StartDate: opts.StartDate,
 			PlanType:  asc.SubscriptionPlanTypeUpfront,
 		}
-		priceCtx, priceCancel := d.ReadSequenceTimeout(ctx)
+		priceCtx, priceCancel := d.Timeout(ctx)
 		preflightFoundPrice, preflightHasExistingPrices, err = findExistingSubscriptionSetupPrice(priceCtx, client, result.SubscriptionID, resolvedPricePointID, opts.PriceTerritory, priceAttrs)
 		priceCancel()
 		if err != nil {
@@ -730,7 +718,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 		availabilityAttrs := asc.SubscriptionAvailabilityAttributes{
 			AvailableInNewTerritories: opts.AvailableInNewTerritories,
 		}
-		availabilityCtx, availabilityCancel := d.ReadSequenceTimeout(ctx)
+		availabilityCtx, availabilityCancel := d.Timeout(ctx)
 		preflightAvailabilityID, preflightFoundAvailability, preflightHasAvailability, err = findExistingSubscriptionSetupAvailability(availabilityCtx, client, result.SubscriptionID, availabilityTerritories, availabilityAttrs)
 		availabilityCancel()
 		if err != nil {
@@ -917,7 +905,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 				found = preflightFoundPrice
 				hasExistingPrices = preflightHasExistingPrices
 			} else {
-				priceCtx, priceCancel := d.ReadSequenceTimeout(ctx)
+				priceCtx, priceCancel := d.Timeout(ctx)
 				found, hasExistingPrices, err = findExistingSubscriptionSetupPrice(priceCtx, client, result.SubscriptionID, result.ResolvedPricePointID, opts.PriceTerritory, priceAttrs)
 				priceCancel()
 				if err != nil {
@@ -980,7 +968,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 				found = preflightFoundAvailability
 				hasExistingAvailability = preflightHasAvailability
 			} else {
-				availabilityCtx, availabilityCancel := d.ReadSequenceTimeout(ctx)
+				availabilityCtx, availabilityCancel := d.Timeout(ctx)
 				existingAvailabilityID, found, hasExistingAvailability, err = findExistingSubscriptionSetupAvailability(availabilityCtx, client, result.SubscriptionID, availabilityTerritories, availabilityAttrs)
 				availabilityCancel()
 				if err != nil {
@@ -1200,7 +1188,7 @@ func verifySubscriptionsSetupState(ctx context.Context, d *shared.Deps, client *
 
 	if opts.hasPricing(opts.StartDate) {
 		pricePointCtx, pricePointCancel := d.Timeout(ctx)
-		expectedPrice, err := resolveExpectedSubscriptionSetupVerificationPrice(pricePointCtx, d, client, result.SubscriptionID, opts)
+		expectedPrice, err := resolveExpectedSubscriptionSetupVerificationPrice(pricePointCtx, d, client, result.SubscriptionID, result.ResolvedPricePointID, opts)
 		pricePointCancel()
 		if err != nil {
 			verification.Status = "failed"
@@ -1297,7 +1285,7 @@ func verifySubscriptionsSetupState(ctx context.Context, d *shared.Deps, client *
 		for _, target := range expectedMatrix {
 			expectedTerritories = append(expectedTerritories, target.TerritoryID)
 		}
-		priceCtx, priceCancel := d.ReadSequenceTimeout(ctx)
+		priceCtx, priceCancel := d.Timeout(ctx)
 		priceState, err := fetchSubscriptionPriceImportStateForPlans(priceCtx, d, client, result.SubscriptionID, asc.SubscriptionPlanTypeUpfront)
 		priceCancel()
 		if err != nil {
@@ -1327,7 +1315,7 @@ func verifySubscriptionsSetupState(ctx context.Context, d *shared.Deps, client *
 			return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: message}, fmt.Errorf("%s", message)
 		}
 	} else if len(verification.Territories) > 0 {
-		priceCtx, priceCancel := d.ReadSequenceTimeout(ctx)
+		priceCtx, priceCancel := d.Timeout(ctx)
 		priceState, err := fetchSubscriptionPriceImportStateForPlans(priceCtx, d, client, result.SubscriptionID, asc.SubscriptionPlanTypeUpfront)
 		priceCancel()
 		if err != nil {
@@ -1353,8 +1341,8 @@ func verifySubscriptionsSetupState(ctx context.Context, d *shared.Deps, client *
 		message := fmt.Sprintf("Apple reports subscription state %s after setup", state)
 		err := shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("apple reports subscription state %s after setup", state)), shared.DiagnosticStateNotReady, "")
 		if state == "MISSING_METADATA" {
-			hint := "Run asc validate subscriptions --app APP_ID to list the metadata Apple still needs, add it, and run the validation again."
-			err = shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+			const hint = "Run asc validate subscriptions --app APP_ID to list the metadata Apple still needs, add it, and run the validation again."
+			err = shared.WithRecoveryHints(err, hint, hint)
 		}
 		return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: message}, err
 	}
@@ -1482,7 +1470,7 @@ func ensureSubscriptionsSetupPriceMatrix(ctx context.Context, d *shared.Deps, cl
 		territories = append(territories, target.TerritoryID)
 	}
 
-	stateCtx, stateCancel := d.ReadSequenceTimeout(ctx)
+	stateCtx, stateCancel := d.Timeout(ctx)
 	state, err := fetchSubscriptionPriceImportStateForPlans(stateCtx, d, client, subscriptionID, asc.SubscriptionPlanTypeUpfront)
 	stateCancel()
 	if err != nil {
@@ -1582,14 +1570,14 @@ func buildSubscriptionSetupPriceMatrix(basePricePointID, baseTerritory string, a
 	basePricePointID = strings.TrimSpace(basePricePointID)
 	baseTerritory = strings.ToUpper(strings.TrimSpace(baseTerritory))
 	if basePricePointID == "" || baseTerritory == "" {
-		return nil, fmt.Errorf("base price point and territory are required")
+		return nil, fmt.Errorf("base price point and territory are %w", inputerror.ErrRequired)
 	}
 	byTerritory := map[string]string{baseTerritory: basePricePointID}
 	for _, target := range equalizations {
 		territory := strings.ToUpper(strings.TrimSpace(target.Territory))
 		pricePointID := strings.TrimSpace(target.PricePointID)
 		if territory == "" || pricePointID == "" {
-			return nil, fmt.Errorf("equalized territory and price point are required")
+			return nil, fmt.Errorf("equalized territory and price point are %w", inputerror.ErrRequired)
 		}
 		if existing, ok := byTerritory[territory]; ok && existing != pricePointID {
 			return nil, fmt.Errorf("conflicting equalized price points for territory %s", territory)
@@ -1954,13 +1942,20 @@ func subscriptionsSetupAvailabilityMessage(opts subscriptionsSetupOptions, terri
 }
 
 func resolveExpectedSubscriptionSetupPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, subID string, opts subscriptionsSetupOptions) (string, error) {
-	if opts.PricePointID != "" {
+	foreign, isForeign := shared.ForeignProductPricePoint(opts.PricePointID, subID)
+	if opts.PricePointID != "" && !isForeign {
 		return opts.PricePointID, nil
 	}
 
 	tiers, err := d.ResolveSubscriptionTiers(ctx, client, subID, opts.PriceTerritory, opts.RefreshTierCache)
 	if err != nil {
 		return "", fmt.Errorf("subscriptions setup: resolve price point: %w", err)
+	}
+	if isForeign {
+		return shared.MatchForeignProductPricePoint(tiers, foreign, "subscription", subID, opts.PriceTerritory,
+			fmt.Sprintf("List this subscription's price points with asc subscriptions pricing price-points list --subscription-id %s --territory %s.", shared.SanitizeTerminal(subID), opts.PriceTerritory),
+			"List this subscription's price points with asc subscriptions pricing price-points list --subscription-id SUBSCRIPTION_ID --territory TERRITORY.",
+		)
 	}
 	if opts.Tier > 0 {
 		id, err := shared.ResolvePricePointByTier(tiers, opts.Tier)
@@ -1976,7 +1971,7 @@ func resolveExpectedSubscriptionSetupPricePoint(ctx context.Context, d *shared.D
 	return id, nil
 }
 
-func resolveExpectedSubscriptionSetupVerificationPrice(ctx context.Context, d *shared.Deps, client *asc.Client, subID string, opts subscriptionsSetupOptions) (string, error) {
+func resolveExpectedSubscriptionSetupVerificationPrice(ctx context.Context, d *shared.Deps, client *asc.Client, subID, resolvedPricePointID string, opts subscriptionsSetupOptions) (string, error) {
 	if opts.Price != "" {
 		return opts.Price, nil
 	}
@@ -1996,11 +1991,11 @@ func resolveExpectedSubscriptionSetupVerificationPrice(ctx context.Context, d *s
 		return "", fmt.Errorf("tier %d not found during verification", opts.Tier)
 	}
 	for _, tier := range tiers {
-		if strings.TrimSpace(tier.PricePointID) == strings.TrimSpace(opts.PricePointID) {
+		if strings.TrimSpace(tier.PricePointID) == strings.TrimSpace(resolvedPricePointID) {
 			return strings.TrimSpace(tier.CustomerPrice), nil
 		}
 	}
-	return "", fmt.Errorf("price point %q not found in %s during verification", opts.PricePointID, opts.PriceTerritory)
+	return "", fmt.Errorf("price point %q not found in %s during verification", resolvedPricePointID, opts.PriceTerritory)
 }
 
 func printSubscriptionsSetupResult(d *shared.Deps, result *subscriptionsSetupResult, format string, pretty bool) error {

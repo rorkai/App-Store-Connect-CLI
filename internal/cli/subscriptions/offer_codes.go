@@ -94,7 +94,7 @@ Examples:
 				}
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.SubscriptionOfferCodesOption{
@@ -264,25 +264,25 @@ Examples:
 			eligibility, err := normalizeSubscriptionOfferEligibility(*offerEligibility, true)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			customerEligibilityValues, err := normalizeSubscriptionCustomerEligibilities(*customerEligibilities)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			duration, err := normalizeSubscriptionOfferDuration(*offerDuration)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			mode, err := normalizeSubscriptionOfferMode(*offerMode)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			if *numberOfPeriods <= 0 {
@@ -437,7 +437,6 @@ Examples:
 		ParentFlag:           "offer-code-id",
 		ParentUsage:          "Offer code ID",
 		ParentType:           "subscriptionOfferCodes",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -461,11 +460,10 @@ func newSubscriptionsOfferCodesOneTimeCodesGetCommand(d *shared.Deps) *ffcli.Com
 
 Examples:
   asc subscriptions offer-codes one-time-codes view --batch-id "ONE_TIME_USE_CODE_ID"`,
-		IDFlag:             "batch-id",
-		IDUsage:            "One-time use code batch ID",
-		IDType:             "subscriptionOfferCodeOneTimeUseCodes",
-		RequiredDiagnostic: true,
-		NotFoundHint:       "List the offer code's batches with asc subscriptions offers offer-codes one-time-codes list --offer-code-id OFFER_CODE_ID --paginate --output json and use a data[].id.",
+		IDFlag:       "batch-id",
+		IDUsage:      "One-time use code batch ID",
+		IDType:       "subscriptionOfferCodeOneTimeUseCodes",
+		NotFoundHint: "List the offer code's batches with asc subscriptions offers offer-codes one-time-codes list --offer-code-id OFFER_CODE_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetSubscriptionOfferCodeOneTimeUseCode(ctx, id)
 		},
@@ -514,7 +512,6 @@ Examples:
 		ParentFlag:           "offer-code-id",
 		ParentUsage:          "Offer code ID",
 		ParentType:           "subscriptionOfferCodes",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		NextConflicts:        []string{"limit", "price-point-fields"},

@@ -14,6 +14,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // UpsertBetaBuildLocalizationOptions carries caller context for a What to Test
@@ -212,7 +213,7 @@ func UpsertBetaBuildLocalization(ctx context.Context, client *asc.Client, buildI
 	localeValue := strings.TrimSpace(locale)
 	notesValue := strings.TrimSpace(notes)
 	if localeValue == "" || notesValue == "" {
-		return nil, fmt.Errorf("locale and notes are required")
+		return nil, fmt.Errorf("locale and notes are %w", inputerror.ErrRequired)
 	}
 
 	normalization, err := NormalizeTestNotes(notesValue)
@@ -481,8 +482,8 @@ func (e *TestNotesRecoveryError) Unwrap() error {
 	return e.cause
 }
 
-func (e *TestNotesRecoveryError) jsonRecoveryHint() string {
-	prefix := "The build was resolved, but the notes write failed. Use its known build ID or locate the build with"
+func (e *TestNotesRecoveryError) jsonRecoveryHint() JSONHint {
+	var prefix JSONHint = "The build was resolved, but the notes write failed. Use its known build ID or locate the build with"
 	if e.uploaded {
 		prefix = "The build upload succeeded. Locate the uploaded build with"
 	}

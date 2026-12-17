@@ -51,7 +51,6 @@ Examples:
 		ParentFlag:           "version-id",
 		ParentUsage:          "App Store version ID",
 		ParentType:           "appStoreVersions",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		NextConflicts:        reviews.ReviewNextConflicts,

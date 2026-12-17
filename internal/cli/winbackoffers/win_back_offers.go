@@ -2,8 +2,7 @@ package winbackoffers
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"strconv"
@@ -138,20 +137,20 @@ Examples:
 			}
 
 			if *pricesLimit != 0 && (*pricesLimit < 1 || *pricesLimit > winBackOffersPricesMaxLimit) {
-				return d.UsageErrorfCtx(ctx, "win-back-offers list: --prices-limit must be between 1 and %d", winBackOffersPricesMaxLimit)
+				return d.InvalidUsageErrorfCtx(ctx, "win-back-offers list: --prices-limit must be between 1 and %d", winBackOffersPricesMaxLimit)
 			}
 
 			fieldsValue, err := normalizeWinBackOfferFields(*fields, "--fields")
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "win-back-offers list: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers list: %w", err))
 			}
 			priceFieldsValue, err := normalizeWinBackOfferPriceFields(*priceFields, "--price-fields")
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "win-back-offers list: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers list: %w", err))
 			}
 			includeValue, err := normalizeWinBackOfferInclude(*include, "--include")
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "win-back-offers list: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers list: %w", err))
 			}
 			if len(priceFieldsValue) > 0 && !shared.HasInclude(includeValue, "prices") {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --price-fields requires --include prices")
@@ -172,7 +171,7 @@ Examples:
 				if err := d.RequireAppForStableSelector(appSelector.Value, id, "--subscription-id"); err != nil {
 					return err
 				}
-				resolveCtx, resolveCancel := d.ReadSequenceTimeout(ctx)
+				resolveCtx, resolveCancel := d.Timeout(ctx)
 				id, err = shared.ResolveSubscriptionIDWithAppSelector(resolveCtx, client, appSelector, id)
 				resolveCancel()
 				if err != nil {
@@ -180,7 +179,7 @@ Examples:
 				}
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.WinBackOffersOption{
@@ -307,7 +306,7 @@ Examples:
 			}
 			durationValue, err := normalizeWinBackOfferDuration(*duration)
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "win-back-offers create: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers create: %w", err))
 			}
 
 			if strings.TrimSpace(*offerMode) == "" {
@@ -315,21 +314,21 @@ Examples:
 			}
 			offerModeValue, err := normalizeWinBackOfferMode(*offerMode)
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "win-back-offers create: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers create: %w", err))
 			}
 
 			if !periodCount.set {
 				return d.RequiredFlag("--period-count")
 			}
 			if periodCount.value <= 0 {
-				return d.UsageErrorCtx(ctx, "win-back-offers create: --period-count must be greater than 0")
+				return d.InvalidUsageErrorCtx(ctx, "win-back-offers create: --period-count must be greater than 0")
 			}
 
 			if !eligibilityPaidMonths.set {
 				return d.RequiredFlag("--eligibility-paid-months")
 			}
 			if eligibilityPaidMonths.value < 0 {
-				return d.UsageErrorCtx(ctx, "win-back-offers create: --eligibility-paid-months must be 0 or greater")
+				return d.InvalidUsageErrorCtx(ctx, "win-back-offers create: --eligibility-paid-months must be 0 or greater")
 			}
 
 			if !eligibilityLastSubscribedMin.set && !eligibilityLastSubscribedMax.set {
@@ -337,13 +336,13 @@ Examples:
 				return shared.MissingRequiredUsageError("")
 			}
 			if eligibilityLastSubscribedMin.set && eligibilityLastSubscribedMin.value < 0 {
-				return d.UsageErrorCtx(ctx, "win-back-offers create: eligibility last subscribed min must be 0 or greater")
+				return d.InvalidUsageErrorCtx(ctx, "win-back-offers create: eligibility last subscribed min must be 0 or greater")
 			}
 			if eligibilityLastSubscribedMax.set && eligibilityLastSubscribedMax.value < 0 {
-				return d.UsageErrorCtx(ctx, "win-back-offers create: eligibility last subscribed max must be 0 or greater")
+				return d.InvalidUsageErrorCtx(ctx, "win-back-offers create: eligibility last subscribed max must be 0 or greater")
 			}
 			if eligibilityLastSubscribedMin.set && eligibilityLastSubscribedMax.set && eligibilityLastSubscribedMin.value > eligibilityLastSubscribedMax.value {
-				return d.UsageErrorCtx(ctx, "win-back-offers create: eligibility last subscribed min must be less than or equal to max")
+				return d.InvalidUsageErrorCtx(ctx, "win-back-offers create: eligibility last subscribed min must be less than or equal to max")
 			}
 
 			rangeValue := asc.IntegerRange{}
@@ -359,7 +358,7 @@ Examples:
 			}
 			normalizedStartDate, err := shared.NormalizeDate(*startDate, "--start-date")
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "win-back-offers create: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers create: %w", err))
 			}
 
 			if strings.TrimSpace(*priority) == "" {
@@ -367,7 +366,7 @@ Examples:
 			}
 			priorityValue, err := normalizeWinBackOfferPriority(*priority)
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "win-back-offers create: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers create: %w", err))
 			}
 
 			isFreeTrial := offerModeValue == asc.SubscriptionOfferModeFreeTrial
@@ -381,7 +380,7 @@ Examples:
 				}
 				freeTrialTerritories, err = shared.NormalizeASCTerritoryCSV(territories.String())
 				if err != nil {
-					return d.UsageErrorfCtx(ctx, "win-back-offers create: %v", err)
+					return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers create: %w", err))
 				}
 				if len(freeTrialTerritories) == 0 {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --territory is required when --offer-mode is FREE_TRIAL")
@@ -398,25 +397,25 @@ Examples:
 			}
 
 			if eligibilityWaitMonths.set && eligibilityWaitMonths.value < 0 {
-				return d.UsageErrorCtx(ctx, "win-back-offers create: --eligibility-wait-months must be 0 or greater")
+				return d.InvalidUsageErrorCtx(ctx, "win-back-offers create: --eligibility-wait-months must be 0 or greater")
 			}
 
 			normalizedEndDate := ""
 			if strings.TrimSpace(*endDate) != "" {
 				normalizedEndDate, err = shared.NormalizeDate(*endDate, "--end-date")
 				if err != nil {
-					return d.UsageErrorfCtx(ctx, "win-back-offers create: %v", err)
+					return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers create: %w", err))
 				}
 			}
 			if err := shared.ValidateEndNotBeforeStart("--start-date", normalizedStartDate, "--end-date", normalizedEndDate); err != nil {
-				return d.UsageErrorfCtx(ctx, "win-back-offers create: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers create: %w", err))
 			}
 
 			var promotionIntentValue *asc.WinBackOfferPromotionIntent
 			if strings.TrimSpace(*promotionIntent) != "" {
 				intent, err := normalizeWinBackOfferPromotionIntent(*promotionIntent)
 				if err != nil {
-					return d.UsageErrorfCtx(ctx, "win-back-offers create: %v", err)
+					return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers create: %w", err))
 				}
 				promotionIntentValue = &intent
 			}
@@ -456,7 +455,7 @@ Examples:
 				for _, priceID := range prices {
 					territory, err := territoryFromPricePointID(priceID)
 					if err != nil {
-						return d.UsageErrorfCtx(ctx, "win-back-offers create: %v", err)
+						return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers create: %w", err))
 					}
 					appendInlinePrice(&asc.WinBackOfferPriceRelationships{
 						Territory: asc.Relationship{
@@ -522,7 +521,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("win-back-offers create: %w", err)
 			}
-			resolveCtx, resolveCancel := d.ReadSequenceTimeout(ctx)
+			resolveCtx, resolveCancel := d.Timeout(ctx)
 			subscription, err = shared.ResolveSubscriptionIDWithAppSelector(resolveCtx, client, appSelector, subscription)
 			resolveCancel()
 			if err != nil {
@@ -600,7 +599,7 @@ Examples:
 
 			if eligibilityPaidMonths.set {
 				if eligibilityPaidMonths.value < 0 {
-					return d.UsageErrorCtx(ctx, "win-back-offers update: --eligibility-paid-months must be 0 or greater")
+					return d.InvalidUsageErrorCtx(ctx, "win-back-offers update: --eligibility-paid-months must be 0 or greater")
 				}
 				attrs.CustomerEligibilityPaidSubscriptionDurationInMonths = &eligibilityPaidMonths.value
 				hasUpdates = true
@@ -608,13 +607,13 @@ Examples:
 
 			if eligibilityLastSubscribedMin.set || eligibilityLastSubscribedMax.set {
 				if eligibilityLastSubscribedMin.set && eligibilityLastSubscribedMin.value < 0 {
-					return d.UsageErrorCtx(ctx, "win-back-offers update: eligibility last subscribed min must be 0 or greater")
+					return d.InvalidUsageErrorCtx(ctx, "win-back-offers update: eligibility last subscribed min must be 0 or greater")
 				}
 				if eligibilityLastSubscribedMax.set && eligibilityLastSubscribedMax.value < 0 {
-					return d.UsageErrorCtx(ctx, "win-back-offers update: eligibility last subscribed max must be 0 or greater")
+					return d.InvalidUsageErrorCtx(ctx, "win-back-offers update: eligibility last subscribed max must be 0 or greater")
 				}
 				if eligibilityLastSubscribedMin.set && eligibilityLastSubscribedMax.set && eligibilityLastSubscribedMin.value > eligibilityLastSubscribedMax.value {
-					return d.UsageErrorCtx(ctx, "win-back-offers update: eligibility last subscribed min must be less than or equal to max")
+					return d.InvalidUsageErrorCtx(ctx, "win-back-offers update: eligibility last subscribed min must be less than or equal to max")
 				}
 				rangeValue := asc.IntegerRange{}
 				if eligibilityLastSubscribedMin.set {
@@ -629,7 +628,7 @@ Examples:
 
 			if eligibilityWaitMonths.set {
 				if eligibilityWaitMonths.value < 0 {
-					return d.UsageErrorCtx(ctx, "win-back-offers update: --eligibility-wait-months must be 0 or greater")
+					return d.InvalidUsageErrorCtx(ctx, "win-back-offers update: --eligibility-wait-months must be 0 or greater")
 				}
 				attrs.CustomerEligibilityWaitBetweenOffersInMonths = &eligibilityWaitMonths.value
 				hasUpdates = true
@@ -638,7 +637,7 @@ Examples:
 			if strings.TrimSpace(*startDate) != "" {
 				normalized, err := shared.NormalizeDate(*startDate, "--start-date")
 				if err != nil {
-					return d.UsageErrorfCtx(ctx, "win-back-offers update: %v", err)
+					return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers update: %w", err))
 				}
 				attrs.StartDate = &normalized
 				hasUpdates = true
@@ -647,7 +646,7 @@ Examples:
 			if strings.TrimSpace(*endDate) != "" {
 				normalized, err := shared.NormalizeDate(*endDate, "--end-date")
 				if err != nil {
-					return d.UsageErrorfCtx(ctx, "win-back-offers update: %v", err)
+					return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers update: %w", err))
 				}
 				attrs.EndDate = &normalized
 				hasUpdates = true
@@ -655,14 +654,14 @@ Examples:
 
 			if attrs.StartDate != nil && attrs.EndDate != nil {
 				if err := shared.ValidateEndNotBeforeStart("--start-date", *attrs.StartDate, "--end-date", *attrs.EndDate); err != nil {
-					return d.UsageErrorfCtx(ctx, "win-back-offers update: %v", err)
+					return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers update: %w", err))
 				}
 			}
 
 			if strings.TrimSpace(*priority) != "" {
 				value, err := normalizeWinBackOfferPriority(*priority)
 				if err != nil {
-					return d.UsageErrorfCtx(ctx, "win-back-offers update: %v", err)
+					return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers update: %w", err))
 				}
 				attrs.Priority = &value
 				hasUpdates = true
@@ -671,7 +670,7 @@ Examples:
 			if strings.TrimSpace(*promotionIntent) != "" {
 				value, err := normalizeWinBackOfferPromotionIntent(*promotionIntent)
 				if err != nil {
-					return d.UsageErrorfCtx(ctx, "win-back-offers update: %v", err)
+					return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers update: %w", err))
 				}
 				attrs.PromotionIntent = &value
 				hasUpdates = true
@@ -710,10 +709,9 @@ func newWinBackOffersDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc win-back-offers delete --id "OFFER_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Win-back offer ID",
-		IDType:             "winBackOffers",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Win-back offer ID",
+		IDType:  "winBackOffers",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteWinBackOffer(ctx, id)
 		},
@@ -761,23 +759,23 @@ Examples:
 
 			fieldsValue, err := normalizeWinBackOfferPriceFields(*fields, "--fields")
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "win-back-offers prices: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers prices: %w", err))
 			}
 			territoryFieldsValue, err := normalizeWinBackOfferTerritoryFields(*territoryFields, "--territory-fields")
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "win-back-offers prices: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers prices: %w", err))
 			}
 			pricePointFieldsValue, err := normalizeWinBackOfferSubscriptionPricePointFields(*pricePointFields, "--price-point-fields")
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "win-back-offers prices: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers prices: %w", err))
 			}
 			includeValue, err := normalizeWinBackOfferPriceInclude(*include, "--include")
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "win-back-offers prices: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers prices: %w", err))
 			}
 			territoryFilter, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(territoryFieldsValue) > 0 && !shared.HasInclude(includeValue, "territory") {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --territory-fields requires --include territory")
@@ -793,7 +791,7 @@ Examples:
 				return fmt.Errorf("win-back-offers prices: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.WinBackOfferPricesOption{
@@ -889,7 +887,7 @@ Examples:
 
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" && strings.TrimSpace(*next) == "" {
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 
 			client, err := d.Client()
@@ -902,7 +900,7 @@ Examples:
 				if err := d.RequireAppForStableSelector(appSelector.Value, id, "--subscription-id"); err != nil {
 					return err
 				}
-				resolveCtx, resolveCancel := d.ReadSequenceTimeout(ctx)
+				resolveCtx, resolveCancel := d.Timeout(ctx)
 				id, err = shared.ResolveSubscriptionIDWithAppSelector(resolveCtx, client, appSelector, id)
 				resolveCancel()
 				if err != nil {
@@ -910,7 +908,7 @@ Examples:
 				}
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			fetchPage := func(ctx context.Context, perPage int, nextURL string) (asc.PaginatedResponse, error) {
@@ -1076,19 +1074,14 @@ func winBackOfferPriceIncludeList() []string {
 }
 
 // territoryFromPricePointID extracts the territory code embedded in a
-// subscriptionPricePoint ID. Price point IDs are unpadded base64 of
-// {"s":"<subscriptionID>","t":"<territory>","p":"<pricePoint>"}.
+// subscriptionPricePoint ID.
 func territoryFromPricePointID(id string) (string, error) {
-	trimmed := strings.TrimRight(strings.TrimSpace(id), "=")
-	decoded, err := base64.RawStdEncoding.DecodeString(trimmed)
+	decoded, err := shared.ParsePriceID(id)
+	if errors.Is(err, shared.ErrPriceIDPayload) || (err == nil && decoded.TerritoryID == "") {
+		return "", fmt.Errorf("--price %q does not decode to a subscription price point ID", id)
+	}
 	if err != nil {
 		return "", fmt.Errorf("--price %q is not a subscription price point ID: %w", id, err)
 	}
-	var payload struct {
-		Territory string `json:"t"`
-	}
-	if err := json.Unmarshal(decoded, &payload); err != nil || payload.Territory == "" {
-		return "", fmt.Errorf("--price %q does not decode to a subscription price point ID", id)
-	}
-	return payload.Territory, nil
+	return decoded.TerritoryID, nil
 }

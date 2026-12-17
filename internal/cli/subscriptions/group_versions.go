@@ -153,13 +153,13 @@ func newSubscriptionsGroupsVersionsListCommand(d *shared.Deps) *ffcli.Command {
 			}
 			opts, err := subscriptionGroupVersionOptions(*state, *include, *fields, *groupFields, *localizationFields, firstPageLimit, *localizationsLimit, *next)
 			if err != nil {
-				return d.UsageError("subscriptions groups versions list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("subscriptions groups versions list: %w", err))
 			}
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("subscriptions groups versions list: %w", err)
 			}
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			resp, err := client.GetSubscriptionGroupVersions(requestCtx, id, opts...)
 			if err != nil {
@@ -184,16 +184,15 @@ func newSubscriptionsGroupsVersionsViewCommand(d *shared.Deps) *ffcli.Command {
 	var opts []asc.SubscriptionGroupVersionsOption
 
 	return buildVersionViewCommand(shared.IDGetCommandConfig{
-		FlagSetName:        "groups versions view",
-		Name:               "view",
-		ShortUsage:         `asc subscriptions groups versions view --version-id "VERSION_ID" [flags]`,
-		ShortHelp:          "View a subscription group version.",
-		LongHelp:           "View a subscription group version.\n\nExamples:\n  asc subscriptions groups versions view --version-id \"VERSION_ID\" --include localizations",
-		IDFlag:             "version-id",
-		IDUsage:            "Subscription group version ID",
-		IDType:             "subscriptionGroupVersions",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		FlagSetName: "groups versions view",
+		Name:        "view",
+		ShortUsage:  `asc subscriptions groups versions view --version-id "VERSION_ID" [flags]`,
+		ShortHelp:   "View a subscription group version.",
+		LongHelp:    "View a subscription group version.\n\nExamples:\n  asc subscriptions groups versions view --version-id \"VERSION_ID\" --include localizations",
+		IDFlag:      "version-id",
+		IDUsage:     "Subscription group version ID",
+		IDType:      "subscriptionGroupVersions",
+		Deps:        d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "id", "version-id")
 			include := fs.String("include", "", "Include relationships: subscriptionGroup,localizations")
@@ -204,7 +203,7 @@ func newSubscriptionsGroupsVersionsViewCommand(d *shared.Deps) *ffcli.Command {
 			return func() (err error) {
 				opts, err = subscriptionGroupVersionOptions("", *include, *fields, *groupFields, *localizationFields, 0, *localizationsLimit, "")
 				if err != nil {
-					return d.UsageError("subscriptions groups versions view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups versions view: %w", err))
 				}
 				return nil
 			}
@@ -260,7 +259,7 @@ func subscriptionsGroupsVersionLinkagesCommand(d *shared.Deps, name string, grou
 			if err != nil {
 				return fmt.Errorf("subscriptions groups versions links %s: %w", name, err)
 			}
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			firstPageLimit := *limit
 			if *paginate && firstPageLimit == 0 {

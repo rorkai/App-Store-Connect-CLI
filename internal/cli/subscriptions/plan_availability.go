@@ -68,7 +68,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" {
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 
 			client, err := d.Client()
@@ -185,21 +185,21 @@ Examples:
 
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" {
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 			if strings.TrimSpace(*planType) == "" {
-				return d.UsageError("--plan-type is required")
+				return d.RequiredFlagError("--plan-type", "--plan-type is required")
 			}
 			normalizedPlanType, err := normalizeSubscriptionPlanType(*planType)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if !territories.Provided() {
-				return d.UsageError("--territories is required")
+				return d.RequiredFlagError("--territories", "--territories is required")
 			}
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(territories.String())
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(territoryIDs) == 0 {
 				return d.UsageError(
@@ -208,7 +208,7 @@ Examples:
 			}
 			availableInNewProvided := shared.FlagProvided(fs, "available-in-new-territories")
 			if normalizedPlanType == asc.SubscriptionPlanTypeMonthly && availableInNewProvided {
-				return d.UsageError("--available-in-new-territories is not supported for MONTHLY plan availability")
+				return d.InvalidUsageError("--available-in-new-territories is not supported for MONTHLY plan availability")
 			}
 			var excludedTerritoryIDs []string
 			if normalizedPlanType == asc.SubscriptionPlanTypeMonthly {
@@ -471,7 +471,7 @@ func rejectAmbiguousTrailingConfirm(d *shared.Deps, args []string, lastBoolName 
 	if _, err := strconv.ParseBool(token); err != nil {
 		return nil
 	}
-	return d.UsageErrorf("--confirm %s is ambiguous after another boolean flag; use --confirm=%s", token, token)
+	return d.InvalidUsageErrorf("--confirm %s is ambiguous after another boolean flag; use --confirm=%s", token, token)
 }
 
 func warnTruncatedPlanAvailabilityTerritories(d *shared.Deps, resp *asc.SubscriptionPlanAvailabilitiesResponse) {

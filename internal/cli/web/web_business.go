@@ -75,13 +75,13 @@ Example:
 		Exec: func(ctx context.Context, args []string) error {
 			id := strings.TrimSpace(*configID)
 			if id == "" {
-				return d.UsageError("--contract-config-id is required")
+				return d.RequiredFlagError("--contract-config-id", "--contract-config-id is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
 			defer cancel()
@@ -96,7 +96,7 @@ Example:
 					return shared.WithDiagnostic(shared.NewValidationError(hinted), shared.DiagnosticInvalidInput, "--contract-config-id")
 				case errors.Is(err, webcore.ErrBusinessAgreementStateNotReady):
 					const hint = "App Store Connect does not offer this agreement for acceptance yet. Check its state with `asc web business agreements list`; the Account Holder can review the legal entity and agreement in App Store Connect under Business (https://appstoreconnect.apple.com/business)."
-					return shared.WithDiagnostic(shared.NewValidationError(shared.WithJSONRecoveryHint(&shared.HintedError{Err: hinted, Hint: hint}, hint)), shared.DiagnosticStateNotReady, "")
+					return shared.WithDiagnostic(shared.NewValidationError(shared.WithRecoveryHints(hinted, hint, hint)), shared.DiagnosticStateNotReady, "")
 				default:
 					return hinted
 				}
@@ -128,7 +128,7 @@ Example:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
 			defer cancel()

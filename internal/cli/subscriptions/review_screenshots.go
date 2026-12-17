@@ -68,7 +68,7 @@ Examples:
 				return shared.MissingRequiredUsageError("--screenshot-id")
 			}
 			if id != "" && subID != "" {
-				return shared.WithDiagnostic(d.UsageError("--screenshot-id and --subscription-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--subscription-id")
+				return shared.WithDiagnostic(d.InvalidUsageError("--screenshot-id and --subscription-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--subscription-id")
 			}
 			if id != "" && explicitAppValue != "" {
 				return shared.WithDiagnostic(d.UsageError("--app scopes --subscription-id; pass --app with --subscription-id, not with --screenshot-id"), shared.DiagnosticConflictingInput, "--app")
@@ -155,7 +155,7 @@ Examples:
 				return d.RequiredFlag("--file")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			snapshot, info, cleanupSnapshot, err := snapshotSubscriptionReviewScreenshot(pathValue)
@@ -265,10 +265,9 @@ func newSubscriptionsReviewScreenshotsDeleteCommand(d *shared.Deps) *ffcli.Comma
 
 Examples:
   asc subscriptions review-screenshots delete --screenshot-id "SHOT_ID" --confirm`,
-		IDFlag:             "screenshot-id",
-		IDUsage:            "Review screenshot ID",
-		IDType:             "subscriptionAppStoreReviewScreenshots",
-		RequiredDiagnostic: true,
+		IDFlag:  "screenshot-id",
+		IDUsage: "Review screenshot ID",
+		IDType:  "subscriptionAppStoreReviewScreenshots",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteSubscriptionAppStoreReviewScreenshot(ctx, id)
 		},
@@ -315,7 +314,7 @@ func waitForSubscriptionReviewScreenshotDelivery(ctx context.Context, d *shared.
 			if lastState != "" {
 				stateDetail = " after delivery state " + lastState
 			}
-			return nil, shared.MarkUploadDeadline(fmt.Errorf("timed out waiting for screenshot %s delivery%s: %w; the screenshot was uploaded and App Store Connect may still finish processing it; rerun the same command to resume waiting", screenshotID, stateDetail, err))
+			return nil, shared.MediaDeliveryTimeout(asc.MarkUploadDeadline(fmt.Errorf("timed out waiting for screenshot %s delivery%s: %w; the screenshot was uploaded and App Store Connect may still finish processing it; rerun the same command to resume waiting", screenshotID, stateDetail, err)), lastState)
 		}
 		return nil, err
 	}

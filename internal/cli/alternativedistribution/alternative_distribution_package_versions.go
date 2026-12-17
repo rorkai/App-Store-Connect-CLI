@@ -44,7 +44,6 @@ Examples:
 		ParentFlag:           "package-id",
 		ParentUsage:          "Alternative distribution package ID",
 		ParentType:           "alternativeDistributionPackages",
-		RequiredDiagnostic:   true,
 		LimitMax:             alternativeDistributionMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
@@ -69,10 +68,9 @@ func newAlternativeDistributionPackageVersionsGetCommand(d *shared.Deps) *ffcli.
 
 Examples:
   asc alternative-distribution packages versions view --version-id "VERSION_ID"`,
-		IDFlag:             "version-id",
-		IDUsage:            "Alternative distribution package version ID",
-		IDType:             "alternativeDistributionPackageVersions",
-		RequiredDiagnostic: true,
+		IDFlag:  "version-id",
+		IDUsage: "Alternative distribution package version ID",
+		IDType:  "alternativeDistributionPackageVersions",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAlternativeDistributionPackageVersion(ctx, id)
 		},
@@ -93,7 +91,6 @@ Examples:
 		ParentFlag:           "version-id",
 		ParentUsage:          "Alternative distribution package version ID",
 		ParentType:           "alternativeDistributionPackageVersions",
-		RequiredDiagnostic:   true,
 		LimitMax:             alternativeDistributionMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
@@ -121,7 +118,6 @@ Examples:
 		ParentFlag:           "version-id",
 		ParentUsage:          "Alternative distribution package version ID",
 		ParentType:           "alternativeDistributionPackageVersions",
-		RequiredDiagnostic:   true,
 		LimitMax:             alternativeDistributionMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,

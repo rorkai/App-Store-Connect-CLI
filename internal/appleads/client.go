@@ -16,6 +16,7 @@ import (
 	"unicode"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
@@ -103,7 +104,7 @@ func NewClient(credentials Credentials, opts ...ClientOption) (*Client, error) {
 		client.now = time.Now
 	}
 	if err := validateCredentials(client.credentials); err != nil {
-		return nil, err
+		return nil, unusableCredentialsError{err: err}
 	}
 	return client, nil
 }
@@ -150,16 +151,16 @@ func validateCredentials(credentials Credentials) error {
 		return nil
 	}
 	if credentials.ClientID == "" {
-		return fmt.Errorf("client ID is required")
+		return fmt.Errorf("client ID is %w", inputerror.ErrRequired)
 	}
 	if credentials.TeamID == "" {
-		return fmt.Errorf("team ID is required")
+		return fmt.Errorf("team ID is %w", inputerror.ErrRequired)
 	}
 	if credentials.KeyID == "" {
-		return fmt.Errorf("key ID is required")
+		return fmt.Errorf("key ID is %w", inputerror.ErrRequired)
 	}
 	if credentials.PrivateKeyPath == "" && credentials.PrivateKeyPEM == "" {
-		return fmt.Errorf("private key is required")
+		return fmt.Errorf("private key is %w", inputerror.ErrRequired)
 	}
 	return nil
 }
@@ -239,17 +240,14 @@ func (c *Client) requestForVersion(ctx context.Context, version APIVersion, meth
 	if err != nil {
 		return nil, err
 	}
-	if method == http.MethodGet {
-		var cancel context.CancelFunc
-		ctx, cancel = asc.ApplyReadRequestTimeout(ctx)
-		defer cancel()
-	}
+	ctx, cancel := asc.ApplyRequestTimeout(ctx)
+	defer cancel()
 	var retryOptions asc.RetryOptions
 	if retrySafe {
 		retryOptions = asc.ResolveRetryOptions()
 	}
 	request := func() (RawResponse, error) {
-		return c.requestOnce(ctx, version, method, requestURL, body, contextHeader, retrySafe, retryOptions.MaxDelay)
+		return c.requestOnce(ctx, version, method, requestURL, body, contextHeader, retrySafe)
 	}
 	if retrySafe {
 		return asc.WithRetry(ctx, request, retryOptions)
@@ -257,7 +255,7 @@ func (c *Client) requestForVersion(ctx context.Context, version APIVersion, meth
 	return request()
 }
 
-func (c *Client) requestOnce(ctx context.Context, version APIVersion, method, requestURL string, body json.RawMessage, contextHeader string, retrySafe bool, maxRetryDelay time.Duration) (RawResponse, error) {
+func (c *Client) requestOnce(ctx context.Context, version APIVersion, method, requestURL string, body json.RawMessage, contextHeader string, retrySafe bool) (RawResponse, error) {
 	if err := readonly.Check(ctx, method, readonly.Target(requestURL)); err != nil {
 		return nil, err
 	}
@@ -307,7 +305,7 @@ func (c *Client) requestOnce(ctx context.Context, version APIVersion, method, re
 		apiErr := parseErrorForVersion(respBody, resp.StatusCode, resp.Header, version)
 		apiErr.requestMethod = method
 		if retrySafe && isRetryableAdsStatus(resp.StatusCode) {
-			retryAfter := adsRetryDelay(resp.Header, c.now(), maxRetryDelay)
+			retryAfter := adsRetryDelay(resp.Header, c.now())
 			return nil, &asc.RetryableError{
 				Err:        apiErr,
 				RetryAfter: retryAfter,
@@ -333,45 +331,28 @@ func validateVersionContext(version APIVersion, kind ContextKind) error {
 	return fmt.Errorf("version %q does not support Apple Ads context kind %d", version, kind)
 }
 
-func adsRetryDelay(headers http.Header, now time.Time, maxDelay time.Duration) time.Duration {
-	var delay time.Duration
+func adsRetryDelay(headers http.Header, now time.Time) time.Duration {
 	if value := strings.TrimSpace(headerValue(headers, "Retry-After")); value != "" {
 		if seconds, err := strconv.ParseInt(value, 10, 64); err == nil && seconds > 0 {
-			delay = adsRetryDelayFromSeconds(seconds, maxDelay)
+			return adsRetryDelayFromSeconds(seconds)
 		} else if deadline, err := http.ParseTime(value); err == nil {
 			if delay := deadline.Sub(now); delay > 0 {
-				return capAdsRetryDelay(delay, maxDelay)
+				return delay
 			}
 		}
 	}
-	if delay == 0 {
-		if seconds, err := strconv.ParseInt(strings.TrimSpace(headerValue(headers, "RateLimit-Reset")), 10, 64); err == nil && seconds > 0 {
-			delay = adsRetryDelayFromSeconds(seconds, maxDelay)
-		}
+	if seconds, err := strconv.ParseInt(strings.TrimSpace(headerValue(headers, "RateLimit-Reset")), 10, 64); err == nil && seconds > 0 {
+		return adsRetryDelayFromSeconds(seconds)
 	}
-	return capAdsRetryDelay(delay, maxDelay)
+	return 0
 }
 
-func adsRetryDelayFromSeconds(seconds int64, maxDelay time.Duration) time.Duration {
-	if seconds <= 0 {
-		return 0
-	}
-	if maxDelay > 0 && seconds > int64(maxDelay/time.Second) {
-		return maxDelay
-	}
-
+func adsRetryDelayFromSeconds(seconds int64) time.Duration {
 	const maxDuration = time.Duration(1<<63 - 1)
 	if seconds > int64(maxDuration/time.Second) {
 		return maxDuration
 	}
 	return time.Duration(seconds) * time.Second
-}
-
-func capAdsRetryDelay(delay, maxDelay time.Duration) time.Duration {
-	if delay > 0 && maxDelay > 0 && delay > maxDelay {
-		return maxDelay
-	}
-	return delay
 }
 
 func headerValue(headers http.Header, name string) string {
@@ -413,7 +394,7 @@ func (c *Client) contextHeader(kind ContextKind) (string, error) {
 			if kind == ContextAdAccountOptional {
 				return "", nil
 			}
-			return "", fmt.Errorf("ad account ID is required")
+			return "", fmt.Errorf("ad account ID is %w", inputerror.ErrRequired)
 		}
 		return "adAccountId=" + adAccountID + ";", nil
 	default:
@@ -424,7 +405,7 @@ func (c *Client) contextHeader(kind ContextKind) (string, error) {
 func (c *Client) requestURLForVersion(version APIVersion, path string, query url.Values) (string, error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
-		return "", fmt.Errorf("path is required")
+		return "", fmt.Errorf("path is %w", inputerror.ErrRequired)
 	}
 	parsed, err := url.Parse(path)
 	if err != nil {
@@ -524,7 +505,7 @@ func expandPath(path string, params map[string]string) (string, error) {
 	for key, value := range params {
 		value = strings.TrimSpace(value)
 		if value == "" {
-			return "", fmt.Errorf("%s is required", key)
+			return "", fmt.Errorf("%s is %w", key, inputerror.ErrRequired)
 		}
 		result = strings.ReplaceAll(result, "{"+key+"}", url.PathEscape(value))
 	}

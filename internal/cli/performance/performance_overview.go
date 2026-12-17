@@ -30,12 +30,12 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolved := strings.TrimSpace(d.ResolveAppID(*appID))
 			if resolved == "" {
-				return d.UsageError("performance overview: --app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "performance overview: --app is required (or set ASC_APP_ID)")
 			}
 			devices := shared.SplitCSV(*deviceType)
 			supplied := shared.FlagProvided(fs, "device-type")
 			if supplied && len(devices) == 0 {
-				return d.UsageError("performance overview: --device-type must not be empty")
+				return d.InvalidUsageError("performance overview: --device-type must not be empty")
 			}
 			client, err := d.Client()
 			if err != nil {

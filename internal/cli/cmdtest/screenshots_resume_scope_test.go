@@ -10,7 +10,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 func TestRunScreenshotsResumeRequiresIndependentScopeAndLiveMembership(t *testing.T) {
@@ -251,6 +255,176 @@ func TestRunScreenshotsResumeRequiresIndependentScopeAndLiveMembership(t *testin
 			}
 			if tc.unscoped && !strings.Contains(stderr+fmt.Sprint(runErr), "--resume requires --app") {
 				t.Fatalf("missing scope diagnostic: %s %v", stderr, runErr)
+			}
+		})
+	}
+}
+
+// A resumed upload that deletes its own failed reservation keeps every sibling
+// upload going, reports the transfer failure, and leaves that file resumable,
+// even while App Store Connect still lists the deleted reservation for a read.
+// A screenshot this run never created still stops the siblings.
+func TestRunScreenshotsResumeTransferFailureKeepsSiblingUploads(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		deletedLingers bool
+		foreignAppears bool
+	}{
+		{name: "deleted reservation leaves the set at once"},
+		{name: "deleted reservation is still listed for one more read", deletedLingers: true},
+		{name: "foreign screenshot appears after the delete", deletedLingers: true, foreignAppears: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
+			dir := t.TempDir()
+			first := writeCmdtestScreenshotPNG(t, dir, "01-home.png")
+			second := writeCmdtestScreenshotPNG(t, dir, "02-settings.png")
+			third := writeCmdtestScreenshotPNG(t, dir, "03-profile.png")
+			record := map[string]any{
+				"versionLocalizationId": "LOC_123", "displayType": "APP_IPHONE_65", "setId": "set-1", "orderedIds": []string{"new-1"},
+				"rootPath": dir, "files": []string{first, second, third}, "pendingFiles": []string{second, third},
+			}
+			payload, err := json.Marshal(record)
+			if err != nil {
+				t.Fatal(err)
+			}
+			artifact := filepath.Join(dir, "resume.json")
+			if err := os.WriteFile(artifact, payload, 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			var mu sync.Mutex
+			live := []string{"new-1"}
+			files := map[string]string{"new-1": first}
+			created, deletes := 0, 0
+			failTransfer := true
+			thirdDeleted := make(chan struct{})
+			lingering := ""
+			asctest.SwapDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				mu.Lock()
+				defer mu.Unlock()
+				switch {
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123":
+					return screenshotsUploadJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"LOC_123","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"VERSION_123"}}}}}`)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/VERSION_123":
+					return screenshotsUploadJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"VERSION_123","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"100"}}}}}`)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets":
+					return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`)
+				case req.Method == http.MethodGet && (req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots" || req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots"):
+					items := make([]map[string]any, 0, len(live))
+					for _, id := range live {
+						item := map[string]any{"type": "appScreenshots", "id": id}
+						if req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots" {
+							item["attributes"] = map[string]any{"sourceFileChecksum": asctest.FileMD5(t, files[id]), "assetDeliveryState": map[string]string{"state": "COMPLETE"}}
+						}
+						items = append(items, item)
+					}
+					if lingering != "" && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots" {
+						live = slices.DeleteFunc(live, func(member string) bool { return member == lingering })
+						lingering = ""
+					}
+					body, err := json.Marshal(map[string]any{"data": items})
+					if err != nil {
+						t.Fatal(err)
+					}
+					return screenshotsUploadJSONResponse(http.StatusOK, string(body))
+				case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshots":
+					var body struct {
+						Data struct {
+							Attributes struct{ FileName string } `json:"attributes"`
+						} `json:"data"`
+					}
+					if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+						t.Fatal(err)
+					}
+					created++
+					id := fmt.Sprintf("new-%d", created+1)
+					files[id] = filepath.Join(dir, body.Data.Attributes.FileName)
+					live = append(live, id)
+					return screenshotsUploadJSONResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":%q,"attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/%s","length":%d,"offset":0}]}}}`, id, id, cmdtestFileSize(t, files[id])))
+				case req.Method == http.MethodPut && req.URL.Host == "upload.example":
+					file := filepath.Base(files[strings.TrimPrefix(req.URL.Path, "/")])
+					if failTransfer && file == "03-profile.png" {
+						return screenshotsUploadJSONResponse(http.StatusInternalServerError, `{}`)
+					}
+					if failTransfer && file == "02-settings.png" {
+						// Let the sibling's reservation be deleted before this upload commits.
+						mu.Unlock()
+						<-thirdDeleted
+						mu.Lock()
+					}
+					return screenshotsUploadJSONResponse(http.StatusOK, `{}`)
+				case req.Method == http.MethodDelete && strings.HasPrefix(req.URL.Path, "/v1/appScreenshots/"):
+					id := strings.TrimPrefix(req.URL.Path, "/v1/appScreenshots/")
+					if filepath.Base(files[id]) != "03-profile.png" {
+						t.Errorf("deleted %s", id)
+					}
+					deletes++
+					if tc.deletedLingers {
+						lingering = id
+					} else {
+						live = slices.DeleteFunc(live, func(member string) bool { return member == id })
+					}
+					if tc.foreignAppears {
+						files["foreign-1"] = first
+						live = append(live, "foreign-1")
+					}
+					close(thirdDeleted)
+					return screenshotsUploadJSONResponse(http.StatusNoContent, "")
+				case req.Method == http.MethodPatch && strings.HasPrefix(req.URL.Path, "/v1/appScreenshots/"):
+					id := strings.TrimPrefix(req.URL.Path, "/v1/appScreenshots/")
+					return screenshotsUploadJSONResponse(http.StatusOK, asctest.CompletedScreenshot(t, id, files[id]))
+				case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
+					return screenshotsUploadJSONResponse(http.StatusNoContent, "")
+				}
+				t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+				return screenshotsUploadJSONResponse(http.StatusNotFound, `{"errors":[]}`)
+			}))
+
+			resume := func(path string) (int, string, string) {
+				var code int
+				stdout, stderr := captureOutput(t, func() {
+					code = cmd.Run([]string{"screenshots", "upload", "--resume", path, "--app", "100", "--version-localization", "LOC_123", "--device-type", "IPHONE_65", "--output", "json"}, "1.2.3")
+				})
+				return code, stdout, stderr
+			}
+			type receipt struct {
+				FailureArtifactPath string `json:"failureArtifactPath"`
+				Results             []struct {
+					FileName string `json:"fileName"`
+					AssetID  string `json:"assetId"`
+				} `json:"results"`
+			}
+
+			code, stdout, stderr := resume(artifact)
+			var partial receipt
+			if err := json.Unmarshal([]byte(stdout), &partial); err != nil || partial.FailureArtifactPath == "" {
+				t.Fatalf("stdout %q (err %v), want a resume receipt; stderr %q", stdout, err, stderr)
+			}
+			if tc.foreignAppears {
+				if code == cmd.ExitSuccess || !strings.Contains(stderr, "membership changed") || len(partial.Results) != 0 {
+					t.Fatalf("exit %d, results %+v, stderr %q; want the foreign screenshot to stop the sibling upload", code, partial.Results, stderr)
+				}
+				return
+			}
+			if code != cmd.ExitHTTPInternalServer || deletes != 1 || strings.Contains(stderr, "membership changed") || len(partial.Results) != 1 || partial.Results[0].AssetID != "new-2" {
+				t.Fatalf("exit %d, deletes %d, results %+v; want the transfer failure with the sibling uploaded; stderr %q", code, deletes, partial.Results, stderr)
+			}
+			next, err := os.ReadFile(partial.FailureArtifactPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(next), "03-profile.png") || strings.Contains(string(next), `"pendingAssets"`) {
+				t.Fatalf("receipt %s, want only the failed file pending", next)
+			}
+
+			failTransfer = false
+			code, stdout, stderr = resume(partial.FailureArtifactPath)
+			var done receipt
+			if err := json.Unmarshal([]byte(stdout), &done); err != nil || code != cmd.ExitSuccess || len(done.Results) == 0 || done.Results[len(done.Results)-1].AssetID != "new-4" {
+				t.Fatalf("exit %d, stdout %q (err %v), stderr %q; want the failed file uploaded on the next resume", code, stdout, err, stderr)
 			}
 		})
 	}

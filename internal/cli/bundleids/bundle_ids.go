@@ -2,6 +2,7 @@ package bundleids
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -86,39 +87,39 @@ Examples:
 			profilesLimitSet := shared.FlagProvided(fs, "profiles-limit")
 			capabilitiesLimitSet := shared.FlagProvided(fs, "capabilities-limit")
 			if profilesLimitSet && (*profilesLimit < 1 || *profilesLimit > 50) {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError("--profiles-limit must be between 1 and 50"))
+				return fmt.Errorf("bundle-ids list: %w", d.InvalidUsageError("--profiles-limit must be between 1 and 50"))
 			}
 			if capabilitiesLimitSet && (*capabilitiesLimit < 1 || *capabilitiesLimit > 50) {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError("--capabilities-limit must be between 1 and 50"))
+				return fmt.Errorf("bundle-ids list: %w", d.InvalidUsageError("--capabilities-limit must be between 1 and 50"))
 			}
 			sortValue, err := normalizeBundleIDSort(*sort)
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 
 			platformValues, err := normalizeBundleIDListPlatforms(shared.SplitCSV(*platform))
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 			fieldValues, err := shared.NormalizeSelection(*fields, bundleIDFieldsList(), "--fields")
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 			profileFieldValues, err := shared.NormalizeSelection(*profileFields, bundleIDProfileFieldsList(), "--profile-fields")
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 			capabilityFieldValues, err := shared.NormalizeSelection(*capabilityFields, bundleIDCapabilityFieldsList(), "--capability-fields")
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 			appFieldValues, err := shared.NormalizeSelection(*appFields, shared.AppFieldsList(), "--app-fields")
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 			includeValues, err := shared.NormalizeSelection(*include, bundleIDIncludeList(), "--include")
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 			if len(profileFieldValues) > 0 && !shared.HasInclude(includeValues, "profiles") {
 				return bundleIDsListIncludeRequirementUsageError(d, "--profile-fields", "--profile-fields requires --include profiles")
@@ -166,7 +167,7 @@ Examples:
 				return fmt.Errorf("bundle-ids list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if *paginate {
@@ -236,9 +237,8 @@ func newBundleIDsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc bundle-ids view --id "BUNDLE_ID"`,
-		IDUsage:            "Bundle ID",
-		IDType:             "bundleIds",
-		RequiredDiagnostic: true,
+		IDUsage: "Bundle ID",
+		IDType:  "bundleIds",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBundleID(ctx, id)
 		},
@@ -275,14 +275,14 @@ Examples:
 			if nameValue == "" {
 				return d.RequiredFlag("--name")
 			}
-			platformValue, err := shared.NormalizeBundleIDPlatform(*platform)
+			platformValue, err := shared.NormalizeBundleIDPlatform("--platform", *platform)
 			if err != nil {
-				return fmt.Errorf("bundle-ids create: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids create: %w", d.UsageErr(err))
 			}
 			seedIDValue := strings.TrimSpace(*seedID)
 			seedIDSet := shared.FlagProvided(fs, "seed-id")
 			if seedIDSet && seedIDValue == "" {
-				return fmt.Errorf("bundle-ids create: %w", d.UsageError("--seed-id must not be empty"))
+				return fmt.Errorf("bundle-ids create: %w", d.InvalidUsageError("--seed-id must not be empty"))
 			}
 
 			client, err := d.Client()
@@ -301,11 +301,44 @@ Examples:
 			}
 			resp, err := client.CreateBundleID(requestCtx, attrs)
 			if err != nil {
-				return fmt.Errorf("bundle-ids create: failed to create: %w", err)
+				err = fmt.Errorf("bundle-ids create: failed to create: %w", err)
+				if errors.Is(err, asc.ErrConflict) {
+					return explainBundleIDCreateConflict(requestCtx, client, identifierValue, platformValue, err)
+				}
+				return err
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
+	}
+}
+
+// explainBundleIDCreateConflict reads the team's bundle IDs after Apple
+// refuses a create with 409, because Apple's error does not say whether this
+// team already registered the identifier. When the read fails, the error keeps
+// the general conflict hint, which lists every cause.
+func explainBundleIDCreateConflict(ctx context.Context, client *asc.Client, identifier string, platform asc.BundleIDPlatform, err error) error {
+	existing, lookupErr := shared.FindUniqueBundleID(ctx, client, identifier, "", platform, asc.BundleIDPlatformUniversal)
+	var platformErr *shared.BundleIDPlatformError
+	switch {
+	case errors.As(lookupErr, &platformErr):
+		registered := make([]string, 0, len(platformErr.Registered))
+		for _, value := range platformErr.Registered {
+			registered = append(registered, string(value))
+		}
+		hint := fmt.Sprintf("This team registered %s only for %s. Inspect it with `asc bundle-ids list --identifier %s` before choosing a different --identifier.", identifier, strings.Join(registered, " and "), identifier)
+		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint},
+			"This team registered this identifier only for another platform. Inspect it with `asc bundle-ids list --identifier IDENTIFIER` before choosing a different --identifier.")
+	case lookupErr == nil && existing != nil:
+		id := strings.TrimSpace(existing.Data.ID)
+		hint := fmt.Sprintf("This team already registered %s as bundle ID %s; use it instead of creating another (asc bundle-ids view --id %s).", identifier, id, id)
+		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint},
+			"This team already registered this identifier. Find its bundle ID with `asc bundle-ids list --identifier IDENTIFIER` and use it instead of creating another.")
+	case errors.Is(lookupErr, shared.ErrBundleIDNotFound):
+		const hint = "No bundle ID on this team uses this identifier, so another team registered it or Apple refused the --name. Choose a different --identifier, or use only letters, digits and spaces in --name (no non-ASCII letters or characters such as @ & * ' \")."
+		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+	default:
+		return err
 	}
 }
 
@@ -343,10 +376,9 @@ func newBundleIDsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc bundle-ids delete --id "BUNDLE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Bundle ID",
-		IDType:             "bundleIds",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Bundle ID",
+		IDType:  "bundleIds",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteBundleID(ctx, id)
 		},
@@ -363,7 +395,7 @@ func normalizeBundleIDListPlatforms(values []string) ([]string, error) {
 
 	normalized := make([]string, 0, len(values))
 	for _, value := range values {
-		platform, err := shared.NormalizeBundleIDPlatform(value)
+		platform, err := shared.NormalizeBundleIDPlatform("--platform", value)
 		if err != nil {
 			return nil, err
 		}

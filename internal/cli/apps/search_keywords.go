@@ -84,14 +84,14 @@ Examples:
 			}
 			canonicalLocale, err := shared.CanonicalizeAppStoreLocalizationLocale(localeValue)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			platformValue := strings.TrimSpace(*platform)
 			if platformValue != "" {
 				platformValue, err = shared.NormalizeAppStoreVersionPlatform(platformValue)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 
@@ -103,7 +103,7 @@ Examples:
 				return err
 			}
 			if err := shared.ValidateVersionLocalizationAttributes(asc.AppStoreVersionLocalizationAttributes{Keywords: keywordValue}); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -241,7 +241,6 @@ Examples:
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID env)",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		NextConflicts:        []string{"platform", "locale"},
@@ -250,11 +249,11 @@ Examples:
 			locale := fs.String("locale", "", "Filter by locale(s), comma-separated")
 			return func() (err error) {
 				if platforms, err = shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform)); err != nil {
-					return d.UsageErrorf("apps search-keywords list: %v", err)
+					return d.UsageErr(fmt.Errorf("apps search-keywords list: %w", err))
 				}
 				locales = shared.SplitCSV(*locale)
 				if err := shared.ValidateBuildLocalizationLocales(locales); err != nil {
-					return d.UsageErrorf("apps search-keywords list: %v", err)
+					return d.UsageErr(fmt.Errorf("apps search-keywords list: %w", err))
 				}
 				return nil
 			}

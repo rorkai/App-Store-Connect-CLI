@@ -81,7 +81,7 @@ func withSubmissionNeedsVersionHint(ctx context.Context, client *asc.Client, sub
 	editable := slices.IndexFunc(versions.Data, func(version asc.Resource[asc.AppStoreVersionAttributes]) bool {
 		return slices.Contains(reviewSubmissionEditableVersionStates, submissionVersionState(version.Attributes))
 	})
-	recovery := "The first submission for this platform needs an app version. Find the editable version with asc versions list --app APP_ID --platform PLATFORM."
+	var recovery shared.JSONHint = "The first submission for this platform needs an app version. Find the editable version with asc versions list --app APP_ID --platform PLATFORM."
 	if editable >= 0 {
 		version := versions.Data[editable]
 		hint += fmt.Sprintf(" Add version %s (%s) with `asc review items add --submission %s --item-type appStoreVersions --item-id %s`, then submit again.",
@@ -92,7 +92,7 @@ func withSubmissionNeedsVersionHint(ctx context.Context, client *asc.Client, sub
 		recovery += " If none exists, create the intended version with asc versions create --app APP_ID --version VERSION --platform PLATFORM."
 	}
 	recovery += " After verifying the draft and version, add it with asc review items add --submission SUBMISSION_ID --item-type appStoreVersions --item-id VERSION_ID before submitting again."
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: submitErr, Hint: hint}, recovery)
+	return shared.WithRecoveryHints(submitErr, hint, recovery)
 }
 
 func withSubmissionStateConflictHint(submission *asc.ReviewSubmissionResponse, submissionID string, submitErr error) error {
@@ -112,13 +112,13 @@ func withSubmissionStateConflictHint(submission *asc.ReviewSubmissionResponse, s
 	case asc.ReviewSubmissionStateUnresolvedIssues:
 		hint := fmt.Sprintf("Submission %s has UNRESOLVED_ISSUES. List its items with `asc review items list --submission %s`, mark each REJECTED item resolved with `asc review items update --id ITEM_ID --resolved true` after fixing the issue, then resubmit with `asc review submissions-submit --id %s --confirm`.",
 			submissionID, submissionID, submissionID)
-		recovery := "Submission has UNRESOLVED_ISSUES. List items with asc review items list --submission SUBMISSION_ID, mark rejected items resolved with asc review items update --id ITEM_ID --resolved true, then resubmit with asc review submissions-submit --id SUBMISSION_ID --confirm."
-		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: submitErr, Hint: hint}, recovery)
+		var recovery shared.JSONHint = "Submission has UNRESOLVED_ISSUES. List items with asc review items list --submission SUBMISSION_ID, mark rejected items resolved with asc review items update --id ITEM_ID --resolved true, then resubmit with asc review submissions-submit --id SUBMISSION_ID --confirm."
+		return shared.WithRecoveryHints(submitErr, hint, recovery)
 	case asc.ReviewSubmissionStateComplete, asc.ReviewSubmissionStateCompleting, asc.ReviewSubmissionStateCanceling:
 		hint := fmt.Sprintf("Submission %s is %s and cannot be submitted again. Create a new draft with `asc review submissions-create --app %s --platform %s`, add your items, and submit the new draft.",
 			submissionID, state, valueOrPlaceholder(appID, "APP_ID"), valueOrPlaceholder(platform, "PLATFORM"))
-		recovery := "This review submission is closed and cannot be submitted again. Create a new draft with asc review submissions-create --app APP_ID --platform PLATFORM, add items, and submit it."
-		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: submitErr, Hint: hint}, recovery)
+		var recovery shared.JSONHint = "This review submission is closed and cannot be submitted again. Create a new draft with asc review submissions-create --app APP_ID --platform PLATFORM, add items, and submit it."
+		return shared.WithRecoveryHints(submitErr, hint, recovery)
 	default:
 		return submitErr
 	}

@@ -15,7 +15,7 @@ import (
 func validateSandboxEmail(value string) error {
 	address := strings.TrimSpace(value)
 	if address == "" {
-		return fmt.Errorf("--email is required")
+		return &shared.MissingFlagError{Flag: "--email"}
 	}
 	if _, err := mail.ParseAddress(address); err != nil {
 		return fmt.Errorf("--email must be a valid email address")
@@ -28,7 +28,7 @@ func validateSandboxEmail(value string) error {
 func NormalizeSandboxTerritoryCode(value string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("--territory is required")
+		return "", &shared.MissingFlagError{Flag: "--territory"}
 	}
 	normalized, err := ascterritory.Normalize(trimmed)
 	if err != nil {
@@ -77,7 +77,7 @@ func sandboxRenewalRateValues() []string {
 
 func findSandboxTesterByEmail(ctx context.Context, client *asc.Client, email string) (*asc.SandboxTesterResponse, error) {
 	next := ""
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	matches := make([]asc.Resource[asc.SandboxTesterAttributes], 0, 1)
 	seenIDs := make(map[string]struct{})
 	for {
@@ -136,10 +136,9 @@ func findSandboxTesterByEmail(ctx context.Context, client *asc.Client, email str
 		if err := shared.ValidateNextURL(nextURL); err != nil {
 			return nil, err
 		}
-		if _, ok := seenNext[nextURL]; ok {
+		if nextGuard.Repeats(nextURL) {
 			return nil, asc.ErrRepeatedPaginationURL
 		}
-		seenNext[nextURL] = struct{}{}
 		next = nextURL
 	}
 	return nil, fmt.Errorf("no sandbox tester found for %q", strings.TrimSpace(email))

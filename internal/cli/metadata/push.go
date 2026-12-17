@@ -23,6 +23,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 )
 
@@ -422,7 +423,7 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 				return localMetadataBundle{}, metadataLocaleFileError(d, "app-info", entry.Name(), localeErr)
 			}
 			if err := recordCanonicalLocaleFile(seenAppInfoLocales, resolvedLocale, entry.Name()); err != nil {
-				return localMetadataBundle{}, d.UsageError(err.Error())
+				return localMetadataBundle{}, d.UsageErr(err)
 			}
 			filePath := filepath.Join(appInfoDir, entry.Name())
 			patch, readErr := readAppInfoLocalizationPatchFromFile(filePath)
@@ -442,7 +443,7 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 
 	resolvedVersion, err := validatePathSegment("version", version)
 	if err != nil {
-		return localMetadataBundle{}, d.UsageError(err.Error())
+		return localMetadataBundle{}, d.UsageErr(err)
 	}
 	versionDir := filepath.Join(dir, versionDirName, resolvedVersion)
 	versionEntries, err := os.ReadDir(versionDir)
@@ -462,13 +463,13 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 				return localMetadataBundle{}, metadataLocaleFileError(d, "version", entry.Name(), localeErr)
 			}
 			if err := recordCanonicalLocaleFile(seenVersionLocales, resolvedLocale, entry.Name()); err != nil {
-				return localMetadataBundle{}, d.UsageError(err.Error())
+				return localMetadataBundle{}, d.UsageErr(err)
 			}
 			filePath := filepath.Join(versionDir, entry.Name())
 			patch, readErr := readVersionLocalizationPatchFromFile(filePath)
 			if readErr != nil {
 				if _, ok := errors.AsType[localizationAttributeError](readErr); ok {
-					return localMetadataBundle{}, metadataUsageHintError(d, "", fmt.Sprintf("invalid metadata schema in %s: %v", filePath, readErr), metadataLocalizationAttrHint)
+					return localMetadataBundle{}, metadataUsageHintError(d, "", fmt.Errorf("invalid metadata schema in %s: %w", filePath, readErr), metadataLocalizationAttrHint)
 				}
 				return localMetadataBundle{}, localizationSchemaUsageError(d, versionDirName, filePath, readErr)
 			}
@@ -484,16 +485,16 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 	}
 
 	if filesSeen == 0 && !allowEmpty {
-		hint := fmt.Sprintf(metadataRootDirHint, dirFlag)
+		hint := shared.JSONHint(fmt.Sprintf(metadataRootDirHint, dirFlag))
 		if jsonFiles, _ := filepath.Glob(filepath.Join(dir, "*.json")); len(jsonFiles) > 0 {
 			return localMetadataBundle{}, metadataUsageHintError(
 				d,
 				dirFlag,
-				fmt.Sprintf("no metadata .json files found under %s; pass the metadata root (the directory containing version/ and app-info/), e.g. ./metadata", dir),
+				fmt.Errorf("no metadata .json files found under %s; pass the metadata root (the directory containing version/ and app-info/), e.g. ./metadata", dir),
 				hint,
 			)
 		}
-		return localMetadataBundle{}, metadataUsageHintError(d, dirFlag, "no metadata .json files found", hint)
+		return localMetadataBundle{}, metadataUsageHintError(d, dirFlag, errors.New("no metadata .json files found"), hint)
 	}
 	return localMetadataBundle{
 		appInfo:        localAppInfo,
@@ -682,7 +683,7 @@ func readAppInfoLocalizationPatchFromFile(path string) (appInfoLocalPatch, error
 	}
 
 	if len(setFields) == 0 && len(clearFields) == 0 {
-		return appInfoLocalPatch{}, fmt.Errorf("at least one app-info field is required")
+		return appInfoLocalPatch{}, fmt.Errorf("at least one app-info field is %w", inputerror.ErrRequired)
 	}
 
 	return appInfoLocalPatch{
@@ -749,7 +750,7 @@ func readVersionLocalizationPatchFromFile(path string) (versionLocalPatch, error
 	}
 
 	if len(setFields) == 0 && len(clearFields) == 0 {
-		return versionLocalPatch{}, fmt.Errorf("at least one version metadata field is required")
+		return versionLocalPatch{}, fmt.Errorf("at least one version metadata field is %w", inputerror.ErrRequired)
 	}
 
 	normalized := NormalizeVersionLocalization(loc)

@@ -3,6 +3,7 @@ package cloudkit
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -53,6 +54,9 @@ func (e *APIError) HTTPStatusCode() int { return e.StatusCode }
 
 // RetryAfterDelay reports how long Apple asked the caller to wait, or zero.
 func (e *APIError) RetryAfterDelay() time.Duration {
+	if int64(e.RetryAfterSeconds) > int64(math.MaxInt64/time.Second) {
+		return math.MaxInt64
+	}
 	return time.Duration(max(e.RetryAfterSeconds, 0)) * time.Second
 }
 

@@ -67,7 +67,7 @@ Examples:
 			}
 			deviceTypes, err := assets.NormalizeScreenshotPlanDeviceTypes(shared.SplitCSV(*devices))
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			ctx = asc.WithNoRedirectReads(ctx)
 			client, err := d.Client()
@@ -88,7 +88,7 @@ Examples:
 			}
 			if !owned {
 				err := fmt.Errorf("custom page %s does not belong to app %s", pageID, appID)
-				hint := "Find a page for the selected app with asc product-pages custom-pages list --app APP_ID and pass its ID with --custom-page-id."
+				const hint = "Find a page for the selected app with asc product-pages custom-pages list --app APP_ID and pass its ID with --custom-page-id."
 				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, hint), shared.DiagnosticResourceNotFound, "--custom-page-id")
 			}
 			versions, err := collectCustomPagePlanResources(ctx, d, client, "/v1/appCustomProductPages/"+url.PathEscape(pageID)+"/appCustomProductPageVersions", func(ctx context.Context, next string) (*asc.AppCustomProductPageVersionsResponse, error) {
@@ -105,7 +105,7 @@ Examples:
 			}
 			if len(editable) != 1 {
 				err := fmt.Errorf("expected exactly one editable custom page version (PREPARE_FOR_SUBMISSION or REJECTED), found %d", len(editable))
-				hint := "Check asc product-pages custom-pages versions list --custom-page-id PAGE_ID. Planning requires exactly one version in PREPARE_FOR_SUBMISSION or REJECTED."
+				const hint = "Check asc product-pages custom-pages versions list --custom-page-id PAGE_ID. Planning requires exactly one version in PREPARE_FOR_SUBMISSION or REJECTED."
 				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, hint), shared.DiagnosticResourceConflict, "--custom-page-id")
 			}
 			version := editable[0]

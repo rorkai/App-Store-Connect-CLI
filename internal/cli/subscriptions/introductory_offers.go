@@ -85,11 +85,11 @@ Examples:
 
 			selectedTerritories, err := normalizeOptionalTerritoryFilter(fs, *territory)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			selectedIncludes, err := normalizeOptionalSelection(fs, "include", *include, subscriptionIntroductoryOfferIncludeList())
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			selectedSubscriptionFields, err := normalizeSparseFieldsFlag(d, fs, *next, "subscription-fields", *subscriptionFields, subscriptionFieldsList())
 			if err != nil {
@@ -121,7 +121,7 @@ Examples:
 				return shared.WithNotFoundRecovery(err, "--subscription-id", subscriptionIDNotFoundHint)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.SubscriptionIntroductoryOffersOption{
@@ -303,13 +303,13 @@ Timeouts:
 			duration, err := normalizeSubscriptionOfferDuration(*offerDuration)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			mode, err := normalizeSubscriptionOfferMode(*offerMode)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			if *numberOfPeriods <= 0 {
@@ -340,7 +340,7 @@ Timeouts:
 				}
 			}
 			if err := shared.ValidateEndNotBeforeStart("--start-date", normalizedStartDate, "--end-date", normalizedEndDate); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			territoryProvided := shared.FlagProvided(fs, "territory")
@@ -512,19 +512,13 @@ func withIntroductoryOfferExistsHint(ctx context.Context, d *shared.Deps, client
 	createErr = shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--territory")
 	if len(ids) != 1 || ids[0] == "" {
 		const recovery = "Check the offers for this territory with asc subscriptions offers introductory list --subscription-id %s --territory %s --paginate."
-		return shared.WithJSONRecoveryHint(&shared.HintedError{
-			Err:  createErr,
-			Hint: fmt.Sprintf(recovery, subscriptionID, territoryID),
-		}, fmt.Sprintf(recovery, "SUB_ID", "TERRITORY"))
+		return shared.WithRecoveryHints(createErr, fmt.Sprintf(recovery, subscriptionID, territoryID), shared.JSONHint(fmt.Sprintf(recovery, "SUB_ID", "TERRITORY")))
 	}
 	offerID := ids[0]
 	hint := fmt.Sprintf("Subscription %s already has introductory offer %s in %s. See it with `asc subscriptions offers introductory view --subscription-id %s --id %s`; to replace it, delete it with `asc subscriptions offers introductory delete --id %s --confirm` and rerun.",
 		subscriptionID, offerID, territoryID, subscriptionID, offerID, offerID)
-	recovery := "The territory already has an introductory offer. Find it with asc subscriptions offers introductory list --subscription-id SUB_ID; to replace it, delete it with asc subscriptions offers introductory delete --id OFFER_ID --confirm and rerun."
-	return shared.WithJSONRecoveryHint(&shared.HintedError{
-		Err:  createErr,
-		Hint: hint,
-	}, recovery)
+	const recovery = "The territory already has an introductory offer. Find it with asc subscriptions offers introductory list --subscription-id SUB_ID; to replace it, delete it with asc subscriptions offers introductory delete --id OFFER_ID --confirm and rerun."
+	return shared.WithRecoveryHints(createErr, hint, recovery)
 }
 
 const introductoryOfferNotFoundHint = "Introductory offer IDs belong to the parent subscription. List valid offer IDs with asc subscriptions offers introductory list --subscription-id SUB_ID --paginate --output json and pass data[].id to --id."
@@ -566,10 +560,10 @@ Examples:
 			id := strings.TrimSpace(*offerID)
 			subID := strings.TrimSpace(*subscriptionID)
 			if id != "" && subID != "" {
-				return shared.WithDiagnostic(d.UsageError("--id and --subscription-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--id")
+				return shared.WithDiagnostic(d.InvalidUsageError("--id and --subscription-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--id")
 			}
 			if id == "" && subID == "" {
-				return shared.WithDiagnostic(d.UsageError("--id or --subscription-id is required"), shared.DiagnosticRequiredInputMissing, "")
+				return shared.WithDiagnostic(d.MissingUsageError("--id or --subscription-id is required"), shared.DiagnosticRequiredInputMissing, "")
 			}
 			if id != "" {
 				if err := validateIntroductoryOfferSingleModeFlags(d, fs, true); err != nil {
@@ -669,10 +663,10 @@ Examples:
 			id := strings.TrimSpace(*offerID)
 			subID := strings.TrimSpace(*subscriptionID)
 			if id != "" && subID != "" {
-				return shared.WithDiagnostic(d.UsageError("--id and --subscription-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--id")
+				return shared.WithDiagnostic(d.InvalidUsageError("--id and --subscription-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--id")
 			}
 			if id == "" && subID == "" {
-				return shared.WithDiagnostic(d.UsageError("--id or --subscription-id is required"), shared.DiagnosticRequiredInputMissing, "")
+				return shared.WithDiagnostic(d.MissingUsageError("--id or --subscription-id is required"), shared.DiagnosticRequiredInputMissing, "")
 			}
 
 			if id != "" {

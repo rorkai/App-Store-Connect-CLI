@@ -94,7 +94,6 @@ Examples:
 		ParentFlag:           "set-id",
 		ParentUsage:          "Game Center leaderboard set ID",
 		ParentType:           "gameCenterLeaderboardSets",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, setId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -114,9 +113,8 @@ func newGameCenterLeaderboardSetLocalizationsGetCommand(d *shared.Deps) *ffcli.C
 
 Examples:
   asc game-center leaderboard-sets localizations view --id "LOC_ID"`,
-		IDUsage:            "Game Center leaderboard set localization ID",
-		IDType:             "gameCenterLeaderboardSetLocalizations",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center leaderboard set localization ID",
+		IDType:  "gameCenterLeaderboardSetLocalizations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterLeaderboardSetLocalization(ctx, id)
 		},
@@ -183,10 +181,9 @@ func newGameCenterLeaderboardSetLocalizationsDeleteCommand(d *shared.Deps) *ffcl
 
 Examples:
   asc game-center leaderboard-sets localizations delete --id "LOC_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Game Center leaderboard set localization ID",
-		IDType:             "gameCenterLeaderboardSetLocalizations",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Game Center leaderboard set localization ID",
+		IDType:  "gameCenterLeaderboardSetLocalizations",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterLeaderboardSetLocalization(ctx, id)
 		},
@@ -212,7 +209,6 @@ Examples:
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID env)",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		LookupParent:         gameCenterDetailParent("game-center leaderboard-sets list"),
@@ -233,9 +229,8 @@ func newGameCenterLeaderboardSetsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center leaderboard-sets view --id "SET_ID"`,
-		IDUsage:            "Game Center leaderboard set ID",
-		IDType:             "gameCenterLeaderboardSets",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center leaderboard set ID",
+		IDType:  "gameCenterLeaderboardSets",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterLeaderboardSet(ctx, id)
 		},
@@ -364,10 +359,9 @@ func newGameCenterLeaderboardSetsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center leaderboard-sets delete --id "SET_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Game Center leaderboard set ID",
-		IDType:             "gameCenterLeaderboardSets",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Game Center leaderboard set ID",
+		IDType:  "gameCenterLeaderboardSets",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterLeaderboardSet(ctx, id)
 		},
@@ -414,7 +408,6 @@ Examples:
 		ParentFlag:           "set-id",
 		ParentUsage:          "Game Center leaderboard set ID",
 		ParentType:           "gameCenterLeaderboardSets",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		FetchPage: func(ctx context.Context, client *asc.Client, setId string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -490,10 +483,9 @@ func newGameCenterLeaderboardSetReleasesDeleteCommand(d *shared.Deps) *ffcli.Com
 
 Examples:
   asc game-center leaderboard-sets releases delete --id "RELEASE_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Game Center leaderboard set release ID",
-		IDType:             "gameCenterLeaderboardSetReleases",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Game Center leaderboard set release ID",
+		IDType:  "gameCenterLeaderboardSetReleases",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterLeaderboardSetRelease(ctx, id)
 		},
@@ -529,9 +521,8 @@ func newGameCenterLeaderboardSetGroupLeaderboardSetGetCommand(d *shared.Deps) *f
 
 Examples:
   asc game-center leaderboard-sets group-leaderboard-set view --id "SET_ID"`,
-		IDUsage:            "Game Center leaderboard set ID",
-		IDType:             "gameCenterLeaderboardSets",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center leaderboard set ID",
+		IDType:  "gameCenterLeaderboardSets",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterLeaderboardSetGroupLeaderboardSet(ctx, id)
 		},
@@ -564,9 +555,8 @@ func newGameCenterLeaderboardSetLocalizationImageGetCommand(d *shared.Deps) *ffc
 
 Examples:
   asc game-center leaderboard-sets localizations image view --id "LOC_ID"`,
-		IDUsage:            "Game Center leaderboard set localization ID",
-		IDType:             "gameCenterLeaderboardSetLocalizations",
-		RequiredDiagnostic: true,
+		IDUsage: "Game Center leaderboard set localization ID",
+		IDType:  "gameCenterLeaderboardSetLocalizations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterLeaderboardSetLocalizationImage(ctx, id)
 		},
@@ -618,7 +608,6 @@ Examples:
 		ParentFlag:           "set-id",
 		ParentUsage:          "Game Center leaderboard set ID",
 		ParentType:           "gameCenterLeaderboardSets",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		Flags: func(fs *flag.FlagSet) func() error {
@@ -662,9 +651,8 @@ localizations for the exact ID.
 
 Examples:
   asc game-center leaderboard-sets member-localizations view --id "LOCALIZATION_ID"`,
-		IDUsage:            "Leaderboard set member localization ID",
-		IDType:             "gameCenterLeaderboardSetMemberLocalizations",
-		RequiredDiagnostic: true,
+		IDUsage: "Leaderboard set member localization ID",
+		IDType:  "gameCenterLeaderboardSetMemberLocalizations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterLeaderboardSetMemberLocalization(ctx, id)
 		},
@@ -770,10 +758,9 @@ func newGameCenterLeaderboardSetMemberLocalizationsDeleteCommand(d *shared.Deps)
 
 Examples:
   asc game-center leaderboard-sets member-localizations delete --id "LOCALIZATION_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Leaderboard set member localization ID",
-		IDType:             "gameCenterLeaderboardSetMemberLocalizations",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Leaderboard set member localization ID",
+		IDType:  "gameCenterLeaderboardSetMemberLocalizations",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteGameCenterLeaderboardSetMemberLocalization(ctx, id)
 		},
@@ -809,9 +796,8 @@ func newGameCenterLeaderboardSetMemberLocalizationsLeaderboardGetCommand(d *shar
 
 Examples:
   asc game-center leaderboard-sets member-localizations leaderboard view --id "LOCALIZATION_ID"`,
-		IDUsage:            "Leaderboard set member localization ID",
-		IDType:             "gameCenterLeaderboardSetMemberLocalizations",
-		RequiredDiagnostic: true,
+		IDUsage: "Leaderboard set member localization ID",
+		IDType:  "gameCenterLeaderboardSetMemberLocalizations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterLeaderboardSetMemberLocalizationLeaderboard(ctx, id)
 		},
@@ -844,9 +830,8 @@ func newGameCenterLeaderboardSetMemberLocalizationsLeaderboardSetGetCommand(d *s
 
 Examples:
   asc game-center leaderboard-sets member-localizations leaderboard-set view --id "LOCALIZATION_ID"`,
-		IDUsage:            "Leaderboard set member localization ID",
-		IDType:             "gameCenterLeaderboardSetMemberLocalizations",
-		RequiredDiagnostic: true,
+		IDUsage: "Leaderboard set member localization ID",
+		IDType:  "gameCenterLeaderboardSetMemberLocalizations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetGameCenterLeaderboardSetMemberLocalizationLeaderboardSet(ctx, id)
 		},

@@ -15,11 +15,18 @@ func rejectNextFlagConflicts(stderr io.Writer, fs *flag.FlagSet, next, command s
 	provided := make(map[string]struct{}, len(names))
 	fs.Visit(func(f *flag.Flag) {
 		provided[f.Name] = struct{}{}
+		if alias, ok := f.Value.(*flagAlias); ok {
+			for _, target := range alias.targets {
+				if target.flag.Value.String() != target.flag.DefValue {
+					provided[target.flag.Name] = struct{}{}
+				}
+			}
+		}
 	})
 	for _, name := range names {
 		if _, ok := provided[name]; ok {
 			return WithDiagnostic(
-				usageErrorTo(stderr, fmt.Sprintf("%s: --next cannot be combined with --%s", command, name)),
+				invalidUsageErrorTo(stderr, fmt.Sprintf("%s: --next cannot be combined with --%s", command, name)),
 				DiagnosticConflictingInput,
 				"--"+name,
 			)

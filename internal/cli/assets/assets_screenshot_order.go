@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 type screenshotUploadProgress struct {
@@ -98,7 +100,7 @@ func resumeScreenshotsWithOrderStateWithOpenedFiles(ctx context.Context, stderr 
 		if len(remainingFiles) > 0 {
 			progress.FailedFile = remainingFiles[0]
 		}
-		return progress, fmt.Errorf("resume artifact contains multiple in-flight screenshot assets")
+		return progress, screenshotStateConflict(fmt.Errorf("resume artifact contains multiple in-flight screenshot assets"))
 	}
 	if len(pendingAssets) == 1 {
 		pending := pendingAssets[0]
@@ -108,7 +110,7 @@ func resumeScreenshotsWithOrderStateWithOpenedFiles(ctx context.Context, stderr 
 			if len(remainingFiles) > 0 {
 				progress.FailedFile = remainingFiles[0]
 			}
-			return progress, fmt.Errorf("pending screenshot asset does not match the first pending file")
+			return progress, screenshotStateConflict(fmt.Errorf("pending screenshot asset does not match the first pending file"))
 		}
 
 		result, updatedPending, err := reconcilePendingScreenshotAsset(ctx, stderr, client, pending, sourceRootPath)
@@ -218,7 +220,8 @@ func reconcilePendingScreenshotAsset(ctx context.Context, stderr io.Writer, clie
 		return asc.AssetUploadResultItem{}, pending, errScreenshotReceiptCannotDelete
 	default:
 		pending.State = remoteState
-		return asc.AssetUploadResultItem{}, pending, fmt.Errorf("screenshot %s has unrecognized delivery state %q", pending.AssetID, remoteState)
+		err := fmt.Errorf("screenshot %s has unrecognized delivery state %q", pending.AssetID, remoteState)
+		return asc.AssetUploadResultItem{}, pending, shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
 	}
 }
 
@@ -273,7 +276,7 @@ func completedPendingScreenshotResult(pending screenshotPendingAsset) asc.AssetU
 // GetOrderedAppScreenshotIDs returns screenshot IDs in the current remote order.
 func GetOrderedAppScreenshotIDs(ctx context.Context, client *asc.Client, setID string) ([]string, error) {
 	if client == nil {
-		return nil, fmt.Errorf("client is required")
+		return nil, fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 
 	firstPage, err := client.GetAppScreenshotSetAppScreenshotsRelationships(ctx, setID, asc.Limit[asc.LinkagesOption](200))
@@ -297,7 +300,7 @@ func GetOrderedAppScreenshotIDs(ctx context.Context, client *asc.Client, setID s
 // SetOrderedAppScreenshots replaces the screenshot relationships for a set in the provided order.
 func SetOrderedAppScreenshots(ctx context.Context, client *asc.Client, setID string, orderedIDs []string) error {
 	if client == nil {
-		return fmt.Errorf("client is required")
+		return fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	scope, unlock, err := lockScreenshotResumeScope(ctx, client, setID, "", append([]string{}, orderedIDs...))
 	if err != nil {

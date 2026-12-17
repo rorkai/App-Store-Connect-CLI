@@ -11,6 +11,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/itunes"
 )
 
@@ -98,7 +99,7 @@ Examples:
 			resolvedAppID, err := resolvePublicAppID(*appID)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error: "+err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			normalizedCountry, err := normalizePublicCountry(*country)
@@ -153,7 +154,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if *limit < 1 || *limit > 200 {
-				return d.UsageError("apps public search: --limit must be between 1 and 200")
+				return d.InvalidUsageError("apps public search: --limit must be between 1 and 200")
 			}
 			termValue := strings.TrimSpace(*term)
 			if termValue == "" {
@@ -218,7 +219,7 @@ Examples:
 			resolvedAppID, err := resolvePublicAppID(*appID)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error: "+err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 			normalizedCountry, err := normalizePublicCountry(*country)
 			if err != nil {
@@ -285,7 +286,7 @@ Examples:
 			resolvedAppID, err := resolvePublicAppID(*appID)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error: "+err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 			normalizedCountry, err := normalizePublicCountry(*country)
 			if err != nil {
@@ -376,7 +377,7 @@ const publicAppNotFoundHint = "The App Store has no public listing for this --ap
 func resolvePublicAppID(appID string) (string, error) {
 	appID = strings.TrimSpace(appID)
 	if appID == "" {
-		return "", fmt.Errorf("--app is required")
+		return "", &shared.MissingFlagError{Flag: "--app"}
 	}
 	if err := validatePublicAppID(appID); err != nil {
 		return "", fmt.Errorf("--app must be a numeric App Store app ID")
@@ -387,7 +388,7 @@ func resolvePublicAppID(appID string) (string, error) {
 func validatePublicAppID(value string) error {
 	value = strings.TrimSpace(value)
 	if value == "" {
-		return fmt.Errorf("app ID is required")
+		return fmt.Errorf("app ID is %w", inputerror.ErrRequired)
 	}
 	for _, r := range value {
 		if r < '0' || r > '9' {

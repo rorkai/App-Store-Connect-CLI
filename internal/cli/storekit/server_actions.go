@@ -128,30 +128,30 @@ Examples:
 			var request storekitapi.ConsumptionRequest
 			if err := flags.validate(d, func() error {
 				if !consent.IsSet() || !consent.Value() {
-					return d.UsageError("--customer-consented must be explicitly true")
+					return d.InvalidUsageError("--customer-consented must be explicitly true")
 				}
 				if !sample.IsSet() {
-					return d.UsageError("--sample-content-provided is required")
+					return d.RequiredFlagError("--sample-content-provided", "--sample-content-provided is required")
 				}
 				request = storekitapi.ConsumptionRequest{CustomerConsented: true, SampleContentProvided: sample.Value(), DeliveryStatus: storekitapi.DeliveryStatus(strings.ToUpper(strings.TrimSpace(*delivery))), RefundPreference: storekitapi.RefundPreference(strings.ToUpper(strings.TrimSpace(*refund)))}
 				deliveryValues := []string{"DELIVERED", "UNDELIVERED_QUALITY_ISSUE", "UNDELIVERED_WRONG_ITEM", "UNDELIVERED_SERVER_OUTAGE", "UNDELIVERED_OTHER"}
 				if !slices.Contains(deliveryValues, string(request.DeliveryStatus)) {
-					return d.UsageError("--delivery-status must be one of: " + strings.Join(deliveryValues, ", "))
+					return d.InvalidUsageError("--delivery-status must be one of: " + strings.Join(deliveryValues, ", "))
 				}
 				if shared.FlagProvided(fs, "refund-preference") && !slices.Contains([]string{"DECLINE", "GRANT_FULL", "GRANT_PRORATED"}, string(request.RefundPreference)) {
-					return d.UsageError("--refund-preference must be one of: DECLINE, GRANT_FULL, GRANT_PRORATED")
+					return d.InvalidUsageError("--refund-preference must be one of: DECLINE, GRANT_FULL, GRANT_PRORATED")
 				}
 				if shared.FlagProvided(fs, "consumption-percentage") {
 					if *percentage < 0 || *percentage > 100000 {
-						return d.UsageError("--consumption-percentage must be between 0 and 100000")
+						return d.InvalidUsageError("--consumption-percentage must be between 0 and 100000")
 					}
 					request.ConsumptionPercentage = percentage
 				}
 				if request.DeliveryStatus != "DELIVERED" && request.ConsumptionPercentage != nil && *request.ConsumptionPercentage != 0 {
-					return d.UsageError("--consumption-percentage must be 0 when delivery status is not DELIVERED")
+					return d.InvalidUsageError("--consumption-percentage must be 0 when delivery status is not DELIVERED")
 				}
 				if request.RefundPreference == "GRANT_PRORATED" && request.ConsumptionPercentage != nil && (*percentage == 0 || *percentage == 100000) {
-					return d.UsageError("--consumption-percentage must be between 1 and 99999 for GRANT_PRORATED")
+					return d.InvalidUsageError("--consumption-percentage must be between 1 and 99999 for GRANT_PRORATED")
 				}
 				return nil
 			}, requiredFlag{"--transaction-id", *id}, requiredFlag{"--delivery-status", *delivery}); err != nil {
@@ -206,13 +206,13 @@ func bindExtensionFlags(fs *flag.FlagSet) extensionFlags {
 func (f extensionFlags) request(d *shared.Deps, fs *flag.FlagSet, bulk bool) (storekitapi.ExtendRenewalDateRequest, error) {
 	request := storekitapi.ExtendRenewalDateRequest{ExtendByDays: *f.days, ExtendReasonCode: *f.reason, RequestIdentifier: strings.TrimSpace(*f.requestID)}
 	if *f.days < 1 || *f.days > 90 {
-		return request, d.UsageError("--days must be between 1 and 90")
+		return request, d.InvalidUsageError("--days must be between 1 and 90")
 	}
 	if !shared.FlagProvided(fs, "reason") {
-		return request, d.UsageError("--reason is required")
+		return request, d.RequiredFlagError("--reason", "--reason is required")
 	}
 	if *f.reason < 0 || *f.reason > 3 {
-		return request, d.UsageError("--reason must be between 0 and 3")
+		return request, d.InvalidUsageError("--reason must be between 0 and 3")
 	}
 	requestID, err := extensionRequestID(d, request.RequestIdentifier, bulk)
 	request.RequestIdentifier = requestID
@@ -224,7 +224,7 @@ func extensionRequestID(d *shared.Deps, value string, bulk bool) (string, error)
 		return "", err
 	}
 	if utf8.RuneCountInString(value) > 128 {
-		return "", d.UsageError("--request-id must be at most 128 characters")
+		return "", d.InvalidUsageError("--request-id must be at most 128 characters")
 	}
 	if bulk {
 		return parseUUIDFlag(d, "--request-id", value)
@@ -306,7 +306,7 @@ Examples:
 					return err
 				}
 				if shared.FlagProvided(fs, "storefront-country-codes") && len(codes) == 0 {
-					return d.UsageError("--storefront-country-codes must not be empty")
+					return d.InvalidUsageError("--storefront-country-codes must not be empty")
 				}
 				for _, code := range codes {
 					if len(code) != 3 || strings.IndexFunc(code, func(r rune) bool { return r < 'A' || r > 'Z' }) >= 0 {

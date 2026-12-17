@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // TierEntry represents a single tier in a territory's price point list.
@@ -196,10 +197,10 @@ func normalizeTierResolverInputs(resourceName, resourceID, territory string) (st
 	normalizedResourceID := strings.TrimSpace(resourceID)
 	normalizedTerritory := strings.ToUpper(strings.TrimSpace(territory))
 	if normalizedResourceID == "" {
-		return "", "", fmt.Errorf("%s ID is required for tier resolution", resourceName)
+		return "", "", fmt.Errorf("%s ID is %w for tier resolution", resourceName, inputerror.ErrRequired)
 	}
 	if normalizedTerritory == "" {
-		return "", "", fmt.Errorf("territory is required for tier resolution")
+		return "", "", fmt.Errorf("territory is %w for tier resolution", inputerror.ErrRequired)
 	}
 	return normalizedResourceID, normalizedTerritory, nil
 }
@@ -248,18 +249,22 @@ func resolveTiersWithFetcher(
 
 	var entries []pricePointEntry
 	var nextURL string
+	var guard asc.NextPageGuard
 
-	for {
-		page, err := fetchPage(nextURL)
+	for page := 1; ; page++ {
+		tierPage, err := fetchPage(nextURL)
 		if err != nil {
 			return nil, err
 		}
-		entries = append(entries, page.entries...)
+		entries = append(entries, tierPage.entries...)
 
-		if page.nextURL == "" {
+		if tierPage.nextURL == "" {
 			break
 		}
-		nextURL = page.nextURL
+		if err := guard.Check(page+1, tierPage.nextURL); err != nil {
+			return nil, fmt.Errorf("fetch price points: %w", err)
+		}
+		nextURL = tierPage.nextURL
 	}
 
 	sort.Slice(entries, func(i, j int) bool {
@@ -325,19 +330,23 @@ func ResolvePricePointByTier(tiers []TierEntry, tier int) (string, error) {
 
 func resolveFreeAppPricePointWithFetcher(territory string, fetchPage freePricePointPageFetcher) (string, error) {
 	var nextURL string
+	var guard asc.NextPageGuard
 
-	for {
-		page, err := fetchPage(nextURL)
+	for page := 1; ; page++ {
+		freePage, err := fetchPage(nextURL)
 		if err != nil {
 			return "", err
 		}
-		if page.found {
-			return page.pricePointID, nil
+		if freePage.found {
+			return freePage.pricePointID, nil
 		}
-		if page.nextURL == "" {
+		if freePage.nextURL == "" {
 			break
 		}
-		nextURL = page.nextURL
+		if err := guard.Check(page+1, freePage.nextURL); err != nil {
+			return "", fmt.Errorf("fetch price points: %w", err)
+		}
+		nextURL = freePage.nextURL
 	}
 
 	return "", fmt.Errorf("no free ($0) price point found for territory %s", territory)

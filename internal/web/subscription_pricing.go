@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 // SubscriptionPlanPricesResult identifies the paired billing-plan prices created.
@@ -154,12 +156,11 @@ func (c *Client) ListSubscriptionPrices(ctx context.Context, subscriptionID, ter
 	query.Set("limit", "200")
 	nextPath := queryPath("/subscriptions/"+url.PathEscape(subscriptionID)+"/prices", query)
 	result := make([]SubscriptionPrice, 0)
-	visited := map[string]struct{}{}
+	var pages asc.NextPageGuard
 	for nextPath != "" {
-		if _, seen := visited[nextPath]; seen {
+		if pages.Repeats(nextPath) {
 			return nil, fmt.Errorf("subscription prices pagination loop detected")
 		}
-		visited[nextPath] = struct{}{}
 		responseBody, err := c.doRequest(ctx, http.MethodGet, nextPath, nil)
 		if err != nil {
 			return nil, err

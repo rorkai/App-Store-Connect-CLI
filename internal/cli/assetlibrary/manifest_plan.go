@@ -88,11 +88,11 @@ Example:
 			defer root.Close()
 			data, err := root.ReadFileLimited(filepath.Base(absolute), 1<<20)
 			if err != nil {
-				return d.UsageErrorf("manifest: %v", err)
+				return d.UsageErr(fmt.Errorf("manifest: %w", err))
 			}
 			manifest, err := decodeCreativeManifest(data)
 			if err != nil {
-				return d.UsageErrorf("manifest: %v", err)
+				return d.UsageErr(fmt.Errorf("manifest: %w", err))
 			}
 			client, err := d.Client()
 			if err != nil {
@@ -294,7 +294,7 @@ func planCreativeSource(ctx context.Context, d *shared.Deps, root rootfs.Root, e
 		return result, err
 	}
 	if n != result.FileSize {
-		return result, fmt.Errorf("source changed while hashing")
+		return result, creativeStateConflict(fmt.Errorf("source changed while hashing"))
 	}
 	result.ContentSHA256 = hex.EncodeToString(hash.Sum(nil))
 	identity, _ := json.Marshal([]string{"asc-creative-source-v1", creativeAssetCategory, result.MediaType, result.MediaFormat, result.ContentSHA256, result.PosterFrameMode, result.PreviewFrameTimeCode})
@@ -308,7 +308,7 @@ func creativeManifestCollection(ctx context.Context, d *shared.Deps, client *asc
 	if len(filters) > 0 {
 		target += "?" + filters.Encode()
 	}
-	seen := map[string]bool{}
+	var nextGuard asc.NextPageGuard
 	result := []json.RawMessage{}
 	for {
 		raw, err := getLibraryResource(ctx, d, client, target)
@@ -333,11 +333,9 @@ func creativeManifestCollection(ctx context.Context, d *shared.Deps, client *asc
 		if err != nil {
 			return nil, fmt.Errorf("manifest pagination: %w", err)
 		}
-		key := asc.PaginationURLIdentity(next)
-		if seen[key] {
+		if nextGuard.Repeats(next) {
 			return nil, fmt.Errorf("manifest pagination repeats a page")
 		}
-		seen[key] = true
 		target = next
 	}
 }

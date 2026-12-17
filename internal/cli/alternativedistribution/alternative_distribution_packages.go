@@ -48,10 +48,9 @@ func newAlternativeDistributionPackagesGetCommand(d *shared.Deps) *ffcli.Command
 
 Examples:
   asc alternative-distribution packages view --package-id "PACKAGE_ID"`,
-		IDFlag:             "package-id",
-		IDUsage:            "Alternative distribution package ID",
-		IDType:             "alternativeDistributionPackages",
-		RequiredDiagnostic: true,
+		IDFlag:  "package-id",
+		IDUsage: "Alternative distribution package ID",
+		IDType:  "alternativeDistributionPackages",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAlternativeDistributionPackage(ctx, id)
 		},
@@ -88,10 +87,9 @@ func newAlternativeDistributionPackagesAppStoreVersionCommand(d *shared.Deps) *f
 
 Examples:
   asc alternative-distribution packages app-store-version --app-store-version-id "APP_STORE_VERSION_ID"`,
-		IDFlag:             "app-store-version-id",
-		IDUsage:            "App Store version ID",
-		IDType:             "appStoreVersions",
-		RequiredDiagnostic: true,
+		IDFlag:  "app-store-version-id",
+		IDUsage: "App Store version ID",
+		IDType:  "appStoreVersions",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppStoreVersionAlternativeDistributionPackage(ctx, id)
 		},
@@ -109,10 +107,9 @@ func newAlternativeDistributionPackageVariantsCommand(d *shared.Deps) *ffcli.Com
 
 Examples:
   asc alternative-distribution packages variants --variant-id "VARIANT_ID"`,
-		IDFlag:             "variant-id",
-		IDUsage:            "Alternative distribution package variant ID",
-		IDType:             "alternativeDistributionPackageVariants",
-		RequiredDiagnostic: true,
+		IDFlag:  "variant-id",
+		IDUsage: "Alternative distribution package variant ID",
+		IDType:  "alternativeDistributionPackageVariants",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAlternativeDistributionPackageVariant(ctx, id)
 		},
@@ -130,10 +127,9 @@ func newAlternativeDistributionPackageDeltasCommand(d *shared.Deps) *ffcli.Comma
 
 Examples:
   asc alternative-distribution packages deltas --delta-id "DELTA_ID"`,
-		IDFlag:             "delta-id",
-		IDUsage:            "Alternative distribution package delta ID",
-		IDType:             "alternativeDistributionPackageDeltas",
-		RequiredDiagnostic: true,
+		IDFlag:  "delta-id",
+		IDUsage: "Alternative distribution package delta ID",
+		IDType:  "alternativeDistributionPackageDeltas",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAlternativeDistributionPackageDelta(ctx, id)
 		},

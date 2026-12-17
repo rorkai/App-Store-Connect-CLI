@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -20,6 +21,7 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 		wantExit      int
 		wantCode      shared.DiagnosticCode
 		wantParameter string
+		wantJSONHint  string
 	}{
 		{
 			name:          "unsupported device type",
@@ -66,7 +68,7 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 				}
 			},
 			wantMessage:   `no App Store version localization found for locale "de-DE"; available locales: en-US`,
-			wantExit:      rootcmd.ExitError,
+			wantExit:      rootcmd.ExitNotFound,
 			wantCode:      shared.DiagnosticResourceNotFound,
 			wantParameter: "--locale",
 		},
@@ -88,7 +90,7 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 				}
 			},
 			wantMessage: "create one with: asc localizations create --version ver-1 --locale en-US",
-			wantExit:    rootcmd.ExitError,
+			wantExit:    rootcmd.ExitNotFound,
 			wantCode:    shared.DiagnosticResourceNotFound,
 		},
 		{
@@ -114,6 +116,56 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 			wantMessage: `screenshot new-1 upload commit not confirmed: delivery state "AWAITING_UPLOAD"`,
 			wantExit:    rootcmd.ExitError,
 			wantCode:    shared.DiagnosticStateNotReady,
+		},
+		{
+			name: "screenshot reservation without upload operations",
+			args: []string{"screenshots", "upload", "--version-localization", "LOC_123", "--device-type", "IPHONE_65", "--output", "json"},
+			responses: func(t *testing.T) ([]string, roundTripFunc) {
+				t.Chdir(t.TempDir())
+				file := writeCmdtestScreenshotPNG(t, t.TempDir(), "01-home.png")
+				return []string{"--path", file}, func(req *http.Request) (*http.Response, error) {
+					switch {
+					case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets":
+						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`)
+					case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/appScreenshotSets/set-1/"):
+						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[],"links":{}}`)
+					case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshots":
+						return screenshotsUploadJSONResponse(http.StatusCreated, `{"data":{"type":"appScreenshots","id":"new-1","attributes":{"assetDeliveryState":{"state":"AWAITING_UPLOAD"}}}}`)
+					case req.Method == http.MethodDelete && req.URL.Path == "/v1/appScreenshots/new-1":
+						return screenshotsUploadJSONResponse(http.StatusNoContent, ``)
+					}
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+					return screenshotsUploadJSONResponse(http.StatusNotFound, `{"errors":[]}`)
+				}
+			},
+			wantMessage: `no upload operations returned for "01-home.png"`,
+			wantExit:    rootcmd.ExitError,
+			wantCode:    shared.DiagnosticRequestFailed,
+		},
+		{
+			name: "preview reservation without upload operations",
+			args: []string{"video-previews", "upload", "--version-localization", "LOC_123", "--device-type", "IPHONE_65", "--output", "json"},
+			responses: func(t *testing.T) ([]string, roundTripFunc) {
+				dir := t.TempDir()
+				writePreviewFile(t, filepath.Join(dir, "01-first.mov"))
+				return []string{"--path", dir}, func(req *http.Request) (*http.Response, error) {
+					switch {
+					case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123/appPreviewSets":
+						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[{"type":"appPreviewSets","id":"set-1","attributes":{"previewType":"IPHONE_65"}}],"links":{}}`)
+					case req.Method == http.MethodGet && req.URL.Path == "/v1/appPreviewSets/set-1/appPreviews":
+						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[],"links":{}}`)
+					case req.Method == http.MethodPost && req.URL.Path == "/v1/appPreviews":
+						return screenshotsUploadJSONResponse(http.StatusCreated, `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"assetDeliveryState":{"state":"AWAITING_UPLOAD"}}}}`)
+					case req.Method == http.MethodDelete && req.URL.Path == "/v1/appPreviews/preview-1":
+						return screenshotsUploadJSONResponse(http.StatusNoContent, ``)
+					}
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+					return screenshotsUploadJSONResponse(http.StatusNotFound, `{"errors":[]}`)
+				}
+			},
+			wantMessage: `reserve preview: no upload operations returned for "01-first.mov"`,
+			wantExit:    rootcmd.ExitError,
+			wantCode:    shared.DiagnosticRequestFailed,
 		},
 		{
 			name: "preview delivery failed",
@@ -172,12 +224,29 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 			if got := rootcmd.ExitCodeFromError(runErr); got != test.wantExit {
 				t.Fatalf("exit code = %d, want %d (err=%v)", got, test.wantExit, runErr)
 			}
-			if test.wantExit == rootcmd.ExitError && !shared.IsValidationError(runErr) {
-				t.Fatalf("expected validation-classified error, got %v", runErr)
+			// A malformed App Store Connect response is an upstream failure, not an expected negative.
+			if wantValidation := test.wantCode != shared.DiagnosticRequestFailed; test.wantExit == rootcmd.ExitError && shared.IsValidationError(runErr) != wantValidation {
+				t.Fatalf("validation-classified = %v, want %v (err=%v)", !wantValidation, wantValidation, runErr)
 			}
 			diagnostic, ok := shared.DiagnosticFromError(runErr)
 			if !ok || diagnostic.Code != test.wantCode || diagnostic.Parameter != test.wantParameter {
 				t.Fatalf("diagnostic = %+v (ok=%v), want %s on %q", diagnostic, ok, test.wantCode, test.wantParameter)
+			}
+			if hint := shared.JSONRecoveryHint(runErr); !strings.Contains(hint, test.wantJSONHint) {
+				t.Fatalf("JSON recovery hint = %q, want it to contain %q", hint, test.wantJSONHint)
+			}
+			if test.wantCode == shared.DiagnosticRequestFailed {
+				var code int
+				_, jsonStderr := captureOutput(t, func() { code = rootcmd.Run(append([]string{"--error-format", "json"}, args...), "1.2.3") })
+				var envelope struct {
+					Error struct {
+						Type     string `json:"type"`
+						ExitCode int    `json:"exit_code"`
+					} `json:"error"`
+				}
+				if err := json.Unmarshal([]byte(jsonStderr[strings.LastIndex(jsonStderr, "{\"schema_version\""):]), &envelope); err != nil || code != test.wantExit || envelope.Error.Type != string(test.wantCode) || envelope.Error.ExitCode != test.wantExit {
+					t.Fatalf("JSON error: exit %d, %+v, err %v, stderr %q", code, envelope.Error, err, jsonStderr)
+				}
 			}
 		})
 	}

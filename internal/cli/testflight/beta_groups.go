@@ -384,14 +384,14 @@ Examples:
 			command := shared.RewriteUsageMessage(ctx, "beta-groups list")
 			sortValue := strings.TrimSpace(*sort)
 			if sortSet && sortValue == "" {
-				return d.UsageError(command + ": --sort cannot be empty")
+				return d.InvalidUsageError(command + ": --sort cannot be empty")
 			}
 			if err := shared.ValidateSort(sortValue, betaGroupSortValues...); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			nameValue := strings.TrimSpace(*name)
 			if nameSet && nameValue == "" {
-				return d.UsageError(command + ": --name cannot be empty")
+				return d.InvalidUsageError(command + ": --name cannot be empty")
 			}
 
 			if strings.TrimSpace(*next) != "" {
@@ -405,78 +405,78 @@ Examples:
 					{sortSet, "--sort"},
 				} {
 					if conflict.set {
-						return d.UsageError(shared.RewriteUsageMessage(ctx, "testflight beta-groups list") + ": --next cannot be combined with " + conflict.name)
+						return d.InvalidUsageError(shared.RewriteUsageMessage(ctx, "testflight beta-groups list") + ": --next cannot be combined with " + conflict.name)
 					}
 				}
 			}
 
 			publicLinkEnabledValue, err := parseBetaGroupsListBool("--public-link-enabled", *publicLinkEnabled, publicLinkEnabledSet)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			publicLinkLimitEnabledValue, err := parseBetaGroupsListBool("--public-link-limit-enabled", *publicLinkLimitEnabled, publicLinkLimitEnabledSet)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			idValues, err := parseBetaGroupsListCSV(command, "--id", *id, idSet)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			publicLinkValue := strings.TrimSpace(*publicLink)
 			if publicLinkSet && publicLinkValue == "" {
-				return d.UsageError(command + ": --public-link cannot be empty")
+				return d.InvalidUsageError(command + ": --public-link cannot be empty")
 			}
 			fieldsValue, err := parseBetaGroupsListFields(command, "--fields", *fields, fieldsSet, betaGroupFieldsValues)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			appFieldsValue, err := parseBetaGroupsListFields(command, "--app-fields", *appFields, appFieldsSet, shared.AppFieldsList())
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			buildFieldsValue, err := parseBetaGroupsListFields(command, "--build-fields", *buildFields, buildFieldsSet, betaGroupBuildFieldsValues)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			testerFieldsValue, err := parseBetaGroupsListFields(command, "--tester-fields", *testerFields, testerFieldsSet, betaGroupTesterFieldsValues)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			recruitmentCriteriaFieldsValue, err := parseBetaGroupsListFields(command, "--recruitment-criteria-fields", *recruitmentCriteriaFields, recruitmentCriteriaFieldsSet, betaGroupRecruitmentCriteriaFieldsValues)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			includeValue, err := shared.NormalizeSelection(*include, betaGroupIncludeValues, "--include")
 			if err != nil {
-				return d.UsageError(command + ": " + err.Error())
+				return d.UsageErr(fmt.Errorf("%s: %w", command, err))
 			}
 			if includeSet && len(includeValue) == 0 {
-				return d.UsageError(command + ": --include cannot be empty")
+				return d.InvalidUsageError(command + ": --include cannot be empty")
 			}
 			if (len(appFieldsValue) > 0 || appFieldsSet) && !slices.Contains(includeValue, "app") {
-				return d.UsageError(command + ": --app-fields requires --include app")
+				return d.MissingUsageError(command + ": --app-fields requires --include app")
 			}
 			if (len(buildFieldsValue) > 0 || buildFieldsSet) && !slices.Contains(includeValue, "builds") {
-				return d.UsageError(command + ": --build-fields requires --include builds")
+				return d.MissingUsageError(command + ": --build-fields requires --include builds")
 			}
 			if (len(testerFieldsValue) > 0 || testerFieldsSet) && !slices.Contains(includeValue, "betaTesters") {
-				return d.UsageError(command + ": --tester-fields requires --include betaTesters")
+				return d.MissingUsageError(command + ": --tester-fields requires --include betaTesters")
 			}
 			if (len(recruitmentCriteriaFieldsValue) > 0 || recruitmentCriteriaFieldsSet) && !slices.Contains(includeValue, "betaRecruitmentCriteria") {
-				return d.UsageError(command + ": --recruitment-criteria-fields requires --include betaRecruitmentCriteria")
+				return d.MissingUsageError(command + ": --recruitment-criteria-fields requires --include betaRecruitmentCriteria")
 			}
 			if testersLimitSet && (*testersLimit < 1 || *testersLimit > 50) {
-				return d.UsageError(command + ": --testers-limit must be between 1 and 50")
+				return d.InvalidUsageError(command + ": --testers-limit must be between 1 and 50")
 			}
 			if buildsLimitSet && (*buildsLimit < 1 || *buildsLimit > 1000) {
-				return d.UsageError(command + ": --builds-limit must be between 1 and 1000")
+				return d.InvalidUsageError(command + ": --builds-limit must be between 1 and 1000")
 			}
 			if testersLimitSet && !slices.Contains(includeValue, "betaTesters") {
-				return d.UsageError(command + ": --testers-limit requires --include betaTesters")
+				return d.MissingUsageError(command + ": --testers-limit requires --include betaTesters")
 			}
 			if buildsLimitSet && !slices.Contains(includeValue, "builds") {
-				return d.UsageError(command + ": --builds-limit requires --include builds")
+				return d.MissingUsageError(command + ": --builds-limit requires --include builds")
 			}
 
 			resolvedBuildID := strings.TrimSpace(*buildID)
@@ -495,14 +495,14 @@ Examples:
 				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticInvalidInput, "--app")
 			}
 			if resolvedBuildID != "" && shared.FlagProvided(fs, "paginate") && !*paginate {
-				message := "--paginate=false cannot be used with --build-id. Membership lookup always fetches every page; omit --paginate."
+				var message shared.JSONHint = "--paginate=false cannot be used with --build-id. Membership lookup always fetches every page; omit --paginate."
 				fmt.Fprintln(d.IO.ErrOut, "Error: "+message)
 				return shared.WithJSONRecoveryHint(shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--paginate"), message)
 			}
 			if resolvedBuildID != "" && len(buildConflicts) > 0 {
 				message := joinDashedFlagNames(buildConflicts) + " cannot be used with --build-id. Membership lookup queries the build's app relationships directly and fetches all required pages."
 				fmt.Fprintln(d.IO.ErrOut, "Error: "+message)
-				return shared.WithJSONRecoveryHint(shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--"+buildConflicts[0]), message)
+				return shared.WithJSONRecoveryHint(shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--"+buildConflicts[0]), shared.JSONHint(message))
 			}
 
 			if resolvedBuildID != "" {
@@ -542,7 +542,7 @@ Examples:
 				return fmt.Errorf("beta-groups list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			var internalFilter *bool
@@ -707,7 +707,7 @@ func appleBetaGroupNameSpelling(ctx context.Context, d *shared.Deps, client *asc
 		}
 	}
 	if slices.ContainsFunc(matches, func(match string) bool { return strings.Contains(match, ",") }) {
-		return "", d.UsageErrorf("%s: --name %q matches %q, and filter[name] reads a comma as OR; use --id", shared.RewriteUsageMessage(ctx, "beta-groups list"), name, matches)
+		return "", d.InvalidUsageErrorf("%s: --name %q matches %q, and filter[name] reads a comma as OR; use --id", shared.RewriteUsageMessage(ctx, "beta-groups list"), name, matches)
 	}
 	return strings.Join(matches, ","), nil
 }
@@ -994,7 +994,7 @@ Examples:
 // group, so a blind retry would make a duplicate. Only groups missing from
 // existingIDs, listed before the create, count as made by this command.
 func explainPartialBetaGroupCreate(ctx context.Context, d *shared.Deps, client *asc.Client, appID, name string, existingIDs map[string]bool, buildIDs, testerIDs []string, createErr error) error {
-	lookupCtx, cancel := d.ReadSequenceTimeout(ctx)
+	lookupCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	groups, err := listAllBetaGroupsByName(lookupCtx, client, appID, name)
@@ -1037,7 +1037,7 @@ func maybeCreatedBetaGroupError(createErr error, appID, name string) error {
 // listBetaGroupIDsByName returns nil when the lookup fails, so a failed create
 // claims nothing about which group it left behind.
 func listBetaGroupIDsByName(ctx context.Context, d *shared.Deps, client *asc.Client, appID, name string) map[string]bool {
-	lookupCtx, cancel := d.ReadSequenceTimeout(ctx)
+	lookupCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	groups, err := listAllBetaGroupsByName(lookupCtx, client, appID, name)
@@ -1090,10 +1090,9 @@ func newBetaGroupsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight beta-groups view --id "GROUP_ID"`,
-		IDUsage:            "Beta group ID",
-		IDType:             "betaGroups",
-		RequiredDiagnostic: true,
-		ErrorPrefix:        "beta-groups view",
+		IDUsage:     "Beta group ID",
+		IDType:      "betaGroups",
+		ErrorPrefix: "beta-groups view",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBetaGroup(ctx, id)
 		},

@@ -18,6 +18,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -139,7 +140,7 @@ func webVersionAliasType(value string) (string, error) {
 	case "macos_version", "xcode_version":
 		return typeValue, nil
 	case "":
-		return "", fmt.Errorf("type is required")
+		return "", fmt.Errorf("type is %w", inputerror.ErrRequired)
 	default:
 		return "", fmt.Errorf("type must be macos_version or xcode_version")
 	}
@@ -164,7 +165,7 @@ func webVersionAliasNameFlag(d *shared.Deps, flagName, value string) (string, er
 		fmt.Fprintf(d.IO.ErrOut, "Error: --%s is required\n", flagName)
 		return "", shared.MissingRequiredUsageError("--" + flagName)
 	}
-	return "", d.UsageError(fmt.Sprintf("--%s %v", flagName, err))
+	return "", d.UsageErr(fmt.Errorf("--%s %w", flagName, err))
 }
 
 func webVersionAliasBuildPresent(value json.RawMessage) bool {
@@ -378,7 +379,7 @@ Example:
 			}
 			normalizedType, err := webVersionAliasType(*typeValue)
 			if err != nil {
-				return d.UsageError("--type " + err.Error())
+				return d.UsageErr(fmt.Errorf("--type %w", err))
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -477,7 +478,7 @@ Example:
 				var typeErr error
 				normalizedType, typeErr = webVersionAliasType(*typeValue)
 				if typeErr != nil {
-					return d.UsageError("--type " + typeErr.Error())
+					return d.UsageErr(fmt.Errorf("--type %w", typeErr))
 				}
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
@@ -513,7 +514,7 @@ Example:
 			}
 			normalizedEffectiveName, err := webVersionAliasEffectiveValues(request)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			request.Name = normalizedEffectiveName
 			if err := client.PutCIVersionAlias(requestCtx, teamID, pid, id, request); err != nil {

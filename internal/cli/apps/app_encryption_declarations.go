@@ -58,7 +58,6 @@ Examples:
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID)",
 		ParentType:           "apps",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		NextConflicts:        []string{"build-id", "fields", "document-fields", "include", "build-limit"},
@@ -73,21 +72,21 @@ Examples:
 			buildLimit = fs.Int("build-limit", 0, "Maximum included builds per declaration (1-50)")
 			return func() error {
 				if *buildLimit != 0 && (*buildLimit < 1 || *buildLimit > 50) {
-					return d.UsageError("apps app-encryption-declarations list: --build-limit must be between 1 and 50")
+					return d.InvalidUsageError("apps app-encryption-declarations list: --build-limit must be between 1 and 50")
 				}
 
 				var err error
 				fieldsValue, err = normalizeAppEncryptionDeclarationFields(*fields)
 				if err != nil {
-					return d.UsageErrorf("apps app-encryption-declarations list: %v", err)
+					return d.UsageErr(fmt.Errorf("apps app-encryption-declarations list: %w", err))
 				}
 				documentFieldsValue, err = normalizeAppEncryptionDeclarationDocumentFields(*documentFields)
 				if err != nil {
-					return d.UsageErrorf("apps app-encryption-declarations list: %v", err)
+					return d.UsageErr(fmt.Errorf("apps app-encryption-declarations list: %w", err))
 				}
 				includeValue, err = normalizeAppEncryptionDeclarationInclude(*include)
 				if err != nil {
-					return d.UsageErrorf("apps app-encryption-declarations list: %v", err)
+					return d.UsageErr(fmt.Errorf("apps app-encryption-declarations list: %w", err))
 				}
 				included, err = includedFields.ResolveWith(d, "apps app-encryption-declarations list", next.String(), includeValue)
 				return err

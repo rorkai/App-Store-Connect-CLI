@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"image"
@@ -97,11 +98,11 @@ func imagesUploadCommand(d *shared.Deps) *ffcli.Command {
 		}
 		imageSize := storekitapi.ImageSize(strings.ToUpper(strings.TrimSpace(*size)))
 		if imageSize != storekitapi.ImageSizeFull && imageSize != storekitapi.ImageSizeBulletPoint {
-			return d.UsageError("--image-size must be one of: FULL_SIZE, BULLET_POINT")
+			return d.InvalidUsageError("--image-size must be one of: FULL_SIZE, BULLET_POINT")
 		}
 		data, err := readPNG(*file, imageSize)
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		client, environment, err := resolveClient(ctx, d, common)
 		if err != nil {
@@ -198,7 +199,7 @@ func messagesUploadCommand(d *shared.Deps) *ffcli.Command {
 		}
 		message, err := readMessage(*file)
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		client, environment, err := resolveClient(ctx, d, common)
 		if err != nil {
@@ -377,7 +378,7 @@ func endpointSetCommand(d *shared.Deps) *ffcli.Command {
 			return err
 		}
 		if err := storekitapi.ValidateRealtimeURL(*realtimeURL); err != nil {
-			return d.UsageError("--url " + strings.TrimPrefix(err.Error(), "realtime URL "))
+			return d.InvalidUsageError("--url " + strings.TrimPrefix(err.Error(), "realtime URL "))
 		}
 		client, _, err := resolveClient(ctx, d, common)
 		if err != nil {
@@ -528,7 +529,7 @@ func leafCommand(d *shared.Deps, name, usage, help string, fs *flag.FlagSet, exe
 
 func requireFlag(d *shared.Deps, name, value string) error {
 	if strings.TrimSpace(value) == "" {
-		return d.UsageError(name + " is required")
+		return d.RequiredFlag(name)
 	}
 	return nil
 }
@@ -541,15 +542,23 @@ func validateUUIDFlag(d *shared.Deps, name, value string) error {
 func parseUUIDFlag(d *shared.Deps, name, value string) (string, error) {
 	parsed, err := uuid.Parse(strings.TrimSpace(value))
 	if err != nil {
-		return "", d.UsageError(name + " must be a UUID")
+		return "", d.InvalidUsageError(name + " must be a UUID")
 	}
 	return parsed.String(), nil
 }
 
+// usageOrWrap reports a client setup error as a usage error when it is about
+// the command's input, such as a missing or invalid flag or conflicting or
+// incomplete credentials, and as a command failure otherwise.
 func usageOrWrap(d *shared.Deps, command string, err error) error {
-	message := err.Error()
-	if strings.HasPrefix(message, "--") || strings.HasPrefix(message, "environment must") || strings.HasPrefix(message, "performance tests require") || strings.HasPrefix(message, "incomplete StoreKit environment") || strings.HasPrefix(message, "mixed StoreKit authentication") {
-		return d.UsageError(message)
+	if diagnostic, ok := shared.DiagnosticFromError(err); ok {
+		switch diagnostic.Code.ErrorType() {
+		case shared.DiagnosticRequiredInputMissing, shared.DiagnosticInvalidInput, shared.DiagnosticConflictingInput:
+			return d.UsageErr(err)
+		}
+	}
+	if _, ok := errors.AsType[*shared.InvalidFlagValueError](err); ok {
+		return d.UsageErr(err)
 	}
 	return fmt.Errorf("%s: %w", command, err)
 }
@@ -560,7 +569,7 @@ func resolveSandboxClient(ctx context.Context, d *shared.Deps, common commonFlag
 		return nil, err
 	}
 	if environment != storekitapi.Sandbox {
-		return nil, fmt.Errorf("performance tests require --environment sandbox")
+		return nil, &shared.InvalidFlagValueError{Flag: "--environment", Allowed: []string{string(storekitapi.Sandbox)}, Message: "performance tests require --environment sandbox"}
 	}
 	client, _, err := resolveClient(ctx, d, common)
 	return client, err
@@ -656,10 +665,10 @@ func validateDefaultInvocation(d *shared.Deps, productID, locale string) error {
 
 func validateWaitDurations(d *shared.Deps, interval, timeout time.Duration) error {
 	if interval < 10*time.Second {
-		return d.UsageError("--interval must be at least 10s for the sandbox rate limit")
+		return d.InvalidUsageError("--interval must be at least 10s for the sandbox rate limit")
 	}
 	if timeout <= 0 {
-		return d.UsageError("--timeout must be positive")
+		return d.InvalidUsageError("--timeout must be positive")
 	}
 	return nil
 }

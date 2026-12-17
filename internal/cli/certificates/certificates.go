@@ -107,33 +107,29 @@ Examples:
 					{name: "include", value: *include},
 				} {
 					if provided[selector.name] && len(shared.SplitCSV(selector.value)) == 0 {
-						return d.UsageErrorf("certificates list: --%s must not be empty", selector.name)
+						return d.InvalidUsageErrorf("certificates list: --%s must not be empty", selector.name)
 					}
-				}
-				certificateTypes = nil
-				for _, value := range shared.SplitCSV(*certificateType) {
-					canonical, ok := shared.CanonicalCertificateType(value)
-					if !ok {
-						return d.UsageErrorf("certificates list: --certificate-type must be one of: %s (got %q)", strings.Join(shared.CertificateCreateTypeList(), ", "), value)
-					}
-					certificateTypes = append(certificateTypes, canonical)
 				}
 				var err error
+				certificateTypes, err = shared.CanonicalCertificateTypes("--certificate-type", *certificateType)
+				if err != nil {
+					return d.UsageErr(fmt.Errorf("certificates list: %w", err))
+				}
 				sortValue, err = normalizeCertificateSort(*sort)
 				if err != nil {
-					return d.UsageErrorf("certificates list: %v", err)
+					return d.UsageErr(fmt.Errorf("certificates list: %w", err))
 				}
 				fieldsValue, err = normalizeCertificateFields(*fields, "--fields")
 				if err != nil {
-					return d.UsageErrorf("certificates list: %v", err)
+					return d.UsageErr(fmt.Errorf("certificates list: %w", err))
 				}
 				passTypeIDFieldsValue, err = normalizeCertificatePassTypeIDFields(*passTypeIDFields, "--pass-type-id-fields")
 				if err != nil {
-					return d.UsageErrorf("certificates list: %v", err)
+					return d.UsageErr(fmt.Errorf("certificates list: %w", err))
 				}
 				includeValues, err = normalizeCertificatesInclude(*include)
 				if err != nil {
-					return d.UsageErrorf("certificates list: %v", err)
+					return d.UsageErr(fmt.Errorf("certificates list: %w", err))
 				}
 				if len(passTypeIDFieldsValue) > 0 && !shared.HasInclude(includeValues, "passTypeId") {
 					const message = "--pass-type-id-fields requires --include passTypeId"
@@ -197,16 +193,15 @@ func newCertificatesGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc certificates view --id "CERT_ID"
   asc certificates view --id "CERT_ID" --include passTypeId`,
-		IDUsage:            "Certificate ID",
-		IDType:             "certificates",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDUsage: "Certificate ID",
+		IDType:  "certificates",
+		Deps:    d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			include := fs.String("include", "", "Include related resources: passTypeId")
 			includedFields := shared.BindIncludedFieldFlags(fs, map[string]string{"passTypeId": "passTypeIds"})
 			return func() (err error) {
 				if includeValues, err = normalizeCertificatesInclude(*include); err != nil {
-					return d.UsageErrorf("certificates view: %v", err)
+					return d.UsageErr(fmt.Errorf("certificates view: %w", err))
 				}
 				included, err = includedFields.ResolveWith(d, "certificates view", "", includeValues)
 				return err
@@ -326,7 +321,7 @@ func newCertificateCreateCommand(d *shared.Deps, spec certificateCreateSpec) *ff
 				passTypeIDValue = strings.TrimSpace(*passTypeID)
 			}
 			if passTypeIDValue != "" && merchantIDValue != "" {
-				return d.UsageError("--merchant-id cannot be used with --pass-type-id")
+				return d.InvalidUsageError("--merchant-id cannot be used with --pass-type-id")
 			}
 			if err := d.ValidateCertificateCreateMerchantID(certificateValue, merchantIDValue); err != nil {
 				return err
@@ -346,7 +341,7 @@ func newCertificateCreateCommand(d *shared.Deps, spec certificateCreateSpec) *ff
 			var csrContent string
 			if *generateCSR {
 				if csrValue != "" {
-					return d.UsageError("--csr cannot be used with --generate-csr")
+					return d.InvalidUsageError("--csr cannot be used with --generate-csr")
 				}
 				keyOutValue := strings.TrimSpace(*keyOut)
 				if keyOutValue == "" {
@@ -447,7 +442,7 @@ Examples:
 
 			activatedValue, err := shared.ParseOptionalBoolFlag("--activated", *activated)
 			if err != nil {
-				return d.UsageErrorf("certificates update: %v", err)
+				return d.UsageErr(fmt.Errorf("certificates update: %w", err))
 			}
 			if activatedValue == nil {
 				return d.RequiredFlag("--activated")

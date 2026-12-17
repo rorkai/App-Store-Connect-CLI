@@ -32,7 +32,7 @@ func managementClient(d *shared.Deps) (*cloudkitcore.ManagementClient, error) {
 // for an authentication failure, and which list command shows valid IDs for
 // a team or container Apple says does not exist or is out of reach.
 func explainError(err error) error {
-	hint := ""
+	var hint shared.JSONHint
 	parameter := ""
 	switch {
 	case errors.Is(err, asc.ErrNotFound):
@@ -47,11 +47,11 @@ func explainError(err error) error {
 		}
 		err = shared.WithDiagnostic(err, shared.DiagnosticResourceNotFound, parameter)
 	case errors.Is(err, cloudkitcore.ErrAuth):
-		hint = cloudkitcore.ManagementToken.LoginHint()
+		hint = shared.JSONHint(cloudkitcore.ManagementToken.LoginHint())
 	default:
 		return err
 	}
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+	return shared.WithRecoveryHints(err, string(hint), hint)
 }
 
 // bindTeamIDFlag binds the optional --team-id flag of team-scoped commands.
@@ -66,7 +66,7 @@ func checkTeamIDFlag(d *shared.Deps, value string) error {
 		return nil
 	}
 	if _, err := cloudkitcore.PathSegment("team-id", value); err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	return nil
 }
@@ -96,9 +96,9 @@ func resolveTeamID(ctx context.Context, d *shared.Deps, client *cloudkitcore.Man
 	case 1:
 		return ids[0], nil
 	case 0:
-		return "", d.UsageError("--team-id is required: the CloudKit management token reaches no teams")
+		return "", d.MissingUsageError("--team-id is required: the CloudKit management token reaches no teams")
 	}
-	return "", d.UsageErrorf("--team-id is required: the CloudKit management token reaches %d teams (%s)", len(ids), strings.Join(ids, ", "))
+	return "", d.MissingUsageErrorf("--team-id is required: the CloudKit management token reaches %d teams (%s)", len(ids), strings.Join(ids, ", "))
 }
 
 func rejectUnexpectedArgs(d *shared.Deps, args []string) error {

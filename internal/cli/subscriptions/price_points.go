@@ -2,6 +2,7 @@ package subscriptions
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"slices"
@@ -98,7 +99,7 @@ Examples:
 
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" && strings.TrimSpace(*next) == "" {
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 
 			if *stream && !*paginate {
@@ -112,7 +113,7 @@ Examples:
 				return d.UsageError("--stream requires --output json")
 			}
 			if *stream && *output.Pretty {
-				return d.UsageError("--stream cannot be combined with --pretty")
+				return d.InvalidUsageError("--stream cannot be combined with --pretty")
 			}
 
 			priceFilter := shared.PriceFilter{
@@ -121,10 +122,10 @@ Examples:
 				MaxPrice: strings.TrimSpace(*maxPrice),
 			}
 			if err := priceFilter.Validate(); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if priceFilter.HasFilter() && *stream {
-				return d.UsageError("price filtering is not supported with --stream")
+				return d.InvalidUsageError("price filtering is not supported with --stream")
 			}
 
 			territoryFilter := strings.TrimSpace(*territory)
@@ -132,31 +133,31 @@ Examples:
 				var err error
 				territoryFilter, err = ascterritory.Normalize(territoryFilter)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 			upfrontIDs, err := normalizeOptionalCSVFilter(fs, "upfront-price-point-id", *upfrontPricePointIDs, false)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			plans, err := normalizeOptionalSubscriptionPlanTypes(fs, "plan-type", *planTypes)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			selectedFields, err := normalizeOptionalSelection(fs, "fields", *fields, subscriptionPricePointFields)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if priceFilter.HasFilter() && selectedFields != nil && !slices.Contains(selectedFields, "customerPrice") {
 				selectedFields = append(selectedFields, "customerPrice")
 			}
 			selectedTerritoryFields, err := normalizeOptionalSelection(fs, "territory-fields", *territoryFields, []string{"currency"})
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			selectedIncludes, err := normalizeOptionalSelection(fs, "include", *include, []string{"territory"})
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(selectedTerritoryFields) != 0 && !slices.Contains(selectedIncludes, "territory") {
 				selectedIncludes = append(selectedIncludes, "territory")
@@ -323,7 +324,7 @@ Examples:
 
 			resp, err := client.GetSubscriptionPricePoint(requestCtx, id, asc.WithSubscriptionPricePointFields(selectedFields))
 			if err != nil {
-				return fmt.Errorf("subscriptions price-points view: failed to fetch: %w", err)
+				return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions price-points view: failed to fetch: %w", err), "--price-point-id", "List the subscription's price points with asc subscriptions pricing price-points list --subscription-id SUB_ID --territory TERRITORY --paginate --output json and use a data[].id.")
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -422,52 +423,52 @@ Examples:
 
 		id := strings.TrimSpace(*pricePointID)
 		if id == "" && strings.TrimSpace(*next) == "" {
-			return d.UsageError("--price-point-id is required")
+			return d.RequiredFlagError("--price-point-id", "--price-point-id is required")
 		}
 
 		territories, err := normalizeOptionalTerritoryFilter(fs, *territory)
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		subscriptions, err := normalizeOptionalCSVFilter(fs, "subscription-id", *subscriptionIDs, false)
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		upfrontIDs, err := normalizeOptionalCSVFilter(fs, "upfront-price-point-id", *upfrontPricePointIDs, false)
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		plans, err := normalizeOptionalSubscriptionPlanTypes(fs, "plan-type", *planTypes)
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		if adjusted {
 			// OpenAPI leaves planType unconstrained, but the live adjusted
 			// equalizations endpoint reports MONTHLY as its only supported value.
 			for _, plan := range plans {
 				if plan != string(asc.SubscriptionPlanTypeMonthly) {
-					return d.UsageError("--plan-type must be MONTHLY for adjusted equalizations")
+					return d.InvalidUsageError("--plan-type must be MONTHLY for adjusted equalizations")
 				}
 			}
 		}
 		selectedFields, err := normalizeOptionalSelection(fs, "fields", *fields, subscriptionPricePointFields)
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		selectedTerritoryFields, err := normalizeOptionalSelection(fs, "territory-fields", *territoryFields, []string{"currency"})
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		selectedIncludes, err := normalizeOptionalSelection(fs, "include", *include, []string{"territory"})
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		if adjusted && strings.TrimSpace(*next) == "" {
 			if len(upfrontIDs) == 0 {
-				return d.UsageError("--upfront-price-point-id is required for adjusted equalizations")
+				return d.MissingUsageError("--upfront-price-point-id is required for adjusted equalizations")
 			}
 			if len(plans) == 0 {
-				return d.UsageError("--plan-type is required for adjusted equalizations")
+				return d.MissingUsageError("--plan-type is required for adjusted equalizations")
 			}
 		}
 		if len(selectedTerritoryFields) != 0 && !slices.Contains(selectedIncludes, "territory") {
@@ -479,7 +480,7 @@ Examples:
 			return fmt.Errorf("%s: %w", errorPrefix, err)
 		}
 
-		requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+		requestCtx, cancel := d.Timeout(ctx)
 		defer cancel()
 
 		fetchPage := func(pageCtx context.Context, nextURL string, pageLimit int) (asc.PaginatedResponse, error) {
@@ -577,5 +578,9 @@ func normalizeOptionalSelection(fs *flag.FlagSet, name, raw string, allowed []st
 	if err != nil || values == nil {
 		return values, err
 	}
-	return shared.NormalizeSelection(raw, allowed, "--"+name)
+	selected, err := shared.NormalizeSelection(raw, allowed, "--"+name)
+	if invalid, ok := errors.AsType[*shared.InvalidFlagValueError](err); ok {
+		invalid.Hint = shared.JSONHint("Or omit --" + name + ".")
+	}
+	return selected, err
 }

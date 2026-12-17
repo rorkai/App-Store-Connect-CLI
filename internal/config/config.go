@@ -1,6 +1,7 @@
 package config
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -549,23 +550,23 @@ func parseOptionalDuration(field, raw string) (time.Duration, bool, error) {
 	return parsed, true, nil
 }
 
-// SaveAt saves the configuration to the provided path.
+// SaveAt replaces the configuration at the provided path, holding the same
+// lock as UpdateAt. To change part of an existing config, use UpdateAt.
 func SaveAt(path string, cfg *Config) error {
-	if strings.TrimSpace(path) == "" {
-		return fmt.Errorf("failed to write config: empty path")
+	if err := checkWritablePath(path); err != nil {
+		return err
 	}
-	if testguard.Hides(path) {
-		return fmt.Errorf("failed to write config: %s belongs to the developer running the tests; set %s or HOME in the test", path, configPathEnvVar)
-	}
-
-	data, err := json.MarshalIndent(cfg, "", "  ")
+	data, err := marshalConfig(cfg)
 	if err != nil {
-		return fmt.Errorf("failed to marshal config: %w", err)
+		return err
 	}
-
+	unlock, err := lockConfigs(context.Background(), []string{path})
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if err := writeConfigFile(path, data); err != nil {
 		return fmt.Errorf("failed to write config: %w", err)
 	}
-
 	return nil
 }

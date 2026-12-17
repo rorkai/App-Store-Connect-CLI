@@ -68,30 +68,30 @@ Examples:
 			appSelector := d.ResolveAppSelector(*appID)
 			resolvedAppID := appSelector.Value
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			versionValue := strings.TrimSpace(*version)
 			versionIDValue := strings.TrimSpace(*versionID)
 			if versionValue == "" && versionIDValue == "" {
-				return d.UsageError("--version or --version-id is required")
+				return d.MissingUsageError("--version or --version-id is required")
 			}
 			if versionValue != "" && versionIDValue != "" {
-				return d.UsageError("--version and --version-id are mutually exclusive")
+				return d.InvalidUsageError("--version and --version-id are mutually exclusive")
 			}
 
 			platformValue := strings.TrimSpace(*platform)
 			if platformValue != "" {
 				normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(platformValue)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				platformValue = normalizedPlatform
 			}
 
 			resolvedBlockedTerms, err := loadKeywordAuditBlockedTerms(blockedTerms, strings.TrimSpace(*blockedTermsFile))
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -99,7 +99,7 @@ Examples:
 				return fmt.Errorf("metadata keywords audit: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)

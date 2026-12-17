@@ -169,7 +169,7 @@ Examples:
 
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(territories.String())
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(territoryIDs) == 0 {
 				return d.RequiredFlag("--territory")
@@ -227,7 +227,7 @@ Examples:
 
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(territories.String())
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if agreementValue == nil && len(territoryIDs) == 0 {
 				return d.UpdateFlagRequired(fs, agreementText, territories)
@@ -262,10 +262,9 @@ func newEULADeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc eula delete --id "EULA_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "EULA ID",
-		IDType:             "endUserLicenseAgreements",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "EULA ID",
+		IDType:  "endUserLicenseAgreements",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteEndUserLicenseAgreement(ctx, id)
 		},

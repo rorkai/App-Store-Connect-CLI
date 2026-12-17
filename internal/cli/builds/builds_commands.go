@@ -29,7 +29,7 @@ const (
 	buildUploadStatusHint = "The status check failed after the commit request. Inspect the upload with " + buildUploadLookup + " before uploading again."
 )
 
-func buildUploadError(phase asc.UploadPhase, err error, hint string) error {
+func buildUploadError(phase asc.UploadPhase, err error, hint shared.JSONHint) error {
 	if errors.Is(err, context.DeadlineExceeded) || errfmt.IsNetworkFailure(err) {
 		err = shared.WithJSONRecoveryHint(err, hint)
 	}
@@ -126,7 +126,7 @@ Examples:
 				return err
 			}
 			if *dryRun && *reserveOnly {
-				return d.UsageError("builds upload: --dry-run and --reserve-only are mutually exclusive")
+				return d.InvalidUsageError("builds upload: --dry-run and --reserve-only are mutually exclusive")
 			}
 			reserve := *dryRun || *reserveOnly
 			reserveFlag := "--reserve-only"
@@ -134,10 +134,10 @@ Examples:
 				reserveFlag = "--dry-run"
 			}
 			if *verifyTimeout < 0 {
-				return d.UsageError("--verify-timeout must be zero or greater")
+				return d.InvalidUsageError("--verify-timeout must be zero or greater")
 			}
 			if reserve && *verifyTimeout > 0 {
-				return d.UsageError("--verify-timeout is not supported with " + reserveFlag)
+				return d.InvalidUsageError("--verify-timeout is not supported with " + reserveFlag)
 			}
 
 			// Determine file path and UTI based on provided flag
@@ -191,21 +191,21 @@ Examples:
 			switch platformValue {
 			case asc.PlatformIOS, asc.PlatformMacOS, asc.PlatformTVOS, asc.PlatformVisionOS:
 			default:
-				return d.UsageError("builds upload: --platform must be IOS, MAC_OS, TV_OS, or VISION_OS")
+				return d.InvalidUsageError("builds upload: --platform must be IOS, MAC_OS, TV_OS, or VISION_OS")
 			}
 			concurrencySet := shared.FlagProvided(fs, "concurrency")
 			if reserve {
 				if concurrencySet {
-					return d.UsageError("builds upload: --concurrency is not supported with " + reserveFlag)
+					return d.InvalidUsageError("builds upload: --concurrency is not supported with " + reserveFlag)
 				}
 				if *verifyChecksum {
-					return d.UsageError("builds upload: --checksum is not supported with " + reserveFlag)
+					return d.InvalidUsageError("builds upload: --checksum is not supported with " + reserveFlag)
 				}
 				if *wait {
-					return d.UsageError("builds upload: --wait is not supported with " + reserveFlag)
+					return d.InvalidUsageError("builds upload: --wait is not supported with " + reserveFlag)
 				}
 			} else if *concurrency < 1 {
-				return d.UsageError("builds upload: --concurrency must be at least 1")
+				return d.InvalidUsageError("builds upload: --concurrency must be at least 1")
 			}
 
 			testNotesValue := strings.TrimSpace(*testNotes)
@@ -220,10 +220,10 @@ Examples:
 			}
 			if testNotesValue != "" {
 				if reserve {
-					return d.UsageError("builds upload: --test-notes is not supported with " + reserveFlag)
+					return d.InvalidUsageError("builds upload: --test-notes is not supported with " + reserveFlag)
 				}
 				if err := shared.ValidateBuildLocalizationLocale(localeValue); err != nil {
-					return d.UsageErrorf("builds upload: %v", err)
+					return d.UsageErr(fmt.Errorf("builds upload: %w", err))
 				}
 				normalizedNotes, normalizeErr := shared.NormalizeTestNotesForCommand(d.IO.ErrOut, "--test-notes", testNotesValue)
 				if normalizeErr != nil {
@@ -232,7 +232,7 @@ Examples:
 				testNotesValue = normalizedNotes
 			}
 			if (*wait || testNotesValue != "") && *pollInterval <= 0 {
-				return d.UsageError("builds upload: --poll-interval must be greater than 0")
+				return d.InvalidUsageError("builds upload: --poll-interval must be greater than 0")
 			}
 
 			versionValue := strings.TrimSpace(*version)
@@ -255,7 +255,7 @@ Examples:
 				}
 				if ipaInfo.Platform != "" {
 					if strings.TrimSpace(*platform) != "" && platformValue != ipaInfo.Platform {
-						return d.UsageErrorf("builds upload: --platform %s does not match IPA platform %s", platformValue, ipaInfo.Platform)
+						return d.InvalidUsageErrorf("builds upload: --platform %s does not match IPA platform %s", platformValue, ipaInfo.Platform)
 					}
 					platformValue = ipaInfo.Platform
 				}
@@ -268,7 +268,7 @@ Examples:
 				if buildNumberValue == "" {
 					missingFlags = append(missingFlags, "--build-number")
 				}
-				return d.UsageErrorf("builds upload: %s required for PKG uploads", strings.Join(missingFlags, " and "))
+				return d.MissingUsageErrorf("builds upload: %s required for PKG uploads", strings.Join(missingFlags, " and "))
 			}
 			if versionValue == "" || buildNumberValue == "" {
 				missingFields := make([]string, 0, 2)
@@ -590,11 +590,11 @@ var buildsListBetaReviewStates = []string{"WAITING_FOR_REVIEW", "IN_REVIEW", "RE
 func normalizeBuildsListBetaReviewStates(d *shared.Deps, value string) ([]string, error) {
 	states := shared.SplitCSVUpper(value)
 	if strings.TrimSpace(value) != "" && len(states) == 0 {
-		return nil, d.UsageErrorf("--beta-review-state must be a comma-separated list of: %s", strings.Join(buildsListBetaReviewStates, ", "))
+		return nil, d.InvalidUsageErrorf("--beta-review-state must be a comma-separated list of: %s", strings.Join(buildsListBetaReviewStates, ", "))
 	}
 	for _, state := range states {
 		if !slices.Contains(buildsListBetaReviewStates, state) {
-			return nil, d.UsageErrorf("--beta-review-state must be a comma-separated list of: %s", strings.Join(buildsListBetaReviewStates, ", "))
+			return nil, d.InvalidUsageErrorf("--beta-review-state must be a comma-separated list of: %s", strings.Join(buildsListBetaReviewStates, ", "))
 		}
 	}
 	return states, nil
@@ -640,13 +640,13 @@ var buildsIncludedResources = map[string]string{
 // resolveBuildsListInclude validates a comma-separated include value and unions
 // it with the default relationship the table renderer depends on.
 func resolveBuildsListInclude(d *shared.Deps, value string) ([]string, error) {
-	hint := "Pass a comma-separated list of valid --include values: " + strings.Join(buildsListIncludeValues, ", ") + "."
+	hint := shared.JSONHint("Pass a comma-separated list of valid --include values: " + strings.Join(buildsListIncludeValues, ", ") + ".")
 	if err := shared.ValidateInclude(value, buildsListIncludeValues...); err != nil {
-		return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(err.Error()), hint), shared.DiagnosticInvalidInput, "--include")
+		return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageErr(err), hint), shared.DiagnosticInvalidInput, "--include")
 	}
 	items := shared.SplitUniqueCSV(value)
 	if strings.TrimSpace(value) != "" && len(items) == 0 {
-		err := d.UsageErrorf("--include must be a comma-separated list of: %s", strings.Join(buildsListIncludeValues, ", "))
+		err := d.InvalidUsageErrorf("--include must be a comma-separated list of: %s", strings.Join(buildsListIncludeValues, ", "))
 		return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, hint), shared.DiagnosticInvalidInput, "--include")
 	}
 
@@ -731,14 +731,14 @@ Examples:
 			}
 
 			if err := shared.ValidateSort(*sort, buildsListSortValues...); err != nil {
-				return d.UsageErrorf("builds: %v", err)
+				return d.UsageErr(fmt.Errorf("builds: %w", err))
 			}
 
 			platformValue := ""
 			if strings.TrimSpace(*platform) != "" {
-				normalizedPlatform, err := shared.NormalizePlatform(*platform)
+				normalizedPlatform, err := shared.NormalizePlatform("--platform", *platform)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				platformValue = string(normalizedPlatform)
 			}
@@ -765,11 +765,11 @@ Examples:
 			}
 			fieldValues, err := shared.NormalizeSelection(*fields, shared.IncludedResourceFields("builds"), "--fields")
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageErrorf("builds list: %v", err), shared.DiagnosticInvalidInput, "--fields")
+				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("builds list: %w", err)), shared.DiagnosticInvalidInput, "--fields")
 			}
 			fieldsProvided := shared.FlagProvided(fs, "fields")
 			if fieldsProvided && len(fieldValues) == 0 {
-				return shared.WithDiagnostic(d.UsageError("builds list: --fields must not be empty"), shared.DiagnosticInvalidInput, "--fields")
+				return shared.WithDiagnostic(d.InvalidUsageError("builds list: --fields must not be empty"), shared.DiagnosticInvalidInput, "--fields")
 			}
 
 			client, err := d.Client()
@@ -777,7 +777,7 @@ Examples:
 				return fmt.Errorf("builds: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if resolvedAppID != "" && nextValue == "" {
@@ -1005,10 +1005,10 @@ Examples:
 					return d.UsageError("--wait requires --app with --latest or --build-number")
 				}
 				if *timeout <= 0 {
-					return d.UsageError("--timeout must be greater than 0")
+					return d.InvalidUsageError("--timeout must be greater than 0")
 				}
 				if *pollInterval <= 0 {
-					return d.UsageError("--poll-interval must be greater than 0")
+					return d.InvalidUsageError("--poll-interval must be greater than 0")
 				}
 			} else {
 				waitFlagSet := false
@@ -1046,7 +1046,7 @@ Examples:
 				}
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if len(includeValues) > 0 {

@@ -52,7 +52,6 @@ Examples:
 		ParentFlag:           "experiment-id",
 		ParentUsage:          "Experiment ID",
 		ParentType:           "appStoreVersionExperiments",
-		RequiredDiagnostic:   true,
 		LimitMax:             productPagesMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
@@ -86,12 +85,11 @@ func newExperimentTreatmentsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc product-pages experiments treatments view --treatment-id "TREATMENT_ID"`,
-		IDFlag:             "treatment-id",
-		IDUsage:            "Treatment ID",
-		IDType:             "appStoreVersionExperimentTreatments",
-		RequiredDiagnostic: true,
-		ErrorPrefix:        "experiments treatments view",
-		Deps:               d,
+		IDFlag:      "treatment-id",
+		IDUsage:     "Treatment ID",
+		IDType:      "appStoreVersionExperimentTreatments",
+		ErrorPrefix: "experiments treatments view",
+		Deps:        d,
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppStoreVersionExperimentTreatment(ctx, id)
 		},
@@ -224,11 +222,10 @@ func newExperimentTreatmentsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc product-pages experiments treatments delete --treatment-id "TREATMENT_ID" --confirm`,
-		IDFlag:             "treatment-id",
-		IDUsage:            "Treatment ID",
-		IDType:             "appStoreVersionExperimentTreatments",
-		RequiredDiagnostic: true,
-		ErrorPrefix:        "experiments treatments delete",
+		IDFlag:      "treatment-id",
+		IDUsage:     "Treatment ID",
+		IDType:      "appStoreVersionExperimentTreatments",
+		ErrorPrefix: "experiments treatments delete",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppStoreVersionExperimentTreatment(ctx, id)
 		},

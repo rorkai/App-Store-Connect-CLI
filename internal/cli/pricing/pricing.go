@@ -111,7 +111,7 @@ Examples:
 				return fmt.Errorf("pricing territories list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.TerritoriesOption{
@@ -188,7 +188,7 @@ Examples:
 			includes := shared.SplitCSV(*include)
 			for _, value := range includes {
 				if value != "territory" {
-					return d.UsageError("--include must be: territory")
+					return d.InvalidUsageError("--include must be: territory")
 				}
 			}
 			included, err := includedFields.ResolveWith(d, "pricing price-points", *next, includes)
@@ -207,12 +207,12 @@ Examples:
 				return fmt.Errorf("pricing price-points: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territory)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			opts := []asc.PricePointsOption{
@@ -493,7 +493,7 @@ Examples:
 				return fmt.Errorf("%s: %w", cmdPath, err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			scheduleReadError := func(err error) error {
@@ -638,7 +638,7 @@ Examples:
 			return err
 		}
 		if isPricingAvailabilityTerritoryAvailabilitiesUsageError(err) {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		return err
 	}
@@ -653,14 +653,14 @@ func resolveTerritoryAvailabilitiesAvailability(ctx context.Context, d *shared.D
 	next := strings.TrimSpace(fs.Lookup("next").Value.String())
 	explicitApp := strings.TrimSpace(appFlag) != ""
 	if explicitApp && availabilityID != "" {
-		return d.UsageError("--app and --availability are mutually exclusive")
+		return d.InvalidUsageError("--app and --availability are mutually exclusive")
 	}
 	if availabilityID != "" || next != "" {
 		return nil
 	}
 	appID := d.ResolveAppID(appFlag)
 	if appID == "" {
-		return d.UsageError("--app or --availability is required (or set ASC_APP_ID)")
+		return shared.WithDiagnostic(d.MissingUsageError("--app or --availability is required (or set ASC_APP_ID)"), shared.DiagnosticRequiredInputMissing, "--app")
 	}
 
 	client, err := d.Client()
@@ -789,7 +789,7 @@ bootstrap, keeps failing.`,
 			if !*allTerritories {
 				normalizedTerritories, err := shared.NormalizeASCTerritoryCSV(*territory)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				if len(normalizedTerritories) == 0 {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --territory must include at least one value")
@@ -813,19 +813,19 @@ bootstrap, keeps failing.`,
 					return d.UsageError("--release-date and --pre-order-enabled require --available true")
 				}
 				if ifExistsMode == shared.IfExistsUpdate {
-					return d.UsageError("--release-date and --pre-order-enabled cannot be used with --if-exists update; use \"asc pre-orders enable\" or \"asc pre-orders update\" on the existing record")
+					return d.InvalidUsageError("--release-date and --pre-order-enabled cannot be used with --if-exists update; use \"asc pre-orders enable\" or \"asc pre-orders update\" on the existing record")
 				}
 			}
 			if releaseDateProvided {
 				selection.ReleaseDate, err = shared.NormalizeDate(*releaseDate, "--release-date")
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 			if preOrderEnabled.IsSet() {
 				v := preOrderEnabled.Value()
 				if !v && releaseDateProvided {
-					return d.UsageError("--release-date cannot be set when disabling pre-orders (releaseDate must be null)")
+					return d.InvalidUsageError("--release-date cannot be set when disabling pre-orders (releaseDate must be null)")
 				}
 				selection.PreOrderEnabled = &v
 			}

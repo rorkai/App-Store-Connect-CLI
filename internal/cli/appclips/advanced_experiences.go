@@ -12,6 +12,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 const placeFlagUsage = "Place as a JSON object, or @file:PATH to read it from a file"
@@ -48,7 +49,7 @@ func parseInlineLocalizations(values []string) ([]asc.AppClipAdvancedExperienceL
 		localization.Title = strings.TrimSpace(localization.Title)
 		localization.Subtitle = strings.TrimSpace(localization.Subtitle)
 		if localization.Title == "" {
-			return nil, fmt.Errorf("--inline-localization %d: title is required", i+1)
+			return nil, fmt.Errorf("--inline-localization %d: title is %w", i+1, inputerror.ErrRequired)
 		}
 		localizations = append(localizations, localization)
 	}
@@ -129,7 +130,7 @@ Examples:
 
 			actionValues, err := normalizeAppClipActionList(*action)
 			if err != nil {
-				return d.UsageErrorf("app-clips advanced-experiences list: %v", err)
+				return d.UsageErr(fmt.Errorf("app-clips advanced-experiences list: %w", err))
 			}
 
 			client, err := d.Client()
@@ -137,7 +138,7 @@ Examples:
 				return fmt.Errorf("app-clips advanced-experiences list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.AppClipAdvancedExperiencesOption{
@@ -193,11 +194,10 @@ func newAppClipAdvancedExperiencesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-clips advanced-experiences view --experience-id "EXP_ID"`,
-		IDFlag:             "experience-id",
-		IDUsage:            "Advanced experience ID",
-		IDType:             "appClipAdvancedExperiences",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "experience-id",
+		IDUsage: "Advanced experience ID",
+		IDType:  "appClipAdvancedExperiences",
+		Deps:    d,
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppClipAdvancedExperience(ctx, id)
 		},
@@ -254,7 +254,7 @@ Examples:
 
 			langValue, err := normalizeAppClipLanguage(*defaultLanguage)
 			if err != nil {
-				return d.UsageErrorf("app-clips advanced-experiences create: %v", err)
+				return d.UsageErr(fmt.Errorf("app-clips advanced-experiences create: %w", err))
 			}
 
 			visited := map[string]bool{}
@@ -289,12 +289,12 @@ Examples:
 
 			inlineLocalizations, err := parseInlineLocalizations(inlineLocalizationJSON)
 			if err != nil {
-				return d.UsageErrorf("app-clips advanced-experiences create: %v", err)
+				return d.UsageErr(fmt.Errorf("app-clips advanced-experiences create: %w", err))
 			}
 			if languageValue != "" && titleValue != "" {
 				parsedLanguage, err := normalizeAppClipLanguage(languageValue)
 				if err != nil {
-					return d.UsageErrorf("app-clips advanced-experiences create: %v", err)
+					return d.UsageErr(fmt.Errorf("app-clips advanced-experiences create: %w", err))
 				}
 				inlineLocalizations = append(inlineLocalizations, asc.AppClipAdvancedExperienceLocalizationCreateAttributes{
 					Language: parsedLanguage,
@@ -311,7 +311,7 @@ Examples:
 			if strings.TrimSpace(*action) != "" {
 				parsed, err := normalizeAppClipAction(*action)
 				if err != nil {
-					return d.UsageErrorf("app-clips advanced-experiences create: %v", err)
+					return d.UsageErr(fmt.Errorf("app-clips advanced-experiences create: %w", err))
 				}
 				actionValue = &parsed
 			}
@@ -320,7 +320,7 @@ Examples:
 			if strings.TrimSpace(*category) != "" {
 				parsed, err := normalizeAppClipBusinessCategory(*category)
 				if err != nil {
-					return d.UsageErrorf("app-clips advanced-experiences create: %v", err)
+					return d.UsageErr(fmt.Errorf("app-clips advanced-experiences create: %w", err))
 				}
 				categoryValue = &parsed
 			}
@@ -329,7 +329,7 @@ Examples:
 			if visited["place"] {
 				placeValue, err = parseAppClipPlace(*place)
 				if err != nil {
-					return d.UsageErrorf("app-clips advanced-experiences create: %v", err)
+					return d.UsageErr(fmt.Errorf("app-clips advanced-experiences create: %w", err))
 				}
 			}
 
@@ -340,7 +340,7 @@ Examples:
 				return shared.MissingRequiredUsageError("")
 			}
 			if appClipValue != "" && bundleValue != "" {
-				return d.UsageError("--app-clip-id and --bundle-id are mutually exclusive")
+				return d.InvalidUsageError("--app-clip-id and --bundle-id are mutually exclusive")
 			}
 			appSelector := d.ResolveAppSelector(*appID)
 			appValue := strings.TrimSpace(appSelector.Value)
@@ -439,28 +439,28 @@ Examples:
 				if visited["action"] {
 					parsed, err := normalizeAppClipAction(*action)
 					if err != nil {
-						return d.UsageErrorf("app-clips advanced-experiences update: %v", err)
+						return d.UsageErr(fmt.Errorf("app-clips advanced-experiences update: %w", err))
 					}
 					update.Action = &parsed
 				}
 				if visited["category"] {
 					parsed, err := normalizeAppClipBusinessCategory(*category)
 					if err != nil {
-						return d.UsageErrorf("app-clips advanced-experiences update: %v", err)
+						return d.UsageErr(fmt.Errorf("app-clips advanced-experiences update: %w", err))
 					}
 					update.BusinessCategory = &parsed
 				}
 				if visited["place"] {
 					parsed, err := parseAppClipPlace(*place)
 					if err != nil {
-						return d.UsageErrorf("app-clips advanced-experiences update: %v", err)
+						return d.UsageErr(fmt.Errorf("app-clips advanced-experiences update: %w", err))
 					}
 					update.Place = parsed
 				}
 				if visited["default-language"] {
 					parsed, err := normalizeAppClipLanguage(*defaultLanguage)
 					if err != nil {
-						return d.UsageErrorf("app-clips advanced-experiences update: %v", err)
+						return d.UsageErr(fmt.Errorf("app-clips advanced-experiences update: %w", err))
 					}
 					update.DefaultLanguage = &parsed
 				}
@@ -503,13 +503,12 @@ func newAppClipAdvancedExperiencesDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-clips advanced-experiences delete --experience-id "EXP_ID" --confirm`,
-		IDFlag:             "experience-id",
-		IDUsage:            "Advanced experience ID",
-		IDType:             "appClipAdvancedExperiences",
-		RequiredDiagnostic: true,
-		ConfirmUsage:       "Confirm removal",
-		DeleteErrorPrefix:  "app-clips advanced-experiences delete: failed to remove",
-		Deps:               d,
+		IDFlag:            "experience-id",
+		IDUsage:           "Advanced experience ID",
+		IDType:            "appClipAdvancedExperiences",
+		ConfirmUsage:      "Confirm removal",
+		DeleteErrorPrefix: "app-clips advanced-experiences delete: failed to remove",
+		Deps:              d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppClipAdvancedExperience(ctx, id)
 		},

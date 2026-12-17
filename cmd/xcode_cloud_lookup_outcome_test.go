@@ -148,9 +148,13 @@ func TestRunXcodeCloudLookupFailuresAreClassified(t *testing.T) {
 				gotContext = eventContext
 			}
 
+			wantExit := ExitError
+			if test.wantDiagnostic == shared.DiagnosticResourceNotFound {
+				wantExit = ExitNotFound
+			}
 			stdout, stderr := captureCommandOutput(t, func() {
-				if code := Run(test.args, "5.15.0"); code != ExitError {
-					t.Fatalf("Run() exit code = %d, want %d", code, ExitError)
+				if code := Run(test.args, "5.15.0"); code != wantExit {
+					t.Fatalf("Run() exit code = %d, want %d", code, wantExit)
 				}
 			})
 
@@ -160,7 +164,7 @@ func TestRunXcodeCloudLookupFailuresAreClassified(t *testing.T) {
 			if !strings.HasSuffix(stderr, test.wantStderr) {
 				t.Fatalf("stderr = %q, want suffix %q", stderr, test.wantStderr)
 			}
-			if gotExitCode != ExitError ||
+			if gotExitCode != wantExit ||
 				gotContext.OutcomeKind != telemetry.OutcomeExpectedNegative ||
 				gotContext.DiagnosticCode != string(test.wantDiagnostic) ||
 				gotContext.FailureParameter != test.wantParameter {

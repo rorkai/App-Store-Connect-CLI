@@ -40,7 +40,7 @@ func validateAnalyticsSegmentDownloadFlags(d *shared.Deps, fs *flag.FlagSet, all
 	}
 	for _, name := range []string{"segment-id", "output"} {
 		if provided[name] {
-			return shared.WithDiagnostic(d.UsageErrorf("--all-segments cannot be combined with --%s", name), shared.DiagnosticConflictingInput, "--"+name)
+			return shared.WithDiagnostic(d.InvalidUsageErrorf("--all-segments cannot be combined with --%s", name), shared.DiagnosticConflictingInput, "--"+name)
 		}
 	}
 	if outputDir == "" {
@@ -276,7 +276,7 @@ func downloadAnalyticsInstanceWithClient(ctx context.Context, d *shared.Deps, cl
 		if errors.Is(err, secureopen.ErrRenameNoReplaceUnsupported) {
 			unsupported := fmt.Errorf("publish output directory %q: this filesystem has no atomic no-replace rename, which --all-segments needs; nothing was saved", outputDir)
 			const hint = "Choose an --output-dir on a local filesystem, or download one segment at a time with --segment-id SEGMENT_ID."
-			return nil, shared.WithJSONRecoveryHint(&shared.HintedError{Err: shared.NewErrorWithCause(unsupported, err), Hint: hint}, hint)
+			return nil, shared.WithRecoveryHints(shared.NewErrorWithCause(unsupported, err), hint, hint)
 		}
 		return nil, fmt.Errorf("publish output directory %q: %w", outputDir, err)
 	}
@@ -304,28 +304,6 @@ func analyticsOutputDirExists(path string) error {
 		Hint: hint,
 	}
 	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, hint), shared.DiagnosticResourceConflict, "--output-dir")
-}
-
-func checkAnalyticsOutputFilesAvailable(d *shared.Deps, paths ...string) error {
-	for _, path := range paths {
-		if path == "" {
-			continue
-		}
-		absolute, err := d.Abs(path)
-		if err != nil {
-			return fmt.Errorf("resolve output path: %w", err)
-		}
-		if _, err := os.Lstat(absolute); err != nil {
-			continue
-		}
-		const hint = "The report was not downloaded again. Pass a new file path to --output, or move the existing file away and rerun."
-		err = &shared.HintedError{
-			Err:  shared.NewValidationError(fmt.Errorf("output file already exists: %q", path)),
-			Hint: hint,
-		}
-		return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, hint), shared.DiagnosticResourceConflict, "--output")
-	}
-	return nil
 }
 
 func validateAnalyticsInstanceSegments(segments []asc.Resource[asc.AnalyticsReportSegmentAttributes]) error {

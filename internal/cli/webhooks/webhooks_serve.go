@@ -124,7 +124,7 @@ Examples:
 				return d.RequiredFlag("--host")
 			}
 			if !*allowRemote && !isLoopbackWebhookBindHost(bindHost) {
-				return d.UsageErrorf("binding to non-loopback host %q requires --allow-remote", bindHost)
+				return d.MissingUsageErrorf("binding to non-loopback host %q requires --allow-remote", bindHost)
 			}
 			if *port < 0 || *port > 65535 {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --port must be between 0 and 65535")
@@ -153,7 +153,7 @@ Examples:
 				}
 				value := d.Getenv(name)
 				if value == "" {
-					return d.UsageErrorf("--secret-env %s: environment variable is not set or empty", name)
+					return d.MissingUsageErrorf("--secret-env %s: environment variable is not set or empty", name)
 				}
 				secret = []byte(value)
 				secretEnvName = name

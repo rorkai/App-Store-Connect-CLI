@@ -38,15 +38,15 @@ Example:
 		Exec: func(ctx context.Context, args []string) error {
 			opts := localxcode.SimulatorInstallOptions{AppPath: osPath(d, *app), UDID: *udid, Timeout: *timeout}
 			if err := localxcode.ValidateSimulatorInstallOptions(opts); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			result, err := runInstallSimulator(ctx, opts)
 			var inputErr *localxcode.InstallInputError
 			if errors.As(err, &inputErr) {
-				return d.UsageError(inputErr.Error())
+				return d.UsageErr(inputErr)
 			}
 			if result != nil {
 				if outputErr := d.PrintOutput(result, *output.Output, *output.Pretty); outputErr != nil {

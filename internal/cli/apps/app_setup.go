@@ -132,7 +132,7 @@ Examples:
 			if primaryLocaleValue != "" {
 				canonicalLocale, err := shared.ResolveSupportedAppStoreLocalizationLocale(primaryLocaleValue)
 				if err != nil {
-					return d.UsageErrorf("app-setup info set: %v", err)
+					return d.UsageErr(fmt.Errorf("app-setup info set: %w", err))
 				}
 				primaryLocaleValue = canonicalLocale
 			}
@@ -142,7 +142,7 @@ Examples:
 			}
 			if localeValue != "" {
 				if err := shared.ValidateBuildLocalizationLocale(localeValue); err != nil {
-					return d.UsageErrorf("app-setup info set: %v", err)
+					return d.UsageErr(fmt.Errorf("app-setup info set: %w", err))
 				}
 			}
 
@@ -163,7 +163,7 @@ Examples:
 				Name:     nameValue,
 				Subtitle: subtitleValue,
 			}) {
-				return d.UsageError("--" + issue.Message())
+				return d.InvalidUsageError("--" + issue.Message())
 			}
 
 			client, err := d.Client()
@@ -466,7 +466,7 @@ Examples:
 
 			normalizedType, err := shared.NormalizeLocalizationType(*locType)
 			if err != nil {
-				return d.UsageErrorf("app-setup localizations upload: %v", err)
+				return d.UsageErr(fmt.Errorf("app-setup localizations upload: %w", err))
 			}
 
 			locales := shared.SplitCSV(*locale)
@@ -484,12 +484,12 @@ Examples:
 				valuesByLocale, err := shared.ReadLocalizationStrings(*path, locales)
 				if err != nil {
 					if shared.IsLocalizationInputError(err) {
-						return d.UsageError(err.Error())
+						return d.UsageErr(err)
 					}
 					return fmt.Errorf("app-setup localizations upload: %w", err)
 				}
 				if err := shared.ValidateVersionLocalizationValueSet(valuesByLocale); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 
 				client, err := d.Client()
@@ -507,7 +507,7 @@ Examples:
 				results, err := d.UploadVersionLocalizations(ctx, client, resolvedVersionID, valuesByLocale, *dryRun)
 				if err != nil && len(results) == 0 {
 					if shared.IsLocalizationInputError(err) {
-						return d.UsageError(err.Error())
+						return d.UsageErr(err)
 					}
 					return fmt.Errorf("app-setup localizations upload: %w", err)
 				}
@@ -543,12 +543,12 @@ Examples:
 				valuesByLocale, err := shared.ReadLocalizationStrings(*path, locales)
 				if err != nil {
 					if shared.IsLocalizationInputError(err) {
-						return d.UsageError(err.Error())
+						return d.UsageErr(err)
 					}
 					return fmt.Errorf("app-setup localizations upload: %w", err)
 				}
 				if err := shared.ValidateAppInfoLocalizationValueSet(valuesByLocale); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 
 				client, err := d.Client()
@@ -556,7 +556,7 @@ Examples:
 					return fmt.Errorf("app-setup localizations upload: %w", err)
 				}
 
-				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+				requestCtx, cancel := d.Timeout(ctx)
 				resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
 				cancel()
 				if err != nil {
@@ -573,7 +573,7 @@ Examples:
 				results, err := shared.UploadAppInfoLocalizations(ctx, client, appInfo, valuesByLocale, *dryRun)
 				if err != nil && len(results) == 0 {
 					if shared.IsLocalizationInputError(err) {
-						return d.UsageError(err.Error())
+						return d.UsageErr(err)
 					}
 					return fmt.Errorf("app-setup localizations upload: %w", err)
 				}

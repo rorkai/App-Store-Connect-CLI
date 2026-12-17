@@ -256,21 +256,21 @@ rows still print and the command then exits 1.`,
 
 			includes, err := parseInclude(*include)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if *pollInterval <= 0 {
-				return d.UsageError("--poll-interval must be greater than 0")
+				return d.InvalidUsageError("--poll-interval must be greater than 0")
 			}
 			if *maxPolls < 0 {
-				return d.UsageError("--max-polls must be greater than or equal to 0")
+				return d.InvalidUsageError("--max-polls must be greater than or equal to 0")
 			}
 			if *until != "" {
 				if err := validateUntil(*until, includes); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 			if *timeout < 0 {
-				return d.UsageError("--timeout must be greater than or equal to 0")
+				return d.InvalidUsageError("--timeout must be greater than or equal to 0")
 			}
 			if *timeout > 0 && *until == "" {
 				return d.UsageError("--timeout requires --until")
@@ -278,7 +278,7 @@ rows still print and the command then exits 1.`,
 			notifySet := false
 			fs.Visit(func(f *flag.Flag) { notifySet = notifySet || f.Name == "notify" })
 			if notifySet && strings.TrimSpace(*notifyTarget) == "" {
-				return d.UsageError("--notify cannot be blank")
+				return d.InvalidUsageError("--notify cannot be blank")
 			}
 			if *notifyTarget != "" {
 				if *until == "" {
@@ -288,7 +288,7 @@ rows still print and the command then exits 1.`,
 					if errors.Is(err, readonly.ErrRefused) {
 						return fmt.Errorf("status: --notify: %w", err)
 					}
-					return d.UsageError("--notify: " + err.Error())
+					return d.UsageErr(fmt.Errorf("--notify: %w", err))
 				}
 			}
 			watching := *watch || *until != ""
@@ -302,7 +302,7 @@ rows still print and the command then exits 1.`,
 			if strings.TrimSpace(*platform) != "" {
 				normalizedPlatform, err = shared.NormalizeAppStoreVersionPlatform(*platform)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 
@@ -311,7 +311,7 @@ rows still print and the command then exits 1.`,
 				return fmt.Errorf("status: %w", err)
 			}
 
-			lookupCtx, cancel := d.ReadSequenceTimeout(ctx)
+			lookupCtx, cancel := d.Timeout(ctx)
 			resolvedAppID, err = shared.ResolveAppIDWithLookup(lookupCtx, client, resolvedAppID)
 			cancel()
 			if err != nil {
@@ -331,7 +331,7 @@ rows still print and the command then exits 1.`,
 				return err
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			resp, err := collectDashboard(requestCtx, client, resolvedAppID, normalizedPlatform, includes, false)
@@ -364,7 +364,7 @@ func watchDashboard(ctx context.Context, d *shared.Deps, client *asc.Client, app
 	}
 
 	for poll := 1; maxPolls == 0 || poll <= maxPolls; poll++ {
-		requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+		requestCtx, cancel := d.Timeout(ctx)
 		resp, err := collectDashboard(requestCtx, client, appID, platform, includes, true)
 		cancel()
 		if err != nil {

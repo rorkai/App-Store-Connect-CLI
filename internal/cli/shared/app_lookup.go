@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 type appLookupClient interface {
@@ -29,7 +30,7 @@ func ResolveAppIDWithLookup(ctx context.Context, client appLookupClient, appID s
 		return resolved, nil
 	}
 	if client == nil {
-		return "", fmt.Errorf("app lookup client is required for non-numeric --app values")
+		return "", fmt.Errorf("app lookup client is %w for non-numeric --app values", inputerror.ErrRequired)
 	}
 
 	appID, err := findAppIDByExactBundleID(ctx, client, resolved)
@@ -81,14 +82,14 @@ func ResolveScopedAppID(ctx context.Context, client *asc.Client, appSelector App
 func ResolveAppIDByExactBundleID(ctx context.Context, client appLookupClient, bundleID string) (string, error) {
 	bundleID = strings.TrimSpace(bundleID)
 	if client == nil || bundleID == "" {
-		return "", fmt.Errorf("app lookup client and bundle ID are required")
+		return "", fmt.Errorf("app lookup client and bundle ID are %w", inputerror.ErrRequired)
 	}
 	id, err := findAppIDByExactBundleID(ctx, client, bundleID)
 	if err != nil {
 		return "", err
 	}
 	if id == "" {
-		return "", appNotFoundError(fmt.Errorf("no app found for bundle ID %q (exact match required); use asc apps list to discover apps", bundleID))
+		return "", appNotFoundError(fmt.Errorf("no app found for bundle ID %q (exact match %w); use asc apps list to discover apps", bundleID, inputerror.ErrRequired))
 	}
 	return id, nil
 }

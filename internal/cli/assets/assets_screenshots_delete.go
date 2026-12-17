@@ -112,7 +112,7 @@ Examples:
 			// stdout and names the step that failed; the command exits non-zero.
 			var deleteErr *libraryImageDeleteError
 			var pruneErr error
-			recovery := "The screenshot was deleted. Use libraryImage.id from the receipt to verify the intended image and inspect its placements with asc asset-library placements list --image-id IMAGE_ID --paginate."
+			var recovery shared.JSONHint = "The screenshot was deleted. Use libraryImage.id from the receipt to verify the intended image and inspect its placements with asc asset-library placements list --image-id IMAGE_ID --paginate."
 			if errors.As(err, &deleteErr) {
 				result.LibraryImage.State = screenshotLibraryImageDeleteFailed
 				recovery += " Only after confirming the image is unplaced, retry that step with asc asset-library images delete --id IMAGE_ID --confirm."

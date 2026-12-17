@@ -117,7 +117,7 @@ func removedAdsV5UsageError(d *shared.Deps, args []string) error {
 	return shared.WithJSONRecoveryHint(shared.WithDiagnostic(d.UsageErrorf(
 		"`%s` was removed in 6.0.0. Apple has scheduled Campaign Management API v5 retirement for January 26, 2027. %s Platform API v1 commands take --ad-account and v1 request bodies.",
 		command, guidance,
-	), shared.DiagnosticInvalidInput, ""), guidance)
+	), shared.DiagnosticInvalidInput, ""), shared.JSONHint(guidance))
 }
 
 func adsV5Replacement(args []string) (string, string, bool) {

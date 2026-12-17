@@ -96,11 +96,11 @@ Examples:
 func validateMetadataKeywordDirVersion(d *shared.Deps, dir string, version string) (string, string, error) {
 	dirValue := strings.TrimSpace(dir)
 	if dirValue == "" {
-		return "", "", d.UsageError("--dir is required")
+		return "", "", d.RequiredFlagError("--dir", "--dir is required")
 	}
 	versionValue := strings.TrimSpace(version)
 	if versionValue == "" {
-		return "", "", d.UsageError("--version is required")
+		return "", "", d.RequiredFlagError("--version", "--version is required")
 	}
 	return dirValue, versionValue, nil
 }
@@ -135,7 +135,7 @@ func buildMetadataKeywordWriteResults(d *shared.Deps, dir, version string, value
 		}
 		keywordField, keywordCount, duplicateCount, skippedDuplicates, keywordIssues, err := buildMetadataKeywordPreview(valuesByLocale[locale])
 		if err != nil {
-			return nil, nil, nil, nil, d.UsageErrorf("locale %q: %v", locale, err)
+			return nil, nil, nil, nil, d.UsageErr(fmt.Errorf("locale %q: %w", locale, err))
 		}
 
 		existing, exists, err := readExistingVersionLocalization(path)
@@ -251,10 +251,10 @@ func resolveExistingVersionLocalizationPath(d *shared.Deps, dir string, version 
 		}
 		resolvedLocale, localeErr := validateMetadataKeywordLocale(rawLocale)
 		if localeErr != nil {
-			return "", d.UsageErrorf("invalid metadata keywords file %q: %v", entry.Name(), localeErr)
+			return "", d.InvalidUsageErrorf("invalid metadata keywords file %q: %v", entry.Name(), localeErr)
 		}
 		if err := recordCanonicalLocaleFile(seenLocales, resolvedLocale, entry.Name()); err != nil {
-			return "", d.UsageError(err.Error())
+			return "", d.UsageErr(err)
 		}
 		if resolvedLocale == canonicalLocale {
 			existingPath = filepath.Join(versionPath, entry.Name())

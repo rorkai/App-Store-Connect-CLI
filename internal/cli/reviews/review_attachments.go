@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,15 +55,15 @@ Examples:
 
 			fieldsValue, err := normalizeReviewAttachmentFields(*fields)
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageErrorf("review attachments-list: %v", err), shared.DiagnosticInvalidInput, "--fields")
+				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("review attachments-list: %w", err)), shared.DiagnosticInvalidInput, "--fields")
 			}
 			detailFieldsValue, err := normalizeReviewDetailFields(*detailFields)
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageErrorf("review attachments-list: %v", err), shared.DiagnosticInvalidInput, "--detail-fields")
+				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("review attachments-list: %w", err)), shared.DiagnosticInvalidInput, "--detail-fields")
 			}
 			includeValue, err := normalizeReviewAttachmentInclude(*include)
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageErrorf("review attachments-list: %v", err), shared.DiagnosticInvalidInput, "--include")
+				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("review attachments-list: %w", err)), shared.DiagnosticInvalidInput, "--include")
 			}
 
 			if nextValue != "" {
@@ -74,7 +75,7 @@ Examples:
 				return fmt.Errorf("review attachments-list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.AppStoreReviewAttachmentsOption{
@@ -162,15 +163,15 @@ Examples:
 
 			fieldsValue, err := normalizeReviewAttachmentFields(*fields)
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageErrorf("review attachments-get: %v", err), shared.DiagnosticInvalidInput, "--fields")
+				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("review attachments-get: %w", err)), shared.DiagnosticInvalidInput, "--fields")
 			}
 			detailFieldsValue, err := normalizeReviewDetailFields(*detailFields)
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageErrorf("review attachments-get: %v", err), shared.DiagnosticInvalidInput, "--detail-fields")
+				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("review attachments-get: %w", err)), shared.DiagnosticInvalidInput, "--detail-fields")
 			}
 			includeValue, err := normalizeReviewAttachmentInclude(*include)
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageErrorf("review attachments-get: %v", err), shared.DiagnosticInvalidInput, "--include")
+				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("review attachments-get: %w", err)), shared.DiagnosticInvalidInput, "--include")
 			}
 
 			client, err := d.Client()
@@ -270,27 +271,31 @@ Examples:
 				return fmt.Errorf("review attachments-upload: %w", err)
 			}
 
+			checksum, err := asc.ComputeFileChecksum(pathValue, asc.ChecksumAlgorithmMD5)
+			if err != nil {
+				return fmt.Errorf("review attachments-upload: checksum failed: %w", err)
+			}
+
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			resp, err := client.CreateAppStoreReviewAttachment(requestCtx, reviewDetailValue, filepath.Base(pathValue), info.Size())
 			if err != nil {
-				return fmt.Errorf("review attachments-upload: failed to create: %w", err)
+				return withReviewAttachmentConflictHint(fmt.Errorf("review attachments-upload: failed to create: %w", err), reviewAttachmentCreateConflictHint)
 			}
-			if resp == nil || len(resp.Data.Attributes.UploadOperations) == 0 {
-				return fmt.Errorf("review attachments-upload: no upload operations returned")
+			if resp == nil || strings.TrimSpace(resp.Data.ID) == "" {
+				return shared.WithDiagnostic(errors.New("review attachments-upload: the reservation response is missing its ID"), shared.DiagnosticRequestFailed, "")
+			}
+			if len(resp.Data.Attributes.UploadOperations) == 0 {
+				err := shared.WithDiagnostic(errors.New("review attachments-upload: no upload operations returned"), shared.DiagnosticRequestFailed, "")
+				return discardReviewAttachmentReservation(ctx, d, client, resp.Data.ID, err)
 			}
 
 			uploadCtx, uploadCancel := d.UploadTimeout(ctx)
 			err = asc.ExecuteUploadOperations(uploadCtx, pathValue, resp.Data.Attributes.UploadOperations)
 			uploadCancel()
 			if err != nil {
-				return fmt.Errorf("review attachments-upload: upload failed: %w", err)
-			}
-
-			checksum, err := asc.ComputeFileChecksum(pathValue, asc.ChecksumAlgorithmMD5)
-			if err != nil {
-				return fmt.Errorf("review attachments-upload: checksum failed: %w", err)
+				return discardReviewAttachmentReservation(ctx, d, client, resp.Data.ID, fmt.Errorf("review attachments-upload: upload failed: %w", err))
 			}
 
 			uploaded := true
@@ -299,16 +304,52 @@ Examples:
 				Uploaded:           &uploaded,
 			}
 
+			// A commit's outcome can be unknown, so the reservation is kept from here on.
 			commitCtx, commitCancel := d.UploadTimeout(ctx)
 			commitResp, err := client.UpdateAppStoreReviewAttachment(commitCtx, resp.Data.ID, updateAttrs)
 			commitCancel()
 			if err != nil {
-				return fmt.Errorf("review attachments-upload: failed to commit upload: %w", err)
+				return withReviewAttachmentConflictHint(fmt.Errorf("review attachments-upload: failed to commit upload: %w", err), reviewAttachmentCommitConflictHint)
 			}
 
 			return d.PrintOutput(commitResp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+const (
+	reviewAttachmentCreateConflictHint = "App Store Connect refused the attachment for the current state of this review detail. Check the attachments it already has with `asc review attachments-list --review-detail REVIEW_DETAIL_ID` before retrying."
+	reviewAttachmentCommitConflictHint = "App Store Connect refused to finish this attachment. Check its state with `asc review attachments-get --id ATTACHMENT_ID`. If it is not complete, delete it with `asc review attachments-delete --id ATTACHMENT_ID --confirm` before retrying the upload."
+	reviewAttachmentDiscardFailedHint  = "This upload could not delete the attachment it reserved. Delete it with `asc review attachments-delete --id ATTACHMENT_ID --confirm` before retrying the upload."
+)
+
+// withReviewAttachmentConflictHint adds hint to App Store Connect's 409 on
+// creating or committing a review attachment. Any other error is returned
+// unchanged.
+func withReviewAttachmentConflictHint(err error, hint shared.JSONHint) error {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusConflict {
+		return err
+	}
+	return shared.WithRecoveryHints(err, string(hint), hint)
+}
+
+// discardReviewAttachmentReservation deletes the attachment this invocation
+// reserved before any commit, so a failed upload leaves nothing behind. When
+// the delete fails, the hint names the attachment to delete.
+func discardReviewAttachmentReservation(ctx context.Context, d *shared.Deps, client *asc.Client, attachmentID string, cause error) error {
+	deleteCtx, cancel := d.Timeout(context.WithoutCancel(ctx))
+	defer cancel()
+	if err := client.DeleteAppStoreReviewAttachment(deleteCtx, attachmentID); err != nil && !asc.IsNotFound(err) {
+		cause = fmt.Errorf("%w; deleting the reserved attachment %s also failed: %s", cause, attachmentID, err.Error())
+		textHint := reviewAttachmentDiscardFailedHint
+		if quoted, ok := shared.ShellQuote(attachmentID); ok {
+			textHint = fmt.Sprintf("This upload could not delete the attachment it reserved. Delete it with `asc review attachments-delete --id %s --confirm` before retrying the upload.", quoted)
+		}
+		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: cause, Hint: textHint}, reviewAttachmentDiscardFailedHint)
+	}
+	fmt.Fprintf(d.IO.ErrOut, "Deleted reserved attachment %s\n", asc.SanitizeTerminalText(attachmentID))
+	return cause
 }
 
 func newReviewDetailsAttachmentsDeleteCommand(d *shared.Deps) *ffcli.Command {
@@ -321,10 +362,9 @@ func newReviewDetailsAttachmentsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc review attachments-delete --id "ATTACHMENT_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Review attachment ID (required)",
-		IDType:             "appStoreReviewAttachments",
-		RequiredDiagnostic: true,
+		IDFlag:  "id",
+		IDUsage: "Review attachment ID (required)",
+		IDType:  "appStoreReviewAttachments",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppStoreReviewAttachment(ctx, id)
 		},

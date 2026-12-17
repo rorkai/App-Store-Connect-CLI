@@ -92,6 +92,22 @@ func (d *Deps) UsageErrorCtx(ctx context.Context, message string) error {
 	return d.UsageError(RewriteUsageMessage(ctx, message))
 }
 
+// UsageErrCtx is UsageErr with ctx's command-path rewrites applied to err's
+// text, with its "Error:" line written to d's stderr.
+func (d *Deps) UsageErrCtx(ctx context.Context, err error) error {
+	return usageErrTo(d.IO.ErrOut, RewriteUsageMessage(ctx, err.Error()), err)
+}
+
+// InvalidUsageErrorCtx is UsageErrorCtx for a value the command rejects.
+func (d *Deps) InvalidUsageErrorCtx(ctx context.Context, message string) error {
+	return d.InvalidUsageError(RewriteUsageMessage(ctx, message))
+}
+
+// InvalidUsageErrorfCtx is InvalidUsageErrorCtx with a formatted message.
+func (d *Deps) InvalidUsageErrorfCtx(ctx context.Context, format string, args ...any) error {
+	return d.InvalidUsageErrorCtx(ctx, fmt.Sprintf(format, args...))
+}
+
 // UsageErrorfCtx formats and returns a usage-class validation error with ctx's
 // command-path rewrites applied, writing its "Error:" line to d's stderr.
 func (d *Deps) UsageErrorfCtx(ctx context.Context, format string, args ...any) error {

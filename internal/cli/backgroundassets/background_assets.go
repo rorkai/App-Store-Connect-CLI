@@ -69,7 +69,6 @@ Examples:
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID)",
 		ResolveApp:           true,
-		RequiredDiagnostic:   true,
 		LimitMax:             backgroundAssetsMaxLimit,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
@@ -83,19 +82,19 @@ Examples:
 			sortBy = fs.String("sort", "", "Sort by: "+strings.Join(backgroundAssetSortValues, ", "))
 			return func() error {
 				var err error
-				versionsPlatforms, err = parseBackgroundAssetEnumCSV("--versions-platform", *versionsPlatform, shared.PlatformList())
+				versionsPlatforms, err = parseBackgroundAssetPlatformsCSV("--versions-platform", *versionsPlatform)
 				if err != nil {
-					return d.UsageErrorf("background-assets list: %v", err)
+					return d.UsageErr(fmt.Errorf("background-assets list: %w", err))
 				}
 				if err := shared.ValidateSort(*sortBy, backgroundAssetSortValues...); err != nil {
-					return d.UsageErrorf("background-assets list: %v", err)
+					return d.UsageErr(fmt.Errorf("background-assets list: %w", err))
 				}
 
 				archivedFilter = nil
 				if strings.TrimSpace(*archived) != "" {
 					value, err := shared.ParseBoolFlag(*archived, "--archived")
 					if err != nil {
-						return d.UsageErrorf("background-assets list: %v", err)
+						return d.UsageErr(fmt.Errorf("background-assets list: %w", err))
 					}
 					archivedFilter = []string{strconv.FormatBool(value)}
 				}
@@ -136,9 +135,8 @@ func newBackgroundAssetsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc background-assets view --id "ASSET_ID"`,
-		IDUsage:            "Background asset ID",
-		IDType:             "backgroundAssets",
-		RequiredDiagnostic: true,
+		IDUsage: "Background asset ID",
+		IDType:  "backgroundAssets",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBackgroundAsset(ctx, id)
 		},
@@ -220,7 +218,7 @@ Examples:
 			}
 			archivedValue, err := shared.ParseBoolFlag(*archived, "--archived")
 			if err != nil {
-				return d.UsageErrorf("background-assets update: %v", err)
+				return d.UsageErr(fmt.Errorf("background-assets update: %w", err))
 			}
 
 			client, err := d.Client()

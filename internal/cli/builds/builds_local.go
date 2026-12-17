@@ -38,22 +38,22 @@ an incomplete destination; inspect it before retrying.
 Example:
   asc builds compile --package-path ./AppPackage --product App --app-path ./artifacts/App.app --platform device --configuration release`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc, Exec: func(ctx context.Context, args []string) error {
 		if *platform != "device" && *platform != "simulator" {
-			return d.UsageError("--platform must be device or simulator")
+			return d.InvalidUsageError("--platform must be device or simulator")
 		}
 		if *configuration != "debug" && *configuration != "release" {
-			return d.UsageError("--configuration must be debug or release")
+			return d.InvalidUsageError("--configuration must be debug or release")
 		}
 		if strings.TrimSpace(*packagePath) == "" || strings.TrimSpace(*product) == "" || strings.TrimSpace(*appPath) == "" {
-			return d.UsageError("--package-path, --product, and --app-path are required")
+			return d.MissingUsageError("--package-path, --product, and --app-path are required")
 		}
 		if filepath.Base(*product) != *product || *product == "." || strings.ContainsAny(*product, `/\`) {
-			return d.UsageError("--product must be an app product name, not a path")
+			return d.InvalidUsageError("--product must be an app product name, not a path")
 		}
 		if filepath.Ext(*appPath) != ".app" {
 			return d.UsageError("--app-path must end with .app")
 		}
 		if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		// The child tool logs to the process stderr so it keeps the terminal.
 		result, err := iosbuild.Build(ctx, iosbuild.BuildOptions{PackagePath: *packagePath, Product: *product, AppPath: *appPath, Platform: *platform, Configuration: *configuration, LogWriter: os.Stderr})
@@ -94,19 +94,19 @@ Examples:
   asc builds package --app-path ./artifacts/App.app --ipa-path ./artifacts/App.ipa --ad-hoc
   asc builds package --app-path ./artifacts/App.app --ipa-path ./artifacts/App.ipa --identity ./signing/App.p12 --identity-password-file ./secrets/password --provisioning-profile ./signing/App.mobileprovision --entitlements ./signing/entitlements.plist`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc, Exec: func(ctx context.Context, args []string) error {
 		if *adHoc && (*identity != "" || *profile != "" || *password != "") {
-			return d.UsageError("--ad-hoc cannot be combined with identity, profile, or password")
+			return d.InvalidUsageError("--ad-hoc cannot be combined with identity, profile, or password")
 		}
 		if !*adHoc && (strings.TrimSpace(*identity) == "" || strings.TrimSpace(*profile) == "") {
 			return d.UsageError("select --ad-hoc or both --identity and --provisioning-profile")
 		}
 		if strings.TrimSpace(*appPath) == "" || strings.TrimSpace(*ipaPath) == "" {
-			return d.UsageError("--app-path and --ipa-path are required")
+			return d.MissingUsageError("--app-path and --ipa-path are required")
 		}
 		if filepath.Ext(*appPath) != ".app" || filepath.Ext(*ipaPath) != ".ipa" {
 			return d.UsageError("--app-path must end with .app and --ipa-path must end with .ipa")
 		}
 		if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		// The child tool logs to the process stderr so it keeps the terminal.
 		result, err := signing.PackageIOSApp(ctx, d, signing.IOSPackageOptions{AppPath: *appPath, IPAPath: *ipaPath, AdHoc: *adHoc, IdentityPath: *identity, PasswordPath: *password, ProfilePath: *profile, EntitlementsPath: *entitlements, LogWriter: os.Stderr})

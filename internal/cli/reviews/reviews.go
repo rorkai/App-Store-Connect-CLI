@@ -75,7 +75,7 @@ Examples:
 
 			resolvedAppID := d.ResolveAppID(*appID)
 			if resolvedAppID == "" && strings.TrimSpace(*next) == "" {
-				return shared.WithDiagnostic(d.UsageError("--app is required (or set ASC_APP_ID)"), shared.DiagnosticRequiredInputMissing, "--app")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			// Execute the list functionality directly
@@ -139,7 +139,7 @@ func executeReviewsList(ctx context.Context, d *shared.Deps, appID, output strin
 		return fmt.Errorf("reviews: %w", err)
 	}
 
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	opts := make([]asc.ReviewOption, 0, len(filterOpts)+2)

@@ -74,7 +74,7 @@ Examples:
 			id := strings.TrimSpace(*versionID)
 			subscription := strings.TrimSpace(*subscriptionID)
 			if id != "" && subscription != "" {
-				return d.UsageError("--version-id and --subscription-id are mutually exclusive")
+				return d.InvalidUsageError("--version-id and --subscription-id are mutually exclusive")
 			}
 			if subscription == "" && shared.FlagProvided(fs, "app") {
 				return d.UsageError("--app requires --subscription-id")
@@ -104,7 +104,7 @@ Examples:
 					return fmt.Errorf("subscriptions versions localizations list: %w", err)
 				}
 			}
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			firstPageLimit := *limit
 			if *paginate && firstPageLimit == 0 {
@@ -158,7 +158,7 @@ func newSubscriptionsVersionLocalizationsLinksCommand(d *shared.Deps) *ffcli.Com
 			if err != nil {
 				return fmt.Errorf("subscriptions versions localizations links: %w", err)
 			}
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			firstPageLimit := *limit
 			if *paginate && firstPageLimit == 0 {
@@ -190,7 +190,7 @@ func newSubscriptionsVersionLocalizationsViewCommand(d *shared.Deps) *ffcli.Comm
 		FlagSetName: "versions localizations view",
 		Name:        "view", ShortUsage: "asc subscriptions versions localizations view --id \"LOCALIZATION_ID\"", ShortHelp: "View a version-scoped localization.",
 		LongHelp: "View a version-scoped subscription localization by ID.",
-		IDUsage:  "Subscription localization ID", IDType: "subscriptionLocalizations", RequiredDiagnostic: true,
+		IDUsage:  "Subscription localization ID", IDType: "subscriptionLocalizations",
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Sparse fields for subscriptionLocalizations")
 			versionFields := fs.String("version-fields", "", "Sparse fields for included subscriptionVersions")
@@ -225,10 +225,10 @@ func newSubscriptionsVersionLocalizationsCreateCommand(d *shared.Deps) *ffcli.Co
 	locale := fs.String("locale", "", "Localization locale")
 	name := fs.String("name", "", "Localized display name")
 	var description optionalString
-	fs.Var(&description, "description", fmt.Sprintf("Localized description (may be empty, at most %d characters)", subscriptionDescriptionMaxLength))
+	fs.Var(&description, "description", fmt.Sprintf("Localized description (may be empty, at most %d characters)", shared.ProductLocalizationDescriptionMaxLength))
 	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip)
 	output := d.BindOutputFlags(fs)
-	shared.SetCommandConstraints(fs, subscriptionDescriptionConstraints)
+	shared.SetCommandConstraints(fs, shared.ProductLocalizationDescriptionConstraints)
 	return &ffcli.Command{
 		Name: "create", ShortUsage: "asc subscriptions versions localizations create [flags]", ShortHelp: "Create a version-scoped localization.",
 		LongHelp: `Create a localization associated with a subscription version.
@@ -248,7 +248,8 @@ Any other 409 keeps failing.`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 			if nameValue == "" {
 				return d.RequiredFlag("--name")
 			}
-			if err := validateSubscriptionDescriptionLength(d, description.value); err != nil {
+			description.value = strings.TrimSpace(description.value)
+			if err := shared.ValidateProductLocalizationDescription(d, description.value); err != nil {
 				return err
 			}
 			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip)
@@ -290,11 +291,11 @@ func newSubscriptionsVersionLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Co
 	id := shared.BindResourceIDFlag(fs, "id", "subscriptionLocalizations", "Subscription localization ID")
 	var name, description optionalString
 	fs.Var(&name, "name", "Localized display name (may be empty)")
-	fs.Var(&description, "description", fmt.Sprintf("Localized description (may be empty, at most %d characters)", subscriptionDescriptionMaxLength))
+	fs.Var(&description, "description", fmt.Sprintf("Localized description (may be empty, at most %d characters)", shared.ProductLocalizationDescriptionMaxLength))
 	clearName := fs.Bool("clear-name", false, "Set the localized display name to null")
 	clearDescription := fs.Bool("clear-description", false, "Set the localized description to null")
 	output := d.BindOutputFlags(fs)
-	shared.SetCommandConstraints(fs, subscriptionDescriptionConstraints)
+	shared.SetCommandConstraints(fs, shared.ProductLocalizationDescriptionConstraints)
 	return &ffcli.Command{
 		Name: "update", ShortUsage: "asc subscriptions versions localizations update [flags]", ShortHelp: "Update a version-scoped localization.",
 		LongHelp: `Update a version-scoped subscription localization. Locale is immutable.
@@ -308,15 +309,16 @@ Examples:
 				return d.RequiredFlag("--id")
 			}
 			if name.set && *clearName {
-				return d.UsageError("--name cannot be used with --clear-name")
+				return d.InvalidUsageError("--name cannot be used with --clear-name")
 			}
 			if description.set && *clearDescription {
-				return d.UsageError("--description cannot be used with --clear-description")
+				return d.InvalidUsageError("--description cannot be used with --clear-description")
 			}
 			if !name.set && !description.set && !*clearName && !*clearDescription {
 				return d.UpdateFlagRequired(fs, &name, &description, clearName, clearDescription)
 			}
-			if err := validateSubscriptionDescriptionLength(d, description.value); err != nil {
+			description.value = strings.TrimSpace(description.value)
+			if err := shared.ValidateProductLocalizationDescription(d, description.value); err != nil {
 				return err
 			}
 			attrs := asc.SubscriptionLocalizationV2UpdateAttributes{}
@@ -348,16 +350,15 @@ Examples:
 // newSubscriptionsVersionLocalizationsDeleteCommand deletes a v2 localization.
 func newSubscriptionsVersionLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
-		Deps:               d,
-		FlagSetName:        "versions localizations delete",
-		Name:               "delete",
-		ShortUsage:         "asc subscriptions versions localizations delete --id \"LOCALIZATION_ID\" --confirm",
-		ShortHelp:          "Delete a version-scoped localization.",
-		LongHelp:           "Delete a version-scoped subscription localization.",
-		IDFlag:             "id",
-		IDUsage:            "Subscription localization ID",
-		IDType:             "subscriptionLocalizations",
-		RequiredDiagnostic: true,
+		Deps:        d,
+		FlagSetName: "versions localizations delete",
+		Name:        "delete",
+		ShortUsage:  "asc subscriptions versions localizations delete --id \"LOCALIZATION_ID\" --confirm",
+		ShortHelp:   "Delete a version-scoped localization.",
+		LongHelp:    "Delete a version-scoped subscription localization.",
+		IDFlag:      "id",
+		IDUsage:     "Subscription localization ID",
+		IDType:      "subscriptionLocalizations",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteSubscriptionLocalizationV2(ctx, id)
 		},
@@ -376,7 +377,7 @@ func resolveNewestSubscriptionVersionID(ctx context.Context, d *shared.Deps, cli
 	if err != nil {
 		return "", err
 	}
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 	resp, err := client.GetSubscriptionVersions(requestCtx, subscriptionID, asc.Limit[asc.SubscriptionVersionsOption](200))
 	if err != nil {

@@ -234,7 +234,7 @@ func normalizeMethodFilter(d *shared.Deps, raw string) (string, error) {
 	case http.MethodGet, http.MethodPost, http.MethodPatch, http.MethodDelete:
 		return method, nil
 	default:
-		return "", d.UsageErrorf("invalid --method %q (allowed: GET, POST, PATCH, DELETE)", method)
+		return "", d.InvalidUsageErrorf("invalid --method %q (allowed: GET, POST, PATCH, DELETE)", method)
 	}
 }
 
@@ -279,7 +279,7 @@ Examples:
 				if err.Error() == "flag provided but not defined: --output" {
 					return shared.WithJSONRecoveryHint(d.UsageError(OutputFlagHint), OutputFlagHint)
 				}
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			endpoints, err := loadIndex()
@@ -300,7 +300,7 @@ Examples:
 			}
 
 			if len(queryArgs) == 0 || strings.TrimSpace(strings.Join(queryArgs, " ")) == "" {
-				return d.UsageError("query argument is required (or use --list)")
+				return d.MissingUsageError("query argument is required (or use --list)")
 			}
 
 			query := strings.Join(queryArgs, " ")

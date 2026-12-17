@@ -106,7 +106,7 @@ Examples:
 					return shared.WithDiagnostic(metadataUsageHintError(
 						d,
 						"--platform",
-						"--platform selects the App Store version --app checks; pass --app with it",
+						errors.New("--platform selects the App Store version --app checks; pass --app with it"),
 						"Pass --app APP_ID with --platform, or omit --platform to validate all metadata under --dir.",
 					), shared.DiagnosticConflictingInput, "--platform")
 				}
@@ -114,8 +114,8 @@ Examples:
 				if err != nil {
 					return shared.WithDiagnostic(
 						shared.WithJSONRecoveryHint(
-							d.UsageError(err.Error()),
-							err.Error()+".",
+							d.UsageErr(err),
+							shared.JSONHint(err.Error()+"."),
 						),
 						shared.DiagnosticInvalidInput,
 						"--platform",
@@ -149,10 +149,11 @@ Examples:
 			}
 
 			if result.ErrorCount > 0 {
-				hint, code, parameter := metadataValidateReportJSONHint, shared.DiagnosticStateNotReady, ""
+				var hint shared.JSONHint = metadataValidateReportJSONHint
+				code, parameter := shared.DiagnosticStateNotReady, ""
 				if result.FilesScanned == 0 {
-					hint, code, parameter = fmt.Sprintf(metadataRootDirHint, "--dir"), shared.DiagnosticInvalidInput, "--dir"
-					writeMetadataHint(d, hint)
+					hint, code, parameter = shared.JSONHint(fmt.Sprintf(metadataRootDirHint, "--dir")), shared.DiagnosticInvalidInput, "--dir"
+					d.PrintHint(string(hint))
 				}
 				return shared.WithDiagnostic(
 					shared.WithJSONRecoveryHint(
@@ -184,7 +185,7 @@ func checkMetadataVersionsExistOnApp(ctx context.Context, d *shared.Deps, app, p
 	if err != nil {
 		return err
 	}
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	appID, err := shared.ResolveAppIDWithLookup(requestCtx, client, app)
@@ -229,7 +230,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 				return ValidateResult{}, metadataLocaleFileError(d, "app-info", entry.Name(), localeErr)
 			}
 			if err := recordCanonicalLocaleFile(seenAppInfoLocales, resolvedLocale, entry.Name()); err != nil {
-				return ValidateResult{}, d.UsageError(err.Error())
+				return ValidateResult{}, d.UsageErr(err)
 			}
 			filePath := filepath.Join(appInfoDir, entry.Name())
 
@@ -311,7 +312,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 					return ValidateResult{}, metadataLocaleFileError(d, "version", localeEntry.Name(), localeErr)
 				}
 				if err := recordCanonicalLocaleFile(seenVersionLocales, resolvedLocale, localeEntry.Name()); err != nil {
-					return ValidateResult{}, d.UsageError(err.Error())
+					return ValidateResult{}, d.UsageErr(err)
 				}
 				filePath := filepath.Join(versionPath, localeEntry.Name())
 
@@ -424,7 +425,7 @@ func requireVersionDir(d *shared.Deps, versionDir, version string, entries []os.
 	return metadataUsageHintError(
 		d,
 		"--version",
-		fmt.Sprintf("--version %q has no directory %s; version directories present: %s", version, filepath.Join(versionDir, version), present),
+		fmt.Errorf("--version %q has no directory %s; version directories present: %s", version, filepath.Join(versionDir, version), present),
 		metadataValidateVersionHint,
 	)
 }

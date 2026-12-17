@@ -97,7 +97,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			scope, err := scopeFlags.scope(d)
 			if err != nil {
@@ -133,11 +133,11 @@ func zoneScope(d *shared.Deps, scopeFlags scopeFlags, name string) (cloudkitcore
 		return scope, d.RequiredFlag("--name")
 	}
 	if _, err := cloudkitcore.PathSegment("name", name); err != nil {
-		return scope, d.UsageError(err.Error())
+		return scope, d.UsageErr(err)
 	}
 	scope.Zone = strings.TrimSpace(name)
 	if scope.Zone == cloudkitcore.DefaultZone {
-		return scope, d.UsageErrorf("--name must name a custom zone, not %s", cloudkitcore.DefaultZone)
+		return scope, d.InvalidUsageErrorf("--name must name a custom zone, not %s", cloudkitcore.DefaultZone)
 	}
 	return scope, nil
 }
@@ -170,7 +170,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			scope, err := zoneScope(d, scopeFlags, *name)
 			if err != nil {
@@ -227,5 +227,5 @@ func requireZone(ctx context.Context, client *cloudkitcore.DatabaseClient, scope
 	}
 	hint := fmt.Sprintf("List zones with `asc cloudkit zones list --container %s --environment %s --database %s`.", scope.Container, scope.Environment, scope.Database)
 	err = shared.WithDiagnostic(fmt.Errorf("zone %q does not exist: %w", scope.Zone, asc.ErrNotFound), shared.DiagnosticResourceNotFound, "--name")
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, "List zones with `asc cloudkit zones list --container ID --environment ENV --database DB`.")
+	return shared.WithRecoveryHints(err, hint, "List zones with `asc cloudkit zones list --container ID --environment ENV --database DB`.")
 }

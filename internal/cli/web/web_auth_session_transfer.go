@@ -92,7 +92,7 @@ Examples:
 			}
 			outputPathValue := *outputPath
 			if strings.TrimSpace(outputPathValue) == "" {
-				return d.UsageError("--output-path is required")
+				return d.RequiredFlagError("--output-path", "--output-path is required")
 			}
 			trimmedAppleID := strings.TrimSpace(*appleID)
 
@@ -243,7 +243,7 @@ Examples:
 			filePathValue := *filePath
 			fileFlagProvided := shared.FlagProvided(fs, "file")
 			if *fromEnv && fileFlagProvided {
-				return d.UsageError("--file and --from-env are mutually exclusive")
+				return d.InvalidUsageError("--file and --from-env are mutually exclusive")
 			}
 
 			var sourceLabel string
@@ -253,7 +253,7 @@ Examples:
 				sourceLabel = webSessionBundleEnvName
 				value, ok := os.LookupEnv(webSessionBundleEnvName)
 				if !ok || strings.TrimSpace(value) == "" {
-					return d.UsageError(webSessionBundleEnvName + " is unset or empty when --from-env is used")
+					return d.InvalidUsageError(webSessionBundleEnvName + " is unset or empty when --from-env is used")
 				}
 				if len(value) > webcore.MaxSessionBundleSize {
 					return fmt.Errorf("web auth import failed: %s exceeds %d-byte limit", webSessionBundleEnvName, webcore.MaxSessionBundleSize)
@@ -261,7 +261,7 @@ Examples:
 				payload = []byte(value)
 			} else {
 				if strings.TrimSpace(filePathValue) == "" {
-					return d.UsageError("one of --file or --from-env is required")
+					return d.MissingUsageError("one of --file or --from-env is required")
 				}
 				sourceLabel = filePathValue
 				payload, err = readWebSessionBundleFile(d, filePathValue)

@@ -117,6 +117,8 @@ func TestScreenshotUploadRecoversLostCommitResponse(t *testing.T) {
 					resp, _ := assetsJSONResponse(http.StatusOK, "")
 					resp.Body = io.NopCloser(iotest.ErrReader(io.ErrUnexpectedEOF))
 					return resp, nil
+				case "DELETE /v1/appScreenshots/screenshot-1":
+					return assetsJSONResponse(http.StatusNoContent, "")
 				case "GET /v1/appScreenshots/screenshot-1":
 					if tc.resume && len(methods) == 1 {
 						return assetsJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"screenshot-1","attributes":{"assetDeliveryState":{"state":"AWAITING_UPLOAD"}}}}`)
@@ -152,9 +154,10 @@ func TestScreenshotUploadRecoversLostCommitResponse(t *testing.T) {
 				result, pending, err = uploadScreenshotAsset(ctx, nil, client, "set-1", root, path)
 			}
 			if tc.rejectTransfer {
-				wantMethods = []string{http.MethodPost, http.MethodPut}
-				if asc.UploadPhaseOf(err) != asc.UploadPhaseTransfer || pending.AssetID != "screenshot-1" || pending.State != "AWAITING_UPLOAD" {
-					t.Fatalf("pending=%+v err=%v, want failed transfer before commit", pending, err)
+				// The reservation was never committed, so the upload deletes it and the file stays resumable.
+				wantMethods = []string{http.MethodPost, http.MethodPut, http.MethodDelete}
+				if asc.UploadPhaseOf(err) != asc.UploadPhaseTransfer || pending.AssetID != "" {
+					t.Fatalf("pending=%+v err=%v, want failed transfer with its reservation deleted", pending, err)
 				}
 			} else if tc.commitStatus == http.StatusConflict {
 				wantMethods = []string{http.MethodPost, http.MethodPut, http.MethodPatch}

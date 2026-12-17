@@ -113,11 +113,11 @@ func selectedProjectInput(projectDir, project string) string {
 
 func parseXcodebuildSettingsLookup(d *shared.Deps, value string) (localxcode.BuildSettingsLookupPolicy, error) {
 	if strings.TrimSpace(value) == "" {
-		return "", d.UsageError("--xcodebuild-settings-lookup must be one of: auto, never")
+		return "", d.InvalidUsageError("--xcodebuild-settings-lookup must be one of: auto, never")
 	}
 	policy, err := localxcode.ParseBuildSettingsLookupPolicy(value)
 	if err != nil {
-		return "", d.UsageError(err.Error())
+		return "", d.UsageErr(err)
 	}
 	return policy, nil
 }
@@ -257,7 +257,7 @@ Examples:
 			v := strings.TrimSpace(*version)
 			b := strings.TrimSpace(*buildNumber)
 			if b != "" && *remote.next {
-				return d.UsageError("--build-number and --next-build-number are mutually exclusive")
+				return d.InvalidUsageError("--build-number and --next-build-number are mutually exclusive")
 			}
 			if !*remote.next && remote.hasRemoteOnlyValues() {
 				return d.UsageError("remote build-number flags require --next-build-number")
@@ -381,7 +381,7 @@ Examples:
 
 			parsed, err := localxcode.ParseBumpType(*bumpType)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			if *remote.next && parsed != localxcode.BumpBuild {
@@ -499,7 +499,7 @@ func validateXcodeRemoteBuildNumberOptions(d *shared.Deps, opts xcodeRemoteBuild
 		return err
 	}
 	if opts.InitialBuildNumber < 1 {
-		return d.UsageError("--initial-build-number must be >= 1")
+		return d.InvalidUsageError("--initial-build-number must be >= 1")
 	}
 	return nil
 }

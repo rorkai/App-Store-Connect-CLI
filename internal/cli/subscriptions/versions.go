@@ -150,11 +150,11 @@ Examples:
 				return err
 			}
 			if shared.FlagProvided(fs, "state") && len(csvValues(*state)) == 0 {
-				return d.UsageError("--state must not be empty")
+				return d.InvalidUsageError("--state must not be empty")
 			}
 			states, err := parseSubscriptionVersionStates(*state)
 			if err != nil {
-				return d.UsageErrorf("subscriptions versions list: %v", err)
+				return d.UsageErr(fmt.Errorf("subscriptions versions list: %w", err))
 			}
 			client, err := d.Client()
 			if err != nil {
@@ -166,7 +166,7 @@ Examples:
 					return err
 				}
 			}
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			firstPageLimit := *limit
 			if *paginate && firstPageLimit == 0 {
@@ -230,7 +230,7 @@ func newSubscriptionsVersionsViewCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc subscriptions versions view --id "VERSION_ID"
   asc subscriptions versions view --id "VERSION_ID" --include images,localizations --images-limit 10 --localizations-limit 10`,
-		IDUsage: "Subscription version ID", IDType: "subscriptionVersions", RequiredDiagnostic: true,
+		IDUsage: "Subscription version ID", IDType: "subscriptionVersions",
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "version-id", "id")
 			fields := fs.String("fields", "", "Sparse fields for subscriptionVersions")
@@ -311,7 +311,7 @@ func newSubscriptionsVersionsLinksCommand(d *shared.Deps) *ffcli.Command {
 					return err
 				}
 			}
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			firstPageLimit := *limit
 			if *paginate && firstPageLimit == 0 {
@@ -361,7 +361,7 @@ func parseSubscriptionVersionStates(value string) ([]asc.SubscriptionVersionStat
 
 func validateRelationshipLimit(d *shared.Deps, name string, limit int) error {
 	if limit != 0 && (limit < 1 || limit > 50) {
-		return d.UsageErrorf("%s must be between 1 and 50", name)
+		return d.InvalidUsageErrorf("%s must be between 1 and 50", name)
 	}
 	return nil
 }

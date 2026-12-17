@@ -154,7 +154,7 @@ func retentionReadCommand(d *shared.Deps, r retentionRead) *ffcli.Command {
 			for i, l := range r.limits {
 				if value := *limits[i]; value != 0 {
 					if value < 1 || value > 50 {
-						return d.UsageErrorf("%s: --%s must be between 1 and 50", command, l.flag)
+						return d.InvalidUsageErrorf("%s: --%s must be between 1 and 50", command, l.flag)
 					}
 					opts = append(opts, asc.WithRetentionMessagesQuery(l.param, strconv.Itoa(value)))
 				}
@@ -183,7 +183,7 @@ func retentionReadCommand(d *shared.Deps, r retentionRead) *ffcli.Command {
 			if err != nil {
 				return fmt.Errorf("%s: %w", command, err)
 			}
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			resp, err := r.fetch(client, requestCtx, id, retentionPage{next: nextURL, limit: pageLimit, opts: opts})
 			if err != nil {
@@ -270,10 +270,10 @@ func optionalRetentionText(d *shared.Deps, fs *flag.FlagSet, value *string, name
 	}
 	trimmed := strings.TrimSpace(*value)
 	if trimmed == "" {
-		return nil, d.UsageErrorf("--%s must not be empty", name)
+		return nil, d.InvalidUsageErrorf("--%s must not be empty", name)
 	}
 	if utf8.RuneCountInString(trimmed) > maxLength {
-		return nil, d.UsageErrorf("--%s must be at most %d characters", name, maxLength)
+		return nil, d.InvalidUsageErrorf("--%s must be at most %d characters", name, maxLength)
 	}
 	return &trimmed, nil
 }
@@ -575,7 +575,7 @@ func retentionMessageLocalizationsCommand(d *shared.Deps) *ffcli.Command {
 					case err != nil:
 						return nil, err
 					case text != nil && clear:
-						return nil, d.UsageErrorf("--%s cannot be used with --clear-%s", name, name)
+						return nil, d.InvalidUsageErrorf("--%s cannot be used with --clear-%s", name, name)
 					case clear:
 						return &asc.NullableString{}, nil
 					case text != nil:

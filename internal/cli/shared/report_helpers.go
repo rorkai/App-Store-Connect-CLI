@@ -74,9 +74,34 @@ func ResolveReportOutputPaths(outputPath, defaultCompressed, decompressedExt str
 func WithDownloadTimeoutHint(parent, download context.Context, err error) error {
 	if errors.Is(err, context.DeadlineExceeded) && errors.Is(download.Err(), context.DeadlineExceeded) && parent.Err() == nil {
 		const hint = "Increase ASC_UPLOAD_TIMEOUT to allow more time for the download."
-		return WithJSONRecoveryHint(&HintedError{Err: err, Hint: hint}, hint)
+		return WithRecoveryHints(err, hint, hint)
 	}
 	return err
+}
+
+// CheckReportOutputsAvailable refuses a report download before any request
+// when one of paths already exists, so a rerun does not fetch the report again
+// only to fail on the file it left behind. Empty paths are skipped.
+func (d *Deps) CheckReportOutputsAvailable(paths ...string) error {
+	for _, path := range paths {
+		if path == "" {
+			continue
+		}
+		absolute, err := d.Abs(path)
+		if err != nil {
+			return fmt.Errorf("resolve output path: %w", err)
+		}
+		if _, err := os.Lstat(absolute); err != nil {
+			continue
+		}
+		const hint = "The report was not downloaded again. Pass a new file path to --output, or move the existing file away and rerun."
+		err = &HintedError{
+			Err:  NewValidationError(fmt.Errorf("output file already exists: %q", path)),
+			Hint: hint,
+		}
+		return WithDiagnostic(WithJSONRecoveryHint(err, hint), DiagnosticResourceConflict, "--output")
+	}
+	return nil
 }
 
 func (d *Deps) DownloadReportToFile(ctx context.Context, path string, fetch func(context.Context, *asc.Client) (*asc.ReportDownload, error)) (int64, error) {
@@ -98,7 +123,7 @@ func (d *Deps) DownloadReportToFile(ctx context.Context, path string, fetch func
 
 	size, err := d.WriteStreamToFile(path, download.Body)
 	if err != nil {
-		return 0, WithDownloadTimeoutHint(ctx, requestCtx, fmt.Errorf("failed to write report: %w", err))
+		return 0, WithDownloadTimeoutHint(ctx, requestCtx, MarkDownloadDeadline(fmt.Errorf("failed to write report: %w", err)))
 	}
 	return size, nil
 }

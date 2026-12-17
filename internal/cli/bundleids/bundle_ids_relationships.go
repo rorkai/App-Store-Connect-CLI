@@ -39,9 +39,8 @@ func newBundleIDsAppGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc bundle-ids app view --id "BUNDLE_ID"`,
-		IDUsage:            "Bundle ID",
-		IDType:             "bundleIds",
-		RequiredDiagnostic: true,
+		IDUsage: "Bundle ID",
+		IDType:  "bundleIds",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetBundleIDApp(ctx, id)
 		},
@@ -77,7 +76,6 @@ Examples:
 		ParentFlag:           "id",
 		ParentUsage:          "Bundle ID",
 		ParentType:           "bundleIds",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		Deps:                 d,
@@ -88,7 +86,7 @@ Examples:
 					return nil
 				}
 				if _, err := extractBundleIDFromNextURL(next.String()); err != nil {
-					return d.UsageErrorf("bundle-ids profiles list: %v", err)
+					return d.UsageErr(fmt.Errorf("bundle-ids profiles list: %w", err))
 				}
 				return nil
 			}

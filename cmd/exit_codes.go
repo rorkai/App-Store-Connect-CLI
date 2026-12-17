@@ -106,6 +106,11 @@ func ExitCodeFromError(err error) int {
 			return HTTPStatusToExitCode(status)
 		}
 	}
+	// A local lookup typed resource_not_found exits like Apple's 404. Apple's
+	// own status, mapped above, wins over a diagnostic added later.
+	if diagnostic, ok := shared.DiagnosticFromError(err); ok && diagnostic.Code == shared.DiagnosticResourceNotFound {
+		return ExitNotFound
+	}
 
 	// Generic error
 	return ExitError

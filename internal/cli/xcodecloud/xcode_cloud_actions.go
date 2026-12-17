@@ -63,7 +63,6 @@ func xcodeCloudActionsListCommand(d *shared.Deps, name, shortUsage, shortHelp, l
 		ParentFlag:           "run-id",
 		ParentUsage:          "Build run ID to get actions for (required)",
 		ParentType:           "ciBuildRuns",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		ErrorPrefix:          "xcode-cloud actions",
 		FetchErrorPrefix:     "xcode-cloud actions",

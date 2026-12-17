@@ -14,6 +14,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/artifacts"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -113,7 +114,7 @@ Examples:
 				return err
 			}
 			if *strict && !result.Complete {
-				return shared.WithDiagnostic(shared.NewValidationReportedError(fmt.Errorf("screenshots coverage: primary localization is missing required screenshot sets: %s", strings.Join(result.Missing, ", "))), shared.DiagnosticStateNotReady, "")
+				return shared.WithDiagnostic(shared.NewValidationReportedError(fmt.Errorf("screenshots coverage: primary localization is missing %w screenshot sets: %s", inputerror.ErrRequired, strings.Join(result.Missing, ", "))), shared.DiagnosticStateNotReady, "")
 			}
 			return nil
 		},
@@ -141,20 +142,20 @@ func executeScreenshotCoverageCommand(ctx context.Context, d *shared.Deps, opts 
 	}
 	versionValue, versionID, err := normalizeScreenshotVersionSelector(strings.TrimSpace(opts.Version), "")
 	if err != nil {
-		return nil, d.UsageError(err.Error())
+		return nil, d.UsageErr(err)
 	}
 	platform := ""
 	if strings.TrimSpace(opts.Platform) != "" || versionValue != "" {
 		platform, err = resolveAppScopedScreenshotPlatform(versionValue, opts.Platform)
 		if err != nil {
-			return nil, d.UsageError(err.Error())
+			return nil, d.UsageErr(err)
 		}
 	}
 	var selectedLocales []string
 	for _, value := range shared.SplitUniqueCSV(opts.Locales) {
 		locale, err := shared.CanonicalizeAppStoreLocalizationLocale(value)
 		if err != nil {
-			return nil, d.UsageError(err.Error())
+			return nil, d.UsageErr(err)
 		}
 		selectedLocales = append(selectedLocales, locale)
 	}
@@ -174,14 +175,14 @@ func executeScreenshotCoverageCommand(ctx context.Context, d *shared.Deps, opts 
 	}
 
 	ctx = asc.WithNoRedirectReads(ctx)
-	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+	requestCtx, cancel := d.Timeout(ctx)
 	var resolvedAppID, resolvedVersion string
 	if appless {
 		resolvedAppID, resolvedVersion, platform, err = screenshotVersionByID(requestCtx, client, versionID, platform)
 	} else {
 		resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
 		if err == nil {
-			versionID, resolvedVersion, platform, err = resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionID, platform)
+			versionID, resolvedVersion, platform, err = resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionID, platform, shared.VersionAndPlatformRetryCommand)
 		}
 	}
 	var app *asc.AppResponse

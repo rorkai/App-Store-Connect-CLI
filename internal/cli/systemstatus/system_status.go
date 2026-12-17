@@ -84,10 +84,10 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if *pollInterval <= 0 {
-				return d.UsageError("--poll-interval must be greater than 0")
+				return d.InvalidUsageError("--poll-interval must be greater than 0")
 			}
 			if *maxPolls < 0 {
-				return d.UsageError("--max-polls must be greater than or equal to 0")
+				return d.InvalidUsageError("--max-polls must be greater than or equal to 0")
 			}
 			if *maxPolls > 0 && !*watch {
 				return d.UsageError("--max-polls requires --watch")
@@ -98,22 +98,22 @@ Examples:
 			}
 			normalizedOutput, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if *watch && *output.Pretty && normalizedOutput == "json" {
-				return d.UsageError("--pretty is not supported with --watch JSON output")
+				return d.InvalidUsageError("--pretty is not supported with --watch JSON output")
 			}
 
 			serviceFilterSet := shared.FlagProvided(fs, "service")
 			if serviceFilterSet {
 				for _, service := range strings.Split(services.String(), ",") {
 					if strings.TrimSpace(service) == "" {
-						return d.UsageError("--service must not contain empty service names")
+						return d.InvalidUsageError("--service must not contain empty service names")
 					}
 				}
 			}
 			filters := shared.SplitCSV(services.String())
-			client := &http.Client{Transport: d.HTTPTransport()}
+			client := &http.Client{Transport: d.HTTPTransport(), Timeout: asc.ResolveTimeout()}
 
 			if *watch {
 				return watchDeveloperSystemStatus(ctx, d, client, endpoint, filters, *issuesOnly, *output.Output, *output.Pretty, *pollInterval, *maxPolls)
@@ -289,7 +289,7 @@ func selectDeveloperSystemStatus(d *shared.Deps, report *asc.DeveloperSystemStat
 			}
 		}
 		if !filterMatched {
-			return nil, d.UsageErrorf("no services matched --service %q", filter)
+			return nil, d.InvalidUsageErrorf("no services matched --service %q", filter)
 		}
 	}
 
@@ -300,7 +300,7 @@ func selectDeveloperSystemStatus(d *shared.Deps, report *asc.DeveloperSystemStat
 		}
 	}
 	if len(matched) == 0 && len(filters) > 0 {
-		return nil, d.UsageErrorf("no services matched --service %q", strings.Join(filters, ","))
+		return nil, d.InvalidUsageErrorf("no services matched --service %q", strings.Join(filters, ","))
 	}
 
 	selected := matched

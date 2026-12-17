@@ -79,30 +79,30 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppSelector := d.ResolveAppID(*appID)
 			if resolvedAppSelector == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 			if strings.TrimSpace(*version) == "" {
-				return d.UsageError("--version is required")
+				return d.RequiredFlagError("--version", "--version is required")
 			}
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			normalizedCountry := strings.ToUpper(strings.TrimSpace(*country))
 			if len(normalizedCountry) != 2 || normalizedCountry[0] < 'A' || normalizedCountry[0] > 'Z' || normalizedCountry[1] < 'A' || normalizedCountry[1] > 'Z' {
-				return d.UsageError("--country must be an ISO alpha-2 code")
+				return d.InvalidUsageError("--country must be an ISO alpha-2 code")
 			}
 			normalizedGenre := strings.ToUpper(strings.TrimSpace(*genre))
 			if normalizedGenre == "" || !searchPlanGenrePattern.MatchString(normalizedGenre) {
-				return d.UsageError("--genre must be an Apple Ads genre identifier such as PRODUCTIVITY_UTILITIES")
+				return d.InvalidUsageError("--genre must be an Apple Ads genre identifier such as PRODUCTIVITY_UTILITIES")
 			}
 			normalizedLocale, err := shared.NormalizeAppStoreLocalizationLocale(*locale)
 			if err != nil {
-				return d.UsageError("--locale " + err.Error())
+				return d.UsageErr(fmt.Errorf("--locale %w", err))
 			}
 			window, err := resolveSearchPlanWindow(*windowValue, d.Now())
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			metadata, err := resolveSearchMetadataForPlan(ctx, d, resolvedAppSelector, strings.TrimSpace(*version), normalizedPlatform, strings.TrimSpace(*appInfoID), normalizedLocale)

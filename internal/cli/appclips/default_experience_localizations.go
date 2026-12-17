@@ -48,7 +48,6 @@ Examples:
 		ParentFlag:           "experience-id",
 		ParentUsage:          "Default experience ID",
 		ParentType:           "appClipDefaultExperiences",
-		RequiredDiagnostic:   true,
 		NoSpinner:            true,
 		PaginateIgnoresLimit: true,
 		NextConflicts:        []string{"locale"},
@@ -82,11 +81,10 @@ func newAppClipDefaultExperienceLocalizationsGetCommand(d *shared.Deps) *ffcli.C
 
 Examples:
   asc app-clips default-experiences localizations view --localization-id "LOC_ID"`,
-		IDFlag:             "localization-id",
-		IDUsage:            "Localization ID",
-		IDType:             "appClipDefaultExperienceLocalizations",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "localization-id",
+		IDUsage: "Localization ID",
+		IDType:  "appClipDefaultExperienceLocalizations",
+		Deps:    d,
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppClipDefaultExperienceLocalization(ctx, id)
 		},
@@ -152,11 +150,10 @@ func newAppClipDefaultExperienceLocalizationsDeleteCommand(d *shared.Deps) *ffcl
 
 Examples:
   asc app-clips default-experiences localizations delete --localization-id "LOC_ID" --confirm`,
-		IDFlag:             "localization-id",
-		IDUsage:            "Localization ID",
-		IDType:             "appClipDefaultExperienceLocalizations",
-		RequiredDiagnostic: true,
-		Deps:               d,
+		IDFlag:  "localization-id",
+		IDUsage: "Localization ID",
+		IDType:  "appClipDefaultExperienceLocalizations",
+		Deps:    d,
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppClipDefaultExperienceLocalization(ctx, id)
 		},
@@ -176,10 +173,9 @@ func newAppClipDefaultExperienceLocalizationHeaderImageRelationshipCommand(d *sh
 
 Examples:
   asc app-clips default-experiences localizations header-image-relationship --localization-id "LOC_ID"`,
-		IDFlag:             "localization-id",
-		IDUsage:            "Localization ID",
-		IDType:             "appClipDefaultExperienceLocalizations",
-		RequiredDiagnostic: true,
+		IDFlag:  "localization-id",
+		IDUsage: "Localization ID",
+		IDType:  "appClipDefaultExperienceLocalizations",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppClipDefaultExperienceLocalizationHeaderImageRelationship(ctx, id)
 		},

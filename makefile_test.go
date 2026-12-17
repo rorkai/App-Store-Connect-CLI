@@ -87,9 +87,7 @@ if [ "$GOOS" = "darwin" ]; then
 fi
 exit 0
 `
-	if err := os.WriteFile(fakeGo, []byte(script), 0o755); err != nil {
-		t.Fatalf("write fake go: %v", err)
-	}
+	writeExecutableStub(t, fakeGo, script)
 
 	cmd := exec.Command(
 		"make",
@@ -254,9 +252,7 @@ if [ "$1" = "test" ]; then
 fi
 exit 0
 `
-			if err := os.WriteFile(fakeGo, []byte(script), 0o755); err != nil {
-				t.Fatalf("write fake go: %v", err)
-			}
+			writeExecutableStub(t, fakeGo, script)
 
 			cmd := exec.Command("make", "-f", filepath.Join(repoRoot, "Makefile"), "-C", workspaceDir, target, "GO="+fakeGo)
 			cmd.Env = append(
@@ -358,9 +354,7 @@ if [ "$1" = "test" ]; then
 fi
 exit 0
 `
-	if err := os.WriteFile(fakeGo, []byte(script), 0o755); err != nil {
-		t.Fatalf("write fake go: %v", err)
-	}
+	writeExecutableStub(t, fakeGo, script)
 
 	cmd := exec.Command("make", "-f", filepath.Join(repoRoot, "Makefile"), "-C", workspaceDir, "test-short", "GO="+fakeGo)
 	cmd.Env = append(os.Environ(), "TMPDIR="+tempDir)
@@ -401,9 +395,7 @@ if [ "$1" = "test" ]; then
 fi
 exit 0
 `
-	if err := os.WriteFile(fakeGo, []byte(script), 0o755); err != nil {
-		t.Fatalf("write fake go: %v", err)
-	}
+	writeExecutableStub(t, fakeGo, script)
 
 	cmd := exec.Command("make", "-f", filepath.Join(repoRoot, "Makefile"), "-C", workspaceDir, "test-short", "GO="+fakeGo)
 	cmd.Env = append(os.Environ(), "TMPDIR="+tempDir)
@@ -443,9 +435,7 @@ if [ "$1" = "build" ]; then
   [ "$CGO_LDFLAGS" = "-O0 -g -mmacosx-version-min=13.0" ] || exit 44
 fi
 `
-				if err := os.WriteFile(fakeGo, []byte(script), 0o755); err != nil {
-					t.Fatal(err)
-				}
+				writeExecutableStub(t, fakeGo, script)
 				cmd := exec.Command("make", "-f", filepath.Join(repoRoot, "Makefile"), "-C", workspace, target, "GO="+fakeGo)
 				settings := []string{"MACOSX_DEPLOYMENT_TARGET=27.0", "CGO_CFLAGS=-O0 -g -mmacosx-version-min=27.0", "CGO_LDFLAGS=-O0 -g -mmacosx-version-min=27.0"}
 				if source == "make-argument" {

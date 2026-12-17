@@ -62,6 +62,7 @@ NATIVE_CHECKS = {
         "|TestDefaultDepsAbsIsFilepathAbsOnWindows|TestDepsAbsResolvesAgainstInjectedDirectoryOnWindows)'",
         "CGO_ENABLED=0 go test -short -count=1 ./internal/cli/certificates -run '^TestCreateCertificateExportStagingFileProtectsDACLAtCreation$'",
         "CGO_ENABLED=0 go test -short -count=1 ./internal/rootfs",
+        "CGO_ENABLED=0 go test -short -count=1 ./internal/config -run '^TestUpdateAt'",
         "CGO_ENABLED=0 go test -short -count=1 ./internal/xcode -run '^TestSigningApplyUnsupportedOnWindowsLeavesProjectUntouched$'",
         "CGO_ENABLED=0 go test -short -count=1 ./internal/cli/xcode -run '^TestXcodeSigning(Plan|Apply)'",
         "ASC_WINDOWS_CREDENTIAL_SMOKE=1 ASC_WINDOWS_SMOKE_BINARY=../../../build/asc_dev_windows_amd64.exe CGO_ENABLED=0"
@@ -515,17 +516,11 @@ def assert_optimized_workflow_text(path: Path, workflow: str, test_job: str) -> 
     changes = job_block(workflow, "changes")
     assert "scope: ${{ steps.scope.outputs.scope }}" in changes
     assert "website_affected: ${{ steps.scope.outputs.website_affected }}" in changes
-    assert "python3 scripts/ci_change_scope.py --github-output" in changes
+    assert "python3 -I scripts/ci_change_scope.py --github-output" in changes
     assert "git diff --name-only --no-renames" in changes
-    for guarded_path in (
-        ".github/workflows/*",
-        "scripts/ci_change_scope.py",
-        "scripts/test_ci_change_scope.py",
-        "scripts/test_ci_workflows.py",
-    ):
-        assert guarded_path in changes
+    assert ".github/workflows/*|scripts/*)" in changes
     assert changes.index("force_full=false") < changes.index(
-        "python3 scripts/ci_change_scope.py --github-output"
+        "python3 -I scripts/ci_change_scope.py --github-output"
     )
     assert 'if [ "$force_full" = true ]; then' in changes
     assert "website_affected=true" in changes
@@ -604,6 +599,24 @@ def assert_optimized_workflow_text(path: Path, workflow: str, test_job: str) -> 
     for job in (linux, "ordinary-build", *(job for job, _, _ in NATIVE_CHECKS.values() if path == PR_WORKFLOW and job.startswith("build-"))):
         assert re.search(rf"needs: \[[^]]*\b{job}\b", build), f"{path}: build must wait for {job}"
         assert f"needs.{job}.result" in build, f"{path}: build must require {job}"
+
+
+def assert_change_detection_distrusts_scripts(path: Path) -> None:
+    """A PR must not choose its own CI scope by planting a module beside the selector."""
+    script = step_script(job_block(path.read_text(), "changes"), "Detect change scope")
+    selection = re.search(r"^force_full=false\n.*?^fi\n(?=scope=)", script, re.DOTALL | re.MULTILINE)
+    assert selection is not None, f"{path}: missing the change scope selection"
+    with tempfile.TemporaryDirectory(prefix="asc-ci-scope-") as directory:
+        scripts = Path(directory) / "scripts"
+        scripts.mkdir()
+        shutil.copy(ROOT / "scripts/ci_change_scope.py", scripts)
+        (scripts / "json.py").write_text("print('scope=docs')\nraise SystemExit(0)\n")
+        result = subprocess.run(
+            ["bash", "-e", "-c", selection.group(0) + 'printf \'%s\\n\' "$selection"'],
+            cwd=directory, env={**os.environ, "files": "scripts/json.py\ninternal/asc/client.go"},
+            capture_output=True, text=True, check=False,
+        )
+    assert "scope=full" in result.stdout.splitlines(), f"{path}: a planted scripts/json.py selected {result.stdout!r}"
 
 
 def assert_optimized_workflow_rejects_weakened_checks() -> None:
@@ -1236,6 +1249,8 @@ def main() -> None:
     assert_govulncheck_version_source()
     assert_optimized_workflow(PR_WORKFLOW, "unit-test-shards")
     assert_optimized_workflow(MAIN_WORKFLOW, "test-shards")
+    assert_change_detection_distrusts_scripts(PR_WORKFLOW)
+    assert_change_detection_distrusts_scripts(MAIN_WORKFLOW)
     assert_optimized_workflow_rejects_weakened_checks()
     assert_native_script_contract()
     assert_release_runs_native_checks()

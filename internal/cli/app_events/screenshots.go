@@ -72,7 +72,7 @@ Examples:
 				return fmt.Errorf("app-events screenshots links: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			resolvedLocalizationID := strings.TrimSpace(*localizationID)
@@ -151,7 +151,7 @@ Examples:
 				return fmt.Errorf("app-events screenshots list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			resolvedLocalizationID := strings.TrimSpace(*localizationID)
@@ -206,10 +206,9 @@ func newAppEventScreenshotsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-events screenshots view --screenshot-id "SHOT_ID"`,
-		IDFlag:             "screenshot-id",
-		IDUsage:            "App event screenshot ID",
-		IDType:             "appEventScreenshots",
-		RequiredDiagnostic: true,
+		IDFlag:  "screenshot-id",
+		IDUsage: "App event screenshot ID",
+		IDType:  "appEventScreenshots",
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "id", "screenshot-id")
 			return nil
@@ -255,7 +254,7 @@ Examples:
 			normalizedAssetType, err := normalizeAppEventAssetType(*assetType)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			file, info, err := openAssetFile(pathValue)
@@ -319,10 +318,9 @@ func newAppEventScreenshotsDeleteCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-events screenshots delete --screenshot-id "SHOT_ID" --confirm`,
-		IDFlag:             "screenshot-id",
-		IDUsage:            "App event screenshot ID",
-		IDType:             "appEventScreenshots",
-		RequiredDiagnostic: true,
+		IDFlag:  "screenshot-id",
+		IDUsage: "App event screenshot ID",
+		IDType:  "appEventScreenshots",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
 			return client.DeleteAppEventScreenshot(ctx, id)
 		},

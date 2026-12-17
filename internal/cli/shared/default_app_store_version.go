@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // Default App Store version resolution picks the version a caller most likely
@@ -120,11 +121,11 @@ var ErrNoDefaultAppStoreVersion = fmt.Errorf("no default App Store version: %w",
 // resolved version and its platform on stderr through Note.
 func ResolveDefaultAppStoreVersion(ctx context.Context, client *asc.Client, appID, platform string) (DefaultAppStoreVersion, error) {
 	if client == nil {
-		return DefaultAppStoreVersion{}, fmt.Errorf("client is required")
+		return DefaultAppStoreVersion{}, fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	trimmedAppID := strings.TrimSpace(appID)
 	if trimmedAppID == "" {
-		return DefaultAppStoreVersion{}, fmt.Errorf("app id is required")
+		return DefaultAppStoreVersion{}, fmt.Errorf("app id is %w", inputerror.ErrRequired)
 	}
 	trimmedPlatform := strings.ToUpper(strings.TrimSpace(platform))
 
@@ -231,7 +232,7 @@ func resolveAndAnnounceDefaultAppStoreVersionTo(ctx context.Context, stderr io.W
 			return DefaultAppStoreVersion{}, NewErrorWithCause(reported, err)
 		}
 		if errors.Is(err, ErrNoDefaultAppStoreVersion) {
-			err = WithJSONRecoveryHint(err, "The app has no editable or live App Store version. List its versions with `asc versions list --app APP_ID` and pass one with "+overrideFlag+", or create one with `asc versions create --app APP_ID --version VERSION --platform PLATFORM`.")
+			err = WithJSONRecoveryHint(err, "The app has no editable or live App Store version. List its versions with `asc versions list --app APP_ID` and pass one with "+JSONHint(overrideFlag)+", or create one with `asc versions create --app APP_ID --version VERSION --platform PLATFORM`.")
 		}
 		if errors.Is(err, asc.ErrNotFound) {
 			return DefaultAppStoreVersion{}, WithDiagnostic(err, DiagnosticResourceNotFound, overrideFlag)

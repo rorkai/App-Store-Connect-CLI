@@ -1,10 +1,11 @@
 package asc
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // reservedPathSegmentCharacters are the delimiters that let a caller-supplied
@@ -22,7 +23,7 @@ const reservedPathSegmentCharacters = `/?#%\`
 func ValidateResourcePathSegment(id string) (string, error) {
 	segment := strings.TrimSpace(id)
 	if segment == "" {
-		return "", errors.New("resource identifier is required")
+		return "", fmt.Errorf("resource identifier is %w", inputerror.ErrRequired)
 	}
 	for _, r := range segment {
 		if r < 0x20 || r == 0x7f {

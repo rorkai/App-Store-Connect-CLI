@@ -102,8 +102,8 @@ func withVersionLocalizationConflictFacts(ctx context.Context, d *shared.Deps, c
 		}) {
 			return patchErr
 		}
-		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: patchErr, Hint: fmt.Sprintf("Version %s (%s) is %s, but the app has no released version on %s yet, and App Store Connect takes whatsNew only for an update to a released app. Retry without --whats-new.",
-			current.versionString, current.platform, current.state, current.platform)}, "App Store Connect accepts what’s new text only for an update to a released app. Retry the first release without --whats-new.")
+		return shared.WithRecoveryHints(patchErr, fmt.Sprintf("Version %s (%s) is %s, but the app has no released version on %s yet, and App Store Connect takes whatsNew only for an update to a released app. Retry without --whats-new.",
+			current.versionString, current.platform, current.state, current.platform), "App Store Connect accepts what’s new text only for an update to a released app. Retry the first release without --whats-new.")
 	}
 
 	line := fmt.Sprintf("Version %s (%s, id %s) is %s. App Store Connect edits description, keywords, whatsNew, supportUrl and marketingUrl only while a version is %s; promotionalText can change in any state.",
@@ -111,7 +111,7 @@ func withVersionLocalizationConflictFacts(ctx context.Context, d *shared.Deps, c
 	editable := slices.IndexFunc(rows, func(row localizationVersionRow) bool {
 		return slices.Contains(localizationEditableVersionStates, row.state)
 	})
-	hint := "The version is not editable. Inspect the app's current versions with asc versions list --app APP_ID --platform PLATFORM."
+	var hint shared.JSONHint = "The version is not editable. Inspect the app's current versions with asc versions list --app APP_ID --platform PLATFORM."
 	if editable >= 0 {
 		row := rows[editable]
 		localeFlag := "--locale LOCALE"
@@ -123,7 +123,7 @@ func withVersionLocalizationConflictFacts(ctx context.Context, d *shared.Deps, c
 	} else {
 		line += fmt.Sprintf("\nNo %s version is editable: create the next one with `asc versions create --app %q --version NEXT_VERSION --platform %s`, then retry on it.", current.platform, appID, current.platform)
 	}
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: patchErr, Hint: line}, hint)
+	return shared.WithRecoveryHints(patchErr, line, hint)
 }
 
 // withAppInfoLocalizationConflictFacts adds what App Store Connect's 409 on
@@ -171,7 +171,7 @@ func withAppInfoLocalizationConflictFacts(ctx context.Context, d *shared.Deps, c
 	editable := slices.IndexFunc(candidates, func(candidate asc.AppInfoCandidate) bool {
 		return slices.Contains(localizationEditableAppInfoStates, candidate.State)
 	})
-	var hint string
+	var hint shared.JSONHint
 	if editable >= 0 {
 		candidate := candidates[editable]
 		localeFlag := "--locale LOCALE"
@@ -184,7 +184,7 @@ func withAppInfoLocalizationConflictFacts(ctx context.Context, d *shared.Deps, c
 		line += fmt.Sprintf("\nNo app info for app %s is editable: inspect candidates with `asc apps info list --app %q` or create a new editable version with `asc versions create --app %q --version NEXT_VERSION --platform PLATFORM` before retrying.", ownerAppID, ownerAppID, ownerAppID)
 		hint = "The app info is not editable. Inspect candidates with asc apps info list --app APP_ID or create an editable version first."
 	}
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: patchErr, Hint: line}, hint)
+	return shared.WithRecoveryHints(patchErr, line, hint)
 }
 
 // localizationVersionState prefers appVersionState, which replaces the

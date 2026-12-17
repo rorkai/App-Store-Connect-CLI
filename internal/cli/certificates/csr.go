@@ -19,6 +19,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 type csrGenerateSubject struct {
@@ -139,11 +140,11 @@ Examples:
 func generateCSRFiles(d *shared.Deps, opts csrGenerateOptions) (*csrGenerateResult, []byte, error) {
 	keyOutValue := strings.TrimSpace(opts.KeyOut)
 	if keyOutValue == "" {
-		return nil, nil, fmt.Errorf("--key-out is required")
+		return nil, nil, &shared.MissingFlagError{Flag: "--key-out"}
 	}
 	csrOutValue := strings.TrimSpace(opts.CSROut)
 	if csrOutValue == "" {
-		return nil, nil, fmt.Errorf("--csr-out is required")
+		return nil, nil, &shared.MissingFlagError{Flag: "--csr-out"}
 	}
 	if err := validateCSRPairOutputPaths(d, keyOutValue, csrOutValue); err != nil {
 		return nil, nil, err
@@ -154,10 +155,10 @@ func generateCSRFiles(d *shared.Deps, opts csrGenerateOptions) (*csrGenerateResu
 		normalizedKeyType = "rsa"
 	}
 	if normalizedKeyType != "rsa" {
-		return nil, nil, d.UsageError("--key-type must be one of: rsa")
+		return nil, nil, d.InvalidUsageError("--key-type must be one of: rsa")
 	}
 	if opts.KeySize < 2048 {
-		return nil, nil, d.UsageError("--key-size must be at least 2048")
+		return nil, nil, d.InvalidUsageError("--key-size must be at least 2048")
 	}
 
 	subject := csrGenerateSubject{
@@ -286,10 +287,10 @@ func validateCSRPairOutputPaths(d *shared.Deps, keyOut string, csrOut string) er
 		return fmt.Errorf("resolve --csr-out: %w", err)
 	}
 	if keyPath == csrPath {
-		return d.UsageError("--key-out and --csr-out must be different paths")
+		return d.InvalidUsageError("--key-out and --csr-out must be different paths")
 	}
 	if csrLexicalPathContains(keyPath, csrPath) || csrLexicalPathContains(csrPath, keyPath) {
-		return d.UsageError("--key-out and --csr-out must not be nested paths")
+		return d.InvalidUsageError("--key-out and --csr-out must not be nested paths")
 	}
 	return nil
 }
@@ -364,7 +365,7 @@ func validateCSRFileOutputPath(path string) (string, error) {
 func validateCSRFileOutputPathWithSeparator(path string, isPathSeparator func(uint8) bool) (string, error) {
 	trimmed := strings.TrimSpace(path)
 	if trimmed == "" {
-		return "", fmt.Errorf("output path is required")
+		return "", fmt.Errorf("output path is %w", inputerror.ErrRequired)
 	}
 	if isPathSeparator(trimmed[len(trimmed)-1]) {
 		return "", fmt.Errorf("output path must be a file")

@@ -2,6 +2,7 @@ package bundleids
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -74,7 +75,7 @@ func capabilityReconcileCommand(d *shared.Deps, name string, apply bool) *ffcli.
 		UsageFunc:  d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			bundleValue := strings.TrimSpace(*bundleID)
 			if bundleValue == "" {
@@ -133,7 +134,7 @@ func readDesiredEntitlements(d *shared.Deps, path string, ignoreUnknown bool) ([
 	}
 	var raw map[string]any
 	if _, err := plist.Unmarshal(data, &raw); err != nil {
-		return nil, d.UsageErrorf("entitlements file is not a plist: %v", err)
+		return nil, d.UsageErr(fmt.Errorf("entitlements file is not a plist: %w", err))
 	}
 	catalog := map[string]entitlementCapability{}
 	for _, item := range entitlementCapabilityCatalog() {
@@ -151,7 +152,7 @@ func readDesiredEntitlements(d *shared.Deps, path string, ignoreUnknown bool) ([
 		if !ok {
 			if !ignoreUnknown && !needsNoCapability(key) {
 				return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(
-					d.UsageErrorf("unknown entitlement key %q; pass --ignore-unknown to skip it", key),
+					d.InvalidUsageErrorf("unknown entitlement key %q; pass --ignore-unknown to skip it", key),
 					"The entitlements file has a key this capability mapping does not know. Pass --ignore-unknown to skip unknown keys, or remove them from the file.",
 				), shared.DiagnosticInvalidInput, "--entitlements")
 			}
@@ -168,13 +169,13 @@ func readDesiredEntitlements(d *shared.Deps, path string, ignoreUnknown bool) ([
 		if key == "com.apple.developer.default-data-protection" {
 			value, ok := raw[key].(string)
 			if !ok {
-				return nil, d.UsageError("data protection entitlement must be a string")
+				return nil, d.InvalidUsageError("data protection entitlement must be a string")
 			}
 			if value == "NSFileProtectionNone" {
 				continue
 			}
 			if _, ok := dataProtectionOptions[value]; !ok {
-				return nil, d.UsageErrorf("unsupported data protection entitlement value %q", value)
+				return nil, d.InvalidUsageErrorf("unsupported data protection entitlement value %q", value)
 			}
 		}
 		links := unverifiedEntitlementIdentifiers(key, raw[key])
@@ -201,19 +202,19 @@ func entitlementValueRequested(d *shared.Deps, key string, value any, kind entit
 	case entitlementValueBoolean:
 		enabled, ok := value.(bool)
 		if !ok {
-			return false, d.UsageErrorf("entitlement %q must be a boolean", key)
+			return false, d.InvalidUsageErrorf("entitlement %q must be a boolean", key)
 		}
 		return enabled, nil
 	case entitlementValueString:
 		text, ok := value.(string)
 		if !ok || strings.TrimSpace(text) == "" {
-			return false, d.UsageErrorf("entitlement %q must be a non-empty string", key)
+			return false, d.InvalidUsageErrorf("entitlement %q must be a non-empty string", key)
 		}
 		return true, nil
 	case entitlementValueStringArray:
 		values, ok := entitlementStringArray(value)
 		if !ok {
-			return false, d.UsageErrorf("entitlement %q must be an array of strings", key)
+			return false, d.InvalidUsageErrorf("entitlement %q must be an array of strings", key)
 		}
 		return len(values) > 0, nil
 	default:
@@ -309,7 +310,12 @@ func resolveCapabilityBundleID(ctx context.Context, client *asc.Client, value st
 	if !asc.IsNotFound(err) {
 		return "", err
 	}
-	resp, err := shared.FindBundleID(ctx, client, value)
+	resp, err := shared.FindUniqueBundleID(ctx, client, value, "--bundle")
+	if errors.Is(err, shared.ErrBundleIDNotFound) {
+		hint := fmt.Sprintf("No bundle ID has the resource ID or identifier %q. List them with asc bundle-ids list --paginate, then rerun with --bundle set to a data[].id or attributes.identifier.", value)
+		const recovery = "No bundle ID has this resource ID or identifier. List them with asc bundle-ids list --paginate and pass a data[].id or attributes.identifier as --bundle."
+		return "", shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewErrorWithCause(err, asc.ErrNotFound), hint, recovery), shared.DiagnosticResourceNotFound, "--bundle")
+	}
 	if err != nil {
 		return "", err
 	}

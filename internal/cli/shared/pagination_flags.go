@@ -34,11 +34,11 @@ func (d *Deps) ValidatePaginationFlags(ctx context.Context, fs *flag.FlagSet, co
 func validatePaginationFlags(ctx context.Context, stderr io.Writer, fs *flag.FlagSet, command string, limitMax int, nextConflicts ...string) error {
 	command = RewriteUsageMessage(ctx, command)
 	if limit, _ := flagValue(fs, "limit").(int); limit != 0 && (limit < 1 || limit > limitMax) {
-		return WithDiagnostic(usageErrorfTo(stderr, "%s: --limit must be between 1 and %d", command, limitMax), DiagnosticInvalidInput, "--limit")
+		return WithDiagnostic(invalidUsageErrorfTo(stderr, "%s: --limit must be between 1 and %d", command, limitMax), DiagnosticInvalidInput, "--limit")
 	}
 	next, _ := flagValue(fs, "next").(string)
 	if err := validateNextURL(next); err != nil {
-		return WithDiagnostic(usageErrorfTo(stderr, "%s: %v", command, err), DiagnosticInvalidInput, "--next")
+		return WithDiagnostic(invalidUsageErrorfTo(stderr, "%s: %v", command, err), DiagnosticInvalidInput, "--next")
 	}
 	return rejectNextFlagConflicts(stderr, fs, next, command, append([]string{"limit"}, nextConflicts...)...)
 }

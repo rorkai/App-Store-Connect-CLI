@@ -141,26 +141,26 @@ Examples:
 				}
 			}
 			if _, err := core.ValidateEndpoint(*endpoint); err != nil {
-				return d.UsageErrorf("--endpoint: %v", err)
+				return d.UsageErr(fmt.Errorf("--endpoint: %w", err))
 			}
 			if strings.TrimSpace(*downloadEndpoint) != "" {
 				if _, err := core.ValidateEndpoint(*downloadEndpoint); err != nil {
-					return d.UsageErrorf("--download-endpoint: %v", err)
+					return d.UsageErr(fmt.Errorf("--download-endpoint: %w", err))
 				}
 			}
 			if *addressingStyle != "path" && *addressingStyle != "virtual" {
-				return d.UsageErrorf("--addressing-style must be path or virtual")
+				return d.InvalidUsageErrorf("--addressing-style must be path or virtual")
 			}
 			accessMode := core.Access(strings.ToLower(strings.TrimSpace(*access)))
 			if accessMode != core.AccessPrivate && accessMode != core.AccessPublic {
-				return d.UsageErrorf("--access must be private or public")
+				return d.InvalidUsageErrorf("--access must be private or public")
 			}
 			if accessMode == core.AccessPublic {
 				if strings.TrimSpace(*publicBaseURL) == "" {
-					return d.UsageErrorf("--public-base-url is required with --access public")
+					return d.MissingUsageErrorf("--public-base-url is required with --access public")
 				}
 				if _, err := core.ValidatePublicBaseURL(*publicBaseURL); err != nil {
-					return d.UsageErrorf("--public-base-url: %v", err)
+					return d.UsageErr(fmt.Errorf("--public-base-url: %w", err))
 				}
 				if shared.FlagProvided(fs, "url-ttl") || shared.FlagProvided(fs, "download-grace") || shared.FlagProvided(fs, "download-endpoint") {
 					return d.UsageErrorf("--url-ttl, --download-grace, and --download-endpoint are only valid with --access private")
@@ -169,41 +169,41 @@ Examples:
 				return d.UsageErrorf("--public-base-url is only valid with --access public")
 			}
 			if *urlTTL <= 0 {
-				return d.UsageErrorf("--url-ttl must be positive")
+				return d.InvalidUsageErrorf("--url-ttl must be positive")
 			}
 			if *downloadGrace < 0 {
-				return d.UsageErrorf("--download-grace must not be negative")
+				return d.InvalidUsageErrorf("--download-grace must not be negative")
 			}
 			if accessMode == core.AccessPrivate {
 				if *urlTTL > maxPrivateLinkLifetime {
-					return d.UsageErrorf("--url-ttl must not exceed 7d")
+					return d.InvalidUsageErrorf("--url-ttl must not exceed 7d")
 				}
 				if *downloadGrace > maxPrivateLinkLifetime {
-					return d.UsageErrorf("--download-grace must not exceed 7d")
+					return d.InvalidUsageErrorf("--download-grace must not exceed 7d")
 				}
 				if *urlTTL > maxPrivateLinkLifetime-*downloadGrace {
-					return d.UsageErrorf("--url-ttl plus --download-grace must not exceed 7d")
+					return d.InvalidUsageErrorf("--url-ttl plus --download-grace must not exceed 7d")
 				}
 			}
 			if *verifyTimeout <= 0 {
-				return d.UsageErrorf("--verify-timeout must be positive")
+				return d.InvalidUsageErrorf("--verify-timeout must be positive")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageErrorf("%v", err)
+				return d.UsageErr(fmt.Errorf("%w", err))
 			}
 			if _, err := core.NormalizePrefix(*prefix); err != nil {
-				return d.UsageErrorf("--prefix: %v", err)
+				return d.UsageErr(fmt.Errorf("--prefix: %w", err))
 			}
 			if !regionPattern.MatchString(*region) {
-				return d.UsageErrorf("--region must be 1-100 letters, digits, dots, underscores, or hyphens")
+				return d.InvalidUsageErrorf("--region must be 1-100 letters, digits, dots, underscores, or hyphens")
 			}
 			if err := core.ValidateBucket(*bucket); err != nil {
-				return d.UsageErrorf("--bucket: %v", err)
+				return d.UsageErr(fmt.Errorf("--bucket: %w", err))
 			}
 			resolvedReceiptPath := strings.TrimSpace(*receiptPath)
 			resolvedLinkPath := strings.TrimSpace(*linkPath)
 			if resolvedReceiptPath == "" || resolvedLinkPath == "" {
-				return d.UsageErrorf("--receipt and --link-path are required and must be outside --bundle-dir")
+				return d.MissingUsageErrorf("--receipt and --link-path are required and must be outside --bundle-dir")
 			}
 			bundleRoot, err := rootfs.New(d.OSPath(strings.TrimSpace(*bundleDir)))
 			if err != nil {
@@ -212,11 +212,11 @@ Examples:
 			defer bundleRoot.Close()
 			artifacts, err := inspectArtifactPaths(d.OSPath(resolvedReceiptPath), d.OSPath(resolvedLinkPath))
 			if err != nil {
-				return d.UsageErrorf("publish artifacts: %v", err)
+				return d.UsageErr(fmt.Errorf("publish artifacts: %w", err))
 			}
 			defer artifacts.close()
 			if err := rejectAnchoredBundleContainedArtifacts(bundleRoot, artifacts); err != nil {
-				return d.UsageErrorf("publish artifacts: %v", err)
+				return d.UsageErr(fmt.Errorf("publish artifacts: %w", err))
 			}
 			resolvedReceiptPath = artifacts.receiptPath
 			resolvedLinkPath = artifacts.linkPath
@@ -230,7 +230,7 @@ Examples:
 			}
 			if !stateFound {
 				if err := artifacts.preflightNew(); err != nil {
-					return d.UsageErrorf("publish artifacts: %v", err)
+					return d.UsageErr(fmt.Errorf("publish artifacts: %w", err))
 				}
 			}
 			bundle, err := loadPreparedBundle(ctx, bundleRoot, d.Now())

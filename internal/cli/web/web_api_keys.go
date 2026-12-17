@@ -120,7 +120,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			keys, err := runWebSessionRequestWith(ctx, d, authFlags, "Loading App Store Connect API keys", "web api-keys list", func(requestCtx context.Context, session *webcore.AuthSession) ([]webcore.APIKeyListItem, error) {
@@ -179,11 +179,11 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			keyIDValue := strings.TrimSpace(*keyID)
 			if keyIDValue == "" {
-				return d.UsageError("--key-id is required")
+				return d.RequiredFlagError("--key-id", "--key-id is required")
 			}
 
 			details, err := runWebSessionRequestWith(ctx, d, authFlags, "Loading App Store Connect API key", "web api-keys view", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.APIKey, error) {
@@ -244,16 +244,16 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			resolvedKeyID := strings.TrimSpace(*keyID)
 			if resolvedKeyID == "" {
-				return d.UsageError("--key-id is required")
+				return d.RequiredFlagError("--key-id", "--key-id is required")
 			}
 			resolvedKind, err := normalizeWebAPIKeyKind(*kind)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -451,24 +451,24 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			nameValue := strings.TrimSpace(*name)
 			if nameValue == "" {
-				return d.UsageError("--name is required")
+				return d.RequiredFlagError("--name", "--name is required")
 			}
 			roleValue, err := normalizeWebAPIKeyRole(d, *role)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			outputDirValue := strings.TrimSpace(*outputDir)
 			if outputDirValue == "" {
-				return d.UsageError("--output-dir is required")
+				return d.RequiredFlagError("--output-dir", "--output-dir is required")
 			}
 			outputRoot, err := rootfs.New(d.OSPath(outputDirValue))
 			if err != nil {
-				return d.UsageErrorf("invalid --output-dir: %v", err)
+				return d.InvalidUsageErrorf("invalid --output-dir: %v", err)
 			}
 			defer outputRoot.Close()
 			if err := outputRoot.MkdirAll(".", 0o700); err != nil {
@@ -591,7 +591,7 @@ Examples:
 func normalizeWebAPIKeyRole(d *shared.Deps, value string) (string, error) {
 	role := strings.ToUpper(strings.TrimSpace(value))
 	if role == "" {
-		return "", fmt.Errorf("--role is required")
+		return "", &shared.MissingFlagError{Flag: "--role"}
 	}
 	if !isWebAPIKeyRoleIdentifier(role) {
 		return "", fmt.Errorf("--role must be a role identifier such as ADMIN or APP_MANAGER (letters, digits, and underscores; case-insensitive)")

@@ -12,7 +12,10 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/handlertest"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
@@ -2547,36 +2550,41 @@ func TestPrivacyApplyFailureMessageDistinguishesNoConfirmedChange(t *testing.T) 
 }
 
 type recordingPrivacyUsageReader struct {
-	ctxErr      error
-	hadDeadline bool
-	called      bool
+	ctxErr error
+	called bool
 }
 
 func (r *recordingPrivacyUsageReader) ListAppDataUsages(ctx context.Context, _ string) ([]webcore.AppDataUsage, error) {
 	r.called = true
 	r.ctxErr = ctx.Err()
-	_, r.hadDeadline = ctx.Deadline()
 	return []webcore.AppDataUsage{}, nil
 }
 
 func TestRecheckPrivacyRemoteUsagesUsesAFreshTimeoutBudget(t *testing.T) {
+	t.Setenv("ASC_TIMEOUT", "")
+	t.Setenv("ASC_TIMEOUT_SECONDS", "")
+	t.Setenv("ASC_WEB_MIN_REQUEST_INTERVAL", "0")
 	d, _, _ := newWebTestDeps()
 
 	// The apply request context can already be past its deadline when the
-	// mutation fails, so the recheck derives its own budget from the command
-	// context instead of inheriting the exhausted one.
-	reader := &recordingPrivacyUsageReader{}
-	if _, err := recheckPrivacyRemoteUsages(context.Background(), d, reader, "123456789"); err != nil {
-		t.Fatalf("recheckPrivacyRemoteUsages() error = %v", err)
-	}
-	if !reader.called {
-		t.Fatal("expected the recheck to reach the client")
-	}
-	if reader.ctxErr != nil {
-		t.Fatalf("recheck context must still be live, got %v", reader.ctxErr)
-	}
-	if !reader.hadDeadline {
-		t.Fatal("recheck context must carry its own deadline")
+	// mutation fails, so the recheck request gets its own full request timeout.
+	var remaining []time.Duration
+	client := webcore.NewClient(&webcore.AuthSession{Client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		deadline, ok := req.Context().Deadline()
+		if !ok {
+			remaining = append(remaining, 0)
+		} else {
+			remaining = append(remaining, time.Until(deadline))
+		}
+		return privacyJSONResponse(req, `{"data":[]}`), nil
+	})}})
+	synctest.Test(t, func(t *testing.T) {
+		if _, err := recheckPrivacyRemoteUsages(context.Background(), d, client, privacyTestAppID); err != nil {
+			t.Fatalf("recheckPrivacyRemoteUsages() error = %v", err)
+		}
+	})
+	if len(remaining) != 1 || remaining[0] != asc.DefaultTimeout {
+		t.Fatalf("recheck requests had %v left, want one request with its own %v request timeout", remaining, asc.DefaultTimeout)
 	}
 }
 

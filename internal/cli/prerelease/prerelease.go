@@ -72,7 +72,7 @@ Examples:
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "pre-release-versions list: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("pre-release-versions list: %w", err))
 			}
 
 			client, err := d.Client()
@@ -80,7 +80,7 @@ Examples:
 				return fmt.Errorf("pre-release-versions list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.PreReleaseVersionsOption{
@@ -137,9 +137,8 @@ func newPreReleaseVersionsGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc pre-release-versions view --id "PR_ID"`,
-		IDUsage:            "Pre-release version ID",
-		IDType:             "preReleaseVersions",
-		RequiredDiagnostic: true,
+		IDUsage: "Pre-release version ID",
+		IDType:  "preReleaseVersions",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetPreReleaseVersion(ctx, id)
 		},

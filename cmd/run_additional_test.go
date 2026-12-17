@@ -1314,6 +1314,33 @@ func TestRun_UnknownCommandsReturnConciseRecovery(t *testing.T) {
 				"  asc --help\n",
 		},
 		{
+			name: "repeated program name before a secret flag value",
+			args: []string{"asc", "webhooks", "create", "--app", "1", "--secret", "S3CR3T", "--name", "n"},
+			wantStderr: "Error: unknown command `asc asc`\n" +
+				"Try:\n" +
+				"  asc webhooks create --app 1 --secret SECRET --name n\n" +
+				"For help:\n" +
+				"  asc --help\n",
+		},
+		{
+			name: "repeated program name before arguments after --",
+			args: []string{"asc", "builds", "list", "--app", "1", "--", "S3CR3T"},
+			wantStderr: "Error: unknown command `asc asc`\n" +
+				"Try:\n" +
+				"  asc builds list --help\n" +
+				"For help:\n" +
+				"  asc --help\n",
+		},
+		{
+			name: "repeated program name before a flag the command does not define",
+			args: []string{"asc", "builds", "list", "--app", "1", "--password", "S3CR3T"},
+			wantStderr: "Error: unknown command `asc asc`\n" +
+				"Try:\n" +
+				"  asc builds list --help\n" +
+				"For help:\n" +
+				"  asc --help\n",
+		},
+		{
 			name: "no close match",
 			args: []string{"builds", "qqqqq"},
 			wantStderr: "Error: unknown command `asc builds qqqqq`\n" +

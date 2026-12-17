@@ -42,9 +42,8 @@ func newProfilesRelationshipsBundleIDCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc profiles links bundle-id --id "PROFILE_ID"`,
-		IDUsage:            "Profile ID",
-		IDType:             "profiles",
-		RequiredDiagnostic: true,
+		IDUsage: "Profile ID",
+		IDType:  "profiles",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetProfileBundleIDRelationship(ctx, id)
 		},
@@ -66,7 +65,6 @@ Examples:
 		ParentFlag:           "id",
 		ParentUsage:          "Profile ID",
 		ParentType:           "profiles",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		Deps:                 d,
@@ -77,7 +75,7 @@ Examples:
 					return nil
 				}
 				if _, err := extractProfileIDFromNextURL(next.String(), "certificates"); err != nil {
-					return d.UsageErrorf("profiles links certificates: %v", err)
+					return d.UsageErr(fmt.Errorf("profiles links certificates: %w", err))
 				}
 				return nil
 			}
@@ -105,7 +103,6 @@ Examples:
 		ParentFlag:           "id",
 		ParentUsage:          "Profile ID",
 		ParentType:           "profiles",
-		RequiredDiagnostic:   true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
 		Deps:                 d,
@@ -116,7 +113,7 @@ Examples:
 					return nil
 				}
 				if _, err := extractProfileIDFromNextURL(next.String(), "devices"); err != nil {
-					return d.UsageErrorf("profiles links devices: %v", err)
+					return d.UsageErr(fmt.Errorf("profiles links devices: %w", err))
 				}
 				return nil
 			}

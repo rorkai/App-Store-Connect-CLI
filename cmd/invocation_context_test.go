@@ -210,6 +210,38 @@ func TestRuntimeFailureContextClassifiesLowCardinalityFailures(t *testing.T) {
 			wantOutcome: telemetry.OutcomeConflict,
 		},
 		{
+			name:        "dSYM not ready yet",
+			err:         shared.WithDiagnostic(errors.New("dSYM is not ready"), shared.DiagnosticDSYMNotReady, "--wait"),
+			exitCode:    ExitError,
+			wantKind:    telemetry.ErrorKindOther,
+			wantStage:   telemetry.FailureStageValidation,
+			wantOutcome: telemetry.OutcomeExpectedNegative,
+		},
+		{
+			name:        "credentials rejected without an HTTP status",
+			err:         shared.WithDiagnostic(errors.New("credentials rejected"), shared.DiagnosticAuthenticationRejected, ""),
+			exitCode:    ExitError,
+			wantKind:    telemetry.ErrorKindOther,
+			wantStage:   telemetry.FailureStageExecution,
+			wantOutcome: telemetry.OutcomeAuthError,
+		},
+		{
+			name:        "unusable caller input",
+			err:         shared.WithDiagnostic(errors.New("incomplete environment credentials"), shared.DiagnosticRequiredInputMissing, ""),
+			exitCode:    ExitError,
+			wantKind:    telemetry.ErrorKindOther,
+			wantStage:   telemetry.FailureStageValidation,
+			wantOutcome: telemetry.OutcomeExpectedNegative,
+		},
+		{
+			name:        "malformed response stays internal",
+			err:         shared.WithDiagnostic(errors.New("response missing data"), shared.DiagnosticRequestFailed, ""),
+			exitCode:    ExitError,
+			wantKind:    telemetry.ErrorKindOther,
+			wantStage:   telemetry.FailureStageExecution,
+			wantOutcome: telemetry.OutcomeInternalError,
+		},
+		{
 			name:        "cancelled command",
 			err:         context.Canceled,
 			exitCode:    ExitError,
@@ -234,6 +266,14 @@ func TestRuntimeFailureContextClassifiesLowCardinalityFailures(t *testing.T) {
 				)
 			}
 		})
+	}
+}
+
+func TestEveryDiagnosticCodeHasAnOutcome(t *testing.T) {
+	for _, code := range shared.DiagnosticCodes() {
+		if _, ok := diagnosticOutcomeKinds[code]; !ok {
+			t.Errorf("diagnostic code %q has no entry in diagnosticOutcomeKinds", code)
+		}
 	}
 }
 
@@ -843,7 +883,7 @@ func TestRun_GroupUnknownFlagNamesSubcommandsThatAcceptIt(t *testing.T) {
 		t.Fatalf("stdout = %q, want empty", stdout)
 	}
 	want := "Error: unknown flag `--app` for `asc iap`\n" +
-		"Did you mean a subcommand? These accept `--app`: list, create, import, setup\n" +
+		"Did you mean a subcommand? These accept `--app`: list, view, create, import, setup\n" +
 		"For help:\n  asc iap --help\n"
 	if stderr != want {
 		t.Fatalf("stderr = %q, want %q", stderr, want)

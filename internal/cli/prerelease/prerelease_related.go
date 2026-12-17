@@ -39,9 +39,8 @@ func newPreReleaseVersionsAppGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc pre-release-versions app view --id "PR_ID"`,
-		IDUsage:            "Pre-release version ID",
-		IDType:             "preReleaseVersions",
-		RequiredDiagnostic: true,
+		IDUsage: "Pre-release version ID",
+		IDType:  "preReleaseVersions",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetPreReleaseVersionApp(ctx, id)
 		},
@@ -99,7 +98,7 @@ Examples:
 				return fmt.Errorf("pre-release-versions builds list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.PreReleaseVersionBuildsOption{
@@ -108,9 +107,6 @@ Examples:
 			}
 
 			if *paginate {
-				if idValue == "" {
-					return d.RequiredFlag("--id")
-				}
 				paginateOpts := append(opts, asc.Limit[asc.PreReleaseVersionBuildsOption](200))
 				firstPage, err := client.GetPreReleaseVersionBuilds(requestCtx, idValue, paginateOpts...)
 				if err != nil {

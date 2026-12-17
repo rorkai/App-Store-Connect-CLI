@@ -42,7 +42,7 @@ const maxProfileNameRotations = 20
 // device IDs were supplied but could never be applied.
 func rejectDeviceWithoutCreateMissing(d *shared.Deps, deviceIDs string, createMissing bool) error {
 	if !createMissing && strings.TrimSpace(deviceIDs) != "" {
-		return d.UsageError(deviceWithoutCreateMissingError)
+		return d.MissingUsageError(deviceWithoutCreateMissingError)
 	}
 	return nil
 }
@@ -148,11 +148,11 @@ Examples:
 			}
 			profType = strings.ToUpper(profType)
 			if *matchExtensions && *strictMatch {
-				return d.UsageError("--match-extensions and --strict-match-identifier are mutually exclusive")
+				return d.InvalidUsageError("--match-extensions and --strict-match-identifier are mutually exclusive")
 			}
 			if *matchExtensions && *createMissingCertificate {
 				const message = "--match-extensions cannot be combined with --create-missing-certificate; create the certificate with a single-bundle fetch first"
-				return d.UsageError(message)
+				return d.InvalidUsageError(message)
 			}
 			if !*deleteStale {
 				for _, dependent := range []struct {
@@ -187,17 +187,17 @@ Examples:
 					return d.UsageError("--all-devices requires --create-missing because devices are only applied to profiles this command creates")
 				}
 				if !isDeviceProfileType(profType) {
-					return d.UsageErrorf("--all-devices requires a development or ad hoc profile type; %s profiles have no device list", profType)
+					return d.InvalidUsageErrorf("--all-devices requires a development or ad hoc profile type; %s profiles have no device list", profType)
 				}
 				if strings.TrimSpace(*deviceIDs) != "" {
-					return d.UsageError("--all-devices and --device are mutually exclusive")
+					return d.InvalidUsageError("--all-devices and --device are mutually exclusive")
 				}
 			}
 			if *createMissingCertificate && !*createMissing {
 				return d.UsageError("--create-missing-certificate requires --create-missing")
 			}
 			if *minimumValidityDays < 0 || *minimumValidityDays > reconcileMaximumValidityDays {
-				return d.UsageErrorf("--minimum-validity-days must be between 0 and %d", reconcileMaximumValidityDays)
+				return d.InvalidUsageErrorf("--minimum-validity-days must be between 0 and %d", reconcileMaximumValidityDays)
 			}
 			minimumCertificateValidity := time.Duration(*minimumValidityDays) * 24 * time.Hour
 			p12EncodingSet := shared.FlagProvided(fs, "p12-encoding")
@@ -206,7 +206,7 @@ Examples:
 			}
 			encoding, err := shared.ParsePKCS12Encoding(*p12Encoding)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if *createMissingCertificate && strings.TrimSpace(*identityPasswordFile) == "" {
 				return d.RequiredFlag("--identity-password-file")
@@ -291,7 +291,7 @@ Examples:
 				OutputPath:  outputDir,
 			}
 
-			bundleIDs, err := listSigningBundleIDs(requestCtx, client, bundle, *matchExtensions && !*strictMatch)
+			bundleIDs, err := listSigningBundleIDs(requestCtx, client, bundle, profType, *matchExtensions && !*strictMatch)
 			if err != nil {
 				return fmt.Errorf("signing fetch: %w", err)
 			}
@@ -860,20 +860,24 @@ func bundleIdentifierMatches(parent, candidate string, matchExtensions bool) boo
 // registered extension bundle IDs when matchExtensions is set. App Store
 // Connect's filter[identifier] is a prefix/substring match, so the filtered
 // list is read in full and narrowed client-side to the exact identifier and
-// its dotted descendants.
-func listSigningBundleIDs(ctx context.Context, client *asc.Client, identifier string, matchExtensions bool) ([]asc.Resource[asc.BundleIDAttributes], error) {
+// its dotted descendants. An identifier registered on several platforms
+// resolves to the bundle ID that profileType can sign, and extensions that
+// profileType cannot sign are skipped.
+func listSigningBundleIDs(ctx context.Context, client *asc.Client, identifier, profileType string, matchExtensions bool) ([]asc.Resource[asc.BundleIDAttributes], error) {
+	platforms := signingBundleIDPlatforms(profileType)
 	if !matchExtensions || strings.Contains(identifier, "*") {
-		exact, err := shared.FindBundleID(ctx, client, identifier)
+		exact, err := shared.FindUniqueBundleID(ctx, client, identifier, "", platforms...)
 		if err != nil {
 			return nil, err
 		}
 		return []asc.Resource[asc.BundleIDAttributes]{exact.Data}, nil
 	}
 
-	var exact *asc.Resource[asc.BundleIDAttributes]
-	var extensions []asc.Resource[asc.BundleIDAttributes]
+	var exact []asc.Resource[asc.BundleIDAttributes]
+	extensions := make(map[string][]asc.Resource[asc.BundleIDAttributes])
+	var extensionOrder []string
 	seen := make(map[string]struct{})
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	next := ""
 	page := 1
 	for {
@@ -892,12 +896,13 @@ func listSigningBundleIDs(ctx context.Context, client *asc.Client, identifier st
 			candidate := strings.TrimSpace(item.Attributes.Identifier)
 			switch {
 			case strings.EqualFold(candidate, strings.TrimSpace(identifier)):
-				if exact == nil {
-					matched := item
-					exact = &matched
-				}
+				exact = append(exact, item)
 			case bundleIdentifierMatches(identifier, candidate, true):
-				extensions = append(extensions, item)
+				key := strings.ToLower(candidate)
+				if _, exists := extensions[key]; !exists {
+					extensionOrder = append(extensionOrder, key)
+				}
+				extensions[key] = append(extensions[key], item)
 			default:
 				continue
 			}
@@ -906,17 +911,46 @@ func listSigningBundleIDs(ctx context.Context, client *asc.Client, identifier st
 		if strings.TrimSpace(resp.Links.Next) == "" {
 			break
 		}
-		if _, repeated := seenNext[resp.Links.Next]; repeated {
-			return nil, fmt.Errorf("list bundle IDs page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		if err := nextGuard.Check(page+1, resp.Links.Next); err != nil {
+			return nil, fmt.Errorf("list bundle IDs %w", err)
 		}
-		seenNext[resp.Links.Next] = struct{}{}
 		page++
 		next = resp.Links.Next
 	}
-	if exact == nil {
+	if len(exact) == 0 {
 		return nil, fmt.Errorf("bundle ID not found: %s", identifier)
 	}
-	return append([]asc.Resource[asc.BundleIDAttributes]{*exact}, extensions...), nil
+	selected, err := shared.SelectUniqueBundleID(identifier, "", exact, platforms...)
+	if err != nil {
+		return nil, err
+	}
+	matched := []asc.Resource[asc.BundleIDAttributes]{selected}
+	for _, key := range extensionOrder {
+		extension, err := shared.SelectUniqueBundleID(extensions[key][0].Attributes.Identifier, "", extensions[key], platforms...)
+		var platformErr *shared.BundleIDPlatformError
+		if errors.As(err, &platformErr) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		matched = append(matched, extension)
+	}
+	return matched, nil
+}
+
+// signingBundleIDPlatforms returns the bundle ID platforms a profileType can
+// sign. iOS, tvOS, and Mac Catalyst profiles use iOS App IDs.
+func signingBundleIDPlatforms(profileType string) []asc.BundleIDPlatform {
+	profileType = strings.ToUpper(strings.TrimSpace(profileType))
+	switch {
+	case strings.HasPrefix(profileType, "MAC_APP_"):
+		return []asc.BundleIDPlatform{asc.BundleIDPlatformMacOS, asc.BundleIDPlatformUniversal}
+	case strings.HasPrefix(profileType, "IOS_"), strings.HasPrefix(profileType, "TVOS_"), strings.HasPrefix(profileType, "MAC_CATALYST_"):
+		return []asc.BundleIDPlatform{asc.BundleIDPlatformIOS, asc.BundleIDPlatformUniversal}
+	default:
+		return nil
+	}
 }
 
 func findCertificates(ctx context.Context, client *asc.Client, profileType, certType string) (*asc.CertificatesResponse, error) {
@@ -935,7 +969,7 @@ func findCertificates(ctx context.Context, client *asc.Client, profileType, cert
 		next  string
 	)
 	page := 1
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	for {
 		resp, err := client.GetCertificates(
 			ctx,
@@ -951,10 +985,9 @@ func findCertificates(ctx context.Context, client *asc.Client, profileType, cert
 		if strings.TrimSpace(resp.Links.Next) == "" {
 			break
 		}
-		if _, ok := seenNext[resp.Links.Next]; ok {
-			return nil, fmt.Errorf("page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		if err := nextGuard.Check(page+1, resp.Links.Next); err != nil {
+			return nil, err
 		}
-		seenNext[resp.Links.Next] = struct{}{}
 		page++
 		next = resp.Links.Next
 	}
@@ -1244,7 +1277,7 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 	profile, err := createSigningProfile(ctx, client, options, profileName, certificates.Data, deviceIDs, replacement)
 	// A replacement keeps the name of the profile it deleted, so only a default
 	// name moves on. Each attempt reruns the caller's preflight for its name.
-	for rotation := 2; replacement == nil && profileNameIsHeld(err) && rotation <= maxProfileNameRotations; rotation++ {
+	for rotation := 2; replacement == nil && asc.IsProfileNameTakenError(err) && rotation <= maxProfileNameRotations; rotation++ {
 		profileName = rotatedProfileCreateName(options.ProfileType, options.BundleIdentifier, now, rotation)
 		profile, err = createSigningProfile(ctx, client, options, profileName, certificates.Data, deviceIDs, replacement)
 	}
@@ -1495,7 +1528,7 @@ func findStaleSigningProfiles(ctx context.Context, client *asc.Client, bundleIDR
 	stale := []asc.SigningStaleProfile{}
 	next := ""
 	page := 1
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	now := clock()
 	for {
 		profiles, err := client.GetBundleIDProfiles(ctx, bundleIDResourceID, asc.Limit[asc.BundleIDProfilesOption](200), asc.NextURL[asc.BundleIDProfilesOption](next))
@@ -1516,10 +1549,9 @@ func findStaleSigningProfiles(ctx context.Context, client *asc.Client, bundleIDR
 		if strings.TrimSpace(profiles.Links.Next) == "" {
 			return stale, nil
 		}
-		if _, ok := seenNext[profiles.Links.Next]; ok {
-			return nil, fmt.Errorf("page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		if err := nextGuard.Check(page+1, profiles.Links.Next); err != nil {
+			return nil, err
 		}
-		seenNext[profiles.Links.Next] = struct{}{}
 		page++
 		next = profiles.Links.Next
 	}
@@ -1548,7 +1580,7 @@ func findActiveProfiles(ctx context.Context, client *asc.Client, bundleIDResourc
 	var matches []asc.Resource[asc.ProfileAttributes]
 	next := ""
 	page := 1
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	for {
 		profiles, err := client.GetBundleIDProfiles(
 			ctx,
@@ -1583,10 +1615,9 @@ func findActiveProfiles(ctx context.Context, client *asc.Client, bundleIDResourc
 			})
 			return matches, nil
 		}
-		if _, ok := seenNext[profiles.Links.Next]; ok {
-			return nil, fmt.Errorf("page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		if err := nextGuard.Check(page+1, profiles.Links.Next); err != nil {
+			return nil, err
 		}
-		seenNext[profiles.Links.Next] = struct{}{}
 		page++
 		next = profiles.Links.Next
 	}
@@ -1599,7 +1630,7 @@ func findProfileCertificates(ctx context.Context, client *asc.Client, profileID,
 		next  string
 	)
 	page := 1
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	for {
 		response, err := client.GetProfileCertificates(
 			ctx,
@@ -1615,10 +1646,9 @@ func findProfileCertificates(ctx context.Context, client *asc.Client, profileID,
 		if strings.TrimSpace(response.Links.Next) == "" {
 			break
 		}
-		if _, ok := seenNext[response.Links.Next]; ok {
-			return nil, fmt.Errorf("page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		if err := nextGuard.Check(page+1, response.Links.Next); err != nil {
+			return nil, err
 		}
-		seenNext[response.Links.Next] = struct{}{}
 		page++
 		next = response.Links.Next
 	}
@@ -1728,12 +1758,6 @@ func profileCreateName(profileType string, now time.Time) string {
 // rotatedProfileCreateName numbers a default name that a profile already holds.
 func rotatedProfileCreateName(profileType, bundleIdentifier string, now time.Time, rotation int) string {
 	return profileNameWithPrefix(fmt.Sprintf("%s-%d", profileCreateName(profileType, now), rotation), bundleIdentifier)
-}
-
-// profileNameIsHeld reports App Store Connect's rejection of a name that any
-// profile in the account holds, including an INVALID one.
-func profileNameIsHeld(err error) bool {
-	return errors.Is(err, asc.ErrConflict) && strings.Contains(strings.ToLower(err.Error()), "multiple profiles found")
 }
 
 // profileCreateNameForTarget preserves the historical type/date prefix while

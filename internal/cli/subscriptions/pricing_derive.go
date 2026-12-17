@@ -75,7 +75,7 @@ Examples:
 				return d.RequiredFlag("--target-subscription-id")
 			}
 			if sourceID == targetID {
-				return d.UsageError("source and target subscriptions must be different")
+				return d.InvalidUsageError("source and target subscriptions must be different")
 			}
 
 			multiplierValue, err := parseSubscriptionPriceDeriveMultiplier(d, *multiplier)
@@ -88,19 +88,19 @@ Examples:
 			}
 			territoryID := ""
 			if shared.FlagProvided(fs, "territory") && strings.TrimSpace(*territory) == "" {
-				return d.UsageError("invalid --territory: cannot be empty")
+				return d.InvalidUsageError("invalid --territory: cannot be empty")
 			}
 			if strings.TrimSpace(*territory) != "" {
 				territoryID, err = ascterritory.Normalize(*territory)
 				if err != nil {
-					return d.UsageError(fmt.Sprintf("invalid --territory: %v", err))
+					return d.InvalidUsageError(fmt.Sprintf("invalid --territory: %v", err))
 				}
 			}
 			if *workers < 1 || *workers > 32 {
-				return d.UsageError("--workers must be between 1 and 32")
+				return d.InvalidUsageError("--workers must be between 1 and 32")
 			}
 			if *dryRun && *confirm {
-				return d.UsageError("--dry-run cannot be combined with --confirm")
+				return d.InvalidUsageError("--dry-run cannot be combined with --confirm")
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
@@ -130,7 +130,7 @@ Examples:
 				return err
 			}
 			if sourceID == targetID {
-				return d.UsageError("source and target subscriptions must be different")
+				return d.InvalidUsageError("source and target subscriptions must be different")
 			}
 
 			resolvedStartDate := explicitStartDate
@@ -258,7 +258,7 @@ func resolveSubscriptionPriceDeriveLookupID(
 	selector string,
 	flagName string,
 ) (string, error) {
-	lookupCtx, cancel := d.ReadSequenceTimeout(ctx)
+	lookupCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	appSelector := d.ResolveAppSelector(appValue)
@@ -641,11 +641,11 @@ func parseSubscriptionPriceDeriveMultiplier(d *shared.Deps, value string) (*big.
 		return nil, d.RequiredFlag("--multiplier")
 	}
 	if !shared.IsPriceDecimal(trimmed) {
-		return nil, d.UsageError("--multiplier must be a positive decimal")
+		return nil, d.InvalidUsageError("--multiplier must be a positive decimal")
 	}
 	multiplier := new(big.Rat)
 	if _, ok := multiplier.SetString(trimmed); !ok || multiplier.Sign() <= 0 {
-		return nil, d.UsageError("--multiplier must be a positive decimal")
+		return nil, d.InvalidUsageError("--multiplier must be a positive decimal")
 	}
 	return multiplier, nil
 }

@@ -93,17 +93,17 @@ Examples:
 
 			return func() error {
 				if err := shared.ValidateSort(*sort, "id", "-id", "name", "-name", "platform", "-platform", "status", "-status", "udid", "-udid"); err != nil {
-					return d.UsageErrorf("devices list: %v", err)
+					return d.UsageErr(fmt.Errorf("devices list: %w", err))
 				}
 				var err error
 				if platformValues, err = normalizeDevicePlatforms(shared.SplitCSV(*platform)); err != nil {
-					return fmt.Errorf("devices list: %w", d.UsageError(err.Error()))
+					return fmt.Errorf("devices list: %w", d.UsageErr(err))
 				}
 				if statusValue, err = normalizeDeviceStatus(*status); err != nil {
-					return d.UsageErrorf("devices list: %v", err)
+					return d.UsageErr(fmt.Errorf("devices list: %w", err))
 				}
 				if fieldsValue, err = normalizeDeviceFields(*fields); err != nil {
-					return d.UsageErrorf("devices list: %v", err)
+					return d.UsageErr(fmt.Errorf("devices list: %w", err))
 				}
 				return nil
 			}
@@ -147,14 +147,13 @@ func newDevicesGetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc devices view --id "DEVICE_ID"
   asc devices view --id "DEVICE_ID" --fields "name,udid,platform,status"`,
-		IDUsage:            "Device ID",
-		IDType:             "devices",
-		RequiredDiagnostic: true,
+		IDUsage: "Device ID",
+		IDType:  "devices",
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Fields to include: addedDate, deviceClass, model, name, platform, status, udid")
 			return func() (err error) {
 				if fieldsValue, err = normalizeDeviceFields(*fields); err != nil {
-					return d.UsageErrorf("devices view: %v", err)
+					return d.UsageErr(fmt.Errorf("devices view: %w", err))
 				}
 				return nil
 			}
@@ -243,7 +242,7 @@ Examples:
 					}
 				})
 				if unused != "" {
-					return d.UsageErrorf("--%s requires --via-url", unused)
+					return d.MissingUsageErrorf("--%s requires --via-url", unused)
 				}
 			}
 			if *viaURL {
@@ -256,12 +255,12 @@ Examples:
 						return d.UsageError("--stream requires --output json")
 					}
 					if *output.Pretty {
-						return d.UsageError("--stream cannot be combined with --pretty")
+						return d.InvalidUsageError("--stream cannot be combined with --pretty")
 					}
 				}
 				maxDevicesSet := shared.FlagProvided(fs, "max-devices")
 				if maxDevicesSet && *maxDevices < 1 {
-					return d.UsageError("--max-devices must be at least 1")
+					return d.InvalidUsageError("--max-devices must be at least 1")
 				}
 				options := deviceURLServeOptions{
 					Name:           nameValue,
@@ -277,7 +276,7 @@ Examples:
 					return err
 				}
 				if strings.TrimSpace(*udid) != "" || *udidFromSystem {
-					return d.UsageError("--via-url cannot be combined with --udid or --udid-from-system")
+					return d.InvalidUsageError("--via-url cannot be combined with --udid or --udid-from-system")
 				}
 				platformValue := strings.TrimSpace(*platform)
 				if platformValue == "" {
@@ -285,7 +284,7 @@ Examples:
 				}
 				platformValue, err = normalizeDevicePlatform(platformValue)
 				if err != nil {
-					return fmt.Errorf("devices register: %w", d.UsageError(err.Error()))
+					return fmt.Errorf("devices register: %w", d.UsageErr(err))
 				}
 				if !*confirm && strings.TrimSpace(*outputFile) == "" {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --output-file is required without --confirm")
@@ -346,7 +345,7 @@ Examples:
 
 			platformValue, err := normalizeDevicePlatform(platformValue)
 			if err != nil {
-				return fmt.Errorf("devices register: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("devices register: %w", d.UsageErr(err))
 			}
 
 			client, err := d.Client()
@@ -460,7 +459,7 @@ Examples:
 
 			statusValue, err := normalizeDeviceStatus(statusRaw)
 			if err != nil {
-				return d.UsageErrorf("devices update: %v", err)
+				return d.UsageErr(fmt.Errorf("devices update: %w", err))
 			}
 
 			client, err := d.Client()
@@ -495,7 +494,7 @@ func normalizeDevicePlatform(value string) (string, error) {
 	if trimmed == "" {
 		return "", nil
 	}
-	platform, err := shared.NormalizeBundleIDPlatform(trimmed)
+	platform, err := shared.NormalizeBundleIDPlatform("--platform", trimmed)
 	if err != nil {
 		return "", err
 	}

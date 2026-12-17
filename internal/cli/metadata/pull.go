@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -103,15 +104,18 @@ Examples:
 			}
 			if info, err := os.Stat(dirValue); err == nil && !info.IsDir() {
 				return shared.WithDiagnostic(
-					d.UsageErrorf("--dir must be a directory; %q is a file. Pass a new or existing directory, for example: --dir ./metadata", dirValue),
+					d.InvalidUsageErrorf("--dir must be a directory; %q is a file. Pass a new or existing directory, for example: --dir ./metadata", dirValue),
 					shared.DiagnosticInvalidInput,
 					"--dir",
 				)
 			}
 			dirRoot, err := rootfs.New(dirValue)
 			if err != nil {
+				if !errors.Is(err, syscall.ENOTDIR) {
+					return shared.ClassifyLocalFileError(fmt.Errorf("--dir %q: %w", dirValue, err), "--dir", "")
+				}
 				return shared.WithDiagnostic(
-					d.UsageErrorf("--dir must be a directory; %v. Pass a new or existing directory, for example: --dir ./metadata", err),
+					d.InvalidUsageErrorf("--dir must be a directory; %v. Pass a new or existing directory, for example: --dir ./metadata", err),
 					shared.DiagnosticInvalidInput,
 					"--dir",
 				)
@@ -122,7 +126,7 @@ Examples:
 			if platformValue != "" {
 				normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(platformValue)
 				if err != nil {
-					return metadataInvalidFlagValueError(d, "--platform", err)
+					return d.UsageErr(err)
 				}
 				platformValue = normalizedPlatform
 			}
@@ -133,7 +137,7 @@ Examples:
 
 			includes, err := parseIncludes(*include)
 			if err != nil {
-				return metadataInvalidFlagValueError(d, "--include", err)
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -141,7 +145,7 @@ Examples:
 				return fmt.Errorf("metadata pull: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
@@ -473,7 +477,7 @@ func ensureNoExistingPullTargets(plans []WritePlan, differingAssets []string) er
 	message := fmt.Sprintf("refusing to overwrite %s from App Store Connect: %s", noun, strings.Join(differing, ", "))
 	refusal := shared.NewValidationError(errors.New(message))
 	return shared.WithDiagnostic(
-		shared.WithJSONRecoveryHint(&shared.HintedError{Err: refusal, Hint: metadataPullExistingTargetsHint}, metadataPullExistingTargetsHint),
+		shared.WithRecoveryHints(refusal, metadataPullExistingTargetsHint, metadataPullExistingTargetsHint),
 		shared.DiagnosticStateNotReady,
 		"",
 	)
@@ -499,11 +503,13 @@ func parseIncludes(value string) ([]string, error) {
 	for _, item := range includes {
 		normalized := strings.ToLower(strings.TrimSpace(item))
 		if normalized != includeLocalizations && normalized != "app-clip" && normalized != "previews" && !isMetadataSettingScope(normalized) {
-			supported := strings.Join(append([]string{includeLocalizations, "app-clip", "previews"}, metadataSettingScopeNames()...), ", ")
+			invalid := &shared.InvalidFlagValueError{Flag: "--include", Allowed: append([]string{includeLocalizations, "app-clip", "previews"}, metadataSettingScopeNames()...), List: true}
+			invalid.Message = "--include supports " + strings.Join(invalid.Allowed, ", ")
 			if strings.HasPrefix(normalized, "screenshot") {
-				return nil, fmt.Errorf("--include supports %s; transfer screenshots with asc screenshots upload or asc screenshots download", supported)
+				invalid.Message += "; transfer screenshots with asc screenshots upload or asc screenshots download"
+				invalid.Hint = "Transfer screenshots with asc screenshots upload or asc screenshots download."
 			}
-			return nil, fmt.Errorf("--include supports %s", supported)
+			return nil, invalid
 		}
 		unique[normalized] = struct{}{}
 	}
@@ -532,7 +538,7 @@ func rejectPlatformInVersion(d *shared.Deps, version string) error {
 		return nil
 	}
 	return shared.WithDiagnostic(
-		d.UsageErrorf("--version takes the version string alone; pass --version %q --platform %s", strings.TrimSpace(versionString), platform),
+		d.InvalidUsageErrorf("--version takes the version string alone; pass --version %q --platform %s", strings.TrimSpace(versionString), platform),
 		shared.DiagnosticInvalidInput,
 		"--version",
 	)

@@ -128,7 +128,7 @@ Examples:
 
 func resolveSyncPassword(d *shared.Deps, passwordFile string) (string, error) {
 	if passwordFile != "" && strings.TrimSpace(passwordFile) == "" {
-		return "", d.UsageError("--password-file must not be empty")
+		return "", d.InvalidUsageError("--password-file must not be empty")
 	}
 	if strings.TrimSpace(passwordFile) != "" {
 		data, readErr := readProtectedSecretFile(passwordFile, "signing sync password")
@@ -144,7 +144,7 @@ func resolveSyncPassword(d *shared.Deps, passwordFile string) (string, error) {
 	if password := os.Getenv(signingSyncPasswordEnvVar); password != "" {
 		return password, nil
 	}
-	return "", d.UsageError("--password-file is required (or set ASC_SIGNING_SYNC_PASSWORD)")
+	return "", d.RequiredFlagError("--password-file", "--password-file is required (or set ASC_SIGNING_SYNC_PASSWORD)")
 }
 
 func trimPasswordFileNewline(password string) string {
@@ -169,7 +169,7 @@ func readNonEmptyIdentityPasswordFile(d *shared.Deps, path string) ([]byte, erro
 	password, err := readProtectedSecretFile(path, "identity password")
 	if err != nil {
 		if err.Error() == "identity password file is empty" {
-			return nil, d.UsageError(err.Error())
+			return nil, d.UsageErr(err)
 		}
 		return nil, err
 	}
@@ -233,20 +233,20 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 		UsageFunc:  d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			bundle := strings.TrimSpace(*bundleID)
 			targetsPath := *targetsFile
 			hasTargetsPath := strings.TrimSpace(targetsPath) != ""
 			if targetsPath != "" && !hasTargetsPath {
-				return d.UsageError("--targets-file must not be empty")
+				return d.InvalidUsageError("--targets-file must not be empty")
 			}
 			if bundle != "" && hasTargetsPath {
-				return d.UsageError("--bundle-id and --targets-file are mutually exclusive")
+				return d.InvalidUsageError("--bundle-id and --targets-file are mutually exclusive")
 			}
 			if *matchExtensions && *strictMatch {
-				return d.UsageError("--match-extensions and --strict-match-identifier are mutually exclusive")
+				return d.InvalidUsageError("--match-extensions and --strict-match-identifier are mutually exclusive")
 			}
 			if *matchExtensions && hasTargetsPath {
 				return d.UsageError("--match-extensions requires --bundle-id; list extension targets in --targets-file instead")
@@ -256,16 +256,16 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 				var readErr error
 				targetBundles, readErr = readSigningSyncTargetsFile(targetsPath)
 				if readErr != nil {
-					return d.UsageError(readErr.Error())
+					return d.UsageErr(readErr)
 				}
 			} else if bundle == "" {
-				return d.UsageError("--bundle-id is required")
+				return d.RequiredFlagError("--bundle-id", "--bundle-id is required")
 			} else {
 				targetBundles = []string{bundle}
 			}
 			profType := strings.ToUpper(strings.TrimSpace(*profileType))
 			if profType == "" {
-				return d.UsageError("--profile-type is required")
+				return d.RequiredFlagError("--profile-type", "--profile-type is required")
 			}
 			repo := strings.TrimSpace(*repoURL)
 			storageSelection, err := parseSigningSyncStorage(d, fs, storageFlags, repo, *branch)
@@ -279,12 +279,12 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 				return err
 			}
 			if *createMissing && !*forceForNewDevices && isDevelopmentProfile(profType) && strings.TrimSpace(*deviceIDs) == "" {
-				return d.UsageError("--device is required for development profiles with --create-missing")
+				return d.MissingUsageError("--device is required for development profiles with --create-missing")
 			}
 			identityInput := strings.TrimSpace(*identityPath)
 			privateKeyInput := strings.TrimSpace(*privateKeyPath)
 			if identityInput != "" && privateKeyInput != "" {
-				return d.UsageError("--identity and --private-key are mutually exclusive")
+				return d.InvalidUsageError("--identity and --private-key are mutually exclusive")
 			}
 			if strings.TrimSpace(*identitySHA256) != "" && identityInput == "" && privateKeyInput == "" {
 				return d.UsageError("--identity-sha256 requires --identity or --private-key")
@@ -296,21 +296,21 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 				return d.UsageError("--create-missing-certificate requires --create-missing")
 			}
 			if *minimumValidityDays < 0 || *minimumValidityDays > reconcileMaximumValidityDays {
-				return d.UsageErrorf("--minimum-validity-days must be between 0 and %d", reconcileMaximumValidityDays)
+				return d.InvalidUsageErrorf("--minimum-validity-days must be between 0 and %d", reconcileMaximumValidityDays)
 			}
 			minimumCertificateValidity := time.Duration(*minimumValidityDays) * 24 * time.Hour
 			if *createMissingCertificate && (identityInput != "" || privateKeyInput != "" || strings.TrimSpace(*identitySHA256) != "") {
-				return d.UsageError("--create-missing-certificate cannot be combined with --identity, --private-key, or --identity-sha256")
+				return d.InvalidUsageError("--create-missing-certificate cannot be combined with --identity, --private-key, or --identity-sha256")
 			}
 			if *createMissingCertificate && strings.TrimSpace(*identityPasswordFile) == "" {
 				return d.RequiredFlag("--identity-password-file")
 			}
 			if privateKeyInput != "" && strings.TrimSpace(*identitySHA256) == "" {
-				return d.UsageError("--identity-sha256 is required with --private-key to select one App Store Connect certificate")
+				return d.MissingUsageError("--identity-sha256 is required with --private-key to select one App Store Connect certificate")
 			}
 			requestedFingerprint, fingerprintErr := normalizeCertificateFingerprint(*identitySHA256)
 			if fingerprintErr != nil {
-				return d.UsageError(fingerprintErr.Error())
+				return d.UsageErr(fingerprintErr)
 			}
 			pass, err := resolveSyncPassword(d, *passwordFile)
 			if err != nil {
@@ -358,7 +358,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			}
 			if *matchExtensions && !hasTargetsPath {
 				requestCtx, cancel := d.Timeout(ctx)
-				expanded, expandErr := matchedSyncTargetBundles(requestCtx, client, bundle)
+				expanded, expandErr := matchedSyncTargetBundles(requestCtx, client, bundle, profType)
 				cancel()
 				if expandErr != nil {
 					return fmt.Errorf("signing sync push: %w", expandErr)
@@ -419,7 +419,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			// Fetch signing assets from ASC.
 			fmt.Fprintln(d.IO.ErrOut, "Fetching signing assets from App Store Connect...")
 
-			bundleIDResp, err := shared.FindBundleID(requestCtx, client, bundle)
+			bundleIDResp, err := shared.FindUniqueBundleID(requestCtx, client, bundle, "", signingBundleIDPlatforms(profType)...)
 			if err != nil {
 				return fmt.Errorf("signing sync push: %w", err)
 			}
@@ -728,7 +728,7 @@ Conversion happens in memory; no unencrypted private key is written. Stored iden
 				var err error
 				installerEncoding, err = shared.ParsePKCS12Encoding(*p12Encoding)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				if provided["bundle-id"] || provided["targets-file"] {
 					return d.UsageError("--p12-encoding requires a full pull without --bundle-id or --targets-file")
@@ -748,20 +748,20 @@ Conversion happens in memory; no unencrypted private key is written. Stored iden
 			targetsProvided := provided["targets-file"]
 			profileProvided := provided["profile-type"]
 			if bundleProvided && bundle == "" {
-				return d.UsageError("--bundle-id must not be empty")
+				return d.InvalidUsageError("--bundle-id must not be empty")
 			}
 			if targetsProvided && strings.TrimSpace(*targetsFile) == "" {
-				return d.UsageError("--targets-file must not be empty")
+				return d.InvalidUsageError("--targets-file must not be empty")
 			}
 			if profileProvided && profile == "" {
-				return d.UsageError("--profile-type must not be empty")
+				return d.InvalidUsageError("--profile-type must not be empty")
 			}
 			if bundleProvided && targetsProvided {
-				return d.UsageError("--bundle-id and --targets-file are mutually exclusive")
+				return d.InvalidUsageError("--bundle-id and --targets-file are mutually exclusive")
 			}
 			selectionRequested := bundleProvided || targetsProvided
 			if selectionRequested && profile == "" {
-				return d.UsageError("--profile-type is required with --bundle-id or --targets-file")
+				return d.MissingUsageError("--profile-type is required with --bundle-id or --targets-file")
 			}
 			if !selectionRequested && profileProvided {
 				return d.UsageError("--profile-type requires --bundle-id or --targets-file")
@@ -770,7 +770,7 @@ Conversion happens in memory; no unencrypted private key is written. Stored iden
 				var normalizeErr error
 				profile, normalizeErr = normalizeSigningPullProfileType(profile)
 				if normalizeErr != nil {
-					return d.UsageError(normalizeErr.Error())
+					return d.UsageErr(normalizeErr)
 				}
 			}
 			var selectedBundleIDs []string
@@ -781,7 +781,7 @@ Conversion happens in memory; no unencrypted private key is written. Stored iden
 				var readErr error
 				selectedBundleIDs, readErr = readSigningSyncTargetsFile(*targetsFile)
 				if readErr != nil {
-					return d.UsageError(readErr.Error())
+					return d.UsageErr(readErr)
 				}
 			}
 			pass, err := resolveSyncPassword(d, *passwordFile)
@@ -1304,8 +1304,8 @@ func profileDirectoryName(profileType string) string {
 
 // matchedSyncTargetBundles expands --match-extensions into the parent bundle
 // ID and its registered extensions, within the batch target limit.
-func matchedSyncTargetBundles(ctx context.Context, client *asc.Client, bundle string) ([]string, error) {
-	expanded, err := listSigningBundleIDs(ctx, client, bundle, true)
+func matchedSyncTargetBundles(ctx context.Context, client *asc.Client, bundle, profileType string) ([]string, error) {
+	expanded, err := listSigningBundleIDs(ctx, client, bundle, profileType, true)
 	if err != nil {
 		return nil, err
 	}

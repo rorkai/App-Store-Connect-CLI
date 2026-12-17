@@ -13,6 +13,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 const backgroundAssetVersionStateComplete = "COMPLETE"
@@ -65,7 +66,7 @@ Examples:
 			}
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			packIDs := shared.SplitCSV(*assetPackIdentifiers)
@@ -86,16 +87,16 @@ Examples:
 				selectionCount++
 			}
 			if selectionCount == 0 {
-				return d.UsageError("one of --all, --asset-pack-identifier, --background-asset-id, or --version-id is required")
+				return d.MissingUsageError("one of --all, --asset-pack-identifier, --background-asset-id, or --version-id is required")
 			}
 			if selectionCount > 1 {
-				return d.UsageError("--all, --asset-pack-identifier, --background-asset-id, and --version-id are mutually exclusive")
+				return d.InvalidUsageError("--all, --asset-pack-identifier, --background-asset-id, and --version-id are mutually exclusive")
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
 			}
 			if *noSubmit && *dryRun {
-				return d.UsageError("--no-submit and --dry-run are mutually exclusive")
+				return d.InvalidUsageError("--no-submit and --dry-run are mutually exclusive")
 			}
 
 			needsClientForResolve := len(explicitVersionIDs) == 0
@@ -264,15 +265,12 @@ func rollbackBackgroundAssetReviewSubmission(ctx context.Context, d *shared.Deps
 // not cancel. The draft is kept rather than leaked: the hint names how to
 // check it, reuse it with --review-submission-id, send it, or change it.
 func keptBackgroundAssetReviewSubmissionError(submissionID string, err error) error {
-	return shared.WithJSONRecoveryHint(&shared.HintedError{
-		Err: err,
-		Hint: fmt.Sprintf(
-			"It is likely an unsubmitted draft (READY_FOR_REVIEW), which App Store Connect does not cancel. Check it with `asc review submissions-get --id %s --include items`. To reuse it, run this command again with `--review-submission-id %s`; versions already attached are skipped. To send it as it is, run `asc review submissions-submit --id %s --confirm`. To change it, remove an item with `asc review items remove --id ITEM_ID --confirm`.",
-			submissionID,
-			submissionID,
-			submissionID,
-		),
-	}, "The new review draft was retained. Find it with asc review submissions-list --app APP_ID and inspect its items with asc review submissions-get --id SUBMISSION_ID --include items. If it is the intended draft, reuse it with --review-submission-id SUBMISSION_ID.")
+	return shared.WithRecoveryHints(err, fmt.Sprintf(
+		"It is likely an unsubmitted draft (READY_FOR_REVIEW), which App Store Connect does not cancel. Check it with `asc review submissions-get --id %s --include items`. To reuse it, run this command again with `--review-submission-id %s`; versions already attached are skipped. To send it as it is, run `asc review submissions-submit --id %s --confirm`. To change it, remove an item with `asc review items remove --id ITEM_ID --confirm`.",
+		submissionID,
+		submissionID,
+		submissionID,
+	), "The new review draft was retained. Find it with asc review submissions-list --app APP_ID and inspect its items with asc review submissions-get --id SUBMISSION_ID --include items. If it is the intended draft, reuse it with --review-submission-id SUBMISSION_ID.")
 }
 
 type backgroundAssetsSubmitResult struct {
@@ -332,7 +330,7 @@ type backgroundAssetSubmitClient interface {
 
 func validateBackgroundAssetReviewSubmissionCreateReceipt(response *asc.ReviewSubmissionResponse, appID, platform string) error {
 	if response == nil {
-		return fmt.Errorf("created review submission response is required")
+		return fmt.Errorf("created review submission response is %w", inputerror.ErrRequired)
 	}
 	resource := &response.Data
 	if resource.Type != asc.ResourceTypeReviewSubmissions {
@@ -376,7 +374,7 @@ func validateBackgroundAssetReviewSubmissionBeforeAdd(ctx context.Context, d *sh
 		return err
 	}
 	if response == nil {
-		return fmt.Errorf("review submission response is required")
+		return fmt.Errorf("review submission response is %w", inputerror.ErrRequired)
 	}
 	resource := &response.Data
 	if resource.Type != asc.ResourceTypeReviewSubmissions {
@@ -615,7 +613,7 @@ func fetchAlreadyAttachedBackgroundAssetVersions(ctx context.Context, d *shared.
 		return nil, fmt.Errorf("list submission items: %w", err)
 	}
 	page := first
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	for pageNumber := 1; ; pageNumber++ {
 		for _, item := range page.Data {
 			if item.Relationships == nil || item.Relationships.BackgroundAssetVersion == nil {
@@ -642,10 +640,9 @@ func fetchAlreadyAttachedBackgroundAssetVersions(ctx context.Context, d *shared.
 		if pageNumber >= backgroundAssetsReviewSubmissionItemsMaxPages {
 			return nil, fmt.Errorf("paginate submission items: page %d exceeds the maximum of %d pages", pageNumber+1, backgroundAssetsReviewSubmissionItemsMaxPages)
 		}
-		if _, exists := seenNext[nextURL]; exists {
-			return nil, fmt.Errorf("paginate submission items: page %d: %w", pageNumber+1, asc.ErrRepeatedPaginationURL)
+		if err := nextGuard.Check(pageNumber+1, nextURL); err != nil {
+			return nil, fmt.Errorf("paginate submission items: %w", err)
 		}
-		seenNext[nextURL] = struct{}{}
 		pageCtx, pageCancel := backgroundAssetSubmitRequestContext(ctx, d)
 		page, err = client.GetReviewSubmissionItemsStrict(pageCtx, submissionID, asc.NextURL[asc.ReviewSubmissionItemsOption](nextURL), asc.WithReviewSubmissionItemsInclude([]string{"backgroundAssetVersion"}))
 		pageCancel()

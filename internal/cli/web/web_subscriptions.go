@@ -2,10 +2,8 @@ package web
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
-	"net/http"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -103,7 +101,7 @@ Examples:
 			trimmedPlanAvailabilityID := strings.TrimSpace(*planAvailabilityID)
 			switch {
 			case trimmedSubscriptionID == "":
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}
@@ -239,9 +237,8 @@ func withWebAccountHolderHint(err error, operation string) error {
 	if err == nil {
 		return nil
 	}
-	var apiErr *webcore.APIError
-	if errors.As(err, &apiErr) && apiErr.Status == http.StatusForbidden {
-		return fmt.Errorf("%s failed: removing an approved auto-renewable subscription from sale requires the App Store Connect Account Holder role: %w", operation, err)
+	if forbidden, ok := webForbiddenError(err, operation, "removing an approved auto-renewable subscription from sale requires the App Store Connect Account Holder role"); ok {
+		return forbidden
 	}
 	return withWebAuthHint(err, operation)
 }

@@ -112,18 +112,21 @@ Examples:
 
 			normalizedReportType, err := normalizeFinanceReportType(*reportType)
 			if err != nil {
-				return d.UsageErrorf("finance reports: %v", err)
+				return d.UsageErr(fmt.Errorf("finance reports: %w", err))
 			}
 			reportDate, err := normalizeFinanceReportDate(*date)
 			if err != nil {
-				return d.UsageErrorf("finance reports: %v", err)
+				return d.UsageErr(fmt.Errorf("finance reports: %w", err))
 			}
 			regionCode, err := normalizeFinanceReportRegion(normalizedReportType, *region)
 			if err != nil {
-				return d.UsageErrorf("finance reports: %v", err)
+				return d.UsageErr(fmt.Errorf("finance reports: %w", err))
 			}
 			defaultOutput := fmt.Sprintf("finance_report_%s_%s_%s.tsv.gz", reportDate, string(normalizedReportType), regionCode)
 			compressedPath, decompressedPath := shared.ResolveReportOutputPaths(*output, defaultOutput, ".tsv", *decompress)
+			if err := d.CheckReportOutputsAvailable(compressedPath, decompressedPath); err != nil {
+				return fmt.Errorf("finance reports: %w", err)
+			}
 
 			compressedSize, err := d.DownloadReportToFile(ctx, compressedPath, func(requestCtx context.Context, client *asc.Client) (*asc.ReportDownload, error) {
 				return client.DownloadFinanceReport(requestCtx, asc.FinanceReportParams{
@@ -141,7 +144,7 @@ Examples:
 						parameter = "--date"
 					}
 					return shared.WithDiagnostic(
-						shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: financeReportNotFoundHint}, financeReportNotFoundHint),
+						shared.WithRecoveryHints(err, financeReportNotFoundHint, financeReportNotFoundHint),
 						shared.DiagnosticResourceNotFound,
 						parameter,
 					)

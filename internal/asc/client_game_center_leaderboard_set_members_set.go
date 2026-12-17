@@ -78,7 +78,7 @@ func listGameCenterLeaderboardSetMemberIDs(ctx context.Context, setID string, li
 	ids := make([]string, 0)
 	nextURL := ""
 	page := 1
-	seenNext := make(map[string]struct{})
+	var guard NextPageGuard
 
 	for {
 		opts := []GCLeaderboardSetMembersOption{Limit[GCLeaderboardSetMembersOption](200)}
@@ -102,11 +102,9 @@ func listGameCenterLeaderboardSetMemberIDs(ctx context.Context, setID string, li
 		if nextURL == "" {
 			break
 		}
-		nextIdentity := PaginationURLIdentity(nextURL)
-		if _, ok := seenNext[nextIdentity]; ok {
-			return nil, fmt.Errorf("page %d: %w", page+1, ErrRepeatedPaginationURL)
+		if err := guard.Check(page+1, nextURL); err != nil {
+			return nil, err
 		}
-		seenNext[nextIdentity] = struct{}{}
 		page++
 	}
 

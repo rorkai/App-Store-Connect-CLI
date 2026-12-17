@@ -43,14 +43,14 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			trimmedSetID := strings.TrimSpace(*setID)
 			if trimmedSetID == "" {
-				return d.UsageError("screenshots reorder: --set-id is required")
+				return d.RequiredFlagError("--set-id", "screenshots reorder: --set-id is required")
 			}
 			if strings.TrimSpace(*ids) == "" {
-				return d.UsageError("screenshots reorder: --ids is required")
+				return d.RequiredFlagError("--ids", "screenshots reorder: --ids is required")
 			}
 			orderedIDs, err := parseScreenshotReorderIDs(*ids)
 			if err != nil {
-				return d.UsageErrorf("screenshots reorder: --ids %v", err)
+				return d.UsageErr(fmt.Errorf("screenshots reorder: --ids %w", err))
 			}
 
 			client, err := d.Client()

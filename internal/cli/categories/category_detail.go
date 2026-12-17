@@ -23,12 +23,11 @@ func newCategoriesGetCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc categories view --category-id "GAMES"`,
-		IDFlag:             "category-id",
-		IDUsage:            "App category ID",
-		IDType:             "appCategories",
-		RequiredDiagnostic: true,
-		FetchErrorPrefix:   "categories view",
-		Deps:               d,
+		IDFlag:           "category-id",
+		IDUsage:          "App category ID",
+		IDType:           "appCategories",
+		FetchErrorPrefix: "categories view",
+		Deps:             d,
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppCategory(ctx, id)
 		},
@@ -46,11 +45,10 @@ func newCategoriesParentCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc categories parent --category-id "GAMES"`,
-		IDFlag:             "category-id",
-		IDUsage:            "App category ID",
-		IDType:             "appCategories",
-		RequiredDiagnostic: true,
-		FetchErrorPrefix:   "categories parent",
+		IDFlag:           "category-id",
+		IDUsage:          "App category ID",
+		IDType:           "appCategories",
+		FetchErrorPrefix: "categories parent",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppCategoryParent(ctx, id)
 		},
@@ -95,7 +93,7 @@ Examples:
 				return fmt.Errorf("categories subcategories: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.AppCategoriesOption{

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // LatestBuildSelectionOptions controls how latest/next build helpers select
@@ -65,7 +66,7 @@ func (d *Deps) NormalizeLatestBuildSelectionOptions(appID, version, platform, pr
 
 func normalizeLatestBuildSelectionOptionsTo(stderr io.Writer, resolveApp func(string) string, appID, version, platform, processingState string, excludeExpired bool) (LatestBuildSelectionOptions, error) {
 	if resolveApp(strings.TrimSpace(appID)) == "" {
-		return LatestBuildSelectionOptions{}, usageErrorTo(stderr, "--app is required (or set ASC_APP_ID)")
+		return LatestBuildSelectionOptions{}, requiredFlagErrorTo(stderr, "--app", "--app is required (or set ASC_APP_ID)")
 	}
 
 	processingStateValues, err := normalizeBuildProcessingStateFilterTo(stderr, processingState, BuildProcessingStateFilterOptions{})
@@ -77,7 +78,7 @@ func normalizeLatestBuildSelectionOptionsTo(stderr io.Writer, resolveApp func(st
 	if normalizedPlatform != "" {
 		normalizedPlatform, err = NormalizeAppStoreVersionPlatform(normalizedPlatform)
 		if err != nil {
-			return LatestBuildSelectionOptions{}, usageErrorTo(stderr, err.Error())
+			return LatestBuildSelectionOptions{}, usageErrTo(stderr, err.Error(), err)
 		}
 	}
 
@@ -99,7 +100,7 @@ func (d *Deps) ResolveNextBuildNumber(ctx context.Context, client *asc.Client, o
 
 func resolveNextBuildNumberTo(ctx context.Context, stderr io.Writer, resolveApp func(string) string, client *asc.Client, opts NextBuildNumberOptions) (*asc.BuildsNextBuildNumberResult, error) {
 	if opts.InitialBuildNumber < 1 {
-		return nil, usageErrorTo(stderr, "--initial-build-number must be >= 1")
+		return nil, invalidUsageErrorTo(stderr, "--initial-build-number must be >= 1")
 	}
 
 	// Resolving the next build number walks the full processed build history
@@ -225,12 +226,12 @@ func ApplyBuildNumberFloor(next, local string) (string, error) {
 
 func resolveBuildSelectionScope(ctx context.Context, stderr io.Writer, resolveApp func(string) string, client *asc.Client, opts LatestBuildSelectionOptions, allowEmpty bool) (*latestBuildSelectionResult, error) {
 	if client == nil {
-		return nil, fmt.Errorf("build client is required")
+		return nil, fmt.Errorf("build client is %w", inputerror.ErrRequired)
 	}
 
 	resolvedAppID := resolveApp(opts.AppID)
 	if resolvedAppID == "" {
-		return nil, usageErrorTo(stderr, "--app is required (or set ASC_APP_ID)")
+		return nil, requiredFlagErrorTo(stderr, "--app", "--app is required (or set ASC_APP_ID)")
 	}
 
 	lookupCtx, lookupCancel := contextWithTimeout(ctx)

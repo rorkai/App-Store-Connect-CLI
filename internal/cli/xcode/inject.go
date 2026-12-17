@@ -139,7 +139,7 @@ Examples:
 			if err != nil {
 				var usageErr xcodeInjectUsageError
 				if errors.As(err, &usageErr) {
-					return d.UsageError(usageErr.Error())
+					return d.UsageErr(usageErr)
 				}
 				return fmt.Errorf("xcode inject: %w", err)
 			}
@@ -163,11 +163,17 @@ Examples:
 
 type xcodeInjectUsageError struct {
 	message string
+	cause   error
 }
 
 func (e xcodeInjectUsageError) Error() string {
+	if e.cause != nil {
+		return e.cause.Error()
+	}
 	return e.message
 }
+
+func (e xcodeInjectUsageError) Unwrap() error { return e.cause }
 
 func newXcodeInjectUsageError(format string, args ...any) error {
 	return xcodeInjectUsageError{message: fmt.Sprintf(format, args...)}
@@ -176,7 +182,7 @@ func newXcodeInjectUsageError(format string, args ...any) error {
 func runXcodeInject(opts xcodeInjectOptions) (xcodeInjectResult, error) {
 	opts.ManifestPath = strings.TrimSpace(opts.ManifestPath)
 	if opts.ManifestPath == "" {
-		return xcodeInjectResult{}, newXcodeInjectUsageError("--manifest is required")
+		return xcodeInjectResult{}, xcodeInjectUsageError{cause: &shared.MissingFlagError{Flag: "--manifest"}}
 	}
 
 	manifest, err := readXcodeInjectManifest(opts.ManifestPath)

@@ -446,3 +446,59 @@ func nukeResourceIDs(resources []asc.SigningSyncNukeResource) []string {
 	}
 	return ids
 }
+
+func TestListSigningNukeResourcesRejectRepeatedNextURL(t *testing.T) {
+	tests := []struct {
+		name string
+		path string
+		list func(context.Context, *asc.Client) error
+	}{
+		{
+			name: "profiles",
+			path: "/v1/profiles",
+			list: func(ctx context.Context, client *asc.Client) error {
+				deps, _, _ := newSigningTestDeps()
+				_, err := listSigningNukeProfiles(ctx, deps, client, "IOS_APP_DEVELOPMENT")
+				return err
+			},
+		},
+		{
+			name: "certificates",
+			path: "/v1/certificates",
+			list: func(ctx context.Context, client *asc.Client) error {
+				deps, _, _ := newSigningTestDeps()
+				_, err := listSigningNukeCertificates(ctx, deps, client, "DEVELOPMENT")
+				return err
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requests := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				requests++
+				w.Header().Set("Content-Type", "application/json")
+				if requests > 6 {
+					w.WriteHeader(http.StatusBadRequest)
+					_, _ = io.WriteString(w, `{"errors":[{"status":"400","code":"PARAMETER_ERROR","title":"pagination did not stop"}]}`)
+					return
+				}
+				// Later pages repeat the first next link as a relative URL.
+				next := tt.path + "?cursor=AQ"
+				if requests == 1 {
+					next = "https://api.appstoreconnect.apple.com" + next
+				}
+				_, _ = io.WriteString(w, `{"data":[],"links":{"next":"`+next+`"}}`)
+			}))
+			t.Cleanup(server.Close)
+
+			err := tt.list(context.Background(), newSigningFetchServerTestClient(t, server))
+			if !errors.Is(err, asc.ErrRepeatedPaginationURL) {
+				t.Fatalf("error = %v, want %v", err, asc.ErrRepeatedPaginationURL)
+			}
+			if requests != 2 {
+				t.Fatalf("requests = %d, want 2", requests)
+			}
+		})
+	}
+}
