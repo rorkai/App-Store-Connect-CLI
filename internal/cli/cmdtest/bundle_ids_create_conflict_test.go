@@ -38,6 +38,13 @@ func TestBundleIDsCreateConflictNamesTheCause(t *testing.T) {
 			wantJSON:  "Choose a different --identifier",
 			notInText: "already registered",
 		},
+		{
+			name:      "registered on this team only for another platform",
+			list:      `{"data":[{"type":"bundleIds","id":"BUNDLE9999","attributes":{"identifier":"com.example.app","name":"Example","platform":"MAC_OS"}}],"links":{}}`,
+			wantText:  "Hint: This team registered com.example.app only for MAC_OS. Inspect it with `asc bundle-ids list --identifier com.example.app` before choosing a different --identifier.\n",
+			wantJSON:  "This team registered this identifier only for another platform.",
+			notInText: "another team",
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

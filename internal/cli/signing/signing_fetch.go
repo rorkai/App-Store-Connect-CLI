@@ -861,7 +861,8 @@ func bundleIdentifierMatches(parent, candidate string, matchExtensions bool) boo
 // Connect's filter[identifier] is a prefix/substring match, so the filtered
 // list is read in full and narrowed client-side to the exact identifier and
 // its dotted descendants. An identifier registered on several platforms
-// resolves to the bundle ID that profileType can sign.
+// resolves to the bundle ID that profileType can sign, and extensions that
+// profileType cannot sign are skipped.
 func listSigningBundleIDs(ctx context.Context, client *asc.Client, identifier, profileType string, matchExtensions bool) ([]asc.Resource[asc.BundleIDAttributes], error) {
 	platforms := signingBundleIDPlatforms(profileType)
 	if !matchExtensions || strings.Contains(identifier, "*") {
@@ -926,6 +927,10 @@ func listSigningBundleIDs(ctx context.Context, client *asc.Client, identifier, p
 	matched := []asc.Resource[asc.BundleIDAttributes]{selected}
 	for _, key := range extensionOrder {
 		extension, err := shared.SelectUniqueBundleID(extensions[key][0].Attributes.Identifier, "", extensions[key], platforms...)
+		var platformErr *shared.BundleIDPlatformError
+		if errors.As(err, &platformErr) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}

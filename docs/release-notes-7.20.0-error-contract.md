@@ -89,7 +89,14 @@ otherwise.
   tvOS and Mac Catalyst profiles, `MAC_OS` or `UNIVERSAL` for macOS profiles.
   They used the first match, which could create or replace the profile for
   the other platform's bundle ID. When more than one bundle ID still fits,
-  the command stops before any write and lists them.
+  the command stops before any write and lists them. An identifier
+  registered only on a platform the profile type cannot sign now stops
+  before any write with an error naming both platforms, and
+  `--match-extensions` skips extensions registered only on such a platform.
+- `asc bundle-ids create` no longer answers Apple's 409 by pointing at a
+  bundle ID this team registered for another platform. It now says the
+  identifier is registered only for that platform and points to
+  `asc bundle-ids list --identifier` before choosing a different `--identifier`.
 
 ## Other changes
 

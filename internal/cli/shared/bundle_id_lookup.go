@@ -40,17 +40,54 @@ func FindUniqueBundleID(ctx context.Context, client *asc.Client, identifier, fla
 	return &asc.BundleIDResponse{Data: match}, nil
 }
 
-// SelectUniqueBundleID returns the only bundle ID in matches, which all share
-// identifier. When several match, the one whose platform is in platforms is
-// used; otherwise it returns an AmbiguousSelectionError naming flag.
-func SelectUniqueBundleID(identifier, flag string, matches []asc.Resource[asc.BundleIDAttributes], platforms ...asc.BundleIDPlatform) (asc.Resource[asc.BundleIDAttributes], error) {
-	if len(matches) == 1 {
-		return matches[0], nil
+// BundleIDPlatformError reports that identifier is registered only on
+// platforms the caller cannot use. It matches ErrBundleIDNotFound.
+type BundleIDPlatformError struct {
+	Identifier string
+	Registered []asc.BundleIDPlatform
+	Required   []asc.BundleIDPlatform
+}
+
+func (e *BundleIDPlatformError) Error() string {
+	return fmt.Sprintf("bundle ID %s is registered for %s, not %s", e.Identifier, joinBundleIDPlatforms(e.Registered), joinBundleIDPlatforms(e.Required))
+}
+
+func (e *BundleIDPlatformError) Unwrap() error { return ErrBundleIDNotFound }
+
+func joinBundleIDPlatforms(platforms []asc.BundleIDPlatform) string {
+	names := make([]string, 0, len(platforms))
+	for _, platform := range platforms {
+		names = append(names, string(platform))
 	}
-	var compatible []asc.Resource[asc.BundleIDAttributes]
-	for _, match := range matches {
-		if slices.Contains(platforms, match.Attributes.Platform) {
-			compatible = append(compatible, match)
+	return strings.Join(names, " or ")
+}
+
+// SelectUniqueBundleID returns the only bundle ID in matches, which all share
+// identifier, whose platform is in platforms; with no platforms every match
+// qualifies, and a match without a platform qualifies when no other does.
+// When none qualifies it returns a BundleIDPlatformError, and when several do
+// an AmbiguousSelectionError naming flag.
+func SelectUniqueBundleID(identifier, flag string, matches []asc.Resource[asc.BundleIDAttributes], platforms ...asc.BundleIDPlatform) (asc.Resource[asc.BundleIDAttributes], error) {
+	compatible := matches
+	if len(platforms) > 0 {
+		var unreported []asc.Resource[asc.BundleIDAttributes]
+		var registered []asc.BundleIDPlatform
+		compatible = nil
+		for _, match := range matches {
+			switch {
+			case match.Attributes.Platform == "":
+				unreported = append(unreported, match)
+			case slices.Contains(platforms, match.Attributes.Platform):
+				compatible = append(compatible, match)
+			default:
+				registered = append(registered, match.Attributes.Platform)
+			}
+		}
+		if len(compatible) == 0 {
+			compatible = unreported
+		}
+		if len(compatible) == 0 {
+			return asc.Resource[asc.BundleIDAttributes]{}, &BundleIDPlatformError{Identifier: identifier, Registered: registered, Required: platforms}
 		}
 	}
 	if len(compatible) == 1 {
