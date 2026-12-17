@@ -262,8 +262,8 @@ func validateIAPImportProduct(d *shared.Deps, root rootfs.Root, raw iapImportPro
 		if localization.Name == "" {
 			return iapImportProduct{}, "", d.MissingUsageErrorf("iap import: products[%d].localizations[%d]: name is required", index, localizationIndex)
 		}
-		if iapDescriptionTooLong(localization.Description) {
-			return iapImportProduct{}, "", d.InvalidUsageErrorf("iap import: products[%d].localizations[%d]: description must be at most %d characters", index, localizationIndex, iapDescriptionMaxLength)
+		if shared.ProductLocalizationDescriptionTooLong(localization.Description) {
+			return iapImportProduct{}, "", d.InvalidUsageErrorf("iap import: products[%d].localizations[%d]: description must be at most %d characters", index, localizationIndex, shared.ProductLocalizationDescriptionMaxLength)
 		}
 		if _, exists := locales[localization.Locale]; exists {
 			return iapImportProduct{}, "", d.InvalidUsageErrorf("iap import: products[%d]: duplicate locale %q", index, localization.Locale)

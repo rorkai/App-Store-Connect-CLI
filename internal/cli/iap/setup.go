@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/clipperhouse/displaywidth"
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -21,8 +20,6 @@ import (
 )
 
 const (
-	iapDescriptionMaxLength = 55
-
 	iapSetupStepCreateIAP           = "create_iap"
 	iapSetupStepCreateVersion       = "create_version"
 	iapSetupStepCreateLocalization  = "create_localization"
@@ -156,38 +153,6 @@ type iapSetupVerification struct {
 	ReviewScreenshotState    string   `json:"reviewScreenshotState,omitempty"`
 }
 
-// iapDescriptionConstraints declares the --description limit that
-// validateIAPDescriptionLength enforces.
-var iapDescriptionConstraints = shared.CommandConstraints{Rules: []shared.ConstraintRule{{
-	Kind: "maxLength", Flags: []string{"--description"}, Maximum: new(iapDescriptionMaxLength), Unit: "graphemeClusters", TrimSpace: true,
-}}}
-
-func validateIAPDescriptionLength(d *shared.Deps, description string) error {
-	if iapDescriptionTooLong(description) {
-		return shared.WithMaxLengthDiagnostic(d.InvalidUsageErrorf("--description must be at most %d characters", iapDescriptionMaxLength), "--description", iapDescriptionMaxLength)
-	}
-	return nil
-}
-
-// iapDescriptionTooLong is the one in-app purchase description limit every
-// writer checks: setup, localization create/update, and both imports.
-func iapDescriptionTooLong(description string) bool {
-	characters := displaywidth.StringGraphemes(strings.TrimSpace(description))
-	for count := 1; characters.Next(); count++ {
-		if count > iapDescriptionMaxLength {
-			return true
-		}
-	}
-	return false
-}
-
-func validateIAPDescriptionImportValues(values map[string]string) error {
-	if iapDescriptionTooLong(values["description"]) {
-		return fmt.Errorf("field \"description\" must be at most %d characters", iapDescriptionMaxLength)
-	}
-	return nil
-}
-
 // newIAPSetupCommand returns the high-level IAP bootstrap workflow command.
 func newIAPSetupCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("setup", flag.ExitOnError)
@@ -203,7 +168,7 @@ func newIAPSetupCommand(d *shared.Deps) *ffcli.Command {
 	locale := fs.String("locale", "", "Locale for the first localization (e.g., en-US)")
 	displayName := fs.String("display-name", "", "Display name for the first localization")
 	nameAlias := fs.String("name", "", "Display name alias")
-	description := fs.String("description", "", fmt.Sprintf("Description for the first localization (at most %d characters)", iapDescriptionMaxLength))
+	description := fs.String("description", "", fmt.Sprintf("Description for the first localization (at most %d characters)", shared.ProductLocalizationDescriptionMaxLength))
 
 	baseTerritory := fs.String("base-territory", "", "Base territory input for the initial price schedule (accepts alpha-2, alpha-3, or exact English country name)")
 	pricePointID := fs.String("price-point-id", "", "Explicit price point ID for the initial price schedule")
@@ -216,7 +181,7 @@ func newIAPSetupCommand(d *shared.Deps) *ffcli.Command {
 	reviewScreenshot := fs.String("review-screenshot", "", "Path to the App Review screenshot for the in-app purchase")
 	noVerify := fs.Bool("no-verify", false, "Skip post-create readback verification for faster execution")
 	output := d.BindOutputFlags(fs)
-	shared.SetCommandConstraints(fs, iapDescriptionConstraints)
+	shared.SetCommandConstraints(fs, shared.ProductLocalizationDescriptionConstraints)
 
 	shared.HideFlagFromHelp(fs.Lookup("ref-name"))
 	shared.HideFlagFromHelp(fs.Lookup("name"))
@@ -343,7 +308,7 @@ Examples:
 				if opts.DisplayName == "" {
 					return d.MissingUsageError("--display-name is required when localization flags are provided")
 				}
-				if err := validateIAPDescriptionLength(d, opts.Description); err != nil {
+				if err := shared.ValidateProductLocalizationDescription(d, opts.Description); err != nil {
 					return err
 				}
 			}

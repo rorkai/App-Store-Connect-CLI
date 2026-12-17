@@ -9,7 +9,6 @@ import (
 	"io"
 	"sort"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -34,8 +33,6 @@ const (
 	subscriptionsSetupStepSetPrice                = "set_price"
 	subscriptionsSetupStepSetAvailability         = "set_availability"
 	subscriptionsSetupStepVerifyState             = "verify_state"
-
-	subscriptionDescriptionMaxLength = 55
 )
 
 type subscriptionsSetupOptions struct {
@@ -157,32 +154,6 @@ func newSubscriptionsSetupConflictError(format string, args ...any) error {
 }
 
 // newSubscriptionsSetupCommand returns the high-level subscriptions bootstrap workflow command.
-// subscriptionDescriptionConstraints declares the --description limit that
-// validateSubscriptionDescriptionLength enforces.
-var subscriptionDescriptionConstraints = shared.CommandConstraints{Rules: []shared.ConstraintRule{{
-	Kind: "maxLength", Flags: []string{"--description"}, Maximum: new(subscriptionDescriptionMaxLength), Unit: "unicodeCodePoints", TrimSpace: true,
-}}}
-
-func validateSubscriptionDescriptionLength(d *shared.Deps, description string) error {
-	if subscriptionDescriptionTooLong(description) {
-		return shared.WithMaxLengthDiagnostic(d.InvalidUsageErrorf("--description must be at most %d characters", subscriptionDescriptionMaxLength), "--description", subscriptionDescriptionMaxLength)
-	}
-	return nil
-}
-
-// subscriptionDescriptionTooLong is the one subscription description limit
-// every writer checks: setup, localization create/update, and import.
-func subscriptionDescriptionTooLong(description string) bool {
-	return utf8.RuneCountInString(strings.TrimSpace(description)) > subscriptionDescriptionMaxLength
-}
-
-func validateSubscriptionDescriptionImportValues(values map[string]string) error {
-	if subscriptionDescriptionTooLong(values["description"]) {
-		return fmt.Errorf("field \"description\" must be at most %d characters", subscriptionDescriptionMaxLength)
-	}
-	return nil
-}
-
 func newSubscriptionsSetupCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("setup", flag.ExitOnError)
 
@@ -206,7 +177,7 @@ func newSubscriptionsSetupCommand(d *shared.Deps) *ffcli.Command {
 	locale := fs.String("locale", "", "Locale for the first subscription localization (e.g., en-US)")
 	displayName := fs.String("display-name", "", "Display name for the first subscription localization")
 	nameAlias := fs.String("name", "", "Display name alias")
-	description := fs.String("description", "", fmt.Sprintf("Description for the first subscription localization (at most %d characters)", subscriptionDescriptionMaxLength))
+	description := fs.String("description", "", fmt.Sprintf("Description for the first subscription localization (at most %d characters)", shared.ProductLocalizationDescriptionMaxLength))
 	reviewScreenshot := fs.String("review-screenshot", "", "Path to the App Review screenshot for the subscription")
 
 	priceTerritory := fs.String("price-territory", "", "Territory used to resolve and verify the initial subscription price (accepts alpha-2, alpha-3, or exact English country name)")
@@ -222,7 +193,7 @@ func newSubscriptionsSetupCommand(d *shared.Deps) *ffcli.Command {
 	noVerify := fs.Bool("no-verify", false, "Skip post-create readback verification for faster execution")
 	repair := fs.Bool("repair", false, "Atomically rebuild and re-save the complete equalized price matrix")
 	output := d.BindOutputFlags(fs)
-	shared.SetCommandConstraints(fs, subscriptionDescriptionConstraints)
+	shared.SetCommandConstraints(fs, shared.ProductLocalizationDescriptionConstraints)
 
 	shared.HideFlagFromHelp(fs.Lookup("group-ref-name"))
 	shared.HideFlagFromHelp(fs.Lookup("ref-name"))
@@ -364,7 +335,7 @@ Examples:
 				if opts.DisplayName == "" {
 					return d.MissingUsageError("--display-name is required when localization flags are provided")
 				}
-				if err := validateSubscriptionDescriptionLength(d, opts.Description); err != nil {
+				if err := shared.ValidateProductLocalizationDescription(d, opts.Description); err != nil {
 					return err
 				}
 			}

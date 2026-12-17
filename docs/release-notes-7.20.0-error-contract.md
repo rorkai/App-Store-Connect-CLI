@@ -30,7 +30,7 @@ The exit code and the text error are unchanged unless the table says so.
 | `asc auth login --network` when App Store Connect answers the check with 404 | `request_failed` | `resource_not_found` |
 | `asc web auth export` without `--apple-id`, other last-web-session lookups, and `asc cloudkit auth status`, when the keychain holding the web session cannot be read | no cached web session | the keychain access error, with the step that grants access |
 | `asc builds wait` when `--timeout` expires before the build is ready | `command_failed` | `state_not_ready` |
-| `asc iap import`, `asc iap versions localizations import` and `asc subscriptions versions localizations import` with a description over 55 characters | App Store Connect's 409, after earlier writes | a usage error (exit `2`) before any request |
+| `asc iap import`, `asc iap versions localizations import` and `asc subscriptions versions localizations import` with a description longer than 55 UTF-16 code units (an emoji such as 😀 counts as two) | App Store Connect's 409, after earlier writes | a usage error (exit `2`) before any request |
 | `asc screenshots upload` when time runs out while App Store Connect is still processing a screenshot | `command_failed` | `state_not_ready` |
 | `asc metadata validate` on a `--dir` that holds no metadata files | `state_not_ready` | `invalid_input` |
 | `asc metadata push` and `asc metadata plan` with a `--dir` that does not exist, whatever `--include` selects | `invalid_input` | `file_not_found` |
@@ -66,7 +66,7 @@ otherwise.
 | `asc product-pages experiments list` and `create` with `--v2` and `--version-id` | `--version-id` ignored | `usage_error`, naming the `--v2 --app` form |
 | `asc product-pages experiments create` with `--platform` and without `--v2` | `--platform` ignored; a v1 experiment created | `usage_error` |
 | `asc iap offer-codes one-time-codes create` with a `--quantity` outside 500 to 25,000 (10 to 10,000 for `SANDBOX`), or an `--expiration-date` that is not after today | App Store Connect's 409 | `invalid_input` |
-| `asc iap versions localizations create` and `update`, and `asc subscriptions versions localizations create` and `update`, with a `--description` over 55 characters | sent | `invalid_input` |
+| `asc iap versions localizations create` and `update`, and `asc subscriptions versions localizations create` and `update`, with a `--description` longer than 55 UTF-16 code units (an emoji such as 😀 counts as two) | sent | `invalid_input` |
 | `asc apps update --primary-locale` outside the App Store locale list, such as `xx-ZZ` | sent | `usage_error` |
 | `asc migrate export` when reading the app's app info fails | exported without the app info localizations | fails with the read error and writes nothing |
 
