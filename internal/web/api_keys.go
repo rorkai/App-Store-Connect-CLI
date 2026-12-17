@@ -263,7 +263,8 @@ func (c *Client) RevokeAPIKey(ctx context.Context, keyID, kind string) error {
 	return err
 }
 
-// DownloadAPIKey downloads and decodes the one-time P8 for an API key.
+// DownloadAPIKey downloads and decodes the one-time P8 for an API key. The
+// request is sent once; callers retry with IsAPIKeyDownloadRetryable.
 func (c *Client) DownloadAPIKey(ctx context.Context, keyID string) ([]byte, error) {
 	keyID = strings.TrimSpace(keyID)
 	if keyID == "" {
@@ -272,7 +273,7 @@ func (c *Client) DownloadAPIKey(ctx context.Context, keyID string) ([]byte, erro
 	query := url.Values{}
 	query.Set("fields[apiKeys]", "privateKey")
 	path := "/apiKeys/" + url.PathEscape(keyID) + "?" + query.Encode()
-	body, err := c.doIrisV1Request(ctx, http.MethodGet, path, nil)
+	body, err := c.doIrisV1Request(context.WithValue(ctx, callerRetriesKey{}, true), http.MethodGet, path, nil)
 	if err != nil {
 		return nil, err
 	}

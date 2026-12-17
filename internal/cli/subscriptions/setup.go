@@ -693,7 +693,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 			StartDate: opts.StartDate,
 			PlanType:  asc.SubscriptionPlanTypeUpfront,
 		}
-		priceCtx, priceCancel := d.Timeout(ctx)
+		priceCtx, priceCancel := d.ReadSequenceTimeout(ctx)
 		preflightFoundPrice, preflightHasExistingPrices, err = findExistingSubscriptionSetupPrice(priceCtx, client, result.SubscriptionID, resolvedPricePointID, opts.PriceTerritory, priceAttrs)
 		priceCancel()
 		if err != nil {
@@ -730,7 +730,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 		availabilityAttrs := asc.SubscriptionAvailabilityAttributes{
 			AvailableInNewTerritories: opts.AvailableInNewTerritories,
 		}
-		availabilityCtx, availabilityCancel := d.Timeout(ctx)
+		availabilityCtx, availabilityCancel := d.ReadSequenceTimeout(ctx)
 		preflightAvailabilityID, preflightFoundAvailability, preflightHasAvailability, err = findExistingSubscriptionSetupAvailability(availabilityCtx, client, result.SubscriptionID, availabilityTerritories, availabilityAttrs)
 		availabilityCancel()
 		if err != nil {
@@ -917,7 +917,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 				found = preflightFoundPrice
 				hasExistingPrices = preflightHasExistingPrices
 			} else {
-				priceCtx, priceCancel := d.Timeout(ctx)
+				priceCtx, priceCancel := d.ReadSequenceTimeout(ctx)
 				found, hasExistingPrices, err = findExistingSubscriptionSetupPrice(priceCtx, client, result.SubscriptionID, result.ResolvedPricePointID, opts.PriceTerritory, priceAttrs)
 				priceCancel()
 				if err != nil {
@@ -980,7 +980,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 				found = preflightFoundAvailability
 				hasExistingAvailability = preflightHasAvailability
 			} else {
-				availabilityCtx, availabilityCancel := d.Timeout(ctx)
+				availabilityCtx, availabilityCancel := d.ReadSequenceTimeout(ctx)
 				existingAvailabilityID, found, hasExistingAvailability, err = findExistingSubscriptionSetupAvailability(availabilityCtx, client, result.SubscriptionID, availabilityTerritories, availabilityAttrs)
 				availabilityCancel()
 				if err != nil {
@@ -1297,7 +1297,7 @@ func verifySubscriptionsSetupState(ctx context.Context, d *shared.Deps, client *
 		for _, target := range expectedMatrix {
 			expectedTerritories = append(expectedTerritories, target.TerritoryID)
 		}
-		priceCtx, priceCancel := d.Timeout(ctx)
+		priceCtx, priceCancel := d.ReadSequenceTimeout(ctx)
 		priceState, err := fetchSubscriptionPriceImportStateForPlans(priceCtx, d, client, result.SubscriptionID, asc.SubscriptionPlanTypeUpfront)
 		priceCancel()
 		if err != nil {
@@ -1327,7 +1327,7 @@ func verifySubscriptionsSetupState(ctx context.Context, d *shared.Deps, client *
 			return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: message}, fmt.Errorf("%s", message)
 		}
 	} else if len(verification.Territories) > 0 {
-		priceCtx, priceCancel := d.Timeout(ctx)
+		priceCtx, priceCancel := d.ReadSequenceTimeout(ctx)
 		priceState, err := fetchSubscriptionPriceImportStateForPlans(priceCtx, d, client, result.SubscriptionID, asc.SubscriptionPlanTypeUpfront)
 		priceCancel()
 		if err != nil {
@@ -1482,7 +1482,7 @@ func ensureSubscriptionsSetupPriceMatrix(ctx context.Context, d *shared.Deps, cl
 		territories = append(territories, target.TerritoryID)
 	}
 
-	stateCtx, stateCancel := d.Timeout(ctx)
+	stateCtx, stateCancel := d.ReadSequenceTimeout(ctx)
 	state, err := fetchSubscriptionPriceImportStateForPlans(stateCtx, d, client, subscriptionID, asc.SubscriptionPlanTypeUpfront)
 	stateCancel()
 	if err != nil {

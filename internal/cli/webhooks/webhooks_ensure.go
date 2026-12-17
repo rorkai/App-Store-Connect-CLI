@@ -85,14 +85,14 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("webhooks ensure: %w", err)
 			}
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
+			readCtx, cancelRead := d.ReadSequenceTimeout(ctx)
+			defer cancelRead()
 
-			firstPage, err := client.GetAppWebhooks(requestCtx, resolvedAppID, asc.Limit[asc.WebhooksOption](webhooksMaxLimit))
+			firstPage, err := client.GetAppWebhooks(readCtx, resolvedAppID, asc.Limit[asc.WebhooksOption](webhooksMaxLimit))
 			if err != nil {
 				return fmt.Errorf("webhooks ensure: failed to list webhooks: %w", err)
 			}
-			allPages, err := asc.PaginateAll(requestCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+			allPages, err := asc.PaginateAll(readCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
 				return client.GetAppWebhooks(ctx, resolvedAppID, asc.NextURL[asc.WebhooksOption](nextURL))
 			})
 			if err != nil {
@@ -112,6 +112,9 @@ Examples:
 			if len(matches) > 1 {
 				return fmt.Errorf("webhooks ensure: %d webhooks match --url %s; delete the extras with \"asc webhooks delete\"", len(matches), trimmedURL)
 			}
+
+			requestCtx, cancel := d.Timeout(ctx)
+			defer cancel()
 
 			result := &asc.WebhookEnsureResult{AppID: resolvedAppID, URL: trimmedURL, Enabled: true, EventTypes: eventTypes}
 			if len(matches) == 0 {

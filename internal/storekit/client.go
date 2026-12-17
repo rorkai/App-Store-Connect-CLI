@@ -206,17 +206,12 @@ func (c *Client) request(ctx context.Context, method, path, contentType string, 
 		req.Header.Set("Content-Type", contentType)
 	}
 
-	resp, err := c.httpClient.Do(req)
+	// Reads are retried on transient statuses; writes are sent once.
+	responseBody, err := asc.RetryIdempotent(ctx, method, func() ([]byte, error) {
+		return c.send(req)
+	})
 	if err != nil {
-		return fmt.Errorf("StoreKit request failed: %w", err)
-	}
-	defer resp.Body.Close()
-	responseBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return fmt.Errorf("read StoreKit response: %w", err)
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return parseAPIError(responseBody, resp.StatusCode, resp.Header.Get("Retry-After"))
+		return err
 	}
 	if response == nil || len(bytes.TrimSpace(responseBody)) == 0 {
 		return nil
@@ -225,6 +220,26 @@ func (c *Client) request(ctx context.Context, method, path, contentType string, 
 		return fmt.Errorf("decode StoreKit response: %w", err)
 	}
 	return nil
+}
+
+func (c *Client) send(req *http.Request) ([]byte, error) {
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("StoreKit request failed: %w", err)
+	}
+	defer resp.Body.Close()
+	responseBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("read StoreKit response: %w", err)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		apiErr := parseAPIError(responseBody, resp.StatusCode, resp.Header.Get("Retry-After"))
+		if asc.IsRetryableStatus(resp.StatusCode) {
+			return nil, &asc.RetryableError{Err: apiErr, RetryAfter: max(time.Until(apiErr.RetryAfter), 0)}
+		}
+		return nil, apiErr
+	}
+	return responseBody, nil
 }
 
 func jsonBody(value any) ([]byte, error) {

@@ -46,8 +46,10 @@ func (d *Deps) ReviewScreenshotUsageError(parameter, message string) error {
 func reviewScreenshotUsageErrorTo(stderr io.Writer, parameter, message string) error {
 	message = strings.TrimSpace(SanitizeTerminal(message))
 	fmt.Fprintf(stderr, "Error: %s\n", message)
-	return WithDiagnostic(NewReportedUsageError(UsageErrorInvalidValue, message), DiagnosticInvalidInput, parameter)
+	return WithDiagnostic(WithJSONRecoveryHint(NewReportedUsageError(UsageErrorInvalidValue, message), reviewScreenshotFileHint), DiagnosticInvalidInput, parameter)
 }
+
+const reviewScreenshotFileHint = "App Store Connect accepts review screenshots only as PNG or JPEG data in a file named .png, .jpg, or .jpeg. Re-export the image as PNG or JPEG with a matching extension, then retry."
 
 // ReviewScreenshotDeliveryError reports a review screenshot that App Store
 // Connect rejected after upload as invalid --file input. The failed screenshot

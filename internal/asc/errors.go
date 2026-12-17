@@ -184,6 +184,13 @@ func IsRequiredAgreementError(err error) bool {
 	return RequiredAgreementRecoveryHint(err) != ""
 }
 
+// RequiredAgreementRemediation returns the required-agreement guidance for an
+// App Store Connect error code, or an empty string for any other code. Clients
+// that parse Apple's errors[] array themselves use it to match the API path.
+func RequiredAgreementRemediation(code string) string {
+	return remediationForAPIError(code)
+}
+
 func RequiredAgreementRecoveryHint(err error) string {
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) || apiErr == nil {
