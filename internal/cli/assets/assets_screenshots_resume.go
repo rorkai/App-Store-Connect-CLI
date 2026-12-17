@@ -457,6 +457,16 @@ func screenshotResumeInputError(err error) error {
 	return shared.WithJSONRecoveryHint(err, "Find failureArtifactPath in the failed upload result. Pass that unmodified JSON file to --resume.")
 }
 
+// screenshotResumePendingFileError classifies a pendingFiles entry of the
+// --resume artifact that is missing, unreadable as an image, or a duplicate.
+func screenshotResumePendingFileError(err error) error {
+	classified, ok := classifyMediaInput(markMediaInput(err, ""), "--resume")
+	if !ok {
+		return shared.NewValidationError(err)
+	}
+	return shared.WithJSONRecoveryHint(classified, "Each pendingFiles entry in the --resume file must exist at its recorded path and be a distinct PNG or JPEG for --device-type. Restore or fix those files, or start a new upload with asc screenshots upload --path.")
+}
+
 // resumeAppScreenshotUpload validates the failure artifact and its pending
 // files, then takes the upload lock with acquireUploadLock (nil skips it)
 // before resuming.
@@ -485,7 +495,7 @@ func resumeAppScreenshotUpload(ctx context.Context, d *shared.Deps, client *asc.
 	}
 	opened, err := openResumedScreenshotFiles(sourceRootPath, target.DisplayType, artifact.PendingFiles)
 	if err != nil {
-		return asc.AppScreenshotUploadResult{}, shared.NewValidationError(err)
+		return asc.AppScreenshotUploadResult{}, screenshotResumePendingFileError(err)
 	}
 	defer closeOpenedScreenshotFiles(opened)
 	if acquireUploadLock != nil {
@@ -711,13 +721,13 @@ func openResumedScreenshotFiles(root, displayType string, paths []string) (opene
 		img, _, err := image.Decode(file)
 		if err != nil {
 			closeOpenedScreenshotFiles(opened)
-			return nil, fmt.Errorf("decode image pixels for %q: %w", path, err)
+			return nil, markMediaInput(fmt.Errorf("decode image pixels for %q: %w", path, err), shared.DiagnosticFileInvalidFormat)
 		}
 		if len(paths) > 1 {
 			digest := screenshotPixelDigestFromImage(img)
 			if original, ok := seen[digest]; ok {
 				closeOpenedScreenshotFiles(opened)
-				return nil, fmt.Errorf("screenshot %q has decoded pixels identical to %q", filepath.Base(path), filepath.Base(original))
+				return nil, markMediaInput(fmt.Errorf("screenshot %q has decoded pixels identical to %q", filepath.Base(path), filepath.Base(original)), shared.DiagnosticInvalidInput)
 			}
 			seen[digest] = path
 		}
