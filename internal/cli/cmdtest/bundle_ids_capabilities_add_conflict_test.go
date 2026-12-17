@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
@@ -158,4 +159,23 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 				[]string{test.bundle, "not a valid value for the attribute", "3283fe9f"})
 		})
 	}
+}
+
+// TestBundleIDsCapabilitiesListIdentifierNotFoundHint pins the lookup hint for
+// Apple's 404 when --bundle is the reverse-DNS identifier, not the resource ID.
+func TestBundleIDsCapabilitiesListIdentifierNotFoundHint(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	reg := asctest.NewRegistry(t)
+	body := `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'bundleIds' with id 'com.example.app'"}]}`
+	reg.Register(asctest.GET("/v1/bundleIds/com.example.app/bundleIdCapabilities"), asctest.JSON(http.StatusNotFound, body))
+	reg.Register(asctest.GET("/v1/bundleIds/com.example.app/bundleIdCapabilities"), asctest.JSON(http.StatusNotFound, body))
+
+	_, stderr, code := runWithDeps(t, stubClient(t, reg), "bundle-ids", "capabilities", "list", "--bundle", "com.example.app")
+	want := `Hint: --bundle takes the bundle ID's resource ID (for example ABCDE12345), not its identifier "com.example.app". Look the ID up with asc bundle-ids list --identifier "com.example.app", then rerun with --bundle set to it.` + "\n"
+	if code != cmd.ExitNotFound || !strings.HasSuffix(stderr, want) {
+		t.Fatalf("exit code = %d, stderr = %q, want hint %q", code, stderr, want)
+	}
+	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "bundle-ids", "capabilities", "list", "--bundle", "com.example.app")
+	checkCatalogCommandHint(t, stdout, stderr, code, http.StatusNotFound, "asc bundle-ids list --identifier", []string{"com.example.app"})
 }

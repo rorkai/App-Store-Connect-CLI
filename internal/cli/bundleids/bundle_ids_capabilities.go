@@ -94,7 +94,7 @@ Examples:
 			if *paginate {
 				firstPage, err := client.GetBundleIDCapabilities(requestCtx, bundleValue, opts...)
 				if err != nil {
-					return fmt.Errorf("bundle-ids capabilities list: failed to fetch: %w", err)
+					return withCapabilitiesListNotFoundHint(fmt.Errorf("bundle-ids capabilities list: failed to fetch: %w", err), bundleValue)
 				}
 
 				paginated, err := asc.PaginateAll(requestCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
@@ -109,7 +109,7 @@ Examples:
 
 			resp, err := client.GetBundleIDCapabilities(requestCtx, bundleValue, opts...)
 			if err != nil {
-				return fmt.Errorf("bundle-ids capabilities list: failed to fetch: %w", err)
+				return withCapabilitiesListNotFoundHint(fmt.Errorf("bundle-ids capabilities list: failed to fetch: %w", err), bundleValue)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -517,13 +517,34 @@ func capabilitiesAddConflictEntryHints(entry asc.APIErrorEntry, bundle, capabili
 	case strings.Contains(entry.Detail, "at least one configuration for Sign In with Apple"):
 		return fmt.Sprintf("Sign in with Apple needs a configuration. To enable it as a primary App ID: asc bundle-ids capabilities add --bundle %q --capability APPLE_ID_AUTH --settings %s", bundle, signInWithAppleSettings),
 			"Sign in with Apple needs a configuration. For a primary App ID, use asc bundle-ids capabilities add --bundle BUNDLE_ID --capability APPLE_ID_AUTH --settings " + signInWithAppleSettings + " after verifying the settings."
-	case entry.Code == "ENTITY_ERROR.RELATIONSHIP.INVALID" && strings.Contains(bundle, "."):
-		// Bundle ID resource IDs are alphanumeric; a dot means the caller
-		// passed the reverse-DNS identifier.
-		return fmt.Sprintf("--bundle takes the bundle ID's resource ID (for example ABCDE12345), not its identifier %q. Look the ID up with asc bundle-ids list --identifier %q, then rerun with --bundle set to it.", bundle, bundle),
-			"Look up the bundle resource ID with asc bundle-ids list --identifier IDENTIFIER. Pass its data[].id as --bundle BUNDLE_ID."
+	case entry.Code == "ENTITY_ERROR.RELATIONSHIP.INVALID":
+		return bundleIdentifierHints(bundle)
 	}
 	return "", ""
+}
+
+// bundleIdentifierHints explains a --bundle that is a bundle identifier
+// rather than the bundle ID's resource ID. Bundle ID resource IDs are
+// alphanumeric; a dot means the caller passed the reverse-DNS identifier.
+func bundleIdentifierHints(bundle string) (string, string) {
+	if !strings.Contains(bundle, ".") {
+		return "", ""
+	}
+	return fmt.Sprintf("--bundle takes the bundle ID's resource ID (for example ABCDE12345), not its identifier %q. Look the ID up with asc bundle-ids list --identifier %q, then rerun with --bundle set to it.", bundle, bundle),
+		"Look up the bundle resource ID with asc bundle-ids list --identifier IDENTIFIER. Pass its data[].id as --bundle BUNDLE_ID."
+}
+
+// withCapabilitiesListNotFoundHint names the lookup for Apple's 404 on a
+// --bundle that is a bundle identifier. Every other error is returned
+// unchanged.
+func withCapabilitiesListNotFoundHint(err error, bundle string) error {
+	if !asc.IsNotFound(err) {
+		return err
+	}
+	if hint, recovery := bundleIdentifierHints(bundle); hint != "" {
+		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, recovery)
+	}
+	return err
 }
 
 func capabilityTypeRejectedHint(bundle, capability string, jsonMode bool) string {
