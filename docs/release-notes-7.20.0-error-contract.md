@@ -20,6 +20,7 @@ The exit code and the text error are unchanged unless the table says so.
 | An invalid or empty `--include` on `asc localizations list` and `view`, and on the `list` and `view` commands under `asc app-events localizations`, `asc product-pages custom-pages localizations` and `asc product-pages experiments treatments localizations` | `usage_error` | `invalid_input` |
 | A version or app info that belongs to a different app than the selected one | `command_failed` | `invalid_input` |
 | `asc builds wait` when `--timeout` expires before the build is ready | `command_failed` | `state_not_ready` |
+| `asc iap import`, `asc iap versions localizations import` and `asc subscriptions versions localizations import` with a description over 55 characters | App Store Connect's 409, after earlier writes | a usage error (exit `2`) before any request |
 | `asc screenshots upload` when time runs out while App Store Connect is still processing a screenshot | `command_failed` | `state_not_ready` |
 | `asc metadata validate` on a `--dir` that holds no metadata files | `state_not_ready` | `invalid_input` |
 | `asc web sign-in-keys view`, `asc web app-groups`, `asc web auth capabilities` and `asc web finance transaction-tax download` when the web session broker refuses the request (403) | varies | `dependency_failed`, with a hint not to retry or sign in again |
