@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"path/filepath"
@@ -98,6 +99,7 @@ func TestAppsSearchKeywordsSetResolutionFailures(t *testing.T) {
 		responses []string
 		wantErr   string
 		wantCalls int
+		wantExit  int
 	}{
 		{
 			name:     "version not found",
@@ -109,6 +111,7 @@ func TestAppsSearchKeywordsSetResolutionFailures(t *testing.T) {
 			},
 			wantErr:   "app store version not found for version \"1.2.3\"\nExisting App Store versions for app \"app-1\" (newest first):\n  2.0  IOS  PREPARE_FOR_SUBMISSION  version-2\n",
 			wantCalls: 2,
+			wantExit:  rootcmd.ExitNotFound,
 		},
 		{
 			name:      "platform is ambiguous",
@@ -153,8 +156,8 @@ func TestAppsSearchKeywordsSetResolutionFailures(t *testing.T) {
 					"apps", "search-keywords", "set",
 					"--app", "app-1", "--version", "1.2.3", "--locale", "en-US",
 					"--keywords", "one,two", "--confirm",
-				}, "1.2.3", d); code != rootcmd.ExitError {
-					t.Fatalf("expected failure exit, got %d", code)
+				}, "1.2.3", d); code != cmp.Or(test.wantExit, rootcmd.ExitError) {
+					t.Fatalf("exit = %d, want %d", code, cmp.Or(test.wantExit, rootcmd.ExitError))
 				}
 			})
 			if stdout != "" {

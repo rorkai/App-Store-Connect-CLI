@@ -68,7 +68,7 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 				}
 			},
 			wantMessage:   `no App Store version localization found for locale "de-DE"; available locales: en-US`,
-			wantExit:      rootcmd.ExitError,
+			wantExit:      rootcmd.ExitNotFound,
 			wantCode:      shared.DiagnosticResourceNotFound,
 			wantParameter: "--locale",
 		},
@@ -90,7 +90,7 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 				}
 			},
 			wantMessage: "create one with: asc localizations create --version ver-1 --locale en-US",
-			wantExit:    rootcmd.ExitError,
+			wantExit:    rootcmd.ExitNotFound,
 			wantCode:    shared.DiagnosticResourceNotFound,
 		},
 		{

@@ -213,9 +213,13 @@ func TestRunWorkflowRunFailuresAreClassified(t *testing.T) {
 				gotContext = eventContext
 			}
 
+			wantExit := ExitError
+			if test.wantDiagnostic == shared.DiagnosticResourceNotFound {
+				wantExit = ExitNotFound
+			}
 			stdout, stderr := captureCommandOutput(t, func() {
-				if code := Run(args, "5.15.0"); code != ExitError {
-					t.Fatalf("Run() exit code = %d, want %d", code, ExitError)
+				if code := Run(args, "5.15.0"); code != wantExit {
+					t.Fatalf("Run() exit code = %d, want %d", code, wantExit)
 				}
 			})
 
@@ -239,7 +243,7 @@ func TestRunWorkflowRunFailuresAreClassified(t *testing.T) {
 			} else if stdout != "" {
 				t.Fatalf("stdout = %q, want empty", stdout)
 			}
-			if gotExitCode != ExitError ||
+			if gotExitCode != wantExit ||
 				gotContext.OutcomeKind != test.wantOutcome ||
 				gotContext.DiagnosticCode != string(test.wantDiagnostic) ||
 				gotContext.FailureParameter != test.wantParameter {

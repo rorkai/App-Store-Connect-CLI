@@ -602,8 +602,8 @@ func TestLocalizationsUpdateMissingAppInfoLocaleSuggestsCreation(t *testing.T) {
 		}
 	})
 	stdout, stderr := captureOutput(t, func() {
-		if code := cmd.Run([]string{"localizations", "update", "--type", "app-info", "--app", "100000001", "--app-info", "selected-info", "--locale", "fr-FR", "--subtitle", "Subtitle"}, "1.2.3"); code != cmd.ExitError {
-			t.Fatalf("exit code = %d, want %d", code, cmd.ExitError)
+		if code := cmd.Run([]string{"localizations", "update", "--type", "app-info", "--app", "100000001", "--app-info", "selected-info", "--locale", "fr-FR", "--subtitle", "Subtitle"}, "1.2.3"); code != cmd.ExitNotFound {
+			t.Fatalf("exit code = %d, want %d", code, cmd.ExitNotFound)
 		}
 	})
 	if stdout != "" || !strings.Contains(stderr, `no existing localization found for locale "fr-FR"`) || !strings.Contains(stderr, `asc apps rename --app "100000001" --app-info "selected-info" --locale "fr-FR" --name "APP_NAME"`) {

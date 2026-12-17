@@ -9,6 +9,7 @@ Changed in 7.20.0. Scripts that branch on the `--error-format json` error
 |---|---|---|
 | `asc web finance transaction-tax download` when the web session broker refuses the request (403) | `1` | `3`, like the other web commands that use a brokered session |
 | `asc subscriptions offers introductory create --all-territories` on a subscription with no availability yet | `4` | `1`, like `asc subscriptions pricing availability view` |
+| Any error typed `resource_not_found` that App Store Connect did not answer with a 404, such as an in-app purchase or subscription ID, product ID or name that matches nothing in the selected app, a `--version` that matches no App Store version, or a `--locale` with no localization | `1` | `4`, like Apple's 404 |
 
 ## JSON error types
 

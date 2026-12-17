@@ -159,8 +159,8 @@ func TestScreenshotsUploadMissingRemoteLocalizationIsResourceNotFound(t *testing
 			if runErr.Error() != test.wantErr {
 				t.Fatalf("error = %q, want %q", runErr.Error(), test.wantErr)
 			}
-			if got := rootcmd.ExitCodeFromError(runErr); got != rootcmd.ExitError {
-				t.Fatalf("exit code = %d, want %d (err=%v)", got, rootcmd.ExitError, runErr)
+			if got := rootcmd.ExitCodeFromError(runErr); got != rootcmd.ExitNotFound {
+				t.Fatalf("exit code = %d, want %d (err=%v)", got, rootcmd.ExitNotFound, runErr)
 			}
 			if !shared.IsValidationError(runErr) {
 				t.Fatalf("expected validation-classified error, got %v", runErr)

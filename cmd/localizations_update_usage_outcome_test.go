@@ -50,7 +50,7 @@ func TestRunLocalizationsUpdateMissingLocale(t *testing.T) {
 				!strings.Contains(envelope.Error.Hint, tc.lookup) || strings.Contains(stderr, "fr-FR") {
 				t.Errorf("stdout=%q stderr=%q", stdout, stderr)
 			}
-			assertOutcome(t, *exit, *event, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticResourceNotFound, "--locale")
+			assertOutcome(t, *exit, *event, ExitNotFound, telemetry.OutcomeExpectedNegative, shared.DiagnosticResourceNotFound, "--locale")
 		})
 	}
 }
