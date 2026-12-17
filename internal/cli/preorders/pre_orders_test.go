@@ -481,7 +481,7 @@ func testPreOrdersEnable_DeduplicatesTerritoriesAndPatchesConcurrentlyWithFreshT
 func TestPreOrdersEnable_PartialFailureReportsUpdatedAndFailedTerritories(t *testing.T) {
 	errPatchFailed := errors.New("territory patch failed")
 
-	runCase := func(t *testing.T, failByID map[string]error) (string, error) {
+	runEnable := func(t *testing.T, failByID map[string]error) (string, error) {
 		t.Helper()
 		rt := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 			switch {
@@ -501,6 +501,10 @@ func TestPreOrdersEnable_PartialFailureReportsUpdatedAndFailedTerritories(t *tes
 				if err := failByID[id]; err != nil {
 					return nil, err
 				}
+				if id == "ta-us" {
+					// Finish the first territory last so completion order differs from input order.
+					time.Sleep(time.Second)
+				}
 				return jsonResponse(req, fmt.Sprintf(`{"data":{"type":"territoryAvailabilities","id":%q,"attributes":{"available":true,"preOrderEnabled":true,"releaseDate":"2026-06-01"}}}`, id)), nil
 			default:
 				return nil, fmt.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
@@ -518,6 +522,11 @@ func TestPreOrdersEnable_PartialFailureReportsUpdatedAndFailedTerritories(t *tes
 		}
 		err := cmd.Exec(context.Background(), []string{})
 		return stdout.String(), err
+	}
+	runCase := func(t *testing.T, failByID map[string]error) (stdout string, err error) {
+		t.Helper()
+		synctest.Test(t, func(t *testing.T) { stdout, err = runEnable(t, failByID) })
+		return stdout, err
 	}
 
 	t.Run("reports updated and failed territories", func(t *testing.T) {
