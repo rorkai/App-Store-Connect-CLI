@@ -772,15 +772,14 @@ func subscriptionPlanAvailabilityTerritories(
 ) ([]string, error) {
 	territoryIDs := make([]string, 0)
 	seenTerritories := make(map[string]struct{})
-	seenNextURLs := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	nextURL := ""
 	for {
 		opts := []asc.LinkagesOption{asc.Limit[asc.LinkagesOption](200)}
 		if nextURL != "" {
-			if _, seen := seenNextURLs[nextURL]; seen {
+			if nextGuard.Repeats(nextURL) {
 				return nil, fmt.Errorf("repeated pagination URL: %s", nextURL)
 			}
-			seenNextURLs[nextURL] = struct{}{}
 			opts = []asc.LinkagesOption{asc.NextURL[asc.LinkagesOption](nextURL)}
 		}
 

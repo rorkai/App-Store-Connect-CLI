@@ -372,7 +372,7 @@ func listDSYMTargets(ctx context.Context, d *shared.Deps, client *asc.Client, ap
 
 	var targets []dsymTarget
 	page := first
-	seenNext := make(map[string]struct{})
+	var nextGuard asc.NextPageGuard
 	for page != nil {
 		pageTargets, stop, err := dsymTargetsFromPage(page, exactVersion, minVersion, after, excludeExpired)
 		if err != nil {
@@ -382,11 +382,9 @@ func listDSYMTargets(ctx context.Context, d *shared.Deps, client *asc.Client, ap
 		if stop || strings.TrimSpace(page.Links.Next) == "" {
 			break
 		}
-		identity := asc.PaginationURLIdentity(page.Links.Next)
-		if _, repeated := seenNext[identity]; repeated {
+		if nextGuard.Repeats(page.Links.Next) {
 			return nil, fmt.Errorf("builds dsyms: failed to list builds: %w", asc.ErrRepeatedPaginationURL)
 		}
-		seenNext[identity] = struct{}{}
 		nextCtx, nextCancel := d.Timeout(ctx)
 		page, err = client.GetBuilds(nextCtx, appID, asc.NextURL[asc.BuildsOption](page.Links.Next))
 		nextCancel()

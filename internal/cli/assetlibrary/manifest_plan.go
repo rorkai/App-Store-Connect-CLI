@@ -308,7 +308,7 @@ func creativeManifestCollection(ctx context.Context, d *shared.Deps, client *asc
 	if len(filters) > 0 {
 		target += "?" + filters.Encode()
 	}
-	seen := map[string]bool{}
+	var nextGuard asc.NextPageGuard
 	result := []json.RawMessage{}
 	for {
 		raw, err := getLibraryResource(ctx, d, client, target)
@@ -333,11 +333,9 @@ func creativeManifestCollection(ctx context.Context, d *shared.Deps, client *asc
 		if err != nil {
 			return nil, fmt.Errorf("manifest pagination: %w", err)
 		}
-		key := asc.PaginationURLIdentity(next)
-		if seen[key] {
+		if nextGuard.Repeats(next) {
 			return nil, fmt.Errorf("manifest pagination repeats a page")
 		}
-		seen[key] = true
 		target = next
 	}
 }

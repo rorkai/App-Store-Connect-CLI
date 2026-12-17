@@ -1442,7 +1442,7 @@ func findMatchingSubscriptionPrice(ctx context.Context, d *shared.Deps, client *
 	}
 
 	var count priceCollectionCount
-	seenPages := map[string]bool{}
+	var nextGuard asc.NextPageGuard
 	guardedTerritories := map[string]bool{}
 	immediate := strings.TrimSpace(attrs.StartDate) == ""
 	today := subscriptionPricingToday(d)
@@ -1603,11 +1603,9 @@ func findMatchingSubscriptionPrice(ctx context.Context, d *shared.Deps, client *
 		if err != nil {
 			return nil, err
 		}
-		identity := asc.PaginationURLIdentity(nextURL)
-		if seenPages[identity] {
+		if nextGuard.Repeats(nextURL) {
 			return nil, asc.ErrRepeatedPaginationURL
 		}
-		seenPages[identity] = true
 		opts = []asc.SubscriptionPricesOption{asc.NextURL[asc.SubscriptionPricesOption](nextURL)}
 	}
 }
