@@ -558,6 +558,9 @@ func TestIAPOfferCodesCreateStopsBeforeMutationWhenLookupFails(t *testing.T) {
 	if !strings.Contains(runErr.Error(), "not found") {
 		t.Fatalf("expected not found error, got %v", runErr)
 	}
+	if hint := shared.JSONRecoveryHint(runErr); !strings.Contains(hint, "asc iap list --app APP_ID") {
+		t.Fatalf("JSON hint = %q, want the in-app purchase list command", hint)
+	}
 	if requests := len(reg.Requests()); requests == 0 {
 		t.Fatal("expected lookup requests before failure")
 	}
@@ -591,6 +594,9 @@ func TestSubscriptionsOfferCodesCreateStopsBeforeMutationWhenLookupFails(t *test
 	}
 	if !strings.Contains(runErr.Error(), "not found") {
 		t.Fatalf("expected not found error, got %v", runErr)
+	}
+	if hint := shared.JSONRecoveryHint(runErr); !strings.Contains(hint, "asc subscriptions list --app APP_ID") {
+		t.Fatalf("JSON hint = %q, want the subscription list command", hint)
 	}
 	if requests := len(reg.Requests()); requests == 0 {
 		t.Fatal("expected lookup requests before failure")
