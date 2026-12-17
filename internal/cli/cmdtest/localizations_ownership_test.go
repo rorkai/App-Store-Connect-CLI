@@ -75,7 +75,7 @@ func TestAppInfoLocalizationDirectUpdateChecksSelectedApp(t *testing.T) {
 		{name: "app info wrong type", app: "100000001", mode: "app-info-wrong-type", wantError: "expected app info resource type"},
 		{name: "app info wrong ID", app: "100000001", mode: "app-info-wrong-id", wantError: "expected app info"},
 		{name: "app info wrong relationship type", app: "100000001", mode: "app-info-wrong-app-type", wantError: "expected app relationship type"},
-		{name: "foreign app", app: "100000001", mode: "foreign", wantError: "belongs to app"},
+		{name: "foreign app", app: "100000001", mode: "foreign", wantError: "App 100000001 was selected from ASC_APP_ID because --app was not passed; pass --app 100000002 to use the app that owns it."},
 		{name: "standalone direct ID", mode: "standalone", wantPatch: true},
 	}
 	for _, tt := range tests {

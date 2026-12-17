@@ -512,7 +512,7 @@ func verifyAppInfoLocalizationOwnership(ctx context.Context, client *asc.Client,
 		return fmt.Errorf("resolve owner for app info localization %q: %w", localizationID, err)
 	}
 	if !strings.EqualFold(strings.TrimSpace(ownerAppID), strings.TrimSpace(appID)) {
-		return fmt.Errorf("app info localization %q belongs to app %q, not %q", localizationID, ownerAppID, appID)
+		return &shared.AppScopeMismatchError{Err: fmt.Errorf("app info localization %q belongs to app %q, not %q", localizationID, ownerAppID, appID), OwnerAppID: ownerAppID, SelectedAppID: appID}
 	}
 	return nil
 }
