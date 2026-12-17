@@ -28,6 +28,7 @@ The exit code and the text error are unchanged unless the table says so.
 | `asc iap import`, `asc iap versions localizations import` and `asc subscriptions versions localizations import` with a description over 55 characters | App Store Connect's 409, after earlier writes | a usage error (exit `2`) before any request |
 | `asc screenshots upload` when time runs out while App Store Connect is still processing a screenshot | `command_failed` | `state_not_ready` |
 | `asc metadata validate` on a `--dir` that holds no metadata files | `state_not_ready` | `invalid_input` |
+| `asc asset-library manifest apply` when a placement target changed after planning, and `asc asset-library manifest plan`, `manifest apply` and `videos upload` when the source file changed while being read | `command_failed` | `resource_conflict` |
 | `asc ads` spend-risk commands such as `asc ads ad-groups create` and `asc ads keywords create`, and `asc ads ad-accounts update` with a `delegations` payload, run without `--confirm` | `usage_error` | `required_input_missing` |
 | `asc subscriptions offers introductory create --all-territories` on a subscription with no availability yet | `resource_not_found` | `state_not_ready`, with the `asc subscriptions pricing availability edit` next step |
 | Any `asc web` command when the web session broker refuses a request (403), including the read that opens the brokered session | varies (`authentication_required` where the command did not handle it) | `dependency_failed`, with a hint not to retry or sign in again |
