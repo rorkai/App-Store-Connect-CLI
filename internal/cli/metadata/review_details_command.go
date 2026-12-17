@@ -94,7 +94,7 @@ Examples:
 			}
 			if len(local) == 0 {
 				err := d.UsageError("invalid review details file: --file must contain at least one field")
-				writeMetadataHint(d, reviewDetailsFileSchemaHint)
+				d.PrintHint(reviewDetailsFileSchemaHint)
 				return settingsSchemaError{
 					error:     shared.WithDiagnostic(err, shared.DiagnosticFileInvalidFormat, "--file"),
 					parameter: "--file",

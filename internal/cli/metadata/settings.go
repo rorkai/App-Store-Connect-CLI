@@ -158,8 +158,7 @@ func requireMetadataSettingsDir(d *shared.Deps, dir, dirFlag string, scopes []me
 	}
 	hint := fmt.Sprintf("Pass the directory that holds your metadata files to %s, or pull current values into a new directory with asc metadata pull --app APP_ID --version VERSION --dir ./metadata-current --include %s.", dirFlag, strings.Join(names, ","))
 	missing := d.UsageErrorf("%s does not exist: %s", dirFlag, dir)
-	writeMetadataHint(d, hint)
-	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(missing, shared.JSONHint(hint)), shared.DiagnosticFileNotFound, dirFlag)
+	return shared.WithDiagnostic(d.WithUsageHint(missing, shared.JSONHint(hint)), shared.DiagnosticFileNotFound, dirFlag)
 }
 
 func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingScope, parameter, missingFilePrefix string) (map[string]string, error) {
@@ -174,8 +173,7 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 		if errors.Is(err, os.ErrNotExist) {
 			hint := settingsSchemaError{filename: scope.fileName, scope: scope.name, parameter: parameter}.hint()
 			missing := d.UsageErrorf("%s %s", missingFilePrefix, path)
-			writeMetadataHint(d, hint)
-			return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(missing, shared.JSONHint(hint)), shared.DiagnosticFileNotFound, parameter)
+			return nil, shared.WithDiagnostic(d.WithUsageHint(missing, shared.JSONHint(hint)), shared.DiagnosticFileNotFound, parameter)
 		}
 		return nil, shared.ClassifyLocalFileError(fmt.Errorf("failed to read %s: %w", path, err), parameter, shared.DiagnosticInvalidInput)
 	}
@@ -183,7 +181,7 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 		err := d.UsageErrorf("invalid metadata schema in %s: %s", path, fmt.Sprintf(format, args...))
 		err = shared.WithDiagnostic(err, shared.DiagnosticFileInvalidFormat, parameter)
 		schemaErr := settingsSchemaError{error: err, filename: scope.fileName, scope: scope.name, parameter: parameter, hintOverride: hintOverride, detail: detail}
-		writeMetadataHint(d, schemaErr.hint())
+		d.PrintHint(schemaErr.hint())
 		return schemaErr
 	}
 	var raw map[string]json.RawMessage
@@ -346,13 +344,6 @@ func resolveMetadataSecretValue(d *shared.Deps, dir string, field metadataSettin
 		return "", fmt.Errorf("%s resolved to an empty value", field.name)
 	}
 	return resolved, nil
-}
-
-func writeMetadataHint(d *shared.Deps, hint string) {
-	if d == nil || d.IO == nil || d.IO.ErrOut == nil || hint == "" {
-		return
-	}
-	fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", hint)
 }
 
 func metadataSettingObject(fields []metadataSettingField, values map[string]string) map[string]any {

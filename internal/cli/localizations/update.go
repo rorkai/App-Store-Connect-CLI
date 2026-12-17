@@ -204,13 +204,11 @@ At least one field flag must be provided.`,
 				}
 				if len(versionFields) > 0 {
 					const hint = `Pass --type version (or omit --type) when updating version fields (--description, --keywords, --whats-new, --promotional-text, --support-url, --marketing-url, --clear-promotional-text), for example: asc localizations update --id LOCALIZATION_ID --description "Text".`
-					err := shared.WithDiagnostic(
-						d.UsageError("--type version is required for version update flags"),
+					return shared.WithDiagnostic(
+						d.WithUsageHint(d.UsageError("--type version is required for version update flags"), hint),
 						shared.DiagnosticRequiredInputMissing,
 						"--type",
 					)
-					fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", hint)
-					return shared.WithJSONRecoveryHint(err, hint)
 				}
 				if !hasAnyAppInfoField(params) {
 					if err := emptyClearableFlagError(d, fs, normalizedType); err != nil {
@@ -237,13 +235,11 @@ At least one field flag must be provided.`,
 				}
 				if len(appInfoFields) > 0 {
 					const hint = `Pass --type app-info when updating app-info fields (--name, --subtitle, --privacy-policy-url, --privacy-choices-url, --privacy-policy-text, --clear-subtitle, --clear-privacy-policy-url), for example: asc localizations update --type app-info --id LOCALIZATION_ID --name "App Name".`
-					err := shared.WithDiagnostic(
-						d.UsageError("--type app-info is required for app-info update flags"),
+					return shared.WithDiagnostic(
+						d.WithUsageHint(d.UsageError("--type app-info is required for app-info update flags"), hint),
 						shared.DiagnosticRequiredInputMissing,
 						"--type",
 					)
-					fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", hint)
-					return shared.WithJSONRecoveryHint(err, hint)
 				}
 				if !hasAnyVersionField(params) {
 					if err := emptyClearableFlagError(d, fs, normalizedType); err != nil {

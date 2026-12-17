@@ -1020,7 +1020,7 @@ func priceListResolvedConflictError(d *shared.Deps, flagName string) error {
 		error:    d.UsageErrorf("--resolved cannot be combined with %s", flagName),
 		flagName: flagName,
 	}
-	fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", PriceListRecoveryHint(conflict))
+	d.PrintHint(PriceListRecoveryHint(conflict))
 	return shared.WithDiagnostic(conflict, shared.DiagnosticConflictingInput, flagName)
 }
 

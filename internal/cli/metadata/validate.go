@@ -153,7 +153,7 @@ Examples:
 				code, parameter := shared.DiagnosticStateNotReady, ""
 				if result.FilesScanned == 0 {
 					hint, code, parameter = shared.JSONHint(fmt.Sprintf(metadataRootDirHint, "--dir")), shared.DiagnosticInvalidInput, "--dir"
-					writeMetadataHint(d, string(hint))
+					d.PrintHint(string(hint))
 				}
 				return shared.WithDiagnostic(
 					shared.WithJSONRecoveryHint(
