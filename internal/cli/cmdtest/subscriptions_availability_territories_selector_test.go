@@ -235,7 +235,7 @@ func TestSubscriptionsAvailabilityAvailableTerritoriesReportsAvailabilityLookupF
 		"subscriptions", "pricing", "availability", "available-territories",
 		"--subscription-id", "8000000001",
 	})
-	if runErr == nil || !strings.Contains(runErr.Error(), "failed to resolve availability") {
+	if runErr == nil || !strings.Contains(runErr.Error(), "failed to fetch subscription availability") {
 		t.Fatalf("expected availability lookup failure, got %v", runErr)
 	}
 	if requests != 1 {

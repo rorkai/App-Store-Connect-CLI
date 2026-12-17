@@ -137,6 +137,7 @@ Examples:
 		IDUsage:            "Offer code ID",
 		IDType:             "inAppPurchaseOfferCodes",
 		RequiredDiagnostic: true,
+		NotFoundHint:       "List the in-app purchase's offer codes with asc iap offer-codes list --iap-id IAP_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetInAppPurchaseOfferCode(ctx, id)
 		},

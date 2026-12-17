@@ -164,11 +164,27 @@ var iapDescriptionConstraints = shared.CommandConstraints{Rules: []shared.Constr
 }}}
 
 func validateIAPDescriptionLength(d *shared.Deps, description string) error {
+	if iapDescriptionTooLong(description) {
+		return shared.WithMaxLengthDiagnostic(d.UsageErrorf("--description must be at most %d characters", iapDescriptionMaxLength), "--description", iapDescriptionMaxLength)
+	}
+	return nil
+}
+
+// iapDescriptionTooLong is the one in-app purchase description limit every
+// writer checks: setup, localization create/update, and both imports.
+func iapDescriptionTooLong(description string) bool {
 	characters := displaywidth.StringGraphemes(strings.TrimSpace(description))
 	for count := 1; characters.Next(); count++ {
 		if count > iapDescriptionMaxLength {
-			return shared.WithMaxLengthDiagnostic(d.UsageErrorf("--description must be at most %d characters", iapDescriptionMaxLength), "--description", iapDescriptionMaxLength)
+			return true
 		}
+	}
+	return false
+}
+
+func validateIAPDescriptionImportValues(values map[string]string) error {
+	if iapDescriptionTooLong(values["description"]) {
+		return fmt.Errorf("field \"description\" must be at most %d characters", iapDescriptionMaxLength)
 	}
 	return nil
 }
@@ -822,7 +838,7 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 			}, err
 		}
 
-		summaryCtx, summaryCancel := d.Timeout(ctx)
+		summaryCtx, summaryCancel := d.ReadSequenceTimeout(ctx)
 		summary, err := resolveIAPPriceSummary(summaryCtx, client, iapResp.Data, opts.BaseTerritory, now)
 		summaryCancel()
 		if err != nil {
@@ -845,7 +861,7 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 			}, fmt.Errorf("base territory mismatch: got %q want %q", summary.BaseTerritory, opts.BaseTerritory)
 		}
 		if isFutureSetupStartDate(opts.StartDate, now) {
-			scheduledPriceCtx, scheduledPriceCancel := d.Timeout(ctx)
+			scheduledPriceCtx, scheduledPriceCancel := d.ReadSequenceTimeout(ctx)
 			scheduledPrice, scheduledStartDate, err := verifyScheduledIAPSetupPrice(scheduledPriceCtx, client, result.IAPID, opts.BaseTerritory, opts.StartDate, expectedVerificationPrice)
 			scheduledPriceCancel()
 			if err != nil {
@@ -1320,7 +1336,7 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 	}
 
 	if len(opts.Territories) > 0 {
-		availabilityCtx, availabilityCancel := d.Timeout(ctx)
+		availabilityCtx, availabilityCancel := d.ReadSequenceTimeout(ctx)
 		availabilityID, matches, err := findExistingIAPSetupAvailability(availabilityCtx, client, iapID, opts)
 		availabilityCancel()
 		if err != nil {

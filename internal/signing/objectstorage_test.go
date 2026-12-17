@@ -111,6 +111,15 @@ func TestObjectStorageRoundTripsCiphertextWithGitLayout(t *testing.T) {
 	}
 }
 
+func TestObjectStorageBoundsEachRequestWithoutACallerDeadline(t *testing.T) {
+	fake := newObjectTestServer(t)
+	store := newObjectTestStore(t, fake, objectTestPrefix)
+	client, ok := store.client.Options().HTTPClient.(*http.Client)
+	if !ok || client.Timeout <= 0 {
+		t.Fatalf("object storage HTTP client = %#v, want a per-request timeout", store.client.Options().HTTPClient)
+	}
+}
+
 func TestObjectStorageSupportsBucketRootAndPaginates(t *testing.T) {
 	fake := newObjectTestServer(t)
 	fake.PageSize = 1

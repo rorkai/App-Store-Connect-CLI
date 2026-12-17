@@ -274,6 +274,7 @@ func newIAPVersionsViewCommand(d *shared.Deps) *ffcli.Command {
 				return nil
 			}
 		},
+		NotFoundHint: "List the in-app purchase's versions with asc iap versions list --iap-id IAP_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetInAppPurchaseVersion(ctx, id, opts...)
 		},

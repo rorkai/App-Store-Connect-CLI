@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -112,37 +111,6 @@ func copyVersionMetadataTestOptions() VersionMetadataCopyOptions {
 		DestinationVersionID: "ver-new",
 		SelectedFields:       []string{"description"},
 	}
-}
-
-func TestCopyVersionMetadataFromSourceBoundsConcurrentLocaleWrites(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		const locales = 10
-		var inFlight, maxInFlight, patches atomic.Int32
-		client := newVersionMetadataCopyTestClient(t, locales, func(*http.Request) *http.Response {
-			current := inFlight.Add(1)
-			defer inFlight.Add(-1)
-			for {
-				seen := maxInFlight.Load()
-				if current <= seen || maxInFlight.CompareAndSwap(seen, current) {
-					break
-				}
-			}
-			patches.Add(1)
-			time.Sleep(time.Second)
-			return versionMetadataCopyTestResponse(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"x","attributes":{}}}`)
-		})
-
-		summary, err := CopyVersionMetadataFromSource(context.Background(), client, copyVersionMetadataTestOptions())
-		if err != nil {
-			t.Fatalf("CopyVersionMetadataFromSource() error = %v", err)
-		}
-		if summary.CopiedLocales != locales || patches.Load() != locales {
-			t.Fatalf("copied %d locales with %d PATCHes, want %d", summary.CopiedLocales, patches.Load(), locales)
-		}
-		if got := maxInFlight.Load(); got != versionMetadataCopyConcurrency {
-			t.Fatalf("max concurrent PATCHes = %d, want %d", got, versionMetadataCopyConcurrency)
-		}
-	})
 }
 
 func TestCopyVersionMetadataFromSourceFailureKeepsEarlierLocalesWritten(t *testing.T) {

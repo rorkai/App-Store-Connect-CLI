@@ -213,6 +213,7 @@ func newSubscriptionsVersionImagesViewCommand(d *shared.Deps) *ffcli.Command {
 				return err
 			}
 		},
+		NotFoundHint: "List the version's images with asc subscriptions versions images list --version-id VERSION_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetSubscriptionImageV2(ctx, id, asc.WithSubscriptionImageV2Fields(fieldValues))
 		},

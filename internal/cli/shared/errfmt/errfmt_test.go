@@ -500,6 +500,13 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			wantSubstr:  []string{"Hint:", "500–25,000", "--quantity 500"},
 		},
 		{
+			name:        "offer codes generate rejected quantity by pointer",
+			commandPath: "asc subscriptions offers offer-codes generate",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"Apple conflict detail.","source":{"pointer":"/data/attributes/numberOfCodes"}}]}`,
+			wantSubstr:  []string{"Hint:", "--quantity 500"},
+			notWant:     []string{"one-time-codes list"},
+		},
+		{
 			name:        "offer codes generate unknown conflict",
 			commandPath: "asc subscriptions offers offer-codes generate",
 			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"Apple conflict detail."}]}`,
@@ -528,8 +535,9 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 		{
 			name:        "prices set second scheduled price",
 			commandPath: "asc subscriptions pricing prices set",
-			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"You cannot create more than one future prices for territory = USA."}]}`,
-			wantSubstr:  []string{"Hint:", "asc subscriptions pricing prices list --subscription-id SUB_ID --territory TERRITORY", "asc subscriptions pricing prices delete --price-id PRICE_ID --confirm"},
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"You cannot create more than one future prices for territory = USA."}]}`,
+			wantSubstr:  []string{"Hint:", "asc subscriptions pricing prices list --subscription-id SUB_ID --territory TERRITORY --plan-type PLAN_TYPE", "asc subscriptions pricing prices delete --price-id PRICE_ID --confirm"},
+			notWant:     []string{"prices delete --subscription-id"},
 		},
 		{
 			name:        "prices set unknown conflict",

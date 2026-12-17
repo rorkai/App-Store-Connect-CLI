@@ -24,6 +24,7 @@ func TestIfExistsFailNamesSkipRerun(t *testing.T) {
 	}{
 		{
 			args:     []string{"bundle-ids", "capabilities", "add", "--bundle", "bundle-1", "--capability", "ICLOUD", "--output", "json"},
+			lookups:  []conflictLookup{{asctest.GET("/v1/bundleIds/bundle-1"), bundleResource}},
 			request:  asctest.POST("/v1/bundleIdCapabilities"),
 			body:     capabilityExists409,
 			wantHint: "Hint: If capability ICLOUD is already enabled on bundle ID bundle-1, rerun with --if-exists skip to read it back and exit 0 without changing it: asc bundle-ids capabilities add --bundle bundle-1 --capability ICLOUD --output json --if-exists skip",

@@ -377,13 +377,16 @@ func TestSubscriptionsPricesImport_ScheduledPriceConflictNamesNextStep(t *testin
 	}
 	for _, got := range []string{summary.Failures[0].Error, summary.Results[0].Error} {
 		for _, want := range []string{
-			"`asc subscriptions pricing prices list --subscription-id 8000000001 --territory USA`",
-			"`asc subscriptions pricing prices delete --subscription-id 8000000001 --territory USA --confirm`",
-			"rerun the import",
+			"`asc subscriptions pricing prices list --subscription-id SUB_ID --territory TERRITORY --plan-type PLAN_TYPE`",
+			"`asc subscriptions pricing prices delete --price-id PRICE_ID --confirm`",
 		} {
 			if !strings.Contains(got, want) {
 				t.Fatalf("row error %q missing %q", got, want)
 			}
+		}
+		// A territory-wide bulk delete would also remove the other plan's schedule.
+		if strings.Contains(got, "prices delete --subscription-id") {
+			t.Fatalf("row error %q suggests a territory-wide delete", got)
 		}
 	}
 }
