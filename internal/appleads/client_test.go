@@ -1089,48 +1089,77 @@ func TestBearerTokenSharesFailedRefreshWithWaiters(t *testing.T) {
 	asc.ResetConfigCacheForTest()
 	t.Cleanup(asc.ResetConfigCacheForTest)
 
-	synctest.Test(t, func(t *testing.T) {
-		var tokenRequests atomic.Int32
-		release := make(chan struct{})
-		client, err := NewClient(Credentials{
-			ClientID:      "CLIENT123",
-			TeamID:        "TEAM123",
-			KeyID:         "KEY123",
-			PrivateKeyPEM: marshalECPrivateKeyPEM(t, testPrivateKey(t)),
-		}, WithTokenURL("https://appleid.test/auth/oauth2/token"), WithHTTPClient(&http.Client{
-			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-				if tokenRequests.Add(1) == 1 {
-					<-release
+	tests := []struct {
+		name         string
+		response     func() *http.Response
+		wantStatus   int
+		wantRequests int32
+	}{
+		{
+			name:         "retries exhausted",
+			response:     func() *http.Response { return jsonResponse(http.StatusInternalServerError, `{"error":"server_error"}`) },
+			wantStatus:   http.StatusInternalServerError,
+			wantRequests: 3,
+		},
+		{
+			name: "Retry-After past ASC_MAX_DELAY",
+			response: func() *http.Response {
+				resp := jsonResponse(http.StatusTooManyRequests, `{"error":"rate_limited"}`)
+				resp.Header.Set("Retry-After", "120")
+				return resp
+			},
+			wantStatus:   http.StatusTooManyRequests,
+			wantRequests: 1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var tokenRequests atomic.Int32
+				release := make(chan struct{})
+				client, err := NewClient(Credentials{
+					ClientID:      "CLIENT123",
+					TeamID:        "TEAM123",
+					KeyID:         "KEY123",
+					PrivateKeyPEM: marshalECPrivateKeyPEM(t, testPrivateKey(t)),
+				}, WithTokenURL("https://appleid.test/auth/oauth2/token"), WithHTTPClient(&http.Client{
+					Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+						if tokenRequests.Add(1) == 1 {
+							<-release
+						}
+						return tt.response(), nil
+					}),
+				}))
+				if err != nil {
+					t.Fatalf("NewClient() error: %v", err)
 				}
-				return jsonResponse(http.StatusInternalServerError, `{"error":"server_error"}`), nil
-			}),
-		}))
-		if err != nil {
-			t.Fatalf("NewClient() error: %v", err)
-		}
 
-		const callers = 5
-		errs := make([]error, callers)
-		var wg sync.WaitGroup
-		for i := range callers {
-			wg.Go(func() {
-				_, errs[i] = client.AccessToken(context.Background())
+				ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+				defer cancel()
+				const callers = 5
+				errs := make([]error, callers)
+				var wg sync.WaitGroup
+				for i := range callers {
+					wg.Go(func() {
+						_, errs[i] = client.AccessToken(ctx)
+					})
+				}
+				synctest.Wait()
+				close(release)
+				wg.Wait()
+
+				for i, err := range errs {
+					var apiErr *APIError
+					if !errors.As(err, &apiErr) || apiErr.StatusCode != tt.wantStatus {
+						t.Fatalf("caller %d error = %v, want HTTP %d *APIError", i, err, tt.wantStatus)
+					}
+				}
+				if got := tokenRequests.Load(); got != tt.wantRequests {
+					t.Fatalf("token HTTP requests = %d, want %d (one refresh shared by %d callers)", got, tt.wantRequests, callers)
+				}
 			})
-		}
-		synctest.Wait()
-		close(release)
-		wg.Wait()
-
-		for i, err := range errs {
-			var apiErr *APIError
-			if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusInternalServerError {
-				t.Fatalf("caller %d error = %v, want HTTP 500 *APIError", i, err)
-			}
-		}
-		if got := tokenRequests.Load(); got != 3 {
-			t.Fatalf("token HTTP requests = %d, want 3 (one retry sequence shared by %d callers)", got, callers)
-		}
-	})
+		})
+	}
 }
 
 func TestBearerTokenWaiterOutlivesInitiatorRetryDeadline(t *testing.T) {
