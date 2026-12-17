@@ -325,6 +325,69 @@ func TestSubscriptionsPricesImport_PartialFailureReturnsReportedErrorAndSummary(
 	}
 }
 
+func TestSubscriptionsPricesImport_ScheduledPriceConflictNamesNextStep(t *testing.T) {
+	setupAuth(t)
+	t.Chdir(t.TempDir())
+
+	originalTransport := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = originalTransport })
+	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
+			return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionPrices":
+			return jsonHTTPResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"You cannot create more than one future prices for territory = USA."}]}`), nil
+		default:
+			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+			return nil, nil
+		}
+	})
+
+	csvPath := filepath.Join(t.TempDir(), "input.csv")
+	if err := os.WriteFile(csvPath, []byte("territory,price,start_date,price_point_id\nUSA,19.99,2026-08-01,pp-usa\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error: %v", err)
+	}
+
+	root := RootCommand("1.2.3")
+	root.FlagSet.SetOutput(io.Discard)
+	var runErr error
+	stdout, _ := captureOutput(t, func() {
+		if err := root.Parse([]string{"subscriptions", "pricing", "prices", "import", "--subscription-id", "8000000001", "--input", csvPath, "--output", "json", "--confirm"}); err != nil {
+			t.Fatalf("parse error: %v", err)
+		}
+		runErr = root.Run(context.Background())
+	})
+	if runErr == nil {
+		t.Fatal("expected the conflicting row to fail")
+	}
+
+	var summary struct {
+		Failures []struct {
+			Error string `json:"error"`
+		} `json:"failures"`
+		Results []struct {
+			Error string `json:"error"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &summary); err != nil {
+		t.Fatalf("parse JSON summary: %v", err)
+	}
+	if len(summary.Failures) != 1 || len(summary.Results) != 1 {
+		t.Fatalf("expected one failed row, got %+v", summary)
+	}
+	for _, got := range []string{summary.Failures[0].Error, summary.Results[0].Error} {
+		for _, want := range []string{
+			"`asc subscriptions pricing prices list --subscription-id 8000000001 --territory USA`",
+			"`asc subscriptions pricing prices delete --subscription-id 8000000001 --territory USA --confirm`",
+			"rerun the import",
+		} {
+			if !strings.Contains(got, want) {
+				t.Fatalf("row error %q missing %q", got, want)
+			}
+		}
+	}
+}
+
 func TestSubscriptionsPricesImport_SkipsExactExistingPrice(t *testing.T) {
 	setupAuth(t)
 
@@ -403,6 +466,15 @@ func TestSubscriptionsPricesImport_ReconcilesAmbiguousCreateWithoutReplay(t *tes
 			readCount++
 			if readCount == 1 {
 				return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+			}
+			if req.URL.Query().Get("filter[territory]") != "USA" {
+				// Unscoped pages shift when other territories gain prices mid-read.
+				other := `{"type":"subscriptionPrices","id":"price-other","attributes":{"startDate":"2026-08-01","preserved":false,"planType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"GBR"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-gbr"}}}}`
+				next := `"/v1/subscriptions/8000000001/prices?cursor=page-2"`
+				if req.URL.Query().Get("cursor") != "" {
+					next = `""`
+				}
+				return jsonHTTPResponse(http.StatusOK, `{"data":[`+other+`],"links":{"next":`+next+`}}`), nil
 			}
 			body := `{"data":[{"type":"subscriptionPrices","id":"price-created","attributes":{"startDate":"2026-08-01","preserved":false,"planType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-usa"}}}}],"links":{}}`
 			return jsonHTTPResponse(http.StatusOK, body), nil
@@ -673,7 +745,7 @@ func TestSubscriptionsPricesImport_PrintsFailuresWhenArtifactWriteFails(t *testi
 		asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 	reg.Register(asctest.POST("/v1/subscriptionPrices").JSONBody(`{"data":{"type":"subscriptionPrices","attributes":{"planType":"UPFRONT"},"relationships":{"subscription":{"data":{"type":"subscriptions","id":"8000000001"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-usa"}},"territory":{"data":{"type":"territories","id":"USA"}}}}}`),
 		asctest.JSON(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","detail":"invalid price"}]}`))
-	reg.Register(asctest.GET("/v1/subscriptions/8000000001/prices", "fields[subscriptionPrices]=startDate,preserved,planType,territory,subscriptionPricePoint", "filter[planType]=UPFRONT", "include=territory,subscriptionPricePoint", "limit=200"),
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/prices", "fields[subscriptionPrices]=startDate,preserved,planType,territory,subscriptionPricePoint", "filter[planType]=UPFRONT", "filter[territory]=USA", "include=territory,subscriptionPricePoint", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 
 	csvPath := filepath.Join(t.TempDir(), "input.csv")
@@ -749,7 +821,7 @@ func TestSubscriptionsPricesImport_WritesVersionedFailureArtifact(t *testing.T) 
 		asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 	reg.Register(asctest.POST("/v1/subscriptionPrices").JSONBody(`{"data":{"type":"subscriptionPrices","attributes":{"planType":"UPFRONT"},"relationships":{"subscription":{"data":{"type":"subscriptions","id":"8000000001"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-usa"}},"territory":{"data":{"type":"territories","id":"USA"}}}}}`),
 		asctest.JSON(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","detail":"still unavailable"}]}`))
-	reg.Register(asctest.GET("/v1/subscriptions/8000000001/prices", "fields[subscriptionPrices]=startDate,preserved,planType,territory,subscriptionPricePoint", "filter[planType]=UPFRONT", "include=territory,subscriptionPricePoint", "limit=200"),
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/prices", "fields[subscriptionPrices]=startDate,preserved,planType,territory,subscriptionPricePoint", "filter[planType]=UPFRONT", "filter[territory]=USA", "include=territory,subscriptionPricePoint", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 
 	csvPath := filepath.Join(t.TempDir(), "input.csv")

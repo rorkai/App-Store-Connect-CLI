@@ -36,7 +36,7 @@ func checkPriceCollectionPage[T any](count *priceCollectionCount, page *asc.Resp
 			return fmt.Errorf("invalid %s identity: expected %s with a nonempty ID", name, resourceType)
 		}
 		if count.seen[id] {
-			return fmt.Errorf("duplicate %s ID %q in collection", name, id)
+			return fmt.Errorf("duplicate %s ID %q in collection; the %s list changed while it was being read, rerun the command", name, id, name)
 		}
 		count.seen[id] = true
 	}

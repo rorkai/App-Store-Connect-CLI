@@ -285,7 +285,7 @@ Examples:
 					bulkWriteCtx,
 					d,
 					func(readbackCtx context.Context) (bool, error) {
-						refreshed, err := fetchSubscriptionPriceImportStateForPlans(readbackCtx, d, client, summary.SubscriptionID, statePlanFilter)
+						refreshed, err := fetchSubscriptionPriceImportStateForTerritory(readbackCtx, d, client, summary.SubscriptionID, statePlanFilter, resolvedRow.territoryID)
 						if err != nil {
 							return false, err
 						}
@@ -413,7 +413,7 @@ Examples:
 				if isRowSpecificProbeError(probeErr) || !shared.IsTransientMutationError(ctx, probeErr) {
 					return resolvedRow, "", false, probeErr
 				}
-				refreshed, readErr := fetchSubscriptionPriceImportStateForPlans(bulkWriteCtx, d, client, summary.SubscriptionID, statePlanFilter)
+				refreshed, readErr := fetchSubscriptionPriceImportStateForTerritory(bulkWriteCtx, d, client, summary.SubscriptionID, statePlanFilter, resolvedRow.territoryID)
 				if readErr != nil {
 					return resolvedRow, "", false, fmt.Errorf("mutation and readback failed: %w", errors.Join(probeErr, readErr))
 				}
@@ -700,11 +700,15 @@ func appendSubscriptionPriceImportFailure(summary *subscriptionPriceImportSummar
 	summary.Failed++
 	summary.failureCauses = append(summary.failureCauses, err)
 	summary.refused = shared.KeepReadOnlyRefusal(summary.refused, err)
+	message := err.Error()
+	if subscriptionPriceImportScheduledPriceConflict(err) {
+		message += fmt.Sprintf(". Territory %[2]s already has a scheduled price. Review it with `asc subscriptions pricing prices list --subscription-id %[1]s --territory %[2]s`, delete it with `asc subscriptions pricing prices delete --subscription-id %[1]s --territory %[2]s --confirm`, then rerun the import", summary.SubscriptionID, row.territoryID)
+	}
 	summary.Failures = append(summary.Failures, subscriptionPriceImportSummaryError{
 		Row:       row.row,
 		Territory: row.territoryID,
 		Price:     row.price,
-		Error:     err.Error(),
+		Error:     message,
 	})
 	summary.Results = append(summary.Results, subscriptionPriceImportResultItem{
 		Row:                  row.row,
@@ -716,11 +720,17 @@ func appendSubscriptionPriceImportFailure(summary *subscriptionPriceImportSummar
 		PreserveCurrentSet:   row.preserveSet,
 		PlanType:             string(row.planType),
 		Status:               "failed",
-		Error:                err.Error(),
+		Error:                message,
 	})
 }
 
 func fetchSubscriptionPriceImportStateForPlans(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string, planFilter asc.SubscriptionPlanType) (*subscriptionPriceImportStateIndex, error) {
+	return fetchSubscriptionPriceImportStateForTerritory(ctx, d, client, subscriptionID, planFilter, "")
+}
+
+// A row's readback reads only its territory, so prices that other workers
+// create meanwhile cannot shift its pages and repeat a price across them.
+func fetchSubscriptionPriceImportStateForTerritory(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string, planFilter asc.SubscriptionPlanType, territoryID string) (*subscriptionPriceImportStateIndex, error) {
 	ctx = asc.WithNoRedirectReads(ctx)
 	query := url.Values{
 		"fields[subscriptionPrices]": []string{"startDate,preserved,planType,territory,subscriptionPricePoint"},
@@ -728,9 +738,14 @@ func fetchSubscriptionPriceImportStateForPlans(ctx context.Context, d *shared.De
 		"include":                    []string{"territory,subscriptionPricePoint"},
 		"limit":                      []string{"200"},
 	}
+	required := url.Values{"filter[planType]": query["filter[planType]"]}
+	if territoryID != "" {
+		query.Set("filter[territory]", territoryID)
+		required.Set("filter[territory]", territoryID)
+	}
 	fetchPage := func(nextURL string) (*asc.SubscriptionPricesResponse, error) {
 		if nextURL != "" {
-			canonical, err := client.ValidateNoRedirectReadContinuationQuery(ctx, nextURL, "/v1/subscriptions/"+url.PathEscape(subscriptionID)+"/prices", url.Values{"filter[planType]": query["filter[planType]"]})
+			canonical, err := client.ValidateNoRedirectReadContinuationQuery(ctx, nextURL, "/v1/subscriptions/"+url.PathEscape(subscriptionID)+"/prices", required)
 			if err != nil {
 				return nil, err
 			}
@@ -750,6 +765,7 @@ func fetchSubscriptionPriceImportStateForPlans(ctx context.Context, d *shared.De
 				asc.WithSubscriptionPricesPlanType(planFilter),
 				asc.WithSubscriptionPricesFields([]string{"startDate", "preserved", "planType", "territory", "subscriptionPricePoint"}),
 				asc.WithSubscriptionPricesInclude([]string{"territory", "subscriptionPricePoint"}),
+				asc.WithSubscriptionPricesTerritory(territoryID),
 			)
 		})
 	}
@@ -899,6 +915,21 @@ func (index *subscriptionPriceImportStateIndex) add(target subscriptionPriceImpo
 func withStartDate(row subscriptionPriceImportResolvedRow, startDate string) subscriptionPriceImportResolvedRow {
 	row.startDate = startDate
 	return row
+}
+
+// Apple allows one scheduled price per territory and rejects a second with a
+// 409 whose detail names the territory.
+func subscriptionPriceImportScheduledPriceConflict(err error) bool {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr.StatusCode != 409 {
+		return false
+	}
+	for _, detail := range append([]string{apiErr.Detail}, apiErr.AllDetails...) {
+		if strings.Contains(detail, "more than one future price") {
+			return true
+		}
+	}
+	return false
 }
 
 func isRowSpecificProbeError(err error) bool {
