@@ -209,6 +209,7 @@ func newSubscriptionsGroupsVersionsViewCommand(d *shared.Deps) *ffcli.Command {
 				return nil
 			}
 		},
+		NotFoundHint: "List the group's versions with asc subscriptions groups versions list --group-id GROUP_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetSubscriptionGroupVersion(ctx, id, opts...)
 		},
