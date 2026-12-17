@@ -66,6 +66,12 @@ var unknownChildTaskHints = map[string][]taskHint{
 		{task: "list versions", command: "asc iap versions list --iap-id IAP_ID"},
 		{task: "pricing summary", command: "asc iap pricing summary --app APP_ID"},
 	},
+	"asc iap pricing": {
+		{task: "pricing summary", command: "asc iap pricing summary --iap-id IAP_ID"},
+		{task: "list price points", command: "asc iap pricing price-points list --iap-id IAP_ID"},
+		{task: "view price schedule", command: "asc iap pricing schedules view --iap-id IAP_ID"},
+		{task: "view availability", command: "asc iap pricing availability view --iap-id IAP_ID"},
+	},
 	"asc localizations": {
 		{task: "list version localizations", command: "asc localizations list --version VERSION_ID"},
 		{task: "list app-info localizations", command: "asc localizations list --app APP_ID --type app-info"},

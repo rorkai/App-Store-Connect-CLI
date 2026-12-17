@@ -48,6 +48,18 @@ func TestRun_UnknownChildAppendsCuratedTaskHints(t *testing.T) {
 				"  asc testflight groups --help\n",
 		},
 		{
+			name: "iap pricing without a near match",
+			args: []string{"iap", "pricing", "qqqqq"},
+			wantStderr: "Error: unknown command `asc iap pricing qqqqq`\n" +
+				"Common tasks:\n" +
+				"  pricing summary      asc iap pricing summary --iap-id IAP_ID\n" +
+				"  list price points    asc iap pricing price-points list --iap-id IAP_ID\n" +
+				"  view price schedule  asc iap pricing schedules view --iap-id IAP_ID\n" +
+				"  view availability    asc iap pricing availability view --iap-id IAP_ID\n" +
+				"For help:\n" +
+				"  asc iap pricing --help\n",
+		},
+		{
 			name: "listed group with a near match keeps the typo suggestion only",
 			args: []string{"builds", "lsit"},
 			wantStderr: "Error: unknown command `asc builds lsit`\n" +
@@ -90,6 +102,7 @@ func TestUnknownChildTaskHintsCoverTheDocumentedGroups(t *testing.T) {
 		"asc auth",
 		"asc builds",
 		"asc iap",
+		"asc iap pricing",
 		"asc localizations",
 		"asc pricing",
 		"asc pricing schedule",
