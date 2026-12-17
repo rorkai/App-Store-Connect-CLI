@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -14,6 +15,14 @@ import (
 )
 
 const backgroundAssetExternalBetaReadyForSubmission = "READY_FOR_BETA_SUBMISSION"
+
+// Right after the submission, App Store Connect can still report the release
+// as READY_FOR_BETA_SUBMISSION for a few seconds (seen live: under 7 s), so
+// the command reads it back up to this many times, this far apart.
+const (
+	backgroundAssetExternalBetaReadBackAttempts = 8
+	backgroundAssetExternalBetaReadBackInterval = 2 * time.Second
+)
 
 // backgroundAssetExternalBetaSubmittedStates are the external beta release
 // states that follow a TestFlight review submission. Submitting again would
@@ -54,7 +63,9 @@ a release in READY_FOR_BETA_SUBMISSION. A release that is already
 WAITING_FOR_REVIEW, IN_REVIEW, PROCESSING_FOR_TESTING or READY_FOR_TESTING is
 reported unchanged, so a rerun sends nothing. Any other state, or a version
 without an external beta release yet (one still uploading or processing), is
-refused before any write.
+refused before any write. After the submission, the command reads the release
+back until App Store Connect reports it out of READY_FOR_BETA_SUBMISSION, for
+up to about 15 seconds.
 
 Examples:
   asc background-assets versions list --background-asset-id "ASSET_ID" --external-beta-state READY_FOR_BETA_SUBMISSION
@@ -79,16 +90,19 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
-			result, err := submitBackgroundAssetExternalBeta(requestCtx, client, id)
+			result, err := submitBackgroundAssetExternalBeta(requestCtx, client, id, d.After)
 			if err != nil {
 				return fmt.Errorf("background-assets external-beta-releases submit: %w", err)
+			}
+			if result.Status == "submitted" && result.State == backgroundAssetExternalBetaReadyForSubmission {
+				fmt.Fprintf(d.IO.ErrOut, "Warning: App Store Connect still reports the external beta release as %s after the submission; check it again with: asc background-assets versions view --version-id %q --include externalBetaRelease\n", result.State, id)
 			}
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
 		},
 	}
 }
 
-func submitBackgroundAssetExternalBeta(ctx context.Context, client *asc.Client, versionID string) (*asc.BackgroundAssetExternalBetaSubmissionResult, error) {
+func submitBackgroundAssetExternalBeta(ctx context.Context, client *asc.Client, versionID string, after func(time.Duration) <-chan time.Time) (*asc.BackgroundAssetExternalBetaSubmissionResult, error) {
 	releaseID, state, err := readBackgroundAssetExternalBetaRelease(ctx, client, versionID)
 	if err != nil {
 		return nil, err
@@ -114,11 +128,32 @@ func submitBackgroundAssetExternalBeta(ctx context.Context, client *asc.Client, 
 	result.SubmissionID = submission.Data.ID
 	result.Status = "submitted"
 
-	_, result.State, err = readBackgroundAssetExternalBetaRelease(ctx, client, versionID)
+	result.State, err = readBackSubmittedBackgroundAssetExternalBetaRelease(ctx, client, versionID, after)
 	if err != nil {
 		return nil, fmt.Errorf("submitted (submission %q), but failed to read the release back: %w", result.SubmissionID, err)
 	}
 	return result, nil
+}
+
+// readBackSubmittedBackgroundAssetExternalBetaRelease reads the release after
+// a submission until it leaves READY_FOR_BETA_SUBMISSION, at most
+// backgroundAssetExternalBetaReadBackAttempts times, and returns the last
+// state read.
+func readBackSubmittedBackgroundAssetExternalBetaRelease(ctx context.Context, client *asc.Client, versionID string, after func(time.Duration) <-chan time.Time) (string, error) {
+	for attempt := 1; ; attempt++ {
+		_, state, err := readBackgroundAssetExternalBetaRelease(ctx, client, versionID)
+		if err != nil {
+			return "", err
+		}
+		if state != backgroundAssetExternalBetaReadyForSubmission || attempt == backgroundAssetExternalBetaReadBackAttempts {
+			return state, nil
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-after(backgroundAssetExternalBetaReadBackInterval):
+		}
+	}
 }
 
 // readBackgroundAssetExternalBetaRelease reads the external beta release of

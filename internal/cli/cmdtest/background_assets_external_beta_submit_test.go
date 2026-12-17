@@ -3,8 +3,10 @@ package cmdtest
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
@@ -42,6 +44,9 @@ func TestBackgroundAssetsExternalBetaSubmitSubmitsOnlyAReadyRelease(t *testing.T
 		wantCode   int
 		wantResult map[string]any
 		wantStderr string
+		// wantWaits is how many times the command waits before reading the
+		// release back again.
+		wantWaits int
 	}{
 		{
 			name: "ready release is submitted and read back",
@@ -57,6 +62,48 @@ func TestBackgroundAssetsExternalBetaSubmitSubmitsOnlyAReadyRelease(t *testing.T
 				"submissionId":          "submission-1",
 				"previousState":         "READY_FOR_BETA_SUBMISSION",
 				"state":                 "WAITING_FOR_REVIEW",
+				"status":                "submitted",
+			},
+		},
+		{
+			// Seen live: right after the POST, the release still read
+			// READY_FOR_BETA_SUBMISSION, and WAITING_FOR_REVIEW seconds later.
+			name: "release that still reads ready after the submission is read again until it moves",
+			stubs: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET(versionPath, includeRelease), asctest.JSON(http.StatusOK, version("COMPLETE", "READY_FOR_BETA_SUBMISSION")))
+				reg.Register(asctest.POST(submitPath).JSONBody(submitBody), asctest.JSON(http.StatusCreated, submitResponse))
+				reg.Register(asctest.GET(versionPath, includeRelease), asctest.JSON(http.StatusOK, version("COMPLETE", "READY_FOR_BETA_SUBMISSION")))
+				reg.Register(asctest.GET(versionPath, includeRelease), asctest.JSON(http.StatusOK, version("COMPLETE", "WAITING_FOR_REVIEW")))
+			},
+			wantCode:  rootcmd.ExitSuccess,
+			wantWaits: 1,
+			wantResult: map[string]any{
+				"versionId":             "version-1",
+				"externalBetaReleaseId": "external-1",
+				"submissionId":          "submission-1",
+				"previousState":         "READY_FOR_BETA_SUBMISSION",
+				"state":                 "WAITING_FOR_REVIEW",
+				"status":                "submitted",
+			},
+		},
+		{
+			name: "release that never moves is reported with a warning after the last read",
+			stubs: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET(versionPath, includeRelease), asctest.JSON(http.StatusOK, version("COMPLETE", "READY_FOR_BETA_SUBMISSION")))
+				reg.Register(asctest.POST(submitPath).JSONBody(submitBody), asctest.JSON(http.StatusCreated, submitResponse))
+				for range 8 {
+					reg.Register(asctest.GET(versionPath, includeRelease), asctest.JSON(http.StatusOK, version("COMPLETE", "READY_FOR_BETA_SUBMISSION")))
+				}
+			},
+			wantCode:   rootcmd.ExitSuccess,
+			wantWaits:  7,
+			wantStderr: `Warning: App Store Connect still reports the external beta release as READY_FOR_BETA_SUBMISSION after the submission`,
+			wantResult: map[string]any{
+				"versionId":             "version-1",
+				"externalBetaReleaseId": "external-1",
+				"submissionId":          "submission-1",
+				"previousState":         "READY_FOR_BETA_SUBMISSION",
+				"state":                 "READY_FOR_BETA_SUBMISSION",
 				"status":                "submitted",
 			},
 		},
@@ -97,19 +144,30 @@ func TestBackgroundAssetsExternalBetaSubmitSubmitsOnlyAReadyRelease(t *testing.T
 			reg := asctest.NewRegistry(t)
 			test.stubs(reg)
 
-			stdout, stderr, code := runWithDeps(t, stubClient(t, reg),
-				"background-assets", "external-beta-releases", "submit", "--version-id", "version-1", "--confirm", "--output", "json")
+			d, stdoutBuf, stderrBuf := newTestDeps(t, stubClient(t, reg))
+			var waits []time.Duration
+			d.After = func(wait time.Duration) <-chan time.Time {
+				waits = append(waits, wait)
+				fired := make(chan time.Time, 1)
+				fired <- time.Now()
+				return fired
+			}
+			code := rootcmd.RunWithDeps([]string{"background-assets", "external-beta-releases", "submit", "--version-id", "version-1", "--confirm", "--output", "json"}, "1.2.3", d)
+			stdout, stderr := stdoutBuf.String(), stderrBuf.String()
 			if code != test.wantCode {
 				t.Fatalf("exit code = %d, want %d; stdout=%q stderr=%q", code, test.wantCode, stdout, stderr)
 			}
-			if test.wantStderr != "" {
+			if len(waits) != test.wantWaits || slices.ContainsFunc(waits, func(wait time.Duration) bool { return wait != 2*time.Second }) {
+				t.Fatalf("waits = %v, want %d waits of 2s", waits, test.wantWaits)
+			}
+			if test.wantResult == nil {
 				if stdout != "" || !strings.Contains(stderr, test.wantStderr) {
 					t.Fatalf("expected no stdout and stderr containing %q, got stdout=%q stderr=%q", test.wantStderr, stdout, stderr)
 				}
 				return
 			}
-			if stderr != "" {
-				t.Fatalf("unexpected stderr %q", stderr)
+			if !strings.Contains(stderr, test.wantStderr) || (test.wantStderr == "" && stderr != "") {
+				t.Fatalf("stderr = %q, want %q", stderr, test.wantStderr)
 			}
 			var got map[string]any
 			if err := json.Unmarshal([]byte(stdout), &got); err != nil {
