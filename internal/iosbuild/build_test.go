@@ -11,8 +11,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
-	"time"
 
 	"howett.net/plist"
 )
@@ -27,49 +27,48 @@ func TestBuildRejectsConcurrentCompileInSamePackage(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(prepared, "Package.swift"), []byte("// prepared"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	release := filepath.Join(prepared, "release")
+	if err := exec.Command("mkfifo", release).Run(); err != nil {
+		t.Fatal(err)
+	}
 	tools := filepath.Join(directory, "bin")
 	if err := os.Mkdir(tools, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// The debug compiler reports readiness on its log stream, then blocks
+	// opening the FIFO until the test writes to it.
 	script := `#!/bin/sh
 /bin/mkdir -p xtool
 /bin/rm -rf xtool/App.app
 /bin/cp -R fixture.app xtool/App.app
 printf '%s' "$4" > xtool/App.app/configuration
 if test "$4" = debug; then
-  : > ready
-  while ! test -f release; do /bin/sleep 0.01; done
+  echo ready
+  read -r _ < release
 fi
 `
 	if err := os.WriteFile(filepath.Join(tools, "xtool"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", tools)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	opts := BuildOptions{PackagePath: prepared, Product: "App", AppPath: filepath.Join(directory, "debug.app"), Platform: "device", Configuration: "debug", LogWriter: io.Discard}
+	ctx := t.Context()
+	ready := make(chan struct{})
+	opts := BuildOptions{PackagePath: prepared, Product: "App", AppPath: filepath.Join(directory, "debug.app"), Platform: "device", Configuration: "debug", LogWriter: &signalWriter{signal: ready}}
 	done := make(chan error, 1)
 	go func() {
 		_, err := Build(ctx, opts)
 		done <- err
 	}()
-	for {
-		if _, err := os.Stat(filepath.Join(prepared, "ready")); err == nil {
-			break
-		}
-		select {
-		case err := <-done:
-			t.Fatalf("first compiler did not start: %v", err)
-		case <-ctx.Done():
-			t.Fatal("first compiler did not become ready")
-		case <-time.After(10 * time.Millisecond):
-		}
+	select {
+	case err := <-done:
+		t.Fatalf("first compiler did not start: %v", err)
+	case <-ready:
 	}
 	second := opts
 	second.Configuration = "release"
 	second.AppPath = filepath.Join(directory, "release.app")
 	_, concurrentErr := Build(ctx, second)
-	if err := os.WriteFile(filepath.Join(prepared, "release"), nil, 0o600); err != nil {
+	if err := os.WriteFile(release, []byte("\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-done; err != nil {
@@ -85,6 +84,16 @@ fi
 	if _, err := Build(ctx, second); err != nil {
 		t.Fatalf("package remained locked after completion: %v", err)
 	}
+}
+
+type signalWriter struct {
+	once   sync.Once
+	signal chan struct{}
+}
+
+func (w *signalWriter) Write(p []byte) (int, error) {
+	w.once.Do(func() { close(w.signal) })
+	return len(p), nil
 }
 
 func writeDeviceFixture(t *testing.T, directory string, platform uint32) {
