@@ -96,6 +96,18 @@ func preflightBuildBetaGroupAssignmentTo(
 	}
 
 	detail, err := client.GetBuildBuildBetaDetail(ctx, buildID)
+	if asc.IsNotFound(err) {
+		wrapped := fmt.Errorf("read external beta state for build %s: %w", buildID, err)
+		if operation := strings.TrimSpace(opts.OperationName); operation != "" {
+			wrapped = fmt.Errorf("%s: %w", operation, wrapped)
+		}
+		return DiagnoseBuildBetaGroupNotFound(wrapped, BuildBetaGroupNotFoundOptions{
+			BuildID:            buildID,
+			ProcessingState:    build.Data.Attributes.ProcessingState,
+			Groups:             plan.GroupsToAdd,
+			NoTestFlightRecord: true,
+		})
+	}
 	if err != nil {
 		return reportBuildBetaGroupPreflightUnknown(stderr, opts.OperationName, buildID, "external beta state", err)
 	}

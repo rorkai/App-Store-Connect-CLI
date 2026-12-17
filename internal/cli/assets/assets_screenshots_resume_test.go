@@ -22,27 +22,67 @@ import (
 )
 
 func TestScreenshotResumeInputDiagnostics(t *testing.T) {
+	pendingPNG := func(t *testing.T, dir string) string {
+		return writeAssetsTestPNGWithSize(t, dir, "01-home.png", 1242, 2688)
+	}
 	for _, tc := range []struct {
 		name, payload string
+		pending       func(t *testing.T, dir string) []string
 		code          shared.DiagnosticCode
+		hint          string
 	}{
-		{"missing", "", shared.DiagnosticFileNotFound},
-		{"malformed", "{", shared.DiagnosticFileInvalidFormat},
-		{"wrong type", `{"pendingFiles":123}`, shared.DiagnosticFileInvalidFormat},
-		{"missing set", "{}", shared.DiagnosticFileInvalidFormat},
-		{"nothing to resume", `{"setId":"set-1"}`, shared.DiagnosticInvalidInput},
+		{name: "missing", code: shared.DiagnosticFileNotFound},
+		{name: "malformed", payload: "{", code: shared.DiagnosticFileInvalidFormat},
+		{name: "wrong type", payload: `{"pendingFiles":123}`, code: shared.DiagnosticFileInvalidFormat},
+		{name: "missing set", payload: "{}", code: shared.DiagnosticFileInvalidFormat},
+		{name: "nothing to resume", payload: `{"setId":"set-1"}`, code: shared.DiagnosticInvalidInput},
+		{name: "pending file missing", pending: func(t *testing.T, dir string) []string {
+			return []string{filepath.Join(dir, "01-home.png")}
+		}, code: shared.DiagnosticFileNotFound, hint: "pendingFiles"},
+		{name: "pending file not decodable", pending: func(t *testing.T, dir string) []string {
+			path := pendingPNG(t, dir)
+			if err := os.Truncate(path, 100); err != nil {
+				t.Fatal(err)
+			}
+			return []string{path}
+		}, code: shared.DiagnosticFileInvalidFormat, hint: "pendingFiles"},
+		{name: "pending files identical", pending: func(t *testing.T, dir string) []string {
+			original := pendingPNG(t, dir)
+			data, err := os.ReadFile(original)
+			if err != nil {
+				t.Fatal(err)
+			}
+			duplicate := filepath.Join(dir, "02-copy.png")
+			if err := os.WriteFile(duplicate, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return []string{original, duplicate}
+		}, code: shared.DiagnosticInvalidInput, hint: "pendingFiles"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "receipt.json")
-			if tc.payload != "" {
-				if err := os.WriteFile(path, []byte(tc.payload), 0o600); err != nil {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "receipt.json")
+			payload := tc.payload
+			if tc.pending != nil {
+				encoded, err := json.Marshal(map[string]any{"setId": "set-1", "pendingFiles": tc.pending(t, dir)})
+				if err != nil {
+					t.Fatal(err)
+				}
+				payload = string(encoded)
+			}
+			if payload != "" {
+				if err := os.WriteFile(path, []byte(payload), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
-			_, err := resumeAppScreenshotUpload(t.Context(), newAssetsUploadTestDeps(), nil, path, screenshotResumeTarget{}, nil)
+			wantHint := tc.hint
+			if wantHint == "" {
+				wantHint = "failureArtifactPath"
+			}
+			_, err := resumeAppScreenshotUpload(t.Context(), newAssetsUploadTestDeps(), nil, path, assetsScreenshotResumeTarget(), nil)
 			diag, ok := shared.DiagnosticFromError(err)
 			hint := shared.JSONRecoveryHint(err)
-			if !shared.IsValidationError(err) || !ok || diag.Code != tc.code || diag.Parameter != "--resume" || !strings.Contains(hint, "failureArtifactPath") || strings.Contains(hint, path) {
+			if !shared.IsValidationError(err) || !ok || diag.Code != tc.code || diag.Parameter != "--resume" || !strings.Contains(hint, wantHint) || strings.Contains(hint, dir) {
 				t.Fatalf("resume error %v, diagnostic %+v, hint %q", err, diag, hint)
 			}
 		})

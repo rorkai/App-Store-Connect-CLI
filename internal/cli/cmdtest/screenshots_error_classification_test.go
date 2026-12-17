@@ -71,6 +71,27 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 			wantParameter: "--locale",
 		},
 		{
+			name: "coverage on version without localizations",
+			args: []string{"screenshots", "coverage", "--version", "ver-1", "--output", "json"},
+			responses: func(t *testing.T) ([]string, roundTripFunc) {
+				return nil, func(req *http.Request) (*http.Response, error) {
+					switch {
+					case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/ver-1":
+						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"ver-1","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`)
+					case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123456789":
+						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":{"type":"apps","id":"123456789","attributes":{"bundleId":"com.example.app","primaryLocale":"en-US"}}}`)
+					case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/ver-1/appStoreVersionLocalizations":
+						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[],"links":{}}`)
+					}
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+					return screenshotsUploadJSONResponse(http.StatusNotFound, `{"errors":[]}`)
+				}
+			},
+			wantMessage: "create one with: asc localizations create --version ver-1 --locale en-US",
+			wantExit:    rootcmd.ExitError,
+			wantCode:    shared.DiagnosticResourceNotFound,
+		},
+		{
 			name:        "delivery failed",
 			args:        []string{"screenshots", "upload", "--version-localization", "LOC_123", "--device-type", "IPHONE_65", "--no-wait", "--output", "json"},
 			responses:   screenshotCommitCheckResponses(`{"state":"FAILED","errors":[{"code":"IMAGE_INCORRECT_DIMENSIONS","description":"bad size"}]}`, ""),

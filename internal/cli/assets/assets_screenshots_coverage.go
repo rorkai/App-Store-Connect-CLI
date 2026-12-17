@@ -231,7 +231,7 @@ func executeScreenshotCoverageCommand(ctx context.Context, d *shared.Deps, opts 
 		return nil, fmt.Errorf("failed to fetch version localizations: %w", err)
 	}
 	if len(localizations) == 0 {
-		return nil, shared.NewValidationError(screenshotVersionWithoutLocalizationsError(versionID))
+		return nil, shared.WithDiagnostic(shared.NewValidationError(screenshotVersionWithoutLocalizationsError(versionID)), shared.DiagnosticResourceNotFound, "")
 	}
 	sort.SliceStable(localizations, func(i, j int) bool {
 		return localizations[i].Attributes.Locale < localizations[j].Attributes.Locale

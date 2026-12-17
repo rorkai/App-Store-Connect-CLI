@@ -102,7 +102,7 @@ func DiagnoseBuildBetaGroupNotFound(wrappedErr error, opts BuildBetaGroupNotFoun
 	var hint, jsonHint string
 	code, parameter := DiagnosticResourceNotFound, ""
 	switch {
-	case isBuildMissing:
+	case isBuildMissing || opts.NoTestFlightRecord:
 		stateClause := ""
 		if state != "" {
 			stateClause = fmt.Sprintf(" (processingState=%s)", SanitizeTerminal(state))
