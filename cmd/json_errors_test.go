@@ -818,7 +818,7 @@ func TestRunValidateAndSalesDiagnosticsJSONRecovery(t *testing.T) {
 			args:      []string{"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "DETAILED", "--frequency", "DAILY"},
 			exit:      ExitUsage,
 			kind:      "invalid_input",
-			wantHints: []string{"--type SALES supports --subtype (--frequency): SUMMARY (DAILY"},
+			wantHints: []string{"This --type supports --subtype (--frequency): SUMMARY (DAILY"},
 			forbid:    []string{"12345678"},
 		},
 	} {
