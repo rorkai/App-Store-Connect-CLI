@@ -260,9 +260,13 @@ func classify(path string, err error) ClassifiedError {
 // truncated local file is not mistaken for a network problem.
 //
 // A transport error caused by the caller's context (a request timeout or
-// cancellation) is not a network failure. A retry that the context stopped
-// after connection failures still is one: its cause is the connection.
+// cancellation) is not a network failure. A retry that its deadline stopped
+// after connection failures still is one: its cause is the connection. A
+// retry the user cancelled is not.
 func IsNetworkFailure(err error) bool {
+	if errors.Is(err, context.Canceled) {
+		return false
+	}
 	var transportErr error
 	if urlErr, ok := errors.AsType[*url.Error](err); ok {
 		transportErr = urlErr
@@ -273,7 +277,7 @@ func IsNetworkFailure(err error) bool {
 	} else {
 		return false
 	}
-	return !errors.Is(transportErr, context.Canceled) && !errors.Is(transportErr, context.DeadlineExceeded)
+	return !errors.Is(transportErr, context.DeadlineExceeded)
 }
 
 // TimeoutHint names the setting that bounds the deadline err exceeded, or

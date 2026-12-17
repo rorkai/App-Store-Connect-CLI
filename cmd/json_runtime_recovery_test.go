@@ -136,6 +136,7 @@ func TestRunLocalJSONRecovery(t *testing.T) {
 		{"upload deadline", shared.MarkUploadDeadline(context.DeadlineExceeded), config, ExitError, "command_failed", []string{"ASC_UPLOAD_TIMEOUT", "verifying"}},
 		{"request deadline", context.DeadlineExceeded, config, ExitError, "command_failed", []string{"ASC_TIMEOUT", "Verify the outcome"}},
 		{"retry stopped by deadline after dial failures", fmt.Errorf("retry cancelled: %w", errors.Join(context.DeadlineExceeded, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED})), config, ExitError, "command_failed", []string{"HTTPS_PROXY", "Verify the outcome"}},
+		{"retry cancelled by the user after dial failures", fmt.Errorf("retry cancelled: %w", errors.Join(context.Canceled, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED})), config, ExitError, "command_failed", []string{"Check the command inputs"}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
