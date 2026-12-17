@@ -1,8 +1,11 @@
 package pricing
 
 import (
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestBuildAppCurrentPricingResult_UsesSingleTimestamp(t *testing.T) {
@@ -83,6 +86,19 @@ func TestBuildAppCurrentPricingResultDateBoundaries(t *testing.T) {
 				t.Fatalf("customerPrice = %q, want %q", result.CustomerPrice, test.wantPrice)
 			}
 		})
+	}
+}
+
+func TestBuildAppCurrentPricingResultTerritoryWithoutCurrentPriceIsNotReady(t *testing.T) {
+	entries := []appPriceEntry{newAppPriceEntry("USA", "base", "2024-01-01", "", true)}
+	values := map[string]appPricePointValue{appPricePointLookupKey("USA", "base"): {CustomerPrice: "1.99", Proceeds: "1.39"}}
+
+	_, err := buildAppCurrentPricingResult("app-1", "USA", entries, values, map[string]string{"USA": "USD"}, []string{"USA", "FRA"}, false, time.Date(2026, time.June, 1, 12, 0, 0, 0, time.UTC))
+	diagnostic, typed := shared.DiagnosticFromError(err)
+	if err == nil || !strings.Contains(err.Error(), "no current price found for territories: FRA") ||
+		!typed || diagnostic.Code != shared.DiagnosticStateNotReady || diagnostic.Parameter != "--territory" ||
+		shared.JSONRecoveryHint(err) != "Run asc pricing current --app APP_ID --all-territories to list the territories that have a current price today." {
+		t.Fatalf("err=%v diagnostic=%+v typed=%t hint=%q", err, diagnostic, typed, shared.JSONRecoveryHint(err))
 	}
 }
 

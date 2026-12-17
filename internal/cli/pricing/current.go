@@ -238,6 +238,10 @@ func reportAppPriceScheduleNotConfigured(d *shared.Deps, appID, format string, p
 	)
 }
 
+// currentPriceMissingTerritoryHint names the command that lists every
+// territory with a current price.
+const currentPriceMissingTerritoryHint shared.JSONHint = "Run asc pricing current --app APP_ID --all-territories to list the territories that have a current price today."
+
 // appPriceScheduleNoCurrentBasePrice is the not-configured reason when the
 // price schedule exists but has no price for its base territory today.
 const appPriceScheduleNoCurrentBasePrice = "no_current_base_price"
@@ -537,7 +541,9 @@ func buildAppCurrentPricingResult(
 	}
 
 	if len(missingTerritories) > 0 {
-		return nil, fmt.Errorf("no current price found for territories: %s", strings.Join(missingTerritories, ", "))
+		err := fmt.Errorf("no current price found for territories: %s", strings.Join(missingTerritories, ", "))
+		hinted := shared.WithRecoveryTemplate(err, currentPriceMissingTerritoryHint, "APP_ID", asc.SanitizeTerminalText(appID))
+		return nil, shared.WithDiagnostic(shared.NewValidationError(hinted), shared.DiagnosticStateNotReady, "--territory")
 	}
 
 	sortCurrentTerritoryPrices(currentPrices, baseTerritory)
