@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
@@ -615,10 +616,12 @@ func TestSubscriptionsIntroductoryOffersImport_AmbiguousCreateIsNeverReplayed(t 
 		{name: "readback proves the create", csv: "territory\nUSA\n", wantReads: 2, wantReconciled: 1},
 		{name: "stale readbacks report an unknown outcome", csv: "territory\nUSA\n", staleReadbacks: true, wantReads: 3, wantFailed: 1},
 		{name: "an identical later row is not created again", csv: "territory\nUSA\nUSA\n", staleReadbacks: true, wantReads: 3, wantFailed: 2},
+		{name: "a later row starting today is not created again after an immediate row", csv: "territory,start_date\nUSA,\nUSA,2026-06-24\n", staleReadbacks: true, wantReads: 3, wantFailed: 2},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)
+			t.Cleanup(setRootNow(func() time.Time { return time.Date(2026, time.June, 24, 19, 0, 0, 0, time.UTC) }))
 			t.Setenv("ASC_MAX_RETRIES", "2")
 			t.Setenv("ASC_BASE_DELAY", "1ms")
 			t.Setenv("ASC_MAX_DELAY", "1ms")
