@@ -495,7 +495,7 @@ func normalizeDevicePlatform(value string) (string, error) {
 	if trimmed == "" {
 		return "", nil
 	}
-	platform, err := shared.NormalizeBundleIDPlatform(trimmed)
+	platform, err := shared.NormalizeBundleIDPlatform("--platform", trimmed)
 	if err != nil {
 		return "", err
 	}

@@ -275,7 +275,7 @@ Examples:
 			if nameValue == "" {
 				return d.RequiredFlag("--name")
 			}
-			platformValue, err := shared.NormalizeBundleIDPlatform(*platform)
+			platformValue, err := shared.NormalizeBundleIDPlatform("--platform", *platform)
 			if err != nil {
 				return fmt.Errorf("bundle-ids create: %w", d.UsageErr(err))
 			}
@@ -363,7 +363,7 @@ func normalizeBundleIDListPlatforms(values []string) ([]string, error) {
 
 	normalized := make([]string, 0, len(values))
 	for _, value := range values {
-		platform, err := shared.NormalizeBundleIDPlatform(value)
+		platform, err := shared.NormalizeBundleIDPlatform("--platform", value)
 		if err != nil {
 			return nil, err
 		}
