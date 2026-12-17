@@ -1814,6 +1814,14 @@ func TestGetCredentialsWithSourceUsesRecordedKeyFileWhenKeychainNeedsApproval(t 
 	}{
 		{name: "recorded at login", record: login},
 		{name: "recorded by an earlier read", profile: "agent", record: earlierRead},
+		{name: "relative path read from another directory", record: func(t *testing.T, kr keyring.Keyring, keyPath string) {
+			t.Chdir(filepath.Dir(keyPath))
+			login(t, kr, filepath.Base(keyPath))
+			t.Chdir(t.TempDir())
+			if _, err := GetCredentials("agent"); err != nil {
+				t.Fatalf("GetCredentials() error: %v", err)
+			}
+		}},
 		{name: "file now holds another key", record: login, wantErr: true, change: func(t *testing.T, keyPath string) {
 			writeECDSAPEM(t, keyPath, 0o600, true)
 		}},
