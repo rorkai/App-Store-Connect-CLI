@@ -2,13 +2,14 @@
 
 With `--error-format json`, a command that stops because one required flag is
 missing now reports `"type": "required_input_missing"` instead of
-`"type": "usage_error"` on every command, not only the ones that already did.
-This covers errors whose text is `Error: --FLAG is required`, alone or followed
-by a note in parentheses, such as `asc web privacy plan` without `--file`,
-`asc subscriptions versions images update` without `--uploaded`, or a command
-that stops with `Error: --app is required (or set ASC_APP_ID)`. Errors that name
-more than one flag keep `usage_error`. The exit code stays `2`, and the text
-error message is unchanged.
+`"type": "usage_error"`. This covers errors whose text is
+`Error: --FLAG is required`, alone or followed by a note in parentheses, with or
+without the command name in front, such as `asc web privacy plan` without
+`--file`, `asc subscriptions versions images update` without `--uploaded`,
+`Error: screenshots reorder: --set-id is required`, or a command that stops with
+`Error: --app is required (or set ASC_APP_ID)`. Errors that name more than one
+flag, or add a condition after `is required`, keep `usage_error`. The exit code
+stays `2`, and the text error message is unchanged.
 
 ```text
 $ asc --error-format json web privacy plan --app APP_ID

@@ -352,7 +352,7 @@ func usageErrorTo(stderr io.Writer, message string) error {
 	return err
 }
 
-var requiredFlagMessage = &lazyregexp.Regexp{Expr: `^(--[a-z0-9][a-z0-9-]*) is required(?: \([^()]*\))?$`}
+var requiredFlagMessage = &lazyregexp.Regexp{Expr: `^(?:[a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*)*: )?(--[a-z0-9][a-z0-9-]*) is required(?: \([^()]*\))?$`}
 
 // UsageErrorf formats and returns a usage-class validation error.
 func UsageErrorf(format string, args ...any) error {
