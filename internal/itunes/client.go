@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 const (
@@ -23,7 +25,7 @@ type Client struct {
 // NewClient creates a new iTunes API client.
 func NewClient() *Client {
 	return &Client{
-		HTTPClient:              http.DefaultClient,
+		HTTPClient:              &http.Client{Timeout: asc.ResolveTimeout()},
 		BaseURL:                 defaultBaseURL,
 		StorefrontSearchBaseURL: defaultStorefrontSearchBaseURL,
 	}

@@ -364,7 +364,7 @@ func TestValidateLoginCredentials(t *testing.T) {
 		})
 		prevNetwork := loginNetworkValidate
 		loginNetworkValidate = func(context.Context, string, string, string, string, string) error {
-			return asc.ErrUnauthorized
+			return &asc.APIError{Code: "NOT_AUTHORIZED", StatusCode: http.StatusUnauthorized}
 		}
 		t.Cleanup(func() {
 			restoreJWT()
@@ -372,10 +372,12 @@ func TestValidateLoginCredentials(t *testing.T) {
 		})
 
 		err := validateLoginCredentials(context.Background(), "KEY", "ISS", keyPath, "", "team", true)
-		if err == nil || !strings.Contains(err.Error(), "network validation failed") {
+		if err == nil || !strings.Contains(err.Error(), "network validation failed") || !errors.Is(err, asc.ErrUnauthorized) {
 			t.Fatalf("expected network validation error, got %v", err)
 		}
-		assertAuthDiagnostic(t, err, shared.DiagnosticAuthenticationRejected, "")
+		if diagnostic, ok := shared.DiagnosticFromError(err); ok {
+			t.Fatalf("diagnostic = %+v, want none so the error is typed authentication_required", diagnostic)
+		}
 	})
 
 	t.Run("network authorization denied", func(t *testing.T) {
@@ -384,7 +386,7 @@ func TestValidateLoginCredentials(t *testing.T) {
 		})
 		prevNetwork := loginNetworkValidate
 		loginNetworkValidate = func(context.Context, string, string, string, string, string) error {
-			return asc.ErrForbidden
+			return &asc.APIError{Code: "FORBIDDEN_ERROR", StatusCode: http.StatusForbidden}
 		}
 		t.Cleanup(func() {
 			restoreJWT()
@@ -392,10 +394,12 @@ func TestValidateLoginCredentials(t *testing.T) {
 		})
 
 		err := validateLoginCredentials(context.Background(), "KEY", "ISS", keyPath, "", "team", true)
-		if err == nil || !strings.Contains(err.Error(), "network validation failed") {
+		if err == nil || !strings.Contains(err.Error(), "network validation failed") || !errors.Is(err, asc.ErrForbidden) {
 			t.Fatalf("expected network validation error, got %v", err)
 		}
-		assertAuthDiagnostic(t, err, shared.DiagnosticRequestFailed, "")
+		if diagnostic, ok := shared.DiagnosticFromError(err); ok {
+			t.Fatalf("diagnostic = %+v, want none so the error is typed authentication_required", diagnostic)
+		}
 	})
 
 	t.Run("network required agreement missing", func(t *testing.T) {
