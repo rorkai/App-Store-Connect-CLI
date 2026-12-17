@@ -361,6 +361,10 @@ func printAppStoreVersionsList(d *shared.Deps, versions *asc.AppStoreVersionsRes
 	return d.PrintOutput(safe, output, pretty)
 }
 
+func versionsViewRetryCommand(version, platform string) string {
+	return fmt.Sprintf("--version %s --platform %s", version, platform)
+}
+
 func newVersionsViewCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("versions view", flag.ExitOnError)
 
@@ -460,7 +464,7 @@ equivalent to --include appStoreVersionSubmission.`,
 			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 			if trimmedID == "" {
-				trimmedID, err = shared.ResolveAppStoreVersionID(requestCtx, client, resolvedAppID, trimmedVersion, resolvedPlatform)
+				trimmedID, _, err = shared.ResolveAppStoreVersionIDAndStateForReadWithFlag(requestCtx, client, resolvedAppID, trimmedVersion, resolvedPlatform, "--version-id", versionsViewRetryCommand)
 				if err != nil {
 					return fmt.Errorf("versions view: resolve version: %w", err)
 				}
