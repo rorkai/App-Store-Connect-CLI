@@ -47,6 +47,7 @@ windows() {
   go test -short -count=1 -v ./internal/cli/shared -run '^(TestSafeWriteFileNoSymlink|TestPublishStagedFileNoReplace|TestWriteNewFileNoSymlink|TestCleanupIncompleteFile|TestDefaultDepsAbsIsFilepathAbsOnWindows|TestDepsAbsResolvesAgainstInjectedDirectoryOnWindows)'
   go test -short -count=1 ./internal/cli/certificates -run '^TestCreateCertificateExportStagingFileProtectsDACLAtCreation$'
   go test -short -count=1 ./internal/rootfs
+  go test -short -count=1 ./internal/config -run '^TestUpdateAt'
   go test -short -count=1 ./internal/xcode -run '^TestSigningApplyUnsupportedOnWindowsLeavesProjectUntouched$'
   go test -short -count=1 ./internal/cli/xcode -run '^TestXcodeSigning(Plan|Apply)'
   ASC_WINDOWS_CREDENTIAL_SMOKE=1 ASC_WINDOWS_SMOKE_BINARY=../../../build/asc_dev_windows_amd64.exe go test -count=1 ./internal/cli/auth -run '^TestWindowsCredentialManagerNativeRoundTrip$'

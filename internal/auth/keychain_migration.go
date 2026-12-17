@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -67,57 +68,52 @@ func MigrateKeychainToConfig(opts MigrateKeychainToConfigOptions) (MigrateKeycha
 		return result, fmt.Errorf("no keychain credentials found")
 	}
 
-	cfg, err := config.LoadAt(configPath)
-	if err != nil && !errors.Is(err, config.ErrNotFound) {
-		return result, err
-	}
-	if cfg == nil {
-		cfg = &config.Config{}
-	}
+	err = config.UpdateAt(context.Background(), configPath, func(cfg *config.Config, _ bool) error {
+		migratedConfigCreds := make([]config.Credential, 0, len(credentials))
+		seenConfigNames := make(map[string]string, len(credentials))
+		for _, cred := range credentials {
+			name := strings.TrimSpace(cred.Name)
+			if name == "" {
+				continue
+			}
+			if previousKeychainName, exists := seenConfigNames[name]; exists && previousKeychainName != cred.Name {
+				return fmt.Errorf(
+					"multiple keychain credentials normalize to config profile %q: %q and %q",
+					name,
+					previousKeychainName,
+					cred.Name,
+				)
+			}
+			seenConfigNames[name] = cred.Name
+			privateKeyPath, exported, err := migrationPrivateKeyPath(cred, privateKeyDir, name)
+			if err != nil {
+				return err
+			}
+			configCred := config.Credential{
+				Name:           name,
+				KeyID:          strings.TrimSpace(cred.KeyID),
+				IssuerID:       strings.TrimSpace(cred.IssuerID),
+				PrivateKeyPath: privateKeyPath,
+				KeyType:        normalizedStoredKeyType(cred.KeyType),
+			}
+			upsertConfigCredential(cfg, configCred)
+			migratedConfigCreds = append(migratedConfigCreds, configCred)
+			result.Migrated = append(result.Migrated, MigratedCredential{
+				Name:               configCred.Name,
+				KeyID:              configCred.KeyID,
+				PrivateKeyPath:     configCred.PrivateKeyPath,
+				ExportedPrivateKey: exported,
+				keychainName:       cred.Name,
+			})
+		}
+		if len(result.Migrated) == 0 {
+			return fmt.Errorf("no named keychain credentials found")
+		}
 
-	migratedConfigCreds := make([]config.Credential, 0, len(credentials))
-	seenConfigNames := make(map[string]string, len(credentials))
-	for _, cred := range credentials {
-		name := strings.TrimSpace(cred.Name)
-		if name == "" {
-			continue
-		}
-		if previousKeychainName, exists := seenConfigNames[name]; exists && previousKeychainName != cred.Name {
-			return result, fmt.Errorf(
-				"multiple keychain credentials normalize to config profile %q: %q and %q",
-				name,
-				previousKeychainName,
-				cred.Name,
-			)
-		}
-		seenConfigNames[name] = cred.Name
-		privateKeyPath, exported, err := migrationPrivateKeyPath(cred, privateKeyDir, name)
-		if err != nil {
-			return result, err
-		}
-		configCred := config.Credential{
-			Name:           name,
-			KeyID:          strings.TrimSpace(cred.KeyID),
-			IssuerID:       strings.TrimSpace(cred.IssuerID),
-			PrivateKeyPath: privateKeyPath,
-			KeyType:        normalizedStoredKeyType(cred.KeyType),
-		}
-		upsertConfigCredential(cfg, configCred)
-		migratedConfigCreds = append(migratedConfigCreds, configCred)
-		result.Migrated = append(result.Migrated, MigratedCredential{
-			Name:               configCred.Name,
-			KeyID:              configCred.KeyID,
-			PrivateKeyPath:     configCred.PrivateKeyPath,
-			ExportedPrivateKey: exported,
-			keychainName:       cred.Name,
-		})
-	}
-	if len(result.Migrated) == 0 {
-		return result, fmt.Errorf("no named keychain credentials found")
-	}
-
-	applyMigratedDefault(cfg, credentials, migratedConfigCreds)
-	if err := config.SaveAt(configPath, cfg); err != nil {
+		applyMigratedDefault(cfg, credentials, migratedConfigCreds)
+		return nil
+	})
+	if err != nil {
 		return result, err
 	}
 

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
@@ -127,13 +128,6 @@ func persistKeychainMetadata(cred Credential) {
 	if err != nil {
 		return
 	}
-	cfg, err := config.LoadAt(path)
-	if err != nil && !errors.Is(err, config.ErrNotFound) {
-		return
-	}
-	if cfg == nil {
-		cfg = &config.Config{}
-	}
 	metadata := config.KeychainMetadata{
 		Name:       name,
 		KeyID:      strings.TrimSpace(cred.KeyID),
@@ -144,20 +138,18 @@ func persistKeychainMetadata(cred Credential) {
 	if (metadata.KeyID == "" && metadata.IssuerID == "" && metadata.KeyType == "") || metadata.ModifiedAt == "" {
 		return
 	}
-	updated := false
-	for i := range cfg.KeychainMetadata {
-		if strings.TrimSpace(cfg.KeychainMetadata[i].Name) == name {
-			metadata.PrivateKeyPath = cfg.KeychainMetadata[i].PrivateKeyPath
-			metadata.PublicKeySHA256 = cfg.KeychainMetadata[i].PublicKeySHA256
-			cfg.KeychainMetadata[i] = metadata
-			updated = true
-			break
+	_ = config.UpdateAt(context.Background(), path, func(cfg *config.Config, _ bool) error {
+		for i := range cfg.KeychainMetadata {
+			if strings.TrimSpace(cfg.KeychainMetadata[i].Name) == name {
+				metadata.PrivateKeyPath = cfg.KeychainMetadata[i].PrivateKeyPath
+				metadata.PublicKeySHA256 = cfg.KeychainMetadata[i].PublicKeySHA256
+				cfg.KeychainMetadata[i] = metadata
+				return nil
+			}
 		}
-	}
-	if !updated {
 		cfg.KeychainMetadata = append(cfg.KeychainMetadata, metadata)
-	}
-	_ = config.SaveAt(path, cfg)
+		return nil
+	})
 }
 
 func publicKeySHA256(privateKeyPEM string) (string, error) {
@@ -196,46 +188,43 @@ func recordKeychainKeyFile(cred Credential, createConfig bool) {
 	if err != nil {
 		return
 	}
-	cfg, err := config.LoadAt(path)
-	if createConfig && errors.Is(err, config.ErrNotFound) {
-		cfg, err = &config.Config{}, nil
-	}
-	if err != nil {
-		return
-	}
-	index := -1
-	for i := range cfg.KeychainMetadata {
-		if strings.TrimSpace(cfg.KeychainMetadata[i].Name) == name {
-			index = i
-			break
+	_ = config.UpdateAt(context.Background(), path, func(cfg *config.Config, exists bool) error {
+		if !exists && !createConfig {
+			return config.ErrNotFound
 		}
-	}
-	entry := config.KeychainMetadata{
-		Name:            name,
-		KeyID:           strings.TrimSpace(cred.KeyID),
-		IssuerID:        strings.TrimSpace(cred.IssuerID),
-		KeyType:         normalizedStoredKeyType(cred.KeyType),
-		PrivateKeyPath:  keyPath,
-		PublicKeySHA256: fingerprint,
-	}
-	if index >= 0 {
-		entry.ModifiedAt = cfg.KeychainMetadata[index].ModifiedAt
-		if cfg.KeychainMetadata[index] == entry {
-			return
+		index := -1
+		for i := range cfg.KeychainMetadata {
+			if strings.TrimSpace(cfg.KeychainMetadata[i].Name) == name {
+				index = i
+				break
+			}
 		}
-	}
-	if !keyFileHolds(keyPath, fingerprint) {
-		if index < 0 || cfg.KeychainMetadata[index].PrivateKeyPath == "" && cfg.KeychainMetadata[index].PublicKeySHA256 == "" {
-			return
+		entry := config.KeychainMetadata{
+			Name:            name,
+			KeyID:           strings.TrimSpace(cred.KeyID),
+			IssuerID:        strings.TrimSpace(cred.IssuerID),
+			KeyType:         normalizedStoredKeyType(cred.KeyType),
+			PrivateKeyPath:  keyPath,
+			PublicKeySHA256: fingerprint,
 		}
-		cfg.KeychainMetadata[index].PrivateKeyPath = ""
-		cfg.KeychainMetadata[index].PublicKeySHA256 = ""
-	} else if index < 0 {
-		cfg.KeychainMetadata = append(cfg.KeychainMetadata, entry)
-	} else {
-		cfg.KeychainMetadata[index] = entry
-	}
-	_ = config.SaveAt(path, cfg)
+		if index >= 0 {
+			entry.ModifiedAt = cfg.KeychainMetadata[index].ModifiedAt
+			if cfg.KeychainMetadata[index] == entry {
+				return nil
+			}
+		}
+		if !keyFileHolds(keyPath, fingerprint) {
+			if index >= 0 {
+				cfg.KeychainMetadata[index].PrivateKeyPath = ""
+				cfg.KeychainMetadata[index].PublicKeySHA256 = ""
+			}
+		} else if index < 0 {
+			cfg.KeychainMetadata = append(cfg.KeychainMetadata, entry)
+		} else {
+			cfg.KeychainMetadata[index] = entry
+		}
+		return nil
+	})
 }
 
 // keyFileHolds reports whether the key file at keyPath holds the private key
