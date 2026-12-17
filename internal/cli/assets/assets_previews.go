@@ -1471,30 +1471,35 @@ func filterExistingPreviewFiles(files []string, previews []asc.Resource[asc.AppP
 	filtered := make([]string, 0, len(files))
 	skipped := make([]asc.AssetUploadResultItem, 0)
 	for _, filePath := range files {
-		for _, existing := range previews {
-			if !isFailedPreview(existing.Attributes) || strings.TrimSpace(existing.Attributes.SourceFileChecksum) != "" || !strings.EqualFold(strings.TrimSpace(existing.Attributes.FileName), filepath.Base(filePath)) {
-				continue
-			}
-			return nil, nil, failedPreviewSkipError(filePath, existing, true)
-		}
 		checksum, err := computeFileChecksum(filePath)
 		if err != nil {
 			return nil, nil, err
 		}
 		if matches := existingByChecksum[checksum]; len(matches) > 0 {
-			for _, existing := range matches {
-				if isFailedPreview(existing.Attributes) {
-					return nil, nil, failedPreviewSkipError(filePath, existing, false)
+			usableIndex := -1
+			for i, existing := range matches {
+				if !isFailedPreview(existing.Attributes) {
+					usableIndex = i
+					break
 				}
+			}
+			if usableIndex < 0 {
+				return nil, nil, failedPreviewSkipError(filePath, matches[0], false)
 			}
 			skipped = append(skipped, asc.AssetUploadResultItem{
 				FileName: filepath.Base(filePath),
 				FilePath: filePath,
-				AssetID:  matches[0].ID,
+				AssetID:  matches[usableIndex].ID,
 				State:    "skipped",
 				Skipped:  true,
 			})
 			continue
+		}
+		for _, existing := range previews {
+			if !isFailedPreview(existing.Attributes) || strings.TrimSpace(existing.Attributes.SourceFileChecksum) != "" || !strings.EqualFold(strings.TrimSpace(existing.Attributes.FileName), filepath.Base(filePath)) {
+				continue
+			}
+			return nil, nil, failedPreviewSkipError(filePath, existing, true)
 		}
 		filtered = append(filtered, filePath)
 	}

@@ -1073,4 +1073,29 @@ func TestFilterExistingPreviewFilesRejectsFailedAndNormalizesChecksumCase(t *tes
 			t.Fatalf("skipped = %#v, want single item with AssetID preview-upper", skipped)
 		}
 	})
+
+	completeAndOlderFailed := map[string][]asc.Resource[asc.AppPreviewAttributes]{
+		"complete preview with older FAILED checksum duplicate skips": {
+			{ID: "preview-failed-old", Attributes: asc.AppPreviewAttributes{FileName: "preview.mov", SourceFileChecksum: checksum, AssetDeliveryState: &asc.AssetDeliveryState{State: failedState}}},
+			{ID: "preview-complete", Attributes: asc.AppPreviewAttributes{FileName: "preview.mov", SourceFileChecksum: checksum, AssetDeliveryState: &asc.AssetDeliveryState{State: completeState}}},
+		},
+		"checksum match wins over FAILED same-name preview without checksum": {
+			{ID: "preview-failed-old", Attributes: asc.AppPreviewAttributes{FileName: "preview.mov", VideoDeliveryState: &asc.AppMediaVideoState{State: &failedState}}},
+			{ID: "preview-complete", Attributes: asc.AppPreviewAttributes{FileName: "renamed.mov", SourceFileChecksum: checksum, AssetDeliveryState: &asc.AssetDeliveryState{State: completeState}}},
+		},
+	}
+	for name, previews := range completeAndOlderFailed {
+		t.Run(name, func(t *testing.T) {
+			filtered, skipped, err := filterExistingPreviewFiles([]string{filePath}, previews)
+			if err != nil {
+				t.Fatalf("filterExistingPreviewFiles() error: %v", err)
+			}
+			if len(filtered) != 0 {
+				t.Fatalf("filtered = %v, want empty", filtered)
+			}
+			if len(skipped) != 1 || skipped[0].AssetID != "preview-complete" {
+				t.Fatalf("skipped = %#v, want single item with AssetID preview-complete", skipped)
+			}
+		})
+	}
 }
