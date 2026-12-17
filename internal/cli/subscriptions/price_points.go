@@ -2,6 +2,7 @@ package subscriptions
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"slices"
@@ -577,5 +578,9 @@ func normalizeOptionalSelection(fs *flag.FlagSet, name, raw string, allowed []st
 	if err != nil || values == nil {
 		return values, err
 	}
-	return shared.NormalizeSelection(raw, allowed, "--"+name)
+	selected, err := shared.NormalizeSelection(raw, allowed, "--"+name)
+	if invalid, ok := errors.AsType[*shared.InvalidFlagValueError](err); ok {
+		invalid.Hint = "Or omit --" + name + "."
+	}
+	return selected, err
 }

@@ -84,7 +84,7 @@ func TestUsageErrorsKeepErrorValues(t *testing.T) {
 					if !ok || !checksErrorNotNil(ifStmt.Cond) {
 						continue
 					}
-					var source ast.Stmt = ifStmt.Init
+					source := ifStmt.Init
 					if source == nil && i > 0 {
 						source = node.List[i-1]
 					}
