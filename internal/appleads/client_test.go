@@ -1135,3 +1135,57 @@ func TestBearerTokenSharesFailedRefreshWithWaiters(t *testing.T) {
 		}
 	})
 }
+
+func TestBearerTokenWaiterOutlivesInitiatorRetryDeadline(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "3")
+	t.Setenv("ASC_BASE_DELAY", "1s")
+	t.Setenv("ASC_MAX_DELAY", "30s")
+	asc.ResetConfigCacheForTest()
+	t.Cleanup(asc.ResetConfigCacheForTest)
+
+	synctest.Test(t, func(t *testing.T) {
+		var tokenRequests atomic.Int32
+		release := make(chan struct{})
+		client, err := NewClient(Credentials{
+			ClientID:      "CLIENT123",
+			TeamID:        "TEAM123",
+			KeyID:         "KEY123",
+			PrivateKeyPEM: marshalECPrivateKeyPEM(t, testPrivateKey(t)),
+		}, WithTokenURL("https://appleid.test/auth/oauth2/token"), WithHTTPClient(&http.Client{
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if tokenRequests.Add(1) == 1 {
+					<-release
+					resp := jsonResponse(http.StatusTooManyRequests, `{"error":"rate_limited"}`)
+					resp.Header.Set("Retry-After", "10")
+					return resp, nil
+				}
+				return jsonResponse(http.StatusOK, `{"access_token":"FRESH_TOKEN","token_type":"Bearer","expires_in":3600}`), nil
+			}),
+		}))
+		if err != nil {
+			t.Fatalf("NewClient() error: %v", err)
+		}
+
+		initiatorCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		var initiatorErr, waiterErr error
+		var waiterToken string
+		var wg sync.WaitGroup
+		wg.Go(func() { _, initiatorErr = client.AccessToken(initiatorCtx) })
+		synctest.Wait()
+		wg.Go(func() { waiterToken, waiterErr = client.AccessToken(context.Background()) })
+		synctest.Wait()
+		close(release)
+		wg.Wait()
+
+		if initiatorErr == nil || initiatorCtx.Err() != nil {
+			t.Fatalf("initiator = %v with context %v, want a Retry-After failure before its deadline", initiatorErr, initiatorCtx.Err())
+		}
+		if waiterErr != nil || waiterToken != "FRESH_TOKEN" {
+			t.Fatalf("waiter without a deadline = (%q, %v), want FRESH_TOKEN", waiterToken, waiterErr)
+		}
+		if got := tokenRequests.Load(); got != 2 {
+			t.Fatalf("token HTTP requests = %d, want 2 (initiator's rate-limited refresh, then the waiter's own)", got)
+		}
+	})
+}
