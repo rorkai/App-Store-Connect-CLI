@@ -111,6 +111,9 @@ func TestResolveAppStoreVersionIDAndStateNotFoundSuggestsCreateWhenNothingIsEdit
 	if !strings.HasSuffix(err.Error(), wantTail) {
 		t.Fatalf("error =\n%s\nwant suffix\n%s", err.Error(), wantTail)
 	}
+	if got := JSONRecoveryHint(err); got != appStoreVersionNotFoundJSONHint {
+		t.Fatalf("JSON hint = %q, want %q", got, appStoreVersionNotFoundJSONHint)
+	}
 }
 
 func TestResolveAppStoreVersionIDAndStateNotFoundWithNoVersions(t *testing.T) {
@@ -282,6 +285,12 @@ func TestAppStoreVersionNotFoundReadDiagnosticsSuggestsOneExactRetry(t *testing.
 	}, "\n")
 	if err.Error() != want {
 		t.Fatalf("error =\n%s\nwant\n%s", err, want)
+	}
+	if diagnostic, ok := DiagnosticFromError(err); !ok || diagnostic.Code != DiagnosticResourceNotFound || diagnostic.Parameter != "--version" {
+		t.Fatalf("diagnostic = %+v, %v; want resource_not_found on --version", diagnostic, ok)
+	}
+	if got, wantHint := JSONRecoveryHint(err), appStoreVersionNotFoundJSONHint; got != wantHint {
+		t.Fatalf("JSON hint = %q, want %q", got, wantHint)
 	}
 	if len(*seen) != 2 {
 		t.Fatalf("requests = %+v, want lookup then one diagnostic listing", *seen)
