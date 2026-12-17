@@ -120,11 +120,16 @@ func metadataLocaleFileError(d *shared.Deps, scope, fileName string, cause error
 	)
 }
 
-// metadataInvalidFlagValueError reports an unsupported value for parameter,
-// whose message lists the supported values, as invalid input on that flag.
-func metadataInvalidFlagValueError(d *shared.Deps, parameter string, err error) error {
+// metadataInvalidFlagValueError reports an unsupported value for parameter as
+// invalid input on that flag. The JSON hint is built from allowed, never from
+// the error text, so it cannot echo the rejected value.
+func metadataInvalidFlagValueError(d *shared.Deps, parameter string, err error, allowed []string) error {
+	hint := fmt.Sprintf("Pass %s with values from: %s.", parameter, strings.Join(allowed, ", "))
+	if parameter == "--include" {
+		hint += " Transfer screenshots with asc screenshots upload or asc screenshots download."
+	}
 	return shared.WithDiagnostic(
-		shared.WithJSONRecoveryHint(d.UsageError(err.Error()), err.Error()+"."),
+		shared.WithJSONRecoveryHint(d.UsageError(err.Error()), hint),
 		shared.DiagnosticInvalidInput,
 		parameter,
 	)

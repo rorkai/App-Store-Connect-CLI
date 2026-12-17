@@ -139,11 +139,11 @@ Examples:
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
 			if err != nil {
-				return appsValueUsageError(d, err, "--platform")
+				return appsValueUsageError(d, err, "--platform", shared.AppStoreVersionPlatformList())
 			}
 			states, err := shared.NormalizeAppStoreVersionStates(shared.SplitCSVUpper(*state))
 			if err != nil {
-				return appsValueUsageError(d, err, "--state")
+				return appsValueUsageError(d, err, "--state", shared.AppStoreVersionStateList())
 			}
 			if err := shared.ValidateAppStoreVersionStateFilterCombination(states); err != nil {
 				return d.UsageError(err.Error())
@@ -380,11 +380,11 @@ Examples:
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
 			if err != nil {
-				return appsValueUsageError(d, err, "--platform")
+				return appsValueUsageError(d, err, "--platform", shared.AppStoreVersionPlatformList())
 			}
 			states, err := shared.NormalizeAppStoreVersionStates(shared.SplitCSVUpper(*state))
 			if err != nil {
-				return appsValueUsageError(d, err, "--state")
+				return appsValueUsageError(d, err, "--state", shared.AppStoreVersionStateList())
 			}
 			if err := shared.ValidateAppStoreVersionStateFilterCombination(states); err != nil {
 				return d.UsageError(err.Error())

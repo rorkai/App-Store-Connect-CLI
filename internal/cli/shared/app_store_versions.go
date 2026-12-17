@@ -46,7 +46,7 @@ func NormalizeAppStoreVersionPlatform(value string) (string, error) {
 		return "", fmt.Errorf("--platform is required")
 	}
 	if _, ok := appStoreVersionPlatforms[normalized]; !ok {
-		return "", fmt.Errorf("--platform must be one of: %s", strings.Join(appStoreVersionPlatformList(), ", "))
+		return "", fmt.Errorf("--platform must be one of: %s", strings.Join(AppStoreVersionPlatformList(), ", "))
 	}
 	return normalized, nil
 }
@@ -65,7 +65,7 @@ func ValidateBetaFeedbackPlatformFilters(appPlatform, devicePlatform string) err
 		}
 		for _, value := range values {
 			if _, ok := appStoreVersionPlatforms[asc.NormalizePlatformName(value)]; !ok {
-				return fmt.Errorf("%s must be one of: %s", filter.flag, strings.Join(appStoreVersionPlatformList(), ", "))
+				return fmt.Errorf("%s must be one of: %s", filter.flag, strings.Join(AppStoreVersionPlatformList(), ", "))
 			}
 		}
 	}
@@ -81,7 +81,7 @@ func NormalizeAppStoreVersionPlatforms(values []string) ([]string, error) {
 	for _, value := range values {
 		platform := asc.NormalizePlatformName(value)
 		if _, ok := appStoreVersionPlatforms[platform]; !ok {
-			return nil, fmt.Errorf("--platform must be one of: %s", strings.Join(appStoreVersionPlatformList(), ", "))
+			return nil, fmt.Errorf("--platform must be one of: %s", strings.Join(AppStoreVersionPlatformList(), ", "))
 		}
 		platforms = append(platforms, platform)
 	}
@@ -95,7 +95,7 @@ func NormalizeAppStoreVersionStates(values []string) ([]string, error) {
 	}
 	for _, value := range values {
 		if _, ok := appStoreVersionStates[value]; !ok {
-			return nil, fmt.Errorf("--state must be one of: %s", strings.Join(appStoreVersionStateList(), ", "))
+			return nil, fmt.Errorf("--state must be one of: %s", strings.Join(AppStoreVersionStateList(), ", "))
 		}
 	}
 	return values, nil
@@ -126,11 +126,13 @@ func ValidateAppStoreVersionStateFilterCombination(values []string) error {
 	return nil
 }
 
-func appStoreVersionPlatformList() []string {
+// AppStoreVersionPlatformList lists the platforms an App Store version accepts.
+func AppStoreVersionPlatformList() []string {
 	return []string{"IOS", "MAC_OS", "TV_OS", "VISION_OS"}
 }
 
-func appStoreVersionStateList() []string {
+// AppStoreVersionStateList lists the App Store version states a list filter accepts.
+func AppStoreVersionStateList() []string {
 	return []string{
 		"ACCEPTED",
 		"DEVELOPER_REMOVED_FROM_SALE",

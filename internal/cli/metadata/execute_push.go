@@ -79,7 +79,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	if platformValue != "" {
 		normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(platformValue)
 		if err != nil {
-			return PushPlanResult{}, nil, metadataInvalidFlagValueError(d, "--platform", err)
+			return PushPlanResult{}, nil, metadataInvalidFlagValueError(d, "--platform", err, shared.AppStoreVersionPlatformList())
 		}
 		platformValue = normalizedPlatform
 	}
@@ -90,7 +90,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	}
 	includes, err := parseIncludes(includeValue)
 	if err != nil {
-		return PushPlanResult{}, nil, metadataInvalidFlagValueError(d, "--include", err)
+		return PushPlanResult{}, nil, metadataInvalidFlagValueError(d, "--include", err, metadataIncludeScopes())
 	}
 
 	clip, previews, cleanup, err := loadStoreAssetInputs(ctx, dirValue, includes)

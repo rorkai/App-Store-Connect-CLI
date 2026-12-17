@@ -520,10 +520,11 @@ func validateAccessibilityURL(value string) (string, error) {
 	return value, nil
 }
 
-// appsValueUsageError types a rejected flag value whose error message already
-// lists the accepted values, and repeats that list in the JSON hint.
-func appsValueUsageError(d *shared.Deps, err error, flagName string) error {
-	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(err.Error()), err.Error()+"."), shared.DiagnosticInvalidInput, flagName)
+// appsValueUsageError types a rejected flag value. The JSON hint is built from
+// allowed, never from the error text, so it cannot echo the rejected value.
+func appsValueUsageError(d *shared.Deps, err error, flagName string, allowed []string) error {
+	hint := fmt.Sprintf("Pass %s with comma-separated values from: %s.", flagName, strings.Join(allowed, ", "))
+	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(err.Error()), hint), shared.DiagnosticInvalidInput, flagName)
 }
 
 func appsSelectionUsageError(d *shared.Deps, err error, flagName string, allowed []string) error {

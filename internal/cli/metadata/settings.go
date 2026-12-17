@@ -81,9 +81,13 @@ func metadataSettingScopeNames() []string {
 	return names
 }
 
+// metadataIncludeScopes lists the scopes --include accepts.
+func metadataIncludeScopes() []string {
+	return append([]string{includeLocalizations, "app-clip", "previews"}, metadataSettingScopeNames()...)
+}
+
 func metadataIncludeFlagUsage() string {
-	scopes := append([]string{includeLocalizations, "app-clip", "previews"}, metadataSettingScopeNames()...)
-	return "Included scopes: " + strings.Join(scopes, ",") + " (comma-separated)"
+	return "Included scopes: " + strings.Join(metadataIncludeScopes(), ",") + " (comma-separated)"
 }
 
 func metadataSettingsHelp(indent string, withFields bool) string {
