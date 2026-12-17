@@ -1065,111 +1065,127 @@ func TestSubscriptionsPricingEqualize_ReturnsReportedErrorWhenAnyTerritoryFails(
 }
 
 func TestSubscriptionsPricingEqualize_RetriesRetryableTerritoryFailures(t *testing.T) {
-	setupAuth(t)
-	t.Setenv("ASC_MAX_RETRIES", "0")
+	tests := []struct {
+		name            string
+		rateLimit       string
+		wantCANAttempts int
+		wantFailed      int
+	}{
+		{name: "short-term rate limit is retried", wantCANAttempts: 2},
+		{name: "used-up hourly limit is not dispatched again", rateLimit: "user-hour-lim:3500;user-hour-rem:0;", wantCANAttempts: 1, wantFailed: 1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_MAX_RETRIES", "0")
 
-	ledger := newSubscriptionPriceLedger()
-	originalTransport := http.DefaultTransport
-	t.Cleanup(func() {
-		http.DefaultTransport = originalTransport
-	})
+			ledger := newSubscriptionPriceLedger()
+			originalTransport := http.DefaultTransport
+			t.Cleanup(func() {
+				http.DefaultTransport = originalTransport
+			})
 
-	basePricePointID := testSubscriptionPricePointID("USA")
-	canPricePointID := testSubscriptionPricePointID("CAN")
+			basePricePointID := testSubscriptionPricePointID("USA")
+			canPricePointID := testSubscriptionPricePointID("CAN")
 
-	usaAttempts := 0
-	canAttempts := 0
+			usaAttempts := 0
+			canAttempts := 0
 
-	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		switch {
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionPriceTiers":
-			return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/territories":
-			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"territories","id":"USA"},{"type":"territories","id":"CAN"}],"links":{}}`), nil
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/pricePoints":
-			body := `{"data":[{"type":"subscriptionPricePoints","id":"` + basePricePointID + `","attributes":{"customerPrice":"0.99"}}],"links":{}}`
-			return jsonHTTPResponse(http.StatusOK, body), nil
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionPricePoints/"+basePricePointID+"/equalizations":
-			body := `{"data":[{"type":"subscriptionPricePoints","id":"` + canPricePointID + `","attributes":{"customerPrice":"1.29"},"relationships":{"territory":{"data":{"type":"territories","id":"CAN"}}}}],"links":{}}`
-			return jsonHTTPResponse(http.StatusOK, body), nil
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/subscriptionAvailability":
-			return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"subscriptionAvailabilities","id":"avail-1","attributes":{"availableInNewTerritories":true}}}`), nil
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionAvailabilities/avail-1/availableTerritories":
-			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"territories","id":"USA"},{"type":"territories","id":"CAN"}],"links":{}}`), nil
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/relationships/prices":
-			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"price-existing"}],"links":{}}`), nil
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001":
-			return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"subscriptions","id":"8000000001","attributes":{"state":"READY_TO_SUBMIT"}}}`), nil
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
-			return ledger.response(), nil
-		case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionPrices":
-			body, err := io.ReadAll(req.Body)
-			if err != nil {
-				t.Fatalf("ReadAll() error: %v", err)
-			}
-			switch {
-			case strings.Contains(string(body), `"id":"USA"`):
-				usaAttempts++
-				ledger.record(t, body)
-				return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"subscriptionPrices","id":"price-usa"}}`), nil
-			case strings.Contains(string(body), `"id":"CAN"`):
-				canAttempts++
-				if canAttempts == 1 {
-					return jsonHTTPResponse(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED","title":"Too Many Requests","detail":"retry later"}]}`), nil
+			http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch {
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionPriceTiers":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/territories":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"territories","id":"USA"},{"type":"territories","id":"CAN"}],"links":{}}`), nil
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/pricePoints":
+					body := `{"data":[{"type":"subscriptionPricePoints","id":"` + basePricePointID + `","attributes":{"customerPrice":"0.99"}}],"links":{}}`
+					return jsonHTTPResponse(http.StatusOK, body), nil
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionPricePoints/"+basePricePointID+"/equalizations":
+					body := `{"data":[{"type":"subscriptionPricePoints","id":"` + canPricePointID + `","attributes":{"customerPrice":"1.29"},"relationships":{"territory":{"data":{"type":"territories","id":"CAN"}}}}],"links":{}}`
+					return jsonHTTPResponse(http.StatusOK, body), nil
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/subscriptionAvailability":
+					return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"subscriptionAvailabilities","id":"avail-1","attributes":{"availableInNewTerritories":true}}}`), nil
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionAvailabilities/avail-1/availableTerritories":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"territories","id":"USA"},{"type":"territories","id":"CAN"}],"links":{}}`), nil
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/relationships/prices":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"price-existing"}],"links":{}}`), nil
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001":
+					return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"subscriptions","id":"8000000001","attributes":{"state":"READY_TO_SUBMIT"}}}`), nil
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
+					return ledger.response(), nil
+				case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionPrices":
+					body, err := io.ReadAll(req.Body)
+					if err != nil {
+						t.Fatalf("ReadAll() error: %v", err)
+					}
+					switch {
+					case strings.Contains(string(body), `"id":"USA"`):
+						usaAttempts++
+						ledger.record(t, body)
+						return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"subscriptionPrices","id":"price-usa"}}`), nil
+					case strings.Contains(string(body), `"id":"CAN"`):
+						canAttempts++
+						if canAttempts == 1 {
+							resp := jsonHTTPResponse(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED","title":"Too Many Requests","detail":"retry later"}]}`)
+							if test.rateLimit != "" {
+								resp.Header.Set("X-Rate-Limit", test.rateLimit)
+							}
+							return resp, nil
+						}
+						ledger.record(t, body)
+						return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"subscriptionPrices","id":"price-can"}}`), nil
+					default:
+						t.Fatalf("unexpected subscription price body: %s", string(body))
+						return nil, nil
+					}
+				default:
+					t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+					return nil, nil
 				}
-				ledger.record(t, body)
-				return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"subscriptionPrices","id":"price-can"}}`), nil
-			default:
-				t.Fatalf("unexpected subscription price body: %s", string(body))
-				return nil, nil
+			})
+
+			root := RootCommand("1.2.3")
+			root.FlagSet.SetOutput(io.Discard)
+
+			var runErr error
+			stdout, _ := captureOutput(t, func() {
+				if err := root.Parse([]string{
+					"subscriptions", "pricing", "equalize",
+					"--subscription-id", "8000000001",
+					"--base-price", "0.99",
+					"--confirm",
+					"--workers", "2",
+				}); err != nil {
+					t.Fatalf("parse error: %v", err)
+				}
+				runErr = root.Run(context.Background())
+			})
+			if (runErr != nil) != (test.wantFailed > 0) {
+				t.Fatalf("run error = %v, want failure %v", runErr, test.wantFailed > 0)
 			}
-		default:
-			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
-			return nil, nil
-		}
-	})
 
-	root := RootCommand("1.2.3")
-	root.FlagSet.SetOutput(io.Discard)
+			if usaAttempts != 1 {
+				t.Fatalf("expected USA to succeed on the first pass, got %d attempts", usaAttempts)
+			}
+			if canAttempts != test.wantCANAttempts {
+				t.Fatalf("expected %d CAN attempts, got %d", test.wantCANAttempts, canAttempts)
+			}
 
-	stdout, _ := captureOutput(t, func() {
-		if err := root.Parse([]string{
-			"subscriptions", "pricing", "equalize",
-			"--subscription-id", "8000000001",
-			"--base-price", "0.99",
-			"--confirm",
-			"--workers", "2",
-		}); err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-		if err := root.Run(context.Background()); err != nil {
-			t.Fatalf("run error: %v", err)
-		}
-	})
-
-	if usaAttempts != 1 {
-		t.Fatalf("expected USA to succeed on the first pass, got %d attempts", usaAttempts)
-	}
-	if canAttempts != 2 {
-		t.Fatalf("expected CAN to be retried once after rate limiting, got %d attempts", canAttempts)
-	}
-
-	var result struct {
-		Total     int `json:"total"`
-		Succeeded int `json:"succeeded"`
-		Failed    int `json:"failed"`
-		Failures  []struct {
-			Territory string `json:"territory"`
-		} `json:"failures"`
-	}
-	if err := json.Unmarshal([]byte(stdout), &result); err != nil {
-		t.Fatalf("parse JSON result: %v", err)
-	}
-	if result.Total != 2 || result.Succeeded != 2 || result.Failed != 0 {
-		t.Fatalf("unexpected result: %+v", result)
-	}
-	if len(result.Failures) != 0 {
-		t.Fatalf("expected no remaining failures after retry, got %+v", result.Failures)
+			var result struct {
+				Total     int `json:"total"`
+				Succeeded int `json:"succeeded"`
+				Failed    int `json:"failed"`
+				Failures  []struct {
+					Territory string `json:"territory"`
+				} `json:"failures"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+				t.Fatalf("parse JSON result: %v", err)
+			}
+			if result.Total != 2 || result.Succeeded != 2-test.wantFailed || result.Failed != test.wantFailed || len(result.Failures) != test.wantFailed {
+				t.Fatalf("unexpected result: %+v", result)
+			}
+		})
 	}
 }
 

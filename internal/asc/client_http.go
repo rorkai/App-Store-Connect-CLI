@@ -813,6 +813,13 @@ type retryableStatusError struct {
 	hourlyLimitUsedUp bool
 }
 
+// IsHourlyLimitUsedUp reports whether err is a 429 sent after the API key's
+// hourly request limit was used up. Retrying it cannot succeed within the
+// hour, so recovery loops must treat it as terminal.
+func IsHourlyLimitUsedUp(err error) bool {
+	return isHourlyLimitUsedUp(err)
+}
+
 func isHourlyLimitUsedUp(err error) bool {
 	statusErr, ok := errors.AsType[*retryableStatusError](err)
 	return ok && statusErr.hourlyLimitUsedUp
