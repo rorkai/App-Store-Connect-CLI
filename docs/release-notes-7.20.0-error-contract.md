@@ -45,6 +45,7 @@ The exit code and the text error are unchanged unless the table says so.
 | `asc storekit` commands with only some of the `ASC_STOREKIT_*` key credentials set | `usage_error` | `required_input_missing` |
 | `asc storekit` commands with `--storekit-profile` or `ASC_STOREKIT_PROFILE` while `ASC_STOREKIT_STRICT_AUTH` is set and `ASC_STOREKIT_*` key credentials are present | `usage_error` | `conflicting_input` |
 | `asc pricing current --territory` with a territory that has no current price | `command_failed` | `state_not_ready`, with the `asc pricing current --all-territories` next step |
+| `asc apps info edit` when one or more locales fail | `command_failed`, without the failed locale's HTTP status | the first failed locale's error type, such as `request_failed` with `http_status`; exit code `1` as before |
 
 A missing required flag whose error names the command first, such as
 `Error: screenshots reorder: --set-id is required`, now reports
