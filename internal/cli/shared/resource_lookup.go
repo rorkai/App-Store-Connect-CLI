@@ -38,10 +38,10 @@ func (e selectorNotFoundError) Diagnostic() Diagnostic {
 }
 
 // withSelectorNotFoundHint names the command that lists the app's resources
-// when a selector matches none of them. A numeric ID from another app keeps
-// its app-scope mismatch handling.
+// when a selector matches none of them. A numeric ID whose owner app is
+// known keeps its app-scope mismatch handling.
 func withSelectorNotFoundHint(err error, resourceName, listCommand string) error {
-	if _, mismatch := errors.AsType[*AppScopeMismatchError](err); mismatch || !errors.Is(err, errSelectorNotFound) {
+	if mismatch, ok := errors.AsType[*AppScopeMismatchError](err); (ok && mismatch.OwnerAppID != "") || !errors.Is(err, errSelectorNotFound) {
 		return err
 	}
 	hint := fmt.Sprintf("No %s in the app has this ID, product ID, or exact name. List them with %s and use a data[].id.", resourceName, listCommand)
