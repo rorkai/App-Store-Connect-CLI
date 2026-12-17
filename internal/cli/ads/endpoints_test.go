@@ -1617,6 +1617,9 @@ func TestPlatformSuggestionQueryValidation(t *testing.T) {
 }
 
 func TestPlatformAppsReportValidation(t *testing.T) {
+	origNow := reportNow
+	reportNow = func() time.Time { return time.Date(2026, 8, 15, 0, 0, 0, 0, time.UTC) }
+	t.Cleanup(func() { reportNow = origNow })
 	tests := []struct {
 		name    string
 		path    []string
@@ -1704,6 +1707,11 @@ func TestPlatformAppsReportValidation(t *testing.T) {
 			path:    []string{"reports", "apps", "keywords"},
 			body:    `{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"timeRange":{"start":"2020-01-01","granularity":"HOURLY"}}`,
 			wantErr: "HOURLY granularity requires timeRange.start within the last 365 days",
+		},
+		{
+			name: "hourly granularity starting exactly 366 days ago",
+			path: []string{"reports", "apps", "keywords"},
+			body: `{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"timeRange":{"start":"2025-08-14","end":"2025-08-15","granularity":"HOURLY"}}`,
 		},
 		{
 			name:    "search term report in UTC",
