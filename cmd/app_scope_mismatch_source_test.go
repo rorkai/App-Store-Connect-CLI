@@ -30,6 +30,7 @@ func TestRunAppScopeMismatchNamesConfiguredAppSource(t *testing.T) {
 		envAppID  string
 		config    string
 		args      []string
+		wantCode  int
 		wantErr   string
 		wantHints []string
 		wantJSON  string
@@ -56,6 +57,7 @@ func TestRunAppScopeMismatchNamesConfiguredAppSource(t *testing.T) {
 			name:      "ASC_APP_ID in-app purchase ID outside the app",
 			envAppID:  "111111111",
 			args:      []string{"iap", "content", "view", "--iap-id", "2024"},
+			wantCode:  ExitNotFound,
 			wantErr:   `in-app purchase resource ID "2024" is not a member of selected app "111111111"`,
 			wantHints: []string{"App 111111111 was selected from ASC_APP_ID because --app was not passed", "asc iap list --app APP_ID"},
 		},
@@ -89,8 +91,8 @@ func TestRunAppScopeMismatchNamesConfiguredAppSource(t *testing.T) {
 			_, stderr := captureCommandOutput(t, func() {
 				code = Run(test.args, "1.0.0")
 			})
-			if code != ExitError {
-				t.Fatalf("exit = %d, want %d", code, ExitError)
+			if wantCode := cmp.Or(test.wantCode, ExitError); code != wantCode {
+				t.Fatalf("exit = %d, want %d", code, wantCode)
 			}
 
 			if test.wantJSON != "" {
