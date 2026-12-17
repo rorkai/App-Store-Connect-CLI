@@ -110,15 +110,11 @@ Examples:
 						return d.UsageErrorf("certificates list: --%s must not be empty", selector.name)
 					}
 				}
-				certificateTypes = nil
-				for _, value := range shared.SplitCSV(*certificateType) {
-					canonical, ok := shared.CanonicalCertificateType(value)
-					if !ok {
-						return d.UsageErrorf("certificates list: --certificate-type must be one of: %s (got %q)", strings.Join(shared.CertificateCreateTypeList(), ", "), value)
-					}
-					certificateTypes = append(certificateTypes, canonical)
-				}
 				var err error
+				certificateTypes, err = shared.CanonicalCertificateTypes("--certificate-type", *certificateType)
+				if err != nil {
+					return d.UsageErrorf("certificates list: %v", err)
+				}
 				sortValue, err = normalizeCertificateSort(*sort)
 				if err != nil {
 					return d.UsageErrorf("certificates list: %v", err)
