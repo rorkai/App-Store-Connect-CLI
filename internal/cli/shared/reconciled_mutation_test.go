@@ -135,6 +135,55 @@ func TestRunReconciledMutationNoReplayPreservesDeterministicFailure(t *testing.T
 	}
 }
 
+func TestRunReconciledMutationReadbackFailureOutcome(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "1")
+	t.Setenv("ASC_BASE_DELAY", "1ms")
+	t.Setenv("ASC_MAX_DELAY", "1ms")
+
+	ambiguous := &asc.RetryableError{Err: &asc.APIError{StatusCode: http.StatusBadGateway}}
+	rejected := &asc.APIError{StatusCode: http.StatusUnprocessableEntity, Code: "ENTITY_ERROR"}
+	tests := []struct {
+		name          string
+		replay        bool
+		mutationErr   error
+		failReadback  int
+		wantUnknown   bool
+		wantReadbacks int
+	}{
+		{name: "ambiguous send, immediate readback fails", mutationErr: ambiguous, failReadback: 1, wantUnknown: true, wantReadbacks: 1},
+		{name: "ambiguous send, delayed readback fails", mutationErr: ambiguous, failReadback: 2, wantUnknown: true, wantReadbacks: 2},
+		{name: "rejected send, replay readback fails", replay: true, mutationErr: rejected, failReadback: 1, wantReadbacks: 1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			readErr := errors.New("readback unavailable")
+			readbacks := 0
+			mutate := func(context.Context) (string, error) { return "", test.mutationErr }
+			readback := func(context.Context) (string, bool, error) {
+				readbacks++
+				if readbacks == test.failReadback {
+					return "", false, readErr
+				}
+				return "", false, nil
+			}
+			run := RunReconciledMutationNoReplayWith[string]
+			if test.replay {
+				run = RunReconciledMutationWith[string]
+			}
+			_, _, err := run(context.Background(), DefaultDeps(), mutate, readback)
+			if _, unknown := errors.AsType[*MutationOutcomeUnknownError](err); unknown != test.wantUnknown {
+				t.Fatalf("unknown outcome = %t, want %t: %v", unknown, test.wantUnknown, err)
+			}
+			if !errors.Is(err, test.mutationErr) || !errors.Is(err, readErr) {
+				t.Fatalf("expected mutation and readback errors in chain, got %v", err)
+			}
+			if readbacks != test.wantReadbacks {
+				t.Fatalf("readbacks = %d, want %d", readbacks, test.wantReadbacks)
+			}
+		})
+	}
+}
+
 func TestRunReconciledMutationNoReplayDoesNotReadRateLimitRejection(t *testing.T) {
 	mutations := 0
 	readbacks := 0
