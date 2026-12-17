@@ -110,7 +110,7 @@ func TestLocalizationsUpdateValidationErrors(t *testing.T) {
 		{
 			name:    "version missing version",
 			args:    []string{"localizations", "update", "--locale", "en-US", "--description", "test"},
-			wantErr: "--version is required",
+			wantErr: "--version is required for version localizations (pass a version ID, or a version string with --app; list them with asc versions list --app APP_ID)",
 		},
 	}
 

@@ -581,8 +581,8 @@ func updateVersionLocalization(ctx context.Context, d *shared.Deps, p updateVers
 	localizationID := strings.TrimSpace(p.localizationID)
 	vid := strings.TrimSpace(p.versionID)
 	if localizationID == "" && vid == "" {
-		fmt.Fprintln(d.IO.ErrOut, "Error: --version is required for version localizations")
-		return shared.MissingRequiredUsageError("--version")
+		fmt.Fprintln(d.IO.ErrOut, "Error: --version is required for version localizations (pass a version ID, or a version string with --app; list them with asc versions list --app APP_ID)")
+		return shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError("--version"), "Pass --version VERSION_ID, or --app APP_ID --version VERSION_STRING; list versions with asc versions list --app APP_ID. Or pass --id LOCALIZATION_ID, or --type app-info for app-info fields.")
 	}
 	normalizedPlatform, err := normalizeLocalizationVersionSelector(d, vid, p.appID, p.platform)
 	if localizationID == "" && err != nil {
