@@ -243,6 +243,7 @@ func TestVersionLocalizationsImportRequiresConfirm(t *testing.T) {
 func TestVersionLocalizationsImportRejectsInvalidFilesBeforeAnyRequest(t *testing.T) {
 	tests := []struct {
 		name        string
+		command     string
 		contents    string
 		wantMessage string
 	}{
@@ -252,6 +253,8 @@ func TestVersionLocalizationsImportRejectsInvalidFilesBeforeAnyRequest(t *testin
 		{name: "duplicate locale", contents: `{"en-US": {"name": "Pro"}, "en_US": {"name": "Pro"}}`, wantMessage: `locale "en_US" duplicates "en-US"`},
 		{name: "empty value", contents: `{"en-US": {"name": "  "}}`, wantMessage: `field "name" must not be empty`},
 		{name: "trailing document", contents: `{"en-US": {"name": "Pro"}} {}`, wantMessage: "expected a single JSON object"},
+		{name: "in-app purchase description over the limit", contents: `{"en-US": {"name": "Pro"}, "de-DE": {"name": "Pro", "description": "` + strings.Repeat("界", 56) + `"}}`, wantMessage: `locale "de-DE": field "description" must be at most 55 characters`},
+		{name: "subscription description over the limit", command: "subscriptions", contents: `{"en-US": {"name": "Pro"}, "de-DE": {"name": "Pro", "description": "` + strings.Repeat("é", 56) + `"}}`, wantMessage: `locale "de-DE": field "description" must be at most 55 characters`},
 	}
 
 	for _, test := range tests {
@@ -261,8 +264,12 @@ func TestVersionLocalizationsImportRejectsInvalidFilesBeforeAnyRequest(t *testin
 
 			asctest.NewRegistry(t).Install()
 
+			command := test.command
+			if command == "" {
+				command = "iap"
+			}
 			stdout, stderr, runErr := runIAPImport(t, []string{
-				"iap", "versions", "localizations", "import",
+				command, "versions", "localizations", "import",
 				"--version-id", "iap-ver",
 				"--file", filePath,
 				"--confirm",

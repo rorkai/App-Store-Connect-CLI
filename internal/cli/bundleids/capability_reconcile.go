@@ -2,6 +2,7 @@ package bundleids
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -309,7 +310,12 @@ func resolveCapabilityBundleID(ctx context.Context, client *asc.Client, value st
 	if !asc.IsNotFound(err) {
 		return "", err
 	}
-	resp, err := shared.FindBundleID(ctx, client, value)
+	resp, err := shared.FindUniqueBundleID(ctx, client, value, "--bundle")
+	if errors.Is(err, shared.ErrBundleIDNotFound) {
+		hint := fmt.Sprintf("No bundle ID has the resource ID or identifier %q. List them with asc bundle-ids list --paginate, then rerun with --bundle set to a data[].id or attributes.identifier.", value)
+		const recovery = "No bundle ID has this resource ID or identifier. List them with asc bundle-ids list --paginate and pass a data[].id or attributes.identifier as --bundle."
+		return "", shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewErrorWithCause(err, asc.ErrNotFound), hint, recovery), shared.DiagnosticResourceNotFound, "--bundle")
+	}
 	if err != nil {
 		return "", err
 	}

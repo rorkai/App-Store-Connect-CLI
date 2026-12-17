@@ -36,6 +36,7 @@ func NewConsoleClient(jar http.CookieJar, transport http.RoundTripper) *ConsoleC
 		httpClient: &http.Client{
 			Jar:       jar,
 			Transport: transport,
+			Timeout:   asc.ResolveTimeout(),
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
 			},

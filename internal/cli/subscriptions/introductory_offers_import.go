@@ -257,6 +257,9 @@ Examples:
 						return err
 					},
 				)
+				if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](rowErr); unknown {
+					return "", fmt.Errorf("could not confirm whether App Store Connect created the offer; check asc subscriptions offers introductory list --subscription-id %s --territory %s before rerunning the import, which skips offers that already exist: %w", summary.SubscriptionID, row.territory, rowErr)
+				}
 				if rowErr != nil {
 					return "", rowErr
 				}

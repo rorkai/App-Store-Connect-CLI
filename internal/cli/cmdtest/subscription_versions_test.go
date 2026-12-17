@@ -500,7 +500,7 @@ func TestSubscriptionVersionLocalizationUpdateNullableFields(t *testing.T) {
 	stdout, stderr := captureOutput(t, func() {
 		if err := root.Parse([]string{
 			"subscriptions", "versions", "localizations", "update",
-			"--id", "loc-1", "--clear-name", "--description", "", "--output", "json",
+			"--id", "loc-1", "--clear-name", "--description", "  ", "--output", "json",
 		}); err != nil {
 			t.Fatal(err)
 		}

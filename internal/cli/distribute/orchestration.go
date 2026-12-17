@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/signing"
 	core "github.com/rudrankriyam/App-Store-Connect-CLI/internal/distribution"
@@ -1660,7 +1661,7 @@ func preflightDistributionPublication(ctx context.Context, d *shared.Deps, confi
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	credentialCtx, cancel := d.Timeout(ctx)
+	credentialCtx, cancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
 	defer cancel()
 	_, credentialLimit, err := newObjectStore(credentialCtx, core.S3StoreConfig{Endpoint: config.Endpoint, DownloadEndpoint: config.DownloadEndpoint, Region: config.Region, Bucket: config.Bucket, AddressingStyle: config.AddressingStyle, HTTPClient: objectStoreHTTPClient(d)})
 	if err != nil {

@@ -381,7 +381,7 @@ func validateStoredCredential(ctx context.Context, cred authsvc.Credential) erro
 		if isPermissionOnlyFailure(err) {
 			return &permissionWarning{err: err}
 		}
-		return withNetworkDiagnostic(err, err)
+		return withValidationDiagnostic(err, err)
 	}
 	return nil
 }
@@ -427,15 +427,32 @@ func validateLoginCredentials(ctx context.Context, keyID, issuerID, keyPath, pri
 	}
 	if network {
 		if err := loginNetworkValidate(ctx, keyID, issuerID, keyPath, privateKeyPEM, keyType); err != nil {
-			return withNetworkDiagnostic(fmt.Errorf("network validation failed: %w", err), err)
+			return withLoginNetworkDiagnostic(fmt.Errorf("network validation failed: %w", err), err)
 		}
 	}
 	return nil
 }
 
-func withNetworkDiagnostic(rendered, cause error) error {
-	// An agreement-blocked 403 is reported like the same error on any other
-	// command: an authentication failure that carries the agreement guidance.
+// withLoginNetworkDiagnostic types a failed login network check. A failure
+// that carries an App Store Connect HTTP status is left to the central error
+// classifier, so it is reported like the same response on any other command;
+// only a failure without a response, such as a transport error, is typed
+// request_failed here.
+func withLoginNetworkDiagnostic(rendered, cause error) error {
+	if status, ok := errors.AsType[interface {
+		error
+		HTTPStatusCode() int
+	}](cause); ok && status.HTTPStatusCode() > 0 {
+		return rendered
+	}
+	return shared.WithDiagnostic(rendered, shared.DiagnosticRequestFailed, "")
+}
+
+// withValidationDiagnostic types one failed auth status --validate probe. The
+// command reports every probe in its output and exits 1, so the probe's own
+// error never reaches the central classifier; this diagnostic is the only
+// type the summary error can carry.
+func withValidationDiagnostic(rendered, cause error) error {
 	if asc.IsRequiredAgreementError(cause) {
 		return rendered
 	}
@@ -1560,7 +1577,7 @@ func authStatusBearerToken(ctx context.Context, validate bool) *authStatusBearer
 	client, _, err := shared.BearerTokenClient(0)
 	if err == nil {
 		if err = probeCredential(ctx, client, ""); err != nil && !isPermissionOnlyFailure(err) {
-			err = withNetworkDiagnostic(err, err)
+			err = withValidationDiagnostic(err, err)
 		}
 		// The command may have replaced ASC_BEARER_TOKEN; report the token
 		// the probe actually sent.
