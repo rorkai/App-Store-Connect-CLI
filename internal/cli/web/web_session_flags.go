@@ -169,7 +169,7 @@ func withWebAuthHint(err error, operation string) error {
 		advice := webSignInAdvice()
 		return shared.WithJSONRecoveryHint(
 			fmt.Errorf("%s failed: web session is unauthorized or expired (%s): %w", operation, advice, err),
-			"Check the Apple web session with asc web auth status, then "+advice+".",
+			"Check the Apple web session with asc web auth status, then "+shared.JSONHint(advice)+".",
 		)
 	}
 	return fmt.Errorf("%s failed: %w", operation, err)

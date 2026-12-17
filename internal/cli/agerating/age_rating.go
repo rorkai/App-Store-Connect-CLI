@@ -442,7 +442,7 @@ func explainAgeRatingEditError(err error) error {
 		}
 	}
 	if strings.HasPrefix(apiErr.Code, "STATE_ERROR") {
-		return shared.WithDiagnostic(shared.WithJSONRecoveryHint(&shared.HintedError{Err: wrapped, Hint: ageRatingStateConflictHint}, ageRatingStateConflictHint), shared.DiagnosticStateNotReady, "")
+		return shared.WithDiagnostic(shared.WithRecoveryHints(wrapped, ageRatingStateConflictHint, ageRatingStateConflictHint), shared.DiagnosticStateNotReady, "")
 	}
 	return shared.WithDiagnostic(wrapped, shared.DiagnosticResourceConflict, "")
 }

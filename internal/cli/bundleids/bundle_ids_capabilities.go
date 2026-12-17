@@ -504,16 +504,16 @@ func withCapabilitiesAddConflictHint(err error, bundle, capability string) error
 	}
 	for _, entry := range entries {
 		if hint, recovery := capabilitiesAddConflictEntryHints(entry, bundle, capability); hint != "" {
-			return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, recovery)
+			return shared.WithRecoveryHints(err, hint, recovery)
 		}
 	}
 	return err
 }
 
-func capabilitiesAddConflictEntryHints(entry asc.APIErrorEntry, bundle, capability string) (string, string) {
+func capabilitiesAddConflictEntryHints(entry asc.APIErrorEntry, bundle, capability string) (string, shared.JSONHint) {
 	switch {
 	case entry.Code == "ENTITY_ERROR.ATTRIBUTE.TYPE" && strings.Contains(entry.Detail, "for the attribute 'capabilityType'"):
-		return capabilityTypeRejectedHint(bundle, capability, false), capabilityTypeRejectedHint("BUNDLE_ID", capability, true)
+		return capabilityTypeRejectedHint(bundle, capability, false), shared.JSONHint(capabilityTypeRejectedHint("BUNDLE_ID", capability, true))
 	case strings.Contains(entry.Detail, "at least one configuration for Sign In with Apple"):
 		return fmt.Sprintf("Sign in with Apple needs a configuration. To enable it as a primary App ID: asc bundle-ids capabilities add --bundle %q --capability APPLE_ID_AUTH --settings %s", bundle, signInWithAppleSettings),
 			"Sign in with Apple needs a configuration. For a primary App ID, use asc bundle-ids capabilities add --bundle BUNDLE_ID --capability APPLE_ID_AUTH --settings " + signInWithAppleSettings + " after verifying the settings."
@@ -526,7 +526,7 @@ func capabilitiesAddConflictEntryHints(entry asc.APIErrorEntry, bundle, capabili
 // bundleIdentifierHints explains a --bundle that is a bundle identifier
 // rather than the bundle ID's resource ID. Bundle ID resource IDs are
 // alphanumeric; a dot means the caller passed the reverse-DNS identifier.
-func bundleIdentifierHints(bundle string) (string, string) {
+func bundleIdentifierHints(bundle string) (string, shared.JSONHint) {
 	if !strings.Contains(bundle, ".") {
 		return "", ""
 	}
@@ -542,7 +542,7 @@ func withCapabilitiesListNotFoundHint(err error, bundle string) error {
 		return err
 	}
 	if hint, recovery := bundleIdentifierHints(bundle); hint != "" {
-		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, recovery)
+		return shared.WithRecoveryHints(err, hint, recovery)
 	}
 	return err
 }

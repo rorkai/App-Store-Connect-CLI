@@ -40,7 +40,8 @@ func resolveLifecycleConflict(ctx context.Context, d *shared.Deps, client *asc.C
 	if strings.HasPrefix(apiErr.Code, "STATE_ERROR") {
 		code = shared.DiagnosticStateNotReady
 	}
-	var hint, recovery string
+	var hint string
+	var recovery shared.JSONHint
 	switch action {
 	case "archive", "unarchive":
 		state, readErr := readAssetState(ctx, d, client, resourceType, assetID)
@@ -54,18 +55,18 @@ func resolveLifecycleConflict(ctx context.Context, d *shared.Deps, client *asc.C
 			} else {
 				hint = fmt.Sprintf("App Store Connect archives only APPROVED assets. Check the asset's state with `asc asset-library %s view --id %s`.", group, assetID)
 			}
-			recovery = fmt.Sprintf("App Store Connect archives only APPROVED assets. Check the state with asc asset-library %s view --id ID; to remove an unapproved asset, delete its placements and then the asset.", group)
+			recovery = shared.JSONHint(fmt.Sprintf("App Store Connect archives only APPROVED assets. Check the state with asc asset-library %s view --id ID; to remove an unapproved asset, delete its placements and then the asset.", group))
 		}
 	case "delete":
 		if slices.Contains(apiErr.AllCodes, assetHasPlacementsCode) {
 			code = shared.DiagnosticResourceConflict
 			hint = fmt.Sprintf("App Store Connect deletes an asset only after its placements are gone. List them with `asc asset-library placements list %s %s`, delete each with `asc asset-library placements delete --id PLACEMENT_ID --confirm`, then delete the asset again.", idFlag, assetID)
-			recovery = fmt.Sprintf("Delete the asset's placements first: list them with asc asset-library placements list %s ID and delete each with asc asset-library placements delete --id PLACEMENT_ID --confirm.", idFlag)
+			recovery = shared.JSONHint(fmt.Sprintf("Delete the asset's placements first: list them with asc asset-library placements list %s ID and delete each with asc asset-library placements delete --id PLACEMENT_ID --confirm.", idFlag))
 		}
 	}
 	err := fmt.Errorf("asset-library %s: %w", action, requestErr)
 	if hint != "" {
-		err = shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, recovery)
+		err = shared.WithRecoveryHints(err, hint, recovery)
 	}
 	return shared.WithDiagnostic(err, code, "--id")
 }

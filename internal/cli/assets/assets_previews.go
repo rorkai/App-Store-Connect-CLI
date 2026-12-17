@@ -1220,7 +1220,7 @@ func getAllAppPreviews(ctx context.Context, client *asc.Client, setID string) ([
 const previewCommitRecovery = "App Store Connect has not confirmed the preview upload. Check the set with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID`, then rerun the upload for any preview that is missing."
 
 func previewCommitHint(err error) error {
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: previewCommitRecovery}, previewCommitRecovery)
+	return shared.WithRecoveryHints(err, previewCommitRecovery, previewCommitRecovery)
 }
 
 type previewAssetUploadFunc func(context.Context, *asc.Client, string, string) (asc.AssetUploadResultItem, error)

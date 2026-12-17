@@ -362,10 +362,9 @@ func activeProvidedFlags(fs *flag.FlagSet, names ...string) []string {
 	return active
 }
 
-func missingUpdateLocale(err error, lookup string) error {
+func missingUpdateLocale(err error, lookup shared.JSONHint) error {
 	hint := "Check the stored locales with " + lookup + " and pass an existing value to --locale."
-	refusal := &shared.HintedError{Err: shared.NewValidationError(err), Hint: hint}
-	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(refusal, hint), shared.DiagnosticResourceNotFound, "--locale")
+	return shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(err), string(hint), hint), shared.DiagnosticResourceNotFound, "--locale")
 }
 
 type updateAppInfoParams struct {

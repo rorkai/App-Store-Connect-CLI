@@ -88,7 +88,7 @@ Examples:
 					shared.DiagnosticInvalidInput,
 					"--type",
 					err,
-					err.Error()+". Run asc analytics sales --help for combinations.",
+					shared.JSONHint(err.Error()+". Run asc analytics sales --help for combinations."),
 				)
 			}
 			subType, err := normalizeSalesReportSubType(*reportSubType)
@@ -98,7 +98,7 @@ Examples:
 					shared.DiagnosticInvalidInput,
 					"--subtype",
 					err,
-					err.Error()+". Run asc analytics sales --help for combinations.",
+					shared.JSONHint(err.Error()+". Run asc analytics sales --help for combinations."),
 				)
 			}
 			freq, err := normalizeSalesReportFrequency(*frequency)
@@ -108,13 +108,13 @@ Examples:
 					shared.DiagnosticInvalidInput,
 					"--frequency",
 					err,
-					err.Error()+". Run asc analytics sales --help for combinations.",
+					shared.JSONHint(err.Error()+". Run asc analytics sales --help for combinations."),
 				)
 			}
 			reportDate, err := normalizeReportDate(*date, freq)
 			if err != nil {
 				dateCode := shared.DiagnosticInvalidInput
-				dateHint := "Pass --date formatted for --frequency: YYYY-MM-DD for DAILY or WEEKLY (WEEKLY dates must fall on Monday or Sunday), YYYY-MM or YYYY-MM-DD for MONTHLY, or YYYY or YYYY-MM-DD for YEARLY."
+				var dateHint shared.JSONHint = "Pass --date formatted for --frequency: YYYY-MM-DD for DAILY or WEEKLY (WEEKLY dates must fall on Monday or Sunday), YYYY-MM or YYYY-MM-DD for MONTHLY, or YYYY or YYYY-MM-DD for YEARLY."
 				if strings.TrimSpace(*date) == "" {
 					dateCode = shared.DiagnosticRequiredInputMissing
 					dateHint = "Pass --date matching --frequency (required for WEEKLY, MONTHLY, and YEARLY reports)."
@@ -129,7 +129,7 @@ Examples:
 						shared.DiagnosticInvalidInput,
 						unsupportedSalesReportFlag(salesType, subType),
 						err,
-						fmt.Sprintf("--type %s supports --subtype (--frequency): %s.", salesType, salesReportTypeCombinations(salesType)),
+						shared.JSONHint(fmt.Sprintf("--type %s supports --subtype (--frequency): %s.", salesType, salesReportTypeCombinations(salesType))),
 					)
 				}
 				return shared.NewErrorWithCause(d.UsageError(fmt.Sprintf("analytics sales: %v", err)), err)
@@ -246,7 +246,7 @@ Examples:
 	}
 }
 
-func salesUsageError(d *shared.Deps, code shared.DiagnosticCode, param string, err error, hint string) error {
+func salesUsageError(d *shared.Deps, code shared.DiagnosticCode, param string, err error, hint shared.JSONHint) error {
 	return shared.WithDiagnostic(
 		shared.WithJSONRecoveryHint(
 			d.UsageError(fmt.Sprintf("analytics sales: %v", err)),

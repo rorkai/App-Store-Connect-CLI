@@ -11,7 +11,7 @@ func validateWorkflowUpdate(d *shared.Deps, id string, payload json.RawMessage) 
 	if err := json.Unmarshal(payload, &document); err != nil {
 		return err
 	}
-	invalid := func(problem string) error {
+	invalid := func(problem shared.JSONHint) error {
 		return shared.WithJSONRecoveryHint(d.InvalidInputErrorf("xcode-cloud workflows update: --file: %s", problem), problem)
 	}
 	data, ok := document["data"].(map[string]any)
@@ -40,7 +40,7 @@ func validateWorkflowUpdate(d *shared.Deps, id string, payload json.RawMessage) 
 	}
 	for _, name := range []string{"product", "repository", "buildRuns"} {
 		if _, present := rels[name]; present {
-			return invalid("data.relationships." + name + " cannot be changed by a workflow update")
+			return invalid("data.relationships." + shared.JSONHint(name) + " cannot be changed by a workflow update")
 		}
 	}
 	return nil

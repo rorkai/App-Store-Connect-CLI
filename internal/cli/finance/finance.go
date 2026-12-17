@@ -141,7 +141,7 @@ Examples:
 						parameter = "--date"
 					}
 					return shared.WithDiagnostic(
-						shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: financeReportNotFoundHint}, financeReportNotFoundHint),
+						shared.WithRecoveryHints(err, financeReportNotFoundHint, financeReportNotFoundHint),
 						shared.DiagnosticResourceNotFound,
 						parameter,
 					)

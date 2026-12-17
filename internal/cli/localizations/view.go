@@ -191,7 +191,7 @@ func appInfoLocalizationFieldList() []string {
 	return []string{"locale", "name", "subtitle", "privacyPolicyUrl", "privacyChoicesUrl", "privacyPolicyText", "appInfo"}
 }
 
-func localizationViewNotFoundHint(locType string) string {
+func localizationViewNotFoundHint(locType string) shared.JSONHint {
 	if locType == shared.LocalizationTypeAppInfo {
 		return "--id takes an app-info localization ID (not an app ID, app-info ID, or version ID). Find it with asc localizations list --app APP_ID --type app-info --output json and pass data[].id."
 	}

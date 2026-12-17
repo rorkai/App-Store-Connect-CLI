@@ -114,16 +114,13 @@ func lentRequestRefusalError(operation string, err error) error {
 
 // brokerRefusalError reports a broker's 403 as a refusal no retry or sign-in
 // fixes. It returns nil for any other error.
-func brokerRefusalError(operation, problem, hint string, err error) error {
+func brokerRefusalError(operation, problem string, hint shared.JSONHint, err error) error {
 	refusal, ok := errors.AsType[*webcore.BrokerError](err)
 	if !ok || refusal.Status != http.StatusForbidden {
 		return nil
 	}
 	return shared.WithDiagnostic(
-		shared.WithJSONRecoveryHint(&shared.HintedError{
-			Err:  fmt.Errorf("%s failed: %s: %w", operation, problem, err),
-			Hint: hint,
-		}, hint),
+		shared.WithRecoveryHints(fmt.Errorf("%s failed: %s: %w", operation, problem, err), string(hint), hint),
 		shared.DiagnosticDependencyFailed,
 		"",
 	)

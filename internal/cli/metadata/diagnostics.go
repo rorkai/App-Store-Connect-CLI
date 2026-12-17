@@ -92,9 +92,9 @@ func localizationSchemaUsageError(d *shared.Deps, scope, filePath string, cause 
 	return shared.WithDiagnostic(schemaErr, shared.DiagnosticFileInvalidFormat, "")
 }
 
-func metadataUsageHintError(d *shared.Deps, parameter, message, hint string) error {
+func metadataUsageHintError(d *shared.Deps, parameter, message string, hint shared.JSONHint) error {
 	err := d.UsageError(message)
-	writeMetadataHint(d, hint)
+	writeMetadataHint(d, string(hint))
 	return shared.WithDiagnostic(
 		shared.WithJSONRecoveryHint(err, hint),
 		shared.DiagnosticInvalidInput,
@@ -108,10 +108,10 @@ func metadataLocaleFileError(d *shared.Deps, scope, fileName string, cause error
 	message := fmt.Sprintf("invalid %s localization file %q: %v", scope, fileName, cause)
 	err := d.UsageError(message)
 	writeMetadataHint(d, metadataLocaleFilenameHint)
-	jsonHint := metadataLocaleFilenameHint
+	var jsonHint shared.JSONHint = metadataLocaleFilenameHint
 	var localeErr *metadataLocaleError
 	if errors.As(cause, &localeErr) && len(localeErr.candidates) > 0 {
-		jsonHint = "Rename the file to one of these locales: " + strings.Join(localeErr.candidates, ", ") + ". " + jsonHint
+		jsonHint = "Rename the file to one of these locales: " + shared.JSONHint(strings.Join(localeErr.candidates, ", ")) + ". " + jsonHint
 	}
 	return shared.WithDiagnostic(
 		shared.WithJSONRecoveryHint(err, jsonHint),
@@ -124,7 +124,7 @@ func metadataLocaleFileError(d *shared.Deps, scope, fileName string, cause error
 // whose message lists the supported values, as invalid input on that flag.
 func metadataInvalidFlagValueError(d *shared.Deps, parameter string, err error) error {
 	return shared.WithDiagnostic(
-		shared.WithJSONRecoveryHint(d.UsageError(err.Error()), err.Error()+"."),
+		shared.WithJSONRecoveryHint(d.UsageError(err.Error()), shared.JSONHint(err.Error()+".")),
 		shared.DiagnosticInvalidInput,
 		parameter,
 	)

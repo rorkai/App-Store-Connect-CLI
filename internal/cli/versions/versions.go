@@ -442,7 +442,7 @@ equivalent to --include appStoreVersionSubmission.`,
 
 			includeValues, err := normalizeAppStoreVersionInclude(*include)
 			if err != nil {
-				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageErrorf("versions view: %v", err), "Pass a comma-separated --include list from: "+strings.Join(appStoreVersionIncludeList(), ", ")+"."), shared.DiagnosticInvalidInput, "--include")
+				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageErrorf("versions view: %v", err), shared.JSONHint("Pass a comma-separated --include list from: "+strings.Join(appStoreVersionIncludeList(), ", ")+".")), shared.DiagnosticInvalidInput, "--include")
 			}
 			if len(includeValues) > 0 && (*includeBuild || *includeSubmission) {
 				return shared.WithDiagnostic(d.UsageError("--include cannot be used with --include-build or --include-submission"), shared.DiagnosticConflictingInput, "--include")
@@ -842,7 +842,7 @@ func withCreateConflictFallbackHint(createErr error) error {
 		return createErr
 	}
 	const fallbackHint = "Check existing versions with `asc versions list --app APP_ID --platform PLATFORM` and reuse an existing version with `--if-exists skip` or `--if-exists update`, or rename an editable version with `asc versions update --version-id VERSION_ID --version VERSION`."
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: createErr, Hint: fallbackHint}, fallbackHint)
+	return shared.WithRecoveryHints(createErr, fallbackHint, fallbackHint)
 }
 
 func ifExistsOutcomeText(action string) string {

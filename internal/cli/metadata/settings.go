@@ -159,7 +159,7 @@ func requireMetadataSettingsDir(d *shared.Deps, dir, dirFlag string, scopes []me
 	hint := fmt.Sprintf("Pass the directory that holds your metadata files to %s, or pull current values into a new directory with asc metadata pull --app APP_ID --version VERSION --dir ./metadata-current --include %s.", dirFlag, strings.Join(names, ","))
 	missing := d.UsageErrorf("%s does not exist: %s", dirFlag, dir)
 	writeMetadataHint(d, hint)
-	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(missing, hint), shared.DiagnosticFileNotFound, dirFlag)
+	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(missing, shared.JSONHint(hint)), shared.DiagnosticFileNotFound, dirFlag)
 }
 
 func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingScope, parameter, missingFilePrefix string) (map[string]string, error) {
@@ -175,7 +175,7 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 			hint := settingsSchemaError{filename: scope.fileName, scope: scope.name, parameter: parameter}.hint()
 			missing := d.UsageErrorf("%s %s", missingFilePrefix, path)
 			writeMetadataHint(d, hint)
-			return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(missing, hint), shared.DiagnosticFileNotFound, parameter)
+			return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(missing, shared.JSONHint(hint)), shared.DiagnosticFileNotFound, parameter)
 		}
 		return nil, shared.ClassifyLocalFileError(fmt.Errorf("failed to read %s: %w", path, err), parameter, shared.DiagnosticInvalidInput)
 	}

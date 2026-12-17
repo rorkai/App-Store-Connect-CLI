@@ -73,7 +73,7 @@ func subscriptionImportCSVOpenError(err error) error {
 	if !ok {
 		return err
 	}
-	hint := "Check that --input points to an existing CSV file you can read."
+	const hint = "Check that --input points to an existing CSV file you can read."
 	return shared.WithJSONRecoveryHint(shared.WithDiagnostic(shared.NewValidationError(err), code, "--input"), hint)
 }
 

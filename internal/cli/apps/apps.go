@@ -523,14 +523,14 @@ func validateAccessibilityURL(value string) (string, error) {
 // appsValueUsageError types a rejected flag value whose error message already
 // lists the accepted values, and repeats that list in the JSON hint.
 func appsValueUsageError(d *shared.Deps, err error, flagName string) error {
-	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(err.Error()), err.Error()+"."), shared.DiagnosticInvalidInput, flagName)
+	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(err.Error()), shared.JSONHint(err.Error()+".")), shared.DiagnosticInvalidInput, flagName)
 }
 
 func appsSelectionUsageError(d *shared.Deps, err error, flagName string, allowed []string) error {
 	return shared.WithDiagnostic(
 		shared.WithJSONRecoveryHint(
 			d.UsageError(err.Error()),
-			fmt.Sprintf("Pass a comma-separated %s list from: %s.", flagName, strings.Join(allowed, ", ")),
+			shared.JSONHint(fmt.Sprintf("Pass a comma-separated %s list from: %s.", flagName, strings.Join(allowed, ", "))),
 		),
 		shared.DiagnosticInvalidInput,
 		flagName,

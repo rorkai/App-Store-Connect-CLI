@@ -771,11 +771,8 @@ func subscriptionIntroductoryOfferImportOverlapError(subscriptionID string, exis
 	if len(details) > subscriptionIntroductoryOfferImportMaxListedOverlaps && !pointsAtDryRunJSON {
 		hints = append(hints, "The conflict rows of `--dry-run --output json` list every overlapping row and the end dates of what it overlaps.")
 	}
-	recovery := "Rows overlap existing introductory offers or earlier input rows in the same territory. Find the offer IDs with asc subscriptions offers introductory list --subscription-id SUBSCRIPTION_ID --territory TERRITORY. Delete each overlapping offer with asc subscriptions offers introductory delete --id OFFER_ID --confirm and remove each row that overlaps an earlier row, then rerun, or, when everything a row overlaps ends before the row does, start the row on or after the latest of those end dates."
-	return shared.WithJSONRecoveryHint(&shared.HintedError{
-		Err:  shared.WithDiagnostic(err, shared.DiagnosticResourceConflict, "--input"),
-		Hint: strings.Join(hints, " "),
-	}, recovery)
+	const recovery = "Rows overlap existing introductory offers or earlier input rows in the same territory. Find the offer IDs with asc subscriptions offers introductory list --subscription-id SUBSCRIPTION_ID --territory TERRITORY. Delete each overlapping offer with asc subscriptions offers introductory delete --id OFFER_ID --confirm and remove each row that overlaps an earlier row, then rerun, or, when everything a row overlaps ends before the row does, start the row on or after the latest of those end dates."
+	return shared.WithRecoveryHints(shared.WithDiagnostic(err, shared.DiagnosticResourceConflict, "--input"), strings.Join(hints, " "), recovery)
 }
 
 func (index *subscriptionIntroductoryOfferImportStateIndex) add(target subscriptionIntroductoryOfferImportResolvedRow) {

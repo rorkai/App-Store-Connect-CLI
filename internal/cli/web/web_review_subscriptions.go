@@ -117,7 +117,7 @@ func reviewSubscriptionAttachPreflight(d *shared.Deps, appID string, subscriptio
 		shared.OrNA(appID),
 	)
 	fmt.Fprintln(d.IO.ErrOut, "Hint: Apple only allows this attach flow after the subscription reaches READY_TO_SUBMIT.")
-	recovery := reviewSubscriptionReadinessRecovery
+	var recovery shared.JSONHint = reviewSubscriptionReadinessRecovery
 	switch state {
 	case "MISSING_METADATA":
 		recovery = "Compare the API state with asc subscriptions view --id SUBSCRIPTION_ID. " + reviewSubscriptionMetadataRecovery
@@ -167,25 +167,22 @@ func reviewSubscriptionBrokerRefusalError(operation string, err error, notAttach
 		each = " for each subscription"
 	}
 	outcome := "nothing was attached"
-	recovery := "Verify the intended subscriptions. Use --review-items with an authorized App Store Connect API key or attach in App Store Connect."
+	var recovery shared.JSONHint = "Verify the intended subscriptions. Use --review-items with an authorized App Store Connect API key or attach in App Store Connect."
 	if len(attached) > 0 {
 		recovery = "Some subscriptions were attached. Inspect the current attachment with asc web review subscriptions list --app APP_ID. Use --review-items with an authorized App Store Connect API key only for remaining subscriptions."
 		outcome = fmt.Sprintf("%s attached before the refusal; %s did not", shared.SanitizeTerminal(strings.Join(attached, ", ")), shared.SanitizeTerminal(strings.Join(notAttached, ", ")))
 	}
 	return shared.WithDiagnostic(
-		shared.WithJSONRecoveryHint(&shared.HintedError{
-			Err: fmt.Errorf(
-				"web review subscriptions %s: this Apple session can't submit subscriptions for review: the web session broker lending it refused POST /iris/v1/subscriptionSubmissions, so %s: %w",
-				operation,
-				outcome,
-				refusal,
-			),
-			Hint: fmt.Sprintf(
-				"Rerun with --review-items to add the subscription to the app's review submission with the App Store Connect API key instead%s, or do it by hand: `asc subscriptions versions list --subscription-id %q`, then `asc review items add --submission \"SUBMISSION_ID\" --item-type subscriptionVersions --item-id \"VERSION_ID\"`. Or attach it in App Store Connect (App Store > Subscriptions), or ask the user to.",
-				each,
-				subscriptionID,
-			),
-		}, recovery),
+		shared.WithRecoveryHints(fmt.Errorf(
+			"web review subscriptions %s: this Apple session can't submit subscriptions for review: the web session broker lending it refused POST /iris/v1/subscriptionSubmissions, so %s: %w",
+			operation,
+			outcome,
+			refusal,
+		), fmt.Sprintf(
+			"Rerun with --review-items to add the subscription to the app's review submission with the App Store Connect API key instead%s, or do it by hand: `asc subscriptions versions list --subscription-id %q`, then `asc review items add --submission \"SUBMISSION_ID\" --item-type subscriptionVersions --item-id \"VERSION_ID\"`. Or attach it in App Store Connect (App Store > Subscriptions), or ask the user to.",
+			each,
+			subscriptionID,
+		), recovery),
 		shared.DiagnosticDependencyFailed,
 		"",
 	)
@@ -486,7 +483,7 @@ func reviewSubscriptionGroupAttachPreflight(d *shared.Deps, appID, groupID strin
 			break
 		}
 	}
-	recovery := reviewSubscriptionReadinessRecovery
+	var recovery shared.JSONHint = reviewSubscriptionReadinessRecovery
 	if missingMetadata {
 		recovery = "Compare the API state with asc subscriptions list --group-id GROUP_ID. " + reviewSubscriptionMetadataRecovery
 		printReviewSubscriptionMissingMetadataHints(d, fmt.Sprintf("`asc subscriptions list --group-id %q`", strings.TrimSpace(groupID)))
@@ -1043,7 +1040,7 @@ func reviewSubscriptionProgressError(err error, operation string, acknowledged i
 	if acknowledged == 0 {
 		return err
 	}
-	recovery := fmt.Sprintf("Apple acknowledged %d subscription change(s). Check the app's current attachments with asc web review subscriptions list --app APP_ID before retrying. Only apply changes the list shows are still needed.", acknowledged)
+	recovery := shared.JSONHint(fmt.Sprintf("Apple acknowledged %d subscription change(s). Check the app's current attachments with asc web review subscriptions list --app APP_ID before retrying. Only apply changes the list shows are still needed.", acknowledged))
 	if hint := shared.JSONRecoveryHint(err); hint != "" {
 		recovery += " " + hint
 	}

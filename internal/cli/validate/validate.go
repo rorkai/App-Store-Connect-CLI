@@ -283,7 +283,7 @@ func runValidate(ctx context.Context, d *shared.Deps, opts validateOptions) erro
 
 // blockingIssuesError reports that the report already printed to stdout has
 // blocking checks, and tells JSON error readers how to clear them.
-func blockingIssuesError(command string, blocking int) error {
+func blockingIssuesError(command shared.JSONHint, blocking int) error {
 	return shared.WithJSONRecoveryHint(
 		shared.WithDiagnostic(shared.NewValidationReportedError(fmt.Errorf("%s: found %d blocking issue(s)", command, blocking)), shared.DiagnosticStateNotReady, ""),
 		"Fix the blocking checks listed in the stdout report, using each check's remediation, then rerun asc "+command+" with the same flags.",

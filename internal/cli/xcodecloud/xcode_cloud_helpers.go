@@ -24,24 +24,24 @@ func triggerRejected(err error) bool {
 
 func buildRunRecovery(err error, workflowID, runID string) error {
 	const list = "asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID --sort=-number"
-	hint := "The build may have started. Check " + list + " before triggering another build. New runs can take time to appear."
+	var hint shared.JSONHint = "The build may have started. Check " + list + " before triggering another build. New runs can take time to appear."
 	id, placeholder := workflowID, "WORKFLOW_ID"
 	if runID != "" {
 		hint = "The build was triggered. Check it with asc xcode-cloud status --run-id RUN_ID."
 		id, placeholder = runID, "RUN_ID"
 	}
-	text := hint
+	text := string(hint)
 	if quoted, ok := shared.ShellQuote(id); ok {
-		text = strings.Replace(hint, placeholder, quoted, 1)
+		text = strings.Replace(text, placeholder, quoted, 1)
 	}
 	if runID != "" {
 		hint += " Find the run ID with " + list + "."
 	}
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: text}, hint)
+	return shared.WithRecoveryHints(err, text, hint)
 }
 
 func statusRecovery(ctx context.Context, err error, runID string, wait bool) error {
-	var hint string
+	var hint shared.JSONHint
 	switch {
 	case errors.Is(err, context.Canceled):
 		hint = "The status check was canceled."
@@ -67,11 +67,11 @@ func statusRecovery(ctx context.Context, err error, runID string, wait bool) err
 	if wait {
 		hint += " --wait"
 	}
-	text := hint
+	text := string(hint)
 	if quoted, ok := shared.ShellQuote(runID); ok {
-		text = strings.Replace(hint, "RUN_ID", quoted, 1)
+		text = strings.Replace(text, "RUN_ID", quoted, 1)
 	}
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: text}, hint)
+	return shared.WithRecoveryHints(err, text, hint)
 }
 
 // waitForBuildCompletion polls until the build run completes or times out.

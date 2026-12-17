@@ -484,7 +484,7 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 	}
 
 	if filesSeen == 0 && !allowEmpty {
-		hint := fmt.Sprintf(metadataRootDirHint, dirFlag)
+		hint := shared.JSONHint(fmt.Sprintf(metadataRootDirHint, dirFlag))
 		if jsonFiles, _ := filepath.Glob(filepath.Join(dir, "*.json")); len(jsonFiles) > 0 {
 			return localMetadataBundle{}, metadataUsageHintError(
 				d,

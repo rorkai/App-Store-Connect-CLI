@@ -792,11 +792,11 @@ func readAdsPayload(d *shared.Deps, path string, kind shared.JSONPayloadKind) (j
 	if !ok {
 		return nil, err
 	}
-	hint := "Check the --file path and read permissions."
+	var hint shared.JSONHint = "Check the --file path and read permissions."
 	if diagnostic.Code == shared.DiagnosticFileInvalidFormat {
 		hint = "Pass valid JSON with --file or pipe it to --file -."
 		if kind != shared.JSONPayloadAny {
-			hint = fmt.Sprintf("Pass a JSON %s with --file or pipe it to --file -.", kind)
+			hint = shared.JSONHint(fmt.Sprintf("Pass a JSON %s with --file or pipe it to --file -.", kind))
 		}
 	}
 	return nil, shared.WithJSONRecoveryHint(err, hint)
@@ -827,16 +827,16 @@ func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, conf
 	switch spec.Name {
 	case "platform-query-keywords", "platform-query-negative-keywords":
 		if err := validateKeywordQuerySelector(spec.Name, body); err != nil {
-			return shared.WithJSONRecoveryHint(err, spec.BodyHint)
+			return shared.WithJSONRecoveryHint(err, shared.JSONHint(spec.BodyHint))
 		}
 	case "platform-query-category-suggestions", "platform-query-phrase-suggestions":
 		if err := validateSuggestionQuery(spec, body); err != nil {
-			return shared.WithJSONRecoveryHint(err, spec.BodyHint)
+			return shared.WithJSONRecoveryHint(err, shared.JSONHint(spec.BodyHint))
 		}
 	}
 	if spec.BodyType == "AppsReportingRequest" {
 		if err := validateAppsReportingRequest(spec.Name, body); err != nil {
-			return shared.WithJSONRecoveryHint(err, spec.BodyHint)
+			return shared.WithJSONRecoveryHint(err, shared.JSONHint(spec.BodyHint))
 		}
 	}
 	if spec.Name != "platform-create-ad-account" && spec.Name != "platform-update-ad-account" {
@@ -1004,7 +1004,7 @@ func validatePlatformQueryMigration(spec appleads.EndpointSpec, body json.RawMes
 	}
 	if len(migrations) > 0 {
 		hint := strings.Join(migrations, "; ")
-		return shared.WithJSONRecoveryHint(fmt.Errorf("platform API v1 query payload uses legacy v5 fields: %s", hint), "Update the JSON in --file: "+hint)
+		return shared.WithJSONRecoveryHint(fmt.Errorf("platform API v1 query payload uses legacy v5 fields: %s", hint), "Update the JSON in --file: "+shared.JSONHint(hint))
 	}
 	return nil
 }

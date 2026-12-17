@@ -808,7 +808,7 @@ func requestError(err error, method, path, command string) error {
 	if len(hint) == 0 {
 		return err
 	}
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: strings.Join(hint, " ")}, strings.Join(recovery, " "))
+	return shared.WithRecoveryHints(err, strings.Join(hint, " "), shared.JSONHint(strings.Join(recovery, " ")))
 }
 
 // placeholderIDs replaces each ID segment of a /{version}/{type}/{id}/...

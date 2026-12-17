@@ -99,7 +99,8 @@ func DiagnoseBuildBetaGroupNotFound(wrappedErr error, opts BuildBetaGroupNotFoun
 		groupsListCmd = fmt.Sprintf("asc testflight groups list --app %q", appID)
 	}
 
-	var hint, jsonHint string
+	var hint string
+	var jsonHint JSONHint
 	code, parameter := DiagnosticResourceNotFound, ""
 	switch {
 	case isBuildMissing || opts.NoTestFlightRecord:
@@ -123,7 +124,7 @@ func DiagnoseBuildBetaGroupNotFound(wrappedErr error, opts BuildBetaGroupNotFoun
 			jsonHint = "The build has no TestFlight record (buildBetaDetail), so App Store Connect rejects beta-group assignment. Retrying fails the same way until the build appears in TestFlight; check it with asc builds build-beta-detail view --build-id BUILD_ID."
 			code = DiagnosticStateNotReady
 		} else {
-			next := "Verify TestFlight access before retrying. Do not repeat an unchanged assignment."
+			next := JSONHint("Verify TestFlight access before retrying. Do not repeat an unchanged assignment.")
 			if opts.RetriedPropagation {
 				next = "The retry window ended. Verify TestFlight access before trying again."
 			} else if opts.CanSuggestWaitFlag {
@@ -157,7 +158,7 @@ func DiagnoseBuildBetaGroupNotFound(wrappedErr error, opts BuildBetaGroupNotFoun
 		jsonHint = "Verify the build ID with asc builds info --build-id BUILD_ID and beta groups with asc testflight groups list --app APP_ID."
 	}
 
-	return WithDiagnostic(WithJSONRecoveryHint(&HintedError{Err: wrappedErr, Hint: hint}, jsonHint), code, parameter)
+	return WithDiagnostic(WithRecoveryHints(wrappedErr, hint, jsonHint), code, parameter)
 }
 
 func matchesAnyGroupID(detail string, groups []ResolvedBetaGroup) bool {

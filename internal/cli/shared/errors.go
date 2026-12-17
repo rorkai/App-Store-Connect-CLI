@@ -289,7 +289,7 @@ func NewValidationReportedError(err error) error {
 // state_not_ready diagnostic instead of a not-found API failure. jsonHint is
 // the next step the command printed to stderr, rewritten with placeholders
 // instead of invocation values, for the JSON error envelope.
-func NewNotConfiguredReportedError(err error, jsonHint string) error {
+func NewNotConfiguredReportedError(err error, jsonHint JSONHint) error {
 	if err == nil {
 		return nil
 	}

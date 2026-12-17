@@ -246,7 +246,7 @@ func verifyReviewDetailsVersionOwner(ctx context.Context, client *asc.Client, ap
 				err = fmt.Errorf("%w. For an intentional standalone ID, set ASC_APP_ID=", err)
 				err = shared.WithDiagnostic(err, diagnostic.Code, diagnostic.Parameter)
 				if _, mismatch := errors.AsType[*shared.AppScopeMismatchError](err); mismatch && !hasAppFlag {
-					err = shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: reviewDetailsConfiguredAppScopeHint}, reviewDetailsConfiguredAppScopeHint)
+					err = shared.WithRecoveryHints(err, reviewDetailsConfiguredAppScopeHint, reviewDetailsConfiguredAppScopeHint)
 				}
 			}
 		}
@@ -693,7 +693,7 @@ func withReviewDetailExistsHint(mode shared.IfExistsMode, err error) error {
 		return err
 	}
 	const hint = "This version already has review details. Rerun the same command with --if-exists update to apply these flags to them, or --if-exists skip to keep them as they are."
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+	return shared.WithRecoveryHints(err, hint, hint)
 }
 
 // reviewDetailsCreateExistsCodes lists the Apple 409 codes accepted as "an

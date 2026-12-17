@@ -115,7 +115,7 @@ Examples:
 					return shared.WithDiagnostic(
 						shared.WithJSONRecoveryHint(
 							d.UsageError(err.Error()),
-							err.Error()+".",
+							shared.JSONHint(err.Error()+"."),
 						),
 						shared.DiagnosticInvalidInput,
 						"--platform",
@@ -149,10 +149,11 @@ Examples:
 			}
 
 			if result.ErrorCount > 0 {
-				hint, code, parameter := metadataValidateReportJSONHint, shared.DiagnosticStateNotReady, ""
+				var hint shared.JSONHint = metadataValidateReportJSONHint
+				code, parameter := shared.DiagnosticStateNotReady, ""
 				if result.FilesScanned == 0 {
-					hint, code, parameter = fmt.Sprintf(metadataRootDirHint, "--dir"), shared.DiagnosticInvalidInput, "--dir"
-					writeMetadataHint(d, hint)
+					hint, code, parameter = shared.JSONHint(fmt.Sprintf(metadataRootDirHint, "--dir")), shared.DiagnosticInvalidInput, "--dir"
+					writeMetadataHint(d, string(hint))
 				}
 				return shared.WithDiagnostic(
 					shared.WithJSONRecoveryHint(

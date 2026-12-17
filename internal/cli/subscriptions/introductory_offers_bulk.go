@@ -254,7 +254,7 @@ func runIntroductoryOfferBulkWork(
 	return res
 }
 
-func formatBulkIntroductoryOfferError(commandPrefix, singular, plural, rateLimitExtra, jsonRecoveryHint string, res introductoryOfferBulkResult) error {
+func formatBulkIntroductoryOfferError(commandPrefix, singular, plural, rateLimitExtra string, jsonRecoveryHint shared.JSONHint, res introductoryOfferBulkResult) error {
 	if res.operationErr != nil {
 		err := fmt.Errorf("%s: operation stopped: %w", commandPrefix, res.operationErr)
 		if res.refused != nil {

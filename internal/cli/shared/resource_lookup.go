@@ -40,12 +40,12 @@ func (e selectorNotFoundError) Diagnostic() Diagnostic {
 // withSelectorNotFoundHint names the command that lists the app's resources
 // when a selector matches none of them. A numeric ID whose owner app is
 // known keeps its app-scope mismatch handling.
-func withSelectorNotFoundHint(err error, resourceName, listCommand string) error {
+func withSelectorNotFoundHint(err error, resourceName, listCommand JSONHint) error {
 	if mismatch, ok := errors.AsType[*AppScopeMismatchError](err); (ok && mismatch.OwnerAppID != "") || !errors.Is(err, errSelectorNotFound) {
 		return err
 	}
-	hint := fmt.Sprintf("No %s in the app has this ID, product ID, or exact name. List them with %s and use a data[].id.", resourceName, listCommand)
-	return WithJSONRecoveryHint(&HintedError{Err: err, Hint: hint}, hint)
+	hint := "No " + resourceName + " in the app has this ID, product ID, or exact name. List them with " + listCommand + " and use a data[].id."
+	return WithRecoveryHints(err, string(hint), hint)
 }
 
 type selectorAmbiguousError struct {
