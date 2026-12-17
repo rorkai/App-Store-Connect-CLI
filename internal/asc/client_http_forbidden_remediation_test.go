@@ -52,6 +52,9 @@ func TestParseError_AgreementForbiddenCarriesRemediation(t *testing.T) {
 	if !strings.Contains(message, "https://appstoreconnect.apple.com/agreements") {
 		t.Fatalf("expected remediation linking the agreements page, got %q", message)
 	}
+	if !strings.Contains(message, "asc web agreements status") || !strings.Contains(message, "asc web business agreements list") {
+		t.Fatalf("expected remediation naming the commands that show the pending agreement, got %q", message)
+	}
 
 	apiErr, ok := errors.AsType[*APIError](err)
 	if !ok {
