@@ -131,15 +131,16 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[],"links":{}}`)
 					case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshots":
 						return screenshotsUploadJSONResponse(http.StatusCreated, `{"data":{"type":"appScreenshots","id":"new-1","attributes":{"assetDeliveryState":{"state":"AWAITING_UPLOAD"}}}}`)
+					case req.Method == http.MethodDelete && req.URL.Path == "/v1/appScreenshots/new-1":
+						return screenshotsUploadJSONResponse(http.StatusNoContent, ``)
 					}
 					t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
 					return screenshotsUploadJSONResponse(http.StatusNotFound, `{"errors":[]}`)
 				}
 			},
-			wantMessage:  `no upload operations returned for "01-home.png"`,
-			wantExit:     rootcmd.ExitError,
-			wantCode:     shared.DiagnosticRequestFailed,
-			wantJSONHint: "`asc screenshots delete --id SCREENSHOT_ID --confirm`",
+			wantMessage: `no upload operations returned for "01-home.png"`,
+			wantExit:    rootcmd.ExitError,
+			wantCode:    shared.DiagnosticRequestFailed,
 		},
 		{
 			name: "preview reservation without upload operations",
@@ -162,10 +163,9 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 					return screenshotsUploadJSONResponse(http.StatusNotFound, `{"errors":[]}`)
 				}
 			},
-			wantMessage:  `reserve preview: no upload operations returned for "01-first.mov"`,
-			wantExit:     rootcmd.ExitError,
-			wantCode:     shared.DiagnosticRequestFailed,
-			wantJSONHint: "`asc video-previews delete --id PREVIEW_ID --confirm`",
+			wantMessage: `reserve preview: no upload operations returned for "01-first.mov"`,
+			wantExit:    rootcmd.ExitError,
+			wantCode:    shared.DiagnosticRequestFailed,
 		},
 		{
 			name: "preview delivery failed",
@@ -235,7 +235,7 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 			if hint := shared.JSONRecoveryHint(runErr); !strings.Contains(hint, test.wantJSONHint) {
 				t.Fatalf("JSON recovery hint = %q, want it to contain %q", hint, test.wantJSONHint)
 			}
-			if test.wantJSONHint != "" {
+			if test.wantCode == shared.DiagnosticRequestFailed {
 				var code int
 				_, jsonStderr := captureOutput(t, func() { code = rootcmd.Run(append([]string{"--error-format", "json"}, args...), "1.2.3") })
 				var envelope struct {

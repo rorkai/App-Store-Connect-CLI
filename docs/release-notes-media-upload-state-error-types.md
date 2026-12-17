@@ -23,12 +23,14 @@ upload the missing files with `--skip-existing`, instead of a hint to resume
 the receipt, which would fail the same check. An unconfirmed preview commit
 now gets a hint to check the set with `asc video-previews list`.
 
-A screenshot reservation that never received its bytes cannot be resumed, so
-its hint now names `asc screenshots list` to inspect the set and
-`asc screenshots delete --id SCREENSHOT_ID --confirm` for a verified stuck
-reservation, instead of a `--resume` command that would refuse it. A preview
-reserved without upload instructions gets a hint to check the set, delete any
-preview the upload left behind with `asc video-previews delete`, and rerun.
+When a screenshot reservation never receives its bytes, because App Store
+Connect returned no upload operations or the transfer failed,
+`asc screenshots upload` now deletes that reservation, reports
+`Deleted reserved screenshot SCREENSHOT_ID`, and keeps the file in the resume
+receipt. It never deletes after trying to commit. If the delete fails, the
+reservation cannot be resumed, so the hint names `asc screenshots list` to
+inspect the set and `asc screenshots delete --id SCREENSHOT_ID --confirm`,
+instead of a `--resume` command that would refuse it.
 
 A script that matched `command_failed` for these cases should accept the new
 types.
