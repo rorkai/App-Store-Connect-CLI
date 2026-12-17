@@ -10,6 +10,7 @@ Changed in 7.20.0. Scripts that branch on the `--error-format json` error
 | `asc web finance transaction-tax download` when the web session broker refuses the request (403) | `1` | `3`, like the other web commands that use a brokered session |
 | `asc subscriptions offers introductory create --all-territories` on a subscription with no availability yet | `4` | `1`, like `asc subscriptions pricing availability view` |
 | Any error typed `resource_not_found` that App Store Connect did not answer with a 404, such as an in-app purchase or subscription ID, product ID or name that matches nothing in the selected app, a `--version` that matches no App Store version, or a `--locale` with no localization | `1` | `4`, like Apple's 404 |
+| `asc review status` and `asc review doctor` with a `--version` that matches no App Store version | `1` (`command_failed`) | `4` (`resource_not_found`), naming `--version` and listing the app's versions |
 
 ## JSON error types
 
@@ -49,6 +50,26 @@ A missing required flag whose error names the command first, such as
 `required_input_missing`. See
 [release-notes-required-flag-error-type.md](release-notes-required-flag-error-type.md).
 
+## Flags checked before any request
+
+These inputs used to be sent to App Store Connect, or ignored. They now stop
+with a usage error (exit `2`) before any request, unless the table says
+otherwise.
+
+| Command and case | 7.19.x | 7.20.0 |
+|---|---|---|
+| `asc review history` with `--version` and `--limit` | `--limit` ignored, because `--version` reads every page | `conflicting_input` |
+| `asc testflight review submissions list` with `--build-id` and `--next` | the build's app looked up, then the page read | `conflicting_input` |
+| `asc testflight review submissions list` with only `--next` | a usage error asking for `--build-id` | accepted; reads the page `--next` names |
+| `asc apps info view` and `asc build-localizations list` with `--next` and `--locale` | sent | `conflicting_input` |
+| `asc testflight beta-groups list --build-id` with `--paginate` | `conflicting_input` | accepted, because the lookup reads every page; only `--paginate=false` is rejected |
+| `asc product-pages experiments list` and `create` with `--v2` and `--version-id` | `--version-id` ignored | `usage_error`, naming the `--v2 --app` form |
+| `asc product-pages experiments create` with `--platform` and without `--v2` | `--platform` ignored; a v1 experiment created | `usage_error` |
+| `asc iap offer-codes one-time-codes create` with a `--quantity` outside 500 to 25,000 (10 to 10,000 for `SANDBOX`), or an `--expiration-date` that is not after today | App Store Connect's 409 | `invalid_input` |
+| `asc iap versions localizations create` and `update`, and `asc subscriptions versions localizations create` and `update`, with a `--description` over 55 characters | sent | `invalid_input` |
+| `asc apps update --primary-locale` outside the App Store locale list, such as `xx-ZZ` | sent | `usage_error` |
+| `asc migrate export` when reading the app's app info fails | exported without the app info localizations | fails with the read error and writes nothing |
+
 ## Retries and suggestions
 
 - A `429` from App Store Connect that says the API key's hourly request limit
@@ -65,3 +86,17 @@ A missing required flag whose error names the command first, such as
   They used the first match, which could create or replace the profile for
   the other platform's bundle ID. When more than one bundle ID still fits,
   the command stops before any write and lists them.
+
+## Other changes
+
+- A run without a terminal on a Mac desktop session, such as a script or an
+  editor task, now shows the keychain approval dialog when a keychain item
+  needs approval. 7.19.x turned prompts off for every run without a terminal.
+  Runs started together wait for one dialog, and a read not approved
+  within 2 minutes fails with the keychain approval error. Runs in CI, over
+  SSH, or without access to the screen still never prompt.
+- When `asc screenshots upload` gets no upload operations for a screenshot it
+  reserved, or the byte transfer fails, it now deletes that reservation and
+  keeps the file pending in the resume receipt, so `--resume` can upload it.
+  It never deletes after a commit attempt. See
+  [release-notes-media-upload-state-error-types.md](release-notes-media-upload-state-error-types.md).
