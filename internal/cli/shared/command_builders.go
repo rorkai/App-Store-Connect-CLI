@@ -43,7 +43,7 @@ type IDGetCommandConfig struct {
 	// NotFoundHint names the command that lists valid IDs. When set, a 404
 	// from Fetch is reported as a missing resource selected by the ID flag.
 	// The hint must not include invocation values.
-	NotFoundHint string
+	NotFoundHint JSONHint
 
 	// Flags registers command-specific flags and returns their validation,
 	// which runs after the ID check. The returned function may be nil.

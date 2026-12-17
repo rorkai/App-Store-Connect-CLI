@@ -366,7 +366,7 @@ func deleteExistingScreenshots(ctx context.Context, client *asc.Client, screensh
 func screenshotWriteRecovery(err error, inspectCommand shared.JSONHint) error {
 	hint := "The screenshot set may have changed. Check the receipt for acknowledged changes and " +
 		"inspect the original set with `" + inspectCommand + "` before retrying. Upload only missing files after verifying the current set."
-	if causeHint := shared.JSONRecoveryHint(err); causeHint != "" {
+	if causeHint := shared.CarriedJSONHint(err); causeHint != "" {
 		hint += " " + causeHint
 	}
 	return shared.WithJSONRecoveryHint(err, hint)

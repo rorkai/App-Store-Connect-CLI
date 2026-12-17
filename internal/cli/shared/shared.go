@@ -1695,7 +1695,7 @@ func outputValidationUsageError(err error) error {
 		return reported
 	}
 	hint := fmt.Sprintf("Pass %s with one of: %s.", failure.flag, failure.formats)
-	return WithDiagnostic(WithJSONRecoveryHint(reported, hint), DiagnosticInvalidInput, failure.flag)
+	return WithDiagnostic(WithJSONRecoveryHint(reported, JSONHint(hint)), DiagnosticInvalidInput, failure.flag)
 }
 
 // canonicalOutputFormats resolves aliases and drops duplicates so the advertised

@@ -117,7 +117,7 @@ func withUncheckedReplaceInReviewHint(err error, appID, versionID, buildID strin
 	if inner, ok := errors.AsType[*shared.HintedError](err); ok && inner.Hint != "" {
 		hint = inner.Hint + " " + hint
 	}
-	if inner := shared.JSONRecoveryHint(err); inner != "" {
+	if inner := shared.CarriedJSONHint(err); inner != "" {
 		recovery = inner + " " + recovery
 	}
 	return shared.WithRecoveryHints(err, hint, recovery)

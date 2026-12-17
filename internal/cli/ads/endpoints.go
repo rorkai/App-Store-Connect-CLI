@@ -445,7 +445,7 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 			diagnostic = shared.Diagnostic{Code: shared.DiagnosticInvalidInput, Parameter: "--file"}
 		}
 		usageErr := shared.WithDiagnostic(d.UsageError(err.Error()), diagnostic.Code, diagnostic.Parameter)
-		return shared.WithJSONRecoveryHint(usageErr, shared.JSONRecoveryHint(err))
+		return shared.WithJSONRecoveryHint(usageErr, shared.CarriedJSONHint(err))
 	}
 
 	client, adAccountID, err := resolvePlatformClientAndAdAccountID(ctx, d, flags.common, spec.Context)

@@ -9,7 +9,7 @@ import (
 
 type jsonRecoveryHintCarrier interface {
 	error
-	jsonRecoveryHint() string
+	jsonRecoveryHint() JSONHint
 }
 
 // JSONHint is recovery guidance for the JSON error envelope. JSON output is
@@ -24,8 +24,8 @@ type jsonRecoveryError struct {
 	hint JSONHint
 }
 
-func (e jsonRecoveryError) Unwrap() error            { return e.error }
-func (e jsonRecoveryError) jsonRecoveryHint() string { return string(e.hint) }
+func (e jsonRecoveryError) Unwrap() error              { return e.error }
+func (e jsonRecoveryError) jsonRecoveryHint() JSONHint { return e.hint }
 
 // WithJSONRecoveryHint attaches source-defined guidance for the JSON envelope.
 func WithJSONRecoveryHint(err error, hint JSONHint) error {
@@ -61,9 +61,14 @@ func WithNotFoundRecovery(err error, parameter string, hint JSONHint) error {
 }
 
 // JSONRecoveryHint reads only guidance explicitly provided for JSON output.
-func JSONRecoveryHint(err error) JSONHint {
+func JSONRecoveryHint(err error) string {
+	return string(CarriedJSONHint(err))
+}
+
+// CarriedJSONHint returns err's JSON recovery hint for reuse in a new one.
+func CarriedJSONHint(err error) JSONHint {
 	if recovery, ok := errors.AsType[jsonRecoveryHintCarrier](err); ok {
-		return JSONHint(recovery.jsonRecoveryHint())
+		return recovery.jsonRecoveryHint()
 	}
 	return ""
 }

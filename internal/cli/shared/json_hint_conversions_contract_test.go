@@ -48,6 +48,8 @@ var reviewedJSONHintConversions = map[string]string{
 	"internal/cli/metadata/settings.go:readMetadataSettingFile":                                   "settingsSchemaError.hint returns source text for the scope",
 	"internal/cli/metadata/settings.go:requireMetadataSettingsDir":                                "dirFlag and scope names are source constants",
 	"internal/cli/metadata/validate.go:newMetadataValidateCommand":                                "formats source constants only",
+	"internal/cli/shared/ambiguous.go:jsonRecoveryHint":                                           "e.Flag is one of the three case labels",
+	"internal/cli/shared/shared.go:outputValidationUsageError":                                    "flag and formats come from the command's output flag definition",
 	"internal/cli/shared/creative_placement_writes.go:creativePlacementWriteCommand":              "MediaType is IMAGE or VIDEO by the guard",
 	"internal/cli/shared/default_app_store_version.go:resolveAndAnnounceDefaultAppStoreVersionTo": "overrideFlag is a source flag name",
 	"internal/cli/shared/included_fields.go:resolveTo":                                            "flag names, fields and includes come from the command's source definition",
@@ -60,7 +62,7 @@ var reviewedJSONHintConversions = map[string]string{
 	"internal/cli/testflight/beta_groups.go:newBetaGroupsListCommand":                             "buildConflicts holds only source flag names",
 	"internal/cli/versions/versions.go:newVersionsViewCommand":                                    "appStoreVersionIncludeList is a source list",
 	"internal/cli/web/web_review_subscriptions.go:reviewSubscriptionProgressError":                "adds only a count of acknowledged changes",
-	"internal/cli/web/web_session_flags.go:withWebAuthHint":                                       "webSignInAdvice returns one of two literals",
+	"internal/cli/web/web_session_flags.go:withWebAuthHint":                                       "webSignInAdvice returns one of two literals; RequiredAgreementRemediation returns fixed text per Apple code",
 	"internal/cli/xcodecloud/xcode_cloud_trigger_conflict.go:triggerConflictRecovery":             "formats placeholders and source lookup commands only",
 	"internal/cli/xcodecloud/xcode_cloud_workflow_update.go:validateWorkflowUpdate":               "name ranges over a source list of relationship names",
 }

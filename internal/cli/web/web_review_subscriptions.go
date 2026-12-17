@@ -1041,7 +1041,7 @@ func reviewSubscriptionProgressError(err error, operation string, acknowledged i
 		return err
 	}
 	recovery := shared.JSONHint(fmt.Sprintf("Apple acknowledged %d subscription change(s). Check the app's current attachments with asc web review subscriptions list --app APP_ID before retrying. Only apply changes the list shows are still needed.", acknowledged))
-	if hint := shared.JSONRecoveryHint(err); hint != "" {
+	if hint := shared.CarriedJSONHint(err); hint != "" {
 		recovery += " " + hint
 	}
 	return shared.WithJSONRecoveryHint(fmt.Errorf("%d subscription change(s) acknowledged; check current attachments before retrying: %w", acknowledged, err), recovery)

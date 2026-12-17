@@ -163,7 +163,7 @@ func withWebAuthHint(err error, operation string) error {
 	if apiErr, ok := errors.AsType[*webcore.APIError](err); ok && apiErr.Status == http.StatusForbidden {
 		for _, code := range apiErr.AllCodes() {
 			if remediation := asc.RequiredAgreementRemediation(code); remediation != "" {
-				return shared.WithJSONRecoveryHint(fmt.Errorf("%s failed: %w\n\n%s", operation, err, remediation), remediation)
+				return shared.WithJSONRecoveryHint(fmt.Errorf("%s failed: %w\n\n%s", operation, err, remediation), shared.JSONHint(remediation))
 			}
 		}
 		return shared.WithJSONRecoveryHint(

@@ -93,7 +93,7 @@ func writeJSONError(w io.Writer, exitCode int, failureType, commandName string, 
 	failure.Type, failure.Message, failure.Hint = safeJSONErrorDetails(exitCode, failureType, failure.HTTPStatus, err)
 	if exitCode != ExitReadOnly {
 		if recovery := shared.JSONRecoveryHint(err); recovery != "" {
-			failure.Hint = string(recovery)
+			failure.Hint = recovery
 			if errors.Is(err, submit.ErrReviewSubmitOutcomeUnknown) {
 				failure.Message = "App Store Connect may have accepted the review submission."
 			}
@@ -101,9 +101,9 @@ func writeJSONError(w io.Writer, exitCode int, failureType, commandName string, 
 				failure.Message = "The Xcode Cloud request failed."
 			}
 			if failure.HTTPStatus == http.StatusTooManyRequests {
-				failure.Hint = "Wait for any reported delay. " + string(recovery)
+				failure.Hint = "Wait for any reported delay. " + recovery
 			} else if token := errfmt.JSONBearerTokenRecoveryHint(err); token != "" {
-				failure.Hint = string(recovery) + " " + token
+				failure.Hint = recovery + " " + token
 			}
 		} else if recovery := errfmt.JSONRecoveryHint(commandName, err); recovery != "" {
 			failure.Hint = recovery
