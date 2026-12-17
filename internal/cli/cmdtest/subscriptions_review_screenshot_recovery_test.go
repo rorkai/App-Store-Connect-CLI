@@ -19,6 +19,7 @@ import (
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 )
 
@@ -707,6 +708,9 @@ func TestSubscriptionsReviewScreenshotCreateRejectsUnsafeExistingState(t *testin
 			if tt.conflict {
 				if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitConflict {
 					t.Fatalf("exit code = %d, want %d (err=%v)", got, rootcmd.ExitConflict, err)
+				}
+				if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "asc subscriptions review screenshots delete --screenshot-id SHOT_ID --confirm") {
+					t.Fatalf("JSON hint = %q, want the delete command", hint)
 				}
 			}
 		})

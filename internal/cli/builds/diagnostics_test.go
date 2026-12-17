@@ -81,6 +81,7 @@ func TestBuildsMissingExpireSelectorLeavesDiagnosticParameterEmpty(t *testing.T)
 func TestBuildsSelectorValidationExposesStructuredDiagnostics(t *testing.T) {
 	tests := []struct {
 		name             string
+		newCommand       func(*shared.Deps) *ffcli.Command
 		args             []string
 		wantCode         shared.DiagnosticCode
 		wantParam        string
@@ -123,13 +124,32 @@ func TestBuildsSelectorValidationExposesStructuredDiagnostics(t *testing.T) {
 			wantCode:  shared.DiagnosticConflictingInput,
 			wantParam: "--exclude-expired",
 		},
+		{
+			name:             "wait build-number requires platform",
+			newCommand:       newBuildsWaitCommand,
+			wantPlatformHint: true,
+			args:             []string{"--build-number", "42"},
+			wantCode:         shared.DiagnosticRequiredInputMissing,
+			wantParam:        "--platform",
+		},
+		{
+			name:       "wait invalid since",
+			newCommand: newBuildsWaitCommand,
+			args:       []string{"--latest", "--since", "yesterday"},
+			wantCode:   shared.DiagnosticInvalidInput,
+			wantParam:  "--since",
+		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv("ASC_APP_ID", "123456789")
 			d, _ := newBuildsTestDeps(nil)
-			err := newBuildsBuildBetaDetailViewCommand(d).ParseAndRun(context.Background(), test.args)
+			newCommand := test.newCommand
+			if newCommand == nil {
+				newCommand = newBuildsBuildBetaDetailViewCommand
+			}
+			err := newCommand(d).ParseAndRun(context.Background(), test.args)
 			if !errors.Is(err, flag.ErrHelp) {
 				t.Fatalf("error = %v, want flag.ErrHelp contract", err)
 			}

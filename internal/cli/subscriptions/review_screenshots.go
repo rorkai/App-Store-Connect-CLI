@@ -95,7 +95,7 @@ Examples:
 
 				resp, err := client.GetSubscriptionAppStoreReviewScreenshotForSubscription(requestCtx, subID, opts...)
 				if err != nil {
-					return fmt.Errorf("subscriptions review-screenshots view: failed to fetch: %w", err)
+					return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions review-screenshots view: failed to fetch: %w", err), "--subscription-id", "--subscription-id takes the subscription's ID, product ID or exact name. Find it with asc subscriptions list --app APP_ID --paginate --output json and use its data[].id.")
 				}
 				if resp == nil || strings.TrimSpace(resp.Data.ID) == "" {
 					return reportSubscriptionReviewScreenshotNotConfigured(d, "subscriptions review-screenshots view", subID)
@@ -109,7 +109,7 @@ Examples:
 
 			resp, err := client.GetSubscriptionAppStoreReviewScreenshot(requestCtx, id, opts...)
 			if err != nil {
-				return fmt.Errorf("subscriptions review-screenshots view: failed to fetch: %w", err)
+				return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions review-screenshots view: failed to fetch: %w", err), "--screenshot-id", "Find the subscription's current review screenshot with asc subscriptions review screenshots view --subscription-id SUB_ID and use its data.id.")
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)

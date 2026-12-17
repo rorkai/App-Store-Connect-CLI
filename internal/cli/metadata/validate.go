@@ -221,7 +221,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 			locale := strings.TrimSuffix(entry.Name(), ".json")
 			resolvedLocale, localeErr := validateLocale(locale)
 			if localeErr != nil {
-				return ValidateResult{}, metadataUsageHintError(d, "", fmt.Sprintf("invalid app-info localization file %q: %v", entry.Name(), localeErr), metadataLocaleFilenameHint)
+				return ValidateResult{}, metadataLocaleFileError(d, "app-info", entry.Name(), localeErr)
 			}
 			if err := recordCanonicalLocaleFile(seenAppInfoLocales, resolvedLocale, entry.Name()); err != nil {
 				return ValidateResult{}, d.UsageError(err.Error())
@@ -230,7 +230,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 
 			data, readErr := readFileNoFollow(filePath)
 			if readErr != nil {
-				return ValidateResult{}, d.UsageErrorf("invalid metadata schema in %s: %v", filePath, readErr)
+				return ValidateResult{}, localizationSchemaUsageError(d, appInfoDirName, filePath, readErr)
 			}
 			fieldIntentIssues, hasClear, clearOnly, fieldIntentErr := metadataFieldIntentIssues(data, appInfoPlanFields, resolvedLocale != DefaultLocale)
 			if fieldIntentErr != nil {
@@ -303,7 +303,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 				locale := strings.TrimSuffix(localeEntry.Name(), ".json")
 				resolvedLocale, localeErr := validateLocale(locale)
 				if localeErr != nil {
-					return ValidateResult{}, metadataUsageHintError(d, "", fmt.Sprintf("invalid version localization file %q: %v", localeEntry.Name(), localeErr), metadataLocaleFilenameHint)
+					return ValidateResult{}, metadataLocaleFileError(d, "version", localeEntry.Name(), localeErr)
 				}
 				if err := recordCanonicalLocaleFile(seenVersionLocales, resolvedLocale, localeEntry.Name()); err != nil {
 					return ValidateResult{}, d.UsageError(err.Error())
@@ -312,7 +312,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 
 				data, readErr := readFileNoFollow(filePath)
 				if readErr != nil {
-					return ValidateResult{}, d.UsageErrorf("invalid metadata schema in %s: %v", filePath, readErr)
+					return ValidateResult{}, localizationSchemaUsageError(d, versionDirName, filePath, readErr)
 				}
 				fieldIntentIssues, _, clearOnly, fieldIntentErr := metadataFieldIntentIssues(data, versionPlanFields, resolvedLocale != DefaultLocale)
 				if fieldIntentErr != nil {

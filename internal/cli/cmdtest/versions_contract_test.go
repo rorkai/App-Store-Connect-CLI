@@ -124,6 +124,36 @@ func TestVersionsViewResolvesVersionFromAppAndVersionString(t *testing.T) {
 	}
 }
 
+func TestVersionsViewMissingVersionStringNamesListCommandInJSON(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=2.0", "limit=10"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[platform]=IOS", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.0","platform":"IOS","appVersionState":"READY_FOR_DISTRIBUTION"}}]}`))
+
+	var code int
+	stdout, stderr := captureOutput(t, func() {
+		code = rootcmd.Run([]string{"--error-format=json", "versions", "view", "--app", "app-1", "--version", "2.0", "--output", "json"}, "test")
+	})
+	if code != rootcmd.ExitNotFound || stdout != "" {
+		t.Fatalf("exit = %d, stdout = %q, stderr = %q", code, stdout, stderr)
+	}
+	var envelope struct {
+		Error struct {
+			Type string `json:"type"`
+			Hint string `json:"hint"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+		t.Fatalf("unmarshal stderr: %v; stderr=%q", err, stderr)
+	}
+	if envelope.Error.Type != "resource_not_found" || !strings.Contains(envelope.Error.Hint, "asc versions list --app APP_ID --platform PLATFORM") {
+		t.Fatalf("unexpected error: %+v", envelope.Error)
+	}
+}
+
 func TestVersionsViewMissingVersionStringSuggestsOnlyReads(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))

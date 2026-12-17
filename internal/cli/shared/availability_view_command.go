@@ -65,7 +65,10 @@ Examples:
 				if idValue == "" && asc.IsMissingResourceOfType(err, "appAvailabilities") {
 					safeAppID := asc.SanitizeTerminalText(appValue)
 					fmt.Fprintf(d.IO.ErrOut, "App %s has no availability configured yet; create it with: asc pricing availability create --app %s --territory \"USA\" --available true --available-in-new-territories true\n", safeAppID, safeAppID)
-					return NewNotConfiguredReportedError(fmt.Errorf("%s: app %q has no availability configured", name, appValue))
+					return WithJSONRecoveryHint(
+						NewNotConfiguredReportedError(fmt.Errorf("%s: app %q has no availability configured", name, appValue)),
+						"This app has no availability yet. Create it with asc pricing availability create --app APP_ID --territory USA --available true --available-in-new-territories true.",
+					)
 				}
 				if idValue == "" && IsAppAvailabilityMissing(err) {
 					return NewErrorWithCause(

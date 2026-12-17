@@ -391,6 +391,9 @@ func TestReviewDetailsVersionSelectorsCheckSelectedAppBeforeReadsOrWrites(t *tes
 			if err == nil || !strings.Contains(err.Error()+stderr, `version "version-1" belongs to app "200000002", not "100000001"`) {
 				t.Fatalf("err=%v stderr=%q, want selected-app ownership failure", err, stderr)
 			}
+			if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "Set ASC_APP_ID to the app that owns the version, or set ASC_APP_ID= (empty)") {
+				t.Fatalf("JSON recovery hint = %q, want the ASC_APP_ID fix", hint)
+			}
 			if stdout != "" {
 				t.Fatalf("expected no output, got %q", stdout)
 			}
