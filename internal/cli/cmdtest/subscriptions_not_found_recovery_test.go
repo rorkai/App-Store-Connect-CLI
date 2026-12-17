@@ -18,6 +18,14 @@ func TestSubscriptionAndIAPReadNotFoundNamesSelectorAndNextCommand(t *testing.T)
 		path     string
 		wantHint string
 	}{
+		{name: "subscription availability by ID", args: []string{"subscriptions", "pricing", "availability", "view", "--availability-id", "missing-1"}, path: "/v1/subscriptionAvailabilities/missing-1", wantHint: "asc subscriptions pricing availability view --subscription-id SUB_ID --output json"},
+		{name: "subscription availability by subscription", args: []string{"subscriptions", "pricing", "availability", "view", "--subscription-id", "8000000001"}, path: "/v1/subscriptions/8000000001/subscriptionAvailability", wantHint: "asc subscriptions list --app APP_ID --paginate --output json"},
+		{name: "subscription price point", args: []string{"subscriptions", "pricing", "price-points", "view", "--price-point-id", "missing-1"}, path: "/v1/subscriptionPricePoints/missing-1", wantHint: "asc subscriptions pricing price-points list --subscription-id SUB_ID --territory TERRITORY --paginate --output json"},
+		{name: "in-app purchase availability by IAP", args: []string{"iap", "pricing", "availability", "view", "--iap-id", "8000000001"}, path: "/v2/inAppPurchases/8000000001/inAppPurchaseAvailability", wantHint: "asc iap list --app APP_ID --paginate --output json"},
+		{name: "in-app purchase availability by ID", args: []string{"iap", "pricing", "availabilities", "view", "--id", "missing-1"}, path: "/v1/inAppPurchaseAvailabilities/missing-1", wantHint: "asc iap pricing availability view --iap-id IAP_ID --output json"},
+		{name: "in-app purchase price schedule by IAP", args: []string{"iap", "pricing", "schedules", "view", "--iap-id", "8000000001"}, path: "/v2/inAppPurchases/8000000001/iapPriceSchedule", wantHint: "asc iap list --app APP_ID --paginate --output json"},
+		{name: "in-app purchase price schedule by ID", args: []string{"iap", "pricing", "schedules", "view", "--schedule-id", "missing-1"}, path: "/v1/inAppPurchasePriceSchedules/missing-1", wantHint: "asc iap pricing schedules view --iap-id IAP_ID --output json"},
+		{name: "in-app purchase version image", args: []string{"iap", "versions", "image", "--version-id", "missing-1"}, path: "/v1/inAppPurchaseVersions/missing-1/image", wantHint: "asc iap versions list --iap-id IAP_ID --paginate --output json"},
 		{
 			name:     "list by group",
 			args:     []string{"subscriptions", "list", "--group-id", "missing-1"},

@@ -84,7 +84,7 @@ func PaginateAll(ctx context.Context, firstPage PaginatedResponse, fetchNext Pag
 	}
 
 	page := 1
-	seenNext := make(map[string]struct{})
+	var guard NextPageGuard
 	included := &rawJSONArrayAccumulator{}
 	// pageErr records a pagination failure that still yields a partial result,
 	// so the accumulated included array is written before returning.
@@ -106,12 +106,10 @@ func PaginateAll(ctx context.Context, firstPage PaginatedResponse, fetchNext Pag
 		}
 
 		nextURL := links.Next
-		nextIdentity := PaginationURLIdentity(nextURL)
-		if _, ok := seenNext[nextIdentity]; ok {
-			pageErr = fmt.Errorf("page %d: %w", page+1, ErrRepeatedPaginationURL)
+		if err := guard.Check(page+1, nextURL); err != nil {
+			pageErr = err
 			break
 		}
-		seenNext[nextIdentity] = struct{}{}
 		page++
 
 		if fetchNext == nil {
@@ -187,7 +185,7 @@ func paginateEach(ctx context.Context, firstPage PaginatedResponse, fetchNext Pa
 
 	page := 1
 	current := firstPage
-	seenNext := make(map[string]struct{})
+	var guard NextPageGuard
 
 	for {
 		// Reject a missing fetcher before invoking the consumer when this page
@@ -209,11 +207,9 @@ func paginateEach(ctx context.Context, firstPage PaginatedResponse, fetchNext Pa
 			return fmt.Errorf("page %d: exceeded the %d-page safety limit", page+1, maxPages)
 		}
 		nextURL := links.Next
-		nextIdentity := PaginationURLIdentity(nextURL)
-		if _, ok := seenNext[nextIdentity]; ok {
-			return fmt.Errorf("page %d: %w", page+1, ErrRepeatedPaginationURL)
+		if err := guard.Check(page+1, nextURL); err != nil {
+			return err
 		}
-		seenNext[nextIdentity] = struct{}{}
 
 		if fetchNext == nil {
 			return fmt.Errorf("page %d: %w", page+1, ErrMissingPaginationFetcher)
@@ -247,6 +243,27 @@ func isNilPaginatedResponse(page PaginatedResponse) bool {
 	default:
 		return false
 	}
+}
+
+// NextPageGuard stops a page walk whose next link repeats one an earlier page
+// already advertised, comparing links by PaginationURLIdentity. The zero value
+// is ready to use.
+type NextPageGuard struct {
+	seen map[string]struct{}
+}
+
+// Check records nextURL, the link to page, and returns ErrRepeatedPaginationURL
+// when an earlier page already advertised it.
+func (g *NextPageGuard) Check(page int, nextURL string) error {
+	if g.seen == nil {
+		g.seen = make(map[string]struct{})
+	}
+	identity := PaginationURLIdentity(nextURL)
+	if _, ok := g.seen[identity]; ok {
+		return fmt.Errorf("page %d: %w", page, ErrRepeatedPaginationURL)
+	}
+	g.seen[identity] = struct{}{}
+	return nil
 }
 
 // PaginationURLIdentity returns the request identity used for cycle

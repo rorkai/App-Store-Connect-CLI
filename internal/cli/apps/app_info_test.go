@@ -95,7 +95,7 @@ func TestResolveAppStoreVersionForAppInfoPaginatesBeforeSelectingLatest(t *testi
 	requestCtx, cancel := shared.ContextWithTimeout(context.Background())
 	defer cancel()
 
-	selected, err := resolveAppStoreVersionForAppInfo(requestCtx, client, "app-1", "", "", nil, nil)
+	selected, err := resolveAppStoreVersionForAppInfo(requestCtx, client, "app-1", "", "", nil, nil, nil)
 	if err != nil {
 		t.Fatalf("resolveAppStoreVersionForAppInfo() error: %v", err)
 	}
@@ -133,7 +133,7 @@ func TestResolveAppStoreVersionForAppInfoRejectsPartialResults(t *testing.T) {
 	requestCtx, cancel := shared.ContextWithTimeout(context.Background())
 	defer cancel()
 
-	selected, err := resolveAppStoreVersionForAppInfo(requestCtx, client, "app-1", "", "", nil, nil)
+	selected, err := resolveAppStoreVersionForAppInfo(requestCtx, client, "app-1", "", "", nil, nil, nil)
 	if err == nil {
 		t.Fatal("expected continuation error, got nil")
 	}

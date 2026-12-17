@@ -40,6 +40,7 @@ func newMerchantIDsCertificatesListCommand(d *shared.Deps) *ffcli.Command {
 		serialNumber        *string
 		certificateID       *string
 		sort                *string
+		certificateTypes    []string
 		fieldsValue         []string
 		passTypeFieldsValue []string
 		includeValue        []string
@@ -78,6 +79,10 @@ Examples:
 				}
 
 				var err error
+				certificateTypes, err = shared.CanonicalCertificateTypes("--certificate-type", *certificateType)
+				if err != nil {
+					return d.UsageErrorf("merchant-ids certificates list: %v", err)
+				}
 				fieldsValue, err = normalizeCertificateFields(*fields, "--fields")
 				if err != nil {
 					return d.UsageErrorf("merchant-ids certificates list: %v", err)
@@ -102,7 +107,7 @@ Examples:
 				asc.Limit[asc.MerchantIDCertificatesOption](limit),
 				asc.NextURL[asc.MerchantIDCertificatesOption](next),
 				asc.WithMerchantIDCertificatesFilterDisplayName(*displayName),
-				asc.WithMerchantIDCertificatesFilterCertificateTypes(*certificateType),
+				asc.WithMerchantIDCertificatesFilterCertificateTypes(strings.Join(certificateTypes, ",")),
 				asc.WithMerchantIDCertificatesFilterSerialNumbers(*serialNumber),
 				asc.WithMerchantIDCertificatesFilterIDs(*certificateID),
 				asc.WithMerchantIDCertificatesSort(*sort),

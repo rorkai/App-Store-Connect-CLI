@@ -150,6 +150,8 @@ func withAppStoreVersionNotFoundRecovery(err error) error {
 // every platform to a failed default-version selection for a read, which
 // considers only editable and live versions, and the exact retry when one
 // listed version can be read. An empty or failed listing returns notFound.
+// notFound keeps its own classification and JSON hint, since the caller
+// passed no --version or --platform to blame.
 func WithNoDefaultAppStoreVersionReadDiagnostics(ctx context.Context, client *asc.Client, appID string, retryCommand AppStoreVersionRetryCommand, notFound error) error {
 	appID = strings.TrimSpace(appID)
 	listing, err := readAppStoreVersionDiagnosticListing(ctx, client, appID, "")
@@ -172,7 +174,7 @@ func WithNoDefaultAppStoreVersionReadDiagnostics(ctx context.Context, client *as
 	} else {
 		lines = append(lines, "Retry with one of the listed version strings and its platform.")
 	}
-	return withAppStoreVersionNotFoundRecovery(appendAppStoreVersionDiagnostics(notFound, lines))
+	return appendAppStoreVersionDiagnostics(notFound, lines)
 }
 
 func noExistingAppStoreVersionReadLine(version, platform string) string {

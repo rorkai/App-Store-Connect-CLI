@@ -511,7 +511,7 @@ Examples:
 // profile in the account already holds, an INVALID one included. Apple's own
 // detail asks to remove duplicate profiles without saying which one.
 func withProfileNameTakenHint(err error, name string) error {
-	if !errors.Is(err, asc.ErrConflict) || !strings.Contains(strings.ToLower(err.Error()), "multiple profiles found with the name") {
+	if !asc.IsProfileNameTakenError(err) {
 		return err
 	}
 	const next = ", then use it, delete it with asc profiles delete --id PROFILE_ID --confirm, or rerun with a different --name."

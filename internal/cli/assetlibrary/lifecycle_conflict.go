@@ -93,3 +93,9 @@ func readAssetState(ctx context.Context, d *shared.Deps, client *asc.Client, res
 	}
 	return state, nil
 }
+
+// creativeStateConflict marks a source file or placement that changed while a
+// command was using it. Rerunning after the change settles is the next step.
+func creativeStateConflict(err error) error {
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticResourceConflict, "")
+}

@@ -557,6 +557,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 
 	if runErr != nil {
 		runErr = explainAppScopeMismatch(runErr, analysis.command, d)
+		runErr = shared.ExplainWebBrokerRefusal(runErr)
 		runErr = tagMissingApp(runErr, analysis.command)
 		diagnosticErr = runErr
 		if commandName == "asc screenshots list" && diagnosticCodeFromError(runErr) == string(shared.DiagnosticConflictingInput) {
@@ -699,29 +700,39 @@ func tagMissingApp(err error, command *ffcli.Command) error {
 // the JSON hint only placeholders.
 func explainAppScopeMismatch(err error, command *ffcli.Command, d *shared.Deps) error {
 	mismatch, ok := errors.AsType[*shared.AppScopeMismatchError](err)
-	if !ok || command == nil || command.FlagSet == nil || command.FlagSet.Lookup("app") == nil {
+	if !ok || command == nil || command.FlagSet == nil {
 		return err
 	}
 	if _, hinted := errors.AsType[*shared.HintedError](err); hinted {
 		return err
 	}
+	appFlag := command.FlagSet.Lookup("app") != nil
 	explicit := false
 	command.FlagSet.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "app" })
-	hint := mismatch.OwnerAppHint()
+	hint, parameter := mismatch.OwnerAppHint(), "--app"
 	var jsonHint shared.JSONHint = appScopeMismatchJSONHint
-	if configured := d.ConfiguredAppScopeHint(mismatch); !explicit && configured != "" {
+	configured := d.ConfiguredAppScopeHint(mismatch, appFlag)
+	switch {
+	case !appFlag && configured == "":
+		return err
+	case !appFlag:
+		hint, jsonHint, parameter = configured, configuredAppScopeMismatchWithoutAppFlagJSONHint, ""
+	case !explicit && configured != "":
 		hint, jsonHint = configured, configuredAppScopeMismatchJSONHint
 	}
 	err = shared.WithRecoveryHints(err, hint, jsonHint)
 	if _, typed := shared.DiagnosticFromError(err); typed {
 		return err
 	}
-	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--app")
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, parameter)
 }
 
 const (
 	appScopeMismatchJSONHint           = "The resource belongs to a different app than the selected one. Pass --app OWNER_APP_ID for the app that owns it (the text error names it), or pass a resource ID from the selected app."
 	configuredAppScopeMismatchJSONHint = "The resource belongs to a different app than ASC_APP_ID or the default app in your asc config selects. Pass --app OWNER_APP_ID for the app that owns it (the text error names it)."
+	// configuredAppScopeMismatchWithoutAppFlagJSONHint is for commands that
+	// take their app only from ASC_APP_ID or the config default app.
+	configuredAppScopeMismatchWithoutAppFlagJSONHint = "The resource belongs to a different app than ASC_APP_ID or the default app in your asc config selects. Set ASC_APP_ID=OWNER_APP_ID for the app that owns it (the text error names it), or set ASC_APP_ID= (empty) to use the ID alone."
 )
 
 // withAPIOperation adds what `asc api` recorded while it ran to the

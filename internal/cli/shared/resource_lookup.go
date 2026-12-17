@@ -170,7 +170,11 @@ func requireAppForStableSelectorTo(stderr io.Writer, appID, selector, flagName s
 	if strings.TrimSpace(appID) != "" {
 		return nil
 	}
-	return usageErrorfTo(stderr, "--app is required (or set ASC_APP_ID) when %s is a product ID or name", strings.TrimSpace(flagName))
+	return WithDiagnostic(
+		usageErrorfTo(stderr, "--app is required (or set ASC_APP_ID) when %s is a product ID or name", strings.TrimSpace(flagName)),
+		DiagnosticRequiredInputMissing,
+		"--app",
+	)
 }
 
 // ResolveExactSelectorCandidate resolves a unique candidate by exact product ID first, then exact current name.

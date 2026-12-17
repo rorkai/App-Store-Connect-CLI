@@ -427,15 +427,10 @@ func ClassifyUsageError(err error) UsageErrorKind {
 // AppRequiredHint names where to find the app ID a command needs.
 const AppRequiredHint = "Find the app's ID with `asc apps list` and pass it with --app."
 
-var appFlagToken = &lazyregexp.Regexp{Expr: `(^|[^\w-])--app([^\w-]|$)`}
-
 // AppRequiredRecoveryHint returns AppRequiredHint for a usage error that
 // reports a missing --app, and "" for any other error.
 func AppRequiredRecoveryHint(err error) string {
 	if diagnostic, ok := DiagnosticFromError(err); ok && diagnostic.Code == DiagnosticRequiredInputMissing && diagnostic.Parameter == "--app" {
-		return AppRequiredHint
-	}
-	if ClassifyUsageError(err) == UsageErrorMissingRequired && strings.Contains(err.Error(), "(or set ASC_APP_ID)") && appFlagToken.MatchString(err.Error()) {
 		return AppRequiredHint
 	}
 	return ""
