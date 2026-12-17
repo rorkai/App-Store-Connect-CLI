@@ -41,7 +41,7 @@ func TestSubscriptionsReviewScreenshotViewNullRelationshipIsExpectedNegative(t *
 
 			stdout, stderr, runErr := runRootWithDeps(t, client, tt.args...)
 
-			assertNotConfiguredExpectedNegative(t, runErr)
+			assertNotConfiguredExpectedNegative(t, runErr, "This subscription has no App Store review screenshot yet. Upload one with asc subscriptions review screenshots create --subscription-id SUBSCRIPTION_ID --file SCREENSHOT_PATH.")
 			if requests != 1 {
 				t.Fatalf("expected one request, got %d", requests)
 			}

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -177,28 +178,37 @@ func TestApplyPublishVersionMetadataPreservesZeroResultAPIError(t *testing.T) {
 func TestApplyPublishVersionMetadataUsesFreshDeadlinePerLocale(t *testing.T) {
 	t.Setenv("ASC_TIMEOUT", "100ms")
 	t.Setenv("ASC_MAX_RETRIES", "0")
-	var patches atomic.Int32
+	// More locales than the write concurrency limit, so later locales start
+	// only after the first batch has used 60ms of the 100ms request timeout.
+	locales := []string{"de-DE", "en-US", "es-ES", "fr-FR", "it", "ja"}
+	existing := make([]string, 0, len(locales))
+	valuesByLocale := make(map[string]map[string]string, len(locales))
+	for _, locale := range locales {
+		existing = append(existing, `{"type":"appStoreVersionLocalizations","id":"`+locale+`","attributes":{"locale":"`+locale+`","description":"Old"}}`)
+		valuesByLocale[locale] = map[string]string{"description": "New"}
+	}
+	var (
+		mu          sync.Mutex
+		began       time.Time
+		latestStart time.Duration
+	)
 	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionLocalizations":
-			return publishJSONResponse(http.StatusOK, `{"data":[
-				{"type":"appStoreVersionLocalizations","id":"en-id","attributes":{"locale":"en-US","description":"Old English"}},
-				{"type":"appStoreVersionLocalizations","id":"fr-id","attributes":{"locale":"fr-FR","description":"Old French"}}
-			],"links":{"next":""}}`), nil
-		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersionLocalizations/en-id":
-			patches.Add(1)
-			time.Sleep(60 * time.Millisecond)
-			return publishJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"en-id","attributes":{"description":"New English"}}}`), nil
-		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersionLocalizations/fr-id":
-			patches.Add(1)
-			deadline, ok := req.Context().Deadline()
-			if !ok || time.Until(deadline) != 100*time.Millisecond {
-				t.Fatalf("expected fresh second-locale deadline, remaining=%s", time.Until(deadline))
+			return publishJSONResponse(http.StatusOK, `{"data":[`+strings.Join(existing, ",")+`],"links":{"next":""}}`), nil
+		case req.Method == http.MethodPatch && strings.HasPrefix(req.URL.Path, "/v1/appStoreVersionLocalizations/"):
+			id := strings.TrimPrefix(req.URL.Path, "/v1/appStoreVersionLocalizations/")
+			mu.Lock()
+			latestStart = max(latestStart, time.Since(began))
+			mu.Unlock()
+			if deadline, ok := req.Context().Deadline(); !ok || time.Until(deadline) != 100*time.Millisecond {
+				t.Errorf("locale %s started with %s of its request timeout left, want the full 100ms", id, time.Until(deadline))
 			}
-			return publishJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"fr-id","attributes":{"description":"New French"}}}`), nil
+			time.Sleep(60 * time.Millisecond)
+			return publishJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"`+id+`","attributes":{"description":"New"}}}`), nil
 		default:
-			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.Path)
-			return nil, nil
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+			return nil, errors.New("unexpected request")
 		}
 	}))
 	client := newPublishCommandTestClient(t)
@@ -206,16 +216,17 @@ func TestApplyPublishVersionMetadataUsesFreshDeadlinePerLocale(t *testing.T) {
 	var results []asc.LocalizationUploadLocaleResult
 	var err error
 	synctest.Test(t, func(*testing.T) {
+		began = time.Now()
 		results, err = applyPublishVersionMetadata(context.Background(), newPublishTestDeps(), client, publishVersionMetadataOptions{
-			VersionID: "version-1",
-			ValuesByLocale: map[string]map[string]string{
-				"en-US": {"description": "New English"},
-				"fr-FR": {"description": "New French"},
-			},
+			VersionID:      "version-1",
+			ValuesByLocale: valuesByLocale,
 		})
 	})
-	if err != nil || patches.Load() != 2 || len(results) != 2 {
-		t.Fatalf("unexpected metadata batch: results=%+v patches=%d err=%v", results, patches.Load(), err)
+	if err != nil || len(results) != len(locales) {
+		t.Fatalf("unexpected metadata batch: results=%+v err=%v", results, err)
+	}
+	if latestStart != 60*time.Millisecond {
+		t.Fatalf("latest locale write started at %s, want 60ms after the first batch", latestStart)
 	}
 }
 

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 const pricingCurrentScheduleBody = `{"data":{"type":"appPriceSchedules","id":"schedule-1","attributes":{}}}`
@@ -105,7 +104,7 @@ func TestPricingCurrentNoBaseTerritoryPriceIsExpectedNegative(t *testing.T) {
 			}
 			stdout, stderr, runErr := runPricingCurrentAt(t, server, mustParseRFC3339(t, "2026-03-01T20:00:00Z"), "pricing", "current", "--app", "app-1", "--output", output)
 
-			assertNotConfiguredExpectedNegative(t, runErr)
+			assertNotConfiguredExpectedNegative(t, runErr, "This app has no current price in its base territory. Set one with asc pricing schedule create --app APP_ID --base-territory BASE_TERRITORY and either --free or --price PRICE, using baseTerritory from stdout.")
 			for _, want := range test.wantTable {
 				if !strings.Contains(stdout, want) {
 					t.Fatalf("expected table to contain %q, got %q", want, stdout)
@@ -119,9 +118,6 @@ func TestPricingCurrentNoBaseTerritoryPriceIsExpectedNegative(t *testing.T) {
 			}
 			if !strings.Contains(runErr.Error(), `pricing current: app "app-1" has no current price for base territory USA`) {
 				t.Fatalf("unexpected error: %v", runErr)
-			}
-			if hint := shared.JSONRecoveryHint(runErr); !strings.Contains(hint, "asc pricing schedule create --app APP_ID --base-territory BASE_TERRITORY") {
-				t.Fatalf("JSON hint = %q, want the pricing schedule create command", hint)
 			}
 		})
 	}

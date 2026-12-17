@@ -88,13 +88,10 @@ func TestPricingCurrentNotConfiguredIsExpectedNegative(t *testing.T) {
 			}
 			stdout, stderr, runErr := runRootCommand(t, []string{"pricing", "current", "--app", "app-1", "--output", output})
 
-			assertNotConfiguredExpectedNegative(t, runErr)
+			assertNotConfiguredExpectedNegative(t, runErr, "This app has no price schedule yet. Create one with asc pricing schedule create --app APP_ID --base-territory USA and either --free or --price PRICE.")
 			wantStderr := `App app-1 has no price schedule configured yet; create it with: asc pricing schedule create --app app-1 --free --base-territory "USA"` + "\n"
 			if stderr != wantStderr {
 				t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
-			}
-			if hint := shared.JSONRecoveryHint(runErr); !strings.Contains(hint, "asc pricing schedule create --app APP_ID --base-territory USA") {
-				t.Fatalf("JSON hint = %q, want the pricing schedule create command", hint)
 			}
 			for _, want := range test.wantTable {
 				if !strings.Contains(stdout, want) {

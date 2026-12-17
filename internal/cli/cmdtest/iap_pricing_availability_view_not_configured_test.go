@@ -62,7 +62,7 @@ func TestIAPPricingAvailabilityViewNotConfiguredIsExpectedNegative(t *testing.T)
 
 			stdout, stderr, runErr := runRootCommand(t, test.args)
 
-			assertNotConfiguredExpectedNegative(t, runErr)
+			assertNotConfiguredExpectedNegative(t, runErr, "This in-app purchase has no availability yet. Create it with asc iap pricing availability set --iap-id IAP_ID --all-territories, or choose territories with --territories USA.")
 			wantStderr := "In-app purchase 9000000001 has no availability configured yet; create it with: " + test.wantHint + "\n"
 			if stderr != wantStderr {
 				t.Fatalf("stderr = %q, want %q", stderr, wantStderr)

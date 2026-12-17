@@ -6,6 +6,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -57,8 +59,9 @@ func (itemKeyring) Set(keyring.Item) error { return nil }
 
 func (itemKeyring) Remove(string) error { return nil }
 
-// holdPromptLock takes the prompt lock in dir as another asc process would.
-func holdPromptLock(t *testing.T, dir string) {
+// holdPromptLock takes the prompt lock in dir as another asc process would,
+// until release is called or the test ends.
+func holdPromptLock(t *testing.T, dir string) (release func()) {
 	t.Helper()
 	file, err := os.OpenFile(filepath.Join(dir, lockFileName), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
@@ -67,7 +70,47 @@ func holdPromptLock(t *testing.T, dir string) {
 	if err := unix.Flock(int(file.Fd()), unix.LOCK_EX); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = file.Close() })
+	var once sync.Once
+	release = func() { once.Do(func() { _ = file.Close() }) }
+	t.Cleanup(release)
+	return release
+}
+
+// promptLockFree reports whether no one, this process included, holds the
+// prompt lock in dir.
+func promptLockFree(t *testing.T, dir string) bool {
+	t.Helper()
+	file, err := os.OpenFile(filepath.Join(dir, lockFileName), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Error(err)
+		return false
+	}
+	defer file.Close()
+	if err := unix.Flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		return false
+	}
+	_ = unix.Flock(int(file.Fd()), unix.LOCK_UN)
+	return true
+}
+
+// waitForPromptLockWaiter returns once a goroutine is blocked in the system
+// call that takes the prompt lock, or once queried is closed.
+func waitForPromptLockWaiter(queried <-chan struct{}) {
+	buf := make([]byte, 1<<20)
+	for {
+		select {
+		case <-queried:
+			return
+		default:
+		}
+		stacks := string(buf[:runtime.Stack(buf, true)])
+		for _, stack := range strings.Split(stacks, "\n\n") {
+			if strings.Contains(stack, "[syscall") && strings.Contains(stack, "unix.Flock(") && strings.Contains(stack, "(*serialConfig).lock(") {
+				return
+			}
+		}
+		runtime.Gosched()
+	}
 }
 
 // fakeSuppress replaces Suppress and counts calls and restores.
@@ -89,6 +132,7 @@ func TestSerializedGetReportsApprovalAndWaitsForAnotherRunsPrompt(t *testing.T) 
 	tests := []struct {
 		name        string
 		held        bool
+		released    bool
 		timer       <-chan time.Time
 		queryErr    error
 		wantErr     error
@@ -101,26 +145,63 @@ func TestSerializedGetReportsApprovalAndWaitsForAnotherRunsPrompt(t *testing.T) 
 		{name: "dialog cancelled", queryErr: gokeychain.Error(-128), wantErr: ErrAccessDenied, wantQueries: 1},
 		{name: "no keychain available", queryErr: gokeychain.ErrorNotAvailable, wantErr: keyring.ErrKeyNotFound, wantQueries: 1},
 		{name: "lock held past the wait fails without prompting", held: true, timer: expired, wantErr: ErrInteractionNotAllowed},
+		{name: "waits for another run to release the lock", held: true, released: true, wantQueries: 1},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			fakeSuppress(t)
 			dir := t.TempDir()
+			release := func() {}
 			if test.held {
-				holdPromptLock(t, dir)
+				release = holdPromptLock(t, dir)
 			}
 			restore := serialize(dir, time.Minute, func(time.Duration) <-chan time.Time { return test.timer })
 			t.Cleanup(restore)
 
-			var queries atomic.Int32
+			// releaseMu orders the other run's release before any read that
+			// waited for it.
+			var (
+				queries    atomic.Int32
+				releaseMu  sync.Mutex
+				otherHolds = test.held
+				queried    = make(chan struct{})
+				queryOnce  sync.Once
+			)
 			g := guard{Keyring: missingKeyring{}, query: func(string) ([]gokeychain.QueryResult, error) {
 				queries.Add(1)
+				queryOnce.Do(func() { close(queried) })
+				releaseMu.Lock()
+				held := otherHolds
+				releaseMu.Unlock()
+				if held {
+					t.Error("keychain queried while another run holds the lock")
+				}
+				if promptLockFree(t, dir) {
+					t.Error("keychain queried without holding the prompt lock")
+				}
 				if test.queryErr != nil {
 					return nil, test.queryErr
 				}
 				return []gokeychain.QueryResult{{Data: []byte("secret")}}, nil
 			}}
-			item, err := g.Get("asc:credential:test")
+			type result struct {
+				item keyring.Item
+				err  error
+			}
+			got := make(chan result, 1)
+			go func() {
+				item, err := g.Get("asc:credential:test")
+				got <- result{item, err}
+			}()
+			if test.released {
+				waitForPromptLockWaiter(queried)
+				releaseMu.Lock()
+				release()
+				otherHolds = false
+				releaseMu.Unlock()
+			}
+			r := <-got
+			item, err := r.item, r.err
 			if !errors.Is(err, test.wantErr) {
 				t.Fatalf("Get() error = %v, want %v", err, test.wantErr)
 			}
