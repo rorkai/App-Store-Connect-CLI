@@ -410,6 +410,9 @@ func commonCommandPathRecoveryForOS(root *ffcli.Command, analysis invocationAnal
 
 	commandStart := leadingCommandArgIndex(root, args)
 	commandArgs := args[commandStart:]
+	if analysis.command == root && root != nil && strings.EqualFold(analysis.unknownToken, root.Name) {
+		return repeatedProgramNameRecovery(root, args, commandStart, goos)
+	}
 	for _, rule := range commonCommandPathRecoveryRules {
 		if !hasExactCommandPrefix(commandArgs, rule.invalid) {
 			continue
@@ -442,6 +445,24 @@ func commonCommandPathRecoveryForOS(root *ffcli.Command, analysis invocationAnal
 		return invalid, suggested, "asc " + strings.Join(rule.destination, " "), true
 	}
 	return "", "", "", false
+}
+
+// repeatedProgramNameRecovery names the command `asc asc builds list` meant:
+// the same args without the repeated program name.
+func repeatedProgramNameRecovery(root *ffcli.Command, args []string, commandStart int, goos string) (string, string, string, bool) {
+	rest := args[commandStart+1:]
+	if len(rest) == 0 {
+		return "", "", "", false
+	}
+	canonical := getCommandName(&ffcli.Command{Name: root.Name, Subcommands: registry.NewCatalog("").CommandsFor(rest[0])}, rest)
+	if !strings.Contains(canonical, " ") {
+		return "", "", "", false
+	}
+	suggested, ok := renderSuggestedCommandForOS(append(recoverySuggestedRootArgs(root, args[:commandStart]), rest...), goos)
+	if !ok {
+		suggested = canonical
+	}
+	return root.Name + " " + root.Name, suggested, canonical, true
 }
 
 func resolveRecoveryDestination(path []string) *ffcli.Command {

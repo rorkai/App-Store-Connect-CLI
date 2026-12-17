@@ -409,7 +409,7 @@ func TestGetCommandName(t *testing.T) {
 		{"multiple root flags before subcommand", []string{"--report", "junit", "--report-file", "/tmp/report.xml", "completion"}, "asc completion"},
 		{"flag value matches subcommand name", []string{"--profile", "builds", "completion"}, "asc completion"},
 		{"subcommand then flags", []string{"builds", "list", "--output", "json"}, "asc builds list"},
-		{"backward compatibility with program name", []string{"asc", "apps", "list"}, "asc apps list"},
+		{"repeated program name is not a command", []string{"asc", "apps", "list"}, "asc"},
 	}
 
 	for _, tt := range tests {

@@ -553,7 +553,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	}
 
 	if runErr != nil {
-		runErr = explainConfiguredAppScope(runErr, analysis.command, d)
+		runErr = explainAppScopeMismatch(runErr, analysis.command, d)
 		runErr = tagMissingApp(runErr, analysis.command)
 		diagnosticErr = runErr
 		if commandName == "asc screenshots list" && diagnosticCodeFromError(runErr) == string(shared.DiagnosticConflictingInput) {
@@ -691,9 +691,10 @@ func tagMissingApp(err error, command *ffcli.Command) error {
 	return shared.WithDiagnostic(err, shared.DiagnosticResourceNotFound, parameter)
 }
 
-// explainConfiguredAppScope adds the fix to a resource-outside-the-app error
-// when the app came from ASC_APP_ID or the config default instead of --app.
-func explainConfiguredAppScope(err error, command *ffcli.Command, d *shared.Deps) error {
+// explainAppScopeMismatch keeps the refusal of a resource outside the
+// selected app, types it, and names the fix: the text hint names the apps,
+// the JSON hint only placeholders.
+func explainAppScopeMismatch(err error, command *ffcli.Command, d *shared.Deps) error {
 	mismatch, ok := errors.AsType[*shared.AppScopeMismatchError](err)
 	if !ok || command == nil || command.FlagSet == nil || command.FlagSet.Lookup("app") == nil {
 		return err
@@ -703,15 +704,21 @@ func explainConfiguredAppScope(err error, command *ffcli.Command, d *shared.Deps
 	}
 	explicit := false
 	command.FlagSet.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "app" })
-	if explicit {
+	hint, jsonHint := mismatch.OwnerAppHint(), appScopeMismatchJSONHint
+	if configured := d.ConfiguredAppScopeHint(mismatch); !explicit && configured != "" {
+		hint, jsonHint = configured, configuredAppScopeMismatchJSONHint
+	}
+	err = shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, jsonHint)
+	if _, typed := shared.DiagnosticFromError(err); typed {
 		return err
 	}
-	hint := d.ConfiguredAppScopeHint(mismatch)
-	if hint == "" {
-		return err
-	}
-	return &shared.HintedError{Err: err, Hint: hint}
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--app")
 }
+
+const (
+	appScopeMismatchJSONHint           = "The resource belongs to a different app than the selected one. Pass --app OWNER_APP_ID for the app that owns it (the text error names it), or pass a resource ID from the selected app."
+	configuredAppScopeMismatchJSONHint = "The resource belongs to a different app than ASC_APP_ID or the default app in your asc config selects. Pass --app OWNER_APP_ID for the app that owns it (the text error names it)."
+)
 
 // withAPIOperation adds what `asc api` recorded while it ran to the
 // invocation's telemetry facts.
@@ -1132,11 +1139,6 @@ func isVersionOnlyInvocation(args []string) bool {
 func getCommandName(root *ffcli.Command, args []string) string {
 	current := root
 	path := []string{current.Name}
-
-	// Backward compatibility: tolerate args that include argv[0].
-	if len(args) > 0 && strings.EqualFold(args[0], root.Name) {
-		args = args[1:]
-	}
 
 	for i := 0; i < len(args); {
 		token := args[i]

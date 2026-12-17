@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -25,6 +26,7 @@ func TestRunAppScopeMismatchNamesConfiguredAppSource(t *testing.T) {
 		config    string
 		args      []string
 		wantHints []string
+		wantJSON  string
 	}{
 		{
 			name:      "ASC_APP_ID",
@@ -39,9 +41,21 @@ func TestRunAppScopeMismatchNamesConfiguredAppSource(t *testing.T) {
 			wantHints: []string{"default app in your asc config", "--app 222222222"},
 		},
 		{
-			name:     "explicit --app",
-			envAppID: "333333333",
-			args:     append([]string{"localizations", "list", "--app", "111111111"}, command[2:]...),
+			name:      "explicit --app",
+			envAppID:  "333333333",
+			args:      append([]string{"localizations", "list", "--app", "111111111"}, command[2:]...),
+			wantHints: []string{"--app 222222222", "resource ID from app 111111111"},
+		},
+		{
+			name:     "ASC_APP_ID JSON",
+			envAppID: "111111111",
+			args:     append([]string{"--error-format", "json"}, command...),
+			wantJSON: configuredAppScopeMismatchJSONHint,
+		},
+		{
+			name:     "explicit --app JSON",
+			args:     append([]string{"--error-format", "json", "localizations", "list", "--app", "111111111"}, command[2:]...),
+			wantJSON: appScopeMismatchJSONHint,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -58,10 +72,32 @@ func TestRunAppScopeMismatchNamesConfiguredAppSource(t *testing.T) {
 				t.Setenv("ASC_CONFIG_PATH", configPath)
 			}
 
+			var code int
 			_, stderr := captureCommandOutput(t, func() {
-				Run(test.args, "1.0.0")
+				code = Run(test.args, "1.0.0")
 			})
+			if code != ExitError {
+				t.Fatalf("exit = %d, want %d", code, ExitError)
+			}
 
+			if test.wantJSON != "" {
+				var envelope struct {
+					Error struct {
+						Type string `json:"type"`
+						Hint string `json:"hint"`
+					} `json:"error"`
+				}
+				if err := json.Unmarshal([]byte(strings.TrimSpace(stderr)), &envelope); err != nil {
+					t.Fatalf("stderr = %q, want a JSON error: %v", stderr, err)
+				}
+				if envelope.Error.Type != "invalid_input" || envelope.Error.Hint != test.wantJSON {
+					t.Errorf("error = %+v, want invalid_input with hint %q", envelope.Error, test.wantJSON)
+				}
+				if strings.Contains(stderr, "111111111") || strings.Contains(stderr, "222222222") {
+					t.Errorf("stderr = %q, want no app IDs in the JSON error", stderr)
+				}
+				return
+			}
 			if !strings.Contains(stderr, `app info "info-1" belongs to app "222222222", not "111111111"`) {
 				t.Fatalf("stderr = %q, want the mismatch", stderr)
 			}
@@ -69,9 +105,6 @@ func TestRunAppScopeMismatchNamesConfiguredAppSource(t *testing.T) {
 				if !strings.Contains(stderr, "Hint: ") || !strings.Contains(stderr, want) {
 					t.Errorf("stderr = %q, want hint text %q", stderr, want)
 				}
-			}
-			if len(test.wantHints) == 0 && strings.Contains(stderr, "Hint: ") {
-				t.Errorf("stderr = %q, want no hint for an explicit --app", stderr)
 			}
 		})
 	}
