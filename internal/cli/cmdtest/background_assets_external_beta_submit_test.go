@@ -18,8 +18,8 @@ func TestBackgroundAssetsExternalBetaSubmitSubmitsOnlyAReadyRelease(t *testing.T
 		includeRelease = "include=externalBetaRelease"
 		submitPath     = "/v1/betaBackgroundAssetReviewSubmissions"
 		submitBody     = `{"data":{"type":"betaBackgroundAssetReviewSubmissions","relationships":{"backgroundAssetVersion":{"data":{"type":"backgroundAssetVersions","id":"version-1"}}}}}`
-		// submitResponse has the shape of the live resource, as
-		// GET /v1/betaBackgroundAssetReviewSubmissions/{id} returned it.
+		// submitResponse has the shape of the live POST response (the same
+		// as GET /v1/betaBackgroundAssetReviewSubmissions/{id}).
 		submitResponse = `{"data":{"type":"betaBackgroundAssetReviewSubmissions","id":"submission-1",` +
 			`"attributes":{"submittedDate":"2026-12-17T15:58:13.532Z","state":"WAITING_FOR_REVIEW"},` +
 			`"relationships":{"backgroundAssetVersion":{"links":{"related":"https://api.appstoreconnect.apple.com/v1/betaBackgroundAssetReviewSubmissions/submission-1/backgroundAssetVersion"}},` +
@@ -106,6 +106,19 @@ func TestBackgroundAssetsExternalBetaSubmitSubmitsOnlyAReadyRelease(t *testing.T
 				"state":                 "READY_FOR_BETA_SUBMISSION",
 				"status":                "submitted",
 			},
+		},
+		{
+			// Seen live: a second version of the same pack, submitted while the
+			// first waited for review, was refused with this 409.
+			name: "submission refused while another version of the pack is in review reads nothing back",
+			stubs: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET(versionPath, includeRelease), asctest.JSON(http.StatusOK, version("COMPLETE", "READY_FOR_BETA_SUBMISSION")))
+				reg.Register(asctest.POST(submitPath).JSONBody(submitBody), asctest.JSON(http.StatusConflict,
+					`{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value",`+
+						`"detail":"backgroundAssetPack is already submitted for beta submission","source":{"pointer":"/data/relationships/backgroundAssetVersion"}}]}`))
+			},
+			wantCode:   rootcmd.ExitConflict,
+			wantStderr: "backgroundAssetPack is already submitted for beta submission",
 		},
 		{
 			name: "already submitted release sends nothing",

@@ -55,8 +55,10 @@ see asc background-assets submit.
 
 App Store Connect Help asks for a build of the app to be submitted for
 TestFlight review before any asset pack version, and keeps one version of each
-pack in external testing at a time. Submitting requires the Account Holder,
-Admin, or App Manager role.
+pack in external testing at a time: while another version of the same pack is
+waiting for review, App Store Connect refuses the submission (HTTP 409) and
+nothing is created. Submitting requires the Account Holder, Admin, or App
+Manager role.
 
 The command reads the version's external beta release first and submits only
 a release in READY_FOR_BETA_SUBMISSION. A release that is already
