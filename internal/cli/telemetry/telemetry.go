@@ -79,7 +79,7 @@ func statusCommand(d *shared.Deps) *ffcli.Command {
 		Exec: func(ctx context.Context, args []string) error {
 			normalizedOutput, err := shared.ValidateOutputFormatAllowed(*output.Output, *output.Pretty, "table", "json")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			status, err := telemetry.ReadStatus()
 			if err != nil {

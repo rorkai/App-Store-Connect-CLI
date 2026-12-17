@@ -105,7 +105,7 @@ Examples:
 
 			weekStart, err := normalizeWeekStart(*week)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			resolvedVendor := ""
@@ -184,7 +184,7 @@ Examples:
 
 			reportDate, err := normalizeInsightsDate(*date, "--date")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()

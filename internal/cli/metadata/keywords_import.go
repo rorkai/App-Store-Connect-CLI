@@ -175,7 +175,7 @@ func executeMetadataKeywordsImportWithState(d *shared.Deps, opts metadataKeyword
 	}
 	formatValue, err := resolveMetadataKeywordImportFormat(inputValue, opts.Format)
 	if err != nil {
-		return keywordImportPayload{}, d.UsageError(err.Error())
+		return keywordImportPayload{}, d.UsageErr(err)
 	}
 
 	imported, err := readMetadataKeywordImportInput(d, inputValue, formatValue, strings.TrimSpace(opts.DefaultLocale))
@@ -283,7 +283,7 @@ func resolveMetadataKeywordSideDataReportPath(d *shared.Deps, dir string, versio
 	}
 	resolvedVersion, err := validatePathSegment("version", version)
 	if err != nil {
-		return "", d.UsageError(err.Error())
+		return "", d.UsageErr(err)
 	}
 	return filepath.Join(strings.TrimSpace(dir), "reports", "metadata-keywords-side-data", resolvedVersion+".json"), nil
 }
@@ -670,7 +670,7 @@ func normalizeImportedMetadataKeywords(d *shared.Deps, raw metadataKeywordImport
 
 		canonicalLocale, err := validateMetadataKeywordLocale(resolvedLocale)
 		if err != nil {
-			return metadataKeywordImportedData{}, d.UsageError(err.Error())
+			return metadataKeywordImportedData{}, d.UsageErr(err)
 		}
 
 		normalizedKeywords, err := normalizeMetadataKeywordTokensPreserveDuplicates(keywords)
@@ -699,7 +699,7 @@ func normalizeImportedMetadataKeywords(d *shared.Deps, raw metadataKeywordImport
 		if resolvedLocale != "" {
 			canonicalLocale, err := validateMetadataKeywordLocale(resolvedLocale)
 			if err != nil {
-				return metadataKeywordImportedData{}, d.UsageError(err.Error())
+				return metadataKeywordImportedData{}, d.UsageErr(err)
 			}
 			record.Locale = canonicalLocale
 		}

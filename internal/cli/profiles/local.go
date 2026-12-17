@@ -532,7 +532,7 @@ func resolveProfilesInstallDirForCommand(ctx context.Context, d *shared.Deps, va
 		return installDir, nil
 	}
 	if errors.Is(err, errProfilesInstallDirRequired) {
-		return "", d.UsageError(err.Error())
+		return "", d.UsageErr(err)
 	}
 	return "", fmt.Errorf("%s: resolve install directory: %w", commandName, err)
 }

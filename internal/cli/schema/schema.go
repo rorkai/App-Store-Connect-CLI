@@ -279,7 +279,7 @@ Examples:
 				if err.Error() == "flag provided but not defined: --output" {
 					return shared.WithJSONRecoveryHint(d.UsageError(OutputFlagHint), OutputFlagHint)
 				}
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			endpoints, err := loadIndex()

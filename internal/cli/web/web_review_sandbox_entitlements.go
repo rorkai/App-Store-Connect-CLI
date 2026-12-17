@@ -564,7 +564,7 @@ Example:
 
 func validateWebReviewSandboxCommonInput(d *shared.Deps, output shared.OutputFlags) error {
 	if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	return nil
 }

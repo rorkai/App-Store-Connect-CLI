@@ -70,7 +70,7 @@ func executePlatformCampaignStatusWorkflow(ctx context.Context, d *shared.Deps, 
 	}
 	outputFormat, err := validateAdsRawOutput(flags.output)
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	client, _, err := resolvePlatformClientAndAdAccountID(ctx, d, flags.common, spec.Context)
 	if err != nil {

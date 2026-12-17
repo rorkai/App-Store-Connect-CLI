@@ -139,7 +139,7 @@ Examples:
 			if err != nil {
 				var usageErr xcodeInjectUsageError
 				if errors.As(err, &usageErr) {
-					return d.UsageError(usageErr.Error())
+					return d.UsageErr(usageErr)
 				}
 				return fmt.Errorf("xcode inject: %w", err)
 			}

@@ -215,7 +215,7 @@ Examples:
 				attrs.WhatsNew = whatsNewValue
 			}
 			if err := shared.ValidateVersionLocalizationAttributes(attrs); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -292,7 +292,7 @@ Examples:
 				WhatsNew: whatsNewValue,
 			}
 			if err := shared.ValidateVersionLocalizationAttributes(attrs); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()

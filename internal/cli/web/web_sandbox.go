@@ -281,23 +281,23 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			firstNameValue, err := normalizeWebSandboxName("--first-name", *firstName)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			lastNameValue, err := normalizeWebSandboxName("--last-name", *lastName)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			emailValue, err := normalizeWebSandboxEmail(*email)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			passwordValue, err := normalizeWebSandboxPassword(*password)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			territoryValue, err := sandboxcmd.NormalizeSandboxTerritoryCode(*territory)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)

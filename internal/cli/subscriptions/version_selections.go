@@ -13,7 +13,7 @@ func normalizeSelectionFlag(d *shared.Deps, fs *flag.FlagSet, value, flagName st
 	values, err := shared.NormalizeSelection(value, allowed, flagName)
 	if err != nil {
 		hint := "Select one or more values for " + flagName + " from " + strings.Join(allowed, ", ") + "."
-		return nil, shared.WithJSONRecoveryHint(d.UsageError(err.Error()), hint)
+		return nil, shared.WithJSONRecoveryHint(d.UsageErr(err), hint)
 	}
 	if provided && len(values) == 0 {
 		hint := flagName + " must not be empty"

@@ -39,9 +39,16 @@ func ResolveAppStoreVersionIDAndStateWithFlag(ctx context.Context, client *asc.C
 // ResolveAppStoreVersionIDAndStateForReadWithFlag finds a version for a read
 // command, uses exact, read-only retry guidance when the requested version is
 // not present, and names versionIDFlag (or "" when unsupported) if duplicate
-// matches require an explicit version ID.
+// matches require an explicit version ID. A nil retryCommand keeps the
+// write-oriented diagnostics, for helpers shared by read and write commands.
 func ResolveAppStoreVersionIDAndStateForReadWithFlag(ctx context.Context, client *asc.Client, appID, version, platform, versionIDFlag string, retryCommand AppStoreVersionRetryCommand) (string, string, error) {
 	return resolveAppStoreVersionIDAndState(ctx, client, appID, version, platform, versionIDFlag, retryCommand)
+}
+
+// VersionAndPlatformRetryCommand formats the --version and --platform flags
+// that retry a read command against one listed version.
+func VersionAndPlatformRetryCommand(version, platform string) string {
+	return fmt.Sprintf("--version %s --platform %s", version, platform)
 }
 
 func resolveAppStoreVersionIDAndState(ctx context.Context, client *asc.Client, appID, version, platform, versionIDFlag string, retryCommand AppStoreVersionRetryCommand) (string, string, error) {

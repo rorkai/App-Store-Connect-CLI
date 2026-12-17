@@ -108,7 +108,7 @@ func executeMetadataKeywordsLocalize(d *shared.Deps, opts metadataKeywordsLocali
 	}
 	sourceLocale, err := validateMetadataKeywordLocale(opts.FromLocale)
 	if err != nil {
-		return MetadataKeywordsLocalizeResult{}, d.UsageError(err.Error())
+		return MetadataKeywordsLocalizeResult{}, d.UsageErr(err)
 	}
 	if len(opts.TargetLocales) == 0 {
 		return MetadataKeywordsLocalizeResult{}, d.UsageError("--to-locales is required")
@@ -118,7 +118,7 @@ func executeMetadataKeywordsLocalize(d *shared.Deps, opts metadataKeywordsLocali
 	for _, rawLocale := range opts.TargetLocales {
 		resolvedLocale, localeErr := validateMetadataKeywordLocale(rawLocale)
 		if localeErr != nil {
-			return MetadataKeywordsLocalizeResult{}, d.UsageError(localeErr.Error())
+			return MetadataKeywordsLocalizeResult{}, d.UsageErr(localeErr)
 		}
 		if strings.EqualFold(resolvedLocale, sourceLocale) {
 			return MetadataKeywordsLocalizeResult{}, d.UsageError("--from-locale must be different from every target locale")

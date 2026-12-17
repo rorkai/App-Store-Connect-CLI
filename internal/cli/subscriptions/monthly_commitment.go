@@ -105,11 +105,11 @@ Examples:
 				return d.UsageError("--price is required")
 			}
 			if err := shared.ValidateFinitePriceFlag("--price", monthlyPrice); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			priceTerritoryID, err := normalizeMonthlyCommitmentTerritory(*priceTerritory, "--price-territory")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if _, excluded := monthlyCommitmentExcludedTerritories[priceTerritoryID]; excluded {
 				return d.UsageError("--price-territory cannot be USA for monthly-commitment billing")
@@ -117,7 +117,7 @@ Examples:
 
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(territoryIDs) == 0 {
 				return d.UsageError("--territories is required")
@@ -263,7 +263,7 @@ Examples:
 			}
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(territoryIDs) == 0 {
 				return d.UsageError("--territories is required")
@@ -350,7 +350,7 @@ Examples:
 				}
 				normalized, err := normalizeSubscriptionPlanType(*planType)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				planTypeFilter = normalized
 			}
@@ -404,7 +404,7 @@ func parseSubscriptionPricePlanType(d *shared.Deps, fs *flag.FlagSet, value stri
 	}
 	planType, err := normalizeSubscriptionPlanType(value)
 	if err != nil {
-		return "", d.UsageError(err.Error())
+		return "", d.UsageErr(err)
 	}
 	return planType, nil
 }

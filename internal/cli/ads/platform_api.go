@@ -52,7 +52,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			outputFormat, err := validateAdsRawOutput(output)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			methodValue := strings.ToUpper(strings.TrimSpace(*method))
 			switch methodValue {
@@ -71,14 +71,14 @@ Examples:
 			}
 			contextKind, err := rawPlatformRequestContextKind(methodValue, pathValue)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if contextKind == appleads.ContextNone && value(common.AdAccount) != "" {
 				return d.UsageError("--ad-account is not supported for this context-free endpoint")
 			}
 			pathOnly, err := platformPathOnly(pathValue)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if message := rawPlatformRequestMultipartMessage(methodValue, pathOnly); message != "" {
 				return d.UsageError(message)

@@ -190,7 +190,7 @@ Examples:
 				LogWriter:        d.IO.ChildStderr(),
 			}
 			if err := localxcode.ValidateArchiveXcodebuildArgs(opts); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if _, err := os.Stat(osPath(d, strings.TrimSpace(*archivePath))); err == nil && !*overwrite {
 				return d.UsageErrorf("--archive-path already exists: %s (use --overwrite to replace it)", strings.TrimSpace(*archivePath))
@@ -293,7 +293,7 @@ Examples:
 				return d.UsageError("--timeout must be zero or greater")
 			}
 			if err := localxcode.ValidateExportXcodebuildArgs([]string(xcodebuildFlags)); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			generationFlagsSet := false
 			signingStyleSet := false
@@ -312,14 +312,14 @@ Examples:
 			})
 			methodValue, err := localxcode.NormalizeExportOptionsMethod(*method)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if signingStyleSet && strings.TrimSpace(*signingStyle) == "" {
 				return d.UsageError("--signing-style must be one of: automatic, manual")
 			}
 			signingStyleValue, err := localxcode.NormalizeExportOptionsSigningStyle(*signingStyle)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			teamIDValue := strings.TrimSpace(*teamID)
 			if teamIDSet && teamIDValue == "" {
@@ -342,7 +342,7 @@ Examples:
 				return d.UsageErrorf("--pkg-path cannot be combined with --method %s", methodValue)
 			}
 			if err := localxcode.ValidateExportOptionsMethodSigningStyle(methodValue, signingStyleValue); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			directUpload := *wait
 			if exportOptionsPath != "" {
@@ -355,7 +355,7 @@ Examples:
 			if trimmedIPAPath != "" {
 				if err := localxcode.ValidateExportDestination(trimmedIPAPath, *overwrite, directUpload); err != nil {
 					if localxcode.IsExportDestinationUsageError(err) {
-						return d.UsageError(err.Error())
+						return d.UsageErr(err)
 					}
 					return fmt.Errorf("xcode export: %w", err)
 				}
@@ -363,14 +363,14 @@ Examples:
 			if trimmedPKGPath != "" {
 				if err := localxcode.ValidateExportPKGDestination(trimmedPKGPath, *overwrite, directUpload); err != nil {
 					if localxcode.IsExportDestinationUsageError(err) {
-						return d.UsageError(err.Error())
+						return d.UsageErr(err)
 					}
 					return fmt.Errorf("xcode export: %w", err)
 				}
 			}
 			if err := localxcode.ValidateExportDir(osPath(d, *exportDir), trimmedIPAPath, trimmedPKGPath, *overwrite, directUpload); err != nil {
 				if localxcode.IsExportDestinationUsageError(err) {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				return fmt.Errorf("xcode export: %w", err)
 			}
@@ -394,7 +394,7 @@ Examples:
 					}
 					if err != nil {
 						if localxcode.IsExportDestinationUsageError(err) {
-							return d.UsageError(err.Error())
+							return d.UsageErr(err)
 						}
 						return fmt.Errorf("xcode export: %w", err)
 					}
