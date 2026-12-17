@@ -2117,16 +2117,38 @@ func (c *Client) doRequestBaseWithHTTPClient(client *http.Client, ctx context.Co
 	if err := readonly.Check(ctx, method, readonly.Target(fullURL)); err != nil {
 		return nil, err
 	}
+
+	var jsonBody []byte
+	if body != nil {
+		var err error
+		jsonBody, err = json.Marshal(body)
+		if err != nil {
+			return nil, fmt.Errorf("failed to marshal request body: %w", err)
+		}
+	}
+
+	// Reads are retried on transient statuses; writes are sent once, and so
+	// are reads whose caller runs its own retry loop.
+	retryMethod := method
+	if ctx.Value(callerRetriesKey{}) != nil {
+		retryMethod = ""
+	}
+	return asc.RetryIdempotent(ctx, retryMethod, func() ([]byte, error) {
+		return c.sendRequest(client, ctx, method, fullURL, path, jsonBody, headers)
+	})
+}
+
+// callerRetriesKey marks a request context whose caller retries on its own,
+// so the request is sent once instead of stacking two retry loops.
+type callerRetriesKey struct{}
+
+func (c *Client) sendRequest(client *http.Client, ctx context.Context, method, fullURL, path string, jsonBody []byte, headers http.Header) ([]byte, error) {
 	if err := c.waitForRateLimit(ctx); err != nil {
 		return nil, err
 	}
 
 	var reqBody io.Reader
-	if body != nil {
-		jsonBody, err := json.Marshal(body)
-		if err != nil {
-			return nil, fmt.Errorf("failed to marshal request body: %w", err)
-		}
+	if jsonBody != nil {
 		reqBody = bytes.NewReader(jsonBody)
 	}
 
@@ -2175,6 +2197,9 @@ func (c *Client) doRequestBaseWithHTTPClient(client *http.Client, ctx context.Co
 		}
 		if isReviewAttachmentMutation(method, path) {
 			apiErr.portalReason = extractWebPortalErrorReason(respBody)
+		}
+		if asc.IsRetryableStatus(resp.StatusCode) {
+			return nil, &asc.RetryableError{Err: apiErr, RetryAfter: asc.ParseRetryAfter(resp.Header.Get("Retry-After"))}
 		}
 		return nil, apiErr
 	}

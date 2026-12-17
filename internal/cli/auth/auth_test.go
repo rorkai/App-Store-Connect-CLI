@@ -397,6 +397,28 @@ func TestValidateLoginCredentials(t *testing.T) {
 		}
 		assertAuthDiagnostic(t, err, shared.DiagnosticRequestFailed, "")
 	})
+
+	t.Run("network required agreement missing", func(t *testing.T) {
+		restoreJWT := SetLoginJWTGenerator(func(string, string, *ecdsa.PrivateKey) (string, error) {
+			return "token", nil
+		})
+		prevNetwork := loginNetworkValidate
+		loginNetworkValidate = func(context.Context, string, string, string, string, string) error {
+			return &asc.APIError{Code: "FORBIDDEN.REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED", StatusCode: http.StatusForbidden}
+		}
+		t.Cleanup(func() {
+			restoreJWT()
+			loginNetworkValidate = prevNetwork
+		})
+
+		err := validateLoginCredentials(context.Background(), "KEY", "ISS", keyPath, "", "team", true)
+		if err == nil || !asc.IsRequiredAgreementError(err) {
+			t.Fatalf("expected required agreement error, got %v", err)
+		}
+		if diagnostic, ok := shared.DiagnosticFromError(err); ok {
+			t.Fatalf("diagnostic = %+v, want none so the error is typed authentication_required", diagnostic)
+		}
+	})
 }
 
 func TestLoginStorageMessage_BypassModes(t *testing.T) {

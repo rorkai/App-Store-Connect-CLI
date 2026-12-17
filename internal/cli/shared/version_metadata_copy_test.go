@@ -135,6 +135,9 @@ func TestCopyVersionMetadataFromSourceFailureKeepsEarlierLocalesWritten(t *testi
 		if err == nil || !strings.Contains(err.Error(), `locale "l1"`) || !strings.Contains(err.Error(), `locale "l3"`) {
 			t.Fatalf("CopyVersionMetadataFromSource() error = %v, want failures for locales l1 and l3", err)
 		}
+		if !strings.Contains(err.Error(), `did not attempt locales "l4", "l5"`) {
+			t.Fatalf("CopyVersionMetadataFromSource() error = %v, want the unattempted locales l4 and l5 named", err)
+		}
 		want := map[string]bool{"dst-0": true, "dst-1": true, "dst-2": true, "dst-3": true}
 		if !maps.Equal(patched, want) {
 			t.Fatalf("patched = %v, want %v: the first batch finishes and nothing starts after a failure", patched, want)

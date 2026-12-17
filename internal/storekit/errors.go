@@ -57,7 +57,7 @@ func (e *APIError) RetryAfterDelay() time.Duration {
 	return max(time.Until(e.RetryAfter), 0)
 }
 
-func parseAPIError(body []byte, statusCode int, retryAfter string) error {
+func parseAPIError(body []byte, statusCode int, retryAfter string) *APIError {
 	var response struct {
 		Code    json.RawMessage `json:"errorCode"`
 		Message string          `json:"errorMessage"`

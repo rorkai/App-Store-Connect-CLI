@@ -332,6 +332,68 @@ func TestGetNotarizationStatus_ErrorResponse(t *testing.T) {
 	}
 }
 
+func TestNotaryRequestsRetryTransientStatusOnlyForReads(t *testing.T) {
+	tests := []struct {
+		name         string
+		call         func(*Client) error
+		wantMethod   string
+		wantAttempts int32
+		wantErr      bool
+	}{
+		{
+			name: "status read succeeds after 503",
+			call: func(c *Client) error {
+				_, err := c.GetNotarizationStatus(context.Background(), testSubmissionID)
+				return err
+			},
+			wantMethod:   http.MethodGet,
+			wantAttempts: 2,
+		},
+		{
+			name: "submission is sent once on 503",
+			call: func(c *Client) error {
+				_, err := c.SubmitNotarization(context.Background(), testNotarySHA256, "test.zip")
+				return err
+			},
+			wantMethod:   http.MethodPost,
+			wantAttempts: 1,
+			wantErr:      true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setFastRetryEnv(t, "2")
+			var attempts atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != tt.wantMethod {
+					t.Errorf("method = %s, want %s", r.Method, tt.wantMethod)
+				}
+				if attempts.Add(1) == 1 {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					mustWriteBody(t, w, `{"errors":[{"status":"503","code":"SERVICE_UNAVAILABLE","title":"Service Unavailable"}]}`)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				mustWriteBody(t, w, `{"data":{"id":"`+testSubmissionID+`","type":"submissions","attributes":{"status":"Accepted"}}}`)
+			}))
+			defer server.Close()
+
+			err := tt.call(newTestNotaryClient(t, server.URL))
+			if tt.wantErr {
+				var apiErr *APIError
+				if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusServiceUnavailable {
+					t.Fatalf("error = %v, want the 503 API error", err)
+				}
+			} else if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got := attempts.Load(); got != tt.wantAttempts {
+				t.Fatalf("attempts = %d, want %d", got, tt.wantAttempts)
+			}
+		})
+	}
+}
+
 func TestGetNotarizationLogs_SendsRequest(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" {

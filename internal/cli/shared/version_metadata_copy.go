@@ -2,7 +2,9 @@ package shared
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -153,13 +155,24 @@ func CopyVersionMetadataFromSource(
 	}
 
 	if !opts.DryRun {
+		started := make([]bool, len(copies))
 		err := RunBoundedUntilError(len(copies), versionMetadataCopyConcurrency, func(index int) error {
+			started[index] = true
 			item := copies[index]
 			if _, err := client.UpdateAppStoreVersionLocalization(ctx, item.destinationID, item.attributes.UpdateAttributes()); err != nil {
 				return fmt.Errorf("failed to copy metadata for locale %q: %w", item.locale, err)
 			}
 			return nil
 		})
+		var notAttempted []string
+		for index, item := range copies {
+			if !started[index] {
+				notAttempted = append(notAttempted, strconv.Quote(item.locale))
+			}
+		}
+		if len(notAttempted) > 0 {
+			err = errors.Join(err, fmt.Errorf("did not attempt locales %s after the failure", strings.Join(notAttempted, ", ")))
+		}
 		if err != nil {
 			return nil, err
 		}

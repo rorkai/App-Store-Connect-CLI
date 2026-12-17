@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -1424,6 +1425,68 @@ func TestClientDoRequestBaseUsesProvidedBaseAndHeaders(t *testing.T) {
 	}
 	if headers.Get("Content-Type") != "" {
 		t.Fatalf("expected caller headers to remain unmodified, got content-type %q", headers.Get("Content-Type"))
+	}
+}
+
+func TestClientDoRequestRetriesTransientStatusOnlyForReads(t *testing.T) {
+	tests := []struct {
+		name         string
+		method       string
+		call         func(*Client) error
+		wantAttempts int32
+		wantErr      bool
+	}{
+		{name: "read succeeds after 503", method: http.MethodGet, wantAttempts: 2},
+		{name: "write is sent once on 503", method: http.MethodPost, wantAttempts: 1, wantErr: true},
+		{name: "P8 download is sent once on 503 for its caller's retry loop", method: http.MethodGet, wantAttempts: 1, wantErr: true, call: func(c *Client) error {
+			_, err := c.DownloadAPIKey(context.Background(), "ABC123XYZ")
+			return err
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("ASC_MAX_RETRIES", "2")
+			t.Setenv("ASC_BASE_DELAY", "1ms")
+			var attempts atomic.Int32
+			client := &Client{
+				httpClient: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					if req.Method != tt.method {
+						t.Errorf("method = %s, want %s", req.Method, tt.method)
+					}
+					status, body := http.StatusOK, `{"data":[]}`
+					if attempts.Add(1) == 1 {
+						status, body = http.StatusServiceUnavailable, `{"errors":[{"status":"503"}]}`
+					}
+					return &http.Response{
+						StatusCode: status,
+						Header:     http.Header{"Content-Type": []string{"application/json"}},
+						Body:       io.NopCloser(strings.NewReader(body)),
+						Request:    req,
+					}, nil
+				})},
+				baseURL: "https://appstoreconnect.example.test",
+			}
+
+			call := tt.call
+			if call == nil {
+				call = func(c *Client) error {
+					_, err := c.doRequest(context.Background(), tt.method, "/apps", nil)
+					return err
+				}
+			}
+			err := call(client)
+			if tt.wantErr {
+				var apiErr *APIError
+				if !errors.As(err, &apiErr) || apiErr.Status != http.StatusServiceUnavailable {
+					t.Fatalf("error = %v, want the 503 APIError", err)
+				}
+			} else if err != nil {
+				t.Fatalf("doRequest() error = %v", err)
+			}
+			if got := attempts.Load(); got != tt.wantAttempts {
+				t.Fatalf("attempts = %d, want %d", got, tt.wantAttempts)
+			}
+		})
 	}
 }
 
