@@ -139,8 +139,8 @@ func TestCopyVersionMetadataFromSourceBoundsConcurrentLocaleWrites(t *testing.T)
 		if summary.CopiedLocales != locales || patches.Load() != locales {
 			t.Fatalf("copied %d locales with %d PATCHes, want %d", summary.CopiedLocales, patches.Load(), locales)
 		}
-		if got := maxInFlight.Load(); got != versionMetadataCopyConcurrency {
-			t.Fatalf("max concurrent PATCHes = %d, want %d", got, versionMetadataCopyConcurrency)
+		if got := maxInFlight.Load(); got < 2 || got != versionMetadataCopyConcurrency {
+			t.Fatalf("max concurrent PATCHes = %d, want %d (more than one)", got, versionMetadataCopyConcurrency)
 		}
 	})
 }
