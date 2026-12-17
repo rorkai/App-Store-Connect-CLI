@@ -97,19 +97,19 @@ Examples:
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--platform")
+				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--platform")
 			}
 			states, err := shared.NormalizeReviewSubmissionStates(shared.SplitCSVUpper(*state))
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--state")
+				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--state")
 			}
 			normalizedItemFields, err := shared.NormalizeSelection(*itemFields, reviewSubmissionItemFields, "--item-fields")
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--item-fields")
+				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--item-fields")
 			}
 			normalizedIncludes, err := shared.NormalizeSelection(*include, reviewSubmissionIncludes, "--include")
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--include")
+				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--include")
 			}
 			included, err := includedFields.ResolveWith(d, command, *next, normalizedIncludes)
 			if err != nil {
@@ -221,11 +221,11 @@ Examples:
 			}
 			normalizedItemFields, err := shared.NormalizeSelection(*itemFields, reviewSubmissionItemFields, "--item-fields")
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--item-fields")
+				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--item-fields")
 			}
 			normalizedIncludes, err := shared.NormalizeSelection(*include, reviewSubmissionIncludes, "--include")
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--include")
+				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--include")
 			}
 			included, err := includedFields.ResolveWith(d, "review submissions-get", "", normalizedIncludes)
 			if err != nil {
@@ -309,7 +309,7 @@ Examples:
 
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {
-				return fmt.Errorf("review submissions-create: %w", shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--platform"))
+				return fmt.Errorf("review submissions-create: %w", shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--platform"))
 			}
 
 			client, err := d.Client()
@@ -416,7 +416,7 @@ Examples:
 			if platformProvided {
 				normalized, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 				if err != nil {
-					return fmt.Errorf("review submissions-update: %w", shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--platform"))
+					return fmt.Errorf("review submissions-update: %w", shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--platform"))
 				}
 				value := asc.Platform(normalized)
 				attrs.Platform = &asc.NullablePlatform{Value: &value}

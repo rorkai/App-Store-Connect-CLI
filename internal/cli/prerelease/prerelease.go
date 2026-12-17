@@ -72,7 +72,7 @@ Examples:
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "pre-release-versions list: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("pre-release-versions list: %w", err))
 			}
 
 			client, err := d.Client()

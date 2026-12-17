@@ -387,7 +387,7 @@ Examples:
 				return d.UsageError(command + ": --sort cannot be empty")
 			}
 			if err := shared.ValidateSort(sortValue, betaGroupSortValues...); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			nameValue := strings.TrimSpace(*name)
 			if nameSet && nameValue == "" {
@@ -412,16 +412,16 @@ Examples:
 
 			publicLinkEnabledValue, err := parseBetaGroupsListBool("--public-link-enabled", *publicLinkEnabled, publicLinkEnabledSet)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			publicLinkLimitEnabledValue, err := parseBetaGroupsListBool("--public-link-limit-enabled", *publicLinkLimitEnabled, publicLinkLimitEnabledSet)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			idValues, err := parseBetaGroupsListCSV(command, "--id", *id, idSet)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			publicLinkValue := strings.TrimSpace(*publicLink)
 			if publicLinkSet && publicLinkValue == "" {
@@ -429,27 +429,27 @@ Examples:
 			}
 			fieldsValue, err := parseBetaGroupsListFields(command, "--fields", *fields, fieldsSet, betaGroupFieldsValues)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			appFieldsValue, err := parseBetaGroupsListFields(command, "--app-fields", *appFields, appFieldsSet, shared.AppFieldsList())
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			buildFieldsValue, err := parseBetaGroupsListFields(command, "--build-fields", *buildFields, buildFieldsSet, betaGroupBuildFieldsValues)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			testerFieldsValue, err := parseBetaGroupsListFields(command, "--tester-fields", *testerFields, testerFieldsSet, betaGroupTesterFieldsValues)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			recruitmentCriteriaFieldsValue, err := parseBetaGroupsListFields(command, "--recruitment-criteria-fields", *recruitmentCriteriaFields, recruitmentCriteriaFieldsSet, betaGroupRecruitmentCriteriaFieldsValues)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			includeValue, err := shared.NormalizeSelection(*include, betaGroupIncludeValues, "--include")
 			if err != nil {
-				return d.UsageError(command + ": " + err.Error())
+				return d.UsageErr(fmt.Errorf("%s: %w", command, err))
 			}
 			if includeSet && len(includeValue) == 0 {
 				return d.UsageError(command + ": --include cannot be empty")

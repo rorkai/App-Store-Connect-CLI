@@ -90,11 +90,11 @@ Examples:
 
 			distributionType, err := webAppDistributionTypeFromMethod(*method)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			educationDiscountType, err := webAppEducationDiscountType(*educationDiscount, distributionType)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

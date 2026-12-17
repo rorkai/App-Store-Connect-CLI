@@ -103,7 +103,7 @@ Modes:
 
 				localValues, err := readAndValidateLocalLocalizations(sourcePath)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 
 				client, err := d.Client()

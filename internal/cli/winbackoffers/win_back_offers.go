@@ -143,15 +143,15 @@ Examples:
 
 			fieldsValue, err := normalizeWinBackOfferFields(*fields, "--fields")
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "win-back-offers list: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers list: %w", err))
 			}
 			priceFieldsValue, err := normalizeWinBackOfferPriceFields(*priceFields, "--price-fields")
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "win-back-offers list: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers list: %w", err))
 			}
 			includeValue, err := normalizeWinBackOfferInclude(*include, "--include")
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "win-back-offers list: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers list: %w", err))
 			}
 			if len(priceFieldsValue) > 0 && !shared.HasInclude(includeValue, "prices") {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --price-fields requires --include prices")
@@ -761,23 +761,23 @@ Examples:
 
 			fieldsValue, err := normalizeWinBackOfferPriceFields(*fields, "--fields")
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "win-back-offers prices: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers prices: %w", err))
 			}
 			territoryFieldsValue, err := normalizeWinBackOfferTerritoryFields(*territoryFields, "--territory-fields")
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "win-back-offers prices: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers prices: %w", err))
 			}
 			pricePointFieldsValue, err := normalizeWinBackOfferSubscriptionPricePointFields(*pricePointFields, "--price-point-fields")
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "win-back-offers prices: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers prices: %w", err))
 			}
 			includeValue, err := normalizeWinBackOfferPriceInclude(*include, "--include")
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "win-back-offers prices: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers prices: %w", err))
 			}
 			territoryFilter, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(territoryFieldsValue) > 0 && !shared.HasInclude(includeValue, "territory") {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --territory-fields requires --include territory")

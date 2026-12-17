@@ -142,7 +142,7 @@ Examples:
 
 			eventTypes, err := normalizeWebhookEvents(events.String())
 			if err != nil {
-				return fmt.Errorf("webhooks create: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("webhooks create: %w", d.UsageErr(err))
 			}
 
 			client, err := d.Client()
@@ -222,7 +222,7 @@ Examples:
 			if strings.TrimSpace(events.String()) != "" {
 				eventTypes, err := normalizeWebhookEvents(events.String())
 				if err != nil {
-					return fmt.Errorf("webhooks update: %w", d.UsageError(err.Error()))
+					return fmt.Errorf("webhooks update: %w", d.UsageErr(err))
 				}
 				attrs.EventTypes = eventTypes
 				hasUpdate = true

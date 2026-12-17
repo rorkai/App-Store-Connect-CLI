@@ -108,7 +108,7 @@ Examples:
 				var err error
 				selectedRegions, err = webcore.NormalizeMedicalDeviceDeclarationRegions(values)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 			if declared.Value() {

@@ -92,7 +92,7 @@ Examples:
 			}
 
 			if err := shared.ValidateSort(*sort, "name", "-name"); err != nil {
-				return d.UsageErrorf("app-tags list: %v", err)
+				return d.UsageErr(fmt.Errorf("app-tags list: %w", err))
 			}
 			if *territoryLimit != 0 && (*territoryLimit < 1 || *territoryLimit > 50) {
 				return d.UsageErrorf("app-tags list: --territory-limit must be between 1 and 50")

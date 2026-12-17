@@ -111,8 +111,7 @@ Examples:
 			}
 			fieldValues, err := shared.NormalizeSelection(*fields, config.fieldValues, "--fields")
 			if err != nil {
-				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err.Error())
-				return shared.InvalidValueUsageError("--fields")
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()

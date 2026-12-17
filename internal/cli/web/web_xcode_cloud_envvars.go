@@ -298,7 +298,7 @@ func parseEnvVarSetRequest(
 		return envVarSetRequest{}, d.RequiredFlag("--workflow-id")
 	}
 	if _, err := shared.ValidateOutputFormat(outputFormat, pretty); err != nil {
-		return envVarSetRequest{}, d.UsageError(err.Error())
+		return envVarSetRequest{}, d.UsageErr(err)
 	}
 
 	if batchStdin {

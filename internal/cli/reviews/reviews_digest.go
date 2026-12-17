@@ -115,7 +115,7 @@ Each attempt starts from the committed cursor, or the explicit initial date:
 			if strings.TrimSpace(*since) != "" {
 				parsed, err := parseReviewDigestSince(*since)
 				if err != nil {
-					return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--since")
+					return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--since")
 				}
 				sinceTime = parsed
 			}

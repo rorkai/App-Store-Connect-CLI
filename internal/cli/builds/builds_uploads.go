@@ -81,7 +81,7 @@ Examples:
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
 			if err != nil {
-				return d.UsageErrorf("builds uploads list: %v", err)
+				return d.UsageErr(fmt.Errorf("builds uploads list: %w", err))
 			}
 
 			client, err := d.Client()

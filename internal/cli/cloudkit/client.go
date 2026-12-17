@@ -66,7 +66,7 @@ func checkTeamIDFlag(d *shared.Deps, value string) error {
 		return nil
 	}
 	if _, err := cloudkitcore.PathSegment("team-id", value); err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	return nil
 }

@@ -327,7 +327,7 @@ Examples:
 			}
 
 			if _, err := shared.ValidateOutputFormat(*format.Output, *format.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			parsedRows, err := readBetaTestersCSV(d, inputValue)
 			if err != nil {

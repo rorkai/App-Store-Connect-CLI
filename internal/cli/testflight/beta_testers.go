@@ -156,8 +156,7 @@ Examples:
 			}
 
 			if err := shared.ValidateSort(*sortBy, betaTesterSortValues...); err != nil {
-				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err.Error())
-				return shared.InvalidValueUsageError("--sort")
+				return d.UsageErr(err)
 			}
 			if err := shared.ValidateInclude(*include, betaTesterIncludeValues...); err != nil {
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err.Error())
@@ -165,8 +164,7 @@ Examples:
 			}
 			fieldValues, err := shared.NormalizeSelection(*fields, betaGroupTesterFieldsValues, "--fields")
 			if err != nil {
-				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err.Error())
-				return shared.InvalidValueUsageError("--fields")
+				return d.UsageErr(err)
 			}
 			inviteTypes, err := normalizeBetaTesterInviteTypes(*inviteType)
 			if err != nil {
@@ -451,7 +449,7 @@ Examples:
 			}
 
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			ctx = asc.WithNoRedirectReads(ctx)

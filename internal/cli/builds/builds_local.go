@@ -53,7 +53,7 @@ Example:
 			return d.UsageError("--app-path must end with .app")
 		}
 		if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		// The child tool logs to the process stderr so it keeps the terminal.
 		result, err := iosbuild.Build(ctx, iosbuild.BuildOptions{PackagePath: *packagePath, Product: *product, AppPath: *appPath, Platform: *platform, Configuration: *configuration, LogWriter: os.Stderr})
@@ -106,7 +106,7 @@ Examples:
 			return d.UsageError("--app-path must end with .app and --ipa-path must end with .ipa")
 		}
 		if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		// The child tool logs to the process stderr so it keeps the terminal.
 		result, err := signing.PackageIOSApp(ctx, d, signing.IOSPackageOptions{AppPath: *appPath, IPAPath: *ipaPath, AdHoc: *adHoc, IdentityPath: *identity, PasswordPath: *password, ProfilePath: *profile, EntitlementsPath: *entitlements, LogWriter: os.Stderr})

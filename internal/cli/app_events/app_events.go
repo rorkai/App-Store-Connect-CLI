@@ -104,15 +104,15 @@ Examples:
 				}
 				fieldValues, err = shared.NormalizeSelection(*fields, appEventFieldsList(), "--fields")
 				if err != nil {
-					return d.UsageErrorf("app-events list: %v", err)
+					return d.UsageErr(fmt.Errorf("app-events list: %w", err))
 				}
 				localizationFieldValues, err = shared.NormalizeSelection(*localizationFields, appEventLocalizationFieldsList(), "--localization-fields")
 				if err != nil {
-					return d.UsageErrorf("app-events list: %v", err)
+					return d.UsageErr(fmt.Errorf("app-events list: %w", err))
 				}
 				includeValues, err = shared.NormalizeSelection(*include, appEventIncludeList(), "--include")
 				if err != nil {
-					return d.UsageErrorf("app-events list: %v", err)
+					return d.UsageErr(fmt.Errorf("app-events list: %w", err))
 				}
 				if len(localizationFieldValues) > 0 && !shared.HasInclude(includeValues, "localizations") {
 					return d.UsageError("app-events list: --localization-fields requires --include localizations")

@@ -262,7 +262,7 @@ func resolveReviewOverviewFlags(d *shared.Deps, appID, version, versionID, platf
 	if platformValue != "" {
 		normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(platformValue)
 		if err != nil {
-			return "", "", "", "", shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--platform")
+			return "", "", "", "", shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--platform")
 		}
 		platformValue = normalizedPlatform
 	}

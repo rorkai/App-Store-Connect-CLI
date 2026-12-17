@@ -60,9 +60,9 @@ Examples:
 
 			platformValue := ""
 			if strings.TrimSpace(*platform) != "" {
-				normalizedPlatform, err := shared.NormalizePlatform(*platform)
+				normalizedPlatform, err := shared.NormalizePlatform("--platform", *platform)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				platformValue = string(normalizedPlatform)
 			}

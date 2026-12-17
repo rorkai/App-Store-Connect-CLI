@@ -97,10 +97,10 @@ func runListCommand(ctx context.Context, d *shared.Deps, config shared.ListComma
 	}
 
 	if err := shared.ValidateSort(*flags.sort, "createdDate", "-createdDate"); err != nil {
-		return d.UsageErrorf("%s: %v", prefix, err)
+		return d.UsageErr(fmt.Errorf("%s: %w", prefix, err))
 	}
 	if err := shared.ValidateBetaFeedbackPlatformFilters(*flags.appPlatform, *flags.devicePlatform); err != nil {
-		return d.UsageErrorf("%s: %v", prefix, err)
+		return d.UsageErr(fmt.Errorf("%s: %w", prefix, err))
 	}
 	if err := shared.ValidateInclude(*flags.include, "build", "tester"); err != nil {
 		fmt.Fprintf(d.IO.ErrOut, "Error: %s\n\n", err)

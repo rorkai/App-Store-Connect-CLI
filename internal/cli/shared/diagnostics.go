@@ -3,6 +3,7 @@ package shared
 import (
 	"errors"
 	"io/fs"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -149,13 +150,19 @@ func (code DiagnosticCode) ErrorType() DiagnosticCode {
 	}
 }
 
-// IsKnownDiagnosticCode reports whether code belongs to the bounded public
-// diagnostic taxonomy.
-func IsKnownDiagnosticCode(code DiagnosticCode) bool {
-	switch code.ErrorType() {
-	case DiagnosticRequiredInputMissing,
+// DiagnosticCodes returns every code in the bounded public diagnostic
+// taxonomy, including the codes that report as another error type.
+func DiagnosticCodes() []DiagnosticCode {
+	return []DiagnosticCode{
+		DiagnosticRequiredInputMissing,
+		DiagnosticWebSessionMissing,
+		DiagnosticWebSessionAmbiguous,
 		DiagnosticInvalidInput,
 		DiagnosticConflictingInput,
+		DiagnosticPlatformWithLocalizationID,
+		DiagnosticPlatformWithAppInfo,
+		DiagnosticPlatformWithVersionID,
+		DiagnosticConflictingPlatforms,
 		DiagnosticFileNotFound,
 		DiagnosticFilePermissionDenied,
 		DiagnosticFilePermissionsInsecure,
@@ -168,9 +175,12 @@ func IsKnownDiagnosticCode(code DiagnosticCode) bool {
 		DiagnosticDSYMNotReady,
 		DiagnosticDependencyFailed,
 		DiagnosticRequestFailed,
-		DiagnosticInternalError:
-		return true
-	default:
-		return false
+		DiagnosticInternalError,
 	}
+}
+
+// IsKnownDiagnosticCode reports whether code belongs to the bounded public
+// diagnostic taxonomy.
+func IsKnownDiagnosticCode(code DiagnosticCode) bool {
+	return slices.Contains(DiagnosticCodes(), code)
 }

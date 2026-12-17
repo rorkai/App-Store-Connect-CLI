@@ -62,15 +62,15 @@ Examples:
 			}
 			includes, err := shared.NormalizeSelection(*include, []string{"version"}, "--include")
 			if err != nil {
-				return d.UsageError("iap versions localizations list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap versions localizations list: %w", err))
 			}
 			localizationFieldValues, err := shared.NormalizeSelection(*localizationFields, iapVersionLocalizationFields, "--localization-fields")
 			if err != nil {
-				return d.UsageError("iap versions localizations list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap versions localizations list: %w", err))
 			}
 			versionFieldValues, err := shared.NormalizeSelection(*versionFields, iapVersionFields, "--version-fields")
 			if err != nil {
-				return d.UsageError("iap versions localizations list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap versions localizations list: %w", err))
 			}
 			client, err := d.Client()
 			if err != nil {
@@ -206,15 +206,15 @@ func newIAPVersionLocalizationsViewCommand(d *shared.Deps) *ffcli.Command {
 			return func() (err error) {
 				includes, err = shared.NormalizeSelection(*include, []string{"version"}, "--include")
 				if err != nil {
-					return d.UsageError("iap versions localizations view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("iap versions localizations view: %w", err))
 				}
 				localizationFieldValues, err = shared.NormalizeSelection(*localizationFields, iapVersionLocalizationFields, "--localization-fields")
 				if err != nil {
-					return d.UsageError("iap versions localizations view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("iap versions localizations view: %w", err))
 				}
 				versionFieldValues, err = shared.NormalizeSelection(*versionFields, iapVersionFields, "--version-fields")
 				if err != nil {
-					return d.UsageError("iap versions localizations view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("iap versions localizations view: %w", err))
 				}
 				return nil
 			}

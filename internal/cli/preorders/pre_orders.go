@@ -109,7 +109,7 @@ Examples:
 			return err
 		}
 		if isPreOrdersListUsageError(err) {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		return err
 	}
@@ -166,7 +166,7 @@ Examples:
 
 			territories, err := shared.NormalizeASCTerritoryCSV(*territory)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(territories) == 0 {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --territory must include at least one value")

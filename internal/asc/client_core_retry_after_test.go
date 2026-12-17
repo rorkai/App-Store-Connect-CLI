@@ -1195,3 +1195,42 @@ func TestWithRetry_FallbackBackoffNeverFallsBelowExponentialTarget(t *testing.T)
 		})
 	}
 }
+
+func TestRetryIdempotent_EndedContextKeepsContextAndProviderCauses(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "3")
+	t.Setenv("ASC_BASE_DELAY", "10s")
+	t.Setenv("ASC_MAX_DELAY", "10s")
+
+	tests := []struct {
+		name    string
+		wantErr error
+		end     func(context.Context) (context.Context, context.CancelFunc, func())
+	}{
+		{name: "cancellation", wantErr: context.Canceled, end: func(parent context.Context) (context.Context, context.CancelFunc, func()) {
+			ctx, cancel := context.WithCancel(parent)
+			return ctx, cancel, cancel
+		}},
+		{name: "deadline during backoff", wantErr: context.DeadlineExceeded, end: func(parent context.Context) (context.Context, context.CancelFunc, func()) {
+			ctx, cancel := context.WithTimeout(parent, 5*time.Second)
+			return ctx, cancel, func() {}
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel, during := test.end(context.Background())
+				defer cancel()
+				_, err := RetryIdempotent(ctx, http.MethodGet, func() (struct{}, error) {
+					during()
+					return struct{}{}, retryableHTTPError(http.StatusServiceUnavailable, 0)
+				})
+				if !errors.Is(err, test.wantErr) {
+					t.Fatalf("expected %v in error chain, got %v", test.wantErr, err)
+				}
+				if apiErr, ok := errors.AsType[*APIError](err); !ok || apiErr.StatusCode != http.StatusServiceUnavailable {
+					t.Fatalf("expected the 503 provider error in chain, got %v", err)
+				}
+			})
+		})
+	}
+}

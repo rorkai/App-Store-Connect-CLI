@@ -274,7 +274,7 @@ Examples:
 					return shared.MissingRequiredUsageError("--app")
 				}
 
-				platformValue, err := shared.NormalizePlatform(*platform)
+				platformValue, err := shared.NormalizePlatform("--platform", *platform)
 				if err != nil {
 					fmt.Fprintln(d.IO.ErrOut, "Error:", err)
 					return flag.ErrHelp

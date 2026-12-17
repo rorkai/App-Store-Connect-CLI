@@ -122,7 +122,7 @@ func parseDSYMSelection(d *shared.Deps, input dsymFlagInput) (dsymSelection, err
 	if selection.Resolve.Platform != "" {
 		normalized, err := shared.NormalizeAppStoreVersionPlatform(selection.Resolve.Platform)
 		if err != nil {
-			return dsymSelection{}, d.UsageErrorf("builds dsyms: %s", err.Error())
+			return dsymSelection{}, d.UsageErr(fmt.Errorf("builds dsyms: %w", err))
 		}
 		selection.Resolve.Platform = normalized
 	}

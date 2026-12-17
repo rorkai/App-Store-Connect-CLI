@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
@@ -164,5 +165,52 @@ func TestFinanceReportsNotFoundExplainsReportAvailability(t *testing.T) {
 		if diag, ok := shared.DiagnosticFromError(runErr); !ok || diag.Code != shared.DiagnosticResourceNotFound || diag.Parameter != tc.parameter {
 			t.Fatalf("region %s: diagnostic = %+v (ok=%v), want resource_not_found on %q", tc.region, diag, ok, tc.parameter)
 		}
+	}
+}
+
+func TestFinanceReportsRefusesExistingOutputBeforeDownload(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		existing string
+		args     []string
+	}{
+		{name: "compressed output", existing: "finance.tsv.gz", args: []string{"--output", "finance.tsv.gz"}},
+		{name: "decompressed output", existing: "finance.tsv", args: []string{"--output", "finance.tsv.gz", "--decompress"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, tc.existing), []byte("saved"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"finance", "reports", "--vendor", "12345678", "--report-type", "FINANCIAL", "--region", "US", "--date", "2025-12"}
+			for _, arg := range tc.args {
+				if strings.HasPrefix(arg, "finance.") {
+					arg = filepath.Join(dir, arg)
+				}
+				args = append(args, arg)
+			}
+			clientCalls := 0
+			client := func() (*asc.Client, error) {
+				clientCalls++
+				return nil, errors.New("client construction should not be attempted")
+			}
+			stdout, _, runErr := runRootWithDeps(t, client, args...)
+			if got := rootcmd.ExitCodeFromError(runErr); got != rootcmd.ExitError || stdout != "" {
+				t.Fatalf("exit code = %d, stdout = %q, err = %v", got, stdout, runErr)
+			}
+			if runErr == nil || !strings.Contains(runErr.Error(), "output file already exists") {
+				t.Fatalf("err = %v, want existing-output error", runErr)
+			}
+			if diag, ok := shared.DiagnosticFromError(runErr); !ok || diag.Code != shared.DiagnosticResourceConflict || diag.Parameter != "--output" {
+				t.Fatalf("diagnostic = %+v (ok=%v), want resource_conflict on --output", diag, ok)
+			}
+			if clientCalls != 0 {
+				t.Fatalf("client factory calls = %d, want 0", clientCalls)
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil || len(entries) != 1 {
+				t.Fatalf("output dir entries = %v (err %v), want only the existing file", entries, err)
+			}
+		})
 	}
 }

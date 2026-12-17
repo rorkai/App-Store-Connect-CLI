@@ -153,7 +153,7 @@ func newSubscriptionsGroupsVersionsListCommand(d *shared.Deps) *ffcli.Command {
 			}
 			opts, err := subscriptionGroupVersionOptions(*state, *include, *fields, *groupFields, *localizationFields, firstPageLimit, *localizationsLimit, *next)
 			if err != nil {
-				return d.UsageError("subscriptions groups versions list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("subscriptions groups versions list: %w", err))
 			}
 			client, err := d.Client()
 			if err != nil {
@@ -204,7 +204,7 @@ func newSubscriptionsGroupsVersionsViewCommand(d *shared.Deps) *ffcli.Command {
 			return func() (err error) {
 				opts, err = subscriptionGroupVersionOptions("", *include, *fields, *groupFields, *localizationFields, 0, *localizationsLimit, "")
 				if err != nil {
-					return d.UsageError("subscriptions groups versions view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups versions view: %w", err))
 				}
 				return nil
 			}

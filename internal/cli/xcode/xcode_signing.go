@@ -143,7 +143,7 @@ Examples:
 			}
 			method, err := normalizeSigningExportMethod(*exportMethod)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			// An explicitly empty value must not fall back to the flag default;
 			// silently relocating the plan and receipt would hide where the
@@ -152,7 +152,7 @@ Examples:
 				return d.UsageErrorf("--state-dir must not be empty")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			exportOptionsPath := osPath(d, strings.TrimSpace(*exportOptionsOut))
 			if exportOptionsPath != "" {
@@ -238,7 +238,7 @@ Examples:
 				return err
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			result, err := runApplySigningPlan(localxcode.SigningApplyOptions{
 				PlanPath:              osPath(d, strings.TrimSpace(*planPath)),

@@ -76,7 +76,7 @@ Examples:
 
 			platformValues, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageErrorf("reviews summarizations: %v", err), shared.DiagnosticInvalidInput, "--platform")
+				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("reviews summarizations: %w", err)), shared.DiagnosticInvalidInput, "--platform")
 			}
 			platformValues = slices.Compact(platformValues)
 			if len(platformValues) == 0 && nextValue == "" {

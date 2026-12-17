@@ -422,7 +422,7 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 				return localMetadataBundle{}, metadataLocaleFileError(d, "app-info", entry.Name(), localeErr)
 			}
 			if err := recordCanonicalLocaleFile(seenAppInfoLocales, resolvedLocale, entry.Name()); err != nil {
-				return localMetadataBundle{}, d.UsageError(err.Error())
+				return localMetadataBundle{}, d.UsageErr(err)
 			}
 			filePath := filepath.Join(appInfoDir, entry.Name())
 			patch, readErr := readAppInfoLocalizationPatchFromFile(filePath)
@@ -442,7 +442,7 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 
 	resolvedVersion, err := validatePathSegment("version", version)
 	if err != nil {
-		return localMetadataBundle{}, d.UsageError(err.Error())
+		return localMetadataBundle{}, d.UsageErr(err)
 	}
 	versionDir := filepath.Join(dir, versionDirName, resolvedVersion)
 	versionEntries, err := os.ReadDir(versionDir)
@@ -462,7 +462,7 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 				return localMetadataBundle{}, metadataLocaleFileError(d, "version", entry.Name(), localeErr)
 			}
 			if err := recordCanonicalLocaleFile(seenVersionLocales, resolvedLocale, entry.Name()); err != nil {
-				return localMetadataBundle{}, d.UsageError(err.Error())
+				return localMetadataBundle{}, d.UsageErr(err)
 			}
 			filePath := filepath.Join(versionDir, entry.Name())
 			patch, readErr := readVersionLocalizationPatchFromFile(filePath)

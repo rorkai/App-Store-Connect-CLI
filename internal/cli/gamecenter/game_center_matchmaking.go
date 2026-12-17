@@ -588,7 +588,7 @@ Examples:
 			if strings.TrimSpace(*weight) != "" {
 				val, err := parseMatchmakingRuleWeight(*weight)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				attrs.Weight = &val
 			}
@@ -654,7 +654,7 @@ Examples:
 			if strings.TrimSpace(*weight) != "" {
 				val, err := parseMatchmakingRuleWeight(*weight)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				attrs.Weight = &val
 				hasUpdate = true

@@ -168,7 +168,7 @@ Subscriptions:
 			}
 			if *deep {
 				if _, _, err := webcore.BrokerFromEnv(); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 
@@ -181,7 +181,7 @@ Subscriptions:
 			if strings.TrimSpace(*platform) != "" {
 				value, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 				if err != nil {
-					return shared.WithDiagnostic(d.UsageErrorf("validate: %v", err), shared.DiagnosticInvalidInput, "--platform")
+					return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("validate: %w", err)), shared.DiagnosticInvalidInput, "--platform")
 				}
 				normalizedPlatform = value
 			}
