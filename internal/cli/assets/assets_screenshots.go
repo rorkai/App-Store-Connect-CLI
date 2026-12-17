@@ -567,7 +567,7 @@ func executeScreenshotListCommand(ctx context.Context, opts screenshotListComman
 			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			resolvedAppID, resolveErr := shared.ResolveScopedAppID(requestCtx, client, appSelector)
 			if resolveErr == nil {
-				resolvedVersionID, _, _, resolveErr = resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionIDValue, normalizedPlatform)
+				resolvedVersionID, _, _, resolveErr = resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionIDValue, normalizedPlatform, shared.VersionAndPlatformRetryCommand)
 			}
 			cancel()
 			if resolveErr != nil {
@@ -1383,7 +1383,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 				return nil, err
 			}
 		}
-		resolvedVersionID, resolvedVersion, resolvedPlatform, err = resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionIDValue, normalizedPlatform)
+		resolvedVersionID, resolvedVersion, resolvedPlatform, err = resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionIDValue, normalizedPlatform, nil)
 	}
 	if err != nil {
 		return nil, screenshotVersionSelectorError(err, opts.Version)

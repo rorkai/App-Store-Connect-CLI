@@ -246,6 +246,7 @@ Examples:
 					strings.TrimSpace(*version),
 					platforms,
 					states,
+					shared.VersionAndPlatformRetryCommand,
 				)
 				if err != nil {
 					return fmt.Errorf("apps info view: %w", err)
@@ -490,6 +491,7 @@ Examples:
 				strings.TrimSpace(*version),
 				platforms,
 				states,
+				nil,
 			)
 			if err != nil {
 				return fmt.Errorf("apps info edit: %w", err)
@@ -1144,6 +1146,9 @@ func warnAppInfoSetSubmitIncompleteLocale(d *shared.Deps, locale string, attrs a
 	fmt.Fprint(d.IO.ErrOut, warning)
 }
 
+// resolveAppStoreVersionForAppInfo selects the version. Read commands pass
+// readRetryCommand so a missing version gets read-only retry guidance; writes
+// pass nil.
 func resolveAppStoreVersionForAppInfo(
 	ctx context.Context,
 	client *asc.Client,
@@ -1152,6 +1157,7 @@ func resolveAppStoreVersionForAppInfo(
 	version string,
 	platforms []string,
 	states []string,
+	readRetryCommand shared.AppStoreVersionRetryCommand,
 ) (asc.Resource[asc.AppStoreVersionAttributes], error) {
 	readCtx := ctx
 	if strings.TrimSpace(appID) != "" {
@@ -1176,7 +1182,7 @@ func resolveAppStoreVersionForAppInfo(
 		if len(platforms) != 1 {
 			return asc.Resource[asc.AppStoreVersionAttributes]{}, fmt.Errorf("--platform is required with --version")
 		}
-		resolvedVersionID, err := shared.ResolveAppStoreVersionID(readCtx, client, appID, strings.TrimSpace(version), platforms[0])
+		resolvedVersionID, _, err := shared.ResolveAppStoreVersionIDAndStateForReadWithFlag(readCtx, client, appID, strings.TrimSpace(version), platforms[0], "--version-id", readRetryCommand)
 		if err != nil {
 			return asc.Resource[asc.AppStoreVersionAttributes]{}, err
 		}
