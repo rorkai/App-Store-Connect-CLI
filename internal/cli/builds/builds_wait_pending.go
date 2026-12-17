@@ -20,6 +20,8 @@ const (
 	buildWaitReportPendingHint = "add --report-pending to print this state on stdout and exit 7"
 )
 
+const buildWaitTimeoutJSONHint = "The build was not ready when --timeout expired. Rerun the same asc builds wait command to keep waiting, selecting a build that was already found with --build-id BUILD_ID, or add --report-pending to print the pending state and its resumeCommand on stdout with exit code 7."
+
 const buildWaitNothingVisibleState = "no build or build upload matching the selector is visible yet"
 
 // buildsWaitTimeout turns an expired builds wait --timeout into either the
@@ -122,7 +124,11 @@ func (t *buildsWaitTimeout) finish(prefix, state string, result *asc.BuildWaitPe
 		if resumable {
 			message += "; resume with: " + resume
 		}
-		return shared.NewValidationError(errors.New(message + "; " + buildWaitReportPendingHint))
+		return shared.WithDiagnostic(
+			shared.WithJSONRecoveryHint(shared.NewValidationError(errors.New(message+"; "+buildWaitReportPendingHint)), buildWaitTimeoutJSONHint),
+			shared.DiagnosticStateNotReady,
+			"",
+		)
 	}
 
 	format, err := shared.ValidateOutputFormat(*t.output.Output, *t.output.Pretty)

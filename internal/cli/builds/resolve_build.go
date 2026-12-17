@@ -25,7 +25,7 @@ type ResolveBuildOptions struct {
 	ExcludeExpired        bool
 }
 
-const buildNumberRequiresPlatformMessage = "--platform is required with --build-number (IOS, MAC_OS, TV_OS, VISION_OS)"
+const buildNumberRequiresPlatformMessage = "--platform is required with --build-number (IOS, MAC_OS, TV_OS, VISION_OS); find the build's platform with asc builds list --app APP_ID --build-number BUILD_NUMBER --include preReleaseVersion --output json, or pass its data[].id to --build-id"
 
 func missingBuildNumberPlatform(d *shared.Deps) error {
 	return shared.WithDiagnostic(

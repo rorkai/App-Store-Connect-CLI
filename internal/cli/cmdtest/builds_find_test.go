@@ -37,6 +37,9 @@ func TestBuildsByBuildNumberRequiresPlatform(t *testing.T) {
 			if !strings.Contains(stderr, buildNumberRequiresPlatformError) {
 				t.Fatalf("expected stderr to require --platform, got %q", stderr)
 			}
+			if !strings.Contains(stderr, "asc builds list --app APP_ID --build-number BUILD_NUMBER --include preReleaseVersion") {
+				t.Fatalf("expected stderr to name how to find the platform, got %q", stderr)
+			}
 			if strings.Contains(stderr, "Defaulting to IOS") {
 				t.Fatalf("expected no implicit IOS default, got %q", stderr)
 			}
