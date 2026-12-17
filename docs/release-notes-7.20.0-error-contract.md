@@ -22,6 +22,8 @@ The exit code and the text error are unchanged unless the table says so.
 | `asc builds wait` when `--timeout` expires before the build is ready | `command_failed` | `state_not_ready` |
 | `asc screenshots upload` when time runs out while App Store Connect is still processing a screenshot | `command_failed` | `state_not_ready` |
 | `asc metadata validate` on a `--dir` that holds no metadata files | `state_not_ready` | `invalid_input` |
+| A bare value where a flag-only command needs a flag, such as `asc apps view 123` | `usage_error` | `invalid_input` |
+| An unknown or repeated command, or a bare value on a flag-only command, run with `--report junit` when the report file cannot be written | `command_failed` (some cases crashed) | `resource_conflict` when the file already exists, exit code `1` as before |
 | `asc web sign-in-keys view`, `asc web app-groups`, `asc web auth capabilities` and `asc web finance transaction-tax download` when the web session broker refuses the request (403) | varies | `dependency_failed`, with a hint not to retry or sign in again |
 
 A missing required flag whose error names the command first, such as
