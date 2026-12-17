@@ -114,7 +114,7 @@ func runReconciledMutation[T any](
 
 		value, matches, readErr := runMutationReadback(ctx, readback)
 		if readErr != nil {
-			return zero, "", fmt.Errorf("mutation and readback failed: %w", errors.Join(mutationErr, readErr))
+			return zero, "", readbackFailure(ctx, "mutation and readback", mutationErr, readErr)
 		}
 		if matches {
 			return value, ReconciledMutationRecovered, nil
@@ -129,7 +129,7 @@ func runReconciledMutation[T any](
 
 			value, matches, readErr = runMutationReadback(ctx, readback)
 			if readErr != nil {
-				return zero, "", fmt.Errorf("mutation and pre-retry readback failed: %w", errors.Join(mutationErr, readErr))
+				return zero, "", readbackFailure(ctx, "mutation and pre-retry readback", mutationErr, readErr)
 			}
 			if matches {
 				return value, ReconciledMutationRecovered, nil
@@ -146,12 +146,22 @@ func runReconciledMutation[T any](
 
 		value, matches, readErr = runMutationReadback(ctx, readback)
 		if readErr != nil {
-			return zero, "", fmt.Errorf("mutation and pre-retry readback failed: %w", errors.Join(mutationErr, readErr))
+			return zero, "", readbackFailure(ctx, "mutation and pre-retry readback", mutationErr, readErr)
 		}
 		if matches {
 			return value, ReconciledMutationRecovered, nil
 		}
 	}
+}
+
+// readbackFailure reports a failed readback. After an ambiguous send the
+// mutation may have applied, so the outcome stays unknown.
+func readbackFailure(ctx context.Context, step string, mutationErr, readErr error) error {
+	err := fmt.Errorf("%s failed: %w", step, errors.Join(mutationErr, readErr))
+	if isAmbiguousMutationError(ctx, mutationErr) {
+		return &MutationOutcomeUnknownError{Err: err}
+	}
+	return err
 }
 
 func isAmbiguousMutationError(parent context.Context, err error) bool {
