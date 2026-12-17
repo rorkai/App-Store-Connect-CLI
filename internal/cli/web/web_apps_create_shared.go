@@ -270,7 +270,7 @@ func rollbackCreatedBundleID(ctx context.Context, d *shared.Deps, bundleID strin
 	if bundleID == "" {
 		return nil
 	}
-	rollbackCtx, cancel := d.ResolvedTimeout(shared.ContextWithoutTimeout(ctx), asc.DefaultTimeout)
+	rollbackCtx, cancel := d.Timeout(shared.ContextWithoutTimeout(ctx))
 	defer cancel()
 	return withWebSpinnerWith(d, "Rolling back created Bundle ID", func() error {
 		return deleteBundleIDFn(rollbackCtx, d, bundleID)
@@ -364,7 +364,7 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 			return fmt.Errorf("web apps create failed: --access requires official App Store Connect API authentication: %w", err)
 		}
 		if len(userIDs) > 0 {
-			lookupCtx, lookupCancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
+			lookupCtx, lookupCancel := d.Timeout(ctx)
 			defer lookupCancel()
 			if lookupErr := withWebSpinnerWith(d, "Checking users", func() error {
 				return ensureAppCreateUsersExist(lookupCtx, d, accessClient, userIDs)
@@ -372,7 +372,7 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 				return lookupErr
 			}
 		} else {
-			probeCtx, probeCancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
+			probeCtx, probeCancel := d.Timeout(ctx)
 			defer probeCancel()
 			if probeErr := withWebSpinnerWith(d, "Checking App Store Connect API access", func() error {
 				return ensureAppCreateAPIAccess(probeCtx, accessClient)
@@ -503,7 +503,7 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 		return d.PrintOutputRows(app, opts.Output, opts.Pretty, []string{"ID", "Name", "Bundle ID", "SKU"}, [][]string{row})
 	}
 
-	accessCtx, accessCancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
+	accessCtx, accessCancel := d.Timeout(ctx)
 	defer accessCancel()
 	receipt, applyErr := withWebSpinnerValueWith(d, "Applying app access", func() (*asc.WebAppCreateResult, error) {
 		return applyAndReadAppCreateAccess(accessCtx, d, accessClient, strings.TrimSpace(app.Data.ID), access, userIDs)

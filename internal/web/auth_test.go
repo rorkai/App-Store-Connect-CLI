@@ -18,6 +18,7 @@ import (
 	"log/slog"
 	"math/big"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -1927,5 +1928,102 @@ func TestSRPGroup2048(t *testing.T) {
 	}
 	if got := g.Int64(); got != 2 {
 		t.Errorf("generator = %d, want 2", got)
+	}
+}
+
+// Each web request waits 10 seconds before Apple answers, so a request that
+// shared a deadline with an earlier one would see less than the full request
+// timeout.
+func TestWebRequestsGetTheRequestTimeoutUnlessTheCallerSetADeadline(t *testing.T) {
+	t.Setenv("ASC_TIMEOUT", "")
+	t.Setenv("ASC_TIMEOUT_SECONDS", "")
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	t.Setenv("ASC_WEB_MIN_REQUEST_INTERVAL", "0")
+	const sessionInfoJSON = `{"provider":{"providerId":1},"availableProviders":[{"providerId":1},{"providerId":2}]}`
+
+	tests := []struct {
+		name      string
+		wantSends int
+		send      func(context.Context, *http.Client)
+	}{
+		{"web API request", 1, func(ctx context.Context, hc *http.Client) {
+			_, _ = (&Client{httpClient: hc, baseURL: appStoreBaseURL}).doRequest(ctx, http.MethodGet, "/apps", nil)
+		}},
+		{"single web API request", 1, func(ctx context.Context, hc *http.Client) {
+			_, _ = (&Client{httpClient: hc}).doRequestBaseOnce(ctx, appStoreBaseURL, http.MethodGet, "/apps", nil, nil)
+		}},
+		{"Developer Portal request", 1, func(ctx context.Context, hc *http.Client) {
+			_, _, _ = (&Client{httpClient: hc}).doDeveloperPortalHTTP(ctx, http.MethodPost, "https://developer.apple.com/services-account/QH65B2/account/listTeams.action", nil, nil)
+		}},
+		{"auth service key and its fallback", 2, func(ctx context.Context, hc *http.Client) { _, _ = getAuthServiceKey(ctx, hc) }},
+		{"hashcash", 1, func(ctx context.Context, hc *http.Client) { _, _ = getHashcash(ctx, hc, "service-key") }},
+		{"sign-in init", 1, func(ctx context.Context, hc *http.Client) {
+			_, _ = signinInit(ctx, hc, "user@example.com", "a", "service-key")
+		}},
+		{"sign-in complete", 1, func(ctx context.Context, hc *http.Client) {
+			_ = signinComplete(ctx, hc, "user@example.com", "m1", "m2", nil, "service-key", "hashcash")
+		}},
+		{"provider selection after the session read", 2, func(ctx context.Context, hc *http.Client) {
+			_ = SelectProvider(ctx, &AuthSession{Client: hc}, ProviderSelection{ProviderID: 2})
+		}},
+		{"auth options", 1, func(ctx context.Context, hc *http.Client) { _, _ = getAuthOptions(ctx, &AuthSession{Client: hc}) }},
+		{"two-factor trust", 1, func(ctx context.Context, hc *http.Client) { _ = finalizeTwoFactor(ctx, &AuthSession{Client: hc}) }},
+		{"CloudKit Console probe", 1, func(ctx context.Context, hc *http.Client) { _ = ProbeCloudKitConsoleSession(ctx, hc) }},
+	}
+
+	for _, tt := range tests {
+		for _, callerDeadline := range []bool{false, true} {
+			name := tt.name
+			if callerDeadline {
+				name += " keeps the caller deadline"
+			}
+			t.Run(name, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					ctx := context.Background()
+					var want time.Time
+					if callerDeadline {
+						var cancel context.CancelFunc
+						want = time.Now().Add(time.Hour)
+						ctx, cancel = context.WithDeadline(ctx, want)
+						defer cancel()
+					}
+					var got []time.Duration
+					jar, err := cookiejar.New(nil)
+					if err != nil {
+						t.Fatalf("cookiejar.New() error: %v", err)
+					}
+					hc := &http.Client{Jar: jar, Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+						deadline, ok := req.Context().Deadline()
+						if !ok {
+							got = append(got, 0)
+						} else if callerDeadline {
+							got = append(got, deadline.Sub(want))
+						} else {
+							got = append(got, time.Until(deadline))
+						}
+						time.Sleep(10 * time.Second)
+						status, body := http.StatusInternalServerError, `{}`
+						if req.Method == http.MethodGet && req.URL.String() == olympusSessionURL {
+							status, body = http.StatusOK, sessionInfoJSON
+						}
+						return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+					})}
+					tt.send(ctx, hc)
+
+					wantEach := asc.DefaultTimeout
+					if callerDeadline {
+						wantEach = 0
+					}
+					if len(got) != tt.wantSends {
+						t.Fatalf("sent %d request(s), want %d", len(got), tt.wantSends)
+					}
+					for i, remaining := range got {
+						if remaining != wantEach {
+							t.Fatalf("request %d: deadline offset %v, want %v", i+1, remaining, wantEach)
+						}
+					}
+				})
+			})
+		}
 	}
 }

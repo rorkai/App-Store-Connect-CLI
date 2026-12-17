@@ -260,7 +260,7 @@ func runReviewSubscriptionAttachWithReviewItems(ctx context.Context, d *shared.D
 	if err != nil {
 		return err
 	}
-	requestCtx, cancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	subscriptions, err := withWebSpinnerValueWith(d, "Loading subscriptions", func() ([]submitcli.ReviewSubscriptionRecord, error) {
@@ -364,7 +364,7 @@ func runReviewSubscriptionAttachGroupWithReviewItems(ctx context.Context, d *sha
 	if err != nil {
 		return err
 	}
-	requestCtx, cancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
+	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	subscriptions, err := withWebSpinnerValueWith(d, "Loading subscriptions", func() ([]submitcli.ReviewSubscriptionRecord, error) {
