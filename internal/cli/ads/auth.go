@@ -165,7 +165,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			normalized, err := shared.ValidateOutputFormatAllowed(*output.Output, *output.Pretty, "table", "json")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			active := statusActiveContext()
 			credentials, err := appleads.ListCredentials()
@@ -435,7 +435,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			normalized, err := shared.ValidateOutputFormatAllowed(*output.Output, *output.Pretty, "table", "json")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			credentials, source, err := resolveCredentialsWithSource(common)
 			if err != nil {
@@ -770,7 +770,7 @@ Examples:
 			}
 			normalized, err := shared.ValidateOutputFormatAllowed(*output.Output, *output.Pretty, "text", "json")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			credentials, err := resolveCredentials(common)
 			if err != nil {
@@ -814,7 +814,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			normalized, err := shared.ValidateOutputFormatAllowed(*output.Output, *output.Pretty, "text", "json")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			credentials, err := appleads.ListCredentials()
 			checks := []doctorCheck{}

@@ -169,7 +169,7 @@ func readNonEmptyIdentityPasswordFile(d *shared.Deps, path string) ([]byte, erro
 	password, err := readProtectedSecretFile(path, "identity password")
 	if err != nil {
 		if err.Error() == "identity password file is empty" {
-			return nil, d.UsageError(err.Error())
+			return nil, d.UsageErr(err)
 		}
 		return nil, err
 	}
@@ -233,7 +233,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 		UsageFunc:  d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			bundle := strings.TrimSpace(*bundleID)
@@ -256,7 +256,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 				var readErr error
 				targetBundles, readErr = readSigningSyncTargetsFile(targetsPath)
 				if readErr != nil {
-					return d.UsageError(readErr.Error())
+					return d.UsageErr(readErr)
 				}
 			} else if bundle == "" {
 				return d.UsageError("--bundle-id is required")
@@ -310,7 +310,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			}
 			requestedFingerprint, fingerprintErr := normalizeCertificateFingerprint(*identitySHA256)
 			if fingerprintErr != nil {
-				return d.UsageError(fingerprintErr.Error())
+				return d.UsageErr(fingerprintErr)
 			}
 			pass, err := resolveSyncPassword(d, *passwordFile)
 			if err != nil {
@@ -728,7 +728,7 @@ Conversion happens in memory; no unencrypted private key is written. Stored iden
 				var err error
 				installerEncoding, err = shared.ParsePKCS12Encoding(*p12Encoding)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				if provided["bundle-id"] || provided["targets-file"] {
 					return d.UsageError("--p12-encoding requires a full pull without --bundle-id or --targets-file")
@@ -770,7 +770,7 @@ Conversion happens in memory; no unencrypted private key is written. Stored iden
 				var normalizeErr error
 				profile, normalizeErr = normalizeSigningPullProfileType(profile)
 				if normalizeErr != nil {
-					return d.UsageError(normalizeErr.Error())
+					return d.UsageErr(normalizeErr)
 				}
 			}
 			var selectedBundleIDs []string
@@ -781,7 +781,7 @@ Conversion happens in memory; no unencrypted private key is written. Stored iden
 				var readErr error
 				selectedBundleIDs, readErr = readSigningSyncTargetsFile(*targetsFile)
 				if readErr != nil {
-					return d.UsageError(readErr.Error())
+					return d.UsageErr(readErr)
 				}
 			}
 			pass, err := resolveSyncPassword(d, *passwordFile)

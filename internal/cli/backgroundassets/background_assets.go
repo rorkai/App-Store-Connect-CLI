@@ -88,7 +88,7 @@ Examples:
 					return d.UsageErrorf("background-assets list: %v", err)
 				}
 				if err := shared.ValidateSort(*sortBy, backgroundAssetSortValues...); err != nil {
-					return d.UsageErrorf("background-assets list: %v", err)
+					return d.UsageErr(fmt.Errorf("background-assets list: %w", err))
 				}
 
 				archivedFilter = nil

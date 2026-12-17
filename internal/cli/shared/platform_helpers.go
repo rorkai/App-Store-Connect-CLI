@@ -28,7 +28,7 @@ func NormalizePlatform(value string) (asc.Platform, error) {
 	}
 	platform, ok := platformValues[normalized]
 	if !ok {
-		return "", fmt.Errorf("--platform must be one of: %s", strings.Join(platformList(), ", "))
+		return "", &InvalidFlagValueError{Flag: "--platform", Allowed: platformList()}
 	}
 	return platform, nil
 }
@@ -46,7 +46,7 @@ func NormalizeBundleIDPlatform(value string) (asc.BundleIDPlatform, error) {
 	}
 	platform, ok := bundleIDPlatformValues[normalized]
 	if !ok {
-		return "", fmt.Errorf("--platform must be one of: %s", strings.Join(BundleIDPlatformList(), ", "))
+		return "", &InvalidFlagValueError{Flag: "--platform", Allowed: BundleIDPlatformList()}
 	}
 	return platform, nil
 }

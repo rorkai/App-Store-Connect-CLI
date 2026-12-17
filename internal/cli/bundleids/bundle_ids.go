@@ -93,32 +93,32 @@ Examples:
 			}
 			sortValue, err := normalizeBundleIDSort(*sort)
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 
 			platformValues, err := normalizeBundleIDListPlatforms(shared.SplitCSV(*platform))
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 			fieldValues, err := shared.NormalizeSelection(*fields, bundleIDFieldsList(), "--fields")
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 			profileFieldValues, err := shared.NormalizeSelection(*profileFields, bundleIDProfileFieldsList(), "--profile-fields")
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 			capabilityFieldValues, err := shared.NormalizeSelection(*capabilityFields, bundleIDCapabilityFieldsList(), "--capability-fields")
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 			appFieldValues, err := shared.NormalizeSelection(*appFields, shared.AppFieldsList(), "--app-fields")
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 			includeValues, err := shared.NormalizeSelection(*include, bundleIDIncludeList(), "--include")
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 			if len(profileFieldValues) > 0 && !shared.HasInclude(includeValues, "profiles") {
 				return bundleIDsListIncludeRequirementUsageError(d, "--profile-fields", "--profile-fields requires --include profiles")
@@ -277,7 +277,7 @@ Examples:
 			}
 			platformValue, err := shared.NormalizeBundleIDPlatform(*platform)
 			if err != nil {
-				return fmt.Errorf("bundle-ids create: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids create: %w", d.UsageErr(err))
 			}
 			seedIDValue := strings.TrimSpace(*seedID)
 			seedIDSet := shared.FlagProvided(fs, "seed-id")

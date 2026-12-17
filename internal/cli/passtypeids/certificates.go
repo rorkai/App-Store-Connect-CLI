@@ -80,12 +80,12 @@ Examples:
 				return shared.MissingRequiredUsageError("--pass-type-id")
 			}
 			if err := shared.ValidateSort(*sort, passTypeIDCertificatesSortList()...); err != nil {
-				return d.UsageErrorf("pass-type-ids certificates list: %v", err)
+				return d.UsageErr(fmt.Errorf("pass-type-ids certificates list: %w", err))
 			}
 
 			fieldsValue, err := normalizeCertificateFields(*fields, "--fields")
 			if err != nil {
-				return d.UsageErrorf("pass-type-ids certificates list: %v", err)
+				return d.UsageErr(fmt.Errorf("pass-type-ids certificates list: %w", err))
 			}
 
 			client, err := d.Client()

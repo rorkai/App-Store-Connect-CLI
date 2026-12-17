@@ -75,7 +75,7 @@ Examples:
 				return d.UsageError("xcode test junit: --report-file is required")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			readCtx, cancel := d.Timeout(ctx)
 			defer cancel()

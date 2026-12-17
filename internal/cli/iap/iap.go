@@ -173,31 +173,31 @@ Examples:
 
 			productIDValues, err := normalizeIAPListCSV(*productID, "--product-id")
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			nameValues, err := normalizeIAPListCSV(*name, "--name")
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			stateValues, err := normalizeIAPListEnum(*state, "--state", iapListStates)
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			typeValues, err := normalizeIAPListEnum(*iapType, "--type", asc.ValidIAPTypes)
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			sortValues, err := normalizeIAPListSort(*sort)
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			fieldValues, err := shared.NormalizeSelection(*fields, iapVersionIAPFields, "--fields")
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			includeValues, err := shared.NormalizeSelection(*include, iapListIncludes, "--include")
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			included, err := includedFields.ResolveWith(d, "iap list", *next, includeValues)
 			if err != nil {
@@ -208,7 +208,7 @@ Examples:
 			}
 			versionFieldValues, err := shared.NormalizeSelection(*versionFields, iapVersionFields, "--version-fields")
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 
 			client, err := d.Client()
@@ -336,11 +336,11 @@ Examples:
 				}
 				fieldValues, err := shared.NormalizeSelection(*fields, iapVersionIAPFields, "--fields")
 				if err != nil {
-					return d.UsageError("iap view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("iap view: %w", err))
 				}
 				includeValues, err := shared.NormalizeSelection(*include, iapViewIncludes, "--include")
 				if err != nil {
-					return d.UsageError("iap view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("iap view: %w", err))
 				}
 				included, err := includedFields.ResolveWith(d, "iap view", "", includeValues)
 				if err != nil {
@@ -351,7 +351,7 @@ Examples:
 				}
 				versionFieldValues, err := shared.NormalizeSelection(*versionFields, iapVersionFields, "--version-fields")
 				if err != nil {
-					return d.UsageError("iap view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("iap view: %w", err))
 				}
 				opts = []asc.IAPGetOption{
 					asc.WithIAPGetFields(fieldValues),

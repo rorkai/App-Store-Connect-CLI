@@ -121,15 +121,15 @@ Examples:
 				var err error
 				sortValue, err = normalizeCertificateSort(*sort)
 				if err != nil {
-					return d.UsageErrorf("certificates list: %v", err)
+					return d.UsageErr(fmt.Errorf("certificates list: %w", err))
 				}
 				fieldsValue, err = normalizeCertificateFields(*fields, "--fields")
 				if err != nil {
-					return d.UsageErrorf("certificates list: %v", err)
+					return d.UsageErr(fmt.Errorf("certificates list: %w", err))
 				}
 				passTypeIDFieldsValue, err = normalizeCertificatePassTypeIDFields(*passTypeIDFields, "--pass-type-id-fields")
 				if err != nil {
-					return d.UsageErrorf("certificates list: %v", err)
+					return d.UsageErr(fmt.Errorf("certificates list: %w", err))
 				}
 				includeValues, err = normalizeCertificatesInclude(*include)
 				if err != nil {

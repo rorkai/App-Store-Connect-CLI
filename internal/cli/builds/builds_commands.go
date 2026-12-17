@@ -642,7 +642,7 @@ var buildsIncludedResources = map[string]string{
 func resolveBuildsListInclude(d *shared.Deps, value string) ([]string, error) {
 	hint := "Pass a comma-separated list of valid --include values: " + strings.Join(buildsListIncludeValues, ", ") + "."
 	if err := shared.ValidateInclude(value, buildsListIncludeValues...); err != nil {
-		return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(err.Error()), hint), shared.DiagnosticInvalidInput, "--include")
+		return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageErr(err), hint), shared.DiagnosticInvalidInput, "--include")
 	}
 	items := shared.SplitUniqueCSV(value)
 	if strings.TrimSpace(value) != "" && len(items) == 0 {
@@ -731,14 +731,14 @@ Examples:
 			}
 
 			if err := shared.ValidateSort(*sort, buildsListSortValues...); err != nil {
-				return d.UsageErrorf("builds: %v", err)
+				return d.UsageErr(fmt.Errorf("builds: %w", err))
 			}
 
 			platformValue := ""
 			if strings.TrimSpace(*platform) != "" {
 				normalizedPlatform, err := shared.NormalizePlatform(*platform)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				platformValue = string(normalizedPlatform)
 			}
@@ -765,7 +765,7 @@ Examples:
 			}
 			fieldValues, err := shared.NormalizeSelection(*fields, shared.IncludedResourceFields("builds"), "--fields")
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageErrorf("builds list: %v", err), shared.DiagnosticInvalidInput, "--fields")
+				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("builds list: %w", err)), shared.DiagnosticInvalidInput, "--fields")
 			}
 			fieldsProvided := shared.FlagProvided(fs, "fields")
 			if fieldsProvided && len(fieldValues) == 0 {

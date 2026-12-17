@@ -245,11 +245,11 @@ Examples:
 
 			referenceNameValue, err := resolveIAPSetupAlias(*referenceName, *refNameAlias, "--reference-name", "--ref-name")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			displayNameValue, err := resolveIAPSetupAlias(*displayName, *nameAlias, "--display-name", "--name")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			baseTerritoryValue := strings.TrimSpace(*baseTerritory)
 			if shared.FlagProvided(fs, "base-territory") && baseTerritoryValue == "" {
@@ -258,13 +258,13 @@ Examples:
 			if baseTerritoryValue != "" {
 				baseTerritoryValue, err = ascterritory.Normalize(baseTerritoryValue)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 
 			territoryValues, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if shared.FlagProvided(fs, "territories") && len(territoryValues) == 0 {
 				return d.UsageError("--territories cannot be empty")
@@ -310,7 +310,7 @@ Examples:
 
 			normalizedType, err := normalizeIAPType(*iapType)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			opts.Type = normalizedType
 
@@ -345,7 +345,7 @@ Examples:
 				return d.UsageError("--price cannot be empty")
 			}
 			if err := shared.ValidateFinitePriceFlag("--price", opts.Price); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if shared.FlagProvided(fs, "tier") && opts.Tier <= 0 {
 				return d.UsageError("--tier must be a positive integer")
@@ -377,7 +377,7 @@ Examples:
 			if strings.TrimSpace(*startDate) != "" {
 				normalizedStartDate, err := normalizeIAPDate(*startDate, "--start-date")
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				opts.StartDate = normalizedStartDate
 			}

@@ -141,20 +141,20 @@ func executeScreenshotCoverageCommand(ctx context.Context, d *shared.Deps, opts 
 	}
 	versionValue, versionID, err := normalizeScreenshotVersionSelector(strings.TrimSpace(opts.Version), "")
 	if err != nil {
-		return nil, d.UsageError(err.Error())
+		return nil, d.UsageErr(err)
 	}
 	platform := ""
 	if strings.TrimSpace(opts.Platform) != "" || versionValue != "" {
 		platform, err = resolveAppScopedScreenshotPlatform(versionValue, opts.Platform)
 		if err != nil {
-			return nil, d.UsageError(err.Error())
+			return nil, d.UsageErr(err)
 		}
 	}
 	var selectedLocales []string
 	for _, value := range shared.SplitUniqueCSV(opts.Locales) {
 		locale, err := shared.CanonicalizeAppStoreLocalizationLocale(value)
 		if err != nil {
-			return nil, d.UsageError(err.Error())
+			return nil, d.UsageErr(err)
 		}
 		selectedLocales = append(selectedLocales, locale)
 	}

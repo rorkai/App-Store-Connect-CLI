@@ -403,7 +403,7 @@ func printDistributionRows(d *shared.Deps, value any, format string, pretty bool
 func validateDistributionOutputFormat(d *shared.Deps, format string, pretty bool) error {
 	_, err := shared.ValidateOutputFormatAllowed(format, pretty, "json", "table", "markdown")
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	return nil
 }

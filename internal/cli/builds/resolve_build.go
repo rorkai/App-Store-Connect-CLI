@@ -76,7 +76,7 @@ func ResolveBuild(ctx context.Context, d *shared.Deps, client *asc.Client, opts 
 		if platform != "" {
 			normalized, err := shared.NormalizeAppStoreVersionPlatform(platform)
 			if err != nil {
-				return nil, d.UsageError(err.Error())
+				return nil, d.UsageErr(err)
 			}
 			platform = normalized
 		}
@@ -169,7 +169,7 @@ func validateResolveBuildOptions(d *shared.Deps, opts ResolveBuildOptions) error
 	}
 	if platform != "" {
 		if _, err := shared.NormalizeAppStoreVersionPlatform(platform); err != nil {
-			return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--platform")
+			return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--platform")
 		}
 	}
 	return nil
@@ -199,7 +199,7 @@ func resolveBuildByNumberSelection(
 	}
 	platform, err := shared.NormalizeAppStoreVersionPlatform(platform)
 	if err != nil {
-		return nil, d.UsageError(err.Error())
+		return nil, d.UsageErr(err)
 	}
 
 	resolvedAppID, err := shared.ResolveAppIDWithLookup(ctx, client, appID)

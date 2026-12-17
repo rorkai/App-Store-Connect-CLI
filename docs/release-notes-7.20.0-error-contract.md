@@ -18,6 +18,7 @@ The exit code and the text error are unchanged unless the table says so.
 | `asc metadata pull`, `asc metadata push` and `asc metadata plan` with an unsupported `--include` or `--platform` | `usage_error` | `invalid_input` |
 | `asc apps info view` with an invalid `--include`, `--fields`, `--age-rating-fields`, `--platform` or `--state`; `asc apps info edit` with an invalid `--platform` or `--state` | `usage_error` | `invalid_input` |
 | An invalid or empty `--include` on `asc localizations list` and `view`, and on the `list` and `view` commands under `asc app-events localizations`, `asc product-pages custom-pages localizations` and `asc product-pages experiments treatments localizations` | `usage_error` | `invalid_input` |
+| A value outside a flag's allowed list on any command that validates it against that list, such as `--platform`, `--state`, `--include`, `--fields` or `--sort` (for example `asc status --platform FOO` or `asc versions list --platform FOO`); the JSON hint lists the allowed values | `usage_error` | `invalid_input` |
 | A version or app info that belongs to a different app than the selected one | `command_failed` | `invalid_input` |
 | `asc builds wait` when `--timeout` expires before the build is ready | `command_failed` | `state_not_ready` |
 | `asc screenshots upload` when time runs out while App Store Connect is still processing a screenshot | `command_failed` | `state_not_ready` |

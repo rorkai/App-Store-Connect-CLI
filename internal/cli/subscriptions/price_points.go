@@ -121,7 +121,7 @@ Examples:
 				MaxPrice: strings.TrimSpace(*maxPrice),
 			}
 			if err := priceFilter.Validate(); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if priceFilter.HasFilter() && *stream {
 				return d.UsageError("price filtering is not supported with --stream")
@@ -132,31 +132,31 @@ Examples:
 				var err error
 				territoryFilter, err = ascterritory.Normalize(territoryFilter)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 			upfrontIDs, err := normalizeOptionalCSVFilter(fs, "upfront-price-point-id", *upfrontPricePointIDs, false)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			plans, err := normalizeOptionalSubscriptionPlanTypes(fs, "plan-type", *planTypes)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			selectedFields, err := normalizeOptionalSelection(fs, "fields", *fields, subscriptionPricePointFields)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if priceFilter.HasFilter() && selectedFields != nil && !slices.Contains(selectedFields, "customerPrice") {
 				selectedFields = append(selectedFields, "customerPrice")
 			}
 			selectedTerritoryFields, err := normalizeOptionalSelection(fs, "territory-fields", *territoryFields, []string{"currency"})
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			selectedIncludes, err := normalizeOptionalSelection(fs, "include", *include, []string{"territory"})
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(selectedTerritoryFields) != 0 && !slices.Contains(selectedIncludes, "territory") {
 				selectedIncludes = append(selectedIncludes, "territory")
@@ -427,19 +427,19 @@ Examples:
 
 		territories, err := normalizeOptionalTerritoryFilter(fs, *territory)
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		subscriptions, err := normalizeOptionalCSVFilter(fs, "subscription-id", *subscriptionIDs, false)
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		upfrontIDs, err := normalizeOptionalCSVFilter(fs, "upfront-price-point-id", *upfrontPricePointIDs, false)
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		plans, err := normalizeOptionalSubscriptionPlanTypes(fs, "plan-type", *planTypes)
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		if adjusted {
 			// OpenAPI leaves planType unconstrained, but the live adjusted
@@ -452,15 +452,15 @@ Examples:
 		}
 		selectedFields, err := normalizeOptionalSelection(fs, "fields", *fields, subscriptionPricePointFields)
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		selectedTerritoryFields, err := normalizeOptionalSelection(fs, "territory-fields", *territoryFields, []string{"currency"})
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		selectedIncludes, err := normalizeOptionalSelection(fs, "include", *include, []string{"territory"})
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		if adjusted && strings.TrimSpace(*next) == "" {
 			if len(upfrontIDs) == 0 {

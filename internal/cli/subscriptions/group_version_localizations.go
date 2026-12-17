@@ -96,7 +96,7 @@ Examples:
 			}
 			opts, err := subscriptionGroupVersionLocalizationOptions(*include, *fields, *versionFields, firstPageLimit, *next)
 			if err != nil {
-				return d.UsageError("subscriptions groups versions localizations list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("subscriptions groups versions localizations list: %w", err))
 			}
 			client, err := d.Client()
 			if err != nil {
@@ -193,7 +193,7 @@ func newSubscriptionsGroupsVersionLocalizationsViewCommand(d *shared.Deps) *ffcl
 			return func() (err error) {
 				opts, err = subscriptionGroupVersionLocalizationOptions(*include, *fields, *versionFields, 0, "")
 				if err != nil {
-					return d.UsageError("subscriptions groups versions localizations view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups versions localizations view: %w", err))
 				}
 				return nil
 			}

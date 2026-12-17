@@ -98,7 +98,7 @@ Examples:
 			}
 			normalizedOutput, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if *watch && *output.Pretty && normalizedOutput == "json" {
 				return d.UsageError("--pretty is not supported with --watch JSON output")

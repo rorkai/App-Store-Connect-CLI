@@ -75,7 +75,7 @@ Examples:
 				return d.RequiredFlag("--confirm")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			client, err := d.Client()
 			if err != nil {

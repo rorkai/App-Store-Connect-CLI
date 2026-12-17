@@ -52,7 +52,7 @@ func gameCenterScoreModerationsListCommand(d *shared.Deps) *ffcli.Command {
 		normalize := func(raw, name string, allowed []string) ([]string, error) {
 			values, err := shared.NormalizeSelection(raw, allowed, "--"+name)
 			if err != nil {
-				return nil, d.UsageError(err.Error())
+				return nil, d.UsageErr(err)
 			}
 			if provided[name] && len(values) == 0 {
 				return nil, d.UsageErrorf("--%s must not be empty", name)

@@ -135,11 +135,11 @@ Examples:
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageErrorf("versions list: %v", err), shared.DiagnosticInvalidInput, "--platform")
+				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("versions list: %w", err)), shared.DiagnosticInvalidInput, "--platform")
 			}
 			states, err := shared.NormalizeAppStoreVersionStates(shared.SplitCSVUpper(*state))
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageErrorf("versions list: %v", err), shared.DiagnosticInvalidInput, "--state")
+				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("versions list: %w", err)), shared.DiagnosticInvalidInput, "--state")
 			}
 			if err := shared.ValidateAppStoreVersionStateFilterCombination(states); err != nil {
 				return shared.WithDiagnostic(d.UsageErrorf("versions list: %v", err), shared.DiagnosticInvalidInput, "--state")
@@ -147,7 +147,7 @@ Examples:
 
 			includeValues, err := normalizeAppStoreVersionsInclude(include.String())
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageErrorf("versions list: %v", err), shared.DiagnosticInvalidInput, "--include")
+				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("versions list: %w", err)), shared.DiagnosticInvalidInput, "--include")
 			}
 			if len(includeValues) > 0 && strings.TrimSpace(*next) != "" {
 				return shared.WithDiagnostic(d.UsageError("versions list: --next cannot be combined with --include"), shared.DiagnosticConflictingInput, "--include")
@@ -436,13 +436,13 @@ equivalent to --include appStoreVersionSubmission.`,
 				var err error
 				resolvedPlatform, err = shared.NormalizeAppStoreVersionPlatform(*platform)
 				if err != nil {
-					return shared.WithDiagnostic(d.UsageErrorf("versions view: %v", err), shared.DiagnosticInvalidInput, "--platform")
+					return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("versions view: %w", err)), shared.DiagnosticInvalidInput, "--platform")
 				}
 			}
 
 			includeValues, err := normalizeAppStoreVersionInclude(*include)
 			if err != nil {
-				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageErrorf("versions view: %v", err), "Pass a comma-separated --include list from: "+strings.Join(appStoreVersionIncludeList(), ", ")+"."), shared.DiagnosticInvalidInput, "--include")
+				return d.UsageErr(fmt.Errorf("versions view: %w", err))
 			}
 			if len(includeValues) > 0 && (*includeBuild || *includeSubmission) {
 				return shared.WithDiagnostic(d.UsageError("--include cannot be used with --include-build or --include-submission"), shared.DiagnosticConflictingInput, "--include")
@@ -568,7 +568,7 @@ be combined with skip, which would leave the build unattached.`,
 
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageErrorf("versions create: %v", err), shared.DiagnosticInvalidInput, "--platform")
+				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("versions create: %w", err)), shared.DiagnosticInvalidInput, "--platform")
 			}
 
 			resolvedAppID := d.ResolveAppID(*appID)
@@ -580,13 +580,11 @@ be combined with skip, which would leave the build unattached.`,
 			copyMetadataFromValue := strings.TrimSpace(*copyMetadataFrom)
 			copyFieldsValue, err := normalizeVersionMetadataCopyFields(copyFields.String(), "--copy-fields")
 			if err != nil {
-				fmt.Fprintf(d.IO.ErrOut, "Error: %v\n", err)
-				return shared.InvalidValueUsageError("--copy-fields")
+				return d.UsageErr(err)
 			}
 			excludeFieldsValue, err := normalizeVersionMetadataCopyFields(excludeFields.String(), "--exclude-fields")
 			if err != nil {
-				fmt.Fprintf(d.IO.ErrOut, "Error: %v\n", err)
-				return shared.InvalidValueUsageError("--exclude-fields")
+				return d.UsageErr(err)
 			}
 			if copyMetadataFromValue == "" && (len(copyFieldsValue) > 0 || len(excludeFieldsValue) > 0) {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --copy-metadata-from is required when using --copy-fields or --exclude-fields")
@@ -597,7 +595,7 @@ be combined with skip, which would leave the build unattached.`,
 			if copyMetadataFromValue != "" {
 				selectedCopyFields, err = resolveVersionMetadataCopyFields(copyFieldsValue, excludeFieldsValue)
 				if err != nil {
-					return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticConflictingInput, "--exclude-fields")
+					return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticConflictingInput, "--exclude-fields")
 				}
 			}
 
@@ -1100,7 +1098,7 @@ Examples:
 			if versionValue != "" || visited["platform"] {
 				normalized, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 				if err != nil {
-					return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--platform")
+					return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--platform")
 				}
 				requestedPlatform = normalized
 			}

@@ -57,7 +57,7 @@ Examples:
 			}
 			eventTypes, err := normalizeWebhookEvents(events.String())
 			if err != nil {
-				return fmt.Errorf("webhooks ensure: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("webhooks ensure: %w", d.UsageErr(err))
 			}
 			var secret string
 			secretEnvSet, nameSet := false, false

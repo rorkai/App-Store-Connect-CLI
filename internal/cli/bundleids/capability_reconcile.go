@@ -74,7 +74,7 @@ func capabilityReconcileCommand(d *shared.Deps, name string, apply bool) *ffcli.
 		UsageFunc:  d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			bundleValue := strings.TrimSpace(*bundleID)
 			if bundleValue == "" {

@@ -3,6 +3,7 @@ package backgroundassets
 import (
 	"context"
 	"flag"
+	"fmt"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -98,7 +99,7 @@ Examples:
 					return d.UsageErrorf("background-assets versions list: %v", err)
 				}
 				if err := shared.ValidateSort(*sortBy, backgroundAssetVersionSortValues...); err != nil {
-					return d.UsageErrorf("background-assets versions list: %v", err)
+					return d.UsageErr(fmt.Errorf("background-assets versions list: %w", err))
 				}
 				return nil
 			}

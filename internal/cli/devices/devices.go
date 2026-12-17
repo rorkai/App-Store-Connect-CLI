@@ -93,11 +93,11 @@ Examples:
 
 			return func() error {
 				if err := shared.ValidateSort(*sort, "id", "-id", "name", "-name", "platform", "-platform", "status", "-status", "udid", "-udid"); err != nil {
-					return d.UsageErrorf("devices list: %v", err)
+					return d.UsageErr(fmt.Errorf("devices list: %w", err))
 				}
 				var err error
 				if platformValues, err = normalizeDevicePlatforms(shared.SplitCSV(*platform)); err != nil {
-					return fmt.Errorf("devices list: %w", d.UsageError(err.Error()))
+					return fmt.Errorf("devices list: %w", d.UsageErr(err))
 				}
 				if statusValue, err = normalizeDeviceStatus(*status); err != nil {
 					return d.UsageErrorf("devices list: %v", err)
@@ -285,7 +285,7 @@ Examples:
 				}
 				platformValue, err = normalizeDevicePlatform(platformValue)
 				if err != nil {
-					return fmt.Errorf("devices register: %w", d.UsageError(err.Error()))
+					return fmt.Errorf("devices register: %w", d.UsageErr(err))
 				}
 				if !*confirm && strings.TrimSpace(*outputFile) == "" {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --output-file is required without --confirm")
@@ -346,7 +346,7 @@ Examples:
 
 			platformValue, err := normalizeDevicePlatform(platformValue)
 			if err != nil {
-				return fmt.Errorf("devices register: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("devices register: %w", d.UsageErr(err))
 			}
 
 			client, err := d.Client()

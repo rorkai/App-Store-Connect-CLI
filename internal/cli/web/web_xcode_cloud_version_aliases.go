@@ -378,7 +378,7 @@ Example:
 			}
 			normalizedType, err := webVersionAliasType(*typeValue)
 			if err != nil {
-				return d.UsageError("--type " + err.Error())
+				return d.UsageErr(fmt.Errorf("--type %w", err))
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -477,7 +477,7 @@ Example:
 				var typeErr error
 				normalizedType, typeErr = webVersionAliasType(*typeValue)
 				if typeErr != nil {
-					return d.UsageError("--type " + typeErr.Error())
+					return d.UsageErr(fmt.Errorf("--type %w", typeErr))
 				}
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
@@ -513,7 +513,7 @@ Example:
 			}
 			normalizedEffectiveName, err := webVersionAliasEffectiveValues(request)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			request.Name = normalizedEffectiveName
 			if err := client.PutCIVersionAlias(requestCtx, teamID, pid, id, request); err != nil {

@@ -70,7 +70,7 @@ Examples:
 			}
 			fieldValues, err := shared.NormalizeSelection(*iapFields, iapVersionIAPFields, "--iap-fields")
 			if err != nil {
-				return d.UsageError("iap review-screenshots view: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap review-screenshots view: %w", err))
 			}
 
 			client, err := d.Client()
@@ -263,7 +263,7 @@ Examples:
 				return d.UpdateFlagRequired(fs, checksum, &uploaded, filePath)
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			if fileProvided {

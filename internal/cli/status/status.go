@@ -256,7 +256,7 @@ rows still print and the command then exits 1.`,
 
 			includes, err := parseInclude(*include)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if *pollInterval <= 0 {
 				return d.UsageError("--poll-interval must be greater than 0")
@@ -266,7 +266,7 @@ rows still print and the command then exits 1.`,
 			}
 			if *until != "" {
 				if err := validateUntil(*until, includes); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 			if *timeout < 0 {
@@ -288,7 +288,7 @@ rows still print and the command then exits 1.`,
 					if errors.Is(err, readonly.ErrRefused) {
 						return fmt.Errorf("status: --notify: %w", err)
 					}
-					return d.UsageError("--notify: " + err.Error())
+					return d.UsageErr(fmt.Errorf("--notify: %w", err))
 				}
 			}
 			watching := *watch || *until != ""
@@ -302,7 +302,7 @@ rows still print and the command then exits 1.`,
 			if strings.TrimSpace(*platform) != "" {
 				normalizedPlatform, err = shared.NormalizeAppStoreVersionPlatform(*platform)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 

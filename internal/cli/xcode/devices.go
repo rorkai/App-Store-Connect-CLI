@@ -39,10 +39,10 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			opts := localxcode.DevicesOptions{AvailableOnly: *availableOnly, Timeout: *timeout}
 			if err := localxcode.ValidateDevicesOptions(opts); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			result, err := runListDevices(ctx, opts)
 			if err != nil {

@@ -336,7 +336,7 @@ func uploadLocalizationPreviews(ctx context.Context, d *shared.Deps, opts locali
 	previewType, err := assets.NormalizePreviewType(trimmedDeviceType)
 	if err != nil {
 		if opts.invalidDeviceTypeIsUsage {
-			return nil, d.UsageError(err.Error())
+			return nil, d.UsageErr(err)
 		}
 		return nil, assets.InvalidDeviceTypeError(err)
 	}

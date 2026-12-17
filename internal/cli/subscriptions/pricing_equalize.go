@@ -84,7 +84,7 @@ Examples:
 				return d.RequiredFlag("--base-price")
 			}
 			if err := shared.ValidateFinitePriceFlag("--base-price", price); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			explicitStartDate, effectiveAt, err := normalizeEqualizeStartDate(d, *startDate)
 			if err != nil {
@@ -96,7 +96,7 @@ Examples:
 			}
 			territory, err := ascterritory.Normalize(territoryInput)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
@@ -611,7 +611,7 @@ func normalizeEqualizeStartDate(d *shared.Deps, value string) (string, time.Time
 
 	normalized, err := shared.NormalizeDate(trimmed, "--start-date")
 	if err != nil {
-		return "", time.Time{}, d.UsageError(err.Error())
+		return "", time.Time{}, d.UsageErr(err)
 	}
 	parsed, err := time.Parse(equalizeDateLayout, normalized)
 	if err != nil {

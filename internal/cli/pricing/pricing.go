@@ -212,7 +212,7 @@ Examples:
 
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territory)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			opts := []asc.PricePointsOption{
@@ -638,7 +638,7 @@ Examples:
 			return err
 		}
 		if isPricingAvailabilityTerritoryAvailabilitiesUsageError(err) {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		return err
 	}
@@ -789,7 +789,7 @@ bootstrap, keeps failing.`,
 			if !*allTerritories {
 				normalizedTerritories, err := shared.NormalizeASCTerritoryCSV(*territory)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				if len(normalizedTerritories) == 0 {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --territory must include at least one value")
@@ -819,7 +819,7 @@ bootstrap, keeps failing.`,
 			if releaseDateProvided {
 				selection.ReleaseDate, err = shared.NormalizeDate(*releaseDate, "--release-date")
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 			if preOrderEnabled.IsSet() {
