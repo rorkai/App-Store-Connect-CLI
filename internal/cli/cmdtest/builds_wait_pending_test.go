@@ -585,6 +585,20 @@ func TestBuildsWaitTimeoutWithoutReportPendingKeepsFailureAndAddsState(t *testin
 			if !strings.Contains(stderr, want) {
 				t.Fatalf("stderr missing %q, got %q", want, stderr)
 			}
+
+			_, stderr, _ = runBuildsWaitPending(t, api, append([]string{"--error-format", "json"}, test.args...))
+			var envelope struct {
+				Error struct {
+					Type string `json:"type"`
+					Hint string `json:"hint"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+				t.Fatalf("decode JSON error: %v, stderr: %q", err, stderr)
+			}
+			if envelope.Error.Type != "state_not_ready" || !strings.Contains(envelope.Error.Hint, "--report-pending") {
+				t.Fatalf("JSON error = %+v, want state_not_ready with a --report-pending hint", envelope.Error)
+			}
 		})
 	}
 }
