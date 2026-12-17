@@ -415,6 +415,10 @@ func (c *Client) ListNotarizations(ctx context.Context) (*NotarySubmissionsListR
 // UploadToS3 uploads file data to the S3 bucket using AWS Signature V4 authentication.
 // This is a minimal implementation for the single PutObject operation needed by the Notary API.
 func UploadToS3(ctx context.Context, creds S3Credentials, data io.Reader, payloadHash string, contentLength int64, contentType string) error {
+	return MarkUploadDeadline(uploadToS3(ctx, creds, data, payloadHash, contentLength, contentType))
+}
+
+func uploadToS3(ctx context.Context, creds S3Credentials, data io.Reader, payloadHash string, contentLength int64, contentType string) error {
 	if err := validateNotaryS3Credentials(creds); err != nil {
 		return err
 	}

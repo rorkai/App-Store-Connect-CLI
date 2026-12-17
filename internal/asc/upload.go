@@ -329,7 +329,7 @@ func executeUploadOperation(ctx context.Context, file *os.File, task uploadTask,
 		return struct{}{}, nil
 	}, uploadOpts.RetryOpts)
 	if err != nil {
-		return fmt.Errorf("upload operation %d: %w", task.index, err)
+		return MarkUploadDeadline(fmt.Errorf("upload operation %d: %w", task.index, err))
 	}
 	return nil
 }
