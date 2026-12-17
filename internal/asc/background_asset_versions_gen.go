@@ -67,14 +67,36 @@ func (c *Client) CreateBackgroundAssetVersion(ctx context.Context, backgroundAss
 }
 
 // GetBackgroundAssetVersion sends GET /v1/backgroundAssetVersions/{id} (backgroundAssetVersions_getInstance).
-func (c *Client) GetBackgroundAssetVersion(ctx context.Context, versionID string) (*BackgroundAssetVersionResponse, error) {
+func (c *Client) GetBackgroundAssetVersion(ctx context.Context, versionID string, opts ...BackgroundAssetVersionOption) (*BackgroundAssetVersionResponse, error) {
 	versionID = strings.TrimSpace(versionID)
 	if versionID == "" {
 		return nil, fmt.Errorf("background asset version ID is required")
 	}
+	query := applyOptions(opts)
 	return getJSON[BackgroundAssetVersionResponse](ctx, c, readRequest{
-		Path: fmt.Sprintf("/v1/backgroundAssetVersions/%s", versionID),
+		Path:  fmt.Sprintf("/v1/backgroundAssetVersions/%s", versionID),
+		Query: buildBackgroundAssetVersionQuery(query),
 	})
+}
+
+// BackgroundAssetVersionOption sets the query of GET /v1/backgroundAssetVersions/{id} (backgroundAssetVersions_getInstance).
+type BackgroundAssetVersionOption func(*backgroundAssetVersionQuery)
+
+type backgroundAssetVersionQuery struct {
+	include []string
+}
+
+// WithBackgroundAssetVersionInclude sets include.
+func WithBackgroundAssetVersionInclude(include []string) BackgroundAssetVersionOption {
+	return func(q *backgroundAssetVersionQuery) {
+		q.include = normalizeList(include)
+	}
+}
+
+func buildBackgroundAssetVersionQuery(query *backgroundAssetVersionQuery) string {
+	values := url.Values{}
+	addCSV(values, "include", query.include)
+	return values.Encode()
 }
 
 // BackgroundAssetUploadFilesOption sets the query of GET /v1/backgroundAssetVersions/{id}/backgroundAssetUploadFiles (backgroundAssetVersions_backgroundAssetUploadFiles_getToManyRelated).

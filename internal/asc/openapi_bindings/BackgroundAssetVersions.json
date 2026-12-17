@@ -13,9 +13,10 @@
   "operations": [
     {"operation":"backgroundAssetVersions_backgroundAssetUploadFiles_getToManyRelated","name":"GetBackgroundAssetUploadFiles","params":["versionID"],"options":"BackgroundAssetUploadFilesOption","query":"buildBackgroundAssetUploadFilesQuery","nextContext":"backgroundAssetUploadFiles"},
     {"operation":"backgroundAssetVersions_createInstance","name":"CreateBackgroundAssetVersion","params":["backgroundAssetID"],"check":"require","messages":["background asset ID is required"],"links":["backgroundAsset"]},
-    {"operation":"backgroundAssetVersions_getInstance","name":"GetBackgroundAssetVersion","params":["versionID"],"check":"require","messages":["background asset version ID is required"]}
+    {"operation":"backgroundAssetVersions_getInstance","name":"GetBackgroundAssetVersion","params":["versionID"],"check":"require","checkFirst":true,"messages":["background asset version ID is required"],"options":"BackgroundAssetVersionOption","query":"buildBackgroundAssetVersionQuery","single":true}
   ],
   "queries": [
+    {"operation":"backgroundAssetVersions_getInstance","name":"BackgroundAssetVersion","params":[{"name":"include"}],"deviations":[{"problem":"query parameters [fields[backgroundAssetUploadFiles] fields[backgroundAssetVersionAppStoreReleases] fields[backgroundAssetVersionExternalBetaReleases] fields[backgroundAssetVersionInternalBetaReleases] fields[backgroundAssetVersions] fields[backgroundAssets]] have no option","reason":"The option type has options only for the parameters commands send today; an option for another parameter is added with the command that needs it."}]},
     {"operation":"backgroundAssetVersions_backgroundAssetUploadFiles_getToManyRelated","name":"BackgroundAssetUploadFiles","deviations":[{"problem":"query parameters [fields[backgroundAssetUploadFiles]] have no option","reason":"The option type has options only for the parameters commands send today; an option for another parameter is added with the command that needs it."}]}
   ]
 }

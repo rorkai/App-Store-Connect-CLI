@@ -297,6 +297,12 @@ var generatedQueries = map[string]generatedQuery{
 		build:   buildBackgroundAssetUploadFilesQuery,
 		options: map[string]any{},
 	},
+	"backgroundAssetVersions_getInstance": {
+		build: buildBackgroundAssetVersionQuery,
+		options: map[string]any{
+			"include": WithBackgroundAssetVersionInclude,
+		},
+	},
 	"betaAppClipInvocations_getInstance": {
 		build: buildBetaAppClipInvocationQuery,
 		options: map[string]any{

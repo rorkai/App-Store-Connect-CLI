@@ -124,6 +124,7 @@ Examples:
 }
 
 func newBackgroundAssetsVersionsGetCommand(d *shared.Deps) *ffcli.Command {
+	var include *string
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Deps:       d,
 		Name:       "view",
@@ -131,14 +132,31 @@ func newBackgroundAssetsVersionsGetCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "View a background asset version by ID.",
 		LongHelp: `View a background asset version by ID.
 
+Use --include internalBetaRelease,externalBetaRelease,appStoreRelease to see
+where the version stands in TestFlight and on the App Store: the table adds
+one state column per included release, and JSON keeps Apple's included
+resources.
+
 Examples:
-  asc background-assets versions view --version-id "VERSION_ID"`,
+  asc background-assets versions view --version-id "VERSION_ID"
+  asc background-assets versions view --version-id "VERSION_ID" --include internalBetaRelease,externalBetaRelease,appStoreRelease`,
 		IDFlag:             "version-id",
 		IDUsage:            "Background asset version ID",
 		IDType:             "backgroundAssetVersions",
 		RequiredDiagnostic: true,
+		Flags: func(fs *flag.FlagSet) func() error {
+			include = fs.String("include", "", "Include related resources: "+strings.Join(backgroundAssetVersionIncludeValues, ", "))
+			return func() error {
+				if err := shared.ValidateInclude(*include, backgroundAssetVersionIncludeValues...); err != nil {
+					return d.UsageErrorf("background-assets versions view: %v", err)
+				}
+				return nil
+			}
+		},
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetBackgroundAssetVersion(ctx, id)
+			return client.GetBackgroundAssetVersion(ctx, id,
+				asc.WithBackgroundAssetVersionInclude(shared.SplitUniqueCSV(*include)),
+			)
 		},
 	})
 }
