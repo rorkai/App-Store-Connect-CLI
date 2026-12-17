@@ -442,7 +442,7 @@ equivalent to --include appStoreVersionSubmission.`,
 
 			includeValues, err := normalizeAppStoreVersionInclude(*include)
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageErrorf("versions view: %v", err), shared.DiagnosticInvalidInput, "--include")
+				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageErrorf("versions view: %v", err), "Pass a comma-separated --include list from: "+strings.Join(appStoreVersionIncludeList(), ", ")+"."), shared.DiagnosticInvalidInput, "--include")
 			}
 			if len(includeValues) > 0 && (*includeBuild || *includeSubmission) {
 				return shared.WithDiagnostic(d.UsageError("--include cannot be used with --include-build or --include-submission"), shared.DiagnosticConflictingInput, "--include")
