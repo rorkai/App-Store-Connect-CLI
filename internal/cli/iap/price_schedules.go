@@ -282,7 +282,7 @@ same command with --confirm to apply it.`,
 			}
 			baseTerritoryValue, err := ascterritory.Normalize(baseTerritoryValue)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			tierValue := *tier

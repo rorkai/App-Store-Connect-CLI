@@ -37,15 +37,29 @@ func (e selectorNotFoundError) Diagnostic() Diagnostic {
 	return Diagnostic{Code: DiagnosticResourceNotFound}
 }
 
+// appSelectorNotFoundError records the app a selector was resolved in, so the
+// caller can say where that app came from.
+type appSelectorNotFoundError struct {
+	error
+	appID string
+}
+
+func (e appSelectorNotFoundError) Unwrap() error { return e.error }
+
+// SelectorNotFoundAppID returns the app in which a selector matched nothing.
+func SelectorNotFoundAppID(err error) (string, bool) {
+	miss, ok := errors.AsType[appSelectorNotFoundError](err)
+	return miss.appID, ok
+}
+
 // withSelectorNotFoundHint names the command that lists the app's resources
-// when a selector matches none of them. A numeric ID whose owner app is
-// known keeps its app-scope mismatch handling.
-func withSelectorNotFoundHint(err error, resourceName, listCommand JSONHint) error {
-	if mismatch, ok := errors.AsType[*AppScopeMismatchError](err); (ok && mismatch.OwnerAppID != "") || !errors.Is(err, errSelectorNotFound) {
+// when a selector matches none of them.
+func withSelectorNotFoundHint(err error, appID string, resourceName, listCommand JSONHint) error {
+	if !errors.Is(err, errSelectorNotFound) {
 		return err
 	}
 	hint := "No " + resourceName + " in the app has this ID, product ID, or exact name. List them with " + listCommand + " and use a data[].id."
-	return WithRecoveryHints(err, string(hint), hint)
+	return WithRecoveryHints(appSelectorNotFoundError{error: err, appID: appID}, string(hint), hint)
 }
 
 type selectorAmbiguousError struct {
@@ -206,7 +220,7 @@ func ResolveIAPID(ctx context.Context, client iapSelectorClient, appID, selector
 
 	candidate, err := resolveIAPCandidate(ctx, client, resolvedAppID, selector)
 	if err != nil {
-		return "", withSelectorNotFoundHint(err, "in-app purchase", "asc iap list --app APP_ID --paginate --output json")
+		return "", withSelectorNotFoundHint(err, resolvedAppID, "in-app purchase", "asc iap list --app APP_ID --paginate --output json")
 	}
 	return candidate.ID, nil
 }
@@ -239,7 +253,7 @@ func ResolveSubscriptionID(ctx context.Context, client subscriptionSelectorClien
 
 	candidate, err := resolveSubscriptionCandidate(ctx, client, resolvedAppID, selector)
 	if err != nil {
-		return "", withSelectorNotFoundHint(err, "subscription", "asc subscriptions list --app APP_ID --paginate --output json")
+		return "", withSelectorNotFoundHint(err, resolvedAppID, "subscription", "asc subscriptions list --app APP_ID --paginate --output json")
 	}
 	return candidate.ID, nil
 }
@@ -276,7 +290,7 @@ func resolveIAPCandidate(ctx context.Context, client iapSelectorClient, appID, s
 		}
 		candidate, err = resolveExactNameCandidate(selector, "in-app purchase", candidates)
 		if errors.Is(err, errSelectorNotFound) {
-			return ExactSelectorCandidate{}, &AppScopeMismatchError{Err: fmt.Errorf("in-app purchase resource ID %q is not a member of selected app %q: %w", selector, appID, err), SelectedAppID: appID}
+			return ExactSelectorCandidate{}, fmt.Errorf("in-app purchase resource ID %q is not a member of selected app %q: %w", selector, appID, err)
 		}
 		return candidate, err
 	}
@@ -328,7 +342,7 @@ func resolveSubscriptionCandidate(ctx context.Context, client subscriptionSelect
 		}
 		candidate, err = resolveExactNameCandidate(selector, "subscription", candidates)
 		if errors.Is(err, errSelectorNotFound) {
-			return ExactSelectorCandidate{}, &AppScopeMismatchError{Err: fmt.Errorf("subscription resource ID %q is not a member of selected app %q: %w", selector, appID, err), SelectedAppID: appID}
+			return ExactSelectorCandidate{}, fmt.Errorf("subscription resource ID %q is not a member of selected app %q: %w", selector, appID, err)
 		}
 		return candidate, err
 	}

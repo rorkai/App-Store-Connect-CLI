@@ -429,7 +429,7 @@ func resolveAnalyticsQueryFlags(d *shared.Deps, appID, startDate, endDate string
 			return "", "", "", d.RequiredFlag(date.flag)
 		}
 		if err := validateDateFlag(date.flag, date.value); err != nil {
-			return "", "", "", d.UsageError(err.Error())
+			return "", "", "", d.UsageErr(err)
 		}
 	}
 	startTime, _ := time.Parse("2006-01-02", strings.TrimSpace(startDate))
@@ -443,7 +443,7 @@ func resolveAnalyticsQueryFlags(d *shared.Deps, appID, startDate, endDate string
 func resolveAnalyticsFrequency(d *shared.Deps, value string) (string, error) {
 	frequency, err := webcore.NormalizeAnalyticsFrequency(value)
 	if err != nil {
-		return "", d.UsageError("--" + err.Error())
+		return "", d.UsageErr(fmt.Errorf("--%w", err))
 	}
 	return frequency, nil
 }

@@ -184,7 +184,7 @@ Examples:
 				value, err := shared.NormalizeAppStoreVersionPlatform(platform.value)
 				if err != nil {
 					return shared.WithDiagnostic(
-						shared.WithJSONRecoveryHint(d.UsageError(err.Error()), platformValuesHint),
+						d.UsageErr(err),
 						shared.DiagnosticInvalidInput,
 						"--platform",
 					)
@@ -226,7 +226,7 @@ Examples:
 			appInfoFieldsHint := shared.JSONHint("Pass a comma-separated --app-info-fields list from: " + strings.Join(shared.AppInfoSparseFields, ", ") + ".")
 			appInfoFieldValues, err := shared.NormalizeSelection(*appInfoFields, shared.AppInfoSparseFields, "--app-info-fields")
 			if err != nil {
-				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(err.Error()), appInfoFieldsHint), shared.DiagnosticInvalidInput, "--app-info-fields")
+				return d.UsageErr(err)
 			}
 			if appInfoFieldsProvided && len(appInfoFieldValues) == 0 {
 				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError("--app-info-fields must not be empty"), appInfoFieldsHint), shared.DiagnosticInvalidInput, "--app-info-fields")
@@ -973,12 +973,12 @@ Examples:
 				valuesByLocale, err := shared.ReadLocalizationStrings(*path, locales)
 				if err != nil {
 					if shared.IsLocalizationInputError(err) {
-						return d.UsageError(err.Error())
+						return d.UsageErr(err)
 					}
 					return fmt.Errorf("localizations upload: %w", err)
 				}
 				if err := shared.ValidateVersionLocalizationValueSet(valuesByLocale); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 
 				client, err := d.Client()
@@ -1002,7 +1002,7 @@ Examples:
 				results, warnings, err := d.UploadPrevalidatedVersionLocalizationsWithWarnings(ctx, client, resolvedVersionID, valuesByLocale, *dryRun, submitOpts)
 				if err != nil && len(results) == 0 {
 					if shared.IsLocalizationInputError(err) {
-						return d.UsageError(err.Error())
+						return d.UsageErr(err)
 					}
 					return fmt.Errorf("localizations upload: %w", err)
 				}
@@ -1041,12 +1041,12 @@ Examples:
 				valuesByLocale, err := shared.ReadLocalizationStrings(*path, locales)
 				if err != nil {
 					if shared.IsLocalizationInputError(err) {
-						return d.UsageError(err.Error())
+						return d.UsageErr(err)
 					}
 					return fmt.Errorf("localizations upload: %w", err)
 				}
 				if err := shared.ValidateAppInfoLocalizationValueSet(valuesByLocale); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 
 				client, err := d.Client()
@@ -1071,7 +1071,7 @@ Examples:
 				results, err := shared.UploadAppInfoLocalizations(ctx, client, appInfo, valuesByLocale, *dryRun)
 				if err != nil && len(results) == 0 {
 					if shared.IsLocalizationInputError(err) {
-						return d.UsageError(err.Error())
+						return d.UsageErr(err)
 					}
 					return fmt.Errorf("localizations upload: %w", err)
 				}
@@ -1171,7 +1171,7 @@ func normalizeLocalizationVersionSelector(d *shared.Deps, version, appID, platfo
 	}
 	normalized, err := shared.NormalizeAppStoreVersionPlatform(platform)
 	if err != nil {
-		return "", shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(err.Error()), platformValuesHint), shared.DiagnosticInvalidInput, "--platform")
+		return "", shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--platform")
 	}
 	return normalized, nil
 }

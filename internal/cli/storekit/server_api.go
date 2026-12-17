@@ -429,7 +429,7 @@ func validateServerRead(d *shared.Deps, flags serverReadFlags, required ...requi
 func requireEnvironment(d *shared.Deps, common commonFlags, want storekitapi.Environment, message string) error {
 	environment, err := resolveEnvironment(common.Environment)
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	if environment != want {
 		return d.UsageError(message)

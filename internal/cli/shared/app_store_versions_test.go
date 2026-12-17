@@ -56,7 +56,7 @@ func TestPlatformFlagsAcceptAppleOSNames(t *testing.T) {
 		if err != nil || got != test.want {
 			t.Fatalf("NormalizeAppStoreVersionPlatform(%q) = %q, %v; want %q", test.value, got, err, test.want)
 		}
-		platform, err := NormalizePlatform(test.value)
+		platform, err := NormalizePlatform("--platform", test.value)
 		if err != nil || string(platform) != test.want {
 			t.Fatalf("NormalizePlatform(%q) = %q, %v; want %q", test.value, platform, err, test.want)
 		}

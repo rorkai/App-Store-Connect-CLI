@@ -81,7 +81,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err
@@ -164,7 +164,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err
@@ -361,7 +361,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err
@@ -375,7 +375,7 @@ Examples:
 				return d.RequiredFlag("--key-id")
 			}
 			if _, err := cloudkitcore.PathSegment("key-id", id); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			plan, err := planOnly(ctx, *dryRun, *confirm, true, "keys revoke")
 			if err != nil {

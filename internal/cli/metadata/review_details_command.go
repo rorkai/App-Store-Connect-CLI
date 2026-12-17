@@ -80,7 +80,7 @@ Examples:
 				return d.RequiredFlag("--file")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			path, err := filepath.Abs(strings.TrimSpace(*file))
 			if err != nil {
@@ -136,7 +136,7 @@ Examples:
 				}
 			}
 			if err := scope.validate(desired, true); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			plan, adds, updates := buildMetadataSettingPlan(scope, local, remote)
 			changes := append(adds, updates...)

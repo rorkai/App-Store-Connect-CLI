@@ -97,7 +97,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			scope, err := scopeFlags.scope(d)
 			if err != nil {
@@ -133,7 +133,7 @@ func zoneScope(d *shared.Deps, scopeFlags scopeFlags, name string) (cloudkitcore
 		return scope, d.RequiredFlag("--name")
 	}
 	if _, err := cloudkitcore.PathSegment("name", name); err != nil {
-		return scope, d.UsageError(err.Error())
+		return scope, d.UsageErr(err)
 	}
 	scope.Zone = strings.TrimSpace(name)
 	if scope.Zone == cloudkitcore.DefaultZone {
@@ -170,7 +170,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			scope, err := zoneScope(d, scopeFlags, *name)
 			if err != nil {

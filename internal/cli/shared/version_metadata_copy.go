@@ -36,7 +36,7 @@ func NormalizeVersionMetadataCopyFields(value, flagName string) ([]string, error
 	}
 	for _, field := range fields {
 		if _, ok := allowed[field]; !ok {
-			return nil, fmt.Errorf("%s must be one of: %s", flagName, strings.Join(VersionLocalizationKeys(), ", "))
+			return nil, &InvalidFlagValueError{Flag: flagName, Allowed: VersionLocalizationKeys(), List: true}
 		}
 	}
 

@@ -352,6 +352,55 @@ func usageErrorTo(stderr io.Writer, message string) error {
 	return err
 }
 
+// InvalidFlagValueError reports a flag value outside the values the flag
+// accepts. The normalizers that know a flag's allowed values return it so the
+// usage error built from it can name the flag and those values for JSON
+// callers without parsing the message.
+type InvalidFlagValueError struct {
+	Flag    string
+	Allowed []string
+	// List marks a comma-separated flag, so the hint asks for a list.
+	List bool
+	// Message replaces the default "<flag> must be one of: ..." text.
+	Message string
+	// Hint is source-defined guidance appended to the JSON hint.
+	Hint JSONHint
+}
+
+func (e *InvalidFlagValueError) Error() string {
+	if e.Message != "" {
+		return e.Message
+	}
+	return fmt.Sprintf("%s must be one of: %s", e.Flag, strings.Join(e.Allowed, ", "))
+}
+
+func (e *InvalidFlagValueError) recoveryHint() JSONHint {
+	hint := JSONHint(fmt.Sprintf("%s must be one of: %s.", e.Flag, strings.Join(e.Allowed, ", ")))
+	if e.List {
+		hint = JSONHint(fmt.Sprintf("Pass a comma-separated %s list from: %s.", e.Flag, strings.Join(e.Allowed, ", ")))
+	}
+	if e.Hint != "" {
+		hint += " " + e.Hint
+	}
+	return hint
+}
+
+// UsageErr is UsageError for an error value. It prints err's text the same
+// way, and when err carries an *InvalidFlagValueError it reports invalid_input
+// on that flag with a JSON hint built from the flag's allowed values.
+func UsageErr(err error) error {
+	return usageErrTo(diagnosticoutput.Writer(os.Stderr), err.Error(), err)
+}
+
+func usageErrTo(stderr io.Writer, message string, err error) error {
+	usage := usageErrorTo(stderr, message)
+	invalid, ok := errors.AsType[*InvalidFlagValueError](err)
+	if !ok {
+		return usage
+	}
+	return WithDiagnostic(WithJSONRecoveryHint(usage, invalid.recoveryHint()), DiagnosticInvalidInput, invalid.Flag)
+}
+
 var requiredFlagMessage = &lazyregexp.Regexp{Expr: `^(?:[a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*)*: )?(--[a-z0-9][a-z0-9-]*) is required(?: \([^()]*\))?$`}
 
 // UsageErrorf formats and returns a usage-class validation error.

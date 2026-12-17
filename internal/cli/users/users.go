@@ -100,19 +100,19 @@ Examples:
 					return d.UsageErrorf("users list: %v", err)
 				}
 				if sortValues, err = normalizeUsersSort(*sort, "--sort"); err != nil {
-					return d.UsageErrorf("users list: %v", err)
+					return d.UsageErr(fmt.Errorf("users list: %w", err))
 				}
 				if provided["sort"] && len(sortValues) == 0 {
 					return d.UsageErrorf("users list: --sort must not be empty")
 				}
 				if fieldsValue, err = normalizeUsersFields(*fields, "--fields"); err != nil {
-					return d.UsageErrorf("users list: %v", err)
+					return d.UsageErr(fmt.Errorf("users list: %w", err))
 				}
 				if provided["fields"] && len(fieldsValue) == 0 {
 					return d.UsageErrorf("users list: --fields must not be empty")
 				}
 				if appFieldsValue, err = normalizeUsersAppFields(*appFields, "--app-fields"); err != nil {
-					return d.UsageErrorf("users list: %v", err)
+					return d.UsageErr(fmt.Errorf("users list: %w", err))
 				}
 				if provided["app-fields"] && len(appFieldsValue) == 0 {
 					return d.UsageErrorf("users list: --app-fields must not be empty")

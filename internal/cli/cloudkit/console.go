@@ -99,7 +99,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			session, source, err := signIn.SignInCloudKitConsole(ctx, d)
 			if err != nil {
@@ -153,7 +153,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			c, source, err := openConsole(ctx, d, *appleID)
 			if authErr, ok := errors.AsType[*consoleAuthError](err); ok {
@@ -319,7 +319,7 @@ func (f consoleTargetFlags) check(d *shared.Deps) error {
 		return d.RequiredFlag("--container")
 	}
 	if _, err := cloudkitcore.PathSegment("container", *f.container); err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	return checkTeamIDFlag(d, *f.teamID)
 }
@@ -349,7 +349,7 @@ func (f consoleTargetFlags) resolve(ctx context.Context, d *shared.Deps, c *cons
 	containerID := strings.TrimSpace(*f.container)
 	path, err := cloudkitcore.ContainerPath(teamID, containerID)
 	if err != nil {
-		return consoleTarget{}, d.UsageError(err.Error())
+		return consoleTarget{}, d.UsageErr(err)
 	}
 	return consoleTarget{teamID: teamID, containerID: containerID, path: path}, nil
 }
@@ -364,7 +364,7 @@ func parseEnvironmentFlag(d *shared.Deps, value string) (string, error) {
 	}
 	env, err := cloudkitcore.ParseEnvironment(value)
 	if err != nil {
-		return "", d.UsageError(err.Error())
+		return "", d.UsageErr(err)
 	}
 	return env, nil
 }

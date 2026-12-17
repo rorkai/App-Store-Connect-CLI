@@ -417,15 +417,15 @@ func confirmFlagUsage(spec appleads.EndpointSpec) string {
 func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.EndpointSpec, flags endpointFlagValues) error {
 	outputFormat, err := validateAdsRawOutput(flags.output)
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	pathParams, err := collectPathParams(spec, flags)
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	query, err := collectQuery(spec, flags)
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	if spec.RequiresConfirm && flags.confirm != nil {
 		if err := d.RequireConfirm(*flags.confirm); err != nil {
@@ -444,7 +444,7 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 		if !ok {
 			diagnostic = shared.Diagnostic{Code: shared.DiagnosticInvalidInput, Parameter: "--file"}
 		}
-		usageErr := shared.WithDiagnostic(d.UsageError(err.Error()), diagnostic.Code, diagnostic.Parameter)
+		usageErr := shared.WithDiagnostic(d.UsageErr(err), diagnostic.Code, diagnostic.Parameter)
 		return shared.WithJSONRecoveryHint(usageErr, shared.CarriedJSONHint(err))
 	}
 
