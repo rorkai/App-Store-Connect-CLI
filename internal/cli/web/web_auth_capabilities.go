@@ -154,7 +154,7 @@ Examples:
 			if resolvedKeyID == "" {
 				resolved, err := resolveWebAuthCredentialsFn("")
 				if err != nil {
-					return d.UsageErrorf("unable to resolve current API key ID; run 'asc auth login' or provide --key-id (%v)", err)
+					return d.UsageErr(fmt.Errorf("unable to resolve current API key ID; run 'asc auth login' or provide --key-id (%w)", err))
 				}
 				resolvedKeyID = strings.TrimSpace(resolved.KeyID)
 				profile = strings.TrimSpace(resolved.Profile)

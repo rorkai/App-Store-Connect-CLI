@@ -14,6 +14,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -295,11 +296,11 @@ func parseDeviceBatchRow(d *shared.Deps, row []string, line int, defaultPlatform
 	}
 	udid := strings.TrimSpace(row[0])
 	if udid == "" || normalizeDeviceUDIDForComparison(udid) == "" {
-		return deviceBatchRecord{}, fmt.Errorf("line %d: device UDID is required", line)
+		return deviceBatchRecord{}, fmt.Errorf("line %d: device UDID is %w", line, inputerror.ErrRequired)
 	}
 	name := strings.TrimSpace(unneutralizeSpreadsheetCell(strings.TrimSpace(row[1])))
 	if name == "" {
-		return deviceBatchRecord{}, fmt.Errorf("line %d: device name is required", line)
+		return deviceBatchRecord{}, fmt.Errorf("line %d: device name is %w", line, inputerror.ErrRequired)
 	}
 
 	platform := defaultPlatform
@@ -310,7 +311,7 @@ func parseDeviceBatchRow(d *shared.Deps, row []string, line int, defaultPlatform
 		}
 	}
 	if platform == "" {
-		return deviceBatchRecord{}, fmt.Errorf("line %d: device platform is required (provide a third column or --platform)", line)
+		return deviceBatchRecord{}, fmt.Errorf("line %d: device platform is %w (provide a third column or --platform)", line, inputerror.ErrRequired)
 	}
 	platform, err := normalizeDevicePlatform(platform)
 	if err != nil {

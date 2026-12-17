@@ -64,7 +64,7 @@ Examples:
 				var err error
 				fieldValues, err = normalizeAndroidIosMappingFields(*fields)
 				if err != nil {
-					return d.UsageErrorf("android-ios-mapping list: %v", err)
+					return d.UsageErr(fmt.Errorf("android-ios-mapping list: %w", err))
 				}
 				return nil
 			}
@@ -100,7 +100,7 @@ Examples:
 			fields := fs.String("fields", "", "Fields to return (comma-separated: "+strings.Join(androidIosMappingFieldsList(), ", ")+")")
 			return func() (err error) {
 				if fieldValues, err = normalizeAndroidIosMappingFields(*fields); err != nil {
-					return d.UsageErrorf("android-ios-mapping view: %v", err)
+					return d.UsageErr(fmt.Errorf("android-ios-mapping view: %w", err))
 				}
 				return nil
 			}
@@ -206,17 +206,17 @@ Examples:
 				return d.UpdateFlagRequired(fs, packageName, fingerprints, clearPackageName, clearFingerprints)
 			}
 			if seen["android-package-name"] && *clearPackageName {
-				return d.UsageError("android-ios-mapping update: --android-package-name cannot be used with --clear-android-package-name")
+				return d.InvalidUsageError("android-ios-mapping update: --android-package-name cannot be used with --clear-android-package-name")
 			}
 			if seen["fingerprints"] && *clearFingerprints {
-				return d.UsageError("android-ios-mapping update: --fingerprints cannot be used with --clear-fingerprints")
+				return d.InvalidUsageError("android-ios-mapping update: --fingerprints cannot be used with --clear-fingerprints")
 			}
 
 			var attrs asc.AndroidToIosAppMappingDetailUpdateAttributes
 			if seen["android-package-name"] {
 				packageValue := strings.TrimSpace(*packageName)
 				if packageValue == "" {
-					return d.UsageError("android-ios-mapping update: --android-package-name cannot be empty")
+					return d.InvalidUsageError("android-ios-mapping update: --android-package-name cannot be empty")
 				}
 				attrs.PackageName = &asc.NullableString{Value: &packageValue}
 			}

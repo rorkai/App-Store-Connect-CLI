@@ -54,7 +54,7 @@ Examples:
 				return err
 			}
 			if shared.FlagProvided(fs, "limit") && (*limit < 1 || *limit > cloudkitcore.MaxBatchSize) {
-				return d.UsageErrorf("--limit must be between 1 and %d", cloudkitcore.MaxBatchSize)
+				return d.InvalidUsageErrorf("--limit must be between 1 and %d", cloudkitcore.MaxBatchSize)
 			}
 			client, err := userTokenClient(d)
 			if err != nil {

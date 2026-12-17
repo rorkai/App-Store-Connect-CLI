@@ -40,7 +40,7 @@ func validateAnalyticsSegmentDownloadFlags(d *shared.Deps, fs *flag.FlagSet, all
 	}
 	for _, name := range []string{"segment-id", "output"} {
 		if provided[name] {
-			return shared.WithDiagnostic(d.UsageErrorf("--all-segments cannot be combined with --%s", name), shared.DiagnosticConflictingInput, "--"+name)
+			return shared.WithDiagnostic(d.InvalidUsageErrorf("--all-segments cannot be combined with --%s", name), shared.DiagnosticConflictingInput, "--"+name)
 		}
 	}
 	if outputDir == "" {

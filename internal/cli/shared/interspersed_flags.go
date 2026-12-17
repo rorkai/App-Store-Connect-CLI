@@ -42,9 +42,9 @@ func ParseInterspersedFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 		f := fs.Lookup(name)
 		if f == nil {
 			if name == RootProfileFlagName {
-				return nil, fmt.Errorf("`--profile` must appear before positional arguments")
+				return nil, NewFlagSyntaxError(fmt.Errorf("`--profile` must appear before positional arguments"))
 			}
-			return nil, fmt.Errorf("flag provided but not defined: --%s", name)
+			return nil, NewFlagSyntaxError(fmt.Errorf("flag provided but not defined: --%s", name))
 		}
 
 		if IsBoolFlagValue(f) && !hasValue {
@@ -52,7 +52,7 @@ func ParseInterspersedFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 		}
 		if !hasValue {
 			if i+1 >= len(args) {
-				return nil, fmt.Errorf("flag needs an argument: --%s", name)
+				return nil, NewFlagSyntaxError(fmt.Errorf("flag needs an argument: --%s", name))
 			}
 			i++
 			value = args[i]
@@ -210,3 +210,15 @@ func IsRepeatableFlag(f *flag.Flag) bool {
 		return false
 	}
 }
+
+// FlagSyntaxError reports command-line syntax a parser could not apply: an
+// unknown or misplaced flag, or a flag missing its argument. As a usage error
+// its kind is other, not a rejected flag value.
+type FlagSyntaxError struct{ err error }
+
+// NewFlagSyntaxError marks err as a flag syntax error.
+func NewFlagSyntaxError(err error) error { return FlagSyntaxError{err: err} }
+
+func (e FlagSyntaxError) Error() string { return e.err.Error() }
+
+func (e FlagSyntaxError) Unwrap() error { return e.err }

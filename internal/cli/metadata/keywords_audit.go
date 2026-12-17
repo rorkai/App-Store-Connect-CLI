@@ -74,10 +74,10 @@ Examples:
 			versionValue := strings.TrimSpace(*version)
 			versionIDValue := strings.TrimSpace(*versionID)
 			if versionValue == "" && versionIDValue == "" {
-				return d.UsageError("--version or --version-id is required")
+				return d.MissingUsageError("--version or --version-id is required")
 			}
 			if versionValue != "" && versionIDValue != "" {
-				return d.UsageError("--version and --version-id are mutually exclusive")
+				return d.InvalidUsageError("--version and --version-id are mutually exclusive")
 			}
 
 			platformValue := strings.TrimSpace(*platform)

@@ -15,6 +15,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assets"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
@@ -405,7 +406,7 @@ func prepareAppInfoLocalizations(ctx context.Context, d *shared.Deps, client *as
 		}
 		if localizationID == "" {
 			if strings.TrimSpace(attrs.Name) == "" {
-				return appInfoLocalizationPlan{}, fmt.Errorf("migrate import: locale %q: name is required when creating app info localization", loc.Locale)
+				return appInfoLocalizationPlan{}, fmt.Errorf("migrate import: locale %q: name is %w when creating app info localization", loc.Locale, inputerror.ErrRequired)
 			}
 		}
 		prepared.localizationID = localizationID

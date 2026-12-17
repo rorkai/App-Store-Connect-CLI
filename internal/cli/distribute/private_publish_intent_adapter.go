@@ -15,6 +15,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	core "github.com/rudrankriyam/App-Store-Connect-CLI/internal/distribution"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
@@ -114,11 +115,11 @@ func executePrivatePublishIntent(ctx context.Context, d *shared.Deps, request pr
 	}
 	defer bundleRoot.Close()
 	if err := rejectBundleContainedArtifacts(bundleRoot, receiptPath, intentPath); err != nil {
-		return publishExecutionResult{}, d.UsageErrorf("publish artifacts: %v", err)
+		return publishExecutionResult{}, d.UsageErr(fmt.Errorf("publish artifacts: %w", err))
 	}
 	artifacts, err := inspectArtifactPaths(receiptPath, intentPath)
 	if err != nil {
-		return publishExecutionResult{}, d.UsageErrorf("publish artifacts: %v", err)
+		return publishExecutionResult{}, d.UsageErr(fmt.Errorf("publish artifacts: %w", err))
 	}
 	defer artifacts.close()
 
@@ -146,7 +147,7 @@ func executePrivatePublishIntent(ctx context.Context, d *shared.Deps, request pr
 	}
 	if !found {
 		if err := artifacts.preflightNew(); err != nil {
-			return publishExecutionResult{}, d.UsageErrorf("publish artifacts: %v", err)
+			return publishExecutionResult{}, d.UsageErr(fmt.Errorf("publish artifacts: %w", err))
 		}
 	}
 	if found {
@@ -255,10 +256,10 @@ func executePrivatePublishIntent(ctx context.Context, d *shared.Deps, request pr
 // receipt, or refreshes an expired URL.
 func reverifyPrivatePublishIntent(ctx context.Context, d *shared.Deps, request privatePublishVerificationRequest) (publishExecutionResult, error) {
 	if strings.TrimSpace(request.BundleDir) == "" || strings.TrimSpace(request.ReceiptPath) == "" || strings.TrimSpace(request.LinkPath) == "" {
-		return publishExecutionResult{}, d.UsageError("bundle directory, receipt, and private intent paths are required")
+		return publishExecutionResult{}, d.MissingUsageError("bundle directory, receipt, and private intent paths are required")
 	}
 	if request.VerifyTimeout <= 0 {
-		return publishExecutionResult{}, d.UsageError("verify timeout must be positive")
+		return publishExecutionResult{}, d.InvalidUsageError("verify timeout must be positive")
 	}
 	bundleDir := strings.TrimSpace(request.BundleDir)
 	receiptPath := strings.TrimSpace(request.ReceiptPath)
@@ -269,7 +270,7 @@ func reverifyPrivatePublishIntent(ctx context.Context, d *shared.Deps, request p
 	}
 	defer bundleRoot.Close()
 	if err := rejectBundleContainedArtifacts(bundleRoot, receiptPath, linkPath); err != nil {
-		return publishExecutionResult{}, d.UsageErrorf("publish artifacts: %v", err)
+		return publishExecutionResult{}, d.UsageErr(fmt.Errorf("publish artifacts: %w", err))
 	}
 	artifacts, err := openExistingArtifactPaths(receiptPath, linkPath)
 	if err != nil {
@@ -322,37 +323,37 @@ func validatePrivatePublishIntentRequest(d *shared.Deps, request privatePublishI
 		{"intent-path", request.IntentPath},
 	} {
 		if strings.TrimSpace(item.value) == "" {
-			return d.UsageErrorf("--%s is required", item.name)
+			return d.MissingUsageErrorf("--%s is required", item.name)
 		}
 	}
 	if _, err := core.ValidateEndpoint(request.Endpoint); err != nil {
-		return d.UsageErrorf("--endpoint: %v", err)
+		return d.UsageErr(fmt.Errorf("--endpoint: %w", err))
 	}
 	if strings.TrimSpace(request.DownloadEndpoint) != "" {
 		if _, err := core.ValidateEndpoint(request.DownloadEndpoint); err != nil {
-			return d.UsageErrorf("--download-endpoint: %v", err)
+			return d.UsageErr(fmt.Errorf("--download-endpoint: %w", err))
 		}
 	}
 	if request.AddressingStyle != "path" && request.AddressingStyle != "virtual" {
-		return d.UsageError("--addressing-style must be path or virtual")
+		return d.InvalidUsageError("--addressing-style must be path or virtual")
 	}
 	if !validPrivatePublishLifetime(request.URLTTL, request.DownloadGrace) {
-		return d.UsageError("private link lifetimes must be positive, non-negative, and at most 7d combined")
+		return d.InvalidUsageError("private link lifetimes must be positive, non-negative, and at most 7d combined")
 	}
 	if request.VerifyTimeout <= 0 {
-		return d.UsageError("--verify-timeout must be positive")
+		return d.InvalidUsageError("--verify-timeout must be positive")
 	}
 	if _, err := core.NormalizePrefix(request.Prefix); err != nil {
-		return d.UsageErrorf("--prefix: %v", err)
+		return d.UsageErr(fmt.Errorf("--prefix: %w", err))
 	}
 	if !regionPattern.MatchString(request.Region) {
-		return d.UsageError("invalid object-store region")
+		return d.InvalidUsageError("invalid object-store region")
 	}
 	if !validPublishBucket(request.Bucket) {
-		return d.UsageError("invalid object-store bucket")
+		return d.InvalidUsageError("invalid object-store bucket")
 	}
 	if err := validatePrivatePublishBundleAuthorization(request.ExpectedBundle); err != nil {
-		return d.UsageErrorf("authorized prepared bundle: %v", err)
+		return d.UsageErr(fmt.Errorf("authorized prepared bundle: %w", err))
 	}
 	return nil
 }
@@ -371,7 +372,7 @@ func validatePrivatePublishBundleAuthorization(expected privatePublishBundleAuth
 	}
 	if expected.DescriptorSize <= 0 || expected.IPASize <= 0 || expected.DeviceCount <= 0 ||
 		strings.TrimSpace(expected.ProfileUUID) == "" || strings.TrimSpace(expected.TeamID) == "" {
-		return fmt.Errorf("descriptor size, IPA size, profile UUID, team ID, and device count are required")
+		return fmt.Errorf("descriptor size, IPA size, profile UUID, team ID, and device count are %w", inputerror.ErrRequired)
 	}
 	return nil
 }

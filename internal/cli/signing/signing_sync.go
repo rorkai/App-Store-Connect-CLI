@@ -128,7 +128,7 @@ Examples:
 
 func resolveSyncPassword(d *shared.Deps, passwordFile string) (string, error) {
 	if passwordFile != "" && strings.TrimSpace(passwordFile) == "" {
-		return "", d.UsageError("--password-file must not be empty")
+		return "", d.InvalidUsageError("--password-file must not be empty")
 	}
 	if strings.TrimSpace(passwordFile) != "" {
 		data, readErr := readProtectedSecretFile(passwordFile, "signing sync password")
@@ -240,13 +240,13 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			targetsPath := *targetsFile
 			hasTargetsPath := strings.TrimSpace(targetsPath) != ""
 			if targetsPath != "" && !hasTargetsPath {
-				return d.UsageError("--targets-file must not be empty")
+				return d.InvalidUsageError("--targets-file must not be empty")
 			}
 			if bundle != "" && hasTargetsPath {
-				return d.UsageError("--bundle-id and --targets-file are mutually exclusive")
+				return d.InvalidUsageError("--bundle-id and --targets-file are mutually exclusive")
 			}
 			if *matchExtensions && *strictMatch {
-				return d.UsageError("--match-extensions and --strict-match-identifier are mutually exclusive")
+				return d.InvalidUsageError("--match-extensions and --strict-match-identifier are mutually exclusive")
 			}
 			if *matchExtensions && hasTargetsPath {
 				return d.UsageError("--match-extensions requires --bundle-id; list extension targets in --targets-file instead")
@@ -279,12 +279,12 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 				return err
 			}
 			if *createMissing && !*forceForNewDevices && isDevelopmentProfile(profType) && strings.TrimSpace(*deviceIDs) == "" {
-				return d.UsageError("--device is required for development profiles with --create-missing")
+				return d.MissingUsageError("--device is required for development profiles with --create-missing")
 			}
 			identityInput := strings.TrimSpace(*identityPath)
 			privateKeyInput := strings.TrimSpace(*privateKeyPath)
 			if identityInput != "" && privateKeyInput != "" {
-				return d.UsageError("--identity and --private-key are mutually exclusive")
+				return d.InvalidUsageError("--identity and --private-key are mutually exclusive")
 			}
 			if strings.TrimSpace(*identitySHA256) != "" && identityInput == "" && privateKeyInput == "" {
 				return d.UsageError("--identity-sha256 requires --identity or --private-key")
@@ -296,17 +296,17 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 				return d.UsageError("--create-missing-certificate requires --create-missing")
 			}
 			if *minimumValidityDays < 0 || *minimumValidityDays > reconcileMaximumValidityDays {
-				return d.UsageErrorf("--minimum-validity-days must be between 0 and %d", reconcileMaximumValidityDays)
+				return d.InvalidUsageErrorf("--minimum-validity-days must be between 0 and %d", reconcileMaximumValidityDays)
 			}
 			minimumCertificateValidity := time.Duration(*minimumValidityDays) * 24 * time.Hour
 			if *createMissingCertificate && (identityInput != "" || privateKeyInput != "" || strings.TrimSpace(*identitySHA256) != "") {
-				return d.UsageError("--create-missing-certificate cannot be combined with --identity, --private-key, or --identity-sha256")
+				return d.InvalidUsageError("--create-missing-certificate cannot be combined with --identity, --private-key, or --identity-sha256")
 			}
 			if *createMissingCertificate && strings.TrimSpace(*identityPasswordFile) == "" {
 				return d.RequiredFlag("--identity-password-file")
 			}
 			if privateKeyInput != "" && strings.TrimSpace(*identitySHA256) == "" {
-				return d.UsageError("--identity-sha256 is required with --private-key to select one App Store Connect certificate")
+				return d.MissingUsageError("--identity-sha256 is required with --private-key to select one App Store Connect certificate")
 			}
 			requestedFingerprint, fingerprintErr := normalizeCertificateFingerprint(*identitySHA256)
 			if fingerprintErr != nil {
@@ -748,20 +748,20 @@ Conversion happens in memory; no unencrypted private key is written. Stored iden
 			targetsProvided := provided["targets-file"]
 			profileProvided := provided["profile-type"]
 			if bundleProvided && bundle == "" {
-				return d.UsageError("--bundle-id must not be empty")
+				return d.InvalidUsageError("--bundle-id must not be empty")
 			}
 			if targetsProvided && strings.TrimSpace(*targetsFile) == "" {
-				return d.UsageError("--targets-file must not be empty")
+				return d.InvalidUsageError("--targets-file must not be empty")
 			}
 			if profileProvided && profile == "" {
-				return d.UsageError("--profile-type must not be empty")
+				return d.InvalidUsageError("--profile-type must not be empty")
 			}
 			if bundleProvided && targetsProvided {
-				return d.UsageError("--bundle-id and --targets-file are mutually exclusive")
+				return d.InvalidUsageError("--bundle-id and --targets-file are mutually exclusive")
 			}
 			selectionRequested := bundleProvided || targetsProvided
 			if selectionRequested && profile == "" {
-				return d.UsageError("--profile-type is required with --bundle-id or --targets-file")
+				return d.MissingUsageError("--profile-type is required with --bundle-id or --targets-file")
 			}
 			if !selectionRequested && profileProvided {
 				return d.UsageError("--profile-type requires --bundle-id or --targets-file")

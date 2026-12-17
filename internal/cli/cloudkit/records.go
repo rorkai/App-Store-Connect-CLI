@@ -129,7 +129,7 @@ func (f scopeFlags) scope(d *shared.Deps) (cloudkitcore.Scope, error) {
 	}
 	database, err := cloudkitcore.ParseDatabase(*f.database)
 	if err != nil || !slices.Contains(f.databases, database) {
-		return cloudkitcore.Scope{}, d.UsageErrorf("--database must be %s for this command", strings.Join(f.databases, " or "))
+		return cloudkitcore.Scope{}, d.InvalidUsageErrorf("--database must be %s for this command", strings.Join(f.databases, " or "))
 	}
 	scope := cloudkitcore.Scope{
 		Container:   strings.TrimSpace(*f.container),
@@ -189,7 +189,7 @@ func (f serverKeyFlags) backend(d *shared.Deps, scope cloudkitcore.Scope) (cloud
 	auth := strings.ToLower(strings.TrimSpace(*f.auth))
 	switch {
 	case auth != "" && auth != "server" && auth != "user":
-		return nil, d.UsageErrorf("--auth must be server or user, got %q", *f.auth)
+		return nil, d.InvalidUsageErrorf("--auth must be server or user, got %q", *f.auth)
 	case auth == "server" && scope.Database != cloudkitcore.DatabasePublic:
 		return nil, d.UsageError("--auth server reaches only the public database; the private and shared databases need --auth user")
 	case auth == "user" && (flagKeyID != "" || flagKeyPath != ""):
@@ -213,11 +213,11 @@ func (f serverKeyFlags) backend(d *shared.Deps, scope cloudkitcore.Scope) (cloud
 			}
 			return cloudkitcore.NewWebServicesClient(keyID, key, cloudkitcore.WithTransport(d.HTTPTransport())), nil
 		case flagKeyID != "":
-			return nil, d.UsageErrorf("--key-id needs --private-key or %s", privateKeyPathEnvVar)
+			return nil, d.MissingUsageErrorf("--key-id needs --private-key or %s", privateKeyPathEnvVar)
 		case flagKeyPath != "":
-			return nil, d.UsageErrorf("--private-key needs --key-id or %s", keyIDEnvVar)
+			return nil, d.MissingUsageErrorf("--private-key needs --key-id or %s", keyIDEnvVar)
 		case auth == "server":
-			return nil, d.UsageErrorf("--auth server needs --key-id and --private-key, or %s and %s", keyIDEnvVar, privateKeyPathEnvVar)
+			return nil, d.MissingUsageErrorf("--auth server needs --key-id and --private-key, or %s and %s", keyIDEnvVar, privateKeyPathEnvVar)
 		}
 	}
 	resolved, err := cloudkitcore.ResolveToken(cloudkitcore.UserToken)
@@ -344,7 +344,7 @@ Examples:
 				return d.UsageError("--zone must name a custom zone: Apple keeps no change history for _defaultZone")
 			}
 			if shared.FlagProvided(fs, "limit") && (*limit < 1 || *limit > cloudkitcore.MaxBatchSize) {
-				return d.UsageErrorf("--limit must be between 1 and %d", cloudkitcore.MaxBatchSize)
+				return d.InvalidUsageErrorf("--limit must be between 1 and %d", cloudkitcore.MaxBatchSize)
 			}
 			client, err := userTokenClient(d)
 			if err != nil {
@@ -479,7 +479,7 @@ Examples:
 				return d.RequiredFlag("--type")
 			}
 			if *limit < 1 || *limit > cloudkitcore.MaxBatchSize {
-				return d.UsageErrorf("--limit must be between 1 and %d", cloudkitcore.MaxBatchSize)
+				return d.InvalidUsageErrorf("--limit must be between 1 and %d", cloudkitcore.MaxBatchSize)
 			}
 			req, err := parseQueryFlags(d, *recordType, filters, sorts)
 			if err != nil {
@@ -636,7 +636,7 @@ func recordNameFlags(d *shared.Deps, names []string) ([]string, error) {
 		}
 	}
 	if len(out) > cloudkitcore.MaxBatchSize {
-		return nil, d.UsageErrorf("--name accepts at most %d records", cloudkitcore.MaxBatchSize)
+		return nil, d.InvalidUsageErrorf("--name accepts at most %d records", cloudkitcore.MaxBatchSize)
 	}
 	return out, nil
 }
@@ -737,7 +737,7 @@ Examples:
 				return d.RequiredFlag("--file")
 			}
 			if *batchSize < 1 || *batchSize > cloudkitcore.MaxBatchSize {
-				return d.UsageErrorf("--batch-size must be between 1 and %d", cloudkitcore.MaxBatchSize)
+				return d.InvalidUsageErrorf("--batch-size must be between 1 and %d", cloudkitcore.MaxBatchSize)
 			}
 			plan, err := planOnly(ctx, *dryRun, *confirm, isProduction(scope), "records upsert")
 			if err != nil {
@@ -856,9 +856,9 @@ Examples:
 			cleanType := strings.TrimSpace(*recordType)
 			switch {
 			case len(recordNames) > 0 && cleanType != "":
-				return d.UsageError("--name and --type are mutually exclusive")
+				return d.InvalidUsageError("--name and --type are mutually exclusive")
 			case len(recordNames) == 0 && cleanType == "":
-				return d.UsageError("--name or --type is required")
+				return d.MissingUsageError("--name or --type is required")
 			case len(filters) > 0 && cleanType == "":
 				return d.UsageError("--filter needs --type")
 			}

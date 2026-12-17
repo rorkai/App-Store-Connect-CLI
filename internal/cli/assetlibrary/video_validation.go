@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 type libraryVideoProperties struct {
@@ -42,7 +44,7 @@ func inspectLibraryVideo(ctx context.Context, path string) (libraryVideoProperti
 	var properties libraryVideoProperties
 	executable, err := exec.LookPath("ffprobe")
 	if err != nil {
-		return properties, fmt.Errorf("ffprobe is required; install FFmpeg and put ffprobe on PATH")
+		return properties, fmt.Errorf("ffprobe is %w; install FFmpeg and put ffprobe on PATH", inputerror.ErrRequired)
 	}
 	bounded, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()

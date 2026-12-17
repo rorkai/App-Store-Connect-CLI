@@ -22,6 +22,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/securitykey"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
@@ -370,24 +371,24 @@ func promptPasswordInteractive(ctx context.Context) (string, error) {
 
 func readTwoFactorCodeFromTerminalFD(fd int, writer io.Writer) (string, error) {
 	if writer == nil {
-		return "", fmt.Errorf("2fa required: unable to prompt for code")
+		return "", fmt.Errorf("2fa %w: unable to prompt for code", inputerror.ErrRequired)
 	}
 	if _, err := fmt.Fprint(writer, "Two-factor code required. Enter 2FA code: "); err != nil {
-		return "", fmt.Errorf("2fa required: unable to prompt for code")
+		return "", fmt.Errorf("2fa %w: unable to prompt for code", inputerror.ErrRequired)
 	}
 	codeBytes, err := termReadPasswordFn(fd)
 	_, _ = fmt.Fprintln(writer)
 	if err != nil {
-		return "", fmt.Errorf("2fa required: failed to read 2fa code")
+		return "", fmt.Errorf("2fa %w: failed to read 2fa code", inputerror.ErrRequired)
 	}
 	code := strings.TrimSpace(string(codeBytes))
 	if code == "" {
-		return "", fmt.Errorf("2fa required: empty 2fa code")
+		return "", fmt.Errorf("2fa %w: empty 2fa code", inputerror.ErrRequired)
 	}
 	return code, nil
 }
 
-var errNoTwoFactorCodeSource = errors.New("2fa required: run in a terminal for an interactive prompt, pass --two-factor-code-command, or set " + webTwoFactorCodeCommandEnv)
+var errNoTwoFactorCodeSource = fmt.Errorf("2fa %w: run in a terminal for an interactive prompt, pass --two-factor-code-command, or set %s", inputerror.ErrRequired, webTwoFactorCodeCommandEnv)
 
 func promptTwoFactorCodeInteractive() (string, error) {
 	if tty, err := openTTYFn(); err == nil {
@@ -432,7 +433,7 @@ func twoFactorCodeRequestedAt(ctx context.Context) (time.Time, bool) {
 func readTwoFactorCodeFromCommand(ctx context.Context, command string) (string, error) {
 	command = strings.TrimSpace(command)
 	if command == "" {
-		return "", fmt.Errorf("2fa required: empty 2fa code command")
+		return "", fmt.Errorf("2fa %w: empty 2fa code command", inputerror.ErrRequired)
 	}
 	// Read before the timeout strip below, which drops layered context values.
 	requestedAt, hasRequestedAt := twoFactorCodeRequestedAt(ctx)
@@ -447,21 +448,21 @@ func readTwoFactorCodeFromCommand(ctx context.Context, command string) (string, 
 	output, err := cmd.Output()
 	if err != nil {
 		if ctxErr := commandCtx.Err(); ctxErr != nil {
-			return "", fmt.Errorf("2fa required: two-factor code command interrupted: %w", ctxErr)
+			return "", fmt.Errorf("2fa %w: two-factor code command interrupted: %w", inputerror.ErrRequired, ctxErr)
 		}
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
 			stderr := strings.TrimSpace(string(exitErr.Stderr))
 			if stderr != "" {
-				return "", fmt.Errorf("2fa required: two-factor code command failed: %s", stderr)
+				return "", fmt.Errorf("2fa %w: two-factor code command failed: %s", inputerror.ErrRequired, stderr)
 			}
 		}
-		return "", fmt.Errorf("2fa required: two-factor code command failed: %w", err)
+		return "", fmt.Errorf("2fa %w: two-factor code command failed: %w", inputerror.ErrRequired, err)
 	}
 
 	code := strings.TrimSpace(string(output))
 	if code == "" {
-		return "", fmt.Errorf("2fa required: two-factor code command returned empty output")
+		return "", fmt.Errorf("2fa %w: two-factor code command returned empty output", inputerror.ErrRequired)
 	}
 	return code, nil
 }
@@ -509,7 +510,7 @@ func readRotatedTwoFactorCodeFromCommand(ctx context.Context, command, consumed 
 		rotationCtx = contextWithTwoFactorCodeRequestedAt(rotationCtx, requestedAt)
 	}
 	rotationExhausted := func() error {
-		return fmt.Errorf("2fa required: the configured two-factor code command did not produce a code other than the one the expired session already consumed within %s: wait for it to produce a new code, then re-run", webTwoFactorCodeRotationTimeout)
+		return fmt.Errorf("2fa %w: the configured two-factor code command did not produce a code other than the one the expired session already consumed within %s: wait for it to produce a new code, then re-run", inputerror.ErrRequired, webTwoFactorCodeRotationTimeout)
 	}
 	for {
 		code, err := readTwoFactorCodeFromCommandFn(rotationCtx, command)
@@ -529,7 +530,7 @@ func readRotatedTwoFactorCodeFromCommand(ctx context.Context, command, consumed 
 		case <-rotationCtx.Done():
 			timer.Stop()
 			if waitCtx.Err() != nil {
-				return "", fmt.Errorf("2fa required: waiting for the two-factor code command to produce a new code was interrupted: %w", waitCtx.Err())
+				return "", fmt.Errorf("2fa %w: waiting for the two-factor code command to produce a new code was interrupted: %w", inputerror.ErrRequired, waitCtx.Err())
 			}
 			return "", rotationExhausted()
 		case <-timer.C:
@@ -677,7 +678,7 @@ func missingWebSessionErrorWithHint(appleID, hint, alternative string) error {
 func passwordRequiredUsageErrorWith(d *shared.Deps) error {
 	return shared.WithJSONRecoveryHint(
 		shared.WithDiagnostic(
-			d.UsageError(fmt.Sprintf("password is required: run in a terminal for an interactive prompt or set %s; %s", webPasswordEnvDisplay(), freshSignInTwoFactorSource)),
+			d.MissingUsageError(fmt.Sprintf("password is required: run in a terminal for an interactive prompt or set %s; %s", webPasswordEnvDisplay(), freshSignInTwoFactorSource)),
 			shared.DiagnosticRequiredInputMissing,
 			"",
 		),
@@ -695,7 +696,7 @@ const freshSignInTwoFactorSource = "a fresh sign-in without a terminal also need
 func missingAppleIDUsageError(d *shared.Deps) error {
 	return shared.NewErrorWithCause(
 		shared.WithDiagnostic(
-			d.UsageError("--apple-id is required when no cached web session is available; run 'asc web auth login --apple-id EMAIL'"),
+			d.MissingUsageError("--apple-id is required when no cached web session is available; run 'asc web auth login --apple-id EMAIL'"),
 			shared.DiagnosticWebSessionMissing,
 			"--apple-id",
 		),
@@ -707,7 +708,7 @@ func missingAppleIDUsageError(d *shared.Deps) error {
 // default to any of several cached sessions and therefore refuses to guess.
 func ambiguousAppleIDUsageError(d *shared.Deps, appleIDs []string) error {
 	err := shared.WithDiagnostic(
-		d.UsageError(fmt.Sprintf("--apple-id is required: multiple cached web sessions are available (%s); pass --apple-id to choose one", strings.Join(appleIDs, ", "))),
+		d.MissingUsageError(fmt.Sprintf("--apple-id is required: multiple cached web sessions are available (%s); pass --apple-id to choose one", strings.Join(appleIDs, ", "))),
 		shared.DiagnosticWebSessionAmbiguous,
 		"--apple-id",
 	)
@@ -928,7 +929,7 @@ func loginWithOptionalTwoFactorUsing(ctx context.Context, d *shared.Deps, progre
 		operatorStderr := d.IO.OperatorStderr()
 		if challenge != nil && challenge.Method == appleauth.TwoFactorMethodSecurityKey {
 			if twoFactorPreference.Delivery != appleauth.TwoFactorMethodSecurityKey && !securityKeyAvailableFn() {
-				err := fmt.Errorf("security key required by Apple: %w; after installing a supported build, run 'asc web auth login --two-factor-method security-key' explicitly", securitykey.ErrUnavailable)
+				err := fmt.Errorf("security key %w by Apple: %w; after installing a supported build, run 'asc web auth login --two-factor-method security-key' explicitly", inputerror.ErrRequired, securitykey.ErrUnavailable)
 				return nil, shared.WithDiagnostic(err, shared.DiagnosticConflictingInput, "")
 			}
 			pin, err := securityKeyPINForSignIn(ctx, appleauth.TwoFactorPreference{Delivery: appleauth.TwoFactorMethodSecurityKey})
@@ -936,7 +937,7 @@ func loginWithOptionalTwoFactorUsing(ctx context.Context, d *shared.Deps, progre
 				return nil, err
 			}
 			if twoFactorPreference.Delivery != appleauth.TwoFactorMethodSecurityKey {
-				err := errors.New("security key required by Apple; retry with --two-factor-method security-key")
+				err := fmt.Errorf("security key %w by Apple; retry with --two-factor-method security-key", inputerror.ErrRequired)
 				return nil, shared.WithDiagnostic(err, shared.DiagnosticConflictingInput, "--two-factor-method")
 			}
 			if operatorStderr != nil {
@@ -1267,7 +1268,7 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 		command = strings.TrimSpace(os.Getenv(webTwoFactorCodeCommandEnv))
 	}
 	if twoFactorPreference.Delivery == appleauth.TwoFactorMethodSecurityKey && (twoFactorCode != "" || command != "") {
-		return nil, "", d.UsageError("--two-factor-method security-key cannot be combined with a verification code or 2FA code command; unset ASC_WEB_2FA_CODE_COMMAND")
+		return nil, "", d.InvalidUsageError("--two-factor-method security-key cannot be combined with a verification code or 2FA code command; unset ASC_WEB_2FA_CODE_COMMAND")
 	}
 	expiredNoticePrinted := false
 	printExpiredNotice := func() {
@@ -1560,7 +1561,7 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 	}
 
 	if opts.resolvePassword == nil {
-		return nil, "", fmt.Errorf("password resolver is required")
+		return nil, "", fmt.Errorf("password resolver is %w", inputerror.ErrRequired)
 	}
 	if err := policy.allowSignIn(d, resolvedAppleID); err != nil {
 		return nil, "", err
@@ -1588,7 +1589,7 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 		if isWebSignIn(ctx) {
 			if webPromptsDisabled(ctx) {
 				return nil, "", shared.WithJSONRecoveryHint(
-					d.UsageError("password is required with --no-prompt: set "+webPasswordEnv),
+					d.MissingUsageError("password is required with --no-prompt: set "+webPasswordEnv),
 					"Set "+webPasswordEnv+" when using --no-prompt, or omit --no-prompt in an interactive terminal.",
 				)
 			}
@@ -1938,7 +1939,7 @@ func hasProviderSelection(selection webcore.ProviderSelection) bool {
 
 func callResolveSessionForProviderSelectionWith(ctx context.Context, d *shared.Deps, appleID, password, twoFactorCode, twoFactorCodeCommand string, selection webcore.ProviderSelection) (*webcore.AuthSession, string, error) {
 	if selection.ProviderID < 0 {
-		return nil, "", shared.WithDiagnostic(d.UsageError("--provider-id must be non-negative"), shared.DiagnosticInvalidInput, "--provider-id")
+		return nil, "", shared.WithDiagnostic(d.InvalidUsageError("--provider-id must be non-negative"), shared.DiagnosticInvalidInput, "--provider-id")
 	}
 	if hasProviderSelection(selection) {
 		if resolveSessionWithoutPersistFn != nil {
@@ -2227,7 +2228,7 @@ Pass --forget-password --confirm to also remove the native credential-store pass
 			}
 			trimmedAppleID := strings.TrimSpace(*appleID)
 			if *all && trimmedAppleID != "" {
-				return d.UsageError("--all and --apple-id are mutually exclusive")
+				return d.InvalidUsageError("--all and --apple-id are mutually exclusive")
 			}
 			if *confirm && !*forgetPassword {
 				return d.UsageError("--confirm requires --forget-password")

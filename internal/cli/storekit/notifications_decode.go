@@ -44,7 +44,7 @@ Examples:
   asc storekit notifications decode --signed-payload "eyJhbGciOiJFUzI1NiIs..." --no-verify`, fs,
 		func(ctx context.Context, args []string) error {
 			if (*signedPayload == "") == (*file == "") {
-				return d.UsageError("exactly one of --signed-payload or --file is required")
+				return d.MissingUsageError("exactly one of --signed-payload or --file is required")
 			}
 			input := *signedPayload
 			if *file != "" {

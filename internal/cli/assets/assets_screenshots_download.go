@@ -95,7 +95,7 @@ Examples:
 				return shared.MissingRequiredUsageError("")
 			}
 			if idValue != "" && locID != "" {
-				return d.UsageError("--id and --version-localization are mutually exclusive")
+				return d.InvalidUsageError("--id and --version-localization are mutually exclusive")
 			}
 
 			outputFile := strings.TrimSpace(*outputPath)
@@ -106,7 +106,7 @@ Examples:
 					return shared.MissingRequiredUsageError("--output")
 				}
 				if strings.HasSuffix(outputFile, string(filepath.Separator)) {
-					return d.UsageError("--output must be a file path")
+					return d.InvalidUsageError("--output must be a file path")
 				}
 			}
 			if locID != "" {

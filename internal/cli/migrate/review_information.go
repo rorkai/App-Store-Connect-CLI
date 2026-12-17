@@ -10,6 +10,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -200,7 +201,7 @@ func readOptionalReviewRequired(root rootfs.Root, prefix string) (*bool, error) 
 		return nil, secondaryErr
 	}
 	if primaryParsed != nil && secondaryParsed != nil && *primaryParsed != *secondaryParsed {
-		return nil, fmt.Errorf("review_information contains conflicting demo required values")
+		return nil, fmt.Errorf("review_information contains conflicting demo %w values", inputerror.ErrRequired)
 	}
 	if primaryParsed != nil {
 		return primaryParsed, nil

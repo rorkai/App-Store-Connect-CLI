@@ -102,11 +102,11 @@ Examples:
 
 			normalizedTerritory, err := normalizeSandboxTerritoryFilter(*territory)
 			if err != nil {
-				return d.UsageErrorf("sandbox update: %v", err)
+				return d.UsageErr(fmt.Errorf("sandbox update: %w", err))
 			}
 			normalizedRate, err := normalizeSandboxRenewalRate(*subscriptionRenewalRate)
 			if err != nil {
-				return d.UsageErrorf("sandbox update: %v", err)
+				return d.UsageErr(fmt.Errorf("sandbox update: %w", err))
 			}
 
 			if !interruptPurchases.IsSet() && normalizedTerritory == "" && normalizedRate == "" {

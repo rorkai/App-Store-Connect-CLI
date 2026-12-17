@@ -50,7 +50,7 @@ Examples:
 			}
 			orderedIDs, err := parseScreenshotReorderIDs(*ids)
 			if err != nil {
-				return d.UsageErrorf("screenshots reorder: --ids %v", err)
+				return d.UsageErr(fmt.Errorf("screenshots reorder: --ids %w", err))
 			}
 
 			client, err := d.Client()

@@ -151,16 +151,16 @@ func (f *ReviewFilterFlags) ReviewOptionsWith(d *shared.Deps) ([]asc.ReviewOptio
 		return nil, shared.WithDiagnostic(d.UsageErr(errInvalidReviewStars()), shared.DiagnosticInvalidInput, "--stars")
 	}
 	if f.territorySet && strings.TrimSpace(f.Territory) == "" {
-		return nil, shared.WithDiagnostic(d.UsageError("--territory must be a valid App Store territory code"), shared.DiagnosticInvalidInput, "--territory")
+		return nil, shared.WithDiagnostic(d.InvalidUsageError("--territory must be a valid App Store territory code"), shared.DiagnosticInvalidInput, "--territory")
 	}
 	if f.reviewTerritorySet && strings.TrimSpace(f.ReviewTerritory) == "" {
-		return nil, shared.WithDiagnostic(d.UsageError("--review-territory must be a valid App Store territory code"), shared.DiagnosticInvalidInput, "--review-territory")
+		return nil, shared.WithDiagnostic(d.InvalidUsageError("--review-territory must be a valid App Store territory code"), shared.DiagnosticInvalidInput, "--review-territory")
 	}
 	if f.sortSet && strings.TrimSpace(f.Sort) == "" {
-		return nil, shared.WithDiagnostic(d.UsageError("--sort must be one of: "+strings.Join(reviewSorts, ", ")), shared.DiagnosticInvalidInput, "--sort")
+		return nil, shared.WithDiagnostic(d.InvalidUsageError("--sort must be one of: "+strings.Join(reviewSorts, ", ")), shared.DiagnosticInvalidInput, "--sort")
 	}
 	if f.responseStateSet && strings.TrimSpace(f.ResponseState) == "" {
-		return nil, shared.WithDiagnostic(d.UsageError("--response-state must be one of: any, unresponded, unreplied, responded, replied"), shared.DiagnosticInvalidInput, "--response-state")
+		return nil, shared.WithDiagnostic(d.InvalidUsageError("--response-state must be one of: any, unresponded, unreplied, responded, replied"), shared.DiagnosticInvalidInput, "--response-state")
 	}
 	ratings, err := normalizeReviewStars(f.Stars)
 	if err != nil {
@@ -187,7 +187,7 @@ func (f *ReviewFilterFlags) ReviewOptionsWith(d *shared.Deps) ([]asc.ReviewOptio
 	}
 	if f.OnlyUnresponded {
 		if responseState == reviewResponseStateResponded {
-			return nil, shared.WithDiagnostic(d.UsageError("--only-unresponded cannot be combined with --response-state responded"), shared.DiagnosticConflictingInput, "")
+			return nil, shared.WithDiagnostic(d.InvalidUsageError("--only-unresponded cannot be combined with --response-state responded"), shared.DiagnosticConflictingInput, "")
 		}
 		responseState = reviewResponseStateUnresponded
 	}
@@ -324,7 +324,7 @@ func normalizeReviewList(d *shared.Deps, value string, set bool, flagName string
 		element = strings.TrimSpace(element)
 		if !slices.Contains(allowed, element) {
 			return nil, shared.WithDiagnostic(
-				d.UsageErrorf("%s must be a comma-separated list of: %s", flagName, strings.Join(allowed, ",")),
+				d.InvalidUsageErrorf("%s must be a comma-separated list of: %s", flagName, strings.Join(allowed, ",")),
 				shared.DiagnosticInvalidInput,
 				flagName,
 			)

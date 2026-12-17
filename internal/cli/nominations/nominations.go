@@ -85,34 +85,34 @@ Examples:
 					return d.UsageErr(fmt.Errorf("nominations list: %w", err))
 				}
 				if *inAppEventsLimit != 0 && (*inAppEventsLimit < 1 || *inAppEventsLimit > 50) {
-					return d.UsageError("nominations list: --in-app-events-limit must be between 1 and 50")
+					return d.InvalidUsageError("nominations list: --in-app-events-limit must be between 1 and 50")
 				}
 				if *relatedAppsLimit != 0 && (*relatedAppsLimit < 1 || *relatedAppsLimit > 50) {
-					return d.UsageError("nominations list: --related-apps-limit must be between 1 and 50")
+					return d.InvalidUsageError("nominations list: --related-apps-limit must be between 1 and 50")
 				}
 				if *supportedTerritoriesLimit != 0 && (*supportedTerritoriesLimit < 1 || *supportedTerritoriesLimit > 200) {
-					return d.UsageError("nominations list: --supported-territories-limit must be between 1 and 200")
+					return d.InvalidUsageError("nominations list: --supported-territories-limit must be between 1 and 200")
 				}
 
 				var err error
 				statusValues, err = normalizeNominationStates(statusInput)
 				if err != nil {
-					return d.UsageErrorf("nominations list: %v", err)
+					return d.UsageErr(fmt.Errorf("nominations list: %w", err))
 				}
 
 				typeValues, err = normalizeNominationTypes(shared.SplitCSVUpper(*nomType))
 				if err != nil {
-					return d.UsageErrorf("nominations list: %v", err)
+					return d.UsageErr(fmt.Errorf("nominations list: %w", err))
 				}
 
 				fieldsValue, err = normalizeNominationFields(*fields)
 				if err != nil {
-					return d.UsageErrorf("nominations list: %v", err)
+					return d.UsageErr(fmt.Errorf("nominations list: %w", err))
 				}
 
 				includeValues, err = normalizeNominationInclude(*include)
 				if err != nil {
-					return d.UsageErrorf("nominations list: %v", err)
+					return d.UsageErr(fmt.Errorf("nominations list: %w", err))
 				}
 				included, err = includedFields.ResolveWith(d, "nominations list", next.String(), includeValues)
 				if err != nil {
@@ -207,19 +207,19 @@ Examples:
 			supportedTerritoriesLimit = fs.Int("supported-territories-limit", 0, "Maximum included supported territories (1-200)")
 			return func() (err error) {
 				if *inAppEventsLimit != 0 && (*inAppEventsLimit < 1 || *inAppEventsLimit > 50) {
-					return d.UsageError("nominations view: --in-app-events-limit must be between 1 and 50")
+					return d.InvalidUsageError("nominations view: --in-app-events-limit must be between 1 and 50")
 				}
 				if *relatedAppsLimit != 0 && (*relatedAppsLimit < 1 || *relatedAppsLimit > 50) {
-					return d.UsageError("nominations view: --related-apps-limit must be between 1 and 50")
+					return d.InvalidUsageError("nominations view: --related-apps-limit must be between 1 and 50")
 				}
 				if *supportedTerritoriesLimit != 0 && (*supportedTerritoriesLimit < 1 || *supportedTerritoriesLimit > 200) {
-					return d.UsageError("nominations view: --supported-territories-limit must be between 1 and 200")
+					return d.InvalidUsageError("nominations view: --supported-territories-limit must be between 1 and 200")
 				}
 				if fieldsValue, err = normalizeNominationFields(*fields); err != nil {
-					return d.UsageErrorf("nominations view: %v", err)
+					return d.UsageErr(fmt.Errorf("nominations view: %w", err))
 				}
 				if includeValues, err = normalizeNominationInclude(*include); err != nil {
-					return d.UsageErrorf("nominations view: %v", err)
+					return d.UsageErr(fmt.Errorf("nominations view: %w", err))
 				}
 				if included, err = includedFields.ResolveWith(d, "nominations view", "", includeValues); err != nil {
 					return err
@@ -265,7 +265,7 @@ const nominationNameMaxLength = 60
 
 func validateNominationName(d *shared.Deps, name string) error {
 	if length := utf8.RuneCountInString(name); length > nominationNameMaxLength {
-		err := d.UsageErrorf("--name must be at most %d characters (got %d)", nominationNameMaxLength, length)
+		err := d.InvalidUsageErrorf("--name must be at most %d characters (got %d)", nominationNameMaxLength, length)
 		return shared.WithMaxLengthDiagnostic(err, "--name", nominationNameMaxLength)
 	}
 	return nil

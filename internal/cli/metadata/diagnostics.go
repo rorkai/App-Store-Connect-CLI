@@ -85,21 +85,21 @@ func localizationSchemaUsageError(d *shared.Deps, scope, filePath string, cause 
 		err := d.UsageErrorf("cannot read metadata file %s: %v", filePath, cause)
 		return shared.WithDiagnostic(d.WithUsageHint(err, metadataUnreadableFileHint), code, "--dir")
 	}
-	usageErr := d.UsageErrorf("invalid metadata schema in %s: %v", filePath, cause)
+	usageErr := d.InvalidUsageErrorf("invalid metadata schema in %s: %v", filePath, cause)
 	schemaErr := settingsSchemaError{error: usageErr, scope: scope}
 	d.PrintHint(schemaErr.hint())
 	return shared.WithDiagnostic(schemaErr, shared.DiagnosticFileInvalidFormat, "")
 }
 
-func metadataUsageHintError(d *shared.Deps, parameter, message string, hint shared.JSONHint) error {
-	return shared.WithDiagnostic(d.WithUsageHint(d.UsageError(message), hint), shared.DiagnosticInvalidInput, parameter)
+func metadataUsageHintError(d *shared.Deps, parameter string, err error, hint shared.JSONHint) error {
+	return shared.WithDiagnostic(d.WithUsageHint(d.UsageErr(err), hint), shared.DiagnosticInvalidInput, parameter)
 }
 
 // metadataLocaleFileError reports a localization file under --dir whose name
 // is not a supported locale.
 func metadataLocaleFileError(d *shared.Deps, scope, fileName string, cause error) error {
 	message := fmt.Sprintf("invalid %s localization file %q: %v", scope, fileName, cause)
-	err := d.UsageError(message)
+	err := d.InvalidUsageError(message)
 	d.PrintHint(metadataLocaleFilenameHint)
 	var jsonHint shared.JSONHint = metadataLocaleFilenameHint
 	var localeErr *metadataLocaleError

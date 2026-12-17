@@ -19,6 +19,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 )
@@ -148,7 +149,7 @@ func downloadScreenshotURLToFileInRoot(ctx context.Context, d *shared.Deps, rawU
 func downloadURLToFileInRootWithEquivalence(ctx context.Context, d *shared.Deps, rawURL string, root *rootfs.Root, outputPath func(contentType string) string, overwrite, preserveEquivalentPNG bool) (int64, string, bool, error) {
 	rawURL = strings.TrimSpace(rawURL)
 	if rawURL == "" {
-		return 0, "", false, fmt.Errorf("download URL is required")
+		return 0, "", false, fmt.Errorf("download URL is %w", inputerror.ErrRequired)
 	}
 	parsedURL, err := url.Parse(rawURL)
 	if err != nil {
@@ -158,7 +159,7 @@ func downloadURLToFileInRootWithEquivalence(ctx context.Context, d *shared.Deps,
 		return 0, "", false, fmt.Errorf("download URL must not contain embedded credentials")
 	}
 	if strings.TrimSpace(outputPath("")) == "" {
-		return 0, "", false, fmt.Errorf("output path is required")
+		return 0, "", false, fmt.Errorf("output path is %w", inputerror.ErrRequired)
 	}
 
 	type result struct {

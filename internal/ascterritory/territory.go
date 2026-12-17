@@ -6,6 +6,8 @@ import (
 	"sync"
 
 	"golang.org/x/text/language"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 type nameLookup struct {
@@ -21,7 +23,7 @@ var (
 func Normalize(raw string) (string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
-		return "", fmt.Errorf("territory is required")
+		return "", fmt.Errorf("territory is %w", inputerror.ErrRequired)
 	}
 
 	upper := strings.ToUpper(trimmed)

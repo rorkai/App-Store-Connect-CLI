@@ -54,7 +54,7 @@ func parseIfExistsModeTo(stderr io.Writer, raw string, supported ...IfExistsMode
 			return value, nil
 		}
 	}
-	return "", usageErrorfTo(stderr, "--%s must be one of %s (got %q)", ifExistsFlagName, strings.Join(modes, ", "), strings.TrimSpace(raw))
+	return "", invalidUsageErrorfTo(stderr, "--%s must be one of %s (got %q)", ifExistsFlagName, strings.Join(modes, ", "), strings.TrimSpace(raw))
 }
 
 // ParseOptionalIfExistsMode is ParseIfExistsMode for a value that may legitimately

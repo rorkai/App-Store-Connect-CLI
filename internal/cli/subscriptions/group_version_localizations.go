@@ -85,7 +85,7 @@ Examples:
 			id := strings.TrimSpace(*versionID)
 			group := strings.TrimSpace(*groupID)
 			if id != "" && group != "" {
-				return d.UsageError("--version-id and --group-id are mutually exclusive")
+				return d.InvalidUsageError("--version-id and --group-id are mutually exclusive")
 			}
 			if id == "" && group == "" && strings.TrimSpace(*next) == "" {
 				return d.RequiredFlag("--version-id")

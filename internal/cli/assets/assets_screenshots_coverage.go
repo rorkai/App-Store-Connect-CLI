@@ -14,6 +14,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/artifacts"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -113,7 +114,7 @@ Examples:
 				return err
 			}
 			if *strict && !result.Complete {
-				return shared.WithDiagnostic(shared.NewValidationReportedError(fmt.Errorf("screenshots coverage: primary localization is missing required screenshot sets: %s", strings.Join(result.Missing, ", "))), shared.DiagnosticStateNotReady, "")
+				return shared.WithDiagnostic(shared.NewValidationReportedError(fmt.Errorf("screenshots coverage: primary localization is missing %w screenshot sets: %s", inputerror.ErrRequired, strings.Join(result.Missing, ", "))), shared.DiagnosticStateNotReady, "")
 			}
 			return nil
 		},

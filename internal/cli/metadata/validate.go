@@ -106,7 +106,7 @@ Examples:
 					return shared.WithDiagnostic(metadataUsageHintError(
 						d,
 						"--platform",
-						"--platform selects the App Store version --app checks; pass --app with it",
+						errors.New("--platform selects the App Store version --app checks; pass --app with it"),
 						"Pass --app APP_ID with --platform, or omit --platform to validate all metadata under --dir.",
 					), shared.DiagnosticConflictingInput, "--platform")
 				}
@@ -425,7 +425,7 @@ func requireVersionDir(d *shared.Deps, versionDir, version string, entries []os.
 	return metadataUsageHintError(
 		d,
 		"--version",
-		fmt.Sprintf("--version %q has no directory %s; version directories present: %s", version, filepath.Join(versionDir, version), present),
+		fmt.Errorf("--version %q has no directory %s; version directories present: %s", version, filepath.Join(versionDir, version), present),
 		metadataValidateVersionHint,
 	)
 }

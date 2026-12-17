@@ -74,17 +74,17 @@ Examples:
 				return d.RequiredFlag("--host")
 			}
 			if !*allowRemote && !isLoopbackHost(bindHost) {
-				return d.UsageErrorf("binding to non-loopback host %q requires --allow-remote", bindHost)
+				return d.MissingUsageErrorf("binding to non-loopback host %q requires --allow-remote", bindHost)
 			}
 			if *noVerify && strings.TrimSpace(*execCommand) != "" && !isLoopbackHost(bindHost) {
-				return d.UsageErrorf("--no-verify with --exec requires a loopback host, not %q", bindHost)
+				return d.InvalidUsageErrorf("--no-verify with --exec requires a loopback host, not %q", bindHost)
 			}
 			if *port < 0 || *port > 65535 {
-				return d.UsageError("--port must be between 0 and 65535")
+				return d.InvalidUsageError("--port must be between 0 and 65535")
 			}
 			for _, name := range []string{"bundle-id", "environment"} {
 				if shared.FlagProvided(fs, name) && strings.TrimSpace(fs.Lookup(name).Value.String()) == "" {
-					return d.UsageErrorf("--%s must not be empty", name)
+					return d.InvalidUsageErrorf("--%s must not be empty", name)
 				}
 			}
 			var wantEnvironment storekitapi.Environment

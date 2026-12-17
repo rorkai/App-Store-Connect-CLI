@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
@@ -397,7 +398,7 @@ func (c *Client) listDeveloperAppGroupPages(ctx context.Context, teamID string, 
 func (c *Client) DeleteDeveloperAppGroup(ctx context.Context, request DeveloperAppGroupDeleteRequest) (*asc.WebAppGroupDeleteResult, error) {
 	request.GroupID = strings.TrimSpace(request.GroupID)
 	if request.GroupID == "" {
-		return nil, fmt.Errorf("group id is required")
+		return nil, fmt.Errorf("group id is %w", inputerror.ErrRequired)
 	}
 	if err := c.ensureDeveloperPortalSession(ctx); err != nil {
 		return nil, developerAppGroupResponseError(err)
@@ -741,7 +742,7 @@ func (c *Client) CreateDeveloperAppGroup(ctx context.Context, request DeveloperA
 	request.Name = strings.TrimSpace(request.Name)
 	request.Identifier = strings.TrimSpace(request.Identifier)
 	if request.Name == "" {
-		return nil, fmt.Errorf("name is required")
+		return nil, fmt.Errorf("name is %w", inputerror.ErrRequired)
 	}
 	if err := ValidateDeveloperAppGroupIdentifier(request.Identifier); err != nil {
 		return nil, err
@@ -841,10 +842,10 @@ func (c *Client) AssignDeveloperAppGroup(ctx context.Context, request DeveloperA
 	request.BundleID = strings.TrimSpace(request.BundleID)
 	request.GroupID = strings.TrimSpace(request.GroupID)
 	if request.BundleID == "" {
-		return nil, fmt.Errorf("bundle id is required")
+		return nil, fmt.Errorf("bundle id is %w", inputerror.ErrRequired)
 	}
 	if request.GroupID == "" {
-		return nil, fmt.Errorf("group id is required")
+		return nil, fmt.Errorf("group id is %w", inputerror.ErrRequired)
 	}
 	if err := c.ensureDeveloperPortalSession(ctx); err != nil {
 		return nil, developerAppGroupResponseError(err)
@@ -879,10 +880,10 @@ func (c *Client) UnassignDeveloperAppGroup(ctx context.Context, request Develope
 	request.BundleID = strings.TrimSpace(request.BundleID)
 	request.GroupID = strings.TrimSpace(request.GroupID)
 	if request.BundleID == "" {
-		return nil, fmt.Errorf("bundle id is required")
+		return nil, fmt.Errorf("bundle id is %w", inputerror.ErrRequired)
 	}
 	if request.GroupID == "" {
-		return nil, fmt.Errorf("group id is required")
+		return nil, fmt.Errorf("group id is %w", inputerror.ErrRequired)
 	}
 	if err := c.ensureDeveloperPortalSession(ctx); err != nil {
 		return nil, developerAppGroupResponseError(err)
@@ -916,11 +917,11 @@ func (c *Client) UnassignDeveloperAppGroup(ctx context.Context, request Develope
 func (c *Client) SetDeveloperAppGroups(ctx context.Context, request DeveloperAppGroupSetRequest) (*asc.WebAppGroupSetResult, error) {
 	request.BundleID = strings.TrimSpace(request.BundleID)
 	if request.BundleID == "" {
-		return nil, fmt.Errorf("bundle id is required")
+		return nil, fmt.Errorf("bundle id is %w", inputerror.ErrRequired)
 	}
 	desired := dedupeTrimmedStrings(request.GroupIDs)
 	if len(desired) == 0 {
-		return nil, fmt.Errorf("at least one group id is required")
+		return nil, fmt.Errorf("at least one group id is %w", inputerror.ErrRequired)
 	}
 	if err := c.ensureDeveloperPortalSession(ctx); err != nil {
 		return nil, developerAppGroupResponseError(err)
@@ -1079,7 +1080,7 @@ func decodeDeveloperAppGroup(payload developerAppGroupPayload) (DeveloperAppGrou
 func ValidateDeveloperAppGroupIdentifier(identifier string) error {
 	identifier = strings.TrimSpace(identifier)
 	if identifier == "" {
-		return fmt.Errorf("identifier is required")
+		return fmt.Errorf("identifier is %w", inputerror.ErrRequired)
 	}
 	if !strings.HasPrefix(identifier, "group.") {
 		return fmt.Errorf("identifier must start with \"group.\"")

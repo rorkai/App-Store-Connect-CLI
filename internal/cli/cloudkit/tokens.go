@@ -164,7 +164,7 @@ Examples:
 					continue
 				}
 				if u, err := url.Parse(strings.TrimSpace(flagURL)); err != nil || u.Scheme == "" || u.Host == "" {
-					return d.UsageErrorf("%q is not an absolute URL", flagURL)
+					return d.InvalidUsageErrorf("%q is not an absolute URL", flagURL)
 				}
 			}
 			for _, origin := range origins {

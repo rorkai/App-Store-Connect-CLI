@@ -70,7 +70,7 @@ Examples:
 					return nil
 				}
 				if _, err := extractEULATerritoryIDFromNextURL(next.String()); err != nil {
-					return d.UsageErrorf("agreements territories list: %v", err)
+					return d.UsageErr(fmt.Errorf("agreements territories list: %w", err))
 				}
 				return nil
 			}

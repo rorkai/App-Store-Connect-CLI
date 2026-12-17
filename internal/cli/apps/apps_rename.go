@@ -56,7 +56,7 @@ Examples:
 				return d.UsageErr(err)
 			}
 			for _, issue := range validation.AppInfoLocalizationLengthIssues(validation.AppInfoLocalization{Name: nameValue}) {
-				return d.UsageError("--" + issue.Message())
+				return d.InvalidUsageError("--" + issue.Message())
 			}
 
 			client, err := d.Client()

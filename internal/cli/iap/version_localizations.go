@@ -52,7 +52,7 @@ Examples:
 			id := strings.TrimSpace(*versionID)
 			iap := strings.TrimSpace(*iapID)
 			if id != "" && iap != "" {
-				return d.UsageError("--version-id and --iap-id are mutually exclusive")
+				return d.InvalidUsageError("--version-id and --iap-id are mutually exclusive")
 			}
 			if iap == "" && shared.FlagProvided(fs, "app") {
 				return d.UsageError("--app requires --iap-id")
@@ -250,10 +250,10 @@ func newIAPVersionLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 			}
 			nameSet, descriptionSet := shared.FlagProvided(fs, "name"), shared.FlagProvided(fs, "description")
 			if nameSet && *clearName {
-				return d.UsageError("iap versions localizations update: --name and --clear-name are mutually exclusive")
+				return d.InvalidUsageError("iap versions localizations update: --name and --clear-name are mutually exclusive")
 			}
 			if descriptionSet && *clearDescription {
-				return d.UsageError("iap versions localizations update: --description and --clear-description are mutually exclusive")
+				return d.InvalidUsageError("iap versions localizations update: --description and --clear-description are mutually exclusive")
 			}
 			if !nameSet && !descriptionSet && !*clearName && !*clearDescription {
 				return d.UpdateFlagRequired(fs, name, clearName, description, clearDescription)

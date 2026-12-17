@@ -11,6 +11,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/term"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // PromptInput reads a line of text and uses Default when the line is empty.
@@ -39,7 +41,7 @@ type PromptValidator func(string) error
 // PromptRequired rejects an empty response.
 func PromptRequired(value string) error {
 	if value == "" {
-		return errors.New("value is required")
+		return fmt.Errorf("value is %w", inputerror.ErrRequired)
 	}
 	return nil
 }
@@ -54,13 +56,13 @@ type promptSpec struct {
 
 func preparePromptSpec(prompt any, target *string) (promptSpec, error) {
 	if target == nil {
-		return promptSpec{}, errors.New("prompt target is required")
+		return promptSpec{}, fmt.Errorf("prompt target is %w", inputerror.ErrRequired)
 	}
 	var spec promptSpec
 	switch p := prompt.(type) {
 	case *PromptInput:
 		if p == nil {
-			return promptSpec{}, errors.New("input prompt is required")
+			return promptSpec{}, fmt.Errorf("input prompt is %w", inputerror.ErrRequired)
 		}
 		spec.message, spec.help, spec.defaultValue = p.Message, p.Help, p.Default
 		if spec.defaultValue != "" {
@@ -68,12 +70,12 @@ func preparePromptSpec(prompt any, target *string) (promptSpec, error) {
 		}
 	case *PromptPassword:
 		if p == nil {
-			return promptSpec{}, errors.New("password prompt is required")
+			return promptSpec{}, fmt.Errorf("password prompt is %w", inputerror.ErrRequired)
 		}
 		spec.message, spec.help, spec.password = p.Message, p.Help, true
 	case *PromptSelect:
 		if p == nil {
-			return promptSpec{}, errors.New("selection prompt is required")
+			return promptSpec{}, fmt.Errorf("selection prompt is %w", inputerror.ErrRequired)
 		}
 		spec.message, spec.help, spec.defaultValue = p.Message, p.Help, p.Default
 		spec.options = p.Options

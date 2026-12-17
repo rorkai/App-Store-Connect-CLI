@@ -81,7 +81,7 @@ JSON preserves Apple's complete response. No date filter or pagination is suppor
 				return err
 			}
 			if strings.IndexFunc(resolvedAppID, func(r rune) bool { return r < '0' || r > '9' }) != -1 {
-				return d.UsageError("--app must be a numeric App ID")
+				return d.InvalidUsageError("--app must be a numeric App ID")
 			}
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, sessionFlags)
 			defer cancel()
@@ -154,11 +154,11 @@ The API returns the experiment's full range, without --start or --end filters.
 			}
 			id, err := webcore.NormalizeAnalyticsExperimentID(*experimentID)
 			if err != nil {
-				return d.UsageError("--experiment must be a valid UUID")
+				return d.InvalidUsageError("--experiment must be a valid UUID")
 			}
 			normalizedBaseline, err := webcore.NormalizeAnalyticsExperimentBaseline(*baseline)
 			if err != nil {
-				return d.UsageError("--baseline must be default or a treatment UUID")
+				return d.InvalidUsageError("--baseline must be default or a treatment UUID")
 			}
 			payload, err := runWebSessionRequestWith(ctx, d, sessionFlags, "Loading product page experiment results", "analytics product-pages experiments results", func(requestCtx context.Context, session *webcore.AuthSession) (json.RawMessage, error) {
 				client := newAnalyticsClientFn(session)

@@ -81,7 +81,7 @@ Examples:
 			includes := shared.SplitCSV(*include)
 			for _, value := range includes {
 				if value != "territory" {
-					return d.UsageError("--include must be: territory")
+					return d.InvalidUsageError("--include must be: territory")
 				}
 			}
 			included, err := includedFields.ResolveWith(d, "iap price-points list", *next, includes)

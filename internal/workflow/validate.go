@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
@@ -326,7 +327,7 @@ func workflowValidationPath(name string) string {
 func parsePositivePolicyDuration(value string) (time.Duration, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return 0, fmt.Errorf("duration is required")
+		return 0, fmt.Errorf("duration is %w", inputerror.ErrRequired)
 	}
 	duration, err := time.ParseDuration(trimmed)
 	if err != nil {

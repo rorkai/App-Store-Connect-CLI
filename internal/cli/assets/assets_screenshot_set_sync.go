@@ -9,12 +9,13 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 func syncScreenshotSetIncrementally[T any](ctx context.Context, cfg screenshotUploadConfig[T]) (T, error) {
 	var zero T
 	if cfg.Client == nil {
-		return zero, fmt.Errorf("client is required")
+		return zero, fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	if cfg.RequestContext == nil {
 		cfg.RequestContext = cfg.Deps.Timeout

@@ -488,19 +488,19 @@ asc cloudkit schema export --environment development --out schema.ckdb
 			}
 			toAPI, err := cloudkitcore.ParseEnvironment(toValue)
 			if err != nil {
-				return d.UsageError(toFlag + " must be development or production")
+				return d.InvalidUsageError(toFlag + " must be development or production")
 			}
 			var fromAPI string
 			if envMode {
 				if fromAPI, err = cloudkitcore.ParseEnvironment(fromValue); err != nil {
-					return d.UsageError("--from must be development or production")
+					return d.InvalidUsageError("--from must be development or production")
 				}
 				if fromAPI == toAPI {
-					return d.UsageError("--from and --to must be different environments")
+					return d.InvalidUsageError("--from and --to must be different environments")
 				}
 			}
 			if *failOnBreaking && toAPI != "PRODUCTION" {
-				return d.UsageError("--fail-on-breaking requires " + toFlag + " production")
+				return d.MissingUsageError("--fail-on-breaking requires " + toFlag + " production")
 			}
 			fromLabel := strings.ToLower(strings.TrimSpace(fromValue))
 			var fromSchema []byte

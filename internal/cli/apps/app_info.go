@@ -21,6 +21,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // newAppsInfoCommand returns the apps info command with subcommands.
@@ -106,7 +107,7 @@ Examples:
 			}
 			infoIDValue := strings.TrimSpace(*infoID)
 			if strings.TrimSpace(*version) != "" && strings.TrimSpace(*versionID) != "" {
-				return d.UsageError("--version and --version-id are mutually exclusive")
+				return d.InvalidUsageError("--version and --version-id are mutually exclusive")
 			}
 
 			appSelector := d.ResolveAppSelector(*appID)
@@ -169,7 +170,7 @@ Examples:
 					} else if len(includeValues) == 0 {
 						flagName = "--info-id"
 					}
-					return shared.WithDiagnostic(d.UsageErrorf("%s cannot be used with version localization flags", flagName), shared.DiagnosticConflictingInput, flagName)
+					return shared.WithDiagnostic(d.InvalidUsageErrorf("%s cannot be used with version localization flags", flagName), shared.DiagnosticConflictingInput, flagName)
 				}
 			}
 
@@ -219,19 +220,19 @@ Examples:
 			if resolvedAppID != "" && nextURLValue != "" && strings.TrimSpace(*versionID) == "" && strings.TrimSpace(*version) == "" {
 				cursorVersionID, err := appStoreVersionLocalizationCursorID(nextURLValue)
 				if err != nil {
-					return d.UsageErrorf("apps info view: %v", err)
+					return d.UsageErr(fmt.Errorf("apps info view: %w", err))
 				}
 				expectedPath := fmt.Sprintf("/v1/appStoreVersions/%s/appStoreVersionLocalizations", cursorVersionID)
 				nextURLValue, err = client.ValidateNoRedirectReadContinuation(readCtx, nextURLValue, expectedPath)
 				if err != nil {
-					return d.UsageErrorf("apps info view: %v", err)
+					return d.UsageErr(fmt.Errorf("apps info view: %w", err))
 				}
 				versionResource, err := shared.ResolveOwnedAppStoreVersionByID(readCtx, client, resolvedAppID, cursorVersionID, "")
 				if err != nil {
 					return fmt.Errorf("apps info view: %w", err)
 				}
 				if len(platforms) > 0 && !slices.Contains(platforms, string(versionResource.Attributes.Platform)) {
-					return d.UsageErrorf("apps info view: cursor version platform %q does not match --platform", versionResource.Attributes.Platform)
+					return d.InvalidUsageErrorf("apps info view: cursor version platform %q does not match --platform", versionResource.Attributes.Platform)
 				}
 				if !asc.AppStoreVersionMatchesStateFilter(versionResource.Attributes, states) {
 					return d.UsageError("apps info view: cursor version does not match --state")
@@ -258,7 +259,7 @@ Examples:
 				expectedPath := fmt.Sprintf("/v1/appStoreVersions/%s/appStoreVersionLocalizations", versionResourceID)
 				canonicalURL, err := client.ValidateNoRedirectReadContinuation(readCtx, nextURLValue, expectedPath)
 				if err != nil {
-					return d.UsageErrorf("apps info view: %v", err)
+					return d.UsageErr(fmt.Errorf("apps info view: %w", err))
 				}
 				nextURLValue = canonicalURL
 			}
@@ -369,7 +370,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if strings.TrimSpace(*version) != "" && strings.TrimSpace(*versionID) != "" {
-				return d.UsageError("--version and --version-id are mutually exclusive")
+				return d.InvalidUsageError("--version and --version-id are mutually exclusive")
 			}
 
 			appSelector := d.ResolveAppSelector(*appID)
@@ -398,11 +399,11 @@ Examples:
 			localesValue := shared.SplitUniqueCSV(*locales)
 			fromDirValue := strings.TrimSpace(*fromDir)
 			if localeValue != "" && len(localesValue) > 0 {
-				return d.UsageError("--locale and --locales are mutually exclusive")
+				return d.InvalidUsageError("--locale and --locales are mutually exclusive")
 			}
 			if fromDirValue != "" {
 				if localeValue != "" || len(localesValue) > 0 {
-					return d.UsageError("--from-dir cannot be used with --locale or --locales")
+					return d.InvalidUsageError("--from-dir cannot be used with --locale or --locales")
 				}
 			}
 			if fromDirValue == "" && localeValue == "" && len(localesValue) == 0 {
@@ -427,7 +428,7 @@ Examples:
 					return d.UsageError("--copy-from-locale can only be used with --locale in single-locale mode")
 				}
 				if strings.EqualFold(copyFromLocaleValue, localeValue) {
-					return d.UsageError("--copy-from-locale must be different from --locale")
+					return d.InvalidUsageError("--copy-from-locale must be different from --locale")
 				}
 			}
 
@@ -441,7 +442,7 @@ Examples:
 			}
 			hasInlineUpdates := appInfoSetHasAnyUpdates(inlineAttrs)
 			if fromDirValue != "" && hasInlineUpdates {
-				return d.UsageError("--from-dir cannot be used with inline update flags")
+				return d.InvalidUsageError("--from-dir cannot be used with inline update flags")
 			}
 			if fromDirValue == "" && !hasInlineUpdates && copyFromLocaleValue == "" {
 				if shared.FlagProvided(fs, "promotional-text") && strings.TrimSpace(*promotionalText) == "" {
@@ -1175,12 +1176,12 @@ func resolveAppStoreVersionForAppInfo(
 	}
 
 	if strings.TrimSpace(appID) == "" {
-		return asc.Resource[asc.AppStoreVersionAttributes]{}, fmt.Errorf("app id is required")
+		return asc.Resource[asc.AppStoreVersionAttributes]{}, fmt.Errorf("app id is %w", inputerror.ErrRequired)
 	}
 
 	if strings.TrimSpace(version) != "" {
 		if len(platforms) != 1 {
-			return asc.Resource[asc.AppStoreVersionAttributes]{}, fmt.Errorf("--platform is required with --version")
+			return asc.Resource[asc.AppStoreVersionAttributes]{}, fmt.Errorf("--platform is %w with --version", inputerror.ErrRequired)
 		}
 		resolvedVersionID, _, err := shared.ResolveAppStoreVersionIDAndStateForReadWithFlag(readCtx, client, appID, strings.TrimSpace(version), platforms[0], "--version-id", readRetryCommand)
 		if err != nil {

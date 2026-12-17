@@ -163,7 +163,7 @@ func validateLocalBuildFlagUsage(d *shared.Deps, values *publishLocalBuildFlagVa
 		"scheme",
 	} {
 		if setFlags[flagName] {
-			return d.UsageErrorf("--%s requires --workspace or --project", flagName)
+			return d.MissingUsageErrorf("--%s requires --workspace or --project", flagName)
 		}
 	}
 	return nil
@@ -174,16 +174,16 @@ func validateLocalBuildArtifactFlags(d *shared.Deps, values *publishLocalBuildFl
 		return nil
 	}
 	if setFlags["pkg-path"] && strings.TrimSpace(*values.pkgPath) == "" {
-		return d.UsageError("--pkg-path must not be empty")
+		return d.InvalidUsageError("--pkg-path must not be empty")
 	}
 	hasIPAPath := setFlags["ipa-path"] || strings.TrimSpace(*values.ipaPath) != ""
 	hasPKGPath := setFlags["pkg-path"] || strings.TrimSpace(*values.pkgPath) != ""
 	if hasIPAPath && hasPKGPath {
-		return d.UsageError("--ipa-path and --pkg-path are mutually exclusive")
+		return d.InvalidUsageError("--ipa-path and --pkg-path are mutually exclusive")
 	}
 	if strings.EqualFold(strings.TrimSpace(platform), "MAC_OS") {
 		if hasIPAPath {
-			return d.UsageError("--ipa-path is not supported with --platform MAC_OS; use --pkg-path")
+			return d.InvalidUsageError("--ipa-path is not supported with --platform MAC_OS; use --pkg-path")
 		}
 		return nil
 	}
@@ -198,13 +198,13 @@ func validatePublishExportOptionsFlags(d *shared.Deps, values *publishLocalBuild
 	teamIDSet := setFlags["team-id"]
 	values.generationFlagsSet = signingStyleSet || teamIDSet
 	if signingStyleSet && strings.TrimSpace(*values.signingStyle) == "" {
-		return d.UsageError("--signing-style must be one of: automatic, manual")
+		return d.InvalidUsageError("--signing-style must be one of: automatic, manual")
 	}
 	if teamIDSet && strings.TrimSpace(*values.teamID) == "" {
-		return d.UsageError("--team-id must not be empty")
+		return d.InvalidUsageError("--team-id must not be empty")
 	}
 	if strings.TrimSpace(*values.exportOptionsPath) != "" && values.generationFlagsSet {
-		return d.UsageError("--export-options cannot be combined with --signing-style or --team-id")
+		return d.InvalidUsageError("--export-options cannot be combined with --signing-style or --team-id")
 	}
 	style, err := localxcode.NormalizeExportOptionsSigningStyle(*values.signingStyle)
 	if err != nil {
@@ -218,14 +218,14 @@ func validatePublishExportOptionsFlags(d *shared.Deps, values *publishLocalBuild
 func validatePublishExportXcodebuildArgs(d *shared.Deps, args []string) error {
 	if err := localxcode.ValidateExportXcodebuildArgs(args); err != nil {
 		message := strings.Replace(err.Error(), "--xcodebuild-flag", "--export-xcodebuild-flag", 1)
-		return d.UsageError(message)
+		return d.InvalidUsageError(message)
 	}
 	return nil
 }
 
 func validateLocalBuildSelectors(d *shared.Deps, values *publishLocalBuildFlagValues, explicitBuildNumber string) error {
 	if values == nil {
-		return d.UsageError("exactly one of --workspace or --project is required")
+		return d.MissingUsageError("exactly one of --workspace or --project is required")
 	}
 	workspacePath := values.trimmedWorkspacePath()
 	projectPath := values.trimmedProjectPath()
@@ -233,10 +233,10 @@ func validateLocalBuildSelectors(d *shared.Deps, values *publishLocalBuildFlagVa
 		return d.UsageError("--source-provenance requires --project; a workspace does not identify the producing checkout")
 	}
 	if workspacePath == "" && projectPath == "" {
-		return d.UsageError("exactly one of --workspace or --project is required")
+		return d.MissingUsageError("exactly one of --workspace or --project is required")
 	}
 	if workspacePath != "" && projectPath != "" {
-		return d.UsageError("exactly one of --workspace or --project is required")
+		return d.MissingUsageError("exactly one of --workspace or --project is required")
 	}
 	if values.trimmedScheme() == "" {
 		return d.RequiredFlagError("--scheme", "--scheme is required")
@@ -246,10 +246,10 @@ func validateLocalBuildSelectors(d *shared.Deps, values *publishLocalBuildFlagVa
 		return nil
 	}
 	if workspacePath != "" {
-		return d.UsageError("--local-build-number-floor requires --project; workspace target selection is unsupported")
+		return d.InvalidUsageError("--local-build-number-floor requires --project; workspace target selection is unsupported")
 	}
 	if strings.TrimSpace(explicitBuildNumber) != "" {
-		return d.UsageError("--local-build-number-floor cannot be combined with --build-number")
+		return d.InvalidUsageError("--local-build-number-floor cannot be combined with --build-number")
 	}
 	configuration := shared.FirstNonEmpty(strings.TrimSpace(*values.configuration), "Release")
 	floor, err := localxcode.ReadArchiveBuildNumberFloor(publishOSPath(d, projectPath), *values.target, configuration, values.archiveXcodebuildArg)
@@ -257,7 +257,7 @@ func validateLocalBuildSelectors(d *shared.Deps, values *publishLocalBuildFlagVa
 		_, err = shared.ApplyBuildNumberFloor("1", floor.BuildNumber)
 	}
 	if err != nil {
-		return d.UsageErrorf("--local-build-number-floor: %v; select a resolvable app target/configuration or omit the flag and use --build-number", err)
+		return d.UsageErr(fmt.Errorf("--local-build-number-floor: %w; select a resolvable app target/configuration or omit the flag and use --build-number", err))
 	}
 	values.resolvedFloor = floor
 	return nil
@@ -293,7 +293,7 @@ func resolveLocalBuildConfig(d *shared.Deps, values *publishLocalBuildFlagValues
 		return publishLocalBuildConfig{}, err
 	}
 	if exportOptionsPath != "" && localxcode.IsDirectUploadMode(exportOptionsPath) {
-		return publishLocalBuildConfig{}, d.UsageError("--export-options with destination=upload is not supported by publish; use export options that produce a local artifact")
+		return publishLocalBuildConfig{}, d.InvalidUsageError("--export-options with destination=upload is not supported by publish; use export options that produce a local artifact")
 	}
 	config.ExportOptionsPath = exportOptionsPath
 	if strings.EqualFold(strings.TrimSpace(platform), "MAC_OS") && exportOptionsPath == "" && config.SigningStyle == "manual" {

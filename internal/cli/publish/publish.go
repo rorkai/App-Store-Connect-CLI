@@ -14,6 +14,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	submitcli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/submit"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 const (
@@ -151,11 +152,11 @@ Examples:
 			if *uploadOnly {
 				for _, flagName := range []string{"group", "notify", "submit", "confirm", "test-notes", "locale"} {
 					if setFlags[flagName] {
-						return d.UsageErrorf("--%s cannot be used with --upload-only", flagName)
+						return d.InvalidUsageErrorf("--%s cannot be used with --upload-only", flagName)
 					}
 				}
 				if setFlags["build-id"] {
-					return d.UsageError("--build-id cannot be used with --upload-only")
+					return d.InvalidUsageError("--build-id cannot be used with --upload-only")
 				}
 			}
 			if err := validateLocalBuildFlagUsage(d, localBuild, setFlags); err != nil {
@@ -171,7 +172,7 @@ Examples:
 			}
 
 			if ipaValue != "" && pkgValue != "" {
-				return d.UsageError("--ipa and --pkg are mutually exclusive")
+				return d.InvalidUsageError("--ipa and --pkg are mutually exclusive")
 			}
 			uploadMode := ipaValue != "" || pkgValue != ""
 			switch {
@@ -180,13 +181,13 @@ Examples:
 					return err
 				}
 				if ipaValue != "" {
-					return d.UsageError("--ipa cannot be combined with --workspace or --project")
+					return d.InvalidUsageError("--ipa cannot be combined with --workspace or --project")
 				}
 				if pkgValue != "" {
-					return d.UsageError("--pkg cannot be combined with --workspace or --project")
+					return d.InvalidUsageError("--pkg cannot be combined with --workspace or --project")
 				}
 				if buildIDValue != "" {
-					return d.UsageError("--build-id cannot be combined with --workspace or --project")
+					return d.InvalidUsageError("--build-id cannot be combined with --workspace or --project")
 				}
 				if versionValue == "" {
 					return d.RequiredFlagError("--version", "--version is required")
@@ -194,9 +195,9 @@ Examples:
 			case uploadMode:
 				if buildIDValue != "" {
 					if ipaValue != "" {
-						return d.UsageError("--ipa and --build-id are mutually exclusive")
+						return d.InvalidUsageError("--ipa and --build-id are mutually exclusive")
 					}
-					return d.UsageError("--pkg and --build-id are mutually exclusive")
+					return d.InvalidUsageError("--pkg and --build-id are mutually exclusive")
 				}
 				if pkgValue != "" {
 					if err := validatePublishPKGMetadata(d, versionValue, buildNumberValue); err != nil {
@@ -208,13 +209,13 @@ Examples:
 					return d.UsageError("--upload-only requires --ipa, --pkg, --workspace, or --project")
 				}
 				if buildIDValue == "" && buildNumberValue == "" {
-					return d.UsageError("--ipa or --pkg is required unless --build-id or --build-number is provided")
+					return d.MissingUsageError("--ipa or --pkg is required unless --build-id or --build-number is provided")
 				}
 				if buildIDValue != "" && buildNumberValue != "" {
-					return d.UsageError("--build-id and --build-number are mutually exclusive when --ipa is not provided")
+					return d.InvalidUsageError("--build-id and --build-number are mutually exclusive when --ipa is not provided")
 				}
 				if versionValue != "" && buildNumberValue == "" {
-					return d.UsageError("--version cannot be combined with --build-id")
+					return d.InvalidUsageError("--version cannot be combined with --build-id")
 				}
 			}
 
@@ -254,10 +255,10 @@ Examples:
 			}
 
 			if *pollInterval <= 0 {
-				return d.UsageError("--poll-interval must be greater than 0")
+				return d.InvalidUsageError("--poll-interval must be greater than 0")
 			}
 			if *timeout < 0 {
-				return d.UsageError("--timeout must be greater than 0")
+				return d.InvalidUsageError("--timeout must be greater than 0")
 			}
 
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
@@ -745,13 +746,13 @@ Examples:
 				}
 			}
 			if setFlags["metadata-dir"] && metadataDirValue == "" {
-				return d.UsageError("--metadata-dir cannot be empty")
+				return d.InvalidUsageError("--metadata-dir cannot be empty")
 			}
 			if *restart && localBuildMode {
 				return d.UsageError("--restart applies to --ipa and --pkg runs, which keep a journal")
 			}
 			if ipaValue != "" && pkgValue != "" {
-				return d.UsageError("--ipa and --pkg are mutually exclusive")
+				return d.InvalidUsageError("--ipa and --pkg are mutually exclusive")
 			}
 			switch {
 			case localBuildMode:
@@ -759,10 +760,10 @@ Examples:
 					return err
 				}
 				if ipaValue != "" {
-					return d.UsageError("--ipa cannot be combined with --workspace or --project")
+					return d.InvalidUsageError("--ipa cannot be combined with --workspace or --project")
 				}
 				if pkgValue != "" {
-					return d.UsageError("--pkg cannot be combined with --workspace or --project")
+					return d.InvalidUsageError("--pkg cannot be combined with --workspace or --project")
 				}
 				if versionValue == "" {
 					return d.RequiredFlagError("--version", "--version is required")
@@ -776,10 +777,10 @@ Examples:
 				}
 			}
 			if *pollInterval <= 0 {
-				return d.UsageError("--poll-interval must be greater than 0")
+				return d.InvalidUsageError("--poll-interval must be greater than 0")
 			}
 			if *timeout < 0 {
-				return d.UsageError("--timeout must be greater than 0")
+				return d.InvalidUsageError("--timeout must be greater than 0")
 			}
 
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
@@ -814,10 +815,10 @@ Examples:
 			if metadataDirValue != "" {
 				metadataValuesByLocale, err = loadPublishVersionMetadataValues(d.OSPath(metadataDirValue), versionValue)
 				if err != nil {
-					return d.UsageErrorf("--metadata-dir %q: %v", metadataDirValue, err)
+					return d.UsageErr(fmt.Errorf("--metadata-dir %q: %w", metadataDirValue, err))
 				}
 				if err := shared.ValidateVersionLocalizationValueSet(metadataValuesByLocale); err != nil {
-					return d.UsageErrorf("--metadata-dir %q: %v", metadataDirValue, err)
+					return d.UsageErr(fmt.Errorf("--metadata-dir %q: %w", metadataDirValue, err))
 				}
 			}
 
@@ -1034,7 +1035,7 @@ Examples:
 				})
 				if metadataErr != nil {
 					if shared.IsLocalizationInputError(metadataErr) {
-						return d.UsageErrorf("--metadata-dir %q: %v", metadataDirValue, metadataErr)
+						return d.UsageErr(fmt.Errorf("--metadata-dir %q: %w", metadataDirValue, metadataErr))
 					}
 					return fmt.Errorf("publish appstore: apply metadata: %w", metadataErr)
 				}
@@ -1375,7 +1376,7 @@ func uploadBuildArtifactAndWaitForID(ctx context.Context, d *shared.Deps, client
 func findPublishBuildByNumber(ctx context.Context, d *shared.Deps, client *asc.Client, appID, version, buildNumber, platform string) (*asc.BuildResponse, error) {
 	buildNumber = strings.TrimSpace(buildNumber)
 	if buildNumber == "" {
-		return nil, fmt.Errorf("build number is required")
+		return nil, fmt.Errorf("build number is %w", inputerror.ErrRequired)
 	}
 	version = strings.TrimSpace(version)
 	platform = strings.TrimSpace(platform)
@@ -1472,7 +1473,7 @@ func validatePublishPKGMetadata(d *shared.Deps, version, buildNumber string) err
 		missingFlags = append(missingFlags, "--build-number")
 	}
 	if len(missingFlags) > 0 {
-		return d.UsageErrorf("%s required for PKG uploads", strings.Join(missingFlags, " and "))
+		return d.MissingUsageErrorf("%s required for PKG uploads", strings.Join(missingFlags, " and "))
 	}
 	return nil
 }
@@ -1492,7 +1493,7 @@ func resolvePublishIPA(d *shared.Deps, ipaPath, version, buildNumber, platform s
 	if info.Platform == "" {
 		info.Platform = asc.Platform(platform)
 	} else if platformWasSet && platform != string(info.Platform) {
-		return nil, shared.IPABundleInfo{}, d.UsageErrorf("--platform %s does not match IPA platform %s", platform, info.Platform)
+		return nil, shared.IPABundleInfo{}, d.InvalidUsageErrorf("--platform %s does not match IPA platform %s", platform, info.Platform)
 	}
 	_, err = validatePublishPrebuiltArtifactPlatform(d, ipaPath, "", string(info.Platform), platformWasSet)
 	return fileInfo, info, err
@@ -1503,13 +1504,13 @@ func validatePublishPrebuiltArtifactPlatform(d *shared.Deps, ipaPath, pkgPath, p
 		if !platformWasSet {
 			return "", d.UsageError("--ipa contains a macOS app; use --pkg with --version and --build-number")
 		}
-		return "", d.UsageError("--ipa is not supported with --platform MAC_OS; use --pkg with --version and --build-number")
+		return "", d.InvalidUsageError("--ipa is not supported with --platform MAC_OS; use --pkg with --version and --build-number")
 	}
 	if strings.TrimSpace(pkgPath) == "" {
 		return platform, nil
 	}
 	if platformWasSet && platform != string(asc.PlatformMacOS) {
-		return "", d.UsageErrorf("--platform %s does not match PKG platform MAC_OS", platform)
+		return "", d.InvalidUsageErrorf("--platform %s does not match PKG platform MAC_OS", platform)
 	}
 	return string(asc.PlatformMacOS), nil
 }

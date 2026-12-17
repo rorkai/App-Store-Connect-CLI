@@ -54,7 +54,7 @@ Examples:
 			switch bumpValue {
 			case shared.VersionBumpMajor, shared.VersionBumpMinor, shared.VersionBumpPatch:
 			default:
-				return d.UsageErrorf("versions next: --bump must be one of major, minor, patch (got %q)", *bump)
+				return d.InvalidUsageErrorf("versions next: --bump must be one of major, minor, patch (got %q)", *bump)
 			}
 
 			client, err := d.Client()

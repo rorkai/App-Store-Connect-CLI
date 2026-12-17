@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // TierEntry represents a single tier in a territory's price point list.
@@ -196,10 +197,10 @@ func normalizeTierResolverInputs(resourceName, resourceID, territory string) (st
 	normalizedResourceID := strings.TrimSpace(resourceID)
 	normalizedTerritory := strings.ToUpper(strings.TrimSpace(territory))
 	if normalizedResourceID == "" {
-		return "", "", fmt.Errorf("%s ID is required for tier resolution", resourceName)
+		return "", "", fmt.Errorf("%s ID is %w for tier resolution", resourceName, inputerror.ErrRequired)
 	}
 	if normalizedTerritory == "" {
-		return "", "", fmt.Errorf("territory is required for tier resolution")
+		return "", "", fmt.Errorf("territory is %w for tier resolution", inputerror.ErrRequired)
 	}
 	return normalizedResourceID, normalizedTerritory, nil
 }

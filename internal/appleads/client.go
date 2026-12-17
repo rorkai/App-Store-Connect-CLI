@@ -16,6 +16,7 @@ import (
 	"unicode"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
@@ -150,16 +151,16 @@ func validateCredentials(credentials Credentials) error {
 		return nil
 	}
 	if credentials.ClientID == "" {
-		return fmt.Errorf("client ID is required")
+		return fmt.Errorf("client ID is %w", inputerror.ErrRequired)
 	}
 	if credentials.TeamID == "" {
-		return fmt.Errorf("team ID is required")
+		return fmt.Errorf("team ID is %w", inputerror.ErrRequired)
 	}
 	if credentials.KeyID == "" {
-		return fmt.Errorf("key ID is required")
+		return fmt.Errorf("key ID is %w", inputerror.ErrRequired)
 	}
 	if credentials.PrivateKeyPath == "" && credentials.PrivateKeyPEM == "" {
-		return fmt.Errorf("private key is required")
+		return fmt.Errorf("private key is %w", inputerror.ErrRequired)
 	}
 	return nil
 }
@@ -410,7 +411,7 @@ func (c *Client) contextHeader(kind ContextKind) (string, error) {
 			if kind == ContextAdAccountOptional {
 				return "", nil
 			}
-			return "", fmt.Errorf("ad account ID is required")
+			return "", fmt.Errorf("ad account ID is %w", inputerror.ErrRequired)
 		}
 		return "adAccountId=" + adAccountID + ";", nil
 	default:
@@ -421,7 +422,7 @@ func (c *Client) contextHeader(kind ContextKind) (string, error) {
 func (c *Client) requestURLForVersion(version APIVersion, path string, query url.Values) (string, error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
-		return "", fmt.Errorf("path is required")
+		return "", fmt.Errorf("path is %w", inputerror.ErrRequired)
 	}
 	parsed, err := url.Parse(path)
 	if err != nil {
@@ -521,7 +522,7 @@ func expandPath(path string, params map[string]string) (string, error) {
 	for key, value := range params {
 		value = strings.TrimSpace(value)
 		if value == "" {
-			return "", fmt.Errorf("%s is required", key)
+			return "", fmt.Errorf("%s is %w", key, inputerror.ErrRequired)
 		}
 		result = strings.ReplaceAll(result, "{"+key+"}", url.PathEscape(value))
 	}

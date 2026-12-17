@@ -20,6 +20,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/distribution"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
@@ -258,7 +259,7 @@ func Install(ctx context.Context, options InstallOptions) (*asc.XcodeInstallResu
 
 	runner := installRunner
 	if runner == nil {
-		return fail(&inspection, nil, "device-discovery", "devicectl_unavailable", fmt.Errorf("connected-device installation runner is required"))
+		return fail(&inspection, nil, "device-discovery", "devicectl_unavailable", fmt.Errorf("connected-device installation runner is %w", inputerror.ErrRequired))
 	}
 	environment := installEnvironment(options.Environment)
 	devicectlPath, err := runner.ResolveDevicectl(requestContext, environment)
@@ -436,7 +437,7 @@ func installFailureCodeForVerificationError(err error) string {
 
 func validateInstallText(value, label string) error {
 	if value == "" {
-		return fmt.Errorf("%s is required", label)
+		return fmt.Errorf("%s is %w", label, inputerror.ErrRequired)
 	}
 	if value != strings.TrimSpace(value) {
 		return fmt.Errorf("%s must not contain leading or trailing whitespace", label)
@@ -589,7 +590,7 @@ func listInstallDevices(ctx context.Context, runner installDeviceRunner, devicec
 		return nil, fmt.Errorf("parse devicectl device discovery result: invalid schema")
 	}
 	if listed.Devices == nil {
-		return nil, fmt.Errorf("parse devicectl device discovery result: devices are required")
+		return nil, fmt.Errorf("parse devicectl device discovery result: devices are %w", inputerror.ErrRequired)
 	}
 	return listed.Devices, nil
 }
@@ -663,7 +664,7 @@ func runInstallCommand(ctx context.Context, runner installDeviceRunner, devicect
 		return fmt.Errorf("parse devicectl app installation result: target device is missing or unexpected")
 	}
 	if len(installed.InstalledApplications) == 0 {
-		return fmt.Errorf("parse devicectl app installation result: installed applications are required")
+		return fmt.Errorf("parse devicectl app installation result: installed applications are %w", inputerror.ErrRequired)
 	}
 	found := false
 	for _, app := range installed.InstalledApplications {
@@ -971,7 +972,7 @@ func parseDevicectlEnvelope(payload []byte, commandType string) (devicectlEnvelo
 		return devicectlEnvelope{}, fmt.Errorf("parse devicectl JSON output: unsupported JSON schema version %d", envelope.Info.JSONVersion)
 	}
 	if envelope.Info.Outcome == "" {
-		return devicectlEnvelope{}, fmt.Errorf("parse devicectl JSON output: outcome is required")
+		return devicectlEnvelope{}, fmt.Errorf("parse devicectl JSON output: outcome is %w", inputerror.ErrRequired)
 	}
 	return envelope, nil
 }
@@ -1211,7 +1212,7 @@ func requiredInstallString(values map[string]json.RawMessage, keys ...string) (s
 		}
 		return value, nil
 	}
-	return "", fmt.Errorf("parse devicectl result: required field is missing")
+	return "", fmt.Errorf("parse devicectl result: %w field is missing", inputerror.ErrRequired)
 }
 
 func structuredInstallCommandError(stage string, envelope devicectlEnvelope, runErr error) error {

@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 var (
@@ -27,7 +29,7 @@ func validateWorkspaceProjectPair(workspacePath, projectPath string) error {
 	hasWorkspace := workspacePath != ""
 	hasProject := projectPath != ""
 	if hasWorkspace == hasProject {
-		return fmt.Errorf("exactly one of --workspace or --project is required")
+		return fmt.Errorf("exactly one of --workspace or --project is %w", inputerror.ErrRequired)
 	}
 	return nil
 }

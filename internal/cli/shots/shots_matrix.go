@@ -119,7 +119,7 @@ without changing the matrix outcome; final stdout output is unchanged.`,
 			}
 
 			if progressSet && strings.TrimSpace(*progressFile) == "" {
-				return d.UsageError("--progress-file must not be empty")
+				return d.InvalidUsageError("--progress-file must not be empty")
 			}
 
 			absPlanPath, err := d.Abs(planValue)
@@ -141,14 +141,14 @@ without changing the matrix outcome; final stdout output is unchanged.`,
 				prepareProgress = func(outputPaths []string) error {
 					path, err := d.Abs(*progressFile)
 					if err != nil {
-						return d.UsageErrorf("--progress-file: %v", err)
+						return d.UsageErr(fmt.Errorf("--progress-file: %w", err))
 					}
 					if err := screenshots.ValidateMatrixProgressPath(path, outputPaths); err != nil {
-						return d.UsageErrorf("--progress-file: %v", err)
+						return d.UsageErr(fmt.Errorf("--progress-file: %w", err))
 					}
 					progress, err = d.OpenProgressFile(path)
 					if err != nil {
-						return d.UsageErrorf("--progress-file: %v", err)
+						return d.UsageErr(fmt.Errorf("--progress-file: %w", err))
 					}
 					return nil
 				}

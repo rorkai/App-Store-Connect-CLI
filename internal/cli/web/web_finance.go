@@ -114,7 +114,7 @@ Example:
 			}
 			destination, err := newTransactionTaxDownloadDestination(d, outPath)
 			if err != nil {
-				return d.UsageErrorf("--output-path must be a file path: %v", err)
+				return d.InvalidUsageErrorf("--output-path must be a file path: %v", err)
 			}
 			defer destination.close()
 			if err := destination.check(); err != nil {

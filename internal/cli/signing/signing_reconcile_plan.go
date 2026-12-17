@@ -119,19 +119,19 @@ func executeSigningReconcilePlan(ctx context.Context, d *shared.Deps, options si
 func validateSigningReconcileInputPaths(d *shared.Deps, paths signingReconcilePaths) error {
 	devicesPath, err := filepath.Abs(paths.DevicesFile)
 	if err != nil {
-		return d.UsageErrorf("invalid --devices-file path")
+		return d.InvalidUsageErrorf("invalid --devices-file path")
 	}
 	planPath, err := filepath.Abs(paths.PlanPath)
 	if err != nil {
-		return d.UsageErrorf("invalid --state-dir path")
+		return d.InvalidUsageErrorf("invalid --state-dir path")
 	}
 	if devicesPath == planPath {
-		return d.UsageErrorf("--devices-file must be distinct from the generated plan path")
+		return d.InvalidUsageErrorf("--devices-file must be distinct from the generated plan path")
 	}
 	devicesInfo, devicesErr := os.Stat(devicesPath)
 	planInfo, planErr := os.Stat(planPath)
 	if devicesErr == nil && planErr == nil && os.SameFile(devicesInfo, planInfo) {
-		return d.UsageErrorf("--devices-file must be distinct from the generated plan path")
+		return d.InvalidUsageErrorf("--devices-file must be distinct from the generated plan path")
 	}
 	return nil
 }

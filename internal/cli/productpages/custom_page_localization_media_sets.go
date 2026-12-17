@@ -112,7 +112,7 @@ Examples:
 					return d.RequiredFlag("--localization-id")
 				}
 				if trimmedNext != "" {
-					return d.UsageError("product-pages custom-pages localizations screenshot-sets list: --next cannot be combined with --include-screenshots")
+					return d.InvalidUsageError("product-pages custom-pages localizations screenshot-sets list: --next cannot be combined with --include-screenshots")
 				}
 				if !*paginate {
 					return d.UsageError("custom-pages localizations screenshot-sets list: --include-screenshots requires --paginate")

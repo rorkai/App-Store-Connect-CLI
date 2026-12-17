@@ -57,19 +57,19 @@ Examples:
 				}
 			}
 			if _, ok := parseAppPriceDateStrict(startDate); !ok {
-				return d.UsageError("--start-date must be in YYYY-MM-DD format")
+				return d.InvalidUsageError("--start-date must be in YYYY-MM-DD format")
 			}
 			endSet := shared.FlagProvided(fs, "end-date")
 			if endSet {
 				if _, ok := parseAppPriceDateStrict(endDate); !ok || endDate == "" {
-					return d.UsageError("--end-date must be in YYYY-MM-DD format")
+					return d.InvalidUsageError("--end-date must be in YYYY-MM-DD format")
 				}
 				if endDate <= startDate {
-					return d.UsageError("--end-date must be after --start-date")
+					return d.InvalidUsageError("--end-date must be after --start-date")
 				}
 			}
 			if startDate < shared.PricingDate(d.Now()).Format(appPriceDateLayout) {
-				return d.UsageError("--start-date must be today or later in US Pacific time")
+				return d.InvalidUsageError("--start-date must be today or later in US Pacific time")
 			}
 			if !*confirm {
 				return d.RequiredFlag("--confirm")
@@ -106,7 +106,7 @@ Examples:
 				return fmt.Errorf("pricing schedule edit: the schedule changed during the edit; read the schedule and retry")
 			}
 			if startDate < shared.PricingDate(d.Now()).Format(appPriceDateLayout) {
-				return d.UsageError("--start-date must be today or later in US Pacific time")
+				return d.InvalidUsageError("--start-date must be today or later in US Pacific time")
 			}
 			var result *asc.AppPriceScheduleResponse
 			if err := run(ctx, func(callCtx context.Context) error {

@@ -149,7 +149,7 @@ func requireMetadataDir(d *shared.Deps, dir, dirFlag string, includes []string) 
 		return nil
 	}
 	hint := fmt.Sprintf("Pass the directory that holds your metadata files to %s, or pull current values into a new directory with asc metadata pull --app APP_ID --version VERSION --dir ./metadata-current --include %s.", dirFlag, strings.Join(includes, ","))
-	missing := d.UsageErrorf("%s does not exist: %s", dirFlag, dir)
+	missing := d.MissingUsageErrorf("%s does not exist: %s", dirFlag, dir)
 	return shared.WithDiagnostic(d.WithUsageHint(missing, shared.JSONHint(hint)), shared.DiagnosticFileNotFound, dirFlag)
 }
 
@@ -170,7 +170,7 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 		return nil, shared.ClassifyLocalFileError(fmt.Errorf("failed to read %s: %w", path, err), parameter, shared.DiagnosticInvalidInput)
 	}
 	invalidSchemaWithHint := func(hintOverride, detail, format string, args ...any) error {
-		err := d.UsageErrorf("invalid metadata schema in %s: %s", path, fmt.Sprintf(format, args...))
+		err := d.InvalidUsageErrorf("invalid metadata schema in %s: %s", path, fmt.Sprintf(format, args...))
 		err = shared.WithDiagnostic(err, shared.DiagnosticFileInvalidFormat, parameter)
 		schemaErr := settingsSchemaError{error: err, filename: scope.fileName, scope: scope.name, parameter: parameter, hintOverride: hintOverride, detail: detail}
 		d.PrintHint(schemaErr.hint())

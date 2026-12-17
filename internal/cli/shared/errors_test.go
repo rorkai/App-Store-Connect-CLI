@@ -5,16 +5,25 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
+	"io/fs"
+	"path/filepath"
 	"reflect"
+	"regexp"
+	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 func TestUsageErrorPreservesValidationMessage(t *testing.T) {
 	var usageErr error
 	_, stderr := captureOutput(t, func() {
-		usageErr = UsageError("--limit must be positive")
+		usageErr = InvalidUsageError("--limit must be positive")
 	})
 
 	if usageErr.Error() != "--limit must be positive" {
@@ -158,34 +167,87 @@ func TestDepsInvalidInputErrorReportsWithoutUsagePage(t *testing.T) {
 	if got := ClassifyUsageError(err); got != UsageErrorInvalidValue {
 		t.Fatalf("ClassifyUsageError() = %q, want %q", got, UsageErrorInvalidValue)
 	}
-	if got := ClassifyUsageError(d.InvalidInputError("auth login: --key-json field \"key_id\" is required")); got != UsageErrorMissingRequired {
-		t.Fatalf("ClassifyUsageError() = %q, want %q, as UsageError classifies it", got, UsageErrorMissingRequired)
-	}
 }
 
-func TestNewReportedUsageErrorNormalizesUnknownKind(t *testing.T) {
-	err := NewReportedUsageError(UsageErrorKind("unknown"), "--app is required")
-	if got := ClassifyUsageError(err); got != UsageErrorMissingRequired {
-		t.Fatalf("ClassifyUsageError() = %q, want %q", got, UsageErrorMissingRequired)
-	}
-}
-
-func TestUsageErrorClassifiesRefusedValuesAndCombinations(t *testing.T) {
-	tests := []struct {
-		message string
-		want    UsageErrorKind
+// TestUsageErrorKindComesFromTheCreator fails if a usage error's kind is read
+// from its message again: each creator states its kind, whatever the text says.
+func TestUsageErrorKindComesFromTheCreator(t *testing.T) {
+	d := &Deps{IO: &IO{ErrOut: io.Discard}}
+	messages := []string{"--app is required", "--limit must be positive", "unexpected argument"}
+	for _, tt := range []struct {
+		name   string
+		create func(string) error
+		want   UsageErrorKind
 	}{
-		{"--build-id cannot be combined with --app, --latest, or --build-number", UsageErrorInvalidValue},
-		{"--version 1_0 is not supported for --type SALES --subtype SUMMARY --frequency DAILY", UsageErrorInvalidValue},
-		{"--branch must not be empty", UsageErrorInvalidValue},
-		{"--tag and --branch are mutually exclusive", UsageErrorInvalidValue},
-		{"--overwrite requires --path", UsageErrorOther},
-	}
-	for _, test := range tests {
-		err := usageErrorTo(io.Discard, test.message)
-		if got := ClassifyUsageError(err); got != test.want {
-			t.Errorf("ClassifyUsageError(%q) = %q, want %q", test.message, got, test.want)
+		{name: "UsageError", create: d.UsageError, want: UsageErrorOther},
+		{name: "InvalidUsageError", create: d.InvalidUsageError, want: UsageErrorInvalidValue},
+		{name: "MissingUsageError", create: d.MissingUsageError, want: UsageErrorMissingRequired},
+		{name: "InvalidInputError", create: d.InvalidInputError, want: UsageErrorInvalidValue},
+		{name: "UsageErr of a plain error", create: func(message string) error { return d.UsageErr(errors.New(message)) }, want: UsageErrorInvalidValue},
+		{name: "UsageErr of a required-input error", create: func(message string) error { return d.UsageErr(fmt.Errorf("%s: %w", message, inputerror.ErrRequired)) }, want: UsageErrorMissingRequired},
+		{name: "NewReportedUsageError without a kind", create: func(message string) error { return NewReportedUsageError("", message) }, want: UsageErrorOther},
+	} {
+		for _, message := range messages {
+			if got := ClassifyUsageError(tt.create(message)); got != tt.want {
+				t.Errorf("%s(%q) kind = %q, want %q", tt.name, message, got, tt.want)
+			}
 		}
+	}
+
+	// UsageErr reads missing input only from the error's type, so an error
+	// whose message says something is required must wrap
+	// inputerror.ErrRequired, or it reaches the operator as an invalid value.
+	_, currentFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("locate test file")
+	}
+	repoRoot := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(currentFile))))
+	required := regexp.MustCompile(`(^|[^A-Za-z])required([^A-Za-z]|$)`)
+	fset := token.NewFileSet()
+	var untyped []string
+	for _, dir := range []string{filepath.Join(repoRoot, "internal", "cli"), filepath.Join(repoRoot, "cmd")} {
+		err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return walkErr
+			}
+			file, err := parser.ParseFile(fset, path, nil, 0)
+			if err != nil {
+				return err
+			}
+			ast.Inspect(file, func(node ast.Node) bool {
+				call, ok := node.(*ast.CallExpr)
+				if !ok || len(call.Args) == 0 {
+					return true
+				}
+				selector, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok || (selector.Sel.Name != "Errorf" && selector.Sel.Name != "New") {
+					return true
+				}
+				if pkg, ok := selector.X.(*ast.Ident); !ok || (pkg.Name != "fmt" && pkg.Name != "errors") {
+					return true
+				}
+				literal, ok := call.Args[0].(*ast.BasicLit)
+				if !ok || literal.Kind != token.STRING || !required.MatchString(literal.Value) {
+					return true
+				}
+				for _, arg := range call.Args[1:] {
+					if sel, ok := arg.(*ast.SelectorExpr); ok && sel.Sel.Name == "ErrRequired" {
+						return true
+					}
+				}
+				position := fset.Position(call.Pos())
+				relative, _ := filepath.Rel(repoRoot, position.Filename)
+				untyped = append(untyped, fmt.Sprintf("%s:%d", relative, position.Line))
+				return true
+			})
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("scan %s: %v", dir, err)
+		}
+	}
+	if len(untyped) > 0 {
+		t.Errorf("errors saying something is required must wrap inputerror.ErrRequired:\n%s", strings.Join(untyped, "\n"))
 	}
 }
 

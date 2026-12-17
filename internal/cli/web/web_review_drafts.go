@@ -40,7 +40,7 @@ func validateResolutionCenterMessageLength(d *shared.Deps, flagName, body string
 	}
 	message := fmt.Sprintf("%s is %s characters; a Resolution Center message holds at most %s. Remove at least %s %s.",
 		flagName, formatWebReviewCount(length), formatWebReviewCount(resolutionCenterMessageMaxCharacters), formatWebReviewCount(over), unit)
-	return shared.WithDiagnostic(d.UsageError(message), shared.DiagnosticInvalidInput, flagName)
+	return shared.WithDiagnostic(d.InvalidUsageError(message), shared.DiagnosticInvalidInput, flagName)
 }
 
 // formatWebReviewCount writes a non-negative count with thousands separators.
@@ -176,7 +176,7 @@ Example:
 			}
 			resolvedDraftID := strings.TrimSpace(*draftID)
 			if shared.FlagProvided(fs, "draft-id") && resolvedDraftID == "" {
-				return d.UsageError("--draft-id must not be empty")
+				return d.InvalidUsageError("--draft-id must not be empty")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -229,7 +229,7 @@ Example:
 			}
 			resolvedDraftID := strings.TrimSpace(*draftID)
 			if shared.FlagProvided(fs, "draft-id") && resolvedDraftID == "" {
-				return d.UsageError("--draft-id must not be empty")
+				return d.InvalidUsageError("--draft-id must not be empty")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -276,15 +276,15 @@ func readWebReviewDraftBody(d *shared.Deps, fs *flag.FlagSet, message, bodyFile 
 	bodyFileSet := shared.FlagProvided(fs, "body-file")
 	switch {
 	case messageSet && bodyFileSet:
-		return "", d.UsageError("--message and --body-file cannot be combined")
+		return "", d.InvalidUsageError("--message and --body-file cannot be combined")
 	case !messageSet && !bodyFileSet:
-		return "", d.UsageError("exactly one of --message or --body-file is required")
+		return "", d.MissingUsageError("exactly one of --message or --body-file is required")
 	case messageSet:
 		if !utf8.ValidString(message) {
-			return "", d.UsageError("--message must be valid UTF-8")
+			return "", d.InvalidUsageError("--message must be valid UTF-8")
 		}
 		if strings.TrimSpace(message) == "" {
-			return "", d.UsageError("--message must not be empty")
+			return "", d.InvalidUsageError("--message must not be empty")
 		}
 		if err := validateResolutionCenterMessageLength(d, "--message", message); err != nil {
 			return "", err
@@ -294,7 +294,7 @@ func readWebReviewDraftBody(d *shared.Deps, fs *flag.FlagSet, message, bodyFile 
 
 	path := strings.TrimSpace(bodyFile)
 	if path == "" {
-		return "", d.UsageError("--body-file must not be empty")
+		return "", d.InvalidUsageError("--body-file must not be empty")
 	}
 	if path == "-" {
 		return "", d.UsageError("--body-file does not support stdin")
@@ -309,7 +309,7 @@ func readWebReviewDraftBody(d *shared.Deps, fs *flag.FlagSet, message, bodyFile 
 		return "", fmt.Errorf("read --body-file: %w", err)
 	}
 	if int64(len(body)) > webReviewDraftBodyMaxBytes {
-		return "", d.UsageError(fmt.Sprintf("--body-file exceeds the %d-byte size limit", webReviewDraftBodyMaxBytes))
+		return "", d.InvalidUsageError(fmt.Sprintf("--body-file exceeds the %d-byte size limit", webReviewDraftBodyMaxBytes))
 	}
 	if !utf8.Valid(body) {
 		return "", d.UsageError("--body-file must contain valid UTF-8")

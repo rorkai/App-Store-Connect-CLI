@@ -105,7 +105,7 @@ Examples:
 			})
 			return func() (err error) {
 				if includeValue, err = normalizeAppClipDefaultExperienceInclude(*include); err != nil {
-					return d.UsageErrorf("app-clips default-experiences view: %v", err)
+					return d.UsageErr(fmt.Errorf("app-clips default-experiences view: %w", err))
 				}
 				included, err = includedFields.ResolveWith(d, "app-clips default-experiences view", "", includeValue)
 				return err
@@ -153,14 +153,14 @@ Examples:
 			templateValue := strings.TrimSpace(*templateID)
 			templateProvided := shared.FlagProvided(fs, "template-id")
 			if templateProvided && templateValue == "" {
-				return d.UsageError("app-clips default-experiences create: --template-id must not be empty")
+				return d.InvalidUsageError("app-clips default-experiences create: --template-id must not be empty")
 			}
 
 			var attrs *asc.AppClipDefaultExperienceCreateAttributes
 			if strings.TrimSpace(*action) != "" {
 				actionValue, err := normalizeAppClipAction(*action)
 				if err != nil {
-					return d.UsageErrorf("app-clips default-experiences create: %v", err)
+					return d.UsageErr(fmt.Errorf("app-clips default-experiences create: %w", err))
 				}
 				attrs = &asc.AppClipDefaultExperienceCreateAttributes{
 					Action: &actionValue,
@@ -224,7 +224,7 @@ Examples:
 			if visited["action"] {
 				actionValue, err := normalizeAppClipAction(*action)
 				if err != nil {
-					return d.UsageErrorf("app-clips default-experiences update: %v", err)
+					return d.UsageErr(fmt.Errorf("app-clips default-experiences update: %w", err))
 				}
 				attrs = &asc.AppClipDefaultExperienceUpdateAttributes{
 					Action: &actionValue,

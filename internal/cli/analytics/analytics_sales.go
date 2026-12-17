@@ -132,7 +132,7 @@ Examples:
 						shared.JSONHint(fmt.Sprintf("--type %s supports --subtype (--frequency): %s.", salesType, salesReportTypeCombinations(salesType))),
 					)
 				}
-				return shared.NewErrorWithCause(d.UsageError(fmt.Sprintf("analytics sales: %v", err)), err)
+				return shared.NewErrorWithCause(d.UsageErr(fmt.Errorf("analytics sales: %w", err)), err)
 			}
 			if salesType == asc.SalesReportTypeInstalls {
 				fmt.Fprintln(d.IO.ErrOut, "Warning: the INSTALLS report type is deprecated. Apple stopped generating new INSTALLS reports on November 4, 2026; reports generated before then can still be downloaded.")
@@ -249,7 +249,7 @@ Examples:
 func salesUsageError(d *shared.Deps, code shared.DiagnosticCode, param string, err error, hint shared.JSONHint) error {
 	return shared.WithDiagnostic(
 		shared.WithJSONRecoveryHint(
-			d.UsageError(fmt.Sprintf("analytics sales: %v", err)),
+			d.UsageErr(fmt.Errorf("analytics sales: %w", err)),
 			hint,
 		),
 		code,

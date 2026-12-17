@@ -254,7 +254,7 @@ Examples:
 				}
 				locales = shared.SplitCSV(*locale)
 				if err := shared.ValidateBuildLocalizationLocales(locales); err != nil {
-					return d.UsageErrorf("apps search-keywords list: %v", err)
+					return d.UsageErr(fmt.Errorf("apps search-keywords list: %w", err))
 				}
 				return nil
 			}

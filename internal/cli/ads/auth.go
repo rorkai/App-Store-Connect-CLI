@@ -87,7 +87,7 @@ Examples:
 				return d.RequiredFlag("--private-key")
 			}
 			if *skipValidation && *network {
-				return d.UsageError("--skip-validation and --network are mutually exclusive")
+				return d.InvalidUsageError("--skip-validation and --network are mutually exclusive")
 			}
 			if *local && !*bypassKeychain && !appleads.ShouldBypassKeychain() {
 				return d.UsageError("--local requires --bypass-keychain or ASC_ADS_BYPASS_KEYCHAIN set to 1/true/yes/y/on")
@@ -444,7 +444,7 @@ Examples:
 			orgID, orgSource := discoverOrgIDWithSource(common, credentials)
 			adAccountID, adAccountSource, err := discoverAdAccountIDWithSource(common, credentials)
 			if err != nil {
-				return d.UsageErrorf("ads auth discover: %v", err)
+				return d.UsageErr(fmt.Errorf("ads auth discover: %w", err))
 			}
 			client, err := appleads.NewClient(credentials, appleads.WithTransport(d.HTTPTransport()))
 			if err != nil {
@@ -869,10 +869,10 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			trimmedName := strings.TrimSpace(*name)
 			if trimmedName == "" && *name != "" {
-				return d.UsageError("--name cannot be blank")
+				return d.InvalidUsageError("--name cannot be blank")
 			}
 			if trimmedName != "" && *all {
-				return d.UsageError("--all and --name are mutually exclusive")
+				return d.InvalidUsageError("--all and --name are mutually exclusive")
 			}
 			if trimmedName == "" && !*all {
 				return d.UsageError("provide --name or --all")

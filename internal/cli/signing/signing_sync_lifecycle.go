@@ -346,7 +346,7 @@ func parseProfileExpiry(value string) (time.Time, bool) {
 // before any secret read, client creation, or network request.
 func validateSigningSyncLifecycleFlags(d *shared.Deps, profileType, storageKind, deviceIDs string, renewExpired, forceForNewDevices, includeMac bool) error {
 	if forceForNewDevices && !isDeviceProfileType(profileType) {
-		return d.UsageErrorf("--force-for-new-devices requires a development or ad hoc profile type; %s profiles have no device list", profileType)
+		return d.InvalidUsageErrorf("--force-for-new-devices requires a development or ad hoc profile type; %s profiles have no device list", profileType)
 	}
 	if includeMac && !forceForNewDevices {
 		return d.UsageError("--include-mac-in-profiles requires --force-for-new-devices")
@@ -355,10 +355,10 @@ func validateSigningSyncLifecycleFlags(d *shared.Deps, profileType, storageKind,
 		return d.UsageError("--include-mac-in-profiles supports only IOS_APP_DEVELOPMENT and IOS_APP_ADHOC profiles")
 	}
 	if includeMac && strings.TrimSpace(deviceIDs) != "" {
-		return d.UsageError("--include-mac-in-profiles cannot be combined with --device; list Mac device IDs in --device instead")
+		return d.InvalidUsageError("--include-mac-in-profiles cannot be combined with --device; list Mac device IDs in --device instead")
 	}
 	if (renewExpired || forceForNewDevices) && storageKind != signingSyncStorageGit {
-		return d.UsageErrorf("--renew-expired and --force-for-new-devices require --storage %s so replaced profiles can be removed from the store", signingSyncStorageGit)
+		return d.MissingUsageErrorf("--renew-expired and --force-for-new-devices require --storage %s so replaced profiles can be removed from the store", signingSyncStorageGit)
 	}
 	return nil
 }

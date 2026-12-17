@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // placementParent is one resource that owns asset library placements, selected by flag.
@@ -123,7 +125,7 @@ func (p placementParents) listParent(next bool) (placementParent, string, placem
 	if len(p.options) == 1 {
 		parent, id, _ := p.chosen()
 		if !next && id == "" {
-			return parent, "", nil, fmt.Errorf("--%s is required", parent.flag)
+			return parent, "", nil, fmt.Errorf("--%s is %w", parent.flag, inputerror.ErrRequired)
 		}
 		return parent, id, nil, nil
 	}

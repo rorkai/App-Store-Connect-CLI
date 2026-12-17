@@ -175,7 +175,7 @@ func newIAPVersionImagesUpdateCommand(d *shared.Deps) *ffcli.Command {
 			}
 			uploadedValue, err := strconv.ParseBool(strings.TrimSpace(*uploaded))
 			if err != nil {
-				return d.UsageError("iap versions images update: --uploaded must be true or false")
+				return d.InvalidUsageError("iap versions images update: --uploaded must be true or false")
 			}
 			client, err := d.Client()
 			if err != nil {

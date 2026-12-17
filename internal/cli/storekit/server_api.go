@@ -374,7 +374,7 @@ Examples:
   asc storekit groups members --group-id 900000000000000000 --environment sandbox --paginate`, fs,
 		func(ctx context.Context, args []string) error {
 			if shared.FlagProvided(fs, "limit") && (*limit < 1 || *limit > 100) {
-				return d.UsageError("storekit groups members: --limit must be between 1 and 100")
+				return d.InvalidUsageError("storekit groups members: --limit must be between 1 and 100")
 			}
 			if err := validateServerRead(d, flags, requiredFlag{"--group-id", *groupID}); err != nil {
 				return err
@@ -493,22 +493,22 @@ func transactionHistoryQuery(d *shared.Deps, start, end, productIDs, productType
 		return query, err
 	}
 	if !query.StartDate.IsZero() && !query.EndDate.IsZero() && !query.StartDate.Before(query.EndDate) {
-		return query, d.UsageError("--start must be before --end")
+		return query, d.InvalidUsageError("--start must be before --end")
 	}
 	query.ProductIDs = shared.SplitUniqueCSV(productIDs)
 	query.ProductTypes = shared.SplitCSVUpper(productTypes)
 	for _, productType := range query.ProductTypes {
 		if !slices.Contains(historyProductTypes, productType) {
-			return query, d.UsageErrorf("--product-type must be one of: %s", strings.Join(historyProductTypes, ", "))
+			return query, d.InvalidUsageErrorf("--product-type must be one of: %s", strings.Join(historyProductTypes, ", "))
 		}
 	}
 	query.OwnershipType = strings.ToUpper(strings.TrimSpace(ownershipType))
 	if query.OwnershipType != "" && !slices.Contains(historyOwnershipTypes, query.OwnershipType) {
-		return query, d.UsageErrorf("--ownership-type must be one of: %s", strings.Join(historyOwnershipTypes, ", "))
+		return query, d.InvalidUsageErrorf("--ownership-type must be one of: %s", strings.Join(historyOwnershipTypes, ", "))
 	}
 	query.Sort = strings.ToUpper(strings.TrimSpace(sort))
 	if query.Sort != "" && query.Sort != "ASCENDING" && query.Sort != "DESCENDING" {
-		return query, d.UsageError("--sort must be one of: ASCENDING, DESCENDING")
+		return query, d.InvalidUsageError("--sort must be one of: ASCENDING, DESCENDING")
 	}
 	if revoked.IsSet() {
 		value := revoked.Value()
@@ -527,7 +527,7 @@ func notificationHistoryRequest(d *shared.Deps, start, end, notificationType, su
 		return storekitapi.NotificationHistoryRequest{}, err
 	}
 	if !startDate.Before(endDate) {
-		return storekitapi.NotificationHistoryRequest{}, d.UsageError("--start must be before --end")
+		return storekitapi.NotificationHistoryRequest{}, d.InvalidUsageError("--start must be before --end")
 	}
 	request := storekitapi.NotificationHistoryRequest{
 		StartDate:           startDate.UnixMilli(),
@@ -541,7 +541,7 @@ func notificationHistoryRequest(d *shared.Deps, start, end, notificationType, su
 		return request, d.UsageError("--subtype requires --type")
 	}
 	if request.NotificationType != "" && request.TransactionID != "" {
-		return request, d.UsageError("--type and --transaction-id are mutually exclusive")
+		return request, d.InvalidUsageError("--type and --transaction-id are mutually exclusive")
 	}
 	return request, nil
 }
@@ -551,7 +551,7 @@ func parseSubscriptionStatuses(d *shared.Deps, value string) ([]int, error) {
 	for _, item := range shared.SplitUniqueCSV(value) {
 		status, err := strconv.Atoi(item)
 		if err != nil || status < 1 || status > 5 {
-			return nil, d.UsageError("--status values must be integers from 1 to 5")
+			return nil, d.InvalidUsageError("--status values must be integers from 1 to 5")
 		}
 		statuses = append(statuses, status)
 	}
@@ -570,5 +570,5 @@ func parseOptionalTimeFlag(d *shared.Deps, name, value string) (time.Time, error
 	if parsed, ok := shared.ParseRFC3339Date(value); ok {
 		return parsed, nil
 	}
-	return time.Time{}, d.UsageErrorf("%s must be YYYY-MM-DD or RFC3339", name)
+	return time.Time{}, d.InvalidUsageErrorf("%s must be YYYY-MM-DD or RFC3339", name)
 }

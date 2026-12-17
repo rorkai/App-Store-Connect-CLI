@@ -13,6 +13,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/infoplist"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
 
@@ -92,7 +93,7 @@ func ExtractBundleInfoFromIPA(ipaPath string) (IPABundleInfo, error) {
 // ExtractBundleInfoFromIPAFile reads top-level app metadata from an opened IPA.
 func ExtractBundleInfoFromIPAFile(file *os.File) (IPABundleInfo, error) {
 	if file == nil {
-		return IPABundleInfo{}, fmt.Errorf("open IPA: file is required")
+		return IPABundleInfo{}, fmt.Errorf("open IPA: file is %w", inputerror.ErrRequired)
 	}
 	fileInfo, err := file.Stat()
 	if err != nil {

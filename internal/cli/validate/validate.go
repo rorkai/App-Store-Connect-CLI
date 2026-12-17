@@ -160,7 +160,7 @@ Subscriptions:
 			trimmedVersion := strings.TrimSpace(*version)
 			trimmedVersionID := strings.TrimSpace(*versionID)
 			if trimmedVersion != "" && trimmedVersionID != "" {
-				return shared.WithDiagnostic(d.UsageError("--version and --version-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--version-id")
+				return shared.WithDiagnostic(d.InvalidUsageError("--version and --version-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--version-id")
 			}
 			trimmedAppleID := strings.TrimSpace(*appleID)
 			if trimmedAppleID != "" && !*deep {

@@ -112,7 +112,7 @@ Examples:
 
 			normalizedReportType, err := normalizeFinanceReportType(*reportType)
 			if err != nil {
-				return d.UsageErrorf("finance reports: %v", err)
+				return d.UsageErr(fmt.Errorf("finance reports: %w", err))
 			}
 			reportDate, err := normalizeFinanceReportDate(*date)
 			if err != nil {

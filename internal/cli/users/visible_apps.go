@@ -56,7 +56,7 @@ Examples:
 					return nil
 				}
 				if _, err := extractUserIDFromNextURL(next.String()); err != nil {
-					return d.UsageErrorf("users visible-apps list: %v", err)
+					return d.UsageErr(fmt.Errorf("users visible-apps list: %w", err))
 				}
 				return nil
 			}
@@ -96,7 +96,7 @@ Examples:
 					return nil
 				}
 				if _, err := extractUserIDFromNextURL(next.String()); err != nil {
-					return d.UsageErrorf("users visible-apps view: %v", err)
+					return d.UsageErr(fmt.Errorf("users visible-apps view: %w", err))
 				}
 				return nil
 			}

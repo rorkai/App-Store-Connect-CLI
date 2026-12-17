@@ -82,7 +82,7 @@ func (d *Deps) PricePointTerritoryError(pricePointID, territoryFlag, territory, 
 	if !ok || decoded.TerritoryID == "" || decoded.TerritoryID == territory {
 		return nil
 	}
-	return WithDiagnostic(d.UsageErrorf("--price-point-id is a %s price point, but %s is %s; pass a %s price point from %s --territory %s", decoded.TerritoryID, territoryFlag, territory, territory, listCommand, territory), DiagnosticInvalidInput, "--price-point-id")
+	return WithDiagnostic(d.InvalidUsageErrorf("--price-point-id is a %s price point, but %s is %s; pass a %s price point from %s --territory %s", decoded.TerritoryID, territoryFlag, territory, territory, listCommand, territory), DiagnosticInvalidInput, "--price-point-id")
 }
 
 // ForeignProductPricePoint decodes a price point ID that Apple encoded for a

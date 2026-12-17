@@ -14,6 +14,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assetlibrary"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 var focusedScreenshotDisplayTypes = []string{
@@ -307,7 +308,7 @@ func ExecuteScreenshotSetUpload[T any](ctx context.Context, d *shared.Deps, opts
 		return zero, d.RequiredFlag("--device-type")
 	}
 	if opts.Incremental && screenshotNoWaitFromContext(ctx) {
-		return zero, d.UsageError("--incremental cannot be used with --no-wait")
+		return zero, d.InvalidUsageError("--incremental cannot be used with --no-wait")
 	}
 	if (opts.Replace || opts.Incremental) && !opts.DryRun {
 		if err := opts.RequireConfirm(); err != nil {
@@ -315,10 +316,10 @@ func ExecuteScreenshotSetUpload[T any](ctx context.Context, d *shared.Deps, opts
 		}
 	}
 	if opts.ClientFactory == nil {
-		return zero, fmt.Errorf("client factory is required")
+		return zero, fmt.Errorf("client factory is %w", inputerror.ErrRequired)
 	}
 	if opts.BuildResult == nil {
-		return zero, fmt.Errorf("build result function is required")
+		return zero, fmt.Errorf("build result function is %w", inputerror.ErrRequired)
 	}
 
 	displayType, err := normalizeScreenshotDisplayType(trimmedDeviceType)
@@ -420,7 +421,7 @@ Examples:
 			}
 			if strings.TrimSpace(*setID) != "" {
 				if strings.TrimSpace(*localizationID) != "" || strings.TrimSpace(*appID) != "" || strings.TrimSpace(*version) != "" || strings.TrimSpace(*versionID) != "" || strings.TrimSpace(*platform) != "" || strings.TrimSpace(*locale) != "" {
-					return d.UsageError("screenshots list: --set-id cannot be combined with --version-localization, --app, --version, --version-id, --platform, or --locale")
+					return d.InvalidUsageError("screenshots list: --set-id cannot be combined with --version-localization, --app, --version, --version-id, --platform, or --locale")
 				}
 				return executeScreenshotSetListCommand(ctx, d, strings.TrimSpace(*setID), *fields, *limit, *paginate, output)
 			}
@@ -534,7 +535,7 @@ func executeScreenshotListCommand(ctx context.Context, opts screenshotListComman
 			if strings.TrimSpace(opts.Version) != "" {
 				versionFlag = "--version"
 			}
-			return nil, d.UsageErrorf("--platform with %s requires --app or ASC_APP_ID so ownership and platform can be verified", versionFlag)
+			return nil, d.MissingUsageErrorf("--platform with %s requires --app or ASC_APP_ID so ownership and platform can be verified", versionFlag)
 		}
 		if platformValue != "" {
 			parsedPlatform, platformErr := shared.NormalizeAppStoreVersionPlatform(platformValue)
@@ -836,7 +837,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			filter := strings.TrimSpace(*displayType)
 			if filter != "" && *all {
-				return d.UsageError("--display-type and --all are mutually exclusive")
+				return d.InvalidUsageError("--display-type and --all are mutually exclusive")
 			}
 
 			result := asc.ScreenshotSizesResult{}

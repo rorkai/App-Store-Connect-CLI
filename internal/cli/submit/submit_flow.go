@@ -11,6 +11,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // BuildAttachmentResult captures the resolved state of ensuring a build is
@@ -179,7 +180,7 @@ func ensureBuildAttached(ctx context.Context, d *shared.Deps, client *asc.Client
 		return result, fmt.Errorf("attach build: resolved version ID is empty")
 	}
 	if result.BuildID == "" {
-		return result, fmt.Errorf("attach build: build ID is required")
+		return result, fmt.Errorf("attach build: build ID is %w", inputerror.ErrRequired)
 	}
 
 	buildResp, err := shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.BuildResponse, error) {
@@ -259,11 +260,11 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 	}
 	appID := strings.TrimSpace(opts.AppID)
 	if appID == "" {
-		return result, fmt.Errorf("submit review: app ID is required")
+		return result, fmt.Errorf("submit review: app ID is %w", inputerror.ErrRequired)
 	}
 	platform := strings.TrimSpace(opts.Platform)
 	if platform == "" {
-		return result, fmt.Errorf("submit review: platform is required")
+		return result, fmt.Errorf("submit review: platform is %w", inputerror.ErrRequired)
 	}
 
 	if opts.LookupExistingSubmission {
@@ -907,7 +908,7 @@ func scanActiveReviewSubmissionItems(ctx context.Context, client *asc.Client, su
 		return false, 0, err
 	}
 	if resp == nil || resp.Data == nil {
-		return false, 0, fmt.Errorf("review submission items response data is required")
+		return false, 0, fmt.Errorf("review submission items response data is %w", inputerror.ErrRequired)
 	}
 
 	holdsVersion := false

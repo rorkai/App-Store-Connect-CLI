@@ -14,6 +14,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 func newSubmitStatusCommand(d *shared.Deps) *ffcli.Command {
@@ -49,7 +50,7 @@ Examples:
 				return shared.MissingRequiredUsageError("")
 			}
 			if strings.TrimSpace(*submissionID) != "" && strings.TrimSpace(*versionID) != "" {
-				return d.UsageError("--id and --version-id are mutually exclusive")
+				return d.InvalidUsageError("--id and --version-id are mutually exclusive")
 			}
 
 			client, err := d.Client()
@@ -260,7 +261,7 @@ func applyVersionStatus(result *asc.AppStoreVersionSubmissionStatusResult, versi
 
 func resolveAppIDFromVersionResponse(versionResp *asc.AppStoreVersionResponse) (string, error) {
 	if versionResp == nil {
-		return "", fmt.Errorf("version response is required")
+		return "", fmt.Errorf("version response is %w", inputerror.ErrRequired)
 	}
 	if len(versionResp.Data.Relationships) == 0 {
 		return "", fmt.Errorf("app relationship missing for app store version %q", versionResp.Data.ID)

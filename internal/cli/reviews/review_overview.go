@@ -255,7 +255,7 @@ func resolveReviewOverviewFlags(d *shared.Deps, appID, version, versionID, platf
 	versionValue := strings.TrimSpace(version)
 	versionIDValue := strings.TrimSpace(versionID)
 	if versionValue != "" && versionIDValue != "" {
-		return "", "", "", "", shared.WithDiagnostic(d.UsageError("--version and --version-id are mutually exclusive"), shared.DiagnosticConflictingInput, "")
+		return "", "", "", "", shared.WithDiagnostic(d.InvalidUsageError("--version and --version-id are mutually exclusive"), shared.DiagnosticConflictingInput, "")
 	}
 
 	platformValue := strings.TrimSpace(platform)

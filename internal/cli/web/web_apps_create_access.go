@@ -8,6 +8,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 const (
@@ -20,7 +21,7 @@ func normalizeAppCreateAccess(d *shared.Deps, access string, userIDs []string) (
 	for _, userID := range userIDs {
 		if strings.TrimSpace(userID) == "" {
 			return "", nil, shared.WithDiagnostic(
-				d.UsageError("--user must not be empty"),
+				d.InvalidUsageError("--user must not be empty"),
 				shared.DiagnosticInvalidInput,
 				"--user",
 			)
@@ -58,7 +59,7 @@ func normalizeAppCreateAccess(d *shared.Deps, access string, userIDs []string) (
 		return appCreateAccessLimited, userIDs, nil
 	default:
 		return "", nil, shared.WithDiagnostic(
-			d.UsageError("--access must be full or limited"),
+			d.InvalidUsageError("--access must be full or limited"),
 			shared.DiagnosticInvalidInput,
 			"--access",
 		)
@@ -91,7 +92,7 @@ func ensureAppCreateUsersExist(ctx context.Context, d *shared.Deps, client *asc.
 		if err != nil {
 			if asc.IsNotFound(err) {
 				return shared.WithDiagnostic(
-					d.UsageError(fmt.Sprintf("unknown user ID %q", userID)),
+					d.InvalidUsageError(fmt.Sprintf("unknown user ID %q", userID)),
 					shared.DiagnosticInvalidInput,
 					"--user",
 				)
@@ -100,7 +101,7 @@ func ensureAppCreateUsersExist(ctx context.Context, d *shared.Deps, client *asc.
 		}
 		if user.Data.Attributes.AllAppsVisible {
 			return shared.WithDiagnostic(
-				d.UsageError(fmt.Sprintf("user ID %q has access to all apps; --access limited requires users with limited app visibility", userID)),
+				d.MissingUsageError(fmt.Sprintf("user ID %q has access to all apps; --access limited requires users with limited app visibility", userID)),
 				shared.DiagnosticInvalidInput,
 				"--user",
 			)
@@ -160,7 +161,7 @@ func rollbackAppCreateVisibleApps(ctx context.Context, d *shared.Deps, client *a
 	if len(rollbackErrs) == 0 {
 		return nil
 	}
-	return fmt.Errorf("web apps create failed: access grant partially applied; manual access repair may be required: %w", errors.Join(rollbackErrs...))
+	return fmt.Errorf("web apps create failed: access grant partially applied; manual access repair may be %w: %w", inputerror.ErrRequired, errors.Join(rollbackErrs...))
 }
 
 func readAppCreateAccess(ctx context.Context, client *asc.Client, appID string) (string, []string, error) {

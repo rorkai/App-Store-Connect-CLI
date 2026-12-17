@@ -126,7 +126,7 @@ Examples:
 			}
 			limitSet := shared.FlagProvided(fs, "limit")
 			if limitSet && *limit < 1 {
-				return d.UsageError("--limit must be greater than 0")
+				return d.InvalidUsageError("--limit must be greater than 0")
 			}
 			if err := checkTeamIDFlag(d, *teamID); err != nil {
 				return err

@@ -183,7 +183,7 @@ Examples:
 			}
 			destination, err := newAgreementDownloadDestination(d, outPath)
 			if err != nil {
-				return d.UsageErrorf("--out must be a file path: %v", err)
+				return d.InvalidUsageErrorf("--out must be a file path: %v", err)
 			}
 			defer destination.close()
 			if err := destination.check(*overwrite); err != nil {

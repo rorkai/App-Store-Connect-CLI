@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
@@ -471,7 +472,7 @@ func writeFileNoFollow(path string, data []byte) error {
 func validateRootDir(rootDir string) (string, error) {
 	trimmed := strings.TrimSpace(rootDir)
 	if trimmed == "" {
-		return "", fmt.Errorf("metadata root directory is required")
+		return "", fmt.Errorf("metadata root directory is %w", inputerror.ErrRequired)
 	}
 	return trimmed, nil
 }
@@ -566,7 +567,7 @@ func normalizeMetadataLocaleAliasKey(value string) string {
 func validatePathSegment(label, value string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("%s is required", label)
+		return "", fmt.Errorf("%s is %w", label, inputerror.ErrRequired)
 	}
 	if trimmed == "." || trimmed == ".." {
 		return "", fmt.Errorf("invalid %s %q", label, trimmed)

@@ -137,7 +137,7 @@ func zoneScope(d *shared.Deps, scopeFlags scopeFlags, name string) (cloudkitcore
 	}
 	scope.Zone = strings.TrimSpace(name)
 	if scope.Zone == cloudkitcore.DefaultZone {
-		return scope, d.UsageErrorf("--name must name a custom zone, not %s", cloudkitcore.DefaultZone)
+		return scope, d.InvalidUsageErrorf("--name must name a custom zone, not %s", cloudkitcore.DefaultZone)
 	}
 	return scope, nil
 }

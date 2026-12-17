@@ -371,7 +371,7 @@ func missingBuilderInput(d *Deps, diagnostic, resolveApp bool, name string) erro
 	}
 	message := fmt.Sprintf("--%s is required (or set ASC_APP_ID)", name)
 	if !diagnostic {
-		return d.UsageError(message)
+		return d.MissingUsageError(message)
 	}
 	fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", message)
 	return MissingRequiredUsageError("--" + name)
@@ -460,7 +460,7 @@ Examples:
 			return func() error {
 				for _, value := range SplitCSV(*include) {
 					if value != "territory" {
-						return d.UsageError("--include must be: territory")
+						return d.InvalidUsageError("--include must be: territory")
 					}
 				}
 				prefix := commandErrorPrefixFromUsage(cmd.ShortUsage)
@@ -609,7 +609,7 @@ func bindBuilderFlags(fs *flag.FlagSet, bind func(*flag.FlagSet) func() error) f
 
 func missingBuilderFlag(d *Deps, diagnostic bool, name string) error {
 	if !diagnostic {
-		return d.UsageErrorf("--%s is required", name)
+		return d.MissingUsageErrorf("--%s is required", name)
 	}
 	fmt.Fprintf(d.IO.ErrOut, "Error: --%s is required\n", name)
 	return MissingRequiredUsageError("--" + name)

@@ -1486,12 +1486,12 @@ Examples:
 
 			interval, err := time.ParseDuration(strings.TrimSpace(*pollInterval))
 			if err != nil || interval <= 0 {
-				return d.UsageError("notarization submit: --poll-interval must be a valid positive duration (e.g. 15s, 1m)")
+				return d.InvalidUsageError("notarization submit: --poll-interval must be a valid positive duration (e.g. 15s, 1m)")
 			}
 
 			timeoutDuration, err := time.ParseDuration(strings.TrimSpace(*timeout))
 			if err != nil || timeoutDuration <= 0 {
-				return d.UsageError("notarization submit: --timeout must be a valid positive duration (e.g. 30m, 1h)")
+				return d.InvalidUsageError("notarization submit: --timeout must be a valid positive duration (e.g. 30m, 1h)")
 			}
 			if !*wait && shared.FlagProvided(fs, "poll-interval", "timeout") {
 				return d.UsageError("notarization submit: --timeout and --poll-interval require --wait")
@@ -1751,7 +1751,7 @@ Examples:
 			var destination *notarizationLogDestination
 			if provided["path"] {
 				if strings.TrimSpace(*path) == "" || os.IsPathSeparator((*path)[len(*path)-1]) {
-					return d.UsageError("--path must be a file path")
+					return d.InvalidUsageError("--path must be a file path")
 				}
 				var err error
 				destination, err = newNotarizationLogDestination(d, *path, *overwrite)
@@ -1852,7 +1852,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if *limit < 0 {
-				return d.UsageError("notarization list: --limit must not be negative")
+				return d.InvalidUsageError("notarization list: --limit must not be negative")
 			}
 
 			client, err := d.Client()

@@ -129,7 +129,7 @@ Examples:
 				return d.RequiredFlagError("--source-password", "--source-password is required")
 			}
 			if *confirm && *dryRun {
-				return d.UsageError("--confirm and --dry-run are mutually exclusive")
+				return d.InvalidUsageError("--confirm and --dry-run are mutually exclusive")
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
@@ -242,7 +242,7 @@ func openOpenSSLImportSource(ctx context.Context, d *shared.Deps, location, bran
 		return root, location, func() { _ = root.Close() }, nil
 	}
 	if branch == "" {
-		return rootfs.Root{}, "", nil, d.UsageError("--source-branch must not be empty")
+		return rootfs.Root{}, "", nil, d.InvalidUsageError("--source-branch must not be empty")
 	}
 	tmpDir, err := os.MkdirTemp("", "asc-signing-sync-import-source-*")
 	if err != nil {

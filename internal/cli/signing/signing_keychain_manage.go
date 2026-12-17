@@ -82,7 +82,7 @@ func newSigningKeychainUnlockCommand(d *shared.Deps) *ffcli.Command {
 func newSigningKeychainSetTimeoutCommand(d *shared.Deps) *ffcli.Command {
 	return signingKeychainPasswordCommand(d, "set-timeout", "Set the lock timeout for a dedicated signing keychain.", func(ctx context.Context, options *signingKeychainPasswordOptions) error {
 		if !options.TimeoutSet && !options.NoTimeout {
-			return d.UsageError("signing keychain set-timeout: --timeout or --no-timeout is required")
+			return d.MissingUsageError("signing keychain set-timeout: --timeout or --no-timeout is required")
 		}
 		return applySigningKeychainPasswordCommand(ctx, d, options, "set-timeout")
 	})
@@ -251,10 +251,10 @@ func parseSigningKeychainPasswordOptions(d *shared.Deps, keychainPath, passwordP
 		return signingKeychainPasswordOptions{}, d.RequiredFlagError("--keychain-password-file", "signing keychain: --keychain-password-file is required")
 	}
 	if timeoutSet && noTimeout {
-		return signingKeychainPasswordOptions{}, d.UsageError("signing keychain: --timeout and --no-timeout are mutually exclusive")
+		return signingKeychainPasswordOptions{}, d.InvalidUsageError("signing keychain: --timeout and --no-timeout are mutually exclusive")
 	}
 	if timeoutSet && timeout <= 0 {
-		return signingKeychainPasswordOptions{}, d.UsageError("signing keychain: --timeout must be greater than 0")
+		return signingKeychainPasswordOptions{}, d.InvalidUsageError("signing keychain: --timeout must be greater than 0")
 	}
 	if strings.TrimSpace(partition) == "" {
 		partition = defaultSigningKeychainPartition
@@ -262,7 +262,7 @@ func parseSigningKeychainPasswordOptions(d *shared.Deps, keychainPath, passwordP
 	sha := strings.ToLower(strings.TrimSpace(identitySHA))
 	if sha != "" {
 		if decoded, err := hex.DecodeString(sha); err != nil || len(decoded) != sha256.Size {
-			return signingKeychainPasswordOptions{}, d.UsageError("signing keychain: --identity-sha256 must be 64 hexadecimal characters")
+			return signingKeychainPasswordOptions{}, d.InvalidUsageError("signing keychain: --identity-sha256 must be 64 hexadecimal characters")
 		}
 	}
 	return signingKeychainPasswordOptions{
@@ -423,7 +423,7 @@ func requireKeychainHost(action string) error {
 func resolveExistingKeychainPath(d *shared.Deps, path, action string) (string, error) {
 	trimmed := strings.TrimSpace(path)
 	if trimmed == "" {
-		return "", d.UsageErrorf("signing keychain %s: --keychain is required", action)
+		return "", d.MissingUsageErrorf("signing keychain %s: --keychain is required", action)
 	}
 	absolute, err := filepath.Abs(trimmed)
 	if err != nil {
@@ -453,7 +453,7 @@ func resolveExistingKeychainPath(d *shared.Deps, path, action string) (string, e
 	for _, protected := range protectedKeychainFiles() {
 		protectedInfo, err := os.Stat(protected)
 		if err == nil && os.SameFile(info, protectedInfo) {
-			return "", d.UsageErrorf("signing keychain %s: refusing to operate on the login or System keychain; pass an explicit dedicated keychain path", action)
+			return "", d.InvalidUsageErrorf("signing keychain %s: refusing to operate on the login or System keychain; pass an explicit dedicated keychain path", action)
 		}
 	}
 	return physical, nil
@@ -517,11 +517,11 @@ func readSigningKeychainPassword(d *shared.Deps, path, action string) ([]byte, e
 	password := trimSigningKeychainSecret(data)
 	if len(password) == 0 {
 		clear(data)
-		return nil, d.UsageErrorf("signing keychain %s: keychain password is empty", action)
+		return nil, d.InvalidUsageErrorf("signing keychain %s: keychain password is empty", action)
 	}
 	if bytes.ContainsAny(password, "\r\n\x00") {
 		clear(data)
-		return nil, d.UsageErrorf("signing keychain %s: keychain password must not contain line breaks or NUL bytes", action)
+		return nil, d.InvalidUsageErrorf("signing keychain %s: keychain password must not contain line breaks or NUL bytes", action)
 	}
 	return password, nil
 }

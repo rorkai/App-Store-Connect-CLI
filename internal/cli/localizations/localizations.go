@@ -111,7 +111,7 @@ Examples:
 			normalizedType, err := shared.NormalizeLocalizationType(*locType)
 			if err != nil {
 				return shared.WithDiagnostic(
-					d.WithUsageHint(d.UsageErrorf("localizations list: %v", err), "Pass --type version or --type app-info."),
+					d.WithUsageHint(d.UsageErr(fmt.Errorf("localizations list: %w", err)), "Pass --type version or --type app-info."),
 					shared.DiagnosticInvalidInput,
 					"--type",
 				)
@@ -176,7 +176,7 @@ Examples:
 				// there is no default version left to select.
 				if strings.TrimSpace(*next) != "" {
 					return shared.WithDiagnostic(
-						shared.WithJSONRecoveryHint(d.UsageError("--platform cannot be combined with --next"), "Omit --platform when paginating with --next."),
+						shared.WithJSONRecoveryHint(d.InvalidUsageError("--platform cannot be combined with --next"), "Omit --platform when paginating with --next."),
 						shared.DiagnosticConflictingInput,
 						"--platform",
 					)
@@ -193,7 +193,7 @@ Examples:
 			}
 			if strings.TrimSpace(*next) != "" && appInfoFieldsProvided {
 				return shared.WithDiagnostic(
-					shared.WithJSONRecoveryHint(d.UsageError("--next cannot be combined with --app-info-fields"), "Omit --app-info-fields when paginating with --next."),
+					shared.WithJSONRecoveryHint(d.InvalidUsageError("--next cannot be combined with --app-info-fields"), "Omit --app-info-fields when paginating with --next."),
 					shared.DiagnosticConflictingInput,
 					"--app-info-fields",
 				)
@@ -203,7 +203,7 @@ Examples:
 			// relationships instead of changing the request.
 			if strings.TrimSpace(*next) != "" && includeProvided {
 				return shared.WithDiagnostic(
-					shared.WithJSONRecoveryHint(d.UsageError("--next cannot be combined with --include"), "Omit --include when paginating with --next."),
+					shared.WithJSONRecoveryHint(d.InvalidUsageError("--next cannot be combined with --include"), "Omit --include when paginating with --next."),
 					shared.DiagnosticConflictingInput,
 					"--include",
 				)
@@ -229,7 +229,7 @@ Examples:
 				return d.UsageErr(err)
 			}
 			if appInfoFieldsProvided && len(appInfoFieldValues) == 0 {
-				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError("--app-info-fields must not be empty"), appInfoFieldsHint), shared.DiagnosticInvalidInput, "--app-info-fields")
+				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.InvalidUsageError("--app-info-fields must not be empty"), appInfoFieldsHint), shared.DiagnosticInvalidInput, "--app-info-fields")
 			}
 			if appInfoFieldsProvided && normalizedType != shared.LocalizationTypeAppInfo {
 				return shared.WithDiagnostic(
@@ -265,14 +265,14 @@ Examples:
 				if nextValue != "" && resolvedAppID != "" {
 					scopedNextURL, cursorVersionID, nextErr := appStoreVersionLocalizationsScopedURL(nextValue)
 					if nextErr != nil {
-						return d.UsageErrorf("localizations list: %v", nextErr)
+						return d.UsageErr(fmt.Errorf("localizations list: %w", nextErr))
 					}
 					if !versionIsString && resolvedVersionID != "" && resolvedVersionID != cursorVersionID {
-						return d.UsageErrorf("localizations list: --version %q does not match the --next target %q", resolvedVersionID, cursorVersionID)
+						return d.InvalidUsageErrorf("localizations list: --version %q does not match the --next target %q", resolvedVersionID, cursorVersionID)
 					}
 					nextValue, err = client.ValidateNoRedirectReadContinuation(requestCtx, scopedNextURL, fmt.Sprintf("/v1/appStoreVersions/%s/appStoreVersionLocalizations", url.PathEscape(cursorVersionID)))
 					if err != nil {
-						return d.UsageErrorf("localizations list: %v", err)
+						return d.UsageErr(fmt.Errorf("localizations list: %w", err))
 					}
 					ownedVersion, err := shared.ResolveOwnedAppStoreVersionByID(requestCtx, client, resolvedAppID, cursorVersionID, "")
 					if err != nil {
@@ -281,7 +281,7 @@ Examples:
 					if versionIsString {
 						returnedVersion := strings.TrimSpace(ownedVersion.Attributes.VersionString)
 						if returnedVersion != versionValue {
-							return d.UsageErrorf("localizations list: --version %q does not match the cursor version %q", versionValue, returnedVersion)
+							return d.InvalidUsageErrorf("localizations list: --version %q does not match the cursor version %q", versionValue, returnedVersion)
 						}
 					}
 					resolvedVersionID = ownedVersion.ID
@@ -395,11 +395,11 @@ Examples:
 				} else if nextValue != "" {
 					scopedNextURL, nextInfoID, nextErr := appInfoLocalizationsScopedURL(nextValue)
 					if nextErr != nil {
-						return d.UsageErrorf("localizations list: %v", nextErr)
+						return d.UsageErr(fmt.Errorf("localizations list: %w", nextErr))
 					}
 					nextURLValue = scopedNextURL
 					if appInfo != "" && appInfo != nextInfoID {
-						return d.UsageErrorf("localizations list: --app-info %q does not match the --next target %q", appInfo, nextInfoID)
+						return d.InvalidUsageErrorf("localizations list: --app-info %q does not match the --next target %q", appInfo, nextInfoID)
 					}
 					appInfo, err = d.ResolveAppInfoIDWithFlag(requestCtx, client, resolvedAppID, nextInfoID, "--app-info")
 					if err != nil {
@@ -725,7 +725,7 @@ Examples:
 
 			normalizedType, err := shared.NormalizeLocalizationType(*locType)
 			if err != nil {
-				return d.UsageErrorf("localizations download: %v", err)
+				return d.UsageErr(fmt.Errorf("localizations download: %w", err))
 			}
 
 			locales := shared.SplitCSV(*locale)
@@ -772,7 +772,7 @@ Examples:
 					expectedPath := fmt.Sprintf("/v1/appStoreVersions/%s/appStoreVersionLocalizations", url.PathEscape(resolvedVersionID))
 					validatedNextURL, nextErr := client.ValidateNoRedirectReadContinuation(requestCtx, nextValue, expectedPath)
 					if nextErr != nil {
-						return d.UsageErrorf("localizations download: %v", nextErr)
+						return d.UsageErr(fmt.Errorf("localizations download: %w", nextErr))
 					}
 					nextValue = validatedNextURL
 				}
@@ -850,11 +850,11 @@ Examples:
 				if nextValue != "" {
 					scopedNextURL, nextInfoID, nextErr := appInfoLocalizationsScopedURL(nextValue)
 					if nextErr != nil {
-						return d.UsageErrorf("localizations download: %v", nextErr)
+						return d.UsageErr(fmt.Errorf("localizations download: %w", nextErr))
 					}
 					nextURLValue = scopedNextURL
 					if appInfo != "" && appInfo != nextInfoID {
-						return d.UsageErrorf("localizations download: --app-info %q does not match the --next target %q", appInfo, nextInfoID)
+						return d.InvalidUsageErrorf("localizations download: --app-info %q does not match the --next target %q", appInfo, nextInfoID)
 					}
 					appInfo, err = d.ResolveAppInfoIDWithFlag(requestCtx, client, resolvedAppID, nextInfoID, "--app-info")
 					if err != nil {
@@ -955,7 +955,7 @@ Examples:
 
 			normalizedType, err := shared.NormalizeLocalizationType(*locType)
 			if err != nil {
-				return d.UsageErrorf("localizations upload: %v", err)
+				return d.UsageErr(fmt.Errorf("localizations upload: %w", err))
 			}
 
 			locales := shared.SplitCSV(*locale)
@@ -1160,7 +1160,7 @@ func (p *localizationPlatformFlag) checkConflict(d *shared.Deps) error {
 func normalizeLocalizationVersionSelector(d *shared.Deps, version, appID, platform string) (string, error) {
 	isVersionString := shared.IsAppStoreVersionString(version)
 	if isVersionString && strings.TrimSpace(d.ResolveAppID(appID)) == "" {
-		return "", shared.WithDiagnostic(d.UsageError("--app is required (or set ASC_APP_ID) when --version is a version string; otherwise pass an App Store version ID from asc versions list --app APP_ID"), shared.DiagnosticRequiredInputMissing, "--app")
+		return "", shared.WithDiagnostic(d.MissingUsageError("--app is required (or set ASC_APP_ID) when --version is a version string; otherwise pass an App Store version ID from asc versions list --app APP_ID"), shared.DiagnosticRequiredInputMissing, "--app")
 	}
 	if strings.TrimSpace(platform) == "" {
 		return "", nil

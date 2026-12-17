@@ -92,7 +92,7 @@ func TestWebAuthCapabilitiesMissingSessionPreservesUsageDiagnostic(t *testing.T)
 
 	resolveSessionFn = func(context.Context, string, string, string) (*webcore.AuthSession, string, error) {
 		return nil, "", shared.NewErrorWithCause(
-			shared.UsageError("--apple-id is required when no cached web session is available"),
+			shared.MissingUsageError("--apple-id is required when no cached web session is available"),
 			errNoCachedWebSession,
 		)
 	}

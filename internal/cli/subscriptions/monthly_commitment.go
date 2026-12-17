@@ -93,7 +93,7 @@ Examples:
 				return err
 			}
 			if *availableInNew {
-				return d.UsageError("--available-in-new-territories is not supported for MONTHLY plan availability")
+				return d.InvalidUsageError("--available-in-new-territories is not supported for MONTHLY plan availability")
 			}
 
 			id := strings.TrimSpace(*subscriptionID)
@@ -112,7 +112,7 @@ Examples:
 				return d.UsageErr(err)
 			}
 			if _, excluded := monthlyCommitmentExcludedTerritories[priceTerritoryID]; excluded {
-				return d.UsageError("--price-territory cannot be USA for monthly-commitment billing")
+				return d.InvalidUsageError("--price-territory cannot be USA for monthly-commitment billing")
 			}
 
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territories)
@@ -346,7 +346,7 @@ Examples:
 			planTypeProvided := shared.FlagProvided(fs, "plan-type")
 			if planTypeProvided {
 				if strings.TrimSpace(*planType) == "" {
-					return d.UsageError("invalid value for --plan-type: cannot be empty")
+					return d.InvalidUsageError("invalid value for --plan-type: cannot be empty")
 				}
 				normalized, err := normalizeSubscriptionPlanType(*planType)
 				if err != nil {

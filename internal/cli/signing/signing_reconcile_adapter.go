@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -394,7 +395,7 @@ func newReconcileReceiptViewForEvidence(plan signingReconcilePlanArtifact, recei
 func readExpectedReconcilePlan(options ReconcileApplyOptions) (signingReconcilePlanArtifact, error) {
 	planPath := strings.TrimSpace(options.PlanPath)
 	if planPath == "" {
-		return signingReconcilePlanArtifact{}, fmt.Errorf("plan path is required")
+		return signingReconcilePlanArtifact{}, fmt.Errorf("plan path is %w", inputerror.ErrRequired)
 	}
 	expectedHash, err := normalizeReconcilePlanHash(options.ExpectedPlanHash)
 	if err != nil {

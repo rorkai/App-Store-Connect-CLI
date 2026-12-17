@@ -87,11 +87,11 @@ func bindLibraryAppFlag(fs *flag.FlagSet) *string {
 func validateLibrarySelector(d *shared.Deps, command, libraryID, app string) error {
 	switch {
 	case libraryID != "" && app != "":
-		return d.UsageErrorf("%s: --library-id and --app are mutually exclusive", command)
+		return d.InvalidUsageErrorf("%s: --library-id and --app are mutually exclusive", command)
 	case libraryID == "" && app == "":
-		return d.UsageErrorf("%s: --library-id or --app is required", command)
+		return d.MissingUsageErrorf("%s: --library-id or --app is required", command)
 	case libraryID != "" && !resourceIDPattern.MatchString(libraryID):
-		return d.UsageErrorf("%s: --library-id must be a resource ID", command)
+		return d.InvalidUsageErrorf("%s: --library-id must be a resource ID", command)
 	}
 	return nil
 }
@@ -166,7 +166,7 @@ func readCommand(d *shared.Deps, parent, name, help, selector, path string, coll
 		LongHelp: longHelp,
 		Exec: func(ctx context.Context, args []string) error {
 			if err := shared.ValidateBoundOutputFlags(fs); err != nil {
-				return d.UsageErrorf("asset-library %s: %v", name, err)
+				return d.UsageErr(fmt.Errorf("asset-library %s: %w", name, err))
 			}
 			if collection {
 				conflicts := []string{"limit"}
@@ -191,7 +191,7 @@ func readCommand(d *shared.Deps, parent, name, help, selector, path string, coll
 					return err
 				}
 			} else if selector != "" && next == "" && resourceID == "" {
-				return d.UsageErrorf("asset-library: --%s is required", selector)
+				return d.MissingUsageErrorf("asset-library: --%s is required", selector)
 			}
 			query := url.Values{}
 			var err error
@@ -206,11 +206,11 @@ func readCommand(d *shared.Deps, parent, name, help, selector, path string, coll
 			}
 			if placementFilters != nil {
 				if err := placementFilters.Apply(query); err != nil {
-					return d.UsageErrorf("asset-library: %v", err)
+					return d.UsageErr(fmt.Errorf("asset-library: %w", err))
 				}
 			}
 			if selector != "" && next == "" && appValue == "" && !resourceIDPattern.MatchString(resourceID) {
-				return d.UsageErrorf("asset-library: --%s must be a resource ID", selector)
+				return d.InvalidUsageErrorf("asset-library: --%s must be a resource ID", selector)
 			}
 			client, err := d.Client()
 			if err != nil {

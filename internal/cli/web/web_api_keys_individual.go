@@ -95,7 +95,7 @@ Examples:
 
 			outputRoot, err := rootfs.New(d.OSPath(outputDirValue))
 			if err != nil {
-				return d.UsageErrorf("invalid --output-dir: %v", err)
+				return d.InvalidUsageErrorf("invalid --output-dir: %v", err)
 			}
 			defer outputRoot.Close()
 			if err := outputRoot.MkdirAll(".", 0o700); err != nil {

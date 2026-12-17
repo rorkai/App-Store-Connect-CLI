@@ -18,13 +18,14 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
 func normalizeScreenshotDisplayType(input string) (string, error) {
 	value := strings.ToUpper(strings.TrimSpace(input))
 	if value == "" {
-		return "", fmt.Errorf("device type is required")
+		return "", fmt.Errorf("device type is %w", inputerror.ErrRequired)
 	}
 	if !strings.HasPrefix(value, "APP_") && !strings.HasPrefix(value, "IMESSAGE_") {
 		value = "APP_" + value
@@ -66,7 +67,7 @@ func uploadScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, 
 
 func findScreenshotSetWithAccess(ctx context.Context, client *asc.Client, localizationID, displayType string, access ScreenshotSetAccess, requestContext asc.RequestContextFunc) (asc.Resource[asc.AppScreenshotSetAttributes], error) {
 	if access.List == nil {
-		return asc.Resource[asc.AppScreenshotSetAttributes]{}, fmt.Errorf("screenshot set list function is required")
+		return asc.Resource[asc.AppScreenshotSetAttributes]{}, fmt.Errorf("screenshot set list function is %w", inputerror.ErrRequired)
 	}
 	if requestContext == nil {
 		requestContext = shared.ContextWithTimeout
@@ -100,7 +101,7 @@ func ensureScreenshotSetWithAccess(ctx context.Context, client *asc.Client, loca
 
 func ensureScreenshotSetWithCreated(ctx context.Context, client *asc.Client, localizationID, displayType string, access ScreenshotSetAccess, requestContext asc.RequestContextFunc, turn *screenshotWriteTurn) (asc.Resource[asc.AppScreenshotSetAttributes], bool, error) {
 	if access.Create == nil {
-		return asc.Resource[asc.AppScreenshotSetAttributes]{}, false, fmt.Errorf("screenshot set create function is required")
+		return asc.Resource[asc.AppScreenshotSetAttributes]{}, false, fmt.Errorf("screenshot set create function is %w", inputerror.ErrRequired)
 	}
 	if requestContext == nil {
 		requestContext = shared.ContextWithTimeout
@@ -140,10 +141,10 @@ func uploadScreenshotsWithConfig[T any](ctx context.Context, cfg screenshotUploa
 	var zero T
 
 	if cfg.Client == nil {
-		return zero, fmt.Errorf("client is required")
+		return zero, fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	if cfg.BuildResult == nil {
-		return zero, fmt.Errorf("build result function is required")
+		return zero, fmt.Errorf("build result function is %w", inputerror.ErrRequired)
 	}
 	if cfg.RequestContext == nil {
 		cfg.RequestContext = cfg.Deps.Timeout
@@ -823,7 +824,7 @@ func openedScreenshotFileForPath(files openedScreenshotFiles, filePath string) *
 
 func uploadScreenshotAssetFromFile(ctx context.Context, stderr io.Writer, client *asc.Client, setID, filePath string, file *os.File) (asc.AssetUploadResultItem, screenshotPendingAsset, error) {
 	if file == nil {
-		return asc.AssetUploadResultItem{}, screenshotPendingAsset{}, fmt.Errorf("screenshot file is required")
+		return asc.AssetUploadResultItem{}, screenshotPendingAsset{}, fmt.Errorf("screenshot file is %w", inputerror.ErrRequired)
 	}
 	info, err := file.Stat()
 	if err != nil {
@@ -1009,7 +1010,7 @@ func screenshotDeliveryFailedError(screenshotID string, errs []asc.ErrorDetail) 
 func waitForScreenshotSettlement(ctx context.Context, stderr io.Writer, client *asc.Client, screenshotID, expectedChecksum string) (asc.Resource[asc.AppScreenshotAttributes], error) {
 	assetID := strings.TrimSpace(screenshotID)
 	if assetID == "" {
-		return asc.Resource[asc.AppScreenshotAttributes]{}, fmt.Errorf("screenshot asset ID is required for checksum settlement")
+		return asc.Resource[asc.AppScreenshotAttributes]{}, fmt.Errorf("screenshot asset ID is %w for checksum settlement", inputerror.ErrRequired)
 	}
 
 	lastState := ""

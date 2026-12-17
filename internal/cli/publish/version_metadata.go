@@ -11,6 +11,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/metadata"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 type publishVersionMetadataOptions struct {
@@ -23,7 +24,7 @@ type publishVersionMetadataOptions struct {
 func applyPublishVersionMetadata(ctx context.Context, d *shared.Deps, client *asc.Client, opts publishVersionMetadataOptions) ([]asc.LocalizationUploadLocaleResult, error) {
 	versionID := strings.TrimSpace(opts.VersionID)
 	if versionID == "" {
-		return nil, fmt.Errorf("version ID is required")
+		return nil, fmt.Errorf("version ID is %w", inputerror.ErrRequired)
 	}
 
 	valuesByLocale := opts.ValuesByLocale

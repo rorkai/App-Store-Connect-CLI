@@ -95,7 +95,7 @@ Examples:
 				return d.UsageErr(err)
 			}
 			if *timeout <= 0 {
-				return d.UsageError("--timeout must be greater than 0")
+				return d.InvalidUsageError("--timeout must be greater than 0")
 			}
 
 			copyFieldsValue, err := shared.NormalizeVersionMetadataCopyFields(copyFields.String(), "--copy-fields")
@@ -110,10 +110,10 @@ Examples:
 			trimmedMetadataDir := strings.TrimSpace(*metadataDir)
 			trimmedCopyMetadataFrom := strings.TrimSpace(*copyMetadataFrom)
 			if trimmedCopyMetadataFrom == "" && (len(copyFieldsValue) > 0 || len(excludeFieldsValue) > 0) {
-				return d.UsageError("--copy-metadata-from is required when using --copy-fields or --exclude-fields")
+				return d.MissingUsageError("--copy-metadata-from is required when using --copy-fields or --exclude-fields")
 			}
 			if (trimmedMetadataDir == "" && trimmedCopyMetadataFrom == "") || (trimmedMetadataDir != "" && trimmedCopyMetadataFrom != "") {
-				return d.UsageError("exactly one of --metadata-dir or --copy-metadata-from is required")
+				return d.MissingUsageError("exactly one of --metadata-dir or --copy-metadata-from is required")
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
@@ -135,7 +135,7 @@ Examples:
 			if trimmedRoutingCoverageFile != "" {
 				prepared, prepareErr := routingcoveragecli.PrepareRoutingCoverageFile(d, trimmedRoutingCoverageFile)
 				if prepareErr != nil {
-					return d.UsageError(fmt.Sprintf("--routing-coverage-file is not usable: %v", prepareErr))
+					return d.UsageErr(fmt.Errorf("--routing-coverage-file is not usable: %w", prepareErr))
 				}
 				trimmedRoutingCoverageFile = prepared.Path
 				preparedRoutingCoverageFile = &prepared

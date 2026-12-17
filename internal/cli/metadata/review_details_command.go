@@ -93,7 +93,7 @@ Examples:
 				return err
 			}
 			if len(local) == 0 {
-				err := d.UsageError("invalid review details file: --file must contain at least one field")
+				err := d.InvalidUsageError("invalid review details file: --file must contain at least one field")
 				d.PrintHint(reviewDetailsFileSchemaHint)
 				return settingsSchemaError{
 					error:     shared.WithDiagnostic(err, shared.DiagnosticFileInvalidFormat, "--file"),
@@ -131,7 +131,7 @@ Examples:
 			if remote == nil {
 				for _, field := range []string{"contactFirstName", "contactPhone", "demoAccountRequired"} {
 					if strings.TrimSpace(desired[field]) == "" {
-						return d.UsageErrorf("%s is required to create review details", field)
+						return d.MissingUsageErrorf("%s is required to create review details", field)
 					}
 				}
 			}

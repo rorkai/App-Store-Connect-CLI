@@ -1154,7 +1154,7 @@ Examples:
 // does not document, and returns the canonical group-by dimensions to send.
 func resolveRuleMetricsDimensions(d *shared.Deps, name string, support ruleMetricsSupport, groupBy string, filterResult string) ([]string, error) {
 	if strings.TrimSpace(filterResult) != "" && !support.filterResult {
-		return nil, d.UsageErrorf("game-center matchmaking metrics %s: --filter-result is not supported by this endpoint (supported filters: --filter-queue)", name)
+		return nil, d.InvalidUsageErrorf("game-center matchmaking metrics %s: --filter-result is not supported by this endpoint (supported filters: --filter-queue)", name)
 	}
 
 	requested := shared.SplitCSV(groupBy)
@@ -1162,7 +1162,7 @@ func resolveRuleMetricsDimensions(d *shared.Deps, name string, support ruleMetri
 	for _, value := range requested {
 		canonical, ok := canonicalRuleMetricsGroupBy(support.groupBy, value)
 		if !ok {
-			return nil, d.UsageErrorf("game-center matchmaking metrics %s: unsupported --group-by value %q (supported values: %s)", name, value, strings.Join(support.groupBy, ", "))
+			return nil, d.InvalidUsageErrorf("game-center matchmaking metrics %s: unsupported --group-by value %q (supported values: %s)", name, value, strings.Join(support.groupBy, ", "))
 		}
 		dimensions = append(dimensions, canonical)
 	}

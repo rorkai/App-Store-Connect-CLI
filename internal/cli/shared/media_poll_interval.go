@@ -49,7 +49,7 @@ func (f *MediaPollIntervalFlag) applyTo(ctx context.Context, stderr io.Writer) (
 		return ctx, nil
 	}
 	if *f.value < minMediaPollInterval {
-		return ctx, usageErrorfTo(stderr, "--poll-interval must be at least %s", minMediaPollInterval)
+		return ctx, invalidUsageErrorfTo(stderr, "--poll-interval must be at least %s", minMediaPollInterval)
 	}
 	return asc.WithMediaPollInterval(ctx, *f.value), nil
 }

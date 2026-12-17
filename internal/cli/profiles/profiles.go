@@ -133,14 +133,14 @@ profiles reference. It cannot be combined with --next. With --fields, both
 				{name: "include", value: *include},
 			} {
 				if provided[selector.name] && len(shared.SplitCSV(selector.value)) == 0 {
-					return d.UsageErrorf("profiles list: --%s must not be empty", selector.name)
+					return d.InvalidUsageErrorf("profiles list: --%s must not be empty", selector.name)
 				}
 			}
 			if shared.FlagProvided(fs, "limit-devices") && (*devicesLimit < 1 || *devicesLimit > 50) {
-				return d.UsageError("profiles list: --limit-devices must be between 1 and 50")
+				return d.InvalidUsageError("profiles list: --limit-devices must be between 1 and 50")
 			}
 			if shared.FlagProvided(fs, "limit-certificates") && (*certificatesLimit < 1 || *certificatesLimit > 50) {
-				return d.UsageError("profiles list: --limit-certificates must be between 1 and 50")
+				return d.InvalidUsageError("profiles list: --limit-certificates must be between 1 and 50")
 			}
 
 			profileSort, err := normalizeProfileSort(*sort)
@@ -171,7 +171,7 @@ profiles reference. It cannot be combined with --next. With --fields, both
 			}
 			includeValues, err := normalizeProfileInclude(*include)
 			if err != nil {
-				return d.UsageError(fmt.Sprintf("profiles list: %v", err))
+				return d.UsageErr(fmt.Errorf("profiles list: %w", err))
 			}
 			if len(bundleIDFieldsValue) > 0 && !shared.HasInclude(includeValues, "bundleId") {
 				const message = "--bundle-id-fields requires --include bundleId"
@@ -425,7 +425,7 @@ Examples:
 			includedFields := shared.BindIncludedFieldFlags(fs, map[string]string{"bundleId": "bundleIds", "certificates": "certificates", "devices": "devices"})
 			return func() (err error) {
 				if includeValues, err = normalizeProfileInclude(*include); err != nil {
-					return d.UsageErrorf("profiles view: %v", err)
+					return d.UsageErr(fmt.Errorf("profiles view: %w", err))
 				}
 				included, err = includedFields.ResolveWith(d, "profiles view", "", includeValues)
 				return err
@@ -590,7 +590,7 @@ fail the command; invalid content, UUIDs, and file errors still do.`,
 			}
 			for _, selector := range []string{"profile-type", "profile-state", "name"} {
 				if value := fs.Lookup(selector).Value.String(); shared.FlagProvided(fs, selector) && len(shared.SplitCSV(value)) == 0 {
-					return shared.UsageErrorf("profiles download: --%s must not be empty", selector)
+					return shared.InvalidUsageErrorf("profiles download: --%s must not be empty", selector)
 				}
 			}
 			if shared.FlagProvided(fs, "skip-unavailable") && !*all {
@@ -598,7 +598,7 @@ fail the command; invalid content, UUIDs, and file errors still do.`,
 			}
 			if *all {
 				if shared.FlagProvided(fs, "id", "output") {
-					return shared.UsageError("profiles download: --all cannot be combined with --id or --output")
+					return shared.InvalidUsageError("profiles download: --all cannot be combined with --id or --output")
 				}
 				dirValue := strings.TrimSpace(*outputDir)
 				if dirValue == "" {

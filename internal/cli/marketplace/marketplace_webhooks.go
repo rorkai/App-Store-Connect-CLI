@@ -53,7 +53,7 @@ Examples:
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(marketplaceWebhookFieldsList(), ", "))
 			return func() (err error) {
 				if fieldsValue, err = normalizeMarketplaceWebhookFields(*fields); err != nil {
-					return d.UsageErrorf("marketplace webhooks list: %v", err)
+					return d.UsageErr(fmt.Errorf("marketplace webhooks list: %w", err))
 				}
 				return nil
 			}

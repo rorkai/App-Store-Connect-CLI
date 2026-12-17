@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // ProposedSubscriptionPriceTier describes an additional quantity-based price.
@@ -112,7 +114,7 @@ func buildSubscriptionPriceTiersQuery(q *subscriptionPriceTiersQuery) string {
 func (c *Client) GetSubscriptionPriceTiers(ctx context.Context, opts ...SubscriptionPriceTiersOption) (*SubscriptionPriceTiersResponse, error) {
 	query := applyOptions(opts)
 	if query.nextURL == "" && len(query.subscriptionIDs) == 0 {
-		return nil, fmt.Errorf("subscription IDs are required")
+		return nil, fmt.Errorf("subscription IDs are %w", inputerror.ErrRequired)
 	}
 	return getJSON[SubscriptionPriceTiersResponse](ctx, c, readRequest{
 		Path:        "/v1/subscriptionPriceTiers",
@@ -126,7 +128,7 @@ func (c *Client) GetSubscriptionPriceAdditionalPriceTiers(ctx context.Context, p
 	query := applyOptions(opts)
 	priceID = strings.TrimSpace(priceID)
 	if query.nextURL == "" && priceID == "" {
-		return nil, fmt.Errorf("price ID is required")
+		return nil, fmt.Errorf("price ID is %w", inputerror.ErrRequired)
 	}
 	return getJSON[SubscriptionPriceTiersResponse](ctx, c, readRequest{
 		Path:        fmt.Sprintf("/v1/subscriptionPrices/%s/additionalPriceTiers", priceID),
@@ -140,7 +142,7 @@ func (c *Client) GetSubscriptionPriceAdditionalPriceTiersRelationships(ctx conte
 	query := applyOptions(opts)
 	priceID = strings.TrimSpace(priceID)
 	if query.nextURL == "" && priceID == "" {
-		return nil, fmt.Errorf("price ID is required")
+		return nil, fmt.Errorf("price ID is %w", inputerror.ErrRequired)
 	}
 	return getJSON[LinkagesResponse](ctx, c, readRequest{
 		Path:        fmt.Sprintf("/v1/subscriptionPrices/%s/relationships/additionalPriceTiers", priceID),
@@ -163,7 +165,7 @@ func (c *Client) CreateSubscriptionPriceTierEqualization(ctx context.Context, su
 	subscriptionID = strings.TrimSpace(subscriptionID)
 	basePricePointID = strings.TrimSpace(basePricePointID)
 	if subscriptionID == "" || basePricePointID == "" {
-		return nil, fmt.Errorf("subscription ID and base price point ID are required")
+		return nil, fmt.Errorf("subscription ID and base price point ID are %w", inputerror.ErrRequired)
 	}
 	if tiers != nil {
 		if err := ValidateProposedSubscriptionPriceTiers(*tiers); err != nil {
@@ -209,7 +211,7 @@ func (c *Client) CreateSubscriptionPriceTierEqualization(ctx context.Context, su
 func (c *Client) CreateSubscriptionPriceChangePreview(ctx context.Context, subscriptionID string, changes *[]ProposedSubscriptionPriceChange) (*SubscriptionPriceChangePreviewResponse, error) {
 	subscriptionID = strings.TrimSpace(subscriptionID)
 	if subscriptionID == "" {
-		return nil, fmt.Errorf("subscription ID is required")
+		return nil, fmt.Errorf("subscription ID is %w", inputerror.ErrRequired)
 	}
 	if changes != nil {
 		for i, change := range *changes {
@@ -256,7 +258,7 @@ func ValidateProposedSubscriptionPriceTiers(tiers []ProposedSubscriptionPriceTie
 			return fmt.Errorf("price tiers must have distinct minQuantity values in ascending order")
 		}
 		if strings.TrimSpace(tier.SubscriptionPricePointID) == "" {
-			return fmt.Errorf("price tier %d: subscriptionPricePointId is required", i+1)
+			return fmt.Errorf("price tier %d: subscriptionPricePointId is %w", i+1, inputerror.ErrRequired)
 		}
 	}
 	return nil

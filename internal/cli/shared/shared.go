@@ -29,6 +29,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/diagnosticoutput"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
@@ -1536,12 +1537,12 @@ func printOutputWithRenderersTo(out, errOut io.Writer, data any, format string, 
 		err = printJSONOutput(out, data, pretty)
 	case "table":
 		if tableRenderer == nil {
-			return fmt.Errorf("table renderer is required")
+			return fmt.Errorf("table renderer is %w", inputerror.ErrRequired)
 		}
 		err = tableRenderer()
 	case "markdown":
 		if markdownRenderer == nil {
-			return fmt.Errorf("markdown renderer is required")
+			return fmt.Errorf("markdown renderer is %w", inputerror.ErrRequired)
 		}
 		err = markdownRenderer()
 	default:
@@ -2004,7 +2005,7 @@ func rejectGivenEmptyAppFlag(path []*ffcli.Command, stderr io.Writer) error {
 	if !blank {
 		return nil
 	}
-	return WithDiagnostic(usageErrorTo(stderr, "--app must not be empty"), DiagnosticInvalidInput, "--app")
+	return WithDiagnostic(invalidUsageErrorTo(stderr, "--app must not be empty"), DiagnosticInvalidInput, "--app")
 }
 
 type AppSelectorSource uint8

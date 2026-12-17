@@ -78,7 +78,7 @@ Examples:
 			certificatesLimit = fs.Int("limit-certificates", 0, "Maximum included certificates (1-50)")
 			return func() error {
 				if *certificatesLimit != 0 && (*certificatesLimit < 1 || *certificatesLimit > 50) {
-					return d.UsageError("pass-type-ids list: --limit-certificates must be between 1 and 50")
+					return d.InvalidUsageError("pass-type-ids list: --limit-certificates must be between 1 and 50")
 				}
 				if err := shared.ValidateSort(*sort, passTypeIDSortList()...); err != nil {
 					return d.UsageErr(fmt.Errorf("pass-type-ids list: %w", err))
@@ -167,7 +167,7 @@ Examples:
 			certificatesLimit := fs.Int("limit-certificates", 0, "Maximum included certificates (1-50)")
 			return func() error {
 				if *certificatesLimit != 0 && (*certificatesLimit < 1 || *certificatesLimit > 50) {
-					return d.UsageError("pass-type-ids view: --limit-certificates must be between 1 and 50")
+					return d.InvalidUsageError("pass-type-ids view: --limit-certificates must be between 1 and 50")
 				}
 				fieldsValue, err := normalizePassTypeIDFields(*fields, "--fields")
 				if err != nil {

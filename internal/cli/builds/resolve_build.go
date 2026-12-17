@@ -11,6 +11,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // ResolveBuildOptions configures how a build is resolved.
@@ -29,7 +30,7 @@ const buildNumberRequiresPlatformMessage = "--platform is required with --build-
 
 func missingBuildNumberPlatform(d *shared.Deps) error {
 	return shared.WithDiagnostic(
-		shared.WithJSONRecoveryHint(d.UsageError(buildNumberRequiresPlatformMessage), buildNumberRequiresPlatformMessage),
+		shared.WithJSONRecoveryHint(d.MissingUsageError(buildNumberRequiresPlatformMessage), buildNumberRequiresPlatformMessage),
 		shared.DiagnosticRequiredInputMissing,
 		"--platform",
 	)
@@ -56,7 +57,7 @@ func ResolveBuild(ctx context.Context, d *shared.Deps, client *asc.Client, opts 
 		return nil, err
 	}
 	if client == nil {
-		return nil, fmt.Errorf("build client is required")
+		return nil, fmt.Errorf("build client is %w", inputerror.ErrRequired)
 	}
 
 	buildNumber := strings.TrimSpace(opts.BuildNumber)
@@ -116,7 +117,7 @@ func validateResolveBuildOptions(d *shared.Deps, opts ResolveBuildOptions) error
 	if buildID != "" && hasExplicitAppSelectors {
 		return shared.WithDiagnostic(
 			shared.WithJSONRecoveryHint(
-				d.UsageError("--build-id cannot be combined with --app, --latest, --build-number, --version, --platform, --processing-state, --exclude-expired, or --not-expired"),
+				d.InvalidUsageError("--build-id cannot be combined with --app, --latest, --build-number, --version, --platform, --processing-state, --exclude-expired, or --not-expired"),
 				"Pass --build-id BUILD_ID without --app, --latest, --build-number, --version, --platform, --processing-state, --exclude-expired, or --not-expired, or omit --build-id to select a build with --app.",
 			),
 			shared.DiagnosticConflictingInput,
@@ -126,7 +127,7 @@ func validateResolveBuildOptions(d *shared.Deps, opts ResolveBuildOptions) error
 	if opts.Latest && buildNumber != "" {
 		return shared.WithDiagnostic(
 			shared.WithJSONRecoveryHint(
-				d.UsageError("--latest and --build-number are mutually exclusive"),
+				d.InvalidUsageError("--latest and --build-number are mutually exclusive"),
 				"Pass --latest for the newest build, or --build-number BUILD_NUMBER --platform PLATFORM for a specific build, not both.",
 			),
 			shared.DiagnosticConflictingInput,
@@ -139,7 +140,7 @@ func validateResolveBuildOptions(d *shared.Deps, opts ResolveBuildOptions) error
 
 	if d.ResolveAppID(appInput) == "" {
 		return shared.WithDiagnostic(
-			d.UsageError("--build-id or --app is required (or set ASC_APP_ID)"),
+			d.MissingUsageError("--build-id or --app is required (or set ASC_APP_ID)"),
 			shared.DiagnosticRequiredInputMissing,
 			"--app",
 		)
@@ -159,7 +160,7 @@ func validateResolveBuildOptions(d *shared.Deps, opts ResolveBuildOptions) error
 	}
 	if !opts.Latest && buildNumber == "" {
 		return shared.WithDiagnostic(
-			d.UsageError("--build-id, --latest, or --build-number is required"),
+			d.MissingUsageError("--build-id, --latest, or --build-number is required"),
 			shared.DiagnosticRequiredInputMissing,
 			"",
 		)
@@ -183,7 +184,7 @@ func resolveBuildByNumberSelection(
 	allowEmpty bool,
 ) (*asc.BuildResponse, error) {
 	if client == nil {
-		return nil, fmt.Errorf("build client is required")
+		return nil, fmt.Errorf("build client is %w", inputerror.ErrRequired)
 	}
 
 	appID := d.ResolveAppID(strings.TrimSpace(opts.AppID))

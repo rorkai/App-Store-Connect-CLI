@@ -10,21 +10,10 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 var errBetaTesterNotFound = errors.New("beta tester not found")
-
-// usageErrorFromValidation turns a validation failure raised by a parsing
-// helper into a usage error so the command exits 2, preserving both the
-// diagnostic the helper attached and the command-path rewrites the command
-// tree installed on ctx.
-func usageErrorFromValidation(ctx context.Context, d *shared.Deps, format string, err error) error {
-	usageErr := d.UsageErrorfCtx(ctx, format, err)
-	if diagnostic, ok := shared.DiagnosticFromError(err); ok {
-		return shared.WithDiagnostic(usageErr, diagnostic.Code, diagnostic.Parameter)
-	}
-	return usageErr
-}
 
 // parseCreateRelationshipIDs reads a create command's relationship flag. A
 // provided flag with no IDs is a usage error, so it is never dropped silently.
@@ -54,7 +43,7 @@ func resolveBetaGroupID(ctx context.Context, client *asc.Client, appID, group st
 // list of group names or IDs.
 func resolveBetaGroupIDs(ctx context.Context, client *asc.Client, appID, rawGroups string) ([]string, error) {
 	if strings.TrimSpace(rawGroups) == "" {
-		return nil, fmt.Errorf("beta group name is required")
+		return nil, fmt.Errorf("beta group name is %w", inputerror.ErrRequired)
 	}
 
 	groups, err := client.GetBetaGroups(ctx, appID, asc.Limit[asc.BetaGroupsOption](200))

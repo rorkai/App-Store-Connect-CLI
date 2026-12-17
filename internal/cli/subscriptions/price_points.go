@@ -113,7 +113,7 @@ Examples:
 				return d.UsageError("--stream requires --output json")
 			}
 			if *stream && *output.Pretty {
-				return d.UsageError("--stream cannot be combined with --pretty")
+				return d.InvalidUsageError("--stream cannot be combined with --pretty")
 			}
 
 			priceFilter := shared.PriceFilter{
@@ -125,7 +125,7 @@ Examples:
 				return d.UsageErr(err)
 			}
 			if priceFilter.HasFilter() && *stream {
-				return d.UsageError("price filtering is not supported with --stream")
+				return d.InvalidUsageError("price filtering is not supported with --stream")
 			}
 
 			territoryFilter := strings.TrimSpace(*territory)
@@ -447,7 +447,7 @@ Examples:
 			// equalizations endpoint reports MONTHLY as its only supported value.
 			for _, plan := range plans {
 				if plan != string(asc.SubscriptionPlanTypeMonthly) {
-					return d.UsageError("--plan-type must be MONTHLY for adjusted equalizations")
+					return d.InvalidUsageError("--plan-type must be MONTHLY for adjusted equalizations")
 				}
 			}
 		}
@@ -465,10 +465,10 @@ Examples:
 		}
 		if adjusted && strings.TrimSpace(*next) == "" {
 			if len(upfrontIDs) == 0 {
-				return d.UsageError("--upfront-price-point-id is required for adjusted equalizations")
+				return d.MissingUsageError("--upfront-price-point-id is required for adjusted equalizations")
 			}
 			if len(plans) == 0 {
-				return d.UsageError("--plan-type is required for adjusted equalizations")
+				return d.MissingUsageError("--plan-type is required for adjusted equalizations")
 			}
 		}
 		if len(selectedTerritoryFields) != 0 && !slices.Contains(selectedIncludes, "territory") {

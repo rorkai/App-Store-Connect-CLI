@@ -88,7 +88,7 @@ Examples:
 					return nil
 				}
 				if _, err := extractBundleIDFromNextURL(next.String()); err != nil {
-					return d.UsageErrorf("bundle-ids profiles list: %v", err)
+					return d.UsageErr(fmt.Errorf("bundle-ids profiles list: %w", err))
 				}
 				return nil
 			}

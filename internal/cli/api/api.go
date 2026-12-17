@@ -103,17 +103,17 @@ Examples:
 				}
 				if value, ok := includeFlagValue(args); ok && err.Error() == "flag provided but not defined: --include" {
 					return shared.WithJSONRecoveryHint(
-						d.UsageErrorf("api: --include is not an `asc api` flag; pass it as a query parameter: --query include=%s", value),
+						d.InvalidUsageErrorf("api: --include is not an `asc api` flag; pass it as a query parameter: --query include=%s", value),
 						"Pass related resources with --query include=RELATIONSHIP.",
 					)
 				}
 				if err.Error() == "flag provided but not defined: --fields" {
 					return shared.WithJSONRecoveryHint(d.UsageError(SparseFieldsFlagHint), SparseFieldsFlagHint)
 				}
-				return d.UsageErrorf("api: %v", err)
+				return d.UsageErr(fmt.Errorf("api: %w", err))
 			}
 			if err := shared.ValidateBoundOutputFlags(fs); err != nil {
-				return d.UsageErrorf("api: %v", err)
+				return d.UsageErr(fmt.Errorf("api: %w", err))
 			}
 
 			if err := positionalBodyError(d, args, positional); err != nil {
@@ -212,12 +212,12 @@ func parseRequest(ctx context.Context, d *shared.Deps, positional []string, quer
 	if len(positional) == 1 && !isMethodName(positional[0]) {
 		parts := strings.Fields(positional[0])
 		if len(parts) > 1 && isMethodName(parts[0]) {
-			return rawRequest{}, d.UsageError("api: METHOD and PATH must be separate arguments; pass e.g. `asc api GET /v1/apps`")
+			return rawRequest{}, d.InvalidUsageError("api: METHOD and PATH must be separate arguments; pass e.g. `asc api GET /v1/apps`")
 		}
 		positional = []string{http.MethodGet, positional[0]}
 	}
 	if len(positional) < 2 {
-		return rawRequest{}, d.UsageError("api: METHOD and PATH are required")
+		return rawRequest{}, d.MissingUsageError("api: METHOD and PATH are required")
 	}
 	if len(positional) > 2 {
 		return rawRequest{}, d.UsageErrorf("api: unexpected argument %q", positional[2])
@@ -234,13 +234,13 @@ func parseRequest(ctx context.Context, d *shared.Deps, positional []string, quer
 	shared.RecordAPIOperation(ctx, method, path)
 
 	if bodyProvided && bodyFileProvided {
-		return rawRequest{}, d.UsageError("api: --body and --body-file are mutually exclusive")
+		return rawRequest{}, d.InvalidUsageError("api: --body and --body-file are mutually exclusive")
 	}
 	if bodyProvided && strings.TrimSpace(body) == "" {
-		return rawRequest{}, d.UsageError("api: --body must not be empty")
+		return rawRequest{}, d.InvalidUsageError("api: --body must not be empty")
 	}
 	if bodyFileProvided && strings.TrimSpace(bodyFile) == "" {
-		return rawRequest{}, d.UsageError("api: --body-file must not be empty")
+		return rawRequest{}, d.InvalidUsageError("api: --body-file must not be empty")
 	}
 	hasBody := bodyProvided || bodyFileProvided
 	if method == http.MethodGet {
@@ -256,7 +256,7 @@ func parseRequest(ctx context.Context, d *shared.Deps, positional []string, quer
 		}
 		if !confirm {
 			return rawRequest{}, shared.WithDiagnostic(
-				d.UsageErrorf("api: --confirm is required for %s requests", method),
+				d.MissingUsageErrorf("api: --confirm is required for %s requests", method),
 				shared.DiagnosticRequiredInputMissing,
 				"--confirm",
 			)
@@ -267,10 +267,10 @@ func parseRequest(ctx context.Context, d *shared.Deps, positional []string, quer
 		key, value, ok := strings.Cut(pair, "=")
 		key = strings.TrimSpace(key)
 		if !ok || key == "" {
-			return rawRequest{}, d.UsageErrorf("api: --query must be key=value, got %q", pair)
+			return rawRequest{}, d.InvalidUsageErrorf("api: --query must be key=value, got %q", pair)
 		}
 		if pairs := joinedQueryPairs(pair); len(pairs) > 1 {
-			return rawRequest{}, d.UsageErrorf("api: --query takes one key=value pair, got %q; pass each pair as its own --query: --query %s", pair, strings.Join(pairs, " --query "))
+			return rawRequest{}, d.InvalidUsageErrorf("api: --query takes one key=value pair, got %q; pass each pair as its own --query: --query %s", pair, strings.Join(pairs, " --query "))
 		}
 		values.Add(key, value)
 	}
@@ -284,7 +284,7 @@ func parseRequest(ctx context.Context, d *shared.Deps, positional []string, quer
 		// No API version indexes the operation. Answer as for the /v1 path, but
 		// name the path as given; --allow-unknown-path cannot pick a version.
 		if allowUnknownPath {
-			return rawRequest{}, d.UsageErrorf("api: PATH must start with /v1/, /v2/, or /v3/, got %q", positional[1])
+			return rawRequest{}, d.InvalidUsageErrorf("api: PATH must start with /v1/, /v2/, or /v3/, got %q", positional[1])
 		}
 		shown, _, _ := strings.Cut(strings.TrimSpace(positional[1]), "?")
 		return rawRequest{}, unknownOperationError(d, method, path, shown, true)
@@ -302,7 +302,7 @@ func parseRequest(ctx context.Context, d *shared.Deps, positional []string, quer
 		// An unindexed operation documents no query parameters to send in
 		// PATH. An indexed one under --allow-unknown-path skips the check, as
 		// a GET does.
-		return rawRequest{}, d.UsageError("api: PATH query parameters must be documented for this operation")
+		return rawRequest{}, d.InvalidUsageError("api: PATH query parameters must be documented for this operation")
 	}
 	// The media-type check uses the matched template, so it applies under
 	// --allow-unknown-path too: the limitation is the response representation,
@@ -404,7 +404,7 @@ func validateQuery(d *shared.Deps, endpoint schema.Endpoint, values url.Values) 
 			for item := range strings.SplitSeq(value, ",") {
 				item = strings.TrimSpace(item)
 				if item != "" && !slices.Contains(param.Enum, item) {
-					return d.UsageErrorf("api: %s value %q is not documented for %s (documented: %s)"+schemaLagHint, key, item, operation, strings.Join(param.Enum, ", "))
+					return d.InvalidUsageErrorf("api: %s value %q is not documented for %s (documented: %s)"+schemaLagHint, key, item, operation, strings.Join(param.Enum, ", "))
 				}
 			}
 		}
@@ -418,16 +418,16 @@ func undocumentedQueryNameError(d *shared.Deps, operation, key string, names []s
 	if strings.Contains(key, `\`) {
 		unescaped := strings.ReplaceAll(key, `\`, "")
 		if _, ok := documented[unescaped]; ok {
-			return d.UsageErrorf("api: query parameter %q contains a backslash, which Apple receives literally; pass %s", key, unescaped)
+			return d.InvalidUsageErrorf("api: query parameter %q contains a backslash, which Apple receives literally; pass %s", key, unescaped)
 		}
 	}
 	if decoded, err := url.QueryUnescape(key); err == nil && decoded != key {
 		if _, ok := documented[decoded]; ok {
-			return d.UsageErrorf("api: query parameter %q is percent-encoded, which --query sends literally; pass %s", key, decoded)
+			return d.InvalidUsageErrorf("api: query parameter %q is percent-encoded, which --query sends literally; pass %s", key, decoded)
 		}
 	}
 	if len(names) == 0 {
-		return d.UsageErrorf("api: query parameter %q is not documented for %s; it documents no query parameters"+schemaLagHint, key, operation)
+		return d.InvalidUsageErrorf("api: query parameter %q is not documented for %s; it documents no query parameters"+schemaLagHint, key, operation)
 	}
 	closest, distance := "", 3
 	for _, name := range names {
@@ -436,9 +436,9 @@ func undocumentedQueryNameError(d *shared.Deps, operation, key string, names []s
 		}
 	}
 	if closest != "" {
-		return d.UsageErrorf("api: query parameter %q is not documented for %s; did you mean %s? (documented: %s)"+schemaLagHint, key, operation, closest, strings.Join(names, ", "))
+		return d.InvalidUsageErrorf("api: query parameter %q is not documented for %s; did you mean %s? (documented: %s)"+schemaLagHint, key, operation, closest, strings.Join(names, ", "))
 	}
-	return d.UsageErrorf("api: query parameter %q is not documented for %s (documented: %s)"+schemaLagHint, key, operation, strings.Join(names, ", "))
+	return d.InvalidUsageErrorf("api: query parameter %q is not documented for %s (documented: %s)"+schemaLagHint, key, operation, strings.Join(names, ", "))
 }
 
 // isMethodName reports whether raw names a method, supported or not, so a
@@ -458,7 +458,7 @@ func normalizeMethod(d *shared.Deps, raw string) (string, error) {
 			return method, nil
 		}
 	}
-	return "", d.UsageErrorf("api: METHOD must be one of %s, got %q", strings.Join(supportedMethods, ", "), raw)
+	return "", d.InvalidUsageErrorf("api: METHOD must be one of %s, got %q", strings.Join(supportedMethods, ", "), raw)
 }
 
 // normalizePath accepts a versioned path or a full App Store Connect URL and
@@ -470,25 +470,25 @@ func normalizeMethod(d *shared.Deps, raw string) (string, error) {
 func normalizePath(d *shared.Deps, method, raw string) (path string, values url.Values, unversioned bool, err error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
-		return "", nil, false, d.UsageError("api: METHOD and PATH are required")
+		return "", nil, false, d.MissingUsageError("api: METHOD and PATH are required")
 	}
 
 	pathPart := trimmed
 	if strings.HasPrefix(trimmed, "http://") || strings.HasPrefix(trimmed, "https://") {
 		parsed, err := url.Parse(trimmed)
 		if err != nil {
-			return "", nil, false, d.UsageErrorf("api: PATH is not a valid URL: %v", err)
+			return "", nil, false, d.UsageErr(fmt.Errorf("api: PATH is not a valid URL: %w", err))
 		}
 		if parsed.User != nil {
-			return "", nil, false, d.UsageError("api: PATH must not include user information")
+			return "", nil, false, d.InvalidUsageError("api: PATH must not include user information")
 		}
 		// url.Parse accepts an empty fragment delimiter with an empty Fragment
 		// field, so inspect the raw URL to reject both `#fragment` and trailing `#`.
 		if strings.Contains(trimmed, "#") {
-			return "", nil, false, d.UsageError("api: PATH must not include a fragment")
+			return "", nil, false, d.InvalidUsageError("api: PATH must not include a fragment")
 		}
 		if parsed.Scheme != "https" || !asc.IsAPIHost(parsed.Host) {
-			return "", nil, false, d.UsageErrorf("api: PATH must be an App Store Connect URL (https://%s/...)", apiHost)
+			return "", nil, false, d.InvalidUsageErrorf("api: PATH must be an App Store Connect URL (https://%s/...)", apiHost)
 		}
 		// Validate the escaped form. Parsed.Path decodes %2F and %3F before the
 		// checks below, allowing encoded data to become path or query delimiters.
@@ -501,12 +501,12 @@ func normalizePath(d *shared.Deps, method, raw string) (path string, values url.
 	path, rawQuery, _ := strings.Cut(pathPart, "?")
 	values = url.Values{}
 	if part, corrected, ok := paddedQueryPart(rawQuery); ok {
-		return "", nil, false, d.UsageErrorf("api: PATH query part %q has whitespace around its name or value, which Apple receives as part of it; pass ?%s", part, corrected)
+		return "", nil, false, d.InvalidUsageErrorf("api: PATH query part %q has whitespace around its name or value, which Apple receives as part of it; pass ?%s", part, corrected)
 	}
 	if rawQuery != "" {
 		parsedValues, err := url.ParseQuery(rawQuery)
 		if err != nil {
-			return "", nil, false, d.UsageErrorf("api: PATH query string is invalid: %v", err)
+			return "", nil, false, d.InvalidUsageErrorf("api: PATH query string is invalid: %v", err)
 		}
 		values = parsedValues
 	}
@@ -523,26 +523,26 @@ func normalizePath(d *shared.Deps, method, raw string) (path string, values url.
 		case versioned != "":
 			path = versioned
 		case ambiguous || strings.Trim(path, "/") == "":
-			return "", nil, false, d.UsageErrorf("api: PATH must start with /v1/, /v2/, or /v3/, got %q", raw)
+			return "", nil, false, d.InvalidUsageErrorf("api: PATH must start with /v1/, /v2/, or /v3/, got %q", raw)
 		default:
 			path = "/v1/" + strings.TrimPrefix(path, "/")
 			unversioned = true
 		}
 	}
 	if strings.Contains(path, "//") || strings.ContainsAny(path, "#%\\") {
-		return "", nil, false, d.UsageErrorf("api: PATH contains an unsupported character sequence: %q", raw)
+		return "", nil, false, d.InvalidUsageErrorf("api: PATH contains an unsupported character sequence: %q", raw)
 	}
 	// The client rejects control characters too, but only once credentials have
 	// been loaded. Rejecting them here keeps every path failure a usage error
 	// that runs before any credential or network access.
 	for _, r := range path {
 		if r < 0x20 || r == 0x7f {
-			return "", nil, false, d.UsageErrorf("api: PATH contains a control character: %q", raw)
+			return "", nil, false, d.InvalidUsageErrorf("api: PATH contains a control character: %q", raw)
 		}
 	}
 	for _, segment := range strings.Split(path, "/") {
 		if segment == "." || segment == ".." {
-			return "", nil, false, d.UsageErrorf("api: PATH must not contain relative segments: %q", raw)
+			return "", nil, false, d.InvalidUsageErrorf("api: PATH must not contain relative segments: %q", raw)
 		}
 	}
 	return path, values, unversioned, nil
@@ -882,7 +882,7 @@ func matchCommand(commands map[string]string, method, path string) (string, bool
 func unknownOperationError(d *shared.Deps, method, path, shown string, unversioned bool) error {
 	if method == http.MethodGet && path == "/v1/ciBuildRuns" {
 		const hint = "To list build runs, use `asc api GET /v1/ciProducts/PRODUCT_ID/buildRuns` or `asc api GET /v1/ciWorkflows/WORKFLOW_ID/buildRuns`."
-		err := d.UsageErrorf("api: GET %s is not in the embedded schema index. %s", shown, hint)
+		err := d.InvalidUsageErrorf("api: GET %s is not in the embedded schema index. %s", shown, hint)
 		return shared.WithJSONRecoveryHint(shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, ""), hint)
 	}
 
@@ -943,7 +943,7 @@ func unknownOperationError(d *shared.Deps, method, path, shown string, unversion
 	}
 	// The diagnostic keeps telemetry's failure parameter empty: the hint
 	// mentions --allow-unknown-path, but that flag did not cause the failure.
-	return shared.WithJSONRecoveryHint(shared.WithDiagnostic(d.UsageError(message.String()), shared.DiagnosticInvalidInput, ""), unknownOperationJSONHint)
+	return shared.WithJSONRecoveryHint(shared.WithDiagnostic(d.InvalidUsageError(message.String()), shared.DiagnosticInvalidInput, ""), unknownOperationJSONHint)
 }
 
 // itemUnderParentPath answers a request for a child under its parent's path,
@@ -1115,7 +1115,7 @@ func validateBody(d *shared.Deps, endpoint schema.Endpoint, payload []byte) erro
 	}
 	data, ok := document["data"]
 	if !ok {
-		return d.UsageErrorf(`api: the request body for %s must be a JSON:API document, {"data":{"type":...,"attributes":{...}}}; it has no top-level "data" member`, operation)
+		return d.InvalidUsageErrorf(`api: the request body for %s must be a JSON:API document, {"data":{"type":...,"attributes":{...}}}; it has no top-level "data" member`, operation)
 	}
 	var resource struct {
 		Attributes    map[string]json.RawMessage `json:"attributes"`
@@ -1137,7 +1137,7 @@ func checkMemberNames(d *shared.Deps, kind string, members map[string]json.RawMe
 			continue
 		}
 		if len(documented) == 0 {
-			return d.UsageErrorf("api: %s %q is not in %s for %s, which takes no %ss"+schemaLagHint, kind, name, requestSchema, operation, kind)
+			return d.InvalidUsageErrorf("api: %s %q is not in %s for %s, which takes no %ss"+schemaLagHint, kind, name, requestSchema, operation, kind)
 		}
 		closest, distance := "", 3
 		for _, candidate := range documented {
@@ -1146,9 +1146,9 @@ func checkMemberNames(d *shared.Deps, kind string, members map[string]json.RawMe
 			}
 		}
 		if closest != "" {
-			return d.UsageErrorf("api: %s %q is not in %s for %s; did you mean %s? (%ss: %s)"+schemaLagHint, kind, name, requestSchema, operation, closest, kind, strings.Join(documented, ", "))
+			return d.InvalidUsageErrorf("api: %s %q is not in %s for %s; did you mean %s? (%ss: %s)"+schemaLagHint, kind, name, requestSchema, operation, closest, kind, strings.Join(documented, ", "))
 		}
-		return d.UsageErrorf("api: %s %q is not in %s for %s (%ss: %s)"+schemaLagHint, kind, name, requestSchema, operation, kind, strings.Join(documented, ", "))
+		return d.InvalidUsageErrorf("api: %s %q is not in %s for %s (%ss: %s)"+schemaLagHint, kind, name, requestSchema, operation, kind, strings.Join(documented, ", "))
 	}
 	return nil
 }
@@ -1180,24 +1180,24 @@ func readBody(d *shared.Deps, body, bodyFile string) ([]byte, error) {
 	case inline != "" && strings.HasPrefix(inline, "@"):
 		payload, err := d.ReadJSONFilePayloadKind(strings.TrimPrefix(inline, "@"), shared.JSONPayloadObject)
 		if err != nil {
-			return nil, d.UsageErrorf("api: --body: %v", err)
+			return nil, d.UsageErr(fmt.Errorf("api: --body: %w", err))
 		}
 		return payload, nil
 	case inline != "":
 		if !json.Valid([]byte(inline)) {
-			return nil, d.UsageError("api: --body: invalid JSON")
+			return nil, d.InvalidUsageError("api: --body: invalid JSON")
 		}
 		var object map[string]json.RawMessage
 		// A JSON null unmarshals into a nil map without error, so the nil
 		// check is what rejects `--body null` as a non-object payload.
 		if err := json.Unmarshal([]byte(inline), &object); err != nil || object == nil {
-			return nil, d.UsageError("api: --body must be a JSON object")
+			return nil, d.InvalidUsageError("api: --body must be a JSON object")
 		}
 		return []byte(inline), nil
 	default:
 		payload, err := d.ReadJSONFilePayloadKind(file, shared.JSONPayloadObject)
 		if err != nil {
-			return nil, d.UsageErrorf("api: --body-file: %v", err)
+			return nil, d.UsageErr(fmt.Errorf("api: --body-file: %w", err))
 		}
 		return payload, nil
 	}

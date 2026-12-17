@@ -87,10 +87,10 @@ Examples:
 			profilesLimitSet := shared.FlagProvided(fs, "profiles-limit")
 			capabilitiesLimitSet := shared.FlagProvided(fs, "capabilities-limit")
 			if profilesLimitSet && (*profilesLimit < 1 || *profilesLimit > 50) {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError("--profiles-limit must be between 1 and 50"))
+				return fmt.Errorf("bundle-ids list: %w", d.InvalidUsageError("--profiles-limit must be between 1 and 50"))
 			}
 			if capabilitiesLimitSet && (*capabilitiesLimit < 1 || *capabilitiesLimit > 50) {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError("--capabilities-limit must be between 1 and 50"))
+				return fmt.Errorf("bundle-ids list: %w", d.InvalidUsageError("--capabilities-limit must be between 1 and 50"))
 			}
 			sortValue, err := normalizeBundleIDSort(*sort)
 			if err != nil {
@@ -283,7 +283,7 @@ Examples:
 			seedIDValue := strings.TrimSpace(*seedID)
 			seedIDSet := shared.FlagProvided(fs, "seed-id")
 			if seedIDSet && seedIDValue == "" {
-				return fmt.Errorf("bundle-ids create: %w", d.UsageError("--seed-id must not be empty"))
+				return fmt.Errorf("bundle-ids create: %w", d.InvalidUsageError("--seed-id must not be empty"))
 			}
 
 			client, err := d.Client()

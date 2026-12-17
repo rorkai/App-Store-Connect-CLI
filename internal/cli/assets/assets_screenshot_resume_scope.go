@@ -10,6 +10,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 type screenshotResumeTarget struct {
@@ -193,7 +194,7 @@ func lockScreenshotResumeScope(ctx context.Context, client *asc.Client, setID, a
 
 func getScopedAppScreenshot(ctx context.Context, client *asc.Client, assetID string) (*asc.AppScreenshotResponse, error) {
 	if strings.TrimSpace(assetID) == "" {
-		return nil, fmt.Errorf("screenshot ID is required")
+		return nil, fmt.Errorf("screenshot ID is %w", inputerror.ErrRequired)
 	}
 	_, unlock, err := lockScreenshotResumeScope(ctx, client, "", assetID, nil)
 	if err != nil {
@@ -257,7 +258,7 @@ func createScopedAppScreenshot(ctx context.Context, client *asc.Client, setID, f
 
 func commitScopedAppScreenshot(ctx context.Context, client *asc.Client, assetID, checksum string) (*asc.AppScreenshotResponse, error) {
 	if strings.TrimSpace(assetID) == "" {
-		return nil, fmt.Errorf("screenshot ID is required")
+		return nil, fmt.Errorf("screenshot ID is %w", inputerror.ErrRequired)
 	}
 	_, unlock, err := lockScreenshotResumeScope(ctx, client, "", assetID, nil)
 	if err != nil {

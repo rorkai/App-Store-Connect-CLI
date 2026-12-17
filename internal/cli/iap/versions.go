@@ -249,10 +249,10 @@ func newIAPVersionsViewCommand(d *shared.Deps) *ffcli.Command {
 			fieldFlags := bindIAPVersionFieldFlags(fs)
 			return func() error {
 				if *imagesLimit != 0 && (*imagesLimit < 1 || *imagesLimit > 50) {
-					return d.UsageError("iap versions view: --images-limit must be between 1 and 50")
+					return d.InvalidUsageError("iap versions view: --images-limit must be between 1 and 50")
 				}
 				if *localizationsLimit != 0 && (*localizationsLimit < 1 || *localizationsLimit > 50) {
-					return d.UsageError("iap versions view: --localizations-limit must be between 1 and 50")
+					return d.InvalidUsageError("iap versions view: --localizations-limit must be between 1 and 50")
 				}
 				includes, err := shared.NormalizeSelection(*include, iapVersionIncludes, "--include")
 				if err != nil {

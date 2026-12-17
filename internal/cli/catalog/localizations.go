@@ -10,6 +10,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 type localization struct {
@@ -38,7 +39,7 @@ func validateLocalizations(kind string, values []localization) error {
 		}
 		seen[locale] = true
 		if strings.TrimSpace(value.Name) == "" {
-			return fmt.Errorf("localization %s name is required", locale)
+			return fmt.Errorf("localization %s name is %w", locale, inputerror.ErrRequired)
 		}
 		if kind != "group" && (utf8.RuneCountInString(value.Name) < 2 || utf8.RuneCountInString(value.Name) > 30) {
 			return fmt.Errorf("localization %s name must contain 2 to 30 characters", locale)

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -266,14 +267,14 @@ func cleanupMatrixProviderScratch(anchor *os.Root, path string) error {
 
 func validateCaptureDestination(name, outputDir string) error {
 	if outputDir == "" || strings.TrimSpace(outputDir) == "" {
-		return fmt.Errorf("output directory is required")
+		return fmt.Errorf("output directory is %w", inputerror.ErrRequired)
 	}
 	return validateScreenshotName(name)
 }
 
 func validateScreenshotName(name string) error {
 	if name == "" {
-		return fmt.Errorf("screenshot name is required")
+		return fmt.Errorf("screenshot name is %w", inputerror.ErrRequired)
 	}
 	if strings.IndexByte(name, 0) >= 0 {
 		return fmt.Errorf("screenshot name must not contain a NUL byte")

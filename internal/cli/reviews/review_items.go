@@ -126,7 +126,7 @@ Examples:
 			if strings.TrimSpace(*next) != "" {
 				submissionValue, err = asc.ReviewSubmissionItemsCursorSubmissionID(*next)
 				if err != nil {
-					return shared.WithDiagnostic(shared.NewValidationError(d.UsageErrorf("%s: %v", errorPrefix, err)), shared.DiagnosticInvalidInput, "--next")
+					return shared.WithDiagnostic(shared.NewValidationError(d.UsageErr(fmt.Errorf("%s: %w", errorPrefix, err))), shared.DiagnosticInvalidInput, "--next")
 				}
 			}
 
@@ -204,7 +204,7 @@ var (
 func reviewItemsListOptions(d *shared.Deps, limit int, next, fields, include, iapVersionFields, subscriptionVersionFields, subscriptionGroupVersionFields string) ([]asc.ReviewSubmissionItemsOption, error) {
 	if strings.TrimSpace(next) != "" && (limit != 0 || strings.TrimSpace(fields) != "" || strings.TrimSpace(include) != "" ||
 		strings.TrimSpace(iapVersionFields) != "" || strings.TrimSpace(subscriptionVersionFields) != "" || strings.TrimSpace(subscriptionGroupVersionFields) != "") {
-		return nil, shared.WithDiagnostic(d.UsageError("--next cannot be combined with --limit, --fields, --include, or version sparse-field flags"), shared.DiagnosticConflictingInput, "")
+		return nil, shared.WithDiagnostic(d.InvalidUsageError("--next cannot be combined with --limit, --fields, --include, or version sparse-field flags"), shared.DiagnosticConflictingInput, "")
 	}
 
 	itemFields, err := shared.NormalizeSelection(fields, reviewSubmissionItemFields, "--fields")
@@ -397,10 +397,10 @@ Examples:
 			resolvedProvided := shared.FlagProvided(fs, "resolved")
 			removedProvided := shared.FlagProvided(fs, "removed")
 			if resolvedProvided && *clearResolved {
-				return fmt.Errorf("%s: %w", errorPrefix, shared.WithDiagnostic(d.UsageError("--resolved cannot be combined with --clear-resolved"), shared.DiagnosticConflictingInput, ""))
+				return fmt.Errorf("%s: %w", errorPrefix, shared.WithDiagnostic(d.InvalidUsageError("--resolved cannot be combined with --clear-resolved"), shared.DiagnosticConflictingInput, ""))
 			}
 			if removedProvided && *clearRemoved {
-				return fmt.Errorf("%s: %w", errorPrefix, shared.WithDiagnostic(d.UsageError("--removed cannot be combined with --clear-removed"), shared.DiagnosticConflictingInput, ""))
+				return fmt.Errorf("%s: %w", errorPrefix, shared.WithDiagnostic(d.InvalidUsageError("--removed cannot be combined with --clear-removed"), shared.DiagnosticConflictingInput, ""))
 			}
 			if !resolvedProvided && !removedProvided && !*clearResolved && !*clearRemoved {
 				return fmt.Errorf("%s: %w", errorPrefix, d.UpdateFlagRequired(fs, resolved, removed, clearResolved, clearRemoved))
@@ -422,7 +422,7 @@ Examples:
 					return fmt.Errorf("%s: %w", errorPrefix, err)
 				}
 				if value && !*confirm {
-					return fmt.Errorf("%s: %w", errorPrefix, shared.WithDiagnostic(d.UsageError("--confirm is required when --removed=true"), shared.DiagnosticRequiredInputMissing, "--confirm"))
+					return fmt.Errorf("%s: %w", errorPrefix, shared.WithDiagnostic(d.MissingUsageError("--confirm is required when --removed=true"), shared.DiagnosticRequiredInputMissing, "--confirm"))
 				}
 				attrs.Removed = &asc.NullableBool{Value: &value}
 			} else if *clearRemoved {
@@ -454,7 +454,7 @@ func parseReviewSubmissionItemBool(d *shared.Deps, value, name string) (bool, er
 	case "false":
 		return false, nil
 	default:
-		return false, shared.WithDiagnostic(d.UsageErrorf("%s must be true or false", name), shared.DiagnosticInvalidInput, name)
+		return false, shared.WithDiagnostic(d.InvalidUsageErrorf("%s must be true or false", name), shared.DiagnosticInvalidInput, name)
 	}
 }
 

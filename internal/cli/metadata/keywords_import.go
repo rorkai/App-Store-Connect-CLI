@@ -16,6 +16,7 @@ import (
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 const (
@@ -296,7 +297,7 @@ func resolveMetadataKeywordImportFormat(inputPath string, format string) (string
 	switch formatValue {
 	case keywordImportFormatAuto:
 		if strings.TrimSpace(inputPath) == "-" {
-			return "", fmt.Errorf("--format is required when --input is -")
+			return "", fmt.Errorf("--format is %w when --input is -", inputerror.ErrRequired)
 		}
 		switch strings.ToLower(filepath.Ext(inputPath)) {
 		case ".csv":
@@ -336,7 +337,7 @@ func readMetadataKeywordImportInput(d *shared.Deps, inputPath, format, defaultLo
 
 	parser, ok := metadataKeywordImportFormats[format]
 	if !ok {
-		return metadataKeywordImportedData{}, d.UsageErrorf("unsupported import format %q", format)
+		return metadataKeywordImportedData{}, d.InvalidUsageErrorf("unsupported import format %q", format)
 	}
 	raw, err := parser(d, data, defaultLocale)
 	if err != nil {
@@ -355,7 +356,7 @@ func readMetadataKeywordInputBytes(d *shared.Deps, inputPath string) ([]byte, er
 
 func parseMetadataKeywordText(d *shared.Deps, data []byte, defaultLocale string) (metadataKeywordImportedData, error) {
 	if strings.TrimSpace(defaultLocale) == "" {
-		return metadataKeywordImportedData{}, d.UsageError("--locale is required for text input")
+		return metadataKeywordImportedData{}, d.MissingUsageError("--locale is required for text input")
 	}
 	return metadataKeywordImportedData{
 		locales: map[string][]string{
@@ -400,7 +401,7 @@ func parseMetadataKeywordCSVWithHeaders(
 
 	rows, err := reader.ReadAll()
 	if err != nil {
-		return metadataKeywordImportedData{}, d.UsageErrorf("invalid csv input: %v", err)
+		return metadataKeywordImportedData{}, d.InvalidUsageErrorf("invalid csv input: %v", err)
 	}
 	if len(rows) == 0 {
 		return metadataKeywordImportedData{}, d.UsageError("csv input is empty")
@@ -433,7 +434,7 @@ func parseMetadataKeywordCSVWithHeaders(
 			}
 		}
 		if rowLocale == "" {
-			return metadataKeywordImportedData{}, d.UsageErrorf("csv row %d is missing a locale (set --locale or add a locale column)", rowIndex+2)
+			return metadataKeywordImportedData{}, d.MissingUsageErrorf("csv row %d is missing a locale (set --locale or add a locale column)", rowIndex+2)
 		}
 
 		var tokens []string
@@ -478,7 +479,7 @@ func parseMetadataKeywordCSVWithHeaders(
 func parseMetadataKeywordJSON(d *shared.Deps, data []byte, defaultLocale string) (metadataKeywordImportedData, error) {
 	var payload any
 	if err := json.Unmarshal(data, &payload); err != nil {
-		return metadataKeywordImportedData{}, d.UsageErrorf("invalid json input: %v", err)
+		return metadataKeywordImportedData{}, d.InvalidUsageErrorf("invalid json input: %v", err)
 	}
 	result, err := collectMetadataKeywordJSON(d, payload, strings.TrimSpace(defaultLocale))
 	if err != nil {
@@ -495,7 +496,7 @@ func collectMetadataKeywordJSON(d *shared.Deps, payload any, defaultLocale strin
 		for idx, item := range value {
 			locale, keywords, fields, err := parseMetadataKeywordJSONObject(item, defaultLocale)
 			if err != nil {
-				return metadataKeywordImportedData{}, d.UsageErrorf("json item %d: %v", idx, err)
+				return metadataKeywordImportedData{}, d.UsageErr(fmt.Errorf("json item %d: %w", idx, err))
 			}
 			result[locale] = append(result[locale], keywords...)
 			if len(fields) > 0 {
@@ -541,7 +542,7 @@ func collectMetadataKeywordJSON(d *shared.Deps, payload any, defaultLocale strin
 			if object, ok := rawKeywords.(map[string]any); ok && looksLikeMetadataKeywordLocalizationObject(object) {
 				locale, keywords, fields, err := parseMetadataKeywordJSONObject(object, rawLocale)
 				if err != nil {
-					return metadataKeywordImportedData{}, d.UsageErrorf("json locale %q: %v", rawLocale, err)
+					return metadataKeywordImportedData{}, d.UsageErr(fmt.Errorf("json locale %q: %w", rawLocale, err))
 				}
 				result[locale] = append(result[locale], keywords...)
 				if len(fields) > 0 {
@@ -555,13 +556,13 @@ func collectMetadataKeywordJSON(d *shared.Deps, payload any, defaultLocale strin
 			}
 			keywords, err := decodeMetadataKeywordValue(rawKeywords)
 			if err != nil {
-				return metadataKeywordImportedData{}, d.UsageErrorf("json locale %q: %v", rawLocale, err)
+				return metadataKeywordImportedData{}, d.UsageErr(fmt.Errorf("json locale %q: %w", rawLocale, err))
 			}
 			result[rawLocale] = append(result[rawLocale], keywords...)
 		}
 		return metadataKeywordImportedData{locales: result, sideData: sideData}, nil
 	default:
-		return metadataKeywordImportedData{}, d.UsageError("json input must be an object or array")
+		return metadataKeywordImportedData{}, d.InvalidUsageError("json input must be an object or array")
 	}
 }
 
@@ -606,7 +607,7 @@ func parseMetadataKeywordJSONObject(raw any, defaultLocale string) (string, []st
 		}
 	}
 	if localeValue == "" {
-		return "", nil, nil, fmt.Errorf("locale is required")
+		return "", nil, nil, fmt.Errorf("locale is %w", inputerror.ErrRequired)
 	}
 	sideFields := metadataKeywordJSONSideFields(object)
 
@@ -629,7 +630,7 @@ func parseMetadataKeywordJSONObject(raw any, defaultLocale string) (string, []st
 			return localeValue, keywords, sideFields, nil
 		}
 	}
-	return "", nil, nil, fmt.Errorf("keywords field is required")
+	return "", nil, nil, fmt.Errorf("keywords field is %w", inputerror.ErrRequired)
 }
 
 func decodeMetadataKeywordValue(raw any) ([]string, error) {
@@ -665,7 +666,7 @@ func normalizeImportedMetadataKeywords(d *shared.Deps, raw metadataKeywordImport
 			resolvedLocale = strings.TrimSpace(defaultLocale)
 		}
 		if resolvedLocale == "" {
-			return metadataKeywordImportedData{}, d.UsageError("locale is required for imported keywords")
+			return metadataKeywordImportedData{}, d.MissingUsageError("locale is required for imported keywords")
 		}
 
 		canonicalLocale, err := validateMetadataKeywordLocale(resolvedLocale)
@@ -675,7 +676,7 @@ func normalizeImportedMetadataKeywords(d *shared.Deps, raw metadataKeywordImport
 
 		normalizedKeywords, err := normalizeMetadataKeywordTokensPreserveDuplicates(keywords)
 		if err != nil {
-			return metadataKeywordImportedData{}, d.UsageErrorf("locale %q: %v", canonicalLocale, err)
+			return metadataKeywordImportedData{}, d.UsageErr(fmt.Errorf("locale %q: %w", canonicalLocale, err))
 		}
 		result[canonicalLocale] = append(result[canonicalLocale], normalizedKeywords...)
 	}
@@ -683,7 +684,7 @@ func normalizeImportedMetadataKeywords(d *shared.Deps, raw metadataKeywordImport
 	for locale, keywords := range result {
 		normalizedKeywords, err := normalizeMetadataKeywordTokensPreserveDuplicates(keywords)
 		if err != nil {
-			return metadataKeywordImportedData{}, d.UsageErrorf("locale %q: %v", locale, err)
+			return metadataKeywordImportedData{}, d.UsageErr(fmt.Errorf("locale %q: %w", locale, err))
 		}
 		result[locale] = normalizedKeywords
 	}
@@ -706,7 +707,7 @@ func normalizeImportedMetadataKeywords(d *shared.Deps, raw metadataKeywordImport
 		if len(record.Keywords) > 0 {
 			normalizedKeywords, err := normalizeMetadataKeywordTokensPreserveDuplicates(record.Keywords)
 			if err != nil {
-				return metadataKeywordImportedData{}, d.UsageErrorf("locale %q: %v", record.Locale, err)
+				return metadataKeywordImportedData{}, d.UsageErr(fmt.Errorf("locale %q: %w", record.Locale, err))
 			}
 			record.Keywords = normalizedKeywords
 		}

@@ -58,7 +58,7 @@ Examples:
 				return err
 			}
 			if *initialBuildNumber < 1 {
-				return d.UsageError("--initial-build-number must be >= 1")
+				return d.InvalidUsageError("--initial-build-number must be >= 1")
 			}
 
 			client, err := d.Client()

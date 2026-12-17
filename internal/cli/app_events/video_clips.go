@@ -389,7 +389,7 @@ func videoClipCreateTimeCode(d *shared.Deps, fs *flag.FlagSet) (string, error) {
 		return "", nil
 	}
 	if len(provided) > 1 {
-		return "", d.UsageError("--time-code and --preview-frame-time-code are mutually exclusive")
+		return "", d.InvalidUsageError("--time-code and --preview-frame-time-code are mutually exclusive")
 	}
 	timeCode := strings.TrimSpace(provided[0].Value.String())
 	return timeCode, validateVideoClipTimeCode(d, provided[0].Name, timeCode)
@@ -397,7 +397,7 @@ func videoClipCreateTimeCode(d *shared.Deps, fs *flag.FlagSet) (string, error) {
 
 func validateVideoClipTimeCode(d *shared.Deps, flagName, timeCode string) error {
 	if !assets.ValidPreviewFrameTimeCode(timeCode) {
-		return d.UsageErrorf("--%s must be in HH:MM:SS:FF or HH:MM:SS.mmm format (e.g., 00:00:05:00 or 00:00:05.000)", flagName)
+		return d.InvalidUsageErrorf("--%s must be in HH:MM:SS:FF or HH:MM:SS.mmm format (e.g., 00:00:05:00 or 00:00:05.000)", flagName)
 	}
 	return nil
 }

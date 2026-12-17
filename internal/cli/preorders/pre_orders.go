@@ -381,7 +381,7 @@ Examples:
 				hasAttr = true
 				if !v {
 					if attrs.ReleaseDate != nil {
-						return d.UsageError("--release-date cannot be set when disabling pre-orders (releaseDate must be null)")
+						return d.InvalidUsageError("--release-date cannot be set when disabling pre-orders (releaseDate must be null)")
 					}
 					attrs.ClearReleaseDate = true
 				}

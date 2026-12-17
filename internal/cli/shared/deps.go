@@ -298,11 +298,35 @@ func (d *Deps) UsageErrorf(format string, args ...any) error {
 	return d.UsageError(fmt.Sprintf(format, args...))
 }
 
+// InvalidUsageError is InvalidUsageError with the "Error:" line written to
+// d's stderr.
+func (d *Deps) InvalidUsageError(message string) error {
+	return invalidUsageErrorTo(d.IO.ErrOut, message)
+}
+
+// InvalidUsageErrorf is InvalidUsageErrorf with the "Error:" line written to
+// d's stderr.
+func (d *Deps) InvalidUsageErrorf(format string, args ...any) error {
+	return invalidUsageErrorfTo(d.IO.ErrOut, format, args...)
+}
+
+// MissingUsageError is MissingUsageError with the "Error:" line written to
+// d's stderr.
+func (d *Deps) MissingUsageError(message string) error {
+	return missingUsageErrorTo(d.IO.ErrOut, message)
+}
+
+// MissingUsageErrorf is MissingUsageErrorf with the "Error:" line written to
+// d's stderr.
+func (d *Deps) MissingUsageErrorf(format string, args ...any) error {
+	return missingUsageErrorfTo(d.IO.ErrOut, format, args...)
+}
+
 // InvalidInputError reports input that was passed correctly on the command
 // line but whose content is refused, such as a private key file with open
 // permissions or a malformed key file. Like UsageError it writes the "Error:"
-// line to d's stderr and maps to the usage exit code 2 with the same usage
-// classification. Unlike UsageError it does not wrap flag.ErrHelp, so the
+// line to d's stderr and maps to the usage exit code 2, with the invalid value
+// kind. Unlike UsageError it does not wrap flag.ErrHelp, so the
 // command's usage page is not printed after a message that already names the
 // problem and, where the caller adds them, the commands that fix it.
 func (d *Deps) InvalidInputError(message string) error {
@@ -310,7 +334,7 @@ func (d *Deps) InvalidInputError(message string) error {
 	if trimmed != "" {
 		fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", trimmed)
 	}
-	return NewReportedUsageError(classifyUsageMessage(trimmed), trimmed)
+	return NewReportedUsageError(UsageErrorInvalidValue, trimmed)
 }
 
 // InvalidInputErrorf is InvalidInputError with a formatted message.

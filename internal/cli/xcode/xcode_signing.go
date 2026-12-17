@@ -137,7 +137,7 @@ Examples:
 					{"--skip-target", strings.Join(skipTargets, ",")},
 				} {
 					if strings.TrimSpace(item.value) != "" {
-						return d.UsageErrorf("%s requires --profile", item.name)
+						return d.MissingUsageErrorf("%s requires --profile", item.name)
 					}
 				}
 			}
@@ -149,7 +149,7 @@ Examples:
 			// silently relocating the plan and receipt would hide where the
 			// artifacts were written.
 			if strings.TrimSpace(*stateDir) == "" {
-				return d.UsageErrorf("--state-dir must not be empty")
+				return d.InvalidUsageErrorf("--state-dir must not be empty")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 				return d.UsageErr(err)

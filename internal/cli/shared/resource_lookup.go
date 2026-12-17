@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 var (
@@ -185,7 +186,7 @@ func requireAppForStableSelectorTo(stderr io.Writer, appID, selector, flagName s
 		return nil
 	}
 	return WithDiagnostic(
-		usageErrorfTo(stderr, "--app is required (or set ASC_APP_ID) when %s is a product ID or name", strings.TrimSpace(flagName)),
+		missingUsageErrorfTo(stderr, "--app is required (or set ASC_APP_ID) when %s is a product ID or name", strings.TrimSpace(flagName)),
 		DiagnosticRequiredInputMissing,
 		"--app",
 	)
@@ -212,10 +213,10 @@ func ResolveIAPID(ctx context.Context, client iapSelectorClient, appID, selector
 		return selector, nil
 	}
 	if resolvedAppID == "" {
-		return "", fmt.Errorf("app context is required to resolve in-app purchase selector %q", selector)
+		return "", fmt.Errorf("app context is %w to resolve in-app purchase selector %q", inputerror.ErrRequired, selector)
 	}
 	if client == nil {
-		return "", fmt.Errorf("in-app purchase lookup client is required")
+		return "", fmt.Errorf("in-app purchase lookup client is %w", inputerror.ErrRequired)
 	}
 
 	candidate, err := resolveIAPCandidate(ctx, client, resolvedAppID, selector)
@@ -245,10 +246,10 @@ func ResolveSubscriptionID(ctx context.Context, client subscriptionSelectorClien
 		return selector, nil
 	}
 	if resolvedAppID == "" {
-		return "", fmt.Errorf("app context is required to resolve subscription selector %q", selector)
+		return "", fmt.Errorf("app context is %w to resolve subscription selector %q", inputerror.ErrRequired, selector)
 	}
 	if client == nil {
-		return "", fmt.Errorf("subscription lookup client is required")
+		return "", fmt.Errorf("subscription lookup client is %w", inputerror.ErrRequired)
 	}
 
 	candidate, err := resolveSubscriptionCandidate(ctx, client, resolvedAppID, selector)

@@ -46,7 +46,7 @@ to null to clear the Age Suitability URL.`,
 				return d.RequiredFlag("--id")
 			}
 			if declarationID == "." || declarationID == ".." {
-				return d.UsageError("--id must be a declaration ID")
+				return d.InvalidUsageError("--id must be a declaration ID")
 			}
 			path := strings.TrimSpace(*input)
 			if path == "" {

@@ -22,6 +22,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -858,7 +859,7 @@ func verifyReconcileBundleCapabilities(ctx context.Context, client *asc.Client, 
 	}
 	for _, capability := range required {
 		if !containsAllStrings(enabled, []string{capability}) {
-			return fmt.Errorf("bundle ID is missing required capability %s; refusing capability mutation", capability)
+			return fmt.Errorf("bundle ID is missing %w capability %s; refusing capability mutation", inputerror.ErrRequired, capability)
 		}
 	}
 	return nil

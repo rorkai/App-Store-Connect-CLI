@@ -155,7 +155,7 @@ Inspect/delete only your own partial resources before choosing a new journal.
 Keep this journal to resume and to reuse completed sources for additional locales.`,
 		Exec: func(ctx context.Context, args []string) (resultErr error) {
 			if err := shared.ValidateBoundOutputFlags(fs); err != nil {
-				return d.UsageErrorf("manifest apply: %v", err)
+				return d.UsageErr(fmt.Errorf("manifest apply: %w", err))
 			}
 			appID, versionID := d.ResolveAppID(*app), strings.TrimSpace(*version)
 			for _, required := range []struct{ name, value string }{{"--app", appID}, {"--version-id", versionID}, {"--manifest", *path}, {"--journal", *journal}} {
@@ -191,7 +191,7 @@ Keep this journal to resume and to reuse completed sources for additional locale
 			}
 			manifest, err := decodeCreativeManifest(data)
 			if err != nil {
-				return d.UsageErrorf("manifest: %v", err)
+				return d.UsageErr(fmt.Errorf("manifest: %w", err))
 			}
 			for _, entry := range manifest.Entries {
 				if entry.ExpectedPlacementID != "" && !*replace {

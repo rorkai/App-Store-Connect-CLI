@@ -416,7 +416,7 @@ Examples:
 			if trimmedID == "" && trimmedNext != "" {
 				derivedID, err := extractWebhookIDFromNextURL(trimmedNext)
 				if err != nil {
-					return d.UsageErrorf("webhooks deliveries links: %v", err)
+					return d.UsageErr(fmt.Errorf("webhooks deliveries links: %w", err))
 				}
 				trimmedID = derivedID
 			}

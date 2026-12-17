@@ -30,7 +30,7 @@ func webAutoSignInDisabled(d *shared.Deps) (bool, error) {
 	case "", "0", "false", "no", "off":
 		return false, nil
 	default:
-		return false, d.UsageError(fmt.Sprintf("invalid %s value %q (expected true/false, 1/0, yes/no, or on/off)", webNoAutoLoginEnv, value))
+		return false, d.InvalidUsageError(fmt.Sprintf("invalid %s value %q (expected true/false, 1/0, yes/no, or on/off)", webNoAutoLoginEnv, value))
 	}
 }
 

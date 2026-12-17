@@ -62,16 +62,16 @@ Examples:
 				return d.RequiredFlag("--build-id")
 			}
 			if err := validateDiagnosticSignaturesCursor(*next, trimmedBuildID); err != nil {
-				return d.UsageErrorf("performance diagnostics list: %v", err)
+				return d.UsageErr(fmt.Errorf("performance diagnostics list: %w", err))
 			}
 
 			diagnosticTypes, err := normalizeDiagnosticSignatureTypes(shared.SplitCSVUpper(*diagnosticType))
 			if err != nil {
-				return d.UsageErrorf("performance diagnostics list: %v", err)
+				return d.UsageErr(fmt.Errorf("performance diagnostics list: %w", err))
 			}
 			fieldValues, err := normalizeDiagnosticSignatureFields(*fields)
 			if err != nil {
-				return d.UsageErrorf("performance diagnostics list: %v", err)
+				return d.UsageErr(fmt.Errorf("performance diagnostics list: %w", err))
 			}
 
 			client, err := d.Client()

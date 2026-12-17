@@ -10,6 +10,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 const appEventAssetUploadDefaultTimeout = 10 * time.Minute
@@ -213,9 +214,9 @@ func normalizeAppEventTerritorySchedule(start, end, publishStart, territories st
 	allTerritories := slices.Contains(territoryValues, "ALL")
 	switch {
 	case len(territoryValues) == 0 && allowAllTerritories:
-		return appEventSchedule{}, fmt.Errorf("--territories is required with a schedule: pass territory codes such as USA,GBR, or all for every territory the app is available in")
+		return appEventSchedule{}, fmt.Errorf("--territories is %w with a schedule: pass territory codes such as USA,GBR, or all for every territory the app is available in", inputerror.ErrRequired)
 	case len(territoryValues) == 0:
-		return appEventSchedule{}, fmt.Errorf("--territories is required with a schedule: pass territory codes such as USA,GBR")
+		return appEventSchedule{}, fmt.Errorf("--territories is %w with a schedule: pass territory codes such as USA,GBR", inputerror.ErrRequired)
 	case allTerritories && !allowAllTerritories:
 		return appEventSchedule{}, fmt.Errorf("--territories all is supported only by app-events create; pass territory codes such as USA,GBR")
 	case allTerritories && len(territoryValues) > 1:
@@ -224,7 +225,7 @@ func normalizeAppEventTerritorySchedule(start, end, publishStart, territories st
 		territoryValues = nil
 	}
 	if publishValue == "" {
-		return appEventSchedule{}, fmt.Errorf("--publish-start is required with a schedule; App Store Connect rejects a schedule without a publish start")
+		return appEventSchedule{}, fmt.Errorf("--publish-start is %w with a schedule; App Store Connect rejects a schedule without a publish start", inputerror.ErrRequired)
 	}
 
 	return appEventSchedule{
@@ -301,7 +302,7 @@ func resolveAppEventLocalizationID(ctx context.Context, d *shared.Deps, client *
 		locale = strings.TrimSpace(event.Data.Attributes.PrimaryLocale)
 	}
 	if locale == "" {
-		return "", d.UsageErrorf("no locale resolved for app event %q (use --locale or --localization-id)", eventID)
+		return "", d.MissingUsageErrorf("no locale resolved for app event %q (use --locale or --localization-id)", eventID)
 	}
 
 	resp, err := client.GetAppEventLocalizations(ctx, eventID, asc.Limit[asc.AppEventLocalizationsOption](200))
@@ -313,7 +314,7 @@ func resolveAppEventLocalizationID(ctx context.Context, d *shared.Deps, client *
 			return localization.ID, nil
 		}
 	}
-	return "", d.UsageErrorf("no localization found for locale %q (use --localization-id to specify)", locale)
+	return "", d.MissingUsageErrorf("no localization found for locale %q (use --localization-id to specify)", locale)
 }
 
 func openAssetFile(path string) (*os.File, os.FileInfo, error) {

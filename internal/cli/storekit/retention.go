@@ -98,7 +98,7 @@ func imagesUploadCommand(d *shared.Deps) *ffcli.Command {
 		}
 		imageSize := storekitapi.ImageSize(strings.ToUpper(strings.TrimSpace(*size)))
 		if imageSize != storekitapi.ImageSizeFull && imageSize != storekitapi.ImageSizeBulletPoint {
-			return d.UsageError("--image-size must be one of: FULL_SIZE, BULLET_POINT")
+			return d.InvalidUsageError("--image-size must be one of: FULL_SIZE, BULLET_POINT")
 		}
 		data, err := readPNG(*file, imageSize)
 		if err != nil {
@@ -378,7 +378,7 @@ func endpointSetCommand(d *shared.Deps) *ffcli.Command {
 			return err
 		}
 		if err := storekitapi.ValidateRealtimeURL(*realtimeURL); err != nil {
-			return d.UsageError("--url " + strings.TrimPrefix(err.Error(), "realtime URL "))
+			return d.InvalidUsageError("--url " + strings.TrimPrefix(err.Error(), "realtime URL "))
 		}
 		client, _, err := resolveClient(ctx, d, common)
 		if err != nil {
@@ -529,7 +529,7 @@ func leafCommand(d *shared.Deps, name, usage, help string, fs *flag.FlagSet, exe
 
 func requireFlag(d *shared.Deps, name, value string) error {
 	if strings.TrimSpace(value) == "" {
-		return d.UsageError(name + " is required")
+		return d.MissingUsageError(name + " is required")
 	}
 	return nil
 }
@@ -542,7 +542,7 @@ func validateUUIDFlag(d *shared.Deps, name, value string) error {
 func parseUUIDFlag(d *shared.Deps, name, value string) (string, error) {
 	parsed, err := uuid.Parse(strings.TrimSpace(value))
 	if err != nil {
-		return "", d.UsageError(name + " must be a UUID")
+		return "", d.InvalidUsageError(name + " must be a UUID")
 	}
 	return parsed.String(), nil
 }
@@ -665,10 +665,10 @@ func validateDefaultInvocation(d *shared.Deps, productID, locale string) error {
 
 func validateWaitDurations(d *shared.Deps, interval, timeout time.Duration) error {
 	if interval < 10*time.Second {
-		return d.UsageError("--interval must be at least 10s for the sandbox rate limit")
+		return d.InvalidUsageError("--interval must be at least 10s for the sandbox rate limit")
 	}
 	if timeout <= 0 {
-		return d.UsageError("--timeout must be positive")
+		return d.InvalidUsageError("--timeout must be positive")
 	}
 	return nil
 }

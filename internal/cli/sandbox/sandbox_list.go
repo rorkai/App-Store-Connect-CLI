@@ -48,7 +48,7 @@ Examples:
 			}
 			normalizedTerritory, err := normalizeSandboxTerritoryFilter(*territory)
 			if err != nil {
-				return d.UsageErrorf("sandbox list: %v", err)
+				return d.UsageErr(fmt.Errorf("sandbox list: %w", err))
 			}
 
 			client, err := d.Client()

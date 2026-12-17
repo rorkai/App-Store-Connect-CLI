@@ -12,6 +12,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -57,7 +58,7 @@ func validateReviewIAPAttachInputs(d *shared.Deps, appID, iapID string, confirm 
 	case strings.TrimSpace(appID) == "":
 		return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 	case shared.SelectorNeedsLookup(appID):
-		return d.UsageError("--app must be a numeric App Store Connect app ID")
+		return d.InvalidUsageError("--app must be a numeric App Store Connect app ID")
 	case strings.TrimSpace(iapID) == "":
 		return d.RequiredFlagError("--iap-id", "--iap-id is required")
 	case !confirm:
@@ -113,7 +114,7 @@ func selectReviewIAPSubmission(d *shared.Deps, submissions []webcore.ReviewSubmi
 	for _, candidate := range candidates {
 		ids = append(ids, candidate.ID)
 	}
-	return webcore.ReviewSubmission{}, d.UsageErrorf("multiple READY_FOR_REVIEW drafts; select one with --submission: %s", strings.Join(ids, ", "))
+	return webcore.ReviewSubmission{}, d.InvalidUsageErrorf("multiple READY_FOR_REVIEW drafts; select one with --submission: %s", strings.Join(ids, ", "))
 }
 
 func findReviewIAPItem(ctx context.Context, client *webcore.Client, submissionID, versionID string) (string, error) {
@@ -139,7 +140,7 @@ func findReviewIAPItem(ctx context.Context, client *webcore.Client, submissionID
 
 func verifyReviewIAPBelongsToApp(ctx context.Context, client reviewIAPFinder, appID, iapID string) (webcore.ReviewIAP, error) {
 	if client == nil {
-		return webcore.ReviewIAP{}, fmt.Errorf("app-scoped IAP verification client is required")
+		return webcore.ReviewIAP{}, fmt.Errorf("app-scoped IAP verification client is %w", inputerror.ErrRequired)
 	}
 
 	iap, found, err := client.FindReviewIAP(ctx, appID, iapID)
@@ -214,7 +215,7 @@ expose the public numeric ASC IAP id, so that numeric id is not resolved by this
 			trimmedIAPID := strings.TrimSpace(*iapID)
 			trimmedSubmissionID := strings.TrimSpace(*submissionID)
 			if *submissionID != "" && trimmedSubmissionID == "" {
-				return d.UsageError("--submission must not be blank")
+				return d.InvalidUsageError("--submission must not be blank")
 			}
 			if err := validateReviewIAPAttachInputs(d, trimmedAppID, trimmedIAPID, *confirm); err != nil {
 				return err

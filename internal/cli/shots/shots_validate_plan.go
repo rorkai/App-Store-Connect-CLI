@@ -3,6 +3,7 @@ package shots
 import (
 	"context"
 	"flag"
+	"fmt"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -39,11 +40,11 @@ Examples:
 			}
 			path, err := d.Abs(*planPath)
 			if err != nil {
-				return d.UsageErrorf("screenshots validate-plan: %v", err)
+				return d.UsageErr(fmt.Errorf("screenshots validate-plan: %w", err))
 			}
 			plan, err := screenshots.LoadPlanStrict(path)
 			if err != nil {
-				return d.UsageErrorf("screenshots validate-plan: %v", err)
+				return d.UsageErr(fmt.Errorf("screenshots validate-plan: %w", err))
 			}
 			return d.PrintOutput(&asc.ScreenshotPlanValidationResult{PlanPath: path, Valid: true, TotalSteps: len(plan.Steps)}, *output.Output, *output.Pretty)
 		},

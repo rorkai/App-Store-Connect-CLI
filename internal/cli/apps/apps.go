@@ -291,7 +291,7 @@ Examples:
 			if localeValue := strings.TrimSpace(*primaryLocale); localeValue != "" {
 				canonicalLocale, err := shared.ResolveSupportedAppStoreLocalizationLocale(localeValue)
 				if err != nil {
-					return d.UsageErrorf("apps update: %v", err)
+					return d.UsageErr(fmt.Errorf("apps update: %w", err))
 				}
 				attrs.PrimaryLocale = &canonicalLocale
 			}
@@ -312,20 +312,20 @@ Examples:
 				case asc.GroupPurchaseInvitationModeAppleHosted, asc.GroupPurchaseInvitationModeDeveloperHosted:
 					attrs.GroupPurchaseInvitationMode = &mode
 				default:
-					return d.UsageErrorf("--group-purchase-invitation-mode must be %s or %s", asc.GroupPurchaseInvitationModeAppleHosted, asc.GroupPurchaseInvitationModeDeveloperHosted)
+					return d.InvalidUsageErrorf("--group-purchase-invitation-mode must be %s or %s", asc.GroupPurchaseInvitationModeAppleHosted, asc.GroupPurchaseInvitationModeDeveloperHosted)
 				}
 			}
 			if shared.FlagProvided(fs, "accessibility-url") {
 				value, err := validateAccessibilityURL(*accessibilityURL)
 				if err != nil {
-					return d.UsageErrorf("--accessibility-url: %v", err)
+					return d.UsageErr(fmt.Errorf("--accessibility-url: %w", err))
 				}
 				attrs.AccessibilityURL = &value
 			}
 			if shared.FlagProvided(fs, "subscription-status-url") {
 				value, err := validateNotificationURL(*subscriptionStatusURL)
 				if err != nil {
-					return d.UsageErrorf("--subscription-status-url: %v", err)
+					return d.UsageErr(fmt.Errorf("--subscription-status-url: %w", err))
 				}
 				version := asc.SubscriptionStatusURLVersionV2
 				attrs.SubscriptionStatusURL = &value
@@ -334,7 +334,7 @@ Examples:
 			if shared.FlagProvided(fs, "sandbox-subscription-status-url") {
 				value, err := validateNotificationURL(*sandboxSubscriptionStatusURL)
 				if err != nil {
-					return d.UsageErrorf("--sandbox-subscription-status-url: %v", err)
+					return d.UsageErr(fmt.Errorf("--sandbox-subscription-status-url: %w", err))
 				}
 				version := asc.SubscriptionStatusURLVersionV2
 				attrs.SubscriptionStatusURLForSandbox = &value
@@ -386,10 +386,10 @@ func appsList(d *shared.Deps, ctx context.Context, fs *flag.FlagSet, command str
 	versionStateValues := shared.SplitCSVUpper(versionState)
 	if shared.FlagProvided(fs, "version-state") {
 		if strings.TrimSpace(versionState) == "" {
-			return d.UsageError("--version-state must not be empty")
+			return d.InvalidUsageError("--version-state must not be empty")
 		}
 		if csvContainsEmptyValue(versionState) {
-			return d.UsageError("--version-state must not contain empty values")
+			return d.InvalidUsageError("--version-state must not contain empty values")
 		}
 	}
 	versionStateValues, err := normalizeAppVersionStateFilters(versionStateValues)
@@ -399,10 +399,10 @@ func appsList(d *shared.Deps, ctx context.Context, fs *flag.FlagSet, command str
 	reviewSubmissionStateValues := shared.SplitCSVUpper(reviewSubmissionState)
 	if shared.FlagProvided(fs, "review-submission-state") {
 		if strings.TrimSpace(reviewSubmissionState) == "" {
-			return d.UsageError("--review-submission-state must not be empty")
+			return d.InvalidUsageError("--review-submission-state must not be empty")
 		}
 		if csvContainsEmptyValue(reviewSubmissionState) {
-			return d.UsageError("--review-submission-state must not contain empty values")
+			return d.InvalidUsageError("--review-submission-state must not contain empty values")
 		}
 	}
 	reviewSubmissionStateValues, err = normalizeReviewSubmissionStateFilters(reviewSubmissionStateValues)

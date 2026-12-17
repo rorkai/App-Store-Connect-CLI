@@ -12,6 +12,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 const (
@@ -342,7 +343,7 @@ func applyWaitSinceConstraint(buildResp *asc.BuildResponse, since *time.Time) (*
 func parseBuildUploadedTimestamp(raw string) (time.Time, error) {
 	value := strings.TrimSpace(raw)
 	if value == "" {
-		return time.Time{}, fmt.Errorf("timestamp is required")
+		return time.Time{}, fmt.Errorf("timestamp is %w", inputerror.ErrRequired)
 	}
 	timestamp, err := time.Parse(time.RFC3339Nano, value)
 	if err != nil {

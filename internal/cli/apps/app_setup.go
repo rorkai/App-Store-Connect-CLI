@@ -132,7 +132,7 @@ Examples:
 			if primaryLocaleValue != "" {
 				canonicalLocale, err := shared.ResolveSupportedAppStoreLocalizationLocale(primaryLocaleValue)
 				if err != nil {
-					return d.UsageErrorf("app-setup info set: %v", err)
+					return d.UsageErr(fmt.Errorf("app-setup info set: %w", err))
 				}
 				primaryLocaleValue = canonicalLocale
 			}
@@ -142,7 +142,7 @@ Examples:
 			}
 			if localeValue != "" {
 				if err := shared.ValidateBuildLocalizationLocale(localeValue); err != nil {
-					return d.UsageErrorf("app-setup info set: %v", err)
+					return d.UsageErr(fmt.Errorf("app-setup info set: %w", err))
 				}
 			}
 
@@ -163,7 +163,7 @@ Examples:
 				Name:     nameValue,
 				Subtitle: subtitleValue,
 			}) {
-				return d.UsageError("--" + issue.Message())
+				return d.InvalidUsageError("--" + issue.Message())
 			}
 
 			client, err := d.Client()
@@ -466,7 +466,7 @@ Examples:
 
 			normalizedType, err := shared.NormalizeLocalizationType(*locType)
 			if err != nil {
-				return d.UsageErrorf("app-setup localizations upload: %v", err)
+				return d.UsageErr(fmt.Errorf("app-setup localizations upload: %w", err))
 			}
 
 			locales := shared.SplitCSV(*locale)

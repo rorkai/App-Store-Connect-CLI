@@ -116,14 +116,14 @@ Examples:
 				return fmt.Errorf("cloudkit auth login: read token: %w", err)
 			}
 			if len(data) > maxTokenBytes {
-				return d.UsageErrorf("the token on stdin exceeds %d bytes", maxTokenBytes)
+				return d.InvalidUsageErrorf("the token on stdin exceeds %d bytes", maxTokenBytes)
 			}
 			token := strings.TrimSpace(string(data))
 			if token == "" {
 				return d.UsageError("the token on stdin is empty")
 			}
 			if strings.ContainsAny(token, "\r\n") {
-				return d.UsageError("the token on stdin must be a single line")
+				return d.InvalidUsageError("the token on stdin must be a single line")
 			}
 			configPath := ""
 			if bypassKeychainEnabled {

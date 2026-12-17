@@ -103,7 +103,7 @@ Examples:
 					return err
 				}
 			default:
-				return d.UsageErrorf("signing sync rotate-password supports only --storage %s or --storage %s", signingSyncStorageGit, signingSyncStorageObject)
+				return d.InvalidUsageErrorf("signing sync rotate-password supports only --storage %s or --storage %s", signingSyncStorageGit, signingSyncStorageObject)
 			}
 			currentPath := strings.TrimSpace(*passwordFile)
 			if currentPath == "" {
@@ -114,7 +114,7 @@ Examples:
 				return d.RequiredFlagError("--new-password-file", "--new-password-file is required")
 			}
 			if selectedStorage == signingSyncStorageGit && selectedBranch == "" {
-				return d.UsageError("--branch must not be empty")
+				return d.InvalidUsageError("--branch must not be empty")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

@@ -118,10 +118,10 @@ Examples:
 				request.RefundRiskingPreference = risking.Value()
 				if shared.FlagProvided(fs, "revoke-seat-quantity") {
 					if *seats < 1 {
-						return d.UsageError("--revoke-seat-quantity must be at least 1")
+						return d.InvalidUsageError("--revoke-seat-quantity must be at least 1")
 					}
 					if *seats > math.MaxInt32 {
-						return d.UsageError("--revoke-seat-quantity must be at most 2147483647")
+						return d.InvalidUsageError("--revoke-seat-quantity must be at most 2147483647")
 					}
 					request.RevokeSeatQuantity = seats
 				}
@@ -164,7 +164,7 @@ Examples:
 			}
 			if err := flags.validate(d, func() (err error) {
 				if utf8.RuneCountInString(request.RefundItem.SKU) > 128 {
-					return d.UsageError("--sku must be at most 128 characters")
+					return d.InvalidUsageError("--sku must be at most 128 characters")
 				}
 				if err := validateEnumFlag(d, "--refund-type", request.RefundItem.RefundType, []string{"FULL", "PRORATED", "CUSTOM"}); err != nil {
 					return err
@@ -182,16 +182,16 @@ Examples:
 				}
 				custom := request.RefundItem.RefundType == "CUSTOM"
 				if custom != shared.FlagProvided(fs, "refund-amount") {
-					return d.UsageError("--refund-amount is required for --refund-type CUSTOM and allowed only with it")
+					return d.MissingUsageError("--refund-amount is required for --refund-type CUSTOM and allowed only with it")
 				}
 				if custom {
 					if *amount < 0 {
-						return d.UsageError("--refund-amount must not be negative")
+						return d.InvalidUsageError("--refund-amount must not be negative")
 					}
 					request.RefundItem.RefundAmount = amount
 				}
 				if shared.FlagProvided(fs, "currency") && !isThreeUpperLetters(request.Currency) {
-					return d.UsageError("--currency must be a three-letter ISO 4217 code")
+					return d.InvalidUsageError("--currency must be a three-letter ISO 4217 code")
 				}
 				request.RequestInfo, request.Storefront, err = flags.requestInfo(d)
 				return err
@@ -269,7 +269,7 @@ func (f advancedCommerceWriteFlags) requestInfo(d *shared.Deps) (storekitapi.Adv
 	info.ConsistencyToken = strings.TrimSpace(*f.consistencyToken)
 	storefront := upperFlag(*f.storefront)
 	if storefront != "" && !isThreeUpperLetters(storefront) {
-		return info, "", d.UsageError("--storefront must be a three-letter country code")
+		return info, "", d.InvalidUsageError("--storefront must be a three-letter country code")
 	}
 	return info, storefront, nil
 }
@@ -284,7 +284,7 @@ func (f advancedCommerceWriteFlags) send(ctx context.Context, d *shared.Deps, co
 
 func validateEnumFlag(d *shared.Deps, name, value string, allowed []string) error {
 	if !slices.Contains(allowed, value) {
-		return d.UsageError(name + " must be one of: " + strings.Join(allowed, ", "))
+		return d.InvalidUsageError(name + " must be one of: " + strings.Join(allowed, ", "))
 	}
 	return nil
 }

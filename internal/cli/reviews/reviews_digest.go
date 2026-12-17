@@ -105,7 +105,7 @@ Each attempt starts from the committed cursor, or the explicit initial date:
 				return shared.MissingRequiredUsageError("--app")
 			}
 			if *lowest < 0 {
-				return shared.WithDiagnostic(d.UsageError("--lowest must be 0 or greater"), shared.DiagnosticInvalidInput, "--lowest")
+				return shared.WithDiagnostic(d.InvalidUsageError("--lowest must be 0 or greater"), shared.DiagnosticInvalidInput, "--lowest")
 			}
 			path := strings.TrimSpace(*stateFile)
 			if *writeState && path == "" {
@@ -180,11 +180,11 @@ func resolveReviewDigestCursor(d *shared.Deps, path string, since time.Time) (ti
 			return cursor, "stateFile", nil
 		}
 		if since.IsZero() {
-			return time.Time{}, "", shared.WithDiagnostic(d.UsageError("--since is required when --state-file does not exist"), shared.DiagnosticRequiredInputMissing, "--since")
+			return time.Time{}, "", shared.WithDiagnostic(d.MissingUsageError("--since is required when --state-file does not exist"), shared.DiagnosticRequiredInputMissing, "--since")
 		}
 	}
 	if since.IsZero() {
-		return time.Time{}, "", shared.WithDiagnostic(d.UsageError("--since or --state-file is required"), shared.DiagnosticRequiredInputMissing, "--since")
+		return time.Time{}, "", shared.WithDiagnostic(d.MissingUsageError("--since or --state-file is required"), shared.DiagnosticRequiredInputMissing, "--since")
 	}
 	return since, "since", nil
 }

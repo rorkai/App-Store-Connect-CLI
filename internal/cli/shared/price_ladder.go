@@ -88,7 +88,7 @@ func parsePriceRoundingTo(stderr io.Writer, value string) (PriceRounding, error)
 		PriceRoundingDown:
 		return normalized, nil
 	default:
-		return "", usageErrorTo(stderr, "--round must be one of: exact, nearest, up, down")
+		return "", invalidUsageErrorTo(stderr, "--round must be one of: exact, nearest, up, down")
 	}
 }
 

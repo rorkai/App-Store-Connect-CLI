@@ -140,7 +140,7 @@ Examples:
 			}
 
 			if *versionsLimit != 0 && (*versionsLimit < 1 || *versionsLimit > 50) {
-				return d.UsageError("iap list: --versions-limit must be between 1 and 50")
+				return d.InvalidUsageError("iap list: --versions-limit must be between 1 and 50")
 			}
 			if *legacy && strings.TrimSpace(*fields) != "" {
 				return d.UsageError("iap list: --fields requires the v2 endpoint")
@@ -153,7 +153,7 @@ Examples:
 			}
 			for _, name := range []string{"product-id", "name", "state", "type", "sort"} {
 				if *legacy && shared.FlagProvided(fs, name) {
-					return d.UsageErrorf("iap list: --%s requires the v2 endpoint", name)
+					return d.MissingUsageErrorf("iap list: --%s requires the v2 endpoint", name)
 				}
 			}
 			for _, selector := range []struct {
@@ -167,7 +167,7 @@ Examples:
 				{"sort", *sort},
 			} {
 				if shared.FlagProvided(fs, selector.name) && strings.TrimSpace(selector.value) == "" {
-					return d.UsageErrorf("iap list: --%s must not be empty", selector.name)
+					return d.InvalidUsageErrorf("iap list: --%s must not be empty", selector.name)
 				}
 			}
 
@@ -328,7 +328,7 @@ Examples:
 			versionFields := fs.String("version-fields", "", "fields[inAppPurchaseVersions] (comma-separated, v2 only)")
 			return func() error {
 				if *versionsLimit != 0 && (*versionsLimit < 1 || *versionsLimit > 50) {
-					return d.UsageError("iap view: --versions-limit must be between 1 and 50")
+					return d.InvalidUsageError("iap view: --versions-limit must be between 1 and 50")
 				}
 				if *legacy && strings.TrimSpace(*fields) != "" {
 					return d.UsageError("iap view: --fields requires the v2 endpoint")

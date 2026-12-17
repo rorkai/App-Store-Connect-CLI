@@ -82,25 +82,25 @@ Examples:
 			}
 			basePriceValue, ok := new(big.Rat).SetString(price)
 			if !shared.IsPriceDecimal(price) || !ok || basePriceValue.Sign() <= 0 {
-				return d.UsageError("--base-price must be a positive decimal")
+				return d.InvalidUsageError("--base-price must be a positive decimal")
 			}
 			territory, err := ascterritory.Normalize(*baseTerritory)
 			if err != nil {
-				return d.UsageError(fmt.Sprintf("invalid --base-territory: %v", err))
+				return d.InvalidUsageError(fmt.Sprintf("invalid --base-territory: %v", err))
 			}
 			baseLevel, indexed := pppindex.PriceLevel(territory)
 			if !indexed {
-				return d.UsageError(fmt.Sprintf("invalid --base-territory: no purchasing-power price level for %s", territory))
+				return d.InvalidUsageError(fmt.Sprintf("invalid --base-territory: no purchasing-power price level for %s", territory))
 			}
 			roundMode, err := d.ParsePriceRounding(*rounding)
 			if err != nil {
 				return err
 			}
 			if *workers < 1 || *workers > 32 {
-				return d.UsageError("--workers must be between 1 and 32")
+				return d.InvalidUsageError("--workers must be between 1 and 32")
 			}
 			if *dryRun && *confirm {
-				return d.UsageError("--dry-run cannot be combined with --confirm")
+				return d.InvalidUsageError("--dry-run cannot be combined with --confirm")
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err

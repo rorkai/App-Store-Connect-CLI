@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"reflect"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // ScopedContinuationURL validates and canonicalizes a provider pagination link before a scoped client call.
@@ -175,7 +177,7 @@ func paginateEach(ctx context.Context, firstPage PaginatedResponse, fetchNext Pa
 		return nil
 	}
 	if consume == nil {
-		return fmt.Errorf("page consumer is required")
+		return fmt.Errorf("page consumer is %w", inputerror.ErrRequired)
 	}
 
 	// Handle typed nil (non-nil interface containing a nil value).

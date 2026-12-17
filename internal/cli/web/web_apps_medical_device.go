@@ -96,7 +96,7 @@ Examples:
 
 			regionsProvided := shared.FlagProvided(fs, "countries-or-regions")
 			if regionsProvided && strings.TrimSpace(*countriesOrRegions) == "" {
-				return d.UsageError("--countries-or-regions must not be empty")
+				return d.InvalidUsageError("--countries-or-regions must not be empty")
 			}
 
 			var selectedRegions []string

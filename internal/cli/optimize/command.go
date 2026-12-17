@@ -90,11 +90,11 @@ Examples:
 			}
 			normalizedCountry := strings.ToUpper(strings.TrimSpace(*country))
 			if len(normalizedCountry) != 2 || normalizedCountry[0] < 'A' || normalizedCountry[0] > 'Z' || normalizedCountry[1] < 'A' || normalizedCountry[1] > 'Z' {
-				return d.UsageError("--country must be an ISO alpha-2 code")
+				return d.InvalidUsageError("--country must be an ISO alpha-2 code")
 			}
 			normalizedGenre := strings.ToUpper(strings.TrimSpace(*genre))
 			if normalizedGenre == "" || !searchPlanGenrePattern.MatchString(normalizedGenre) {
-				return d.UsageError("--genre must be an Apple Ads genre identifier such as PRODUCTIVITY_UTILITIES")
+				return d.InvalidUsageError("--genre must be an Apple Ads genre identifier such as PRODUCTIVITY_UTILITIES")
 			}
 			normalizedLocale, err := shared.NormalizeAppStoreLocalizationLocale(*locale)
 			if err != nil {

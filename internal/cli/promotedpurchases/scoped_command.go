@@ -238,7 +238,7 @@ Examples:
 			return shared.MissingRequiredUsageError("")
 		}
 		if promotedPurchaseID != "" && ownerID != "" {
-			return d.UsageErrorf("%s: --promoted-purchase-id and --%s are mutually exclusive", errorPrefix, ownerIDFlag)
+			return d.InvalidUsageErrorf("%s: --promoted-purchase-id and --%s are mutually exclusive", errorPrefix, ownerIDFlag)
 		}
 		if err := validateExplicitPromotedPurchaseFields(cmd.FlagSet); err != nil {
 			return d.UsageErr(fmt.Errorf("%s: %w", errorPrefix, err))

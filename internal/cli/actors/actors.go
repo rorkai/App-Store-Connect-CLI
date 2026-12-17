@@ -52,7 +52,7 @@ Examples:
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(actorFieldsList(), ", "))
 			return func() (err error) {
 				if fieldsValue, err = normalizeActorFields(*fields); err != nil {
-					return d.UsageErrorf("actors list: %v", err)
+					return d.UsageErr(fmt.Errorf("actors list: %w", err))
 				}
 				return nil
 			}
@@ -92,7 +92,7 @@ Examples:
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(actorFieldsList(), ", "))
 			return func() (err error) {
 				if fieldsValue, err = normalizeActorFields(*fields); err != nil {
-					return d.UsageErrorf("actors view: %v", err)
+					return d.UsageErr(fmt.Errorf("actors view: %w", err))
 				}
 				return nil
 			}

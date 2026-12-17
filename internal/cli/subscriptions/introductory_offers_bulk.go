@@ -70,7 +70,7 @@ type introductoryOfferBulkDeleteOptions struct {
 
 func validateBulkWorkers(d *shared.Deps, fs *flag.FlagSet, workers int, continueOnError bool) error {
 	if workers < 1 || workers > asc.BulkMutatingRequestLimit {
-		return shared.WithDiagnostic(d.UsageError(fmt.Sprintf("--workers must be between 1 and %d", asc.BulkMutatingRequestLimit)), shared.DiagnosticInvalidInput, "--workers")
+		return shared.WithDiagnostic(d.InvalidUsageError(fmt.Sprintf("--workers must be between 1 and %d", asc.BulkMutatingRequestLimit)), shared.DiagnosticInvalidInput, "--workers")
 	}
 	if !continueOnError && workers > 1 && shared.FlagProvided(fs, "workers") {
 		return shared.WithDiagnostic(d.UsageError("--workers cannot exceed 1 with --continue-on-error=false"), shared.DiagnosticConflictingInput, "--continue-on-error")
@@ -92,7 +92,7 @@ func validateIntroductoryOfferSingleModeFlags(d *shared.Deps, fs *flag.FlagSet, 
 	}
 	for _, name := range disallowed {
 		if shared.FlagProvided(fs, name) {
-			return d.UsageError(fmt.Sprintf("--%s requires --subscription-id", name))
+			return d.MissingUsageError(fmt.Sprintf("--%s requires --subscription-id", name))
 		}
 	}
 	return nil
@@ -102,10 +102,10 @@ func validateIntroductoryOfferBulkTerritorySelector(d *shared.Deps, fs *flag.Fla
 	territoryProvided := shared.FlagProvided(fs, "territory")
 	trimmed := strings.TrimSpace(rawTerritory)
 	if territoryProvided && trimmed == "" {
-		return nil, d.UsageError("invalid value for --territory: cannot be empty")
+		return nil, d.InvalidUsageError("invalid value for --territory: cannot be empty")
 	}
 	if territoryProvided == allTerritories {
-		return nil, d.UsageError("exactly one of --territory or --all-territories is required")
+		return nil, d.MissingUsageError("exactly one of --territory or --all-territories is required")
 	}
 	if !territoryProvided {
 		return nil, nil
@@ -124,7 +124,7 @@ func validateIntroductoryOfferBulkTerritorySelector(d *shared.Deps, fs *flag.Fla
 		territories = append(territories, t)
 	}
 	if len(territories) == 0 {
-		return nil, d.UsageError("invalid value for --territory: cannot be empty")
+		return nil, d.InvalidUsageError("invalid value for --territory: cannot be empty")
 	}
 	return territories, nil
 }

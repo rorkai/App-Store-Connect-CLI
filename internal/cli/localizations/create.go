@@ -75,7 +75,7 @@ supplied there is nothing to apply, so update behaves like skip. Any other
 				return err
 			}
 			if platform.provided && platform.value == "" {
-				return shared.WithJSONRecoveryHint(d.UsageError("--platform must not be empty"), platformValuesHint)
+				return shared.WithJSONRecoveryHint(d.InvalidUsageError("--platform must not be empty"), platformValuesHint)
 			}
 
 			vid := strings.TrimSpace(*versionID)

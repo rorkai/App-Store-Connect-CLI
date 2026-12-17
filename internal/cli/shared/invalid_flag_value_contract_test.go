@@ -36,7 +36,31 @@ var textUsageWriters = map[string]bool{
 	"UsageErrorf":            true,
 	"UsageErrorCtx":          true,
 	"UsageErrorfCtx":         true,
+	"InvalidUsageError":      true,
+	"InvalidUsageErrorf":     true,
+	"MissingUsageError":      true,
+	"MissingUsageErrorf":     true,
 	"InvalidValueUsageError": true,
+}
+
+// errorTextSinks take a usage message as text. An error's text passed to one
+// loses the error's type, and with it the kind and diagnostic UsageErr reads.
+var errorTextSinks = map[string]bool{
+	"UsageError":        true,
+	"UsageErrorCtx":     true,
+	"InvalidUsageError": true,
+	"MissingUsageError": true,
+	// metadataUsageHintError takes the error now; listing it keeps a return
+	// to a message parameter from passing err.Error() unseen.
+	"metadataUsageHintError": true,
+}
+
+// errorValueSinks take the error itself. Rebuilding it from its own text,
+// as errors.New(err.Error()), drops the same type.
+var errorValueSinks = map[string]bool{
+	"UsageErr":               true,
+	"WithUsageHint":          true,
+	"metadataUsageHintError": true,
 }
 
 func TestUsageErrorsKeepErrorValues(t *testing.T) {
@@ -72,10 +96,16 @@ func TestUsageErrorsKeepErrorValues(t *testing.T) {
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.CallExpr:
-				if name := calledName(node.Fun); name == "UsageError" || name == "UsageErrorCtx" {
-					for _, arg := range node.Args {
-						if concatenatesErrorText(arg) {
-							report(node, "pass the error to UsageErr instead of its text to "+name)
+				name := calledName(node.Fun)
+				for _, arg := range node.Args {
+					if errorTextSinks[name] && concatenatesErrorText(arg) {
+						report(node, "pass the error to UsageErr instead of its text to "+name)
+					}
+					if inner, ok := arg.(*ast.CallExpr); ok && errorValueSinks[name] && calledName(inner.Fun) == "New" {
+						for _, innerArg := range inner.Args {
+							if concatenatesErrorText(innerArg) {
+								report(node, "pass the error to "+name+" instead of a new error built from its text")
+							}
 						}
 					}
 				}

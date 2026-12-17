@@ -74,22 +74,22 @@ func creativePlacementReorderCommand(d *Deps, parentOptions []placementParent, p
 		LongHelp: "Order existing placements for " + label + " using a placement ordering request. Supply unique placement IDs in the desired order and their placement group. Apple validates localization/group membership and whether the resource is editable. This command does not delete media, submit assets for review, or promise publication.\n\nExample:\n  asc " + prefix + " placements reorder " + parents.example() + " --placement-group " + exampleGroup + " --placement-ids FIRST_ID,SECOND_ID",
 		Exec: func(ctx context.Context, args []string) error {
 			if err := ValidateBoundOutputFlags(fs); err != nil {
-				return d.UsageErrorf("placements reorder: %v", err)
+				return d.UsageErr(fmt.Errorf("placements reorder: %w", err))
 			}
 			parent, locID, given := parents.chosen()
 			if len(parentOptions) > 1 && given != 1 {
-				return d.UsageError("placements reorder: supply exactly one of " + parents.choices(", "))
+				return d.MissingUsageError("placements reorder: supply exactly one of " + parents.choices(", "))
 			}
 			placementGroup := strings.TrimSpace(*group)
 			if !creativePlacementID.MatchString(locID) {
-				return d.UsageError("placements reorder: --" + parent.flag + " requires a resource ID")
+				return d.MissingUsageError("placements reorder: --" + parent.flag + " requires a resource ID")
 			}
 			if !creativePlacementID.MatchString(placementGroup) {
-				return d.UsageError("placements reorder: --placement-group is required and must be a group ID")
+				return d.MissingUsageError("placements reorder: --placement-group is required and must be a group ID")
 			}
 			placementIDs, err := placementIDsCSV(*ids)
 			if err != nil {
-				return d.UsageErrorf("placements reorder: --placement-ids %v", err)
+				return d.UsageErr(fmt.Errorf("placements reorder: --placement-ids %w", err))
 			}
 			if len(placementIDs) == 0 {
 				return d.RequiredFlagError("--placement-ids", "placements reorder: --placement-ids is required")
