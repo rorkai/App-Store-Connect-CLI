@@ -8,8 +8,12 @@ import (
 )
 
 // BetaBackgroundAssetReviewSubmissionAttributes describes a TestFlight
-// review submission of a background asset version.
-type BetaBackgroundAssetReviewSubmissionAttributes struct{}
+// review submission of a background asset version, as
+// GET /v1/betaBackgroundAssetReviewSubmissions/{id} returns it.
+type BetaBackgroundAssetReviewSubmissionAttributes struct {
+	SubmittedDate string `json:"submittedDate,omitempty"`
+	State         string `json:"state,omitempty"`
+}
 
 // BetaBackgroundAssetReviewSubmissionResponse is the response of
 // POST /v1/betaBackgroundAssetReviewSubmissions.
@@ -39,8 +43,8 @@ type BetaBackgroundAssetReviewSubmissionCreateRequest struct {
 // POST /v1/betaBackgroundAssetReviewSubmissions, the request App Store
 // Connect's "Submit for Review" button sends to its web host. The OpenAPI
 // snapshot does not list the operation; the API reports CREATE, DELETE and
-// GET_INSTANCE for the resource and requires its backgroundAssetVersion
-// relationship (see docs/API_NOTES.md).
+// GET_INSTANCE for the resource, requires its backgroundAssetVersion
+// relationship, and answered 201 to this request live (see docs/API_NOTES.md).
 func (c *Client) CreateBetaBackgroundAssetReviewSubmission(ctx context.Context, versionID string) (*BetaBackgroundAssetReviewSubmissionResponse, error) {
 	versionID = strings.TrimSpace(versionID)
 	if versionID == "" {

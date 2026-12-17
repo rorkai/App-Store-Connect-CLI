@@ -277,7 +277,7 @@ func capabilityRows() []Capability {
 			},
 			Notes: []string{
 				"Creates packs and versions and uploads their archives; versions view --include shows each version's internal beta, external beta, and App Store release states.",
-				"App Store review goes through review submissions (asc background-assets submit). TestFlight external testing review uses POST /v1/betaBackgroundAssetReviewSubmissions, which the API serves although Apple's published OpenAPI specification omits it; asc submits only a release in READY_FOR_BETA_SUBMISSION. App Store Connect Help asks for a build to be submitted for TestFlight review first.",
+				"App Store review goes through review submissions (asc background-assets submit). TestFlight external testing review uses POST /v1/betaBackgroundAssetReviewSubmissions, which the API serves (live-verified) although Apple's published OpenAPI specification omits it; asc submits only a release in READY_FOR_BETA_SUBMISSION. App Store Connect Help asks for a build to be submitted for TestFlight review first.",
 			},
 		},
 		{

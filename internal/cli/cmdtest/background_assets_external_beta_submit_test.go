@@ -16,6 +16,13 @@ func TestBackgroundAssetsExternalBetaSubmitSubmitsOnlyAReadyRelease(t *testing.T
 		includeRelease = "include=externalBetaRelease"
 		submitPath     = "/v1/betaBackgroundAssetReviewSubmissions"
 		submitBody     = `{"data":{"type":"betaBackgroundAssetReviewSubmissions","relationships":{"backgroundAssetVersion":{"data":{"type":"backgroundAssetVersions","id":"version-1"}}}}}`
+		// submitResponse has the shape of the live resource, as
+		// GET /v1/betaBackgroundAssetReviewSubmissions/{id} returned it.
+		submitResponse = `{"data":{"type":"betaBackgroundAssetReviewSubmissions","id":"submission-1",` +
+			`"attributes":{"submittedDate":"2026-12-17T15:58:13.532Z","state":"WAITING_FOR_REVIEW"},` +
+			`"relationships":{"backgroundAssetVersion":{"links":{"related":"https://api.appstoreconnect.apple.com/v1/betaBackgroundAssetReviewSubmissions/submission-1/backgroundAssetVersion"}},` +
+			`"backgroundAsset":{"links":{"related":"https://api.appstoreconnect.apple.com/v1/betaBackgroundAssetReviewSubmissions/submission-1/backgroundAsset"}}}},` +
+			`"links":{"self":"https://api.appstoreconnect.apple.com/v1/betaBackgroundAssetReviewSubmissions/submission-1"}}`
 	)
 	// version answers GET /v1/backgroundAssetVersions/{id}?include=externalBetaRelease
 	// in the shape the live API returns: the version's linkage to its external
@@ -40,7 +47,7 @@ func TestBackgroundAssetsExternalBetaSubmitSubmitsOnlyAReadyRelease(t *testing.T
 			name: "ready release is submitted and read back",
 			stubs: func(reg *asctest.Registry) {
 				reg.Register(asctest.GET(versionPath, includeRelease), asctest.JSON(http.StatusOK, version("COMPLETE", "READY_FOR_BETA_SUBMISSION")))
-				reg.Register(asctest.POST(submitPath).JSONBody(submitBody), asctest.JSON(http.StatusCreated, `{"data":{"type":"betaBackgroundAssetReviewSubmissions","id":"submission-1"}}`))
+				reg.Register(asctest.POST(submitPath).JSONBody(submitBody), asctest.JSON(http.StatusCreated, submitResponse))
 				reg.Register(asctest.GET(versionPath, includeRelease), asctest.JSON(http.StatusOK, version("COMPLETE", "WAITING_FOR_REVIEW")))
 			},
 			wantCode: rootcmd.ExitSuccess,
