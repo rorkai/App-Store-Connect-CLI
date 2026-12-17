@@ -850,7 +850,7 @@ func uploadScreenshotAssetFromFile(ctx context.Context, stderr io.Writer, client
 		State:    "AWAITING_UPLOAD",
 	}
 	if len(created.Data.Attributes.UploadOperations) == 0 {
-		return asc.AssetUploadResultItem{}, pending, asc.WithUploadPhase(asc.UploadPhaseReserve, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("no upload operations returned for %q", info.Name())), shared.DiagnosticRequestFailed, ""))
+		return asc.AssetUploadResultItem{}, pending, asc.WithUploadPhase(asc.UploadPhaseReserve, shared.WithDiagnostic(fmt.Errorf("no upload operations returned for %q", info.Name()), shared.DiagnosticRequestFailed, ""))
 	}
 
 	if err := client.UploadAssetFromFile(ctx, file, info.Size(), created.Data.Attributes.UploadOperations); err != nil {

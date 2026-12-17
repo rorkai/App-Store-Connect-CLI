@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -223,8 +224,9 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 			if got := rootcmd.ExitCodeFromError(runErr); got != test.wantExit {
 				t.Fatalf("exit code = %d, want %d (err=%v)", got, test.wantExit, runErr)
 			}
-			if test.wantExit == rootcmd.ExitError && !shared.IsValidationError(runErr) {
-				t.Fatalf("expected validation-classified error, got %v", runErr)
+			// A malformed App Store Connect response is an upstream failure, not an expected negative.
+			if wantValidation := test.wantCode != shared.DiagnosticRequestFailed; test.wantExit == rootcmd.ExitError && shared.IsValidationError(runErr) != wantValidation {
+				t.Fatalf("validation-classified = %v, want %v (err=%v)", !wantValidation, wantValidation, runErr)
 			}
 			diagnostic, ok := shared.DiagnosticFromError(runErr)
 			if !ok || diagnostic.Code != test.wantCode || diagnostic.Parameter != test.wantParameter {
@@ -232,6 +234,19 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 			}
 			if hint := shared.JSONRecoveryHint(runErr); !strings.Contains(hint, test.wantJSONHint) {
 				t.Fatalf("JSON recovery hint = %q, want it to contain %q", hint, test.wantJSONHint)
+			}
+			if test.wantJSONHint != "" {
+				var code int
+				_, jsonStderr := captureOutput(t, func() { code = rootcmd.Run(append([]string{"--error-format", "json"}, args...), "1.2.3") })
+				var envelope struct {
+					Error struct {
+						Type     string `json:"type"`
+						ExitCode int    `json:"exit_code"`
+					} `json:"error"`
+				}
+				if err := json.Unmarshal([]byte(jsonStderr[strings.LastIndex(jsonStderr, "{\"schema_version\""):]), &envelope); err != nil || code != test.wantExit || envelope.Error.Type != string(test.wantCode) || envelope.Error.ExitCode != test.wantExit {
+					t.Fatalf("JSON error: exit %d, %+v, err %v, stderr %q", code, envelope.Error, err, jsonStderr)
+				}
 			}
 		})
 	}
