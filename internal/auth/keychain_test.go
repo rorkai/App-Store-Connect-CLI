@@ -1809,13 +1809,19 @@ func TestGetCredentialsWithSourceUsesRecordedKeyFileWhenKeychainNeedsApproval(t 
 		}
 	}
 	tests := []struct {
-		name    string
-		profile string
-		record  func(*testing.T, keyring.Keyring, string)
-		change  func(*testing.T, string)
-		wantErr bool
+		name       string
+		profile    string
+		record     func(*testing.T, keyring.Keyring, string)
+		change     func(*testing.T, string)
+		individual bool
+		wantErr    bool
 	}{
 		{name: "recorded at login", record: login},
+		{name: "individual key recorded at login", individual: true, record: func(t *testing.T, _ keyring.Keyring, keyPath string) {
+			if err := StoreCredentialsWithKeyType("agent", "KEY", "", keyPath, config.CredentialKeyTypeIndividual); err != nil {
+				t.Fatalf("StoreCredentialsWithKeyType() error: %v", err)
+			}
+		}},
 		{name: "recorded by an earlier read", profile: "agent", record: earlierRead},
 		{name: "relative path read from another directory", record: func(t *testing.T, kr keyring.Keyring, keyPath string) {
 			t.Chdir(filepath.Dir(keyPath))
@@ -1867,7 +1873,7 @@ func TestGetCredentialsWithSourceUsesRecordedKeyFileWhenKeychainNeedsApproval(t 
 				if !errors.Is(err, ErrKeychainInteractionNotAllowed) {
 					t.Fatalf("GetCredentialsWithSource() = %+v, %v; want the approval error", got, err)
 				}
-			} else if err != nil || got.KeyID != "KEY" || got.IssuerID != "ISS" || got.PrivateKeyPEM != string(keyPEM) {
+			} else if err != nil || got.KeyID != "KEY" || (got.IssuerID == "ISS") == test.individual || config.IsIndividualCredentialKeyType(got.KeyType) != test.individual || got.PrivateKeyPEM != string(keyPEM) {
 				t.Fatalf("GetCredentialsWithSource() = %+v, %v; want the key from %s", got, err, keyPath)
 			}
 			data, err := os.ReadFile(os.Getenv("ASC_CONFIG_PATH"))

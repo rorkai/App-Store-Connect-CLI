@@ -250,7 +250,10 @@ func credentialsFromRecordedKeyFile(name string) (*config.Config, bool) {
 		return nil, false
 	}
 	entry, ok := loadStoredKeychainMetadata()[name]
-	if !ok || entry.PrivateKeyPath == "" || entry.PublicKeySHA256 == "" || entry.KeyID == "" || entry.IssuerID == "" {
+	if !ok || entry.PrivateKeyPath == "" || entry.PublicKeySHA256 == "" || entry.KeyID == "" {
+		return nil, false
+	}
+	if entry.IssuerID == "" && !config.IsIndividualCredentialKeyType(entry.KeyType) {
 		return nil, false
 	}
 	privateKeyPEM, err := loadPrivateKeyPEMForStorage(entry.PrivateKeyPath)
