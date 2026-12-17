@@ -2,11 +2,9 @@ package shared
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"sync"
-	"sync/atomic"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
@@ -155,26 +153,14 @@ func CopyVersionMetadataFromSource(
 	}
 
 	if !opts.DryRun {
-		copyErrs := make([]error, len(copies))
-		var failed atomic.Bool
-		limiter := make(chan struct{}, versionMetadataCopyConcurrency)
-		var writes sync.WaitGroup
-		for index, item := range copies {
-			limiter <- struct{}{}
-			if failed.Load() {
-				<-limiter
-				break
+		err := RunBoundedUntilError(len(copies), versionMetadataCopyConcurrency, func(index int) error {
+			item := copies[index]
+			if _, err := client.UpdateAppStoreVersionLocalization(ctx, item.destinationID, item.attributes.UpdateAttributes()); err != nil {
+				return fmt.Errorf("failed to copy metadata for locale %q: %w", item.locale, err)
 			}
-			writes.Go(func() {
-				defer func() { <-limiter }()
-				if _, err := client.UpdateAppStoreVersionLocalization(ctx, item.destinationID, item.attributes.UpdateAttributes()); err != nil {
-					copyErrs[index] = fmt.Errorf("failed to copy metadata for locale %q: %w", item.locale, err)
-					failed.Store(true)
-				}
-			})
-		}
-		writes.Wait()
-		if err := errors.Join(copyErrs...); err != nil {
+			return nil
+		})
+		if err != nil {
 			return nil, err
 		}
 	}

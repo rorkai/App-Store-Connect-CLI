@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -197,26 +196,9 @@ func CollectSearchPopularity(ctx context.Context, d *shared.Deps, adsProfile, ad
 const searchOptimizationConcurrency = 4
 
 func runBoundedOptimizationTasks(tasks []func()) {
-	if len(tasks) == 0 {
-		return
-	}
-	workers := min(searchOptimizationConcurrency, len(tasks))
-	queue := make(chan func())
-	var wg sync.WaitGroup
-	wg.Add(workers)
-	for range workers {
-		go func() {
-			defer wg.Done()
-			for task := range queue {
-				task()
-			}
-		}()
-	}
-	for _, task := range tasks {
-		queue <- task
-	}
-	close(queue)
-	wg.Wait()
+	shared.RunBounded(len(tasks), searchOptimizationConcurrency, func(index int) {
+		tasks[index]()
+	})
 }
 
 func fetchSearchOptimizationData(ctx context.Context, client *appleads.Client, request SearchOptimizationRequest) (SearchOptimizationData, error) {
