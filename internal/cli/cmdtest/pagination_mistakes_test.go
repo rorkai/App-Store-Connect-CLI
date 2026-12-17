@@ -179,7 +179,7 @@ func TestListsReportNextConflictsWithTheirOwnPath(t *testing.T) {
 		{args: []string{"subscriptions", "versions", "localizations", "list", "--version-id", "123456789", "--next", paginationMistakeNextURL, "--fields", "123456789"}, wantErr: "subscriptions versions localizations list: --next cannot be combined with --fields"},
 		{args: []string{"testflight", "groups", "list", "--app", "123456789", "--next", paginationMistakeNextURL, "--app-fields", "123456789"}, wantErr: "testflight groups list: --next cannot be combined with --app-fields"},
 		{args: []string{"testflight", "review", "submissions", "list", "--app", "123456789", "--build-id", "123456789", "--next", paginationMistakeNextURL}, wantErr: "testflight review submissions list: --next cannot be combined with --build-id"},
-		{args: []string{"testflight", "review", "submissions", "list", "--app-id", "123456789", "--next", paginationMistakeNextURL}, wantErr: "testflight review submissions list: --next cannot be combined with --app"},
+		{args: []string{"testflight", "review", "submissions", "list", "--build", "123456789", "--next", paginationMistakeNextURL}, wantErr: "testflight review submissions list: --next cannot be combined with --build-id"},
 		{args: []string{"versions", "customer-reviews", "list", "--version-id", "123456789", "--next", paginationMistakeNextURL, "--fields", "123456789"}, wantErr: "versions customer-reviews list: --next cannot be combined with --fields"},
 		{args: []string{"xcode-cloud", "products", "list", "--next", paginationMistakeNextURL, "--app-fields", "123456789"}, wantErr: "xcode-cloud products list: --next cannot be combined with --app-fields"},
 	})

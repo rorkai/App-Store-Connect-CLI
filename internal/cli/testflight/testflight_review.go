@@ -337,7 +337,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "testflight review submissions list", 200, "build-id", "app"); err != nil {
+			if err := d.ValidatePaginationFlags(ctx, fs, "testflight review submissions list", 200, "build-id"); err != nil {
 				return err
 			}
 			buildValue := strings.TrimSpace(*buildID)
