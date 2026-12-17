@@ -49,7 +49,7 @@ func (e *APIError) HTTPStatusCode() int {
 	return e.StatusCode
 }
 
-func parseAPIError(body []byte, statusCode int, retryAfter string) error {
+func parseAPIError(body []byte, statusCode int, retryAfter string) *APIError {
 	var response struct {
 		Code    json.RawMessage `json:"errorCode"`
 		Message string          `json:"errorMessage"`

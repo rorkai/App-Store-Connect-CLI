@@ -211,8 +211,15 @@ func (c *Client) newNotaryRequest(ctx context.Context, method, path string, body
 	return req, nil
 }
 
-// doNotary performs an HTTP request against the Notary API.
+// doNotary performs an HTTP request against the Notary API. Reads are retried
+// on transient statuses; submissions are sent once.
 func (c *Client) doNotary(ctx context.Context, method, path string, body io.Reader) ([]byte, error) {
+	return RetryIdempotent(ctx, method, func() ([]byte, error) {
+		return c.doNotaryOnce(ctx, method, path, body)
+	})
+}
+
+func (c *Client) doNotaryOnce(ctx context.Context, method, path string, body io.Reader) ([]byte, error) {
 	req, err := c.newNotaryRequest(ctx, method, path, body)
 	if err != nil {
 		return nil, err
@@ -226,10 +233,14 @@ func (c *Client) doNotary(ctx context.Context, method, path string, body io.Read
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		respBody, _ := io.ReadAll(resp.Body)
-		if err := ParseErrorWithStatus(respBody, resp.StatusCode); err != nil {
-			return nil, err
+		statusErr := ParseErrorWithStatus(respBody, resp.StatusCode)
+		if statusErr == nil {
+			statusErr = fmt.Errorf("notary API request failed with status %d", resp.StatusCode)
 		}
-		return nil, fmt.Errorf("notary API request failed with status %d", resp.StatusCode)
+		if isRetryableHTTPStatus(resp.StatusCode) {
+			return nil, &RetryableError{Err: statusErr, RetryAfter: parseRetryAfterHeader(resp.Header.Get("Retry-After"))}
+		}
+		return nil, statusErr
 	}
 
 	return io.ReadAll(resp.Body)
