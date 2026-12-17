@@ -104,6 +104,7 @@ const (
 	ResourceTypeBetaTesterInvitations                           = types.ResourceTypeBetaTesterInvitations
 	ResourceTypeBetaAppReviewDetails                            = types.ResourceTypeBetaAppReviewDetails
 	ResourceTypeBetaAppReviewSubmissions                        = types.ResourceTypeBetaAppReviewSubmissions
+	ResourceTypeBetaBackgroundAssetReviewSubmissions            = types.ResourceTypeBetaBackgroundAssetReviewSubmissions
 	ResourceTypeBetaLicenseAgreements                           = types.ResourceTypeBetaLicenseAgreements
 	ResourceTypeBetaAppClipInvocations                          = types.ResourceTypeBetaAppClipInvocations
 	ResourceTypeBetaAppClipInvocationLocalizations              = types.ResourceTypeBetaAppClipInvocationLocalizations

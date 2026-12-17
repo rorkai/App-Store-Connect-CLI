@@ -348,6 +348,23 @@ Notes:
   A step's `if` sees its step `env` with every reference that resolves already
   substituted.
 
+### Apple-hosted asset packs for external testers
+
+External testers get an Apple-hosted asset pack version only after Apple
+reviews it for external testing, a review separate from the build's. App Store
+Connect Help asks for the build to be submitted first. Internal testers get
+every `COMPLETE` version without review.
+
+```bash
+asc builds add-groups --build-id "BUILD_ID" --group "External Testers" --submit --confirm
+asc background-assets versions list --background-asset-id "ASSET_ID" --external-beta-state READY_FOR_BETA_SUBMISSION
+asc background-assets external-beta-releases submit --version-id "VERSION_ID" --confirm
+asc background-assets versions view --version-id "VERSION_ID" --include externalBetaRelease
+```
+
+`submit` sends nothing for a version already waiting for review, in review, or
+ready for testing, so a rerun is safe.
+
 ## Bounded retry and timeout
 
 Long-form `run` steps can opt into a fixed-delay retry policy and a per-attempt

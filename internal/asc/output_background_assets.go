@@ -145,3 +145,20 @@ func formatOptionalInt64(value *int64) string {
 	}
 	return fmt.Sprintf("%d", *value)
 }
+
+// BackgroundAssetVersionExternalBetaRelease returns the external beta
+// release a version read with include=externalBetaRelease links to, and its
+// state. found is false when the version links none or Apple did not
+// include it.
+func BackgroundAssetVersionExternalBetaRelease(resp *BackgroundAssetVersionResponse) (id string, state string, found bool) {
+	if resp == nil {
+		return "", "", false
+	}
+	link, ok := backgroundAssetVersionReleaseLinks(resp.Data.Relationships)["externalBetaRelease"]
+	if !ok {
+		return "", "", false
+	}
+	states, _ := backgroundAssetVersionReleaseStates(resp.Included)
+	state, found = states[link]
+	return link.ID, state, found
+}

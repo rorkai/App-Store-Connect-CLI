@@ -3,6 +3,7 @@ package asc
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -93,5 +94,28 @@ func TestBackgroundAssetVersionsRowsShowIncludedReleaseStates(t *testing.T) {
 				t.Fatalf("rows = %q, want %q", rows, test.wantRows)
 			}
 		})
+	}
+}
+
+func TestBackgroundAssetExternalBetaSubmissionResultUsesRegisteredRenderers(t *testing.T) {
+	result := &BackgroundAssetExternalBetaSubmissionResult{
+		VersionID:             "version-1",
+		ExternalBetaReleaseID: "external-1",
+		SubmissionID:          "submission-1",
+		PreviousState:         "READY_FOR_BETA_SUBMISSION",
+		State:                 "WAITING_FOR_REVIEW",
+		Status:                "submitted",
+	}
+	ensureOutputRegistryPopulated()
+	if !isRegistryTypeRegistered(typeForPtr[BackgroundAssetExternalBetaSubmissionResult]()) {
+		t.Fatal("BackgroundAssetExternalBetaSubmissionResult is not registered with the output renderer")
+	}
+	for name, render := range map[string]func(any) error{"table": PrintTable, "markdown": PrintMarkdown} {
+		output := captureStdout(t, func() error { return render(result) })
+		for _, want := range []string{"version-1", "external-1", "submission-1", "READY_FOR_BETA_SUBMISSION", "WAITING_FOR_REVIEW", "submitted"} {
+			if !strings.Contains(output, want) {
+				t.Fatalf("%s output missing %q: %q", name, want, output)
+			}
+		}
 	}
 }

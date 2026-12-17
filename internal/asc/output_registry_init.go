@@ -147,6 +147,7 @@ func registerAllOutputRenderers() {
 	registerRowsWithSingleResourceAdapter(alternativeDistributionPackageDeltasRows)
 	registerRowsWithSingleResourceAdapter(backgroundAssetsRows)
 	registerRowsWithSingleResourceAdapter(backgroundAssetVersionsRows)
+	registerRows(backgroundAssetExternalBetaSubmissionRows)
 	registerIDStateRows(func(v *BackgroundAssetVersionAppStoreReleaseResponse) (string, string) {
 		return v.Data.ID, v.Data.Attributes.State
 	}, backgroundAssetVersionStateRows)
