@@ -383,6 +383,9 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			case flagName == "id" && (commandName == "asc subscriptions pricing availability view" || commandName == "asc subscriptions pricing availability available-territories"):
 				diagnosticHint = "Pass --availability-id AVAILABILITY_ID or --subscription-id SUB_ID (find subscriptions with asc subscriptions list --app APP_ID)."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc" && (flagName == "app" || flagName == "app-id"):
+				diagnosticHint = targetedUnknownFlagHint(commandName, flagName)
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), rootAppFlagHint(func(args []string) *ffcli.Command { return rootCommandForArgs(versionInfo, d, args) }, parseArgs, diagnosticHint), commandName)
 			case targetedUnknownFlagHint(commandName, flagName) != "":
 				diagnosticHint = targetedUnknownFlagHint(commandName, flagName)
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
@@ -1498,6 +1501,33 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return "App Store Connect API key credentials are not command flags. Store the key once with " + auth.LoginCommandExample + ", or set ASC_KEY_ID, ASC_ISSUER_ID and ASC_PRIVATE_KEY_PATH for one run."
 	}
 	return ""
+}
+
+// rootAppFlagHint names the command form for an --app passed before the
+// subcommand when that subcommand takes --app, and returns fallback otherwise.
+// The command path comes from the command tree, so the text may name it; the
+// JSON hint keeps fallback's placeholder example.
+func rootAppFlagHint(rootFor func([]string) *ffcli.Command, args []string, fallback string) string {
+	rest := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		name, _, inline := strings.Cut(strings.TrimLeft(args[i], "-"), "=")
+		if hasValidFlagPrefix(args[i]) && (name == "app" || name == "app-id") {
+			if !inline {
+				i++
+			}
+			continue
+		}
+		rest = append(rest, args[i])
+	}
+	// The parsed root holds the command the --app value looked like, so
+	// build one for the remaining arguments.
+	root := rootFor(rest)
+	commandName := getCommandName(root, rest)
+	command := resolveCommandPath(root, strings.Fields(commandName)[1:])
+	if command == nil || command.Exec == nil || command.FlagSet == nil || command.FlagSet.Lookup("app") == nil {
+		return fallback
+	}
+	return "--app is not a global flag. Pass it after the subcommand: " + commandName + " --app APP_ID, or set ASC_APP_ID."
 }
 
 // hasOwnCredentialFlags reports whether a command family takes credentials of

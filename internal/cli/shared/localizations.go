@@ -823,23 +823,14 @@ func uploadLocalizationValues(valuesByLocale map[string]map[string]string, exist
 
 	results := make([]asc.LocalizationUploadLocaleResult, len(locales))
 	batchErrors := make([]error, len(locales))
-	if dryRun || len(locales) <= 1 {
-		for index, locale := range locales {
-			results[index], batchErrors[index] = runLocalizationUploadLocale(locale, valuesByLocale[locale], existing[locale], dryRun, handler)
-		}
-		return results, errors.Join(batchErrors...)
+	limit := localizationWriteConcurrency
+	if dryRun {
+		limit = 1
 	}
-
-	limiter := make(chan struct{}, localizationWriteConcurrency)
-	var workers sync.WaitGroup
-	for index, locale := range locales {
-		limiter <- struct{}{}
-		workers.Go(func() {
-			defer func() { <-limiter }()
-			results[index], batchErrors[index] = runLocalizationUploadLocale(locale, valuesByLocale[locale], existing[locale], dryRun, handler)
-		})
-	}
-	workers.Wait()
+	RunBounded(len(locales), limit, func(index int) {
+		locale := locales[index]
+		results[index], batchErrors[index] = runLocalizationUploadLocale(locale, valuesByLocale[locale], existing[locale], dryRun, handler)
+	})
 	return results, errors.Join(batchErrors...)
 }
 

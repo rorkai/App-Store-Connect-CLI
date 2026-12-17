@@ -57,7 +57,7 @@ func appPPPSurface(d *shared.Deps, client *asc.Client, appID string) shared.Pric
 			if err != nil {
 				return nil, err
 			}
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 			resolved, err := fetchResolvedAppSchedulePrices(requestCtx, client, schedule.Data.ID, "manual", 200, "", at, true)
 			if isAppPriceScheduleNotConfigured(err) {
