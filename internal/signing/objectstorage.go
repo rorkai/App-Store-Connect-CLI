@@ -180,7 +180,7 @@ func NewObjectStorageStore(ctx context.Context, options ObjectStorageOptions) (*
 	loadOptions := []func(*config.LoadOptions) error{
 		// A buildable client lets the SDK apply AWS_CA_BUNDLE before the
 		// transport is wrapped with the no-redirect policy below.
-		config.WithHTTPClient(awshttp.NewBuildableClient()),
+		config.WithHTTPClient(awshttp.NewBuildableClient().WithTimeout(defaultRemoteRequestTimeout)),
 	}
 	if normalized.region != "" {
 		loadOptions = append(loadOptions, config.WithRegion(normalized.region))
@@ -203,6 +203,7 @@ func NewObjectStorageStore(ctx context.Context, options ObjectStorageOptions) (*
 	// Signed requests must never follow a redirect to another origin.
 	configuration.HTTPClient = &http.Client{
 		Transport: buildable.GetTransport(),
+		Timeout:   defaultRemoteRequestTimeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},

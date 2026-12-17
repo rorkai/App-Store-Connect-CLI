@@ -113,7 +113,7 @@ Examples:
 				}
 			}
 			filters := shared.SplitCSV(services.String())
-			client := &http.Client{Transport: d.HTTPTransport()}
+			client := &http.Client{Transport: d.HTTPTransport(), Timeout: asc.ResolveTimeout()}
 
 			if *watch {
 				return watchDeveloperSystemStatus(ctx, d, client, endpoint, filters, *issuesOnly, *output.Output, *output.Pretty, *pollInterval, *maxPolls)
