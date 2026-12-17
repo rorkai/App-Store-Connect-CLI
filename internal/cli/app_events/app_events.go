@@ -104,15 +104,15 @@ Examples:
 				}
 				fieldValues, err = shared.NormalizeSelection(*fields, appEventFieldsList(), "--fields")
 				if err != nil {
-					return d.UsageErrorf("app-events list: %v", err)
+					return d.UsageErr(fmt.Errorf("app-events list: %w", err))
 				}
 				localizationFieldValues, err = shared.NormalizeSelection(*localizationFields, appEventLocalizationFieldsList(), "--localization-fields")
 				if err != nil {
-					return d.UsageErrorf("app-events list: %v", err)
+					return d.UsageErr(fmt.Errorf("app-events list: %w", err))
 				}
 				includeValues, err = shared.NormalizeSelection(*include, appEventIncludeList(), "--include")
 				if err != nil {
-					return d.UsageErrorf("app-events list: %v", err)
+					return d.UsageErr(fmt.Errorf("app-events list: %w", err))
 				}
 				if len(localizationFieldValues) > 0 && !shared.HasInclude(includeValues, "localizations") {
 					return d.UsageError("app-events list: --localization-fields requires --include localizations")
@@ -259,7 +259,7 @@ Examples:
 			if eventSchedule.allTerritories {
 				// Resolve the territories before creating anything, so a failed
 				// lookup leaves no event behind.
-				territoryCtx, cancelTerritories := d.Timeout(ctx)
+				territoryCtx, cancelTerritories := d.ReadSequenceTimeout(ctx)
 				defer cancelTerritories()
 
 				territoryIDs, err := shared.FetchAvailableTerritoryIDs(territoryCtx, client, resolvedAppID)

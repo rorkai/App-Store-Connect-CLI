@@ -1,0 +1,50 @@
+# Error-type and exit-code changes in 7.20.0
+
+Changed in 7.20.0. Scripts that branch on the `--error-format json` error
+`type` or on these exit codes need a look.
+
+## Exit code
+
+| Command and case | 7.19.x | 7.20.0 |
+|---|---|---|
+| `asc web finance transaction-tax download` when the web session broker refuses the request (403) | `1` | `3`, like the other web commands that use a brokered session |
+| `asc subscriptions offers introductory create --all-territories` on a subscription with no availability yet | `4` | `1`, like `asc subscriptions pricing availability view` |
+
+## JSON error types
+
+The exit code and the text error are unchanged unless the table says so.
+
+| Command and case | 7.19.x | 7.20.0 |
+|---|---|---|
+| `asc metadata pull`, `asc metadata push` and `asc metadata plan` with an unsupported `--include` or `--platform` | `usage_error` | `invalid_input` |
+| `asc apps info view` with an invalid `--include`, `--fields`, `--age-rating-fields`, `--platform` or `--state`; `asc apps info edit` with an invalid `--platform` or `--state` | `usage_error` | `invalid_input` |
+| `asc iap setup --price-point-id` with a price point from a territory other than `--base-territory` | `resource_conflict` (exit `5`) on a rerun | `invalid_input` (exit `2`) before any request |
+| An invalid or empty `--include` on `asc localizations list` and `view`, and on the `list` and `view` commands under `asc app-events localizations`, `asc product-pages custom-pages localizations` and `asc product-pages experiments treatments localizations` | `usage_error` | `invalid_input` |
+| A value outside a flag's allowed list on any command that validates it against that list, such as `--platform`, `--state`, `--include`, `--fields` or `--sort` (for example `asc status --platform FOO` or `asc versions list --platform FOO`); the JSON hint lists the allowed values | `usage_error` | `invalid_input` |
+| A version or app info that belongs to a different app than the selected one | `command_failed` | `invalid_input` |
+| `asc auth login --network` when App Store Connect answers the check with 401, or with 403 for a key whose role cannot list apps | `authentication_rejected` (401), `request_failed` (403) | `authentication_required`, like the same response on any other command |
+| `asc auth login --network` when App Store Connect answers the check with 404 | `request_failed` | `resource_not_found` |
+| `asc web auth export` without `--apple-id`, other last-web-session lookups, and `asc cloudkit auth status`, when the keychain holding the web session cannot be read | no cached web session | the keychain access error, with the step that grants access |
+| `asc builds wait` when `--timeout` expires before the build is ready | `command_failed` | `state_not_ready` |
+| `asc iap import`, `asc iap versions localizations import` and `asc subscriptions versions localizations import` with a description over 55 characters | App Store Connect's 409, after earlier writes | a usage error (exit `2`) before any request |
+| `asc screenshots upload` when time runs out while App Store Connect is still processing a screenshot | `command_failed` | `state_not_ready` |
+| `asc metadata validate` on a `--dir` that holds no metadata files | `state_not_ready` | `invalid_input` |
+| `asc asset-library manifest apply` when a placement target changed after planning, and `asc asset-library manifest plan`, `manifest apply` and `videos upload` when the source file changed while being read | `command_failed` | `resource_conflict` |
+| `asc ads` spend-risk commands such as `asc ads ad-groups create` and `asc ads keywords create`, and `asc ads ad-accounts update` with a `delegations` payload, run without `--confirm` | `usage_error` | `required_input_missing` |
+| `asc subscriptions offers introductory create --all-territories` on a subscription with no availability yet | `resource_not_found` | `state_not_ready`, with the `asc subscriptions pricing availability edit` next step |
+| Any `asc web` command when the web session broker refuses a request (403), including the read that opens the brokered session | varies (`authentication_required` where the command did not handle it) | `dependency_failed`, with a hint not to retry or sign in again |
+
+A missing required flag whose error names the command first, such as
+`Error: screenshots reorder: --set-id is required`, now reports
+`required_input_missing`. See
+[release-notes-required-flag-error-type.md](release-notes-required-flag-error-type.md).
+
+## Retries and suggestions
+
+- A `429` from App Store Connect that says the API key's hourly request limit
+  is used up is no longer retried. It fails on the first attempt with the
+  hourly-limit guidance, because retrying within seconds only sends more
+  requests that App Store Connect rejects.
+- An App Store Connect API resource name typed as a command, such as
+  `asc ci-build-runs` or `asc subscriptionPrices`, now suggests the `asc`
+  commands that manage it instead of only pointing at `asc --help`.

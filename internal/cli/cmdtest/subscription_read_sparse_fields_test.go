@@ -111,8 +111,8 @@ func TestSubscriptionReadsSendAppleSparseFieldEnums(t *testing.T) {
 			body: `{"data":[]}`, flags: subscriptionFlags,
 		},
 		{
-			name: "subscriptions view", args: []string{"subscriptions", "view", "--id", "sub-1"},
-			spec: "/v1/subscriptions/{id}", path: "/v1/subscriptions/sub-1",
+			name: "subscriptions view", args: []string{"subscriptions", "view", "--id", "8000000001"},
+			spec: "/v1/subscriptions/{id}", path: "/v1/subscriptions/8000000001",
 			body: `{"data":{"type":"subscriptions","id":"sub-1"}}`, flags: subscriptionFlags,
 		},
 	}
@@ -169,7 +169,7 @@ func TestSubscriptionReadsSendAppleSparseFieldEnums(t *testing.T) {
 func TestSubscriptionReadsRelatedFieldQueries(t *testing.T) {
 	const (
 		groupPath  = "/v1/subscriptionGroups/group-1"
-		subPath    = "/v1/subscriptions/sub-1"
+		subPath    = "/v1/subscriptions/8000000001"
 		listGroups = "/v1/apps/app-1/subscriptionGroups"
 		listSubs   = "/v1/subscriptionGroups/group-1/subscriptions"
 		list       = `{"data":[]}`
@@ -191,7 +191,7 @@ func TestSubscriptionReadsRelatedFieldQueries(t *testing.T) {
 		},
 		{
 			name: "subscriptions view omitted flags keep the query",
-			args: []string{"subscriptions", "view", "--id", "sub-1", "--fields", "name"},
+			args: []string{"subscriptions", "view", "--id", "8000000001", "--fields", "name"},
 			path: subPath, body: sub,
 			want: "fields[subscriptions]=name",
 		},
@@ -215,7 +215,7 @@ func TestSubscriptionReadsRelatedFieldQueries(t *testing.T) {
 		},
 		{
 			name: "subscriptions view does not repeat an explicit include",
-			args: []string{"subscriptions", "view", "--id", "sub-1", "--include", "images", "--image-fields", "fileName"},
+			args: []string{"subscriptions", "view", "--id", "8000000001", "--include", "images", "--image-fields", "fileName"},
 			path: subPath, body: sub,
 			want: "fields[subscriptionImages]=fileName&include=images",
 		},

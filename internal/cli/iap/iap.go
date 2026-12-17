@@ -173,31 +173,31 @@ Examples:
 
 			productIDValues, err := normalizeIAPListCSV(*productID, "--product-id")
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			nameValues, err := normalizeIAPListCSV(*name, "--name")
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			stateValues, err := normalizeIAPListEnum(*state, "--state", iapListStates)
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			typeValues, err := normalizeIAPListEnum(*iapType, "--type", asc.ValidIAPTypes)
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			sortValues, err := normalizeIAPListSort(*sort)
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			fieldValues, err := shared.NormalizeSelection(*fields, iapVersionIAPFields, "--fields")
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			includeValues, err := shared.NormalizeSelection(*include, iapListIncludes, "--include")
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 			included, err := includedFields.ResolveWith(d, "iap list", *next, includeValues)
 			if err != nil {
@@ -208,7 +208,7 @@ Examples:
 			}
 			versionFieldValues, err := shared.NormalizeSelection(*versionFields, iapVersionFields, "--version-fields")
 			if err != nil {
-				return d.UsageError("iap list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap list: %w", err))
 			}
 
 			client, err := d.Client()
@@ -290,28 +290,33 @@ Examples:
 func newIAPGetCommand(d *shared.Deps) *ffcli.Command {
 	var (
 		legacy *bool
+		appID  *string
 		opts   []asc.IAPGetOption
 	)
 
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "view",
 		ShortUsage: "asc iap view --id \"IAP_ID\"",
-		ShortHelp:  "View an in-app purchase by ID.",
-		LongHelp: `View an in-app purchase by ID.
+		ShortHelp:  "View an in-app purchase by ID, product ID, or exact name.",
+		LongHelp: `View an in-app purchase by ID, product ID, or exact name.
+
+A product ID or name needs --app (or ASC_APP_ID).
 
 Examples:
   asc iap view --id "IAP_ID"
+  asc iap view --id "com.example.pro" --app "APP_ID"
   asc iap view --id "IAP_ID" --include-versions --versions-limit 10
   asc iap view --id "IAP_ID" --include appStoreReviewScreenshot,inAppPurchaseLocalizations
   asc iap view --id "IAP_ID" --fields name,versions
   asc iap view --id "IAP_ID" --legacy`,
 		IDFlag:             "id",
-		IDUsage:            "In-app purchase ID",
+		IDUsage:            "In-app purchase ID, product ID, or exact current name",
 		IDType:             "inAppPurchases",
 		RequiredDiagnostic: true,
 		Deps:               d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "iap-id", "id")
+			appID = fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env; required when --id uses a product ID or name)")
 			legacy = fs.Bool("legacy", false, "Use legacy v1 in-app purchase endpoint")
 			include := fs.String("include", "", "Include relationships (comma-separated, v2 only): "+strings.Join(iapViewIncludes, ", "))
 			includedResources := maps.Clone(iapIncludedResources)
@@ -336,11 +341,11 @@ Examples:
 				}
 				fieldValues, err := shared.NormalizeSelection(*fields, iapVersionIAPFields, "--fields")
 				if err != nil {
-					return d.UsageError("iap view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("iap view: %w", err))
 				}
 				includeValues, err := shared.NormalizeSelection(*include, iapViewIncludes, "--include")
 				if err != nil {
-					return d.UsageError("iap view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("iap view: %w", err))
 				}
 				included, err := includedFields.ResolveWith(d, "iap view", "", includeValues)
 				if err != nil {
@@ -351,7 +356,10 @@ Examples:
 				}
 				versionFieldValues, err := shared.NormalizeSelection(*versionFields, iapVersionFields, "--version-fields")
 				if err != nil {
-					return d.UsageError("iap view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("iap view: %w", err))
+				}
+				if err := d.RequireAppForStableSelector(d.ResolveAppSelector(*appID).Value, fs.Lookup("id").Value.String(), "--id"); err != nil {
+					return err
 				}
 				opts = []asc.IAPGetOption{
 					asc.WithIAPGetFields(fieldValues),
@@ -363,7 +371,15 @@ Examples:
 				return nil
 			}
 		},
+		NotFoundHint: "--id takes the in-app purchase's ID, product ID or exact name. Find it with asc iap list --app APP_ID --paginate --output json and use its data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			if shared.SelectorNeedsLookup(id) {
+				resolved, err := shared.ResolveIAPIDWithAppSelector(ctx, client, d.ResolveAppSelector(*appID), id)
+				if err != nil {
+					return nil, err
+				}
+				id = resolved
+			}
 			if *legacy {
 				return client.GetInAppPurchase(ctx, id)
 			}

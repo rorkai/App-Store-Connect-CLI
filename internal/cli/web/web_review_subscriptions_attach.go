@@ -68,7 +68,7 @@ func validateReviewSubscriptionAttachDraftFlags(d *shared.Deps, fs *flag.FlagSet
 	}
 	normalized, err := shared.NormalizeAppStoreVersionPlatform(*flags.platform)
 	if err != nil {
-		return reviewSubscriptionDraftFlags{}, shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--platform")
+		return reviewSubscriptionDraftFlags{}, shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--platform")
 	}
 	platformSet := shared.FlagProvided(fs, "platform")
 	if platformSet && trimmedSubmissionID != "" {

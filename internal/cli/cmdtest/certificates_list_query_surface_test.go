@@ -282,3 +282,54 @@ func TestCertificatesListPassTypeIDFieldsRequiresInclude(t *testing.T) {
 		t.Fatalf("validation made %d client-factory call(s)", captured.calls)
 	}
 }
+
+func TestParentCertificatesListCanonicalizeCertificateTypeFilter(t *testing.T) {
+	for _, testCase := range []struct {
+		name      string
+		args      []string
+		wantPath  string
+		wantQuery string
+	}{
+		{
+			name:      "pass type ID",
+			args:      []string{"pass-type-ids", "certificates", "list", "--pass-type-id", "PASS_ID", "--certificate-type", "pass-type-id,pass_type_id_with_nfc"},
+			wantPath:  "/v1/passTypeIds/PASS_ID/certificates",
+			wantQuery: "PASS_TYPE_ID,PASS_TYPE_ID_WITH_NFC",
+		},
+		{
+			name:      "merchant ID",
+			args:      []string{"merchant-ids", "certificates", "list", "--merchant-id", "MERCHANT_ID", "--certificate-type", "apple-pay, apple_pay_rsa"},
+			wantPath:  "/v1/merchantIds/MERCHANT_ID/certificates",
+			wantQuery: "APPLE_PAY,APPLE_PAY_RSA",
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			captured := certificatesListQuerySurfaceStub(t)
+			_, stderr, err := runCertificatesListQuerySurface(t, captured, append(testCase.args, "--output", "json")...)
+			if err != nil {
+				t.Fatalf("run error: %v (stderr=%q)", err, stderr)
+			}
+			if captured.path != testCase.wantPath {
+				t.Fatalf("path = %q, want %q", captured.path, testCase.wantPath)
+			}
+			if got := captured.query.Get("filter[certificateType]"); got != testCase.wantQuery {
+				t.Fatalf("filter[certificateType] = %q, want %q", got, testCase.wantQuery)
+			}
+		})
+
+		t.Run(testCase.name+" rejects unknown type", func(t *testing.T) {
+			captured := certificatesListQuerySurfaceValidationStub(t)
+			args := append([]string{}, testCase.args[:len(testCase.args)-1]...)
+			_, stderr, err := runCertificatesListQuerySurface(t, captured, append(args, "BOGUS")...)
+			if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitUsage {
+				t.Fatalf("exit code = %d, want %d (err=%v)", got, rootcmd.ExitUsage, err)
+			}
+			if !strings.Contains(stderr, `--certificate-type must be one of`) {
+				t.Fatalf("stderr = %q, want certificate type usage error", stderr)
+			}
+			if captured.calls != 0 {
+				t.Fatalf("validation made %d request(s)", captured.calls)
+			}
+		})
+	}
+}

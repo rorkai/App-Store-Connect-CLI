@@ -36,6 +36,7 @@ func NewConsoleClient(jar http.CookieJar, transport http.RoundTripper) *ConsoleC
 		httpClient: &http.Client{
 			Jar:       jar,
 			Transport: transport,
+			Timeout:   asc.ResolveTimeout(),
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
 			},
@@ -122,7 +123,7 @@ func (c *ConsoleClient) do(ctx context.Context, method, path string, query url.V
 		return nil, &APIError{StatusCode: http.StatusUnauthorized, Message: consoleRedirectMessage, Reason: "CloudKit Console redirected the request to Apple sign-in"}
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, parseAPIError(resp.StatusCode, data)
+		return nil, parseAPIError(resp.StatusCode, resp.Header, data)
 	}
 	if len(bytes.TrimSpace(data)) == 0 {
 		return json.RawMessage(`{}`), nil

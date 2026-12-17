@@ -513,6 +513,11 @@ func TestIAPImportRejectsInvalidFilesBeforeAnyRequest(t *testing.T) {
 			wantMessage: "locale is required",
 		},
 		{
+			name:        "description over the limit",
+			contents:    `{"products":[{"type":"CONSUMABLE","referenceName":"Pro","productId":"com.example.pro","localizations":[{"locale":"en-US","name":"Pro","description":"` + strings.Repeat("界", 56) + `"}]}]}`,
+			wantMessage: "products[0].localizations[0]: description must be at most 55 characters",
+		},
+		{
 			name:        "duplicate product id",
 			contents:    `{"products":[{"type":"CONSUMABLE","referenceName":"Pro","productId":"com.example.pro"},{"type":"CONSUMABLE","referenceName":"Pro 2","productId":"com.example.pro"}]}`,
 			wantMessage: "duplicate productId",

@@ -6,7 +6,6 @@ import (
 	"flag"
 	"io"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
@@ -189,13 +188,15 @@ func TestAppInfoViewByInfoIDReadsAppInfo(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	setupAuth(t)
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/appInfos/info-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"appInfos","id":"info-1","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}}`))
+	const body = `{"data":{"type":"appInfos","id":"info-1","attributes":{"state":"PREPARE_FOR_SUBMISSION"}},"links":{"self":"https://api.appstoreconnect.apple.com/v1/appInfos/info-1"}}`
+	reg.Register(asctest.GET("/v1/appInfos/info-1"), asctest.JSON(http.StatusOK, body))
 	reg.Install()
 
 	out, stderr, err := runCommand(t, []string{"apps", "info", "view", "--id", "info-1", "--output", "json"})
-	if err != nil || stderr != "" || !strings.Contains(out, `"id":"info-1"`) {
+	if err != nil || stderr != "" {
 		t.Fatalf("err=%v stdout=%s stderr=%s", err, out, stderr)
 	}
+	assertJSONDocumentEqual(t, []byte(out), []byte(body))
 }
 
 func TestAppInfoIncludeValidationErrors(t *testing.T) {

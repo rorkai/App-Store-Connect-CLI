@@ -17,6 +17,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 )
 
 type subscriptionPriceImportSummary struct {
@@ -161,7 +162,7 @@ Examples:
 			if strings.TrimSpace(*startDate) != "" {
 				normalized, err := shared.NormalizeDate(*startDate, "--start-date")
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				defaultStartDate = normalized
 			}
@@ -701,8 +702,8 @@ func appendSubscriptionPriceImportFailure(summary *subscriptionPriceImportSummar
 	summary.failureCauses = append(summary.failureCauses, err)
 	summary.refused = shared.KeepReadOnlyRefusal(summary.refused, err)
 	message := err.Error()
-	if subscriptionPriceImportScheduledPriceConflict(err) {
-		message += fmt.Sprintf(". Territory %[2]s already has a scheduled price. Review it with `asc subscriptions pricing prices list --subscription-id %[1]s --territory %[2]s`, delete it with `asc subscriptions pricing prices delete --subscription-id %[1]s --territory %[2]s --confirm`, then rerun the import", summary.SubscriptionID, row.territoryID)
+	if nextStep := errfmt.ConflictNextStep("asc subscriptions pricing prices import", err); nextStep != "" {
+		message = strings.TrimSuffix(message, ".") + ". " + nextStep
 	}
 	summary.Failures = append(summary.Failures, subscriptionPriceImportSummaryError{
 		Row:       row.row,
@@ -919,19 +920,6 @@ func withStartDate(row subscriptionPriceImportResolvedRow, startDate string) sub
 
 // Apple allows one scheduled price per territory and rejects a second with a
 // 409 whose detail names the territory.
-func subscriptionPriceImportScheduledPriceConflict(err error) bool {
-	apiErr, ok := errors.AsType[*asc.APIError](err)
-	if !ok || apiErr.StatusCode != 409 {
-		return false
-	}
-	for _, detail := range append([]string{apiErr.Detail}, apiErr.AllDetails...) {
-		if strings.Contains(detail, "more than one future price") {
-			return true
-		}
-	}
-	return false
-}
-
 func isRowSpecificProbeError(err error) bool {
 	apiErr, ok := errors.AsType[*asc.APIError](err)
 	if !ok {

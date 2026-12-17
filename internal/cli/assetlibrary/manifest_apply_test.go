@@ -383,6 +383,9 @@ printf '%s' '{"streams":[{"codec_type":"video","codec_name":"h264","width":176,"
 					if err == nil || !strings.Contains(err.Error(), "changed after planning") || posts != 1 {
 						t.Fatalf("target race err=%v posts=%d", err, posts)
 					}
+					if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticResourceConflict {
+						t.Fatalf("target race diagnostic = %+v (ok=%v), want resource_conflict", diagnostic, ok)
+					}
 					continue
 				}
 				if attempt == 0 && err == nil {

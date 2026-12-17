@@ -55,7 +55,7 @@ Example:
 		Exec: func(ctx context.Context, args []string) error {
 			outputFormat, err := validateAdsRawOutput(output)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			fileValue := strings.TrimSpace(*filePath)
 			if fileValue == "" {

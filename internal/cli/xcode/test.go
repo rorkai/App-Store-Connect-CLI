@@ -181,15 +181,15 @@ Examples:
 				opts.ParallelTesting = &enabled
 			}
 			if err := localxcode.ValidateTestOptions(opts); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if opts.PackagePath != "" {
 				if err := localxcode.ValidateTestPackagePath(opts.PackagePath); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			if containerNotice != "" {

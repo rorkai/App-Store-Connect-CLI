@@ -114,7 +114,7 @@ Examples:
 			}
 			fieldValues, err := shared.NormalizeSelection(*fields, shared.AgeRatingDeclarationSparseFields, "--fields")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			fieldsProvided := shared.FlagProvided(fs, "fields")
 			if fieldsProvided && len(fieldValues) == 0 {
@@ -126,7 +126,7 @@ Examples:
 				return fmt.Errorf("age-rating view: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			if appValue != "" {
@@ -336,7 +336,7 @@ Examples:
 			}
 			attributes, err := buildAgeRatingAttributes(values)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := validateAgeRatingDependencies(d, attributes); err != nil {
 				return err

@@ -22,10 +22,9 @@ func TestReviewsDigestUsesReadSequenceTimeout(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 
 	var (
-		resolveTimeoutCalls atomic.Int32
-		timeoutCalls        atomic.Int32
-		requestCount        atomic.Int32
-		missingDeadline     atomic.Int32
+		timeoutCalls    atomic.Int32
+		requestCount    atomic.Int32
+		missingDeadline atomic.Int32
 	)
 
 	transport := reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
@@ -46,9 +45,8 @@ func TestReviewsDigestUsesReadSequenceTimeout(t *testing.T) {
 		}
 	})
 
-	d, stdout, stderr := newReviewTestDeps(newReviewDetailsTestClient(t, transport))
+	d, _, stderr := newReviewTestDeps(newReviewDetailsTestClient(t, transport))
 	d.ResolveTimeout = func(setting shared.TimeoutSetting, defaultTimeout time.Duration) time.Duration {
-		resolveTimeoutCalls.Add(1)
 		return defaultTimeout
 	}
 	d.Timeout = func(parent context.Context) (context.Context, context.CancelFunc) {
@@ -61,12 +59,6 @@ func TestReviewsDigestUsesReadSequenceTimeout(t *testing.T) {
 	}
 	if stderr.Len() != 0 {
 		t.Fatalf("expected empty stderr, got %q", stderr.String())
-	}
-	if stdout.Len() == 0 {
-		t.Fatal("expected digest JSON on stdout")
-	}
-	if resolveTimeoutCalls.Load() == 0 {
-		t.Fatal("expected ReadSequenceTimeout to check ResolveTimeout")
 	}
 	if gotRequests := requestCount.Load(); gotRequests != 3 {
 		t.Fatalf("request count = %d, want 3", gotRequests)

@@ -59,12 +59,12 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			normalized, err := normalizeDestinationPlatform(*platform)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
-			readCtx, cancel := d.Timeout(ctx)
+			readCtx, cancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
 			defer cancel()
 			result, err := listTestDestinations(readCtx, normalized, *availableOnly)
 			if err != nil {

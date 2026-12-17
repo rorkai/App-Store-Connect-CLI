@@ -211,8 +211,15 @@ func (c *Client) newNotaryRequest(ctx context.Context, method, path string, body
 	return req, nil
 }
 
-// doNotary performs an HTTP request against the Notary API.
+// doNotary performs an HTTP request against the Notary API. Reads are retried
+// on transient statuses; submissions are sent once.
 func (c *Client) doNotary(ctx context.Context, method, path string, body io.Reader) ([]byte, error) {
+	return RetryIdempotent(ctx, method, func() ([]byte, error) {
+		return c.doNotaryOnce(ctx, method, path, body)
+	})
+}
+
+func (c *Client) doNotaryOnce(ctx context.Context, method, path string, body io.Reader) ([]byte, error) {
 	req, err := c.newNotaryRequest(ctx, method, path, body)
 	if err != nil {
 		return nil, err
@@ -226,10 +233,14 @@ func (c *Client) doNotary(ctx context.Context, method, path string, body io.Read
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		respBody, _ := io.ReadAll(resp.Body)
-		if err := ParseErrorWithStatus(respBody, resp.StatusCode); err != nil {
-			return nil, err
+		statusErr := ParseErrorWithStatus(respBody, resp.StatusCode)
+		if statusErr == nil {
+			statusErr = fmt.Errorf("notary API request failed with status %d", resp.StatusCode)
 		}
-		return nil, fmt.Errorf("notary API request failed with status %d", resp.StatusCode)
+		if isRetryableHTTPStatus(resp.StatusCode) {
+			return nil, &RetryableError{Err: statusErr, RetryAfter: parseRetryAfterHeader(resp.Header.Get("Retry-After"))}
+		}
+		return nil, statusErr
 	}
 
 	return io.ReadAll(resp.Body)
@@ -275,6 +286,17 @@ func (c *Client) SubmitNotarization(ctx context.Context, sha256Hash, submissionN
 
 // GetNotarizationStatus retrieves the status of a notarization submission.
 func (c *Client) GetNotarizationStatus(ctx context.Context, submissionID string) (*NotarySubmissionStatusResponse, error) {
+	return c.getNotarizationStatus(ctx, submissionID, c.doNotary)
+}
+
+// PollNotarizationStatus sends one status request for a caller that owns
+// retry timing. A transient failure is returned as a *RetryableError that
+// keeps any Retry-After.
+func (c *Client) PollNotarizationStatus(ctx context.Context, submissionID string) (*NotarySubmissionStatusResponse, error) {
+	return c.getNotarizationStatus(ctx, submissionID, c.doNotaryOnce)
+}
+
+func (c *Client) getNotarizationStatus(ctx context.Context, submissionID string, do func(context.Context, string, string, io.Reader) ([]byte, error)) (*NotarySubmissionStatusResponse, error) {
 	var err error
 	submissionID, err = validateNotarySubmissionID(submissionID)
 	if err != nil {
@@ -282,7 +304,7 @@ func (c *Client) GetNotarizationStatus(ctx context.Context, submissionID string)
 	}
 
 	path := fmt.Sprintf("%s/%s", notarySubmissionsPath, submissionID)
-	data, err := c.doNotary(ctx, "GET", path, nil)
+	data, err := do(ctx, "GET", path, nil)
 	if err != nil {
 		return nil, fmt.Errorf("get notarization status: %w", err)
 	}

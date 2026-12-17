@@ -95,7 +95,7 @@ Examples:
 
 				resp, err := client.GetSubscriptionAppStoreReviewScreenshotForSubscription(requestCtx, subID, opts...)
 				if err != nil {
-					return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions review-screenshots view: failed to fetch: %w", err), "--subscription-id", "--subscription-id takes the subscription's ID, product ID or exact name. Find it with asc subscriptions list --app APP_ID --paginate --output json and use its data[].id.")
+					return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions review-screenshots view: failed to fetch: %w", err), "--subscription-id", subscriptionIDNotFoundHint)
 				}
 				if resp == nil || strings.TrimSpace(resp.Data.ID) == "" {
 					return reportSubscriptionReviewScreenshotNotConfigured(d, "subscriptions review-screenshots view", subID)
@@ -155,7 +155,7 @@ Examples:
 				return d.RequiredFlag("--file")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			snapshot, info, cleanupSnapshot, err := snapshotSubscriptionReviewScreenshot(pathValue)

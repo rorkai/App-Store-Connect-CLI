@@ -74,7 +74,7 @@ Examples:
 				asc.WithSubscriptionAppStoreReviewScreenshotInclude(includeRelationshipForFields(selectedSubscriptionFields, "subscription")),
 			)
 			if err != nil {
-				return fmt.Errorf("subscriptions app-store-review-screenshot view: failed to fetch: %w", err)
+				return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions app-store-review-screenshot view: failed to fetch: %w", err), "--subscription-id", subscriptionIDNotFoundHint)
 			}
 			if resp == nil || strings.TrimSpace(resp.Data.ID) == "" {
 				return reportSubscriptionReviewScreenshotNotConfigured(d, "subscriptions app-store-review-screenshot view", id)

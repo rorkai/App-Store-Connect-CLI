@@ -145,7 +145,7 @@ func runArtifactInfo(ctx context.Context, d *shared.Deps, config artifactInfoCon
 		return d.UsageErrorf("%s: --path is required", config.Kind)
 	}
 	if _, err := shared.ValidateOutputFormat(config.Output, config.Pretty); err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	unreadable := func(err error, contentCode shared.DiagnosticCode) error {
 		if printErr := d.PrintOutput(unreadableReceipt(config.Kind, path, config.VerifySignature), config.Output, config.Pretty); printErr != nil {

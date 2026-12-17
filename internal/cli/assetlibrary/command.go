@@ -97,7 +97,7 @@ func validateLibrarySelector(d *shared.Deps, command, libraryID, app string) err
 }
 
 func resolveApp(ctx context.Context, d *shared.Deps, client *asc.Client, app string) (string, error) {
-	lookupCtx, cancel := d.Timeout(ctx)
+	lookupCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 	return shared.ResolveAppIDWithLookup(lookupCtx, client, app)
 }

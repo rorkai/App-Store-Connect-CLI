@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -186,6 +187,60 @@ func TestClientDecodesAPIErrorAndRetryAfter(t *testing.T) {
 	}
 	if got := apiErr.RetryAfter.UnixMilli(); got != 1781798400000 {
 		t.Fatalf("RetryAfter = %d", got)
+	}
+}
+
+func TestClientRetriesTransientStatusOnlyForReads(t *testing.T) {
+	tests := []struct {
+		name         string
+		method       string
+		call         func(context.Context, *Client) error
+		wantAttempts int32
+		wantErr      bool
+	}{
+		{name: "read succeeds after 503", method: http.MethodGet, wantAttempts: 2, call: func(ctx context.Context, c *Client) error {
+			_, err := c.ListMessages(ctx)
+			return err
+		}},
+		{name: "write is sent once on 503", method: http.MethodDelete, wantAttempts: 1, wantErr: true, call: func(ctx context.Context, c *Client) error {
+			return c.DeleteMessage(ctx, "33333333-3333-4333-8333-333333333333")
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("ASC_MAX_RETRIES", "2")
+			t.Setenv("ASC_BASE_DELAY", "1ms")
+			var attempts atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != tt.method {
+					t.Errorf("method = %s, want %s", r.Method, tt.method)
+				}
+				if attempts.Add(1) == 1 {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"messageIdentifiers":[]}`)
+			}))
+			defer server.Close()
+
+			client, err := NewClient(testCredentials(t), Sandbox, WithHTTPClient(server.Client()), WithBaseURL(server.URL))
+			if err != nil {
+				t.Fatalf("NewClient() error = %v", err)
+			}
+			err = tt.call(context.Background(), client)
+			if tt.wantErr {
+				var apiErr *APIError
+				if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusServiceUnavailable {
+					t.Fatalf("error = %v, want the 503 APIError", err)
+				}
+			} else if err != nil {
+				t.Fatalf("call error = %v", err)
+			}
+			if got := attempts.Load(); got != tt.wantAttempts {
+				t.Fatalf("attempts = %d, want %d", got, tt.wantAttempts)
+			}
+		})
 	}
 }
 

@@ -98,7 +98,7 @@ Examples:
 			}
 			normalizedOutput, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if *watch && *output.Pretty && normalizedOutput == "json" {
 				return d.UsageError("--pretty is not supported with --watch JSON output")
@@ -113,7 +113,7 @@ Examples:
 				}
 			}
 			filters := shared.SplitCSV(services.String())
-			client := &http.Client{Transport: d.HTTPTransport()}
+			client := &http.Client{Transport: d.HTTPTransport(), Timeout: asc.ResolveTimeout()}
 
 			if *watch {
 				return watchDeveloperSystemStatus(ctx, d, client, endpoint, filters, *issuesOnly, *output.Output, *output.Pretty, *pollInterval, *maxPolls)

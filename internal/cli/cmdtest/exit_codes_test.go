@@ -57,7 +57,6 @@ func TestRun_IntroductoryOffersImportPartialFailureReturnsExitError(t *testing.T
 	reg.Register(offersRead, asctest.JSON(http.StatusOK, `{"data":[]}`))
 	reg.Register(offerCreate("USA"), asctest.JSON(http.StatusCreated, `{"data":{"type":"subscriptionIntroductoryOffers","id":"offer-1"}}`))
 	reg.Register(offerCreate("AFG"), asctest.JSON(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","title":"Unprocessable Entity","detail":"invalid intro offer"}]}`))
-	reg.Register(offersRead, asctest.JSON(http.StatusOK, `{"data":[]}`))
 
 	csvPath := filepath.Join(t.TempDir(), "offers.csv")
 	if err := os.WriteFile(csvPath, []byte("territory\nUSA\nAFG\n"), 0o600); err != nil {
@@ -94,8 +93,9 @@ func TestRun_IntroductoryOffersImportPartialFailureReturnsExitError(t *testing.T
 			postCount++
 		}
 	}
-	if getCount != 2 || postCount != 2 {
-		t.Fatalf("expected initial GET, two POSTs, and one readback GET; got GET=%d POST=%d", getCount, postCount)
+	// A 422 is a definite rejection, so it is reported without a readback.
+	if getCount != 1 || postCount != 2 {
+		t.Fatalf("expected initial GET and two POSTs; got GET=%d POST=%d", getCount, postCount)
 	}
 }
 

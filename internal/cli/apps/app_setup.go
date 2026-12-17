@@ -484,12 +484,12 @@ Examples:
 				valuesByLocale, err := shared.ReadLocalizationStrings(*path, locales)
 				if err != nil {
 					if shared.IsLocalizationInputError(err) {
-						return d.UsageError(err.Error())
+						return d.UsageErr(err)
 					}
 					return fmt.Errorf("app-setup localizations upload: %w", err)
 				}
 				if err := shared.ValidateVersionLocalizationValueSet(valuesByLocale); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 
 				client, err := d.Client()
@@ -507,7 +507,7 @@ Examples:
 				results, err := d.UploadVersionLocalizations(ctx, client, resolvedVersionID, valuesByLocale, *dryRun)
 				if err != nil && len(results) == 0 {
 					if shared.IsLocalizationInputError(err) {
-						return d.UsageError(err.Error())
+						return d.UsageErr(err)
 					}
 					return fmt.Errorf("app-setup localizations upload: %w", err)
 				}
@@ -543,12 +543,12 @@ Examples:
 				valuesByLocale, err := shared.ReadLocalizationStrings(*path, locales)
 				if err != nil {
 					if shared.IsLocalizationInputError(err) {
-						return d.UsageError(err.Error())
+						return d.UsageErr(err)
 					}
 					return fmt.Errorf("app-setup localizations upload: %w", err)
 				}
 				if err := shared.ValidateAppInfoLocalizationValueSet(valuesByLocale); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 
 				client, err := d.Client()
@@ -556,7 +556,7 @@ Examples:
 					return fmt.Errorf("app-setup localizations upload: %w", err)
 				}
 
-				requestCtx, cancel := d.Timeout(ctx)
+				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 				resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
 				cancel()
 				if err != nil {
@@ -573,7 +573,7 @@ Examples:
 				results, err := shared.UploadAppInfoLocalizations(ctx, client, appInfo, valuesByLocale, *dryRun)
 				if err != nil && len(results) == 0 {
 					if shared.IsLocalizationInputError(err) {
-						return d.UsageError(err.Error())
+						return d.UsageErr(err)
 					}
 					return fmt.Errorf("app-setup localizations upload: %w", err)
 				}

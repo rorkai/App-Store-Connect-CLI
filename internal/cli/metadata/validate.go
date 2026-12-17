@@ -114,7 +114,7 @@ Examples:
 				if err != nil {
 					return shared.WithDiagnostic(
 						shared.WithJSONRecoveryHint(
-							d.UsageError(err.Error()),
+							d.UsageErr(err),
 							err.Error()+".",
 						),
 						shared.DiagnosticInvalidInput,
@@ -184,7 +184,7 @@ func checkMetadataVersionsExistOnApp(ctx context.Context, d *shared.Deps, app, p
 	if err != nil {
 		return err
 	}
-	requestCtx, cancel := d.Timeout(ctx)
+	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 
 	appID, err := shared.ResolveAppIDWithLookup(requestCtx, client, app)
@@ -229,7 +229,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 				return ValidateResult{}, metadataLocaleFileError(d, "app-info", entry.Name(), localeErr)
 			}
 			if err := recordCanonicalLocaleFile(seenAppInfoLocales, resolvedLocale, entry.Name()); err != nil {
-				return ValidateResult{}, d.UsageError(err.Error())
+				return ValidateResult{}, d.UsageErr(err)
 			}
 			filePath := filepath.Join(appInfoDir, entry.Name())
 
@@ -311,7 +311,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 					return ValidateResult{}, metadataLocaleFileError(d, "version", localeEntry.Name(), localeErr)
 				}
 				if err := recordCanonicalLocaleFile(seenVersionLocales, resolvedLocale, localeEntry.Name()); err != nil {
-					return ValidateResult{}, d.UsageError(err.Error())
+					return ValidateResult{}, d.UsageErr(err)
 				}
 				filePath := filepath.Join(versionPath, localeEntry.Name())
 

@@ -172,7 +172,9 @@ func WithReadRequestTimeout(ctx context.Context, timeout RequestContextFunc) con
 	return context.WithValue(ctx, readRequestTimeoutKey{}, timeout)
 }
 
-func applyReadRequestTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
+// ApplyReadRequestTimeout bounds one read request by the timeout set with
+// WithReadRequestTimeout, if any.
+func ApplyReadRequestTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
 	if timeout, _ := ctx.Value(readRequestTimeoutKey{}).(RequestContextFunc); timeout != nil {
 		return timeout(ctx)
 	}
@@ -199,7 +201,7 @@ func (c *Client) do(ctx context.Context, method, path string, body io.Reader) ([
 func (c *Client) doWithHTTPClient(ctx context.Context, method, path string, body io.Reader, httpClient *http.Client) ([]byte, error) {
 	if method == http.MethodGet {
 		var cancel context.CancelFunc
-		ctx, cancel = applyReadRequestTimeout(ctx)
+		ctx, cancel = ApplyReadRequestTimeout(ctx)
 		defer cancel()
 	}
 	request, err := c.replayableRequestWithHTTPClient(method, path, body, httpClient)
@@ -252,7 +254,7 @@ func RetryGuardedMutation[T any](ctx context.Context, attempt func(context.Conte
 // shape for a transient build-upload propagation failure and a permanently
 // invalid app ID, so status and error detail alone cannot classify it safely.
 func (c *Client) doAppBuildUploadsRead(ctx context.Context, path string) ([]byte, error) {
-	ctx, cancel := applyReadRequestTimeout(ctx)
+	ctx, cancel := ApplyReadRequestTimeout(ctx)
 	defer cancel()
 
 	request, err := c.replayableRequest(http.MethodGet, path, nil)
@@ -809,6 +811,13 @@ type retryableStatusError struct {
 	// budget ran out. Requests free up over the next hour, so backing off for
 	// seconds only sends more rejected requests.
 	hourlyLimitUsedUp bool
+}
+
+// IsHourlyLimitUsedUp reports whether err is a 429 sent after the API key's
+// hourly request limit was used up. Retrying it cannot succeed within the
+// hour, so recovery loops must treat it as terminal.
+func IsHourlyLimitUsedUp(err error) bool {
+	return isHourlyLimitUsedUp(err)
 }
 
 func isHourlyLimitUsedUp(err error) bool {

@@ -19,11 +19,11 @@ func TestSubscriptionOrganizationSettings(t *testing.T) {
 		fields     string
 		table      bool
 	}{
-		{name: "both settings", args: []string{"update", "--id", "sub-45", "--market-settings", "APP_STORE,APPLE_SCHOOL,APPLE_BUSINESS", "--multi-seat-status", "ENABLED"}, attributes: map[string]any{"marketSettings": []string{"APP_STORE", "APPLE_SCHOOL", "APPLE_BUSINESS"}, "multiSeatStatus": "ENABLED"}},
-		{name: "markets only", args: []string{"update", "--id", "sub-45", "--market-settings", "APPLE_BUSINESS"}, attributes: map[string]any{"marketSettings": []string{"APPLE_BUSINESS"}}},
-		{name: "multi seat only", args: []string{"update", "--id", "sub-45", "--multi-seat-status", "DISABLED"}, attributes: map[string]any{"multiSeatStatus": "DISABLED"}},
-		{name: "sparse read", args: []string{"view", "--id", "sub-45", "--fields", "marketSettings,multiSeatStatus"}, fields: "marketSettings,multiSeatStatus"},
-		{name: "table read", args: []string{"view", "--id", "sub-45"}, table: true},
+		{name: "both settings", args: []string{"update", "--id", "8000000045", "--market-settings", "APP_STORE,APPLE_SCHOOL,APPLE_BUSINESS", "--multi-seat-status", "ENABLED"}, attributes: map[string]any{"marketSettings": []string{"APP_STORE", "APPLE_SCHOOL", "APPLE_BUSINESS"}, "multiSeatStatus": "ENABLED"}},
+		{name: "markets only", args: []string{"update", "--id", "8000000045", "--market-settings", "APPLE_BUSINESS"}, attributes: map[string]any{"marketSettings": []string{"APPLE_BUSINESS"}}},
+		{name: "multi seat only", args: []string{"update", "--id", "8000000045", "--multi-seat-status", "DISABLED"}, attributes: map[string]any{"multiSeatStatus": "DISABLED"}},
+		{name: "sparse read", args: []string{"view", "--id", "8000000045", "--fields", "marketSettings,multiSeatStatus"}, fields: "marketSettings,multiSeatStatus"},
+		{name: "table read", args: []string{"view", "--id", "8000000045"}, table: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -33,7 +33,7 @@ func TestSubscriptionOrganizationSettings(t *testing.T) {
 				if tt.attributes != nil {
 					method = http.MethodPatch
 				}
-				if r.Method != method || r.URL.Path != "/v1/subscriptions/sub-45" {
+				if r.Method != method || r.URL.Path != "/v1/subscriptions/8000000045" {
 					t.Errorf("request %s %s", r.Method, r.URL.Path)
 				}
 				if tt.attributes != nil {
@@ -50,7 +50,7 @@ func TestSubscriptionOrganizationSettings(t *testing.T) {
 					}
 					got, _ := json.Marshal(payload.Data.Attributes)
 					want, _ := json.Marshal(tt.attributes)
-					if string(got) != string(want) || payload.Data.Type != "subscriptions" || payload.Data.ID != "sub-45" {
+					if string(got) != string(want) || payload.Data.Type != "subscriptions" || payload.Data.ID != "8000000045" {
 						t.Errorf("payload=%+v, want attributes=%s", payload, want)
 					}
 				}
@@ -58,7 +58,7 @@ func TestSubscriptionOrganizationSettings(t *testing.T) {
 					t.Errorf("fields=%q", got)
 				}
 				w.Header().Set("Content-Type", "application/json")
-				_, _ = io.WriteString(w, `{"data":{"type":"subscriptions","id":"sub-45","attributes":{"name":"Business","productId":"business","marketSettings":["APP_STORE","APPLE_SCHOOL","APPLE_BUSINESS"],"multiSeatStatus":"ENABLED"}}}`)
+				_, _ = io.WriteString(w, `{"data":{"type":"subscriptions","id":"8000000045","attributes":{"name":"Business","productId":"business","marketSettings":["APP_STORE","APPLE_SCHOOL","APPLE_BUSINESS"],"multiSeatStatus":"ENABLED"}}}`)
 			}))
 			defer server.Close()
 			u, _ := url.Parse(server.URL)
@@ -113,7 +113,7 @@ func TestSubscriptionOrganizationSettingsUsage(t *testing.T) {
 		{"--multi-seat-status", " ", "--multi-seat-status must not be empty"},
 	} {
 		t.Run(tt.flag+tt.value, func(t *testing.T) {
-			assertUsageExit(t, []string{"subscriptions", "update", "--id", "sub-45", tt.flag, tt.value}, tt.want)
+			assertUsageExit(t, []string{"subscriptions", "update", "--id", "8000000045", tt.flag, tt.value}, tt.want)
 		})
 	}
 }
