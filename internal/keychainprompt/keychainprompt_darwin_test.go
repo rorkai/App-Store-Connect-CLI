@@ -94,10 +94,15 @@ func promptLockFree(t *testing.T, dir string) bool {
 }
 
 // waitForPromptLockWaiter returns once a goroutine is blocked in the system
-// call that takes the prompt lock, or once queried is closed.
-func waitForPromptLockWaiter(queried <-chan struct{}) {
+// call that takes the prompt lock, or once queried is closed. It fails the
+// test if neither happens within a minute.
+func waitForPromptLockWaiter(t *testing.T, queried <-chan struct{}) {
+	t.Helper()
 	buf := make([]byte, 1<<20)
-	for {
+	for deadline := time.Now().Add(time.Minute); ; {
+		if time.Now().After(deadline) {
+			t.Fatal("no goroutine blocked on the prompt lock within a minute")
+		}
 		select {
 		case <-queried:
 			return
@@ -194,7 +199,7 @@ func TestSerializedGetReportsApprovalAndWaitsForAnotherRunsPrompt(t *testing.T) 
 				got <- result{item, err}
 			}()
 			if test.released {
-				waitForPromptLockWaiter(queried)
+				waitForPromptLockWaiter(t, queried)
 				releaseMu.Lock()
 				release()
 				otherHolds = false

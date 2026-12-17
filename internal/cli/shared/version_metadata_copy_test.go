@@ -155,6 +155,8 @@ func TestCopyVersionMetadataFromSourceFailureKeepsEarlierLocalesWritten(t *testi
 			patched[id] = true
 			mu.Unlock()
 			if id == "dst-1" || id == "dst-3" {
+				// Fail only after the whole first batch has started.
+				time.Sleep(time.Millisecond)
 				return versionMetadataCopyTestResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"description is invalid"}]}`)
 			}
 			time.Sleep(time.Second)
