@@ -76,7 +76,7 @@ func TestAgeRatingEditSendsSocialMediaFields(t *testing.T) {
 	}
 }
 
-func TestAgeRatingEditRejectsDirectIDWithScopedSelectorsBeforeRequests(t *testing.T) {
+func TestAgeRatingEditDirectIDScopeSelectors(t *testing.T) {
 	tests := []struct {
 		name      string
 		args      []string
@@ -120,16 +120,20 @@ func TestAgeRatingEditRejectsDirectIDWithScopedSelectorsBeforeRequests(t *testin
 			wantErr: "--id cannot be combined with --version-id",
 		},
 		{
-			name:    "configured app",
-			args:    []string{"age-rating", "edit", "--id", "age-441", "--gambling", "true"},
-			envApp:  "100000001",
-			wantErr: "--id cannot be combined with --app, ASC_APP_ID, or a configured app",
+			name:   "ASC_APP_ID is ignored for a direct id",
+			args:   []string{"age-rating", "edit", "--id", "age-441", "--gambling", "true"},
+			envApp: "100000001",
 		},
 		{
-			name:      "stored configured app",
+			name:      "configured app is ignored for a direct id",
 			args:      []string{"age-rating", "edit", "--id", "age-441", "--gambling", "true"},
 			configApp: true,
-			wantErr:   "--id cannot be combined with --app, ASC_APP_ID, or a configured app",
+		},
+		{
+			name:    "app flag with ASC_APP_ID",
+			args:    []string{"age-rating", "edit", "--id", "age-441", "--app", "100000001", "--gambling", "true"},
+			envApp:  "100000001",
+			wantErr: "--id cannot be combined with --app",
 		},
 	}
 
@@ -151,6 +155,18 @@ func TestAgeRatingEditRejectsDirectIDWithScopedSelectorsBeforeRequests(t *testin
 			}
 			reg := asctest.NewRegistry(t)
 			reg.Install()
+
+			if test.wantErr == "" {
+				reg.Register(asctest.PATCH("/v1/ageRatingDeclarations/age-441"), asctest.JSON(http.StatusOK, `{"data":{"type":"ageRatingDeclarations","id":"age-441","attributes":{"gambling":true}}}`))
+				stdout, stderr, code := runWithDeps(t, stubClient(t, reg), append(test.args, "--output", "json")...)
+				if code != cmd.ExitSuccess || stderr != "" || !strings.Contains(stdout, `"id":"age-441"`) {
+					t.Fatalf("exit=%d stdout=%q stderr=%q, want direct-ID PATCH", code, stdout, stderr)
+				}
+				if requests := reg.Requests(); len(requests) != 1 || requests[0].Method != http.MethodPatch {
+					t.Fatalf("requests=%v, want only the direct-ID PATCH", requests)
+				}
+				return
+			}
 
 			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), test.args...)
 			if code != cmd.ExitUsage || stdout != "" || !strings.Contains(stderr, test.wantErr) {

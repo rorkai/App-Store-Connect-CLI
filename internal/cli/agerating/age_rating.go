@@ -212,7 +212,7 @@ and social media are both true. Include the matching prerequisite flags when
 enabling these fields unless the declaration already stores them as true.
 
 --id is an unscoped direct target. Do not combine it with --app, --app-info-id,
---version-id, ASC_APP_ID, or a stored app config; omit --id to edit a scoped target.
+or --version-id; ASC_APP_ID and a stored app config are ignored with --id.
 For a scoped edit, omit --id. Use --app alone to select its current App Info,
 or add one of --app-info-id APP_INFO_ID or --version-id VERSION_ID to bind the
 target; those target flags may also be used without --app.
@@ -221,7 +221,6 @@ Examples:
   asc age-rating edit --app APP_ID --all-none
   asc age-rating edit --app APP_ID --all-none --unrestricted-web-access true
   asc age-rating edit --id DECLARATION_ID --gambling false --kids-age-band FIVE_AND_UNDER
-  ASC_APP_ID= asc age-rating edit --id DECLARATION_ID --gambling false
   asc age-rating edit --app APP_ID --social-media true --user-generated-content true
   asc age-rating edit --app APP_ID --social-media-age-restricted true --age-assurance true --social-media true --user-generated-content true`,
 		FlagSet:   fs,
@@ -253,23 +252,24 @@ Examples:
 			idValue := strings.TrimSpace(*id)
 			appInfoValue := strings.TrimSpace(*appInfoID)
 			versionValue := strings.TrimSpace(*versionID)
-			appSelector := d.ResolveAppSelector(*appID)
-			appValue := strings.TrimSpace(appSelector.Value)
-
+			var appSelector shared.AppSelector
 			if idFlagProvided || idValue != "" {
-				if appFlagProvided || appValue != "" {
-					err := d.UsageError("--id cannot be combined with --app, ASC_APP_ID, or a configured app; omit --id to edit the selected app scope. For direct mode, set ASC_APP_ID= and omit --app and other scope selectors.")
-					return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, "Omit --id to edit the selected app scope (or pass --app APP_ID), or clear ASC_APP_ID= and omit --app, --app-info-id, and --version-id for direct --id mode."), shared.DiagnosticConflictingInput, "--id")
+				if appFlagProvided {
+					err := d.UsageError("--id cannot be combined with --app; omit --id to edit the selected app scope, or omit --app to edit the declaration by ID")
+					return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, "Omit --id to edit the selected app scope, or omit --app, --app-info-id, and --version-id for direct --id mode."), shared.DiagnosticConflictingInput, "--id")
 				}
 				if appInfoFlagProvided || appInfoValue != "" {
-					err := d.UsageError("--id cannot be combined with --app-info-id; omit --id to edit the selected app-info scope. For direct mode, set ASC_APP_ID= and omit --app-info-id and other scope selectors.")
-					return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, "Omit --id to edit the selected app-info scope, or omit --app-info-id (and clear ASC_APP_ID=) for direct --id mode."), shared.DiagnosticConflictingInput, "--id")
+					err := d.UsageError("--id cannot be combined with --app-info-id; omit --id to edit the selected app-info scope, or omit --app-info-id to edit the declaration by ID")
+					return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, "Omit --id to edit the selected app-info scope, or omit --app-info-id for direct --id mode."), shared.DiagnosticConflictingInput, "--id")
 				}
 				if versionFlagProvided || versionValue != "" {
-					err := d.UsageError("--id cannot be combined with --version-id; omit --id to edit the selected version scope. For direct mode, set ASC_APP_ID= and omit --version-id and other scope selectors.")
-					return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, "Omit --id to edit the selected version scope, or omit --version-id (and clear ASC_APP_ID=) for direct --id mode."), shared.DiagnosticConflictingInput, "--id")
+					err := d.UsageError("--id cannot be combined with --version-id; omit --id to edit the selected version scope, or omit --version-id to edit the declaration by ID")
+					return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, "Omit --id to edit the selected version scope, or omit --version-id for direct --id mode."), shared.DiagnosticConflictingInput, "--id")
 				}
+			} else {
+				appSelector = d.ResolveAppSelector(*appID)
 			}
+			appValue := strings.TrimSpace(appSelector.Value)
 
 			if idValue == "" {
 				if appInfoValue != "" && versionValue != "" {
