@@ -422,6 +422,8 @@ var ageRatingAttributeFlags = map[string]string{
 	"developerAgeRatingInfoUrl":                   "--developer-age-rating-info-url",
 }
 
+const ageRatingStateConflictHint = "App Store Connect changes the age rating only while its app info is editable, such as PREPARE_FOR_SUBMISSION. Check app info states with `asc apps info list --app APP_ID` and retry with --app-info-id APP_INFO_ID on an editable one, or create the next version with `asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM` first."
+
 // explainAgeRatingEditError classifies an App Store Connect 409 for the
 // declaration PATCH and names the flag behind Apple's source pointer. The
 // *asc.APIError stays in the chain, so the exit code and Apple's text are
@@ -440,7 +442,7 @@ func explainAgeRatingEditError(err error) error {
 		}
 	}
 	if strings.HasPrefix(apiErr.Code, "STATE_ERROR") {
-		return shared.WithDiagnostic(wrapped, shared.DiagnosticStateNotReady, "")
+		return shared.WithDiagnostic(shared.WithJSONRecoveryHint(&shared.HintedError{Err: wrapped, Hint: ageRatingStateConflictHint}, ageRatingStateConflictHint), shared.DiagnosticStateNotReady, "")
 	}
 	return shared.WithDiagnostic(wrapped, shared.DiagnosticResourceConflict, "")
 }

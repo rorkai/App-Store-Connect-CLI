@@ -114,6 +114,12 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 		{
 			args:     []string{"age-rating", "edit", "--id", "decl-1", "--gambling", "false"},
 			request:  asctest.PATCH("/v1/ageRatingDeclarations/decl-1").JSONBody(`{"data":{"type":"ageRatingDeclarations","id":"decl-1","attributes":{"gambling":false}}}`),
+			wantHint: "Hint: App Store Connect changes the age rating only while its app info is editable, such as PREPARE_FOR_SUBMISSION. Check app info states with `asc apps info list --app APP_ID` and retry with --app-info-id APP_INFO_ID on an editable one, or create the next version with `asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM` first.",
+		},
+		{
+			args:     []string{"age-rating", "edit", "--id", "decl-1", "--gambling", "false"},
+			request:  asctest.PATCH("/v1/ageRatingDeclarations/decl-1").JSONBody(`{"data":{"type":"ageRatingDeclarations","id":"decl-1","attributes":{"gambling":false}}}`),
+			body:     `{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"The request entity is invalid.","detail":"Apple conflict detail."}]}`,
 			wantHint: "Hint: Read the stored declaration with `asc age-rating view --app APP_ID` (or --app-info-id or --version-id), then retry with the rejected flag's prerequisites: --social-media true needs --user-generated-content true, and --social-media-age-restricted true needs --age-assurance, --social-media, and --user-generated-content true. Content levels take NONE, INFREQUENT, or FREQUENT.",
 		},
 		{
