@@ -267,6 +267,22 @@ func (d *Deps) RenderLocalizationUploadResult(result *asc.LocalizationUploadResu
 	return renderLocalizationUploadResultTo(d.IO.Out, result, markdown)
 }
 
+// PrintHint writes a "Hint:" line to d's stderr after an "Error:" line the
+// command already printed. An empty hint prints nothing.
+func (d *Deps) PrintHint(hint string) {
+	if d == nil || d.IO == nil || d.IO.ErrOut == nil || hint == "" {
+		return
+	}
+	fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", hint)
+}
+
+// WithUsageHint prints hint as a "Hint:" line and attaches it as err's JSON
+// recovery hint, so text and JSON output name the same next step.
+func (d *Deps) WithUsageHint(err error, hint JSONHint) error {
+	d.PrintHint(string(hint))
+	return WithJSONRecoveryHint(err, hint)
+}
+
 // UsageError is UsageError with the "Error:" line written to d's stderr.
 func (d *Deps) UsageError(message string) error {
 	return usageErrorTo(d.IO.ErrOut, message)
