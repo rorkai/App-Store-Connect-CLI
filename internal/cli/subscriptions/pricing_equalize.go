@@ -920,7 +920,7 @@ func validateEqualizeAvailability(ctx context.Context, d *shared.Deps, client *a
 }
 
 func equalizeAvailabilityNotReady(err error) error {
-	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "--subscription-id")
+	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(shared.NewValidationError(err), "Equalize only sets prices. Make the subscription available in every territory first with asc subscriptions pricing availability edit --subscription-id SUB_ID --territories TERRITORIES, listing every territory it should be sold in, then rerun equalize."), shared.DiagnosticStateNotReady, "--subscription-id")
 }
 
 func subscriptionExists(ctx context.Context, d *shared.Deps, client *asc.Client, subID string) (bool, error) {
