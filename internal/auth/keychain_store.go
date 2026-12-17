@@ -150,7 +150,7 @@ func storeCredentialPayload(name string, payload credentialPayload, storeConfig 
 			PrivateKeyPath: payload.PrivateKeyPath,
 			PrivateKeyPEM:  payload.PrivateKeyPEM,
 			KeyType:        payload.KeyType,
-		})
+		}, true)
 		return saveDefaultName(name)
 	} else if !isKeyringUnavailable(err) {
 		return err
