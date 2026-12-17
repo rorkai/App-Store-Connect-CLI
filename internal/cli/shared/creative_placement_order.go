@@ -78,11 +78,11 @@ func creativePlacementReorderCommand(d *Deps, parentOptions []placementParent, p
 			}
 			parent, locID, given := parents.chosen()
 			if len(parentOptions) > 1 && given != 1 {
-				return d.UsageError("placements reorder: supply exactly one of " + parents.choices(", "))
+				return d.MissingUsageError("placements reorder: supply exactly one of " + parents.choices(", "))
 			}
 			placementGroup := strings.TrimSpace(*group)
 			if !creativePlacementID.MatchString(locID) {
-				return d.UsageError("placements reorder: --" + parent.flag + " requires a resource ID")
+				return d.MissingUsageError("placements reorder: --" + parent.flag + " requires a resource ID")
 			}
 			if !creativePlacementID.MatchString(placementGroup) {
 				return d.MissingUsageError("placements reorder: --placement-group is required and must be a group ID")

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // AppInfoLocalizationUpsertPlan describes a resolved app-info localization write.
@@ -106,7 +107,7 @@ func ApplyAppInfoLocalizationUpsert(
 	plan *AppInfoLocalizationUpsertPlan,
 ) (*asc.AppInfoLocalizationResponse, string, error) {
 	if plan == nil {
-		return nil, "", fmt.Errorf("app info localization plan is required")
+		return nil, "", fmt.Errorf("app info localization plan is %w", inputerror.ErrRequired)
 	}
 	if plan.Create {
 		resp, err := client.CreateAppInfoLocalization(ctx, plan.AppInfoID, plan.Attributes.CreateAttributes())

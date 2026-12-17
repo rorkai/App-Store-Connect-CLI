@@ -15,6 +15,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 type screenshotReplacement struct {
@@ -182,7 +183,7 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		}
 	}
 	if cfg.Client == nil {
-		return asc.AppScreenshotUploadResult{}, fmt.Errorf("client is required")
+		return asc.AppScreenshotUploadResult{}, fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	if len(cfg.Files) == 0 {
 		return asc.AppScreenshotUploadResult{}, fmt.Errorf("replacement requires at least one screenshot file")

@@ -275,7 +275,7 @@ func validateRawPlatformAdAccountPathID(d *shared.Deps, method, pathOnly, effect
 		return d.MissingUsageError("--ad-account is required for v1/ad-accounts/{id} and must match the path ID")
 	}
 	if effectiveAdAccountID != parts[2] {
-		return d.UsageError(fmt.Sprintf("--ad-account %q must match the v1/ad-accounts path ID %q", effectiveAdAccountID, parts[2]))
+		return d.InvalidUsageError(fmt.Sprintf("--ad-account %q must match the v1/ad-accounts path ID %q", effectiveAdAccountID, parts[2]))
 	}
 	return nil
 }

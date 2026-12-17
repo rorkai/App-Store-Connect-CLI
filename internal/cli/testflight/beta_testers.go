@@ -636,7 +636,7 @@ Examples:
 				if len(waitFlagsProvided) > 1 {
 					verb = "require"
 				}
-				return d.UsageError(strings.Join(waitFlagsProvided, " and ") + " " + verb + " --wait")
+				return d.MissingUsageError(strings.Join(waitFlagsProvided, " and ") + " " + verb + " --wait")
 			}
 			if *wait {
 				if *pollInterval <= 0 {
@@ -1122,9 +1122,9 @@ func betaTesterBuildOwner(ctx context.Context, d *shared.Deps, client *asc.Clien
 	ownerID := strings.TrimSpace(owner.Data.ID)
 	if appID != "" && ownerID != appID {
 		if !appFromFlag {
-			return "", d.UsageErrorf("--build-id %q does not belong to app %q from ASC_APP_ID or config", buildID, appID)
+			return "", d.InvalidUsageErrorf("--build-id %q does not belong to app %q from ASC_APP_ID or config", buildID, appID)
 		}
-		return "", d.UsageErrorf("--build-id %q does not belong to --app %q", buildID, appID)
+		return "", d.InvalidUsageErrorf("--build-id %q does not belong to --app %q", buildID, appID)
 	}
 	return ownerID, nil
 }

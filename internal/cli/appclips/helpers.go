@@ -8,6 +8,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 var appClipActions = map[string]asc.AppClipAction{
@@ -91,7 +92,7 @@ var appClipDefaultExperienceIncludeAliases = map[string]string{
 func normalizeAppClipAction(value string) (asc.AppClipAction, error) {
 	trimmed := strings.ToUpper(strings.TrimSpace(value))
 	if trimmed == "" {
-		return "", fmt.Errorf("action is required")
+		return "", fmt.Errorf("action is %w", inputerror.ErrRequired)
 	}
 	action, ok := appClipActions[trimmed]
 	if !ok {
@@ -116,7 +117,7 @@ func normalizeAppClipActionList(value string) ([]string, error) {
 func normalizeAppClipBusinessCategory(value string) (asc.AppClipAdvancedExperienceBusinessCategory, error) {
 	trimmed := strings.ToUpper(strings.TrimSpace(value))
 	if trimmed == "" {
-		return "", fmt.Errorf("category is required")
+		return "", fmt.Errorf("category is %w", inputerror.ErrRequired)
 	}
 	category, ok := appClipBusinessCategories[trimmed]
 	if !ok {
@@ -128,7 +129,7 @@ func normalizeAppClipBusinessCategory(value string) (asc.AppClipAdvancedExperien
 func normalizeAppClipLanguage(value string) (asc.AppClipAdvancedExperienceLanguage, error) {
 	trimmed := strings.ToUpper(strings.TrimSpace(value))
 	if trimmed == "" {
-		return "", fmt.Errorf("default language is required")
+		return "", fmt.Errorf("default language is %w", inputerror.ErrRequired)
 	}
 	lang, ok := appClipLanguages[trimmed]
 	if !ok {
@@ -189,10 +190,10 @@ func resolveAppClipID(ctx context.Context, client *asc.Client, appID string, app
 
 	bundle := strings.TrimSpace(bundleID)
 	if bundle == "" {
-		return "", fmt.Errorf("--app-clip-id or --bundle-id is required")
+		return "", fmt.Errorf("--app-clip-id or --bundle-id is %w", inputerror.ErrRequired)
 	}
 	if strings.TrimSpace(appID) == "" {
-		return "", fmt.Errorf("--app is required with --bundle-id")
+		return "", fmt.Errorf("--app is %w with --bundle-id", inputerror.ErrRequired)
 	}
 
 	ctx = asc.WithNoRedirectReads(ctx)

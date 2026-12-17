@@ -163,7 +163,7 @@ func validateLocalBuildFlagUsage(d *shared.Deps, values *publishLocalBuildFlagVa
 		"scheme",
 	} {
 		if setFlags[flagName] {
-			return d.UsageErrorf("--%s requires --workspace or --project", flagName)
+			return d.MissingUsageErrorf("--%s requires --workspace or --project", flagName)
 		}
 	}
 	return nil

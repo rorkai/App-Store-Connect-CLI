@@ -212,7 +212,7 @@ func parseIAPImportDocument(d *shared.Deps, root rootfs.Root, data []byte) ([]ia
 		return nil, d.UsageError("iap import: the import file must contain at least one product")
 	}
 	if len(document.Products) > iapImportMaxProducts {
-		return nil, d.UsageErrorf("iap import: the import file contains %d products; at most %d are allowed per run", len(document.Products), iapImportMaxProducts)
+		return nil, d.InvalidUsageErrorf("iap import: the import file contains %d products; at most %d are allowed per run", len(document.Products), iapImportMaxProducts)
 	}
 
 	planned := make([]iapImportPlannedProduct, 0, len(document.Products))
@@ -223,7 +223,7 @@ func parseIAPImportDocument(d *shared.Deps, root rootfs.Root, data []byte) ([]ia
 			return nil, err
 		}
 		if _, exists := seen[product.ProductID]; exists {
-			return nil, d.UsageErrorf("iap import: products[%d]: duplicate productId %q", index, product.ProductID)
+			return nil, d.InvalidUsageErrorf("iap import: products[%d]: duplicate productId %q", index, product.ProductID)
 		}
 		seen[product.ProductID] = struct{}{}
 		planned = append(planned, iapImportPlannedProduct{product: product, screenshotName: screenshotName})
@@ -266,7 +266,7 @@ func validateIAPImportProduct(d *shared.Deps, root rootfs.Root, raw iapImportPro
 			return iapImportProduct{}, "", d.InvalidUsageErrorf("iap import: products[%d].localizations[%d]: description must be at most %d characters", index, localizationIndex, iapDescriptionMaxLength)
 		}
 		if _, exists := locales[localization.Locale]; exists {
-			return iapImportProduct{}, "", d.UsageErrorf("iap import: products[%d]: duplicate locale %q", index, localization.Locale)
+			return iapImportProduct{}, "", d.InvalidUsageErrorf("iap import: products[%d]: duplicate locale %q", index, localization.Locale)
 		}
 		locales[localization.Locale] = struct{}{}
 		product.Localizations = append(product.Localizations, localization)

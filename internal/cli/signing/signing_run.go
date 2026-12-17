@@ -23,6 +23,7 @@ import (
 
 	"github.com/bitrise-io/go-pkcs12"
 	"github.com/peterbourgon/ff/v3/ffcli"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"go.mozilla.org/pkcs7"
 	"howett.net/plist"
@@ -228,10 +229,10 @@ func SanitizedChildEnvironment(base []string) []string {
 // context-aware; any subprocess it starts must use SanitizedChildEnvironment.
 func RunEphemeral(ctx context.Context, d *shared.Deps, options EphemeralRunOptions, callback func(context.Context) error) error {
 	if strings.TrimSpace(options.IdentityPath) == "" {
-		return shared.NewValidationError(fmt.Errorf("signing run: identity path is required"))
+		return shared.NewValidationError(fmt.Errorf("signing run: identity path is %w", inputerror.ErrRequired))
 	}
 	if strings.TrimSpace(options.ProfilePath) == "" {
-		return shared.NewValidationError(fmt.Errorf("signing run: profile path is required"))
+		return shared.NewValidationError(fmt.Errorf("signing run: profile path is %w", inputerror.ErrRequired))
 	}
 	expectedCertificateSHA256, err := normalizeSigningRunExpectedSHA256(
 		options.ExpectedCertificateSHA256, "expected certificate SHA-256",
@@ -246,7 +247,7 @@ func RunEphemeral(ctx context.Context, d *shared.Deps, options EphemeralRunOptio
 		return shared.NewValidationError(fmt.Errorf("signing run: %w", err))
 	}
 	if callback == nil {
-		return shared.NewValidationError(fmt.Errorf("signing run: callback is required"))
+		return shared.NewValidationError(fmt.Errorf("signing run: callback is %w", inputerror.ErrRequired))
 	}
 	return executeSigningOperationFn(ctx, d, signingRunOptions{
 		IdentityPath:              options.IdentityPath,
@@ -298,7 +299,7 @@ func recoverEphemeralWith(ctx context.Context, deps signingRunDeps) (resultErr e
 func normalizeSigningRunExpectedSHA256(value, label string) (string, error) {
 	normalized := strings.ToUpper(strings.TrimSpace(value))
 	if normalized == "" {
-		return "", fmt.Errorf("%s is required", label)
+		return "", fmt.Errorf("%s is %w", label, inputerror.ErrRequired)
 	}
 	decoded, err := hex.DecodeString(normalized)
 	if err != nil || len(decoded) != sha256.Size {
@@ -312,7 +313,7 @@ func normalizeSigningRunExpectedSHA256(value, label string) (string, error) {
 // currently valid and its private key must cryptographically match.
 func InspectPKCS12Identity(ctx context.Context, d *shared.Deps, options PKCS12IdentityOptions) (PKCS12IdentityInfo, error) {
 	if strings.TrimSpace(options.IdentityPath) == "" {
-		return PKCS12IdentityInfo{}, shared.NewValidationError(fmt.Errorf("inspect PKCS#12 identity: identity path is required"))
+		return PKCS12IdentityInfo{}, shared.NewValidationError(fmt.Errorf("inspect PKCS#12 identity: identity path is %w", inputerror.ErrRequired))
 	}
 	if err := ctx.Err(); err != nil {
 		return PKCS12IdentityInfo{}, err
@@ -605,7 +606,7 @@ func runSigningEnvironment(
 		}
 	}
 	if operation == nil {
-		return signingRunReceipt{}, fmt.Errorf("signing run operation is required")
+		return signingRunReceipt{}, fmt.Errorf("signing run operation is %w", inputerror.ErrRequired)
 	}
 	if deps.Stderr == nil {
 		deps.Stderr = io.Discard

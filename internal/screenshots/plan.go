@@ -14,6 +14,8 @@ import (
 
 	"github.com/tidwall/jsonc"
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 var (
@@ -567,7 +569,7 @@ func validateLaunchArguments(args []string) error {
 func validateScreenshotBundleID(bundleID string) error {
 	trimmed := strings.TrimSpace(bundleID)
 	if trimmed == "" {
-		return fmt.Errorf("app.bundle_id is required")
+		return fmt.Errorf("app.bundle_id is %w", inputerror.ErrRequired)
 	}
 	if strings.HasPrefix(trimmed, "-") {
 		return fmt.Errorf("app.bundle_id %q must not start with '-'", trimmed)

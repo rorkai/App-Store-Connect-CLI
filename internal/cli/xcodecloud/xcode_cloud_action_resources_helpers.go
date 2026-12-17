@@ -351,7 +351,7 @@ func resolveSingleBuildActionIDForRun(ctx context.Context, d *shared.Deps, clien
 	}
 
 	if len(actions) > 1 {
-		return "", d.UsageErrorf("--run-id %q matched multiple build actions; use --action-id or inspect asc xcode-cloud actions --run-id %q", runID, runID)
+		return "", d.InvalidUsageErrorf("--run-id %q matched multiple build actions; use --action-id or inspect asc xcode-cloud actions --run-id %q", runID, runID)
 	}
 
 	return strings.TrimSpace(actions[0].ID), nil
@@ -363,7 +363,7 @@ func listBuildActionsForRun(ctx context.Context, d *shared.Deps, client *asc.Cli
 		return nil, err
 	}
 	if len(actions) == 0 {
-		return nil, d.UsageErrorf("no build actions found for --run-id %q", runID)
+		return nil, d.MissingUsageErrorf("no build actions found for --run-id %q", runID)
 	}
 	return actions, nil
 }
@@ -470,7 +470,7 @@ func aggregateXcodeCloudTestResultsFromRun(ctx context.Context, d *shared.Deps, 
 
 	testActionIDs := matchingBuildActionIDsByType(actions, "TEST")
 	if len(testActionIDs) == 0 {
-		return nil, d.UsageErrorf("no TEST build actions found for --run-id %q", runID)
+		return nil, d.MissingUsageErrorf("no TEST build actions found for --run-id %q", runID)
 	}
 
 	combined := &asc.CiTestResultsResponse{Data: make([]asc.CiTestResultResource, 0)}

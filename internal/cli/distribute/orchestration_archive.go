@@ -18,6 +18,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 	"howett.net/plist"
@@ -178,7 +179,7 @@ func revalidateXCArchiveSnapshot(ctx context.Context, runRoot rootfs.Root, snaps
 	}
 	relative := filepath.Clean(strings.TrimSpace(snapshot.RelativePath))
 	if relative == "." || relative == "" {
-		return fmt.Errorf("archive snapshot relative path is required")
+		return fmt.Errorf("archive snapshot relative path is %w", inputerror.ErrRequired)
 	}
 	if err := rootfs.ValidateRelative(relative); err != nil {
 		return fmt.Errorf("archive snapshot path: %w", err)

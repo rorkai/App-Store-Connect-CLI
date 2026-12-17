@@ -14,6 +14,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assetlibrary"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 var focusedScreenshotDisplayTypes = []string{
@@ -315,10 +316,10 @@ func ExecuteScreenshotSetUpload[T any](ctx context.Context, d *shared.Deps, opts
 		}
 	}
 	if opts.ClientFactory == nil {
-		return zero, fmt.Errorf("client factory is required")
+		return zero, fmt.Errorf("client factory is %w", inputerror.ErrRequired)
 	}
 	if opts.BuildResult == nil {
-		return zero, fmt.Errorf("build result function is required")
+		return zero, fmt.Errorf("build result function is %w", inputerror.ErrRequired)
 	}
 
 	displayType, err := normalizeScreenshotDisplayType(trimmedDeviceType)
@@ -534,7 +535,7 @@ func executeScreenshotListCommand(ctx context.Context, opts screenshotListComman
 			if strings.TrimSpace(opts.Version) != "" {
 				versionFlag = "--version"
 			}
-			return nil, d.UsageErrorf("--platform with %s requires --app or ASC_APP_ID so ownership and platform can be verified", versionFlag)
+			return nil, d.MissingUsageErrorf("--platform with %s requires --app or ASC_APP_ID so ownership and platform can be verified", versionFlag)
 		}
 		if platformValue != "" {
 			parsedPlatform, platformErr := shared.NormalizeAppStoreVersionPlatform(platformValue)

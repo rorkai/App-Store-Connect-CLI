@@ -117,7 +117,7 @@ func openLibraryImage(d *shared.Deps, command, flagName, filePath string) (*os.F
 	switch strings.ToLower(filepath.Ext(filePath)) {
 	case ".png", ".jpg", ".jpeg":
 	default:
-		return nil, 0, d.UsageErrorf("%s: %s must have a .png, .jpg, or .jpeg extension", command, flagName)
+		return nil, 0, d.InvalidUsageErrorf("%s: %s must have a .png, .jpg, or .jpeg extension", command, flagName)
 	}
 	file, err := rootfs.OpenFile(filePath)
 	if err != nil {
@@ -140,7 +140,7 @@ func validateLibraryImage(d *shared.Deps, command, flagName, filePath string, fi
 		return 0, d.UsageErr(fmt.Errorf("%s: %s: %w", command, flagName, err))
 	}
 	if info.Size() > 524288000 {
-		return 0, d.UsageErrorf("%s: file exceeds 500 MiB", command)
+		return 0, d.InvalidUsageErrorf("%s: file exceeds 500 MiB", command)
 	}
 	format, err := asc.ReadAppStoreImageFormatFrom(file)
 	if err != nil {

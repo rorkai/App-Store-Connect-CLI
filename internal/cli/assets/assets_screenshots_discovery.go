@@ -15,6 +15,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // collectScreenshotUploadFiles returns the screenshots to upload from path and
@@ -228,7 +229,7 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 	var zero asc.AppScreenshotFanoutUploadResult
 
 	if cfg.Client == nil {
-		return zero, fmt.Errorf("client is required")
+		return zero, fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	if cfg.RequestContext == nil {
 		cfg.RequestContext = cfg.Deps.Timeout

@@ -319,7 +319,7 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 			}
 			if textBoxDetailSet && !*textBox && strings.TrimSpace(*overlayConfig) == "" {
 				parameter := boxFlags.firstDetailFlag()
-				return shared.WithDiagnostic(d.UsageError(parameter+" requires --text-box or an --overlay-config textBox entry"), shared.DiagnosticConflictingInput, parameter)
+				return shared.WithDiagnostic(d.MissingUsageError(parameter+" requires --text-box or an --overlay-config textBox entry"), shared.DiagnosticConflictingInput, parameter)
 			}
 			fontFamily := strings.TrimSpace(*font)
 			var fontFile *screenshots.FontFile
@@ -369,7 +369,7 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 				}
 				if textBoxDetailSet && !*textBox && !screenshots.OverlayEnablesTextBox(loaded) {
 					parameter := boxFlags.firstDetailFlag()
-					return shared.WithDiagnostic(d.UsageError(parameter+" requires --text-box or an --overlay-config textBox entry"), shared.DiagnosticConflictingInput, parameter)
+					return shared.WithDiagnostic(d.MissingUsageError(parameter+" requires --text-box or an --overlay-config textBox entry"), shared.DiagnosticConflictingInput, parameter)
 				}
 				settings.overlay = &loaded
 				settings.overlayHash = hash

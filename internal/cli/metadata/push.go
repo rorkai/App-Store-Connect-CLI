@@ -23,6 +23,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 )
 
@@ -682,7 +683,7 @@ func readAppInfoLocalizationPatchFromFile(path string) (appInfoLocalPatch, error
 	}
 
 	if len(setFields) == 0 && len(clearFields) == 0 {
-		return appInfoLocalPatch{}, fmt.Errorf("at least one app-info field is required")
+		return appInfoLocalPatch{}, fmt.Errorf("at least one app-info field is %w", inputerror.ErrRequired)
 	}
 
 	return appInfoLocalPatch{
@@ -749,7 +750,7 @@ func readVersionLocalizationPatchFromFile(path string) (versionLocalPatch, error
 	}
 
 	if len(setFields) == 0 && len(clearFields) == 0 {
-		return versionLocalPatch{}, fmt.Errorf("at least one version metadata field is required")
+		return versionLocalPatch{}, fmt.Errorf("at least one version metadata field is %w", inputerror.ErrRequired)
 	}
 
 	normalized := NormalizeVersionLocalization(loc)

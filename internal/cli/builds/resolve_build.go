@@ -11,6 +11,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // ResolveBuildOptions configures how a build is resolved.
@@ -56,7 +57,7 @@ func ResolveBuild(ctx context.Context, d *shared.Deps, client *asc.Client, opts 
 		return nil, err
 	}
 	if client == nil {
-		return nil, fmt.Errorf("build client is required")
+		return nil, fmt.Errorf("build client is %w", inputerror.ErrRequired)
 	}
 
 	buildNumber := strings.TrimSpace(opts.BuildNumber)
@@ -183,7 +184,7 @@ func resolveBuildByNumberSelection(
 	allowEmpty bool,
 ) (*asc.BuildResponse, error) {
 	if client == nil {
-		return nil, fmt.Errorf("build client is required")
+		return nil, fmt.Errorf("build client is %w", inputerror.ErrRequired)
 	}
 
 	appID := d.ResolveAppID(strings.TrimSpace(opts.AppID))

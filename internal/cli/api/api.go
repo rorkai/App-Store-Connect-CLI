@@ -103,7 +103,7 @@ Examples:
 				}
 				if value, ok := includeFlagValue(args); ok && err.Error() == "flag provided but not defined: --include" {
 					return shared.WithJSONRecoveryHint(
-						d.UsageErrorf("api: --include is not an `asc api` flag; pass it as a query parameter: --query include=%s", value),
+						d.InvalidUsageErrorf("api: --include is not an `asc api` flag; pass it as a query parameter: --query include=%s", value),
 						"Pass related resources with --query include=RELATIONSHIP.",
 					)
 				}
@@ -270,7 +270,7 @@ func parseRequest(ctx context.Context, d *shared.Deps, positional []string, quer
 			return rawRequest{}, d.InvalidUsageErrorf("api: --query must be key=value, got %q", pair)
 		}
 		if pairs := joinedQueryPairs(pair); len(pairs) > 1 {
-			return rawRequest{}, d.UsageErrorf("api: --query takes one key=value pair, got %q; pass each pair as its own --query: --query %s", pair, strings.Join(pairs, " --query "))
+			return rawRequest{}, d.InvalidUsageErrorf("api: --query takes one key=value pair, got %q; pass each pair as its own --query: --query %s", pair, strings.Join(pairs, " --query "))
 		}
 		values.Add(key, value)
 	}
@@ -284,7 +284,7 @@ func parseRequest(ctx context.Context, d *shared.Deps, positional []string, quer
 		// No API version indexes the operation. Answer as for the /v1 path, but
 		// name the path as given; --allow-unknown-path cannot pick a version.
 		if allowUnknownPath {
-			return rawRequest{}, d.UsageErrorf("api: PATH must start with /v1/, /v2/, or /v3/, got %q", positional[1])
+			return rawRequest{}, d.InvalidUsageErrorf("api: PATH must start with /v1/, /v2/, or /v3/, got %q", positional[1])
 		}
 		shown, _, _ := strings.Cut(strings.TrimSpace(positional[1]), "?")
 		return rawRequest{}, unknownOperationError(d, method, path, shown, true)
@@ -404,7 +404,7 @@ func validateQuery(d *shared.Deps, endpoint schema.Endpoint, values url.Values) 
 			for item := range strings.SplitSeq(value, ",") {
 				item = strings.TrimSpace(item)
 				if item != "" && !slices.Contains(param.Enum, item) {
-					return d.UsageErrorf("api: %s value %q is not documented for %s (documented: %s)"+schemaLagHint, key, item, operation, strings.Join(param.Enum, ", "))
+					return d.InvalidUsageErrorf("api: %s value %q is not documented for %s (documented: %s)"+schemaLagHint, key, item, operation, strings.Join(param.Enum, ", "))
 				}
 			}
 		}
@@ -418,16 +418,16 @@ func undocumentedQueryNameError(d *shared.Deps, operation, key string, names []s
 	if strings.Contains(key, `\`) {
 		unescaped := strings.ReplaceAll(key, `\`, "")
 		if _, ok := documented[unescaped]; ok {
-			return d.UsageErrorf("api: query parameter %q contains a backslash, which Apple receives literally; pass %s", key, unescaped)
+			return d.InvalidUsageErrorf("api: query parameter %q contains a backslash, which Apple receives literally; pass %s", key, unescaped)
 		}
 	}
 	if decoded, err := url.QueryUnescape(key); err == nil && decoded != key {
 		if _, ok := documented[decoded]; ok {
-			return d.UsageErrorf("api: query parameter %q is percent-encoded, which --query sends literally; pass %s", key, decoded)
+			return d.InvalidUsageErrorf("api: query parameter %q is percent-encoded, which --query sends literally; pass %s", key, decoded)
 		}
 	}
 	if len(names) == 0 {
-		return d.UsageErrorf("api: query parameter %q is not documented for %s; it documents no query parameters"+schemaLagHint, key, operation)
+		return d.InvalidUsageErrorf("api: query parameter %q is not documented for %s; it documents no query parameters"+schemaLagHint, key, operation)
 	}
 	closest, distance := "", 3
 	for _, name := range names {
@@ -436,9 +436,9 @@ func undocumentedQueryNameError(d *shared.Deps, operation, key string, names []s
 		}
 	}
 	if closest != "" {
-		return d.UsageErrorf("api: query parameter %q is not documented for %s; did you mean %s? (documented: %s)"+schemaLagHint, key, operation, closest, strings.Join(names, ", "))
+		return d.InvalidUsageErrorf("api: query parameter %q is not documented for %s; did you mean %s? (documented: %s)"+schemaLagHint, key, operation, closest, strings.Join(names, ", "))
 	}
-	return d.UsageErrorf("api: query parameter %q is not documented for %s (documented: %s)"+schemaLagHint, key, operation, strings.Join(names, ", "))
+	return d.InvalidUsageErrorf("api: query parameter %q is not documented for %s (documented: %s)"+schemaLagHint, key, operation, strings.Join(names, ", "))
 }
 
 // isMethodName reports whether raw names a method, supported or not, so a
@@ -501,7 +501,7 @@ func normalizePath(d *shared.Deps, method, raw string) (path string, values url.
 	path, rawQuery, _ := strings.Cut(pathPart, "?")
 	values = url.Values{}
 	if part, corrected, ok := paddedQueryPart(rawQuery); ok {
-		return "", nil, false, d.UsageErrorf("api: PATH query part %q has whitespace around its name or value, which Apple receives as part of it; pass ?%s", part, corrected)
+		return "", nil, false, d.InvalidUsageErrorf("api: PATH query part %q has whitespace around its name or value, which Apple receives as part of it; pass ?%s", part, corrected)
 	}
 	if rawQuery != "" {
 		parsedValues, err := url.ParseQuery(rawQuery)
@@ -523,7 +523,7 @@ func normalizePath(d *shared.Deps, method, raw string) (path string, values url.
 		case versioned != "":
 			path = versioned
 		case ambiguous || strings.Trim(path, "/") == "":
-			return "", nil, false, d.UsageErrorf("api: PATH must start with /v1/, /v2/, or /v3/, got %q", raw)
+			return "", nil, false, d.InvalidUsageErrorf("api: PATH must start with /v1/, /v2/, or /v3/, got %q", raw)
 		default:
 			path = "/v1/" + strings.TrimPrefix(path, "/")
 			unversioned = true
@@ -537,7 +537,7 @@ func normalizePath(d *shared.Deps, method, raw string) (path string, values url.
 	// that runs before any credential or network access.
 	for _, r := range path {
 		if r < 0x20 || r == 0x7f {
-			return "", nil, false, d.UsageErrorf("api: PATH contains a control character: %q", raw)
+			return "", nil, false, d.InvalidUsageErrorf("api: PATH contains a control character: %q", raw)
 		}
 	}
 	for _, segment := range strings.Split(path, "/") {
@@ -882,7 +882,7 @@ func matchCommand(commands map[string]string, method, path string) (string, bool
 func unknownOperationError(d *shared.Deps, method, path, shown string, unversioned bool) error {
 	if method == http.MethodGet && path == "/v1/ciBuildRuns" {
 		const hint = "To list build runs, use `asc api GET /v1/ciProducts/PRODUCT_ID/buildRuns` or `asc api GET /v1/ciWorkflows/WORKFLOW_ID/buildRuns`."
-		err := d.UsageErrorf("api: GET %s is not in the embedded schema index. %s", shown, hint)
+		err := d.InvalidUsageErrorf("api: GET %s is not in the embedded schema index. %s", shown, hint)
 		return shared.WithJSONRecoveryHint(shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, ""), hint)
 	}
 
@@ -943,7 +943,7 @@ func unknownOperationError(d *shared.Deps, method, path, shown string, unversion
 	}
 	// The diagnostic keeps telemetry's failure parameter empty: the hint
 	// mentions --allow-unknown-path, but that flag did not cause the failure.
-	return shared.WithJSONRecoveryHint(shared.WithDiagnostic(d.UsageError(message.String()), shared.DiagnosticInvalidInput, ""), unknownOperationJSONHint)
+	return shared.WithJSONRecoveryHint(shared.WithDiagnostic(d.InvalidUsageError(message.String()), shared.DiagnosticInvalidInput, ""), unknownOperationJSONHint)
 }
 
 // itemUnderParentPath answers a request for a child under its parent's path,
@@ -1137,7 +1137,7 @@ func checkMemberNames(d *shared.Deps, kind string, members map[string]json.RawMe
 			continue
 		}
 		if len(documented) == 0 {
-			return d.UsageErrorf("api: %s %q is not in %s for %s, which takes no %ss"+schemaLagHint, kind, name, requestSchema, operation, kind)
+			return d.InvalidUsageErrorf("api: %s %q is not in %s for %s, which takes no %ss"+schemaLagHint, kind, name, requestSchema, operation, kind)
 		}
 		closest, distance := "", 3
 		for _, candidate := range documented {
@@ -1146,9 +1146,9 @@ func checkMemberNames(d *shared.Deps, kind string, members map[string]json.RawMe
 			}
 		}
 		if closest != "" {
-			return d.UsageErrorf("api: %s %q is not in %s for %s; did you mean %s? (%ss: %s)"+schemaLagHint, kind, name, requestSchema, operation, closest, kind, strings.Join(documented, ", "))
+			return d.InvalidUsageErrorf("api: %s %q is not in %s for %s; did you mean %s? (%ss: %s)"+schemaLagHint, kind, name, requestSchema, operation, closest, kind, strings.Join(documented, ", "))
 		}
-		return d.UsageErrorf("api: %s %q is not in %s for %s (%ss: %s)"+schemaLagHint, kind, name, requestSchema, operation, kind, strings.Join(documented, ", "))
+		return d.InvalidUsageErrorf("api: %s %q is not in %s for %s (%ss: %s)"+schemaLagHint, kind, name, requestSchema, operation, kind, strings.Join(documented, ", "))
 	}
 	return nil
 }

@@ -455,16 +455,16 @@ Examples:
 				return d.InvalidUsageError(command + ": --include cannot be empty")
 			}
 			if (len(appFieldsValue) > 0 || appFieldsSet) && !slices.Contains(includeValue, "app") {
-				return d.UsageError(command + ": --app-fields requires --include app")
+				return d.MissingUsageError(command + ": --app-fields requires --include app")
 			}
 			if (len(buildFieldsValue) > 0 || buildFieldsSet) && !slices.Contains(includeValue, "builds") {
-				return d.UsageError(command + ": --build-fields requires --include builds")
+				return d.MissingUsageError(command + ": --build-fields requires --include builds")
 			}
 			if (len(testerFieldsValue) > 0 || testerFieldsSet) && !slices.Contains(includeValue, "betaTesters") {
-				return d.UsageError(command + ": --tester-fields requires --include betaTesters")
+				return d.MissingUsageError(command + ": --tester-fields requires --include betaTesters")
 			}
 			if (len(recruitmentCriteriaFieldsValue) > 0 || recruitmentCriteriaFieldsSet) && !slices.Contains(includeValue, "betaRecruitmentCriteria") {
-				return d.UsageError(command + ": --recruitment-criteria-fields requires --include betaRecruitmentCriteria")
+				return d.MissingUsageError(command + ": --recruitment-criteria-fields requires --include betaRecruitmentCriteria")
 			}
 			if testersLimitSet && (*testersLimit < 1 || *testersLimit > 50) {
 				return d.InvalidUsageError(command + ": --testers-limit must be between 1 and 50")
@@ -473,10 +473,10 @@ Examples:
 				return d.InvalidUsageError(command + ": --builds-limit must be between 1 and 1000")
 			}
 			if testersLimitSet && !slices.Contains(includeValue, "betaTesters") {
-				return d.UsageError(command + ": --testers-limit requires --include betaTesters")
+				return d.MissingUsageError(command + ": --testers-limit requires --include betaTesters")
 			}
 			if buildsLimitSet && !slices.Contains(includeValue, "builds") {
-				return d.UsageError(command + ": --builds-limit requires --include builds")
+				return d.MissingUsageError(command + ": --builds-limit requires --include builds")
 			}
 
 			resolvedBuildID := strings.TrimSpace(*buildID)
@@ -707,7 +707,7 @@ func appleBetaGroupNameSpelling(ctx context.Context, d *shared.Deps, client *asc
 		}
 	}
 	if slices.ContainsFunc(matches, func(match string) bool { return strings.Contains(match, ",") }) {
-		return "", d.UsageErrorf("%s: --name %q matches %q, and filter[name] reads a comma as OR; use --id", shared.RewriteUsageMessage(ctx, "beta-groups list"), name, matches)
+		return "", d.InvalidUsageErrorf("%s: --name %q matches %q, and filter[name] reads a comma as OR; use --id", shared.RewriteUsageMessage(ctx, "beta-groups list"), name, matches)
 	}
 	return strings.Join(matches, ","), nil
 }

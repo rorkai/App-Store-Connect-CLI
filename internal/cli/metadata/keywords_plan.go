@@ -291,7 +291,7 @@ func loadMetadataKeywordLocalState(d *shared.Deps, dir, version string) (map[str
 	entries, err := os.ReadDir(versionPath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, d.UsageErrorf("no version localization files found in %s", versionPath)
+			return nil, d.MissingUsageErrorf("no version localization files found in %s", versionPath)
 		}
 		return nil, fmt.Errorf("failed to read %s: %w", versionPath, err)
 	}
@@ -325,7 +325,7 @@ func loadMetadataKeywordLocalState(d *shared.Deps, dir, version string) (map[str
 		states[locale] = buildMetadataKeywordLocalState(locale, path, localization)
 	}
 	if len(states) == 0 {
-		return nil, d.UsageErrorf("no keyword metadata files with a non-empty keywords field were found in %s", versionPath)
+		return nil, d.MissingUsageErrorf("no keyword metadata files with a non-empty keywords field were found in %s", versionPath)
 	}
 	return states, nil
 }

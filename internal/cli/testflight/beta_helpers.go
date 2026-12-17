@@ -10,6 +10,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 var errBetaTesterNotFound = errors.New("beta tester not found")
@@ -42,7 +43,7 @@ func resolveBetaGroupID(ctx context.Context, client *asc.Client, appID, group st
 // list of group names or IDs.
 func resolveBetaGroupIDs(ctx context.Context, client *asc.Client, appID, rawGroups string) ([]string, error) {
 	if strings.TrimSpace(rawGroups) == "" {
-		return nil, fmt.Errorf("beta group name is required")
+		return nil, fmt.Errorf("beta group name is %w", inputerror.ErrRequired)
 	}
 
 	groups, err := client.GetBetaGroups(ctx, appID, asc.Limit[asc.BetaGroupsOption](200))

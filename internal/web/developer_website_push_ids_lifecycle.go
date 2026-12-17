@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
@@ -101,10 +102,6 @@ func (e *DeveloperWebsitePushIDUnverifiedError) Unwrap() error {
 }
 
 // Validate checks the source-backed Website Push ID input constraints.
-// ErrWebsitePushIDFieldRequired marks a Website Push ID create request that is
-// missing its name or identifier.
-var ErrWebsitePushIDFieldRequired = errors.New("required")
-
 func (r DeveloperWebsitePushIDCreateRequest) Validate() error {
 	_, err := r.validate()
 	return err
@@ -115,13 +112,13 @@ func (r DeveloperWebsitePushIDCreateRequest) validate() (DeveloperWebsitePushIDC
 	r.Identifier = strings.TrimSpace(r.Identifier)
 	switch {
 	case r.Name == "":
-		return r, fmt.Errorf("name is %w", ErrWebsitePushIDFieldRequired)
+		return r, fmt.Errorf("name is %w", inputerror.ErrRequired)
 	case len(r.Name) > 50:
 		return r, fmt.Errorf("name must be at most 50 characters")
 	case !websitePushIDNamePattern.MatchString(r.Name):
 		return r, fmt.Errorf("name may contain only letters, numbers, and spaces")
 	case r.Identifier == "":
-		return r, fmt.Errorf("identifier is %w", ErrWebsitePushIDFieldRequired)
+		return r, fmt.Errorf("identifier is %w", inputerror.ErrRequired)
 	case len(r.Identifier) > 155:
 		return r, fmt.Errorf("identifier must be at most 155 characters")
 	case !websitePushIDIdentifierPattern.MatchString(r.Identifier):
@@ -140,7 +137,7 @@ func (r DeveloperWebsitePushIDDeleteRequest) Validate() error {
 func (r DeveloperWebsitePushIDDeleteRequest) validate() (DeveloperWebsitePushIDDeleteRequest, error) {
 	r.WebsitePushID = strings.TrimSpace(r.WebsitePushID)
 	if r.WebsitePushID == "" {
-		return r, fmt.Errorf("website push id is required")
+		return r, fmt.Errorf("website push id is %w", inputerror.ErrRequired)
 	}
 	return r, nil
 }
@@ -150,7 +147,7 @@ func (r DeveloperWebsitePushIDDeleteRequest) validate() (DeveloperWebsitePushIDD
 func (c *Client) GetDeveloperWebsitePushID(ctx context.Context, websitePushID string) (*DeveloperWebsitePushIDGetResult, error) {
 	websitePushID = strings.TrimSpace(websitePushID)
 	if websitePushID == "" {
-		return nil, fmt.Errorf("website push id is required")
+		return nil, fmt.Errorf("website push id is %w", inputerror.ErrRequired)
 	}
 	if err := c.ensureDeveloperPortalSession(ctx); err != nil {
 		return nil, err

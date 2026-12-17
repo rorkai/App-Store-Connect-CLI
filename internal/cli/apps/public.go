@@ -11,6 +11,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/itunes"
 )
 
@@ -387,7 +388,7 @@ func resolvePublicAppID(appID string) (string, error) {
 func validatePublicAppID(value string) error {
 	value = strings.TrimSpace(value)
 	if value == "" {
-		return fmt.Errorf("app ID is required")
+		return fmt.Errorf("app ID is %w", inputerror.ErrRequired)
 	}
 	for _, r := range value {
 		if r < '0' || r > '9' {

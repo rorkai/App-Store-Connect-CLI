@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // LatestBuildSelectionOptions controls how latest/next build helpers select
@@ -225,7 +226,7 @@ func ApplyBuildNumberFloor(next, local string) (string, error) {
 
 func resolveBuildSelectionScope(ctx context.Context, stderr io.Writer, resolveApp func(string) string, client *asc.Client, opts LatestBuildSelectionOptions, allowEmpty bool) (*latestBuildSelectionResult, error) {
 	if client == nil {
-		return nil, fmt.Errorf("build client is required")
+		return nil, fmt.Errorf("build client is %w", inputerror.ErrRequired)
 	}
 
 	resolvedAppID := resolveApp(opts.AppID)

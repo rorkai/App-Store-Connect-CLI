@@ -21,6 +21,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // newAppsInfoCommand returns the apps info command with subcommands.
@@ -231,7 +232,7 @@ Examples:
 					return fmt.Errorf("apps info view: %w", err)
 				}
 				if len(platforms) > 0 && !slices.Contains(platforms, string(versionResource.Attributes.Platform)) {
-					return d.UsageErrorf("apps info view: cursor version platform %q does not match --platform", versionResource.Attributes.Platform)
+					return d.InvalidUsageErrorf("apps info view: cursor version platform %q does not match --platform", versionResource.Attributes.Platform)
 				}
 				if !asc.AppStoreVersionMatchesStateFilter(versionResource.Attributes, states) {
 					return d.UsageError("apps info view: cursor version does not match --state")
@@ -1175,12 +1176,12 @@ func resolveAppStoreVersionForAppInfo(
 	}
 
 	if strings.TrimSpace(appID) == "" {
-		return asc.Resource[asc.AppStoreVersionAttributes]{}, fmt.Errorf("app id is required")
+		return asc.Resource[asc.AppStoreVersionAttributes]{}, fmt.Errorf("app id is %w", inputerror.ErrRequired)
 	}
 
 	if strings.TrimSpace(version) != "" {
 		if len(platforms) != 1 {
-			return asc.Resource[asc.AppStoreVersionAttributes]{}, fmt.Errorf("--platform is required with --version")
+			return asc.Resource[asc.AppStoreVersionAttributes]{}, fmt.Errorf("--platform is %w with --version", inputerror.ErrRequired)
 		}
 		resolvedVersionID, _, err := shared.ResolveAppStoreVersionIDAndStateForReadWithFlag(readCtx, client, appID, strings.TrimSpace(version), platforms[0], "--version-id", readRetryCommand)
 		if err != nil {

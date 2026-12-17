@@ -268,7 +268,7 @@ Examples:
 						return d.UsageErr(fmt.Errorf("localizations list: %w", nextErr))
 					}
 					if !versionIsString && resolvedVersionID != "" && resolvedVersionID != cursorVersionID {
-						return d.UsageErrorf("localizations list: --version %q does not match the --next target %q", resolvedVersionID, cursorVersionID)
+						return d.InvalidUsageErrorf("localizations list: --version %q does not match the --next target %q", resolvedVersionID, cursorVersionID)
 					}
 					nextValue, err = client.ValidateNoRedirectReadContinuation(requestCtx, scopedNextURL, fmt.Sprintf("/v1/appStoreVersions/%s/appStoreVersionLocalizations", url.PathEscape(cursorVersionID)))
 					if err != nil {
@@ -281,7 +281,7 @@ Examples:
 					if versionIsString {
 						returnedVersion := strings.TrimSpace(ownedVersion.Attributes.VersionString)
 						if returnedVersion != versionValue {
-							return d.UsageErrorf("localizations list: --version %q does not match the cursor version %q", versionValue, returnedVersion)
+							return d.InvalidUsageErrorf("localizations list: --version %q does not match the cursor version %q", versionValue, returnedVersion)
 						}
 					}
 					resolvedVersionID = ownedVersion.ID
@@ -399,7 +399,7 @@ Examples:
 					}
 					nextURLValue = scopedNextURL
 					if appInfo != "" && appInfo != nextInfoID {
-						return d.UsageErrorf("localizations list: --app-info %q does not match the --next target %q", appInfo, nextInfoID)
+						return d.InvalidUsageErrorf("localizations list: --app-info %q does not match the --next target %q", appInfo, nextInfoID)
 					}
 					appInfo, err = d.ResolveAppInfoIDWithFlag(requestCtx, client, resolvedAppID, nextInfoID, "--app-info")
 					if err != nil {
@@ -854,7 +854,7 @@ Examples:
 					}
 					nextURLValue = scopedNextURL
 					if appInfo != "" && appInfo != nextInfoID {
-						return d.UsageErrorf("localizations download: --app-info %q does not match the --next target %q", appInfo, nextInfoID)
+						return d.InvalidUsageErrorf("localizations download: --app-info %q does not match the --next target %q", appInfo, nextInfoID)
 					}
 					appInfo, err = d.ResolveAppInfoIDWithFlag(requestCtx, client, resolvedAppID, nextInfoID, "--app-info")
 					if err != nil {

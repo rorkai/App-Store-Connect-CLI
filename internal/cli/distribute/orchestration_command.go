@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -238,7 +239,7 @@ func printDistributionValue(d *shared.Deps, value any, format string, pretty boo
 
 func printDistributionPlan(d *shared.Deps, plan *distributionPlan, format string, pretty bool) error {
 	if plan == nil {
-		return fmt.Errorf("distribution plan output is required")
+		return fmt.Errorf("distribution plan output is %w", inputerror.ErrRequired)
 	}
 	return printDistributionRows(d, plan, format, pretty, distributionPlanRows(plan))
 }
@@ -309,7 +310,7 @@ func distributionPlanRows(plan *distributionPlan) [][]string {
 
 func printDistributionRunState(d *shared.Deps, state *distributionRunState, format string, pretty bool) error {
 	if state == nil {
-		return fmt.Errorf("distribution run output is required")
+		return fmt.Errorf("distribution run output is %w", inputerror.ErrRequired)
 	}
 	return printDistributionRows(d, state, format, pretty, distributionRunRows(state))
 }
@@ -355,7 +356,7 @@ func distributionRunRows(state *distributionRunState) [][]string {
 
 func printDistributionVerification(d *shared.Deps, result *distributionVerificationResult, format string, pretty bool) error {
 	if result == nil {
-		return fmt.Errorf("distribution verification output is required")
+		return fmt.Errorf("distribution verification output is %w", inputerror.ErrRequired)
 	}
 	return printDistributionRows(d, result, format, pretty, distributionVerificationRows(result))
 }

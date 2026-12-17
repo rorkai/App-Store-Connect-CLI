@@ -137,7 +137,7 @@ Examples:
 					{"--skip-target", strings.Join(skipTargets, ",")},
 				} {
 					if strings.TrimSpace(item.value) != "" {
-						return d.UsageErrorf("%s requires --profile", item.name)
+						return d.MissingUsageErrorf("%s requires --profile", item.name)
 					}
 				}
 			}

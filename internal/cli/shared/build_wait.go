@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
 )
@@ -47,7 +48,7 @@ func waitForBuildByNumberOrUploadFailureTo(ctx context.Context, stderr io.Writer
 	}
 	buildNumber = strings.TrimSpace(buildNumber)
 	if buildNumber == "" {
-		return nil, fmt.Errorf("build number is required to resolve build")
+		return nil, fmt.Errorf("build number is %w to resolve build", inputerror.ErrRequired)
 	}
 	uploadID = strings.TrimSpace(uploadID)
 

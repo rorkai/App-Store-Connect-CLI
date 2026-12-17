@@ -14,6 +14,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/itunes"
 )
 
@@ -117,7 +118,7 @@ func executeRatingsWithClient(ctx context.Context, d *shared.Deps, client *itune
 func resolveRatingsAppID(ctx context.Context, client *itunes.Client, app string, country string) (string, error) {
 	app = strings.TrimSpace(app)
 	if app == "" {
-		return "", fmt.Errorf("app ID is required")
+		return "", fmt.Errorf("app ID is %w", inputerror.ErrRequired)
 	}
 	if parsed, err := strconv.ParseInt(app, 10, 64); err == nil {
 		return strconv.FormatInt(parsed, 10), nil

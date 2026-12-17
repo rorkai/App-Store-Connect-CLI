@@ -95,7 +95,7 @@ Examples:
 				return d.UsageErr(err)
 			}
 			if trimmedMethod != "app-store-connect" && trimmedDestination != "export" {
-				return d.UsageErrorf("%s requires destination=export", trimmedMethod)
+				return d.MissingUsageErrorf("%s requires destination=export", trimmedMethod)
 			}
 			if err := localxcode.ValidateExportOptionsMethodSigningStyle(trimmedMethod, trimmedSigningStyle); err != nil {
 				return d.UsageErr(err)

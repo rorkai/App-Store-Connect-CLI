@@ -21,6 +21,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
@@ -183,7 +184,7 @@ Examples:
 			}
 
 			if token == "" {
-				return fmt.Errorf("snitch: GITHUB_TOKEN or GH_TOKEN is required to create issues")
+				return fmt.Errorf("snitch: GITHUB_TOKEN or GH_TOKEN is %w to create issues", inputerror.ErrRequired)
 			}
 
 			issue, err := createIssue(requestCtx, d, token, entry)
@@ -576,7 +577,7 @@ func validateRequestedLabels(ctx context.Context, d *shared.Deps, token string, 
 
 	if len(unknown) > 0 {
 		sort.Strings(unknown)
-		return nil, d.UsageErrorf("--label must reference existing repo labels; unknown label(s): %s", strings.Join(unknown, ", "))
+		return nil, d.InvalidUsageErrorf("--label must reference existing repo labels; unknown label(s): %s", strings.Join(unknown, ", "))
 	}
 
 	return validated, nil

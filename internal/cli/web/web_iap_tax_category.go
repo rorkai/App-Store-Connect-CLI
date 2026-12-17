@@ -236,7 +236,7 @@ reported without an automatic retry.
 
 			selectedCategory := findIAPTaxCategory(catalog.Categories, resolvedCategoryID)
 			if selectedCategory == nil {
-				return d.UsageErrorf("category %q was not returned by the ADDON tax catalog", resolvedCategoryID)
+				return d.InvalidUsageErrorf("category %q was not returned by the ADDON tax catalog", resolvedCategoryID)
 			}
 			if err := validateIAPTaxCategorySelection(catalog.Categories, selectedCategory); err != nil {
 				return d.UsageErr(err)

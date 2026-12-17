@@ -243,7 +243,7 @@ Examples:
 					}
 				})
 				if unused != "" {
-					return d.UsageErrorf("--%s requires --via-url", unused)
+					return d.MissingUsageErrorf("--%s requires --via-url", unused)
 				}
 			}
 			if *viaURL {

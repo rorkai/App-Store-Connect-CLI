@@ -16,6 +16,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // NewEncryptionCommand returns the encryption command group, built on d.
@@ -340,7 +341,7 @@ For details, see:
 func updatePlistExemption(stderr io.Writer, abs func(string) (string, error), plistPath string) error {
 	displayPath := strings.TrimSpace(plistPath)
 	if displayPath == "" {
-		return fmt.Errorf("encryption declarations exempt-declare: plist path is required")
+		return fmt.Errorf("encryption declarations exempt-declare: plist path is %w", inputerror.ErrRequired)
 	}
 
 	safePath, err := validatePlistPathNoSymlinkComponents(abs, displayPath)

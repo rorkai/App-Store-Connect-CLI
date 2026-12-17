@@ -277,7 +277,7 @@ Examples:
 				return d.UsageErr(err)
 			}
 			if db := strings.TrimSpace(*flags.scope.database); db == cloudkitcore.DatabasePrivate || db == cloudkitcore.DatabaseShared {
-				return d.UsageErrorf("--database %s: asc's supported credentials can't create subscriptions in the private or shared database; an app on a device signed in to the Apple Account creates them", db)
+				return d.InvalidUsageErrorf("--database %s: asc's supported credentials can't create subscriptions in the private or shared database; an app on a device signed in to the Apple Account creates them", db)
 			}
 			if strings.EqualFold(strings.TrimSpace(*flags.serverKey.auth), "user") {
 				return d.UsageError("--auth user: the CloudKit user token cannot create subscriptions; use a server-to-server key")
@@ -327,7 +327,7 @@ Examples:
 			}
 			web, ok := backend.(*cloudkitcore.WebServicesClient)
 			if !ok {
-				return d.UsageErrorf("creating a subscription needs a server-to-server key, which the CloudKit user token cannot replace: pass --key-id and --private-key, or set %s and %s, with a key from CloudKit Console > Settings > Tokens & Keys", keyIDEnvVar, privateKeyPathEnvVar)
+				return d.MissingUsageErrorf("creating a subscription needs a server-to-server key, which the CloudKit user token cannot replace: pass --key-id and --private-key, or set %s and %s, with a key from CloudKit Console > Settings > Tokens & Keys", keyIDEnvVar, privateKeyPathEnvVar)
 			}
 			noteBackend(d, web)
 			if idSet {

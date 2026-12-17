@@ -17,6 +17,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 const (
@@ -490,7 +491,7 @@ func (s *reviewBatchTokenStream) parseReply(replyIndex int) error {
 				trimmed := strings.TrimSpace(raw)
 				reviewID := cloneTrimmedReviewBatchString(raw, trimmed)
 				if reviewID == "" {
-					return fmt.Errorf("replies[%d].reviewIds[%d] is required", replyIndex, len(reviewIDs))
+					return fmt.Errorf("replies[%d].reviewIds[%d] is %w", replyIndex, len(reviewIDs), inputerror.ErrRequired)
 				}
 				if _, exists := s.seenIDs[reviewID]; exists {
 					return fmt.Errorf("duplicate review id %q", reviewID)
@@ -507,7 +508,7 @@ func (s *reviewBatchTokenStream) parseReply(replyIndex int) error {
 	}
 
 	if !hasResponse || response == "" {
-		return fmt.Errorf("replies[%d].response is required", replyIndex)
+		return fmt.Errorf("replies[%d].response is %w", replyIndex, inputerror.ErrRequired)
 	}
 	if len(reviewIDs) == 0 {
 		return fmt.Errorf("replies[%d].reviewIds must contain at least one review id", replyIndex)

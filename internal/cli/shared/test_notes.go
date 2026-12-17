@@ -14,6 +14,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // UpsertBetaBuildLocalizationOptions carries caller context for a What to Test
@@ -212,7 +213,7 @@ func UpsertBetaBuildLocalization(ctx context.Context, client *asc.Client, buildI
 	localeValue := strings.TrimSpace(locale)
 	notesValue := strings.TrimSpace(notes)
 	if localeValue == "" || notesValue == "" {
-		return nil, fmt.Errorf("locale and notes are required")
+		return nil, fmt.Errorf("locale and notes are %w", inputerror.ErrRequired)
 	}
 
 	normalization, err := NormalizeTestNotes(notesValue)

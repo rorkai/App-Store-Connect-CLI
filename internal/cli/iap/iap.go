@@ -153,7 +153,7 @@ Examples:
 			}
 			for _, name := range []string{"product-id", "name", "state", "type", "sort"} {
 				if *legacy && shared.FlagProvided(fs, name) {
-					return d.UsageErrorf("iap list: --%s requires the v2 endpoint", name)
+					return d.MissingUsageErrorf("iap list: --%s requires the v2 endpoint", name)
 				}
 			}
 			for _, selector := range []struct {

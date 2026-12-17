@@ -279,10 +279,10 @@ func validateVersionBelongsToApp(ctx context.Context, d *shared.Deps, client *as
 		return fmt.Errorf("diff localizations: failed to resolve app for version %q: %w", resolvedVersionID, err)
 	}
 	if actualAppID == "" {
-		return d.UsageErrorf("could not determine owning app for version %q", resolvedVersionID)
+		return d.InvalidUsageErrorf("could not determine owning app for version %q", resolvedVersionID)
 	}
 	if actualAppID != expectedAppID {
-		return d.UsageErrorf("version %q belongs to app %q, expected --app %q", resolvedVersionID, actualAppID, expectedAppID)
+		return d.InvalidUsageErrorf("version %q belongs to app %q, expected --app %q", resolvedVersionID, actualAppID, expectedAppID)
 	}
 
 	return nil

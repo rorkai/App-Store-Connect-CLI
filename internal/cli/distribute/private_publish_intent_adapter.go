@@ -15,6 +15,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	core "github.com/rudrankriyam/App-Store-Connect-CLI/internal/distribution"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
@@ -371,7 +372,7 @@ func validatePrivatePublishBundleAuthorization(expected privatePublishBundleAuth
 	}
 	if expected.DescriptorSize <= 0 || expected.IPASize <= 0 || expected.DeviceCount <= 0 ||
 		strings.TrimSpace(expected.ProfileUUID) == "" || strings.TrimSpace(expected.TeamID) == "" {
-		return fmt.Errorf("descriptor size, IPA size, profile UUID, team ID, and device count are required")
+		return fmt.Errorf("descriptor size, IPA size, profile UUID, team ID, and device count are %w", inputerror.ErrRequired)
 	}
 	return nil
 }

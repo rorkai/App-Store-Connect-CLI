@@ -309,7 +309,7 @@ func readWebReviewDraftBody(d *shared.Deps, fs *flag.FlagSet, message, bodyFile 
 		return "", fmt.Errorf("read --body-file: %w", err)
 	}
 	if int64(len(body)) > webReviewDraftBodyMaxBytes {
-		return "", d.UsageError(fmt.Sprintf("--body-file exceeds the %d-byte size limit", webReviewDraftBodyMaxBytes))
+		return "", d.InvalidUsageError(fmt.Sprintf("--body-file exceeds the %d-byte size limit", webReviewDraftBodyMaxBytes))
 	}
 	if !utf8.Valid(body) {
 		return "", d.UsageError("--body-file must contain valid UTF-8")

@@ -289,7 +289,7 @@ func selectDeveloperSystemStatus(d *shared.Deps, report *asc.DeveloperSystemStat
 			}
 		}
 		if !filterMatched {
-			return nil, d.UsageErrorf("no services matched --service %q", filter)
+			return nil, d.InvalidUsageErrorf("no services matched --service %q", filter)
 		}
 	}
 
@@ -300,7 +300,7 @@ func selectDeveloperSystemStatus(d *shared.Deps, report *asc.DeveloperSystemStat
 		}
 	}
 	if len(matched) == 0 && len(filters) > 0 {
-		return nil, d.UsageErrorf("no services matched --service %q", strings.Join(filters, ","))
+		return nil, d.InvalidUsageErrorf("no services matched --service %q", strings.Join(filters, ","))
 	}
 
 	selected := matched

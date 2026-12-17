@@ -471,7 +471,7 @@ func rejectAmbiguousTrailingConfirm(d *shared.Deps, args []string, lastBoolName 
 	if _, err := strconv.ParseBool(token); err != nil {
 		return nil
 	}
-	return d.UsageErrorf("--confirm %s is ambiguous after another boolean flag; use --confirm=%s", token, token)
+	return d.InvalidUsageErrorf("--confirm %s is ambiguous after another boolean flag; use --confirm=%s", token, token)
 }
 
 func warnTruncatedPlanAvailabilityTerritories(d *shared.Deps, resp *asc.SubscriptionPlanAvailabilitiesResponse) {

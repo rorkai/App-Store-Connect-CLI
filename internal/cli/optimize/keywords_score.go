@@ -14,6 +14,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/ads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/itunes"
 )
 
@@ -351,11 +352,7 @@ func hydrateCompetitorMetadata(
 	incompleteIDs := omittedIDs + incompleteMetadata
 	if incompleteIDs > 0 {
 		incompleteBatches++
-		incompleteErr := fmt.Errorf(
-			"lookup returned incomplete required release metadata (both releaseDate and currentVersionReleaseDate must be valid) for %d of %d requested app IDs",
-			incompleteIDs,
-			len(ids),
-		)
+		incompleteErr := fmt.Errorf("lookup returned incomplete %w release metadata (both releaseDate and currentVersionReleaseDate must be valid) for %d of %d requested app IDs", inputerror.ErrRequired, incompleteIDs, len(ids))
 		if coverageErr == nil {
 			coverageErr = incompleteErr
 		} else {

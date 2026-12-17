@@ -41,10 +41,10 @@ func resolveSessionFromEnv(ctx context.Context, d *shared.Deps, flags webSession
 	}
 	value := os.Getenv(webSessionBundleEnvName)
 	if strings.TrimSpace(value) == "" {
-		return nil, d.UsageError(webSessionBundleEnvName + " is unset or empty when --session-from-env is used")
+		return nil, d.InvalidUsageError(webSessionBundleEnvName + " is unset or empty when --session-from-env is used")
 	}
 	if len(value) > webcore.MaxSessionBundleSize {
-		return nil, d.UsageError(fmt.Sprintf("%s exceeds %d-byte limit", webSessionBundleEnvName, webcore.MaxSessionBundleSize))
+		return nil, d.InvalidUsageError(fmt.Sprintf("%s exceeds %d-byte limit", webSessionBundleEnvName, webcore.MaxSessionBundleSize))
 	}
 	bundle, err := webcore.DecodeSessionBundle([]byte(value))
 	if err != nil {

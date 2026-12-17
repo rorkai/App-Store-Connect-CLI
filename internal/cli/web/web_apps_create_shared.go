@@ -9,6 +9,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -111,7 +112,7 @@ func explainAppsCreateError(err error) error {
 
 func promptAppsCreateFields(d *shared.Deps, opts *AppsCreateRunOptions) error {
 	if opts == nil {
-		return fmt.Errorf("app create options are required")
+		return fmt.Errorf("app create options are %w", inputerror.ErrRequired)
 	}
 	fullWizard := strings.TrimSpace(opts.Name) == "" && strings.TrimSpace(opts.BundleID) == "" && strings.TrimSpace(opts.SKU) == ""
 
@@ -188,7 +189,7 @@ func promptAppsCreateFields(d *shared.Deps, opts *AppsCreateRunOptions) error {
 
 func promptAppsCreateAppleID(appleID *string) error {
 	if appleID == nil {
-		return fmt.Errorf("apple id target is required")
+		return fmt.Errorf("apple id target is %w", inputerror.ErrRequired)
 	}
 	value := strings.TrimSpace(*appleID)
 	if err := appCreateAskOneFn(&shared.PromptInput{
@@ -203,7 +204,7 @@ func promptAppsCreateAppleID(appleID *string) error {
 
 func promptAppsCreatePassword(password *string) error {
 	if password == nil {
-		return fmt.Errorf("password target is required")
+		return fmt.Errorf("password target is %w", inputerror.ErrRequired)
 	}
 	value := *password
 	if err := appCreateAskOneFn(&shared.PromptPassword{

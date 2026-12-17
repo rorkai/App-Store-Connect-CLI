@@ -179,7 +179,7 @@ func (f *IncludedFieldFlags) resolveTo(stderr io.Writer, command, next string, i
 		if !slices.ContainsFunc(field.includes, func(include string) bool { return HasInclude(includes, include) }) {
 			includeChoice := strings.Join(field.includes, " or ")
 			includeHint := JSONHint("Pass --include " + includeChoice + " with " + flagName + ", or omit " + flagName + ".")
-			return nil, WithDiagnostic(WithJSONRecoveryHint(usageErrorfTo(stderr, "%s: %s requires --include %s", command, flagName, includeChoice), includeHint), DiagnosticConflictingInput, flagName)
+			return nil, WithDiagnostic(WithJSONRecoveryHint(missingUsageErrorfTo(stderr, "%s: %s requires --include %s", command, flagName, includeChoice), includeHint), DiagnosticConflictingInput, flagName)
 		}
 		resolved[field.resourceType] = values
 	}

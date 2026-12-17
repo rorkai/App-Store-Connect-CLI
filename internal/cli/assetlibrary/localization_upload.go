@@ -463,12 +463,12 @@ func resolvePlacementGroup(d *shared.Deps, reference []byte, upload Localization
 	if upload.PlacementGroup != "" {
 		maxCount, ok := limits[upload.PlacementGroup]
 		if !ok {
-			return "", 0, d.UsageErrorf("placement group %q is not offered for %s on App Store versions; offered groups: %s", upload.PlacementGroup, upload.PlacementType, strings.Join(offered, ", "))
+			return "", 0, d.InvalidUsageErrorf("placement group %q is not offered for %s on App Store versions; offered groups: %s", upload.PlacementGroup, upload.PlacementType, strings.Join(offered, ", "))
 		}
 		return upload.PlacementGroup, maxCount, nil
 	}
 	if len(matches) != 1 {
-		return "", 0, d.UsageErrorf("%d placement groups match %s for %s; choose one with --placement-group from: %s", len(matches), upload.Slot, upload.PlacementType, strings.Join(offered, ", "))
+		return "", 0, d.InvalidUsageErrorf("%d placement groups match %s for %s; choose one with --placement-group from: %s", len(matches), upload.Slot, upload.PlacementType, strings.Join(offered, ", "))
 	}
 	return matches[0], limits[matches[0]], nil
 }

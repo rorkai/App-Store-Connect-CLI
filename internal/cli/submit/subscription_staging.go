@@ -9,6 +9,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 var (
@@ -277,7 +278,7 @@ func CollectReviewSubscriptionDraftItems(ctx context.Context, client *asc.Client
 func FindReviewSubscriptionRecord(subscriptions []ReviewSubscriptionRecord, selector string) (*ReviewSubscriptionRecord, error) {
 	selector = strings.TrimSpace(selector)
 	if selector == "" {
-		return nil, fmt.Errorf("subscription selector is required")
+		return nil, fmt.Errorf("subscription selector is %w", inputerror.ErrRequired)
 	}
 
 	var idMatches []ReviewSubscriptionRecord
@@ -352,7 +353,7 @@ func FindReviewSubscriptionRecordsByGroup(subscriptions []ReviewSubscriptionReco
 func FindReviewSubscriptionGroupRecord(subscriptions []ReviewSubscriptionRecord, selector string) (*ReviewSubscriptionRecord, error) {
 	selector = strings.TrimSpace(selector)
 	if selector == "" {
-		return nil, fmt.Errorf("subscription group selector is required")
+		return nil, fmt.Errorf("subscription group selector is %w", inputerror.ErrRequired)
 	}
 
 	groups := make([]ReviewSubscriptionRecord, 0)

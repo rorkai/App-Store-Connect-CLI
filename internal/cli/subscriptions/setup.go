@@ -18,6 +18,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	validatecmd "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/validate"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
@@ -1598,14 +1599,14 @@ func buildSubscriptionSetupPriceMatrix(basePricePointID, baseTerritory string, a
 	basePricePointID = strings.TrimSpace(basePricePointID)
 	baseTerritory = strings.ToUpper(strings.TrimSpace(baseTerritory))
 	if basePricePointID == "" || baseTerritory == "" {
-		return nil, fmt.Errorf("base price point and territory are required")
+		return nil, fmt.Errorf("base price point and territory are %w", inputerror.ErrRequired)
 	}
 	byTerritory := map[string]string{baseTerritory: basePricePointID}
 	for _, target := range equalizations {
 		territory := strings.ToUpper(strings.TrimSpace(target.Territory))
 		pricePointID := strings.TrimSpace(target.PricePointID)
 		if territory == "" || pricePointID == "" {
-			return nil, fmt.Errorf("equalized territory and price point are required")
+			return nil, fmt.Errorf("equalized territory and price point are %w", inputerror.ErrRequired)
 		}
 		if existing, ok := byTerritory[territory]; ok && existing != pricePointID {
 			return nil, fmt.Errorf("conflicting equalized price points for territory %s", territory)

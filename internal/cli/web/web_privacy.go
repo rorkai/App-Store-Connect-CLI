@@ -18,6 +18,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
@@ -266,7 +267,7 @@ func declarationToTupleSet(declaration privacyDeclarationFile) (map[string]priva
 
 		protections := normalizeStringList(usage.DataProtections)
 		if len(protections) == 0 {
-			return nil, fmt.Errorf("dataUsages[%d].dataProtections is required", index)
+			return nil, fmt.Errorf("dataUsages[%d].dataProtections is %w", index, inputerror.ErrRequired)
 		}
 		for _, protection := range protections {
 			if protection == dataProtectionUnknown {
@@ -301,7 +302,7 @@ func declarationToTupleSet(declaration privacyDeclarationFile) (map[string]priva
 		sawCollected = true
 
 		if category == "" {
-			return nil, fmt.Errorf("dataUsages[%d].category is required when data is collected", index)
+			return nil, fmt.Errorf("dataUsages[%d].category is %w when data is collected", index, inputerror.ErrRequired)
 		}
 		hasIdentityProtection := slices.Contains(protections, dataProtectionLinked) || slices.Contains(protections, dataProtectionNotLinked)
 		hasTrackingProtection := slices.Contains(protections, dataProtectionTracking)
@@ -309,7 +310,7 @@ func declarationToTupleSet(declaration privacyDeclarationFile) (map[string]priva
 			return nil, fmt.Errorf("dataUsages[%d].dataProtections must include a supported collected-data protection", index)
 		}
 		if hasIdentityProtection && len(purposes) == 0 {
-			return nil, fmt.Errorf("dataUsages[%d].purposes is required when data is collected", index)
+			return nil, fmt.Errorf("dataUsages[%d].purposes is %w when data is collected", index, inputerror.ErrRequired)
 		}
 
 		for _, protection := range protections {
@@ -1154,7 +1155,7 @@ func validateApplyPlanUsageIDs(plan privacyPlanOutput) error {
 
 func parsePrivacyDeclarationFile(d *shared.Deps, path string) (privacyDeclarationFile, error) {
 	if path == "" {
-		return privacyDeclarationFile{}, fmt.Errorf("file path is required")
+		return privacyDeclarationFile{}, fmt.Errorf("file path is %w", inputerror.ErrRequired)
 	}
 	root, name, err := privacyDeclarationRoot(d, path)
 	if err != nil {
@@ -1213,7 +1214,7 @@ func isPrivacyDeclarationShapeError(err error) bool {
 // component created below it cannot resolve through a symlink.
 func privacyDeclarationRoot(d *shared.Deps, path string) (rootfs.Root, string, error) {
 	if path == "" {
-		return rootfs.Root{}, "", fmt.Errorf("file path is required")
+		return rootfs.Root{}, "", fmt.Errorf("file path is %w", inputerror.ErrRequired)
 	}
 	absolute, err := d.Abs(path)
 	if err != nil {
@@ -1228,7 +1229,7 @@ func privacyDeclarationRoot(d *shared.Deps, path string) (rootfs.Root, string, e
 
 func writePrivacyDeclarationFile(d *shared.Deps, path string, declaration privacyDeclarationFile) error {
 	if strings.TrimSpace(path) == "" {
-		return fmt.Errorf("output path is required")
+		return fmt.Errorf("output path is %w", inputerror.ErrRequired)
 	}
 	root, name, err := privacyDeclarationRoot(d, path)
 	if err != nil {

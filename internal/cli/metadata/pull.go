@@ -534,7 +534,7 @@ func rejectPlatformInVersion(d *shared.Deps, version string) error {
 		return nil
 	}
 	return shared.WithDiagnostic(
-		d.UsageErrorf("--version takes the version string alone; pass --version %q --platform %s", strings.TrimSpace(versionString), platform),
+		d.InvalidUsageErrorf("--version takes the version string alone; pass --version %q --platform %s", strings.TrimSpace(versionString), platform),
 		shared.DiagnosticInvalidInput,
 		"--version",
 	)

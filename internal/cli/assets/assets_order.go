@@ -6,13 +6,14 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // collectOrderedLinkageIDs walks every linkage page and returns the linked
 // resource IDs in the order App Store Connect reports them.
 func collectOrderedLinkageIDs(ctx context.Context, firstPage *asc.LinkagesResponse, next func(context.Context, string) (asc.PaginatedResponse, error)) ([]string, error) {
 	if firstPage == nil {
-		return nil, fmt.Errorf("linkage response is required")
+		return nil, fmt.Errorf("linkage response is %w", inputerror.ErrRequired)
 	}
 
 	orderedIDs := make([]string, 0, len(firstPage.Data))

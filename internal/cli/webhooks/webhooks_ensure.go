@@ -74,7 +74,7 @@ Examples:
 				}
 				secret = d.Getenv(envName)
 				if secret == "" {
-					return d.UsageErrorf("--secret-env %s: environment variable is not set or empty", envName)
+					return d.MissingUsageErrorf("--secret-env %s: environment variable is not set or empty", envName)
 				}
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {

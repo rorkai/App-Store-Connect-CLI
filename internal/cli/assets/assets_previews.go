@@ -18,6 +18,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assetlibrary"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
 )
@@ -790,7 +791,7 @@ Examples:
 func normalizePreviewType(input string) (string, error) {
 	value := strings.ToUpper(strings.TrimSpace(input))
 	if value == "" {
-		return "", fmt.Errorf("device type is required")
+		return "", fmt.Errorf("device type is %w", inputerror.ErrRequired)
 	}
 	value = strings.TrimPrefix(value, "APP_")
 	if value == "IPHONE_69" {
@@ -1073,7 +1074,7 @@ func validatePreviewFiles(files []string, enforceCapacity bool) error {
 
 func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, localizationID, previewType string, files []string, skipExisting, replace, dryRun bool, timeCode string) (asc.AppPreviewUploadResult, error) {
 	if client == nil {
-		return asc.AppPreviewUploadResult{}, fmt.Errorf("client is required")
+		return asc.AppPreviewUploadResult{}, fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	if err := validatePreviewFiles(files, !skipExisting); err != nil {
 		return asc.AppPreviewUploadResult{}, err
@@ -1338,7 +1339,7 @@ func containsAssetUploadResult(results []asc.AssetUploadResultItem, item asc.Ass
 // getOrderedAppPreviewIDs returns preview IDs in the current remote order.
 func getOrderedAppPreviewIDs(ctx context.Context, client *asc.Client, setID string) ([]string, error) {
 	if client == nil {
-		return nil, fmt.Errorf("client is required")
+		return nil, fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 
 	firstPage, err := client.GetAppPreviewSetAppPreviewsRelationships(ctx, setID, asc.Limit[asc.LinkagesOption](200))
@@ -1354,7 +1355,7 @@ func getOrderedAppPreviewIDs(ctx context.Context, client *asc.Client, setID stri
 // setOrderedAppPreviews replaces the preview relationships for a set in the provided order.
 func setOrderedAppPreviews(ctx context.Context, client *asc.Client, setID string, orderedIDs []string) error {
 	if client == nil {
-		return fmt.Errorf("client is required")
+		return fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	return client.UpdateAppPreviewSetAppPreviewsRelationship(ctx, setID, normalizeAssetIDs(orderedIDs))
 }
@@ -1364,7 +1365,7 @@ func setOrderedAppPreviews(ctx context.Context, client *asc.Client, setID string
 // is skipped when the set is already in the desired order.
 func syncPreviewOrder(ctx context.Context, client *asc.Client, setID string, files []string, skippedResults, uploadedResults []asc.AssetUploadResultItem) error {
 	if client == nil {
-		return fmt.Errorf("client is required")
+		return fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	setID = strings.TrimSpace(setID)
 	if setID == "" || (len(skippedResults) == 0 && len(uploadedResults) == 0) {

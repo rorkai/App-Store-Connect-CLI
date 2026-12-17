@@ -5,10 +5,19 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
+	"io/fs"
+	"path/filepath"
 	"reflect"
+	"regexp"
+	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 func TestUsageErrorPreservesValidationMessage(t *testing.T) {
@@ -174,7 +183,8 @@ func TestUsageErrorKindComesFromTheCreator(t *testing.T) {
 		{name: "InvalidUsageError", create: d.InvalidUsageError, want: UsageErrorInvalidValue},
 		{name: "MissingUsageError", create: d.MissingUsageError, want: UsageErrorMissingRequired},
 		{name: "InvalidInputError", create: d.InvalidInputError, want: UsageErrorInvalidValue},
-		{name: "UsageErr of a plain error", create: func(message string) error { return d.UsageErr(errors.New(message)) }, want: UsageErrorOther},
+		{name: "UsageErr of a plain error", create: func(message string) error { return d.UsageErr(errors.New(message)) }, want: UsageErrorInvalidValue},
+		{name: "UsageErr of a required-input error", create: func(message string) error { return d.UsageErr(fmt.Errorf("%s: %w", message, inputerror.ErrRequired)) }, want: UsageErrorMissingRequired},
 		{name: "NewReportedUsageError without a kind", create: func(message string) error { return NewReportedUsageError("", message) }, want: UsageErrorOther},
 	} {
 		for _, message := range messages {
@@ -182,6 +192,62 @@ func TestUsageErrorKindComesFromTheCreator(t *testing.T) {
 				t.Errorf("%s(%q) kind = %q, want %q", tt.name, message, got, tt.want)
 			}
 		}
+	}
+
+	// UsageErr reads missing input only from the error's type, so an error
+	// whose message says something is required must wrap
+	// inputerror.ErrRequired, or it reaches the operator as an invalid value.
+	_, currentFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("locate test file")
+	}
+	repoRoot := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(currentFile))))
+	required := regexp.MustCompile(`(^|[^A-Za-z])required([^A-Za-z]|$)`)
+	fset := token.NewFileSet()
+	var untyped []string
+	for _, dir := range []string{filepath.Join(repoRoot, "internal", "cli"), filepath.Join(repoRoot, "cmd")} {
+		err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return walkErr
+			}
+			file, err := parser.ParseFile(fset, path, nil, 0)
+			if err != nil {
+				return err
+			}
+			ast.Inspect(file, func(node ast.Node) bool {
+				call, ok := node.(*ast.CallExpr)
+				if !ok || len(call.Args) == 0 {
+					return true
+				}
+				selector, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok || (selector.Sel.Name != "Errorf" && selector.Sel.Name != "New") {
+					return true
+				}
+				if pkg, ok := selector.X.(*ast.Ident); !ok || (pkg.Name != "fmt" && pkg.Name != "errors") {
+					return true
+				}
+				literal, ok := call.Args[0].(*ast.BasicLit)
+				if !ok || literal.Kind != token.STRING || !required.MatchString(literal.Value) {
+					return true
+				}
+				for _, arg := range call.Args[1:] {
+					if sel, ok := arg.(*ast.SelectorExpr); ok && sel.Sel.Name == "ErrRequired" {
+						return true
+					}
+				}
+				position := fset.Position(call.Pos())
+				relative, _ := filepath.Rel(repoRoot, position.Filename)
+				untyped = append(untyped, fmt.Sprintf("%s:%d", relative, position.Line))
+				return true
+			})
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("scan %s: %v", dir, err)
+		}
+	}
+	if len(untyped) > 0 {
+		t.Errorf("errors saying something is required must wrap inputerror.ErrRequired:\n%s", strings.Join(untyped, "\n"))
 	}
 }
 

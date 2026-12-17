@@ -163,7 +163,7 @@ Examples:
 				Name:     nameValue,
 				Subtitle: subtitleValue,
 			}) {
-				return d.UsageError("--" + issue.Message())
+				return d.InvalidUsageError("--" + issue.Message())
 			}
 
 			client, err := d.Client()

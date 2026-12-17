@@ -16,6 +16,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	submitcli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/submit"
 	validatecli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/validate"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
@@ -509,7 +510,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 					Message:     "metadata plan requires --allow-deletes",
 					Remediation: "Add the missing localizations to --metadata-dir, or rerun with --allow-deletes to apply the planned deletions.",
 					Details:     details,
-				}, shared.NewValidationError(errors.New("apply metadata: --allow-deletes is required to apply delete operations"))
+				}, shared.NewValidationError(fmt.Errorf("apply metadata: --allow-deletes is %w to apply delete operations", inputerror.ErrRequired))
 			}
 
 			changeCount := len(pushResult.Adds) + len(pushResult.Updates) + len(pushResult.Deletes)
@@ -693,7 +694,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 func readBuildForValidation(ctx context.Context, client *asc.Client, buildID string) (*asc.BuildResponse, error) {
 	trimmedBuildID := strings.TrimSpace(buildID)
 	if trimmedBuildID == "" {
-		return nil, fmt.Errorf("build ID is required")
+		return nil, fmt.Errorf("build ID is %w", inputerror.ErrRequired)
 	}
 	build, err := client.GetBuild(ctx, trimmedBuildID, asc.WithBuildInclude([]string{"app", "preReleaseVersion"}))
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
@@ -283,7 +284,7 @@ func PathSegment(flagName, value string) (string, error) {
 	value = strings.TrimSpace(value)
 	switch value {
 	case "":
-		return "", fmt.Errorf("--%s is required", flagName)
+		return "", fmt.Errorf("--%s is %w", flagName, inputerror.ErrRequired)
 	case ".", "..":
 		return "", fmt.Errorf("--%s must not be %q or %q", flagName, ".", "..")
 	}

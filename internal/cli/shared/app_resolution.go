@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
@@ -155,7 +156,7 @@ func resolveAppInfoIDUncheckedTo(ctx context.Context, stderr io.Writer, client *
 		return strings.TrimSpace(appInfoID), nil
 	}
 	if strings.TrimSpace(appID) == "" {
-		return "", fmt.Errorf("app id is required")
+		return "", fmt.Errorf("app id is %w", inputerror.ErrRequired)
 	}
 
 	resp, err := client.GetAppInfos(ctx, appID)

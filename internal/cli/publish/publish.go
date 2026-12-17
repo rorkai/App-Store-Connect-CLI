@@ -14,6 +14,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	submitcli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/submit"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 const (
@@ -1375,7 +1376,7 @@ func uploadBuildArtifactAndWaitForID(ctx context.Context, d *shared.Deps, client
 func findPublishBuildByNumber(ctx context.Context, d *shared.Deps, client *asc.Client, appID, version, buildNumber, platform string) (*asc.BuildResponse, error) {
 	buildNumber = strings.TrimSpace(buildNumber)
 	if buildNumber == "" {
-		return nil, fmt.Errorf("build number is required")
+		return nil, fmt.Errorf("build number is %w", inputerror.ErrRequired)
 	}
 	version = strings.TrimSpace(version)
 	platform = strings.TrimSpace(platform)
@@ -1492,7 +1493,7 @@ func resolvePublishIPA(d *shared.Deps, ipaPath, version, buildNumber, platform s
 	if info.Platform == "" {
 		info.Platform = asc.Platform(platform)
 	} else if platformWasSet && platform != string(info.Platform) {
-		return nil, shared.IPABundleInfo{}, d.UsageErrorf("--platform %s does not match IPA platform %s", platform, info.Platform)
+		return nil, shared.IPABundleInfo{}, d.InvalidUsageErrorf("--platform %s does not match IPA platform %s", platform, info.Platform)
 	}
 	_, err = validatePublishPrebuiltArtifactPlatform(d, ipaPath, "", string(info.Platform), platformWasSet)
 	return fileInfo, info, err
@@ -1509,7 +1510,7 @@ func validatePublishPrebuiltArtifactPlatform(d *shared.Deps, ipaPath, pkgPath, p
 		return platform, nil
 	}
 	if platformWasSet && platform != string(asc.PlatformMacOS) {
-		return "", d.UsageErrorf("--platform %s does not match PKG platform MAC_OS", platform)
+		return "", d.InvalidUsageErrorf("--platform %s does not match PKG platform MAC_OS", platform)
 	}
 	return string(asc.PlatformMacOS), nil
 }

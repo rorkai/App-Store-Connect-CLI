@@ -25,6 +25,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/infoplist"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
@@ -432,7 +433,7 @@ func validateSigningResignOptions(options signingResignOptions) error {
 	}
 	for _, item := range required {
 		if strings.TrimSpace(item.value) == "" {
-			return fmt.Errorf("%s is required", item.label)
+			return fmt.Errorf("%s is %w", item.label, inputerror.ErrRequired)
 		}
 		if strings.ContainsRune(item.value, 0) {
 			return fmt.Errorf("%s contains a NUL byte", item.label)

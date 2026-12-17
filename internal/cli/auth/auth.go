@@ -739,7 +739,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 					explicit := config.NormalizeCredentialKeyType(*keyType)
 					if explicit == config.CredentialKeyTypeIndividual || (loaded.KeyType != "" && explicit != loaded.KeyType) {
 						return shared.WithDiagnostic(
-							d.UsageErrorf(`--key-type %s conflicts with "in_house": %t in the --key-json file`, explicit, loaded.KeyType == config.CredentialKeyTypeEnterprise),
+							d.InvalidUsageErrorf(`--key-type %s conflicts with "in_house": %t in the --key-json file`, explicit, loaded.KeyType == config.CredentialKeyTypeEnterprise),
 							shared.DiagnosticConflictingInput,
 							"--key-type",
 						)

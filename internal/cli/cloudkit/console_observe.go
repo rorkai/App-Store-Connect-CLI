@@ -130,7 +130,7 @@ Examples:
 			if grain != "custom" {
 				windowSet := shared.FlagProvided(fs, "since", "start", "end")
 				if windowSet {
-					return d.UsageErrorf("--granularity %s returns Apple's fixed window ending at today 00:00 UTC; drop --since, --start and --end, or use --granularity custom", grain)
+					return d.InvalidUsageErrorf("--granularity %s returns Apple's fixed window ending at today 00:00 UTC; drop --since, --start and --end, or use --granularity custom", grain)
 				}
 			}
 			from, to, err := timeWindow(d, sinceFlag(fs, *since), *start, *end)

@@ -255,7 +255,7 @@ Examples:
 				}
 				if ipaInfo.Platform != "" {
 					if strings.TrimSpace(*platform) != "" && platformValue != ipaInfo.Platform {
-						return d.UsageErrorf("builds upload: --platform %s does not match IPA platform %s", platformValue, ipaInfo.Platform)
+						return d.InvalidUsageErrorf("builds upload: --platform %s does not match IPA platform %s", platformValue, ipaInfo.Platform)
 					}
 					platformValue = ipaInfo.Platform
 				}

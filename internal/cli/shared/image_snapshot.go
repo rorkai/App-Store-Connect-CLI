@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // SnapshotImageFile copies the selected image into a private temporary file
@@ -12,7 +14,7 @@ import (
 // to commit a checksum for different bytes than the upload sent.
 func SnapshotImageFile(source *os.File, size int64) (*os.File, func(), error) {
 	if source == nil {
-		return nil, func() {}, fmt.Errorf("image source file is required")
+		return nil, func() {}, fmt.Errorf("image source file is %w", inputerror.ErrRequired)
 	}
 	if size <= 0 {
 		return nil, func() {}, fmt.Errorf("image source file must not be empty")

@@ -18,6 +18,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -139,7 +140,7 @@ func webVersionAliasType(value string) (string, error) {
 	case "macos_version", "xcode_version":
 		return typeValue, nil
 	case "":
-		return "", fmt.Errorf("type is required")
+		return "", fmt.Errorf("type is %w", inputerror.ErrRequired)
 	default:
 		return "", fmt.Errorf("type must be macos_version or xcode_version")
 	}

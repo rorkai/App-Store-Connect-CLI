@@ -18,6 +18,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
@@ -64,7 +65,7 @@ func NewClient(credentials Credentials, environment Environment, opts ...ClientO
 	}
 	client.baseURL = strings.TrimRight(strings.TrimSpace(client.baseURL), "/")
 	if client.baseURL == "" {
-		return nil, fmt.Errorf("base URL is required")
+		return nil, fmt.Errorf("base URL is %w", inputerror.ErrRequired)
 	}
 	if client.now == nil {
 		client.now = time.Now
@@ -118,16 +119,16 @@ func normalizeCredentials(credentials Credentials) Credentials {
 
 func validateCredentials(credentials Credentials) error {
 	if credentials.KeyID == "" {
-		return fmt.Errorf("key ID is required")
+		return fmt.Errorf("key ID is %w", inputerror.ErrRequired)
 	}
 	if credentials.IssuerID == "" {
-		return fmt.Errorf("issuer ID is required")
+		return fmt.Errorf("issuer ID is %w", inputerror.ErrRequired)
 	}
 	if credentials.PrivateKeyPath == "" && credentials.PrivateKeyPEM == "" {
-		return fmt.Errorf("private key is required")
+		return fmt.Errorf("private key is %w", inputerror.ErrRequired)
 	}
 	if credentials.BundleID == "" {
-		return fmt.Errorf("bundle ID is required")
+		return fmt.Errorf("bundle ID is %w", inputerror.ErrRequired)
 	}
 	return nil
 }

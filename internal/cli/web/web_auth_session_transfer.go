@@ -253,7 +253,7 @@ Examples:
 				sourceLabel = webSessionBundleEnvName
 				value, ok := os.LookupEnv(webSessionBundleEnvName)
 				if !ok || strings.TrimSpace(value) == "" {
-					return d.UsageError(webSessionBundleEnvName + " is unset or empty when --from-env is used")
+					return d.InvalidUsageError(webSessionBundleEnvName + " is unset or empty when --from-env is used")
 				}
 				if len(value) > webcore.MaxSessionBundleSize {
 					return fmt.Errorf("web auth import failed: %s exceeds %d-byte limit", webSessionBundleEnvName, webcore.MaxSessionBundleSize)

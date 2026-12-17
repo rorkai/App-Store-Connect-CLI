@@ -301,7 +301,7 @@ func parseInterspersedSearchFlags(fs *flag.FlagSet, args []string) ([]string, er
 		f := fs.Lookup(name)
 		if f == nil {
 			if name == shared.RootProfileFlagName {
-				return nil, errRootProfileAfterPositional
+				return nil, shared.NewFlagSyntaxError(errRootProfileAfterPositional)
 			}
 			queryArgs = append(queryArgs, arg)
 			continue
@@ -313,7 +313,7 @@ func parseInterspersedSearchFlags(fs *flag.FlagSet, args []string) ([]string, er
 
 		if !hasValue {
 			if i+1 >= len(args) {
-				return nil, fmt.Errorf("flag needs an argument: --%s", name)
+				return nil, shared.NewFlagSyntaxError(fmt.Errorf("flag needs an argument: --%s", name))
 			}
 			i++
 			value = args[i]

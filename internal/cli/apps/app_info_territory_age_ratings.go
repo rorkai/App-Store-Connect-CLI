@@ -114,7 +114,7 @@ Examples:
 				}
 				nextURLValue = scopedNextURL
 				if infoIDValue != "" && infoIDValue != nextInfoID {
-					return d.UsageErrorf("apps info territory-age-ratings list: --info-id %q does not match the --next target %q", infoIDValue, nextInfoID)
+					return d.InvalidUsageErrorf("apps info territory-age-ratings list: --info-id %q does not match the --next target %q", infoIDValue, nextInfoID)
 				}
 				if resolvedAppID != "" {
 					resolvedInfoID, err = d.ResolveAppInfoIDWithFlag(requestCtx, client, resolvedAppID, nextInfoID, "--info-id")

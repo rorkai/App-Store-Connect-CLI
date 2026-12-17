@@ -121,10 +121,10 @@ func parseSubscriptionIntroductoryOffersImportCSVHeader(d *shared.Deps, header [
 		}
 		canonical, ok := subscriptionIntroductoryOffersImportKnownColumns[normalized]
 		if !ok {
-			return nil, d.UsageErrorf("unknown CSV column %q", strings.TrimSpace(raw))
+			return nil, d.InvalidUsageErrorf("unknown CSV column %q", strings.TrimSpace(raw))
 		}
 		if _, exists := columnIdx[canonical]; exists {
-			return nil, d.UsageErrorf("duplicate CSV column %q", canonical)
+			return nil, d.InvalidUsageErrorf("duplicate CSV column %q", canonical)
 		}
 		columnIdx[canonical] = idx
 	}

@@ -58,7 +58,7 @@ func prepareWebSubscriptionAttach(d *shared.Deps, fs *flag.FlagSet) error {
 func validateReviewSubscriptionAttachDraftFlags(d *shared.Deps, fs *flag.FlagSet, flags reviewSubscriptionAttachFlags) (reviewSubscriptionDraftFlags, error) {
 	for _, name := range reviewSubscriptionWebSessionFlags {
 		if shared.FlagProvided(fs, name) {
-			return reviewSubscriptionDraftFlags{}, d.UsageErrorf("--%s belongs to the web-session flow; drop it with --review-items", name)
+			return reviewSubscriptionDraftFlags{}, d.InvalidUsageErrorf("--%s belongs to the web-session flow; drop it with --review-items", name)
 		}
 	}
 	submissionID := *flags.submissionID
@@ -182,7 +182,7 @@ func selectReviewSubscriptionDraft(ctx context.Context, d *shared.Deps, client *
 			for _, id := range drafts.IDs {
 				listed = append(listed, fmt.Sprintf("%s (%s)", id, drafts.Platforms[id]))
 			}
-			return submitcli.ReviewSubscriptionDraftChoice{}, d.UsageErrorf("--platform %s does not match the app's READY_FOR_REVIEW review submission %s; drop --platform or pick one with --submission", opts.Platform, strings.Join(listed, ", "))
+			return submitcli.ReviewSubscriptionDraftChoice{}, d.InvalidUsageErrorf("--platform %s does not match the app's READY_FOR_REVIEW review submission %s; drop --platform or pick one with --submission", opts.Platform, strings.Join(listed, ", "))
 		}
 	}
 	if first {
@@ -211,7 +211,7 @@ func selectReviewSubscriptionDraft(ctx context.Context, d *shared.Deps, client *
 		fmt.Fprintf(d.IO.ErrOut, "Created review submission %s (%s) for app %s; it is a draft and is not submitted for review.\n", createdID, opts.Platform, appID)
 		return submitcli.ReviewSubscriptionDraftChoice{ID: createdID, Created: true}, nil
 	default:
-		return submitcli.ReviewSubscriptionDraftChoice{}, d.UsageErrorf("multiple READY_FOR_REVIEW review submissions; select one with --submission: %s", strings.Join(candidates, ", "))
+		return submitcli.ReviewSubscriptionDraftChoice{}, d.InvalidUsageErrorf("multiple READY_FOR_REVIEW review submissions; select one with --submission: %s", strings.Join(candidates, ", "))
 	}
 }
 
@@ -297,10 +297,10 @@ func runReviewSubscriptionAttachWithReviewItems(ctx context.Context, d *shared.D
 	var draft submitcli.ReviewSubscriptionDraftChoice
 	if existing, ok := drafts.Items[submitcli.ReviewItemKey(asc.ReviewSubmissionItemTypeSubscriptionVersion, versionID)]; ok {
 		if req.Draft.SubmissionID != "" && existing.SubmissionID != req.Draft.SubmissionID {
-			return d.UsageErrorf("subscription %q is already on review submission %s; drop --submission or remove it there first with `asc review items remove --id %q --confirm`", subscription.ID, existing.SubmissionID, existing.ItemID)
+			return d.InvalidUsageErrorf("subscription %q is already on review submission %s; drop --submission or remove it there first with `asc review items remove --id %q --confirm`", subscription.ID, existing.SubmissionID, existing.ItemID)
 		}
 		if platform := drafts.Platforms[existing.SubmissionID]; req.Draft.PlatformSet && platform != req.Draft.Platform {
-			return d.UsageErrorf("subscription %q is already on review submission %s (%s), not on --platform %s; drop --platform or remove it there first with `asc review items remove --id %q --confirm`", subscription.ID, existing.SubmissionID, platform, req.Draft.Platform, existing.ItemID)
+			return d.InvalidUsageErrorf("subscription %q is already on review submission %s (%s), not on --platform %s; drop --platform or remove it there first with `asc review items remove --id %q --confirm`", subscription.ID, existing.SubmissionID, platform, req.Draft.Platform, existing.ItemID)
 		}
 		draft = submitcli.ReviewSubscriptionDraftChoice{ID: existing.SubmissionID}
 	}

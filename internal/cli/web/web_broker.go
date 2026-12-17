@@ -34,7 +34,7 @@ func refuseUnderWebBroker(d *shared.Deps, command string) error {
 	if _, ok, err := webBrokerFromEnv(d); !ok || err != nil {
 		return err
 	}
-	return d.UsageError(command + " is unavailable while " + webcore.WebBrokerURLEnv + " is set: the broker holds the Apple web session, so sign in to Apple through the broker's owner instead")
+	return d.InvalidUsageError(command + " is unavailable while " + webcore.WebBrokerURLEnv + " is set: the broker holds the Apple web session, so sign in to Apple through the broker's owner instead")
 }
 
 // refuseSignInFlagsUnderWebBroker stops a command given a flag that only
@@ -83,7 +83,7 @@ func resolveBrokeredWebSession(ctx context.Context, d *shared.Deps, broker webco
 		appleID, source = envAppleID(), webAppleIDEnv
 	}
 	if appleID != "" && !strings.EqualFold(appleID, session.UserEmail) {
-		return nil, d.UsageError(source + " does not match the account of the brokered web session")
+		return nil, d.InvalidUsageError(source + " does not match the account of the brokered web session")
 	}
 	return session, nil
 }

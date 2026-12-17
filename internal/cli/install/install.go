@@ -22,6 +22,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
 
@@ -143,7 +144,7 @@ func installSkills(ctx context.Context, d *shared.Deps) (resultErr error) {
 
 	gitPath, err := lookupExecutable("git")
 	if err != nil {
-		return fmt.Errorf("%w; git is required to check out the pinned skills commit %s", errGitNotFound, skillsSourceCommit)
+		return fmt.Errorf("%w; git is %w to check out the pinned skills commit %s", errGitNotFound, inputerror.ErrRequired, skillsSourceCommit)
 	}
 	gitPath, err = filepath.Abs(gitPath)
 	if err != nil {

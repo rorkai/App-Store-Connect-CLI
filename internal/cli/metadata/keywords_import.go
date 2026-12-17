@@ -16,6 +16,7 @@ import (
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 const (
@@ -296,7 +297,7 @@ func resolveMetadataKeywordImportFormat(inputPath string, format string) (string
 	switch formatValue {
 	case keywordImportFormatAuto:
 		if strings.TrimSpace(inputPath) == "-" {
-			return "", fmt.Errorf("--format is required when --input is -")
+			return "", fmt.Errorf("--format is %w when --input is -", inputerror.ErrRequired)
 		}
 		switch strings.ToLower(filepath.Ext(inputPath)) {
 		case ".csv":
@@ -433,7 +434,7 @@ func parseMetadataKeywordCSVWithHeaders(
 			}
 		}
 		if rowLocale == "" {
-			return metadataKeywordImportedData{}, d.UsageErrorf("csv row %d is missing a locale (set --locale or add a locale column)", rowIndex+2)
+			return metadataKeywordImportedData{}, d.MissingUsageErrorf("csv row %d is missing a locale (set --locale or add a locale column)", rowIndex+2)
 		}
 
 		var tokens []string
@@ -606,7 +607,7 @@ func parseMetadataKeywordJSONObject(raw any, defaultLocale string) (string, []st
 		}
 	}
 	if localeValue == "" {
-		return "", nil, nil, fmt.Errorf("locale is required")
+		return "", nil, nil, fmt.Errorf("locale is %w", inputerror.ErrRequired)
 	}
 	sideFields := metadataKeywordJSONSideFields(object)
 
@@ -629,7 +630,7 @@ func parseMetadataKeywordJSONObject(raw any, defaultLocale string) (string, []st
 			return localeValue, keywords, sideFields, nil
 		}
 	}
-	return "", nil, nil, fmt.Errorf("keywords field is required")
+	return "", nil, nil, fmt.Errorf("keywords field is %w", inputerror.ErrRequired)
 }
 
 func decodeMetadataKeywordValue(raw any) ([]string, error) {

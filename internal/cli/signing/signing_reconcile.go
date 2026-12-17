@@ -23,6 +23,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/deviceset"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -455,13 +456,13 @@ func decodeSigningDevicesFile(data []byte) (signingDevicesFile, error) {
 		udid := strings.TrimSpace(device.UDID)
 		platform := strings.ToUpper(strings.TrimSpace(device.Platform))
 		if name == "" {
-			return signingDevicesFile{}, fmt.Errorf("devices[%d].name is required", index)
+			return signingDevicesFile{}, fmt.Errorf("devices[%d].name is %w", index, inputerror.ErrRequired)
 		}
 		if len(name) > reconcileDeviceNameMaxBytes || !safeReconcileDeviceName(name) {
 			return signingDevicesFile{}, fmt.Errorf("devices[%d].name must be 1-%d printable characters without control or bidi formatting", index, reconcileDeviceNameMaxBytes)
 		}
 		if udid == "" {
-			return signingDevicesFile{}, fmt.Errorf("devices[%d].udid is required", index)
+			return signingDevicesFile{}, fmt.Errorf("devices[%d].udid is %w", index, inputerror.ErrRequired)
 		}
 		if platform != string(asc.DevicePlatformIOS) {
 			return signingDevicesFile{}, fmt.Errorf("devices[%d].platform must be IOS", index)

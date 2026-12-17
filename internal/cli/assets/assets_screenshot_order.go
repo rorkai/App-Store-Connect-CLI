@@ -10,6 +10,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 type screenshotUploadProgress struct {
@@ -275,7 +276,7 @@ func completedPendingScreenshotResult(pending screenshotPendingAsset) asc.AssetU
 // GetOrderedAppScreenshotIDs returns screenshot IDs in the current remote order.
 func GetOrderedAppScreenshotIDs(ctx context.Context, client *asc.Client, setID string) ([]string, error) {
 	if client == nil {
-		return nil, fmt.Errorf("client is required")
+		return nil, fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 
 	firstPage, err := client.GetAppScreenshotSetAppScreenshotsRelationships(ctx, setID, asc.Limit[asc.LinkagesOption](200))
@@ -299,7 +300,7 @@ func GetOrderedAppScreenshotIDs(ctx context.Context, client *asc.Client, setID s
 // SetOrderedAppScreenshots replaces the screenshot relationships for a set in the provided order.
 func SetOrderedAppScreenshots(ctx context.Context, client *asc.Client, setID string, orderedIDs []string) error {
 	if client == nil {
-		return fmt.Errorf("client is required")
+		return fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	scope, unlock, err := lockScreenshotResumeScope(ctx, client, setID, "", append([]string{}, orderedIDs...))
 	if err != nil {

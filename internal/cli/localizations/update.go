@@ -13,6 +13,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
@@ -275,7 +276,7 @@ func validateClearFlags(d *shared.Deps, fs *flag.FlagSet, normalizedType string)
 			continue
 		}
 		if normalizedType != rule.supportedLocType {
-			return shared.WithDiagnostic(d.UsageErrorf(
+			return shared.WithDiagnostic(d.MissingUsageErrorf(
 				"localizations update: --%s requires --type %s",
 				rule.clearFlag,
 				rule.supportedTypeLabel,
@@ -387,7 +388,7 @@ func updateAppInfoLocalization(ctx context.Context, d *shared.Deps, p updateAppI
 		Subtitle: p.subtitle,
 	}) {
 		flagName := "--" + issue.Field
-		return shared.WithMaxLengthDiagnostic(d.UsageError("--"+issue.Message()), flagName, issue.Limit)
+		return shared.WithMaxLengthDiagnostic(d.InvalidUsageError("--"+issue.Message()), flagName, issue.Limit)
 	}
 
 	client, err := d.Client()
@@ -467,7 +468,7 @@ type appInfoLocalizationOwnershipResponse struct {
 func verifyAppInfoLocalizationOwnership(ctx context.Context, client *asc.Client, localizationID, appID string) error {
 	localizationID = strings.TrimSpace(localizationID)
 	if localizationID == "" {
-		return fmt.Errorf("app info localization ID is required")
+		return fmt.Errorf("app info localization ID is %w", inputerror.ErrRequired)
 	}
 	body, err := client.RawRequestWithQuery(
 		ctx,

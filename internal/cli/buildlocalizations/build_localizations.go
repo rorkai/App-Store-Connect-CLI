@@ -106,7 +106,7 @@ Examples:
 					return fmt.Errorf("build-localizations list: %w", err)
 				}
 				if nextURL != "" && !isVersionLocalizationsPage(nextURL, versionID) {
-					return d.UsageErrorf("build-localizations list: --next is not a page of the App Store version attached to --build-id %q", build)
+					return d.InvalidUsageErrorf("build-localizations list: --next is not a page of the App Store version attached to --build-id %q", build)
 				}
 			}
 

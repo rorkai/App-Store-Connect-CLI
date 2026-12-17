@@ -92,7 +92,7 @@ func validateIntroductoryOfferSingleModeFlags(d *shared.Deps, fs *flag.FlagSet, 
 	}
 	for _, name := range disallowed {
 		if shared.FlagProvided(fs, name) {
-			return d.UsageError(fmt.Sprintf("--%s requires --subscription-id", name))
+			return d.MissingUsageError(fmt.Sprintf("--%s requires --subscription-id", name))
 		}
 	}
 	return nil

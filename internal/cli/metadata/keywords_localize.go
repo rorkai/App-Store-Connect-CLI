@@ -134,7 +134,7 @@ func executeMetadataKeywordsLocalize(d *shared.Deps, opts metadataKeywordsLocali
 	sourceLocalization, err := ReadVersionLocalizationFile(sourcePath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return MetadataKeywordsLocalizeResult{}, d.UsageErrorf("source locale file %s does not exist", sourcePath)
+			return MetadataKeywordsLocalizeResult{}, d.MissingUsageErrorf("source locale file %s does not exist", sourcePath)
 		}
 		return MetadataKeywordsLocalizeResult{}, err
 	}

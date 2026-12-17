@@ -26,6 +26,7 @@ import (
 	"github.com/mdp/qrterminal/v3"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -618,7 +619,7 @@ func deviceRegistrationProfile(callback string) ([]byte, error) {
 
 func writeDeviceRegistrationBatch(path string, records []deviceBatchRecord) error {
 	if strings.TrimSpace(path) == "" {
-		return fmt.Errorf("--output-file is required without --confirm")
+		return fmt.Errorf("--output-file is %w without --confirm", inputerror.ErrRequired)
 	}
 	root, err := rootfs.New(filepath.Dir(path))
 	if err != nil {

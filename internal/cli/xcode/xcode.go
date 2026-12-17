@@ -17,6 +17,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	localxcode "github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
 )
@@ -193,7 +194,7 @@ Examples:
 				return d.UsageErr(err)
 			}
 			if _, err := os.Stat(osPath(d, strings.TrimSpace(*archivePath))); err == nil && !*overwrite {
-				return d.UsageErrorf("--archive-path already exists: %s (use --overwrite to replace it)", strings.TrimSpace(*archivePath))
+				return d.InvalidUsageErrorf("--archive-path already exists: %s (use --overwrite to replace it)", strings.TrimSpace(*archivePath))
 			}
 			if containerNotice != "" {
 				fmt.Fprintln(d.IO.ErrOut, containerNotice)
@@ -482,10 +483,10 @@ Examples:
 			}
 			if *wait {
 				if strings.TrimSpace(result.BundleID) == "" {
-					return fmt.Errorf("xcode export: exported archive is missing bundle ID required for --wait")
+					return fmt.Errorf("xcode export: exported archive is missing bundle ID %w for --wait", inputerror.ErrRequired)
 				}
 				if strings.TrimSpace(result.Version) == "" || strings.TrimSpace(result.BuildNumber) == "" {
-					return fmt.Errorf("xcode export: exported archive is missing version/build metadata required for --wait")
+					return fmt.Errorf("xcode export: exported archive is missing version/build metadata %w for --wait", inputerror.ErrRequired)
 				}
 				waitCtx, cancel := shared.ContextWithTimeoutDuration(ctx, d.ResolveTimeout(shared.RequestTimeoutSetting, xcodeExportWaitDefaultTimeout))
 				defer cancel()
@@ -907,7 +908,7 @@ func detectXcodeContainer(d *shared.Deps, fs *flag.FlagSet, workspacePath, proje
 			*kind.value = kind.found[0]
 			return fmt.Sprintf("Using %s %s", kind.name, kind.found[0]), nil
 		default:
-			return "", d.UsageErrorf("%s; found %d %ss: %s; pass %s", required, len(kind.found), kind.name, strings.Join(kind.found, ", "), kind.flag)
+			return "", d.MissingUsageErrorf("%s; found %d %ss: %s; pass %s", required, len(kind.found), kind.name, strings.Join(kind.found, ", "), kind.flag)
 		}
 	}
 	return "", nil

@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf16"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 const medicalDeviceRegionSupportInfoMaxLength = 5000
@@ -56,7 +58,7 @@ func ValidateMedicalDeviceRegionOptions(region string, options MedicalDeviceRegi
 func validateMedicalDeviceRegionOptions(region string, options MedicalDeviceRegionOptions) error {
 	region = normalizeMedicalDeviceRegion(region)
 	if region == "" {
-		return fmt.Errorf("medical device country/region is required")
+		return fmt.Errorf("medical device country/region is %w", inputerror.ErrRequired)
 	}
 	if _, ok := medicalDeviceSupportedRegionSet[region]; !ok {
 		return fmt.Errorf("unsupported medical device country/region %q (supported: EEA, GBR, USA)", region)
@@ -73,7 +75,7 @@ func validateMedicalDeviceRegionOptions(region string, options MedicalDeviceRegi
 	}
 
 	if region != "GBR" && strings.TrimSpace(options.RegistrationNumber) == "" {
-		return fmt.Errorf("registrationNumber is required for medical device region %s", region)
+		return fmt.Errorf("registrationNumber is %w for medical device region %s", inputerror.ErrRequired, region)
 	}
 	if region == "GBR" && strings.TrimSpace(options.RegistrationNumber) != "" {
 		return fmt.Errorf("registrationNumber is not supported for medical device region GBR")
@@ -86,7 +88,7 @@ func validateMedicalDeviceRegionOptions(region string, options MedicalDeviceRegi
 	for index, support := range options.SupportInfo {
 		locale := strings.TrimSpace(support.Locale)
 		if locale == "" {
-			return fmt.Errorf("supportInfo[%d].locale is required", index)
+			return fmt.Errorf("supportInfo[%d].locale is %w", index, inputerror.ErrRequired)
 		}
 		if _, exists := seenLocales[locale]; exists {
 			return fmt.Errorf("supportInfo contains duplicate locale %q", locale)
@@ -95,7 +97,7 @@ func validateMedicalDeviceRegionOptions(region string, options MedicalDeviceRegi
 
 		instruction := support.Instruction
 		if strings.TrimSpace(instruction) == "" {
-			return fmt.Errorf("supportInfo[%d].instruction is required", index)
+			return fmt.Errorf("supportInfo[%d].instruction is %w", index, inputerror.ErrRequired)
 		}
 		// This mirrors Apple's captured KE validator: it checks the prefix and
 		// does not promise that the linked document is reachable.
@@ -104,13 +106,13 @@ func validateMedicalDeviceRegionOptions(region string, options MedicalDeviceRegi
 		}
 
 		if strings.TrimSpace(support.Statement) == "" {
-			return fmt.Errorf("supportInfo[%d].statement is required", index)
+			return fmt.Errorf("supportInfo[%d].statement is %w", index, inputerror.ErrRequired)
 		}
 		if medicalDeviceUTF16Length(support.Statement) > medicalDeviceRegionSupportInfoMaxLength {
 			return fmt.Errorf("supportInfo[%d].statement must be at most %d characters", index, medicalDeviceRegionSupportInfoMaxLength)
 		}
 		if strings.TrimSpace(support.SafetyInfo) == "" {
-			return fmt.Errorf("supportInfo[%d].safetyInfo is required", index)
+			return fmt.Errorf("supportInfo[%d].safetyInfo is %w", index, inputerror.ErrRequired)
 		}
 		if medicalDeviceUTF16Length(support.SafetyInfo) > medicalDeviceRegionSupportInfoMaxLength {
 			return fmt.Errorf("supportInfo[%d].safetyInfo must be at most %d characters", index, medicalDeviceRegionSupportInfoMaxLength)
@@ -352,13 +354,13 @@ func validateMedicalDeviceRegionContactCoverage(medicalData map[string]any, regi
 		// bundle: legal entity + region coverage, phone, email, and a
 		// non-empty address object. Do not impose invented address subfields.
 		if !medicalDeviceNonEmptyString(contact["phone"]) {
-			return fmt.Errorf("medical device contactInformation[%d].phone is required", index)
+			return fmt.Errorf("medical device contactInformation[%d].phone is %w", index, inputerror.ErrRequired)
 		}
 		if !medicalDeviceNonEmptyString(contact["email"]) {
-			return fmt.Errorf("medical device contactInformation[%d].email is required", index)
+			return fmt.Errorf("medical device contactInformation[%d].email is %w", index, inputerror.ErrRequired)
 		}
 		if !medicalDeviceNonEmptyAddress(contact["address"]) {
-			return fmt.Errorf("medical device contactInformation[%d].address is required", index)
+			return fmt.Errorf("medical device contactInformation[%d].address is %w", index, inputerror.ErrRequired)
 		}
 		covered = true
 	}
@@ -429,7 +431,7 @@ func buildMedicalDeviceRegionRequestBody(form *medicalDeviceFormResponse, region
 		}
 	}
 	if targetCount == 0 {
-		return nil, fmt.Errorf("medical device registrationInfo row for region %s is required", region)
+		return nil, fmt.Errorf("medical device registrationInfo row for region %s is %w", region, inputerror.ErrRequired)
 	}
 	if targetCount > 1 {
 		return nil, fmt.Errorf("medical device registrationInfo contains duplicate rows for region %s", region)

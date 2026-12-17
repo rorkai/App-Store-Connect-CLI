@@ -103,7 +103,7 @@ Examples:
 					return err
 				}
 			default:
-				return d.UsageErrorf("signing sync rotate-password supports only --storage %s or --storage %s", signingSyncStorageGit, signingSyncStorageObject)
+				return d.InvalidUsageErrorf("signing sync rotate-password supports only --storage %s or --storage %s", signingSyncStorageGit, signingSyncStorageObject)
 			}
 			currentPath := strings.TrimSpace(*passwordFile)
 			if currentPath == "" {

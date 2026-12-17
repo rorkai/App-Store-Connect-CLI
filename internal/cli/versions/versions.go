@@ -18,6 +18,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/builds"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	webcli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/web"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 func NewVersionsCommand(d *shared.Deps) *ffcli.Command {
@@ -1251,7 +1252,7 @@ func resolveAttachBuildVersion(ctx context.Context, d *shared.Deps, client *asc.
 func resolveAttachBuildVersionByID(ctx context.Context, client *asc.Client, versionID, requestedPlatform string) (asc.Resource[asc.AppStoreVersionAttributes], string, string, error) {
 	trimmedVersionID := strings.TrimSpace(versionID)
 	if trimmedVersionID == "" {
-		return asc.Resource[asc.AppStoreVersionAttributes]{}, "", "", fmt.Errorf("version ID is required")
+		return asc.Resource[asc.AppStoreVersionAttributes]{}, "", "", fmt.Errorf("version ID is %w", inputerror.ErrRequired)
 	}
 	resp, err := client.GetAppStoreVersion(ctx, trimmedVersionID, asc.WithAppStoreVersionInclude([]string{"app"}))
 	if err != nil {
@@ -1381,7 +1382,7 @@ func releaseTypeForEarliestReleaseDate(d *shared.Deps, command, releaseType, ear
 		return releaseType, nil
 	}
 	if releaseType != "" {
-		return "", shared.WithDiagnostic(d.UsageErrorf("%s: --earliest-release-date requires --release-type SCHEDULED, got --release-type %s", command, releaseType), shared.DiagnosticConflictingInput, "--earliest-release-date")
+		return "", shared.WithDiagnostic(d.InvalidUsageErrorf("%s: --earliest-release-date requires --release-type SCHEDULED, got --release-type %s", command, releaseType), shared.DiagnosticConflictingInput, "--earliest-release-date")
 	}
 	fmt.Fprintln(d.IO.ErrOut, "Warning: release type set to SCHEDULED because --earliest-release-date was given")
 	return "SCHEDULED", nil

@@ -339,7 +339,7 @@ func preflightCertificateExportDestination(d *shared.Deps, output string, force 
 			return fmt.Errorf("resolve input path: %w", absErr)
 		}
 		if outputAbs == filepath.Clean(inputAbs) {
-			return d.UsageErrorf("certificates export: --p12-out must differ from input path %q", input)
+			return d.InvalidUsageErrorf("certificates export: --p12-out must differ from input path %q", input)
 		}
 	}
 

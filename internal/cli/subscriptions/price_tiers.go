@@ -17,6 +17,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -429,7 +430,7 @@ The API returns each territory's change classification without applying prices.`
 					}
 					if change.StartDate != "" {
 						if _, err := time.Parse("2006-01-02", change.StartDate); err != nil {
-							return d.UsageError(fmt.Sprintf("proposed change %d: startDate must use YYYY-MM-DD", i+1))
+							return d.InvalidUsageError(fmt.Sprintf("proposed change %d: startDate must use YYYY-MM-DD", i+1))
 						}
 					}
 					if row.AdditionalPriceTiers != nil {
@@ -487,7 +488,7 @@ func decodeSubscriptionPriceTiersInput(data []byte) (*[]asc.ProposedSubscription
 	}
 	for i, row := range rows {
 		if row.MinQuantity == nil {
-			return nil, fmt.Errorf("price tier %d: minQuantity is required", i+1)
+			return nil, fmt.Errorf("price tier %d: minQuantity is %w", i+1, inputerror.ErrRequired)
 		}
 		tiers = append(tiers, asc.ProposedSubscriptionPriceTier{MinQuantity: *row.MinQuantity, SubscriptionPricePointID: strings.TrimSpace(row.SubscriptionPricePointID)})
 	}
@@ -500,7 +501,7 @@ func decodeSubscriptionPriceTiersInput(data []byte) (*[]asc.ProposedSubscription
 func readSubscriptionPricingInput(d *shared.Deps, path string) ([]byte, error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
-		return nil, fmt.Errorf("input path is required")
+		return nil, fmt.Errorf("input path is %w", inputerror.ErrRequired)
 	}
 	if path == "-" {
 		return d.ReadJSONFilePayloadKind(path, shared.JSONPayloadAny)

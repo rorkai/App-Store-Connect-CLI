@@ -19,6 +19,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 type csrGenerateSubject struct {
@@ -364,7 +365,7 @@ func validateCSRFileOutputPath(path string) (string, error) {
 func validateCSRFileOutputPathWithSeparator(path string, isPathSeparator func(uint8) bool) (string, error) {
 	trimmed := strings.TrimSpace(path)
 	if trimmed == "" {
-		return "", fmt.Errorf("output path is required")
+		return "", fmt.Errorf("output path is %w", inputerror.ErrRequired)
 	}
 	if isPathSeparator(trimmed[len(trimmed)-1]) {
 		return "", fmt.Errorf("output path must be a file")

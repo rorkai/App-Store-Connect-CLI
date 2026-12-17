@@ -17,6 +17,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	xcodecore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
 )
@@ -37,7 +38,7 @@ iOS, tvOS, and legacy profiles may use .mobileprovision.`
 var profileUUIDValidationRegex = &lazyregexp.Regexp{Expr: `(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`}
 
 var (
-	errProfilesInstallDirRequired = errors.New("--install-dir is required on non-macOS platforms")
+	errProfilesInstallDirRequired = fmt.Errorf("--install-dir is %w on non-macOS platforms", inputerror.ErrRequired)
 	profilesRuntimeGOOS           = runtime.GOOS
 	profilesUserHomeDirFn         = os.UserHomeDir
 	activeXcodeMajorVersionFn     = xcodecore.ActiveXcodeMajorVersion

@@ -223,7 +223,7 @@ Examples:
 				case slices.Contains(required, name) && !provided[name]:
 					return d.MissingUsageErrorf("--%s is required for %s", name, answer)
 				case !slices.Contains(required, name) && provided[name]:
-					return d.UsageErrorf("--%s does not apply to %s", name, answer)
+					return d.InvalidUsageErrorf("--%s does not apply to %s", name, answer)
 				}
 			}
 			if len(required) == 4 && declaration.FilingType != "LLM" && declaration.FilingType != "ALGORITHM" {

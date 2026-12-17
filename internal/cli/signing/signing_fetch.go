@@ -42,7 +42,7 @@ const maxProfileNameRotations = 20
 // device IDs were supplied but could never be applied.
 func rejectDeviceWithoutCreateMissing(d *shared.Deps, deviceIDs string, createMissing bool) error {
 	if !createMissing && strings.TrimSpace(deviceIDs) != "" {
-		return d.UsageError(deviceWithoutCreateMissingError)
+		return d.MissingUsageError(deviceWithoutCreateMissingError)
 	}
 	return nil
 }
@@ -187,7 +187,7 @@ Examples:
 					return d.UsageError("--all-devices requires --create-missing because devices are only applied to profiles this command creates")
 				}
 				if !isDeviceProfileType(profType) {
-					return d.UsageErrorf("--all-devices requires a development or ad hoc profile type; %s profiles have no device list", profType)
+					return d.InvalidUsageErrorf("--all-devices requires a development or ad hoc profile type; %s profiles have no device list", profType)
 				}
 				if strings.TrimSpace(*deviceIDs) != "" {
 					return d.InvalidUsageError("--all-devices and --device are mutually exclusive")

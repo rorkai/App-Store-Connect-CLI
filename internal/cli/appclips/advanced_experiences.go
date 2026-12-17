@@ -12,6 +12,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 const placeFlagUsage = "Place as a JSON object, or @file:PATH to read it from a file"
@@ -48,7 +49,7 @@ func parseInlineLocalizations(values []string) ([]asc.AppClipAdvancedExperienceL
 		localization.Title = strings.TrimSpace(localization.Title)
 		localization.Subtitle = strings.TrimSpace(localization.Subtitle)
 		if localization.Title == "" {
-			return nil, fmt.Errorf("--inline-localization %d: title is required", i+1)
+			return nil, fmt.Errorf("--inline-localization %d: title is %w", i+1, inputerror.ErrRequired)
 		}
 		localizations = append(localizations, localization)
 	}

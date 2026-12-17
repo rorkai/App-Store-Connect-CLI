@@ -95,7 +95,7 @@ func resolveTwoFactorPreferenceWith(d *shared.Deps, methodFlag string, phoneIDFl
 
 	if method != appleauth.TwoFactorDeliverySMS {
 		if phoneID != 0 {
-			return appleauth.TwoFactorPreference{}, d.UsageError(phoneIDSource + " requires --two-factor-method sms")
+			return appleauth.TwoFactorPreference{}, d.MissingUsageError(phoneIDSource + " requires --two-factor-method sms")
 		}
 		if method == appleauth.TwoFactorMethodSecurityKey {
 			return appleauth.TwoFactorPreference{Delivery: method}, nil

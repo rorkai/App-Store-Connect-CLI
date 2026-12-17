@@ -197,7 +197,7 @@ func stageLibraryVideo(ctx context.Context, d *shared.Deps, command, flagName, s
 	switch strings.ToLower(filepath.Ext(source)) {
 	case ".mp4", ".m4v", ".mov":
 	default:
-		return nil, d.UsageErrorf("%s: %s must have a .mp4, .m4v, or .mov extension", command, flagName)
+		return nil, d.InvalidUsageErrorf("%s: %s must have a .mp4, .m4v, or .mov extension", command, flagName)
 	}
 	file, err := rootfs.OpenFile(source)
 	if err != nil {
@@ -216,7 +216,7 @@ func stageLibraryVideoFile(ctx context.Context, d *shared.Deps, command, source 
 		return nil, d.UsageErr(fmt.Errorf("%s: %w", command, err))
 	}
 	if info.Size() > 524288000 {
-		return nil, d.UsageErrorf("%s: file exceeds 500 MiB", command)
+		return nil, d.InvalidUsageErrorf("%s: file exceeds 500 MiB", command)
 	}
 	staged := &stagedLibraryVideo{size: info.Size()}
 	if staged.dir, err = os.MkdirTemp("", "asc-library-video-"); err != nil {

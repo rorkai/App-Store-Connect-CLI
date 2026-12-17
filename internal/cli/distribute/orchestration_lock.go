@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 const (
@@ -36,7 +37,7 @@ func acquireDistributionRunLock(ctx context.Context, d *shared.Deps, stateDir, r
 // lock pathname can never be accepted by a later checkpoint.
 func acquireDistributionRunLockLease(ctx context.Context, d *shared.Deps, stateDir, runID string) (func() error, func() error, error) {
 	if ctx == nil {
-		return nil, nil, fmt.Errorf("distribution run lock context is required")
+		return nil, nil, fmt.Errorf("distribution run lock context is %w", inputerror.ErrRequired)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err

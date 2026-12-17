@@ -23,6 +23,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/itunes"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
@@ -238,7 +239,7 @@ Examples:
 func resolveCommunityWallGitHubIdentity(ctx context.Context) (string, string, error) {
 	if _, _, err := communityWallGHCommandRunner(ctx, "auth", "status"); err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
-			return "", "", fmt.Errorf("gh CLI is required; install it from https://cli.github.com/")
+			return "", "", fmt.Errorf("gh CLI is %w; install it from https://cli.github.com/", inputerror.ErrRequired)
 		}
 		return "", "", fmt.Errorf("gh auth status failed; run 'gh auth login' first")
 	}
@@ -246,7 +247,7 @@ func resolveCommunityWallGitHubIdentity(ctx context.Context) (string, string, er
 	stdout, stderr, err := communityWallGHCommandRunner(ctx, "auth", "token")
 	if err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
-			return "", "", fmt.Errorf("gh CLI is required; install it from https://cli.github.com/")
+			return "", "", fmt.Errorf("gh CLI is %w; install it from https://cli.github.com/", inputerror.ErrRequired)
 		}
 		message := strings.TrimSpace(string(stderr))
 		if message == "" {
@@ -387,7 +388,7 @@ func promptCommunityWallSubmitText(message, help string, validator shared.Prompt
 
 func validateCommunityWallRequiredValue(value string) error {
 	if strings.TrimSpace(value) == "" {
-		return fmt.Errorf("value is required")
+		return fmt.Errorf("value is %w", inputerror.ErrRequired)
 	}
 	return nil
 }
@@ -395,7 +396,7 @@ func validateCommunityWallRequiredValue(value string) error {
 func validateCommunityWallLinkValue(value string) error {
 	value = strings.TrimSpace(value)
 	if value == "" {
-		return fmt.Errorf("value is required")
+		return fmt.Errorf("value is %w", inputerror.ErrRequired)
 	}
 	if err := validateCommunityWallHTTPURL(value); err != nil {
 		return fmt.Errorf("must be a valid http/https URL")
@@ -655,10 +656,10 @@ func normalizeCommunityWallSourceEntry(entry communityWallEntry, index int) (com
 	entry.Icon = strings.TrimSpace(entry.Icon)
 
 	if entry.App == "" {
-		return communityWallEntry{}, fmt.Errorf("entry #%d: 'app' is required", index)
+		return communityWallEntry{}, fmt.Errorf("entry #%d: 'app' is %w", index, inputerror.ErrRequired)
 	}
 	if entry.Link == "" {
-		return communityWallEntry{}, fmt.Errorf("entry #%d: 'link' is required", index)
+		return communityWallEntry{}, fmt.Errorf("entry #%d: 'link' is %w", index, inputerror.ErrRequired)
 	}
 	if err := validateCommunityWallHTTPURL(entry.Link); err != nil {
 		return communityWallEntry{}, fmt.Errorf("entry #%d: 'link' must be a valid http/https URL", index)

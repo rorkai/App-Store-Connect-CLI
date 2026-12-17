@@ -149,7 +149,7 @@ func requireMetadataDir(d *shared.Deps, dir, dirFlag string, includes []string) 
 		return nil
 	}
 	hint := fmt.Sprintf("Pass the directory that holds your metadata files to %s, or pull current values into a new directory with asc metadata pull --app APP_ID --version VERSION --dir ./metadata-current --include %s.", dirFlag, strings.Join(includes, ","))
-	missing := d.UsageErrorf("%s does not exist: %s", dirFlag, dir)
+	missing := d.MissingUsageErrorf("%s does not exist: %s", dirFlag, dir)
 	return shared.WithDiagnostic(d.WithUsageHint(missing, shared.JSONHint(hint)), shared.DiagnosticFileNotFound, dirFlag)
 }
 

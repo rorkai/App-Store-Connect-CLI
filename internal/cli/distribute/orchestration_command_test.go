@@ -108,7 +108,7 @@ func TestDistributionApplyWellFormedConfirmationMismatchRemainsUsageError(t *tes
 		if request.Confirmation != confirmation {
 			t.Fatalf("confirmation = %q", request.Confirmation)
 		}
-		return nil, executorDeps.UsageError("--confirm must be the exact planHash")
+		return nil, executorDeps.InvalidUsageError("--confirm must be the exact planHash")
 	})
 	if err := cmd.FlagSet.Parse([]string{"--plan", "/private/plan.json", "--confirm", confirmation, "--output", "json"}); err != nil {
 		t.Fatal(err)

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // SubmitReadinessIssue describes submission-blocking missing fields for a locale.
@@ -121,7 +122,7 @@ func AppUpdateRequiresWhatsNew(ctx context.Context, client *asc.Client, appID, p
 // block the primary mutation.
 func ResolveSubmitReadinessOptionsForVersion(ctx context.Context, client *asc.Client, versionID, appID, platform string) (SubmitReadinessOptions, error) {
 	if client == nil {
-		return SubmitReadinessOptions{}, fmt.Errorf("client is required")
+		return SubmitReadinessOptions{}, fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 
 	resolvedAppID := strings.TrimSpace(appID)
@@ -129,7 +130,7 @@ func ResolveSubmitReadinessOptionsForVersion(ctx context.Context, client *asc.Cl
 	if resolvedAppID == "" || resolvedPlatform == "" {
 		trimmedVersionID := strings.TrimSpace(versionID)
 		if trimmedVersionID == "" {
-			return SubmitReadinessOptions{}, fmt.Errorf("version id is required when app or platform is unknown")
+			return SubmitReadinessOptions{}, fmt.Errorf("version id is %w when app or platform is unknown", inputerror.ErrRequired)
 		}
 
 		versionResp, err := client.GetAppStoreVersion(ctx, trimmedVersionID, asc.WithAppStoreVersionInclude([]string{"app"}))

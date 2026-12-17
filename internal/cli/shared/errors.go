@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/diagnosticoutput"
@@ -577,22 +578,29 @@ func AppRequiredRecoveryHint(err error) string {
 	return ""
 }
 
-// usageKindOf returns the usage error kind err's type states: its own usage
-// kind, an invalid flag value, or the kind its diagnostic names.
+// usageKindOf returns the usage error kind for err, which a command rejected
+// as input: missing when err's type says the input was not supplied (a
+// missing flag, a required-input diagnostic, or inputerror.ErrRequired),
+// other for flag syntax the parser could not apply, the kind of a usage error
+// it wraps, and otherwise an invalid value.
 func usageKindOf(err error) UsageErrorKind {
 	if _, ok := errors.AsType[*InvalidFlagValueError](err); ok {
 		return UsageErrorInvalidValue
 	}
+	if _, ok := errors.AsType[FlagSyntaxError](err); ok {
+		return UsageErrorOther
+	}
+	if _, ok := errors.AsType[*MissingFlagError](err); ok {
+		return UsageErrorMissingRequired
+	}
 	if kind := ClassifyUsageError(err); kind != "" {
 		return kind
 	}
-	if diagnostic, ok := DiagnosticFromError(err); ok {
-		switch diagnostic.Code.ErrorType() {
-		case DiagnosticRequiredInputMissing:
-			return UsageErrorMissingRequired
-		case DiagnosticInvalidInput, DiagnosticConflictingInput:
-			return UsageErrorInvalidValue
-		}
+	if diagnostic, ok := DiagnosticFromError(err); ok && diagnostic.Code.ErrorType() == DiagnosticRequiredInputMissing {
+		return UsageErrorMissingRequired
 	}
-	return UsageErrorOther
+	if errors.Is(err, inputerror.ErrRequired) {
+		return UsageErrorMissingRequired
+	}
+	return UsageErrorInvalidValue
 }

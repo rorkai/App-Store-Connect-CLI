@@ -143,7 +143,7 @@ No product or group is deleted.`,
 		FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if len(args) != 0 {
-				return d.UsageError("catalog " + mode + " does not accept positional arguments")
+				return d.InvalidUsageError("catalog " + mode + " does not accept positional arguments")
 			}
 			if _, err := shared.ValidateOutputFormat(*out.Output, *out.Pretty); err != nil {
 				return d.UsageErr(err)
@@ -161,7 +161,7 @@ No product or group is deleted.`,
 			})
 			if useSavedPlan {
 				if strings.TrimSpace(*planPath) == "" {
-					return d.UsageError("--" + planFlag + " requires a file path")
+					return d.MissingUsageError("--" + planFlag + " requires a file path")
 				}
 				if !shared.IsNumericAppID(appID) {
 					return d.UsageError("saved catalog plans require a numeric app ID")

@@ -18,6 +18,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/signing"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
 
@@ -171,13 +172,13 @@ func observeInstalledAppOnDeviceWithRunner(
 		return observation, &DeviceObservationUnsupportedError{Platform: platform}
 	}
 	if ctx == nil {
-		return observation, fmt.Errorf("connected-device observation context is required")
+		return observation, fmt.Errorf("connected-device observation context is %w", inputerror.ErrRequired)
 	}
 	if err := validateDeviceObservationRequest(request); err != nil {
 		return observation, err
 	}
 	if runner == nil {
-		return observation, fmt.Errorf("connected-device observation runner is required")
+		return observation, fmt.Errorf("connected-device observation runner is %w", inputerror.ErrRequired)
 	}
 
 	boundedContext, cancel := context.WithTimeout(ctx, request.Timeout)
@@ -263,7 +264,7 @@ func validateDeviceObservationRequest(request deviceObservationRequest) error {
 
 func validateDeviceObservationText(label, value string, limit int) error {
 	if value == "" {
-		return fmt.Errorf("%s is required", label)
+		return fmt.Errorf("%s is %w", label, inputerror.ErrRequired)
 	}
 	if value != strings.TrimSpace(value) {
 		return fmt.Errorf("%s must not contain leading or trailing whitespace", label)
@@ -394,7 +395,7 @@ func parseDeviceObservationEnvelope(payload []byte) (deviceObservationEnvelope, 
 		return deviceObservationEnvelope{}, fmt.Errorf("parse devicectl JSON output: unsupported JSON schema version %d", envelope.Info.JSONVersion)
 	}
 	if envelope.Info.Outcome == "" {
-		return deviceObservationEnvelope{}, fmt.Errorf("parse devicectl JSON output: outcome is required")
+		return deviceObservationEnvelope{}, fmt.Errorf("parse devicectl JSON output: outcome is %w", inputerror.ErrRequired)
 	}
 	return envelope, nil
 }
@@ -515,7 +516,7 @@ func interpretDeviceObservation(
 		return observation, fmt.Errorf("parse devicectl apps result: invalid schema")
 	}
 	if result.Apps == nil {
-		return observation, fmt.Errorf("parse devicectl apps result: apps are required")
+		return observation, fmt.Errorf("parse devicectl apps result: apps are %w", inputerror.ErrRequired)
 	}
 	var matched bool
 	var actualVersion string

@@ -8,13 +8,14 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 const buildUploadLookupLimit = 200
 
 func waitForBuildUploadID(ctx context.Context, client *asc.Client, appID, version, buildNumber, platform string, exportStartedAt, exportCompletedAt time.Time, pollInterval time.Duration) (string, error) {
 	if client == nil {
-		return "", fmt.Errorf("client is required")
+		return "", fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	if pollInterval <= 0 {
 		pollInterval = shared.PublishDefaultPollInterval

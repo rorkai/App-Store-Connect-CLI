@@ -11,6 +11,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // PricingSetCommandConfig configures pricing set commands.
@@ -339,7 +340,7 @@ func resolveBaseTerritoryID(ctx context.Context, client *asc.Client, appID strin
 	schedule, err := client.GetAppPriceSchedule(ctx, appID)
 	if err != nil {
 		if asc.IsNotFound(err) {
-			return "", fmt.Errorf("--base-territory is required when app price schedule is missing")
+			return "", fmt.Errorf("--base-territory is %w when app price schedule is missing", inputerror.ErrRequired)
 		}
 		return "", fmt.Errorf("get app price schedule: %w", err)
 	}

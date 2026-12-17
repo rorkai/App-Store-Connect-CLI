@@ -15,6 +15,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // TestFlightConfig is the YAML export schema for TestFlight config.
@@ -204,7 +205,7 @@ Examples:
 
 func pullTestFlightConfig(ctx context.Context, client testFlightSyncClient, appID string, opts testFlightPullOptions) (*TestFlightConfig, error) {
 	if client == nil {
-		return nil, fmt.Errorf("client is required")
+		return nil, fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	ctx = asc.WithNoRedirectReads(ctx)
 
@@ -742,7 +743,7 @@ func formatTesterName(firstName, lastName string) string {
 func resolveTestFlightOutputPath(d *shared.Deps, outputPath string) (string, error) {
 	trimmed := strings.TrimSpace(outputPath)
 	if trimmed == "" {
-		return "", fmt.Errorf("output path is required")
+		return "", fmt.Errorf("output path is %w", inputerror.ErrRequired)
 	}
 	if strings.HasSuffix(trimmed, string(filepath.Separator)) {
 		return "", fmt.Errorf("output path must be a file")
@@ -770,14 +771,14 @@ func resolveTestFlightOutputPath(d *shared.Deps, outputPath string) (string, err
 
 func marshalTestFlightConfigYAML(config *TestFlightConfig) ([]byte, error) {
 	if config == nil {
-		return nil, fmt.Errorf("config is required")
+		return nil, fmt.Errorf("config is %w", inputerror.ErrRequired)
 	}
 	return yaml.Marshal(config)
 }
 
 func writeTestFlightConfigYAML(outputPath string, config *TestFlightConfig) error {
 	if config == nil {
-		return fmt.Errorf("config is required")
+		return fmt.Errorf("config is %w", inputerror.ErrRequired)
 	}
 
 	if err := os.MkdirAll(filepath.Dir(outputPath), 0o755); err != nil {

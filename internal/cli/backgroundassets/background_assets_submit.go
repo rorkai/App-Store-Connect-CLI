@@ -13,6 +13,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 const backgroundAssetVersionStateComplete = "COMPLETE"
@@ -329,7 +330,7 @@ type backgroundAssetSubmitClient interface {
 
 func validateBackgroundAssetReviewSubmissionCreateReceipt(response *asc.ReviewSubmissionResponse, appID, platform string) error {
 	if response == nil {
-		return fmt.Errorf("created review submission response is required")
+		return fmt.Errorf("created review submission response is %w", inputerror.ErrRequired)
 	}
 	resource := &response.Data
 	if resource.Type != asc.ResourceTypeReviewSubmissions {
@@ -373,7 +374,7 @@ func validateBackgroundAssetReviewSubmissionBeforeAdd(ctx context.Context, d *sh
 		return err
 	}
 	if response == nil {
-		return fmt.Errorf("review submission response is required")
+		return fmt.Errorf("review submission response is %w", inputerror.ErrRequired)
 	}
 	resource := &response.Data
 	if resource.Type != asc.ResourceTypeReviewSubmissions {

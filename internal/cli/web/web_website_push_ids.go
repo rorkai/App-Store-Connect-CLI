@@ -11,6 +11,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -157,7 +158,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			request := webcore.DeveloperWebsitePushIDCreateRequest{Name: *name, Identifier: *identifier}
 			if err := request.Validate(); err != nil {
-				if errors.Is(err, webcore.ErrWebsitePushIDFieldRequired) {
+				if errors.Is(err, inputerror.ErrRequired) {
 					return d.MissingUsageError(websitePushIDCreateUsageError(err))
 				}
 				return d.InvalidUsageError(websitePushIDCreateUsageError(err))

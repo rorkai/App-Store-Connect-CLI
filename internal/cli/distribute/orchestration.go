@@ -19,6 +19,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/signing"
 	core "github.com/rudrankriyam/App-Store-Connect-CLI/internal/distribution"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	localxcode "github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
 )
@@ -1504,7 +1505,7 @@ func validPreparedResultFromPublishForOrchestration(receipt core.PublishReceipt,
 
 func canonicalAbsolutePath(value string) (string, error) {
 	if strings.TrimSpace(value) == "" {
-		return "", fmt.Errorf("path is required")
+		return "", fmt.Errorf("path is %w", inputerror.ErrRequired)
 	}
 	abs, err := filepath.Abs(filepath.Clean(value))
 	if err != nil {
@@ -1515,7 +1516,7 @@ func canonicalAbsolutePath(value string) (string, error) {
 
 func resolveDistributionConfigPath(configPath, value string) (string, error) {
 	if strings.TrimSpace(value) == "" {
-		return "", fmt.Errorf("path is required")
+		return "", fmt.Errorf("path is %w", inputerror.ErrRequired)
 	}
 	if filepath.IsAbs(value) {
 		return canonicalAbsolutePath(value)

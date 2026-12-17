@@ -3,6 +3,8 @@ package shared
 import (
 	"flag"
 	"fmt"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // CI report format types
@@ -29,10 +31,10 @@ func ValidateReportFlags() error {
 		return fmt.Errorf("--report must be %q if specified, got %q", ReportFormatJUnit, reportFormat)
 	}
 	if reportFormat == ReportFormatJUnit && reportFile == "" {
-		return fmt.Errorf("--report-file is required when --report is specified")
+		return fmt.Errorf("--report-file is %w when --report is specified", inputerror.ErrRequired)
 	}
 	if reportFile != "" && reportFormat == "" {
-		return fmt.Errorf("--report is required when --report-file is specified")
+		return fmt.Errorf("--report is %w when --report-file is specified", inputerror.ErrRequired)
 	}
 	return nil
 }

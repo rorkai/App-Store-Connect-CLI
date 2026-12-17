@@ -24,6 +24,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"golang.org/x/sys/unix"
 
@@ -258,7 +259,7 @@ func writeSigningRunJournal(journal signingRunJournal, overwrite bool) error {
 
 func removeSigningRunJournalWithAnchor(anchor *signingRunStateAnchor) error {
 	if anchor == nil {
-		return fmt.Errorf("remove signing journal: state anchor is required")
+		return fmt.Errorf("remove signing journal: state anchor is %w", inputerror.ErrRequired)
 	}
 	err := anchor.removeFile("journal.json")
 	if errors.Is(err, os.ErrNotExist) {
@@ -1174,7 +1175,7 @@ func runSigningRunChild(ctx context.Context, after func(time.Duration) <-chan ti
 		return err
 	}
 	if len(argv) == 0 || strings.TrimSpace(argv[0]) == "" {
-		return fmt.Errorf("run signing child: command is required")
+		return fmt.Errorf("run signing child: command is %w", inputerror.ErrRequired)
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Env = SanitizedChildEnvironment(os.Environ())

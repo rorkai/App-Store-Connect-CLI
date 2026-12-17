@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // Version-resolution diagnostics run after a lookup or create has already
@@ -353,7 +354,7 @@ func readAppStoreVersionCreateConflict(ctx context.Context, client *asc.Client, 
 	version = strings.TrimSpace(version)
 	platform = strings.ToUpper(strings.TrimSpace(platform))
 	if platform == "" {
-		return appStoreVersionCreateConflict{}, errors.New("platform is required")
+		return appStoreVersionCreateConflict{}, fmt.Errorf("platform is %w", inputerror.ErrRequired)
 	}
 	listing, err := readAppStoreVersionDiagnosticListing(ctx, client, appID, platform)
 	if err != nil {
@@ -403,7 +404,7 @@ func readAppStoreVersionCreateConflict(ctx context.Context, client *asc.Client, 
 
 func readAppStoreVersionDiagnosticListing(ctx context.Context, client *asc.Client, appID, platform string) (appStoreVersionDiagnosticListing, error) {
 	if client == nil || appID == "" {
-		return appStoreVersionDiagnosticListing{}, errors.New("app ID is required")
+		return appStoreVersionDiagnosticListing{}, fmt.Errorf("app ID is %w", inputerror.ErrRequired)
 	}
 	if err := ctx.Err(); err != nil {
 		return appStoreVersionDiagnosticListing{}, err

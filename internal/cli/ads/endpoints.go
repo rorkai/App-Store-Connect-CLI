@@ -22,6 +22,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 type endpointFlagValues struct {
@@ -589,7 +590,7 @@ func collectPathParams(spec appleads.EndpointSpec, flags endpointFlagValues) (ma
 		ptr := flags.pathStrings[param.Name]
 		value := value(ptr)
 		if param.Required && value == "" {
-			return nil, fmt.Errorf("--%s is required", param.Flag)
+			return nil, fmt.Errorf("--%s is %w", param.Flag, inputerror.ErrRequired)
 		}
 		if value != "" && param.Type == appleads.ParamInt {
 			if parsed, err := strconv.ParseInt(value, 10, 64); err != nil {
@@ -612,7 +613,7 @@ func collectQuery(spec appleads.EndpointSpec, flags endpointFlagValues) (url.Val
 			provided := shared.FlagProvided(flags.flagSet, param.Flag)
 			if raw == 0 {
 				if param.Required {
-					return nil, fmt.Errorf("--%s is required", param.Flag)
+					return nil, fmt.Errorf("--%s is %w", param.Flag, inputerror.ErrRequired)
 				}
 				if provided && (param.Name == "limit" || param.Name == "pageSize") {
 					maxLimit := appleads.MaxPageLimit(spec)
@@ -657,7 +658,7 @@ func collectQuery(spec appleads.EndpointSpec, flags endpointFlagValues) (url.Val
 				}
 				if len(rawValues) == 0 {
 					if param.Required {
-						return nil, fmt.Errorf("--%s is required", param.Flag)
+						return nil, fmt.Errorf("--%s is %w", param.Flag, inputerror.ErrRequired)
 					}
 					continue
 				}
@@ -683,7 +684,7 @@ func collectQuery(spec appleads.EndpointSpec, flags endpointFlagValues) (url.Val
 			}
 			if raw == "" {
 				if param.Required {
-					return nil, fmt.Errorf("--%s is required", param.Flag)
+					return nil, fmt.Errorf("--%s is %w", param.Flag, inputerror.ErrRequired)
 				}
 				continue
 			}
@@ -713,7 +714,7 @@ func isASCIIAlpha(value byte) bool {
 func validatePlatformAppSearch(query url.Values) error {
 	text := strings.TrimSpace(query.Get("query"))
 	if text == "" && strings.TrimSpace(query.Get("cpids")) == "" && query.Get("returnOwnedApps") != "true" {
-		return fmt.Errorf("at least one of --query, --cpids, or --return-owned-apps is required")
+		return fmt.Errorf("at least one of --query, --cpids, or --return-owned-apps is %w", inputerror.ErrRequired)
 	}
 	if text == "" {
 		return nil
@@ -817,9 +818,9 @@ func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, conf
 	}
 	if spec.RiskConfirm && spec.RiskConfirmBodyField != "" && !confirmed && riskConfirmationRequired(spec, body) {
 		if spec.Name == "platform-update-campaign" {
-			return missingConfirm(fmt.Errorf("--confirm is required unless status is %q and only non-spend fields are changed", spec.RiskConfirmBodyValue))
+			return missingConfirm(fmt.Errorf("--confirm is %w unless status is %q and only non-spend fields are changed", inputerror.ErrRequired, spec.RiskConfirmBodyValue))
 		}
-		return missingConfirm(fmt.Errorf("--confirm is required unless %s is explicitly %q; otherwise acknowledge %s", spec.RiskConfirmBodyField, spec.RiskConfirmBodyValue, riskConfirmationImpact))
+		return missingConfirm(fmt.Errorf("--confirm is %w unless %s is explicitly %q; otherwise acknowledge %s", inputerror.ErrRequired, spec.RiskConfirmBodyField, spec.RiskConfirmBodyValue, riskConfirmationImpact))
 	}
 	if spec.Method == http.MethodPost && strings.HasPrefix(spec.Path, "v1/") && strings.HasSuffix(spec.Path, "/query") {
 		if err := validatePlatformQueryMigration(spec, body); err != nil {
@@ -855,7 +856,7 @@ func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, conf
 		}
 		features, ok := payload["productFeatures"]
 		if !ok {
-			return fmt.Errorf("productFeatures is required")
+			return fmt.Errorf("productFeatures is %w", inputerror.ErrRequired)
 		}
 		if err := validateProductFeatures(features); err != nil {
 			return err
@@ -874,7 +875,7 @@ func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, conf
 	}
 	if delegations, present := payload["delegations"]; present {
 		if spec.ConfirmBodyField == "delegations" && !confirmed {
-			return missingConfirm(fmt.Errorf("--confirm is required when replacing delegations"))
+			return missingConfirm(fmt.Errorf("--confirm is %w when replacing delegations", inputerror.ErrRequired))
 		}
 		if err := validateDelegations(delegations); err != nil {
 			return err
@@ -1488,7 +1489,7 @@ func nestedRiskConfirmationPayload(payload map[string]json.RawMessage, fieldPath
 func requireNonEmptyJSONString(payload map[string]json.RawMessage, field string) error {
 	raw, ok := payload[field]
 	if !ok {
-		return fmt.Errorf("%s is required", field)
+		return fmt.Errorf("%s is %w", field, inputerror.ErrRequired)
 	}
 	var value string
 	if err := json.Unmarshal(raw, &value); err != nil || strings.TrimSpace(value) == "" {
@@ -1521,7 +1522,7 @@ func validateDelegations(raw json.RawMessage) error {
 		}
 		rawType, ok := delegation["resourceType"]
 		if !ok {
-			return fmt.Errorf("delegations[%d].resourceType is required", index)
+			return fmt.Errorf("delegations[%d].resourceType is %w", index, inputerror.ErrRequired)
 		}
 		var resourceType string
 		if err := json.Unmarshal(rawType, &resourceType); err != nil || (resourceType != "CONTENT_PROVIDER" && resourceType != "BUSINESS_BRAND") {

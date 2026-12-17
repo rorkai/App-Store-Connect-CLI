@@ -13,9 +13,10 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
-var errSubscriptionPriceTierIntentRequired = errors.New("--additional-price-tiers is required when changing a price with volume tiers or unverified tier linkage. Supply all desired tiers or [] for a single-tier price")
+var errSubscriptionPriceTierIntentRequired = fmt.Errorf("--additional-price-tiers is %w when changing a price with volume tiers or unverified tier linkage. Supply all desired tiers or [] for a single-tier price", inputerror.ErrRequired)
 
 // Price write decisions that depend on absence must account for every advertised row.
 type priceCollectionCount struct {

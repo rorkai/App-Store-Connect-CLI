@@ -47,7 +47,7 @@ func normalizeBuildProcessingStateFilterTo(stderr io.Writer, raw string, options
 
 	values := SplitCSVUpper(raw)
 	if len(values) == 0 {
-		return nil, usageErrorfTo(stderr, "%s must include at least one state", flagName)
+		return nil, invalidUsageErrorfTo(stderr, "%s must include at least one state", flagName)
 	}
 
 	if len(values) == 1 && values[0] == "ALL" {

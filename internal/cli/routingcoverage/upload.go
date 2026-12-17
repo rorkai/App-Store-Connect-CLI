@@ -13,6 +13,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -96,7 +97,7 @@ func prepareRoutingCoverageFile(d *shared.Deps, path string, checksumFunc func(i
 func resolveRoutingCoverageSource(d *shared.Deps, path string) (string, string, string, error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
-		return "", "", "", fmt.Errorf("file is required")
+		return "", "", "", fmt.Errorf("file is %w", inputerror.ErrRequired)
 	}
 
 	absolutePath, err := d.Abs(path)
@@ -408,18 +409,18 @@ func UploadPreparedRoutingCoverageFileWith(ctx context.Context, d *shared.Deps, 
 func ReplaceRoutingCoverageWithPreparedFileWith(ctx context.Context, d *shared.Deps, client *asc.Client, versionID, currentCoverageID string, file PreparedRoutingCoverageFile) (*asc.RoutingAppCoverageResponse, error) {
 	currentCoverageID = strings.TrimSpace(currentCoverageID)
 	if currentCoverageID == "" {
-		return nil, fmt.Errorf("current routing coverage ID is required")
+		return nil, fmt.Errorf("current routing coverage ID is %w", inputerror.ErrRequired)
 	}
 	return uploadPreparedRoutingCoverageFile(ctx, d, client, versionID, currentCoverageID, file)
 }
 
 func uploadPreparedRoutingCoverageFile(ctx context.Context, d *shared.Deps, client *asc.Client, versionID, currentCoverageID string, file PreparedRoutingCoverageFile) (*asc.RoutingAppCoverageResponse, error) {
 	if client == nil {
-		return nil, fmt.Errorf("client is required")
+		return nil, fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	versionID = strings.TrimSpace(versionID)
 	if versionID == "" {
-		return nil, fmt.Errorf("version ID is required")
+		return nil, fmt.Errorf("version ID is %w", inputerror.ErrRequired)
 	}
 	if ctx == nil {
 		ctx = context.Background()

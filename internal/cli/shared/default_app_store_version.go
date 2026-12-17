@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // Default App Store version resolution picks the version a caller most likely
@@ -120,11 +121,11 @@ var ErrNoDefaultAppStoreVersion = fmt.Errorf("no default App Store version: %w",
 // resolved version and its platform on stderr through Note.
 func ResolveDefaultAppStoreVersion(ctx context.Context, client *asc.Client, appID, platform string) (DefaultAppStoreVersion, error) {
 	if client == nil {
-		return DefaultAppStoreVersion{}, fmt.Errorf("client is required")
+		return DefaultAppStoreVersion{}, fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	trimmedAppID := strings.TrimSpace(appID)
 	if trimmedAppID == "" {
-		return DefaultAppStoreVersion{}, fmt.Errorf("app id is required")
+		return DefaultAppStoreVersion{}, fmt.Errorf("app id is %w", inputerror.ErrRequired)
 	}
 	trimmedPlatform := strings.ToUpper(strings.TrimSpace(platform))
 

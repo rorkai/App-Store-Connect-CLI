@@ -18,6 +18,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // TestAction identifies the xcodebuild operation selected by TestOptions.
@@ -148,7 +150,7 @@ func ValidateTestOptions(opts TestOptions) error {
 	switch TestAction(opts.Action) {
 	case TestActionTest, TestActionBuildForTesting:
 		if countNonEmpty(opts.WorkspacePath, opts.ProjectPath, opts.PackagePath) != 1 {
-			return fmt.Errorf("exactly one of --workspace, --project, or --package-path is required")
+			return fmt.Errorf("exactly one of --workspace, --project, or --package-path is %w", inputerror.ErrRequired)
 		}
 		if opts.Scheme == "" {
 			return missingFlag("--scheme")
@@ -1170,7 +1172,7 @@ func ParseTestResultSummary(data []byte) (*TestSummary, error) {
 			missing = append(missing, "skippedTests")
 		}
 		if len(missing) > 0 {
-			return nil, fmt.Errorf("xcresulttool summary is missing required test counts: %s", strings.Join(missing, ", "))
+			return nil, fmt.Errorf("xcresulttool summary is missing %w test counts: %s", inputerror.ErrRequired, strings.Join(missing, ", "))
 		}
 	}
 	if !testCountsMatch(total, passed, failed, skipped) {

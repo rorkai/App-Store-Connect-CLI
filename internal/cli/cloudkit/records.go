@@ -213,11 +213,11 @@ func (f serverKeyFlags) backend(d *shared.Deps, scope cloudkitcore.Scope) (cloud
 			}
 			return cloudkitcore.NewWebServicesClient(keyID, key, cloudkitcore.WithTransport(d.HTTPTransport())), nil
 		case flagKeyID != "":
-			return nil, d.UsageErrorf("--key-id needs --private-key or %s", privateKeyPathEnvVar)
+			return nil, d.MissingUsageErrorf("--key-id needs --private-key or %s", privateKeyPathEnvVar)
 		case flagKeyPath != "":
-			return nil, d.UsageErrorf("--private-key needs --key-id or %s", keyIDEnvVar)
+			return nil, d.MissingUsageErrorf("--private-key needs --key-id or %s", keyIDEnvVar)
 		case auth == "server":
-			return nil, d.UsageErrorf("--auth server needs --key-id and --private-key, or %s and %s", keyIDEnvVar, privateKeyPathEnvVar)
+			return nil, d.MissingUsageErrorf("--auth server needs --key-id and --private-key, or %s and %s", keyIDEnvVar, privateKeyPathEnvVar)
 		}
 	}
 	resolved, err := cloudkitcore.ResolveToken(cloudkitcore.UserToken)
@@ -636,7 +636,7 @@ func recordNameFlags(d *shared.Deps, names []string) ([]string, error) {
 		}
 	}
 	if len(out) > cloudkitcore.MaxBatchSize {
-		return nil, d.UsageErrorf("--name accepts at most %d records", cloudkitcore.MaxBatchSize)
+		return nil, d.InvalidUsageErrorf("--name accepts at most %d records", cloudkitcore.MaxBatchSize)
 	}
 	return out, nil
 }

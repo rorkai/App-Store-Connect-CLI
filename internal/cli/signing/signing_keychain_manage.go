@@ -453,7 +453,7 @@ func resolveExistingKeychainPath(d *shared.Deps, path, action string) (string, e
 	for _, protected := range protectedKeychainFiles() {
 		protectedInfo, err := os.Stat(protected)
 		if err == nil && os.SameFile(info, protectedInfo) {
-			return "", d.UsageErrorf("signing keychain %s: refusing to operate on the login or System keychain; pass an explicit dedicated keychain path", action)
+			return "", d.InvalidUsageErrorf("signing keychain %s: refusing to operate on the login or System keychain; pass an explicit dedicated keychain path", action)
 		}
 	}
 	return physical, nil
@@ -517,7 +517,7 @@ func readSigningKeychainPassword(d *shared.Deps, path, action string) ([]byte, e
 	password := trimSigningKeychainSecret(data)
 	if len(password) == 0 {
 		clear(data)
-		return nil, d.UsageErrorf("signing keychain %s: keychain password is empty", action)
+		return nil, d.InvalidUsageErrorf("signing keychain %s: keychain password is empty", action)
 	}
 	if bytes.ContainsAny(password, "\r\n\x00") {
 		clear(data)

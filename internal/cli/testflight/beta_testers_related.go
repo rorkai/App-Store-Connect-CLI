@@ -111,7 +111,7 @@ Examples:
 				testerValue = aliasValue
 			} else if aliasValue != "" && aliasValue != testerValue {
 				return shared.WithDiagnostic(
-					d.UsageErrorCtx(ctx, cmdPath+": --tester-id and --id must match"),
+					d.InvalidUsageErrorCtx(ctx, cmdPath+": --tester-id and --id must match"),
 					shared.DiagnosticConflictingInput,
 					"",
 				)

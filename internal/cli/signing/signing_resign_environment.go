@@ -12,6 +12,7 @@ import (
 	"github.com/bitrise-io/go-pkcs12"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 var signingResignPlatformDepsFn = platformSigningRunDeps
@@ -34,7 +35,7 @@ func runSigningResignEnvironment(ctx context.Context, d *shared.Deps, identity *
 		return fmt.Errorf("signing identity is missing")
 	}
 	if operation == nil {
-		return fmt.Errorf("signing resign operation is required")
+		return fmt.Errorf("signing resign operation is %w", inputerror.ErrRequired)
 	}
 	deps := signingResignPlatformDepsFn(d)
 	if deps.GOOS != "darwin" {

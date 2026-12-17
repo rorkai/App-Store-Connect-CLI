@@ -24,6 +24,7 @@ import (
 	"unicode"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"howett.net/plist"
 )
@@ -140,7 +141,7 @@ type PreparedBundle struct {
 func LoadPreparedBundle(bundleDir string, now time.Time) (*PreparedBundle, error) {
 	trimmed := strings.TrimSpace(bundleDir)
 	if trimmed == "" {
-		return nil, fmt.Errorf("bundle directory is required")
+		return nil, fmt.Errorf("bundle directory is %w", inputerror.ErrRequired)
 	}
 	root, err := rootfs.New(trimmed)
 	if err != nil {
@@ -472,7 +473,7 @@ type SensitiveLinks struct {
 
 func Publish(ctx context.Context, ipa io.ReadSeeker, descriptor PreparedDescriptor, options PublishOptions) (PublishReceipt, SensitiveLinks, error) {
 	if options.Store == nil || options.Verifier == nil {
-		return PublishReceipt{}, SensitiveLinks{}, fmt.Errorf("object store and verifier are required")
+		return PublishReceipt{}, SensitiveLinks{}, fmt.Errorf("object store and verifier are %w", inputerror.ErrRequired)
 	}
 	clock := publishClock(options)
 	if err := validateDescriptor(descriptor, clock()); err != nil {
@@ -490,7 +491,7 @@ func Publish(ctx context.Context, ipa io.ReadSeeker, descriptor PreparedDescript
 	}
 	if options.Access == AccessPublic {
 		if strings.TrimSpace(options.PublicBaseURL) == "" {
-			return PublishReceipt{}, SensitiveLinks{}, fmt.Errorf("public base URL is required for public access")
+			return PublishReceipt{}, SensitiveLinks{}, fmt.Errorf("public base URL is %w for public access", inputerror.ErrRequired)
 		}
 		if _, err := ValidatePublicBaseURL(options.PublicBaseURL); err != nil {
 			return PublishReceipt{}, SensitiveLinks{}, err
@@ -510,7 +511,7 @@ func Publish(ctx context.Context, ipa io.ReadSeeker, descriptor PreparedDescript
 		return PublishReceipt{}, SensitiveLinks{}, fmt.Errorf("signing profile expires too soon for the requested link lifetime and safety margin")
 	}
 	if ipa == nil {
-		return PublishReceipt{}, SensitiveLinks{}, fmt.Errorf("IPA is required")
+		return PublishReceipt{}, SensitiveLinks{}, fmt.Errorf("IPA is %w", inputerror.ErrRequired)
 	}
 	if _, err := ipa.Seek(0, io.SeekStart); err != nil {
 		return PublishReceipt{}, SensitiveLinks{}, fmt.Errorf("rewind IPA for snapshot: %w", err)
@@ -620,7 +621,7 @@ func Publish(ctx context.Context, ipa io.ReadSeeker, descriptor PreparedDescript
 		return PublishReceipt{}, SensitiveLinks{}, fmt.Errorf("verify install page: %w", err)
 	}
 	if options.Access == AccessPublic && !profileExpiry.After(clock().Add(time.Minute)) {
-		return PublishReceipt{}, SensitiveLinks{}, fmt.Errorf("signing profile expires too soon to complete publication with the required safety margin")
+		return PublishReceipt{}, SensitiveLinks{}, fmt.Errorf("signing profile expires too soon to complete publication with the %w safety margin", inputerror.ErrRequired)
 	}
 
 	var expiresAt *time.Time
@@ -1009,7 +1010,7 @@ func requireHTTPSURL(raw string) error {
 func NormalizePrefix(raw string) (string, error) {
 	trimmed := strings.Trim(strings.TrimSpace(raw), "/")
 	if trimmed == "" {
-		return "", fmt.Errorf("prefix is required")
+		return "", fmt.Errorf("prefix is %w", inputerror.ErrRequired)
 	}
 	if strings.Contains(trimmed, "\\") || strings.ContainsAny(trimmed, "\r\n\x00") {
 		return "", fmt.Errorf("prefix contains unsafe characters")

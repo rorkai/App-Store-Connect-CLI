@@ -20,6 +20,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 type betaTestersCSVRow struct {
@@ -618,11 +619,11 @@ type betaGroupResolver struct {
 
 func newBetaGroupResolver(ctx context.Context, d *shared.Deps, client *asc.Client, appID string) (*betaGroupResolver, error) {
 	if client == nil {
-		return nil, fmt.Errorf("client is required")
+		return nil, fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	appID = strings.TrimSpace(appID)
 	if appID == "" {
-		return nil, fmt.Errorf("app ID is required")
+		return nil, fmt.Errorf("app ID is %w", inputerror.ErrRequired)
 	}
 
 	requestCtx, cancel := d.Timeout(ctx)
@@ -688,7 +689,7 @@ func (r *betaGroupResolver) Resolve(value string) (string, error) {
 	}
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("beta group name is required")
+		return "", fmt.Errorf("beta group name is %w", inputerror.ErrRequired)
 	}
 	return matchBetaGroupID(r.groups, trimmed)
 }
@@ -828,10 +829,10 @@ func betaTesterGroupConflictAlreadySatisfied(
 
 func fetchTesterGroupMemberships(ctx context.Context, d *shared.Deps, client *asc.Client, resolver *betaGroupResolver) (map[string][]string, error) {
 	if client == nil {
-		return nil, fmt.Errorf("client is required")
+		return nil, fmt.Errorf("client is %w", inputerror.ErrRequired)
 	}
 	if resolver == nil {
-		return nil, fmt.Errorf("group resolver is required")
+		return nil, fmt.Errorf("group resolver is %w", inputerror.ErrRequired)
 	}
 
 	groupTesters := make([]*asc.BetaTestersResponse, len(resolver.sortedGroupIDs))
@@ -987,7 +988,7 @@ func validateBetaTestersCSVHeader(d *shared.Deps, header []string) (map[string]i
 		canonical, ok := canonicalBetaTestersCSVColumn(col)
 		if !ok {
 			return nil, shared.WithDiagnostic(
-				d.UsageErrorf("unknown CSV column %q (allowed: email, first_name, last_name, groups, %s; installed_version and install_date are ignored)", col, betaTestersFormulaEscapingColumn),
+				d.InvalidUsageErrorf("unknown CSV column %q (allowed: email, first_name, last_name, groups, %s; installed_version and install_date are ignored)", col, betaTestersFormulaEscapingColumn),
 				shared.DiagnosticFileInvalidFormat,
 				"--input",
 			)
@@ -995,7 +996,7 @@ func validateBetaTestersCSVHeader(d *shared.Deps, header []string) (map[string]i
 		col = canonical
 		if _, exists := idx[col]; exists {
 			return nil, shared.WithDiagnostic(
-				d.UsageErrorf("duplicate CSV column %q", col),
+				d.InvalidUsageErrorf("duplicate CSV column %q", col),
 				shared.DiagnosticFileInvalidFormat,
 				"--input",
 			)
@@ -1226,7 +1227,7 @@ func isSpreadsheetFormulaCell(value string) bool {
 func writeCSVFileAtomicNoSymlink(outputPath string, header []string, rows [][]string) error {
 	trimmed := strings.TrimSpace(outputPath)
 	if trimmed == "" {
-		return fmt.Errorf("output path is required")
+		return fmt.Errorf("output path is %w", inputerror.ErrRequired)
 	}
 
 	// Best-effort: refuse a symlink path and refuse overwriting.

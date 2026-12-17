@@ -216,7 +216,7 @@ func (f *retentionOfferReadFlags) options(d *shared.Deps, fs *flag.FlagSet, comm
 			return nil, d.InvalidUsageErrorf("%s: --prices-limit must be between 1 and %d", command, retentionOffersPricesMaxLimit)
 		}
 		if !shared.HasInclude(include, "prices") {
-			return nil, d.UsageErrorf("%s: --prices-limit requires --include prices", command)
+			return nil, d.MissingUsageErrorf("%s: --prices-limit requires --include prices", command)
 		}
 	}
 	includedFields, err := f.included.ResolveWith(d, command, next, include)

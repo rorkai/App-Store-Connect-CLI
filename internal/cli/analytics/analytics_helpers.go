@@ -11,6 +11,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
@@ -281,7 +282,7 @@ func normalizeReportDate(value string, frequency asc.SalesReportFrequency) (stri
 		if frequency == asc.SalesReportFrequencyDaily {
 			return "", nil
 		}
-		return "", fmt.Errorf("--date is required for %s reports", frequency)
+		return "", fmt.Errorf("--date is %w for %s reports", inputerror.ErrRequired, frequency)
 	}
 	switch frequency {
 	case asc.SalesReportFrequencyMonthly:

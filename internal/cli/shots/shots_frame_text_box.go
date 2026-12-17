@@ -110,5 +110,5 @@ func (flags textBoxFlags) requireUsed(d *shared.Deps) error {
 		return nil
 	}
 	parameter := flags.firstDetailFlag()
-	return shared.WithDiagnostic(d.UsageError(parameter+" has no effect: no framed input has a title or keyword with a text box enabled by --text-box or its --overlay-config entry"), shared.DiagnosticConflictingInput, parameter)
+	return shared.WithDiagnostic(d.InvalidUsageError(parameter+" has no effect: no framed input has a title or keyword with a text box enabled by --text-box or its --overlay-config entry"), shared.DiagnosticConflictingInput, parameter)
 }

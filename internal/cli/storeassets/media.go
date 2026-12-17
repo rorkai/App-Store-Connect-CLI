@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 // Validate snapshots each selected media file before inspecting it. Uploads use
@@ -162,7 +163,7 @@ var (
 func validateVideo(ctx context.Context, path, device, poster string) error {
 	executable, err := lookupProbe("ffprobe")
 	if err != nil {
-		return fmt.Errorf("ffprobe is required to validate App Preview dimensions and duration; install FFmpeg and ensure ffprobe is on PATH")
+		return fmt.Errorf("ffprobe is %w to validate App Preview dimensions and duration; install FFmpeg and ensure ffprobe is on PATH", inputerror.ErrRequired)
 	}
 	bounded, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()

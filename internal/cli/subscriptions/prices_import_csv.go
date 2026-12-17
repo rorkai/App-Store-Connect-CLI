@@ -17,6 +17,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 type subscriptionPriceImportCSVRow struct {
@@ -139,7 +140,7 @@ func parseSubscriptionPricesImportCSVHeader(d *shared.Deps, header []string) (ma
 			continue
 		}
 		if _, exists := knownIdx[canonical]; exists {
-			return nil, d.UsageErrorf("duplicate CSV column %q", canonical)
+			return nil, d.InvalidUsageErrorf("duplicate CSV column %q", canonical)
 		}
 		knownIdx[canonical] = idx
 	}
@@ -186,7 +187,7 @@ func parseSubscriptionPricesImportCSVRow(d *shared.Deps, record []string, column
 	}
 	switch {
 	case preservedSet && preserveCurrentPriceSet && preserved != preserveCurrentPrice:
-		return subscriptionPriceImportCSVRow{}, d.UsageErrorf("row %d: preserved and preserve_current_price must match when both are provided", rowNumber)
+		return subscriptionPriceImportCSVRow{}, d.InvalidUsageErrorf("row %d: preserved and preserve_current_price must match when both are provided", rowNumber)
 	case preserveCurrentPriceSet:
 		preserved = preserveCurrentPrice
 		preservedSet = true
@@ -400,7 +401,7 @@ func resolveSubscriptionPriceImportTerritoryID(raw string) (string, error) {
 func normalizeSubscriptionPriceImportPrice(value string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("price is required")
+		return "", fmt.Errorf("price is %w", inputerror.ErrRequired)
 	}
 	rat := new(big.Rat)
 	if _, ok := rat.SetString(trimmed); !ok {

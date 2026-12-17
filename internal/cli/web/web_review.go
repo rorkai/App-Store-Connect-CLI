@@ -17,6 +17,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
@@ -687,7 +688,7 @@ func normalizeAttachmentFilename(attachment webcore.ReviewAttachment) string {
 // prefix is the root-relative output directory.
 func newDownloadRootWith(d *shared.Deps, outDir string) (rootfs.Root, string, error) {
 	if outDir == "" {
-		return rootfs.Root{}, "", fmt.Errorf("output directory is required")
+		return rootfs.Root{}, "", fmt.Errorf("output directory is %w", inputerror.ErrRequired)
 	}
 	absolute, err := d.Abs(outDir)
 	if err != nil {
