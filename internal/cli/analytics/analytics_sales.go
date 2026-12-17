@@ -59,7 +59,9 @@ Examples:
   asc analytics sales --vendor "12345678" --type SUBSCRIBER --subtype DETAILED --frequency DAILY
   asc analytics sales --vendor "12345678" --type SALES --subtype SUMMARY --frequency DAILY --date "2024-01-20" --allow-missing
   asc analytics sales --vendor "12345678" --type SALES --subtype SUMMARY --frequency DAILY --date "2024-01-20" --decompress
-  asc analytics sales --vendor "12345678" --type SALES --subtype SUMMARY --frequency DAILY --date "2024-01-20" --output "reports/daily_sales.tsv.gz"`,
+  asc analytics sales --vendor "12345678" --type SALES --subtype SUMMARY --frequency DAILY --date "2024-01-20" --output "reports/daily_sales.tsv.gz"
+
+` + salesReportCombinationsHelp(),
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -121,14 +123,16 @@ Examples:
 			}
 			reportVersion, err := normalizeSalesReportVersion(*version, salesType, subType, freq)
 			if err != nil {
-				usageErr := shared.NewErrorWithCause(d.UsageError(fmt.Sprintf("analytics sales: %v", err)), err)
 				if SalesReportVersionHint(err) == "" {
-					return shared.WithJSONRecoveryHint(
-						usageErr,
-						"Unsupported --type, --subtype, and --frequency combination. Run asc analytics sales --help for supported combinations (for example --type SALES --subtype SUMMARY --frequency DAILY).",
+					return salesUsageError(
+						d,
+						shared.DiagnosticInvalidInput,
+						unsupportedSalesReportFlag(salesType, subType),
+						err,
+						fmt.Sprintf("--type %s supports --subtype (--frequency): %s.", salesType, salesReportTypeCombinations(salesType)),
 					)
 				}
-				return usageErr
+				return shared.NewErrorWithCause(d.UsageError(fmt.Sprintf("analytics sales: %v", err)), err)
 			}
 			if salesType == asc.SalesReportTypeInstalls {
 				fmt.Fprintln(d.IO.ErrOut, "Warning: the INSTALLS report type is deprecated. Apple stopped generating new INSTALLS reports on November 4, 2026; reports generated before then can still be downloaded.")

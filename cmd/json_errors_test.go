@@ -723,8 +723,8 @@ func TestRunValidateAndSalesDiagnosticsJSONRecovery(t *testing.T) {
 			name:      "analytics sales unsupported tuple",
 			args:      []string{"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "DETAILED", "--frequency", "DAILY"},
 			exit:      ExitUsage,
-			kind:      "usage_error",
-			wantHints: []string{"asc analytics sales --help", "--type"},
+			kind:      "invalid_input",
+			wantHints: []string{"--type SALES supports --subtype (--frequency): SUMMARY (DAILY"},
 			forbid:    []string{"12345678"},
 		},
 	} {
