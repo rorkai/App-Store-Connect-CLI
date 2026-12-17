@@ -132,7 +132,7 @@ func appsRegistryPull(d *shared.Deps, ctx context.Context, opts appsRegistryPull
 	}
 	output, err := shared.ValidateOutputFormat(opts.Output, opts.Pretty)
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	opts.Output = output
 

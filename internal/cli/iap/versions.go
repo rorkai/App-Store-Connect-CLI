@@ -201,7 +201,7 @@ Examples:
 			}
 			opts, err := iapVersionQueryOptions(*state, *include, firstPageLimit, *imagesLimit, *localizationsLimit, *next, fieldFlags)
 			if err != nil {
-				return d.UsageError("iap versions list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap versions list: %w", err))
 			}
 			client, err := d.Client()
 			if err != nil {
@@ -256,11 +256,11 @@ func newIAPVersionsViewCommand(d *shared.Deps) *ffcli.Command {
 				}
 				includes, err := shared.NormalizeSelection(*include, iapVersionIncludes, "--include")
 				if err != nil {
-					return d.UsageError("iap versions view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("iap versions view: %w", err))
 				}
 				fields, err := normalizeIAPVersionFieldFlags(fieldFlags)
 				if err != nil {
-					return d.UsageError("iap versions view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("iap versions view: %w", err))
 				}
 				opts = []asc.IAPVersionGetOption{
 					asc.WithIAPVersionGetInclude(includes),
@@ -295,7 +295,7 @@ func newIAPVersionImageCommand(d *shared.Deps) *ffcli.Command {
 			}
 			fields, err := shared.NormalizeSelection(*imageFields, iapVersionImageFields, "--image-fields")
 			if err != nil {
-				return d.UsageError("iap versions image: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap versions image: %w", err))
 			}
 			client, err := d.Client()
 			if err != nil {

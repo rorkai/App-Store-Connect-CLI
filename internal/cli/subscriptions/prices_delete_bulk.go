@@ -132,7 +132,7 @@ Examples:
 			if shared.FlagProvided(fs, "start-date") {
 				normalized, err := shared.NormalizeDate(*startDate, "--start-date")
 				if err != nil {
-					return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--start-date")
+					return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--start-date")
 				}
 				parsed, err := time.Parse(subscriptionPricingDateLayout, normalized)
 				if err != nil {
@@ -171,7 +171,7 @@ Examples:
 				var err error
 				territories, err = parseBulkDeleteTerritories(trimmedTerritory)
 				if err != nil {
-					return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--territory")
+					return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--territory")
 				}
 			}
 

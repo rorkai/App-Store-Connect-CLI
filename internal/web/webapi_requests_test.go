@@ -25,9 +25,9 @@ type requestSink struct{ method, base, url int }
 // by "package.Function" for other packages. Every http.NewRequest call outside
 // these functions is a sink of its own.
 var requestSinks = map[string]requestSink{
-	"Client.doRequestBaseWithHTTPClient": {method: 3, base: 2, url: 4},
-	"Client.doDeveloperPortalHTTP":       {method: 1, base: -1, url: 2},
-	"appleauth.DoTwoFactorJSONRequest":   {method: 4, base: -1, url: 5},
+	"Client.prepareRequest":            {method: 3, base: 2, url: 4},
+	"Client.doDeveloperPortalHTTP":     {method: 1, base: -1, url: 2},
+	"appleauth.DoTwoFactorJSONRequest": {method: 4, base: -1, url: 5},
 }
 
 // clientBaseURL stands for the Client.baseURL field, which each constructor

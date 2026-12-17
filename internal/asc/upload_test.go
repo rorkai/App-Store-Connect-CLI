@@ -645,6 +645,9 @@ func TestExecuteUploadOperations_RedactsSignedURLInTransportErrors(t *testing.T)
 			if !errors.Is(err, test.wantCause) {
 				t.Fatalf("expected error to preserve %v, got %v", test.wantCause, err)
 			}
+			if errors.Is(err, ErrUploadDeadline) != errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("upload deadline marker = %t, want it only on a deadline: %v", errors.Is(err, ErrUploadDeadline), err)
+			}
 			var urlErr *url.Error
 			if !errors.As(err, &urlErr) {
 				t.Fatalf("expected error to preserve url.Error, got %T: %v", err, err)

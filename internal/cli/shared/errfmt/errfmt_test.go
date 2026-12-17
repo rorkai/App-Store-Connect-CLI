@@ -137,7 +137,7 @@ func TestClassify_Timeout(t *testing.T) {
 }
 
 func TestClassify_TimeoutUploadOperation(t *testing.T) {
-	err := fmt.Errorf("builds upload: upload failed: upload operation 3: %w", context.DeadlineExceeded)
+	err := fmt.Errorf("builds upload: upload failed: %w", asc.MarkUploadDeadline(fmt.Errorf("upload operation 3: %w", context.DeadlineExceeded)))
 
 	ce := Classify(err)
 	if ce.Hint != "Increase the upload timeout (e.g. set `ASC_UPLOAD_TIMEOUT=45m`)." {
@@ -153,13 +153,18 @@ func TestClassify_TimeoutReportDownloadNamesGoverningSetting(t *testing.T) {
 	}{
 		{
 			name: "body copy uses the transfer budget",
-			err:  fmt.Errorf("analytics download: failed to write report: %w", context.DeadlineExceeded),
+			err:  fmt.Errorf("analytics download: %w", shared.MarkDownloadDeadline(fmt.Errorf("failed to write report: %w", context.DeadlineExceeded))),
 			want: "Increase the download timeout, which `ASC_UPLOAD_TIMEOUT` sets (e.g. `ASC_UPLOAD_TIMEOUT=45m`).",
 		},
 		{
 			name: "waiting for headers uses the request budget",
 			err:  fmt.Errorf("analytics download: failed to download report: timed out after 30s awaiting response headers: %w", context.DeadlineExceeded),
 			want: "Increase the request timeout (e.g. set `ASC_TIMEOUT=90s`).",
+		},
+		{
+			name: "a command --timeout names its own flag",
+			err:  shared.MarkTimeoutFlagDeadline(fmt.Errorf("timed out waiting for build run; check this run with a longer --timeout: %w", context.DeadlineExceeded)),
+			want: "",
 		},
 	}
 	for _, tt := range tests {

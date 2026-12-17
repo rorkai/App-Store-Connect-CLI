@@ -53,7 +53,7 @@ Examples:
 			var report json.RawMessage
 			if err := flags.validate(d, func() (err error) {
 				if report, err = readExternalPurchaseReport(d, *file); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				return nil
 			}, requiredFlag{"--file", *file}); err != nil {

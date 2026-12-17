@@ -30,6 +30,10 @@ func TestRunOptInJSONError(t *testing.T) {
 	if err := os.WriteFile(query, []byte("[]"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	existingReport := filepath.Join(t.TempDir(), "junit.xml")
+	if err := os.WriteFile(existingReport, []byte("<testsuites/>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, tt := range []struct {
 		name string
 		args []string
@@ -41,7 +45,7 @@ func TestRunOptInJSONError(t *testing.T) {
 		{"removed group child", []string{"--error-format=json", "review", "items-get"}, ExitUsage, "unknown_command"},
 		{"unknown flag", []string{"--error-format", "json", "apps", "list", "--not-a-flag"}, ExitUsage, "invalid_flag"},
 		{"unknown root flag before format", []string{"--not-a-flag", "--error-format=json", "apps", "list"}, ExitUsage, "invalid_flag"},
-		{"stray leaf operand", []string{"--error-format=json", "apps", "view", "123"}, ExitUsage, "usage_error"},
+		{"stray leaf operand", []string{"--error-format=json", "apps", "view", "123"}, ExitUsage, "invalid_input"},
 		{"group flag before subcommand", []string{"--error-format", "json", "reviews", "--stars", "1", "list", "--app", "123"}, ExitUsage, "invalid_input"},
 		{"literal flag query with invalid limit", []string{"--error-format=json", "search", "--output", "json", "--limit", "0", "--", "--app"}, ExitUsage, "usage_error"},
 		{"missing input", []string{"--error-format=json", "metadata", "push", "--output", "json"}, ExitUsage, "required_input_missing"},
@@ -49,6 +53,9 @@ func TestRunOptInJSONError(t *testing.T) {
 		{"ads missing file", []string{"--error-format=json", "ads", "api", "request", "--method", "POST", "--path", "v1/campaigns/query", "--file", query + ".missing"}, ExitError, "file_not_found"},
 		{"legacy usage writer", []string{"--error-format=json", "profiles", "download", "--all", "--id", "X"}, ExitUsage, "usage_error"},
 		{"auth", []string{"--error-format=json", "apps", "list"}, ExitAuth, "authentication_required"},
+		{"unknown child with unwritable report", []string{"--error-format=json", "--report", "junit", "--report-file", existingReport, "builds", "lsit"}, ExitError, "resource_conflict"},
+		{"repeated program name with unwritable report", []string{"--error-format=json", "--report", "junit", "--report-file", existingReport, "asc", "apps", "list"}, ExitError, "resource_conflict"},
+		{"stray operand with unwritable report", []string{"--error-format=json", "--report", "junit", "--report-file", existingReport, "apps", "view", "123"}, ExitError, "resource_conflict"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			d := shared.DefaultDeps()
@@ -75,6 +82,45 @@ func TestRunOptInJSONError(t *testing.T) {
 			}
 			if envelope.SchemaVersion != 1 || envelope.Error.Type != tt.kind || envelope.Error.ExitCode != tt.exit || envelope.Error.Message == "" || envelope.Error.Hint == "" {
 				t.Fatalf("unexpected error envelope: %s", stderr.String())
+			}
+		})
+	}
+}
+
+func TestRunJSONErrorTypesInvalidPlatformAlike(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("DO_NOT_TRACK", "1")
+	dir := t.TempDir()
+	const wantHint = "--platform must be one of: IOS, MAC_OS, TV_OS, VISION_OS."
+	for _, args := range [][]string{
+		{"apps", "info", "view", "--app", "1", "--platform", "FOO"},
+		{"metadata", "pull", "--app", "1", "--version", "1.0", "--dir", dir, "--platform", "FOO"},
+		{"metadata", "keywords", "audit", "--app", "1", "--version", "1.0", "--platform", "FOO"},
+		{"localizations", "list", "--app", "1", "--version", "1.0", "--platform", "FOO"},
+		{"versions", "list", "--app", "1", "--platform", "FOO"},
+		{"status", "--app", "1", "--platform", "FOO"},
+		{"builds", "wait", "--app", "1", "--build-number", "1", "--platform", "FOO"},
+	} {
+		t.Run(strings.Join(args[:2], " "), func(t *testing.T) {
+			d := shared.DefaultDeps()
+			d.Client = func() (*asc.Client, error) { return nil, shared.ErrMissingAuth }
+			var stdout, stderr bytes.Buffer
+			d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+			if got := RunWithDeps(append([]string{"--error-format=json"}, args...), "test-version", d); got != ExitUsage {
+				t.Fatalf("exit = %d, want %d, stderr = %q", got, ExitUsage, stderr.String())
+			}
+			var envelope struct {
+				Error struct {
+					Type string `json:"type"`
+					Hint string `json:"hint"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal(stderr.Bytes(), &envelope); err != nil {
+				t.Fatalf("stderr must be one JSON error: %v, got %q", err, stderr.String())
+			}
+			if envelope.Error.Type != "invalid_input" || envelope.Error.Hint != wantHint {
+				t.Fatalf("error = %+v, want invalid_input with hint %q", envelope.Error, wantHint)
 			}
 		})
 	}
