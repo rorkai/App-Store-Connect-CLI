@@ -103,7 +103,7 @@ func NewClient(credentials Credentials, opts ...ClientOption) (*Client, error) {
 		client.now = time.Now
 	}
 	if err := validateCredentials(client.credentials); err != nil {
-		return nil, err
+		return nil, unusableCredentialsError{err: err}
 	}
 	return client, nil
 }
@@ -239,11 +239,8 @@ func (c *Client) requestForVersion(ctx context.Context, version APIVersion, meth
 	if err != nil {
 		return nil, err
 	}
-	if method == http.MethodGet {
-		var cancel context.CancelFunc
-		ctx, cancel = asc.ApplyReadRequestTimeout(ctx)
-		defer cancel()
-	}
+	ctx, cancel := asc.ApplyRequestTimeout(ctx)
+	defer cancel()
 	var retryOptions asc.RetryOptions
 	if retrySafe {
 		retryOptions = asc.ResolveRetryOptions()

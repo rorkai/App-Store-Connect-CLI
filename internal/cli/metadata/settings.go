@@ -138,13 +138,9 @@ func metadataSettingsNeedAppInfo(scopes []metadataSettingScope) bool {
 	return false
 }
 
-// requireMetadataSettingsDir reports a missing metadata directory before the
-// scope files that would be read from it. Other failures to open it surface
-// when a scope file is read.
-func requireMetadataSettingsDir(d *shared.Deps, dir, dirFlag string, scopes []metadataSettingScope) error {
-	if len(scopes) == 0 {
-		return nil
-	}
+// requireMetadataDir reports a missing metadata directory before any selected
+// scope reads from it. Other failures to open it surface when a scope reads it.
+func requireMetadataDir(d *shared.Deps, dir, dirFlag string, includes []string) error {
 	root, err := rootfs.NewExisting(dir)
 	if err == nil {
 		return root.Close()
@@ -152,11 +148,7 @@ func requireMetadataSettingsDir(d *shared.Deps, dir, dirFlag string, scopes []me
 	if !errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	names := make([]string, len(scopes))
-	for i, scope := range scopes {
-		names[i] = scope.name
-	}
-	hint := fmt.Sprintf("Pass the directory that holds your metadata files to %s, or pull current values into a new directory with asc metadata pull --app APP_ID --version VERSION --dir ./metadata-current --include %s.", dirFlag, strings.Join(names, ","))
+	hint := fmt.Sprintf("Pass the directory that holds your metadata files to %s, or pull current values into a new directory with asc metadata pull --app APP_ID --version VERSION --dir ./metadata-current --include %s.", dirFlag, strings.Join(includes, ","))
 	missing := d.UsageErrorf("%s does not exist: %s", dirFlag, dir)
 	writeMetadataHint(d, hint)
 	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(missing, hint), shared.DiagnosticFileNotFound, dirFlag)

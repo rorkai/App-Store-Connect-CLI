@@ -388,8 +388,8 @@ Examples:
 				if selectorCount > 1 {
 					return d.UsageError("--price-point-id, --tier, and --price are mutually exclusive")
 				}
-				if meta, ok := decodeIAPPriceResourceMetadata(opts.PricePointID); ok && meta.TerritoryID != "" && meta.TerritoryID != opts.BaseTerritory {
-					return shared.WithDiagnostic(d.UsageErrorf("--price-point-id is a %s price point, but --base-territory is %s; pass a %s price point from asc iap pricing price-points list --iap-id IAP_ID --territory %s", meta.TerritoryID, opts.BaseTerritory, opts.BaseTerritory, opts.BaseTerritory), shared.DiagnosticInvalidInput, "--price-point-id")
+				if err := d.PricePointTerritoryError(opts.PricePointID, "--base-territory", opts.BaseTerritory, "asc iap pricing price-points list --iap-id IAP_ID"); err != nil {
+					return err
 				}
 			}
 
@@ -844,7 +844,7 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 			}, err
 		}
 
-		summaryCtx, summaryCancel := d.ReadSequenceTimeout(ctx)
+		summaryCtx, summaryCancel := d.Timeout(ctx)
 		summary, err := resolveIAPPriceSummary(summaryCtx, client, iapResp.Data, opts.BaseTerritory, now)
 		summaryCancel()
 		if err != nil {
@@ -867,7 +867,7 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 			}, fmt.Errorf("base territory mismatch: got %q want %q", summary.BaseTerritory, opts.BaseTerritory)
 		}
 		if isFutureSetupStartDate(opts.StartDate, now) {
-			scheduledPriceCtx, scheduledPriceCancel := d.ReadSequenceTimeout(ctx)
+			scheduledPriceCtx, scheduledPriceCancel := d.Timeout(ctx)
 			scheduledPrice, scheduledStartDate, err := verifyScheduledIAPSetupPrice(scheduledPriceCtx, client, result.IAPID, opts.BaseTerritory, opts.StartDate, expectedVerificationPrice)
 			scheduledPriceCancel()
 			if err != nil {
@@ -1342,7 +1342,7 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 	}
 
 	if len(opts.Territories) > 0 {
-		availabilityCtx, availabilityCancel := d.ReadSequenceTimeout(ctx)
+		availabilityCtx, availabilityCancel := d.Timeout(ctx)
 		availabilityID, matches, err := findExistingIAPSetupAvailability(availabilityCtx, client, iapID, opts)
 		availabilityCancel()
 		if err != nil {
@@ -1373,8 +1373,8 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 }
 
 func resolveIAPSetupPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, iapID string, opts iapSetupOptions) (string, error) {
-	meta, encoded := decodeIAPPriceResourceMetadata(opts.PricePointID)
-	if opts.PricePointID != "" && (!encoded || meta.IAPID == "" || meta.IAPID == iapID) {
+	foreign, isForeign := shared.ForeignProductPricePoint(opts.PricePointID, iapID)
+	if opts.PricePointID != "" && !isForeign {
 		return opts.PricePointID, nil
 	}
 	pricePointCtx, pricePointCancel := d.Timeout(ctx)
@@ -1383,19 +1383,9 @@ func resolveIAPSetupPricePoint(ctx context.Context, d *shared.Deps, client *asc.
 	if err != nil {
 		return "", err
 	}
-	if opts.PricePointID != "" {
-		// Apple encodes the in-app purchase into each price point ID, so an ID
-		// copied from another purchase names the same price on this one.
-		for _, tier := range tiers {
-			if iapPricePointKey(tier.PricePointID) == meta.PricePointID {
-				return tier.PricePointID, nil
-			}
-		}
-		return "", shared.WithJSONRecoveryHint(
-			&shared.HintedError{
-				Err:  shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("--price-point-id belongs to in-app purchase %s and matches no %s price point of in-app purchase %s", meta.IAPID, opts.BaseTerritory, iapID)), shared.DiagnosticInvalidInput, "--price-point-id"),
-				Hint: fmt.Sprintf("List this in-app purchase's price points with asc iap pricing price-points list --iap-id %s --territory %s.", shared.SanitizeTerminal(iapID), opts.BaseTerritory),
-			},
+	if isForeign {
+		return shared.MatchForeignProductPricePoint(tiers, foreign, "in-app purchase", iapID, opts.BaseTerritory,
+			fmt.Sprintf("List this in-app purchase's price points with asc iap pricing price-points list --iap-id %s --territory %s.", shared.SanitizeTerminal(iapID), opts.BaseTerritory),
 			"List this in-app purchase's price points with asc iap pricing price-points list --iap-id IAP_ID --territory TERRITORY.",
 		)
 	}
@@ -1503,10 +1493,10 @@ func findExistingIAPSetupPriceSchedule(ctx context.Context, client *asc.Client, 
 			return "", false, err
 		}
 	}
-	wantPricePointID := iapPricePointKey(pricePointID)
+	wantPricePointID := shared.PricePointKey(pricePointID)
 	for _, entry := range entries {
 		if strings.ToUpper(strings.TrimSpace(entry.TerritoryID)) == opts.BaseTerritory &&
-			iapPricePointKey(entry.PricePointID) == wantPricePointID &&
+			shared.PricePointKey(entry.PricePointID) == wantPricePointID &&
 			strings.TrimSpace(entry.StartDate) == opts.StartDate {
 			return scheduleID, true, nil
 		}

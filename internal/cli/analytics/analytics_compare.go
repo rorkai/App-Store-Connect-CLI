@@ -188,7 +188,7 @@ Examples:
 				return fmt.Errorf("analytics compare: %w", err)
 			}
 
-			fetchCtx, fetchCancel := d.ReadSequenceTimeout(ctx)
+			fetchCtx, fetchCancel := d.Timeout(ctx)
 			defer fetchCancel()
 
 			periods := fetchAndAggregate(fetchCtx, client, resolvedVendor, scope, [][]string{baselineDates, compDates}, salesType, subType, freq, *byCurrency)

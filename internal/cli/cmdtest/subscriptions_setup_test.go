@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 type subscriptionsSetupOutput struct {
@@ -221,6 +223,18 @@ func TestSubscriptionsSetupValidationErrors(t *testing.T) {
 				"--review-note", "   ",
 			},
 			wantErr: "--review-note cannot be empty",
+		},
+		{
+			name: "price point from another territory",
+			args: []string{
+				"subscriptions", "setup",
+				"--group-id", "group-1",
+				"--reference-name", "Pro Monthly",
+				"--product-id", "com.example.pro.monthly",
+				"--price-territory", "USA",
+				"--price-point-id", base64.RawURLEncoding.EncodeToString([]byte(`{"s":"sub-1","t":"CAN","p":"10001"}`)),
+			},
+			wantErr: "--price-point-id is a CAN price point, but --price-territory is USA",
 		},
 	}
 
@@ -1026,6 +1040,84 @@ func TestSubscriptionsSetupReusesExistingPriceAndAvailability(t *testing.T) {
 	}
 	if requestCount != 7 {
 		t.Fatalf("expected lookup requests only, got %d", requestCount)
+	}
+}
+
+func TestSubscriptionsSetupMapsPricePointFromAnotherSubscription(t *testing.T) {
+	subscriptionPricePointID := func(subscriptionID, tier string) string {
+		return base64.RawURLEncoding.EncodeToString([]byte(`{"s":"` + subscriptionID + `","t":"USA","p":"` + tier + `"}`))
+	}
+	ownPricePointID := subscriptionPricePointID("sub-1", "10001")
+	tests := []struct {
+		name    string
+		tier    string
+		wantErr string
+	}{
+		{name: "same tier", tier: "10001"},
+		{name: "tier this subscription lacks", tier: "10999", wantErr: "--price-point-id belongs to subscription sub-2 and matches no USA price point of subscription sub-1"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			t.Setenv("HOME", t.TempDir())
+
+			existingPrice := `{"data":[{"type":"subscriptionPrices","id":"price-1","attributes":{"planType":"UPFRONT"},"relationships":{"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"` + ownPricePointID + `"}},"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{"next":""}}`
+			pricingRequests := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				respond := func(body string) {
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = io.WriteString(w, body)
+				}
+				switch {
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionGroups/group-1/subscriptions":
+					respond(`{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"name":"Pro Monthly","productId":"com.example.pro.monthly","subscriptionPeriod":"ONE_MONTH"}}],"links":{"next":""}}`)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/sub-1/pricePoints":
+					respond(`{"data":[{"type":"subscriptionPricePoints","id":"` + ownPricePointID + `","attributes":{"customerPrice":"4.99","proceeds":"3.49"}}],"links":{"next":""}}`)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/sub-1/prices":
+					pricingRequests++
+					respond(existingPrice)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/sub-1/subscriptionAvailability":
+					respond(`{"data":{"type":"subscriptionAvailabilities","id":"availability-1","attributes":{"availableInNewTerritories":true}}}`)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionAvailabilities/availability-1/availableTerritories":
+					respond(`{"data":[{"type":"territories","id":"USA"}],"links":{"next":""}}`)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionPricePoints/"+ownPricePointID+"/equalizations":
+					respond(`{"data":[],"links":{}}`)
+				default:
+					t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+				}
+			}))
+			t.Cleanup(server.Close)
+
+			stdout, stderr, runErr := runRootWithDeps(t, stubServerClient(t, server),
+				"subscriptions", "setup",
+				"--group-id", "group-1",
+				"--reference-name", "Pro Monthly",
+				"--product-id", "com.example.pro.monthly",
+				"--subscription-period", "ONE_MONTH",
+				"--price-point-id", subscriptionPricePointID("sub-2", test.tier),
+				"--price-territory", "USA",
+				"--available-in-new-territories",
+				"--no-verify",
+				"--output", "json",
+			)
+			var result subscriptionsSetupOutput
+			if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+				t.Fatalf("parse setup result: %v\nstdout=%q", err, stdout)
+			}
+			if test.wantErr != "" {
+				if runErr == nil || result.FailedStep != "resolve_price_point" || result.Error != test.wantErr || pricingRequests != 0 {
+					t.Fatalf("expected resolve_price_point failure %q before pricing reads, err=%v result=%+v pricing reads=%d", test.wantErr, runErr, result, pricingRequests)
+				}
+				if diagnostic, ok := shared.DiagnosticFromError(runErr); !ok || diagnostic.Code != shared.DiagnosticInvalidInput || diagnostic.Parameter != "--price-point-id" {
+					t.Fatalf("diagnostic = %+v, %v; want invalid_input on --price-point-id", diagnostic, ok)
+				}
+				return
+			}
+			if runErr != nil || stderr != "" || result.Status != "ok" || result.ResolvedPricePointID != ownPricePointID {
+				t.Fatalf("expected setup to reuse this subscription's price point, err=%v stderr=%q result=%+v", runErr, stderr, result)
+			}
+		})
 	}
 }
 

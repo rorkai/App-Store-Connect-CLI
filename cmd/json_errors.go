@@ -217,8 +217,8 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 				hint = errfmt.BlockedNetworkHint
 			} else if errfmt.IsNetworkFailure(err) {
 				hint = "Check your network connection and proxy settings (HTTPS_PROXY). Verify the outcome of any write before retrying."
-			} else if timeoutHint := errfmt.TimeoutHint(err); errors.Is(err, context.DeadlineExceeded) && timeoutHint != "" {
-				hint = timeoutHint + " Verify the outcome of any write before retrying."
+			} else if errors.Is(err, context.DeadlineExceeded) && errfmt.TimeoutHint(err) != "" {
+				hint = errfmt.TimeoutHint(err) + " Verify the outcome of any write before retrying."
 			} else if choice, ok := errors.AsType[*shared.AmbiguousSelectionError](err); ok && choice.Kind == "segment" && choice.Flag == "--segment-id" {
 				hint = "List segment IDs with asc analytics instances links --instance-id INSTANCE_ID --paginate --output json. Use data[].id for --segment-id. To download the complete report, pass --all-segments --output-dir NEW_DIRECTORY and omit --output and --segment-id."
 			}

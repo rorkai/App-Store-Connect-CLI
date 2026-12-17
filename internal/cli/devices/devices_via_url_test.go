@@ -139,7 +139,11 @@ func mustDeviceCallbackToken(t *testing.T, server *deviceURLServer) string {
 type roundTripperFunc func(*http.Request) *http.Response
 
 func (fn roundTripperFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return fn(req), nil
+	resp := fn(req)
+	if err := req.Context().Err(); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 func deviceURLJSON(status int, body string) *http.Response {
@@ -1073,14 +1077,18 @@ func TestDeviceURLStopRecordsDeviceCreatedDuringShutdown(t *testing.T) {
 		seen:     map[string]struct{}{},
 	}
 	token := mustDeviceCallbackToken(t, server)
+	requestCtx, cancelRequest := context.WithCancel(context.Background())
+	defer cancelRequest()
 	callbackDone := make(chan struct{})
 	go func() {
 		defer close(callbackDone)
-		req := httptest.NewRequest(http.MethodPost, "/callback?token="+token, strings.NewReader(`{"UDID":"ABCDEF0123456789","PRODUCT":"iPhone"}`))
+		req := httptest.NewRequestWithContext(requestCtx, http.MethodPost, "/callback?token="+token, strings.NewReader(`{"UDID":"ABCDEF0123456789","PRODUCT":"iPhone"}`))
 		server.callback(httptest.NewRecorder(), req)
 	}()
 	<-entered
 
+	// The session cancels every request context before it stops, as on TTL expiry or Ctrl-C.
+	cancelRequest()
 	stopped := make(chan int, 1)
 	go func() {
 		server.mu.Lock()

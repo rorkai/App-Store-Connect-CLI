@@ -130,7 +130,7 @@ Examples:
 				}
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts = append(opts, asc.WithRetentionOffersLimit(*limit), asc.WithRetentionOffersNextURL(*next))
@@ -601,7 +601,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("%s: %w", command, err)
 			}
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.RetentionOfferPricesOption{

@@ -1449,6 +1449,14 @@ func TestDefaultDepsTimeoutsMatchProcessVariants(t *testing.T) {
 					processCancel()
 					depsCancel()
 
+					// Without an explicit request timeout, the request context has no
+					// deadline of its own and each request gets the request timeout.
+					if !test.requestSet && (pair.name == "Timeout" || pair.name == "AvailabilityTimeout for some territories") {
+						if processOK || depsOK {
+							t.Fatalf("%s: deadline set (process %v, deps %v), want none without an explicit request timeout", pair.name, processOK, depsOK)
+						}
+						continue
+					}
 					if !processOK || !processDeadline.Equal(want(pair.want)) {
 						t.Fatalf("%s: process deadline = %v (set = %v), want %v", pair.name, processDeadline, processOK, want(pair.want))
 					}

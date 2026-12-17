@@ -876,6 +876,85 @@ func TestWebAppsCreateInteractiveWizardPreservesProvidedLocaleDefault(t *testing
 	}
 }
 
+func TestWebAppsCreatePrimaryLocaleIsCanonicalizedBeforeAnyRequest(t *testing.T) {
+	tests := []struct {
+		name       string
+		locale     string
+		wantLocale string
+		wantErr    string
+	}{
+		{name: "underscore spelling is sent canonical", locale: "en_us", wantLocale: "en-US"},
+		{name: "unknown locale fails before session and bundle id work", locale: "xx-ZZ", wantErr: `web apps create: unsupported locale "xx-ZZ"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			origResolveAppCreateSession := resolveAppCreateSessionFn
+			origNewWebClient := newWebClientFn
+			origEnsureBundleID := ensureBundleIDFn
+			origCreateWebApp := createWebAppFn
+			t.Cleanup(func() {
+				resolveAppCreateSessionFn = origResolveAppCreateSession
+				newWebClientFn = origNewWebClient
+				ensureBundleIDFn = origEnsureBundleID
+				createWebAppFn = origCreateWebApp
+			})
+
+			var sentLocale string
+			resolveAppCreateSessionFn = func(ctx context.Context, appleID, password, twoFactorCode string) (*webcore.AuthSession, string, error) {
+				if tt.wantErr != "" {
+					t.Fatal("did not expect web session lookup")
+				}
+				return &webcore.AuthSession{}, "cache", nil
+			}
+			newWebClientFn = func(session *webcore.AuthSession) *webcore.Client {
+				return &webcore.Client{}
+			}
+			ensureBundleIDFn = func(ctx context.Context, _ *shared.Deps, bundleID, appName, platform string) (bool, error) {
+				if tt.wantErr != "" {
+					t.Fatal("did not expect bundle id preflight")
+				}
+				return false, nil
+			}
+			createWebAppFn = func(ctx context.Context, client *webcore.Client, attrs webcore.AppCreateAttributes) (*webcore.AppResponse, error) {
+				sentLocale = attrs.PrimaryLocale
+				resp := &webcore.AppResponse{}
+				resp.Data.ID = "app-123"
+				return resp, nil
+			}
+
+			d, _, _ := newWebTestDeps()
+			cmd := newWebAppsCreateCommand(d)
+			if err := cmd.FlagSet.Parse([]string{
+				"--name", "My App",
+				"--bundle-id", "com.example.app",
+				"--sku", "SKU123",
+				"--apple-id", "user@example.com",
+				"--primary-locale", tt.locale,
+			}); err != nil {
+				t.Fatalf("parse error: %v", err)
+			}
+
+			err := cmd.Exec(context.Background(), nil)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("expected success, got %v", err)
+				}
+				if sentLocale != tt.wantLocale {
+					t.Fatalf("sent primary locale %q, want %q", sentLocale, tt.wantLocale)
+				}
+				return
+			}
+			if !errors.Is(err, flag.ErrHelp) || err.Error() != tt.wantErr {
+				t.Fatalf("error = %v, want usage error %q", err, tt.wantErr)
+			}
+			diagnostic, ok := shared.DiagnosticFromError(err)
+			if !ok || diagnostic.Code != shared.DiagnosticInvalidInput || diagnostic.Parameter != "--primary-locale" {
+				t.Fatalf("diagnostic = %+v (ok=%v), want invalid_input on --primary-locale", diagnostic, ok)
+			}
+		})
+	}
+}
+
 func TestWebAppsCreateSkipsBundleIDPreflightWhenOfficialAuthMissing(t *testing.T) {
 	origResolveAppCreateSession := resolveAppCreateSessionFn
 	origNewWebClient := newWebClientFn

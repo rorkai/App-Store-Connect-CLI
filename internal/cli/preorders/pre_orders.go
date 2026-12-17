@@ -178,7 +178,7 @@ Examples:
 				return fmt.Errorf("pre-orders enable: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			availabilityResp, err := client.GetAppAvailabilityV2(requestCtx, resolvedAppID)

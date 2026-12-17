@@ -575,6 +575,9 @@ Examples:
 					result.NotificationRecovery = publishNotificationRecovery(buildResp.Data.ID)
 				}
 				wrapped := wrapPublishTestFlightAddGroupsError(err)
+				if shared.IsMissingBetaAppDescription(err) {
+					return reportPartialFailure(failureStage, shared.DiagnoseMissingBetaAppDescription(wrapped, resolvedPublishAppID))
+				}
 				return reportPartialFailure(failureStage, shared.DiagnoseBuildBetaGroupNotFound(wrapped, shared.BuildBetaGroupNotFoundOptions{
 					AppID:              resolvedPublishAppID,
 					BuildID:            buildResp.Data.ID,
@@ -1072,25 +1075,16 @@ Examples:
 			}
 
 			cancel()
-			requestCtx, cancel = newPublishRequestCtx()
-			defer cancel()
-
-			submitCtx := requestCtx
-			submitRequestTimeout := time.Duration(0)
-			if *submit && *timeout > 0 {
-				submitCtx = ctx
-				submitRequestTimeout = timeoutValue
-			}
 
 			if *submit {
 				run.start(publishPlanStepSubmitReview)
 				existingSubmissionID, err := submitcli.LookupExistingSubmissionForBuild(
-					submitCtx,
+					ctx,
 					client,
 					resolvedPublishAppID,
 					versionResp.Data.ID,
 					buildResp.Data.ID,
-					submitRequestTimeout,
+					timeoutValue,
 				)
 				if err != nil {
 					return fmt.Errorf("publish appstore: %w", err)
@@ -1124,43 +1118,36 @@ Examples:
 			}
 
 			if *submit {
-				if submitRequestTimeout == 0 {
-					cancel()
-					requestCtx, cancel = newPublishRequestCtx()
-					defer cancel()
-					submitCtx = requestCtx
-				}
-
 				if err := submitcli.SubmissionLocalizationPreflightWithTimeout(
-					submitCtx,
+					ctx,
 					d,
 					client,
 					resolvedPublishAppID,
 					versionResp.Data.ID,
 					normalizedPlatform,
-					submitRequestTimeout,
+					timeoutValue,
 					"asc publish appstore --submit",
 				); err != nil {
 					return fmt.Errorf("publish appstore: %w", err)
 				}
-				if err := submitcli.SubmissionAgeRatingPreflightWith(submitCtx, d, client, resolvedPublishAppID, versionResp.Data.ID, submitRequestTimeout, "asc publish appstore --submit"); err != nil {
+				if err := submitcli.SubmissionAgeRatingPreflightWith(ctx, d, client, resolvedPublishAppID, versionResp.Data.ID, timeoutValue, "asc publish appstore --submit"); err != nil {
 					return fmt.Errorf("publish appstore: %w", err)
 				}
 				submitcli.SubmissionSubscriptionPreflightWithTimeout(
-					submitCtx,
+					ctx,
 					d,
 					client,
 					resolvedPublishAppID,
-					submitRequestTimeout,
+					timeoutValue,
 					"asc publish appstore --submit",
 				)
 
-				submitResult, err := submitcli.SubmitResolvedVersionWith(submitCtx, d, client, submitcli.SubmitResolvedVersionOptions{
+				submitResult, err := submitcli.SubmitResolvedVersionWith(ctx, d, client, submitcli.SubmitResolvedVersionOptions{
 					AppID:                    resolvedPublishAppID,
 					VersionID:                versionResp.Data.ID,
 					BuildID:                  buildResp.Data.ID,
 					Platform:                 normalizedPlatform,
-					RequestTimeout:           submitRequestTimeout,
+					RequestTimeout:           timeoutValue,
 					EnsureBuildAttached:      true,
 					LookupExistingSubmission: false,
 					DryRun:                   false,

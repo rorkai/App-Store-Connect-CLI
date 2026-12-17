@@ -2114,8 +2114,23 @@ func contextWithoutCurrentTimeout(ctx context.Context) context.Context {
 	return ctx
 }
 
+// contextWithTimeout bounds App Store Connect requests made with the returned
+// context. Each request gets its own request timeout, so a slow lookup does not
+// use up the time of the requests after it. An ASC_TIMEOUT or timeout setting
+// the user sets explicitly also caps the whole sequence.
 func contextWithTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
-	return withTimeoutContext(ctx, asc.ResolveTimeout())
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if asc.ResolveTimeoutWithDefault(0) > 0 {
+		return withTimeoutContext(ctx, asc.ResolveTimeout())
+	}
+	sequenceCtx, cancel := context.WithCancel(asc.WithRequestTimeout(ctx, requestTimeoutContext))
+	return context.WithValue(sequenceCtx, timeoutParentContextKey{}, ctx), cancel
+}
+
+func requestTimeoutContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, asc.ResolveTimeout())
 }
 
 func contextWithUploadTimeout(ctx context.Context) (context.Context, context.CancelFunc) {

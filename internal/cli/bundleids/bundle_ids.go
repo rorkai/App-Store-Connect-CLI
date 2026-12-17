@@ -167,7 +167,7 @@ Examples:
 				return fmt.Errorf("bundle-ids list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if *paginate {

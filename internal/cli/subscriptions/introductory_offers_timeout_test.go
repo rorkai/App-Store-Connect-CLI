@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -25,7 +26,9 @@ func TestContextWithSubscriptionIntroductoryOfferCreateTimeoutUsesOperationDefau
 		t.Fatalf("expected create operation timeout near 5m, got %v", remaining)
 	}
 
-	requestCtx, requestCancel := shared.ContextWithTimeout(ctx)
+	sequenceCtx, sequenceCancel := shared.ContextWithTimeout(ctx)
+	defer sequenceCancel()
+	requestCtx, requestCancel := asc.ApplyRequestTimeout(sequenceCtx)
 	defer requestCancel()
 	requestDeadline, ok := requestCtx.Deadline()
 	if !ok {

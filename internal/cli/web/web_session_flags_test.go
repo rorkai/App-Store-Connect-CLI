@@ -451,6 +451,17 @@ func TestWithWebAuthHintForbiddenGuidance(t *testing.T) {
 			if strings.Contains(reported.Error(), test.wantHint) != test.wantInMessage {
 				t.Fatalf("withWebAuthHint() = %q, want hint in message = %v", reported.Error(), test.wantInMessage)
 			}
+			if !test.wantInMessage {
+				return
+			}
+			for name, roleReported := range map[string]error{
+				"withWebAccountHolderHint":   withWebAccountHolderHint(err, "web subscriptions availability remove-from-sale"),
+				"withNextBuildNumberSetHint": withNextBuildNumberSetHint(err),
+			} {
+				if hint := shared.JSONRecoveryHint(roleReported); hint != test.wantHint || !strings.Contains(roleReported.Error(), test.wantHint) {
+					t.Fatalf("%s() = %q (JSON hint %q), want the agreement remediation", name, roleReported.Error(), hint)
+				}
+			}
 		})
 	}
 }

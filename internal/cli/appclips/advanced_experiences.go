@@ -137,7 +137,7 @@ Examples:
 				return fmt.Errorf("app-clips advanced-experiences list: %w", err)
 			}
 
-			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			opts := []asc.AppClipAdvancedExperiencesOption{
