@@ -129,9 +129,6 @@ Examples:
 			defer cancel()
 
 			if *paginate {
-				if testerValue == "" {
-					return d.RequiredFlag("--tester-id")
-				}
 				resp, err := d.PaginateWithSpinner(
 					requestCtx,
 					func(ctx context.Context) (asc.PaginatedResponse, error) {

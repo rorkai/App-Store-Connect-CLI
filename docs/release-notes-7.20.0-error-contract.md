@@ -30,9 +30,12 @@ The exit code and the text error are unchanged unless the table says so.
 | `asc iap import`, `asc iap versions localizations import` and `asc subscriptions versions localizations import` with a description over 55 characters | App Store Connect's 409, after earlier writes | a usage error (exit `2`) before any request |
 | `asc screenshots upload` when time runs out while App Store Connect is still processing a screenshot | `command_failed` | `state_not_ready` |
 | `asc metadata validate` on a `--dir` that holds no metadata files | `state_not_ready` | `invalid_input` |
+| A bare value where a flag-only command needs a flag, such as `asc apps view 123` | `usage_error` | `invalid_input` |
+| An unknown or repeated command, or a bare value on a flag-only command, run with `--report junit` when the report file cannot be written | `command_failed` (some cases crashed) | `resource_conflict` when the file already exists, exit code `1` as before |
 | `asc asset-library manifest apply` when a placement target changed after planning, and `asc asset-library manifest plan`, `manifest apply` and `videos upload` when the source file changed while being read | `command_failed` | `resource_conflict` |
 | `asc ads` spend-risk commands such as `asc ads ad-groups create` and `asc ads keywords create`, and `asc ads ad-accounts update` with a `delegations` payload, run without `--confirm` | `usage_error` | `required_input_missing` |
 | `asc subscriptions offers introductory create --all-territories` on a subscription with no availability yet | `resource_not_found` | `state_not_ready`, with the `asc subscriptions pricing availability edit` next step |
+| `asc web apps create` with a `--primary-locale` outside the App Store locale list, such as `xx-ZZ` | Apple's error, after sign-in and the Bundle ID check | `invalid_input`, a usage error (exit `2`) before sign-in; `en_us` is sent as `en-US` |
 | Any `asc web` command when the web session broker refuses a request (403), including the read that opens the brokered session | varies (`authentication_required` where the command did not handle it) | `dependency_failed`, with a hint not to retry or sign in again |
 
 A missing required flag whose error names the command first, such as

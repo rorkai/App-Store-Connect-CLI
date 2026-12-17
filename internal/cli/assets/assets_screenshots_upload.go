@@ -1026,7 +1026,7 @@ func waitForScreenshotSettlement(ctx context.Context, stderr io.Writer, client *
 	if errors.Is(err, context.DeadlineExceeded) {
 		err = fmt.Errorf("timed out waiting for screenshot %s checksum settlement%s: %w", assetID, stateDetail, err)
 		if errors.Is(context.Cause(ctx), errAssetUploadDeadline) {
-			err = fmt.Errorf("screenshot upload failed: %w", err)
+			err = asc.MarkUploadDeadline(fmt.Errorf("screenshot upload failed: %w", err))
 		}
 		if lastState != "" {
 			err = shared.WithDiagnostic(err, shared.DiagnosticStateNotReady, "")

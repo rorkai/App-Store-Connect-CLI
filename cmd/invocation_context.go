@@ -950,10 +950,43 @@ func runtimeFailureContext(analysis invocationAnalysis, err error, exitCode int)
 		eventContext.FailureStage = telemetry.FailureStageRequest
 	}
 	eventContext.OutcomeKind = runtimeOutcomeKind(err, exitCode, eventContext)
+	if eventContext.OutcomeKind == telemetry.OutcomeExpectedNegative {
+		eventContext.FailureStage = telemetry.FailureStageValidation
+	}
 	return eventContext
 }
 
+// diagnosticOutcomeKinds is the outcome a command failure reports when its
+// diagnostic is the only signal: no HTTP status, exit code, or validation
+// wrapper decided it. Codes that say nothing about whose failure it was map to
+// internal_error and leave the request-stage and deadline checks in charge.
+var diagnosticOutcomeKinds = map[shared.DiagnosticCode]telemetry.OutcomeKind{
+	shared.DiagnosticRequiredInputMissing:       telemetry.OutcomeExpectedNegative,
+	shared.DiagnosticWebSessionMissing:          telemetry.OutcomeExpectedNegative,
+	shared.DiagnosticWebSessionAmbiguous:        telemetry.OutcomeExpectedNegative,
+	shared.DiagnosticInvalidInput:               telemetry.OutcomeExpectedNegative,
+	shared.DiagnosticConflictingInput:           telemetry.OutcomeExpectedNegative,
+	shared.DiagnosticPlatformWithLocalizationID: telemetry.OutcomeExpectedNegative,
+	shared.DiagnosticPlatformWithAppInfo:        telemetry.OutcomeExpectedNegative,
+	shared.DiagnosticPlatformWithVersionID:      telemetry.OutcomeExpectedNegative,
+	shared.DiagnosticConflictingPlatforms:       telemetry.OutcomeExpectedNegative,
+	shared.DiagnosticFileNotFound:               telemetry.OutcomeExpectedNegative,
+	shared.DiagnosticFilePermissionDenied:       telemetry.OutcomeExpectedNegative,
+	shared.DiagnosticFilePermissionsInsecure:    telemetry.OutcomeExpectedNegative,
+	shared.DiagnosticFileInvalidFormat:          telemetry.OutcomeExpectedNegative,
+	shared.DiagnosticKeyAlgorithmUnsupported:    telemetry.OutcomeExpectedNegative,
+	shared.DiagnosticAuthenticationRejected:     telemetry.OutcomeAuthError,
+	shared.DiagnosticResourceNotFound:           telemetry.OutcomeNotFound,
+	shared.DiagnosticResourceConflict:           telemetry.OutcomeConflict,
+	shared.DiagnosticStateNotReady:              telemetry.OutcomeExpectedNegative,
+	shared.DiagnosticDSYMNotReady:               telemetry.OutcomeExpectedNegative,
+	shared.DiagnosticDependencyFailed:           telemetry.OutcomeInternalError,
+	shared.DiagnosticRequestFailed:              telemetry.OutcomeInternalError,
+	shared.DiagnosticInternalError:              telemetry.OutcomeInternalError,
+}
+
 func runtimeOutcomeKind(err error, exitCode int, eventContext telemetry.EventContext) telemetry.OutcomeKind {
+	diagnosticOutcome := diagnosticOutcomeKinds[shared.DiagnosticCode(eventContext.DiagnosticCode)]
 	switch {
 	case errors.Is(err, context.Canceled):
 		return telemetry.OutcomeCancelled
@@ -977,10 +1010,8 @@ func runtimeOutcomeKind(err error, exitCode int, eventContext telemetry.EventCon
 		return telemetry.OutcomeNotFound
 	case exitCode == ExitConflict:
 		return telemetry.OutcomeConflict
-	case eventContext.DiagnosticCode == string(shared.DiagnosticResourceNotFound):
-		return telemetry.OutcomeNotFound
-	case eventContext.DiagnosticCode == string(shared.DiagnosticResourceConflict):
-		return telemetry.OutcomeConflict
+	case diagnosticOutcome != "" && diagnosticOutcome != telemetry.OutcomeInternalError:
+		return diagnosticOutcome
 	case errors.Is(err, context.DeadlineExceeded), eventContext.FailureStage == telemetry.FailureStageRequest:
 		return telemetry.OutcomeTransportError
 	default:
