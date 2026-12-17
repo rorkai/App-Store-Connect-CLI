@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -41,8 +40,8 @@ func validateLocalizations(kind string, values []localization) error {
 		if strings.TrimSpace(value.Name) == "" {
 			return fmt.Errorf("localization %s name is %w", locale, inputerror.ErrRequired)
 		}
-		if kind != "group" && (utf8.RuneCountInString(value.Name) < 2 || utf8.RuneCountInString(value.Name) > 30) {
-			return fmt.Errorf("localization %s name must contain 2 to 30 characters", locale)
+		if length := shared.ProductLocalizationLength(value.Name); kind != "group" && (length < shared.ProductLocalizationNameMinLength || length > shared.ProductLocalizationNameMaxLength) {
+			return fmt.Errorf("localization %s name must contain %d to %d characters", locale, shared.ProductLocalizationNameMinLength, shared.ProductLocalizationNameMaxLength)
 		}
 		if kind == "group" && value.Description != nil {
 			return fmt.Errorf("group localizations do not support description")
@@ -50,12 +49,8 @@ func validateLocalizations(kind string, values []localization) error {
 		if kind != "group" && value.CustomAppName != nil {
 			return fmt.Errorf("product localizations do not support customAppName")
 		}
-		descriptionLimit := 55
-		if kind == "inAppPurchase" {
-			descriptionLimit = 45
-		}
-		if value.Description != nil && utf8.RuneCountInString(*value.Description) > descriptionLimit {
-			return fmt.Errorf("localization %s description exceeds %d characters", locale, descriptionLimit)
+		if value.Description != nil && shared.ProductLocalizationLength(*value.Description) > shared.ProductLocalizationDescriptionMaxLength {
+			return fmt.Errorf("localization %s description exceeds %d characters", locale, shared.ProductLocalizationDescriptionMaxLength)
 		}
 	}
 	return nil

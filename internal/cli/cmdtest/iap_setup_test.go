@@ -2190,7 +2190,7 @@ func TestIAPSetupRerunCreatesOnlyMissingAvailability(t *testing.T) {
 }
 
 func TestIAPSetupRerunReusesAndVerifiesEquivalentValues(t *testing.T) {
-	description := strings.Repeat("界", 54) + "👩‍🚀"
+	description := strings.Repeat("界", 50) + "👩‍🚀"
 	for _, tc := range []struct {
 		name   string
 		mutate func(*iapSetupCatalogFake)

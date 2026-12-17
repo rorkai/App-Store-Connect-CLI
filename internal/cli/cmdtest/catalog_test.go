@@ -38,7 +38,8 @@ func TestCatalogRejectsEntireInvalidManifestBeforeHTTP(t *testing.T) {
 		{`{"groups":[{"referenceName":"Pro"}],"Groups":[]}`, "duplicate JSON field"},
 		{`{"groups":[{"referenceName":"Pro"}],"inAppPurchases":null}`, "must not be null"},
 		{`{"groups":[{"referenceName":"Pro"}]}` + strings.Repeat(" ", 4<<20) + `{}`, "exceeds 4 MiB"},
-		{`{"groups":[{"referenceName":"Pro"}],"inAppPurchases":[{"productId":"p","name":"Pro","type":"NON_CONSUMABLE","localizations":[{"locale":"en-US","name":"Pro","description":"` + strings.Repeat("x", 46) + `"}]}]}`, "description exceeds 45 characters"},
+		{`{"groups":[{"referenceName":"Pro"}],"inAppPurchases":[{"productId":"p","name":"Pro","type":"NON_CONSUMABLE","localizations":[{"locale":"en-US","name":"Pro","description":"` + strings.Repeat("😀", 28) + `"}]}]}`, "description exceeds 55 characters"},
+		{`{"groups":[{"referenceName":"Pro"}],"inAppPurchases":[{"productId":"p","name":"Pro","type":"NON_CONSUMABLE","localizations":[{"locale":"en-US","name":"` + strings.Repeat("😀", 18) + `"}]}]}`, "name must contain 2 to 35 characters"},
 	} {
 		t.Run(tc.message, func(t *testing.T) {
 			setupAuth(t)
