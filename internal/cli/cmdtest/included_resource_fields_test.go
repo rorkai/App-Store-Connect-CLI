@@ -364,9 +364,9 @@ func includedFieldsCases() []includedFieldsCase {
 		},
 		{
 			name: "iap view", operation: "inAppPurchasesV2_getInstance", resource: true, noNext: true,
-			command: []string{"iap", "view"}, selector: []string{"--id", "iap-1"},
+			command: []string{"iap", "view"}, selector: []string{"--id", "8000000001"},
 			deps:    true,
-			include: iapListIncludes + ",pricePoints", path: "/v2/inAppPurchases/iap-1",
+			include: iapListIncludes + ",pricePoints", path: "/v2/inAppPurchases/8000000001",
 			flags: withFlag(iapListIncludedFieldFlags, "iap-price-point-fields", "inAppPurchasePricePoints"),
 		},
 		{
