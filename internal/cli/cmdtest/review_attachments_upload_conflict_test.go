@@ -49,7 +49,7 @@ func TestReviewAttachmentsUploadDiscardsItsReservationBeforeCommit(t *testing.T)
 			wantStderr: "Hint: App Store Connect refused to finish this attachment. Check its state with `asc review attachments-get --id ATTACHMENT_ID`.", wantJSONHint: "asc review attachments-delete --id ATTACHMENT_ID --confirm",
 		},
 		{
-			name: "failed delete names the reservation", createStatus: http.StatusCreated, createBody: withoutOps, deleteFails: true, wantDeletes: 1,
+			name: "failed delete keeps the upload failure's exit code", createStatus: http.StatusCreated, createBody: withoutOps, deleteFails: true, wantExit: cmd.ExitError, wantType: "request_failed", wantDeletes: 1,
 			wantStderr: "Delete it with `asc review attachments-delete --id att-1 --confirm` before retrying the upload.", wantJSONHint: "asc review attachments-delete --id ATTACHMENT_ID --confirm",
 		},
 	}

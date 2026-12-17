@@ -19,14 +19,14 @@ func TestScreenshotsUploadDiscardsItsReservationBeforeCommit(t *testing.T) {
 	for _, tc := range []struct {
 		name                                                  string
 		noOperations, transferFails, deleteFails, commitFails bool
-		wantDeletes, wantCommits                              int
+		wantDeletes, wantCommits, wantExit                    int
 		wantPendingAsset                                      bool
 		wantStderr, wantJSONHint                              string
 	}{
 		{name: "reservation without upload operations", noOperations: true, wantDeletes: 1, wantStderr: "Deleted reserved screenshot new-1\n", wantJSONHint: "--resume FILE"},
 		{name: "transfer failure", transferFails: true, wantDeletes: 1, wantStderr: "Deleted reserved screenshot new-1\n", wantJSONHint: "--resume FILE"},
 		{
-			name: "failed delete keeps the reservation", noOperations: true, deleteFails: true, wantDeletes: 1, wantPendingAsset: true,
+			name: "failed delete keeps the reservation and the upload failure's exit code", noOperations: true, deleteFails: true, wantDeletes: 1, wantExit: rootcmd.ExitError, wantPendingAsset: true,
 			wantStderr: "asc screenshots delete --id new-1 --confirm", wantJSONHint: "asc screenshots delete --id SCREENSHOT_ID --confirm",
 		},
 		{name: "commit failure keeps the reservation", commitFails: true, wantCommits: 1, wantPendingAsset: true},
@@ -82,7 +82,7 @@ func TestScreenshotsUploadDiscardsItsReservationBeforeCommit(t *testing.T) {
 				stdout, stderr := captureOutput(t, func() {
 					code = rootcmd.Run([]string{"--error-format", mode, "screenshots", "upload", "--version-localization", "LOC_123", "--device-type", "IPHONE_65", "--path", file, "--output", "json"}, "1.2.3")
 				})
-				if code == 0 || deletes != tc.wantDeletes || commits != tc.wantCommits {
+				if code == 0 || (tc.wantExit != 0 && code != tc.wantExit) || deletes != tc.wantDeletes || commits != tc.wantCommits {
 					t.Fatalf("%s: exit %d, deletes %d, commits %d; want %d deletes and %d commits; stderr %q", mode, code, deletes, commits, tc.wantDeletes, tc.wantCommits, stderr)
 				}
 				var result struct {

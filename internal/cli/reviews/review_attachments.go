@@ -341,7 +341,7 @@ func discardReviewAttachmentReservation(ctx context.Context, d *shared.Deps, cli
 	deleteCtx, cancel := d.Timeout(context.WithoutCancel(ctx))
 	defer cancel()
 	if err := client.DeleteAppStoreReviewAttachment(deleteCtx, attachmentID); err != nil && !asc.IsNotFound(err) {
-		cause = fmt.Errorf("%w; deleting the reserved attachment %s also failed: %w", cause, attachmentID, err)
+		cause = fmt.Errorf("%w; deleting the reserved attachment %s also failed: %v", cause, attachmentID, err)
 		textHint := reviewAttachmentDiscardFailedHint
 		if quoted, ok := shared.ShellQuote(attachmentID); ok {
 			textHint = fmt.Sprintf("This upload could not delete the attachment it reserved. Delete it with `asc review attachments-delete --id %s --confirm` before retrying the upload.", quoted)
