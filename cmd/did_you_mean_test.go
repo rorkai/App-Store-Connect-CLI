@@ -100,6 +100,43 @@ func TestRun_UnknownChildOffersSynonymSuggestions(t *testing.T) {
 				"  asc auth --help\n",
 		},
 		{
+			name: "root whoami points at auth status",
+			args: []string{"whoami"},
+			wantStderr: "Error: unknown command `asc whoami`\n" +
+				"Try:\n" +
+				"  asc auth status\n" +
+				"  asc auth doctor\n" +
+				"For help:\n" +
+				"  asc --help\n",
+		},
+		{
+			name: "camelCase resource name maps like its kebab spelling",
+			args: []string{"inAppPurchases"},
+			wantStderr: "Error: unknown command `asc inAppPurchases`\n" +
+				"Try:\n" +
+				"  asc iap list --app APP_ID\n" +
+				"For help:\n" +
+				"  asc --help\n",
+		},
+		{
+			name: "camelCase command path alias points at its command help",
+			args: []string{"appInfo"},
+			wantStderr: "Error: unknown command `asc appInfo`\n" +
+				"Try:\n" +
+				"  asc apps info --help\n" +
+				"For help:\n" +
+				"  asc --help\n",
+		},
+		{
+			name: "singular resource name maps like its plural",
+			args: []string{"territory"},
+			wantStderr: "Error: unknown command `asc territory`\n" +
+				"Try:\n" +
+				"  asc pricing territories list\n" +
+				"For help:\n" +
+				"  asc --help\n",
+		},
+		{
 			name: "builds distribute points at publish testflight and builds add-groups",
 			args: []string{"builds", "distribute"},
 			wantStderr: "Error: unknown command `asc builds distribute`\n" +
