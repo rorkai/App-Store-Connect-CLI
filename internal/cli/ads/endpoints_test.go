@@ -1693,6 +1693,12 @@ func TestPlatformAppsReportValidation(t *testing.T) {
 			wantErr: "HOURLY granularity requires timeRange.start within the last 365 days",
 		},
 		{
+			name:    "hourly granularity starting more than 365 days ago without an end date",
+			path:    []string{"reports", "apps", "keywords"},
+			body:    `{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"timeRange":{"start":"2020-01-01","granularity":"HOURLY"}}`,
+			wantErr: "HOURLY granularity requires timeRange.start within the last 365 days",
+		},
+		{
 			name:    "search term report in UTC",
 			path:    []string{"reports", "apps", "search-terms"},
 			body:    `{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"timeRange":{"start":"2026-08-01","end":"2026-08-05","timeZone":"UTC"}}`,

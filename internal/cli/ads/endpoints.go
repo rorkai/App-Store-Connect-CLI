@@ -1406,6 +1406,9 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 	}
 	start, startErr := time.Parse("2006-01-02", strings.TrimSpace(payload.TimeRange.Start))
 	end, endErr := time.Parse("2006-01-02", strings.TrimSpace(payload.TimeRange.End))
+	if startErr == nil && granularity == "HOURLY" && start.Before(time.Now().UTC().AddDate(0, 0, -366)) {
+		return fmt.Errorf("HOURLY granularity requires timeRange.start within the last 365 days")
+	}
 	if startErr != nil || endErr != nil {
 		return nil
 	}
@@ -1413,8 +1416,6 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 	switch {
 	case granularity == "HOURLY" && days > 7:
 		return fmt.Errorf("HOURLY granularity requires a timeRange of 7 days or less")
-	case granularity == "HOURLY" && start.Before(time.Now().UTC().AddDate(0, 0, -366)):
-		return fmt.Errorf("HOURLY granularity requires timeRange.start within the last 365 days")
 	case granularity == "DAILY" && days > 90:
 		return fmt.Errorf("DAILY granularity requires a timeRange of 90 days or less")
 	case granularity == "WEEKLY" && days < 14:
