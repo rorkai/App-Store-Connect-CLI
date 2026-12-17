@@ -366,43 +366,65 @@ func TestRunAvailabilityEditPreflight(t *testing.T) {
 }
 
 func TestRunTelemetryClassificationStatePreflightErrors(t *testing.T) {
-	t.Run("iap pricing ppp without a price in the selected territory", func(t *testing.T) {
-		resetReportFlags(t)
-		t.Setenv("ASC_APP_ID", "")
-		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			switch req.Method + " " + req.URL.Path {
-			case "GET /v2/inAppPurchases/9000000001/iapPriceSchedule":
-				fmt.Fprint(w, `{"data":{"type":"inAppPurchasePriceSchedules","id":"sched-1"}}`)
-			case "GET /v1/inAppPurchasePriceSchedules/sched-1/baseTerritory":
-				fmt.Fprint(w, `{"data":{"type":"territories","id":"USA"}}`)
-			case "GET /v1/inAppPurchasePriceSchedules/sched-1/manualPrices":
-				fmt.Fprint(w, `{"data":[{"type":"inAppPurchasePrices","id":"price","attributes":{"manual":true},
+	for _, tc := range []struct {
+		name      string
+		args      []string
+		responses map[string]string
+	}{
+		{
+			name: "iap pricing ppp without a price in the selected territory",
+			args: []string{"iap", "pricing", "ppp", "--iap-id", "9000000001", "--base-price", "4.99", "--territory", "BRA", "--dry-run"},
+			responses: map[string]string{
+				"GET /v2/inAppPurchases/9000000001/iapPriceSchedule":          `{"data":{"type":"inAppPurchasePriceSchedules","id":"sched-1"}}`,
+				"GET /v1/inAppPurchasePriceSchedules/sched-1/baseTerritory":   `{"data":{"type":"territories","id":"USA"}}`,
+				"GET /v1/inAppPurchasePriceSchedules/sched-1/automaticPrices": `{"data":[]}`,
+				"GET /v1/inAppPurchasePriceSchedules/sched-1/manualPrices": `{"data":[{"type":"inAppPurchasePrices","id":"price","attributes":{"manual":true},
 					"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},
 						"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"point"}}}}],
-					"included":[{"type":"inAppPurchasePricePoints","id":"point","attributes":{"customerPrice":"4.99"}}]}`)
-			case "GET /v1/inAppPurchasePriceSchedules/sched-1/automaticPrices":
-				fmt.Fprint(w, `{"data":[]}`)
-			default:
-				t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
-				w.WriteHeader(http.StatusNotFound)
-			}
-		}))
-		defer server.Close()
-		useOutcomeTestClient(t, server.URL)
-		gotExit, gotContext := captureOutcomeTelemetry(t)
+					"included":[{"type":"inAppPurchasePricePoints","id":"point","attributes":{"customerPrice":"4.99"}}]}`,
+			},
+		},
+		{
+			name: "subscriptions pricing ppp without a price in the selected territory",
+			args: []string{"subscriptions", "pricing", "ppp", "--subscription-id", "8000000001", "--base-price", "4.99", "--auto-start-date=false", "--territory", "BRA", "--dry-run"},
+			responses: map[string]string{
+				"GET /v1/subscriptions/8000000001/prices": `{"data":[{"type":"subscriptionPrices","id":"price","attributes":{"preserved":false,"planType":"UPFRONT"},
+					"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},
+						"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"point"}}}}],
+					"included":[{"type":"subscriptionPricePoints","id":"point","attributes":{"customerPrice":"4.99"}},
+						{"type":"territories","id":"USA","attributes":{"currency":"USD"}}],"links":{}}`,
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resetReportFlags(t)
+			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				body, ok := tc.responses[req.Method+" "+req.URL.Path]
+				if !ok {
+					t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				fmt.Fprint(w, body)
+			}))
+			defer server.Close()
+			useOutcomeTestClient(t, server.URL)
+			gotExit, gotContext := captureOutcomeTelemetry(t)
 
-		stdout, stderr := captureCommandOutput(t, func() {
-			if code := Run([]string{"iap", "pricing", "ppp", "--iap-id", "9000000001", "--base-price", "4.99", "--territory", "BRA", "--dry-run"}, "7.17.0"); code != ExitError {
-				t.Fatalf("exit code = %d, want %d", code, ExitError)
+			stdout, stderr := captureCommandOutput(t, func() {
+				if code := Run(tc.args, "7.17.0"); code != ExitError {
+					t.Fatalf("exit code = %d, want %d", code, ExitError)
+				}
+			})
+			if stdout != "" || !strings.Contains(stderr, "requested territory BRA has no current price") {
+				t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
 			}
+			assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticStateNotReady, "--territory")
 		})
-		if stdout != "" || !strings.Contains(stderr, "requested territory BRA has no current price") {
-			t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
-		}
-		assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticStateNotReady, "--territory")
-	})
+	}
 
 	t.Run("iap pricing ppp without current prices", func(t *testing.T) {
 		resetReportFlags(t)

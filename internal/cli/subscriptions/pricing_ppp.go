@@ -152,19 +152,10 @@ Examples:
 			}
 
 			if len(selected) > 0 {
-				byTerritory := make(map[string]shared.ResolvedPriceRow, len(currentPrices.Prices))
-				for _, row := range currentPrices.Prices {
-					byTerritory[row.Territory] = row
+				currentPrices.Prices, err = shared.SelectPPPCurrentPrices(currentPrices.Prices, selected, effectiveAt)
+				if err != nil {
+					return fmt.Errorf("subscriptions pricing ppp: %w", err)
 				}
-				scoped := make([]shared.ResolvedPriceRow, 0, len(selected))
-				for _, territory := range selected {
-					row, exists := byTerritory[territory]
-					if !exists {
-						return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("subscriptions pricing ppp: requested territory %s has no current price", territory)), shared.DiagnosticResourceNotFound, "--territory")
-					}
-					scoped = append(scoped, row)
-				}
-				currentPrices.Prices = scoped
 			}
 
 			fmt.Fprintf(d.IO.ErrOut, "Finding %s price point for %s...\n", territory, price)
