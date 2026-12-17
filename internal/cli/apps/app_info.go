@@ -1,6 +1,7 @@
 package apps
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -562,9 +563,9 @@ Examples:
 				return err
 			}
 			if batchResult.Failed > 0 {
-				summaryErr := fmt.Errorf("apps info edit: %d locale(s) failed", batchResult.Failed)
+				summaryErr := shared.NewBatchWriteError(fmt.Sprintf("apps info edit: %d locale(s) failed", batchResult.Failed), batchErr)
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", summaryErr.Error())
-				return shared.NewStderrReportedError(shared.NewErrorWithCause(summaryErr, batchErr))
+				return shared.NewStderrReportedError(summaryErr)
 			}
 			return nil
 		},
@@ -798,7 +799,7 @@ func runAppInfoSetBatch(
 	sem := make(chan struct{}, workers)
 	var wg sync.WaitGroup
 	createWarningAttrs := make([]asc.AppStoreVersionLocalizationAttributes, len(locales))
-	readOnlyRefusals := make([]error, len(locales))
+	failures := make([]error, len(locales))
 	for idx, locale := range locales {
 		idx := idx
 		locale := locale
@@ -827,8 +828,8 @@ func runAppInfoSetBatch(
 				attrs.Locale = locale
 				resp, createErr := client.CreateAppStoreVersionLocalization(ctx, versionID, attrs.CreateAttributes())
 				if createErr != nil {
-					readOnlyRefusals[idx] = shared.KeepReadOnlyRefusal(nil, createErr)
 					if !appInfoSetIsConflictError(createErr) {
+						failures[idx] = createErr
 						localeResult.Status = "failed"
 						localeResult.Error = createErr.Error()
 						results[idx] = localeResult
@@ -836,12 +837,14 @@ func runAppInfoSetBatch(
 					}
 					refetchedLocalization, found, fetchErr := fetchAppInfoSetLocalizationByLocale(ctx, client, versionID, locale)
 					if fetchErr != nil {
+						failures[idx] = fetchErr
 						localeResult.Status = "failed"
 						localeResult.Error = fetchErr.Error()
 						results[idx] = localeResult
 						return
 					}
 					if !found {
+						failures[idx] = createErr
 						localeResult.Status = "failed"
 						localeResult.Error = createErr.Error()
 						results[idx] = localeResult
@@ -870,7 +873,7 @@ func runAppInfoSetBatch(
 
 			resp, updateErr := client.UpdateAppStoreVersionLocalization(ctx, existingID, attrs.UpdateAttributes())
 			if updateErr != nil {
-				readOnlyRefusals[idx] = shared.KeepReadOnlyRefusal(nil, updateErr)
+				failures[idx] = updateErr
 				localeResult.Status = "failed"
 				localeResult.Error = updateErr.Error()
 				localeResult.LocalizationID = existingID
@@ -891,9 +894,10 @@ func runAppInfoSetBatch(
 	wg.Wait()
 
 	warnings := make([]shared.SubmitReadinessCreateWarning, 0, len(locales))
-	var refused error
+	var refused, firstFailure error
 	for idx, locale := range locales {
-		refused = shared.KeepReadOnlyRefusal(refused, readOnlyRefusals[idx])
+		refused = shared.KeepReadOnlyRefusal(refused, failures[idx])
+		firstFailure = cmp.Or(firstFailure, failures[idx])
 		if existingByLocale[strings.ToLower(locale)] != "" || results[idx].Status != "success" {
 			continue
 		}
@@ -902,7 +906,7 @@ func runAppInfoSetBatch(
 		}
 	}
 
-	return buildAppInfoSetBatchResult(appID, versionID, false, results), shared.NormalizeSubmitReadinessCreateWarnings(warnings), refused
+	return buildAppInfoSetBatchResult(appID, versionID, false, results), shared.NormalizeSubmitReadinessCreateWarnings(warnings), cmp.Or(refused, firstFailure)
 }
 
 func fetchAppInfoSetLocalizationByLocale(ctx context.Context, client *asc.Client, versionID, locale string) (asc.Resource[asc.AppStoreVersionLocalizationAttributes], bool, error) {
