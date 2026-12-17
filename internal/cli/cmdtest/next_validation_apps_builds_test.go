@@ -306,6 +306,12 @@ func TestBuildsPaginateFromNext(t *testing.T) {
 			deps:     true,
 		},
 		{
+			args:     []string{"builds", "uploads", "files", "list"},
+			firstURL: "https://api.appstoreconnect.apple.com/v1/buildUploads/upload-1/buildUploadFiles?cursor=AQ&limit=200",
+			dataType: "buildUploadFiles",
+			deps:     true,
+		},
+		{
 			args:     []string{"builds", "uploads", "list"},
 			firstURL: "https://api.appstoreconnect.apple.com/v1/apps/app-1/buildUploads?cursor=AQ&limit=200",
 			dataType: "buildUploads",
@@ -648,6 +654,12 @@ func TestPreReleaseListsPaginateFromNext(t *testing.T) {
 		},
 		{
 			args:     []string{"testflight", "pre-release", "builds", "list", "--id", "pr-1"},
+			deps:     true,
+			firstURL: "https://api.appstoreconnect.apple.com/v1/preReleaseVersions/pr-1/builds?cursor=AQ&limit=200",
+			dataType: "builds",
+		},
+		{
+			args:     []string{"testflight", "pre-release", "builds", "list"},
 			deps:     true,
 			firstURL: "https://api.appstoreconnect.apple.com/v1/preReleaseVersions/pr-1/builds?cursor=AQ&limit=200",
 			dataType: "builds",

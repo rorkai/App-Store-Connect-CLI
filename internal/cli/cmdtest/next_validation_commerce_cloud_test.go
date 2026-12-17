@@ -435,6 +435,12 @@ func TestTestFlightListsPaginateFromNext(t *testing.T) {
 			dataType: "apps",
 		},
 		{
+			args:     []string{"testflight", "testers", "apps", "list"},
+			deps:     true,
+			firstURL: "https://api.appstoreconnect.apple.com/v1/betaTesters/tester-1/apps?cursor=AQ&limit=200",
+			dataType: "apps",
+		},
+		{
 			args:     []string{"testflight", "testers", "groups", "list", "--tester-id", "tester-1"},
 			deps:     true,
 			firstURL: "https://api.appstoreconnect.apple.com/v1/betaTesters/tester-1/betaGroups?cursor=AQ&limit=200",

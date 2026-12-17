@@ -108,9 +108,6 @@ Examples:
 			}
 
 			if *paginate {
-				if idValue == "" {
-					return d.RequiredFlag("--id")
-				}
 				paginateOpts := append(opts, asc.Limit[asc.PreReleaseVersionBuildsOption](200))
 				firstPage, err := client.GetPreReleaseVersionBuilds(requestCtx, idValue, paginateOpts...)
 				if err != nil {
