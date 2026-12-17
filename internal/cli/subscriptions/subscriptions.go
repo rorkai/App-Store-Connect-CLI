@@ -2084,7 +2084,7 @@ Examples:
 
 				resp, err := client.GetSubscriptionAvailability(requestCtx, availabilityValue, option)
 				if err != nil {
-					return fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err)
+					return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err), "--availability-id", "Find the subscription's availability ID with asc subscriptions pricing availability view --subscription-id SUB_ID --output json and use its data.id.")
 				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
@@ -2102,7 +2102,7 @@ Examples:
 				if asc.IsMissingResourceOfType(err, "subscriptionAvailabilities") {
 					return reportSubscriptionAvailabilityNotConfigured(d, "subscriptions pricing availability view", subscriptionValue)
 				}
-				return fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err)
+				return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err), "--subscription-id", "--subscription-id takes the subscription's ID, product ID or exact name. Find it with asc subscriptions list --app APP_ID --paginate --output json and use its data[].id.")
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
