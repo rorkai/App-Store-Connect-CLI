@@ -43,7 +43,8 @@ Examples:
 		RequiredDiagnostic: true,
 		ErrorPrefix:        "iap availabilities view",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetInAppPurchaseAvailabilityByID(ctx, id)
+			resp, err := client.GetInAppPurchaseAvailabilityByID(ctx, id)
+			return resp, shared.WithNotFoundRecovery(err, "--id", "Find the in-app purchase's availability ID with asc iap pricing availability view --iap-id IAP_ID --output json and use its data.id.")
 		},
 	})
 }
