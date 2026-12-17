@@ -44,7 +44,7 @@ jobs:
           force_full=false
           while IFS= read -r path; do
             case "$path" in
-              .github/workflows/*|scripts/ci_change_scope.py|scripts/test_ci_change_scope.py|scripts/test_ci_workflows.py)
+              .github/workflows/*|scripts/*)
                 force_full=true
                 ;;
             esac
@@ -53,7 +53,7 @@ jobs:
           if [ "$force_full" = true ]; then
             selection="$(printf '%s\n' 'scope=full' 'website_affected=true' 'native_checks=["macos","security-key","telemetry-windows","windows"]')"
           else
-            selection="$(printf '%s\n' "$files" | python3 scripts/ci_change_scope.py --github-output)"
+            selection="$(printf '%s\n' "$files" | python3 -I scripts/ci_change_scope.py --github-output)"
           fi
           scope="$(printf '%s\n' "$selection" | sed -n 's/^scope=//p')"
           case "$scope" in
