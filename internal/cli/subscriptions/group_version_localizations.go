@@ -198,6 +198,7 @@ func newSubscriptionsGroupsVersionLocalizationsViewCommand(d *shared.Deps) *ffcl
 				return nil
 			}
 		},
+		NotFoundHint: "List the group version's localizations with asc subscriptions groups versions localizations list --version-id VERSION_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetSubscriptionGroupLocalizationV2(ctx, id, opts...)
 		},
@@ -304,7 +305,7 @@ func resolveNewestSubscriptionGroupVersionID(ctx context.Context, d *shared.Deps
 		}
 	}
 	if newestID == "" {
-		return "", shared.WithDiagnostic(fmt.Errorf("subscription group %s has no versions; create one with: asc subscriptions groups versions create --group-id %q", groupID, groupID), shared.DiagnosticResourceNotFound, "--group-id")
+		return "", shared.WithJSONRecoveryHint(shared.WithDiagnostic(fmt.Errorf("subscription group %s has no versions; create one with: asc subscriptions groups versions create --group-id %q", groupID, groupID), shared.DiagnosticResourceNotFound, "--group-id"), "This subscription group has no versions yet. Create one with asc subscriptions groups versions create --group-id GROUP_ID, then retry.")
 	}
 	return newestID, nil
 }

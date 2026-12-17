@@ -1194,7 +1194,7 @@ Examples:
 // resolveAttachBuildVersion returns the version ID and the train its builds
 // come from, checking that a --version-id belongs to the app.
 func resolveAttachBuildVersion(ctx context.Context, d *shared.Deps, client *asc.Client, appSelector shared.AppSelector, versionID, version, platform string) (string, builds.VersionBuildScope, error) {
-	requestCtx, cancel := d.Timeout(ctx)
+	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 	requestCtx = asc.WithNoRedirectReads(requestCtx)
 

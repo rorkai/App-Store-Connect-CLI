@@ -296,7 +296,7 @@ func parseRequest(ctx context.Context, d *shared.Deps, positional []string, quer
 		if err := validateQuery(d, endpoint, values); err != nil {
 			// The failure is the query, not the --allow-unknown-path the
 			// message offers, so telemetry's failure parameter stays empty.
-			return rawRequest{}, shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, "")
+			return rawRequest{}, shared.WithJSONRecoveryHint(shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, ""), undocumentedInputJSONHint)
 		}
 	} else if !indexed && method != http.MethodGet && len(values) > 0 {
 		// An unindexed operation documents no query parameters to send in
@@ -321,7 +321,7 @@ func parseRequest(ctx context.Context, d *shared.Deps, positional []string, quer
 		if err := validateBody(d, endpoint, payload); err != nil {
 			// The failure is the body, not the --allow-unknown-path the
 			// message offers, so telemetry's failure parameter stays empty.
-			return rawRequest{}, shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, "")
+			return rawRequest{}, shared.WithJSONRecoveryHint(shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, ""), undocumentedInputJSONHint)
 		}
 	}
 
@@ -362,6 +362,13 @@ func joinedQueryPairs(pair string) []string {
 // OpenAPI snapshot documents no operation with it, but a caller following a
 // next link passes it back.
 const paginationCursor = "cursor"
+
+// The JSON hints for requests the embedded schema refuses name where to look
+// without repeating the request; the text error lists the matches.
+const (
+	unknownOperationJSONHint  = "The method and path are not in the embedded schema index; the text error names the closest operations or the asc command to use. Find the operation with asc schema QUERY. Pass --allow-unknown-path only for an operation Apple added after the snapshot."
+	undocumentedInputJSONHint = "The query or request body does not match this operation's schema; the text error names the problem and the documented names. Check the operation with asc schema \"METHOD PATH\". Pass --allow-unknown-path only for a value Apple added after the snapshot."
+)
 
 // schemaLagHint ends a query or body error that the embedded schema decides: the
 // snapshot can lag Apple, which adds attributes and states between releases.
@@ -936,7 +943,7 @@ func unknownOperationError(d *shared.Deps, method, path, shown string, unversion
 	}
 	// The diagnostic keeps telemetry's failure parameter empty: the hint
 	// mentions --allow-unknown-path, but that flag did not cause the failure.
-	return shared.WithDiagnostic(d.UsageError(message.String()), shared.DiagnosticInvalidInput, "")
+	return shared.WithJSONRecoveryHint(shared.WithDiagnostic(d.UsageError(message.String()), shared.DiagnosticInvalidInput, ""), unknownOperationJSONHint)
 }
 
 // itemUnderParentPath answers a request for a child under its parent's path,

@@ -201,7 +201,7 @@ func executeMetadataKeywordsPlan(ctx context.Context, d *shared.Deps, opts metad
 		return MetadataKeywordsPlanResult{}, fmt.Errorf("auth: %w", err)
 	}
 
-	requestCtx, cancel := d.Timeout(ctx)
+	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 
 	resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, d.ResolveAppSelector(opts.AppID))
@@ -236,7 +236,7 @@ func executeMetadataKeywordsPlan(ctx context.Context, d *shared.Deps, opts metad
 	sortPlanItems(updates)
 	submitOpts := shared.SubmitReadinessOptions{}
 	if versionCreateWarningsNeedUpdateContext(localPatches, remoteVersion) {
-		readinessCtx, readinessCancel := d.Timeout(ctx)
+		readinessCtx, readinessCancel := d.ReadSequenceTimeout(ctx)
 		submitOpts = shared.ResolveSubmitReadinessOptionsForVersionBestEffort(readinessCtx, client, versionIDValue, resolvedAppID, platformValue)
 		readinessCancel()
 	}

@@ -126,7 +126,7 @@ Examples:
 				return fmt.Errorf("age-rating view: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			if appValue != "" {

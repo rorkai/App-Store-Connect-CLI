@@ -995,7 +995,7 @@ Examples:
 
 				submitOpts := shared.SubmitReadinessOptions{}
 				if sharedVersionLocalizationValuesNeedUpdateContext(valuesByLocale) {
-					readinessCtx, readinessCancel := d.Timeout(ctx)
+					readinessCtx, readinessCancel := d.ReadSequenceTimeout(ctx)
 					submitOpts = shared.ResolveSubmitReadinessOptionsForVersionBestEffort(readinessCtx, client, resolvedVersionID, "", "")
 					readinessCancel()
 				}
@@ -1054,7 +1054,7 @@ Examples:
 					return fmt.Errorf("localizations upload: %w", err)
 				}
 
-				requestCtx, cancel := d.Timeout(ctx)
+				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 				resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
 				cancel()
 				if err != nil {

@@ -1467,6 +1467,7 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 		name    string
 		args    []string
 		want    []string
+		text    []string // text stderr only; the JSON hint stays placeholder-only
 		without string
 	}{
 		{
@@ -2018,6 +2019,12 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"--app is not a global flag", "after the subcommand", "ASC_APP_ID"},
 		},
 		{
+			name: "root app flag before a subcommand that takes it",
+			args: []string{"--app", "DO_NOT_PRINT", "builds", "list"},
+			want: []string{"--app is not a global flag", "ASC_APP_ID"},
+			text: []string{"asc builds list --app APP_ID"},
+		},
+		{
 			name: "apps list fields",
 			args: []string{"apps", "list", "--fields", "DO_NOT_PRINT"},
 			want: []string{"Omit --fields to list full apps", `fields[apps]=name,bundleId`},
@@ -2108,6 +2115,12 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 						got = envelope.Error.Hint
 					} else if !strings.Contains(got, "unknown flag") {
 						t.Fatalf("text stderr = %q, want unknown flag", got)
+					} else {
+						for _, want := range tt.text {
+							if !strings.Contains(got, want) {
+								t.Errorf("text guidance = %q, missing %q", got, want)
+							}
+						}
 					}
 					for _, want := range tt.want {
 						if !strings.Contains(got, want) {

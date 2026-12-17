@@ -150,7 +150,10 @@ func readDesiredEntitlements(d *shared.Deps, path string, ignoreUnknown bool) ([
 		item, ok := catalog[key]
 		if !ok {
 			if !ignoreUnknown && !needsNoCapability(key) {
-				return nil, d.UsageErrorf("unknown entitlement key %q; pass --ignore-unknown to skip it", key)
+				return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(
+					d.UsageErrorf("unknown entitlement key %q; pass --ignore-unknown to skip it", key),
+					"The entitlements file has a key this capability mapping does not know. Pass --ignore-unknown to skip unknown keys, or remove them from the file.",
+				), shared.DiagnosticInvalidInput, "--entitlements")
 			}
 			selected = append(selected, desiredEntitlement{spec: entitlementCapability{Key: key}, value: raw[key]})
 			continue

@@ -281,7 +281,7 @@ func doctorMigrationSuggestionResolver(ctx context.Context, d *shared.Deps) auth
 			return result
 		}
 
-		requestCtx, cancel := d.Timeout(ctx)
+		requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 		defer cancel()
 
 		if needsAppLookup {
@@ -434,6 +434,11 @@ func validateLoginCredentials(ctx context.Context, keyID, issuerID, keyPath, pri
 }
 
 func withNetworkDiagnostic(rendered, cause error) error {
+	// An agreement-blocked 403 is reported like the same error on any other
+	// command: an authentication failure that carries the agreement guidance.
+	if asc.IsRequiredAgreementError(cause) {
+		return rendered
+	}
 	code := shared.DiagnosticRequestFailed
 	if errors.Is(cause, asc.ErrUnauthorized) {
 		code = shared.DiagnosticAuthenticationRejected

@@ -284,6 +284,7 @@ Examples:
 				return nil
 			}
 		},
+		NotFoundHint: "--id takes a subscription group ID. List them with asc subscriptions groups list --app APP_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetSubscriptionGroup(ctx, id, opts...)
 		},
@@ -708,26 +709,33 @@ Examples:
 
 // newSubscriptionsGetCommand returns the subscriptions view subcommand.
 func newSubscriptionsGetCommand(d *shared.Deps) *ffcli.Command {
-	var opts []asc.SubscriptionOption
+	var (
+		opts  []asc.SubscriptionOption
+		appID *string
+	)
 
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "view",
 		ShortUsage: "asc subscriptions view --id \"SUB_ID\"",
-		ShortHelp:  "View a subscription by ID.",
-		LongHelp: `View a subscription by ID.
+		ShortHelp:  "View a subscription by ID, product ID, or exact name.",
+		LongHelp: `View a subscription by ID, product ID, or exact name.
+
+A product ID or name needs --app (or ASC_APP_ID).
 
 Examples:
   asc subscriptions view --id "SUB_ID"
+  asc subscriptions view --id "com.example.monthly" --app "APP_ID"
   asc subscriptions view --id "SUB_ID" --include versions --versions-limit 10
   asc subscriptions view --id "SUB_ID" --include subscriptionLocalizations,appStoreReviewScreenshot
   asc subscriptions view --id "SUB_ID" --fields name --price-fields startDate,planType`,
 		IDFlag:             "id",
-		IDUsage:            "Subscription ID",
+		IDUsage:            "Subscription ID, product ID, or exact current name",
 		IDType:             "subscriptions",
 		RequiredDiagnostic: true,
 		Deps:               d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "subscription-id", "id")
+			appID = fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env; required when --id uses a product ID or name)")
 			fields := fs.String("fields", "", "Subscription fields: "+strings.Join(subscriptionFieldsList(), ", "))
 			versionFields := fs.String("version-fields", "", "Sparse fields for included subscriptionVersions")
 			relatedFields := bindSubscriptionRelatedFieldFlags(fs)
@@ -754,6 +762,9 @@ Examples:
 				if err != nil {
 					return err
 				}
+				if err := d.RequireAppForStableSelector(d.ResolveAppSelector(*appID).Value, fs.Lookup("id").Value.String(), "--id"); err != nil {
+					return err
+				}
 				opts = []asc.SubscriptionOption{
 					asc.WithSubscriptionFields(fieldValues),
 					asc.WithSubscriptionIncludedVersionFields(versionFieldValues),
@@ -764,7 +775,15 @@ Examples:
 				return nil
 			}
 		},
+		NotFoundHint: "--id takes the subscription's ID, product ID or exact name. Find it with asc subscriptions list --app APP_ID --paginate --output json and use its data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			if shared.SelectorNeedsLookup(id) {
+				resolved, err := shared.ResolveSubscriptionIDWithAppSelector(ctx, client, d.ResolveAppSelector(*appID), id)
+				if err != nil {
+					return nil, err
+				}
+				id = resolved
+			}
 			return client.GetSubscription(ctx, id, opts...)
 		},
 	})
@@ -2163,7 +2182,7 @@ Examples:
 				requestContext = asc.WithNoRedirectReads(requestContext)
 			}
 			if subscriptionValue != "" && nextURL == "" {
-				lookupCtx, lookupCancel := d.Timeout(requestContext)
+				lookupCtx, lookupCancel := d.ReadSequenceTimeout(requestContext)
 				subscriptionValue, err = shared.ResolveSubscriptionIDWithAppSelector(lookupCtx, client, appSelector, subscriptionValue)
 				lookupCancel()
 				if err != nil {

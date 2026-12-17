@@ -458,11 +458,16 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 		}
 	}
 
-	requestCtx, cancel := d.Timeout(ctx)
+	paginate := flags.paginate != nil && *flags.paginate
+	timeout := d.Timeout
+	if paginate {
+		timeout = d.ReadSequenceTimeout
+	}
+	requestCtx, cancel := timeout(ctx)
 	defer cancel()
 
 	var result appleads.RawResponse
-	if flags.paginate != nil && *flags.paginate {
+	if paginate {
 		startOffset := intValue(flags.queryInts["offset"])
 		pageSize := intValue(flags.queryInts["limit"])
 		if pageSize == 0 {

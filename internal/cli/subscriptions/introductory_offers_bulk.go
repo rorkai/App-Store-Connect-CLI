@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
@@ -130,38 +129,6 @@ func validateIntroductoryOfferBulkTerritorySelector(d *shared.Deps, fs *flag.Fla
 	return territories, nil
 }
 
-func runIntroductoryOfferWorkerPool(ctx context.Context, workers int, workIndices []int, fn func(idx int) introductoryOfferWorkOutcome, outcomes []introductoryOfferWorkOutcome) {
-	if len(workIndices) == 0 {
-		return
-	}
-	poolSize := min(workers, len(workIndices))
-	jobs := make(chan int, len(workIndices))
-	for _, idx := range workIndices {
-		jobs <- idx
-	}
-	close(jobs)
-
-	var wg sync.WaitGroup
-	for range poolSize {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for idx := range jobs {
-				if ctxErr := ctx.Err(); ctxErr != nil {
-					outcomes[idx] = introductoryOfferWorkOutcome{
-						canceledBeforeStart: true,
-						err:                 ctxErr,
-						ctxErr:              ctxErr,
-					}
-					continue
-				}
-				outcomes[idx] = fn(idx)
-			}
-		}()
-	}
-	wg.Wait()
-}
-
 func runIntroductoryOfferBulkWork(
 	ctx context.Context,
 	count int,
@@ -226,12 +193,19 @@ func runIntroductoryOfferBulkWork(
 		workIndices = append(workIndices, i)
 	}
 
-	runIntroductoryOfferWorkerPool(ctx, effectiveWorkers, workIndices, func(idx int) introductoryOfferWorkOutcome {
-		if err := mutate(idx); err != nil {
-			return introductoryOfferWorkOutcome{err: err, ctxErr: ctx.Err()}
+	shared.RunBounded(len(workIndices), effectiveWorkers, func(pos int) {
+		idx := workIndices[pos]
+		switch ctxErr := ctx.Err(); {
+		case ctxErr != nil:
+			outcomes[idx] = introductoryOfferWorkOutcome{canceledBeforeStart: true, err: ctxErr, ctxErr: ctxErr}
+		default:
+			if err := mutate(idx); err != nil {
+				outcomes[idx] = introductoryOfferWorkOutcome{err: err, ctxErr: ctx.Err()}
+				return
+			}
+			outcomes[idx] = introductoryOfferWorkOutcome{succeeded: true}
 		}
-		return introductoryOfferWorkOutcome{succeeded: true}
-	}, outcomes)
+	})
 
 	for i, o := range outcomes {
 		switch {
