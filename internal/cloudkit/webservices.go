@@ -698,6 +698,9 @@ func (e *WebServicesError) Error() string {
 // HTTPStatusCode reports the response status for exit codes.
 func (e *WebServicesError) HTTPStatusCode() int { return e.StatusCode }
 
+// RetryAfterDelay reports how long Apple asked the caller to wait, or zero.
+func (e *WebServicesError) RetryAfterDelay() time.Duration { return max(e.RetryAfter, 0) }
+
 // Is reports a rejected server-to-server key as ErrAuth and a missing
 // container, zone or record as asc.ErrNotFound. Apple answers some calls on a
 // container it does not know with 400 "Invalid container to get datastore".

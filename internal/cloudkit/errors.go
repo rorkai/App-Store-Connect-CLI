@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
@@ -49,6 +50,11 @@ func (e *APIError) Error() string {
 
 // HTTPStatusCode returns the response status.
 func (e *APIError) HTTPStatusCode() int { return e.StatusCode }
+
+// RetryAfterDelay reports how long Apple asked the caller to wait, or zero.
+func (e *APIError) RetryAfterDelay() time.Duration {
+	return time.Duration(max(e.RetryAfterSeconds, 0)) * time.Second
+}
 
 // Is reports a rejected or missing token as ErrAuth, and an unknown or
 // inaccessible team or container as asc.ErrNotFound. Apple answers both

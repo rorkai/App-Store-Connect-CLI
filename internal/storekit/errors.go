@@ -49,6 +49,14 @@ func (e *APIError) HTTPStatusCode() int {
 	return e.StatusCode
 }
 
+// RetryAfterDelay reports how long Apple asked the caller to wait, or zero.
+func (e *APIError) RetryAfterDelay() time.Duration {
+	if e == nil || e.RetryAfter.IsZero() {
+		return 0
+	}
+	return max(time.Until(e.RetryAfter), 0)
+}
+
 func parseAPIError(body []byte, statusCode int, retryAfter string) error {
 	var response struct {
 		Code    json.RawMessage `json:"errorCode"`

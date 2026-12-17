@@ -118,7 +118,7 @@ func writeJSONError(w io.Writer, exitCode int, failureType, commandName string, 
 	if exitCode == ExitUsage && hint != "" {
 		failure.Hint = hint
 	}
-	if delay := asc.GetRetryAfter(err); delay > 0 {
+	if delay := retryAfterFromError(err); delay > 0 {
 		failure.RetryAfterSeconds = 1 + int64((delay-1)/time.Second)
 	}
 	// A child can exit after writing a line without a newline.
@@ -127,6 +127,19 @@ func writeJSONError(w io.Writer, exitCode int, failureType, commandName string, 
 		Version int       `json:"schema_version"`
 		Error   jsonError `json:"error"`
 	}{Version: 1, Error: failure})
+}
+
+// retryAfterFromError reads the server-requested delay from the shared retry
+// error or from a provider error that carries its own Retry-After.
+func retryAfterFromError(err error) time.Duration {
+	if delay := asc.GetRetryAfter(err); delay > 0 {
+		return delay
+	}
+	var provider interface{ RetryAfterDelay() time.Duration }
+	if errors.As(err, &provider) {
+		return provider.RetryAfterDelay()
+	}
+	return 0
 }
 
 func safeJSONErrorDetails(exitCode int, failureType string, status int, err error) (kind, message, hint string) {
