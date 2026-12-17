@@ -1026,6 +1026,9 @@ func waitForScreenshotSettlement(ctx context.Context, stderr io.Writer, client *
 		if errors.Is(context.Cause(ctx), errAssetUploadDeadline) {
 			err = fmt.Errorf("screenshot upload failed: %w", err)
 		}
+		if lastState != "" {
+			err = shared.WithDiagnostic(err, shared.DiagnosticStateNotReady, "")
+		}
 		return lastRemote, err
 	}
 	return lastRemote, err
