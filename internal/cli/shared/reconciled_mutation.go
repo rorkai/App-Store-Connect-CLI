@@ -170,7 +170,7 @@ func IsTransientMutationError(parent context.Context, err error) bool {
 	if asc.IsRetryBudgetExhausted(err) {
 		return false
 	}
-	if asc.IsRetryDelayExceeded(err) {
+	if asc.IsRetryDelayExceeded(err) || asc.IsHourlyLimitUsedUp(err) {
 		return false
 	}
 	if asc.IsRetryable(err) {
