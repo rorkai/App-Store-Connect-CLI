@@ -206,6 +206,7 @@ func newSubscriptionsVersionLocalizationsViewCommand(d *shared.Deps) *ffcli.Comm
 				return err
 			}
 		},
+		NotFoundHint: "List the version's localizations with asc subscriptions versions localizations list --version-id VERSION_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetSubscriptionLocalizationV2(
 				ctx, id,

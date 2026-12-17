@@ -284,6 +284,7 @@ Examples:
 				return nil
 			}
 		},
+		NotFoundHint: "--id takes a subscription group ID. List them with asc subscriptions groups list --app APP_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetSubscriptionGroup(ctx, id, opts...)
 		},
@@ -764,6 +765,7 @@ Examples:
 				return nil
 			}
 		},
+		NotFoundHint: "--id takes the subscription's ID. Find it with asc subscriptions list --app APP_ID --paginate --output json and use its data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetSubscription(ctx, id, opts...)
 		},

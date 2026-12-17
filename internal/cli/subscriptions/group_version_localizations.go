@@ -198,6 +198,7 @@ func newSubscriptionsGroupsVersionLocalizationsViewCommand(d *shared.Deps) *ffcl
 				return nil
 			}
 		},
+		NotFoundHint: "List the group version's localizations with asc subscriptions groups versions localizations list --version-id VERSION_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetSubscriptionGroupLocalizationV2(ctx, id, opts...)
 		},
