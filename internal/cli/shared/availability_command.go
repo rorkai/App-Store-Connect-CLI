@@ -285,9 +285,8 @@ type availabilityUpdateSummary struct {
 	FailedTerritories         []string
 }
 
-func availabilityPreflightError(err error, code DiagnosticCode, flag, hint string) error {
-	refusal := &HintedError{Err: NewValidationError(err), Hint: hint}
-	return WithDiagnostic(WithJSONRecoveryHint(refusal, hint), code, flag)
+func availabilityPreflightError(err error, code DiagnosticCode, flag string, hint JSONHint) error {
+	return WithDiagnostic(WithRecoveryHints(NewValidationError(err), string(hint), hint), code, flag)
 }
 
 func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, client *asc.Client, request availabilityUpdateRequest) (*asc.AppAvailabilityV2Response, availabilityUpdateSummary, error) {

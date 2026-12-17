@@ -180,7 +180,7 @@ func ensureNoExistingInitTargets(plans []WritePlan) error {
 		if _, err := os.Lstat(plan.Path); err == nil {
 			refusal := shared.NewValidationError(fmt.Errorf("metadata init: refusing to overwrite existing file %s", plan.Path))
 			return shared.WithDiagnostic(
-				shared.WithJSONRecoveryHint(&shared.HintedError{Err: refusal, Hint: metadataInitExistingTargetsHint}, metadataInitExistingTargetsHint),
+				shared.WithRecoveryHints(refusal, metadataInitExistingTargetsHint, metadataInitExistingTargetsHint),
 				shared.DiagnosticStateNotReady,
 				"",
 			)

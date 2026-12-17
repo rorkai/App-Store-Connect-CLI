@@ -179,7 +179,7 @@ func IfExistsSkipHint(err error, condition, rerun string) error {
 	if rerun != "" {
 		hint = fmt.Sprintf("If %s, rerun with --if-exists skip to read it back and exit 0 without changing it: %s", condition, rerun)
 	}
-	return WithJSONRecoveryHint(&HintedError{Err: err, Hint: hint}, "If the resource already exists, "+recovery)
+	return WithRecoveryHints(err, hint, "If the resource already exists, "+recovery)
 }
 
 // IfExistsSkipRerun renders the command at path with the root flags and the

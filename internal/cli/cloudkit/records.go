@@ -222,11 +222,11 @@ func (f serverKeyFlags) backend(d *shared.Deps, scope cloudkitcore.Scope) (cloud
 	}
 	resolved, err := cloudkitcore.ResolveToken(cloudkitcore.UserToken)
 	if err != nil {
-		hint := cloudkitcore.UserToken.LoginHint()
+		hint := shared.JSONHint(cloudkitcore.UserToken.LoginHint())
 		if scope.Database == cloudkitcore.DatabasePublic {
-			hint = fmt.Sprintf("Pass --key-id and --private-key (or set %s and %s) with a server-to-server key, or set %s, or save a user token with `asc cloudkit auth login --type user --token-stdin`.", keyIDEnvVar, privateKeyPathEnvVar, cloudkitcore.UserToken.EnvVar())
+			hint = shared.JSONHint(fmt.Sprintf("Pass --key-id and --private-key (or set %s and %s) with a server-to-server key, or set %s, or save a user token with `asc cloudkit auth login --type user --token-stdin`.", keyIDEnvVar, privateKeyPathEnvVar, cloudkitcore.UserToken.EnvVar()))
 		}
-		return nil, shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+		return nil, shared.WithRecoveryHints(err, string(hint), hint)
 	}
 	return cloudkitcore.NewDatabaseClient(resolved.Token, d.HTTPTransport(), d.After), nil
 }
@@ -235,8 +235,8 @@ func (f serverKeyFlags) backend(d *shared.Deps, scope cloudkitcore.Scope) (cloud
 func userTokenClient(d *shared.Deps) (*cloudkitcore.DatabaseClient, error) {
 	resolved, err := cloudkitcore.ResolveToken(cloudkitcore.UserToken)
 	if err != nil {
-		hint := cloudkitcore.UserToken.LoginHint()
-		return nil, shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+		hint := shared.JSONHint(cloudkitcore.UserToken.LoginHint())
+		return nil, shared.WithRecoveryHints(err, string(hint), hint)
 	}
 	return cloudkitcore.NewDatabaseClient(resolved.Token, d.HTTPTransport(), d.After), nil
 }
@@ -247,7 +247,8 @@ func explainRecordsError(err error, backend string) error {
 	if err == nil {
 		return nil
 	}
-	hint, jsonHint := "", ""
+	var hint string
+	var jsonHint shared.JSONHint
 	switch {
 	case errors.Is(err, readonly.ErrRefused):
 		return err
@@ -273,10 +274,10 @@ func explainRecordsError(err error, backend string) error {
 		}
 		const markHint = "Mark %s %s in the record type's development schema (asc cloudkit schema export, edit, asc cloudkit schema import), then deploy it to production with asc cloudkit schema deploy."
 		hint = fmt.Sprintf(markHint, field, index)
-		jsonHint = fmt.Sprintf(markHint, "the field named in the error", index)
+		jsonHint = shared.JSONHint(fmt.Sprintf(markHint, "the field named in the error", index))
 		if field == "recordName" || field == "___recordID" {
 			hint = fmt.Sprintf("Mark recordName (___recordID) %s in the record type's development schema: CloudKit needs it to query a record type without a filter on another queryable field.", index)
-			jsonHint = hint
+			jsonHint = shared.JSONHint(hint)
 		}
 	case httpStatus(err) == http.StatusInternalServerError:
 		hint = userTokenServerErrorHint
@@ -287,9 +288,9 @@ func explainRecordsError(err error, backend string) error {
 		return err
 	}
 	if jsonHint == "" {
-		jsonHint = hint
+		jsonHint = shared.JSONHint(hint)
 	}
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, jsonHint)
+	return shared.WithRecoveryHints(err, hint, jsonHint)
 }
 
 func httpStatus(err error) int {

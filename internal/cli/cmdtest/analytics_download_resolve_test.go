@@ -158,24 +158,27 @@ func TestAnalyticsDownloadResolveWithoutRequest(t *testing.T) {
 	setupAnalyticsResourceIDAuth(t)
 	requestsPath := "/v1/apps/123456789/analyticsReportRequests"
 	for _, test := range []struct {
-		name     string
-		args     []string
-		wantCode int
-		wantErr  string
-		wantHint string
+		name         string
+		args         []string
+		wantCode     int
+		wantErr      string
+		wantHint     string
+		wantJSONHint string
 	}{
 		{
-			name:     "no active request",
-			wantCode: rootcmd.ExitNotFound,
-			wantErr:  `Error: analytics download: no active analytics report request for app "123456789"` + "\n",
-			wantHint: `Create one with asc analytics request --app "123456789" --access-type ONGOING --reuse-existing, or add --create-request. Apple then needs up to 48 hours to produce the first reports.`,
+			name:         "no active request",
+			wantCode:     rootcmd.ExitNotFound,
+			wantErr:      `Error: analytics download: no active analytics report request for app "123456789"` + "\n",
+			wantHint:     `Create one with asc analytics request --app "123456789" --access-type ONGOING --reuse-existing, or add --create-request. Apple then needs up to 48 hours to produce the first reports.`,
+			wantJSONHint: "Create one with asc analytics request --app APP_ID --access-type ONGOING --reuse-existing, or add --create-request. Apple then needs up to 48 hours to produce the first reports.",
 		},
 		{
-			name:     "create request",
-			args:     []string{"--create-request"},
-			wantCode: rootcmd.ExitError,
-			wantErr:  fmt.Sprintf("Error: analytics download: created analytics report request %q; Apple has not produced its reports yet\n", analyticsResolveOngoingID),
-			wantHint: "Apple needs up to 48 hours to produce the first reports; rerun the same command later without --create-request.",
+			name:         "create request",
+			args:         []string{"--create-request"},
+			wantCode:     rootcmd.ExitError,
+			wantErr:      fmt.Sprintf("Error: analytics download: created analytics report request %q; Apple has not produced its reports yet\n", analyticsResolveOngoingID),
+			wantHint:     "Apple needs up to 48 hours to produce the first reports; rerun the same command later without --create-request.",
+			wantJSONHint: "Apple needs up to 48 hours to produce the first reports; rerun the same command later without --create-request.",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -213,6 +216,16 @@ func TestAnalyticsDownloadResolveWithoutRequest(t *testing.T) {
 			}
 			if _, err := os.Lstat(destination); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("output directory stat = %v, want not created", err)
+			}
+
+			_, stderr, _ = runAnalyticsResolve(t, server, append([]string{"--error-format", "json"}, args...)...)
+			var envelope struct {
+				Error struct {
+					Hint string `json:"hint"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil || envelope.Error.Hint != test.wantJSONHint {
+				t.Fatalf("JSON hint = %q (decode error %v), want %q", envelope.Error.Hint, err, test.wantJSONHint)
 			}
 		})
 	}

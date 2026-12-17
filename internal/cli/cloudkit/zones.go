@@ -227,5 +227,5 @@ func requireZone(ctx context.Context, client *cloudkitcore.DatabaseClient, scope
 	}
 	hint := fmt.Sprintf("List zones with `asc cloudkit zones list --container %s --environment %s --database %s`.", scope.Container, scope.Environment, scope.Database)
 	err = shared.WithDiagnostic(fmt.Errorf("zone %q does not exist: %w", scope.Zone, asc.ErrNotFound), shared.DiagnosticResourceNotFound, "--name")
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, "List zones with `asc cloudkit zones list --container ID --environment ENV --database DB`.")
+	return shared.WithRecoveryHints(err, hint, "List zones with `asc cloudkit zones list --container ID --environment ENV --database DB`.")
 }

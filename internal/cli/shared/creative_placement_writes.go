@@ -187,7 +187,7 @@ func creativePlacementWriteCommand(d *Deps, parentOptions []placementParent, pre
 				}
 				if (existing.MediaType == "IMAGE" && videoID != "") || (existing.MediaType == "VIDEO" && imageID != "") {
 					hint := "Use --" + strings.ToLower(existing.MediaType) + "-id to match the existing placement, or select a different --placement-id."
-					return WithJSONRecoveryHint(creativePlacementUsageError(d, "placements swap: "+hint, DiagnosticConflictingInput, "--"+mediaRelationship+"-id"), hint)
+					return WithJSONRecoveryHint(creativePlacementUsageError(d, "placements swap: "+hint, DiagnosticConflictingInput, "--"+mediaRelationship+"-id"), JSONHint(hint))
 				}
 				placementGroup = strings.TrimSpace(existing.PlacementGroup)
 				if placementGroup != "" {
@@ -214,7 +214,7 @@ func creativePlacementWriteCommand(d *Deps, parentOptions []placementParent, pre
 			if err != nil {
 				if swap && IsIfExistsConflict(err, []string{"ENTITY_ERROR.RELATIONSHIP.INVALID"}) {
 					const hint = "Inspect the current placement with asc asset-library placements view --id PLACEMENT_ID. Check its localization, media type and placement group against the replacement before retrying."
-					err = WithJSONRecoveryHint(&HintedError{Err: err, Hint: hint}, hint)
+					err = WithRecoveryHints(err, hint, hint)
 				}
 				return fmt.Errorf("placements %s: %w", operation, err)
 			}

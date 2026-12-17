@@ -231,7 +231,7 @@ func resolveAndAnnounceDefaultAppStoreVersionTo(ctx context.Context, stderr io.W
 			return DefaultAppStoreVersion{}, NewErrorWithCause(reported, err)
 		}
 		if errors.Is(err, ErrNoDefaultAppStoreVersion) {
-			err = WithJSONRecoveryHint(err, "The app has no editable or live App Store version. List its versions with `asc versions list --app APP_ID` and pass one with "+overrideFlag+", or create one with `asc versions create --app APP_ID --version VERSION --platform PLATFORM`.")
+			err = WithJSONRecoveryHint(err, "The app has no editable or live App Store version. List its versions with `asc versions list --app APP_ID` and pass one with "+JSONHint(overrideFlag)+", or create one with `asc versions create --app APP_ID --version VERSION --platform PLATFORM`.")
 		}
 		if errors.Is(err, asc.ErrNotFound) {
 			return DefaultAppStoreVersion{}, WithDiagnostic(err, DiagnosticResourceNotFound, overrideFlag)

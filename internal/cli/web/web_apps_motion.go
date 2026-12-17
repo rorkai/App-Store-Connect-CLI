@@ -180,8 +180,8 @@ Examples:
 			if err != nil {
 				err = withWebAuthHint(err, "web apps motion set")
 				if acknowledged {
-					hint := "Apple acknowledged the update. Read the current answer with asc web apps motion view --version-id VERSION_ID. Rerun the original set command only if the answer differs."
-					if causeHint := shared.JSONRecoveryHint(err); causeHint != "" {
+					var hint shared.JSONHint = "Apple acknowledged the update. Read the current answer with asc web apps motion view --version-id VERSION_ID. Rerun the original set command only if the answer differs."
+					if causeHint := shared.CarriedJSONHint(err); causeHint != "" {
 						hint += " " + causeHint
 					}
 					err = shared.WithJSONRecoveryHint(err, hint)

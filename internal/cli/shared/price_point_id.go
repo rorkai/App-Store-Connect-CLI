@@ -100,7 +100,7 @@ func ForeignProductPricePoint(pricePointID, productID string) (EncodedPriceID, b
 // product into each price point ID, so an ID copied from another product
 // names the same price on this one. productKind names the product in the
 // error; hint and jsonHint name the command that lists its price points.
-func MatchForeignProductPricePoint(tiers []TierEntry, foreign EncodedPriceID, productKind, productID, territory, hint, jsonHint string) (string, error) {
+func MatchForeignProductPricePoint(tiers []TierEntry, foreign EncodedPriceID, productKind, productID, territory, hint string, jsonHint JSONHint) (string, error) {
 	for _, tier := range tiers {
 		if PricePointKey(tier.PricePointID) == foreign.PricePointID {
 			return tier.PricePointID, nil

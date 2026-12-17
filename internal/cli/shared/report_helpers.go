@@ -74,7 +74,7 @@ func ResolveReportOutputPaths(outputPath, defaultCompressed, decompressedExt str
 func WithDownloadTimeoutHint(parent, download context.Context, err error) error {
 	if errors.Is(err, context.DeadlineExceeded) && errors.Is(download.Err(), context.DeadlineExceeded) && parent.Err() == nil {
 		const hint = "Increase ASC_UPLOAD_TIMEOUT to allow more time for the download."
-		return WithJSONRecoveryHint(&HintedError{Err: err, Hint: hint}, hint)
+		return WithRecoveryHints(err, hint, hint)
 	}
 	return err
 }

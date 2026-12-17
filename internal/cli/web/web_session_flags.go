@@ -153,7 +153,7 @@ func webForbiddenError(err error, operation, roleRequirement string) (error, boo
 	}
 	for _, code := range apiErr.AllCodes() {
 		if remediation := asc.RequiredAgreementRemediation(code); remediation != "" {
-			return shared.WithJSONRecoveryHint(fmt.Errorf("%s failed: %w\n\n%s", operation, err, remediation), remediation), true
+			return shared.WithJSONRecoveryHint(fmt.Errorf("%s failed: %w\n\n%s", operation, err, remediation), shared.JSONHint(remediation)), true
 		}
 	}
 	if roleRequirement != "" {
@@ -187,7 +187,7 @@ func withWebAuthHint(err error, operation string) error {
 		advice := webSignInAdvice()
 		return shared.WithJSONRecoveryHint(
 			fmt.Errorf("%s failed: web session is unauthorized or expired (%s): %w", operation, advice, err),
-			"Check the Apple web session with asc web auth status, then "+advice+".",
+			"Check the Apple web session with asc web auth status, then "+shared.JSONHint(advice)+".",
 		)
 	}
 	return fmt.Errorf("%s failed: %w", operation, err)

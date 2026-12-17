@@ -686,7 +686,7 @@ func tagMissingApp(err error, command *ffcli.Command) error {
 		if _, hinted := errors.AsType[*shared.HintedError](err); hinted || hint == "" {
 			return err
 		}
-		return shared.WithNotFoundRecovery(err, "", hint)
+		return shared.WithNotFoundRecovery(err, "", shared.JSONHint(hint))
 	}
 	parameter := ""
 	command.FlagSet.Visit(func(f *flag.Flag) {
@@ -721,7 +721,8 @@ func explainAppScopeMismatch(err error, command *ffcli.Command, d *shared.Deps) 
 	if _, hinted := errors.AsType[*shared.HintedError](err); hinted {
 		return err
 	}
-	hint, jsonHint, parameter := mismatch.OwnerAppHint(), appScopeMismatchJSONHint, "--app"
+	hint, parameter := mismatch.OwnerAppHint(), "--app"
+	var jsonHint shared.JSONHint = appScopeMismatchJSONHint
 	configured := d.ConfiguredAppScopeHint(mismatch, appFlag)
 	switch {
 	case !appFlag && configured == "":
@@ -731,7 +732,7 @@ func explainAppScopeMismatch(err error, command *ffcli.Command, d *shared.Deps) 
 	case !explicit && configured != "":
 		hint, jsonHint = configured, configuredAppScopeMismatchJSONHint
 	}
-	err = shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, jsonHint)
+	err = shared.WithRecoveryHints(err, hint, jsonHint)
 	if _, typed := shared.DiagnosticFromError(err); typed {
 		return err
 	}

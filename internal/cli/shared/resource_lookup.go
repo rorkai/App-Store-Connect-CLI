@@ -54,12 +54,12 @@ func SelectorNotFoundAppID(err error) (string, bool) {
 
 // withSelectorNotFoundHint names the command that lists the app's resources
 // when a selector matches none of them.
-func withSelectorNotFoundHint(err error, appID, resourceName, listCommand string) error {
+func withSelectorNotFoundHint(err error, appID string, resourceName, listCommand JSONHint) error {
 	if !errors.Is(err, errSelectorNotFound) {
 		return err
 	}
-	hint := fmt.Sprintf("No %s in the app has this ID, product ID, or exact name. List them with %s and use a data[].id.", resourceName, listCommand)
-	return WithJSONRecoveryHint(&HintedError{Err: appSelectorNotFoundError{error: err, appID: appID}, Hint: hint}, hint)
+	hint := "No " + resourceName + " in the app has this ID, product ID, or exact name. List them with " + listCommand + " and use a data[].id."
+	return WithRecoveryHints(appSelectorNotFoundError{error: err, appID: appID}, string(hint), hint)
 }
 
 type selectorAmbiguousError struct {

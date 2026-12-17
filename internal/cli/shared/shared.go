@@ -1069,7 +1069,7 @@ func noDefaultProfileError(reason string, names []string, listErr error) error {
 		message += "; listing saved profiles failed: " + listErr.Error()
 	}
 	const hint = "Pass --profile NAME, or run `asc auth switch --name NAME` to set the default profile."
-	err := WithJSONRecoveryHint(&HintedError{Err: missingAuthError{msg: SanitizeTerminal(message), cause: listErr}, Hint: hint}, hint)
+	err := WithRecoveryHints(missingAuthError{msg: SanitizeTerminal(message), cause: listErr}, hint, hint)
 	return WithDiagnostic(err, DiagnosticRequiredInputMissing, "--"+RootProfileFlagName)
 }
 
@@ -1214,7 +1214,7 @@ func newASCClientFromResolvedCredentials(resolved resolvedCredentials, timeout t
 		// credentials, so report it like missing authentication.
 		var rendered error = missingAuthError{msg: err.Error(), cause: err}
 		if kind == auth.PrivateKeyPermissionsInsecure {
-			rendered = WithJSONRecoveryHint(&HintedError{Err: rendered, Hint: insecurePrivateKeyHint}, insecurePrivateKeyHint)
+			rendered = WithRecoveryHints(rendered, insecurePrivateKeyHint, insecurePrivateKeyHint)
 		}
 		return nil, WithPrivateKeyDiagnostic(rendered, err)
 	}
@@ -1695,7 +1695,7 @@ func outputValidationUsageError(err error) error {
 		return reported
 	}
 	hint := fmt.Sprintf("Pass %s with one of: %s.", failure.flag, failure.formats)
-	return WithDiagnostic(WithJSONRecoveryHint(reported, hint), DiagnosticInvalidInput, failure.flag)
+	return WithDiagnostic(WithJSONRecoveryHint(reported, JSONHint(hint)), DiagnosticInvalidInput, failure.flag)
 }
 
 // canonicalOutputFormats resolves aliases and drops duplicates so the advertised

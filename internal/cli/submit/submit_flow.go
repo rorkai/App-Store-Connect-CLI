@@ -141,29 +141,26 @@ func LookupExistingSubmissionForBuild(ctx context.Context, client *asc.Client, a
 }
 
 func submittedVersionWithOtherBuildError(appID, versionID, submissionID, currentBuildID, buildID string) error {
-	return shared.WithJSONRecoveryHint(&shared.HintedError{
-		Err: shared.WithDiagnostic(
-			&submittedWithOtherBuild{err: fmt.Errorf(
-				"version %s is already submitted (submission %s) with build %q, not %q; build %q was not submitted",
-				versionID,
-				submissionID,
-				currentBuildID,
-				buildID,
-				buildID,
-			)},
-			shared.DiagnosticResourceConflict,
-			"",
-		),
-		Hint: fmt.Sprintf(
-			"To submit build %q instead, cancel the submission with `asc submit cancel --version-id %q --confirm`, wait until `asc submit status --version-id %q` no longer shows CANCELING, then resume with `asc review submit --app %q --version-id %q --build-id %q --confirm`.",
+	return shared.WithRecoveryHints(shared.WithDiagnostic(
+		&submittedWithOtherBuild{err: fmt.Errorf(
+			"version %s is already submitted (submission %s) with build %q, not %q; build %q was not submitted",
+			versionID,
+			submissionID,
+			currentBuildID,
 			buildID,
-			versionID,
-			versionID,
-			appID,
-			versionID,
 			buildID,
-		),
-	}, "To submit the requested build instead, cancel the submission with asc submit cancel --version-id VERSION_ID --confirm, wait until asc submit status --version-id VERSION_ID no longer shows CANCELING, then resume with asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --confirm.")
+		)},
+		shared.DiagnosticResourceConflict,
+		"",
+	), fmt.Sprintf(
+		"To submit build %q instead, cancel the submission with `asc submit cancel --version-id %q --confirm`, wait until `asc submit status --version-id %q` no longer shows CANCELING, then resume with `asc review submit --app %q --version-id %q --build-id %q --confirm`.",
+		buildID,
+		versionID,
+		versionID,
+		appID,
+		versionID,
+		buildID,
+	), "To submit the requested build instead, cancel the submission with asc submit cancel --version-id VERSION_ID --confirm, wait until asc submit status --version-id VERSION_ID no longer shows CANCELING, then resume with asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --confirm.")
 }
 
 // EnsureBuildAttachedWith ensures the target build is attached to the resolved
@@ -566,10 +563,7 @@ func unconfirmedReviewSubmitError(err error, submissionID string) error {
 	if id, ok := shared.ShellQuote(submissionID); ok {
 		text = strings.Replace(hint, "SUBMISSION_ID", id, 1)
 	}
-	return shared.WithJSONRecoveryHint(&shared.HintedError{
-		Err:  fmt.Errorf("%w: %w", ErrReviewSubmitOutcomeUnknown, err),
-		Hint: text,
-	}, hint+" Find the ID with asc review submissions-list --app APP_ID --paginate.")
+	return shared.WithRecoveryHints(fmt.Errorf("%w: %w", ErrReviewSubmitOutcomeUnknown, err), text, hint+" Find the ID with asc review submissions-list --app APP_ID --paginate.")
 }
 
 func reviewSubmissionRejected(err error) bool {
@@ -868,26 +862,23 @@ func SubmissionHoldingVersion(ctx context.Context, client *asc.Client, err error
 // for or in review with another build. App Store Connect does not change the
 // build of a submitted version, so that submission has to be canceled first.
 func submittedWithOtherBuildError(submission openReviewSubmission, versionID, currentBuildID, buildID string) error {
-	return shared.WithJSONRecoveryHint(&shared.HintedError{
-		Err: shared.WithDiagnostic(
-			&submittedWithOtherBuild{err: fmt.Errorf(
-				"submit review: version %s is already in review submission %s (%s) with build %q, not %q; no new submission was created",
-				strings.TrimSpace(versionID),
-				submission.id,
-				submission.state,
-				currentBuildID,
-				buildID,
-			), holder: VersionHolder{ID: submission.id, State: submission.state}},
-			shared.DiagnosticResourceConflict,
-			"",
-		),
-		Hint: fmt.Sprintf(
-			"To submit build %q instead, cancel the submission with `asc submit cancel --id %q --confirm`, wait until `asc submit status --id %q` no longer shows CANCELING, then rerun.",
+	return shared.WithRecoveryHints(shared.WithDiagnostic(
+		&submittedWithOtherBuild{err: fmt.Errorf(
+			"submit review: version %s is already in review submission %s (%s) with build %q, not %q; no new submission was created",
+			strings.TrimSpace(versionID),
+			submission.id,
+			submission.state,
+			currentBuildID,
 			buildID,
-			submission.id,
-			submission.id,
-		),
-	}, "Find the submission with asc review submissions-list --app APP_ID --platform PLATFORM --state WAITING_FOR_REVIEW,IN_REVIEW --include appStoreVersionForReview --paginate. To replace its build, cancel it with asc submit cancel --id SUBMISSION_ID --confirm, wait until asc submit status --id SUBMISSION_ID no longer shows CANCELING, then rerun the submit.")
+		), holder: VersionHolder{ID: submission.id, State: submission.state}},
+		shared.DiagnosticResourceConflict,
+		"",
+	), fmt.Sprintf(
+		"To submit build %q instead, cancel the submission with `asc submit cancel --id %q --confirm`, wait until `asc submit status --id %q` no longer shows CANCELING, then rerun.",
+		buildID,
+		submission.id,
+		submission.id,
+	), "Find the submission with asc review submissions-list --app APP_ID --platform PLATFORM --state WAITING_FOR_REVIEW,IN_REVIEW --include appStoreVersionForReview --paginate. To replace its build, cancel it with asc submit cancel --id SUBMISSION_ID --confirm, wait until asc submit status --id SUBMISSION_ID no longer shows CANCELING, then rerun the submit.")
 }
 
 // reviewSubmissionHoldsActiveVersion reports whether submissionID has an item
@@ -957,7 +948,7 @@ func scanActiveReviewSubmissionItems(ctx context.Context, client *asc.Client, su
 // App Review rejected.
 func unresolvedSubmissionError(submissionID, versionID, buildID string) error {
 	attachStep := ""
-	jsonAttachStep := ""
+	var jsonAttachStep shared.JSONHint
 	if buildID != "" {
 		jsonAttachStep = "Attach the requested build with asc versions attach-build --version-id VERSION_ID --build-id BUILD_ID before resubmitting. "
 		attachStep = fmt.Sprintf(
@@ -967,21 +958,18 @@ func unresolvedSubmissionError(submissionID, versionID, buildID string) error {
 			buildID,
 		)
 	}
-	return shared.WithJSONRecoveryHint(&shared.HintedError{
-		Err: shared.WithDiagnostic(
-			shared.NewErrorWithCause(fmt.Errorf(
-				"submit review: version %s is still in review submission %s, which App Review returned with unresolved issues; no new submission was created",
-				strings.TrimSpace(versionID),
-				submissionID,
-			), asc.ErrConflict),
-			shared.DiagnosticResourceConflict,
-			"",
-		),
-		Hint: fmt.Sprintf(
-			"To resubmit it, edit the version if the fix needs it, %slist its items with `asc review items list --submission %q`, mark each REJECTED item resolved with `asc review items update --id \"ITEM_ID\" --resolved true`, then run `asc review submissions-submit --id %q --confirm`.",
-			attachStep,
+	return shared.WithRecoveryHints(shared.WithDiagnostic(
+		shared.NewErrorWithCause(fmt.Errorf(
+			"submit review: version %s is still in review submission %s, which App Review returned with unresolved issues; no new submission was created",
+			strings.TrimSpace(versionID),
 			submissionID,
-			submissionID,
-		),
-	}, "Find the existing submission with asc review submissions-list --app APP_ID --platform PLATFORM --state UNRESOLVED_ISSUES --include appStoreVersionForReview --paginate. Match the intended version and inspect its items with asc review items list --submission SUBMISSION_ID. After addressing the issues, mark each listed REJECTED item with `asc review items update --id ITEM_ID --resolved true`. "+jsonAttachStep+"Then resubmit with asc review submissions-submit --id SUBMISSION_ID --confirm.")
+		), asc.ErrConflict),
+		shared.DiagnosticResourceConflict,
+		"",
+	), fmt.Sprintf(
+		"To resubmit it, edit the version if the fix needs it, %slist its items with `asc review items list --submission %q`, mark each REJECTED item resolved with `asc review items update --id \"ITEM_ID\" --resolved true`, then run `asc review submissions-submit --id %q --confirm`.",
+		attachStep,
+		submissionID,
+		submissionID,
+	), "Find the existing submission with asc review submissions-list --app APP_ID --platform PLATFORM --state UNRESOLVED_ISSUES --include appStoreVersionForReview --paginate. Match the intended version and inspect its items with asc review items list --submission SUBMISSION_ID. After addressing the issues, mark each listed REJECTED item with `asc review items update --id ITEM_ID --resolved true`. "+jsonAttachStep+"Then resubmit with asc review submissions-submit --id SUBMISSION_ID --confirm.")
 }

@@ -154,7 +154,7 @@ const (
 	screenshotReservationDelete = "asc screenshots delete --id SCREENSHOT_ID --confirm"
 )
 
-func screenshotCleanupJSONHint(replace bool) string {
+func screenshotCleanupJSONHint(replace bool) shared.JSONHint {
 	if replace {
 		return "Inspect the intended app, localization and device. Preview a fresh replacement with `" + screenshotReplacePreview + "`. Review the preview before separately confirming a replacement."
 	}
@@ -204,7 +204,7 @@ func screenshotUploadRetryError(d *shared.Deps, result asc.AppScreenshotUploadRe
 		return strings.EqualFold(state, "FAILED") || strings.EqualFold(state, "AWAITING_UPLOAD")
 	})
 	receiptCannotDelete := errors.Is(cause, errScreenshotReceiptCannotDelete)
-	hint := "Check the intended target independently. Read failureArtifactPath from stdout and run asc screenshots upload --resume FILE --app APP_ID --version-localization VERSION_LOCALIZATION_ID --device-type DEVICE_TYPE."
+	var hint shared.JSONHint = "Check the intended target independently. Read failureArtifactPath from stdout and run asc screenshots upload --resume FILE --app APP_ID --version-localization VERSION_LOCALIZATION_ID --device-type DEVICE_TYPE."
 	if errors.Is(cause, errSkippedScreenshotMissing) {
 		hint = screenshotSetInspectionRecovery
 		fmt.Fprintln(d.IO.ErrOut, "Hint:", hint)

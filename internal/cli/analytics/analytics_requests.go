@@ -556,11 +556,11 @@ Examples:
 }
 
 func analyticsViewLookupMiss(err error, parameter string, moreReports bool) error {
-	hint := "List available instances and their processing dates with asc analytics view --request-id REQUEST_ID --paginate --output json."
+	var hint shared.JSONHint = "List available instances and their processing dates with asc analytics view --request-id REQUEST_ID --paginate --output json."
 	if moreReports {
 		hint = "Add --paginate to the same command to search the remaining report pages."
 	}
-	return analyticsNotFoundError(shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint), parameter)
+	return analyticsNotFoundError(shared.WithRecoveryHints(err, string(hint), hint), parameter)
 }
 
 // newAnalyticsDownloadCommand downloads analytics report data.

@@ -831,7 +831,7 @@ func withCreateConflictFallbackHint(createErr error) error {
 		return createErr
 	}
 	const fallbackHint = "Check existing versions with `asc versions list --app APP_ID --platform PLATFORM` and reuse an existing version with `--if-exists skip` or `--if-exists update`, or rename an editable version with `asc versions update --version-id VERSION_ID --version VERSION`."
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: createErr, Hint: fallbackHint}, fallbackHint)
+	return shared.WithRecoveryHints(createErr, fallbackHint, fallbackHint)
 }
 
 func ifExistsOutcomeText(action string) string {

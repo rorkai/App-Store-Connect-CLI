@@ -54,20 +54,14 @@ func webReviewReplyDraftCreateError(ctx context.Context, client *webcore.Client,
 	const limit = "App Store Connect keeps one unsent draft per thread. "
 	existing, readErr := client.GetResolutionCenterDraftMessage(ctx, threadID, false)
 	if readErr != nil || existing == nil || strings.TrimSpace(existing.ID) == "" {
-		return shared.WithJSONRecoveryHint(&shared.HintedError{
-			Err:  fmt.Errorf("web review reply failed: thread %q already has an unsent draft; nothing was sent: %w", threadID, err),
-			Hint: limit + keepReviewDraft,
-		}, limit+keepReviewDraft)
+		return shared.WithRecoveryHints(fmt.Errorf("web review reply failed: thread %q already has an unsent draft; nothing was sent: %w", threadID, err), limit+keepReviewDraft, limit+keepReviewDraft)
 	}
 	draftID := strings.TrimSpace(existing.ID)
 	created := ""
 	if date := strings.TrimSpace(existing.CreatedDate); date != "" {
 		created = " (created " + date + ")"
 	}
-	return shared.WithJSONRecoveryHint(&shared.HintedError{
-		Err:  fmt.Errorf("web review reply failed: thread %q already has unsent draft %q%s; nothing was sent: %w", threadID, draftID, created, err),
-		Hint: limit + reviewDraftRecovery(threadID, draftID),
-	}, limit+keepReviewDraft+optionalDraftDelete)
+	return shared.WithRecoveryHints(fmt.Errorf("web review reply failed: thread %q already has unsent draft %q%s; nothing was sent: %w", threadID, draftID, created, err), limit+reviewDraftRecovery(threadID, draftID), limit+keepReviewDraft+optionalDraftDelete)
 }
 
 const (
@@ -91,7 +85,7 @@ func webReviewReplySendError(threadID, draftID string, err error) error {
 	refusal := fmt.Errorf("web review reply failed: Apple refused to send draft %s, so the reply was not sent and the draft stays unsent on thread %q: %w", draftID, threadID, err)
 	if apiErr.Status == http.StatusConflict && slices.Contains(apiErr.AllCodes(), resolutionCenterStateErrorCode) {
 		const hint = "The thread cannot accept a reply in its current state. The app may already have been resubmitted. " + keepReviewDraft
-		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: refusal, Hint: hint}, "The reply was not sent. "+hint)
+		return shared.WithRecoveryHints(refusal, hint, "The reply was not sent. "+hint)
 	}
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: refusal, Hint: reviewDraftRecovery(threadID, draftID)}, "The reply was not sent. "+keepReviewDraft+optionalDraftDelete)
+	return shared.WithRecoveryHints(refusal, reviewDraftRecovery(threadID, draftID), "The reply was not sent. "+keepReviewDraft+optionalDraftDelete)
 }

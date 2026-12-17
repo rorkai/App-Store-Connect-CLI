@@ -472,7 +472,7 @@ func notFoundInEnvironmentError(command string, environment storekitapi.Environm
 	}
 	hint := fmt.Sprintf("Apple returned %s in %s. Apple finds a transaction ID only in the environment that created it and only for the app in --bundle-id. Rerun `asc %s` with the same flags and --environment %s. If %s also returns %s, the ID belongs to neither environment or to another app.",
 		apiErr.Code, environment, command, other, other, apiErr.Code)
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+	return shared.WithRecoveryHints(err, hint, shared.JSONHint(hint))
 }
 
 func fetchServerPages(fetch func(token string) (json.RawMessage, error), startToken string, paginate bool, cursor storekitapi.PageCursor) (json.RawMessage, error) {

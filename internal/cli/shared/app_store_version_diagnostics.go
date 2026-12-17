@@ -329,7 +329,7 @@ type appStoreVersionCreateConflict struct {
 	editable          bool
 }
 
-func versionsCreateConflictJSONHint(conflict appStoreVersionCreateConflict, allowIfExists bool) string {
+func versionsCreateConflictJSONHint(conflict appStoreVersionCreateConflict, allowIfExists bool) JSONHint {
 	switch {
 	case conflict.duplicate && allowIfExists:
 		return "This version already exists on the selected platform. Reuse it with --if-exists skip or --if-exists update, or inspect versions with asc versions list --app APP_ID."

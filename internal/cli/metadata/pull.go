@@ -473,7 +473,7 @@ func ensureNoExistingPullTargets(plans []WritePlan, differingAssets []string) er
 	message := fmt.Sprintf("refusing to overwrite %s from App Store Connect: %s", noun, strings.Join(differing, ", "))
 	refusal := shared.NewValidationError(errors.New(message))
 	return shared.WithDiagnostic(
-		shared.WithJSONRecoveryHint(&shared.HintedError{Err: refusal, Hint: metadataPullExistingTargetsHint}, metadataPullExistingTargetsHint),
+		shared.WithRecoveryHints(refusal, metadataPullExistingTargetsHint, metadataPullExistingTargetsHint),
 		shared.DiagnosticStateNotReady,
 		"",
 	)

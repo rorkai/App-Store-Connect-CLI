@@ -29,7 +29,7 @@ const (
 	buildUploadStatusHint = "The status check failed after the commit request. Inspect the upload with " + buildUploadLookup + " before uploading again."
 )
 
-func buildUploadError(phase asc.UploadPhase, err error, hint string) error {
+func buildUploadError(phase asc.UploadPhase, err error, hint shared.JSONHint) error {
 	if errors.Is(err, context.DeadlineExceeded) || errfmt.IsNetworkFailure(err) {
 		err = shared.WithJSONRecoveryHint(err, hint)
 	}
@@ -640,7 +640,7 @@ var buildsIncludedResources = map[string]string{
 // resolveBuildsListInclude validates a comma-separated include value and unions
 // it with the default relationship the table renderer depends on.
 func resolveBuildsListInclude(d *shared.Deps, value string) ([]string, error) {
-	hint := "Pass a comma-separated list of valid --include values: " + strings.Join(buildsListIncludeValues, ", ") + "."
+	hint := shared.JSONHint("Pass a comma-separated list of valid --include values: " + strings.Join(buildsListIncludeValues, ", ") + ".")
 	if err := shared.ValidateInclude(value, buildsListIncludeValues...); err != nil {
 		return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageErr(err), hint), shared.DiagnosticInvalidInput, "--include")
 	}

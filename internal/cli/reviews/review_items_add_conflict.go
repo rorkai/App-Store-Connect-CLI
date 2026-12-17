@@ -45,7 +45,7 @@ func withReviewItemsAddConflictHint(
 	}
 	if apiErr.Code == reviewItemNotReviewableCode {
 		hint, recovery := reviewItemNotReviewableHints(apiErr, itemType, itemID)
-		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: addErr, Hint: hint}, recovery)
+		return shared.WithRecoveryHints(addErr, hint, recovery)
 	}
 	return addErr
 }
@@ -72,7 +72,7 @@ func withReviewSubmissionClosedHint(
 		appID = strings.TrimSpace(rel.App.Data.ID)
 	}
 	hint := fmt.Sprintf("Submission %s is %s, and App Store Connect adds items only to a draft submission (READY_FOR_REVIEW).", submissionID, state)
-	recovery := "List drafts for the intended app and platform with asc review submissions-list --app APP_ID --platform PLATFORM --state READY_FOR_REVIEW."
+	var recovery shared.JSONHint = "List drafts for the intended app and platform with asc review submissions-list --app APP_ID --platform PLATFORM --state READY_FOR_REVIEW."
 	if draft := firstDraftReviewSubmission(ctx, client, appID, platform, submissionID); draft != "" {
 		hint += fmt.Sprintf(" Submission %s is a draft for %s: add the item there with `asc review items add --submission %s --item-type %s --item-id %s`.", draft, platform, draft, itemType, itemID)
 		recovery += " Verify the intended draft before adding the item with asc review items add --submission DRAFT_ID --item-type ITEM_TYPE --item-id ITEM_ID."
@@ -80,7 +80,7 @@ func withReviewSubmissionClosedHint(
 		hint += fmt.Sprintf(" Create a draft with `asc review submissions-create --app %s --platform %s`, then add the item to it.", valueOrPlaceholder(appID, "APP_ID"), valueOrPlaceholder(platform, "PLATFORM"))
 		recovery += " If there is no suitable draft, create one with asc review submissions-create --app APP_ID --platform PLATFORM before adding the item."
 	}
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: addErr, Hint: hint}, recovery)
+	return shared.WithRecoveryHints(addErr, hint, recovery)
 }
 
 // reviewSubmissionClosedText is in Apple's 409 when the submission is no
@@ -89,9 +89,9 @@ const reviewSubmissionClosedText = "reviewsubmission state does not allow adding
 
 // reviewItemNotReviewableHints points at the associated errors Apple already
 // listed and the read that explains the common ones.
-func reviewItemNotReviewableHints(apiErr *asc.APIError, itemType asc.ReviewSubmissionItemType, itemID string) (string, string) {
+func reviewItemNotReviewableHints(apiErr *asc.APIError, itemType asc.ReviewSubmissionItemType, itemID string) (string, shared.JSONHint) {
 	var hint string
-	recovery := "Inspect the item's review requirements in App Store Connect and fix any blockers before adding it again."
+	var recovery shared.JSONHint = "Inspect the item's review requirements in App Store Connect and fix any blockers before adding it again."
 	if associatedErrorsMention(apiErr, reviewItemEmbeddedAssetText) {
 		// Fixing the errors and adding the asset again cannot work, so this
 		// replaces the generic advice; the additions below still apply.
@@ -154,7 +154,7 @@ func withComplianceRequirementHint(err error) error {
 	if !ok || apiErr.StatusCode != http.StatusConflict || !associatedErrorsMention(apiErr, reviewComplianceRequirementText) {
 		return err
 	}
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: reviewComplianceRequirementHint}, reviewComplianceRequirementHint)
+	return shared.WithRecoveryHints(err, reviewComplianceRequirementHint, reviewComplianceRequirementHint)
 }
 
 // firstDraftReviewSubmission returns another READY_FOR_REVIEW submission of

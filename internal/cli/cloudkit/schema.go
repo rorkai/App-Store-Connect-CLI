@@ -630,8 +630,8 @@ Examples:
 
 const schemaFixHint = "Fix the schema at the line and column Apple names, then check it with `asc cloudkit schema validate`."
 
-func withHint(err error, hint string) error {
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+func withHint(err error, hint shared.JSONHint) error {
+	return shared.WithRecoveryHints(err, string(hint), hint)
 }
 
 // readSchemaFlag reads the --file schema through rootfs, refusing symlinks,

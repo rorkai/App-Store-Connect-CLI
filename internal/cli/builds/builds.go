@@ -147,7 +147,7 @@ readiness, the command stops without sending that request.`,
 					if len(addResult.AddedGroupIDs) == 0 {
 						return err
 					}
-					rerun := "After resolving the error, rerun the same command; App Store Connect accepts adding a group the build already has."
+					var rerun shared.JSONHint = "After resolving the error, rerun the same command; App Store Connect accepts adding a group the build already has."
 					if *submit {
 						rerun += " The beta app review was not submitted."
 					}

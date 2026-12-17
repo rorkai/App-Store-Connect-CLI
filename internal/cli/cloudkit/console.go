@@ -262,7 +262,7 @@ func (e *consoleAuthError) Unwrap() error { return cloudkitcore.ErrAuth }
 
 func consoleSessionError(appleID string, expired bool) error {
 	err := &consoleAuthError{appleID: appleID, expired: expired}
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: consoleLoginHint}, consoleLoginHint)
+	return shared.WithRecoveryHints(err, consoleLoginHint, consoleLoginHint)
 }
 
 // explainConsoleError names the team or container a 403 or 404 is about.
@@ -271,7 +271,8 @@ func explainConsoleError(err error, appleID, teamID, containerID string) error {
 	if !ok || (apiErr.StatusCode != http.StatusForbidden && apiErr.StatusCode != http.StatusNotFound) {
 		return err
 	}
-	var hint, jsonHint, parameter string
+	var hint, parameter string
+	var jsonHint shared.JSONHint
 	switch {
 	case containerID != "":
 		hint = fmt.Sprintf("Apple says container %s in team %s does not exist or %s cannot reach it. Check --container with `asc cloudkit containers list --team-id %s`.", containerID, teamID, appleID, teamID)
@@ -288,7 +289,7 @@ func explainConsoleError(err error, appleID, teamID, containerID string) error {
 		err = fmt.Errorf("%w: %w", err, asc.ErrNotFound)
 	}
 	err = shared.WithDiagnostic(err, shared.DiagnosticResourceNotFound, parameter)
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, jsonHint)
+	return shared.WithRecoveryHints(err, hint, jsonHint)
 }
 
 // consoleTarget is the team and container a Console command acts on.

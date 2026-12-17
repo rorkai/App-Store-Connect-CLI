@@ -62,7 +62,7 @@ Examples:
 			if apiErr, ok := errors.AsType[*asc.APIError](err); ok && apiErr.HTTPStatusCode() == http.StatusNotFound {
 				const hint = "Find current instance IDs with `asc analytics reports links --report-id REPORT_ID --paginate --output json` (use `data[].id`) " +
 					"or `asc analytics view --request-id REQUEST_ID --paginate --output json` (use `data[].instances[].id`)."
-				return nil, shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+				return nil, shared.WithRecoveryHints(err, hint, hint)
 			}
 			return instance, err
 		},

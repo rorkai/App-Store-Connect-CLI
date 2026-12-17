@@ -288,7 +288,7 @@ func NewValidationReportedError(err error) error {
 // state_not_ready diagnostic instead of a not-found API failure. jsonHint is
 // the next step the command printed to stderr, rewritten with placeholders
 // instead of invocation values, for the JSON error envelope.
-func NewNotConfiguredReportedError(err error, jsonHint string) error {
+func NewNotConfiguredReportedError(err error, jsonHint JSONHint) error {
 	if err == nil {
 		return nil
 	}
@@ -359,7 +359,7 @@ type InvalidFlagValueError struct {
 	// Message replaces the default "<flag> must be one of: ..." text.
 	Message string
 	// Hint is source-defined guidance appended to the JSON hint.
-	Hint string
+	Hint JSONHint
 }
 
 func (e *InvalidFlagValueError) Error() string {
@@ -369,10 +369,10 @@ func (e *InvalidFlagValueError) Error() string {
 	return fmt.Sprintf("%s must be one of: %s", e.Flag, strings.Join(e.Allowed, ", "))
 }
 
-func (e *InvalidFlagValueError) recoveryHint() string {
-	hint := fmt.Sprintf("%s must be one of: %s.", e.Flag, strings.Join(e.Allowed, ", "))
+func (e *InvalidFlagValueError) recoveryHint() JSONHint {
+	hint := JSONHint(fmt.Sprintf("%s must be one of: %s.", e.Flag, strings.Join(e.Allowed, ", ")))
 	if e.List {
-		hint = fmt.Sprintf("Pass a comma-separated %s list from: %s.", e.Flag, strings.Join(e.Allowed, ", "))
+		hint = JSONHint(fmt.Sprintf("Pass a comma-separated %s list from: %s.", e.Flag, strings.Join(e.Allowed, ", ")))
 	}
 	if e.Hint != "" {
 		hint += " " + e.Hint

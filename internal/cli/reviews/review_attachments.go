@@ -326,12 +326,12 @@ const (
 // withReviewAttachmentConflictHint adds hint to App Store Connect's 409 on
 // creating or committing a review attachment. Any other error is returned
 // unchanged.
-func withReviewAttachmentConflictHint(err error, hint string) error {
+func withReviewAttachmentConflictHint(err error, hint shared.JSONHint) error {
 	apiErr, ok := errors.AsType[*asc.APIError](err)
 	if !ok || apiErr.StatusCode != http.StatusConflict {
 		return err
 	}
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+	return shared.WithRecoveryHints(err, string(hint), hint)
 }
 
 // discardReviewAttachmentReservation deletes the attachment this invocation

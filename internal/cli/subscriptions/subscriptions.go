@@ -431,7 +431,7 @@ Examples:
 				}
 				if len(selected) > 0 {
 					hint := "Selections with " + strings.Join(selected, ", ") + " require --group-id instead of --app. Find groups with asc subscriptions groups list --app APP_ID --paginate."
-					return shared.WithJSONRecoveryHint(d.UsageError(hint), hint)
+					return shared.WithJSONRecoveryHint(d.UsageError(hint), shared.JSONHint(hint))
 				}
 			}
 
@@ -1029,7 +1029,7 @@ func priceListSelectionUsageError(d *shared.Deps, name string, allowed []string,
 	return shared.WithDiagnostic(
 		shared.WithJSONRecoveryHint(
 			d.UsageErr(err),
-			fmt.Sprintf("Pass a comma-separated %s list from: %s.", flagName, strings.Join(allowed, ", ")),
+			shared.JSONHint(fmt.Sprintf("Pass a comma-separated %s list from: %s.", flagName, strings.Join(allowed, ", "))),
 		),
 		shared.DiagnosticInvalidInput,
 		flagName,
@@ -1561,10 +1561,7 @@ func findMatchingSubscriptionPrice(ctx context.Context, d *shared.Deps, client *
 			}
 			if ambiguousTerritories[targetTerritory] {
 				const recovery = "Inspect the full schedule with asc subscriptions pricing prices list --subscription-id SUBSCRIPTION_ID --territory TERRITORY --paginate. Verify the price for new subscribers in App Store Connect before changing prices. Use --start-date only when you intend to schedule a future change."
-				return nil, shared.WithJSONRecoveryHint(&shared.HintedError{
-					Err:  fmt.Errorf("subscription %s has ambiguous current prices for %s", subID, targetTerritory),
-					Hint: recovery,
-				}, recovery)
+				return nil, shared.WithRecoveryHints(fmt.Errorf("subscription %s has ambiguous current prices for %s", subID, targetTerritory), recovery, recovery)
 			}
 			for _, price := range candidates {
 				current := currentPrices[verifiedSubscriptionPriceTerritory(price.Relationships)]

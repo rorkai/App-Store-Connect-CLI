@@ -223,7 +223,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			appInfoFieldsHint := "Pass a comma-separated --app-info-fields list from: " + strings.Join(shared.AppInfoSparseFields, ", ") + "."
+			appInfoFieldsHint := shared.JSONHint("Pass a comma-separated --app-info-fields list from: " + strings.Join(shared.AppInfoSparseFields, ", ") + ".")
 			appInfoFieldValues, err := shared.NormalizeSelection(*appInfoFields, shared.AppInfoSparseFields, "--app-info-fields")
 			if err != nil {
 				return d.UsageErr(err)

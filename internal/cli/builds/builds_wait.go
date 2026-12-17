@@ -452,6 +452,6 @@ func buildProcessingFailureError(
 
 // waitUsageError reports a builds wait input error with its diagnostic and
 // repeats the source-defined message as the JSON recovery hint.
-func waitUsageError(d *shared.Deps, message string, code shared.DiagnosticCode, parameter string) error {
-	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(message), message), code, parameter)
+func waitUsageError(d *shared.Deps, message shared.JSONHint, code shared.DiagnosticCode, parameter string) error {
+	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(string(message)), message), code, parameter)
 }

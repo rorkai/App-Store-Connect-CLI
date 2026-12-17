@@ -96,7 +96,7 @@ Example:
 					return shared.WithDiagnostic(shared.NewValidationError(hinted), shared.DiagnosticInvalidInput, "--contract-config-id")
 				case errors.Is(err, webcore.ErrBusinessAgreementStateNotReady):
 					const hint = "App Store Connect does not offer this agreement for acceptance yet. Check its state with `asc web business agreements list`; the Account Holder can review the legal entity and agreement in App Store Connect under Business (https://appstoreconnect.apple.com/business)."
-					return shared.WithDiagnostic(shared.NewValidationError(shared.WithJSONRecoveryHint(&shared.HintedError{Err: hinted, Hint: hint}, hint)), shared.DiagnosticStateNotReady, "")
+					return shared.WithDiagnostic(shared.NewValidationError(shared.WithRecoveryHints(hinted, hint, hint)), shared.DiagnosticStateNotReady, "")
 				default:
 					return hinted
 				}

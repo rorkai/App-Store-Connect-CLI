@@ -276,7 +276,7 @@ func downloadAnalyticsInstanceWithClient(ctx context.Context, d *shared.Deps, cl
 		if errors.Is(err, secureopen.ErrRenameNoReplaceUnsupported) {
 			unsupported := fmt.Errorf("publish output directory %q: this filesystem has no atomic no-replace rename, which --all-segments needs; nothing was saved", outputDir)
 			const hint = "Choose an --output-dir on a local filesystem, or download one segment at a time with --segment-id SEGMENT_ID."
-			return nil, shared.WithJSONRecoveryHint(&shared.HintedError{Err: shared.NewErrorWithCause(unsupported, err), Hint: hint}, hint)
+			return nil, shared.WithRecoveryHints(shared.NewErrorWithCause(unsupported, err), hint, hint)
 		}
 		return nil, fmt.Errorf("publish output directory %q: %w", outputDir, err)
 	}

@@ -537,7 +537,7 @@ func printPrivateKeyNotFoundHint(d *shared.Deps, cause error, keyPath string) {
 // privateKeyPermissionJSONHint offers --fix-permissions in the JSON error for
 // an over-permissive key file the caller can change, matching the text
 // remediation, without naming the file's path.
-func privateKeyPermissionJSONHint(cause error, keyPath, flagName string) string {
+func privateKeyPermissionJSONHint(cause error, keyPath string, flagName shared.JSONHint) shared.JSONHint {
 	if kind, _ := authsvc.PrivateKeyErrorKindOf(cause); kind != authsvc.PrivateKeyPermissionsInsecure {
 		return ""
 	}
@@ -1255,18 +1255,12 @@ Examples:
 			if err != nil {
 				warning, ok := errors.AsType[*authsvc.CredentialsWarning](err)
 				if corrupt, isCorrupt := errors.AsType[*authsvc.InvalidKeychainEntryError](err); !ok && isCorrupt {
-					return shared.WithJSONRecoveryHint(&shared.HintedError{
-						Err: fmt.Errorf("auth status: failed to list credentials: %w", err),
-						Hint: shared.SanitizeTerminal(fmt.Sprintf(
-							"The keychain entry for profile %q is not valid. Remove it with `asc auth logout --name %q --confirm` and store the key again with `asc auth login`.",
-							corrupt.Name, corrupt.Name)),
-					}, "A keychain profile is invalid. Identify the affected profile, and verify you still have its API key. Remove only that profile with asc auth logout --name PROFILE --confirm, then add its key back with asc auth login.")
+					return shared.WithRecoveryHints(fmt.Errorf("auth status: failed to list credentials: %w", err), shared.SanitizeTerminal(fmt.Sprintf(
+						"The keychain entry for profile %q is not valid. Remove it with `asc auth logout --name %q --confirm` and store the key again with `asc auth login`.",
+						corrupt.Name, corrupt.Name)), "A keychain profile is invalid. Identify the affected profile, and verify you still have its API key. Remove only that profile with asc auth logout --name PROFILE --confirm, then add its key back with asc auth login.")
 				}
 				if !ok && errors.Is(err, authsvc.ErrKeychainReadFailed) {
-					return shared.WithJSONRecoveryHint(&shared.HintedError{
-						Err:  shared.UnreadableKeychainError(fmt.Errorf("auth status: cannot read the system keychain: %w", err)),
-						Hint: unreadableKeychainHint,
-					}, unreadableKeychainHint)
+					return shared.WithRecoveryHints(shared.UnreadableKeychainError(fmt.Errorf("auth status: cannot read the system keychain: %w", err)), unreadableKeychainHint, unreadableKeychainHint)
 				}
 				if !ok {
 					return fmt.Errorf("auth status: failed to list credentials: %w", err)

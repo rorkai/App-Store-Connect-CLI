@@ -334,10 +334,7 @@ func withIAPVersionLocalizationExistsHint(ctx context.Context, client *asc.Clien
 		}
 		if unmodifiable {
 			const newVersion = "asc iap versions create --iap-id IAP_ID"
-			return shared.WithJSONRecoveryHint(&shared.HintedError{
-				Err:  shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--locale"),
-				Hint: fmt.Sprintf("Version %s already has localization %s for %s and can no longer be edited. To keep it unchanged and exit 0, rerun with `%s`. To change it, create a new version with `%s`.", versionID, localization.ID, attrs.Locale, skipRerun, newVersion),
-			}, "The locale already exists on this version, which can no longer be edited. To keep it unchanged and exit 0, rerun the same command with --if-exists skip. To change it, create a new version with "+newVersion+".")
+			return shared.WithRecoveryHints(shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--locale"), fmt.Sprintf("Version %s already has localization %s for %s and can no longer be edited. To keep it unchanged and exit 0, rerun with `%s`. To change it, create a new version with `%s`.", versionID, localization.ID, attrs.Locale, skipRerun, newVersion), "The locale already exists on this version, which can no longer be edited. To keep it unchanged and exit 0, rerun the same command with --if-exists skip. To change it, create a new version with "+newVersion+".")
 		}
 		update := fmt.Sprintf("asc iap versions localizations update --localization-id %s --name %s", localization.ID, shellQuotedRemediationArgument(attrs.Name, "NAME"))
 		if attrs.Description != nil && attrs.Description.Value != nil {
@@ -347,14 +344,11 @@ func withIAPVersionLocalizationExistsHint(ctx context.Context, client *asc.Clien
 		if skipRerun != "" {
 			hint += fmt.Sprintf(" To keep it unchanged and exit 0, rerun with `%s`.", skipRerun)
 		}
-		recovery := "The locale already exists on this version. Find its ID with asc iap versions localizations list --version-id VERSION_ID and change it with asc iap versions localizations update --localization-id LOCALIZATION_ID."
+		var recovery shared.JSONHint = "The locale already exists on this version. Find its ID with asc iap versions localizations list --version-id VERSION_ID and change it with asc iap versions localizations update --localization-id LOCALIZATION_ID."
 		if skipRerun != "" {
 			recovery += " To keep it unchanged and exit 0, rerun the same command with --if-exists skip."
 		}
-		return shared.WithJSONRecoveryHint(&shared.HintedError{
-			Err:  shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--locale"),
-			Hint: hint,
-		}, recovery)
+		return shared.WithRecoveryHints(shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--locale"), hint, recovery)
 	}
 	return createErr
 }

@@ -1369,8 +1369,8 @@ func verifySubscriptionsSetupState(ctx context.Context, d *shared.Deps, client *
 		message := fmt.Sprintf("Apple reports subscription state %s after setup", state)
 		err := shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("apple reports subscription state %s after setup", state)), shared.DiagnosticStateNotReady, "")
 		if state == "MISSING_METADATA" {
-			hint := "Run asc validate subscriptions --app APP_ID to list the metadata Apple still needs, add it, and run the validation again."
-			err = shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+			const hint = "Run asc validate subscriptions --app APP_ID to list the metadata Apple still needs, add it, and run the validation again."
+			err = shared.WithRecoveryHints(err, hint, hint)
 		}
 		return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: message}, err
 	}

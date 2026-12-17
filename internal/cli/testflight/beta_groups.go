@@ -495,14 +495,14 @@ Examples:
 				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticInvalidInput, "--app")
 			}
 			if resolvedBuildID != "" && shared.FlagProvided(fs, "paginate") && !*paginate {
-				message := "--paginate=false cannot be used with --build-id. Membership lookup always fetches every page; omit --paginate."
+				var message shared.JSONHint = "--paginate=false cannot be used with --build-id. Membership lookup always fetches every page; omit --paginate."
 				fmt.Fprintln(d.IO.ErrOut, "Error: "+message)
 				return shared.WithJSONRecoveryHint(shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--paginate"), message)
 			}
 			if resolvedBuildID != "" && len(buildConflicts) > 0 {
 				message := joinDashedFlagNames(buildConflicts) + " cannot be used with --build-id. Membership lookup queries the build's app relationships directly and fetches all required pages."
 				fmt.Fprintln(d.IO.ErrOut, "Error: "+message)
-				return shared.WithJSONRecoveryHint(shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--"+buildConflicts[0]), message)
+				return shared.WithJSONRecoveryHint(shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--"+buildConflicts[0]), shared.JSONHint(message))
 			}
 
 			if resolvedBuildID != "" {

@@ -580,7 +580,7 @@ func normalizeOptionalSelection(fs *flag.FlagSet, name, raw string, allowed []st
 	}
 	selected, err := shared.NormalizeSelection(raw, allowed, "--"+name)
 	if invalid, ok := errors.AsType[*shared.InvalidFlagValueError](err); ok {
-		invalid.Hint = "Or omit --" + name + "."
+		invalid.Hint = shared.JSONHint("Or omit --" + name + ".")
 	}
 	return selected, err
 }

@@ -365,10 +365,10 @@ func deleteExistingScreenshots(ctx context.Context, client *asc.Client, screensh
 	return deleted, nil
 }
 
-func screenshotWriteRecovery(err error, inspectCommand string) error {
+func screenshotWriteRecovery(err error, inspectCommand shared.JSONHint) error {
 	hint := "The screenshot set may have changed. Check the receipt for acknowledged changes and " +
 		"inspect the original set with `" + inspectCommand + "` before retrying. Upload only missing files after verifying the current set."
-	if causeHint := shared.JSONRecoveryHint(err); causeHint != "" {
+	if causeHint := shared.CarriedJSONHint(err); causeHint != "" {
 		hint += " " + causeHint
 	}
 	return shared.WithJSONRecoveryHint(err, hint)
@@ -378,7 +378,7 @@ func filterExistingScreenshotFiles(files []string, screenshots []asc.Resource[as
 	return filterScreenshotFilesByChecksum(files, screenshots, inspectCommand, "", screenshotFileChecksumFunc)
 }
 
-func failedScreenshotSkipError(filePath string, screenshot asc.Resource[asc.AppScreenshotAttributes], inspectCommand, inspectJSONCommand string, filenameOnly bool) error {
+func failedScreenshotSkipError(filePath string, screenshot asc.Resource[asc.AppScreenshotAttributes], inspectCommand string, inspectJSONCommand shared.JSONHint, filenameOnly bool) error {
 	assetID := strings.TrimSpace(screenshot.ID)
 	assetLabel := assetID
 	deleteID := assetID
@@ -386,7 +386,7 @@ func failedScreenshotSkipError(filePath string, screenshot asc.Resource[asc.AppS
 		assetLabel = "<missing asset ID>"
 		deleteID = "SCREENSHOT_ID"
 	}
-	recovery := screenshotSetInspectionRecovery + " Verify that the failed screenshot belongs to the intended file. Only after verifying the match, delete it with asc screenshots delete --id SCREENSHOT_ID --confirm and preview the upload again with --skip-existing --dry-run."
+	var recovery shared.JSONHint = screenshotSetInspectionRecovery + " Verify that the failed screenshot belongs to the intended file. Only after verifying the match, delete it with asc screenshots delete --id SCREENSHOT_ID --confirm and preview the upload again with --skip-existing --dry-run."
 	if inspectJSONCommand != "" {
 		recovery = screenshotOwnerInspectionRecovery(inspectJSONCommand) + " Verify the failed screenshot belongs to the intended file. Remove it only after verifying the match in this set."
 	}
@@ -410,7 +410,7 @@ func failedScreenshotSkipError(filePath string, screenshot asc.Resource[asc.AppS
 	)), recovery), shared.DiagnosticStateNotReady, "")
 }
 
-func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[asc.AppScreenshotAttributes], inspectCommand, inspectJSONCommand string, fileChecksum func(string) (string, error)) ([]string, []asc.AssetUploadResultItem, error) {
+func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[asc.AppScreenshotAttributes], inspectCommand string, inspectJSONCommand shared.JSONHint, fileChecksum func(string) (string, error)) ([]string, []asc.AssetUploadResultItem, error) {
 	existingByChecksum := make(map[string][]asc.Resource[asc.AppScreenshotAttributes], len(screenshots))
 	for _, screenshot := range screenshots {
 		checksum := strings.ToLower(strings.TrimSpace(screenshot.Attributes.SourceFileChecksum))
@@ -543,7 +543,7 @@ func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[
 
 const screenshotSetInspectionRecovery = "Find the intended device set with asc screenshots list --version-localization LOCALIZATION_ID --output json. If you selected by version and locale, use asc screenshots list --app APP_ID --version VERSION --locale LOCALE. Then inspect the selected set with asc screenshots list --set-id SET_ID --paginate --output json."
 
-func screenshotOwnerInspectionRecovery(command string) string {
+func screenshotOwnerInspectionRecovery(command shared.JSONHint) shared.JSONHint {
 	return "Inspect the intended device set with `" + command + "`."
 }
 
@@ -556,7 +556,7 @@ func screenshotInspectionCommand(localizationID string) string {
 }
 
 func screenshotChecksumNotReady(ctx context.Context, id string) error {
-	hint := "Retry --skip-existing without --no-wait to check for duplicates before uploading."
+	var hint shared.JSONHint = "Retry --skip-existing without --no-wait to check for duplicates before uploading."
 	if ctx != nil && ctx.Value(screenshotResumeScopeKey{}) != nil {
 		hint = "Retry --resume without --no-wait to check for duplicates before uploading."
 	}
