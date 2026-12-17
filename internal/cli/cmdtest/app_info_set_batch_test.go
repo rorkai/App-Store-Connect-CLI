@@ -570,8 +570,9 @@ func TestRunAppInfoSetBatchPartialFailureReturnsExitError(t *testing.T) {
 	reg.Register(asctest.POST("/v1/appStoreVersionLocalizations").JSONBody(`{"data":{"type":"appStoreVersionLocalizations","attributes":{"locale":"de-DE","description":"Deutsche Beschreibung"},"relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"ver-1"}}}}}`),
 		asctest.JSON(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"Invalid","detail":"de-DE failed"}]}`))
 
-	stdout, _ := captureOutput(t, func() {
+	stdout, stderr := captureOutput(t, func() {
 		code := cmd.Run([]string{
+			"--error-format", "json",
 			"apps", "info", "edit",
 			"--app", "123456789",
 			"--from-dir", inputDir,
@@ -580,6 +581,9 @@ func TestRunAppInfoSetBatchPartialFailureReturnsExitError(t *testing.T) {
 			t.Fatalf("expected exit code %d, got %d", cmd.ExitError, code)
 		}
 	})
+	if !strings.Contains(stderr, `"http_status":422`) {
+		t.Fatalf("expected the failed locale's HTTP status in the JSON error, got %s", stderr)
+	}
 
 	var payload map[string]any
 	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {

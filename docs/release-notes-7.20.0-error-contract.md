@@ -44,6 +44,7 @@ The exit code and the text error are unchanged unless the table says so.
 | `asc storekit` commands with an invalid `--environment` or `ASC_STOREKIT_ENVIRONMENT`, and `asc storekit retention-messaging performance` commands outside `sandbox` | `usage_error` | `invalid_input`, with the accepted environments in the hint |
 | `asc storekit` commands with only some of the `ASC_STOREKIT_*` key credentials set | `usage_error` | `required_input_missing` |
 | `asc storekit` commands with `--storekit-profile` or `ASC_STOREKIT_PROFILE` while `ASC_STOREKIT_STRICT_AUTH` is set and `ASC_STOREKIT_*` key credentials are present | `usage_error` | `conflicting_input` |
+| `asc apps info edit` when one or more locales fail | `command_failed`, without the failed locale's HTTP status | the first failed locale's error type, such as `request_failed` with `http_status`; exit code `1` as before |
 
 A missing required flag whose error names the command first, such as
 `Error: screenshots reorder: --set-id is required`, now reports
