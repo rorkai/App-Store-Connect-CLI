@@ -621,6 +621,15 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			want:  []string{"asc pricing availability view --app APP_ID"},
 		},
 		{
+			args:  []string{"iap", "pricing", "view"},
+			group: "asc iap pricing",
+			want: []string{
+				"asc iap pricing summary --iap-id IAP_ID",
+				"asc iap pricing schedules view --iap-id IAP_ID",
+				"asc iap pricing price-points list --iap-id IAP_ID",
+			},
+		},
+		{
 			args:  []string{"subscriptions", "pricing", "view"},
 			group: "asc subscriptions pricing",
 			want: []string{
@@ -794,6 +803,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc certificates",
 		"asc encryption",
 		"asc iap",
+		"asc iap pricing",
 		"asc iap pricing availability",
 		"asc localizations",
 		"asc metadata",
