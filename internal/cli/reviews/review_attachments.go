@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -275,10 +276,11 @@ Examples:
 
 			resp, err := client.CreateAppStoreReviewAttachment(requestCtx, reviewDetailValue, filepath.Base(pathValue), info.Size())
 			if err != nil {
-				return fmt.Errorf("review attachments-upload: failed to create: %w", err)
+				return withReviewAttachmentConflictHint(fmt.Errorf("review attachments-upload: failed to create: %w", err))
 			}
 			if resp == nil || len(resp.Data.Attributes.UploadOperations) == 0 {
-				return fmt.Errorf("review attachments-upload: no upload operations returned")
+				err := fmt.Errorf("review attachments-upload: no upload operations returned")
+				return shared.WithDiagnostic(shared.NewValidationError(shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: reviewAttachmentCleanupHint}, reviewAttachmentCleanupHint)), shared.DiagnosticRequestFailed, "")
 			}
 
 			uploadCtx, uploadCancel := d.UploadTimeout(ctx)
@@ -303,12 +305,25 @@ Examples:
 			commitResp, err := client.UpdateAppStoreReviewAttachment(commitCtx, resp.Data.ID, updateAttrs)
 			commitCancel()
 			if err != nil {
-				return fmt.Errorf("review attachments-upload: failed to commit upload: %w", err)
+				return withReviewAttachmentConflictHint(fmt.Errorf("review attachments-upload: failed to commit upload: %w", err))
 			}
 
 			return d.PrintOutput(commitResp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+const reviewAttachmentCleanupHint = "List the review detail's attachments with `asc review attachments-list --review-detail REVIEW_DETAIL_ID`. Delete an attachment you no longer need, or one this upload left unfinished, with `asc review attachments-delete --id ATTACHMENT_ID --confirm`, then retry the upload."
+
+// withReviewAttachmentConflictHint adds the attachment list and delete
+// commands to App Store Connect's 409 on creating or committing a review
+// attachment. Any other error is returned unchanged.
+func withReviewAttachmentConflictHint(err error) error {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusConflict {
+		return err
+	}
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: reviewAttachmentCleanupHint}, reviewAttachmentCleanupHint)
 }
 
 func newReviewDetailsAttachmentsDeleteCommand(d *shared.Deps) *ffcli.Command {
