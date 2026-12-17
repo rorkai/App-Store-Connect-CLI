@@ -467,6 +467,11 @@ func deriveMutatingRequestContext(ctx context.Context, requestTimeout time.Durat
 		observe, _ := ctx.Value(mutationDispatchObserverKey{}).(func())
 		requestCtx = WithMutationDispatchObserver(requestCtx, func() {
 			dispatchMu.Lock()
+			if errors.Is(ctx.Err(), context.Canceled) {
+				dispatchMu.Unlock()
+				cancel()
+				return
+			}
 			dispatched = true
 			dispatchMu.Unlock()
 			if observe != nil {
