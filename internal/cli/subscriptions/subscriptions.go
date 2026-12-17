@@ -2102,7 +2102,7 @@ Examples:
 				if asc.IsMissingResourceOfType(err, "subscriptionAvailabilities") {
 					return reportSubscriptionAvailabilityNotConfigured(d, "subscriptions pricing availability view", subscriptionValue)
 				}
-				return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err), "--subscription-id", "--subscription-id takes the subscription's ID, product ID or exact name. Find it with asc subscriptions list --app APP_ID --paginate --output json and use its data[].id.")
+				return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err), "--subscription-id", subscriptionIDNotFoundHint)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)

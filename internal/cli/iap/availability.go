@@ -96,7 +96,7 @@ Examples:
 						"This in-app purchase has no availability yet. Create it with asc iap pricing availability set --iap-id IAP_ID --all-territories, or choose territories with --territories USA.",
 					)
 				}
-				return shared.WithNotFoundRecovery(fmt.Errorf("iap pricing availability view: failed to fetch: %w", err), "--iap-id", "--iap-id takes the in-app purchase's ID, product ID or exact name. Find it with asc iap list --app APP_ID --paginate --output json and use its data[].id.")
+				return shared.WithNotFoundRecovery(fmt.Errorf("iap pricing availability view: failed to fetch: %w", err), "--iap-id", iapIDNotFoundHint)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
