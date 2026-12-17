@@ -22,6 +22,7 @@ The exit code and the text error are unchanged unless the table says so.
 | `asc builds wait` when `--timeout` expires before the build is ready | `command_failed` | `state_not_ready` |
 | `asc screenshots upload` when time runs out while App Store Connect is still processing a screenshot | `command_failed` | `state_not_ready` |
 | `asc metadata validate` on a `--dir` that holds no metadata files | `state_not_ready` | `invalid_input` |
+| `asc metadata push` and `asc metadata plan` with a `--dir` that does not exist, whatever `--include` selects | `invalid_input` | `file_not_found` |
 | `asc web sign-in-keys view`, `asc web app-groups`, `asc web auth capabilities` and `asc web finance transaction-tax download` when the web session broker refuses the request (403) | varies | `dependency_failed`, with a hint not to retry or sign in again |
 
 A missing required flag whose error names the command first, such as
