@@ -474,7 +474,7 @@ func withRetry[T any](ctx context.Context, fn func() (T, error), opts RetryOptio
 			return result, nil
 		}
 
-		if IsRetryDelayExceeded(err) || !shouldRetry(err) {
+		if IsRetryDelayExceeded(err) || isHourlyLimitUsedUp(err) || !shouldRetry(err) {
 			return zero, err
 		}
 

@@ -160,21 +160,26 @@ func TestGetApps_RateLimitedReportsExhaustedHourlyLimit(t *testing.T) {
 		wantHint  string
 		avoidHint string
 		stream    bool
+		attempts  int
 	}{
-		{name: "no requests remaining", rateLimit: "user-hour-lim:3500;user-hour-rem:0;", wantHint: hourlyHint, avoidHint: shortTermHint},
-		{name: "requests remaining", rateLimit: "user-hour-lim:3500;user-hour-rem:500;", wantHint: shortTermHint, avoidHint: hourlyHint},
-		{name: "header absent", wantHint: shortTermHint, avoidHint: hourlyHint},
-		{name: "streamed report no requests remaining", rateLimit: "user-hour-lim:3500;user-hour-rem:0;", wantHint: hourlyHint, avoidHint: shortTermHint, stream: true},
-		{name: "streamed report header absent", wantHint: shortTermHint, avoidHint: hourlyHint, stream: true},
+		{name: "no requests remaining", rateLimit: "user-hour-lim:3500;user-hour-rem:0;", wantHint: hourlyHint, avoidHint: shortTermHint, attempts: 1},
+		{name: "requests remaining", rateLimit: "user-hour-lim:3500;user-hour-rem:500;", wantHint: shortTermHint, avoidHint: hourlyHint, attempts: 2},
+		{name: "header absent", wantHint: shortTermHint, avoidHint: hourlyHint, attempts: 2},
+		{name: "streamed report no requests remaining", rateLimit: "user-hour-lim:3500;user-hour-rem:0;", wantHint: hourlyHint, avoidHint: shortTermHint, stream: true, attempts: 1},
+		{name: "streamed report header absent", wantHint: shortTermHint, avoidHint: hourlyHint, stream: true, attempts: 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("ASC_MAX_RETRIES", "0")
-			response := jsonResponse(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED","title":"The request rate limit has been reached."}]}`)
-			if tt.rateLimit != "" {
-				response.Header.Set("X-Rate-Limit", tt.rateLimit)
+			setFastRetryEnv(t, "1")
+			responses := make([]*http.Response, tt.attempts)
+			for i := range responses {
+				responses[i] = jsonResponse(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED","title":"The request rate limit has been reached."}]}`)
+				if tt.rateLimit != "" {
+					responses[i].Header.Set("X-Rate-Limit", tt.rateLimit)
+				}
 			}
-			client := newTestClient(t, nil, response)
+			var attempts atomic.Int32
+			client := newTestClient(t, func(*http.Request) { attempts.Add(1) }, responses...)
 
 			var err error
 			if tt.stream {
@@ -190,6 +195,9 @@ func TestGetApps_RateLimitedReportsExhaustedHourlyLimit(t *testing.T) {
 			}
 			if strings.Contains(err.Error(), tt.avoidHint) {
 				t.Fatalf("unexpected hint %q in: %v", tt.avoidHint, err)
+			}
+			if got := int(attempts.Load()); got != tt.attempts {
+				t.Fatalf("attempts = %d, want %d", got, tt.attempts)
 			}
 		})
 	}
