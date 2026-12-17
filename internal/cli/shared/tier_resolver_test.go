@@ -1,8 +1,14 @@
 package shared
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 func TestValidatePriceSelectionFlags_NoneSet(t *testing.T) {
@@ -255,5 +261,73 @@ func TestResolveFreeAppPricePointWithFetcher_PropagatesFetchErrors(t *testing.T)
 	}
 	if err.Error() != expectedErr.Error() {
 		t.Fatalf("expected %q, got %q", expectedErr.Error(), err.Error())
+	}
+}
+
+func TestPricingPageWalksRejectRepeatedPaginationURL(t *testing.T) {
+	// The second page repeats the first page's next link as a relative URL,
+	// which still names the same page.
+	repeatedNextURL := func(fetchCount int) string {
+		if fetchCount == 1 {
+			return "https://api.appstoreconnect.apple.com/v1/apps/app-1/appPricePoints?cursor=AQ"
+		}
+		return "/v1/apps/app-1/appPricePoints?cursor=AQ"
+	}
+	tests := []struct {
+		name    string
+		resolve func(fetchCount *int) error
+	}{
+		{
+			name: "tiers",
+			resolve: func(fetchCount *int) error {
+				_, err := resolveTiersWithFetcher(io.Discard, true, nil, nil, func(string) (tierPage, error) {
+					*fetchCount++
+					if *fetchCount > 6 {
+						return tierPage{}, fmt.Errorf("pagination did not stop after %d pages", *fetchCount-1)
+					}
+					return tierPage{nextURL: repeatedNextURL(*fetchCount)}, nil
+				})
+				return err
+			},
+		},
+		{
+			name: "free app price point",
+			resolve: func(fetchCount *int) error {
+				_, err := resolveFreeAppPricePointWithFetcher("USA", func(string) (freePricePointPage, error) {
+					*fetchCount++
+					if *fetchCount > 6 {
+						return freePricePointPage{}, fmt.Errorf("pagination did not stop after %d pages", *fetchCount-1)
+					}
+					return freePricePointPage{nextURL: repeatedNextURL(*fetchCount)}, nil
+				})
+				return err
+			},
+		},
+		{
+			name: "availability platform listings",
+			resolve: func(fetchCount *int) error {
+				client := newAppResolutionTestClient(t, func(req *http.Request) (*http.Response, error) {
+					*fetchCount++
+					if *fetchCount > 6 {
+						return nil, fmt.Errorf("pagination did not stop after %d pages", *fetchCount-1)
+					}
+					return appResolutionJSONResponse(`{"data":[],"links":{"next":"https://api.appstoreconnect.apple.com/v1/apps/app-1/appStoreVersions?cursor=AQ"}}`)
+				})
+				_, err := FetchAvailabilityPlatformListings(context.Background(), client, "app-1")
+				return err
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fetchCount := 0
+			err := tt.resolve(&fetchCount)
+			if !errors.Is(err, asc.ErrRepeatedPaginationURL) {
+				t.Fatalf("error = %v, want %v", err, asc.ErrRepeatedPaginationURL)
+			}
+			if fetchCount != 2 {
+				t.Fatalf("fetched %d pages, want 2", fetchCount)
+			}
+		})
 	}
 }

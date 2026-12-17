@@ -238,7 +238,7 @@ func stageLibraryVideoFile(ctx context.Context, d *shared.Deps, command, source 
 		return nil, err
 	}
 	if copied != info.Size() {
-		return nil, fmt.Errorf("%s: source changed while staging", command)
+		return nil, creativeStateConflict(fmt.Errorf("%s: source changed while staging", command))
 	}
 	if staged.file, err = root.OpenFile(stagedName); err != nil {
 		return nil, err
