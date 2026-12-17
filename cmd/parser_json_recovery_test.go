@@ -32,6 +32,7 @@ func TestRunParserJSONRecovery(t *testing.T) {
 		{"REST filter", "invalid_flag", []string{"builds", "list", "--filter", "app=" + private + ",version=1.2.3", "--sort", private}, []string{"--app APP_ID", "--version VERSION", "--build-number BUILD_NUMBER", "--sort SORT"}},
 		{"unmapped REST filter", "invalid_flag", []string{"builds", "list", "--app", private, "--filter", "preReleaseVersion.version=" + private}, []string{"--version", "--build-number", "--processing-state", "--exclude-expired"}},
 		{"flag spelling", "invalid_flag", []string{"versions", "list", "--vers-ion", private}, []string{"--version", "asc versions list --help"}},
+		{"repeated program name", "unknown_command", []string{"asc", "builds", "list", "--app", private}, []string{"asc builds list --help"}},
 		{"legacy command", "unknown_command", []string{"reviewsubmissions", "list", "--app", private}, []string{"asc review submissions list --help"}},
 		{"analytics date", "invalid_flag", []string{"analytics", "download", "--date", "2030-12-31"}, []string{"asc analytics view --request-id REQUEST_ID --processing-date YYYY-MM-DD", "--instance-id INSTANCE_ID", "--all-segments --output-dir OUTPUT_DIR"}},
 		{"group flag placement", "invalid_input", []string{"reviews", "--stars", "1", "list", "--app", "123456789"}, []string{"--stars must be passed after", "asc reviews list"}},

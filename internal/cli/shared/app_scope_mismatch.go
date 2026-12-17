@@ -35,3 +35,13 @@ func (d *Deps) ConfiguredAppScopeHint(mismatch *AppScopeMismatchError) string {
 	}
 	return fmt.Sprintf("App %s was selected from %s because --app was not passed; %s.", selected, source, fix)
 }
+
+// OwnerAppHint names the fix for a mismatch whose selected app did not come
+// from ASC_APP_ID or the config default app.
+func (e *AppScopeMismatchError) OwnerAppHint() string {
+	selected := strings.TrimSpace(e.SelectedAppID)
+	if owner := strings.TrimSpace(e.OwnerAppID); owner != "" {
+		return fmt.Sprintf("Pass --app %s to use the app that owns it, or pass a resource ID from app %s.", owner, selected)
+	}
+	return fmt.Sprintf("Pass --app with the ID of the app that owns it, or pass a resource ID from app %s.", selected)
+}
