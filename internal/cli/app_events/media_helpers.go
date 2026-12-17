@@ -14,6 +14,7 @@ const appEventAssetPollInterval = 2 * time.Second
 
 func waitForAppEventScreenshotDelivery(ctx context.Context, d *shared.Deps, client *asc.Client, screenshotID string) (*asc.AppEventScreenshotResponse, error) {
 	var lastResp *asc.AppEventScreenshotResponse
+	var lastState string
 	for {
 		resp, err := client.GetAppEventScreenshot(ctx, screenshotID)
 		if err != nil {
@@ -23,6 +24,7 @@ func waitForAppEventScreenshotDelivery(ctx context.Context, d *shared.Deps, clie
 
 		state, errors := resolveAppEventAssetState(resp.Data.Attributes.AssetDeliveryState)
 		if state != "" {
+			lastState = state
 			switch state {
 			case "COMPLETE":
 				return resp, nil
@@ -33,7 +35,7 @@ func waitForAppEventScreenshotDelivery(ctx context.Context, d *shared.Deps, clie
 
 		select {
 		case <-ctx.Done():
-			return lastResp, fmt.Errorf("timed out waiting for asset %s delivery: %w", screenshotID, ctx.Err())
+			return lastResp, shared.MediaDeliveryTimeout(fmt.Errorf("timed out waiting for asset %s delivery: %w", screenshotID, ctx.Err()), lastState)
 		case <-d.After(appEventAssetPollInterval):
 		}
 	}
@@ -41,6 +43,7 @@ func waitForAppEventScreenshotDelivery(ctx context.Context, d *shared.Deps, clie
 
 func waitForAppEventVideoClipDelivery(ctx context.Context, d *shared.Deps, client *asc.Client, clipID string) (*asc.AppEventVideoClipResponse, error) {
 	var lastResp *asc.AppEventVideoClipResponse
+	var lastState string
 	for {
 		resp, err := client.GetAppEventVideoClip(ctx, clipID)
 		if err != nil {
@@ -50,6 +53,7 @@ func waitForAppEventVideoClipDelivery(ctx context.Context, d *shared.Deps, clien
 
 		state, errors := resolveAppEventVideoState(resp.Data.Attributes)
 		if state != "" {
+			lastState = state
 			switch state {
 			case "COMPLETE":
 				return resp, nil
@@ -60,7 +64,7 @@ func waitForAppEventVideoClipDelivery(ctx context.Context, d *shared.Deps, clien
 
 		select {
 		case <-ctx.Done():
-			return lastResp, fmt.Errorf("timed out waiting for video clip %s delivery: %w", clipID, ctx.Err())
+			return lastResp, shared.MediaDeliveryTimeout(fmt.Errorf("timed out waiting for video clip %s delivery: %w", clipID, ctx.Err()), lastState)
 		case <-d.After(appEventAssetPollInterval):
 		}
 	}

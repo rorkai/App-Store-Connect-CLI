@@ -3,6 +3,7 @@ package shared
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -38,6 +39,17 @@ func MarkDownloadDeadline(err error) error { return markDeadline(err, ErrDownloa
 // MarkTimeoutFlagDeadline marks a deadline error as the one a command's
 // --timeout flag set. Other errors are returned unchanged.
 func MarkTimeoutFlagDeadline(err error) error { return markDeadline(err, ErrTimeoutFlagDeadline) }
+
+// MediaDeliveryTimeout classifies a media delivery wait that ran out of time
+// after App Store Connect reported a delivery state as state_not_ready: the
+// asset exists and is still processing. Other errors, and a timeout before any
+// state was read, are returned unchanged.
+func MediaDeliveryTimeout(err error, lastState string) error {
+	if err == nil || strings.TrimSpace(lastState) == "" || !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return WithDiagnostic(err, DiagnosticStateNotReady, "")
+}
 
 // TimeoutSetting names a timeout a user sets in the environment or the config
 // file.

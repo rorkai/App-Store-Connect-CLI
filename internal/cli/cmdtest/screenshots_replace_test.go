@@ -358,21 +358,21 @@ func TestRunScreenshotsReplaceResumeReconcilesSurvivorsAndLegacyScope(t *testing
 		name, kind, state, recordedState                   string
 		legacy, wrongSet, foreign, missingScope, orderOnly bool
 		mismatch, missingChecksum                          bool
-		wantError                                          string
+		wantError, wantType, wantHint                      string
 	}{
 		{name: "complete cleanup survivor", kind: "cleanupFailures"},
 		{name: "complete pending survivor", kind: "pendingAssets"},
 		{name: "cleanup checksum changed", kind: "cleanupFailures", mismatch: true, wantError: "source checksum does not match"},
-		{name: "cleanup checksum missing", kind: "cleanupFailures", missingChecksum: true, wantError: "requires COMPLETE assets with source checksums"},
-		{name: "cleanup still processing", kind: "cleanupFailures", state: "UPLOAD_COMPLETE", wantError: "still processing"},
+		{name: "cleanup checksum missing", kind: "cleanupFailures", missingChecksum: true, wantError: "requires COMPLETE assets with source checksums", wantType: "state_not_ready", wantHint: "asc screenshots list --set-id SET_ID"},
+		{name: "cleanup still processing", kind: "cleanupFailures", state: "UPLOAD_COMPLETE", wantError: "still processing", wantType: "state_not_ready", wantHint: "asc screenshots list --set-id SET_ID"},
 		{name: "legacy complete cleanup", kind: "cleanupFailures", legacy: true},
-		{name: "legacy failed cleanup", kind: "cleanupFailures", legacy: true, state: "FAILED", wantError: "asc screenshots delete --id kept --confirm"},
-		{name: "failed pending reservation", kind: "pendingAssets", state: "FAILED", wantError: "asc screenshots delete --id kept --confirm"},
-		{name: "awaiting cleanup", kind: "cleanupFailures", state: "AWAITING_UPLOAD", wantError: "asc screenshots delete --id kept --confirm"},
-		{name: "stale pending reservation", kind: "pendingAssets", state: "AWAITING_UPLOAD", recordedState: "AWAITING_UPLOAD", wantError: "asc screenshots delete --id kept --confirm"},
-		{name: "legacy wrong set", kind: "cleanupFailures", legacy: true, wrongSet: true, wantError: "selected localization and device"},
-		{name: "legacy new member", kind: "cleanupFailures", legacy: true, foreign: true, wantError: "live screenshot membership differs"},
-		{name: "legacy missing scope", kind: "cleanupFailures", legacy: true, missingScope: true, wantError: "cannot verify"},
+		{name: "legacy failed cleanup", kind: "cleanupFailures", legacy: true, state: "FAILED", wantError: "asc screenshots delete --id kept --confirm", wantType: "resource_conflict", wantHint: "asc screenshots delete --id SCREENSHOT_ID --confirm"},
+		{name: "failed pending reservation", kind: "pendingAssets", state: "FAILED", wantError: "asc screenshots delete --id kept --confirm", wantType: "resource_conflict", wantHint: "asc screenshots delete --id SCREENSHOT_ID --confirm"},
+		{name: "awaiting cleanup", kind: "cleanupFailures", state: "AWAITING_UPLOAD", wantError: "asc screenshots delete --id kept --confirm", wantType: "resource_conflict", wantHint: "asc screenshots delete --id SCREENSHOT_ID --confirm"},
+		{name: "stale pending reservation", kind: "pendingAssets", state: "AWAITING_UPLOAD", recordedState: "AWAITING_UPLOAD", wantError: "asc screenshots delete --id kept --confirm", wantType: "resource_conflict", wantHint: "asc screenshots delete --id SCREENSHOT_ID --confirm"},
+		{name: "legacy wrong set", kind: "cleanupFailures", legacy: true, wrongSet: true, wantError: "selected localization and device", wantType: "resource_conflict", wantHint: "no longer matches this resume receipt"},
+		{name: "legacy new member", kind: "cleanupFailures", legacy: true, foreign: true, wantError: "live screenshot membership differs", wantType: "resource_conflict", wantHint: "no longer matches this resume receipt"},
+		{name: "legacy missing scope", kind: "cleanupFailures", legacy: true, missingScope: true, wantError: "cannot verify", wantType: "conflicting_input", wantHint: "versionLocalizationId and displayType in the --resume file"},
 		{name: "legacy order only without source", legacy: true, orderOnly: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -479,6 +479,17 @@ func TestRunScreenshotsReplaceResumeReconcilesSurvivorsAndLegacyScope(t *testing
 			if tc.wantError != "" {
 				if code == 0 || len(writes) != 0 || !strings.Contains(stderr, tc.wantError) {
 					t.Fatalf("exit=%d writes=%v stderr=%s", code, writes, stderr)
+				}
+				if tc.wantType != "" {
+					_, jsonStderr := captureOutput(t, func() {
+						cmd.Run([]string{"--error-format", "json", "screenshots", "upload", "--resume", artifactPath, "--app", "100", "--version-localization", "LOC_123", "--device-type", "IPHONE_65", "--output", "json"}, "test")
+					})
+					var envelope struct {
+						Error struct{ Type, Hint string } `json:"error"`
+					}
+					if err := json.Unmarshal([]byte(jsonStderr[strings.LastIndex(jsonStderr, `{"schema_version"`):]), &envelope); err != nil || envelope.Error.Type != tc.wantType || !strings.Contains(envelope.Error.Hint, tc.wantHint) || strings.Contains(envelope.Error.Hint, "kept") {
+						t.Fatalf("JSON error %+v (err %v), want type %q and hint %q", envelope.Error, err, tc.wantType, tc.wantHint)
+					}
 				}
 				if tc.name == "failed pending reservation" {
 					var receipt asc.AppScreenshotUploadResult
