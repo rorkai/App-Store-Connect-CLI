@@ -169,7 +169,7 @@ func (c *Client) refreshToken(ctx context.Context) (refreshed tokenCache, deadli
 
 	retryOptions := asc.ResolveRetryOptions()
 	refreshed, err = asc.WithRetry(ctx, func() (tokenCache, error) {
-		return c.exchangeTokenOnce(ctx, privateKey, retryOptions.MaxDelay)
+		return c.exchangeTokenOnce(ctx, privateKey)
 	}, retryOptions)
 	if err != nil {
 		_, hasDeadline := ctx.Deadline()
@@ -178,7 +178,7 @@ func (c *Client) refreshToken(ctx context.Context) (refreshed tokenCache, deadli
 	return refreshed, false, nil
 }
 
-func (c *Client) exchangeTokenOnce(ctx context.Context, privateKey *ecdsa.PrivateKey, maxRetryDelay time.Duration) (tokenCache, error) {
+func (c *Client) exchangeTokenOnce(ctx context.Context, privateKey *ecdsa.PrivateKey) (tokenCache, error) {
 	now := c.now()
 	clientSecret, err := GenerateClientSecret(c.credentials.KeyID, c.credentials.TeamID, c.credentials.ClientID, privateKey, now, clientSecretTTL)
 	if err != nil {
@@ -230,7 +230,7 @@ func (c *Client) exchangeTokenOnce(ctx context.Context, privateKey *ecdsa.Privat
 		if isRetryableAdsStatus(resp.StatusCode) {
 			return tokenCache{}, &asc.RetryableError{
 				Err:        apiErr,
-				RetryAfter: adsRetryDelay(resp.Header, now, maxRetryDelay),
+				RetryAfter: adsRetryDelay(resp.Header, now),
 			}
 		}
 		return tokenCache{}, apiErr
