@@ -325,7 +325,7 @@ Examples:
 					}
 					pendingGroups[pos] = append(pendingGroups[pos], i)
 				}
-				runBoundedWorkers(len(pendingGroups), *workers, func(pos int) {
+				shared.RunBounded(len(pendingGroups), *workers, func(pos int) {
 					for _, idx := range pendingGroups[pos] {
 						status, rowErr := writeRow(resolvedRows[idx])
 						outcomes[idx] = rowOutcome{status: status, err: rowErr}
