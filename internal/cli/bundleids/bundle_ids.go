@@ -2,6 +2,7 @@ package bundleids
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -301,11 +302,35 @@ Examples:
 			}
 			resp, err := client.CreateBundleID(requestCtx, attrs)
 			if err != nil {
-				return fmt.Errorf("bundle-ids create: failed to create: %w", err)
+				err = fmt.Errorf("bundle-ids create: failed to create: %w", err)
+				if errors.Is(err, asc.ErrConflict) {
+					return explainBundleIDCreateConflict(requestCtx, client, identifierValue, err)
+				}
+				return err
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
+	}
+}
+
+// explainBundleIDCreateConflict reads the team's bundle IDs after Apple
+// refuses a create with 409, because Apple's error does not say whether this
+// team already registered the identifier. When the read fails, the error keeps
+// the general conflict hint, which lists every cause.
+func explainBundleIDCreateConflict(ctx context.Context, client *asc.Client, identifier string, err error) error {
+	existing, lookupErr := shared.FindBundleID(ctx, client, identifier)
+	switch {
+	case lookupErr == nil && existing != nil:
+		id := strings.TrimSpace(existing.Data.ID)
+		hint := fmt.Sprintf("This team already registered %s as bundle ID %s; use it instead of creating another (asc bundle-ids view --id %s).", identifier, id, id)
+		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint},
+			"This team already registered this identifier. Find its bundle ID with `asc bundle-ids list --identifier IDENTIFIER` and use it instead of creating another.")
+	case errors.Is(lookupErr, shared.ErrBundleIDNotFound):
+		const hint = "No bundle ID on this team uses this identifier, so another team registered it or Apple refused the --name. Choose a different --identifier, or use only letters, digits and spaces in --name (no non-ASCII letters or characters such as @ & * ' \")."
+		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+	default:
+		return err
 	}
 }
 

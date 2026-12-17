@@ -3675,7 +3675,7 @@ func TestDeleteSessionIfMatchesReadFailureDoesNotDeleteOtherBackend(t *testing.T
 	}
 }
 
-func TestNamedSessionLookupsReportUnreadableKeychain(t *testing.T) {
+func TestSessionLookupsReportUnreadableKeychain(t *testing.T) {
 	t.Setenv(webSessionCacheEnabledEnv, "1")
 	t.Setenv(webSessionBackendEnv, "")
 	t.Setenv(webSessionCacheDirEnv, filepath.Join(t.TempDir(), "web-cache"))
@@ -3690,6 +3690,15 @@ func TestNamedSessionLookupsReportUnreadableKeychain(t *testing.T) {
 	}
 	if _, ok, err := ExportSessionBundle(webTestSessionEmail); ok || !errors.Is(err, readErr) {
 		t.Fatalf("ExportSessionBundle ok=%v error=%v, want the keychain read error", ok, err)
+	}
+	if _, ok, err := TryResumeLastSession(context.Background()); ok || !errors.Is(err, readErr) {
+		t.Fatalf("TryResumeLastSession ok=%v error=%v, want the keychain read error", ok, err)
+	}
+	if _, ok, err := LoadLastCachedSession(); ok || !errors.Is(err, readErr) {
+		t.Fatalf("LoadLastCachedSession ok=%v error=%v, want the keychain read error", ok, err)
+	}
+	if _, ok, err := ExportSessionBundle(""); ok || !errors.Is(err, readErr) {
+		t.Fatalf("ExportSessionBundle(last) ok=%v error=%v, want the keychain read error", ok, err)
 	}
 	loaded := &AuthSession{UserEmail: webTestSessionEmail, cachedUpdatedAt: time.Now().UTC(), cachedGeneration: "generation"}
 	if deleted, err := DeleteSessionIfMatches(webTestSessionEmail, loaded); deleted || !errors.Is(err, readErr) {

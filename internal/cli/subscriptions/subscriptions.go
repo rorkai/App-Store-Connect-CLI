@@ -2084,7 +2084,7 @@ Examples:
 
 				resp, err := client.GetSubscriptionAvailability(requestCtx, availabilityValue, option)
 				if err != nil {
-					return fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err)
+					return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err), "--availability-id", "Find the subscription's availability ID with asc subscriptions pricing availability view --subscription-id SUB_ID --output json and use its data.id.")
 				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
@@ -2096,7 +2096,7 @@ Examples:
 
 			resp, err := readSubscriptionAvailability(ctx, d, client, "subscriptions pricing availability view", subscriptionValue, option)
 			if err != nil {
-				return err
+				return shared.WithNotFoundRecovery(err, "--subscription-id", subscriptionIDNotFoundHint)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
