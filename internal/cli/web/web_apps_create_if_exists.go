@@ -85,7 +85,7 @@ func resolveWebAppCreateConflict(ctx context.Context, d *shared.Deps, client *as
 		return nil, false, nil
 	}
 
-	readCtx, cancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
+	readCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
 	byBundleID, err := client.GetApps(readCtx, asc.WithAppsBundleIDs([]string{opts.BundleID}), asc.Limit[asc.AppsOption](200))

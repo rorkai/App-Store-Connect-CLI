@@ -3805,6 +3805,9 @@ func TestResolveSessionFailsWhenConsumedTwoFactorCodeCannotBeReplaced(t *testing
 // so the fresh retry must run under a new bounded context instead of the
 // already-expired one.
 func TestResolveSessionRetriesFreshLoginAfterRequestDeadlineExpired(t *testing.T) {
+	// With ASC_TIMEOUT set, the retry gets a renewed cap; without it, each
+	// sign-in request gets its own timeout from the web client.
+	t.Setenv("ASC_TIMEOUT", "30s")
 	d, _, _ := newWebTestDeps()
 	restoreStaleSessionRetryHooks(t)
 

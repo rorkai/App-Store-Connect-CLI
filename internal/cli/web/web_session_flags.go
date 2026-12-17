@@ -48,7 +48,7 @@ func bindWebSessionFlagsWithSessionFromEnv(fs *flag.FlagSet) webSessionFlags {
 // the timeout budget covers the request instead of the human in front of the
 // prompt, while parent cancellation (Ctrl-C) still propagates.
 func newWebRequestContextWith(ctx context.Context, d *shared.Deps) (context.Context, context.CancelFunc) {
-	return d.ResolvedTimeout(shared.ContextWithoutTimeout(ctx), asc.DefaultTimeout)
+	return d.Timeout(shared.ContextWithoutTimeout(ctx))
 }
 
 // resolveWebSessionForCommandWith resolves the web session for a command and
