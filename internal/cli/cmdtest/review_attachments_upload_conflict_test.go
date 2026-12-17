@@ -92,14 +92,15 @@ func TestReviewAttachmentsUploadNamesListAndDeleteCommands(t *testing.T) {
 			}
 			var envelope struct {
 				Error struct {
-					Type string `json:"type"`
-					Hint string `json:"hint"`
+					Type     string `json:"type"`
+					Hint     string `json:"hint"`
+					ExitCode int    `json:"exit_code"`
 				} `json:"error"`
 			}
 			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
 				t.Fatalf("decode JSON error: %v, got %q", err, stderr)
 			}
-			if envelope.Error.Type != test.wantType || !strings.Contains(envelope.Error.Hint, "asc review attachments-delete --id ATTACHMENT_ID --confirm") {
+			if envelope.Error.Type != test.wantType || envelope.Error.ExitCode != test.wantExit || !strings.Contains(envelope.Error.Hint, "asc review attachments-delete --id ATTACHMENT_ID --confirm") {
 				t.Fatalf("JSON error = %+v", envelope.Error)
 			}
 			for _, private := range []string{"detail-1", "att-1", "attachment conflict detail"} {

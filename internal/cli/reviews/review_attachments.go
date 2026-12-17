@@ -280,7 +280,7 @@ Examples:
 			}
 			if resp == nil || len(resp.Data.Attributes.UploadOperations) == 0 {
 				err := fmt.Errorf("review attachments-upload: no upload operations returned")
-				return shared.WithDiagnostic(shared.NewValidationError(shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: reviewAttachmentCleanupHint}, reviewAttachmentCleanupHint)), shared.DiagnosticRequestFailed, "")
+				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: reviewAttachmentCleanupHint}, reviewAttachmentCleanupHint), shared.DiagnosticRequestFailed, "")
 			}
 
 			uploadCtx, uploadCancel := d.UploadTimeout(ctx)
