@@ -445,7 +445,7 @@ Examples:
 					}
 				} else {
 					outcomes := make([]subscriptionPriceImportRowOutcome, len(rows))
-					runBoundedWorkers(len(rows), numWorkers, func(i int) {
+					shared.RunBounded(len(rows), numWorkers, func(i int) {
 						resolvedRow, rowErr := resolveRow(rows[i])
 						outcomes[i] = subscriptionPriceImportRowOutcome{
 							row: resolvedRow,
@@ -501,7 +501,7 @@ Examples:
 				}
 			} else {
 				outcomes := make([]subscriptionPriceImportRowOutcome, len(rows))
-				runBoundedWorkers(len(rows), numWorkers, func(i int) {
+				shared.RunBounded(len(rows), numWorkers, func(i int) {
 					resolvedRow, rowErr := resolveRow(rows[i])
 					outcomes[i] = subscriptionPriceImportRowOutcome{
 						row: resolvedRow,
@@ -588,7 +588,7 @@ Examples:
 					}
 					pendingGroups[pos] = append(pendingGroups[pos], i)
 				}
-				runBoundedWorkers(len(pendingGroups), numWorkers, func(pos int) {
+				shared.RunBounded(len(pendingGroups), numWorkers, func(pos int) {
 					for _, idx := range pendingGroups[pos] {
 						status, rowErr := writeRow(outcomes[idx].row)
 						outcomes[idx].status = status
@@ -931,30 +931,6 @@ func isRowSpecificProbeError(err error) bool {
 	default:
 		return false
 	}
-}
-
-func runBoundedWorkers(count, workers int, fn func(index int)) {
-	if count <= 0 {
-		return
-	}
-	if workers <= 1 || count == 1 {
-		for i := range count {
-			fn(i)
-		}
-		return
-	}
-	sem := make(chan struct{}, workers)
-	var wg sync.WaitGroup
-	for i := range count {
-		wg.Add(1)
-		go func(idx int) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			fn(idx)
-		}(i)
-	}
-	wg.Wait()
 }
 
 func writeSubscriptionPriceImportFailureArtifact(d *shared.Deps, summary *subscriptionPriceImportSummary) (string, error) {
