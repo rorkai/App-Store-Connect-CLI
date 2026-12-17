@@ -248,7 +248,7 @@ func resolveTiersWithFetcher(
 
 	var entries []pricePointEntry
 	var nextURL string
-	seenNext := make(map[string]struct{})
+	var guard asc.NextPageGuard
 
 	for page := 1; ; page++ {
 		tierPage, err := fetchPage(nextURL)
@@ -260,8 +260,8 @@ func resolveTiersWithFetcher(
 		if tierPage.nextURL == "" {
 			break
 		}
-		if err := markTierPageSeen(seenNext, tierPage.nextURL, page); err != nil {
-			return nil, err
+		if err := guard.Check(page+1, tierPage.nextURL); err != nil {
+			return nil, fmt.Errorf("fetch price points: %w", err)
 		}
 		nextURL = tierPage.nextURL
 	}
@@ -329,7 +329,7 @@ func ResolvePricePointByTier(tiers []TierEntry, tier int) (string, error) {
 
 func resolveFreeAppPricePointWithFetcher(territory string, fetchPage freePricePointPageFetcher) (string, error) {
 	var nextURL string
-	seenNext := make(map[string]struct{})
+	var guard asc.NextPageGuard
 
 	for page := 1; ; page++ {
 		freePage, err := fetchPage(nextURL)
@@ -342,24 +342,13 @@ func resolveFreeAppPricePointWithFetcher(territory string, fetchPage freePricePo
 		if freePage.nextURL == "" {
 			break
 		}
-		if err := markTierPageSeen(seenNext, freePage.nextURL, page); err != nil {
-			return "", err
+		if err := guard.Check(page+1, freePage.nextURL); err != nil {
+			return "", fmt.Errorf("fetch price points: %w", err)
 		}
 		nextURL = freePage.nextURL
 	}
 
 	return "", fmt.Errorf("no free ($0) price point found for territory %s", territory)
-}
-
-// markTierPageSeen records nextURL and fails when an earlier page already
-// advertised it, so a cursor that loops back cannot page forever.
-func markTierPageSeen(seen map[string]struct{}, nextURL string, page int) error {
-	identity := asc.PaginationURLIdentity(nextURL)
-	if _, ok := seen[identity]; ok {
-		return fmt.Errorf("fetch price points: page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
-	}
-	seen[identity] = struct{}{}
-	return nil
 }
 
 func findFreePricePointID(pricePoints []asc.Resource[asc.AppPricePointV3Attributes]) (string, bool) {

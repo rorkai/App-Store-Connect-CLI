@@ -265,6 +265,14 @@ func TestResolveFreeAppPricePointWithFetcher_PropagatesFetchErrors(t *testing.T)
 }
 
 func TestPricingPageWalksRejectRepeatedPaginationURL(t *testing.T) {
+	// The second page repeats the first page's next link as a relative URL,
+	// which still names the same page.
+	repeatedNextURL := func(fetchCount int) string {
+		if fetchCount == 1 {
+			return "https://api.appstoreconnect.apple.com/v1/apps/app-1/appPricePoints?cursor=AQ"
+		}
+		return "/v1/apps/app-1/appPricePoints?cursor=AQ"
+	}
 	tests := []struct {
 		name    string
 		resolve func(fetchCount *int) error
@@ -277,7 +285,7 @@ func TestPricingPageWalksRejectRepeatedPaginationURL(t *testing.T) {
 					if *fetchCount > 6 {
 						return tierPage{}, fmt.Errorf("pagination did not stop after %d pages", *fetchCount-1)
 					}
-					return tierPage{nextURL: "https://api.appstoreconnect.apple.com/v1/apps/app-1/appPricePoints?cursor=AQ"}, nil
+					return tierPage{nextURL: repeatedNextURL(*fetchCount)}, nil
 				})
 				return err
 			},
@@ -290,7 +298,7 @@ func TestPricingPageWalksRejectRepeatedPaginationURL(t *testing.T) {
 					if *fetchCount > 6 {
 						return freePricePointPage{}, fmt.Errorf("pagination did not stop after %d pages", *fetchCount-1)
 					}
-					return freePricePointPage{nextURL: "https://api.appstoreconnect.apple.com/v1/apps/app-1/appPricePoints?cursor=AQ"}, nil
+					return freePricePointPage{nextURL: repeatedNextURL(*fetchCount)}, nil
 				})
 				return err
 			},
