@@ -609,6 +609,7 @@ func TestSubscriptionsIntroductoryOffersImport_AmbiguousCreateIsNeverReplayed(t 
 		name           string
 		csv            string
 		staleReadbacks bool
+		undecodable    bool
 		wantReads      int
 		wantReconciled int
 		wantFailed     int
@@ -617,6 +618,7 @@ func TestSubscriptionsIntroductoryOffersImport_AmbiguousCreateIsNeverReplayed(t 
 		{name: "stale readbacks report an unknown outcome", csv: "territory\nUSA\n", staleReadbacks: true, wantReads: 3, wantFailed: 1},
 		{name: "an identical later row is not created again", csv: "territory\nUSA\nUSA\n", staleReadbacks: true, wantReads: 3, wantFailed: 2},
 		{name: "a later row starting today is not created again after an immediate row", csv: "territory,start_date\nUSA,\nUSA,2026-06-24\n", staleReadbacks: true, wantReads: 3, wantFailed: 2},
+		{name: "an identical later row is not created again after an undecodable success", csv: "territory\nUSA\nUSA\n", staleReadbacks: true, undecodable: true, wantReads: 3, wantFailed: 2},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -642,6 +644,9 @@ func TestSubscriptionsIntroductoryOffersImport_AmbiguousCreateIsNeverReplayed(t 
 					return jsonHTTPResponse(http.StatusOK, body), nil
 				case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionIntroductoryOffers":
 					postCount++
+					if test.undecodable {
+						return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"subscriptionIntroductoryOffers","id":"offer-created"`), nil
+					}
 					return jsonHTTPResponse(http.StatusGatewayTimeout, `{"errors":[{"status":"504","code":"UNEXPECTED_ERROR","detail":"ambiguous"}]}`), nil
 				default:
 					t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())

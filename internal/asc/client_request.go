@@ -85,7 +85,10 @@ func sendJSONInto(ctx context.Context, c *Client, r writeRequest, dst any) error
 	if err != nil {
 		return err
 	}
-	return decodeJSONInto(data, r.ParseErr, dst)
+	if err := decodeJSONInto(data, r.ParseErr, dst); err != nil {
+		return &successResponseDecodeError{err: err}
+	}
+	return nil
 }
 
 // sendNoContent sends a request whose response body is not read. A nil

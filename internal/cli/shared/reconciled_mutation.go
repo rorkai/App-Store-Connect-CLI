@@ -165,7 +165,7 @@ func readbackFailure(ctx context.Context, step string, mutationErr, readErr erro
 }
 
 func isAmbiguousMutationError(parent context.Context, err error) bool {
-	return !isRateLimitRejection(err) && IsTransientMutationError(parent, err)
+	return asc.IsUnreadableSuccessResponse(err) || (!isRateLimitRejection(err) && IsTransientMutationError(parent, err))
 }
 
 func isRateLimitRejection(err error) bool {
