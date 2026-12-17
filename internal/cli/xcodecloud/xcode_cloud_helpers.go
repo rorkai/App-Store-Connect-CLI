@@ -108,7 +108,7 @@ func waitForBuildCompletion(ctx context.Context, d *shared.Deps, client *asc.Cli
 			return fmt.Errorf("xcode-cloud: canceled waiting for build run %s (last status: %s): %w", buildRunID, lastStatus, err)
 		}
 		if ctx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
-			return fmt.Errorf("xcode-cloud: timed out waiting for build run %s (last status: %s); check this run with a longer --timeout: %w", buildRunID, lastStatus, err)
+			return shared.MarkTimeoutFlagDeadline(fmt.Errorf("xcode-cloud: timed out waiting for build run %s (last status: %s); check this run with a longer --timeout: %w", buildRunID, lastStatus, err))
 		}
 		return err
 	}

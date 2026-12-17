@@ -133,7 +133,7 @@ func TestRunLocalJSONRecovery(t *testing.T) {
 		{"missing credentials", shared.ErrMissingAuth, config, ExitAuth, "authentication_required", []string{"asc auth login", "ASC_PRIVATE_KEY_PATH"}},
 		{"expired bearer token", asc.ErrBearerTokenExpired, config, ExitAuth, "authentication_required", []string{"ASC_BEARER_TOKEN", "holds your private key"}},
 		{"symlinked config", nil, link, ExitUsage, "usage_error", []string{"ASC_CONFIG_PATH", "no symlinks"}},
-		{"upload deadline", shared.MarkUploadDeadline(context.DeadlineExceeded), config, ExitError, "command_failed", []string{"ASC_UPLOAD_TIMEOUT", "verifying"}},
+		{"upload deadline", asc.MarkUploadDeadline(context.DeadlineExceeded), config, ExitError, "command_failed", []string{"ASC_UPLOAD_TIMEOUT", "verifying"}},
 		{"request deadline", context.DeadlineExceeded, config, ExitError, "command_failed", []string{"ASC_TIMEOUT", "Verify the outcome"}},
 		{"retry stopped by deadline after dial failures", fmt.Errorf("retry cancelled: %w", errors.Join(context.DeadlineExceeded, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED})), config, ExitError, "command_failed", []string{"HTTPS_PROXY", "Verify the outcome"}},
 		{"retry cancelled by the user after dial failures", fmt.Errorf("retry cancelled: %w", errors.Join(context.Canceled, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED})), config, ExitError, "command_failed", []string{"Check the command inputs"}},
