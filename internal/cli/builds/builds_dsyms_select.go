@@ -146,7 +146,7 @@ func parseDSYMSelection(d *shared.Deps, input dsymFlagInput) (dsymSelection, err
 			return dsymSelection{}, err
 		}
 	} else if d.ResolveAppID(selection.Resolve.AppID) == "" {
-		return dsymSelection{}, d.UsageError("builds dsyms: --app is required (or set ASC_APP_ID)")
+		return dsymSelection{}, d.RequiredFlagError("--app", "builds dsyms: --app is required (or set ASC_APP_ID)")
 	}
 	return selection, nil
 }

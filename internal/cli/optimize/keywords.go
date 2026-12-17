@@ -112,7 +112,7 @@ func normalizeKeywordCountry(d *shared.Deps, country string) (string, error) {
 func normalizeKeywordAppID(d *shared.Deps, appID string) (string, error) {
 	resolved := strings.TrimSpace(d.ResolveAppID(appID))
 	if resolved == "" {
-		return "", d.UsageError("--app is required (or set ASC_APP_ID)")
+		return "", d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 	}
 	for _, digit := range resolved {
 		if digit < '0' || digit > '9' {

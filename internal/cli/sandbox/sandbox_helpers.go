@@ -15,7 +15,7 @@ import (
 func validateSandboxEmail(value string) error {
 	address := strings.TrimSpace(value)
 	if address == "" {
-		return fmt.Errorf("--email is required")
+		return &shared.MissingFlagError{Flag: "--email"}
 	}
 	if _, err := mail.ParseAddress(address); err != nil {
 		return fmt.Errorf("--email must be a valid email address")
@@ -28,7 +28,7 @@ func validateSandboxEmail(value string) error {
 func NormalizeSandboxTerritoryCode(value string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("--territory is required")
+		return "", &shared.MissingFlagError{Flag: "--territory"}
 	}
 	normalized, err := ascterritory.Normalize(trimmed)
 	if err != nil {

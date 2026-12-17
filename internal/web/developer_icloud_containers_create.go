@@ -60,7 +60,7 @@ type developerICloudContainerCreateData struct {
 // dots. The CLI never adds the prefix on the caller's behalf.
 func ValidateDeveloperICloudContainerIdentifier(identifier string) error {
 	if identifier == "" {
-		return fmt.Errorf("--identifier is required")
+		return missingFlag("--identifier")
 	}
 	if !strings.HasPrefix(identifier, DeveloperICloudContainerIdentifierPrefix) {
 		if len(identifier) >= len(DeveloperICloudContainerIdentifierPrefix) && strings.EqualFold(identifier[:len(DeveloperICloudContainerIdentifierPrefix)], DeveloperICloudContainerIdentifierPrefix) {
@@ -106,7 +106,7 @@ func (c *Client) CreateDeveloperICloudContainer(ctx context.Context, request Dev
 		return nil, err
 	}
 	if request.Name == "" {
-		return nil, fmt.Errorf("--name is required")
+		return nil, missingFlag("--name")
 	}
 	if err := c.ensureDeveloperPortalSession(ctx); err != nil {
 		return nil, err

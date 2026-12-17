@@ -329,10 +329,13 @@ func Install(ctx context.Context, options InstallOptions) (*asc.XcodeInstallResu
 
 func validateInstallOptions(options InstallOptions) error {
 	if options.IPAPath == "" {
-		return fmt.Errorf("--ipa is required")
+		return missingFlag("--ipa")
 	}
 	if !strings.EqualFold(filepath.Ext(options.IPAPath), ".ipa") {
 		return fmt.Errorf("--ipa must end with .ipa")
+	}
+	if options.DeviceID == "" {
+		return missingFlag("--device-id")
 	}
 	if err := validateInstallText(options.DeviceID, "--device-id"); err != nil {
 		return err

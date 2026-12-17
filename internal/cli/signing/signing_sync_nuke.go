@@ -76,7 +76,7 @@ Examples:
 			}
 			rawType := strings.TrimSpace(*profileType)
 			if rawType == "" {
-				return d.UsageError("--profile-type is required")
+				return d.RequiredFlagError("--profile-type", "--profile-type is required")
 			}
 			profType, err := normalizeSigningPullProfileType(rawType)
 			if err != nil {
@@ -84,7 +84,7 @@ Examples:
 			}
 			repo := strings.TrimSpace(*repoURL)
 			if repo == "" {
-				return d.UsageError("--repo is required")
+				return d.RequiredFlagError("--repo", "--repo is required")
 			}
 			selectedBranch := strings.TrimSpace(*branch)
 			if selectedBranch == "" {

@@ -68,7 +68,7 @@ Examples:
 			appSelector := d.ResolveAppSelector(*appID)
 			resolvedAppID := appSelector.Value
 			if resolvedAppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			versionValue := strings.TrimSpace(*version)

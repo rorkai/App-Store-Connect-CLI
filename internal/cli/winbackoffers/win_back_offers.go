@@ -888,7 +888,7 @@ Examples:
 
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" && strings.TrimSpace(*next) == "" {
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 
 			client, err := d.Client()

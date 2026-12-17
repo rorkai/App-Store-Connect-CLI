@@ -163,3 +163,14 @@ func IsAlreadyExistsConflict(err error) bool {
 func conflictTextMentionsDifferentTarget(text string) bool {
 	return strings.Contains(text, "another") || strings.Contains(text, "different")
 }
+
+// missingFlagError reports a required command-line flag that was not given.
+// Its MissingFlag method lets the CLI report the flag for JSON callers.
+type missingFlagError struct{ flag string }
+
+func missingFlag(flag string) error { return &missingFlagError{flag: flag} }
+
+func (e *missingFlagError) Error() string { return e.flag + " is required" }
+
+// MissingFlag returns the flag that was not given.
+func (e *missingFlagError) MissingFlag() string { return e.flag }

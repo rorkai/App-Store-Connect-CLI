@@ -125,7 +125,7 @@ not add an inferred effective-category field.
 			}
 			resolvedIAPID := strings.TrimSpace(*iapID)
 			if resolvedIAPID == "" {
-				return d.UsageError("--iap is required")
+				return d.RequiredFlagError("--iap", "--iap is required")
 			}
 
 			current, err := runWebSessionRequestWith(ctx, d, authFlags, "Fetching In-App Purchase tax category", "web iap tax-category view", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.IAPTaxCategory, error) {
@@ -193,11 +193,11 @@ reported without an automatic retry.
 			}
 			resolvedIAPID := strings.TrimSpace(*iapID)
 			if resolvedIAPID == "" {
-				return d.UsageError("--iap is required")
+				return d.RequiredFlagError("--iap", "--iap is required")
 			}
 			resolvedCategoryID := strings.TrimSpace(*categoryID)
 			if resolvedCategoryID == "" {
-				return d.UsageError("--category is required")
+				return d.RequiredFlagError("--category", "--category is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -307,7 +307,7 @@ An ambiguous delete is reported without an automatic retry.
 			}
 			resolvedIAPID := strings.TrimSpace(*iapID)
 			if resolvedIAPID == "" {
-				return d.UsageError("--iap is required")
+				return d.RequiredFlagError("--iap", "--iap is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

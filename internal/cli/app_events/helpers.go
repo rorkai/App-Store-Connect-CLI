@@ -95,7 +95,7 @@ func validateAppEventPurchaseRequirement(value string) error {
 func normalizeAppEventAssetType(value string) (string, error) {
 	normalized := strings.ToUpper(strings.TrimSpace(value))
 	if normalized == "" {
-		return "", fmt.Errorf("--asset-type is required")
+		return "", &shared.MissingFlagError{Flag: "--asset-type"}
 	}
 	if slices.Contains(asc.ValidAppEventAssetTypes, normalized) {
 		return normalized, nil
@@ -107,7 +107,7 @@ func normalizeRFC3339(value, flagName string, required bool) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
 		if required {
-			return "", fmt.Errorf("%s is required", flagName)
+			return "", &shared.MissingFlagError{Flag: flagName}
 		}
 		return "", nil
 	}
@@ -290,7 +290,7 @@ func resolveAppEventLocalizationID(ctx context.Context, d *shared.Deps, client *
 	}
 	eventID = strings.TrimSpace(eventID)
 	if eventID == "" {
-		return "", d.UsageError("--event-id is required")
+		return "", d.RequiredFlagError("--event-id", "--event-id is required")
 	}
 	locale = strings.TrimSpace(locale)
 	if locale == "" {

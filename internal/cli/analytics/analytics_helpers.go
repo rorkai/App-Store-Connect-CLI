@@ -232,7 +232,7 @@ func normalizeAnalyticsAccessType(value string) (asc.AnalyticsAccessType, error)
 
 func validateAnalyticsRequestID(value string) error {
 	if strings.TrimSpace(value) == "" {
-		return fmt.Errorf("--request-id is required")
+		return &shared.MissingFlagError{Flag: "--request-id"}
 	}
 	if !uuidPattern.MatchString(strings.TrimSpace(value)) {
 		return fmt.Errorf("--request-id must be a valid UUID")

@@ -669,7 +669,7 @@ Examples:
 			period, err := normalizeSubscriptionPeriod(*subscriptionPeriod, false)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			client, err := d.Client()
@@ -851,7 +851,7 @@ Examples:
 			period, err := normalizeSubscriptionPeriod(*subscriptionPeriod, false)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 
 			if name == "" && note == "" && period == "" && !*familySharable && !groupLevel.IsSet() && len(markets) == 0 && seatStatus == "" {

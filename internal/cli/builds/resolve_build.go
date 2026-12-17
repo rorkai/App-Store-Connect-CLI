@@ -188,7 +188,7 @@ func resolveBuildByNumberSelection(
 
 	appID := d.ResolveAppID(strings.TrimSpace(opts.AppID))
 	if appID == "" {
-		return nil, d.UsageError("--app is required (or set ASC_APP_ID)")
+		return nil, d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 	}
 
 	buildNumber := strings.TrimSpace(opts.BuildNumber)

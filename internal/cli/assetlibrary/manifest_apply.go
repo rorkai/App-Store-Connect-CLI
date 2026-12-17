@@ -164,7 +164,7 @@ Keep this journal to resume and to reuse completed sources for additional locale
 				}
 			}
 			if !*confirm {
-				return d.UsageError("manifest apply: --confirm is required")
+				return d.RequiredFlagError("--confirm", "manifest apply: --confirm is required")
 			}
 			if !shared.IsNumericAppID(appID) || strings.HasPrefix(appID, "0") {
 				return d.UsageError("--app requires a canonical numeric app ID")

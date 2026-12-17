@@ -96,11 +96,11 @@ Examples:
 func validateMetadataKeywordDirVersion(d *shared.Deps, dir string, version string) (string, string, error) {
 	dirValue := strings.TrimSpace(dir)
 	if dirValue == "" {
-		return "", "", d.UsageError("--dir is required")
+		return "", "", d.RequiredFlagError("--dir", "--dir is required")
 	}
 	versionValue := strings.TrimSpace(version)
 	if versionValue == "" {
-		return "", "", d.UsageError("--version is required")
+		return "", "", d.RequiredFlagError("--version", "--version is required")
 	}
 	return dirValue, versionValue, nil
 }

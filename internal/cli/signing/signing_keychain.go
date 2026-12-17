@@ -111,19 +111,19 @@ Examples:
 			}
 			identity := strings.TrimSpace(*identityPath)
 			if identity == "" {
-				return d.UsageError("--identity is required")
+				return d.RequiredFlagError("--identity", "--identity is required")
 			}
 			identityPassword := strings.TrimSpace(*identityPasswordPath)
 			if identityPassword == "" {
-				return d.UsageError("--identity-password-file is required")
+				return d.RequiredFlagError("--identity-password-file", "--identity-password-file is required")
 			}
 			keychain := strings.TrimSpace(*keychainPath)
 			if keychain == "" {
-				return d.UsageError("--keychain is required")
+				return d.RequiredFlagError("--keychain", "--keychain is required")
 			}
 			keychainPassword := strings.TrimSpace(*keychainPasswordPath)
 			if keychainPassword == "" {
-				return d.UsageError("--keychain-password-file is required")
+				return d.RequiredFlagError("--keychain-password-file", "--keychain-password-file is required")
 			}
 			expectedDigest, err := normalizeOptionalSigningKeychainSHA256(*expectedCertificateSHA256)
 			if err != nil {

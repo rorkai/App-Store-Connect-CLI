@@ -181,10 +181,10 @@ func validateValidateOptions(opts ValidateOptions) error {
 
 func validateBuildStatusOptions(opts BuildStatusOptions) error {
 	if opts.AppleID == "" {
-		return fmt.Errorf("--apple-id is required")
+		return missingFlag("--apple-id")
 	}
 	if opts.BundleVersion == "" {
-		return fmt.Errorf("--bundle-version is required")
+		return missingFlag("--bundle-version")
 	}
 	if (opts.APIKey == "") != (opts.APIIssuer == "") {
 		return fmt.Errorf("--api-key and --api-issuer must be provided together")

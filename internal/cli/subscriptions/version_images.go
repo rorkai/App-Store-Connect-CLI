@@ -288,7 +288,7 @@ func newSubscriptionsVersionImagesUpdateCommand(d *shared.Deps) *ffcli.Command {
 				return d.RequiredFlag("--id")
 			}
 			if !uploaded.IsSet() {
-				return d.UsageError("--uploaded is required")
+				return d.RequiredFlagError("--uploaded", "--uploaded is required")
 			}
 			value := uploaded.Value()
 			client, err := d.Client()

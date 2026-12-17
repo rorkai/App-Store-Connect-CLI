@@ -98,11 +98,11 @@ Examples:
 
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" {
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 			monthlyPrice := strings.TrimSpace(*price)
 			if monthlyPrice == "" {
-				return d.UsageError("--price is required")
+				return d.RequiredFlagError("--price", "--price is required")
 			}
 			if err := shared.ValidateFinitePriceFlag("--price", monthlyPrice); err != nil {
 				return d.UsageErr(err)
@@ -120,7 +120,7 @@ Examples:
 				return d.UsageErr(err)
 			}
 			if len(territoryIDs) == 0 {
-				return d.UsageError("--territories is required")
+				return d.RequiredFlagError("--territories", "--territories is required")
 			}
 			territoryIDs, excluded := filterMonthlyCommitmentTerritories(territoryIDs)
 			printMonthlyCommitmentTerritoryWarning(d, excluded)
@@ -259,14 +259,14 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" {
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
 				return d.UsageErr(err)
 			}
 			if len(territoryIDs) == 0 {
-				return d.UsageError("--territories is required")
+				return d.RequiredFlagError("--territories", "--territories is required")
 			}
 			territoryIDs, excluded := filterMonthlyCommitmentTerritories(territoryIDs)
 			printMonthlyCommitmentTerritoryWarning(d, excluded)
@@ -340,7 +340,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			id := strings.TrimSpace(*subscriptionID)
 			if id == "" {
-				return d.UsageError("--subscription-id is required")
+				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			}
 			var planTypeFilter asc.SubscriptionPlanType
 			planTypeProvided := shared.FlagProvided(fs, "plan-type")
@@ -438,7 +438,7 @@ func normalizeSubscriptionBillingMode(value string) (subscriptionBillingMode, er
 func normalizeMonthlyCommitmentTerritory(value string, flagName string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("%s is required", flagName)
+		return "", &shared.MissingFlagError{Flag: flagName}
 	}
 	territory, err := ascterritory.Normalize(trimmed)
 	if err != nil {

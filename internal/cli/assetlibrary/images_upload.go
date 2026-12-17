@@ -64,7 +64,7 @@ Examples:
 			}
 			filePath := strings.TrimSpace(*path)
 			if filePath == "" {
-				return d.UsageError("asset-library images upload: --file is required")
+				return d.RequiredFlagError("--file", "asset-library images upload: --file is required")
 			}
 			file, size, err := openLibraryImage(d, "asset-library images upload", "--file", filePath)
 			if err != nil {

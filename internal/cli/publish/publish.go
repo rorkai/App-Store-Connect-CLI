@@ -189,7 +189,7 @@ Examples:
 					return d.UsageError("--build-id cannot be combined with --workspace or --project")
 				}
 				if versionValue == "" {
-					return d.UsageError("--version is required")
+					return d.RequiredFlagError("--version", "--version is required")
 				}
 			case uploadMode:
 				if buildIDValue != "" {
@@ -765,7 +765,7 @@ Examples:
 					return d.UsageError("--pkg cannot be combined with --workspace or --project")
 				}
 				if versionValue == "" {
-					return d.UsageError("--version is required")
+					return d.RequiredFlagError("--version", "--version is required")
 				}
 			case ipaValue == "" && pkgValue == "":
 				fmt.Fprintf(d.IO.ErrOut, "Error: --ipa or --pkg is required\n\n")

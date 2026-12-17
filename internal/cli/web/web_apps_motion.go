@@ -132,7 +132,7 @@ Examples:
 				return err
 			}
 			if !highMotion.IsSet() {
-				return d.UsageError("--high-motion is required (supported values: true, false)")
+				return d.RequiredFlagError("--high-motion", "--high-motion is required (supported values: true, false)")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -199,7 +199,7 @@ func validateWebAppsMotionInput(d *shared.Deps, output shared.OutputFlags, versi
 	}
 	version := strings.TrimSpace(versionID)
 	if version == "" {
-		return "", d.UsageError("--version-id is required")
+		return "", d.RequiredFlagError("--version-id", "--version-id is required")
 	}
 	return version, nil
 }

@@ -83,12 +83,12 @@ Examples:
 			durationValue, err := normalizeSubscriptionGracePeriodDuration(*duration, false)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 			renewalTypeValue, err := normalizeSubscriptionGracePeriodRenewalType(*renewalType, false)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
-				return flag.ErrHelp
+				return shared.HelpErrorFor(err)
 			}
 			if !optIn.IsSet() && !sandboxOptIn.IsSet() && durationValue == "" && renewalTypeValue == "" {
 				return d.UpdateFlagRequired(fs, &optIn, &sandboxOptIn, duration, renewalType)

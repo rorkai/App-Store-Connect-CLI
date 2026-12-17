@@ -321,7 +321,7 @@ Examples:
 			}
 
 			if opts.AppID == "" {
-				return d.UsageError("--app is required (or set ASC_APP_ID)")
+				return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 			}
 
 			normalizedType, err := normalizeIAPType(*iapType)
@@ -331,10 +331,10 @@ Examples:
 			opts.Type = normalizedType
 
 			if opts.ReferenceName == "" {
-				return d.UsageError("--reference-name is required")
+				return d.RequiredFlagError("--reference-name", "--reference-name is required")
 			}
 			if opts.ProductID == "" {
-				return d.UsageError("--product-id is required")
+				return d.RequiredFlagError("--product-id", "--product-id is required")
 			}
 			if shared.FlagProvided(fs, "review-note") && opts.ReviewNote == "" {
 				return d.UsageError("--review-note cannot be empty")

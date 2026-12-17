@@ -6,10 +6,12 @@ missing now reports `"type": "required_input_missing"` instead of
 `Error: --FLAG is required`, alone or followed by a note in parentheses, with or
 without the command name in front, such as `asc web privacy plan` without
 `--file`, `asc subscriptions versions images update` without `--uploaded`,
-`Error: screenshots reorder: --set-id is required`, or a command that stops with
-`Error: --app is required (or set ASC_APP_ID)`. Errors that name more than one
-flag, or add a condition after `is required`, keep `usage_error`. The exit code
-stays `2`, and the text error message is unchanged.
+`Error: screenshots reorder: --set-id is required`, a command that
+stops with `Error: --app is required (or set ASC_APP_ID)`, or
+`asc subscriptions offers offer-codes create` without `--offer-eligibility`,
+which also prints the command's usage. Errors that name more than one flag, or
+add a condition after `is required`, keep `usage_error`. The exit code stays
+`2`, and the text error message is unchanged.
 
 ```text
 $ asc --error-format json web privacy plan --app APP_ID

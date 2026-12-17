@@ -1750,7 +1750,7 @@ func validateOutputFormatAllowed(flagName, format string, pretty bool, allowed .
 func normalizeDate(value, flagName string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("%s is required", flagName)
+		return "", &MissingFlagError{Flag: flagName}
 	}
 	parsed, err := time.Parse("2006-01-02", trimmed)
 	if err != nil {

@@ -251,7 +251,7 @@ func authSwitchCommand(d *shared.Deps) *ffcli.Command {
 		Exec: func(ctx context.Context, args []string) error {
 			cleanName := strings.TrimSpace(*name)
 			if cleanName == "" {
-				return d.UsageError("--name is required")
+				return d.RequiredFlagError("--name", "--name is required")
 			}
 			if err := storekitapi.SetDefaultCredentials(cleanName); err != nil {
 				return fmt.Errorf("storekit auth switch: %w", err)
