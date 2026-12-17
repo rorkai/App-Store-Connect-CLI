@@ -51,10 +51,13 @@ func WithRecoveryTemplate(err error, hint JSONHint, replacements ...string) erro
 
 // WithNotFoundRecovery classifies an App Store Connect 404 as a missing
 // resource selected by parameter and adds hint, which names the command that
-// lists valid IDs, to the text and JSON errors. Any other error is returned
-// unchanged.
+// lists valid IDs, to the text and JSON errors. Any other error, or a 404
+// already attributed to a parameter, is returned unchanged.
 func WithNotFoundRecovery(err error, parameter string, hint JSONHint) error {
 	if !asc.IsNotFound(err) {
+		return err
+	}
+	if diagnostic, ok := DiagnosticFromError(err); ok && diagnostic.Parameter != "" {
 		return err
 	}
 	return WithDiagnostic(WithRecoveryHints(err, string(hint), hint), DiagnosticResourceNotFound, parameter)

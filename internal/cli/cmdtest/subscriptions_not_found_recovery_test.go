@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestSubscriptionAndIAPReadNotFoundNamesSelectorAndNextCommand(t *testing.T) {
@@ -106,6 +107,50 @@ func TestSubscriptionAndIAPReadNotFoundNamesSelectorAndNextCommand(t *testing.T)
 			}
 			if envelope.Error.Type != "resource_not_found" || !strings.Contains(envelope.Error.Hint, test.wantHint) {
 				t.Fatalf("error = %+v, want resource_not_found with hint containing %q", envelope.Error, test.wantHint)
+			}
+		})
+	}
+}
+
+func TestSubscriptionAndIAPViewKeepAppNotFoundDiagnostic(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		args   []string
+		idHint string
+	}{
+		{name: "subscription", args: []string{"subscriptions", "view", "--app", "Missing App", "--id", "com.example.monthly"}, idHint: "asc subscriptions list"},
+		{name: "in-app purchase", args: []string{"iap", "view", "--app", "Missing App", "--id", "com.example.pro"}, idHint: "asc iap list"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Method != http.MethodGet || req.URL.Path != "/v1/apps" {
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+				}
+				return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+			}))
+
+			stdout, stderr, code := runWithDeps(t, client, append([]string{"--error-format", "json"}, test.args...)...)
+			if code != cmd.ExitNotFound || stdout != "" {
+				t.Fatalf("exit = %d, stdout = %q, stderr = %q", code, stdout, stderr)
+			}
+			var envelope struct {
+				Error struct {
+					Type string `json:"type"`
+					Hint string `json:"hint"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+				t.Fatalf("decode stderr %q: %v", stderr, err)
+			}
+			if envelope.Error.Type != "resource_not_found" || strings.Contains(envelope.Error.Hint, test.idHint) {
+				t.Fatalf("error = %+v, want resource_not_found without the --id hint", envelope.Error)
+			}
+
+			_, _, err := runRootWithDeps(t, client, test.args...)
+			if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticResourceNotFound || diagnostic.Parameter != "--app" {
+				t.Fatalf("diagnostic = %+v (ok=%v), want resource_not_found on --app", diagnostic, ok)
 			}
 		})
 	}
