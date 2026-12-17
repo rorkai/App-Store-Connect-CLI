@@ -2127,11 +2127,20 @@ func (c *Client) doRequestBaseWithHTTPClient(client *http.Client, ctx context.Co
 		}
 	}
 
-	// Reads are retried on transient statuses; writes are sent once.
-	return asc.RetryIdempotent(ctx, method, func() ([]byte, error) {
+	// Reads are retried on transient statuses; writes are sent once, and so
+	// are reads whose caller runs its own retry loop.
+	retryMethod := method
+	if ctx.Value(callerRetriesKey{}) != nil {
+		retryMethod = ""
+	}
+	return asc.RetryIdempotent(ctx, retryMethod, func() ([]byte, error) {
 		return c.sendRequest(client, ctx, method, fullURL, path, jsonBody, headers)
 	})
 }
+
+// callerRetriesKey marks a request context whose caller retries on its own,
+// so the request is sent once instead of stacking two retry loops.
+type callerRetriesKey struct{}
 
 func (c *Client) sendRequest(client *http.Client, ctx context.Context, method, fullURL, path string, jsonBody []byte, headers http.Header) ([]byte, error) {
 	if err := c.waitForRateLimit(ctx); err != nil {

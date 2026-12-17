@@ -1432,11 +1432,16 @@ func TestClientDoRequestRetriesTransientStatusOnlyForReads(t *testing.T) {
 	tests := []struct {
 		name         string
 		method       string
+		call         func(*Client) error
 		wantAttempts int32
 		wantErr      bool
 	}{
 		{name: "read succeeds after 503", method: http.MethodGet, wantAttempts: 2},
 		{name: "write is sent once on 503", method: http.MethodPost, wantAttempts: 1, wantErr: true},
+		{name: "P8 download is sent once on 503 for its caller's retry loop", method: http.MethodGet, wantAttempts: 1, wantErr: true, call: func(c *Client) error {
+			_, err := c.DownloadAPIKey(context.Background(), "ABC123XYZ")
+			return err
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1462,7 +1467,14 @@ func TestClientDoRequestRetriesTransientStatusOnlyForReads(t *testing.T) {
 				baseURL: "https://appstoreconnect.example.test",
 			}
 
-			_, err := client.doRequest(context.Background(), tt.method, "/apps", nil)
+			call := tt.call
+			if call == nil {
+				call = func(c *Client) error {
+					_, err := c.doRequest(context.Background(), tt.method, "/apps", nil)
+					return err
+				}
+			}
+			err := call(client)
 			if tt.wantErr {
 				var apiErr *APIError
 				if !errors.As(err, &apiErr) || apiErr.Status != http.StatusServiceUnavailable {
