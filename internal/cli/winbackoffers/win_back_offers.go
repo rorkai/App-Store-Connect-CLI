@@ -2,8 +2,7 @@ package winbackoffers
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"strconv"
@@ -1076,19 +1075,14 @@ func winBackOfferPriceIncludeList() []string {
 }
 
 // territoryFromPricePointID extracts the territory code embedded in a
-// subscriptionPricePoint ID. Price point IDs are unpadded base64 of
-// {"s":"<subscriptionID>","t":"<territory>","p":"<pricePoint>"}.
+// subscriptionPricePoint ID.
 func territoryFromPricePointID(id string) (string, error) {
-	trimmed := strings.TrimRight(strings.TrimSpace(id), "=")
-	decoded, err := base64.RawStdEncoding.DecodeString(trimmed)
+	decoded, err := shared.ParsePriceID(id)
+	if errors.Is(err, shared.ErrPriceIDPayload) || (err == nil && decoded.TerritoryID == "") {
+		return "", fmt.Errorf("--price %q does not decode to a subscription price point ID", id)
+	}
 	if err != nil {
 		return "", fmt.Errorf("--price %q is not a subscription price point ID: %w", id, err)
 	}
-	var payload struct {
-		Territory string `json:"t"`
-	}
-	if err := json.Unmarshal(decoded, &payload); err != nil || payload.Territory == "" {
-		return "", fmt.Errorf("--price %q does not decode to a subscription price point ID", id)
-	}
-	return payload.Territory, nil
+	return decoded.TerritoryID, nil
 }

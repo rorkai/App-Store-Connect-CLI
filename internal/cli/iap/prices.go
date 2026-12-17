@@ -2,7 +2,6 @@ package iap
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -882,46 +881,17 @@ type iapPriceResourceMetadata struct {
 	EndDate      string
 }
 
-// iapPricePointKey returns the tier code inside an Apple-encoded price or price
-// point ID, so the two compare equal; other IDs compare as given.
-func iapPricePointKey(id string) string {
-	if meta, ok := decodeIAPPriceResourceMetadata(id); ok && meta.PricePointID != "" {
-		return meta.PricePointID
-	}
-	return strings.TrimSpace(id)
-}
-
 func decodeIAPPriceResourceMetadata(resourceID string) (iapPriceResourceMetadata, bool) {
-	resourceID = strings.TrimSpace(resourceID)
-	if resourceID == "" {
+	decoded, ok := shared.DecodePriceID(resourceID)
+	if !ok {
 		return iapPriceResourceMetadata{}, false
 	}
-
-	decoded, err := base64.RawURLEncoding.DecodeString(resourceID)
-	if err != nil {
-		decoded, err = base64.URLEncoding.DecodeString(resourceID)
-		if err != nil {
-			return iapPriceResourceMetadata{}, false
-		}
-	}
-
-	var payload struct {
-		IAPID            string  `json:"s"`
-		TerritoryID      string  `json:"t"`
-		PricePointID     string  `json:"p"`
-		StartDateSeconds float64 `json:"sd"`
-		EndDateSeconds   float64 `json:"ed"`
-	}
-	if err := json.Unmarshal(decoded, &payload); err != nil {
-		return iapPriceResourceMetadata{}, false
-	}
-
 	return iapPriceResourceMetadata{
-		IAPID:        strings.TrimSpace(payload.IAPID),
-		TerritoryID:  strings.ToUpper(strings.TrimSpace(payload.TerritoryID)),
-		PricePointID: strings.TrimSpace(payload.PricePointID),
-		StartDate:    scheduleDateFromUnixSeconds(payload.StartDateSeconds),
-		EndDate:      scheduleDateFromUnixSeconds(payload.EndDateSeconds),
+		IAPID:        decoded.ProductID,
+		TerritoryID:  decoded.TerritoryID,
+		PricePointID: decoded.PricePointID,
+		StartDate:    scheduleDateFromUnixSeconds(decoded.StartDateSeconds),
+		EndDate:      scheduleDateFromUnixSeconds(decoded.EndDateSeconds),
 	}, true
 }
 
