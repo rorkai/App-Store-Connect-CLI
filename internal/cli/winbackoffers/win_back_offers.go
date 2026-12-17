@@ -172,7 +172,7 @@ Examples:
 				if err := d.RequireAppForStableSelector(appSelector.Value, id, "--subscription-id"); err != nil {
 					return err
 				}
-				resolveCtx, resolveCancel := d.Timeout(ctx)
+				resolveCtx, resolveCancel := d.ReadSequenceTimeout(ctx)
 				id, err = shared.ResolveSubscriptionIDWithAppSelector(resolveCtx, client, appSelector, id)
 				resolveCancel()
 				if err != nil {
@@ -522,7 +522,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("win-back-offers create: %w", err)
 			}
-			resolveCtx, resolveCancel := d.Timeout(ctx)
+			resolveCtx, resolveCancel := d.ReadSequenceTimeout(ctx)
 			subscription, err = shared.ResolveSubscriptionIDWithAppSelector(resolveCtx, client, appSelector, subscription)
 			resolveCancel()
 			if err != nil {
@@ -902,7 +902,7 @@ Examples:
 				if err := d.RequireAppForStableSelector(appSelector.Value, id, "--subscription-id"); err != nil {
 					return err
 				}
-				resolveCtx, resolveCancel := d.Timeout(ctx)
+				resolveCtx, resolveCancel := d.ReadSequenceTimeout(ctx)
 				id, err = shared.ResolveSubscriptionIDWithAppSelector(resolveCtx, client, appSelector, id)
 				resolveCancel()
 				if err != nil {

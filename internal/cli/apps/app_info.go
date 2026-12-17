@@ -468,7 +468,7 @@ Examples:
 				return fmt.Errorf("apps info edit: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 			readCtx := requestCtx
 			if resolvedAppID != "" {

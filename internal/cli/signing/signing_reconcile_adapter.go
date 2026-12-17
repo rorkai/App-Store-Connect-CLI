@@ -315,7 +315,7 @@ func verifyReconcileCompletion(ctx context.Context, d *shared.Deps, options Reco
 	if err != nil {
 		return ReconcileReceiptView{}, ReconcileExecutionErrorRetryable, err
 	}
-	requestCtx, cancel := d.Timeout(ctx)
+	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 	if err := verifyCurrentReconcileCertificate(requestCtx, d.Now, client, plan); err != nil {
 		kind := ReconcileExecutionErrorPlanDrift

@@ -281,7 +281,7 @@ func doctorMigrationSuggestionResolver(ctx context.Context, d *shared.Deps) auth
 			return result
 		}
 
-		requestCtx, cancel := d.Timeout(ctx)
+		requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 		defer cancel()
 
 		if needsAppLookup {
