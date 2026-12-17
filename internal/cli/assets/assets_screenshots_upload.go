@@ -897,12 +897,12 @@ func uploadScreenshotAssetFromFile(ctx context.Context, stderr io.Writer, client
 func discardScreenshotReservation(ctx context.Context, stderr io.Writer, client *asc.Client, pending screenshotPendingAsset, cause error) (asc.AssetUploadResultItem, screenshotPendingAsset, error) {
 	deleteCtx, cancel := shared.ContextWithTimeout(context.WithoutCancel(shared.ContextWithoutTimeout(ctx)))
 	defer cancel()
-	if err := client.DeleteAppScreenshot(deleteCtx, pending.AssetID); err != nil && !asc.IsNotFound(err) {
+	if err := deleteScopedAppScreenshotReservation(deleteCtx, client, pending.AssetID); err != nil && !asc.IsNotFound(err) {
 		deleteCommand := "asc screenshots delete --id SCREENSHOT_ID --confirm"
 		if quoted, ok := shared.ShellQuote(pending.AssetID); ok {
 			deleteCommand = "asc screenshots delete --id " + quoted + " --confirm"
 		}
-		return asc.AssetUploadResultItem{}, pending, fmt.Errorf("%w; deleting the reserved screenshot also failed, delete it with `%s`: %w", cause, deleteCommand, err)
+		return asc.AssetUploadResultItem{}, pending, fmt.Errorf("%w; deleting the reserved screenshot also failed, delete it with `%s`: %s", cause, deleteCommand, err.Error())
 	}
 	if stderr != nil {
 		fmt.Fprintf(stderr, "Deleted reserved screenshot %s\n", asc.SanitizeTerminalText(pending.AssetID))
