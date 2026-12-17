@@ -656,7 +656,8 @@ func kebabToken(token string) string {
 
 // synonymKeys spells a guess the ways the synonym tables key it: kebab, then as
 // a plural (`tester`, `territory`), since the table keys carry one spelling of
-// each resource. A verb is never pluralized: `set` is not `sets`.
+// each resource, then plain lowercase for keys that are one word in camelCase
+// (`TestFlight`, `whoAmI`). A verb is never pluralized: `set` is not `sets`.
 func synonymKeys(token string) []string {
 	kebab := kebabToken(token)
 	keys := []string{kebab}
@@ -665,6 +666,9 @@ func synonymKeys(token string) []string {
 		if stem, ok := strings.CutSuffix(kebab, "y"); ok {
 			keys = append(keys, stem+"ies")
 		}
+	}
+	if lower := strings.ToLower(strings.TrimSpace(token)); lower != kebab {
+		keys = append(keys, lower)
 	}
 	return keys
 }

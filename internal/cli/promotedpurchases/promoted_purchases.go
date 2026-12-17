@@ -193,7 +193,7 @@ Examples:
 
 			// App Store Connect answers 500 when the product relationship names
 			// no product of this type in the app, so resolve and verify it first.
-			lookupCtx, lookupCancel := d.Timeout(ctx)
+			lookupCtx, lookupCancel := d.ReadSequenceTimeout(ctx)
 			if productTypeValue == promotedPurchaseProductTypeSubscription {
 				productIDValue, err = shared.ResolveSubscriptionID(lookupCtx, client, resolvedAppID, productIDValue)
 			} else {

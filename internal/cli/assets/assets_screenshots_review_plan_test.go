@@ -361,6 +361,7 @@ func TestResolveScreenshotPlanVersionRejectsPlatformMismatchForVersionID(t *test
 		"",
 		"version-123",
 		"MAC_OS",
+		nil,
 	)
 	if err == nil {
 		t.Fatal("expected platform mismatch error, got nil")

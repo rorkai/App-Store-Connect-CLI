@@ -282,7 +282,9 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 		warnScreenshotFileNamesAlreadyInSet(cfg.Deps, cfg.Files, existingScreenshots)
 	}
 	if cfg.SkipExisting && len(existingScreenshots) > 0 {
-		settleCtx, settleCancel := cfg.RequestContext(ctx)
+		// Settling polls until Apple finishes processing, so it waits on the
+		// media budget rather than one request's.
+		settleCtx, settleCancel := cfg.UploadContext(ctx)
 		existingScreenshots, err = settleExistingScreenshotChecksums(settleCtx, cfg.Deps.IO.ErrOut, cfg.Client, existingScreenshots)
 		settleCancel()
 		if err != nil {

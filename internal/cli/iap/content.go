@@ -59,7 +59,7 @@ Examples:
 			}
 			fieldValues, err := shared.NormalizeSelection(*iapFields, iapVersionIAPFields, "--iap-fields")
 			if err != nil {
-				return d.UsageError("iap content view: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap content view: %w", err))
 			}
 
 			client, err := d.Client()
@@ -73,7 +73,7 @@ Examples:
 
 				resp, err := client.GetInAppPurchaseContentByID(requestCtx, contentValue, asc.WithIAPContentIAPFields(fieldValues))
 				if err != nil {
-					return fmt.Errorf("iap content view: failed to fetch: %w", err)
+					return shared.WithNotFoundRecovery(fmt.Errorf("iap content view: failed to fetch: %w", err), "--content-id", "Find the content ID with asc iap content view --iap-id IAP_ID --output json and use its data.id.")
 				}
 
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -89,7 +89,7 @@ Examples:
 
 			resp, err := client.GetInAppPurchaseContent(requestCtx, iapValue, asc.WithIAPContentIAPFields(fieldValues))
 			if err != nil {
-				return fmt.Errorf("iap content view: failed to fetch: %w", err)
+				return shared.WithNotFoundRecovery(fmt.Errorf("iap content view: failed to fetch: %w", err), "--iap-id", iapIDNotFoundHint)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)

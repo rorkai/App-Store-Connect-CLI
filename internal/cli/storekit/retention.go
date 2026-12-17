@@ -101,7 +101,7 @@ func imagesUploadCommand(d *shared.Deps) *ffcli.Command {
 		}
 		data, err := readPNG(*file, imageSize)
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		client, environment, err := resolveClient(ctx, d, common)
 		if err != nil {
@@ -198,7 +198,7 @@ func messagesUploadCommand(d *shared.Deps) *ffcli.Command {
 		}
 		message, err := readMessage(*file)
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		client, environment, err := resolveClient(ctx, d, common)
 		if err != nil {

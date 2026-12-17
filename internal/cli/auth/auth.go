@@ -188,7 +188,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			normalizedOutput, err := shared.ValidateOutputFormatAllowed(*output.Output, *output.Pretty, "text", "json")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if *fix && !*confirm {
 				return d.UsageError("--fix requires --confirm")
@@ -281,7 +281,7 @@ func doctorMigrationSuggestionResolver(ctx context.Context, d *shared.Deps) auth
 			return result
 		}
 
-		requestCtx, cancel := d.Timeout(ctx)
+		requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 		defer cancel()
 
 		if needsAppLookup {
@@ -381,7 +381,7 @@ func validateStoredCredential(ctx context.Context, cred authsvc.Credential) erro
 		if isPermissionOnlyFailure(err) {
 			return &permissionWarning{err: err}
 		}
-		return withNetworkDiagnostic(err, err)
+		return withValidationDiagnostic(err, err)
 	}
 	return nil
 }
@@ -427,13 +427,35 @@ func validateLoginCredentials(ctx context.Context, keyID, issuerID, keyPath, pri
 	}
 	if network {
 		if err := loginNetworkValidate(ctx, keyID, issuerID, keyPath, privateKeyPEM, keyType); err != nil {
-			return withNetworkDiagnostic(fmt.Errorf("network validation failed: %w", err), err)
+			return withLoginNetworkDiagnostic(fmt.Errorf("network validation failed: %w", err), err)
 		}
 	}
 	return nil
 }
 
-func withNetworkDiagnostic(rendered, cause error) error {
+// withLoginNetworkDiagnostic types a failed login network check. A failure
+// that carries an App Store Connect HTTP status is left to the central error
+// classifier, so it is reported like the same response on any other command;
+// only a failure without a response, such as a transport error, is typed
+// request_failed here.
+func withLoginNetworkDiagnostic(rendered, cause error) error {
+	if status, ok := errors.AsType[interface {
+		error
+		HTTPStatusCode() int
+	}](cause); ok && status.HTTPStatusCode() > 0 {
+		return rendered
+	}
+	return shared.WithDiagnostic(rendered, shared.DiagnosticRequestFailed, "")
+}
+
+// withValidationDiagnostic types one failed auth status --validate probe. The
+// command reports every probe in its output and exits 1, so the probe's own
+// error never reaches the central classifier; this diagnostic is the only
+// type the summary error can carry.
+func withValidationDiagnostic(rendered, cause error) error {
+	if asc.IsRequiredAgreementError(cause) {
+		return rendered
+	}
 	code := shared.DiagnosticRequestFailed
 	if errors.Is(cause, asc.ErrUnauthorized) {
 		code = shared.DiagnosticAuthenticationRejected
@@ -965,7 +987,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			normalizedOutput, err := shared.ValidateOutputFormatAllowed(*output.Output, *output.Pretty, "table", "json")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -1221,7 +1243,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			normalizedOutput, err := shared.ValidateOutputFormatAllowed(*output.Output, *output.Pretty, "table", "json")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			credentialLister := listCredentialSummaries
@@ -1561,7 +1583,7 @@ func authStatusBearerToken(ctx context.Context, validate bool) *authStatusBearer
 	client, _, err := shared.BearerTokenClient(0)
 	if err == nil {
 		if err = probeCredential(ctx, client, ""); err != nil && !isPermissionOnlyFailure(err) {
-			err = withNetworkDiagnostic(err, err)
+			err = withValidationDiagnostic(err, err)
 		}
 		// The command may have replaced ASC_BEARER_TOKEN; report the token
 		// the probe actually sent.
@@ -1713,7 +1735,7 @@ Examples:
 			}
 			normalizedOutput, err := shared.ValidateOutputFormatAllowed(*output.Output, *output.Pretty, "text", "json")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			cred, err := shared.ResolveAuthCredentials(trimmedName)
@@ -1819,7 +1841,7 @@ Examples:
 			}
 			normalizedOutput, err := shared.ValidateOutputFormatAllowed(*output.Output, *output.Pretty, "text", "json")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if !*confirm {
 				// UsageError writes the "Error:" line first, so the exact

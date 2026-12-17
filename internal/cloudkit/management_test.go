@@ -24,10 +24,11 @@ type stubResponse struct {
 func TestManagementClientRetriesThrottledRequests(t *testing.T) {
 	const teams = `{"teams":[{"teamId":"TEAM123","teamName":"Example Team"}]}`
 	for _, tc := range []struct {
-		name       string
-		responses  []stubResponse
-		wantWaits  []time.Duration
-		wantStatus int
+		name           string
+		responses      []stubResponse
+		wantWaits      []time.Duration
+		wantStatus     int
+		wantRetryAfter time.Duration
 	}{
 		{
 			name: "body delay then header delay then success",
@@ -50,9 +51,16 @@ func TestManagementClientRetriesThrottledRequests(t *testing.T) {
 			wantStatus: http.StatusServiceUnavailable,
 		},
 		{
-			name:       "does not wait longer than a minute",
-			responses:  []stubResponse{{status: http.StatusTooManyRequests, body: `{"code":429,"message":"throttled","reason":"slow down","retryAfterSeconds":3600}`}},
-			wantStatus: http.StatusTooManyRequests,
+			name:           "does not wait longer than a minute",
+			responses:      []stubResponse{{status: http.StatusTooManyRequests, body: `{"code":429,"message":"throttled","reason":"slow down","retryAfterSeconds":3600}`}},
+			wantStatus:     http.StatusTooManyRequests,
+			wantRetryAfter: time.Hour,
+		},
+		{
+			name:           "reports a header-only wait it does not take",
+			responses:      []stubResponse{{status: http.StatusTooManyRequests, retryAfter: "120"}},
+			wantStatus:     http.StatusTooManyRequests,
+			wantRetryAfter: 2 * time.Minute,
 		},
 		{
 			name:       "does not retry other errors",
@@ -97,6 +105,9 @@ func TestManagementClientRetriesThrottledRequests(t *testing.T) {
 			apiErr, ok := errors.AsType[*APIError](err)
 			if !ok || apiErr.StatusCode != tc.wantStatus {
 				t.Fatalf("err = %v, want HTTP %d", err, tc.wantStatus)
+			}
+			if got := apiErr.RetryAfterDelay(); got != tc.wantRetryAfter {
+				t.Fatalf("RetryAfterDelay() = %v, want %v", got, tc.wantRetryAfter)
 			}
 		})
 	}

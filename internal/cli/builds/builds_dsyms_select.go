@@ -122,7 +122,7 @@ func parseDSYMSelection(d *shared.Deps, input dsymFlagInput) (dsymSelection, err
 	if selection.Resolve.Platform != "" {
 		normalized, err := shared.NormalizeAppStoreVersionPlatform(selection.Resolve.Platform)
 		if err != nil {
-			return dsymSelection{}, d.UsageErrorf("builds dsyms: %s", err.Error())
+			return dsymSelection{}, d.UsageErr(fmt.Errorf("builds dsyms: %w", err))
 		}
 		selection.Resolve.Platform = normalized
 	}
@@ -205,7 +205,7 @@ func resolveDSYMTargets(ctx context.Context, d *shared.Deps, client *asc.Client,
 	if selection.selectsByMarketingVersion() {
 		return resolveSelectedDSYMTargets(ctx, d, client, selection)
 	}
-	requestCtx, cancel := d.Timeout(ctx)
+	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 	buildResp, err := ResolveBuild(requestCtx, d, client, selection.Resolve)
 	if err != nil {

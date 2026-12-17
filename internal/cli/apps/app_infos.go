@@ -49,15 +49,15 @@ Examples:
 			}
 			fieldValues, err := normalizeSparseField(fs, *fields, shared.AppInfoSparseFields, "--fields")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			ageRatingFieldValues, err := normalizeSparseField(fs, *ageRatingFields, shared.AgeRatingDeclarationSparseFields, "--age-rating-fields")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			includeValues, err := normalizeAppInfoInclude(*include)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			d.WarnDeprecatedAppInfoFields(fieldValues, "")
@@ -67,7 +67,7 @@ Examples:
 				return fmt.Errorf("apps info list: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)

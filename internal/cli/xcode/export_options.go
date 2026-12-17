@@ -88,17 +88,17 @@ Examples:
 			}
 			trimmedSigningStyle, err := localxcode.NormalizeExportOptionsSigningStyle(*signingStyle)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			trimmedMethod, err := localxcode.NormalizeExportOptionsMethod(*method)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if trimmedMethod != "app-store-connect" && trimmedDestination != "export" {
 				return d.UsageErrorf("%s requires destination=export", trimmedMethod)
 			}
 			if err := localxcode.ValidateExportOptionsMethodSigningStyle(trimmedMethod, trimmedSigningStyle); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			trimmedArchivePath := osPath(d, strings.TrimSpace(*archivePath))

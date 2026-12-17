@@ -1,9 +1,7 @@
 package shared
 
 import (
-	"fmt"
 	"slices"
-	"strings"
 )
 
 // HasInclude returns true when include is present in values.
@@ -24,7 +22,7 @@ func NormalizeSelection(value string, allowed []string, flagName string) ([]stri
 	}
 	for _, item := range values {
 		if _, ok := allowedSet[item]; !ok {
-			return nil, fmt.Errorf("%s must be one of: %s", flagName, strings.Join(allowed, ", "))
+			return nil, &InvalidFlagValueError{Flag: flagName, Allowed: allowed, List: true}
 		}
 	}
 

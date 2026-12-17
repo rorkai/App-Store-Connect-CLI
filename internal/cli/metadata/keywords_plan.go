@@ -168,7 +168,7 @@ func validateMetadataKeywordsRemoteInputs(d *shared.Deps, appID string, version 
 	if platformValue != "" {
 		normalizedPlatform, platformErr := shared.NormalizeAppStoreVersionPlatform(platformValue)
 		if platformErr != nil {
-			return "", "", "", d.UsageError(platformErr.Error())
+			return "", "", "", d.UsageErr(platformErr)
 		}
 		platformValue = normalizedPlatform
 	}
@@ -201,7 +201,7 @@ func executeMetadataKeywordsPlan(ctx context.Context, d *shared.Deps, opts metad
 		return MetadataKeywordsPlanResult{}, fmt.Errorf("auth: %w", err)
 	}
 
-	requestCtx, cancel := d.Timeout(ctx)
+	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 
 	resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, d.ResolveAppSelector(opts.AppID))
@@ -236,7 +236,7 @@ func executeMetadataKeywordsPlan(ctx context.Context, d *shared.Deps, opts metad
 	sortPlanItems(updates)
 	submitOpts := shared.SubmitReadinessOptions{}
 	if versionCreateWarningsNeedUpdateContext(localPatches, remoteVersion) {
-		readinessCtx, readinessCancel := d.Timeout(ctx)
+		readinessCtx, readinessCancel := d.ReadSequenceTimeout(ctx)
 		submitOpts = shared.ResolveSubmitReadinessOptionsForVersionBestEffort(readinessCtx, client, versionIDValue, resolvedAppID, platformValue)
 		readinessCancel()
 	}
@@ -285,7 +285,7 @@ func executeMetadataKeywordsPlan(ctx context.Context, d *shared.Deps, opts metad
 func loadMetadataKeywordLocalState(d *shared.Deps, dir, version string) (map[string]keywordLocalState, error) {
 	resolvedVersion, err := validatePathSegment("version", version)
 	if err != nil {
-		return nil, d.UsageError(err.Error())
+		return nil, d.UsageErr(err)
 	}
 	versionPath := filepath.Join(strings.TrimSpace(dir), versionDirName, resolvedVersion)
 	entries, err := os.ReadDir(versionPath)
@@ -311,7 +311,7 @@ func loadMetadataKeywordLocalState(d *shared.Deps, dir, version string) (map[str
 			return nil, d.UsageErrorf("invalid metadata keywords file %q: %v", entry.Name(), localeErr)
 		}
 		if err := recordCanonicalLocaleFile(seenLocales, locale, entry.Name()); err != nil {
-			return nil, d.UsageError(err.Error())
+			return nil, d.UsageErr(err)
 		}
 
 		path := filepath.Join(versionPath, entry.Name())

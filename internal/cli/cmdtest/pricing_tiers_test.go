@@ -18,6 +18,11 @@ func TestPricingUsageErrors(t *testing.T) {
 			wantErr: "--app is required (or set ASC_APP_ID)\nHint: Find the app's ID with `asc apps list` and pass it with --app.\n",
 		},
 		{
+			name:    "PricingTerritoryAvailabilities_MissingAppAndAvailability",
+			args:    []string{"pricing", "availability", "territory-availabilities"},
+			wantErr: "--app or --availability is required (or set ASC_APP_ID)\nHint: Find the app's ID with `asc apps list` and pass it with --app.\n",
+		},
+		{
 			name:    "PricingScheduleCreate_TierAndPricePointMutualExclusion",
 			args:    []string{"pricing", "schedule", "create", "--app", "APP", "--price-point", "PP", "--tier", "5", "--base-territory", "USA", "--start-date", "2026-03-01"},
 			wantErr: "mutually exclusive",

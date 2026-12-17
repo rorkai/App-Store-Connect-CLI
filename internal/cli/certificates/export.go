@@ -113,11 +113,11 @@ func newCertificatesExportCommand(d *shared.Deps) *ffcli.Command {
 				return d.UsageError("--csr must not be empty")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			encoding, err := shared.ParsePKCS12Encoding(*p12Encoding)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if *confirm && !*force {
 				return d.UsageError("--confirm requires --force")

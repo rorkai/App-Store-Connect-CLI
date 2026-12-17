@@ -40,6 +40,7 @@ func newMerchantIDsCertificatesListCommand(d *shared.Deps) *ffcli.Command {
 		serialNumber        *string
 		certificateID       *string
 		sort                *string
+		certificateTypes    []string
 		fieldsValue         []string
 		passTypeFieldsValue []string
 		includeValue        []string
@@ -74,21 +75,25 @@ Examples:
 			include := fs.String("include", "", "Include related resources: "+strings.Join(certificateIncludeList(), ", "))
 			return func() error {
 				if err := shared.ValidateSort(*sort, certificateSortValues...); err != nil {
-					return d.UsageErrorf("merchant-ids certificates list: %v", err)
+					return d.UsageErr(fmt.Errorf("merchant-ids certificates list: %w", err))
 				}
 
 				var err error
+				certificateTypes, err = shared.CanonicalCertificateTypes("--certificate-type", *certificateType)
+				if err != nil {
+					return d.UsageErr(fmt.Errorf("merchant-ids certificates list: %w", err))
+				}
 				fieldsValue, err = normalizeCertificateFields(*fields, "--fields")
 				if err != nil {
-					return d.UsageErrorf("merchant-ids certificates list: %v", err)
+					return d.UsageErr(fmt.Errorf("merchant-ids certificates list: %w", err))
 				}
 				passTypeFieldsValue, err = normalizePassTypeIDFields(*passTypeFields, "--pass-type-fields")
 				if err != nil {
-					return d.UsageErrorf("merchant-ids certificates list: %v", err)
+					return d.UsageErr(fmt.Errorf("merchant-ids certificates list: %w", err))
 				}
 				includeValue, err = normalizeCertificateInclude(*include, "--include")
 				if err != nil {
-					return d.UsageErrorf("merchant-ids certificates list: %v", err)
+					return d.UsageErr(fmt.Errorf("merchant-ids certificates list: %w", err))
 				}
 				if len(passTypeFieldsValue) > 0 && !shared.HasInclude(includeValue, "passTypeId") {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --pass-type-fields requires --include passTypeId")
@@ -102,7 +107,7 @@ Examples:
 				asc.Limit[asc.MerchantIDCertificatesOption](limit),
 				asc.NextURL[asc.MerchantIDCertificatesOption](next),
 				asc.WithMerchantIDCertificatesFilterDisplayName(*displayName),
-				asc.WithMerchantIDCertificatesFilterCertificateTypes(*certificateType),
+				asc.WithMerchantIDCertificatesFilterCertificateTypes(strings.Join(certificateTypes, ",")),
 				asc.WithMerchantIDCertificatesFilterSerialNumbers(*serialNumber),
 				asc.WithMerchantIDCertificatesFilterIDs(*certificateID),
 				asc.WithMerchantIDCertificatesSort(*sort),

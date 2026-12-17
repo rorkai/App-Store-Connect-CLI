@@ -422,7 +422,7 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 				return localMetadataBundle{}, metadataLocaleFileError(d, "app-info", entry.Name(), localeErr)
 			}
 			if err := recordCanonicalLocaleFile(seenAppInfoLocales, resolvedLocale, entry.Name()); err != nil {
-				return localMetadataBundle{}, d.UsageError(err.Error())
+				return localMetadataBundle{}, d.UsageErr(err)
 			}
 			filePath := filepath.Join(appInfoDir, entry.Name())
 			patch, readErr := readAppInfoLocalizationPatchFromFile(filePath)
@@ -442,7 +442,7 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 
 	resolvedVersion, err := validatePathSegment("version", version)
 	if err != nil {
-		return localMetadataBundle{}, d.UsageError(err.Error())
+		return localMetadataBundle{}, d.UsageErr(err)
 	}
 	versionDir := filepath.Join(dir, versionDirName, resolvedVersion)
 	versionEntries, err := os.ReadDir(versionDir)
@@ -462,7 +462,7 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 				return localMetadataBundle{}, metadataLocaleFileError(d, "version", entry.Name(), localeErr)
 			}
 			if err := recordCanonicalLocaleFile(seenVersionLocales, resolvedLocale, entry.Name()); err != nil {
-				return localMetadataBundle{}, d.UsageError(err.Error())
+				return localMetadataBundle{}, d.UsageErr(err)
 			}
 			filePath := filepath.Join(versionDir, entry.Name())
 			patch, readErr := readVersionLocalizationPatchFromFile(filePath)
@@ -1524,16 +1524,9 @@ type metadataLocaleResult struct {
 // once as the serial loop did.
 func runMetadataLocaleWrites(locales []string, apply func(string) metadataLocaleResult) ([]ApplyAction, error) {
 	results := make([]metadataLocaleResult, len(locales))
-	limiter := make(chan struct{}, metadataWriteConcurrency)
-	var workers sync.WaitGroup
-	for index, locale := range locales {
-		limiter <- struct{}{}
-		workers.Go(func() {
-			defer func() { <-limiter }()
-			results[index] = apply(locale)
-		})
-	}
-	workers.Wait()
+	shared.RunBounded(len(locales), metadataWriteConcurrency, func(index int) {
+		results[index] = apply(locales[index])
+	})
 
 	actions := make([]ApplyAction, 0)
 	applyErrors := make([]error, 0)

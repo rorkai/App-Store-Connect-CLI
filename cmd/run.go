@@ -383,6 +383,9 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			case flagName == "id" && (commandName == "asc subscriptions pricing availability view" || commandName == "asc subscriptions pricing availability available-territories"):
 				diagnosticHint = "Pass --availability-id AVAILABILITY_ID or --subscription-id SUB_ID (find subscriptions with asc subscriptions list --app APP_ID)."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc" && (flagName == "app" || flagName == "app-id"):
+				diagnosticHint = targetedUnknownFlagHint(commandName, flagName)
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), rootAppFlagHint(func(args []string) *ffcli.Command { return rootCommandForArgs(versionInfo, d, args) }, parseArgs, diagnosticHint), commandName)
 			case targetedUnknownFlagHint(commandName, flagName) != "":
 				diagnosticHint = targetedUnknownFlagHint(commandName, flagName)
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
@@ -554,6 +557,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 
 	if runErr != nil {
 		runErr = explainAppScopeMismatch(runErr, analysis.command, d)
+		runErr = shared.ExplainWebBrokerRefusal(runErr)
 		runErr = tagMissingApp(runErr, analysis.command)
 		diagnosticErr = runErr
 		if commandName == "asc screenshots list" && diagnosticCodeFromError(runErr) == string(shared.DiagnosticConflictingInput) {
@@ -695,29 +699,49 @@ func tagMissingApp(err error, command *ffcli.Command) error {
 // selected app, types it, and names the fix: the text hint names the apps,
 // the JSON hint only placeholders.
 func explainAppScopeMismatch(err error, command *ffcli.Command, d *shared.Deps) error {
+	if command == nil || command.FlagSet == nil {
+		return err
+	}
+	appFlag := command.FlagSet.Lookup("app") != nil
+	explicit := false
+	command.FlagSet.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "app" })
+	if appID, ok := shared.SelectorNotFoundAppID(err); ok {
+		hinted, ok := errors.AsType[*shared.HintedError](err)
+		if configured := d.ConfiguredAppSelectorHint(appID); ok && appFlag && !explicit && configured != "" {
+			return &shared.HintedError{Err: err, Hint: configured + " " + hinted.Hint}
+		}
+		return err
+	}
 	mismatch, ok := errors.AsType[*shared.AppScopeMismatchError](err)
-	if !ok || command == nil || command.FlagSet == nil || command.FlagSet.Lookup("app") == nil {
+	if !ok {
 		return err
 	}
 	if _, hinted := errors.AsType[*shared.HintedError](err); hinted {
 		return err
 	}
-	explicit := false
-	command.FlagSet.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "app" })
-	hint, jsonHint := mismatch.OwnerAppHint(), appScopeMismatchJSONHint
-	if configured := d.ConfiguredAppScopeHint(mismatch); !explicit && configured != "" {
+	hint, jsonHint, parameter := mismatch.OwnerAppHint(), appScopeMismatchJSONHint, "--app"
+	configured := d.ConfiguredAppScopeHint(mismatch, appFlag)
+	switch {
+	case !appFlag && configured == "":
+		return err
+	case !appFlag:
+		hint, jsonHint, parameter = configured, configuredAppScopeMismatchWithoutAppFlagJSONHint, ""
+	case !explicit && configured != "":
 		hint, jsonHint = configured, configuredAppScopeMismatchJSONHint
 	}
 	err = shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, jsonHint)
 	if _, typed := shared.DiagnosticFromError(err); typed {
 		return err
 	}
-	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--app")
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, parameter)
 }
 
 const (
 	appScopeMismatchJSONHint           = "The resource belongs to a different app than the selected one. Pass --app OWNER_APP_ID for the app that owns it (the text error names it), or pass a resource ID from the selected app."
 	configuredAppScopeMismatchJSONHint = "The resource belongs to a different app than ASC_APP_ID or the default app in your asc config selects. Pass --app OWNER_APP_ID for the app that owns it (the text error names it)."
+	// configuredAppScopeMismatchWithoutAppFlagJSONHint is for commands that
+	// take their app only from ASC_APP_ID or the config default app.
+	configuredAppScopeMismatchWithoutAppFlagJSONHint = "The resource belongs to a different app than ASC_APP_ID or the default app in your asc config selects. Set ASC_APP_ID=OWNER_APP_ID for the app that owns it (the text error names it), or set ASC_APP_ID= (empty) to use the ID alone."
 )
 
 // withAPIOperation adds what `asc api` recorded while it ran to the
@@ -1361,6 +1385,120 @@ func localizationsListRequestedType(root *ffcli.Command, args []string) string {
 	return strings.TrimSpace(locType)
 }
 
+type unknownFlagHintKey struct {
+	command string
+	flag    string
+}
+
+const (
+	pricingScheduleManualPrices       = "asc pricing schedule manual-prices"
+	pricingScheduleAutomaticPrices    = "asc pricing schedule automatic-prices"
+	iapPricingScheduleManualPrices    = "asc iap pricing schedules manual-prices"
+	iapPricingScheduleAutomaticPrices = "asc iap pricing schedules automatic-prices"
+
+	appsListLookupHint         = "Look up an app by its numeric ID with asc apps view --id APP_ID. To filter by bundle identifier, use asc apps list --bundle-id BUNDLE_ID."
+	offerCodeIDHint            = "Pass --offer-code-id OFFER_CODE_ID. Find offer code IDs for a subscription with asc subscriptions offers offer-codes list --subscription-id SUBSCRIPTION_ID."
+	metadataVersionIDHint      = "Pass --version VERSION (the marketing version string matching version/<VERSION> under --dir, for example 1.2.3), not a version ID. Look up versionString with asc versions view --version-id VERSION_ID --output json."
+	localizationsUpdateFiles   = "asc localizations update sets fields via flags directly. To upload localization files, use asc localizations upload --version VERSION_ID --path FILE_OR_DIR, or sync canonical metadata files with asc metadata push --app APP_ID --version VERSION --dir ./metadata."
+	phasedReleaseVersionIDHint = "Find the App Store version ID with asc versions list --app APP_ID, then run asc versions phased-release view --version-id VERSION_ID."
+	xcodeCloudWorkflowsProduct = "List workflows for a product with asc xcode-cloud products workflows --id PRODUCT_ID."
+	xcodeCloudBuildRunsProduct = "List runs for a product with asc xcode-cloud products build-runs --id PRODUCT_ID."
+	xcodeCloudBuildRunsApp     = "Find a workflow with asc xcode-cloud workflows list --app APP_ID, then run asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID."
+	adsFindCampaignHint        = `Filter by campaign in the JSON query passed to --file: {"filters":[{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID}]}.`
+	buildsListGroupHint        = "List builds in a beta group with asc testflight groups builds list --group-id GROUP_ID, or view beta groups for a build with asc builds groups list --build-id BUILD_ID."
+	rootAppFlagFallbackHint    = "--app is not a global flag. Pass --app APP_ID after the subcommand (for example asc versions list --app APP_ID), or set ASC_APP_ID."
+)
+
+// unknownFlagHints maps a command path and an unknown flag name to the next
+// step for that exact misuse.
+var unknownFlagHints = map[unknownFlagHintKey]string{
+	{"asc apps view", "version"}:                                                    "To inspect an App Store version, run asc versions view --app APP_ID --version VERSION or asc versions view --version-id VERSION_ID.",
+	{"asc apps list", "app"}:                                                        appsListLookupHint,
+	{"asc apps list", "id"}:                                                         appsListLookupHint,
+	{"asc apps list", "app-id"}:                                                     appsListLookupHint,
+	{"asc profiles list", "bundle-id"}:                                              "Use asc bundle-ids profiles list --id BUNDLE_ID with the bundle resource ID. Find it with asc bundle-ids list --identifier com.example.app. The --id flag on profiles list takes profile IDs.",
+	{"asc builds upload", "timeout"}:                                                "asc builds upload has no --timeout. ASC_UPLOAD_TIMEOUT bounds the file transfer; --wait and --test-notes wait up to 30m, or ASC_TIMEOUT when it is longer. --verify-timeout only watches briefly for post-commit failures. To wait longer for processing, run asc builds wait --app APP_ID --build-number NUMBER --platform PLATFORM --timeout DURATION.",
+	{"asc builds wait", "include"}:                                                  "asc builds wait polls for a build to process and has no --include. Inspect related resources afterwards with asc builds info --build-id BUILD_ID --include buildBetaDetail,betaAppReviewSubmission,betaGroups.",
+	{"asc testflight review view", "build-id"}:                                      "Inspect beta app review submissions for a build with asc testflight review submissions list --build-id BUILD_ID, or run asc builds info --build-id BUILD_ID --include betaAppReviewSubmission.",
+	{"asc review details-for-version", "app"}:                                       "Use asc review details-get --app APP_ID. Add --version-id VERSION_ID for a specific version or --platform PLATFORM to select among multiple platforms.",
+	{"asc reviews response view", "review-id"}:                                      "Use asc reviews response for-review --review-id REVIEW_ID to look up a review's response. If you have the response ID, run asc reviews response view --id RESPONSE_ID.",
+	{"asc reviews ratings", "territory"}:                                            "Select a storefront with a two-letter country code, for example --country us.",
+	{"asc reviews list", "country"}:                                                 "Filter reviews by App Store territory, for example --territory USA.",
+	{"asc review submit", "submission"}:                                             "asc review submit creates and submits a version review in one step (--app, --version, --build-id). To submit an existing review submission by ID, run asc review submissions-submit --id SUBMISSION_ID --confirm.",
+	{"asc review attachments-upload", "version-id"}:                                 "Pass --review-detail REVIEW_DETAIL_ID. To find it for an App Store version, run asc review details-get --version-id VERSION_ID.",
+	{"asc subscriptions versions list", "subscription-group-id"}:                    "Pass --subscription-id SUBSCRIPTION_ID for subscription versions, or run asc subscriptions groups versions list --group-id GROUP_ID for subscription group localizations.",
+	{"asc subscriptions review screenshots create", "iap-id"}:                       "Pass --subscription-id SUBSCRIPTION_ID for an auto-renewable subscription screenshot. For an in-app purchase review screenshot, run asc iap review-screenshots create --iap-id IAP_ID --file FILE_PATH.",
+	{"asc subscriptions groups versions localizations create", "if-exists"}:         "Omit --if-exists: check existing localizations with asc subscriptions groups versions localizations list --version-id VERSION_ID, and update one with asc subscriptions groups versions localizations update --id LOCALIZATION_ID.",
+	{"asc testflight testers view", "include"}:                                      "asc testflight testers view has no --include. Request related resources on asc testflight testers list --app APP_ID --include apps,betaGroups,builds.",
+	{"asc pricing availability create", "availability"}:                             "Pass --available true|false with --territory ID... (or use --all-territories), or update an app's availability with asc pricing availability edit --app APP_ID.",
+	{pricingScheduleManualPrices, "app"}:                                            "Run asc pricing schedule view --app APP_ID --output json. Use its data.id in " + pricingScheduleManualPrices + " --schedule SCHEDULE_ID.",
+	{pricingScheduleAutomaticPrices, "app"}:                                         "Run asc pricing schedule view --app APP_ID --output json. Use its data.id in " + pricingScheduleAutomaticPrices + " --schedule SCHEDULE_ID.",
+	{"asc subscriptions promoted-purchases create", "subscription-id"}:              "Pass --app APP_ID --product-id SUBSCRIPTION_ID --visible-for-all-users true|false (find subscriptions with asc subscriptions list --app APP_ID).",
+	{"asc iap promoted-purchases create", "iap-id"}:                                 "Pass --app APP_ID --product-id IAP_ID --visible-for-all-users true|false (find in-app purchases with asc iap list --app APP_ID).",
+	{"asc subscriptions offers offer-codes custom-codes list", "subscription-id"}:   offerCodeIDHint,
+	{"asc subscriptions offers offer-codes one-time-codes list", "subscription-id"}: offerCodeIDHint,
+	{"asc subscriptions offers offer-codes generate", "subscription-id"}:            offerCodeIDHint,
+	{"asc testflight review edit", "feedback-email"}:                                "Beta app feedback email lives on TestFlight app localizations: run asc testflight app-localizations list --app APP_ID, then asc testflight app-localizations update --id LOCALIZATION_ID --feedback-email EMAIL (or asc testflight app-localizations create --app APP_ID --locale en-US --feedback-email EMAIL). Use --contact-email here for the beta review contact.",
+	{"asc testflight app-localizations update", "app"}:                              "Find the localization ID with asc testflight app-localizations list --app APP_ID --output json, then pass --id LOCALIZATION_ID (or create one with asc testflight app-localizations create --app APP_ID --locale LOCALE).",
+	{"asc categories list", "app"}:                                                  "To list the whole catalog, omit --app. For an app's categories, use asc apps info relationships view --app APP_ID. If multiple records match, select one with --info-id APP_INFO_ID.",
+	{"asc categories list", "platform"}:                                             "For a platform-specific catalog, use asc api GET /v1/appCategories --query 'filter[platforms]=IOS' with the desired platform. For the whole catalog, omit --platform.",
+	{"asc categories view", "app"}:                                                  "asc categories view inspects a category taxonomy entry by --category-id CATEGORY_ID (from asc categories list). To view or set an app's categories, use asc apps info relationships view --app APP_ID or asc categories set --app APP_ID --primary CATEGORY_ID.",
+	{"asc builds groups list", "app"}:                                               "List the app's groups with asc testflight groups list --app APP_ID. For one build, use asc builds groups list --build-id BUILD_ID. Find build IDs with asc builds list --app APP_ID.",
+	{"asc builds info", "version-id"}:                                               "Run asc builds info --build-id BUILD_ID (from asc versions view --version-id VERSION_ID --include-build --output json, or asc builds list --app APP_ID --version VERSION --platform PLATFORM).",
+	{"asc metadata push", "version-id"}:                                             metadataVersionIDHint,
+	{"asc metadata apply", "version-id"}:                                            metadataVersionIDHint,
+	{"asc metadata validate", "version-id"}:                                         metadataVersionIDHint,
+	{"asc testflight notifications send", "confirm"}:                                "asc testflight notifications send does not accept --confirm; pass --build-id BUILD_ID directly.",
+	{"asc localizations update", "file"}:                                            localizationsUpdateFiles,
+	{"asc localizations update", "path"}:                                            localizationsUpdateFiles,
+	{"asc localizations update", "dir"}:                                             localizationsUpdateFiles,
+	{"asc localizations update", "title"}:                                           "Pass --name for app-info localization titles (with --type app-info), or --whats-new / --description for version updates.",
+	{"asc localizations update", "release-notes"}:                                   "Pass --whats-new for release notes on version localizations (or --promotional-text for promotional copy).",
+	{"asc pricing territories list", "app"}:                                         "Territories are global in App Store Connect; omit --app for asc pricing territories list. For an app's available territories or prices, run asc pricing availability territory-availabilities --app APP_ID, asc pricing current --app APP_ID, or asc pricing price-points --app APP_ID.",
+	{"asc pricing availability territory-availabilities", "territory"}:              "Omit --territory: asc pricing availability territory-availabilities lists every territory availability of the app (pass --paginate for all territories).",
+	{"asc pricing price-points", "price"}:                                           "Omit --price: asc pricing price-points lists price points by --territory. To view customer prices and tiers, run asc pricing tiers --app APP_ID --territory TERRITORY --output table.",
+	{"asc metadata plan", "dry-run"}:                                                "Omit --dry-run: asc metadata plan never writes changes to App Store Connect.",
+	{"asc schema", "output"}:                                                        schema.OutputFlagHint,
+	{"asc screenshots upload", "set-id"}:                                            "Select the target by localization instead of --set-id: pass --version-localization LOCALIZATION_ID --device-type DEVICE_TYPE, or --app APP_ID --version VERSION --locale LOCALE --device-type DEVICE_TYPE.",
+	{"asc versions phased-release", "app"}:                                          phasedReleaseVersionIDHint,
+	{"asc versions phased-release view", "app"}:                                     phasedReleaseVersionIDHint,
+	{"asc versions phased-release view", "id"}:                                      phasedReleaseVersionIDHint,
+	{"asc versions update", "platform"}:                                             "asc versions update selects the target with --version-id VERSION_ID, not --platform (--version sets the new version string). Find VERSION_ID with asc versions list --app APP_ID --platform PLATFORM --output json, then omit --platform.",
+	{"asc apps info edit", "privacy-policy-url"}:                                    "Privacy policy URLs belong to app-info localizations, not version localizations. Update them with asc localizations update --type app-info --id LOCALIZATION_ID --privacy-policy-url URL (find IDs with asc localizations list --app APP_ID --type app-info) or asc metadata push.",
+	{"asc xcode-cloud workflows", "product-id"}:                                     xcodeCloudWorkflowsProduct,
+	{"asc xcode-cloud workflows", "product"}:                                        xcodeCloudWorkflowsProduct,
+	{"asc xcode-cloud workflows list", "product-id"}:                                xcodeCloudWorkflowsProduct,
+	{"asc xcode-cloud workflows list", "product"}:                                   xcodeCloudWorkflowsProduct,
+	{"asc xcode-cloud build-runs", "product-id"}:                                    xcodeCloudBuildRunsProduct,
+	{"asc xcode-cloud build-runs", "product"}:                                       xcodeCloudBuildRunsProduct,
+	{"asc xcode-cloud build-runs list", "product-id"}:                               xcodeCloudBuildRunsProduct,
+	{"asc xcode-cloud build-runs list", "product"}:                                  xcodeCloudBuildRunsProduct,
+	{"asc xcode-cloud build-runs", "app"}:                                           xcodeCloudBuildRunsApp,
+	{"asc xcode-cloud build-runs list", "app"}:                                      xcodeCloudBuildRunsApp,
+	{"asc xcode-cloud workflows view", "include"}:                                   "asc xcode-cloud workflows view has no --include. Inspect the repository with asc xcode-cloud workflows repository --id WORKFLOW_ID, or list runs with asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID.",
+	{"asc ads ad-groups find", "campaign"}:                                          adsFindCampaignHint,
+	{"asc ads ad-groups find", "campaign-id"}:                                       adsFindCampaignHint,
+	{"asc ads targeting-keywords find", "campaign"}:                                 adsFindCampaignHint,
+	{"asc ads targeting-keywords find", "campaign-id"}:                              adsFindCampaignHint,
+	{"asc ads auth status", "ads-profile"}:                                          "Omit --ads-profile: asc ads auth status lists every stored Apple Ads profile (add --validate to check each one). To check one profile's access, run asc ads auth discover --ads-profile NAME.",
+	{"asc versions list", "version-fields"}:                                         `Omit --version-fields to list full versions. To request sparse version fields, use asc api GET /v1/apps/APP_ID/appStoreVersions --query "fields[appStoreVersions]=versionString,appStoreState".`,
+	{"asc subscriptions pricing plan-availability show", "plan-type"}:               "Omit --plan-type: show prints every billing plan availability of the subscription. --plan-type selects the plan for asc subscriptions pricing plan-availability set.",
+	{"asc builds list", "group"}:                                                    buildsListGroupHint,
+	{"asc builds list", "group-id"}:                                                 buildsListGroupHint,
+	{"asc builds groups list", "paginate"}:                                          "asc builds groups list already fetches all required pages; omit --paginate.",
+	{"asc pricing availability view", "include"}:                                    "asc pricing availability view has no --include. List territory availabilities with asc pricing availability territory-availabilities --app APP_ID (or --availability AVAILABILITY_ID).",
+	{iapPricingScheduleManualPrices, "include"}:                                     priceScheduleIncludeHint(iapPricingScheduleManualPrices),
+	{iapPricingScheduleAutomaticPrices, "include"}:                                  priceScheduleIncludeHint(iapPricingScheduleAutomaticPrices),
+	{pricingScheduleManualPrices, "include"}:                                        priceScheduleIncludeHint(pricingScheduleManualPrices),
+	{pricingScheduleAutomaticPrices, "include"}:                                     priceScheduleIncludeHint(pricingScheduleAutomaticPrices),
+	{"asc", "app"}:                       rootAppFlagFallbackHint,
+	{"asc", "app-id"}:                    rootAppFlagFallbackHint,
+	{"asc", "team-id"}:                   "--team-id is not a global flag. Pass --team-id after a supporting subcommand (such as asc publish appstore, asc xcode export, asc cloudkit containers list --team-id TEAM_ID, or asc ads auth login), or select an API key profile with --profile=NAME.",
+	{"asc apps list", "fields"}:          `Omit --fields to list full apps. To request sparse app fields, use asc api GET /v1/apps --query "fields[apps]=name,bundleId".`,
+	{"asc apps info list", "paginate"}:   "asc apps info list makes a single request and has no --paginate; omit --paginate for the first page, or fetch all pages with asc api GET /v1/apps/APP_ID/appInfos --paginate.",
+	{"asc localizations create", "type"}: "asc localizations create creates App Store version localizations (--version VERSION_ID, or --app APP_ID --version VERSION). Create a new app-info locale with asc apps rename --app APP_ID --locale LOCALE --name TITLE (or sync files with asc metadata push), or update an existing app-info locale with asc localizations update --type app-info --app APP_ID --locale LOCALE --subtitle SUBTITLE.",
+}
+
 func targetedUnknownFlagHint(commandName, flagName string) string {
 	if path, ok := strings.CutPrefix(commandName, "asc ads "); ok {
 		if flagName == "id" && strings.HasSuffix(path, " view") {
@@ -1377,134 +1515,40 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 			}
 		}
 	}
-	switch {
-	case commandName == "asc apps view" && flagName == "version":
-		return "To inspect an App Store version, run asc versions view --app APP_ID --version VERSION or asc versions view --version-id VERSION_ID."
-	case commandName == "asc apps list" && (flagName == "app" || flagName == "id" || flagName == "app-id"):
-		return "Look up an app by its numeric ID with asc apps view --id APP_ID. To filter by bundle identifier, use asc apps list --bundle-id BUNDLE_ID."
-	case commandName == "asc profiles list" && flagName == "bundle-id":
-		return "Use asc bundle-ids profiles list --id BUNDLE_ID with the bundle resource ID. Find it with asc bundle-ids list --identifier com.example.app. The --id flag on profiles list takes profile IDs."
-	case commandName == "asc builds upload" && flagName == "timeout":
-		return "asc builds upload has no --timeout. ASC_UPLOAD_TIMEOUT bounds the file transfer; --wait and --test-notes wait up to 30m, or ASC_TIMEOUT when it is longer. --verify-timeout only watches briefly for post-commit failures. To wait longer for processing, run asc builds wait --app APP_ID --build-number NUMBER --platform PLATFORM --timeout DURATION."
-	case commandName == "asc builds wait" && flagName == "include":
-		return "asc builds wait polls for a build to process and has no --include. Inspect related resources afterwards with asc builds info --build-id BUILD_ID --include buildBetaDetail,betaAppReviewSubmission,betaGroups."
-	case commandName == "asc testflight review view" && flagName == "build-id":
-		return "Inspect beta app review submissions for a build with asc testflight review submissions list --build-id BUILD_ID, or run asc builds info --build-id BUILD_ID --include betaAppReviewSubmission."
-	case commandName == "asc review details-for-version" && flagName == "app":
-		return "Use asc review details-get --app APP_ID. Add --version-id VERSION_ID for a specific version or --platform PLATFORM to select among multiple platforms."
-	case commandName == "asc reviews response view" && flagName == "review-id":
-		return "Use asc reviews response for-review --review-id REVIEW_ID to look up a review's response. If you have the response ID, run asc reviews response view --id RESPONSE_ID."
-	case commandName == "asc reviews ratings" && flagName == "territory":
-		return "Select a storefront with a two-letter country code, for example --country us."
-	case commandName == "asc reviews list" && flagName == "country":
-		return "Filter reviews by App Store territory, for example --territory USA."
-	case commandName == "asc review submit" && flagName == "submission":
-		return "asc review submit creates and submits a version review in one step (--app, --version, --build-id). To submit an existing review submission by ID, run asc review submissions-submit --id SUBMISSION_ID --confirm."
-	case commandName == "asc review attachments-upload" && flagName == "version-id":
-		return "Pass --review-detail REVIEW_DETAIL_ID. To find it for an App Store version, run asc review details-get --version-id VERSION_ID."
-	case commandName == "asc subscriptions versions list" && flagName == "subscription-group-id":
-		return "Pass --subscription-id SUBSCRIPTION_ID for subscription versions, or run asc subscriptions groups versions list --group-id GROUP_ID for subscription group localizations."
-	case commandName == "asc subscriptions review screenshots create" && flagName == "iap-id":
-		return "Pass --subscription-id SUBSCRIPTION_ID for an auto-renewable subscription screenshot. For an in-app purchase review screenshot, run asc iap review-screenshots create --iap-id IAP_ID --file FILE_PATH."
-	case commandName == "asc subscriptions groups versions localizations create" && flagName == "if-exists":
-		return "Omit --if-exists: check existing localizations with asc subscriptions groups versions localizations list --version-id VERSION_ID, and update one with asc subscriptions groups versions localizations update --id LOCALIZATION_ID."
-	case commandName == "asc testflight testers view" && flagName == "include":
-		return "asc testflight testers view has no --include. Request related resources on asc testflight testers list --app APP_ID --include apps,betaGroups,builds."
-	case commandName == "asc pricing availability create" && flagName == "availability":
-		return "Pass --available true|false with --territory ID... (or use --all-territories), or update an app's availability with asc pricing availability edit --app APP_ID."
-	case (commandName == "asc pricing schedule manual-prices" || commandName == "asc pricing schedule automatic-prices") && flagName == "app":
-		return "Run asc pricing schedule view --app APP_ID --output json. Use its data.id in " + commandName + " --schedule SCHEDULE_ID."
-	case commandName == "asc subscriptions promoted-purchases create" && flagName == "subscription-id":
-		return "Pass --app APP_ID --product-id SUBSCRIPTION_ID --visible-for-all-users true|false (find subscriptions with asc subscriptions list --app APP_ID)."
-	case commandName == "asc iap promoted-purchases create" && flagName == "iap-id":
-		return "Pass --app APP_ID --product-id IAP_ID --visible-for-all-users true|false (find in-app purchases with asc iap list --app APP_ID)."
-	case (commandName == "asc subscriptions offers offer-codes custom-codes list" || commandName == "asc subscriptions offers offer-codes one-time-codes list" || commandName == "asc subscriptions offers offer-codes generate") && flagName == "subscription-id":
-		return "Pass --offer-code-id OFFER_CODE_ID. Find offer code IDs for a subscription with asc subscriptions offers offer-codes list --subscription-id SUBSCRIPTION_ID."
-	case commandName == "asc testflight review edit" && flagName == "feedback-email":
-		return "Beta app feedback email lives on TestFlight app localizations: run asc testflight app-localizations list --app APP_ID, then asc testflight app-localizations update --id LOCALIZATION_ID --feedback-email EMAIL (or asc testflight app-localizations create --app APP_ID --locale en-US --feedback-email EMAIL). Use --contact-email here for the beta review contact."
-	case commandName == "asc testflight app-localizations update" && flagName == "app":
-		return "Find the localization ID with asc testflight app-localizations list --app APP_ID --output json, then pass --id LOCALIZATION_ID (or create one with asc testflight app-localizations create --app APP_ID --locale LOCALE)."
-	case commandName == "asc categories list" && flagName == "app":
-		return "To list the whole catalog, omit --app. For an app's categories, use asc apps info relationships view --app APP_ID. If multiple records match, select one with --info-id APP_INFO_ID."
-	case commandName == "asc categories list" && flagName == "platform":
-		return "For a platform-specific catalog, use asc api GET /v1/appCategories --query 'filter[platforms]=IOS' with the desired platform. For the whole catalog, omit --platform."
-	case commandName == "asc categories view" && flagName == "app":
-		return "asc categories view inspects a category taxonomy entry by --category-id CATEGORY_ID (from asc categories list). To view or set an app's categories, use asc apps info relationships view --app APP_ID or asc categories set --app APP_ID --primary CATEGORY_ID."
-	case commandName == "asc builds groups list" && flagName == "app":
-		return "List the app's groups with asc testflight groups list --app APP_ID. For one build, use asc builds groups list --build-id BUILD_ID. Find build IDs with asc builds list --app APP_ID."
-	case commandName == "asc builds info" && flagName == "version-id":
-		return "Run asc builds info --build-id BUILD_ID (from asc versions view --version-id VERSION_ID --include-build --output json, or asc builds list --app APP_ID --version VERSION --platform PLATFORM)."
-	case (commandName == "asc metadata push" || commandName == "asc metadata apply" || commandName == "asc metadata validate") && flagName == "version-id":
-		return "Pass --version VERSION (the marketing version string matching version/<VERSION> under --dir, for example 1.2.3), not a version ID. Look up versionString with asc versions view --version-id VERSION_ID --output json."
-	case commandName == "asc testflight notifications send" && flagName == "confirm":
-		return "asc testflight notifications send does not accept --confirm; pass --build-id BUILD_ID directly."
-	case commandName == "asc localizations update" && (flagName == "file" || flagName == "path" || flagName == "dir"):
-		return "asc localizations update sets fields via flags directly. To upload localization files, use asc localizations upload --version VERSION_ID --path FILE_OR_DIR, or sync canonical metadata files with asc metadata push --app APP_ID --version VERSION --dir ./metadata."
-	case commandName == "asc localizations update" && flagName == "title":
-		return "Pass --name for app-info localization titles (with --type app-info), or --whats-new / --description for version updates."
-	case commandName == "asc localizations update" && flagName == "release-notes":
-		return "Pass --whats-new for release notes on version localizations (or --promotional-text for promotional copy)."
-	case commandName == "asc pricing territories list" && flagName == "app":
-		return "Territories are global in App Store Connect; omit --app for asc pricing territories list. For an app's available territories or prices, run asc pricing availability territory-availabilities --app APP_ID, asc pricing current --app APP_ID, or asc pricing price-points --app APP_ID."
-	case commandName == "asc pricing availability territory-availabilities" && flagName == "territory":
-		return "Omit --territory: asc pricing availability territory-availabilities lists every territory availability of the app (pass --paginate for all territories)."
-	case commandName == "asc pricing price-points" && flagName == "price":
-		return "Omit --price: asc pricing price-points lists price points by --territory. To view customer prices and tiers, run asc pricing tiers --app APP_ID --territory TERRITORY --output table."
-	case commandName == "asc metadata plan" && flagName == "dry-run":
-		return "Omit --dry-run: asc metadata plan never writes changes to App Store Connect."
-	case commandName == "asc schema" && flagName == "output":
-		return schema.OutputFlagHint
-	case commandName == "asc screenshots upload" && flagName == "set-id":
-		return "Select the target by localization instead of --set-id: pass --version-localization LOCALIZATION_ID --device-type DEVICE_TYPE, or --app APP_ID --version VERSION --locale LOCALE --device-type DEVICE_TYPE."
-	case commandName == "asc versions phased-release" && flagName == "app",
-		commandName == "asc versions phased-release view" && (flagName == "app" || flagName == "id"):
-		return "Find the App Store version ID with asc versions list --app APP_ID, then run asc versions phased-release view --version-id VERSION_ID."
-	case commandName == "asc versions update" && flagName == "platform":
-		return "asc versions update selects the target with --version-id VERSION_ID, not --platform (--version sets the new version string). Find VERSION_ID with asc versions list --app APP_ID --platform PLATFORM --output json, then omit --platform."
-	case commandName == "asc apps info edit" && flagName == "privacy-policy-url":
-		return "Privacy policy URLs belong to app-info localizations, not version localizations. Update them with asc localizations update --type app-info --id LOCALIZATION_ID --privacy-policy-url URL (find IDs with asc localizations list --app APP_ID --type app-info) or asc metadata push."
-	case (commandName == "asc xcode-cloud workflows" || commandName == "asc xcode-cloud workflows list") && (flagName == "product-id" || flagName == "product"):
-		return "List workflows for a product with asc xcode-cloud products workflows --id PRODUCT_ID."
-	case (commandName == "asc xcode-cloud build-runs" || commandName == "asc xcode-cloud build-runs list") && (flagName == "product-id" || flagName == "product"):
-		return "List runs for a product with asc xcode-cloud products build-runs --id PRODUCT_ID."
-	case (commandName == "asc xcode-cloud build-runs" || commandName == "asc xcode-cloud build-runs list") && flagName == "app":
-		return "Find a workflow with asc xcode-cloud workflows list --app APP_ID, then run asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID."
-	case commandName == "asc xcode-cloud workflows view" && flagName == "include":
-		return "asc xcode-cloud workflows view has no --include. Inspect the repository with asc xcode-cloud workflows repository --id WORKFLOW_ID, or list runs with asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID."
-	case (commandName == "asc ads ad-groups find" || commandName == "asc ads targeting-keywords find") && (flagName == "campaign" || flagName == "campaign-id"):
-		return `Filter by campaign in the JSON query passed to --file: {"filters":[{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID}]}.`
-	case commandName == "asc ads auth status" && flagName == "ads-profile":
-		return "Omit --ads-profile: asc ads auth status lists every stored Apple Ads profile (add --validate to check each one). To check one profile's access, run asc ads auth discover --ads-profile NAME."
-	case commandName == "asc versions list" && flagName == "version-fields":
-		return `Omit --version-fields to list full versions. To request sparse version fields, use asc api GET /v1/apps/APP_ID/appStoreVersions --query "fields[appStoreVersions]=versionString,appStoreState".`
-	case commandName == "asc subscriptions pricing plan-availability show" && flagName == "plan-type":
-		return "Omit --plan-type: show prints every billing plan availability of the subscription. --plan-type selects the plan for asc subscriptions pricing plan-availability set."
-	case commandName == "asc builds list" && (flagName == "group" || flagName == "group-id"):
-		return "List builds in a beta group with asc testflight groups builds list --group-id GROUP_ID, or view beta groups for a build with asc builds groups list --build-id BUILD_ID."
-	case commandName == "asc builds groups list" && flagName == "paginate":
-		return "asc builds groups list already fetches all required pages; omit --paginate."
-	case commandName == "asc pricing availability view" && flagName == "include":
-		return "asc pricing availability view has no --include. List territory availabilities with asc pricing availability territory-availabilities --app APP_ID (or --availability AVAILABILITY_ID)."
-	case (commandName == "asc iap pricing schedules manual-prices" ||
-		commandName == "asc iap pricing schedules automatic-prices" ||
-		commandName == "asc pricing schedule manual-prices" ||
-		commandName == "asc pricing schedule automatic-prices") && flagName == "include":
-		return priceScheduleIncludeHint(commandName)
-	case commandName == "asc" && (flagName == "app" || flagName == "app-id"):
-		return "--app is not a global flag. Pass --app APP_ID after the subcommand (for example asc versions list --app APP_ID), or set ASC_APP_ID."
-	case commandName == "asc" && flagName == "team-id":
-		return "--team-id is not a global flag. Pass --team-id after a supporting subcommand (such as asc publish appstore, asc xcode export, asc cloudkit containers list --team-id TEAM_ID, or asc ads auth login), or select an API key profile with --profile=NAME."
-	case commandName == "asc apps list" && flagName == "fields":
-		return `Omit --fields to list full apps. To request sparse app fields, use asc api GET /v1/apps --query "fields[apps]=name,bundleId".`
-	case commandName == "asc apps info list" && flagName == "paginate":
-		return "asc apps info list makes a single request and has no --paginate; omit --paginate for the first page, or fetch all pages with asc api GET /v1/apps/APP_ID/appInfos --paginate."
-	case commandName == "asc localizations create" && flagName == "type":
-		return "asc localizations create creates App Store version localizations (--version VERSION_ID, or --app APP_ID --version VERSION). Create a new app-info locale with asc apps rename --app APP_ID --locale LOCALE --name TITLE (or sync files with asc metadata push), or update an existing app-info locale with asc localizations update --type app-info --app APP_ID --locale LOCALE --subtitle SUBTITLE."
-	case (flagName == "key-id" || flagName == "issuer-id" || flagName == "private-key") && !hasOwnCredentialFlags(commandName):
-		return "App Store Connect API key credentials are not command flags. Store the key once with " + auth.LoginCommandExample + ", or set ASC_KEY_ID, ASC_ISSUER_ID and ASC_PRIVATE_KEY_PATH for one run."
-	default:
-		return ""
+	if hint, ok := unknownFlagHints[unknownFlagHintKey{commandName, flagName}]; ok {
+		return hint
 	}
+	if (flagName == "key-id" || flagName == "issuer-id" || flagName == "private-key") && !hasOwnCredentialFlags(commandName) {
+		return "App Store Connect API key credentials are not command flags. Store the key once with " + auth.LoginCommandExample + ", or set ASC_KEY_ID, ASC_ISSUER_ID and ASC_PRIVATE_KEY_PATH for one run."
+	}
+	return ""
+}
+
+// rootAppFlagHint names the command form for an --app passed before the
+// subcommand when that subcommand takes --app, and returns fallback otherwise.
+// The command path comes from the command tree, so the text may name it; the
+// JSON hint keeps fallback's placeholder example.
+func rootAppFlagHint(rootFor func([]string) *ffcli.Command, args []string, fallback string) string {
+	rest := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		name, _, inline := strings.Cut(strings.TrimLeft(args[i], "-"), "=")
+		if hasValidFlagPrefix(args[i]) && (name == "app" || name == "app-id") {
+			if !inline {
+				i++
+			}
+			continue
+		}
+		rest = append(rest, args[i])
+	}
+	// The parsed root holds the command the --app value looked like, so
+	// build one for the remaining arguments.
+	root := rootFor(rest)
+	commandName := getCommandName(root, rest)
+	command := resolveCommandPath(root, strings.Fields(commandName)[1:])
+	if command == nil || command.Exec == nil || command.FlagSet == nil || command.FlagSet.Lookup("app") == nil {
+		return fallback
+	}
+	return "--app is not a global flag. Pass it after the subcommand: " + commandName + " --app APP_ID, or set ASC_APP_ID."
 }
 
 // hasOwnCredentialFlags reports whether a command family takes credentials of

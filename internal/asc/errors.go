@@ -184,6 +184,13 @@ func IsRequiredAgreementError(err error) bool {
 	return RequiredAgreementRecoveryHint(err) != ""
 }
 
+// RequiredAgreementRemediation returns the required-agreement guidance for an
+// App Store Connect error code, or an empty string for any other code. Clients
+// that parse Apple's errors[] array themselves use it to match the API path.
+func RequiredAgreementRemediation(code string) string {
+	return remediationForAPIError(code)
+}
+
 func RequiredAgreementRecoveryHint(err error) string {
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) || apiErr == nil {
@@ -351,6 +358,23 @@ func hasAPIErrorCodePrefix(code string, prefixes ...string) bool {
 	normalized := strings.ToUpper(strings.TrimSpace(code))
 	for _, prefix := range prefixes {
 		if normalized == prefix || strings.HasPrefix(normalized, prefix+".") {
+			return true
+		}
+	}
+	return false
+}
+
+// IsProfileNameTakenError reports App Store Connect's 409 for a provisioning
+// profile name that a profile in the account already holds, an INVALID one
+// included. Apple sends the generic ENTITY_ERROR code for it, so the detail,
+// "Multiple profiles found with the name '...'", is the only signal.
+func IsProfileNameTakenError(err error) bool {
+	apiErr, ok := errors.AsType[*APIError](err)
+	if !ok || apiErr == nil || !apiErr.Is(ErrConflict) {
+		return false
+	}
+	for _, detail := range append([]string{apiErr.Detail}, apiErr.AllDetails...) {
+		if strings.Contains(strings.ToLower(detail), "multiple profiles found with the name") {
 			return true
 		}
 	}

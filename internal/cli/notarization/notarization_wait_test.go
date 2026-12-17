@@ -221,6 +221,41 @@ func TestWaitForNotarizationReportsCancellationSeparatelyFromTimeout(t *testing.
 	}
 }
 
+func TestWaitForNotarizationHonorsRetryAfterBeyondRequestTimeout(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "3")
+	t.Setenv("ASC_TIMEOUT", "30s")
+
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		var requestTimes []time.Duration
+		client := newNotarizationTestClientWithHTTPClient(t, &http.Client{Transport: notaryRoundTripper(func(req *http.Request) (*http.Response, error) {
+			requestTimes = append(requestTimes, time.Since(start))
+			response := httptest.NewRecorder()
+			if len(requestTimes) == 1 {
+				response.Header().Set("Retry-After", "120")
+				response.WriteHeader(http.StatusTooManyRequests)
+				_, _ = io.WriteString(response, "slow down")
+			} else {
+				writeNotaryStatus(t, response, asc.NotaryStatusAccepted)
+			}
+			return response.Result(), nil
+		})}, asc.NotaryBaseURL)
+
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		defer cancel()
+		var waitErr error
+		captureNotarizationStderr(t, func(d *shared.Deps) {
+			_, waitErr = waitForNotarization(ctx, d, client, testNotarizationSubmissionID, 15*time.Second)
+		})
+		if waitErr != nil {
+			t.Fatalf("waitForNotarization() error = %v", waitErr)
+		}
+		if len(requestTimes) != 2 || requestTimes[1] < 120*time.Second {
+			t.Fatalf("status requests at %v, want exactly one more after the 120s Retry-After", requestTimes)
+		}
+	})
+}
+
 // expiringContext reports an expired deadline once its parent is canceled, so
 // a test decides exactly when the wait deadline passes.
 type expiringContext struct {

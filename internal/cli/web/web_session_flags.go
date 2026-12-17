@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
@@ -156,10 +157,12 @@ func withWebAuthHint(err error, operation string) error {
 	if webcore.IsDeveloperPortalSessionError(err) {
 		return fmt.Errorf("%s failed: %w", operation, err)
 	}
-	if refusal := lentRequestRefusalError(operation, err); refusal != nil {
-		return refusal
-	}
 	if apiErr, ok := errors.AsType[*webcore.APIError](err); ok && apiErr.Status == http.StatusForbidden {
+		for _, code := range apiErr.AllCodes() {
+			if remediation := asc.RequiredAgreementRemediation(code); remediation != "" {
+				return shared.WithJSONRecoveryHint(fmt.Errorf("%s failed: %w\n\n%s", operation, err, remediation), remediation)
+			}
+		}
 		return shared.WithJSONRecoveryHint(
 			fmt.Errorf("%s failed: Apple denied the request (403); the account role likely lacks permission for this action, or the web session expired (run 'asc web auth status' to check): %w", operation, err),
 			"Run asc web auth status and verify the selected Apple account has access to the requested action.",

@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
@@ -36,7 +36,7 @@ func NormalizeVersionMetadataCopyFields(value, flagName string) ([]string, error
 	}
 	for _, field := range fields {
 		if _, ok := allowed[field]; !ok {
-			return nil, fmt.Errorf("%s must be one of: %s", flagName, strings.Join(VersionLocalizationKeys(), ", "))
+			return nil, &InvalidFlagValueError{Flag: flagName, Allowed: VersionLocalizationKeys(), List: true}
 		}
 	}
 
@@ -155,26 +155,25 @@ func CopyVersionMetadataFromSource(
 	}
 
 	if !opts.DryRun {
-		copyErrs := make([]error, len(copies))
-		var failed atomic.Bool
-		limiter := make(chan struct{}, versionMetadataCopyConcurrency)
-		var writes sync.WaitGroup
-		for index, item := range copies {
-			limiter <- struct{}{}
-			if failed.Load() {
-				<-limiter
-				break
+		started := make([]bool, len(copies))
+		err := RunBoundedUntilError(len(copies), versionMetadataCopyConcurrency, func(index int) error {
+			started[index] = true
+			item := copies[index]
+			if _, err := client.UpdateAppStoreVersionLocalization(ctx, item.destinationID, item.attributes.UpdateAttributes()); err != nil {
+				return fmt.Errorf("failed to copy metadata for locale %q: %w", item.locale, err)
 			}
-			writes.Go(func() {
-				defer func() { <-limiter }()
-				if _, err := client.UpdateAppStoreVersionLocalization(ctx, item.destinationID, item.attributes.UpdateAttributes()); err != nil {
-					copyErrs[index] = fmt.Errorf("failed to copy metadata for locale %q: %w", item.locale, err)
-					failed.Store(true)
-				}
-			})
+			return nil
+		})
+		var notAttempted []string
+		for index, item := range copies {
+			if !started[index] {
+				notAttempted = append(notAttempted, strconv.Quote(item.locale))
+			}
 		}
-		writes.Wait()
-		if err := errors.Join(copyErrs...); err != nil {
+		if len(notAttempted) > 0 {
+			err = errors.Join(err, fmt.Errorf("did not attempt locales %s after the failure", strings.Join(notAttempted, ", ")))
+		}
+		if err != nil {
 			return nil, err
 		}
 	}

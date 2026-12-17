@@ -119,7 +119,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			sourceLocation := strings.TrimSpace(*source)
 			if sourceLocation == "" {
@@ -251,7 +251,7 @@ func openOpenSSLImportSource(ctx context.Context, d *shared.Deps, location, bran
 	clone := &signingpkg.GitStore{RepoURL: location, LocalDir: filepath.Join(tmpDir, "source"), Branch: branch}
 	cleanup := func() { _ = os.RemoveAll(tmpDir) }
 	fmt.Fprintln(d.IO.ErrOut, "Cloning source repository...")
-	cloneCtx, cancel := d.Timeout(ctx)
+	cloneCtx, cancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
 	defer cancel()
 	if err := cloneRepository(clone, cloneCtx, false); err != nil {
 		cleanup()

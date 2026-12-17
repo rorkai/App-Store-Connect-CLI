@@ -223,7 +223,7 @@ func TestMetadataCategoriesRejectsInvalidCanonicalFile(t *testing.T) {
 		missingDir bool
 	}{
 		{name: "missing file", wantErr: "--include categories requires"},
-		{name: "missing parent", missingDir: true, wantErr: "--include categories requires"},
+		{name: "missing --dir", missingDir: true, wantErr: "--dir does not exist: "},
 		{name: "unknown field", body: `{"tertiaryCategory":"GAMES"}`, wantErr: `unknown field "tertiaryCategory"; categories fields: primaryCategory, primarySubcategoryOne, primarySubcategoryTwo, secondaryCategory, secondarySubcategoryOne, secondarySubcategoryTwo`},
 		{name: "null clears are unsupported", body: `{"secondaryCategory":null}`, wantErr: "secondaryCategory cannot be null"},
 		{name: "every invalid field in key order", body: `{"tertiaryCategory":"GAMES","secondaryCategory":null,"primaryCategory":1,"alpha":"x"}`, wantErr: `unknown fields "alpha", "tertiaryCategory"; categories fields: primaryCategory, primarySubcategoryOne, primarySubcategoryTwo, secondaryCategory, secondarySubcategoryOne, secondarySubcategoryTwo; primaryCategory must be a string; secondaryCategory cannot be null; omit it to leave the value unchanged`},

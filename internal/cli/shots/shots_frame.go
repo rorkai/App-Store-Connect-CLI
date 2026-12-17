@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/screenshots"
@@ -300,11 +301,11 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 
 			frameColorID, err := screenshots.ResolveFrameColor(deviceVal, *frameColor)
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError("--frame-color: "+err.Error()), shared.DiagnosticInvalidInput, "--frame-color")
+				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("--frame-color: %w", err)), shared.DiagnosticInvalidInput, "--frame-color")
 			}
 			textPositionVal, err := screenshots.ParseTextPosition(*textPosition)
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageError("--text-position: "+err.Error()), shared.DiagnosticInvalidInput, "--text-position")
+				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("--text-position: %w", err)), shared.DiagnosticInvalidInput, "--text-position")
 			}
 			hasTextSource := strings.TrimSpace(*title) != "" || strings.TrimSpace(*subtitle) != "" || strings.TrimSpace(*overlayConfig) != ""
 			if fontSet && !hasTextSource {
@@ -326,7 +327,7 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 				// Keep the path literal; only the family-name form is trimmed.
 				fontFile, err = screenshots.LoadFontFile(userPath(d, *font))
 				if err != nil {
-					return shared.WithDiagnostic(d.UsageError("--font: "+err.Error()), shared.DiagnosticInvalidInput, "--font")
+					return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("--font: %w", err)), shared.DiagnosticInvalidInput, "--font")
 				}
 				fontFamily = ""
 			}
@@ -364,7 +365,7 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 					return fmt.Errorf("screenshots frame: %w", err)
 				}
 				if err := screenshots.ValidateOverlayTextBoxes(loaded, *textBox); err != nil {
-					return shared.WithDiagnostic(d.UsageError("--overlay-config: "+err.Error()), shared.DiagnosticInvalidInput, "--overlay-config")
+					return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("--overlay-config: %w", err)), shared.DiagnosticInvalidInput, "--overlay-config")
 				}
 				if textBoxDetailSet && !*textBox && !screenshots.OverlayEnablesTextBox(loaded) {
 					parameter := boxFlags.firstDetailFlag()
@@ -417,7 +418,7 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 				return err
 			}
 
-			timeoutCtx, cancel := d.Timeout(ctx)
+			timeoutCtx, cancel := d.ResolvedTimeout(ctx, asc.DefaultTimeout)
 			defer cancel()
 
 			if inputSet {

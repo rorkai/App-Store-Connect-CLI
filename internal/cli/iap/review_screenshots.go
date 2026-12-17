@@ -70,7 +70,7 @@ Examples:
 			}
 			fieldValues, err := shared.NormalizeSelection(*iapFields, iapVersionIAPFields, "--iap-fields")
 			if err != nil {
-				return d.UsageError("iap review-screenshots view: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap review-screenshots view: %w", err))
 			}
 
 			client, err := d.Client()
@@ -84,7 +84,7 @@ Examples:
 
 				resp, err := client.GetInAppPurchaseAppStoreReviewScreenshot(requestCtx, screenshotValue, asc.WithIAPReviewScreenshotIAPFields(fieldValues))
 				if err != nil {
-					return fmt.Errorf("iap review-screenshots view: failed to fetch: %w", err)
+					return shared.WithNotFoundRecovery(fmt.Errorf("iap review-screenshots view: failed to fetch: %w", err), "--screenshot-id", "Find the in-app purchase's current review screenshot with asc iap review-screenshots view --iap-id IAP_ID and use its data.id.")
 				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
@@ -99,7 +99,7 @@ Examples:
 
 			resp, err := client.GetInAppPurchaseAppStoreReviewScreenshotForIAP(requestCtx, iapValue, asc.WithIAPReviewScreenshotIAPFields(fieldValues))
 			if err != nil {
-				return fmt.Errorf("iap review-screenshots view: failed to fetch: %w", err)
+				return shared.WithNotFoundRecovery(fmt.Errorf("iap review-screenshots view: failed to fetch: %w", err), "--iap-id", iapIDNotFoundHint)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -263,7 +263,7 @@ Examples:
 				return d.UpdateFlagRequired(fs, checksum, &uploaded, filePath)
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			if fileProvided {

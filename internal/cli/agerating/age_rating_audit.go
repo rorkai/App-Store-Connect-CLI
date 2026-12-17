@@ -122,7 +122,7 @@ type auditApp struct {
 }
 
 func auditTargetApps(ctx context.Context, d *shared.Deps, client *asc.Client, only []string, paginate bool) ([]auditApp, bool, error) {
-	requestCtx, cancel := d.Timeout(ctx)
+	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 
 	wanted := map[string]bool{}

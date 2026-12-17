@@ -122,7 +122,7 @@ Examples:
 			if platformValue != "" {
 				normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(platformValue)
 				if err != nil {
-					return metadataInvalidFlagValueError(d, "--platform", err)
+					return d.UsageErr(err)
 				}
 				platformValue = normalizedPlatform
 			}
@@ -133,7 +133,7 @@ Examples:
 
 			includes, err := parseIncludes(*include)
 			if err != nil {
-				return metadataInvalidFlagValueError(d, "--include", err)
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -141,7 +141,7 @@ Examples:
 				return fmt.Errorf("metadata pull: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
@@ -499,11 +499,13 @@ func parseIncludes(value string) ([]string, error) {
 	for _, item := range includes {
 		normalized := strings.ToLower(strings.TrimSpace(item))
 		if normalized != includeLocalizations && normalized != "app-clip" && normalized != "previews" && !isMetadataSettingScope(normalized) {
-			supported := strings.Join(append([]string{includeLocalizations, "app-clip", "previews"}, metadataSettingScopeNames()...), ", ")
+			invalid := &shared.InvalidFlagValueError{Flag: "--include", Allowed: append([]string{includeLocalizations, "app-clip", "previews"}, metadataSettingScopeNames()...), List: true}
+			invalid.Message = "--include supports " + strings.Join(invalid.Allowed, ", ")
 			if strings.HasPrefix(normalized, "screenshot") {
-				return nil, fmt.Errorf("--include supports %s; transfer screenshots with asc screenshots upload or asc screenshots download", supported)
+				invalid.Message += "; transfer screenshots with asc screenshots upload or asc screenshots download"
+				invalid.Hint = "Transfer screenshots with asc screenshots upload or asc screenshots download."
 			}
-			return nil, fmt.Errorf("--include supports %s", supported)
+			return nil, invalid
 		}
 		unique[normalized] = struct{}{}
 	}
