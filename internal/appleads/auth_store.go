@@ -34,6 +34,13 @@ var ErrProfileNotFound = errors.New("apple ads profile not found")
 // credential source. The CLI maps it to the authentication exit code.
 var ErrMissingCredentials = errors.New("missing apple ads credentials")
 
+// unusableCredentialsError reports credentials the client cannot sign requests
+// with as missing credentials, keeping err's message and cause.
+type unusableCredentialsError struct{ err error }
+
+func (e unusableCredentialsError) Error() string   { return e.err.Error() }
+func (e unusableCredentialsError) Unwrap() []error { return []error{e.err, ErrMissingCredentials} }
+
 type profileNotFoundError struct {
 	profile string
 }

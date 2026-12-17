@@ -110,7 +110,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err
@@ -256,7 +256,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err
@@ -634,7 +634,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err

@@ -157,9 +157,6 @@ func withWebAuthHint(err error, operation string) error {
 	if webcore.IsDeveloperPortalSessionError(err) {
 		return fmt.Errorf("%s failed: %w", operation, err)
 	}
-	if refusal := lentRequestRefusalError(operation, err); refusal != nil {
-		return refusal
-	}
 	if apiErr, ok := errors.AsType[*webcore.APIError](err); ok && apiErr.Status == http.StatusForbidden {
 		for _, code := range apiErr.AllCodes() {
 			if remediation := asc.RequiredAgreementRemediation(code); remediation != "" {

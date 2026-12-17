@@ -50,10 +50,10 @@ Examples:
 			}
 			normalizedAccessType, err := normalizeAnalyticsAccessType(*accessType)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -151,7 +151,7 @@ Examples:
 			if strings.TrimSpace(*accessType) != "" {
 				accessTypeValue, err := normalizeAnalyticsAccessType(*accessType)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				normalizedAccessType = accessTypeValue
 			}
@@ -644,7 +644,7 @@ Examples:
 			}
 			if *allSegments {
 				if _, err := shared.ValidateOutputFormat(*outputFlags.OutputFormat, *outputFlags.Pretty); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				result, err := downloadAnalyticsInstance(ctx, d, strings.TrimSpace(*requestID), strings.TrimSpace(*instanceID), destination, *decompress)
 				if err != nil {
@@ -663,7 +663,7 @@ Examples:
 
 			defaultOutput := analyticsDownloadDefaultOutput(*requestID, *instanceID, *segmentID)
 			compressedPath, decompressedPath := shared.ResolveReportOutputPaths(*output, defaultOutput, ".csv", *decompress)
-			if err := checkAnalyticsOutputFilesAvailable(d, compressedPath, decompressedPath); err != nil {
+			if err := d.CheckReportOutputsAvailable(compressedPath, decompressedPath); err != nil {
 				return fmt.Errorf("analytics download: %w", err)
 			}
 

@@ -113,7 +113,7 @@ Examples:
 				var err error
 				normalizedPlatform, err = shared.NormalizeAppStoreVersionPlatform(platformValue)
 				if err != nil {
-					return waitUsageError(d, shared.JSONHint(err.Error()), shared.DiagnosticInvalidInput, "--platform")
+					return d.UsageErr(err)
 				}
 			}
 

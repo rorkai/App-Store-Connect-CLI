@@ -417,15 +417,15 @@ func confirmFlagUsage(spec appleads.EndpointSpec) string {
 func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.EndpointSpec, flags endpointFlagValues) error {
 	outputFormat, err := validateAdsRawOutput(flags.output)
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	pathParams, err := collectPathParams(spec, flags)
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	query, err := collectQuery(spec, flags)
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	if spec.RequiresConfirm && flags.confirm != nil {
 		if err := d.RequireConfirm(*flags.confirm); err != nil {
@@ -433,7 +433,7 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 		}
 	}
 	if spec.RiskConfirm && spec.RiskConfirmBodyField == "" && flags.confirm != nil && !*flags.confirm {
-		return d.UsageError("--confirm is required to acknowledge " + riskConfirmationImpact)
+		return missingConfirm(d.UsageError("--confirm is required to acknowledge " + riskConfirmationImpact))
 	}
 	body, err := readBody(d, spec, flags)
 	if err != nil {
@@ -444,7 +444,7 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 		if !ok {
 			diagnostic = shared.Diagnostic{Code: shared.DiagnosticInvalidInput, Parameter: "--file"}
 		}
-		usageErr := shared.WithDiagnostic(d.UsageError(err.Error()), diagnostic.Code, diagnostic.Parameter)
+		usageErr := shared.WithDiagnostic(d.UsageErr(err), diagnostic.Code, diagnostic.Parameter)
 		return shared.WithJSONRecoveryHint(usageErr, shared.CarriedJSONHint(err))
 	}
 
@@ -815,14 +815,11 @@ func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, conf
 	if len(body) == 0 {
 		return nil
 	}
-	if spec.RiskConfirm && !confirmed && riskConfirmationRequired(spec, body) {
-		if spec.RiskConfirmBodyField != "" {
-			if spec.Name == "platform-update-campaign" {
-				return missingConfirm(fmt.Errorf("--confirm is required unless status is %q and only non-spend fields are changed", spec.RiskConfirmBodyValue))
-			}
-			return missingConfirm(fmt.Errorf("--confirm is required unless %s is explicitly %q; otherwise acknowledge %s", spec.RiskConfirmBodyField, spec.RiskConfirmBodyValue, riskConfirmationImpact))
+	if spec.RiskConfirm && spec.RiskConfirmBodyField != "" && !confirmed && riskConfirmationRequired(spec, body) {
+		if spec.Name == "platform-update-campaign" {
+			return missingConfirm(fmt.Errorf("--confirm is required unless status is %q and only non-spend fields are changed", spec.RiskConfirmBodyValue))
 		}
-		return missingConfirm(fmt.Errorf("--confirm is required to acknowledge %s", riskConfirmationImpact))
+		return missingConfirm(fmt.Errorf("--confirm is required unless %s is explicitly %q; otherwise acknowledge %s", spec.RiskConfirmBodyField, spec.RiskConfirmBodyValue, riskConfirmationImpact))
 	}
 	if spec.Method == http.MethodPost && strings.HasPrefix(spec.Path, "v1/") && strings.HasSuffix(spec.Path, "/query") {
 		if err := validatePlatformQueryMigration(spec, body); err != nil {
@@ -877,7 +874,7 @@ func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, conf
 	}
 	if delegations, present := payload["delegations"]; present {
 		if spec.ConfirmBodyField == "delegations" && !confirmed {
-			return fmt.Errorf("--confirm is required when replacing delegations")
+			return missingConfirm(fmt.Errorf("--confirm is required when replacing delegations"))
 		}
 		if err := validateDelegations(delegations); err != nil {
 			return err

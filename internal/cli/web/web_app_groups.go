@@ -154,7 +154,7 @@ Example:
 				return d.UsageError("--identifier is required")
 			}
 			if err := webcore.ValidateDeveloperAppGroupIdentifier(resolvedIdentifier); err != nil {
-				return d.UsageError("--" + err.Error())
+				return d.UsageErr(fmt.Errorf("--%w", err))
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

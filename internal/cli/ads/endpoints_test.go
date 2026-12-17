@@ -784,6 +784,9 @@ func TestPlatformSpendRiskMutationsRequireConfirmationBeforeAuth(t *testing.T) {
 			if !errors.Is(err, flag.ErrHelp) || err.Error() != "--confirm is required to acknowledge potential Apple Ads spend, billing, delivery, targeting, or access impact" {
 				t.Fatalf("%q error = %v, want exact pre-auth confirmation usage error", command, err)
 			}
+			if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticRequiredInputMissing || diagnostic.Parameter != "--confirm" {
+				t.Fatalf("%q diagnostic = %+v, %v; want required_input_missing for --confirm", command, diagnostic, ok)
+			}
 		})
 	}
 }
@@ -818,8 +821,12 @@ func TestPlatformAdAccountUpdateBodySafeguards(t *testing.T) {
 		t.Fatalf("productFeatures error = %v", err)
 	}
 	delegations := json.RawMessage(`{"delegations":[{"resourceId":"123","resourceType":"CONTENT_PROVIDER"}]}`)
-	if err := validateEndpointBody(spec, delegations, false); err == nil || !strings.Contains(err.Error(), "--confirm") {
-		t.Fatalf("delegation confirm error = %v", err)
+	delegationErr := validateEndpointBody(spec, delegations, false)
+	if delegationErr == nil || !strings.Contains(delegationErr.Error(), "--confirm") {
+		t.Fatalf("delegation confirm error = %v", delegationErr)
+	}
+	if diagnostic, ok := shared.DiagnosticFromError(delegationErr); !ok || diagnostic.Code != shared.DiagnosticRequiredInputMissing || diagnostic.Parameter != "--confirm" {
+		t.Fatalf("delegation confirm diagnostic = %+v, %v; want required_input_missing for --confirm", diagnostic, ok)
 	}
 	if err := validateEndpointBody(spec, delegations, true); err != nil {
 		t.Fatalf("confirmed delegations error: %v", err)

@@ -95,12 +95,12 @@ Examples:
 
 			entries, err := readMetadataKeywordsPushEntries(d, inputValue)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			continueOnErrorValue, err := shared.ParseBoolFlag(*continueOnError, "--continue-on-error")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()

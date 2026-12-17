@@ -145,7 +145,7 @@ Examples:
 			defaultOutput := fmt.Sprintf("sales_report_%s_%s.tsv.gz", outputDate, string(salesType))
 			compressedPath, decompressedPath := shared.ResolveReportOutputPaths(*output, defaultOutput, ".tsv", *decompress)
 			if !*allowMissing {
-				if err := checkAnalyticsOutputFilesAvailable(d, compressedPath, decompressedPath); err != nil {
+				if err := d.CheckReportOutputsAvailable(compressedPath, decompressedPath); err != nil {
 					return fmt.Errorf("analytics sales: %w", err)
 				}
 			}
@@ -163,7 +163,7 @@ Examples:
 				if err != nil || !*allowMissing {
 					return report, err
 				}
-				if outputErr = checkAnalyticsOutputFilesAvailable(d, compressedPath, decompressedPath); outputErr != nil {
+				if outputErr = d.CheckReportOutputsAvailable(compressedPath, decompressedPath); outputErr != nil {
 					_ = report.Body.Close()
 					return nil, outputErr
 				}

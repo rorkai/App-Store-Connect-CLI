@@ -145,7 +145,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			resolvedKeyID := strings.TrimSpace(*keyID)
@@ -298,9 +298,6 @@ func wrapWebAuthCapabilitiesSessionError(err error) error {
 func webAuthCapabilitiesError(message string, cause error) error {
 	// A broker's refusal carries its own code and next step, which the summary
 	// message would hide.
-	if refusal := lentRequestRefusalError("web auth capabilities", cause); refusal != nil {
-		return refusal
-	}
 	if _, refused := errors.AsType[*webcore.BrokerError](cause); refused {
 		return fmt.Errorf("web auth capabilities failed: %w", cause)
 	}

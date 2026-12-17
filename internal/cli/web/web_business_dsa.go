@@ -41,7 +41,7 @@ Example:
 				return d.UsageError("unexpected positional arguments")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			accountID, client, requestCtx, cancel, err := resolveWebComplianceClient(ctx, d, authFlags, command)
 			defer cancel()

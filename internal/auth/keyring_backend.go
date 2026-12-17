@@ -181,6 +181,12 @@ func recordKeychainKeyFile(cred Credential) {
 	if name == "" {
 		return
 	}
+	keyPath := strings.TrimSpace(cred.PrivateKeyPath)
+	if keyPath != "" && !filepath.IsAbs(keyPath) {
+		// A path stored relative to the login directory names a different
+		// file from any other directory, so it neither records nor clears.
+		return
+	}
 	fingerprint, err := publicKeySHA256(cred.PrivateKeyPEM)
 	if err != nil {
 		return
@@ -201,12 +207,6 @@ func recordKeychainKeyFile(cred Credential) {
 		if strings.TrimSpace(cfg.KeychainMetadata[i].Name) == name {
 			index = i
 			break
-		}
-	}
-	keyPath := strings.TrimSpace(cred.PrivateKeyPath)
-	if keyPath != "" {
-		if absPath, err := filepath.Abs(keyPath); err == nil {
-			keyPath = absPath
 		}
 	}
 	entry := config.KeychainMetadata{

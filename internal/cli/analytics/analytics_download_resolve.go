@@ -66,7 +66,7 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 	}
 	since, err := parseAnalyticsSince(opts.since, d.Now())
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	outputDir := strings.TrimSpace(opts.outputDir)
 	if outputDir == "" {
@@ -81,7 +81,7 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 		return d.UsageErrorf("--category must be one of: %s", strings.Join(analyticsReportCategories, ", "))
 	}
 	if _, err := shared.ValidateOutputFormat(opts.outputFormat, opts.pretty); err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 
 	outputDir = filepath.Clean(outputDir)

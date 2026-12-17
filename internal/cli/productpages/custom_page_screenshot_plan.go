@@ -67,7 +67,7 @@ Examples:
 			}
 			deviceTypes, err := assets.NormalizeScreenshotPlanDeviceTypes(shared.SplitCSV(*devices))
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			ctx = asc.WithNoRedirectReads(ctx)
 			client, err := d.Client()

@@ -2,6 +2,7 @@ package bundleids
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -93,32 +94,32 @@ Examples:
 			}
 			sortValue, err := normalizeBundleIDSort(*sort)
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 
 			platformValues, err := normalizeBundleIDListPlatforms(shared.SplitCSV(*platform))
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 			fieldValues, err := shared.NormalizeSelection(*fields, bundleIDFieldsList(), "--fields")
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 			profileFieldValues, err := shared.NormalizeSelection(*profileFields, bundleIDProfileFieldsList(), "--profile-fields")
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 			capabilityFieldValues, err := shared.NormalizeSelection(*capabilityFields, bundleIDCapabilityFieldsList(), "--capability-fields")
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 			appFieldValues, err := shared.NormalizeSelection(*appFields, shared.AppFieldsList(), "--app-fields")
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 			includeValues, err := shared.NormalizeSelection(*include, bundleIDIncludeList(), "--include")
 			if err != nil {
-				return fmt.Errorf("bundle-ids list: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids list: %w", d.UsageErr(err))
 			}
 			if len(profileFieldValues) > 0 && !shared.HasInclude(includeValues, "profiles") {
 				return bundleIDsListIncludeRequirementUsageError(d, "--profile-fields", "--profile-fields requires --include profiles")
@@ -275,9 +276,9 @@ Examples:
 			if nameValue == "" {
 				return d.RequiredFlag("--name")
 			}
-			platformValue, err := shared.NormalizeBundleIDPlatform(*platform)
+			platformValue, err := shared.NormalizeBundleIDPlatform("--platform", *platform)
 			if err != nil {
-				return fmt.Errorf("bundle-ids create: %w", d.UsageError(err.Error()))
+				return fmt.Errorf("bundle-ids create: %w", d.UsageErr(err))
 			}
 			seedIDValue := strings.TrimSpace(*seedID)
 			seedIDSet := shared.FlagProvided(fs, "seed-id")
@@ -301,11 +302,35 @@ Examples:
 			}
 			resp, err := client.CreateBundleID(requestCtx, attrs)
 			if err != nil {
-				return fmt.Errorf("bundle-ids create: failed to create: %w", err)
+				err = fmt.Errorf("bundle-ids create: failed to create: %w", err)
+				if errors.Is(err, asc.ErrConflict) {
+					return explainBundleIDCreateConflict(requestCtx, client, identifierValue, err)
+				}
+				return err
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
+	}
+}
+
+// explainBundleIDCreateConflict reads the team's bundle IDs after Apple
+// refuses a create with 409, because Apple's error does not say whether this
+// team already registered the identifier. When the read fails, the error keeps
+// the general conflict hint, which lists every cause.
+func explainBundleIDCreateConflict(ctx context.Context, client *asc.Client, identifier string, err error) error {
+	existing, lookupErr := shared.FindBundleID(ctx, client, identifier)
+	switch {
+	case lookupErr == nil && existing != nil:
+		id := strings.TrimSpace(existing.Data.ID)
+		hint := fmt.Sprintf("This team already registered %s as bundle ID %s; use it instead of creating another (asc bundle-ids view --id %s).", identifier, id, id)
+		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint},
+			"This team already registered this identifier. Find its bundle ID with `asc bundle-ids list --identifier IDENTIFIER` and use it instead of creating another.")
+	case errors.Is(lookupErr, shared.ErrBundleIDNotFound):
+		const hint = "No bundle ID on this team uses this identifier, so another team registered it or Apple refused the --name. Choose a different --identifier, or use only letters, digits and spaces in --name (no non-ASCII letters or characters such as @ & * ' \")."
+		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+	default:
+		return err
 	}
 }
 
@@ -363,7 +388,7 @@ func normalizeBundleIDListPlatforms(values []string) ([]string, error) {
 
 	normalized := make([]string, 0, len(values))
 	for _, value := range values {
-		platform, err := shared.NormalizeBundleIDPlatform(value)
+		platform, err := shared.NormalizeBundleIDPlatform("--platform", value)
 		if err != nil {
 			return nil, err
 		}

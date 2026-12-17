@@ -45,7 +45,7 @@ func gameCenterBlockedPlayersListCommand(d *shared.Deps) *ffcli.Command {
 		}
 		selected, err := shared.NormalizeSelection(*fields, []string{"nickname", "blocked", "bundleId"}, "--fields")
 		if err != nil {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		if provided["fields"] && len(selected) == 0 {
 			return d.UsageError("--fields must not be empty")

@@ -2295,7 +2295,7 @@ func validateSort(value string, allowed ...string) error {
 	if slices.Contains(allowed, value) {
 		return nil
 	}
-	return fmt.Errorf("--sort must be one of: %s", strings.Join(allowed, ", "))
+	return &InvalidFlagValueError{Flag: "--sort", Allowed: allowed}
 }
 
 // ValidateInclude validates a comma-separated --include value against the set

@@ -2,7 +2,6 @@ package apps
 
 import (
 	"flag"
-	"fmt"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -14,7 +13,7 @@ func normalizeSparseField(fs *flag.FlagSet, value string, allowed []string, flag
 		return nil, err
 	}
 	if shared.FlagProvided(fs, strings.TrimPrefix(flagName, "--")) && len(values) == 0 {
-		return nil, fmt.Errorf("%s must not be empty", flagName)
+		return nil, &shared.InvalidFlagValueError{Flag: flagName, Allowed: allowed, List: true, Message: flagName + " must not be empty"}
 	}
 	return values, nil
 }

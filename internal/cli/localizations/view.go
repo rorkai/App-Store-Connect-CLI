@@ -45,7 +45,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			normalizedType, err := shared.NormalizeLocalizationType(*locType)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			resourceType, allowedFields := "appStoreVersionLocalizations", versionLocalizationFieldList()
 			if normalizedType == shared.LocalizationTypeAppInfo {
@@ -53,7 +53,7 @@ Examples:
 			}
 			fieldValues, err := shared.NormalizeSelection(*fields, allowedFields, "--fields")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			fieldsProvided := shared.FlagProvided(fs, "fields")
 			if fieldsProvided && len(fieldValues) == 0 {

@@ -113,16 +113,6 @@ func metadataLocaleFileError(d *shared.Deps, scope, fileName string, cause error
 	)
 }
 
-// metadataInvalidFlagValueError reports an unsupported value for parameter,
-// whose message lists the supported values, as invalid input on that flag.
-func metadataInvalidFlagValueError(d *shared.Deps, parameter string, err error) error {
-	return shared.WithDiagnostic(
-		shared.WithJSONRecoveryHint(d.UsageError(err.Error()), shared.JSONHint(err.Error()+".")),
-		shared.DiagnosticInvalidInput,
-		parameter,
-	)
-}
-
 func metadataRequiredInputError(d *shared.Deps, parameter, message string) error {
 	trimmed := strings.TrimSpace(message)
 	fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", trimmed)

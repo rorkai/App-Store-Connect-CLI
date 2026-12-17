@@ -102,7 +102,7 @@ func TestResolveScreenshotPlanVersionRefusesRedirectBeforeVersionSelection(t *te
 		}
 	}))
 
-	_, _, _, err := resolveScreenshotPlanVersion(context.Background(), client, "123456789", "1.2.3", "", "IOS")
+	_, _, _, err := resolveScreenshotPlanVersion(context.Background(), client, "123456789", "1.2.3", "", "IOS", nil)
 	if err == nil {
 		t.Fatal("resolveScreenshotPlanVersion() error = nil, want refused redirect")
 	}

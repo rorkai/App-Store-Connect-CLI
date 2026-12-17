@@ -22,7 +22,7 @@ var openBrokeredSessionFn = webcore.OpenBrokeredSession
 func webBrokerFromEnv(d *shared.Deps) (webcore.Broker, bool, error) {
 	broker, ok, err := webcore.BrokerFromEnv()
 	if err != nil {
-		return broker, ok, d.UsageError(err.Error())
+		return broker, ok, d.UsageErr(err)
 	}
 	return broker, ok, nil
 }
@@ -103,13 +103,6 @@ func agreementsBrokerRefusalError(operation string, err error) error {
 func dsaBrokerRefusalError(operation string, err error) error {
 	return brokerRefusalError(operation, "DSA status can't be read through the lent web session",
 		"The web session broker does not lend Digital Services Act trader pages, so do not retry; ask the Account Holder to check DSA trader status in App Store Connect under Business (https://appstoreconnect.apple.com/business).", err)
-}
-
-// lentRequestRefusalError explains a broker's 403 refusal of any request the
-// broker does not lend. It returns nil for any other error.
-func lentRequestRefusalError(operation string, err error) error {
-	return brokerRefusalError(operation, "the lent web session can't send this request",
-		"The web session broker does not lend this request, so do not retry or sign in again; do this step in App Store Connect (https://appstoreconnect.apple.com) or ask the broker's owner.", err)
 }
 
 // brokerRefusalError reports a broker's 403 as a refusal no retry or sign-in

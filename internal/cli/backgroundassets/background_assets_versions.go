@@ -3,6 +3,7 @@ package backgroundassets
 import (
 	"context"
 	"flag"
+	"fmt"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -73,13 +74,13 @@ Examples:
 			sortBy = fs.String("sort", "", "Sort by: "+strings.Join(backgroundAssetVersionSortValues, ", "))
 			return func() error {
 				var err error
-				platforms, err = parseBackgroundAssetEnumCSV("--platform", *platform, shared.PlatformList())
+				platforms, err = parseBackgroundAssetPlatformsCSV("--platform", *platform)
 				if err != nil {
-					return d.UsageErrorf("background-assets versions list: %v", err)
+					return d.UsageErr(fmt.Errorf("background-assets versions list: %w", err))
 				}
 				states, err = parseBackgroundAssetEnumCSV("--state", *state, backgroundAssetVersionStates)
 				if err != nil {
-					return d.UsageErrorf("background-assets versions list: %v", err)
+					return d.UsageErr(fmt.Errorf("background-assets versions list: %w", err))
 				}
 				versions = shared.SplitCSV(*version)
 				if strings.TrimSpace(*version) != "" && len(versions) == 0 {
@@ -87,18 +88,18 @@ Examples:
 				}
 				internalBetaStates, err = parseBackgroundAssetEnumCSV("--internal-beta-state", *internalBetaState, backgroundAssetInternalBetaState)
 				if err != nil {
-					return d.UsageErrorf("background-assets versions list: %v", err)
+					return d.UsageErr(fmt.Errorf("background-assets versions list: %w", err))
 				}
 				externalBetaStates, err = parseBackgroundAssetEnumCSV("--external-beta-state", *externalBetaState, backgroundAssetExternalBetaState)
 				if err != nil {
-					return d.UsageErrorf("background-assets versions list: %v", err)
+					return d.UsageErr(fmt.Errorf("background-assets versions list: %w", err))
 				}
 				appStoreStates, err = parseBackgroundAssetEnumCSV("--app-store-state", *appStoreState, backgroundAssetAppStoreState)
 				if err != nil {
-					return d.UsageErrorf("background-assets versions list: %v", err)
+					return d.UsageErr(fmt.Errorf("background-assets versions list: %w", err))
 				}
 				if err := shared.ValidateSort(*sortBy, backgroundAssetVersionSortValues...); err != nil {
-					return d.UsageErrorf("background-assets versions list: %v", err)
+					return d.UsageErr(fmt.Errorf("background-assets versions list: %w", err))
 				}
 				return nil
 			}
