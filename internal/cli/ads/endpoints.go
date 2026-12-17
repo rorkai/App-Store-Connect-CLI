@@ -1347,6 +1347,13 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 			}
 		}
 	}
+	if payload.Options != nil {
+		for _, row := range payload.Options.IncludeRows {
+			if row != "GRAND_TOTAL" && row != "EMPTY_METRICS" {
+				return fmt.Errorf("options.includeRows value %q is not supported; use GRAND_TOTAL or EMPTY_METRICS", row)
+			}
+		}
+	}
 	if payload.Options != nil && len(payload.GroupBy) > 0 && slices.Contains(payload.Options.IncludeRows, "EMPTY_METRICS") {
 		return fmt.Errorf("options.includeRows cannot combine EMPTY_METRICS with groupBy")
 	}
@@ -1361,11 +1368,13 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 
 	var (
 		entity        string
-		allowedGroups []string
+		allowedGroups = []string{"deviceClass", "ageRange", "gender", "countryCode", "adminArea", "locality", "countryOrRegion"}
 		hourly        = true
 		utc           = true
 	)
 	switch specName {
+	case "platform-get-app-campaign-reports":
+		entity = "campaign"
 	case "platform-get-app-ad-group-reports":
 		entity = "ad group"
 	case "platform-get-app-ad-reports":
@@ -1375,10 +1384,10 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 	case "platform-get-app-search-term-reports":
 		entity, allowedGroups, hourly, utc = "search term", []string{"deviceClass", "countryOrRegion"}, false, false
 	}
-	if entity != "" && !slices.ContainsFunc(payload.Filters, func(f querySelectorFilter) bool { return strings.TrimSpace(f.Field) == "campaignId" }) {
+	if entity != "" && entity != "campaign" && !slices.ContainsFunc(payload.Filters, func(f querySelectorFilter) bool { return strings.TrimSpace(f.Field) == "campaignId" }) {
 		return fmt.Errorf("%s reports require a campaignId filter (from asc ads campaigns find)", entity)
 	}
-	if allowedGroups != nil {
+	if entity != "" {
 		for _, group := range payload.GroupBy {
 			if !slices.Contains(allowedGroups, group) {
 				return fmt.Errorf("%s reports can't group by %q; supported groupBy: %s", entity, group, strings.Join(allowedGroups, ", "))
@@ -1404,6 +1413,8 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 	switch {
 	case granularity == "HOURLY" && days > 7:
 		return fmt.Errorf("HOURLY granularity requires a timeRange of 7 days or less")
+	case granularity == "HOURLY" && start.Before(time.Now().UTC().AddDate(0, 0, -366)):
+		return fmt.Errorf("HOURLY granularity requires timeRange.start within the last 365 days")
 	case granularity == "DAILY" && days > 90:
 		return fmt.Errorf("DAILY granularity requires a timeRange of 90 days or less")
 	case granularity == "WEEKLY" && days < 14:

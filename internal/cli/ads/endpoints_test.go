@@ -1675,6 +1675,24 @@ func TestPlatformAppsReportValidation(t *testing.T) {
 			wantErr: `keyword reports can't group by "gender"`,
 		},
 		{
+			name:    "campaign report grouped by unsupported dimension",
+			path:    []string{"reports", "apps", "campaigns"},
+			body:    `{"groupBy":["adGroupId"]}`,
+			wantErr: `campaign reports can't group by "adGroupId"`,
+		},
+		{
+			name:    "unsupported includeRows value",
+			path:    []string{"reports", "apps", "campaigns"},
+			body:    `{"options":{"includeRows":["ROW_TOTALS"]}}`,
+			wantErr: `options.includeRows value "ROW_TOTALS" is not supported`,
+		},
+		{
+			name:    "hourly granularity starting more than 365 days ago",
+			path:    []string{"reports", "apps", "keywords"},
+			body:    `{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"timeRange":{"start":"2020-01-01","end":"2020-01-02","granularity":"HOURLY"}}`,
+			wantErr: "HOURLY granularity requires timeRange.start within the last 365 days",
+		},
+		{
 			name:    "search term report in UTC",
 			path:    []string{"reports", "apps", "search-terms"},
 			body:    `{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"timeRange":{"start":"2026-08-01","end":"2026-08-05","timeZone":"UTC"}}`,
