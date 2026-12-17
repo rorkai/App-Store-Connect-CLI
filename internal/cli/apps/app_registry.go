@@ -128,7 +128,7 @@ func appsRegistryPull(d *shared.Deps, ctx context.Context, opts appsRegistryPull
 		return d.RequiredFlagError("--path", "--path is required")
 	}
 	if opts.PruneMissing && !opts.DryRun && !opts.Confirm {
-		return d.UsageError("--confirm is required with --prune-missing unless --dry-run is set")
+		return d.MissingUsageError("--confirm is required with --prune-missing unless --dry-run is set")
 	}
 	output, err := shared.ValidateOutputFormat(opts.Output, opts.Pretty)
 	if err != nil {

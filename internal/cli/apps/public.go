@@ -153,7 +153,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if *limit < 1 || *limit > 200 {
-				return d.UsageError("apps public search: --limit must be between 1 and 200")
+				return d.InvalidUsageError("apps public search: --limit must be between 1 and 200")
 			}
 			termValue := strings.TrimSpace(*term)
 			if termValue == "" {

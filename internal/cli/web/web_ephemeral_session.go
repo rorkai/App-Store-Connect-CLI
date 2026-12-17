@@ -25,7 +25,7 @@ func validateSessionFromEnvFlags(d *shared.Deps, flags webSessionFlags) error {
 		}
 	})
 	if unsupported != "" {
-		return d.UsageError("--" + unsupported + " is unsupported with --session-from-env")
+		return d.InvalidUsageError("--" + unsupported + " is unsupported with --session-from-env")
 	}
 	return nil
 }
@@ -36,7 +36,7 @@ func resolveSessionFromEnv(ctx context.Context, d *shared.Deps, flags webSession
 	}
 	for _, name := range []string{"ASC_WEB_SESSION_PROVIDER", "ASC_WEB_SESSION_CSRF"} {
 		if os.Getenv(name) != "" {
-			return nil, d.UsageError(name + " is unsupported with --session-from-env")
+			return nil, d.InvalidUsageError(name + " is unsupported with --session-from-env")
 		}
 	}
 	value := os.Getenv(webSessionBundleEnvName)
@@ -49,7 +49,7 @@ func resolveSessionFromEnv(ctx context.Context, d *shared.Deps, flags webSession
 	bundle, err := webcore.DecodeSessionBundle([]byte(value))
 	if err != nil {
 		// Decoder errors may contain caller-controlled credential fields.
-		return nil, d.UsageError("invalid session bundle from " + webSessionBundleEnvName)
+		return nil, d.InvalidUsageError("invalid session bundle from " + webSessionBundleEnvName)
 	}
 	if appleID := strings.TrimSpace(*flags.appleID); appleID != "" && !strings.EqualFold(appleID, strings.TrimSpace(bundle.AppleID)) {
 		return nil, d.UsageError("session bundle does not match --apple-id")

@@ -48,7 +48,7 @@ Examples:
 				return err
 			}
 			if strings.TrimSpace(*submissionID) != "" && strings.TrimSpace(*versionID) != "" {
-				return d.UsageError("--id and --version-id are mutually exclusive")
+				return d.InvalidUsageError("--id and --version-id are mutually exclusive")
 			}
 
 			client, err := d.Client()

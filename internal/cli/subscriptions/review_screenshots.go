@@ -68,7 +68,7 @@ Examples:
 				return shared.MissingRequiredUsageError("--screenshot-id")
 			}
 			if id != "" && subID != "" {
-				return shared.WithDiagnostic(d.UsageError("--screenshot-id and --subscription-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--subscription-id")
+				return shared.WithDiagnostic(d.InvalidUsageError("--screenshot-id and --subscription-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--subscription-id")
 			}
 			if id != "" && explicitAppValue != "" {
 				return shared.WithDiagnostic(d.UsageError("--app scopes --subscription-id; pass --app with --subscription-id, not with --screenshot-id"), shared.DiagnosticConflictingInput, "--app")

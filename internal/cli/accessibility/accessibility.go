@@ -68,15 +68,15 @@ Examples:
 				var err error
 				deviceFamilies, err = normalizeAccessibilityDeviceFamilies(shared.SplitCSVUpper(*deviceFamily))
 				if err != nil {
-					return d.UsageErrorf("accessibility list: %v", err)
+					return d.UsageErr(fmt.Errorf("accessibility list: %w", err))
 				}
 				states, err = normalizeAccessibilityStates(shared.SplitCSVUpper(*state))
 				if err != nil {
-					return d.UsageErrorf("accessibility list: %v", err)
+					return d.UsageErr(fmt.Errorf("accessibility list: %w", err))
 				}
 				fieldsValue, err = normalizeAccessibilityDeclarationFields(*fields)
 				if err != nil {
-					return d.UsageErrorf("accessibility list: %v", err)
+					return d.UsageErr(fmt.Errorf("accessibility list: %w", err))
 				}
 				return nil
 			}
@@ -113,7 +113,7 @@ Examples:
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(accessibilityDeclarationFieldList(), ", "))
 			return func() (err error) {
 				if fieldsValue, err = normalizeAccessibilityDeclarationFields(*fields); err != nil {
-					return d.UsageErrorf("accessibility view: %v", err)
+					return d.UsageErr(fmt.Errorf("accessibility view: %w", err))
 				}
 				return nil
 			}
@@ -167,7 +167,7 @@ Examples:
 
 			normalizedDeviceFamily, err := normalizeAccessibilityDeviceFamily(deviceFamilyValue)
 			if err != nil {
-				return d.UsageErrorf("accessibility create: %v", err)
+				return d.UsageErr(fmt.Errorf("accessibility create: %w", err))
 			}
 
 			attrs, err := buildAccessibilityDeclarationCreateAttributes(normalizedDeviceFamily, map[string]string{
@@ -182,7 +182,7 @@ Examples:
 				"supports-voiceover":                         *supportsVoiceover,
 			})
 			if err != nil {
-				return d.UsageErrorf("accessibility create: %v", err)
+				return d.UsageErr(fmt.Errorf("accessibility create: %w", err))
 			}
 
 			client, err := d.Client()
@@ -250,7 +250,7 @@ Examples:
 				"supports-voiceover":                         *supportsVoiceover,
 			})
 			if err != nil {
-				return d.UsageErrorf("accessibility update: %v", err)
+				return d.UsageErr(fmt.Errorf("accessibility update: %w", err))
 			}
 
 			if !asc.HasAccessibilityDeclarationUpdates(attrs) {

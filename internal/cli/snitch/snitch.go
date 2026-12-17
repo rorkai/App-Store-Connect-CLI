@@ -111,7 +111,7 @@ Examples:
 		},
 		Exec: func(ctx context.Context, args []string) error {
 			if len(args) == 0 {
-				return d.UsageError("description is required")
+				return d.MissingUsageError("description is required")
 			}
 
 			description, err := descriptionFromArgs(d, args, fs)
@@ -121,7 +121,7 @@ Examples:
 
 			sev := strings.TrimSpace(strings.ToLower(*severity))
 			if !isValidSeverity(sev) {
-				return d.UsageErrorf("--severity must be one of: %s", strings.Join(validSeverities, ", "))
+				return d.InvalidUsageErrorf("--severity must be one of: %s", strings.Join(validSeverities, ", "))
 			}
 
 			entry := LogEntry{
@@ -229,7 +229,7 @@ func descriptionFromArgs(d *shared.Deps, args []string, fs *flag.FlagSet) (strin
 
 	description := strings.TrimSpace(strings.Join(parts, " "))
 	if description == "" {
-		return "", d.UsageError("description must not be empty")
+		return "", d.InvalidUsageError("description must not be empty")
 	}
 
 	return description, nil

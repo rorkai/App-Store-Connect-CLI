@@ -75,7 +75,7 @@ Examples:
 			}
 			if strings.TrimSpace(*group) != "" && strings.TrimSpace(*buildID) != "" {
 				return shared.WithDiagnostic(
-					d.UsageError("--group cannot be combined with --build-id"),
+					d.InvalidUsageError("--group cannot be combined with --build-id"),
 					shared.DiagnosticConflictingInput,
 					"",
 				)
@@ -93,7 +93,7 @@ Examples:
 			}
 			if strings.HasSuffix(outputValue, string(filepath.Separator)) {
 				return shared.WithDiagnostic(
-					d.UsageError("--output must be a file path"),
+					d.InvalidUsageError("--output must be a file path"),
 					shared.DiagnosticInvalidInput,
 					"--output",
 				)
@@ -968,7 +968,7 @@ func isAllEmpty(record []string) bool {
 func validateBetaTestersCSVHeader(d *shared.Deps, header []string) (map[string]int, error) {
 	if len(header) == 0 {
 		return nil, shared.WithDiagnostic(
-			d.UsageError("CSV header row is required"),
+			d.MissingUsageError("CSV header row is required"),
 			shared.DiagnosticFileInvalidFormat,
 			"--input",
 		)
@@ -1004,7 +1004,7 @@ func validateBetaTestersCSVHeader(d *shared.Deps, header []string) (map[string]i
 	}
 	if _, ok := idx["email"]; !ok {
 		return nil, shared.WithDiagnostic(
-			d.UsageError("CSV header must include required column \"email\""),
+			d.MissingUsageError("CSV header must include required column \"email\""),
 			shared.DiagnosticFileInvalidFormat,
 			"--input",
 		)
@@ -1015,7 +1015,7 @@ func validateBetaTestersCSVHeader(d *shared.Deps, header []string) (map[string]i
 func parseBetaTestersCSVHeader(d *shared.Deps, firstRow []string) (map[string]int, bool, error) {
 	if len(firstRow) == 0 {
 		return nil, false, shared.WithDiagnostic(
-			d.UsageError("CSV header row is required"),
+			d.MissingUsageError("CSV header row is required"),
 			shared.DiagnosticFileInvalidFormat,
 			"--input",
 		)

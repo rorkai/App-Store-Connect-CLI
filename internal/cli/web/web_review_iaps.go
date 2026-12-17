@@ -57,7 +57,7 @@ func validateReviewIAPAttachInputs(d *shared.Deps, appID, iapID string, confirm 
 	case strings.TrimSpace(appID) == "":
 		return d.RequiredFlagError("--app", "--app is required (or set ASC_APP_ID)")
 	case shared.SelectorNeedsLookup(appID):
-		return d.UsageError("--app must be a numeric App Store Connect app ID")
+		return d.InvalidUsageError("--app must be a numeric App Store Connect app ID")
 	case strings.TrimSpace(iapID) == "":
 		return d.RequiredFlagError("--iap-id", "--iap-id is required")
 	case !confirm:
@@ -214,7 +214,7 @@ expose the public numeric ASC IAP id, so that numeric id is not resolved by this
 			trimmedIAPID := strings.TrimSpace(*iapID)
 			trimmedSubmissionID := strings.TrimSpace(*submissionID)
 			if *submissionID != "" && trimmedSubmissionID == "" {
-				return d.UsageError("--submission must not be blank")
+				return d.InvalidUsageError("--submission must not be blank")
 			}
 			if err := validateReviewIAPAttachInputs(d, trimmedAppID, trimmedIAPID, *confirm); err != nil {
 				return err

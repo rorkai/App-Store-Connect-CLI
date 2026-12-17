@@ -57,7 +57,7 @@ Examples:
 			}
 			fieldsProvided := shared.FlagProvided(fs, "fields")
 			if fieldsProvided && len(fieldValues) == 0 {
-				return d.UsageError("--fields must not be empty")
+				return d.InvalidUsageError("--fields must not be empty")
 			}
 			if include.Provided() && normalizedType != shared.LocalizationTypeVersion {
 				return d.UsageError("--include requires --type version")

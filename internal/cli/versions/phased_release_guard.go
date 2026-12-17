@@ -81,25 +81,25 @@ Examples:
 				return d.RequiredFlag("--version-id")
 			}
 			if len(args) == 0 {
-				return d.UsageError("a check command is required after --")
+				return d.MissingUsageError("a check command is required after --")
 			}
 			if *confirm && *dryRun {
-				return d.UsageError("--confirm and --dry-run are mutually exclusive")
+				return d.InvalidUsageError("--confirm and --dry-run are mutually exclusive")
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
 			}
 			if *pollInterval <= 0 {
-				return d.UsageError("--poll-interval must be greater than 0")
+				return d.InvalidUsageError("--poll-interval must be greater than 0")
 			}
 			if *checkTimeout <= 0 {
-				return d.UsageError("--check-timeout must be greater than 0")
+				return d.InvalidUsageError("--check-timeout must be greater than 0")
 			}
 			if *maxPolls < 0 {
-				return d.UsageError("--max-polls must be greater than or equal to 0")
+				return d.InvalidUsageError("--max-polls must be greater than or equal to 0")
 			}
 			if *completeOnDay < 0 || *completeOnDay > 7 {
-				return d.UsageError("--complete-on-day must be between 1 and 7")
+				return d.InvalidUsageError("--complete-on-day must be between 1 and 7")
 			}
 
 			client, err := d.Client()

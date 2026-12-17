@@ -355,7 +355,7 @@ func validateSigningSyncLifecycleFlags(d *shared.Deps, profileType, storageKind,
 		return d.UsageError("--include-mac-in-profiles supports only IOS_APP_DEVELOPMENT and IOS_APP_ADHOC profiles")
 	}
 	if includeMac && strings.TrimSpace(deviceIDs) != "" {
-		return d.UsageError("--include-mac-in-profiles cannot be combined with --device; list Mac device IDs in --device instead")
+		return d.InvalidUsageError("--include-mac-in-profiles cannot be combined with --device; list Mac device IDs in --device instead")
 	}
 	if (renewExpired || forceForNewDevices) && storageKind != signingSyncStorageGit {
 		return d.UsageErrorf("--renew-expired and --force-for-new-devices require --storage %s so replaced profiles can be removed from the store", signingSyncStorageGit)

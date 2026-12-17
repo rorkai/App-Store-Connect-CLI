@@ -74,7 +74,7 @@ Examples:
 			id := strings.TrimSpace(*versionID)
 			subscription := strings.TrimSpace(*subscriptionID)
 			if id != "" && subscription != "" {
-				return d.UsageError("--version-id and --subscription-id are mutually exclusive")
+				return d.InvalidUsageError("--version-id and --subscription-id are mutually exclusive")
 			}
 			if subscription == "" && shared.FlagProvided(fs, "app") {
 				return d.UsageError("--app requires --subscription-id")
@@ -309,10 +309,10 @@ Examples:
 				return d.RequiredFlag("--id")
 			}
 			if name.set && *clearName {
-				return d.UsageError("--name cannot be used with --clear-name")
+				return d.InvalidUsageError("--name cannot be used with --clear-name")
 			}
 			if description.set && *clearDescription {
-				return d.UsageError("--description cannot be used with --clear-description")
+				return d.InvalidUsageError("--description cannot be used with --clear-description")
 			}
 			if !name.set && !description.set && !*clearName && !*clearDescription {
 				return d.UpdateFlagRequired(fs, &name, &description, clearName, clearDescription)

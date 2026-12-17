@@ -95,7 +95,7 @@ Examples:
 		if *noWait {
 			pollSet := shared.FlagProvided(fs, "poll-interval")
 			if pollSet {
-				return d.UsageError("asset-library videos upload: --no-wait cannot be combined with --poll-interval")
+				return d.InvalidUsageError("asset-library videos upload: --no-wait cannot be combined with --poll-interval")
 			}
 		}
 		ctx, pollErr := pollInterval.ApplyWith(ctx, d)
@@ -103,19 +103,19 @@ Examples:
 			return pollErr
 		}
 		if err := shared.ValidateBoundOutputFlags(fs); err != nil {
-			return d.UsageErrorf("asset-library videos upload: %v", err)
+			return d.UsageErr(fmt.Errorf("asset-library videos upload: %w", err))
 		}
 		selected, err := normalizeAssetCategory(*category)
 		if err != nil {
-			return d.UsageErrorf("asset-library videos upload: %v", err)
+			return d.UsageErr(fmt.Errorf("asset-library videos upload: %w", err))
 		}
 		selectedReferenceName, err := uploadReferenceName(fs, *referenceName)
 		if err != nil {
-			return d.UsageErrorf("asset-library videos upload: %v", err)
+			return d.UsageErr(fmt.Errorf("asset-library videos upload: %w", err))
 		}
 		selectedTimeCode, err := uploadTimeCode(fs, *timeCode)
 		if err != nil {
-			return d.UsageErrorf("asset-library videos upload: %v", err)
+			return d.UsageErr(fmt.Errorf("asset-library videos upload: %w", err))
 		}
 		id, appValue := strings.TrimSpace(*library), strings.TrimSpace(*app)
 		if err := validateLibrarySelector(d, "asset-library videos upload", id, appValue); err != nil {
@@ -141,7 +141,7 @@ Examples:
 			return fmt.Errorf("asset-library videos upload: read specifications: %w", err)
 		}
 		if err := matchLibraryVideoSpec(reference, selected, staged.properties, staged.size, filepath.Ext(source)); err != nil {
-			return d.UsageErrorf("asset-library videos upload: %v", err)
+			return d.UsageErr(fmt.Errorf("asset-library videos upload: %w", err))
 		}
 		if _, err := staged.file.Seek(0, io.SeekStart); err != nil {
 			return err
@@ -201,7 +201,7 @@ func stageLibraryVideo(ctx context.Context, d *shared.Deps, command, flagName, s
 	}
 	file, err := rootfs.OpenFile(source)
 	if err != nil {
-		return nil, d.UsageErrorf("%s: %s: %v", command, flagName, err)
+		return nil, d.UsageErr(fmt.Errorf("%s: %s: %w", command, flagName, err))
 	}
 	defer file.Close()
 	return stageLibraryVideoFile(ctx, d, command, source, file)
@@ -213,7 +213,7 @@ func stageLibraryVideoFile(ctx context.Context, d *shared.Deps, command, source 
 		return nil, fmt.Errorf("%s: %w", command, err)
 	}
 	if err := asc.ValidateAssetFileInfo(source, info); err != nil {
-		return nil, d.UsageErrorf("%s: %v", command, err)
+		return nil, d.UsageErr(fmt.Errorf("%s: %w", command, err))
 	}
 	if info.Size() > 524288000 {
 		return nil, d.UsageErrorf("%s: file exceeds 500 MiB", command)
@@ -244,7 +244,7 @@ func stageLibraryVideoFile(ctx context.Context, d *shared.Deps, command, source 
 		return nil, err
 	}
 	if staged.properties, err = inspectLibraryVideo(ctx, filepath.Join(staged.dir, stagedName)); err != nil {
-		return nil, d.UsageErrorf("%s: %v", command, err)
+		return nil, d.UsageErr(fmt.Errorf("%s: %w", command, err))
 	}
 	return staged, nil
 }

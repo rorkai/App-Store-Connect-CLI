@@ -110,7 +110,7 @@ func readSubscriptionIntroductoryOffersImportCSV(d *shared.Deps, path string) ([
 
 func parseSubscriptionIntroductoryOffersImportCSVHeader(d *shared.Deps, header []string) (map[string]int, error) {
 	if len(header) == 0 {
-		return nil, d.UsageError("CSV header row is required")
+		return nil, d.MissingUsageError("CSV header row is required")
 	}
 
 	columnIdx := make(map[string]int)
@@ -129,7 +129,7 @@ func parseSubscriptionIntroductoryOffersImportCSVHeader(d *shared.Deps, header [
 		columnIdx[canonical] = idx
 	}
 	if _, ok := columnIdx["territory"]; !ok {
-		return nil, d.UsageError(`CSV header must include required column "territory"`)
+		return nil, d.MissingUsageError(`CSV header must include required column "territory"`)
 	}
 
 	return columnIdx, nil
@@ -148,7 +148,7 @@ func parseSubscriptionIntroductoryOffersImportCSVRow(d *shared.Deps, record []st
 	if startDate != "" {
 		normalized, err := shared.NormalizeDate(startDate, "--start-date")
 		if err != nil {
-			return subscriptionIntroductoryOfferImportCSVRow{}, d.UsageErrorf("row %d: %v", rowNumber, err)
+			return subscriptionIntroductoryOfferImportCSVRow{}, d.UsageErr(fmt.Errorf("row %d: %w", rowNumber, err))
 		}
 		startDate = normalized
 	}
@@ -157,7 +157,7 @@ func parseSubscriptionIntroductoryOffersImportCSVRow(d *shared.Deps, record []st
 	if endDate != "" {
 		normalized, err := shared.NormalizeDate(endDate, "--end-date")
 		if err != nil {
-			return subscriptionIntroductoryOfferImportCSVRow{}, d.UsageErrorf("row %d: %v", rowNumber, err)
+			return subscriptionIntroductoryOfferImportCSVRow{}, d.UsageErr(fmt.Errorf("row %d: %w", rowNumber, err))
 		}
 		endDate = normalized
 	}
@@ -166,7 +166,7 @@ func parseSubscriptionIntroductoryOffersImportCSVRow(d *shared.Deps, record []st
 	if offerMode != "" {
 		normalized, err := normalizeSubscriptionOfferMode(offerMode)
 		if err != nil {
-			return subscriptionIntroductoryOfferImportCSVRow{}, d.UsageErrorf("row %d: %v", rowNumber, err)
+			return subscriptionIntroductoryOfferImportCSVRow{}, d.UsageErr(fmt.Errorf("row %d: %w", rowNumber, err))
 		}
 		offerMode = string(normalized)
 	}
@@ -175,7 +175,7 @@ func parseSubscriptionIntroductoryOffersImportCSVRow(d *shared.Deps, record []st
 	if offerDuration != "" {
 		normalized, err := normalizeSubscriptionOfferDuration(offerDuration)
 		if err != nil {
-			return subscriptionIntroductoryOfferImportCSVRow{}, d.UsageErrorf("row %d: %v", rowNumber, err)
+			return subscriptionIntroductoryOfferImportCSVRow{}, d.UsageErr(fmt.Errorf("row %d: %w", rowNumber, err))
 		}
 		offerDuration = string(normalized)
 	}
@@ -186,10 +186,10 @@ func parseSubscriptionIntroductoryOffersImportCSVRow(d *shared.Deps, record []st
 	if numberOfPeriodsRaw != "" {
 		parsed, err := strconv.Atoi(numberOfPeriodsRaw)
 		if err != nil {
-			return subscriptionIntroductoryOfferImportCSVRow{}, d.UsageErrorf("row %d: number_of_periods must be a positive integer", rowNumber)
+			return subscriptionIntroductoryOfferImportCSVRow{}, d.InvalidUsageErrorf("row %d: number_of_periods must be a positive integer", rowNumber)
 		}
 		if parsed <= 0 {
-			return subscriptionIntroductoryOfferImportCSVRow{}, d.UsageErrorf("row %d: number_of_periods must be a positive integer", rowNumber)
+			return subscriptionIntroductoryOfferImportCSVRow{}, d.InvalidUsageErrorf("row %d: number_of_periods must be a positive integer", rowNumber)
 		}
 		numberOfPeriods = parsed
 		hasPeriods = true
@@ -199,14 +199,14 @@ func parseSubscriptionIntroductoryOffersImportCSVRow(d *shared.Deps, record []st
 	if value := get("target_subscription_plan_type"); value != "" {
 		normalized, err := shared.NormalizeSubscriptionPlanType(value, "target_subscription_plan_type")
 		if err != nil {
-			return subscriptionIntroductoryOfferImportCSVRow{}, d.UsageErrorf("row %d: %v", rowNumber, err)
+			return subscriptionIntroductoryOfferImportCSVRow{}, d.UsageErr(fmt.Errorf("row %d: %w", rowNumber, err))
 		}
 		planType = normalized
 	}
 
 	territoryID, err := normalizeSubscriptionIntroductoryOfferImportTerritoryID(get("territory"))
 	if err != nil {
-		return subscriptionIntroductoryOfferImportCSVRow{}, d.UsageErrorf("row %d: %v", rowNumber, err)
+		return subscriptionIntroductoryOfferImportCSVRow{}, d.UsageErr(fmt.Errorf("row %d: %w", rowNumber, err))
 	}
 
 	return subscriptionIntroductoryOfferImportCSVRow{
@@ -262,7 +262,7 @@ func resolveSubscriptionIntroductoryOfferImportRows(d *shared.Deps,
 			offerMode = defaults.offerMode
 		}
 		if offerMode == "" {
-			return nil, d.UsageErrorf("row %d: offer_mode is required", row.row)
+			return nil, d.MissingUsageErrorf("row %d: offer_mode is required", row.row)
 		}
 
 		offerDuration := row.offerDuration
@@ -270,7 +270,7 @@ func resolveSubscriptionIntroductoryOfferImportRows(d *shared.Deps,
 			offerDuration = defaults.offerDuration
 		}
 		if offerDuration == "" {
-			return nil, d.UsageErrorf("row %d: offer_duration is required", row.row)
+			return nil, d.MissingUsageErrorf("row %d: offer_duration is required", row.row)
 		}
 
 		numberOfPeriods := row.numberOfPeriods
@@ -280,7 +280,7 @@ func resolveSubscriptionIntroductoryOfferImportRows(d *shared.Deps,
 			hasPeriods = true
 		}
 		if !hasPeriods {
-			return nil, d.UsageErrorf("row %d: number_of_periods is required", row.row)
+			return nil, d.MissingUsageErrorf("row %d: number_of_periods is required", row.row)
 		}
 
 		startDate := row.startDate
@@ -293,7 +293,7 @@ func resolveSubscriptionIntroductoryOfferImportRows(d *shared.Deps,
 			endDate = defaults.endDate
 		}
 		if err := shared.ValidateEndNotBeforeStart("start_date", startDate, "end_date", endDate); err != nil {
-			return nil, d.UsageErrorf("row %d: %v", row.row, err)
+			return nil, d.UsageErr(fmt.Errorf("row %d: %w", row.row, err))
 		}
 
 		planType := row.planType

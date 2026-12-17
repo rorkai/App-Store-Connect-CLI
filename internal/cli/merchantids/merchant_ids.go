@@ -75,7 +75,7 @@ Examples:
 			certificatesLimit = fs.Int("certificates-limit", 0, "Maximum included certificates per merchant ID (1-50)")
 			return func() error {
 				if *certificatesLimit != 0 && (*certificatesLimit < 1 || *certificatesLimit > 50) {
-					return d.UsageError("merchant-ids list: --certificates-limit must be between 1 and 50")
+					return d.InvalidUsageError("merchant-ids list: --certificates-limit must be between 1 and 50")
 				}
 				if err := shared.ValidateSort(*sort, merchantIDSortValues...); err != nil {
 					return d.UsageErr(fmt.Errorf("merchant-ids list: %w", err))
@@ -153,7 +153,7 @@ Examples:
 			certificatesLimit = fs.Int("certificates-limit", 0, "Maximum included certificates per merchant ID (1-50)")
 			return func() (err error) {
 				if *certificatesLimit != 0 && (*certificatesLimit < 1 || *certificatesLimit > 50) {
-					return d.UsageError("merchant-ids view: --certificates-limit must be between 1 and 50")
+					return d.InvalidUsageError("merchant-ids view: --certificates-limit must be between 1 and 50")
 				}
 				fieldsValue, err = normalizeMerchantIDFields(*fields, "--fields")
 				if err != nil {

@@ -43,7 +43,7 @@ Examples:
 				return shared.MissingRequiredUsageError("--app")
 			}
 			if _, err := asc.ValidateResourcePathSegment(resolvedAppID); err != nil {
-				return d.UsageErrorf("analytics request: --app: %v", err)
+				return d.UsageErr(fmt.Errorf("analytics request: --app: %w", err))
 			}
 			if strings.TrimSpace(*accessType) == "" {
 				return d.RequiredFlag("--access-type")
@@ -139,7 +139,7 @@ Examples:
 			}
 			resolvedAppID := d.ResolveAppID(*appID)
 			if err := validateAnalyticsRequestsCursor(*next, resolvedAppID); err != nil {
-				return d.UsageErrorf("analytics requests: %v", err)
+				return d.UsageErr(fmt.Errorf("analytics requests: %w", err))
 			}
 			if strings.TrimSpace(*requestID) != "" {
 				if err := validateAnalyticsRequestID(*requestID); err != nil {
@@ -156,10 +156,10 @@ Examples:
 				normalizedAccessType = accessTypeValue
 			}
 			if normalizedAccessType != "" && strings.TrimSpace(*requestID) != "" {
-				return d.UsageError("--access-type cannot be used with --request-id")
+				return d.InvalidUsageError("--access-type cannot be used with --request-id")
 			}
 			if normalizedAccessType != "" && strings.TrimSpace(*next) != "" {
-				return d.UsageError("--access-type cannot be used with --next")
+				return d.InvalidUsageError("--access-type cannot be used with --next")
 			}
 
 			if resolvedAppID == "" && strings.TrimSpace(*next) == "" && strings.TrimSpace(*requestID) == "" {
@@ -471,18 +471,18 @@ Examples:
 			}
 			if strings.TrimSpace(*instanceID) != "" {
 				if _, err := asc.ValidateResourcePathSegment(*instanceID); err != nil {
-					return d.UsageErrorf("analytics view: --instance-id: %v", err)
+					return d.UsageErr(fmt.Errorf("analytics view: --instance-id: %w", err))
 				}
 			}
 			if err := validateAnalyticsViewCursor(*next, *requestID); err != nil {
-				return d.UsageErrorf("analytics view: %v", err)
+				return d.UsageErr(fmt.Errorf("analytics view: %w", err))
 			}
 
 			var processingDateFilter string
 			if processingDateProvided {
 				normalized, normalizeErr := normalizeAnalyticsProcessingDateFilter(*processingDate)
 				if normalizeErr != nil {
-					return d.UsageErrorf("analytics view: %v", normalizeErr)
+					return d.UsageErr(fmt.Errorf("analytics view: %w", normalizeErr))
 				}
 				processingDateFilter = normalized
 			}
@@ -490,7 +490,7 @@ Examples:
 			if granularityProvided {
 				normalized, normalizeErr := normalizeAnalyticsGranularities(*granularity)
 				if normalizeErr != nil {
-					return d.UsageErrorf("analytics view: %v", normalizeErr)
+					return d.UsageErr(fmt.Errorf("analytics view: %w", normalizeErr))
 				}
 				granularities = normalized
 			}
@@ -636,7 +636,7 @@ Examples:
 				return d.UsageErr(fmt.Errorf("analytics download: %w", err))
 			}
 			if _, err := asc.ValidateResourcePathSegment(*instanceID); err != nil {
-				return d.UsageErrorf("analytics download: --instance-id: %v", err)
+				return d.UsageErr(fmt.Errorf("analytics download: --instance-id: %w", err))
 			}
 			destination := strings.TrimSpace(*outputDir)
 			if err := validateAnalyticsSegmentDownloadFlags(d, fs, *allSegments, destination); err != nil {
@@ -657,7 +657,7 @@ Examples:
 			}
 			if strings.TrimSpace(*segmentID) != "" {
 				if _, err := asc.ValidateResourcePathSegment(*segmentID); err != nil {
-					return d.UsageErrorf("analytics download: --segment-id: %v", err)
+					return d.UsageErr(fmt.Errorf("analytics download: --segment-id: %w", err))
 				}
 			}
 

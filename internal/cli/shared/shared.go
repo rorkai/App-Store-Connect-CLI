@@ -2004,7 +2004,7 @@ func rejectGivenEmptyAppFlag(path []*ffcli.Command, stderr io.Writer) error {
 	if !blank {
 		return nil
 	}
-	return WithDiagnostic(usageErrorTo(stderr, "--app must not be empty"), DiagnosticInvalidInput, "--app")
+	return WithDiagnostic(invalidUsageErrorTo(stderr, "--app must not be empty"), DiagnosticInvalidInput, "--app")
 }
 
 type AppSelectorSource uint8

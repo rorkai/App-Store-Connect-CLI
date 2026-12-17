@@ -83,7 +83,7 @@ func BindScreenshotSetUploadFlags(fs *flag.FlagSet, listCommand string) Screensh
 // ExecuteScreenshotSetUpload.
 func (f ScreenshotSetUploadFlags) Apply(ctx context.Context, command string) (context.Context, error) {
 	if *f.concurrency < 1 || *f.concurrency > maxScreenshotUploadConcurrency {
-		return ctx, shared.UsageError(fmt.Sprintf("%s: --concurrency must be between 1 and %d", command, maxScreenshotUploadConcurrency))
+		return ctx, shared.InvalidUsageError(fmt.Sprintf("%s: --concurrency must be between 1 and %d", command, maxScreenshotUploadConcurrency))
 	}
 	ctx = withScreenshotUploadConcurrency(ctx, *f.concurrency)
 	return withScreenshotNoWait(ctx, *f.noWait), nil

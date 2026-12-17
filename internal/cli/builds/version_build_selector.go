@@ -72,7 +72,7 @@ func (s *VersionBuildSelector) Validate() error {
 		}
 		return shared.WithDiagnostic(
 			shared.WithJSONRecoveryHint(
-				s.d.UsageError("--build-id, --build-number, and --latest are mutually exclusive"),
+				s.d.InvalidUsageError("--build-id, --build-number, and --latest are mutually exclusive"),
 				"Pass only one of --build-id BUILD_ID, --build-number BUILD_NUMBER, or --latest.",
 			),
 			shared.DiagnosticConflictingInput,
@@ -93,10 +93,10 @@ func (s *VersionBuildSelector) Validate() error {
 		return nil
 	}
 	if *s.timeout <= 0 {
-		return s.d.UsageError("--timeout must be greater than 0")
+		return s.d.InvalidUsageError("--timeout must be greater than 0")
 	}
 	if *s.pollInterval <= 0 {
-		return s.d.UsageError("--poll-interval must be greater than 0")
+		return s.d.InvalidUsageError("--poll-interval must be greater than 0")
 	}
 	return nil
 }

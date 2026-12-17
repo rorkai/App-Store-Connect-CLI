@@ -225,7 +225,7 @@ No product or group is deleted.`,
 			if mode == "apply" && !*confirm {
 				for _, op := range ops {
 					if op.destructive {
-						return d.UsageError("--confirm is required for " + op.item.Kind + " " + op.item.Key)
+						return d.MissingUsageError("--confirm is required for " + op.item.Kind + " " + op.item.Key)
 					}
 				}
 			}

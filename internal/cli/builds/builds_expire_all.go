@@ -72,7 +72,7 @@ Examples:
 
 			versionValue := strings.TrimSpace(*version)
 			if versionValue == "" && shared.FlagProvided(fs, "version") {
-				return d.UsageErrorf("builds expire-all: --version must not be empty")
+				return d.InvalidUsageErrorf("builds expire-all: --version must not be empty")
 			}
 
 			olderThanValue := strings.TrimSpace(*olderThan)
@@ -81,7 +81,7 @@ Examples:
 				return shared.MissingRequiredUsageError("")
 			}
 			if *keepLatest < 0 {
-				return d.UsageError("builds expire-all: --keep-latest must be greater than or equal to 0")
+				return d.InvalidUsageError("builds expire-all: --keep-latest must be greater than or equal to 0")
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
@@ -92,7 +92,7 @@ Examples:
 			if olderThanValue != "" {
 				threshold, err := parseOlderThanThreshold(olderThanValue, now)
 				if err != nil {
-					return d.UsageErrorf("builds expire-all: %v", err)
+					return d.UsageErr(fmt.Errorf("builds expire-all: %w", err))
 				}
 				olderThanThreshold = threshold
 			}

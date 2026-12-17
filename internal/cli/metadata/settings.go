@@ -170,7 +170,7 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 		return nil, shared.ClassifyLocalFileError(fmt.Errorf("failed to read %s: %w", path, err), parameter, shared.DiagnosticInvalidInput)
 	}
 	invalidSchemaWithHint := func(hintOverride, detail, format string, args ...any) error {
-		err := d.UsageErrorf("invalid metadata schema in %s: %s", path, fmt.Sprintf(format, args...))
+		err := d.InvalidUsageErrorf("invalid metadata schema in %s: %s", path, fmt.Sprintf(format, args...))
 		err = shared.WithDiagnostic(err, shared.DiagnosticFileInvalidFormat, parameter)
 		schemaErr := settingsSchemaError{error: err, filename: scope.fileName, scope: scope.name, parameter: parameter, hintOverride: hintOverride, detail: detail}
 		d.PrintHint(schemaErr.hint())

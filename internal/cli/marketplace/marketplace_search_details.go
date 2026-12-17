@@ -53,7 +53,7 @@ Examples:
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(marketplaceSearchDetailFieldsList(), ", "))
 			return func() (err error) {
 				if fieldsValue, err = normalizeMarketplaceSearchDetailFields(*fields); err != nil {
-					return d.UsageErrorf("marketplace search-details view: %v", err)
+					return d.UsageErr(fmt.Errorf("marketplace search-details view: %w", err))
 				}
 				return nil
 			}

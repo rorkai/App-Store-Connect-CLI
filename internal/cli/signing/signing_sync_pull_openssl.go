@@ -23,7 +23,7 @@ func parseSigningPullSourceFormat(d *shared.Deps, provided map[string]bool, form
 		return false, branch, nil
 	}
 	if strings.ToLower(strings.TrimSpace(format)) != signingSyncSourceFormatOpenSSL {
-		return false, "", d.UsageError("--source-format must be openssl")
+		return false, "", d.InvalidUsageError("--source-format must be openssl")
 	}
 	if strings.ToLower(strings.TrimSpace(storage)) != signingSyncStorageGit {
 		return false, "", d.UsageErrorf("--source-format openssl requires --storage %s", signingSyncStorageGit)
@@ -35,7 +35,7 @@ func parseSigningPullSourceFormat(d *shared.Deps, provided map[string]bool, form
 		return false, "", d.UsageError("--branch is only supported with a Git URL source")
 	}
 	if strings.TrimSpace(branch) == "" {
-		return false, "", d.UsageError("--branch must not be empty")
+		return false, "", d.InvalidUsageError("--branch must not be empty")
 	}
 	return true, strings.TrimSpace(branch), nil
 }

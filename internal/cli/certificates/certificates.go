@@ -107,7 +107,7 @@ Examples:
 					{name: "include", value: *include},
 				} {
 					if provided[selector.name] && len(shared.SplitCSV(selector.value)) == 0 {
-						return d.UsageErrorf("certificates list: --%s must not be empty", selector.name)
+						return d.InvalidUsageErrorf("certificates list: --%s must not be empty", selector.name)
 					}
 				}
 				var err error
@@ -202,7 +202,7 @@ Examples:
 			includedFields := shared.BindIncludedFieldFlags(fs, map[string]string{"passTypeId": "passTypeIds"})
 			return func() (err error) {
 				if includeValues, err = normalizeCertificatesInclude(*include); err != nil {
-					return d.UsageErrorf("certificates view: %v", err)
+					return d.UsageErr(fmt.Errorf("certificates view: %w", err))
 				}
 				included, err = includedFields.ResolveWith(d, "certificates view", "", includeValues)
 				return err
@@ -322,7 +322,7 @@ func newCertificateCreateCommand(d *shared.Deps, spec certificateCreateSpec) *ff
 				passTypeIDValue = strings.TrimSpace(*passTypeID)
 			}
 			if passTypeIDValue != "" && merchantIDValue != "" {
-				return d.UsageError("--merchant-id cannot be used with --pass-type-id")
+				return d.InvalidUsageError("--merchant-id cannot be used with --pass-type-id")
 			}
 			if err := d.ValidateCertificateCreateMerchantID(certificateValue, merchantIDValue); err != nil {
 				return err
@@ -342,7 +342,7 @@ func newCertificateCreateCommand(d *shared.Deps, spec certificateCreateSpec) *ff
 			var csrContent string
 			if *generateCSR {
 				if csrValue != "" {
-					return d.UsageError("--csr cannot be used with --generate-csr")
+					return d.InvalidUsageError("--csr cannot be used with --generate-csr")
 				}
 				keyOutValue := strings.TrimSpace(*keyOut)
 				if keyOutValue == "" {
@@ -443,7 +443,7 @@ Examples:
 
 			activatedValue, err := shared.ParseOptionalBoolFlag("--activated", *activated)
 			if err != nil {
-				return d.UsageErrorf("certificates update: %v", err)
+				return d.UsageErr(fmt.Errorf("certificates update: %w", err))
 			}
 			if activatedValue == nil {
 				return d.RequiredFlag("--activated")

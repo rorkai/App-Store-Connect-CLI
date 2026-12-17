@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -52,7 +53,7 @@ Examples:
 			instanceID := fs.Lookup("instance-id").Value
 			return func() error {
 				if _, err := asc.ValidateResourcePathSegment(strings.TrimSpace(instanceID.String())); err != nil {
-					return d.UsageErrorf("analytics instances view: --instance-id: %v", err)
+					return d.UsageErr(fmt.Errorf("analytics instances view: --instance-id: %w", err))
 				}
 				return nil
 			}
@@ -92,7 +93,7 @@ Examples:
 			return func() error {
 				if id := strings.TrimSpace(instanceID.String()); id != "" {
 					if _, err := asc.ValidateResourcePathSegment(id); err != nil {
-						return d.UsageErrorf("analytics instances links: --instance-id: %v", err)
+						return d.UsageErr(fmt.Errorf("analytics instances links: --instance-id: %w", err))
 					}
 				}
 				return nil
@@ -140,19 +141,19 @@ Examples:
 				if strings.TrimSpace(*granularity) != "" {
 					normalized, err := normalizeAnalyticsGranularities(*granularity)
 					if err != nil {
-						return d.UsageErrorf("analytics instances list: %v", err)
+						return d.UsageErr(fmt.Errorf("analytics instances list: %w", err))
 					}
 					granularities = normalized
 				}
 				processingDates = nil
 				dates := shared.SplitCSV(*processingDate)
 				if strings.TrimSpace(*processingDate) != "" && len(dates) == 0 {
-					return d.UsageError("analytics instances list: --processing-date must be in YYYY-MM-DD format")
+					return d.InvalidUsageError("analytics instances list: --processing-date must be in YYYY-MM-DD format")
 				}
 				for _, value := range dates {
 					normalized, err := normalizeAnalyticsProcessingDateFilter(value)
 					if err != nil {
-						return d.UsageErrorf("analytics instances list: %v", err)
+						return d.UsageErr(fmt.Errorf("analytics instances list: %w", err))
 					}
 					processingDates = append(processingDates, normalized)
 				}

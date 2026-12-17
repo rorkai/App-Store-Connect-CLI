@@ -60,13 +60,13 @@ func NewActiveUpdateCommand(config ActiveUpdateCommandConfig) *ffcli.Command {
 
 			activeValue, err := shared.ParseOptionalBoolFlag("--active", *active)
 			if err != nil {
-				return d.UsageErrorfCtx(ctx, "%s: %v", config.ErrorPrefix, err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("%s: %w", config.ErrorPrefix, err))
 			}
 			if activeValue == nil {
 				return d.RequiredFlag("--active")
 			}
 			if confirm != nil && !*activeValue && !*confirm {
-				return d.UsageErrorf("--confirm is required to turn off %s; turning it off is permanent", config.ConfirmOff)
+				return d.MissingUsageErrorf("--confirm is required to turn off %s; turning it off is permanent", config.ConfirmOff)
 			}
 
 			client, err := d.Client()

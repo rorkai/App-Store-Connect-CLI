@@ -57,11 +57,11 @@ Examples:
 
 			platforms, err := normalizePerfPowerMetricPlatforms(shared.SplitCSVUpper(*platform), "--platform")
 			if err != nil {
-				return d.UsageErrorf("performance metrics list: %v", err)
+				return d.UsageErr(fmt.Errorf("performance metrics list: %w", err))
 			}
 			metricTypes, err := normalizePerfPowerMetricTypes(shared.SplitCSVUpper(*metricType))
 			if err != nil {
-				return d.UsageErrorf("performance metrics list: %v", err)
+				return d.UsageErr(fmt.Errorf("performance metrics list: %w", err))
 			}
 
 			client, err := d.Client()
@@ -118,11 +118,11 @@ Examples:
 			return func() (err error) {
 				platforms, err = normalizePerfPowerMetricPlatforms(shared.SplitCSVUpper(*platform), "--platform")
 				if err != nil {
-					return d.UsageErrorf("performance metrics view: %v", err)
+					return d.UsageErr(fmt.Errorf("performance metrics view: %w", err))
 				}
 				metricTypes, err = normalizePerfPowerMetricTypes(shared.SplitCSVUpper(*metricType))
 				if err != nil {
-					return d.UsageErrorf("performance metrics view: %v", err)
+					return d.UsageErr(fmt.Errorf("performance metrics view: %w", err))
 				}
 				return nil
 			}

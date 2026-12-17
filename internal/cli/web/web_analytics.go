@@ -435,7 +435,7 @@ func resolveAnalyticsQueryFlags(d *shared.Deps, appID, startDate, endDate string
 	startTime, _ := time.Parse("2006-01-02", strings.TrimSpace(startDate))
 	endTime, _ := time.Parse("2006-01-02", strings.TrimSpace(endDate))
 	if endTime.Before(startTime) {
-		return "", "", "", d.UsageError("--end must be on or after --start")
+		return "", "", "", d.InvalidUsageError("--end must be on or after --start")
 	}
 	return resolvedAppID, strings.TrimSpace(startDate), strings.TrimSpace(endDate), nil
 }
@@ -464,7 +464,7 @@ func parseAnalyticsDimensionFilters(d *shared.Deps, rawFilters []string) ([]webc
 		key = strings.TrimSpace(key)
 		value = strings.TrimSpace(value)
 		if !ok || key == "" || value == "" || strings.HasPrefix(key, "-") {
-			return nil, d.UsageError("--filter must be in key=value format (for example productPage=<id>)")
+			return nil, d.InvalidUsageError("--filter must be in key=value format (for example productPage=<id>)")
 		}
 		entry, exists := byKey[key]
 		if !exists {

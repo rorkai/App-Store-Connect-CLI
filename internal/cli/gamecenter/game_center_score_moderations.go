@@ -39,7 +39,7 @@ func gameCenterScoreModerationsListCommand(d *shared.Deps) *ffcli.Command {
 		provided := map[string]bool{}
 		fs.Visit(func(f *flag.Flag) { provided[f.Name] = true })
 		if provided["limit"] && (*limit < 1 || *limit > 200) {
-			return d.UsageError(command + ": --limit must be between 1 and 200")
+			return d.InvalidUsageError(command + ": --limit must be between 1 and 200")
 		}
 		if err := d.ValidatePaginationFlags(ctx, fs, command, 200, "exists-blocked", "fields", "player-fields", "include", "limit"); err != nil {
 			return err
@@ -47,7 +47,7 @@ func gameCenterScoreModerationsListCommand(d *shared.Deps) *ffcli.Command {
 		nextURL := strings.TrimSpace(*next)
 		leaderboardID := strings.TrimSpace(*id)
 		if leaderboardID == "" && nextURL == "" {
-			return d.UsageError(command + ": --leaderboard-id is required")
+			return d.MissingUsageError(command + ": --leaderboard-id is required")
 		}
 		normalize := func(raw, name string, allowed []string) ([]string, error) {
 			values, err := shared.NormalizeSelection(raw, allowed, "--"+name)
@@ -55,7 +55,7 @@ func gameCenterScoreModerationsListCommand(d *shared.Deps) *ffcli.Command {
 				return nil, d.UsageErr(err)
 			}
 			if provided[name] && len(values) == 0 {
-				return nil, d.UsageErrorf("--%s must not be empty", name)
+				return nil, d.InvalidUsageErrorf("--%s must not be empty", name)
 			}
 			return values, nil
 		}
@@ -127,10 +127,10 @@ func gameCenterScoreModerationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	return &ffcli.Command{Name: "update", ShortUsage: "asc " + command + " --id ID --blocked true|false --confirm", ShortHelp: "Block or unblock a submitted score.", FlagSet: fs, UsageFunc: d.DefaultUsageFunc, Exec: func(ctx context.Context, args []string) error {
 		scoreID := strings.TrimSpace(*id)
 		if scoreID == "" {
-			return d.UsageError(command + ": --id is required")
+			return d.MissingUsageError(command + ": --id is required")
 		}
 		if !blocked.IsSet() {
-			return d.UsageError(command + ": --blocked is required")
+			return d.MissingUsageError(command + ": --blocked is required")
 		}
 		if err := validateGameCenterReplacementConfirm(d, fs, *confirm); err != nil {
 			return err

@@ -164,7 +164,7 @@ func webVersionAliasNameFlag(d *shared.Deps, flagName, value string) (string, er
 		fmt.Fprintf(d.IO.ErrOut, "Error: --%s is required\n", flagName)
 		return "", shared.MissingRequiredUsageError("--" + flagName)
 	}
-	return "", d.UsageError(fmt.Sprintf("--%s %v", flagName, err))
+	return "", d.UsageErr(fmt.Errorf("--%s %w", flagName, err))
 }
 
 func webVersionAliasBuildPresent(value json.RawMessage) bool {

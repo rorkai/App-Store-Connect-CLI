@@ -213,7 +213,7 @@ func (f *retentionOfferReadFlags) options(d *shared.Deps, fs *flag.FlagSet, comm
 	}
 	if *f.pricesLimit != 0 {
 		if *f.pricesLimit < 1 || *f.pricesLimit > retentionOffersPricesMaxLimit {
-			return nil, d.UsageErrorf("%s: --prices-limit must be between 1 and %d", command, retentionOffersPricesMaxLimit)
+			return nil, d.InvalidUsageErrorf("%s: --prices-limit must be between 1 and %d", command, retentionOffersPricesMaxLimit)
 		}
 		if !shared.HasInclude(include, "prices") {
 			return nil, d.UsageErrorf("%s: --prices-limit requires --include prices", command)
@@ -327,19 +327,19 @@ Examples:
 				{"price", prices.String()},
 			} {
 				if strings.TrimSpace(required.value) == "" {
-					return d.UsageErrorf("--%s is required", required.name)
+					return d.MissingUsageErrorf("--%s is required", required.name)
 				}
 			}
 			durationValue, ok := subscriptionOfferDurationMap[strings.ToUpper(strings.TrimSpace(*duration))]
 			if !ok {
-				return d.UsageErrorf("%s: --duration must be one of: %s", command, strings.Join(subscriptionOfferDurationValues, ", "))
+				return d.InvalidUsageErrorf("%s: --duration must be one of: %s", command, strings.Join(subscriptionOfferDurationValues, ", "))
 			}
 			modeValue, ok := subscriptionOfferModeMap[strings.ToUpper(strings.TrimSpace(*offerMode))]
 			if !ok {
-				return d.UsageErrorf("%s: --offer-mode must be one of: %s", command, strings.Join(subscriptionOfferModeValues, ", "))
+				return d.InvalidUsageErrorf("%s: --offer-mode must be one of: %s", command, strings.Join(subscriptionOfferModeValues, ", "))
 			}
 			if periodCount.value < 1 {
-				return d.UsageErrorf("%s: --period-count must be greater than 0", command)
+				return d.InvalidUsageErrorf("%s: --period-count must be greater than 0", command)
 			}
 			if err := validateRetentionOfferEligibility(d, command, paidMonths, waitMonths); err != nil {
 				return err
@@ -473,10 +473,10 @@ Examples:
 // retention messaging guide documents.
 func validateRetentionOfferEligibility(d *shared.Deps, command string, paidMonths, waitMonths optionalInt) error {
 	if paidMonths.set && (paidMonths.value < 1 || paidMonths.value > 24) && !slices.Contains([]int{36, 48, 60}, paidMonths.value) {
-		return d.UsageErrorf("%s: --eligibility-paid-months must be 1-24, 36, 48, or 60", command)
+		return d.InvalidUsageErrorf("%s: --eligibility-paid-months must be 1-24, 36, 48, or 60", command)
 	}
 	if waitMonths.set && (waitMonths.value < 2 || waitMonths.value > 24) {
-		return d.UsageErrorf("%s: --eligibility-wait-months must be between 2 and 24", command)
+		return d.InvalidUsageErrorf("%s: --eligibility-wait-months must be between 2 and 24", command)
 	}
 	return nil
 }
@@ -594,7 +594,7 @@ Examples:
 			}
 			territoryFilter, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageErrorf("%s: %v", command, err)
+				return d.UsageErr(fmt.Errorf("%s: %w", command, err))
 			}
 
 			client, err := d.Client()

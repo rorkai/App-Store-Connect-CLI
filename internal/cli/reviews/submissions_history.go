@@ -75,7 +75,7 @@ Examples:
 			}
 			versionFilter := strings.TrimSpace(*version)
 			if versionFilter != "" && shared.FlagProvided(fs, "limit") {
-				return shared.WithDiagnostic(d.UsageError("--limit cannot be used with --version"), shared.DiagnosticConflictingInput, "--limit")
+				return shared.WithDiagnostic(d.InvalidUsageError("--limit cannot be used with --version"), shared.DiagnosticConflictingInput, "--limit")
 			}
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))

@@ -84,10 +84,10 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if *pollInterval <= 0 {
-				return d.UsageError("--poll-interval must be greater than 0")
+				return d.InvalidUsageError("--poll-interval must be greater than 0")
 			}
 			if *maxPolls < 0 {
-				return d.UsageError("--max-polls must be greater than or equal to 0")
+				return d.InvalidUsageError("--max-polls must be greater than or equal to 0")
 			}
 			if *maxPolls > 0 && !*watch {
 				return d.UsageError("--max-polls requires --watch")
@@ -101,14 +101,14 @@ Examples:
 				return d.UsageErr(err)
 			}
 			if *watch && *output.Pretty && normalizedOutput == "json" {
-				return d.UsageError("--pretty is not supported with --watch JSON output")
+				return d.InvalidUsageError("--pretty is not supported with --watch JSON output")
 			}
 
 			serviceFilterSet := shared.FlagProvided(fs, "service")
 			if serviceFilterSet {
 				for _, service := range strings.Split(services.String(), ",") {
 					if strings.TrimSpace(service) == "" {
-						return d.UsageError("--service must not contain empty service names")
+						return d.InvalidUsageError("--service must not contain empty service names")
 					}
 				}
 			}

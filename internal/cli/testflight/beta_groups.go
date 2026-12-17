@@ -384,14 +384,14 @@ Examples:
 			command := shared.RewriteUsageMessage(ctx, "beta-groups list")
 			sortValue := strings.TrimSpace(*sort)
 			if sortSet && sortValue == "" {
-				return d.UsageError(command + ": --sort cannot be empty")
+				return d.InvalidUsageError(command + ": --sort cannot be empty")
 			}
 			if err := shared.ValidateSort(sortValue, betaGroupSortValues...); err != nil {
 				return d.UsageErr(err)
 			}
 			nameValue := strings.TrimSpace(*name)
 			if nameSet && nameValue == "" {
-				return d.UsageError(command + ": --name cannot be empty")
+				return d.InvalidUsageError(command + ": --name cannot be empty")
 			}
 
 			if strings.TrimSpace(*next) != "" {
@@ -405,7 +405,7 @@ Examples:
 					{sortSet, "--sort"},
 				} {
 					if conflict.set {
-						return d.UsageError(shared.RewriteUsageMessage(ctx, "testflight beta-groups list") + ": --next cannot be combined with " + conflict.name)
+						return d.InvalidUsageError(shared.RewriteUsageMessage(ctx, "testflight beta-groups list") + ": --next cannot be combined with " + conflict.name)
 					}
 				}
 			}
@@ -425,7 +425,7 @@ Examples:
 			}
 			publicLinkValue := strings.TrimSpace(*publicLink)
 			if publicLinkSet && publicLinkValue == "" {
-				return d.UsageError(command + ": --public-link cannot be empty")
+				return d.InvalidUsageError(command + ": --public-link cannot be empty")
 			}
 			fieldsValue, err := parseBetaGroupsListFields(command, "--fields", *fields, fieldsSet, betaGroupFieldsValues)
 			if err != nil {
@@ -452,7 +452,7 @@ Examples:
 				return d.UsageErr(fmt.Errorf("%s: %w", command, err))
 			}
 			if includeSet && len(includeValue) == 0 {
-				return d.UsageError(command + ": --include cannot be empty")
+				return d.InvalidUsageError(command + ": --include cannot be empty")
 			}
 			if (len(appFieldsValue) > 0 || appFieldsSet) && !slices.Contains(includeValue, "app") {
 				return d.UsageError(command + ": --app-fields requires --include app")
@@ -467,10 +467,10 @@ Examples:
 				return d.UsageError(command + ": --recruitment-criteria-fields requires --include betaRecruitmentCriteria")
 			}
 			if testersLimitSet && (*testersLimit < 1 || *testersLimit > 50) {
-				return d.UsageError(command + ": --testers-limit must be between 1 and 50")
+				return d.InvalidUsageError(command + ": --testers-limit must be between 1 and 50")
 			}
 			if buildsLimitSet && (*buildsLimit < 1 || *buildsLimit > 1000) {
-				return d.UsageError(command + ": --builds-limit must be between 1 and 1000")
+				return d.InvalidUsageError(command + ": --builds-limit must be between 1 and 1000")
 			}
 			if testersLimitSet && !slices.Contains(includeValue, "betaTesters") {
 				return d.UsageError(command + ": --testers-limit requires --include betaTesters")

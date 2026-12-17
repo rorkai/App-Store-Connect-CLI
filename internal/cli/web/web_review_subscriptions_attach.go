@@ -64,7 +64,7 @@ func validateReviewSubscriptionAttachDraftFlags(d *shared.Deps, fs *flag.FlagSet
 	submissionID := *flags.submissionID
 	trimmedSubmissionID := strings.TrimSpace(submissionID)
 	if submissionID != "" && trimmedSubmissionID == "" {
-		return reviewSubscriptionDraftFlags{}, d.UsageError("--submission must not be blank")
+		return reviewSubscriptionDraftFlags{}, d.InvalidUsageError("--submission must not be blank")
 	}
 	normalized, err := shared.NormalizeAppStoreVersionPlatform(*flags.platform)
 	if err != nil {

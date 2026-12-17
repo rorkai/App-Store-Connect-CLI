@@ -227,7 +227,7 @@ func validatePositiveQuantity(d *shared.Deps, fs *flag.FlagSet, quantity int) er
 		return nil
 	}
 	if shared.FlagProvided(fs, "quantity") {
-		return shared.WithDiagnostic(d.UsageError("--quantity must be a positive integer"), shared.DiagnosticInvalidInput, "--quantity")
+		return shared.WithDiagnostic(d.InvalidUsageError("--quantity must be a positive integer"), shared.DiagnosticInvalidInput, "--quantity")
 	}
 	return d.RequiredFlag("--quantity")
 }
@@ -242,11 +242,11 @@ func ValidateOneTimeUseCodeBatch(d *shared.Deps, quantity int, environment, expi
 		minimum, maximum, label = 10, 10000, "SANDBOX"
 	}
 	if quantity < minimum || quantity > maximum {
-		return shared.WithDiagnostic(d.UsageErrorf("--quantity must be between %d and %d for %s batches", minimum, maximum, label), shared.DiagnosticInvalidInput, "--quantity")
+		return shared.WithDiagnostic(d.InvalidUsageErrorf("--quantity must be between %d and %d for %s batches", minimum, maximum, label), shared.DiagnosticInvalidInput, "--quantity")
 	}
 	today := shared.PricingDate(d.Now()).Format("2006-01-02")
 	if expirationDate <= today {
-		return shared.WithDiagnostic(d.UsageErrorf("--expiration-date must be after today (%s in US Pacific time)", today), shared.DiagnosticInvalidInput, "--expiration-date")
+		return shared.WithDiagnostic(d.InvalidUsageErrorf("--expiration-date must be after today (%s in US Pacific time)", today), shared.DiagnosticInvalidInput, "--expiration-date")
 	}
 	return nil
 }
@@ -279,7 +279,7 @@ func normalizeOfferCodeValuesFormat(d *shared.Deps, value string) (string, error
 	case "text", "csv":
 		return format, nil
 	default:
-		return "", d.UsageError("--format must be text or csv")
+		return "", d.InvalidUsageError("--format must be text or csv")
 	}
 }
 

@@ -202,7 +202,7 @@ func executeScreenshotReviewPlan(ctx context.Context, d *shared.Deps, opts scree
 	versionValue := strings.TrimSpace(opts.Version)
 	versionIDValue := strings.TrimSpace(opts.VersionID)
 	if versionValue == "" && versionIDValue == "" {
-		return nil, d.UsageError("--version or --version-id is required")
+		return nil, d.MissingUsageError("--version or --version-id is required")
 	}
 	if opts.Apply {
 		if err := d.RequireConfirm(opts.Confirm); err != nil {
@@ -210,7 +210,7 @@ func executeScreenshotReviewPlan(ctx context.Context, d *shared.Deps, opts scree
 		}
 	}
 	if versionValue != "" && versionIDValue != "" {
-		return nil, d.UsageError("--version and --version-id are mutually exclusive")
+		return nil, d.InvalidUsageError("--version and --version-id are mutually exclusive")
 	}
 	if opts.SkipExisting && opts.Replace {
 		return nil, mediaUploadModeConflict(d)

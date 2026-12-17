@@ -41,7 +41,7 @@ func analyticsResolveRequested(d *shared.Deps, fs *flag.FlagSet) (bool, error) {
 	}
 	for _, name := range analyticsInstanceIDs {
 		if provided[name] {
-			err := d.UsageErrorf("--%s cannot be combined with --%s", analyticsResolveFlags[resolving], name)
+			err := d.InvalidUsageErrorf("--%s cannot be combined with --%s", analyticsResolveFlags[resolving], name)
 			parameter := name
 			if name == "output" {
 				parameter = analyticsResolveFlags[resolving]
@@ -74,11 +74,11 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 	}
 	granularity := strings.ToUpper(strings.TrimSpace(opts.granularity))
 	if !slices.Contains([]string{"DAILY", "WEEKLY", "MONTHLY"}, granularity) {
-		return d.UsageError("--granularity must be one of: DAILY, WEEKLY, MONTHLY")
+		return d.InvalidUsageError("--granularity must be one of: DAILY, WEEKLY, MONTHLY")
 	}
 	category := strings.ToUpper(strings.TrimSpace(opts.category))
 	if category != "" && !slices.Contains(analyticsReportCategories, category) {
-		return d.UsageErrorf("--category must be one of: %s", strings.Join(analyticsReportCategories, ", "))
+		return d.InvalidUsageErrorf("--category must be one of: %s", strings.Join(analyticsReportCategories, ", "))
 	}
 	if _, err := shared.ValidateOutputFormat(opts.outputFormat, opts.pretty); err != nil {
 		return d.UsageErr(err)

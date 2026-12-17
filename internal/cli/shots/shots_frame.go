@@ -186,7 +186,7 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 				if len(watchUnsupportedFlags) == 1 {
 					parameter = watchUnsupportedFlags[0]
 				}
-				return shared.WithDiagnostic(d.UsageError(fmt.Sprintf(
+				return shared.WithDiagnostic(d.InvalidUsageError(fmt.Sprintf(
 					"%s cannot be used with --watch; watch mode regenerates from the Koubou YAML config",
 					strings.Join(watchUnsupportedFlags, ", "),
 				)), shared.DiagnosticConflictingInput, parameter)
@@ -198,14 +198,14 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 				return shared.WithDiagnostic(d.UsageError("--parallel-workers requires --input-dir"), shared.DiagnosticConflictingInput, "--parallel-workers")
 			}
 			if maxWorkers := runtime.NumCPU(); *parallelWorkers < 1 || *parallelWorkers > maxWorkers {
-				return shared.WithDiagnostic(d.UsageError(fmt.Sprintf("--parallel-workers must be between 1 and %d", maxWorkers)), shared.DiagnosticInvalidInput, "--parallel-workers")
+				return shared.WithDiagnostic(d.InvalidUsageError(fmt.Sprintf("--parallel-workers must be between 1 and %d", maxWorkers)), shared.DiagnosticInvalidInput, "--parallel-workers")
 			}
 			if inputDirSet && (strings.TrimSpace(*outputPath) != "" || strings.TrimSpace(*name) != "") {
 				parameter := "--output-path"
 				if strings.TrimSpace(*outputPath) == "" {
 					parameter = "--name"
 				}
-				return shared.WithDiagnostic(d.UsageError("--output-path and --name cannot be used with --input-dir; outputs are named <input>-<device>.png in --output-dir"), shared.DiagnosticConflictingInput, parameter)
+				return shared.WithDiagnostic(d.InvalidUsageError("--output-path and --name cannot be used with --input-dir; outputs are named <input>-<device>.png in --output-dir"), shared.DiagnosticConflictingInput, parameter)
 			}
 			if !*watch {
 				switch {
@@ -221,10 +221,10 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 				return shared.WithDiagnostic(d.UsageError("--watch-raw-dir requires --watch-review-dir"), shared.DiagnosticConflictingInput, "--watch-raw-dir")
 			}
 			if watchReviewDirSet && strings.TrimSpace(*watchReviewDir) == "" {
-				return shared.WithDiagnostic(d.UsageError("--watch-review-dir must not be empty"), shared.DiagnosticInvalidInput, "--watch-review-dir")
+				return shared.WithDiagnostic(d.InvalidUsageError("--watch-review-dir must not be empty"), shared.DiagnosticInvalidInput, "--watch-review-dir")
 			}
 			if watchDebounceSet && *watchDebounce <= 0 {
-				return shared.WithDiagnostic(d.UsageError("--watch-debounce must be greater than 0"), shared.DiagnosticInvalidInput, "--watch-debounce")
+				return shared.WithDiagnostic(d.InvalidUsageError("--watch-debounce must be greater than 0"), shared.DiagnosticInvalidInput, "--watch-debounce")
 			}
 			if configSet {
 				absConfig, err := d.Abs(configVal)
@@ -281,11 +281,11 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--config")
 			}
 			if configSet && (frameColorSet || fontSet || textPositionSet) {
-				return shared.WithDiagnostic(d.UsageError("--frame-color, --font, and --text-position cannot be used with --config; set the frame, font, and text positions in the YAML config instead"), shared.DiagnosticConflictingInput, "--config")
+				return shared.WithDiagnostic(d.InvalidUsageError("--frame-color, --font, and --text-position cannot be used with --config; set the frame, font, and text positions in the YAML config instead"), shared.DiagnosticConflictingInput, "--config")
 			}
 			textBoxDetailSet := textBoxColorSet || textBoxPaddingSet || textBoxRadiusSet
 			if configSet && (*textBox || textBoxDetailSet) {
-				return shared.WithDiagnostic(d.UsageError("--text-box, --text-box-color, --text-box-padding, and --text-box-radius cannot be used with --config; set box on the text items in the YAML config instead"), shared.DiagnosticConflictingInput, "--config")
+				return shared.WithDiagnostic(d.InvalidUsageError("--text-box, --text-box-color, --text-box-padding, and --text-box-radius cannot be used with --config; set box on the text items in the YAML config instead"), shared.DiagnosticConflictingInput, "--config")
 			}
 			boxFlags, err := parseTextBoxFlags(d, *textBox, textBoxFlagValues{
 				color:      *textBoxColor,

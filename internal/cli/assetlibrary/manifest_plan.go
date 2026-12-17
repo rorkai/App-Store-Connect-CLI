@@ -88,11 +88,11 @@ Example:
 			defer root.Close()
 			data, err := root.ReadFileLimited(filepath.Base(absolute), 1<<20)
 			if err != nil {
-				return d.UsageErrorf("manifest: %v", err)
+				return d.UsageErr(fmt.Errorf("manifest: %w", err))
 			}
 			manifest, err := decodeCreativeManifest(data)
 			if err != nil {
-				return d.UsageErrorf("manifest: %v", err)
+				return d.UsageErr(fmt.Errorf("manifest: %w", err))
 			}
 			client, err := d.Client()
 			if err != nil {

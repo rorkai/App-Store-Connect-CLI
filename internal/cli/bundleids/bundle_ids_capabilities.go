@@ -173,7 +173,7 @@ the API cannot create, even when that capability is already enabled.`,
 
 			settingsValue, err := parseCapabilitySettings(*settings)
 			if err != nil {
-				return d.UsageErrorf("bundle-ids capabilities add: %v", err)
+				return d.UsageErr(fmt.Errorf("bundle-ids capabilities add: %w", err))
 			}
 
 			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip, shared.IfExistsUpdate)
@@ -265,7 +265,7 @@ Examples:
 			capabilityValue := strings.ToUpper(strings.TrimSpace(*capabilityType))
 			settingsValue, err := parseCapabilitySettings(*settings)
 			if err != nil {
-				return d.UsageErrorf("bundle-ids capabilities update: %v", err)
+				return d.UsageErr(fmt.Errorf("bundle-ids capabilities update: %w", err))
 			}
 
 			// Treat empty settings arrays as no-op updates.

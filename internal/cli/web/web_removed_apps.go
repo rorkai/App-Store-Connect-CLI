@@ -79,11 +79,11 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if *limit < 1 || *limit > webcore.MaxRemovedAppsLimit {
-				return d.UsageError(fmt.Sprintf("web removed-apps list: --limit must be between 1 and %d", webcore.MaxRemovedAppsLimit))
+				return d.InvalidUsageError(fmt.Sprintf("web removed-apps list: --limit must be between 1 and %d", webcore.MaxRemovedAppsLimit))
 			}
 			nextValue := strings.TrimSpace(*next)
 			if nextValue != "" && *paginate {
-				return d.UsageError("web removed-apps list: --next cannot be combined with --paginate")
+				return d.InvalidUsageError("web removed-apps list: --next cannot be combined with --paginate")
 			}
 			if err := validateRemovedAppsNextURL(nextValue); err != nil {
 				return d.UsageErr(fmt.Errorf("web removed-apps list: %w", err))
@@ -134,7 +134,7 @@ func newWebRemovedAppsRestoreCommand(d *shared.Deps) *ffcli.Command {
 				return shared.WithJSONRecoveryHint(d.RequiredFlagError("--app", "--app is required"), "Find the removed app's ID with `asc web removed-apps list` and pass it with --app.")
 			}
 			if mode != "limited" && mode != "full" {
-				return d.UsageError("--access must be limited or full")
+				return d.InvalidUsageError("--access must be limited or full")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

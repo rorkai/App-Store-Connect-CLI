@@ -3,6 +3,7 @@ package analytics
 import (
 	"context"
 	"flag"
+	"fmt"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -47,7 +48,7 @@ Examples:
 			segmentID := fs.Lookup("segment-id").Value
 			return func() error {
 				if _, err := asc.ValidateResourcePathSegment(strings.TrimSpace(segmentID.String())); err != nil {
-					return d.UsageErrorf("analytics segments view: --segment-id: %v", err)
+					return d.UsageErr(fmt.Errorf("analytics segments view: --segment-id: %w", err))
 				}
 				return nil
 			}

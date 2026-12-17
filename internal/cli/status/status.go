@@ -259,10 +259,10 @@ rows still print and the command then exits 1.`,
 				return d.UsageErr(err)
 			}
 			if *pollInterval <= 0 {
-				return d.UsageError("--poll-interval must be greater than 0")
+				return d.InvalidUsageError("--poll-interval must be greater than 0")
 			}
 			if *maxPolls < 0 {
-				return d.UsageError("--max-polls must be greater than or equal to 0")
+				return d.InvalidUsageError("--max-polls must be greater than or equal to 0")
 			}
 			if *until != "" {
 				if err := validateUntil(*until, includes); err != nil {
@@ -270,7 +270,7 @@ rows still print and the command then exits 1.`,
 				}
 			}
 			if *timeout < 0 {
-				return d.UsageError("--timeout must be greater than or equal to 0")
+				return d.InvalidUsageError("--timeout must be greater than or equal to 0")
 			}
 			if *timeout > 0 && *until == "" {
 				return d.UsageError("--timeout requires --until")
@@ -278,7 +278,7 @@ rows still print and the command then exits 1.`,
 			notifySet := false
 			fs.Visit(func(f *flag.Flag) { notifySet = notifySet || f.Name == "notify" })
 			if notifySet && strings.TrimSpace(*notifyTarget) == "" {
-				return d.UsageError("--notify cannot be blank")
+				return d.InvalidUsageError("--notify cannot be blank")
 			}
 			if *notifyTarget != "" {
 				if *until == "" {

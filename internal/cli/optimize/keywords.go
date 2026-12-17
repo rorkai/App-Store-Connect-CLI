@@ -72,7 +72,7 @@ func normalizeKeywordList(d *shared.Deps, raw string) ([]string, error) {
 			continue
 		}
 		if length := len([]rune(keyword)); length < keywordMinLength || length > keywordMaxLength {
-			return nil, d.UsageErrorf(
+			return nil, d.InvalidUsageErrorf(
 				"--keywords entry %q must be between %d and %d characters",
 				keyword, keywordMinLength, keywordMaxLength,
 			)
@@ -116,12 +116,12 @@ func normalizeKeywordAppID(d *shared.Deps, appID string) (string, error) {
 	}
 	for _, digit := range resolved {
 		if digit < '0' || digit > '9' {
-			return "", d.UsageError("--app must be a numeric App Store app ID")
+			return "", d.InvalidUsageError("--app must be a numeric App Store app ID")
 		}
 	}
 	parsed, err := strconv.ParseInt(resolved, 10, 64)
 	if err != nil || parsed <= 0 {
-		return "", d.UsageError("--app must be a positive App Store app ID representable as a 64-bit integer")
+		return "", d.InvalidUsageError("--app must be a positive App Store app ID representable as a 64-bit integer")
 	}
 	return resolved, nil
 }

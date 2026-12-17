@@ -96,9 +96,9 @@ func resolveTeamID(ctx context.Context, d *shared.Deps, client *cloudkitcore.Man
 	case 1:
 		return ids[0], nil
 	case 0:
-		return "", d.UsageError("--team-id is required: the CloudKit management token reaches no teams")
+		return "", d.MissingUsageError("--team-id is required: the CloudKit management token reaches no teams")
 	}
-	return "", d.UsageErrorf("--team-id is required: the CloudKit management token reaches %d teams (%s)", len(ids), strings.Join(ids, ", "))
+	return "", d.MissingUsageErrorf("--team-id is required: the CloudKit management token reaches %d teams (%s)", len(ids), strings.Join(ids, ", "))
 }
 
 func rejectUnexpectedArgs(d *shared.Deps, args []string) error {

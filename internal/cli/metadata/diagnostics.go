@@ -85,7 +85,7 @@ func localizationSchemaUsageError(d *shared.Deps, scope, filePath string, cause 
 		err := d.UsageErrorf("cannot read metadata file %s: %v", filePath, cause)
 		return shared.WithDiagnostic(d.WithUsageHint(err, metadataUnreadableFileHint), code, "--dir")
 	}
-	usageErr := d.UsageErrorf("invalid metadata schema in %s: %v", filePath, cause)
+	usageErr := d.InvalidUsageErrorf("invalid metadata schema in %s: %v", filePath, cause)
 	schemaErr := settingsSchemaError{error: usageErr, scope: scope}
 	d.PrintHint(schemaErr.hint())
 	return shared.WithDiagnostic(schemaErr, shared.DiagnosticFileInvalidFormat, "")

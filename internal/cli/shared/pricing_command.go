@@ -73,7 +73,7 @@ func NewPricingSetCommand(config PricingSetCommandConfig) *ffcli.Command {
 			tierProvided := false
 			fs.Visit(func(f *flag.Flag) { tierProvided = tierProvided || f.Name == "tier" })
 			if tierProvided && tierValue <= 0 {
-				return WithDiagnostic(d.UsageError("--tier must be a positive integer"), DiagnosticInvalidInput, "--tier")
+				return WithDiagnostic(d.InvalidUsageError("--tier must be a positive integer"), DiagnosticInvalidInput, "--tier")
 			}
 			if err := ValidatePriceSelectionFlags(pricePointValue, tierValue, priceValue, freeValue); err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
@@ -298,7 +298,7 @@ func validatePricingEndDate(d *Deps, startDate, endDate string) error {
 		return nil
 	}
 	return WithDiagnostic(
-		d.UsageError(fmt.Sprintf("--end-date must be after the start date %s", startDate)),
+		d.InvalidUsageError(fmt.Sprintf("--end-date must be after the start date %s", startDate)),
 		DiagnosticInvalidInput,
 		"--end-date",
 	)

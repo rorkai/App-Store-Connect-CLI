@@ -341,7 +341,7 @@ func xcodeCloudProductsList(ctx context.Context, d *shared.Deps, flags ciProduct
 
 	productTypes, err := normalizeCiProductsProductTypes(flags.flagSet, *flags.productType)
 	if err != nil {
-		return d.UsageErrorf("xcode-cloud products: %v", err)
+		return d.UsageErr(fmt.Errorf("xcode-cloud products: %w", err))
 	}
 	fields, err := normalizeCiProductsSelection(flags.flagSet, *flags.fields, ciProductsFieldsValues, "--fields")
 	if err != nil {
@@ -364,7 +364,7 @@ func xcodeCloudProductsList(ctx context.Context, d *shared.Deps, flags ciProduct
 		return d.UsageErr(fmt.Errorf("xcode-cloud products: %w", err))
 	}
 	if shared.FlagProvided(flags.flagSet, "primary-repositories-limit") && (*flags.primaryRepositoriesLimit < 1 || *flags.primaryRepositoriesLimit > 50) {
-		return d.UsageError("xcode-cloud products: --primary-repositories-limit must be between 1 and 50")
+		return d.InvalidUsageError("xcode-cloud products: --primary-repositories-limit must be between 1 and 50")
 	}
 	if len(appFields) > 0 && !shared.HasInclude(include, "app") {
 		return d.UsageError("xcode-cloud products: --app-fields requires --include app")

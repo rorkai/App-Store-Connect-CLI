@@ -86,16 +86,16 @@ Examples:
 				selectionCount++
 			}
 			if selectionCount == 0 {
-				return d.UsageError("one of --all, --asset-pack-identifier, --background-asset-id, or --version-id is required")
+				return d.MissingUsageError("one of --all, --asset-pack-identifier, --background-asset-id, or --version-id is required")
 			}
 			if selectionCount > 1 {
-				return d.UsageError("--all, --asset-pack-identifier, --background-asset-id, and --version-id are mutually exclusive")
+				return d.InvalidUsageError("--all, --asset-pack-identifier, --background-asset-id, and --version-id are mutually exclusive")
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
 			}
 			if *noSubmit && *dryRun {
-				return d.UsageError("--no-submit and --dry-run are mutually exclusive")
+				return d.InvalidUsageError("--no-submit and --dry-run are mutually exclusive")
 			}
 
 			needsClientForResolve := len(explicitVersionIDs) == 0

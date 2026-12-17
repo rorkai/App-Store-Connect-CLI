@@ -69,7 +69,7 @@ Examples:
 			}
 			defer target.close()
 			if !target.directory {
-				return d.UsageError("notarization package: --file must be an .app directory")
+				return d.InvalidUsageError("notarization package: --file must be an .app directory")
 			}
 			archivePath, err := filepath.Abs(staplerTargetPath(d, destination.String()))
 			if err != nil {
@@ -85,7 +85,7 @@ Examples:
 				return fmt.Errorf("notarization package: inspect output location: %w", err)
 			}
 			if inside {
-				return d.UsageError("notarization package: --output-path must be outside the app bundle")
+				return d.InvalidUsageError("notarization package: --output-path must be outside the app bundle")
 			}
 			result, err := packageApp(ctx, target, archivePath, d.IO.ErrOut)
 			if err != nil {

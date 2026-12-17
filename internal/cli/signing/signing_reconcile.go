@@ -373,7 +373,7 @@ func readProtectedFileBounded(path string, limit int64) ([]byte, error) {
 }
 
 func protectedDevicesFileUsageError(d *shared.Deps, err error) error {
-	rendered := d.UsageError("invalid devices file: " + protectedInputDiagnostic(err))
+	rendered := d.InvalidUsageError("invalid devices file: " + protectedInputDiagnostic(err))
 	return shared.NewErrorWithCause(rendered, err)
 }
 
@@ -395,7 +395,7 @@ func protectedInputDiagnostic(err error) string {
 }
 
 func invalidDevicesFileUsageError(d *shared.Deps, err error) error {
-	rendered := d.UsageError("invalid devices file: " + invalidDevicesFileDiagnostic(err))
+	rendered := d.InvalidUsageError("invalid devices file: " + invalidDevicesFileDiagnostic(err))
 	return shared.NewErrorWithCause(rendered, err)
 }
 

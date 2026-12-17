@@ -83,7 +83,7 @@ Examples:
 
 			locales := shared.SplitCSV(*locale)
 			if err := shared.ValidateBuildLocalizationLocales(locales); err != nil {
-				return d.UsageErrorf("build-localizations list: %v", err)
+				return d.UsageErr(fmt.Errorf("build-localizations list: %w", err))
 			}
 
 			client, err := d.Client()
@@ -203,7 +203,7 @@ Examples:
 				return d.RequiredFlag("--locale")
 			}
 			if err := shared.ValidateBuildLocalizationLocale(localeValue); err != nil {
-				return d.UsageErrorf("build-localizations create: %v", err)
+				return d.UsageErr(fmt.Errorf("build-localizations create: %w", err))
 			}
 
 			whatsNewValue := strings.TrimSpace(*whatsNew)

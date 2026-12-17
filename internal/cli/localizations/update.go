@@ -106,7 +106,7 @@ At least one field flag must be provided.`,
 		Exec: func(ctx context.Context, args []string) error {
 			localizationIDValue := strings.TrimSpace(*localizationID)
 			if shared.FlagProvided(fs, "id") && localizationIDValue == "" {
-				err := shared.WithJSONRecoveryHint(d.UsageError("--id must not be empty"),
+				err := shared.WithJSONRecoveryHint(d.InvalidUsageError("--id must not be empty"),
 					"Pass a localization ID or omit --id to select by parent and locale.")
 				return shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, "--id")
 			}
@@ -127,13 +127,13 @@ At least one field flag must be provided.`,
 			}
 			normalizedType, err := shared.NormalizeLocalizationType(*locType)
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageErrorf("localizations update: %v", err), shared.DiagnosticInvalidInput, "--type")
+				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("localizations update: %w", err)), shared.DiagnosticInvalidInput, "--type")
 			}
 			if err := platform.checkConflict(d); err != nil {
 				return err
 			}
 			if platform.provided && platform.value == "" {
-				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError("--platform must not be empty"), platformValuesHint), shared.DiagnosticInvalidInput, "--platform")
+				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.InvalidUsageError("--platform must not be empty"), platformValuesHint), shared.DiagnosticInvalidInput, "--platform")
 			}
 			versionFields, appInfoFields := activeProvidedFlags(fs, versionFieldNames...), activeProvidedFlags(fs, appInfoFieldNames...)
 			if len(versionFields) > 0 && len(appInfoFields) > 0 {
@@ -142,7 +142,7 @@ At least one field flag must be provided.`,
 					conflicting = versionFields[0]
 				}
 				return shared.WithDiagnostic(
-					d.UsageErrorf(
+					d.InvalidUsageErrorf(
 						"localizations update: version fields (%s) and app-info fields (%s) cannot be combined in one command; update version fields with --type version and app-info fields with --type app-info in separate commands",
 						strings.Join(versionFields, ", "),
 						strings.Join(appInfoFields, ", "),
@@ -162,7 +162,7 @@ At least one field flag must be provided.`,
 				return shared.WithDiagnostic(d.UsageError("--app-info requires --type app-info"), shared.DiagnosticConflictingInput, "--app-info")
 			}
 			if shared.FlagProvided(fs, "app-info") && strings.TrimSpace(*appInfoID) == "" {
-				err := shared.WithJSONRecoveryHint(d.UsageError("--app-info must not be empty"),
+				err := shared.WithJSONRecoveryHint(d.InvalidUsageError("--app-info must not be empty"),
 					"Pass an app info ID or omit --app-info to select it automatically.")
 				return shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, "--app-info")
 			}
@@ -170,7 +170,7 @@ At least one field flag must be provided.`,
 				return err
 			}
 			if (*clearSubtitle || *clearPrivacyPolicyURL || *clearPromotionalText) && !*confirm {
-				return shared.WithDiagnostic(d.UsageError("--confirm is required to clear localization fields"), shared.DiagnosticRequiredInputMissing, "--confirm")
+				return shared.WithDiagnostic(d.MissingUsageError("--confirm is required to clear localization fields"), shared.DiagnosticRequiredInputMissing, "--confirm")
 			}
 
 			localeValue := ""
@@ -205,7 +205,7 @@ At least one field flag must be provided.`,
 				if len(versionFields) > 0 {
 					const hint = `Pass --type version (or omit --type) when updating version fields (--description, --keywords, --whats-new, --promotional-text, --support-url, --marketing-url, --clear-promotional-text), for example: asc localizations update --id LOCALIZATION_ID --description "Text".`
 					return shared.WithDiagnostic(
-						d.WithUsageHint(d.UsageError("--type version is required for version update flags"), hint),
+						d.WithUsageHint(d.MissingUsageError("--type version is required for version update flags"), hint),
 						shared.DiagnosticRequiredInputMissing,
 						"--type",
 					)
@@ -236,7 +236,7 @@ At least one field flag must be provided.`,
 				if len(appInfoFields) > 0 {
 					const hint = `Pass --type app-info when updating app-info fields (--name, --subtitle, --privacy-policy-url, --privacy-choices-url, --privacy-policy-text, --clear-subtitle, --clear-privacy-policy-url), for example: asc localizations update --type app-info --id LOCALIZATION_ID --name "App Name".`
 					return shared.WithDiagnostic(
-						d.WithUsageHint(d.UsageError("--type app-info is required for app-info update flags"), hint),
+						d.WithUsageHint(d.MissingUsageError("--type app-info is required for app-info update flags"), hint),
 						shared.DiagnosticRequiredInputMissing,
 						"--type",
 					)
@@ -282,7 +282,7 @@ func validateClearFlags(d *shared.Deps, fs *flag.FlagSet, normalizedType string)
 			), shared.DiagnosticConflictingInput, "--"+rule.clearFlag)
 		}
 		if shared.FlagProvided(fs, rule.setFlag) {
-			return shared.WithDiagnostic(d.UsageErrorf(
+			return shared.WithDiagnostic(d.InvalidUsageErrorf(
 				"localizations update: --%s and --%s are mutually exclusive; pass --%s to set a value or --%s --confirm to clear it",
 				rule.setFlag,
 				rule.clearFlag,
@@ -604,7 +604,7 @@ func updateVersionLocalization(ctx context.Context, d *shared.Deps, p updateVers
 		{"--marketing-url", asc.AppStoreVersionLocalizationAttributes{MarketingURL: attrs.MarketingURL}},
 	} {
 		if err := shared.ValidateVersionLocalizationAttributes(field.attrs); err != nil {
-			return shared.WithDiagnostic(d.UsageErrorf("%s: %v", field.flag, err), shared.DiagnosticInvalidInput, field.flag)
+			return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("%s: %w", field.flag, err)), shared.DiagnosticInvalidInput, field.flag)
 		}
 	}
 

@@ -352,7 +352,7 @@ func executeDistributionApply(ctx context.Context, d *shared.Deps, request distr
 		return nil, fmt.Errorf("read distribution plan: %w", err)
 	}
 	if request.Confirmation != plan.PlanHash {
-		return nil, d.UsageError("--confirm must be the exact planHash")
+		return nil, d.InvalidUsageError("--confirm must be the exact planHash")
 	}
 	if !plan.Ready {
 		return nil, fmt.Errorf("distribution plan is blocked")

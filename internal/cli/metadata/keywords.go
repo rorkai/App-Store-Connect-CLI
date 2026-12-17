@@ -135,7 +135,7 @@ func buildMetadataKeywordWriteResults(d *shared.Deps, dir, version string, value
 		}
 		keywordField, keywordCount, duplicateCount, skippedDuplicates, keywordIssues, err := buildMetadataKeywordPreview(valuesByLocale[locale])
 		if err != nil {
-			return nil, nil, nil, nil, d.UsageErrorf("locale %q: %v", locale, err)
+			return nil, nil, nil, nil, d.UsageErr(fmt.Errorf("locale %q: %w", locale, err))
 		}
 
 		existing, exists, err := readExistingVersionLocalization(path)
@@ -251,7 +251,7 @@ func resolveExistingVersionLocalizationPath(d *shared.Deps, dir string, version 
 		}
 		resolvedLocale, localeErr := validateMetadataKeywordLocale(rawLocale)
 		if localeErr != nil {
-			return "", d.UsageErrorf("invalid metadata keywords file %q: %v", entry.Name(), localeErr)
+			return "", d.InvalidUsageErrorf("invalid metadata keywords file %q: %v", entry.Name(), localeErr)
 		}
 		if err := recordCanonicalLocaleFile(seenLocales, resolvedLocale, entry.Name()); err != nil {
 			return "", d.UsageErr(err)

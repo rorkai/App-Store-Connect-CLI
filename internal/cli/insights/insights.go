@@ -97,7 +97,7 @@ Examples:
 				return d.RequiredFlagError("--source", "--source is required")
 			}
 			if !isAllowedSource(sourceName) {
-				return d.UsageErrorf("--source must be one of: %s, %s", sourceAnalytics, sourceSales)
+				return d.InvalidUsageErrorf("--source must be one of: %s, %s", sourceAnalytics, sourceSales)
 			}
 			if *byCurrency && sourceName != sourceSales {
 				return d.UsageError("--by-currency requires --source sales")
@@ -112,7 +112,7 @@ Examples:
 			if sourceName == sourceSales {
 				resolvedVendor = d.ResolveVendorNumber(*vendor)
 				if resolvedVendor == "" {
-					return d.UsageError("--vendor is required for --source sales (or set ASC_VENDOR_NUMBER)")
+					return d.MissingUsageError("--vendor is required for --source sales (or set ASC_VENDOR_NUMBER)")
 				}
 			}
 

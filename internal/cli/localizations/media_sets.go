@@ -214,10 +214,10 @@ Examples:
 				next := fs.Lookup("next").Value.String()
 				*include = strings.TrimSpace(*include)
 				if *include != "" && strings.TrimSpace(next) != "" {
-					return d.UsageError("localizations screenshot-sets list: --next cannot be combined with --include")
+					return d.InvalidUsageError("localizations screenshot-sets list: --next cannot be combined with --include")
 				}
 				if *include != "" && *include != "appScreenshots" {
-					return d.UsageError("localizations screenshot-sets list: --include must be appScreenshots")
+					return d.InvalidUsageError("localizations screenshot-sets list: --include must be appScreenshots")
 				}
 				var err error
 				included, err = includedFields.ResolveWith(d, "localizations screenshot-sets list", next, shared.SplitCSV(*include))

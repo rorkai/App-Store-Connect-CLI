@@ -307,7 +307,7 @@ func ExecuteScreenshotSetUpload[T any](ctx context.Context, d *shared.Deps, opts
 		return zero, d.RequiredFlag("--device-type")
 	}
 	if opts.Incremental && screenshotNoWaitFromContext(ctx) {
-		return zero, d.UsageError("--incremental cannot be used with --no-wait")
+		return zero, d.InvalidUsageError("--incremental cannot be used with --no-wait")
 	}
 	if (opts.Replace || opts.Incremental) && !opts.DryRun {
 		if err := opts.RequireConfirm(); err != nil {
@@ -420,7 +420,7 @@ Examples:
 			}
 			if strings.TrimSpace(*setID) != "" {
 				if strings.TrimSpace(*localizationID) != "" || strings.TrimSpace(*appID) != "" || strings.TrimSpace(*version) != "" || strings.TrimSpace(*versionID) != "" || strings.TrimSpace(*platform) != "" || strings.TrimSpace(*locale) != "" {
-					return d.UsageError("screenshots list: --set-id cannot be combined with --version-localization, --app, --version, --version-id, --platform, or --locale")
+					return d.InvalidUsageError("screenshots list: --set-id cannot be combined with --version-localization, --app, --version, --version-id, --platform, or --locale")
 				}
 				return executeScreenshotSetListCommand(ctx, d, strings.TrimSpace(*setID), *fields, *limit, *paginate, output)
 			}
@@ -836,7 +836,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			filter := strings.TrimSpace(*displayType)
 			if filter != "" && *all {
-				return d.UsageError("--display-type and --all are mutually exclusive")
+				return d.InvalidUsageError("--display-type and --all are mutually exclusive")
 			}
 
 			result := asc.ScreenshotSizesResult{}

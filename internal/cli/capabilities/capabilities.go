@@ -113,7 +113,7 @@ func parseCapabilityFilter(d *shared.Deps, statusCSV, areaCSV string) (capabilit
 
 	statuses, err := parseCSVSet(statusCSV)
 	if err != nil {
-		return filter, d.UsageErrorf("invalid --status: %s", err)
+		return filter, d.InvalidUsageErrorf("invalid --status: %s", err)
 	}
 	if len(statuses) > 0 {
 		allowed := make(map[string]struct{}, len(allowedCapabilityStatuses))
@@ -122,7 +122,7 @@ func parseCapabilityFilter(d *shared.Deps, statusCSV, areaCSV string) (capabilit
 		}
 		for status := range statuses {
 			if _, ok := allowed[status]; !ok {
-				return filter, d.UsageErrorf("invalid --status %q (allowed: %s)", status, strings.Join(allowedCapabilityStatuses, ", "))
+				return filter, d.InvalidUsageErrorf("invalid --status %q (allowed: %s)", status, strings.Join(allowedCapabilityStatuses, ", "))
 			}
 		}
 		filter.statuses = statuses
@@ -130,14 +130,14 @@ func parseCapabilityFilter(d *shared.Deps, statusCSV, areaCSV string) (capabilit
 
 	areas, err := parseCSVSet(areaCSV)
 	if err != nil {
-		return filter, d.UsageErrorf("invalid --area: %s", err)
+		return filter, d.InvalidUsageErrorf("invalid --area: %s", err)
 	}
 	if len(areas) > 0 {
 		allowed := knownAreas()
 		allowedList := sortedKeys(allowed)
 		for area := range areas {
 			if _, ok := allowed[area]; !ok {
-				return filter, d.UsageErrorf("invalid --area %q (allowed: %s)", area, strings.Join(allowedList, ", "))
+				return filter, d.InvalidUsageErrorf("invalid --area %q (allowed: %s)", area, strings.Join(allowedList, ", "))
 			}
 		}
 		filter.areas = areas

@@ -391,25 +391,25 @@ Examples:
 			submittedProvided := shared.FlagProvided(fs, "submitted")
 			canceledProvided := shared.FlagProvided(fs, "canceled")
 			if platformProvided && *clearPlatform {
-				return shared.WithDiagnostic(d.UsageError("--platform cannot be combined with --clear-platform"), shared.DiagnosticConflictingInput, "")
+				return shared.WithDiagnostic(d.InvalidUsageError("--platform cannot be combined with --clear-platform"), shared.DiagnosticConflictingInput, "")
 			}
 			if submittedProvided && *clearSubmitted {
-				return shared.WithDiagnostic(d.UsageError("--submitted cannot be combined with --clear-submitted"), shared.DiagnosticConflictingInput, "")
+				return shared.WithDiagnostic(d.InvalidUsageError("--submitted cannot be combined with --clear-submitted"), shared.DiagnosticConflictingInput, "")
 			}
 			if canceledProvided && *clearCanceled {
-				return shared.WithDiagnostic(d.UsageError("--canceled cannot be combined with --clear-canceled"), shared.DiagnosticConflictingInput, "")
+				return shared.WithDiagnostic(d.InvalidUsageError("--canceled cannot be combined with --clear-canceled"), shared.DiagnosticConflictingInput, "")
 			}
 			if !platformProvided && !submittedProvided && !canceledProvided && !*clearPlatform && !*clearSubmitted && !*clearCanceled {
 				return d.UpdateFlagRequired(fs, platform, submitted, canceled, clearPlatform, clearSubmitted, clearCanceled)
 			}
 			if canceledProvided && *canceled && !*confirm {
-				return shared.WithDiagnostic(d.UsageError("--confirm is required when --canceled=true"), shared.DiagnosticRequiredInputMissing, "--confirm")
+				return shared.WithDiagnostic(d.MissingUsageError("--confirm is required when --canceled=true"), shared.DiagnosticRequiredInputMissing, "--confirm")
 			}
 			if submittedProvided && *submitted && !*confirm {
-				return shared.WithDiagnostic(d.UsageError("--confirm is required when --submitted=true"), shared.DiagnosticRequiredInputMissing, "--confirm")
+				return shared.WithDiagnostic(d.MissingUsageError("--confirm is required when --submitted=true"), shared.DiagnosticRequiredInputMissing, "--confirm")
 			}
 			if submittedProvided && *submitted && canceledProvided && *canceled {
-				return shared.WithDiagnostic(d.UsageError("--submitted=true cannot be combined with --canceled=true"), shared.DiagnosticConflictingInput, "")
+				return shared.WithDiagnostic(d.InvalidUsageError("--submitted=true cannot be combined with --canceled=true"), shared.DiagnosticConflictingInput, "")
 			}
 
 			attrs := asc.ReviewSubmissionUpdateAttributes{}

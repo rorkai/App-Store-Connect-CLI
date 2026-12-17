@@ -185,7 +185,7 @@ func requireAppForStableSelectorTo(stderr io.Writer, appID, selector, flagName s
 		return nil
 	}
 	return WithDiagnostic(
-		usageErrorfTo(stderr, "--app is required (or set ASC_APP_ID) when %s is a product ID or name", strings.TrimSpace(flagName)),
+		missingUsageErrorfTo(stderr, "--app is required (or set ASC_APP_ID) when %s is a product ID or name", strings.TrimSpace(flagName)),
 		DiagnosticRequiredInputMissing,
 		"--app",
 	)

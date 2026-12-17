@@ -43,14 +43,14 @@ func parseTextBoxFlags(d *shared.Deps, enabled bool, values textBoxFlagValues) (
 	}
 	if values.paddingSet {
 		if values.padding < 0 {
-			return textBoxFlags{}, shared.WithDiagnostic(d.UsageError("--text-box-padding must be >= 0"), shared.DiagnosticInvalidInput, "--text-box-padding")
+			return textBoxFlags{}, shared.WithDiagnostic(d.InvalidUsageError("--text-box-padding must be >= 0"), shared.DiagnosticInvalidInput, "--text-box-padding")
 		}
 		padding := values.padding
 		flags.padding = &padding
 	}
 	if values.radiusSet {
 		if values.radius < 0 {
-			return textBoxFlags{}, shared.WithDiagnostic(d.UsageError("--text-box-radius must be >= 0"), shared.DiagnosticInvalidInput, "--text-box-radius")
+			return textBoxFlags{}, shared.WithDiagnostic(d.InvalidUsageError("--text-box-radius must be >= 0"), shared.DiagnosticInvalidInput, "--text-box-radius")
 		}
 		radius := values.radius
 		flags.radius = &radius

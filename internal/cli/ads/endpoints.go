@@ -433,7 +433,7 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 		}
 	}
 	if spec.RiskConfirm && spec.RiskConfirmBodyField == "" && flags.confirm != nil && !*flags.confirm {
-		return missingConfirm(d.UsageError("--confirm is required to acknowledge " + riskConfirmationImpact))
+		return missingConfirm(d.MissingUsageError("--confirm is required to acknowledge " + riskConfirmationImpact))
 	}
 	body, err := readBody(d, spec, flags)
 	if err != nil {

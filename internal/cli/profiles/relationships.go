@@ -77,7 +77,7 @@ Examples:
 					return nil
 				}
 				if _, err := extractProfileIDFromNextURL(next.String(), "certificates"); err != nil {
-					return d.UsageErrorf("profiles links certificates: %v", err)
+					return d.UsageErr(fmt.Errorf("profiles links certificates: %w", err))
 				}
 				return nil
 			}
@@ -116,7 +116,7 @@ Examples:
 					return nil
 				}
 				if _, err := extractProfileIDFromNextURL(next.String(), "devices"); err != nil {
-					return d.UsageErrorf("profiles links devices: %v", err)
+					return d.UsageErr(fmt.Errorf("profiles links devices: %w", err))
 				}
 				return nil
 			}

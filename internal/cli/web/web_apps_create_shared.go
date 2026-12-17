@@ -313,7 +313,7 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 		return err
 	}
 	if opts.IfExists == shared.IfExistsSkip && access != "" {
-		return d.UsageError("--if-exists skip cannot be combined with --access: skip leaves an existing app unchanged, so the access change would not be applied")
+		return d.InvalidUsageError("--if-exists skip cannot be combined with --access: skip leaves an existing app unchanged, so the access change would not be applied")
 	}
 
 	missingName := opts.Name == ""
@@ -332,7 +332,7 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 				missingFlags = append(missingFlags, "--sku")
 			}
 			return shared.WithDiagnostic(
-				d.UsageError(fmt.Sprintf("missing required flags: %s", strings.Join(missingFlags, ", "))),
+				d.MissingUsageError(fmt.Sprintf("missing required flags: %s", strings.Join(missingFlags, ", "))),
 				shared.DiagnosticRequiredInputMissing,
 				soleMissingFlag(missingFlags),
 			)
@@ -345,7 +345,7 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 	opts = normalizeAppsCreateRunOptions(opts)
 	canonicalLocale, err := shared.ResolveSupportedAppStoreLocalizationLocale(opts.PrimaryLocale)
 	if err != nil {
-		return shared.WithDiagnostic(d.UsageErrorf("web apps create: %v", err), shared.DiagnosticInvalidInput, "--primary-locale")
+		return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("web apps create: %w", err)), shared.DiagnosticInvalidInput, "--primary-locale")
 	}
 	opts.PrimaryLocale = canonicalLocale
 

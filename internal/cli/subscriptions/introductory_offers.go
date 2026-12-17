@@ -560,10 +560,10 @@ Examples:
 			id := strings.TrimSpace(*offerID)
 			subID := strings.TrimSpace(*subscriptionID)
 			if id != "" && subID != "" {
-				return shared.WithDiagnostic(d.UsageError("--id and --subscription-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--id")
+				return shared.WithDiagnostic(d.InvalidUsageError("--id and --subscription-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--id")
 			}
 			if id == "" && subID == "" {
-				return shared.WithDiagnostic(d.UsageError("--id or --subscription-id is required"), shared.DiagnosticRequiredInputMissing, "")
+				return shared.WithDiagnostic(d.MissingUsageError("--id or --subscription-id is required"), shared.DiagnosticRequiredInputMissing, "")
 			}
 			if id != "" {
 				if err := validateIntroductoryOfferSingleModeFlags(d, fs, true); err != nil {
@@ -663,10 +663,10 @@ Examples:
 			id := strings.TrimSpace(*offerID)
 			subID := strings.TrimSpace(*subscriptionID)
 			if id != "" && subID != "" {
-				return shared.WithDiagnostic(d.UsageError("--id and --subscription-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--id")
+				return shared.WithDiagnostic(d.InvalidUsageError("--id and --subscription-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--id")
 			}
 			if id == "" && subID == "" {
-				return shared.WithDiagnostic(d.UsageError("--id or --subscription-id is required"), shared.DiagnosticRequiredInputMissing, "")
+				return shared.WithDiagnostic(d.MissingUsageError("--id or --subscription-id is required"), shared.DiagnosticRequiredInputMissing, "")
 			}
 
 			if id != "" {

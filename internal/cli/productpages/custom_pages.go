@@ -92,11 +92,11 @@ Examples:
 					{name: "include", value: *include},
 				} {
 					if providedQueryFlags[queryFlag.name] && len(shared.SplitCSV(queryFlag.value)) == 0 {
-						return d.UsageError(fmt.Sprintf("custom-pages list: --%s must not be empty", queryFlag.name))
+						return d.InvalidUsageError(fmt.Sprintf("custom-pages list: --%s must not be empty", queryFlag.name))
 					}
 				}
 				if providedQueryFlags["versions-limit"] && (*versionsLimit < 1 || *versionsLimit > customPagesMaxVersionsLimit) {
-					return d.UsageError(fmt.Sprintf("custom-pages list: --versions-limit must be between 1 and %d", customPagesMaxVersionsLimit))
+					return d.InvalidUsageError(fmt.Sprintf("custom-pages list: --versions-limit must be between 1 and %d", customPagesMaxVersionsLimit))
 				}
 
 				var err error
@@ -258,7 +258,7 @@ Examples:
 
 			template := asc.AppCustomProductPageTemplate{AppStoreVersionID: strings.TrimSpace(*fromVersion), CustomPageID: strings.TrimSpace(*fromCustomPage)}
 			if template.AppStoreVersionID != "" && template.CustomPageID != "" {
-				return d.UsageError("--from-version and --from-custom-page are mutually exclusive")
+				return d.InvalidUsageError("--from-version and --from-custom-page are mutually exclusive")
 			}
 
 			client, err := d.Client()

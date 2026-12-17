@@ -120,7 +120,7 @@ Use --paginate to fetch every page.`,
 			if related {
 				expectedPath, err = subscriptionPriceTierRelationshipPath(strings.TrimSpace(*priceID), *next, "/additionalPriceTiers")
 				if err != nil {
-					return d.UsageError(fmt.Sprintf("--next: %v", err))
+					return d.UsageErr(fmt.Errorf("--next: %w", err))
 				}
 			}
 			client, err := d.Client()
@@ -130,7 +130,7 @@ Use --paginate to fetch every page.`,
 			ctx = asc.WithNoRedirectReads(ctx)
 			nextURL, err := client.ValidateNoRedirectReadContinuation(ctx, *next, expectedPath)
 			if err != nil {
-				return d.UsageError(fmt.Sprintf("--next: %v", err))
+				return d.UsageErr(fmt.Errorf("--next: %w", err))
 			}
 			firstLimit := *limit
 			if *paginate && firstLimit == 0 {
@@ -227,7 +227,7 @@ func newSubscriptionsPricesAdditionalPriceTiersLinksCommand(d *shared.Deps) *ffc
 			}
 			expectedPath, err := subscriptionPriceTierRelationshipPath(id, *next, "/relationships/additionalPriceTiers")
 			if err != nil {
-				return d.UsageError(fmt.Sprintf("--next: %v", err))
+				return d.UsageErr(fmt.Errorf("--next: %w", err))
 			}
 			client, err := d.Client()
 			if err != nil {
@@ -236,7 +236,7 @@ func newSubscriptionsPricesAdditionalPriceTiersLinksCommand(d *shared.Deps) *ffc
 			ctx = asc.WithNoRedirectReads(ctx)
 			nextURL, err := client.ValidateNoRedirectReadContinuation(ctx, *next, expectedPath)
 			if err != nil {
-				return d.UsageError(fmt.Sprintf("--next: %v", err))
+				return d.UsageErr(fmt.Errorf("--next: %w", err))
 			}
 			fetch := func(parent context.Context, opts ...asc.LinkagesOption) (*asc.LinkagesResponse, error) {
 				requestCtx, cancel := d.Timeout(parent)
@@ -306,7 +306,7 @@ Pass [] to propose no additional tiers.`,
 				return d.RequiredFlag("--base-price-point")
 			}
 			if shared.FlagProvided(fs, "price-points-limit") && (*pointLimit < 1 || *pointLimit > 50) {
-				return d.UsageError("--price-points-limit must be between 1 and 50")
+				return d.InvalidUsageError("--price-points-limit must be between 1 and 50")
 			}
 			selectedFields, err := normalizeOptionalSelection(fs, "fields", *fields, []string{"equalizedPrices", "priceTierPricePoints"})
 			if err != nil {
@@ -391,7 +391,7 @@ The API returns each territory's change classification without applying prices.`
 				}
 				var rows []json.RawMessage
 				if err := decodeSubscriptionPricingInput(data, &rows); err != nil {
-					return d.UsageError(fmt.Sprintf("--proposed-changes: %v", err))
+					return d.UsageErr(fmt.Errorf("--proposed-changes: %w", err))
 				}
 				var value []asc.ProposedSubscriptionPriceChange
 				if rows != nil {
@@ -405,15 +405,15 @@ The API returns each territory's change classification without applying prices.`
 						AdditionalPriceTiers json.RawMessage `json:"additionalPriceTiers"`
 					}
 					if err := decodeSubscriptionPricingInput(rawRow, &row); err != nil {
-						return d.UsageError(fmt.Sprintf("proposed change %d: %v", i+1, err))
+						return d.UsageErr(fmt.Errorf("proposed change %d: %w", i+1, err))
 					}
 					var properties map[string]json.RawMessage
 					if err := json.Unmarshal(rawRow, &properties); err != nil || properties == nil {
-						return d.UsageError(fmt.Sprintf("proposed change %d must be an object", i+1))
+						return d.InvalidUsageError(fmt.Sprintf("proposed change %d must be an object", i+1))
 					}
 					for _, field := range []string{"territoryId", "startDate", "basePricePointId"} {
 						if bytes.Equal(properties[field], []byte("null")) {
-							return d.UsageError(fmt.Sprintf("proposed change %d: %s must be a string", i+1, field))
+							return d.InvalidUsageError(fmt.Sprintf("proposed change %d: %s must be a string", i+1, field))
 						}
 					}
 					change := asc.ProposedSubscriptionPriceChange{
@@ -435,10 +435,10 @@ The API returns each territory's change classification without applying prices.`
 					if row.AdditionalPriceTiers != nil {
 						tiers, err := decodeSubscriptionPriceTiersInput(row.AdditionalPriceTiers)
 						if err != nil {
-							return d.UsageError(fmt.Sprintf("proposed change %d: %v", i+1, err))
+							return d.UsageErr(fmt.Errorf("proposed change %d: %w", i+1, err))
 						}
 						if *tiers == nil {
-							return d.UsageError(fmt.Sprintf("proposed change %d: additionalPriceTiers must be an array", i+1))
+							return d.InvalidUsageError(fmt.Sprintf("proposed change %d: additionalPriceTiers must be an array", i+1))
 						}
 						change.AdditionalPriceTiers = tiers
 					}

@@ -111,17 +111,17 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if *since <= 0 {
-				return d.UsageError("--since must be a positive duration")
+				return d.InvalidUsageError("--since must be a positive duration")
 			}
 			if *since > messagesCodeMaxSince {
-				return d.UsageErrorf("--since must be at most %s", messagesCodeMaxSince)
+				return d.InvalidUsageErrorf("--since must be at most %s", messagesCodeMaxSince)
 			}
 			if *timeout <= 0 {
-				return d.UsageError("--timeout must be a positive duration")
+				return d.InvalidUsageError("--timeout must be a positive duration")
 			}
 			dbFlagSet := shared.FlagProvided(fs, "db")
 			if dbFlagSet && strings.TrimSpace(*dbPath) == "" {
-				return d.UsageError("--db must not be empty")
+				return d.InvalidUsageError("--db must not be empty")
 			}
 
 			if goos := messagesCodeGOOSFn(); goos != "darwin" {

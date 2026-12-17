@@ -284,10 +284,10 @@ func ExecuteMetadataApprove(d *shared.Deps, opts MetadataApproveOptions) (Metada
 		selectedModes++
 	}
 	if selectedModes == 0 {
-		return MetadataApprovalArtifact{}, d.UsageError("--all, --key, or --scope is required")
+		return MetadataApprovalArtifact{}, d.MissingUsageError("--all, --key, or --scope is required")
 	}
 	if selectedModes > 1 {
-		return MetadataApprovalArtifact{}, d.UsageError("--all, --key, and --scope cannot be combined")
+		return MetadataApprovalArtifact{}, d.InvalidUsageError("--all, --key, and --scope cannot be combined")
 	}
 
 	reviewDir := metadataReviewDir(opts.ReviewDir)
@@ -502,7 +502,7 @@ func readMetadataPlanArtifact(d *shared.Deps, path string) (MetadataPlanArtifact
 		return MetadataPlanArtifact{}, fmt.Errorf("metadata plan: parse %s: %w", path, err)
 	}
 	if artifact.SchemaVersion != metadataReviewSchemaV1 {
-		return MetadataPlanArtifact{}, d.UsageErrorf("unsupported metadata plan schema version %d", artifact.SchemaVersion)
+		return MetadataPlanArtifact{}, d.InvalidUsageErrorf("unsupported metadata plan schema version %d", artifact.SchemaVersion)
 	}
 	if strings.TrimSpace(artifact.PlanHash) == "" {
 		return MetadataPlanArtifact{}, d.UsageError("metadata plan artifact is missing planHash")
@@ -530,7 +530,7 @@ func readMetadataApprovalArtifact(d *shared.Deps, path string) (MetadataApproval
 		return MetadataApprovalArtifact{}, fmt.Errorf("metadata approve: parse %s: %w", path, err)
 	}
 	if artifact.SchemaVersion != metadataReviewSchemaV1 {
-		return MetadataApprovalArtifact{}, d.UsageErrorf("unsupported metadata approval schema version %d", artifact.SchemaVersion)
+		return MetadataApprovalArtifact{}, d.InvalidUsageErrorf("unsupported metadata approval schema version %d", artifact.SchemaVersion)
 	}
 	return artifact, nil
 }
@@ -591,7 +591,7 @@ func selectApprovedMetadataKeys(d *shared.Deps, items []PlanItem, opts MetadataA
 	scopeSet := make(map[string]struct{}, len(scopes))
 	for _, scope := range scopes {
 		if !slices.Contains(allowedScopes, scope) {
-			return nil, "", d.UsageErrorf("--scope must be one of %s", strings.Join(allowedScopes, ", "))
+			return nil, "", d.InvalidUsageErrorf("--scope must be one of %s", strings.Join(allowedScopes, ", "))
 		}
 		scopeSet[scope] = struct{}{}
 	}

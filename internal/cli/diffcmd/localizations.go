@@ -80,10 +80,10 @@ Modes:
 			hasPath := sourcePath != ""
 			hasFromVersion := sourceVersion != ""
 			if hasPath && hasFromVersion {
-				return d.UsageError("--path and --from-version are mutually exclusive")
+				return d.InvalidUsageError("--path and --from-version are mutually exclusive")
 			}
 			if !hasPath && !hasFromVersion {
-				return d.UsageError("either --path or --from-version is required")
+				return d.MissingUsageError("either --path or --from-version is required")
 			}
 
 			var plan localizationDiffPlan
@@ -95,10 +95,10 @@ Modes:
 
 			if hasPath {
 				if targetVersion == "" {
-					return d.UsageError("--version is required when using --path")
+					return d.MissingUsageError("--version is required when using --path")
 				}
 				if targetToVersion != "" {
-					return d.UsageError("--to-version cannot be used with --path; use --version")
+					return d.InvalidUsageError("--to-version cannot be used with --path; use --version")
 				}
 
 				localValues, err := readAndValidateLocalLocalizations(sourcePath)
@@ -131,10 +131,10 @@ Modes:
 				)
 			} else {
 				if targetToVersion == "" {
-					return d.UsageError("--to-version is required when using --from-version")
+					return d.MissingUsageError("--to-version is required when using --from-version")
 				}
 				if targetVersion != "" {
-					return d.UsageError("--version cannot be used with --from-version; use --to-version")
+					return d.InvalidUsageError("--version cannot be used with --from-version; use --to-version")
 				}
 
 				client, err := d.Client()

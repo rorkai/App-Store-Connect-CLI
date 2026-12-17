@@ -243,7 +243,7 @@ Examples:
 			filePathValue := *filePath
 			fileFlagProvided := shared.FlagProvided(fs, "file")
 			if *fromEnv && fileFlagProvided {
-				return d.UsageError("--file and --from-env are mutually exclusive")
+				return d.InvalidUsageError("--file and --from-env are mutually exclusive")
 			}
 
 			var sourceLabel string
@@ -261,7 +261,7 @@ Examples:
 				payload = []byte(value)
 			} else {
 				if strings.TrimSpace(filePathValue) == "" {
-					return d.UsageError("one of --file or --from-env is required")
+					return d.MissingUsageError("one of --file or --from-env is required")
 				}
 				sourceLabel = filePathValue
 				payload, err = readWebSessionBundleFile(d, filePathValue)

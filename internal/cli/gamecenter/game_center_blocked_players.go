@@ -33,7 +33,7 @@ func gameCenterBlockedPlayersListCommand(d *shared.Deps) *ffcli.Command {
 		provided := map[string]bool{}
 		fs.Visit(func(f *flag.Flag) { provided[f.Name] = true })
 		if provided["limit"] && (*limit < 1 || *limit > 200) {
-			return d.UsageError(command + ": --limit must be between 1 and 200")
+			return d.InvalidUsageError(command + ": --limit must be between 1 and 200")
 		}
 		if err := d.ValidatePaginationFlags(ctx, fs, command, 200, "fields", "limit"); err != nil {
 			return err
@@ -41,14 +41,14 @@ func gameCenterBlockedPlayersListCommand(d *shared.Deps) *ffcli.Command {
 		nextURL := strings.TrimSpace(*next)
 		detailID := strings.TrimSpace(*id)
 		if detailID == "" && nextURL == "" {
-			return d.UsageError(command + ": --detail-id is required")
+			return d.MissingUsageError(command + ": --detail-id is required")
 		}
 		selected, err := shared.NormalizeSelection(*fields, []string{"nickname", "blocked", "bundleId"}, "--fields")
 		if err != nil {
 			return d.UsageErr(err)
 		}
 		if provided["fields"] && len(selected) == 0 {
-			return d.UsageError("--fields must not be empty")
+			return d.InvalidUsageError("--fields must not be empty")
 		}
 		client, err := d.Client()
 		if err != nil {
@@ -92,10 +92,10 @@ func gameCenterBlockedPlayersUpdateCommand(d *shared.Deps) *ffcli.Command {
 	return &ffcli.Command{Name: "update", ShortUsage: "asc " + command + " --id ID --blocked true|false --confirm", ShortHelp: "Block or unblock a Game Center player.", FlagSet: fs, UsageFunc: d.DefaultUsageFunc, Exec: func(ctx context.Context, args []string) error {
 		playerID := strings.TrimSpace(*id)
 		if playerID == "" {
-			return d.UsageError(command + ": --id is required")
+			return d.MissingUsageError(command + ": --id is required")
 		}
 		if !blocked.IsSet() {
-			return d.UsageError(command + ": --blocked is required")
+			return d.MissingUsageError(command + ": --blocked is required")
 		}
 		var bundle *string
 		if shared.FlagProvided(fs, "bundle-id") {
@@ -103,7 +103,7 @@ func gameCenterBlockedPlayersUpdateCommand(d *shared.Deps) *ffcli.Command {
 			bundle = &value
 		}
 		if bundle != nil && *bundle == "" {
-			return d.UsageError("--bundle-id must not be empty")
+			return d.InvalidUsageError("--bundle-id must not be empty")
 		}
 		if err := validateGameCenterReplacementConfirm(d, fs, *confirm); err != nil {
 			return err

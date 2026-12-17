@@ -218,7 +218,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if len(args) == 0 {
-				return d.UsageError("workflow name is required")
+				return d.MissingUsageError("workflow name is required")
 			}
 
 			workflowName := args[0]
@@ -239,10 +239,10 @@ Examples:
 
 			params, err := wf.ParseParams(paramArgs)
 			if err != nil {
-				return d.UsageErrorf("%s", err)
+				return d.UsageErr(fmt.Errorf("%w", err))
 			}
 			if *dryRun && strings.TrimSpace(*resume) != "" {
-				return d.UsageError("--resume cannot be used with --dry-run")
+				return d.InvalidUsageError("--resume cannot be used with --dry-run")
 			}
 			if strings.TrimSpace(*resume) != "" && len(paramArgs) > 0 {
 				return d.UsageError("resume runs do not accept additional KEY:VALUE parameters")
@@ -254,16 +254,16 @@ Examples:
 			}
 			fileEnv, err := wf.LoadEnvFiles(envFilePaths)
 			if err != nil {
-				return d.UsageErrorf("--env-file: %s", err)
+				return d.UsageErr(fmt.Errorf("--env-file: %w", err))
 			}
 
 			progressSet := shared.FlagProvided(fs, "progress-file")
 			if progressSet && strings.TrimSpace(*progressFile) == "" {
-				return d.UsageError("--progress-file must not be empty")
+				return d.InvalidUsageError("--progress-file must not be empty")
 			}
 			progress, err := d.OpenProgressFile(*progressFile)
 			if err != nil {
-				return d.UsageErrorf("--progress-file: %v", err)
+				return d.UsageErr(fmt.Errorf("--progress-file: %w", err))
 			}
 			defer progress.Close()
 			var observe func(wf.ProgressEvent)
@@ -429,7 +429,7 @@ func parseRunTailArgs(d *shared.Deps, args []string, fs *flag.FlagSet) ([]string
 					value = "true"
 				}
 				if err := fs.Set(name, value); err != nil {
-					return nil, d.UsageErrorf("invalid value for --%s: %v", name, err)
+					return nil, d.InvalidUsageErrorf("invalid value for --%s: %v", name, err)
 				}
 				continue
 			case "file", "resume", "env-file", "progress-file":
@@ -447,7 +447,7 @@ func parseRunTailArgs(d *shared.Deps, args []string, fs *flag.FlagSet) ([]string
 					return nil, d.UsageErrorf("--%s requires a value", name)
 				}
 				if err := fs.Set(name, value); err != nil {
-					return nil, d.UsageErrorf("invalid value for --%s: %v", name, err)
+					return nil, d.InvalidUsageErrorf("invalid value for --%s: %v", name, err)
 				}
 				continue
 			default:

@@ -19,7 +19,7 @@ func rejectNextFlagConflicts(stderr io.Writer, fs *flag.FlagSet, next, command s
 	for _, name := range names {
 		if _, ok := provided[name]; ok {
 			return WithDiagnostic(
-				usageErrorTo(stderr, fmt.Sprintf("%s: --next cannot be combined with --%s", command, name)),
+				invalidUsageErrorTo(stderr, fmt.Sprintf("%s: --next cannot be combined with --%s", command, name)),
 				DiagnosticConflictingInput,
 				"--"+name,
 			)

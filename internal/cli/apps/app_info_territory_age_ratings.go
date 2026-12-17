@@ -73,15 +73,15 @@ Examples:
 
 			fieldsValue, err := normalizeTerritoryAgeRatingFields(*fields)
 			if err != nil {
-				return d.UsageErrorf("apps info territory-age-ratings list: %v", err)
+				return d.UsageErr(fmt.Errorf("apps info territory-age-ratings list: %w", err))
 			}
 			territoryFieldsValue, err := normalizeTerritoryFields(*territoryFields)
 			if err != nil {
-				return d.UsageErrorf("apps info territory-age-ratings list: %v", err)
+				return d.UsageErr(fmt.Errorf("apps info territory-age-ratings list: %w", err))
 			}
 			includeValue, err := normalizeTerritoryAgeRatingInclude(*include)
 			if err != nil {
-				return d.UsageErrorf("apps info territory-age-ratings list: %v", err)
+				return d.UsageErr(fmt.Errorf("apps info territory-age-ratings list: %w", err))
 			}
 			if len(territoryFieldsValue) > 0 && !contains(includeValue, "territory") {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --territory-fields requires --include territory")
@@ -110,7 +110,7 @@ Examples:
 			if nextValue != "" {
 				scopedNextURL, nextInfoID, nextErr := territoryAgeRatingsScopedURL(nextValue)
 				if nextErr != nil {
-					return d.UsageErrorf("apps info territory-age-ratings list: %v", nextErr)
+					return d.UsageErr(fmt.Errorf("apps info territory-age-ratings list: %w", nextErr))
 				}
 				nextURLValue = scopedNextURL
 				if infoIDValue != "" && infoIDValue != nextInfoID {

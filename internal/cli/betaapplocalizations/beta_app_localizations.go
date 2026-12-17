@@ -70,7 +70,7 @@ Examples:
 
 			locales := shared.SplitCSV(*locale)
 			if err := shared.ValidateBuildLocalizationLocales(locales); err != nil {
-				return d.UsageErrorfCtx(ctx, "beta-app-localizations list: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("beta-app-localizations list: %w", err))
 			}
 
 			client, err := d.Client()
@@ -174,7 +174,7 @@ Examples:
 				return d.RequiredFlag("--locale")
 			}
 			if err := shared.ValidateBuildLocalizationLocale(localeValue); err != nil {
-				return d.UsageErrorfCtx(ctx, "beta-app-localizations create: %v", err)
+				return d.UsageErrCtx(ctx, fmt.Errorf("beta-app-localizations create: %w", err))
 			}
 
 			attrs := asc.BetaAppLocalizationCreateAttributes{

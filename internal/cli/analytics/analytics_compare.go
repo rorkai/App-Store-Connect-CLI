@@ -110,7 +110,7 @@ Examples:
 				return d.RequiredFlagError("--source", "--source is required")
 			}
 			if sourceName != "sales" {
-				return d.UsageError("--source must be sales")
+				return d.InvalidUsageError("--source must be sales")
 			}
 
 			resolvedAppID := d.ResolveAppID(*appID)

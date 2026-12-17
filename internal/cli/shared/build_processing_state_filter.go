@@ -79,10 +79,10 @@ func normalizeBuildProcessingStateFilterTo(stderr io.Writer, raw string, options
 	seen := make(map[string]struct{}, len(values))
 	for _, value := range values {
 		if value == "ALL" {
-			return nil, usageErrorfTo(stderr, "%s value \"all\" cannot be combined with other states", flagName)
+			return nil, invalidUsageErrorfTo(stderr, "%s value \"all\" cannot be combined with other states", flagName)
 		}
 		if _, ok := allowed[value]; !ok {
-			return nil, usageErrorfTo(stderr, "%s must be one of %s", flagName, allowedValuesHelp)
+			return nil, invalidUsageErrorfTo(stderr, "%s must be one of %s", flagName, allowedValuesHelp)
 		}
 
 		if target, ok := aliasTargets[value]; ok {

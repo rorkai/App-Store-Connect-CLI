@@ -77,7 +77,7 @@ func parseStringMapFlag(d *shared.Deps, fs *flag.FlagSet, name string) (map[stri
 		return nil, nil
 	}
 	shapeError := func() error {
-		return d.UsageErrorf("--%s must be a JSON object of string values", name)
+		return d.InvalidUsageErrorf("--%s must be a JSON object of string values", name)
 	}
 	// Pointer values keep a JSON null from decoding to an empty string.
 	var decoded map[string]*string
@@ -102,7 +102,7 @@ func parseLeaderboardVisibilityFlag(d *shared.Deps, fs *flag.FlagSet) (string, e
 	}
 	value := strings.TrimSpace(strings.ToUpper(fs.Lookup("visibility").Value.String()))
 	if !slices.Contains(asc.ValidLeaderboardVisibilities, value) {
-		return "", d.UsageErrorf("--visibility must be one of: %s", strings.Join(asc.ValidLeaderboardVisibilities, ", "))
+		return "", d.InvalidUsageErrorf("--visibility must be one of: %s", strings.Join(asc.ValidLeaderboardVisibilities, ", "))
 	}
 	return value, nil
 }

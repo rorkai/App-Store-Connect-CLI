@@ -164,7 +164,7 @@ var subscriptionDescriptionConstraints = shared.CommandConstraints{Rules: []shar
 
 func validateSubscriptionDescriptionLength(d *shared.Deps, description string) error {
 	if subscriptionDescriptionTooLong(description) {
-		return shared.WithMaxLengthDiagnostic(d.UsageErrorf("--description must be at most %d characters", subscriptionDescriptionMaxLength), "--description", subscriptionDescriptionMaxLength)
+		return shared.WithMaxLengthDiagnostic(d.InvalidUsageErrorf("--description must be at most %d characters", subscriptionDescriptionMaxLength), "--description", subscriptionDescriptionMaxLength)
 	}
 	return nil
 }
@@ -283,7 +283,7 @@ Examples:
 
 			priceTerritoryValue := strings.TrimSpace(*priceTerritory)
 			if shared.FlagProvided(fs, "price-territory") && priceTerritoryValue == "" {
-				return d.UsageError("--price-territory cannot be empty")
+				return d.InvalidUsageError("--price-territory cannot be empty")
 			}
 			if priceTerritoryValue != "" {
 				priceTerritoryValue, err = ascterritory.Normalize(priceTerritoryValue)
@@ -325,13 +325,13 @@ Examples:
 			}
 
 			if opts.GroupID == "" && opts.GroupReferenceName == "" {
-				return d.UsageError("one of --group-id or --group-reference-name is required")
+				return d.MissingUsageError("one of --group-id or --group-reference-name is required")
 			}
 			if opts.GroupID != "" && opts.GroupReferenceName != "" {
-				return d.UsageError("--group-id and --group-reference-name are mutually exclusive")
+				return d.InvalidUsageError("--group-id and --group-reference-name are mutually exclusive")
 			}
 			if opts.GroupID == "" && opts.AppID == "" {
-				return d.UsageError("--app is required when creating a new group")
+				return d.MissingUsageError("--app is required when creating a new group")
 			}
 			if opts.ReferenceName == "" {
 				return d.RequiredFlagError("--reference-name", "--reference-name is required")
@@ -352,16 +352,16 @@ Examples:
 				return d.UsageError("--enable-monthly-commitment requires --subscription-period ONE_YEAR")
 			}
 			if opts.EnableMonthlyCommitment {
-				return d.UsageError("--enable-monthly-commitment is not supported by setup yet; create the ONE_YEAR subscription first, then run `asc subscriptions pricing monthly-commitment enable`")
+				return d.InvalidUsageError("--enable-monthly-commitment is not supported by setup yet; create the ONE_YEAR subscription first, then run `asc subscriptions pricing monthly-commitment enable`")
 			}
 
 			if opts.hasLocalization() ||
 				shared.FlagProvided(fs, "locale", "display-name", "name") {
 				if opts.Locale == "" {
-					return d.UsageError("--locale is required when localization flags are provided")
+					return d.MissingUsageError("--locale is required when localization flags are provided")
 				}
 				if opts.DisplayName == "" {
-					return d.UsageError("--display-name is required when localization flags are provided")
+					return d.MissingUsageError("--display-name is required when localization flags are provided")
 				}
 				if err := validateSubscriptionDescriptionLength(d, opts.Description); err != nil {
 					return err
@@ -370,10 +370,10 @@ Examples:
 			if opts.hasGroupLocalization() ||
 				shared.FlagProvided(fs, "group-locale", "group-display-name") {
 				if opts.GroupLocale == "" {
-					return d.UsageError("--group-locale is required when group localization flags are provided")
+					return d.MissingUsageError("--group-locale is required when group localization flags are provided")
 				}
 				if opts.GroupDisplayName == "" {
-					return d.UsageError("--group-display-name is required when group localization flags are provided")
+					return d.MissingUsageError("--group-display-name is required when group localization flags are provided")
 				}
 			}
 			if opts.hasLocalization() || opts.hasGroupLocalization() {
@@ -396,21 +396,21 @@ Examples:
 			}
 
 			if shared.FlagProvided(fs, "price-point-id") && opts.PricePointID == "" {
-				return d.UsageError("--price-point-id cannot be empty")
+				return d.InvalidUsageError("--price-point-id cannot be empty")
 			}
 			if shared.FlagProvided(fs, "price") && opts.Price == "" {
-				return d.UsageError("--price cannot be empty")
+				return d.InvalidUsageError("--price cannot be empty")
 			}
 			if err := shared.ValidateFinitePriceFlag("--price", opts.Price); err != nil {
 				return d.UsageErr(err)
 			}
 			if shared.FlagProvided(fs, "tier") && opts.Tier <= 0 {
-				return d.UsageError("--tier must be a positive integer")
+				return d.InvalidUsageError("--tier must be a positive integer")
 			}
 			hasPricing := opts.hasPricing(*startDate)
 			if hasPricing {
 				if opts.PriceTerritory == "" {
-					return d.UsageError("--price-territory is required when pricing flags are provided")
+					return d.MissingUsageError("--price-territory is required when pricing flags are provided")
 				}
 				selectorCount := 0
 				if opts.PricePointID != "" {
@@ -423,10 +423,10 @@ Examples:
 					selectorCount++
 				}
 				if selectorCount == 0 {
-					return d.UsageError("one of --price-point-id, --tier, or --price is required when pricing flags are provided")
+					return d.MissingUsageError("one of --price-point-id, --tier, or --price is required when pricing flags are provided")
 				}
 				if selectorCount > 1 {
-					return d.UsageError("--price-point-id, --tier, and --price are mutually exclusive")
+					return d.InvalidUsageError("--price-point-id, --tier, and --price are mutually exclusive")
 				}
 				if err := d.PricePointTerritoryError(opts.PricePointID, "--price-territory", opts.PriceTerritory, "asc subscriptions pricing price-points list --subscription-id SUBSCRIPTION_ID"); err != nil {
 					return err
@@ -442,7 +442,7 @@ Examples:
 			}
 
 			if opts.hasAvailability() && len(subscriptionsSetupAvailabilityTerritories(opts)) == 0 {
-				return d.UsageError("--territories is required when availability flags are provided unless --price-territory can be used to derive availability")
+				return d.MissingUsageError("--territories is required when availability flags are provided unless --price-territory can be used to derive availability")
 			}
 
 			result, runErr := executeSubscriptionsSetup(ctx, d, opts)

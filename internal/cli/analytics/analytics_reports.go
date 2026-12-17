@@ -114,16 +114,16 @@ Examples:
 			return func() error {
 				categories = shared.SplitCSVUpper(*category)
 				if strings.TrimSpace(*category) != "" && len(categories) == 0 {
-					return d.UsageErrorf("analytics reports list: --category must be a comma-separated list of: %s", strings.Join(analyticsReportCategories, ", "))
+					return d.InvalidUsageErrorf("analytics reports list: --category must be a comma-separated list of: %s", strings.Join(analyticsReportCategories, ", "))
 				}
 				for _, value := range categories {
 					if !slices.Contains(analyticsReportCategories, value) {
-						return d.UsageErrorf("analytics reports list: --category must be a comma-separated list of: %s", strings.Join(analyticsReportCategories, ", "))
+						return d.InvalidUsageErrorf("analytics reports list: --category must be a comma-separated list of: %s", strings.Join(analyticsReportCategories, ", "))
 					}
 				}
 				names = shared.SplitCSV(*name)
 				if strings.TrimSpace(*name) != "" && len(names) == 0 {
-					return d.UsageError("analytics reports list: --name must not be empty")
+					return d.InvalidUsageError("analytics reports list: --name must not be empty")
 				}
 				return nil
 			}

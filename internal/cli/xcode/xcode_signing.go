@@ -149,7 +149,7 @@ Examples:
 			// silently relocating the plan and receipt would hide where the
 			// artifacts were written.
 			if strings.TrimSpace(*stateDir) == "" {
-				return d.UsageErrorf("--state-dir must not be empty")
+				return d.InvalidUsageErrorf("--state-dir must not be empty")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 				return d.UsageErr(err)

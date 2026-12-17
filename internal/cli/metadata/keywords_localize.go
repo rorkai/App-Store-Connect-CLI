@@ -121,7 +121,7 @@ func executeMetadataKeywordsLocalize(d *shared.Deps, opts metadataKeywordsLocali
 			return MetadataKeywordsLocalizeResult{}, d.UsageErr(localeErr)
 		}
 		if strings.EqualFold(resolvedLocale, sourceLocale) {
-			return MetadataKeywordsLocalizeResult{}, d.UsageError("--from-locale must be different from every target locale")
+			return MetadataKeywordsLocalizeResult{}, d.InvalidUsageError("--from-locale must be different from every target locale")
 		}
 		targets = append(targets, resolvedLocale)
 	}
@@ -140,7 +140,7 @@ func executeMetadataKeywordsLocalize(d *shared.Deps, opts metadataKeywordsLocali
 	}
 	sourceKeywords, keywordErr := parseMetadataKeywordField(sourceLocalization.Keywords)
 	if keywordErr != nil {
-		return MetadataKeywordsLocalizeResult{}, d.UsageErrorf("source locale %q has invalid keywords: %v", sourceLocale, keywordErr)
+		return MetadataKeywordsLocalizeResult{}, d.InvalidUsageErrorf("source locale %q has invalid keywords: %v", sourceLocale, keywordErr)
 	}
 
 	valuesByLocale := make(map[string][]string, len(targets))

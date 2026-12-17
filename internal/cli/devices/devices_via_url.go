@@ -687,7 +687,7 @@ func newDeviceRegistrationToken() (string, error) {
 func validateDeviceRegisterListen(d *shared.Deps, address string, allowPublic bool) error {
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {
-		return d.UsageErrorf("--listen must be host:port: %v", err)
+		return d.InvalidUsageErrorf("--listen must be host:port: %v", err)
 	}
 	if allowPublic {
 		return nil
@@ -697,7 +697,7 @@ func validateDeviceRegisterListen(d *shared.Deps, address string, allowPublic bo
 	}
 	ip := net.ParseIP(host)
 	if ip == nil || !ip.IsLoopback() {
-		return d.UsageError("--listen must be a loopback address unless you explicitly bind a public address")
+		return d.InvalidUsageError("--listen must be a loopback address unless you explicitly bind a public address")
 	}
 	return nil
 }
@@ -726,10 +726,10 @@ func subtleTokenEqual(got, want string) bool {
 
 func validateDeviceURLServeOptions(d *shared.Deps, options deviceURLServeOptions) error {
 	if options.TTL <= 0 {
-		return d.UsageError("--ttl must be greater than zero")
+		return d.InvalidUsageError("--ttl must be greater than zero")
 	}
 	if options.MaxDevices < 0 {
-		return d.UsageError("--max-devices must be at least 1")
+		return d.InvalidUsageError("--max-devices must be at least 1")
 	}
 	if err := validateDeviceRegisterListen(d, options.Listen, options.ListenExplicit); err != nil {
 		return err
@@ -738,15 +738,15 @@ func validateDeviceURLServeOptions(d *shared.Deps, options deviceURLServeOptions
 		return d.UsageError("--name cannot contain control characters")
 	}
 	if options.Confirm && options.OutputFile != "" {
-		return d.UsageError("--output-file cannot be combined with --confirm")
+		return d.InvalidUsageError("--output-file cannot be combined with --confirm")
 	}
 	if raw := strings.TrimSpace(options.PublicURL); raw != "" {
 		parsed, err := url.Parse(raw)
 		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || parsed.Opaque != "" {
-			return d.UsageError("--public-url must be an absolute HTTP(S) base URL without credentials, query, or fragment")
+			return d.InvalidUsageError("--public-url must be an absolute HTTP(S) base URL without credentials, query, or fragment")
 		}
 		if parsed.Path != "" && parsed.Path != "/" {
-			return d.UsageError("--public-url must not contain a path prefix")
+			return d.InvalidUsageError("--public-url must not contain a path prefix")
 		}
 	}
 	return nil

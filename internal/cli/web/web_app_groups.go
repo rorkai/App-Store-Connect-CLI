@@ -354,7 +354,7 @@ Example:
 			case resolvedBundleID == "":
 				return d.RequiredFlagError("--bundle-id", "--bundle-id is required")
 			case len(groupIDs) == 0:
-				return d.UsageError("at least one --group is required")
+				return d.MissingUsageError("at least one --group is required")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}
@@ -450,7 +450,7 @@ func developerAppGroupMutationError(d *shared.Deps, session *webcore.AuthSession
 	if errors.As(err, &identifier) {
 		parameter := developerAppGroupIDParameter(command)
 		return shared.WithDiagnostic(
-			d.UsageErrorf("%s is invalid: %s", parameter, identifier.Error()),
+			d.InvalidUsageErrorf("%s is invalid: %s", parameter, identifier.Error()),
 			shared.DiagnosticInvalidInput,
 			parameter,
 		)

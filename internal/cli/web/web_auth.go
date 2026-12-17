@@ -677,7 +677,7 @@ func missingWebSessionErrorWithHint(appleID, hint, alternative string) error {
 func passwordRequiredUsageErrorWith(d *shared.Deps) error {
 	return shared.WithJSONRecoveryHint(
 		shared.WithDiagnostic(
-			d.UsageError(fmt.Sprintf("password is required: run in a terminal for an interactive prompt or set %s; %s", webPasswordEnvDisplay(), freshSignInTwoFactorSource)),
+			d.MissingUsageError(fmt.Sprintf("password is required: run in a terminal for an interactive prompt or set %s; %s", webPasswordEnvDisplay(), freshSignInTwoFactorSource)),
 			shared.DiagnosticRequiredInputMissing,
 			"",
 		),
@@ -695,7 +695,7 @@ const freshSignInTwoFactorSource = "a fresh sign-in without a terminal also need
 func missingAppleIDUsageError(d *shared.Deps) error {
 	return shared.NewErrorWithCause(
 		shared.WithDiagnostic(
-			d.UsageError("--apple-id is required when no cached web session is available; run 'asc web auth login --apple-id EMAIL'"),
+			d.MissingUsageError("--apple-id is required when no cached web session is available; run 'asc web auth login --apple-id EMAIL'"),
 			shared.DiagnosticWebSessionMissing,
 			"--apple-id",
 		),
@@ -707,7 +707,7 @@ func missingAppleIDUsageError(d *shared.Deps) error {
 // default to any of several cached sessions and therefore refuses to guess.
 func ambiguousAppleIDUsageError(d *shared.Deps, appleIDs []string) error {
 	err := shared.WithDiagnostic(
-		d.UsageError(fmt.Sprintf("--apple-id is required: multiple cached web sessions are available (%s); pass --apple-id to choose one", strings.Join(appleIDs, ", "))),
+		d.MissingUsageError(fmt.Sprintf("--apple-id is required: multiple cached web sessions are available (%s); pass --apple-id to choose one", strings.Join(appleIDs, ", "))),
 		shared.DiagnosticWebSessionAmbiguous,
 		"--apple-id",
 	)
@@ -1267,7 +1267,7 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 		command = strings.TrimSpace(os.Getenv(webTwoFactorCodeCommandEnv))
 	}
 	if twoFactorPreference.Delivery == appleauth.TwoFactorMethodSecurityKey && (twoFactorCode != "" || command != "") {
-		return nil, "", d.UsageError("--two-factor-method security-key cannot be combined with a verification code or 2FA code command; unset ASC_WEB_2FA_CODE_COMMAND")
+		return nil, "", d.InvalidUsageError("--two-factor-method security-key cannot be combined with a verification code or 2FA code command; unset ASC_WEB_2FA_CODE_COMMAND")
 	}
 	expiredNoticePrinted := false
 	printExpiredNotice := func() {
@@ -1588,7 +1588,7 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 		if isWebSignIn(ctx) {
 			if webPromptsDisabled(ctx) {
 				return nil, "", shared.WithJSONRecoveryHint(
-					d.UsageError("password is required with --no-prompt: set "+webPasswordEnv),
+					d.MissingUsageError("password is required with --no-prompt: set "+webPasswordEnv),
 					"Set "+webPasswordEnv+" when using --no-prompt, or omit --no-prompt in an interactive terminal.",
 				)
 			}
@@ -1938,7 +1938,7 @@ func hasProviderSelection(selection webcore.ProviderSelection) bool {
 
 func callResolveSessionForProviderSelectionWith(ctx context.Context, d *shared.Deps, appleID, password, twoFactorCode, twoFactorCodeCommand string, selection webcore.ProviderSelection) (*webcore.AuthSession, string, error) {
 	if selection.ProviderID < 0 {
-		return nil, "", shared.WithDiagnostic(d.UsageError("--provider-id must be non-negative"), shared.DiagnosticInvalidInput, "--provider-id")
+		return nil, "", shared.WithDiagnostic(d.InvalidUsageError("--provider-id must be non-negative"), shared.DiagnosticInvalidInput, "--provider-id")
 	}
 	if hasProviderSelection(selection) {
 		if resolveSessionWithoutPersistFn != nil {
@@ -2227,7 +2227,7 @@ Pass --forget-password --confirm to also remove the native credential-store pass
 			}
 			trimmedAppleID := strings.TrimSpace(*appleID)
 			if *all && trimmedAppleID != "" {
-				return d.UsageError("--all and --apple-id are mutually exclusive")
+				return d.InvalidUsageError("--all and --apple-id are mutually exclusive")
 			}
 			if *confirm && !*forgetPassword {
 				return d.UsageError("--confirm requires --forget-password")

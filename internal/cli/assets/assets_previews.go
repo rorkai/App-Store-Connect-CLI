@@ -204,21 +204,21 @@ Examples:
 				return d.UsageError("--confirm only applies to --replace")
 			}
 			if *noWait && *assetLibrary {
-				return d.UsageError("--no-wait cannot be combined with --asset-library; use asc asset-library videos upload --no-wait")
+				return d.InvalidUsageError("--no-wait cannot be combined with --asset-library; use asc asset-library videos upload --no-wait")
 			}
 			if *noWait && shared.FlagProvided(fs, "poll-interval") {
-				return d.UsageError("--no-wait cannot be combined with --poll-interval")
+				return d.InvalidUsageError("--no-wait cannot be combined with --poll-interval")
 			}
 			frameTimeCode := strings.TrimSpace(*timeCode)
 			if shared.FlagProvided(fs, "time-code") {
 				if *assetLibrary {
-					return d.UsageError("--time-code cannot be combined with --asset-library; set the poster frame with asc asset-library videos set-poster-frame")
+					return d.InvalidUsageError("--time-code cannot be combined with --asset-library; set the poster frame with asc asset-library videos set-poster-frame")
 				}
 				if *noWait {
-					return d.UsageError("--no-wait cannot be combined with --time-code; set the poster frame later with asc video-previews set-poster-frame")
+					return d.InvalidUsageError("--no-wait cannot be combined with --time-code; set the poster frame later with asc video-previews set-poster-frame")
 				}
 				if !isValidPreviewFrameTimeCode(frameTimeCode) {
-					return d.UsageError("--time-code must be in HH:MM:SS:FF or HH:MM:SS.mmm format (e.g., 00:00:05:00 or 00:00:05.000)")
+					return d.InvalidUsageError("--time-code must be in HH:MM:SS:FF or HH:MM:SS.mmm format (e.g., 00:00:05:00 or 00:00:05.000)")
 				}
 			}
 
@@ -360,7 +360,7 @@ Examples:
 				return shared.MissingRequiredUsageError("")
 			}
 			if idValue != "" && locID != "" {
-				return d.UsageError("--id and --version-localization are mutually exclusive")
+				return d.InvalidUsageError("--id and --version-localization are mutually exclusive")
 			}
 
 			outputFile := strings.TrimSpace(*outputPath)
@@ -371,7 +371,7 @@ Examples:
 					return shared.MissingRequiredUsageError("--output")
 				}
 				if strings.HasSuffix(outputFile, string(filepath.Separator)) {
-					return d.UsageError("--output must be a file path")
+					return d.InvalidUsageError("--output must be a file path")
 				}
 			}
 			if locID != "" {

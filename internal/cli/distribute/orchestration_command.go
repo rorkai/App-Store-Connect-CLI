@@ -93,10 +93,10 @@ Example:
 		Exec: func(ctx context.Context, args []string) error {
 			confirmation := strings.TrimSpace(*confirm)
 			if confirmation == "" {
-				return d.UsageError("--confirm PLAN_HASH is required")
+				return d.MissingUsageError("--confirm PLAN_HASH is required")
 			}
 			if !planHashPattern.MatchString(confirmation) {
-				return d.UsageError("--confirm must be a 64-character lowercase SHA-256 plan hash")
+				return d.InvalidUsageError("--confirm must be a 64-character lowercase SHA-256 plan hash")
 			}
 			if strings.TrimSpace(*planPath) == "" {
 				return d.RequiredFlagError("--plan", "--plan is required")
@@ -151,11 +151,11 @@ and build on a connected device; it does not claim byte identity with the IPA.`,
 				return err
 			}
 			if *timeout <= 0 {
-				return d.UsageError("--timeout must be positive")
+				return d.InvalidUsageError("--timeout must be positive")
 			}
 			deviceSelector := strings.TrimSpace(*device)
 			if deviceSelector != "" && (*timeout < deviceObservationMinimumTimeout || *timeout > deviceObservationMaximumTimeout) {
-				return d.UsageError(fmt.Sprintf(
+				return d.InvalidUsageError(fmt.Sprintf(
 					"--timeout with --device must be between %s and %s",
 					deviceObservationMinimumTimeout,
 					deviceObservationMaximumTimeout,
@@ -212,7 +212,7 @@ func validateDistributionRunFlags(d *shared.Deps, runID, stateDir, format string
 		return d.RequiredFlagError("--run", "--run is required")
 	}
 	if !distributionRunIDPattern.MatchString(runID) {
-		return d.UsageError("--run must be a drun_ identifier returned by distribute apply")
+		return d.InvalidUsageError("--run must be a drun_ identifier returned by distribute apply")
 	}
 	if strings.TrimSpace(stateDir) == "" {
 		return d.RequiredFlagError("--state-dir", "--state-dir is required")

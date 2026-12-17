@@ -85,7 +85,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if *v2 && shared.FlagProvided(fs, "version-id") {
-				return d.UsageError("--version-id cannot be used with --v2; v2 experiments are listed by app: asc product-pages experiments list --v2 --app APP_ID")
+				return d.InvalidUsageError("--version-id cannot be used with --v2; v2 experiments are listed by app: asc product-pages experiments list --v2 --app APP_ID")
 			}
 			if err := d.ValidatePaginationFlags(ctx, fs, "product-pages experiments list", productPagesMaxLimit, "state"); err != nil {
 				return err
@@ -251,7 +251,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if *v2 && shared.FlagProvided(fs, "version-id") {
-				return d.UsageError("--version-id cannot be used with --v2; v2 experiments are created by app: asc product-pages experiments create --v2 --app APP_ID --platform IOS")
+				return d.InvalidUsageError("--version-id cannot be used with --v2; v2 experiments are created by app: asc product-pages experiments create --v2 --app APP_ID --platform IOS")
 			}
 			if !*v2 && shared.FlagProvided(fs, "platform") {
 				return d.UsageError("--platform requires --v2; run asc product-pages experiments create --v2 --app APP_ID --platform IOS, or omit --platform for v1 experiments")

@@ -20,7 +20,7 @@ func normalizeAppCreateAccess(d *shared.Deps, access string, userIDs []string) (
 	for _, userID := range userIDs {
 		if strings.TrimSpace(userID) == "" {
 			return "", nil, shared.WithDiagnostic(
-				d.UsageError("--user must not be empty"),
+				d.InvalidUsageError("--user must not be empty"),
 				shared.DiagnosticInvalidInput,
 				"--user",
 			)
@@ -58,7 +58,7 @@ func normalizeAppCreateAccess(d *shared.Deps, access string, userIDs []string) (
 		return appCreateAccessLimited, userIDs, nil
 	default:
 		return "", nil, shared.WithDiagnostic(
-			d.UsageError("--access must be full or limited"),
+			d.InvalidUsageError("--access must be full or limited"),
 			shared.DiagnosticInvalidInput,
 			"--access",
 		)

@@ -281,17 +281,17 @@ func runXcodeCloudActionResourceList(
 	aggregateFromRun func(context.Context, *shared.Deps, *asc.Client, string, int, bool) (asc.PaginatedResponse, error),
 ) error {
 	if strings.TrimSpace(actionID) != "" && strings.TrimSpace(runID) != "" {
-		return d.UsageError("--action-id and --run-id are mutually exclusive")
+		return d.InvalidUsageError("--action-id and --run-id are mutually exclusive")
 	}
 	nextURL := strings.TrimSpace(next)
 
 	resolvedActionID := strings.TrimSpace(actionID)
 	resolvedRunID := strings.TrimSpace(runID)
 	if resolvedActionID == "" && resolvedRunID == "" && nextURL == "" {
-		return d.UsageError("--action-id or --run-id is required")
+		return d.MissingUsageError("--action-id or --run-id is required")
 	}
 	if resolvedRunID != "" && nextURL != "" {
-		return d.UsageError("--next is not supported with --run-id; use --action-id with a links.next URL")
+		return d.InvalidUsageError("--next is not supported with --run-id; use --action-id with a links.next URL")
 	}
 
 	client, err := d.Client()

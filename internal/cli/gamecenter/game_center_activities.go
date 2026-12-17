@@ -844,7 +844,7 @@ Examples:
 			locID := strings.TrimSpace(*localizationID)
 			verID := strings.TrimSpace(*versionID)
 			if (locID == "") == (verID == "") {
-				return d.UsageError("exactly one of --localization-id or --version-id is required")
+				return d.MissingUsageError("exactly one of --localization-id or --version-id is required")
 			}
 
 			file := strings.TrimSpace(*filePath)

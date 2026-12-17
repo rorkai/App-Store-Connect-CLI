@@ -129,7 +129,7 @@ Examples:
 
 			actionValues, err := normalizeAppClipActionList(*action)
 			if err != nil {
-				return d.UsageErrorf("app-clips advanced-experiences list: %v", err)
+				return d.UsageErr(fmt.Errorf("app-clips advanced-experiences list: %w", err))
 			}
 
 			client, err := d.Client()
@@ -254,7 +254,7 @@ Examples:
 
 			langValue, err := normalizeAppClipLanguage(*defaultLanguage)
 			if err != nil {
-				return d.UsageErrorf("app-clips advanced-experiences create: %v", err)
+				return d.UsageErr(fmt.Errorf("app-clips advanced-experiences create: %w", err))
 			}
 
 			visited := map[string]bool{}
@@ -289,12 +289,12 @@ Examples:
 
 			inlineLocalizations, err := parseInlineLocalizations(inlineLocalizationJSON)
 			if err != nil {
-				return d.UsageErrorf("app-clips advanced-experiences create: %v", err)
+				return d.UsageErr(fmt.Errorf("app-clips advanced-experiences create: %w", err))
 			}
 			if languageValue != "" && titleValue != "" {
 				parsedLanguage, err := normalizeAppClipLanguage(languageValue)
 				if err != nil {
-					return d.UsageErrorf("app-clips advanced-experiences create: %v", err)
+					return d.UsageErr(fmt.Errorf("app-clips advanced-experiences create: %w", err))
 				}
 				inlineLocalizations = append(inlineLocalizations, asc.AppClipAdvancedExperienceLocalizationCreateAttributes{
 					Language: parsedLanguage,
@@ -311,7 +311,7 @@ Examples:
 			if strings.TrimSpace(*action) != "" {
 				parsed, err := normalizeAppClipAction(*action)
 				if err != nil {
-					return d.UsageErrorf("app-clips advanced-experiences create: %v", err)
+					return d.UsageErr(fmt.Errorf("app-clips advanced-experiences create: %w", err))
 				}
 				actionValue = &parsed
 			}
@@ -320,7 +320,7 @@ Examples:
 			if strings.TrimSpace(*category) != "" {
 				parsed, err := normalizeAppClipBusinessCategory(*category)
 				if err != nil {
-					return d.UsageErrorf("app-clips advanced-experiences create: %v", err)
+					return d.UsageErr(fmt.Errorf("app-clips advanced-experiences create: %w", err))
 				}
 				categoryValue = &parsed
 			}
@@ -329,7 +329,7 @@ Examples:
 			if visited["place"] {
 				placeValue, err = parseAppClipPlace(*place)
 				if err != nil {
-					return d.UsageErrorf("app-clips advanced-experiences create: %v", err)
+					return d.UsageErr(fmt.Errorf("app-clips advanced-experiences create: %w", err))
 				}
 			}
 
@@ -340,7 +340,7 @@ Examples:
 				return shared.MissingRequiredUsageError("")
 			}
 			if appClipValue != "" && bundleValue != "" {
-				return d.UsageError("--app-clip-id and --bundle-id are mutually exclusive")
+				return d.InvalidUsageError("--app-clip-id and --bundle-id are mutually exclusive")
 			}
 			appSelector := d.ResolveAppSelector(*appID)
 			appValue := strings.TrimSpace(appSelector.Value)
@@ -439,28 +439,28 @@ Examples:
 				if visited["action"] {
 					parsed, err := normalizeAppClipAction(*action)
 					if err != nil {
-						return d.UsageErrorf("app-clips advanced-experiences update: %v", err)
+						return d.UsageErr(fmt.Errorf("app-clips advanced-experiences update: %w", err))
 					}
 					update.Action = &parsed
 				}
 				if visited["category"] {
 					parsed, err := normalizeAppClipBusinessCategory(*category)
 					if err != nil {
-						return d.UsageErrorf("app-clips advanced-experiences update: %v", err)
+						return d.UsageErr(fmt.Errorf("app-clips advanced-experiences update: %w", err))
 					}
 					update.BusinessCategory = &parsed
 				}
 				if visited["place"] {
 					parsed, err := parseAppClipPlace(*place)
 					if err != nil {
-						return d.UsageErrorf("app-clips advanced-experiences update: %v", err)
+						return d.UsageErr(fmt.Errorf("app-clips advanced-experiences update: %w", err))
 					}
 					update.Place = parsed
 				}
 				if visited["default-language"] {
 					parsed, err := normalizeAppClipLanguage(*defaultLanguage)
 					if err != nil {
-						return d.UsageErrorf("app-clips advanced-experiences update: %v", err)
+						return d.UsageErr(fmt.Errorf("app-clips advanced-experiences update: %w", err))
 					}
 					update.DefaultLanguage = &parsed
 				}

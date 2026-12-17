@@ -48,15 +48,15 @@ Examples:
 				return pollErr
 			}
 			if err := shared.ValidateBoundOutputFlags(fs); err != nil {
-				return d.UsageErrorf("asset-library images upload: %v", err)
+				return d.UsageErr(fmt.Errorf("asset-library images upload: %w", err))
 			}
 			selectedCategory, categoryErr := normalizeAssetCategory(*category)
 			if categoryErr != nil {
-				return d.UsageErrorf("asset-library images upload: %v", categoryErr)
+				return d.UsageErr(fmt.Errorf("asset-library images upload: %w", categoryErr))
 			}
 			selectedReferenceName, referenceNameErr := uploadReferenceName(fs, *referenceName)
 			if referenceNameErr != nil {
-				return d.UsageErrorf("asset-library images upload: %v", referenceNameErr)
+				return d.UsageErr(fmt.Errorf("asset-library images upload: %w", referenceNameErr))
 			}
 			id, appValue := strings.TrimSpace(*libraryID), strings.TrimSpace(*app)
 			if err := validateLibrarySelector(d, "asset-library images upload", id, appValue); err != nil {
@@ -121,7 +121,7 @@ func openLibraryImage(d *shared.Deps, command, flagName, filePath string) (*os.F
 	}
 	file, err := rootfs.OpenFile(filePath)
 	if err != nil {
-		return nil, 0, d.UsageErrorf("%s: %s: %v", command, flagName, err)
+		return nil, 0, d.UsageErr(fmt.Errorf("%s: %s: %w", command, flagName, err))
 	}
 	size, err := validateLibraryImage(d, command, flagName, filePath, file)
 	if err != nil {
@@ -137,20 +137,20 @@ func validateLibraryImage(d *shared.Deps, command, flagName, filePath string, fi
 		return 0, fmt.Errorf("%s: stat file: %w", command, err)
 	}
 	if err := asc.ValidateAssetFileInfo(filePath, info); err != nil {
-		return 0, d.UsageErrorf("%s: %s: %v", command, flagName, err)
+		return 0, d.UsageErr(fmt.Errorf("%s: %s: %w", command, flagName, err))
 	}
 	if info.Size() > 524288000 {
 		return 0, d.UsageErrorf("%s: file exceeds 500 MiB", command)
 	}
 	format, err := asc.ReadAppStoreImageFormatFrom(file)
 	if err != nil {
-		return 0, d.UsageErrorf("%s: %s: %v", command, flagName, err)
+		return 0, d.UsageErr(fmt.Errorf("%s: %s: %w", command, flagName, err))
 	}
 	if format != "png" && format != "jpeg" {
-		return 0, d.UsageErrorf("%s: %s must be a PNG or JPEG image", command, flagName)
+		return 0, d.InvalidUsageErrorf("%s: %s must be a PNG or JPEG image", command, flagName)
 	}
 	if err := asc.ValidateImageFormatMatchesExtension(filePath, format); err != nil {
-		return 0, d.UsageErrorf("%s: %s: %v", command, flagName, err)
+		return 0, d.UsageErr(fmt.Errorf("%s: %s: %w", command, flagName, err))
 	}
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return 0, fmt.Errorf("%s: rewind file: %w", command, err)

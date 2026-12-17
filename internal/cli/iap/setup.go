@@ -165,7 +165,7 @@ var iapDescriptionConstraints = shared.CommandConstraints{Rules: []shared.Constr
 
 func validateIAPDescriptionLength(d *shared.Deps, description string) error {
 	if iapDescriptionTooLong(description) {
-		return shared.WithMaxLengthDiagnostic(d.UsageErrorf("--description must be at most %d characters", iapDescriptionMaxLength), "--description", iapDescriptionMaxLength)
+		return shared.WithMaxLengthDiagnostic(d.InvalidUsageErrorf("--description must be at most %d characters", iapDescriptionMaxLength), "--description", iapDescriptionMaxLength)
 	}
 	return nil
 }
@@ -269,7 +269,7 @@ Examples:
 			}
 			baseTerritoryValue := strings.TrimSpace(*baseTerritory)
 			if shared.FlagProvided(fs, "base-territory") && baseTerritoryValue == "" {
-				return d.UsageError("--base-territory cannot be empty")
+				return d.InvalidUsageError("--base-territory cannot be empty")
 			}
 			if baseTerritoryValue != "" {
 				baseTerritoryValue, err = ascterritory.Normalize(baseTerritoryValue)
@@ -283,12 +283,12 @@ Examples:
 				return d.UsageErr(err)
 			}
 			if shared.FlagProvided(fs, "territories") && len(territoryValues) == 0 {
-				return d.UsageError("--territories cannot be empty")
+				return d.InvalidUsageError("--territories cannot be empty")
 			}
 			if *availableInNewTerritories && len(territoryValues) == 0 {
 				const hint = `Pass --territories (for example --territories "USA,GBR"), list valid territory IDs with asc pricing territories list, or enable all territories after creation with asc iap pricing availability set --iap-id IAP_ID --all-territories --available-in-new-territories.`
 				return shared.WithDiagnostic(
-					shared.WithRecoveryHints(d.UsageError("--territories is required when --available-in-new-territories is provided. "+hint), hint, hint),
+					shared.WithRecoveryHints(d.MissingUsageError("--territories is required when --available-in-new-territories is provided. "+hint), hint, hint),
 					shared.DiagnosticRequiredInputMissing,
 					"--territories",
 				)
@@ -331,17 +331,17 @@ Examples:
 				return d.RequiredFlagError("--product-id", "--product-id is required")
 			}
 			if shared.FlagProvided(fs, "review-note") && opts.ReviewNote == "" {
-				return d.UsageError("--review-note cannot be empty")
+				return d.InvalidUsageError("--review-note cannot be empty")
 			}
 
 			hasLocalization := opts.Locale != "" || opts.DisplayName != "" || opts.Description != "" ||
 				shared.FlagProvided(fs, "locale") || shared.FlagProvided(fs, "display-name") || shared.FlagProvided(fs, "name")
 			if hasLocalization {
 				if opts.Locale == "" {
-					return d.UsageError("--locale is required when localization flags are provided")
+					return d.MissingUsageError("--locale is required when localization flags are provided")
 				}
 				if opts.DisplayName == "" {
-					return d.UsageError("--display-name is required when localization flags are provided")
+					return d.MissingUsageError("--display-name is required when localization flags are provided")
 				}
 				if err := validateIAPDescriptionLength(d, opts.Description); err != nil {
 					return err
@@ -349,22 +349,22 @@ Examples:
 			}
 
 			if shared.FlagProvided(fs, "price-point-id") && opts.PricePointID == "" {
-				return d.UsageError("--price-point-id cannot be empty")
+				return d.InvalidUsageError("--price-point-id cannot be empty")
 			}
 			if shared.FlagProvided(fs, "price") && opts.Price == "" {
-				return d.UsageError("--price cannot be empty")
+				return d.InvalidUsageError("--price cannot be empty")
 			}
 			if err := shared.ValidateFinitePriceFlag("--price", opts.Price); err != nil {
 				return d.UsageErr(err)
 			}
 			if shared.FlagProvided(fs, "tier") && opts.Tier <= 0 {
-				return d.UsageError("--tier must be a positive integer")
+				return d.InvalidUsageError("--tier must be a positive integer")
 			}
 
 			hasPricing := opts.hasPricing(*startDate)
 			if hasPricing {
 				if opts.BaseTerritory == "" {
-					return d.UsageError("--base-territory is required when pricing flags are provided")
+					return d.MissingUsageError("--base-territory is required when pricing flags are provided")
 				}
 				selectorCount := 0
 				if opts.PricePointID != "" {
@@ -377,10 +377,10 @@ Examples:
 					selectorCount++
 				}
 				if selectorCount == 0 {
-					return d.UsageError("one of --price-point-id, --tier, or --price is required when pricing flags are provided")
+					return d.MissingUsageError("one of --price-point-id, --tier, or --price is required when pricing flags are provided")
 				}
 				if selectorCount > 1 {
-					return d.UsageError("--price-point-id, --tier, and --price are mutually exclusive")
+					return d.InvalidUsageError("--price-point-id, --tier, and --price are mutually exclusive")
 				}
 				if err := d.PricePointTerritoryError(opts.PricePointID, "--base-territory", opts.BaseTerritory, "asc iap pricing price-points list --iap-id IAP_ID"); err != nil {
 					return err
@@ -397,7 +397,7 @@ Examples:
 
 			reviewScreenshotPath := strings.TrimSpace(*reviewScreenshot)
 			if shared.FlagProvided(fs, "review-screenshot") && reviewScreenshotPath == "" {
-				return d.UsageError("--review-screenshot cannot be empty")
+				return d.InvalidUsageError("--review-screenshot cannot be empty")
 			}
 			if reviewScreenshotPath != "" {
 				screenshot, cleanup, err := openIAPSetupReviewScreenshot(d, reviewScreenshotPath)

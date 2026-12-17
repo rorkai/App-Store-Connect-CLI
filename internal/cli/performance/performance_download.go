@@ -72,7 +72,7 @@ Examples:
 				selectionCount = 1
 			}
 			if selectionCount > 1 {
-				return d.UsageError("--app, --build-id, and --diagnostic-id are mutually exclusive")
+				return d.InvalidUsageError("--app, --build-id, and --diagnostic-id are mutually exclusive")
 			}
 			if trimmedDiagnosticID != "" && (strings.TrimSpace(*platform) != "" || strings.TrimSpace(*metricType) != "" || strings.TrimSpace(*deviceType) != "") {
 				return d.UsageError("metric filters are not valid with --diagnostic-id")

@@ -147,7 +147,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if emptyFlag := firstExplicitlyEmptyFlag(fs, "workspace", "project"); emptyFlag != "" {
-				return d.UsageErrorf("--%s must not be empty", emptyFlag)
+				return d.InvalidUsageErrorf("--%s must not be empty", emptyFlag)
 			}
 			if strings.TrimSpace(*scheme) == "" {
 				return d.RequiredFlag("--scheme")
@@ -156,7 +156,7 @@ Examples:
 				return d.RequiredFlag("--archive-path")
 			}
 			if emptyFlag := firstExplicitlyEmptyFlag(fs, "configuration", "destination", "derived-data-path", "result-bundle-path"); emptyFlag != "" {
-				return d.UsageErrorf("--%s must not be empty", emptyFlag)
+				return d.InvalidUsageErrorf("--%s must not be empty", emptyFlag)
 			}
 			containerNotice, err := detectXcodeContainer(d, fs, workspacePath, projectPath, "exactly one of --workspace or --project is required")
 			if err != nil {
@@ -287,10 +287,10 @@ Examples:
 				return d.RequiredFlag("--archive-path")
 			}
 			if *wait && *pollInterval <= 0 {
-				return d.UsageError("--poll-interval must be greater than 0")
+				return d.InvalidUsageError("--poll-interval must be greater than 0")
 			}
 			if *timeout < 0 {
-				return d.UsageError("--timeout must be zero or greater")
+				return d.InvalidUsageError("--timeout must be zero or greater")
 			}
 			if err := localxcode.ValidateExportXcodebuildArgs([]string(xcodebuildFlags)); err != nil {
 				return d.UsageErr(err)
@@ -315,7 +315,7 @@ Examples:
 				return d.UsageErr(err)
 			}
 			if signingStyleSet && strings.TrimSpace(*signingStyle) == "" {
-				return d.UsageError("--signing-style must be one of: automatic, manual")
+				return d.InvalidUsageError("--signing-style must be one of: automatic, manual")
 			}
 			signingStyleValue, err := localxcode.NormalizeExportOptionsSigningStyle(*signingStyle)
 			if err != nil {
@@ -323,23 +323,23 @@ Examples:
 			}
 			teamIDValue := strings.TrimSpace(*teamID)
 			if teamIDSet && teamIDValue == "" {
-				return d.UsageError("--team-id must not be empty")
+				return d.InvalidUsageError("--team-id must not be empty")
 			}
 			trimmedArchivePath := osPath(d, strings.TrimSpace(*archivePath))
 			trimmedIPAPath := osPath(d, strings.TrimSpace(*ipaPath))
 			trimmedPKGPath := osPath(d, strings.TrimSpace(*pkgPath))
 			if trimmedIPAPath != "" && trimmedPKGPath != "" {
-				return d.UsageError("--ipa-path and --pkg-path are mutually exclusive")
+				return d.InvalidUsageError("--ipa-path and --pkg-path are mutually exclusive")
 			}
 			exportOptionsPath := osPath(d, strings.TrimSpace(*exportOptions))
 			if exportOptionsPath != "" && generationFlagsSet {
-				return d.UsageError("--export-options cannot be combined with --method, --signing-style, or --team-id")
+				return d.InvalidUsageError("--export-options cannot be combined with --method, --signing-style, or --team-id")
 			}
 			if *wait && methodValue != "app-store-connect" {
-				return d.UsageErrorf("--wait cannot be combined with --method %s", methodValue)
+				return d.InvalidUsageErrorf("--wait cannot be combined with --method %s", methodValue)
 			}
 			if exportOptionsPath == "" && trimmedPKGPath != "" && methodValue != "app-store-connect" {
-				return d.UsageErrorf("--pkg-path cannot be combined with --method %s", methodValue)
+				return d.InvalidUsageErrorf("--pkg-path cannot be combined with --method %s", methodValue)
 			}
 			if err := localxcode.ValidateExportOptionsMethodSigningStyle(methodValue, signingStyleValue); err != nil {
 				return d.UsageErr(err)
@@ -582,7 +582,7 @@ Examples:
 			trimmedAPIIssuer := strings.TrimSpace(*apiIssuer)
 
 			if emptyFlag := firstExplicitlyEmptyFlag(fs, "ipa", "pkg"); emptyFlag != "" {
-				return d.UsageErrorf("--%s must not be empty", emptyFlag)
+				return d.InvalidUsageErrorf("--%s must not be empty", emptyFlag)
 			}
 			hasIPA := trimmedIPAPath != ""
 			hasPKG := trimmedPKGPath != ""
@@ -591,7 +591,7 @@ Examples:
 				return shared.MissingRequiredUsageError("")
 			}
 			if hasIPA && hasPKG {
-				return d.UsageError("--ipa and --pkg are mutually exclusive")
+				return d.InvalidUsageError("--ipa and --pkg are mutually exclusive")
 			}
 			if hasIPA && !strings.EqualFold(filepath.Ext(trimmedIPAPath), ".ipa") {
 				return d.UsageError("--ipa must end with .ipa")
@@ -600,7 +600,7 @@ Examples:
 				return d.UsageError("--pkg must end with .pkg")
 			}
 			if (trimmedAPIKey == "") != (trimmedAPIIssuer == "") {
-				return d.UsageError("--api-key and --api-issuer must be provided together")
+				return d.InvalidUsageError("--api-key and --api-issuer must be provided together")
 			}
 			p8FilePath := ""
 			if trimmedAPIKey == "" {
@@ -875,7 +875,7 @@ func detectXcodeContainer(d *shared.Deps, fs *flag.FlagSet, workspacePath, proje
 	}
 	entries, err := readWorkingDirectory(d)
 	if err != nil {
-		return "", d.UsageErrorf("%s; could not list the current directory: %v", required, err)
+		return "", d.UsageErr(fmt.Errorf("%s; could not list the current directory: %w", required, err))
 	}
 	var workspaces, projects []string
 	for _, entry := range entries {

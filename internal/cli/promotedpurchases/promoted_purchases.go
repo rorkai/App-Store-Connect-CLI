@@ -66,7 +66,7 @@ Examples:
 				return flag.ErrHelp
 			}
 			if err := shared.ValidateNextURL(*next); err != nil {
-				return d.UsageErrorf("promoted-purchases list: %v", err)
+				return d.UsageErr(fmt.Errorf("promoted-purchases list: %w", err))
 			}
 
 			resolvedAppID := d.ResolveAppID(*appID)

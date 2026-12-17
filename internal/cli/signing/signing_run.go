@@ -390,10 +390,10 @@ Examples:
 			}
 			purposeValue := strings.TrimSpace(*purpose)
 			if purposeValue != signingRunPurposeReleaseTesting {
-				return d.UsageError(`--purpose must be "release-testing"`)
+				return d.InvalidUsageError(`--purpose must be "release-testing"`)
 			}
 			if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
-				return d.UsageError("a child command is required after --")
+				return d.MissingUsageError("a child command is required after --")
 			}
 
 			return classifySigningInputError(executeSigningRunFn(ctx, d, signingRunOptions{

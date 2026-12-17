@@ -125,7 +125,7 @@ Examples:
 			versionsLimit = fs.Int("versions-limit", 0, "Maximum included versions (1-50)")
 			return func() error {
 				if *versionsLimit != 0 && (*versionsLimit < 1 || *versionsLimit > 50) {
-					return d.UsageError("subscriptions groups list: --versions-limit must be between 1 and 50")
+					return d.InvalidUsageError("subscriptions groups list: --versions-limit must be between 1 and 50")
 				}
 				var err error
 				includes, err = shared.NormalizeSelection(*include, []string{"subscriptions", "subscriptionGroupLocalizations", "versions"}, "--include")
@@ -251,7 +251,7 @@ Examples:
 			versionsLimit := fs.Int("versions-limit", 0, "Maximum included versions (1-50)")
 			return func() error {
 				if *versionsLimit != 0 && (*versionsLimit < 1 || *versionsLimit > 50) {
-					return d.UsageError("subscriptions groups view: --versions-limit must be between 1 and 50")
+					return d.InvalidUsageError("subscriptions groups view: --versions-limit must be between 1 and 50")
 				}
 				includes, err := shared.NormalizeSelection(*include, []string{"subscriptions", "subscriptionGroupLocalizations", "versions"}, "--include")
 				if err != nil {
@@ -404,7 +404,7 @@ Examples:
 				return err
 			}
 			if id != "" && appFlag != "" {
-				return d.UsageError("--group-id and --app are mutually exclusive")
+				return d.InvalidUsageError("--group-id and --app are mutually exclusive")
 			}
 			fieldValues, err := normalizeSelectionFlag(d, fs, *fields, "--fields", subscriptionFieldsList())
 			if err != nil {
@@ -842,10 +842,10 @@ Examples:
 			seatStatus := strings.ToUpper(strings.TrimSpace(*multiSeatStatus))
 			if visited["multi-seat-status"] {
 				if seatStatus == "" {
-					return d.UsageError("--multi-seat-status must not be empty")
+					return d.InvalidUsageError("--multi-seat-status must not be empty")
 				}
 				if seatStatus != "ENABLED" && seatStatus != "DISABLED" {
-					return d.UsageError("--multi-seat-status must be one of: ENABLED, DISABLED")
+					return d.InvalidUsageError("--multi-seat-status must be one of: ENABLED, DISABLED")
 				}
 			}
 			period, err := normalizeSubscriptionPeriod(*subscriptionPeriod, false)
@@ -1017,7 +1017,7 @@ func PriceListRecoveryHint(err error) string {
 
 func priceListResolvedConflictError(d *shared.Deps, flagName string) error {
 	conflict := subscriptionPriceListResolvedConflict{
-		error:    d.UsageErrorf("--resolved cannot be combined with %s", flagName),
+		error:    d.InvalidUsageErrorf("--resolved cannot be combined with %s", flagName),
 		flagName: flagName,
 	}
 	d.PrintHint(PriceListRecoveryHint(conflict))
@@ -1111,7 +1111,7 @@ Examples:
 			if planTypeProvided {
 				if strings.TrimSpace(*planType) == "" {
 					return shared.WithDiagnostic(
-						shared.WithJSONRecoveryHint(d.UsageError("invalid value for --plan-type: cannot be empty"), "Pass MONTHLY or UPFRONT for --plan-type."),
+						shared.WithJSONRecoveryHint(d.InvalidUsageError("invalid value for --plan-type: cannot be empty"), "Pass MONTHLY or UPFRONT for --plan-type."),
 						shared.DiagnosticInvalidInput,
 						"--plan-type",
 					)
@@ -1167,7 +1167,7 @@ Examples:
 			}
 			if shared.FlagProvided(fs, "additional-price-tiers-limit") && (*additionalTiersLimit < 1 || *additionalTiersLimit > 50) {
 				return shared.WithDiagnostic(
-					shared.WithJSONRecoveryHint(d.UsageError("--additional-price-tiers-limit must be between 1 and 50"), "Pass an integer between 1 and 50 for --additional-price-tiers-limit."),
+					shared.WithJSONRecoveryHint(d.InvalidUsageError("--additional-price-tiers-limit must be between 1 and 50"), "Pass an integer between 1 and 50 for --additional-price-tiers-limit."),
 					shared.DiagnosticInvalidInput,
 					"--additional-price-tiers-limit",
 				)
@@ -1709,7 +1709,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 			priceValue := strings.TrimSpace(*price)
 
 			if shared.FlagProvided(fs, "tier") && tierValue <= 0 {
-				return d.UsageError("--tier must be a positive integer")
+				return d.InvalidUsageError("--tier must be a positive integer")
 			}
 			if err := shared.ValidatePriceSelectionFlags(pricePoint, tierValue, priceValue); err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
@@ -1751,17 +1751,17 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 			trimmedStartDate := strings.TrimSpace(*startDate)
 			if trimmedStartDate != "" {
 				if _, err := time.Parse("2006-01-02", trimmedStartDate); err != nil {
-					return shared.WithDiagnostic(d.UsageErrorf("--start-date must be in YYYY-MM-DD format"), shared.DiagnosticInvalidInput, "--start-date")
+					return shared.WithDiagnostic(d.InvalidUsageErrorf("--start-date must be in YYYY-MM-DD format"), shared.DiagnosticInvalidInput, "--start-date")
 				}
 			}
 
 			var tiers []asc.ProposedSubscriptionPriceTier
 			if shared.FlagProvided(fs, "additional-price-tiers") {
 				if *force {
-					return d.UsageError("--additional-price-tiers cannot be combined with --force")
+					return d.InvalidUsageError("--additional-price-tiers cannot be combined with --force")
 				}
 				if strings.TrimSpace(*additionalTiers) == "" {
-					return d.UsageError("--additional-price-tiers must not be empty")
+					return d.InvalidUsageError("--additional-price-tiers must not be empty")
 				}
 				input, err := readSubscriptionPriceTiersInput(d, *additionalTiers)
 				if err != nil {
@@ -2164,7 +2164,7 @@ Examples:
 				var err error
 				nextURL, expectedPath, err = validateSubscriptionAvailabilityTerritoriesNextURL(nextURL)
 				if err != nil {
-					return d.UsageError(fmt.Sprintf("--next: %v", err))
+					return d.UsageErr(fmt.Errorf("--next: %w", err))
 				}
 			}
 			if availabilityValue == "" && subscriptionValue == "" && nextURL == "" {
@@ -2172,7 +2172,7 @@ Examples:
 				return shared.MissingRequiredUsageError("")
 			}
 			if availabilityValue != "" && subscriptionValue != "" {
-				return d.UsageError("--availability-id and --subscription-id are mutually exclusive")
+				return d.InvalidUsageError("--availability-id and --subscription-id are mutually exclusive")
 			}
 			if subscriptionValue == "" && shared.FlagProvided(fs, "app") {
 				return d.UsageError("--app requires --subscription-id")
@@ -2336,14 +2336,14 @@ Confirmation is required when --billing-mode monthly-commitment is selected.`,
 			}
 			if normalizedBillingMode == subscriptionBillingModeMonthlyCommitment {
 				if *availableInNew {
-					return d.UsageError("--available-in-new-territories is not supported for MONTHLY plan availability")
+					return d.InvalidUsageError("--available-in-new-territories is not supported for MONTHLY plan availability")
 				}
 				territoryIDs, excluded := filterMonthlyCommitmentTerritories(territoryIDs)
 				if len(territoryIDs) == 0 {
 					return d.UsageError("no eligible monthly-commitment territories remain after excluding USA")
 				}
 				if !*confirm {
-					return d.UsageError("--confirm is required for monthly-commitment availability changes")
+					return d.MissingUsageError("--confirm is required for monthly-commitment availability changes")
 				}
 				printMonthlyCommitmentTerritoryWarning(d, excluded)
 			}

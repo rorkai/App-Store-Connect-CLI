@@ -154,10 +154,10 @@ func generateCSRFiles(d *shared.Deps, opts csrGenerateOptions) (*csrGenerateResu
 		normalizedKeyType = "rsa"
 	}
 	if normalizedKeyType != "rsa" {
-		return nil, nil, d.UsageError("--key-type must be one of: rsa")
+		return nil, nil, d.InvalidUsageError("--key-type must be one of: rsa")
 	}
 	if opts.KeySize < 2048 {
-		return nil, nil, d.UsageError("--key-size must be at least 2048")
+		return nil, nil, d.InvalidUsageError("--key-size must be at least 2048")
 	}
 
 	subject := csrGenerateSubject{
@@ -286,10 +286,10 @@ func validateCSRPairOutputPaths(d *shared.Deps, keyOut string, csrOut string) er
 		return fmt.Errorf("resolve --csr-out: %w", err)
 	}
 	if keyPath == csrPath {
-		return d.UsageError("--key-out and --csr-out must be different paths")
+		return d.InvalidUsageError("--key-out and --csr-out must be different paths")
 	}
 	if csrLexicalPathContains(keyPath, csrPath) || csrLexicalPathContains(csrPath, keyPath) {
-		return d.UsageError("--key-out and --csr-out must not be nested paths")
+		return d.InvalidUsageError("--key-out and --csr-out must not be nested paths")
 	}
 	return nil
 }

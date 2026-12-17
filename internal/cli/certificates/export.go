@@ -110,7 +110,7 @@ func newCertificatesExportCommand(d *shared.Deps) *ffcli.Command {
 			if csrSet && strings.TrimSpace(*csrPath) == "" {
 				// An explicitly empty --csr must not silently disable the
 				// requested CSR verification; omit the flag to skip it.
-				return d.UsageError("--csr must not be empty")
+				return d.InvalidUsageError("--csr must not be empty")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 				return d.UsageErr(err)
@@ -298,7 +298,7 @@ func validateCertificateExportInputPath(d *shared.Deps, path, flagName string) (
 		return "", d.RequiredFlagError(flagName, flagName+" is required")
 	}
 	if isCertificateExportDirectoryPath(path) {
-		return "", d.UsageErrorf("%s must be a file path", flagName)
+		return "", d.InvalidUsageErrorf("%s must be a file path", flagName)
 	}
 	return path, nil
 }
@@ -308,10 +308,10 @@ func validateCertificateExportOutputPath(d *shared.Deps, path string) (string, e
 		return "", d.RequiredFlagError("--p12-out", "--p12-out is required")
 	}
 	if path == "-" {
-		return "", d.UsageError("--p12-out must be a file path, not stdout")
+		return "", d.InvalidUsageError("--p12-out must be a file path, not stdout")
 	}
 	if isCertificateExportDirectoryPath(path) {
-		return "", d.UsageError("--p12-out must be a file path")
+		return "", d.InvalidUsageError("--p12-out must be a file path")
 	}
 	return path, nil
 }

@@ -123,7 +123,7 @@ func (d *Deps) ValidateCertificateCreateType(flagName, value string) (string, er
 func validateCertificateCreateTypeTo(stderr io.Writer, flagName, value string) (string, error) {
 	canonical, ok := CanonicalCertificateType(value)
 	if !ok {
-		return "", usageErrorfTo(stderr,
+		return "", invalidUsageErrorfTo(stderr,
 			"%s must be one of: %s (got %q)",
 			flagName,
 			strings.Join(CertificateCreateTypeList(), ", "),

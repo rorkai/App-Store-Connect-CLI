@@ -80,10 +80,10 @@ Examples:
 			}
 			normalizedGenre := strings.ToUpper(strings.TrimSpace(*genre))
 			if normalizedGenre != "" && !searchPlanGenrePattern.MatchString(normalizedGenre) {
-				return d.UsageError("--genre must be an Apple Ads genre identifier such as PRODUCTIVITY_UTILITIES")
+				return d.InvalidUsageError("--genre must be an Apple Ads genre identifier such as PRODUCTIVITY_UTILITIES")
 			}
 			if *limit < 1 {
-				return d.UsageError("--limit must be at least 1")
+				return d.InvalidUsageError("--limit must be at least 1")
 			}
 
 			requestCtx, cancel := d.Timeout(ctx)

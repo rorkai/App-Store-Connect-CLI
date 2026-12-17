@@ -2029,7 +2029,7 @@ Examples:
 				return d.RequiredFlagError("--file", "--file is required")
 			}
 			if *allowDeletes && !*confirm {
-				return d.UsageError("--confirm is required when --allow-deletes is set")
+				return d.MissingUsageError("--confirm is required when --allow-deletes is set")
 			}
 
 			declaration, err := parsePrivacyDeclarationFile(d, resolvedFilePath)
@@ -2073,10 +2073,10 @@ Examples:
 				)
 			}
 			if len(plan.Deletes) > 0 && !*allowDeletes {
-				return d.UsageError("--allow-deletes is required to apply delete operations")
+				return d.MissingUsageError("--allow-deletes is required to apply delete operations")
 			}
 			if len(plan.Deletes) > 0 && !*confirm {
-				return d.UsageError("--confirm is required when applying delete operations")
+				return d.MissingUsageError("--confirm is required when applying delete operations")
 			}
 
 			result, applyErr := withWebSpinnerValueWith(d, "Applying privacy changes", func() (privacyApplyResult, error) {

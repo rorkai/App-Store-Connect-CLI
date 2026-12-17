@@ -103,7 +103,7 @@ Examples:
 			}
 			numWorkers := *workers
 			if numWorkers < 1 || numWorkers > 32 {
-				return d.UsageError("--workers must be between 1 and 32")
+				return d.InvalidUsageError("--workers must be between 1 and 32")
 			}
 
 			client, err := d.Client()
@@ -618,7 +618,7 @@ func normalizeEqualizeStartDate(d *shared.Deps, value string) (string, time.Time
 		return "", time.Time{}, err
 	}
 	if !parsed.After(today) {
-		return "", time.Time{}, d.UsageError("--start-date must be a future date")
+		return "", time.Time{}, d.InvalidUsageError("--start-date must be a future date")
 	}
 	return normalized, parsed, nil
 }

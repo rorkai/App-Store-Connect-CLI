@@ -208,7 +208,7 @@ Examples:
 			}
 			availableInNewProvided := shared.FlagProvided(fs, "available-in-new-territories")
 			if normalizedPlanType == asc.SubscriptionPlanTypeMonthly && availableInNewProvided {
-				return d.UsageError("--available-in-new-territories is not supported for MONTHLY plan availability")
+				return d.InvalidUsageError("--available-in-new-territories is not supported for MONTHLY plan availability")
 			}
 			var excludedTerritoryIDs []string
 			if normalizedPlanType == asc.SubscriptionPlanTypeMonthly {

@@ -64,7 +64,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	}
 	dirFlag := cmp.Or(opts.DirFlag, "--dir")
 	if strings.TrimSpace(opts.ReviewDir) != "" && !opts.DryRun && !opts.Confirm {
-		return PushPlanResult{}, nil, d.UsageError("--confirm is required when applying an approved metadata plan")
+		return PushPlanResult{}, nil, d.MissingUsageError("--confirm is required when applying an approved metadata plan")
 	}
 
 	// Unset means fail: release orchestration builds these options without a
@@ -223,7 +223,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 			_, remoteExists := remoteVersion[preview.Locale]
 			_, localExists := localVersion[preview.Locale]
 			if remoteExists && !localExists {
-				return PushPlanResult{}, nil, d.UsageErrorf("version localization %q is required by local previews but would be deleted; add version/%s/%s.json to retain it, or exclude previews before deleting it", preview.Locale, versionValue, preview.Locale)
+				return PushPlanResult{}, nil, d.MissingUsageErrorf("version localization %q is required by local previews but would be deleted; add version/%s/%s.json to retain it, or exclude previews before deleting it", preview.Locale, versionValue, preview.Locale)
 			}
 		}
 	}
@@ -321,7 +321,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 					desired[field] = value
 				}
 				if err := scope.validate(desired, true); err != nil {
-					return PushPlanResult{}, warnings, d.UsageErrorf("%s: invalid %s settings: %v", errorPrefix, scope.name, err)
+					return PushPlanResult{}, warnings, d.InvalidUsageErrorf("%s: invalid %s settings: %v", errorPrefix, scope.name, err)
 				}
 			}
 			settingPlans = append(settingPlans, plan)
@@ -344,22 +344,22 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 
 	if len(result.Deletes) > 0 {
 		if !opts.AllowDeletes {
-			return PushPlanResult{}, nil, d.UsageError("--allow-deletes is required to apply delete operations")
+			return PushPlanResult{}, nil, d.MissingUsageError("--allow-deletes is required to apply delete operations")
 		}
 		if !opts.Confirm {
-			return PushPlanResult{}, nil, d.UsageError("--confirm is required when applying delete operations")
+			return PushPlanResult{}, nil, d.MissingUsageError("--confirm is required when applying delete operations")
 		}
 	}
 	if !opts.Confirm {
 		for _, update := range result.Updates {
 			if update.Reason == "field cleared locally" {
-				return PushPlanResult{}, nil, d.UsageError("--confirm is required when applying field clear operations")
+				return PushPlanResult{}, nil, d.MissingUsageError("--confirm is required when applying field clear operations")
 			}
 		}
 	}
 	if ifExistsMode == shared.IfExistsUpdate && !opts.Confirm {
 		if scope, locale, ok := firstPlannedCreateClear(localAppInfo, remoteAppInfo, localVersion, remoteVersion); ok {
-			return PushPlanResult{}, nil, d.UsageError(fmt.Sprintf("--confirm is required when --if-exists update may apply field clear operations (%s localization %q is planned as a create and clears fields if it already exists)", scope, locale))
+			return PushPlanResult{}, nil, d.MissingUsageError(fmt.Sprintf("--confirm is required when --if-exists update may apply field clear operations (%s localization %q is planned as a create and clears fields if it already exists)", scope, locale))
 		}
 	}
 

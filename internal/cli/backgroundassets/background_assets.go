@@ -220,7 +220,7 @@ Examples:
 			}
 			archivedValue, err := shared.ParseBoolFlag(*archived, "--archived")
 			if err != nil {
-				return d.UsageErrorf("background-assets update: %v", err)
+				return d.UsageErr(fmt.Errorf("background-assets update: %w", err))
 			}
 
 			client, err := d.Client()

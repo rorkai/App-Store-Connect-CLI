@@ -52,7 +52,7 @@ func (f *LocalizationIncludeFlags) resolveTo(stderr io.Writer) ([]string, int, e
 		return nil, 0, WithDiagnostic(WithJSONRecoveryHint(usageErrorTo(stderr, err.Error()), includeHint), DiagnosticInvalidInput, "--include")
 	}
 	if f.include.Provided() && len(include) == 0 {
-		return nil, 0, WithDiagnostic(WithJSONRecoveryHint(usageErrorTo(stderr, "--include must not be empty"), includeHint), DiagnosticInvalidInput, "--include")
+		return nil, 0, WithDiagnostic(WithJSONRecoveryHint(invalidUsageErrorTo(stderr, "--include must not be empty"), includeHint), DiagnosticInvalidInput, "--include")
 	}
 	limitProvided := false
 	f.fs.Visit(func(fl *flag.Flag) {
@@ -60,7 +60,7 @@ func (f *LocalizationIncludeFlags) resolveTo(stderr io.Writer) ([]string, int, e
 	})
 	if limitProvided {
 		if *f.placementsLimit < 1 || *f.placementsLimit > maxPlacementsLimit {
-			return nil, 0, usageErrorTo(stderr, "--placements-limit must be between 1 and 50")
+			return nil, 0, invalidUsageErrorTo(stderr, "--placements-limit must be between 1 and 50")
 		}
 		if !HasInclude(include, "placements") {
 			return nil, 0, usageErrorTo(stderr, "--placements-limit requires --include placements")

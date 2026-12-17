@@ -88,17 +88,17 @@ Examples:
 			}
 			selectedBranch := strings.TrimSpace(*branch)
 			if selectedBranch == "" {
-				return d.UsageError("--branch must not be empty")
+				return d.InvalidUsageError("--branch must not be empty")
 			}
 			if *confirm && *dryRun {
-				return d.UsageError("--confirm and --dry-run are mutually exclusive")
+				return d.InvalidUsageError("--confirm and --dry-run are mutually exclusive")
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
 			}
 			certificateTypes, err := resolveSigningCertificateTypes(profType, *certType)
 			if err != nil {
-				return d.UsageErrorf("--certificate-type: %v", err)
+				return d.UsageErr(fmt.Errorf("--certificate-type: %w", err))
 			}
 			password, err := resolveSyncPassword(d, *passwordFile)
 			if err != nil {

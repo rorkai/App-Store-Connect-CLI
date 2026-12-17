@@ -308,7 +308,7 @@ func loadMetadataKeywordLocalState(d *shared.Deps, dir, version string) (map[str
 		}
 		locale, localeErr := validateMetadataKeywordLocale(rawLocale)
 		if localeErr != nil {
-			return nil, d.UsageErrorf("invalid metadata keywords file %q: %v", entry.Name(), localeErr)
+			return nil, d.InvalidUsageErrorf("invalid metadata keywords file %q: %v", entry.Name(), localeErr)
 		}
 		if err := recordCanonicalLocaleFile(seenLocales, locale, entry.Name()); err != nil {
 			return nil, d.UsageErr(err)

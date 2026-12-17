@@ -126,7 +126,7 @@ Example:
 				return d.RequiredFlag("--product-id")
 			}
 			if *value <= 0 {
-				return d.UsageError("--value must be greater than 0")
+				return d.InvalidUsageError("--value must be greater than 0")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

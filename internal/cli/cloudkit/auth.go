@@ -123,7 +123,7 @@ Examples:
 				return d.UsageError("the token on stdin is empty")
 			}
 			if strings.ContainsAny(token, "\r\n") {
-				return d.UsageError("the token on stdin must be a single line")
+				return d.InvalidUsageError("the token on stdin must be a single line")
 			}
 			configPath := ""
 			if bypassKeychainEnabled {

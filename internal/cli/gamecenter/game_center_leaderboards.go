@@ -515,7 +515,7 @@ Examples:
 			if provided["formatter"] {
 				val := strings.TrimSpace(strings.ToUpper(*formatter))
 				if !isValidLeaderboardFormatter(val) {
-					return d.UsageErrorf("--formatter must be one of: %s", strings.Join(asc.ValidLeaderboardFormatters, ", "))
+					return d.InvalidUsageErrorf("--formatter must be one of: %s", strings.Join(asc.ValidLeaderboardFormatters, ", "))
 				}
 				attrs.DefaultFormatter = &val
 				hasUpdate = true
@@ -524,7 +524,7 @@ Examples:
 			if provided["sort"] {
 				val := strings.TrimSpace(strings.ToUpper(*sortType))
 				if !isValidScoreSortType(val) {
-					return d.UsageErrorf("--sort must be one of: %s", strings.Join(asc.ValidScoreSortTypes, ", "))
+					return d.InvalidUsageErrorf("--sort must be one of: %s", strings.Join(asc.ValidScoreSortTypes, ", "))
 				}
 				attrs.ScoreSortType = &val
 				hasUpdate = true
@@ -533,7 +533,7 @@ Examples:
 			if provided["submission-type"] {
 				val := strings.TrimSpace(strings.ToUpper(*submissionType))
 				if !isValidSubmissionType(val) {
-					return d.UsageErrorf("--submission-type must be one of: %s", strings.Join(asc.ValidSubmissionTypes, ", "))
+					return d.InvalidUsageErrorf("--submission-type must be one of: %s", strings.Join(asc.ValidSubmissionTypes, ", "))
 				}
 				attrs.SubmissionType = &val
 				hasUpdate = true
@@ -542,7 +542,7 @@ Examples:
 			if provided["score-range-start"] {
 				val := strings.TrimSpace(*scoreRangeStart)
 				if val == "" {
-					return d.UsageError("--score-range-start must not be empty")
+					return d.InvalidUsageError("--score-range-start must not be empty")
 				}
 				attrs.ScoreRangeStart = &val
 				hasUpdate = true
@@ -551,7 +551,7 @@ Examples:
 			if provided["score-range-end"] {
 				val := strings.TrimSpace(*scoreRangeEnd)
 				if val == "" {
-					return d.UsageError("--score-range-end must not be empty")
+					return d.InvalidUsageError("--score-range-end must not be empty")
 				}
 				attrs.ScoreRangeEnd = &val
 				hasUpdate = true
@@ -962,15 +962,15 @@ func parseLeaderboardRecurrence(d *shared.Deps, fs *flag.FlagSet) (leaderboardRe
 
 	if recurrence.startDate != "" {
 		if _, err := time.Parse(time.RFC3339, recurrence.startDate); err != nil {
-			return recurrence, d.UsageError("--recurrence-start-date must be an RFC 3339 date-time, such as 2026-12-01T00:00:00Z")
+			return recurrence, d.InvalidUsageError("--recurrence-start-date must be an RFC 3339 date-time, such as 2026-12-01T00:00:00Z")
 		}
 	}
 	if duration := recurrence.duration; duration != "" &&
 		(duration == "PT" || !leaderboardRecurrenceDuration.MatchString(duration)) {
-		return recurrence, d.UsageError("--recurrence-duration must be an ISO 8601 duration with time components only, such as PT168H for a week")
+		return recurrence, d.InvalidUsageError("--recurrence-duration must be an ISO 8601 duration with time components only, such as PT168H for a week")
 	}
 	if rule := recurrence.rule; rule != "" && !leaderboardRecurrenceRule.MatchString(rule) {
-		return recurrence, d.UsageError("--recurrence-rule must be FREQ=MINUTELY, HOURLY, or DAILY with ;INTERVAL=N, such as FREQ=DAILY;INTERVAL=7")
+		return recurrence, d.InvalidUsageError("--recurrence-rule must be FREQ=MINUTELY, HOURLY, or DAILY with ;INTERVAL=N, such as FREQ=DAILY;INTERVAL=7")
 	}
 
 	return recurrence, nil
@@ -979,7 +979,7 @@ func parseLeaderboardRecurrence(d *shared.Deps, fs *flag.FlagSet) (leaderboardRe
 func leaderboardRecurrenceFlagValue(d *shared.Deps, fs *flag.FlagSet, name string) (string, error) {
 	value := strings.TrimSpace(fs.Lookup(name).Value.String())
 	if shared.FlagProvided(fs, name) && value == "" {
-		return "", d.UsageErrorf("--%s must not be blank", name)
+		return "", d.InvalidUsageErrorf("--%s must not be blank", name)
 	}
 	return value, nil
 }

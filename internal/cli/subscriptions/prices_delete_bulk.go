@@ -73,7 +73,7 @@ Examples:
 
 			if trimmedPriceID == "" && trimmedSubID == "" {
 				return shared.WithDiagnostic(
-					d.UsageError("--price-id or --subscription-id is required"),
+					d.MissingUsageError("--price-id or --subscription-id is required"),
 					shared.DiagnosticRequiredInputMissing,
 					"",
 				)
@@ -91,7 +91,7 @@ Examples:
 				})
 				if conflictFlag != "" {
 					return shared.WithDiagnostic(
-						d.UsageErrorf("--%s cannot be combined with --price-id", conflictFlag),
+						d.InvalidUsageErrorf("--%s cannot be combined with --price-id", conflictFlag),
 						shared.DiagnosticConflictingInput,
 						"--"+conflictFlag,
 					)
@@ -117,7 +117,7 @@ Examples:
 
 			if shared.FlagProvided(fs, "price-id") {
 				return shared.WithDiagnostic(
-					d.UsageError("--price-id cannot be combined with --subscription-id"),
+					d.InvalidUsageError("--price-id cannot be combined with --subscription-id"),
 					shared.DiagnosticConflictingInput,
 					"--price-id",
 				)
@@ -136,10 +136,10 @@ Examples:
 				}
 				parsed, err := time.Parse(subscriptionPricingDateLayout, normalized)
 				if err != nil {
-					return shared.WithDiagnostic(d.UsageError("--start-date must be in YYYY-MM-DD format"), shared.DiagnosticInvalidInput, "--start-date")
+					return shared.WithDiagnostic(d.InvalidUsageError("--start-date must be in YYYY-MM-DD format"), shared.DiagnosticInvalidInput, "--start-date")
 				}
 				if !parsed.After(today) {
-					return shared.WithDiagnostic(d.UsageError("--start-date must be a future date"), shared.DiagnosticInvalidInput, "--start-date")
+					return shared.WithDiagnostic(d.InvalidUsageError("--start-date must be a future date"), shared.DiagnosticInvalidInput, "--start-date")
 				}
 				normalizedStartDate = normalized
 			}
@@ -153,14 +153,14 @@ Examples:
 			trimmedTerritory := strings.TrimSpace(*territory)
 			if *allTerritories && territoryProvided {
 				return shared.WithDiagnostic(
-					d.UsageError("--territory and --all-territories are mutually exclusive"),
+					d.InvalidUsageError("--territory and --all-territories are mutually exclusive"),
 					shared.DiagnosticConflictingInput,
 					"--territory",
 				)
 			}
 			if !*allTerritories && !territoryProvided {
 				return shared.WithDiagnostic(
-					d.UsageError("--territory or --all-territories is required with --subscription-id"),
+					d.MissingUsageError("--territory or --all-territories is required with --subscription-id"),
 					shared.DiagnosticRequiredInputMissing,
 					"",
 				)

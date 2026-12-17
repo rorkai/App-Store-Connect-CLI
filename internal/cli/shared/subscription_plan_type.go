@@ -40,7 +40,7 @@ func bindTargetSubscriptionPlanTypeFlagTo(stderr io.Writer, fs *flag.FlagSet) fu
 			return "", nil
 		}
 		if strings.TrimSpace(*value) == "" {
-			return "", usageErrorfTo(stderr, "invalid value for --%s: cannot be empty", targetSubscriptionPlanTypeFlagName)
+			return "", invalidUsageErrorfTo(stderr, "invalid value for --%s: cannot be empty", targetSubscriptionPlanTypeFlagName)
 		}
 		planType, err := NormalizeSubscriptionPlanType(*value, "--"+targetSubscriptionPlanTypeFlagName)
 		if err != nil {

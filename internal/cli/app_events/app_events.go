@@ -89,18 +89,18 @@ Examples:
 						continue
 					}
 					if err := validateAppEventCSV(selection.value, "--"+selection.name); err != nil {
-						return d.UsageErrorf("app-events list: %v", err)
+						return d.UsageErr(fmt.Errorf("app-events list: %w", err))
 					}
 				}
 				localizationsLimitProvided := shared.FlagProvided(fs, "localizations-limit")
 				if localizationsLimitProvided && (*localizationsLimit < 1 || *localizationsLimit > 50) {
-					return d.UsageErrorf("app-events list: --localizations-limit must be between 1 and 50")
+					return d.InvalidUsageErrorf("app-events list: --localizations-limit must be between 1 and 50")
 				}
 
 				var err error
 				stateValues, err = normalizeAppEventStates(*eventState)
 				if err != nil {
-					return d.UsageErrorf("app-events list: %v", err)
+					return d.UsageErr(fmt.Errorf("app-events list: %w", err))
 				}
 				fieldValues, err = shared.NormalizeSelection(*fields, appEventFieldsList(), "--fields")
 				if err != nil {

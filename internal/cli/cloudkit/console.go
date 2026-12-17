@@ -342,7 +342,7 @@ func (f consoleTargetFlags) resolve(ctx context.Context, d *shared.Deps, c *cons
 			ids = append(ids, team.TeamID)
 		}
 		if len(ids) != 1 {
-			return consoleTarget{}, d.UsageErrorf("--team-id is required: %s reaches %d teams (%s)", c.appleID, len(ids), strings.Join(ids, ", "))
+			return consoleTarget{}, d.MissingUsageErrorf("--team-id is required: %s reaches %d teams (%s)", c.appleID, len(ids), strings.Join(ids, ", "))
 		}
 		teamID = ids[0]
 	}

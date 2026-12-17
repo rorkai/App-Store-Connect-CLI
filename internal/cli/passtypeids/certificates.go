@@ -66,7 +66,7 @@ Examples:
 			if strings.TrimSpace(*next) != "" {
 				derivedID, err := passTypeIDFromCertificatesNextURL(*next, false)
 				if err != nil {
-					return d.UsageErrorf("pass-type-ids certificates list: %v", err)
+					return d.UsageErr(fmt.Errorf("pass-type-ids certificates list: %w", err))
 				}
 				if passTypeIDValue != "" && passTypeIDValue != derivedID {
 					return d.UsageError("pass-type-ids certificates list: --pass-type-id must match the pass type ID in --next")
@@ -183,7 +183,7 @@ Examples:
 			if strings.TrimSpace(*next) != "" {
 				derivedID, err := passTypeIDFromCertificatesNextURL(*next, true)
 				if err != nil {
-					return d.UsageErrorf("pass-type-ids certificates view: %v", err)
+					return d.UsageErr(fmt.Errorf("pass-type-ids certificates view: %w", err))
 				}
 				if passTypeIDValue != "" && passTypeIDValue != derivedID {
 					return d.UsageError("pass-type-ids certificates view: --pass-type-id must match the pass type ID in --next")

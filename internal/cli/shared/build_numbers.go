@@ -99,7 +99,7 @@ func (d *Deps) ResolveNextBuildNumber(ctx context.Context, client *asc.Client, o
 
 func resolveNextBuildNumberTo(ctx context.Context, stderr io.Writer, resolveApp func(string) string, client *asc.Client, opts NextBuildNumberOptions) (*asc.BuildsNextBuildNumberResult, error) {
 	if opts.InitialBuildNumber < 1 {
-		return nil, usageErrorTo(stderr, "--initial-build-number must be >= 1")
+		return nil, invalidUsageErrorTo(stderr, "--initial-build-number must be >= 1")
 	}
 
 	// Resolving the next build number walks the full processed build history

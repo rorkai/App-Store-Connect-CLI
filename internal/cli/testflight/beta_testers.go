@@ -193,7 +193,7 @@ Examples:
 			}
 			if strings.TrimSpace(*group) != "" && strings.TrimSpace(*buildID) != "" {
 				return shared.WithDiagnostic(
-					d.UsageError("--group cannot be combined with --build-id"),
+					d.InvalidUsageError("--group cannot be combined with --build-id"),
 					shared.DiagnosticConflictingInput,
 					"",
 				)
@@ -340,7 +340,7 @@ func rejectBetaTestersNextFlagConflicts(d *shared.Deps, fs *flag.FlagSet, next, 
 	for _, name := range names {
 		if _, ok := provided[name]; ok {
 			return shared.WithDiagnostic(
-				d.UsageErrorf("%s: --next cannot be combined with --%s", command, name),
+				d.InvalidUsageErrorf("%s: --next cannot be combined with --%s", command, name),
 				shared.DiagnosticConflictingInput,
 				"--"+name,
 			)
@@ -445,7 +445,7 @@ Examples:
 				return d.UsageError("--create-missing-groups requires --app and --group")
 			}
 			if !isValidTesterEmail(strings.TrimSpace(*email)) {
-				return d.UsageError("invalid email format")
+				return d.InvalidUsageError("invalid email format")
 			}
 
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
@@ -640,10 +640,10 @@ Examples:
 			}
 			if *wait {
 				if *pollInterval <= 0 {
-					return d.UsageError("--poll-interval must be greater than 0")
+					return d.InvalidUsageError("--poll-interval must be greater than 0")
 				}
 				if *timeout <= 0 {
-					return d.UsageError("--timeout must be greater than 0")
+					return d.InvalidUsageError("--timeout must be greater than 0")
 				}
 			}
 

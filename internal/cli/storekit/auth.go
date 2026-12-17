@@ -77,11 +77,11 @@ Examples:
 			}
 			for _, item := range required {
 				if strings.TrimSpace(item.value) == "" {
-					return d.UsageError(item.name + " is required")
+					return d.MissingUsageError(item.name + " is required")
 				}
 			}
 			if *skipValidation && *network {
-				return d.UsageError("--skip-validation and --network are mutually exclusive")
+				return d.InvalidUsageError("--skip-validation and --network are mutually exclusive")
 			}
 			if shared.FlagProvided(fs, "environment") && !*network {
 				return d.UsageError("--environment requires --network")
@@ -312,7 +312,7 @@ func authLogoutCommand(d *shared.Deps) *ffcli.Command {
 		Exec: func(ctx context.Context, args []string) error {
 			cleanName := strings.TrimSpace(*name)
 			if *all == (cleanName != "") {
-				return d.UsageError("exactly one of --name or --all is required")
+				return d.MissingUsageError("exactly one of --name or --all is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

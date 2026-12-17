@@ -174,7 +174,7 @@ func (f *IncludedFieldFlags) resolveTo(stderr io.Writer, command, next string, i
 			return nil, WithDiagnostic(WithJSONRecoveryHint(usageErrorfTo(stderr, "%s: %v", command, err), allowedHint), DiagnosticInvalidInput, flagName)
 		}
 		if len(values) == 0 {
-			return nil, WithDiagnostic(WithJSONRecoveryHint(usageErrorfTo(stderr, "%s: %s must not be empty", command, flagName), allowedHint), DiagnosticInvalidInput, flagName)
+			return nil, WithDiagnostic(WithJSONRecoveryHint(invalidUsageErrorfTo(stderr, "%s: %s must not be empty", command, flagName), allowedHint), DiagnosticInvalidInput, flagName)
 		}
 		if !slices.ContainsFunc(field.includes, func(include string) bool { return HasInclude(includes, include) }) {
 			includeChoice := strings.Join(field.includes, " or ")

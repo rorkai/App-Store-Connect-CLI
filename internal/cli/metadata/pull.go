@@ -103,7 +103,7 @@ Examples:
 			}
 			if info, err := os.Stat(dirValue); err == nil && !info.IsDir() {
 				return shared.WithDiagnostic(
-					d.UsageErrorf("--dir must be a directory; %q is a file. Pass a new or existing directory, for example: --dir ./metadata", dirValue),
+					d.InvalidUsageErrorf("--dir must be a directory; %q is a file. Pass a new or existing directory, for example: --dir ./metadata", dirValue),
 					shared.DiagnosticInvalidInput,
 					"--dir",
 				)
@@ -111,7 +111,7 @@ Examples:
 			dirRoot, err := rootfs.New(dirValue)
 			if err != nil {
 				return shared.WithDiagnostic(
-					d.UsageErrorf("--dir must be a directory; %v. Pass a new or existing directory, for example: --dir ./metadata", err),
+					d.InvalidUsageErrorf("--dir must be a directory; %v. Pass a new or existing directory, for example: --dir ./metadata", err),
 					shared.DiagnosticInvalidInput,
 					"--dir",
 				)

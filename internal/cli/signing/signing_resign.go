@@ -92,12 +92,12 @@ Example:
 			}
 			for _, item := range required {
 				if strings.TrimSpace(item.value) == "" {
-					return d.UsageError(item.name + " is required")
+					return d.MissingUsageError(item.name + " is required")
 				}
 			}
 			bundleIDSet := shared.FlagProvided(fs, "bundle-id")
 			if bundleIDSet && strings.TrimSpace(*bundleID) == "" {
-				return d.UsageError("--bundle-id must not be empty")
+				return d.InvalidUsageError("--bundle-id must not be empty")
 			}
 			if _, err := shared.ValidateOutputFormat(*format.Output, *format.Pretty); err != nil {
 				return d.UsageErr(err)

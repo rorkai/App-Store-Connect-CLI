@@ -68,7 +68,7 @@ readiness, the command stops without sending that request.`,
 			if *submit && *dryRun {
 				return shared.WithDiagnostic(
 					shared.WithJSONRecoveryHint(
-						d.UsageError("--submit cannot be used with --dry-run"),
+						d.InvalidUsageError("--submit cannot be used with --dry-run"),
 						"Pass --submit --confirm to submit for beta review, or --dry-run to preview without changes, not both.",
 					),
 					shared.DiagnosticConflictingInput,
@@ -252,7 +252,7 @@ Examples:
 				v := false
 				attrs.UsesNonExemptEncryption = &v
 			default:
-				return d.UsageError("--uses-non-exempt-encryption must be 'true' or 'false'")
+				return d.InvalidUsageError("--uses-non-exempt-encryption must be 'true' or 'false'")
 			}
 
 			client, err := d.Client()

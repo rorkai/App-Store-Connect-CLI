@@ -66,7 +66,7 @@ Examples:
 				return err
 			}
 			if *workers < 1 {
-				return d.UsageError("--workers must be at least 1")
+				return d.InvalidUsageError("--workers must be at least 1")
 			}
 			effectiveWorkers := *workers
 			if effectiveWorkers > len(normalizedKeywords) {
@@ -172,6 +172,6 @@ func normalizeKeywordRankPlatform(d *shared.Deps, value string) (itunes.PublicSe
 	case itunes.PublicSearchPlatformIOS, itunes.PublicSearchPlatformTVOS:
 		return normalized, nil
 	default:
-		return "", d.UsageError("--platform must be one of: IOS, TV_OS")
+		return "", d.InvalidUsageError("--platform must be one of: IOS, TV_OS")
 	}
 }

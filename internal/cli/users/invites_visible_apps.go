@@ -54,7 +54,7 @@ Examples:
 					return nil
 				}
 				if _, err := extractUserInvitationIDFromNextURL(next.String()); err != nil {
-					return d.UsageErrorf("users invites visible-apps list: %v", err)
+					return d.UsageErr(fmt.Errorf("users invites visible-apps list: %w", err))
 				}
 				return nil
 			}

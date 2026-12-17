@@ -180,9 +180,9 @@ Examples:
 			publicPath, outPath := strings.TrimSpace(*publicKey), strings.TrimSpace(*out)
 			switch {
 			case publicPath != "" && outPath != "":
-				return d.UsageError("--public-key and --out cannot be used together")
+				return d.InvalidUsageError("--public-key and --out cannot be used together")
 			case publicPath == "" && outPath == "":
-				return d.UsageError("--public-key or --out is required")
+				return d.MissingUsageError("--public-key or --out is required")
 			case *overwrite && outPath == "":
 				return d.UsageError("--overwrite needs --out")
 			}

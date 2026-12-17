@@ -175,17 +175,17 @@ Examples:
 func loadIAPImportPlan(d *shared.Deps, path string) (rootfs.Root, []iapImportPlannedProduct, error) {
 	absolute, err := d.Abs(path)
 	if err != nil {
-		return rootfs.Root{}, nil, d.UsageErrorf("iap import: resolve --file %q: %v", path, err)
+		return rootfs.Root{}, nil, d.UsageErr(fmt.Errorf("iap import: resolve --file %q: %w", path, err))
 	}
 	root, err := rootfs.New(filepath.Dir(absolute))
 	if err != nil {
-		return rootfs.Root{}, nil, d.UsageErrorf("iap import: %v", err)
+		return rootfs.Root{}, nil, d.UsageErr(fmt.Errorf("iap import: %w", err))
 	}
 
 	data, err := root.ReadFileLimited(filepath.Base(absolute), iapImportMaxFileSize)
 	if err != nil {
 		_ = root.Close()
-		return rootfs.Root{}, nil, d.UsageErrorf("iap import: read --file %q: %v", path, err)
+		return rootfs.Root{}, nil, d.UsageErr(fmt.Errorf("iap import: read --file %q: %w", path, err))
 	}
 
 	planned, err := parseIAPImportDocument(d, root, data)
@@ -202,10 +202,10 @@ func parseIAPImportDocument(d *shared.Deps, root rootfs.Root, data []byte) ([]ia
 
 	var document iapImportDocument
 	if err := decoder.Decode(&document); err != nil {
-		return nil, d.UsageErrorf("iap import: invalid import file: %v", err)
+		return nil, d.InvalidUsageErrorf("iap import: invalid import file: %v", err)
 	}
 	if err := decoder.Decode(new(struct{})); !errors.Is(err, io.EOF) {
-		return nil, d.UsageError("iap import: invalid import file: expected a single JSON object")
+		return nil, d.InvalidUsageError("iap import: invalid import file: expected a single JSON object")
 	}
 
 	if len(document.Products) == 0 {
@@ -239,13 +239,13 @@ func validateIAPImportProduct(d *shared.Deps, root rootfs.Root, raw iapImportPro
 		FamilySharable: raw.FamilySharable,
 	}
 	if product.ProductID == "" {
-		return iapImportProduct{}, "", d.UsageErrorf("iap import: products[%d]: productId is required", index)
+		return iapImportProduct{}, "", d.MissingUsageErrorf("iap import: products[%d]: productId is required", index)
 	}
 	if product.ReferenceName == "" {
-		return iapImportProduct{}, "", d.UsageErrorf("iap import: products[%d]: referenceName is required", index)
+		return iapImportProduct{}, "", d.MissingUsageErrorf("iap import: products[%d]: referenceName is required", index)
 	}
 	if !slices.Contains(asc.ValidIAPTypes, product.Type) {
-		return iapImportProduct{}, "", d.UsageErrorf("iap import: products[%d]: type must be one of: %s", index, strings.Join(asc.ValidIAPTypes, ", "))
+		return iapImportProduct{}, "", d.InvalidUsageErrorf("iap import: products[%d]: type must be one of: %s", index, strings.Join(asc.ValidIAPTypes, ", "))
 	}
 
 	product.Localizations = make([]iapImportLocalization, 0, len(raw.Localizations))
@@ -257,13 +257,13 @@ func validateIAPImportProduct(d *shared.Deps, root rootfs.Root, raw iapImportPro
 			Description: strings.TrimSpace(rawLocalization.Description),
 		}
 		if localization.Locale == "" {
-			return iapImportProduct{}, "", d.UsageErrorf("iap import: products[%d].localizations[%d]: locale is required", index, localizationIndex)
+			return iapImportProduct{}, "", d.MissingUsageErrorf("iap import: products[%d].localizations[%d]: locale is required", index, localizationIndex)
 		}
 		if localization.Name == "" {
-			return iapImportProduct{}, "", d.UsageErrorf("iap import: products[%d].localizations[%d]: name is required", index, localizationIndex)
+			return iapImportProduct{}, "", d.MissingUsageErrorf("iap import: products[%d].localizations[%d]: name is required", index, localizationIndex)
 		}
 		if iapDescriptionTooLong(localization.Description) {
-			return iapImportProduct{}, "", d.UsageErrorf("iap import: products[%d].localizations[%d]: description must be at most %d characters", index, localizationIndex, iapDescriptionMaxLength)
+			return iapImportProduct{}, "", d.InvalidUsageErrorf("iap import: products[%d].localizations[%d]: description must be at most %d characters", index, localizationIndex, iapDescriptionMaxLength)
 		}
 		if _, exists := locales[localization.Locale]; exists {
 			return iapImportProduct{}, "", d.UsageErrorf("iap import: products[%d]: duplicate locale %q", index, localization.Locale)

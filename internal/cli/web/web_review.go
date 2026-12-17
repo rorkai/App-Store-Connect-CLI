@@ -92,7 +92,7 @@ func parseSubmissionStates(d *shared.Deps, stateCSV string) ([]string, error) {
 		filtered = append(filtered, state)
 	}
 	if len(invalid) > 0 {
-		return nil, d.UsageErrorf("--state contains unsupported value(s): %s", strings.Join(invalid, ", "))
+		return nil, d.InvalidUsageErrorf("--state contains unsupported value(s): %s", strings.Join(invalid, ", "))
 	}
 	return filtered, nil
 }
@@ -918,7 +918,7 @@ func downloadAttachmentsForShow(
 		if strings.TrimSpace(pattern) != "" {
 			matched, err := filepath.Match(pattern, attachment.FileName)
 			if err != nil {
-				return nil, nil, d.UsageErrorf("--pattern is invalid: %v", err)
+				return nil, nil, d.InvalidUsageErrorf("--pattern is invalid: %v", err)
 			}
 			if !matched {
 				continue
@@ -1075,7 +1075,7 @@ Examples:
 			}
 			trimmedAppID := strings.TrimSpace(*appID)
 			if shared.FlagProvided(fs, "app") && trimmedAppID == "" {
-				return d.UsageError("--app must not be empty")
+				return d.InvalidUsageError("--app must not be empty")
 			}
 			messageBody, err := readWebReviewDraftBody(d, fs, *message, *bodyFile)
 			if err != nil {
@@ -1364,14 +1364,14 @@ With --thread-id, the thread must belong to --app; any other thread is refused.
 			if shared.FlagProvided(fs, "thread-id") {
 				if trimmedThreadID == "" {
 					return shared.WithDiagnostic(
-						d.UsageError("--thread-id must not be empty"),
+						d.InvalidUsageError("--thread-id must not be empty"),
 						shared.DiagnosticInvalidInput,
 						"--thread-id",
 					)
 				}
 				if strings.TrimSpace(*submissionID) != "" {
 					return shared.WithDiagnostic(
-						d.UsageError("--thread-id and --submission are mutually exclusive"),
+						d.InvalidUsageError("--thread-id and --submission are mutually exclusive"),
 						shared.DiagnosticConflictingInput,
 						"--thread-id",
 					)
@@ -1381,7 +1381,7 @@ With --thread-id, the thread must belong to --app; any other thread is refused.
 			if trimmedPattern != "" {
 				if _, err := filepath.Match(trimmedPattern, "sample.png"); err != nil {
 					return shared.WithDiagnostic(
-						d.UsageErrorf("--pattern is invalid: %v", err),
+						d.InvalidUsageErrorf("--pattern is invalid: %v", err),
 						shared.DiagnosticInvalidInput,
 						"--pattern",
 					)

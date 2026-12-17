@@ -254,7 +254,7 @@ Examples:
 					return d.RequiredFlag("--file")
 				}
 				if checksumValue != "" || uploaded.IsSet() {
-					return d.UsageError("--file cannot be combined with --checksum or --uploaded")
+					return d.InvalidUsageError("--file cannot be combined with --checksum or --uploaded")
 				}
 			} else if *confirm {
 				return d.UsageError("--confirm can only be used with --file")

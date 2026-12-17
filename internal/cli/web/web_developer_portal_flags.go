@@ -41,7 +41,7 @@ func validateDeveloperPortalFlagsWith(d *shared.Deps, flags developerPortalFlags
 		return nil
 	}
 	if flags.developerTeam == nil || strings.TrimSpace(*flags.developerTeam) == "" {
-		return d.UsageError("--developer-team must be a Developer Portal team ID or exact team name")
+		return d.InvalidUsageError("--developer-team must be a Developer Portal team ID or exact team name")
 	}
 	return nil
 }

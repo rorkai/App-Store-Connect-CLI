@@ -134,7 +134,7 @@ func readDesiredEntitlements(d *shared.Deps, path string, ignoreUnknown bool) ([
 	}
 	var raw map[string]any
 	if _, err := plist.Unmarshal(data, &raw); err != nil {
-		return nil, d.UsageErrorf("entitlements file is not a plist: %v", err)
+		return nil, d.UsageErr(fmt.Errorf("entitlements file is not a plist: %w", err))
 	}
 	catalog := map[string]entitlementCapability{}
 	for _, item := range entitlementCapabilityCatalog() {
@@ -169,13 +169,13 @@ func readDesiredEntitlements(d *shared.Deps, path string, ignoreUnknown bool) ([
 		if key == "com.apple.developer.default-data-protection" {
 			value, ok := raw[key].(string)
 			if !ok {
-				return nil, d.UsageError("data protection entitlement must be a string")
+				return nil, d.InvalidUsageError("data protection entitlement must be a string")
 			}
 			if value == "NSFileProtectionNone" {
 				continue
 			}
 			if _, ok := dataProtectionOptions[value]; !ok {
-				return nil, d.UsageErrorf("unsupported data protection entitlement value %q", value)
+				return nil, d.InvalidUsageErrorf("unsupported data protection entitlement value %q", value)
 			}
 		}
 		links := unverifiedEntitlementIdentifiers(key, raw[key])
@@ -202,19 +202,19 @@ func entitlementValueRequested(d *shared.Deps, key string, value any, kind entit
 	case entitlementValueBoolean:
 		enabled, ok := value.(bool)
 		if !ok {
-			return false, d.UsageErrorf("entitlement %q must be a boolean", key)
+			return false, d.InvalidUsageErrorf("entitlement %q must be a boolean", key)
 		}
 		return enabled, nil
 	case entitlementValueString:
 		text, ok := value.(string)
 		if !ok || strings.TrimSpace(text) == "" {
-			return false, d.UsageErrorf("entitlement %q must be a non-empty string", key)
+			return false, d.InvalidUsageErrorf("entitlement %q must be a non-empty string", key)
 		}
 		return true, nil
 	case entitlementValueStringArray:
 		values, ok := entitlementStringArray(value)
 		if !ok {
-			return false, d.UsageErrorf("entitlement %q must be an array of strings", key)
+			return false, d.InvalidUsageErrorf("entitlement %q must be an array of strings", key)
 		}
 		return len(values) > 0, nil
 	default:

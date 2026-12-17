@@ -62,7 +62,7 @@ func (f *signingSyncObjectFlags) options() signingpkg.ObjectStorageOptions {
 func parseSigningSyncObjectStorage(d *shared.Deps, flags *signingSyncObjectFlags) (signingpkg.ObjectStorageOptions, error) {
 	options := flags.options()
 	if options.Bucket == "" {
-		return signingpkg.ObjectStorageOptions{}, d.UsageErrorf("--object-bucket is required with --storage %s", signingSyncStorageObject)
+		return signingpkg.ObjectStorageOptions{}, d.MissingUsageErrorf("--object-bucket is required with --storage %s", signingSyncStorageObject)
 	}
 	if err := signingpkg.ValidateObjectStorageOptions(options); err != nil {
 		return signingpkg.ObjectStorageOptions{}, d.UsageErr(err)
@@ -178,13 +178,13 @@ func parseSigningSyncStorage(d *shared.Deps, fs *flag.FlagSet, flags *signingSyn
 			return signingSyncStorageSelection{}, d.UsageErrorf("--region requires --storage %s", signingSyncStorageAWS)
 		}
 		if selection.gitlabProject == "" {
-			return signingSyncStorageSelection{}, d.UsageErrorf("--gitlab-project is required with --storage %s", signingSyncStorageGitLab)
+			return signingSyncStorageSelection{}, d.MissingUsageErrorf("--gitlab-project is required with --storage %s", signingSyncStorageGitLab)
 		}
 		if selection.prefix == "" {
-			return signingSyncStorageSelection{}, d.UsageErrorf("--prefix is required with --storage %s", signingSyncStorageGitLab)
+			return signingSyncStorageSelection{}, d.MissingUsageErrorf("--prefix is required with --storage %s", signingSyncStorageGitLab)
 		}
 		if selection.gitlabTokenFile == "" {
-			return signingSyncStorageSelection{}, d.UsageErrorf("--gitlab-token-file is required with --storage %s", signingSyncStorageGitLab)
+			return signingSyncStorageSelection{}, d.MissingUsageErrorf("--gitlab-token-file is required with --storage %s", signingSyncStorageGitLab)
 		}
 		if err := signingpkg.ValidateArtifactPrefix(selection.prefix); err != nil {
 			return signingSyncStorageSelection{}, d.UsageErr(err)
@@ -199,10 +199,10 @@ func parseSigningSyncStorage(d *shared.Deps, fs *flag.FlagSet, flags *signingSyn
 			}
 		}
 		if selection.prefix == "" {
-			return signingSyncStorageSelection{}, d.UsageErrorf("--prefix is required with --storage %s", signingSyncStorageAWS)
+			return signingSyncStorageSelection{}, d.MissingUsageErrorf("--prefix is required with --storage %s", signingSyncStorageAWS)
 		}
 		if selection.region == "" {
-			return signingSyncStorageSelection{}, d.UsageErrorf("--region is required with --storage %s", signingSyncStorageAWS)
+			return signingSyncStorageSelection{}, d.MissingUsageErrorf("--region is required with --storage %s", signingSyncStorageAWS)
 		}
 		if err := signingpkg.ValidateArtifactPrefix(selection.prefix); err != nil {
 			return signingSyncStorageSelection{}, d.UsageErr(err)
@@ -213,7 +213,7 @@ func parseSigningSyncStorage(d *shared.Deps, fs *flag.FlagSet, flags *signingSyn
 		}
 		for _, name := range []string{"prefix", "region"} {
 			if provided[name] {
-				return signingSyncStorageSelection{}, d.UsageErrorf("--%s is not supported with --storage %s; use --object-%s", name, signingSyncStorageObject, name)
+				return signingSyncStorageSelection{}, d.InvalidUsageErrorf("--%s is not supported with --storage %s; use --object-%s", name, signingSyncStorageObject, name)
 			}
 		}
 		for _, name := range []string{"gitlab-host", "gitlab-project", "gitlab-token-file"} {
@@ -227,7 +227,7 @@ func parseSigningSyncStorage(d *shared.Deps, fs *flag.FlagSet, flags *signingSyn
 		}
 		selection.object = objectOptions
 	default:
-		return signingSyncStorageSelection{}, d.UsageErrorf("unsupported --storage %q; use %s", kind, signingSyncStorageValues)
+		return signingSyncStorageSelection{}, d.InvalidUsageErrorf("unsupported --storage %q; use %s", kind, signingSyncStorageValues)
 	}
 	return selection, nil
 }
@@ -297,7 +297,7 @@ func (s signingSyncStorageSelection) transport(ctx context.Context, d *shared.De
 		}
 		return signingSyncRemoteTransport{kind: s.kind, label: "object storage", backend: backend, stderr: d.IO.ErrOut}, nil
 	default:
-		return nil, d.UsageErrorf("unsupported --storage %q; use %s", s.kind, signingSyncStorageValues)
+		return nil, d.InvalidUsageErrorf("unsupported --storage %q; use %s", s.kind, signingSyncStorageValues)
 	}
 }
 

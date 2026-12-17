@@ -719,13 +719,13 @@ so commands continue to work even if the original .p8 file is removed.`,
 				return shared.WithDiagnostic(d.UsageError("--local requires --bypass-keychain or ASC_BYPASS_KEYCHAIN set to 1/true/yes/on"), shared.DiagnosticInvalidInput, "--local")
 			}
 			if *skipValidation && *network {
-				return shared.WithDiagnostic(d.UsageError("--skip-validation and --network are mutually exclusive"), shared.DiagnosticConflictingInput, "--skip-validation")
+				return shared.WithDiagnostic(d.InvalidUsageError("--skip-validation and --network are mutually exclusive"), shared.DiagnosticConflictingInput, "--skip-validation")
 			}
 			privateKeyPEM := ""
 			if shared.FlagProvided(fs, "key-json") {
 				for _, conflicting := range []string{"key-id", "issuer-id", "private-key"} {
 					if shared.FlagProvided(fs, conflicting) {
-						return shared.WithDiagnostic(d.UsageErrorf("--key-json cannot be combined with --%s", conflicting), shared.DiagnosticConflictingInput, "--key-json")
+						return shared.WithDiagnostic(d.InvalidUsageErrorf("--key-json cannot be combined with --%s", conflicting), shared.DiagnosticConflictingInput, "--key-json")
 					}
 				}
 				if strings.TrimSpace(*keyJSON) == "" {
@@ -779,14 +779,14 @@ so commands continue to work even if the original .p8 file is removed.`,
 			*keyID = trimmedKeyID
 			normalizedKeyType := config.NormalizeCredentialKeyType(*keyType)
 			if !config.IsValidCredentialKeyType(normalizedKeyType) {
-				return shared.WithDiagnostic(d.UsageError("--key-type must be one of: team, individual, enterprise"), shared.DiagnosticInvalidInput, "--key-type")
+				return shared.WithDiagnostic(d.InvalidUsageError("--key-type must be one of: team, individual, enterprise"), shared.DiagnosticInvalidInput, "--key-type")
 			}
 			trimmedIssuerID := strings.TrimSpace(*issuerID)
 			if normalizedKeyType != config.CredentialKeyTypeIndividual && trimmedIssuerID == "" {
 				return d.RequiredFlag("--issuer-id")
 			}
 			if normalizedKeyType == config.CredentialKeyTypeIndividual && trimmedIssuerID != "" {
-				return shared.WithDiagnostic(d.UsageError("--issuer-id must be omitted when --key-type individual"), shared.DiagnosticConflictingInput, "--issuer-id")
+				return shared.WithDiagnostic(d.InvalidUsageError("--issuer-id must be omitted when --key-type individual"), shared.DiagnosticConflictingInput, "--issuer-id")
 			}
 			*issuerID = trimmedIssuerID
 			if privateKeyPEM == "" && strings.TrimSpace(*keyPath) == "" {
@@ -890,7 +890,7 @@ func omittedLoginProfileName(d *shared.Deps, bypassKeychain, local bool) (string
 		return defaultLoginProfileName, nil
 	}
 	return "", shared.WithDiagnostic(
-		d.UsageErrorf(
+		d.MissingUsageErrorf(
 			"--name is required when profiles already exist (%s); re-run with --name %q to update that profile, or --name with a new name to add one",
 			strings.Join(names, ", "), names[0],
 		),
@@ -993,7 +993,7 @@ Examples:
 				return err
 			}
 			if *local && *configPath != "" {
-				return d.UsageError("--local and --config are mutually exclusive")
+				return d.InvalidUsageError("--local and --config are mutually exclusive")
 			}
 
 			targetConfigPath := *configPath
@@ -1165,14 +1165,14 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			confirmProvided := shared.FlagProvided(fs, "confirm")
 			if confirmProvided && !*confirm {
-				return d.UsageError("--confirm must be true when specified")
+				return d.InvalidUsageError("--confirm must be true when specified")
 			}
 			trimmedName := strings.TrimSpace(*name)
 			if trimmedName == "" && *name != "" {
-				return d.UsageError("--name cannot be blank")
+				return d.InvalidUsageError("--name cannot be blank")
 			}
 			if trimmedName != "" && *all {
-				return d.UsageError("--all and --name are mutually exclusive")
+				return d.InvalidUsageError("--all and --name are mutually exclusive")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -1725,7 +1725,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			trimmedName := strings.TrimSpace(*name)
 			if trimmedName == "" && *name != "" {
-				return d.UsageError("--name cannot be blank")
+				return d.InvalidUsageError("--name cannot be blank")
 			}
 			normalizedOutput, err := shared.ValidateOutputFormatAllowed(*output.Output, *output.Pretty, "text", "json")
 			if err != nil {
@@ -1831,7 +1831,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			trimmedName := strings.TrimSpace(*name)
 			if trimmedName == "" && *name != "" {
-				return d.UsageError("--name cannot be blank")
+				return d.InvalidUsageError("--name cannot be blank")
 			}
 			normalizedOutput, err := shared.ValidateOutputFormatAllowed(*output.Output, *output.Pretty, "text", "json")
 			if err != nil {

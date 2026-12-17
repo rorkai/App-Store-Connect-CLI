@@ -117,27 +117,27 @@ Examples:
 			hasExplicitAppID := strings.TrimSpace(*appID) != ""
 
 			if hasWorkflowName && hasWorkflowID {
-				return d.UsageError("--workflow and --workflow-id are mutually exclusive")
+				return d.InvalidUsageError("--workflow and --workflow-id are mutually exclusive")
 			}
 			if hasBranch && hasGitRefID {
-				return d.UsageError("--branch and --git-reference-id are mutually exclusive")
+				return d.InvalidUsageError("--branch and --git-reference-id are mutually exclusive")
 			}
 			if (hasBranch || hasGitRefID) && hasPullRequestID {
-				return d.UsageError("--branch, --git-reference-id, and --pull-request-id are mutually exclusive")
+				return d.InvalidUsageError("--branch, --git-reference-id, and --pull-request-id are mutually exclusive")
 			}
 			if hasSourceRunID {
 				if hasExplicitAppID {
-					return d.UsageError("--app cannot be combined with --source-run-id; source-run-id determines the workflow")
+					return d.InvalidUsageError("--app cannot be combined with --source-run-id; source-run-id determines the workflow")
 				}
 				if hasWorkflowName || hasWorkflowID {
-					return d.UsageError("--source-run-id is mutually exclusive with --workflow and --workflow-id")
+					return d.InvalidUsageError("--source-run-id is mutually exclusive with --workflow and --workflow-id")
 				}
 				if hasBranch || hasGitRefID || hasPullRequestID {
-					return d.UsageError("--source-run-id is mutually exclusive with --branch, --git-reference-id, and --pull-request-id")
+					return d.InvalidUsageError("--source-run-id is mutually exclusive with --branch, --git-reference-id, and --pull-request-id")
 				}
 			} else {
 				if hasWorkflowID && hasExplicitAppID {
-					return d.UsageError("--app cannot be combined with --workflow-id; use --workflow with --app to resolve a workflow by name")
+					return d.InvalidUsageError("--app cannot be combined with --workflow-id; use --workflow with --app to resolve a workflow by name")
 				}
 				if !hasWorkflowName && !hasWorkflowID {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --workflow or --workflow-id is required")
@@ -149,10 +149,10 @@ Examples:
 				}
 			}
 			if *timeout < 0 {
-				return d.UsageError("--timeout must be greater than or equal to 0")
+				return d.InvalidUsageError("--timeout must be greater than or equal to 0")
 			}
 			if *wait && *pollInterval <= 0 {
-				return d.UsageError("--poll-interval must be greater than 0")
+				return d.InvalidUsageError("--poll-interval must be greater than 0")
 			}
 			if !*wait && shared.FlagProvided(fs, "poll-interval") {
 				return d.UsageError("--poll-interval requires --wait")
@@ -394,10 +394,10 @@ Examples:
 				return d.RequiredFlag("--run-id")
 			}
 			if *timeout < 0 {
-				return d.UsageError("--timeout must be greater than or equal to 0")
+				return d.InvalidUsageError("--timeout must be greater than or equal to 0")
 			}
 			if *wait && *pollInterval <= 0 {
-				return d.UsageError("--poll-interval must be greater than 0")
+				return d.InvalidUsageError("--poll-interval must be greater than 0")
 			}
 			if !*wait && shared.FlagProvided(fs, "poll-interval") {
 				return d.UsageError("--poll-interval requires --wait")
