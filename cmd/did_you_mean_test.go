@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -222,6 +223,25 @@ func TestRun_UnknownChildOffersSynonymSuggestions(t *testing.T) {
 				"  asc versions phased-release --help\n" +
 				"For help:\n" +
 				"  asc versions --help\n",
+		},
+		{
+			name: "API resource name points to the command that manages it",
+			args: []string{"customer-review-responses"},
+			wantStderr: "Error: unknown command `asc customer-review-responses`\n" +
+				"Try:\n" +
+				"  asc reviews respond --help\n" +
+				"  asc reviews response --help\n" +
+				"For help:\n" +
+				"  asc --help\n",
+		},
+		{
+			name: "camelCase singular API resource name points to its command",
+			args: []string{"subscriptionPrice"},
+			wantStderr: "Error: unknown command `asc subscriptionPrice`\n" +
+				"Try:\n" +
+				"  asc subscriptions pricing prices --help\n" +
+				"For help:\n" +
+				"  asc --help\n",
 		},
 		{
 			name: "fuzzy typo points to runnable command help",
@@ -937,6 +957,54 @@ func TestUnknownChildSynonymsResolveToRealCommands(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Every API resource suggestion must name a live, non-deprecated command, and
+// its key must be reachable: not a root command, a command alias, or a curated
+// root synonym, which all win.
+func TestRESTResourceCommandsResolve(t *testing.T) {
+	root := RootCommand("1.0.0")
+	resourceTypes := apiResourceTypes(t)
+
+	for resource, paths := range restResourceCommands {
+		if !resourceTypes[resource] {
+			t.Fatalf("resource %q is not an API resource type in docs/openapi/paths.txt", resource)
+		}
+		if findDirectSubcommand(root, resource) != nil || commandAliasTarget("asc", root, resource) != "" {
+			t.Fatalf("resource %q is unreachable: a root command or alias handles it", resource)
+		}
+		if _, ok := curatedChildSynonyms("asc", resource); ok {
+			t.Fatalf("resource %q is unreachable: a curated root synonym handles it", resource)
+		}
+		if len(paths) == 0 || len(paths) > maxUnknownChildSuggestions {
+			t.Fatalf("resource %q has %d commands, want 1..%d", resource, len(paths), maxUnknownChildSuggestions)
+		}
+		for _, path := range paths {
+			command := resolveCommandPath(root, strings.Fields(path))
+			if command == nil || isDeprecatedCommandHelp(command.ShortHelp) {
+				t.Fatalf("resource %q names `asc %s`, which is not a live command", resource, path)
+			}
+		}
+	}
+}
+
+// apiResourceTypes returns the kebab spelling of every first /v1/ or /v2/ path
+// segment in the offline OpenAPI endpoint index.
+func apiResourceTypes(t *testing.T) map[string]bool {
+	t.Helper()
+	raw, err := os.ReadFile("../docs/openapi/paths.txt")
+	if err != nil {
+		t.Fatalf("read endpoint index: %v", err)
+	}
+	types := map[string]bool{}
+	for _, line := range strings.Split(string(raw), "\n") {
+		_, path, _ := strings.Cut(line, " ")
+		segments := strings.Split(path, "/")
+		if len(segments) > 2 && (segments[1] == "v1" || segments[1] == "v2") {
+			types[kebabToken(segments[2])] = true
+		}
+	}
+	return types
 }
 
 func TestRun_UnknownChildTelemetryNeverCarriesThePositionalToken(t *testing.T) {

@@ -749,6 +749,7 @@ func appendRateLimitHint(statusErr *retryableStatusError, statusCode int, rateLi
 		return
 	}
 	if limit, remaining, ok := ratebudget.Parse(rateLimit); ok && remaining == 0 {
+		statusErr.hourlyLimitUsedUp = true
 		statusErr.message += fmt.Sprintf(" (hourly request limit of %d is used up; every asc process using this API key shares it, so stop parallel asc calls and wait before retrying, as requests free up over the next hour; run `asc quota` to see the remaining budget)", limit)
 	} else {
 		statusErr.message += " (" + shortTermRateLimitHint + ")"
@@ -804,6 +805,15 @@ func buildRetryableErrorWithSource(statusCode int, retryAfter time.Duration, res
 type retryableStatusError struct {
 	message string
 	apiErr  *APIError
+	// hourlyLimitUsedUp marks a 429 sent after the API key's hourly request
+	// budget ran out. Requests free up over the next hour, so backing off for
+	// seconds only sends more rejected requests.
+	hourlyLimitUsedUp bool
+}
+
+func isHourlyLimitUsedUp(err error) bool {
+	statusErr, ok := errors.AsType[*retryableStatusError](err)
+	return ok && statusErr.hourlyLimitUsedUp
 }
 
 func (e *retryableStatusError) Error() string {

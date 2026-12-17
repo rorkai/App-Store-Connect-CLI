@@ -356,24 +356,27 @@ const submissionStateRead = "`asc review submissions-get --id SUBMISSION_ID --in
 var conflictNextSteps = map[string]string{
 	"asc product-pages experiments treatments localizations create":    "Check which locales the treatment already has with `asc product-pages experiments treatments localizations list --treatment-id TREATMENT_ID` before creating another.",
 	"asc product-pages custom-pages localizations search-keywords add": "Check which keywords the localization already has with `asc product-pages custom-pages localizations search-keywords list --localization-id LOCALIZATION_ID` before adding more.",
-	"asc review items add":          "Check the submission's state and items with " + submissionStateRead + ". If the item is already on it, `--if-exists skip` accepts it.",
-	"asc review items-add":          "Check the submission's state and items with " + submissionStateRead + ". If the item is already on it, `--if-exists skip` accepts it.",
-	"asc review items remove":       "Check the submission's state and items with " + submissionStateRead + " before changing the item again.",
-	"asc review items update":       "Check the submission's state and items with " + submissionStateRead + " before changing the item again.",
-	"asc review items-remove":       "Check the submission's state and items with " + submissionStateRead + " before changing the item again.",
-	"asc review items-update":       "Check the submission's state and items with " + submissionStateRead + " before changing the item again.",
-	"asc review submissions-submit": "Check the submission's state and items with " + submissionStateRead + ", and what blocks review with `asc review doctor --app APP_ID`.",
-	"asc review submit":             "Check the app's review state and blockers with `asc review status --app APP_ID` and `asc review doctor --app APP_ID`.",
-	"asc age-rating edit":           "Read the stored declaration with `asc age-rating view --app APP_ID` (or --app-info-id or --version-id), then retry with the rejected flag's prerequisites: --social-media true needs --user-generated-content true, and --social-media-age-restricted true needs --age-assurance, --social-media, and --user-generated-content true. Content levels take NONE, INFREQUENT, or FREQUENT.",
-	"asc apps rename":               "Check the locale's current name with `asc localizations list --app APP_ID --type app-info --locale LOCALE` before retrying the rename.",
-	"asc metadata push":             metadataConflictNextStep,
-	"asc metadata apply":            metadataConflictNextStep,
-	"asc localizations update":      "Check the version's state with `asc versions view --version-id VERSION_ID`, or for app-info localizations `asc localizations list --app APP_ID --type app-info --app-info-fields state`.",
-	"asc testflight testers add":    "Check the tester's current state with `asc testflight testers list --app APP_ID --email EMAIL`.",
-	"asc testflight testers invite": "Check the tester's current state with `asc testflight testers list --app APP_ID --email EMAIL`.",
-	"asc analytics request":         "Check existing analytics report requests with `asc analytics requests list --app APP_ID`, or retry with `--reuse-existing` to reuse a matching active request.",
-	"asc bundle-ids create":         "If your team already registered this identifier, find it with `asc bundle-ids list --identifier IDENTIFIER` and use that bundle ID instead of creating another; an identifier another team registered cannot be reused, so choose a different --identifier. Apple also rejects a --name with non-ASCII letters or special characters such as @ & * ' \"; use letters, digits and spaces.",
-	"asc users invite":              "Check whether this email already belongs to a team member with `asc users list --email EMAIL` or has a pending invitation with `asc users invites list`.",
+	"asc review items add":                                     "Check the submission's state and items with " + submissionStateRead + ". If the item is already on it, `--if-exists skip` accepts it.",
+	"asc review items-add":                                     "Check the submission's state and items with " + submissionStateRead + ". If the item is already on it, `--if-exists skip` accepts it.",
+	"asc review items remove":                                  "Check the submission's state and items with " + submissionStateRead + " before changing the item again.",
+	"asc review items update":                                  "Check the submission's state and items with " + submissionStateRead + " before changing the item again.",
+	"asc review items-remove":                                  "Check the submission's state and items with " + submissionStateRead + " before changing the item again.",
+	"asc review items-update":                                  "Check the submission's state and items with " + submissionStateRead + " before changing the item again.",
+	"asc review submissions-submit":                            "Check the submission's state and items with " + submissionStateRead + ", and what blocks review with `asc review doctor --app APP_ID`.",
+	"asc review submit":                                        "Check the app's review state and blockers with `asc review status --app APP_ID` and `asc review doctor --app APP_ID`.",
+	"asc age-rating edit":                                      "Read the stored declaration with `asc age-rating view --app APP_ID` (or --app-info-id or --version-id), then retry with the rejected flag's prerequisites: --social-media true needs --user-generated-content true, and --social-media-age-restricted true needs --age-assurance, --social-media, and --user-generated-content true. Content levels take NONE, INFREQUENT, or FREQUENT.",
+	"asc apps rename":                                          "Check the locale's current name with `asc localizations list --app APP_ID --type app-info --locale LOCALE` before retrying the rename.",
+	"asc metadata push":                                        metadataConflictNextStep,
+	"asc metadata apply":                                       metadataConflictNextStep,
+	"asc localizations update":                                 "Check the version's state with `asc versions view --version-id VERSION_ID`, or for app-info localizations `asc localizations list --app APP_ID --type app-info --app-info-fields state`.",
+	"asc testflight testers add":                               "Check the tester's current state with `asc testflight testers list --app APP_ID --email EMAIL`.",
+	"asc testflight testers invite":                            "Check the tester's current state with `asc testflight testers list --app APP_ID --email EMAIL`.",
+	"asc analytics request":                                    "Check existing analytics report requests with `asc analytics requests list --app APP_ID`, or retry with `--reuse-existing` to reuse a matching active request.",
+	"asc bundle-ids create":                                    "If your team already registered this identifier, find it with `asc bundle-ids list --identifier IDENTIFIER` and use that bundle ID instead of creating another; an identifier another team registered cannot be reused, so choose a different --identifier. Apple also rejects a --name with non-ASCII letters or special characters such as @ & * ' \"; use letters, digits and spaces.",
+	"asc subscriptions offers offer-codes generate":            "Check the offer code and its existing batches with `asc subscriptions offers offer-codes view --offer-code-id OFFER_CODE_ID` and `asc subscriptions offers offer-codes one-time-codes list --offer-code-id OFFER_CODE_ID`.",
+	"asc subscriptions offers offer-codes custom-codes create": "Check the offer code's existing custom codes with `asc subscriptions offers offer-codes custom-codes list --offer-code-id OFFER_CODE_ID` and the offer code with `asc subscriptions offers offer-codes view --offer-code-id OFFER_CODE_ID`.",
+	"asc subscriptions pricing prices set":                     "Check the subscription's current and scheduled prices with `asc subscriptions pricing prices list --subscription-id SUB_ID --territory TERRITORY`, and pick a price point listed for that subscription and territory with `asc subscriptions pricing price-points list --subscription-id SUB_ID --territory TERRITORY`.",
+	"asc users invite":                                         "Check whether this email already belongs to a team member with `asc users list --email EMAIL` or has a pending invitation with `asc users invites list`.",
 
 	"asc screenshots upload":                        "Apple changes screenshots only while the App Store version is editable. Check the version's state with `asc versions view --version-id VERSION_ID`, and inspect the current sets with `asc screenshots list --version-localization VERSION_LOCALIZATION_ID` before retrying.",
 	"asc video-previews set-poster-frame":           "Apple accepts a poster frame only after the preview's video finishes processing. Check its `videoDeliveryState` with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID` and retry once it is COMPLETE.",
@@ -462,11 +465,45 @@ var conflictCodeNextSteps = map[string]map[string]string{
 	},
 }
 
+// conflictDetail pairs text from Apple's 409 detail with its next step.
+type conflictDetail struct {
+	contains string
+	nextStep string
+}
+
+// conflictDetailNextSteps replaces a command's conflictNextSteps entry when
+// Apple's 409 detail names a cause that its generic error code, such as
+// ENTITY_ERROR.ATTRIBUTE.INVALID, does not.
+var conflictDetailNextSteps = map[string][]conflictDetail{
+	"asc subscriptions offers offer-codes generate": {
+		{"number of codes", "App Store Connect rejected the --quantity. Production batches take 500–25,000 codes and SANDBOX batches 10–10,000: `asc subscriptions offers offer-codes generate --offer-code-id OFFER_CODE_ID --quantity 500 --expiration-date YYYY-MM-DD`."},
+		{"no more than 6 months", "App Store Connect accepts an expiration date at most six months ahead. Retry with an earlier date: `asc subscriptions offers offer-codes generate --offer-code-id OFFER_CODE_ID --quantity QUANTITY --expiration-date YYYY-MM-DD`."},
+	},
+	"asc subscriptions offers offer-codes custom-codes create": {
+		{"number of codes", "App Store Connect rejected the --quantity for this custom code. Retry with 500 or more: `asc subscriptions offers offer-codes custom-codes create --offer-code-id OFFER_CODE_ID --code CODE --quantity 500`."},
+	},
+	"asc subscriptions pricing prices set": {
+		{"a future date is expected", "App Store Connect only accepts a --start-date on or after the date its error names. Retry with that date: `asc subscriptions pricing prices set --subscription-id SUB_ID --price PRICE --territory TERRITORY --start-date YYYY-MM-DD`."},
+		{"more than one future price", "A territory can have only one scheduled price. Find it with `asc subscriptions pricing prices list --subscription-id SUB_ID --territory TERRITORY`, delete it with `asc subscriptions pricing prices delete --price-id PRICE_ID --confirm`, then retry."},
+	},
+}
+
 func conflictNextStep(path string, err error) string {
 	if apiErr, ok := errors.AsType[*asc.APIError](err); ok {
 		for _, code := range apiErr.AllCodes {
 			if hint := conflictCodeNextSteps[path][code]; hint != "" {
 				return hint
+			}
+		}
+		details := apiErr.AllDetails
+		if len(details) == 0 {
+			details = []string{apiErr.Detail}
+		}
+		for _, detail := range details {
+			for _, known := range conflictDetailNextSteps[path] {
+				if strings.Contains(strings.ToLower(detail), known.contains) {
+					return known.nextStep
+				}
 			}
 		}
 	}
