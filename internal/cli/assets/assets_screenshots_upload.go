@@ -852,12 +852,14 @@ func uploadScreenshotAssetFromFile(ctx context.Context, stderr io.Writer, client
 		State:    "AWAITING_UPLOAD",
 	}
 	if len(created.Data.Attributes.UploadOperations) == 0 {
-		return asc.AssetUploadResultItem{}, pending, asc.WithUploadPhase(asc.UploadPhaseReserve, fmt.Errorf("no upload operations returned for %q", info.Name()))
+		err := asc.WithUploadPhase(asc.UploadPhaseReserve, shared.WithDiagnostic(fmt.Errorf("no upload operations returned for %q", info.Name()), shared.DiagnosticRequestFailed, ""))
+		return discardScreenshotReservation(ctx, stderr, client, pending, err)
 	}
 
 	if err := client.UploadAssetFromFile(ctx, file, info.Size(), created.Data.Attributes.UploadOperations); err != nil {
-		return asc.AssetUploadResultItem{}, pending, asc.WithUploadPhase(asc.UploadPhaseTransfer, err)
+		return discardScreenshotReservation(ctx, stderr, client, pending, asc.WithUploadPhase(asc.UploadPhaseTransfer, err))
 	}
+	// A commit's outcome can be unknown, so the reservation is kept from here on.
 	pending.State = "UPLOADED"
 
 	state, err := commitAndWaitForScreenshotDelivery(ctx, stderr, client, pending)
@@ -874,6 +876,25 @@ func uploadScreenshotAssetFromFile(ctx context.Context, stderr io.Writer, client
 		AssetID:  created.Data.ID,
 		State:    state,
 	}, screenshotPendingAsset{}, nil
+}
+
+// discardScreenshotReservation deletes a reservation this upload created and
+// never committed, so the file stays resumable with nothing left behind. When
+// the delete fails, the reservation stays pending for the cleanup hint.
+func discardScreenshotReservation(ctx context.Context, stderr io.Writer, client *asc.Client, pending screenshotPendingAsset, cause error) (asc.AssetUploadResultItem, screenshotPendingAsset, error) {
+	deleteCtx, cancel := shared.ContextWithTimeout(context.WithoutCancel(shared.ContextWithoutTimeout(ctx)))
+	defer cancel()
+	if err := client.DeleteAppScreenshot(deleteCtx, pending.AssetID); err != nil && !asc.IsNotFound(err) {
+		deleteCommand := "asc screenshots delete --id SCREENSHOT_ID --confirm"
+		if quoted, ok := shared.ShellQuote(pending.AssetID); ok {
+			deleteCommand = "asc screenshots delete --id " + quoted + " --confirm"
+		}
+		return asc.AssetUploadResultItem{}, pending, fmt.Errorf("%w; deleting the reserved screenshot also failed, delete it with `%s`: %w", cause, deleteCommand, err)
+	}
+	if stderr != nil {
+		fmt.Fprintf(stderr, "Deleted reserved screenshot %s\n", asc.SanitizeTerminalText(pending.AssetID))
+	}
+	return asc.AssetUploadResultItem{}, screenshotPendingAsset{}, cause
 }
 
 func validateOpenedScreenshotFileFormat(filePath string, file *os.File) error {
