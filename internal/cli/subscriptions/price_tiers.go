@@ -84,7 +84,7 @@ Use --paginate to fetch every page.`,
 			}
 			ids, err := normalizeOptionalCSVFilter(fs, "subscription-id", *subscriptionID, false)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if strings.TrimSpace(*next) == "" {
 				if related && strings.TrimSpace(*priceID) == "" {
@@ -96,19 +96,19 @@ Use --paginate to fetch every page.`,
 			}
 			territories, err := normalizeOptionalTerritoryFilter(fs, *territory)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			selectedFields, err := normalizeOptionalSelection(fs, "fields", *fields, subscriptionPriceTierFields)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			selectedPointFields, err := normalizeOptionalSelection(fs, "price-point-fields", *pricePointFields, subscriptionPricePointFieldsList())
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			includes, err := normalizeOptionalSelection(fs, "include", *include, []string{"subscriptionPricePoint"})
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(selectedPointFields) > 0 && !slices.Contains(includes, "subscriptionPricePoint") {
 				includes = append(includes, "subscriptionPricePoint")
@@ -310,15 +310,15 @@ Pass [] to propose no additional tiers.`,
 			}
 			selectedFields, err := normalizeOptionalSelection(fs, "fields", *fields, []string{"equalizedPrices", "priceTierPricePoints"})
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			selectedPoints, err := normalizeOptionalSelection(fs, "price-point-fields", *pricePointFields, subscriptionPricePointFieldsList())
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			includes, err := normalizeOptionalSelection(fs, "include", *include, []string{"priceTierPricePoints"})
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if (len(selectedPoints) > 0 || shared.FlagProvided(fs, "price-points-limit")) && !slices.Contains(includes, "priceTierPricePoints") {
 				includes = append(includes, "priceTierPricePoints")
@@ -330,7 +330,7 @@ Pass [] to propose no additional tiers.`,
 			if shared.FlagProvided(fs, "additional-price-tiers") {
 				tiers, err = readSubscriptionPriceTiersInput(d, *tiersInput)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 			client, err := d.Client()
@@ -387,7 +387,7 @@ The API returns each territory's change classification without applying prices.`
 			if shared.FlagProvided(fs, "proposed-changes") {
 				data, err := readSubscriptionPricingInput(d, *input)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				var rows []json.RawMessage
 				if err := decodeSubscriptionPricingInput(data, &rows); err != nil {
@@ -424,7 +424,7 @@ The API returns each territory's change classification without applying prices.`
 					if change.TerritoryID != "" {
 						change.TerritoryID, err = ascterritory.Normalize(change.TerritoryID)
 						if err != nil {
-							return d.UsageError(err.Error())
+							return d.UsageErr(err)
 						}
 					}
 					if change.StartDate != "" {

@@ -95,7 +95,7 @@ Examples:
 
 				resp, err := client.GetSubscriptionAppStoreReviewScreenshotForSubscription(requestCtx, subID, opts...)
 				if err != nil {
-					return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions review-screenshots view: failed to fetch: %w", err), "--subscription-id", "--subscription-id takes the subscription's ID, product ID or exact name. Find it with asc subscriptions list --app APP_ID --paginate --output json and use its data[].id.")
+					return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions review-screenshots view: failed to fetch: %w", err), "--subscription-id", subscriptionIDNotFoundHint)
 				}
 				if resp == nil || strings.TrimSpace(resp.Data.ID) == "" {
 					return reportSubscriptionReviewScreenshotNotConfigured(d, "subscriptions review-screenshots view", subID)
@@ -155,7 +155,7 @@ Examples:
 				return d.RequiredFlag("--file")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			snapshot, info, cleanupSnapshot, err := snapshotSubscriptionReviewScreenshot(pathValue)
@@ -315,7 +315,7 @@ func waitForSubscriptionReviewScreenshotDelivery(ctx context.Context, d *shared.
 			if lastState != "" {
 				stateDetail = " after delivery state " + lastState
 			}
-			return nil, shared.MediaDeliveryTimeout(shared.MarkUploadDeadline(fmt.Errorf("timed out waiting for screenshot %s delivery%s: %w; the screenshot was uploaded and App Store Connect may still finish processing it; rerun the same command to resume waiting", screenshotID, stateDetail, err)), lastState)
+			return nil, shared.MediaDeliveryTimeout(asc.MarkUploadDeadline(fmt.Errorf("timed out waiting for screenshot %s delivery%s: %w; the screenshot was uploaded and App Store Connect may still finish processing it; rerun the same command to resume waiting", screenshotID, stateDetail, err)), lastState)
 		}
 		return nil, err
 	}

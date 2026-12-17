@@ -146,7 +146,7 @@ No product or group is deleted.`,
 				return d.UsageError("catalog " + mode + " does not accept positional arguments")
 			}
 			if _, err := shared.ValidateOutputFormat(*out.Output, *out.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			appID := d.ResolveAppID(*app)
 			if appID == "" {
@@ -170,13 +170,13 @@ No product or group is deleted.`,
 			today := shared.PricingDate(d.Now()).Format(time.DateOnly)
 			m, manifestHash, err := readManifest(*file, today)
 			if err != nil {
-				return d.UsageError("catalog: " + err.Error())
+				return d.UsageErr(fmt.Errorf("catalog: %w", err))
 			}
 			var approved []byte
 			if useSavedPlan && mode == "apply" {
 				saved, canonical, err := readSavedCatalogPlan(*planPath)
 				if err != nil {
-					return shared.WithJSONRecoveryHint(d.UsageError("catalog: "+err.Error()), "Check the path passed to --plan. "+catalogPlanRefreshHint)
+					return shared.WithJSONRecoveryHint(d.UsageErr(fmt.Errorf("catalog: %w", err)), "Check the path passed to --plan. "+catalogPlanRefreshHint)
 				}
 				if saved.AppID != appID || saved.ManifestSHA256 != manifestHash {
 					return shared.WithJSONRecoveryHint(d.UsageError("catalog plan does not match the selected app or manifest; generate and review a new plan"), catalogPlanRefreshHint)
@@ -207,7 +207,7 @@ No product or group is deleted.`,
 			if useSavedPlan {
 				canonical, err := buildSavedCatalogPlan(appID, manifestHash, remote, ops)
 				if err != nil {
-					usageErr := d.UsageError("catalog: " + err.Error())
+					usageErr := d.UsageErr(fmt.Errorf("catalog: %w", err))
 					if diagnostic, ok := shared.DiagnosticFromError(err); ok {
 						return shared.WithDiagnostic(usageErr, diagnostic.Code, diagnostic.Parameter)
 					}

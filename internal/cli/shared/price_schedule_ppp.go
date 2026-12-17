@@ -188,11 +188,11 @@ Examples:
 			if start != "" {
 				start, err = NormalizeDate(start, "--start-date")
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				parsed, err := time.Parse("2006-01-02", start)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				if !parsed.After(PricingDate(effectiveAt)) {
 					return d.UsageError("--start-date must be a future date")

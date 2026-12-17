@@ -68,7 +68,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err
@@ -146,7 +146,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err
@@ -244,7 +244,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err
@@ -258,7 +258,7 @@ Examples:
 				return d.RequiredFlag("--token-id")
 			}
 			if _, err := cloudkitcore.PathSegment("token-id", id); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			plan, err := planOnly(ctx, *dryRun, *confirm, true, "tokens revoke")
 			if err != nil {

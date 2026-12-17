@@ -554,3 +554,30 @@ func TestWrapWebAuthCapabilitiesSessionErrorPreservesAppleIDUsageErrors(t *testi
 		})
 	}
 }
+
+func TestCloudKitConsoleAppleIDReportsUnreadableCache(t *testing.T) {
+	t.Setenv(webAppleIDEnv, "")
+	readErr := errors.New("keychain unlock refused")
+	tests := []struct {
+		name    string
+		listErr error
+		wantErr error
+	}{
+		{name: "empty cache", listErr: webcore.ErrNoCachedSession},
+		{name: "several cached accounts", listErr: &webcore.AmbiguousCachedSessionError{AppleIDs: []string{"a@example.com", "b@example.com"}}},
+		{name: "unreadable cache", listErr: readErr, wantErr: readErr},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			origDefault := defaultCachedAppleIDFn
+			t.Cleanup(func() { defaultCachedAppleIDFn = origDefault })
+			defaultCachedAppleIDFn = func() (string, webcore.CachedSessionSource, error) {
+				return "", webcore.CachedSessionSourceUnknown, test.listErr
+			}
+			appleID, err := CloudKitConsoleAppleID("")
+			if appleID != "" || !errors.Is(err, test.wantErr) || (test.wantErr == nil) != (err == nil) {
+				t.Fatalf("CloudKitConsoleAppleID() = %q, %v; want empty, %v", appleID, err, test.wantErr)
+			}
+		})
+	}
+}

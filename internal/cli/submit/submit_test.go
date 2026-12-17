@@ -1204,6 +1204,46 @@ func TestFindReviewSubmissionForVersion_FallsBackToSubmissionItems(t *testing.T)
 	}
 }
 
+func TestFindReviewSubmissionForVersion_RejectsRepeatedPaginationURL(t *testing.T) {
+	const submissionsNext = "https://api.appstoreconnect.apple.com/v1/apps/app-123/reviewSubmissions?cursor=AQ"
+	const itemsNext = "https://api.appstoreconnect.apple.com/v1/reviewSubmissions/review-submission-123/items?cursor=AQ"
+	tests := []struct {
+		name            string
+		submissionsNext string
+		itemsNext       string
+	}{
+		{name: "review submissions", submissionsNext: submissionsNext},
+		{name: "review submission items", itemsNext: itemsNext},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requests := 0
+			client := newSubmitTestClient(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				requests++
+				if requests > 6 {
+					return nil, fmt.Errorf("pagination did not stop after %d requests", requests-1)
+				}
+				switch req.URL.Path {
+				case "/v1/apps/app-123/reviewSubmissions":
+					return submitJSONResponse(http.StatusOK, `{
+						"data": [{"type": "reviewSubmissions", "id": "review-submission-123", "attributes": {"state": "READY_FOR_REVIEW"}}],
+						"links": {"next": "`+tt.submissionsNext+`"}
+					}`)
+				case "/v1/reviewSubmissions/review-submission-123/items":
+					return submitJSONResponse(http.StatusOK, `{"data": [], "links": {"next": "`+tt.itemsNext+`"}}`)
+				default:
+					return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.RequestURI())
+				}
+			}))
+
+			_, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123", "")
+			if !errors.Is(err, asc.ErrRepeatedPaginationURL) {
+				t.Fatalf("findReviewSubmissionForVersion() error = %v, want %v", err, asc.ErrRepeatedPaginationURL)
+			}
+		})
+	}
+}
+
 func TestFindReviewSubmissionForVersion_ContinuesAfterPerSubmissionLookupErrors(t *testing.T) {
 	requests := make([]string, 0, 3)
 	client := newSubmitTestClient(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
@@ -1427,90 +1467,6 @@ func TestFindReviewSubmissionForVersion_SortsBeforeProbingAndFiltersPlatform(t *
 	}
 	if itemsRequests != 0 {
 		t.Fatalf("expected 0 /items requests, got %d", itemsRequests)
-	}
-}
-
-func TestSubmitStatusCommand_ByIDIncludesAppStoreVersionForReview(t *testing.T) {
-	setupSubmitAuth(t)
-
-	transport := submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-		switch {
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/reviewSubmissions/review-submission-123":
-			includes := strings.Split(req.URL.Query().Get("include"), ",")
-			hasInclude := false
-			for _, inc := range includes {
-				if inc == "appStoreVersionForReview" {
-					hasInclude = true
-					break
-				}
-			}
-			if !hasInclude {
-				return submitJSONResponse(http.StatusOK, `{
-					"data": {
-						"type": "reviewSubmissions",
-						"id": "review-submission-123",
-						"attributes": {
-							"state": "IN_REVIEW",
-							"submittedDate": "2026-03-16T10:00:00Z"
-						}
-					}
-				}`)
-			}
-			return submitJSONResponse(http.StatusOK, `{
-				"data": {
-					"type": "reviewSubmissions",
-					"id": "review-submission-123",
-					"attributes": {
-						"state": "IN_REVIEW",
-						"submittedDate": "2026-03-16T10:00:00Z"
-					},
-					"relationships": {
-						"appStoreVersionForReview": {
-							"data": {
-								"type": "appStoreVersions",
-								"id": "version-123"
-							}
-						}
-					}
-				}
-			}`)
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/reviewSubmissions/review-submission-123/items":
-			t.Fatalf("unexpected /items fallback when include=appStoreVersionForReview is requested")
-			return nil, nil
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-123":
-			return submitJSONResponse(http.StatusOK, `{
-				"data": {
-					"type": "appStoreVersions",
-					"id": "version-123",
-					"attributes": {
-						"versionString": "1.2.3",
-						"platform": "IOS",
-						"appStoreState": "IN_REVIEW"
-					}
-				}
-			}`)
-		default:
-			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.RequestURI())
-		}
-	})
-
-	d, stdoutBuf := newSubmitTestDeps(t, transport)
-	cmd := newSubmitStatusCommand(d)
-	cmd.FlagSet.SetOutput(io.Discard)
-	if err := cmd.FlagSet.Parse([]string{"--id", "review-submission-123", "--output", "json"}); err != nil {
-		t.Fatalf("failed to parse flags: %v", err)
-	}
-
-	if err := cmd.Exec(context.Background(), nil); err != nil {
-		t.Fatalf("expected command to succeed, got %v", err)
-	}
-
-	var result asc.AppStoreVersionSubmissionStatusResult
-	if err := json.Unmarshal(stdoutBuf.Bytes(), &result); err != nil {
-		t.Fatalf("json.Unmarshal() error: %v\nstdout=%s", err, stdoutBuf.String())
-	}
-	if result.ID != "review-submission-123" || result.VersionID != "version-123" || result.VersionString != "1.2.3" {
-		t.Fatalf("unexpected result: %+v", result)
 	}
 }
 

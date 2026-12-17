@@ -286,6 +286,17 @@ func (c *Client) SubmitNotarization(ctx context.Context, sha256Hash, submissionN
 
 // GetNotarizationStatus retrieves the status of a notarization submission.
 func (c *Client) GetNotarizationStatus(ctx context.Context, submissionID string) (*NotarySubmissionStatusResponse, error) {
+	return c.getNotarizationStatus(ctx, submissionID, c.doNotary)
+}
+
+// PollNotarizationStatus sends one status request for a caller that owns
+// retry timing. A transient failure is returned as a *RetryableError that
+// keeps any Retry-After.
+func (c *Client) PollNotarizationStatus(ctx context.Context, submissionID string) (*NotarySubmissionStatusResponse, error) {
+	return c.getNotarizationStatus(ctx, submissionID, c.doNotaryOnce)
+}
+
+func (c *Client) getNotarizationStatus(ctx context.Context, submissionID string, do func(context.Context, string, string, io.Reader) ([]byte, error)) (*NotarySubmissionStatusResponse, error) {
 	var err error
 	submissionID, err = validateNotarySubmissionID(submissionID)
 	if err != nil {
@@ -293,7 +304,7 @@ func (c *Client) GetNotarizationStatus(ctx context.Context, submissionID string)
 	}
 
 	path := fmt.Sprintf("%s/%s", notarySubmissionsPath, submissionID)
-	data, err := c.doNotary(ctx, "GET", path, nil)
+	data, err := do(ctx, "GET", path, nil)
 	if err != nil {
 		return nil, fmt.Errorf("get notarization status: %w", err)
 	}
@@ -415,6 +426,10 @@ func (c *Client) ListNotarizations(ctx context.Context) (*NotarySubmissionsListR
 // UploadToS3 uploads file data to the S3 bucket using AWS Signature V4 authentication.
 // This is a minimal implementation for the single PutObject operation needed by the Notary API.
 func UploadToS3(ctx context.Context, creds S3Credentials, data io.Reader, payloadHash string, contentLength int64, contentType string) error {
+	return MarkUploadDeadline(uploadToS3(ctx, creds, data, payloadHash, contentLength, contentType))
+}
+
+func uploadToS3(ctx context.Context, creds S3Credentials, data io.Reader, payloadHash string, contentLength int64, contentType string) error {
 	if err := validateNotaryS3Credentials(creds); err != nil {
 		return err
 	}

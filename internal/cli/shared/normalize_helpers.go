@@ -30,7 +30,7 @@ func NormalizeOfferCodeEnvironment(value string) (string, error) {
 	case "PRODUCTION", "SANDBOX":
 		return normalized, nil
 	default:
-		return "", fmt.Errorf("--environment must be one of: PRODUCTION, SANDBOX")
+		return "", &InvalidFlagValueError{Flag: "--environment", Allowed: []string{"PRODUCTION", "SANDBOX"}}
 	}
 }
 

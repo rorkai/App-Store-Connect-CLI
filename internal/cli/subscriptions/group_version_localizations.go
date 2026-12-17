@@ -96,7 +96,7 @@ Examples:
 			}
 			opts, err := subscriptionGroupVersionLocalizationOptions(*include, *fields, *versionFields, firstPageLimit, *next)
 			if err != nil {
-				return d.UsageError("subscriptions groups versions localizations list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("subscriptions groups versions localizations list: %w", err))
 			}
 			client, err := d.Client()
 			if err != nil {
@@ -193,11 +193,12 @@ func newSubscriptionsGroupsVersionLocalizationsViewCommand(d *shared.Deps) *ffcl
 			return func() (err error) {
 				opts, err = subscriptionGroupVersionLocalizationOptions(*include, *fields, *versionFields, 0, "")
 				if err != nil {
-					return d.UsageError("subscriptions groups versions localizations view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups versions localizations view: %w", err))
 				}
 				return nil
 			}
 		},
+		NotFoundHint: "List the group version's localizations with asc subscriptions groups versions localizations list --version-id VERSION_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetSubscriptionGroupLocalizationV2(ctx, id, opts...)
 		},
@@ -304,7 +305,7 @@ func resolveNewestSubscriptionGroupVersionID(ctx context.Context, d *shared.Deps
 		}
 	}
 	if newestID == "" {
-		return "", shared.WithDiagnostic(fmt.Errorf("subscription group %s has no versions; create one with: asc subscriptions groups versions create --group-id %q", groupID, groupID), shared.DiagnosticResourceNotFound, "--group-id")
+		return "", shared.WithJSONRecoveryHint(shared.WithDiagnostic(fmt.Errorf("subscription group %s has no versions; create one with: asc subscriptions groups versions create --group-id %q", groupID, groupID), shared.DiagnosticResourceNotFound, "--group-id"), "This subscription group has no versions yet. Create one with asc subscriptions groups versions create --group-id GROUP_ID, then retry.")
 	}
 	return newestID, nil
 }

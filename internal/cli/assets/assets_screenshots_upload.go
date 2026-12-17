@@ -193,7 +193,9 @@ func uploadScreenshotsWithConfig[T any](ctx context.Context, cfg screenshotUploa
 		existingScreenshots = existingResp.Data
 	}
 	if cfg.SkipExisting && len(existingScreenshots) > 0 {
-		settleCtx, settleCancel := cfg.RequestContext(ctx)
+		// Settling polls until Apple finishes processing, so it waits on the
+		// media budget rather than one request's.
+		settleCtx, settleCancel := cfg.UploadContext(ctx)
 		existingScreenshots, err = settleExistingScreenshotChecksums(settleCtx, cfg.Deps.IO.ErrOut, cfg.Client, existingScreenshots)
 		settleCancel()
 		if err != nil {
@@ -1036,7 +1038,7 @@ func waitForScreenshotSettlement(ctx context.Context, stderr io.Writer, client *
 	if errors.Is(err, context.DeadlineExceeded) {
 		err = fmt.Errorf("timed out waiting for screenshot %s checksum settlement%s: %w", assetID, stateDetail, err)
 		if errors.Is(context.Cause(ctx), errAssetUploadDeadline) {
-			err = fmt.Errorf("screenshot upload failed: %w", err)
+			err = asc.MarkUploadDeadline(fmt.Errorf("screenshot upload failed: %w", err))
 		}
 		return lastRemote, shared.MediaDeliveryTimeout(err, lastState)
 	}

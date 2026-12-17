@@ -143,7 +143,7 @@ func xcodeCloudBuildRunsList(ctx context.Context, d *shared.Deps, workflowID str
 		return err
 	}
 	if err := shared.ValidateSort(sort, "number", "-number"); err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 
 	return runXcodeCloudPaginatedParentList(

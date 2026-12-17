@@ -142,6 +142,29 @@ func providerSelectionFromFlags(flags webSessionFlags) webcore.ProviderSelection
 	}
 }
 
+// webForbiddenError reports a web 403. A missing or expired agreement is
+// checked first, because accepting it, not a role change, fixes the request.
+// roleRequirement names the role the action needs; when empty, the generic
+// role and session advice is used.
+func webForbiddenError(err error, operation, roleRequirement string) (error, bool) {
+	apiErr, ok := errors.AsType[*webcore.APIError](err)
+	if !ok || apiErr.Status != http.StatusForbidden {
+		return nil, false
+	}
+	for _, code := range apiErr.AllCodes() {
+		if remediation := asc.RequiredAgreementRemediation(code); remediation != "" {
+			return shared.WithJSONRecoveryHint(fmt.Errorf("%s failed: %w\n\n%s", operation, err, remediation), remediation), true
+		}
+	}
+	if roleRequirement != "" {
+		return fmt.Errorf("%s failed: %s: %w", operation, roleRequirement, err), true
+	}
+	return shared.WithJSONRecoveryHint(
+		fmt.Errorf("%s failed: Apple denied the request (403); the account role likely lacks permission for this action, or the web session expired (run 'asc web auth status' to check): %w", operation, err),
+		"Run asc web auth status and verify the selected Apple account has access to the requested action.",
+	), true
+}
+
 func withWebAuthHint(err error, operation string) error {
 	if err == nil {
 		return nil
@@ -157,19 +180,8 @@ func withWebAuthHint(err error, operation string) error {
 	if webcore.IsDeveloperPortalSessionError(err) {
 		return fmt.Errorf("%s failed: %w", operation, err)
 	}
-	if refusal := lentRequestRefusalError(operation, err); refusal != nil {
-		return refusal
-	}
-	if apiErr, ok := errors.AsType[*webcore.APIError](err); ok && apiErr.Status == http.StatusForbidden {
-		for _, code := range apiErr.AllCodes() {
-			if remediation := asc.RequiredAgreementRemediation(code); remediation != "" {
-				return shared.WithJSONRecoveryHint(fmt.Errorf("%s failed: %w\n\n%s", operation, err, remediation), remediation)
-			}
-		}
-		return shared.WithJSONRecoveryHint(
-			fmt.Errorf("%s failed: Apple denied the request (403); the account role likely lacks permission for this action, or the web session expired (run 'asc web auth status' to check): %w", operation, err),
-			"Run asc web auth status and verify the selected Apple account has access to the requested action.",
-		)
+	if forbidden, ok := webForbiddenError(err, operation, ""); ok {
+		return forbidden
 	}
 	if webcore.IsSessionAuthFailure(err) {
 		advice := webSignInAdvice()

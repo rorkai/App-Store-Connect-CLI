@@ -137,7 +137,7 @@ func TestClassify_Timeout(t *testing.T) {
 }
 
 func TestClassify_TimeoutUploadOperation(t *testing.T) {
-	err := fmt.Errorf("builds upload: upload failed: upload operation 3: %w", context.DeadlineExceeded)
+	err := fmt.Errorf("builds upload: upload failed: %w", asc.MarkUploadDeadline(fmt.Errorf("upload operation 3: %w", context.DeadlineExceeded)))
 
 	ce := Classify(err)
 	if ce.Hint != "Increase the upload timeout (e.g. set `ASC_UPLOAD_TIMEOUT=45m`)." {
@@ -153,13 +153,18 @@ func TestClassify_TimeoutReportDownloadNamesGoverningSetting(t *testing.T) {
 	}{
 		{
 			name: "body copy uses the transfer budget",
-			err:  fmt.Errorf("analytics download: failed to write report: %w", context.DeadlineExceeded),
+			err:  fmt.Errorf("analytics download: %w", shared.MarkDownloadDeadline(fmt.Errorf("failed to write report: %w", context.DeadlineExceeded))),
 			want: "Increase the download timeout, which `ASC_UPLOAD_TIMEOUT` sets (e.g. `ASC_UPLOAD_TIMEOUT=45m`).",
 		},
 		{
 			name: "waiting for headers uses the request budget",
 			err:  fmt.Errorf("analytics download: failed to download report: timed out after 30s awaiting response headers: %w", context.DeadlineExceeded),
 			want: "Increase the request timeout (e.g. set `ASC_TIMEOUT=90s`).",
+		},
+		{
+			name: "a command --timeout names its own flag",
+			err:  shared.MarkTimeoutFlagDeadline(fmt.Errorf("timed out waiting for build run; check this run with a longer --timeout: %w", context.DeadlineExceeded)),
+			want: "",
 		},
 	}
 	for _, tt := range tests {
@@ -495,6 +500,13 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			wantSubstr:  []string{"Hint:", "500–25,000", "--quantity 500"},
 		},
 		{
+			name:        "offer codes generate rejected quantity by pointer",
+			commandPath: "asc subscriptions offers offer-codes generate",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"Apple conflict detail.","source":{"pointer":"/data/attributes/numberOfCodes"}}]}`,
+			wantSubstr:  []string{"Hint:", "--quantity 500"},
+			notWant:     []string{"one-time-codes list"},
+		},
+		{
 			name:        "offer codes generate unknown conflict",
 			commandPath: "asc subscriptions offers offer-codes generate",
 			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"Apple conflict detail."}]}`,
@@ -523,8 +535,9 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 		{
 			name:        "prices set second scheduled price",
 			commandPath: "asc subscriptions pricing prices set",
-			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"You cannot create more than one future prices for territory = USA."}]}`,
-			wantSubstr:  []string{"Hint:", "asc subscriptions pricing prices list --subscription-id SUB_ID --territory TERRITORY", "asc subscriptions pricing prices delete --price-id PRICE_ID --confirm"},
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"You cannot create more than one future prices for territory = USA."}]}`,
+			wantSubstr:  []string{"Hint:", "asc subscriptions pricing prices list --subscription-id SUB_ID --territory TERRITORY --plan-type PLAN_TYPE", "asc subscriptions pricing prices delete --price-id PRICE_ID --confirm"},
+			notWant:     []string{"prices delete --subscription-id"},
 		},
 		{
 			name:        "prices set unknown conflict",

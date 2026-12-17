@@ -636,6 +636,77 @@ func TestScreenshotSettlementTimeoutHintMatchesDeadline(t *testing.T) {
 	}
 }
 
+// An existing screenshot Apple keeps in UPLOAD_COMPLETE settles only long
+// after the media budget. The request budget sets no deadline, so only the
+// media budget can end the --skip-existing settle.
+func TestSkipExistingSettleEndsAtTheMediaBudget(t *testing.T) {
+	const settleAfterPolls = 10000
+	for _, tc := range []struct {
+		name string
+		run  func(context.Context, screenshotUploadConfig[asc.AppScreenshotUploadResult]) error
+	}{
+		{"screenshots upload", func(ctx context.Context, cfg screenshotUploadConfig[asc.AppScreenshotUploadResult]) error {
+			_, err := executeAppScreenshotUpload(ctx, cfg, "")
+			return err
+		}},
+		{"screenshots apply", func(ctx context.Context, cfg screenshotUploadConfig[asc.AppScreenshotUploadResult]) error {
+			_, err := uploadScreenshotsWithConfig(ctx, cfg)
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			filePath := writeAssetsTestPNG(t, t.TempDir(), "01-home.png")
+			t.Cleanup(asc.SetMediaPollIntervalsForTest(time.Second, time.Second))
+			polls := 0
+			origTransport := http.DefaultTransport
+			http.DefaultTransport = assetsUploadRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch {
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets":
+					return assetsJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots":
+					return assetsJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"existing-1","attributes":{"fileName":"01-home.png","fileSize":100,"assetDeliveryState":{"state":"UPLOAD_COMPLETE"}}}],"links":{}}`)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshots/existing-1":
+					polls++
+					if polls > settleAfterPolls {
+						return assetsJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"existing-1","attributes":{"fileName":"01-home.png","fileSize":100,"sourceFileChecksum":"abc","assetDeliveryState":{"state":"COMPLETE"}}}}`)
+					}
+					return assetsJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"existing-1","attributes":{"fileName":"01-home.png","fileSize":100,"assetDeliveryState":{"state":"UPLOAD_COMPLETE"}}}}`)
+				default:
+					t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+					return nil, nil
+				}
+			})
+			t.Cleanup(func() { http.DefaultTransport = origTransport })
+
+			cfg := screenshotUploadConfig[asc.AppScreenshotUploadResult]{
+				DryRun:         true,
+				Deps:           newAssetsUploadTestDeps(),
+				Client:         newAssetsUploadTestClient(t),
+				LocalizationID: "LOC_123",
+				DisplayType:    "APP_IPHONE_65",
+				Files:          []string{filePath},
+				SkipExisting:   true,
+				RequestContext: func(ctx context.Context) (context.Context, context.CancelFunc) { return context.WithCancel(ctx) },
+				UploadContext: func(ctx context.Context) (context.Context, context.CancelFunc) {
+					return context.WithTimeout(ctx, time.Minute)
+				},
+				Access: appStoreVersionScreenshotSetAccess,
+				BuildResult: func(localizationID string, set asc.Resource[asc.AppScreenshotSetAttributes], dryRun bool, results []asc.AssetUploadResultItem) asc.AppScreenshotUploadResult {
+					return buildAppScreenshotUploadResult(localizationID, set, dryRun, results)
+				},
+			}
+			var err error
+			synctest.Test(t, func(*testing.T) { err = tc.run(context.Background(), cfg) })
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("error = %v after %d settle checks, want the media budget to end the settle", err, polls)
+			}
+			if polls > settleAfterPolls/10 {
+				t.Fatalf("settle checked %d times, want it to stop at the one-minute media budget", polls)
+			}
+		})
+	}
+}
+
 func TestContextWithAssetUploadTimeoutWithResolvesUploadSettingThroughDeps(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var gotSetting shared.TimeoutSetting

@@ -57,7 +57,7 @@ Examples:
 				return fmt.Errorf("submit status: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer func() {
 				if cancel != nil {
 					cancel()
@@ -186,17 +186,9 @@ func selectAppSubmissionStatusTarget(ctx context.Context, d *shared.Deps, client
 	if err != nil {
 		return "", "", err
 	}
-	var candidates []asc.ReviewSubmissionResource
-	for {
-		candidates = append(candidates, resp.Data...)
-		nextURL := strings.TrimSpace(resp.Links.Next)
-		if nextURL == "" {
-			break
-		}
-		resp, err = client.GetReviewSubmissions(ctx, appID, asc.NextURL[asc.ReviewSubmissionsOption](nextURL))
-		if err != nil {
-			return "", "", err
-		}
+	candidates, err := collectReviewSubmissions(ctx, client, appID, resp)
+	if err != nil {
+		return "", "", err
 	}
 	if len(candidates) > 0 {
 		sort.SliceStable(candidates, func(i, j int) bool {
@@ -318,19 +310,46 @@ func resolveReviewSubmissionVersionIDFromItems(ctx context.Context, client *asc.
 		return "", err
 	}
 
-	for {
-		if versionID := reviewSubmissionVersionIDFromItems(resp.Data); versionID != "" {
-			return versionID, nil
+	versionID := ""
+	err = asc.PaginateEach(ctx, resp, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		return client.GetReviewSubmissionItems(ctx, submissionID, asc.NextURL[asc.ReviewSubmissionItemsOption](nextURL))
+	}, func(page asc.PaginatedResponse) error {
+		items, ok := page.(*asc.ReviewSubmissionItemsResponse)
+		if !ok {
+			return fmt.Errorf("unexpected review submission items response type: %T", page)
 		}
-		nextURL := strings.TrimSpace(resp.Links.Next)
-		if nextURL == "" {
-			return "", nil
+		versionID = reviewSubmissionVersionIDFromItems(items.Data)
+		if versionID != "" {
+			return errStopReviewSubmissionPagination
 		}
-		resp, err = client.GetReviewSubmissionItems(ctx, submissionID, asc.NextURL[asc.ReviewSubmissionItemsOption](nextURL))
-		if err != nil {
-			return "", err
-		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, errStopReviewSubmissionPagination) {
+		return "", err
 	}
+	return versionID, nil
+}
+
+// errStopReviewSubmissionPagination ends a page walk once its answer is found.
+var errStopReviewSubmissionPagination = errors.New("stop review submission pagination")
+
+// collectReviewSubmissions returns the submissions on firstPage and every page after it.
+func collectReviewSubmissions(ctx context.Context, client *asc.Client, appID string, firstPage *asc.ReviewSubmissionsResponse) ([]asc.ReviewSubmissionResource, error) {
+	var submissions []asc.ReviewSubmissionResource
+	err := asc.PaginateEach(ctx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		return client.GetReviewSubmissions(ctx, appID, asc.NextURL[asc.ReviewSubmissionsOption](nextURL))
+	}, func(page asc.PaginatedResponse) error {
+		typed, ok := page.(*asc.ReviewSubmissionsResponse)
+		if !ok {
+			return fmt.Errorf("unexpected review submissions response type: %T", page)
+		}
+		submissions = append(submissions, typed.Data...)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return submissions, nil
 }
 
 func reviewSubmissionVersionIDFromItems(items []asc.ReviewSubmissionItemResource) string {
@@ -368,17 +387,9 @@ func findReviewSubmissionForVersion(ctx context.Context, client *asc.Client, app
 		return nil, err
 	}
 
-	var submissions []asc.ReviewSubmissionResource
-	for {
-		submissions = append(submissions, resp.Data...)
-		nextURL := strings.TrimSpace(resp.Links.Next)
-		if nextURL == "" {
-			break
-		}
-		resp, err = client.GetReviewSubmissions(ctx, appID, asc.NextURL[asc.ReviewSubmissionsOption](nextURL))
-		if err != nil {
-			return nil, err
-		}
+	submissions, err := collectReviewSubmissions(ctx, client, appID, resp)
+	if err != nil {
+		return nil, err
 	}
 
 	// Probe in priority order so the first match wins without resolving

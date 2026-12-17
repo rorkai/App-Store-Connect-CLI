@@ -612,7 +612,7 @@ func securityKeyPreflight(ctx context.Context, d *shared.Deps, preference applea
 	}
 	if err := checkSecurityKeyFn(ctx); err != nil {
 		if errors.Is(err, securitykey.ErrUnavailable) {
-			err = d.UsageError(err.Error())
+			err = d.UsageErr(err)
 		}
 		return fmt.Errorf("%w: %w", errSecurityKeyPreflight, err)
 	}
@@ -1157,7 +1157,7 @@ func resolveWebSessionWith(ctx context.Context, d *shared.Deps, appleID, passwor
 	}
 	shared.ApplyRootLoggingOverrides()
 	if err := webcore.SessionBackendConflict(); err != nil {
-		return nil, "", d.UsageError(err.Error())
+		return nil, "", d.UsageErr(err)
 	}
 	noAutoSignIn, err := webAutoSignInDisabled(d)
 	if err != nil {
@@ -1373,7 +1373,7 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 			resumed, ok, cacheExpired, err = resolveKnownWebSessionFromSource(ctx, targetAppleID, source)
 		}
 		if errors.Is(err, webcore.ErrSessionKeychainBypassed) {
-			return nil, "", false, d.UsageError(err.Error())
+			return nil, "", false, d.UsageErr(err)
 		}
 		if errors.Is(err, webcore.ErrCachedSessionUnverified) {
 			if d.IO.ErrOut != nil {
@@ -1444,7 +1444,7 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 		}
 
 		if twoFactorPreference.Delivery == appleauth.TwoFactorMethodSecurityKey && !securityKeyAvailableFn() {
-			return nil, "", false, d.UsageError(securitykey.ErrUnavailable.Error())
+			return nil, "", false, d.UsageErr(securitykey.ErrUnavailable)
 		}
 		silentPassword := resolveNonInteractiveWebPassword(d, reauthAppleID, password, skipStoredPassword)
 		if !webPasswordProvided(silentPassword.value) {
@@ -1566,7 +1566,7 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 		return nil, "", err
 	}
 	if twoFactorPreference.Delivery == appleauth.TwoFactorMethodSecurityKey && !securityKeyAvailableFn() {
-		return nil, "", d.UsageError(securitykey.ErrUnavailable.Error())
+		return nil, "", d.UsageErr(securitykey.ErrUnavailable)
 	}
 	resolvedPassword := fallbackPassword
 	if !webPasswordProvided(resolvedPassword.value) {

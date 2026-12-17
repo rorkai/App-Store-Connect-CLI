@@ -43,7 +43,7 @@ func newIAPVersionImagesListCommand(d *shared.Deps) *ffcli.Command {
 			}
 			fields, err := shared.NormalizeSelection(*imageFields, iapVersionImageFields, "--image-fields")
 			if err != nil {
-				return d.UsageError("iap versions images list: " + err.Error())
+				return d.UsageErr(fmt.Errorf("iap versions images list: %w", err))
 			}
 			client, err := d.Client()
 			if err != nil {
@@ -146,11 +146,12 @@ func newIAPVersionImagesViewCommand(d *shared.Deps) *ffcli.Command {
 			return func() (err error) {
 				fields, err = shared.NormalizeSelection(*imageFields, iapVersionImageFields, "--image-fields")
 				if err != nil {
-					return d.UsageError("iap versions images view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("iap versions images view: %w", err))
 				}
 				return nil
 			}
 		},
+		NotFoundHint: "List the version's images with asc iap versions images list --version-id VERSION_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetInAppPurchaseImageV2(ctx, id, asc.WithIAPImageV2Fields(fields))
 		},

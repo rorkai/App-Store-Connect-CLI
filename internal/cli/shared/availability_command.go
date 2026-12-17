@@ -91,7 +91,7 @@ func NewAvailabilitySetCommand(config AvailabilitySetCommandConfig) *ffcli.Comma
 			if !*allTerritories {
 				normalizedTerritories, normalizeErr := normalizeASCTerritoryCSV(territory.String())
 				if normalizeErr != nil {
-					return d.UsageError(normalizeErr.Error())
+					return d.UsageErr(normalizeErr)
 				}
 				territories = normalizedTerritories
 				if len(territories) == 0 {
@@ -451,15 +451,16 @@ func FetchAvailabilityPlatformListings(ctx context.Context, client *asc.Client, 
 	newestAny := map[string]asc.AvailabilityPlatformListing{}
 	platformStateKnown := map[string]bool{}
 	order := []string{}
-	next := ""
-	for {
-		opts := []asc.AppStoreVersionsOption{asc.Limit[asc.AppStoreVersionsOption](200)}
-		if next != "" {
-			opts = append(opts, asc.NextURL[asc.AppStoreVersionsOption](next))
-		}
-		resp, err := client.GetAppStoreVersions(ctx, appID, opts...)
-		if err != nil {
-			return nil, err
+	firstPage, err := client.GetAppStoreVersions(ctx, appID, asc.Limit[asc.AppStoreVersionsOption](200))
+	if err != nil {
+		return nil, err
+	}
+	err = asc.PaginateEach(ctx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		return client.GetAppStoreVersions(ctx, appID, asc.NextURL[asc.AppStoreVersionsOption](nextURL))
+	}, func(page asc.PaginatedResponse) error {
+		resp, ok := page.(*asc.AppStoreVersionsResponse)
+		if !ok {
+			return fmt.Errorf("unexpected app store versions response type: %T", page)
 		}
 		for _, version := range resp.Data {
 			platform := string(version.Attributes.Platform)
@@ -491,10 +492,10 @@ func FetchAvailabilityPlatformListings(ctx context.Context, client *asc.Client, 
 				}
 			}
 		}
-		next = strings.TrimSpace(resp.Links.Next)
-		if next == "" {
-			break
-		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	listings := make([]asc.AvailabilityPlatformListing, 0, len(order))
 	for _, platform := range order {

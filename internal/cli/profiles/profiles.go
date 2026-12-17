@@ -145,11 +145,11 @@ profiles reference. It cannot be combined with --next. With --fields, both
 
 			profileSort, err := normalizeProfileSort(*sort)
 			if err != nil {
-				return d.UsageError(fmt.Sprintf("profiles list: %v", err))
+				return d.UsageErr(fmt.Errorf("profiles list: %w", err))
 			}
 			profileFields, err := shared.NormalizeSelection(*fields, profileFieldsList(), "--fields")
 			if err != nil {
-				return d.UsageError(fmt.Sprintf("profiles list: %v", err))
+				return d.UsageErr(fmt.Errorf("profiles list: %w", err))
 			}
 			if (*staleOnly || *includeStale) && len(profileFields) > 0 &&
 				(!slices.Contains(profileFields, "profileState") || !slices.Contains(profileFields, "expirationDate")) {
@@ -159,15 +159,15 @@ profiles reference. It cannot be combined with --next. With --fields, both
 			}
 			bundleIDFieldsValue, err := shared.NormalizeSelection(*bundleIDFields, profileBundleIDFieldsList(), "--bundle-id-fields")
 			if err != nil {
-				return d.UsageError(fmt.Sprintf("profiles list: %v", err))
+				return d.UsageErr(fmt.Errorf("profiles list: %w", err))
 			}
 			deviceFieldsValue, err := shared.NormalizeSelection(*deviceFields, profileDeviceFieldsList(), "--device-fields")
 			if err != nil {
-				return d.UsageError(fmt.Sprintf("profiles list: %v", err))
+				return d.UsageErr(fmt.Errorf("profiles list: %w", err))
 			}
 			certificateFieldsValue, err := shared.NormalizeSelection(*certificateFields, profileCertificateFieldsList(), "--certificate-fields")
 			if err != nil {
-				return d.UsageError(fmt.Sprintf("profiles list: %v", err))
+				return d.UsageErr(fmt.Errorf("profiles list: %w", err))
 			}
 			includeValues, err := normalizeProfileInclude(*include)
 			if err != nil {
@@ -202,7 +202,7 @@ profiles reference. It cannot be combined with --next. With --fields, both
 			profileTypes := shared.SplitCSVUpper(*profileType)
 			profileStates, err := normalizeProfileStates(*profileState)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -469,7 +469,7 @@ Examples:
 				return d.RequiredFlag("--name")
 			}
 			if err := signing.ValidateProfileNameLength(nameValue); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			profileTypeValue := strings.ToUpper(strings.TrimSpace(*profileType))
 			if profileTypeValue == "" {
@@ -511,7 +511,7 @@ Examples:
 // profile in the account already holds, an INVALID one included. Apple's own
 // detail asks to remove duplicate profiles without saying which one.
 func withProfileNameTakenHint(err error, name string) error {
-	if !errors.Is(err, asc.ErrConflict) || !strings.Contains(strings.ToLower(err.Error()), "multiple profiles found with the name") {
+	if !asc.IsProfileNameTakenError(err) {
 		return err
 	}
 	const next = ", then use it, delete it with asc profiles delete --id PROFILE_ID --confirm, or rerun with a different --name."
@@ -608,7 +608,7 @@ fail the command; invalid content, UUIDs, and file errors still do.`,
 				if strings.TrimSpace(*profileState) != "" {
 					var err error
 					if states, err = normalizeProfileStates(*profileState); err != nil {
-						return shared.UsageError(err.Error())
+						return shared.UsageErr(err)
 					}
 				}
 				opts := []asc.ProfilesOption{asc.Limit[asc.ProfilesOption](200), asc.WithProfilesStates(states), asc.WithProfilesFilterName(*name)}

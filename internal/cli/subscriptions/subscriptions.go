@@ -130,15 +130,15 @@ Examples:
 				var err error
 				includes, err = shared.NormalizeSelection(*include, []string{"subscriptions", "subscriptionGroupLocalizations", "versions"}, "--include")
 				if err != nil {
-					return d.UsageError("subscriptions groups list: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups list: %w", err))
 				}
 				groupFields, err = shared.NormalizeSelection(*fields, subscriptionGroupVersionGroupFields, "--fields")
 				if err != nil {
-					return d.UsageError("subscriptions groups list: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups list: %w", err))
 				}
 				includedVersionFields, err = shared.NormalizeSelection(*versionFields, subscriptionGroupVersionFields, "--version-fields")
 				if err != nil {
-					return d.UsageError("subscriptions groups list: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups list: %w", err))
 				}
 				includedSubscriptionFields, err = normalizeSelectionFlag(d, fs, *subscriptionFields, "--subscription-fields", subscriptionFieldsList())
 				if err != nil {
@@ -255,15 +255,15 @@ Examples:
 				}
 				includes, err := shared.NormalizeSelection(*include, []string{"subscriptions", "subscriptionGroupLocalizations", "versions"}, "--include")
 				if err != nil {
-					return d.UsageError("subscriptions groups view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups view: %w", err))
 				}
 				groupFields, err := shared.NormalizeSelection(*fields, subscriptionGroupVersionGroupFields, "--fields")
 				if err != nil {
-					return d.UsageError("subscriptions groups view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups view: %w", err))
 				}
 				includedVersionFields, err := shared.NormalizeSelection(*versionFields, subscriptionGroupVersionFields, "--version-fields")
 				if err != nil {
-					return d.UsageError("subscriptions groups view: " + err.Error())
+					return d.UsageErr(fmt.Errorf("subscriptions groups view: %w", err))
 				}
 				includedSubscriptionFields, err := normalizeSelectionFlag(d, fs, *subscriptionFields, "--subscription-fields", subscriptionFieldsList())
 				if err != nil {
@@ -284,6 +284,7 @@ Examples:
 				return nil
 			}
 		},
+		NotFoundHint: "--id takes a subscription group ID. List them with asc subscriptions groups list --app APP_ID --paginate --output json and use a data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetSubscriptionGroup(ctx, id, opts...)
 		},
@@ -708,26 +709,33 @@ Examples:
 
 // newSubscriptionsGetCommand returns the subscriptions view subcommand.
 func newSubscriptionsGetCommand(d *shared.Deps) *ffcli.Command {
-	var opts []asc.SubscriptionOption
+	var (
+		opts  []asc.SubscriptionOption
+		appID *string
+	)
 
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "view",
 		ShortUsage: "asc subscriptions view --id \"SUB_ID\"",
-		ShortHelp:  "View a subscription by ID.",
-		LongHelp: `View a subscription by ID.
+		ShortHelp:  "View a subscription by ID, product ID, or exact name.",
+		LongHelp: `View a subscription by ID, product ID, or exact name.
+
+A product ID or name needs --app (or ASC_APP_ID).
 
 Examples:
   asc subscriptions view --id "SUB_ID"
+  asc subscriptions view --id "com.example.monthly" --app "APP_ID"
   asc subscriptions view --id "SUB_ID" --include versions --versions-limit 10
   asc subscriptions view --id "SUB_ID" --include subscriptionLocalizations,appStoreReviewScreenshot
   asc subscriptions view --id "SUB_ID" --fields name --price-fields startDate,planType`,
 		IDFlag:             "id",
-		IDUsage:            "Subscription ID",
+		IDUsage:            "Subscription ID, product ID, or exact current name",
 		IDType:             "subscriptions",
 		RequiredDiagnostic: true,
 		Deps:               d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "subscription-id", "id")
+			appID = fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env; required when --id uses a product ID or name)")
 			fields := fs.String("fields", "", "Subscription fields: "+strings.Join(subscriptionFieldsList(), ", "))
 			versionFields := fs.String("version-fields", "", "Sparse fields for included subscriptionVersions")
 			relatedFields := bindSubscriptionRelatedFieldFlags(fs)
@@ -754,6 +762,9 @@ Examples:
 				if err != nil {
 					return err
 				}
+				if err := d.RequireAppForStableSelector(d.ResolveAppSelector(*appID).Value, fs.Lookup("id").Value.String(), "--id"); err != nil {
+					return err
+				}
 				opts = []asc.SubscriptionOption{
 					asc.WithSubscriptionFields(fieldValues),
 					asc.WithSubscriptionIncludedVersionFields(versionFieldValues),
@@ -764,7 +775,15 @@ Examples:
 				return nil
 			}
 		},
+		NotFoundHint: "--id takes the subscription's ID, product ID or exact name. Find it with asc subscriptions list --app APP_ID --paginate --output json and use its data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			if shared.SelectorNeedsLookup(id) {
+				resolved, err := shared.ResolveSubscriptionIDWithAppSelector(ctx, client, d.ResolveAppSelector(*appID), id)
+				if err != nil {
+					return nil, err
+				}
+				id = resolved
+			}
 			return client.GetSubscription(ctx, id, opts...)
 		},
 	})
@@ -1009,7 +1028,7 @@ func priceListSelectionUsageError(d *shared.Deps, name string, allowed []string,
 	flagName := "--" + name
 	return shared.WithDiagnostic(
 		shared.WithJSONRecoveryHint(
-			d.UsageError(err.Error()),
+			d.UsageErr(err),
 			fmt.Sprintf("Pass a comma-separated %s list from: %s.", flagName, strings.Join(allowed, ", ")),
 		),
 		shared.DiagnosticInvalidInput,
@@ -1100,7 +1119,7 @@ Examples:
 				normalized, err := normalizeSubscriptionPlanType(*planType)
 				if err != nil {
 					return shared.WithDiagnostic(
-						shared.WithJSONRecoveryHint(d.UsageError(err.Error()), "Pass MONTHLY or UPFRONT for --plan-type."),
+						shared.WithJSONRecoveryHint(d.UsageErr(err), "Pass MONTHLY or UPFRONT for --plan-type."),
 						shared.DiagnosticInvalidInput,
 						"--plan-type",
 					)
@@ -1111,7 +1130,7 @@ Examples:
 			selectedTerritories, err := normalizeOptionalTerritoryFilter(fs, *territory)
 			if err != nil {
 				return shared.WithDiagnostic(
-					shared.WithJSONRecoveryHint(d.UsageError(err.Error()), "Pass comma-separated territories for --territory as alpha-2 or alpha-3 codes or exact English country names, such as US, USA, or United States."),
+					shared.WithJSONRecoveryHint(d.UsageErr(err), "Pass comma-separated territories for --territory as alpha-2 or alpha-3 codes or exact English country names, such as US, USA, or United States."),
 					shared.DiagnosticInvalidInput,
 					"--territory",
 				)
@@ -1121,7 +1140,7 @@ Examples:
 			selectedPricePointIDs, err := normalizeOptionalCSVFilter(fs, "price-point-id", *pricePointIDs, false)
 			if err != nil {
 				return shared.WithDiagnostic(
-					shared.WithJSONRecoveryHint(d.UsageError(err.Error()), "Pass non-empty comma-separated price point IDs for --price-point-id."),
+					shared.WithJSONRecoveryHint(d.UsageErr(err), "Pass non-empty comma-separated price point IDs for --price-point-id."),
 					shared.DiagnosticInvalidInput,
 					"--price-point-id",
 				)
@@ -1155,7 +1174,7 @@ Examples:
 			}
 			selectedIncludes, err := normalizeOptionalSelection(fs, "include", *include, subscriptionPriceListIncludes)
 			if err != nil {
-				return shared.WithDiagnostic(subscriptionPriceListIncludeError{d.UsageError(err.Error())}, shared.DiagnosticInvalidInput, "--include")
+				return shared.WithDiagnostic(subscriptionPriceListIncludeError{d.UsageErr(err)}, shared.DiagnosticInvalidInput, "--include")
 			}
 			if slices.Contains(selectedPriceFields, "territory") || len(selectedTerritoryFields) != 0 {
 				selectedIncludes = appendIncludeForFields(selectedIncludes, []string{"territory"}, "territory")
@@ -1710,7 +1729,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 			if territoryID != "" {
 				normalizedTerritory, normalizeErr := ascterritory.Normalize(territoryID)
 				if normalizeErr != nil {
-					return d.UsageError(normalizeErr.Error())
+					return d.UsageErr(normalizeErr)
 				}
 				territoryID = normalizedTerritory
 			}
@@ -1729,7 +1748,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 				return err
 			}
 			if err := validatePlanTypeTerritory(planTypeValue, territoryID, "--territory"); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if *force && planTypeValue == asc.SubscriptionPlanTypeMonthly {
 				return d.UsageError("--force only repairs UPFRONT prices")
@@ -1751,7 +1770,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 				}
 				input, err := readSubscriptionPriceTiersInput(d, *additionalTiers)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				if input == nil || *input == nil {
 					return d.UsageError("--additional-price-tiers must contain an array")
@@ -1846,7 +1865,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 
 			matchingPrice, err := findMatchingSubscriptionPrice(ctx, d, client, id, pricePoint, territoryID, attrs, tiers...)
 			if errors.Is(err, errSubscriptionPriceTierIntentRequired) {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err != nil {
 				return fmt.Errorf("subscriptions prices add: failed to check matching price: %w", err)
@@ -1919,7 +1938,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 				return client.CreateSubscriptionPrice(requestCtx, id, pricePoint, territoryID, attrs, tiers...)
 			})
 			if errors.Is(err, errSubscriptionPriceTierIntentRequired) {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err != nil {
 				if replayReadFailed {
@@ -2065,7 +2084,7 @@ Examples:
 
 				resp, err := client.GetSubscriptionAvailability(requestCtx, availabilityValue, option)
 				if err != nil {
-					return fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err)
+					return shared.WithNotFoundRecovery(fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err), "--availability-id", "Find the subscription's availability ID with asc subscriptions pricing availability view --subscription-id SUB_ID --output json and use its data.id.")
 				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
@@ -2075,20 +2094,31 @@ Examples:
 				return err
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			resp, err := client.GetSubscriptionAvailabilityForSubscription(requestCtx, subscriptionValue, option)
+			resp, err := readSubscriptionAvailability(ctx, d, client, "subscriptions pricing availability view", subscriptionValue, option)
 			if err != nil {
-				if asc.IsMissingResourceOfType(err, "subscriptionAvailabilities") {
-					return reportSubscriptionAvailabilityNotConfigured(d, "subscriptions pricing availability view", subscriptionValue)
-				}
-				return fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err)
+				return shared.WithNotFoundRecovery(err, "--subscription-id", subscriptionIDNotFoundHint)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+// readSubscriptionAvailability reads a subscription's availability and turns
+// Apple's missing-availability 404 into the not-configured error with the
+// command that creates it.
+func readSubscriptionAvailability(ctx context.Context, d *shared.Deps, client *asc.Client, commandName, subscriptionID string, opts ...asc.SubscriptionAvailabilityOption) (*asc.SubscriptionAvailabilityResponse, error) {
+	requestCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+
+	resp, err := client.GetSubscriptionAvailabilityForSubscription(requestCtx, subscriptionID, opts...)
+	if err != nil {
+		if asc.IsMissingResourceOfType(err, "subscriptionAvailabilities") {
+			return nil, reportSubscriptionAvailabilityNotConfigured(d, commandName, subscriptionID)
+		}
+		return nil, fmt.Errorf("%s: failed to fetch subscription availability: %w", commandName, err)
+	}
+	return resp, nil
 }
 
 func reportSubscriptionAvailabilityNotConfigured(d *shared.Deps, commandName, subscriptionID string) error {
@@ -2166,21 +2196,16 @@ Examples:
 				requestContext = asc.WithNoRedirectReads(requestContext)
 			}
 			if subscriptionValue != "" && nextURL == "" {
-				lookupCtx, lookupCancel := d.Timeout(requestContext)
+				lookupCtx, lookupCancel := d.ReadSequenceTimeout(requestContext)
 				subscriptionValue, err = shared.ResolveSubscriptionIDWithAppSelector(lookupCtx, client, appSelector, subscriptionValue)
 				lookupCancel()
 				if err != nil {
 					return err
 				}
 
-				availabilityCtx, availabilityCancel := d.Timeout(requestContext)
-				availability, fetchErr := client.GetSubscriptionAvailabilityForSubscription(availabilityCtx, subscriptionValue)
-				availabilityCancel()
+				availability, fetchErr := readSubscriptionAvailability(requestContext, d, client, "subscriptions pricing availability available-territories", subscriptionValue)
 				if fetchErr != nil {
-					if asc.IsMissingResourceOfType(fetchErr, "subscriptionAvailabilities") {
-						return reportSubscriptionAvailabilityNotConfigured(d, "subscriptions pricing availability available-territories", subscriptionValue)
-					}
-					return fmt.Errorf("subscriptions pricing availability available-territories: failed to resolve availability: %w", fetchErr)
+					return fetchErr
 				}
 				if availability == nil || strings.TrimSpace(availability.Data.ID) == "" {
 					return fmt.Errorf("subscriptions pricing availability available-territories: subscription availability response did not include an ID")
@@ -2305,14 +2330,14 @@ Confirmation is required when --billing-mode monthly-commitment is selected.`,
 
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(territoryIDs) == 0 {
 				return d.RequiredFlag("--territories")
 			}
 			normalizedBillingMode, err := normalizeSubscriptionBillingMode(*billingMode)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if normalizedBillingMode == subscriptionBillingModeMonthlyCommitment {
 				if *availableInNew {

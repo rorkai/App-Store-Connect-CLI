@@ -49,8 +49,11 @@ type VersionLocalizationImportConfig struct {
 	// OptionalField is the import field besides "name", such as "description".
 	OptionalField string
 	ExampleValues string
-	NewClient     func() (*asc.Client, error)
-	Ops           func(*asc.Client) VersionLocalizationImportOps
+	// ValidateValues checks one locale's file values against the resource's
+	// limits before any request.
+	ValidateValues func(values map[string]string) error
+	NewClient      func() (*asc.Client, error)
+	Ops            func(*asc.Client) VersionLocalizationImportOps
 	// Deps supplies the streams, the request timeout and the output. The
 	// client comes from NewClient.
 	Deps *Deps
@@ -107,7 +110,7 @@ Examples:
 				return d.RequiredFlag("--file")
 			}
 			if _, err := ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
@@ -123,6 +126,13 @@ Examples:
 			desired, err := readVersionLocalizationImportFile(pathValue, fields)
 			if err != nil {
 				return reportInputError(err)
+			}
+			if config.ValidateValues != nil {
+				for _, entry := range desired {
+					if err := config.ValidateValues(entry.Values); err != nil {
+						return reportInputError(fmt.Errorf("locale %q: %w", entry.Locale, err))
+					}
+				}
 			}
 
 			client, err := config.NewClient()

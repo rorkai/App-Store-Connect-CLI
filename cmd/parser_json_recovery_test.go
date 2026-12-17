@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,12 +17,25 @@ func TestRunParserJSONRecovery(t *testing.T) {
 	t.Setenv("DO_NOT_TRACK", "1")
 
 	const private = "private-fixture-value"
+	fixtures := t.TempDir()
+	entitlements := filepath.Join(fixtures, "app.entitlements")
+	screenshot := filepath.Join(fixtures, "review.png")
+	if err := os.WriteFile(entitlements, []byte(`<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>com.private-fixture-value.flag</key><true/></dict></plist>`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(screenshot, []byte("not an image"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, test := range []struct {
 		name, kind string
 		args       []string
 		want       []string
 	}{
 		{"curated child", "unknown_command", []string{"apps", "find"}, []string{"asc apps list --name NAME"}},
+		{"unknown entitlement key", "invalid_input", []string{"bundle-ids", "capabilities", "reconcile", "plan", "--bundle", "BUNDLE_1", "--entitlements", entitlements}, []string{"--ignore-unknown"}},
+		{"raw API unknown operation", "invalid_input", []string{"api", "GET", "/v1/privateFixtureValues"}, []string{"asc schema QUERY", "--allow-unknown-path"}},
+		{"raw API undocumented query", "invalid_input", []string{"api", "GET", "/v1/apps", "--query", private + "=1"}, []string{`asc schema "METHOD PATH"`}},
+		{"review screenshot format", "invalid_input", []string{"subscriptions", "review-screenshots", "create", "--subscription-id", "SUB_1", "--file", screenshot}, []string{"PNG or JPEG", ".png, .jpg, or .jpeg"}},
 		{"cloud builds", "unknown_command", []string{"xcode-cloud", "builds"}, []string{"asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID", "asc xcode-cloud products build-runs --id PRODUCT_ID"}},
 		{"cloud builds by run", "unknown_command", []string{"xcode-cloud", "builds", "--run-id", private}, []string{"asc xcode-cloud build-runs builds --run-id BUILD_RUN_ID"}},
 		{"cloud workflows by product", "invalid_flag", []string{"xcode-cloud", "workflows", "list", "--product-id", private}, []string{"asc xcode-cloud products workflows --id PRODUCT_ID"}},
@@ -37,7 +51,7 @@ func TestRunParserJSONRecovery(t *testing.T) {
 		{"API resource name", "unknown_command", []string{"ciBuildRuns"}, []string{"asc xcode-cloud build-runs --help", "asc xcode-cloud run --help"}},
 		{"analytics date", "invalid_flag", []string{"analytics", "download", "--date", "2030-12-31"}, []string{"asc analytics view --request-id REQUEST_ID --processing-date YYYY-MM-DD", "--instance-id INSTANCE_ID", "--all-segments --output-dir OUTPUT_DIR"}},
 		{"group flag placement", "invalid_input", []string{"reviews", "--stars", "1", "list", "--app", "123456789"}, []string{"--stars must be passed after", "asc reviews list"}},
-		{"positional value", "usage_error", []string{"localizations", "view", private}, []string{"asc localizations view --id"}},
+		{"positional value", "invalid_input", []string{"localizations", "view", private}, []string{"asc localizations view --id"}},
 		{"bool flag value", "invalid_flag", []string{"subscriptions", "pricing", "prices", "list", "--resolved=" + private}, []string{"--resolved takes true or false, or no value"}},
 		{"empty bool flag value", "invalid_flag", []string{"subscriptions", "pricing", "prices", "list", "--resolved="}, []string{"--resolved takes true or false, or no value"}},
 		{"unsupported output format", "invalid_input", []string{"apps", "list", "--output", "csv"}, []string{"Pass --output with one of: json, table, markdown."}},

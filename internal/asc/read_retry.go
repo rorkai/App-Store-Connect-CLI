@@ -10,14 +10,16 @@ import (
 // GET or HEAD, and exactly once for any other method. attempt marks a
 // transient failure by returning a *RetryableError. Once retries are
 // exhausted, the provider error a single attempt would have returned is
-// surfaced unchanged, so callers keep its type, text, and hints.
+// surfaced unchanged, so callers keep its type, text, and hints. When the
+// context ends during the retries, the error keeps both the context cause and
+// the provider error.
 func RetryIdempotent[T any](ctx context.Context, method string, attempt func() (T, error)) (T, error) {
 	var opts RetryOptions
 	if method == http.MethodGet || method == http.MethodHead {
 		opts = ResolveRetryOptions()
 	}
 	result, err := WithRetry(ctx, attempt, opts)
-	if err == nil || IsRetryDelayExceeded(err) || errors.Is(err, context.Canceled) {
+	if _, ended := errors.AsType[*retryCancelledError](err); err == nil || ended || IsRetryDelayExceeded(err) || errors.Is(err, context.Canceled) {
 		return result, err
 	}
 	if retryErr, ok := errors.AsType[*RetryableError](err); ok {

@@ -72,7 +72,7 @@ func (t schemaTarget) check(d *shared.Deps) error {
 		return d.RequiredFlag("--container")
 	}
 	if _, err := cloudkitcore.PathSegment("container", *t.container); err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	return checkTeamIDFlag(d, *t.teamID)
 }
@@ -132,7 +132,7 @@ Examples:
 			} else {
 				var err error
 				if format, err = shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 			if err := target.check(d); err != nil {
@@ -143,7 +143,7 @@ Examples:
 			}
 			env, err := cloudkitcore.ParseEnvironment(*environment)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if out != "" && !*overwrite {
 				if err := rootfs.CheckCreateNewFile(out); err != nil {
@@ -245,7 +245,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err
@@ -326,7 +326,7 @@ func runSchemaValidate(ctx context.Context, d *shared.Deps, fs *flag.FlagSet, ar
 	}
 	format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 	if err != nil {
-		return d.UsageError(err.Error())
+		return d.UsageErr(err)
 	}
 	if err := target.check(d); err != nil {
 		return err
@@ -455,7 +455,7 @@ asc cloudkit schema export --environment development --out schema.ckdb
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err
@@ -580,7 +580,7 @@ Examples:
 			}
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if err := target.check(d); err != nil {
 				return err

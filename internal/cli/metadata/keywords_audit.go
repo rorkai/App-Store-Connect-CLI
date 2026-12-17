@@ -84,14 +84,14 @@ Examples:
 			if platformValue != "" {
 				normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(platformValue)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				platformValue = normalizedPlatform
 			}
 
 			resolvedBlockedTerms, err := loadKeywordAuditBlockedTerms(blockedTerms, strings.TrimSpace(*blockedTermsFile))
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -99,7 +99,7 @@ Examples:
 				return fmt.Errorf("metadata keywords audit: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)

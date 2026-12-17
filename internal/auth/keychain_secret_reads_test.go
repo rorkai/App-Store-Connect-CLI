@@ -173,8 +173,12 @@ func TestGetCredentialsWithSource_SkipsMetadataReadWhenDescriptionPresent(t *tes
 		t.Fatalf("Set(alpha) error: %v", err)
 	}
 
-	if _, _, err := GetCredentialsWithSource("alpha"); err != nil {
+	cfg, source, err := GetCredentialsWithSource("alpha")
+	if err != nil {
 		t.Fatalf("GetCredentialsWithSource(alpha) error: %v", err)
+	}
+	if source != "keychain" || cfg.KeyID != "ALPHA-KEY" || cfg.IssuerID != "ALPHA-ISSUER" {
+		t.Fatalf("resolved source %q credential %+v, want keychain ALPHA-KEY/ALPHA-ISSUER", source, cfg)
 	}
 	if len(counting.getMetadataKeys) != 0 {
 		t.Fatalf("expected 0 GetMetadata calls when description carries metadata, got %v", counting.getMetadataKeys)

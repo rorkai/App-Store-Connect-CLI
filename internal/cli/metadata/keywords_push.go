@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -96,12 +95,12 @@ Examples:
 
 			entries, err := readMetadataKeywordsPushEntries(d, inputValue)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			continueOnErrorValue, err := shared.ParseBoolFlag(*continueOnError, "--continue-on-error")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			client, err := d.Client()
@@ -214,16 +213,9 @@ func executeMetadataKeywordsPush(
 	}
 
 	outcomes := make([]metadataKeywordsPushOutcome, len(entries))
-	limiter := make(chan struct{}, metadataWriteConcurrency)
-	var workers sync.WaitGroup
-	for index, entry := range entries {
-		limiter <- struct{}{}
-		workers.Go(func() {
-			defer func() { <-limiter }()
-			outcomes[index] = pushMetadataKeywordEntry(ctx, d, client, versionID, entry, existingByLocale)
-		})
-	}
-	workers.Wait()
+	shared.RunBounded(len(entries), metadataWriteConcurrency, func(index int) {
+		outcomes[index] = pushMetadataKeywordEntry(ctx, d, client, versionID, entries[index], existingByLocale)
+	})
 
 	for _, outcome := range outcomes {
 		record(outcome)

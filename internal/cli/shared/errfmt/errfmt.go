@@ -281,14 +281,14 @@ func IsNetworkFailure(err error) bool {
 }
 
 // TimeoutHint names the setting that bounds the deadline err exceeded, or
-// returns "" when err already names its --timeout flag.
+// returns "" when err is nil or already names its --timeout flag.
 func TimeoutHint(err error) string {
 	switch {
-	case strings.Contains(err.Error(), "--timeout"):
+	case err == nil, errors.Is(err, shared.ErrTimeoutFlagDeadline):
 		return ""
-	case errors.Is(err, shared.ErrUploadDeadline) || isUploadTimeoutError(err):
+	case errors.Is(err, asc.ErrUploadDeadline):
 		return uploadTimeoutHint
-	case strings.Contains(err.Error(), "failed to write report"):
+	case errors.Is(err, shared.ErrDownloadDeadline):
 		return downloadTimeoutHint
 	default:
 		return requestTimeoutHint
@@ -335,14 +335,6 @@ func appNotFoundBundleID(apiErr *asc.APIError) string {
 		return ""
 	}
 	return id
-}
-
-func isUploadTimeoutError(err error) bool {
-	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "upload failed") ||
-		strings.Contains(msg, "upload operation") ||
-		strings.Contains(msg, "multipart upload") ||
-		strings.Contains(msg, "s3 upload")
 }
 
 // containsPrivacyError checks whether the error references app data usage /
@@ -469,33 +461,60 @@ var conflictCodeNextSteps = map[string]map[string]string{
 	},
 }
 
-// conflictDetail pairs text from Apple's 409 detail with its next step.
+// conflictPointerNextSteps replaces a command's conflictNextSteps entry when
+// Apple's 409 points at the attribute it rejected, which its generic error
+// code, such as ENTITY_ERROR.ATTRIBUTE.INVALID, does not name.
+var conflictPointerNextSteps = map[string]map[string]string{
+	"asc subscriptions offers offer-codes generate": {
+		"/data/attributes/numberOfCodes":  "App Store Connect rejected the --quantity. Production batches take 500–25,000 codes and SANDBOX batches 10–10,000: `asc subscriptions offers offer-codes generate --offer-code-id OFFER_CODE_ID --quantity 500 --expiration-date YYYY-MM-DD`.",
+		"/data/attributes/expirationDate": "App Store Connect accepts an expiration date at most six months ahead. Retry with an earlier date: `asc subscriptions offers offer-codes generate --offer-code-id OFFER_CODE_ID --quantity QUANTITY --expiration-date YYYY-MM-DD`.",
+	},
+	"asc subscriptions offers offer-codes custom-codes create": {
+		"/data/attributes/numberOfCodes": "App Store Connect rejected the --quantity for this custom code. Retry with 500 or more: `asc subscriptions offers offer-codes custom-codes create --offer-code-id OFFER_CODE_ID --code CODE --quantity 500`.",
+	},
+}
+
+// conflictDetail pairs lower-case text from Apple's 409 detail with its next
+// step, for rejections that carry no source.pointer.
 type conflictDetail struct {
 	contains string
 	nextStep string
 }
 
-// conflictDetailNextSteps replaces a command's conflictNextSteps entry when
-// Apple's 409 detail names a cause that its generic error code, such as
-// ENTITY_ERROR.ATTRIBUTE.INVALID, does not.
+// conflictDetailNextSteps is consulted after conflictPointerNextSteps.
 var conflictDetailNextSteps = map[string][]conflictDetail{
-	"asc subscriptions offers offer-codes generate": {
-		{"number of codes", "App Store Connect rejected the --quantity. Production batches take 500–25,000 codes and SANDBOX batches 10–10,000: `asc subscriptions offers offer-codes generate --offer-code-id OFFER_CODE_ID --quantity 500 --expiration-date YYYY-MM-DD`."},
-		{"no more than 6 months", "App Store Connect accepts an expiration date at most six months ahead. Retry with an earlier date: `asc subscriptions offers offer-codes generate --offer-code-id OFFER_CODE_ID --quantity QUANTITY --expiration-date YYYY-MM-DD`."},
-	},
-	"asc subscriptions offers offer-codes custom-codes create": {
-		{"number of codes", "App Store Connect rejected the --quantity for this custom code. Retry with 500 or more: `asc subscriptions offers offer-codes custom-codes create --offer-code-id OFFER_CODE_ID --code CODE --quantity 500`."},
-	},
 	"asc subscriptions pricing prices set": {
 		{"a future date is expected", "App Store Connect only accepts a --start-date on or after the date its error names. Retry with that date: `asc subscriptions pricing prices set --subscription-id SUB_ID --price PRICE --territory TERRITORY --start-date YYYY-MM-DD`."},
-		{"more than one future price", "A territory can have only one scheduled price. Find it with `asc subscriptions pricing prices list --subscription-id SUB_ID --territory TERRITORY`, delete it with `asc subscriptions pricing prices delete --price-id PRICE_ID --confirm`, then retry."},
+		secondScheduledPrice,
 	},
+	"asc subscriptions pricing prices import": {secondScheduledPrice},
+}
+
+// secondScheduledPrice deletes only the conflicting price by ID: a bulk delete
+// by territory would also remove the other billing plan's schedule.
+var secondScheduledPrice = conflictDetail{
+	contains: "more than one future price",
+	nextStep: "A territory can have only one scheduled price per billing plan. Find it with `asc subscriptions pricing prices list --subscription-id SUB_ID --territory TERRITORY --plan-type PLAN_TYPE`, delete only that price with `asc subscriptions pricing prices delete --price-id PRICE_ID --confirm`, then retry.",
+}
+
+// ConflictNextStep is the next step for an HTTP 409 that the command at path
+// received, or "" when err is not a 409 or the command has none.
+func ConflictNextStep(path string, err error) string {
+	if apiErr, ok := errors.AsType[*asc.APIError](err); !ok || apiErr.HTTPStatusCode() != http.StatusConflict {
+		return ""
+	}
+	return conflictNextStep(path, err)
 }
 
 func conflictNextStep(path string, err error) string {
 	if apiErr, ok := errors.AsType[*asc.APIError](err); ok {
 		for _, code := range apiErr.AllCodes {
 			if hint := conflictCodeNextSteps[path][code]; hint != "" {
+				return hint
+			}
+		}
+		for _, entry := range apiErr.Entries {
+			if hint := conflictPointerNextSteps[path][entry.Pointer]; hint != "" {
 				return hint
 			}
 		}
@@ -578,7 +597,7 @@ func JSONRecoveryHint(path string, err error) string {
 		return keychainReadFailedHint
 	case errors.Is(err, shared.ErrMissingAuth):
 		return missingAuthHint
-	case errors.Is(err, shared.ErrUploadDeadline):
+	case errors.Is(err, asc.ErrUploadDeadline):
 		return uploadTimeoutHint + " Continue only after verifying the outcome of any write."
 	}
 

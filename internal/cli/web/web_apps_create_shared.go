@@ -343,6 +343,11 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 	}
 
 	opts = normalizeAppsCreateRunOptions(opts)
+	canonicalLocale, err := shared.ResolveSupportedAppStoreLocalizationLocale(opts.PrimaryLocale)
+	if err != nil {
+		return shared.WithDiagnostic(d.UsageErrorf("web apps create: %v", err), shared.DiagnosticInvalidInput, "--primary-locale")
+	}
+	opts.PrimaryLocale = canonicalLocale
 
 	var ifExistsClient *asc.Client
 	if opts.IfExists == shared.IfExistsSkip {
@@ -359,7 +364,7 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 			return fmt.Errorf("web apps create failed: --access requires official App Store Connect API authentication: %w", err)
 		}
 		if len(userIDs) > 0 {
-			lookupCtx, lookupCancel := d.Timeout(ctx)
+			lookupCtx, lookupCancel := d.ReadSequenceTimeout(ctx)
 			defer lookupCancel()
 			if lookupErr := withWebSpinnerWith(d, "Checking users", func() error {
 				return ensureAppCreateUsersExist(lookupCtx, d, accessClient, userIDs)

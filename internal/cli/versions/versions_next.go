@@ -48,7 +48,7 @@ Examples:
 			}
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {
-				return d.UsageErrorf("versions next: %v", err)
+				return d.UsageErr(fmt.Errorf("versions next: %w", err))
 			}
 			bumpValue := strings.ToLower(strings.TrimSpace(*bump))
 			switch bumpValue {

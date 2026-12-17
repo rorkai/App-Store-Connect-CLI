@@ -41,6 +41,7 @@ func NewManagementClient(token string, transport http.RoundTripper, after func(t
 		token: token,
 		httpClient: &http.Client{
 			Transport: transport,
+			Timeout:   asc.ResolveTimeout(),
 			// A redirect would resend the token header to another host.
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
@@ -79,7 +80,7 @@ func (c *ManagementClient) do(ctx context.Context, method, requestURL, accept, c
 	}
 	retryable := method == http.MethodGet || readonly.HasReadIntent(ctx)
 	for attempt := 0; ; attempt++ {
-		data, retryAfter, err := c.send(ctx, method, requestURL, accept, contentType, body)
+		data, err := c.send(ctx, method, requestURL, accept, contentType, body)
 		if err == nil {
 			return data, nil
 		}
@@ -87,10 +88,7 @@ func (c *ManagementClient) do(ctx context.Context, method, requestURL, accept, c
 		if !retryable || !ok || (apiErr.StatusCode != http.StatusTooManyRequests && apiErr.StatusCode != http.StatusServiceUnavailable) || attempt == maxRetries {
 			return nil, err
 		}
-		delay := retryAfter
-		if apiErr.RetryAfterSeconds > 0 {
-			delay = time.Duration(apiErr.RetryAfterSeconds) * time.Second
-		}
+		delay := apiErr.RetryAfterDelay()
 		if delay <= 0 {
 			delay = fallbackBackoff << attempt
 		}
@@ -105,14 +103,14 @@ func (c *ManagementClient) do(ctx context.Context, method, requestURL, accept, c
 	}
 }
 
-func (c *ManagementClient) send(ctx context.Context, method, requestURL, accept, contentType string, body []byte) ([]byte, time.Duration, error) {
+func (c *ManagementClient) send(ctx context.Context, method, requestURL, accept, contentType string, body []byte) ([]byte, error) {
 	var reader io.Reader
 	if body != nil {
 		reader = bytes.NewReader(body)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, requestURL, reader)
 	if err != nil {
-		return nil, 0, fmt.Errorf("create CloudKit request: %w", err)
+		return nil, fmt.Errorf("create CloudKit request: %w", err)
 	}
 	req.Header.Set(managementTokenHeader, c.token)
 	req.Header.Set("Accept", accept)
@@ -121,23 +119,27 @@ func (c *ManagementClient) send(ctx context.Context, method, requestURL, accept,
 	}
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, 0, fmt.Errorf("CloudKit request failed: %w", err)
+		return nil, fmt.Errorf("CloudKit request failed: %w", err)
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxManagementResponse+1))
 	if err != nil {
-		return nil, 0, fmt.Errorf("read CloudKit response: %w", err)
+		return nil, fmt.Errorf("read CloudKit response: %w", err)
 	}
 	if len(data) > maxManagementResponse {
-		return nil, 0, fmt.Errorf("CloudKit response exceeds %d bytes", maxManagementResponse)
+		return nil, fmt.Errorf("CloudKit response exceeds %d bytes", maxManagementResponse)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, asc.ParseRetryAfter(resp.Header.Get("Retry-After")), parseAPIError(resp.StatusCode, data)
+		return nil, parseAPIError(resp.StatusCode, resp.Header, data)
 	}
-	return data, 0, nil
+	return data, nil
 }
 
-func parseAPIError(status int, data []byte) *APIError {
+// parseAPIError builds the error for a non-2xx response. Apple sends the wait
+// either as retryAfterSeconds in the body or as a Retry-After header; the body
+// wins, and the header fills RetryAfterSeconds when the body omits it, so the
+// retry loop and the caller read one field.
+func parseAPIError(status int, header http.Header, data []byte) *APIError {
 	var body struct {
 		Message           string `json:"message"`
 		Reason            string `json:"reason"`
@@ -151,8 +153,16 @@ func parseAPIError(status int, data []byte) *APIError {
 		Message:           clean(body.Message),
 		Reason:            clean(body.Reason),
 		RequestUUID:       clean(body.RequestUUID),
-		RetryAfterSeconds: body.RetryAfterSeconds,
+		RetryAfterSeconds: retryAfterSeconds(body.RetryAfterSeconds, header),
 	}
+}
+
+func retryAfterSeconds(bodySeconds int, header http.Header) int {
+	if bodySeconds > 0 {
+		return bodySeconds
+	}
+	delay := asc.ParseRetryAfter(header.Get("Retry-After"))
+	return int((delay + time.Second - 1) / time.Second)
 }
 
 // Team is one team in a TeamsResponse.

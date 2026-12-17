@@ -728,7 +728,7 @@ func TestFetchSearchOptimizationDataBoundedConcurrencyAndDeterministicOutput(t *
 }
 
 func testFetchSearchOptimizationDataBoundedConcurrencyAndDeterministicOutput(t *testing.T) {
-	const maxConcurrency = 4
+	const maxConcurrency = searchOptimizationConcurrency
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 
@@ -902,11 +902,11 @@ func testFetchSearchOptimizationDataBoundedConcurrencyAndDeterministicOutput(t *
 		t.Fatalf("fetchSearchOptimizationData() error = %v", err)
 	}
 
-	if got := phase1MaxInFlight.Load(); got != maxConcurrency {
-		t.Fatalf("phase 1 max in-flight = %d, want %d", got, maxConcurrency)
+	if got := phase1MaxInFlight.Load(); got < 2 || got != maxConcurrency {
+		t.Fatalf("phase 1 max in-flight = %d, want %d (more than one)", got, maxConcurrency)
 	}
-	if got := phase2MaxInFlight.Load(); got != maxConcurrency {
-		t.Fatalf("phase 2 max in-flight = %d, want %d", got, maxConcurrency)
+	if got := phase2MaxInFlight.Load(); got < 2 || got != maxConcurrency {
+		t.Fatalf("phase 2 max in-flight = %d, want %d (more than one)", got, maxConcurrency)
 	}
 	if got := maxInFlight.Load(); got > maxConcurrency {
 		t.Fatalf("overall max in-flight = %d, want <= %d", got, maxConcurrency)

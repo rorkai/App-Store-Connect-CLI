@@ -78,21 +78,21 @@ Examples:
 					return d.UsageError("merchant-ids list: --certificates-limit must be between 1 and 50")
 				}
 				if err := shared.ValidateSort(*sort, merchantIDSortValues...); err != nil {
-					return d.UsageErrorf("merchant-ids list: %v", err)
+					return d.UsageErr(fmt.Errorf("merchant-ids list: %w", err))
 				}
 
 				var err error
 				fieldsValue, err = normalizeMerchantIDFields(*fields, "--fields")
 				if err != nil {
-					return d.UsageErrorf("merchant-ids list: %v", err)
+					return d.UsageErr(fmt.Errorf("merchant-ids list: %w", err))
 				}
 				certificateFieldsValue, err = normalizeCertificateFields(*certificateFields, "--certificate-fields")
 				if err != nil {
-					return d.UsageErrorf("merchant-ids list: %v", err)
+					return d.UsageErr(fmt.Errorf("merchant-ids list: %w", err))
 				}
 				includeValue, err = normalizeMerchantIDInclude(*include, "--include")
 				if err != nil {
-					return d.UsageErrorf("merchant-ids list: %v", err)
+					return d.UsageErr(fmt.Errorf("merchant-ids list: %w", err))
 				}
 				if len(certificateFieldsValue) > 0 && !shared.HasInclude(includeValue, "certificates") {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --certificate-fields requires --include certificates")
@@ -157,15 +157,15 @@ Examples:
 				}
 				fieldsValue, err = normalizeMerchantIDFields(*fields, "--fields")
 				if err != nil {
-					return d.UsageErrorf("merchant-ids view: %v", err)
+					return d.UsageErr(fmt.Errorf("merchant-ids view: %w", err))
 				}
 				certificateFieldsValue, err = normalizeCertificateFields(*certificateFields, "--certificate-fields")
 				if err != nil {
-					return d.UsageErrorf("merchant-ids view: %v", err)
+					return d.UsageErr(fmt.Errorf("merchant-ids view: %w", err))
 				}
 				includeValue, err = normalizeMerchantIDInclude(*include, "--include")
 				if err != nil {
-					return d.UsageErrorf("merchant-ids view: %v", err)
+					return d.UsageErr(fmt.Errorf("merchant-ids view: %w", err))
 				}
 				if len(certificateFieldsValue) > 0 && !shared.HasInclude(includeValue, "certificates") {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --certificate-fields requires --include certificates")

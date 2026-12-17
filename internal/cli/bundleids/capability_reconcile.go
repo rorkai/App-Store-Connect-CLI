@@ -2,6 +2,7 @@ package bundleids
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -74,7 +75,7 @@ func capabilityReconcileCommand(d *shared.Deps, name string, apply bool) *ffcli.
 		UsageFunc:  d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			bundleValue := strings.TrimSpace(*bundleID)
 			if bundleValue == "" {
@@ -150,7 +151,10 @@ func readDesiredEntitlements(d *shared.Deps, path string, ignoreUnknown bool) ([
 		item, ok := catalog[key]
 		if !ok {
 			if !ignoreUnknown && !needsNoCapability(key) {
-				return nil, d.UsageErrorf("unknown entitlement key %q; pass --ignore-unknown to skip it", key)
+				return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(
+					d.UsageErrorf("unknown entitlement key %q; pass --ignore-unknown to skip it", key),
+					"The entitlements file has a key this capability mapping does not know. Pass --ignore-unknown to skip unknown keys, or remove them from the file.",
+				), shared.DiagnosticInvalidInput, "--entitlements")
 			}
 			selected = append(selected, desiredEntitlement{spec: entitlementCapability{Key: key}, value: raw[key]})
 			continue
@@ -306,7 +310,12 @@ func resolveCapabilityBundleID(ctx context.Context, client *asc.Client, value st
 	if !asc.IsNotFound(err) {
 		return "", err
 	}
-	resp, err := shared.FindBundleID(ctx, client, value)
+	resp, err := shared.FindUniqueBundleID(ctx, client, value, "--bundle")
+	if errors.Is(err, shared.ErrBundleIDNotFound) {
+		hint := fmt.Sprintf("No bundle ID has the resource ID or identifier %q. List them with asc bundle-ids list --paginate, then rerun with --bundle set to a data[].id or attributes.identifier.", value)
+		recovery := "No bundle ID has this resource ID or identifier. List them with asc bundle-ids list --paginate and pass a data[].id or attributes.identifier as --bundle."
+		return "", shared.WithDiagnostic(shared.WithJSONRecoveryHint(&shared.HintedError{Err: shared.NewErrorWithCause(err, asc.ErrNotFound), Hint: hint}, recovery), shared.DiagnosticResourceNotFound, "--bundle")
+	}
 	if err != nil {
 		return "", err
 	}

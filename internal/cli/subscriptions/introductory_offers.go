@@ -85,11 +85,11 @@ Examples:
 
 			selectedTerritories, err := normalizeOptionalTerritoryFilter(fs, *territory)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			selectedIncludes, err := normalizeOptionalSelection(fs, "include", *include, subscriptionIntroductoryOfferIncludeList())
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			selectedSubscriptionFields, err := normalizeSparseFieldsFlag(d, fs, *next, "subscription-fields", *subscriptionFields, subscriptionFieldsList())
 			if err != nil {
@@ -114,6 +114,13 @@ Examples:
 				}
 			}
 
+			withIDRecovery := func(err error) error {
+				if strings.TrimSpace(*next) != "" {
+					return err
+				}
+				return shared.WithNotFoundRecovery(err, "--subscription-id", subscriptionIDNotFoundHint)
+			}
+
 			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
@@ -133,7 +140,7 @@ Examples:
 				}
 				firstPage, err := client.GetSubscriptionIntroductoryOffers(requestCtx, id, paginateOpts...)
 				if err != nil {
-					return fmt.Errorf("subscriptions introductory-offers list: failed to fetch: %w", err)
+					return withIDRecovery(fmt.Errorf("subscriptions introductory-offers list: failed to fetch: %w", err))
 				}
 
 				resp, err := asc.PaginateAll(requestCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
@@ -148,7 +155,7 @@ Examples:
 
 			resp, err := client.GetSubscriptionIntroductoryOffers(requestCtx, id, opts...)
 			if err != nil {
-				return fmt.Errorf("subscriptions introductory-offers list: failed to fetch: %w", err)
+				return withIDRecovery(fmt.Errorf("subscriptions introductory-offers list: failed to fetch: %w", err))
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -333,7 +340,7 @@ Timeouts:
 				}
 			}
 			if err := shared.ValidateEndNotBeforeStart("--start-date", normalizedStartDate, "--end-date", normalizedEndDate); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			territoryProvided := shared.FlagProvided(fs, "territory")

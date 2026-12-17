@@ -23,7 +23,7 @@ func resolveSearchMetadata(ctx context.Context, d *shared.Deps, appSelector, ver
 		return resolvedSearchMetadata{}, err
 	}
 
-	lookupCtx, cancel := d.Timeout(ctx)
+	lookupCtx, cancel := d.ReadSequenceTimeout(ctx)
 	appID, err := shared.ResolveAppIDWithLookup(lookupCtx, client, appSelector)
 	cancel()
 	if err != nil {
@@ -31,7 +31,7 @@ func resolveSearchMetadata(ctx context.Context, d *shared.Deps, appSelector, ver
 	}
 
 	versionCtx, cancel := d.Timeout(ctx)
-	versionID, versionState, err := shared.ResolveAppStoreVersionIDAndStateWithFlag(versionCtx, client, appID, version, platform, "")
+	versionID, versionState, err := shared.ResolveAppStoreVersionIDAndStateForReadWithFlag(versionCtx, client, appID, version, platform, "", shared.VersionAndPlatformRetryCommand)
 	cancel()
 	if err != nil {
 		return resolvedSearchMetadata{}, fmt.Errorf("resolve version: %w", err)

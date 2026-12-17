@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
@@ -113,7 +112,7 @@ func validateIntroductoryOfferBulkTerritorySelector(d *shared.Deps, fs *flag.Fla
 	}
 	parsed, err := shared.NormalizeASCTerritoryCSV(trimmed)
 	if err != nil {
-		return nil, d.UsageError(err.Error())
+		return nil, d.UsageErr(err)
 	}
 	territories := make([]string, 0, len(parsed))
 	seen := make(map[string]struct{}, len(parsed))
@@ -128,38 +127,6 @@ func validateIntroductoryOfferBulkTerritorySelector(d *shared.Deps, fs *flag.Fla
 		return nil, d.UsageError("invalid value for --territory: cannot be empty")
 	}
 	return territories, nil
-}
-
-func runIntroductoryOfferWorkerPool(ctx context.Context, workers int, workIndices []int, fn func(idx int) introductoryOfferWorkOutcome, outcomes []introductoryOfferWorkOutcome) {
-	if len(workIndices) == 0 {
-		return
-	}
-	poolSize := min(workers, len(workIndices))
-	jobs := make(chan int, len(workIndices))
-	for _, idx := range workIndices {
-		jobs <- idx
-	}
-	close(jobs)
-
-	var wg sync.WaitGroup
-	for range poolSize {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for idx := range jobs {
-				if ctxErr := ctx.Err(); ctxErr != nil {
-					outcomes[idx] = introductoryOfferWorkOutcome{
-						canceledBeforeStart: true,
-						err:                 ctxErr,
-						ctxErr:              ctxErr,
-					}
-					continue
-				}
-				outcomes[idx] = fn(idx)
-			}
-		}()
-	}
-	wg.Wait()
 }
 
 func runIntroductoryOfferBulkWork(
@@ -226,12 +193,19 @@ func runIntroductoryOfferBulkWork(
 		workIndices = append(workIndices, i)
 	}
 
-	runIntroductoryOfferWorkerPool(ctx, effectiveWorkers, workIndices, func(idx int) introductoryOfferWorkOutcome {
-		if err := mutate(idx); err != nil {
-			return introductoryOfferWorkOutcome{err: err, ctxErr: ctx.Err()}
+	shared.RunBounded(len(workIndices), effectiveWorkers, func(pos int) {
+		idx := workIndices[pos]
+		switch ctxErr := ctx.Err(); {
+		case ctxErr != nil:
+			outcomes[idx] = introductoryOfferWorkOutcome{canceledBeforeStart: true, err: ctxErr, ctxErr: ctxErr}
+		default:
+			if err := mutate(idx); err != nil {
+				outcomes[idx] = introductoryOfferWorkOutcome{err: err, ctxErr: ctx.Err()}
+				return
+			}
+			outcomes[idx] = introductoryOfferWorkOutcome{succeeded: true}
 		}
-		return introductoryOfferWorkOutcome{succeeded: true}
-	}, outcomes)
+	})
 
 	for i, o := range outcomes {
 		switch {
@@ -308,7 +282,15 @@ func createSubscriptionIntroductoryOffersForAllTerritories(
 ) error {
 	ctx = asc.WithBulkMutatingRequestLimit(ctx)
 
-	availabilityID, territories, err := fetchIntroductoryOfferAvailabilityTerritories(ctx, d, client, subscriptionID)
+	availability, err := readSubscriptionAvailability(ctx, d, client, "subscriptions introductory-offers create", subscriptionID)
+	if err != nil {
+		return err
+	}
+	availabilityID := strings.TrimSpace(availability.Data.ID)
+	if availabilityID == "" {
+		return fmt.Errorf("subscriptions introductory-offers create: subscription availability readback returned empty id")
+	}
+	territories, err := fetchIntroductoryOfferAvailabilityTerritories(ctx, d, client, availabilityID)
 	if err != nil {
 		return fmt.Errorf("subscriptions introductory-offers create: %w", err)
 	}
@@ -511,24 +493,12 @@ func buildIntroductoryOfferBulkFailures(targets []introductoryOfferTarget, items
 	return failures
 }
 
-func fetchIntroductoryOfferAvailabilityTerritories(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string) (string, []string, error) {
-	availabilityCtx, availabilityCancel := d.Timeout(ctx)
-	availability, err := client.GetSubscriptionAvailabilityForSubscription(availabilityCtx, subscriptionID)
-	availabilityCancel()
-	if err != nil {
-		return "", nil, fmt.Errorf("failed to fetch subscription availability: %w", err)
-	}
-
-	availabilityID := strings.TrimSpace(availability.Data.ID)
-	if availabilityID == "" {
-		return "", nil, fmt.Errorf("subscription availability readback returned empty id")
-	}
-
+func fetchIntroductoryOfferAvailabilityTerritories(ctx context.Context, d *shared.Deps, client *asc.Client, availabilityID string) ([]string, error) {
 	territoriesCtx, territoriesCancel := d.Timeout(ctx)
 	firstPage, err := client.GetSubscriptionAvailabilityAvailableTerritories(territoriesCtx, availabilityID, asc.Limit[asc.SubscriptionAvailabilityTerritoriesOption](200))
 	territoriesCancel()
 	if err != nil {
-		return "", nil, fmt.Errorf("failed to fetch subscription availability territories: %w", err)
+		return nil, fmt.Errorf("failed to fetch subscription availability territories: %w", err)
 	}
 
 	allPages, err := asc.PaginateAll(ctx, firstPage, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
@@ -537,12 +507,12 @@ func fetchIntroductoryOfferAvailabilityTerritories(ctx context.Context, d *share
 		return client.GetSubscriptionAvailabilityAvailableTerritories(pageCtx, availabilityID, asc.NextURL[asc.SubscriptionAvailabilityTerritoriesOption](nextURL))
 	})
 	if err != nil {
-		return "", nil, fmt.Errorf("paginate subscription availability territories: %w", err)
+		return nil, fmt.Errorf("paginate subscription availability territories: %w", err)
 	}
 
 	typed, ok := allPages.(*asc.TerritoriesResponse)
 	if !ok {
-		return "", nil, fmt.Errorf("unexpected subscription availability territories response type %T", allPages)
+		return nil, fmt.Errorf("unexpected subscription availability territories response type %T", allPages)
 	}
 
 	territories := make([]string, 0, len(typed.Data))
@@ -558,7 +528,7 @@ func fetchIntroductoryOfferAvailabilityTerritories(ctx context.Context, d *share
 		seen[id] = struct{}{}
 		territories = append(territories, id)
 	}
-	return availabilityID, territories, nil
+	return territories, nil
 }
 
 func fetchAllSubscriptionIntroductoryOffers(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string) ([]asc.Resource[asc.SubscriptionIntroductoryOfferAttributes], error) {

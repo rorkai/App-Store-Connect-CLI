@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"strings"
-	"sync"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -110,7 +109,7 @@ Examples:
 			return err
 		}
 		if isPreOrdersListUsageError(err) {
-			return d.UsageError(err.Error())
+			return d.UsageErr(err)
 		}
 		return err
 	}
@@ -167,7 +166,7 @@ Examples:
 
 			territories, err := shared.NormalizeASCTerritoryCSV(*territory)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if len(territories) == 0 {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --territory must include at least one value")
@@ -274,34 +273,18 @@ func enablePreOrderTerritories(
 		PreOrderEnabled: &preOrderEnabled,
 	}
 
-	workerCount := min(asc.BulkMutatingRequestLimit, len(targets))
-	jobs := make(chan int)
 	results := make([]preOrderEnableResult, len(targets))
-
-	var workers sync.WaitGroup
-	workers.Add(workerCount)
-	for range workerCount {
-		go func() {
-			defer workers.Done()
-			for idx := range jobs {
-				patchCtx, patchCancel := d.Timeout(ctx)
-				patchCtx = asc.WithBulkMutatingRequestLimit(patchCtx)
-				updateResp, err := client.UpdateTerritoryAvailability(patchCtx, targets[idx].territoryAvailabilityID, attrs)
-				patchCancel()
-				if err != nil {
-					results[idx] = preOrderEnableResult{err: err}
-					continue
-				}
-				results[idx] = preOrderEnableResult{data: updateResp.Data}
-			}
-		}()
-	}
-
-	for idx := range targets {
-		jobs <- idx
-	}
-	close(jobs)
-	workers.Wait()
+	shared.RunBounded(len(targets), asc.BulkMutatingRequestLimit, func(idx int) {
+		patchCtx, patchCancel := d.Timeout(ctx)
+		patchCtx = asc.WithBulkMutatingRequestLimit(patchCtx)
+		updateResp, err := client.UpdateTerritoryAvailability(patchCtx, targets[idx].territoryAvailabilityID, attrs)
+		patchCancel()
+		if err != nil {
+			results[idx] = preOrderEnableResult{err: err}
+			return
+		}
+		results[idx] = preOrderEnableResult{data: updateResp.Data}
+	})
 
 	updated := make([]asc.Resource[asc.TerritoryAvailabilityAttributes], 0, len(targets))
 	updatedTerritories := make([]string, 0, len(targets))

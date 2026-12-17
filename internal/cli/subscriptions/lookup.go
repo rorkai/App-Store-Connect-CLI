@@ -10,6 +10,8 @@ import (
 
 const subscriptionLookupAppUsage = "App Store Connect app ID (or ASC_APP_ID env; required when --subscription-id uses a product ID or name)"
 
+const subscriptionIDNotFoundHint = "--subscription-id takes the subscription's ID, product ID or exact name. Find it with asc subscriptions list --app APP_ID --paginate --output json and use its data[].id."
+
 func addSubscriptionLookupAppFlag(fs *flag.FlagSet) *string {
 	return fs.String("app", "", subscriptionLookupAppUsage)
 }
@@ -23,7 +25,7 @@ func resolveSubscriptionLookupID(ctx context.Context, d *shared.Deps, client *as
 }
 
 func resolveSubscriptionLookupIDWithTimeout(ctx context.Context, d *shared.Deps, client *asc.Client, appValue, selector string) (string, error) {
-	lookupCtx, cancel := d.Timeout(ctx)
+	lookupCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 
 	return resolveSubscriptionLookupID(lookupCtx, d, client, appValue, selector)

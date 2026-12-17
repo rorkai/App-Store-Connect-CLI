@@ -163,8 +163,21 @@ var subscriptionDescriptionConstraints = shared.CommandConstraints{Rules: []shar
 }}}
 
 func validateSubscriptionDescriptionLength(d *shared.Deps, description string) error {
-	if utf8.RuneCountInString(strings.TrimSpace(description)) > subscriptionDescriptionMaxLength {
+	if subscriptionDescriptionTooLong(description) {
 		return shared.WithMaxLengthDiagnostic(d.UsageErrorf("--description must be at most %d characters", subscriptionDescriptionMaxLength), "--description", subscriptionDescriptionMaxLength)
+	}
+	return nil
+}
+
+// subscriptionDescriptionTooLong is the one subscription description limit
+// every writer checks: setup, localization create/update, and import.
+func subscriptionDescriptionTooLong(description string) bool {
+	return utf8.RuneCountInString(strings.TrimSpace(description)) > subscriptionDescriptionMaxLength
+}
+
+func validateSubscriptionDescriptionImportValues(values map[string]string) error {
+	if subscriptionDescriptionTooLong(values["description"]) {
+		return fmt.Errorf("field \"description\" must be at most %d characters", subscriptionDescriptionMaxLength)
 	}
 	return nil
 }
@@ -257,15 +270,15 @@ Examples:
 
 			groupReferenceNameValue, err := resolveSubscriptionsSetupAlias(*groupReferenceName, *groupRefNameAlias, "--group-reference-name", "--group-ref-name")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			referenceNameValue, err := resolveSubscriptionsSetupAlias(*referenceName, *refNameAlias, "--reference-name", "--ref-name")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			displayNameValue, err := resolveSubscriptionsSetupAlias(*displayName, *nameAlias, "--display-name", "--name")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			priceTerritoryValue := strings.TrimSpace(*priceTerritory)
@@ -275,12 +288,12 @@ Examples:
 			if priceTerritoryValue != "" {
 				priceTerritoryValue, err = ascterritory.Normalize(priceTerritoryValue)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 			}
 			territoryValues, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 
 			opts := subscriptionsSetupOptions{
@@ -332,7 +345,7 @@ Examples:
 
 			normalizedPeriod, err := normalizeSubscriptionPeriod(*subscriptionPeriod, false)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			opts.SubscriptionPeriod = normalizedPeriod
 			if opts.EnableMonthlyCommitment && opts.SubscriptionPeriod != asc.SubscriptionPeriodOneYear {
@@ -389,7 +402,7 @@ Examples:
 				return d.UsageError("--price cannot be empty")
 			}
 			if err := shared.ValidateFinitePriceFlag("--price", opts.Price); err != nil {
-				return d.UsageError(err.Error())
+				return d.UsageErr(err)
 			}
 			if shared.FlagProvided(fs, "tier") && opts.Tier <= 0 {
 				return d.UsageError("--tier must be a positive integer")
@@ -420,7 +433,7 @@ Examples:
 			if strings.TrimSpace(*startDate) != "" {
 				normalizedStartDate, err := shared.NormalizeDate(*startDate, "--start-date")
 				if err != nil {
-					return d.UsageError(err.Error())
+					return d.UsageErr(err)
 				}
 				opts.StartDate = normalizedStartDate
 			}
@@ -693,7 +706,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 			StartDate: opts.StartDate,
 			PlanType:  asc.SubscriptionPlanTypeUpfront,
 		}
-		priceCtx, priceCancel := d.Timeout(ctx)
+		priceCtx, priceCancel := d.ReadSequenceTimeout(ctx)
 		preflightFoundPrice, preflightHasExistingPrices, err = findExistingSubscriptionSetupPrice(priceCtx, client, result.SubscriptionID, resolvedPricePointID, opts.PriceTerritory, priceAttrs)
 		priceCancel()
 		if err != nil {
@@ -730,7 +743,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 		availabilityAttrs := asc.SubscriptionAvailabilityAttributes{
 			AvailableInNewTerritories: opts.AvailableInNewTerritories,
 		}
-		availabilityCtx, availabilityCancel := d.Timeout(ctx)
+		availabilityCtx, availabilityCancel := d.ReadSequenceTimeout(ctx)
 		preflightAvailabilityID, preflightFoundAvailability, preflightHasAvailability, err = findExistingSubscriptionSetupAvailability(availabilityCtx, client, result.SubscriptionID, availabilityTerritories, availabilityAttrs)
 		availabilityCancel()
 		if err != nil {
@@ -917,7 +930,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 				found = preflightFoundPrice
 				hasExistingPrices = preflightHasExistingPrices
 			} else {
-				priceCtx, priceCancel := d.Timeout(ctx)
+				priceCtx, priceCancel := d.ReadSequenceTimeout(ctx)
 				found, hasExistingPrices, err = findExistingSubscriptionSetupPrice(priceCtx, client, result.SubscriptionID, result.ResolvedPricePointID, opts.PriceTerritory, priceAttrs)
 				priceCancel()
 				if err != nil {
@@ -980,7 +993,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 				found = preflightFoundAvailability
 				hasExistingAvailability = preflightHasAvailability
 			} else {
-				availabilityCtx, availabilityCancel := d.Timeout(ctx)
+				availabilityCtx, availabilityCancel := d.ReadSequenceTimeout(ctx)
 				existingAvailabilityID, found, hasExistingAvailability, err = findExistingSubscriptionSetupAvailability(availabilityCtx, client, result.SubscriptionID, availabilityTerritories, availabilityAttrs)
 				availabilityCancel()
 				if err != nil {
@@ -1297,7 +1310,7 @@ func verifySubscriptionsSetupState(ctx context.Context, d *shared.Deps, client *
 		for _, target := range expectedMatrix {
 			expectedTerritories = append(expectedTerritories, target.TerritoryID)
 		}
-		priceCtx, priceCancel := d.Timeout(ctx)
+		priceCtx, priceCancel := d.ReadSequenceTimeout(ctx)
 		priceState, err := fetchSubscriptionPriceImportStateForPlans(priceCtx, d, client, result.SubscriptionID, asc.SubscriptionPlanTypeUpfront)
 		priceCancel()
 		if err != nil {
@@ -1327,7 +1340,7 @@ func verifySubscriptionsSetupState(ctx context.Context, d *shared.Deps, client *
 			return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: message}, fmt.Errorf("%s", message)
 		}
 	} else if len(verification.Territories) > 0 {
-		priceCtx, priceCancel := d.Timeout(ctx)
+		priceCtx, priceCancel := d.ReadSequenceTimeout(ctx)
 		priceState, err := fetchSubscriptionPriceImportStateForPlans(priceCtx, d, client, result.SubscriptionID, asc.SubscriptionPlanTypeUpfront)
 		priceCancel()
 		if err != nil {
@@ -1482,7 +1495,7 @@ func ensureSubscriptionsSetupPriceMatrix(ctx context.Context, d *shared.Deps, cl
 		territories = append(territories, target.TerritoryID)
 	}
 
-	stateCtx, stateCancel := d.Timeout(ctx)
+	stateCtx, stateCancel := d.ReadSequenceTimeout(ctx)
 	state, err := fetchSubscriptionPriceImportStateForPlans(stateCtx, d, client, subscriptionID, asc.SubscriptionPlanTypeUpfront)
 	stateCancel()
 	if err != nil {

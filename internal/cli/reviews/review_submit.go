@@ -137,7 +137,7 @@ Examples:
 			if strings.TrimSpace(*version) != "" || visited["platform"] {
 				normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 				if err != nil {
-					return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--platform")
+					return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--platform")
 				}
 				requestedPlatform = normalizedPlatform
 			}
@@ -283,7 +283,7 @@ Examples:
 					return withReplaceInReviewHint(err, resolvedAppID, resolvedVersionID, buildID)
 				}
 				if len(*subscriptionIDs) > 0 || len(*subscriptionGroupIDs) > 0 {
-					checkCtx, checkCancel := d.Timeout(ctx)
+					checkCtx, checkCancel := d.ReadSequenceTimeout(ctx)
 					err := submitcli.CheckReviewSubmitSubscriptionSelectors(checkCtx, client, resolvedAppID, *subscriptionIDs, *subscriptionGroupIDs)
 					checkCancel()
 					if err != nil {

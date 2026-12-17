@@ -182,7 +182,7 @@ At least one field flag must be provided.`,
 				}
 				localeValue, err = shared.CanonicalizeAppStoreLocalizationLocale(localeValue)
 				if err != nil {
-					return shared.WithDiagnostic(d.UsageError("--locale: "+err.Error()), shared.DiagnosticInvalidInput, "--locale")
+					return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("--locale: %w", err)), shared.DiagnosticInvalidInput, "--locale")
 				}
 			}
 
