@@ -1385,7 +1385,7 @@ const (
 	xcodeCloudBuildRunsApp     = "Find a workflow with asc xcode-cloud workflows list --app APP_ID, then run asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID."
 	adsFindCampaignHint        = `Filter by campaign in the JSON query passed to --file: {"filters":[{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID}]}.`
 	buildsListGroupHint        = "List builds in a beta group with asc testflight groups builds list --group-id GROUP_ID, or view beta groups for a build with asc builds groups list --build-id BUILD_ID."
-	rootAppFlagHint            = "--app is not a global flag. Pass --app APP_ID after the subcommand (for example asc versions list --app APP_ID), or set ASC_APP_ID."
+	rootAppFlagFallbackHint    = "--app is not a global flag. Pass --app APP_ID after the subcommand (for example asc versions list --app APP_ID), or set ASC_APP_ID."
 )
 
 // unknownFlagHints maps a command path and an unknown flag name to the next
@@ -1470,8 +1470,8 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{iapPricingScheduleAutomaticPrices, "include"}:                                  priceScheduleIncludeHint(iapPricingScheduleAutomaticPrices),
 	{pricingScheduleManualPrices, "include"}:                                        priceScheduleIncludeHint(pricingScheduleManualPrices),
 	{pricingScheduleAutomaticPrices, "include"}:                                     priceScheduleIncludeHint(pricingScheduleAutomaticPrices),
-	{"asc", "app"}:                       rootAppFlagHint,
-	{"asc", "app-id"}:                    rootAppFlagHint,
+	{"asc", "app"}:                       rootAppFlagFallbackHint,
+	{"asc", "app-id"}:                    rootAppFlagFallbackHint,
 	{"asc", "team-id"}:                   "--team-id is not a global flag. Pass --team-id after a supporting subcommand (such as asc publish appstore, asc xcode export, asc cloudkit containers list --team-id TEAM_ID, or asc ads auth login), or select an API key profile with --profile=NAME.",
 	{"asc apps list", "fields"}:          `Omit --fields to list full apps. To request sparse app fields, use asc api GET /v1/apps --query "fields[apps]=name,bundleId".`,
 	{"asc apps info list", "paginate"}:   "asc apps info list makes a single request and has no --paginate; omit --paginate for the first page, or fetch all pages with asc api GET /v1/apps/APP_ID/appInfos --paginate.",
