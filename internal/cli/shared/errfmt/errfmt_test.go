@@ -481,6 +481,12 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.SUBSCRIPTION_VERSION_UNMODIFIABLE","title":"Version unmodifiable","detail":"Apple conflict detail."}]}`,
 			wantSubstr:  []string{"Hint:", "asc subscriptions versions view --id VERSION_ID", "asc subscriptions versions create --subscription-id SUBSCRIPTION_ID"},
 		},
+		{
+			name:        "screenshots upload version not editable",
+			commandPath: "asc screenshots upload",
+			body:        `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Conflict","detail":"Apple conflict detail."}]}`,
+			wantSubstr:  []string{"Hint:", "asc versions view --version-id VERSION_ID", "asc screenshots list --version-localization VERSION_LOCALIZATION_ID"},
+		},
 	}
 
 	for _, test := range tests {
