@@ -255,7 +255,11 @@ func executeScreenshotReviewPlan(ctx context.Context, d *shared.Deps, opts scree
 		return nil, fmt.Errorf("screenshots %s: %w", reviewPlanVerb(opts.Apply), err)
 	}
 
-	resolvedVersionID, resolvedVersion, resolvedPlatform, err := resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionIDValue, normalizedPlatform)
+	var readRetryCommand shared.AppStoreVersionRetryCommand
+	if !opts.Apply {
+		readRetryCommand = shared.VersionAndPlatformRetryCommand
+	}
+	resolvedVersionID, resolvedVersion, resolvedPlatform, err := resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionIDValue, normalizedPlatform, readRetryCommand)
 	if err != nil {
 		return nil, fmt.Errorf("screenshots %s: %w", reviewPlanVerb(opts.Apply), screenshotVersionSelectorError(err, opts.Version))
 	}
@@ -489,12 +493,15 @@ func printScreenshotReviewPlanResult(d *shared.Deps, result *screenshotReviewPla
 	)
 }
 
-func resolveScreenshotPlanVersion(ctx context.Context, client *asc.Client, appID, version, versionID, platform string) (string, string, string, error) {
+// resolveScreenshotPlanVersion finds the target version. Read commands pass
+// readRetryCommand so a missing version gets read-only retry guidance; writes
+// pass nil.
+func resolveScreenshotPlanVersion(ctx context.Context, client *asc.Client, appID, version, versionID, platform string, readRetryCommand shared.AppStoreVersionRetryCommand) (string, string, string, error) {
 	ctx = asc.WithNoRedirectReads(ctx)
 	version = strings.TrimSpace(version)
 	versionID = strings.TrimSpace(versionID)
 	if versionID == "" {
-		resolvedVersionID, err := shared.ResolveAppStoreVersionID(ctx, client, appID, version, strings.TrimSpace(platform))
+		resolvedVersionID, _, err := shared.ResolveAppStoreVersionIDAndStateForReadWithFlag(ctx, client, appID, version, strings.TrimSpace(platform), "--version-id", readRetryCommand)
 		if err != nil {
 			return "", "", "", err
 		}

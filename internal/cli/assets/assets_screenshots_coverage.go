@@ -181,7 +181,7 @@ func executeScreenshotCoverageCommand(ctx context.Context, d *shared.Deps, opts 
 	} else {
 		resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
 		if err == nil {
-			versionID, resolvedVersion, platform, err = resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionID, platform)
+			versionID, resolvedVersion, platform, err = resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionID, platform, shared.VersionAndPlatformRetryCommand)
 		}
 	}
 	var app *asc.AppResponse
