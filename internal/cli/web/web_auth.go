@@ -448,16 +448,16 @@ func readTwoFactorCodeFromCommand(ctx context.Context, command string) (string, 
 	output, err := cmd.Output()
 	if err != nil {
 		if ctxErr := commandCtx.Err(); ctxErr != nil {
-			return "", fmt.Errorf("2fa %w: two-factor code command interrupted: %w", inputerror.ErrRequired, ctxErr)
+			return "", fmt.Errorf("2fa required: two-factor code command interrupted: %w", ctxErr)
 		}
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
 			stderr := strings.TrimSpace(string(exitErr.Stderr))
 			if stderr != "" {
-				return "", fmt.Errorf("2fa %w: two-factor code command failed: %s", inputerror.ErrRequired, stderr)
+				return "", fmt.Errorf("2fa required: two-factor code command failed: %s", stderr)
 			}
 		}
-		return "", fmt.Errorf("2fa %w: two-factor code command failed: %w", inputerror.ErrRequired, err)
+		return "", fmt.Errorf("2fa required: two-factor code command failed: %w", err)
 	}
 
 	code := strings.TrimSpace(string(output))
@@ -510,7 +510,7 @@ func readRotatedTwoFactorCodeFromCommand(ctx context.Context, command, consumed 
 		rotationCtx = contextWithTwoFactorCodeRequestedAt(rotationCtx, requestedAt)
 	}
 	rotationExhausted := func() error {
-		return fmt.Errorf("2fa %w: the configured two-factor code command did not produce a code other than the one the expired session already consumed within %s: wait for it to produce a new code, then re-run", inputerror.ErrRequired, webTwoFactorCodeRotationTimeout)
+		return fmt.Errorf("2fa required: the configured two-factor code command did not produce a code other than the one the expired session already consumed within %s: wait for it to produce a new code, then re-run", webTwoFactorCodeRotationTimeout)
 	}
 	for {
 		code, err := readTwoFactorCodeFromCommandFn(rotationCtx, command)
@@ -530,7 +530,7 @@ func readRotatedTwoFactorCodeFromCommand(ctx context.Context, command, consumed 
 		case <-rotationCtx.Done():
 			timer.Stop()
 			if waitCtx.Err() != nil {
-				return "", fmt.Errorf("2fa %w: waiting for the two-factor code command to produce a new code was interrupted: %w", inputerror.ErrRequired, waitCtx.Err())
+				return "", fmt.Errorf("2fa required: waiting for the two-factor code command to produce a new code was interrupted: %w", waitCtx.Err())
 			}
 			return "", rotationExhausted()
 		case <-timer.C:
@@ -929,7 +929,7 @@ func loginWithOptionalTwoFactorUsing(ctx context.Context, d *shared.Deps, progre
 		operatorStderr := d.IO.OperatorStderr()
 		if challenge != nil && challenge.Method == appleauth.TwoFactorMethodSecurityKey {
 			if twoFactorPreference.Delivery != appleauth.TwoFactorMethodSecurityKey && !securityKeyAvailableFn() {
-				err := fmt.Errorf("security key %w by Apple: %w; after installing a supported build, run 'asc web auth login --two-factor-method security-key' explicitly", inputerror.ErrRequired, securitykey.ErrUnavailable)
+				err := fmt.Errorf("security key required by Apple: %w; after installing a supported build, run 'asc web auth login --two-factor-method security-key' explicitly", securitykey.ErrUnavailable)
 				return nil, shared.WithDiagnostic(err, shared.DiagnosticConflictingInput, "")
 			}
 			pin, err := securityKeyPINForSignIn(ctx, appleauth.TwoFactorPreference{Delivery: appleauth.TwoFactorMethodSecurityKey})
@@ -937,7 +937,7 @@ func loginWithOptionalTwoFactorUsing(ctx context.Context, d *shared.Deps, progre
 				return nil, err
 			}
 			if twoFactorPreference.Delivery != appleauth.TwoFactorMethodSecurityKey {
-				err := fmt.Errorf("security key %w by Apple; retry with --two-factor-method security-key", inputerror.ErrRequired)
+				err := errors.New("security key required by Apple; retry with --two-factor-method security-key")
 				return nil, shared.WithDiagnostic(err, shared.DiagnosticConflictingInput, "--two-factor-method")
 			}
 			if operatorStderr != nil {

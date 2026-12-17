@@ -8,7 +8,6 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
 const (
@@ -161,7 +160,7 @@ func rollbackAppCreateVisibleApps(ctx context.Context, d *shared.Deps, client *a
 	if len(rollbackErrs) == 0 {
 		return nil
 	}
-	return fmt.Errorf("web apps create failed: access grant partially applied; manual access repair may be %w: %w", inputerror.ErrRequired, errors.Join(rollbackErrs...))
+	return fmt.Errorf("web apps create failed: access grant partially applied; manual access repair may be required: %w", errors.Join(rollbackErrs...))
 }
 
 func readAppCreateAccess(ctx context.Context, client *asc.Client, appID string) (string, []string, error) {

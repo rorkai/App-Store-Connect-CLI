@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -203,6 +204,16 @@ func TestUsageErrorKindComesFromTheCreator(t *testing.T) {
 	}
 	repoRoot := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(currentFile))))
 	required := regexp.MustCompile(`(^|[^A-Za-z])required([^A-Za-z]|$)`)
+	notMissingInput := map[string]bool{
+		"2fa required: two-factor code command interrupted: %w":                                           true,
+		"2fa required: two-factor code command failed: %s":                                                true,
+		"2fa required: two-factor code command failed: %w":                                                true,
+		"2fa required: waiting for the two-factor code command to produce a new code was interrupted: %w": true,
+		"2fa required: the configured two-factor code command did not produce a code other than the one the expired session already consumed within %s: wait for it to produce a new code, then re-run": true,
+		"security key required by Apple: %w; after installing a supported build, run 'asc web auth login --two-factor-method security-key' explicitly":                                                  true,
+		"security key required by Apple; retry with --two-factor-method security-key":                                                                                                                   true,
+		"web apps create failed: access grant partially applied; manual access repair may be required: %w":                                                                                              true,
+	}
 	fset := token.NewFileSet()
 	var untyped []string
 	for _, dir := range []string{filepath.Join(repoRoot, "internal", "cli"), filepath.Join(repoRoot, "cmd")} {
@@ -228,6 +239,9 @@ func TestUsageErrorKindComesFromTheCreator(t *testing.T) {
 				}
 				literal, ok := call.Args[0].(*ast.BasicLit)
 				if !ok || literal.Kind != token.STRING || !required.MatchString(literal.Value) {
+					return true
+				}
+				if text, err := strconv.Unquote(literal.Value); err == nil && notMissingInput[text] {
 					return true
 				}
 				for _, arg := range call.Args[1:] {
