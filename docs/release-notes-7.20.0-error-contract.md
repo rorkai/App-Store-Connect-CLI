@@ -22,6 +22,7 @@ The exit code and the text error are unchanged unless the table says so.
 | A version or app info that belongs to a different app than the selected one | `command_failed` | `invalid_input` |
 | `asc auth login --network` when App Store Connect answers the check with 401, or with 403 for a key whose role cannot list apps | `authentication_rejected` (401), `request_failed` (403) | `authentication_required`, like the same response on any other command |
 | `asc auth login --network` when App Store Connect answers the check with 404 | `request_failed` | `resource_not_found` |
+| `asc web auth export` without `--apple-id`, other last-web-session lookups, and `asc cloudkit auth status`, when the keychain holding the web session cannot be read | no cached web session | the keychain access error, with the step that grants access |
 | `asc builds wait` when `--timeout` expires before the build is ready | `command_failed` | `state_not_ready` |
 | `asc iap import`, `asc iap versions localizations import` and `asc subscriptions versions localizations import` with a description over 55 characters | App Store Connect's 409, after earlier writes | a usage error (exit `2`) before any request |
 | `asc screenshots upload` when time runs out while App Store Connect is still processing a screenshot | `command_failed` | `state_not_ready` |
