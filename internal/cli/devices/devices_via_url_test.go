@@ -1111,6 +1111,39 @@ func TestDeviceURLStopRecordsDeviceCreatedDuringShutdown(t *testing.T) {
 	})
 }
 
+func TestDeviceURLStopDuringRateLimitBackoffSendsNoNewCreate(t *testing.T) {
+	t.Setenv("ASC_TIMEOUT", "10s")
+	t.Setenv("ASC_TIMEOUT_SECONDS", "")
+	t.Setenv("ASC_MAX_RETRIES", "3")
+	t.Setenv("ASC_BASE_DELAY", "5s")
+	t.Setenv("ASC_MAX_DELAY", "5s")
+	synctest.Test(t, func(t *testing.T) {
+		var posts atomic.Int32
+		client := newDeviceURLTestClient(t, func(req *http.Request) *http.Response {
+			if req.Method == http.MethodGet {
+				return deviceURLJSON(http.StatusOK, `{"data":[]}`)
+			}
+			if posts.Add(1) == 1 {
+				return deviceURLJSON(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED"}]}`)
+			}
+			return deviceURLJSON(http.StatusCreated, `{"data":{"type":"devices","id":"dev-1"}}`)
+		})
+		server := &deviceURLServer{token: "token", platform: "IOS", confirm: true, client: client, timeout: shared.ContextWithTimeout, seen: map[string]struct{}{}}
+		sessionCtx, endSession := context.WithCancel(context.Background())
+		req := httptest.NewRequest(http.MethodPost, "/callback?token="+mustDeviceCallbackToken(t, server), strings.NewReader(`{"UDID":"ABCDEF0123456789","PRODUCT":"iPhone"}`)).WithContext(sessionCtx)
+		go server.callback(httptest.NewRecorder(), req)
+		synctest.Wait()
+
+		endSession()
+		if err := server.stop(&http.Server{}); err != nil {
+			t.Fatalf("stop = %v, want nil", err)
+		}
+		if got := posts.Load(); got != 1 || len(server.devices) != 0 {
+			t.Fatalf("posts = %d devices = %d, want 1 and 0", got, len(server.devices))
+		}
+	})
+}
+
 // pipeListener serves in-memory connections, so a synctest bubble can run a real http.Server.
 type pipeListener struct {
 	conns  chan net.Conn

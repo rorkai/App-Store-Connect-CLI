@@ -462,12 +462,9 @@ func (server *deviceURLServer) registerDeviceConfirm(ctx context.Context, name, 
 	if existing != nil {
 		return "skipped", existing.Data.ID, nil
 	}
-	if err := ctx.Err(); err != nil {
-		return "", "", err
-	}
 	// Once sent, the create must finish even if the session ends, so the
 	// summary records a device App Store Connect may already have created.
-	createCtx, createCancel := server.timeout(context.WithoutCancel(ctx))
+	createCtx, createCancel := server.timeout(asc.WithDispatchedMutationCompletion(ctx))
 	defer createCancel()
 	created, err := server.client.CreateDevice(createCtx, asc.DeviceCreateAttributes{
 		Name:     name,

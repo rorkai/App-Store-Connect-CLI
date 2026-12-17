@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -234,6 +235,15 @@ func WithMutationDispatchObserver(ctx context.Context, observe func()) context.C
 	return context.WithValue(ctx, mutationDispatchObserverKey{}, observe)
 }
 
+type completeDispatchedMutationKey struct{}
+
+// WithDispatchedMutationCompletion lets a mutation already handed to the HTTP
+// client finish after ctx is canceled. Cancellation still stops slot waits,
+// rate-limit cooldowns, and retries before the request is dispatched.
+func WithDispatchedMutationCompletion(ctx context.Context) context.Context {
+	return context.WithValue(ctx, completeDispatchedMutationKey{}, true)
+}
+
 // RetryGuardedMutation reruns a single mutation and its eligibility checks after
 // a rate-limit rejection. Each attempt must issue at most one write.
 func RetryGuardedMutation[T any](ctx context.Context, attempt func(context.Context, bool) (T, error)) (T, error) {
@@ -449,8 +459,25 @@ func deriveMutatingRequestContext(ctx context.Context, requestTimeout time.Durat
 		requestCtx, cancel = context.WithCancel(base)
 	}
 
+	var (
+		dispatchMu sync.Mutex
+		dispatched bool
+	)
+	if ctx.Value(completeDispatchedMutationKey{}) != nil {
+		observe, _ := ctx.Value(mutationDispatchObserverKey{}).(func())
+		requestCtx = WithMutationDispatchObserver(requestCtx, func() {
+			dispatchMu.Lock()
+			dispatched = true
+			dispatchMu.Unlock()
+			if observe != nil {
+				observe()
+			}
+		})
+	}
 	stop := context.AfterFunc(ctx, func() {
-		if errors.Is(ctx.Err(), context.Canceled) {
+		dispatchMu.Lock()
+		defer dispatchMu.Unlock()
+		if errors.Is(ctx.Err(), context.Canceled) && !dispatched {
 			cancel()
 		}
 	})
