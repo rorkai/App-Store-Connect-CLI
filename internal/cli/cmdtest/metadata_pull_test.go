@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -24,6 +25,7 @@ func TestMetadataPullValidationErrors(t *testing.T) {
 	if err := os.WriteFile(fileDir, []byte("{}"), 0o600); err != nil {
 		t.Fatalf("WriteFile() error: %v", err)
 	}
+	lockedParent := t.TempDir()
 
 	tests := []struct {
 		name          string
@@ -34,6 +36,9 @@ func TestMetadataPullValidationErrors(t *testing.T) {
 		wantConcise   bool
 		// wantInvalid names the flag an invalid_input diagnostic must carry.
 		wantInvalid string
+		setup       func(t *testing.T)
+		// wantDiagnostic is the --dir local-file diagnostic of a non-usage failure.
+		wantDiagnostic shared.DiagnosticCode
 	}{
 		{
 			name:          "missing app",
@@ -81,10 +86,28 @@ func TestMetadataPullValidationErrors(t *testing.T) {
 			args:    []string{"metadata", "pull", "--app", "123456789", "--version", "1.2.3", "--dir", filepath.Join(fileDir, "metadata")},
 			wantErr: "Error: --dir must be a directory",
 		},
+		{
+			name: "dir is below an unsearchable directory",
+			args: []string{"metadata", "pull", "--app", "123456789", "--version", "1.2.3", "--dir", filepath.Join(lockedParent, "child", "metadata")},
+			setup: func(t *testing.T) {
+				if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+					t.Skip("directory permissions are not enforced")
+				}
+				if err := os.Chmod(lockedParent, 0o000); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(lockedParent, 0o700) })
+			},
+			wantErr:        "permission denied",
+			wantDiagnostic: shared.DiagnosticFilePermissionDenied,
+		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			if test.setup != nil {
+				test.setup(t)
+			}
 			stdout, stderr, runErr := runRootWithDeps(t, nil, test.args...)
 
 			if test.wantConcise {
@@ -94,6 +117,13 @@ func TestMetadataPullValidationErrors(t *testing.T) {
 				diagnostic, ok := shared.DiagnosticFromError(runErr)
 				if !ok || diagnostic.Code != shared.DiagnosticRequiredInputMissing || diagnostic.Parameter != test.wantParameter {
 					t.Fatalf("diagnostic = %+v, found=%t", diagnostic, ok)
+				}
+			} else if test.wantDiagnostic != "" {
+				if diagnostic, ok := shared.DiagnosticFromError(runErr); !ok || diagnostic.Code != test.wantDiagnostic || diagnostic.Parameter != "--dir" {
+					t.Fatalf("diagnostic = %+v, found=%t, want %s on --dir", diagnostic, ok, test.wantDiagnostic)
+				}
+				if message := runErr.Error(); !strings.Contains(message, test.wantErr) || strings.Contains(message, "must be a directory") {
+					t.Fatalf("error = %q, want %q without a bad --dir report", message, test.wantErr)
 				}
 			} else if !errors.Is(runErr, flag.ErrHelp) {
 				t.Fatalf("expected ErrHelp, got %v", runErr)
@@ -109,7 +139,7 @@ func TestMetadataPullValidationErrors(t *testing.T) {
 			if test.wantConcise && stderr != test.wantStderr {
 				t.Fatalf("stderr = %q, want %q", stderr, test.wantStderr)
 			}
-			if !test.wantConcise && !strings.Contains(stderr, test.wantErr) {
+			if !test.wantConcise && test.wantDiagnostic == "" && !strings.Contains(stderr, test.wantErr) {
 				t.Fatalf("expected %q in stderr, got %q", test.wantErr, stderr)
 			}
 		})
