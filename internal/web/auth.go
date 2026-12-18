@@ -1008,21 +1008,9 @@ var srpGroup2048 = sync.OnceValues(func() (*big.Int, *big.Int) {
 func performSRPLogin(ctx context.Context, client *http.Client, creds LoginCredentials, serviceKey string) error {
 	n, g := srpGroup2048()
 
-	aBytes := make([]byte, srpClientSecretBytes)
-	if _, err := rand.Read(aBytes); err != nil {
-		return fmt.Errorf("failed to generate ephemeral key: %w", err)
-	}
-	a := new(big.Int).SetBytes(aBytes)
-	A := new(big.Int).Exp(g, a, n)
-	aBase64 := base64.StdEncoding.EncodeToString(A.Bytes())
-
-	initResp, err := signinInit(ctx, client, strings.TrimSpace(creds.Username), aBase64, serviceKey)
+	a, A, initResp, err := startSRPSignin(ctx, client, strings.TrimSpace(creds.Username), serviceKey)
 	if err != nil {
-		var serviceErr *SigninServiceError
-		if errors.As(err, &serviceErr) {
-			return err
-		}
-		return fmt.Errorf("signin init failed: %w", err)
+		return err
 	}
 
 	salt, err := base64.StdEncoding.DecodeString(initResp.Salt)
@@ -1060,6 +1048,44 @@ func performSRPLogin(ctx context.Context, client *http.Client, creds LoginCreden
 	}
 
 	return nil
+}
+
+// signinInitRefusedOnceCode is Apple's refusal of a first signin/init that a
+// second attempt gets past. For some accounts Apple answers the first
+// signin/init with 400 and this code, and accepts the next one, sent straight
+// away with a new client key and the scnt from the refusal. The browser does
+// the same on Apple's sign-in page.
+const signinInitRefusedOnceCode = "-900007"
+
+// startSRPSignin sends signin/init with a fresh SRP client key, and once more
+// with a new key when Apple refuses the first attempt with
+// signinInitRefusedOnceCode. It returns the client secret a, the public value
+// A that Apple accepted, and Apple's answer.
+func startSRPSignin(ctx context.Context, client *http.Client, username, serviceKey string) (*big.Int, *big.Int, *signinInitResponse, error) {
+	n, g := srpGroup2048()
+	var continuation signinInitContinuation
+	for attempt := 0; ; attempt++ {
+		aBytes := make([]byte, srpClientSecretBytes)
+		if _, err := rand.Read(aBytes); err != nil {
+			return nil, nil, nil, fmt.Errorf("failed to generate ephemeral key: %w", err)
+		}
+		a := new(big.Int).SetBytes(aBytes)
+		A := new(big.Int).Exp(g, a, n)
+		aBase64 := base64.StdEncoding.EncodeToString(A.Bytes())
+
+		initResp, err := signinInit(ctx, client, username, aBase64, serviceKey, continuation)
+		if err == nil {
+			return a, A, initResp, nil
+		}
+		var serviceErr *SigninServiceError
+		if !errors.As(err, &serviceErr) {
+			return nil, nil, nil, fmt.Errorf("signin init failed: %w", err)
+		}
+		if attempt > 0 || !serviceErr.refusedFirstInit() {
+			return nil, nil, nil, err
+		}
+		continuation = serviceErr.initContinuation
+	}
 }
 
 func preparePasswordForProtocol(password, protocol string) ([]byte, error) {
@@ -1346,7 +1372,14 @@ func isAppleTrustCookieName(name string) bool {
 	return strings.Contains(name, "DES")
 }
 
-func signinInit(ctx context.Context, client *http.Client, username, aBase64, serviceKey string) (*signinInitResponse, error) {
+// signinInitContinuation carries the headers from a refused signin/init that
+// Apple expects on the attempt that follows it.
+type signinInitContinuation struct {
+	scnt      string
+	sessionID string
+}
+
+func signinInit(ctx context.Context, client *http.Client, username, aBase64, serviceKey string, continuation signinInitContinuation) (*signinInitResponse, error) {
 	ctx, cancel := requestContext(ctx)
 	defer cancel()
 	reqBody := map[string]any{
@@ -1367,6 +1400,12 @@ func signinInit(ctx context.Context, client *http.Client, username, aBase64, ser
 	req.Header.Set("X-Apple-Widget-Key", serviceKey)
 	req.Header.Set("X-Requested-With", "XMLHttpRequest")
 	req.Header.Set("Accept", "application/json, text/javascript")
+	if continuation.scnt != "" {
+		req.Header.Set("scnt", continuation.scnt)
+	}
+	if continuation.sessionID != "" {
+		req.Header.Set("X-Apple-ID-Session-Id", continuation.sessionID)
+	}
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -1383,7 +1422,12 @@ func signinInit(ctx context.Context, client *http.Client, username, aBase64, ser
 	if resp.StatusCode != http.StatusOK {
 		sensitive := signinRequestSecrets(client, req, username, aBase64)
 		logWebAuthHTTPFailure("signin_init", req, resp, respBody, sensitive)
-		return nil, newSigninServiceError("signin_init", resp, respBody, sensitive)
+		serviceErr := newSigninServiceError("signin_init", resp, respBody, sensitive)
+		serviceErr.initContinuation = signinInitContinuation{
+			scnt:      strings.TrimSpace(resp.Header.Get("scnt")),
+			sessionID: strings.TrimSpace(resp.Header.Get("X-Apple-ID-Session-Id")),
+		}
+		return nil, serviceErr
 	}
 	logWebAuthHTTP("signin_init", req, resp, respBody, nil)
 	return parseSigninInitResponse(respBody)

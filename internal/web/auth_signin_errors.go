@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -41,6 +42,19 @@ type SigninServiceError struct {
 	Codes      []string
 	RetryAfter string
 	RequestID  string
+
+	// initContinuation holds the headers a refused signin/init asks the next
+	// attempt to send. It is never printed.
+	initContinuation signinInitContinuation
+}
+
+// refusedFirstInit reports Apple's refusal of a first signin/init that a
+// second attempt gets past.
+func (e *SigninServiceError) refusedFirstInit() bool {
+	if e == nil || e.Stage != "signin_init" || e.Status != http.StatusBadRequest {
+		return false
+	}
+	return slices.Contains(e.Codes, signinInitRefusedOnceCode)
 }
 
 // AccountLocked reports a 403 from signin/complete carrying Apple's locked
