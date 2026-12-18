@@ -18,7 +18,7 @@ func waitForAppEventScreenshotDelivery(ctx context.Context, d *shared.Deps, clie
 	for {
 		resp, err := client.GetAppEventScreenshot(ctx, screenshotID)
 		if err != nil {
-			return lastResp, err
+			return lastResp, shared.MediaDeliveryTimeout(err, lastState)
 		}
 		lastResp = resp
 
@@ -47,7 +47,7 @@ func waitForAppEventVideoClipDelivery(ctx context.Context, d *shared.Deps, clien
 	for {
 		resp, err := client.GetAppEventVideoClip(ctx, clipID)
 		if err != nil {
-			return lastResp, err
+			return lastResp, shared.MediaDeliveryTimeout(err, lastState)
 		}
 		lastResp = resp
 
