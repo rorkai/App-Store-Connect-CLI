@@ -60,7 +60,7 @@ func ValidateBetaFeedbackPlatformFilters(appPlatform, devicePlatform string) err
 		{"--device-platform", devicePlatform},
 	} {
 		invalid := InvalidFlagValueError{Flag: filter.flag, Allowed: appStoreVersionPlatformList()}
-		values, err := splitSelectionCSV(filter.value, invalid)
+		values, err := SplitSelectionCSV(filter.value, invalid)
 		if err != nil {
 			return err
 		}
@@ -78,7 +78,7 @@ func ValidateBetaFeedbackPlatformFilters(appPlatform, devicePlatform string) err
 
 // NormalizeAppStoreVersionPlatforms validates a comma-separated --platform value.
 func NormalizeAppStoreVersionPlatforms(value string) ([]string, error) {
-	values, err := splitSelectionCSV(value, InvalidFlagValueError{Flag: "--platform", Allowed: appStoreVersionPlatformList(), List: true})
+	values, err := SplitSelectionCSV(value, InvalidFlagValueError{Flag: "--platform", Allowed: appStoreVersionPlatformList(), List: true})
 	if err != nil || len(values) == 0 {
 		return nil, err
 	}
@@ -95,7 +95,7 @@ func NormalizeAppStoreVersionPlatforms(value string) ([]string, error) {
 
 // NormalizeAppStoreVersionStates validates a comma-separated --state value.
 func NormalizeAppStoreVersionStates(value string) ([]string, error) {
-	values, err := splitSelectionCSV(strings.ToUpper(value), InvalidFlagValueError{Flag: "--state", Allowed: appStoreVersionStateList(), List: true})
+	values, err := SplitSelectionCSV(strings.ToUpper(value), InvalidFlagValueError{Flag: "--state", Allowed: appStoreVersionStateList(), List: true})
 	if err != nil || len(values) == 0 {
 		return nil, err
 	}

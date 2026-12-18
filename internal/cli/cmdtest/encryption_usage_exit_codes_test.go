@@ -3,8 +3,8 @@ package cmdtest
 import "testing"
 
 // encryptionDeclarationFields and encryptionDocumentFields mirror the allowed
-// sets normalizeEncryptionDeclarationFields and normalizeEncryptionDocumentFields
-// render into their diagnostics. They are spelled out so a change to either
+// sets the encryption --fields and --document-fields validation
+// renders into their diagnostics. They are spelled out so a change to either
 // list fails this test instead of silently drifting.
 const (
 	encryptionDeclarationFields = "appDescription, createdDate, usesEncryption, exempt, " +

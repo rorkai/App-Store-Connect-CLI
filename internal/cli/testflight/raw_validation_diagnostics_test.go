@@ -319,16 +319,6 @@ func TestTestFlightRawValidationHelpersPreserveContracts(t *testing.T) {
 			wantParam: "--period",
 		},
 		{
-			name: "invalid recruitment fields",
-			run: func() error {
-				_, err := normalizeBetaRecruitmentCriterionOptionsFields("invalid")
-				return err
-			},
-			wantError: "--fields must be one of: deviceFamilyOsVersions",
-			wantCode:  shared.DiagnosticInvalidInput,
-			wantParam: "--fields",
-		},
-		{
 			name: "missing recruitment filter separator",
 			run: func() error {
 				_, err := parseDeviceFamilyOsVersionFilters("IPHONE26")

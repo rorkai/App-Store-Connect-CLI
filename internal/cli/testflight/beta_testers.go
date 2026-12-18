@@ -309,7 +309,10 @@ Examples:
 // normalizeBetaTesterInviteTypes upper-cases and validates a comma-separated
 // --invite-type value against the filter[inviteType] enum.
 func normalizeBetaTesterInviteTypes(value string) ([]string, error) {
-	values := shared.SplitCSVUpper(value)
+	values, err := shared.SplitSelectionCSV(strings.ToUpper(value), shared.InvalidFlagValueError{Flag: "--invite-type", Allowed: betaTesterInviteTypeValues, List: true})
+	if err != nil {
+		return nil, err
+	}
 	for _, item := range values {
 		if !slices.Contains(betaTesterInviteTypeValues, item) {
 			return nil, fmt.Errorf("--invite-type must be a comma-separated list of: %s", strings.Join(betaTesterInviteTypeValues, ", "))

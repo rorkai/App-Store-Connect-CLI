@@ -65,15 +65,15 @@ Examples:
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(accessibilityDeclarationFieldList(), ", "))
 			return func() error {
 				var err error
-				deviceFamilies, err = normalizeAccessibilityDeviceFamilies(shared.SplitCSVUpper(*deviceFamily))
+				deviceFamilies, err = shared.NormalizeSelection(strings.ToUpper(*deviceFamily), accessibilityDeviceFamilyList(), "--device-family")
 				if err != nil {
 					return d.UsageErr(fmt.Errorf("accessibility list: %w", err))
 				}
-				states, err = normalizeAccessibilityStates(shared.SplitCSVUpper(*state))
+				states, err = shared.NormalizeSelection(strings.ToUpper(*state), accessibilityStateList(), "--state")
 				if err != nil {
 					return d.UsageErr(fmt.Errorf("accessibility list: %w", err))
 				}
-				fieldsValue, err = normalizeAccessibilityDeclarationFields(*fields)
+				fieldsValue, err = shared.NormalizeSelection(*fields, accessibilityDeclarationFieldList(), "--fields")
 				if err != nil {
 					return d.UsageErr(fmt.Errorf("accessibility list: %w", err))
 				}
@@ -110,7 +110,7 @@ Examples:
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(accessibilityDeclarationFieldList(), ", "))
 			return func() (err error) {
-				if fieldsValue, err = normalizeAccessibilityDeclarationFields(*fields); err != nil {
+				if fieldsValue, err = shared.NormalizeSelection(*fields, accessibilityDeclarationFieldList(), "--fields"); err != nil {
 					return d.UsageErr(fmt.Errorf("accessibility view: %w", err))
 				}
 				return nil
@@ -415,64 +415,6 @@ func normalizeAccessibilityDeviceFamily(value string) (string, error) {
 		return normalized, nil
 	}
 	return "", fmt.Errorf("--device-family must be one of: %s", strings.Join(accessibilityDeviceFamilyList(), ", "))
-}
-
-func normalizeAccessibilityDeviceFamilies(values []string) ([]string, error) {
-	if len(values) == 0 {
-		return nil, nil
-	}
-	for _, value := range values {
-		if _, ok := accessibilityDeviceFamilies[value]; !ok {
-			return nil, fmt.Errorf("--device-family must be one of: %s", strings.Join(accessibilityDeviceFamilyList(), ", "))
-		}
-	}
-	return values, nil
-}
-
-func normalizeAccessibilityStates(values []string) ([]string, error) {
-	if len(values) == 0 {
-		return nil, nil
-	}
-	for _, value := range values {
-		if _, ok := accessibilityStates[value]; !ok {
-			return nil, fmt.Errorf("--state must be one of: %s", strings.Join(accessibilityStateList(), ", "))
-		}
-	}
-	return values, nil
-}
-
-func normalizeAccessibilityDeclarationFields(value string) ([]string, error) {
-	fields := shared.SplitCSV(value)
-	if len(fields) == 0 {
-		return nil, nil
-	}
-
-	allowed := map[string]struct{}{}
-	for _, field := range accessibilityDeclarationFieldList() {
-		allowed[field] = struct{}{}
-	}
-	for _, field := range fields {
-		if _, ok := allowed[field]; !ok {
-			return nil, fmt.Errorf("--fields must be one of: %s", strings.Join(accessibilityDeclarationFieldList(), ", "))
-		}
-	}
-
-	return fields, nil
-}
-
-var accessibilityDeviceFamilies = map[string]struct{}{
-	"IPHONE":      {},
-	"IPAD":        {},
-	"APPLE_TV":    {},
-	"APPLE_WATCH": {},
-	"MAC":         {},
-	"VISION":      {},
-}
-
-var accessibilityStates = map[string]struct{}{
-	"DRAFT":     {},
-	"PUBLISHED": {},
-	"REPLACED":  {},
 }
 
 func accessibilityDeviceFamilyList() []string {

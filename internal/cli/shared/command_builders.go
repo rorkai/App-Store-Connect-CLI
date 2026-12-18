@@ -448,7 +448,7 @@ Examples:
 			include = fs.String("include", "", "Relationships to include (comma-separated): territory")
 			includedFields := BindIncludedFieldFlags(fs, map[string]string{"territory": "territories"})
 			return func() error {
-				values, err := splitSelectionCSV(*include, InvalidFlagValueError{Flag: "--include", Allowed: []string{"territory"}, List: true})
+				values, err := SplitSelectionCSV(*include, InvalidFlagValueError{Flag: "--include", Allowed: []string{"territory"}, List: true})
 				if err != nil {
 					return err
 				}

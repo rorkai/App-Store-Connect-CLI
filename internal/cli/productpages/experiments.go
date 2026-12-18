@@ -102,7 +102,7 @@ Examples:
 				return experimentsVersionIDRequired(d, experimentsListV2Flags)
 			}
 
-			stateValues, err := normalizeExperimentStates(shared.SplitCSVUpper(*state))
+			stateValues, err := shared.NormalizeSelection(strings.ToUpper(*state), experimentStateList(), "--state")
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
 				return flag.ErrHelp
@@ -469,30 +469,6 @@ Examples:
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
 		},
 	}
-}
-
-var experimentStateValues = map[string]struct{}{
-	"PREPARE_FOR_SUBMISSION": {},
-	"READY_FOR_REVIEW":       {},
-	"WAITING_FOR_REVIEW":     {},
-	"IN_REVIEW":              {},
-	"ACCEPTED":               {},
-	"APPROVED":               {},
-	"REJECTED":               {},
-	"COMPLETED":              {},
-	"STOPPED":                {},
-}
-
-func normalizeExperimentStates(values []string) ([]string, error) {
-	if len(values) == 0 {
-		return nil, nil
-	}
-	for _, value := range values {
-		if _, ok := experimentStateValues[value]; !ok {
-			return nil, fmt.Errorf("--state must be one of: %s", strings.Join(experimentStateList(), ", "))
-		}
-	}
-	return values, nil
 }
 
 func experimentStateList() []string {
