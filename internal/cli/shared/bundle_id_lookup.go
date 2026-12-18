@@ -93,8 +93,8 @@ func SelectUniqueBundleID(identifier, flag string, matches []asc.Resource[asc.Bu
 	if len(compatible) == 1 {
 		return compatible[0], nil
 	}
-	candidates := make([]AmbiguousCandidate, 0, len(matches))
-	for _, match := range matches {
+	candidates := make([]AmbiguousCandidate, 0, len(compatible))
+	for _, match := range compatible {
 		candidates = append(candidates, AmbiguousCandidate{ID: match.ID, Label: match.Attributes.Identifier, Extra: string(match.Attributes.Platform)})
 	}
 	return asc.Resource[asc.BundleIDAttributes]{}, AmbiguousError("bundle ID", flag, identifier, candidates)

@@ -146,6 +146,7 @@ func TestSigningFetchSelectsBundleIDForProfilePlatform(t *testing.T) {
 		bundles         string
 		args            []string
 		wantBundle      string
+		wantCandidates  string
 		wantPlatformErr bool
 	}{
 		{
@@ -161,9 +162,10 @@ func TestSigningFetchSelectsBundleIDForProfilePlatform(t *testing.T) {
 			wantBundle:  "bundle-mac",
 		},
 		{
-			name:        "two bundle IDs fit the profile platform",
-			profileType: "IOS_APP_STORE",
-			bundles:     `{"type":"bundleIds","id":"bundle-ios","attributes":{"identifier":"com.example.app","platform":"IOS"}},{"type":"bundleIds","id":"bundle-universal","attributes":{"identifier":"com.example.app","platform":"UNIVERSAL"}}`,
+			name:           "two bundle IDs fit the profile platform",
+			profileType:    "IOS_APP_STORE",
+			bundles:        `{"type":"bundleIds","id":"bundle-ios","attributes":{"identifier":"com.example.app","platform":"IOS"}},{"type":"bundleIds","id":"bundle-mac","attributes":{"identifier":"com.example.app","platform":"MAC_OS"}},{"type":"bundleIds","id":"bundle-universal","attributes":{"identifier":"com.example.app","platform":"UNIVERSAL"}}`,
+			wantCandidates: "bundle-ios,bundle-universal",
 		},
 		{
 			name:            "iOS profile refuses an identifier registered only for macOS",
@@ -238,6 +240,13 @@ func TestSigningFetchSelectsBundleIDForProfilePlatform(t *testing.T) {
 				var ambiguous *shared.AmbiguousSelectionError
 				if !errors.As(err, &ambiguous) || len(profileBundles) != 0 {
 					t.Fatalf("err = %v, profile creates = %v; want an ambiguity error before any create", err, profileBundles)
+				}
+				var candidates []string
+				for _, candidate := range ambiguous.Candidates {
+					candidates = append(candidates, candidate.ID)
+				}
+				if strings.Join(candidates, ",") != test.wantCandidates {
+					t.Fatalf("ambiguity candidates = %v, want %s", candidates, test.wantCandidates)
 				}
 				return
 			}
