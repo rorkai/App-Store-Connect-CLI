@@ -825,10 +825,15 @@ func fetchExistingTestersByEmail(ctx context.Context, d *shared.Deps, client *as
 				}
 				id := strings.TrimSpace(tester.ID)
 				if id == "" {
-					return nil, fmt.Errorf("tester %q returned an empty ID", email)
+					return nil, shared.WithDiagnostic(fmt.Errorf("tester %q came back from App Store Connect without an ID", email), shared.DiagnosticDependencyFailed, "")
 				}
 				if previous, ok := byEmail[email]; ok && previous.Data.ID != id {
-					return nil, fmt.Errorf("multiple testers have email %q in the selected apps; resolve the ambiguity before continuing", email)
+					ambiguous := &shared.AmbiguousSelectionError{
+						Kind:        "beta tester",
+						Description: fmt.Sprintf("email %q in the selected apps", email),
+						Candidates:  shared.BetaTesterCandidates([]asc.Resource[asc.BetaTesterAttributes]{previous.Data, tester}),
+					}
+					return nil, shared.WithDiagnostic(shared.WithRecoveryTemplate(ambiguous, "List them with asc testflight testers list --app APP_ID --email EMAIL, then remove the duplicate tester before retrying.", "APP_ID", appID, "EMAIL", email), shared.DiagnosticResourceConflict, "")
 				}
 				byEmail[email] = &asc.BetaTesterResponse{Data: tester}
 			}
@@ -920,9 +925,12 @@ func fetchTesterGroupMemberships(ctx context.Context, d *shared.Deps, client *as
 func readBetaTestersCSV(d *shared.Deps, path string) ([]betaTestersCSVRow, error) {
 	file, err := shared.OpenExistingNoFollow(d.OSPath(path))
 	if err != nil {
-		return nil, err
+		return nil, shared.ClassifyLocalFileError(err, "--input", "")
 	}
 	defer file.Close()
+	if info, err := file.Stat(); err == nil && info.IsDir() {
+		return nil, shared.WithDiagnostic(d.UsageError("--input must be a CSV file, not a directory"), shared.DiagnosticInvalidInput, "--input")
+	}
 
 	reader := csv.NewReader(file)
 	reader.FieldsPerRecord = -1
