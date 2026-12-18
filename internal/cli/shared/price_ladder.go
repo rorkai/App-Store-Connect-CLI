@@ -328,6 +328,13 @@ func PlanPriceLadderRow(
 	row.AchievedMultiple = FormatPriceDecimal(achieved, 6)
 	delta := new(big.Rat).Sub(achieved, multiplier)
 	row.MultipleDelta = FormatPriceDecimal(delta, 6)
+	ClassifyPriceLadderRow(&row)
+	return row
+}
+
+// ClassifyPriceLadderRow marks a resolved row noop when the target already has
+// its target price point, and planned otherwise.
+func ClassifyPriceLadderRow(row *asc.SubscriptionPricingDeriveRow) {
 	if row.CurrentTargetPointID == row.TargetPricePointID {
 		row.Action = "noop"
 		row.Status = "noop"
@@ -335,5 +342,4 @@ func PlanPriceLadderRow(
 		row.Action = "update"
 		row.Status = "planned"
 	}
-	return row
 }
