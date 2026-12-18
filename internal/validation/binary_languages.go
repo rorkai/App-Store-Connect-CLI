@@ -53,9 +53,11 @@ func binaryLanguageChecks(versionID string, versionLocs []VersionLocalization, b
 		shown = append(shown, strings.TrimSpace(folder))
 	}
 	if region := strings.TrimSpace(binary.DevelopmentRegion); region != "" {
-		if key := languageKey(region); key != "" && !binaryHasLanguage(have, key) {
-			have[key] = struct{}{}
-			shown = append(shown, region)
+		if key := languageKey(region); key != "" {
+			if _, ok := have[key]; !ok {
+				have[key] = struct{}{}
+				shown = append(shown, region)
+			}
 		}
 	}
 
