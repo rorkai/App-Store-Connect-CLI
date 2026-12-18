@@ -31,7 +31,7 @@ require (
 	github.com/tidwall/jsonc v0.3.4
 	go.mozilla.org/pkcs7 v0.10.0
 	golang.org/x/crypto v0.59.0
-	golang.org/x/mod v0.43.0
+	golang.org/x/mod v0.44.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.48.0
 	golang.org/x/text v0.44.0
