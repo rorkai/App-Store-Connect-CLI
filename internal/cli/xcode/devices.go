@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -45,6 +46,9 @@ Examples:
 				return d.UsageErr(err)
 			}
 			result, err := runListDevices(ctx, opts)
+			if errors.Is(err, context.DeadlineExceeded) {
+				return shared.MarkTimeoutFlagDeadline(fmt.Errorf("xcode devices: timed out after %s; rerun with a longer --timeout: %w", *timeout, err))
+			}
 			if err != nil {
 				return shared.NewErrorWithCause(errors.New("xcode devices failed"), err)
 			}

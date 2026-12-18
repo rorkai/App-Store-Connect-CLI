@@ -20,8 +20,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	localxcode "github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
 	"howett.net/plist"
 )
@@ -1697,37 +1699,71 @@ func TestXcodeExportPassesTimeoutContextToLocalExport(t *testing.T) {
 	}
 }
 
-func TestXcodeExportReportsTimeout(t *testing.T) {
-	restore := overrideXcodeCommandTestHooks(t)
-	defer restore()
+func TestXcodeTimeoutFlagDeadlineNamesTimeoutFlag(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		command func(*shared.Deps) *ffcli.Command
+		args    []string
+		want    string
+	}{
+		{
+			name:    "export",
+			command: newXcodeExportCommand,
+			args:    []string{"--archive-path", "Demo.xcarchive", "--export-options", "ExportOptions.plist", "--ipa-path", "Demo.ipa", "--timeout", "1ms"},
+			want:    "timed out after 1ms while running xcodebuild -exportArchive",
+		},
+		{
+			name:    "devices",
+			command: newXcodeDevicesCommand,
+			args:    []string{"--timeout", "5s"},
+			want:    "xcode devices: timed out after 5s",
+		},
+		{
+			name:    "install-simulator",
+			command: newXcodeInstallSimulatorCommand,
+			args:    []string{"--app", "Fixture.app", "--udid", "11111111-1111-1111-1111-111111111111", "--timeout", "5s"},
+			want:    "xcode install-simulator: timed out after 5s",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			restore := overrideXcodeCommandTestHooks(t)
+			defer restore()
+			oldDevices, oldInstallSimulator := runListDevices, runInstallSimulator
+			t.Cleanup(func() { runListDevices, runInstallSimulator = oldDevices, oldInstallSimulator })
 
-	runExport = func(ctx context.Context, _ localxcode.ExportOptions) (*localxcode.ExportResult, error) {
-		<-ctx.Done()
-		return nil, ctx.Err()
-	}
+			runExport = func(ctx context.Context, _ localxcode.ExportOptions) (*localxcode.ExportResult, error) {
+				<-ctx.Done()
+				return nil, ctx.Err()
+			}
+			runListDevices = func(context.Context, localxcode.DevicesOptions) (*asc.XcodeDevicesResult, error) {
+				return nil, context.DeadlineExceeded
+			}
+			runInstallSimulator = func(context.Context, localxcode.SimulatorInstallOptions) (*asc.XcodeSimulatorInstallResult, error) {
+				return nil, context.DeadlineExceeded
+			}
 
-	d := newXcodeTestDeps(nil)
-	cmd := newXcodeExportCommand(d)
-	cmd.FlagSet.SetOutput(io.Discard)
-	if err := cmd.FlagSet.Parse([]string{
-		"--archive-path", "Demo.xcarchive",
-		"--export-options", "ExportOptions.plist",
-		"--ipa-path", "Demo.ipa",
-		"--timeout", "1ms",
-	}); err != nil {
-		t.Fatalf("failed to parse flags: %v", err)
-	}
+			d := newXcodeTestDeps(nil)
+			cmd := tc.command(d)
+			cmd.FlagSet.SetOutput(io.Discard)
+			if err := cmd.FlagSet.Parse(tc.args); err != nil {
+				t.Fatalf("failed to parse flags: %v", err)
+			}
 
-	var runErr error
-	_, _ = captureCommandOutput(t, d, func() error {
-		runErr = cmd.Exec(context.Background(), nil)
-		return runErr
-	})
-	if runErr == nil {
-		t.Fatal("expected timeout error")
-	}
-	if !strings.Contains(runErr.Error(), "timed out after 1ms while running xcodebuild -exportArchive") {
-		t.Fatalf("expected timeout guidance, got %v", runErr)
+			var runErr error
+			_, _ = captureCommandOutput(t, d, func() error {
+				runErr = cmd.Exec(context.Background(), nil)
+				return runErr
+			})
+			if runErr == nil {
+				t.Fatal("expected timeout error")
+			}
+			if !strings.Contains(runErr.Error(), tc.want) || !strings.Contains(runErr.Error(), "--timeout") {
+				t.Fatalf("error = %v, want %q naming --timeout", runErr, tc.want)
+			}
+			if hint := errfmt.Classify(runErr).Hint; hint != "" {
+				t.Fatalf("hint = %q, want none: --timeout is not the request timeout", hint)
+			}
+		})
 	}
 }
 
