@@ -516,3 +516,38 @@ func TestTestersImportDryRunRowFailureKeepsTypedError(t *testing.T) {
 		})
 	}
 }
+
+func TestTestersImportAbortErrorsAreTyped(t *testing.T) {
+	dir := t.TempDir()
+	csvPath := filepath.Join(dir, "testers.csv")
+	if err := os.WriteFile(csvPath, []byte("email\nsomeone@example.com\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, input, testers, wantType, wantHint string
+		wantExit                                 int
+	}{
+		{name: "email matches two testers", input: csvPath, testers: `{"data":[{"type":"betaTesters","id":"t1","attributes":{"email":"someone@example.com"}},{"type":"betaTesters","id":"t2","attributes":{"email":"Someone@example.com"}}]}`, wantType: "resource_conflict", wantHint: "asc testflight testers list --app APP_ID --email EMAIL", wantExit: cmd.ExitError},
+		{name: "tester without ID", input: csvPath, testers: `{"data":[{"type":"betaTesters","id":"","attributes":{"email":"someone@example.com"}}]}`, wantType: "dependency_failed", wantExit: cmd.ExitError},
+		{name: "missing input file", input: filepath.Join(dir, "missing.csv"), wantType: "file_not_found", wantExit: cmd.ExitError},
+		{name: "input is a directory", input: dir, wantType: "invalid_input", wantExit: cmd.ExitUsage},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			if tc.testers != "" {
+				reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=a1", "filter[email]=someone@example.com", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(http.StatusOK, tc.testers))
+			}
+
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "testflight", "testers", "import", "--app", "a1", "--input", tc.input, "--dry-run")
+			var envelope struct {
+				Error struct {
+					Type string `json:"type"`
+					Hint string `json:"hint"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil || stdout != "" || code != tc.wantExit || envelope.Error.Type != tc.wantType || !strings.Contains(envelope.Error.Hint, tc.wantHint) {
+				t.Fatalf("exit=%d stdout=%q stderr=%s, want exit %d type %s hint %q", code, stdout, stderr, tc.wantExit, tc.wantType, tc.wantHint)
+			}
+		})
+	}
+}
