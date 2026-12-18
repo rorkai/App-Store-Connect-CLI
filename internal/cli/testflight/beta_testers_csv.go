@@ -510,6 +510,20 @@ Examples:
 					continue
 				}
 
+				refusal, err := newTesterInternalGroupRefusal(ctx, d, client, groupResolver, resolvedAppID, emailValue, groupIDs)
+				if err != nil {
+					apiFailure = cmp.Or(apiFailure, err)
+					refusal = err.Error()
+				}
+				if refusal != "" {
+					summary.Failed++
+					summary.Failures = append(summary.Failures, asc.BetaTestersImportFailure{Row: rowNumber, Email: emailValue, Error: refusal})
+					if !*continueOnError {
+						break
+					}
+					continue
+				}
+
 				if *dryRun {
 					summary.Created++
 					continue
