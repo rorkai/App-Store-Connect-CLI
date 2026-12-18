@@ -27,6 +27,10 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 )
 
+// planReasonLocalizationMissingLocally marks a delete planned because App
+// Store Connect has a localization that --dir does not.
+const planReasonLocalizationMissingLocally = "localization missing locally"
+
 var (
 	appInfoPlanFields = []string{
 		"name",
@@ -2284,7 +2288,7 @@ func buildScopePlan(
 					Locale:  locale,
 					Version: version,
 					Field:   field,
-					Reason:  "localization missing locally",
+					Reason:  planReasonLocalizationMissingLocally,
 					From:    remoteValue,
 				})
 				localeChanged = true

@@ -534,7 +534,7 @@ func metadataMutationErrorPrefix(commandName string) string {
 func localizationsMissingLocally(deletes []PlanItem) []string {
 	var paths []string
 	for _, item := range deletes {
-		if item.Reason != "localization missing locally" {
+		if item.Reason != planReasonLocalizationMissingLocally {
 			continue
 		}
 		path := item.Scope + "/" + item.Locale
