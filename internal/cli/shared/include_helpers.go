@@ -2,6 +2,7 @@ package shared
 
 import (
 	"slices"
+	"strings"
 )
 
 // HasInclude returns true when include is present in values.
@@ -10,10 +11,14 @@ func HasInclude(values []string, include string) bool {
 }
 
 // NormalizeSelection validates comma-separated values against an allow-list.
+// A blank value selects nothing; separators without values are invalid.
 func NormalizeSelection(value string, allowed []string, flagName string) ([]string, error) {
 	values := SplitCSV(value)
 	if len(values) == 0 {
-		return nil, nil
+		if strings.TrimSpace(value) == "" {
+			return nil, nil
+		}
+		return nil, &InvalidFlagValueError{Flag: flagName, Allowed: allowed, List: true, Message: flagName + " must not be empty"}
 	}
 
 	allowedSet := make(map[string]struct{}, len(allowed))
