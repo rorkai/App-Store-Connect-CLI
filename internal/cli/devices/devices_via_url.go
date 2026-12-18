@@ -570,8 +570,9 @@ func (server *deviceURLServer) countAcceptedDevice() {
 	}
 }
 
-// streamArrival writes one JSON receipt line for a device arrival. The caller
-// must hold server.mu so receipts are written whole and in arrival order.
+// streamArrival writes one JSON receipt line for a device arrival. Registrations
+// run concurrently, so receipts follow completion order, not arrival order. The
+// caller must hold server.mu so each receipt line is written whole.
 func (server *deviceURLServer) streamArrival(record asc.DeviceURLRegistration) {
 	if server.stream == nil || server.streamErr != nil {
 		return
