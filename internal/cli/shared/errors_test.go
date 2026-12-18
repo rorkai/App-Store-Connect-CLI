@@ -213,6 +213,7 @@ func TestUsageErrorKindComesFromTheCreator(t *testing.T) {
 		"security key required by Apple: %w; after installing a supported build, run 'asc web auth login --two-factor-method security-key' explicitly":                                                  true,
 		"security key required by Apple; retry with --two-factor-method security-key":                                                                                                                   true,
 		"web apps create failed: access grant partially applied; manual access repair may be required: %w":                                                                                              true,
+		"no app found for bundle ID %q (exact match required); use asc apps list to discover apps":                                                                                                      true,
 	}
 	fset := token.NewFileSet()
 	var untyped []string
