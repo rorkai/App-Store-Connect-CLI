@@ -178,3 +178,58 @@ func TestUpdateAllAtLeavesUnchangedConfigInReadOnlyDirectoryUnlocked(t *testing.
 		t.Fatalf("Lstat(read-only lock) error = %v, want not exist", err)
 	}
 }
+
+func TestUpdateAllAtRestoresConfigReplacedBeforeSyncFailed(t *testing.T) {
+	tests := []struct {
+		name  string
+		count int
+	}{
+		{name: "only config", count: 1},
+		{name: "second of two configs", count: 2},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			paths := make([]string, test.count)
+			for i := range paths {
+				paths[i] = filepath.Join(t.TempDir(), "config.json")
+				if err := SaveAt(paths[i], &Config{AppID: "original"}); err != nil {
+					t.Fatalf("SaveAt() error: %v", err)
+				}
+			}
+			last := paths[len(paths)-1]
+			syncErr := errors.New("sync failure")
+			failed := false
+			previousSyncDirFn := syncDirFn
+			syncDirFn = func(dir string) error {
+				if failed || dir != filepath.Dir(last) {
+					return nil
+				}
+				if cfg, err := LoadAt(last); err == nil && cfg.AppID == "changed" {
+					failed = true
+					return syncErr
+				}
+				return nil
+			}
+			t.Cleanup(func() { syncDirFn = previousSyncDirFn })
+
+			err := UpdateAllAt(context.Background(), paths, func(cfgs []*Config, _ []bool) error {
+				for _, cfg := range cfgs {
+					cfg.AppID = "changed"
+				}
+				return nil
+			})
+			if !errors.Is(err, syncErr) {
+				t.Fatalf("UpdateAllAt() error = %v, want sync failure", err)
+			}
+			for _, path := range paths {
+				cfg, err := LoadAt(path)
+				if err != nil {
+					t.Fatalf("LoadAt() error: %v", err)
+				}
+				if cfg.AppID != "original" {
+					t.Fatalf("%s app_id = %q, want restored to original", path, cfg.AppID)
+				}
+			}
+		})
+	}
+}
