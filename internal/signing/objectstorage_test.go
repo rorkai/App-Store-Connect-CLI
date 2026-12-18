@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -151,6 +153,38 @@ func TestObjectStorageSupportsBucketRootAndPaginates(t *testing.T) {
 	}
 	if len(listed) != 3 {
 		t.Fatalf("fetched %v, want the three artifacts across paginated listings only", listed)
+	}
+}
+
+func TestObjectStorageListsContentsInterleavedWithOtherElements(t *testing.T) {
+	fake := newObjectTestServer(t)
+	fake.HTTP.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		_, _ = io.WriteString(w, `<?xml version="1.0" encoding="UTF-8"?>
+<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
+  <Name>`+objectTestBucket+`</Name>
+  <Prefix>asc/</Prefix>
+  <Contents><Key>asc/certs/one.cer.enc</Key><ETag>"1"</ETag><Size>1</Size></Contents>
+  <CommonPrefixes><Prefix>asc/profiles/</Prefix></CommonPrefixes>
+  <Contents><Key>asc/certs/two.cer.enc</Key><ETag>"2"</ETag><Size>1</Size></Contents>
+  <KeyCount>3</KeyCount>
+  <Contents><Key>asc/certs/three.cer.enc</Key><ETag>"3"</ETag><Size>1</Size></Contents>
+  <MaxKeys>1000</MaxKeys>
+  <IsTruncated>false</IsTruncated>
+</ListBucketResult>`)
+	})
+
+	artifacts, err := newObjectTestStore(t, fake, objectTestPrefix).listArtifacts(context.Background())
+	if err != nil {
+		t.Fatalf("listArtifacts() error: %v", err)
+	}
+	want := map[string]string{
+		"certs/one.cer":   "asc/certs/one.cer.enc",
+		"certs/two.cer":   "asc/certs/two.cer.enc",
+		"certs/three.cer": "asc/certs/three.cer.enc",
+	}
+	if !maps.Equal(artifacts, want) {
+		t.Fatalf("listArtifacts() = %v, want %v", artifacts, want)
 	}
 }
 
