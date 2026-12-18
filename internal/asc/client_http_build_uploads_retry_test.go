@@ -322,6 +322,22 @@ func TestClientRetries_ApplyRequestTimeout(t *testing.T) {
 				return err
 			},
 		},
+		{
+			name: "streamed performance overview read",
+			ok:   `{}`,
+			call: func(ctx context.Context, client *Client) error {
+				_, err := client.GetPerformanceOverviewForApp(ctx, "6759231657", nil)
+				return err
+			},
+		},
+		{
+			name: "notary status read",
+			ok:   `{"data":{"type":"submissions","id":"2efe2717-52ef-43a5-96dc-0797e4ca1041","attributes":{"status":"Accepted"}}}`,
+			call: func(ctx context.Context, client *Client) error {
+				_, err := client.GetNotarizationStatus(ctx, "2efe2717-52ef-43a5-96dc-0797e4ca1041")
+				return err
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
