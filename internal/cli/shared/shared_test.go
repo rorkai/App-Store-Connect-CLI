@@ -1418,18 +1418,41 @@ func TestResolveCredentials_KeychainNeedingApprovalIsADependencyFailure(t *testi
 	t.Cleanup(func() { selectedProfile = previousProfile })
 
 	previous := getCredentialsWithSourceFn
-	getCredentialsWithSourceFn = func(string) (*config.Config, string, error) {
-		return nil, "", fmt.Errorf("%w; run `asc auth status --validate` once in Terminal", auth.ErrKeychainInteractionNotAllowed)
-	}
 	t.Cleanup(func() { getCredentialsWithSourceFn = previous })
 
-	_, err := resolveCredentials()
-	if !errors.Is(err, ErrMissingAuth) || !errors.Is(err, auth.ErrKeychainInteractionNotAllowed) {
-		t.Fatalf("resolveCredentials() error = %v, want missing auth wrapping the keychain approval error", err)
+	for _, tc := range []struct {
+		name   string
+		stored error
+		want   error
+	}{
+		{name: "needs approval", stored: fmt.Errorf("%w; run `asc auth status --validate` once in Terminal", auth.ErrKeychainInteractionNotAllowed), want: auth.ErrKeychainInteractionNotAllowed},
+		// The config file was already tried, so the keychain bypass cannot help.
+		{name: "unreachable with no config copy", stored: unreachableKeychainError{}, want: auth.ErrKeychainUnreachable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			getCredentialsWithSourceFn = func(string) (*config.Config, string, error) { return nil, "", tc.stored }
+
+			_, err := resolveCredentials()
+			if !errors.Is(err, ErrMissingAuth) || !errors.Is(err, tc.want) || strings.Contains(err.Error(), "ASC_BYPASS_KEYCHAIN") {
+				t.Fatalf("resolveCredentials() error = %v, want missing auth wrapping %v without the keychain bypass", err, tc.want)
+			}
+			if diagnostic, ok := DiagnosticFromError(err); !ok || diagnostic.Code != DiagnosticDependencyFailed {
+				t.Fatalf("diagnostic = %+v (found %t), want %q", diagnostic, ok, DiagnosticDependencyFailed)
+			}
+		})
 	}
-	if diagnostic, ok := DiagnosticFromError(err); !ok || diagnostic.Code != DiagnosticDependencyFailed {
-		t.Fatalf("diagnostic = %+v (found %t), want %q", diagnostic, ok, DiagnosticDependencyFailed)
-	}
+}
+
+// unreachableKeychainError is a keychain read that failed because this
+// process cannot reach the keychain, as credential resolution reports it.
+type unreachableKeychainError struct{}
+
+func (unreachableKeychainError) Error() string {
+	return "Failed to query keychain: One or more parameters passed to the function were not valid. (-50)"
+}
+
+func (unreachableKeychainError) Is(target error) bool {
+	return target == auth.ErrKeychainUnreachable || target == auth.ErrKeychainReadFailed
 }
 
 func TestResolveCredentials_PartialEnvIDsDifferingFromStoredWarn(t *testing.T) {

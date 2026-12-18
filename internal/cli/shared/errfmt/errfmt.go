@@ -34,6 +34,7 @@ const (
 		" and run `" + auth.LoginCommandExample + "` (or set ASC_KEY_ID/ASC_ISSUER_ID/ASC_PRIVATE_KEY_PATH)."
 	keychainEnvCredentialsHint = "With no profile selected, ASC_KEY_ID, ASC_ISSUER_ID (or ASC_KEY_TYPE=individual for an individual key) and ASC_PRIVATE_KEY_PATH supply the key without the keychain."
 	keychainApprovalHint       = "A stored API key needs keychain approval, which a run without a terminal cannot ask for. Run `asc auth status --validate` once in Terminal and choose Always Allow. " + keychainEnvCredentialsHint
+	keychainUnreachableHint    = "With no profile selected, ASC_KEY_ID, ASC_ISSUER_ID (or ASC_KEY_TYPE=individual for an individual key) and ASC_PRIVATE_KEY_PATH or ASC_PRIVATE_KEY supply the key without the keychain, or store a config-file profile with `asc auth login --bypass-keychain`."
 	keychainReadFailedHint     = "This process cannot read the system keychain. Set ASC_BYPASS_KEYCHAIN=1 to use credentials from the config file instead. " + keychainEnvCredentialsHint
 	unauthorizedHint           = "App Store Connect rejected the API key: it may have been revoked, its key ID or issuer ID may not match the private key, or this computer's clock may be wrong. " +
 		"Test stored keys with `asc auth status --validate`, and replace a revoked key with a new one from " + auth.APIKeysURL + " using `asc auth login`."
@@ -171,6 +172,10 @@ func classify(path string, err error) ClassifiedError {
 			return ClassifiedError{Message: err.Error(), Hint: keychainEnvCredentialsHint}
 		}
 		return ClassifiedError{Message: err.Error()}
+	}
+
+	if errors.Is(err, shared.ErrMissingAuth) && errors.Is(err, auth.ErrKeychainUnreachable) {
+		return ClassifiedError{Message: err.Error(), Hint: keychainUnreachableHint}
 	}
 
 	// The message already names the keychain bypass, and the unread keychain
@@ -594,6 +599,8 @@ func JSONRecoveryHint(path string, err error) string {
 		return symlinkedConfigHint
 	case errors.Is(err, shared.ErrMissingAuth) && errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
 		return keychainApprovalHint
+	case errors.Is(err, shared.ErrMissingAuth) && errors.Is(err, auth.ErrKeychainUnreachable):
+		return "This process cannot reach the system keychain, and the config file has no credentials for this profile. " + keychainUnreachableHint
 	case errors.Is(err, shared.ErrMissingAuth) && errors.Is(err, auth.ErrKeychainReadFailed):
 		return keychainReadFailedHint
 	case errors.Is(err, shared.ErrMissingAuth):
