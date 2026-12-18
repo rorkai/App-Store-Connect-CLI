@@ -61,6 +61,39 @@ func TestScreenshotUploadSurvivesTransientSettlementRead(t *testing.T) {
 	})
 }
 
+func TestScreenshotUploadKeepsUploadedStateWhenDeliveryLagsCommit(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	t.Cleanup(asc.SetMediaPollIntervalsForTest(time.Millisecond, time.Millisecond))
+	root := t.TempDir()
+	path := writeAssetsTestPNG(t, root, "01-home.png")
+	size := fileSize(t, path)
+	awaiting := `{"data":{"type":"appScreenshots","id":"screenshot-1","attributes":{"assetDeliveryState":{"state":"AWAITING_UPLOAD"}}}}`
+	transport := assetsUploadRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.Method + " " + req.URL.Path {
+		case "POST /v1/appScreenshots":
+			return assetsJSONResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"screenshot-1","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/upload","length":%d,"offset":0}]}}}`, size))
+		case "PUT /upload":
+			return assetsJSONResponse(http.StatusOK, "{}")
+		case "PATCH /v1/appScreenshots/screenshot-1", "GET /v1/appScreenshots/screenshot-1":
+			return assetsJSONResponse(http.StatusOK, awaiting)
+		default:
+			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+		}
+	})
+	previous := http.DefaultTransport
+	http.DefaultTransport = transport
+	t.Cleanup(func() { http.DefaultTransport = previous })
+	client := newAssetsUploadTestClient(t)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		_, pending, err := uploadScreenshotAsset(ctx, nil, client, "set-1", root, path)
+		if err == nil || pending.AssetID != "screenshot-1" || !pending.hasUploadedBytes() {
+			t.Fatalf("pending=%+v err=%v, want resumable uploaded asset after settlement timeout", pending, err)
+		}
+	})
+}
+
 func TestScreenshotUploadRecoversLostCommitResponse(t *testing.T) {
 	t.Setenv("ASC_MAX_RETRIES", "0")
 	root := t.TempDir()

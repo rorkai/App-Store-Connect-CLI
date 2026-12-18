@@ -876,9 +876,7 @@ func uploadScreenshotAssetFromFile(ctx context.Context, stderr io.Writer, client
 	pending.State = "UPLOADED"
 
 	state, err := commitAndWaitForScreenshotDelivery(ctx, stderr, client, pending)
-	if strings.TrimSpace(state) != "" {
-		pending.State = strings.ToUpper(strings.TrimSpace(state))
-	}
+	pending.recordDeliveryState(state)
 	if err != nil {
 		return asc.AssetUploadResultItem{}, pending, err
 	}

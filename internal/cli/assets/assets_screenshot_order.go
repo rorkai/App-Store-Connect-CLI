@@ -176,6 +176,16 @@ func (pending screenshotPendingAsset) hasUploadedBytes() bool {
 	return state == "UPLOADED" || state == "UPLOAD_COMPLETE" || state == "COMPLETE"
 }
 
+// recordDeliveryState keeps a pending asset's upload stage from moving back
+// to AWAITING_UPLOAD when Apple's delivery state lags a committed upload.
+func (pending *screenshotPendingAsset) recordDeliveryState(state string) {
+	state = strings.ToUpper(strings.TrimSpace(state))
+	if state == "" || (state == "AWAITING_UPLOAD" && pending.hasUploadedBytes()) {
+		return
+	}
+	pending.State = state
+}
+
 func reconcilePendingScreenshotAsset(ctx context.Context, stderr io.Writer, client *asc.Client, pending screenshotPendingAsset, sourceRootPath string) (asc.AssetUploadResultItem, screenshotPendingAsset, error) {
 	remote, err := getScopedAppScreenshot(ctx, client, pending.AssetID)
 	if err != nil {
@@ -250,9 +260,7 @@ func waitForPendingScreenshotDelivery(ctx context.Context, stderr io.Writer, cli
 }
 
 func finishPendingScreenshotDelivery(ctx context.Context, pending screenshotPendingAsset, state string, err error) (asc.AssetUploadResultItem, screenshotPendingAsset, error) {
-	if strings.TrimSpace(state) != "" {
-		pending.State = strings.ToUpper(strings.TrimSpace(state))
-	}
+	pending.recordDeliveryState(state)
 	if err != nil {
 		return asc.AssetUploadResultItem{}, pending, err
 	}
