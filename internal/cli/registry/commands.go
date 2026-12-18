@@ -10,6 +10,7 @@ import (
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/suggest"
 )
 
 type commandInventory struct {
@@ -90,7 +91,7 @@ Examples:
 			} else {
 				selected := findExactCommand(c.CommandsFor(path[0]), path)
 				if selected == nil {
-					return d.UsageError("unknown command family; run asc commands to list command families")
+					return shared.WithDiagnostic(d.InvalidUsageError(c.unknownFamilyMessage(path)), shared.DiagnosticInvalidInput, "--family")
 				}
 				result.Family = strings.Join(path, " ")
 				appendCommandEntries(&result.Commands, selected, path)
@@ -102,6 +103,56 @@ Examples:
 			return encoder.Encode(result)
 		},
 	}
+}
+
+// unknownFamilyMessage names the --family paths nearest to a path that names
+// no command, dropping a leading "asc", or else the deepest family whose
+// subcommands the caller can list.
+func (c *Catalog) unknownFamilyMessage(path []string) string {
+	if len(path) > 1 && path[0] == "asc" {
+		path = path[1:]
+	}
+	commands := c.CommandsFor(path[0])
+	for i, part := range path {
+		names := make([]string, 0, len(commands))
+		for _, command := range commands {
+			if command != nil && !shared.HiddenFromDiscovery(command) {
+				names = append(names, command.Name)
+			}
+		}
+		j := slices.IndexFunc(commands, func(command *ffcli.Command) bool {
+			return command != nil && command.Name == part
+		})
+		if j != -1 && i < len(path)-1 {
+			commands = commands[j].Subcommands
+			continue
+		}
+		matches := [][]string{path}
+		if j == -1 && len(names) == 0 {
+			matches = [][]string{path[:i]}
+		} else if j == -1 {
+			matches = nil
+			for _, name := range suggest.Commands(part, names) {
+				matches = append(matches, append(slices.Clone(path[:i]), name))
+			}
+		}
+		suggestions := make([]string, 0, len(matches))
+		for _, match := range matches {
+			if rendered, ok := shared.ShellQuote(strings.Join(match, " ")); ok {
+				suggestions = append(suggestions, "asc commands --family "+rendered)
+			}
+		}
+		if len(suggestions) > 0 {
+			return "unknown command family; did you mean: " + strings.Join(suggestions, " or ")
+		}
+		if i > 0 {
+			if rendered, ok := shared.ShellQuote(strings.Join(path[:i], " ")); ok {
+				return "unknown command family; run asc commands --family " + rendered + " to list its subcommands"
+			}
+		}
+		break
+	}
+	return "unknown command family; run asc commands to list command families"
 }
 
 func findExactCommand(commands []*ffcli.Command, path []string) *ffcli.Command {

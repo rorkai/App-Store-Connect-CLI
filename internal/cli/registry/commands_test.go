@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"slices"
 	"strings"
@@ -193,5 +194,35 @@ func TestCommandInventoryDescribesTypesAndOnlyDeclaredDefaults(t *testing.T) {
 		if bytes.Contains(stdout.Bytes(), []byte(private)) {
 			t.Fatal("command discovery leaked a private value")
 		}
+	}
+}
+
+func TestCommandInventoryUnknownFamilyNamesTheNearestPath(t *testing.T) {
+	tests := []struct {
+		family string
+		want   string
+	}{
+		{family: "builds lists", want: "Error: unknown command family; did you mean: asc commands --family 'builds list' or asc commands --family 'builds links'"},
+		{family: "asc builds list", want: "Error: unknown command family; did you mean: asc commands --family 'builds list'"},
+		{family: "bilds", want: "Error: unknown command family; did you mean: asc commands --family builds"},
+		{family: "builds qqqqqq", want: "Error: unknown command family; run asc commands --family builds to list its subcommands"},
+		{family: "qqqqqq", want: "Error: unknown command family; run asc commands to list command families"},
+	}
+	for _, test := range tests {
+		t.Run(test.family, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			deps := shared.DefaultDeps()
+			deps.IO.Out, deps.IO.ErrOut = &stdout, &stderr
+			err := NewCatalogWithDeps("test", deps).newCommandsCommand(deps).ParseAndRun(context.Background(), []string{"--family", test.family})
+			if !errors.Is(err, flag.ErrHelp) || stdout.Len() != 0 {
+				t.Fatalf("err = %v, stdout = %q; want a usage error and no output", err, &stdout)
+			}
+			if line, _, _ := strings.Cut(stderr.String(), "\n"); line != test.want {
+				t.Fatalf("stderr = %q, want %q", line, test.want)
+			}
+			if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Parameter != "--family" {
+				t.Fatalf("diagnostic = %+v, want one naming --family", diagnostic)
+			}
+		})
 	}
 }
