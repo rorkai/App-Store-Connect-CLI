@@ -53,6 +53,15 @@ func TestTestFlightTestersAddBuildsNamesFailingSide(t *testing.T) {
 			wantParam:  "--build-id",
 			wantHint:   "internalBuildState STATE",
 		},
+		{
+			name:       "build missing export compliance",
+			post:       asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"The build is not in a valid state."}]}`),
+			betaDetail: asctest.JSON(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"autoNotifyEnabled":true,"internalBuildState":"MISSING_EXPORT_COMPLIANCE","externalBuildState":"MISSING_EXPORT_COMPLIANCE"}}}`),
+			wantExit:   rootcmd.ExitConflict,
+			wantCode:   shared.DiagnosticStateNotReady,
+			wantParam:  "--build-id",
+			wantHint:   "--uses-non-exempt-encryption",
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
