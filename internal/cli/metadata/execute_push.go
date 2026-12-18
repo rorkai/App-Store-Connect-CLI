@@ -372,6 +372,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	var actions []ApplyAction
 	var applyErr error
 	if localizationsSelected {
+		platformVersions := newPlatformVersionsRead(d, client, resolvedAppID, resolvedVersion.platform)
 		actions, applyErr = applyMetadataPlan(
 			ctx,
 			d,
@@ -388,7 +389,10 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 				mode:           ifExistsMode,
 				prefix:         errorPrefix,
 				lateAppInfoIDs: lateAppInfoIDs,
-				firstVersion:   newFirstVersionCheck(d, client, resolvedAppID, versionIDValue, resolvedVersion.platform),
+				firstVersion:   newFirstVersionCheck(platformVersions, versionIDValue, resolvedVersion.platform),
+				versionConflictFacts: newVersionConflictFacts(platformVersions, resolvedAppID, shared.LocalizationVersion{
+					ID: versionIDValue, VersionString: versionValue, Platform: resolvedVersion.platform, State: versionStateValue,
+				}),
 			},
 		)
 		if createdLocales := appInfoCreatedVersionLocales(actions, localVersion, managedVersionItems); len(createdLocales) > 0 {
