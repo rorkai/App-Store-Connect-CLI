@@ -212,10 +212,14 @@ func lockConfigs(ctx context.Context, paths []string) (func(), error) {
 		}
 		ordered[i] = resolveConfigPath(path)
 	}
-	slices.Sort(ordered)
-	if len(slices.Compact(slices.Clone(ordered))) != len(ordered) {
-		return nil, fmt.Errorf("failed to lock config: duplicate path in %q", paths)
+	for i := range paths {
+		for _, other := range paths[i+1:] {
+			if SamePath(paths[i], other) {
+				return nil, fmt.Errorf("failed to lock config: duplicate path in %q", paths)
+			}
+		}
 	}
+	slices.Sort(ordered)
 
 	ctx, cancel := context.WithTimeoutCause(ctx, configLockWait, errConfigLockTimeout)
 	defer cancel()
@@ -236,9 +240,15 @@ func lockConfigs(ctx context.Context, paths []string) (func(), error) {
 	return unlockAll, nil
 }
 
-// SamePath reports whether a and b name one config file once symlinks in
-// their existing directories are resolved, as the config lock resolves them.
+// SamePath reports whether a and b name one config file: the same file when
+// both exist, otherwise the same path once symlinks in their existing
+// directories are resolved, as the config lock resolves them.
 func SamePath(a, b string) bool {
+	infoA, errA := os.Stat(a)
+	infoB, errB := os.Stat(b)
+	if errA == nil && errB == nil {
+		return os.SameFile(infoA, infoB)
+	}
 	return resolveConfigPath(a) == resolveConfigPath(b)
 }
 
