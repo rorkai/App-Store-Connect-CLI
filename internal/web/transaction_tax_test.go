@@ -548,6 +548,35 @@ func TestTransactionTaxStatusHTTPErrorIsUnknownWithoutRegeneration(t *testing.T)
 	}
 }
 
+func TestTransactionTaxLateBrokerRefusalStaysDetectable(t *testing.T) {
+	refusing := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, &BrokerError{Status: http.StatusForbidden, Message: "SECRET_BROKER"}
+	})}
+	client := &Client{httpClient: refusing, baseURL: "https://appstoreconnect.apple.com", minRequestInterval: 0}
+	origin, err := url.Parse(client.baseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, call := range map[string]func() error{
+		"status polling": func() error {
+			_, _, err := client.pollTransactionTaxReport(context.Background(), 1234, 42, "job-123")
+			return err
+		},
+		"download": func() error {
+			_, err := client.openTransactionTaxDownload(context.Background(), origin, "/download/report.zip")
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := call()
+			refusal, ok := errors.AsType[*BrokerError](err)
+			if !ok || !refusal.BrokerRefusedRequest() || strings.Contains(err.Error(), "SECRET") {
+				t.Fatalf("error = %v, want a redacted detectable broker refusal", err)
+			}
+		})
+	}
+}
+
 func TestTransactionTaxRegionDerivationRejectsMalformedEarnedValue(t *testing.T) {
 	_, err := deriveTransactionTaxRegionIDs(transactionTaxMonth{
 		Summaries: []transactionTaxReportSummary{{Proceeds: []transactionTaxProceed{{
