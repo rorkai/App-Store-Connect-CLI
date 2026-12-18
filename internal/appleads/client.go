@@ -71,9 +71,8 @@ type Client struct {
 	privateKeyValue *ecdsa.PrivateKey
 	rateLimitMu     sync.RWMutex
 	lastRateLimit   RateLimit
-	// tokenRetryAt is when the token endpoint allows another request after a
-	// refresh ended on a Retry-After its initiator could not wait for. Guarded
-	// by tokenMu.
+	// tokenRetryAt is when the token endpoint's latest Retry-After allows
+	// another token request. Guarded by tokenMu.
 	tokenRetryAt  time.Time
 	tokenRetryErr error
 }
