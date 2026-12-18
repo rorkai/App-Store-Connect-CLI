@@ -2,6 +2,7 @@ package testflight
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -170,6 +171,42 @@ func internalBetaGroupNames(ctx context.Context, d *shared.Deps, client *asc.Cli
 		}
 	}
 	return names, nil
+}
+
+// newTesterInternalGroupRefusal explains why App Store Connect will refuse to
+// create email as a tester in groupIDs: internal groups take only existing App
+// Store Connect users. It returns "" when no group is internal, when the email
+// belongs to a team user, or when the key may not read team users, which leaves
+// the decision to the write.
+func newTesterInternalGroupRefusal(ctx context.Context, d *shared.Deps, client *asc.Client, resolver *betaGroupResolver, appID, email string, groupIDs []string) (string, error) {
+	if resolver == nil {
+		return "", nil
+	}
+	var internal []string
+	for _, id := range groupIDs {
+		if resolver.internalByID[id] {
+			internal = append(internal, fmt.Sprintf("%q (%s)", resolver.byID[id], id))
+		}
+	}
+	if len(internal) == 0 {
+		return "", nil
+	}
+	requestCtx, cancel := d.Timeout(ctx)
+	users, err := client.GetUsers(requestCtx, asc.WithUsersEmail(email))
+	cancel()
+	if errors.Is(err, asc.ErrForbidden) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("look up team user %q: %w", email, err)
+	}
+	for _, user := range users.Data {
+		if strings.EqualFold(strings.TrimSpace(user.Attributes.Username), email) {
+			return "", nil
+		}
+	}
+	return fmt.Sprintf("%s is not a tester of app %s or a user of your App Store Connect team, and %s is an internal group: internal groups take only App Store Connect users. Put the person in an external group instead; inviting them to the team (asc users invite) gives them a team role, which the Account Holder or an Admin decides.",
+		email, appID, strings.Join(internal, ", ")), nil
 }
 
 // reportBetaTesterAddConflict writes what the read-back changed to stderr.
