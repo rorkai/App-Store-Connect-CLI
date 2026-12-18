@@ -111,23 +111,29 @@ func TestRunJSONErrorTypesInvalidPlatformAlike(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("DO_NOT_TRACK", "1")
 	dir := t.TempDir()
-	const wantHint = "--platform must be one of: IOS, MAC_OS, TV_OS, VISION_OS."
-	for _, args := range [][]string{
-		{"apps", "info", "view", "--app", "1", "--platform", "FOO"},
-		{"metadata", "pull", "--app", "1", "--version", "1.0", "--dir", dir, "--platform", "FOO"},
-		{"metadata", "keywords", "audit", "--app", "1", "--version", "1.0", "--platform", "FOO"},
-		{"localizations", "list", "--app", "1", "--version", "1.0", "--platform", "FOO"},
-		{"versions", "list", "--app", "1", "--platform", "FOO"},
-		{"status", "--app", "1", "--platform", "FOO"},
-		{"builds", "wait", "--app", "1", "--build-number", "1", "--platform", "FOO"},
-		{"product-pages", "experiments", "create", "--v2", "--app", "1", "--name", "Test", "--traffic-proportion", "25", "--platform", "FOO"},
+	const platformHint = "--platform must be one of: IOS, MAC_OS, TV_OS, VISION_OS."
+	for _, tt := range []struct {
+		args     []string
+		wantHint string
+	}{
+		{[]string{"apps", "info", "view", "--app", "1", "--platform", "FOO"}, platformHint},
+		{[]string{"metadata", "pull", "--app", "1", "--version", "1.0", "--dir", dir, "--platform", "FOO"}, platformHint},
+		{[]string{"metadata", "keywords", "audit", "--app", "1", "--version", "1.0", "--platform", "FOO"}, platformHint},
+		{[]string{"localizations", "list", "--app", "1", "--version", "1.0", "--platform", "FOO"}, platformHint},
+		{[]string{"versions", "list", "--app", "1", "--platform", "FOO"}, platformHint},
+		{[]string{"status", "--app", "1", "--platform", "FOO"}, platformHint},
+		{[]string{"builds", "wait", "--app", "1", "--build-number", "1", "--platform", "FOO"}, platformHint},
+		{[]string{"product-pages", "experiments", "create", "--v2", "--app", "1", "--name", "Test", "--traffic-proportion", "25", "--platform", "FOO"}, platformHint},
+		{[]string{"builds", "list", "--app", "1", "--processing-state", "FOO"}, "Pass a comma-separated --processing-state list from: VALID, PROCESSING, FAILED, INVALID, all."},
+		{[]string{"versions", "create", "--app", "1", "--version", "1.0", "--if-exists", "FOO"}, "--if-exists must be one of: fail, skip, update."},
+		{[]string{"subscriptions", "offers", "introductory", "create", "--subscription-id", "1", "--territory", "USA", "--offer-duration", "ONE_MONTH", "--offer-mode", "FREE_TRIAL", "--number-of-periods", "1", "--target-subscription-plan-type", "FOO"}, "--target-subscription-plan-type must be one of: MONTHLY, UPFRONT."},
 	} {
-		t.Run(strings.Join(args[:2], " "), func(t *testing.T) {
+		t.Run(strings.Join(tt.args[:2], " "), func(t *testing.T) {
 			d := shared.DefaultDeps()
 			d.Client = func() (*asc.Client, error) { return nil, shared.ErrMissingAuth }
 			var stdout, stderr bytes.Buffer
 			d.IO.Out, d.IO.ErrOut = &stdout, &stderr
-			if got := RunWithDeps(append([]string{"--error-format=json"}, args...), "test-version", d); got != ExitUsage {
+			if got := RunWithDeps(append([]string{"--error-format=json"}, tt.args...), "test-version", d); got != ExitUsage {
 				t.Fatalf("exit = %d, want %d, stderr = %q", got, ExitUsage, stderr.String())
 			}
 			var envelope struct {
@@ -139,8 +145,8 @@ func TestRunJSONErrorTypesInvalidPlatformAlike(t *testing.T) {
 			if err := json.Unmarshal(stderr.Bytes(), &envelope); err != nil {
 				t.Fatalf("stderr must be one JSON error: %v, got %q", err, stderr.String())
 			}
-			if envelope.Error.Type != "invalid_input" || envelope.Error.Hint != wantHint {
-				t.Fatalf("error = %+v, want invalid_input with hint %q", envelope.Error, wantHint)
+			if envelope.Error.Type != "invalid_input" || envelope.Error.Hint != tt.wantHint {
+				t.Fatalf("error = %+v, want invalid_input with hint %q", envelope.Error, tt.wantHint)
 			}
 		})
 	}

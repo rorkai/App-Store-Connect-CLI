@@ -2,7 +2,6 @@ package shared
 
 import (
 	"flag"
-	"fmt"
 	"io"
 	"strings"
 
@@ -17,7 +16,7 @@ func NormalizeSubscriptionPlanType(value, source string) (asc.SubscriptionPlanTy
 	case asc.SubscriptionPlanTypeMonthly, asc.SubscriptionPlanTypeUpfront:
 		return planType, nil
 	default:
-		return "", fmt.Errorf("%s must be one of: MONTHLY, UPFRONT", source)
+		return "", &InvalidFlagValueError{Flag: source, Allowed: []string{string(asc.SubscriptionPlanTypeMonthly), string(asc.SubscriptionPlanTypeUpfront)}}
 	}
 }
 
@@ -44,7 +43,7 @@ func bindTargetSubscriptionPlanTypeFlagTo(stderr io.Writer, fs *flag.FlagSet) fu
 		}
 		planType, err := NormalizeSubscriptionPlanType(*value, "--"+targetSubscriptionPlanTypeFlagName)
 		if err != nil {
-			return "", invalidUsageErrorTo(stderr, err.Error())
+			return "", usageErrTo(stderr, err.Error(), err)
 		}
 		return planType, nil
 	}

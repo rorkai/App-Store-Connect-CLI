@@ -3,6 +3,8 @@ package shared
 import (
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -82,7 +84,13 @@ func normalizeBuildProcessingStateFilterTo(stderr io.Writer, raw string, options
 			return nil, invalidUsageErrorfTo(stderr, "%s value \"all\" cannot be combined with other states", flagName)
 		}
 		if _, ok := allowed[value]; !ok {
-			return nil, invalidUsageErrorfTo(stderr, "%s must be one of %s", flagName, allowedValuesHelp)
+			invalid := &InvalidFlagValueError{
+				Flag:    flagName,
+				Allowed: buildProcessingStateAllowedValues(aliasTargets),
+				List:    true,
+				Message: fmt.Sprintf("%s must be one of %s", flagName, allowedValuesHelp),
+			}
+			return nil, usageErrTo(stderr, invalid.Error(), invalid)
 		}
 
 		if target, ok := aliasTargets[value]; ok {
@@ -97,4 +105,10 @@ func normalizeBuildProcessingStateFilterTo(stderr io.Writer, raw string, options
 	}
 
 	return resolved, nil
+}
+
+func buildProcessingStateAllowedValues(aliasTargets map[string]string) []string {
+	aliases := slices.Sorted(maps.Keys(aliasTargets))
+	allowed := []string{asc.BuildProcessingStateValid, asc.BuildProcessingStateProcessing, asc.BuildProcessingStateFailed, asc.BuildProcessingStateInvalid}
+	return append(append(allowed, aliases...), "all")
 }
