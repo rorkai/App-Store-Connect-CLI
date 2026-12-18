@@ -1127,6 +1127,15 @@ func TestRun_UnknownChildGenericAliasesReachUncuratedGroups(t *testing.T) {
 				"  asc certificates --help\n",
 		},
 		{
+			name: "delete reaches revoke for certificates",
+			args: []string{"certificates", "delete"},
+			wantStderr: "Error: unknown command `asc certificates delete`\n" +
+				"Try:\n" +
+				"  asc certificates revoke --help\n" +
+				"For help:\n" +
+				"  asc certificates --help\n",
+		},
+		{
 			name: "rm reaches delete for profiles",
 			args: []string{"profiles", "rm"},
 			wantStderr: "Error: unknown command `asc profiles rm`\n" +
