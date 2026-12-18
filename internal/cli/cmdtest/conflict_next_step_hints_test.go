@@ -202,7 +202,7 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			if test.lookupMissingTester {
 				reg.Register(asctest.GET("/v1/builds/build-1/relationships/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1"}}`))
 				for range 2 {
-					reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=tester@example.com", "filter[apps]=app-1", "fields[betaTesters]=email", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+					reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=tester@example.com", "filter[apps]=app-1", "fields[betaTesters]=email,state", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
 				}
 			}
 			for _, lookup := range test.lookups {

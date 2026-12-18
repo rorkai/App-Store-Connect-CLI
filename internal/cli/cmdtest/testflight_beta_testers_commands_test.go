@@ -122,7 +122,7 @@ func TestTestFlightBetaTestersAddCreateRelationships(t *testing.T) {
 					reg.Register(asctest.GET("/v1/builds/"+id+"/relationships/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1"}}`))
 				}
 			}
-			fields := "email"
+			fields := "email,state"
 			if slices.Contains(test.args, "--group") {
 				fields = "email,firstName,lastName,inviteType,state"
 			}
@@ -619,7 +619,7 @@ func TestTestFlightBetaTestersRejectsBuildFromAnotherApp(t *testing.T) {
 }
 
 func TestTestFlightTestersAddBuildOnlyReconcilesExistingAndConcurrentTester(t *testing.T) {
-	for _, scenario := range []string{"existing", "concurrent", "new", "foreign", "duplicate"} {
+	for _, scenario := range []string{"existing", "concurrent", "new", "removed", "foreign", "duplicate"} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Setenv("ASC_APP_ID", "")
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
@@ -639,7 +639,7 @@ func TestTestFlightTestersAddBuildOnlyReconcilesExistingAndConcurrentTester(t *t
 					data = map[string]string{"type": "apps", "id": "app-2"}
 				case "GET /v1/betaTesters":
 					query := req.URL.Query()
-					if query.Get("filter[email]") != "tester@example.com" || !slices.Contains([]string{"app-1", "app-2"}, query.Get("filter[apps]")) || query.Get("fields[betaTesters]") != "email" {
+					if query.Get("filter[email]") != "tester@example.com" || !slices.Contains([]string{"app-1", "app-2"}, query.Get("filter[apps]")) || query.Get("fields[betaTesters]") != "email,state" {
 						t.Errorf("unexpected tester scope: %s", req.URL.RawQuery)
 					}
 					data = []any{}
@@ -649,12 +649,23 @@ func TestTestFlightTestersAddBuildOnlyReconcilesExistingAndConcurrentTester(t *t
 					if scenario == "duplicate" {
 						data = []any{tester, map[string]any{"type": "betaTesters", "id": "tester-2", "attributes": map[string]string{"email": "tester@example.com"}}}
 					}
+					if scenario == "removed" {
+						attributes := map[string]string{"email": "tester@example.com"}
+						if slices.Contains(strings.Split(query.Get("fields[betaTesters]"), ","), "state") {
+							attributes["state"] = "REVOKED"
+						}
+						stale := map[string]any{"type": "betaTesters", "id": "tester-gone", "attributes": attributes}
+						data = []any{stale}
+						if visible {
+							data = []any{stale, tester}
+						}
+					}
 				case "POST /v1/betaTesters":
 					creates++
-					if scenario == "concurrent" || scenario == "new" {
+					if scenario == "concurrent" || scenario == "new" || scenario == "removed" {
 						visible = true
 					}
-					if scenario == "new" {
+					if scenario == "new" || scenario == "removed" {
 						builds["build-2"] = true
 						w.WriteHeader(http.StatusCreated)
 						data = tester
@@ -673,6 +684,12 @@ func TestTestFlightTestersAddBuildOnlyReconcilesExistingAndConcurrentTester(t *t
 					if builds[strings.Split(req.URL.Path, "/")[3]] {
 						data = []map[string]string{{"type": "betaTesters", "id": "tester-1"}}
 					}
+				case "GET /v1/betaTesters/tester-gone", "POST /v1/betaTesters/tester-gone/relationships/builds":
+					w.WriteHeader(http.StatusNotFound)
+					if _, err := io.WriteString(w, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'betaTesters' with id 'tester-gone'"}]}`); err != nil {
+						t.Error(err)
+					}
+					return
 				case "POST /v1/betaTesters/tester-1/relationships/builds":
 					relationshipWrites++
 					var body struct{ Data []struct{ ID, Type string } }
@@ -726,10 +743,10 @@ func TestTestFlightTestersAddBuildOnlyReconcilesExistingAndConcurrentTester(t *t
 					t.Fatalf("build-only response must project only scoped identity: %s", response.Data)
 				}
 				wantCreates, wantWrites := 0, 1
-				if scenario == "concurrent" || scenario == "new" {
+				if scenario == "concurrent" || scenario == "new" || scenario == "removed" {
 					wantCreates = 1
 				}
-				if scenario == "new" {
+				if scenario == "new" || scenario == "removed" {
 					wantWrites = 0
 				}
 				if creates != wantCreates || relationshipWrites != wantWrites {
