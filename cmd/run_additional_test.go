@@ -1318,7 +1318,16 @@ func TestRun_UnknownCommandsReturnConciseRecovery(t *testing.T) {
 			args: []string{"asc", "webhooks", "create", "--app", "1", "--secret", "S3CR3T", "--name", "n"},
 			wantStderr: "Error: unknown command `asc asc`\n" +
 				"Try:\n" +
-				"  asc webhooks create --app 1 --secret SECRET --name n\n" +
+				"  asc webhooks create --app APP_ID --secret SECRET --name NAME\n" +
+				"For help:\n" +
+				"  asc --help\n",
+		},
+		{
+			name: "repeated program name before webhook URL and header values",
+			args: []string{"asc", "notify", "webhook", "--webhook", "https://example.com/hooks/S3CR3T?key=S3CR3T", "--header=Authorization: Bearer S3CR3T", "--header", "X-Key: S3CR3T", "--message", "Done"},
+			wantStderr: "Error: unknown command `asc asc`\n" +
+				"Try:\n" +
+				"  asc notify webhook --webhook WEBHOOK --header=HEADER --header HEADER --message MESSAGE\n" +
 				"For help:\n" +
 				"  asc --help\n",
 		},
