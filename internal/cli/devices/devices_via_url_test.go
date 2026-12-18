@@ -1144,6 +1144,58 @@ func TestDeviceURLStopDuringRateLimitBackoffSendsNoNewCreate(t *testing.T) {
 	})
 }
 
+func TestDeviceURLSessionEndRefusesQueuedCallbacks(t *testing.T) {
+	t.Setenv("ASC_TIMEOUT", "10s")
+	t.Setenv("ASC_TIMEOUT_SECONDS", "")
+	tests := []struct {
+		name       string
+		maxDevices int
+		queuedUDID string
+	}{
+		{name: "queued behind --max-devices", maxDevices: 1, queuedUDID: "1111111111111111"},
+		{name: "queued behind the same UDID", queuedUDID: "ABCDEF0123456789"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				release := make(chan struct{})
+				client := newDeviceURLTestClient(t, func(req *http.Request) *http.Response {
+					if req.Method == http.MethodGet {
+						return deviceURLJSON(http.StatusOK, `{"data":[]}`)
+					}
+					<-release
+					return deviceURLJSON(http.StatusCreated, `{"data":{"type":"devices","id":"dev-1"}}`)
+				})
+				sessionCtx, endSession := context.WithCancel(context.Background())
+				server := &deviceURLServer{token: "token", platform: "IOS", confirm: true, client: client, timeout: shared.ContextWithTimeout, seen: map[string]struct{}{}, session: sessionCtx, maxDevices: test.maxDevices, limitDone: make(chan struct{})}
+				callback := func(udid string, rec *httptest.ResponseRecorder) {
+					req := httptest.NewRequest(http.MethodPost, "/callback?token="+mustDeviceCallbackToken(t, server), strings.NewReader(`{"UDID":"`+udid+`","PRODUCT":"iPhone"}`)).WithContext(sessionCtx)
+					server.callback(rec, req)
+				}
+				go callback("ABCDEF0123456789", httptest.NewRecorder())
+				synctest.Wait()
+				queued := httptest.NewRecorder()
+				queuedDone := make(chan struct{})
+				go func() {
+					defer close(queuedDone)
+					callback(test.queuedUDID, queued)
+				}()
+				synctest.Wait()
+
+				endSession()
+				<-queuedDone
+				close(release)
+				if err := server.stop(&http.Server{}); err != nil {
+					t.Fatalf("stop = %v, want nil", err)
+				}
+				if queued.Code != http.StatusGone || len(server.failures) != 0 || len(server.devices) != 1 {
+					t.Fatalf("queued status = %d failures = %#v devices = %d, want 410, none, and 1", queued.Code, server.failures, len(server.devices))
+				}
+			})
+		})
+	}
+}
+
 func TestDeviceURLTTLExpiryCreateOutcome(t *testing.T) {
 	t.Setenv("ASC_TIMEOUT", "10s")
 	t.Setenv("ASC_TIMEOUT_SECONDS", "")

@@ -71,6 +71,8 @@ type deviceURLServer struct {
 	// limitReached is set, and limitDone closed, when maxDevices is reached.
 	limitReached bool
 	limitDone    chan struct{}
+	// session is cancelled when the session ends by TTL, Ctrl-C, or --max-devices.
+	session context.Context
 }
 
 func serveDeviceRegistration(ctx context.Context, d *shared.Deps, options deviceURLServeOptions) (*asc.DeviceURLRegistrationResult, error) {
@@ -104,8 +106,11 @@ func serveDeviceRegistration(ctx context.Context, d *shared.Deps, options device
 	if publicURL == "" {
 		publicURL = "http://" + bound
 	}
+	waitCtx, cancel := deviceRegistrationSessionContext(ctx, options.TTL)
+	defer cancel()
 	serverState := &deviceURLServer{
 		token:      token,
+		session:    waitCtx,
 		name:       options.Name,
 		platform:   options.Platform,
 		confirm:    options.Confirm,
@@ -121,8 +126,6 @@ func serveDeviceRegistration(ctx context.Context, d *shared.Deps, options device
 	mux.HandleFunc("/enroll", serverState.enroll)
 	mux.HandleFunc("/profile", serverState.profile)
 	mux.HandleFunc("/callback", serverState.callback)
-	waitCtx, cancel := deviceRegistrationSessionContext(ctx, options.TTL)
-	defer cancel()
 	httpServer := &http.Server{
 		Handler:           mux,
 		BaseContext:       func(net.Listener) context.Context { return waitCtx },
@@ -294,7 +297,13 @@ func (server *deviceURLServer) callback(w http.ResponseWriter, r *http.Request) 
 func (server *deviceURLServer) sessionEnded() bool {
 	server.mu.Lock()
 	defer server.mu.Unlock()
-	return server.stopped || server.limitReached
+	return server.sessionEndedLocked()
+}
+
+// sessionEndedLocked also counts a cancelled session as ended, since TTL
+// expiry and Ctrl-C cancel it before stop runs. The caller must hold server.mu.
+func (server *deviceURLServer) sessionEndedLocked() bool {
+	return server.stopped || server.limitReached || (server.session != nil && server.session.Err() != nil)
 }
 
 func (server *deviceURLServer) validToken(r *http.Request) bool {
@@ -305,7 +314,7 @@ func (server *deviceURLServer) validToken(r *http.Request) bool {
 func (server *deviceURLServer) issueCallbackToken() (string, error) {
 	server.mu.Lock()
 	defer server.mu.Unlock()
-	if server.stopped || server.limitReached {
+	if server.sessionEndedLocked() {
 		return "", errDeviceRegistrationSessionEnded
 	}
 	if len(server.callbackTokens) >= maxPendingDeviceCallbackTokens {
@@ -370,7 +379,7 @@ func (server *deviceURLServer) acceptDevice(ctx context.Context, token, udid, pr
 	}()
 
 	for {
-		if server.stopped || server.limitReached {
+		if server.sessionEndedLocked() {
 			return record, errDeviceRegistrationSessionEnded
 		}
 		if err := server.claimCallbackToken(token, normalized); err != nil {
