@@ -337,17 +337,24 @@ func TestRetainedGlobalConfigCredentials(t *testing.T) {
 }
 
 func TestRemoveAllCredentialsIncludeGlobalClearsHardLinkedOverrideAndGlobalConfig(t *testing.T) {
-	fixture := newScopedLogoutFixture(t)
-	linked := filepath.Join(filepath.Dir(fixture.globalPath), "linked.json")
-	if err := os.Link(fixture.globalPath, linked); err != nil {
-		t.Skipf("hard links unavailable: %v", err)
-	}
-	t.Setenv("ASC_CONFIG_PATH", linked)
+	for _, name := range []string{"linked.json", "CONFIG.JSON"} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newScopedLogoutFixture(t)
+			linked := filepath.Join(filepath.Dir(fixture.globalPath), name)
+			if _, err := os.Lstat(linked); err == nil {
+				t.Skip("the filesystem is case-insensitive")
+			}
+			if err := os.Link(fixture.globalPath, linked); err != nil {
+				t.Skipf("hard links unavailable: %v", err)
+			}
+			t.Setenv("ASC_CONFIG_PATH", linked)
 
-	if err := RemoveAllCredentialsWithOptions(RemoveOptions{IncludeGlobalConfig: true}); err != nil {
-		t.Fatalf("RemoveAllCredentialsWithOptions() error: %v", err)
-	}
+			if err := RemoveAllCredentialsWithOptions(RemoveOptions{IncludeGlobalConfig: true}); err != nil {
+				t.Fatalf("RemoveAllCredentialsWithOptions() error: %v", err)
+			}
 
-	requireConfigKeyNames(t, linked)
-	requireConfigKeyNames(t, fixture.globalPath)
+			requireConfigKeyNames(t, linked)
+			requireConfigKeyNames(t, fixture.globalPath)
+		})
+	}
 }

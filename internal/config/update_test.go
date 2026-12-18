@@ -152,22 +152,32 @@ func TestSamePathMatchesPathsReachingOneConfig(t *testing.T) {
 		t.Skipf("hard links unavailable: %v", err)
 	}
 	_, caseErr := os.Stat(filepath.Join(dir, ".asc", "CONFIG.json"))
+	if caseErr != nil {
+		if err := os.Link(filepath.Join(dir, "linked.json"), filepath.Join(dir, "LINKED.json")); err != nil {
+			t.Fatal(err)
+		}
+	}
 	tests := []struct {
 		name            string
 		a, b            string
 		want            bool
 		caseInsensitive bool
+		caseSensitive   bool
 	}{
 		{name: "symlinked directory", a: filepath.Join(dir, ".asc", "config.json"), b: filepath.Join(link, ".asc", "config.json"), want: true},
 		{name: "symlinked ancestor of a missing directory", a: filepath.Join(dir, "missing", "config.json"), b: filepath.Join(link, "missing", "config.json"), want: true},
 		{name: "case-different spelling", a: filepath.Join(dir, ".asc", "config.json"), b: filepath.Join(link, ".asc", "CONFIG.json"), want: true, caseInsensitive: true},
 		{name: "hard link", a: filepath.Join(dir, ".asc", "config.json"), b: filepath.Join(link, "linked.json"), want: false},
+		{name: "hard links named in different case", a: filepath.Join(dir, "linked.json"), b: filepath.Join(link, "LINKED.json"), want: false, caseSensitive: true},
 		{name: "different directories", a: filepath.Join(dir, ".asc", "config.json"), b: filepath.Join(link, "config.json"), want: false},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			if test.caseInsensitive && caseErr != nil {
 				t.Skip("the filesystem is case-sensitive")
+			}
+			if test.caseSensitive && caseErr == nil {
+				t.Skip("the filesystem is case-insensitive")
 			}
 			if got := SamePath(test.a, test.b); got != test.want {
 				t.Fatalf("SamePath(%q, %q) = %v, want %v", test.a, test.b, got, test.want)

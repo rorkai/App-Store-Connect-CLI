@@ -241,20 +241,35 @@ func lockConfigs(ctx context.Context, paths []string) (func(), error) {
 }
 
 // SamePath reports whether a and b name one directory entry, so replacing one
-// replaces the other. When both exist, that is the same file under a name
-// differing at most in case in the same directory; hard links in other
-// entries stay distinct. Otherwise it is the same path once symlinks in their
-// existing directories are resolved, as the config lock resolves them.
+// replaces the other. When both exist, that holds when their directories are
+// the same, they are the same file, and their names are byte-equal or differ
+// only in case with the directory listing at most one of the two spellings, as
+// a case-insensitive filesystem does. Hard links under other names, including
+// case variants a case-sensitive directory lists separately, stay distinct.
+// When either is missing, they are the same once symlinks in their existing
+// directories are resolved, as the config lock resolves them.
 func SamePath(a, b string) bool {
 	infoA, errA := os.Lstat(a)
 	infoB, errB := os.Lstat(b)
-	if errA == nil && errB == nil {
-		dirA, errA := os.Stat(filepath.Dir(a))
-		dirB, errB := os.Stat(filepath.Dir(b))
-		return errA == nil && errB == nil && os.SameFile(dirA, dirB) &&
-			os.SameFile(infoA, infoB) && strings.EqualFold(filepath.Base(a), filepath.Base(b))
+	if errA != nil || errB != nil {
+		return resolveConfigPath(a) == resolveConfigPath(b)
 	}
-	return resolveConfigPath(a) == resolveConfigPath(b)
+	dirA, errA := os.Stat(filepath.Dir(a))
+	dirB, errB := os.Stat(filepath.Dir(b))
+	nameA, nameB := filepath.Base(a), filepath.Base(b)
+	if errA != nil || errB != nil || !os.SameFile(dirA, dirB) || !os.SameFile(infoA, infoB) || !strings.EqualFold(nameA, nameB) {
+		return false
+	}
+	if nameA == nameB {
+		return true
+	}
+	dir, err := os.Open(filepath.Dir(a))
+	if err != nil {
+		return false
+	}
+	defer dir.Close()
+	names, err := dir.Readdirnames(-1)
+	return err == nil && (!slices.Contains(names, nameA) || !slices.Contains(names, nameB))
 }
 
 func resolveConfigPath(path string) string {
