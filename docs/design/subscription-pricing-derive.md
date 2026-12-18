@@ -60,7 +60,8 @@ yearly product relationship in the motivating example.
 - `--start-date`: optional `YYYY-MM-DD` schedule date.
 - `--preserved`: preserve current prices for existing subscribers.
 - `--auto-start-date`: when true, schedule approved/live target subscription
-  changes for tomorrow if `--start-date` is omitted; default true.
+  changes for tomorrow, or the earliest later date App Store Connect accepts,
+  if `--start-date` is omitted; default true.
 - `--workers`: concurrent target price-point lookups and mutations; range
   1-32, default 8.
 - `--dry-run`: calculate and print the complete plan without mutation.

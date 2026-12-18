@@ -29,7 +29,7 @@ func newSubscriptionsPricingDeriveCommand(d *shared.Deps) *ffcli.Command {
 	territory := fs.String("territory", "", "Limit derivation to one territory ID, 2-letter code, or name")
 	startDate := fs.String("start-date", "", "Start date (YYYY-MM-DD) for scheduled target price changes")
 	preserved := fs.Bool("preserved", false, "Preserve current target prices for existing subscribers")
-	autoStartDate := fs.Bool("auto-start-date", true, "Automatically schedule approved/live target subscriptions for tomorrow when --start-date is omitted")
+	autoStartDate := fs.Bool("auto-start-date", true, "Automatically schedule approved/live target subscriptions for tomorrow, or the earliest later date App Store Connect accepts, when --start-date is omitted")
 	dryRun := fs.Bool("dry-run", false, "Show derived target prices without applying them")
 	confirm := fs.Bool("confirm", false, "Confirm applying derived target prices (required unless --dry-run)")
 	workers := fs.Int("workers", defaultEqualizeWorkers, "Number of concurrent planning workers and price mutations")
@@ -232,9 +232,9 @@ Examples:
 				attrs.Preserved = preserved
 			}
 			var verificationErr error
-			result.Summary, result.Verification, verificationErr = applyAndVerifySubscriptionPriceDeriveRows(
+			result.Summary, result.Verification, result.StartDate, verificationErr = applyAndVerifySubscriptionPriceDeriveRows(
 				ctx,
-				d, client, targetID, result.Rows, *workers, attrs, effectiveAt, territoryID, "derived territory price", "derived target prices",
+				d, client, targetID, result.Rows, *workers, attrs, effectiveAt, autoScheduled, territoryID, "derived territory price", "derived target prices",
 			)
 			if err := d.PrintOutput(result, *output.Output, *output.Pretty); err != nil {
 				return err
@@ -281,20 +281,21 @@ func applyAndVerifySubscriptionPriceDeriveRows(
 	workers int,
 	attrs asc.SubscriptionPriceCreateAttributes,
 	effectiveAt time.Time,
+	autoScheduled bool,
 	territory string,
 	changeNoun string,
 	verifyNoun string,
-) (asc.SubscriptionPricingDeriveSummary, asc.SubscriptionPricingDeriveVerification, error) {
+) (asc.SubscriptionPricingDeriveSummary, asc.SubscriptionPricingDeriveVerification, string, error) {
 	planned := countSubscriptionPriceDeriveRows(rows, "planned")
 	fmt.Fprintf(d.IO.ErrOut, "Setting %d %s%s (%d worker%s)...\n", planned, changeNoun, pluralizeSubscriptionPriceDeriveCount(planned), workers, pluralizeSubscriptionPriceDeriveCount(workers))
-	applyCause := applySubscriptionPriceDeriveRows(ctx, d, client, targetSubscriptionID, rows, workers, attrs, effectiveAt)
+	startDate, effectiveAt, applyCause := applySubscriptionPriceDeriveRows(ctx, d, client, targetSubscriptionID, rows, workers, attrs, effectiveAt, autoScheduled)
 	appliedCount := countSubscriptionPriceDeriveRows(rows, "applied")
 
 	fmt.Fprintf(d.IO.ErrOut, "Verifying %s...\n", verifyNoun)
 	verification, err := verifySubscriptionPriceDeriveRows(ctx, d, client, targetSubscriptionID, effectiveAt, territory, rows, applyCause)
 	summary := shared.SummarizePriceLadderRows(rows)
 	summary.Applied = appliedCount
-	return summary, verification, err
+	return summary, verification, startDate, err
 }
 
 func applySubscriptionPriceDeriveRows(
@@ -306,7 +307,8 @@ func applySubscriptionPriceDeriveRows(
 	workers int,
 	attrs asc.SubscriptionPriceCreateAttributes,
 	effectiveAt time.Time,
-) error {
+	autoScheduled bool,
+) (string, time.Time, error) {
 	changes := make([]equalization, 0, len(rows))
 	for _, row := range rows {
 		if row.Status != "planned" {
@@ -329,7 +331,15 @@ func applySubscriptionPriceDeriveRows(
 				failures = append(failures, equalizeAttemptFailure{Target: change, Err: err})
 			}
 		} else {
-			_, failures = applyEqualizedPrices(ctx, d, client, targetSubscriptionID, changes, workers, attrs, effectiveAt, false)
+			remaining := changes
+			if autoScheduled {
+				// The rows were planned against the prices effective on the
+				// original date and are not re-planned when the date moves.
+				attrs, effectiveAt, failures = probeAutoScheduledStartDate(ctx, d, client, targetSubscriptionID, changes[0], attrs, effectiveAt)
+				remaining = changes[1:]
+			}
+			_, remainingFailures := applyEqualizedPrices(ctx, d, client, targetSubscriptionID, remaining, workers, attrs, effectiveAt, false)
+			failures = append(failures, remainingFailures...)
 		}
 	}
 	failureByTerritory := make(map[string]error, len(failures))
@@ -354,9 +364,9 @@ func applySubscriptionPriceDeriveRows(
 		row.Status = "applied"
 	}
 	if refused != nil {
-		return refused
+		return attrs.StartDate, effectiveAt, refused
 	}
-	return firstErr
+	return attrs.StartDate, effectiveAt, firstErr
 }
 
 func verifySubscriptionPriceDeriveRows(

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -320,5 +321,161 @@ func runEqualizeOnEarliestStartDateAppleAccepts(t *testing.T, baseAlreadyPriced 
 	}
 	if result.StartDate != "2026-11-14" || !result.AutoScheduled || result.Succeeded != 2 || result.Failed != 0 {
 		t.Fatalf("expected both territories scheduled for 2026-11-14, got %+v", result)
+	}
+}
+
+// ppp and derive share one apply path. An auto-scheduled run must adopt the
+// start date App Store Connect names, as equalize does, and read the prices
+// back on that date.
+func TestSubscriptionsPricingPPPAndDerive_AutoScheduleMovesToTheEarliestStartDateAppleAccepts(t *testing.T) {
+	const subID = "8000000001"
+	const sourceID = "8000000002"
+	tests := []struct {
+		name      string
+		args      []string
+		territory string
+		current   []deriveHTTPPrice
+		successor deriveHTTPPrice
+		next      func(t *testing.T) roundTripFunc
+	}{
+		{
+			name:      "ppp",
+			args:      []string{"subscriptions", "pricing", "ppp", "--subscription-id", subID, "--base-price", "9.99"},
+			territory: "IND",
+			current: []deriveHTTPPrice{
+				{priceID: "p-ind", pricePointID: "ind-999", territory: "IND", currency: "INR", customerPrice: "999"},
+				{priceID: "p-twn", pricePointID: "twn-390", territory: "TWN", currency: "TWD", customerPrice: "390"},
+				{priceID: "p-usa", pricePointID: "usa-999", territory: "USA", currency: "USD", customerPrice: "9.99"},
+				{priceID: "p-vgb", pricePointID: "vgb-999", territory: "VGB", currency: "USD", customerPrice: "9.99"},
+			},
+			successor: deriveHTTPPrice{priceID: "p-ind-new", pricePointID: "ind-199", territory: "IND", currency: "INR", customerPrice: "199"},
+			next: func(t *testing.T) roundTripFunc {
+				return pppTestTransport(t, new(int), nil)
+			},
+		},
+		{
+			name:      "derive",
+			args:      []string{"subscriptions", "pricing", "derive", "--source-subscription-id", sourceID, "--target-subscription-id", subID, "--multiplier", "10", "--territory", "Sweden"},
+			territory: "SWE",
+			current: []deriveHTTPPrice{
+				{priceID: "target-current-swe", pricePointID: "target-pp-swe-129", territory: "SWE", currency: "SEK", customerPrice: "129"},
+			},
+			successor: deriveHTTPPrice{priceID: "target-derived-swe", pricePointID: "target-pp-swe-89", territory: "SWE", currency: "SEK", customerPrice: "89"},
+			next: func(t *testing.T) roundTripFunc {
+				return func(req *http.Request) (*http.Response, error) {
+					switch {
+					case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionPriceTiers":
+						return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+					case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/"+sourceID+"/prices":
+						return jsonResponse(http.StatusOK, subscriptionPriceDerivePricesFixture([]deriveHTTPPrice{
+							{priceID: "source-price-swe", pricePointID: "source-pp-swe", territory: "SWE", currency: "SEK", customerPrice: "9"},
+						}))
+					case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/"+subID+"/pricePoints":
+						return jsonResponse(http.StatusOK, subscriptionPriceDerivePricePointsFixture([]deriveHTTPPricePoint{
+							{id: "target-pp-swe-89", territory: "SWE", customerPrice: "89"},
+							{id: "target-pp-swe-99", territory: "SWE", customerPrice: "99"},
+						}))
+					default:
+						t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+						return nil, nil
+					}
+				}
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			setPriceReplayRetryOptions(t)
+			// 11:01 PST on 2026-11-12: the Pacific next day is 2026-11-13, but
+			// App Store Connect only accepts 2026-11-14.
+			t.Cleanup(setRootNow(func() time.Time {
+				return time.Date(2026, time.November, 12, 19, 1, 0, 0, time.UTC)
+			}))
+
+			next := test.next(t)
+			acceptedStart := ""
+			var posts []string
+			installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch {
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/"+subID:
+					return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"subscriptions","id":"`+subID+`","attributes":{"state":"READY_FOR_SALE"}}}`), nil
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/"+subID+"/prices":
+					if acceptedStart == "" {
+						return jsonResponse(http.StatusOK, subscriptionPriceDerivePricesFixture(test.current))
+					}
+					// The current price stays in effect until the accepted one starts.
+					body := subscriptionPriceDerivePricesFixture(append(slices.Clone(test.current), test.successor))
+					successor := `"id":"` + test.successor.priceID + `","attributes":{`
+					return jsonResponse(http.StatusOK, strings.Replace(body, successor, successor+`"startDate":"`+acceptedStart+`",`, 1))
+				case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionPrices":
+					body, err := io.ReadAll(req.Body)
+					if err != nil {
+						t.Fatalf("ReadAll() error: %v", err)
+					}
+					var payload struct {
+						Data struct {
+							Attributes struct {
+								StartDate string `json:"startDate"`
+							} `json:"attributes"`
+							Relationships map[string]struct {
+								Data struct {
+									ID string `json:"id"`
+								} `json:"data"`
+							} `json:"relationships"`
+						} `json:"data"`
+					}
+					if err := json.Unmarshal(body, &payload); err != nil {
+						t.Fatalf("parse body: %v", err)
+					}
+					startDate := payload.Data.Attributes.StartDate
+					posts = append(posts, payload.Data.Relationships["territory"].Data.ID+"@"+startDate)
+					if startDate < "2026-11-14" {
+						return jsonHTTPResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"Invalid startDate=`+startDate+`, must be on or after 2026-11-14","source":{"pointer":"/data/attributes/startDate"}}]}`), nil
+					}
+					acceptedStart = startDate
+					return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"subscriptionPrices","id":"`+test.successor.priceID+`"}}`), nil
+				default:
+					return next(req)
+				}
+			}))
+
+			root := RootCommand("1.2.3")
+			root.FlagSet.SetOutput(io.Discard)
+			stdout, stderr := captureOutput(t, func() {
+				if err := root.Parse(append(slices.Clone(test.args), "--workers", "1", "--confirm", "--output", "json")); err != nil {
+					t.Fatalf("parse error: %v", err)
+				}
+				if err := root.Run(context.Background()); err != nil {
+					t.Fatalf("run error: %v", err)
+				}
+			})
+
+			wantPosts := test.territory + "@2026-11-13," + test.territory + "@2026-11-14"
+			if got := strings.Join(posts, ","); got != wantPosts {
+				t.Fatalf("expected one rejected POST, then the price on Apple's earliest date, got %s", got)
+			}
+			if !strings.Contains(stderr, "scheduling price changes for 2026-11-14") {
+				t.Fatalf("expected stderr to name the adopted start date, got %q", stderr)
+			}
+			var result struct {
+				StartDate     string `json:"startDate"`
+				AutoScheduled bool   `json:"autoScheduled"`
+				Summary       struct {
+					Applied  int `json:"applied"`
+					Verified int `json:"verified"`
+					Failed   int `json:"failed"`
+				} `json:"summary"`
+				Verification struct {
+					Status string `json:"status"`
+				} `json:"verification"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+				t.Fatalf("parse JSON result: %v", err)
+			}
+			if result.StartDate != "2026-11-14" || !result.AutoScheduled || result.Summary.Applied != 1 || result.Summary.Verified != 1 || result.Summary.Failed != 0 || result.Verification.Status != "completed" {
+				t.Fatalf("expected the price scheduled and verified on 2026-11-14, got %+v", result)
+			}
+		})
 	}
 }
