@@ -282,7 +282,11 @@ Examples:
 			} else if autoScheduled && len(allTerritories) > 0 {
 				baseTarget := allTerritories[0]
 				var baseFailures []equalizeAttemptFailure
-				priceAttrs, effectiveAt, baseFailures = probeAutoScheduledStartDate(ctx, d, client, subID, baseTarget, priceAttrs, effectiveAt)
+				var moved bool
+				priceAttrs, effectiveAt, baseFailures, moved = probeAutoScheduledStartDate(ctx, d, client, subID, baseTarget, priceAttrs, effectiveAt)
+				if moved {
+					_, baseFailures = applyEqualizedPrices(ctx, d, client, subID, []equalization{baseTarget}, 1, priceAttrs, effectiveAt, true)
+				}
 				if len(baseFailures) > 0 {
 					failures = append(failures, baseFailures...)
 					return stopAfterBaseFailure("equalize: failed to set price in "+baseTarget.Territory, baseFailures[0].Err)
@@ -481,27 +485,26 @@ func appleEarliestSubscriptionPriceStartDate(err error) (time.Time, bool) {
 // probeAutoScheduledStartDate writes one territory before the rest. Apple's
 // minimum lead time for a scheduled price is undocumented and can exceed one
 // day, so when App Store Connect rejects the auto-scheduled start date as too
-// soon, the probe adopts the earliest date it names and replays the territory
-// on it; any other failure is settled by readback before a replay. The probe
-// reads Apple's raw error: applyEqualizedPrices would reconcile a rejection
-// away when the territory already has its price. It returns the attributes and
-// effective date for the remaining territories, and the probed territory's
-// failure, if any.
-func probeAutoScheduledStartDate(ctx context.Context, d *shared.Deps, client *asc.Client, subID string, target equalization, attrs asc.SubscriptionPriceCreateAttributes, effectiveAt time.Time) (asc.SubscriptionPriceCreateAttributes, time.Time, []equalizeAttemptFailure) {
+// soon, the probe adopts the earliest date it names and leaves the territory
+// unwritten for the caller to plan on that date; any other failure is settled
+// by readback before a replay. The probe reads Apple's raw error:
+// applyEqualizedPrices would reconcile a rejection away when the territory
+// already has its price. It returns the attributes and effective date for the
+// remaining territories, the probed territory's failure, if any, and whether
+// the date moved.
+func probeAutoScheduledStartDate(ctx context.Context, d *shared.Deps, client *asc.Client, subID string, target equalization, attrs asc.SubscriptionPriceCreateAttributes, effectiveAt time.Time) (asc.SubscriptionPriceCreateAttributes, time.Time, []equalizeAttemptFailure, bool) {
 	probeErr := writeEqualizedPrice(ctx, d, client, subID, target, attrs, false, nil)
 	if probeErr == nil {
-		return attrs, effectiveAt, nil
+		return attrs, effectiveAt, nil, false
 	}
 	earliest, ok := appleEarliestSubscriptionPriceStartDate(probeErr)
 	if !ok || !earliest.After(effectiveAt) {
 		_, failures := recoverEqualizedPrices(ctx, d, client, subID, []equalizeAttemptFailure{{Target: target, Err: probeErr}}, attrs, effectiveAt)
-		return attrs, effectiveAt, failures
+		return attrs, effectiveAt, failures, false
 	}
 	fmt.Fprintf(d.IO.ErrOut, "App Store Connect rejected %s as too soon; scheduling price changes for %s\n", attrs.StartDate, earliest.Format(equalizeDateLayout))
 	attrs.StartDate = earliest.Format(equalizeDateLayout)
-	effectiveAt = earliest
-	_, failures := applyEqualizedPrices(ctx, d, client, subID, []equalization{target}, 1, attrs, effectiveAt, true)
-	return attrs, effectiveAt, failures
+	return attrs, earliest, nil, true
 }
 
 func writeEqualizedPrice(ctx context.Context, d *shared.Deps, client *asc.Client, subID string, target equalization, attrs asc.SubscriptionPriceCreateAttributes, replay bool, matches func(context.Context) (bool, error)) error {
