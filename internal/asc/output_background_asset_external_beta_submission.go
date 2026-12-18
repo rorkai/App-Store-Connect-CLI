@@ -2,9 +2,9 @@ package asc
 
 // BackgroundAssetExternalBetaSubmissionResult is the receipt for submitting
 // the external beta release of a background asset version for TestFlight
-// review. SubmissionID is set only when this run created a submission;
-// Status is "submitted" or "unchanged" (the release was already submitted,
-// in review, or ready for testing).
+// review. SubmissionID is set only when this run created a submission and
+// App Store Connect returned it; Status is "submitted" or "unchanged" (the
+// release was already submitted, in review, or ready for testing).
 type BackgroundAssetExternalBetaSubmissionResult struct {
 	VersionID             string `json:"versionId"`
 	ExternalBetaReleaseID string `json:"externalBetaReleaseId"`
