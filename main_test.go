@@ -83,6 +83,7 @@ func TestUpdateNoticeOnlyReachesPeopleAndAgents(t *testing.T) {
 		{name: "script without a terminal", args: []string{"version"}, configure: func(c *updatenotice.Config) {
 			c.Source, c.StderrTTY = telemetry.SourceTerminal, false
 		}},
+		{name: "stderr merged into a stdout pipe", args: []string{"version"}, configure: func(c *updatenotice.Config) { c.MergedPipe = true }},
 		{name: "shell completion", args: []string{"--profile", "work", "completion", "--shell", "zsh"}},
 		{name: "JSON error envelope", args: []string{"--error-format", "json", "version"}},
 		{name: "telemetry worker", args: []string{"--asc-internal-telemetry-worker"}, env: map[string]string{"ASC_INTERNAL_TELEMETRY_WORKER": "1"}},

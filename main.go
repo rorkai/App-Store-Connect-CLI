@@ -65,6 +65,7 @@ func processUpdateNotice() updatenotice.Config {
 		Runtime:     telemetry.DetectRuntimeContext(),
 		Source:      telemetry.DetectInvocationSource(),
 		StderrTTY:   term.IsTerminal(int(os.Stderr.Fd())),
+		MergedPipe:  stderrSharesStdoutPipe(),
 		Getenv:      os.Getenv,
 		StatePath:   statePath,
 		LatestURL:   latestReleaseURL,
@@ -74,6 +75,18 @@ func processUpdateNotice() updatenotice.Config {
 		Stderr:      os.Stderr,
 		UpgradeHint: updatenotice.UpgradeHint(executable, runtime.GOOS),
 	}
+}
+
+// stderrSharesStdoutPipe reports whether stderr was merged into a piped
+// stdout, as in `asc ... 2>&1 | jq`, where an extra line corrupts the data
+// the next program reads.
+func stderrSharesStdoutPipe() bool {
+	stdout, err := os.Stdout.Stat()
+	if err != nil || stdout.Mode()&os.ModeNamedPipe == 0 {
+		return false
+	}
+	stderr, err := os.Stderr.Stat()
+	return err == nil && os.SameFile(stdout, stderr)
 }
 
 func main() {

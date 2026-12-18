@@ -30,6 +30,7 @@ const (
 )
 
 // Config describes one invocation and where its check reads and writes.
+// MergedPipe is true when stderr was merged into a piped stdout.
 // MachineRead is consulted only when this run would send a request or print
 // the notice. Grace is how long Finish waits for a request still in flight,
 // timed by After (time.After when nil). UpgradeHint is the line that says how
@@ -39,6 +40,7 @@ type Config struct {
 	Runtime     telemetry.RuntimeContext
 	Source      telemetry.InvocationSource
 	StderrTTY   bool
+	MergedPipe  bool
 	MachineRead func() bool
 	Getenv      func(string) string
 	StatePath   string
@@ -172,7 +174,7 @@ func applies(cfg Config) bool {
 	if cfg.Getenv != nil && truthy(cfg.Getenv(disableEnvVar)) {
 		return false
 	}
-	if cfg.Runtime != telemetry.RuntimeLocal {
+	if cfg.Runtime != telemetry.RuntimeLocal || cfg.MergedPipe {
 		return false
 	}
 	if !cfg.StderrTTY && cfg.Source == telemetry.SourceTerminal {

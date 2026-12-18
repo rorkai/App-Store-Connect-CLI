@@ -275,8 +275,9 @@ one you run, gives the upgrade command for how you installed `asc`
 (`brew upgrade asc` for Homebrew, otherwise the install script), and says how
 to hide it. The check and the notice are
 skipped in CI and other non-local runtimes, in scripts whose stderr is not a
-terminal (coding agents still see it), for `asc completion` and
-`--error-format json`, and for development builds. The last check is kept in
+terminal (coding agents still see it), when stderr is merged into a piped
+stdout (`2>&1 |`), for `asc completion` and `--error-format json`, and for
+development builds. The last check is kept in
 `~/.asc/update-check.json`. Set `ASC_NO_UPDATE_NOTICE=1` to turn both off.
 
 ## Uninstalling

@@ -267,8 +267,9 @@ the day's first command finishes before GitHub answers, it waits up to one
 second for the answer; every other command is unaffected. When a newer release exists, `asc` prints a short notice to
 stderr after the command's output, at most once a day, with the upgrade command
 for how you installed it. It stays quiet in CI and other non-local runtimes, in
-scripts whose stderr is not a terminal (unless a coding agent runs them), for
-shell completion and `--error-format json`, and for development builds. Set
+scripts whose stderr is not a terminal (unless a coding agent runs them), when
+stderr is merged into a piped stdout (`2>&1 |`), for shell completion and
+`--error-format json`, and for development builds. Set
 `ASC_NO_UPDATE_NOTICE=1` to turn it off.
 
 ## Support
