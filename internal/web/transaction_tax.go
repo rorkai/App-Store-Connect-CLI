@@ -759,10 +759,20 @@ func transactionTaxOperationError(operation string, err error) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return transactionTaxUnknownError(operation, err)
 	}
-	if refusal, ok := errors.AsType[*BrokerError](err); ok {
-		return fmt.Errorf("transaction tax %s failed: %w", operation, &BrokerError{Status: refusal.Status})
+	if refusal := transactionTaxBrokerRefusal(operation, err); refusal != nil {
+		return refusal
 	}
 	return fmt.Errorf("transaction tax %s failed", operation)
+}
+
+// transactionTaxBrokerRefusal keeps only the status of a broker refusal, so
+// callers can still classify it, and returns nil for any other error.
+func transactionTaxBrokerRefusal(operation string, err error) error {
+	refusal, ok := errors.AsType[*BrokerError](err)
+	if !ok {
+		return nil
+	}
+	return fmt.Errorf("transaction tax %s failed: %w", operation, &BrokerError{Status: refusal.Status})
 }
 
 func transactionTaxProtocolError(operation string) error {
@@ -770,6 +780,9 @@ func transactionTaxProtocolError(operation string) error {
 }
 
 func transactionTaxUnknownError(operation string, err error) error {
+	if refusal := transactionTaxBrokerRefusal(operation, err); refusal != nil {
+		return refusal
+	}
 	var apiErr *APIError
 	if errors.As(err, &apiErr) {
 		return fmt.Errorf("transaction tax %s outcome is unknown after HTTP %d; no automatic retry was attempted", operation, apiErr.Status)
