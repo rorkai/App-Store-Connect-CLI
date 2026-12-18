@@ -781,3 +781,49 @@ func shutdownServeCommand(t *testing.T, cancel context.CancelFunc, errCh <-chan 
 		t.Fatal("timed out waiting for serve command shutdown")
 	}
 }
+
+func TestWebhooksServeHandlerRefusesBrowserAndReboundRequests(t *testing.T) {
+	tests := []struct {
+		name       string
+		host       string
+		header     string
+		value      string
+		wantStatus int
+	}{
+		{name: "server delivery", host: "127.0.0.1:8787", wantStatus: http.StatusAccepted},
+		{name: "localhost delivery", host: "localhost:8787", wantStatus: http.StatusAccepted},
+		{name: "cross-origin form post", host: "127.0.0.1:8787", header: "Origin", value: "https://attacker.example", wantStatus: http.StatusForbidden},
+		{name: "cross-site fetch", host: "127.0.0.1:8787", header: "Sec-Fetch-Site", value: "cross-site", wantStatus: http.StatusForbidden},
+		{name: "rebound host", host: "attacker.example:8787", wantStatus: http.StatusForbidden},
+		{name: "other loopback port", host: "127.0.0.1:9999", wantStatus: http.StatusForbidden},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			serveRuntime := &webhookServeRuntime{
+				stderr:       &stderr,
+				now:          time.Now,
+				maxBodyBytes: webhooksServeDefaultMaxBodyBytes,
+				eventQueue:   make(chan webhookServeEvent, 1),
+				guard:        shared.LocalReceiverGuard{LoopbackPort: 8787},
+			}
+			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"id":"evt-1"}`))
+			req.Host = test.host
+			if test.header != "" {
+				req.Header.Set(test.header, test.value)
+			}
+			rec := httptest.NewRecorder()
+			serveRuntime.newHandler().ServeHTTP(rec, req)
+
+			if rec.Code != test.wantStatus {
+				t.Fatalf("status = %d, want %d (body %q)", rec.Code, test.wantStatus, rec.Body.String())
+			}
+			if queued := len(serveRuntime.eventQueue) == 1; queued != (test.wantStatus == http.StatusAccepted) {
+				t.Fatalf("event queued = %v for status %d", queued, rec.Code)
+			}
+			if test.wantStatus == http.StatusForbidden && !strings.Contains(stderr.String(), "webhooks serve: rejected request: ") {
+				t.Fatalf("stderr = %q, want a rejection line", stderr.String())
+			}
+		})
+	}
+}
