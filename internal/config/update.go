@@ -207,11 +207,10 @@ func marshalConfig(cfg *Config) ([]byte, error) {
 func lockConfigs(ctx context.Context, paths []string) (func(), error) {
 	ordered := make([]string, len(paths))
 	for i, path := range paths {
-		dir, err := resolveConfigDir(filepath.Dir(path))
-		if err != nil {
+		if err := ensureConfigDirPath(filepath.Dir(path)); err != nil {
 			return nil, fmt.Errorf("failed to lock config: %w", err)
 		}
-		ordered[i] = filepath.Join(dir, filepath.Base(path))
+		ordered[i] = resolveConfigPath(path)
 	}
 	slices.Sort(ordered)
 	if len(slices.Compact(slices.Clone(ordered))) != len(ordered) {
@@ -237,17 +236,28 @@ func lockConfigs(ctx context.Context, paths []string) (func(), error) {
 	return unlockAll, nil
 }
 
-// resolveConfigDir creates dir and returns its absolute path with symlinks
-// resolved, so paths reaching one directory share one lock.
-func resolveConfigDir(dir string) (string, error) {
-	if err := ensureConfigDirPath(dir); err != nil {
-		return "", err
-	}
-	abs, err := filepath.Abs(dir)
+// SamePath reports whether a and b name one config file once symlinks in
+// their existing directories are resolved, as the config lock resolves them.
+func SamePath(a, b string) bool {
+	return resolveConfigPath(a) == resolveConfigPath(b)
+}
+
+func resolveConfigPath(path string) string {
+	abs, err := filepath.Abs(path)
 	if err != nil {
-		return "", err
+		return filepath.Clean(path)
 	}
-	return filepath.EvalSymlinks(abs)
+	dir, rest := filepath.Dir(abs), filepath.Base(abs)
+	for {
+		if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+			return filepath.Join(resolved, rest)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return abs
+		}
+		dir, rest = parent, filepath.Join(filepath.Base(dir), rest)
+	}
 }
 
 // lockConfig takes an exclusive lock on the 0600 file beside path, waiting

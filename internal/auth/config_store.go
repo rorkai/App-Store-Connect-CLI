@@ -546,7 +546,7 @@ func configCleanupPaths(includeGlobal bool) ([]string, error) {
 		return nil, err
 	}
 	paths := []string{activePath}
-	if !sameConfigPath(activePath, globalPath) {
+	if !config.SamePath(activePath, globalPath) {
 		paths = append(paths, globalPath)
 	}
 	return paths, nil

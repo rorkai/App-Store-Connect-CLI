@@ -432,7 +432,7 @@ func RetainedGlobalConfigCredentials(name string) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	if sameConfigPath(overridePath, globalPath) {
+	if config.SamePath(overridePath, globalPath) {
 		return "", false, nil
 	}
 	cfg, err := config.LoadAt(globalPath)
@@ -454,10 +454,6 @@ func RetainedGlobalConfigCredentials(name string) (string, bool, error) {
 		return "", false, nil
 	}
 	return globalPath, true, nil
-}
-
-func sameConfigPath(left, right string) bool {
-	return filepath.Clean(left) == filepath.Clean(right)
 }
 
 // GetDefaultCredentials returns the default credentials.

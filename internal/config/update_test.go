@@ -136,6 +136,33 @@ func TestUpdateAllAtRejectsPathsReachingOneConfig(t *testing.T) {
 	}
 }
 
+func TestSamePathMatchesPathsReachingOneConfig(t *testing.T) {
+	dir := t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Skipf("Symlink() error: %v", err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, ".asc"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name string
+		a, b string
+		want bool
+	}{
+		{name: "symlinked directory", a: filepath.Join(dir, ".asc", "config.json"), b: filepath.Join(link, ".asc", "config.json"), want: true},
+		{name: "symlinked ancestor of a missing directory", a: filepath.Join(dir, "missing", "config.json"), b: filepath.Join(link, "missing", "config.json"), want: true},
+		{name: "different directories", a: filepath.Join(dir, ".asc", "config.json"), b: filepath.Join(link, "config.json"), want: false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := SamePath(test.a, test.b); got != test.want {
+				t.Fatalf("SamePath(%q, %q) = %v, want %v", test.a, test.b, got, test.want)
+			}
+		})
+	}
+}
+
 func TestUpdateAllAtLeavesUnchangedConfigInReadOnlyDirectoryUnlocked(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows does not enforce POSIX directory permissions")
