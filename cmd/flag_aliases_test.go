@@ -140,7 +140,7 @@ var flagAliases = []flagAliasCase{
 	{"localizations upload", "app-id", "app"},
 	{"localizations upload", "version-id", "version"},
 	{"metadata pull", "version-id", "version"},
-	{"performance diagnostics list", "build", "build-id"},
+	{"performance diagnostics list", "build", "build-id|build-number"},
 	{"performance download", "build", "build-id"},
 	{"performance metrics view", "build", "build-id"},
 	{"product-pages custom-pages localizations list", "version-id", "custom-page-version-id"},

@@ -130,3 +130,30 @@ func (s buildSelectorFlags) value(ptr *string) string {
 	}
 	return *ptr
 }
+
+// BuildSelector selects a build for a command outside this package by
+// --build-id, or by --app with --latest or --build-number and --platform.
+type BuildSelector struct {
+	flags buildSelectorFlags
+}
+
+// BindBuildSelector binds the build selector flags, including --build, on fs.
+func BindBuildSelector(d *shared.Deps, fs *flag.FlagSet, buildIDUsage string) BuildSelector {
+	return BuildSelector{flags: bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{buildIDUsage: buildIDUsage})}
+}
+
+// Validate checks the selector flags before any request.
+func (s BuildSelector) Validate() error {
+	return s.flags.validate()
+}
+
+// ResolveBuildID returns --build-id as given, or the ID of the build the
+// --app selector names.
+func (s BuildSelector) ResolveBuildID(ctx context.Context, client *asc.Client) (string, error) {
+	return s.flags.resolveBuildID(ctx, client)
+}
+
+// BuildID returns --build-id as given, or "" when the --app selector is used.
+func (s BuildSelector) BuildID() string {
+	return strings.TrimSpace(s.flags.value(s.flags.buildID))
+}
