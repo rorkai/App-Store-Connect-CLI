@@ -15,6 +15,7 @@ import (
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestMetadataPushApplyDeleteGuardrails(t *testing.T) {
@@ -839,6 +840,8 @@ func TestMetadataPushLeavesOutRefusedFirstVersionWhatsNew(t *testing.T) {
 		retryConflict string
 		// wantActionError is a substring the failed action's error must contain.
 		wantActionError string
+		// wantHint is a substring of the error's next step.
+		wantHint string
 	}{
 		{
 			name:        "other fields are pushed without whatsNew",
@@ -892,6 +895,17 @@ func TestMetadataPushLeavesOutRefusedFirstVersionWhatsNew(t *testing.T) {
 			wantStatus:  "succeeded",
 			wantSkipped: []string{"whatsNew"},
 			wantStderr:  warning,
+		},
+		{
+			name:        "version waiting for review",
+			local:       `{"description":"Nuova descrizione","whatsNew":"Prima versione."}`,
+			conflict:    appleLiveVersionStateError,
+			state:       "WAITING_FOR_REVIEW",
+			appVersions: `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.0","platform":"IOS","appVersionState":"WAITING_FOR_REVIEW"}},{"type":"appStoreVersions","id":"version-0","attributes":{"versionString":"0.9","platform":"IOS","appVersionState":"READY_FOR_SALE"}}],"links":{"next":""}}`,
+			wantErr:     true,
+			wantPatches: []string{withWhatsNew},
+			wantStatus:  "failed",
+			wantHint:    "Version 1.0 (IOS, id version-1) is WAITING_FOR_REVIEW. App Store Connect edits description, keywords, whatsNew, supportUrl and marketingUrl only while a version is PREPARE_FOR_SUBMISSION, DEVELOPER_REJECTED, REJECTED, METADATA_REJECTED, INVALID_BINARY; promotionalText can change in any state.\nNo IOS version is editable, and App Store Connect refuses a new IOS version until version 1.0 is released or leaves review. Version 1.0 is WAITING_FOR_REVIEW; wait until review finishes or it is released, or inspect it: asc versions view --version-id \"version-1\"",
 		},
 		{
 			name:        "editable version after a released one",
@@ -1020,6 +1034,15 @@ func TestMetadataPushLeavesOutRefusedFirstVersionWhatsNew(t *testing.T) {
 			}
 			if test.wantErr && test.wantStderr == "" && strings.Contains(stderr, "Warning: whatsNew") {
 				t.Fatalf("stderr = %q, want no whatsNew warning", stderr)
+			}
+			if test.wantHint != "" {
+				hinted, ok := errors.AsType[*shared.HintedError](runErr)
+				if !ok || hinted.Hint != test.wantHint {
+					t.Fatalf("hint = %+v, want %q", hinted, test.wantHint)
+				}
+				if jsonHint := shared.JSONRecoveryHint(runErr); !strings.Contains(jsonHint, "asc versions list --app APP_ID --platform PLATFORM") {
+					t.Fatalf("JSON hint = %q, want the versions list step", jsonHint)
+				}
 			}
 		})
 	}

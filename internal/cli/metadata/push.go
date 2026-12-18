@@ -311,6 +311,9 @@ func representativeMetadataMutationError(err error) error {
 		return firstMetadataMutationErrorLeaf(err)
 	}
 	if statusErr := firstMetadataMutationHTTPError(actionCause); statusErr != nil {
+		if hinted, ok := errors.AsType[*shared.HintedError](actionCause); ok {
+			return shared.WithRecoveryHints(statusErr, hinted.Hint, shared.CarriedJSONHint(actionCause))
+		}
 		return statusErr
 	}
 	return firstMetadataMutationErrorLeaf(actionCause)
@@ -1446,7 +1449,7 @@ func applyVersionChanges(
 				}
 				err = outcome.err
 				result.actions = append(result.actions, failedMetadataAction(versionDirName, locale, version, "create", "", desired, err))
-				result.errs = append(result.errs, newMetadataMutationActionError(fmt.Errorf("create version localization %s (fields: %s): %w", locale, formatAttemptedFieldMap(versionPlanFields, localPatch.setFields), err)))
+				result.errs = append(result.errs, newMetadataMutationActionError(ifExists.withVersionConflictFacts(ctx, fmt.Errorf("create version localization %s (fields: %s): %w", locale, formatAttemptedFieldMap(versionPlanFields, localPatch.setFields), err))))
 			} else {
 				result.actions = append(result.actions, successfulMetadataAction(versionDirName, locale, version, action, id))
 			}
@@ -1502,7 +1505,7 @@ func applyVersionChanges(
 				failed := failedMetadataAction(versionDirName, locale, version, "update", remoteState.id, desired, err)
 				failed.SkippedFields = skippedFields
 				result.actions = append(result.actions, failed)
-				result.errs = append(result.errs, newMetadataMutationActionError(fmt.Errorf("update version localization %s (fields: %s): %w", locale, formatAttemptedFieldMap(versionPlanFields, desired), err)))
+				result.errs = append(result.errs, newMetadataMutationActionError(ifExists.withVersionConflictFacts(ctx, fmt.Errorf("update version localization %s (fields: %s): %w", locale, formatAttemptedFieldMap(versionPlanFields, desired), err))))
 			} else {
 				succeeded := successfulMetadataAction(versionDirName, locale, version, action, id)
 				succeeded.SkippedFields = skippedFields
@@ -1636,6 +1639,9 @@ type metadataIfExistsOptions struct {
 	// its platform, or the error of the read that would tell; nil means it is
 	// not known to be.
 	firstVersion func(context.Context) (bool, error)
+	// versionConflictFacts adds the version's state and the next step to a
+	// 409 STATE_ERROR on a version localization write; nil leaves it as is.
+	versionConflictFacts func(context.Context, error) error
 }
 
 // metadataCreateConflict describes one localization create whose failure may
@@ -2018,22 +2024,17 @@ func countIntentChanges(fields []string, localSet map[string]string, localClears
 	return adds, updates
 }
 
-// newFirstVersionCheck reports whether versionID is the app's first version
-// on its platform: no other App Store version exists on that platform. Apple
-// never allows whatsNew on a first version, whatever its state. The answer is
-// read once; a failed read returns its error, counts as not first, and is
-// tried again on the next call. More than one page counts as not first.
-func newFirstVersionCheck(d *shared.Deps, client *asc.Client, appID, versionID, platform string) func(context.Context) (bool, error) {
+// newPlatformVersionsRead reads the app's App Store versions on platform, the
+// first page only. A successful read is kept for the rest of the push; a
+// failed one is tried again on the next call.
+func newPlatformVersionsRead(d *shared.Deps, client *asc.Client, appID, platform string) func(context.Context) (*asc.AppStoreVersionsResponse, error) {
 	var mu sync.Mutex
-	known, first := false, false
-	return func(ctx context.Context) (bool, error) {
-		if strings.TrimSpace(platform) == "" {
-			return false, nil
-		}
+	var kept *asc.AppStoreVersionsResponse
+	return func(ctx context.Context) (*asc.AppStoreVersionsResponse, error) {
 		mu.Lock()
 		defer mu.Unlock()
-		if known {
-			return first, nil
+		if kept != nil {
+			return kept, nil
 		}
 		resp, err := shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.AppStoreVersionsResponse, error) {
 			return client.GetAppStoreVersions(requestCtx, appID,
@@ -2042,12 +2043,30 @@ func newFirstVersionCheck(d *shared.Deps, client *asc.Client, appID, versionID, 
 			)
 		})
 		if err != nil {
-			return false, err
+			return nil, err
 		}
 		if resp == nil {
-			return false, fmt.Errorf("empty app store versions response")
+			return nil, fmt.Errorf("empty app store versions response")
 		}
-		known = true
+		kept = resp
+		return resp, nil
+	}
+}
+
+// newFirstVersionCheck reports whether versionID is the app's first version
+// on its platform: no other App Store version exists on that platform. Apple
+// never allows whatsNew on a first version, whatever its state. A failed read
+// returns its error, counts as not first, and is tried again on the next
+// call. More than one page counts as not first.
+func newFirstVersionCheck(versions func(context.Context) (*asc.AppStoreVersionsResponse, error), versionID, platform string) func(context.Context) (bool, error) {
+	return func(ctx context.Context) (bool, error) {
+		if strings.TrimSpace(platform) == "" {
+			return false, nil
+		}
+		resp, err := versions(ctx)
+		if err != nil {
+			return false, err
+		}
 		if strings.TrimSpace(resp.Links.Next) != "" {
 			return false, nil
 		}
@@ -2056,8 +2075,56 @@ func newFirstVersionCheck(d *shared.Deps, client *asc.Client, appID, versionID, 
 				return false, nil
 			}
 		}
-		first = true
 		return true, nil
+	}
+}
+
+func (o metadataIfExistsOptions) withVersionConflictFacts(ctx context.Context, err error) error {
+	if o.versionConflictFacts == nil {
+		return err
+	}
+	return o.versionConflictFacts(ctx, err)
+}
+
+// newVersionConflictFacts explains App Store Connect's 409 STATE_ERROR on a
+// version localization write when the pushed version, as resolved, is not
+// editable: its state and the next step. It reads the app's versions at most
+// once per push and leaves the error as is when that read fails.
+func newVersionConflictFacts(versions func(context.Context) (*asc.AppStoreVersionsResponse, error), appID string, current shared.LocalizationVersion) func(context.Context, error) error {
+	var mu sync.Mutex
+	read := false
+	var rows []shared.LocalizationVersion
+	return func(ctx context.Context, err error) error {
+		if !shared.IsLocalizationStateConflict(err) || current.Platform == "" {
+			return err
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if slices.Contains(shared.LocalizationEditableVersionStates, current.State) {
+			return err
+		}
+		if !read {
+			read = true
+			resp, readErr := versions(ctx)
+			if readErr != nil {
+				return err
+			}
+			rows = shared.LocalizationVersionsFrom(resp)
+			if i := slices.IndexFunc(rows, func(row shared.LocalizationVersion) bool { return row.ID == current.ID }); i >= 0 {
+				current.State = rows[i].State
+			}
+		}
+		if rows == nil {
+			return err
+		}
+		line, hint, ok := shared.NotEditableVersionLocalizationFacts(appID, current, rows, func(editable shared.LocalizationVersion) (string, shared.JSONHint) {
+			return fmt.Sprintf("Version %s (%s) is editable: put the files under version/%s/ in --dir and retry with --version %q.", editable.VersionString, editable.State, editable.VersionString, editable.VersionString),
+				"Put the files under version/VERSION/ in --dir and retry with --version VERSION."
+		})
+		if !ok {
+			return err
+		}
+		return shared.WithRecoveryHints(err, line, hint)
 	}
 }
 

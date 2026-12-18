@@ -3,7 +3,6 @@ package localizations
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -13,17 +12,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
-
-// localizationEditableVersionStates are the appVersionState values in which
-// App Store Connect accepts edits to a version's description, keywords,
-// whatsNew, supportUrl and marketingUrl.
-var localizationEditableVersionStates = []string{
-	"PREPARE_FOR_SUBMISSION",
-	"DEVELOPER_REJECTED",
-	"REJECTED",
-	"METADATA_REJECTED",
-	"INVALID_BINARY",
-}
 
 // localizationReleasedVersionStates are the states of a version that has
 // been on the App Store. An app with none of them has never been released,
@@ -37,10 +25,6 @@ var localizationReleasedVersionStates = []string{
 	"PREORDER_READY_FOR_SALE",
 }
 
-type localizationVersionRow struct {
-	id, versionString, platform, state string
-}
-
 // localizationEditableAppInfoStates are the appInfo state values in which
 // App Store Connect accepts edits to name, subtitle, privacyPolicyUrl,
 // privacyChoicesUrl, and privacyPolicyText.
@@ -50,21 +34,13 @@ var localizationEditableAppInfoStates = []string{
 	"REJECTED",
 }
 
-func isLocalizationStateConflict(err error) bool {
-	apiErr, ok := errors.AsType[*asc.APIError](err)
-	if !ok || apiErr == nil || apiErr.StatusCode != http.StatusConflict {
-		return false
-	}
-	return strings.HasPrefix(apiErr.Code, "STATE_ERROR") || strings.Contains(apiErr.Code, "INVALID_STATE")
-}
-
 // withVersionLocalizationConflictFacts adds what App Store Connect's 409 on
 // PATCH /v1/appStoreVersionLocalizations/{id} does not say: the state of the
 // version the localization belongs to, and which version the fields can be
 // edited on instead. The reads are best effort; when one fails, patchErr is
 // returned unchanged.
 func withVersionLocalizationConflictFacts(ctx context.Context, d *shared.Deps, client *asc.Client, localizationID, versionID, locale string, fields []string, patchErr error) error {
-	if !isLocalizationStateConflict(patchErr) {
+	if !shared.IsLocalizationStateConflict(patchErr) {
 		return patchErr
 	}
 	requestCtx, cancel := d.Timeout(ctx)
@@ -82,70 +58,46 @@ func withVersionLocalizationConflictFacts(ctx context.Context, d *shared.Deps, c
 		return patchErr
 	}
 
-	if slices.Contains(localizationEditableVersionStates, current.state) {
-		if !slices.Contains(fields, "whatsNew") || slices.ContainsFunc(rows, func(row localizationVersionRow) bool {
-			return slices.Contains(localizationReleasedVersionStates, row.state)
+	if slices.Contains(shared.LocalizationEditableVersionStates, current.State) {
+		if !slices.Contains(fields, "whatsNew") || slices.ContainsFunc(rows, func(row shared.LocalizationVersion) bool {
+			return slices.Contains(localizationReleasedVersionStates, row.State)
 		}) {
 			return patchErr
 		}
 		return shared.WithRecoveryHints(patchErr, fmt.Sprintf("Version %s (%s) is %s, but the app has no released version on %s yet, and App Store Connect takes whatsNew only for an update to a released app. Retry without --whats-new.",
-			current.versionString, current.platform, current.state, current.platform), "App Store Connect accepts what’s new text only for an update to a released app. Retry the first release without --whats-new.")
+			current.VersionString, current.Platform, current.State, current.Platform), "App Store Connect accepts what’s new text only for an update to a released app. Retry the first release without --whats-new.")
 	}
 
-	line := fmt.Sprintf("Version %s (%s, id %s) is %s. App Store Connect edits description, keywords, whatsNew, supportUrl and marketingUrl only while a version is %s; promotionalText can change in any state.",
-		current.versionString, current.platform, current.id, current.state, strings.Join(localizationEditableVersionStates, ", "))
-	editable := slices.IndexFunc(rows, func(row localizationVersionRow) bool {
-		return slices.Contains(localizationEditableVersionStates, row.state)
-	})
-	var hint shared.JSONHint = "The version is not editable. Inspect the app's current versions with asc versions list --app APP_ID --platform PLATFORM."
-	if editable >= 0 {
-		row := rows[editable]
+	line, hint, _ := shared.NotEditableVersionLocalizationFacts(appID, current, rows, func(editable shared.LocalizationVersion) (string, shared.JSONHint) {
 		localeFlag := "--locale LOCALE"
 		if locale != "" {
 			localeFlag = fmt.Sprintf("--locale %q", locale)
 		}
-		hint += " Choose the editable version and retry with --version VERSION_ID --locale LOCALE."
-		line += fmt.Sprintf("\nVersion %s (%s) is editable: retry with --version %q %s.", row.versionString, row.state, row.id, localeFlag)
-	} else if inFlight := inFlightVersionLine(appID, current.platform, rows); inFlight != "" {
-		line += "\n" + inFlight
-	} else {
-		line += fmt.Sprintf("\nNo %s version is editable: create the next one with `asc versions create --app %q --version NEXT_VERSION --platform %s`, then retry on it.", current.platform, appID, current.platform)
-	}
+		return fmt.Sprintf("Version %s (%s) is editable: retry with --version %q %s.", editable.VersionString, editable.State, editable.ID, localeFlag),
+			"Choose the editable version and retry with --version VERSION_ID --locale LOCALE."
+	})
 	return shared.WithRecoveryHints(patchErr, line, hint)
 }
 
 // versionAndAppVersions reads a version, its app, and the app's versions on
 // the same platform.
-func versionAndAppVersions(ctx context.Context, client *asc.Client, versionID string) (localizationVersionRow, string, []localizationVersionRow, error) {
+func versionAndAppVersions(ctx context.Context, client *asc.Client, versionID string) (shared.LocalizationVersion, string, []shared.LocalizationVersion, error) {
 	version, err := client.GetAppStoreVersion(ctx, versionID, asc.WithAppStoreVersionInclude([]string{"app"}))
 	if err != nil {
-		return localizationVersionRow{}, "", nil, err
+		return shared.LocalizationVersion{}, "", nil, err
 	}
 	appID := relationshipID(version.Data.Relationships, "app")
-	current := localizationVersionRow{
-		id:            versionID,
-		versionString: version.Data.Attributes.VersionString,
-		platform:      string(version.Data.Attributes.Platform),
-		state:         localizationVersionState(version.Data.Attributes),
+	current := shared.LocalizationVersion{
+		ID:            versionID,
+		VersionString: version.Data.Attributes.VersionString,
+		Platform:      string(version.Data.Attributes.Platform),
+		State:         shared.LocalizationVersionState(version.Data.Attributes),
 	}
-	if appID == "" || current.state == "" {
-		return localizationVersionRow{}, "", nil, fmt.Errorf("version %s has no app or state", versionID)
+	if appID == "" || current.State == "" {
+		return shared.LocalizationVersion{}, "", nil, fmt.Errorf("version %s has no app or state", versionID)
 	}
-	rows, err := appVersionRows(ctx, client, appID, current.platform)
+	rows, err := shared.AppLocalizationVersions(ctx, client, appID, current.Platform)
 	return current, appID, rows, err
-}
-
-// inFlightVersionLine names the newest version in rows that is not live yet,
-// since App Store Connect creates no new version on its platform until that
-// one is released or leaves review. It returns "" when no version blocks a
-// new one.
-func inFlightVersionLine(appID, platform string, rows []localizationVersionRow) string {
-	for _, row := range rows {
-		if guidance, ok := shared.InFlightAppStoreVersionGuidance(appID, row.id, row.versionString, row.state); ok {
-			return fmt.Sprintf("No %s version is editable, and App Store Connect refuses a new %s version until version %s is released or leaves review. %s", platform, platform, row.versionString, guidance)
-		}
-	}
-	return ""
 }
 
 // VersionLocalizationOwner is the App Store version that owns a version
@@ -187,24 +139,24 @@ func NotEditableVersionLocalizationOwner(ctx context.Context, client *asc.Client
 		return VersionLocalizationOwner{}, false
 	}
 	current, appID, rows, err := versionAndAppVersions(ctx, client, versionID)
-	if err != nil || slices.Contains(localizationEditableVersionStates, current.state) {
+	if err != nil || slices.Contains(shared.LocalizationEditableVersionStates, current.State) {
 		return VersionLocalizationOwner{}, false
 	}
 	owner := VersionLocalizationOwner{
 		AppID: appID, Locale: localization.Data.Attributes.Locale,
-		VersionID: current.id, VersionString: current.versionString, Platform: current.platform, State: current.state,
+		VersionID: current.ID, VersionString: current.VersionString, Platform: current.Platform, State: current.State,
 	}
-	editable := slices.IndexFunc(rows, func(row localizationVersionRow) bool {
-		return slices.Contains(localizationEditableVersionStates, row.state)
+	editable := slices.IndexFunc(rows, func(row shared.LocalizationVersion) bool {
+		return slices.Contains(shared.LocalizationEditableVersionStates, row.State)
 	})
 	if editable < 0 {
-		owner.InFlight = inFlightVersionLine(owner.AppID, owner.Platform, rows)
+		owner.InFlight = shared.InFlightVersionLine(owner.AppID, owner.Platform, rows)
 		return owner, true
 	}
 	row := rows[editable]
-	owner.EditableVersionID, owner.EditableVersionString, owner.EditableState = row.id, row.versionString, row.state
+	owner.EditableVersionID, owner.EditableVersionString, owner.EditableState = row.ID, row.VersionString, row.State
 	if owner.Locale != "" {
-		localizations, err := client.GetAppStoreVersionLocalizations(ctx, row.id, asc.WithAppStoreVersionLocalizationLocales([]string{owner.Locale}))
+		localizations, err := client.GetAppStoreVersionLocalizations(ctx, row.ID, asc.WithAppStoreVersionLocalizationLocales([]string{owner.Locale}))
 		if err == nil && len(localizations.Data) == 1 {
 			owner.EditableLocalizationID = strings.TrimSpace(localizations.Data[0].ID)
 		}
@@ -218,7 +170,7 @@ func NotEditableVersionLocalizationOwner(ctx context.Context, client *asc.Client
 // app info that is already editable does not explain the 409, so patchErr is
 // returned unchanged.
 func withAppInfoLocalizationConflictFacts(ctx context.Context, d *shared.Deps, client *asc.Client, localizationID, appInfoID, appID, locale string, patchErr error) error {
-	if !isLocalizationStateConflict(patchErr) {
+	if !shared.IsLocalizationStateConflict(patchErr) {
 		return patchErr
 	}
 	requestCtx, cancel := d.Timeout(ctx)
@@ -274,15 +226,6 @@ func withAppInfoLocalizationConflictFacts(ctx context.Context, d *shared.Deps, c
 		hint = "The app info is not editable. Inspect candidates with asc apps info list --app APP_ID or create an editable version first."
 	}
 	return shared.WithRecoveryHints(patchErr, line, hint)
-}
-
-// localizationVersionState prefers appVersionState, which replaces the
-// deprecated appStoreState.
-func localizationVersionState(attrs asc.AppStoreVersionAttributes) string {
-	if state := strings.TrimSpace(attrs.AppVersionState); state != "" {
-		return state
-	}
-	return strings.TrimSpace(attrs.AppStoreState)
 }
 
 func localizationVersionID(ctx context.Context, client *asc.Client, localizationID string) (string, error) {
@@ -397,27 +340,4 @@ func relationshipID(relationships json.RawMessage, name string) string {
 		return strings.TrimSpace(rel.Data.ID)
 	}
 	return ""
-}
-
-// appVersionRows lists the app's versions on one platform, newest first as
-// App Store Connect returns them.
-func appVersionRows(ctx context.Context, client *asc.Client, appID, platform string) ([]localizationVersionRow, error) {
-	opts := []asc.AppStoreVersionsOption{asc.Limit[asc.AppStoreVersionsOption](200)}
-	if platform != "" {
-		opts = append(opts, asc.WithAppStoreVersionsPlatforms([]string{platform}))
-	}
-	versions, err := client.GetAppStoreVersions(ctx, appID, opts...)
-	if err != nil {
-		return nil, err
-	}
-	rows := make([]localizationVersionRow, 0, len(versions.Data))
-	for _, version := range versions.Data {
-		rows = append(rows, localizationVersionRow{
-			id:            strings.TrimSpace(version.ID),
-			versionString: version.Attributes.VersionString,
-			platform:      string(version.Attributes.Platform),
-			state:         localizationVersionState(version.Attributes),
-		})
-	}
-	return rows, nil
 }
