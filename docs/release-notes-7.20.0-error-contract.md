@@ -70,6 +70,7 @@ otherwise.
 | `asc apps info view` and `asc build-localizations list` with `--next` and `--locale` | sent | `conflicting_input` |
 | `asc testflight beta-groups list --build-id` with `--paginate` | `conflicting_input` | accepted, because the lookup reads every page; only `--paginate=false` is rejected |
 | `asc product-pages experiments list` and `create` with `--v2` and `--version-id` | `--version-id` ignored | `usage_error`, naming the `--v2 --app` form |
+| `asc product-pages experiments list` and `create` with `--app` but without `--v2` | `--app` ignored | `required_input_missing` for `--v2`, naming the `--v2 --app` form |
 | `asc product-pages experiments create` with `--platform` and without `--v2` | `--platform` ignored; a v1 experiment created | `usage_error` |
 | `asc iap offer-codes one-time-codes create` with a `--quantity` outside 500 to 25,000 (10 to 10,000 for `SANDBOX`), or an `--expiration-date` that is not after today | App Store Connect's 409 | `invalid_input` |
 | `asc iap versions localizations create` and `update`, and `asc subscriptions versions localizations create` and `update`, with a `--description` longer than 55 UTF-16 code units (an emoji such as 😀 counts as two) | sent | `invalid_input` |
@@ -117,6 +118,12 @@ otherwise.
 
 ## Other changes
 
+- `asc pre-orders enable` now updates territories concurrently and tries every
+  territory even when one fails. It then exits non-zero and lists the updated
+  and failed territories. 7.19.2 stopped at the first failure.
+- In workflow step `env` values, `${steps.NAME.OUTPUT}` is now replaced with
+  that step's output. 7.19.2 passed the text through unchanged. The value
+  reaches the step as an environment variable, not as shell text.
 - `asc auth export-to-config` now checks that the destination config can be
   read and written before it exports any key. If a later step fails, it keeps
   the private key files it already wrote and lists them in the error, instead
