@@ -1193,11 +1193,107 @@ func TestGetCredentialsWithSource_BackfillsLegacyPEMOnlyOnce(t *testing.T) {
 }
 
 func TestMigrateKeychainToConfigExportsMissingPrivateKeyPEM(t *testing.T) {
-	newKr, _ := withSeparateKeyrings(t)
-	configPath := os.Getenv("ASC_CONFIG_PATH")
-	if configPath == "" {
-		t.Fatal("expected ASC_CONFIG_PATH to be set")
+	for _, tt := range []struct {
+		name           string
+		missingKeyPath func(t *testing.T, exportPath string) string
+	}{
+		{
+			name: "missing path elsewhere",
+			missingKeyPath: func(t *testing.T, _ string) string {
+				return filepath.Join(t.TempDir(), "missing", "AuthKey.p8")
+			},
+		},
+		{
+			name: "missing path is the export destination",
+			missingKeyPath: func(_ *testing.T, exportPath string) string {
+				return exportPath
+			},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			newKr, _ := withSeparateKeyrings(t)
+			configPath := os.Getenv("ASC_CONFIG_PATH")
+			if configPath == "" {
+				t.Fatal("expected ASC_CONFIG_PATH to be set")
+			}
+
+			sourceKeyPath := filepath.Join(t.TempDir(), "AuthKey-source.p8")
+			writeECDSAPEM(t, sourceKeyPath, 0o600, true)
+			privateKeyPEM, err := os.ReadFile(sourceKeyPath)
+			if err != nil {
+				t.Fatalf("os.ReadFile(%q) error: %v", sourceKeyPath, err)
+			}
+
+			exportPath := filepath.Join(filepath.Dir(configPath), "keys", "AuthKey_demo_profile_KEY123.p8")
+			payload := credentialPayload{
+				KeyID:          "KEY123",
+				IssuerID:       "ISS456",
+				PrivateKeyPath: tt.missingKeyPath(t, exportPath),
+				PrivateKeyPEM:  string(privateKeyPEM),
+			}
+			item, err := keyringItemForCredential("demo profile", payload)
+			if err != nil {
+				t.Fatalf("keyringItemForCredential() error: %v", err)
+			}
+			if err := newKr.Set(item); err != nil {
+				t.Fatalf("keyring Set() error: %v", err)
+			}
+
+			result, err := MigrateKeychainToConfig(MigrateKeychainToConfigOptions{
+				ConfigPath: configPath,
+			})
+			if err != nil {
+				t.Fatalf("MigrateKeychainToConfig() error: %v", err)
+			}
+			if result.ConfigPath != configPath {
+				t.Fatalf("ConfigPath = %q, want %q", result.ConfigPath, configPath)
+			}
+			if len(result.Migrated) != 1 {
+				t.Fatalf("expected one migrated credential, got %#v", result.Migrated)
+			}
+			if !result.Migrated[0].ExportedPrivateKey {
+				t.Fatalf("expected exported private key flag, got %#v", result.Migrated[0])
+			}
+
+			cfg, err := config.LoadAt(configPath)
+			if err != nil {
+				t.Fatalf("config.LoadAt() error: %v", err)
+			}
+			if cfg.DefaultKeyName != "demo profile" {
+				t.Fatalf("DefaultKeyName = %q, want demo profile", cfg.DefaultKeyName)
+			}
+			if len(cfg.Keys) != 1 {
+				t.Fatalf("expected one config credential, got %#v", cfg.Keys)
+			}
+			if got := cfg.Keys[0].PrivateKeyPath; got != exportPath {
+				t.Fatalf("expected migrated config to point at exported key %q, got %q", exportPath, got)
+			}
+			exportedPEM, err := os.ReadFile(exportPath)
+			if err != nil {
+				t.Fatalf("os.ReadFile(exported key) error: %v", err)
+			}
+			if string(exportedPEM) != string(privateKeyPEM) {
+				t.Fatal("exported private key PEM did not match keychain PEM")
+			}
+			info, err := os.Stat(exportPath)
+			if err != nil {
+				t.Fatalf("os.Stat(exported key) error: %v", err)
+			}
+			if got := info.Mode().Perm(); got != 0o600 {
+				t.Fatalf("expected exported key permissions 0600, got %#o", got)
+			}
+		})
 	}
+}
+
+func TestMigrateKeychainToConfigRemovesExportedKeyWhenConfigUpdateFails(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("directory permission bits are not enforced on Windows")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permission bits")
+	}
+	newKr, _ := withSeparateKeyrings(t)
 
 	sourceKeyPath := filepath.Join(t.TempDir(), "AuthKey-source.p8")
 	writeECDSAPEM(t, sourceKeyPath, 0o600, true)
@@ -1205,15 +1301,12 @@ func TestMigrateKeychainToConfigExportsMissingPrivateKeyPEM(t *testing.T) {
 	if err != nil {
 		t.Fatalf("os.ReadFile(%q) error: %v", sourceKeyPath, err)
 	}
-
-	missingKeyPath := filepath.Join(t.TempDir(), "missing", "AuthKey.p8")
-	payload := credentialPayload{
+	item, err := keyringItemForCredential("demo", credentialPayload{
 		KeyID:          "KEY123",
 		IssuerID:       "ISS456",
-		PrivateKeyPath: missingKeyPath,
+		PrivateKeyPath: filepath.Join(t.TempDir(), "missing", "AuthKey.p8"),
 		PrivateKeyPEM:  string(privateKeyPEM),
-	}
-	item, err := keyringItemForCredential("demo profile", payload)
+	})
 	if err != nil {
 		t.Fatalf("keyringItemForCredential() error: %v", err)
 	}
@@ -1221,49 +1314,26 @@ func TestMigrateKeychainToConfigExportsMissingPrivateKeyPEM(t *testing.T) {
 		t.Fatalf("keyring Set() error: %v", err)
 	}
 
-	result, err := MigrateKeychainToConfig(MigrateKeychainToConfigOptions{
-		ConfigPath: configPath,
-	})
-	if err != nil {
-		t.Fatalf("MigrateKeychainToConfig() error: %v", err)
+	readOnlyDir := t.TempDir()
+	if err := os.Chmod(readOnlyDir, 0o500); err != nil {
+		t.Fatalf("os.Chmod() error: %v", err)
 	}
-	if result.ConfigPath != configPath {
-		t.Fatalf("ConfigPath = %q, want %q", result.ConfigPath, configPath)
-	}
-	if len(result.Migrated) != 1 {
-		t.Fatalf("expected one migrated credential, got %#v", result.Migrated)
-	}
-	if !result.Migrated[0].ExportedPrivateKey {
-		t.Fatalf("expected exported private key flag, got %#v", result.Migrated[0])
-	}
+	t.Cleanup(func() { _ = os.Chmod(readOnlyDir, 0o700) })
+	keyDir := filepath.Join(t.TempDir(), "keys")
 
-	cfg, err := config.LoadAt(configPath)
-	if err != nil {
-		t.Fatalf("config.LoadAt() error: %v", err)
+	_, err = MigrateKeychainToConfig(MigrateKeychainToConfigOptions{
+		ConfigPath:    filepath.Join(readOnlyDir, "config.json"),
+		PrivateKeyDir: keyDir,
+	})
+	if err == nil || !strings.Contains(err.Error(), "failed to lock config") {
+		t.Fatalf("MigrateKeychainToConfig() error = %v, want config lock failure", err)
 	}
-	if cfg.DefaultKeyName != "demo profile" {
-		t.Fatalf("DefaultKeyName = %q, want demo profile", cfg.DefaultKeyName)
+	entries, err := os.ReadDir(keyDir)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatalf("os.ReadDir(%q) error: %v", keyDir, err)
 	}
-	if len(cfg.Keys) != 1 {
-		t.Fatalf("expected one config credential, got %#v", cfg.Keys)
-	}
-	exportedPath := cfg.Keys[0].PrivateKeyPath
-	if exportedPath == "" || exportedPath == missingKeyPath {
-		t.Fatalf("expected migrated config to point at exported key, got %q", exportedPath)
-	}
-	exportedPEM, err := os.ReadFile(exportedPath)
-	if err != nil {
-		t.Fatalf("os.ReadFile(exported key) error: %v", err)
-	}
-	if string(exportedPEM) != string(privateKeyPEM) {
-		t.Fatal("exported private key PEM did not match keychain PEM")
-	}
-	info, err := os.Stat(exportedPath)
-	if err != nil {
-		t.Fatalf("os.Stat(exported key) error: %v", err)
-	}
-	if got := info.Mode().Perm(); got != 0o600 {
-		t.Fatalf("expected exported key permissions 0600, got %#o", got)
+	if len(entries) != 0 {
+		t.Fatalf("expected no exported key left after failed config update, found %v", entries)
 	}
 }
 

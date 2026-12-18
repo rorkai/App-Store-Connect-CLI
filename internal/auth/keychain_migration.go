@@ -68,55 +68,86 @@ func MigrateKeychainToConfig(opts MigrateKeychainToConfigOptions) (MigrateKeycha
 		return result, fmt.Errorf("no keychain credentials found")
 	}
 
-	err = config.UpdateAt(context.Background(), configPath, func(cfg *config.Config, _ bool) error {
-		result.Migrated = nil
-		migratedConfigCreds := make([]config.Credential, 0, len(credentials))
-		seenConfigNames := make(map[string]string, len(credentials))
-		for _, cred := range credentials {
-			name := strings.TrimSpace(cred.Name)
-			if name == "" {
-				continue
-			}
-			if previousKeychainName, exists := seenConfigNames[name]; exists && previousKeychainName != cred.Name {
-				return fmt.Errorf(
-					"multiple keychain credentials normalize to config profile %q: %q and %q",
-					name,
-					previousKeychainName,
-					cred.Name,
-				)
-			}
-			seenConfigNames[name] = cred.Name
-			privateKeyPath, exported, err := migrationPrivateKeyPath(cred, privateKeyDir, name)
-			if err != nil {
-				return err
-			}
-			configCred := config.Credential{
-				Name:           name,
-				KeyID:          strings.TrimSpace(cred.KeyID),
-				IssuerID:       strings.TrimSpace(cred.IssuerID),
-				PrivateKeyPath: privateKeyPath,
-				KeyType:        normalizedStoredKeyType(cred.KeyType),
-			}
-			upsertConfigCredential(cfg, configCred)
-			migratedConfigCreds = append(migratedConfigCreds, configCred)
-			result.Migrated = append(result.Migrated, MigratedCredential{
-				Name:               configCred.Name,
-				KeyID:              configCred.KeyID,
-				PrivateKeyPath:     configCred.PrivateKeyPath,
-				ExportedPrivateKey: exported,
-				keychainName:       cred.Name,
-			})
+	migrated := make([]MigratedCredential, 0, len(credentials))
+	migratedConfigCreds := make([]config.Credential, 0, len(credentials))
+	seenConfigNames := make(map[string]string, len(credentials))
+	var exports []Credential
+	for _, cred := range credentials {
+		name := strings.TrimSpace(cred.Name)
+		if name == "" {
+			continue
 		}
-		if len(result.Migrated) == 0 {
-			return fmt.Errorf("no named keychain credentials found")
+		if previousKeychainName, exists := seenConfigNames[name]; exists && previousKeychainName != cred.Name {
+			return result, fmt.Errorf(
+				"multiple keychain credentials normalize to config profile %q: %q and %q",
+				name,
+				previousKeychainName,
+				cred.Name,
+			)
 		}
+		seenConfigNames[name] = cred.Name
+		privateKeyPath, export, err := migrationPrivateKeyPath(cred, privateKeyDir, name)
+		if err != nil {
+			return result, err
+		}
+		if export {
+			exports = append(exports, cred)
+		}
+		configCred := config.Credential{
+			Name:           name,
+			KeyID:          strings.TrimSpace(cred.KeyID),
+			IssuerID:       strings.TrimSpace(cred.IssuerID),
+			PrivateKeyPath: privateKeyPath,
+			KeyType:        normalizedStoredKeyType(cred.KeyType),
+		}
+		migratedConfigCreds = append(migratedConfigCreds, configCred)
+		migrated = append(migrated, MigratedCredential{
+			Name:               configCred.Name,
+			KeyID:              configCred.KeyID,
+			PrivateKeyPath:     configCred.PrivateKeyPath,
+			ExportedPrivateKey: export,
+			keychainName:       cred.Name,
+		})
+	}
+	if len(migrated) == 0 {
+		return result, fmt.Errorf("no named keychain credentials found")
+	}
 
+	var createdKeyFiles []string
+	removeCreatedKeyFiles := func(err error) error {
+		for _, fileName := range createdKeyFiles {
+			if removeErr := removeCreatedPrivateKeyFile(privateKeyDir, fileName); removeErr != nil {
+				err = errors.Join(err, fmt.Errorf("remove exported private key %s: %w", filepath.Join(privateKeyDir, fileName), removeErr))
+			}
+		}
+		return err
+	}
+	for _, cred := range exports {
+		fileName := migrationPrivateKeyFilename(strings.TrimSpace(cred.Name), cred.KeyID)
+		existed := false
+		if file, err := rootfs.OpenFile(filepath.Join(privateKeyDir, fileName)); err == nil {
+			existed = true
+			_ = file.Close()
+		}
+		if err := writePrivateKeyPEMFile(privateKeyDir, fileName, cred.PrivateKeyPEM); err != nil {
+			return result, removeCreatedKeyFiles(fmt.Errorf("profile %q failed to export private key: %w", cred.Name, err))
+		}
+		if !existed {
+			createdKeyFiles = append(createdKeyFiles, fileName)
+		}
+	}
+
+	err = config.UpdateAt(context.Background(), configPath, func(cfg *config.Config, _ bool) error {
+		for _, configCred := range migratedConfigCreds {
+			upsertConfigCredential(cfg, configCred)
+		}
 		applyMigratedDefault(cfg, credentials, migratedConfigCreds)
 		return nil
 	})
 	if err != nil {
-		return result, err
+		return result, removeCreatedKeyFiles(err)
 	}
+	result.Migrated = migrated
 
 	if opts.RemoveKeychain {
 		removedAll := true
@@ -180,11 +211,7 @@ func migrationPrivateKeyPath(cred Credential, privateKeyDir string, configName s
 		return "", false, fmt.Errorf("profile %q keychain private key PEM is invalid: %w", cred.Name, err)
 	}
 
-	fileName := migrationPrivateKeyFilename(configName, cred.KeyID)
-	if err := writePrivateKeyPEMFile(privateKeyDir, fileName, privateKeyPEM); err != nil {
-		return "", false, fmt.Errorf("profile %q failed to export private key: %w", cred.Name, err)
-	}
-	return filepath.Join(privateKeyDir, fileName), true, nil
+	return filepath.Join(privateKeyDir, migrationPrivateKeyFilename(configName, cred.KeyID)), true, nil
 }
 
 func migrationPrivateKeyFilename(name, keyID string) string {
