@@ -1123,11 +1123,29 @@ Examples:
 				if errors.Is(err, flag.ErrHelp) {
 					return err
 				}
+				if locID := strings.TrimSpace(*localizationID); locID != "" && *replace && isScreenshotStateError(err) {
+					if client, clientErr := d.Client(); clientErr == nil {
+						requestCtx, cancel := d.Timeout(ctx)
+						defer cancel()
+						err = withScreenshotVersionFacts(requestCtx, client, "Localization "+locID, locID, err)
+					}
+				}
 				return fmt.Errorf("screenshots upload: %w", err)
 			}
 			return nil
 		},
 	}
+}
+
+// isScreenshotStateError reports an App Store Connect 409 or a screenshot
+// state a replacement could not work with, which a version that is not
+// editable can explain.
+func isScreenshotStateError(err error) bool {
+	if errors.Is(err, asc.ErrConflict) {
+		return true
+	}
+	diagnostic, ok := shared.DiagnosticFromError(err)
+	return ok && (diagnostic.Code == shared.DiagnosticStateNotReady || diagnostic.Code == shared.DiagnosticResourceConflict)
 }
 
 func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts screenshotUploadCommandOptions, deps screenshotUploadDependencies) (any, error) {

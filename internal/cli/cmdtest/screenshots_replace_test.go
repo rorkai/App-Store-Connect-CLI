@@ -25,8 +25,9 @@ func installScreenshotReplacementOwnershipFixture(t *testing.T) {
 		switch req.URL.Path {
 		case "/v1/appStoreVersionLocalizations/LOC_123":
 			query := req.URL.Query()
-			if req.Method != http.MethodGet || query.Get("include") != "appStoreVersion" ||
-				query.Get("fields[appStoreVersionLocalizations]") != "appStoreVersion" || query.Get("fields[appStoreVersions]") != "app" {
+			ownership := query.Get("fields[appStoreVersionLocalizations]") == "appStoreVersion" && query.Get("fields[appStoreVersions]") == "app"
+			versionFacts := query.Get("fields[appStoreVersionLocalizations]") == "locale,appStoreVersion" && !query.Has("fields[appStoreVersions]")
+			if req.Method != http.MethodGet || query.Get("include") != "appStoreVersion" || !ownership && !versionFacts {
 				t.Fatalf("ownership must request only documented linkage: %s %s", req.Method, req.URL.String())
 			}
 			return screenshotsUploadJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"LOC_123","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"VERSION_123"}}}}}`)
