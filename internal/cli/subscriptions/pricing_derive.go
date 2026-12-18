@@ -157,68 +157,75 @@ Examples:
 			if len(sourcePrices.Prices) == 0 {
 				return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("subscriptions pricing derive: source subscription has no current UPFRONT territory prices")), shared.DiagnosticStateNotReady, "")
 			}
-			targetPrices, err := fetchResolvedSubscriptionPrices(
-				ctx, d, client, targetID, 200, "", effectiveAt, asc.SubscriptionPlanTypeUpfront, territoryID,
-			)
+			planAt := func(effectiveAt time.Time, startDate string) (*asc.SubscriptionPricingDeriveResult, error) {
+				targetPrices, err := fetchResolvedSubscriptionPrices(
+					ctx, d, client, targetID, 200, "", effectiveAt, asc.SubscriptionPlanTypeUpfront, territoryID,
+				)
+				if err != nil {
+					return nil, fmt.Errorf("subscriptions pricing derive: fetch target prices: %w", err)
+				}
+				targetHasPricing := len(targetPrices.Prices) > 0
+				if !targetHasPricing && territoryID != "" {
+					globalTargetPrices, preflightErr := fetchResolvedSubscriptionPrices(
+						ctx, d, client, targetID, 200, "", effectiveAt, asc.SubscriptionPlanTypeUpfront, "",
+					)
+					if preflightErr != nil {
+						return nil, fmt.Errorf("subscriptions pricing derive: fetch target pricing preflight: %w", preflightErr)
+					}
+					targetHasPricing = len(globalTargetPrices.Prices) > 0
+				}
+				if !targetHasPricing {
+					return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("subscriptions pricing derive: target subscription has no current UPFRONT prices; initialize its pricing before deriving changes")), shared.DiagnosticStateNotReady, "")
+				}
+
+				fmt.Fprintf(d.IO.ErrOut, "Resolving target price points for %d territor%s...\n", len(sourcePrices.Prices), pluralizeEqualizeTerritories(len(sourcePrices.Prices)))
+				rows, planErr := buildSubscriptionPriceDerivePlan(
+					ctx,
+					d,
+					client,
+					targetID,
+					sourcePrices,
+					targetPrices,
+					func(string) (*big.Rat, bool) { return multiplierValue, true },
+					roundMode,
+					*workers,
+				)
+				result := &asc.SubscriptionPricingDeriveResult{
+					SourceSubscriptionID: sourceID,
+					TargetSubscriptionID: targetID,
+					Multiplier:           shared.FormatExactPriceDecimal(multiplierValue),
+					Rounding:             string(roundMode),
+					StartDate:            startDate,
+					AutoScheduled:        autoScheduled,
+					Preserved:            *preserved,
+					TargetState:          targetState,
+					DryRun:               *dryRun,
+					Rows:                 rows,
+					Verification: asc.SubscriptionPricingDeriveVerification{
+						Status: "skipped",
+					},
+				}
+				result.Summary = shared.SummarizePriceLadderRows(rows)
+
+				if result.Summary.Unresolved > 0 {
+					if err := d.PrintOutput(result, *output.Output, *output.Pretty); err != nil {
+						return nil, err
+					}
+					summaryErr := fmt.Errorf(
+						"subscriptions pricing derive: %d territor%s could not be resolved; no changes were applied",
+						result.Summary.Unresolved,
+						pluralizeEqualizeTerritories(result.Summary.Unresolved),
+					)
+					if planErr != nil {
+						return nil, shared.NewReportedError(shared.NewBatchWriteError(summaryErr.Error(), planErr))
+					}
+					return nil, shared.NewReportedError(shared.WithDiagnostic(shared.NewValidationError(summaryErr), shared.DiagnosticInvalidInput, "--round"))
+				}
+				return result, nil
+			}
+			result, err := planAt(effectiveAt, resolvedStartDate)
 			if err != nil {
-				return fmt.Errorf("subscriptions pricing derive: fetch target prices: %w", err)
-			}
-			targetHasPricing := len(targetPrices.Prices) > 0
-			if !targetHasPricing && territoryID != "" {
-				globalTargetPrices, preflightErr := fetchResolvedSubscriptionPrices(
-					ctx, d, client, targetID, 200, "", effectiveAt, asc.SubscriptionPlanTypeUpfront, "",
-				)
-				if preflightErr != nil {
-					return fmt.Errorf("subscriptions pricing derive: fetch target pricing preflight: %w", preflightErr)
-				}
-				targetHasPricing = len(globalTargetPrices.Prices) > 0
-			}
-			if !targetHasPricing {
-				return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("subscriptions pricing derive: target subscription has no current UPFRONT prices; initialize its pricing before deriving changes")), shared.DiagnosticStateNotReady, "")
-			}
-
-			fmt.Fprintf(d.IO.ErrOut, "Resolving target price points for %d territor%s...\n", len(sourcePrices.Prices), pluralizeEqualizeTerritories(len(sourcePrices.Prices)))
-			rows, planErr := buildSubscriptionPriceDerivePlan(
-				ctx,
-				d,
-				client,
-				targetID,
-				sourcePrices,
-				targetPrices,
-				func(string) (*big.Rat, bool) { return multiplierValue, true },
-				roundMode,
-				*workers,
-			)
-			result := &asc.SubscriptionPricingDeriveResult{
-				SourceSubscriptionID: sourceID,
-				TargetSubscriptionID: targetID,
-				Multiplier:           shared.FormatExactPriceDecimal(multiplierValue),
-				Rounding:             string(roundMode),
-				StartDate:            resolvedStartDate,
-				AutoScheduled:        autoScheduled,
-				Preserved:            *preserved,
-				TargetState:          targetState,
-				DryRun:               *dryRun,
-				Rows:                 rows,
-				Verification: asc.SubscriptionPricingDeriveVerification{
-					Status: "skipped",
-				},
-			}
-			result.Summary = shared.SummarizePriceLadderRows(rows)
-
-			if result.Summary.Unresolved > 0 {
-				if err := d.PrintOutput(result, *output.Output, *output.Pretty); err != nil {
-					return err
-				}
-				summaryErr := fmt.Errorf(
-					"subscriptions pricing derive: %d territor%s could not be resolved; no changes were applied",
-					result.Summary.Unresolved,
-					pluralizeEqualizeTerritories(result.Summary.Unresolved),
-				)
-				if planErr != nil {
-					return shared.NewReportedError(shared.NewBatchWriteError(summaryErr.Error(), planErr))
-				}
-				return shared.NewReportedError(shared.WithDiagnostic(shared.NewValidationError(summaryErr), shared.DiagnosticInvalidInput, "--round"))
+				return err
 			}
 			if *dryRun {
 				return d.PrintOutput(result, *output.Output, *output.Pretty)
@@ -232,10 +239,23 @@ Examples:
 				attrs.Preserved = preserved
 			}
 			var verificationErr error
-			result.Summary, result.Verification, result.StartDate, verificationErr = applyAndVerifySubscriptionPriceDeriveRows(
-				ctx,
-				d, client, targetID, result.Rows, *workers, attrs, effectiveAt, autoScheduled, territoryID, "derived territory price", "derived target prices",
-			)
+			for moved := false; ; moved = true {
+				summary, verification, movedTo, applyErr := applyAndVerifySubscriptionPriceDeriveRows(
+					ctx,
+					d, client, targetID, result.Rows, *workers, attrs, effectiveAt, autoScheduled, territoryID, "derived territory price", "derived target prices",
+				)
+				if movedTo.IsZero() {
+					result.Summary, result.Verification, verificationErr = summary, verification, applyErr
+					break
+				}
+				if moved {
+					return fmt.Errorf("subscriptions pricing derive: %w", errSubscriptionPriceStartDateMovedAgain(movedTo))
+				}
+				effectiveAt, attrs.StartDate = movedTo, movedTo.Format(equalizeDateLayout)
+				if result, err = planAt(effectiveAt, attrs.StartDate); err != nil {
+					return err
+				}
+			}
 			if err := d.PrintOutput(result, *output.Output, *output.Pretty); err != nil {
 				return err
 			}
@@ -285,17 +305,26 @@ func applyAndVerifySubscriptionPriceDeriveRows(
 	territory string,
 	changeNoun string,
 	verifyNoun string,
-) (asc.SubscriptionPricingDeriveSummary, asc.SubscriptionPricingDeriveVerification, string, error) {
+) (asc.SubscriptionPricingDeriveSummary, asc.SubscriptionPricingDeriveVerification, time.Time, error) {
 	planned := countSubscriptionPriceDeriveRows(rows, "planned")
 	fmt.Fprintf(d.IO.ErrOut, "Setting %d %s%s (%d worker%s)...\n", planned, changeNoun, pluralizeSubscriptionPriceDeriveCount(planned), workers, pluralizeSubscriptionPriceDeriveCount(workers))
-	startDate, effectiveAt, applyCause := applySubscriptionPriceDeriveRows(ctx, d, client, targetSubscriptionID, rows, workers, attrs, effectiveAt, autoScheduled)
+	movedTo, applyCause := applySubscriptionPriceDeriveRows(ctx, d, client, targetSubscriptionID, rows, workers, attrs, effectiveAt, autoScheduled)
+	if !movedTo.IsZero() {
+		return asc.SubscriptionPricingDeriveSummary{}, asc.SubscriptionPricingDeriveVerification{}, movedTo, nil
+	}
 	appliedCount := countSubscriptionPriceDeriveRows(rows, "applied")
 
 	fmt.Fprintf(d.IO.ErrOut, "Verifying %s...\n", verifyNoun)
 	verification, err := verifySubscriptionPriceDeriveRows(ctx, d, client, targetSubscriptionID, effectiveAt, territory, rows, applyCause)
 	summary := shared.SummarizePriceLadderRows(rows)
 	summary.Applied = appliedCount
-	return summary, verification, startDate, err
+	return summary, verification, time.Time{}, err
+}
+
+// errSubscriptionPriceStartDateMovedAgain reports that App Store Connect
+// rejected the start date of a plan made for the date it had already named.
+func errSubscriptionPriceStartDateMovedAgain(earliest time.Time) error {
+	return fmt.Errorf("App Store Connect moved the earliest start date again, to %s; no prices were written", earliest.Format(equalizeDateLayout))
 }
 
 func applySubscriptionPriceDeriveRows(
@@ -308,7 +337,7 @@ func applySubscriptionPriceDeriveRows(
 	attrs asc.SubscriptionPriceCreateAttributes,
 	effectiveAt time.Time,
 	autoScheduled bool,
-) (string, time.Time, error) {
+) (time.Time, error) {
 	changes := make([]equalization, 0, len(rows))
 	for _, row := range rows {
 		if row.Status != "planned" {
@@ -333,16 +362,13 @@ func applySubscriptionPriceDeriveRows(
 		} else {
 			remaining := changes
 			if autoScheduled {
-				var moved, replayProbe bool
-				attrs, effectiveAt, failures, moved = probeAutoScheduledStartDate(ctx, d, client, targetSubscriptionID, changes[0], attrs, effectiveAt)
-				remaining = changes[1:]
+				var moved bool
+				var earliest time.Time
+				_, earliest, failures, moved = probeAutoScheduledStartDate(ctx, d, client, targetSubscriptionID, changes[0], attrs, effectiveAt)
 				if moved {
-					replayProbe, remaining, failures = replanSubscriptionPriceDeriveRows(ctx, d, client, targetSubscriptionID, rows, changes[0].Territory, effectiveAt)
-					if replayProbe {
-						_, probeFailures := applyEqualizedPrices(ctx, d, client, targetSubscriptionID, changes[:1], 1, attrs, effectiveAt, true)
-						failures = append(failures, probeFailures...)
-					}
+					return earliest, nil
 				}
+				remaining = changes[1:]
 			}
 			_, remainingFailures := applyEqualizedPrices(ctx, d, client, targetSubscriptionID, remaining, workers, attrs, effectiveAt, false)
 			failures = append(failures, remainingFailures...)
@@ -370,68 +396,9 @@ func applySubscriptionPriceDeriveRows(
 		row.Status = "applied"
 	}
 	if refused != nil {
-		return attrs.StartDate, effectiveAt, refused
+		return time.Time{}, refused
 	}
-	return attrs.StartDate, effectiveAt, firstErr
-}
-
-// replanSubscriptionPriceDeriveRows plans every unwritten row against the
-// prices in effect on effectiveAt, the later date App Store Connect accepted,
-// and guards the resulting batch, which excludes the probed territory, as at
-// plan time. It reports whether the probed territory still needs its write.
-func replanSubscriptionPriceDeriveRows(
-	ctx context.Context,
-	d *shared.Deps,
-	client *asc.Client,
-	targetSubscriptionID string,
-	rows []asc.SubscriptionPricingDeriveRow,
-	probedTerritory string,
-	effectiveAt time.Time,
-) (bool, []equalization, []equalizeAttemptFailure) {
-	resolved, err := fetchResolvedSubscriptionPrices(ctx, d, client, targetSubscriptionID, 200, "", effectiveAt, asc.SubscriptionPlanTypeUpfront, "")
-	if err != nil {
-		err = fmt.Errorf("recheck current price on %s: %w", effectiveAt.Format(equalizeDateLayout), err)
-	}
-	currentByTerritory := make(map[string]shared.ResolvedPriceRow)
-	if err == nil {
-		for _, price := range resolved.Prices {
-			currentByTerritory[strings.ToUpper(strings.TrimSpace(price.Territory))] = price
-		}
-	}
-	var changes []equalization
-	replayProbe := false
-	territories := make([]string, 0, len(rows))
-	for index := range rows {
-		row := &rows[index]
-		if row.Status != "noop" && row.Status != "planned" {
-			continue
-		}
-		if err == nil {
-			current := currentByTerritory[row.Territory]
-			row.CurrentTargetPrice = strings.TrimSpace(current.CustomerPrice)
-			row.CurrentTargetPointID = strings.TrimSpace(current.PricePointID)
-			shared.ClassifyPriceLadderRow(row)
-		} else {
-			row.Action, row.Status = "update", "planned"
-		}
-		if row.Territory == probedTerritory {
-			replayProbe = row.Status == "planned"
-		} else if row.Status == "planned" {
-			changes = append(changes, equalization{Territory: row.Territory, Price: row.TargetPrice, PricePointID: row.TargetPricePointID})
-			territories = append(territories, row.Territory)
-		}
-	}
-	if err == nil && len(territories) > 0 {
-		err = requireSingleTierBulkPriceWrite(ctx, d, client, targetSubscriptionID, territories)
-	}
-	if err == nil {
-		return replayProbe, changes, nil
-	}
-	failures := make([]equalizeAttemptFailure, 0, len(changes))
-	for _, change := range changes {
-		failures = append(failures, equalizeAttemptFailure{Target: change, Err: err})
-	}
-	return replayProbe, nil, failures
+	return time.Time{}, firstErr
 }
 
 func verifySubscriptionPriceDeriveRows(
