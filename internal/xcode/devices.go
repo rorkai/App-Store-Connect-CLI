@@ -52,7 +52,7 @@ func ListDevices(ctx context.Context, options DevicesOptions) (*asc.XcodeDevices
 		if contextErr := ctx.Err(); contextErr != nil {
 			return nil, contextErr
 		}
-		return nil, fmt.Errorf("resolve devicectl through the active Xcode toolchain")
+		return nil, &CommandFailureError{message: "resolve devicectl through the active Xcode toolchain", err: err}
 	}
 	if !filepath.IsAbs(tool) {
 		return nil, fmt.Errorf("resolved devicectl path is not absolute")
@@ -66,6 +66,9 @@ func ListDevices(ctx context.Context, options DevicesOptions) (*asc.XcodeDevices
 		return nil, fmt.Errorf("protect private device discovery directory")
 	}
 	entries, err := listInstallDevices(ctx, runner, tool, environment, directory, options.Timeout)
+	if commandErr, ok := errors.AsType[*installCommandError](err); ok {
+		return nil, &CommandFailureError{message: commandErr.Error(), err: err}
+	}
 	if err != nil {
 		return nil, err
 	}
