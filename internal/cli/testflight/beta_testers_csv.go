@@ -1,6 +1,7 @@
 package testflight
 
 import (
+	"cmp"
 	"context"
 	"encoding/csv"
 	"errors"
@@ -387,7 +388,7 @@ Examples:
 				Total:           total,
 			}
 
-			var refused error
+			var refused, apiFailure error
 			for _, name := range missingGroups {
 				item := asc.BetaTestersImportGroup{Name: name, Status: "planned"}
 				id := "planned:" + name
@@ -398,6 +399,7 @@ Examples:
 						summary.Groups = append(summary.Groups, item)
 						if *continueOnError {
 							refused = shared.KeepReadOnlyRefusal(refused, err)
+							apiFailure = cmp.Or(apiFailure, err)
 							continue
 						}
 						if printErr := d.PrintOutput(summary, *format.Output, *format.Pretty); printErr != nil {
@@ -463,6 +465,7 @@ Examples:
 						return client.GetBetaTesterBetaGroupsRelationships(requestCtx, testerID, opts...)
 					})
 					if err != nil {
+						apiFailure = cmp.Or(apiFailure, err)
 						summary.Failed++
 						summary.Failures = append(summary.Failures, asc.BetaTestersImportFailure{Row: rowNumber, Email: emailValue, Error: err.Error()})
 						if !*continueOnError {
@@ -497,6 +500,7 @@ Examples:
 							Error: err.Error(),
 						})
 						refused = shared.KeepReadOnlyRefusal(refused, err)
+						apiFailure = cmp.Or(apiFailure, err)
 						if !*continueOnError {
 							break
 						}
@@ -539,6 +543,7 @@ Examples:
 						Error: err.Error(),
 					})
 					refused = shared.KeepReadOnlyRefusal(refused, err)
+					apiFailure = cmp.Or(apiFailure, err)
 					if !*continueOnError {
 						break
 					}
@@ -547,6 +552,7 @@ Examples:
 
 				testerID := strings.TrimSpace(created.Data.ID)
 				if testerID == "" {
+					apiFailure = cmp.Or(apiFailure, errors.New("created tester returned empty id"))
 					summary.Failed++
 					summary.Failures = append(summary.Failures, asc.BetaTestersImportFailure{
 						Row:   rowNumber,
@@ -573,12 +579,14 @@ Examples:
 							Error: err.Error(),
 						})
 						refused = shared.KeepReadOnlyRefusal(refused, err)
+						apiFailure = cmp.Or(apiFailure, err)
 						if !*continueOnError {
 							break
 						}
 						continue
 					}
 					if invitation == nil || strings.TrimSpace(invitation.Data.ID) == "" {
+						apiFailure = cmp.Or(apiFailure, errors.New("invitation returned empty id"))
 						summary.Failed++
 						summary.Failures = append(summary.Failures, asc.BetaTestersImportFailure{
 							Row:   rowNumber,
@@ -601,11 +609,22 @@ Examples:
 			}
 
 			if summary.Failed > 0 {
-				return shared.NewReportedError(shared.NewErrorWithCause(fmt.Errorf("beta-testers import: %d row(s) failed", summary.Failed), refused))
+				return shared.NewReportedError(betaTestersImportFailure(summary.Failed, cmp.Or(refused, apiFailure)))
 			}
 			return nil
 		},
 	}
+}
+
+// betaTestersImportFailure keeps the first API failure as the cause so its
+// HTTP status sets the exit code. When no request failed, the rows failed on
+// their own CSV values, so the input file is what needs fixing.
+func betaTestersImportFailure(failed int, cause error) error {
+	err := fmt.Errorf("beta-testers import: %d row(s) failed", failed)
+	if cause != nil {
+		return shared.NewErrorWithCause(err, cause)
+	}
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--input")
 }
 
 type betaGroupResolver struct {
