@@ -43,7 +43,10 @@ Examples:
   pbpaste | asc storekit notifications decode --file -
   asc storekit notifications decode --signed-payload "eyJhbGciOiJFUzI1NiIs..." --no-verify`, fs,
 		func(ctx context.Context, args []string) error {
-			if (*signedPayload == "") == (*file == "") {
+			if *signedPayload != "" && *file != "" {
+				return shared.WithDiagnostic(d.InvalidUsageError("exactly one of --signed-payload or --file is required"), shared.DiagnosticConflictingInput, "--file")
+			}
+			if *signedPayload == "" && *file == "" {
 				return d.MissingUsageError("exactly one of --signed-payload or --file is required")
 			}
 			input := *signedPayload

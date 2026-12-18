@@ -68,6 +68,8 @@ func TestRunOptInJSONError(t *testing.T) {
 		{"storekit performance test outside sandbox", []string{"--error-format=json", "storekit", "retention-messaging", "performance", "view", "--request-id", "request-1", "--environment", "production"}, ExitUsage, "invalid_input"},
 		{"incomplete storekit environment credentials", []string{"--error-format=json", "storekit", "retention-messaging", "messages", "list", "--environment", "sandbox"}, ExitUsage, "required_input_missing"},
 		{"storekit profile mixed with environment credentials", []string{"--error-format=json", "storekit", "retention-messaging", "messages", "list", "--environment", "sandbox", "--storekit-profile", "saved"}, ExitUsage, "conflicting_input"},
+		{"both of two exclusive flags", []string{"--error-format=json", "storekit", "auth", "logout", "--name", "saved", "--all", "--confirm"}, ExitUsage, "conflicting_input"},
+		{"flag outside the mode it needs", []string{"--error-format=json", "cloudkit", "schema", "diff", "--container", "iCloud.com.example.app", "--from", "production", "--to", "development", "--fail-on-breaking"}, ExitUsage, "conflicting_input"},
 		{"ads query shape", []string{"--error-format=json", "ads", "campaigns", "find", "--file", query}, ExitError, "file_invalid_format"},
 		{"ads missing file", []string{"--error-format=json", "ads", "api", "request", "--method", "POST", "--path", "v1/campaigns/query", "--file", query + ".missing"}, ExitError, "file_not_found"},
 		{"legacy usage writer", []string{"--error-format=json", "profiles", "download", "--all", "--id", "X"}, ExitUsage, "usage_error"},

@@ -684,7 +684,7 @@ func parseEnvVarBatchEntry(d *shared.Deps, dec *json.Decoder, index int) (envVar
 			}
 			s, ok := valTok.(string)
 			if !ok {
-				return envVarSetEntry{}, d.MissingUsageErrorf(`--batch-stdin: variable at index %d requires a string "name"`, index)
+				return envVarSetEntry{}, d.InvalidUsageErrorf(`--batch-stdin: variable at index %d requires a string "name"`, index)
 			}
 			if strings.ContainsRune(s, 0) {
 				return envVarSetEntry{}, d.InvalidUsageErrorf(`--batch-stdin: variable at index %d "name" must not contain NUL bytes`, index)
@@ -697,7 +697,7 @@ func parseEnvVarBatchEntry(d *shared.Deps, dec *json.Decoder, index int) (envVar
 			}
 			s, ok := valTok.(string)
 			if !ok {
-				return envVarSetEntry{}, d.MissingUsageErrorf(`--batch-stdin: variable at index %d requires a string "value"`, index)
+				return envVarSetEntry{}, d.InvalidUsageErrorf(`--batch-stdin: variable at index %d requires a string "value"`, index)
 			}
 			if strings.ContainsRune(s, 0) {
 				return envVarSetEntry{}, d.InvalidUsageErrorf(`--batch-stdin: variable at index %d "value" must not contain NUL bytes`, index)

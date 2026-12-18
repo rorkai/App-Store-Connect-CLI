@@ -311,7 +311,10 @@ func authLogoutCommand(d *shared.Deps) *ffcli.Command {
 		UsageFunc:  d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			cleanName := strings.TrimSpace(*name)
-			if *all == (cleanName != "") {
+			if *all && cleanName != "" {
+				return shared.WithDiagnostic(d.InvalidUsageError("exactly one of --name or --all is required"), shared.DiagnosticConflictingInput, "--all")
+			}
+			if !*all && cleanName == "" {
 				return d.MissingUsageError("exactly one of --name or --all is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
