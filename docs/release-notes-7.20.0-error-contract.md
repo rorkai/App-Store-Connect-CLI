@@ -26,6 +26,7 @@ The exit code and the text error are unchanged unless the table says so.
 | An invalid or empty `--include` on `asc localizations list` and `view`, and on the `list` and `view` commands under `asc app-events localizations`, `asc product-pages custom-pages localizations` and `asc product-pages experiments treatments localizations` | `usage_error` | `invalid_input` |
 | A value outside a flag's allowed list, or separators with no value such as `--include ,`, on any command that validates it against that list, such as `--platform`, `--state`, `--include`, `--fields`, `--sort` or `--output` (for example `asc status --platform FOO`, `asc versions list --platform FOO` or `asc api GET /v1/apps --output yaml`); the JSON hint lists the allowed values | `usage_error` | `invalid_input` |
 | A version or app info that belongs to a different app than the selected one | `command_failed` | `invalid_input` |
+| `asc web review` subscription and subscription group lookups that fail for a reason other than a missing or ambiguous match, such as a network error or an unexpected response | `resource_not_found` or `invalid_input` when the message happened to contain words such as "not found" or "selector" | the error's own type |
 | `asc auth login --network` when App Store Connect answers the check with 401, or with 403 for a key whose role cannot list apps | `authentication_rejected` (401), `request_failed` (403) | `authentication_required`, like the same response on any other command |
 | `asc auth login --network` when App Store Connect answers the check with 404 | `request_failed` | `resource_not_found` |
 | `asc web auth export` without `--apple-id`, other last-web-session lookups, and `asc cloudkit auth status`, when the keychain holding the web session cannot be read | no cached web session | the keychain access error, with the step that grants access |
@@ -64,7 +65,7 @@ otherwise.
 | Command and case | 7.19.x | 7.20.0 |
 |---|---|---|
 | `asc review history` with `--version` and `--limit` | `--limit` ignored, because `--version` reads every page | `conflicting_input` |
-| `asc testflight review submissions list` with `--build-id` and `--next` | the build's app looked up, then the page read | `conflicting_input` |
+| `asc testflight review submissions list` with `--build-id` (or its alias `--build`) and `--next` | the build's app looked up, then the page read | `conflicting_input` |
 | `asc testflight review submissions list` with only `--next` | a usage error asking for `--build-id` | accepted; reads the page `--next` names |
 | `asc apps info view` and `asc build-localizations list` with `--next` and `--locale` | sent | `conflicting_input` |
 | `asc testflight beta-groups list --build-id` with `--paginate` | `conflicting_input` | accepted, because the lookup reads every page; only `--paginate=false` is rejected |
@@ -98,8 +99,36 @@ otherwise.
   bundle ID this team registered for another platform. It now says the
   identifier is registered only for that platform and points to
   `asc bundle-ids list --identifier` before choosing a different `--identifier`.
+- `asc ads` requests and Apple Ads token requests now wait as long as Apple's
+  `Retry-After` or `RateLimit-Reset` header asks. When that is longer than
+  `ASC_MAX_DELAY` (30 seconds by default), the command fails at once instead
+  of retrying early, like App Store Connect requests. Raise `ASC_MAX_DELAY` to
+  wait longer.
+- Suggestions that repeat your command line now hide flag values. The one for
+  a redundant read verb (`asc cloudkit records view get ...`) and the one for a
+  repeated program name (`asc asc ...`) replace every value with the flag's
+  placeholder, such as `--webhook WEBHOOK --header HEADER`, because any flag
+  can carry a credential. Earlier releases repeated the values.
+- `asc iap offer-codes one-time-codes create`, `asc iap offer-codes custom-codes create`
+  and `asc subscriptions offers offer-codes generate` report a missing
+  `--expiration-date` as `required_input_missing` and an `--environment` other
+  than `PRODUCTION` or `SANDBOX` as `invalid_input`. An omitted `--quantity` on
+  `asc iap offer-codes custom-codes create` now says `--quantity is required`.
 
 ## Other changes
+
+- `asc auth export-to-config` now checks that the destination config can be
+  read and written before it exports any key. If a later step fails, it keeps
+  the private key files it already wrote and lists them in the error, instead
+  of deleting key material.
+- When App Store Connect rejects the start date of an auto-scheduled
+  `asc subscriptions pricing derive` or `asc subscriptions pricing ppp` run,
+  the command now plans again for the date Apple names, including which
+  territories PPP selects, and writes nothing before that. If Apple moves the
+  date a second time, it stops with an error saying no prices were written.
+- `asc web auth login` now signs in to Apple Accounts whose first sign-in
+  request Apple refuses with `-900007`. It sends that request once more, as
+  the browser does.
 
 - Concurrent `asc` processes that write the same config file, such as
   `asc auth switch` while another run records keychain metadata, no longer
@@ -125,3 +154,9 @@ otherwise.
   from page 2 onward of a paged read now starts its message with `page N:`,
   such as `page 2: ...`, like other paged reads. The exit code and the JSON
   error type are unchanged.
+- In `asc commands`, the `--description` `maxLength` rule of `asc iap setup`
+  and `asc subscriptions setup` now has `unit` `utf16CodeUnits`, replacing
+  `graphemeClusters` and `unicodeCodePoints`, because App Store Connect counts
+  UTF-16 code units. The `create` and `update` commands under
+  `asc iap versions localizations` and `asc subscriptions versions localizations`
+  now report the same rule.
