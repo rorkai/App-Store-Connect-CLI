@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"math/rand"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -752,10 +753,35 @@ func newDefaultHTTPClient(timeout time.Duration) *http.Client {
 		clonedTransport.WriteBufferSize = defaultHTTPWriteBufferSize
 	}
 	CheckConnectionHealth(clonedTransport)
+	ReportProxyRefusals(clonedTransport)
 
 	return &http.Client{
 		Timeout:   timeout,
 		Transport: clonedTransport,
+	}
+}
+
+// ProxyRefusedError reports an HTTPS proxy that refused to open a tunnel to
+// Target, so the request never reached Target.
+type ProxyRefusedError struct {
+	Proxy      string
+	Target     string
+	StatusCode int
+	Status     string
+}
+
+func (e *ProxyRefusedError) Error() string {
+	return fmt.Sprintf("proxy %s refused the connection to %s: %s", e.Proxy, e.Target, e.Status)
+}
+
+// ReportProxyRefusals makes transport fail a refused HTTPS proxy tunnel with
+// a *ProxyRefusedError instead of the proxy's bare status text.
+func ReportProxyRefusals(transport *http.Transport) {
+	transport.OnProxyConnectResponse = func(_ context.Context, proxyURL *url.URL, connectReq *http.Request, connectRes *http.Response) error {
+		if connectRes.StatusCode == http.StatusOK {
+			return nil
+		}
+		return &ProxyRefusedError{Proxy: proxyURL.Host, Target: connectReq.Host, StatusCode: connectRes.StatusCode, Status: connectRes.Status}
 	}
 }
 

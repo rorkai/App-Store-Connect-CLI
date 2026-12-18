@@ -188,6 +188,7 @@ func WithTransport(transport http.RoundTripper) ClientOption {
 		if shared, ok := transport.(*http.Transport); ok {
 			cloned := shared.Clone()
 			asc.CheckConnectionHealth(cloned)
+			asc.ReportProxyRefusals(cloned)
 			transport = cloned
 		}
 		client.httpClient = &http.Client{Timeout: timeout, Transport: transport}

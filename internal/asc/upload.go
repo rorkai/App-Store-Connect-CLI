@@ -94,6 +94,7 @@ func newUploadTransport() (http.RoundTripper, *http.Transport) {
 			cloned.WriteBufferSize = uploadWriteBufferSize
 		}
 		CheckConnectionHealth(cloned)
+		ReportProxyRefusals(cloned)
 		return cloned, cloned
 	}
 	return transport, nil
