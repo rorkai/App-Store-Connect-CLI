@@ -335,3 +335,20 @@ func TestRetainedGlobalConfigCredentials(t *testing.T) {
 		}
 	})
 }
+
+func TestConfigCleanupPathsSelectsOverrideReachingGlobalConfigOnce(t *testing.T) {
+	fixture := newScopedLogoutFixture(t)
+	linked := filepath.Join(filepath.Dir(fixture.globalPath), "linked.json")
+	if err := os.Link(fixture.globalPath, linked); err != nil {
+		t.Fatalf("Link() error: %v", err)
+	}
+	t.Setenv("ASC_CONFIG_PATH", linked)
+
+	paths, err := configCleanupPaths(true)
+	if err != nil {
+		t.Fatalf("configCleanupPaths() error: %v", err)
+	}
+	if len(paths) != 1 {
+		t.Fatalf("configCleanupPaths() = %q, want only the override reaching the global config", paths)
+	}
+}
