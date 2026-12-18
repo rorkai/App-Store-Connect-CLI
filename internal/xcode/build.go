@@ -316,7 +316,7 @@ func validateBuildResultBundleDestination(pathValue string) error {
 		return nil
 	}
 	if _, err := os.Lstat(pathValue); err == nil {
-		return fmt.Errorf("--result-bundle-path already exists: %s", pathValue)
+		return inputErrorf("--result-bundle-path", "--result-bundle-path already exists: %s", pathValue)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("inspect --result-bundle-path: %w", err)
 	}

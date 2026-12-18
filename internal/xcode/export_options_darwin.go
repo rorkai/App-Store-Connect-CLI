@@ -4,7 +4,6 @@ package xcode
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -71,23 +70,23 @@ func generateManualExportOptions(ctx context.Context, archivePath, teamID, metho
 	}
 	platform, err := InferArchivePlatform(archivePath)
 	if err != nil {
-		return manualExportOptions{}, fmt.Errorf("infer archive platform: %w", err)
+		return manualExportOptions{}, inputErrorFrom("--archive-path", fmt.Errorf("infer archive platform: %w", err))
 	}
 	if platform == "MAC_OS" {
 		if method != exportOptionsMethodAppStoreConnect {
-			return manualExportOptions{}, fmt.Errorf("manual signing export options generation for macOS archives only supports method %q; got %q", exportOptionsMethodAppStoreConnect, method)
+			return manualExportOptions{}, inputErrorf("--method", "manual signing export options generation for macOS archives only supports method %q; got %q", exportOptionsMethodAppStoreConnect, method)
 		}
 		return generateMacManualExportOptions(ctx, archivePath, teamID)
 	}
 	if platform != "IOS" && platform != "TV_OS" {
-		return manualExportOptions{}, fmt.Errorf("manual signing export options generation only supports iOS, tvOS, and App Store macOS archives; archive platform is %s", platform)
+		return manualExportOptions{}, inputErrorf("--signing-style", "manual signing export options generation only supports iOS, tvOS, and App Store macOS archives; archive platform is %s", platform)
 	}
 	var generated legacyexportoptions.ExportOptions
 	var bundleIDs []string
 	resolverLog, err := captureBitriseStdout(func() error {
 		archiveInfo, err := readArchiveExportInfoFn(archivePath)
 		if err != nil {
-			return err
+			return inputErrorFrom("--archive-path", err)
 		}
 		for bundleID := range archiveInfo.EntitlementsByBundleID {
 			// Bitrise drops the App Clip target from non-App-Store exports,
@@ -156,7 +155,7 @@ func manualExportOptionsResolutionError(bundleIDs []string, method, teamID, reso
 		message += " (resolver: " + strings.Join(reasons, "; ") + ")"
 	}
 	message += "; install the distribution certificate with its private key and a matching provisioning profile for every bundle ID, or write an ExportOptions.plist with explicit provisioningProfiles and pass it to asc xcode export --export-options"
-	return errors.New(message)
+	return &InputError{Flag: "--signing-style", message: message}
 }
 
 func readArchiveExportInfo(archivePath string) (exportoptionsgenerator.ArchiveInfo, error) {

@@ -111,7 +111,7 @@ func GenerateExportOptions(ctx context.Context, opts ExportOptionsGenerateOption
 
 	archiveTeamID, err := readArchiveExportOptionsTeamID(opts.ArchivePath)
 	if err != nil {
-		return nil, err
+		return nil, inputErrorFrom("--archive-path", err)
 	}
 	teamID := opts.TeamID
 	if teamID == "" {
@@ -131,7 +131,7 @@ func GenerateExportOptions(ctx context.Context, opts ExportOptionsGenerateOption
 			return nil, err
 		}
 		if teamID != "" && manual.TeamID != teamID {
-			return nil, fmt.Errorf("manual export options team ID %q does not match requested team ID %q", manual.TeamID, teamID)
+			return nil, inputErrorf("--team-id", "manual export options team ID %q does not match requested team ID %q", manual.TeamID, teamID)
 		}
 		teamID = manual.TeamID
 	}
@@ -420,13 +420,13 @@ func prepareExportOptionsDestination(path string, overwrite bool) (bool, os.File
 		return false, 0, fmt.Errorf("lstat export options path: %w", err)
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		return false, 0, fmt.Errorf("refusing to replace symlink: %s", path)
+		return false, 0, inputErrorf("--output-path", "refusing to replace symlink: %s", path)
 	}
 	if !info.Mode().IsRegular() {
-		return false, 0, fmt.Errorf("export options path must be a regular file: %s", path)
+		return false, 0, inputErrorf("--output-path", "export options path must be a regular file: %s", path)
 	}
 	if !overwrite {
-		return false, 0, fmt.Errorf("export options path already exists; pass --overwrite to replace it: %s", path)
+		return false, 0, inputErrorf("--output-path", "export options path already exists; pass --overwrite to replace it: %s", path)
 	}
 	return true, info.Mode().Perm(), nil
 }

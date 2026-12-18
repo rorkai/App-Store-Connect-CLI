@@ -63,7 +63,7 @@ func ensureAltoolAvailable(ctx context.Context) error {
 	}
 	if _, err := trustedXcodeToolPathFn(ctx, "xcrun", nil); err != nil {
 		if isTrustedXcodeToolUnavailable(err, "xcrun") {
-			return fmt.Errorf("xcrun not available; install Xcode and ensure the active developer directory is configured")
+			return &CommandFailureError{message: "xcrun not available; install Xcode and ensure the active developer directory is configured", err: err}
 		}
 		return fmt.Errorf("locate xcrun: %w", err)
 	}
@@ -217,7 +217,7 @@ func normalizeBuildStatusOptions(opts BuildStatusOptions) BuildStatusOptions {
 func inferValidatePlatformFromFile(ipa *os.File, size int64) (string, error) {
 	info, err := readIPABundleInfoFromReaderAt(ipa, size)
 	if err != nil {
-		return "", fmt.Errorf("inspect IPA metadata before validation: %w", err)
+		return "", inputErrorFrom("--ipa", fmt.Errorf("inspect IPA metadata before validation: %w", err))
 	}
 	if platform := mapAppStorePlatformToAltoolType(info.Platform); platform != "" {
 		return platform, nil
@@ -326,7 +326,7 @@ func runAltoolValidate(ctx context.Context, args []string, logWriter io.Writer) 
 	if len(details) == 0 {
 		return nil
 	}
-	return fmt.Errorf("xcrun altool validate failed: %s", strings.Join(details, "; "))
+	return &CommandFailureError{message: fmt.Sprintf("xcrun altool validate failed: %s", strings.Join(details, "; "))}
 }
 
 // altoolValidationFailureOutput renders the diagnostics altool already

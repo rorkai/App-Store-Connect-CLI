@@ -399,7 +399,7 @@ Examples:
 					destination = "upload"
 				}
 				if err := runXcodeExportPreflight(ctx); err != nil {
-					return fmt.Errorf("xcode export: %w", err)
+					return xcodeCommandError("xcode export", err)
 				}
 				if destination != "upload" {
 					var err error
