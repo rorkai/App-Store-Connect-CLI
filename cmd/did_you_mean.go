@@ -594,6 +594,7 @@ var genericChildAliases = map[string][]string{
 	"make":    {"create"},
 	"remove":  {"delete", "revoke"},
 	"rm":      {"delete", "revoke"},
+	"delete":  {"revoke", "remove"},
 	"del":     {"delete"},
 	"destroy": {"delete"},
 	"edit":    {"update", "set"},
