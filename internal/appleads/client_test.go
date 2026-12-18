@@ -419,6 +419,10 @@ func TestRequestParsesPlatformErrorAndRateLimitHeaders(t *testing.T) {
 	if apiErr.RateLimit.Limit != "100" || apiErr.RateLimit.Remaining != "0" || apiErr.RateLimit.Reset != "42" {
 		t.Fatalf("APIError rate limit = %+v", apiErr.RateLimit)
 	}
+	var provider interface{ RetryAfterDelay() time.Duration }
+	if !errors.As(err, &provider) || provider.RetryAfterDelay() != 42*time.Second {
+		t.Fatalf("error = %#v, want a 42s Retry-After delay", err)
+	}
 	if requests != 1 {
 		t.Fatalf("mutation requests = %d, want 1", requests)
 	}
