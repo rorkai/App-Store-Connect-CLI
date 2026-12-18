@@ -16,6 +16,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 )
 
 const testNotarizationSubmissionID = "550e8400-e29b-41d4-a716-446655440000"
@@ -146,6 +147,12 @@ func TestWaitForNotarizationReportsWaitDeadlineDuringInFlightStatusRequest(t *te
 	}
 	if strings.Contains(waitErr.Error(), "failed to check status") {
 		t.Fatalf("waitForNotarization() error = %v, must not report the wait deadline as a status-check failure", waitErr)
+	}
+	if !strings.Contains(waitErr.Error(), "--timeout") {
+		t.Fatalf("waitForNotarization() error = %v, want the --timeout flag named", waitErr)
+	}
+	if hint := errfmt.Classify(waitErr).Hint; hint != "" {
+		t.Fatalf("hint = %q, want none: the --timeout wait deadline is not the request timeout", hint)
 	}
 }
 

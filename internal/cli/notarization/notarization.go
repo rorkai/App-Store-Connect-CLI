@@ -1920,7 +1920,7 @@ func waitForNotarization(ctx context.Context, d *shared.Deps, client *asc.Client
 			lastTransientErr = err
 			delay = max(notarizationPollBackoff(pollInterval, consecutiveFailures), asc.GetRetryAfter(err))
 			if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < delay {
-				return nil, fmt.Errorf("timed out waiting for notarization: the status check asked to wait %s, past the wait deadline (last status check failed: %w): %w", delay, err, context.DeadlineExceeded)
+				return nil, shared.MarkTimeoutFlagDeadline(fmt.Errorf("timed out waiting for notarization: the next status check would start in %s, after the wait deadline (last status check failed: %w); rerun with a longer --timeout: %w", delay, err, context.DeadlineExceeded))
 			}
 			fmt.Fprintf(d.IO.ErrOut, "Warning: notarization status check failed (%v); retrying in %s\n", err, delay)
 		default:
@@ -1947,14 +1947,14 @@ func waitBeforeNextNotarizationPoll(ctx context.Context, d *shared.Deps, delay t
 // notarizationWaitEndedError explains why the wait stopped once the wait context
 // finished, preserving the most recent transient status-check failure.
 func notarizationWaitEndedError(ctx context.Context, lastTransientErr error) error {
-	reason := "timed out waiting for notarization"
+	reason, nextStep := "timed out waiting for notarization", "; rerun with a longer --timeout"
 	if errors.Is(ctx.Err(), context.Canceled) {
-		reason = "canceled while waiting for notarization"
+		reason, nextStep = "canceled while waiting for notarization", ""
 	}
 	if lastTransientErr != nil {
-		return fmt.Errorf("%s (last status check failed: %w): %w", reason, lastTransientErr, ctx.Err())
+		return shared.MarkTimeoutFlagDeadline(fmt.Errorf("%s (last status check failed: %w)%s: %w", reason, lastTransientErr, nextStep, ctx.Err()))
 	}
-	return fmt.Errorf("%s: %w", reason, ctx.Err())
+	return shared.MarkTimeoutFlagDeadline(fmt.Errorf("%s%s: %w", reason, nextStep, ctx.Err()))
 }
 
 // isTransientNotarizationPollError reports whether a status-check failure is
