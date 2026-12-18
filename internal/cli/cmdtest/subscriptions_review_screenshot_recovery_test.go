@@ -757,6 +757,79 @@ func TestSubscriptionsReviewScreenshotCreateRejectsUnsafeInvocationBeforeHTTP(t 
 	}
 }
 
+func TestSubscriptionsReviewScreenshotDeleteRefusalNamesSubscriptionState(t *testing.T) {
+	const refusal = `{"errors":[{"status":"409","code":"ENTITY_ERROR.MEDIA_ASSET_DELETE_NOT_ALLOWED","title":"Media asset delete not allowed","detail":"Apple conflict detail."}]}`
+	tests := []struct {
+		name       string
+		readStatus int
+		readBody   string
+		wantText   []string
+	}{
+		{
+			name:       "state read",
+			readStatus: http.StatusOK,
+			readBody:   `{"data":{"type":"subscriptionAppStoreReviewScreenshots","id":"shot-1","relationships":{"subscription":{"data":{"type":"subscriptions","id":"8000000001"}}}},"included":[{"type":"subscriptions","id":"8000000001","attributes":{"state":"WAITING_FOR_REVIEW"}}]}`,
+			wantText:   []string{"subscription 8000000001", "WAITING_FOR_REVIEW", "asc subscriptions view --id 8000000001"},
+		},
+		{
+			name:       "state read fails",
+			readStatus: http.StatusForbidden,
+			readBody:   `{"errors":[{"status":"403","code":"FORBIDDEN","detail":"denied"}]}`,
+			wantText:   []string{"asc subscriptions view --id SUB_ID"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_MAX_RETRIES", "0")
+			originalTransport := http.DefaultTransport
+			t.Cleanup(func() { http.DefaultTransport = originalTransport })
+			http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch {
+				case req.Method == http.MethodDelete && req.URL.Path == "/v1/subscriptionAppStoreReviewScreenshots/shot-1":
+					return jsonHTTPResponse(http.StatusConflict, refusal), nil
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionAppStoreReviewScreenshots/shot-1":
+					if req.URL.Query().Get("include") != "subscription" || req.URL.Query().Get("fields[subscriptions]") != "state" {
+						t.Errorf("unexpected state read query: %s", req.URL.RawQuery)
+					}
+					return jsonHTTPResponse(tt.readStatus, tt.readBody), nil
+				}
+				t.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+				return nil, errors.New("test transport assertion failed")
+			})
+
+			root := RootCommand("1.2.3")
+			root.FlagSet.SetOutput(io.Discard)
+			var err error
+			captureOutput(t, func() {
+				if parseErr := root.Parse([]string{"subscriptions", "review", "screenshots", "delete", "--screenshot-id", "shot-1", "--confirm", "--output", "json"}); parseErr != nil {
+					t.Fatalf("parse: %v", parseErr)
+				}
+				err = root.Run(context.Background())
+			})
+			if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitConflict {
+				t.Fatalf("exit code = %d, want %d (err=%v)", got, rootcmd.ExitConflict, err)
+			}
+			text := errfmt.FormatCommandStderr("asc subscriptions review screenshots delete", err)
+			for _, want := range tt.wantText {
+				if !strings.Contains(text, want) {
+					t.Fatalf("stderr = %q, missing %q", text, want)
+				}
+			}
+			jsonHint := shared.JSONRecoveryHint(err)
+			for _, hint := range []string{text, jsonHint} {
+				if strings.Contains(hint, "review screenshots delete --screenshot-id") {
+					t.Fatalf("refusal hint sends the caller back to the refused delete: %q", hint)
+				}
+			}
+			if !strings.Contains(jsonHint, "asc subscriptions view --id SUB_ID") {
+				t.Fatalf("JSON hint = %q, want the placeholder state check", jsonHint)
+			}
+		})
+	}
+}
+
 func runSubscriptionReviewScreenshotCreate(t *testing.T, path string) (string, string, error) {
 	t.Helper()
 	root := RootCommand("1.2.3")
