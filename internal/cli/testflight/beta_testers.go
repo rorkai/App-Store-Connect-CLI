@@ -887,7 +887,16 @@ Examples:
 			defer cancel()
 
 			if err := client.AddBuildsToBetaTester(requestCtx, testerID, parsedBuildIDs); err != nil {
-				return fmt.Errorf("beta-testers add-builds: failed to add builds: %w", err)
+				err = fmt.Errorf("beta-testers add-builds: failed to add builds: %w", err)
+				switch betaTesterBuildsNotFoundParameter(requestCtx, client, err, testerID, parsedBuildIDs) {
+				case "--id":
+					return shared.WithNotFoundRecovery(err, "--id", "This tester was removed. Add them again with asc testflight testers add --app APP_ID --email EMAIL --build-id BUILD_ID.")
+				case "--build-id":
+					return shared.WithNotFoundRecovery(err, "--build-id", betaTesterBuildsListHint)
+				case betaTesterBuildsBothFound:
+					return shared.WithNotFoundRecovery(err, "--build-id", "The tester and build both exist, but App Store Connect did not accept the build for this tester. Add the build to the tester's beta group with asc builds add-groups --build-id BUILD_ID --group GROUP_ID.")
+				}
+				return err
 			}
 
 			result := &asc.BetaTesterBuildsUpdateResult{
@@ -950,7 +959,14 @@ Examples:
 			defer cancel()
 
 			if err := client.RemoveBuildsFromBetaTester(requestCtx, testerID, parsedBuildIDs); err != nil {
-				return fmt.Errorf("beta-testers remove-builds: failed to remove builds: %w", err)
+				err = fmt.Errorf("beta-testers remove-builds: failed to remove builds: %w", err)
+				switch betaTesterBuildsNotFoundParameter(requestCtx, client, err, testerID, parsedBuildIDs) {
+				case "--id":
+					return shared.WithNotFoundRecovery(err, "--id", "This tester was removed. List current testers with asc testflight testers list --app APP_ID.")
+				case "--build-id":
+					return shared.WithNotFoundRecovery(err, "--build-id", betaTesterBuildsListHint)
+				}
+				return err
 			}
 
 			result := &asc.BetaTesterBuildsUpdateResult{
@@ -967,6 +983,37 @@ Examples:
 			return nil
 		},
 	}
+}
+
+const (
+	betaTesterBuildsBothFound = "both"
+	betaTesterBuildsListHint  = "List the app's builds with asc builds list --app APP_ID and use a data[].id."
+)
+
+// betaTesterBuildsNotFoundParameter reads which side of a 404 from a tester's
+// builds relationship is missing: "--id" for a deleted or removed tester,
+// "--build-id" for a missing build, betaTesterBuildsBothFound when both read
+// back, or "" when err is not a 404 or a read fails.
+func betaTesterBuildsNotFoundParameter(ctx context.Context, client *asc.Client, err error, testerID string, buildIDs []string) string {
+	if !asc.IsNotFound(err) {
+		return ""
+	}
+	tester, getErr := client.GetBetaTester(ctx, testerID)
+	if asc.IsNotFound(getErr) || (getErr == nil && tester.Data.Attributes.State == asc.BetaTesterStateRevoked) {
+		return "--id"
+	}
+	if getErr != nil {
+		return ""
+	}
+	for _, buildID := range buildIDs {
+		if _, getErr := client.GetBuild(ctx, buildID); getErr != nil {
+			if asc.IsNotFound(getErr) {
+				return "--build-id"
+			}
+			return ""
+		}
+	}
+	return betaTesterBuildsBothFound
 }
 
 // newBetaTestersRemoveAppsCommand returns the beta testers remove-apps subcommand built on d.
