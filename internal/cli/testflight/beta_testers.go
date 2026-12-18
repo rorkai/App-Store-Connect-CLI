@@ -896,7 +896,7 @@ Examples:
 				case betaTesterBuildsBothFound:
 					return shared.WithNotFoundRecovery(err, "--build-id", "The tester and build both exist, but App Store Connect did not accept the build for this tester. Add the build to the tester's beta group with asc builds add-groups --build-id BUILD_ID --group GROUP_ID.")
 				}
-				return err
+				return shared.WithBuildTestFlightStateConflict(requestCtx, client, err, "--build-id", parsedBuildIDs)
 			}
 
 			result := &asc.BetaTesterBuildsUpdateResult{

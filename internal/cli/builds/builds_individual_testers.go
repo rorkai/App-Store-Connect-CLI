@@ -162,7 +162,8 @@ Examples:
 			}
 
 			if err := client.AddIndividualTestersToBuild(requestCtx, buildID, testerIDs); err != nil {
-				return fmt.Errorf("builds individual-testers add: failed to add testers: %w", err)
+				err = fmt.Errorf("builds individual-testers add: failed to add testers: %w", err)
+				return shared.WithBuildTestFlightStateConflict(requestCtx, client, err, "--build-id", []string{buildID})
 			}
 
 			result := &asc.BuildIndividualTestersUpdateResult{
