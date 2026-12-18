@@ -90,8 +90,8 @@ from the manifest directory.
 
 Manifest paths must stay inside the manifest project root: the enclosing
 repository when one is found, the parent directory when the manifest lives in a
-dot-directory such as .asc, or the manifest directory itself. A repository at
-the home directory or the filesystem root never counts as the project root.
+dot-directory such as .asc, or the manifest directory itself. The home
+directory and the filesystem root never count as the project root.
 Absolute paths, volume or UNC-style paths, traversal that leaves the root, and
 symlinks that resolve outside the root are rejected before anything is written.
 
@@ -272,33 +272,41 @@ func xcodeInjectRootDir(manifestPath string) (string, error) {
 		return repositoryRoot, nil
 	}
 	if strings.HasPrefix(filepath.Base(manifestDir), ".") {
-		if parent := filepath.Dir(manifestDir); parent != manifestDir {
+		if parent := filepath.Dir(manifestDir); !xcodeInjectRootBoundary(parent) {
 			return parent, nil
 		}
 	}
 	return manifestDir, nil
 }
 
-// xcodeInjectRepositoryRoot stops at the home directory and the filesystem
-// root: a repository there (such as a dotfiles checkout) is not the manifest's
-// project and would expose shell startup files and credentials to outputs.
+// xcodeInjectRootBoundary reports whether dir is the home directory or the
+// filesystem root. Neither becomes the containment root: a repository or
+// dot-directory there (such as a dotfiles checkout or ~/.asc) is not the
+// manifest's project and would expose shell startup files and credentials to
+// outputs.
+func xcodeInjectRootBoundary(dir string) bool {
+	if filepath.Dir(dir) == dir {
+		return true
+	}
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		return false
+	}
+	home, err := os.Stat(homeDir)
+	if err != nil {
+		return false
+	}
+	info, err := os.Stat(dir)
+	return err == nil && os.SameFile(info, home)
+}
+
 func xcodeInjectRepositoryRoot(dir string) string {
-	homeDir, _ := os.UserHomeDir()
-	home, homeErr := os.Stat(homeDir)
-	current := dir
-	for {
-		parent := filepath.Dir(current)
-		if parent == current {
-			return ""
-		}
-		if info, err := os.Stat(current); homeErr == nil && err == nil && os.SameFile(info, home) {
-			return ""
-		}
+	for current := dir; !xcodeInjectRootBoundary(current); current = filepath.Dir(current) {
 		if _, err := os.Lstat(filepath.Join(current, ".git")); err == nil {
 			return current
 		}
-		current = parent
 	}
+	return ""
 }
 
 // xcodeInjectBaseDir is the directory manifest-relative paths resolve from.

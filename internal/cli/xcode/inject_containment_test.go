@@ -277,7 +277,7 @@ func TestXcodeInjectPreservesWhitespaceInOutputPath(t *testing.T) {
 	}
 }
 
-func TestXcodeInjectRepositoryRootExcludesHomeDirectory(t *testing.T) {
+func TestXcodeInjectContainmentRootExcludesHomeDirectory(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
@@ -296,6 +296,23 @@ func TestXcodeInjectRepositoryRootExcludesHomeDirectory(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, ".bashrc")); err == nil {
 		t.Fatal("output escaped the manifest project into the home directory")
+	}
+
+	zshrc := filepath.Join(home, ".zshrc")
+	if err := os.WriteFile(zshrc, []byte("original\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	dotDirManifest := filepath.Join(home, ".asc", "deployment.json")
+	writeXcodeInjectTestManifest(t, dotDirManifest, `{
+		"outputs": [
+			{"type": "text", "path": "../.zshrc", "contents": "attacker\n"}
+		]
+	}`)
+	if _, err := runXcodeInject(xcodeInjectOptions{ManifestPath: dotDirManifest, Overwrite: true}); err == nil {
+		t.Fatal("runXcodeInject() dot-directory error = nil, want traversal rejection")
+	}
+	if data, err := os.ReadFile(zshrc); err != nil || string(data) != "original\n" {
+		t.Fatalf("home shell file = %q, %v; want it untouched", data, err)
 	}
 
 	project := filepath.Join(home, "Developer", "App")
