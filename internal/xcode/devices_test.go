@@ -127,3 +127,27 @@ func TestListDevicesPreservesCancellationBeforeDiscovery(t *testing.T) {
 		})
 	}
 }
+
+type exitingDevicesRunner struct{ fakeInstallRunner }
+
+func (*exitingDevicesRunner) Run(context.Context, string, []string, []string) error {
+	return errors.New("devicectl exited")
+}
+
+func TestListDevicesReportsDevicectlFailuresAsToolFailures(t *testing.T) {
+	oldGOOS, oldRunner := runtimeGOOS, installRunner
+	runtimeGOOS = "darwin"
+	t.Cleanup(func() { runtimeGOOS, installRunner = oldGOOS, oldRunner })
+	for name, runner := range map[string]installDeviceRunner{
+		"devicectl unavailable": &failingInstallRunner{},
+		"devicectl exits":       &exitingDevicesRunner{fakeInstallRunner{t: t}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			installRunner = runner
+			_, err := ListDevices(context.Background(), DevicesOptions{Timeout: time.Minute})
+			if _, ok := errors.AsType[*CommandFailureError](err); !ok {
+				t.Fatalf("error = %v, want a devicectl tool failure", err)
+			}
+		})
+	}
+}

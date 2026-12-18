@@ -50,7 +50,7 @@ Examples:
 				return shared.MarkTimeoutFlagDeadline(fmt.Errorf("xcode devices: timed out after %s; rerun with a longer --timeout: %w", *timeout, err))
 			}
 			if err != nil {
-				return shared.NewErrorWithCause(errors.New("xcode devices failed"), err)
+				return classifyXcodeLocalFailure(shared.NewErrorWithCause(errors.New("xcode devices failed"), err))
 			}
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
 		},

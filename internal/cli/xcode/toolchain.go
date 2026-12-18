@@ -2,6 +2,7 @@ package xcode
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -67,19 +68,16 @@ Examples:
 					return outputErr
 				}
 			}
-			if doctorErr != nil {
-				if report == nil {
+			if report == nil {
+				if doctorErr != nil {
 					return fmt.Errorf("xcode doctor: %w", doctorErr)
 				}
-				fmt.Fprintln(d.IO.ErrOut, "Error: xcode doctor: toolchain checks failed")
-				return shared.NewStderrReportedError(fmt.Errorf("xcode doctor: %w", doctorErr))
-			}
-			if report == nil {
 				return fmt.Errorf("xcode doctor: inspector returned no report")
 			}
-			if report.Status == localxcode.ToolchainStatusFail {
+			if doctorErr != nil || report.Status == localxcode.ToolchainStatusFail {
 				fmt.Fprintln(d.IO.ErrOut, "Error: xcode doctor: toolchain checks failed")
-				return shared.NewStderrReportedError(fmt.Errorf("xcode doctor: toolchain checks failed"))
+				failed := shared.NewErrorWithCause(errors.New("xcode doctor: toolchain checks failed"), doctorErr)
+				return shared.NewStderrReportedError(shared.WithDiagnostic(shared.NewValidationError(failed), shared.DiagnosticDependencyFailed, ""))
 			}
 			return nil
 		},

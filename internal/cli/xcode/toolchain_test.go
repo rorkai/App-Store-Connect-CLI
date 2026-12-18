@@ -116,6 +116,9 @@ func TestXcodeDoctorCommandPrintsFailureReportAndReturnsError(t *testing.T) {
 	if !strings.Contains(stderr, "Error: xcode doctor: toolchain checks failed") {
 		t.Fatalf("stderr = %q, want a concise failure diagnostic", stderr)
 	}
+	if diagnostic, ok := shared.DiagnosticFromError(runErr); !shared.IsValidationError(runErr) || !ok || diagnostic.Code != shared.DiagnosticDependencyFailed {
+		t.Fatalf("Exec() error = %#v, want a dependency_failed validation outcome", runErr)
+	}
 	var payload asc.XcodeToolchainDoctorResult
 	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
 		t.Fatalf("json.Unmarshal() error = %v\nstdout=%s", err, stdout)

@@ -82,20 +82,38 @@ Examples:
   asc xcode signing plan --project ./App.xcodeproj --profile ./signing/App.mobileprovision --configuration Release`,
 	},
 		newXcodeInjectCommand(d),
-		newXcodeBuildCommand(d),
-		newXcodeTestCommand(d),
-		newXcodeTestDestinationsCommand(d),
-		newXcodeArchiveCommand(d),
-		newXcodeExportCommand(d),
-		newXcodeDevicesCommand(d),
-		newXcodeInstallCommand(d),
-		newXcodeInstallSimulatorCommand(d),
+		requireMacOSHost(newXcodeBuildCommand(d)),
+		requireMacOSHost(newXcodeTestCommand(d)),
+		requireMacOSHost(newXcodeTestDestinationsCommand(d)),
+		requireMacOSHost(newXcodeArchiveCommand(d)),
+		requireMacOSHost(newXcodeExportCommand(d)),
+		requireMacOSHost(newXcodeDevicesCommand(d)),
+		requireMacOSHost(newXcodeInstallCommand(d)),
+		requireMacOSHost(newXcodeInstallSimulatorCommand(d)),
 		newXcodeExportOptionsGroupCommand(d),
-		newXcodeDoctorCommand(d),
-		newXcodeValidateCommand(d),
+		requireMacOSHost(newXcodeDoctorCommand(d)),
+		requireMacOSHost(newXcodeValidateCommand(d)),
 		newXcodeVersionCommand(d),
 		newXcodeSigningCommand(d),
 	)
+}
+
+// requireMacOSHost refuses cmd and its subcommands on hosts without Xcode
+// before they validate input or start any tool.
+func requireMacOSHost(cmd *ffcli.Command, parents ...string) *ffcli.Command {
+	path := append(slices.Clone(parents), cmd.Name)
+	run := cmd.Exec
+	cmd.Exec = func(ctx context.Context, args []string) error {
+		if xcodeCommandGOOS != "darwin" {
+			err := fmt.Errorf("asc xcode %s runs only on macOS with Xcode installed", strings.Join(path, " "))
+			return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticDependencyFailed, "")
+		}
+		return run(ctx, args)
+	}
+	for _, sub := range cmd.Subcommands {
+		requireMacOSHost(sub, path...)
+	}
+	return cmd
 }
 
 // newXcodeArchiveCommand returns the local archive command.

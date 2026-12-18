@@ -6,11 +6,15 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
 
 func TestXcodeTestRejectsEmptyAuthenticationEqualsValuesWithBuiltBinary(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("asc xcode test refuses non-macOS hosts before validating flags")
+	}
 	binaryPath := buildASCBlackboxBinary(t)
 	configPath := filepath.Join(t.TempDir(), "config.json")
 

@@ -12,6 +12,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	xcodecli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/xcode"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
 	localxcode "github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
 )
@@ -339,6 +340,53 @@ func TestRunXcodeLocalFailuresAreClassified(t *testing.T) {
 				gotContext.DiagnosticCode != string(test.wantDiagnosis) ||
 				gotContext.FailureParameter != test.wantParameter {
 				t.Fatalf("telemetry exit=%d context=%+v, want expected_negative %s on %q", gotExitCode, gotContext, test.wantDiagnosis, test.wantParameter)
+			}
+		})
+	}
+}
+
+func TestRunXcodeRefusesNonMacOSHostsBeforeRunningTools(t *testing.T) {
+	t.Cleanup(xcodecli.SetCommandGOOSForTesting("linux"))
+	emptyDir := t.TempDir()
+
+	tests := []struct {
+		args          []string
+		wantStderr    string
+		wantDiagnosis shared.DiagnosticCode
+	}{
+		{args: []string{"xcode", "build"}, wantStderr: "asc xcode build runs only on macOS with Xcode installed", wantDiagnosis: shared.DiagnosticDependencyFailed},
+		{args: []string{"xcode", "test"}, wantStderr: "asc xcode test runs only on macOS with Xcode installed", wantDiagnosis: shared.DiagnosticDependencyFailed},
+		{args: []string{"xcode", "test", "junit"}, wantStderr: "asc xcode test junit runs only on macOS with Xcode installed", wantDiagnosis: shared.DiagnosticDependencyFailed},
+		{args: []string{"xcode", "test-destinations"}, wantStderr: "asc xcode test-destinations runs only on macOS with Xcode installed", wantDiagnosis: shared.DiagnosticDependencyFailed},
+		{args: []string{"xcode", "archive"}, wantStderr: "asc xcode archive runs only on macOS with Xcode installed", wantDiagnosis: shared.DiagnosticDependencyFailed},
+		{args: []string{"xcode", "export"}, wantStderr: "asc xcode export runs only on macOS with Xcode installed", wantDiagnosis: shared.DiagnosticDependencyFailed},
+		{args: []string{"xcode", "devices"}, wantStderr: "asc xcode devices runs only on macOS with Xcode installed", wantDiagnosis: shared.DiagnosticDependencyFailed},
+		{args: []string{"xcode", "install"}, wantStderr: "asc xcode install runs only on macOS with Xcode installed", wantDiagnosis: shared.DiagnosticDependencyFailed},
+		{args: []string{"xcode", "install-simulator"}, wantStderr: "asc xcode install-simulator runs only on macOS with Xcode installed", wantDiagnosis: shared.DiagnosticDependencyFailed},
+		{args: []string{"xcode", "doctor"}, wantStderr: "asc xcode doctor runs only on macOS with Xcode installed", wantDiagnosis: shared.DiagnosticDependencyFailed},
+		{args: []string{"xcode", "validate"}, wantStderr: "asc xcode validate runs only on macOS with Xcode installed", wantDiagnosis: shared.DiagnosticDependencyFailed},
+		{args: []string{"xcode", "version", "view", "--project-dir", emptyDir}, wantStderr: "no .xcodeproj found", wantDiagnosis: shared.DiagnosticFileNotFound},
+	}
+	for _, test := range tests {
+		t.Run(strings.Join(test.args, " "), func(t *testing.T) {
+			originalEmitTelemetry := emitTelemetry
+			t.Cleanup(func() { emitTelemetry = originalEmitTelemetry })
+			var gotContext telemetry.EventContext
+			emitTelemetry = func(_ string, _ string, _ time.Duration, _ int, eventContext telemetry.EventContext) {
+				gotContext = eventContext
+			}
+
+			_, stderr := captureCommandOutput(t, func() {
+				if code := Run(test.args, "4.0.0"); code != ExitError {
+					t.Errorf("Run() exit code = %d, want %d", code, ExitError)
+				}
+			})
+
+			if !strings.Contains(stderr, test.wantStderr) {
+				t.Fatalf("stderr = %q, want %q", stderr, test.wantStderr)
+			}
+			if gotContext.OutcomeKind != telemetry.OutcomeExpectedNegative || gotContext.DiagnosticCode != string(test.wantDiagnosis) {
+				t.Fatalf("telemetry context = %+v, want expected_negative %s", gotContext, test.wantDiagnosis)
 			}
 		})
 	}

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	xcodecli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/xcode"
 )
 
 var (
@@ -57,7 +59,10 @@ func TestMain(m *testing.M) {
 	// Classification tests assert on terminal HTTP failures, so keep clients on
 	// the single-attempt path instead of waiting out retry backoff.
 	_ = os.Setenv("ASC_MAX_RETRIES", "0")
+	// Local Xcode commands refuse non-macOS hosts; tests replace their tools.
+	restoreXcodeGOOS := xcodecli.SetCommandGOOSForTesting("darwin")
 	code := m.Run()
+	restoreXcodeGOOS()
 
 	_ = os.RemoveAll(tempDir)
 	os.Exit(code)
