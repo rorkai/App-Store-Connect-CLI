@@ -260,12 +260,14 @@ Reload your shell to activate completions.
 
 ### Update notice
 
-`asc` tells you when a newer release is available. Once a day, while a command
-runs, it sends one request to
-`https://github.com/rorkai/App-Store-Connect-CLI/releases/latest` and reads the
-release it redirects to. The request carries no identifier and nothing about
-your account or apps, and it is cancelled when the command finishes, so it
-never delays a command. `asc` never downloads or installs an update itself.
+`asc` tells you when a newer release is available. At most once a day,
+whatever the command or network, it sends one request to
+`https://github.com/rorkai/App-Store-Connect-CLI/releases/latest` while a
+command runs and reads the release it redirects to. The request carries no
+identifier and nothing about your account or apps. If the day's first command
+finishes before GitHub answers, it waits up to one second for the answer and
+then gives up until the next day; every other command is unaffected. `asc`
+never downloads or installs an update itself.
 
 When a newer release exists, `asc` prints a three-line notice to stderr after
 the command's output, at most once a day. It names the newer release and the

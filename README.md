@@ -259,11 +259,12 @@ request deletion.
 
 ### Update notice
 
-Once a day, while a command runs, `asc` asks
+At most once a day, whatever the command or network, `asc` asks
 `https://github.com/rorkai/App-Store-Connect-CLI/releases/latest` which release
-is newest. The request sends no identifier and nothing about your account or
-apps, it is cancelled when the command finishes, and `asc` never downloads or
-installs anything. When a newer release exists, `asc` prints a short notice to
+is newest, while a command runs. The request sends no identifier and nothing
+about your account or apps, and `asc` never downloads or installs anything. If
+the day's first command finishes before GitHub answers, it waits up to one
+second for the answer; every other command is unaffected. When a newer release exists, `asc` prints a short notice to
 stderr after the command's output, at most once a day, with the upgrade command
 for how you installed it. It stays quiet in CI and other non-local runtimes, in
 scripts whose stderr is not a terminal (unless a coding agent runs them), for
