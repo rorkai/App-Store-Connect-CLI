@@ -1305,6 +1305,42 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 			wantErr: "--output takes a path in this command, not an output format; use --format table to choose the format, or --output ./table to write to a path named table",
 			deps:    true,
 		},
+		{
+			name:    "eula update separator-only territory",
+			args:    []string{"eula", "update", "--id", "EULA_ID", "--agreement-text", "Terms", "--territory", ","},
+			wantErr: "--territory must not be empty",
+			deps:    true,
+		},
+		{
+			name:    "iap price-points separator-only territory",
+			args:    []string{"iap", "pricing", "price-points", "list", "--iap-id", "IAP_ID", "--territory", ","},
+			wantErr: "--territory must not be empty",
+			deps:    true,
+		},
+		{
+			name:    "pricing price-points separator-only territory",
+			args:    []string{"pricing", "price-points", "--app", "APP_ID", "--territory", ","},
+			wantErr: "--territory must not be empty",
+			deps:    true,
+		},
+		{
+			name:    "subscriptions retention prices separator-only territory",
+			args:    []string{"subscriptions", "offers", "retention", "prices", "list", "--id", "OFFER_ID", "--territory", ","},
+			wantErr: "subscriptions offers retention prices list: --territory must not be empty",
+			deps:    true,
+		},
+		{
+			name:    "subscriptions setup separator-only territories",
+			args:    []string{"subscriptions", "setup", "--app", "APP_ID", "--group-reference-name", "Pro", "--reference-name", "Pro Monthly", "--product-id", "com.example.pro", "--subscription-period", "ONE_MONTH", "--price-territory", "USA", "--territories", ","},
+			wantErr: "--territories must not be empty",
+			deps:    true,
+		},
+		{
+			name:    "subscriptions win-back prices separator-only territory",
+			args:    []string{"subscriptions", "offers", "win-back", "prices", "--id", "OFFER_ID", "--territory", ","},
+			wantErr: "--territory must not be empty",
+			deps:    true,
+		},
 	}
 
 	for _, test := range tests {

@@ -225,7 +225,7 @@ Examples:
 				agreementValue = &value
 			}
 
-			territoryIDs, err := shared.NormalizeASCTerritoryCSV(territories.String())
+			territoryIDs, err := shared.NormalizeASCTerritoryFlagCSV("--territory", territories.String())
 			if err != nil {
 				return d.UsageErr(err)
 			}

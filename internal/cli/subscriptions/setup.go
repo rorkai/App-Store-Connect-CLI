@@ -263,7 +263,7 @@ Examples:
 					return d.UsageErr(err)
 				}
 			}
-			territoryValues, err := shared.NormalizeASCTerritoryCSV(*territories)
+			territoryValues, err := shared.NormalizeASCTerritoryFlagCSV("--territories", *territories)
 			if err != nil {
 				return d.UsageErr(err)
 			}
