@@ -516,3 +516,38 @@ func TestTestersImportDryRunRowFailureKeepsTypedError(t *testing.T) {
 		})
 	}
 }
+
+func TestTestersImportRefusesNewNonTeamTesterInInternalGroup(t *testing.T) {
+	for _, mode := range []string{"--dry-run", "--confirm"} {
+		t.Run(mode, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "testers.csv")
+			if err := os.WriteFile(path, []byte("email,first_name,last_name,groups\nmember@example.com,,,Internal Testing\noutsider@example.com,,,Internal Testing\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/apps/a1/betaGroups", "limit=200"), asctest.JSON(200, `{"data":[{"type":"betaGroups","id":"g1","attributes":{"name":"Internal Testing","isInternalGroup":true}}]}`))
+			reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=a1", "filter[email]=member@example.com,outsider@example.com", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(200, `{"data":[]}`))
+			reg.Register(asctest.GET("/v1/users", "filter[username]=member@example.com"), asctest.JSON(200, `{"data":[{"type":"users","id":"u1","attributes":{"username":"member@example.com"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/users"}}`))
+			reg.Register(asctest.GET("/v1/users", "filter[username]=outsider@example.com"), asctest.JSON(200, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/users"}}`))
+			if mode == "--confirm" {
+				reg.Register(asctest.POST("/v1/betaTesters").JSONBody(`{"data":{"type":"betaTesters","attributes":{"email":"member@example.com"},"relationships":{"betaGroups":{"data":[{"type":"betaGroups","id":"g1"}]}}}}`),
+					asctest.JSON(201, `{"data":{"type":"betaTesters","id":"t1","attributes":{"email":"member@example.com"}}}`))
+			}
+
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "testflight", "testers", "import", "--app", "a1", "--input", path, mode)
+			var summary asc.BetaTestersImportSummary
+			if err := json.Unmarshal([]byte(stdout), &summary); err != nil || summary.Created != 1 || summary.Failed != 1 || summary.Failures[0].Row != 2 ||
+				!strings.Contains(summary.Failures[0].Error, `"Internal Testing" (g1) is an internal group`) || !strings.Contains(summary.Failures[0].Error, "external group") {
+				t.Fatalf("stdout=%s err=%v", stdout, err)
+			}
+			var envelope struct {
+				Error struct {
+					Type string `json:"type"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil || code != cmd.ExitError || envelope.Error.Type != "invalid_input" {
+				t.Fatalf("exit=%d stderr=%s", code, stderr)
+			}
+		})
+	}
+}
