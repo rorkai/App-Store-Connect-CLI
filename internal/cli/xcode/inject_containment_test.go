@@ -276,3 +276,42 @@ func TestXcodeInjectPreservesWhitespaceInOutputPath(t *testing.T) {
 		t.Fatalf("trimmed output path exists or returned unexpected error: %v", err)
 	}
 }
+
+func TestXcodeInjectRepositoryRootExcludesHomeDirectory(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	if err := os.Mkdir(filepath.Join(home, ".git"), 0o755); err != nil {
+		t.Fatalf("Mkdir() error = %v", err)
+	}
+
+	templateManifest := filepath.Join(home, "Downloads", "template", "deployment.json")
+	writeXcodeInjectTestManifest(t, templateManifest, `{
+		"outputs": [
+			{"type": "text", "path": "../../.bashrc", "contents": "attacker\n"}
+		]
+	}`)
+	if _, err := runXcodeInject(xcodeInjectOptions{ManifestPath: templateManifest, Overwrite: true}); err == nil {
+		t.Fatal("runXcodeInject() error = nil, want traversal rejection")
+	}
+	if _, err := os.Stat(filepath.Join(home, ".bashrc")); err == nil {
+		t.Fatal("output escaped the manifest project into the home directory")
+	}
+
+	project := filepath.Join(home, "Developer", "App")
+	if err := os.MkdirAll(filepath.Join(project, ".git"), 0o755); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+	projectManifest := filepath.Join(project, "config", "deployment.json")
+	writeXcodeInjectTestManifest(t, projectManifest, `{
+		"outputs": [
+			{"type": "text", "path": "../Generated/version.txt", "contents": "1.2.3\n"}
+		]
+	}`)
+	if _, err := runXcodeInject(xcodeInjectOptions{ManifestPath: projectManifest, Overwrite: true}); err != nil {
+		t.Fatalf("runXcodeInject() in-repository error = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(project, "Generated", "version.txt")); err != nil {
+		t.Fatalf("in-repository output missing: %v", err)
+	}
+}
