@@ -2,11 +2,13 @@ package subscriptions
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -269,7 +271,11 @@ Examples:
 		IDUsage: "Review screenshot ID",
 		IDType:  "subscriptionAppStoreReviewScreenshots",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
-			return client.DeleteSubscriptionAppStoreReviewScreenshot(ctx, id)
+			err := client.DeleteSubscriptionAppStoreReviewScreenshot(ctx, id)
+			if apiErr, ok := errors.AsType[*asc.APIError](err); ok && slices.Contains(apiErr.AllCodes, "ENTITY_ERROR.MEDIA_ASSET_DELETE_NOT_ALLOWED") {
+				return subscriptionReviewScreenshotDeleteRefused(ctx, client, id, err)
+			}
+			return err
 		},
 		Result: func(id string) any {
 			return &asc.AssetDeleteResult{ID: id, Deleted: true}
@@ -277,6 +283,37 @@ Examples:
 	})
 	shared.BindFlagAlias(command.FlagSet, "id", "screenshot-id")
 	return command
+}
+
+const (
+	subscriptionReviewScreenshotDeleteRefusedHint         shared.JSONHint = "App Store Connect refused to delete the review screenshot of subscription SUB_ID, which is in state STATE, so the existing screenshot cannot be replaced in that state. Retrying the delete, or uploading a different file with asc subscriptions review screenshots create, fails the same way; check the subscription's state with asc subscriptions view --id SUB_ID and retry after it changes."
+	subscriptionReviewScreenshotDeleteRefusedFallbackHint shared.JSONHint = "App Store Connect refused to delete this review screenshot, so it cannot be replaced while its subscription stays in its current state. Retrying the delete, or uploading a different file with asc subscriptions review screenshots create, fails the same way; check the subscription's state with asc subscriptions view --id SUB_ID and retry after it changes."
+)
+
+// subscriptionReviewScreenshotDeleteRefused names the owning subscription's
+// state, read best-effort, in the next step for Apple's delete refusal.
+func subscriptionReviewScreenshotDeleteRefused(ctx context.Context, client *asc.Client, screenshotID string, err error) error {
+	resp, readErr := client.GetSubscriptionAppStoreReviewScreenshot(ctx, screenshotID,
+		asc.WithSubscriptionAppStoreReviewScreenshotInclude([]string{"subscription"}),
+		asc.WithSubscriptionAppStoreReviewScreenshotSubscriptionFields([]string{"state"}),
+	)
+	if readErr == nil {
+		var included []struct {
+			Type       string `json:"type"`
+			ID         string `json:"id"`
+			Attributes struct {
+				State string `json:"state"`
+			} `json:"attributes"`
+		}
+		if json.Unmarshal(resp.Included, &included) == nil {
+			for _, item := range included {
+				if item.Type == "subscriptions" && strings.TrimSpace(item.ID) != "" && strings.TrimSpace(item.Attributes.State) != "" {
+					return shared.WithRecoveryTemplate(err, subscriptionReviewScreenshotDeleteRefusedHint, "SUB_ID", item.ID, "STATE", item.Attributes.State)
+				}
+			}
+		}
+	}
+	return shared.WithRecoveryHints(err, string(subscriptionReviewScreenshotDeleteRefusedFallbackHint), subscriptionReviewScreenshotDeleteRefusedFallbackHint)
 }
 
 // waitForSubscriptionReviewScreenshotDelivery polls until the screenshot reaches

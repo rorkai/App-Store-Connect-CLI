@@ -164,13 +164,13 @@ func readSubscriptionReviewScreenshot(ctx context.Context, d *shared.Deps, clien
 	return resp, true, nil
 }
 
-const subscriptionReviewScreenshotReplaceHint = "The subscription already has a review screenshot. Find its ID with asc subscriptions review screenshots view --subscription-id SUB_ID, delete it with asc subscriptions review screenshots delete --screenshot-id SHOT_ID --confirm, then upload the file again."
+const subscriptionReviewScreenshotReplaceHint = "The subscription already has a review screenshot. Find its ID with asc subscriptions review screenshots view --subscription-id SUB_ID, delete it with asc subscriptions review screenshots delete --screenshot-id SHOT_ID --confirm, then upload the file again. App Store Connect refuses that delete in some subscription states, such as while the subscription is submitted for review; the existing screenshot then stays until the state changes, which asc subscriptions view --id SUB_ID shows."
 
 func existingSubscriptionReviewScreenshotConflict(resp *asc.SubscriptionAppStoreReviewScreenshotResponse, message string) error {
 	id := strings.TrimSpace(resp.Data.ID)
 	if id != "" {
 		return shared.WithDiagnostic(
-			shared.WithJSONRecoveryHint(newSubscriptionReviewScreenshotConflictError("%s (id %s); delete it first with: asc subscriptions review screenshots delete --screenshot-id %q --confirm", message, id, id), subscriptionReviewScreenshotReplaceHint),
+			shared.WithJSONRecoveryHint(newSubscriptionReviewScreenshotConflictError("%s (id %s); to replace it, delete it first with: asc subscriptions review screenshots delete --screenshot-id %q --confirm (App Store Connect refuses that delete in some subscription states, such as while the subscription is submitted for review)", message, id, id), subscriptionReviewScreenshotReplaceHint),
 			shared.DiagnosticResourceConflict,
 			"",
 		)
