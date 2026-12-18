@@ -67,6 +67,9 @@ func MigrateKeychainToConfig(opts MigrateKeychainToConfigOptions) (MigrateKeycha
 	if len(credentials) == 0 {
 		return result, fmt.Errorf("no keychain credentials found")
 	}
+	if err := config.CheckUpdatable(configPath); err != nil {
+		return result, err
+	}
 
 	migrated := make([]MigratedCredential, 0, len(credentials))
 	migratedConfigCreds := make([]config.Credential, 0, len(credentials))

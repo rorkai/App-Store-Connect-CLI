@@ -171,6 +171,19 @@ func restoreConfigs(paths []string, originals [][]byte, exists []bool, written [
 	return errors.Join(restoreErrors...)
 }
 
+// CheckUpdatable returns the error UpdateAt would return before applying an
+// update to path: a path that may not be written or a config that cannot be
+// loaded. A missing config is updatable.
+func CheckUpdatable(path string) error {
+	if err := checkWritablePath(path); err != nil {
+		return err
+	}
+	if _, err := LoadAt(path); err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	return nil
+}
+
 func checkWritablePath(path string) error {
 	if strings.TrimSpace(path) == "" {
 		return fmt.Errorf("failed to write config: empty path")

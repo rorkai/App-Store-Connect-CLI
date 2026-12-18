@@ -1341,6 +1341,46 @@ func TestMigrateKeychainToConfigKeepsExportedKeyWhenConfigUpdateFails(t *testing
 	}
 }
 
+func TestMigrateKeychainToConfigExportsNoKeyWhenDestinationConfigIsInvalid(t *testing.T) {
+	newKr, _ := withSeparateKeyrings(t)
+
+	sourceKeyPath := filepath.Join(t.TempDir(), "AuthKey-source.p8")
+	writeECDSAPEM(t, sourceKeyPath, 0o600, true)
+	privateKeyPEM, err := os.ReadFile(sourceKeyPath)
+	if err != nil {
+		t.Fatalf("os.ReadFile(%q) error: %v", sourceKeyPath, err)
+	}
+	item, err := keyringItemForCredential("demo", credentialPayload{
+		KeyID:          "KEY123",
+		IssuerID:       "ISS456",
+		PrivateKeyPath: filepath.Join(t.TempDir(), "missing", "AuthKey.p8"),
+		PrivateKeyPEM:  string(privateKeyPEM),
+	})
+	if err != nil {
+		t.Fatalf("keyringItemForCredential() error: %v", err)
+	}
+	if err := newKr.Set(item); err != nil {
+		t.Fatalf("keyring Set() error: %v", err)
+	}
+
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(configPath, []byte("{not json"), 0o600); err != nil {
+		t.Fatalf("os.WriteFile() error: %v", err)
+	}
+	keyDir := filepath.Join(t.TempDir(), "keys")
+
+	_, err = MigrateKeychainToConfig(MigrateKeychainToConfigOptions{
+		ConfigPath:    configPath,
+		PrivateKeyDir: keyDir,
+	})
+	if !errors.Is(err, config.ErrParse) {
+		t.Fatalf("MigrateKeychainToConfig() error = %v, want config.ErrParse", err)
+	}
+	if _, statErr := os.Stat(keyDir); !os.IsNotExist(statErr) {
+		t.Fatalf("private key directory exists after rejected destination config: %v", statErr)
+	}
+}
+
 func TestMigrateKeychainToConfigDefaultsToActiveConfigPath(t *testing.T) {
 	newKr, _ := withSeparateKeyrings(t)
 	configPath := os.Getenv("ASC_CONFIG_PATH")
