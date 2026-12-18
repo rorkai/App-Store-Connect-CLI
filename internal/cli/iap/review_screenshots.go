@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -414,12 +415,44 @@ Examples:
 		IDUsage: "Review screenshot ID",
 		IDType:  "inAppPurchaseAppStoreReviewScreenshots",
 		Delete: func(ctx context.Context, client *asc.Client, id string) error {
-			return client.DeleteInAppPurchaseAppStoreReviewScreenshot(ctx, id)
+			err := client.DeleteInAppPurchaseAppStoreReviewScreenshot(ctx, id)
+			if apiErr, ok := errors.AsType[*asc.APIError](err); ok && slices.Contains(apiErr.AllCodes, "ENTITY_ERROR.MEDIA_ASSET_DELETE_NOT_ALLOWED") {
+				return iapReviewScreenshotDeleteRefused(ctx, client, id, err)
+			}
+			return err
 		},
 		Result: func(id string) any {
 			return &asc.AssetDeleteResult{ID: id, Deleted: true}
 		},
 	})
+}
+
+const (
+	iapReviewScreenshotDeleteRefusedHint         shared.JSONHint = "App Store Connect refused to delete the review screenshot of in-app purchase IAP_ID, which is in state STATE, so the existing screenshot cannot be replaced in that state. Retrying the delete, or uploading a different file with asc iap review-screenshots create, fails the same way; check the in-app purchase's state with asc iap view --id IAP_ID and retry after it changes."
+	iapReviewScreenshotDeleteRefusedFallbackHint shared.JSONHint = "App Store Connect refused to delete this review screenshot, so it cannot be replaced while its in-app purchase stays in its current state. Retrying the delete, or uploading a different file with asc iap review-screenshots create, fails the same way; check the in-app purchase's state with asc iap view --id IAP_ID and retry after it changes."
+)
+
+// iapReviewScreenshotDeleteRefused names the owning in-app purchase's state,
+// read best-effort, in the next step for Apple's delete refusal.
+func iapReviewScreenshotDeleteRefused(ctx context.Context, client *asc.Client, screenshotID string, err error) error {
+	resp, readErr := client.GetInAppPurchaseAppStoreReviewScreenshot(ctx, screenshotID, asc.WithIAPReviewScreenshotIAPFields([]string{"state"}))
+	if readErr == nil {
+		var included []struct {
+			Type       string `json:"type"`
+			ID         string `json:"id"`
+			Attributes struct {
+				State string `json:"state"`
+			} `json:"attributes"`
+		}
+		if json.Unmarshal(resp.Included, &included) == nil {
+			for _, item := range included {
+				if item.Type == "inAppPurchases" && strings.TrimSpace(item.ID) != "" && strings.TrimSpace(item.Attributes.State) != "" {
+					return shared.WithRecoveryTemplate(err, iapReviewScreenshotDeleteRefusedHint, "IAP_ID", item.ID, "STATE", item.Attributes.State)
+				}
+			}
+		}
+	}
+	return shared.WithRecoveryHints(err, string(iapReviewScreenshotDeleteRefusedFallbackHint), iapReviewScreenshotDeleteRefusedFallbackHint)
 }
 
 // waitForIAPReviewScreenshotDelivery polls until the screenshot reaches
