@@ -311,6 +311,7 @@ func TestGetCredentialsWithSource_FallsBackToConfigOnUnavailableKeychainOSStatus
 		{name: "errSecNotAvailable falls back", errText: "Failed to query keychain: No keychain is available. (-25291)", wantError: false},
 		{name: "errSecNoSuchKeychain falls back", errText: "Failed to query keychain: (-25294)", wantError: false},
 		{name: "errSecMissingEntitlement falls back", errText: "Failed to query keychain: (-34018)", wantError: false},
+		{name: "unreachable security server falls back", errText: "Failed to query keychain: One or more parameters passed to the function were not valid. (-50)", wantError: false},
 		{name: "explicit user denial stays denied", errText: "Failed to query keychain: The user name or passphrase you entered is not correct. (-25293)", wantError: true},
 		{name: "explicit user cancel stays error", errText: "Failed to query keychain: User canceled the operation. (-128)", wantError: true},
 	} {
