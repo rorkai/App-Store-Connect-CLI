@@ -28,7 +28,7 @@ func newSubscriptionsPricingPPPCommand(d *shared.Deps) *ffcli.Command {
 	rounding := fs.String("round", string(shared.PriceRoundingNearest), "Price-point resolution: exact, nearest, up, or down")
 	startDate := fs.String("start-date", "", "Start date (YYYY-MM-DD) for scheduled price changes")
 	preserved := fs.Bool("preserved", false, "Preserve current prices for existing subscribers")
-	autoStartDate := fs.Bool("auto-start-date", true, "Automatically schedule approved/live subscriptions for tomorrow when --start-date is omitted")
+	autoStartDate := fs.Bool("auto-start-date", true, "Automatically schedule approved/live subscriptions for tomorrow, or the earliest later date App Store Connect accepts, when --start-date is omitted")
 	dryRun := fs.Bool("dry-run", false, "Show the purchasing-power plan without applying it")
 	confirm := fs.Bool("confirm", false, "Confirm applying the purchasing-power plan (required unless --dry-run)")
 	workers := fs.Int("workers", defaultEqualizeWorkers, "Number of concurrent planning workers and price mutations")
@@ -286,9 +286,9 @@ Examples:
 				attrs.Preserved = preserved
 			}
 			var verificationErr error
-			result.Summary, result.Verification, verificationErr = applyAndVerifySubscriptionPriceDeriveRows(
+			result.Summary, result.Verification, result.StartDate, verificationErr = applyAndVerifySubscriptionPriceDeriveRows(
 				ctx,
-				d, client, subID, result.Rows, *workers, attrs, effectiveAt, "", "territory price", "scheduled prices",
+				d, client, subID, result.Rows, *workers, attrs, effectiveAt, autoScheduled, "", "territory price", "scheduled prices",
 			)
 			if err := d.PrintOutput(result, *output.Output, *output.Pretty); err != nil {
 				return err
