@@ -573,7 +573,7 @@ func TestSubscriptionsPricingEqualize_AutoScheduleReadsBackAnAmbiguousBaseWrite(
 // A territory already at its target on the auto-scheduled date can have a
 // different price scheduled for the later date App Store Connect accepts; it
 // must be planned against that date instead of reported as unchanged.
-func TestSubscriptionsPricingDerive_AutoScheduleReplansTerritoriesOnTheAcceptedStartDate(t *testing.T) {
+func TestSubscriptionsPricingPPPAndDerive_AutoScheduleReplansTerritoriesOnTheAcceptedStartDate(t *testing.T) {
 	const subID = "8000000001"
 	const sourceID = "8000000002"
 	setupAuth(t)
@@ -591,14 +591,18 @@ func TestSubscriptionsPricingDerive_AutoScheduleReplansTerritoriesOnTheAcceptedS
 		{id: "target-pp-nor-150", territory: "NOR", customerPrice: "150"},
 		{id: "target-pp-swe-89", territory: "SWE", customerPrice: "89"},
 		{id: "target-pp-swe-129", territory: "SWE", customerPrice: "129"},
+		{id: "target-pp-usa-999", territory: "USA", customerPrice: "9.99"},
 	}
 	norAt100 := deriveHTTPPrice{priceID: "target-nor", pricePointID: "target-pp-nor-100", territory: "NOR", currency: "NOK", customerPrice: "100"}
 	norAt150 := deriveHTTPPrice{priceID: "target-nor", pricePointID: "target-pp-nor-150", territory: "NOR", currency: "NOK", customerPrice: "150"}
 	sweAt129 := deriveHTTPPrice{priceID: "target-swe", pricePointID: "target-pp-swe-129", territory: "SWE", currency: "SEK", customerPrice: "129"}
+	deriveArgs := []string{"subscriptions", "pricing", "derive", "--source-subscription-id", sourceID, "--target-subscription-id", subID, "--multiplier", "10"}
 	tests := []struct {
 		name          string
+		args          []string
 		target        []scheduledPrice
 		tierTerritory string
+		failRecheck   bool
 		wantPosts     string
 		wantStatus    map[string]string
 		wantError     string
@@ -610,7 +614,7 @@ func TestSubscriptionsPricingDerive_AutoScheduleReplansTerritoriesOnTheAcceptedS
 				{price: deriveHTTPPrice{priceID: "target-nor-next", pricePointID: "target-pp-nor-150", territory: "NOR", currency: "NOK", customerPrice: "150"}, startDate: "2026-11-14"},
 				{price: sweAt129},
 			},
-			wantPosts:  "SWE@2026-11-13,SWE@2026-11-14,NOR@2026-11-14",
+			wantPosts:  "SWE@2026-11-13,NOR@2026-11-14,SWE@2026-11-14",
 			wantStatus: map[string]string{"NOR": "verified", "SWE": "verified"},
 		},
 		{
@@ -621,8 +625,8 @@ func TestSubscriptionsPricingDerive_AutoScheduleReplansTerritoriesOnTheAcceptedS
 				{price: sweAt129},
 			},
 			tierTerritory: "NOR",
-			wantPosts:     "SWE@2026-11-13,SWE@2026-11-14",
-			wantStatus:    map[string]string{"NOR": "failed", "SWE": "verified"},
+			wantPosts:     "SWE@2026-11-13",
+			wantStatus:    map[string]string{"NOR": "failed", "SWE": "failed"},
 			wantError:     "volume price tiers",
 		},
 		{
@@ -645,11 +649,32 @@ func TestSubscriptionsPricingDerive_AutoScheduleReplansTerritoriesOnTheAcceptedS
 			wantPosts:  "NOR@2026-11-13,SWE@2026-11-14",
 			wantStatus: map[string]string{"NOR": "noop", "SWE": "verified"},
 		},
+		{
+			name: "failed price lookup on the accepted date",
+			target: []scheduledPrice{
+				{price: norAt100},
+				{price: sweAt129},
+			},
+			failRecheck: true,
+			wantPosts:   "SWE@2026-11-13",
+			wantError:   "fetch target prices",
+		},
+		{
+			name: "ppp territory first priced on the accepted date",
+			args: []string{"subscriptions", "pricing", "ppp", "--subscription-id", subID, "--base-price", "9.99"},
+			target: []scheduledPrice{
+				{price: norAt100},
+				{price: sweAt129, startDate: "2026-11-14"},
+			},
+			wantPosts:  "NOR@2026-11-13,NOR@2026-11-14,SWE@2026-11-14",
+			wantStatus: map[string]string{"NOR": "verified", "SWE": "verified"},
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			target := slices.Clone(test.target)
 			var posts []string
+			rejected := false
 
 			installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				switch {
@@ -666,7 +691,17 @@ func TestSubscriptionsPricingDerive_AutoScheduleReplansTerritoriesOnTheAcceptedS
 						{priceID: "source-swe", pricePointID: "source-pp-swe", territory: "SWE", currency: "SEK", customerPrice: "9"},
 					}))
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/"+subID+"/pricePoints":
-					return jsonResponse(http.StatusOK, subscriptionPriceDerivePricePointsFixture(pricePoints))
+					territories := strings.Split(req.URL.Query().Get("filter[territory]"), ",")
+					return jsonResponse(http.StatusOK, subscriptionPriceDerivePricePointsFixture(slices.DeleteFunc(slices.Clone(pricePoints), func(pricePoint deriveHTTPPricePoint) bool {
+						return !slices.Contains(territories, pricePoint.territory)
+					})))
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionPricePoints/target-pp-usa-999/equalizations":
+					return jsonResponse(http.StatusOK, subscriptionPriceDerivePricePointsFixture([]deriveHTTPPricePoint{
+						{id: "target-pp-nor-160", territory: "NOR", customerPrice: "160"},
+						{id: "target-pp-swe-100", territory: "SWE", customerPrice: "100"},
+					}))
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/"+subID+"/prices" && test.failRecheck && rejected:
+					return jsonHTTPResponse(http.StatusBadRequest, `{"errors":[{"status":"400","code":"PARAMETER_ERROR.INVALID","title":"A parameter has an invalid value","detail":"filter is invalid"}]}`), nil
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/"+subID+"/prices":
 					prices := make([]deriveHTTPPrice, 0, len(target))
 					for _, scheduled := range target {
@@ -705,16 +740,17 @@ func TestSubscriptionsPricingDerive_AutoScheduleReplansTerritoriesOnTheAcceptedS
 					pricePointID := payload.Data.Relationships["subscriptionPricePoint"].Data.ID
 					posts = append(posts, territory+"@"+startDate)
 					if startDate < "2026-11-14" {
+						rejected = true
 						return jsonHTTPResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"Invalid startDate=`+startDate+`, must be on or after 2026-11-14","source":{"pointer":"/data/attributes/startDate"}}]}`), nil
 					}
 					kept := target[:0]
 					var written scheduledPrice
 					for _, scheduled := range target {
-						if scheduled.price.territory == territory && scheduled.startDate == startDate {
-							continue
-						}
 						if scheduled.price.territory == territory {
 							written.price = scheduled.price
+							if scheduled.startDate == startDate {
+								continue
+							}
 						}
 						kept = append(kept, scheduled)
 					}
@@ -736,21 +772,32 @@ func TestSubscriptionsPricingDerive_AutoScheduleReplansTerritoriesOnTheAcceptedS
 
 			root := RootCommand("1.2.3")
 			root.FlagSet.SetOutput(io.Discard)
+			args := test.args
+			if args == nil {
+				args = deriveArgs
+			}
+			var runErr error
 			stdout, _ := captureOutput(t, func() {
-				if err := root.Parse([]string{"subscriptions", "pricing", "derive", "--source-subscription-id", sourceID, "--target-subscription-id", subID, "--multiplier", "10", "--workers", "1", "--confirm", "--output", "json"}); err != nil {
+				if err := root.Parse(append(slices.Clone(args), "--workers", "1", "--confirm", "--output", "json")); err != nil {
 					t.Fatalf("parse error: %v", err)
 				}
-				err := root.Run(context.Background())
-				if test.wantError == "" && err != nil {
-					t.Fatalf("run error: %v", err)
-				}
-				if test.wantError != "" && err == nil {
-					t.Fatal("expected run error")
-				}
+				runErr = root.Run(context.Background())
 			})
+			if test.wantError == "" && runErr != nil {
+				t.Fatalf("run error: %v", runErr)
+			}
+			if test.wantError != "" && runErr == nil {
+				t.Fatal("expected run error")
+			}
 
 			if got := strings.Join(posts, ","); got != test.wantPosts {
 				t.Fatalf("posts = %s, want %s", got, test.wantPosts)
+			}
+			if test.wantStatus == nil {
+				if stdout != "" || !strings.Contains(runErr.Error(), test.wantError) {
+					t.Fatalf("expected only error %q after a failed replan, got %v and output %s", test.wantError, runErr, stdout)
+				}
+				return
 			}
 			var result struct {
 				Rows []struct {
