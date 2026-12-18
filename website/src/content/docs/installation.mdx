@@ -258,6 +258,25 @@ Reload your shell to activate completions.
   </Tab>
 </Tabs>
 
+### Update notice
+
+`asc` tells you when a newer release is available. Once a day, while a command
+runs, it sends one request to
+`https://github.com/rorkai/App-Store-Connect-CLI/releases/latest` and reads the
+release it redirects to. The request carries no identifier and nothing about
+your account or apps, and it is cancelled when the command finishes, so it
+never delays a command. `asc` never downloads or installs an update itself.
+
+When a newer release exists, `asc` prints a three-line notice to stderr after
+the command's output, at most once a day. It names the newer release and the
+one you run, gives the upgrade command for how you installed `asc`
+(`brew upgrade asc` for Homebrew, otherwise the install script), and says how
+to hide it. The check and the notice are
+skipped in CI and other non-local runtimes, in scripts whose stderr is not a
+terminal (coding agents still see it), for `asc completion` and
+`--error-format json`, and for development builds. The last check is kept in
+`~/.asc/update-check.json`. Set `ASC_NO_UPDATE_NOTICE=1` to turn both off.
+
 ## Uninstalling
 
 <Tabs>

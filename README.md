@@ -257,6 +257,19 @@ runtime handling, collector endpoint, and all controls, and
 [Privacy](website/src/content/docs/resources/privacy.mdx) for who receives the data and how to
 request deletion.
 
+### Update notice
+
+Once a day, while a command runs, `asc` asks
+`https://github.com/rorkai/App-Store-Connect-CLI/releases/latest` which release
+is newest. The request sends no identifier and nothing about your account or
+apps, it is cancelled when the command finishes, and `asc` never downloads or
+installs anything. When a newer release exists, `asc` prints a short notice to
+stderr after the command's output, at most once a day, with the upgrade command
+for how you installed it. It stays quiet in CI and other non-local runtimes, in
+scripts whose stderr is not a terminal (unless a coding agent runs them), for
+shell completion and `--error-format json`, and for development builds. Set
+`ASC_NO_UPDATE_NOTICE=1` to turn it off.
+
 ## Support
 
 - Use [GitHub Discussions](https://github.com/rorkai/App-Store-Connect-CLI/discussions) for install help, authentication setup, workflow advice, and "how do I...?" questions
