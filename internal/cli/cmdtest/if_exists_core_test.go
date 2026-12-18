@@ -14,6 +14,8 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 )
 
 // Apple's real 409 body for a duplicate versionString on POST /v1/appStoreVersions,
@@ -755,6 +757,37 @@ func TestVersionsCreateDefaultIfExistsFailPreservesConflict(t *testing.T) {
 	}
 }
 
+// A build ships with one version only, so a --build-id already attached to
+// the live version makes App Store Connect refuse the new version. The
+// version listing finds nothing blocking, so the error has to name the build.
+func TestVersionsCreateConflictNamesVersionHoldingBuild(t *testing.T) {
+	const liveVersion = `{"type":"appStoreVersions","id":"version-live","attributes":{"versionString":"1.1.2","platform":"IOS","appStoreState":"READY_FOR_SALE","appVersionState":"READY_FOR_DISTRIBUTION"}}`
+	_, _, _, runErr := runIfExistsCommand(t, []string{
+		"versions", "create", "--app", "app-1", "--version", "1.1.3", "--build-id", "build-1", "--output", "json",
+	}, func(req ifExistsRequest) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodPost && req.Path == "/v1/appStoreVersions":
+			return jsonResponse(http.StatusConflict, versionsRelationship409)
+		case isVersionsCreateDiagnosticListing(req):
+			return jsonResponse(http.StatusOK, `{"data":[`+liveVersion+`],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/appStoreVersions"}}`)
+		case req.Method == http.MethodGet && req.Path == "/v1/builds/build-1/appStoreVersion":
+			return jsonResponse(http.StatusOK, `{"data":`+liveVersion+`}`)
+		default:
+			t.Fatalf("unexpected request %s %s", req.Method, req.Path)
+			return nil, nil
+		}
+	})
+	if !errors.Is(runErr, asc.ErrConflict) {
+		t.Fatalf("run error = %v, want the 409 conflict", runErr)
+	}
+	if got, want := shared.JSONRecoveryHint(runErr), "The --build-id build is already the build of another version, and a build ships with one version only. Retry without --build-id, or with a build no version uses: asc builds list --app APP_ID --version VERSION."; got != want {
+		t.Fatalf("JSON hint = %q, want %q", got, want)
+	}
+	if stderr := errfmt.FormatCommandStderr("asc versions create", runErr); !strings.Contains(stderr, "Hint: Build build-1 is already the build of version 1.1.2 (READY_FOR_DISTRIBUTION, id version-live)") {
+		t.Fatalf("stderr = %q, want the version holding the build named", stderr)
+	}
+}
+
 // isVersionsCreateDiagnosticListing reports the read that versions create
 // makes after a 409: every version on the platform, not a version-string
 // read-back.
@@ -1035,9 +1068,10 @@ func TestVersionsCreateIfExistsUpdateBadBuildSurfacesBuildError(t *testing.T) {
 		name     string
 		readBack string
 		want     string
+		requests int
 	}{
-		{name: "version exists", readBack: existingVersionsList, want: "attach build bad-build to existing version version-existing"},
-		{name: "no version", readBack: `{"data":[]}`, want: "The provided entity includes a relationship with an invalid value"},
+		{name: "version exists", readBack: existingVersionsList, want: "attach build bad-build to existing version version-existing", requests: 3},
+		{name: "no version", readBack: `{"data":[]}`, want: "The provided entity includes a relationship with an invalid value", requests: 4},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			stdout, _, seen, runErr := runIfExistsCommand(t, []string{
@@ -1051,6 +1085,8 @@ func TestVersionsCreateIfExistsUpdateBadBuildSurfacesBuildError(t *testing.T) {
 					return jsonResponse(http.StatusOK, tt.readBack)
 				case req.Method == http.MethodPatch && req.Path == "/v1/appStoreVersions/version-existing/relationships/build":
 					return jsonResponse(http.StatusConflict, versionsBadBuild409)
+				case req.Method == http.MethodGet && req.Path == "/v1/builds/bad-build/appStoreVersion":
+					return jsonResponse(http.StatusOK, `{"data":null}`)
 				default:
 					t.Fatalf("unexpected request %s %s", req.Method, req.Path)
 					return nil, nil
@@ -1066,10 +1102,10 @@ func TestVersionsCreateIfExistsUpdateBadBuildSurfacesBuildError(t *testing.T) {
 				t.Fatalf("stdout = %q, want no receipt", stdout)
 			}
 			// The version-string read-back runs in both cases; the attach
-			// only when it finds the version, the diagnostic listing only
-			// when it does not.
-			if len(seen) != 3 || seen[1].Method != http.MethodGet || isVersionsCreateDiagnosticListing(seen[1]) {
-				t.Fatalf("requests = %+v, want POST, read-back, then attach or listing", seen)
+			// only when it finds the version, the diagnostic listing and the
+			// build's version read only when it does not.
+			if len(seen) != tt.requests || seen[1].Method != http.MethodGet || isVersionsCreateDiagnosticListing(seen[1]) {
+				t.Fatalf("requests = %+v, want POST, read-back, then attach or listing and build read", seen)
 			}
 		})
 	}
