@@ -635,6 +635,16 @@ func TestSubscriptionsPricingDerive_AutoScheduleReplansTerritoriesOnTheAcceptedS
 			wantPosts:  "NOR@2026-11-13,NOR@2026-11-14",
 			wantStatus: map[string]string{"NOR": "verified", "SWE": "noop"},
 		},
+		{
+			name: "probed territory with its target already on the accepted date",
+			target: []scheduledPrice{
+				{price: norAt150},
+				{price: deriveHTTPPrice{priceID: "target-nor-next", pricePointID: "target-pp-nor-100", territory: "NOR", currency: "NOK", customerPrice: "100"}, startDate: "2026-11-14"},
+				{price: sweAt129},
+			},
+			wantPosts:  "NOR@2026-11-13,SWE@2026-11-14",
+			wantStatus: map[string]string{"NOR": "noop", "SWE": "verified"},
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
