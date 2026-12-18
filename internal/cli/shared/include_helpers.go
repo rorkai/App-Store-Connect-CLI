@@ -18,7 +18,7 @@ func NormalizeSelection(value string, allowed []string, flagName string) ([]stri
 		if strings.TrimSpace(value) == "" {
 			return nil, nil
 		}
-		return nil, &InvalidFlagValueError{Flag: flagName, Allowed: allowed, List: true}
+		return nil, &InvalidFlagValueError{Flag: flagName, Allowed: allowed, List: true, Message: flagName + " must not be empty"}
 	}
 
 	allowedSet := make(map[string]struct{}, len(allowed))
