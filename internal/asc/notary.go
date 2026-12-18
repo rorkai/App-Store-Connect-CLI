@@ -214,6 +214,8 @@ func (c *Client) newNotaryRequest(ctx context.Context, method, path string, body
 // doNotary performs an HTTP request against the Notary API. Reads are retried
 // on transient statuses; submissions are sent once.
 func (c *Client) doNotary(ctx context.Context, method, path string, body io.Reader) ([]byte, error) {
+	ctx, cancel := ApplyRequestTimeout(ctx)
+	defer cancel()
 	return RetryIdempotent(ctx, method, func() ([]byte, error) {
 		return c.doNotaryOnce(ctx, method, path, body)
 	})

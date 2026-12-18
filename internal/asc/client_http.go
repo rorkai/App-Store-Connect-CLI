@@ -310,6 +310,8 @@ func (c *Client) doIdempotentMutation(ctx context.Context, method, path string, 
 	if err := validateMutatingRequestTarget(method, path); err != nil {
 		return nil, err
 	}
+	ctx, cancel := ApplyRequestTimeout(ctx)
+	defer cancel()
 
 	request, err := c.replayableRequest(method, path, body)
 	if err != nil {
@@ -1064,9 +1066,16 @@ func validateAnalyticsDownloadURL(downloadURL string) error {
 }
 
 func (c *Client) doStream(ctx context.Context, path string, accept string) (*http.Response, error) {
-	return WithRetry(ctx, func() (*http.Response, error) {
+	ctx, cancel := ApplyRequestTimeout(ctx)
+	resp, err := WithRetry(ctx, func() (*http.Response, error) {
 		return c.doStreamOnce(ctx, path, accept)
 	}, ResolveRetryOptions())
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	resp.Body = &streamingResponseBody{ReadCloser: resp.Body, cancel: cancel}
+	return resp, nil
 }
 
 func (c *Client) doStreamOnce(ctx context.Context, path string, accept string) (*http.Response, error) {

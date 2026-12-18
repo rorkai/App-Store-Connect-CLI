@@ -295,31 +295,72 @@ func TestGetBuildUploadsTopLevelNextURLDoesNotVerifyCallerApp(t *testing.T) {
 	}
 }
 
-func TestClientGetBuildUploads_AppliesRequestTimeout(t *testing.T) {
+func TestClientRetries_ApplyRequestTimeout(t *testing.T) {
 	t.Setenv("ASC_MAX_RETRIES", "1")
 	t.Setenv("ASC_BASE_DELAY", "1ms")
 	t.Setenv("ASC_MAX_DELAY", "10s")
 
-	synctest.Test(t, func(t *testing.T) {
-		rateLimited := jsonResponse(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED","title":"Rate limit exceeded"}]}`)
-		rateLimited.Header.Set("Retry-After", "5")
-		okResp := jsonResponse(http.StatusOK, `{"data":[{"type":"buildUploads","id":"bu-1"}]}`)
+	for _, tc := range []struct {
+		name string
+		ok   string
+		call func(context.Context, *Client) error
+	}{
+		{
+			name: "build uploads read",
+			ok:   `{"data":[{"type":"buildUploads","id":"bu-1"}]}`,
+			call: func(ctx context.Context, client *Client) error {
+				_, err := client.GetBuildUploads(ctx, "6759231657")
+				return err
+			},
+		},
+		{
+			name: "idempotent territory availability patch",
+			ok:   `{"data":{"type":"territoryAvailabilities","id":"ta-1"}}`,
+			call: func(ctx context.Context, client *Client) error {
+				available := false
+				_, err := client.UpdateTerritoryAvailability(ctx, "ta-1", TerritoryAvailabilityUpdateAttributes{Available: &available})
+				return err
+			},
+		},
+		{
+			name: "streamed performance overview read",
+			ok:   `{}`,
+			call: func(ctx context.Context, client *Client) error {
+				_, err := client.GetPerformanceOverviewForApp(ctx, "6759231657", nil)
+				return err
+			},
+		},
+		{
+			name: "notary status read",
+			ok:   `{"data":{"type":"submissions","id":"2efe2717-52ef-43a5-96dc-0797e4ca1041","attributes":{"status":"Accepted"}}}`,
+			call: func(ctx context.Context, client *Client) error {
+				_, err := client.GetNotarizationStatus(ctx, "2efe2717-52ef-43a5-96dc-0797e4ca1041")
+				return err
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				rateLimited := jsonResponse(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED","title":"Rate limit exceeded"}]}`)
+				rateLimited.Header.Set("Retry-After", "5")
 
-		var called atomic.Int32
-		client := newTestClient(t, nil, rateLimited, okResp)
-		ctx := WithRequestTimeout(context.Background(), func(parent context.Context) (context.Context, context.CancelFunc) {
-			called.Add(1)
-			return context.WithTimeout(parent, 100*time.Millisecond)
+				var called atomic.Int32
+				client := newTestClient(t, nil, rateLimited, jsonResponse(http.StatusOK, tc.ok))
+				ctx := WithRequestTimeout(context.Background(), func(parent context.Context) (context.Context, context.CancelFunc) {
+					called.Add(1)
+					return context.WithTimeout(parent, 100*time.Millisecond)
+				})
+
+				err := tc.call(ctx, client)
+				if called.Load() != 1 {
+					t.Fatalf("request timeout factory calls = %d, want 1", called.Load())
+				}
+				if !IsRetryDelayExceeded(err) {
+					t.Fatalf("error = %v, want retry delay exceeded", err)
+				}
+			})
 		})
-
-		_, err := client.GetBuildUploads(ctx, "6759231657")
-		if called.Load() != 1 {
-			t.Fatalf("read request timeout factory calls = %d, want 1", called.Load())
-		}
-		if !IsRetryDelayExceeded(err) {
-			t.Fatalf("GetBuildUploads() error = %v, want retry delay exceeded", err)
-		}
-	})
+	}
 }
 
 func TestAppIDFromBuildUploadsPath(t *testing.T) {
