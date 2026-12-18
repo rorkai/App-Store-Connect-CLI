@@ -693,15 +693,18 @@ type PKGOptions struct {
 
 // InspectPKGWithOptions is InspectPKG with optional signature verification
 // against the embedded Apple roots.
+// Inspection failures caused by the package's own contents match ErrInvalidArchive.
 func InspectPKGWithOptions(source io.ReaderAt, size int64, options PKGOptions) (PKGManifest, error) {
 	if !options.VerifySignature {
-		return inspectPKG(source, size, nil)
+		manifest, err := inspectPKG(source, size, nil)
+		return manifest, markInvalidArchive(err)
 	}
 	policy, err := appleTrustPolicy()
 	if err != nil {
 		return PKGManifest{Status: "unreadable"}, fmt.Errorf("load Apple certificates: %w", err)
 	}
-	return inspectPKGVerifying(source, size, policy)
+	manifest, err := inspectPKGVerifying(source, size, policy)
+	return manifest, markInvalidArchive(err)
 }
 
 func inspectPKGVerifying(source io.ReaderAt, size int64, policy *trustPolicy) (PKGManifest, error) {

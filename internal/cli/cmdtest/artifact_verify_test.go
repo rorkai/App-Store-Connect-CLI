@@ -232,3 +232,52 @@ func TestRunPKGInfoVerifySignatureCoversProductArchiveTOC(t *testing.T) {
 		t.Fatalf("receipt=%+v", got)
 	}
 }
+
+func TestRunArtifactInfoClassifiesArtifactFailures(t *testing.T) {
+	isolateArtifactCommandEnv(t)
+	dir := t.TempDir()
+	noProfileIPA := filepath.Join(dir, "no-profile.ipa")
+	writeArtifactZip(t, noProfileIPA, map[string]string{
+		"Payload/Demo.app/Info.plist": `<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.example.demo</string></dict></plist>`,
+	})
+	noPackageInfoPKG := filepath.Join(dir, "no-package-info.pkg")
+	unsignedPKG := filepath.Join(dir, "unsigned.pkg")
+	for path, data := range map[string][]byte{
+		noPackageInfoPKG: artifactstest.Xar(t, map[string][]byte{"Bom": []byte("bom")}, ""),
+		unsignedPKG:      artifactstest.Xar(t, map[string][]byte{"PackageInfo": []byte(`<pkg-info version="1.0" identifier="com.example.pkg"/>`)}, ""),
+	} {
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"IPA without embedded profile", []string{"ipa-info", "--path", noProfileIPA}, "invalid_input"},
+		{"package without PackageInfo", []string{"pkg-info", "--path", noPackageInfoPKG}, "file_invalid_format"},
+		{"package signature invalid", []string{"pkg-info", "--path", unsignedPKG, "--verify-signature"}, "invalid_input"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var exit int
+			_, stderr := captureOutput(t, func() {
+				exit = cmd.Run(append([]string{"--error-format", "json"}, append(test.args, "--output", "json")...), "test")
+			})
+			var envelope struct {
+				Error struct {
+					Type     string `json:"type"`
+					ExitCode int    `json:"exit_code"`
+				} `json:"error"`
+			}
+			start := strings.LastIndex(stderr, `{"schema_version"`)
+			if start < 0 {
+				t.Fatalf("stderr=%q", stderr)
+			}
+			if err := json.Unmarshal([]byte(stderr[start:]), &envelope); err != nil || exit != cmd.ExitError || envelope.Error.Type != test.want || envelope.Error.ExitCode != cmd.ExitError {
+				t.Fatalf("exit=%d envelope=%+v err=%v stderr=%q", exit, envelope.Error, err, stderr)
+			}
+		})
+	}
+}
