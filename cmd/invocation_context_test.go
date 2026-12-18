@@ -534,35 +534,45 @@ func TestAnalyzeInvocationStopsFlagParsingAtTerminator(t *testing.T) {
 		}
 	})
 
-	t.Run("Run emits invalid value telemetry instead of unknown flag after terminator", func(t *testing.T) {
-		resetReportFlags(t)
-		original := emitTelemetry
-		t.Cleanup(func() { emitTelemetry = original })
-		var calls int
-		var gotExit int
-		var gotContext telemetry.EventContext
-		emitTelemetry = func(_, _ string, _ time.Duration, exitCode int, eventContext telemetry.EventContext) {
-			calls++
-			gotExit = exitCode
-			gotContext = eventContext
-		}
+	for _, test := range []struct {
+		name      string
+		args      []string
+		stage     telemetry.FailureStage
+		parameter string
+	}{
+		{"Run emits invalid value telemetry instead of unknown flag after terminator", []string{"search", "--limit=abc", "--", "--app"}, telemetry.FailureStageParse, ""},
+		{"Run emits invalid value telemetry for a search flag after the query", []string{"search", "upload", "--limit=abc"}, telemetry.FailureStageValidation, "--limit"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			resetReportFlags(t)
+			original := emitTelemetry
+			t.Cleanup(func() { emitTelemetry = original })
+			var calls int
+			var gotExit int
+			var gotContext telemetry.EventContext
+			emitTelemetry = func(_, _ string, _ time.Duration, exitCode int, eventContext telemetry.EventContext) {
+				calls++
+				gotExit = exitCode
+				gotContext = eventContext
+			}
 
-		_, _ = captureCommandOutput(t, func() {
-			if code := Run([]string{"search", "--limit=abc", "--", "--app"}, "1.0.0"); code != ExitUsage {
-				t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+			_, _ = captureCommandOutput(t, func() {
+				if code := Run(test.args, "1.0.0"); code != ExitUsage {
+					t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+				}
+			})
+
+			if calls != 1 || gotExit != ExitUsage {
+				t.Fatalf("telemetry calls = %d exit = %d, want 1 and %d", calls, gotExit, ExitUsage)
+			}
+			if gotContext.ErrorKind != telemetry.ErrorKindInvalidValue ||
+				gotContext.FailureStage != test.stage ||
+				gotContext.OutcomeKind != telemetry.OutcomeUsageError ||
+				gotContext.FailureParameter != test.parameter {
+				t.Fatalf("telemetry context = %+v, want invalid_value %s usage error with parameter %q", gotContext, test.stage, test.parameter)
 			}
 		})
-
-		if calls != 1 || gotExit != ExitUsage {
-			t.Fatalf("telemetry calls = %d exit = %d, want 1 and %d", calls, gotExit, ExitUsage)
-		}
-		if gotContext.ErrorKind != telemetry.ErrorKindInvalidValue ||
-			gotContext.FailureStage != telemetry.FailureStageParse ||
-			gotContext.OutcomeKind != telemetry.OutcomeUsageError ||
-			gotContext.FailureParameter != "" {
-			t.Fatalf("telemetry context = %+v, want invalid_value parse usage error with empty parameter", gotContext)
-		}
-	})
+	}
 }
 
 func TestCommonCommandPathRecoveryDestinationsExist(t *testing.T) {

@@ -54,7 +54,9 @@ func TestRunParserJSONRecovery(t *testing.T) {
 		{"positional value", "invalid_input", []string{"localizations", "view", private}, []string{"asc localizations view --id"}},
 		{"bool flag value", "invalid_flag", []string{"subscriptions", "pricing", "prices", "list", "--resolved=" + private}, []string{"--resolved takes true or false, or no value"}},
 		{"empty bool flag value", "invalid_flag", []string{"subscriptions", "pricing", "prices", "list", "--resolved="}, []string{"--resolved takes true or false, or no value"}},
-		{"unsupported output format", "invalid_input", []string{"apps", "list", "--output", "csv"}, []string{"Pass --output with one of: json, table, markdown."}},
+		{"unsupported output format", "invalid_input", []string{"apps", "list", "--output", "csv"}, []string{"--output must be one of: json, table, markdown."}},
+		{"raw API output format after the path", "invalid_input", []string{"api", "GET", "/v1/apps", "--output", "yaml"}, []string{"--output must be one of: json."}},
+		{"search output format after the query", "invalid_input", []string{"search", "upload", "build", "--output", "yaml"}, []string{"--output must be one of: json, table, markdown."}},
 		{"removed flag", "invalid_flag", []string{"web", "auth", "login", "--two-factor-code=654321"}, []string{"--two-factor-code-command", "ASC_WEB_2FA_CODE_COMMAND"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {

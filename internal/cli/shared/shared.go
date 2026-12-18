@@ -1670,33 +1670,18 @@ func outputFormatEnumError(flagName, value string, allowed []string) error {
 	if name == "" {
 		name = "output"
 	}
-	formats := strings.Join(canonicalOutputFormats(allowed), ", ")
-	return outputFormatEnumFailure{
-		error:   fmt.Errorf("--%s must be one of: %s (got %q)", name, formats, value),
-		flag:    "--" + name,
-		formats: formats,
+	formats := canonicalOutputFormats(allowed)
+	return &InvalidFlagValueError{
+		Flag:    "--" + name,
+		Allowed: formats,
+		Message: fmt.Sprintf("--%s must be one of: %s (got %q)", name, strings.Join(formats, ", "), value),
 	}
 }
-
-// outputFormatEnumFailure carries the flag and its accepted formats, both
-// source-defined, so the JSON hint never echoes the rejected value.
-type outputFormatEnumFailure struct {
-	error
-	flag, formats string
-}
-
-func (e outputFormatEnumFailure) Unwrap() error { return e.error }
 
 // outputValidationUsageError reports a bound output flag rejected before the
 // command runs. An unsupported format is invalid input on its flag.
 func outputValidationUsageError(err error) error {
-	reported := NewReportedUsageError(UsageErrorInvalidValue, err.Error())
-	failure, ok := errors.AsType[outputFormatEnumFailure](err)
-	if !ok {
-		return reported
-	}
-	hint := fmt.Sprintf("Pass %s with one of: %s.", failure.flag, failure.formats)
-	return WithDiagnostic(WithJSONRecoveryHint(reported, JSONHint(hint)), DiagnosticInvalidInput, failure.flag)
+	return withDiagnosticOf(NewReportedUsageError(UsageErrorInvalidValue, err.Error()), err)
 }
 
 // canonicalOutputFormats resolves aliases and drops duplicates so the advertised
