@@ -77,21 +77,7 @@ func withVersionLocalizationConflictFacts(ctx context.Context, d *shared.Deps, c
 		}
 		versionID = id
 	}
-	version, err := client.GetAppStoreVersion(requestCtx, versionID, asc.WithAppStoreVersionInclude([]string{"app"}))
-	if err != nil {
-		return patchErr
-	}
-	appID := relationshipID(version.Data.Relationships, "app")
-	current := localizationVersionRow{
-		id:            versionID,
-		versionString: version.Data.Attributes.VersionString,
-		platform:      string(version.Data.Attributes.Platform),
-		state:         localizationVersionState(version.Data.Attributes),
-	}
-	if appID == "" || current.state == "" {
-		return patchErr
-	}
-	rows, err := appVersionRows(requestCtx, client, appID, current.platform)
+	current, appID, rows, err := versionAndAppVersions(requestCtx, client, versionID)
 	if err != nil {
 		return patchErr
 	}
@@ -124,6 +110,87 @@ func withVersionLocalizationConflictFacts(ctx context.Context, d *shared.Deps, c
 		line += fmt.Sprintf("\nNo %s version is editable: create the next one with `asc versions create --app %q --version NEXT_VERSION --platform %s`, then retry on it.", current.platform, appID, current.platform)
 	}
 	return shared.WithRecoveryHints(patchErr, line, hint)
+}
+
+// versionAndAppVersions reads a version, its app, and the app's versions on
+// the same platform.
+func versionAndAppVersions(ctx context.Context, client *asc.Client, versionID string) (localizationVersionRow, string, []localizationVersionRow, error) {
+	version, err := client.GetAppStoreVersion(ctx, versionID, asc.WithAppStoreVersionInclude([]string{"app"}))
+	if err != nil {
+		return localizationVersionRow{}, "", nil, err
+	}
+	appID := relationshipID(version.Data.Relationships, "app")
+	current := localizationVersionRow{
+		id:            versionID,
+		versionString: version.Data.Attributes.VersionString,
+		platform:      string(version.Data.Attributes.Platform),
+		state:         localizationVersionState(version.Data.Attributes),
+	}
+	if appID == "" || current.state == "" {
+		return localizationVersionRow{}, "", nil, fmt.Errorf("version %s has no app or state", versionID)
+	}
+	rows, err := appVersionRows(ctx, client, appID, current.platform)
+	return current, appID, rows, err
+}
+
+// VersionLocalizationOwner is the App Store version that owns a version
+// localization, and the app's editable version on the same platform with its
+// localization for the same locale. The Editable fields are empty when the
+// app has no editable version or it lacks that locale.
+type VersionLocalizationOwner struct {
+	AppID, Locale                                           string
+	VersionID, VersionString, Platform, State               string
+	EditableVersionID, EditableVersionString, EditableState string
+	EditableLocalizationID                                  string
+}
+
+// NotEditableVersionLocalizationOwner reads which version owns a version
+// localization. It reports false when that version is editable, so its state
+// does not explain a failure, or when a read fails.
+func NotEditableVersionLocalizationOwner(ctx context.Context, client *asc.Client, localizationID string) (VersionLocalizationOwner, bool) {
+	query := url.Values{"include": {"appStoreVersion"}, "fields[appStoreVersionLocalizations]": {"locale,appStoreVersion"}}
+	body, err := client.RawRequestWithQuery(ctx, http.MethodGet, "/v1/appStoreVersionLocalizations/"+url.PathEscape(localizationID), query, nil)
+	if err != nil {
+		return VersionLocalizationOwner{}, false
+	}
+	var localization struct {
+		Data struct {
+			Attributes struct {
+				Locale string `json:"locale"`
+			} `json:"attributes"`
+			Relationships json.RawMessage `json:"relationships"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(body, &localization) != nil {
+		return VersionLocalizationOwner{}, false
+	}
+	versionID := relationshipID(localization.Data.Relationships, "appStoreVersion")
+	if versionID == "" {
+		return VersionLocalizationOwner{}, false
+	}
+	current, appID, rows, err := versionAndAppVersions(ctx, client, versionID)
+	if err != nil || slices.Contains(localizationEditableVersionStates, current.state) {
+		return VersionLocalizationOwner{}, false
+	}
+	owner := VersionLocalizationOwner{
+		AppID: appID, Locale: localization.Data.Attributes.Locale,
+		VersionID: current.id, VersionString: current.versionString, Platform: current.platform, State: current.state,
+	}
+	editable := slices.IndexFunc(rows, func(row localizationVersionRow) bool {
+		return slices.Contains(localizationEditableVersionStates, row.state)
+	})
+	if editable < 0 {
+		return owner, true
+	}
+	row := rows[editable]
+	owner.EditableVersionID, owner.EditableVersionString, owner.EditableState = row.id, row.versionString, row.state
+	if owner.Locale != "" {
+		localizations, err := client.GetAppStoreVersionLocalizations(ctx, row.id, asc.WithAppStoreVersionLocalizationLocales([]string{owner.Locale}))
+		if err == nil && len(localizations.Data) == 1 {
+			owner.EditableLocalizationID = strings.TrimSpace(localizations.Data[0].ID)
+		}
+	}
+	return owner, true
 }
 
 // withAppInfoLocalizationConflictFacts adds what App Store Connect's 409 on
