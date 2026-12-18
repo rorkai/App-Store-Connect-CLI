@@ -148,6 +148,19 @@ func TestBackgroundAssetsExternalBetaSubmitSubmitsOnlyAReadyRelease(t *testing.T
 			},
 		},
 		{
+			name: "submission answered without a submission ID while the release never moves is left unknown",
+			stubs: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET(versionPath, includeRelease), asctest.JSON(http.StatusOK, version("COMPLETE", "READY_FOR_BETA_SUBMISSION")))
+				reg.Register(asctest.POST(submitPath).JSONBody(submitBody), asctest.JSON(http.StatusCreated, `{"data":null}`))
+				for range 8 {
+					reg.Register(asctest.GET(versionPath, includeRelease), asctest.JSON(http.StatusOK, version("COMPLETE", "READY_FOR_BETA_SUBMISSION")))
+				}
+			},
+			wantCode:   rootcmd.ExitError,
+			wantWaits:  7,
+			wantStderr: "the submission response has no betaBackgroundAssetReviewSubmissions ID",
+		},
+		{
 			// Seen live: a second version of the same pack, submitted while the
 			// first waited for review, was refused with this 409.
 			name: "submission refused while another version of the pack is in review reads nothing back",
@@ -194,6 +207,7 @@ func TestBackgroundAssetsExternalBetaSubmitSubmitsOnlyAReadyRelease(t *testing.T
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)
+			t.Setenv("ASC_MAX_RETRIES", "0")
 			reg := asctest.NewRegistry(t)
 			test.stubs(reg)
 

@@ -60,9 +60,16 @@ func (c *Client) CreateBetaBackgroundAssetReviewSubmission(ctx context.Context, 
 			},
 		},
 	}
-	return sendJSON[BetaBackgroundAssetReviewSubmissionResponse](ctx, c, writeRequest{
+	response, err := sendJSON[BetaBackgroundAssetReviewSubmissionResponse](ctx, c, writeRequest{
 		Method:  http.MethodPost,
 		Path:    "/v1/betaBackgroundAssetReviewSubmissions",
 		Payload: payload,
 	})
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(response.Data.ID) == "" {
+		return nil, &successResponseDecodeError{err: fmt.Errorf("the submission response has no %s ID", ResourceTypeBetaBackgroundAssetReviewSubmissions)}
+	}
+	return response, nil
 }
