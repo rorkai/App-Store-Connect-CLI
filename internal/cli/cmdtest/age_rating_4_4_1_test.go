@@ -310,6 +310,15 @@ func TestAgeRatingEditRejectsExplicitDependencyContradictions(t *testing.T) {
 			},
 			wantErr: "--social-media true cannot be combined with --user-generated-content false",
 		},
+		{
+			name: "deprecated override with override v2",
+			args: []string{
+				"age-rating", "edit", "--id", "age-441",
+				"--age-rating-override", "NINE_PLUS",
+				"--age-rating-override-v2", "NINE_PLUS",
+			},
+			wantErr: "--age-rating-override cannot be combined with --age-rating-override-v2; pass only --age-rating-override-v2",
+		},
 	}
 
 	for _, test := range tests {
