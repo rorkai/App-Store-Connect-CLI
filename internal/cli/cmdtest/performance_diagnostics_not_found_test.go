@@ -38,7 +38,7 @@ func TestPerformanceDiagnosticsListNotFoundJSONHint(t *testing.T) {
 	if strings.Contains(stderr, "private-build") || strings.Contains(stderr, "private-provider-detail") {
 		t.Fatalf("JSON stderr contains build or provider details: %s", stderr)
 	}
-	if !strings.Contains(envelope.Error.Hint, "not its build number") || !strings.Contains(envelope.Error.Hint, "asc builds list --app APP_ID --output json") {
+	if !strings.Contains(envelope.Error.Hint, "not its build number") || !strings.Contains(envelope.Error.Hint, "--app APP_ID --build-number BUILD_NUMBER --platform PLATFORM") {
 		t.Fatalf("missing diagnostics recovery guidance: %s", envelope.Error.Hint)
 	}
 }
@@ -46,7 +46,8 @@ func TestPerformanceDiagnosticsListNotFoundJSONHint(t *testing.T) {
 func TestPerformanceDiagnosticsListNotFoundHint(t *testing.T) {
 	const detail = "There is no resource of type '/v1/builds/{id}/diagnosticSignatures' with id 'build-1'"
 	const existsHint = "Hint: Build \"build-1\" exists, but App Store Connect has no diagnostic data for it: Apple reports diagnostics only for App Store builds after a few days of significant usage, so retrying now will not help.\n"
-	const missingHint = "Hint: No build has ID \"build-1\". --build-id takes the build's ID, not its build number. Find it with `asc builds list --app APP_ID --output json` and pass the matching build's data[].id.\n"
+	const missingHint = "Hint: No build has ID \"build-1\". --build-id takes the build's ID, not its build number. Find it with asc builds list --app APP_ID --paginate --output json and pass the matching build's data[].id, or select the build with --app APP_ID --build-number BUILD_NUMBER --platform PLATFORM.\n"
+	const metricsMissingHint = "Hint: No build has ID \"build-1\". --build-id takes the build's ID, not its build number. Find it with asc builds list --app APP_ID --output json and pass the matching build's data[].id.\n"
 	const unknownHint = "Hint: The build may exist without diagnostic data: Apple reports diagnostics for App Store versions only after a few days of significant usage. Check that the build exists with `asc builds info --build-id \"build-1\"`.\n"
 	for _, test := range []struct {
 		name        string
@@ -62,7 +63,7 @@ func TestPerformanceDiagnosticsListNotFoundHint(t *testing.T) {
 		{name: "build exists paginate", extra: []string{"--paginate"}, query: []string{"limit=200"}, buildStatus: http.StatusOK, buildBody: `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42"}}}`, hint: existsHint},
 		{name: "build missing", buildStatus: http.StatusNotFound, buildBody: `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`, hint: missingHint},
 		{name: "build lookup forbidden", buildStatus: http.StatusForbidden, buildBody: `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR"}]}`, hint: unknownHint},
-		{name: "metrics view build missing", command: []string{"performance", "metrics", "view"}, path: "/v1/builds/build-1/perfPowerMetrics", buildStatus: http.StatusNotFound, buildBody: `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`, hint: missingHint},
+		{name: "metrics view build missing", command: []string{"performance", "metrics", "view"}, path: "/v1/builds/build-1/perfPowerMetrics", buildStatus: http.StatusNotFound, buildBody: `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`, hint: metricsMissingHint},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if test.command == nil {
@@ -85,5 +86,19 @@ func TestPerformanceDiagnosticsListNotFoundHint(t *testing.T) {
 				t.Fatalf("stderr = %q, want Apple's detail and one hint line %q", stderr, test.hint)
 			}
 		})
+	}
+}
+
+func TestPerformanceDiagnosticsListSelectsBuildByNumber(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	reg := asctest.NewRegistry(t)
+	reg.Register(buildsByNumberIOS42,
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"VALID"}}]}`))
+	reg.Register(asctest.GET("/v1/builds/build-42/diagnosticSignatures"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"diagnosticSignatures","id":"sig-1","attributes":{"diagnosticType":"HANGS"}}],"links":{}}`))
+
+	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "performance", "diagnostics", "list", "--app", "123456789", "--build-number", "42", "--platform", "IOS", "--output", "json")
+	if code != cmd.ExitSuccess || stderr != "" || !strings.Contains(stdout, `"id":"sig-1"`) {
+		t.Fatalf("exit = %d, stdout = %q, stderr = %q", code, stdout, stderr)
 	}
 }

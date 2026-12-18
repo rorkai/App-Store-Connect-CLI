@@ -134,7 +134,7 @@ Examples:
 				asc.WithPerfPowerMetricsDeviceTypes(shared.SplitCSV(*deviceType)),
 			)
 			if err != nil {
-				return nil, buildDataNotFoundError(ctx, client, "", "performance metrics", "metrics", id, err)
+				return nil, buildDataNotFoundError(ctx, client, "", "performance metrics", "metrics", metricsMissingBuildHint, id, err)
 			}
 			return resp, nil
 		},

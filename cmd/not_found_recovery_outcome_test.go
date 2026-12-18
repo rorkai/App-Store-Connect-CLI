@@ -36,7 +36,7 @@ func TestRunNotFoundNamesFlagAndDiscoveryCommand(t *testing.T) {
 			path:          "/v1/builds/build-1/diagnosticSignatures",
 			lookupPath:    "/v1/builds/build-1",
 			missingType:   "/v1/builds/{id}/diagnosticSignatures",
-			wantHint:      "Hint: No build has ID \"build-1\". --build-id takes the build's ID, not its build number. Find it with `asc builds list --app APP_ID --output json` and pass the matching build's data[].id.\n",
+			wantHint:      "Hint: No build has ID \"build-1\". --build-id takes the build's ID, not its build number. Find it with asc builds list --app APP_ID --paginate --output json and pass the matching build's data[].id, or select the build with --app APP_ID --build-number BUILD_NUMBER --platform PLATFORM.\n",
 			wantParameter: "--build-id",
 		},
 		{
