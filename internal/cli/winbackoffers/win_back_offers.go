@@ -773,7 +773,7 @@ Examples:
 			if err != nil {
 				return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers prices: %w", err))
 			}
-			territoryFilter, err := shared.NormalizeASCTerritoryCSV(*territories)
+			territoryFilter, err := shared.NormalizeASCTerritoryFlagCSV("--territory", *territories)
 			if err != nil {
 				return d.UsageErr(err)
 			}

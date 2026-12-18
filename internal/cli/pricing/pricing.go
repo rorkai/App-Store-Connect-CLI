@@ -201,6 +201,10 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")
 				return shared.MissingRequiredUsageError("--app")
 			}
+			territoryIDs, err := shared.NormalizeASCTerritoryFlagCSV("--territory", *territory)
+			if err != nil {
+				return d.UsageErr(err)
+			}
 
 			client, err := d.Client()
 			if err != nil {
@@ -209,11 +213,6 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
-
-			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territory)
-			if err != nil {
-				return d.UsageErr(err)
-			}
 
 			opts := []asc.PricePointsOption{
 				asc.Limit[asc.PricePointsOption](*limit),

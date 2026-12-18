@@ -2462,6 +2462,17 @@ func NormalizeASCTerritoryCSV(value string) ([]string, error) {
 	return normalizeASCTerritoryCSV(value)
 }
 
+// NormalizeASCTerritoryFlagCSV normalizes the territory list given to
+// flagName. A blank value selects nothing; a value of only separators is
+// invalid instead of silently selecting no territories.
+func NormalizeASCTerritoryFlagCSV(flagName, value string) ([]string, error) {
+	values := splitCSV(value)
+	if len(values) == 0 && strings.TrimSpace(value) != "" {
+		return nil, WithDiagnostic(fmt.Errorf("%s must not be empty", flagName), DiagnosticInvalidInput, flagName)
+	}
+	return normalizeASCTerritoryCSVParts(values)
+}
+
 func ParseASCTerritoryValueCSV(value string) ([]ASCTerritoryValuePair, error) {
 	return parseASCTerritoryValueCSV(value)
 }

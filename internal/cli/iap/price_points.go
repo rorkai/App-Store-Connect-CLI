@@ -97,6 +97,10 @@ Examples:
 			if err := priceFilter.Validate(); err != nil {
 				return d.UsageErr(err)
 			}
+			territoryIDs, err := shared.NormalizeASCTerritoryFlagCSV("--territory", *territory)
+			if err != nil {
+				return d.UsageErr(err)
+			}
 
 			client, err := d.Client()
 			if err != nil {
@@ -115,10 +119,6 @@ Examples:
 				asc.NextURL[asc.IAPPricePointsOption](*next),
 				asc.WithIAPPricePointsInclude(includes),
 				asc.WithIncludedFields[asc.IAPPricePointsOption](included),
-			}
-			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territory)
-			if err != nil {
-				return d.UsageErr(err)
 			}
 			if len(territoryIDs) > 0 {
 				opts = append(opts, asc.WithIAPPricePointsTerritory(strings.Join(territoryIDs, ",")))
