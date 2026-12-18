@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -474,6 +475,43 @@ func TestTestersImportResolvesCommaGroupBeforePlanningCreates(t *testing.T) {
 			var out asc.BetaTestersImportSummary
 			if err != nil || json.Unmarshal([]byte(stdout), &out) != nil || len(out.Groups) != 0 || out.Existed != 1 || out.Updated != 0 || out.Failed != 0 {
 				t.Fatalf("import of existing membership: %s, stderr=%s err=%v", stdout, stderr, err)
+			}
+		})
+	}
+}
+
+func TestTestersImportDryRunRowFailureKeepsTypedError(t *testing.T) {
+	for _, tc := range []struct {
+		name, group, emails, testers, wantType string
+		wantExit                               int
+	}{
+		{name: "existing tester memberships return 404", group: "Internal Testing", emails: "other@example.com,someone@example.com", testers: `{"data":[{"type":"betaTesters","id":"t1","attributes":{"email":"someone@example.com","state":"REVOKED"}}]}`, wantType: "resource_not_found", wantExit: cmd.ExitNotFound},
+		{name: "CSV group names no group", group: "Missing", emails: "other@example.com", testers: `{"data":[]}`, wantType: "invalid_input", wantExit: cmd.ExitError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "testers.csv")
+			if err := os.WriteFile(path, []byte("email,first_name,last_name,groups\nsomeone@example.com,Jo,Doe,"+tc.group+"\nother@example.com,,,\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/apps/a1/betaGroups", "limit=200"), asctest.JSON(200, `{"data":[{"type":"betaGroups","id":"g1","attributes":{"name":"Internal Testing","isInternalGroup":true}}]}`))
+			reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=a1", "filter[email]="+tc.emails, "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(200, tc.testers))
+			if tc.wantExit == cmd.ExitNotFound {
+				reg.Register(asctest.GET("/v1/betaTesters/t1/relationships/betaGroups", "limit=200"), asctest.JSON(404, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'betaTesters' with id 't1'"}]}`))
+			}
+
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "testflight", "testers", "import", "--app", "a1", "--input", path, "--invite", "--dry-run")
+			var summary asc.BetaTestersImportSummary
+			if err := json.Unmarshal([]byte(stdout), &summary); err != nil || summary.Failed != 1 || summary.Created != 1 || summary.Failures[0].Email != "someone@example.com" {
+				t.Fatalf("stdout=%s err=%v", stdout, err)
+			}
+			var envelope struct {
+				Error struct {
+					Type string `json:"type"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil || code != tc.wantExit || envelope.Error.Type != tc.wantType {
+				t.Fatalf("exit=%d stderr=%s, want exit %d type %s", code, stderr, tc.wantExit, tc.wantType)
 			}
 		})
 	}
