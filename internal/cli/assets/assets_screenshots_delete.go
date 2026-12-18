@@ -136,6 +136,8 @@ Examples:
 
 const screenshotVersionNotEditableHint shared.JSONHint = "The screenshot's App Store version is not editable. A version created with --copy-metadata-from has its own localizations and screenshots with different IDs. Find the editable version with asc versions list --app APP_ID, then list its screenshots with asc screenshots list --version VERSION_ID."
 
+const screenshotVersionInFlightHint shared.JSONHint = "The screenshot's App Store version is not editable, no version on its platform is editable, and App Store Connect creates no new version there until the version in progress is released or leaves review. Find that version and its state with asc versions list --app APP_ID --platform PLATFORM, then see its next step with asc review status --app APP_ID --version-id VERSION_ID."
+
 // withScreenshotOwnerVersionFacts names the App Store version that owns a
 // screenshot when App Store Connect refuses to change it. The reads are best
 // effort; when one fails, err is returned unchanged.
@@ -163,6 +165,7 @@ func withScreenshotVersionFacts(ctx context.Context, client *asc.Client, subject
 	}
 	line := fmt.Sprintf("%s belongs to version %s (%s, id %s), which is %s, and App Store Connect changes screenshots only on an editable version. A version created with --copy-metadata-from has its own localizations and screenshots with different IDs.",
 		subject, owner.VersionString, owner.Platform, owner.VersionID, owner.State)
+	hint := screenshotVersionNotEditableHint
 	switch {
 	case owner.EditableLocalizationID != "":
 		line += fmt.Sprintf("\nVersion %s (%s) is editable: use its %s localization, listed with `asc screenshots list --version-localization %q`.", owner.EditableVersionString, owner.EditableState, owner.Locale, owner.EditableLocalizationID)
@@ -170,10 +173,11 @@ func withScreenshotVersionFacts(ctx context.Context, client *asc.Client, subject
 		line += fmt.Sprintf("\nVersion %s (%s) is editable: list its screenshots with `asc screenshots list --version %q`.", owner.EditableVersionString, owner.EditableState, owner.EditableVersionID)
 	case owner.InFlight != "":
 		line += "\n" + owner.InFlight
+		hint = screenshotVersionInFlightHint
 	default:
 		line += fmt.Sprintf("\nNo %s version is editable: create the next one with `asc versions create --app %q --version NEXT_VERSION --platform %s --copy-metadata-from %q`.", owner.Platform, owner.AppID, owner.Platform, owner.VersionString)
 	}
-	return shared.WithRecoveryHints(err, line, screenshotVersionNotEditableHint)
+	return shared.WithRecoveryHints(err, line, hint)
 }
 
 // screenshotRelatedID reads the ID of a to-one relationship, or "" when the

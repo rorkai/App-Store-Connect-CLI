@@ -388,7 +388,7 @@ func readAppStoreVersionCreateConflict(ctx context.Context, client *asc.Client, 
 		_, editable = appStoreVersionEditableStates[unreleased[0].State]
 		lines = append(lines, fmt.Sprintf("%s versions that are not live yet (an unreleased version usually blocks creating another):", safePlatform))
 		lines = append(lines, formatAppStoreVersionDiagnosticRows(appStoreVersionDiagnosticListing{Rows: unreleased}, safeAppID, safePlatform)...)
-		lines = append(lines, unreleasedAppStoreVersionGuidance(unreleased[0], safeVersion))
+		lines = append(lines, unreleasedAppStoreVersionGuidance(unreleased[0], safeAppID, safeVersion))
 	} else if duplicateID == "" {
 		lines = append(lines, fmt.Sprintf("No unreleased %s version was found; review every version: asc versions list --app %q --platform %s", safePlatform, safeAppID, safePlatform))
 	}
@@ -518,29 +518,36 @@ func isUnreleasedAppStoreVersionState(state string) bool {
 	return !settled
 }
 
-func unreleasedAppStoreVersionGuidance(row appStoreVersionDiagnosticRow, safeVersion string) string {
+func unreleasedAppStoreVersionGuidance(row appStoreVersionDiagnosticRow, safeAppID, safeVersion string) string {
 	if _, editable := appStoreVersionEditableStates[row.State]; editable {
 		return fmt.Sprintf(
 			"To ship %q from editable version %s, rename it: asc versions update --version-id %q --version %q",
 			safeVersion, row.VersionString, row.ID, safeVersion,
 		)
 	}
-	return inFlightAppStoreVersionGuidance(row)
+	return inFlightAppStoreVersionGuidance(row, safeAppID)
 }
 
 // InFlightAppStoreVersionGuidance gives the next step for a version that is
 // not live yet, which keeps App Store Connect from creating another version
 // on its platform. It reports false for a live, settled or unknown state.
-func InFlightAppStoreVersionGuidance(id, versionString, state string) (string, bool) {
+func InFlightAppStoreVersionGuidance(appID, id, versionString, state string) (string, bool) {
 	if !isUnreleasedAppStoreVersionState(state) {
 		return "", false
 	}
-	return inFlightAppStoreVersionGuidance(appStoreVersionDiagnosticRow{ID: id, VersionString: versionString, State: state}), true
+	return inFlightAppStoreVersionGuidance(appStoreVersionDiagnosticRow{ID: id, VersionString: versionString, State: state}, appID), true
 }
 
-func inFlightAppStoreVersionGuidance(row appStoreVersionDiagnosticRow) string {
-	if row.State == "PENDING_DEVELOPER_RELEASE" {
+func inFlightAppStoreVersionGuidance(row appStoreVersionDiagnosticRow, appID string) string {
+	switch row.State {
+	case "PENDING_DEVELOPER_RELEASE":
 		return fmt.Sprintf("Version %s is approved and waiting for release; release it: asc versions release --version-id %q --confirm", row.VersionString, row.ID)
+	case "WAITING_FOR_EXPORT_COMPLIANCE":
+		return fmt.Sprintf("Version %s is waiting for its build's export compliance answer; find the build with asc versions view --version-id %q --include-build, then answer it: asc builds update --build-id BUILD_ID --uses-non-exempt-encryption=false (or =true with an encryption declaration)", row.VersionString, row.ID)
+	case "READY_FOR_REVIEW":
+		return fmt.Sprintf("Version %s is in a review submission that is not submitted yet; submit it, or remove it from that submission to edit it. See the submission and its next step: asc review status --app %q --version-id %q", row.VersionString, appID, row.ID)
+	case "PENDING_CONTRACT":
+		return fmt.Sprintf("Version %s is waiting for an App Store Connect agreement; list the agreements to accept: asc web business agreements list", row.VersionString)
 	}
 	return fmt.Sprintf("Version %s is %s; wait until review finishes or it is released, or inspect it: asc versions view --version-id %q", row.VersionString, row.State, row.ID)
 }

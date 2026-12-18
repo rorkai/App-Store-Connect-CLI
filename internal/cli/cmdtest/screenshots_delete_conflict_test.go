@@ -47,6 +47,7 @@ func TestScreenshotsDeleteConflictNamesOwningVersion(t *testing.T) {
 		name       string
 		screenshot asctest.Responder
 		owner      func(*asctest.Registry)
+		jsonErrors bool
 		wantHint   string
 	}{
 		{
@@ -60,6 +61,13 @@ func TestScreenshotsDeleteConflictNamesOwningVersion(t *testing.T) {
 			screenshot: asctest.JSON(http.StatusOK, `{"data":{"type":"appScreenshots","id":"shot-1","relationships":{"appScreenshotSet":{"data":{"type":"appScreenshotSets","id":"set-1"}}}},"links":{"self":"x"}}`),
 			owner:      registerInFlightVersionLocalization,
 			wantHint:   "\nNo IOS version is editable, and App Store Connect refuses a new IOS version until version 1.16 is released or leaves review. Version 1.16 is WAITING_FOR_REVIEW; wait until review finishes or it is released, or inspect it: asc versions view --version-id \"ver-116\"\n",
+		},
+		{
+			name:       "owning version in review and no editable version, JSON error",
+			screenshot: asctest.JSON(http.StatusOK, `{"data":{"type":"appScreenshots","id":"shot-1","relationships":{"appScreenshotSet":{"data":{"type":"appScreenshotSets","id":"set-1"}}}},"links":{"self":"x"}}`),
+			owner:      registerInFlightVersionLocalization,
+			jsonErrors: true,
+			wantHint:   `"hint":"The screenshot's App Store version is not editable, no version on its platform is editable, and App Store Connect creates no new version there until the version in progress is released or leaves review. Find that version and its state with asc versions list --app APP_ID --platform PLATFORM, then see its next step with asc review status --app APP_ID --version-id VERSION_ID."`,
 		},
 		{
 			name:       "owning version unreadable",
@@ -80,11 +88,19 @@ func TestScreenshotsDeleteConflictNamesOwningVersion(t *testing.T) {
 				test.owner(reg)
 			}
 
-			_, stderr, code := runWithDeps(t, stubClient(t, reg), "screenshots", "delete", "--id", "shot-1", "--confirm")
+			args := []string{"screenshots", "delete", "--id", "shot-1", "--confirm"}
+			if test.jsonErrors {
+				args = append([]string{"--error-format", "json"}, args...)
+			}
+			_, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
 			if code == cmd.ExitSuccess {
 				t.Fatalf("screenshots delete exited 0, want the conflict; stderr: %s", stderr)
 			}
-			for _, want := range []string{"The screenshot cannot be deleted in its current state.", test.wantHint} {
+			wants := []string{test.wantHint}
+			if !test.jsonErrors {
+				wants = append(wants, "The screenshot cannot be deleted in its current state.")
+			}
+			for _, want := range wants {
 				if !strings.Contains(stderr, want) {
 					t.Fatalf("stderr = %q, want it to contain %q", stderr, want)
 				}

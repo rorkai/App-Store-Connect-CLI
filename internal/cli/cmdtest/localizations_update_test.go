@@ -744,6 +744,16 @@ func TestLocalizationsUpdateConflictNamesVersionStateAndEditableVersion(t *testi
 			appRows:    version("ver-1", "1.0", "WAITING_FOR_REVIEW"),
 			wantStderr: "\nNo IOS version is editable, and App Store Connect refuses a new IOS version until version 1.0 is released or leaves review. Version 1.0 is WAITING_FOR_REVIEW; wait until review finishes or it is released, or inspect it: asc versions view --version-id \"ver-1\"\n",
 		},
+		{
+			name:       "version waiting for export compliance and no editable one",
+			wantJSON:   "asc versions list --app APP_ID --platform PLATFORM",
+			args:       []string{"--id", "loc-1", "--description", "New"},
+			attribute:  "description",
+			byID:       true,
+			current:    version("ver-1", "1.0", "WAITING_FOR_EXPORT_COMPLIANCE"),
+			appRows:    version("ver-1", "1.0", "WAITING_FOR_EXPORT_COMPLIANCE"),
+			wantStderr: "Version 1.0 is waiting for its build's export compliance answer; find the build with asc versions view --version-id \"ver-1\" --include-build, then answer it: asc builds update --build-id BUILD_ID --uses-non-exempt-encryption=false (or =true with an encryption declaration)\n",
+		},
 	}
 
 	for _, test := range tests {

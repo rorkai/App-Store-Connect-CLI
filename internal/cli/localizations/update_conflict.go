@@ -106,7 +106,7 @@ func withVersionLocalizationConflictFacts(ctx context.Context, d *shared.Deps, c
 		}
 		hint += " Choose the editable version and retry with --version VERSION_ID --locale LOCALE."
 		line += fmt.Sprintf("\nVersion %s (%s) is editable: retry with --version %q %s.", row.versionString, row.state, row.id, localeFlag)
-	} else if inFlight := inFlightVersionLine(current.platform, rows); inFlight != "" {
+	} else if inFlight := inFlightVersionLine(appID, current.platform, rows); inFlight != "" {
 		line += "\n" + inFlight
 	} else {
 		line += fmt.Sprintf("\nNo %s version is editable: create the next one with `asc versions create --app %q --version NEXT_VERSION --platform %s`, then retry on it.", current.platform, appID, current.platform)
@@ -139,9 +139,9 @@ func versionAndAppVersions(ctx context.Context, client *asc.Client, versionID st
 // since App Store Connect creates no new version on its platform until that
 // one is released or leaves review. It returns "" when no version blocks a
 // new one.
-func inFlightVersionLine(platform string, rows []localizationVersionRow) string {
+func inFlightVersionLine(appID, platform string, rows []localizationVersionRow) string {
 	for _, row := range rows {
-		if guidance, ok := shared.InFlightAppStoreVersionGuidance(row.id, row.versionString, row.state); ok {
+		if guidance, ok := shared.InFlightAppStoreVersionGuidance(appID, row.id, row.versionString, row.state); ok {
 			return fmt.Sprintf("No %s version is editable, and App Store Connect refuses a new %s version until version %s is released or leaves review. %s", platform, platform, row.versionString, guidance)
 		}
 	}
@@ -198,7 +198,7 @@ func NotEditableVersionLocalizationOwner(ctx context.Context, client *asc.Client
 		return slices.Contains(localizationEditableVersionStates, row.state)
 	})
 	if editable < 0 {
-		owner.InFlight = inFlightVersionLine(owner.Platform, rows)
+		owner.InFlight = inFlightVersionLine(owner.AppID, owner.Platform, rows)
 		return owner, true
 	}
 	row := rows[editable]
