@@ -507,7 +507,7 @@ Examples:
 			}
 			var fields []string
 			if !hasGroup {
-				fields = []string{"email"}
+				fields = []string{"email", "state"}
 			}
 			found, err := fetchExistingTestersByEmail(ctx, d, client, lookupAppIDs, []betaTestersCSVRow{{email: *email}}, fields...)
 			if err != nil {

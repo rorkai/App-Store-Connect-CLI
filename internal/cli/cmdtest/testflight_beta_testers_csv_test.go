@@ -251,6 +251,54 @@ func TestTestFlightBetaTestersImport_DryRun_NoMutations(t *testing.T) {
 	}
 }
 
+func TestTestFlightBetaTestersImport_RevokedTesterGoneByIDIsCreated(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{name: "dry run", args: []string{"--dry-run"}},
+		{name: "real run", args: []string{"--confirm"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Beta"}}]}`))
+			reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=gone@example.com,stopped@example.com", "filter[apps]=app-1", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"betaTesters","id":"tester-gone","attributes":{"email":"gone@example.com","state":"REVOKED"}},{"type":"betaTesters","id":"tester-stopped","attributes":{"email":"stopped@example.com","state":"REVOKED"}}]}`))
+			reg.Register(asctest.GET("/v1/betaTesters/tester-gone"),
+				asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'betaTesters' with id 'tester-gone'"}]}`))
+			reg.Register(asctest.GET("/v1/betaTesters/tester-stopped"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"betaTesters","id":"tester-stopped","attributes":{"email":"stopped@example.com","state":"REVOKED"}}}`))
+			reg.Register(asctest.GET("/v1/betaTesters/tester-stopped/relationships/betaGroups", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1"}]}`))
+			if tc.name == "real run" {
+				reg.Register(asctest.POST("/v1/betaTesters").JSONBody(`{"data":{"type":"betaTesters","attributes":{"email":"gone@example.com"},"relationships":{"betaGroups":{"data":[{"type":"betaGroups","id":"group-1"}]}}}}`),
+					asctest.JSON(http.StatusCreated, `{"data":{"type":"betaTesters","id":"tester-new","attributes":{"email":"gone@example.com"}}}`))
+			}
+
+			csvPath := filepath.Join(t.TempDir(), "input.csv")
+			if err := os.WriteFile(csvPath, []byte("email,groups\ngone@example.com,Beta\nstopped@example.com,Beta\n"), 0o600); err != nil {
+				t.Fatalf("WriteFile() error: %v", err)
+			}
+
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), append([]string{"testflight", "testers", "import", "--app", "app-1", "--input", csvPath}, tc.args...)...)
+			if err != nil {
+				t.Fatalf("run error: %v (stderr=%q)", err, stderr)
+			}
+			if want := "gone@example.com (tester-gone) is listed as REVOKED but no longer exists; treating it as a new tester\n"; stderr != want {
+				t.Fatalf("stderr = %q, want %q", stderr, want)
+			}
+			var summary asc.BetaTestersImportSummary
+			if err := json.Unmarshal([]byte(stdout), &summary); err != nil {
+				t.Fatalf("parse summary: %v (stdout=%q)", err, stdout)
+			}
+			if summary.Created != 1 || summary.Existed != 1 || summary.Updated != 0 || summary.Failed != 0 {
+				t.Fatalf("unexpected summary: %+v", summary)
+			}
+		})
+	}
+}
+
 func TestTestFlightBetaTestersImport_CreateAssignAndInvite(t *testing.T) {
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "limit=200"),

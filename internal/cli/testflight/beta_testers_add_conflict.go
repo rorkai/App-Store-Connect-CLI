@@ -39,7 +39,7 @@ func resolveBetaTesterAddConflict(
 ) (*betaTesterAddConflictOutcome, error) {
 	var fields []string
 	if len(groupIDs) == 0 {
-		fields = []string{"email"}
+		fields = []string{"email", "state"}
 	}
 	testers, err := fetchExistingTestersByEmail(ctx, d, client, appIDs, []betaTestersCSVRow{{email: email}}, fields...)
 	if err != nil {
