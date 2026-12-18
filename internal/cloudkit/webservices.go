@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -651,11 +652,20 @@ func parseWebServicesError(status int, body []byte, retryAfterHeader string) *We
 		Reason:          sanitize(payload.Reason),
 	}
 	if seconds, err := strconv.ParseFloat(strings.TrimSpace(retryAfterHeader), 64); err == nil && seconds > 0 {
-		apiErr.RetryAfter = time.Duration(seconds * float64(time.Second))
+		apiErr.RetryAfter = secondsToDuration(seconds)
 	} else if payload.RetryAfter > 0 {
-		apiErr.RetryAfter = time.Duration(payload.RetryAfter * float64(time.Second))
+		apiErr.RetryAfter = secondsToDuration(payload.RetryAfter)
 	}
 	return apiErr
+}
+
+// secondsToDuration saturates a wait too long for time.Duration instead of
+// letting the float conversion wrap.
+func secondsToDuration(seconds float64) time.Duration {
+	if seconds >= float64(math.MaxInt64)/float64(time.Second) {
+		return math.MaxInt64
+	}
+	return time.Duration(seconds * float64(time.Second))
 }
 
 // RecordError is a per-record lookup error other than NOT_FOUND.

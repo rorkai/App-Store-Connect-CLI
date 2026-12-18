@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -49,6 +50,22 @@ func TestQueryRetriesThrottledReadWithCappedRetryAfter(t *testing.T) {
 	}
 	if want := []time.Duration{MaxRetryAfter, 2 * time.Second}; !slices.Equal(delays, want) {
 		t.Fatalf("delays = %v, want %v", delays, want)
+	}
+}
+
+func TestParseWebServicesErrorSaturatesRetryAfter(t *testing.T) {
+	for name, tc := range map[string]struct {
+		header, body string
+	}{
+		"header": {header: "1e300"},
+		"body":   {body: `{"retryAfter":1e300}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := parseWebServicesError(http.StatusServiceUnavailable, []byte(tc.body), tc.header).RetryAfterDelay()
+			if got != math.MaxInt64 {
+				t.Fatalf("RetryAfterDelay() = %v, want %v", got, time.Duration(math.MaxInt64))
+			}
+		})
 	}
 }
 

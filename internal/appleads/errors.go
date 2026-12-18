@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
@@ -22,6 +23,7 @@ type APIError struct {
 	RateLimit   RateLimit
 
 	requestMethod string
+	retryAfter    time.Duration
 }
 
 // APIErrorDetail describes one Apple Ads Platform API error detail.
@@ -135,6 +137,12 @@ func (e *APIError) HTTPStatusCode() int {
 		return 0
 	}
 	return e.StatusCode
+}
+
+// RetryAfterDelay reports how long Apple Ads asked the caller to wait before
+// repeating a throttled or unavailable request, or zero.
+func (e *APIError) RetryAfterDelay() time.Duration {
+	return e.retryAfter
 }
 
 func parseError(body []byte, statusCode int) error {

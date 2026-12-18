@@ -96,6 +96,9 @@ func (c *Client) UploadPlatformAsset(ctx context.Context, file *os.File, fileSiz
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		apiErr := parseErrorForVersion(responseBody, resp.StatusCode, resp.Header, APIVersionPlatformV1)
 		apiErr.requestMethod = req.Method
+		if isRetryableAdsStatus(resp.StatusCode) {
+			apiErr.retryAfter = adsRetryDelay(resp.Header, c.now())
+		}
 		return nil, apiErr
 	}
 	if len(strings.TrimSpace(string(responseBody))) == 0 {

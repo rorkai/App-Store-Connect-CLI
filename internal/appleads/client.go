@@ -304,11 +304,13 @@ func (c *Client) requestOnce(ctx context.Context, version APIVersion, method, re
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		apiErr := parseErrorForVersion(respBody, resp.StatusCode, resp.Header, version)
 		apiErr.requestMethod = method
-		if retrySafe && isRetryableAdsStatus(resp.StatusCode) {
-			retryAfter := adsRetryDelay(resp.Header, c.now())
-			return nil, &asc.RetryableError{
-				Err:        apiErr,
-				RetryAfter: retryAfter,
+		if isRetryableAdsStatus(resp.StatusCode) {
+			apiErr.retryAfter = adsRetryDelay(resp.Header, c.now())
+			if retrySafe {
+				return nil, &asc.RetryableError{
+					Err:        apiErr,
+					RetryAfter: apiErr.retryAfter,
+				}
 			}
 		}
 		return nil, apiErr
