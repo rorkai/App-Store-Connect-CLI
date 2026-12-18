@@ -126,6 +126,28 @@ func TestBackgroundAssetsExternalBetaSubmitSubmitsOnlyAReadyRelease(t *testing.T
 			},
 		},
 		{
+			name: "submission that failed ambiguously is read back until the release moves",
+			stubs: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET(versionPath, includeRelease), asctest.JSON(http.StatusOK, version("COMPLETE", "READY_FOR_BETA_SUBMISSION")))
+				reg.Register(asctest.POST(submitPath).JSONBody(submitBody), asctest.JSON(http.StatusInternalServerError,
+					`{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"An unexpected error occurred."}]}`))
+				for range 3 {
+					reg.Register(asctest.GET(versionPath, includeRelease), asctest.JSON(http.StatusOK, version("COMPLETE", "READY_FOR_BETA_SUBMISSION")))
+				}
+				reg.Register(asctest.GET(versionPath, includeRelease), asctest.JSON(http.StatusOK, version("COMPLETE", "WAITING_FOR_REVIEW")))
+			},
+			wantCode:   rootcmd.ExitSuccess,
+			wantWaits:  3,
+			wantStderr: `App Store Connect answered the submission with an error, but external beta release "external-1" is now WAITING_FOR_REVIEW`,
+			wantResult: map[string]any{
+				"versionId":             "version-1",
+				"externalBetaReleaseId": "external-1",
+				"previousState":         "READY_FOR_BETA_SUBMISSION",
+				"state":                 "WAITING_FOR_REVIEW",
+				"status":                "submitted",
+			},
+		},
+		{
 			// Seen live: a second version of the same pack, submitted while the
 			// first waited for review, was refused with this 409.
 			name: "submission refused while another version of the pack is in review reads nothing back",

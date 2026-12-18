@@ -124,6 +124,7 @@ func submitBackgroundAssetExternalBeta(ctx context.Context, d *shared.Deps, clie
 	}
 
 	result.Status = "submitted"
+	readBackAttempts := backgroundAssetExternalBetaReadBackAttempts
 	submitted, outcome, err := shared.RunReconciledMutationNoReplayWith(ctx, d,
 		func(requestCtx context.Context) (asc.BackgroundAssetExternalBetaSubmissionResult, error) {
 			submission, err := client.CreateBetaBackgroundAssetReviewSubmission(requestCtx, versionID)
@@ -135,7 +136,8 @@ func submitBackgroundAssetExternalBeta(ctx context.Context, d *shared.Deps, clie
 			return created, nil
 		},
 		func(readbackCtx context.Context) (asc.BackgroundAssetExternalBetaSubmissionResult, bool, error) {
-			_, current, err := readBackgroundAssetExternalBetaRelease(readbackCtx, d, client, versionID)
+			current, err := readBackSubmittedBackgroundAssetExternalBetaRelease(readbackCtx, d, client, versionID, readBackAttempts)
+			readBackAttempts = 1
 			if err != nil {
 				return asc.BackgroundAssetExternalBetaSubmissionResult{}, false, err
 			}
@@ -153,7 +155,7 @@ func submitBackgroundAssetExternalBeta(ctx context.Context, d *shared.Deps, clie
 		return result, nil
 	}
 
-	result.State, err = readBackSubmittedBackgroundAssetExternalBetaRelease(ctx, d, client, versionID)
+	result.State, err = readBackSubmittedBackgroundAssetExternalBetaRelease(ctx, d, client, versionID, backgroundAssetExternalBetaReadBackAttempts)
 	if err != nil {
 		return nil, fmt.Errorf("submitted (submission %q), but failed to read the release back: %w", result.SubmissionID, err)
 	}
@@ -161,16 +163,15 @@ func submitBackgroundAssetExternalBeta(ctx context.Context, d *shared.Deps, clie
 }
 
 // readBackSubmittedBackgroundAssetExternalBetaRelease reads the release after
-// a submission until it leaves READY_FOR_BETA_SUBMISSION, at most
-// backgroundAssetExternalBetaReadBackAttempts times, and returns the last
-// state read.
-func readBackSubmittedBackgroundAssetExternalBetaRelease(ctx context.Context, d *shared.Deps, client *asc.Client, versionID string) (string, error) {
+// a submission until it leaves READY_FOR_BETA_SUBMISSION, at most attempts
+// times, and returns the last state read.
+func readBackSubmittedBackgroundAssetExternalBetaRelease(ctx context.Context, d *shared.Deps, client *asc.Client, versionID string, attempts int) (string, error) {
 	for attempt := 1; ; attempt++ {
 		_, state, err := readBackgroundAssetExternalBetaRelease(ctx, d, client, versionID)
 		if err != nil {
 			return "", err
 		}
-		if state != backgroundAssetExternalBetaReadyForSubmission || attempt == backgroundAssetExternalBetaReadBackAttempts {
+		if state != backgroundAssetExternalBetaReadyForSubmission || attempt >= attempts {
 			return state, nil
 		}
 		select {
