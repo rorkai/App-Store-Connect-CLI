@@ -240,14 +240,19 @@ func lockConfigs(ctx context.Context, paths []string) (func(), error) {
 	return unlockAll, nil
 }
 
-// SamePath reports whether a and b name one config file: the same file when
-// both exist, otherwise the same path once symlinks in their existing
-// directories are resolved, as the config lock resolves them.
+// SamePath reports whether a and b name one directory entry, so replacing one
+// replaces the other. When both exist, that is the same file under a name
+// differing at most in case in the same directory; hard links in other
+// entries stay distinct. Otherwise it is the same path once symlinks in their
+// existing directories are resolved, as the config lock resolves them.
 func SamePath(a, b string) bool {
-	infoA, errA := os.Stat(a)
-	infoB, errB := os.Stat(b)
+	infoA, errA := os.Lstat(a)
+	infoB, errB := os.Lstat(b)
 	if errA == nil && errB == nil {
-		return os.SameFile(infoA, infoB)
+		dirA, errA := os.Stat(filepath.Dir(a))
+		dirB, errB := os.Stat(filepath.Dir(b))
+		return errA == nil && errB == nil && os.SameFile(dirA, dirB) &&
+			os.SameFile(infoA, infoB) && strings.EqualFold(filepath.Base(a), filepath.Base(b))
 	}
 	return resolveConfigPath(a) == resolveConfigPath(b)
 }

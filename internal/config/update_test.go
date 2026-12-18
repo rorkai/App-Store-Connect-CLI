@@ -114,13 +114,6 @@ func TestUpdateAllAtRejectsPathsReachingOneConfig(t *testing.T) {
 	}{
 		{name: "relative path", other: "config.json"},
 		{name: "symlinked directory", other: filepath.Join(resolvedDir, "config.json")},
-		{name: "hard link", other: filepath.Join(dir, "linked.json")},
-	}
-	if err := SaveAt(filepath.Join(dir, "config.json"), &Config{}); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Link(filepath.Join(dir, "config.json"), filepath.Join(dir, "linked.json")); err != nil {
-		t.Fatalf("Link() error: %v", err)
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -156,20 +149,26 @@ func TestSamePathMatchesPathsReachingOneConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.Link(filepath.Join(dir, ".asc", "config.json"), filepath.Join(dir, "linked.json")); err != nil {
-		t.Fatalf("Link() error: %v", err)
+		t.Skipf("hard links unavailable: %v", err)
 	}
+	_, caseErr := os.Stat(filepath.Join(dir, ".asc", "CONFIG.json"))
 	tests := []struct {
-		name string
-		a, b string
-		want bool
+		name            string
+		a, b            string
+		want            bool
+		caseInsensitive bool
 	}{
 		{name: "symlinked directory", a: filepath.Join(dir, ".asc", "config.json"), b: filepath.Join(link, ".asc", "config.json"), want: true},
 		{name: "symlinked ancestor of a missing directory", a: filepath.Join(dir, "missing", "config.json"), b: filepath.Join(link, "missing", "config.json"), want: true},
-		{name: "hard link", a: filepath.Join(dir, ".asc", "config.json"), b: filepath.Join(link, "linked.json"), want: true},
+		{name: "case-different spelling", a: filepath.Join(dir, ".asc", "config.json"), b: filepath.Join(link, ".asc", "CONFIG.json"), want: true, caseInsensitive: true},
+		{name: "hard link", a: filepath.Join(dir, ".asc", "config.json"), b: filepath.Join(link, "linked.json"), want: false},
 		{name: "different directories", a: filepath.Join(dir, ".asc", "config.json"), b: filepath.Join(link, "config.json"), want: false},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			if test.caseInsensitive && caseErr != nil {
+				t.Skip("the filesystem is case-sensitive")
+			}
 			if got := SamePath(test.a, test.b); got != test.want {
 				t.Fatalf("SamePath(%q, %q) = %v, want %v", test.a, test.b, got, test.want)
 			}
