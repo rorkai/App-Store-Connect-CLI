@@ -799,7 +799,7 @@ func TestSubscriptionsPricingAvailabilityEditMonthlyCommitmentUpdatesExistingPla
 		"subscriptions", "pricing", "availability", "edit",
 		"--subscription-id", "8000000001",
 		"--billing-mode", "monthly-commitment",
-		"--territories", "Norway",
+		"--territories", "USA,Norway",
 		"--confirm",
 	}); err != nil {
 		t.Fatalf("parse error: %v", err)

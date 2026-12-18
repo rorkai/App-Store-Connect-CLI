@@ -2334,7 +2334,8 @@ Confirmation is required when --billing-mode monthly-commitment is selected.`,
 				if *availableInNew {
 					return d.InvalidUsageError("--available-in-new-territories is not supported for MONTHLY plan availability")
 				}
-				territoryIDs, excluded := filterMonthlyCommitmentTerritories(territoryIDs)
+				var excluded []string
+				territoryIDs, excluded = filterMonthlyCommitmentTerritories(territoryIDs)
 				if len(territoryIDs) == 0 {
 					return d.UsageError("no eligible monthly-commitment territories remain after excluding USA")
 				}
