@@ -220,11 +220,7 @@ Examples:
 
 			args, err := parseInterspersedSearchFlags(fs, args)
 			if err != nil {
-				if errors.Is(err, errRootProfileAfterPositional) {
-					return d.UsageErr(err)
-				}
-				fmt.Fprintf(d.IO.ErrOut, "Error: %v\n", err)
-				return flag.ErrHelp
+				return d.UsageErr(err)
 			}
 			if err := shared.ValidateBoundOutputFlags(fs); err != nil {
 				return d.UsageErr(err)
