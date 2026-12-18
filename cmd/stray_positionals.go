@@ -291,6 +291,6 @@ func withoutStrayVerb(root *ffcli.Command, args []string, commandName, verb stri
 	}
 	suggested := recoverySuggestedRootArgs(root, args[:start])
 	rest := append(slices.Clone(args[start:index]), args[index+1:]...)
-	suggested = append(suggested, redactSecretFlagValues(flagSet, rest)...)
+	suggested = append(suggested, redactFlagValues(flagSet, rest, nil)...)
 	return renderSuggestedCommandForOS(suggested, runtime.GOOS)
 }

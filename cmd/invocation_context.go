@@ -434,7 +434,7 @@ func commonCommandPathRecoveryForOS(root *ffcli.Command, analysis invocationAnal
 				(rule.validate != nil && !rule.validate(destination.FlagSet, provided)) {
 				continue
 			}
-			suffix = redactSecretFlagValues(destination.FlagSet, suffix)
+			suffix = redactFlagValues(destination.FlagSet, suffix, isSecretFlagName)
 		}
 		invalid := "asc " + strings.Join(rule.invalid, " ")
 		suggestedArgs := recoverySuggestedRootArgs(root, args[:commandStart])
@@ -475,12 +475,13 @@ func repeatedProgramNameRecovery(root *ffcli.Command, args []string, commandStar
 	}
 	// A group takes no flags or operands of its own besides --help. A leaf's
 	// suffix is repeated only when every token is a flag the leaf defines,
-	// with secret values replaced; anything else gets the leaf's help.
+	// with every value replaced by its placeholder, because any leaf may take
+	// a credential such as a webhook URL; anything else gets the leaf's help.
 	suffix := rest[end:]
 	resolved := end == len(rest) || isTerminalRecoveryHelpSuffix(suffix)
 	if !resolved && len(current.Subcommands) == 0 {
 		if _, valid := commandSuffixUsesDefinedFlags(current, suffix); valid {
-			suffix = redactSecretFlagValues(current.FlagSet, suffix)
+			suffix = redactFlagValues(current.FlagSet, suffix, nil)
 			resolved = true
 		}
 	}
@@ -576,9 +577,10 @@ func commandSuffixUsesDefinedFlags(command *ffcli.Command, suffix []string) (map
 	return provided, true
 }
 
-// redactSecretFlagValues replaces each secret flag value in a suffix that
+// redactFlagValues replaces the value of each flag that redact reports, or of
+// every flag when redact is nil, in a suffix that
 // commandSuffixUsesDefinedFlags accepted with the flag's placeholder.
-func redactSecretFlagValues(flags *flag.FlagSet, suffix []string) []string {
+func redactFlagValues(flags *flag.FlagSet, suffix []string, redact func(name string) bool) []string {
 	redacted := slices.Clone(suffix)
 	if flags == nil {
 		return redacted
@@ -590,7 +592,7 @@ func redactSecretFlagValues(flags *flag.FlagSet, suffix []string) []string {
 		dashes := token[:len(token)-len(strings.TrimLeft(token, "-"))]
 		name, _, hasInlineValue := strings.Cut(token[len(dashes):], "=")
 		item := flags.Lookup(name)
-		if item == nil || isBoolFlag(item) || !isSecretFlagName(name) {
+		if item == nil || isBoolFlag(item) || (redact != nil && !redact(name)) {
 			continue
 		}
 		if hasInlineValue {
