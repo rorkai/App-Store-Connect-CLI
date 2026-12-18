@@ -116,17 +116,15 @@ Examples:
 				return d.RequiredFlag("--custom-code")
 			}
 
-			if *quantity <= 0 {
-				fmt.Fprintln(d.IO.ErrOut, "Error: --quantity must be a positive integer")
-				return flag.ErrHelp
+			if err := offercodes.ValidatePositiveQuantity(d, fs, *quantity); err != nil {
+				return err
 			}
 
 			var normalizedExpiration *string
 			if strings.TrimSpace(*expirationDate) != "" {
 				normalized, err := shared.NormalizeDate(*expirationDate, "--expiration-date")
 				if err != nil {
-					fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-					return flag.ErrHelp
+					return d.UsageErr(err)
 				}
 				normalizedExpiration = &normalized
 			}
@@ -290,20 +288,17 @@ Examples:
 				return d.RequiredFlag("--offer-code-id")
 			}
 
-			if *quantity <= 0 {
-				fmt.Fprintln(d.IO.ErrOut, "Error: --quantity must be a positive integer")
-				return flag.ErrHelp
+			if err := offercodes.ValidatePositiveQuantity(d, fs, *quantity); err != nil {
+				return err
 			}
 
 			normalizedExpiration, err := shared.NormalizeDate(*expirationDate, "--expiration-date")
 			if err != nil {
-				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-				return flag.ErrHelp
+				return d.UsageErr(err)
 			}
 			normalizedEnvironment, err := shared.NormalizeOfferCodeEnvironment(*environment)
 			if err != nil {
-				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-				return flag.ErrHelp
+				return d.UsageErr(err)
 			}
 			if err := offercodes.ValidateOneTimeUseCodeBatch(d, *quantity, normalizedEnvironment, normalizedExpiration); err != nil {
 				return err

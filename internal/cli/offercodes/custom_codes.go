@@ -118,7 +118,7 @@ Examples:
 				return d.RequiredFlag("--code")
 			}
 
-			if err := validatePositiveQuantity(d, fs, *quantity); err != nil {
+			if err := ValidatePositiveQuantity(d, fs, *quantity); err != nil {
 				return err
 			}
 
