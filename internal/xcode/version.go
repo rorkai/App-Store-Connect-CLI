@@ -649,7 +649,7 @@ func bumpVersionLegacy(ctx context.Context, opts BumpVersionOptions) (*BumpVersi
 
 func requireMacOS() error {
 	if runtimeGOOS != "darwin" {
-		return fmt.Errorf("xcode version commands require macOS")
+		return &CommandFailureError{message: "xcode version commands require macOS with Xcode installed"}
 	}
 	return nil
 }
@@ -661,9 +661,9 @@ func requireAgvtool(ctx context.Context) error {
 			return contextErr
 		}
 		if !isTrustedXcodeToolUnavailable(err, "agvtool") {
-			return fmt.Errorf("resolve agvtool: %w", err)
+			return &CommandFailureError{message: fmt.Sprintf("resolve agvtool: %v", err), err: err}
 		}
-		return fmt.Errorf("agvtool not found: install Xcode command-line tools")
+		return &CommandFailureError{message: "agvtool not found: install Xcode command-line tools", err: err}
 	}
 	return nil
 }
