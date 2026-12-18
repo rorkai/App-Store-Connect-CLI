@@ -813,6 +813,18 @@ func fetchExistingTestersByEmail(ctx context.Context, d *shared.Deps, client *as
 				if id == "" {
 					return nil, fmt.Errorf("tester %q returned an empty ID", email)
 				}
+				if tester.Attributes.State == asc.BetaTesterStateRevoked {
+					requestCtx, cancel := d.Timeout(ctx)
+					_, err := client.GetBetaTester(requestCtx, id)
+					cancel()
+					if asc.IsNotFound(err) {
+						fmt.Fprintf(d.IO.ErrOut, "%s (%s) is listed as REVOKED but no longer exists; treating it as a new tester\n", shared.SanitizeTerminal(email), shared.SanitizeTerminal(id))
+						continue
+					}
+					if err != nil {
+						return nil, fmt.Errorf("read revoked tester %s: %w", id, err)
+					}
+				}
 				if previous, ok := byEmail[email]; ok && previous.Data.ID != id {
 					return nil, fmt.Errorf("multiple testers have email %q in the selected apps; resolve the ambiguity before continuing", email)
 				}

@@ -485,7 +485,7 @@ func TestTestersImportDryRunRowFailureKeepsTypedError(t *testing.T) {
 		name, group, emails, testers, wantType string
 		wantExit                               int
 	}{
-		{name: "existing tester memberships return 404", group: "Internal Testing", emails: "other@example.com,someone@example.com", testers: `{"data":[{"type":"betaTesters","id":"t1","attributes":{"email":"someone@example.com","state":"REVOKED"}}]}`, wantType: "resource_not_found", wantExit: cmd.ExitNotFound},
+		{name: "existing tester memberships return 404", group: "Internal Testing", emails: "other@example.com,someone@example.com", testers: `{"data":[{"type":"betaTesters","id":"t1","attributes":{"email":"someone@example.com"}}]}`, wantType: "resource_not_found", wantExit: cmd.ExitNotFound},
 		{name: "CSV group names no group", group: "Missing", emails: "other@example.com", testers: `{"data":[]}`, wantType: "invalid_input", wantExit: cmd.ExitError},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
