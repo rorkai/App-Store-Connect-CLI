@@ -138,7 +138,10 @@ func strayPositionalHint(commandName, flagName, operand, goos string) (string, b
 func printStrayPositionalOperands(stderr io.Writer, root *ffcli.Command, args []string, commandName string, operands []string, flagSet *flag.FlagSet) string {
 	fmt.Fprintf(stderr, "Error: %s\n", strayPositionalError(operands))
 	var safeHint string
-	if reported := reportedStrayOperands(operands); len(reported) == 1 && isRedundantLeafVerb(commandName, reported[0]) {
+	if hint, ok := commandsFamilyHint(commandName, operands, flagSet); ok {
+		safeHint = "Pass the command path as one quoted value. Try asc commands --family 'PATH'."
+		fmt.Fprintf(stderr, "Did you mean: %s\n", hint)
+	} else if reported := reportedStrayOperands(operands); len(reported) == 1 && isRedundantLeafVerb(commandName, reported[0]) {
 		safeHint = "Remove " + reported[0] + "; " + commandName + " already does that."
 		if hint, ok := withoutStrayVerb(root, args, commandName, reported[0], flagSet); ok {
 			fmt.Fprintf(stderr, "Did you mean: %s\n", hint)
@@ -154,6 +157,27 @@ func printStrayPositionalOperands(stderr io.Writer, root *ffcli.Command, args []
 	fmt.Fprintln(stderr, "For help:")
 	fmt.Fprintf(stderr, "  %s --help\n", commandName)
 	return safeHint
+}
+
+// commandsFamilyHint renders the `asc commands` call for a command path the
+// caller passed as words, after --family or in place of it, as one quoted
+// --family value without a leading "asc".
+func commandsFamilyHint(commandName string, operands []string, flagSet *flag.FlagSet) (string, bool) {
+	if commandName != "asc commands" || flagSet == nil || flagSet.Lookup("family") == nil {
+		return "", false
+	}
+	words := append(strings.Fields(flagSet.Lookup("family").Value.String()), reportedStrayOperands(operands)...)
+	if len(words) > 1 && words[0] == "asc" {
+		words = words[1:]
+	}
+	if slices.ContainsFunc(words, func(word string) bool { return strings.HasPrefix(word, "-") }) {
+		return "", false
+	}
+	rendered, ok := shared.ShellQuote(strings.Join(words, " "))
+	if !ok {
+		return "", false
+	}
+	return "asc commands --family " + rendered, true
 }
 
 // strayOperandValueFlags names the flag a flag-only command's stray operand
