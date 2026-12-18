@@ -1286,58 +1286,7 @@ func TestMigrateKeychainToConfigExportsMissingPrivateKeyPEM(t *testing.T) {
 	}
 }
 
-func TestMigrateKeychainToConfigRemovesExportedKeyWhenConfigUpdateFails(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("directory permission bits are not enforced on Windows")
-	}
-	if os.Geteuid() == 0 {
-		t.Skip("root ignores directory permission bits")
-	}
-	newKr, _ := withSeparateKeyrings(t)
-
-	sourceKeyPath := filepath.Join(t.TempDir(), "AuthKey-source.p8")
-	writeECDSAPEM(t, sourceKeyPath, 0o600, true)
-	privateKeyPEM, err := os.ReadFile(sourceKeyPath)
-	if err != nil {
-		t.Fatalf("os.ReadFile(%q) error: %v", sourceKeyPath, err)
-	}
-	item, err := keyringItemForCredential("demo", credentialPayload{
-		KeyID:          "KEY123",
-		IssuerID:       "ISS456",
-		PrivateKeyPath: filepath.Join(t.TempDir(), "missing", "AuthKey.p8"),
-		PrivateKeyPEM:  string(privateKeyPEM),
-	})
-	if err != nil {
-		t.Fatalf("keyringItemForCredential() error: %v", err)
-	}
-	if err := newKr.Set(item); err != nil {
-		t.Fatalf("keyring Set() error: %v", err)
-	}
-
-	readOnlyDir := t.TempDir()
-	if err := os.Chmod(readOnlyDir, 0o500); err != nil {
-		t.Fatalf("os.Chmod() error: %v", err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(readOnlyDir, 0o700) })
-	keyDir := filepath.Join(t.TempDir(), "keys")
-
-	_, err = MigrateKeychainToConfig(MigrateKeychainToConfigOptions{
-		ConfigPath:    filepath.Join(readOnlyDir, "config.json"),
-		PrivateKeyDir: keyDir,
-	})
-	if err == nil || !strings.Contains(err.Error(), "failed to lock config") {
-		t.Fatalf("MigrateKeychainToConfig() error = %v, want config lock failure", err)
-	}
-	entries, err := os.ReadDir(keyDir)
-	if err != nil && !os.IsNotExist(err) {
-		t.Fatalf("os.ReadDir(%q) error: %v", keyDir, err)
-	}
-	if len(entries) != 0 {
-		t.Fatalf("expected no exported key left after failed config update, found %v", entries)
-	}
-}
-
-func TestMigrateKeychainToConfigKeepsKeyAnotherExportCreatedWhenConfigUpdateFails(t *testing.T) {
+func TestMigrateKeychainToConfigKeepsExportedKeyWhenConfigUpdateFails(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("directory permission bits are not enforced on Windows")
 	}
@@ -1373,18 +1322,6 @@ func TestMigrateKeychainToConfigKeepsKeyAnotherExportCreatedWhenConfigUpdateFail
 	keyDir := filepath.Join(t.TempDir(), "keys")
 	keyPath := filepath.Join(keyDir, migrationPrivateKeyFilename("demo", "KEY123"))
 
-	originalExport := exportPrivateKeyPEMFile
-	t.Cleanup(func() { exportPrivateKeyPEMFile = originalExport })
-	exportPrivateKeyPEMFile = func(keyDir, name, privateKeyPEM string) (bool, error) {
-		if err := os.MkdirAll(keyDir, 0o700); err != nil {
-			t.Fatalf("os.MkdirAll() error: %v", err)
-		}
-		if err := os.WriteFile(filepath.Join(keyDir, name), []byte(privateKeyPEM), 0o600); err != nil {
-			t.Fatalf("concurrent export write error: %v", err)
-		}
-		return originalExport(keyDir, name, privateKeyPEM)
-	}
-
 	_, err = MigrateKeychainToConfig(MigrateKeychainToConfigOptions{
 		ConfigPath:    filepath.Join(readOnlyDir, "config.json"),
 		PrivateKeyDir: keyDir,
@@ -1392,8 +1329,15 @@ func TestMigrateKeychainToConfigKeepsKeyAnotherExportCreatedWhenConfigUpdateFail
 	if err == nil || !strings.Contains(err.Error(), "failed to lock config") {
 		t.Fatalf("MigrateKeychainToConfig() error = %v, want config lock failure", err)
 	}
-	if _, err := os.Stat(keyPath); err != nil {
-		t.Fatalf("key file another export created was removed: %v", err)
+	if !strings.Contains(err.Error(), keyPath) {
+		t.Fatalf("MigrateKeychainToConfig() error = %v, want exported key path %s", err, keyPath)
+	}
+	info, err := os.Stat(keyPath)
+	if err != nil {
+		t.Fatalf("exported key file was removed after failed config update: %v", err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("exported key file mode = %v, want 0600", info.Mode().Perm())
 	}
 }
 
