@@ -170,7 +170,7 @@ func TestBetaGroupsAddTestersBatchesAndDeduplicatesEmails(t *testing.T) {
 	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "filter[email]="+strings.Join(uniqueEmails[:20], ","), "limit=200"),
 		asctest.JSON(http.StatusOK, fmt.Sprintf(`{"data":[%s],"links":{"next":"https://api.appstoreconnect.apple.com/v1/betaTesters?cursor=chunk1-page2"}}`, buildTesterItems(1, 10))))
 	reg.Register(asctest.GET("/v1/betaTesters", "cursor=chunk1-page2", "filter[apps]=app-1", "filter[email]="+strings.Join(uniqueEmails[:20], ",")),
-		asctest.JSON(http.StatusOK, fmt.Sprintf(`{"data":[%s],"links":{}}`, buildTesterItems(11, 20))))
+		asctest.JSON(http.StatusOK, fmt.Sprintf(`{"data":[%s],"links":{}}`, buildTesterItems(10, 20))))
 	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "filter[email]="+uniqueEmails[20], "limit=200"),
 		asctest.JSON(http.StatusOK, fmt.Sprintf(`{"data":[%s],"links":{}}`, buildTesterItems(21, 21))))
 	reg.Register(asctest.POST("/v1/betaGroups/group-1/relationships/betaTesters").JSONBody(fmt.Sprintf(`{"data":[%s]}`, strings.Join(postItems, ","))),
@@ -192,5 +192,41 @@ func TestBetaGroupsAddTestersBatchesAndDeduplicatesEmails(t *testing.T) {
 	}
 	if requests := len(reg.Requests()); requests != 5 {
 		t.Fatalf("requests = %d, want 5 (1 app + 2 chunk1 pages + 1 chunk2 + 1 POST)", requests)
+	}
+}
+
+func TestBetaGroupsAddTestersBatchedEmailWithDistinctIDsAcrossPagesIsAmbiguous(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/betaGroups/group-1/app"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1"}}`))
+	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "filter[email]=dup@example.com,solo@example.com", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[
+			{"type":"betaTesters","id":"tester-1","attributes":{"email":"dup@example.com"}},
+			{"type":"betaTesters","id":"tester-3","attributes":{"email":"solo@example.com"}}
+		],"links":{"next":"https://api.appstoreconnect.apple.com/v1/betaTesters?cursor=page2"}}`))
+	reg.Register(asctest.GET("/v1/betaTesters", "cursor=page2", "filter[apps]=app-1", "filter[email]=dup@example.com,solo@example.com"),
+		asctest.JSON(http.StatusOK, `{"data":[
+			{"type":"betaTesters","id":"tester-1","attributes":{"email":"dup@example.com"}},
+			{"type":"betaTesters","id":"tester-2","attributes":{"email":"dup@example.com"}}
+		],"links":{}}`))
+
+	stdout, stderr, code := runWithDeps(t, stubClient(t, reg),
+		"testflight", "groups", "add-testers",
+		"--group", "group-1",
+		"--email", "dup@example.com,solo@example.com",
+	)
+	if code != cmd.ExitUsage {
+		t.Fatalf("exit code = %d, want %d", code, cmd.ExitUsage)
+	}
+	if stdout != "" {
+		t.Fatalf("expected empty stdout, got %q", stdout)
+	}
+	if !strings.Contains(stderr, `2 testers match email "dup@example.com"`) || strings.Count(stderr, "tester-1") != 1 || !strings.Contains(stderr, "tester-2") {
+		t.Fatalf("expected ambiguity over the two distinct tester IDs, got: %s", stderr)
+	}
+	if requests := len(reg.Requests()); requests != 3 {
+		t.Fatalf("requests = %d, want 3 (no POST)", requests)
 	}
 }

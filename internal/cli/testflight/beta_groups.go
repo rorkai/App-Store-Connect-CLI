@@ -1512,11 +1512,16 @@ func resolveBetaGroupTesterEmails(
 		}
 
 		matchesByEmail := make(map[string][]asc.Resource[asc.BetaTesterAttributes], len(chunk))
+		seenIDs := make(map[string]struct{}, len(resp.Data))
 		for _, tester := range resp.Data {
 			key := strings.ToLower(strings.TrimSpace(tester.Attributes.Email))
 			if key == "" {
 				continue
 			}
+			if _, seen := seenIDs[tester.ID]; seen {
+				continue
+			}
+			seenIDs[tester.ID] = struct{}{}
 			matchesByEmail[key] = append(matchesByEmail[key], tester)
 		}
 
