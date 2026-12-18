@@ -59,23 +59,28 @@ func ValidateBetaFeedbackPlatformFilters(appPlatform, devicePlatform string) err
 		{"--app-platform", appPlatform},
 		{"--device-platform", devicePlatform},
 	} {
-		values := SplitCSV(filter.value)
+		invalid := InvalidFlagValueError{Flag: filter.flag, Allowed: appStoreVersionPlatformList()}
+		values, err := splitSelectionCSV(filter.value, invalid)
+		if err != nil {
+			return err
+		}
 		if len(values) > 1 {
 			return fmt.Errorf("%s accepts one platform; run a separate request for each platform", filter.flag)
 		}
 		for _, value := range values {
 			if _, ok := appStoreVersionPlatforms[asc.NormalizePlatformName(value)]; !ok {
-				return &InvalidFlagValueError{Flag: filter.flag, Allowed: appStoreVersionPlatformList()}
+				return &invalid
 			}
 		}
 	}
 	return nil
 }
 
-// NormalizeAppStoreVersionPlatforms validates multiple platform values.
-func NormalizeAppStoreVersionPlatforms(values []string) ([]string, error) {
-	if len(values) == 0 {
-		return nil, nil
+// NormalizeAppStoreVersionPlatforms validates a comma-separated --platform value.
+func NormalizeAppStoreVersionPlatforms(value string) ([]string, error) {
+	values, err := splitSelectionCSV(value, InvalidFlagValueError{Flag: "--platform", Allowed: appStoreVersionPlatformList(), List: true})
+	if err != nil || len(values) == 0 {
+		return nil, err
 	}
 	platforms := make([]string, 0, len(values))
 	for _, value := range values {
@@ -88,10 +93,11 @@ func NormalizeAppStoreVersionPlatforms(values []string) ([]string, error) {
 	return platforms, nil
 }
 
-// NormalizeAppStoreVersionStates validates multiple state values.
-func NormalizeAppStoreVersionStates(values []string) ([]string, error) {
-	if len(values) == 0 {
-		return nil, nil
+// NormalizeAppStoreVersionStates validates a comma-separated --state value.
+func NormalizeAppStoreVersionStates(value string) ([]string, error) {
+	values, err := splitSelectionCSV(strings.ToUpper(value), InvalidFlagValueError{Flag: "--state", Allowed: appStoreVersionStateList(), List: true})
+	if err != nil || len(values) == 0 {
+		return nil, err
 	}
 	for _, value := range values {
 		if _, ok := appStoreVersionStates[value]; !ok {

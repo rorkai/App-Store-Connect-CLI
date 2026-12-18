@@ -248,7 +248,7 @@ Examples:
 			platform := fs.String("platform", "", "Filter by platform: IOS, MAC_OS, TV_OS, VISION_OS (comma-separated)")
 			locale := fs.String("locale", "", "Filter by locale(s), comma-separated")
 			return func() (err error) {
-				if platforms, err = shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform)); err != nil {
+				if platforms, err = shared.NormalizeAppStoreVersionPlatforms(*platform); err != nil {
 					return d.UsageErr(fmt.Errorf("apps search-keywords list: %w", err))
 				}
 				locales = shared.SplitCSV(*locale)

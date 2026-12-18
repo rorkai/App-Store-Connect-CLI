@@ -95,11 +95,11 @@ Examples:
 
 			command := shared.RewriteUsageMessage(ctx, "review submissions-list")
 
-			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
+			platforms, err := shared.NormalizeAppStoreVersionPlatforms(*platform)
 			if err != nil {
 				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--platform")
 			}
-			states, err := shared.NormalizeReviewSubmissionStates(shared.SplitCSVUpper(*state))
+			states, err := shared.NormalizeReviewSubmissionStates(*state)
 			if err != nil {
 				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--state")
 			}

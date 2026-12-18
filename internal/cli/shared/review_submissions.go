@@ -20,13 +20,15 @@ var reviewSubmissionStates = map[string]struct{}{
 }
 
 // NormalizeReviewSubmissionStates validates multiple review submission state values.
-func NormalizeReviewSubmissionStates(values []string) ([]string, error) {
-	if len(values) == 0 {
-		return nil, nil
+func NormalizeReviewSubmissionStates(value string) ([]string, error) {
+	invalid := InvalidFlagValueError{Flag: "--state", Allowed: reviewSubmissionStateList()}
+	values, err := splitSelectionCSV(strings.ToUpper(value), invalid)
+	if err != nil || len(values) == 0 {
+		return nil, err
 	}
 	for _, value := range values {
-		if _, ok := reviewSubmissionStates[strings.ToUpper(strings.TrimSpace(value))]; !ok {
-			return nil, &InvalidFlagValueError{Flag: "--state", Allowed: reviewSubmissionStateList()}
+		if _, ok := reviewSubmissionStates[value]; !ok {
+			return nil, &invalid
 		}
 	}
 	return values, nil

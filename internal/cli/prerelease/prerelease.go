@@ -70,7 +70,7 @@ Examples:
 				return shared.MissingRequiredUsageError("--app")
 			}
 
-			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
+			platforms, err := shared.NormalizeAppStoreVersionPlatforms(*platform)
 			if err != nil {
 				return d.UsageErrCtx(ctx, fmt.Errorf("pre-release-versions list: %w", err))
 			}

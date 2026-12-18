@@ -690,6 +690,12 @@ func TestAccountAndDistributionInputValidationReturnsUsageExitCode(t *testing.T)
 			wantErr: "testflight crashes list: --app-platform accepts one platform; run a separate request for each platform",
 		},
 		{
+			name:    "testflight crashes list separator-only app platform",
+			args:    []string{"testflight", "crashes", "list", "--app", "123456789", "--app-platform", ","},
+			deps:    true,
+			wantErr: "testflight crashes list: --app-platform must not be empty",
+		},
+		{
 			name:    "testflight feedback list limit",
 			args:    []string{"testflight", "feedback", "list", "--limit", "201"},
 			deps:    true,

@@ -6,7 +6,7 @@ import (
 )
 
 func TestNormalizeAppStoreVersionStatesAcceptsReadyForDistribution(t *testing.T) {
-	states, err := NormalizeAppStoreVersionStates([]string{"READY_FOR_DISTRIBUTION"})
+	states, err := NormalizeAppStoreVersionStates("READY_FOR_DISTRIBUTION")
 	if err != nil {
 		t.Fatalf("NormalizeAppStoreVersionStates() error = %v", err)
 	}
@@ -16,7 +16,7 @@ func TestNormalizeAppStoreVersionStatesAcceptsReadyForDistribution(t *testing.T)
 }
 
 func TestAppStoreVersionStateListMentionsReadyForDistribution(t *testing.T) {
-	_, err := NormalizeAppStoreVersionStates([]string{"NOPE"})
+	_, err := NormalizeAppStoreVersionStates("NOPE")
 	if err == nil {
 		t.Fatal("expected unsupported state error, got nil")
 	}
@@ -60,7 +60,7 @@ func TestPlatformFlagsAcceptAppleOSNames(t *testing.T) {
 		if err != nil || string(platform) != test.want {
 			t.Fatalf("NormalizePlatform(%q) = %q, %v; want %q", test.value, platform, err, test.want)
 		}
-		platforms, err := NormalizeAppStoreVersionPlatforms(SplitCSVUpper("IOS," + test.value))
+		platforms, err := NormalizeAppStoreVersionPlatforms("IOS," + test.value)
 		if err != nil || strings.Join(platforms, ",") != "IOS,"+test.want {
 			t.Fatalf("NormalizeAppStoreVersionPlatforms(%q) = %v, %v; want [IOS %s]", test.value, platforms, err, test.want)
 		}

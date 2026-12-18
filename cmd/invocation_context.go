@@ -621,10 +621,10 @@ func validateReviewSubmissionsListRecovery(fs *flag.FlagSet, provided map[string
 	if limit != 0 && (limit < 1 || limit > 200) {
 		return false
 	}
-	if _, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(recoveryFlagValue(fs, "platform"))); err != nil {
+	if _, err := shared.NormalizeAppStoreVersionPlatforms(recoveryFlagValue(fs, "platform")); err != nil {
 		return false
 	}
-	if _, err := shared.NormalizeReviewSubmissionStates(shared.SplitCSVUpper(recoveryFlagValue(fs, "state"))); err != nil {
+	if _, err := shared.NormalizeReviewSubmissionStates(recoveryFlagValue(fs, "state")); err != nil {
 		return false
 	}
 	if _, err := shared.NormalizeSelection(recoveryFlagValue(fs, "item-fields"), []string{

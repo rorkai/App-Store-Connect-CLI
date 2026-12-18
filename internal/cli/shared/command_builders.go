@@ -448,7 +448,11 @@ Examples:
 			include = fs.String("include", "", "Relationships to include (comma-separated): territory")
 			includedFields := BindIncludedFieldFlags(fs, map[string]string{"territory": "territories"})
 			return func() error {
-				for _, value := range SplitCSV(*include) {
+				values, err := splitSelectionCSV(*include, InvalidFlagValueError{Flag: "--include", Allowed: []string{"territory"}, List: true})
+				if err != nil {
+					return err
+				}
+				for _, value := range values {
 					if value != "territory" {
 						return d.InvalidUsageError("--include must be: territory")
 					}
@@ -457,8 +461,7 @@ Examples:
 				if prefix == "" {
 					prefix = config.ErrorPrefix
 				}
-				var err error
-				included, err = includedFields.ResolveWith(d, prefix, fs.Lookup("next").Value.String(), SplitCSV(*include))
+				included, err = includedFields.ResolveWith(d, prefix, fs.Lookup("next").Value.String(), values)
 				return err
 			}
 		},

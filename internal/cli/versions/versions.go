@@ -134,11 +134,11 @@ Examples:
 				return shared.MissingRequiredUsageError("--app")
 			}
 
-			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
+			platforms, err := shared.NormalizeAppStoreVersionPlatforms(*platform)
 			if err != nil {
 				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("versions list: %w", err)), shared.DiagnosticInvalidInput, "--platform")
 			}
-			states, err := shared.NormalizeAppStoreVersionStates(shared.SplitCSVUpper(*state))
+			states, err := shared.NormalizeAppStoreVersionStates(*state)
 			if err != nil {
 				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("versions list: %w", err)), shared.DiagnosticInvalidInput, "--state")
 			}

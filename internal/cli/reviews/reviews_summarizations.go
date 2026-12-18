@@ -74,7 +74,7 @@ Examples:
 				return err
 			}
 
-			platformValues, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
+			platformValues, err := shared.NormalizeAppStoreVersionPlatforms(*platform)
 			if err != nil {
 				return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("reviews summarizations: %w", err)), shared.DiagnosticInvalidInput, "--platform")
 			}
