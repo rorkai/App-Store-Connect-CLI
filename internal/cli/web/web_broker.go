@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
@@ -96,6 +97,23 @@ func resolveBrokeredWebSession(ctx context.Context, d *shared.Deps, broker webco
 func agreementsBrokerRefusalError(operation string, err error) error {
 	return brokerRefusalError(operation, "agreement status can't be read through the lent web session",
 		"The web session broker does not lend agreement pages, so do not retry; "+webcore.BrokerAgreementsHandOff+".", err)
+}
+
+const agreementsBrokerPartialWarning = "The web session broker does not lend the Developer Portal agreement pages, so this result is partial " +
+	"and pending reflects only what was read before the refusal; for the rest, " + webcore.BrokerAgreementsHandOff + "."
+
+// markAgreementsStatusPartialUnderBroker keeps the agreement reads a broker
+// lent before it refused the Developer Portal pages, so the caller gets that
+// answer and can tell it from a complete one.
+func markAgreementsStatusPartialUnderBroker(result *asc.WebAgreementsStatusResult) {
+	result.Partial = true
+	if result.PendingAgreementIDs == nil {
+		result.PendingAgreementIDs = []string{}
+	}
+	if result.Agreements == nil {
+		result.Agreements = []asc.WebAgreement{}
+	}
+	result.Warnings = append(result.Warnings, agreementsBrokerPartialWarning)
 }
 
 // dsaBrokerRefusalError explains a broker's 403 refusal of a Digital Services

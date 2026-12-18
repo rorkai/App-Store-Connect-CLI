@@ -37,6 +37,7 @@ type WebAgreementsStatusResult struct {
 	Warnings            []string                      `json:"warnings"`
 	ContractMessages    []WebAgreementContractMessage `json:"contractMessages"`
 	Agreements          []WebAgreement                `json:"agreements"`
+	Partial             bool                          `json:"partial,omitempty"`
 }
 
 // WebAgreementsAcceptResult summarizes an agreement acceptance. When Verified
