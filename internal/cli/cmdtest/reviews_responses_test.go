@@ -603,7 +603,7 @@ func TestReviewsResponseForReviewPreservesErrorForUnknownReviewID(t *testing.T) 
 
 	reg := asctest.NewRegistry(t)
 	const notFound = `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found","detail":"private-fixture-detail"}]}`
-	for range 2 {
+	for range 3 {
 		reg.Register(asctest.GET("/v1/customerReviews/missing-review/response"), asctest.JSON(http.StatusNotFound, notFound))
 		reg.Register(asctest.GET("/v1/customerReviews/missing-review"), asctest.JSON(http.StatusNotFound, notFound))
 	}
@@ -626,7 +626,13 @@ func TestReviewsResponseForReviewPreservesErrorForUnknownReviewID(t *testing.T) 
 		t.Fatalf("expected unknown review to remain a hard error, got %v", runErr)
 	}
 
-	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "reviews", "response", "for-review", "--review-id", "missing-review", "--output", "json")
+	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "reviews", "response", "for-review", "--review-id", "missing-review")
+	if code != cmd.ExitNotFound || stdout != "" ||
+		!strings.Contains(stderr, "Hint: Find the customer review with asc reviews list --app APP_ID --output json. Use its data[].id as --review-id.") {
+		t.Fatalf("text error: exit = %d, stdout = %q, stderr = %q", code, stdout, stderr)
+	}
+
+	stdout, stderr, code = runWithDeps(t, stubClient(t, reg), "--error-format", "json", "reviews", "response", "for-review", "--review-id", "missing-review", "--output", "json")
 	if code != cmd.ExitNotFound || stdout != "" {
 		t.Fatalf("exit = %d, stdout = %q, stderr = %q", code, stdout, stderr)
 	}
