@@ -22,7 +22,7 @@ var reviewSubmissionStates = map[string]struct{}{
 // NormalizeReviewSubmissionStates validates multiple review submission state values.
 func NormalizeReviewSubmissionStates(value string) ([]string, error) {
 	invalid := InvalidFlagValueError{Flag: "--state", Allowed: reviewSubmissionStateList()}
-	values, err := splitSelectionCSV(strings.ToUpper(value), invalid)
+	values, err := SplitSelectionCSV(strings.ToUpper(value), invalid)
 	if err != nil || len(values) == 0 {
 		return nil, err
 	}

@@ -56,7 +56,7 @@ func CanonicalCertificateType(value string) (string, bool) {
 // not a CertificateType. Certificate list filters must send these values:
 // App Store Connect matches filter[certificateType] exactly.
 func CanonicalCertificateTypes(flagName, csv string) ([]string, error) {
-	values, err := splitSelectionCSV(csv, InvalidFlagValueError{Flag: flagName, Allowed: CertificateCreateTypeList(), List: true})
+	values, err := SplitSelectionCSV(csv, InvalidFlagValueError{Flag: flagName, Allowed: CertificateCreateTypeList(), List: true})
 	if err != nil {
 		return nil, err
 	}

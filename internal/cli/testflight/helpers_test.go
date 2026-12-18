@@ -43,13 +43,6 @@ func TestParseDeviceFamilyOsVersionFilters(t *testing.T) {
 }
 
 func TestNormalizeRecruitmentHelpers(t *testing.T) {
-	if _, err := normalizeBetaRecruitmentCriterionOptionsFields("deviceFamilyOsVersions"); err != nil {
-		t.Fatalf("unexpected fields error: %v", err)
-	}
-	if _, err := normalizeBetaRecruitmentCriterionOptionsFields("bad"); err == nil {
-		t.Fatal("expected field validation error")
-	}
-
 	if got, err := normalizeBetaRecruitmentDeviceFamily(string(asc.DeviceFamilyIPhone)); err != nil || got != asc.DeviceFamilyIPhone {
 		t.Fatalf("expected %q, got %q err=%v", asc.DeviceFamilyIPhone, got, err)
 	}

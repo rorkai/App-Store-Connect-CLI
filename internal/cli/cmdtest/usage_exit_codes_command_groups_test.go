@@ -47,6 +47,12 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 			deps:    true,
 		},
 		{
+			name:    "accessibility list separator-only state",
+			args:    []string{"accessibility", "list", "--app", "APP_ID", "--state", ","},
+			wantErr: "accessibility list: --state must not be empty",
+			deps:    true,
+		},
+		{
 			name:    "accessibility view invalid fields",
 			args:    []string{"accessibility", "view", "--id", "DECLARATION_ID", "--fields", "bad"},
 			wantErr: "accessibility view: --fields must be one of: deviceFamily, state, supportsAudioDescriptions, supportsCaptions, supportsDarkInterface, supportsDifferentiateWithoutColorAlone, supportsLargerText, supportsReducedMotion, supportsSufficientContrast, supportsVoiceControl, supportsVoiceover",
@@ -86,6 +92,12 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 			name:    "app-clips advanced-experiences list invalid action",
 			args:    []string{"app-clips", "advanced-experiences", "list", "--app-clip-id", "CLIP_ID", "--action", "bad"},
 			wantErr: `app-clips advanced-experiences list: invalid action "BAD"`,
+			deps:    true,
+		},
+		{
+			name:    "app-clips advanced-experiences list separator-only action",
+			args:    []string{"app-clips", "advanced-experiences", "list", "--app-clip-id", "CLIP_ID", "--action", ","},
+			wantErr: "app-clips advanced-experiences list: --action must not be empty",
 			deps:    true,
 		},
 		{

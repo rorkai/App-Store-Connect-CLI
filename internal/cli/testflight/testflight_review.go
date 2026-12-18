@@ -716,7 +716,7 @@ Examples:
 				return err
 			}
 
-			fieldsValue, err := normalizeBetaRecruitmentCriterionOptionsFields(*fields)
+			fieldsValue, err := shared.NormalizeSelection(*fields, []string{"deviceFamilyOsVersions"}, "--fields")
 			if err != nil {
 				return d.UsageErrCtx(ctx, fmt.Errorf("testflight recruitment options: %w", err))
 			}
@@ -808,27 +808,6 @@ Examples:
 			return d.PrintOutput(criteria, *output.Output, *output.Pretty)
 		},
 	}
-}
-
-func normalizeBetaRecruitmentCriterionOptionsFields(value string) ([]string, error) {
-	fields := shared.SplitCSV(value)
-	if len(fields) == 0 {
-		return nil, nil
-	}
-
-	allowed := map[string]struct{}{
-		"deviceFamilyOsVersions": {},
-	}
-	for _, field := range fields {
-		if _, ok := allowed[field]; !ok {
-			return nil, shared.WithDiagnostic(
-				shared.NewValidationError(fmt.Errorf("--fields must be one of: deviceFamilyOsVersions")),
-				shared.DiagnosticInvalidInput,
-				"--fields",
-			)
-		}
-	}
-	return fields, nil
 }
 
 func validateBetaRecruitmentCriteriaID(value string) error {

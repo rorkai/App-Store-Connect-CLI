@@ -61,12 +61,6 @@ func TestAccessibilityHelpers(t *testing.T) {
 	if _, err := normalizeAccessibilityDeviceFamily("bad"); err == nil {
 		t.Fatal("expected error for invalid device family")
 	}
-	if _, err := normalizeAccessibilityStates([]string{"BAD"}); err == nil {
-		t.Fatal("expected error for invalid state")
-	}
-	if _, err := normalizeAccessibilityDeclarationFields("invalidField"); err == nil {
-		t.Fatal("expected error for invalid fields")
-	}
 	if _, err := buildAccessibilityDeclarationCreateAttributes("IPHONE", map[string]string{
 		"supports-voiceover": "not-a-bool",
 	}); err == nil {

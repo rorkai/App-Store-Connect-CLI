@@ -25,7 +25,7 @@ type VersionMetadataCopyOptions struct {
 
 // NormalizeVersionMetadataCopyFields validates a comma-separated field list against version localization keys.
 func NormalizeVersionMetadataCopyFields(value, flagName string) ([]string, error) {
-	if _, err := splitSelectionCSV(value, InvalidFlagValueError{Flag: flagName, Allowed: VersionLocalizationKeys(), List: true}); err != nil {
+	if _, err := SplitSelectionCSV(value, InvalidFlagValueError{Flag: flagName, Allowed: VersionLocalizationKeys(), List: true}); err != nil {
 		return nil, err
 	}
 	fields := SplitUniqueCSV(value)

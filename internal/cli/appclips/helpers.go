@@ -102,9 +102,9 @@ func normalizeAppClipAction(value string) (asc.AppClipAction, error) {
 }
 
 func normalizeAppClipActionList(value string) ([]string, error) {
-	items := shared.SplitCSVUpper(value)
-	if len(items) == 0 {
-		return nil, nil
+	items, err := shared.SplitSelectionCSV(strings.ToUpper(value), shared.InvalidFlagValueError{Flag: "--action", Allowed: []string{string(asc.AppClipActionOpen), string(asc.AppClipActionView), string(asc.AppClipActionPlay)}, List: true})
+	if err != nil {
+		return nil, err
 	}
 	for _, item := range items {
 		if _, ok := appClipActions[item]; !ok {
@@ -139,9 +139,9 @@ func normalizeAppClipLanguage(value string) (asc.AppClipAdvancedExperienceLangua
 }
 
 func normalizeAppClipDefaultExperienceInclude(value string) ([]string, error) {
-	include := shared.SplitCSV(value)
-	if len(include) == 0 {
-		return nil, nil
+	include, err := shared.SplitSelectionCSV(value, shared.InvalidFlagValueError{Flag: "--include", Allowed: appClipDefaultExperienceIncludeList(), List: true})
+	if err != nil || len(include) == 0 {
+		return nil, err
 	}
 	allowed := map[string]struct{}{}
 	for _, option := range appClipDefaultExperienceIncludeList() {

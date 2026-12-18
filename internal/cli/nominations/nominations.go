@@ -95,22 +95,22 @@ Examples:
 				}
 
 				var err error
-				statusValues, err = normalizeNominationStates(statusInput)
+				statusValues, err = shared.NormalizeSelection(strings.ToUpper(*status), nominationStateList(), "--status")
 				if err != nil {
 					return d.UsageErr(fmt.Errorf("nominations list: %w", err))
 				}
 
-				typeValues, err = normalizeNominationTypes(shared.SplitCSVUpper(*nomType))
+				typeValues, err = shared.NormalizeSelection(strings.ToUpper(*nomType), nominationTypeList(), "--type")
 				if err != nil {
 					return d.UsageErr(fmt.Errorf("nominations list: %w", err))
 				}
 
-				fieldsValue, err = normalizeNominationFields(*fields)
+				fieldsValue, err = shared.NormalizeSelection(*fields, nominationFieldsList(), "--fields")
 				if err != nil {
 					return d.UsageErr(fmt.Errorf("nominations list: %w", err))
 				}
 
-				includeValues, err = normalizeNominationInclude(*include)
+				includeValues, err = shared.NormalizeSelection(*include, nominationIncludeList(), "--include")
 				if err != nil {
 					return d.UsageErr(fmt.Errorf("nominations list: %w", err))
 				}
@@ -214,10 +214,10 @@ Examples:
 				if *supportedTerritoriesLimit != 0 && (*supportedTerritoriesLimit < 1 || *supportedTerritoriesLimit > 200) {
 					return d.InvalidUsageError("nominations view: --supported-territories-limit must be between 1 and 200")
 				}
-				if fieldsValue, err = normalizeNominationFields(*fields); err != nil {
+				if fieldsValue, err = shared.NormalizeSelection(*fields, nominationFieldsList(), "--fields"); err != nil {
 					return d.UsageErr(fmt.Errorf("nominations view: %w", err))
 				}
-				if includeValues, err = normalizeNominationInclude(*include); err != nil {
+				if includeValues, err = shared.NormalizeSelection(*include, nominationIncludeList(), "--include"); err != nil {
 					return d.UsageErr(fmt.Errorf("nominations view: %w", err))
 				}
 				if included, err = includedFields.ResolveWith(d, "nominations view", "", includeValues); err != nil {
@@ -348,7 +348,7 @@ Examples:
 				return shared.HelpErrorFor(err)
 			}
 
-			deviceFamilyValues, err := normalizeNominationDeviceFamilies(shared.SplitCSVUpper(deviceFamilies.String()))
+			deviceFamilyValues, err := shared.NormalizeSelection(strings.ToUpper(deviceFamilies.String()), nominationDeviceFamilyList(), "--device-families")
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
 				return flag.ErrHelp
@@ -551,7 +551,7 @@ Examples:
 					attrsValue.PublishEndDate = &normalized
 				}
 				if visited["device-families"] {
-					deviceFamilyValues, err := normalizeNominationDeviceFamilies(shared.SplitCSVUpper(deviceFamilies.String()))
+					deviceFamilyValues, err := shared.NormalizeSelection(strings.ToUpper(deviceFamilies.String()), nominationDeviceFamilyList(), "--device-families")
 					if err != nil {
 						fmt.Fprintln(d.IO.ErrOut, "Error:", err)
 						return flag.ErrHelp
@@ -679,80 +679,6 @@ func normalizeNominationType(value string) (string, error) {
 	return trimmed, nil
 }
 
-func normalizeNominationTypes(values []string) ([]string, error) {
-	if len(values) == 0 {
-		return nil, nil
-	}
-	for _, value := range values {
-		if _, ok := nominationTypes[value]; !ok {
-			return nil, fmt.Errorf("--type must be one of: %s", strings.Join(nominationTypeList(), ", "))
-		}
-	}
-	return values, nil
-}
-
-func normalizeNominationStates(values []string) ([]string, error) {
-	if len(values) == 0 {
-		return nil, nil
-	}
-	for _, value := range values {
-		if _, ok := nominationStates[value]; !ok {
-			return nil, fmt.Errorf("--status must be one of: %s", strings.Join(nominationStateList(), ", "))
-		}
-	}
-	return values, nil
-}
-
-func normalizeNominationFields(value string) ([]string, error) {
-	fields := shared.SplitCSV(value)
-	if len(fields) == 0 {
-		return nil, nil
-	}
-
-	allowed := map[string]struct{}{}
-	for _, field := range nominationFieldsList() {
-		allowed[field] = struct{}{}
-	}
-	for _, field := range fields {
-		if _, ok := allowed[field]; !ok {
-			return nil, fmt.Errorf("--fields must be one of: %s", strings.Join(nominationFieldsList(), ", "))
-		}
-	}
-
-	return fields, nil
-}
-
-func normalizeNominationInclude(value string) ([]string, error) {
-	values := shared.SplitCSV(value)
-	if len(values) == 0 {
-		return nil, nil
-	}
-
-	allowed := map[string]struct{}{}
-	for _, include := range nominationIncludeList() {
-		allowed[include] = struct{}{}
-	}
-	for _, include := range values {
-		if _, ok := allowed[include]; !ok {
-			return nil, fmt.Errorf("--include must be one of: %s", strings.Join(nominationIncludeList(), ", "))
-		}
-	}
-
-	return values, nil
-}
-
-func normalizeNominationDeviceFamilies(values []string) ([]string, error) {
-	if len(values) == 0 {
-		return nil, nil
-	}
-	for _, value := range values {
-		if _, ok := nominationDeviceFamilies[value]; !ok {
-			return nil, fmt.Errorf("--device-families must be one of: %s", strings.Join(nominationDeviceFamilyList(), ", "))
-		}
-	}
-	return values, nil
-}
-
 func normalizeNominationPublishDate(flagName, value string, required bool) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
@@ -796,21 +722,6 @@ var nominationTypes = map[string]struct{}{
 	"APP_LAUNCH":       {},
 	"APP_ENHANCEMENTS": {},
 	"NEW_CONTENT":      {},
-}
-
-var nominationStates = map[string]struct{}{
-	"DRAFT":     {},
-	"SUBMITTED": {},
-	"ARCHIVED":  {},
-}
-
-var nominationDeviceFamilies = map[string]struct{}{
-	"IPHONE":      {},
-	"IPAD":        {},
-	"APPLE_TV":    {},
-	"APPLE_WATCH": {},
-	"MAC":         {},
-	"VISION":      {},
 }
 
 func nominationTypeList() []string {

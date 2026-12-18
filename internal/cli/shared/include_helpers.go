@@ -13,7 +13,7 @@ func HasInclude(values []string, include string) bool {
 // NormalizeSelection validates comma-separated values against an allow-list.
 // A blank value selects nothing; separators without values are invalid.
 func NormalizeSelection(value string, allowed []string, flagName string) ([]string, error) {
-	values, err := splitSelectionCSV(value, InvalidFlagValueError{Flag: flagName, Allowed: allowed, List: true})
+	values, err := SplitSelectionCSV(value, InvalidFlagValueError{Flag: flagName, Allowed: allowed, List: true})
 	if err != nil || len(values) == 0 {
 		return nil, err
 	}
@@ -31,10 +31,10 @@ func NormalizeSelection(value string, allowed []string, flagName string) ([]stri
 	return values, nil
 }
 
-// splitSelectionCSV splits a comma-separated allow-list flag value. A blank
+// SplitSelectionCSV splits a comma-separated allow-list flag value. A blank
 // value selects nothing; a value of only separators returns invalid with a
 // "must not be empty" message instead of silently selecting nothing.
-func splitSelectionCSV(value string, invalid InvalidFlagValueError) ([]string, error) {
+func SplitSelectionCSV(value string, invalid InvalidFlagValueError) ([]string, error) {
 	values := SplitCSV(value)
 	if len(values) == 0 && strings.TrimSpace(value) != "" {
 		invalid.Message = invalid.Flag + " must not be empty"

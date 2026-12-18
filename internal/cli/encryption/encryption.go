@@ -106,15 +106,15 @@ Examples:
 				}
 
 				var err error
-				fieldsValue, err = normalizeEncryptionDeclarationFields(*fields)
+				fieldsValue, err = shared.NormalizeSelection(*fields, shared.EncryptionDeclarationFieldsList(), "--fields")
 				if err != nil {
 					return d.UsageErr(fmt.Errorf("encryption declarations list: %w", err))
 				}
-				documentFieldsValue, err = normalizeEncryptionDocumentFields(*documentFields, "--document-fields")
+				documentFieldsValue, err = shared.NormalizeSelection(*documentFields, shared.EncryptionDocumentFieldsList(), "--document-fields")
 				if err != nil {
 					return d.UsageErr(fmt.Errorf("encryption declarations list: %w", err))
 				}
-				includeValue, err = normalizeEncryptionDeclarationInclude(*include)
+				includeValue, err = shared.NormalizeSelection(*include, shared.EncryptionDeclarationIncludeList(), "--include")
 				if err != nil {
 					return d.UsageErr(fmt.Errorf("encryption declarations list: %w", err))
 				}
@@ -167,13 +167,13 @@ Examples:
 				if *buildLimit != 0 && (*buildLimit < 1 || *buildLimit > 50) {
 					return d.InvalidUsageError("encryption declarations view: --build-limit must be between 1 and 50")
 				}
-				if fieldsValue, err = normalizeEncryptionDeclarationFields(*fields); err != nil {
+				if fieldsValue, err = shared.NormalizeSelection(*fields, shared.EncryptionDeclarationFieldsList(), "--fields"); err != nil {
 					return d.UsageErr(fmt.Errorf("encryption declarations view: %w", err))
 				}
-				if documentFieldsValue, err = normalizeEncryptionDocumentFields(*documentFields, "--document-fields"); err != nil {
+				if documentFieldsValue, err = shared.NormalizeSelection(*documentFields, shared.EncryptionDocumentFieldsList(), "--document-fields"); err != nil {
 					return d.UsageErr(fmt.Errorf("encryption declarations view: %w", err))
 				}
-				if includeValue, err = normalizeEncryptionDeclarationInclude(*include); err != nil {
+				if includeValue, err = shared.NormalizeSelection(*include, shared.EncryptionDeclarationIncludeList(), "--include"); err != nil {
 					return d.UsageErr(fmt.Errorf("encryption declarations view: %w", err))
 				}
 				included, err = includedFields.ResolveWith(d, "encryption declarations view", "", includeValue)
@@ -580,7 +580,7 @@ Examples:
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(shared.EncryptionDocumentFieldsList(), ", "))
 			return func() (err error) {
-				if fieldsValue, err = normalizeEncryptionDocumentFields(*fields, "--fields"); err != nil {
+				if fieldsValue, err = shared.NormalizeSelection(*fields, shared.EncryptionDocumentFieldsList(), "--fields"); err != nil {
 					return d.UsageErr(fmt.Errorf("encryption documents view: %w", err))
 				}
 				return nil
@@ -678,55 +678,4 @@ Examples:
 			return d.PrintOutput(commitResp, *output.Output, *output.Pretty)
 		},
 	}
-}
-
-func normalizeEncryptionDeclarationFields(value string) ([]string, error) {
-	fields := shared.SplitCSV(value)
-	if len(fields) == 0 {
-		return nil, nil
-	}
-	allowed := map[string]struct{}{}
-	for _, field := range shared.EncryptionDeclarationFieldsList() {
-		allowed[field] = struct{}{}
-	}
-	for _, field := range fields {
-		if _, ok := allowed[field]; !ok {
-			return nil, fmt.Errorf("--fields must be one of: %s", strings.Join(shared.EncryptionDeclarationFieldsList(), ", "))
-		}
-	}
-	return fields, nil
-}
-
-func normalizeEncryptionDocumentFields(value, flagName string) ([]string, error) {
-	fields := shared.SplitCSV(value)
-	if len(fields) == 0 {
-		return nil, nil
-	}
-	allowed := map[string]struct{}{}
-	for _, field := range shared.EncryptionDocumentFieldsList() {
-		allowed[field] = struct{}{}
-	}
-	for _, field := range fields {
-		if _, ok := allowed[field]; !ok {
-			return nil, fmt.Errorf("%s must be one of: %s", flagName, strings.Join(shared.EncryptionDocumentFieldsList(), ", "))
-		}
-	}
-	return fields, nil
-}
-
-func normalizeEncryptionDeclarationInclude(value string) ([]string, error) {
-	include := shared.SplitCSV(value)
-	if len(include) == 0 {
-		return nil, nil
-	}
-	allowed := map[string]struct{}{}
-	for _, item := range shared.EncryptionDeclarationIncludeList() {
-		allowed[item] = struct{}{}
-	}
-	for _, item := range include {
-		if _, ok := allowed[item]; !ok {
-			return nil, fmt.Errorf("--include must be one of: %s", strings.Join(shared.EncryptionDeclarationIncludeList(), ", "))
-		}
-	}
-	return include, nil
 }
