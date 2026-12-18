@@ -1291,3 +1291,50 @@ func TestBearerTokenHonorsRetryAfterTheInitiatorCouldNotWaitFor(t *testing.T) {
 		}
 	})
 }
+
+func TestBearerTokenFailsFastDuringRetryAfterPastRetryCap(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "3")
+	t.Setenv("ASC_BASE_DELAY", "1s")
+	t.Setenv("ASC_MAX_DELAY", "30s")
+	asc.ResetConfigCacheForTest()
+	t.Cleanup(asc.ResetConfigCacheForTest)
+
+	synctest.Test(t, func(t *testing.T) {
+		var tokenRequests atomic.Int32
+		client, err := NewClient(Credentials{
+			ClientID:      "CLIENT123",
+			TeamID:        "TEAM123",
+			KeyID:         "KEY123",
+			PrivateKeyPEM: marshalECPrivateKeyPEM(t, testPrivateKey(t)),
+		}, WithTokenURL("https://appleid.test/auth/oauth2/token"), WithHTTPClient(&http.Client{
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				tokenRequests.Add(1)
+				resp := jsonResponse(http.StatusTooManyRequests, `{"error":"rate_limited"}`)
+				resp.Header.Set("Retry-After", "120")
+				return resp, nil
+			}),
+		}))
+		if err != nil {
+			t.Fatalf("NewClient() error: %v", err)
+		}
+
+		ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+		defer cancel()
+		if _, err := client.AccessToken(ctx); err == nil {
+			t.Fatal("first caller error = nil, want the capped Retry-After failure")
+		}
+
+		_, err = client.AccessToken(ctx)
+		var provider interface{ RetryAfterDelay() time.Duration }
+		if !errors.As(err, &provider) || provider.RetryAfterDelay() != 120*time.Second {
+			t.Fatalf("second caller error = %v, want a fail-fast error with the 120s Retry-After", err)
+		}
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusTooManyRequests {
+			t.Fatalf("second caller error = %v, want the HTTP 429 *APIError", err)
+		}
+		if got := tokenRequests.Load(); got != 1 {
+			t.Fatalf("token HTTP requests = %d, want 1 (the second caller must not ask again during the cooldown)", got)
+		}
+	})
+}

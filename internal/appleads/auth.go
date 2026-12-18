@@ -133,7 +133,7 @@ func (c *Client) bearerToken(ctx context.Context) (string, error) {
 			if wait := c.tokenRetryAt.Sub(c.now()); wait > 0 {
 				retryErr := c.tokenRetryErr
 				c.tokenMu.Unlock()
-				if err := waitForTokenRetry(ctx, wait, retryErr); err != nil {
+				if err := waitForTokenRetry(ctx, wait, asc.ResolveRetryOptions().MaxDelay, retryErr); err != nil {
 					return "", err
 				}
 				continue
@@ -159,7 +159,13 @@ func (c *Client) bearerToken(ctx context.Context) (string, error) {
 // runTokenFlight refreshes the token and publishes the outcome to the callers
 // that joined flight. Failures are not cached: the next caller starts anew.
 func (c *Client) runTokenFlight(ctx context.Context, flight *tokenFlight) (string, error) {
-	refreshed, deadlineBound, err := c.refreshToken(ctx)
+	refreshed, err := c.refreshToken(ctx)
+	// A rejected Retry-After wait returns as soon as the response arrives, so
+	// the hint still measures the server's cooldown from now.
+	waitRejected := asc.IsRetryDelayExceeded(err)
+	_, hasDeadline := ctx.Deadline()
+	deadlineBound := hasDeadline && waitRejected && !asc.IsRetryDelayCapped(err)
+	err = stripRetryableError(err)
 
 	c.tokenMu.Lock()
 	if err == nil {
@@ -167,7 +173,7 @@ func (c *Client) runTokenFlight(ctx context.Context, flight *tokenFlight) (strin
 	}
 	flight.token, flight.err = refreshed.accessToken, err
 	flight.abandoned = err != nil && (deadlineBound || ctx.Err() != nil)
-	if delayErr, ok := errors.AsType[*terminalTokenError](err); ok && deadlineBound {
+	if delayErr, ok := errors.AsType[*terminalTokenError](err); ok && waitRejected {
 		c.tokenRetryAt, c.tokenRetryErr = c.now().Add(delayErr.retryAfter), err
 	}
 	c.tokenFlight = nil
@@ -178,8 +184,15 @@ func (c *Client) runTokenFlight(ctx context.Context, flight *tokenFlight) (strin
 }
 
 // waitForTokenRetry waits out the token endpoint's remaining Retry-After, or
-// fails fast with retryErr when ctx's deadline cannot cover it.
-func waitForTokenRetry(ctx context.Context, wait time.Duration, retryErr error) error {
+// fails fast with retryErr when it exceeds maxDelay or ctx's deadline.
+func waitForTokenRetry(ctx context.Context, wait, maxDelay time.Duration, retryErr error) error {
+	if wait > maxDelay {
+		return &terminalTokenError{
+			msg:        fmt.Sprintf("token endpoint asked to wait %s more, exceeding the %s retry cap (raise ASC_MAX_DELAY to wait longer): %v", wait, maxDelay, retryErr),
+			causes:     []error{retryErr},
+			retryAfter: wait,
+		}
+	}
 	if deadline, ok := ctx.Deadline(); ok {
 		if remaining := time.Until(deadline); wait >= remaining {
 			return &terminalTokenError{
@@ -199,23 +212,15 @@ func waitForTokenRetry(ctx context.Context, wait time.Duration, retryErr error) 
 	}
 }
 
-// refreshToken reports deadlineBound when the refresh failed only because a
-// retry wait could not fit before ctx's deadline.
-func (c *Client) refreshToken(ctx context.Context) (refreshed tokenCache, deadlineBound bool, err error) {
+func (c *Client) refreshToken(ctx context.Context) (tokenCache, error) {
 	privateKey, err := c.privateKey()
 	if err != nil {
-		return tokenCache{}, false, err
+		return tokenCache{}, err
 	}
 
-	retryOptions := asc.ResolveRetryOptions()
-	refreshed, err = asc.WithRetry(ctx, func() (tokenCache, error) {
+	return asc.WithRetry(ctx, func() (tokenCache, error) {
 		return c.exchangeTokenOnce(ctx, privateKey)
-	}, retryOptions)
-	if err != nil {
-		_, hasDeadline := ctx.Deadline()
-		return tokenCache{}, hasDeadline && asc.IsRetryDelayExceeded(err) && !asc.IsRetryDelayCapped(err), stripRetryableError(err)
-	}
-	return refreshed, false, nil
+	}, asc.ResolveRetryOptions())
 }
 
 func (c *Client) exchangeTokenOnce(ctx context.Context, privateKey *ecdsa.PrivateKey) (tokenCache, error) {
