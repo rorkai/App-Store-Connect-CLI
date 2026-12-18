@@ -90,9 +90,10 @@ from the manifest directory.
 
 Manifest paths must stay inside the manifest project root: the enclosing
 repository when one is found, the parent directory when the manifest lives in a
-dot-directory such as .asc, or the manifest directory itself. Absolute paths,
-volume or UNC-style paths, traversal that leaves the root, and symlinks that
-resolve outside the root are rejected before anything is written.
+dot-directory such as .asc, or the manifest directory itself. A repository at
+the home directory or the filesystem root never counts as the project root.
+Absolute paths, volume or UNC-style paths, traversal that leaves the root, and
+symlinks that resolve outside the root are rejected before anything is written.
 
 String values support ${key} placeholders from manifest values and repeated
 --set key=value overrides.
@@ -278,15 +279,23 @@ func xcodeInjectRootDir(manifestPath string) (string, error) {
 	return manifestDir, nil
 }
 
+// xcodeInjectRepositoryRoot stops at the home directory and the filesystem
+// root: a repository there (such as a dotfiles checkout) is not the manifest's
+// project and would expose shell startup files and credentials to outputs.
 func xcodeInjectRepositoryRoot(dir string) string {
+	homeDir, _ := os.UserHomeDir()
+	home, homeErr := os.Stat(homeDir)
 	current := dir
 	for {
-		if _, err := os.Lstat(filepath.Join(current, ".git")); err == nil {
-			return current
-		}
 		parent := filepath.Dir(current)
 		if parent == current {
 			return ""
+		}
+		if info, err := os.Stat(current); homeErr == nil && err == nil && os.SameFile(info, home) {
+			return ""
+		}
+		if _, err := os.Lstat(filepath.Join(current, ".git")); err == nil {
+			return current
 		}
 		current = parent
 	}
