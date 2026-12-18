@@ -580,9 +580,10 @@ func allowsConfigFallbackForKeychainError(err error) bool {
 	// - errSecNotAvailable (-25291): no keychain available
 	// - errSecNoSuchKeychain (-25294): keychain does not exist
 	// - errSecMissingEntitlement (-34018): sandboxed process lacks keychain access
+	// - errSecParam (-50): a sandbox blocks the security server, so no query is valid
 	if code, ok := parseTrailingOSStatus(err.Error()); ok {
 		switch code {
-		case -25291, -25294, -34018:
+		case -25291, -25294, -34018, -50:
 			return true
 		}
 	}
