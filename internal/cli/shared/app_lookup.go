@@ -89,7 +89,7 @@ func ResolveAppIDByExactBundleID(ctx context.Context, client appLookupClient, bu
 		return "", err
 	}
 	if id == "" {
-		return "", appNotFoundError(fmt.Errorf("no app found for bundle ID %q (exact match %w); use asc apps list to discover apps", bundleID, inputerror.ErrRequired))
+		return "", appNotFoundError(fmt.Errorf("no app found for bundle ID %q (exact match required); use asc apps list to discover apps", bundleID))
 	}
 	return id, nil
 }
