@@ -164,8 +164,30 @@ func TestInstallSkillsCopiesExactPackWithoutNodeAndPreservesUnrelatedData(t *tes
 		t.Fatal(err)
 	}
 
-	if err := runInstallCommand(t); err != nil {
+	var stdout, stderr strings.Builder
+	if err := runInstallCommandWithDeps(t, &shared.Deps{
+		IO: &shared.IO{In: strings.NewReader(""), Out: &stdout, ErrOut: &stderr},
+		Now: func() time.Time {
+			return time.Date(2026, time.July, 30, 12, 0, 0, 0, time.UTC)
+		},
+		Timeout:        shared.ContextWithTimeout,
+		ResolveTimeout: shared.ResolveTimeoutSetting,
+	}); err != nil {
 		t.Fatalf("install: %v", err)
+	}
+	if skillsDir := filepath.Join(home, ".agents", "skills"); !strings.Contains(stdout.String(), skillsDir) {
+		t.Errorf("stdout = %q, want the destination %s", stdout.String(), skillsDir)
+	}
+	for _, command := range []string{
+		"claude plugin marketplace add rorkai/app-store-connect-cli-skills",
+		"claude plugin install asc@rorkai",
+	} {
+		if !strings.Contains(stderr.String(), command) {
+			t.Errorf("stderr = %q, want the Claude Code plugin step %q", stderr.String(), command)
+		}
+		if strings.Contains(stdout.String(), command) {
+			t.Errorf("stdout = %q, want the Claude Code plugin step only on stderr", stdout.String())
+		}
 	}
 
 	for _, name := range expectedSkillNames {

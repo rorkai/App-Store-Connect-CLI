@@ -51,8 +51,15 @@ asc install-skills
 ```
 
 The command installs the 25 skills from pinned, reviewed commit
-`f52c4f04323bb2dfb21ca8be82e6494e9cd0b4d8` and requires only `git`; it runs no Node.js, `npx`, npm package, or repository script. See
+`f52c4f04323bb2dfb21ca8be82e6494e9cd0b4d8` into `~/.agents/skills` and requires only `git`; it runs no Node.js, `npx`, npm package, or repository script. See
 [Agent skills](website/src/content/docs/installation.mdx#agent-skills) for what it verifies and changes.
+
+Claude Code does not load skills from `~/.agents/skills`. For Claude Code, install the asc plugin instead:
+
+```bash
+claude plugin marketplace add rorkai/app-store-connect-cli-skills
+claude plugin install asc@rorkai
+```
 
 ## Quick Start
 
