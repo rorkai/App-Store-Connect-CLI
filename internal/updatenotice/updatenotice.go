@@ -1,13 +1,15 @@
 // Package updatenotice tells someone running an outdated asc release that a
-// newer one exists. It reads the latest release tag from GitHub at most once
-// a day and prints a short notice at most once a day. It never downloads or
-// replaces anything.
+// newer one exists. It sends at most one request a day for the latest release
+// tag, whatever the command or network: the attempt is recorded before the
+// request is sent. The first eligible command of a day waits up to a short
+// grace period for the answer when it finishes before GitHub replies; every
+// other command is unaffected. The notice prints at most once a day. Nothing
+// is ever downloaded or replaced.
 package updatenotice
 
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -28,8 +30,10 @@ const (
 )
 
 // Config describes one invocation and where its check reads and writes.
-// MachineRead is consulted last, so only runs that would otherwise check pay
-// for it. UpgradeHint is the line that says how to upgrade.
+// MachineRead is consulted only when this run would send a request or print
+// the notice. Grace is how long Finish waits for a request still in flight,
+// timed by After (time.After when nil). UpgradeHint is the line that says how
+// to upgrade.
 type Config struct {
 	Version     string
 	Runtime     telemetry.RuntimeContext
@@ -42,6 +46,8 @@ type Config struct {
 	Transport   http.RoundTripper
 	Now         func() time.Time
 	Timeout     time.Duration
+	Grace       time.Duration
+	After       func(time.Duration) <-chan time.Time
 	Stderr      io.Writer
 	UpgradeHint string
 }
@@ -61,15 +67,29 @@ type Check struct {
 	err    error
 }
 
-// Start begins a background request for the latest release when the last
-// attempt is a day old. It returns nil when this invocation gets neither a
-// check nor a notice.
+// Start records an attempt and begins a background request for the latest
+// release when the last attempt is a day old. It returns nil when this run
+// sends no request and prints no notice.
 func Start(cfg Config) *Check {
 	if !applies(cfg) {
 		return nil
 	}
+	now := cfg.Now().UTC()
+	st := loadState(cfg.StatePath)
+	checkDue := due(st.CheckedAt, now)
+	noticeDue := isNewer(st.LatestVersion, cfg.Version) && due(st.NotifiedAt, now)
+	if !checkDue && !noticeDue {
+		return nil
+	}
+	if cfg.MachineRead != nil && cfg.MachineRead() {
+		return nil
+	}
 	check := &Check{cfg: cfg}
-	if !due(loadState(cfg.StatePath).CheckedAt, cfg.Now()) {
+	if !checkDue {
+		return check
+	}
+	st.CheckedAt = now
+	if err := saveState(cfg.StatePath, st); err != nil {
 		return check
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), cfg.Timeout)
@@ -82,34 +102,30 @@ func Start(cfg Config) *Check {
 	return check
 }
 
-// Finish cancels a request still in flight, records a finished attempt, and
-// prints the notice when the recorded latest release is newer than this one
-// and none was printed in the last day. A request cut short here is not an
-// attempt, so a later invocation tries again.
+// Finish waits up to the grace period for a request still in flight, then
+// cancels it, records the release it found, and prints the notice when the
+// recorded latest release is newer than this one and none was printed in the
+// last day.
 func (c *Check) Finish() {
 	if c == nil {
 		return
 	}
-	attempted := false
+	found := false
 	if c.done != nil {
-		c.cancel()
-		<-c.done
-		attempted = !errors.Is(c.err, context.Canceled)
+		c.wait()
+		found = c.err == nil
 	}
 
 	now := c.cfg.Now().UTC()
 	st := loadState(c.cfg.StatePath)
-	if attempted {
-		st.CheckedAt = now
-		if c.err == nil {
-			st.LatestVersion = c.latest
-		}
+	if found {
+		st.LatestVersion = c.latest
 	}
 	notify := isNewer(st.LatestVersion, c.cfg.Version) && due(st.NotifiedAt, now)
 	if notify {
 		st.NotifiedAt = now
 	}
-	if !attempted && !notify {
+	if !found && !notify {
 		return
 	}
 	if err := saveState(c.cfg.StatePath, st); err != nil || !notify {
@@ -117,6 +133,23 @@ func (c *Check) Finish() {
 	}
 	fmt.Fprintf(c.cfg.Stderr, "asc %s is available; you are running %s.\n%s\nSet %s=1 to hide this notice.\n",
 		st.LatestVersion, c.cfg.Version, c.cfg.UpgradeHint, disableEnvVar)
+}
+
+func (c *Check) wait() {
+	defer c.cancel()
+	if c.cfg.Grace > 0 {
+		after := c.cfg.After
+		if after == nil {
+			after = time.After
+		}
+		select {
+		case <-c.done:
+			return
+		case <-after(c.cfg.Grace):
+		}
+	}
+	c.cancel()
+	<-c.done
 }
 
 // UpgradeHint returns the documented way to upgrade the asc at executable,
@@ -145,7 +178,7 @@ func applies(cfg Config) bool {
 	if !cfg.StderrTTY && cfg.Source == telemetry.SourceTerminal {
 		return false
 	}
-	return cfg.MachineRead == nil || !cfg.MachineRead()
+	return true
 }
 
 func due(last, now time.Time) bool {

@@ -23,6 +23,7 @@ var (
 const (
 	latestReleaseURL   = "https://github.com/rorkai/App-Store-Connect-CLI/releases/latest"
 	updateCheckTimeout = 3 * time.Second
+	updateCheckGrace   = time.Second
 	updateStateName    = "update-check.json"
 )
 
@@ -35,7 +36,8 @@ func run(args []string) int {
 }
 
 // runCLI runs one invocation with an update check beside it. The check
-// starts before the command and ends with it, so it never delays the exit.
+// starts before the command; a command that ends first waits for it up to
+// updateCheckGrace, which only the day's first check can cost.
 func runCLI(args []string, notice updatenotice.Config) int {
 	if telemetry.RunMaintenanceWorkerIfRequested(args) {
 		return cmd.ExitSuccess
@@ -68,6 +70,7 @@ func processUpdateNotice() updatenotice.Config {
 		LatestURL:   latestReleaseURL,
 		Now:         time.Now,
 		Timeout:     updateCheckTimeout,
+		Grace:       updateCheckGrace,
 		Stderr:      os.Stderr,
 		UpgradeHint: updatenotice.UpgradeHint(executable, runtime.GOOS),
 	}

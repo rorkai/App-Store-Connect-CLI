@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -36,9 +36,10 @@ func redirectTo(tag string) http.HandlerFunc {
 }
 
 type testRun struct {
-	cfg    Config
-	now    time.Time
-	stderr *bytes.Buffer
+	cfg          Config
+	now          time.Time
+	stderr       *bytes.Buffer
+	machineReads atomic.Int32
 }
 
 func newTestRun(t *testing.T, server *releaseServer) *testRun {
@@ -57,25 +58,24 @@ func newTestRun(t *testing.T, server *releaseServer) *testRun {
 		Transport:   server.Client().Transport,
 		Now:         func() time.Time { return run.now },
 		Timeout:     time.Minute,
+		Grace:       time.Second,
+		After:       func(time.Duration) <-chan time.Time { return nil },
+		MachineRead: func() bool { run.machineReads.Add(1); return false },
 		Stderr:      run.stderr,
 		UpgradeHint: "Upgrade with: brew upgrade asc",
 	}
 	return run
 }
 
-// command starts a check, lets an in-flight request finish as a command
-// that outlives it would, and ends the command.
+// command runs an invocation that ends as soon as it starts, before the
+// release server has answered, as asc version does.
 func (r *testRun) command() string {
 	r.stderr.Reset()
-	check := Start(r.cfg)
-	if check != nil && check.done != nil {
-		<-check.done
-	}
-	check.Finish()
+	Start(r.cfg).Finish()
 	return r.stderr.String()
 }
 
-func TestNoticeNamesBothVersionsAndRepeatsOnlyAfterADay(t *testing.T) {
+func TestFastCommandGetsNoticeOnItsRunThenOnlyAfterADay(t *testing.T) {
 	server := newReleaseServer(t, redirectTo("7.22.0"))
 	run := newTestRun(t, server)
 
@@ -91,6 +91,9 @@ func TestNoticeNamesBothVersionsAndRepeatsOnlyAfterADay(t *testing.T) {
 	}
 	if got := server.requests.Load(); got != 1 {
 		t.Fatalf("requests within a day = %d, want 1", got)
+	}
+	if got := run.machineReads.Load(); got != 1 {
+		t.Fatalf("MachineRead calls = %d, want 1: a run with nothing due must not build the command tree", got)
 	}
 
 	run.now = run.now.Add(2 * time.Hour)
@@ -130,12 +133,14 @@ func TestFailedCheckIsNotRetriedWithinADay(t *testing.T) {
 	}
 }
 
-func TestCommandEndCancelsCheckWithoutWaiting(t *testing.T) {
+func TestUnansweredCheckIsCancelledAfterGraceAndNotRepeatedWithinADay(t *testing.T) {
 	arrived := make(chan struct{})
 	cancelled := make(chan struct{})
-	var calls atomic.Int32
+	var first sync.Once
 	server := newReleaseServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if calls.Add(1) > 1 {
+		blocked := false
+		first.Do(func() { blocked = true })
+		if !blocked {
 			redirectTo("7.22.0")(w, r)
 			return
 		}
@@ -144,6 +149,7 @@ func TestCommandEndCancelsCheckWithoutWaiting(t *testing.T) {
 		close(cancelled)
 	})
 	run := newTestRun(t, server)
+	run.cfg.Grace = 0
 
 	check := Start(run.cfg)
 	if check == nil || check.done == nil {
@@ -156,8 +162,12 @@ func TestCommandEndCancelsCheckWithoutWaiting(t *testing.T) {
 		t.Fatalf("stderr after cancelled check = %q, want nothing", got)
 	}
 
-	if got := run.command(); !strings.Contains(got, "asc 7.22.0 is available") {
-		t.Fatalf("next run stderr = %q, want the check retried and the notice printed", got)
+	run.now = run.now.Add(time.Hour)
+	if got := run.command(); got != "" {
+		t.Fatalf("next run stderr = %q, want nothing", got)
+	}
+	if got := server.requests.Load(); got != 1 {
+		t.Fatalf("requests = %d, want the cancelled attempt to count for the day", got)
 	}
 }
 
