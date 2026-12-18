@@ -104,7 +104,7 @@ func TestBuildsUploadReportsBuildID(t *testing.T) {
 			wantStdout:   []string{`"uploadId":"upload-1"`},
 			rejectStdout: []string{`"buildId"`},
 			wantStderr: []string{
-				`Build ID for upload upload-1 is not available yet: verification ended before App Store Connect exposed the build; look it up later with: asc builds info --app "123456789" --build-number "42" --version "1.0.0" --platform IOS`,
+				`Build ID for upload upload-1 is not available yet: verification ended before App Store Connect exposed the build; look it up later with: asc builds info --app "123456789" --build-number "42" --version "1.0.0" --platform IOS --wait`,
 			},
 		},
 		{
