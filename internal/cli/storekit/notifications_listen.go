@@ -62,7 +62,8 @@ Store retries notifications whose command fails or times out (30s).
 
 Security note:
   The default host is loopback-only; binding to other hosts requires
-  --allow-remote. Expose it through a tunnel only with verification on.
+  --allow-remote. Requests from web browsers get 403. Expose it through a
+  tunnel only with verification on.
 
 Examples:
   asc storekit notifications listen --port 8787
@@ -163,6 +164,10 @@ func (r *notificationReceiver) execSemaphore() chan struct{} {
 }
 
 func (r *notificationReceiver) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	if shared.RefuseBrowserRequest(w, req) {
+		r.logf("storekit notifications listen: rejected request from a web browser\n")
+		return
+	}
 	if req.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return

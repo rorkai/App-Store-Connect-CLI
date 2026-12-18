@@ -781,3 +781,47 @@ func shutdownServeCommand(t *testing.T, cancel context.CancelFunc, errCh <-chan 
 		t.Fatal("timed out waiting for serve command shutdown")
 	}
 }
+
+func TestWebhooksServeHandlerRefusesBrowserRequests(t *testing.T) {
+	tests := []struct {
+		name       string
+		host       string
+		header     string
+		value      string
+		wantStatus int
+	}{
+		{name: "server delivery", host: "127.0.0.1:8787", wantStatus: http.StatusAccepted},
+		{name: "localhost delivery", host: "localhost:8787", wantStatus: http.StatusAccepted},
+		{name: "cross-origin form post", host: "127.0.0.1:8787", header: "Origin", value: "https://attacker.example", wantStatus: http.StatusForbidden},
+		{name: "cross-site fetch", host: "127.0.0.1:8787", header: "Sec-Fetch-Site", value: "cross-site", wantStatus: http.StatusForbidden},
+		{name: "tunneled delivery", host: "receiver.example", wantStatus: http.StatusAccepted},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			serveRuntime := &webhookServeRuntime{
+				stderr:       &stderr,
+				now:          time.Now,
+				maxBodyBytes: webhooksServeDefaultMaxBodyBytes,
+				eventQueue:   make(chan webhookServeEvent, 1),
+			}
+			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"id":"evt-1"}`))
+			req.Host = test.host
+			if test.header != "" {
+				req.Header.Set(test.header, test.value)
+			}
+			rec := httptest.NewRecorder()
+			serveRuntime.newHandler().ServeHTTP(rec, req)
+
+			if rec.Code != test.wantStatus {
+				t.Fatalf("status = %d, want %d (body %q)", rec.Code, test.wantStatus, rec.Body.String())
+			}
+			if queued := len(serveRuntime.eventQueue) == 1; queued != (test.wantStatus == http.StatusAccepted) {
+				t.Fatalf("event queued = %v for status %d", queued, rec.Code)
+			}
+			if test.wantStatus == http.StatusForbidden && !strings.Contains(stderr.String(), "webhooks serve: rejected request from a web browser") {
+				t.Fatalf("stderr = %q, want a rejection line", stderr.String())
+			}
+		})
+	}
+}
