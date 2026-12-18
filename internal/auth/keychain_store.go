@@ -79,17 +79,13 @@ func storePEMInConfigAt(name string, payload credentialPayload, configPath strin
 	}
 	fileName := migrationPrivateKeyFilename(strings.TrimSpace(name), payload.KeyID)
 	keyPath := filepath.Join(keyDir, fileName)
-	existed := false
-	if file, err := rootfs.OpenFile(keyPath); err == nil {
-		existed = true
-		_ = file.Close()
-	}
-	if err := writePrivateKeyPEMFile(keyDir, fileName, payload.PrivateKeyPEM); err != nil {
+	created, err := writePrivateKeyPEMFile(keyDir, fileName, payload.PrivateKeyPEM)
+	if err != nil {
 		return "", err
 	}
 	payload.PrivateKeyPath = keyPath
 	if err := storeInConfigAt(name, payload, configPath); err != nil {
-		if !existed {
+		if created {
 			err = errors.Join(err, removeCreatedPrivateKeyFile(keyDir, fileName))
 		}
 		return "", err

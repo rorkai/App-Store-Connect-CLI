@@ -124,15 +124,11 @@ func MigrateKeychainToConfig(opts MigrateKeychainToConfigOptions) (MigrateKeycha
 	}
 	for _, cred := range exports {
 		fileName := migrationPrivateKeyFilename(strings.TrimSpace(cred.Name), cred.KeyID)
-		existed := false
-		if file, err := rootfs.OpenFile(filepath.Join(privateKeyDir, fileName)); err == nil {
-			existed = true
-			_ = file.Close()
-		}
-		if err := writePrivateKeyPEMFile(privateKeyDir, fileName, cred.PrivateKeyPEM); err != nil {
+		created, err := exportPrivateKeyPEMFile(privateKeyDir, fileName, cred.PrivateKeyPEM)
+		if err != nil {
 			return result, removeCreatedKeyFiles(fmt.Errorf("profile %q failed to export private key: %w", cred.Name, err))
 		}
-		if !existed {
+		if created {
 			createdKeyFiles = append(createdKeyFiles, fileName)
 		}
 	}
@@ -252,54 +248,61 @@ func sanitizePrivateKeyFilenamePart(value string) string {
 	return safe
 }
 
+var exportPrivateKeyPEMFile = writePrivateKeyPEMFile
+
 // writePrivateKeyPEMFile exports private key material to name beneath keyDir.
 // keyDir is the operator-selected key output root; name must stay beneath it and
-// must not resolve through a symlink.
-func writePrivateKeyPEMFile(keyDir, name, privateKeyPEM string) error {
+// must not resolve through a symlink. It reports created only when this call
+// exclusively created the file; an existing file with identical content is
+// reused and belongs to whoever created it.
+func writePrivateKeyPEMFile(keyDir, name, privateKeyPEM string) (bool, error) {
 	if strings.TrimSpace(name) == "" {
-		return fmt.Errorf("empty private key path")
+		return false, fmt.Errorf("empty private key path")
 	}
 	root, err := rootfs.New(keyDir)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer root.Close()
 	resolved, err := root.Resolve(name)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if err := root.MkdirAll(filepath.Dir(name), 0o700); err != nil {
-		return err
+		return false, err
 	}
 
+	createErr := root.CreateNewFile(name, []byte(privateKeyPEM), 0o600)
+	if !errors.Is(createErr, os.ErrExist) {
+		return createErr == nil, createErr
+	}
 	existing, found, err := root.ReadFileOptional(name)
 	if err != nil {
-		return err
+		return false, err
 	}
-	if found {
-		if strings.TrimSpace(string(existing)) != strings.TrimSpace(privateKeyPEM) {
-			return fmt.Errorf("refusing to overwrite existing private key file: %s", resolved)
-		}
-		// Tighten permissions through a no-follow descriptor so an entry swapped
-		// for a symlink after the read can never chmod a file outside keyDir.
-		file, err := root.OpenFile(name)
-		if err != nil {
-			return err
-		}
-		defer file.Close()
-		info, err := file.Stat()
-		if err != nil {
-			return err
-		}
-		if filePermissionsTooPermissive(info.Mode()) {
-			if err := file.Chmod(0o600); err != nil {
-				return err
-			}
-		}
-		return nil
+	if !found {
+		return false, createErr
 	}
-
-	return root.CreateNewFile(name, []byte(privateKeyPEM), 0o600)
+	if strings.TrimSpace(string(existing)) != strings.TrimSpace(privateKeyPEM) {
+		return false, fmt.Errorf("refusing to overwrite existing private key file: %s", resolved)
+	}
+	// Tighten permissions through a no-follow descriptor so an entry swapped
+	// for a symlink after the read can never chmod a file outside keyDir.
+	file, err := root.OpenFile(name)
+	if err != nil {
+		return false, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return false, err
+	}
+	if filePermissionsTooPermissive(info.Mode()) {
+		if err := file.Chmod(0o600); err != nil {
+			return false, err
+		}
+	}
+	return false, nil
 }
 
 func upsertConfigCredential(cfg *config.Config, cred config.Credential) {

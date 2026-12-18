@@ -141,7 +141,7 @@ func TestPrivateKeyExportRootPreservesExactWhitespace(t *testing.T) {
 	}
 	const name = "AuthKey_team.p8"
 
-	if err := writePrivateKeyPEMFile(spacedKeyDir, name, "spaced-root-key"); err != nil {
+	if _, err := writePrivateKeyPEMFile(spacedKeyDir, name, "spaced-root-key"); err != nil {
 		t.Fatalf("writePrivateKeyPEMFile() error = %v", err)
 	}
 	got, err := os.ReadFile(filepath.Join(spacedKeyDir, name))
@@ -156,7 +156,7 @@ func TestPrivateKeyExportRootPreservesExactWhitespace(t *testing.T) {
 	}
 
 	allSpaceKeyDir := filepath.Join(base, "   ")
-	if err := writePrivateKeyPEMFile(allSpaceKeyDir, name, "all-space-root-key"); err != nil {
+	if _, err := writePrivateKeyPEMFile(allSpaceKeyDir, name, "all-space-root-key"); err != nil {
 		t.Fatalf("writePrivateKeyPEMFile(all-space root) error = %v", err)
 	}
 	got, err = os.ReadFile(filepath.Join(allSpaceKeyDir, name))
