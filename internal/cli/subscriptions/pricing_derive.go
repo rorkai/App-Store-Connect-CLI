@@ -337,8 +337,8 @@ func applySubscriptionPriceDeriveRows(
 				attrs, effectiveAt, failures = probeAutoScheduledStartDate(ctx, d, client, targetSubscriptionID, changes[0], attrs, effectiveAt)
 				remaining = changes[1:]
 				if !effectiveAt.Equal(plannedAt) {
-					replanned, replanFailures := replanSubscriptionPriceDeriveNoopRows(ctx, d, client, targetSubscriptionID, rows, effectiveAt)
-					remaining = append(remaining, replanned...)
+					var replanFailures []equalizeAttemptFailure
+					remaining, replanFailures = replanSubscriptionPriceDeriveRows(ctx, d, client, targetSubscriptionID, rows, changes[0].Territory, effectiveAt)
 					failures = append(failures, replanFailures...)
 				}
 			}
@@ -373,18 +373,22 @@ func applySubscriptionPriceDeriveRows(
 	return attrs.StartDate, effectiveAt, firstErr
 }
 
-// replanSubscriptionPriceDeriveNoopRows plans the rows that already had their
-// target price on the original start date against the prices in effect on
-// effectiveAt, the later date App Store Connect accepted.
-func replanSubscriptionPriceDeriveNoopRows(
+// replanSubscriptionPriceDeriveRows plans every unwritten row except the
+// probed territory against the prices in effect on effectiveAt, the later date
+// App Store Connect accepted, and guards the resulting batch as at plan time.
+func replanSubscriptionPriceDeriveRows(
 	ctx context.Context,
 	d *shared.Deps,
 	client *asc.Client,
 	targetSubscriptionID string,
 	rows []asc.SubscriptionPricingDeriveRow,
+	probedTerritory string,
 	effectiveAt time.Time,
 ) ([]equalization, []equalizeAttemptFailure) {
 	resolved, err := fetchResolvedSubscriptionPrices(ctx, d, client, targetSubscriptionID, 200, "", effectiveAt, asc.SubscriptionPlanTypeUpfront, "")
+	if err != nil {
+		err = fmt.Errorf("recheck current price on %s: %w", effectiveAt.Format(equalizeDateLayout), err)
+	}
 	currentByTerritory := make(map[string]shared.ResolvedPriceRow)
 	if err == nil {
 		for _, price := range resolved.Prices {
@@ -392,28 +396,36 @@ func replanSubscriptionPriceDeriveNoopRows(
 		}
 	}
 	var changes []equalization
-	var failures []equalizeAttemptFailure
+	territories := make([]string, 0, len(rows))
 	for index := range rows {
 		row := &rows[index]
-		if row.Status != "noop" {
+		if row.Territory == probedTerritory || (row.Status != "noop" && row.Status != "planned") {
 			continue
 		}
-		current := currentByTerritory[row.Territory]
-		if err == nil && strings.TrimSpace(current.PricePointID) == row.TargetPricePointID {
-			continue
+		if err == nil {
+			current := currentByTerritory[row.Territory]
+			row.CurrentTargetPrice = strings.TrimSpace(current.CustomerPrice)
+			row.CurrentTargetPointID = strings.TrimSpace(current.PricePointID)
+			shared.ClassifyPriceLadderRow(row)
+		} else {
+			row.Action, row.Status = "update", "planned"
 		}
-		row.Action = "update"
-		row.Status = "planned"
-		change := equalization{Territory: row.Territory, Price: row.TargetPrice, PricePointID: row.TargetPricePointID}
-		if err != nil {
-			failures = append(failures, equalizeAttemptFailure{Target: change, Err: fmt.Errorf("recheck current price on %s: %w", effectiveAt.Format(equalizeDateLayout), err)})
-			continue
+		if row.Status == "planned" {
+			changes = append(changes, equalization{Territory: row.Territory, Price: row.TargetPrice, PricePointID: row.TargetPricePointID})
+			territories = append(territories, row.Territory)
 		}
-		row.CurrentTargetPrice = strings.TrimSpace(current.CustomerPrice)
-		row.CurrentTargetPointID = strings.TrimSpace(current.PricePointID)
-		changes = append(changes, change)
 	}
-	return changes, failures
+	if err == nil && len(territories) > 0 {
+		err = requireSingleTierBulkPriceWrite(ctx, d, client, targetSubscriptionID, territories)
+	}
+	if err == nil {
+		return changes, nil
+	}
+	failures := make([]equalizeAttemptFailure, 0, len(changes))
+	for _, change := range changes {
+		failures = append(failures, equalizeAttemptFailure{Target: change, Err: err})
+	}
+	return nil, failures
 }
 
 func verifySubscriptionPriceDeriveRows(
