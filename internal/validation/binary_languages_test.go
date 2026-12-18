@@ -41,6 +41,11 @@ func TestBinaryLanguageChecks(t *testing.T) {
 			wantBinary:  "languages: en, zh-Hans",
 		},
 		{
+			name:   "scriptless Chinese development region covers both scripts",
+			locs:   locs("zh-Hans", "zh-Hant"),
+			binary: &BinaryLocalizations{Folders: []string{"zh-Hans"}, DevelopmentRegion: "zh"},
+		},
+		{
 			name:   "legacy and region-style folder names",
 			locs:   locs("en-US", "ja", "zh-Hans", "zh-Hant", "no", "he"),
 			binary: &BinaryLocalizations{Folders: []string{"English", "Japanese", "zh_CN", "zh-TW", "nb", "iw"}},
