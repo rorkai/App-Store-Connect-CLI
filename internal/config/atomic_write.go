@@ -13,6 +13,13 @@ import (
 
 var syncDirFn = syncDir
 
+// replacedError reports a write that failed after the new file replaced the
+// old one, so the file at the path already holds the new contents.
+type replacedError struct{ err error }
+
+func (e replacedError) Error() string { return e.err.Error() }
+func (e replacedError) Unwrap() error { return e.err }
+
 func writeConfigFile(path string, data []byte) error {
 	dir := filepath.Dir(path)
 	if err := ensureConfigDirPath(dir); err != nil {
@@ -186,7 +193,7 @@ func replaceConfigFile(tempPath, path string) error {
 	dir := filepath.Dir(path)
 	if err := os.Rename(tempPath, path); err == nil {
 		if err := syncDirFn(dir); err != nil {
-			return fmt.Errorf("failed to sync config directory: %w", err)
+			return replacedError{fmt.Errorf("failed to sync config directory: %w", err)}
 		}
 		return nil
 	} else if errors.Is(err, os.ErrNotExist) {
@@ -215,7 +222,7 @@ func replaceConfigFile(tempPath, path string) error {
 	}
 	_ = os.Remove(backupPath)
 	if err := syncDirFn(dir); err != nil {
-		return fmt.Errorf("failed to sync config directory: %w", err)
+		return replacedError{fmt.Errorf("failed to sync config directory: %w", err)}
 	}
 	return nil
 }

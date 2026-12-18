@@ -104,6 +104,9 @@ func updateLocked(ctx context.Context, paths []string, locked []bool, update fun
 			continue
 		}
 		if err := writeConfigFile(paths[i], data); err != nil {
+			if _, ok := errors.AsType[replacedError](err); ok {
+				written = append(written, i)
+			}
 			err = fmt.Errorf("failed to write config: %w", err)
 			return nil, errors.Join(err, restoreConfigs(paths, originals, exists, written))
 		}
