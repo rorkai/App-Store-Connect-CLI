@@ -22,6 +22,12 @@ func TestNormalizeInclude(t *testing.T) {
 			wantLen: 0,
 		},
 		{
+			name:    "separators without values",
+			input:   " , ",
+			allowed: appInfoIncludeList(),
+			wantErr: true,
+		},
+		{
 			name:    "valid",
 			input:   "ageRatingDeclaration,appInfoLocalizations",
 			allowed: appInfoIncludeList(),
