@@ -85,7 +85,13 @@ func sendJSONInto(ctx context.Context, c *Client, r writeRequest, dst any) error
 	if err != nil {
 		return err
 	}
-	if err := decodeJSONInto(data, r.ParseErr, dst); err != nil {
+	return decodeWriteResponseInto(data, r.ParseErr, dst)
+}
+
+// decodeWriteResponseInto decodes the 2xx response of a write. A body that
+// cannot be decoded leaves the write's outcome unknown, not failed.
+func decodeWriteResponseInto(data []byte, parseErr string, dst any) error {
+	if err := decodeJSONInto(data, parseErr, dst); err != nil {
 		return &successResponseDecodeError{err: err}
 	}
 	return nil

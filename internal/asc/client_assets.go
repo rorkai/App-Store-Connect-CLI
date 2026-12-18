@@ -2,7 +2,6 @@ package asc
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -144,8 +143,8 @@ func (c *Client) UpdateAppScreenshot(ctx context.Context, screenshotID string, u
 	}
 
 	var response AppScreenshotResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeWriteResponseInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 
 	return &response, nil

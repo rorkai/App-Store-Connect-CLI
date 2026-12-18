@@ -319,8 +319,8 @@ func (c *Client) CreateReviewSubmission(ctx context.Context, appID string, platf
 	}
 
 	var response ReviewSubmissionResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse review submission response: %w", err)
+	if err := decodeWriteResponseInto(data, "failed to parse review submission response", &response); err != nil {
+		return nil, err
 	}
 	if err := rejectReviewSubmissionTopLevelErrorsInDocument(data, "review submission"); err != nil {
 		if response.Data.Type == ResourceTypeReviewSubmissions && strings.TrimSpace(response.Data.ID) != "" {
@@ -358,8 +358,8 @@ func (c *Client) UpdateReviewSubmission(ctx context.Context, submissionID string
 	}
 
 	var response ReviewSubmissionResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse review submission response: %w", err)
+	if err := decodeWriteResponseInto(data, "failed to parse review submission response", &response); err != nil {
+		return nil, err
 	}
 	if err := rejectReviewSubmissionTopLevelErrorsInDocument(data, "review submission"); err != nil {
 		return nil, err

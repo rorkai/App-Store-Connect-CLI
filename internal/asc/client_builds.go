@@ -379,8 +379,8 @@ func (c *Client) UpdateBuild(ctx context.Context, buildID string, attrs BuildUpd
 	}
 
 	var response BuildResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeWriteResponseInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 
 	return &response, nil
@@ -624,8 +624,8 @@ func (c *Client) UpdateBuildUploadFile(ctx context.Context, id string, req Build
 	}
 
 	var response BuildUploadFileResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, newBuildUploadFileCommitResponseError(fmt.Errorf("failed to parse response: %w", err))
+	if err := decodeWriteResponseInto(data, "failed to parse response", &response); err != nil {
+		return nil, newBuildUploadFileCommitResponseError(err)
 	}
 
 	return &response, nil

@@ -93,8 +93,8 @@ func (c *Client) UpdateGameCenterScoreModeration(ctx context.Context, id string,
 		return nil, err
 	}
 	var response GameCenterScoreModerationResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse score moderation: %w", err)
+	if err := decodeWriteResponseInto(data, "failed to parse score moderation", &response); err != nil {
+		return nil, err
 	}
 	return &response, nil
 }
