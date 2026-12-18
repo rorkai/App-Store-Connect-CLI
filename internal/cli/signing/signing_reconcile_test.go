@@ -367,6 +367,33 @@ func TestPlanSigningTargetBlocksMismatchedAppIDSeedBeforeProfileCreation(t *test
 	}
 }
 
+func TestPlanSigningTargetSelectsIOSBundleIDWhenIdentifierAlsoHasMacOSRecord(t *testing.T) {
+	client := newSigningFetchTestClient(t, func(request *http.Request) *http.Response {
+		switch request.URL.Path {
+		case "/v1/bundleIds":
+			return signingFetchJSONResponse(http.StatusOK, `{"data":[{"type":"bundleIds","id":"bundle-mac","attributes":{"identifier":"com.example.app","platform":"MAC_OS","seedId":"TEAM1"}},{"type":"bundleIds","id":"bundle-ios","attributes":{"identifier":"com.example.app","platform":"IOS","seedId":"TEAM1"}}]}`)
+		case "/v1/bundleIds/bundle-ios/bundleIdCapabilities", "/v1/bundleIds/bundle-ios/profiles":
+			return signingFetchJSONResponse(http.StatusOK, `{"data":[]}`)
+		default:
+			return signingFetchJSONResponse(http.StatusInternalServerError, `{}`)
+		}
+	})
+	observed, _, blockers, err := planSigningTarget(
+		context.Background(), time.Now,
+		client,
+		signingTarget{BundleID: "com.example.app", Entitlements: map[string]any{"com.apple.developer.team-identifier": "TEAM1"}},
+		[]signingDesiredDevice{{ResourceID: "device-1"}},
+		&signingCertificateRef{ID: "cert-1"},
+		7,
+	)
+	if err != nil {
+		t.Fatalf("planSigningTarget(time.Now) error = %v", err)
+	}
+	if observed.ResourceID != "bundle-ios" || len(blockers) != 0 {
+		t.Fatalf("observed = %#v, blockers = %#v; want bundle-ios and no blockers", observed, blockers)
+	}
+}
+
 func TestEnsureReconcileProfileRechecksAppIDSeedBeforeMutation(t *testing.T) {
 	mutations := 0
 	client := newSigningFetchTestClient(t, func(request *http.Request) *http.Response {
@@ -829,7 +856,7 @@ func TestPreflightSigningApplyFindsLaterTargetBlockerBeforeMutation(t *testing.T
 		}
 	})
 	err = preflightSigningApply(context.Background(), time.Now, client, plan, devices)
-	if err == nil || !strings.Contains(err.Error(), "incompatible platform") {
+	if err == nil || !strings.Contains(err.Error(), "registered for MAC_OS") {
 		t.Fatalf("preflightSigningApply(time.Now) error = %v", err)
 	}
 	for _, method := range methods {

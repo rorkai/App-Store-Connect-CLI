@@ -351,6 +351,9 @@ func certificatePlanRef(certificate asc.Resource[asc.CertificateAttributes], now
 func planSigningTarget(ctx context.Context, clock func() time.Time, client *asc.Client, target signingTarget, devices []signingDesiredDevice, certificate *signingCertificateRef, minimumValidityDays int) (signingObservedBundle, []signingAction, []string, error) {
 	observed := signingObservedBundle{BundleID: target.BundleID}
 	bundle, err := findExactReconcileBundleID(ctx, client, target.BundleID)
+	if platformErr := (*shared.BundleIDPlatformError)(nil); errors.As(err, &platformErr) {
+		return observed, nil, []string{platformErr.Error()}, nil
+	}
 	if err != nil {
 		return observed, nil, nil, err
 	}
@@ -491,34 +494,15 @@ func getAllBundleIDCapabilities(ctx context.Context, client *asc.Client, bundleI
 }
 
 func findExactReconcileBundleID(ctx context.Context, client *asc.Client, identifier string) (*asc.Resource[asc.BundleIDAttributes], error) {
-	next := ""
-	var nextGuard asc.NextPageGuard
-	var exact []asc.Resource[asc.BundleIDAttributes]
-	for {
-		page, err := client.GetBundleIDs(ctx, asc.WithBundleIDsFilterIdentifier(identifier), asc.Limit[asc.BundleIDsOption](200), asc.NextURL[asc.BundleIDsOption](next))
-		if err != nil {
-			return nil, err
-		}
-		for _, bundle := range page.Data {
-			if bundle.Attributes.Identifier == identifier {
-				exact = append(exact, bundle)
-			}
-		}
-		if strings.TrimSpace(page.Links.Next) == "" {
-			break
-		}
-		if nextGuard.Repeats(page.Links.Next) {
-			return nil, asc.ErrRepeatedPaginationURL
-		}
-		next = page.Links.Next
-	}
-	if len(exact) > 1 {
-		return nil, fmt.Errorf("bundle identifier resolves to multiple resources")
-	}
-	if len(exact) == 0 {
+	resp, err := shared.FindUniqueBundleID(ctx, client, identifier, "", signingBundleIDPlatforms(reconcileProfileType)...)
+	var platformErr *shared.BundleIDPlatformError
+	if errors.Is(err, shared.ErrBundleIDNotFound) && !errors.As(err, &platformErr) {
 		return nil, nil
 	}
-	return &exact[0], nil
+	if err != nil {
+		return nil, err
+	}
+	return &resp.Data, nil
 }
 
 type profileCandidate struct {
