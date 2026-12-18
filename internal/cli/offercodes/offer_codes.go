@@ -60,7 +60,7 @@ Examples:
 				fmt.Fprintf(d.IO.ErrOut, "Error: --offer-code-id is required\n\n")
 				return shared.MissingRequiredUsageError("--offer-code-id")
 			}
-			if err := validatePositiveQuantity(d, fs, *quantity); err != nil {
+			if err := ValidatePositiveQuantity(d, fs, *quantity); err != nil {
 				return err
 			}
 			normalizedExpirationDate, err := normalizeOfferCodeExpirationDate(*expirationDate)
@@ -70,8 +70,7 @@ Examples:
 			}
 			normalizedEnvironment, err := shared.NormalizeOfferCodeEnvironment(*environment)
 			if err != nil {
-				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
-				return flag.ErrHelp
+				return d.UsageErr(err)
 			}
 			if err := ValidateOneTimeUseCodeBatch(d, *quantity, normalizedEnvironment, normalizedExpirationDate); err != nil {
 				return err
@@ -222,7 +221,9 @@ Examples:
 	}
 }
 
-func validatePositiveQuantity(d *shared.Deps, fs *flag.FlagSet, quantity int) error {
+// ValidatePositiveQuantity reports an omitted --quantity as missing and a
+// non-positive one as invalid.
+func ValidatePositiveQuantity(d *shared.Deps, fs *flag.FlagSet, quantity int) error {
 	if quantity > 0 {
 		return nil
 	}

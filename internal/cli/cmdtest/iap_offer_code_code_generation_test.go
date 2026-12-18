@@ -33,7 +33,7 @@ func TestIAPOfferCodesCodeCreateValidationErrors(t *testing.T) {
 		{
 			name:    "custom-codes missing quantity",
 			args:    []string{"iap", "offer-codes", "custom-codes", "create", "--offer-code-id", "offer-1", "--custom-code", "SUMMER26"},
-			wantErr: "--quantity must be a positive integer",
+			wantErr: "--quantity is required",
 		},
 		{
 			name:    "custom-codes negative quantity",
