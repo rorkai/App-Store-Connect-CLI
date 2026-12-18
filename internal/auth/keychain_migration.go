@@ -113,24 +113,19 @@ func MigrateKeychainToConfig(opts MigrateKeychainToConfigOptions) (MigrateKeycha
 		return result, fmt.Errorf("no named keychain credentials found")
 	}
 
-	var createdKeyFiles []string
-	removeCreatedKeyFiles := func(err error) error {
-		for _, fileName := range createdKeyFiles {
-			if removeErr := removeCreatedPrivateKeyFile(privateKeyDir, fileName); removeErr != nil {
-				err = errors.Join(err, fmt.Errorf("remove exported private key %s: %w", filepath.Join(privateKeyDir, fileName), removeErr))
-			}
+	exportedKeyPaths := make([]string, 0, len(exports))
+	keptExportedKeys := func(err error) error {
+		if len(exportedKeyPaths) == 0 {
+			return err
 		}
-		return err
+		return fmt.Errorf("%w (exported private key files kept: %s)", err, strings.Join(exportedKeyPaths, ", "))
 	}
 	for _, cred := range exports {
 		fileName := migrationPrivateKeyFilename(strings.TrimSpace(cred.Name), cred.KeyID)
-		created, err := exportPrivateKeyPEMFile(privateKeyDir, fileName, cred.PrivateKeyPEM)
-		if err != nil {
-			return result, removeCreatedKeyFiles(fmt.Errorf("profile %q failed to export private key: %w", cred.Name, err))
+		if _, err := writePrivateKeyPEMFile(privateKeyDir, fileName, cred.PrivateKeyPEM); err != nil {
+			return result, keptExportedKeys(fmt.Errorf("profile %q failed to export private key: %w", cred.Name, err))
 		}
-		if created {
-			createdKeyFiles = append(createdKeyFiles, fileName)
-		}
+		exportedKeyPaths = append(exportedKeyPaths, filepath.Join(privateKeyDir, fileName))
 	}
 
 	err = config.UpdateAt(context.Background(), configPath, func(cfg *config.Config, _ bool) error {
@@ -141,7 +136,7 @@ func MigrateKeychainToConfig(opts MigrateKeychainToConfigOptions) (MigrateKeycha
 		return nil
 	})
 	if err != nil {
-		return result, removeCreatedKeyFiles(err)
+		return result, keptExportedKeys(err)
 	}
 	result.Migrated = migrated
 
@@ -247,8 +242,6 @@ func sanitizePrivateKeyFilenamePart(value string) string {
 	}
 	return safe
 }
-
-var exportPrivateKeyPEMFile = writePrivateKeyPEMFile
 
 // writePrivateKeyPEMFile exports private key material to name beneath keyDir.
 // keyDir is the operator-selected key output root; name must stay beneath it and
