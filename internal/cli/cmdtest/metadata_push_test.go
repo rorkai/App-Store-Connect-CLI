@@ -68,8 +68,11 @@ func TestMetadataPushApplyDeleteGuardrails(t *testing.T) {
 		if stdout != "" {
 			t.Fatalf("expected empty stdout, got %q", stdout)
 		}
-		if !strings.Contains(stderr, "Error: --allow-deletes is required to apply delete operations") {
-			t.Fatalf("expected allow-deletes error, got %q", stderr)
+		if !strings.Contains(stderr, "Error: --allow-deletes is required to apply delete operations; these localizations exist in App Store Connect but have no file in --dir: app-info/fr") {
+			t.Fatalf("expected allow-deletes error naming the missing locale, got %q", stderr)
+		}
+		if !strings.Contains(stderr, "Hint: To keep them, add a file for each listed localization") {
+			t.Fatalf("expected a hint to keep the localizations, got %q", stderr)
 		}
 	})
 

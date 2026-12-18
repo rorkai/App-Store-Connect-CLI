@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -344,7 +345,12 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 
 	if len(result.Deletes) > 0 {
 		if !opts.AllowDeletes {
-			return PushPlanResult{}, nil, d.MissingUsageError("--allow-deletes is required to apply delete operations")
+			missing := localizationsMissingLocally(result.Deletes)
+			if len(missing) == 0 {
+				return PushPlanResult{}, nil, d.MissingUsageError("--allow-deletes is required to apply delete operations")
+			}
+			err := d.MissingUsageError("--allow-deletes is required to apply delete operations; these localizations exist in App Store Connect but have no file in --dir: " + strings.Join(missing, ", "))
+			return PushPlanResult{}, nil, d.WithUsageHint(err, "To keep them, add a file for each listed localization to --dir (pull current values into a new directory with asc metadata pull --app APP_ID --version VERSION --dir NEW_DIR) or add a default.json fallback. To delete them, preview with --dry-run, then rerun with --allow-deletes --confirm.")
 		}
 		if !opts.Confirm {
 			return PushPlanResult{}, nil, d.MissingUsageError("--confirm is required when applying delete operations")
@@ -521,4 +527,23 @@ func metadataMutationErrorPrefix(commandName string) string {
 		name = "push"
 	}
 	return "metadata " + name
+}
+
+// localizationsMissingLocally names, as paths below --dir, the localizations
+// planned for deletion because App Store Connect has them and --dir does not.
+func localizationsMissingLocally(deletes []PlanItem) []string {
+	var paths []string
+	for _, item := range deletes {
+		if item.Reason != "localization missing locally" {
+			continue
+		}
+		path := item.Scope + "/" + item.Locale
+		if item.Version != "" {
+			path = item.Scope + "/" + item.Version + "/" + item.Locale
+		}
+		if !slices.Contains(paths, path) {
+			paths = append(paths, path)
+		}
+	}
+	return paths
 }
