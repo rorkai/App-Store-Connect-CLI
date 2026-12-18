@@ -782,7 +782,7 @@ func shutdownServeCommand(t *testing.T, cancel context.CancelFunc, errCh <-chan 
 	}
 }
 
-func TestWebhooksServeHandlerRefusesBrowserAndReboundRequests(t *testing.T) {
+func TestWebhooksServeHandlerRefusesBrowserRequests(t *testing.T) {
 	tests := []struct {
 		name       string
 		host       string
@@ -794,8 +794,7 @@ func TestWebhooksServeHandlerRefusesBrowserAndReboundRequests(t *testing.T) {
 		{name: "localhost delivery", host: "localhost:8787", wantStatus: http.StatusAccepted},
 		{name: "cross-origin form post", host: "127.0.0.1:8787", header: "Origin", value: "https://attacker.example", wantStatus: http.StatusForbidden},
 		{name: "cross-site fetch", host: "127.0.0.1:8787", header: "Sec-Fetch-Site", value: "cross-site", wantStatus: http.StatusForbidden},
-		{name: "rebound host", host: "attacker.example:8787", wantStatus: http.StatusForbidden},
-		{name: "other loopback port", host: "127.0.0.1:9999", wantStatus: http.StatusForbidden},
+		{name: "tunneled delivery", host: "receiver.example", wantStatus: http.StatusAccepted},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -805,7 +804,6 @@ func TestWebhooksServeHandlerRefusesBrowserAndReboundRequests(t *testing.T) {
 				now:          time.Now,
 				maxBodyBytes: webhooksServeDefaultMaxBodyBytes,
 				eventQueue:   make(chan webhookServeEvent, 1),
-				guard:        shared.LocalReceiverGuard{LoopbackPort: 8787},
 			}
 			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"id":"evt-1"}`))
 			req.Host = test.host
@@ -821,7 +819,7 @@ func TestWebhooksServeHandlerRefusesBrowserAndReboundRequests(t *testing.T) {
 			if queued := len(serveRuntime.eventQueue) == 1; queued != (test.wantStatus == http.StatusAccepted) {
 				t.Fatalf("event queued = %v for status %d", queued, rec.Code)
 			}
-			if test.wantStatus == http.StatusForbidden && !strings.Contains(stderr.String(), "webhooks serve: rejected request: ") {
+			if test.wantStatus == http.StatusForbidden && !strings.Contains(stderr.String(), "webhooks serve: rejected request from a web browser") {
 				t.Fatalf("stderr = %q, want a rejection line", stderr.String())
 			}
 		})

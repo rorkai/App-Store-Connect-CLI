@@ -82,7 +82,6 @@ type webhookServeRuntime struct {
 	secret        []byte
 	secretEnvName string
 	seen          shared.RecentIDSet
-	guard         shared.LocalReceiverGuard
 }
 
 // newWebhooksServeCommand returns the webhooks serve subcommand.
@@ -105,9 +104,7 @@ func newWebhooksServeCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Run a local webhook receiver for testing and automation.
 
 Security note:
-  The default host is loopback-only.
-  Requests from web browsers get 403. Without --secret-env, requests whose Host
-  is not a loopback address also get 403; pass --secret-env behind a tunnel.
+  The default host is loopback-only. Requests from web browsers get 403.
   Binding to non-loopback hosts requires --allow-remote.
   If you expose this server remotely, treat --exec like local automation with network trigger access.
   With --secret-env, deliveries without a valid x-apple-signature get 401 and
@@ -202,9 +199,6 @@ Examples:
 			}
 			if secret == nil {
 				fmt.Fprintln(d.IO.ErrOut, "Warning: deliveries are unverified; pass --secret-env to check x-apple-signature")
-				if isLoopbackWebhookBindHost(bindHost) {
-					runtime.guard.LoopbackPort = actualPort
-				}
 			}
 			runtime.startWorkers(ctx)
 			server := &http.Server{
@@ -257,8 +251,8 @@ Examples:
 
 func (r *webhookServeRuntime) newHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if reason := r.guard.Refuse(w, req); reason != "" {
-			r.logf("webhooks serve: rejected request: %s\n", reason)
+		if shared.RefuseBrowserRequest(w, req) {
+			r.logf("webhooks serve: rejected request from a web browser\n")
 			return
 		}
 		if req.Method != http.MethodPost {

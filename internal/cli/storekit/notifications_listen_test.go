@@ -80,7 +80,7 @@ func TestNotificationReceiver(t *testing.T) {
 	}
 }
 
-func TestNotificationReceiverRefusesBrowserAndReboundRequests(t *testing.T) {
+func TestNotificationReceiverRefusesBrowserRequests(t *testing.T) {
 	body := unsignedNotificationBody(`{"notificationType":"REFUND","notificationUUID":"uuid-1","data":{"bundleId":"com.example.app","environment":"Sandbox"}}`)
 	execOut := filepath.Join(t.TempDir(), "exec.json")
 	tests := []struct {
@@ -93,7 +93,7 @@ func TestNotificationReceiverRefusesBrowserAndReboundRequests(t *testing.T) {
 		{name: "server delivery", host: "127.0.0.1:8787", wantStatus: http.StatusOK},
 		{name: "cross-origin form post", host: "127.0.0.1:8787", header: "Origin", value: "https://attacker.example", wantStatus: http.StatusForbidden},
 		{name: "cross-site fetch", host: "127.0.0.1:8787", header: "Sec-Fetch-Site", value: "cross-site", wantStatus: http.StatusForbidden},
-		{name: "rebound host", host: "attacker.example:8787", wantStatus: http.StatusForbidden},
+		{name: "tunneled delivery", host: "receiver.example", wantStatus: http.StatusOK},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -102,7 +102,6 @@ func TestNotificationReceiverRefusesBrowserAndReboundRequests(t *testing.T) {
 			receiver := &notificationReceiver{
 				out: &stdout, errOut: &stderr, now: time.Now,
 				execCommand: "cat > '" + execOut + "'", execTimeout: time.Minute,
-				guard: shared.LocalReceiverGuard{LoopbackPort: 8787},
 			}
 			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
 			req.Host = test.host
@@ -119,7 +118,7 @@ func TestNotificationReceiverRefusesBrowserAndReboundRequests(t *testing.T) {
 			if ran := statErr == nil; ran != (test.wantStatus == http.StatusOK) {
 				t.Fatalf("exec ran = %v for status %d", ran, recorder.Code)
 			}
-			if test.wantStatus == http.StatusForbidden && !strings.Contains(stderr.String(), "storekit notifications listen: rejected request: ") {
+			if test.wantStatus == http.StatusForbidden && !strings.Contains(stderr.String(), "storekit notifications listen: rejected request from a web browser") {
 				t.Fatalf("stderr = %q, want a rejection line", stderr.String())
 			}
 		})

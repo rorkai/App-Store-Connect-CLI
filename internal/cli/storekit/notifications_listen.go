@@ -62,9 +62,8 @@ Store retries notifications whose command fails or times out (30s).
 
 Security note:
   The default host is loopback-only; binding to other hosts requires
-  --allow-remote. Requests from web browsers get 403; with --no-verify, so do
-  requests whose Host is not a loopback address. Expose it through a tunnel
-  only with verification on.
+  --allow-remote. Requests from web browsers get 403. Expose it through a
+  tunnel only with verification on.
 
 Examples:
   asc storekit notifications listen --port 8787
@@ -113,9 +112,6 @@ Examples:
 				bundleID: strings.TrimSpace(*bundleID), environment: wantEnvironment,
 				execSem: make(chan struct{}, notificationsListenMaxConcurrentExec),
 			}
-			if roots == nil && isLoopbackHost(bindHost) {
-				receiver.guard.LoopbackPort = listener.Addr().(*net.TCPAddr).Port
-			}
 			server := &http.Server{
 				Handler:           receiver,
 				ReadHeaderTimeout: 5 * time.Second,
@@ -156,7 +152,6 @@ type notificationReceiver struct {
 	seen               shared.RecentIDSet
 	execSemOnce        sync.Once
 	execSem            chan struct{}
-	guard              shared.LocalReceiverGuard
 }
 
 func (r *notificationReceiver) execSemaphore() chan struct{} {
@@ -169,8 +164,8 @@ func (r *notificationReceiver) execSemaphore() chan struct{} {
 }
 
 func (r *notificationReceiver) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	if reason := r.guard.Refuse(w, req); reason != "" {
-		r.logf("storekit notifications listen: rejected request: %s\n", reason)
+	if shared.RefuseBrowserRequest(w, req) {
+		r.logf("storekit notifications listen: rejected request from a web browser\n")
 		return
 	}
 	if req.Method != http.MethodPost {
