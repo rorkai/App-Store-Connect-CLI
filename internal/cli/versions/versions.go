@@ -678,6 +678,7 @@ be combined with skip, which would leave the build unattached.`,
 					if !readBackFailed {
 						resolveErr = shared.WithAppStoreVersionCreateConflictDiagnostics(requestCtx, client, resolvedAppID, attrs.VersionString, normalizedPlatform, resolveErr)
 						resolveErr = withCreateConflictFallbackHint(resolveErr)
+						resolveErr = withCreateHeldBuildHint(requestCtx, client, buildIDValue, attrs.VersionString, normalizedPlatform, resolveErr)
 					}
 					return fmt.Errorf("versions create: %w", resolveErr)
 				}
@@ -833,6 +834,38 @@ func withCreateConflictFallbackHint(createErr error) error {
 	}
 	const fallbackHint = "Check existing versions with `asc versions list --app APP_ID --platform PLATFORM` and reuse an existing version with `--if-exists skip` or `--if-exists update`, or rename an editable version with `asc versions update --version-id VERSION_ID --version VERSION`."
 	return shared.WithRecoveryHints(createErr, fallbackHint, fallbackHint)
+}
+
+// withCreateHeldBuildHint names the version that already ships --build-id
+// when App Store Connect refuses to create a version with that build: a build
+// ships with one version only. The read is best effort; when it fails, finds
+// no other version, or the build is on the requested version itself (which the
+// version listing already explains), createErr is returned unchanged.
+func withCreateHeldBuildHint(ctx context.Context, client *asc.Client, buildID, version, platform string, createErr error) error {
+	apiErr, ok := errors.AsType[*asc.APIError](createErr)
+	if buildID == "" || !ok || apiErr.StatusCode != http.StatusConflict {
+		return createErr
+	}
+	holder, err := client.GetBuildAppStoreVersion(ctx, buildID)
+	if err != nil {
+		return createErr
+	}
+	attrs := holder.Data.Attributes
+	if strings.TrimSpace(holder.Data.ID) == "" || (attrs.VersionString == version && string(attrs.Platform) == platform) {
+		return createErr
+	}
+	state := strings.TrimSpace(attrs.AppVersionState)
+	if state == "" {
+		state = strings.TrimSpace(attrs.AppStoreState)
+	}
+	versionFlag, quotable := shared.ShellQuote(version)
+	if !quotable {
+		versionFlag = "VERSION"
+	}
+	return shared.WithRecoveryHints(createErr, fmt.Sprintf(
+		"Build %s is already the build of version %s (%s, id %s), and a build ships with one version only. Retry without --build-id, or with a build no version uses (`asc builds list --app APP_ID --version %s`).",
+		buildID, attrs.VersionString, state, holder.Data.ID, versionFlag,
+	), "The --build-id build is already the build of another version, and a build ships with one version only. Retry without --build-id, or with a build no version uses: asc builds list --app APP_ID --version VERSION.")
 }
 
 func ifExistsOutcomeText(action string) string {
