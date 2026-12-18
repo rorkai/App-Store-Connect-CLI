@@ -12,6 +12,7 @@ import (
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/localizations"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -88,6 +89,8 @@ Examples:
 			if err := client.DeleteAppScreenshot(requestCtx, screenshotID); err != nil {
 				if asc.IsNotFound(err) {
 					err = &shared.HintedError{Err: screenshotDeleteNotFoundError{err}, Hint: screenshotDeleteNotFoundHint}
+				} else if errors.Is(err, asc.ErrConflict) {
+					err = withScreenshotOwnerVersionFacts(ctx, d, client, screenshotID, err)
 				}
 				return fmt.Errorf("screenshots delete: %w", err)
 			}
@@ -129,6 +132,68 @@ Examples:
 			return shared.WithJSONRecoveryHint(shared.NewReportedError(pruneErr), recovery)
 		},
 	}
+}
+
+const screenshotVersionNotEditableHint shared.JSONHint = "The screenshot's App Store version is not editable. A version created with --copy-metadata-from has its own localizations and screenshots with different IDs. Find the editable version with asc versions list --app APP_ID, then list its screenshots with asc screenshots list --version VERSION_ID."
+
+// withScreenshotOwnerVersionFacts names the App Store version that owns a
+// screenshot when App Store Connect refuses to change it. The reads are best
+// effort; when one fails, err is returned unchanged.
+func withScreenshotOwnerVersionFacts(ctx context.Context, d *shared.Deps, client *asc.Client, screenshotID string, err error) error {
+	requestCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+	setID := screenshotRelatedID(requestCtx, client, "/v1/appScreenshots/", screenshotID, "appScreenshotSet")
+	if setID == "" {
+		return err
+	}
+	localizationID := screenshotRelatedID(requestCtx, client, "/v1/appScreenshotSets/", setID, "appStoreVersionLocalization")
+	if localizationID == "" {
+		return err
+	}
+	return withScreenshotVersionFacts(requestCtx, client, "Screenshot "+screenshotID, localizationID, err)
+}
+
+// withScreenshotVersionFacts names the App Store version that owns
+// localizationID when that version is not editable, and the localization to
+// use instead.
+func withScreenshotVersionFacts(ctx context.Context, client *asc.Client, subject, localizationID string, err error) error {
+	owner, ok := localizations.NotEditableVersionLocalizationOwner(ctx, client, localizationID)
+	if !ok {
+		return err
+	}
+	line := fmt.Sprintf("%s belongs to version %s (%s, id %s), which is %s, and App Store Connect changes screenshots only on an editable version. A version created with --copy-metadata-from has its own localizations and screenshots with different IDs.",
+		subject, owner.VersionString, owner.Platform, owner.VersionID, owner.State)
+	switch {
+	case owner.EditableLocalizationID != "":
+		line += fmt.Sprintf("\nVersion %s (%s) is editable: use its %s localization, listed with `asc screenshots list --version-localization %q`.", owner.EditableVersionString, owner.EditableState, owner.Locale, owner.EditableLocalizationID)
+	case owner.EditableVersionID != "":
+		line += fmt.Sprintf("\nVersion %s (%s) is editable: list its screenshots with `asc screenshots list --version %q`.", owner.EditableVersionString, owner.EditableState, owner.EditableVersionID)
+	default:
+		line += fmt.Sprintf("\nNo %s version is editable: create the next one with `asc versions create --app %q --version NEXT_VERSION --platform %s --copy-metadata-from %q`.", owner.Platform, owner.AppID, owner.Platform, owner.VersionString)
+	}
+	return shared.WithRecoveryHints(err, line, screenshotVersionNotEditableHint)
+}
+
+// screenshotRelatedID reads the ID of a to-one relationship, or "" when the
+// read fails or the relationship is empty.
+func screenshotRelatedID(ctx context.Context, client *asc.Client, pathPrefix, id, relationship string) string {
+	body, err := client.RawRequestWithQuery(ctx, "GET", pathPrefix+url.PathEscape(id), url.Values{"include": {relationship}}, nil)
+	if err != nil {
+		return ""
+	}
+	var response struct {
+		Data struct {
+			Relationships map[string]struct {
+				Data *struct {
+					ID string `json:"id"`
+				} `json:"data"`
+			} `json:"relationships"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(body, &response) != nil || response.Data.Relationships[relationship].Data == nil {
+		return ""
+	}
+	return strings.TrimSpace(response.Data.Relationships[relationship].Data.ID)
 }
 
 // Screenshot library image outcomes of --prune-library.
