@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -420,6 +421,61 @@ func TestTestFlightBetaTestersInviteOutput(t *testing.T) {
 	}
 	if !strings.Contains(stdout, `"testerId":"tester-9"`) {
 		t.Fatalf("expected tester id in output, got %q", stdout)
+	}
+}
+
+// A removed tester stays listed as REVOKED, and Apple refuses to invite it
+// with 409 STATE_ERROR.TESTER_INVITE.REVOKED until it is back in a group.
+func TestTestFlightTestersInviteRemovedTester(t *testing.T) {
+	const invite = `{"data":{"type":"betaTesterInvitations","relationships":{"app":{"data":{"type":"apps","id":"app-1"}},"betaTester":{"data":{"type":"betaTesters","id":"%s"}}}}}`
+	for _, tt := range []struct {
+		name       string
+		group      string
+		addStatus  int
+		wantTester string
+		wantErr    string
+	}{
+		{name: "re-added to the group", group: "Beta", addStatus: http.StatusNoContent, wantTester: "tester-1"},
+		{name: "record deleted", group: "Beta", addStatus: http.StatusNotFound, wantTester: "tester-new"},
+		{name: "no group", wantErr: `testers invite: tester@example.com (tester-1) was removed from this app's testers; pass --group to add it back to a group and invite it`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "filter[email]=tester@example.com"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"betaTesters","id":"tester-1","attributes":{"email":"tester@example.com","state":"REVOKED"}}]}`))
+			args := []string{"testflight", "testers", "invite", "--app", "app-1", "--email", "tester@example.com"}
+			if tt.group != "" {
+				args = append(args, "--group", tt.group)
+				reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "limit=200"),
+					asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-9","attributes":{"name":"Beta"}}]}`))
+				add := asctest.JSON(tt.addStatus, "")
+				if tt.addStatus == http.StatusNotFound {
+					add = asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'betaTesters' with id 'tester-1'"}]}`)
+					reg.Register(asctest.POST("/v1/betaTesters").JSONBody(`{"data":{"type":"betaTesters","attributes":{"email":"tester@example.com"},"relationships":{"betaGroups":{"data":[{"type":"betaGroups","id":"group-9"}]}}}}`),
+						asctest.JSON(http.StatusCreated, `{"data":{"type":"betaTesters","id":"tester-new","attributes":{"email":"tester@example.com"}}}`))
+				}
+				reg.Register(asctest.POST("/v1/betaTesters/tester-1/relationships/betaGroups").JSONBody(`{"data":[{"type":"betaGroups","id":"group-9"}]}`), add)
+				reg.Register(asctest.POST("/v1/betaTesterInvitations").JSONBody(fmt.Sprintf(invite, tt.wantTester)),
+					asctest.JSON(http.StatusCreated, `{"data":{"type":"betaTesterInvitations","id":"invite-1"}}`))
+			}
+
+			stdout, _, err := runRootWithDeps(t, stubClient(t, reg), args...)
+			if tt.wantErr != "" {
+				if err == nil || err.Error() != tt.wantErr || stdout != "" {
+					t.Fatalf("err = %v, stdout = %q; want %q", err, stdout, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("run error: %v", err)
+			}
+			if !strings.Contains(stdout, `"testerId":"`+tt.wantTester+`"`) {
+				t.Fatalf("expected tester %s in output, got %q", tt.wantTester, stdout)
+			}
+		})
 	}
 }
 
