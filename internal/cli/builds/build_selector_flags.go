@@ -152,3 +152,8 @@ func (s BuildSelector) Validate() error {
 func (s BuildSelector) ResolveBuildID(ctx context.Context, client *asc.Client) (string, error) {
 	return s.flags.resolveBuildID(ctx, client)
 }
+
+// BuildID returns --build-id as given, or "" when the --app selector is used.
+func (s BuildSelector) BuildID() string {
+	return strings.TrimSpace(s.flags.value(s.flags.buildID))
+}

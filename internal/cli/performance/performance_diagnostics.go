@@ -61,6 +61,12 @@ Examples:
 			if err := selector.Validate(); err != nil {
 				return err
 			}
+			explicitBuildID := selector.BuildID()
+			if explicitBuildID != "" {
+				if err := validateDiagnosticSignaturesCursor(*next, explicitBuildID); err != nil {
+					return d.UsageErr(fmt.Errorf("performance diagnostics list: %w", err))
+				}
+			}
 
 			diagnosticTypes, err := normalizeDiagnosticSignatureTypes(shared.SplitCSVUpper(*diagnosticType))
 			if err != nil {
@@ -83,8 +89,10 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("performance diagnostics list: %w", err)
 			}
-			if err := validateDiagnosticSignaturesCursor(*next, trimmedBuildID); err != nil {
-				return d.UsageErr(fmt.Errorf("performance diagnostics list: %w", err))
+			if explicitBuildID == "" {
+				if err := validateDiagnosticSignaturesCursor(*next, trimmedBuildID); err != nil {
+					return d.UsageErr(fmt.Errorf("performance diagnostics list: %w", err))
+				}
 			}
 
 			opts := []asc.DiagnosticSignaturesOption{
