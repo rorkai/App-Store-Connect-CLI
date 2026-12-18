@@ -310,6 +310,8 @@ func (c *Client) doIdempotentMutation(ctx context.Context, method, path string, 
 	if err := validateMutatingRequestTarget(method, path); err != nil {
 		return nil, err
 	}
+	ctx, cancel := ApplyRequestTimeout(ctx)
+	defer cancel()
 
 	request, err := c.replayableRequest(method, path, body)
 	if err != nil {
