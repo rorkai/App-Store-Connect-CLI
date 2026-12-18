@@ -71,8 +71,8 @@ func TestGetVersion_NotMacOS(t *testing.T) {
 	defer func() { runtimeGOOS = prev }()
 
 	_, err := GetVersionScoped(context.Background(), GetVersionOptions{ProjectDir: projectDir})
-	if err == nil || !strings.Contains(err.Error(), "macOS") {
-		t.Fatalf("expected macOS error, got: %v", err)
+	if _, ok := errors.AsType[*CommandFailureError](err); !ok || !strings.Contains(err.Error(), "macOS") {
+		t.Fatalf("expected macOS tool failure, got: %v", err)
 	}
 }
 
@@ -113,8 +113,8 @@ func TestGetVersion_MissingAgvtool(t *testing.T) {
 	defer func() { runtimeGOOS = prevOS }()
 
 	_, err := GetVersionScoped(context.Background(), GetVersionOptions{ProjectDir: projectDir})
-	if err == nil || !strings.Contains(err.Error(), "agvtool") {
-		t.Fatalf("expected agvtool not found error, got: %v", err)
+	if _, ok := errors.AsType[*CommandFailureError](err); !ok || !strings.Contains(err.Error(), "agvtool") {
+		t.Fatalf("expected agvtool not found tool failure, got: %v", err)
 	}
 }
 
