@@ -130,6 +130,14 @@ func (c *Client) bearerToken(ctx context.Context) (string, error) {
 		}
 		flight := c.tokenFlight
 		if flight == nil {
+			if wait := c.tokenRetryAt.Sub(c.now()); wait > 0 {
+				retryErr := c.tokenRetryErr
+				c.tokenMu.Unlock()
+				if err := waitForTokenRetry(ctx, wait, retryErr); err != nil {
+					return "", err
+				}
+				continue
+			}
 			flight = &tokenFlight{done: make(chan struct{})}
 			c.tokenFlight = flight
 			c.tokenMu.Unlock()
@@ -159,11 +167,36 @@ func (c *Client) runTokenFlight(ctx context.Context, flight *tokenFlight) (strin
 	}
 	flight.token, flight.err = refreshed.accessToken, err
 	flight.abandoned = err != nil && (deadlineBound || ctx.Err() != nil)
+	if delayErr, ok := errors.AsType[*terminalTokenError](err); ok && deadlineBound {
+		c.tokenRetryAt, c.tokenRetryErr = c.now().Add(delayErr.retryAfter), err
+	}
 	c.tokenFlight = nil
 	c.tokenMu.Unlock()
 	close(flight.done)
 
 	return refreshed.accessToken, err
+}
+
+// waitForTokenRetry waits out the token endpoint's remaining Retry-After, or
+// fails fast with retryErr when ctx's deadline cannot cover it.
+func waitForTokenRetry(ctx context.Context, wait time.Duration, retryErr error) error {
+	if deadline, ok := ctx.Deadline(); ok {
+		if remaining := time.Until(deadline); wait >= remaining {
+			return &terminalTokenError{
+				msg:        fmt.Sprintf("token endpoint asked to wait %s more, which cannot be honored before the context deadline (%s remaining): %v", wait, remaining.Round(time.Millisecond), retryErr),
+				causes:     []error{retryErr},
+				retryAfter: wait,
+			}
+		}
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // refreshToken reports deadlineBound when the refresh failed only because a

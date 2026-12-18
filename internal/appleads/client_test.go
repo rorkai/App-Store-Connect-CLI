@@ -1175,6 +1175,7 @@ func TestBearerTokenWaiterOutlivesInitiatorRetryDeadline(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		var tokenRequests atomic.Int32
+		var retriedAt time.Time
 		release := make(chan struct{})
 		client, err := NewClient(Credentials{
 			ClientID:      "CLIENT123",
@@ -1189,6 +1190,7 @@ func TestBearerTokenWaiterOutlivesInitiatorRetryDeadline(t *testing.T) {
 					resp.Header.Set("Retry-After", "10")
 					return resp, nil
 				}
+				retriedAt = time.Now()
 				return jsonResponse(http.StatusOK, `{"access_token":"FRESH_TOKEN","token_type":"Bearer","expires_in":3600}`), nil
 			}),
 		}))
@@ -1198,24 +1200,94 @@ func TestBearerTokenWaiterOutlivesInitiatorRetryDeadline(t *testing.T) {
 
 		initiatorCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		var initiatorErr, waiterErr error
+		var initiatorErr, initiatorCtxErr, waiterErr error
 		var waiterToken string
 		var wg sync.WaitGroup
-		wg.Go(func() { _, initiatorErr = client.AccessToken(initiatorCtx) })
+		wg.Go(func() {
+			_, initiatorErr = client.AccessToken(initiatorCtx)
+			initiatorCtxErr = initiatorCtx.Err()
+		})
 		synctest.Wait()
 		wg.Go(func() { waiterToken, waiterErr = client.AccessToken(context.Background()) })
 		synctest.Wait()
+		rateLimitedAt := time.Now()
 		close(release)
 		wg.Wait()
 
-		if initiatorErr == nil || initiatorCtx.Err() != nil {
-			t.Fatalf("initiator = %v with context %v, want a Retry-After failure before its deadline", initiatorErr, initiatorCtx.Err())
+		if initiatorErr == nil || initiatorCtxErr != nil {
+			t.Fatalf("initiator = %v with context %v, want a Retry-After failure before its deadline", initiatorErr, initiatorCtxErr)
 		}
 		if waiterErr != nil || waiterToken != "FRESH_TOKEN" {
 			t.Fatalf("waiter without a deadline = (%q, %v), want FRESH_TOKEN", waiterToken, waiterErr)
 		}
 		if got := tokenRequests.Load(); got != 2 {
 			t.Fatalf("token HTTP requests = %d, want 2 (initiator's rate-limited refresh, then the waiter's own)", got)
+		}
+		if waited := retriedAt.Sub(rateLimitedAt); waited < 10*time.Second {
+			t.Fatalf("waiter's token request sent %s after the 429, want at least the 10s Retry-After", waited)
+		}
+	})
+}
+
+func TestBearerTokenHonorsRetryAfterTheInitiatorCouldNotWaitFor(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "3")
+	t.Setenv("ASC_BASE_DELAY", "1s")
+	t.Setenv("ASC_MAX_DELAY", "30s")
+	asc.ResetConfigCacheForTest()
+	t.Cleanup(asc.ResetConfigCacheForTest)
+
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		var requestTimes []time.Time
+		client, err := NewClient(Credentials{
+			ClientID:      "CLIENT123",
+			TeamID:        "TEAM123",
+			KeyID:         "KEY123",
+			PrivateKeyPEM: marshalECPrivateKeyPEM(t, testPrivateKey(t)),
+		}, WithTokenURL("https://appleid.test/auth/oauth2/token"), WithHTTPClient(&http.Client{
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				requestTimes = append(requestTimes, time.Now())
+				if len(requestTimes) == 1 {
+					resp := jsonResponse(http.StatusTooManyRequests, `{"error":"rate_limited"}`)
+					resp.Header.Set("Retry-After", "10")
+					return resp, nil
+				}
+				return jsonResponse(http.StatusOK, `{"access_token":"FRESH_TOKEN","token_type":"Bearer","expires_in":3600}`), nil
+			}),
+		}))
+		if err != nil {
+			t.Fatalf("NewClient() error: %v", err)
+		}
+
+		accessToken := func(timeout time.Duration) (string, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), timeout)
+			defer cancel()
+			return client.AccessToken(ctx)
+		}
+
+		if _, err := accessToken(5 * time.Second); err == nil {
+			t.Fatal("first caller error = nil, want the Retry-After failure it cannot wait for")
+		}
+
+		_, err = accessToken(3 * time.Second)
+		var provider interface{ RetryAfterDelay() time.Duration }
+		if !errors.As(err, &provider) || provider.RetryAfterDelay() != 10*time.Second {
+			t.Fatalf("short-deadline caller error = %v, want a fail-fast error with the 10s Retry-After", err)
+		}
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusTooManyRequests {
+			t.Fatalf("short-deadline caller error = %v, want the HTTP 429 *APIError", err)
+		}
+
+		token, err := accessToken(30 * time.Second)
+		if err != nil || token != "FRESH_TOKEN" {
+			t.Fatalf("long-deadline caller = (%q, %v), want FRESH_TOKEN", token, err)
+		}
+		if len(requestTimes) != 2 {
+			t.Fatalf("token HTTP requests = %d, want 2 (the rate-limited refresh, then one after Retry-After)", len(requestTimes))
+		}
+		if waited := requestTimes[1].Sub(start); waited < 10*time.Second {
+			t.Fatalf("second token request sent %s after the 429, want at least the 10s Retry-After", waited)
 		}
 	})
 }
