@@ -100,7 +100,7 @@ func ensureAppCreateUsersExist(ctx context.Context, d *shared.Deps, client *asc.
 		}
 		if user.Data.Attributes.AllAppsVisible {
 			return shared.WithDiagnostic(
-				d.MissingUsageError(fmt.Sprintf("user ID %q has access to all apps; --access limited requires users with limited app visibility", userID)),
+				d.InvalidUsageError(fmt.Sprintf("user ID %q has access to all apps; --access limited requires users with limited app visibility", userID)),
 				shared.DiagnosticInvalidInput,
 				"--user",
 			)

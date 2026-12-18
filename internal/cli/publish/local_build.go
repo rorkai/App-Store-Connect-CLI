@@ -236,7 +236,7 @@ func validateLocalBuildSelectors(d *shared.Deps, values *publishLocalBuildFlagVa
 		return d.MissingUsageError("exactly one of --workspace or --project is required")
 	}
 	if workspacePath != "" && projectPath != "" {
-		return d.MissingUsageError("exactly one of --workspace or --project is required")
+		return shared.WithDiagnostic(d.InvalidUsageError("exactly one of --workspace or --project is required"), shared.DiagnosticConflictingInput, "--workspace")
 	}
 	if values.trimmedScheme() == "" {
 		return d.RequiredFlagError("--scheme", "--scheme is required")

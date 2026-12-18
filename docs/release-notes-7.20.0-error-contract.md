@@ -48,6 +48,7 @@ The exit code and the text error are unchanged unless the table says so.
 | `asc pricing current --territory` with a territory that has no current price | `command_failed` | `state_not_ready`, with the `asc pricing current --all-territories` next step |
 | `asc localizations update --type app-info --id` with an app info localization that belongs to a different app than the selected one | `command_failed` | `invalid_input`, with a hint to pass `--app` for the app that owns it |
 | `asc apps info edit` when one or more locales fail | `command_failed`, without the failed locale's HTTP status | the first failed locale's error type, such as `request_failed` with `http_status`; exit code `1` as before |
+| Two flags that cannot be given together: `--name` and `--all` on `asc storekit auth logout`; `--signed-payload` and `--file` on `asc storekit notifications decode`; `--refund-amount` with a `--refund-type` other than `CUSTOM` on `asc storekit advanced-commerce refund`; `--territory` and `--all-territories` on `asc subscriptions offers introductory create`, `update` and `delete`; `--workspace` and `--project` on `asc publish testflight` and `asc publish appstore`; `--metadata-dir` and `--copy-metadata-from` on `asc release stage`; `--legacy` with a v2-only flag on `asc iap list` and `asc iap view`; `--fail-on-breaking` with a development target on `asc cloudkit schema diff` | `usage_error` | `conflicting_input` |
 
 A missing required flag whose error names the command first, such as
 `Error: screenshots reorder: --set-id is required`, now reports

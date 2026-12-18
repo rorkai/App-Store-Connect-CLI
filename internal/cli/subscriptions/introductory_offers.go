@@ -351,13 +351,15 @@ Timeouts:
 					"invalid value for --territory: cannot be empty",
 				)
 			}
-			if territoryProvided == *allTerritories {
-				kind := shared.UsageErrorMissingRequired
-				if territoryProvided {
-					kind = shared.UsageErrorInvalidValue
-				}
+			if territoryProvided && *allTerritories {
+				return shared.WithDiagnostic(subscriptionIntroductoryOfferSelectorUsageError(d,
+					shared.UsageErrorInvalidValue,
+					"exactly one of --territory or --all-territories is required",
+				), shared.DiagnosticConflictingInput, "--all-territories")
+			}
+			if !territoryProvided && !*allTerritories {
 				return subscriptionIntroductoryOfferSelectorUsageError(d,
-					kind,
+					shared.UsageErrorMissingRequired,
 					"exactly one of --territory or --all-territories is required",
 				)
 			}

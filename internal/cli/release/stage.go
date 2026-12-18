@@ -112,7 +112,10 @@ Examples:
 			if trimmedCopyMetadataFrom == "" && (len(copyFieldsValue) > 0 || len(excludeFieldsValue) > 0) {
 				return d.MissingUsageError("--copy-metadata-from is required when using --copy-fields or --exclude-fields")
 			}
-			if (trimmedMetadataDir == "" && trimmedCopyMetadataFrom == "") || (trimmedMetadataDir != "" && trimmedCopyMetadataFrom != "") {
+			if trimmedMetadataDir != "" && trimmedCopyMetadataFrom != "" {
+				return shared.WithDiagnostic(d.InvalidUsageError("exactly one of --metadata-dir or --copy-metadata-from is required"), shared.DiagnosticConflictingInput, "--copy-metadata-from")
+			}
+			if trimmedMetadataDir == "" && trimmedCopyMetadataFrom == "" {
 				return d.MissingUsageError("exactly one of --metadata-dir or --copy-metadata-from is required")
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {

@@ -500,7 +500,7 @@ asc cloudkit schema export --environment development --out schema.ckdb
 				}
 			}
 			if *failOnBreaking && toAPI != "PRODUCTION" {
-				return d.MissingUsageError("--fail-on-breaking requires " + toFlag + " production")
+				return shared.WithDiagnostic(d.InvalidUsageError("--fail-on-breaking requires "+toFlag+" production"), shared.DiagnosticConflictingInput, "--fail-on-breaking")
 			}
 			fromLabel := strings.ToLower(strings.TrimSpace(fromValue))
 			var fromSchema []byte

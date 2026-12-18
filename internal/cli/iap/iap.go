@@ -143,17 +143,17 @@ Examples:
 				return d.InvalidUsageError("iap list: --versions-limit must be between 1 and 50")
 			}
 			if *legacy && strings.TrimSpace(*fields) != "" {
-				return d.UsageError("iap list: --fields requires the v2 endpoint")
+				return shared.WithDiagnostic(d.InvalidUsageError("iap list: --fields requires the v2 endpoint"), shared.DiagnosticConflictingInput, "--legacy")
 			}
 			if *legacy && shared.FlagProvided(fs, "include") {
-				return d.UsageError("iap list: --include requires the v2 endpoint")
+				return shared.WithDiagnostic(d.InvalidUsageError("iap list: --include requires the v2 endpoint"), shared.DiagnosticConflictingInput, "--legacy")
 			}
 			if *legacy && (*includeVersions || *versionsLimit != 0 || strings.TrimSpace(*versionFields) != "") {
-				return d.UsageError("iap list: --include-versions, --versions-limit, and --version-fields require the v2 endpoint")
+				return shared.WithDiagnostic(d.InvalidUsageError("iap list: --include-versions, --versions-limit, and --version-fields require the v2 endpoint"), shared.DiagnosticConflictingInput, "--legacy")
 			}
 			for _, name := range []string{"product-id", "name", "state", "type", "sort"} {
 				if *legacy && shared.FlagProvided(fs, name) {
-					return d.MissingUsageErrorf("iap list: --%s requires the v2 endpoint", name)
+					return shared.WithDiagnostic(d.InvalidUsageErrorf("iap list: --%s requires the v2 endpoint", name), shared.DiagnosticConflictingInput, "--legacy")
 				}
 			}
 			for _, selector := range []struct {
@@ -330,13 +330,13 @@ Examples:
 					return d.InvalidUsageError("iap view: --versions-limit must be between 1 and 50")
 				}
 				if *legacy && strings.TrimSpace(*fields) != "" {
-					return d.UsageError("iap view: --fields requires the v2 endpoint")
+					return shared.WithDiagnostic(d.InvalidUsageError("iap view: --fields requires the v2 endpoint"), shared.DiagnosticConflictingInput, "--legacy")
 				}
 				if *legacy && shared.FlagProvided(fs, "include") {
-					return d.UsageError("iap view: --include requires the v2 endpoint")
+					return shared.WithDiagnostic(d.InvalidUsageError("iap view: --include requires the v2 endpoint"), shared.DiagnosticConflictingInput, "--legacy")
 				}
 				if *legacy && (*includeVersions || *versionsLimit != 0 || strings.TrimSpace(*versionFields) != "") {
-					return d.UsageError("iap view: --include-versions, --versions-limit, and --version-fields require the v2 endpoint")
+					return shared.WithDiagnostic(d.InvalidUsageError("iap view: --include-versions, --versions-limit, and --version-fields require the v2 endpoint"), shared.DiagnosticConflictingInput, "--legacy")
 				}
 				fieldValues, err := shared.NormalizeSelection(*fields, iapVersionIAPFields, "--fields")
 				if err != nil {

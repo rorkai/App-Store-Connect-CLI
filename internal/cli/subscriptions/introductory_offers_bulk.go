@@ -104,7 +104,10 @@ func validateIntroductoryOfferBulkTerritorySelector(d *shared.Deps, fs *flag.Fla
 	if territoryProvided && trimmed == "" {
 		return nil, d.InvalidUsageError("invalid value for --territory: cannot be empty")
 	}
-	if territoryProvided == allTerritories {
+	if territoryProvided && allTerritories {
+		return nil, shared.WithDiagnostic(d.InvalidUsageError("exactly one of --territory or --all-territories is required"), shared.DiagnosticConflictingInput, "--all-territories")
+	}
+	if !territoryProvided && !allTerritories {
 		return nil, d.MissingUsageError("exactly one of --territory or --all-territories is required")
 	}
 	if !territoryProvided {

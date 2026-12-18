@@ -181,7 +181,10 @@ Examples:
 					request.RefundRiskingPreference = &value
 				}
 				custom := request.RefundItem.RefundType == "CUSTOM"
-				if custom != shared.FlagProvided(fs, "refund-amount") {
+				if !custom && shared.FlagProvided(fs, "refund-amount") {
+					return shared.WithDiagnostic(d.InvalidUsageError("--refund-amount is required for --refund-type CUSTOM and allowed only with it"), shared.DiagnosticConflictingInput, "--refund-amount")
+				}
+				if custom && !shared.FlagProvided(fs, "refund-amount") {
 					return d.MissingUsageError("--refund-amount is required for --refund-type CUSTOM and allowed only with it")
 				}
 				if custom {
