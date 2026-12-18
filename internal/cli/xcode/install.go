@@ -88,7 +88,7 @@ Examples:
 				if result != nil {
 					diagnostic := installFailureDiagnostic(result)
 					fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", diagnostic)
-					return shared.NewStderrReportedError(shared.NewErrorWithCause(errors.New(diagnostic), installErr))
+					return shared.NewStderrReportedError(classifyInstallFailure(result.FailureCode, shared.NewErrorWithCause(errors.New(diagnostic), installErr)))
 				}
 				return shared.NewErrorWithCause(errors.New("xcode install failed"), installErr)
 			}
@@ -105,6 +105,23 @@ func installFailureDiagnostic(result *asc.XcodeInstallResult) string {
 		return "xcode install failed"
 	}
 	return fmt.Sprintf("xcode install failed at %s (%s)", result.FailureStage, result.FailureCode)
+}
+
+// classifyInstallFailure reports a failure the caller's IPA or device caused,
+// or that devicectl reported, as a validation failure instead of an internal
+// error.
+func classifyInstallFailure(code string, err error) error {
+	switch code {
+	case "ipa_preflight_failed", "profile_not_installable":
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--ipa")
+	case "device_not_found", "device_unavailable", "profile_device_mismatch":
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--device-id")
+	case "devicectl_unavailable", "device_discovery_failed", "device_discovery_invalid_response",
+		"install_failed", "install_invalid_response", "verification_failed", "launch_failed":
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticDependencyFailed, "")
+	default:
+		return err
+	}
 }
 
 func knownInstallFailureStage(value string) bool {

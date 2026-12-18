@@ -75,6 +75,28 @@ func TestRunXcodeLocalFailuresAreClassified(t *testing.T) {
 	if err := os.WriteFile(exportOptions, []byte(`<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>method</key><string>app-store-connect</string></dict></plist>`), 0o600); err != nil {
 		t.Fatalf("WriteFile() export options error: %v", err)
 	}
+	libraryArchive := filepath.Join(workDir, "Library.xcarchive")
+	if err := os.Mkdir(libraryArchive, 0o755); err != nil {
+		t.Fatalf("Mkdir() library archive error: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(libraryArchive, "Info.plist"), []byte(`<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Name</key><string>Library</string></dict></plist>`), 0o600); err != nil {
+		t.Fatalf("WriteFile() library archive error: %v", err)
+	}
+	unsignedArchive := filepath.Join(workDir, "Unsigned.xcarchive")
+	unsignedApp := filepath.Join(unsignedArchive, "Products", "Applications", "App.app")
+	if err := os.MkdirAll(unsignedApp, 0o755); err != nil {
+		t.Fatalf("MkdirAll() unsigned archive error: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(unsignedArchive, "Info.plist"), []byte(`<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>ApplicationProperties</key><dict><key>ApplicationPath</key><string>Applications/App.app</string><key>CFBundleIdentifier</key><string>com.example.app</string></dict></dict></plist>`), 0o600); err != nil {
+		t.Fatalf("WriteFile() unsigned archive error: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(unsignedApp, "Info.plist"), []byte(`<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.example.app</string><key>DTPlatformName</key><string>iphoneos</string></dict></plist>`), 0o600); err != nil {
+		t.Fatalf("WriteFile() unsigned app error: %v", err)
+	}
+	unreadableIPA := filepath.Join(workDir, "Unreadable.ipa")
+	if err := os.WriteFile(unreadableIPA, []byte("not a zip archive"), 0o600); err != nil {
+		t.Fatalf("WriteFile() IPA error: %v", err)
+	}
 	emptyDir := t.TempDir()
 	multiDir := t.TempDir()
 	for _, name := range []string{"One.xcodeproj", "Two.xcodeproj"} {
@@ -147,7 +169,9 @@ func TestRunXcodeLocalFailuresAreClassified(t *testing.T) {
 		name          string
 		args          []string
 		fakeXcode     bool
+		noXcodebuild  bool
 		agvtool       string
+		wantStdout    bool
 		wantStderr    string
 		wantDiagnosis shared.DiagnosticCode
 		wantParameter string
@@ -165,6 +189,75 @@ func TestRunXcodeLocalFailuresAreClassified(t *testing.T) {
 			fakeXcode:     true,
 			wantStderr:    "cannot find value in scope",
 			wantDiagnosis: shared.DiagnosticDependencyFailed,
+		},
+		{
+			name:          "archive when xcrun cannot find xcodebuild",
+			args:          []string{"xcode", "archive", "--project", projectPath, "--scheme", "App", "--archive-path", filepath.Join(workDir, "out.xcarchive")},
+			noXcodebuild:  true,
+			wantStderr:    "xcodebuild not usable",
+			wantDiagnosis: shared.DiagnosticDependencyFailed,
+		},
+		{
+			name:          "export preflight when xcrun cannot find xcodebuild",
+			args:          []string{"xcode", "export", "--archive-path", archivePath, "--ipa-path", filepath.Join(workDir, "out.ipa")},
+			noXcodebuild:  true,
+			wantStderr:    "xcodebuild not usable",
+			wantDiagnosis: shared.DiagnosticDependencyFailed,
+		},
+		{
+			name:          "archive into an existing result bundle",
+			args:          []string{"xcode", "archive", "--project", projectPath, "--scheme", "App", "--archive-path", filepath.Join(workDir, "out.xcarchive"), "--result-bundle-path", archivePath},
+			fakeXcode:     true,
+			wantStderr:    "--result-bundle-path already exists",
+			wantDiagnosis: shared.DiagnosticInvalidInput,
+			wantParameter: "--result-bundle-path",
+		},
+		{
+			name:          "archive source provenance outside a Git checkout",
+			args:          []string{"xcode", "archive", "--project", projectPath, "--scheme", "App", "--archive-path", filepath.Join(workDir, "out.xcarchive"), "--source-provenance"},
+			fakeXcode:     true,
+			wantStderr:    "--source-provenance could not read the project checkout",
+			wantDiagnosis: shared.DiagnosticInvalidInput,
+			wantParameter: "--source-provenance",
+		},
+		{
+			name:          "export-options generate over an existing file",
+			args:          []string{"xcode", "export-options", "generate", "--archive-path", archivePath, "--output-path", exportOptions},
+			wantStderr:    "export options path already exists; pass --overwrite to replace it",
+			wantDiagnosis: shared.DiagnosticInvalidInput,
+			wantParameter: "--output-path",
+		},
+		{
+			name:          "export-options generate from an archive without an app",
+			args:          []string{"xcode", "export-options", "generate", "--archive-path", libraryArchive, "--output-path", filepath.Join(workDir, "Generated.plist")},
+			wantStderr:    "archive Info.plist missing ApplicationProperties",
+			wantDiagnosis: shared.DiagnosticInvalidInput,
+			wantParameter: "--archive-path",
+		},
+		{
+			name:          "manual export-options generate from an archive without a provisioning profile",
+			args:          []string{"xcode", "export-options", "generate", "--archive-path", unsignedArchive, "--signing-style", "manual", "--output-path", filepath.Join(workDir, "Manual.plist")},
+			fakeXcode:     true,
+			wantStderr:    "read iOS archive",
+			wantDiagnosis: shared.DiagnosticInvalidInput,
+			wantParameter: "--archive-path",
+		},
+		{
+			name:          "validate an unreadable IPA",
+			args:          []string{"xcode", "validate", "--ipa", unreadableIPA, "--api-key", "KEY", "--api-issuer", "ISSUER"},
+			fakeXcode:     true,
+			wantStderr:    "inspect IPA metadata before validation",
+			wantDiagnosis: shared.DiagnosticInvalidInput,
+			wantParameter: "--ipa",
+		},
+		{
+			name:          "install an unreadable IPA",
+			args:          []string{"xcode", "install", "--ipa", unreadableIPA, "--device-id", "DEVICE", "--output", "json"},
+			fakeXcode:     true,
+			wantStdout:    true,
+			wantStderr:    "xcode install failed at profile-preflight (ipa_preflight_failed)",
+			wantDiagnosis: shared.DiagnosticInvalidInput,
+			wantParameter: "--ipa",
 		},
 		{
 			name:          "version view without a project",
@@ -310,6 +403,17 @@ func TestRunXcodeLocalFailuresAreClassified(t *testing.T) {
 				}
 				installFailingXcodebuild(t, test.agvtool)
 			}
+			if test.noXcodebuild {
+				if runtime.GOOS != "darwin" {
+					t.Skip("xcodebuild lookups require macOS")
+				}
+				fakeXcrun := filepath.Join(t.TempDir(), "xcrun")
+				if err := os.WriteFile(fakeXcrun, []byte("#!/bin/sh\nprintf 'xcrun: error: unable to find utility \"xcodebuild\"\\n' >&2\nexit 72\n"), 0o700); err != nil {
+					t.Fatalf("WriteFile() xcrun error: %v", err)
+				}
+				t.Cleanup(localxcode.OverrideTrustedXcrunPathForTesting(fakeXcrun))
+				t.Setenv("DEVELOPER_DIR", t.TempDir())
+			}
 
 			originalEmitTelemetry := emitTelemetry
 			t.Cleanup(func() { emitTelemetry = originalEmitTelemetry })
@@ -329,7 +433,7 @@ func TestRunXcodeLocalFailuresAreClassified(t *testing.T) {
 			if ascRequests != 0 {
 				t.Fatalf("App Store Connect requests = %d, want none before the local failure", ascRequests)
 			}
-			if stdout != "" {
+			if !test.wantStdout && stdout != "" {
 				t.Fatalf("stdout = %q, want empty", stdout)
 			}
 			if !strings.Contains(stderr, test.wantStderr) {

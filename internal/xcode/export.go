@@ -581,10 +581,10 @@ func findExportedArtifact(exportDir, extension, artifactName string) (string, er
 		return "", fmt.Errorf("scan exported %s: %w", strings.ToLower(artifactName), err)
 	}
 	if len(matches) == 0 {
-		return "", fmt.Errorf("xcodebuild export did not produce a %s file", extension)
+		return "", &CommandFailureError{message: fmt.Sprintf("xcodebuild export did not produce a %s file", extension)}
 	}
 	if len(matches) > 1 {
-		return "", fmt.Errorf("xcodebuild export produced multiple %s files", extension)
+		return "", &CommandFailureError{message: fmt.Sprintf("xcodebuild export produced multiple %s files", extension)}
 	}
 	return matches[0], nil
 }

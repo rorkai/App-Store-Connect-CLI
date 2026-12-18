@@ -63,7 +63,7 @@ func Archive(ctx context.Context, opts ArchiveOptions) (*ArchiveResult, error) {
 	if opts.SourceProvenance {
 		checkout, err = readArchiveProjectCheckout(ctx, opts.ProjectPath)
 		if err != nil {
-			return nil, err
+			return nil, inputErrorFrom("--source-provenance", err)
 		}
 	}
 	destination := opts.ArchivePath

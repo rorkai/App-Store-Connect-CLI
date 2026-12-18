@@ -1022,6 +1022,9 @@ func TestValidateClassifiesAltoolOutputWithZeroExit(t *testing.T) {
 				if !strings.Contains(err.Error(), tt.wantDetail) {
 					t.Fatalf("Validate() error = %q, want detail %q", err, tt.wantDetail)
 				}
+				if failure := (*CommandFailureError)(nil); !errors.As(err, &failure) {
+					t.Fatalf("Validate() error = %T, want *CommandFailureError", err)
+				}
 				if tt.maxDetailBytes > 0 {
 					detail := strings.TrimPrefix(err.Error(), "xcrun altool validate failed: ")
 					if len(detail) > tt.maxDetailBytes {
@@ -1488,14 +1491,15 @@ func TestExportWritesPKGAtExactPathAndReturnsArchiveMetadata(t *testing.T) {
 
 func TestExportRejectsUnsafePKGWithoutReplacingDestination(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		helperMode string
-		wantError  string
+		name        string
+		helperMode  string
+		wantError   string
+		toolFailure bool
 	}{
-		{name: "missing", wantError: "did not produce a .pkg file"},
+		{name: "missing", wantError: "did not produce a .pkg file", toolFailure: true},
 		{name: "empty", helperMode: "empty", wantError: "exported PKG is empty"},
 		{name: "directory", helperMode: "directory", wantError: "exported PKG is not a regular file"},
-		{name: "multiple", helperMode: "multiple", wantError: "produced multiple .pkg files"},
+		{name: "multiple", helperMode: "multiple", wantError: "produced multiple .pkg files", toolFailure: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tempDir := t.TempDir()
@@ -1527,6 +1531,9 @@ func TestExportRejectsUnsafePKGWithoutReplacingDestination(t *testing.T) {
 			})
 			if err == nil || !strings.Contains(err.Error(), tc.wantError) {
 				t.Fatalf("Export() error = %v, want %q", err, tc.wantError)
+			}
+			if failure := (*CommandFailureError)(nil); errors.As(err, &failure) != tc.toolFailure {
+				t.Fatalf("Export() error = %T, want tool failure %t", err, tc.toolFailure)
 			}
 			data, readErr := os.ReadFile(pkgPath)
 			if readErr != nil {

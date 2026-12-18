@@ -71,7 +71,7 @@ func generateMacManualExportOptions(ctx context.Context, archivePath, teamID str
 	if _, err := captureBitriseStdout(func() error {
 		archiveInfo, err := readMacArchiveExportInfoFn(ctx, archivePath)
 		if err != nil {
-			return err
+			return inputErrorFrom("--archive-path", err)
 		}
 		profiles, err := installedMacProvisioningProfileInfosFn(ctx)
 		if err != nil {
@@ -86,7 +86,7 @@ func generateMacManualExportOptions(ctx context.Context, archivePath, teamID str
 			return fmt.Errorf("read installed installer-signing identities: %w", err)
 		}
 		manual, err = resolveMacManualExportOptions(archiveInfo, profiles, certificates, installerCertificates, teamID)
-		return err
+		return inputErrorFrom("--signing-style", err)
 	}); err != nil {
 		return manualExportOptions{}, err
 	}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -817,12 +818,25 @@ func (e *ProjectSelectionError) Unwrap() error { return e.err }
 type InputError struct {
 	Flag    string
 	message string
+	err     error
 }
 
 func (e *InputError) Error() string { return e.message }
 
+func (e *InputError) Unwrap() error { return e.err }
+
 func inputErrorf(flag, format string, args ...any) error {
 	return &InputError{Flag: flag, message: fmt.Sprintf(format, args...)}
+}
+
+// inputErrorFrom reports err as caused by the value of flag. Cancellation and
+// file-system errors keep their own classification.
+func inputErrorFrom(flag string, err error) error {
+	var pathErr *fs.PathError
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.As(err, &pathErr) {
+		return err
+	}
+	return &InputError{Flag: flag, message: err.Error(), err: err}
 }
 
 // scopeFlag names the scope flag a caller set: --target when present,

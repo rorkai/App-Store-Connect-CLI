@@ -111,9 +111,12 @@ func ensureXcodeAvailableWithEnvironment(ctx context.Context, environment []stri
 	}
 	if err := runXcodebuildWithEnvironment(ctx, []string{"-version"}, environment, io.Discard, terminateProcessGroup); err != nil {
 		if isTrustedXcodeToolUnavailable(err, "xcodebuild") {
-			return fmt.Errorf("xcodebuild not available; install Xcode and ensure the active developer directory is configured")
+			return &CommandFailureError{message: "xcodebuild not available; install Xcode and ensure the active developer directory is configured", err: err}
 		}
-		return fmt.Errorf("xcodebuild not usable: %w", err)
+		if contextError(ctx) != nil {
+			return fmt.Errorf("xcodebuild not usable: %w", err)
+		}
+		return &CommandFailureError{message: fmt.Sprintf("xcodebuild not usable: %v", err), err: err}
 	}
 	return nil
 }
