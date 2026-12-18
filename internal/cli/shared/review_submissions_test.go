@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -117,25 +118,19 @@ func TestShouldPreferLatestReviewSubmissionTreatsCompletingAsActive(t *testing.T
 func TestNormalizeReviewSubmissionStates_AcceptsCaseAndWhitespace(t *testing.T) {
 	t.Parallel()
 
-	input := []string{" ready_for_review ", "complete"}
-	got, err := NormalizeReviewSubmissionStates(input)
+	got, err := NormalizeReviewSubmissionStates(" ready_for_review , complete")
 	if err != nil {
 		t.Fatalf("NormalizeReviewSubmissionStates() error: %v", err)
 	}
-	if len(got) != len(input) {
-		t.Fatalf("expected %d states, got %d", len(input), len(got))
-	}
-	for i := range input {
-		if got[i] != input[i] {
-			t.Fatalf("expected state %d to remain %q, got %q", i, input[i], got[i])
-		}
+	if want := []string{"READY_FOR_REVIEW", "COMPLETE"}; !slices.Equal(got, want) {
+		t.Fatalf("NormalizeReviewSubmissionStates() = %v, want %v", got, want)
 	}
 }
 
 func TestNormalizeReviewSubmissionStates_RejectsUnknownValue(t *testing.T) {
 	t.Parallel()
 
-	_, err := NormalizeReviewSubmissionStates([]string{"NOT_A_STATE"})
+	_, err := NormalizeReviewSubmissionStates("NOT_A_STATE")
 	if err == nil {
 		t.Fatal("expected error for unknown state")
 	}

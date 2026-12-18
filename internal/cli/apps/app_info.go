@@ -139,11 +139,11 @@ Examples:
 			}
 			appInfoMode := len(includeValues) > 0 || len(fieldValues) > 0 || infoIDValue != ""
 
-			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
+			platforms, err := shared.NormalizeAppStoreVersionPlatforms(*platform)
 			if err != nil {
 				return d.UsageErr(err)
 			}
-			states, err := shared.NormalizeAppStoreVersionStates(shared.SplitCSVUpper(*state))
+			states, err := shared.NormalizeAppStoreVersionStates(*state)
 			if err != nil {
 				return d.UsageErr(err)
 			}
@@ -381,11 +381,11 @@ Examples:
 				return shared.MissingRequiredUsageError("")
 			}
 
-			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
+			platforms, err := shared.NormalizeAppStoreVersionPlatforms(*platform)
 			if err != nil {
 				return d.UsageErr(err)
 			}
-			states, err := shared.NormalizeAppStoreVersionStates(shared.SplitCSVUpper(*state))
+			states, err := shared.NormalizeAppStoreVersionStates(*state)
 			if err != nil {
 				return d.UsageErr(err)
 			}

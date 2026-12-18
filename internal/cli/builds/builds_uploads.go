@@ -79,7 +79,7 @@ Examples:
 				return flag.ErrHelp
 			}
 
-			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
+			platforms, err := shared.NormalizeAppStoreVersionPlatforms(*platform)
 			if err != nil {
 				return d.UsageErr(fmt.Errorf("builds uploads list: %w", err))
 			}

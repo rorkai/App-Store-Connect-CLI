@@ -645,11 +645,6 @@ func resolveBuildsListInclude(d *shared.Deps, value string) ([]string, error) {
 		return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageErr(err), hint), shared.DiagnosticInvalidInput, "--include")
 	}
 	items := shared.SplitUniqueCSV(value)
-	if strings.TrimSpace(value) != "" && len(items) == 0 {
-		err := d.InvalidUsageErrorf("--include must be a comma-separated list of: %s", strings.Join(buildsListIncludeValues, ", "))
-		return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, hint), shared.DiagnosticInvalidInput, "--include")
-	}
-
 	include := []string{buildsListDefaultInclude}
 	for _, item := range items {
 		if item != buildsListDefaultInclude {

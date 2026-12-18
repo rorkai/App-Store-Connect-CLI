@@ -171,15 +171,18 @@ func TestBuildsSelectorValidationExposesStructuredDiagnostics(t *testing.T) {
 
 func TestBuildsInfoInvalidIncludeExposesDiagnosticAndJSONHint(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
-	for _, value := range []string{"betaGroup", " , "} {
+	for value, wantErr := range map[string]string{
+		"betaGroup": "--include must be a comma-separated list of:",
+		" , ":       "--include must not be empty",
+	} {
 		t.Run(value, func(t *testing.T) {
 			d, stderrBuf := newBuildsTestDeps(nil)
 			err := newBuildsInfoCommand(d).ParseAndRun(context.Background(), []string{"--build-id", "build-1", "--include", value})
 			if !errors.Is(err, flag.ErrHelp) {
 				t.Fatalf("error = %v, want flag.ErrHelp", err)
 			}
-			if !strings.Contains(stderrBuf.String(), "--include must be a comma-separated list of:") {
-				t.Fatalf("stderr = %q, want allowed include list", stderrBuf.String())
+			if !strings.Contains(stderrBuf.String(), wantErr) {
+				t.Fatalf("stderr = %q, want %q", stderrBuf.String(), wantErr)
 			}
 			diag, ok := shared.DiagnosticFromError(err)
 			if !ok || diag.Code != shared.DiagnosticInvalidInput || diag.Parameter != "--include" {
