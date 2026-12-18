@@ -3,7 +3,9 @@ package config
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -122,12 +124,57 @@ func TestUpdateAllAtRejectsPathsReachingOneConfig(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel()
 			err := UpdateAllAt(ctx, []string{filepath.Join(dir, "config.json"), test.other}, func(cfgs []*Config, _ []bool) error {
-				cfgs[0].AppID = "changed"
+				for _, cfg := range cfgs {
+					cfg.AppID = "changed"
+				}
 				return nil
 			})
 			if err == nil || errors.Is(err, context.Canceled) {
 				t.Fatalf("UpdateAllAt() error = %v; want a duplicate path error, not a wait on its own lock", err)
 			}
 		})
+	}
+}
+
+func TestUpdateAllAtLeavesUnchangedConfigInReadOnlyDirectoryUnlocked(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not enforce POSIX directory permissions")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses directory write permission")
+	}
+	readOnlyDir := t.TempDir()
+	readOnly := filepath.Join(readOnlyDir, "config.json")
+	if err := SaveAt(readOnly, &Config{AppID: "123"}); err != nil {
+		t.Fatalf("SaveAt() error: %v", err)
+	}
+	if err := os.Remove(readOnly + ".lock"); err != nil {
+		t.Fatalf("Remove() error: %v", err)
+	}
+	if err := os.Chmod(readOnlyDir, 0o500); err != nil {
+		t.Fatalf("Chmod() error: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(readOnlyDir, 0o700) })
+	writable := filepath.Join(t.TempDir(), "config.json")
+	if err := SaveAt(writable, &Config{DefaultKeyName: "work"}); err != nil {
+		t.Fatalf("SaveAt() error: %v", err)
+	}
+
+	err := UpdateAllAt(context.Background(), []string{readOnly, writable}, func(cfgs []*Config, _ []bool) error {
+		cfgs[1].DefaultKeyName = ""
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("UpdateAllAt() error: %v", err)
+	}
+	cfg, err := LoadAt(writable)
+	if err != nil {
+		t.Fatalf("LoadAt() error: %v", err)
+	}
+	if cfg.DefaultKeyName != "" {
+		t.Fatalf("default_key_name = %q, want removed", cfg.DefaultKeyName)
+	}
+	if _, err := os.Lstat(readOnly + ".lock"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Lstat(read-only lock) error = %v, want not exist", err)
 	}
 }
