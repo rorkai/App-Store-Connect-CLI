@@ -1073,7 +1073,7 @@ func startSRPSignin(ctx context.Context, client *http.Client, username, serviceK
 		A := new(big.Int).Exp(g, a, n)
 		aBase64 := base64.StdEncoding.EncodeToString(A.Bytes())
 
-		initResp, err := signinInitContinuing(ctx, client, username, aBase64, serviceKey, continuation)
+		initResp, err := signinInit(ctx, client, username, aBase64, serviceKey, continuation)
 		if err == nil {
 			return a, A, initResp, nil
 		}
@@ -1379,11 +1379,7 @@ type signinInitContinuation struct {
 	sessionID string
 }
 
-func signinInit(ctx context.Context, client *http.Client, username, aBase64, serviceKey string) (*signinInitResponse, error) {
-	return signinInitContinuing(ctx, client, username, aBase64, serviceKey, signinInitContinuation{})
-}
-
-func signinInitContinuing(ctx context.Context, client *http.Client, username, aBase64, serviceKey string, continuation signinInitContinuation) (*signinInitResponse, error) {
+func signinInit(ctx context.Context, client *http.Client, username, aBase64, serviceKey string, continuation signinInitContinuation) (*signinInitResponse, error) {
 	ctx, cancel := requestContext(ctx)
 	defer cancel()
 	reqBody := map[string]any{

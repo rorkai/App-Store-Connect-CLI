@@ -70,7 +70,7 @@ func TestSigninInitSendsEachCookieOnceWithQuotedTrustCookie(t *testing.T) {
 		return jsonResponse(http.StatusOK, signinInitFixtureBody(t), nil), nil
 	})}
 
-	if _, err := signinInit(context.Background(), client, staleCookieTestAppleID, "A", "service-key"); err != nil {
+	if _, err := signinInit(context.Background(), client, staleCookieTestAppleID, "A", "service-key", signinInitContinuation{}); err != nil {
 		t.Fatalf("signinInit: %v", err)
 	}
 }
@@ -278,7 +278,7 @@ func TestSigninStageServiceErrorIsActionable(t *testing.T) {
 			})}
 			var err error
 			if stage == "signin_init" {
-				_, err = signinInit(context.Background(), client, staleCookieTestAppleID, "A", "service-key")
+				_, err = signinInit(context.Background(), client, staleCookieTestAppleID, "A", "service-key", signinInitContinuation{})
 			} else {
 				err = signinComplete(context.Background(), client, staleCookieTestAppleID, "m1", "m2", json.RawMessage(`{}`), "service-key", "")
 			}
@@ -343,7 +343,7 @@ func TestSigninStageDebugLogShowsRedactedBodyExcerpt(t *testing.T) {
 			Body:       io.NopCloser(strings.NewReader("<html><head><title>Service Unavailable</title></head><body>" + staleCookieTestAppleID + "</body></html>")),
 		}, nil
 	})}
-	_, _ = signinInit(context.Background(), htmlClient, staleCookieTestAppleID, "A", "service-key")
+	_, _ = signinInit(context.Background(), htmlClient, staleCookieTestAppleID, "A", "service-key", signinInitContinuation{})
 	output = logs.String()
 	if !strings.Contains(output, "Service Unavailable") {
 		t.Fatalf("expected HTML title in debug output, got %q", output)

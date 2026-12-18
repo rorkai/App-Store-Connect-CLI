@@ -1958,7 +1958,7 @@ func TestWebRequestsGetTheRequestTimeoutUnlessTheCallerSetADeadline(t *testing.T
 		{"auth service key and its fallback", 2, func(ctx context.Context, hc *http.Client) { _, _ = getAuthServiceKey(ctx, hc) }},
 		{"hashcash", 1, func(ctx context.Context, hc *http.Client) { _, _ = getHashcash(ctx, hc, "service-key") }},
 		{"sign-in init", 1, func(ctx context.Context, hc *http.Client) {
-			_, _ = signinInit(ctx, hc, "user@example.com", "a", "service-key")
+			_, _ = signinInit(ctx, hc, "user@example.com", "a", "service-key", signinInitContinuation{})
 		}},
 		{"sign-in complete", 1, func(ctx context.Context, hc *http.Client) {
 			_ = signinComplete(ctx, hc, "user@example.com", "m1", "m2", nil, "service-key", "hashcash")
