@@ -22,7 +22,7 @@ const maxUnknownFlagSuggestions = 3
 // only ever printed when the command being invoked really defines it, so an
 // entry can list every canonical form the CLI uses for that concept.
 var flagSynonyms = map[string][]string{
-	"app":         {"id", "bundle"},
+	"app":         {"bundle"},
 	"app-id":      {"app", "id"},
 	"all":         {"paginate"},
 	"app-info-id": {"info-id", "app-info"},
@@ -48,7 +48,8 @@ var flagSynonyms = map[string][]string{
 	"version":     {"version-id", "app-store-version-id"},
 	"version-id":  {"version", "app-store-version-id", "id"},
 
-	"in-app-purchase-id": {"iap-id"},
+	"app-store-version-id": {"version-id"},
+	"in-app-purchase-id":   {"iap-id"},
 }
 
 // conditionalSynonym is a synonym target that is only right when the target's
@@ -76,6 +77,11 @@ var conditionalSynonyms = map[string][]conditionalSynonym{
 		{target: "path", when: isOutputDestinationUsage},
 	},
 	"format": {{target: "output", when: func(usage string) bool { return !isPathValuedUsage(usage) }}},
+	"output": {{target: "format", when: func(usage string) bool { return strings.Contains(strings.ToLower(usage), "output format") }}},
+	"app":    {{target: "id", when: (&lazyregexp.Regexp{Expr: `(?i)\bapp IDs?\b`}).MatchString}},
+	"app-store-version-id": {
+		{target: "version", when: (&lazyregexp.Regexp{Expr: `(?i)\bversion IDs?\b`}).MatchString},
+	},
 	// Only a `--path` whose help names the artifact, never a metadata directory.
 	"ipa": {{target: "path", when: (&lazyregexp.Regexp{Expr: `(?i)\bipa\b`}).MatchString}},
 	"pkg": {{target: "path", when: (&lazyregexp.Regexp{Expr: `(?i)\bpkg\b`}).MatchString}},
@@ -114,7 +120,7 @@ var identifierFlagNouns = map[string]struct{}{
 	"app": {}, "application": {}, "build": {}, "bundle": {}, "certificate": {},
 	"device": {}, "experience": {}, "group": {}, "item": {}, "key": {},
 	"localization": {}, "page": {}, "product": {}, "profile": {}, "run": {}, "screenshot": {},
-	"submission": {}, "subscription": {}, "tester": {}, "territory": {},
+	"submission": {}, "subscription": {}, "tester": {},
 	"version": {}, "workflow": {},
 }
 
@@ -196,13 +202,22 @@ func unknownFlagSuggestions(flags *flag.FlagSet, flagName string, options unknow
 	for _, synonym := range flagSynonyms[name] {
 		add(synonym)
 	}
+	rejected := map[string]struct{}{}
 	for _, conditional := range conditionalSynonyms[name] {
-		if usage, ok := defined[conditional.target]; ok && conditional.when(usage) {
+		usage, ok := defined[conditional.target]
+		if !ok {
+			continue
+		}
+		if conditional.when(usage) {
 			add(conditional.target)
+		} else {
+			rejected[conditional.target] = struct{}{}
 		}
 	}
 	for _, nearest := range suggest.Flags(name, names) {
-		add(nearest)
+		if _, ok := rejected[nearest]; !ok {
+			add(nearest)
+		}
 	}
 	if len(suggestions) == 0 && options.allowSelectorFallback {
 		if selector := identifierSelectorFlag(name, candidates); selector != "" && !slices.Contains(options.passed, selector) {

@@ -349,6 +349,61 @@ func TestUnknownFlagSuggestionRankingTiers(t *testing.T) {
 			want:     nil,
 		},
 		{
+			name: "app maps to an id flag that takes an app ID",
+			flags: func(fs *flag.FlagSet) {
+				fs.String("id", "", "App Store Connect app ID")
+			},
+			unknown: "--app",
+			want:    []string{"id"},
+		},
+		{
+			name: "app does not map to an id flag that takes another resource",
+			flags: func(fs *flag.FlagSet) {
+				fs.String("id", "", "Screenshot ID to download")
+				fs.String("version-localization", "", "App Store version localization ID (download all screenshots)")
+			},
+			unknown:  "--app",
+			fallback: true,
+			want:     nil,
+		},
+		{
+			name: "app-store-version-id maps to a version flag that takes a version ID",
+			flags: func(fs *flag.FlagSet) {
+				fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
+				fs.String("version", "", "App Store version ID, or a version string such as 1.2.3 with --app")
+			},
+			unknown:  "--app-store-version-id",
+			fallback: true,
+			want:     []string{"version", "app"},
+		},
+		{
+			name: "a format-only output flag is not a near name for an unknown output directory",
+			flags: func(fs *flag.FlagSet) {
+				fs.String("dir", "", "Output root directory (required)")
+				fs.String("output", "", "Output format: json, table, markdown (default: json)")
+			},
+			unknown: "--output-dir",
+			want:    []string{"dir"},
+		},
+		{
+			name: "output maps to a format flag that selects the output format",
+			flags: func(fs *flag.FlagSet) {
+				fs.String("format", "", "Summary output format: json (default), table, markdown")
+				fs.String("input", "", "Input CSV file path (required)")
+			},
+			unknown: "--output",
+			want:    []string{"format"},
+		},
+		{
+			name: "a territory filter is not answered with the resource selector",
+			flags: func(fs *flag.FlagSet) {
+				fs.String("id", "", "Promotional offer ID")
+			},
+			unknown:  "--territory",
+			fallback: true,
+			want:     nil,
+		},
+		{
 			name: "deprecated flags are never suggested",
 			flags: func(fs *flag.FlagSet) {
 				fs.String("group-id", "", "Deprecated: use --id")
@@ -662,6 +717,11 @@ func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
 			name: "builds upload timeout names the transfer and wait deadlines",
 			args: []string{"builds", "upload", "--app", "1234567890", "--ipa", "app.ipa", "--timeout", "10m"},
 			want: "asc builds upload has no --timeout. ASC_UPLOAD_TIMEOUT bounds the file transfer; --wait and --test-notes wait up to 30m, or ASC_TIMEOUT when it is longer. --verify-timeout only watches briefly for post-commit failures. To wait longer for processing, run asc builds wait --app APP_ID --build-number NUMBER --platform PLATFORM --timeout DURATION.\nFor help:",
+		},
+		{
+			name: "screenshots download app names the version localization lookup",
+			args: []string{"screenshots", "download", "--app", "1234567890", "--output-dir", "./screenshots"},
+			want: "App IDs are not version localization IDs. Find data[].id with asc localizations list --app APP_ID --version VERSION --locale LOCALE --output json, then run asc screenshots download --version-localization VERSION_LOCALIZATION_ID --output-dir DIR.\nFor help:",
 		},
 		{
 			name: "custom-pages versions list page-id maps to custom-page-id",
