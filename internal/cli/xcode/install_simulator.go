@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -44,6 +45,9 @@ Example:
 				return d.UsageErr(err)
 			}
 			result, err := runInstallSimulator(ctx, opts)
+			if errors.Is(err, context.DeadlineExceeded) {
+				err = shared.MarkTimeoutFlagDeadline(fmt.Errorf("xcode install-simulator: timed out after %s; rerun with a longer --timeout: %w", *timeout, err))
+			}
 			var inputErr *localxcode.InstallInputError
 			if errors.As(err, &inputErr) {
 				return d.UsageErr(inputErr)
