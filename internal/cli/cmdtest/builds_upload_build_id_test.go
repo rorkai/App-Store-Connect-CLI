@@ -118,7 +118,9 @@ func TestBuildsUploadReportsBuildID(t *testing.T) {
 			linkedBuildID: "build-1",
 			args:          []string{"--output", "json"},
 			rejectStdout:  []string{`"buildId"`},
-			rejectStderr:  []string{"is not available yet"},
+			wantStderr: []string{
+				`Build ID for upload upload-1 is not available yet: App Store Connect exposes the build after it starts processing; look it up with: asc builds info --app "123456789" --build-number "42" --version "1.0.0" --platform IOS --wait`,
+			},
 		},
 	}
 

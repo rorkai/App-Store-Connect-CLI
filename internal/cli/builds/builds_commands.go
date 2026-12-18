@@ -427,6 +427,7 @@ Examples:
 				result.SourceFileChecksums = verifiedChecksums
 				result.Operations = nil
 
+				buildLookup := fmt.Sprintf("asc builds info --app %q --build-number %q --version %q --platform %s --wait", resolvedAppID, buildNumberValue, versionValue, platformValue)
 				if *wait || testNotesValue != "" {
 					waitCtx, waitCancel := shared.ContextWithTimeoutDuration(ctx, timeoutValue)
 					defer waitCancel()
@@ -480,8 +481,10 @@ Examples:
 					if buildID != "" {
 						result.BuildID = buildID
 					} else {
-						fmt.Fprintf(d.IO.ErrOut, "Build ID for upload %s is not available yet: verification ended before App Store Connect exposed the build; look it up later with: asc builds info --app %q --build-number %q --version %q --platform %s --wait\n", uploadResp.Data.ID, resolvedAppID, buildNumberValue, versionValue, platformValue)
+						fmt.Fprintf(d.IO.ErrOut, "Build ID for upload %s is not available yet: verification ended before App Store Connect exposed the build; look it up later with: %s\n", uploadResp.Data.ID, buildLookup)
 					}
+				} else {
+					fmt.Fprintf(d.IO.ErrOut, "Build ID for upload %s is not available yet: App Store Connect exposes the build after it starts processing; look it up with: %s\n", uploadResp.Data.ID, buildLookup)
 				}
 			}
 
