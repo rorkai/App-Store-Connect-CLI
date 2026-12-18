@@ -34,6 +34,19 @@ var ErrKeychainInteractionNotAllowed = keychainprompt.ErrInteractionNotAllowed
 // reading stored credentials from it fails for any other reason.
 var ErrKeychainReadFailed = errors.New("keychain read failed")
 
+// ErrKeychainUnreachable is returned when this process cannot reach the
+// system keychain and the config file has no copy of the selected key, so
+// bypassing the keychain cannot recover.
+var ErrKeychainUnreachable = errors.New("keychain unreachable")
+
+type keychainUnreachableError struct{ err error }
+
+func (e keychainUnreachableError) Error() string { return e.err.Error() }
+
+func (e keychainUnreachableError) Unwrap() error { return e.err }
+
+func (e keychainUnreachableError) Is(target error) bool { return target == ErrKeychainUnreachable }
+
 // keychainReadError marks err as a keychain read failure without changing its
 // text, which the access-denied check reads an OSStatus code from.
 type keychainReadError struct{ err error }
@@ -512,6 +525,9 @@ func GetCredentialsWithSource(profile string) (*config.Config, string, error) {
 				}
 				if cfg, ok := credentialsFromRecordedKeyFile(selected); ok {
 					return cfg, "config", nil
+				}
+				if !isKeychainInteractionNotAllowedError(err) {
+					return nil, "", keychainUnreachableError{err}
 				}
 			}
 			if isKeychainInteractionNotAllowedError(err) {
