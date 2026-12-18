@@ -117,8 +117,13 @@ func NewInstallSkillsCommand(d *shared.Deps) *ffcli.Command {
 
 Checks out the reviewed skills commit
 %s
-and installs its %d skills directly into the standard global agent-skills
-directory. No Node.js package or installer is executed.
+and installs its %d skills directly into ~/.agents/skills, the global
+agent-skills directory. No Node.js package or installer is executed.
+
+Claude Code does not load skills from ~/.agents/skills. For Claude Code,
+install the asc plugin instead:
+  claude plugin marketplace add rorkai/app-store-connect-cli-skills
+  claude plugin install asc@rorkai
 
 The source pin lives in the asc source, so upgrading the skill pack is an
 explicit reviewed change rather than an automatic update.
@@ -272,7 +277,8 @@ func installSkills(ctx context.Context, d *shared.Deps) (resultErr error) {
 		}
 		return err
 	}
-	fmt.Fprintf(d.IO.Out, "Installed %d asc skills from reviewed commit %s.\n", len(names), skillsSourceCommit)
+	fmt.Fprintf(d.IO.Out, "Installed %d asc skills from reviewed commit %s to %s.\n", len(names), skillsSourceCommit, skillsDir)
+	fmt.Fprintf(d.IO.ErrOut, "Hint: Claude Code does not load skills from %s. For Claude Code, install the asc plugin instead:\n  claude plugin marketplace add rorkai/app-store-connect-cli-skills\n  claude plugin install asc@rorkai\n", skillsDir)
 	return nil
 }
 
