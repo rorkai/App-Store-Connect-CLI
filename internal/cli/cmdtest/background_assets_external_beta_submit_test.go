@@ -158,7 +158,7 @@ func TestBackgroundAssetsExternalBetaSubmitSubmitsOnlyAReadyRelease(t *testing.T
 			},
 			wantCode:   rootcmd.ExitError,
 			wantWaits:  7,
-			wantStderr: "answered the submission with no betaBackgroundAssetReviewSubmissions ID",
+			wantStderr: "the submission response has no betaBackgroundAssetReviewSubmissions ID",
 		},
 		{
 			// Seen live: a second version of the same pack, submitted while the

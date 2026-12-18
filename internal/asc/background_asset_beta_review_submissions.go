@@ -69,7 +69,7 @@ func (c *Client) CreateBetaBackgroundAssetReviewSubmission(ctx context.Context, 
 		return nil, err
 	}
 	if strings.TrimSpace(response.Data.ID) == "" {
-		return nil, &successResponseDecodeError{err: fmt.Errorf("App Store Connect answered the submission with no %s ID", ResourceTypeBetaBackgroundAssetReviewSubmissions)}
+		return nil, &successResponseDecodeError{err: fmt.Errorf("the submission response has no %s ID", ResourceTypeBetaBackgroundAssetReviewSubmissions)}
 	}
 	return response, nil
 }
