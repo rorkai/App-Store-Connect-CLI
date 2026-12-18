@@ -146,8 +146,8 @@ Examples:
 		Flags: func(fs *flag.FlagSet) func() error {
 			include = fs.String("include", "", "Include related resources: "+strings.Join(backgroundAssetVersionIncludeValues, ", "))
 			return func() error {
-				if err := shared.ValidateInclude(*include, backgroundAssetVersionIncludeValues...); err != nil {
-					return d.InvalidUsageErrorf("background-assets versions view: %v", err)
+				if _, err := shared.NormalizeSelection(*include, backgroundAssetVersionIncludeValues, "--include"); err != nil {
+					return d.UsageErr(fmt.Errorf("background-assets versions view: %w", err))
 				}
 				return nil
 			}

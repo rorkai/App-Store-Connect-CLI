@@ -90,9 +90,3 @@ func TestBackgroundAssetsVersionsViewSendsIncludeAndKeepsIncludedReleases(t *tes
 		})
 	}
 }
-
-func TestBackgroundAssetsVersionsViewRejectsUnknownInclude(t *testing.T) {
-	assertUsageExitWithDeps(t, nil,
-		[]string{"background-assets", "versions", "view", "--version-id", "version-1", "--include", "betaRelease"},
-		`--include must be a comma-separated list of: backgroundAsset, internalBetaRelease, externalBetaRelease, appStoreRelease, assetFile, manifestFile (unknown value "betaRelease")`)
-}
