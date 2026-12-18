@@ -80,7 +80,7 @@ func TestIAPSetupAvailableInNewTerritoriesRequiresTerritoriesHint(t *testing.T) 
 	for _, want := range []string{
 		"--territories is required when --available-in-new-territories is provided",
 		"asc pricing territories list",
-		"asc iap pricing availability set --iap-id IAP_ID --all-territories --available-in-new-territories",
+		`or --all-territories`,
 	} {
 		if !strings.Contains(stderr.String(), want) {
 			t.Fatalf("stderr = %q, want %q", stderr.String(), want)
@@ -92,7 +92,7 @@ func TestIAPSetupAvailableInNewTerritoriesRequiresTerritoriesHint(t *testing.T) 
 	}
 	for _, want := range []string{
 		"asc pricing territories list",
-		"asc iap pricing availability set --iap-id IAP_ID --all-territories --available-in-new-territories",
+		`or --all-territories`,
 	} {
 		if !strings.Contains(hinted.Hint, want) {
 			t.Fatalf("hint = %q, want %q", hinted.Hint, want)

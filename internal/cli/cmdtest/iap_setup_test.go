@@ -201,6 +201,19 @@ func TestIAPSetupValidationErrors(t *testing.T) {
 			},
 			wantErr: "--territories is required when --available-in-new-territories is provided",
 		},
+		{
+			name: "territories with all territories",
+			args: []string{
+				"iap", "setup",
+				"--app", "APP_ID",
+				"--type", "CONSUMABLE",
+				"--reference-name", "Coins",
+				"--product-id", "coins",
+				"--territories", "US",
+				"--all-territories",
+			},
+			wantErr: "--territories and --all-territories are mutually exclusive",
+		},
 	}
 
 	for _, test := range tests {
@@ -1773,6 +1786,7 @@ type iapSetupCatalogFake struct {
 	availabilityID string
 	availableInNew bool
 	territories    []string
+	catalog        []string
 
 	priceScheduleID    string
 	priceBaseTerritory string
@@ -1843,6 +1857,12 @@ func (f *iapSetupCatalogFake) RoundTrip(req *http.Request) (*http.Response, erro
 		items := make([]string, 0, len(f.localizations))
 		for idx := range f.localizations {
 			items = append(items, f.localizationJSON(idx))
+		}
+		return jsonHTTPResponse(http.StatusOK, `{"data":[`+strings.Join(items, ",")+`],"links":{}}`), nil
+	case req.Method == http.MethodGet && path == "/v1/territories" && f.catalog != nil:
+		items := make([]string, 0, len(f.catalog))
+		for _, territory := range f.catalog {
+			items = append(items, `{"type":"territories","id":"`+territory+`"}`)
 		}
 		return jsonHTTPResponse(http.StatusOK, `{"data":[`+strings.Join(items, ",")+`],"links":{}}`), nil
 	case req.Method == http.MethodPost && path == "/v1/inAppPurchaseAvailabilities":
@@ -2232,5 +2252,40 @@ func TestIAPSetupRerunReusesAndVerifiesEquivalentValues(t *testing.T) {
 				t.Fatalf("expected ok reusing loc-1, got %s", stdout)
 			}
 		})
+	}
+}
+
+func TestIAPSetupAllTerritoriesUsesTerritoryCatalog(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	fake := &iapSetupCatalogFake{t: t, catalog: []string{"USA", "CAN", "JPN"}}
+	asctest.SwapDefaultTransport(t, fake)
+
+	stdout, stderr, err := runCommand(t, []string{
+		"iap", "setup", "--app", "app-1", "--type", "CONSUMABLE", "--reference-name", "Coins", "--product-id", "coins",
+		"--all-territories", "--available-in-new-territories", "--output", "json",
+	})
+	if err != nil {
+		t.Fatalf("run error: %v\nstderr=%s", err, stderr)
+	}
+	if !slices.Equal(fake.territories, []string{"USA", "CAN", "JPN"}) || !fake.availableInNew {
+		t.Fatalf("availability = %v availableInNew=%t, want [USA CAN JPN] and true", fake.territories, fake.availableInNew)
+	}
+	var result iapSetupAvailabilityOutput
+	if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+		t.Fatalf("parse setup result: %v\nstdout=%q", err, stdout)
+	}
+	if result.Status != "ok" || result.AvailabilityID != "avail-1" || result.Verification.AvailabilityVerified == nil || !*result.Verification.AvailabilityVerified || !slices.Equal(result.Verification.Territories, []string{"CAN", "JPN", "USA"}) {
+		t.Fatalf("expected verified availability in every catalog territory, got status=%q availabilityId=%q verification=%+v", result.Status, result.AvailabilityID, result.Verification)
+	}
+
+	if _, stderr, err := runCommand(t, []string{
+		"iap", "setup", "--app", "app-1", "--type", "CONSUMABLE", "--reference-name", "Coins", "--product-id", "coins",
+		"--all-territories", "--available-in-new-territories", "--output", "json",
+	}); err != nil {
+		t.Fatalf("rerun error: %v\nstderr=%s", err, stderr)
+	}
+	if want := []string{"POST /v2/inAppPurchases", "POST /v1/inAppPurchaseVersions", "POST /v1/inAppPurchaseAvailabilities"}; !slices.Equal(fake.writes, want) {
+		t.Fatalf("writes = %v, want %v (rerun must reuse the matching availability)", fake.writes, want)
 	}
 }
