@@ -183,15 +183,11 @@ func runArtifactInfo(ctx context.Context, d *shared.Deps, config artifactInfoCon
 		if manifest.SignerConsistent != nil && !*manifest.SignerConsistent {
 			fmt.Fprintf(d.IO.ErrOut, "Warning: ipa-info: architecture slices are not signed consistently: %s\n", architectureSignatureSummary(manifest.Architectures))
 		}
-		if inspectErr != nil || manifest.Status != "readable" {
-			if inspectErr == nil {
-				inspectErr = fmt.Errorf("IPA has no embedded profile; code signature was not verified")
-			}
-			err := fmt.Errorf("ipa-info: %w", inspectErr)
-			if errors.Is(inspectErr, artifacts.ErrInvalidArchive) {
-				return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFileInvalidFormat, "--path")
-			}
-			return err
+		if inspectErr != nil {
+			return inspectError(config.Kind, inspectErr)
+		}
+		if manifest.Status != "readable" {
+			return shared.WithDiagnostic(shared.NewValidationError(errors.New("ipa-info: IPA has no embedded profile; code signature was not verified")), shared.DiagnosticInvalidInput, "--path")
 		}
 		return verificationError(config.Kind, manifest.SignatureVerification)
 	case "pkg-info":
@@ -209,11 +205,11 @@ func runArtifactInfo(ctx context.Context, d *shared.Deps, config artifactInfoCon
 		if manifest.Signer != nil && manifest.Signer.DeveloperIDAuthorityStatus == artifacts.DeveloperIDAffected {
 			fmt.Fprintf(d.IO.ErrOut, "Warning: pkg-info: signing certificate is from the Developer ID authority that expires on February 1, 2027; from that date this package will no longer install, so re-sign it with a certificate from %s\n", artifacts.DeveloperIDReplacementAuthority)
 		}
-		if inspectErr != nil || manifest.Status != "readable" {
-			if inspectErr == nil {
-				inspectErr = fmt.Errorf("package is unreadable")
-			}
-			return fmt.Errorf("pkg-info: %w", inspectErr)
+		if inspectErr != nil {
+			return inspectError(config.Kind, inspectErr)
+		}
+		if manifest.Status != "readable" {
+			return fmt.Errorf("pkg-info: package is unreadable")
 		}
 		return verificationError(config.Kind, manifest.SignatureVerification)
 	default:
@@ -221,12 +217,23 @@ func runArtifactInfo(ctx context.Context, d *shared.Deps, config artifactInfoCon
 	}
 }
 
+// inspectError classifies a failure caused by the artifact's contents as a
+// validation error on --path and leaves inspector failures unclassified.
+func inspectError(kind string, err error) error {
+	wrapped := fmt.Errorf("%s: %w", kind, err)
+	if errors.Is(err, artifacts.ErrInvalidArchive) {
+		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticFileInvalidFormat, "--path")
+	}
+	return wrapped
+}
+
 // verificationError fails a requested verification that did not come back valid.
 func verificationError(kind string, verification *artifacts.SignatureVerification) error {
 	if verification == nil || verification.Status == artifacts.VerificationValid {
 		return nil
 	}
-	return fmt.Errorf("%s: signature verification %s: %s", kind, verification.Status, verification.Detail)
+	err := fmt.Errorf("%s: signature verification %s: %s", kind, verification.Status, verification.Detail)
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--path")
 }
 
 // verificationFields returns the receipt's signatureVerification and detail.
