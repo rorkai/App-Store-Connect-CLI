@@ -49,6 +49,7 @@ type iapSetupOptions struct {
 	NoVerify         bool
 
 	Territories               []string
+	AllTerritories            bool
 	AvailableInNewTerritories bool
 	ReviewScreenshot          *iapSetupReviewScreenshot
 }
@@ -177,6 +178,7 @@ func newIAPSetupCommand(d *shared.Deps) *ffcli.Command {
 	startDate := fs.String("start-date", "", "Start date for the initial price schedule (YYYY-MM-DD)")
 	refresh := fs.Bool("refresh", false, "Force refresh of the price-point tier cache when resolving --tier or --price")
 	territories := fs.String("territories", "", "Availability territories to enable after creation (comma-separated; accepts alpha-2, alpha-3, or exact English country names)")
+	allTerritories := fs.Bool("all-territories", false, "Make the in-app purchase available in every territory in Apple's current territory catalog (mutually exclusive with --territories)")
 	availableInNewTerritories := fs.Bool("available-in-new-territories", false, "Include new territories automatically when creating availability")
 	reviewScreenshot := fs.String("review-screenshot", "", "Path to the App Review screenshot for the in-app purchase")
 	noVerify := fs.Bool("no-verify", false, "Skip post-create readback verification for faster execution")
@@ -216,6 +218,7 @@ Examples:
   asc iap setup --app "APP_ID" --type NON_CONSUMABLE --reference-name "Pro Lifetime" --product-id "com.example.lifetime"
   asc iap setup --app "APP_ID" --type NON_CONSUMABLE --reference-name "Pro Lifetime" --product-id "com.example.lifetime" --price "3.99" --base-territory "United States" --start-date "2026-03-01"
   asc iap setup --app "APP_ID" --type CONSUMABLE --reference-name "Coins" --product-id "com.example.coins" --price "0.99" --base-territory "United States" --territories "US,Canada" --available-in-new-territories --review-screenshot "./review.png"
+  asc iap setup --app "APP_ID" --type CONSUMABLE --reference-name "Coins" --product-id "com.example.coins" --all-territories --available-in-new-territories
   asc iap setup --app "APP_ID" --type NON_CONSUMABLE --reference-name "Pro Lifetime" --product-id "com.example.lifetime" --review-note "Purchase from Settings > Upgrade"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -250,8 +253,12 @@ Examples:
 			if shared.FlagProvided(fs, "territories") && len(territoryValues) == 0 {
 				return d.InvalidUsageError("--territories cannot be empty")
 			}
-			if *availableInNewTerritories && len(territoryValues) == 0 {
-				const hint = `Pass --territories (for example --territories "USA,GBR"), list valid territory IDs with asc pricing territories list, or enable all territories after creation with asc iap pricing availability set --iap-id IAP_ID --all-territories --available-in-new-territories.`
+			if shared.FlagProvided(fs, "territories") && *allTerritories {
+				fmt.Fprintln(d.IO.ErrOut, "Error: --territories and --all-territories are mutually exclusive")
+				return shared.WithDiagnostic(shared.InvalidValueUsageError("--all-territories"), shared.DiagnosticConflictingInput, "--all-territories")
+			}
+			if *availableInNewTerritories && len(territoryValues) == 0 && !*allTerritories {
+				const hint = `Pass --territories (for example --territories "USA,GBR") or --all-territories, and list valid territory IDs with asc pricing territories list.`
 				return shared.WithDiagnostic(
 					shared.WithRecoveryHints(d.MissingUsageError("--territories is required when --available-in-new-territories is provided. "+hint), hint, hint),
 					shared.DiagnosticRequiredInputMissing,
@@ -276,6 +283,7 @@ Examples:
 				NoVerify:         *noVerify,
 
 				Territories:               territoryValues,
+				AllTerritories:            *allTerritories,
 				AvailableInNewTerritories: *availableInNewTerritories,
 			}
 
@@ -408,6 +416,15 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 			Message: err.Error(),
 		})
 		return result, fmt.Errorf("iap setup: %w", err)
+	}
+
+	if opts.AllTerritories {
+		catalogCtx, catalogCancel := d.Timeout(ctx)
+		opts.Territories, err = shared.FetchTerritoryCatalogIDs(catalogCtx, client)
+		catalogCancel()
+		if err != nil {
+			return failIAPSetupStep(result, iapSetupStepSetAvailability, err, "failed to read the territory catalog")
+		}
 	}
 
 	lookupCtx, lookupCancel := d.Timeout(ctx)
