@@ -1037,7 +1037,7 @@ func newBetaTestersInviteCommand(d *shared.Deps) *ffcli.Command {
 
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
 	email := fs.String("email", "", "Tester email address")
-	group := shared.BindOnceCSVFlag(fs, "group", "Comma-separated beta group names or IDs (optional, creates tester if missing)")
+	group := shared.BindOnceCSVFlag(fs, "group", "Comma-separated beta group names or IDs (optional; creates the tester if missing, or adds a removed tester back)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -1071,25 +1071,43 @@ Examples:
 
 			emailValue := strings.TrimSpace(*email)
 			groupValue := strings.TrimSpace(group.String())
-			testerID, err := findBetaTesterIDByEmail(requestCtx, client, resolvedAppID, emailValue)
-			if err != nil {
-				if errors.Is(err, errBetaTesterNotFound) {
-					if groupValue == "" {
-						return fmt.Errorf("beta-testers invite: no tester found for %q (use beta-testers add --group ... or pass --group here)", emailValue)
+			tester, err := findBetaTesterByEmail(requestCtx, client, resolvedAppID, emailValue)
+			if err != nil && !errors.Is(err, errBetaTesterNotFound) {
+				return fmt.Errorf("beta-testers invite: %w", err)
+			}
+			testerID := tester.ID
+			// App Store Connect keeps listing a removed tester as REVOKED and
+			// refuses to invite it until it is back in a group.
+			removed := err == nil && tester.Attributes.State == asc.BetaTesterStateRevoked
+			if err != nil || removed {
+				if groupValue == "" {
+					if removed {
+						return shared.WithDiagnostic(fmt.Errorf("beta-testers invite: %s (%s) was removed from this app's testers; pass --group to add it back to a group and invite it", emailValue, testerID), shared.DiagnosticRequiredInputMissing, "--group")
 					}
+					return fmt.Errorf("beta-testers invite: no tester found for %q (use beta-testers add --group ... or pass --group here)", emailValue)
+				}
 
-					groupIDs, resolveErr := resolveBetaGroupIDs(requestCtx, client, resolvedAppID, groupValue)
-					if resolveErr != nil {
-						return fmt.Errorf("beta-testers invite: %w", resolveErr)
+				groupIDs, resolveErr := resolveBetaGroupIDs(requestCtx, client, resolvedAppID, groupValue)
+				if resolveErr != nil {
+					return fmt.Errorf("beta-testers invite: %w", resolveErr)
+				}
+
+				create := !removed
+				if removed {
+					// A 404 means the removed tester's record is already gone.
+					if addErr := client.AddBetaTesterToGroups(requestCtx, testerID, groupIDs); addErr != nil {
+						if !asc.IsNotFound(addErr) {
+							return fmt.Errorf("beta-testers invite: failed to add removed tester to --group: %w", addErr)
+						}
+						create = true
 					}
-
+				}
+				if create {
 					created, createErr := client.CreateBetaTester(requestCtx, emailValue, "", "", groupIDs, nil)
 					if createErr != nil {
 						return fmt.Errorf("beta-testers invite: failed to create tester: %w", createErr)
 					}
 					testerID = created.Data.ID
-				} else {
-					return fmt.Errorf("beta-testers invite: %w", err)
 				}
 			}
 

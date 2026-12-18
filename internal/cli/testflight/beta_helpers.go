@@ -145,17 +145,26 @@ func betaGroupNameMatches(groups *asc.BetaGroupsResponse, group string, normaliz
 }
 
 func findBetaTesterIDByEmail(ctx context.Context, client *asc.Client, appID, email string) (string, error) {
-	testers, err := client.GetBetaTesters(ctx, appID, asc.WithBetaTestersEmail(email))
+	tester, err := findBetaTesterByEmail(ctx, client, appID, email)
 	if err != nil {
 		return "", err
 	}
+	return tester.ID, nil
+}
+
+func findBetaTesterByEmail(ctx context.Context, client *asc.Client, appID, email string) (asc.Resource[asc.BetaTesterAttributes], error) {
+	var none asc.Resource[asc.BetaTesterAttributes]
+	testers, err := client.GetBetaTesters(ctx, appID, asc.WithBetaTestersEmail(email))
+	if err != nil {
+		return none, err
+	}
 	if testers == nil {
-		return "", fmt.Errorf("empty beta testers response")
+		return none, fmt.Errorf("empty beta testers response")
 	}
 
 	pageHasNext := strings.TrimSpace(testers.Links.Next) != ""
 	if len(testers.Data) == 0 && !pageHasNext {
-		return "", errBetaTesterNotFound
+		return none, errBetaTesterNotFound
 	}
 	if len(testers.Data) > 1 || pageHasNext {
 		ambiguous := &shared.AmbiguousSelectionError{
@@ -165,10 +174,10 @@ func findBetaTesterIDByEmail(ctx context.Context, client *asc.Client, appID, ema
 			Hint:        "This command selects testers by --email only; inspect the duplicates with `asc testflight testers view --id <ID>`.",
 		}
 		if pageHasNext {
-			return "", shared.MarkAmbiguousSelectionSample(ambiguous)
+			return none, shared.MarkAmbiguousSelectionSample(ambiguous)
 		}
-		return "", ambiguous
+		return none, ambiguous
 	}
 
-	return testers.Data[0].ID, nil
+	return testers.Data[0], nil
 }
