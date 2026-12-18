@@ -153,7 +153,7 @@ func TestBuildsInvalidInputFailsBeforeNetwork(t *testing.T) {
 			name:     "list blank include",
 			args:     []string{"builds", "list", "--app", "123456789", "--include", ","},
 			wantExit: rootcmd.ExitUsage,
-			wantErr:  includeErr,
+			wantErr:  "Error: --include must not be empty",
 		},
 		{
 			name:     "list unknown sort key",
