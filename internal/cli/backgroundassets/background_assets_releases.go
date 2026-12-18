@@ -44,13 +44,15 @@ func newBackgroundAssetsExternalBetaReleasesCommand(d *shared.Deps) *ffcli.Comma
 	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "external-beta-releases",
 		ShortUsage: "asc background-assets external-beta-releases <subcommand> [flags]",
-		ShortHelp:  "Get external beta releases for background assets.",
-		LongHelp: `Get external beta releases for background assets.
+		ShortHelp:  "View and submit external beta releases for background assets.",
+		LongHelp: `View and submit external beta releases for background assets.
 
 Examples:
-  asc background-assets external-beta-releases view --id "RELEASE_ID"`,
+  asc background-assets external-beta-releases view --id "RELEASE_ID"
+  asc background-assets external-beta-releases submit --version-id "VERSION_ID" --confirm`,
 	},
 		newBackgroundAssetsExternalBetaReleasesGetCommand(d),
+		newBackgroundAssetsExternalBetaReleasesSubmitCommand(d),
 	)
 }
 

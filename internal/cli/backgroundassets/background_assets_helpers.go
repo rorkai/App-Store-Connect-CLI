@@ -23,6 +23,16 @@ var (
 	backgroundAssetSortValues        = []string{"assetPackIdentifier", "-assetPackIdentifier", "createdDate", "-createdDate"}
 	backgroundAssetVersionSortValues = []string{"version", "-version"}
 	backgroundAssetVersionStates     = []string{"AWAITING_UPLOAD", "PROCESSING", "FAILED", "COMPLETE"}
+	// backgroundAssetVersionIncludeValues are the include values of
+	// GET /v1/backgroundAssetVersions/{id}.
+	backgroundAssetVersionIncludeValues = []string{
+		"backgroundAsset",
+		"internalBetaRelease",
+		"externalBetaRelease",
+		"appStoreRelease",
+		"assetFile",
+		"manifestFile",
+	}
 	backgroundAssetInternalBetaState = []string{"READY_FOR_TESTING", "SUPERSEDED"}
 	backgroundAssetExternalBetaState = []string{
 		"READY_FOR_BETA_SUBMISSION",

@@ -262,6 +262,25 @@ func capabilityRows() []Capability {
 			Notes: []string{"Uploads through the public buildUploads and buildUploadFiles REST APIs, then tracks build processing."},
 		},
 		{
+			Area:       "builds",
+			Capability: "Apple-hosted asset packs (Background Assets)",
+			Status:     statusCLISupported,
+			Commands:   []string{"asc background-assets", "asc background-assets versions view", "asc background-assets submit", "asc background-assets external-beta-releases submit"},
+			APIResources: []string{
+				"backgroundAssets",
+				"backgroundAssetVersions",
+				"backgroundAssetUploadFiles",
+				"backgroundAssetVersionInternalBetaReleases",
+				"backgroundAssetVersionExternalBetaReleases",
+				"backgroundAssetVersionAppStoreReleases",
+				"betaBackgroundAssetReviewSubmissions",
+			},
+			Notes: []string{
+				"Creates packs and versions and uploads their archives; versions view --include shows each version's internal beta, external beta, and App Store release states.",
+				"App Store review goes through review submissions (asc background-assets submit). TestFlight external testing review uses POST /v1/betaBackgroundAssetReviewSubmissions, which the API serves (live-verified) although Apple's published OpenAPI specification omits it; asc submits only a release in READY_FOR_BETA_SUBMISSION. App Store Connect Help asks for a build to be submitted for TestFlight review first.",
+			},
+		},
+		{
 			Area:         "app-management",
 			Capability:   "App creation",
 			Status:       statusWebSession,

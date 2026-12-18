@@ -73,6 +73,7 @@ const (
 	ResourceTypeBetaTesterInvitations                           ResourceType = "betaTesterInvitations"
 	ResourceTypeBetaAppReviewDetails                            ResourceType = "betaAppReviewDetails"
 	ResourceTypeBetaAppReviewSubmissions                        ResourceType = "betaAppReviewSubmissions"
+	ResourceTypeBetaBackgroundAssetReviewSubmissions            ResourceType = "betaBackgroundAssetReviewSubmissions"
 	ResourceTypeBetaLicenseAgreements                           ResourceType = "betaLicenseAgreements"
 	ResourceTypeBetaAppClipInvocations                          ResourceType = "betaAppClipInvocations"
 	ResourceTypeBetaAppClipInvocationLocalizations              ResourceType = "betaAppClipInvocationLocalizations"

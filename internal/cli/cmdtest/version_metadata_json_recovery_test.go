@@ -26,6 +26,7 @@ func TestVersionMetadataJSONErrorsNameTheNextStep(t *testing.T) {
 		{name: "versions view include", args: []string{"versions", "view", "--version-id", "version-1", "--include", "localizations"}, wantCode: rootcmd.ExitUsage, wantType: "invalid_input", wantHint: "--include list from: ageRatingDeclaration, app, appStoreVersionLocalizations"},
 		{name: "apps info view fields", args: []string{"apps", "info", "view", "--app", "100000001", "--fields", "name"}, wantCode: rootcmd.ExitUsage, wantType: "invalid_input", wantHint: "--fields list from: appStoreState, state"},
 		{name: "apps info view state", args: []string{"apps", "info", "view", "--app", "100000001", "--state", "READY"}, wantCode: rootcmd.ExitUsage, wantType: "invalid_input", wantHint: "--state must be one of: ACCEPTED"},
+		{name: "background-assets versions view include", args: []string{"background-assets", "versions", "view", "--version-id", "version-1", "--include", "betaRelease"}, wantCode: rootcmd.ExitUsage, wantType: "invalid_input", wantHint: "--include list from: backgroundAsset, internalBetaRelease, externalBetaRelease"},
 		{name: "localizations list include", args: []string{"localizations", "list", "--version", "version-1", "--include", "builds"}, wantCode: rootcmd.ExitUsage, wantType: "invalid_input", wantHint: "--include list from: appStoreVersion, appScreenshotSets"},
 		{
 			name:     "localizations list without a default version",
