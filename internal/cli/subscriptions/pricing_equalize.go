@@ -493,7 +493,7 @@ func appleEarliestSubscriptionPriceStartDate(err error) (time.Time, bool) {
 // remaining territories, the probed territory's failure, if any, and whether
 // the date moved.
 func probeAutoScheduledStartDate(ctx context.Context, d *shared.Deps, client *asc.Client, subID string, target equalization, attrs asc.SubscriptionPriceCreateAttributes, effectiveAt time.Time) (asc.SubscriptionPriceCreateAttributes, time.Time, []equalizeAttemptFailure, bool) {
-	probeErr := writeEqualizedPrice(ctx, d, client, subID, target, attrs, false, nil)
+	probeErr := writeEqualizedPrice(ctx, d, client, subID, target, attrs, false, equalizedPriceMatcher(d, client, subID, target, attrs, effectiveAt, true))
 	if probeErr == nil {
 		return attrs, effectiveAt, nil, false
 	}
@@ -519,6 +519,27 @@ func writeEqualizedPrice(ctx context.Context, d *shared.Deps, client *asc.Client
 	return err
 }
 
+// equalizedPriceMatcher reports whether target resolves to its price point on
+// effectiveAt. With writtenOnly, only a price starting on attrs.StartDate
+// counts, so a price the territory already had cannot stand in for the write.
+func equalizedPriceMatcher(d *shared.Deps, client *asc.Client, subID string, target equalization, attrs asc.SubscriptionPriceCreateAttributes, effectiveAt time.Time, writtenOnly bool) func(context.Context) (bool, error) {
+	return func(readCtx context.Context) (bool, error) {
+		territory := strings.ToUpper(strings.TrimSpace(target.Territory))
+		resolved, err := fetchResolvedSubscriptionPrices(asc.WithNoRedirectReads(readCtx), d, client, subID, 200, "", effectiveAt, attrs.PlanType, territory)
+		if err != nil {
+			return false, err
+		}
+		rows := resolved.Prices
+		if writtenOnly {
+			rows = slices.DeleteFunc(slices.Clone(rows), func(row shared.ResolvedPriceRow) bool {
+				return row.StartDate != attrs.StartDate
+			})
+		}
+		current := equalizedPlanPricePoints(rows, attrs.PlanType)
+		return current[territory] == strings.TrimSpace(target.PricePointID), nil
+	}
+}
+
 func runEqualizePricePass(ctx context.Context, d *shared.Deps, client *asc.Client, subID string, targets []equalization, workers int, attrs asc.SubscriptionPriceCreateAttributes, effectiveAt time.Time, replay bool) (int, []equalizeAttemptFailure) {
 	if len(targets) == 0 {
 		return 0, nil
@@ -527,15 +548,7 @@ func runEqualizePricePass(ctx context.Context, d *shared.Deps, client *asc.Clien
 		workers = 1
 	}
 	writeTarget := func(target equalization) error {
-		return writeEqualizedPrice(ctx, d, client, subID, target, attrs, replay, func(readCtx context.Context) (bool, error) {
-			territory := strings.ToUpper(strings.TrimSpace(target.Territory))
-			resolved, err := fetchResolvedSubscriptionPrices(asc.WithNoRedirectReads(readCtx), d, client, subID, 200, "", effectiveAt, attrs.PlanType, territory)
-			if err != nil {
-				return false, err
-			}
-			current := equalizedPlanPricePoints(resolved.Prices, attrs.PlanType)
-			return current[territory] == strings.TrimSpace(target.PricePointID), nil
-		})
+		return writeEqualizedPrice(ctx, d, client, subID, target, attrs, replay, equalizedPriceMatcher(d, client, subID, target, attrs, effectiveAt, false))
 	}
 	if workers == 1 {
 		succeeded := 0
