@@ -17,6 +17,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
 const defaultAppRegistryPath = ".asc/app-registry.json"
@@ -136,7 +137,7 @@ func appsRegistryPull(d *shared.Deps, ctx context.Context, opts appsRegistryPull
 	}
 	opts.Output = output
 
-	existing, err := readAppRegistry(path)
+	existing, err := readAppRegistry(d, path)
 	if err != nil {
 		return fmt.Errorf("apps registry pull: %w", err)
 	}
@@ -178,7 +179,7 @@ func appsRegistryPull(d *shared.Deps, ctx context.Context, opts appsRegistryPull
 	}
 
 	if !opts.DryRun {
-		if err := writeAppRegistry(path, registry); err != nil {
+		if err := writeAppRegistry(d, path, registry); err != nil {
 			return fmt.Errorf("apps registry pull: failed to write registry: %w", err)
 		}
 	}
@@ -186,8 +187,39 @@ func appsRegistryPull(d *shared.Deps, ctx context.Context, opts appsRegistryPull
 	return printAppRegistryPullResult(d, &result, opts.Output, opts.Pretty)
 }
 
-func readAppRegistry(path string) (appRegistryFile, error) {
-	data, err := os.ReadFile(path)
+// appRegistryRoot anchors registry reads and writes to a trusted root so the
+// registry file, its parent directories, and its staging file cannot redirect
+// through symlinks. Paths under the working directory, including the default
+// .asc/app-registry.json, are anchored to the working directory; a path the
+// operator placed outside it is anchored to its own parent.
+func appRegistryRoot(d *shared.Deps, path string) (rootfs.Root, string, error) {
+	absolute, err := d.Abs(path)
+	if err != nil {
+		return rootfs.Root{}, "", err
+	}
+	if cwd, cwdErr := d.Getwd(); cwdErr == nil {
+		if root, rootErr := rootfs.New(cwd); rootErr == nil {
+			if relative, relErr := filepath.Rel(root.Path(), absolute); relErr == nil &&
+				relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+				return root, relative, nil
+			}
+			_ = root.Close()
+		}
+	}
+	root, err := rootfs.New(filepath.Dir(absolute))
+	if err != nil {
+		return rootfs.Root{}, "", err
+	}
+	return root, filepath.Base(absolute), nil
+}
+
+func readAppRegistry(d *shared.Deps, path string) (appRegistryFile, error) {
+	root, name, err := appRegistryRoot(d, path)
+	if err != nil {
+		return appRegistryFile{}, err
+	}
+	defer root.Close()
+	data, err := root.ReadFile(name)
 	if errors.Is(err, os.ErrNotExist) {
 		return appRegistryFile{}, nil
 	}
@@ -203,84 +235,19 @@ func readAppRegistry(path string) (appRegistryFile, error) {
 	return registry, nil
 }
 
-func writeAppRegistry(path string, registry appRegistryFile) error {
+func writeAppRegistry(d *shared.Deps, path string, registry appRegistryFile) error {
 	data, err := json.MarshalIndent(registry, "", "  ")
 	if err != nil {
 		return err
 	}
 	data = append(data, '\n')
 
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	hadExisting := false
-	if info, err := os.Lstat(path); err == nil {
-		if info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("refusing to overwrite symlink %q", path)
-		}
-		if info.IsDir() {
-			return fmt.Errorf("registry path %q is a directory", path)
-		}
-		hadExisting = true
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-
-	tempFile, err := os.CreateTemp(filepath.Dir(path), ".app-registry-*.json")
+	root, name, err := appRegistryRoot(d, path)
 	if err != nil {
 		return err
 	}
-	tempPath := tempFile.Name()
-	success := false
-	defer func() {
-		if !success {
-			_ = os.Remove(tempPath)
-		}
-	}()
-
-	if _, err := tempFile.Write(data); err != nil {
-		_ = tempFile.Close()
-		return err
-	}
-	if err := tempFile.Chmod(0o600); err != nil {
-		_ = tempFile.Close()
-		return err
-	}
-	if err := tempFile.Sync(); err != nil {
-		_ = tempFile.Close()
-		return err
-	}
-	if err := tempFile.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(tempPath, path); err != nil {
-		if !hadExisting {
-			return err
-		}
-
-		backupFile, backupErr := os.CreateTemp(filepath.Dir(path), ".app-registry-backup-*.json")
-		if backupErr != nil {
-			return err
-		}
-		backupPath := backupFile.Name()
-		if closeErr := backupFile.Close(); closeErr != nil {
-			return closeErr
-		}
-		if removeErr := os.Remove(backupPath); removeErr != nil {
-			return removeErr
-		}
-
-		if moveErr := os.Rename(path, backupPath); moveErr != nil {
-			return moveErr
-		}
-		if moveErr := os.Rename(tempPath, path); moveErr != nil {
-			_ = os.Rename(backupPath, path)
-			return moveErr
-		}
-		_ = os.Remove(backupPath)
-	}
-	success = true
-	return nil
+	defer root.Close()
+	return root.WriteFile(name, data, 0o600)
 }
 
 func mergeAppRegistry(existing appRegistryFile, resources []asc.Resource[asc.AppAttributes], pruneMissing bool) (appRegistryPullResult, appRegistryFile, error) {

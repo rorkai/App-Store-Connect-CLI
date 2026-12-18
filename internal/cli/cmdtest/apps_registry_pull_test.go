@@ -199,7 +199,7 @@ func TestAppsRegistryPullWriteFailsWhenPathIsDirectory(t *testing.T) {
 		runErr = root.Run(context.Background())
 	})
 
-	if runErr == nil || !strings.Contains(runErr.Error(), "is a directory") {
+	if runErr == nil || !strings.Contains(runErr.Error(), "is not a regular file") {
 		t.Fatalf("expected directory-path write error, got %v", runErr)
 	}
 	if stdout != "" {
@@ -207,6 +207,49 @@ func TestAppsRegistryPullWriteFailsWhenPathIsDirectory(t *testing.T) {
 	}
 	if stderr != "" {
 		t.Fatalf("expected empty stderr, got %q", stderr)
+	}
+}
+
+func TestAppsRegistryPullRefusesSymlinkedRegistryDirectory(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	workDir := t.TempDir()
+	outsideDir := t.TempDir()
+	if err := os.Symlink(outsideDir, filepath.Join(workDir, ".asc")); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	t.Chdir(workDir)
+
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+
+	root := RootCommand("1.2.3")
+	root.FlagSet.SetOutput(io.Discard)
+
+	var runErr error
+	stdout, _ := captureOutput(t, func() {
+		if err := root.Parse([]string{"apps", "registry", "pull", "--output", "json"}); err != nil {
+			t.Fatalf("parse error: %v", err)
+		}
+		runErr = root.Run(context.Background())
+	})
+
+	if runErr == nil || !strings.Contains(runErr.Error(), "refusing to follow symlink") {
+		t.Fatalf("expected symlinked registry directory to be refused, got %v", runErr)
+	}
+	if stdout != "" {
+		t.Fatalf("expected empty stdout, got %q", stdout)
+	}
+	if callCount := len(reg.Requests()); callCount != 0 {
+		t.Fatalf("expected no network calls before the registry path is refused, got %d", callCount)
+	}
+	entries, err := os.ReadDir(outsideDir)
+	if err != nil {
+		t.Fatalf("ReadDir() error: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("expected nothing written through the symlink, found %v", entries)
 	}
 }
 
