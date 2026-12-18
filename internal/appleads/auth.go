@@ -160,8 +160,6 @@ func (c *Client) bearerToken(ctx context.Context) (string, error) {
 // that joined flight. Failures are not cached: the next caller starts anew.
 func (c *Client) runTokenFlight(ctx context.Context, flight *tokenFlight) (string, error) {
 	refreshed, err := c.refreshToken(ctx)
-	// A rejected Retry-After wait returns as soon as the response arrives, so
-	// the hint still measures the server's cooldown from now.
 	waitRejected := asc.IsRetryDelayExceeded(err)
 	_, hasDeadline := ctx.Deadline()
 	deadlineBound := hasDeadline && waitRejected && !asc.IsRetryDelayCapped(err)
@@ -170,17 +168,29 @@ func (c *Client) runTokenFlight(ctx context.Context, flight *tokenFlight) (strin
 	c.tokenMu.Lock()
 	if err == nil {
 		c.token = refreshed
+		c.tokenRetryAt, c.tokenRetryErr = time.Time{}, nil
 	}
 	flight.token, flight.err = refreshed.accessToken, err
 	flight.abandoned = err != nil && (deadlineBound || ctx.Err() != nil)
-	if delayErr, ok := errors.AsType[*terminalTokenError](err); ok && waitRejected {
-		c.tokenRetryAt, c.tokenRetryErr = c.now().Add(delayErr.retryAfter), err
-	}
 	c.tokenFlight = nil
 	c.tokenMu.Unlock()
 	close(flight.done)
 
 	return refreshed.accessToken, err
+}
+
+// recordTokenRetryAfter holds new token refreshes until the token endpoint's
+// Retry-After elapses, however the refresh that received it ends.
+func (c *Client) recordTokenRetryAfter(retryAfter time.Duration, cause error) {
+	if retryAfter <= 0 {
+		return
+	}
+	retryAt := c.now().Add(retryAfter)
+	c.tokenMu.Lock()
+	if retryAt.After(c.tokenRetryAt) {
+		c.tokenRetryAt, c.tokenRetryErr = retryAt, cause
+	}
+	c.tokenMu.Unlock()
 }
 
 // waitForTokenRetry waits out the token endpoint's remaining Retry-After, or
@@ -273,9 +283,11 @@ func (c *Client) exchangeTokenOnce(ctx context.Context, privateKey *ecdsa.Privat
 		}
 		apiErr := parseError(body, resp.StatusCode)
 		if isRetryableAdsStatus(resp.StatusCode) {
+			retryAfter := adsRetryDelay(resp.Header, now)
+			c.recordTokenRetryAfter(retryAfter, apiErr)
 			return tokenCache{}, &asc.RetryableError{
 				Err:        apiErr,
-				RetryAfter: adsRetryDelay(resp.Header, now),
+				RetryAfter: retryAfter,
 			}
 		}
 		return tokenCache{}, apiErr

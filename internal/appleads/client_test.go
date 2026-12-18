@@ -1173,60 +1173,86 @@ func TestBearerTokenWaiterOutlivesInitiatorRetryDeadline(t *testing.T) {
 	asc.ResetConfigCacheForTest()
 	t.Cleanup(asc.ResetConfigCacheForTest)
 
-	synctest.Test(t, func(t *testing.T) {
-		var tokenRequests atomic.Int32
-		var retriedAt time.Time
-		release := make(chan struct{})
-		client, err := NewClient(Credentials{
-			ClientID:      "CLIENT123",
-			TeamID:        "TEAM123",
-			KeyID:         "KEY123",
-			PrivateKeyPEM: marshalECPrivateKeyPEM(t, testPrivateKey(t)),
-		}, WithTokenURL("https://appleid.test/auth/oauth2/token"), WithHTTPClient(&http.Client{
-			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-				if tokenRequests.Add(1) == 1 {
-					<-release
-					resp := jsonResponse(http.StatusTooManyRequests, `{"error":"rate_limited"}`)
-					resp.Header.Set("Retry-After", "10")
-					return resp, nil
+	tests := []struct {
+		name                string
+		initiatorTimeout    time.Duration
+		cancelInitiatorAt   time.Duration
+		wantInitiatorCtxErr error
+	}{
+		{
+			name:             "initiator deadline shorter than Retry-After",
+			initiatorTimeout: 5 * time.Second,
+		},
+		{
+			name:                "initiator canceled during Retry-After wait",
+			initiatorTimeout:    time.Hour,
+			cancelInitiatorAt:   3 * time.Second,
+			wantInitiatorCtxErr: context.Canceled,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var tokenRequests atomic.Int32
+				var retriedAt time.Time
+				release := make(chan struct{})
+				client, err := NewClient(Credentials{
+					ClientID:      "CLIENT123",
+					TeamID:        "TEAM123",
+					KeyID:         "KEY123",
+					PrivateKeyPEM: marshalECPrivateKeyPEM(t, testPrivateKey(t)),
+				}, WithTokenURL("https://appleid.test/auth/oauth2/token"), WithHTTPClient(&http.Client{
+					Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+						if tokenRequests.Add(1) == 1 {
+							<-release
+							resp := jsonResponse(http.StatusTooManyRequests, `{"error":"rate_limited"}`)
+							resp.Header.Set("Retry-After", "10")
+							return resp, nil
+						}
+						retriedAt = time.Now()
+						return jsonResponse(http.StatusOK, `{"access_token":"FRESH_TOKEN","token_type":"Bearer","expires_in":3600}`), nil
+					}),
+				}))
+				if err != nil {
+					t.Fatalf("NewClient() error: %v", err)
 				}
-				retriedAt = time.Now()
-				return jsonResponse(http.StatusOK, `{"access_token":"FRESH_TOKEN","token_type":"Bearer","expires_in":3600}`), nil
-			}),
-		}))
-		if err != nil {
-			t.Fatalf("NewClient() error: %v", err)
-		}
 
-		initiatorCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		var initiatorErr, initiatorCtxErr, waiterErr error
-		var waiterToken string
-		var wg sync.WaitGroup
-		wg.Go(func() {
-			_, initiatorErr = client.AccessToken(initiatorCtx)
-			initiatorCtxErr = initiatorCtx.Err()
+				initiatorCtx, cancel := context.WithTimeout(context.Background(), tt.initiatorTimeout)
+				defer cancel()
+				waiterCtx, cancelWaiter := context.WithTimeout(context.Background(), 30*time.Second)
+				defer cancelWaiter()
+				var initiatorErr, initiatorCtxErr, waiterErr error
+				var waiterToken string
+				var wg sync.WaitGroup
+				wg.Go(func() {
+					_, initiatorErr = client.AccessToken(initiatorCtx)
+					initiatorCtxErr = initiatorCtx.Err()
+				})
+				synctest.Wait()
+				wg.Go(func() { waiterToken, waiterErr = client.AccessToken(waiterCtx) })
+				synctest.Wait()
+				rateLimitedAt := time.Now()
+				if tt.cancelInitiatorAt > 0 {
+					time.AfterFunc(tt.cancelInitiatorAt, cancel)
+				}
+				close(release)
+				wg.Wait()
+
+				if initiatorErr == nil || !errors.Is(initiatorCtxErr, tt.wantInitiatorCtxErr) || (tt.wantInitiatorCtxErr == nil && initiatorCtxErr != nil) {
+					t.Fatalf("initiator = %v with context %v, want an error with context %v", initiatorErr, initiatorCtxErr, tt.wantInitiatorCtxErr)
+				}
+				if waiterErr != nil || waiterToken != "FRESH_TOKEN" {
+					t.Fatalf("waiter = (%q, %v), want FRESH_TOKEN", waiterToken, waiterErr)
+				}
+				if got := tokenRequests.Load(); got != 2 {
+					t.Fatalf("token HTTP requests = %d, want 2 (initiator's rate-limited refresh, then the waiter's own)", got)
+				}
+				if waited := retriedAt.Sub(rateLimitedAt); waited < 10*time.Second {
+					t.Fatalf("waiter's token request sent %s after the 429, want at least the 10s Retry-After", waited)
+				}
+			})
 		})
-		synctest.Wait()
-		wg.Go(func() { waiterToken, waiterErr = client.AccessToken(context.Background()) })
-		synctest.Wait()
-		rateLimitedAt := time.Now()
-		close(release)
-		wg.Wait()
-
-		if initiatorErr == nil || initiatorCtxErr != nil {
-			t.Fatalf("initiator = %v with context %v, want a Retry-After failure before its deadline", initiatorErr, initiatorCtxErr)
-		}
-		if waiterErr != nil || waiterToken != "FRESH_TOKEN" {
-			t.Fatalf("waiter without a deadline = (%q, %v), want FRESH_TOKEN", waiterToken, waiterErr)
-		}
-		if got := tokenRequests.Load(); got != 2 {
-			t.Fatalf("token HTTP requests = %d, want 2 (initiator's rate-limited refresh, then the waiter's own)", got)
-		}
-		if waited := retriedAt.Sub(rateLimitedAt); waited < 10*time.Second {
-			t.Fatalf("waiter's token request sent %s after the 429, want at least the 10s Retry-After", waited)
-		}
-	})
+	}
 }
 
 func TestBearerTokenHonorsRetryAfterTheInitiatorCouldNotWaitFor(t *testing.T) {
