@@ -9,6 +9,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	publishcli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/publish"
 	webcli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/web"
+	xcodecli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/xcode"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/uploadlock"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
@@ -45,6 +46,8 @@ func TestMain(m *testing.M) {
 	// Publish journals live under the working directory and would let one
 	// test resume another's run. Tests that cover them root them per test.
 	restorePublishJournals := publishcli.SetJournalRootForTest("-")
+	// Local Xcode commands refuse non-macOS hosts; tests replace their tools.
+	restoreXcodeGOOS := xcodecli.SetCommandGOOSForTesting("darwin")
 
 	_ = os.Setenv(testTempDirVariable, tempDir)
 	_ = os.Setenv("ASC_CONFIG_PATH", testConfigPath)
@@ -62,6 +65,7 @@ func TestMain(m *testing.M) {
 
 	restoreUploadLockDir()
 	restorePublishJournals()
+	restoreXcodeGOOS()
 	restoreAssetLibraryPoll()
 	restorePacing()
 	restoreControllingTTY()

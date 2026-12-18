@@ -24,6 +24,14 @@ var (
 	}
 )
 
+// SetCommandGOOSForTesting replaces the host platform that macOS-only xcode
+// commands check before running.
+func SetCommandGOOSForTesting(goos string) func() {
+	previous := xcodeCommandGOOS
+	xcodeCommandGOOS = goos
+	return func() { xcodeCommandGOOS = previous }
+}
+
 // SetXCResultSummaryLoaderForTesting replaces the xcresult reader. The restored
 // loader still refuses non-macOS hosts.
 func SetXCResultSummaryLoaderForTesting(fn func(context.Context, string) (*localxcode.TestSummary, error)) func() {
