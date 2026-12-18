@@ -106,6 +106,8 @@ func withVersionLocalizationConflictFacts(ctx context.Context, d *shared.Deps, c
 		}
 		hint += " Choose the editable version and retry with --version VERSION_ID --locale LOCALE."
 		line += fmt.Sprintf("\nVersion %s (%s) is editable: retry with --version %q %s.", row.versionString, row.state, row.id, localeFlag)
+	} else if inFlight := inFlightVersionLine(current.platform, rows); inFlight != "" {
+		line += "\n" + inFlight
 	} else {
 		line += fmt.Sprintf("\nNo %s version is editable: create the next one with `asc versions create --app %q --version NEXT_VERSION --platform %s`, then retry on it.", current.platform, appID, current.platform)
 	}
@@ -133,15 +135,31 @@ func versionAndAppVersions(ctx context.Context, client *asc.Client, versionID st
 	return current, appID, rows, err
 }
 
+// inFlightVersionLine names the newest version in rows that is not live yet,
+// since App Store Connect creates no new version on its platform until that
+// one is released or leaves review. It returns "" when no version blocks a
+// new one.
+func inFlightVersionLine(platform string, rows []localizationVersionRow) string {
+	for _, row := range rows {
+		if guidance, ok := shared.InFlightAppStoreVersionGuidance(row.id, row.versionString, row.state); ok {
+			return fmt.Sprintf("No %s version is editable, and App Store Connect refuses a new %s version until version %s is released or leaves review. %s", platform, platform, row.versionString, guidance)
+		}
+	}
+	return ""
+}
+
 // VersionLocalizationOwner is the App Store version that owns a version
 // localization, and the app's editable version on the same platform with its
 // localization for the same locale. The Editable fields are empty when the
-// app has no editable version or it lacks that locale.
+// app has no editable version or it lacks that locale. InFlight explains,
+// when the app has no editable version, which version keeps App Store
+// Connect from creating one.
 type VersionLocalizationOwner struct {
 	AppID, Locale                                           string
 	VersionID, VersionString, Platform, State               string
 	EditableVersionID, EditableVersionString, EditableState string
 	EditableLocalizationID                                  string
+	InFlight                                                string
 }
 
 // NotEditableVersionLocalizationOwner reads which version owns a version
@@ -180,6 +198,7 @@ func NotEditableVersionLocalizationOwner(ctx context.Context, client *asc.Client
 		return slices.Contains(localizationEditableVersionStates, row.state)
 	})
 	if editable < 0 {
+		owner.InFlight = inFlightVersionLine(owner.Platform, rows)
 		return owner, true
 	}
 	row := rows[editable]
@@ -247,6 +266,9 @@ func withAppInfoLocalizationConflictFacts(ctx context.Context, d *shared.Deps, c
 		}
 		line += fmt.Sprintf("\nApp info %s (%s) is editable: retry with --type app-info --app %q --app-info %q %s.", candidate.ID, candidate.State, ownerAppID, candidate.ID, localeFlag)
 		hint = "Inspect the app's app infos with asc apps info list --app APP_ID and retry with --type app-info --app APP_ID --app-info APP_INFO_ID --locale LOCALE."
+	} else if inFlight, ok := asc.SoleNonLiveAppInfo(candidates); ok {
+		line += fmt.Sprintf("\nNo app info for app %s is editable, and app info %s is %s: a version is in review or awaiting release, and App Store Connect refuses another version on its platform until it is released or leaves review. Inspect it with `asc versions list --app %q`.", ownerAppID, inFlight.ID, inFlight.State, ownerAppID)
+		hint = "The app info is not editable while a version is in review or awaiting release. Inspect it with asc versions list --app APP_ID."
 	} else {
 		line += fmt.Sprintf("\nNo app info for app %s is editable: inspect candidates with `asc apps info list --app %q` or create a new editable version with `asc versions create --app %q --version NEXT_VERSION --platform PLATFORM` before retrying.", ownerAppID, ownerAppID, ownerAppID)
 		hint = "The app info is not editable. Inspect candidates with asc apps info list --app APP_ID or create an editable version first."

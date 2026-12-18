@@ -168,6 +168,8 @@ func withScreenshotVersionFacts(ctx context.Context, client *asc.Client, subject
 		line += fmt.Sprintf("\nVersion %s (%s) is editable: use its %s localization, listed with `asc screenshots list --version-localization %q`.", owner.EditableVersionString, owner.EditableState, owner.Locale, owner.EditableLocalizationID)
 	case owner.EditableVersionID != "":
 		line += fmt.Sprintf("\nVersion %s (%s) is editable: list its screenshots with `asc screenshots list --version %q`.", owner.EditableVersionString, owner.EditableState, owner.EditableVersionID)
+	case owner.InFlight != "":
+		line += "\n" + owner.InFlight
 	default:
 		line += fmt.Sprintf("\nNo %s version is editable: create the next one with `asc versions create --app %q --version NEXT_VERSION --platform %s --copy-metadata-from %q`.", owner.Platform, owner.AppID, owner.Platform, owner.VersionString)
 	}

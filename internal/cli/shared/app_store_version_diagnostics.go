@@ -525,6 +525,20 @@ func unreleasedAppStoreVersionGuidance(row appStoreVersionDiagnosticRow, safeVer
 			safeVersion, row.VersionString, row.ID, safeVersion,
 		)
 	}
+	return inFlightAppStoreVersionGuidance(row)
+}
+
+// InFlightAppStoreVersionGuidance gives the next step for a version that is
+// not live yet, which keeps App Store Connect from creating another version
+// on its platform. It reports false for a live, settled or unknown state.
+func InFlightAppStoreVersionGuidance(id, versionString, state string) (string, bool) {
+	if !isUnreleasedAppStoreVersionState(state) {
+		return "", false
+	}
+	return inFlightAppStoreVersionGuidance(appStoreVersionDiagnosticRow{ID: id, VersionString: versionString, State: state}), true
+}
+
+func inFlightAppStoreVersionGuidance(row appStoreVersionDiagnosticRow) string {
 	if row.State == "PENDING_DEVELOPER_RELEASE" {
 		return fmt.Sprintf("Version %s is approved and waiting for release; release it: asc versions release --version-id %q --confirm", row.VersionString, row.ID)
 	}

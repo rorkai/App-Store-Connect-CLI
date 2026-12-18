@@ -742,7 +742,7 @@ func TestLocalizationsUpdateConflictNamesVersionStateAndEditableVersion(t *testi
 			byID:       true,
 			current:    version("ver-1", "1.0", "WAITING_FOR_REVIEW"),
 			appRows:    version("ver-1", "1.0", "WAITING_FOR_REVIEW"),
-			wantStderr: "\nNo IOS version is editable: create the next one with `asc versions create --app \"app-1\" --version NEXT_VERSION --platform IOS`, then retry on it.\n",
+			wantStderr: "\nNo IOS version is editable, and App Store Connect refuses a new IOS version until version 1.0 is released or leaves review. Version 1.0 is WAITING_FOR_REVIEW; wait until review finishes or it is released, or inspect it: asc versions view --version-id \"ver-1\"\n",
 		},
 	}
 
@@ -937,8 +937,8 @@ func TestLocalizationsUpdateAppInfoConflictNamesStateAndEditableAppInfo(t *testi
 			resolvedInfo: "info-review",
 			current:      appInfo("info-review", "IN_REVIEW"),
 			appInfos:     appInfo("info-review", "IN_REVIEW"),
-			wantStderr:   "\nHint: App info info-review is IN_REVIEW. App Store Connect edits app-info localizations only while an app info is PREPARE_FOR_SUBMISSION, DEVELOPER_REJECTED, REJECTED.\nNo app info for app 123456789 is editable: inspect candidates with `asc apps info list --app \"123456789\"` or create a new editable version with `asc versions create --app \"123456789\" --version NEXT_VERSION --platform PLATFORM` before retrying.\n",
-			wantJSON:     "asc apps info list --app APP_ID",
+			wantStderr:   "\nHint: App info info-review is IN_REVIEW. App Store Connect edits app-info localizations only while an app info is PREPARE_FOR_SUBMISSION, DEVELOPER_REJECTED, REJECTED.\nNo app info for app 123456789 is editable, and app info info-review is IN_REVIEW: a version is in review or awaiting release, and App Store Connect refuses another version on its platform until it is released or leaves review. Inspect it with `asc versions list --app \"123456789\"`.\n",
+			wantJSON:     "asc versions list --app APP_ID",
 		},
 		{
 			name:         "editable app info is not offered as its own retry target",
