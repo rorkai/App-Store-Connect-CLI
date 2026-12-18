@@ -25,6 +25,18 @@ func registerLiveVersionLocalization(reg *asctest.Registry) {
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-117","attributes":{"locale":"en-US"}}],"links":{"self":"x"}}`))
 }
 
+// registerInFlightVersionLocalization serves the localization loc-116 of
+// version 1.16, which is waiting for review, on an app whose other version
+// is live, so no version is editable and none can be created yet.
+func registerInFlightVersionLocalization(reg *asctest.Registry) {
+	reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc-116", "include=appStoreVersion", "fields[appStoreVersionLocalizations]=locale,appStoreVersion"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"loc-116","attributes":{"locale":"en-US"},"relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"ver-116"}}}},"links":{"self":"x"}}`))
+	reg.Register(asctest.GET("/v1/appStoreVersions/ver-116", "include=app"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"ver-116","attributes":{"platform":"IOS","versionString":"1.16","appStoreState":"WAITING_FOR_REVIEW","appVersionState":"WAITING_FOR_REVIEW"},"relationships":{"app":{"data":{"type":"apps","id":"100"}}}},"links":{"self":"x"}}`))
+	reg.Register(asctest.GET("/v1/apps/100/appStoreVersions", "filter[platform]=IOS", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"ver-116","attributes":{"platform":"IOS","versionString":"1.16","appStoreState":"WAITING_FOR_REVIEW","appVersionState":"WAITING_FOR_REVIEW"}},{"type":"appStoreVersions","id":"ver-115","attributes":{"platform":"IOS","versionString":"1.15","appStoreState":"READY_FOR_SALE","appVersionState":"READY_FOR_DISTRIBUTION"}}],"links":{"self":"x"}}`))
+}
+
 const liveVersionFacts = "belongs to version 1.16 (IOS, id ver-116), which is READY_FOR_DISTRIBUTION, and App Store Connect changes screenshots only on an editable version. A version created with --copy-metadata-from has its own localizations and screenshots with different IDs.\nVersion 1.17 (PREPARE_FOR_SUBMISSION) is editable: use its en-US localization, listed with `asc screenshots list --version-localization \"loc-117\"`."
 
 // A screenshot ID listed from the live version, not from a draft copied from
@@ -34,14 +46,20 @@ func TestScreenshotsDeleteConflictNamesOwningVersion(t *testing.T) {
 	tests := []struct {
 		name       string
 		screenshot asctest.Responder
-		readBack   bool
+		owner      func(*asctest.Registry)
 		wantHint   string
 	}{
 		{
 			name:       "owning version read back",
 			screenshot: asctest.JSON(http.StatusOK, `{"data":{"type":"appScreenshots","id":"shot-1","relationships":{"appScreenshotSet":{"data":{"type":"appScreenshotSets","id":"set-1"}}}},"links":{"self":"x"}}`),
-			readBack:   true,
+			owner:      registerLiveVersionLocalization,
 			wantHint:   "Hint: Screenshot shot-1 " + liveVersionFacts,
+		},
+		{
+			name:       "owning version in review and no editable version",
+			screenshot: asctest.JSON(http.StatusOK, `{"data":{"type":"appScreenshots","id":"shot-1","relationships":{"appScreenshotSet":{"data":{"type":"appScreenshotSets","id":"set-1"}}}},"links":{"self":"x"}}`),
+			owner:      registerInFlightVersionLocalization,
+			wantHint:   "\nNo IOS version is editable, and App Store Connect refuses a new IOS version until version 1.16 is released or leaves review. Version 1.16 is WAITING_FOR_REVIEW; wait until review finishes or it is released, or inspect it: asc versions view --version-id \"ver-116\"\n",
 		},
 		{
 			name:       "owning version unreadable",
@@ -56,10 +74,10 @@ func TestScreenshotsDeleteConflictNamesOwningVersion(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			reg.Register(asctest.DELETE("/v1/appScreenshots/shot-1"), asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"The screenshot cannot be deleted in its current state."}]}`))
 			reg.Register(asctest.GET("/v1/appScreenshots/shot-1", "include=appScreenshotSet"), test.screenshot)
-			if test.readBack {
+			if test.owner != nil {
 				reg.Register(asctest.GET("/v1/appScreenshotSets/set-1", "include=appStoreVersionLocalization"),
 					asctest.JSON(http.StatusOK, `{"data":{"type":"appScreenshotSets","id":"set-1","relationships":{"appStoreVersionLocalization":{"data":{"type":"appStoreVersionLocalizations","id":"loc-116"}}}},"links":{"self":"x"}}`))
-				registerLiveVersionLocalization(reg)
+				test.owner(reg)
 			}
 
 			_, stderr, code := runWithDeps(t, stubClient(t, reg), "screenshots", "delete", "--id", "shot-1", "--confirm")
