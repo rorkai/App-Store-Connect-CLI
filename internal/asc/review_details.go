@@ -107,8 +107,8 @@ func (c *Client) CreateAppStoreReviewDetail(ctx context.Context, versionID strin
 	}
 
 	var response AppStoreReviewDetailResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeWriteResponseInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 
 	return &response, nil
@@ -143,8 +143,8 @@ func (c *Client) UpdateAppStoreReviewDetail(ctx context.Context, detailID string
 	}
 
 	var response AppStoreReviewDetailResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeWriteResponseInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 
 	return &response, nil

@@ -436,8 +436,8 @@ func (c *Client) CreateReviewSubmissionItem(ctx context.Context, submissionID st
 	}
 
 	var response ReviewSubmissionItemResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse review submission item response: %w", err)
+	if err := decodeWriteResponseInto(data, "failed to parse review submission item response", &response); err != nil {
+		return nil, err
 	}
 	if err := rejectReviewSubmissionTopLevelErrorsInDocument(data, "review submission item"); err != nil {
 		return nil, err
@@ -472,8 +472,8 @@ func (c *Client) UpdateReviewSubmissionItem(ctx context.Context, itemID string, 
 	}
 
 	var response ReviewSubmissionItemResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse review submission item response: %w", err)
+	if err := decodeWriteResponseInto(data, "failed to parse review submission item response", &response); err != nil {
+		return nil, err
 	}
 	if err := rejectReviewSubmissionTopLevelErrorsInDocument(data, "review submission item"); err != nil {
 		return nil, err

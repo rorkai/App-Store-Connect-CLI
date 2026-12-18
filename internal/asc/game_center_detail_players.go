@@ -74,8 +74,8 @@ func (c *Client) UpdateGameCenterDetailPlayer(ctx context.Context, id string, bl
 		return nil, err
 	}
 	var response GameCenterDetailPlayerResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse player: %w", err)
+	if err := decodeWriteResponseInto(data, "failed to parse player", &response); err != nil {
+		return nil, err
 	}
 	return &response, nil
 }

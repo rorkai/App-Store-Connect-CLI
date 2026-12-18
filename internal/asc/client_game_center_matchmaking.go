@@ -20,8 +20,8 @@ func (c *Client) CreateGameCenterMatchmakingRuleSetTest(ctx context.Context, pay
 	}
 
 	var response GameCenterMatchmakingRuleSetTestResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeWriteResponseInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 
 	return &response, nil

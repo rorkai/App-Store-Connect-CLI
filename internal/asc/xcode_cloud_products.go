@@ -516,8 +516,8 @@ func (c *Client) CreateCiWorkflow(ctx context.Context, payload json.RawMessage) 
 	}
 
 	var response CiWorkflowResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeWriteResponseInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 
 	return &response, nil
@@ -535,8 +535,8 @@ func (c *Client) UpdateCiWorkflow(ctx context.Context, workflowID string, payloa
 	}
 
 	var response CiWorkflowResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeWriteResponseInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 
 	return &response, nil
