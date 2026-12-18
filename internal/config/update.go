@@ -40,11 +40,12 @@ func UpdateAt(ctx context.Context, path string, update func(cfg *Config, exists 
 	})
 }
 
-// UpdateAllAt is UpdateAt for several distinct config files: it locks them
-// all, applies update to all of them at once, and writes each one update
-// changed. When a write fails, it restores the files it already wrote. It
-// first applies update without the locks and returns without locking or
-// writing anything when no file would change, so update may run twice.
+// UpdateAllAt is UpdateAt for several distinct config files: it applies
+// update to all of them at once and writes each one update changed, holding
+// the locks of the changed files only. When a write fails, it restores the
+// files it already wrote. It first applies update without locks and returns
+// without locking or writing anything when no file would change, so update may
+// run more than once.
 func UpdateAllAt(ctx context.Context, paths []string, update func(cfgs []*Config, exists []bool) error) error {
 	for _, path := range paths {
 		if err := checkWritablePath(path); err != nil {
@@ -52,18 +53,50 @@ func UpdateAllAt(ctx context.Context, paths []string, update func(cfgs []*Config
 		}
 	}
 	_, _, changes, err := applyUpdate(paths, update, func() {})
-	if err != nil || !slices.ContainsFunc(changes, func(data []byte) bool { return data != nil }) {
-		return err
-	}
-	unlock, err := lockConfigs(ctx, paths)
 	if err != nil {
 		return err
+	}
+	locked := make([]bool, len(paths))
+	for {
+		grew := false
+		for i, data := range changes {
+			if data != nil && !locked[i] {
+				locked[i], grew = true, true
+			}
+		}
+		if !grew {
+			return nil
+		}
+		if changes, err = updateLocked(ctx, paths, locked, update); err != nil || changes == nil {
+			return err
+		}
+	}
+}
+
+// updateLocked applies update while holding the locks of the locked paths and
+// writes the changes when update changed no other path. Otherwise it writes
+// nothing and returns the changes, so the caller can retry holding more locks.
+func updateLocked(ctx context.Context, paths []string, locked []bool, update func(cfgs []*Config, exists []bool) error) ([][]byte, error) {
+	lockPaths := make([]string, 0, len(paths))
+	for i, path := range paths {
+		if locked[i] {
+			lockPaths = append(lockPaths, path)
+		}
+	}
+	unlock, err := lockConfigs(ctx, lockPaths)
+	if err != nil {
+		return nil, err
 	}
 	defer unlock()
 
 	exists, originals, changes, err := applyUpdate(paths, update, afterUpdateLoadHook)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	for i, data := range changes {
+		if data != nil && !locked[i] {
+			return changes, nil
+		}
 	}
 	written := make([]int, 0, len(paths))
 	for i, data := range changes {
@@ -72,11 +105,11 @@ func UpdateAllAt(ctx context.Context, paths []string, update func(cfgs []*Config
 		}
 		if err := writeConfigFile(paths[i], data); err != nil {
 			err = fmt.Errorf("failed to write config: %w", err)
-			return errors.Join(err, restoreConfigs(paths, originals, exists, written))
+			return nil, errors.Join(err, restoreConfigs(paths, originals, exists, written))
 		}
 		written = append(written, i)
 	}
-	return nil
+	return nil, nil
 }
 
 // applyUpdate loads the configs at paths, applies update to them, and returns
