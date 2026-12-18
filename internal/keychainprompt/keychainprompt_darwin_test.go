@@ -28,6 +28,7 @@ func TestGuardReportsItemsNeedingApprovalWhilePromptsAreOff(t *testing.T) {
 	tests := []struct {
 		name       string
 		suppressed bool
+		serialized bool
 		probe      error
 		want       error
 	}{
@@ -36,11 +37,15 @@ func TestGuardReportsItemsNeedingApprovalWhilePromptsAreOff(t *testing.T) {
 		{name: "auth failed", suppressed: true, probe: gokeychain.ErrorAuthFailed, want: ErrInteractionNotAllowed},
 		{name: "no keychain available", suppressed: true, probe: gokeychain.ErrorNotAvailable, want: keyring.ErrKeyNotFound},
 		{name: "prompts on", suppressed: false, probe: gokeychain.ErrorInteractionNotAllowed, want: keyring.ErrKeyNotFound},
+		{name: "auth failed while reads are serialized", suppressed: true, serialized: true, probe: gokeychain.ErrorAuthFailed, want: ErrInteractionNotAllowed},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			suppressed.Store(test.suppressed)
 			t.Cleanup(func() { suppressed.Store(false) })
+			if test.serialized {
+				t.Cleanup(serialize(t.TempDir(), time.Minute, func(time.Duration) <-chan time.Time { return nil }))
+			}
 			g := guard{Keyring: missingKeyring{}, query: func(string) ([]gokeychain.QueryResult, error) { return nil, test.probe }}
 			if _, err := g.Get("asc:credential:test"); !errors.Is(err, test.want) {
 				t.Fatalf("Get() error = %v, want %v", err, test.want)
@@ -301,19 +306,25 @@ func TestTimedOutReadKeepsPromptsOffWhenAnOverlappingWriteFinishes(t *testing.T)
 
 	dir := t.TempDir()
 	holdPromptLock(t, dir)
-	expired := make(chan time.Time)
-	close(expired)
-	restore := serialize(dir, time.Minute, func(time.Duration) <-chan time.Time { return expired })
+	timer := make(chan time.Time)
+	restore := serialize(dir, time.Minute, func(time.Duration) <-chan time.Time { return timer })
 
 	kr := blockingSetKeyring{entered: make(chan struct{}), release: make(chan struct{})}
 	g := guard{Keyring: kr, query: func(string) ([]gokeychain.QueryResult, error) {
 		t.Error("keychain queried while another run holds the lock")
 		return nil, nil
 	}}
+	read := make(chan error, 1)
+	go func() {
+		_, err := g.Get("asc:credential:test")
+		read <- err
+	}()
+	waitForPromptLockWaiter(t, nil)
 	written := make(chan error, 1)
 	go func() { written <- g.Set(keyring.Item{Key: "asc:credential:test"}) }()
 	<-kr.entered
-	if _, err := g.Get("asc:credential:test"); !errors.Is(err, ErrInteractionNotAllowed) {
+	close(timer)
+	if err := <-read; !errors.Is(err, ErrInteractionNotAllowed) {
 		t.Fatalf("Get() error = %v, want %v", err, ErrInteractionNotAllowed)
 	}
 	close(kr.release)

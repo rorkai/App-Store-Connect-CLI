@@ -273,8 +273,10 @@ func (g guard) Remove(key string) error {
 	return g.Keyring.Remove(key)
 }
 
+// Get waits for other runs' prompts only while prompts are on: a read with
+// prompts off cannot show a dialog.
 func (g guard) Get(key string) (keyring.Item, error) {
-	if c := serialized.Load(); c != nil {
+	if c := serialized.Load(); c != nil && !suppressed.Load() {
 		return g.serializedGet(c, key)
 	}
 	item, err := g.Keyring.Get(key)
