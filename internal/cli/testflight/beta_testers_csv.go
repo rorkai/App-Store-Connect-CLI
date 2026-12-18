@@ -811,7 +811,7 @@ func fetchExistingTestersByEmail(ctx context.Context, d *shared.Deps, client *as
 				}
 				id := strings.TrimSpace(tester.ID)
 				if id == "" {
-					return nil, shared.WithDiagnostic(fmt.Errorf("App Store Connect returned tester %q without an ID", email), shared.DiagnosticDependencyFailed, "")
+					return nil, shared.WithDiagnostic(fmt.Errorf("tester %q came back from App Store Connect without an ID", email), shared.DiagnosticDependencyFailed, "")
 				}
 				if previous, ok := byEmail[email]; ok && previous.Data.ID != id {
 					ambiguous := &shared.AmbiguousSelectionError{
