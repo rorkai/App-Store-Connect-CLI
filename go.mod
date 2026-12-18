@@ -79,3 +79,5 @@ require (
 	github.com/stretchr/testify v1.11.1 // indirect
 	rsc.io/qr v0.2.0 // indirect
 )
+
+// CI timing control: same toolchain, cold cache.
