@@ -205,6 +205,7 @@ func TestClassify_NetworkFailureSeparatesBlockedAccessFromFlakyConnections(t *te
 	}{
 		{name: "sandbox denies connect", err: dial(os.NewSyscallError("connect", syscall.EPERM)), wantBlocked: true},
 		{name: "host does not resolve", err: dial(&net.DNSError{Err: "no such host", Name: "api.appstoreconnect.apple.com", IsNotFound: true}), wantBlocked: true},
+		{name: "proxy refuses the host", err: fmt.Errorf("versions list: %w", &url.Error{Op: "Get", URL: "https://api.appstoreconnect.apple.com/v1/apps", Err: &asc.ProxyRefusedError{Proxy: "127.0.0.1:3128", Target: "api.appstoreconnect.apple.com:443", StatusCode: 403, Status: "403 Forbidden"}}), wantBlocked: true},
 		{name: "connection refused", err: dial(os.NewSyscallError("connect", syscall.ECONNREFUSED))},
 		{name: "temporary DNS failure", err: dial(&net.DNSError{Err: "server misbehaving", Name: "api.appstoreconnect.apple.com", IsTemporary: true})},
 	}
