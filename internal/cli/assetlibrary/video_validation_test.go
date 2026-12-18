@@ -32,6 +32,10 @@ func TestLibraryVideoSpecRejectsIncompatibleCategoryAndAudio(t *testing.T) {
 			t.Fatalf("accepted %+v", tc)
 		}
 	}
+	err := matchLibraryVideoSpec(reference, "APP_SCREENSHOTS_AND_PREVIEWS", libraryVideoProperties{Width: 1920, Height: 1080, FPS: 59.94, Duration: 45.5, MIMEType: "video/mp4"}, 100, ".mp4")
+	if err == nil || !strings.Contains(err.Error(), "this file is 1920x1080, 59.94 fps, 45.5s, no audio, 100 bytes; compare it with asc asset-library specs") {
+		t.Fatalf("mismatch error does not describe the file: %v", err)
+	}
 }
 
 func TestLibraryVideoInspectionDeadlineClosesInheritedPipe(t *testing.T) {

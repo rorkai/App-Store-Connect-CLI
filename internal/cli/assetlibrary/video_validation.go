@@ -238,7 +238,11 @@ func matchLibraryVideoSpecIn(raw []byte, category string, allowed map[string]boo
 			}
 		}
 	}
-	return fmt.Errorf("video does not match a current %s specification (dimensions, duration, frame rate, audio or file size)", category)
+	audio := "no audio"
+	if p.Audio {
+		audio = "with audio"
+	}
+	return fmt.Errorf("video does not match a current %s specification (dimensions, duration, frame rate, audio or file size); this file is %dx%d, %s fps, %ss, %s, %d bytes; compare it with asc asset-library specs", category, p.Width, p.Height, strconv.FormatFloat(math.Round(p.FPS*100)/100, 'f', -1, 64), strconv.FormatFloat(math.Round(p.Duration*100)/100, 'f', -1, 64), audio, size)
 }
 
 // ffprobe shares a demuxer across QuickTime, MPEG-4 and unsupported 3GPP/MJ2.
