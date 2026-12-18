@@ -1144,6 +1144,64 @@ func TestDeviceURLStopDuringRateLimitBackoffSendsNoNewCreate(t *testing.T) {
 	})
 }
 
+func TestDeviceURLTTLExpiryCreateOutcome(t *testing.T) {
+	t.Setenv("ASC_TIMEOUT", "10s")
+	t.Setenv("ASC_TIMEOUT_SECONDS", "")
+	t.Setenv("ASC_MAX_RETRIES", "3")
+	t.Setenv("ASC_BASE_DELAY", "5s")
+	t.Setenv("ASC_MAX_DELAY", "5s")
+	tests := []struct {
+		name        string
+		firstCreate func() *http.Response
+		wantDevices int
+	}{
+		{
+			name: "create dispatched before expiry finishes",
+			firstCreate: func() *http.Response {
+				time.Sleep(3 * time.Second)
+				return deviceURLJSON(http.StatusCreated, `{"data":{"type":"devices","id":"dev-1"}}`)
+			},
+			wantDevices: 1,
+		},
+		{
+			name: "expiry during retry backoff sends no new create",
+			firstCreate: func() *http.Response {
+				return deviceURLJSON(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED"}]}`)
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var posts atomic.Int32
+				client := newDeviceURLTestClient(t, func(req *http.Request) *http.Response {
+					if req.Method == http.MethodGet {
+						return deviceURLJSON(http.StatusOK, `{"data":[]}`)
+					}
+					if posts.Add(1) == 1 {
+						return test.firstCreate()
+					}
+					return deviceURLJSON(http.StatusCreated, `{"data":{"type":"devices","id":"dev-2"}}`)
+				})
+				server := &deviceURLServer{token: "token", platform: "IOS", confirm: true, client: client, timeout: shared.ContextWithTimeout, seen: map[string]struct{}{}}
+				sessionCtx, endSession := deviceRegistrationSessionContext(context.Background(), 5*time.Second)
+				defer endSession()
+				time.Sleep(4 * time.Second)
+				req := httptest.NewRequest(http.MethodPost, "/callback?token="+mustDeviceCallbackToken(t, server), strings.NewReader(`{"UDID":"ABCDEF0123456789","PRODUCT":"iPhone"}`)).WithContext(sessionCtx)
+				go server.callback(httptest.NewRecorder(), req)
+				<-sessionCtx.Done()
+
+				if err := server.stop(&http.Server{}); err != nil {
+					t.Fatalf("stop = %v, want nil", err)
+				}
+				if got := posts.Load(); got != 1 || len(server.devices) != test.wantDevices {
+					t.Fatalf("posts = %d devices = %d, want 1 and %d", got, len(server.devices), test.wantDevices)
+				}
+			})
+		})
+	}
+}
+
 // pipeListener serves in-memory connections, so a synctest bubble can run a real http.Server.
 type pipeListener struct {
 	conns  chan net.Conn

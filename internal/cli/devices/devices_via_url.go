@@ -121,7 +121,7 @@ func serveDeviceRegistration(ctx context.Context, d *shared.Deps, options device
 	mux.HandleFunc("/enroll", serverState.enroll)
 	mux.HandleFunc("/profile", serverState.profile)
 	mux.HandleFunc("/callback", serverState.callback)
-	waitCtx, cancel := context.WithTimeout(ctx, options.TTL)
+	waitCtx, cancel := deviceRegistrationSessionContext(ctx, options.TTL)
 	defer cancel()
 	httpServer := &http.Server{
 		Handler:           mux,
@@ -181,6 +181,17 @@ func serveDeviceRegistration(ctx context.Context, d *shared.Deps, options device
 		return result, fmt.Errorf("no devices registered before timeout")
 	}
 	return result, nil
+}
+
+// deviceRegistrationSessionContext ends the session at ttl by cancellation, not
+// a deadline, so a create already sent keeps its full request timeout.
+func deviceRegistrationSessionContext(ctx context.Context, ttl time.Duration) (context.Context, context.CancelFunc) {
+	sessionCtx, cancel := context.WithCancel(ctx)
+	expiry := time.AfterFunc(ttl, cancel)
+	return sessionCtx, func() {
+		expiry.Stop()
+		cancel()
+	}
 }
 
 type deviceURLServeOptions struct {
