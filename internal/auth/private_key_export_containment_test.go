@@ -24,7 +24,7 @@ func TestWritePrivateKeyPEMFileRejectsPathBearingKeyID(t *testing.T) {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
 
-	err := writePrivateKeyPEMFile(keyDir, "../escaped.p8", "PRIVATE KEY MATERIAL")
+	_, err := writePrivateKeyPEMFile(keyDir, "../escaped.p8", "PRIVATE KEY MATERIAL")
 	if err == nil {
 		t.Fatal("writePrivateKeyPEMFile() error = nil, want traversal rejection")
 	}
@@ -44,7 +44,7 @@ func TestWritePrivateKeyPEMFileRejectsSymlinkedParentDirectory(t *testing.T) {
 		t.Fatalf("Symlink() error = %v", err)
 	}
 
-	err := writePrivateKeyPEMFile(keyDir, filepath.Join("nested", "AuthKey.p8"), "PRIVATE KEY MATERIAL")
+	_, err := writePrivateKeyPEMFile(keyDir, filepath.Join("nested", "AuthKey.p8"), "PRIVATE KEY MATERIAL")
 	if err == nil {
 		t.Fatal("writePrivateKeyPEMFile() error = nil, want symlink rejection")
 	}
@@ -69,7 +69,7 @@ func TestWritePrivateKeyPEMFileRejectsSymlinkedDestination(t *testing.T) {
 		t.Fatalf("Symlink() error = %v", err)
 	}
 
-	err := writePrivateKeyPEMFile(keyDir, "AuthKey.p8", "PRIVATE KEY MATERIAL")
+	_, err := writePrivateKeyPEMFile(keyDir, "AuthKey.p8", "PRIVATE KEY MATERIAL")
 	if err == nil {
 		t.Fatal("writePrivateKeyPEMFile() error = nil, want symlink rejection")
 	}
@@ -98,7 +98,7 @@ func TestWritePrivateKeyPEMFileTightensLoosePermissionsWithoutFollowingSymlinks(
 		t.Fatalf("WriteFile() error = %v", err)
 	}
 
-	if err := writePrivateKeyPEMFile(keyDir, "AuthKey_team_ABC123.p8", "PRIVATE KEY MATERIAL"); err != nil {
+	if _, err := writePrivateKeyPEMFile(keyDir, "AuthKey_team_ABC123.p8", "PRIVATE KEY MATERIAL"); err != nil {
 		t.Fatalf("writePrivateKeyPEMFile() error = %v", err)
 	}
 
@@ -114,7 +114,7 @@ func TestWritePrivateKeyPEMFileTightensLoosePermissionsWithoutFollowingSymlinks(
 func TestWritePrivateKeyPEMFileWritesNewKeyWithSecureMode(t *testing.T) {
 	keyDir := filepath.Join(t.TempDir(), "keys")
 
-	if err := writePrivateKeyPEMFile(keyDir, "AuthKey_team_ABC123.p8", "PRIVATE KEY MATERIAL"); err != nil {
+	if _, err := writePrivateKeyPEMFile(keyDir, "AuthKey_team_ABC123.p8", "PRIVATE KEY MATERIAL"); err != nil {
 		t.Fatalf("writePrivateKeyPEMFile() error = %v", err)
 	}
 
@@ -135,12 +135,12 @@ func TestWritePrivateKeyPEMFileWritesNewKeyWithSecureMode(t *testing.T) {
 	}
 
 	// Re-exporting identical material is idempotent.
-	if err := writePrivateKeyPEMFile(keyDir, "AuthKey_team_ABC123.p8", "PRIVATE KEY MATERIAL"); err != nil {
+	if _, err := writePrivateKeyPEMFile(keyDir, "AuthKey_team_ABC123.p8", "PRIVATE KEY MATERIAL"); err != nil {
 		t.Fatalf("writePrivateKeyPEMFile() rerun error = %v", err)
 	}
 
 	// Different material must never silently replace an existing key.
-	if err := writePrivateKeyPEMFile(keyDir, "AuthKey_team_ABC123.p8", "OTHER MATERIAL"); err == nil {
+	if _, err := writePrivateKeyPEMFile(keyDir, "AuthKey_team_ABC123.p8", "OTHER MATERIAL"); err == nil {
 		t.Fatal("writePrivateKeyPEMFile() error = nil, want refusal to overwrite existing key")
 	}
 }
