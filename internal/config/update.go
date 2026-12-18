@@ -269,7 +269,7 @@ func SamePath(a, b string) bool {
 	}
 	defer dir.Close()
 	names, err := dir.Readdirnames(-1)
-	return err == nil && !(slices.Contains(names, nameA) && slices.Contains(names, nameB))
+	return err == nil && (!slices.Contains(names, nameA) || !slices.Contains(names, nameB))
 }
 
 func resolveConfigPath(path string) string {
