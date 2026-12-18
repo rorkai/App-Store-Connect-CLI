@@ -448,6 +448,9 @@ func explainAgeRatingEditError(err error) error {
 }
 
 func validateAgeRatingDependencies(d *shared.Deps, attrs asc.AgeRatingDeclarationAttributes) error {
+	if attrs.AgeRatingOverride != nil && attrs.AgeRatingOverrideV2 != nil {
+		return d.InvalidUsageError("--age-rating-override cannot be combined with --age-rating-override-v2; pass only --age-rating-override-v2")
+	}
 	if boolIsTrue(nullableBoolValue(attrs.SocialMedia)) && boolIsFalse(attrs.UserGeneratedContent) {
 		return d.InvalidUsageError("--social-media true cannot be combined with --user-generated-content false")
 	}
