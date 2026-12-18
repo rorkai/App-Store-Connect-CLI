@@ -484,6 +484,22 @@ func TestSubscriptionsPricingPPPAndDerive_AutoScheduleMovesToTheEarliestStartDat
 // A 500 does not prove the auto-scheduled base write failed: the price must be
 // read back before the base territory is written again.
 func TestSubscriptionsPricingEqualize_AutoScheduleReadsBackAnAmbiguousBaseWrite(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		status   int
+		response string
+	}{
+		{"server error", http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"An unexpected error occurred.","detail":"An unexpected error occurred on the server side."}]}`},
+		{"rate limited", http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED","title":"Too Many Requests","detail":"retry later"}]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runEqualizeReadsBackAmbiguousBaseWrite(t, tc.status, tc.response)
+		})
+	}
+}
+
+func runEqualizeReadsBackAmbiguousBaseWrite(t *testing.T, status int, response string) {
+	t.Helper()
 	setupAuth(t)
 	setPriceReplayRetryOptions(t)
 	t.Cleanup(setRootNow(func() time.Time {
@@ -529,7 +545,7 @@ func TestSubscriptionsPricingEqualize_AutoScheduleReadsBackAnAmbiguousBaseWrite(
 			}
 			posts = append(posts, territory)
 			if len(posts) == 1 {
-				return jsonHTTPResponse(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"An unexpected error occurred.","detail":"An unexpected error occurred on the server side."}]}`), nil
+				return jsonHTTPResponse(status, response), nil
 			}
 			return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"subscriptionPrices","id":"price-created"}}`), nil
 		default:
