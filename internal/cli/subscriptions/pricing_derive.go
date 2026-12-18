@@ -324,7 +324,7 @@ func applyAndVerifySubscriptionPriceDeriveRows(
 // errSubscriptionPriceStartDateMovedAgain reports that App Store Connect
 // rejected the start date of a plan made for the date it had already named.
 func errSubscriptionPriceStartDateMovedAgain(earliest time.Time) error {
-	return fmt.Errorf("App Store Connect moved the earliest start date again, to %s; no prices were written", earliest.Format(equalizeDateLayout))
+	return fmt.Errorf("the earliest start date App Store Connect accepts moved again, to %s; no prices were written", earliest.Format(equalizeDateLayout))
 }
 
 func applySubscriptionPriceDeriveRows(
