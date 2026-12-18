@@ -1318,6 +1318,12 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 			deps:    true,
 		},
 		{
+			name:    "pricing price-points equalizations separator-only include",
+			args:    []string{"pricing", "price-points", "equalizations", "--price-point", "PRICE_POINT_ID", "--include", ","},
+			wantErr: "--include must not be empty",
+			deps:    true,
+		},
+		{
 			name:    "pricing price-points separator-only territory",
 			args:    []string{"pricing", "price-points", "--app", "APP_ID", "--territory", ","},
 			wantErr: "--territory must not be empty",

@@ -450,7 +450,7 @@ Examples:
 			return func() error {
 				values, err := SplitSelectionCSV(*include, InvalidFlagValueError{Flag: "--include", Allowed: []string{"territory"}, List: true})
 				if err != nil {
-					return err
+					return d.UsageErr(err)
 				}
 				for _, value := range values {
 					if value != "territory" {
