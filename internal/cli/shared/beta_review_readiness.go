@@ -36,7 +36,10 @@ type betaReviewReadinessClient interface {
 // feedback email and review contact it says only "Missing requied data.".
 // Live (2026-11-22), a build was accepted once the beta app description,
 // feedback email and the four review contact fields were set. A build that
-// still needs export compliance is listed too.
+// still needs export compliance is listed too. Apple also refuses, with
+// "betaAppLocalization must exist for an app", an app whose only beta app
+// localizations are in other locales than its primary locale; adding one in
+// the primary locale was accepted (live, 2026-12), so that is listed as well.
 //
 // Apple also answers some apps whose information is complete with
 // "There was an error processing your request.: Please try again later." and
@@ -168,8 +171,15 @@ func describeMissingBetaReviewInfo(ctx context.Context, client betaReviewReadine
 		externalState = strings.ToUpper(strings.TrimSpace(detail.Data.Attributes.ExternalBuildState))
 	}
 
+	primaryLocale := strings.TrimSpace(appResp.Data.Attributes.PrimaryLocale)
 	var missing, fixes []string
-	missing, fixes = appendMissingBetaLocalizationInfo(missing, fixes, appID, localizations.Data)
+	missing, fixes = appendMissingBetaLocalizationInfo(missing, fixes, appID, primaryLocale, localizations.Data)
+	if primaryLocale != "" && len(localizations.Data) > 0 && !slices.ContainsFunc(localizations.Data, func(localization asc.Resource[asc.BetaAppLocalizationAttributes]) bool {
+		return strings.EqualFold(strings.TrimSpace(localization.Attributes.Locale), primaryLocale)
+	}) {
+		missing = append(missing, fmt.Sprintf("beta app localization in the app's primary locale %s", SanitizeTerminal(primaryLocale)))
+		fixes = append(fixes, betaAppLocalizationCreateCommand(appID, primaryLocale))
+	}
 	if len(details.Data) > 0 {
 		missing, fixes = appendMissingBetaReviewDetailInfo(missing, fixes, details.Data[0])
 	}
@@ -225,10 +235,16 @@ func describeUnexplainedBetaReviewRejection(buildID string, apiErr *asc.APIError
 	return b.String()
 }
 
-func appendMissingBetaLocalizationInfo(missing, fixes []string, appID string, localizations []asc.Resource[asc.BetaAppLocalizationAttributes]) ([]string, []string) {
+// appendMissingBetaLocalizationInfo names the beta app description and
+// feedback email still missing. locale is the app's primary locale, which a
+// new localization is created in; "" falls back to en-US.
+func appendMissingBetaLocalizationInfo(missing, fixes []string, appID, locale string, localizations []asc.Resource[asc.BetaAppLocalizationAttributes]) ([]string, []string) {
 	if len(localizations) == 0 {
+		if locale == "" {
+			locale = "en-US"
+		}
 		missing = append(missing, "beta app description", "feedback email")
-		fixes = append(fixes, fmt.Sprintf("asc testflight app-localizations create --app %q --locale \"en-US\" --description \"DESCRIPTION\" --feedback-email \"EMAIL\"", appID))
+		fixes = append(fixes, betaAppLocalizationCreateCommand(appID, locale))
 		return missing, fixes
 	}
 	hasDescription, hasFeedbackEmail := false, false
@@ -249,6 +265,10 @@ func appendMissingBetaLocalizationInfo(missing, fixes []string, appID string, lo
 		fixes = append(fixes, fmt.Sprintf("asc testflight app-localizations update --id %q %s", localizations[0].ID, strings.Join(flags, " ")))
 	}
 	return missing, fixes
+}
+
+func betaAppLocalizationCreateCommand(appID, locale string) string {
+	return fmt.Sprintf("asc testflight app-localizations create --app %q --locale %q --description \"DESCRIPTION\" --feedback-email \"EMAIL\"", appID, locale)
 }
 
 func appendMissingBetaReviewDetailInfo(missing, fixes []string, detail asc.Resource[asc.BetaAppReviewDetailAttributes]) ([]string, []string) {
@@ -361,7 +381,7 @@ func CheckBuildBetaReviewReadiness(ctx context.Context, client buildBetaReviewSu
 			}
 		}
 	}
-	missing, fixes := appendMissingBetaLocalizationInfo(nil, nil, appID, localizations.Data)
+	missing, fixes := appendMissingBetaLocalizationInfo(nil, nil, appID, "", localizations.Data)
 	if details == nil || len(details.Data) == 0 {
 		missing = append(missing, "beta app review details")
 	} else {
