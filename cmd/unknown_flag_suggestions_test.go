@@ -724,6 +724,11 @@ func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
 			want: "App IDs are not version localization IDs. Find data[].id with asc localizations list --app APP_ID --version VERSION --locale LOCALE --output json, then run asc screenshots download --version-localization VERSION_LOCALIZATION_ID --output-dir DIR.\nFor help:",
 		},
 		{
+			name: "localizations list asc-app-id maps to app",
+			args: []string{"localizations", "list", "--type", "app-info", "--asc-app-id", "1234567890"},
+			want: "Try:\n  --app\n",
+		},
+		{
 			name: "custom-pages versions list page-id maps to custom-page-id",
 			args: []string{"product-pages", "custom-pages", "versions", "list", "--page-id", "PAGE_1"},
 			want: "  --custom-page-id\n",
