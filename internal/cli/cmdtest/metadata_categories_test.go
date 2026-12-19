@@ -193,8 +193,8 @@ func TestMetadataCategoriesApplyFailsWhenReadBackDiffers(t *testing.T) {
 	stdout, stderr, runErr := runRootCommand(t, []string{
 		"metadata", "apply", "--app", "100000001", "--version", "1.2.3", "--dir", dir, "--include", "categories", "--output", "json",
 	})
-	if runErr == nil {
-		t.Fatalf("expected apply to fail when App Store Connect keeps a different category\nstdout=%s", stdout)
+	if runErr == nil || runErr.Error() != "metadata apply: categories update failed" {
+		t.Fatalf("err = %v, want the categories update failure summary\nstdout=%s", runErr, stdout)
 	}
 	if len(patches) == 0 {
 		t.Fatal("expected a categories PATCH")
