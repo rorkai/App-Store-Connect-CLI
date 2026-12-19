@@ -12,6 +12,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 )
 
 const (
@@ -140,11 +141,11 @@ func runAllApps(ctx context.Context, d *shared.Deps, fs *flag.FlagSet, allApps b
 	}
 	if failed > 0 {
 		summary := fmt.Sprintf("status: %d of %d apps have facets that could not be read", failed, len(apps))
-		return shared.WithDiagnostic(
-			shared.NewPartialFailureError(summary, errors.Join(facetErrs...)),
-			shared.DiagnosticRequestFailed,
-			"",
-		)
+		err := shared.NewPartialFailureError(summary, errors.Join(facetErrs...))
+		if hint := errfmt.AppIDNotFoundHint(err); hint != "" {
+			err = shared.WithRecoveryHints(err, hint, shared.JSONHint(hint))
+		}
+		return shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, "")
 	}
 	return nil
 }

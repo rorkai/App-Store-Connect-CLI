@@ -32,6 +32,12 @@ func TestRunStatusAllAppsPartialFailureIsClassified(t *testing.T) {
 			body:        `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden","detail":"Forbidden"}]}`,
 			wantOutcome: telemetry.OutcomeAuthError,
 		},
+		{
+			name:        "404 builds facet for a listed app keeps exit 1 without pointing at --app",
+			statusCode:  http.StatusNotFound,
+			body:        `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'apps' with id 'app-2'"}]}`,
+			wantOutcome: telemetry.OutcomeNotFound,
+		},
 	}
 
 	for _, test := range tests {
@@ -79,8 +85,8 @@ func TestRunStatusAllAppsPartialFailureIsClassified(t *testing.T) {
 			if report.AppCount != 2 || len(report.Apps) != 2 || len(report.Apps[1].Errors) != 1 || report.Apps[1].Errors[0].Facet != "builds" {
 				t.Fatalf("unexpected report: %s", stdout)
 			}
-			if want := "Error: status: 1 of 2 apps have facets that could not be read\n"; !strings.HasPrefix(stderr, want) || strings.Count(stderr, "Error:") != 1 {
-				t.Fatalf("stderr = %q, want prefix %q with one error line", stderr, want)
+			if want := "Error: status: 1 of 2 apps have facets that could not be read\n"; !strings.HasPrefix(stderr, want) || strings.Count(stderr, "Error:") != 1 || strings.Contains(stderr, "ASC_APP_ID") {
+				t.Fatalf("stderr = %q, want prefix %q with one error line and no --app hint", stderr, want)
 			}
 			if *gotExit != ExitError ||
 				gotContext.FailureStage != telemetry.FailureStageRequest ||
