@@ -497,6 +497,7 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 		testers    string
 		memberOf   string
 		addGroups  string
+		refuseAdd  string
 		groupRead  string
 		invites    string
 		buildID    string
@@ -574,6 +575,30 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 			wantStderr: "Hint: tester@example.com has not accepted App Store Connect team invitation invite-1 yet, and \"Internal Testing\" (group-1) is an internal group:",
 		},
 		{
+			// The read-back finds the tester, so the refusal comes from the
+			// group add, where the open team invitation is the same cause.
+			name:       "existing tester invited to the team but not accepted, internal group",
+			group:      "Internal Testing",
+			testers:    testerList,
+			memberOf:   `{"data":[],"links":{}}`,
+			refuseAdd:  `{"data":[{"type":"betaGroups","id":"group-1"}]}`,
+			groupRead:  `{"data":{"type":"betaGroups","id":"group-1","attributes":{"name":"Internal Testing","isInternalGroup":true}}}`,
+			invites:    `{"data":[{"type":"userInvitations","id":"invite-1","attributes":{"email":"tester@example.com","roles":["DEVELOPER"]}}],"links":{}}`,
+			wantCode:   cmd.ExitConflict,
+			wantStderr: "tester tester-1 exists; adding it to group(s) group-1 failed: The request cannot be fulfilled because of the state of another resource.: Tester(s) cannot be assigned)\nHint: tester@example.com has not accepted App Store Connect team invitation invite-1 yet, and \"Internal Testing\" (group-1) is an internal group:",
+		},
+		{
+			name:       "existing tester refused by an external group keeps Apple's error",
+			group:      "Beta",
+			testers:    testerList,
+			memberOf:   `{"data":[],"links":{}}`,
+			refuseAdd:  `{"data":[{"type":"betaGroups","id":"group-2"}]}`,
+			groupRead:  `{"data":{"type":"betaGroups","id":"group-2","attributes":{"name":"Beta","isInternalGroup":false}}}`,
+			wantCode:   cmd.ExitConflict,
+			wantStderr: "tester tester-1 exists; adding it to group(s) group-2 failed: The request cannot be fulfilled because of the state of another resource.: Tester(s) cannot be assigned)\nHint: Check the tester's current state",
+			notStderr:  []string{"team invitation"},
+		},
+		{
 			name:       "not a tester, external group keeps Apple's error",
 			group:      "Beta",
 			testers:    noTesters,
@@ -602,6 +627,9 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 				}
 				if test.addGroups != "" {
 					reg.Register(asctest.POST("/v1/betaTesters/tester-1/relationships/betaGroups").JSONBody(test.addGroups), asctest.JSON(http.StatusNoContent, ""))
+				}
+				if test.refuseAdd != "" {
+					reg.Register(asctest.POST("/v1/betaTesters/tester-1/relationships/betaGroups").JSONBody(test.refuseAdd), asctest.JSON(http.StatusConflict, testersAddCannotAssignBody))
 				}
 				if test.buildsOf != "" {
 					reg.Register(asctest.GET("/v1/builds/"+test.buildID+"/relationships/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1"}}`))

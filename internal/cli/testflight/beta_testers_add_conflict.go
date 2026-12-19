@@ -90,7 +90,11 @@ func reconcileBetaTesterRelationships(ctx context.Context, d *shared.Deps, clien
 		err := client.AddBetaTesterToGroups(requestCtx, testerID, missingGroups)
 		cancel()
 		if err != nil {
-			return nil, fmt.Errorf("tester %s exists; adding it to group(s) %s failed: %w", testerID, strings.Join(missingGroups, ", "), err)
+			refusal := fmt.Errorf("tester %s exists; adding it to group(s) %s failed: %w", testerID, strings.Join(missingGroups, ", "), err)
+			if !isHTTPConflict(err) {
+				return nil, refusal
+			}
+			return nil, explainUnacceptedTeamInvitation(ctx, d, client, refusal, tester.Data.Attributes.Email, missingGroups)
 		}
 	}
 	if len(missingBuilds) > 0 {
@@ -111,6 +115,41 @@ func reconcileBetaTesterRelationships(ctx context.Context, d *shared.Deps, clien
 		addedGroupIDs: missingGroups,
 		addedBuildIDs: missingBuilds,
 	}, nil
+}
+
+// explainUnacceptedTeamInvitation adds the open team invitation to a refused
+// group add when one of the groups is internal. It returns refusal unchanged
+// when no group is internal, no invitation is open, or either cannot be read.
+func explainUnacceptedTeamInvitation(ctx context.Context, d *shared.Deps, client *asc.Client, refusal error, email string, groupIDs []string) error {
+	email = strings.TrimSpace(email)
+	if email == "" {
+		return refusal
+	}
+	internal, err := internalBetaGroupNames(ctx, d, client, groupIDs)
+	if err != nil || len(internal) == 0 {
+		return refusal
+	}
+	invitation := pendingTeamInvitation(ctx, d, client, email)
+	if invitation == nil {
+		return refusal
+	}
+	return unacceptedTeamInvitationRefusal(refusal, email, internal, invitation)
+}
+
+// unacceptedTeamInvitationRefusal says that email joins internalGroups once
+// the person accepts invitation, and how to check it.
+func unacceptedTeamInvitationRefusal(refusal error, email string, internalGroups []string, invitation *asc.Resource[asc.UserInvitationAttributes]) error {
+	invitationID := strings.TrimSpace(invitation.ID)
+	expires := ""
+	if expirationDate := strings.TrimSpace(invitation.Attributes.ExpirationDate); expirationDate != "" {
+		expires = " (it expires " + expirationDate + ")"
+	}
+	return shared.WithRecoveryHints(
+		refusal,
+		fmt.Sprintf("%s has not accepted App Store Connect team invitation %s yet%s, and %s is an internal group: internal groups take only team users, so the person joins once they accept it. Run this command again after they accept; check the invitation with asc users invites view --id %q.",
+			email, invitationID, expires, strings.Join(internalGroups, ", "), invitationID),
+		"The person has not accepted their App Store Connect team invitation yet, and an internal TestFlight group accepts only team users. Run this command again after they accept; check the invitation with asc users invites view --id INVITATION_ID.",
+	)
 }
 
 // missingBetaTesterLinkages returns the requested IDs the tester's
