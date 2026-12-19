@@ -224,6 +224,10 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 - `asc builds test-notes create|update`, `asc builds upload --test-notes`, and `asc publish testflight --test-notes` validate before any HTTP call: they NFC-normalize, strip `<` and uncomposed generic combining marks (`U+0300`–`036F`, `U+1AB0`–`1AFF`, `U+1DC0`–`1DFF`, `U+20D0`–`20FF`, `U+FE20`–`FE2F`) with a stderr notice, and exit 2 on rejected symbol/emoji code points without echoing the text.
 - Before writing What to Test, the CLI ensures `betaAppLocalizations` exists for the locale (`filter[app]` + case-insensitive `filter[locale]`), creating it if absent and re-checking on `POST /v1/betaAppLocalizations` HTTP 409 (which can mean either duplicate or invalid locale).
 
+## App Store version text (`appStoreVersionLocalizations`)
+
+- An update whose `whatsNew` contains an HTML comment (`<!-- … -->`) is refused: `An attribute value has invalid characters.: What's New In This Version in English (U.S.) must not contain markup language (for example, HTML tags).` Seen on 2026-12-19 through `asc release stage --metadata-dir`, which had already created the version. App Store Connect Help says of the description that "HTML format isn't supported"; no API refusal of description markup has been recorded. `asc metadata validate` reports markup in `whatsNew` as an error and in `description` as a warning.
+
 ## App Store review details (`appStoreReviewDetails`)
 
 - `notes`: rejected over 4000 characters; `asc review details-create` and `details-update` count Unicode characters of trimmed text with CRLF as 1 (`validation.ReviewNotesLength`) and exit 2 before sending when over 4000.

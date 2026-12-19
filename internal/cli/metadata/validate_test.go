@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -326,6 +327,94 @@ func TestValidateDirWarnsForImplausiblyShortMetadata(t *testing.T) {
 		if !found {
 			t.Fatalf("expected minimum-length warning for %s, got %+v", field, result.Issues)
 		}
+	}
+}
+
+func TestValidateDirReportsMarkupInPlainTextFields(t *testing.T) {
+	tests := []struct {
+		name         string
+		versionBody  string
+		field        string
+		wantMarkup   string
+		wantSeverity string
+	}{
+		{
+			name:         "html comment in what's new",
+			versionBody:  `{"description":"English description","whatsNew":"Fixes.\n\n<!-- Release notes generated using configuration in .github/release.yml -->"}`,
+			field:        "whatsNew",
+			wantMarkup:   "<!-- Release notes generated using configuration in .github/release.yml -->",
+			wantSeverity: issueSeverityError,
+		},
+		{
+			name:         "comment holding a comparison in what's new",
+			versionBody:  `{"description":"English description","whatsNew":"Fixes.\n<!-- 2 < 3 -->"}`,
+			field:        "whatsNew",
+			wantMarkup:   "<!-- 2 < 3 -->",
+			wantSeverity: issueSeverityError,
+		},
+		{
+			name:         "self-closing tag in what's new",
+			versionBody:  `{"description":"English description","whatsNew":"Faster.<br/>Smaller."}`,
+			field:        "whatsNew",
+			wantMarkup:   "<br/>",
+			wantSeverity: issueSeverityError,
+		},
+		{
+			name:         "html tag in description",
+			versionBody:  `{"description":"A <b>bold</b> description"}`,
+			field:        "description",
+			wantMarkup:   "<b>",
+			wantSeverity: issueSeverityWarning,
+		},
+		{
+			name:        "angle brackets in ordinary text",
+			versionBody: `{"description":"English description","whatsNew":"Press <Enter> to play. Vector<Int> and a<b, b>c fixed. Mail <help@example.com>. Loads 2 < 3 times faster. <3"}`,
+			field:       "whatsNew",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			version := "1.2.3"
+			if err := os.MkdirAll(filepath.Join(dir, versionDirName, version), 0o755); err != nil {
+				t.Fatalf("mkdir version dir: %v", err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, versionDirName, version, "en-US.json"), []byte(tt.versionBody), 0o644); err != nil {
+				t.Fatalf("write version file: %v", err)
+			}
+
+			result, err := validateDir(dir)
+			if err != nil {
+				t.Fatalf("validateDir() error: %v", err)
+			}
+
+			var fieldIssues []ValidateIssue
+			for _, issue := range result.Issues {
+				if issue.Field == tt.field && issue.Length == 0 {
+					fieldIssues = append(fieldIssues, issue)
+				}
+			}
+			if tt.wantMarkup == "" {
+				if len(fieldIssues) != 0 {
+					t.Fatalf("expected no %s issues, got %+v", tt.field, fieldIssues)
+				}
+				return
+			}
+			if len(fieldIssues) != 1 {
+				t.Fatalf("expected 1 %s issue, got %+v", tt.field, result.Issues)
+			}
+			issue := fieldIssues[0]
+			if issue.Severity != tt.wantSeverity || issue.Locale != "en-US" || issue.Version != version {
+				t.Fatalf("unexpected markup issue: %+v", issue)
+			}
+			if !strings.Contains(issue.Message, fmt.Sprintf("%q", tt.wantMarkup)) {
+				t.Fatalf("expected the message to quote %q, got %q", tt.wantMarkup, issue.Message)
+			}
+			if result.Valid != (tt.wantSeverity == issueSeverityWarning) {
+				t.Fatalf("expected valid=%v, got %+v", tt.wantSeverity == issueSeverityWarning, result)
+			}
+		})
 	}
 }
 

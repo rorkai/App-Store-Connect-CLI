@@ -142,6 +142,13 @@ loopback, link-local, and reserved network targets. URL findings are warnings:
 they appear in the normal validation result but keep exit status 0 when the
 metadata has no errors.
 
+Markup in `whatsNew` is an error, because App Store Connect refuses the update
+("must not contain markup language"). In `description` it is a warning: Apple's
+help says HTML isn't supported there. Markup means an HTML comment
+(`<!-- … -->`), a declaration such as `<!DOCTYPE html>`, or a tag of an HTML
+element such as `<b>`, `</p>` or `<br/>`. Angle brackets around other text, as
+in `Press <Enter>`, `Vector<Int>` or `2 < 3`, are not markup.
+
 ## File Format
 
 ### App Info Localization
