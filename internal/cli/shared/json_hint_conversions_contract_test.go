@@ -51,6 +51,7 @@ var reviewedJSONHintConversions = map[string]string{
 	"internal/cli/shared/included_fields.go:resolveTo":                                            "flag names, fields and includes come from the command's source definition",
 	"internal/cli/shared/localization_include_flags.go:resolveTo":                                 "allowed is the command's source include list",
 	"internal/cli/storekit/server_api.go:notFoundInEnvironmentError":                              "the Apple code is one of transactionNotFoundCodes, environments are the validated enum, and command is a source path",
+	"internal/cli/submit/review_item_not_reviewable.go:NotReviewableHints":                        "retry is a source literal passed by each caller",
 	"internal/cli/subscriptions/introductory_offers.go:withIntroductoryOfferExistsHint":           "formats the template with placeholders only",
 	"internal/cli/subscriptions/subscriptions.go:newSubscriptionsListCommand":                     "selected holds only source flag names",
 	"internal/cli/subscriptions/subscriptions.go:priceListSelectionUsageError":                    "name and allowed are source constants",
