@@ -200,7 +200,7 @@ func downloadIntoRoot(ctx context.Context, d *shared.Deps, root rootfs.Root, pat
 	c, cancel := d.UploadTimeout(shared.ContextWithoutTimeout(ctx))
 	defer cancel()
 	if _, _, err = assets.DownloadMediaURL(c, d, url, temp, false); err != nil {
-		return errors.New("media download failed (URL omitted)")
+		return errMediaDownload(err)
 	}
 	file, err := os.Open(temp)
 	if err != nil {
@@ -213,6 +213,23 @@ func downloadIntoRoot(ctx context.Context, d *shared.Deps, root rootfs.Root, pat
 		_, err = root.CreateNewFrom(path, file, 0o644)
 	}
 	return err
+}
+
+// PartialExportError reports an asset export that failed after the command
+// printed its result. It keeps exit code 1, and its cause still decides
+// whether the failure was the request's or the local file's.
+func PartialExportError(summary string, err error) error {
+	code := shared.DiagnosticRequestFailed
+	if fileCode, ok := shared.LocalFileDiagnostic(err, ""); ok {
+		code = fileCode
+	}
+	return shared.WithDiagnostic(shared.NewPartialFailureError(summary, err), code, "")
+}
+
+// errMediaDownload keeps the download failure's status and transport cause
+// for classification while its message still omits the signed URL.
+func errMediaDownload(err error) error {
+	return shared.NewErrorWithCause(errors.New("media download failed (URL omitted)"), err)
 }
 
 func segment(s string) error {
