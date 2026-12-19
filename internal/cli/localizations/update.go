@@ -30,6 +30,7 @@ func newLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	var platform localizationPlatformFlag
 	fs.Var(&platform, "platform", "Platform for version strings: IOS, MAC_OS, TV_OS, VISION_OS")
 	appInfoID := shared.BindResourceIDFlag(fs, "app-info", "appInfos", "App Info ID (optional override)")
+	shared.BindFlagAlias(fs, "app-info-id", "app-info")
 	locType := fs.String("type", shared.LocalizationTypeVersion, "Localization type: version (default) or app-info")
 	locale := fs.String("locale", "", "Locale to update when resolving by parent (reuse exact ASC locale like en-US, ar-SA, zh-Hans)")
 

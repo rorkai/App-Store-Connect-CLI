@@ -56,6 +56,7 @@ func newAppsInfoViewCommand(d *shared.Deps) *ffcli.Command {
 	shared.BindFlagAlias(fs, "app-id", "app")
 	infoID := shared.BindResourceIDFlag(fs, "info-id", "appInfos", "App Info ID (optional override)")
 	shared.BindFlagAlias(fs, "app-info", "info-id")
+	shared.BindFlagAlias(fs, "app-info-id", "info-id")
 	shared.BindFlagAlias(fs, "id", "info-id")
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "appStoreVersions", "App Store version ID (optional override)")
 	version := fs.String("version", "", "App Store version string (optional)")
