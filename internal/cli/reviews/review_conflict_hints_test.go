@@ -12,6 +12,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	submitcli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/submit"
 )
 
 func TestWithReviewItemsAddConflictHintClosedSubmissionOverridesStateErrorCode(t *testing.T) {
@@ -52,7 +53,7 @@ func TestWithReviewItemsAddConflictHintClosedSubmissionOverridesStateErrorCode(t
 
 	apiErr := &asc.APIError{
 		StatusCode: http.StatusConflict,
-		Code:       reviewItemNotReviewableCode,
+		Code:       submitcli.NotReviewableCode,
 		Title:      "The request cannot be fulfilled because of the state of another resource.",
 		Detail:     "reviewSubmission state does not allow adding more items.",
 	}
@@ -76,7 +77,7 @@ func TestWithReviewItemsAddConflictHintClosedSubmissionOverridesStateErrorCode(t
 func TestReviewItemNotReviewableHintsMatchesAlreadyInAnotherSubmission(t *testing.T) {
 	apiErr := &asc.APIError{
 		StatusCode: http.StatusConflict,
-		Code:       reviewItemNotReviewableCode,
+		Code:       submitcli.NotReviewableCode,
 		Detail:     "This resource cannot be reviewed, please check associated errors to see why.",
 		AssociatedErrors: map[string][]asc.APIAssociatedError{
 			"/v1/reviewSubmissionItems": {
@@ -88,7 +89,7 @@ func TestReviewItemNotReviewableHintsMatchesAlreadyInAnotherSubmission(t *testin
 		},
 	}
 
-	hint, recovery := reviewItemNotReviewableHints(apiErr, asc.ReviewSubmissionItemTypeAppStoreVersion, "version-1")
+	hint, recovery := submitcli.NotReviewableHints(apiErr, asc.ReviewSubmissionItemTypeAppStoreVersion, "version-1", "add it again")
 	if !strings.Contains(hint, "active-sub-99") {
 		t.Fatalf("hint = %q, want active-sub-99", hint)
 	}

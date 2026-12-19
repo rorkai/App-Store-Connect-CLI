@@ -45,7 +45,7 @@ func addVersionToSubmissionOrRecover(
 	conflict := extractSubmissionConflict(err)
 	conflictSubmissionID := strings.TrimSpace(conflict.SubmissionID)
 	if conflict.Kind != submissionConflictAlreadyAttached || conflictSubmissionID == "" {
-		return "", "", err
+		return "", "", withVersionNotReviewableHint(err, versionID)
 	}
 	if _, verifyErr := verifyReviewSubmissionForSubmit(ctx, client, conflictSubmissionID, appID, platform, versionID); verifyErr != nil {
 		reuseErr := fmt.Errorf(
