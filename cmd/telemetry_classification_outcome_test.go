@@ -719,19 +719,39 @@ func TestEnrichRuntimeFailureContextPrecedence(t *testing.T) {
 		}
 	})
 
-	t.Run("malformed iTunes response classifies as transport_error/request", func(t *testing.T) {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			w.WriteHeader(http.StatusOK)
-			fmt.Fprint(w, "{bad")
-		}))
-		defer server.Close()
-		client := &itunes.Client{BaseURL: server.URL, HTTPClient: server.Client()}
-		_, err := client.SearchApps(context.Background(), "focus", "us", 10)
-		got := enrichRuntimeFailureContext(base, err)
-		if got.FailureStage != telemetry.FailureStageRequest ||
-			got.OutcomeKind != telemetry.OutcomeTransportError ||
-			got.DiagnosticCode != string(shared.DiagnosticRequestFailed) {
-			t.Fatalf("got = %+v, want request/transport_error/request_failed", got)
-		}
-	})
+	for _, test := range []struct {
+		name string
+		body string
+		want telemetry.EventContext
+	}{
+		{name: "malformed iTunes response classifies as transport_error/request", body: "{bad", want: telemetry.EventContext{
+			FailureStage: telemetry.FailureStageRequest, OutcomeKind: telemetry.OutcomeTransportError, DiagnosticCode: string(shared.DiagnosticRequestFailed),
+		}},
+		{name: "truncated iTunes response classifies as transport_error/request", body: `{"resultCount":1,"results":[`, want: telemetry.EventContext{
+			FailureStage: telemetry.FailureStageRequest, OutcomeKind: telemetry.OutcomeTransportError, DiagnosticCode: string(shared.DiagnosticRequestFailed),
+		}},
+		{name: "empty iTunes response classifies as transport_error/request", body: "", want: telemetry.EventContext{
+			FailureStage: telemetry.FailureStageRequest, OutcomeKind: telemetry.OutcomeTransportError, DiagnosticCode: string(shared.DiagnosticRequestFailed),
+		}},
+		{name: "iTunes JSON with mismatched types remains internal_error", body: `{"resultCount":"one","results":[]}`, want: base},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusOK)
+				fmt.Fprint(w, test.body)
+			}))
+			defer server.Close()
+			client := &itunes.Client{BaseURL: server.URL, HTTPClient: server.Client()}
+			_, err := client.SearchApps(context.Background(), "focus", "us", 10)
+			if err == nil {
+				t.Fatal("SearchApps() error = nil, want parse error")
+			}
+			got := enrichRuntimeFailureContext(base, err)
+			if got.FailureStage != test.want.FailureStage ||
+				got.OutcomeKind != test.want.OutcomeKind ||
+				got.DiagnosticCode != test.want.DiagnosticCode {
+				t.Fatalf("got = %+v, want %+v", got, test.want)
+			}
+		})
+	}
 }
