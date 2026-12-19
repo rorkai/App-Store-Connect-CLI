@@ -647,6 +647,15 @@ func enrichRuntimeFailureContext(event telemetry.EventContext, err error) teleme
 				return event
 			}
 		}
+		var malformedResp interface{ MalformedUpstreamResponse() bool }
+		if errors.As(err, &malformedResp) && malformedResp.MalformedUpstreamResponse() {
+			event.FailureStage = telemetry.FailureStageRequest
+			event.OutcomeKind = telemetry.OutcomeTransportError
+			if event.DiagnosticCode == "" {
+				event.DiagnosticCode = string(shared.DiagnosticRequestFailed)
+			}
+			return event
+		}
 	}
 	if errors.Is(err, syscall.EPIPE) {
 		event.OutcomeKind = telemetry.OutcomeCancelled

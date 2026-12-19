@@ -2,6 +2,7 @@ package status
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"slices"
@@ -104,13 +105,18 @@ func runAllApps(ctx context.Context, d *shared.Deps, fs *flag.FlagSet, allApps b
 		report.ReviewsSince = since.UTC().Format(time.RFC3339)
 	}
 
-	appRows := make([][]asc.StatusAppRow, len(apps))
+	type appRowResult struct {
+		rows []asc.StatusAppRow
+		errs []error
+	}
+	appResults := make([]appRowResult, len(apps))
 	jobs := make(chan int)
 	var workers sync.WaitGroup
 	for range min(allAppsWorkers, len(apps)) {
 		workers.Go(func() {
 			for index := range jobs {
-				appRows[index] = collectAppRows(requestCtx, client, apps[index], normalizedPlatform, since)
+				rows, errs := collectAppRows(requestCtx, client, apps[index], normalizedPlatform, since)
+				appResults[index] = appRowResult{rows: rows, errs: errs}
 			}
 		})
 	}
@@ -121,17 +127,24 @@ func runAllApps(ctx context.Context, d *shared.Deps, fs *flag.FlagSet, allApps b
 	workers.Wait()
 
 	failed := 0
-	for _, rows := range appRows {
-		if slices.ContainsFunc(rows, func(row asc.StatusAppRow) bool { return len(row.Errors) > 0 }) {
+	var facetErrs []error
+	for _, result := range appResults {
+		if len(result.errs) > 0 {
 			failed++
+			facetErrs = append(facetErrs, result.errs...)
 		}
-		report.Apps = append(report.Apps, rows...)
+		report.Apps = append(report.Apps, result.rows...)
 	}
 	if err := d.PrintOutput(&report, *output.Output, *output.Pretty); err != nil {
 		return err
 	}
 	if failed > 0 {
-		return fmt.Errorf("status: %d of %d apps have facets that could not be read", failed, len(apps))
+		summary := fmt.Sprintf("status: %d of %d apps have facets that could not be read", failed, len(apps))
+		return shared.WithDiagnostic(
+			shared.NewPartialFailureError(summary, errors.Join(facetErrs...)),
+			shared.DiagnosticRequestFailed,
+			"",
+		)
 	}
 	return nil
 }
@@ -158,13 +171,20 @@ func fetchAllApps(ctx context.Context, client *asc.Client) ([]asc.Resource[asc.A
 // and the app has open versions or review submissions on several, so the
 // newest platform's version does not hide the others. Every other app keeps a
 // single row.
-func collectAppRows(ctx context.Context, client *asc.Client, app asc.Resource[asc.AppAttributes], platform string, since time.Time) []asc.StatusAppRow {
+func collectAppRows(ctx context.Context, client *asc.Client, app asc.Resource[asc.AppAttributes], platform string, since time.Time) ([]asc.StatusAppRow, []error) {
 	versions, versionsErr := fetchOpenAppVersions(ctx, client, app.ID, platform)
 	submissions, submissionsErr := fetchOpenReviewSubmissions(ctx, client, app.ID, platform)
 	var lowStarReviews *asc.StatusAppLowStarReviews
 	var lowStarReviewsErr error
 	if !since.IsZero() {
 		lowStarReviews, lowStarReviewsErr = fetchAppLowStarReviews(ctx, client, app.ID, since)
+	}
+
+	var facetErrs []error
+	for _, err := range []error{versionsErr, submissionsErr, lowStarReviewsErr} {
+		if err != nil {
+			facetErrs = append(facetErrs, err)
+		}
 	}
 
 	platforms := []string{platform}
@@ -194,6 +214,7 @@ func collectAppRows(ctx context.Context, client *asc.Client, app asc.Resource[as
 			fillAppVersions(versions, match, &row)
 		}
 		if err := fillAppLatestBuild(ctx, client, app.ID, rowPlatform, &row); err != nil {
+			facetErrs = append(facetErrs, err)
 			fail("builds", err)
 		}
 		if submissionsErr != nil {
@@ -206,7 +227,7 @@ func collectAppRows(ctx context.Context, client *asc.Client, app asc.Resource[as
 		}
 		rows = append(rows, row)
 	}
-	return rows
+	return rows, facetErrs
 }
 
 // openPlatforms returns the sorted platforms of the open versions and review

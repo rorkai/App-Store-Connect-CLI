@@ -17,6 +17,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	webcmd "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/web"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/itunes"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
@@ -715,6 +716,22 @@ func TestEnrichRuntimeFailureContextPrecedence(t *testing.T) {
 		got := enrichRuntimeFailureContext(base, &os.PathError{Op: "read", Path: "/tmp/img.png", Err: syscall.EIO})
 		if got.OutcomeKind != telemetry.OutcomeInternalError {
 			t.Fatalf("got = %+v, want internal_error preserved for EIO", got)
+		}
+	})
+
+	t.Run("malformed iTunes response classifies as transport_error/request", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusOK)
+			fmt.Fprint(w, "{bad")
+		}))
+		defer server.Close()
+		client := &itunes.Client{BaseURL: server.URL, HTTPClient: server.Client()}
+		_, err := client.SearchApps(context.Background(), "focus", "us", 10)
+		got := enrichRuntimeFailureContext(base, err)
+		if got.FailureStage != telemetry.FailureStageRequest ||
+			got.OutcomeKind != telemetry.OutcomeTransportError ||
+			got.DiagnosticCode != string(shared.DiagnosticRequestFailed) {
+			t.Fatalf("got = %+v, want request/transport_error/request_failed", got)
 		}
 	})
 }

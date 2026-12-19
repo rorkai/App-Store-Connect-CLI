@@ -309,3 +309,38 @@ func TestRunWorkflowRunFailuresAreClassified(t *testing.T) {
 		})
 	}
 }
+
+func TestRunWorkflowValidateInvalidDefinitionIsClassified(t *testing.T) {
+	resetReportFlags(t)
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	path := filepath.Join(dir, ".asc", "workflow.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"workflows":{"beta":{"steps":[]}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	gotExit, gotContext := captureOutcomeTelemetry(t)
+	stdout, stderr := captureCommandOutput(t, func() {
+		if code := Run([]string{"workflow", "validate", "--file", path, "--output", "json"}, "5.15.0"); code != ExitError {
+			t.Fatalf("Run() exit code = %d, want %d", code, ExitError)
+		}
+	})
+
+	var receipt struct {
+		Valid  bool              `json:"valid"`
+		Errors []json.RawMessage `json:"errors"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
+		t.Fatalf("stdout = %q, want JSON validation result: %v", stdout, err)
+	}
+	if receipt.Valid || len(receipt.Errors) != 1 {
+		t.Fatalf("unexpected validation receipt: %+v", receipt)
+	}
+	if want := "Error: workflow validate: found 1 error(s)\n"; stderr != want {
+		t.Fatalf("stderr = %q, want %q", stderr, want)
+	}
+	assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticInvalidInput, "--file")
+}

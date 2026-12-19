@@ -102,7 +102,7 @@ func (c *Client) rankTVApp(ctx context.Context, appID, term, country string) (Pu
 	var payload storefrontSearchResponse
 	if err := c.do(ctx, "storefront search", req, func(resp *http.Response) error {
 		if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
-			return fmt.Errorf("failed to parse storefront search response: %w", err)
+			return &responseParseError{operation: "storefront search", err: err}
 		}
 		return nil
 	}); err != nil {

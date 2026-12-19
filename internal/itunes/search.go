@@ -55,7 +55,7 @@ func (c *Client) SearchApps(ctx context.Context, term, country string, limit int
 	var payload searchResponse
 	if err := c.do(ctx, "search", req, func(resp *http.Response) error {
 		if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
-			return fmt.Errorf("failed to parse search response: %w", err)
+			return &responseParseError{operation: "search", err: err}
 		}
 		return nil
 	}); err != nil {

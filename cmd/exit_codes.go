@@ -68,6 +68,9 @@ func ExitCodeFromError(err error) int {
 	if _, ok := errors.AsType[*shared.BatchWriteError](err); ok {
 		return ExitError
 	}
+	if _, ok := errors.AsType[*shared.PartialFailureError](err); ok {
+		return ExitError
+	}
 
 	// Well-known error types
 	if errors.Is(err, shared.ErrMissingAuth) ||

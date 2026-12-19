@@ -378,8 +378,9 @@ func ExecuteMetadataReviewStatus(d *shared.Deps, reviewDir string) (MetadataRevi
 }
 
 const (
-	metadataPlanRecovery     = "Generate a fresh plan with asc metadata plan --app APP_ID --version VERSION --dir METADATA_DIR --review-dir REVIEW_DIR using the same target and options."
-	metadataApprovalRecovery = "Inspect the plan with asc metadata status --review-dir REVIEW_DIR, then approve only reviewed keys with asc metadata approve --review-dir REVIEW_DIR --key KEY."
+	metadataPlanRecovery            = "Generate a fresh plan with asc metadata plan --app APP_ID --version VERSION --dir METADATA_DIR --review-dir REVIEW_DIR using the same target and options."
+	metadataApprovalRecovery        = "Inspect the plan with asc metadata status --review-dir REVIEW_DIR, then approve only reviewed keys with asc metadata approve --review-dir REVIEW_DIR --key KEY."
+	metadataApprovalCorruptRecovery = "Remove REVIEW_DIR/approved.json, then inspect the plan with asc metadata status --review-dir REVIEW_DIR and approve only reviewed keys with asc metadata approve --review-dir REVIEW_DIR --key KEY."
 )
 
 func VerifyApprovedMetadataPlan(d *shared.Deps, opts PushExecutionOptions, currentPlan PushPlanResult, reviewDir string) error {
@@ -505,14 +506,14 @@ func readMetadataPlanArtifact(d *shared.Deps, path string) (MetadataPlanArtifact
 		return MetadataPlanArtifact{}, d.InvalidUsageErrorf("unsupported metadata plan schema version %d", artifact.SchemaVersion)
 	}
 	if strings.TrimSpace(artifact.PlanHash) == "" {
-		return MetadataPlanArtifact{}, d.UsageError("metadata plan artifact is missing planHash")
+		return MetadataPlanArtifact{}, shared.WithDiagnostic(d.InvalidUsageError("metadata plan artifact is missing planHash"), shared.DiagnosticFileInvalidFormat, "--review-dir")
 	}
 	actualHash, err := hashMetadataPlan(artifact.Options, artifact.Plan)
 	if err != nil {
 		return MetadataPlanArtifact{}, fmt.Errorf("metadata plan: hash %s: %w", path, err)
 	}
 	if actualHash != artifact.PlanHash {
-		return MetadataPlanArtifact{}, shared.WithJSONRecoveryHint(d.UsageError("metadata plan artifact planHash does not match its contents; rerun asc metadata plan"), metadataPlanRecovery)
+		return MetadataPlanArtifact{}, shared.WithJSONRecoveryHint(shared.WithDiagnostic(d.InvalidUsageError("metadata plan artifact planHash does not match its contents; rerun asc metadata plan"), shared.DiagnosticFileInvalidFormat, "--review-dir"), metadataPlanRecovery)
 	}
 	return artifact, nil
 }
@@ -523,11 +524,11 @@ func readMetadataApprovalArtifact(d *shared.Deps, path string) (MetadataApproval
 		if os.IsNotExist(err) {
 			return MetadataApprovalArtifact{}, err
 		}
-		return MetadataApprovalArtifact{}, fmt.Errorf("metadata approve: read %s: %w", path, err)
+		return MetadataApprovalArtifact{}, shared.ClassifyLocalFileError(fmt.Errorf("metadata approve: read %s: %w", path, err), "--review-dir", "")
 	}
 	var artifact MetadataApprovalArtifact
 	if err := decodeStrictJSON(data, &artifact); err != nil {
-		return MetadataApprovalArtifact{}, fmt.Errorf("metadata approve: parse %s: %w", path, err)
+		return MetadataApprovalArtifact{}, shared.WithJSONRecoveryHint(shared.ClassifyLocalFileError(fmt.Errorf("metadata approve: parse %s: %w", path, err), "--review-dir", shared.DiagnosticFileInvalidFormat), metadataApprovalCorruptRecovery)
 	}
 	if artifact.SchemaVersion != metadataReviewSchemaV1 {
 		return MetadataApprovalArtifact{}, d.InvalidUsageErrorf("unsupported metadata approval schema version %d", artifact.SchemaVersion)

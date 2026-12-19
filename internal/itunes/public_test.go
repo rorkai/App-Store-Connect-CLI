@@ -2,11 +2,13 @@ package itunes
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -84,6 +86,74 @@ func TestNonSuccessResponsesExposeHTTPStatus(t *testing.T) {
 			var storefrontError interface{ PublicStorefrontError() bool }
 			if !errors.As(err, &storefrontError) || !storefrontError.PublicStorefrontError() {
 				t.Fatalf("error %T does not retain public storefront semantics", err)
+			}
+		})
+	}
+}
+
+func TestMalformedResponsesExposeUpstreamParseMarker(t *testing.T) {
+	tests := []struct {
+		name       string
+		wantPrefix string
+		call       func(*Client) error
+	}{
+		{
+			name:       "lookup",
+			wantPrefix: "failed to parse lookup response: ",
+			call: func(client *Client) error {
+				_, err := client.LookupApps(context.Background(), []string{"123"}, LookupOptions{})
+				return err
+			},
+		},
+		{
+			name:       "lookup by bundle ID",
+			wantPrefix: "failed to parse lookup response: ",
+			call: func(client *Client) error {
+				_, err := client.LookupAppByBundleID(context.Background(), "com.example.app", LookupOptions{})
+				return err
+			},
+		},
+		{
+			name:       "search",
+			wantPrefix: "failed to parse search response: ",
+			call: func(client *Client) error {
+				_, err := client.SearchApps(context.Background(), "focus", "us", 20)
+				return err
+			},
+		},
+		{
+			name:       "storefront search",
+			wantPrefix: "failed to parse storefront search response: ",
+			call: func(client *Client) error {
+				_, err := client.RankApp(context.Background(), "123", "focus", "us", PublicSearchPlatformTVOS)
+				return err
+			},
+		},
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprint(w, "{bad")
+	}))
+	defer server.Close()
+
+	client := &Client{BaseURL: server.URL, StorefrontSearchBaseURL: server.URL, HTTPClient: server.Client()}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			err := test.call(client)
+			if err == nil {
+				t.Fatal("expected parse error")
+			}
+			if !strings.HasPrefix(err.Error(), test.wantPrefix) {
+				t.Fatalf("error = %q, want prefix %q", err, test.wantPrefix)
+			}
+			var malformed interface{ MalformedUpstreamResponse() bool }
+			if !errors.As(err, &malformed) || !malformed.MalformedUpstreamResponse() {
+				t.Fatalf("error %T does not mark malformed upstream response", err)
+			}
+			var syntaxErr *json.SyntaxError
+			if !errors.As(err, &syntaxErr) {
+				t.Fatalf("error %T does not wrap json.SyntaxError", err)
 			}
 		})
 	}
