@@ -24,6 +24,7 @@ const maxUnknownFlagSuggestions = 3
 var flagSynonyms = map[string][]string{
 	"app":         {"bundle"},
 	"app-id":      {"app", "id"},
+	"asc-app-id":  {"app", "id"},
 	"all":         {"paginate"},
 	"app-info-id": {"info-id", "app-info"},
 	"build":       {"build-id", "build-number"},

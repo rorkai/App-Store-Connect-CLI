@@ -1094,7 +1094,7 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 		return desiredDevices, nil
 	}
 
-	var certificateMatchErr error
+	var certificateMatchErr, unreadableProfileErr error
 	for _, profileResource := range profiles {
 		profile := &asc.ProfileResponse{Data: profileResource}
 		certificates, err := findProfileCertificates(ctx, client, profile.Data.ID, certificateType, certificateCutoff, options.MinimumCertificateValidity > 0)
@@ -1111,6 +1111,12 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 				options.Progress.Lifecycle = &asc.SigningSyncProfileLifecycle{Action: asc.SigningSyncLifecycleUnchanged, ProfileID: profile.Data.ID}
 			}
 			return profile, certificates, false, nil
+		}
+		if asc.IsNotFound(err) {
+			if unreadableProfileErr == nil {
+				unreadableProfileErr = fmt.Errorf("profile %s is listed as active, but App Store Connect cannot find its certificates; use --create-missing to create a new profile: %w", profile.Data.ID, err)
+			}
+			continue
 		}
 		if !errors.Is(err, errNoMatchingProfileCertificates) {
 			return nil, nil, false, err
@@ -1149,6 +1155,9 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 				return nil, nil, false, fmt.Errorf("%w; certificates must stay valid for at least %d more days (--minimum-validity-days)", certificateMatchErr, days)
 			}
 			return nil, nil, false, certificateMatchErr
+		}
+		if unreadableProfileErr != nil {
+			return nil, nil, false, unreadableProfileErr
 		}
 		return nil, nil, false, fmt.Errorf(
 			"no active %s profile found for bundle ID %s; use --create-missing to create one",

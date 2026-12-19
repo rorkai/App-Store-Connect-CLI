@@ -43,6 +43,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 		externalState string
 		submission    string
 		inReview      string
+		primaryLocale string
 		wantAdded     []string
 	}{
 		{
@@ -66,12 +67,26 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			localizations: `{"data":[],"links":{}}`,
 			detail:        `{"data":[{"type":"betaAppReviewDetails","id":"app-1","attributes":{"contactEmail":"dev@example.com","contactFirstName":"Ada","contactLastName":"Lovelace","contactPhone":"+1 408 555 0100","demoAccountRequired":true}}],"links":{}}`,
 			externalState: "READY_FOR_BETA_SUBMISSION",
+			primaryLocale: "de-DE",
 			wantAdded: []string{
 				"  - beta app description",
 				"  - feedback email",
 				"  - demo account name, password (the demo account is marked required)",
-				`  asc testflight app-localizations create --app "app-1" --locale "en-US" --description "DESCRIPTION" --feedback-email "EMAIL"`,
+				`  asc testflight app-localizations create --app "app-1" --locale "de-DE" --description "DESCRIPTION" --feedback-email "EMAIL"`,
 				`  asc testflight review edit --id "app-1" --demo-account-name "NAME" --demo-account-password "PASSWORD"`,
+			},
+		},
+		{
+			name:          "beta app localization only in a locale other than the app's primary locale",
+			submitBody:    `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE","title":"betaAppLocalizations not found for this app.","detail":"betaAppLocalization must exist for an app"}]}`,
+			localizations: `{"data":[{"type":"betaAppLocalizations","id":"loc-1","attributes":{"description":"Una beta","feedbackEmail":"beta@example.com","locale":"es-ES"}}],"links":{}}`,
+			detail:        filledDetail,
+			externalState: "READY_FOR_BETA_SUBMISSION",
+			primaryLocale: "en-US",
+			wantAdded: []string{
+				"  - beta app localization in the app's primary locale en-US",
+				`  asc testflight app-localizations create --app "app-1" --locale "en-US" --description "DESCRIPTION" --feedback-email "EMAIL"`,
+				`Then run again: asc testflight review submit --build-id "build-1" --confirm`,
 			},
 		},
 		{
@@ -142,7 +157,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 				registerAddGroupsVersionReviewReads(reg, test.inReview)
 			case test.localizations == "":
 			default:
-				reg.Register(asctest.GET("/v1/builds/build-1/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1","attributes":{"name":"App"}}}`))
+				reg.Register(asctest.GET("/v1/builds/build-1/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1","attributes":{"name":"App","primaryLocale":"`+test.primaryLocale+`"}}}`))
 				reg.Register(asctest.GET("/v1/betaAppLocalizations", "filter[app]=app-1"), asctest.JSON(http.StatusOK, test.localizations))
 				reg.Register(asctest.GET("/v1/betaAppReviewDetails", "filter[app]=app-1"), asctest.JSON(http.StatusOK, test.detail))
 				reg.Register(asctest.GET("/v1/builds/build-1/buildBetaDetail"), asctest.JSON(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"build-1","attributes":{"externalBuildState":"`+test.externalState+`"}}}`))

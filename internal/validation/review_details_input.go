@@ -1,6 +1,8 @@
 package validation
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -17,6 +19,35 @@ const NANPNationalNumberDigits = 10
 // stays the authority for notes the CLI lets through.
 func ReviewNotesLength(notes string) int {
 	return utf8.RuneCountInString(notes) - strings.Count(notes, "\r\n")
+}
+
+// ReviewNotesOverLimit returns "" when notes fit LimitReviewNotes, and
+// otherwise a message naming field, its length and how much to remove.
+func ReviewNotesOverLimit(field, notes string) string {
+	length := ReviewNotesLength(notes)
+	if length <= LimitReviewNotes {
+		return ""
+	}
+	over := length - LimitReviewNotes
+	unit := "characters"
+	if over == 1 {
+		unit = "character"
+	}
+	return fmt.Sprintf("%s is %s characters; App Store review notes allow at most %s. Remove at least %s %s.",
+		field, formatCount(length), formatCount(LimitReviewNotes), formatCount(over), unit)
+}
+
+// formatCount formats a non-negative count with thousands separators.
+func formatCount(value int) string {
+	digits := strconv.Itoa(value)
+	var formatted strings.Builder
+	for i, digit := range digits {
+		if i > 0 && (len(digits)-i)%3 == 0 {
+			formatted.WriteByte(',')
+		}
+		formatted.WriteRune(digit)
+	}
+	return formatted.String()
 }
 
 // NANPNationalDigitCount returns the number of digits after the +1 country

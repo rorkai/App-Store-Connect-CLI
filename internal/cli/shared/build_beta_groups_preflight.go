@@ -130,8 +130,10 @@ func preflightBuildBetaGroupAssignmentTo(
 		return reportBuildBetaGroupPrecondition(stderr, opts.OperationName, buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s cannot be submitted for beta app review: %s", buildID, OtherBuildInBetaReviewSummary(*other)),
 			Fix: fmt.Sprintf(
-				"Wait for that review to finish, then run again. Check it with: asc testflight review submissions list --build-id %q; or add the groups now without --submit, and submit once that review finishes: asc testflight review submit --build-id %q --confirm",
+				"Wait for that review to finish, then run again. Check it with: asc testflight review submissions list --build-id %q; or add the groups now with asc builds add-groups --build-id %q --group %q, and submit once that review finishes: asc testflight review submit --build-id %q --confirm",
 				strings.TrimSpace(other.ID),
+				buildID,
+				strings.Join(plan.GroupIDsToAdd(), ","),
 				buildID,
 			),
 		})

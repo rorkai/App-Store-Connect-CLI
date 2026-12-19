@@ -73,3 +73,26 @@ func TestAgeRatingEditConflictNamesRejectedFlag(t *testing.T) {
 		})
 	}
 }
+
+func TestAgeRatingEditStateConflictNamesEditableAppInfo(t *testing.T) {
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/appInfos/info-live", "include=app"), asctest.JSON(http.StatusOK, `{"data":{"type":"appInfos","id":"info-live","relationships":{"app":{"data":{"type":"apps","id":"100000001"}}}}}`))
+	reg.Register(asctest.GET("/v1/appInfos/info-live/ageRatingDeclaration"), asctest.JSON(http.StatusOK, `{"data":{"type":"ageRatingDeclarations","id":"decl-live","attributes":{}}}`))
+	reg.Register(asctest.PATCH("/v1/ageRatingDeclarations/decl-live"), asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Not editable."}]}`))
+	reg.Register(asctest.GET("/v1/apps/100000001/appInfos", "fields[appInfos]=state", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appInfos","id":"info-live","attributes":{"state":"READY_FOR_DISTRIBUTION"}},{"type":"appInfos","id":"info-edit","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}],"links":{}}`))
+
+	_, _, runErr := runRootWithDeps(t, stubClient(t, reg), "age-rating", "edit", "--app", "100000001", "--app-info-id", "info-live", "--shared-location", "false")
+
+	wantHint := "App info info-live is not editable; the app's editable app info is info-edit. Retry with --app-info-id info-edit, or omit --app-info-id to let --app select it."
+	hinted, ok := errors.AsType[*shared.HintedError](runErr)
+	if !ok || hinted.Hint != wantHint {
+		t.Fatalf("hint = %+v (ok=%t), want %q; error %v", hinted, ok, wantHint, runErr)
+	}
+	if got := shared.JSONRecoveryHint(runErr); got != "App info APP_INFO_ID is not editable; the app's editable app info is EDITABLE_APP_INFO_ID. Retry with --app-info-id EDITABLE_APP_INFO_ID, or omit --app-info-id to let --app select it." {
+		t.Fatalf("JSON hint = %q", got)
+	}
+	diagnostic, ok := shared.DiagnosticFromError(runErr)
+	if !ok || diagnostic.Code != shared.DiagnosticStateNotReady {
+		t.Fatalf("diagnostic = %+v (ok=%t), want %q", diagnostic, ok, shared.DiagnosticStateNotReady)
+	}
+}
