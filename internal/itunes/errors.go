@@ -1,6 +1,8 @@
 package itunes
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -49,5 +51,6 @@ func (e *responseParseError) Unwrap() error {
 }
 
 func (e *responseParseError) MalformedUpstreamResponse() bool {
-	return true
+	_, typeErr := errors.AsType[*json.UnmarshalTypeError](e.err)
+	return !typeErr
 }

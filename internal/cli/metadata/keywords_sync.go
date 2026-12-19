@@ -85,7 +85,13 @@ Examples:
 				); err != nil {
 					return err
 				}
-				return shared.NewReportedError(fmt.Errorf("metadata keywords sync: found %d import issue(s)", len(importPayload.result.Issues)))
+				return shared.NewReportedError(
+					shared.WithDiagnostic(
+						shared.NewValidationError(fmt.Errorf("metadata keywords sync: found %d import issue(s)", len(importPayload.result.Issues))),
+						shared.DiagnosticInvalidInput,
+						"--input",
+					),
+				)
 			}
 
 			planResult, err := executeMetadataKeywordsPlan(ctx, d, metadataKeywordsPlanOptions{

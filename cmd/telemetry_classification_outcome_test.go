@@ -734,4 +734,27 @@ func TestEnrichRuntimeFailureContextPrecedence(t *testing.T) {
 			t.Fatalf("got = %+v, want request/transport_error/request_failed", got)
 		}
 	})
+	t.Run("iTunes JSON with mismatched types stays internal_error", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			fmt.Fprint(w, `{"resultCount":"one","results":[]}`)
+		}))
+		defer server.Close()
+		client := &itunes.Client{BaseURL: server.URL, HTTPClient: server.Client()}
+		_, err := client.SearchApps(context.Background(), "focus", "us", 10)
+		if got := enrichRuntimeFailureContext(base, err); err == nil || got.OutcomeKind != telemetry.OutcomeInternalError {
+			t.Fatalf("err = %v, got = %+v, want internal_error", err, got)
+		}
+	})
+	t.Run("iTunes body that cannot be decompressed is a transport error", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Encoding", "gzip")
+			fmt.Fprint(w, "this body is not a gzip stream")
+		}))
+		defer server.Close()
+		client := &itunes.Client{BaseURL: server.URL, HTTPClient: server.Client()}
+		_, err := client.SearchApps(context.Background(), "focus", "us", 10)
+		if got := enrichRuntimeFailureContext(base, err); err == nil || got.OutcomeKind != telemetry.OutcomeTransportError {
+			t.Fatalf("err = %v, got = %+v, want transport_error", err, got)
+		}
+	})
 }

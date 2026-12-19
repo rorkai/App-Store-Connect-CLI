@@ -102,6 +102,35 @@ func TestRunMetadataReviewPlanFailuresAreClassified(t *testing.T) {
 	})
 }
 
+func TestRunMetadataReviewMissingPlanHashHasRegenerateHint(t *testing.T) {
+	reviewDir := writeGeneratedMetadataPlan(t)
+	planPath := filepath.Join(reviewDir, "plan.json")
+	raw, err := os.ReadFile(planPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	delete(doc, "planHash")
+	stripped, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(planPath, stripped, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	resetReportFlags(t)
+	_, stderr := captureCommandOutput(t, func() {
+		Run([]string{"--error-format", "json", "metadata", "status", "--review-dir", reviewDir}, "5.15.0")
+	})
+	if !strings.Contains(stderr, `"hint":"Generate a fresh plan with asc metadata plan`) {
+		t.Fatalf("stderr = %q, want the regenerate-plan hint", stderr)
+	}
+}
+
 func writeGeneratedMetadataPlan(t *testing.T) string {
 	t.Helper()
 	resetReportFlags(t)
