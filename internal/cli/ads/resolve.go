@@ -82,12 +82,12 @@ func resolveCredentialsWithSource(flags commonFlags) (appleads.Credentials, stri
 				return appleads.Credentials{}, "", unusableAdsCredentialsError(fmt.Errorf("mixed Apple Ads authentication sources detected: profile and ASC_ADS_* key credentials"), shared.DiagnosticConflictingInput)
 			}
 		}
-		credentials, _, err := appleads.GetCredentialsWithSource(profile)
+		credentials, _, err := getAdsCredentialsWithSource(profile)
 		if err != nil {
 			if errors.Is(err, appleads.ErrProfileNotFound) || errors.Is(err, config.ErrNotFound) {
 				return appleads.Credentials{}, "", missingAdsCredentialsError(err)
 			}
-			return appleads.Credentials{}, "", err
+			return appleads.Credentials{}, "", storedAdsCredentialsError(err)
 		}
 		return credentials, profileSource, nil
 	}
@@ -110,12 +110,12 @@ func resolveCredentialsWithSource(flags commonFlags) (appleads.Credentials, stri
 		return env, "ASC_ADS_* key credentials", nil
 	}
 
-	credentials, _, err := appleads.GetCredentialsWithSource("")
+	credentials, _, err := getAdsCredentialsWithSource("")
 	if err != nil {
 		if errors.Is(err, appleads.ErrDefaultCredentialsNotFound) || errors.Is(err, config.ErrNotFound) {
 			return appleads.Credentials{}, "", missingAdsCredentialsError(fmt.Errorf("%w; %s", err, adsCredentialsRemediation))
 		}
-		return appleads.Credentials{}, "", err
+		return appleads.Credentials{}, "", storedAdsCredentialsError(err)
 	}
 	return credentials, "default Ads profile", nil
 }
@@ -137,6 +137,18 @@ func missingAdsCredentialsError(err error) error {
 // diagnostic that names what is wrong with it.
 func unusableAdsCredentialsError(err error, code shared.DiagnosticCode) error {
 	return shared.WithDiagnostic(missingAdsCredentialsError(err), code, "")
+}
+
+var getAdsCredentialsWithSource = appleads.GetCredentialsWithSource
+
+// storedAdsCredentialsError reports a keychain this process cannot read the
+// way asc auth does: as unusable credentials with the dependency_failed
+// diagnostic.
+func storedAdsCredentialsError(err error) error {
+	if errors.Is(err, auth.ErrKeychainReadFailed) {
+		return unusableAdsCredentialsError(err, shared.DiagnosticDependencyFailed)
+	}
+	return err
 }
 
 func envCredentials() (appleads.Credentials, bool, error) {

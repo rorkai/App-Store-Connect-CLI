@@ -322,11 +322,14 @@ func storeInKeychain(name string, payload credentialPayload) error {
 func listFromKeychain() ([]StoredCredential, error) {
 	kr, err := openKeyring()
 	if err != nil {
-		return nil, err
+		if isKeyringUnavailable(err) {
+			return nil, err
+		}
+		return nil, keychainReadError(err)
 	}
 	keys, err := kr.Keys()
 	if err != nil {
-		return nil, err
+		return nil, keychainReadError(err)
 	}
 	credentials := []StoredCredential{}
 	for _, key := range keys {
@@ -335,7 +338,7 @@ func listFromKeychain() ([]StoredCredential, error) {
 		}
 		item, err := kr.Get(key)
 		if err != nil {
-			return nil, auth.WrapKeychainAccessError(err, "asc ads auth status", adsBypassKeychainEnvVar)
+			return nil, keychainReadError(err)
 		}
 		var payload credentialPayload
 		if err := json.Unmarshal(item.Data, &payload); err != nil {
@@ -345,6 +348,24 @@ func listFromKeychain() ([]StoredCredential, error) {
 		credentials = append(credentials, storedFromPayload(name, payload, "keychain", "system keychain"))
 	}
 	return credentials, nil
+}
+
+type keychainReadFailure struct{ err error }
+
+func (e keychainReadFailure) Error() string { return e.err.Error() }
+
+func (e keychainReadFailure) Unwrap() error { return e.err }
+
+func (e keychainReadFailure) Is(target error) bool { return target == auth.ErrKeychainReadFailed }
+
+// keychainReadError marks a failed keychain read with auth.ErrKeychainReadFailed
+// and names the approval command, or the bypass when approval cannot help.
+func keychainReadError(err error) error {
+	wrapped := auth.WrapKeychainAccessError(err, "asc ads auth status", adsBypassKeychainEnvVar)
+	if !errors.Is(wrapped, auth.ErrKeychainAccessDenied) && !errors.Is(wrapped, auth.ErrKeychainInteractionNotAllowed) {
+		wrapped = fmt.Errorf("cannot read Apple Ads credentials from the system keychain; set %s=1 to use config-file or ASC_ADS_* environment credentials: %w", adsBypassKeychainEnvVar, err)
+	}
+	return keychainReadFailure{wrapped}
 }
 
 func removeFromKeychain(name string) error {

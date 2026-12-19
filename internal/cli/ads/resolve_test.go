@@ -6,6 +6,8 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 )
 
@@ -211,6 +214,24 @@ func TestResolveCredentialsMissingDefaultExplainsRemediation(t *testing.T) {
 				t.Fatalf("isNoAdsCredentialError(%v) = %v, want %v", err, got, tt.wantNoCred)
 			}
 		})
+	}
+}
+
+func TestResolveCredentialsReportsUnreadableKeychainAsUnusableCredentials(t *testing.T) {
+	setAdsResolverTestEnv(t)
+	readFailure := fmt.Errorf("cannot read the keychain: %w", auth.ErrKeychainReadFailed)
+	original := getAdsCredentialsWithSource
+	getAdsCredentialsWithSource = func(string) (appleads.Credentials, string, error) {
+		return appleads.Credentials{}, "", readFailure
+	}
+	t.Cleanup(func() { getAdsCredentialsWithSource = original })
+
+	for _, profile := range []string{"", "stored"} {
+		_, err := resolveCredentials(commonFlags{AdsProfile: &profile})
+		diagnostic, ok := shared.DiagnosticFromError(err)
+		if !errors.Is(err, appleads.ErrMissingCredentials) || !errors.Is(err, auth.ErrKeychainReadFailed) || !ok || diagnostic.Code != shared.DiagnosticDependencyFailed {
+			t.Fatalf("resolveCredentials(%q) error = %v, diagnostic = %+v; want unusable credentials typed dependency_failed", profile, err, diagnostic)
+		}
 	}
 }
 
