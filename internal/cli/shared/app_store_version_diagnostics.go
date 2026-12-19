@@ -321,13 +321,14 @@ func withAppStoreVersionCreateConflictDiagnostics(ctx context.Context, client *a
 // creating a version: the lines naming the version that already has the
 // requested string and those not live yet, whether any is not live yet,
 // whether a version already has the requested string, and whether the
-// first version not live yet is still editable.
+// first version not live yet is still editable, and its state.
 type appStoreVersionCreateConflict struct {
 	version, platform string
 	lines             []string
 	unreleased        bool
 	duplicate         bool
 	editable          bool
+	unreleasedState   string
 }
 
 func versionsCreateConflictJSONHint(conflict appStoreVersionCreateConflict, allowIfExists bool) JSONHint {
@@ -339,7 +340,7 @@ func versionsCreateConflictJSONHint(conflict appStoreVersionCreateConflict, allo
 	case conflict.editable:
 		return "An editable unreleased version usually blocks creating another version. Rename it with asc versions update --version-id VERSION_ID --version VERSION, or list versions with asc versions list --app APP_ID."
 	case conflict.unreleased:
-		return "A version that is not live yet and can no longer be edited usually blocks creating another version. Check its state with asc versions list --app APP_ID, then release it if it is approved or wait until it is released."
+		return inFlightAppStoreVersionJSONHint(conflict.unreleasedState)
 	default:
 		return "Check existing versions with asc versions list --app APP_ID or active review submissions with asc review submissions-list --app APP_ID."
 	}
@@ -383,9 +384,10 @@ func readAppStoreVersionCreateConflict(ctx context.Context, client *asc.Client, 
 			unreleased = append(unreleased, row)
 		}
 	}
-	editable := false
+	editable, unreleasedState := false, ""
 	if len(unreleased) > 0 {
-		_, editable = appStoreVersionEditableStates[unreleased[0].State]
+		unreleasedState = unreleased[0].State
+		_, editable = appStoreVersionEditableStates[unreleasedState]
 		lines = append(lines, fmt.Sprintf("%s versions that are not live yet (an unreleased version usually blocks creating another):", safePlatform))
 		lines = append(lines, formatAppStoreVersionDiagnosticRows(appStoreVersionDiagnosticListing{Rows: unreleased}, safeAppID, safePlatform)...)
 		lines = append(lines, unreleasedAppStoreVersionGuidance(unreleased[0], safeAppID, safeVersion))
@@ -393,12 +395,13 @@ func readAppStoreVersionCreateConflict(ctx context.Context, client *asc.Client, 
 		lines = append(lines, fmt.Sprintf("No unreleased %s version was found; review every version: asc versions list --app %q --platform %s", safePlatform, safeAppID, safePlatform))
 	}
 	return appStoreVersionCreateConflict{
-		version:    safeVersion,
-		platform:   safePlatform,
-		lines:      lines,
-		unreleased: len(unreleased) > 0,
-		duplicate:  duplicateID != "",
-		editable:   editable,
+		version:         safeVersion,
+		platform:        safePlatform,
+		lines:           lines,
+		unreleased:      len(unreleased) > 0,
+		duplicate:       duplicateID != "",
+		editable:        editable,
+		unreleasedState: unreleasedState,
 	}, nil
 }
 
@@ -550,6 +553,20 @@ func inFlightAppStoreVersionGuidance(row appStoreVersionDiagnosticRow, appID str
 		return fmt.Sprintf("Version %s is waiting for an App Store Connect agreement; list the agreements to accept: asc web business agreements list", row.VersionString)
 	}
 	return fmt.Sprintf("Version %s is %s; wait until review finishes or it is released, or inspect it: asc versions view --version-id %q", row.VersionString, row.State, row.ID)
+}
+
+// inFlightAppStoreVersionJSONHint is the JSON counterpart of
+// inFlightAppStoreVersionGuidance for a version that blocks a create.
+func inFlightAppStoreVersionJSONHint(state string) JSONHint {
+	switch state {
+	case "PENDING_DEVELOPER_RELEASE":
+		return "A version that is approved and waiting for release blocks creating another version. Find it with asc versions list --app APP_ID, then release it with asc versions release --version-id VERSION_ID --confirm."
+	case "WAITING_FOR_EXPORT_COMPLIANCE":
+		return "A version waiting for its build's export compliance answer blocks creating another version. Find the build with asc versions view --version-id VERSION_ID --include-build, then answer it with asc builds update --build-id BUILD_ID --uses-non-exempt-encryption=false (or =true with an encryption declaration)."
+	case "PENDING_CONTRACT":
+		return "A version waiting for an App Store Connect agreement blocks creating another version. List the agreements to accept with asc web business agreements list."
+	}
+	return "A version that is not live yet and can no longer be edited usually blocks creating another version. Check its state with asc versions list --app APP_ID, then wait until review finishes or it is released, or inspect it with asc versions view --version-id VERSION_ID."
 }
 
 // noAppStoreVersionsOnPlatformLine explains an empty platform listing. The

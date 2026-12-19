@@ -69,7 +69,16 @@ func TestTestFlightTestersAddBuildsNamesFailingSide(t *testing.T) {
 			wantExit:   rootcmd.ExitConflict,
 			wantCode:   shared.DiagnosticStateNotReady,
 			wantParam:  "--build-id",
-			wantHint:   "--uses-non-exempt-encryption",
+			wantHint:   "Build BUILD_ID has internalBuildState MISSING_EXPORT_COMPLIANCE, so",
+		},
+		{
+			name:       "build expired",
+			post:       asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"The build is not in a valid state."}]}`),
+			betaDetail: asctest.JSON(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"autoNotifyEnabled":true,"internalBuildState":"EXPIRED","externalBuildState":"EXPIRED"}}}`),
+			wantExit:   rootcmd.ExitConflict,
+			wantCode:   shared.DiagnosticStateNotReady,
+			wantParam:  "--build-id",
+			wantHint:   "Build BUILD_ID has internalBuildState EXPIRED and",
 		},
 	}
 	for _, test := range tests {

@@ -423,10 +423,13 @@ func TestAppStoreVersionCreateConflictDiagnosticsGuidanceByState(t *testing.T) {
 	for _, tt := range []struct {
 		state string
 		want  string
+		hint  string
 	}{
-		{state: "WAITING_FOR_REVIEW", want: `Version 1.2.0 is WAITING_FOR_REVIEW; wait until review finishes or it is released, or inspect it: asc versions view --version-id "ver-120"`},
-		{state: "PENDING_DEVELOPER_RELEASE", want: `Version 1.2.0 is approved and waiting for release; release it: asc versions release --version-id "ver-120" --confirm`},
-		{state: "REJECTED", want: `To ship "2.0.0" from editable version 1.2.0, rename it: asc versions update --version-id "ver-120" --version "2.0.0"`},
+		{state: "WAITING_FOR_REVIEW", want: `Version 1.2.0 is WAITING_FOR_REVIEW; wait until review finishes or it is released, or inspect it: asc versions view --version-id "ver-120"`, hint: "wait until review finishes or it is released, or inspect it with asc versions view --version-id VERSION_ID"},
+		{state: "PENDING_DEVELOPER_RELEASE", want: `Version 1.2.0 is approved and waiting for release; release it: asc versions release --version-id "ver-120" --confirm`, hint: "release it with asc versions release --version-id VERSION_ID --confirm"},
+		{state: "WAITING_FOR_EXPORT_COMPLIANCE", want: `Version 1.2.0 is waiting for its build's export compliance answer; find the build with asc versions view --version-id "ver-120" --include-build, then answer it: asc builds update --build-id BUILD_ID --uses-non-exempt-encryption=false (or =true with an encryption declaration)`, hint: "asc builds update --build-id BUILD_ID --uses-non-exempt-encryption=false"},
+		{state: "PENDING_CONTRACT", want: `Version 1.2.0 is waiting for an App Store Connect agreement; list the agreements to accept: asc web business agreements list`, hint: "asc web business agreements list"},
+		{state: "REJECTED", want: `To ship "2.0.0" from editable version 1.2.0, rename it: asc versions update --version-id "ver-120" --version "2.0.0"`, hint: "asc versions update --version-id VERSION_ID --version VERSION"},
 	} {
 		t.Run(tt.state, func(t *testing.T) {
 			client, _ := newDiagnosticTestClient(t, func(req diagnosticRequest) (*http.Response, error) {
@@ -437,6 +440,9 @@ func TestAppStoreVersionCreateConflictDiagnosticsGuidanceByState(t *testing.T) {
 			err := WithAppStoreVersionCreateConflictDiagnostics(context.Background(), client, "app-1", "2.0.0", "IOS", original)
 			if !strings.HasSuffix(err.Error(), "\n"+tt.want) {
 				t.Fatalf("error =\n%s\nwant suffix\n%s", err.Error(), tt.want)
+			}
+			if got := JSONRecoveryHint(err); !strings.Contains(got, tt.hint) {
+				t.Fatalf("JSON hint = %q, want it to contain %q", got, tt.hint)
 			}
 		})
 	}
