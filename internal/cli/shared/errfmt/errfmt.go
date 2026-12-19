@@ -467,6 +467,7 @@ var conflictCodeNextSteps = map[string]map[string]string{
 	"asc subscriptions groups versions localizations update": {subscriptionGroupVersionUnmodifiableCode: subscriptionGroupVersionUnmodifiableNextStep},
 	"asc subscriptions groups versions localizations delete": {subscriptionGroupVersionUnmodifiableCode: subscriptionGroupVersionUnmodifiableNextStep},
 	"asc testflight testers invite": {
+		"STATE_ERROR.TESTER_INVITE.ALREADY_ACCEPTED":      "This tester has already accepted TestFlight, so no resend is needed. Check their current state with `asc testflight testers list --app APP_ID --email EMAIL`.",
 		"STATE_ERROR.TESTER_INVITE.NO_INSTALLABLE_BUILDS": "TestFlight has no valid, non-expired build assigned to a group for this tester. Check recent builds with `asc builds list --app APP_ID` and add an active build to the tester's group with `asc builds add-groups --build-id BUILD_ID --group GROUP_ID` before inviting.",
 	},
 }
