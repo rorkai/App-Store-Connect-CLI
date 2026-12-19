@@ -42,7 +42,7 @@ func TestTestFlightTestersAddBuildsNamesFailingSide(t *testing.T) {
 			tester:    asctest.JSON(http.StatusOK, activeTester),
 			build:     asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"10","processingState":"VALID"}}}`),
 			wantParam: "--build-id",
-			wantHint:  "asc builds add-groups --build-id BUILD_ID --group GROUP_ID",
+			wantHint:  "asc testflight testers add --email EMAIL --build-id BUILD_ID",
 		},
 		{
 			name:       "build not yet ready for TestFlight",
@@ -52,6 +52,15 @@ func TestTestFlightTestersAddBuildsNamesFailingSide(t *testing.T) {
 			wantCode:   shared.DiagnosticStateNotReady,
 			wantParam:  "--build-id",
 			wantHint:   "internalBuildState STATE",
+		},
+		{
+			name:       "build failed processing",
+			post:       asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"The build is not in a valid state."}]}`),
+			betaDetail: asctest.JSON(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"autoNotifyEnabled":true,"internalBuildState":"PROCESSING_EXCEPTION","externalBuildState":"PROCESSING_EXCEPTION"}}}`),
+			wantExit:   rootcmd.ExitConflict,
+			wantCode:   shared.DiagnosticStateNotReady,
+			wantParam:  "--build-id",
+			wantHint:   "asc builds list --app APP_ID",
 		},
 		{
 			name:       "build missing export compliance",
@@ -101,6 +110,44 @@ func TestTestFlightTestersAddBuildsNamesFailingSide(t *testing.T) {
 			}
 			if hint := shared.JSONRecoveryHint(runErr); !strings.Contains(hint, test.wantHint) {
 				t.Fatalf("hint = %q, want it to contain %q", hint, test.wantHint)
+			}
+		})
+	}
+}
+
+func TestBuildsIndividualTestersAddExplainsBuildStateConflict(t *testing.T) {
+	tests := []struct {
+		name      string
+		selector  []string
+		wantParam string
+	}{
+		{name: "by build ID", selector: []string{"--build-id", "build-1"}, wantParam: "--build-id"},
+		{name: "latest build", selector: []string{"--app", "123456789", "--latest"}, wantParam: "--latest"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			if test.wantParam == "--latest" {
+				reg.Register(asctest.GET("/v1/builds", "filter[app]=123456789", "limit=200", "sort=-uploadedDate"),
+					asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-1","attributes":{"uploadedDate":"2026-03-13T00:00:00Z","processingState":"VALID","version":"42"}}]}`))
+			}
+			reg.Register(asctest.POST("/v1/builds/build-1/relationships/individualTesters"),
+				asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"The build is not in a valid state."}]}`))
+			reg.Register(asctest.GET("/v1/builds/build-1/buildBetaDetail"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"autoNotifyEnabled":true,"internalBuildState":"PROCESSING","externalBuildState":"PROCESSING"}}}`))
+
+			args := append([]string{"builds", "individual-testers", "add", "--tester", "tester-1"}, test.selector...)
+			stdout, _, runErr := runRootWithDeps(t, stubClient(t, reg), args...)
+
+			if got := rootcmd.ExitCodeFromError(runErr); got != rootcmd.ExitConflict || stdout != "" {
+				t.Fatalf("exit code = %d, want %d; stdout=%q err=%v", got, rootcmd.ExitConflict, stdout, runErr)
+			}
+			diag, ok := shared.DiagnosticFromError(runErr)
+			if !ok || diag.Code != shared.DiagnosticStateNotReady || diag.Parameter != test.wantParam {
+				t.Fatalf("diagnostic = %+v (ok=%v), want %s on %q", diag, ok, shared.DiagnosticStateNotReady, test.wantParam)
+			}
+			if hint := shared.JSONRecoveryHint(runErr); !strings.Contains(hint, "internalBuildState STATE") {
+				t.Fatalf("hint = %q, want the build's TestFlight state", hint)
 			}
 		})
 	}
