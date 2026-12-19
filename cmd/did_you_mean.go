@@ -463,6 +463,12 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc subscriptions pricing prices list --subscription-id SUBSCRIPTION_ID",
 		},
 	},
+	"asc subscriptions pricing availability": {
+		"list": {
+			"asc subscriptions pricing availability view --subscription-id SUBSCRIPTION_ID",
+			"asc subscriptions pricing availability available-territories --subscription-id SUBSCRIPTION_ID",
+		},
+	},
 	"asc subscriptions review": {
 		"submit": {
 			"asc review submissions-create --app APP_ID --platform IOS",
@@ -620,6 +626,7 @@ func isGenericChildVerb(token string) bool {
 // are left out.
 var appIDOperandLeaf = map[string]string{
 	"asc apps info": "view",
+	"asc review":    "status",
 	"asc versions":  "list",
 }
 

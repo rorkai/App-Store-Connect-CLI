@@ -21,6 +21,7 @@ import (
 // provider text.
 var reviewedJSONHintConversions = map[string]string{
 	"cmd/run.go:tagMissingApp":                                                                    "errfmt.AppIDNotFoundHint returns a source constant or empty",
+	"internal/cli/ads/endpoints.go:executeEndpoint":                                               "spec.BodyHint comes from the source-defined Apple Ads endpoint table",
 	"internal/cli/ads/endpoints.go:readAdsPayload":                                                "kind is a JSONPayloadKind source enum",
 	"internal/cli/ads/endpoints.go:validateEndpointBody":                                          "spec.BodyHint comes from the source-defined Apple Ads endpoint table",
 	"internal/cli/ads/endpoints.go:validatePlatformQueryMigration":                                "migrations holds only source literals naming legacy fields",

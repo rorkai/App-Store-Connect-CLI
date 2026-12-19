@@ -660,6 +660,14 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			},
 		},
 		{
+			args:  []string{"subscriptions", "pricing", "availability", "list"},
+			group: "asc subscriptions pricing availability",
+			want: []string{
+				"asc subscriptions pricing availability view --subscription-id SUBSCRIPTION_ID",
+				"asc subscriptions pricing availability available-territories --subscription-id SUBSCRIPTION_ID",
+			},
+		},
+		{
 			args:  []string{"subscriptions", "offers", "list"},
 			group: "asc subscriptions offers",
 			want: []string{
@@ -901,6 +909,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc subscriptions groups",
 		"asc subscriptions offers",
 		"asc subscriptions pricing",
+		"asc subscriptions pricing availability",
 		"asc subscriptions review",
 		"asc subscriptions review screenshots",
 		"asc subscriptions versions images",
@@ -1164,12 +1173,12 @@ func TestRun_UnknownChildGenericAliasesReachUncuratedGroups(t *testing.T) {
 		},
 		{
 			name: "list reaches view in a group whose only read is view",
-			args: []string{"subscriptions", "pricing", "availability", "list"},
-			wantStderr: "Error: unknown command `asc subscriptions pricing availability list`\n" +
+			args: []string{"builds", "app-encryption-declaration", "list"},
+			wantStderr: "Error: unknown command `asc builds app-encryption-declaration list`\n" +
 				"Try:\n" +
-				"  asc subscriptions pricing availability view --help\n" +
+				"  asc builds app-encryption-declaration view --help\n" +
 				"For help:\n" +
-				"  asc subscriptions pricing availability --help\n",
+				"  asc builds app-encryption-declaration --help\n",
 		},
 		{
 			name: "set reaches update without fuzzy top-ups",
@@ -1473,6 +1482,7 @@ func TestRun_UnknownChildAppIDNamesTheAppFlag(t *testing.T) {
 	}{
 		{args: []string{"versions", "1234567890", "--platform", "IOS"}, group: "asc versions", wantTry: "asc versions list --app 1234567890"},
 		{args: []string{"apps", "info", "1234567890"}, group: "asc apps info", wantTry: "asc apps info view --app 1234567890"},
+		{args: []string{"review", "123456789"}, group: "asc review", wantTry: "asc review status --app 123456789"},
 		{args: []string{"versions", "2"}, group: "asc versions"},
 		{args: []string{"versions", "12345678901234567890123"}, group: "asc versions"},
 	}

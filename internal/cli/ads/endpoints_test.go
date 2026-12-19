@@ -2152,3 +2152,91 @@ func TestExecuteEndpointDoesNotRetryKeywordCreateOnConcurrentUpdate(t *testing.T
 		})
 	}
 }
+
+func TestExecuteEndpointHTTP400AttachesBodyHint(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		path       []string
+		flags      map[string]string
+		statusCode int
+		wantHint   bool
+	}{
+		{
+			name:       "http 400 with body hint",
+			path:       []string{"suggestions", "keywords", "find"},
+			statusCode: http.StatusBadRequest,
+			wantHint:   true,
+		},
+		{
+			name:       "http 500 with body hint",
+			path:       []string{"suggestions", "keywords", "find"},
+			statusCode: http.StatusInternalServerError,
+			wantHint:   false,
+		},
+		{
+			name:       "http 400 without body hint",
+			path:       []string{"change-history", "find"},
+			statusCode: http.StatusBadRequest,
+			wantHint:   false,
+		},
+		{
+			name:       "http 400 with confirm-only body hint",
+			path:       []string{"campaigns", "update"},
+			flags:      map[string]string{"campaign": "456", "confirm": "true"},
+			statusCode: http.StatusBadRequest,
+			wantHint:   false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setAdsResolverTestEnv(t)
+			t.Setenv("ASC_MAX_RETRIES", "0")
+			t.Setenv("ASC_ADS_ACCESS_TOKEN", "test-token")
+			t.Setenv("ASC_ADS_AD_ACCOUNT_ID", "123")
+
+			spec, ok := appleads.PlatformEndpointByCommandPath(tc.path...)
+			if !ok {
+				t.Fatalf("missing endpoint %v", tc.path)
+			}
+			d := newAdsTestDeps()
+			d.Timeout = func(ctx context.Context) (context.Context, context.CancelFunc) { return context.WithCancel(ctx) }
+			d.IO.Out = io.Discard
+			d.HTTPTransport = func() http.RoundTripper {
+				return roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					return &http.Response{
+						StatusCode: tc.statusCode,
+						Header:     http.Header{"Content-Type": []string{"application/json"}},
+						Body:       io.NopCloser(strings.NewReader(`{"error":{"code":"BAD_REQUEST","message":"invalid request"}}`)),
+					}, nil
+				})
+			}
+
+			file := filepath.Join(t.TempDir(), "query.json")
+			if err := os.WriteFile(file, []byte(`{"filters":[]}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			fs, flags := bindEndpointFlags(d, spec, strings.Join(tc.path, " "))
+			if err := fs.Set("file", file); err != nil {
+				t.Fatal(err)
+			}
+			for flagName, flagValue := range tc.flags {
+				if err := fs.Set(flagName, flagValue); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err := executeEndpoint(context.Background(), d, spec, flags)
+			if err == nil {
+				t.Fatalf("expected HTTP %d error", tc.statusCode)
+			}
+			want := ""
+			if tc.wantHint {
+				want = strings.TrimSpace(spec.BodyHint)
+				if want == "" {
+					t.Fatalf("expected %v to define BodyHint", tc.path)
+				}
+			}
+			if got := shared.JSONRecoveryHint(err); got != want {
+				t.Fatalf("JSONRecoveryHint = %q, want %q", got, want)
+			}
+		})
+	}
+}
