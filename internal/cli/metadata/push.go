@@ -284,7 +284,7 @@ Notes:
 				return warningErr
 			}
 			if err != nil || result.FailureArtifactError != "" {
-				message := fmt.Sprintf("metadata %s: %d localization(s) failed", cfg.name, result.Failed)
+				message := fmt.Sprintf("metadata %s: %s failed", cfg.name, failedMetadataActionsSummary(result.Actions))
 				if result.Failed == 0 && err != nil {
 					message = fmt.Sprintf("metadata %s: operation incomplete: %v", cfg.name, err)
 				}
@@ -300,6 +300,27 @@ Notes:
 			return nil
 		},
 	}
+}
+
+func failedMetadataActionsSummary(actions []ApplyAction) string {
+	localizations := 0
+	var others []string
+	for _, action := range actions {
+		if action.Status != metadataActionStatusFailed {
+			continue
+		}
+		if action.Scope == appInfoDirName || action.Scope == versionDirName {
+			localizations++
+			continue
+		}
+		if label := action.Scope + " " + action.Action; !slices.Contains(others, label) {
+			others = append(others, label)
+		}
+	}
+	if localizations > 0 {
+		others = append([]string{fmt.Sprintf("%d localization(s)", localizations)}, others...)
+	}
+	return strings.Join(others, ", ")
 }
 
 func representativeMetadataMutationError(err error) error {
