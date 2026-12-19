@@ -16,7 +16,7 @@ import (
 )
 
 func TestRunMetadataPullFailuresAfterReadsAreClassified(t *testing.T) {
-	newServer := func(t *testing.T) *httptest.Server {
+	newServer := func(t *testing.T, mediaStatus int) *httptest.Server {
 		t.Helper()
 		var serverURL string
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -37,7 +37,7 @@ func TestRunMetadataPullFailuresAfterReadsAreClassified(t *testing.T) {
 			case "/v1/appPreviewSets/SET/relationships/appPreviews":
 				fmt.Fprint(w, `{"data":[{"type":"appPreviews","id":"PREVIEW"}],"links":{}}`)
 			case "/media/demo.mp4":
-				w.WriteHeader(http.StatusInternalServerError)
+				w.WriteHeader(mediaStatus)
 			default:
 				t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
 				w.WriteHeader(http.StatusNotFound)
@@ -47,7 +47,7 @@ func TestRunMetadataPullFailuresAfterReadsAreClassified(t *testing.T) {
 		t.Cleanup(server.Close)
 		return server
 	}
-	setup := func(t *testing.T) {
+	setup := func(t *testing.T, mediaStatus int) {
 		t.Helper()
 		resetReportFlags(t)
 		tempDir := t.TempDir()
@@ -56,11 +56,11 @@ func TestRunMetadataPullFailuresAfterReadsAreClassified(t *testing.T) {
 		t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
 		t.Setenv("ASC_MAX_RETRIES", "0")
 		t.Setenv("ASC_CONFIG_PATH", filepath.Join(tempDir, "config.json"))
-		useOutcomeTestClient(t, newServer(t).URL)
+		useOutcomeTestClient(t, newServer(t, mediaStatus).URL)
 	}
 
 	t.Run("partial preview export keeps exit 1 and reports the download status", func(t *testing.T) {
-		setup(t)
+		setup(t, http.StatusInternalServerError)
 		dir := t.TempDir()
 		gotExit, gotContext := captureOutcomeTelemetry(t)
 		stdout, stderr := captureCommandOutput(t, func() {
@@ -83,11 +83,25 @@ func TestRunMetadataPullFailuresAfterReadsAreClassified(t *testing.T) {
 		}
 	})
 
+	t.Run("refused preview link is not an API key failure", func(t *testing.T) {
+		setup(t, http.StatusForbidden)
+		gotExit, gotContext := captureOutcomeTelemetry(t)
+		_, stderr := captureCommandOutput(t, func() {
+			if code := Run([]string{"metadata", "pull", "--app", "123456789", "--version", "1.0", "--dir", t.TempDir(), "--include", "localizations,previews", "--output", "json"}, "5.15.0"); code != ExitError {
+				t.Fatalf("exit code = %d, want %d", code, ExitError)
+			}
+		})
+		if !strings.Contains(stderr, "refused the download link") || strings.Contains(stderr, "API key") || strings.Contains(stderr, "/media/") {
+			t.Fatalf("stderr = %q, want the media link hint without the API key hint or the URL", stderr)
+		}
+		assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeAPIClientError, shared.DiagnosticRequestFailed, "")
+	})
+
 	t.Run("unwritable --dir is a local file failure", func(t *testing.T) {
 		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 			t.Skip("directory permission bits do not deny writes here")
 		}
-		setup(t)
+		setup(t, http.StatusInternalServerError)
 		dir := filepath.Join(t.TempDir(), "metadata")
 		if err := os.Mkdir(dir, 0o500); err != nil {
 			t.Fatal(err)
