@@ -477,7 +477,7 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 		result, err = executeEndpointWithRetry(requestCtx, client, spec, pathParams, query, body)
 	}
 	if err != nil {
-		requestErr := adsRequestError(fmt.Errorf("ads %s: %w", strings.Join(spec.CommandPath, " "), err))
+		requestErr := fmt.Errorf("ads %s: %w", strings.Join(spec.CommandPath, " "), err)
 		if isConcurrentUpdateConflict(err) {
 			return shared.WithJSONRecoveryHint(requestErr, "Another update is modifying this campaign or ad group concurrently. Retry sequentially or batch changes with create-bulk/update-bulk.")
 		}
@@ -490,14 +490,14 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 			return requestErr
 		}
 	}
-	return d.PrintOutput(result, outputFormat, *flags.output.Pretty)
+	return printAdsResponse(d, "ads "+strings.Join(spec.CommandPath, " "), result, outputFormat, *flags.output.Pretty)
 }
 
-func adsRequestError(err error) error {
-	if errors.Is(err, appleads.ErrNonJSONResponse) {
-		return shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, "")
+func printAdsResponse(d *shared.Deps, command string, result appleads.RawResponse, outputFormat string, pretty bool) error {
+	if !json.Valid(result) {
+		return shared.WithDiagnostic(fmt.Errorf("%s: the Apple Ads API returned a successful response that is not JSON", command), shared.DiagnosticRequestFailed, "")
 	}
-	return err
+	return d.PrintOutput(result, outputFormat, pretty)
 }
 
 var concurrentUpdateRetryDelays = []time.Duration{

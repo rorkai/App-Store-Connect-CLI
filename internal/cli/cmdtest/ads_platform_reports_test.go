@@ -198,7 +198,7 @@ func TestAdsPlatformReportRejectsNonJSONSuccessBody(t *testing.T) {
 	if stdout != "" {
 		t.Fatalf("stdout = %q, want empty", stdout)
 	}
-	if err == nil || !strings.Contains(err.Error(), "ads reports apps campaigns: the Apple Ads API returned a response that is not JSON (HTTP 200)") {
+	if err == nil || !strings.Contains(err.Error(), "ads reports apps campaigns: the Apple Ads API returned a successful response that is not JSON") {
 		t.Fatalf("error = %v, want non-JSON response error", err)
 	}
 	if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticRequestFailed {

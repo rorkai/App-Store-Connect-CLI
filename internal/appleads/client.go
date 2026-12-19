@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -41,10 +40,6 @@ const (
 	ContextAdAccount
 	ContextAdAccountOptional
 )
-
-// ErrNonJSONResponse reports a successful Apple Ads response whose body is not
-// JSON.
-var ErrNonJSONResponse = errors.New("the Apple Ads API returned a response that is not JSON")
 
 // RawResponse preserves the Apple Ads response envelope.
 type RawResponse json.RawMessage
@@ -327,9 +322,6 @@ func (c *Client) requestOnce(ctx context.Context, version APIVersion, method, re
 	}
 	if len(strings.TrimSpace(string(respBody))) == 0 {
 		return RawResponse(`{}`), nil
-	}
-	if !json.Valid(respBody) {
-		return nil, fmt.Errorf("%w (HTTP %d)", ErrNonJSONResponse, resp.StatusCode)
 	}
 	return RawResponse(respBody), nil
 }

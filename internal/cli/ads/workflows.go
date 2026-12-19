@@ -85,9 +85,9 @@ func executePlatformCampaignStatusWorkflow(ctx context.Context, d *shared.Deps, 
 	defer cancel()
 	result, err := client.Do(requestCtx, spec, map[string]string{"id": campaignID}, nil, body)
 	if err != nil {
-		return adsRequestError(fmt.Errorf("ads campaigns %s: %w", commandName, err))
+		return fmt.Errorf("ads campaigns %s: %w", commandName, err)
 	}
-	return d.PrintOutput(result, outputFormat, *flags.output.Pretty)
+	return printAdsResponse(d, "ads campaigns "+commandName, result, outputFormat, *flags.output.Pretty)
 }
 
 func platformCampaignStatusWorkflowHelp(name, status, shortHelp string) string {
