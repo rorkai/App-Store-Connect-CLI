@@ -41,12 +41,14 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 		name          string
 		submitBody    string
 		localizations string
+		nextPage      string
 		detail        string
 		externalState string
 		submission    string
 		inReview      string
 		primaryLocale string
 		wantAdded     []string
+		notAdded      []string
 		wantJSONHint  string
 	}{
 		{
@@ -91,6 +93,17 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 				`  asc testflight app-localizations create --app "app-1" --locale "en-US" --description "DESCRIPTION" --feedback-email "EMAIL"`,
 				`Then run again: asc testflight review submit --build-id "build-1" --confirm`,
 			},
+		},
+		{
+			name:          "beta app localization in the primary locale on a later page",
+			submitBody:    betaReviewMissingDataBody,
+			localizations: `{"data":[{"type":"betaAppLocalizations","id":"loc-1","attributes":{"description":"Una beta","feedbackEmail":"beta@example.com","locale":"es-ES"}}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/betaAppLocalizations?cursor=Mg&filter%5Bapp%5D=app-1&limit=200"}}`,
+			nextPage:      filledLocalization,
+			detail:        `{"data":[{"type":"betaAppReviewDetails","id":"app-1","attributes":{"contactEmail":null,"contactFirstName":"Ada","contactLastName":"Lovelace","contactPhone":"+1 408 555 0100","demoAccountRequired":false}}],"links":{}}`,
+			externalState: "READY_FOR_BETA_SUBMISSION",
+			primaryLocale: "en-US",
+			wantAdded:     []string{"  - beta app review contact email"},
+			notAdded:      []string{"primary locale"},
 		},
 		{
 			name:          "build missing export compliance",
@@ -175,7 +188,10 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			case test.localizations == "":
 			default:
 				reg.Register(asctest.GET("/v1/builds/build-1/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1","attributes":{"name":"App","primaryLocale":"`+test.primaryLocale+`"}}}`))
-				reg.Register(asctest.GET("/v1/betaAppLocalizations", "filter[app]=app-1"), asctest.JSON(http.StatusOK, test.localizations))
+				reg.Register(asctest.GET("/v1/betaAppLocalizations", "filter[app]=app-1", "limit=200"), asctest.JSON(http.StatusOK, test.localizations))
+				if test.nextPage != "" {
+					reg.Register(asctest.GET("/v1/betaAppLocalizations", "cursor=Mg", "filter[app]=app-1", "limit=200"), asctest.JSON(http.StatusOK, test.nextPage))
+				}
 				reg.Register(asctest.GET("/v1/betaAppReviewDetails", "filter[app]=app-1"), asctest.JSON(http.StatusOK, test.detail))
 				reg.Register(asctest.GET("/v1/builds/build-1/buildBetaDetail"), asctest.JSON(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"build-1","attributes":{"externalBuildState":"`+test.externalState+`"}}}`))
 			}
@@ -195,6 +211,11 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			for _, want := range test.wantAdded {
 				if !strings.Contains(message, want) {
 					t.Errorf("error is missing %q:\n%s", want, message)
+				}
+			}
+			for _, unwanted := range test.notAdded {
+				if strings.Contains(message, unwanted) {
+					t.Errorf("error must not contain %q:\n%s", unwanted, message)
 				}
 			}
 			if got := shared.JSONRecoveryHint(runErr); got != test.wantJSONHint {

@@ -233,7 +233,7 @@ func TestBuildsAddGroupsSubmitExplainsMissingExternalTestingInfo(t *testing.T) {
 		asctest.JSON(http.StatusOK, `{"data":null,"links":{}}`))
 	reg.Register(asctest.POST("/v1/betaAppReviewSubmissions"), asctest.JSON(http.StatusUnprocessableEntity, betaReviewMissingDataBody))
 	reg.Register(asctest.GET("/v1/builds/build-1/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1"}}`))
-	reg.Register(asctest.GET("/v1/betaAppLocalizations", "filter[app]=app-1"),
+	reg.Register(asctest.GET("/v1/betaAppLocalizations", "filter[app]=app-1", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaAppLocalizations","id":"loc-1","attributes":{"description":"A beta","feedbackEmail":"beta@example.com","locale":"en-US"}}],"links":{}}`))
 	reg.Register(asctest.GET("/v1/betaAppReviewDetails", "filter[app]=app-1"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaAppReviewDetails","id":"app-1","attributes":{"contactEmail":"dev@example.com","contactFirstName":"Ada","contactLastName":"Lovelace","contactPhone":null}}],"links":{}}`))

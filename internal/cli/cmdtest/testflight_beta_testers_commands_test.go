@@ -565,6 +565,15 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 			wantStderr: "Tester(s) cannot be assigned\nHint: tester@example.com has not accepted App Store Connect team invitation invite-1 yet (it expires 2026-12-21T18:45:44.000-08:00), and \"Internal Testing\" (group-1) is an internal group: internal groups take only team users, so the person joins once they accept it. Run this command again after they accept; check the invitation with asc users invites view --id \"invite-1\".\n",
 		},
 		{
+			name:       "invited to the team without an expiration date, internal group",
+			group:      "Internal Testing",
+			testers:    noTesters,
+			groupRead:  `{"data":{"type":"betaGroups","id":"group-1","attributes":{"name":"Internal Testing","isInternalGroup":true}}}`,
+			invites:    `{"data":[{"type":"userInvitations","id":"invite-1","attributes":{"email":"tester@example.com","roles":["DEVELOPER"]}}],"links":{}}`,
+			wantCode:   cmd.ExitConflict,
+			wantStderr: "Hint: tester@example.com has not accepted App Store Connect team invitation invite-1 yet, and \"Internal Testing\" (group-1) is an internal group:",
+		},
+		{
 			name:       "not a tester, external group keeps Apple's error",
 			group:      "Beta",
 			testers:    noTesters,

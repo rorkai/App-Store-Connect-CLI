@@ -120,8 +120,12 @@ func updateAppInfoCategories(ctx context.Context, _ *shared.Deps, client *asc.Cl
 		changed["secondarySubcategoryTwo"],
 	)
 	if err != nil && isCategoryRelationshipRejection(err) {
+		primary, changedPrimary := changed["primaryCategory"]
+		if !changedPrimary {
+			primary, _ = categoryRelationshipReaders["primaryCategory"](asc.WithNoRedirectReads(ctx), client, target.appInfoID)
+		}
 		hinted := shared.WithSubcategoryParentHint(ctx, client, err,
-			shared.CategorySlot{Value: changed["primaryCategory"], Input: "primaryCategory", SubcategoryInput: "primarySubcategoryOne"},
+			shared.CategorySlot{Value: strings.TrimSpace(primary), Input: "primaryCategory", SubcategoryInput: "primarySubcategoryOne"},
 			shared.CategorySlot{Value: changed["secondaryCategory"], Input: "secondaryCategory", SubcategoryInput: "secondarySubcategoryOne"},
 		)
 		if _, ok := errors.AsType[*shared.HintedError](hinted); !ok {
