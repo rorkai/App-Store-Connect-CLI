@@ -2,6 +2,7 @@ package optimize
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"sort"
@@ -95,7 +96,7 @@ Examples:
 				Limit:   *limit,
 			})
 			if err != nil {
-				return keywordDiscoverUnavailableError(err.Error())
+				return keywordDiscoverUnavailableError(err)
 			}
 
 			report := buildKeywordDiscoverReport(d, keywordDiscoverBuildInput{
@@ -110,7 +111,7 @@ Examples:
 			})
 			if len(report.Keywords) == 0 {
 				if cause := unavailableSuggestionCause(report.Sources); cause != "" {
-					return keywordDiscoverUnavailableError(cause)
+					return keywordDiscoverUnavailableError(errors.New(cause))
 				}
 			}
 
@@ -251,9 +252,9 @@ func suggestionScope(name string) string {
 	return ""
 }
 
-func keywordDiscoverUnavailableError(cause string) error {
+func keywordDiscoverUnavailableError(cause error) error {
 	return fmt.Errorf(
-		"optimize keywords discover: Apple Ads keyword suggestions are unavailable: %s. "+
+		"optimize keywords discover: Apple Ads keyword suggestions are unavailable: %w. "+
 			"Check Apple Ads authentication, ad-account access, and service/network availability, then retry. "+
 			"Diagnose access with `asc ads auth status --validate`; select credentials with --ad-account or --ads-profile",
 		cause,
