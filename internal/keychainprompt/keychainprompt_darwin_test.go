@@ -252,6 +252,37 @@ func TestSerializedGetStopsWaitingOnTheLockAfterATimeout(t *testing.T) {
 	}
 }
 
+func TestRunsSkipTheDialogAfterOneWentUnanswered(t *testing.T) {
+	calls, _ := fakeSuppress(t)
+	dir := t.TempDir()
+	holdPromptLock(t, dir)
+	expired := make(chan time.Time)
+	close(expired)
+	restore := serialize(dir, time.Minute, func(time.Duration) <-chan time.Time { return expired })
+	g := guard{Keyring: itemKeyring{}, query: func(string) ([]gokeychain.QueryResult, error) { return nil, nil }}
+	if _, err := g.Get("asc:credential:first"); !errors.Is(err, ErrInteractionNotAllowed) {
+		t.Fatalf("Get() error = %v, want %v", err, ErrInteractionNotAllowed)
+	}
+	restore()
+	if *calls != 1 {
+		t.Fatalf("Suppress calls after the timeout = %d, want 1", *calls)
+	}
+
+	nextRun := Serialize(dir, time.Minute)
+	if *calls != 2 || serialized.Load() != nil {
+		t.Fatalf("next run: Suppress calls = %d, serialized = %v; want prompts off and no wait", *calls, serialized.Load() != nil)
+	}
+	nextRun()
+
+	now := time.Now()
+	if !unanswered(dir, now.Add(unansweredHold-time.Minute)) || unanswered(dir, now.Add(unansweredHold+time.Minute)) {
+		t.Fatalf("an unanswered dialog must hold later runs off for %s and no longer", unansweredHold)
+	}
+	if unanswered(t.TempDir(), now) {
+		t.Fatal("a directory where no dialog went unanswered must still prompt")
+	}
+}
+
 func TestSerializedWritesDoNotPromptOrWaitForTheLock(t *testing.T) {
 	calls, restores := fakeSuppress(t)
 	dir := t.TempDir()

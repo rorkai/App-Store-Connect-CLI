@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -56,7 +57,15 @@ var (
 	}
 )
 
-const lockFileName = "keychain-prompt.lock"
+const (
+	lockFileName       = "keychain-prompt.lock"
+	unansweredFileName = "keychain-prompt.unanswered"
+)
+
+// unansweredHold is how long runs skip the dialog after one went unanswered:
+// whoever was not there to answer it is unlikely to answer the next one, and
+// each one costs the run its whole timeout.
+const unansweredHold = time.Hour
 
 type serialConfig struct {
 	dir     string
@@ -67,9 +76,42 @@ type serialConfig struct {
 // Serialize makes keychain reads in this process wait for reads in other asc
 // processes, through a lock file in dir, so runs started together show one
 // approval dialog instead of one each. A read that has not finished within
-// timeout fails with ErrInteractionNotAllowed. Prompts stay on.
+// timeout fails with ErrInteractionNotAllowed. Prompts stay on, unless a read
+// in dir timed out within unansweredHold: then they are off, as Suppress.
 func Serialize(dir string, timeout time.Duration) (restore func()) {
+	if unanswered(dir, time.Now()) {
+		return suppressFn()
+	}
 	return serialize(dir, timeout, time.After)
+}
+
+// unanswered reports whether a serialized read in dir timed out less than
+// unansweredHold before now.
+func unanswered(dir string, now time.Time) bool {
+	root, err := rootfs.New(dir)
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	data, _, err := root.ReadFileOptional(unansweredFileName)
+	if err != nil {
+		return false
+	}
+	at, err := time.Parse(time.RFC3339, strings.TrimSpace(string(data)))
+	if err != nil {
+		return false
+	}
+	age := now.Sub(at)
+	return age >= 0 && age < unansweredHold
+}
+
+func noteUnanswered(dir string, now time.Time) {
+	root, err := rootfs.New(dir)
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	_ = root.WriteFile(unansweredFileName, []byte(now.UTC().Format(time.RFC3339)), 0o600)
 }
 
 func serialize(dir string, timeout time.Duration, after func(time.Duration) <-chan time.Time) func() {
@@ -150,6 +192,7 @@ func (g guard) serializedGet(c *serialConfig, key string) (keyring.Item, error) 
 		return r.item, r.err
 	case <-c.after(c.timeout):
 		abandoned.Store(true)
+		noteUnanswered(c.dir, time.Now())
 		// The abandoned read may still hold the lock and its dialog; later
 		// reads in this process fail fast instead of waiting on it again.
 		// Prompts go off before reads stop being serialized, so no read in
