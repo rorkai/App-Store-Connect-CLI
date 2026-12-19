@@ -506,7 +506,7 @@ func readMetadataPlanArtifact(d *shared.Deps, path string) (MetadataPlanArtifact
 		return MetadataPlanArtifact{}, d.InvalidUsageErrorf("unsupported metadata plan schema version %d", artifact.SchemaVersion)
 	}
 	if strings.TrimSpace(artifact.PlanHash) == "" {
-		return MetadataPlanArtifact{}, shared.WithDiagnostic(d.InvalidUsageError("metadata plan artifact is missing planHash"), shared.DiagnosticFileInvalidFormat, "--review-dir")
+		return MetadataPlanArtifact{}, shared.WithJSONRecoveryHint(shared.WithDiagnostic(d.InvalidUsageError("metadata plan artifact is missing planHash"), shared.DiagnosticFileInvalidFormat, "--review-dir"), metadataPlanRecovery)
 	}
 	actualHash, err := hashMetadataPlan(artifact.Options, artifact.Plan)
 	if err != nil {
