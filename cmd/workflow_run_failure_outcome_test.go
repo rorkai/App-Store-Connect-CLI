@@ -26,10 +26,13 @@ func TestRunWorkflowRunFailuresAreClassified(t *testing.T) {
 
 	tests := []struct {
 		name           string
+		command        string
+		defaultFile    bool
 		file           string
 		noFile         bool
 		args           []string
 		resumeFrom     string
+		corruptResume  bool
 		wantStderr     string
 		rejectStderr   string
 		wantResult     bool
@@ -148,6 +151,18 @@ func TestRunWorkflowRunFailuresAreClassified(t *testing.T) {
 			wantParameter:  "--resume",
 		},
 		{
+			name:           "corrupt resume run state",
+			file:           twoWorkflows,
+			args:           []string{"fail"},
+			resumeFrom:     "fail",
+			corruptResume:  true,
+			wantStderr:     "Error: parse workflow run state: invalid character 'b'",
+			wantResult:     true,
+			wantOutcome:    telemetry.OutcomeExpectedNegative,
+			wantDiagnostic: shared.DiagnosticInvalidInput,
+			wantParameter:  "--resume",
+		},
+		{
 			name:           "missing workflow file",
 			noFile:         true,
 			args:           []string{"fail"},
@@ -174,6 +189,34 @@ func TestRunWorkflowRunFailuresAreClassified(t *testing.T) {
 			wantDiagnostic: shared.DiagnosticFileInvalidFormat,
 			wantParameter:  "--file",
 		},
+		{
+			name:           "validate without default workflow file",
+			command:        "validate",
+			defaultFile:    true,
+			noFile:         true,
+			wantStderr:     "Hint: Create .asc/workflow.json",
+			wantOutcome:    telemetry.OutcomeExpectedNegative,
+			wantDiagnostic: shared.DiagnosticFileNotFound,
+			wantParameter:  "--file",
+		},
+		{
+			name:           "validate malformed workflow file",
+			command:        "validate",
+			file:           `{bad`,
+			wantStderr:     "Error: workflow validate: parse workflow JSON: invalid character 'b'",
+			wantOutcome:    telemetry.OutcomeExpectedNegative,
+			wantDiagnostic: shared.DiagnosticFileInvalidFormat,
+			wantParameter:  "--file",
+		},
+		{
+			name:           "list malformed workflow file",
+			command:        "list",
+			file:           `{"workflows":{"a":{"steps":[{"bogus":1}]}}}`,
+			wantStderr:     "Error: workflow list: parse workflow JSON: step must be a string or object: json: unknown field \"bogus\"\n",
+			wantOutcome:    telemetry.OutcomeExpectedNegative,
+			wantDiagnostic: shared.DiagnosticFileInvalidFormat,
+			wantParameter:  "--file",
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -190,16 +233,30 @@ func TestRunWorkflowRunFailuresAreClassified(t *testing.T) {
 				}
 			}
 
-			args := append([]string{"workflow", "run", "--file", path}, test.args...)
+			command := test.command
+			if command == "" {
+				command = "run"
+			}
+			args := append([]string{"workflow", command, "--file", path}, test.args...)
+			if test.defaultFile {
+				t.Chdir(dir)
+				args = []string{"workflow", command}
+			}
 			if test.resumeFrom != "" {
 				priorStdout, _ := captureCommandOutput(t, func() {
 					Run([]string{"workflow", "run", "--file", path, test.resumeFrom}, "5.15.0")
 				})
 				var prior struct {
-					RunID string `json:"run_id"`
+					RunID   string `json:"run_id"`
+					RunFile string `json:"run_file"`
 				}
 				if err := json.Unmarshal([]byte(priorStdout), &prior); err != nil || prior.RunID == "" {
 					t.Fatalf("prior run stdout = %q, want run_id: %v", priorStdout, err)
+				}
+				if test.corruptResume {
+					if err := os.WriteFile(prior.RunFile, []byte(`{bad`), 0o600); err != nil {
+						t.Fatal(err)
+					}
 				}
 				args = append(args, "--resume", prior.RunID)
 			}

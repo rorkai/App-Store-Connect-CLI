@@ -324,7 +324,7 @@ Examples:
 
 			def, err := wf.LoadUnvalidated(absPath)
 			if err != nil {
-				return fmt.Errorf("workflow validate: %w", err)
+				return classifyWorkflowLoadError(fmt.Errorf("workflow validate: %w", err))
 			}
 
 			errs := wf.Validate(def)
@@ -378,7 +378,7 @@ Examples:
 
 			def, err := wf.LoadUnvalidated(absPath)
 			if err != nil {
-				return fmt.Errorf("workflow list: %w", err)
+				return classifyWorkflowLoadError(fmt.Errorf("workflow list: %w", err))
 			}
 
 			type workflowInfo struct {
@@ -478,6 +478,8 @@ func isRunTailFlagToken(token string) bool {
 	}
 }
 
+const workflowFileRecovery shared.JSONHint = "Create .asc/workflow.json (see https://github.com/rorkai/App-Store-Connect-CLI/blob/main/docs/WORKFLOWS.md), or pass --file with the path to an existing workflow file."
+
 // classifyWorkflowLoadError marks a missing, unreadable, malformed, or
 // invalid workflow file as a user input problem on --file. The message and
 // exit code are unchanged.
@@ -485,7 +487,7 @@ func classifyWorkflowLoadError(err error) error {
 	var validationErr *wf.ValidationError
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFileNotFound, "--file")
+		return shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(err), string(workflowFileRecovery), workflowFileRecovery), shared.DiagnosticFileNotFound, "--file")
 	case errors.Is(err, os.ErrPermission):
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFilePermissionDenied, "--file")
 	case errors.Is(err, wf.ErrWorkflowParseJSON), errors.As(err, &validationErr):

@@ -89,7 +89,7 @@ func loadRunState(path string) (_ *persistedRunState, returnErr error) {
 	}
 	var state persistedRunState
 	if err := json.Unmarshal(data, &state); err != nil {
-		return nil, fmt.Errorf("parse workflow run state: %w", err)
+		return nil, markError(fmt.Errorf("parse workflow run state: %w", err), ErrResumeRejected)
 	}
 	if previous, key, ambiguous := ambiguousEnvironmentKeys(state.Params); ambiguous {
 		return nil, markError(fmt.Errorf("workflow: saved run parameters have ambiguous environment keys %q and %q on Windows", previous, key), ErrResumeRejected)
