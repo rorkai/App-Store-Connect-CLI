@@ -894,7 +894,7 @@ Examples:
 				case "--build-id":
 					return shared.WithNotFoundRecovery(err, "--build-id", betaTesterBuildsListHint)
 				case betaTesterBuildsBothFound:
-					return shared.WithNotFoundRecovery(err, "--build-id", "The tester and build both exist, but App Store Connect did not accept the build for this tester. Add the build to the tester's beta group with asc builds add-groups --build-id BUILD_ID --group GROUP_ID.")
+					return shared.WithNotFoundRecovery(err, "--build-id", "The tester and build both exist, but App Store Connect did not find the build for this tester, most often because the tester is not a tester of the build's app. Give this one tester the build with asc testflight testers add --email EMAIL --build-id BUILD_ID. asc builds add-groups --build-id BUILD_ID --group GROUP_ID also works, but it distributes the build to every tester in that group.")
 				}
 				return shared.WithBuildTestFlightStateConflict(requestCtx, client, err, "--build-id", parsedBuildIDs)
 			}

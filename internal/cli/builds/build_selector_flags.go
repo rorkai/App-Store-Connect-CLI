@@ -124,6 +124,19 @@ func (s buildSelectorFlags) resolveBuildID(ctx context.Context, client *asc.Clie
 	return strings.TrimSpace(buildResp.Data.ID), nil
 }
 
+// parameter names the selector flag the caller used to pick the build.
+func (s buildSelectorFlags) parameter() string {
+	opts := s.resolveOptions()
+	switch {
+	case opts.BuildID != "":
+		return "--build-id"
+	case opts.Latest:
+		return "--latest"
+	default:
+		return "--build-number"
+	}
+}
+
 func (s buildSelectorFlags) value(ptr *string) string {
 	if ptr == nil {
 		return ""
