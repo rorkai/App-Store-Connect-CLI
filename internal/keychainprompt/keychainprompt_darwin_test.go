@@ -237,8 +237,9 @@ func TestSerializedGetStopsWaitingOnTheLockAfterATimeout(t *testing.T) {
 		t.Error("keychain queried while another run holds the lock")
 		return nil, nil
 	}}
-	if _, err := g.Get("asc:credential:first"); !errors.Is(err, ErrInteractionNotAllowed) {
-		t.Fatalf("first Get() error = %v, want %v", err, ErrInteractionNotAllowed)
+	const want = "keychain interaction not allowed: the keychain approval dialog got no answer within 1m0s"
+	if _, err := g.Get("asc:credential:first"); !errors.Is(err, ErrInteractionNotAllowed) || err.Error() != want {
+		t.Fatalf("first Get() error = %v, want %q", err, want)
 	}
 	if item, err := g.Get("asc:credential:second"); err != nil || string(item.Data) != "secret" {
 		t.Fatalf("second Get() = %q, %v; want a read without the lock", item.Data, err)

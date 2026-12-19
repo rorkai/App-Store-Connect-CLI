@@ -119,8 +119,12 @@ var (
 )
 
 // keychainApprovalWait bounds how long a run without a terminal waits for
-// someone at this Mac to answer a keychain approval dialog.
-const keychainApprovalWait = 2 * time.Minute
+// someone at this Mac to answer a keychain approval dialog. A run started by
+// a coding agent waits less, so an unanswered dialog fails it fast.
+const (
+	keychainApprovalWait      = 2 * time.Minute
+	agentKeychainApprovalWait = 30 * time.Second
+)
 
 // limitKeychainPrompts leaves keychain prompts as they are for a run with a
 // terminal. Without one, a CI, SSH, or other session that cannot show a
@@ -138,7 +142,11 @@ func limitKeychainPrompts(d *shared.Deps) (restore func()) {
 	if path, err := config.GlobalPath(); err == nil {
 		dir = filepath.Dir(path)
 	}
-	return serializeKeychainInteractionFn(dir, keychainApprovalWait)
+	wait := keychainApprovalWait
+	if telemetry.DetectInvocationSource() != telemetry.SourceTerminal {
+		wait = agentKeychainApprovalWait
+	}
+	return serializeKeychainInteractionFn(dir, wait)
 }
 
 func isSSHSession() bool {
