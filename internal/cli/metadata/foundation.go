@@ -388,6 +388,10 @@ func applyWritePlansInRoot(rootDir string, plans []WritePlan) error {
 	defer func() {
 		_ = root.Close()
 	}()
+	return applyWritePlans(root, rootDir, plans)
+}
+
+func applyWritePlans(root rootfs.Root, rootDir string, plans []WritePlan) error {
 	root = root.AllowingInternalSymlinks()
 
 	sortedPlans := append([]WritePlan(nil), plans...)

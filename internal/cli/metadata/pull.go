@@ -353,12 +353,12 @@ Examples:
 			for _, warning := range assetWarnings {
 				fmt.Fprintln(d.IO.ErrOut, "Warning:", warning)
 			}
-			assetRoot, err := rootfs.New(dirValue)
+			outputRoot, err := rootfs.New(dirValue)
 			if err != nil {
 				return shared.ClassifyLocalFileError(err, "--dir", "")
 			}
-			defer assetRoot.Close()
-			assetExport, err := storeassets.PrepareExport(d, assetRoot, assetFiles, storeassets.ExportOptions{AppID: resolvedAppID, VersionID: versionIDValue, MetadataPrefix: ".", Clip: includesScope(includes, "app-clip"), Previews: includesScope(includes, "previews"), Overwrite: *force})
+			defer outputRoot.Close()
+			assetExport, err := storeassets.PrepareExport(d, outputRoot, assetFiles, storeassets.ExportOptions{AppID: resolvedAppID, VersionID: versionIDValue, MetadataPrefix: ".", Clip: includesScope(includes, "app-clip"), Previews: includesScope(includes, "previews"), Overwrite: *force})
 			var differingAssets []string
 			var differingTargets *storeassets.DifferingTargetsError
 			if errors.As(err, &differingTargets) {
@@ -374,7 +374,7 @@ Examples:
 					return err
 				}
 			}
-			if err := applyWritePlansInRoot(dirValue, plans); err != nil {
+			if err := applyWritePlans(outputRoot, dirValue, plans); err != nil {
 				return shared.ClassifyLocalFileError(fmt.Errorf("metadata pull: %w", err), "--dir", "")
 			}
 
