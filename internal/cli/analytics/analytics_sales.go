@@ -216,6 +216,18 @@ Examples:
 						dateParam,
 					)
 				}
+				if apiErr, ok := errors.AsType[*asc.APIError](err); ok && apiErr.HTTPStatusCode() == http.StatusGone {
+					hint := expiredSalesReportHint(freq)
+					dateParam := ""
+					if strings.TrimSpace(*date) != "" {
+						dateParam = "--date"
+					}
+					return shared.WithDiagnostic(
+						shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, shared.JSONHint(hint)),
+						shared.DiagnosticResourceNotFound,
+						dateParam,
+					)
+				}
 				return err
 			}
 
@@ -255,6 +267,17 @@ func salesUsageError(d *shared.Deps, code shared.DiagnosticCode, param string, e
 		code,
 		param,
 	)
+}
+
+// expiredSalesReportHint explains an HTTP 410 for a report past the retention
+// Apple documents: daily, weekly and monthly reports are kept for one year
+// after they become available and yearly reports for ten years.
+func expiredSalesReportHint(freq asc.SalesReportFrequency) string {
+	retention := "one year"
+	if freq == asc.SalesReportFrequencyYearly {
+		retention = "ten years"
+	}
+	return fmt.Sprintf("Apple keeps %s reports for %s after they become available and does not regenerate expired ones, so repeating this request cannot succeed. Pass a --date inside that window.", freq, retention)
 }
 
 func isNoSalesAPIError(err error) bool {

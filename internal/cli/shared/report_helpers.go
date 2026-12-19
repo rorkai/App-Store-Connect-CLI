@@ -123,7 +123,7 @@ func (d *Deps) DownloadReportToFile(ctx context.Context, path string, fetch func
 
 	size, err := d.WriteStreamToFile(path, download.Body)
 	if err != nil {
-		return 0, WithDownloadTimeoutHint(ctx, requestCtx, MarkDownloadDeadline(fmt.Errorf("failed to write report: %w", err)))
+		return 0, WithDownloadTimeoutHint(ctx, requestCtx, MarkDownloadDeadline(fmt.Errorf("failed to write report: %w", reportOutputError(err))))
 	}
 	return size, nil
 }
@@ -148,7 +148,28 @@ func (d *Deps) DecompressGzipFile(sourcePath, destPath string) (int64, error) {
 		return 0, err
 	}
 	defer in.Close()
-	return decompressGzipTo(d.Abs, d.Getwd, in, destPath)
+	size, err := decompressGzipTo(d.Abs, d.Getwd, in, destPath)
+	if errors.Is(err, gzip.ErrHeader) || errors.Is(err, gzip.ErrChecksum) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
+		const hint = "The downloaded report is not complete gzip data. It was kept at the --output path; read that file directly instead of using --decompress."
+		err = &HintedError{Err: NewValidationError(fmt.Errorf("decompress %q: %w", sourcePath, err)), Hint: hint}
+		return 0, WithDiagnostic(WithJSONRecoveryHint(err, hint), DiagnosticFileInvalidFormat, "--decompress")
+	}
+	if err != nil {
+		return 0, reportOutputError(err)
+	}
+	return size, nil
+}
+
+// reportOutputError types a local failure to write the report file that
+// --output names. Other errors, such as a failed read of the response body,
+// are returned as is.
+func reportOutputError(err error) error {
+	if errors.Is(err, rootfs.ErrSymlink) {
+		const hint = "Reports are written only through real directories. Pass --output with every symlinked directory resolved, for example /private/tmp instead of /tmp on macOS."
+		err = &HintedError{Err: NewValidationError(err), Hint: hint}
+		return WithDiagnostic(WithJSONRecoveryHint(err, hint), DiagnosticInvalidInput, "--output")
+	}
+	return ClassifyLocalFileError(err, "--output", "")
 }
 
 func decompressGzipTo(abs func(string) (string, error), getwd func() (string, error), in io.Reader, destPath string) (int64, error) {
