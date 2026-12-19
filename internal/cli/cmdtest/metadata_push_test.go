@@ -840,8 +840,11 @@ func TestMetadataPushLeavesOutRefusedFirstVersionWhatsNew(t *testing.T) {
 		retryConflict string
 		// wantActionError is a substring the failed action's error must contain.
 		wantActionError string
-		// wantHint is a substring of the error's next step.
+		// wantHint is the error's next step.
 		wantHint string
+		// appInfoState, when set, pushes local as app-info/it.json instead,
+		// and is the state of the app's one app info.
+		appInfoState string
 	}{
 		{
 			name:        "other fields are pushed without whatsNew",
@@ -908,6 +911,17 @@ func TestMetadataPushLeavesOutRefusedFirstVersionWhatsNew(t *testing.T) {
 			wantHint:    "Version 1.0 (IOS, id version-1) is WAITING_FOR_REVIEW. App Store Connect edits description, keywords, whatsNew, supportUrl and marketingUrl only while a version is PREPARE_FOR_SUBMISSION, DEVELOPER_REJECTED, REJECTED, METADATA_REJECTED, INVALID_BINARY; promotionalText can change in any state.\nNo IOS version is editable, and App Store Connect refuses a new IOS version until version 1.0 is released or leaves review. Version 1.0 is WAITING_FOR_REVIEW; wait until review finishes or it is released, or inspect it: asc versions view --version-id \"version-1\"",
 		},
 		{
+			name:         "app info waiting for review",
+			local:        `{"subtitle":"Nuovo sottotitolo"}`,
+			conflict:     `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Attribute 'subtitle' cannot be edited at this time"}]}`,
+			state:        "WAITING_FOR_REVIEW",
+			appInfoState: "WAITING_FOR_REVIEW",
+			wantErr:      true,
+			wantPatches:  []string{`{"data":{"type":"appInfoLocalizations","id":"loc-app-it","attributes":{"subtitle":"Nuovo sottotitolo"}}}`},
+			wantStatus:   "failed",
+			wantHint:     "App info appinfo-1 is WAITING_FOR_REVIEW. App Store Connect edits app-info localizations only while an app info is PREPARE_FOR_SUBMISSION, DEVELOPER_REJECTED, REJECTED.\nNo app info for app 123456789 is editable, and app info appinfo-1 is WAITING_FOR_REVIEW: a version is in review or awaiting release, and App Store Connect refuses another version on its platform until it is released or leaves review. Inspect it with `asc versions list --app \"123456789\"`.",
+		},
+		{
 			name:        "editable version after a released one",
 			local:       `{"description":"Descrizione","whatsNew":"Prima versione."}`,
 			conflict:    appleWhatsNewStateError,
@@ -958,11 +972,15 @@ func TestMetadataPushLeavesOutRefusedFirstVersionWhatsNew(t *testing.T) {
 			t.Chdir(t.TempDir())
 
 			dir := t.TempDir()
-			if err := os.MkdirAll(filepath.Join(dir, "version", "1.0"), 0o755); err != nil {
-				t.Fatalf("mkdir version: %v", err)
+			localDir := filepath.Join(dir, "version", "1.0")
+			if test.appInfoState != "" {
+				localDir = filepath.Join(dir, "app-info")
 			}
-			if err := os.WriteFile(filepath.Join(dir, "version", "1.0", "it.json"), []byte(test.local), 0o644); err != nil {
-				t.Fatalf("write version file: %v", err)
+			if err := os.MkdirAll(localDir, 0o755); err != nil {
+				t.Fatalf("mkdir: %v", err)
+			}
+			if err := os.WriteFile(filepath.Join(localDir, "it.json"), []byte(test.local), 0o644); err != nil {
+				t.Fatalf("write local file: %v", err)
 			}
 
 			state := test.state
@@ -979,25 +997,35 @@ func TestMetadataPushLeavesOutRefusedFirstVersionWhatsNew(t *testing.T) {
 				}
 				reg.Register(asctest.GET("/v1/apps/123456789/appStoreVersions", "filter[platform]=IOS", "limit=200"), asctest.JSON(status, test.appVersions))
 			}
-			reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "limit=200"),
-				asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-ver-it","attributes":{"locale":"it","description":"Descrizione"}}],"links":{"next":""}}`))
-			apple := func(req *http.Request) (*http.Response, error) {
-				requests := reg.Requests()
-				if strings.Contains(string(requests[len(requests)-1].Body), "whatsNew") {
-					return asctest.JSON(http.StatusConflict, test.conflict)(req)
-				}
-				if test.retryConflict != "" {
-					return asctest.JSON(http.StatusConflict, test.retryConflict)(req)
-				}
-				return asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"loc-ver-it","attributes":{"locale":"it","description":"Nuova descrizione"}}}`)(req)
-			}
-			for range test.wantPatches {
-				reg.Register(asctest.PATCH("/v1/appStoreVersionLocalizations/loc-ver-it"), apple)
-			}
-			if test.wantErr {
-				// After a failed PATCH, push reads the locale back to learn whether it applied.
+			if test.appInfoState != "" {
+				appInfos := `{"data":[{"type":"appInfos","id":"appinfo-1","attributes":{"state":"` + test.appInfoState + `"}}],"links":{"next":""}}`
+				remote := asctest.JSON(http.StatusOK, `{"data":[{"type":"appInfoLocalizations","id":"loc-app-it","attributes":{"locale":"it","name":"Nome","subtitle":"Sottotitolo"}}],"links":{"next":""}}`)
+				reg.Register(asctest.GET("/v1/apps/123456789/appInfos"), asctest.JSON(http.StatusOK, appInfos))
+				reg.Register(asctest.GET("/v1/appInfos/appinfo-1/appInfoLocalizations", "limit=200"), remote)
+				reg.Register(asctest.PATCH("/v1/appInfoLocalizations/loc-app-it"), asctest.JSON(http.StatusConflict, test.conflict))
+				reg.Register(asctest.GET("/v1/appInfos/appinfo-1/appInfoLocalizations", "limit=200"), remote)
+				reg.Register(asctest.GET("/v1/apps/123456789/appInfos", "limit=200"), asctest.JSON(http.StatusOK, appInfos))
+			} else {
 				reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "limit=200"),
 					asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-ver-it","attributes":{"locale":"it","description":"Descrizione"}}],"links":{"next":""}}`))
+				apple := func(req *http.Request) (*http.Response, error) {
+					requests := reg.Requests()
+					if strings.Contains(string(requests[len(requests)-1].Body), "whatsNew") {
+						return asctest.JSON(http.StatusConflict, test.conflict)(req)
+					}
+					if test.retryConflict != "" {
+						return asctest.JSON(http.StatusConflict, test.retryConflict)(req)
+					}
+					return asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"loc-ver-it","attributes":{"locale":"it","description":"Nuova descrizione"}}}`)(req)
+				}
+				for range test.wantPatches {
+					reg.Register(asctest.PATCH("/v1/appStoreVersionLocalizations/loc-ver-it"), apple)
+				}
+				if test.wantErr {
+					// After a failed PATCH, push reads the locale back to learn whether it applied.
+					reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "limit=200"),
+						asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-ver-it","attributes":{"locale":"it","description":"Descrizione"}}],"links":{"next":""}}`))
+				}
 			}
 
 			stdout, stderr, runErr := runRootWithDeps(t, stubClient(t, reg), "metadata", "push", "--app", "123456789", "--version", "1.0", "--dir", dir, "--output", "json")
@@ -1040,7 +1068,7 @@ func TestMetadataPushLeavesOutRefusedFirstVersionWhatsNew(t *testing.T) {
 				if !ok || hinted.Hint != test.wantHint {
 					t.Fatalf("hint = %+v, want %q", hinted, test.wantHint)
 				}
-				if jsonHint := shared.JSONRecoveryHint(runErr); !strings.Contains(jsonHint, "asc versions list --app APP_ID --platform PLATFORM") {
+				if jsonHint := shared.JSONRecoveryHint(runErr); !strings.Contains(jsonHint, "asc versions list --app APP_ID") {
 					t.Fatalf("JSON hint = %q, want the versions list step", jsonHint)
 				}
 			}
