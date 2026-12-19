@@ -31,6 +31,10 @@ type ReadinessOptions struct {
 	// IPA is the local binary evidence for iPad support. When nil, a missing
 	// iPad screenshot set is reported as informational only.
 	IPA *LocalIPA
+	// SkipUnreadableSubscriptionGroups leaves a subscription group whose
+	// subscriptions return 404 out of the checks and lists it on the report
+	// instead of failing.
+	SkipUnreadableSubscriptionGroups bool
 }
 
 // BuildReadinessReportWith fetches live App Store Connect data and returns a
@@ -85,6 +89,10 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 	var mediaDelivery mediaDeliveryData
 	var subscriptions []validation.Subscription
 	subscriptionFetchSkipReason := ""
+	var unreadableSubscriptionGroups *[]validation.SubscriptionGroupRef
+	if opts.SkipUnreadableSubscriptionGroups {
+		unreadableSubscriptionGroups = &[]validation.SubscriptionGroupRef{}
+	}
 	var iaps []validation.IAP
 	iapFetchSkipReason := ""
 	platform := strings.TrimSpace(opts.Platform)
@@ -237,6 +245,9 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 			return nil
 		},
 		func(taskCtx context.Context) error {
+			if unreadableSubscriptionGroups != nil {
+				taskCtx = withUnreadableSubscriptionGroups(taskCtx, unreadableSubscriptionGroups)
+			}
 			fetchedSubscriptions, fetchErr := fetchSubscriptionsFn(taskCtx, client, opts.AppID)
 			if fetchErr != nil {
 				switch {
@@ -439,6 +450,9 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 		CustomProductPageLocalizations:      customProductPageLocalizations,
 		CustomProductPageKeywordsSkipReason: customProductPageKeywordsSkipReason,
 	}, opts.Strict)
+	if unreadableSubscriptionGroups != nil {
+		report.UnreadableSubscriptionGroups = *unreadableSubscriptionGroups
+	}
 	if opts.Deep {
 		deepCtx, cancelDeep := d.Timeout(ctx)
 		check, finding := collectIAPAttachmentDeepCheck(deepCtx, client, report, iaps, iapFetchSkipReason)

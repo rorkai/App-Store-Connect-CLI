@@ -150,6 +150,15 @@ type Report struct {
 	MonetizationKnown     bool          `json:"-"`
 	HasPaidAppPrice       bool          `json:"-"`
 	AppPricingKnown       bool          `json:"-"`
+	// UnreadableSubscriptionGroups lists groups whose subscriptions could not
+	// be read and were left out of the subscription checks.
+	UnreadableSubscriptionGroups []SubscriptionGroupRef `json:"-"`
+}
+
+// SubscriptionGroupRef identifies a subscription group.
+type SubscriptionGroupRef struct {
+	ID            string
+	ReferenceName string
 }
 
 // Input collects the validation inputs.
