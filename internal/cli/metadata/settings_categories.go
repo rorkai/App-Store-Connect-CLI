@@ -2,6 +2,9 @@ package metadata
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -116,5 +119,22 @@ func updateAppInfoCategories(ctx context.Context, _ *shared.Deps, client *asc.Cl
 		changed["secondarySubcategoryOne"],
 		changed["secondarySubcategoryTwo"],
 	)
+	if err != nil && isCategoryRelationshipRejection(err) {
+		hinted := shared.WithSubcategoryParentHint(ctx, client, err,
+			shared.CategorySlot{Value: changed["primaryCategory"], Input: "primaryCategory", SubcategoryInput: "primarySubcategoryOne"},
+			shared.CategorySlot{Value: changed["secondaryCategory"], Input: "secondaryCategory", SubcategoryInput: "secondarySubcategoryOne"},
+		)
+		if hinted == err {
+			hinted = shared.WithRecoveryHints(err, string(categoryRejectedHint), categoryRejectedHint)
+		}
+		err = hinted
+	}
 	return "update", err
+}
+
+const categoryRejectedHint shared.JSONHint = "App Store Connect rejected a category ID in categories.json. Use an ID from asc categories list for primaryCategory and secondaryCategory, and an ID from asc categories subcategories --category-id CATEGORY_ID for that category's subcategory fields."
+
+func isCategoryRelationshipRejection(err error) bool {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	return ok && apiErr.HTTPStatusCode() == http.StatusConflict && slices.Contains(apiErr.AllCodes, "ENTITY_ERROR.RELATIONSHIP.INVALID")
 }
