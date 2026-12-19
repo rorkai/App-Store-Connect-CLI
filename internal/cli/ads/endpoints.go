@@ -486,18 +486,29 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 			return suggestionQueryError{error: requestErr, searchField: "category"}
 		case "platform-query-phrase-suggestions":
 			return suggestionQueryError{error: requestErr, searchField: "phrase"}
-		case "platform-update-campaign", "platform-update-shared-budget", "platform-update-location-group":
-			return requestErr
 		default:
 			if apiErr, ok := errors.AsType[*appleads.APIError](err); ok && apiErr.StatusCode == http.StatusBadRequest {
-				if hint := strings.TrimSpace(spec.BodyHint); hint != "" {
-					return shared.WithJSONRecoveryHint(requestErr, shared.JSONHint(hint))
+				if hint := badRequestBodyHint(spec, value(flags.file)); hint != "" {
+					return shared.WithRecoveryHints(requestErr, hint, shared.JSONHint(hint))
 				}
 			}
 			return requestErr
 		}
 	}
 	return printAdsResponse(d, "ads "+strings.Join(spec.CommandPath, " "), result, outputFormat, *flags.output.Pretty)
+}
+
+func badRequestBodyHint(spec appleads.EndpointSpec, file string) string {
+	if file == "" {
+		return ""
+	}
+	var kept strings.Builder
+	for _, sentence := range strings.SplitAfter(strings.TrimSpace(spec.BodyHint), ". ") {
+		if !strings.Contains(sentence, "--confirm") {
+			kept.WriteString(sentence)
+		}
+	}
+	return strings.TrimSpace(kept.String())
 }
 
 func printAdsResponse(d *shared.Deps, command string, result appleads.RawResponse, outputFormat string, pretty bool) error {
