@@ -1877,6 +1877,23 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"asc testflight testers list", "--include apps,betaGroups,builds"},
 		},
 		{
+			name: "testflight groups view include",
+			args: []string{"testflight", "groups", "view", "--id", "GROUP_1", "--include", "DO_NOT_PRINT"},
+			want: []string{
+				"asc testflight groups builds list --group-id GROUP_ID",
+				"asc testflight groups testers list --group-id GROUP_ID",
+				"asc testflight groups list --app APP_ID --include app,builds,betaTesters,betaRecruitmentCriteria",
+			},
+		},
+		{
+			name: "testflight testers builds list app",
+			args: []string{"testflight", "testers", "builds", "list", "--app", "DO_NOT_PRINT"},
+			want: []string{
+				"Find a tester ID with asc testflight testers list --app APP_ID, then pass --tester-id TESTER_ID",
+				"asc builds list --app APP_ID",
+			},
+		},
+		{
 			name: "pricing availability create availability",
 			args: []string{"pricing", "availability", "create", "--app", "123456789", "--availability", "DO_NOT_PRINT"},
 			want: []string{"--available", "asc pricing availability edit --app APP_ID"},

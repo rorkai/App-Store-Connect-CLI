@@ -438,6 +438,12 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			notWant:     []string{"asc versions view"},
 		},
 		{
+			name:        "testflight testers invite already accepted",
+			commandPath: "asc testflight testers invite",
+			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.TESTER_INVITE.ALREADY_ACCEPTED","title":"Tester invite cannot be sent","detail":"Apple conflict detail."}]}`,
+			wantSubstr:  []string{"Hint:", "already accepted", "asc testflight testers list --app APP_ID --email EMAIL"},
+		},
+		{
 			name:        "testflight testers invite no installable builds",
 			commandPath: "asc testflight testers invite",
 			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.TESTER_INVITE.NO_INSTALLABLE_BUILDS","title":"Tester invite cannot be sent","detail":"Apple conflict detail."}]}`,
