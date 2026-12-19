@@ -355,7 +355,7 @@ Examples:
 			}
 			assetRoot, err := rootfs.New(dirValue)
 			if err != nil {
-				return err
+				return shared.ClassifyLocalFileError(err, "--dir", "")
 			}
 			defer assetRoot.Close()
 			assetExport, err := storeassets.PrepareExport(d, assetRoot, assetFiles, storeassets.ExportOptions{AppID: resolvedAppID, VersionID: versionIDValue, MetadataPrefix: ".", Clip: includesScope(includes, "app-clip"), Previews: includesScope(includes, "previews"), Overwrite: *force})
@@ -366,7 +366,7 @@ Examples:
 					differingAssets = append(differingAssets, filepath.Join(dirValue, filepath.FromSlash(path)))
 				}
 			} else if err != nil {
-				return fmt.Errorf("metadata pull: %w", err)
+				return shared.ClassifyLocalFileError(fmt.Errorf("metadata pull: %w", err), "--dir", "")
 			}
 
 			if !*force {
@@ -375,7 +375,7 @@ Examples:
 				}
 			}
 			if err := applyWritePlansInRoot(dirValue, plans); err != nil {
-				return fmt.Errorf("metadata pull: %w", err)
+				return shared.ClassifyLocalFileError(fmt.Errorf("metadata pull: %w", err), "--dir", "")
 			}
 
 			files := make([]string, 0, len(plans))
@@ -431,7 +431,7 @@ Examples:
 				return printErr
 			}
 			if assetErr != nil {
-				return fmt.Errorf("metadata pull: partial export: %w", assetErr)
+				return storeassets.PartialExportError("metadata pull: partial export: "+assetErr.Error(), assetErr)
 			}
 			return nil
 		},
@@ -453,12 +453,12 @@ func ensureNoExistingPullTargets(plans []WritePlan, differingAssets []string) er
 			continue
 		}
 		if err != nil {
-			return fmt.Errorf("metadata pull: failed to inspect %s: %w", plan.Path, err)
+			return shared.ClassifyLocalFileError(fmt.Errorf("metadata pull: failed to inspect %s: %w", plan.Path, err), "--dir", "")
 		}
 		if info.Mode().IsRegular() {
 			existing, err := readFileNoFollow(plan.Path)
 			if err != nil {
-				return fmt.Errorf("metadata pull: failed to inspect %s: %w", plan.Path, err)
+				return shared.ClassifyLocalFileError(fmt.Errorf("metadata pull: failed to inspect %s: %w", plan.Path, err), "--dir", "")
 			}
 			if sameJSONValues(existing, plan.Contents) {
 				continue

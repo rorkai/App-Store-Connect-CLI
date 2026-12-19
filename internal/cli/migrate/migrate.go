@@ -848,7 +848,7 @@ Examples:
 				if printErr := printMigrateOutput(d, result, *output.Output, *output.Pretty); printErr != nil {
 					return errors.Join(exportErr, printErr)
 				}
-				return fmt.Errorf("migrate export: %w", exportErr)
+				return storeassets.PartialExportError("migrate export: "+exportErr.Error(), exportErr)
 			}
 			return printMigrateOutput(d, result, *output.Output, *output.Pretty)
 		},

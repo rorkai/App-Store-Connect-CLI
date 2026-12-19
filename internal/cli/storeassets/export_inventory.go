@@ -472,7 +472,7 @@ func stageExport(ctx context.Context, d *shared.Deps, f ExportFile) (io.Reader, 
 	defer cancel()
 	if _, _, err := assets.DownloadMediaURL(c, d, f.URL, temp, false); err != nil {
 		cleanup()
-		return nil, exportFingerprint{}, nil, errors.New("media download failed (URL omitted)")
+		return nil, exportFingerprint{}, nil, errMediaDownload(err)
 	}
 	file, err := os.Open(temp)
 	if err != nil {
