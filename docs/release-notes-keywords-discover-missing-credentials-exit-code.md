@@ -13,17 +13,18 @@ $ echo $?
 3
 ```
 
-With `--error-format json`, the error `type` was `command_failed` in every
-case below. It now names the problem, as it does for `asc ads` commands.
+The same holds for every credential problem the Apple Ads credential lookup
+reports. With `--error-format json`, the error `type` was `command_failed` in
+every case below. It now names the problem, as it does for `asc ads` commands.
 
 | Case | Exit before | Exit now | JSON `type` now |
 | --- | --- | --- | --- |
 | No config file and no `ASC_ADS_*` environment credentials | `1` | `3` | `authentication_required` |
 | `--ads-profile` names a profile that is not stored | `1` | `3` | `authentication_required` |
 | Incomplete `ASC_ADS_*` key credentials in the environment | `1` | `3` | `required_input_missing` |
-| `ASC_ADS_PRIVATE_KEY_B64` is not valid base64 | `1` | `3` | `invalid_input` |
-| A config file that cannot be parsed | `1` | `3` | `file_invalid_format` |
-| `ASC_ADS_STRICT_AUTH=1` with more than one credential source | `1` | `3` | `conflicting_input` |
+| An invalid `ASC_ADS_*` value, such as an `ASC_ADS_PRIVATE_KEY_B64` that is not base64 or an `ASC_ADS_ORG_ID` with a `;` in it | `1` | `3` | `invalid_input` |
+| A config file that cannot be parsed or fails validation | `1` | `3` | `file_invalid_format` |
+| `ASC_ADS_STRICT_AUTH=1` with two of these set together: a profile, `ASC_ADS_ACCESS_TOKEN`, complete `ASC_ADS_*` key credentials | `1` | `3` | `conflicting_input` |
 | A credential with no ad account (`--ad-account is required`) | `1` | `1` | `required_input_missing` |
 
 For the cases that exit with `3`, the JSON hint points at `asc ads auth status`
