@@ -5,7 +5,7 @@ Exit codes, stdout, and the text error message are unchanged.
 
 | Command | Error | Before | Now |
 | --- | --- | --- | --- |
-| `asc metadata status` and `asc metadata approve` | the plan in `--review-dir` has a `planHash` that does not match its contents, or has no `planHash` | `usage_error` | `file_invalid_format` |
+| `asc metadata status`, `asc metadata approve` and `asc metadata apply --review-dir` | the plan in `--review-dir` has a `planHash` that does not match its contents, or has no `planHash` | `usage_error` | `file_invalid_format` |
 | `asc metadata keywords import` and `asc metadata keywords sync` | the `--input` file produces keyword fields that fail validation (`found N issue(s)`) | `command_failed` | `invalid_input` |
 
 Both plan errors now carry the same JSON `hint`, which says to generate a
