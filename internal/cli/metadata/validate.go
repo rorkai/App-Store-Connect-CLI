@@ -287,7 +287,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 		return ValidateResult{}, fmt.Errorf("metadata validate: failed to read %s: %w", versionDir, err)
 	}
 	if options.version != "" {
-		if err := requireVersionDir(d, versionDir, options.version, versionEntries); err != nil {
+		if err := requireVersionDir(d, versionDir, options.version, versionEntries, metadataValidateVersionHint); err != nil {
 			return ValidateResult{}, err
 		}
 	}
@@ -415,7 +415,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 
 // requireVersionDir reports a usage error when entries, the listing of
 // versionDir, has no directory named version.
-func requireVersionDir(d *shared.Deps, versionDir, version string, entries []os.DirEntry) error {
+func requireVersionDir(d *shared.Deps, versionDir, version string, entries []os.DirEntry, hint shared.JSONHint) error {
 	found := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		if !entry.IsDir() {
@@ -430,7 +430,7 @@ func requireVersionDir(d *shared.Deps, versionDir, version string, entries []os.
 	if len(found) > 0 {
 		message = fmt.Sprintf("--version %q has no directory %s; version directories present: %s; rename the one that holds %s's files to version/%s, or pass --version with one of these", version, filepath.Join(versionDir, version), strings.Join(found, ", "), version, version)
 	}
-	return metadataUsageHintError(d, "--version", errors.New(message), metadataValidateVersionHint)
+	return metadataUsageHintError(d, "--version", errors.New(message), hint)
 }
 
 type metadataFieldIntentIssue struct {
