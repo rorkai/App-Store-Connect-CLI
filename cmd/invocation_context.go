@@ -1080,7 +1080,11 @@ func isPublicStorefrontError(err error) bool {
 		return true
 	}
 	var uploadError interface{ PresignedUploadError() bool }
-	return errors.As(err, &uploadError) && uploadError.PresignedUploadError()
+	if errors.As(err, &uploadError) && uploadError.PresignedUploadError() {
+		return true
+	}
+	var linkError interface{ SignedLinkRefused() bool }
+	return errors.As(err, &linkError) && linkError.SignedLinkRefused()
 }
 
 func httpStatusFromError(err error) int {

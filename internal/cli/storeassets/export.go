@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -226,10 +227,30 @@ func PartialExportError(summary string, err error) error {
 	return shared.WithDiagnostic(shared.NewPartialFailureError(summary, err), code, "")
 }
 
+const mediaLinkRefusedHint = "App Store Connect's media server refused the download link, which can happen when the signed link expired during a long export; rerun the command to get fresh links."
+
+// mediaLinkRefusedError marks a download the media server refused. Its signed
+// link carries no App Store Connect credentials, so a 401 or 403 does not mean
+// the API key failed.
+type mediaLinkRefusedError struct{ error }
+
+func (e mediaLinkRefusedError) Unwrap() error { return e.error }
+
+func (e mediaLinkRefusedError) SignedLinkRefused() bool { return true }
+
 // errMediaDownload keeps the download failure's status and transport cause
 // for classification while its message still omits the signed URL.
 func errMediaDownload(err error) error {
-	return shared.NewErrorWithCause(errors.New("media download failed (URL omitted)"), err)
+	err = shared.NewErrorWithCause(errors.New("media download failed (URL omitted)"), err)
+	var status interface{ HTTPStatusCode() int }
+	if !errors.As(err, &status) {
+		return err
+	}
+	switch status.HTTPStatusCode() {
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusGone:
+		return shared.WithRecoveryHints(mediaLinkRefusedError{err}, mediaLinkRefusedHint, mediaLinkRefusedHint)
+	}
+	return err
 }
 
 func segment(s string) error {
