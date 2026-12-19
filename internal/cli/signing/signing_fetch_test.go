@@ -605,6 +605,62 @@ func TestSigningFetchPaginationFollowsDistinctNextURLs(t *testing.T) {
 	}
 }
 
+func TestResolveSigningAssetsSkipsAProfileWhoseCertificatesAreNotFound(t *testing.T) {
+	content := base64.StdEncoding.EncodeToString([]byte("content"))
+	profile := func(id string) string {
+		return fmt.Sprintf(`{"type":"profiles","id":%q,"attributes":{"name":%q,"profileType":"IOS_APP_STORE","profileState":"ACTIVE","profileContent":%q}}`, id, id, content)
+	}
+	options := signingAssetsOptions{
+		Now:                time.Now,
+		BundleIDResourceID: "bundle-main",
+		BundleIdentifier:   "com.example.signing.profile",
+		ProfileType:        "IOS_APP_STORE",
+	}
+	clientListing := func(profiles ...string) *asc.Client {
+		return newSigningFetchTestClient(t, func(req *http.Request) *http.Response {
+			switch req.URL.Path {
+			case "/v1/bundleIds/bundle-main/profiles":
+				return signingFetchJSONResponse(http.StatusOK, `{"data":[`+strings.Join(profiles, ",")+`]}`)
+			case "/v1/certificates":
+				return signingFetchJSONResponse(http.StatusOK, `{"data":[{"type":"certificates","id":"cert-fresh","attributes":{"certificateType":"IOS_DISTRIBUTION","activated":true,"expirationDate":"2100-01-01T00:00:00Z"}}]}`)
+			case "/v1/profiles":
+				return signingFetchJSONResponse(http.StatusCreated, `{"data":{"type":"profiles","id":"profile-created","attributes":{"profileType":"IOS_APP_STORE","profileState":"ACTIVE"}}}`)
+			case "/v1/profiles/profile-a/certificates":
+				return signingFetchJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'profiles' with id 'profile-a'"}]}`)
+			case "/v1/profiles/profile-b/certificates":
+				return signingFetchJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":[{"type":"certificates","id":"cert-b","attributes":{"certificateType":"IOS_DISTRIBUTION","serialNumber":"B","certificateContent":%q}}]}`, content))
+			default:
+				t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+				return signingFetchJSONResponse(http.StatusInternalServerError, `{}`)
+			}
+		})
+	}
+
+	selected, certificates, created, err := resolveSigningAssets(context.Background(), clientListing(profile("profile-a"), profile("profile-b")), options)
+	if err != nil {
+		t.Fatalf("resolveSigningAssets() error: %v", err)
+	}
+	if created || selected.Data.ID != "profile-b" || strings.Join(extractIDs(certificates.Data), ",") != "cert-b" {
+		t.Fatalf("selected %s with %v (created=%t), want the readable profile-b with cert-b", selected.Data.ID, extractIDs(certificates.Data), created)
+	}
+
+	_, _, _, err = resolveSigningAssets(context.Background(), clientListing(profile("profile-a")), options)
+	if err == nil || !asc.IsNotFound(err) {
+		t.Fatalf("resolveSigningAssets() error = %v, want Apple's not found error kept", err)
+	}
+	for _, want := range []string{"profile profile-a", "--create-missing"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("resolveSigningAssets() error = %q, want it to mention %q", err, want)
+		}
+	}
+
+	options.CreateMissing = true
+	selected, _, created, err = resolveSigningAssets(context.Background(), clientListing(profile("profile-a")), options)
+	if err != nil || !created || selected.Data.ID != "profile-created" {
+		t.Fatalf("with --create-missing: profile=%v created=%t err=%v, want a new profile", selected, created, err)
+	}
+}
+
 func TestResolveSigningAssetsUsesOnlyExistingProfileCertificates(t *testing.T) {
 	profileContent := base64.StdEncoding.EncodeToString([]byte("profile"))
 	profileCertificateContent := base64.StdEncoding.EncodeToString([]byte("profile-certificate"))
