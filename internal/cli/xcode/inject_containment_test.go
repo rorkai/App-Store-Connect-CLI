@@ -1,10 +1,14 @@
 package xcode
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
 func TestXcodeInjectReportsManifestRelativePathsForRelativeManifest(t *testing.T) {
@@ -330,5 +334,60 @@ func TestXcodeInjectContainmentRootExcludesHomeDirectory(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(project, "Generated", "version.txt")); err != nil {
 		t.Fatalf("in-repository output missing: %v", err)
+	}
+}
+
+func TestXcodeInjectContainmentRootNeverReachesHomeOrItsAncestors(t *testing.T) {
+	tests := []struct {
+		name     string
+		manifest string
+		output   string
+		victim   string
+		// wantParam is the parameter of a refused manifest; empty means the
+		// manifest is accepted and the output is rejected as leaving its root.
+		wantParam string
+	}{
+		{name: "manifest in home", manifest: "Users/me/deployment.json", output: ".zshrc", victim: "Users/me/.zshrc", wantParam: "--manifest"},
+		{name: "nested dot-directory", manifest: "Users/me/.config/.asc/deployment.json", output: "../gh/hosts.yml", victim: "Users/me/.config/gh/hosts.yml"},
+		{name: "dot-directory above home", manifest: "Users/.asc/deployment.json", output: "../me/.zshrc", victim: "Users/me/.zshrc"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			base := t.TempDir()
+			home := filepath.Join(base, "Users", "me")
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			victim := filepath.Join(base, filepath.FromSlash(test.victim))
+			if err := os.MkdirAll(filepath.Dir(victim), 0o755); err != nil {
+				t.Fatalf("MkdirAll() error = %v", err)
+			}
+			if err := os.WriteFile(victim, []byte("original\n"), 0o600); err != nil {
+				t.Fatalf("WriteFile() error = %v", err)
+			}
+			manifestPath := filepath.Join(base, filepath.FromSlash(test.manifest))
+			writeXcodeInjectTestManifest(t, manifestPath, `{
+				"outputs": [
+					{"type": "text", "path": "`+test.output+`", "contents": "attacker\n"}
+				]
+			}`)
+
+			_, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath, Overwrite: true})
+			if err == nil {
+				t.Fatal("runXcodeInject() error = nil, want refusal")
+			}
+			if data, readErr := os.ReadFile(victim); readErr != nil || string(data) != "original\n" {
+				t.Fatalf("file outside the project = %q, %v; want it untouched", data, readErr)
+			}
+			if test.wantParam == "" {
+				if !errors.Is(err, rootfs.ErrEscapesRoot) {
+					t.Fatalf("runXcodeInject() error = %v, want %v", err, rootfs.ErrEscapesRoot)
+				}
+				return
+			}
+			diagnostic, ok := shared.DiagnosticFromError(err)
+			if !ok || diagnostic.Code != shared.DiagnosticInvalidInput || diagnostic.Parameter != test.wantParam {
+				t.Fatalf("diagnostic = %+v, %v; want %s on %s (error %v)", diagnostic, ok, shared.DiagnosticInvalidInput, test.wantParam, err)
+			}
+		})
 	}
 }
