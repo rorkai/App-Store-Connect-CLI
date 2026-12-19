@@ -51,7 +51,12 @@ type betaReviewReadinessClient interface {
 // 2026-12-02, on a build whose submission was APPROVED). Then it names that
 // submission instead, since the build's processing is not the cause. For
 // ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW it names the build of the same
-// version whose review is still open.
+// version whose review is still open; the API has no way to withdraw that
+// submission (only GET and POST on /v1/betaAppReviewSubmissions). A build
+// TestFlight App Review rejected (externalBuildState BETA_REJECTED) is refused
+// with ENTITY_UNPROCESSABLE.BUILD_STATE_NOT_INTERNAL_TESTING; Apple's build
+// status reference says a rejected build "can no longer be used in TestFlight"
+// and to upload a new build, so that is said instead.
 //
 // submitErr is returned unchanged when it is not a 422, when a read fails, or
 // when nothing is missing and Apple named its own reason, so Apple's error is
@@ -61,21 +66,42 @@ func ExplainBetaReviewSubmissionError(ctx context.Context, client buildBetaRevie
 	if !errors.As(submitErr, &apiErr) || apiErr.HTTPStatusCode() != http.StatusUnprocessableEntity {
 		return submitErr
 	}
+	var hint JSONHint
 	explanation := describeExistingBetaReviewSubmission(ctx, client, buildID, apiErr)
 	if explanation == "" {
-		explanation = describeAnotherBuildInBetaReview(ctx, client, buildID, apiErr)
+		explanation, hint = describeAnotherBuildInBetaReview(ctx, client, buildID, apiErr)
 	}
 	if explanation == "" {
 		explanation = describeClosedBetaReviewVersion(apiErr)
 	}
 	if explanation == "" {
-		explanation = describeMissingBetaReviewInfo(ctx, client, buildID, apiErr)
+		// The external beta state is extra evidence: when it cannot be read,
+		// the TestFlight information is still reported.
+		externalState := ""
+		if detail, err := client.GetBuildBuildBetaDetail(ctx, buildID); err == nil && detail != nil {
+			externalState = strings.ToUpper(strings.TrimSpace(detail.Data.Attributes.ExternalBuildState))
+		}
+		if externalState == externalBetaStateBetaRejected {
+			explanation, hint = describeRejectedBetaBuild(buildID), rejectedBetaBuildJSONHint
+		} else {
+			explanation = describeMissingBetaReviewInfo(ctx, client, buildID, externalState, apiErr)
+		}
 	}
 	if explanation == "" {
 		return submitErr
 	}
-	return betaReviewSubmissionExplainedError{err: submitErr, explanation: explanation}
+	return WithJSONRecoveryHint(betaReviewSubmissionExplainedError{err: submitErr, explanation: explanation}, hint)
 }
+
+const (
+	betaReviewNoWithdrawal = "The App Store Connect API cannot withdraw a beta app review submission, so wait for that review to finish."
+
+	anotherBuildInBetaReviewJSONHint JSONHint = "Another build of the same version is already waiting for or in beta app review. " + betaReviewNoWithdrawal + " Check its state with asc testflight review submissions list --build-id OTHER_BUILD_ID, then retry asc testflight review submit --build-id BUILD_ID --confirm."
+
+	rejectedBetaBuildNextStep = "Read the rejection details in App Store Connect under App Review, fix the cause, upload a new build with a higher build number, and submit that build"
+
+	rejectedBetaBuildJSONHint JSONHint = "TestFlight App Review rejected this build, and a rejected build can no longer be used for external testing. " + rejectedBetaBuildNextStep + " with asc testflight review submit --build-id NEW_BUILD_ID --confirm."
+)
 
 // betaReviewSubmissionExplainedError is Apple's submission error followed by
 // what external testing still needs. Its text is kept verbatim by command-tree
@@ -117,21 +143,30 @@ func describeExistingBetaReviewSubmission(ctx context.Context, client buildBetaR
 // describeAnotherBuildInBetaReview names the build that blocks a submission
 // Apple refused with ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW: another
 // build of the same version whose beta app review is still open.
-func describeAnotherBuildInBetaReview(ctx context.Context, client buildBetaReviewSubmissionClient, buildID string, apiErr *asc.APIError) string {
+func describeAnotherBuildInBetaReview(ctx context.Context, client buildBetaReviewSubmissionClient, buildID string, apiErr *asc.APIError) (string, JSONHint) {
 	if !slices.ContainsFunc(apiErr.AllCodes, func(code string) bool {
 		return strings.EqualFold(strings.TrimSpace(code), "ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW")
 	}) {
-		return ""
+		return "", ""
 	}
 	other, err := FindOtherBuildInBetaReview(ctx, client, buildID)
 	if err != nil || other == nil {
-		return ""
+		return "", ""
 	}
 	return fmt.Sprintf(
 		"This submission is blocked: %s.\n"+
+			betaReviewNoWithdrawal+"\n"+
 			"Check its review state with: asc testflight review submissions list --build-id %q\n"+
 			"Once it is reviewed, run again: asc testflight review submit --build-id %q --confirm",
 		SanitizeTerminal(OtherBuildInBetaReviewSummary(*other)), strings.TrimSpace(other.ID), buildID,
+	), anotherBuildInBetaReviewJSONHint
+}
+
+func describeRejectedBetaBuild(buildID string) string {
+	return fmt.Sprintf(
+		"TestFlight App Review rejected build %s (externalBuildState %s), and a rejected build can no longer be used for external testing, so resubmitting it or editing TestFlight information does not help.\n"+
+			rejectedBetaBuildNextStep+": asc testflight review submit --build-id \"NEW_BUILD_ID\" --confirm",
+		SanitizeTerminal(buildID), externalBetaStateBetaRejected,
 	)
 }
 
@@ -149,7 +184,7 @@ func describeClosedBetaReviewVersion(apiErr *asc.APIError) string {
 		"Raise the version number (CFBundleShortVersionString), upload a new build, and submit that build: asc testflight review submit --build-id \"NEW_BUILD_ID\" --confirm"
 }
 
-func describeMissingBetaReviewInfo(ctx context.Context, client betaReviewReadinessClient, buildID string, apiErr *asc.APIError) string {
+func describeMissingBetaReviewInfo(ctx context.Context, client betaReviewReadinessClient, buildID, externalState string, apiErr *asc.APIError) string {
 	appResp, err := client.GetBuildApp(ctx, buildID)
 	if err != nil || appResp == nil || strings.TrimSpace(appResp.Data.ID) == "" {
 		return ""
@@ -162,13 +197,6 @@ func describeMissingBetaReviewInfo(ctx context.Context, client betaReviewReadine
 	details, err := client.GetBetaAppReviewDetails(ctx, asc.WithBetaAppReviewDetailsAppID(appID))
 	if err != nil || details == nil {
 		return ""
-	}
-
-	// The external beta state is extra evidence: when it cannot be read, the
-	// TestFlight information above is still reported.
-	externalState := ""
-	if detail, err := client.GetBuildBuildBetaDetail(ctx, buildID); err == nil && detail != nil {
-		externalState = strings.ToUpper(strings.TrimSpace(detail.Data.Attributes.ExternalBuildState))
 	}
 
 	primaryLocale := strings.TrimSpace(appResp.Data.Attributes.PrimaryLocale)
