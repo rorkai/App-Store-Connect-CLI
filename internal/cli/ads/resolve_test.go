@@ -6,6 +6,8 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 )
 
@@ -209,6 +212,45 @@ func TestResolveCredentialsMissingDefaultExplainsRemediation(t *testing.T) {
 			}
 			if got := isNoAdsCredentialError(err); got != tt.wantNoCred {
 				t.Fatalf("isNoAdsCredentialError(%v) = %v, want %v", err, got, tt.wantNoCred)
+			}
+		})
+	}
+}
+
+func TestResolveCredentialsCorruptConfigIsInvalidFormat(t *testing.T) {
+	profile := "work"
+	tests := []struct {
+		name  string
+		flags commonFlags
+		env   map[string]string
+	}{
+		{name: "default profile"},
+		{name: "named profile", flags: commonFlags{AdsProfile: &profile}},
+		{name: "env credentials ad account fallback", env: map[string]string{"ASC_ADS_ACCESS_TOKEN": "token"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			asc.ResetConfigCacheForTest()
+			t.Cleanup(asc.ResetConfigCacheForTest)
+			configPath := filepath.Join(t.TempDir(), "config.json")
+			t.Setenv("ASC_CONFIG_PATH", configPath)
+			setAdsResolverTestEnv(t)
+			for key, value := range tt.env {
+				t.Setenv(key, value)
+			}
+			if err := os.WriteFile(configPath, []byte("{not json"), 0o600); err != nil {
+				t.Fatalf("WriteFile() error: %v", err)
+			}
+
+			_, _, err := resolvePlatformClient(newAdsTestDeps(), tt.flags, appleads.ContextAdAccountOptional)
+			if !errors.Is(err, config.ErrParse) || !errors.Is(err, appleads.ErrMissingCredentials) {
+				t.Fatalf("resolvePlatformClient() error = %v, want config parse error classified as missing Apple Ads credentials", err)
+			}
+			if !strings.Contains(err.Error(), configPath) {
+				t.Fatalf("resolvePlatformClient() error = %q, want config path %q", err.Error(), configPath)
+			}
+			if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticFileInvalidFormat || diagnostic.Parameter != "" {
+				t.Fatalf("DiagnosticFromError() = %+v, %v; want %s", diagnostic, ok, shared.DiagnosticFileInvalidFormat)
 			}
 		})
 	}

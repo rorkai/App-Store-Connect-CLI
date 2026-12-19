@@ -87,7 +87,7 @@ func resolveCredentialsWithSource(flags commonFlags) (appleads.Credentials, stri
 			if errors.Is(err, appleads.ErrProfileNotFound) || errors.Is(err, config.ErrNotFound) {
 				return appleads.Credentials{}, "", missingAdsCredentialsError(err)
 			}
-			return appleads.Credentials{}, "", err
+			return appleads.Credentials{}, "", adsConfigError(err)
 		}
 		return credentials, profileSource, nil
 	}
@@ -115,7 +115,7 @@ func resolveCredentialsWithSource(flags commonFlags) (appleads.Credentials, stri
 		if errors.Is(err, appleads.ErrDefaultCredentialsNotFound) || errors.Is(err, config.ErrNotFound) {
 			return appleads.Credentials{}, "", missingAdsCredentialsError(fmt.Errorf("%w; %s", err, adsCredentialsRemediation))
 		}
-		return appleads.Credentials{}, "", err
+		return appleads.Credentials{}, "", adsConfigError(err)
 	}
 	return credentials, "default Ads profile", nil
 }
@@ -137,6 +137,16 @@ func missingAdsCredentialsError(err error) error {
 // diagnostic that names what is wrong with it.
 func unusableAdsCredentialsError(err error, code shared.DiagnosticCode) error {
 	return shared.WithDiagnostic(missingAdsCredentialsError(err), code, "")
+}
+
+// adsConfigError reports a config file that does not parse or validate the
+// way App Store Connect credential resolution does, and returns other errors
+// unchanged.
+func adsConfigError(err error) error {
+	if shared.IsInvalidConfigFile(err) {
+		return unusableAdsCredentialsError(err, shared.DiagnosticFileInvalidFormat)
+	}
+	return err
 }
 
 func envCredentials() (appleads.Credentials, bool, error) {
@@ -212,7 +222,7 @@ func resolveAdAccountIDWithSource(flags commonFlags, credentials appleads.Creden
 		if errors.Is(err, config.ErrNotFound) {
 			return "", "", nil
 		}
-		return "", "", err
+		return "", "", adsConfigError(err)
 	}
 	return normalizeAdAccountIDWithSource(cfg.Ads.AdAccountID, "ads.ad_account_id")
 }
