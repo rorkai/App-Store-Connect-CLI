@@ -75,17 +75,7 @@ func ExplainBetaReviewSubmissionError(ctx context.Context, client buildBetaRevie
 		explanation = describeClosedBetaReviewVersion(apiErr)
 	}
 	if explanation == "" {
-		// The external beta state is extra evidence: when it cannot be read,
-		// the TestFlight information is still reported.
-		externalState := ""
-		if detail, err := client.GetBuildBuildBetaDetail(ctx, buildID); err == nil && detail != nil {
-			externalState = strings.ToUpper(strings.TrimSpace(detail.Data.Attributes.ExternalBuildState))
-		}
-		if externalState == externalBetaStateBetaRejected {
-			explanation, hint = describeRejectedBetaBuild(buildID), rejectedBetaBuildJSONHint
-		} else {
-			explanation = describeMissingBetaReviewInfo(ctx, client, buildID, externalState, apiErr)
-		}
+		explanation, hint = describeMissingBetaReviewInfo(ctx, client, buildID, apiErr)
 	}
 	if explanation == "" {
 		return submitErr
@@ -184,19 +174,29 @@ func describeClosedBetaReviewVersion(apiErr *asc.APIError) string {
 		"Raise the version number (CFBundleShortVersionString), upload a new build, and submit that build: asc testflight review submit --build-id \"NEW_BUILD_ID\" --confirm"
 }
 
-func describeMissingBetaReviewInfo(ctx context.Context, client betaReviewReadinessClient, buildID, externalState string, apiErr *asc.APIError) string {
+func describeMissingBetaReviewInfo(ctx context.Context, client betaReviewReadinessClient, buildID string, apiErr *asc.APIError) (string, JSONHint) {
 	appResp, err := client.GetBuildApp(ctx, buildID)
 	if err != nil || appResp == nil || strings.TrimSpace(appResp.Data.ID) == "" {
-		return ""
+		return "", ""
 	}
 	appID := strings.TrimSpace(appResp.Data.ID)
 	localizations, err := client.GetBetaAppLocalizations(ctx, asc.WithBetaAppLocalizationAppIDs([]string{appID}))
 	if err != nil || localizations == nil {
-		return ""
+		return "", ""
 	}
 	details, err := client.GetBetaAppReviewDetails(ctx, asc.WithBetaAppReviewDetailsAppID(appID))
 	if err != nil || details == nil {
-		return ""
+		return "", ""
+	}
+
+	// The external beta state is extra evidence: when it cannot be read, the
+	// TestFlight information above is still reported.
+	externalState := ""
+	if detail, err := client.GetBuildBuildBetaDetail(ctx, buildID); err == nil && detail != nil {
+		externalState = strings.ToUpper(strings.TrimSpace(detail.Data.Attributes.ExternalBuildState))
+	}
+	if externalState == externalBetaStateBetaRejected {
+		return describeRejectedBetaBuild(buildID), rejectedBetaBuildJSONHint
 	}
 
 	primaryLocale := strings.TrimSpace(appResp.Data.Attributes.PrimaryLocale)
@@ -218,9 +218,9 @@ func describeMissingBetaReviewInfo(ctx context.Context, client betaReviewReadine
 	}
 	if len(missing) == 0 {
 		if externalState == externalBetaStateReadyForBetaSubmission && len(details.Data) > 0 && betaReviewErrorNamesNoReason(apiErr) {
-			return describeUnexplainedBetaReviewRejection(buildID, apiErr)
+			return describeUnexplainedBetaReviewRejection(buildID, apiErr), ""
 		}
-		return ""
+		return "", ""
 	}
 
 	var b strings.Builder
@@ -233,7 +233,7 @@ func describeMissingBetaReviewInfo(ctx context.Context, client betaReviewReadine
 		fmt.Fprintf(&b, "  %s\n", fix)
 	}
 	fmt.Fprintf(&b, "Then run again: asc testflight review submit --build-id %q --confirm", buildID)
-	return b.String()
+	return b.String(), ""
 }
 
 // betaReviewErrorNamesNoReason reports whether every entry of Apple's 422 is
