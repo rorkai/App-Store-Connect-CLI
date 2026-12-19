@@ -100,6 +100,13 @@ func unusableCredentialsError(err error, code DiagnosticCode) error {
 	return WithDiagnostic(missingAuthError{msg: err.Error(), cause: err}, code, "")
 }
 
+// IsInvalidConfigFile reports whether err is a config file that does not
+// parse or validate, which credential resolution reports with the
+// file_invalid_format diagnostic.
+func IsInvalidConfigFile(err error) bool {
+	return errors.Is(err, config.ErrParse) || errors.Is(err, config.ErrInvalidConfig)
+}
+
 // UnreadableKeychainError reports a system keychain this process cannot read
 // the way credential resolution does: as an authentication failure with the
 // dependency_failed diagnostic. The message is err's text.
@@ -1040,12 +1047,10 @@ func storedCredentialsError(profile string, err error) error {
 		return unusableCredentialsError(fmt.Errorf("this process cannot reach the system keychain, and the config file has no credentials for this profile: %w", err), DiagnosticDependencyFailed)
 	case errors.Is(err, auth.ErrKeychainAccessDenied):
 		return missingAuthError{msg: fmt.Sprintf("keychain access denied; set ASC_BYPASS_KEYCHAIN=1 to bypass: %v", err), cause: err}
-	case errors.Is(err, config.ErrParse):
+	case IsInvalidConfigFile(err):
 		return unusableCredentialsError(err, DiagnosticFileInvalidFormat)
 	case errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
 		return unusableCredentialsError(err, DiagnosticDependencyFailed)
-	case errors.Is(err, config.ErrInvalidConfig):
-		return unusableCredentialsError(err, DiagnosticFileInvalidFormat)
 	case errors.Is(err, auth.ErrIncompleteCredentials):
 		return unusableCredentialsError(err, DiagnosticRequiredInputMissing)
 	case errors.Is(err, os.ErrPermission):

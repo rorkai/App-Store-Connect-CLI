@@ -141,12 +141,15 @@ func unusableAdsCredentialsError(err error, code shared.DiagnosticCode) error {
 
 var getAdsCredentialsWithSource = appleads.GetCredentialsWithSource
 
-// storedAdsCredentialsError reports a keychain this process cannot read the
-// way asc auth does: as unusable credentials with the dependency_failed
-// diagnostic.
+// storedAdsCredentialsError reports a keychain this process cannot read or a
+// config file that does not parse or validate the way asc auth does: as
+// unusable credentials with the diagnostic that names what is wrong.
 func storedAdsCredentialsError(err error) error {
-	if errors.Is(err, auth.ErrKeychainReadFailed) {
+	switch {
+	case errors.Is(err, auth.ErrKeychainReadFailed):
 		return unusableAdsCredentialsError(err, shared.DiagnosticDependencyFailed)
+	case shared.IsInvalidConfigFile(err):
+		return unusableAdsCredentialsError(err, shared.DiagnosticFileInvalidFormat)
 	}
 	return err
 }
@@ -224,7 +227,7 @@ func resolveAdAccountIDWithSource(flags commonFlags, credentials appleads.Creden
 		if errors.Is(err, config.ErrNotFound) {
 			return "", "", nil
 		}
-		return "", "", err
+		return "", "", storedAdsCredentialsError(err)
 	}
 	return normalizeAdAccountIDWithSource(cfg.Ads.AdAccountID, "ads.ad_account_id")
 }
