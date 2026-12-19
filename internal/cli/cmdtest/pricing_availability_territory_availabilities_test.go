@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
@@ -201,6 +202,30 @@ func TestPricingAvailabilityTerritoryAvailabilitiesRejectsAppUsageBeforeLookup(t
 			}
 			if !strings.Contains(stderr, tt.wantStderr) {
 				t.Fatalf("expected %q in stderr, got %q", tt.wantStderr, stderr)
+			}
+		})
+	}
+}
+
+func TestPricingAvailabilityTerritoryAvailabilitiesAppAvailabilityNotFoundHint(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		body string
+		hint string
+	}{
+		{name: "availability not configured", body: appAvailabilityNotConfiguredBody, hint: "Hint: App app-1 has no availability yet. Create it with asc pricing availability create --app app-1 --territory USA --available true --available-in-new-territories true.\n"},
+		{name: "app missing", body: appNotFoundBody, hint: "Hint: Verify the app ID with asc apps list --output json.\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/apps/app-1/appAvailabilityV2"), asctest.JSON(http.StatusNotFound, test.body))
+
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "pricing", "availability", "territory-availabilities", "--app", "app-1")
+			if code != cmd.ExitNotFound || stdout != "" {
+				t.Fatalf("exit = %d, stdout = %q, stderr = %q", code, stdout, stderr)
+			}
+			if !strings.HasSuffix(stderr, test.hint) || strings.Count(stderr, "Hint:") != 1 {
+				t.Fatalf("stderr = %q, want one hint line %q", stderr, test.hint)
 			}
 		})
 	}
