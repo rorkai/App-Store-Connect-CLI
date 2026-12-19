@@ -99,14 +99,17 @@ func agreementsBrokerRefusalError(operation string, err error) error {
 		"The web session broker does not lend agreement pages, so do not retry; "+webcore.BrokerAgreementsHandOff+".", err)
 }
 
-const agreementsBrokerPartialWarning = "The web session broker does not lend the Developer Portal agreement pages, so this result is partial " +
-	"and pending reflects only what was read before the refusal; for the rest, " + webcore.BrokerAgreementsHandOff + "."
+const agreementsBrokerPartialWarning = "The web session broker refused part of this read, so the result is partial: " +
+	"pending and the agreement list reflect only what was read before the refusal; for the rest, " + webcore.BrokerAgreementsHandOff + "."
 
 // markAgreementsStatusPartialUnderBroker keeps the agreement reads a broker
-// lent before it refused the Developer Portal pages, so the caller gets that
-// answer and can tell it from a complete one.
+// lent before it refused a later one, so the caller gets that answer and can
+// tell it from a complete one.
 func markAgreementsStatusPartialUnderBroker(result *asc.WebAgreementsStatusResult) {
 	result.Partial = true
+	if result.ContractMessages == nil {
+		result.ContractMessages = []asc.WebAgreementContractMessage{}
+	}
 	if result.PendingAgreementIDs == nil {
 		result.PendingAgreementIDs = []string{}
 	}

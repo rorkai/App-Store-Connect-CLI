@@ -477,10 +477,10 @@ date. Accepting an agreement is a legal action; Apple only allows the team's
 Account Holder to accept it.
 
 When a web session broker lends the App Store Connect alert banner but refuses
-the Developer Portal agreement pages, `status` prints what it read with
-`"partial": true` and a warning naming the Account Holder hand-off, and exits
-with code `0`. A `false` pending then does not mean no agreement is pending.
-A broker that refuses the alert banner too still fails as before.
+a Developer Portal agreement read, `status` still fails with exit code `3`, and
+first prints what it read to stdout with `"partial": true` and a warning naming
+the Account Holder hand-off. A `false` pending then does not mean no agreement
+is pending. A broker that refuses the alert banner too prints no result.
 
 Example:
 

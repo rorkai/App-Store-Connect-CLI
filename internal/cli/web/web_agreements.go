@@ -119,12 +119,13 @@ Example:
 				if refusal == nil {
 					return withWebAuthHint(err, "web agreements status")
 				}
-				if result == nil {
-					return refusal
+				if result != nil {
+					markAgreementsStatusPartialUnderBroker(result)
+					if printErr := d.PrintOutput(result, *output.Output, *output.Pretty); printErr != nil {
+						return printErr
+					}
 				}
-				markAgreementsStatusPartialUnderBroker(result)
-				_, _ = fmt.Fprintln(d.IO.ErrOut, "Warning: "+agreementsBrokerPartialWarning)
-				return d.PrintOutput(result, *output.Output, *output.Pretty)
+				return refusal
 			}
 			if result == nil {
 				return fmt.Errorf("web agreements status failed: missing status result")
