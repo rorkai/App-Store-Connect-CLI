@@ -586,18 +586,26 @@ func collectPathParams(spec appleads.EndpointSpec, flags endpointFlagValues) (ma
 		ptr := flags.pathStrings[param.Name]
 		value := value(ptr)
 		if param.Required && value == "" {
-			return nil, fmt.Errorf("--%s is %w", param.Flag, inputerror.ErrRequired)
+			return nil, flagInputError("--"+param.Flag, fmt.Errorf("--%s is %w", param.Flag, inputerror.ErrRequired))
 		}
 		if value != "" && param.Type == appleads.ParamInt {
 			if parsed, err := strconv.ParseInt(value, 10, 64); err != nil {
-				return nil, fmt.Errorf("--%s must be an integer", param.Flag)
+				return nil, flagInputError("--"+param.Flag, fmt.Errorf("--%s must be an integer", param.Flag))
 			} else if parsed < 0 {
-				return nil, fmt.Errorf("--%s must be >= 0", param.Flag)
+				return nil, flagInputError("--"+param.Flag, fmt.Errorf("--%s must be >= 0", param.Flag))
 			}
 		}
 		params[param.Name] = value
 	}
 	return params, nil
+}
+
+func flagInputError(flag string, err error) error {
+	code := shared.DiagnosticInvalidInput
+	if errors.Is(err, inputerror.ErrRequired) {
+		code = shared.DiagnosticRequiredInputMissing
+	}
+	return shared.WithDiagnostic(err, code, flag)
 }
 
 func collectQuery(spec appleads.EndpointSpec, flags endpointFlagValues) (url.Values, error) {
@@ -609,30 +617,30 @@ func collectQuery(spec appleads.EndpointSpec, flags endpointFlagValues) (url.Val
 			provided := shared.FlagProvided(flags.flagSet, param.Flag)
 			if raw == 0 {
 				if param.Required {
-					return nil, fmt.Errorf("--%s is %w", param.Flag, inputerror.ErrRequired)
+					return nil, flagInputError("--"+param.Flag, fmt.Errorf("--%s is %w", param.Flag, inputerror.ErrRequired))
 				}
 				if provided && (param.Name == "limit" || param.Name == "pageSize") {
 					maxLimit := appleads.MaxPageLimit(spec)
 					if maxLimit > 0 {
-						return nil, fmt.Errorf("--%s must be between 1 and %d", param.Flag, maxLimit)
+						return nil, flagInputError("--"+param.Flag, fmt.Errorf("--%s must be between 1 and %d", param.Flag, maxLimit))
 					}
-					return nil, fmt.Errorf("--%s must be greater than 0", param.Flag)
+					return nil, flagInputError("--"+param.Flag, fmt.Errorf("--%s must be greater than 0", param.Flag))
 				}
 				continue
 			}
 			if raw < 0 {
-				return nil, fmt.Errorf("--%s must be >= 0", param.Flag)
+				return nil, flagInputError("--"+param.Flag, fmt.Errorf("--%s must be >= 0", param.Flag))
 			}
 			if param.Max > 0 && param.Name != "limit" && raw > param.Max {
-				return nil, fmt.Errorf("--%s must be at most %d", param.Flag, param.Max)
+				return nil, flagInputError("--"+param.Flag, fmt.Errorf("--%s must be at most %d", param.Flag, param.Max))
 			}
 			if param.Name == "limit" {
 				maxLimit := appleads.MaxPageLimit(spec)
 				if raw < 1 || (maxLimit > 0 && raw > maxLimit) {
 					if maxLimit == 0 {
-						return nil, fmt.Errorf("--limit must be greater than 0")
+						return nil, flagInputError("--limit", fmt.Errorf("--limit must be greater than 0"))
 					}
-					return nil, fmt.Errorf("--limit must be between 1 and %d", maxLimit)
+					return nil, flagInputError("--limit", fmt.Errorf("--limit must be between 1 and %d", maxLimit))
 				}
 			}
 			query.Set(param.Name, strconv.Itoa(raw))
@@ -654,7 +662,7 @@ func collectQuery(spec appleads.EndpointSpec, flags endpointFlagValues) (url.Val
 				}
 				if len(rawValues) == 0 {
 					if param.Required {
-						return nil, fmt.Errorf("--%s is %w", param.Flag, inputerror.ErrRequired)
+						return nil, flagInputError("--"+param.Flag, fmt.Errorf("--%s is %w", param.Flag, inputerror.ErrRequired))
 					}
 					continue
 				}
@@ -662,14 +670,14 @@ func collectQuery(spec appleads.EndpointSpec, flags endpointFlagValues) (url.Val
 					for _, part := range strings.Split(occurrence, ",") {
 						part = strings.TrimSpace(part)
 						if part == "" {
-							return nil, fmt.Errorf("--%s must not contain empty values", param.Flag)
+							return nil, flagInputError("--"+param.Flag, fmt.Errorf("--%s must not contain empty values", param.Flag))
 						}
 						if err := validateAllowed(param, part); err != nil {
-							return nil, err
+							return nil, flagInputError("--"+param.Flag, err)
 						}
 						if param.Name == "storeFronts" {
 							if len(part) != 2 || !isASCIIAlpha(part[0]) || !isASCIIAlpha(part[1]) {
-								return nil, fmt.Errorf("--%s values must be ISO 3166-1 alpha-2 country or region codes", param.Flag)
+								return nil, flagInputError("--"+param.Flag, fmt.Errorf("--%s values must be ISO 3166-1 alpha-2 country or region codes", param.Flag))
 							}
 							part = strings.ToUpper(part)
 						}
@@ -680,12 +688,12 @@ func collectQuery(spec appleads.EndpointSpec, flags endpointFlagValues) (url.Val
 			}
 			if raw == "" {
 				if param.Required {
-					return nil, fmt.Errorf("--%s is %w", param.Flag, inputerror.ErrRequired)
+					return nil, flagInputError("--"+param.Flag, fmt.Errorf("--%s is %w", param.Flag, inputerror.ErrRequired))
 				}
 				continue
 			}
 			if err := validateAllowed(param, raw); err != nil {
-				return nil, err
+				return nil, flagInputError("--"+param.Flag, err)
 			}
 			query.Set(param.Name, raw)
 		}
@@ -710,13 +718,13 @@ func isASCIIAlpha(value byte) bool {
 func validatePlatformAppSearch(query url.Values) error {
 	text := strings.TrimSpace(query.Get("query"))
 	if text == "" && strings.TrimSpace(query.Get("cpids")) == "" && query.Get("returnOwnedApps") != "true" {
-		return fmt.Errorf("at least one of --query, --cpids, or --return-owned-apps is %w", inputerror.ErrRequired)
+		return flagInputError("", fmt.Errorf("at least one of --query, --cpids, or --return-owned-apps is %w", inputerror.ErrRequired))
 	}
 	if text == "" {
 		return nil
 	}
 	if !strings.ContainsFunc(text, unicode.IsLetter) && !strings.ContainsFunc(text, unicode.IsDigit) {
-		return fmt.Errorf("--query must contain at least one alphanumeric character")
+		return flagInputError("--query", fmt.Errorf("--query must contain at least one alphanumeric character"))
 	}
 	minimum := 3
 	if strings.ContainsFunc(text, func(r rune) bool {
@@ -725,7 +733,7 @@ func validatePlatformAppSearch(query url.Values) error {
 		minimum = 2
 	}
 	if utf8.RuneCountInString(text) < minimum {
-		return fmt.Errorf("--query must contain at least %d characters", minimum)
+		return flagInputError("--query", fmt.Errorf("--query must contain at least %d characters", minimum))
 	}
 	return nil
 }
@@ -733,11 +741,11 @@ func validatePlatformAppSearch(query url.Values) error {
 func validatePlatformGeoSearch(query url.Values) error {
 	text := strings.TrimSpace(query.Get("query"))
 	if text != "" && text != "*" && utf8.RuneCountInString(text) < 2 {
-		return fmt.Errorf("--query must contain at least 2 characters")
+		return flagInputError("--query", fmt.Errorf("--query must contain at least 2 characters"))
 	}
 	countryCode := query.Get("countrycode")
 	if countryCode != "" && (len(countryCode) != 2 || !isASCIIAlpha(countryCode[0]) || !isASCIIAlpha(countryCode[1])) {
-		return fmt.Errorf("--country-code must be an ISO 3166-1 alpha-2 country or region code")
+		return flagInputError("--country-code", fmt.Errorf("--country-code must be an ISO 3166-1 alpha-2 country or region code"))
 	}
 	return nil
 }
