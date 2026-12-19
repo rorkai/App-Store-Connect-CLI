@@ -84,17 +84,45 @@ func MetadataMarkupSeverity(field string) Severity {
 	return SeverityWarning
 }
 
-// markupPattern matches an HTML comment, a declaration such as <!DOCTYPE html>,
-// or an opening, closing or self-closing tag of an HTML element. Angle brackets
-// around other words, as in "Press <Enter>", "Vector<Int>" or
-// "<help@example.com>", are not markup.
-var markupPattern = regexp.MustCompile(`(?i)<!--[\s\S]*?-->|<![a-z][^<>]*>|</?(?:` + strings.Join(htmlElementNames, "|") + `)(?:\s[^<>]*)?/?>`)
+// markupPattern matches candidate markup: an HTML comment, a declaration such
+// as <!DOCTYPE html>, a closing tag, or an opening or self-closing tag of an
+// HTML element, with or without name=value attributes. findMarkup then drops
+// the candidates that read as prose or code.
+//
+// The rule:
+//   - HTML comments, declarations and closing tags such as </b> are markup.
+//   - A tag with name=value attributes, such as <a href="..."> or
+//     <img src=x>, is markup.
+//   - A bare tag of a multi-letter element, such as <br>, <br/> or <div>, is
+//     markup.
+//   - A bare tag of a single-letter element (a, b, i, p, q, s, u) is markup
+//     only when the text also closes that element, as in <i>x</i>. Alone it
+//     reads as a key or a type parameter: "Press <A> to jump", "Array<Q>".
+//
+// Angle brackets around other words, as in "Press <Enter>", "List<String>" or
+// "<help@example.com>", and comparisons such as "a<b and b>c" are not markup.
+var markupPattern = regexp.MustCompile(`(?i)<!--[\s\S]*?-->|<![a-z][^<>]*>|</(?:` + htmlElementAlternation + `)\s*>|<(?:` + htmlElementAlternation + `)(?:\s+[a-z][a-z0-9:-]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>=]+))+\s*/?>|<(` + htmlElementAlternation + `)\s*/?>`)
 
 var htmlElementNames = []string{
 	"a", "abbr", "b", "blockquote", "br", "center", "code", "del", "div", "em",
 	"font", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "i", "img", "ins", "li",
 	"mark", "ol", "p", "pre", "q", "s", "small", "span", "strike", "strong",
 	"sub", "sup", "table", "tbody", "td", "th", "thead", "tr", "u", "ul",
+}
+
+var htmlElementAlternation = strings.Join(htmlElementNames, "|")
+
+// findMarkup returns the first markup in text under the markupPattern rule, or
+// "" when there is none.
+func findMarkup(text string) string {
+	lower := strings.ToLower(text)
+	for _, m := range markupPattern.FindAllStringSubmatchIndex(text, -1) {
+		if m[2] >= 0 && m[3]-m[2] == 1 && !strings.Contains(lower, "</"+strings.ToLower(text[m[2]:m[3]])+">") {
+			continue
+		}
+		return text[m[0]:m[1]]
+	}
+	return ""
 }
 
 // VersionLocalizationMarkupIssues returns the fields of one version
@@ -108,7 +136,7 @@ func VersionLocalizationMarkupIssues(loc VersionLocalization) []MetadataMarkupIs
 		{name: "description", value: loc.Description},
 		{name: "whatsNew", value: loc.WhatsNew},
 	} {
-		if markup := markupPattern.FindString(field.value); markup != "" {
+		if markup := findMarkup(field.value); markup != "" {
 			issues = append(issues, MetadataMarkupIssue{Field: field.name, Markup: markup})
 		}
 	}
