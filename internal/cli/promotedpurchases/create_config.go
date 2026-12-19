@@ -18,6 +18,7 @@ type FixedProductTypeCreateConfig struct {
 	LongHelp       string
 	ProductType    promotedPurchaseProductType
 	ProductIDUsage string
+	ProductIDAlias string
 	// Deps is what cmd was built on.
 	Deps *shared.Deps
 }
@@ -38,8 +39,13 @@ func ConfigureFixedProductTypeCreateCommand(cmd *ffcli.Command, cfg FixedProduct
 		productTypeFlag.Usage = fmt.Sprintf("Product type: %s (fixed for this command)", cfg.ProductType)
 		shared.HideFlagFromHelp(productTypeFlag)
 	}
-	if productIDFlag := createCmd.FlagSet.Lookup("product-id"); productIDFlag != nil && strings.TrimSpace(cfg.ProductIDUsage) != "" {
-		productIDFlag.Usage = cfg.ProductIDUsage
+	if productIDFlag := createCmd.FlagSet.Lookup("product-id"); productIDFlag != nil {
+		if strings.TrimSpace(cfg.ProductIDUsage) != "" {
+			productIDFlag.Usage = cfg.ProductIDUsage
+		}
+		if alias := strings.TrimSpace(cfg.ProductIDAlias); alias != "" {
+			shared.BindFlagAlias(createCmd.FlagSet, alias, "product-id")
+		}
 	}
 
 	originalExec := createCmd.Exec
