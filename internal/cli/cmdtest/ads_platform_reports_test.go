@@ -6,7 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestAdsPlatformAppCampaignReportRequest(t *testing.T) {
@@ -174,5 +177,31 @@ func TestAdsPlatformChangeHistoryDetailRequest(t *testing.T) {
 	}
 	if len(response.Result) != 1 || len(response.Result[0].Details) != 1 || len(response.Result[0].Details[0].Changes) != 3 {
 		t.Fatalf("stdout did not aggregate nested changes: %s", stdout)
+	}
+}
+
+func TestAdsPlatformReportRejectsNonJSONSuccessBody(t *testing.T) {
+	isolateAdsGuideEnv(t)
+	t.Setenv("ASC_ADS_BYPASS_KEYCHAIN", "1")
+	t.Setenv("ASC_ADS_ACCESS_TOKEN", "ACCESS")
+	t.Setenv("ASC_ADS_AD_ACCOUNT_ID", "AD_ACCOUNT")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
+	payloadPath := filepath.Join(t.TempDir(), "report.json")
+	if err := os.WriteFile(payloadPath, []byte(`{"timeRange":{"start":"2025-01-01","end":"2025-01-31","timeZone":"ORTZ","granularity":"DAILY"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return adsJSONResponse(`<html>Service Unavailable</html>`), nil
+	})
+
+	stdout, _, err := runRootWithHTTPTransport(t, nil, transport, "ads", "reports", "apps", "campaigns", "--file", payloadPath, "--output", "json")
+	if stdout != "" {
+		t.Fatalf("stdout = %q, want empty", stdout)
+	}
+	if err == nil || !strings.Contains(err.Error(), "ads reports apps campaigns: the Apple Ads API returned a response that is not JSON (HTTP 200)") {
+		t.Fatalf("error = %v, want non-JSON response error", err)
+	}
+	if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticRequestFailed {
+		t.Fatalf("diagnostic = %+v, %t; want request_failed", diagnostic, ok)
 	}
 }

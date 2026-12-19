@@ -477,7 +477,7 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 		result, err = executeEndpointWithRetry(requestCtx, client, spec, pathParams, query, body)
 	}
 	if err != nil {
-		requestErr := fmt.Errorf("ads %s: %w", strings.Join(spec.CommandPath, " "), err)
+		requestErr := adsRequestError(fmt.Errorf("ads %s: %w", strings.Join(spec.CommandPath, " "), err))
 		if isConcurrentUpdateConflict(err) {
 			return shared.WithJSONRecoveryHint(requestErr, "Another update is modifying this campaign or ad group concurrently. Retry sequentially or batch changes with create-bulk/update-bulk.")
 		}
@@ -491,6 +491,13 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 		}
 	}
 	return d.PrintOutput(result, outputFormat, *flags.output.Pretty)
+}
+
+func adsRequestError(err error) error {
+	if errors.Is(err, appleads.ErrNonJSONResponse) {
+		return shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, "")
+	}
+	return err
 }
 
 var concurrentUpdateRetryDelays = []time.Duration{
