@@ -276,7 +276,7 @@ func planCreativeSource(ctx context.Context, d *shared.Deps, root rootfs.Root, e
 			return result, err
 		}
 		defer staged.close()
-		if err := matchLibraryVideoSpecIn(reference, creativeAssetCategory, specs, staged.properties, staged.size, filepath.Ext(entry.File)); err != nil {
+		if err := matchLibraryVideoSpecIn(reference, creativeAssetCategory, entry.PlacementGroup, specs, staged.properties, staged.size, filepath.Ext(entry.File)); err != nil {
 			return result, err
 		}
 		file = staged.file

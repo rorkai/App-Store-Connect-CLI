@@ -141,7 +141,7 @@ Examples:
 			return fmt.Errorf("asset-library videos upload: read specifications: %w", err)
 		}
 		if err := matchLibraryVideoSpec(reference, selected, staged.properties, staged.size, filepath.Ext(source)); err != nil {
-			return d.UsageErr(fmt.Errorf("asset-library videos upload: %w", err))
+			return d.UsageErr(shared.WithDiagnostic(fmt.Errorf("asset-library videos upload: %w", err), shared.DiagnosticFileInvalidFormat, "--file"))
 		}
 		if _, err := staged.file.Seek(0, io.SeekStart); err != nil {
 			return err

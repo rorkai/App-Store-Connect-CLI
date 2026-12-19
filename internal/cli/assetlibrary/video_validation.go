@@ -146,11 +146,11 @@ func inspectLibraryVideo(ctx context.Context, path string) (libraryVideoProperti
 }
 
 func matchLibraryVideoSpec(raw []byte, category string, p libraryVideoProperties, size int64, extension string) error {
-	return matchLibraryVideoSpecIn(raw, category, nil, p, size, extension)
+	return matchLibraryVideoSpecIn(raw, category, "", nil, p, size, extension)
 }
 
-// matchLibraryVideoSpecIn limits matching to allowed spec IDs when allowed is non-nil.
-func matchLibraryVideoSpecIn(raw []byte, category string, allowed map[string]bool, p libraryVideoProperties, size int64, extension string) error {
+// matchLibraryVideoSpecIn limits matching to the allowed spec IDs of group when allowed is non-nil.
+func matchLibraryVideoSpecIn(raw []byte, category, group string, allowed map[string]bool, p libraryVideoProperties, size int64, extension string) error {
 	var envelope struct {
 		Data []struct {
 			Attributes struct {
@@ -175,10 +175,31 @@ func matchLibraryVideoSpecIn(raw []byte, category string, allowed map[string]boo
 	if err := json.Unmarshal(raw, &envelope); err != nil {
 		return fmt.Errorf("invalid asset reference data: %w", err)
 	}
+	var accepted []string
 	for _, item := range envelope.Data {
 		for _, spec := range item.Attributes.Specs {
 			if allowed != nil && !allowed[spec.SpecID] {
 				continue
+			}
+			if allowed != nil {
+				dims := spec.Dimensions
+				dimensions := fmt.Sprintf("%dx%d", dims.MinWidth, dims.MinHeight)
+				if dims.MinWidth != dims.MaxWidth || dims.MinHeight != dims.MaxHeight {
+					dimensions = fmt.Sprintf("%d-%dx%d-%d", dims.MinWidth, dims.MaxWidth, dims.MinHeight, dims.MaxHeight)
+				}
+				rates := make([]string, 0, len(spec.Rates))
+				for _, r := range spec.Rates {
+					rate := strconv.FormatFloat(r.MinFPS, 'f', -1, 64)
+					if r.MaxFPS != r.MinFPS {
+						rate += "-" + strconv.FormatFloat(r.MaxFPS, 'f', -1, 64)
+					}
+					rates = append(rates, rate)
+				}
+				description := fmt.Sprintf("%s, %s fps, %s-%s, %s", dimensions, strings.Join(rates, " or "), strings.ToLower(strings.TrimPrefix(spec.Duration.Min, "PT")), strings.ToLower(strings.TrimPrefix(spec.Duration.Max, "PT")), strings.Join(spec.Extensions, " or "))
+				if spec.Audio {
+					description += ", audio required"
+				}
+				accepted = append(accepted, description)
 			}
 			mimeAllowed := false
 			for _, mimeType := range spec.MIMETypes {
@@ -242,7 +263,11 @@ func matchLibraryVideoSpecIn(raw []byte, category string, allowed map[string]boo
 	if p.Audio {
 		audio = "with audio"
 	}
-	return fmt.Errorf("video does not match a current %s specification (dimensions, duration, frame rate, audio or file size); this file is %dx%d, %s fps, %ss, %s, %d bytes; compare it with asc asset-library specs", category, p.Width, p.Height, strconv.FormatFloat(math.Round(p.FPS*100)/100, 'f', -1, 64), strconv.FormatFloat(math.Round(p.Duration*100)/100, 'f', -1, 64), audio, size)
+	file := fmt.Sprintf("this file is %dx%d, %s fps, %ss, %s, %d bytes", p.Width, p.Height, strconv.FormatFloat(math.Round(p.FPS*100)/100, 'f', -1, 64), strconv.FormatFloat(math.Round(p.Duration*100)/100, 'f', -1, 64), audio, size)
+	if allowed != nil {
+		return fmt.Errorf("video does not match a specification of %s; %s; %s accepts %s", group, file, group, strings.Join(accepted, "; "))
+	}
+	return fmt.Errorf("video does not match a current %s specification (dimensions, duration, frame rate, audio or file size); %s; compare it with asc asset-library specs", category, file)
 }
 
 // ffprobe shares a demuxer across QuickTime, MPEG-4 and unsupported 3GPP/MJ2.
