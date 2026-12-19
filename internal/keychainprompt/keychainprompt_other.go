@@ -18,6 +18,9 @@ func Serialize(string, time.Duration) (restore func()) {
 	return func() {}
 }
 
+// ClearUnanswered does nothing outside macOS cgo builds.
+func ClearUnanswered(string) {}
+
 // CanPrompt reports true outside macOS cgo builds, where keychain prompts are
 // not limited.
 func CanPrompt() bool {

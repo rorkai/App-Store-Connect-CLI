@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -32,7 +33,10 @@ var (
 	// timedOutRestore undoes the Suppress a timed-out serialized read
 	// switched to.
 	timedOutRestore atomic.Pointer[func()]
-	suppressFn      = Suppress
+	// heldSince is when the dialog went unanswered that keeps this run's
+	// prompts off.
+	heldSince  atomic.Pointer[time.Time]
+	suppressFn = Suppress
 
 	// suppressMu guards suppressCount and suppressOwned: prompts stay off
 	// until every Suppress has been restored.
@@ -56,7 +60,17 @@ var (
 	}
 )
 
-const lockFileName = "keychain-prompt.lock"
+const (
+	lockFileName       = "keychain-prompt.lock"
+	unansweredFileName = "keychain-prompt.unanswered"
+)
+
+// unansweredHold is how long runs skip the dialog after one went unanswered:
+// whoever was not there to answer it is unlikely to answer the next one, and
+// each one costs the run its whole timeout. A run is kept off only by a
+// dialog that waited at least as long as the run itself would, and any run
+// with a terminal ends the hold through ClearUnanswered.
+const unansweredHold = time.Hour
 
 type serialConfig struct {
 	dir     string
@@ -67,9 +81,82 @@ type serialConfig struct {
 // Serialize makes keychain reads in this process wait for reads in other asc
 // processes, through a lock file in dir, so runs started together show one
 // approval dialog instead of one each. A read that has not finished within
-// timeout fails with ErrInteractionNotAllowed. Prompts stay on.
+// timeout fails with ErrInteractionNotAllowed. Prompts stay on, unless a
+// dialog shown from dir went unanswered for at least timeout within
+// unansweredHold: then they are off, as Suppress.
 func Serialize(dir string, timeout time.Duration) (restore func()) {
-	return serialize(dir, timeout, time.After)
+	at, held := unansweredAt(dir, time.Now(), timeout)
+	if !held {
+		return serialize(dir, timeout, time.After)
+	}
+	promptsOn := suppressFn()
+	heldSince.Store(&at)
+	return func() {
+		heldSince.Store(nil)
+		promptsOn()
+	}
+}
+
+// ClearUnanswered ends the hold an unanswered dialog left in dir. A run with
+// a terminal calls it: someone is at this Mac again.
+func ClearUnanswered(dir string) {
+	root, err := rootfs.New(dir)
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	if data, _, err := root.ReadFileOptional(unansweredFileName); err != nil || len(data) == 0 {
+		return
+	}
+	_ = root.WriteFile(unansweredFileName, nil, 0o600)
+}
+
+// unansweredAt reports when a dialog shown from dir went unanswered, if that
+// was less than unansweredHold before now and it had waited at least timeout.
+func unansweredAt(dir string, now time.Time, timeout time.Duration) (at time.Time, held bool) {
+	root, err := rootfs.New(dir)
+	if err != nil {
+		return time.Time{}, false
+	}
+	defer root.Close()
+	data, _, err := root.ReadFileOptional(unansweredFileName)
+	if err != nil {
+		return time.Time{}, false
+	}
+	note := strings.Fields(string(data))
+	if len(note) != 2 {
+		return time.Time{}, false
+	}
+	at, err = time.Parse(time.RFC3339, note[0])
+	if err != nil {
+		return time.Time{}, false
+	}
+	waited, err := time.ParseDuration(note[1])
+	if err != nil {
+		return time.Time{}, false
+	}
+	age := now.Sub(at)
+	return at, age >= 0 && age < unansweredHold && waited >= timeout
+}
+
+// heldReason says why a run kept off by an unanswered dialog did not ask.
+func heldReason() string {
+	at := heldSince.Load()
+	if at == nil {
+		return ""
+	}
+	const clock = "15:04"
+	return fmt.Sprintf(": an approval dialog got no answer at %s, so this run did not show another; runs without a terminal show one again after %s, or after any asc run in Terminal",
+		at.Local().Format(clock), at.Add(unansweredHold).Local().Format(clock))
+}
+
+func noteUnanswered(dir string, now time.Time, waited time.Duration) {
+	root, err := rootfs.New(dir)
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	_ = root.WriteFile(unansweredFileName, []byte(now.UTC().Format(time.RFC3339)+" "+waited.String()), 0o600)
 }
 
 func serialize(dir string, timeout time.Duration, after func(time.Duration) <-chan time.Time) func() {
@@ -135,13 +222,14 @@ func (g guard) serializedGet(c *serialConfig, key string) (keyring.Item, error) 
 		err  error
 	}
 	done := make(chan result, 1)
-	var abandoned atomic.Bool
+	var abandoned, asked atomic.Bool
 	go func() {
 		unlock := c.lock()
 		defer unlock()
 		if abandoned.Load() {
 			return
 		}
+		asked.Store(true)
 		item, err := g.read(key)
 		done <- result{item, err}
 	}()
@@ -150,6 +238,9 @@ func (g guard) serializedGet(c *serialConfig, key string) (keyring.Item, error) 
 		return r.item, r.err
 	case <-c.after(c.timeout):
 		abandoned.Store(true)
+		if asked.Load() {
+			noteUnanswered(c.dir, time.Now(), c.timeout)
+		}
 		// The abandoned read may still hold the lock and its dialog; later
 		// reads in this process fail fast instead of waiting on it again.
 		// Prompts go off before reads stop being serialized, so no read in
@@ -285,7 +376,7 @@ func (g guard) Get(key string) (keyring.Item, error) {
 	}
 	var status gokeychain.Error
 	if _, probeErr := g.query(key); errors.As(probeErr, &status) && (status == gokeychain.ErrorInteractionNotAllowed || status == gokeychain.ErrorAuthFailed) {
-		return keyring.Item{}, fmt.Errorf("%w (%d)", ErrInteractionNotAllowed, status)
+		return keyring.Item{}, fmt.Errorf("%w (%d)%s", ErrInteractionNotAllowed, status, heldReason())
 	}
 	return item, err
 }
