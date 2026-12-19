@@ -120,8 +120,12 @@ var (
 )
 
 // keychainApprovalWait bounds how long a run without a terminal waits for
-// someone at this Mac to answer a keychain approval dialog.
-const keychainApprovalWait = 2 * time.Minute
+// someone at this Mac to answer a keychain approval dialog. A run started by
+// a coding agent waits less, so an unanswered dialog fails it fast.
+const (
+	keychainApprovalWait      = 2 * time.Minute
+	agentKeychainApprovalWait = 30 * time.Second
+)
 
 // limitKeychainPrompts leaves keychain prompts as they are for a run with a
 // terminal. Without one, a CI, SSH, or other session that cannot show a
@@ -140,7 +144,11 @@ func limitKeychainPrompts(d *shared.Deps) (restore func()) {
 	if shared.IsCIEnvironment() || isSSHSession() || !keychainPromptVisibleFn() {
 		return suppressKeychainInteractionFn()
 	}
-	return serializeKeychainInteractionFn(dir, keychainApprovalWait)
+	wait := keychainApprovalWait
+	if telemetry.DetectInvocationSource() != telemetry.SourceTerminal {
+		wait = agentKeychainApprovalWait
+	}
+	return serializeKeychainInteractionFn(dir, wait)
 }
 
 func isSSHSession() bool {
@@ -1332,7 +1340,7 @@ func isScreenshotsValidateIDFlag(flagName string) bool {
 func localizationsListUnknownIDHint(root *ffcli.Command, args []string, flagName string) string {
 	if flagName == "localization-id" || flagName == "id" {
 		locType := localizationsListRequestedType(root, args)
-		if strings.EqualFold(locType, shared.LocalizationTypeAppInfo) {
+		if normalized, err := shared.NormalizeLocalizationType(locType); err == nil && normalized == shared.LocalizationTypeAppInfo {
 			return "Read one app-info localization with asc localizations view --type app-info --id LOCALIZATION_ID. To list app-info localizations, use asc localizations list --type app-info --app APP_ID (optionally with --app-info APP_INFO_ID)."
 		}
 		if shared.HasFlagValueIndirection(locType) {

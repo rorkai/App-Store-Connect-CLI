@@ -26,6 +26,7 @@ func TestRunWithDepsKeychainInteractionSuppression(t *testing.T) {
 		noDialog       bool
 		wantSuppressed int
 		wantSerialized int
+		wantWait       time.Duration
 		wantRestored   int
 	}{
 		{
@@ -40,6 +41,15 @@ func TestRunWithDepsKeychainInteractionSuppression(t *testing.T) {
 			name:           "non-tty local command serializes prompts and restores",
 			args:           []string{"auth", "status", "--output", "json"},
 			wantSerialized: 1,
+			wantWait:       2 * time.Minute,
+			wantRestored:   1,
+		},
+		{
+			name:           "non-tty command started by a coding agent waits 30s for approval",
+			args:           []string{"auth", "status", "--output", "json"},
+			env:            map[string]string{"CLAUDE_CODE_CHILD_SESSION": "1"},
+			wantSerialized: 1,
+			wantWait:       30 * time.Second,
 			wantRestored:   1,
 		},
 		{
@@ -91,7 +101,10 @@ func TestRunWithDepsKeychainInteractionSuppression(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			for _, key := range []string{"CI", "GITHUB_ACTIONS", "GITLAB_CI", "CIRCLECI", "BUILDKITE", "BITRISE_IO", "TF_BUILD", "TRAVIS", "APPVEYOR", "TEAMCITY_VERSION", "JENKINS_URL", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"} {
+			for _, key := range []string{
+				"CI", "GITHUB_ACTIONS", "GITLAB_CI", "CIRCLECI", "BUILDKITE", "BITRISE_IO", "TF_BUILD", "TRAVIS", "APPVEYOR", "TEAMCITY_VERSION", "JENKINS_URL", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY",
+				"PI_CODING_AGENT", "OPENCODE", "CLAUDE_CODE_CHILD_SESSION", "CURSOR_AGENT", "CODEX_SHELL", "CODEX_THREAD_ID",
+			} {
 				t.Setenv(key, "")
 			}
 			for key, value := range tc.env {
@@ -99,12 +112,14 @@ func TestRunWithDepsKeychainInteractionSuppression(t *testing.T) {
 			}
 			keychainPromptVisibleFn = func() bool { return !tc.noDialog }
 			suppressed, serialized, restored := 0, 0, 0
+			var wait time.Duration
 			suppressKeychainInteractionFn = func() func() {
 				suppressed++
 				return func() { restored++ }
 			}
-			serializeKeychainInteractionFn = func(string, time.Duration) func() {
+			serializeKeychainInteractionFn = func(_ string, timeout time.Duration) func() {
 				serialized++
+				wait = timeout
 				return func() { restored++ }
 			}
 			cleared, wantCleared := 0, 0
@@ -126,6 +141,9 @@ func TestRunWithDepsKeychainInteractionSuppression(t *testing.T) {
 			if suppressed != tc.wantSuppressed || serialized != tc.wantSerialized || restored != tc.wantRestored {
 				t.Fatalf("suppressed=%d serialized=%d restored=%d, want %d/%d/%d",
 					suppressed, serialized, restored, tc.wantSuppressed, tc.wantSerialized, tc.wantRestored)
+			}
+			if wait != tc.wantWait {
+				t.Fatalf("approval wait = %s, want %s", wait, tc.wantWait)
 			}
 			if cleared != wantCleared {
 				t.Fatalf("unanswered-dialog hold cleared %d times, want %d: only a run with a terminal ends it", cleared, wantCleared)

@@ -251,7 +251,7 @@ func (g guard) serializedGet(c *serialConfig, key string) (keyring.Item, error) 
 		} else {
 			restore()
 		}
-		return keyring.Item{}, fmt.Errorf("%w: no approval within %s", ErrInteractionNotAllowed, c.timeout)
+		return keyring.Item{}, fmt.Errorf("%w: the keychain approval dialog got no answer within %s", ErrInteractionNotAllowed, c.timeout)
 	}
 }
 
