@@ -669,30 +669,30 @@ func resolveTerritoryAvailabilitiesAvailability(ctx context.Context, d *shared.D
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
-	const appAvailabilityNotFoundHint = "Verify the app ID with asc apps list --output json, or check and create app availability with asc pricing availability view --app APP_ID and asc pricing availability create --app APP_ID --territory USA --available true --available-in-new-territories true."
 	resp, err := client.GetAppAvailabilityV2(requestCtx, appID)
 	if err != nil {
 		if shared.IsAppAvailabilityMissing(err) {
-			return shared.WithNotFoundRecovery(
-				shared.NewErrorWithCause(
-					fmt.Errorf("pricing availability territory-availabilities: app availability not found for app %q: %w", appID, asc.ErrNotFound),
-					err,
-				),
-				"--app",
-				appAvailabilityNotFoundHint,
-			)
+			hint := shared.JSONHint("Verify the app ID with asc apps list --output json.")
+			if asc.IsMissingResourceOfType(err, "appAvailabilities") {
+				hint = "App APP_ID has no availability yet. Create it with asc pricing availability create --app APP_ID --territory USA --available true --available-in-new-territories true."
+			}
+			return territoryAvailabilitiesAppNotFound(appID, err, hint)
 		}
 		return fmt.Errorf("pricing availability territory-availabilities: %w", err)
 	}
 	resolvedID := strings.TrimSpace(resp.Data.ID)
 	if resolvedID == "" {
-		return shared.WithNotFoundRecovery(
-			fmt.Errorf("pricing availability territory-availabilities: app availability not found for app %q: %w", appID, asc.ErrNotFound),
-			"--app",
-			appAvailabilityNotFoundHint,
-		)
+		return territoryAvailabilitiesAppNotFound(appID, nil, "Verify the app ID with asc apps list --output json, or check and create app availability with asc pricing availability view --app APP_ID and asc pricing availability create --app APP_ID --territory USA --available true --available-in-new-territories true.")
 	}
 	return fs.Set("availability", resolvedID)
+}
+
+func territoryAvailabilitiesAppNotFound(appID string, cause error, hint shared.JSONHint) error {
+	err := fmt.Errorf("pricing availability territory-availabilities: app availability not found for app %q: %w", appID, asc.ErrNotFound)
+	if cause != nil {
+		err = shared.NewErrorWithCause(err, cause)
+	}
+	return shared.WithDiagnostic(shared.WithRecoveryTemplate(err, hint, "APP_ID", asc.SanitizeTerminalText(appID)), shared.DiagnosticResourceNotFound, "--app")
 }
 
 func isPricingAvailabilityTerritoryAvailabilitiesUsageError(err error) bool {
