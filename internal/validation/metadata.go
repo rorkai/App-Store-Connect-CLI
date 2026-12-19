@@ -2,6 +2,7 @@ package validation
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
@@ -48,6 +49,70 @@ func AppInfoLocalizationLengthIssues(loc AppInfoLocalization) []MetadataLengthIs
 		{field: "privacyPolicyUrl", value: loc.PrivacyPolicyURL, limit: LimitPrivacyPolicyURL},
 		{field: "privacyChoicesUrl", value: loc.PrivacyChoicesURL, limit: LimitPrivacyChoicesURL},
 	})
+}
+
+// MetadataMarkupIssue describes markup found in a plain-text metadata field.
+type MetadataMarkupIssue struct {
+	Field  string
+	Markup string
+}
+
+// Message quotes the markup, shortened to markupQuoteLimit characters, and
+// says what App Store Connect does with it.
+func (i MetadataMarkupIssue) Message() string {
+	markup := i.Markup
+	if runes := []rune(markup); len(runes) > markupQuoteLimit {
+		markup = string(runes[:markupQuoteLimit]) + "…"
+	}
+	if i.Field == "whatsNew" {
+		return fmt.Sprintf("%s contains markup %q; App Store Connect refuses markup such as HTML tags there. Remove it.", MetadataFieldLabel(i.Field), markup)
+	}
+	return fmt.Sprintf("%s contains markup %q; App Store Connect Help says HTML isn't supported there.", MetadataFieldLabel(i.Field), markup)
+}
+
+const markupQuoteLimit = 80
+
+// MetadataMarkupSeverity returns the severity for markup in a metadata field.
+// App Store Connect refuses a whatsNew update with markup ("must not contain
+// markup language (for example, HTML tags)"), so that is blocking. Apple's help
+// only documents that the description doesn't support HTML, so it stays
+// advisory.
+func MetadataMarkupSeverity(field string) Severity {
+	if field == "whatsNew" {
+		return SeverityError
+	}
+	return SeverityWarning
+}
+
+// markupPattern matches an HTML comment, a declaration such as <!DOCTYPE html>,
+// or an opening, closing or self-closing tag of an HTML element. Angle brackets
+// around other words, as in "Press <Enter>", "Vector<Int>" or
+// "<help@example.com>", are not markup.
+var markupPattern = regexp.MustCompile(`(?i)<!--[\s\S]*?-->|<![a-z][^<>]*>|</?(?:` + strings.Join(htmlElementNames, "|") + `)(?:\s[^<>]*)?/?>`)
+
+var htmlElementNames = []string{
+	"a", "abbr", "b", "blockquote", "br", "center", "code", "del", "div", "em",
+	"font", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "i", "img", "ins", "li",
+	"mark", "ol", "p", "pre", "q", "s", "small", "span", "strike", "strong",
+	"sub", "sup", "table", "tbody", "td", "th", "thead", "tr", "u", "ul",
+}
+
+// VersionLocalizationMarkupIssues returns the fields of one version
+// localization that contain markup.
+func VersionLocalizationMarkupIssues(loc VersionLocalization) []MetadataMarkupIssue {
+	issues := make([]MetadataMarkupIssue, 0, 2)
+	for _, field := range []struct {
+		name  string
+		value string
+	}{
+		{name: "description", value: loc.Description},
+		{name: "whatsNew", value: loc.WhatsNew},
+	} {
+		if markup := markupPattern.FindString(field.value); markup != "" {
+			issues = append(issues, MetadataMarkupIssue{Field: field.name, Markup: markup})
+		}
+	}
+	return issues
 }
 
 // MetadataMinimumLengthIssue describes one metadata field that is too short to

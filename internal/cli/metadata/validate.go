@@ -77,6 +77,7 @@ Checks:
   - URL syntax and length for marketing, support, privacy policy, and privacy choices URLs
   - optional redirect, final-host, status, and site-root checks for support and privacy policy URLs
   - implausibly short app name and description values
+  - HTML markup in what's new (error) and description (warning)
   - optional subscription-app Terms of Use / EULA description link heuristic
 
 --version limits the check to version/<VERSION> and app-info, the files
@@ -347,6 +348,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 					})
 				}
 				result.Issues = append(result.Issues, versionLengthIssues(filePath, version, resolvedLocale, loc)...)
+				result.Issues = append(result.Issues, versionMarkupIssues(filePath, version, resolvedLocale, loc)...)
 				result.Issues = append(result.Issues, versionURLIssues(filePath, version, resolvedLocale, loc)...)
 				result.Issues = append(result.Issues, versionMinimumLengthIssues(filePath, version, resolvedLocale, loc)...)
 				if options.subscriptionApp {
@@ -535,6 +537,30 @@ func versionLengthIssues(filePath, version, locale string, loc VersionLocalizati
 		SupportURL:      loc.SupportURL,
 	}) {
 		issues = append(issues, metadataLengthValidateIssue(versionDirName, filePath, locale, version, issue))
+	}
+	return issues
+}
+
+func versionMarkupIssues(filePath, version, locale string, loc VersionLocalization) []ValidateIssue {
+	markupIssues := validation.VersionLocalizationMarkupIssues(validation.VersionLocalization{
+		Description: loc.Description,
+		WhatsNew:    loc.WhatsNew,
+	})
+	issues := make([]ValidateIssue, 0, len(markupIssues))
+	for _, issue := range markupIssues {
+		severity := issueSeverityError
+		if validation.MetadataMarkupSeverity(issue.Field) == validation.SeverityWarning {
+			severity = issueSeverityWarning
+		}
+		issues = append(issues, ValidateIssue{
+			Scope:    versionDirName,
+			File:     filePath,
+			Locale:   locale,
+			Version:  version,
+			Field:    issue.Field,
+			Severity: severity,
+			Message:  issue.Message(),
+		})
 	}
 	return issues
 }
