@@ -101,8 +101,12 @@ func TestPlatformAppSearchValidationAndRepeatedStoreFronts(t *testing.T) {
 		t.Fatal("missing platform apps search")
 	}
 	fs, flags := bindEndpointFlags(newAdsTestDeps(), spec, "test")
-	if _, err := collectQuery(spec, flags); err == nil || !strings.Contains(err.Error(), "--query, --cpids, or --return-owned-apps") {
+	_, err := collectQuery(spec, flags)
+	if err == nil || !strings.Contains(err.Error(), "--query, --cpids, or --return-owned-apps") {
 		t.Fatalf("empty search error = %v", err)
+	}
+	if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticRequiredInputMissing {
+		t.Fatalf("empty search diagnostic = %+v, %t; want required_input_missing", diagnostic, ok)
 	}
 	if err := fs.Set("query", "ab"); err != nil {
 		t.Fatal(err)
@@ -141,8 +145,12 @@ func TestPlatformAppSearchRejectsInvalidStoreFronts(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if _, err := collectQuery(spec, flags); err == nil {
+			_, err := collectQuery(spec, flags)
+			if err == nil {
 				t.Fatalf("storefronts %q unexpectedly accepted", occurrences)
+			}
+			if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticInvalidInput || diagnostic.Parameter != "--store-fronts" {
+				t.Fatalf("storefronts %q diagnostic = %+v, %t; want invalid_input on --store-fronts", occurrences, diagnostic, ok)
 			}
 		})
 	}
