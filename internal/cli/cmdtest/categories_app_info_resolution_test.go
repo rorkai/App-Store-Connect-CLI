@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestCategoriesSetFailsWhenAppInfoIsAmbiguous(t *testing.T) {
@@ -152,6 +154,64 @@ func TestCategoriesAndAppSetupInfoSetResolveConfiguredAppID(t *testing.T) {
 			}
 			if !strings.HasPrefix(stderr, test.wantStderr+"\n") {
 				t.Fatalf("stderr = %q, want prefix %q", stderr, test.wantStderr)
+			}
+		})
+	}
+}
+
+func TestCategoriesSetConflictNamesSubcategoryParent(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		args          []string
+		category      string
+		topLevel      string
+		wantHint      string
+		wantParameter string
+	}{
+		{
+			name:          "subcategory as primary",
+			args:          []string{"--primary", "GAMES_PUZZLE"},
+			category:      "GAMES_PUZZLE",
+			wantHint:      "GAMES_PUZZLE is a subcategory of GAMES; set --primary to GAMES and --primary-subcategory-one to GAMES_PUZZLE.",
+			wantParameter: "--primary",
+		},
+		{
+			name:          "subcategory of the primary as secondary",
+			args:          []string{"--primary", "GAMES", "--secondary", "GAMES_BOARD"},
+			category:      "GAMES_BOARD",
+			topLevel:      "GAMES",
+			wantHint:      "GAMES_BOARD is a subcategory of GAMES; set --primary to GAMES and --primary-subcategory-one to GAMES_BOARD.",
+			wantParameter: "--secondary",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+			t.Setenv("ASC_PROFILE", "")
+
+			reg := asctest.NewRegistry(t)
+			reg.Install()
+			reg.Register(asctest.GET("/v1/appInfos/info-1", "include=app"), asctest.JSON(http.StatusOK, `{
+				"data":{"type":"appInfos","id":"info-1","relationships":{"app":{"data":{"type":"apps","id":"100000001"}}}}
+			}`))
+			reg.Register(asctest.PATCH("/v1/appInfos/info-1"), asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"The category is not valid for this relationship."}]}`))
+			if test.topLevel != "" {
+				reg.Register(asctest.GET("/v1/appCategories/"+test.topLevel+"/parent"), asctest.JSON(http.StatusOK, `{"data":null}`))
+			}
+			reg.Register(asctest.GET("/v1/appCategories/"+test.category+"/parent"), asctest.JSON(http.StatusOK, `{"data":{"type":"appCategories","id":"GAMES"}}`))
+
+			args := append([]string{"categories", "set", "--app", "100000001", "--app-info", "info-1", "--output", "json"}, test.args...)
+			_, _, runErr := runCommand(t, args)
+			hinted, ok := errors.AsType[*shared.HintedError](runErr)
+			if !ok || hinted.Hint != test.wantHint {
+				t.Fatalf("hint = %+v (ok=%t), want %q; error %v", hinted, ok, test.wantHint, runErr)
+			}
+			diagnostic, ok := shared.DiagnosticFromError(runErr)
+			if !ok || diagnostic.Code != shared.DiagnosticInvalidInput || diagnostic.Parameter != test.wantParameter {
+				t.Fatalf("diagnostic = %+v (ok=%t), want invalid input on %s", diagnostic, ok, test.wantParameter)
+			}
+			if got := shared.JSONRecoveryHint(runErr); got != "SUBCATEGORY is a subcategory of PARENT; set CATEGORY_INPUT to PARENT and SUBCATEGORY_INPUT to SUBCATEGORY." {
+				t.Fatalf("JSON hint = %q", got)
 			}
 		})
 	}
