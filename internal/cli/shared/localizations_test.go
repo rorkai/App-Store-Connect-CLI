@@ -382,13 +382,27 @@ func TestNormalizeLocalizationTypeAcceptsAppInfoSpellings(t *testing.T) {
 		"app_info": LocalizationTypeAppInfo,
 		"APP_INFO": LocalizationTypeAppInfo,
 		"Version":  LocalizationTypeVersion,
+
+		"Versions":                        LocalizationTypeVersion,
+		"appStoreVersion":                 LocalizationTypeVersion,
+		"app-store-versions":              LocalizationTypeVersion,
+		"AppStoreVersionLocalization":     LocalizationTypeVersion,
+		"app-store-version-localizations": LocalizationTypeVersion,
+		"version_localization":            LocalizationTypeVersion,
+		"versionLocalizations":            LocalizationTypeVersion,
+		"app-infos":                       LocalizationTypeAppInfo,
+		"AppInfoLocalization":             LocalizationTypeAppInfo,
+		"app_info_localizations":          LocalizationTypeAppInfo,
 	} {
 		got, err := NormalizeLocalizationType(value)
 		if err != nil || got != want {
 			t.Fatalf("NormalizeLocalizationType(%q) = %q, %v; want %q", value, got, err, want)
 		}
 	}
-	if _, err := NormalizeLocalizationType("app-infos"); err == nil {
-		t.Fatal("NormalizeLocalizationType(app-infos) succeeded, want an error naming the accepted types")
+	for _, value := range []string{"app", "info"} {
+		_, err := NormalizeLocalizationType(value)
+		if err == nil || err.Error() != `--type must be "version" or "app-info"` {
+			t.Fatalf("NormalizeLocalizationType(%q) error = %v, want the accepted-types usage error", value, err)
+		}
 	}
 }
