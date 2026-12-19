@@ -2158,33 +2158,44 @@ func TestExecuteEndpointHTTP400AttachesBodyHint(t *testing.T) {
 		name       string
 		path       []string
 		flags      map[string]string
+		noFile     bool
 		statusCode int
-		wantHint   bool
+		want       string
 	}{
 		{
 			name:       "http 400 with body hint",
 			path:       []string{"suggestions", "keywords", "find"},
 			statusCode: http.StatusBadRequest,
-			wantHint:   true,
+			want:       "filters must include promotedObjectId and promotedObjectType. Pagination defaults to offset 0 and pageSize 20, with pageSize max 1000.",
 		},
 		{
 			name:       "http 500 with body hint",
 			path:       []string{"suggestions", "keywords", "find"},
 			statusCode: http.StatusInternalServerError,
-			wantHint:   false,
 		},
 		{
 			name:       "http 400 without body hint",
 			path:       []string{"change-history", "find"},
 			statusCode: http.StatusBadRequest,
-			wantHint:   false,
 		},
 		{
 			name:       "http 400 with confirm-only body hint",
 			path:       []string{"campaigns", "update"},
 			flags:      map[string]string{"campaign": "456", "confirm": "true"},
 			statusCode: http.StatusBadRequest,
-			wantHint:   false,
+		},
+		{
+			name:       "http 400 drops the confirm sentence of a mixed body hint",
+			path:       []string{"budget-orders", "create"},
+			flags:      map[string]string{"confirm": "true"},
+			statusCode: http.StatusBadRequest,
+			want:       "The ad account must have an Apple Ads line of credit (LOC) configured before creation.",
+		},
+		{
+			name:       "http 400 without --file",
+			path:       []string{"assets", "find"},
+			noFile:     true,
+			statusCode: http.StatusBadRequest,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -2215,8 +2226,10 @@ func TestExecuteEndpointHTTP400AttachesBodyHint(t *testing.T) {
 				t.Fatal(err)
 			}
 			fs, flags := bindEndpointFlags(d, spec, strings.Join(tc.path, " "))
-			if err := fs.Set("file", file); err != nil {
-				t.Fatal(err)
+			if !tc.noFile {
+				if err := fs.Set("file", file); err != nil {
+					t.Fatal(err)
+				}
 			}
 			for flagName, flagValue := range tc.flags {
 				if err := fs.Set(flagName, flagValue); err != nil {
@@ -2227,15 +2240,15 @@ func TestExecuteEndpointHTTP400AttachesBodyHint(t *testing.T) {
 			if err == nil {
 				t.Fatalf("expected HTTP %d error", tc.statusCode)
 			}
-			want := ""
-			if tc.wantHint {
-				want = strings.TrimSpace(spec.BodyHint)
-				if want == "" {
-					t.Fatalf("expected %v to define BodyHint", tc.path)
-				}
+			if got := shared.JSONRecoveryHint(err); got != tc.want {
+				t.Fatalf("JSONRecoveryHint = %q, want %q", got, tc.want)
 			}
-			if got := shared.JSONRecoveryHint(err); got != want {
-				t.Fatalf("JSONRecoveryHint = %q, want %q", got, want)
+			textHint := ""
+			if hinted, ok := errors.AsType[*shared.HintedError](err); ok {
+				textHint = hinted.Hint
+			}
+			if textHint != tc.want {
+				t.Fatalf("text hint = %q, want %q", textHint, tc.want)
 			}
 		})
 	}
