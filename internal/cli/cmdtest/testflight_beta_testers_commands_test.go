@@ -498,6 +498,7 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 		memberOf   string
 		addGroups  string
 		groupRead  string
+		invites    string
 		buildID    string
 		buildsOf   string
 		wantCode   int
@@ -544,11 +545,24 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 			group:      "Internal Testing",
 			testers:    noTesters,
 			groupRead:  `{"data":{"type":"betaGroups","id":"group-1","attributes":{"name":"Internal Testing","isInternalGroup":true}}}`,
+			invites:    `{"data":[{"type":"userInvitations","id":"invite-1","attributes":{"email":"other@example.com","roles":["DEVELOPER"]}}],"links":{}}`,
 			wantCode:   cmd.ExitConflict,
 			wantStderr: "Tester(s) cannot be assigned\nHint: tester@example.com is not a tester of app app-1, and \"Internal Testing\" (group-1) is an internal group: internal groups take only users of your App Store Connect team who can see this app. To let the person test without joining the team, add them to an external group. Inviting them to the team (asc users invite) is a different, bigger action that gives them a team role; the Account Holder or an Admin decides it.\n",
 			// The hint must not hand over a runnable team invite: an agent
 			// asked to add a tester would grant a team role by following it.
 			notStderr: []string{"asc users invite --", "--roles", "DEVELOPER"},
+		},
+		{
+			// Inviting the person to the team does not let them join an
+			// internal group until they accept, so the general hint, which
+			// mentions the invite, would send the caller in a circle.
+			name:       "invited to the team but not accepted, internal group",
+			group:      "Internal Testing",
+			testers:    noTesters,
+			groupRead:  `{"data":{"type":"betaGroups","id":"group-1","attributes":{"name":"Internal Testing","isInternalGroup":true}}}`,
+			invites:    `{"data":[{"type":"userInvitations","id":"invite-1","attributes":{"email":"Tester@example.com","roles":["DEVELOPER"],"expirationDate":"2026-12-21T18:45:44.000-08:00"}}],"links":{}}`,
+			wantCode:   cmd.ExitConflict,
+			wantStderr: "Tester(s) cannot be assigned\nHint: tester@example.com has not accepted App Store Connect team invitation invite-1 yet (it expires 2026-12-21T18:45:44.000-08:00), and \"Internal Testing\" (group-1) is an internal group: internal groups take only team users, so the person joins once they accept it. Run this command again after they accept; check the invitation with asc users invites view --id \"invite-1\".\n",
 		},
 		{
 			name:       "not a tester, external group keeps Apple's error",
@@ -595,6 +609,9 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 						t.Fatal(err)
 					}
 					reg.Register(asctest.GET("/v1/betaGroups/"+group.Data.ID), asctest.JSON(http.StatusOK, test.groupRead))
+				}
+				if test.invites != "" {
+					reg.Register(asctest.GET("/v1/userInvitations", "limit=200"), asctest.JSON(http.StatusOK, test.invites))
 				}
 			}
 

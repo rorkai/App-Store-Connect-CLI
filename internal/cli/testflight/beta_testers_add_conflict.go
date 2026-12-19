@@ -22,6 +22,9 @@ type betaTesterAddConflictOutcome struct {
 	// internalGroups names the requested internal groups when the email is not
 	// a tester of the app yet.
 	internalGroups []string
+	// pendingInvitation is the email's open App Store Connect team invitation,
+	// when internalGroups is set and one exists.
+	pendingInvitation *asc.Resource[asc.UserInvitationAttributes]
 }
 
 // resolveBetaTesterAddConflict reads the selected apps' exact-email tester after a
@@ -51,7 +54,11 @@ func resolveBetaTesterAddConflict(
 		if err != nil {
 			return nil, err
 		}
-		return &betaTesterAddConflictOutcome{internalGroups: internal}, nil
+		outcome := &betaTesterAddConflictOutcome{internalGroups: internal}
+		if len(internal) > 0 {
+			outcome.pendingInvitation = pendingTeamInvitation(ctx, d, client, email)
+		}
+		return outcome, nil
 	}
 	return reconcileBetaTesterRelationships(ctx, d, client, tester, groupIDs, buildIDs)
 }
@@ -171,6 +178,36 @@ func internalBetaGroupNames(ctx context.Context, d *shared.Deps, client *asc.Cli
 		}
 	}
 	return names, nil
+}
+
+// pendingTeamInvitation returns the open team invitation for email, which
+// keeps the person out of internal groups until they accept it. It returns
+// nil when there is none or the invitations cannot be read, so the caller
+// keeps its general explanation.
+func pendingTeamInvitation(ctx context.Context, d *shared.Deps, client *asc.Client, email string) *asc.Resource[asc.UserInvitationAttributes] {
+	requestCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+	first, err := client.GetUserInvitations(requestCtx, asc.Limit[asc.UserInvitationsOption](200))
+	if err != nil {
+		return nil
+	}
+	all, err := asc.PaginateAll(requestCtx, first, func(ctx context.Context, next string) (asc.PaginatedResponse, error) {
+		boundNext, err := shared.BindCollectionNextURL(ctx, client, next, "/v1/userInvitations", nil)
+		if err != nil {
+			return nil, err
+		}
+		return client.GetUserInvitations(ctx, asc.NextURL[asc.UserInvitationsOption](boundNext))
+	})
+	invitations, ok := all.(*asc.UserInvitationsResponse)
+	if err != nil || !ok || invitations == nil {
+		return nil
+	}
+	for i := range invitations.Data {
+		if strings.EqualFold(strings.TrimSpace(invitations.Data[i].Attributes.Email), email) {
+			return &invitations.Data[i]
+		}
+	}
+	return nil
 }
 
 // newTesterInternalGroupRefusal explains why App Store Connect will refuse to

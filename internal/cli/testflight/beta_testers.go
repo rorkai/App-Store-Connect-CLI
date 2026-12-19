@@ -563,6 +563,15 @@ Examples:
 					return fmt.Errorf("beta-testers add: failed to create: %w (%w)", err, resolveErr)
 				}
 				if outcome == nil || outcome.tester == nil {
+					if outcome != nil && len(outcome.internalGroups) > 0 && outcome.pendingInvitation != nil {
+						invitationID := strings.TrimSpace(outcome.pendingInvitation.ID)
+						return shared.WithRecoveryHints(
+							fmt.Errorf("beta-testers add: failed to create: %w", err),
+							fmt.Sprintf("%s has not accepted App Store Connect team invitation %s yet (it expires %s), and %s is an internal group: internal groups take only team users, so the person joins once they accept it. Run this command again after they accept; check the invitation with asc users invites view --id %q.",
+								strings.TrimSpace(*email), invitationID, strings.TrimSpace(outcome.pendingInvitation.Attributes.ExpirationDate), strings.Join(outcome.internalGroups, ", "), invitationID),
+							"The person has not accepted their App Store Connect team invitation yet, and an internal TestFlight group accepts only team users. Run this command again after they accept; check the invitation with asc users invites view --id INVITATION_ID.",
+						)
+					}
 					if outcome != nil && len(outcome.internalGroups) > 0 {
 						return shared.WithRecoveryHints(
 							fmt.Errorf("beta-testers add: failed to create: %w", err),
