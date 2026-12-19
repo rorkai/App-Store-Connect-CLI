@@ -1892,16 +1892,6 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"asc pricing schedule view --app APP_ID --output json", "asc pricing schedule automatic-prices --schedule SCHEDULE_ID"},
 		},
 		{
-			name: "subscriptions promoted purchases create subscription id",
-			args: []string{"subscriptions", "promoted-purchases", "create", "--subscription-id", "DO_NOT_PRINT"},
-			want: []string{"--app APP_ID", "--product-id SUBSCRIPTION_ID", "--visible-for-all-users", "asc subscriptions list --app APP_ID"},
-		},
-		{
-			name: "iap promoted purchases create iap id",
-			args: []string{"iap", "promoted-purchases", "create", "--iap-id", "DO_NOT_PRINT"},
-			want: []string{"--app APP_ID", "--product-id IAP_ID", "--visible-for-all-users", "asc iap list --app APP_ID"},
-		},
-		{
 			name: "subscriptions offer-codes custom-codes list subscription id",
 			args: []string{"subscriptions", "offers", "offer-codes", "custom-codes", "list", "--subscription-id", "DO_NOT_PRINT"},
 			want: []string{"--offer-code-id OFFER_CODE_ID", "asc subscriptions offers offer-codes list --subscription-id SUBSCRIPTION_ID"},

@@ -1446,8 +1446,6 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc pricing availability create", "availability"}:                             "Pass --available true|false with --territory ID... (or use --all-territories), or update an app's availability with asc pricing availability edit --app APP_ID.",
 	{pricingScheduleManualPrices, "app"}:                                            "Run asc pricing schedule view --app APP_ID --output json. Use its data.id in " + pricingScheduleManualPrices + " --schedule SCHEDULE_ID.",
 	{pricingScheduleAutomaticPrices, "app"}:                                         "Run asc pricing schedule view --app APP_ID --output json. Use its data.id in " + pricingScheduleAutomaticPrices + " --schedule SCHEDULE_ID.",
-	{"asc subscriptions promoted-purchases create", "subscription-id"}:              "Pass --app APP_ID --product-id SUBSCRIPTION_ID --visible-for-all-users true|false (find subscriptions with asc subscriptions list --app APP_ID).",
-	{"asc iap promoted-purchases create", "iap-id"}:                                 "Pass --app APP_ID --product-id IAP_ID --visible-for-all-users true|false (find in-app purchases with asc iap list --app APP_ID).",
 	{"asc subscriptions offers offer-codes custom-codes list", "subscription-id"}:   offerCodeIDHint,
 	{"asc subscriptions offers offer-codes one-time-codes list", "subscription-id"}: offerCodeIDHint,
 	{"asc subscriptions offers offer-codes generate", "subscription-id"}:            offerCodeIDHint,
