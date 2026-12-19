@@ -20,6 +20,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/screenshotcatalog"
 )
 
 func normalizeScreenshotDisplayType(input string) (string, error) {
@@ -31,9 +32,45 @@ func normalizeScreenshotDisplayType(input string) (string, error) {
 		value = "APP_" + value
 	}
 	if !asc.IsValidScreenshotDisplayType(value) {
-		return "", fmt.Errorf("unsupported screenshot display type %q", value)
+		return "", fmt.Errorf("unsupported screenshot display type %q%s", value, suggestScreenshotDisplayTypes(value))
 	}
 	return value, nil
+}
+
+// suggestScreenshotDisplayTypes names the supported display types of the
+// device family in an unsupported value, or the one whose size matches the
+// value's digits, such as APP_IPHONE_69 for IPHONE-6.9.
+func suggestScreenshotDisplayTypes(value string) string {
+	prefix := "APP_"
+	if strings.HasPrefix(value, "IMESSAGE_") {
+		prefix = "IMESSAGE_APP_"
+	}
+	words := strings.FieldsFunc(strings.TrimPrefix(value, prefix), func(r rune) bool {
+		return (r < 'A' || r > 'Z') && (r < '0' || r > '9')
+	})
+	if len(words) == 0 {
+		return ""
+	}
+	device := prefix + strings.TrimRight(words[0], "0123456789") + "_"
+	var family []string
+	for _, displayType := range screenshotcatalog.PreferCurrentDisplayTypes(asc.ScreenshotDisplayTypes()) {
+		if strings.HasPrefix(displayType, device) {
+			family = append(family, displayType)
+		}
+	}
+	if len(family) == 0 {
+		return ""
+	}
+	digits := strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, value)
+	if exact := device + digits; digits != "" && slices.Contains(family, exact) {
+		return "; use " + exact
+	}
+	return "; use one of " + strings.Join(family, ", ")
 }
 
 func validateScreenshotDimensions(files []string, displayType string) error {
