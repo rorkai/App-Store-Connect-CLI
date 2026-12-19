@@ -99,6 +99,9 @@ Examples:
 			if dirValue == "" {
 				return metadataRequiredInputError(d, "--dir", "--dir is required")
 			}
+			if err := requireMetadataDir(d, dirValue, "--dir", []string{includeLocalizations}); err != nil {
+				return err
+			}
 
 			appValue := strings.TrimSpace(*appID)
 			platformValue := strings.TrimSpace(*platform)
@@ -201,6 +204,9 @@ func checkMetadataVersionsExistOnApp(ctx context.Context, d *shared.Deps, app, p
 	}
 	for _, version := range versions {
 		if _, _, _, err := resolveVersion(requestCtx, d, client, appID, version, platform); err != nil {
+			if errors.Is(err, asc.ErrNotFound) {
+				return shared.WithRecoveryTemplate(err, metadataValidateVersionDirNotFoundHint, "VERSION_DIR", version)
+			}
 			return err
 		}
 	}
@@ -420,16 +426,11 @@ func requireVersionDir(d *shared.Deps, versionDir, version string, entries []os.
 		}
 		found = append(found, entry.Name())
 	}
-	present := "none"
+	message := fmt.Sprintf("--version %q has no directory %s; version directories present: none", version, filepath.Join(versionDir, version))
 	if len(found) > 0 {
-		present = strings.Join(found, ", ")
+		message = fmt.Sprintf("--version %q has no directory %s; version directories present: %s; rename the one that holds %s's files to version/%s, or pass --version with one of these", version, filepath.Join(versionDir, version), strings.Join(found, ", "), version, version)
 	}
-	return metadataUsageHintError(
-		d,
-		"--version",
-		fmt.Errorf("--version %q has no directory %s; version directories present: %s", version, filepath.Join(versionDir, version), present),
-		metadataValidateVersionHint,
-	)
+	return metadataUsageHintError(d, "--version", errors.New(message), metadataValidateVersionHint)
 }
 
 type metadataFieldIntentIssue struct {

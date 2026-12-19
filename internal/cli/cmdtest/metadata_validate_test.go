@@ -755,9 +755,11 @@ func TestMetadataValidateChecksTheVersionPushReads(t *testing.T) {
 	versionsQuery := []string{"filter[versionString]=1.1", "filter[platform]=IOS", "limit=10"}
 	tests := []struct {
 		name      string
+		dirSuffix string
 		args      []string
 		stubs     []stub
 		wantErr   string
+		wantHint  string
 		wantFiles int
 	}{
 		{
@@ -769,6 +771,17 @@ func TestMetadataValidateChecksTheVersionPushReads(t *testing.T) {
 			name:    "version without a directory",
 			args:    []string{"--version", "2.0"},
 			wantErr: `--version "2.0" has no directory`,
+		},
+		{
+			name:    "version stored under another directory name",
+			args:    []string{"--version", "1.1.0"},
+			wantErr: `version directories present: 1.0, 1.1; rename the one that holds 1.1.0's files to version/1.1.0, or pass --version with one of these`,
+		},
+		{
+			name:      "dir that does not exist",
+			dirSuffix: "missing",
+			args:      []string{"--version", "1.1"},
+			wantErr:   "--dir does not exist: ",
 		},
 		{
 			name: "app has the version",
@@ -788,6 +801,16 @@ func TestMetadataValidateChecksTheVersionPushReads(t *testing.T) {
 				{matcher: asctest.GET("/v1/apps/100000001/appStoreVersions", "limit=200"), body: `{"data":[]}`},
 			},
 			wantErr: `metadata validate: app store version not found for version "1.1" and platform "IOS"`,
+		},
+		{
+			name: "app has the version under another version string",
+			args: []string{"--app", "100000001", "--version", "1.1", "--platform", "IOS"},
+			stubs: []stub{
+				{matcher: asctest.GET("/v1/apps/100000001/appStoreVersions", versionsQuery...), body: `{"data":[]}`},
+				{matcher: asctest.GET("/v1/apps/100000001/appStoreVersions", "filter[platform]=IOS", "limit=200"), body: `{"data":[{"type":"appStoreVersions","id":"version-2","attributes":{"versionString":"1.1.0","platform":"IOS","appVersionState":"PREPARE_FOR_SUBMISSION"}}]}`},
+			},
+			wantErr:  `metadata validate: app store version not found for version "1.1" and platform "IOS"`,
+			wantHint: "If one of the listed App Store versions is the release version/1.1 under --dir holds, rename that directory to its version string and rerun with --version set to it.",
 		},
 		{
 			name:    "platform without app",
@@ -817,12 +840,17 @@ func TestMetadataValidateChecksTheVersionPushReads(t *testing.T) {
 				reg.Register(stub.matcher, asctest.JSON(http.StatusOK, stub.body))
 			}
 
-			args := append([]string{"metadata", "validate", "--dir", dir, "--output", "json"}, test.args...)
+			args := append([]string{"metadata", "validate", "--dir", filepath.Join(dir, test.dirSuffix), "--output", "json"}, test.args...)
 			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), args...)
 
 			if test.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), test.wantErr) {
 					t.Fatalf("err = %v, want %q", err, test.wantErr)
+				}
+				if test.wantHint != "" {
+					if hinted, ok := errors.AsType[*shared.HintedError](err); !ok || !strings.Contains(hinted.Hint, test.wantHint) {
+						t.Fatalf("hint = %+v, want %q", hinted, test.wantHint)
+					}
 				}
 				return
 			}

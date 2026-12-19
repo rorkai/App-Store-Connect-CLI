@@ -31,7 +31,7 @@ type localizationAttributeError struct {
 func (e localizationAttributeError) Unwrap() error { return e.error }
 
 const (
-	metadataValidateVersionHint    = "Pass a version matching a directory under version/ in --dir, or omit --version to validate all metadata under --dir."
+	metadataValidateVersionHint    = "Name the directory under version/ in --dir after the App Store version string it holds and pass that string to --version, or omit --version to validate all metadata under --dir."
 	metadataLocaleFilenameHint     = "Name localization files using valid BCP-47 locale codes (for example en-US.json or default.json)."
 	metadataRootDirHint            = "Store localization JSON files under app-info/<locale>.json and version/<version>/<locale>.json under %[1]s (for example %[1]s ./metadata), or pull existing files with asc metadata pull --app APP_ID --version VERSION --dir ./metadata."
 	metadataDefaultClearHint       = "Null values cannot be used in default.json. Move explicit null clears to a locale file such as app-info/en-US.json or version/<version>/en-US.json."
@@ -40,6 +40,8 @@ const (
 	metadataLocalizationAttrHint   = "Shorten over-limit fields or fix invalid URIs, then run asc metadata validate --dir DIR to verify before pushing."
 	metadataUnreadableFileHint     = "Make each localization file under --dir a readable regular file; metadata files are read without following symlinks."
 	metadataValidateReportJSONHint = "Fix the validation errors reported on stdout, then rerun asc metadata validate --dir DIR."
+
+	metadataValidateVersionDirNotFoundHint shared.JSONHint = "If one of the listed App Store versions is the release version/VERSION_DIR under --dir holds, rename that directory to its version string and rerun with --version set to it."
 )
 
 func (e settingsSchemaError) hint() string {
