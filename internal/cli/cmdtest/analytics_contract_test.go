@@ -220,6 +220,7 @@ func TestAnalyticsSalesRejectsMalformedPeriodDateBeforeHTTP(t *testing.T) {
 		date      string
 		existing  bool
 		wantErr   string
+		wantHint  string
 		wantExit  int
 	}{
 		{
@@ -234,7 +235,22 @@ func TestAnalyticsSalesRejectsMalformedPeriodDateBeforeHTTP(t *testing.T) {
 			name:      "monthly",
 			frequency: "MONTHLY",
 			date:      "2024-02-30",
-			wantErr:   "--date must be in YYYY-MM or YYYY-MM-DD format for monthly reports",
+			wantErr:   "Error: analytics sales: --date must be in YYYY-MM or YYYY-MM-DD format for monthly reports\n",
+			wantHint:  "Pass --date as YYYY-MM or YYYY-MM-DD for --frequency MONTHLY.",
+		},
+		{
+			name:      "daily",
+			frequency: "DAILY",
+			date:      "2026/12/10",
+			wantErr:   "Error: analytics sales: --date must be in YYYY-MM-DD format for daily reports\n",
+			wantHint:  "Pass --date as YYYY-MM-DD for --frequency DAILY.",
+		},
+		{
+			name:      "weekly weekday",
+			frequency: "WEEKLY",
+			date:      "2026-12-10",
+			wantErr:   "Error: analytics sales: --date 2026-12-10 is a Thursday; weekly reports use the week's Monday 2026-12-07 or its Sunday 2026-12-13\n",
+			wantHint:  "Pass --date 2026-12-07 or 2026-12-13 for the Monday-to-Sunday week containing 2026-12-10.",
 		},
 		{
 			name:      "yearly",
@@ -287,6 +303,20 @@ func TestAnalyticsSalesRejectsMalformedPeriodDateBeforeHTTP(t *testing.T) {
 			}
 			if !bytes.Contains([]byte(gotErr), []byte(test.wantErr)) {
 				t.Fatalf("expected error to contain %q, got stderr %q, err %v", test.wantErr, stderr, runErr)
+			}
+			if test.wantHint != "" {
+				_, jsonStderr, _ := runWithDeps(t, client, append([]string{"--error-format", "json"}, args...)...)
+				var envelope struct {
+					Error struct {
+						Hint string `json:"hint"`
+					} `json:"error"`
+				}
+				if err := json.Unmarshal([]byte(jsonStderr), &envelope); err != nil {
+					t.Fatalf("decode stderr %q: %v", jsonStderr, err)
+				}
+				if envelope.Error.Hint != test.wantHint {
+					t.Fatalf("hint = %q, want %q", envelope.Error.Hint, test.wantHint)
+				}
 			}
 			if clientFactoryCalls != 0 {
 				t.Fatalf("client factory calls = %d, want 0", clientFactoryCalls)
