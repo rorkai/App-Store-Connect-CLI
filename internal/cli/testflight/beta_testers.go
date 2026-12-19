@@ -1173,6 +1173,7 @@ Examples:
 
 			invitation, err := client.CreateBetaTesterInvitation(requestCtx, resolvedAppID, testerID)
 			if err != nil {
+				err = explainInviteBuildInBetaReview(requestCtx, client, resolvedAppID, emailValue, err)
 				return fmt.Errorf("beta-testers invite: failed to create invitation: %w", err)
 			}
 
@@ -1186,6 +1187,33 @@ Examples:
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+const inviteBuildInBetaReviewHint shared.JSONHint = "Build BUILD_ID of this app is waiting for or in Beta App Review, and TestFlight makes a build installable for external testers only after Apple approves it. Check its review with `asc testflight review submissions list --build-id BUILD_ID` and retry `asc testflight testers invite --app APP_ID --email EMAIL` once its betaReviewState is APPROVED; adding the build to a group again or retrying sooner gets the same error."
+
+// explainInviteBuildInBetaReview replaces the next step for Apple's 409
+// STATE_ERROR.TESTER_INVITE.NO_INSTALLABLE_BUILDS when the app has a build
+// whose beta app review is still open: until Apple approves it, adding it to
+// a group or inviting again gets the same 409. Any other error, a failed
+// read, or no build in review returns err unchanged.
+func explainInviteBuildInBetaReview(ctx context.Context, client *asc.Client, appID, email string, err error) error {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || !slices.Contains(apiErr.AllCodes, "STATE_ERROR.TESTER_INVITE.NO_INSTALLABLE_BUILDS") {
+		return err
+	}
+	builds, readErr := client.GetBuilds(ctx, appID,
+		asc.WithBuildsBetaReviewStates([]string{"WAITING_FOR_REVIEW", "IN_REVIEW"}),
+		asc.WithBuildsExpired(false),
+		asc.Limit[asc.BuildsOption](1),
+	)
+	if readErr != nil || builds == nil || len(builds.Data) == 0 || strings.TrimSpace(builds.Data[0].ID) == "" {
+		return err
+	}
+	return shared.WithRecoveryTemplate(err, inviteBuildInBetaReviewHint,
+		"BUILD_ID", shared.SanitizeTerminal(strings.TrimSpace(builds.Data[0].ID)),
+		"APP_ID", shared.SanitizeTerminal(appID),
+		"EMAIL", shared.SanitizeTerminal(email),
+	)
 }
 
 // betaTesterBuildOwner returns the app that owns buildID, rejecting a build

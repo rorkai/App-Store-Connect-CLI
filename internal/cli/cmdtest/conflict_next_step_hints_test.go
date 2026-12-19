@@ -34,6 +34,9 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 	// and POST /v1/subscriptionVersions.
 	const inflightVersionBody = `{"errors":[{"status":"409","code":"STATE_ERROR.ALREADY_EXISTS","title":"Version already exists.","detail":"Apple conflict detail."}]}`
 
+	const noInstallableBuildsBody = `{"errors":[{"status":"409","code":"STATE_ERROR.TESTER_INVITE.NO_INSTALLABLE_BUILDS","title":"Tester invite cannot be sent","detail":"Apple conflict detail."}]}`
+	buildsInBetaReview := asctest.GET("/v1/builds", "filter[app]=app-1", "filter[betaAppReviewSubmission.betaReviewState]=WAITING_FOR_REVIEW,IN_REVIEW", "filter[expired]=false", "limit=1")
+
 	tests := []struct {
 		args                []string
 		lookupTester        bool
@@ -169,8 +172,17 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			args:         []string{"testflight", "testers", "invite", "--app", "app-1", "--email", "tester@example.com"},
 			lookupTester: true,
 			request:      asctest.POST("/v1/betaTesterInvitations").JSONBody(`{"data":{"type":"betaTesterInvitations","relationships":{"app":{"data":{"type":"apps","id":"app-1"}},"betaTester":{"data":{"type":"betaTesters","id":"tester-1"}}}}}`),
-			body:         `{"errors":[{"status":"409","code":"STATE_ERROR.TESTER_INVITE.NO_INSTALLABLE_BUILDS","title":"Tester invite cannot be sent","detail":"Apple conflict detail."}]}`,
+			lookups:      []conflictLookup{{buildsInBetaReview, `{"data":[],"links":{"self":"/v1/builds"}}`}},
+			body:         noInstallableBuildsBody,
 			wantHint:     "Hint: TestFlight has no valid, non-expired build assigned to a group for this tester. Check recent builds with `asc builds list --app APP_ID` and add an active build to the tester's group with `asc builds add-groups --build-id BUILD_ID --group GROUP_ID` before inviting.",
+		},
+		{
+			args:         []string{"testflight", "testers", "invite", "--app", "app-1", "--email", "tester@example.com"},
+			lookupTester: true,
+			request:      asctest.POST("/v1/betaTesterInvitations").JSONBody(`{"data":{"type":"betaTesterInvitations","relationships":{"app":{"data":{"type":"apps","id":"app-1"}},"betaTester":{"data":{"type":"betaTesters","id":"tester-1"}}}}}`),
+			lookups:      []conflictLookup{{buildsInBetaReview, `{"data":[{"type":"builds","id":"build-9","attributes":{"version":"42","expired":false}}],"links":{"self":"/v1/builds"}}`}},
+			body:         noInstallableBuildsBody,
+			wantHint:     "Hint: Build build-9 of this app is waiting for or in Beta App Review, and TestFlight makes a build installable for external testers only after Apple approves it. Check its review with `asc testflight review submissions list --build-id build-9` and retry `asc testflight testers invite --app app-1 --email tester@example.com` once its betaReviewState is APPROVED; adding the build to a group again or retrying sooner gets the same error.",
 		},
 		{
 			args:     []string{"analytics", "request", "--app", "app-1", "--access-type", "ONGOING"},
