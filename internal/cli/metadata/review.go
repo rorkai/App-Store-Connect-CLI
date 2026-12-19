@@ -495,11 +495,11 @@ func readMetadataPlanArtifact(d *shared.Deps, path string) (MetadataPlanArtifact
 		if os.IsNotExist(err) {
 			return MetadataPlanArtifact{}, shared.WithJSONRecoveryHint(d.MissingUsageErrorf("metadata plan artifact not found at %s; run asc metadata plan first", path), metadataPlanRecovery)
 		}
-		return MetadataPlanArtifact{}, fmt.Errorf("metadata plan: read %s: %w", path, err)
+		return MetadataPlanArtifact{}, shared.ClassifyLocalFileError(fmt.Errorf("metadata plan: read %s: %w", path, err), "--review-dir", "")
 	}
 	var artifact MetadataPlanArtifact
 	if err := decodeStrictJSON(data, &artifact); err != nil {
-		return MetadataPlanArtifact{}, fmt.Errorf("metadata plan: parse %s: %w", path, err)
+		return MetadataPlanArtifact{}, shared.WithJSONRecoveryHint(shared.ClassifyLocalFileError(fmt.Errorf("metadata plan: parse %s: %w", path, err), "--review-dir", shared.DiagnosticFileInvalidFormat), metadataPlanRecovery)
 	}
 	if artifact.SchemaVersion != metadataReviewSchemaV1 {
 		return MetadataPlanArtifact{}, d.InvalidUsageErrorf("unsupported metadata plan schema version %d", artifact.SchemaVersion)
