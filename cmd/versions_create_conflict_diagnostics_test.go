@@ -116,7 +116,7 @@ func TestRunVersionsCreateConflictJSONHintFollowsVersionState(t *testing.T) {
 			createBody:   versionsCreateBlocked409,
 			listStatus:   http.StatusOK,
 			listBody:     `{"data":[{"type":"appStoreVersions","id":"ver-review","attributes":{"versionString":"1.1.0","platform":"IOS","appVersionState":"WAITING_FOR_REVIEW"}}]}`,
-			wantJSONHint: "A version that is not live yet and can no longer be edited usually blocks creating another version. Check its state with asc versions list --app APP_ID, then release it if it is approved or wait until it is released.",
+			wantJSONHint: "A version that is not live yet and can no longer be edited usually blocks creating another version. Check its state with asc versions list --app APP_ID, then wait until review finishes or it is released, or inspect it with asc versions view --version-id VERSION_ID.",
 		},
 		{
 			name:         "only live versions",
