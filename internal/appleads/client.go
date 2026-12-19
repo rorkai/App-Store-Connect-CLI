@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -113,14 +114,18 @@ func NewClient(credentials Credentials, opts ...ClientOption) (*Client, error) {
 	return client, nil
 }
 
+// ErrInvalidAdAccountID reports an ad account ID that cannot be sent in the
+// Apple Ads context header.
+var ErrInvalidAdAccountID = errors.New("invalid ad account ID")
+
 // ValidateAdAccountID rejects values that cannot safely be placed in the
 // Apple Ads ad-account context header.
 func ValidateAdAccountID(value string) error {
 	if strings.ContainsRune(value, ';') {
-		return fmt.Errorf("invalid ad account ID: semicolons are not allowed")
+		return fmt.Errorf("%w: semicolons are not allowed", ErrInvalidAdAccountID)
 	}
 	if strings.IndexFunc(value, unicode.IsControl) >= 0 {
-		return fmt.Errorf("invalid ad account ID: control characters are not allowed")
+		return fmt.Errorf("%w: control characters are not allowed", ErrInvalidAdAccountID)
 	}
 	return nil
 }

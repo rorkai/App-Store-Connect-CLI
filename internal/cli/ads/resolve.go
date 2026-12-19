@@ -28,6 +28,9 @@ func resolvePlatformClientAndAdAccountID(ctx context.Context, d *shared.Deps, fl
 	if errors.Is(err, errAdAccountRequired) {
 		return nil, "", shared.WithJSONRecoveryHint(d.UsageErr(err), "Run asc ads auth discover with the same Ads profile and pass an accessible account ID with --ad-account.")
 	}
+	if errors.Is(err, appleads.ErrInvalidAdAccountID) {
+		return nil, "", d.UsageErr(err)
+	}
 	return client, adAccountID, err
 }
 
@@ -216,7 +219,11 @@ func resolveAdAccountIDWithSource(flags commonFlags, credentials appleads.Creden
 
 func normalizeAdAccountIDWithSource(raw, source string) (string, string, error) {
 	if err := appleads.ValidateAdAccountID(raw); err != nil {
-		return "", "", fmt.Errorf("%s: %w", source, err)
+		parameter := ""
+		if source == "--ad-account" {
+			parameter = source
+		}
+		return "", "", shared.WithDiagnostic(fmt.Errorf("%s: %w", source, err), shared.DiagnosticInvalidInput, parameter)
 	}
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
