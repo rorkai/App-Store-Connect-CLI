@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -293,7 +294,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 	}
 	if err == nil {
 		for _, versionEntry := range versionEntries {
-			if !versionEntry.IsDir() {
+			if !isVersionDirEntry(versionDir, versionEntry) {
 				continue
 			}
 			version := versionEntry.Name()
@@ -413,12 +414,27 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 	return result, nil
 }
 
+// RequireVersionDir reports a usage error, with recovery guidance naming
+// dirFlag, when dir has a version/ directory without a directory for version.
+// A dir without version/ passes: push then leaves version metadata unmanaged.
+func RequireVersionDir(d *shared.Deps, dir, dirFlag, version string) error {
+	versionsRoot := filepath.Join(dir, versionDirName)
+	entries, err := os.ReadDir(versionsRoot)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("failed to read %s: %w", versionsRoot, err)
+	}
+	return requireVersionDir(d, versionsRoot, version, entries, shared.JSONHint(fmt.Sprintf(metadataPushVersionHint, dirFlag)))
+}
+
 // requireVersionDir reports a usage error when entries, the listing of
 // versionDir, has no directory named version.
 func requireVersionDir(d *shared.Deps, versionDir, version string, entries []os.DirEntry, hint shared.JSONHint) error {
 	found := make([]string, 0, len(entries))
 	for _, entry := range entries {
-		if !entry.IsDir() {
+		if !isVersionDirEntry(versionDir, entry) {
 			continue
 		}
 		if entry.Name() == version {
@@ -431,6 +447,19 @@ func requireVersionDir(d *shared.Deps, versionDir, version string, entries []os.
 		message = fmt.Sprintf("--version %q has no directory %s; version directories present: %s; rename the one that holds %s's files to version/%s, or pass --version with one of these", version, filepath.Join(versionDir, version), strings.Join(found, ", "), version, version)
 	}
 	return metadataUsageHintError(d, "--version", errors.New(message), hint)
+}
+
+// isVersionDirEntry reports whether entry, listed in versionDir, is a
+// directory or a symlink to one, as os.ReadDir on its path reads both.
+func isVersionDirEntry(versionDir string, entry os.DirEntry) bool {
+	if entry.IsDir() {
+		return true
+	}
+	if entry.Type()&fs.ModeSymlink == 0 {
+		return false
+	}
+	info, err := os.Stat(filepath.Join(versionDir, entry.Name()))
+	return err == nil && info.IsDir()
 }
 
 type metadataFieldIntentIssue struct {

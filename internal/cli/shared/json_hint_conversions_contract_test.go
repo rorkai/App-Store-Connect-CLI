@@ -44,6 +44,7 @@ var reviewedJSONHintConversions = map[string]string{
 	"internal/cli/metadata/push.go:loadLocalMetadataWithAssets":                                   "dirFlag is a source flag name",
 	"internal/cli/metadata/settings.go:readMetadataSettingFile":                                   "settingsSchemaError.hint returns source text for the scope",
 	"internal/cli/metadata/settings.go:requireMetadataDir":                                        "dirFlag and scope names are source constants",
+	"internal/cli/metadata/validate.go:RequireVersionDir":                                         "dirFlag is a source flag name",
 	"internal/cli/metadata/validate.go:newMetadataValidateCommand":                                "formats source constants only",
 	"internal/cli/shared/ambiguous.go:jsonRecoveryHint":                                           "e.Flag is one of the three case labels",
 	"internal/cli/shared/errors.go:recoveryHint":                                                  "InvalidFlagValueError.Flag and Allowed come from the normalizer's source flag name and allowed list",

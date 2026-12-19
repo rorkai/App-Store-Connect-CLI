@@ -10,6 +10,7 @@ import (
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/metadata"
 	routingcoveragecli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/routingcoverage"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
@@ -130,6 +131,12 @@ Examples:
 				selectedCopyFields, err = shared.ResolveVersionMetadataCopyFields(copyFieldsValue, excludeFieldsValue)
 				if err != nil {
 					return d.UsageErr(err)
+				}
+			}
+
+			if trimmedMetadataDir != "" {
+				if err := metadata.RequireVersionDir(d, trimmedMetadataDir, "--metadata-dir", trimmedVersion); err != nil {
+					return err
 				}
 			}
 
