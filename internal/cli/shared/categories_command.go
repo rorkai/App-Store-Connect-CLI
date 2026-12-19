@@ -93,7 +93,10 @@ func NewCategoriesSetCommand(config CategoriesSetCommandConfig) *ffcli.Command {
 
 			resp, err := client.UpdateAppInfoCategories(requestCtx, resolvedAppInfoID, primaryValue, secondaryValue, primarySubOneValue, primarySubTwoValue, secondarySubOneValue, secondarySubTwoValue)
 			if err != nil {
-				return fmt.Errorf("%s: %w", config.ErrorPrefix, err)
+				return WithSubcategoryParentHint(requestCtx, client, fmt.Errorf("%s: %w", config.ErrorPrefix, err),
+					CategorySlot{Value: primaryValue, Input: "--primary", SubcategoryInput: "--primary-subcategory-one"},
+					CategorySlot{Value: secondaryValue, Input: "--secondary", SubcategoryInput: "--secondary-subcategory-one"},
+				)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)

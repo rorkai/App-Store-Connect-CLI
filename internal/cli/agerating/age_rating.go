@@ -377,7 +377,7 @@ Examples:
 
 			resp, err := client.UpdateAgeRatingDeclaration(requestCtx, idValue, attributes)
 			if err != nil {
-				return explainAgeRatingEditError(err)
+				return explainAgeRatingEditError(requestCtx, client, err, appValue, appInfoValue)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -424,11 +424,37 @@ var ageRatingAttributeFlags = map[string]string{
 
 const ageRatingStateConflictHint = "App Store Connect changes the age rating only while its app info is editable, such as PREPARE_FOR_SUBMISSION. Check app info states with `asc apps info list --app APP_ID` and retry with --app-info-id APP_INFO_ID on an editable one, or create the next version with `asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM` first."
 
+const ageRatingEditableAppInfoHint shared.JSONHint = "App info APP_INFO_ID is not editable; the app's editable app info is EDITABLE_APP_INFO_ID. Retry with --app-info-id EDITABLE_APP_INFO_ID, or omit --app-info-id to let --app select it."
+
+// editableAppInfoID returns the app info that --app alone would select when it
+// differs from the explicit appInfoID, or "" when there is none to suggest.
+func editableAppInfoID(ctx context.Context, client *asc.Client, appID, appInfoID string) string {
+	if appID == "" || appInfoID == "" {
+		return ""
+	}
+	candidates, err := client.ListAppInfoCandidatesForApp(ctx, appID)
+	if err != nil {
+		return ""
+	}
+	current := asc.CurrentAppInfoCandidates(candidates)
+	var selected asc.AppInfoCandidate
+	var ok bool
+	if len(current) == 1 {
+		selected, ok = current[0], true
+	} else {
+		selected, ok = shared.AutoSelectAppInfo(current)
+	}
+	if !ok || selected.ID == "" || selected.ID == appInfoID {
+		return ""
+	}
+	return selected.ID
+}
+
 // explainAgeRatingEditError classifies an App Store Connect 409 for the
 // declaration PATCH and names the flag behind Apple's source pointer. The
 // *asc.APIError stays in the chain, so the exit code and Apple's text are
 // unchanged.
-func explainAgeRatingEditError(err error) error {
+func explainAgeRatingEditError(ctx context.Context, client *asc.Client, err error, appID, appInfoID string) error {
 	wrapped := fmt.Errorf("age-rating edit: %w", err)
 	apiErr, ok := errors.AsType[*asc.APIError](err)
 	if !ok || apiErr.StatusCode != http.StatusConflict {
@@ -442,6 +468,12 @@ func explainAgeRatingEditError(err error) error {
 		}
 	}
 	if strings.HasPrefix(apiErr.Code, "STATE_ERROR") {
+		if editable := editableAppInfoID(ctx, client, appID, appInfoID); editable != "" {
+			return shared.WithDiagnostic(shared.WithRecoveryTemplate(wrapped, ageRatingEditableAppInfoHint,
+				"EDITABLE_APP_INFO_ID", asc.SanitizeTerminalText(editable),
+				"APP_INFO_ID", asc.SanitizeTerminalText(appInfoID),
+			), shared.DiagnosticStateNotReady, "")
+		}
 		return shared.WithDiagnostic(shared.WithRecoveryHints(wrapped, ageRatingStateConflictHint, ageRatingStateConflictHint), shared.DiagnosticStateNotReady, "")
 	}
 	return shared.WithDiagnostic(wrapped, shared.DiagnosticResourceConflict, "")

@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -253,6 +254,24 @@ func TestResolveCredentialsCorruptConfigIsInvalidFormat(t *testing.T) {
 				t.Fatalf("DiagnosticFromError() = %+v, %v; want %s", diagnostic, ok, shared.DiagnosticFileInvalidFormat)
 			}
 		})
+	}
+}
+
+func TestResolveCredentialsReportsUnreadableKeychainAsUnusableCredentials(t *testing.T) {
+	setAdsResolverTestEnv(t)
+	readFailure := fmt.Errorf("cannot read the keychain: %w", auth.ErrKeychainReadFailed)
+	original := getAdsCredentialsWithSource
+	getAdsCredentialsWithSource = func(string) (appleads.Credentials, string, error) {
+		return appleads.Credentials{}, "", readFailure
+	}
+	t.Cleanup(func() { getAdsCredentialsWithSource = original })
+
+	for _, profile := range []string{"", "stored"} {
+		_, err := resolveCredentials(commonFlags{AdsProfile: &profile})
+		diagnostic, ok := shared.DiagnosticFromError(err)
+		if !errors.Is(err, appleads.ErrMissingCredentials) || !errors.Is(err, auth.ErrKeychainReadFailed) || !ok || diagnostic.Code != shared.DiagnosticDependencyFailed {
+			t.Fatalf("resolveCredentials(%q) error = %v, diagnostic = %+v; want unusable credentials typed dependency_failed", profile, err, diagnostic)
+		}
 	}
 }
 
