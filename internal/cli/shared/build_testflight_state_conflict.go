@@ -10,8 +10,8 @@ import (
 
 const (
 	buildTestFlightStateConflictHint JSONHint = "Build BUILD_ID has internalBuildState STATE, so App Store Connect does not accept testers for it yet. Retrying fails the same way until it reaches READY_FOR_BETA_TESTING or IN_BETA_TESTING; check it with asc builds build-beta-detail view --build-id BUILD_ID."
-	buildMissingExportComplianceHint JSONHint = "Build BUILD_ID has internalBuildState STATE, so App Store Connect does not accept testers until its export compliance is answered. Answer it with asc builds update --build-id BUILD_ID --uses-non-exempt-encryption=false (or =true with an encryption declaration), then retry."
-	buildExpiredHint                 JSONHint = "Build BUILD_ID has internalBuildState STATE and will not accept testers again. Pick a current build with asc builds list --app APP_ID, or upload a new one."
+	buildMissingExportComplianceHint JSONHint = "Build BUILD_ID has internalBuildState MISSING_EXPORT_COMPLIANCE, so App Store Connect does not accept testers until its export compliance is answered. Answer it with asc builds update --build-id BUILD_ID --uses-non-exempt-encryption=false (or =true with an encryption declaration), then retry."
+	buildExpiredHint                 JSONHint = "Build BUILD_ID has internalBuildState EXPIRED and will not accept testers again. Pick a current build with asc builds list --app APP_ID, or upload a new one."
 )
 
 // WithBuildTestFlightStateConflict explains an App Store Connect 409 from

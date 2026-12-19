@@ -37,6 +37,18 @@ func registerInFlightVersionLocalization(reg *asctest.Registry) {
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"ver-116","attributes":{"platform":"IOS","versionString":"1.16","appStoreState":"WAITING_FOR_REVIEW","appVersionState":"WAITING_FOR_REVIEW"}},{"type":"appStoreVersions","id":"ver-115","attributes":{"platform":"IOS","versionString":"1.15","appStoreState":"READY_FOR_SALE","appVersionState":"READY_FOR_DISTRIBUTION"}}],"links":{"self":"x"}}`))
 }
 
+// registerOnlyLiveVersionLocalization serves the localization loc-116 of
+// the live version 1.16 on an app with no other version, so the next
+// version has to be created.
+func registerOnlyLiveVersionLocalization(reg *asctest.Registry) {
+	reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc-116", "include=appStoreVersion", "fields[appStoreVersionLocalizations]=locale,appStoreVersion"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"loc-116","attributes":{"locale":"en-US"},"relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"ver-116"}}}},"links":{"self":"x"}}`))
+	reg.Register(asctest.GET("/v1/appStoreVersions/ver-116", "include=app"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"ver-116","attributes":{"platform":"IOS","versionString":"1.16","appStoreState":"READY_FOR_SALE","appVersionState":"READY_FOR_DISTRIBUTION"},"relationships":{"app":{"data":{"type":"apps","id":"100"}}}},"links":{"self":"x"}}`))
+	reg.Register(asctest.GET("/v1/apps/100/appStoreVersions", "filter[platform]=IOS", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"ver-116","attributes":{"platform":"IOS","versionString":"1.16","appStoreState":"READY_FOR_SALE","appVersionState":"READY_FOR_DISTRIBUTION"}}],"links":{"self":"x"}}`))
+}
+
 const liveVersionFacts = "belongs to version 1.16 (IOS, id ver-116), which is READY_FOR_DISTRIBUTION, and App Store Connect changes screenshots only on an editable version. A version created with --copy-metadata-from has its own localizations and screenshots with different IDs.\nVersion 1.17 (PREPARE_FOR_SUBMISSION) is editable: use its en-US localization, listed with `asc screenshots list --version-localization \"loc-117\"`."
 
 // A screenshot ID listed from the live version, not from a draft copied from
@@ -68,6 +80,13 @@ func TestScreenshotsDeleteConflictNamesOwningVersion(t *testing.T) {
 			owner:      registerInFlightVersionLocalization,
 			jsonErrors: true,
 			wantHint:   `"hint":"The screenshot's App Store version is not editable, no version on its platform is editable, and App Store Connect creates no new version there until the version in progress is released or leaves review. Find that version and its state with asc versions list --app APP_ID --platform PLATFORM, then see its next step with asc review status --app APP_ID --version-id VERSION_ID."`,
+		},
+		{
+			name:       "owning version live and no other version, JSON error",
+			screenshot: asctest.JSON(http.StatusOK, `{"data":{"type":"appScreenshots","id":"shot-1","relationships":{"appScreenshotSet":{"data":{"type":"appScreenshotSets","id":"set-1"}}}},"links":{"self":"x"}}`),
+			owner:      registerOnlyLiveVersionLocalization,
+			jsonErrors: true,
+			wantHint:   "create the next one with asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM --copy-metadata-from VERSION",
 		},
 		{
 			name:       "owning version unreadable",

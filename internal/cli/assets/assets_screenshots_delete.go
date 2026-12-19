@@ -136,6 +136,8 @@ Examples:
 
 const screenshotVersionNotEditableHint shared.JSONHint = "The screenshot's App Store version is not editable. A version created with --copy-metadata-from has its own localizations and screenshots with different IDs. Find the editable version with asc versions list --app APP_ID, then list its screenshots with asc screenshots list --version VERSION_ID."
 
+const screenshotVersionCreateNextHint shared.JSONHint = "The screenshot's App Store version is not editable and no version on its platform is editable, so create the next one with asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM --copy-metadata-from VERSION, then list its screenshots with asc screenshots list --version VERSION_ID."
+
 const screenshotVersionInFlightHint shared.JSONHint = "The screenshot's App Store version is not editable, no version on its platform is editable, and App Store Connect creates no new version there until the version in progress is released or leaves review. Find that version and its state with asc versions list --app APP_ID --platform PLATFORM, then see its next step with asc review status --app APP_ID --version-id VERSION_ID."
 
 // withScreenshotOwnerVersionFacts names the App Store version that owns a
@@ -175,6 +177,7 @@ func withScreenshotVersionFacts(ctx context.Context, client *asc.Client, subject
 		line += "\n" + owner.InFlight
 		hint = screenshotVersionInFlightHint
 	default:
+		hint = screenshotVersionCreateNextHint
 		line += fmt.Sprintf("\nNo %s version is editable: create the next one with `asc versions create --app %q --version NEXT_VERSION --platform %s --copy-metadata-from %q`.", owner.Platform, owner.AppID, owner.Platform, owner.VersionString)
 	}
 	return shared.WithRecoveryHints(err, line, hint)
