@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 type metadataScopeFixture struct {
@@ -315,5 +316,25 @@ func TestMetadataPushRejectsTreeWithOnlyEmptyScopeDir(t *testing.T) {
 	}
 	if got := fixture.seen(""); len(got) != 0 {
 		t.Fatalf("expected no requests for an empty metadata tree, got %v", got)
+	}
+}
+
+func TestMetadataPushRejectsVersionDirWithoutRequestedVersion(t *testing.T) {
+	setupMetadataScopeEnv(t)
+	dir := t.TempDir()
+	writeMetadataScopeFile(t, filepath.Join(dir, "app-info", "en-US.json"), `{"name":"App Name","subtitle":"Local subtitle"}`)
+	writeMetadataScopeFile(t, filepath.Join(dir, "version", "1.2", "en-US.json"), `{"description":"Local description"}`)
+	fixture := installMetadataScopeTransport(t)
+
+	_, stderr, err := runMetadataScopePush(t, "--dir", dir, "--dry-run")
+	wantErr := `--version "1.2.3" has no directory ` + filepath.Join(dir, "version", "1.2.3") + `; version directories present: 1.2; rename the one that holds 1.2.3's files to version/1.2.3, or pass --version with one of these`
+	if err == nil || !strings.Contains(err.Error(), wantErr) {
+		t.Fatalf("err = %v, want %q\nstderr=%q", err, wantErr, stderr)
+	}
+	if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticInvalidInput || diagnostic.Parameter != "--version" {
+		t.Fatalf("diagnostic = %+v, %v; want invalid_input on --version", diagnostic, ok)
+	}
+	if got := fixture.seen(""); len(got) != 0 {
+		t.Fatalf("expected no requests, got %v", got)
 	}
 }

@@ -226,8 +226,9 @@ Notes:
   - Preview validation requires ffprobe on PATH (provided by FFmpeg).
   - default.json fallback is applied only when --allow-deletes is not set.
   - with --allow-deletes, remote locales missing locally are planned as deletes.
-  - a missing app-info/ or version/<version>/ directory leaves that scope unmanaged;
+  - a missing app-info/ or version/ directory leaves that scope unmanaged;
     an existing directory manages every locale in that scope.
+  - a version/ directory without version/<version>/ is rejected before any request.
   - --dir must contain at least one metadata .json file or selected store asset; an empty tree is rejected.
   - applying an explicit null field clear requires --confirm.
   - omitted fields are treated as no-op; they do not imply deletion.
@@ -473,7 +474,17 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 	if err != nil {
 		return localMetadataBundle{}, d.UsageErr(err)
 	}
-	versionDir := filepath.Join(dir, versionDirName, resolvedVersion)
+	versionsRoot := filepath.Join(dir, versionDirName)
+	versionRootEntries, err := os.ReadDir(versionsRoot)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return localMetadataBundle{}, fmt.Errorf("failed to read %s: %w", versionsRoot, err)
+	}
+	if err == nil {
+		if err := requireVersionDir(d, versionsRoot, resolvedVersion, versionRootEntries, metadataPushVersionHint); err != nil {
+			return localMetadataBundle{}, err
+		}
+	}
+	versionDir := filepath.Join(versionsRoot, resolvedVersion)
 	versionEntries, err := os.ReadDir(versionDir)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return localMetadataBundle{}, fmt.Errorf("failed to read %s: %w", versionDir, err)
