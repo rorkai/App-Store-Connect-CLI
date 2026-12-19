@@ -95,7 +95,7 @@ func openAnalyticsOutputParent(d *shared.Deps, outputDir string) (rootfs.Root, *
 	} else if errors.Is(err, os.ErrNotExist) {
 		return root, parent, parentPath, destination, nil
 	} else {
-		err = fmt.Errorf("inspect output directory %q: %w", outputDir, err)
+		err = analyticsOutputDirError(fmt.Errorf("inspect output directory %q: %w", outputDir, err))
 	}
 	parent.Close()
 	root.Close()
@@ -203,11 +203,11 @@ func downloadAnalyticsInstanceWithClient(ctx context.Context, d *shared.Deps, cl
 
 	stagingName := ".asc-analytics-" + rand.Text() + ".tmp"
 	if err := parent.Mkdir(stagingName, 0o700); err != nil {
-		return nil, fmt.Errorf("create staging directory: %w", err)
+		return nil, analyticsOutputDirError(fmt.Errorf("create staging directory: %w", err))
 	}
 	stagingInfo, err := parent.Lstat(stagingName)
 	if err != nil {
-		return nil, fmt.Errorf("inspect staging directory: %w", err)
+		return nil, analyticsOutputDirError(fmt.Errorf("inspect staging directory: %w", err))
 	}
 	if !stagingInfo.IsDir() {
 		return nil, errors.New("staging directory changed during creation")
@@ -227,12 +227,12 @@ func downloadAnalyticsInstanceWithClient(ctx context.Context, d *shared.Deps, cl
 	}()
 	staging, err := parent.OpenRoot(stagingName)
 	if err != nil {
-		return nil, fmt.Errorf("open staging directory: %w", err)
+		return nil, analyticsOutputDirError(fmt.Errorf("open staging directory: %w", err))
 	}
 	defer staging.Close()
 	opened, err := staging.Stat(".")
 	if err != nil {
-		return nil, fmt.Errorf("inspect opened staging directory: %w", err)
+		return nil, analyticsOutputDirError(fmt.Errorf("inspect opened staging directory: %w", err))
 	}
 	if !os.SameFile(stagingInfo, opened) {
 		return nil, errors.New("staging directory changed during creation")
@@ -257,11 +257,11 @@ func downloadAnalyticsInstanceWithClient(ctx context.Context, d *shared.Deps, cl
 		return nil, err
 	}
 	if err := staging.Close(); err != nil {
-		return nil, fmt.Errorf("close staging directory: %w", err)
+		return nil, analyticsOutputDirError(fmt.Errorf("close staging directory: %w", err))
 	}
 	anchored, err := root.ContainsAnchoredPath(parentPath, parent)
 	if err != nil {
-		return nil, fmt.Errorf("verify output directory parent: %w", err)
+		return nil, analyticsOutputDirError(fmt.Errorf("verify output directory parent: %w", err))
 	}
 	if !anchored {
 		return nil, errors.New("output directory parent changed during download")
@@ -278,7 +278,7 @@ func downloadAnalyticsInstanceWithClient(ctx context.Context, d *shared.Deps, cl
 			const hint = "Choose an --output-dir on a local filesystem, or download one segment at a time with --segment-id SEGMENT_ID."
 			return nil, shared.WithRecoveryHints(shared.NewErrorWithCause(unsupported, err), hint, hint)
 		}
-		return nil, fmt.Errorf("publish output directory %q: %w", outputDir, err)
+		return nil, analyticsOutputDirError(fmt.Errorf("publish output directory %q: %w", outputDir, err))
 	}
 	published = true
 	return result, nil
@@ -289,7 +289,7 @@ var renameNoReplaceInRoot = secureopen.RenameNoReplaceInRoot
 func checkAnalyticsStagingDirectory(parent *os.Root, name string, expected os.FileInfo) error {
 	current, err := parent.Lstat(name)
 	if err != nil {
-		return fmt.Errorf("inspect staging directory: %w", err)
+		return analyticsOutputDirError(fmt.Errorf("inspect staging directory: %w", err))
 	}
 	if !os.SameFile(expected, current) {
 		return errors.New("staging directory changed during download")
@@ -345,7 +345,8 @@ func stageAnalyticsSegment(ctx context.Context, d *shared.Deps, client *asc.Clie
 			checksum.Reset()
 			reader = io.TeeReader(reader, checksum)
 		}
-		return writeStagedAnalyticsFile(staging, compressed, reader)
+		size, err := writeStagedAnalyticsFile(staging, compressed, reader)
+		return size, analyticsOutputDirError(err)
 	})
 	if err != nil {
 		return asc.AnalyticsReportSegmentDownload{}, err
@@ -362,20 +363,37 @@ func stageAnalyticsSegment(ctx context.Context, d *shared.Deps, client *asc.Clie
 	}
 	source, err := secureopen.OpenExistingNoFollowInRoot(staging, compressed)
 	if err != nil {
-		return asc.AnalyticsReportSegmentDownload{}, fmt.Errorf("open gzip file: %w", err)
+		return asc.AnalyticsReportSegmentDownload{}, analyticsOutputDirError(fmt.Errorf("open gzip file: %w", err))
 	}
 	defer source.Close()
 	gzipReader, err := gzip.NewReader(source)
 	if err != nil {
-		return asc.AnalyticsReportSegmentDownload{}, fmt.Errorf("decompress file: %w", err)
+		return asc.AnalyticsReportSegmentDownload{}, analyticsDecompressError(err)
 	}
 	defer gzipReader.Close()
 	result.DecompressedSize, err = writeStagedAnalyticsFile(staging, name, gzipReader)
 	if err != nil {
-		return asc.AnalyticsReportSegmentDownload{}, fmt.Errorf("decompress file: %w", err)
+		return asc.AnalyticsReportSegmentDownload{}, analyticsDecompressError(err)
 	}
 	result.DecompressedPath = filepath.Join(outputDir, name)
 	return result, nil
+}
+
+// analyticsOutputDirError types a local filesystem failure under --output-dir.
+func analyticsOutputDirError(err error) error {
+	return shared.ClassifyLocalFileError(err, "--output-dir", "")
+}
+
+// analyticsDecompressError types a segment that is not complete gzip data as
+// invalid input to --decompress; any other failure is a local write failure.
+func analyticsDecompressError(err error) error {
+	err = fmt.Errorf("decompress file: %w", err)
+	if !errors.Is(err, gzip.ErrHeader) && !errors.Is(err, gzip.ErrChecksum) && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		return analyticsOutputDirError(err)
+	}
+	const hint = "The downloaded segment is not complete gzip data, so nothing was saved. Rerun without --decompress to keep the .gz files as downloaded."
+	err = &shared.HintedError{Err: shared.NewValidationError(err), Hint: hint}
+	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, hint), shared.DiagnosticFileInvalidFormat, "--decompress")
 }
 
 func writeStagedAnalyticsFile(staging *os.Root, name string, reader io.Reader) (int64, error) {

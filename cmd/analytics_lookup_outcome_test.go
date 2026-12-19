@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +23,8 @@ func TestRunAnalyticsLookupFailureOutcome(t *testing.T) {
 		args           []string
 		instances      string
 		segments       string
+		segmentBody    string
+		readOnlyDir    string
 		noInstance     bool
 		wantExit       int
 		wantStderr     string
@@ -71,6 +74,28 @@ func TestRunAnalyticsLookupFailureOutcome(t *testing.T) {
 			wantDiagnosis: shared.DiagnosticStateNotReady,
 		},
 		{
+			name:          "download all segments with a segment that is not gzip",
+			args:          []string{"analytics", "download", "--request-id", requestID, "--instance-id", "inst-1", "--all-segments", "--output-dir", "report", "--decompress"},
+			segments:      `[{"type":"analyticsReportSegments","id":"seg-1","attributes":{"url":"https://mzstatic.com/segment.gz"}}]`,
+			segmentBody:   "Date\tCount\n",
+			wantExit:      ExitError,
+			wantStderr:    "Error: analytics download: segment \"seg-1\": decompress file: gzip: invalid header\nHint: The downloaded segment is not complete gzip data, so nothing was saved. Rerun without --decompress to keep the .gz files as downloaded.",
+			wantOutcome:   telemetry.OutcomeExpectedNegative,
+			wantDiagnosis: shared.DiagnosticFileInvalidFormat,
+			wantParameter: "--decompress",
+		},
+		{
+			name:          "download since into an unwritable output directory parent",
+			args:          []string{"analytics", "download", "--app", "123456789", "--report", "App Downloads", "--since", "2026-01-01", "--output-dir", "locked/report"},
+			instances:     `[{"type":"analyticsReportInstances","id":"inst-1","attributes":{"granularity":"DAILY","processingDate":"2026-01-15"}}]`,
+			readOnlyDir:   "locked",
+			wantExit:      ExitError,
+			wantStderr:    "Error: analytics download: create output directory: mkdirat report: permission denied",
+			wantOutcome:   telemetry.OutcomeExpectedNegative,
+			wantDiagnosis: shared.DiagnosticFilePermissionDenied,
+			wantParameter: "--output-dir",
+		},
+		{
 			name:          "view instance not found",
 			args:          []string{"analytics", "view", "--request-id", requestID, "--instance-id", "inst-1"},
 			instances:     `[{"type":"analyticsReportInstances","id":"inst-other"}]`,
@@ -111,10 +136,19 @@ func TestRunAnalyticsLookupFailureOutcome(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			resetReportFlags(t)
 			t.Chdir(t.TempDir())
+			if test.readOnlyDir != "" {
+				if err := os.Mkdir(test.readOnlyDir, 0o500); err != nil {
+					t.Fatal(err)
+				}
+			}
 
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				switch {
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123456789/analyticsReportRequests":
+					fmt.Fprintf(w, `{"data":[{"type":"analyticsReportRequests","id":%q,"attributes":{"accessType":"ONGOING","stoppedDueToInactivity":false}}],"links":{}}`, requestID)
+				case req.Method == http.MethodGet && req.URL.Path == "/segment.gz" && test.segmentBody != "":
+					fmt.Fprint(w, test.segmentBody)
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/analyticsReportRequests/"+requestID+"/reports":
 					links := "{}"
 					if test.nextReportPage {
