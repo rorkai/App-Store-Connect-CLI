@@ -45,6 +45,11 @@ func TestWebCommandsWithoutCachedSessionFailFastWithoutUsagePage(t *testing.T) {
 			wantPrefix: "Error: no Apple web session is cached\n",
 		},
 		{
+			name:       "auth export",
+			args:       []string{"web", "auth", "export", "--output-path", "web-session.json"},
+			wantPrefix: "Error: no Apple web session is cached\n",
+		},
+		{
 			name:       "agreements status",
 			args:       []string{"web", "agreements", "status"},
 			wantPrefix: "Error: no Apple web session is cached\n",

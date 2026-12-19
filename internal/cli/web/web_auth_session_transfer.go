@@ -101,10 +101,7 @@ Examples:
 				return fmt.Errorf("web auth export failed: %w", err)
 			}
 			if !ok || bundle == nil {
-				if trimmedAppleID != "" {
-					return fmt.Errorf("web auth export failed: no cached web session for %s; run \"asc web auth login\" first", trimmedAppleID)
-				}
-				return errors.New("web auth export failed: no cached web session; run \"asc web auth login\" first")
+				return newMissingWebSessionError(trimmedAppleID, "")
 			}
 
 			payload, err := json.MarshalIndent(bundle, "", "  ")
@@ -162,13 +159,13 @@ func writeWebSessionBundle(d *shared.Deps, path string, payload []byte, overwrit
 		return false, nil
 	}
 	if !errors.Is(err, os.ErrExist) {
-		return false, err
+		return false, shared.ClassifyLocalFileError(err, "--output-path", "")
 	}
 	if !overwrite {
-		return false, fmt.Errorf("%w; pass --overwrite to replace it", err)
+		return false, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("%w; pass --overwrite to replace it", err)), shared.DiagnosticResourceConflict, "--output-path")
 	}
 	if err := write(true); err != nil {
-		return false, err
+		return false, shared.ClassifyLocalFileError(err, "--output-path", "")
 	}
 	return true, nil
 }

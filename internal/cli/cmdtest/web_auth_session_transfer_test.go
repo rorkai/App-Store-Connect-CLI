@@ -561,25 +561,6 @@ func TestWebAuthExportPreservesWhitespaceInOutputPath(t *testing.T) {
 	}
 }
 
-func TestWebAuthExportWithoutCachedSessionFails(t *testing.T) {
-	isolateWebSessionCache(t)
-	exportPath := filepath.Join(t.TempDir(), "exported.json")
-
-	var code int
-	stdout, stderr := captureOutput(t, func() {
-		code = cmd.Run([]string{"web", "auth", "export", "--output-path", exportPath, "--output", "json"}, "1.0.0")
-	})
-	if code != cmd.ExitError {
-		t.Fatalf("exit code = %d, want %d; stdout=%q stderr=%q", code, cmd.ExitError, stdout, stderr)
-	}
-	if !strings.Contains(stderr, "no cached web session") {
-		t.Fatalf("expected a missing-session error, got stderr=%q", stderr)
-	}
-	if _, err := os.Stat(exportPath); !os.IsNotExist(err) {
-		t.Fatalf("expected no output file, Stat() error = %v", err)
-	}
-}
-
 func TestWebAuthSessionTransferRequiresPathFlags(t *testing.T) {
 	isolateWebSessionCache(t)
 
