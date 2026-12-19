@@ -124,7 +124,7 @@ func updateAppInfoCategories(ctx context.Context, _ *shared.Deps, client *asc.Cl
 			shared.CategorySlot{Value: changed["primaryCategory"], Input: "primaryCategory", SubcategoryInput: "primarySubcategoryOne"},
 			shared.CategorySlot{Value: changed["secondaryCategory"], Input: "secondaryCategory", SubcategoryInput: "secondarySubcategoryOne"},
 		)
-		if hinted == err {
+		if _, ok := errors.AsType[*shared.HintedError](hinted); !ok {
 			hinted = shared.WithRecoveryHints(err, string(categoryRejectedHint), categoryRejectedHint)
 		}
 		err = hinted
