@@ -34,3 +34,20 @@ func (e *notFoundError) Error() string {
 func (e *notFoundError) Unwrap() error {
 	return asc.ErrNotFound
 }
+
+type responseParseError struct {
+	operation string
+	err       error
+}
+
+func (e *responseParseError) Error() string {
+	return fmt.Sprintf("failed to parse %s response: %v", e.operation, e.err)
+}
+
+func (e *responseParseError) Unwrap() error {
+	return e.err
+}
+
+func (e *responseParseError) MalformedUpstreamResponse() bool {
+	return true
+}

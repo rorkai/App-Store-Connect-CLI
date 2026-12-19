@@ -344,7 +344,11 @@ Examples:
 
 			if !result.Valid {
 				return shared.NewReportedError(
-					fmt.Errorf("workflow validate: found %d error(s)", len(errs)),
+					shared.WithDiagnostic(
+						shared.NewValidationError(fmt.Errorf("workflow validate: found %d error(s)", len(errs))),
+						shared.DiagnosticInvalidInput,
+						"--file",
+					),
 				)
 			}
 			return nil

@@ -72,6 +72,18 @@ func NewBatchWriteError(summary string, cause error) error {
 func (e *BatchWriteError) Error() string { return e.summary }
 func (e *BatchWriteError) Unwrap() error { return e.cause }
 
+type PartialFailureError struct {
+	summary string
+	cause   error
+}
+
+func NewPartialFailureError(summary string, cause error) error {
+	return &PartialFailureError{summary: summary, cause: cause}
+}
+
+func (e *PartialFailureError) Error() string { return e.summary }
+func (e *PartialFailureError) Unwrap() error { return e.cause }
+
 type errorWithCause struct {
 	err   error
 	cause error

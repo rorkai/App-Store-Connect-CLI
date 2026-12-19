@@ -141,7 +141,7 @@ func (c *Client) LookupApps(ctx context.Context, ids []string, opts LookupOption
 	var lookup lookupResponse
 	if err := c.do(ctx, "lookup", req, func(resp *http.Response) error {
 		if err := json.NewDecoder(resp.Body).Decode(&lookup); err != nil {
-			return fmt.Errorf("failed to parse lookup response: %w", err)
+			return &responseParseError{operation: "lookup", err: err}
 		}
 		return nil
 	}); err != nil {
@@ -221,7 +221,7 @@ func (c *Client) LookupAppByBundleID(ctx context.Context, bundleID string, opts 
 	var lookup lookupResponse
 	if err := c.do(ctx, "lookup", req, func(resp *http.Response) error {
 		if err := json.NewDecoder(resp.Body).Decode(&lookup); err != nil {
-			return fmt.Errorf("failed to parse lookup response: %w", err)
+			return &responseParseError{operation: "lookup", err: err}
 		}
 		return nil
 	}); err != nil {
