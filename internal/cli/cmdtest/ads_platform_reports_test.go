@@ -6,7 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestAdsPlatformAppCampaignReportRequest(t *testing.T) {
@@ -174,5 +177,66 @@ func TestAdsPlatformChangeHistoryDetailRequest(t *testing.T) {
 	}
 	if len(response.Result) != 1 || len(response.Result[0].Details) != 1 || len(response.Result[0].Details[0].Changes) != 3 {
 		t.Fatalf("stdout did not aggregate nested changes: %s", stdout)
+	}
+}
+
+func TestAdsPlatformSuccessBodyOutput(t *testing.T) {
+	tests := []struct {
+		name       string
+		args       []string
+		body       string
+		wantStdout string
+		wantErr    string
+	}{
+		{
+			name:    "non-JSON body",
+			args:    []string{"ads", "reports", "apps", "campaigns", "--file", "REPORT", "--output", "json"},
+			body:    `<html>Service Unavailable</html>`,
+			wantErr: "ads reports apps campaigns: the Apple Ads API returned a successful response that is not JSON",
+		},
+		{
+			name:       "empty delete body",
+			args:       []string{"ads", "campaigns", "delete", "--campaign", "123", "--confirm", "--output", "json"},
+			wantStdout: "{}",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			isolateAdsGuideEnv(t)
+			t.Setenv("ASC_ADS_BYPASS_KEYCHAIN", "1")
+			t.Setenv("ASC_ADS_ACCESS_TOKEN", "ACCESS")
+			t.Setenv("ASC_ADS_AD_ACCOUNT_ID", "AD_ACCOUNT")
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
+			payloadPath := filepath.Join(t.TempDir(), "report.json")
+			if err := os.WriteFile(payloadPath, []byte(`{"timeRange":{"start":"2025-01-01","end":"2025-01-31","timeZone":"ORTZ","granularity":"DAILY"}}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			args := append([]string(nil), test.args...)
+			for i, arg := range args {
+				if arg == "REPORT" {
+					args[i] = payloadPath
+				}
+			}
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				return adsJSONResponse(test.body), nil
+			})
+
+			stdout, _, err := runRootWithHTTPTransport(t, nil, transport, args...)
+			if test.wantErr == "" {
+				if err != nil || strings.TrimSpace(stdout) != test.wantStdout {
+					t.Fatalf("stdout = %q, error = %v; want %q", stdout, err, test.wantStdout)
+				}
+				return
+			}
+			if stdout != "" {
+				t.Fatalf("stdout = %q, want empty", stdout)
+			}
+			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("error = %v, want %q", err, test.wantErr)
+			}
+			if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticRequestFailed {
+				t.Fatalf("diagnostic = %+v, %t; want request_failed", diagnostic, ok)
+			}
+		})
 	}
 }

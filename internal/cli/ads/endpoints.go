@@ -490,7 +490,14 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 			return requestErr
 		}
 	}
-	return d.PrintOutput(result, outputFormat, *flags.output.Pretty)
+	return printAdsResponse(d, "ads "+strings.Join(spec.CommandPath, " "), result, outputFormat, *flags.output.Pretty)
+}
+
+func printAdsResponse(d *shared.Deps, command string, result appleads.RawResponse, outputFormat string, pretty bool) error {
+	if len(bytes.TrimSpace(result)) > 0 && !json.Valid(result) {
+		return shared.WithDiagnostic(fmt.Errorf("%s: the Apple Ads API returned a successful response that is not JSON", command), shared.DiagnosticRequestFailed, "")
+	}
+	return d.PrintOutput(result, outputFormat, pretty)
 }
 
 var concurrentUpdateRetryDelays = []time.Duration{
