@@ -115,6 +115,7 @@ var (
 	emitTelemetry                  = telemetry.EmitWithContext
 	suppressKeychainInteractionFn  = keychainprompt.Suppress
 	serializeKeychainInteractionFn = keychainprompt.Serialize
+	clearUnansweredKeychainFn      = keychainprompt.ClearUnanswered
 	keychainPromptVisibleFn        = keychainprompt.CanPrompt
 )
 
@@ -128,15 +129,16 @@ const keychainApprovalWait = 2 * time.Minute
 // user's desktop session keeps them but waits for other runs' dialogs, so
 // runs started together show one.
 func limitKeychainPrompts(d *shared.Deps) (restore func()) {
+	dir := ""
+	if path, err := config.GlobalPath(); err == nil {
+		dir = filepath.Dir(path)
+	}
 	if d != nil && d.IO != nil && (d.IO.StdinTTY || d.IO.StderrTTY) {
+		clearUnansweredKeychainFn(dir)
 		return func() {}
 	}
 	if shared.IsCIEnvironment() || isSSHSession() || !keychainPromptVisibleFn() {
 		return suppressKeychainInteractionFn()
-	}
-	dir := ""
-	if path, err := config.GlobalPath(); err == nil {
-		dir = filepath.Dir(path)
 	}
 	return serializeKeychainInteractionFn(dir, keychainApprovalWait)
 }

@@ -9,8 +9,9 @@ import (
 )
 
 func TestRunWithDepsKeychainInteractionSuppression(t *testing.T) {
-	prev, prevSerialize, prevVisible := suppressKeychainInteractionFn, serializeKeychainInteractionFn, keychainPromptVisibleFn
+	prev, prevSerialize, prevVisible, prevClear := suppressKeychainInteractionFn, serializeKeychainInteractionFn, keychainPromptVisibleFn, clearUnansweredKeychainFn
 	t.Cleanup(func() {
+		clearUnansweredKeychainFn = prevClear
 		suppressKeychainInteractionFn = prev
 		serializeKeychainInteractionFn = prevSerialize
 		keychainPromptVisibleFn = prevVisible
@@ -106,6 +107,11 @@ func TestRunWithDepsKeychainInteractionSuppression(t *testing.T) {
 				serialized++
 				return func() { restored++ }
 			}
+			cleared, wantCleared := 0, 0
+			clearUnansweredKeychainFn = func(string) { cleared++ }
+			if tc.stdinTTY || tc.stderrTTY {
+				wantCleared = 1
+			}
 
 			d := shared.DefaultDeps()
 			d.IO = &shared.IO{
@@ -120,6 +126,9 @@ func TestRunWithDepsKeychainInteractionSuppression(t *testing.T) {
 			if suppressed != tc.wantSuppressed || serialized != tc.wantSerialized || restored != tc.wantRestored {
 				t.Fatalf("suppressed=%d serialized=%d restored=%d, want %d/%d/%d",
 					suppressed, serialized, restored, tc.wantSuppressed, tc.wantSerialized, tc.wantRestored)
+			}
+			if cleared != wantCleared {
+				t.Fatalf("unanswered-dialog hold cleared %d times, want %d: only a run with a terminal ends it", cleared, wantCleared)
 			}
 		})
 	}

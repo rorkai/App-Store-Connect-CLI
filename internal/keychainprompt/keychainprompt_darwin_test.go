@@ -264,7 +264,7 @@ func TestRunsSkipTheDialogAfterOneWentUnanswered(t *testing.T) {
 		t.Fatalf("Get() behind another run's dialog: error = %v, want %v", err, ErrInteractionNotAllowed)
 	}
 	restore()
-	if _, held := unansweredAt(waited, time.Now()); held {
+	if _, held := unansweredAt(waited, time.Now(), time.Minute); held {
 		t.Fatal("a run that only waited on another run's dialog must not hold later runs off")
 	}
 
@@ -302,11 +302,22 @@ func TestRunsSkipTheDialogAfterOneWentUnanswered(t *testing.T) {
 	}
 
 	now := time.Now()
-	if _, held := unansweredAt(dir, now.Add(unansweredHold-time.Minute)); !held {
+	if _, held := unansweredAt(dir, now.Add(unansweredHold-time.Minute), time.Minute); !held {
 		t.Fatalf("an unanswered dialog must hold later runs off for %s", unansweredHold)
 	}
-	if _, held := unansweredAt(dir, now.Add(unansweredHold+time.Minute)); held {
+	if _, held := unansweredAt(dir, now.Add(unansweredHold+time.Minute), time.Minute); held {
 		t.Fatalf("an unanswered dialog must not hold later runs off past %s", unansweredHold)
+	}
+	if _, held := unansweredAt(dir, now, 2*time.Minute); held {
+		t.Fatal("a dialog that waited 1m must not hold off a run that would wait 2m")
+	}
+	ClearUnanswered(dir)
+	if _, held := unansweredAt(dir, now, time.Minute); held {
+		t.Fatal("a run with a terminal must end the hold")
+	}
+	nextRun()
+	if reason := heldReason(); reason != "" {
+		t.Fatalf("after the held run ended, heldReason() = %q, want none", reason)
 	}
 }
 
