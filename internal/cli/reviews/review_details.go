@@ -7,7 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -828,22 +827,10 @@ func validateReviewDetailInputValues(d *shared.Deps, visited map[string]bool, no
 }
 
 func validateReviewDetailNotesLength(d *shared.Deps, notes string) error {
-	length := validation.ReviewNotesLength(notes)
-	if length <= validation.LimitReviewNotes {
+	message := validation.ReviewNotesOverLimit("--notes", notes)
+	if message == "" {
 		return nil
 	}
-	over := length - validation.LimitReviewNotes
-	unit := "characters"
-	if over == 1 {
-		unit = "character"
-	}
-	message := fmt.Sprintf(
-		"--notes is %s characters; App Store review notes allow at most %s. Remove at least %s %s.",
-		formatReviewDetailCount(length),
-		formatReviewDetailCount(validation.LimitReviewNotes),
-		formatReviewDetailCount(over),
-		unit,
-	)
 	return reportReviewDetailUsageError(d, shared.UsageErrorInvalidValue, shared.DiagnosticInvalidInput, "--notes", message)
 }
 
@@ -889,18 +876,4 @@ func validateReviewDetailCreateContacts(d *shared.Deps, visited map[string]bool,
 func reportReviewDetailUsageError(d *shared.Deps, kind shared.UsageErrorKind, code shared.DiagnosticCode, parameter, message string) error {
 	fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", message)
 	return shared.WithDiagnostic(shared.NewReportedUsageError(kind, message), code, parameter)
-}
-
-// formatReviewDetailCount formats a non-negative count with thousands
-// separators.
-func formatReviewDetailCount(value int) string {
-	digits := strconv.Itoa(value)
-	var formatted strings.Builder
-	for i, digit := range digits {
-		if i > 0 && (len(digits)-i)%3 == 0 {
-			formatted.WriteByte(',')
-		}
-		formatted.WriteRune(digit)
-	}
-	return formatted.String()
 }
