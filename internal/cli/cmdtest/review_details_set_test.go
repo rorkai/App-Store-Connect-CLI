@@ -30,7 +30,7 @@ func TestReviewDetailsSetValidatesWholeFileBeforeRequests(t *testing.T) {
 		{`{"notes":null}`, "cannot be null"},
 		{`{}`, "at least one field"},
 		{`{"notes":"valid"} {}`, "trailing data"},
-		{`{"notes":"` + strings.Repeat("a", 4001) + `"}`, "4,000"},
+		{`{"notes":"` + strings.Repeat("a", 4191) + `"}`, "notes is 4,191 characters; App Store review notes allow at most 4,000. Remove at least 191 characters"},
 		{`{"contactPhone":"+1 123"}`, "10 digits"},
 		{`{"demoAccountPassword":"plaintext"}`, "must reference"},
 		{`{"demoAccountPassword":"@file:../outside.txt"}`, "cannot read the referenced file below the JSON file's directory"},

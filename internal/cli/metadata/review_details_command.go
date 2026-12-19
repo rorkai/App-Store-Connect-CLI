@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"maps"
@@ -166,8 +167,8 @@ Examples:
 }
 
 func validateReviewInformation(values map[string]string, complete bool) error {
-	if validation.ReviewNotesLength(values["notes"]) > validation.LimitReviewNotes {
-		return fmt.Errorf("notes must be at most 4,000 characters")
+	if message := validation.ReviewNotesOverLimit("notes", values["notes"]); message != "" {
+		return errors.New(strings.TrimSuffix(message, "."))
 	}
 	if count, ok := validation.NANPNationalDigitCount(values["contactPhone"]); ok && count != validation.NANPNationalNumberDigits {
 		return fmt.Errorf("contactPhone with +1 must have 10 digits after the country code")
