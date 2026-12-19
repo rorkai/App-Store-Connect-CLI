@@ -33,7 +33,10 @@ var (
 	// timedOutRestore undoes the Suppress a timed-out serialized read
 	// switched to.
 	timedOutRestore atomic.Pointer[func()]
-	suppressFn      = Suppress
+	// heldSince is when the dialog went unanswered that keeps this run's
+	// prompts off.
+	heldSince  atomic.Pointer[time.Time]
+	suppressFn = Suppress
 
 	// suppressMu guards suppressCount and suppressOwned: prompts stay off
 	// until every Suppress has been restored.
@@ -76,33 +79,51 @@ type serialConfig struct {
 // Serialize makes keychain reads in this process wait for reads in other asc
 // processes, through a lock file in dir, so runs started together show one
 // approval dialog instead of one each. A read that has not finished within
-// timeout fails with ErrInteractionNotAllowed. Prompts stay on, unless a read
-// in dir timed out within unansweredHold: then they are off, as Suppress.
+// timeout fails with ErrInteractionNotAllowed. Prompts stay on, unless a
+// dialog shown from dir went unanswered within unansweredHold: then they are
+// off, as Suppress.
 func Serialize(dir string, timeout time.Duration) (restore func()) {
-	if unanswered(dir, time.Now()) {
-		return suppressFn()
+	at, held := unansweredAt(dir, time.Now())
+	if !held {
+		return serialize(dir, timeout, time.After)
 	}
-	return serialize(dir, timeout, time.After)
+	promptsOn := suppressFn()
+	heldSince.Store(&at)
+	return func() {
+		heldSince.Store(nil)
+		promptsOn()
+	}
 }
 
-// unanswered reports whether a serialized read in dir timed out less than
-// unansweredHold before now.
-func unanswered(dir string, now time.Time) bool {
+// unansweredAt reports when a dialog shown from dir went unanswered, if that
+// was less than unansweredHold before now.
+func unansweredAt(dir string, now time.Time) (at time.Time, held bool) {
 	root, err := rootfs.New(dir)
 	if err != nil {
-		return false
+		return time.Time{}, false
 	}
 	defer root.Close()
 	data, _, err := root.ReadFileOptional(unansweredFileName)
 	if err != nil {
-		return false
+		return time.Time{}, false
 	}
-	at, err := time.Parse(time.RFC3339, strings.TrimSpace(string(data)))
+	at, err = time.Parse(time.RFC3339, strings.TrimSpace(string(data)))
 	if err != nil {
-		return false
+		return time.Time{}, false
 	}
 	age := now.Sub(at)
-	return age >= 0 && age < unansweredHold
+	return at, age >= 0 && age < unansweredHold
+}
+
+// heldReason says why a run kept off by an unanswered dialog did not ask.
+func heldReason() string {
+	at := heldSince.Load()
+	if at == nil {
+		return ""
+	}
+	const clock = "15:04"
+	return fmt.Sprintf(": an approval dialog got no answer at %s, so runs without a terminal do not ask again until %s",
+		at.Local().Format(clock), at.Add(unansweredHold).Local().Format(clock))
 }
 
 func noteUnanswered(dir string, now time.Time) {
@@ -177,13 +198,14 @@ func (g guard) serializedGet(c *serialConfig, key string) (keyring.Item, error) 
 		err  error
 	}
 	done := make(chan result, 1)
-	var abandoned atomic.Bool
+	var abandoned, asked atomic.Bool
 	go func() {
 		unlock := c.lock()
 		defer unlock()
 		if abandoned.Load() {
 			return
 		}
+		asked.Store(true)
 		item, err := g.read(key)
 		done <- result{item, err}
 	}()
@@ -192,7 +214,9 @@ func (g guard) serializedGet(c *serialConfig, key string) (keyring.Item, error) 
 		return r.item, r.err
 	case <-c.after(c.timeout):
 		abandoned.Store(true)
-		noteUnanswered(c.dir, time.Now())
+		if asked.Load() {
+			noteUnanswered(c.dir, time.Now())
+		}
 		// The abandoned read may still hold the lock and its dialog; later
 		// reads in this process fail fast instead of waiting on it again.
 		// Prompts go off before reads stop being serialized, so no read in
@@ -328,7 +352,7 @@ func (g guard) Get(key string) (keyring.Item, error) {
 	}
 	var status gokeychain.Error
 	if _, probeErr := g.query(key); errors.As(probeErr, &status) && (status == gokeychain.ErrorInteractionNotAllowed || status == gokeychain.ErrorAuthFailed) {
-		return keyring.Item{}, fmt.Errorf("%w (%d)", ErrInteractionNotAllowed, status)
+		return keyring.Item{}, fmt.Errorf("%w (%d)%s", ErrInteractionNotAllowed, status, heldReason())
 	}
 	return item, err
 }

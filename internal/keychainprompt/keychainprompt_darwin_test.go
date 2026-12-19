@@ -254,32 +254,59 @@ func TestSerializedGetStopsWaitingOnTheLockAfterATimeout(t *testing.T) {
 
 func TestRunsSkipTheDialogAfterOneWentUnanswered(t *testing.T) {
 	calls, _ := fakeSuppress(t)
-	dir := t.TempDir()
-	holdPromptLock(t, dir)
 	expired := make(chan time.Time)
 	close(expired)
-	restore := serialize(dir, time.Minute, func(time.Duration) <-chan time.Time { return expired })
-	g := guard{Keyring: itemKeyring{}, query: func(string) ([]gokeychain.QueryResult, error) { return nil, nil }}
-	if _, err := g.Get("asc:credential:first"); !errors.Is(err, ErrInteractionNotAllowed) {
-		t.Fatalf("Get() error = %v, want %v", err, ErrInteractionNotAllowed)
+
+	waited := t.TempDir()
+	holdPromptLock(t, waited)
+	restore := serialize(waited, time.Minute, func(time.Duration) <-chan time.Time { return expired })
+	if _, err := (guard{Keyring: itemKeyring{}}).Get("asc:credential:waited"); !errors.Is(err, ErrInteractionNotAllowed) {
+		t.Fatalf("Get() behind another run's dialog: error = %v, want %v", err, ErrInteractionNotAllowed)
 	}
 	restore()
-	if *calls != 1 {
-		t.Fatalf("Suppress calls after the timeout = %d, want 1", *calls)
+	if _, held := unansweredAt(waited, time.Now()); held {
+		t.Fatal("a run that only waited on another run's dialog must not hold later runs off")
 	}
+
+	dir := t.TempDir()
+	asked, answer, timer := make(chan struct{}), make(chan struct{}), make(chan time.Time)
+	t.Cleanup(func() { close(answer) })
+	go func() {
+		<-asked
+		close(timer)
+	}()
+	restore = serialize(dir, time.Minute, func(time.Duration) <-chan time.Time { return timer })
+	g := guard{Keyring: itemKeyring{}, query: func(string) ([]gokeychain.QueryResult, error) {
+		close(asked)
+		<-answer
+		return nil, nil
+	}}
+	if _, err := g.Get("asc:credential:asked"); !errors.Is(err, ErrInteractionNotAllowed) {
+		t.Fatalf("Get() with its own dialog unanswered: error = %v, want %v", err, ErrInteractionNotAllowed)
+	}
+	restore()
+	before := *calls
 
 	nextRun := Serialize(dir, time.Minute)
-	if *calls != 2 || serialized.Load() != nil {
-		t.Fatalf("next run: Suppress calls = %d, serialized = %v; want prompts off and no wait", *calls, serialized.Load() != nil)
+	t.Cleanup(nextRun)
+	if *calls != before+1 || serialized.Load() != nil {
+		t.Fatalf("next run: Suppress calls = %d, want %d; serialized = %v, want prompts off and no wait", *calls, before+1, serialized.Load() != nil)
 	}
-	nextRun()
+	suppressed.Store(true)
+	t.Cleanup(func() { suppressed.Store(false) })
+	needsApproval := guard{Keyring: missingKeyring{}, query: func(string) ([]gokeychain.QueryResult, error) {
+		return nil, gokeychain.ErrorInteractionNotAllowed
+	}}
+	if _, err := needsApproval.Get("asc:credential:held"); !errors.Is(err, ErrInteractionNotAllowed) || !strings.Contains(err.Error(), "got no answer at") {
+		t.Fatalf("held Get() error = %v, want %v saying a dialog got no answer", err, ErrInteractionNotAllowed)
+	}
 
 	now := time.Now()
-	if !unanswered(dir, now.Add(unansweredHold-time.Minute)) || unanswered(dir, now.Add(unansweredHold+time.Minute)) {
-		t.Fatalf("an unanswered dialog must hold later runs off for %s and no longer", unansweredHold)
+	if _, held := unansweredAt(dir, now.Add(unansweredHold-time.Minute)); !held {
+		t.Fatalf("an unanswered dialog must hold later runs off for %s", unansweredHold)
 	}
-	if unanswered(t.TempDir(), now) {
-		t.Fatal("a directory where no dialog went unanswered must still prompt")
+	if _, held := unansweredAt(dir, now.Add(unansweredHold+time.Minute)); held {
+		t.Fatalf("an unanswered dialog must not hold later runs off past %s", unansweredHold)
 	}
 }
 
