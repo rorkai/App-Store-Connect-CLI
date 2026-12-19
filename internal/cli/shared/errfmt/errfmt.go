@@ -398,6 +398,7 @@ const (
 	nameTakenNextStep                              = "Another developer's app already uses this name, so App Store Connect kept the current one. Retry with a different --name."
 	metadataConflictNextStep                       = "The failed action's error on stdout names what App Store Connect rejected. Check the states of the app info and version this targets with `asc apps info list --app APP_ID --fields state` and `asc versions view --app APP_ID --version VERSION`, and pass --app-info APP_INFO_ID to target a different app info."
 	metadataNameTakenNextStep                      = "Another developer's app already uses this name, so App Store Connect kept the current one. Change the app-info `name` in app-info/<locale>.json under --dir and retry."
+	metadataInvalidCharactersNextStep              = "Apple rejected characters it doesn't accept in the localization field its error names; remove them from that field in its localization file under --dir and retry."
 	certificateLimitNextStep                       = "If Apple refused a new certificate because the team already has the maximum for this type, list them with `asc certificates list --certificate-type TYPE` and revoke one no longer used with `asc certificates revoke --id CERT_ID --confirm`."
 	iapReviewScreenshotCreateConflictHint          = "An in-app purchase can have only one review screenshot and only accepts uploads in an editable state. Inspect any existing screenshot with `asc iap review-screenshots view --iap-id IAP_ID`, delete it with `asc iap review-screenshots delete --screenshot-id SCREENSHOT_ID --confirm` if replacing it, or check the in-app purchase state with `asc iap view --iap-id IAP_ID`."
 	gameCenterAchievementImageExistsConflictHint   = "Each Game Center achievement localization can have only one image. Inspect the existing image with `asc game-center achievements localizations image view --id LOC_ID`, delete it with `asc game-center achievements images delete --id IMAGE_ID --confirm` if replacing it, then retry the upload."
@@ -430,8 +431,8 @@ var conflictCodeNextSteps = map[string]map[string]string{
 	"asc signing fetch": {
 		"ENTITY_ERROR": certificateLimitNextStep + " To keep using a certificate whose private key you hold, rerun without --create-missing-certificate or with a smaller --minimum-validity-days.",
 	},
-	"asc metadata push":  {nameTakenCode: metadataNameTakenNextStep},
-	"asc metadata apply": {nameTakenCode: metadataNameTakenNextStep},
+	"asc metadata push":  {nameTakenCode: metadataNameTakenNextStep, "ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": metadataInvalidCharactersNextStep},
+	"asc metadata apply": {nameTakenCode: metadataNameTakenNextStep, "ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": metadataInvalidCharactersNextStep},
 	"asc iap review-screenshots create": {
 		"ENTITY_ERROR.MEDIA_ASSET_CREATION_NOT_ALLOWED": iapReviewScreenshotCreateConflictHint,
 	},

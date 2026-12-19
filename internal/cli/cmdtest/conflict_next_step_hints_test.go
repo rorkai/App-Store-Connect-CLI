@@ -238,14 +238,18 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 func TestConflictNamesMetadataNextStep(t *testing.T) {
 	const nameTakenBody = `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT","title":"The provided entity includes an attribute with a value that has already been used on a different account.","detail":"Apple conflict detail.","source":{"pointer":"/data/attributes/name"}}]}`
 	const relationshipInvalidBody = `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"Apple conflict detail."}]}`
+	const invalidCharactersBody = `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS","title":"The provided entity includes an attribute with invalid characters","detail":"Apple conflict detail.","source":{"pointer":"/data/attributes/name"}}]}`
 	const nameTakenHint = "app-info/<locale>.json"
 	const stateHint = "asc apps info list --app APP_ID --fields state"
+	const invalidCharactersHint = "characters it doesn't accept"
 
 	for _, test := range []struct{ command, body, wantHint string }{
 		{"push", nameTakenBody, nameTakenHint},
 		{"apply", nameTakenBody, nameTakenHint},
 		{"push", relationshipInvalidBody, stateHint},
 		{"apply", relationshipInvalidBody, stateHint},
+		{"push", invalidCharactersBody, invalidCharactersHint},
+		{"apply", invalidCharactersBody, invalidCharactersHint},
 	} {
 		command := test.command
 		for _, mode := range []string{"text", "json"} {
