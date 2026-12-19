@@ -27,8 +27,17 @@ type metadataCheckStatus struct {
 
 var fetchSubscriptionsFn = fetchSubscriptions
 
+type unreadableSubscriptionGroupsContextKey struct{}
+
+// withUnreadableSubscriptionGroups makes fetchSubscriptions skip a group whose
+// subscriptions return 404 and record it in groups instead of failing.
+func withUnreadableSubscriptionGroups(ctx context.Context, groups *[]validation.SubscriptionGroupRef) context.Context {
+	return context.WithValue(ctx, unreadableSubscriptionGroupsContextKey{}, groups)
+}
+
 func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) ([]validation.Subscription, error) {
 	ctx = withReadinessRequestGate(ctx)
+	unreadableGroups, _ := ctx.Value(unreadableSubscriptionGroupsContextKey{}).(*[]validation.SubscriptionGroupRef)
 	groupsResp, err := readWithOptionalIncludes(ctx, client.GetSubscriptionGroups, appID,
 		asc.Limit[asc.SubscriptionGroupsOption](200),
 		asc.WithSubscriptionGroupsInclude([]string{"subscriptionGroupLocalizations"}),
@@ -44,6 +53,7 @@ func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) (
 		localizations []validation.SubscriptionGroupLocalizationInfo
 		locsResolved  bool
 		subscriptions []resolvedSubscriptionResource
+		unreadable    bool
 	}
 	groupResults := make([]groupSubscriptions, 0, len(groupsResp.Data))
 	if err := asc.PaginateEach(ctx, groupsResp, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
@@ -89,6 +99,10 @@ func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) (
 		groupTasks = append(groupTasks, func(taskCtx context.Context) error {
 			subscriptions, fetchErr := fetchSubscriptionsForGroupWithCompound(taskCtx, client, groupID)
 			if fetchErr != nil {
+				if unreadableGroups != nil && asc.IsNotFound(fetchErr) {
+					groupResults[index].unreadable = true
+					return nil
+				}
 				return fetchErr
 			}
 			groupResults[index].subscriptions = subscriptions
@@ -97,6 +111,11 @@ func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) (
 	}
 	if err := runReadinessTasks(ctx, groupTasks...); err != nil {
 		return nil, err
+	}
+	for _, group := range groupResults {
+		if group.unreadable {
+			*unreadableGroups = append(*unreadableGroups, validation.SubscriptionGroupRef{ID: group.id, ReferenceName: group.name})
+		}
 	}
 
 	type subscriptionRef struct {

@@ -218,6 +218,8 @@ Examples:
 						VersionID: versionContext.ID,
 						Platform:  versionContext.Platform,
 						Strict:    false,
+
+						SkipUnreadableSubscriptionGroups: true,
 					})
 					if reportErr != nil {
 						cancelWork()
@@ -727,6 +729,14 @@ func buildReviewDoctorResult(snapshot reviewSnapshot, report validation.Report) 
 		BlockingChecks:         make([]validation.CheckResult, 0),
 		WarningChecks:          make([]validation.CheckResult, 0),
 		CoverageWarnings:       reviewDoctorCoverageWarnings(snapshot.AppID),
+	}
+	for _, group := range report.UnreadableSubscriptionGroups {
+		result.CoverageWarnings = append(result.CoverageWarnings, reviewCoverageWarning{
+			ID:          "review.coverage.subscription_group",
+			Status:      "NOT_CHECKED",
+			Message:     fmt.Sprintf("Subscription group %q (%s) could not be read, so the subscriptions in it were not checked.", group.ReferenceName, group.ID),
+			Remediation: fmt.Sprintf("Retry the read with `asc subscriptions list --group-id %q`, then run `asc review doctor` again.", group.ID),
+		})
 	}
 
 	if snapshot.Version == nil {

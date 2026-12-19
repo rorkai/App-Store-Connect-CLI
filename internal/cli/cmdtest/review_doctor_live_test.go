@@ -18,6 +18,7 @@ func TestReviewDoctorLiveVersionReadiness(t *testing.T) {
 		name            string
 		state           string
 		missingKeywords bool
+		unreadableGroup bool
 		wantBlocker     string
 		wantNextAction  string
 	}{
@@ -27,6 +28,7 @@ func TestReviewDoctorLiveVersionReadiness(t *testing.T) {
 		{name: "waiting for review", state: "WAITING_FOR_REVIEW", wantNextAction: "The version is in App Review. Track progress with `asc review status --app \"app-1\"`."},
 		{name: "in review", state: "IN_REVIEW", wantNextAction: "The version is in App Review. Track progress with `asc review status --app \"app-1\"`."},
 		{name: "other non-editable state remains blocked", state: "WAITING_FOR_EXPORT_COMPLIANCE", wantBlocker: "version.state.editable"},
+		{name: "unreadable subscription group", state: "READY_FOR_DISTRIBUTION", unreadableGroup: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)
@@ -38,6 +40,10 @@ func TestReviewDoctorLiveVersionReadiness(t *testing.T) {
 			}
 			if test.missingKeywords {
 				fixture.versionLocs = strings.ReplaceAll(fixture.versionLocs, `"keywords":"keyword"`, `"keywords":""`)
+			}
+			if test.unreadableGroup {
+				fixture.subscriptionGroups = `{"data":[{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Premium"}},{"type":"subscriptionGroups","id":"group-2","attributes":{"referenceName":"Legacy"}}]}`
+				fixture.imagesBySubscription = nil
 			}
 			readinessTransport := validateTestTransport(t, fixture)
 
@@ -71,6 +77,8 @@ func TestReviewDoctorLiveVersionReadiness(t *testing.T) {
 					forwarded.URL.Scheme = "http"
 					forwarded.URL.Host = server.Listener.Addr().String()
 					return server.Client().Transport.RoundTrip(forwarded)
+				case "/v1/subscriptionGroups/group-2/subscriptions":
+					return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'subscriptionGroups' with id 'group-2'"}]}`)
 				default:
 					return readinessTransport(req)
 				}
@@ -88,6 +96,12 @@ func TestReviewDoctorLiveVersionReadiness(t *testing.T) {
 				Summary        validation.Summary       `json:"summary"`
 				BlockingChecks []validation.CheckResult `json:"blockingChecks"`
 				WarningChecks  []validation.CheckResult `json:"warningChecks"`
+				Coverage       []struct {
+					ID          string `json:"id"`
+					Status      string `json:"status"`
+					Message     string `json:"message"`
+					Remediation string `json:"remediation"`
+				} `json:"coverageWarnings"`
 			}
 			if err := json.Unmarshal([]byte(stdout), &result); err != nil {
 				t.Fatal(err)
@@ -102,6 +116,22 @@ func TestReviewDoctorLiveVersionReadiness(t *testing.T) {
 				}
 			} else if len(result.BlockingChecks) != 1 || result.BlockingChecks[0].ID != test.wantBlocker || result.NextAction != result.BlockingChecks[0].Remediation {
 				t.Fatalf("expected %s blocker and remediation, got %s", test.wantBlocker, stdout)
+			}
+			if test.unreadableGroup {
+				var gotCoverage bool
+				for _, warning := range result.Coverage {
+					gotCoverage = gotCoverage || (warning.ID == "review.coverage.subscription_group" &&
+						warning.Status == "NOT_CHECKED" &&
+						strings.Contains(warning.Message, `"Legacy" (group-2)`) &&
+						strings.Contains(warning.Remediation, `asc subscriptions list --group-id "group-2"`))
+				}
+				var checkedOtherGroup bool
+				for _, check := range result.WarningChecks {
+					checkedOtherGroup = checkedOtherGroup || (check.ID == "subscriptions.images.recommended" && check.ResourceID == "sub-1")
+				}
+				if !gotCoverage || !checkedOtherGroup {
+					t.Fatalf("expected group-2 reported as not checked and sub-1 still checked, got %s", stdout)
+				}
 			}
 			if result.Summary.Errors != len(result.BlockingChecks) || result.Summary.Blocking != len(result.BlockingChecks) || result.Summary.Warnings != len(result.WarningChecks) {
 				t.Fatalf("summary does not match retained checks: %s", stdout)
