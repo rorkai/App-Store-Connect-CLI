@@ -4,22 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
+	submitcli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/submit"
 )
-
-// reviewItemNotReviewableCode is Apple's 409 code on POST
-// /v1/reviewSubmissionItems when the item itself cannot be reviewed; the
-// reasons arrive as meta.associatedErrors keyed by the resource that blocks it.
-const reviewItemNotReviewableCode = "STATE_ERROR.ENTITY_STATE_INVALID"
-
-var reviewItemOnAnotherSubmissionPattern = &lazyregexp.Regexp{Expr: `already (?:added to|in) another reviewSubmission with id ([0-9A-Za-z-]+)`}
 
 // withReviewItemsAddConflictHint replaces the generic conflict hint of
 // review items add with what the 409 means. A submission that is no longer a
@@ -43,8 +34,8 @@ func withReviewItemsAddConflictHint(
 	if strings.Contains(strings.ToLower(apiErr.Title+" "+apiErr.Detail), reviewSubmissionClosedText) {
 		return withReviewSubmissionClosedHint(ctx, client, submissionID, itemType, itemID, addErr)
 	}
-	if apiErr.Code == reviewItemNotReviewableCode {
-		hint, recovery := reviewItemNotReviewableHints(apiErr, itemType, itemID)
+	if apiErr.Code == submitcli.NotReviewableCode {
+		hint, recovery := submitcli.NotReviewableHints(apiErr, itemType, itemID, "add it again")
 		return shared.WithRecoveryHints(addErr, hint, recovery)
 	}
 	return addErr
@@ -87,61 +78,6 @@ func withReviewSubmissionClosedHint(
 // longer a draft: "reviewSubmission state does not allow adding more items."
 const reviewSubmissionClosedText = "reviewsubmission state does not allow adding"
 
-// reviewItemNotReviewableHints points at the associated errors Apple already
-// listed and the read that explains the common ones.
-func reviewItemNotReviewableHints(apiErr *asc.APIError, itemType asc.ReviewSubmissionItemType, itemID string) (string, shared.JSONHint) {
-	var hint string
-	var recovery shared.JSONHint = "Inspect the item's review requirements in App Store Connect and fix any blockers before adding it again."
-	if associatedErrorsMention(apiErr, reviewItemEmbeddedAssetText) {
-		// Fixing the errors and adding the asset again cannot work, so this
-		// replaces the generic advice; the additions below still apply.
-		hint = reviewItemEmbeddedAssetHint
-		recovery = "This asset is reviewed with the app version where it is placed. Verify that version and build, then use asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --confirm when ready."
-	} else {
-		hint = "App Store Connect cannot review this item yet: fix the associated errors listed above, then add it again."
-		if itemType == asc.ReviewSubmissionItemTypeAppStoreVersion {
-			hint += fmt.Sprintf(" `asc validate --app APP_ID --version-id %s` lists what the version is missing.", itemID)
-			recovery = "Run asc validate --app APP_ID --version-id VERSION_ID and address any failed requirements before adding the version again."
-		}
-	}
-	onAnotherSubmission := false
-	for _, resource := range slices.Sorted(maps.Keys(apiErr.AssociatedErrors)) {
-		for _, entry := range apiErr.AssociatedErrors[resource] {
-			if match := reviewItemOnAnotherSubmissionPattern.FindStringSubmatch(entry.Detail); match != nil {
-				onAnotherSubmission = true
-				hint += fmt.Sprintf(" The item is already on submission %s: inspect it with `asc review submissions-get --id %s --include items`, and submit that one or remove the item from it with `asc review items remove`.", match[1], match[1])
-			}
-		}
-	}
-	if onAnotherSubmission {
-		recovery = "The item is already on another submission. Find it with asc review submissions-list --app APP_ID --include items --paginate and inspect that submission before moving or resubmitting the item."
-	}
-	if associatedErrorsMention(apiErr, reviewComplianceRequirementText) {
-		hint += " " + reviewComplianceRequirementHint
-		recovery = reviewComplianceRequirementHint + " " + recovery
-	}
-	return hint, recovery
-}
-
-// reviewItemEmbeddedAssetText is in the associated error Apple lists for an
-// Asset Library image that is locked to another review submission: "Asset is
-// locked by an embedded review submission." It was reported for images placed
-// on a version that went into review; submitting that version took them with
-// it. There is nothing to fix on the asset, and adding it again cannot work.
-const reviewItemEmbeddedAssetText = "locked by an embedded review submission"
-
-const reviewItemEmbeddedAssetHint = "App Store Connect locks an asset that is placed on an app version (`asc asset-library placements create`) while that version is in, or goes into, a review submission; the asset is then reviewed with the version, not as its own item. Submit the version with `asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --confirm`, and the assets placed on it go with it."
-
-// reviewComplianceRequirementText is in the associated error Apple lists on
-// the app's appInfos, once per open requirement: "Cannot submit version due to
-// unfulfilled compliance requirement."
-const reviewComplianceRequirementText = "compliance requirement"
-
-// reviewComplianceRequirementHint names the reads for both kinds of
-// requirement App Store Connect can hold a submission on; they live on two
-// separate web-session services and neither appears in the public API.
-const reviewComplianceRequirementHint = "App Store Connect does not review the app until every compliance requirement has an answer. List the App Compliance requirements, such as the China mainland Security Assessment and AI Generated or Synthetic Content declarations, with `asc web apps compliance list --app APP_ID` and answer them with `asc web apps compliance set`; list the App Store Regulations & Permits declarations with `asc web apps declarations list --app APP_ID`."
-
 // withComplianceRequirementHint names the compliance reads when a 409 on
 // resolving an item or submitting a submission is blocked by an unanswered
 // compliance requirement; any other error, or one that already carries a
@@ -151,10 +87,10 @@ func withComplianceRequirementHint(err error) error {
 		return err
 	}
 	apiErr, ok := errors.AsType[*asc.APIError](err)
-	if !ok || apiErr.StatusCode != http.StatusConflict || !associatedErrorsMention(apiErr, reviewComplianceRequirementText) {
+	if !ok || apiErr.StatusCode != http.StatusConflict || !submitcli.AssociatedErrorsMention(apiErr, submitcli.ComplianceRequirementText) {
 		return err
 	}
-	return shared.WithRecoveryHints(err, reviewComplianceRequirementHint, reviewComplianceRequirementHint)
+	return shared.WithRecoveryHints(err, submitcli.ComplianceRequirementHint, submitcli.ComplianceRequirementHint)
 }
 
 // firstDraftReviewSubmission returns another READY_FOR_REVIEW submission of
@@ -177,17 +113,6 @@ func firstDraftReviewSubmission(ctx context.Context, client *asc.Client, appID, 
 		}
 	}
 	return ""
-}
-
-func associatedErrorsMention(apiErr *asc.APIError, text string) bool {
-	for _, associated := range apiErr.AssociatedErrors {
-		for _, entry := range associated {
-			if strings.Contains(strings.ToLower(entry.Detail), text) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func valueOrPlaceholder(value, placeholder string) string {
