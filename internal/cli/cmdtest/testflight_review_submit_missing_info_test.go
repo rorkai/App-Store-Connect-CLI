@@ -9,6 +9,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 // Apple's live 422 for a build whose app has a beta app description but no
@@ -30,6 +31,7 @@ const betaReviewNoReasonBody = `{"errors":[{"id":"6a1f0c3e-2b7d-4e59-9c1a-0f4b8d
 // When nothing is missing and Apple names no reason, it says so, so the
 // caller does not keep editing fields or retrying. When another build of the
 // same version is in beta app review, it names that build and the next step.
+// When TestFlight App Review rejected the build, it says a new build is needed.
 func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) {
 	const (
 		filledLocalization = `{"data":[{"type":"betaAppLocalizations","id":"loc-1","attributes":{"description":"A beta","feedbackEmail":"beta@example.com","locale":"en-US"}}],"links":{}}`
@@ -45,6 +47,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 		inReview      string
 		primaryLocale string
 		wantAdded     []string
+		wantJSONHint  string
 	}{
 		{
 			name:          "feedback email and review contact missing",
@@ -120,9 +123,23 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			inReview:   `{"data":[{"type":"builds","id":"build-0","attributes":{"version":"41"}}],"links":{}}`,
 			wantAdded: []string{
 				"\nThis submission is blocked: build build-0 (build number 41) of the same version is already waiting for or in beta app review, and App Store Connect accepts no other submission for that version until that review finishes.",
+				"The App Store Connect API cannot withdraw a beta app review submission, so wait for that review to finish.",
 				`Check its review state with: asc testflight review submissions list --build-id "build-0"`,
 				`Once it is reviewed, run again: asc testflight review submit --build-id "build-1" --confirm`,
 			},
+			wantJSONHint: "Another build of the same version is already waiting for or in beta app review. The App Store Connect API cannot withdraw a beta app review submission, so wait for that review to finish. Check its state with asc testflight review submissions list --build-id OTHER_BUILD_ID, then retry asc testflight review submit --build-id BUILD_ID --confirm.",
+		},
+		{
+			name:          "build rejected by TestFlight App Review",
+			submitBody:    `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE.BUILD_STATE_NOT_INTERNAL_TESTING","title":"The build is not in state for internal testing."}]}`,
+			localizations: filledLocalization,
+			detail:        filledDetail,
+			externalState: "BETA_REJECTED",
+			wantAdded: []string{
+				"\nTestFlight App Review rejected build build-1 (externalBuildState BETA_REJECTED), and a rejected build can no longer be used for external testing, so resubmitting it or editing TestFlight information does not help.",
+				"Read the rejection details in App Store Connect under App Review, fix the cause, upload a new build with a higher build number, and submit that build: asc testflight review submit --build-id \"NEW_BUILD_ID\" --confirm",
+			},
+			wantJSONHint: "TestFlight App Review rejected this build, and a rejected build can no longer be used for external testing. Read the rejection details in App Store Connect under App Review, fix the cause, upload a new build with a higher build number, and submit that build with asc testflight review submit --build-id NEW_BUILD_ID --confirm.",
 		},
 		{
 			name:       "version closed for beta review",
@@ -179,6 +196,9 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 				if !strings.Contains(message, want) {
 					t.Errorf("error is missing %q:\n%s", want, message)
 				}
+			}
+			if got := shared.JSONRecoveryHint(runErr); got != test.wantJSONHint {
+				t.Errorf("JSON recovery hint = %q, want %q", got, test.wantJSONHint)
 			}
 			if len(test.wantAdded) == 0 && strings.Contains(message, "\n") {
 				t.Errorf("expected Apple's error alone, got:\n%s", message)

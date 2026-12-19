@@ -315,7 +315,7 @@ func evaluateBuildBetaGroupExternalState(buildID string, attributes asc.BuildAtt
 	case externalBetaStateBetaRejected:
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s did not pass beta app review (externalBuildState %s), so external beta groups cannot be assigned", buildID, state),
-			Fix:     fmt.Sprintf("Address the rejection in App Store Connect, then resubmit: asc testflight review submit --build-id %q --confirm", buildID),
+			Fix:     rejectedBetaBuildNextStep + `: asc testflight review submit --build-id "NEW_BUILD_ID" --confirm`,
 		}, true
 	case externalBetaStateNotApplicable:
 		return buildBetaGroupPrecondition{

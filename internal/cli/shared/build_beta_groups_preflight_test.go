@@ -47,6 +47,7 @@ func TestEvaluateBuildBetaGroupExternalState(t *testing.T) {
 		state       string
 		wantBlocked bool
 		wantMessage string
+		wantFix     string
 	}{
 		{name: "ready for testing", state: externalBetaStateReadyForBetaTesting},
 		{name: "legacy ready for testing", state: externalBetaStateReadyForTesting},
@@ -55,6 +56,7 @@ func TestEvaluateBuildBetaGroupExternalState(t *testing.T) {
 		{name: "ready for submission", state: externalBetaStateReadyForBetaSubmission},
 		{name: "waiting for review", state: externalBetaStateWaitingForBetaReview, wantBlocked: true, wantMessage: "awaiting beta app review"},
 		{name: "in review", state: externalBetaStateInBetaReview, wantBlocked: true, wantMessage: "awaiting beta app review"},
+		{name: "rejected", state: externalBetaStateBetaRejected, wantBlocked: true, wantMessage: "did not pass beta app review", wantFix: `upload a new build with a higher build number, and submit that build: asc testflight review submit --build-id "NEW_BUILD_ID" --confirm`},
 		{name: "legacy not ready for testing", state: externalBetaStateNotReadyForTesting, wantBlocked: true, wantMessage: "not ready for external testing"},
 		{name: "missing export compliance", state: externalBetaStateMissingExportCompliance, wantBlocked: true, wantMessage: "MISSING_EXPORT_COMPLIANCE"},
 		{name: "unknown", state: "FUTURE_STATE", wantBlocked: true, wantMessage: "not a recognized"},
@@ -68,6 +70,9 @@ func TestEvaluateBuildBetaGroupExternalState(t *testing.T) {
 			}
 			if test.wantMessage != "" && !contains(precondition.Summary, test.wantMessage) {
 				t.Fatalf("summary = %q, want %q", precondition.Summary, test.wantMessage)
+			}
+			if test.wantFix != "" && !contains(precondition.Fix, test.wantFix) {
+				t.Fatalf("fix = %q, want %q", precondition.Fix, test.wantFix)
 			}
 		})
 	}
