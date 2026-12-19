@@ -25,15 +25,6 @@ var localizationReleasedVersionStates = []string{
 	"PREORDER_READY_FOR_SALE",
 }
 
-// localizationEditableAppInfoStates are the appInfo state values in which
-// App Store Connect accepts edits to name, subtitle, privacyPolicyUrl,
-// privacyChoicesUrl, and privacyPolicyText.
-var localizationEditableAppInfoStates = []string{
-	"PREPARE_FOR_SUBMISSION",
-	"DEVELOPER_REJECTED",
-	"REJECTED",
-}
-
 // withVersionLocalizationConflictFacts adds what App Store Connect's 409 on
 // PATCH /v1/appStoreVersionLocalizations/{id} does not say: the state of the
 // version the localization belongs to, and which version the fields can be
@@ -196,35 +187,21 @@ func withAppInfoLocalizationConflictFacts(ctx context.Context, d *shared.Deps, c
 	if len(currentCandidates) > 0 {
 		currentState = currentCandidates[0].State
 	}
-	if ownerAppID == "" || currentState == "" || slices.Contains(localizationEditableAppInfoStates, currentState) {
+	if ownerAppID == "" || currentState == "" || slices.Contains(shared.LocalizationEditableAppInfoStates, currentState) {
 		return patchErr
 	}
 	appInfos, err := client.GetAppInfos(requestCtx, ownerAppID, asc.Limit[asc.AppInfoOption](200))
 	if err != nil {
 		return patchErr
 	}
-	candidates := asc.AppInfoCandidates(appInfos.Data)
-	line := fmt.Sprintf("App info %s is %s. App Store Connect edits app-info localizations only while an app info is %s.",
-		appInfoID, currentState, strings.Join(localizationEditableAppInfoStates, ", "))
-	editable := slices.IndexFunc(candidates, func(candidate asc.AppInfoCandidate) bool {
-		return slices.Contains(localizationEditableAppInfoStates, candidate.State)
-	})
-	var hint shared.JSONHint
-	if editable >= 0 {
-		candidate := candidates[editable]
+	line, hint, _ := shared.NotEditableAppInfoLocalizationFacts(ownerAppID, appInfoID, currentState, asc.AppInfoCandidates(appInfos.Data), func(candidate asc.AppInfoCandidate) (string, shared.JSONHint) {
 		localeFlag := "--locale LOCALE"
 		if locale != "" {
 			localeFlag = fmt.Sprintf("--locale %q", locale)
 		}
-		line += fmt.Sprintf("\nApp info %s (%s) is editable: retry with --type app-info --app %q --app-info %q %s.", candidate.ID, candidate.State, ownerAppID, candidate.ID, localeFlag)
-		hint = "Inspect the app's app infos with asc apps info list --app APP_ID and retry with --type app-info --app APP_ID --app-info APP_INFO_ID --locale LOCALE."
-	} else if inFlight, ok := asc.SoleNonLiveAppInfo(candidates); ok {
-		line += fmt.Sprintf("\nNo app info for app %s is editable, and app info %s is %s: a version is in review or awaiting release, and App Store Connect refuses another version on its platform until it is released or leaves review. Inspect it with `asc versions list --app %q`.", ownerAppID, inFlight.ID, inFlight.State, ownerAppID)
-		hint = "The app info is not editable while a version is in review or awaiting release. Inspect it with asc versions list --app APP_ID."
-	} else {
-		line += fmt.Sprintf("\nNo app info for app %s is editable: inspect candidates with `asc apps info list --app %q` or create a new editable version with `asc versions create --app %q --version NEXT_VERSION --platform PLATFORM` before retrying.", ownerAppID, ownerAppID, ownerAppID)
-		hint = "The app info is not editable. Inspect candidates with asc apps info list --app APP_ID or create an editable version first."
-	}
+		return fmt.Sprintf("App info %s (%s) is editable: retry with --type app-info --app %q --app-info %q %s.", candidate.ID, candidate.State, ownerAppID, candidate.ID, localeFlag),
+			"Inspect the app's app infos with asc apps info list --app APP_ID and retry with --type app-info --app APP_ID --app-info APP_INFO_ID --locale LOCALE."
+	})
 	return shared.WithRecoveryHints(patchErr, line, hint)
 }
 

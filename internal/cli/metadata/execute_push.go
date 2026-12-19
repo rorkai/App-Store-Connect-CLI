@@ -393,6 +393,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 				versionConflictFacts: newVersionConflictFacts(platformVersions, resolvedAppID, shared.LocalizationVersion{
 					ID: versionIDValue, VersionString: versionValue, Platform: resolvedVersion.platform, State: versionStateValue,
 				}),
+				appInfoConflictFacts: newAppInfoConflictFacts(d, client, resolvedAppID, appInfoIDValue),
 			},
 		)
 		if createdLocales := appInfoCreatedVersionLocales(actions, localVersion, managedVersionItems); len(createdLocales) > 0 {

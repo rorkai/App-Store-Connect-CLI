@@ -1276,7 +1276,7 @@ func applyAppInfoChanges(
 				}
 				err = outcome.err
 				result.actions = append(result.actions, failedMetadataAction(appInfoDirName, locale, "", "create", "", desired, err))
-				result.errs = append(result.errs, newMetadataMutationActionError(fmt.Errorf("create app-info localization %s (fields: %s): %w", locale, formatAttemptedFieldMap(appInfoPlanFields, localPatch.setFields), err)))
+				result.errs = append(result.errs, newMetadataMutationActionError(ifExists.withAppInfoConflictFacts(ctx, fmt.Errorf("create app-info localization %s (fields: %s): %w", locale, formatAttemptedFieldMap(appInfoPlanFields, localPatch.setFields), err))))
 			} else {
 				result.actions = append(result.actions, successfulMetadataAction(appInfoDirName, locale, "", action, id))
 			}
@@ -1303,7 +1303,7 @@ func applyAppInfoChanges(
 			)
 			if err != nil {
 				result.actions = append(result.actions, failedMetadataAction(appInfoDirName, locale, "", "update", remoteState.id, desired, err))
-				result.errs = append(result.errs, newMetadataMutationActionError(fmt.Errorf("update app-info localization %s (fields: %s): %w", locale, formatAttemptedFieldMap(appInfoPlanFields, desired), err)))
+				result.errs = append(result.errs, newMetadataMutationActionError(ifExists.withAppInfoConflictFacts(ctx, fmt.Errorf("update app-info localization %s (fields: %s): %w", locale, formatAttemptedFieldMap(appInfoPlanFields, desired), err))))
 			} else {
 				result.actions = append(result.actions, successfulMetadataAction(appInfoDirName, locale, "", action, id))
 			}
@@ -1642,6 +1642,9 @@ type metadataIfExistsOptions struct {
 	// versionConflictFacts adds the version's state and the next step to a
 	// 409 STATE_ERROR on a version localization write; nil leaves it as is.
 	versionConflictFacts func(context.Context, error) error
+	// appInfoConflictFacts adds the app info's state and the next step to a
+	// 409 STATE_ERROR on an app-info localization write; nil leaves it as is.
+	appInfoConflictFacts func(context.Context, error) error
 }
 
 // metadataCreateConflict describes one localization create whose failure may
@@ -2120,6 +2123,52 @@ func newVersionConflictFacts(versions func(context.Context) (*asc.AppStoreVersio
 		line, hint, ok := shared.NotEditableVersionLocalizationFacts(appID, current, rows, func(editable shared.LocalizationVersion) (string, shared.JSONHint) {
 			return fmt.Sprintf("Version %s (%s) is editable: put the files under version/%s/ in --dir and retry with --version %q.", editable.VersionString, editable.State, editable.VersionString, editable.VersionString),
 				"Put the files under version/VERSION/ in --dir and retry with --version VERSION."
+		})
+		if !ok {
+			return err
+		}
+		return shared.WithRecoveryHints(err, line, hint)
+	}
+}
+
+func (o metadataIfExistsOptions) withAppInfoConflictFacts(ctx context.Context, err error) error {
+	if o.appInfoConflictFacts == nil {
+		return err
+	}
+	return o.appInfoConflictFacts(ctx, err)
+}
+
+// newAppInfoConflictFacts explains App Store Connect's 409 STATE_ERROR on an
+// app-info localization write when the pushed app info is not editable: its
+// state and the next step. It reads the app's app infos at most once per push
+// and leaves the error as is when that read fails.
+func newAppInfoConflictFacts(d *shared.Deps, client *asc.Client, appID, appInfoID string) func(context.Context, error) error {
+	var mu sync.Mutex
+	read := false
+	var candidates []asc.AppInfoCandidate
+	return func(ctx context.Context, err error) error {
+		if !shared.IsLocalizationStateConflict(err) {
+			return err
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if !read {
+			read = true
+			resp, readErr := shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.AppInfosResponse, error) {
+				return client.GetAppInfos(requestCtx, appID, asc.Limit[asc.AppInfoOption](200))
+			})
+			if readErr != nil || resp == nil {
+				return err
+			}
+			candidates = asc.AppInfoCandidates(resp.Data)
+		}
+		current := slices.IndexFunc(candidates, func(candidate asc.AppInfoCandidate) bool { return candidate.ID == appInfoID })
+		if current < 0 {
+			return err
+		}
+		line, hint, ok := shared.NotEditableAppInfoLocalizationFacts(appID, appInfoID, candidates[current].State, candidates, func(editable asc.AppInfoCandidate) (string, shared.JSONHint) {
+			return fmt.Sprintf("App info %s (%s) is editable: retry with --app-info %q.", editable.ID, editable.State, editable.ID),
+				"Inspect the app's app infos with asc apps info list --app APP_ID and retry with --app-info APP_INFO_ID."
 		})
 		if !ok {
 			return err
