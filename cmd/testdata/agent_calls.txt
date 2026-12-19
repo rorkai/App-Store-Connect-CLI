@@ -977,7 +977,7 @@ ok app-info list --app X --output X
 unknown-command app-info localizations list --app X
 unknown-command app-info-localizations list --app-info-id X --output X
 ok app-infos --help
-unknown-flag app-infos get --app-info-id X --output X
+ok app-infos get --app-info-id X --output X
 unknown-command app-infos localizations list --app-info-id X --output X
 unknown-command app-infos-localizations list --app-info X --output X
 unknown-command app-localizations list --app X --output X
