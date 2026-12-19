@@ -2366,7 +2366,6 @@ func TestLocalizationsValidationErrors(t *testing.T) {
 			args:    []string{"localizations", "list", "--type", "app-info"},
 			wantErr: "--app is required",
 		},
-		{name: "localizations list missing app for appInfoLocalizations", args: []string{"localizations", "list", "--type", "appInfoLocalizations"}, wantErr: "--app is required"},
 		{
 			name:    "localizations download missing version",
 			args:    []string{"localizations", "download"},

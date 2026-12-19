@@ -1330,7 +1330,7 @@ func isScreenshotsValidateIDFlag(flagName string) bool {
 func localizationsListUnknownIDHint(root *ffcli.Command, args []string, flagName string) string {
 	if flagName == "localization-id" || flagName == "id" {
 		locType := localizationsListRequestedType(root, args)
-		if strings.EqualFold(locType, shared.LocalizationTypeAppInfo) {
+		if normalized, err := shared.NormalizeLocalizationType(locType); err == nil && normalized == shared.LocalizationTypeAppInfo {
 			return "Read one app-info localization with asc localizations view --type app-info --id LOCALIZATION_ID. To list app-info localizations, use asc localizations list --type app-info --app APP_ID (optionally with --app-info APP_INFO_ID)."
 		}
 		if shared.HasFlagValueIndirection(locType) {
