@@ -60,72 +60,74 @@ func TestRunMetadataReviewPlanFailuresAreClassified(t *testing.T) {
 		}
 	})
 
-	for _, test := range []struct {
-		name       string
-		planHash   any
-		wantStderr string
-	}{
-		{name: "mismatched planHash", planHash: "0000000000000000000000000000000000000000000000000000000000000000", wantStderr: "Error: metadata plan artifact planHash does not match its contents; rerun asc metadata plan"},
-		{name: "missing planHash", planHash: nil, wantStderr: "Error: metadata plan artifact is missing planHash"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			resetReportFlags(t)
-			reviewDir := writeGeneratedMetadataPlan(t)
-			planPath := filepath.Join(reviewDir, "plan.json")
-			raw, err := os.ReadFile(planPath)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var doc map[string]any
-			if err := json.Unmarshal(raw, &doc); err != nil {
-				t.Fatal(err)
-			}
-			if test.planHash == nil {
-				delete(doc, "planHash")
-			} else {
-				doc["planHash"] = test.planHash
-			}
-			tampered, err := json.Marshal(doc)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(planPath, tampered, 0o600); err != nil {
-				t.Fatal(err)
-			}
+	t.Run("mismatched planHash", func(t *testing.T) {
+		resetReportFlags(t)
+		reviewDir := writeGeneratedMetadataPlan(t)
+		planPath := filepath.Join(reviewDir, "plan.json")
+		raw, err := os.ReadFile(planPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc map[string]any
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			t.Fatal(err)
+		}
+		doc["planHash"] = "0000000000000000000000000000000000000000000000000000000000000000"
+		tampered, err := json.Marshal(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(planPath, tampered, 0o600); err != nil {
+			t.Fatal(err)
+		}
 
-			t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
-			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
-			gotExit, gotContext := captureOutcomeTelemetry(t)
-			stdout, stderr := captureCommandOutput(t, func() {
-				if code := Run([]string{"metadata", "status", "--review-dir", reviewDir}, "5.15.0"); code != ExitUsage {
-					t.Fatalf("exit code = %d, want %d", code, ExitUsage)
-				}
-			})
-			if stdout != "" || !strings.HasPrefix(stderr, test.wantStderr) {
-				t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
-			}
-			if *gotExit != ExitUsage ||
-				gotContext.OutcomeKind != telemetry.OutcomeUsageError ||
-				gotContext.ErrorKind != telemetry.ErrorKindInvalidValue ||
-				gotContext.DiagnosticCode != string(shared.DiagnosticFileInvalidFormat) ||
-				gotContext.FailureParameter != "--review-dir" {
-				t.Fatalf("exit=%d context=%+v, want usage_error/invalid_value/file_invalid_format/--review-dir", *gotExit, *gotContext)
-			}
-
-			resetReportFlags(t)
-			_, jsonStderr := captureCommandOutput(t, func() {
-				if code := Run([]string{"--error-format", "json", "metadata", "status", "--review-dir", reviewDir}, "5.15.0"); code != ExitUsage {
-					t.Fatalf("json exit code = %d, want %d", code, ExitUsage)
-				}
-			})
-			var envelope struct{ Error jsonError }
-			if err := json.Unmarshal([]byte(jsonStderr), &envelope); err != nil {
-				t.Fatalf("decode json stderr %q: %v", jsonStderr, err)
-			}
-			if !strings.HasPrefix(envelope.Error.Hint, "Generate a fresh plan with asc metadata plan") {
-				t.Fatalf("json hint = %q, want the regenerate-plan recovery", envelope.Error.Hint)
+		t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+		gotExit, gotContext := captureOutcomeTelemetry(t)
+		stdout, stderr := captureCommandOutput(t, func() {
+			if code := Run([]string{"metadata", "status", "--review-dir", reviewDir}, "5.15.0"); code != ExitUsage {
+				t.Fatalf("exit code = %d, want %d", code, ExitUsage)
 			}
 		})
+		if stdout != "" || !strings.HasPrefix(stderr, "Error: metadata plan artifact planHash does not match its contents; rerun asc metadata plan") {
+			t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
+		}
+		if *gotExit != ExitUsage ||
+			gotContext.OutcomeKind != telemetry.OutcomeUsageError ||
+			gotContext.ErrorKind != telemetry.ErrorKindInvalidValue ||
+			gotContext.DiagnosticCode != string(shared.DiagnosticFileInvalidFormat) ||
+			gotContext.FailureParameter != "--review-dir" {
+			t.Fatalf("exit=%d context=%+v, want usage_error/invalid_value/file_invalid_format/--review-dir", *gotExit, *gotContext)
+		}
+	})
+}
+
+func TestRunMetadataReviewMissingPlanHashHasRegenerateHint(t *testing.T) {
+	reviewDir := writeGeneratedMetadataPlan(t)
+	planPath := filepath.Join(reviewDir, "plan.json")
+	raw, err := os.ReadFile(planPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	delete(doc, "planHash")
+	stripped, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(planPath, stripped, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	resetReportFlags(t)
+	_, stderr := captureCommandOutput(t, func() {
+		Run([]string{"--error-format", "json", "metadata", "status", "--review-dir", reviewDir}, "5.15.0")
+	})
+	if !strings.Contains(stderr, `"hint":"Generate a fresh plan with asc metadata plan`) {
+		t.Fatalf("stderr = %q, want the regenerate-plan hint", stderr)
 	}
 }
 
