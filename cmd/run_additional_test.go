@@ -1725,6 +1725,12 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			without: "--version VERSION_ID",
 		},
 		{
+			name:    "localizations list app-info resource name id",
+			args:    []string{"localizations", "list", "--type", "appInfoLocalizations", "--id", "DO_NOT_PRINT"},
+			want:    []string{"asc localizations view --type app-info --id LOCALIZATION_ID", "asc localizations list --type app-info --app APP_ID (optionally with --app-info APP_INFO_ID)"},
+			without: "--version VERSION_ID",
+		},
+		{
 			name:    "localizations list app-info id before type",
 			args:    []string{"localizations", "list", "--id", "DO_NOT_PRINT", "--type", "app-info"},
 			want:    []string{"asc localizations view --type app-info --id LOCALIZATION_ID", "asc localizations list --type app-info --app APP_ID (optionally with --app-info APP_INFO_ID)"},
