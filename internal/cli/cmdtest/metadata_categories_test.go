@@ -13,6 +13,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 // metadataCategoriesHTTP serves version and app-info resolution plus category
@@ -252,6 +253,68 @@ func TestMetadataCategoriesRejectsInvalidCanonicalFile(t *testing.T) {
 			}
 			if stdout != "" || !strings.Contains(stderr, test.wantErr) {
 				t.Fatalf("stdout=%q stderr=%q, want %q", stdout, stderr, test.wantErr)
+			}
+		})
+	}
+}
+
+func TestMetadataCategoriesPushNamesTheRejectedCategoryFix(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Chdir(t.TempDir())
+
+	tests := []struct {
+		name     string
+		body     string
+		parents  map[string]string
+		wantHint string
+	}{
+		{
+			name:     "subcategory as secondary category",
+			body:     `{"primaryCategory":"GAMES","secondaryCategory":"GAMES_SPORTS"}`,
+			parents:  map[string]string{"GAMES_SPORTS": "GAMES"},
+			wantHint: "GAMES_SPORTS is a subcategory of GAMES; set primaryCategory to GAMES and primarySubcategoryOne to GAMES_SPORTS.",
+		},
+		{
+			name:     "unknown category ID",
+			body:     `{"primaryCategory":"SPORT"}`,
+			wantHint: "App Store Connect rejected a category ID in categories.json. Use an ID from asc categories list for primaryCategory and secondaryCategory, and an ID from asc categories subcategories --category-id CATEGORY_ID for that category's subcategory fields.",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			withMetadataReviewHTTP(t, func(req *http.Request) (*http.Response, error) {
+				switch {
+				case req.URL.Path == "/v1/apps/100000001/appInfos":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"appInfos","id":"appinfo-1","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`), nil
+				case req.URL.Path == "/v1/apps/100000001/appStoreVersions":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS"}}],"links":{"next":""}}`), nil
+				case strings.HasPrefix(req.URL.Path, "/v1/appInfos/appinfo-1/relationships/"):
+					return jsonHTTPResponse(http.StatusOK, `{"data":null}`), nil
+				case req.URL.Path == "/v1/appInfos/appinfo-1" && req.Method == http.MethodPatch:
+					return jsonHTTPResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"The relationship is not valid for this request.","source":{"pointer":"/data/relationships/secondaryCategory"}}]}`), nil
+				case strings.HasPrefix(req.URL.Path, "/v1/appCategories/") && strings.HasSuffix(req.URL.Path, "/parent"):
+					id := strings.TrimSuffix(strings.TrimPrefix(req.URL.Path, "/v1/appCategories/"), "/parent")
+					if parent := test.parents[id]; parent != "" {
+						return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"appCategories","id":"`+parent+`"}}`), nil
+					}
+					return jsonHTTPResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist"}]}`), nil
+				default:
+					t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+					return nil, nil
+				}
+			})
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "categories.json"), []byte(test.body), 0o644); err != nil {
+				t.Fatalf("write categories: %v", err)
+			}
+
+			_, _, runErr := runRootCommand(t, []string{
+				"metadata", "push", "--app", "100000001", "--version", "1.2.3", "--dir", dir, "--include", "categories", "--output", "json",
+			})
+			hinted, ok := errors.AsType[*shared.HintedError](runErr)
+			if !ok || hinted.Hint != test.wantHint {
+				t.Fatalf("hint = %+v (err %v), want %q", hinted, runErr, test.wantHint)
 			}
 		})
 	}
