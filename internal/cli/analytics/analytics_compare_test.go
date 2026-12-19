@@ -21,6 +21,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/insights"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestAnalyticsCompareValidationErrors(t *testing.T) {
@@ -29,9 +30,11 @@ func TestAnalyticsCompareValidationErrors(t *testing.T) {
 	t.Setenv("ASC_ANALYTICS_VENDOR_NUMBER", "")
 
 	tests := []struct {
-		name    string
-		args    []string
-		wantErr string
+		name      string
+		args      []string
+		wantErr   string
+		wantParam string
+		wantHint  string
 	}{
 		{
 			name:    "missing source",
@@ -89,9 +92,18 @@ func TestAnalyticsCompareValidationErrors(t *testing.T) {
 			wantErr: "--by-currency requires --type SALES and --subtype SUMMARY",
 		},
 		{
-			name:    "invalid weekly comparison boundary",
-			args:    []string{"analytics", "compare", "--source", "sales", "--app", "123", "--vendor", "V", "--from", "2026-01-05", "--to", "2026-01-06", "--frequency", "WEEKLY"},
-			wantErr: "--to for weekly reports must be a Monday (week start) or Sunday (week end)",
+			name:      "invalid weekly comparison boundary",
+			args:      []string{"analytics", "compare", "--source", "sales", "--app", "123", "--vendor", "V", "--from", "2026-01-05", "--to", "2026-01-06", "--frequency", "WEEKLY"},
+			wantErr:   "Error: --to 2026-01-06 is a Tuesday; weekly reports use the week's Monday 2026-01-05 or its Sunday 2026-01-11\n",
+			wantParam: "--to",
+			wantHint:  "Pass --to 2026-01-05 or 2026-01-11 for the Monday-to-Sunday week containing 2026-01-06.",
+		},
+		{
+			name:      "monthly comparison boundary with a day",
+			args:      []string{"analytics", "compare", "--source", "sales", "--app", "123", "--vendor", "V", "--from", "2026-01-15", "--to", "2026-02", "--frequency", "MONTHLY"},
+			wantErr:   "Error: --from must be in YYYY-MM format for monthly reports\n",
+			wantParam: "--from",
+			wantHint:  "Pass --from as YYYY-MM for --frequency MONTHLY.",
 		},
 		{
 			name:    "from-end before from",
@@ -117,6 +129,14 @@ func TestAnalyticsCompareValidationErrors(t *testing.T) {
 			}
 			if !strings.Contains(stderr, test.wantErr) {
 				t.Fatalf("expected error %q, got %q", test.wantErr, stderr)
+			}
+			if test.wantParam != "" {
+				if diagnostic, _ := shared.DiagnosticFromError(err); diagnostic.Code != shared.DiagnosticInvalidInput || diagnostic.Parameter != test.wantParam {
+					t.Fatalf("diagnostic = %+v, want invalid_input for %s", diagnostic, test.wantParam)
+				}
+				if hint := shared.JSONRecoveryHint(err); hint != test.wantHint {
+					t.Fatalf("hint = %q, want %q", hint, test.wantHint)
+				}
 			}
 		})
 	}
@@ -222,7 +242,7 @@ func TestNormalizeCompareDateRange_WeeklyRejectsMidweekBoundary(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for midweek weekly boundary")
 	}
-	if !strings.Contains(err.Error(), "--from for weekly reports must be a Monday (week start) or Sunday (week end)") {
+	if err.Error() != "--from 2026-01-06 is a Tuesday; weekly reports use the week's Monday 2026-01-05 or its Sunday 2026-01-11" {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
