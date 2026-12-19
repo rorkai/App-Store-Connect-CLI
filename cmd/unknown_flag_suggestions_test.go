@@ -694,6 +694,11 @@ func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
 			want: "  --availability\n  --app\n",
 		},
 		{
+			name: "territory availability cursor maps to next and paginate",
+			args: []string{"pricing", "availability", "territory-availabilities", "--app", "1234567890", "--cursor", "TOKEN"},
+			want: "  --next\n  --paginate\n",
+		},
+		{
 			name: "pricing availability create territories maps to territory",
 			args: []string{"pricing", "availability", "create", "--app", "1234567890", "--territories", "USA"},
 			want: "  --territory\n",

@@ -31,6 +31,7 @@ var flagSynonyms = map[string][]string{
 	"build-id":    {"build", "build-number"},
 	"bundle":      {"bundle-id", "identifier"},
 	"bundle-id":   {"bundle", "identifier"},
+	"cursor":      {"next", "paginate"},
 	"custom-page": {"custom-page-id"},
 	"dir":         {"path", "output-dir"},
 	"file":        {"ipa", "pkg", "path", "dir"},
