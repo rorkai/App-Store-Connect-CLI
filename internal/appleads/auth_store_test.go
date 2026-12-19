@@ -9,6 +9,7 @@ import (
 
 	"github.com/99designs/keyring"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 )
 
@@ -439,6 +440,27 @@ func TestGetCredentialsPrefersActiveConfigProfileOverSameNamedKeychainProfile(t 
 	}
 }
 
+func TestGetCredentialsMarksUnreadableKeychain(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ASC_ADS_BYPASS_KEYCHAIN", "")
+	readFailure := errors.New("keychain query failed")
+	for name, kr := range map[string]fakeAdsKeyring{
+		"keys":   {keysErr: readFailure},
+		"secret": {items: map[string]keyring.Item{keyringKey("stored"): {Key: keyringKey("stored")}}, getErr: readFailure},
+	} {
+		t.Run(name, func(t *testing.T) {
+			original := openKeyring
+			openKeyring = func() (keyring.Keyring, error) { return kr, nil }
+			t.Cleanup(func() { openKeyring = original })
+
+			_, _, err := GetCredentialsWithSource("")
+			if !errors.Is(err, auth.ErrKeychainReadFailed) || !errors.Is(err, readFailure) || !strings.Contains(err.Error(), "ASC_ADS_BYPASS_KEYCHAIN=1") {
+				t.Fatalf("GetCredentialsWithSource() error = %v, want a keychain read failure naming ASC_ADS_BYPASS_KEYCHAIN=1", err)
+			}
+		})
+	}
+}
+
 func TestBypassKeychainRemovalSkipsKeychain(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv("ASC_CONFIG_PATH", configPath)
@@ -529,10 +551,15 @@ func TestBypassKeychainRemoveAllSkipsKeychain(t *testing.T) {
 }
 
 type fakeAdsKeyring struct {
-	items map[string]keyring.Item
+	items   map[string]keyring.Item
+	keysErr error
+	getErr  error
 }
 
 func (f fakeAdsKeyring) Get(key string) (keyring.Item, error) {
+	if f.getErr != nil {
+		return keyring.Item{}, f.getErr
+	}
 	item, ok := f.items[key]
 	if !ok {
 		return keyring.Item{}, keyring.ErrKeyNotFound
@@ -568,6 +595,9 @@ func (f fakeAdsKeyring) Remove(key string) error {
 }
 
 func (f fakeAdsKeyring) Keys() ([]string, error) {
+	if f.keysErr != nil {
+		return nil, f.keysErr
+	}
 	keys := make([]string, 0, len(f.items))
 	for key := range f.items {
 		keys = append(keys, key)
