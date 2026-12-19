@@ -482,7 +482,29 @@ var conflictPointerNextSteps = map[string]map[string]string{
 	"asc subscriptions offers offer-codes custom-codes create": {
 		"/data/attributes/numberOfCodes": "App Store Connect rejected the --quantity for this custom code. Retry with 500 or more: `asc subscriptions offers offer-codes custom-codes create --offer-code-id OFFER_CODE_ID --code CODE --quantity 500`.",
 	},
+	"asc video-previews set-poster-frame": {
+		posterFramePointer: posterFrameRefusedHint + " Check the preview's current frame and state with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID`, then retry with a different --time-code.",
+	},
+	"asc video-previews upload": {
+		posterFramePointer: posterFrameRefusedHint + " The uploaded preview was kept: find it with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID` and set a different frame with `asc video-previews set-poster-frame --id PREVIEW_ID --time-code TIMECODE`.",
+	},
+	"asc asset-library videos set-poster-frame": {
+		posterFramePointer: posterFrameRefusedHint + " Check the video's current frame and state with `asc asset-library videos view --id ASSET_ID`, then retry with a different --time-code.",
+	},
+	"asc asset-library videos upload": {
+		posterFramePointer: posterFrameRefusedHint + " Retry with a different --time-code, or omit it and set the frame later with `asc asset-library videos set-poster-frame --id ASSET_ID --time-code TIMECODE`.",
+	},
+	"asc asset-library manifest apply": {
+		posterFramePointer: posterFrameRefusedHint + " Change the entry's previewFrameTimeCode in the --manifest file, and check any video the error names with `asc asset-library videos view --id ASSET_ID`.",
+	},
 }
+
+// posterFramePointer is where Apple's 409 points when it refuses a
+// well-formed poster frame time code with ENTITY_ERROR.ATTRIBUTE.INVALID.
+const (
+	posterFramePointer     = "/data/attributes/previewFrameTimeCode"
+	posterFrameRefusedHint = "App Store Connect refused this poster frame time code and will refuse the same one again. Choose a time inside the video's length, and with HH:MM:SS:FF keep FF below the video's frame rate. Poster frames can't change once the asset is approved."
+)
 
 // conflictDetail pairs lower-case text from Apple's 409 detail with its next
 // step, for rejections that carry no source.pointer.

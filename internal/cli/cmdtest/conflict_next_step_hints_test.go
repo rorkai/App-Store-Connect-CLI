@@ -188,6 +188,12 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			request:  asctest.PATCH("/v1/appPreviews/preview-1").JSONBody(`{"data":{"type":"appPreviews","id":"preview-1","attributes":{"previewFrameTimeCode":"00:00:05:00"}}}`),
 			wantHint: "Hint: Apple accepts a poster frame only after the preview's video finishes processing. Check its `videoDeliveryState` with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID` and retry once it is COMPLETE.",
 		},
+		{
+			args:     []string{"video-previews", "set-poster-frame", "--id", "preview-1", "--time-code", "00:00:45:00"},
+			request:  asctest.PATCH("/v1/appPreviews/preview-1").JSONBody(`{"data":{"type":"appPreviews","id":"preview-1","attributes":{"previewFrameTimeCode":"00:00:45:00"}}}`),
+			body:     `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"Apple conflict detail.","source":{"pointer":"/data/attributes/previewFrameTimeCode"}}]}`,
+			wantHint: "Hint: App Store Connect refused this poster frame time code and will refuse the same one again. Choose a time inside the video's length, and with HH:MM:SS:FF keep FF below the video's frame rate. Poster frames can't change once the asset is approved. Check the preview's current frame and state with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID`, then retry with a different --time-code.",
+		},
 	}
 
 	for _, test := range tests {
