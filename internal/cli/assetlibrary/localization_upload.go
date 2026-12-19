@@ -172,7 +172,7 @@ func prepareLibraryFiles(ctx context.Context, d *shared.Deps, upload Localizatio
 			err  error
 		)
 		if upload.PlacementType == "APP_PREVIEW" {
-			file, err = prepareLibraryVideo(ctx, d, upload.Command, path, reference, specs)
+			file, err = prepareLibraryVideo(ctx, d, upload.Command, path, group, reference, specs)
 		} else {
 			file, err = prepareLibraryImage(d, upload.Command, path, group, reference, specs)
 		}
@@ -191,7 +191,7 @@ func prepareLibraryImage(d *shared.Deps, command, path, group string, reference 
 	}
 	if err := matchLibraryImageSpec(file, group, reference, specs); err != nil {
 		file.Close()
-		return libraryFile{}, d.UsageErr(fmt.Errorf("%s: %s: %w", command, filepath.Base(path), err))
+		return libraryFile{}, d.UsageErr(shared.WithDiagnostic(fmt.Errorf("%s: %s: %w", command, filepath.Base(path), err), shared.DiagnosticFileInvalidFormat, "--path"))
 	}
 	return libraryFile{path: path, close: func() { file.Close() }, send: func(ctx context.Context, client *asc.Client, libraryID string) (string, error) {
 		uploadCtx, cancel := libraryImageUploadContext(ctx, d, size)
@@ -211,14 +211,14 @@ func prepareLibraryImage(d *shared.Deps, command, path, group string, reference 
 	}}, nil
 }
 
-func prepareLibraryVideo(ctx context.Context, d *shared.Deps, command, path string, reference []byte, specs map[string]bool) (libraryFile, error) {
+func prepareLibraryVideo(ctx context.Context, d *shared.Deps, command, path, group string, reference []byte, specs map[string]bool) (libraryFile, error) {
 	staged, err := stageLibraryVideo(ctx, d, command, "--path", path)
 	if err != nil {
 		return libraryFile{}, err
 	}
-	if err := matchLibraryVideoSpecIn(reference, nativeMediaCategory, specs, staged.properties, staged.size, filepath.Ext(path)); err != nil {
+	if err := matchLibraryVideoSpecIn(reference, nativeMediaCategory, group, specs, staged.properties, staged.size, filepath.Ext(path)); err != nil {
 		staged.close()
-		return libraryFile{}, d.UsageErr(fmt.Errorf("%s: %s: %w", command, filepath.Base(path), err))
+		return libraryFile{}, d.UsageErr(shared.WithDiagnostic(fmt.Errorf("%s: %s: %w", command, filepath.Base(path), err), shared.DiagnosticFileInvalidFormat, "--path"))
 	}
 	return libraryFile{path: path, close: staged.close, send: func(ctx context.Context, client *asc.Client, libraryID string) (string, error) {
 		uploadCtx, cancel := libraryVideoUploadContext(ctx, d)

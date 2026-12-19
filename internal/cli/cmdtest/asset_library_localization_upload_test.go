@@ -509,8 +509,11 @@ func TestVideoPreviewsUploadAssetLibraryRejectsVideoFromAnotherGroupBeforeUpload
 	reg := asctest.NewRegistry(t)
 	registerLibraryUploadReads(reg, "IPHONE_DUO_PROFILE", "APP_PREVIEW", nil)
 	_, _, err := runRootWithDeps(t, stubClient(t, reg), "video-previews", "upload", "--version-localization", "LOC_1", "--path", file, "--device-type", "IPHONE_DUO", "--asset-library", "--dry-run", "--output", "json")
-	if err == nil || !strings.Contains(err.Error(), "does not match") {
+	if err == nil || !strings.Contains(err.Error(), "IPHONE_DUO_PROFILE accepts 1398x2034, 30 fps, 5s-30s, .mp4") {
 		t.Fatalf("err = %v", err)
+	}
+	if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticFileInvalidFormat || diagnostic.Parameter != "--path" {
+		t.Fatalf("diagnostic = %+v, %v", diagnostic, ok)
 	}
 	if writes := libraryWrites(reg); len(writes) != 0 {
 		t.Fatalf("writes = %v", writes)
