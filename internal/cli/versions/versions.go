@@ -862,10 +862,10 @@ func withCreateHeldBuildHint(ctx context.Context, client *asc.Client, buildID, v
 	if !quotable {
 		versionFlag = "VERSION"
 	}
-	return shared.WithRecoveryHints(createErr, fmt.Sprintf(
+	return shared.WithDiagnostic(shared.WithRecoveryHints(createErr, fmt.Sprintf(
 		"Build %s is already the build of version %s (%s, id %s), and a build ships with one version only. Retry without --build-id, or with a build no version uses (`asc builds list --app APP_ID --version %s`).",
 		buildID, attrs.VersionString, state, holder.Data.ID, versionFlag,
-	), "The --build-id build is already the build of another version, and a build ships with one version only. Retry without --build-id, or with a build no version uses: asc builds list --app APP_ID --version VERSION.")
+	), "The --build-id build is already the build of another version, and a build ships with one version only. Retry without --build-id, or with a build no version uses: asc builds list --app APP_ID --version VERSION."), shared.DiagnosticResourceConflict, "--build-id")
 }
 
 func ifExistsOutcomeText(action string) string {

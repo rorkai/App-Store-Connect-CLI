@@ -757,6 +757,50 @@ func TestVersionsCreateDefaultIfExistsFailPreservesConflict(t *testing.T) {
 	}
 }
 
+// Apple answers a reused version string, an open draft, a version in review,
+// and a refusal with no visible cause with the same 409, so each needs its
+// own diagnostic for callers to branch on. The exit code stays the conflict.
+func TestVersionsCreateConflictClassifiesBlockingVersion(t *testing.T) {
+	version := func(id, versionString, state string) string {
+		return `{"type":"appStoreVersions","id":"` + id + `","attributes":{"versionString":"` + versionString + `","platform":"IOS","appVersionState":"` + state + `"}}`
+	}
+	tests := []struct {
+		name      string
+		versions  []string
+		wantCode  shared.DiagnosticCode
+		wantParam string
+	}{
+		{name: "same version string", versions: []string{version("version-existing", "2.0.0", "READY_FOR_DISTRIBUTION")}, wantCode: shared.DiagnosticResourceConflict, wantParam: "--version"},
+		{name: "editable draft", versions: []string{version("version-draft", "1.9.0", "PREPARE_FOR_SUBMISSION")}, wantCode: shared.DiagnosticResourceConflict, wantParam: "--platform"},
+		{name: "in review", versions: []string{version("version-review", "1.9.0", "WAITING_FOR_REVIEW")}, wantCode: shared.DiagnosticStateNotReady, wantParam: "--platform"},
+		{name: "no unreleased version", versions: []string{version("version-live", "1.8.0", "READY_FOR_DISTRIBUTION")}, wantCode: shared.DiagnosticDependencyFailed},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, _, _, runErr := runIfExistsCommand(t, []string{
+				"versions", "create", "--app", "app-1", "--version", "2.0.0", "--output", "json",
+			}, func(req ifExistsRequest) (*http.Response, error) {
+				switch {
+				case req.Method == http.MethodPost && req.Path == "/v1/appStoreVersions":
+					return jsonResponse(http.StatusConflict, versionsRelationship409)
+				case isVersionsCreateDiagnosticListing(req):
+					return jsonResponse(http.StatusOK, `{"data":[`+strings.Join(test.versions, ",")+`],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/appStoreVersions"}}`)
+				default:
+					t.Fatalf("unexpected request %s %s", req.Method, req.Path)
+					return nil, nil
+				}
+			})
+			if got := cmd.ExitCodeFromError(runErr); got != cmd.ExitConflict {
+				t.Fatalf("exit code = %d, want %d; err=%v", got, cmd.ExitConflict, runErr)
+			}
+			diagnostic, ok := shared.DiagnosticFromError(runErr)
+			if !ok || diagnostic.Code != test.wantCode || diagnostic.Parameter != test.wantParam {
+				t.Fatalf("diagnostic = %+v (ok=%v), want %s on %q", diagnostic, ok, test.wantCode, test.wantParam)
+			}
+		})
+	}
+}
+
 // A build ships with one version only, so a --build-id already attached to
 // the live version makes App Store Connect refuse the new version. The
 // version listing finds nothing blocking, so the error has to name the build.
@@ -779,6 +823,9 @@ func TestVersionsCreateConflictNamesVersionHoldingBuild(t *testing.T) {
 	})
 	if !errors.Is(runErr, asc.ErrConflict) {
 		t.Fatalf("run error = %v, want the 409 conflict", runErr)
+	}
+	if diagnostic, ok := shared.DiagnosticFromError(runErr); !ok || diagnostic.Code != shared.DiagnosticResourceConflict || diagnostic.Parameter != "--build-id" {
+		t.Fatalf("diagnostic = %+v (ok=%v), want resource_conflict on --build-id", diagnostic, ok)
 	}
 	if got, want := shared.JSONRecoveryHint(runErr), "The --build-id build is already the build of another version, and a build ships with one version only. Retry without --build-id, or with a build no version uses: asc builds list --app APP_ID --version VERSION."; got != want {
 		t.Fatalf("JSON hint = %q, want %q", got, want)

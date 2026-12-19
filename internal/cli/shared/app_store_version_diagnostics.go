@@ -298,6 +298,22 @@ func WithAppStoreVersionCreateConflictInspectDiagnostics(ctx context.Context, cl
 	}, false, createErr)
 }
 
+// diagnostic classifies the conflict by what the platform's versions show,
+// since App Store Connect answers each case with the same 409: the requested
+// version string is taken, an editable draft is open, a version is in
+// progress, or nothing visible explains the refusal.
+func (conflict appStoreVersionCreateConflict) diagnostic() (DiagnosticCode, string) {
+	switch {
+	case conflict.duplicate:
+		return DiagnosticResourceConflict, "--version"
+	case conflict.editable:
+		return DiagnosticResourceConflict, "--platform"
+	case conflict.unreleased:
+		return DiagnosticStateNotReady, "--platform"
+	}
+	return DiagnosticDependencyFailed, ""
+}
+
 // withAppStoreVersionCreateConflictDiagnostics explains the 409 for every
 // variant. duplicateGuidance returns, for the state of the version that
 // already has the requested string, what to do with that version.
@@ -310,7 +326,8 @@ func withAppStoreVersionCreateConflictDiagnostics(ctx context.Context, client *a
 	if err != nil {
 		return createErr
 	}
-	annotated := appendAppStoreVersionDiagnostics(createErr, conflict.lines)
+	code, parameter := conflict.diagnostic()
+	annotated := WithDiagnostic(appendAppStoreVersionDiagnostics(createErr, conflict.lines), code, parameter)
 	if jsonHint := versionsCreateConflictJSONHint(conflict, allowIfExists); jsonHint != "" {
 		return WithJSONRecoveryHint(annotated, jsonHint)
 	}
