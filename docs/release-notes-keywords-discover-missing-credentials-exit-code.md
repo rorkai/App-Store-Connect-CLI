@@ -1,9 +1,9 @@
-# `optimize keywords discover` without Apple Ads credentials exits with auth code 3
+# `optimize keywords discover` without a usable Apple Ads credential exits with auth code 3
 
 `asc optimize keywords discover` reads its suggestions from Apple Ads. When it
-finds no Apple Ads credential to use, it now exits with code `3`
+finds no usable Apple Ads credential, it now exits with code `3`
 (authentication), the code `asc ads` commands already return for the same
-missing credential. It exited with code `1` before. The text error message is
+credential problem. It exited with code `1` before. The text error message is
 unchanged.
 
 ```text
@@ -13,18 +13,24 @@ $ echo $?
 3
 ```
 
-| Case | Before | Now |
-| --- | --- | --- |
-| No config file and no `ASC_ADS_*` environment credentials | `1` | `3` |
-| `--ads-profile` names a profile that is not stored | `1` | `3` |
+With `--error-format json`, the error `type` was `command_failed` in every
+case below. It now names the problem, as it does for `asc ads` commands.
 
-With `--error-format json`, the error `type` is now `authentication_required`
-instead of `command_failed`, `exit_code` is `3`, and the hint points at
-`asc ads auth status` and `asc ads auth login`.
+| Case | Exit before | Exit now | JSON `type` now |
+| --- | --- | --- | --- |
+| No config file and no `ASC_ADS_*` environment credentials | `1` | `3` | `authentication_required` |
+| `--ads-profile` names a profile that is not stored | `1` | `3` | `authentication_required` |
+| Incomplete `ASC_ADS_*` key credentials in the environment | `1` | `3` | `required_input_missing` |
+| `ASC_ADS_PRIVATE_KEY_B64` is not valid base64 | `1` | `3` | `invalid_input` |
+| A config file that cannot be parsed | `1` | `3` | `file_invalid_format` |
+| `ASC_ADS_STRICT_AUTH=1` with more than one credential source | `1` | `3` | `conflicting_input` |
+| A credential with no ad account (`--ad-account is required`) | `1` | `1` | `required_input_missing` |
 
-Unchanged: a credential with no ad account (`--ad-account is required`) still
-exits with code `1`, and so does a run where Apple Ads answers but both
-suggestion sources fail.
+For the cases that exit with `3`, the JSON hint points at `asc ads auth status`
+and `asc ads auth login`.
+
+Unchanged: a run where Apple Ads answers but both suggestion sources fail
+still exits with code `1` and reports `command_failed`.
 
 A script that treated exit code `1` from this command as "no Apple Ads
 credential" should check for `3`.

@@ -83,8 +83,6 @@ func TestOptimizeKeywordsDiscoverFailsActionablyWithoutAppleAdsCredentials(t *te
 		}
 	}
 
-	// Missing credentials must read as an authentication failure, the way
-	// every asc ads command reports them, not as a failed command.
 	_, stderr, code := runWithHTTPTransport(t, nil, asctest.NewRegistry(t),
 		"--error-format", "json", "optimize", "keywords", "discover", "--app", "1234567890", "--country", "US")
 	if code != cmd.ExitAuth || !strings.Contains(stderr, `"type":"authentication_required"`) || !strings.Contains(stderr, "asc ads auth status") {
