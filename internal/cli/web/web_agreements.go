@@ -86,10 +86,10 @@ An alert alone does not identify an agreement to accept. Review warnings and
 the Apple account before choosing an ID; do not reaccept an accepted row
 solely because pending is true.
 
-When a web session broker lends the App Store Connect alert but refuses the
-Developer Portal agreement pages, the command prints what it read with
-partial set to true and a warning, and exits 0. A false pending then does not
-mean no agreement is pending.
+When a web session broker lends the App Store Connect alert but refuses a
+Developer Portal agreement read, the command still fails with exit code 3,
+and first prints what it read with partial set to true and a warning. A false
+pending then does not mean no agreement is pending.
 
 Example:
   asc web agreements status
