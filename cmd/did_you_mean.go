@@ -734,6 +734,11 @@ func unknownChildSuggestions(command *ffcli.Command, commandName, token string) 
 		}
 		add(commandName + " " + name + " --help")
 	}
+	// A group without list or find reads only through view, so `list` means
+	// view there. Groups that search with find keep that single answer.
+	if len(suggestions) == 0 && normalized == "list" && slices.Contains(visible, "view") {
+		add(commandName + " view --help")
+	}
 	if len(suggestions) > 0 {
 		return suggestions
 	}
