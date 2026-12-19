@@ -13,7 +13,17 @@ import (
 )
 
 func TestReleaseStageUsageErrors(t *testing.T) {
+	staleMetadataDir := t.TempDir()
+	writeMetadataScopeFile(t, filepath.Join(staleMetadataDir, "version", "1.2", "en-US.json"), `{"description":"Local description"}`)
 	runUsageExitCases(t, []usageExitCase{
+		{
+			// The version check must fail before ensure_version can create
+			// the App Store version; nil deps fail any request.
+			name:    "MetadataDirWithoutRequestedVersionDir",
+			args:    []string{"release", "stage", "--app", "APP_123", "--version", "1.2.3", "--build-id", "BUILD_123", "--metadata-dir", staleMetadataDir, "--confirm"},
+			wantErr: "under version/ in --metadata-dir",
+			deps:    true,
+		},
 		{
 			name:    "MissingMetadataSource",
 			args:    []string{"release", "stage", "--app", "APP_123", "--version", "1.2.3", "--build-id", "BUILD_123", "--dry-run"},

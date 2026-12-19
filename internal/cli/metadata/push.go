@@ -474,17 +474,10 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 	if err != nil {
 		return localMetadataBundle{}, d.UsageErr(err)
 	}
-	versionsRoot := filepath.Join(dir, versionDirName)
-	versionRootEntries, err := os.ReadDir(versionsRoot)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return localMetadataBundle{}, fmt.Errorf("failed to read %s: %w", versionsRoot, err)
+	if err := RequireVersionDir(d, dir, dirFlag, resolvedVersion); err != nil {
+		return localMetadataBundle{}, err
 	}
-	if err == nil {
-		if err := requireVersionDir(d, versionsRoot, resolvedVersion, versionRootEntries, metadataPushVersionHint); err != nil {
-			return localMetadataBundle{}, err
-		}
-	}
-	versionDir := filepath.Join(versionsRoot, resolvedVersion)
+	versionDir := filepath.Join(dir, versionDirName, resolvedVersion)
 	versionEntries, err := os.ReadDir(versionDir)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return localMetadataBundle{}, fmt.Errorf("failed to read %s: %w", versionDir, err)

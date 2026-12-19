@@ -32,7 +32,7 @@ func (e localizationAttributeError) Unwrap() error { return e.error }
 
 const (
 	metadataValidateVersionHint    = "Name the directory under version/ in --dir after the App Store version string it holds and pass that string to --version, or omit --version to validate all metadata under --dir."
-	metadataPushVersionHint        = "Name the directory under version/ in --dir after the App Store version string it holds and pass that string to --version."
+	metadataPushVersionHint        = "Name the directory under version/ in %s after the App Store version string it holds and pass that string to --version."
 	metadataLocaleFilenameHint     = "Name localization files using valid BCP-47 locale codes (for example en-US.json or default.json)."
 	metadataRootDirHint            = "Store localization JSON files under app-info/<locale>.json and version/<version>/<locale>.json under %[1]s (for example %[1]s ./metadata), or pull existing files with asc metadata pull --app APP_ID --version VERSION --dir ./metadata."
 	metadataDefaultClearHint       = "Null values cannot be used in default.json. Move explicit null clears to a locale file such as app-info/en-US.json or version/<version>/en-US.json."

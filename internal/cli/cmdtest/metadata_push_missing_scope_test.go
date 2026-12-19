@@ -338,3 +338,26 @@ func TestMetadataPushRejectsVersionDirWithoutRequestedVersion(t *testing.T) {
 		t.Fatalf("expected no requests, got %v", got)
 	}
 }
+
+func TestMetadataPushReadsSymlinkedVersionDir(t *testing.T) {
+	setupMetadataScopeEnv(t)
+	dir := t.TempDir()
+	writeMetadataScopeFile(t, filepath.Join(dir, "real-1.2.3", "en-US.json"), `{"description":"Local description"}`)
+	writeMetadataScopeFile(t, filepath.Join(dir, "real-1.2.3", "fr-FR.json"), `{"description":"Description FR"}`)
+	if err := os.MkdirAll(filepath.Join(dir, "version"), 0o755); err != nil {
+		t.Fatalf("mkdir version: %v", err)
+	}
+	if err := os.Symlink(filepath.Join("..", "real-1.2.3"), filepath.Join(dir, "version", "1.2.3")); err != nil {
+		t.Fatalf("symlink version dir: %v", err)
+	}
+	installMetadataScopeTransport(t, "GET /v1/apps/123456789/appStoreVersions", "GET /v1/appStoreVersions/version-1/appStoreVersionLocalizations")
+
+	stdout, stderr, err := runMetadataScopePush(t, "--dir", dir, "--dry-run")
+	if err != nil {
+		t.Fatalf("run error: %v\nstderr=%q", err, stderr)
+	}
+	plan := decodeMetadataScopePlan(t, stdout)
+	if len(plan.Updates) != 1 || plan.Updates[0].Key != "version:1.2.3:en-US:description" {
+		t.Fatalf("expected the symlinked version description update, got %+v", plan.Updates)
+	}
+}
