@@ -427,7 +427,8 @@ const ageRatingStateConflictHint = "App Store Connect changes the age rating onl
 const ageRatingEditableAppInfoHint shared.JSONHint = "App info APP_INFO_ID is not editable; the app's editable app info is EDITABLE_APP_INFO_ID. Retry with --app-info-id EDITABLE_APP_INFO_ID, or omit --app-info-id to let --app select it."
 
 // editableAppInfoID returns the app info that --app alone would select when it
-// differs from the explicit appInfoID, or "" when there is none to suggest.
+// differs from the explicit appInfoID and is editable, or "" when there is
+// none to suggest.
 func editableAppInfoID(ctx context.Context, client *asc.Client, appID, appInfoID string) string {
 	if appID == "" || appInfoID == "" {
 		return ""
@@ -444,7 +445,7 @@ func editableAppInfoID(ctx context.Context, client *asc.Client, appID, appInfoID
 	} else {
 		selected, ok = shared.AutoSelectAppInfo(current)
 	}
-	if !ok || selected.ID == "" || selected.ID == appInfoID {
+	if !ok || selected.ID == "" || selected.ID == appInfoID || !slices.Contains(shared.LocalizationEditableAppInfoStates, selected.State) {
 		return ""
 	}
 	return selected.ID

@@ -266,12 +266,20 @@ func TestMetadataCategoriesPushNamesTheRejectedCategoryFix(t *testing.T) {
 	tests := []struct {
 		name     string
 		body     string
+		remote   map[string]string
 		parents  map[string]string
 		wantHint string
 	}{
 		{
 			name:     "subcategory as secondary category",
 			body:     `{"primaryCategory":"GAMES","secondaryCategory":"GAMES_SPORTS"}`,
+			parents:  map[string]string{"GAMES_SPORTS": "GAMES"},
+			wantHint: "GAMES_SPORTS is a subcategory of GAMES; set primaryCategory to GAMES and primarySubcategoryOne to GAMES_SPORTS.",
+		},
+		{
+			name:     "subcategory of the unchanged primary as secondary category",
+			body:     `{"primaryCategory":"GAMES","secondaryCategory":"GAMES_SPORTS"}`,
+			remote:   map[string]string{"primaryCategory": "GAMES"},
 			parents:  map[string]string{"GAMES_SPORTS": "GAMES"},
 			wantHint: "GAMES_SPORTS is a subcategory of GAMES; set primaryCategory to GAMES and primarySubcategoryOne to GAMES_SPORTS.",
 		},
@@ -290,6 +298,9 @@ func TestMetadataCategoriesPushNamesTheRejectedCategoryFix(t *testing.T) {
 				case req.URL.Path == "/v1/apps/100000001/appStoreVersions":
 					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS"}}],"links":{"next":""}}`), nil
 				case strings.HasPrefix(req.URL.Path, "/v1/appInfos/appinfo-1/relationships/"):
+					if id := test.remote[strings.TrimPrefix(req.URL.Path, "/v1/appInfos/appinfo-1/relationships/")]; id != "" {
+						return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"appCategories","id":"`+id+`"}}`), nil
+					}
 					return jsonHTTPResponse(http.StatusOK, `{"data":null}`), nil
 				case req.URL.Path == "/v1/appInfos/appinfo-1" && req.Method == http.MethodPatch:
 					return jsonHTTPResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"The relationship is not valid for this request.","source":{"pointer":"/data/relationships/secondaryCategory"}}]}`), nil

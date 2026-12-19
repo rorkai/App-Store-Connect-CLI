@@ -174,14 +174,14 @@ func describeClosedBetaReviewVersion(apiErr *asc.APIError) string {
 		"Raise the version number (CFBundleShortVersionString), upload a new build, and submit that build: asc testflight review submit --build-id \"NEW_BUILD_ID\" --confirm"
 }
 
-func describeMissingBetaReviewInfo(ctx context.Context, client betaReviewReadinessClient, buildID string, apiErr *asc.APIError) (string, JSONHint) {
+func describeMissingBetaReviewInfo(ctx context.Context, client buildBetaReviewSubmissionClient, buildID string, apiErr *asc.APIError) (string, JSONHint) {
 	appResp, err := client.GetBuildApp(ctx, buildID)
 	if err != nil || appResp == nil || strings.TrimSpace(appResp.Data.ID) == "" {
 		return "", ""
 	}
 	appID := strings.TrimSpace(appResp.Data.ID)
-	localizations, err := client.GetBetaAppLocalizations(ctx, asc.WithBetaAppLocalizationAppIDs([]string{appID}))
-	if err != nil || localizations == nil {
+	localizations, err := listBetaReviewLocalizations(ctx, client, appID, asc.Limit[asc.BetaAppLocalizationsOption](200))
+	if err != nil {
 		return "", ""
 	}
 	details, err := client.GetBetaAppReviewDetails(ctx, asc.WithBetaAppReviewDetailsAppID(appID))
@@ -361,30 +361,9 @@ func CheckBuildBetaReviewReadiness(ctx context.Context, client buildBetaReviewSu
 	if !asc.IsNotFound(err) {
 		return fmt.Errorf("read beta review submission: %w", err)
 	}
-	first, err := client.GetBetaAppLocalizations(ctx, asc.WithBetaAppLocalizationAppIDs([]string{appID}))
-	if err != nil {
-		return fmt.Errorf("read beta app localizations: %w", err)
-	}
-	if err := validateBetaReviewLocalizationPage(first); err != nil {
-		return err
-	}
-	all, err := asc.PaginateAll(ctx, first, func(ctx context.Context, next string) (asc.PaginatedResponse, error) {
-		boundNext, err := BindCollectionNextURL(ctx, client, next, "/v1/betaAppLocalizations", url.Values{"filter[app]": {appID}})
-		if err != nil {
-			return nil, err
-		}
-		page, err := client.GetBetaAppLocalizations(ctx, asc.NextURL[asc.BetaAppLocalizationsOption](boundNext))
-		if err == nil {
-			err = validateBetaReviewLocalizationPage(page)
-		}
-		return page, err
-	})
+	localizations, err := listBetaReviewLocalizations(ctx, client, appID)
 	if err != nil {
 		return err
-	}
-	localizations, ok := all.(*asc.BetaAppLocalizationsResponse)
-	if !ok || localizations == nil {
-		return fmt.Errorf("invalid beta app localizations response")
 	}
 	details, err := client.GetBetaAppReviewDetails(ctx, asc.WithBetaAppReviewDetailsAppID(appID))
 	if err != nil {
@@ -433,6 +412,36 @@ func CheckBuildBetaReviewReadiness(ctx context.Context, client buildBetaReviewSu
 func betaReviewExportComplianceCommands(buildID string) (exempt, nonExempt string) {
 	return fmt.Sprintf("asc builds update --build-id %q --uses-non-exempt-encryption=false", buildID),
 		fmt.Sprintf("asc encryption declarations assign-builds --id \"DECLARATION_ID\" --build-id %q", buildID)
+}
+
+// listBetaReviewLocalizations reads every beta app localization of appID.
+func listBetaReviewLocalizations(ctx context.Context, client buildBetaReviewSubmissionClient, appID string, opts ...asc.BetaAppLocalizationsOption) (*asc.BetaAppLocalizationsResponse, error) {
+	first, err := client.GetBetaAppLocalizations(ctx, append([]asc.BetaAppLocalizationsOption{asc.WithBetaAppLocalizationAppIDs([]string{appID})}, opts...)...)
+	if err != nil {
+		return nil, fmt.Errorf("read beta app localizations: %w", err)
+	}
+	if err := validateBetaReviewLocalizationPage(first); err != nil {
+		return nil, err
+	}
+	all, err := asc.PaginateAll(ctx, first, func(ctx context.Context, next string) (asc.PaginatedResponse, error) {
+		boundNext, err := BindCollectionNextURL(ctx, client, next, "/v1/betaAppLocalizations", url.Values{"filter[app]": {appID}})
+		if err != nil {
+			return nil, err
+		}
+		page, err := client.GetBetaAppLocalizations(ctx, asc.NextURL[asc.BetaAppLocalizationsOption](boundNext))
+		if err == nil {
+			err = validateBetaReviewLocalizationPage(page)
+		}
+		return page, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	localizations, ok := all.(*asc.BetaAppLocalizationsResponse)
+	if !ok || localizations == nil {
+		return nil, fmt.Errorf("invalid beta app localizations response")
+	}
+	return localizations, nil
 }
 
 func validateBetaReviewLocalizationPage(page *asc.BetaAppLocalizationsResponse) error {
