@@ -2,6 +2,7 @@ package analytics
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -155,12 +156,12 @@ Examples:
 
 			baselineStart, baselineEnd, err := normalizeCompareDateRange(*from, *fromEnd, freq, "--from", "--from-end")
 			if err != nil {
-				return d.UsageErr(err)
+				return compareDateUsageError(d, err)
 			}
 
 			compStart, compEnd, err := normalizeCompareDateRange(*to, *toEnd, freq, "--to", "--to-end")
 			if err != nil {
-				return d.UsageErr(err)
+				return compareDateUsageError(d, err)
 			}
 
 			client, err := d.Client()
@@ -633,4 +634,17 @@ func formatOptionalFloat(v *float64) string {
 		return "n/a"
 	}
 	return fmt.Sprintf("%.2f", *v)
+}
+
+func compareDateUsageError(d *shared.Deps, err error) error {
+	usageErr := d.UsageErr(err)
+	var invalidDate *reportDateError
+	if !errors.As(err, &invalidDate) {
+		return usageErr
+	}
+	return shared.WithDiagnostic(
+		shared.WithJSONRecoveryHint(usageErr, shared.JSONHint(invalidDate.hint)),
+		shared.DiagnosticInvalidInput,
+		invalidDate.flag,
+	)
 }
