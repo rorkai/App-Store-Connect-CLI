@@ -486,7 +486,14 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 			return suggestionQueryError{error: requestErr, searchField: "category"}
 		case "platform-query-phrase-suggestions":
 			return suggestionQueryError{error: requestErr, searchField: "phrase"}
+		case "platform-update-campaign", "platform-update-shared-budget", "platform-update-location-group":
+			return requestErr
 		default:
+			if apiErr, ok := errors.AsType[*appleads.APIError](err); ok && apiErr.StatusCode == http.StatusBadRequest {
+				if hint := strings.TrimSpace(spec.BodyHint); hint != "" {
+					return shared.WithJSONRecoveryHint(requestErr, shared.JSONHint(hint))
+				}
+			}
 			return requestErr
 		}
 	}
