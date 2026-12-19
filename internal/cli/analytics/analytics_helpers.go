@@ -276,6 +276,46 @@ func sanitizeAnalyticsFilenameComponent(value string) string {
 	return result
 }
 
+// salesReportDateFormats lists the --date formats normalizeReportDate accepts per frequency.
+var salesReportDateFormats = []struct {
+	frequency asc.SalesReportFrequency
+	format    string
+	note      string
+}{
+	{asc.SalesReportFrequencyDaily, "YYYY-MM-DD", ""},
+	{asc.SalesReportFrequencyWeekly, "YYYY-MM-DD", " (a Monday or Sunday)"},
+	{asc.SalesReportFrequencyMonthly, "YYYY-MM or YYYY-MM-DD", ""},
+	{asc.SalesReportFrequencyYearly, "YYYY or YYYY-MM-DD", ""},
+}
+
+// reportDateError is an invalid --date with the recovery hint for its frequency.
+type reportDateError struct {
+	message string
+	hint    string
+}
+
+func (e *reportDateError) Error() string { return e.message }
+
+func reportDateFormatError(frequency asc.SalesReportFrequency) error {
+	for _, entry := range salesReportDateFormats {
+		if entry.frequency == frequency {
+			return &reportDateError{
+				message: fmt.Sprintf("--date must be in %s format for %s reports", entry.format, strings.ToLower(string(frequency))),
+				hint:    fmt.Sprintf("Pass --date as %s%s for --frequency %s.", entry.format, entry.note, frequency),
+			}
+		}
+	}
+	formats := make([]string, 0, len(salesReportDateFormats))
+	for _, entry := range salesReportDateFormats {
+		formats = append(formats, fmt.Sprintf("%s for %s%s", entry.format, entry.frequency, entry.note))
+	}
+	list := strings.Join(formats, ", ")
+	return &reportDateError{
+		message: "--date must match --frequency: " + list,
+		hint:    "Pass --date formatted for --frequency: " + list + ".",
+	}
+}
+
 func normalizeReportDate(value string, frequency asc.SalesReportFrequency) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
@@ -292,7 +332,7 @@ func normalizeReportDate(value string, frequency asc.SalesReportFrequency) (stri
 		}
 		parsed, err = time.Parse("2006-01-02", trimmed)
 		if err != nil {
-			return "", fmt.Errorf("--date must be in YYYY-MM or YYYY-MM-DD format for monthly reports")
+			return "", reportDateFormatError(frequency)
 		}
 		return parsed.Format("2006-01"), nil
 	case asc.SalesReportFrequencyYearly:
@@ -302,13 +342,13 @@ func normalizeReportDate(value string, frequency asc.SalesReportFrequency) (stri
 		}
 		parsed, err = time.Parse("2006-01-02", trimmed)
 		if err != nil {
-			return "", fmt.Errorf("--date must be in YYYY or YYYY-MM-DD format for yearly reports")
+			return "", reportDateFormatError(frequency)
 		}
 		return parsed.Format("2006"), nil
 	case asc.SalesReportFrequencyWeekly:
 		parsed, err := time.Parse("2006-01-02", trimmed)
 		if err != nil {
-			return "", fmt.Errorf("--date must be in YYYY-MM-DD format for weekly reports")
+			return "", reportDateFormatError(frequency)
 		}
 		switch parsed.Weekday() {
 		case time.Monday:
@@ -316,12 +356,18 @@ func normalizeReportDate(value string, frequency asc.SalesReportFrequency) (stri
 		case time.Sunday:
 			return parsed.Format("2006-01-02"), nil
 		default:
-			return "", fmt.Errorf("--date for weekly reports must be a Monday (week start) or Sunday (week end)")
+			date := parsed.Format("2006-01-02")
+			monday := parsed.AddDate(0, 0, int(time.Monday-parsed.Weekday())).Format("2006-01-02")
+			sunday := parsed.AddDate(0, 0, int(7-parsed.Weekday())).Format("2006-01-02")
+			return "", &reportDateError{
+				message: fmt.Sprintf("--date %s is a %s; weekly reports use the week's Monday %s or its Sunday %s", date, parsed.Weekday(), monday, sunday),
+				hint:    fmt.Sprintf("Pass --date %s or %s for the Monday-to-Sunday week containing %s.", monday, sunday, date),
+			}
 		}
 	default:
 		parsed, err := time.Parse("2006-01-02", trimmed)
 		if err != nil {
-			return "", fmt.Errorf("--date must be in YYYY-MM-DD format")
+			return "", reportDateFormatError(frequency)
 		}
 		return parsed.Format("2006-01-02"), nil
 	}

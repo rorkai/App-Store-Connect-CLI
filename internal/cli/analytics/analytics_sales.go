@@ -113,11 +113,12 @@ Examples:
 			}
 			reportDate, err := normalizeReportDate(*date, freq)
 			if err != nil {
-				dateCode := shared.DiagnosticInvalidInput
-				var dateHint shared.JSONHint = "Pass --date formatted for --frequency: YYYY-MM-DD for DAILY or WEEKLY (WEEKLY dates must fall on Monday or Sunday), YYYY-MM or YYYY-MM-DD for MONTHLY, or YYYY or YYYY-MM-DD for YEARLY."
-				if strings.TrimSpace(*date) == "" {
-					dateCode = shared.DiagnosticRequiredInputMissing
-					dateHint = "Pass --date matching --frequency (required for WEEKLY, MONTHLY, and YEARLY reports)."
+				dateCode := shared.DiagnosticRequiredInputMissing
+				var dateHint shared.JSONHint = "Pass --date matching --frequency (required for WEEKLY, MONTHLY, and YEARLY reports)."
+				var invalidDate *reportDateError
+				if errors.As(err, &invalidDate) {
+					dateCode = shared.DiagnosticInvalidInput
+					dateHint = shared.JSONHint(invalidDate.hint)
 				}
 				return salesUsageError(d, dateCode, "--date", err, dateHint)
 			}
