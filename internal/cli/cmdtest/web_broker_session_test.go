@@ -375,3 +375,53 @@ func TestWebBrokerAgreementsRefusalNamesTheAccountHolderHandOff(t *testing.T) {
 		})
 	}
 }
+
+// A broker that lends the App Store Connect contract messages but refuses the
+// Developer Portal agreement pages still answered one read, so the caller gets
+// that answer on stdout, marked partial, and the refusal keeps its exit code.
+func TestWebBrokerAgreementsStatusReportsTheLentContractMessages(t *testing.T) {
+	_, cache := webBrokerFixture(t, "")
+	broker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/appstoreconnect.apple.com/olympus/v1/session":
+			w.Header().Set("X-Asc-Web-Broker-Upstream", "1")
+			_, _ = io.WriteString(w, `{"provider":{"providerId":42,"publicProviderId":"TEAM42"},"user":{"emailAddress":"user@example.com"}}`)
+		case "/appstoreconnect.apple.com/olympus/v1/contractMessages":
+			w.Header().Set("X-Asc-Web-Broker-Upstream", "1")
+			_, _ = io.WriteString(w, `[]`)
+		default:
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"error":{"code":"ASC_WEB_REQUEST_NOT_ALLOWED","message":"this request is not lent"}}`)
+		}
+	}))
+	t.Cleanup(broker.Close)
+	t.Setenv("ASC_WEB_BROKER_URL", broker.URL)
+
+	var code int
+	stdout, stderr := captureOutput(t, func() { code = cmd.Run([]string{"web", "agreements", "status", "--output", "json"}, "test") })
+	if code != cmd.ExitAuth {
+		t.Fatalf("exit=%d, want %d; stdout=%q stderr=%q", code, cmd.ExitAuth, stdout, stderr)
+	}
+	var result struct {
+		Partial          bool              `json:"partial"`
+		Pending          bool              `json:"pending"`
+		Warnings         []string          `json:"warnings"`
+		ContractMessages []json.RawMessage `json:"contractMessages"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+		t.Fatalf("stdout is not JSON: %v; stdout=%q", err, stdout)
+	}
+	if !result.Partial || result.Pending || result.ContractMessages == nil || len(result.Warnings) != 1 {
+		t.Fatalf("result=%+v", result)
+	}
+	for _, want := range []string{"Account Holder", "https://developer.apple.com/account"} {
+		if !strings.Contains(result.Warnings[0], want) || !strings.Contains(stderr, want) {
+			t.Fatalf("missing %q; warnings=%q stderr=%q", want, result.Warnings, stderr)
+		}
+	}
+	if !strings.Contains(result.Warnings[0], "partial") || !strings.Contains(stderr, "do not retry") || strings.Contains(stderr, "Warning:") {
+		t.Fatalf("warnings=%q stderr=%q", result.Warnings, stderr)
+	}
+	assertWebSessionCacheEmpty(t, cache)
+}
