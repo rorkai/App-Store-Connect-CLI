@@ -147,7 +147,7 @@ func TestMetadataRepullWithMediaRefreshesUnchangedFilesAndRefusesEdits(t *testin
 	setupAuth(t)
 	t.Chdir(t.TempDir())
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "metadata")
 	empty := false
 	installMetadataAssetExportTransport(t, &empty)
 	pull := func() (string, string, error) {
