@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 )
 
@@ -105,11 +106,16 @@ func (c *Client) UpdateBetaRecruitmentCriteria(ctx context.Context, criteriaID s
 }
 
 // GetBetaGroupTesterUsages retrieves beta tester usage metrics for a beta group.
-func (c *Client) GetBetaGroupTesterUsages(ctx context.Context, groupID string) (*BetaGroupTesterUsagesResponse, error) {
+// An empty period omits the period query parameter.
+func (c *Client) GetBetaGroupTesterUsages(ctx context.Context, groupID, period string) (*BetaGroupTesterUsagesResponse, error) {
 	groupID = strings.TrimSpace(groupID)
 	if groupID == "" {
 		return nil, fmt.Errorf("groupID is required")
 	}
 
-	return getJSON[BetaGroupTesterUsagesResponse](ctx, c, readRequest{Path: fmt.Sprintf("/v1/betaGroups/%s/metrics/betaTesterUsages?groupBy=betaTesters", groupID)})
+	query := url.Values{"groupBy": {"betaTesters"}}
+	if period = strings.TrimSpace(period); period != "" {
+		query.Set("period", period)
+	}
+	return getJSON[BetaGroupTesterUsagesResponse](ctx, c, readRequest{Path: fmt.Sprintf("/v1/betaGroups/%s/metrics/betaTesterUsages?%s", groupID, query.Encode())})
 }
