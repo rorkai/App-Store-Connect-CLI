@@ -1821,4 +1821,128 @@ func TestSetPreviewFrameLegacyAndVideoDeliveryStateHandling(t *testing.T) {
 			t.Fatalf("polls = %d, want 1", polls)
 		}
 	})
+
+	t.Run("checks the video state returned by the legacy fallback PATCH and its read-back", func(t *testing.T) {
+		const (
+			legacy     = `{"data":{"type":"appPreviews","id":"prev-late","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`
+			staleFrame = `{"data":{"type":"appPreviews","id":"prev-late","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:05:01"}}}`
+			failed     = `{"data":{"type":"appPreviews","id":"prev-late","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"FAILED","errors":[{"code":"VIDEO_INVALID","description":"unsupported codec"}]},"previewFrameTimeCode":"00:00:06.000"}}}`
+			processing = `{"data":{"type":"appPreviews","id":"prev-late","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"PROCESSING"},"previewFrameTimeCode":"00:00:06.000"}}}`
+			complete   = `{"data":{"type":"appPreviews","id":"prev-late","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:06.000"}}}`
+		)
+		for _, tc := range []struct {
+			name      string
+			patch     string
+			afterward []string
+			wantErr   string
+		}{
+			{name: "PATCH reports FAILED", patch: failed, wantErr: "unsupported codec"},
+			{name: "PATCH reports PROCESSING", patch: processing, afterward: []string{processing, complete}},
+			{name: "read-back reports FAILED", patch: staleFrame, afterward: []string{failed}, wantErr: "unsupported codec"},
+			{name: "read-back reports PROCESSING", patch: staleFrame, afterward: []string{processing, complete}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				polls, patches := 0, 0
+				client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					switch r.Method + " " + r.URL.Path {
+					case "GET /v1/appPreviews/prev-late":
+						polls++
+						if patches == 0 && polls <= previewLegacyCompleteFallbackPolls {
+							writeAssetsTestJSON(w, http.StatusOK, legacy)
+							return
+						}
+						if next := polls - previewLegacyCompleteFallbackPolls - 1; patches == 1 && next < len(tc.afterward) {
+							writeAssetsTestJSON(w, http.StatusOK, tc.afterward[next])
+							return
+						}
+						writeAssetsTestJSON(w, http.StatusBadRequest, `{"errors":[{"status":"400","detail":"exceeded poll budget"}]}`)
+					case "PATCH /v1/appPreviews/prev-late":
+						patches++
+						if patches > 1 {
+							writeAssetsTestJSON(w, http.StatusBadRequest, `{"errors":[{"status":"400","detail":"PATCH re-sent"}]}`)
+							return
+						}
+						writeAssetsTestJSON(w, http.StatusOK, tc.patch)
+					default:
+						writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+					}
+				}))
+
+				var err error
+				synctest.Test(t, func(*testing.T) {
+					ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+					defer cancel()
+					err = SetPreviewFrame(ctx, client, "prev-late", "00:00:06.000")
+				})
+				if tc.wantErr == "" && err != nil {
+					t.Fatalf("SetPreviewFrame() error: %v", err)
+				}
+				if tc.wantErr != "" && (err == nil || !shared.IsValidationError(err) || !strings.Contains(err.Error(), tc.wantErr)) {
+					t.Fatalf("err = %v, want validation error containing %q", err, tc.wantErr)
+				}
+				if wantPolls := previewLegacyCompleteFallbackPolls + len(tc.afterward); polls != wantPolls || patches != 1 {
+					t.Fatalf("polls=%d patches=%d, want %d/1", polls, patches, wantPolls)
+				}
+			})
+		}
+	})
+
+	t.Run("fails on a FAILED video state seen while waiting for delivery when poster-frame polls omit it", func(t *testing.T) {
+		dir := t.TempDir()
+		filePath := filepath.Join(dir, "preview.mov")
+		if err := os.WriteFile(filePath, []byte("preview-bytes"), 0o600); err != nil {
+			t.Fatalf("write preview: %v", err)
+		}
+		uploadSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPut && r.URL.Path == "/upload" {
+				w.WriteHeader(http.StatusOK)
+				return
+			}
+			w.WriteHeader(http.StatusNotFound)
+		}))
+		t.Cleanup(uploadSrv.Close)
+		uploadClient := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method + " " + r.URL.Path {
+			case "POST /v1/appPreviews":
+				writeAssetsTestJSON(w, http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appPreviews","id":"prev-failed","attributes":{"uploadOperations":[{"method":"PUT","url":"%s/upload","length":13,"offset":0}]}}}`, uploadSrv.URL))
+			case "PATCH /v1/appPreviews/prev-failed":
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-failed","attributes":{"assetDeliveryState":{"state":"UPLOAD_COMPLETE"}}}}`)
+			case "GET /v1/appPreviews/prev-failed":
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-failed","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"FAILED","errors":[{"code":"VIDEO_INVALID","description":"unsupported codec"}]}}}}`)
+			default:
+				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+			}
+		}))
+
+		ctx := WithPreviewVideoStateTracking(context.WithValue(context.Background(), previewUploadModeKey{}, previewUploadMode{posterFrame: true}))
+		item, err := UploadPreviewAsset(ctx, uploadClient, "set-1", filePath)
+		if err != nil {
+			t.Fatalf("UploadPreviewAsset() error: %v", err)
+		}
+
+		framePolls, patches := 0, 0
+		frameClient := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method + " " + r.URL.Path {
+			case "GET /v1/appPreviews/prev-failed":
+				framePolls++
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-failed","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`)
+			case "PATCH /v1/appPreviews/prev-failed":
+				patches++
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-failed","attributes":{"previewFrameTimeCode":"00:00:04.000"}}}`)
+			default:
+				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+			}
+		}))
+		synctest.Test(t, func(*testing.T) {
+			frameCtx, cancel := context.WithTimeout(ctx, time.Hour)
+			defer cancel()
+			err = SetPreviewFrame(frameCtx, frameClient, item.AssetID, "00:00:04.000")
+		})
+		if err == nil || !shared.IsValidationError(err) || !strings.Contains(err.Error(), "unsupported codec") {
+			t.Fatalf("err = %v, want validation error with the observed video failure", err)
+		}
+		if framePolls != 1 || patches != 0 {
+			t.Fatalf("framePolls=%d patches=%d, want 1/0", framePolls, patches)
+		}
+	})
 }
