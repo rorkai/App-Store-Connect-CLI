@@ -42,7 +42,7 @@ Examples:
 
 // newGameCenterLeaderboardSetsV2ListCommand returns the leaderboard-sets v2 list subcommand.
 func newGameCenterLeaderboardSetsV2ListCommand(d *shared.Deps) *ffcli.Command {
-	return newGameCenterV2ListCommand(d, "leaderboard-sets", "leaderboard sets", "", func(ctx context.Context, client *asc.Client, gcDetailID, groupID string, limit int, next string) (asc.PaginatedResponse, error) {
+	return newGameCenterV2ListCommand(d, "leaderboard-sets", "leaderboard sets", "", &asc.GameCenterLeaderboardSetsResponse{Data: []asc.Resource[asc.GameCenterLeaderboardSetAttributes]{}}, func(ctx context.Context, client *asc.Client, gcDetailID, groupID string, limit int, next string) (asc.PaginatedResponse, error) {
 		return client.GetGameCenterLeaderboardSetsV2(ctx, gcDetailID, groupID, asc.Limit[asc.GCLeaderboardSetsOption](limit), asc.NextURL[asc.GCLeaderboardSetsOption](next))
 	})
 }

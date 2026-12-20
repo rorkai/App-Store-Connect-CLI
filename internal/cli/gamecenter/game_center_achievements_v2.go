@@ -35,7 +35,7 @@ Examples:
 
 // newGameCenterAchievementsV2ListCommand returns the achievements v2 list subcommand.
 func newGameCenterAchievementsV2ListCommand(d *shared.Deps) *ffcli.Command {
-	return newGameCenterV2ListCommand(d, "achievements", "achievements", "", func(ctx context.Context, client *asc.Client, gcDetailID, groupID string, limit int, next string) (asc.PaginatedResponse, error) {
+	return newGameCenterV2ListCommand(d, "achievements", "achievements", "", &asc.GameCenterAchievementsResponse{Data: []asc.Resource[asc.GameCenterAchievementAttributes]{}}, func(ctx context.Context, client *asc.Client, gcDetailID, groupID string, limit int, next string) (asc.PaginatedResponse, error) {
 		return client.GetGameCenterAchievementsV2(ctx, gcDetailID, groupID, asc.Limit[asc.GCAchievementsOption](limit), asc.NextURL[asc.GCAchievementsOption](next))
 	})
 }
