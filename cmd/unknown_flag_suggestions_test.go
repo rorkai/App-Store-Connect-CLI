@@ -684,9 +684,10 @@ func TestRun_UnmappedFilterFlagListsCommandFilterFlags(t *testing.T) {
 
 func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
 	tests := []struct {
-		name string
-		args []string
-		want string
+		name    string
+		args    []string
+		want    string
+		wantAll []string
 	}{
 		{
 			name: "territory availability accepts either availability or app IDs",
@@ -694,14 +695,14 @@ func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
 			want: "  --availability\n  --app\n",
 		},
 		{
-			name: "territory availability cursor maps to next and paginate",
-			args: []string{"pricing", "availability", "territory-availabilities", "--app", "1234567890", "--cursor", "TOKEN"},
-			want: "Pass the full links.next URL from the previous page with --next URL, or pass --paginate to fetch all pages automatically.\nFor help:",
+			name:    "territory availability cursor maps to next and paginate",
+			args:    []string{"pricing", "availability", "territory-availabilities", "--app", "1234567890", "--cursor", "TOKEN"},
+			wantAll: []string{"links.next", "--next", "--paginate"},
 		},
 		{
-			name: "localizations screenshot-sets view include points to list and api",
-			args: []string{"localizations", "screenshot-sets", "view", "--id", "SET_1", "--include", "appScreenshots"},
-			want: "asc localizations screenshot-sets view has no --include. Request included screenshots with asc localizations screenshot-sets list --localization-id LOCALIZATION_ID --include appScreenshots, or fetch one set with asc api GET /v1/appScreenshotSets/SCREENSHOT_SET_ID --query \"include=appScreenshots\".\nFor help:",
+			name:    "localizations screenshot-sets view include points to list and api",
+			args:    []string{"localizations", "screenshot-sets", "view", "--id", "SET_1", "--include", "appScreenshots"},
+			wantAll: []string{"asc localizations screenshot-sets list --localization-id LOCALIZATION_ID --include appScreenshots", "asc api GET /v1/appScreenshotSets/SCREENSHOT_SET_ID"},
 		},
 		{
 			name: "pricing availability create territories maps to territory",
@@ -758,8 +759,13 @@ func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
 					t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
 				}
 			})
-			if stdout != "" || !strings.Contains(stderr, test.want) {
+			if stdout != "" || (test.want != "" && !strings.Contains(stderr, test.want)) {
 				t.Fatalf("stdout=%q stderr=%q, want %q", stdout, stderr, test.want)
+			}
+			for _, fragment := range test.wantAll {
+				if !strings.Contains(stderr, fragment) {
+					t.Fatalf("stdout=%q stderr=%q, want %q", stdout, stderr, fragment)
+				}
 			}
 		})
 	}

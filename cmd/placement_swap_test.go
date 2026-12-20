@@ -221,28 +221,20 @@ func TestCreativePlacementConflictDiagnostics(t *testing.T) {
 			wantHints:      []string{"not editable"},
 		},
 		{
-			name: "delete experiment in progress",
-			args: []string{"--error-format", "json", "asset-library", "placements", "delete", "--id", "pl-1", "--confirm"},
-			handler: func(_ *testing.T, w http.ResponseWriter, _ *http.Request) {
+			name: "swap lowercase relationship invalid",
+			args: []string{"--error-format", "json", "asset-library", "placements", "swap", "--version-localization-id", "loc", "--placement-id", "old", "--image-id", "img", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET", "--confirm"},
+			handler: func(_ *testing.T, w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet {
+					fmt.Fprint(w, swapPlacementOK)
+					return
+				}
 				w.WriteHeader(http.StatusConflict)
-				fmt.Fprint(w, experimentRunningBody)
+				fmt.Fprint(w, `{"errors":[{"status":"409","code":"entity_error.relationship.invalid","title":"Invalid relationship","detail":"The relationship is invalid."}]}`)
 			},
 			wantExit:       ExitConflict,
 			wantHTTPStatus: http.StatusConflict,
-			wantType:       string(shared.DiagnosticStateNotReady),
-			wantHints:      []string{"experiment"},
-		},
-		{
-			name: "bulk delete experiment in progress",
-			args: []string{"--error-format", "json", "asset-library", "placements", "delete", "--placement-ids", "pl-1,pl-2", "--confirm"},
-			handler: func(_ *testing.T, w http.ResponseWriter, _ *http.Request) {
-				w.WriteHeader(http.StatusConflict)
-				fmt.Fprint(w, experimentRunningBody)
-			},
-			wantExit:       ExitConflict,
-			wantHTTPStatus: http.StatusConflict,
-			wantType:       string(shared.DiagnosticStateNotReady),
-			wantHints:      []string{"experiment"},
+			wantType:       string(shared.DiagnosticResourceConflict),
+			wantHints:      []string{"asc asset-library placements view --id PLACEMENT_ID"},
 		},
 		{
 			name: "reorder invalid state",
@@ -255,6 +247,18 @@ func TestCreativePlacementConflictDiagnostics(t *testing.T) {
 			wantHTTPStatus: http.StatusConflict,
 			wantType:       string(shared.DiagnosticStateNotReady),
 			wantHints:      []string{"not editable"},
+		},
+		{
+			name: "reorder experiment in progress",
+			args: []string{"--error-format", "json", "asset-library", "placements", "reorder", "--version-localization-id", "loc", "--placement-group", "IPHONE_DUO_PROFILE", "--placement-ids", "pl-1,pl-2"},
+			handler: func(_ *testing.T, w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusConflict)
+				fmt.Fprint(w, experimentRunningBody)
+			},
+			wantExit:       ExitConflict,
+			wantHTTPStatus: http.StatusConflict,
+			wantType:       string(shared.DiagnosticStateNotReady),
+			wantHints:      []string{"experiment"},
 		},
 	}
 

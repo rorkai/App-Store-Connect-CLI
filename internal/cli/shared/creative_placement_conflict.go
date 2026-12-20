@@ -3,7 +3,6 @@ package shared
 import (
 	"errors"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -93,15 +92,23 @@ func combineCreativePlacementIfExistsHint(err error, resource string, mode IfExi
 }
 
 func hasCreativePlacementCode(apiErr *asc.APIError, target string) bool {
-	return apiErr.Code == target || slices.Contains(apiErr.AllCodes, target)
-}
-
-func hasCreativePlacementCodePrefix(apiErr *asc.APIError, prefix string) bool {
-	if strings.HasPrefix(apiErr.Code, prefix) {
+	if strings.EqualFold(strings.TrimSpace(apiErr.Code), target) {
 		return true
 	}
 	for _, code := range apiErr.AllCodes {
-		if strings.HasPrefix(code, prefix) {
+		if strings.EqualFold(strings.TrimSpace(code), target) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasCreativePlacementCodePrefix(apiErr *asc.APIError, prefix string) bool {
+	if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(apiErr.Code)), prefix) {
+		return true
+	}
+	for _, code := range apiErr.AllCodes {
+		if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(code)), prefix) {
 			return true
 		}
 	}
