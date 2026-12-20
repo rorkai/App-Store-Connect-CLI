@@ -502,3 +502,22 @@ func TestRunCertificateExportAnchorsDestinationAtDepsWorkingDirectory(t *testing
 		t.Fatalf("p12 output = %v, %v; want a regular file", info, err)
 	}
 }
+
+func TestOpenCertificateExportDestinationParentSkipsBlankCandidate(t *testing.T) {
+	dir := t.TempDir()
+	output := filepath.Join(dir, "push.p12")
+
+	d := certificatesTestDeps(nil)
+	d.Getwd = func() (string, error) { return "   ", nil }
+
+	parent, err := openCertificateExportDestinationParent(d, output, false)
+	if err != nil {
+		t.Fatalf("openCertificateExportDestinationParent() error = %v", err)
+	}
+	if parent == nil {
+		t.Fatal("openCertificateExportDestinationParent() returned nil root")
+	}
+	if err := parent.Close(); err != nil {
+		t.Fatalf("close parent root: %v", err)
+	}
+}

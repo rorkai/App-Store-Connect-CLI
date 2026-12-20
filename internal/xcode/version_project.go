@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -20,6 +19,7 @@ import (
 	"github.com/bitrise-io/go-xcode/xcodeproject/serialized"
 	"github.com/bitrise-io/go-xcode/xcodeproject/xcodeproj"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
@@ -32,6 +32,7 @@ const (
 var (
 	errStructuredVersionUnavailable = errors.New("structured Xcode version settings unavailable")
 	errVersionSettingNotFound       = errors.New("version build setting not found")
+	settingReferencePattern         = &lazyregexp.Regexp{Expr: `\$\(([^):]+)(?::[^)]*)?\)|\$\{([^}:]+)(?::[^}]*)?\}`}
 )
 
 type versionConfiguration struct {
@@ -694,10 +695,9 @@ func (project *structuredVersionProject) resolveLowerSetting(configuration *vers
 }
 
 func (project *structuredVersionProject) expandSettingReferences(configuration *versionConfiguration, value string, stack map[string]bool) (string, string, error) {
-	referencePattern := regexp.MustCompile(`\$\(([^):]+)(?::[^)]*)?\)|\$\{([^}:]+)(?::[^}]*)?\}`)
 	resolved := value
 	for iteration := 0; iteration < 32; iteration++ {
-		match := referencePattern.FindStringSubmatchIndex(resolved)
+		match := settingReferencePattern.FindStringSubmatchIndex(resolved)
 		if match == nil {
 			return strings.TrimSpace(resolved), project.projectFilePath, nil
 		}

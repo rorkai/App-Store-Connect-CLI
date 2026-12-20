@@ -929,8 +929,13 @@ func TestValidateTestResultBundleDestination(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "existing.xcresult")
 			test.setup(t, path)
-			if err := validateTestResultBundleDestination(path); err == nil || !strings.Contains(err.Error(), "already exists") {
+			err := validateTestResultBundleDestination(path)
+			if err == nil || !strings.Contains(err.Error(), "already exists") {
 				t.Fatalf("validateTestResultBundleDestination() error = %v, want existing-path error", err)
+			}
+			var inputErr *InputError
+			if !errors.As(err, &inputErr) || inputErr.Flag != "--result-bundle-path" {
+				t.Fatalf("validateTestResultBundleDestination() error = %T %v, want *InputError for --result-bundle-path", err, err)
 			}
 		})
 	}
@@ -954,8 +959,13 @@ func TestValidateTestResultBundleDestinationRejectsSymlinkParent(t *testing.T) {
 		t.Fatalf("Symlink() error = %v", err)
 	}
 	path := filepath.Join(symlinkParent, "new.xcresult")
-	if err := validateTestResultBundleDestination(path); err == nil || !strings.Contains(err.Error(), "symlink") {
+	err := validateTestResultBundleDestination(path)
+	if err == nil || !strings.Contains(err.Error(), "symlink") {
 		t.Fatalf("validateTestResultBundleDestination() error = %v, want symlink-parent error", err)
+	}
+	var inputErr *InputError
+	if !errors.As(err, &inputErr) || inputErr.Flag != "--result-bundle-path" {
+		t.Fatalf("validateTestResultBundleDestination() error = %T %v, want *InputError for --result-bundle-path", err, err)
 	}
 }
 

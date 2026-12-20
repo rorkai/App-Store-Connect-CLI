@@ -108,7 +108,7 @@ Examples:
 					return xcodeCommandError("xcode build", buildErr)
 				}
 				reportXcodeFailure(d, "xcode build", result.ExitStatus, buildErr)
-				return shared.NewStderrReportedError(classifyXcodeLocalFailure(fmt.Errorf("xcode build: %w", buildErr)))
+				return shared.NewStderrReportedError(xcodeCommandError("xcode build", buildErr))
 			}
 			if result == nil {
 				return fmt.Errorf("xcode build: builder returned no result")

@@ -424,11 +424,14 @@ func openCertificateExportDestinationParent(d *shared.Deps, output string, creat
 	rootPath := volumeRoot
 	workingDirectory, _ := d.Getwd()
 	for _, candidate := range []string{workingDirectory, os.TempDir()} {
+		if strings.TrimSpace(candidate) == "" {
+			continue
+		}
 		candidateAbs, err := d.Abs(candidate)
 		if err != nil {
 			continue
 		}
-		candidateAbs = filepath.Clean(candidateAbs)
+		candidateAbs = certificateExportRootPath(filepath.Clean(candidateAbs))
 		if certificateExportPathWithinRoot(candidateAbs, output) && len(candidateAbs) > len(rootPath) {
 			rootPath = candidateAbs
 		}

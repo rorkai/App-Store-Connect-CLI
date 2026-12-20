@@ -1,10 +1,8 @@
 package signing
 
 import (
-	"errors"
 	"fmt"
 	"reflect"
-	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -230,123 +228,8 @@ func buildSigningResignEntitlementsForProfile(existing map[string]any, profile s
 }
 
 func buildSigningResignEntitlementsWithClass(existing, profile map[string]any, profileClass string) (map[string]any, error) {
-	if profile == nil {
-		return nil, fmt.Errorf("profile entitlements are missing")
-	}
-	for _, key := range []string{"application-identifier", "com.apple.application-identifier"} {
-		if value, exists := existing[key]; exists {
-			text, ok := value.(string)
-			if !ok || strings.TrimSpace(text) == "" || strings.ContainsRune(text, '*') {
-				return nil, fmt.Errorf("existing entitlement %s is invalid", key)
-			}
-		}
-	}
-	if value, exists := existing["com.apple.developer.team-identifier"]; exists {
-		text, ok := value.(string)
-		if !ok || strings.TrimSpace(text) == "" {
-			return nil, fmt.Errorf("existing entitlement %s is invalid", "com.apple.developer.team-identifier")
-		}
-	}
-	if value, exists := existing["get-task-allow"]; exists {
-		if _, ok := value.(bool); !ok {
-			return nil, fmt.Errorf("existing entitlement get-task-allow is invalid")
-		}
-	}
-	result := make(map[string]any, len(existing)+4)
-	existingKeys := make([]string, 0, len(existing))
-	for key := range existing {
-		existingKeys = append(existingKeys, key)
-	}
-	sort.Strings(existingKeys)
-	var unauthorized []signingResignUnauthorizedClaim
-	for _, key := range existingKeys {
-		value := existing[key]
-		if _, identityKey := signingResignIdentityEntitlementKeys[key]; identityKey {
-			profileValue, exists := profile[key]
-			if !exists {
-				unauthorized = append(unauthorized, signingResignUnauthorizedClaim{Key: key, Existing: value})
-				continue
-			}
-			resolved, err := resolveSigningResignIdentityEntitlement(key, value, profileValue)
-			if err != nil {
-				var claimErr signingResignClaimUnauthorizedError
-				if errors.As(err, &claimErr) {
-					unauthorized = append(unauthorized, signingResignUnauthorizedClaim{Key: key, Existing: value, Profile: profileValue})
-					continue
-				}
-				return nil, err
-			}
-			result[key] = resolved
-			continue
-		}
-		profileValue, permitted := profile[key]
-		if profileClass != "" {
-			if resolved, handled, err := resolveSigningResignProfileClassEntitlement(key, profileClass, value, true, profileValue, permitted); handled {
-				if err != nil {
-					return nil, err
-				}
-				if resolved == nil {
-					continue
-				}
-				result[key] = resolved
-				continue
-			}
-		}
-		if !permitted || !signingResignEntitlementValuePermits(profileValue, value) {
-			unauthorized = append(unauthorized, signingResignUnauthorizedClaim{Key: key, Existing: value, Profile: profileValue})
-			continue
-		}
-		result[key] = value
-	}
-	if len(unauthorized) > 0 {
-		return nil, signingResignUnauthorizedClaimsError(unauthorized)
-	}
-	for _, key := range signingResignProfileRequiredEntitlementKeyOrder {
-		if _, exists := existing[key]; exists {
-			continue
-		}
-		value, exists := profile[key]
-		if !exists {
-			continue
-		}
-		if profileClass != "" && key == "beta-reports-active" {
-			resolved, handled, err := resolveSigningResignProfileClassEntitlement(key, profileClass, nil, false, value, true)
-			if err != nil {
-				return nil, err
-			}
-			if handled {
-				if resolved != nil {
-					result[key] = resolved
-				}
-				continue
-			}
-		}
-		if _, isBool := value.(bool); !isBool {
-			return nil, fmt.Errorf("replacement profile entitlement %s is not a concrete boolean value", key)
-		}
-		result[key] = value
-	}
-	for _, key := range signingResignIdentityEntitlementKeyOrder {
-		if _, exists := existing[key]; exists {
-			continue
-		}
-		if signingResignOptionalIdentityEntitlementKey(key) {
-			// Optional identity capabilities are granted only when the
-			// existing signature already claims them. The profile value,
-			// wildcard or concrete, is an authorization boundary: signing an
-			// unclaimed capability in would widen the app's access.
-			continue
-		}
-		value, exists := profile[key]
-		if !exists {
-			return nil, fmt.Errorf("replacement profile entitlement %s is missing", key)
-		}
-		if signingResignEntitlementContainsWildcard(value) {
-			return nil, fmt.Errorf("replacement profile entitlement %s is wildcard-only and has no concrete signed value", key)
-		}
-		result[key] = value
-	}
-	return result, nil
+	result, _, err := buildSigningResignEntitlementPlan(existing, profile, profileClass, "", nil)
+	return result, err
 }
 
 // resolveSigningResignProfileClassEntitlement identifies claims whose value

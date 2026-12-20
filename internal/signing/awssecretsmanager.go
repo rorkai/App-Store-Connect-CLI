@@ -92,7 +92,7 @@ func NewAWSSecretsManagerStore(ctx context.Context, options AWSSecretsManagerOpt
 		// Credential discovery can reach container or instance metadata, so
 		// it shares the per-request budget used by the API calls below.
 		loadCtx, cancel := boundedRequestContext(options.RequestContext, ctx)
-		configuration, err := config.LoadDefaultConfig(loadCtx, config.WithRegion(region), config.WithHTTPClient(awshttp.NewBuildableClient().WithTimeout(defaultRemoteRequestTimeout)))
+		configuration, err := config.LoadDefaultConfig(loadCtx, config.WithRegion(region), config.WithHTTPClient(awshttp.NewBuildableClient()))
 		cancel()
 		if err != nil {
 			return nil, fmt.Errorf("load AWS configuration: %w", sanitizedAWSSecretsError(err))

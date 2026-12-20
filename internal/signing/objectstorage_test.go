@@ -113,12 +113,12 @@ func TestObjectStorageRoundTripsCiphertextWithGitLayout(t *testing.T) {
 	}
 }
 
-func TestObjectStorageBoundsEachRequestWithoutACallerDeadline(t *testing.T) {
+func TestObjectStorageReliesOnContextDeadlineInsteadOfClientTimeout(t *testing.T) {
 	fake := newObjectTestServer(t)
 	store := newObjectTestStore(t, fake, objectTestPrefix)
 	client, ok := store.client.Options().HTTPClient.(*http.Client)
-	if !ok || client.Timeout <= 0 {
-		t.Fatalf("object storage HTTP client = %#v, want a per-request timeout", store.client.Options().HTTPClient)
+	if !ok || client.Timeout != 0 {
+		t.Fatalf("object storage HTTP client = %#v, want no hardcoded client-level timeout", store.client.Options().HTTPClient)
 	}
 }
 

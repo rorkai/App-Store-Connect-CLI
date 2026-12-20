@@ -715,12 +715,7 @@ func exportUploadAuthArgs(passthrough []string) ([]string, error) {
 // xcodeCommandError prefixes err with command and classifies a missing input
 // path as a validation failure instead of an internal error.
 func xcodeCommandError(command string, err error) error {
-	wrapped := fmt.Errorf("%s: %w", command, err)
-	var notFound *localxcode.InputPathNotFoundError
-	if errors.As(err, &notFound) {
-		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticFileNotFound, notFound.Flag)
-	}
-	return classifyXcodeLocalFailure(wrapped)
+	return classifyXcodeLocalFailure(fmt.Errorf("%s: %w", command, err))
 }
 
 // reportXcodeFailure prints the stderr summary for a failed xcodebuild run:
@@ -758,6 +753,10 @@ func classifyXcodeLocalFailure(err error) error {
 	if err == nil || shared.IsValidationError(err) {
 		return err
 	}
+	var notFound *localxcode.InputPathNotFoundError
+	if errors.As(err, &notFound) {
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFileNotFound, notFound.Flag)
+	}
 	var project *localxcode.ProjectSelectionError
 	if errors.As(err, &project) {
 		code := shared.DiagnosticInvalidInput
@@ -774,6 +773,10 @@ func classifyXcodeLocalFailure(err error) error {
 	}
 	var toolFailure *localxcode.CommandFailureError
 	if errors.As(err, &toolFailure) {
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticDependencyFailed, "")
+	}
+	var reportedFailures *localxcode.ReportedTestFailuresError
+	if errors.As(err, &reportedFailures) {
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticDependencyFailed, "")
 	}
 	return err

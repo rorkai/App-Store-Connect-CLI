@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -817,5 +818,49 @@ func TestGitLabSecureFilesRejectsPathEscapingNames(t *testing.T) {
 	}
 	if len(files) != 0 {
 		t.Fatalf("fetched files = %v, want nothing written", files)
+	}
+}
+
+type failingReader struct{ err error }
+
+func (r failingReader) Read([]byte) (int, error) { return 0, r.err }
+
+func TestGitLabSecureFilesClientTimeoutAndErrorPreservation(t *testing.T) {
+	store, err := NewGitLabSecureFilesStore(GitLabSecureFilesOptions{
+		ProjectID: gitLabTestProject,
+		Prefix:    gitLabTestPrefix,
+		Token:     gitLabTestToken,
+	})
+	if err != nil {
+		t.Fatalf("NewGitLabSecureFilesStore() error: %v", err)
+	}
+	if store.client.Timeout != 0 {
+		t.Fatalf("GitLab HTTP client Timeout = %v, want 0 (relying on boundedRequestContext)", store.client.Timeout)
+	}
+
+	if got := sanitizeGitLabError(fmt.Errorf("wrapped: %w", context.Canceled), gitLabTestToken); !errors.Is(got, context.Canceled) {
+		t.Fatalf("sanitizeGitLabError(Canceled) = %v, want context.Canceled", got)
+	}
+	if got := sanitizeGitLabError(fmt.Errorf("wrapped: %w", context.DeadlineExceeded), gitLabTestToken); !errors.Is(got, context.DeadlineExceeded) {
+		t.Fatalf("sanitizeGitLabError(DeadlineExceeded) = %v, want context.DeadlineExceeded", got)
+	}
+
+	resp := &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(failingReader{err: fmt.Errorf("read with %s: %w", gitLabTestToken, context.DeadlineExceeded)}),
+	}
+	if _, err := store.readJSON(resp, "list"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("readJSON() error = %v, want context.DeadlineExceeded preserved", err)
+	}
+
+	respSecret := &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(failingReader{err: fmt.Errorf("boom token=%s", gitLabTestToken)}),
+	}
+	_, err = store.readJSON(respSecret, "list")
+	if err == nil || strings.Contains(err.Error(), gitLabTestToken) || !strings.Contains(err.Error(), "[REDACTED]") {
+		t.Fatalf("readJSON() error = %v, want redacted error without token", err)
 	}
 }

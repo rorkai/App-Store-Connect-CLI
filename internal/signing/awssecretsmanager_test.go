@@ -385,11 +385,9 @@ func TestAWSSecretsManagerBoundsCredentialDiscovery(t *testing.T) {
 	if budgets != 1 {
 		t.Fatalf("request budgets applied during credential discovery = %d, want 1", budgets)
 	}
-	// A caller budget without a deadline must not leave a stalled request
-	// waiting forever: the client bounds each attempt on its own.
 	client, ok := store.api.(*secretsmanager.Client).Options().HTTPClient.(*awshttp.BuildableClient)
-	if !ok || client.GetTimeout() <= 0 {
-		t.Fatalf("Secrets Manager HTTP client = %#v, want a per-request timeout", store.api.(*secretsmanager.Client).Options().HTTPClient)
+	if !ok || client.GetTimeout() != 0 {
+		t.Fatalf("Secrets Manager HTTP client = %#v, want no hardcoded client-level timeout", store.api.(*secretsmanager.Client).Options().HTTPClient)
 	}
 }
 

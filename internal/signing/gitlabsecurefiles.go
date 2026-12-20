@@ -17,7 +17,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 	"unicode"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
@@ -35,7 +34,6 @@ const (
 	gitLabMaxRedirects        = 3
 	gitLabErrorBodyLimit      = 8 << 10
 	gitLabErrorTitleLimit     = 200
-	gitLabRequestTimeout      = 2 * time.Minute
 )
 
 var gitLabProjectIDPattern = &lazyregexp.Regexp{Expr: `^[0-9]{1,19}$`}
@@ -109,7 +107,7 @@ func NewGitLabSecureFilesStore(options GitLabSecureFilesOptions) (*GitLabSecureF
 		return nil, err
 	}
 
-	client := &http.Client{Timeout: gitLabRequestTimeout}
+	client := &http.Client{}
 	if options.HTTPClient != nil {
 		clone := *options.HTTPClient
 		client = &clone
@@ -522,7 +520,7 @@ func (s *GitLabSecureFilesStore) readJSON(response *http.Response, operation str
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, MaxEncryptedArtifactBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("gitlab secure files: %s: read response", operation)
+		return nil, fmt.Errorf("gitlab secure files: %s: read response: %w", operation, sanitizeGitLabError(err, s.token))
 	}
 	if len(body) > MaxEncryptedArtifactBytes {
 		return nil, fmt.Errorf("gitlab secure files: %s returned a response above the %d-byte size limit", operation, MaxEncryptedArtifactBytes)
@@ -612,6 +610,12 @@ func redactGitLabSecrets(text, token string) string {
 func sanitizeGitLabError(err error, token string) error {
 	if err == nil {
 		return nil
+	}
+	if errors.Is(err, context.Canceled) {
+		return context.Canceled
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return context.DeadlineExceeded
 	}
 	redacted := redactGitLabSecrets(err.Error(), token)
 	if redacted == "" {

@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 // AppRatings contains rating statistics for an app in a single country.
@@ -109,6 +109,8 @@ func (c *Client) getRatings(ctx context.Context, appID, country string, skipUnra
 
 const histogramOperation = "histogram"
 
+var histogramTotalPattern = &lazyregexp.Regexp{Expr: `<span class="total">([0-9,]+)</span>`}
+
 func (c *Client) fetchHistogram(ctx context.Context, appID, country string, ratings *AppRatings) error {
 	storefront, ok := Storefronts[country]
 	if !ok {
@@ -131,8 +133,7 @@ func (c *Client) fetchHistogram(ctx context.Context, appID, country string, rati
 			return fmt.Errorf("failed to read histogram response: %w", err)
 		}
 
-		re := regexp.MustCompile(`<span class="total">([0-9,]+)</span>`)
-		matches := re.FindAllStringSubmatch(string(body), 5)
+		matches := histogramTotalPattern.FindAllStringSubmatch(string(body), 5)
 		stars := []int{5, 4, 3, 2, 1}
 		for i, match := range matches {
 			if i >= len(stars) || len(match) < 2 {
