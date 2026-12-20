@@ -3,7 +3,7 @@
 `asc iap versions localizations import` and
 `asc subscriptions versions localizations import` refuse a bad `--file`
 before any write. With `--error-format json` those refusals used to carry
-the type `usage_error`. They now name the cause and point at `--file`. The
+the type `usage_error`. They now name the cause. The
 text error message and the exit code (`2`) are unchanged.
 
 | Case | Before | Now |
