@@ -696,7 +696,12 @@ func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
 		{
 			name: "territory availability cursor maps to next and paginate",
 			args: []string{"pricing", "availability", "territory-availabilities", "--app", "1234567890", "--cursor", "TOKEN"},
-			want: "  --next\n  --paginate\n",
+			want: "Pass the full links.next URL from the previous page with --next URL, or pass --paginate to fetch all pages automatically.\nFor help:",
+		},
+		{
+			name: "localizations screenshot-sets view include points to list and api",
+			args: []string{"localizations", "screenshot-sets", "view", "--id", "SET_1", "--include", "appScreenshots"},
+			want: "asc localizations screenshot-sets view has no --include. Request included screenshots with asc localizations screenshot-sets list --localization-id LOCALIZATION_ID --include appScreenshots, or fetch one set with asc api GET /v1/appScreenshotSets/SCREENSHOT_SET_ID --query \"include=appScreenshots\".\nFor help:",
 		},
 		{
 			name: "pricing availability create territories maps to territory",

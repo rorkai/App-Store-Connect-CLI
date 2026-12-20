@@ -1482,6 +1482,7 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc localizations update", "release-notes"}:                                   "Pass --whats-new for release notes on version localizations (or --promotional-text for promotional copy).",
 	{"asc pricing territories list", "app"}:                                         "Territories are global in App Store Connect; omit --app for asc pricing territories list. For an app's available territories or prices, run asc pricing availability territory-availabilities --app APP_ID, asc pricing current --app APP_ID, or asc pricing price-points --app APP_ID.",
 	{"asc pricing availability territory-availabilities", "territory"}:              "Omit --territory: asc pricing availability territory-availabilities lists every territory availability of the app (pass --paginate for all territories).",
+	{"asc pricing availability territory-availabilities", "cursor"}:                 "Pass the full links.next URL from the previous page with --next URL, or pass --paginate to fetch all pages automatically.",
 	{"asc pricing price-points", "price"}:                                           "Omit --price: asc pricing price-points lists price points by --territory. To view customer prices and tiers, run asc pricing tiers --app APP_ID --territory TERRITORY --output table.",
 	{"asc metadata plan", "dry-run"}:                                                "Omit --dry-run: asc metadata plan never writes changes to App Store Connect.",
 	{"asc schema", "output"}:                                                        schema.OutputFlagHint,
@@ -1518,12 +1519,13 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{iapPricingScheduleAutomaticPrices, "include"}:                                  priceScheduleIncludeHint(iapPricingScheduleAutomaticPrices),
 	{pricingScheduleManualPrices, "include"}:                                        priceScheduleIncludeHint(pricingScheduleManualPrices),
 	{pricingScheduleAutomaticPrices, "include"}:                                     priceScheduleIncludeHint(pricingScheduleAutomaticPrices),
-	{"asc", "app"}:                       rootAppFlagFallbackHint,
-	{"asc", "app-id"}:                    rootAppFlagFallbackHint,
-	{"asc", "team-id"}:                   "--team-id is not a global flag. Pass --team-id after a supporting subcommand (such as asc publish appstore, asc xcode export, asc cloudkit containers list --team-id TEAM_ID, or asc ads auth login), or select an API key profile with --profile=NAME.",
-	{"asc apps list", "fields"}:          `Omit --fields to list full apps. To request sparse app fields, use asc api GET /v1/apps --query "fields[apps]=name,bundleId".`,
-	{"asc apps info list", "paginate"}:   "asc apps info list makes a single request and has no --paginate; omit --paginate for the first page, or fetch all pages with asc api GET /v1/apps/APP_ID/appInfos --paginate.",
-	{"asc localizations create", "type"}: "asc localizations create creates App Store version localizations (--version VERSION_ID, or --app APP_ID --version VERSION). Create a new app-info locale with asc apps rename --app APP_ID --locale LOCALE --name TITLE (or sync files with asc metadata push), or update an existing app-info locale with asc localizations update --type app-info --app APP_ID --locale LOCALE --subtitle SUBTITLE.",
+	{"asc", "app"}:                                        rootAppFlagFallbackHint,
+	{"asc", "app-id"}:                                     rootAppFlagFallbackHint,
+	{"asc", "team-id"}:                                    "--team-id is not a global flag. Pass --team-id after a supporting subcommand (such as asc publish appstore, asc xcode export, asc cloudkit containers list --team-id TEAM_ID, or asc ads auth login), or select an API key profile with --profile=NAME.",
+	{"asc apps list", "fields"}:                           `Omit --fields to list full apps. To request sparse app fields, use asc api GET /v1/apps --query "fields[apps]=name,bundleId".`,
+	{"asc apps info list", "paginate"}:                    "asc apps info list makes a single request and has no --paginate; omit --paginate for the first page, or fetch all pages with asc api GET /v1/apps/APP_ID/appInfos --paginate.",
+	{"asc localizations create", "type"}:                  "asc localizations create creates App Store version localizations (--version VERSION_ID, or --app APP_ID --version VERSION). Create a new app-info locale with asc apps rename --app APP_ID --locale LOCALE --name TITLE (or sync files with asc metadata push), or update an existing app-info locale with asc localizations update --type app-info --app APP_ID --locale LOCALE --subtitle SUBTITLE.",
+	{"asc localizations screenshot-sets view", "include"}: "asc localizations screenshot-sets view has no --include. Request included screenshots with asc localizations screenshot-sets list --localization-id LOCALIZATION_ID --include appScreenshots, or fetch one set with asc api GET /v1/appScreenshotSets/SCREENSHOT_SET_ID --query \"include=appScreenshots\".",
 }
 
 func targetedUnknownFlagHint(commandName, flagName string) string {

@@ -222,6 +222,7 @@ var flagAliases = []flagAliasCase{
 	{"subscriptions update", "subscription-id", "id"},
 	{"subscriptions versions list", "image-limit", "images-limit"},
 	{"subscriptions versions list", "localization-limit", "localizations-limit"},
+	{"subscriptions versions localizations create", "display-name", "name"},
 	{"subscriptions versions view", "image-limit", "images-limit"},
 	{"subscriptions versions view", "localization-limit", "localizations-limit"},
 	{"subscriptions versions view", "version-id", "id"},

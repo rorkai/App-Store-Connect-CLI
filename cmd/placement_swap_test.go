@@ -63,3 +63,138 @@ func TestPlacementSwapRelationshipFailures(t *testing.T) {
 		})
 	}
 }
+
+func TestCreativePlacementConflictDiagnostics(t *testing.T) {
+	const (
+		invalidStateBody      = `{"errors":[{"status":"409","code":"STATE_ERROR.INVALID_STATE","title":"Invalid state","detail":"The localization is not editable."}]}`
+		limitExceededBody     = `{"errors":[{"status":"409","code":"STATE_ERROR.ASSETS_PER_PLACEMENT_LIMIT_EXCEEDED","title":"Limit exceeded","detail":"Maximum placements reached."}]}`
+		experimentRunningBody = `{"errors":[{"status":"409","code":"STATE_ERROR.EXPERIMENT_IN_PROGRESS","title":"Experiment running","detail":"An experiment is in progress."}]}`
+		relationshipBody      = `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"Invalid relationship","detail":"The relationship is invalid."}]}`
+		swapPlacementOK       = `{"data":{"id":"old","type":"appAssetLibraryPlacements","attributes":{"mediaType":"IMAGE","placementGroup":"DEFAULT_PROFILE","placementType":"PRODUCT_PAGE_HEADER_ASSET"}}}`
+		emptyPlacementsOK     = `{"data":[]}`
+	)
+	tests := []struct {
+		name     string
+		args     []string
+		handler  func(w http.ResponseWriter, r *http.Request)
+		wantType string
+		wantHint string
+	}{
+		{
+			name: "create invalid state",
+			args: []string{"--error-format", "json", "asset-library", "placements", "create", "--version-localization-id", "loc", "--image-id", "img", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusConflict)
+				fmt.Fprint(w, invalidStateBody)
+			},
+			wantType: string(shared.DiagnosticStateNotReady),
+			wantHint: "not editable",
+		},
+		{
+			name: "create limit exceeded with if-exists skip and different media",
+			args: []string{"--error-format", "json", "asset-library", "placements", "create", "--version-localization-id", "loc", "--image-id", "img", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET", "--if-exists", "skip"},
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet {
+					fmt.Fprint(w, emptyPlacementsOK)
+					return
+				}
+				w.WriteHeader(http.StatusConflict)
+				fmt.Fprint(w, limitExceededBody)
+			},
+			wantType: string(shared.DiagnosticResourceConflict),
+			wantHint: "asc asset-library placements delete",
+		},
+		{
+			name: "create experiment in progress",
+			args: []string{"--error-format", "json", "asset-library", "placements", "create", "--version-localization-id", "loc", "--image-id", "img", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusConflict)
+				fmt.Fprint(w, experimentRunningBody)
+			},
+			wantType: string(shared.DiagnosticStateNotReady),
+			wantHint: "experiment",
+		},
+		{
+			name: "create relationship invalid",
+			args: []string{"--error-format", "json", "asset-library", "placements", "create", "--version-localization-id", "loc", "--image-id", "img", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusConflict)
+				fmt.Fprint(w, relationshipBody)
+			},
+			wantType: string(shared.DiagnosticResourceConflict),
+			wantHint: "asc asset-library specs",
+		},
+		{
+			name: "swap invalid state",
+			args: []string{"--error-format", "json", "asset-library", "placements", "swap", "--version-localization-id", "loc", "--placement-id", "old", "--image-id", "img", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET", "--confirm"},
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet {
+					fmt.Fprint(w, swapPlacementOK)
+					return
+				}
+				w.WriteHeader(http.StatusConflict)
+				fmt.Fprint(w, invalidStateBody)
+			},
+			wantType: string(shared.DiagnosticStateNotReady),
+			wantHint: "not editable",
+		},
+		{
+			name: "delete experiment in progress",
+			args: []string{"--error-format", "json", "asset-library", "placements", "delete", "--id", "pl-1", "--confirm"},
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusConflict)
+				fmt.Fprint(w, experimentRunningBody)
+			},
+			wantType: string(shared.DiagnosticStateNotReady),
+			wantHint: "experiment",
+		},
+		{
+			name: "bulk delete experiment in progress",
+			args: []string{"--error-format", "json", "asset-library", "placements", "delete", "--placement-ids", "pl-1,pl-2", "--confirm"},
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusConflict)
+				fmt.Fprint(w, experimentRunningBody)
+			},
+			wantType: string(shared.DiagnosticStateNotReady),
+			wantHint: "experiment",
+		},
+		{
+			name: "reorder invalid state",
+			args: []string{"--error-format", "json", "asset-library", "placements", "reorder", "--version-localization-id", "loc", "--placement-group", "IPHONE_DUO_PROFILE", "--placement-ids", "pl-1,pl-2"},
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusConflict)
+				fmt.Fprint(w, invalidStateBody)
+			},
+			wantType: string(shared.DiagnosticStateNotReady),
+			wantHint: "not editable",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			resetReportFlags(t)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				tc.handler(w, r)
+			}))
+			defer server.Close()
+
+			client := newHTTPStatusTestClient(t, server.URL)
+			t.Cleanup(shared.SetASCClientFactoryForTesting(func() (*asc.Client, error) { return client, nil }))
+
+			_, stderr := captureCommandOutput(t, func() {
+				if code := Run(tc.args, "test"); code != ExitConflict {
+					t.Errorf("exit = %d, want %d", code, ExitConflict)
+				}
+			})
+
+			var result struct{ Error jsonError }
+			if err := json.Unmarshal([]byte(stderr), &result); err != nil {
+				t.Fatalf("unmarshal stderr %q: %v", stderr, err)
+			}
+			if result.Error.HTTPStatus != http.StatusConflict || result.Error.Type != tc.wantType || !strings.Contains(result.Error.Hint, tc.wantHint) {
+				t.Fatalf("error = %+v, want status=409 type=%q hint containing %q", result.Error, tc.wantType, tc.wantHint)
+			}
+		})
+	}
+}
