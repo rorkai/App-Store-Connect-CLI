@@ -201,11 +201,16 @@ func creativePlacementWriteCommand(d *Deps, parentOptions []placementParent, pre
 			placementID, state, err := postLibraryPlacement(ctx, d.Timeout, client, payload)
 			created := err == nil
 			if err != nil && !swap {
+				readBackFailed := false
 				existing, _, resolveErr := ResolveIfExistsConflict(ifExistsMode, err, creativePlacementCreateExistsCodes, func() (existingLibraryPlacement, bool, error) {
-					return findExistingLibraryPlacement(ctx, d.Timeout, client, resource, localizationID, mediaRelationship, mediaID, placementType, placementGroup)
+					existing, found, lookupErr := findExistingLibraryPlacement(ctx, d.Timeout, client, resource, localizationID, mediaRelationship, mediaID, placementType, placementGroup)
+					if lookupErr != nil && !asc.IsNotFound(lookupErr) {
+						readBackFailed = true
+					}
+					return existing, found, lookupErr
 				})
 				if resolveErr != nil {
-					if resolveErr == err {
+					if !readBackFailed {
 						resolveErr = classifyCreativePlacementConflict("create", resource, resolveErr)
 					}
 					wrapped := WithIfExistsSkipHint(fmt.Errorf("placements create: %w", resolveErr), ifExistsMode, creativePlacementCreateExistsCodes,
