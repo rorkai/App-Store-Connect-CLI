@@ -13,6 +13,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/handlertest"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
@@ -68,6 +69,11 @@ func (h *ifExistsCreateHarness) reads() []string {
 // public API to answer GET /v1/apps with the given responses keyed by filter.
 func setupIfExistsCreate(t *testing.T, firstBody string, byBundleID, bySKU string) *ifExistsCreateHarness {
 	t.Helper()
+	return setupIfExistsCreateStatus(t, http.StatusConflict, firstBody, byBundleID, bySKU)
+}
+
+func setupIfExistsCreateStatus(t *testing.T, firstStatus int, firstBody string, byBundleID, bySKU string) *ifExistsCreateHarness {
+	t.Helper()
 	h := &ifExistsCreateHarness{}
 
 	origResolve := resolveAppCreateSessionFn
@@ -100,7 +106,7 @@ func setupIfExistsCreate(t *testing.T, firstBody string, byBundleID, bySKU strin
 		status := http.StatusCreated
 		respBody := `{"data":{"id":"app-new","type":"apps","attributes":{}}}`
 		if attempt == 1 {
-			status = http.StatusConflict
+			status = firstStatus
 			respBody = firstBody
 		}
 		return &http.Response{
@@ -197,6 +203,37 @@ func TestRunAppsCreateIfExistsFailKeepsCaptured409(t *testing.T) {
 			}
 			if got := h.reads(); len(got) != 0 {
 				t.Fatalf("fail mode must not read back, got %v", got)
+			}
+		})
+	}
+}
+
+func TestRunAppsCreateServerErrorPointsToIfExistsSkip(t *testing.T) {
+	const rerun = "asc web apps create --name 'ASC Test 20260216074703' --bundle-id " + ifExistsTestBundleID + " --sku " + ifExistsTestSKU + " --apple-id 'user@example.com' --if-exists skip"
+	for _, tc := range []struct {
+		mode     shared.IfExistsMode
+		wantHint string
+	}{
+		{mode: "", wantHint: "Hint: Apple may have created the app even though the request failed. Do not rerun the plain create; rerun with --if-exists skip, which leaves an existing app with this bundle ID and SKU unchanged: " + rerun},
+		{mode: shared.IfExistsSkip, wantHint: "Hint: Apple may have created the app even though the request failed. Rerunning the same command is safe: --if-exists skip leaves an existing app with this bundle ID and SKU unchanged."},
+	} {
+		t.Run("mode="+string(tc.mode), func(t *testing.T) {
+			h := setupIfExistsCreateStatus(t, http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR"}]}`, emptyAppsResponse, emptyAppsResponse)
+
+			d, depsStdout, depsStderr := newWebTestDeps()
+			d.Client = h.client
+			var err error
+			_, _ = runWithWebTestDeps(depsStdout, depsStderr, func() {
+				err = RunAppsCreate(context.Background(), d, ifExistsCreateOptions(tc.mode, true))
+			})
+			if apiErr, ok := errors.AsType[*webcore.APIError](err); !ok || apiErr.Status != http.StatusInternalServerError {
+				t.Fatalf("expected wrapped web 500 (exit code unchanged), got %T %v", err, err)
+			}
+			if got := errfmt.FormatStderr(err); !strings.Contains(got, tc.wantHint) {
+				t.Fatalf("stderr = %q\nwant hint %q", got, tc.wantHint)
+			}
+			if got := h.creates(); len(got) != 1 {
+				t.Fatalf("creates = %v, want exactly one POST", got)
 			}
 		})
 	}

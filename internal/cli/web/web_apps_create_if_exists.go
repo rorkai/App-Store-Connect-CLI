@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -128,6 +130,46 @@ func resolveWebAppCreateConflict(ctx context.Context, d *shared.Deps, client *as
 		}
 	}
 	return nil, false, nil
+}
+
+// webAppCreateOutcomeUnknown reports whether a failed create request may still
+// have created the app: Apple answered 408 or 5xx, or the request failed in
+// transit after it may have been sent. Apple has answered 500 to creates it
+// applied, so a plain retry then fails with a duplicate conflict.
+func webAppCreateOutcomeUnknown(err error) bool {
+	if apiErr, ok := errors.AsType[*webcore.APIError](err); ok {
+		return apiErr.Status == http.StatusRequestTimeout || apiErr.Status >= 500
+	}
+	if _, ok := errors.AsType[*webcore.BrokerError](err); ok || errors.Is(err, webcore.ErrWebBrokerRequest) || errfmt.IsNetworkAccessBlocked(err) {
+		return false
+	}
+	if opErr, ok := errors.AsType[*net.OpError](err); ok && opErr.Op == "dial" {
+		return false
+	}
+	return errfmt.IsNetworkFailure(err) || errors.Is(err, context.DeadlineExceeded)
+}
+
+// webAppCreateOutcomeUnknownHint points a create whose outcome is unknown to a
+// rerun that cannot create a second app instead of a plain retry.
+func webAppCreateOutcomeUnknownHint(err error, opts AppsCreateRunOptions, access string) error {
+	const mayExist = "Apple may have created the app even though the request failed. "
+	switch {
+	case opts.IfExists == shared.IfExistsSkip:
+		const hint = mayExist + "Rerunning the same command is safe: --if-exists skip leaves an existing app with this bundle ID and SKU unchanged."
+		return shared.WithRecoveryHints(err, hint, hint)
+	case access != "":
+		bundleID, ok := shared.ShellQuote(opts.BundleID)
+		if !ok {
+			bundleID = "BUNDLE_ID"
+		}
+		return shared.WithRecoveryTemplate(err, mayExist+"Do not rerun the create until asc apps list --bundle-id BUNDLE_ID shows whether it exists.", "BUNDLE_ID", bundleID)
+	}
+	const jsonHint = mayExist + "Do not rerun the plain create; rerun the same command with --if-exists skip, which leaves an existing app with this bundle ID and SKU unchanged."
+	text := jsonHint
+	if rerun := webAppsCreateSkipRerun(opts); rerun != "" {
+		text = mayExist + "Do not rerun the plain create; rerun with --if-exists skip, which leaves an existing app with this bundle ID and SKU unchanged: " + rerun
+	}
+	return shared.WithRecoveryHints(err, text, jsonHint)
 }
 
 // webAppsCreateSkipRerun renders the --if-exists skip rerun of a create with

@@ -495,6 +495,9 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 		if opts.IfExists != shared.IfExistsSkip && isWebAppCreateExistsConflict(err) {
 			return shared.IfExistsSkipHint(err, fmt.Sprintf("this account already has the app with bundle ID %s and SKU %s", opts.BundleID, opts.SKU), webAppsCreateSkipRerun(opts))
 		}
+		if webAppCreateOutcomeUnknown(err) {
+			return webAppCreateOutcomeUnknownHint(err, opts, access)
+		}
 		return err
 	}
 
