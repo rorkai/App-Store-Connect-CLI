@@ -121,14 +121,15 @@ Examples:
 				return err
 			}
 			c := newConsole(d, session)
+			c.source = source
 			return c.run(ctx, func(ctx context.Context) error {
-				return printConsoleTeams(ctx, d, c, source, format, *output.Pretty)
+				return printConsoleTeams(ctx, d, c, format, *output.Pretty)
 			})
 		},
 	}
 }
 
-func printConsoleTeams(ctx context.Context, d *shared.Deps, c *console, source, format string, pretty bool) error {
+func printConsoleTeams(ctx context.Context, d *shared.Deps, c *console, format string, pretty bool) error {
 	raw, err := c.client.Get(ctx, "/users/current/teams", nil)
 	if err != nil {
 		return err
@@ -137,7 +138,7 @@ func printConsoleTeams(ctx context.Context, d *shared.Deps, c *console, source, 
 	if err := json.Unmarshal(raw, &status); err != nil {
 		return fmt.Errorf("decode CloudKit teams: %w", err)
 	}
-	status.AppleID, status.Authenticated, status.Source = c.appleID, true, source
+	status.AppleID, status.Authenticated, status.Source = c.appleID, true, c.source
 	return printConsoleStatus(d, status, format, pretty)
 }
 
@@ -170,10 +171,10 @@ Examples:
 			if err != nil {
 				return d.UsageErr(err)
 			}
-			c, source, err := openConsole(ctx, d, *appleID)
+			c, _, err := openConsole(ctx, d, *appleID)
 			if err == nil {
 				err = c.run(ctx, func(ctx context.Context) error {
-					return printConsoleTeams(ctx, d, c, source, format, *output.Pretty)
+					return printConsoleTeams(ctx, d, c, format, *output.Pretty)
 				})
 			}
 			if authErr, ok := errors.AsType[*consoleAuthError](err); ok {
@@ -194,6 +195,7 @@ func bindConsoleAppleIDFlag(fs *flag.FlagSet) *string {
 type console struct {
 	d       *shared.Deps
 	appleID string
+	source  string
 	client  *cloudkitcore.ConsoleClient
 }
 
@@ -223,7 +225,9 @@ func openConsole(ctx context.Context, d *shared.Deps, appleIDFlag string) (*cons
 	if appleID := strings.TrimSpace(appleIDFlag); appleID != "" && !strings.EqualFold(session.UserEmail, appleID) {
 		return nil, "", fmt.Errorf("the web session belongs to %s, not %s", session.UserEmail, appleID)
 	}
-	return newConsole(d, session), source, nil
+	c := newConsole(d, session)
+	c.source = source
+	return c, source, nil
 }
 
 // run calls fn with a request timeout. When the Console rejects the session,
@@ -235,11 +239,12 @@ func (c *console) run(ctx context.Context, fn func(context.Context) error) error
 	if !isConsoleSessionRejected(err) {
 		return err
 	}
-	renewed, _, err := openConsole(ctx, c.d, c.appleID)
+	renewed, source, err := openConsole(ctx, c.d, c.appleID)
 	if err != nil {
 		return err
 	}
 	c.client = renewed.client
+	c.source = source
 	err = c.call(ctx, fn)
 	if isConsoleSessionRejected(err) {
 		return consoleSessionError(c.appleID, true)

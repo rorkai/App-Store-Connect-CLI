@@ -104,7 +104,7 @@ func newIAPVersionImagesCreateCommand(d *shared.Deps) *ffcli.Command {
 			defer cancel()
 			reservation, err := client.CreateInAppPurchaseImageV2(requestCtx, vid, info.Name(), info.Size())
 			if err != nil {
-				return fmt.Errorf("iap versions images create: failed to create: %w", err)
+				return markAssetUploadDeadline(requestCtx, fmt.Errorf("iap versions images create: failed to create: %w", err))
 			}
 			if reservation == nil {
 				return fmt.Errorf("iap versions images create: no upload operations returned")
@@ -114,15 +114,15 @@ func newIAPVersionImagesCreateCommand(d *shared.Deps) *ffcli.Command {
 				return fmt.Errorf("iap versions images create: no upload operations returned for reserved image %q", reservedID)
 			}
 			if err := asc.UploadAssetFromFile(requestCtx, file, info.Size(), reservation.Data.Attributes.UploadOperations); err != nil {
-				return fmt.Errorf("iap versions images create: upload failed for reserved image %q: %w", reservedID, err)
+				return markAssetUploadDeadline(requestCtx, fmt.Errorf("iap versions images create: upload failed for reserved image %q: %w", reservedID, err))
 			}
 			uploaded := true
 			if _, err := client.UpdateInAppPurchaseImageV2(requestCtx, reservedID, asc.InAppPurchaseImageV2UpdateAttributes{Uploaded: &asc.NullableBool{Value: &uploaded}}); err != nil {
-				return fmt.Errorf("iap versions images create: failed to commit upload for reserved image %q: %w", reservedID, err)
+				return markAssetUploadDeadline(requestCtx, fmt.Errorf("iap versions images create: failed to commit upload for reserved image %q: %w", reservedID, err))
 			}
 			resp, err := client.GetInAppPurchaseImageV2(requestCtx, reservedID)
 			if err != nil {
-				return fmt.Errorf("iap versions images create: failed to fetch reserved image %q: %w", reservedID, err)
+				return markAssetUploadDeadline(requestCtx, fmt.Errorf("iap versions images create: failed to fetch reserved image %q: %w", reservedID, err))
 			}
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},

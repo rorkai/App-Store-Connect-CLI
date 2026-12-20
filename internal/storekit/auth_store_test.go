@@ -500,3 +500,23 @@ func TestGetCredentialsMarksUnreadableKeychain(t *testing.T) {
 		})
 	}
 }
+
+func TestRemoveCredentialsKeychainFailureOmitsBypassAdvice(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ASC_STOREKIT_BYPASS_KEYCHAIN", "")
+	removeFailure := errors.New("keychain locked")
+
+	original := openStoreKitKeyring
+	openStoreKitKeyring = func() (keyring.Keyring, error) {
+		return failingStoreKitKeyring{keysErr: removeFailure}, nil
+	}
+	t.Cleanup(func() { openStoreKitKeyring = original })
+
+	err := RemoveAllCredentials()
+	if !errors.Is(err, auth.ErrKeychainReadFailed) || !errors.Is(err, removeFailure) {
+		t.Fatalf("RemoveAllCredentials() error = %v, want ErrKeychainReadFailed wrapping %v", err, removeFailure)
+	}
+	if strings.Contains(err.Error(), "ASC_STOREKIT_BYPASS_KEYCHAIN") {
+		t.Fatalf("RemoveAllCredentials() error = %q, must not suggest bypassing keychain during removal", err.Error())
+	}
+}

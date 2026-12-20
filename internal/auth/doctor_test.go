@@ -838,6 +838,7 @@ func TestDoctorEnvironmentPrivateKeyPathRedactsEveryOccurrence(t *testing.T) {
 }
 
 func TestDoctorEnvironmentPrivateKeyPathRedactsShellQuotedCommandAndQuotedMessage(t *testing.T) {
+	t.Setenv("ASC_PRIVATE_KEY_PATH", "")
 	path := `/private/ci/my keys/AuthKey "1".p8`
 	cmd, safe := FilePermissionRemediationCommand(path)
 	if !safe {

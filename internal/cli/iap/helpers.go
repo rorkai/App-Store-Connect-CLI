@@ -3,6 +3,7 @@ package iap
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -22,6 +23,13 @@ var validOfferCodeEligibilities = map[string]struct{}{
 
 func contextWithAssetUploadTimeout(ctx context.Context, d *shared.Deps) (context.Context, context.CancelFunc) {
 	return d.ResolvedUploadTimeout(ctx, iapAssetUploadDefaultTimeout)
+}
+
+func markAssetUploadDeadline(uploadCtx context.Context, err error) error {
+	if err != nil && uploadCtx != nil && errors.Is(uploadCtx.Err(), context.DeadlineExceeded) {
+		return asc.MarkUploadDeadline(err)
+	}
+	return err
 }
 
 func parseOfferCodeEligibilities(value string) ([]string, error) {

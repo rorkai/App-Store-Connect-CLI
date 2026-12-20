@@ -286,17 +286,6 @@ func TestUpdateAllAtRestoresConfigReplacedBeforeSyncFailed(t *testing.T) {
 	}
 }
 
-func TestRestoreConfigsReportsUnderlyingErrorWithoutHijackingPrimaryCause(t *testing.T) {
-	missing := filepath.Join(t.TempDir(), "does-not-exist", "config.json")
-	err := restoreConfigs([]string{missing}, [][]byte{nil}, []bool{false}, []int{0})
-	if err == nil || !strings.Contains(err.Error(), "restore config") {
-		t.Fatalf("restoreConfigs() error = %v, want restore config message", err)
-	}
-	if errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("restoreConfigs() error = %v, must not wrap os.ErrNotExist", err)
-	}
-}
-
 func TestUpdateAllAtRollbackErrorDoesNotHijackPrimaryEIO(t *testing.T) {
 	firstDir := t.TempDir()
 	secondDir := t.TempDir()

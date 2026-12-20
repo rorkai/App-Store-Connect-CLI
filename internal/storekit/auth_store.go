@@ -374,17 +374,25 @@ func keychainReadError(err error) error {
 	return keychainReadFailure{wrapped}
 }
 
+func keychainRemovalError(err error) error {
+	wrapped := auth.WrapKeychainAccessError(err, "asc storekit auth status", "")
+	if !errors.Is(wrapped, auth.ErrKeychainAccessDenied) && !errors.Is(wrapped, auth.ErrKeychainInteractionNotAllowed) {
+		wrapped = fmt.Errorf("cannot access StoreKit credentials in the system keychain: %w", err)
+	}
+	return keychainReadFailure{wrapped}
+}
+
 func removeFromKeychain(name string) error {
 	kr, err := openStoreKitKeyring()
 	if err != nil {
 		if isKeyringUnavailable(err) {
 			return err
 		}
-		return keychainReadError(err)
+		return keychainRemovalError(err)
 	}
 	err = kr.Remove(storeKitKeyringItemPrefix + strings.TrimSpace(name))
 	if err != nil && !errors.Is(err, keyring.ErrKeyNotFound) && !isKeyringUnavailable(err) {
-		return keychainReadError(err)
+		return keychainRemovalError(err)
 	}
 	return err
 }
@@ -395,14 +403,14 @@ func removeAllFromKeychain() error {
 		if isKeyringUnavailable(err) {
 			return err
 		}
-		return keychainReadError(err)
+		return keychainRemovalError(err)
 	}
 	keys, err := kr.Keys()
 	if err != nil {
 		if isKeyringUnavailable(err) {
 			return err
 		}
-		return keychainReadError(err)
+		return keychainRemovalError(err)
 	}
 	for _, key := range keys {
 		if strings.HasPrefix(key, storeKitKeyringItemPrefix) {
@@ -410,7 +418,7 @@ func removeAllFromKeychain() error {
 				if isKeyringUnavailable(err) {
 					return err
 				}
-				return keychainReadError(err)
+				return keychainRemovalError(err)
 			}
 		}
 	}

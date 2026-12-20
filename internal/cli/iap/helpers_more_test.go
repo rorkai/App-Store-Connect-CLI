@@ -2,9 +2,11 @@ package iap
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -21,6 +23,15 @@ func TestContextWithAssetUploadTimeout(t *testing.T) {
 	remaining := time.Until(deadline)
 	if remaining <= 10*time.Second || remaining > 46*time.Second {
 		t.Fatalf("remaining upload timeout = %v, want ASC_UPLOAD_TIMEOUT (~45s) rather than ASC_TIMEOUT (2s)", remaining)
+	}
+
+	expiredCtx, expiredCancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer expiredCancel()
+	if err := markAssetUploadDeadline(expiredCtx, context.DeadlineExceeded); !errors.Is(err, asc.ErrUploadDeadline) {
+		t.Fatalf("markAssetUploadDeadline(expired) = %v, want asc.ErrUploadDeadline", err)
+	}
+	if err := markAssetUploadDeadline(ctx, context.DeadlineExceeded); errors.Is(err, asc.ErrUploadDeadline) {
+		t.Fatalf("markAssetUploadDeadline(live) = %v, must not mark asc.ErrUploadDeadline when upload context is still active", err)
 	}
 }
 
