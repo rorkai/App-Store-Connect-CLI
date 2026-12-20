@@ -319,7 +319,7 @@ Examples:
 				return createWebSandboxTesterFn(requestCtx, client, createAttrs)
 			})
 			if err != nil {
-				return withWebAuthHint(err, "web sandbox create")
+				return withWebSandboxCreateRefusalHint(err)
 			}
 
 			result := &webSandboxCreateResult{
@@ -358,6 +358,43 @@ func normalizeWebSandboxEmail(value string) (string, error) {
 		return "", fmt.Errorf("--email must be a valid email address")
 	}
 	return trimmed, nil
+}
+
+// withWebSandboxCreateRefusalHint names the create flow request Apple refused
+// with 400, 409, or 422 and the causes asc cannot check locally. Apple's error
+// body for these requests is undocumented, so the hint keys off the step only.
+func withWebSandboxCreateRefusalHint(err error) error {
+	stepErr, ok := errors.AsType[*webcore.SandboxAccountCreateError](err)
+	apiErr, isAPIErr := errors.AsType[*webcore.APIError](err)
+	if !ok || !isAPIErr {
+		return withWebAuthHint(err, "web sandbox create")
+	}
+	switch apiErr.Status {
+	case http.StatusBadRequest, http.StatusConflict, http.StatusUnprocessableEntity:
+	default:
+		return withWebAuthHint(err, "web sandbox create")
+	}
+
+	var refused string
+	var hint shared.JSONHint
+	switch stepErr.Step {
+	case webcore.SandboxAccountCreateStepNameAndEmail:
+		refused = "the tester's name or email"
+		hint = "The email may already belong to an Apple Account or another sandbox tester, or Apple may not accept the name; pass a new address you control to --email (plus-addressing, such as name+tester1@example.com, works with many providers); asc sandbox list --email EMAIL shows existing testers. Do not retry the same values unchanged."
+	case webcore.SandboxAccountCreateStepPassword:
+		refused = "the password"
+		hint = "Apple's password rules go beyond asc's local check; pass a different, longer password to --password. Do not retry the same values unchanged."
+	case webcore.SandboxAccountCreateStepCreate:
+		refused = "the create request after accepting the name, email, and password"
+		hint = "Check that --territory names a storefront Apple offers for sandbox testers and that asc sandbox list --email EMAIL shows no tester with that email. Do not retry the same values unchanged."
+	default:
+		return withWebAuthHint(err, "web sandbox create")
+	}
+	return shared.WithRecoveryHints(
+		fmt.Errorf("web sandbox create failed: Apple refused %s: %w", refused, err),
+		string(hint),
+		hint,
+	)
 }
 
 func normalizeWebSandboxPassword(value string) (string, error) {

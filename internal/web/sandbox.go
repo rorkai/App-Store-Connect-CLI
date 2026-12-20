@@ -102,6 +102,28 @@ func (c *Client) validateSandboxAccountFields(ctx context.Context, body map[stri
 	return nil
 }
 
+// SandboxAccountCreateStep names a request of the sandbox tester create flow.
+type SandboxAccountCreateStep int
+
+const (
+	// SandboxAccountCreateStepNameAndEmail validates the name and email fields.
+	SandboxAccountCreateStepNameAndEmail SandboxAccountCreateStep = iota + 1
+	// SandboxAccountCreateStepPassword validates the fields with the password.
+	SandboxAccountCreateStepPassword
+	// SandboxAccountCreateStepCreate submits the create request.
+	SandboxAccountCreateStepCreate
+)
+
+// SandboxAccountCreateError reports the create flow request that failed.
+type SandboxAccountCreateError struct {
+	Step SandboxAccountCreateStep
+	Err  error
+}
+
+func (e *SandboxAccountCreateError) Error() string { return e.Err.Error() }
+
+func (e *SandboxAccountCreateError) Unwrap() error { return e.Err }
+
 // CreateSandboxAccount creates a sandbox tester by mirroring the current App
 // Store Connect web flow: validate fields twice, then submit the create request.
 func (c *Client) CreateSandboxAccount(ctx context.Context, attrs SandboxAccountCreateAttributes) error {
@@ -116,7 +138,7 @@ func (c *Client) CreateSandboxAccount(ctx context.Context, attrs SandboxAccountC
 		"acAccountName": normalized.AccountName,
 	}
 	if err := c.validateSandboxAccountFields(ctx, validateBody); err != nil {
-		return err
+		return &SandboxAccountCreateError{Step: SandboxAccountCreateStepNameAndEmail, Err: err}
 	}
 
 	validateWithPasswordBody := map[string]string{
@@ -126,7 +148,7 @@ func (c *Client) CreateSandboxAccount(ctx context.Context, attrs SandboxAccountC
 		"acAccountPassword": normalized.AccountPassword,
 	}
 	if err := c.validateSandboxAccountFields(ctx, validateWithPasswordBody); err != nil {
-		return err
+		return &SandboxAccountCreateError{Step: SandboxAccountCreateStepPassword, Err: err}
 	}
 
 	createBody := map[string]string{
@@ -137,7 +159,7 @@ func (c *Client) CreateSandboxAccount(ctx context.Context, attrs SandboxAccountC
 		"storeFront":        normalized.StoreFront,
 	}
 	if _, err := c.doSandboxRequest(ctx, http.MethodPost, "/sandbox/v2/account/create", createBody); err != nil {
-		return err
+		return &SandboxAccountCreateError{Step: SandboxAccountCreateStepCreate, Err: err}
 	}
 	return nil
 }
