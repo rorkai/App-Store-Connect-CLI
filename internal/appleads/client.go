@@ -293,7 +293,7 @@ func (c *Client) requestOnce(ctx context.Context, version APIVersion, method, re
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		if retrySafe && ctx.Err() == nil {
+		if retrySafe && ctx.Err() == nil && asc.IsTransientTransportError(err) {
 			return nil, &asc.RetryableError{Err: err}
 		}
 		return nil, err
@@ -306,7 +306,7 @@ func (c *Client) requestOnce(ctx context.Context, version APIVersion, method, re
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
 		readErr := fmt.Errorf("read response: %w", err)
-		if retrySafe && ctx.Err() == nil {
+		if retrySafe && ctx.Err() == nil && asc.IsTransientTransportError(err) {
 			return nil, &asc.RetryableError{Err: readErr}
 		}
 		return nil, readErr

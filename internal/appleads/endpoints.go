@@ -2,6 +2,7 @@ package appleads
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -49,7 +50,11 @@ func (spec EndpointSpec) ReadOnlyRequest() bool {
 	default:
 		return false
 	}
-	path := strings.TrimPrefix(strings.TrimSpace(spec.Path), "/")
+	parsed, err := url.Parse(strings.TrimSpace(spec.Path))
+	if err != nil {
+		return false
+	}
+	path := strings.TrimPrefix(parsed.Path, "/")
 	return strings.HasSuffix(path, "/find") ||
 		strings.HasSuffix(path, "/query") ||
 		// Geolocation resolution in the search namespace is a POST read.

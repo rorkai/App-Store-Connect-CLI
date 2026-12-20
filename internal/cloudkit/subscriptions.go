@@ -209,29 +209,11 @@ func webSubscriptionsSubpath(scope Scope, operation string) string {
 
 // ListSubscriptions sends GET subscriptions/list.
 func (c *WebServicesClient) ListSubscriptions(ctx context.Context, scope Scope) (json.RawMessage, error) {
-	subpath := webSubscriptionsSubpath(scope, "list")
-	headers, err := SignRequest(c.key, c.keyID, c.now(), subpath, nil)
+	body, err := c.doGet(ctx, webSubscriptionsSubpath(scope, "list"))
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+subpath, http.NoBody)
-	if err != nil {
-		return nil, fmt.Errorf("create CloudKit request: %w", err)
-	}
-	req.Header = headers
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("CloudKit request failed: %w", err)
-	}
-	defer resp.Body.Close()
-	body, err := readWebResponse(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, parseWebServicesError(resp.StatusCode, body, resp.Header.Get("Retry-After"))
-	}
-	return body, nil
+	return json.RawMessage(body), nil
 }
 
 // ViewSubscription sends subscriptions/lookup for id.

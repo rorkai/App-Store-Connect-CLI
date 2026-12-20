@@ -617,14 +617,57 @@ func (c *WebServicesClient) do(ctx context.Context, subpath string, payload, out
 		if !retryable || !throttled || attempt >= c.maxRetries {
 			return apiErr
 		}
-		delay := c.retryBase << attempt
-		if apiErr.RetryAfter > 0 {
-			delay = apiErr.RetryAfter
-		}
-		if err := c.sleep(ctx, min(delay, MaxRetryAfter)); err != nil {
+		if err := c.waitForRetry(ctx, attempt, apiErr); err != nil {
 			return err
 		}
 	}
+}
+
+// doGet sends a signed GET and retries 429 and 503 responses.
+func (c *WebServicesClient) doGet(ctx context.Context, subpath string) ([]byte, error) {
+	requestURL := c.baseURL + subpath
+	if err := readonly.Check(ctx, http.MethodGet, readonly.Target(requestURL)); err != nil {
+		return nil, err
+	}
+	for attempt := 0; ; attempt++ {
+		headers, err := SignRequest(c.key, c.keyID, c.now(), subpath, nil)
+		if err != nil {
+			return nil, err
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, http.NoBody)
+		if err != nil {
+			return nil, fmt.Errorf("create CloudKit request: %w", err)
+		}
+		req.Header = headers
+		resp, err := c.httpClient.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("CloudKit request failed: %w", err)
+		}
+		respBody, readErr := readWebResponse(resp.Body)
+		_ = resp.Body.Close()
+		if readErr != nil {
+			return nil, readErr
+		}
+		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+			return respBody, nil
+		}
+		apiErr := parseWebServicesError(resp.StatusCode, respBody, resp.Header.Get("Retry-After"))
+		throttled := resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable
+		if !throttled || attempt >= c.maxRetries {
+			return nil, apiErr
+		}
+		if err := c.waitForRetry(ctx, attempt, apiErr); err != nil {
+			return nil, err
+		}
+	}
+}
+
+func (c *WebServicesClient) waitForRetry(ctx context.Context, attempt int, apiErr *WebServicesError) error {
+	delay := c.retryBase << attempt
+	if apiErr.RetryAfter > 0 {
+		delay = apiErr.RetryAfter
+	}
+	return c.sleep(ctx, min(delay, MaxRetryAfter))
 }
 
 // readWebResponse reads a response body of at most maxWebResponse bytes.
