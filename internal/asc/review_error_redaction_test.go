@@ -146,3 +146,72 @@ func TestReviewPasswordRedactionKeepsRetryableChainSafe(t *testing.T) {
 		t.Fatalf("errors.As exposed submitted password through APIError: %v", apiErr)
 	}
 }
+
+func TestSubmittedPasswordRedactionPreservesRetryMetadata(t *testing.T) {
+	password := submittedPasswordErrorSentinel
+	apiErr := &APIError{
+		Code:       "RATE_LIMIT_EXCEEDED",
+		Title:      "Rate limit " + password,
+		Detail:     "Password " + password + " rejected",
+		StatusCode: http.StatusTooManyRequests,
+	}
+	statusErr := &retryableStatusError{
+		message:           "rate limit for " + password,
+		apiErr:            apiErr,
+		hourlyLimitUsedUp: true,
+	}
+	retryable := &RetryableError{Err: statusErr}
+	combinedDelay := &retryDelayExceededError{
+		err:    &wrappedTestErr{msg: "delay exceeded for " + password, cause: retryable},
+		capped: true,
+	}
+	budgetErr := &retryBudgetExceededError{
+		attempts: 3,
+		err:      combinedDelay,
+	}
+	cancelledErr := &retryCancelledError{
+		contextErr: context.Canceled,
+		err:        budgetErr,
+	}
+
+	redacted := redactSubmittedSecretFromError(cancelledErr, &password)
+	if strings.Contains(redacted.Error(), password) {
+		t.Fatalf("top-level error leaked secret: %v", redacted)
+	}
+	if !IsHourlyLimitUsedUp(redacted) {
+		t.Fatalf("IsHourlyLimitUsedUp = false, want true")
+	}
+	if !IsRetryable(redacted) {
+		t.Fatalf("IsRetryable = false, want true")
+	}
+	if !IsRetryDelayExceeded(redacted) || !IsRetryDelayCapped(redacted) {
+		t.Fatalf("IsRetryDelayExceeded=%v IsRetryDelayCapped=%v, want true/true", IsRetryDelayExceeded(redacted), IsRetryDelayCapped(redacted))
+	}
+	if !IsRetryBudgetExhausted(redacted) {
+		t.Fatalf("IsRetryBudgetExhausted = false, want true")
+	}
+	if !errors.Is(redacted, context.Canceled) {
+		t.Fatalf("errors.Is(context.Canceled) = false, want true")
+	}
+
+	if got, ok := errors.AsType[*retryableStatusError](redacted); !ok || strings.Contains(got.Error(), password) {
+		t.Fatalf("retryableStatusError ok=%v err=%v", ok, got)
+	}
+	if got, ok := errors.AsType[*retryDelayExceededError](redacted); !ok || strings.Contains(got.Error(), password) {
+		t.Fatalf("retryDelayExceededError ok=%v err=%v", ok, got)
+	}
+	if got, ok := errors.AsType[*retryBudgetExceededError](redacted); !ok || strings.Contains(got.Error(), password) {
+		t.Fatalf("retryBudgetExceededError ok=%v err=%v", ok, got)
+	}
+	if got, ok := errors.AsType[*retryCancelledError](redacted); !ok || strings.Contains(got.Error(), password) {
+		t.Fatalf("retryCancelledError ok=%v err=%v", ok, got)
+	}
+}
+
+type wrappedTestErr struct {
+	msg   string
+	cause error
+}
+
+func (e *wrappedTestErr) Error() string { return e.msg }
+func (e *wrappedTestErr) Unwrap() error { return e.cause }

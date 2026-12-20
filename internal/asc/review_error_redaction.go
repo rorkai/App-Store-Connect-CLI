@@ -89,15 +89,74 @@ func redactSubmittedSecretFromError(err error, secret *string) error {
 	safeCause := err
 	if safeAPIError != nil {
 		safeCause = safeAPIError
+		var statusErr *retryableStatusError
+		if errors.As(err, &statusErr) {
+			safeStatusErr := *statusErr
+			safeStatusErr.message = redact(statusErr.message)
+			safeStatusErr.apiErr = safeAPIError
+			safeCause = &safeStatusErr
+		}
 		var retryable *RetryableError
 		if errors.As(err, &retryable) {
 			safeRetryable := *retryable
+			retryableMessage := ""
+			if retryable.Err != nil {
+				retryableMessage = redact(retryable.Err.Error())
+			}
 			safeRetryable.Err = &submittedSecretRedactedError{
-				message:      redact(retryable.Err.Error()),
-				cause:        safeAPIError,
+				message:      retryableMessage,
+				cause:        safeCause,
 				safeAPIError: safeAPIError,
 			}
 			safeCause = &safeRetryable
+		}
+		var delayErr *retryDelayExceededError
+		if errors.As(err, &delayErr) {
+			safeDelayErr := *delayErr
+			delayMessage := ""
+			if delayErr.err != nil {
+				delayMessage = redact(delayErr.err.Error())
+			}
+			safeDelayErr.err = &submittedSecretRedactedError{
+				message:      delayMessage,
+				cause:        safeCause,
+				safeAPIError: safeAPIError,
+			}
+			safeCause = &safeDelayErr
+		}
+		var budgetErr *retryBudgetExceededError
+		if errors.As(err, &budgetErr) {
+			safeBudgetErr := *budgetErr
+			budgetMessage := ""
+			if budgetErr.err != nil {
+				budgetMessage = redact(budgetErr.err.Error())
+			}
+			safeBudgetErr.err = &submittedSecretRedactedError{
+				message:      budgetMessage,
+				cause:        safeCause,
+				safeAPIError: safeAPIError,
+			}
+			safeCause = &safeBudgetErr
+		}
+		var cancelledErr *retryCancelledError
+		if errors.As(err, &cancelledErr) {
+			safeCancelledErr := *cancelledErr
+			if cancelledErr.contextErr != nil {
+				safeCancelledErr.contextErr = &submittedSecretRedactedError{
+					message: redact(cancelledErr.contextErr.Error()),
+					cause:   cancelledErr.contextErr,
+				}
+			}
+			cancelledMessage := ""
+			if cancelledErr.err != nil {
+				cancelledMessage = redact(cancelledErr.err.Error())
+			}
+			safeCancelledErr.err = &submittedSecretRedactedError{
+				message:      cancelledMessage,
+				cause:        safeCause,
+				safeAPIError: safeAPIError,
+			}
+			safeCause = &safeCancelledErr
 		}
 	}
 	return &submittedSecretRedactedError{

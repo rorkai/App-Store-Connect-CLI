@@ -141,12 +141,36 @@ func (c *Client) UploadAssetLibraryVideoWithCategory(ctx context.Context, stderr
 		return result, err
 	}
 	raw, err = request("PATCH", path, body)
+	var commitErr error
 	if err != nil {
-		return result, WithUploadPhase(UploadPhaseCommit, fmt.Errorf("commit video %s: %w", result.VideoID, err))
+		commitErr = WithUploadPhase(UploadPhaseCommit, fmt.Errorf("commit video %s: %w", result.VideoID, err))
+		if !UploadCommitMayHaveApplied(ctx, err) {
+			return result, commitErr
+		}
+		raw, err = request("GET", path, nil)
+		if err != nil {
+			return result, commitErr
+		}
 	}
 	var committed assetLibraryVideoUploadResponse
 	commitDecodeErr := json.Unmarshal(raw, &committed)
-	if commitDecodeErr == nil {
+	if commitErr != nil {
+		if commitDecodeErr != nil || committed.Data.ID != result.VideoID || committed.Data.Type != "appAssetLibraryVideos" {
+			return result, commitErr
+		}
+		state := committed.Data.Attributes.State
+		if state == "" || state == "AWAITING_UPLOAD" {
+			return result, commitErr
+		}
+		result.State = state
+		if committed.Data.Attributes.SpecID != "" {
+			result.SpecID = committed.Data.Attributes.SpecID
+		}
+		if state == "FAILED" {
+			result.Uploaded = true
+			return result, WithUploadPhase(UploadPhaseProcessing, fmt.Errorf("video %s processing reached FAILED", result.VideoID))
+		}
+	} else if commitDecodeErr == nil {
 		if committed.Data.Attributes.State != "" {
 			result.State = committed.Data.Attributes.State
 		}

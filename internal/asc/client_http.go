@@ -266,7 +266,12 @@ func (c *Client) doAppBuildUploadsRead(ctx context.Context, path string) ([]byte
 	ctx, cancel := ApplyRequestTimeout(ctx)
 	defer cancel()
 
-	request, err := c.replayableRequest(http.MethodGet, path, nil)
+	httpClient := c.httpClient
+	if noRedirectReads(ctx) {
+		httpClient = clientWithoutRedirects(httpClient)
+	}
+
+	request, err := c.replayableRequestWithHTTPClient(http.MethodGet, path, nil, httpClient)
 	if err != nil {
 		return nil, err
 	}
@@ -286,7 +291,7 @@ func (c *Client) doAppBuildUploadsRead(ctx context.Context, path string) ([]byte
 			return nil, requestErr
 		}
 		if !appVerified {
-			_, verifyErr := c.doOnce(ctx, http.MethodGet, fmt.Sprintf("/v1/apps/%s", appID), nil, c.httpClient)
+			_, verifyErr := c.doOnce(ctx, http.MethodGet, fmt.Sprintf("/v1/apps/%s", appID), nil, httpClient)
 			if verifyErr != nil {
 				if IsNotFound(verifyErr) {
 					return nil, requestErr

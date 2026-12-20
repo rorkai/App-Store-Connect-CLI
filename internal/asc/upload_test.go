@@ -218,10 +218,16 @@ func TestExecuteUploadOperations_ConcurrentUploadFailsOnErrorMidBatch(t *testing
 }
 
 func TestNewUploadClient_RaisesMaxIdleConnsPerHost(t *testing.T) {
-	client := newUploadClient()
+	client, owned := newUploadClient()
+	if owned != nil {
+		defer owned.CloseIdleConnections()
+	}
 	transport, ok := client.Transport.(*http.Transport)
 	if !ok {
 		t.Fatalf("expected *http.Transport, got %T", client.Transport)
+	}
+	if owned != transport {
+		t.Fatal("expected cloned *http.Transport to be returned as owned")
 	}
 	if transport.MaxIdleConnsPerHost < uploadMaxIdleConnsPerHost {
 		t.Fatalf("expected MaxIdleConnsPerHost >= %d, got %d", uploadMaxIdleConnsPerHost, transport.MaxIdleConnsPerHost)

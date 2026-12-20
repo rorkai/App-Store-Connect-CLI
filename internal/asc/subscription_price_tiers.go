@@ -204,7 +204,11 @@ func (c *Client) CreateSubscriptionPriceTierEqualization(ctx context.Context, su
 	if err != nil {
 		return nil, err
 	}
-	return decodeJSON[SubscriptionPriceTierEqualizationResponse](data, "")
+	var response SubscriptionPriceTierEqualizationResponse
+	if err := decodeWriteResponseInto(data, "", &response); err != nil {
+		return nil, err
+	}
+	return &response, nil
 }
 
 // CreateSubscriptionPriceChangePreview evaluates changes without applying prices.

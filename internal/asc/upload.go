@@ -75,9 +75,9 @@ func WithUploadHTTPClient(client *http.Client) UploadOption {
 // newUploadClient creates a dedicated HTTP client for upload operations
 // with appropriate timeouts and a cloned transport when possible to avoid
 // sharing the connection pool with http.DefaultClient.
-func newUploadClient() *http.Client {
-	transport, _ := newUploadTransport()
-	return &http.Client{Timeout: ResolveUploadTimeout(), Transport: transport}
+func newUploadClient() (*http.Client, *http.Transport) {
+	transport, owned := newUploadTransport()
+	return &http.Client{Timeout: ResolveUploadTimeout(), Transport: transport}, owned
 }
 
 func newUploadTransport() (http.RoundTripper, *http.Transport) {
@@ -160,7 +160,11 @@ func ExecuteUploadOperationsFromFile(ctx context.Context, file *os.File, operati
 		return fmt.Errorf("upload concurrency must be at least 1")
 	}
 	if uploadOpts.Client == nil {
-		uploadOpts.Client = newUploadClient()
+		var owned *http.Transport
+		uploadOpts.Client, owned = newUploadClient()
+		if owned != nil {
+			defer owned.CloseIdleConnections()
+		}
 	}
 	uploadOpts.Client = clientWithoutRedirects(uploadOpts.Client)
 	if uploadOpts.Concurrency > len(operations) {

@@ -229,7 +229,11 @@ func (c *Client) doNotaryOnce(ctx context.Context, method, path string, body io.
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("notary request failed: %w", err)
+		requestErr := fmt.Errorf("notary request failed: %w", err)
+		if isTransientTransportError(err) {
+			return nil, &RetryableError{Err: requestErr}
+		}
+		return nil, requestErr
 	}
 	defer resp.Body.Close()
 
@@ -245,7 +249,14 @@ func (c *Client) doNotaryOnce(ctx context.Context, method, path string, body io.
 		return nil, statusErr
 	}
 
-	return io.ReadAll(resp.Body)
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		if isTransientTransportError(err) {
+			return nil, &RetryableError{Err: err}
+		}
+		return nil, err
+	}
+	return data, nil
 }
 
 // SubmitNotarization creates a new notarization submission.
@@ -539,7 +550,7 @@ func validateNotaryS3Bucket(bucket string) error {
 }
 
 var newNotaryS3HTTPClient = func() *http.Client {
-	client := newUploadClient()
+	client, _ := newUploadClient()
 	if http.DefaultClient != nil && http.DefaultClient.Transport != nil {
 		client.Transport = http.DefaultClient.Transport
 	}
@@ -608,16 +619,22 @@ func uploadMultipartToS3(ctx context.Context, creds S3Credentials, data io.Reade
 		return err
 	}
 
+	abortUpload := func() error {
+		abortCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		return abortMultipartUpload(abortCtx, client, host, encodedPath, creds, uploadID)
+	}
+
 	parts, err := uploadMultipartParts(ctx, client, host, encodedPath, creds, uploadID, data, contentLength)
 	if err != nil {
-		if abortErr := abortMultipartUpload(ctx, client, host, encodedPath, creds, uploadID); abortErr != nil {
+		if abortErr := abortUpload(); abortErr != nil {
 			return fmt.Errorf("%w (abort failed: %s)", err, abortErr.Error())
 		}
 		return err
 	}
 
 	if err := completeMultipartUploadWithClient(ctx, client, host, encodedPath, creds, uploadID, parts); err != nil {
-		if abortErr := abortMultipartUpload(ctx, client, host, encodedPath, creds, uploadID); abortErr != nil {
+		if abortErr := abortUpload(); abortErr != nil {
 			return fmt.Errorf("%w (abort failed: %s)", err, abortErr.Error())
 		}
 		return err

@@ -276,6 +276,38 @@ func TestBearerClientConcurrentRenewalKeepsSentTokenKeyIDForRateLimit(t *testing
 	assertRateBudgetEntries(t, map[string]int{"KEY1": 3599, "KEY2": 3500})
 }
 
+func TestBearerTokenRenewalFailurePreservesExistingTokenState(t *testing.T) {
+	initialExpiry := time.Now().Add(2 * tokenLifetime).Truncate(time.Second)
+	initialToken := signedTestJWTWithKeyID(t, "KEY1", initialExpiry)
+	nearExpiryToken := signedTestJWTWithKeyID(t, "KEY2", time.Now().Add(bearerRenewSkew/2))
+
+	client, err := NewClientFromBearerToken(context.Background(), initialToken, func(context.Context) (string, error) {
+		return nearExpiryToken, nil
+	}, 0)
+	if err != nil {
+		t.Fatalf("NewClientFromBearerToken() error: %v", err)
+	}
+
+	err = client.bearer.renewToken(context.Background(), time.Now())
+	if !errors.Is(err, ErrBearerTokenRenewal) {
+		t.Fatalf("renewToken() error = %v, want ErrBearerTokenRenewal", err)
+	}
+
+	info, ok := client.BearerTokenInfo()
+	if !ok {
+		t.Fatal("BearerTokenInfo() ok = false, want true")
+	}
+	if info.KeyID != "KEY1" {
+		t.Fatalf("BearerTokenInfo().KeyID = %q, want KEY1", info.KeyID)
+	}
+	if !info.ExpiresAt.Equal(initialExpiry) {
+		t.Fatalf("BearerTokenInfo().ExpiresAt = %v, want %v", info.ExpiresAt, initialExpiry)
+	}
+	if client.bearer.token != initialToken {
+		t.Fatal("bearer token was mutated on failed renewal")
+	}
+}
+
 func assertRateBudgetEntries(t *testing.T, want map[string]int) {
 	t.Helper()
 	if err := ratebudget.Flush(); err != nil {

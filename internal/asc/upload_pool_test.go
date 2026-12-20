@@ -246,6 +246,13 @@ func TestClientUploadPoolDoesNotCloseCallerTransport(t *testing.T) {
 	if transport.closed.Load() {
 		t.Fatal("caller-owned transport closed")
 	}
+	ephemeral, owned := newUploadClient()
+	if ephemeral.Transport != transport {
+		t.Fatal("ephemeral upload client replaced custom transport")
+	}
+	if owned != nil {
+		t.Fatal("ephemeral upload client claimed ownership of caller transport")
+	}
 }
 
 func TestClientUploadPoolRejectsRedirects(t *testing.T) {
