@@ -154,6 +154,8 @@ func TestWebAppsDeleteRunRejectsIneligibleAppWithoutPatch(t *testing.T) {
 }
 
 func TestWebAppsDeleteRunReReadsAndFailsWhenPatchDoesNotRemove(t *testing.T) {
+	t.Setenv("ASC_TIMEOUT", "")
+	t.Setenv("ASC_TIMEOUT_SECONDS", "")
 	var patchCalls, postPatchGets int
 	restoreSession := webcmd.SetResolveWebSession(func(ctx context.Context, appleID, password, twoFactorCode string) (*webcore.AuthSession, string, error) {
 		return &webcore.AuthSession{
@@ -316,6 +318,8 @@ func TestWebAppsDeleteRunSuccessReceiptUsesRereadState(t *testing.T) {
 
 func runWebAppsDeleteSuccessReceipt(t *testing.T, staleReads int) {
 	t.Helper()
+	t.Setenv("ASC_TIMEOUT", "")
+	t.Setenv("ASC_TIMEOUT_SECONDS", "")
 	var patchCalls, postPatchGets int
 	restoreSession := webcmd.SetResolveWebSession(func(ctx context.Context, appleID, password, twoFactorCode string) (*webcore.AuthSession, string, error) {
 		return &webcore.AuthSession{

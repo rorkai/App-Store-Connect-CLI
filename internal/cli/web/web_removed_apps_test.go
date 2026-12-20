@@ -210,6 +210,8 @@ func TestWebRemovedAppsRestoreSessionErrorIncludesAuthHint(t *testing.T) {
 }
 
 func TestWebRemovedAppsRestoreCallOrderAndJSON(t *testing.T) {
+	t.Setenv("ASC_TIMEOUT", "")
+	t.Setenv("ASC_TIMEOUT_SECONDS", "")
 	restoreSession := SetResolveWebSession(func(context.Context, string, string, string, string) (*webcore.AuthSession, string, error) {
 		return &webcore.AuthSession{}, "cache", nil
 	})
@@ -330,16 +332,20 @@ func TestWebRemovedAppsRestoreHumanRenderers(t *testing.T) {
 func TestWebRemovedAppsRestoreStopsAtFailure(t *testing.T) {
 	for _, tc := range []struct {
 		name                                 string
+		timeout                              string
 		verify                               *webcore.AppRemovalState
 		restoreErr, verifyErr, permissionErr error
 		want                                 string
 	}{
-		{"restore", nil, errors.New("patch broke"), nil, nil, "app PATCH"},
-		{"verify error", nil, nil, errors.New("read broke"), nil, "could not verify removed state"},
-		{"still removed", &webcore.AppRemovalState{RemovedKnown: true, Removed: true}, nil, nil, nil, "did not confirm"},
-		{"permission", &webcore.AppRemovalState{RemovedKnown: true}, nil, nil, errors.New("write broke"), "app was restored but access update failed"},
+		{"restore", "", nil, errors.New("patch broke"), nil, nil, "app PATCH"},
+		{"verify error", "", nil, nil, errors.New("read broke"), nil, "could not verify removed state"},
+		{"still removed", "", &webcore.AppRemovalState{RemovedKnown: true, Removed: true}, nil, nil, nil, "did not confirm"},
+		{"deadline while still removed", "5s", &webcore.AppRemovalState{RemovedKnown: true, Removed: true}, nil, nil, nil, "could not verify removed state: context deadline exceeded"},
+		{"permission", "", &webcore.AppRemovalState{RemovedKnown: true}, nil, nil, errors.New("write broke"), "app was restored but access update failed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ASC_TIMEOUT", tc.timeout)
+			t.Setenv("ASC_TIMEOUT_SECONDS", "")
 			restoreSession := SetResolveWebSession(func(context.Context, string, string, string, string) (*webcore.AuthSession, string, error) {
 				return &webcore.AuthSession{}, "cache", nil
 			})
