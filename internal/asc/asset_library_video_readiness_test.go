@@ -397,4 +397,42 @@ func TestUploadAssetLibraryVideoCommitReadBackRecovery(t *testing.T) {
 			t.Fatalf("calls = %v, want exactly 3 calls (no extra poll)", calls)
 		}
 	})
+
+	t.Run("does not reuse stale poster dimensions when later poll omits image", func(t *testing.T) {
+		t.Cleanup(SetMediaPollIntervalsForTest(time.Nanosecond, time.Nanosecond))
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		defer server.Close()
+
+		response := func(status int, body string) *http.Response {
+			return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}
+		}
+		var calls []string
+		client := newTestClient(
+			t,
+			func(r *http.Request) { calls = append(calls, r.Method+" "+r.URL.Path) },
+			response(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"uploadOperations":[{"method":"PUT","url":%q,"length":3,"offset":0}]}}}`, server.URL)),
+			response(http.StatusBadGateway, `{"errors":[{"status":"502","code":"BAD_GATEWAY","title":"Bad Gateway"}]}`),
+			response(http.StatusOK, `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"PREPARE_FOR_SUBMISSION","specId":"video-spec","videoAsset":null,"previewFrameTimeCode":"00:00:00:00","previewFrameImage":{"state":{"state":"PROCESSING"},"image":{"width":176,"height":144}}}}}`),
+			response(http.StatusOK, `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"PREPARE_FOR_SUBMISSION","specId":"video-spec","videoAsset":null,"previewFrameTimeCode":"00:00:00:00","previewFrameImage":{"state":{"state":"COMPLETE"}}}}}`),
+			response(http.StatusOK, `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"PREPARE_FOR_SUBMISSION","specId":"video-spec","videoAsset":null,"previewFrameTimeCode":"00:00:00:00","previewFrameImage":{"state":{"state":"COMPLETE"},"image":{"width":320,"height":180}}}}}`),
+		)
+
+		file := createTempAssetFile(t, []byte("abc"))
+		defer file.Close()
+
+		ctx := WithCreativeVideoPlacementReadiness(context.Background())
+		result, err := client.UploadAssetLibraryVideoWithCategory(ctx, io.Discard, "library", "clip.mp4", file, 3, "CREATIVE_ASSETS", "", "00:00:00:00", nil)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !result.Ready || result.Width != 320 || result.Height != 180 {
+			t.Fatalf("result = %+v, want ready with 320x180 from third observation", result)
+		}
+		if len(calls) != 5 {
+			t.Fatalf("calls = %v, want 5 calls (POST, PATCH, recovery GET, 2 polls)", calls)
+		}
+	})
 }
