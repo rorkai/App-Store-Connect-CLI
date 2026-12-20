@@ -844,7 +844,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 		}
 		screenshotResp, err := createOrResumeSubscriptionReviewScreenshot(ctx, d, client, result.SubscriptionID, snapshot, info, checksum.Hash)
 		if err != nil {
-			return failSubscriptionsSetupStep(result, subscriptionsSetupStepUploadReviewScreenshot, err, "failed to upload review screenshot")
+			return failSubscriptionsSetupStep(result, subscriptionsSetupStepUploadReviewScreenshot, remapSubscriptionSetupReviewScreenshotDiagnostic(err), "failed to upload review screenshot")
 		}
 		result.ReviewScreenshotID = strings.TrimSpace(screenshotResp.Data.ID)
 		result.Steps = append(result.Steps, subscriptionsSetupStepResult{
@@ -1177,10 +1177,7 @@ func verifySubscriptionsSetupState(ctx context.Context, d *shared.Deps, client *
 		if verification.ReviewScreenshotState != "COMPLETE" {
 			verification.Status = "failed"
 			if verification.ReviewScreenshotState == "FAILED" {
-				deliveryErr := subscriptionReviewScreenshotDeliveryError(screenshotResp)
-				if diag, ok := shared.DiagnosticFromError(deliveryErr); ok {
-					deliveryErr = shared.WithDiagnostic(deliveryErr, diag.Code, "--review-screenshot")
-				}
+				deliveryErr := remapSubscriptionSetupReviewScreenshotDiagnostic(subscriptionReviewScreenshotDeliveryError(screenshotResp))
 				return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: deliveryErr.Error()}, deliveryErr
 			}
 			message := fmt.Sprintf("review screenshot delivery is %q, expected COMPLETE", verification.ReviewScreenshotState)
@@ -1602,6 +1599,13 @@ func buildSubscriptionSetupPriceMatrix(basePricePointID, baseTerritory string, a
 		})
 	}
 	return matrix, nil
+}
+
+func remapSubscriptionSetupReviewScreenshotDiagnostic(err error) error {
+	if diag, ok := shared.DiagnosticFromError(err); ok && diag.Parameter == "--file" {
+		return shared.WithDiagnostic(err, diag.Code, "--review-screenshot")
+	}
+	return err
 }
 
 func findExistingSubscriptionSetupGroup(ctx context.Context, client *asc.Client, appID, referenceName string) (string, bool, error) {
