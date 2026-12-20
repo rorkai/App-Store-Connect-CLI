@@ -100,7 +100,7 @@ func creativePlacementReorderCommand(d *Deps, parentOptions []placementParent, p
 			}
 			requestID, err := d.OrderLibraryPlacements(ctx, client, parent.resource, locID, placementGroup, placementIDs)
 			if err != nil {
-				return fmt.Errorf("placements reorder: %w", err)
+				return fmt.Errorf("placements reorder: %w", classifyCreativePlacementConflict("reorder", parent.resource, err))
 			}
 			return d.PrintOutput(&asc.CreativePlacementReorderResult{ID: requestID, Reordered: true, LocalizationID: locID, PlacementGroup: placementGroup, PlacementIDs: placementIDs}, *output.Output, *output.Pretty)
 		},

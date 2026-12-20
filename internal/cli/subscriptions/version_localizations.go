@@ -224,6 +224,7 @@ func newSubscriptionsVersionLocalizationsCreateCommand(d *shared.Deps) *ffcli.Co
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "subscriptionVersions", "Subscription version ID")
 	locale := fs.String("locale", "", "Localization locale")
 	name := fs.String("name", "", "Localized display name")
+	shared.BindFlagAlias(fs, "display-name", "name")
 	var description optionalString
 	fs.Var(&description, "description", fmt.Sprintf("Localized description (may be empty, at most %d characters)", shared.ProductLocalizationDescriptionMaxLength))
 	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip)

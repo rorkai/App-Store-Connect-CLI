@@ -201,22 +201,27 @@ func creativePlacementWriteCommand(d *Deps, parentOptions []placementParent, pre
 			placementID, state, err := postLibraryPlacement(ctx, d.Timeout, client, payload)
 			created := err == nil
 			if err != nil && !swap {
+				readBackFailed := false
 				existing, _, resolveErr := ResolveIfExistsConflict(ifExistsMode, err, creativePlacementCreateExistsCodes, func() (existingLibraryPlacement, bool, error) {
-					return findExistingLibraryPlacement(ctx, d.Timeout, client, resource, localizationID, mediaRelationship, mediaID, placementType, placementGroup)
+					existing, found, lookupErr := findExistingLibraryPlacement(ctx, d.Timeout, client, resource, localizationID, mediaRelationship, mediaID, placementType, placementGroup)
+					if lookupErr != nil && !asc.IsNotFound(lookupErr) {
+						readBackFailed = true
+					}
+					return existing, found, lookupErr
 				})
 				if resolveErr != nil {
-					return WithIfExistsSkipHint(fmt.Errorf("placements create: %w", resolveErr), ifExistsMode, creativePlacementCreateExistsCodes,
+					if !readBackFailed {
+						resolveErr = classifyCreativePlacementConflict("create", resource, resolveErr)
+					}
+					wrapped := WithIfExistsSkipHint(fmt.Errorf("placements create: %w", resolveErr), ifExistsMode, creativePlacementCreateExistsCodes,
 						fmt.Sprintf("%s %s is already placed as %s in %s on %s", mediaRelationship, mediaID, placementType, placementGroup, localizationID), IfExistsSkipRerun("asc "+prefix+" placements create", fs))
+					return combineCreativePlacementIfExistsHint(wrapped, resource, ifExistsMode)
 				}
 				placementID, state, err = existing.id, existing.state, nil
 				fmt.Fprintf(d.IO.ErrOut, "placements create: %s %s is already placed as %s in %s on %s as %s; left unchanged (--if-exists %s)\n", mediaRelationship, mediaID, placementType, placementGroup, localizationID, placementID, ifExistsMode)
 			}
 			if err != nil {
-				if swap && IsIfExistsConflict(err, []string{"ENTITY_ERROR.RELATIONSHIP.INVALID"}) {
-					const hint = "Inspect the current placement with asc asset-library placements view --id PLACEMENT_ID. Check its localization, media type and placement group against the replacement before retrying."
-					err = WithRecoveryHints(err, hint, hint)
-				}
-				return fmt.Errorf("placements %s: %w", operation, err)
+				return fmt.Errorf("placements %s: %w", operation, classifyCreativePlacementConflict(operation, resource, err))
 			}
 			if swap {
 				return d.PrintOutput(&asc.CreativePlacementSwapResult{ID: placementID, Swapped: true, PreviousPlacementID: previousID, LocalizationID: localizationID, ImageID: imageID, VideoID: videoID, PlacementType: placementType, PlacementGroup: placementGroup, State: state}, *output.Output, *output.Pretty)
@@ -346,6 +351,7 @@ func creativePlacementDeleteCommand(d *Deps, prefix string) *ffcli.Command {
 					_, err := client.RawRequest(requestCtx, "DELETE", "/v1/appAssetLibraryPlacements/"+url.PathEscape(id), nil)
 					cancel()
 					if err != nil {
+						err = classifyCreativePlacementConflict("delete", "", err)
 						result.FailedPlacementID = id
 						if outputErr := d.PrintOutput(result, *output.Output, *output.Pretty); outputErr != nil {
 							return fmt.Errorf("placements delete: failed on %s: %w (partial receipt output: %w)", id, err, outputErr)
@@ -360,7 +366,7 @@ func creativePlacementDeleteCommand(d *Deps, prefix string) *ffcli.Command {
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			if _, err := client.RawRequest(requestCtx, "DELETE", "/v1/appAssetLibraryPlacements/"+url.PathEscape(placementID), nil); err != nil {
-				return fmt.Errorf("placements delete: %w", err)
+				return fmt.Errorf("placements delete: %w", classifyCreativePlacementConflict("delete", "", err))
 			}
 			return d.PrintOutput(&asc.DeleteResult{ID: placementID, Deleted: true}, *output.Output, *output.Pretty)
 		},
