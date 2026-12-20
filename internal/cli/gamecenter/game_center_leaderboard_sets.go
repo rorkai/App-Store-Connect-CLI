@@ -211,7 +211,7 @@ Examples:
 		ResolveApp:           true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
-		LookupParent:         gameCenterDetailParent("game-center leaderboard-sets list"),
+		LookupParent:         gameCenterDetailParent[asc.GameCenterLeaderboardSetAttributes]("game-center leaderboard-sets list"),
 		FetchPage: func(ctx context.Context, client *asc.Client, gcDetailID string, limit int, next string) (asc.PaginatedResponse, error) {
 			return client.GetGameCenterLeaderboardSets(ctx, gcDetailID, asc.Limit[asc.GCLeaderboardSetsOption](limit), asc.NextURL[asc.GCLeaderboardSetsOption](next))
 		},

@@ -54,7 +54,7 @@ Examples:
 		ResolveApp:           true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
-		LookupParent:         gameCenterDetailParent("game-center app-versions list"),
+		LookupParent:         gameCenterDetailParent[asc.GameCenterAppVersionAttributes]("game-center app-versions list"),
 		FetchPage: func(ctx context.Context, client *asc.Client, detailID string, limit int, next string) (asc.PaginatedResponse, error) {
 			return client.GetGameCenterDetailGameCenterAppVersions(ctx, detailID, asc.Limit[asc.GCAppVersionsOption](limit), asc.NextURL[asc.GCAppVersionsOption](next))
 		},
