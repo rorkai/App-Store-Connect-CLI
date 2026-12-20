@@ -490,13 +490,16 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 			}
 		}
 		err = explainAppsCreateError(err)
-		offerSkipHint := opts.IfExists != shared.IfExistsSkip && isWebAppCreateExistsConflict(err)
-		if !conflictHandled && webcore.IsDuplicateAppNameError(err) && (!offerSkipHint || !isWebAppCreateSameAccountConflict(err)) {
+		offerSkipHint := opts.IfExists != shared.IfExistsSkip && access == "" && isWebAppCreateExistsConflict(err)
+		if !conflictHandled && webcore.IsDuplicateAppNameError(err) && (!isWebAppCreateSameAccountConflict(err) || (access == "" && !offerSkipHint)) {
 			const hint = "Apple reports that the app name is already in use. Choose a different --name before retrying."
 			return shared.WithRecoveryHints(err, hint, hint)
 		}
 		if offerSkipHint {
 			return shared.IfExistsSkipHint(err, fmt.Sprintf("this account already has the app with bundle ID %s and SKU %s", opts.BundleID, opts.SKU), webAppsCreateSkipRerun(opts))
+		}
+		if access != "" && isWebAppCreateExistsConflict(err) {
+			return webAppCreateAccessConflictHint(err, opts)
 		}
 		if webAppCreateOutcomeUnknown(err) {
 			return webAppCreateOutcomeUnknownHint(err, opts, access)

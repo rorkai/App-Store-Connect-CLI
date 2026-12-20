@@ -24,18 +24,19 @@ type AppClipLayout struct {
 	HeaderImages    map[string]string `json:"headerImages,omitempty"`
 }
 type PreviewLayout struct {
-	sourceRoot     rootfs.Root
-	stagedPath     string
-	checksum       string
-	existingID     string
-	sourceChecksum string
-	reference      bool
-	referenceID    string
-	Locale         string `json:"locale"`
-	DeviceType     string `json:"deviceType"`
-	FileName       string `json:"fileName"`
-	Path           string `json:"path"`
-	PosterFrame    string `json:"posterFrame,omitempty"`
+	sourceRoot         rootfs.Root
+	stagedPath         string
+	checksum           string
+	existingID         string
+	sourceChecksum     string
+	observedVideoState *asc.AppMediaVideoState
+	reference          bool
+	referenceID        string
+	Locale             string `json:"locale"`
+	DeviceType         string `json:"deviceType"`
+	FileName           string `json:"fileName"`
+	Path               string `json:"path"`
+	PosterFrame        string `json:"posterFrame,omitempty"`
 }
 
 // ImportPlan is a preflight snapshot. It selects only the requested version's
@@ -128,7 +129,8 @@ func (p *ImportPlan) Apply(ctx context.Context, client *asc.Client, localeToID m
 	if err := p.checkHeaderTargets(ctx, client); err != nil {
 		return nil, err
 	}
-	if err := p.checkPreviewMatches(ctx, client); err != nil {
+	previewTrackedBase := assets.WithPreviewVideoStateTracking(shared.ContextWithoutTimeout(ctx))
+	if err := p.checkPreviewMatches(ctx, previewTrackedBase, client); err != nil {
 		return nil, err
 	}
 	var results []asc.StoreAssetResult
@@ -260,7 +262,7 @@ func (p *ImportPlan) Apply(ctx context.Context, client *asc.Client, localeToID m
 				return results, err
 			}
 		}
-		id, action, err := uploadPreview(ctx, p.deps, client, setID, preview)
+		id, action, err := uploadPreview(ctx, previewTrackedBase, p.deps, client, setID, preview)
 		record("preview", preview.Locale, preview.Path, id, action, err)
 		if err != nil {
 			return results, err
@@ -346,10 +348,19 @@ func uploadHeader(ctx context.Context, d *shared.Deps, c *asc.Client, locID, pat
 	return id, "upload", current.ID != "", err
 }
 
-func uploadPreview(ctx context.Context, d *shared.Deps, c *asc.Client, setID string, preview PreviewLayout) (string, string, error) {
+func uploadPreview(ctx, trackedBase context.Context, d *shared.Deps, c *asc.Client, setID string, preview PreviewLayout) (string, string, error) {
+	if trackedBase == nil {
+		trackedBase = assets.WithPreviewVideoStateTracking(shared.ContextWithoutTimeout(ctx))
+	}
 	existing, err := previewItems(ctx, d, c, setID)
 	if err != nil {
 		return "", "upload", err
+	}
+	if preview.existingID != "" && preview.observedVideoState != nil {
+		assets.ObservePreviewVideoState(trackedBase, preview.existingID, asc.AppPreviewAttributes{VideoDeliveryState: preview.observedVideoState})
+	}
+	for _, p := range existing {
+		assets.ObservePreviewVideoState(trackedBase, p.ID, p.Attributes)
 	}
 	id := ""
 	action := "skip"
@@ -376,7 +387,7 @@ func uploadPreview(ctx context.Context, d *shared.Deps, c *asc.Client, setID str
 		if len(existing) >= 3 {
 			return "", "upload", fmt.Errorf("preview set %s already contains three videos; no assets were deleted", setID)
 		}
-		uploadCtx, cancel := d.UploadTimeout(shared.ContextWithoutTimeout(ctx))
+		uploadCtx, cancel := d.UploadTimeout(trackedBase)
 		item, err := assets.UploadPreviewAsset(uploadCtx, c, setID, preview.stagedPath)
 		cancel()
 		id = item.AssetID
@@ -389,7 +400,7 @@ func uploadPreview(ctx context.Context, d *shared.Deps, c *asc.Client, setID str
 		if action == "skip" {
 			action = "update"
 		}
-		frameCtx, cancel := d.UploadTimeout(shared.ContextWithoutTimeout(ctx))
+		frameCtx, cancel := d.UploadTimeout(trackedBase)
 		err := assets.SetPreviewFrame(frameCtx, c, id, preview.PosterFrame)
 		cancel()
 		if err != nil {

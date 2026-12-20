@@ -394,8 +394,10 @@ func writeSessionToFileIfAbsent(key string, sess persistedSession) error {
 	})
 }
 
+var ErrCachedSessionAlreadyExists = errors.New("cached web session already exists")
+
 func cachedSessionAlreadyExistsError(key string) error {
-	return fmt.Errorf("cached web session already exists for %s: %w", key, os.ErrExist)
+	return fmt.Errorf("%w for %s: %w", ErrCachedSessionAlreadyExists, key, os.ErrExist)
 }
 
 // fileSessionEntryCollision reports whether any file artifact already

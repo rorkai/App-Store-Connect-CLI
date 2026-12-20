@@ -15,8 +15,8 @@ import (
 
 func TestCustomPagePreviewsUploadReportsReceiptsWhenALaterFileFails(t *testing.T) {
 	for _, tc := range []struct {
-		name, command, output                                             string
-		newSet, firstFailure, rollbackFailure, setCleanupFailure, success bool
+		name, command, output                                                          string
+		newSet, occupiedSet, firstFailure, rollbackFailure, setCleanupFailure, success bool
 	}{
 		{name: "upload", command: "upload", output: "json"},
 		{name: "sync", command: "sync", output: "json"},
@@ -25,6 +25,7 @@ func TestCustomPagePreviewsUploadReportsReceiptsWhenALaterFileFails(t *testing.T
 		{name: "first failure existing set", command: "upload", output: "json", firstFailure: true},
 		{name: "first failure new set", command: "upload", output: "json", newSet: true, firstFailure: true},
 		{name: "new set cleanup", command: "upload", output: "json", newSet: true},
+		{name: "new set occupied during rollback", command: "upload", output: "json", newSet: true, occupiedSet: true},
 		{name: "orphan reservations", command: "upload", output: "json", newSet: true, rollbackFailure: true},
 		{name: "orphan set", command: "upload", output: "json", newSet: true, setCleanupFailure: true},
 		{name: "success", command: "upload", output: "json", success: true},
@@ -39,6 +40,21 @@ func TestCustomPagePreviewsUploadReportsReceiptsWhenALaterFileFails(t *testing.T
 				"preview-second": writePreviewFile(t, filepath.Join(dir, "02-second.mov")),
 			}
 			var deletions []string
+			var setMembers []string
+			if !tc.newSet {
+				setMembers = append(setMembers, "old-1")
+			} else if tc.occupiedSet {
+				setMembers = append(setMembers, "concurrent-1")
+			}
+			removeMember := func(id string) {
+				filtered := setMembers[:0]
+				for _, member := range setMembers {
+					if member != id {
+						filtered = append(filtered, member)
+					}
+				}
+				setMembers = filtered
+			}
 			originalTransport := http.DefaultTransport
 			t.Cleanup(func() { http.DefaultTransport = originalTransport })
 			conflict := func(detail string) *http.Response {
@@ -57,7 +73,11 @@ func TestCustomPagePreviewsUploadReportsReceiptsWhenALaterFileFails(t *testing.T
 					}
 					return statusJSONResponse(`{"data":{"type":"appPreviewSets","id":"set-1","attributes":{"previewType":"IPHONE_65"}}}`), nil
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/appPreviewSets/set-1/appPreviews":
-					return statusJSONResponse(`{"data":[{"type":"appPreviews","id":"old-1","attributes":{"fileName":"old.mov"}}],"links":{}}`), nil
+					items := make([]string, 0, len(setMembers))
+					for _, id := range setMembers {
+						items = append(items, fmt.Sprintf(`{"type":"appPreviews","id":%q,"attributes":{"fileName":"%s.mov"}}`, id, id))
+					}
+					return statusJSONResponse(`{"data":[` + strings.Join(items, ",") + `],"links":{}}`), nil
 				case req.Method == http.MethodPost && req.URL.Path == "/v1/appPreviews":
 					if tc.firstFailure {
 						return conflict("preview reservation conflict"), nil
@@ -70,6 +90,7 @@ func TestCustomPagePreviewsUploadReportsReceiptsWhenALaterFileFails(t *testing.T
 					if strings.Contains(string(body), "02-second.mov") {
 						id = "preview-second"
 					}
+					setMembers = append(setMembers, id)
 					return statusJSONResponse(fmt.Sprintf(`{"data":{"type":"appPreviews","id":%q,"attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/%s","length":%d,"offset":0}]}}}`, id, id, sizes[id])), nil
 				case req.Method == http.MethodPut && req.URL.Host == "upload.example":
 					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
@@ -85,9 +106,10 @@ func TestCustomPagePreviewsUploadReportsReceiptsWhenALaterFileFails(t *testing.T
 						if tc.command != "sync" {
 							t.Fatal("must not delete pre-existing preview on upload")
 						}
+						removeMember("old-1")
 					case "/v1/appPreviewSets/set-1":
-						if !tc.newSet {
-							t.Fatal("must not delete pre-existing set")
+						if !tc.newSet || tc.occupiedSet {
+							t.Fatal("must not delete pre-existing or occupied set")
 						}
 						if tc.setCleanupFailure {
 							return conflict("set cleanup conflict"), nil
@@ -96,6 +118,7 @@ func TestCustomPagePreviewsUploadReportsReceiptsWhenALaterFileFails(t *testing.T
 						if tc.rollbackFailure {
 							return conflict("preview cleanup conflict"), nil
 						}
+						removeMember(strings.TrimPrefix(req.URL.Path, "/v1/appPreviews/"))
 					default:
 						t.Fatalf("unexpected deletion %s", req.URL.Path)
 					}
@@ -126,7 +149,7 @@ func TestCustomPagePreviewsUploadReportsReceiptsWhenALaterFileFails(t *testing.T
 				if !tc.firstFailure {
 					wantDeletions = append(wantDeletions, "/v1/appPreviews/preview-second", "/v1/appPreviews/preview-first")
 				}
-				if tc.newSet && !tc.rollbackFailure {
+				if tc.newSet && !tc.rollbackFailure && !tc.occupiedSet {
 					wantDeletions = append(wantDeletions, "/v1/appPreviewSets/set-1")
 				}
 			} else if exitCode != rootcmd.ExitSuccess || stderr != "" {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -62,6 +63,40 @@ func TestWebSessionCacheWriteErrorClassification(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestClassifyWebAuthImportPersistErrorDistinguishesCollisionAndFilesystemExist(t *testing.T) {
+	t.Run("cached session collision reports resource_conflict on --overwrite", func(t *testing.T) {
+		got := classifyWebAuthImportPersistError(webcore.ErrCachedSessionAlreadyExists)
+		diag, ok := shared.DiagnosticFromError(got)
+		if !ok || diag.Code != shared.DiagnosticResourceConflict || diag.Parameter != "--overwrite" {
+			t.Fatalf("diagnostic = %+v (ok=%v), want %q/--overwrite", diag, ok, shared.DiagnosticResourceConflict)
+		}
+		if !shared.IsValidationError(got) {
+			t.Fatalf("IsValidationError() = false, want true")
+		}
+	})
+
+	t.Run("unrelated os.ErrExist is not misclassified as cached session collision", func(t *testing.T) {
+		got := classifyWebAuthImportPersistError(os.ErrExist)
+		if diag, ok := shared.DiagnosticFromError(got); ok && diag.Code == shared.DiagnosticResourceConflict {
+			t.Fatalf("diagnostic = %+v, must not classify raw os.ErrExist as resource_conflict", diag)
+		}
+		if shared.IsValidationError(got) {
+			t.Fatalf("IsValidationError() = true, want false for unrelated filesystem ErrExist")
+		}
+	})
+
+	t.Run("keychain bypassed reports state_not_ready without --overwrite", func(t *testing.T) {
+		got := classifyWebAuthImportPersistError(webcore.ErrSessionKeychainBypassed)
+		diag, ok := shared.DiagnosticFromError(got)
+		if !ok || diag.Code != shared.DiagnosticStateNotReady || diag.Parameter != "" {
+			t.Fatalf("diagnostic = %+v (ok=%v), want %q/empty param", diag, ok, shared.DiagnosticStateNotReady)
+		}
+		if !shared.IsValidationError(got) {
+			t.Fatalf("IsValidationError() = false, want true")
+		}
+	})
 }
 
 func TestWebAuthImportClassifiesLocalAndConflictErrors(t *testing.T) {
@@ -377,6 +412,77 @@ func TestRunAppsCreateDuplicateNameHintRespectsAutoRenameAndSameAccount(t *testi
 		var err error
 		runWithWebTestDeps(depsStdout, depsStderr, func() {
 			err = RunAppsCreate(context.Background(), d, ifExistsCreateOptions(shared.IfExistsSkip, false))
+		})
+		hinted, ok := errors.AsType[*shared.HintedError](err)
+		if !ok || !strings.Contains(hinted.Hint, "Choose a different --name") {
+			t.Fatalf("hint = %+v (ok=%v), want duplicate app name hint; err=%v", hinted, ok, err)
+		}
+	})
+
+	t.Run("same-account conflict with --access limited does not recommend --if-exists skip", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			body string
+		}{
+			{
+				name: "with duplicate app name detail",
+				body: syntheticDuplicateAppCreate409WithNameDetail,
+			},
+			{
+				name: "captured duplicate codes without name detail",
+				body: capturedDuplicateAppCreate409,
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				_ = setupIfExistsCreate(t, tc.body, emptyAppsResponse, emptyAppsResponse)
+
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					switch req.URL.Path {
+					case "/v1/users/USER_1":
+						_, _ = w.Write([]byte(`{"data":{"type":"users","id":"USER_1","attributes":{"allAppsVisible":false}}}`))
+					default:
+						_, _ = w.Write([]byte(emptyAppsResponse))
+					}
+				}))
+				t.Cleanup(server.Close)
+
+				d, depsStdout, depsStderr := newWebTestDeps()
+				d.Client = appCreateASCClient(t, server)
+				opts := ifExistsCreateOptions("", false)
+				opts.Access = appCreateAccessLimited
+				opts.Users = []string{"USER_1"}
+				var err error
+				runWithWebTestDeps(depsStdout, depsStderr, func() {
+					err = RunAppsCreate(context.Background(), d, opts)
+				})
+				hinted, ok := errors.AsType[*shared.HintedError](err)
+				if !ok {
+					t.Fatalf("expected HintedError, got %T (%v)", err, err)
+				}
+				jsonHint := shared.JSONRecoveryHint(err)
+				if strings.Contains(hinted.Hint, "rerun with --if-exists skip") || strings.Contains(jsonHint, "rerun the same command with --if-exists skip") {
+					t.Fatalf("must not recommend --if-exists skip when --access is set; hint=%q jsonHint=%q", hinted.Hint, jsonHint)
+				}
+				if !strings.Contains(hinted.Hint, "--access change was not applied") || !strings.Contains(hinted.Hint, "asc apps list --bundle-id") || !strings.Contains(hinted.Hint, "asc apps list --sku") {
+					t.Fatalf("hint = %q, want unapplied --access guidance with bundle-id and sku lookups", hinted.Hint)
+				}
+				if !strings.Contains(jsonHint, "--access change was not applied") || !strings.Contains(jsonHint, "asc apps list --bundle-id BUNDLE_ID") || !strings.Contains(jsonHint, "asc apps list --sku SKU") || !strings.Contains(jsonHint, "same --profile and --strict-auth flags as the failed command") {
+					t.Fatalf("jsonHint = %q, want templated unapplied --access guidance with bundle-id and sku lookups scoped to the failed command's auth flags", jsonHint)
+				}
+			})
+		}
+	})
+
+	t.Run("name-only same-account conflict keeps duplicate name hint", func(t *testing.T) {
+		const nameOnlySameAccount = `{"errors":[{"code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.SAME_ACCOUNT","detail":"The app name you entered is already being used."}]}`
+		h := setupIfExistsCreate(t, nameOnlySameAccount, emptyAppsResponse, emptyAppsResponse)
+
+		d, depsStdout, depsStderr := newWebTestDeps()
+		d.Client = h.client
+		var err error
+		runWithWebTestDeps(depsStdout, depsStderr, func() {
+			err = RunAppsCreate(context.Background(), d, ifExistsCreateOptions("", false))
 		})
 		hinted, ok := errors.AsType[*shared.HintedError](err)
 		if !ok || !strings.Contains(hinted.Hint, "Choose a different --name") {

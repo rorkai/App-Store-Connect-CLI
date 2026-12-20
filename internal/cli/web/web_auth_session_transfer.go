@@ -350,6 +350,8 @@ func classifyWebAuthImportCachedReadError(appleID string, err error) error {
 	}
 	wrapped := fmt.Errorf("web auth import failed: cached web session for %s could not be read; pass --overwrite to replace it: %w", appleID, err)
 	switch {
+	case errors.Is(err, webcore.ErrSessionCacheDisabled), errors.Is(err, webcore.ErrSessionKeychainBypassed):
+		return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("web auth import failed: %w", err)), shared.DiagnosticStateNotReady, "")
 	case errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
 		return shared.WithDiagnostic(wrapped, shared.DiagnosticDependencyFailed, "")
 	case errors.Is(err, auth.ErrKeychainAccessDenied):
@@ -364,11 +366,11 @@ func classifyWebAuthImportCachedReadError(appleID string, err error) error {
 func classifyWebAuthImportPersistError(err error) error {
 	wrapped := fmt.Errorf("web auth import failed: %w", err)
 	switch {
-	case errors.Is(err, webcore.ErrSessionCacheDisabled):
+	case errors.Is(err, webcore.ErrSessionCacheDisabled), errors.Is(err, webcore.ErrSessionKeychainBypassed):
 		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticStateNotReady, "")
 	case errors.Is(err, webcore.ErrSessionBundleUnusable):
 		return classifyExpiredWebSessionBundle(wrapped)
-	case errors.Is(err, os.ErrExist):
+	case errors.Is(err, webcore.ErrCachedSessionAlreadyExists):
 		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticResourceConflict, "--overwrite")
 	case errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
 		return shared.WithDiagnostic(wrapped, shared.DiagnosticDependencyFailed, "")

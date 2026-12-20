@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assets"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
@@ -21,16 +22,27 @@ const maxPreviewBytes int64 = 500_000_000
 // Resolve only against previews fetched from this version's locale/device set.
 // Delivered renditions need a content comparison because their source checksum
 // describes the original upload, not necessarily the bytes returned by Apple.
+func recordObservedPreviewVideoState(preview *PreviewLayout, attrs asc.AppPreviewAttributes) {
+	if preview == nil || attrs.VideoDeliveryState == nil {
+		return
+	}
+	if (attrs.VideoDeliveryState.State != nil && strings.TrimSpace(*attrs.VideoDeliveryState.State) != "") || len(attrs.VideoDeliveryState.Errors) > 0 {
+		preview.observedVideoState = attrs.VideoDeliveryState
+	}
+}
+
 func resolvePreviewMatch(ctx context.Context, d *shared.Deps, client *asc.Client, preview *PreviewLayout, existing []asc.Resource[asc.AppPreviewAttributes]) error {
 	for _, item := range existing {
 		if preview.referenceID != "" && item.ID == preview.referenceID {
 			preview.existingID, preview.sourceChecksum = item.ID, item.Attributes.SourceFileChecksum
+			recordObservedPreviewVideoState(preview, item.Attributes)
 			return nil
 		}
 	}
 	for _, item := range existing {
 		if strings.EqualFold(item.Attributes.SourceFileChecksum, preview.checksum) {
 			preview.existingID, preview.sourceChecksum = item.ID, item.Attributes.SourceFileChecksum
+			recordObservedPreviewVideoState(preview, item.Attributes)
 			return nil
 		}
 	}
@@ -39,6 +51,7 @@ func resolvePreviewMatch(ctx context.Context, d *shared.Deps, client *asc.Client
 			continue
 		}
 		mediaURL := strings.TrimSpace(item.Attributes.VideoURL)
+		observedAttrs := item.Attributes
 		if mediaURL == "" {
 			detail, err := request(ctx, d, func(ctx context.Context) (*asc.AppPreviewResponse, error) {
 				return client.GetAppPreview(ctx, item.ID)
@@ -47,6 +60,7 @@ func resolvePreviewMatch(ctx context.Context, d *shared.Deps, client *asc.Client
 				return err
 			}
 			mediaURL = strings.TrimSpace(detail.Data.Attributes.VideoURL)
+			observedAttrs = detail.Data.Attributes
 		}
 		match, err := matchesDeliveredMedia(ctx, d, preview.stagedPath, mediaURL, maxPreviewBytes)
 		if err != nil {
@@ -57,6 +71,8 @@ func resolvePreviewMatch(ctx context.Context, d *shared.Deps, client *asc.Client
 				return fmt.Errorf("multiple delivered previews match %s; resolve duplicate remote assets before importing", preview.FileName)
 			}
 			preview.existingID, preview.sourceChecksum = item.ID, item.Attributes.SourceFileChecksum
+			recordObservedPreviewVideoState(preview, item.Attributes)
+			recordObservedPreviewVideoState(preview, observedAttrs)
 		}
 	}
 	if preview.reference && preview.existingID == "" {
@@ -65,9 +81,10 @@ func resolvePreviewMatch(ctx context.Context, d *shared.Deps, client *asc.Client
 	return nil
 }
 
-func (p *ImportPlan) checkPreviewMatches(ctx context.Context, client *asc.Client) error {
+func (p *ImportPlan) checkPreviewMatches(ctx, trackedBase context.Context, client *asc.Client) error {
 	checked := map[string][]asc.Resource[asc.AppPreviewAttributes]{}
-	for _, preview := range p.Previews {
+	for i := range p.Previews {
+		preview := &p.Previews[i]
 		if preview.existingID == "" {
 			continue
 		}
@@ -79,11 +96,15 @@ func (p *ImportPlan) checkPreviewMatches(ctx context.Context, client *asc.Client
 			if err != nil {
 				return err
 			}
+			for _, item := range items {
+				assets.ObservePreviewVideoState(trackedBase, item.ID, item.Attributes)
+			}
 			checked[group.SetID] = items
 		}
 		found := false
 		for _, item := range items {
 			if item.ID == preview.existingID && strings.EqualFold(item.Attributes.SourceFileChecksum, preview.sourceChecksum) {
+				recordObservedPreviewVideoState(preview, item.Attributes)
 				found = true
 				break
 			}

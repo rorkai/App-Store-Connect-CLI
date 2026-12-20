@@ -169,14 +169,15 @@ Examples:
 			}
 
 			if resolvedVersionID != "" {
-				versionResp := includedAppStoreVersion(reviewSubmissionIncluded, resolvedVersionID)
-				if versionResp == nil {
-					versionResp, err = client.GetAppStoreVersion(requestCtx, resolvedVersionID)
+				includedResp := includedAppStoreVersion(reviewSubmissionIncluded, resolvedVersionID)
+				applyVersionStatus(result, includedResp)
+				if result.VersionString == "" || result.Platform == "" || result.State == "" {
+					versionResp, err := client.GetAppStoreVersion(requestCtx, resolvedVersionID)
 					if err != nil {
 						return fmt.Errorf("submit status: %w", err)
 					}
+					applyVersionStatus(result, versionResp)
 				}
-				applyVersionStatus(result, versionResp)
 			}
 
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
@@ -256,9 +257,15 @@ func applyVersionStatus(result *asc.AppStoreVersionSubmissionStatusResult, versi
 	if result == nil || versionResp == nil {
 		return
 	}
-	result.VersionID = strings.TrimSpace(versionResp.Data.ID)
-	result.VersionString = strings.TrimSpace(versionResp.Data.Attributes.VersionString)
-	result.Platform = strings.TrimSpace(string(versionResp.Data.Attributes.Platform))
+	if id := strings.TrimSpace(versionResp.Data.ID); id != "" {
+		result.VersionID = id
+	}
+	if versionString := strings.TrimSpace(versionResp.Data.Attributes.VersionString); versionString != "" {
+		result.VersionString = versionString
+	}
+	if platform := strings.TrimSpace(string(versionResp.Data.Attributes.Platform)); platform != "" {
+		result.Platform = platform
+	}
 	if result.State == "" {
 		result.State = shared.ResolveAppStoreVersionState(versionResp.Data.Attributes)
 	}

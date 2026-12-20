@@ -40,7 +40,11 @@ func isWebAppCreateSameAccountConflict(err error) bool {
 	if !ok || apiErr == nil {
 		return false
 	}
-	for _, code := range apiErr.AllCodes() {
+	codes := apiErr.AllCodes()
+	if len(codes) <= 1 && webcore.IsDuplicateAppNameError(err) {
+		return false
+	}
+	for _, code := range codes {
 		if strings.EqualFold(code, "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.SAME_ACCOUNT") {
 			return true
 		}
@@ -186,6 +190,32 @@ func webAppCreateOutcomeUnknownHint(err error, opts AppsCreateRunOptions, access
 	if rerun := webAppsCreateSkipRerun(opts); rerun != "" {
 		text = mayExist + "Do not rerun the plain create; rerun with --if-exists skip, which leaves an existing app with this bundle ID and SKU unchanged: " + rerun
 	}
+	return shared.WithRecoveryHints(err, text, jsonHint)
+}
+
+func webAppCreateAccessConflictHint(err error, opts AppsCreateRunOptions) error {
+	const jsonHint = "An app with this bundle ID, SKU, or name may already exist on this account, and the requested --access change was not applied (--if-exists skip cannot be combined with --access). Check asc apps list --bundle-id BUNDLE_ID and asc apps list --sku SKU, passing the same --profile and --strict-auth flags as the failed command; verify whether the matching app already exists before applying app access separately, or choose a different --name, --bundle-id, or --sku before retrying."
+	rootFlags, ok := shared.RootFlagsForNextCommand()
+	if !ok {
+		const fallback = "An app with this bundle ID, SKU, or name may already exist on this account, and the requested --access change was not applied (--if-exists skip cannot be combined with --access). Check the same account for an existing app with this bundle ID or SKU before applying app access separately, or choose a different --name, --bundle-id, or --sku before retrying."
+		return shared.WithRecoveryHints(err, fallback, jsonHint)
+	}
+	bundleID, ok := shared.ShellQuote(opts.BundleID)
+	if !ok {
+		bundleID = "BUNDLE_ID"
+	}
+	sku, ok := shared.ShellQuote(opts.SKU)
+	if !ok {
+		sku = "SKU"
+	}
+	prefix := "asc"
+	if len(rootFlags) > 0 {
+		prefix += " " + strings.Join(rootFlags, " ")
+	}
+	text := fmt.Sprintf(
+		"An app with this bundle ID, SKU, or name may already exist on this account, and the requested --access change was not applied (--if-exists skip cannot be combined with --access). Check %s apps list --bundle-id %s and %s apps list --sku %s; verify whether the matching app already exists before applying app access separately, or choose a different --name, --bundle-id, or --sku before retrying.",
+		prefix, bundleID, prefix, sku,
+	)
 	return shared.WithRecoveryHints(err, text, jsonHint)
 }
 

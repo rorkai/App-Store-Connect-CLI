@@ -74,9 +74,10 @@ const (
 const unansweredHold = time.Hour
 
 type serialConfig struct {
-	dir     string
-	timeout time.Duration
-	after   func(time.Duration) <-chan time.Time
+	dir         string
+	timeout     time.Duration
+	after       func(time.Duration) <-chan time.Time
+	lockWaiters sync.WaitGroup
 }
 
 // Serialize makes keychain reads in this process wait for reads in other asc
@@ -224,12 +225,24 @@ func (g guard) serializedGet(c *serialConfig, key string) (keyring.Item, error) 
 	}
 	done := make(chan result, 1)
 	var abandoned, asked atomic.Bool
+	c.lockWaiters.Add(1)
 	go func() {
+		waited := false
+		defer func() {
+			if !waited {
+				c.lockWaiters.Done()
+			}
+		}()
+		if abandoned.Load() {
+			return
+		}
 		unlock := c.lock()
 		defer unlock()
 		if abandoned.Load() {
 			return
 		}
+		waited = true
+		c.lockWaiters.Done()
 		asked.Store(true)
 		item, err := g.read(key)
 		done <- result{item, err}

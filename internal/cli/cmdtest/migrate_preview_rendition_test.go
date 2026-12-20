@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/synctest"
 )
 
 func TestMetadataPreviewRenditionRoundTrip(t *testing.T) {
@@ -239,5 +240,112 @@ func TestMetadataPreviewRenditionRoundTrip(t *testing.T) {
 				t.Fatalf("unexpected remote mutations: %d", mutations)
 			}
 		})
+	}
+}
+
+func TestMetadataPushPosterFrameWaitsForPreflightProcessingVideo(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX executable fixture")
+	}
+	for _, tc := range []struct {
+		name          string
+		uploadRead    string
+		wantErr       string
+		wantPolls     int
+		wantPatchPoll int
+	}{
+		{name: "fresh reads omit the video state", wantPolls: 6, wantPatchPoll: 6},
+		{name: "fresh read reports FAILED", uploadRead: `,"videoDeliveryState":{"state":"FAILED","errors":[{"code":"VIDEO_INVALID","description":"unsupported codec"}]}`, wantErr: "unsupported codec", wantPolls: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testMetadataPushPosterFrameAfterPreflightProcessing(t, tc.uploadRead, tc.wantErr, tc.wantPolls, tc.wantPatchPoll)
+		})
+	}
+}
+
+func testMetadataPushPosterFrameAfterPreflightProcessing(t *testing.T, uploadRead, wantErr string, wantPolls, wantPatchPoll int) {
+	t.Helper()
+	setupAuth(t)
+	t.Chdir(t.TempDir())
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	root := t.TempDir()
+	installValidStoreAssetProbe(t)
+	video := []byte("delivered rendition")
+	checksum := fmt.Sprintf("%x", md5.Sum(video))
+	phase, setReads, videoPolls, patchedAfterPoll := "export", 0, 0, 0
+	const sparsePolls = 5
+	installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.Method + " " + req.URL.Path {
+		case "GET /preview-1.mp4":
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(video)), Header: http.Header{}}, nil
+		case "GET /v1/apps/1000000001/appInfos":
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appInfos","id":"INFO_ID","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`), nil
+		case "GET /v1/apps/1000000001/appStoreVersions":
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}}]}`), nil
+		case "GET /v1/appStoreVersions/VERSION_ID":
+			return cloudKitJSONResponse(200, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"1000000001"}}}}}`), nil
+		case "GET /v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations":
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"LOC","attributes":{"locale":"en-US"}}]}`), nil
+		case "GET /v1/appStoreVersionLocalizations/LOC/appPreviewSets":
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviewSets","id":"SET","attributes":{"previewType":"IPHONE_65"}}]}`), nil
+		case "GET /v1/appPreviewSets/SET/relationships/appPreviews":
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviews","id":"VIDEO_1"}]}`), nil
+		case "GET /v1/appPreviewSets/SET/appPreviews":
+			videoState := ""
+			if phase == "import" {
+				setReads++
+				switch setReads {
+				case 1:
+					videoState = `,"videoDeliveryState":{"state":"PROCESSING"}`
+				case 3:
+					videoState = uploadRead
+				}
+			}
+			return cloudKitJSONResponse(200, fmt.Sprintf(`{"data":[{"type":"appPreviews","id":"VIDEO_1","attributes":{"fileName":"preview-1.mp4","fileSize":%d,"sourceFileChecksum":%q,"videoUrl":"https://media.example/preview-1.mp4","assetDeliveryState":{"state":"COMPLETE"}%s}}]}`, len(video), checksum, videoState)), nil
+		case "GET /v1/appPreviews/VIDEO_1":
+			videoPolls++
+			if videoPolls <= sparsePolls {
+				return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO_1","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`), nil
+			}
+			return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO_1","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"}}}}`), nil
+		case "PATCH /v1/appPreviews/VIDEO_1":
+			if patchedAfterPoll != 0 {
+				return nil, fmt.Errorf("poster frame PATCH re-sent")
+			}
+			patchedAfterPoll = videoPolls
+			return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO_1","attributes":{"videoDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:02.000"}}}`), nil
+		default:
+			return nil, fmt.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+		}
+	}))
+	var runErr error
+	captureOutput(t, func() {
+		runErr = RootCommand("test").ParseAndRun(context.Background(), []string{"metadata", "pull", "--app", "1000000001", "--version", "1.0", "--dir", root, "--include", "previews", "--output", "json"})
+	})
+	if runErr != nil {
+		t.Fatalf("export: %v", runErr)
+	}
+	if err := os.WriteFile(filepath.Join(root, "app_previews", "en-US", "iphone_65", "preview-1.poster_frame.txt"), []byte("00:00:02.000"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	phase = "import"
+	push := RootCommand("test")
+	if err := push.Parse([]string{"metadata", "push", "--app", "1000000001", "--version", "1.0", "--dir", root, "--include", "previews", "--confirm", "--output", "json"}); err != nil {
+		t.Fatal(err)
+	}
+	stdout, _ := captureOutput(t, func() {
+		synctest.Test(t, func(*testing.T) { runErr = push.Run(context.Background()) })
+	})
+	if wantErr == "" && runErr != nil {
+		t.Fatalf("push: %v; %s", runErr, stdout)
+	}
+	if wantErr != "" && (runErr == nil || !strings.Contains(runErr.Error()+stdout, wantErr)) {
+		t.Fatalf("push error = %v; %s, want %q", runErr, stdout, wantErr)
+	}
+	if setReads != 3 {
+		t.Fatalf("preview set reads = %d, want preflight, match check, and upload reads", setReads)
+	}
+	if videoPolls != wantPolls || patchedAfterPoll != wantPatchPoll {
+		t.Fatalf("video polls = %d, poster frame PATCH after GET %d; want %d polls and PATCH after GET %d", videoPolls, patchedAfterPoll, wantPolls, wantPatchPoll)
 	}
 }

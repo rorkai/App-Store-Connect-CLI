@@ -137,25 +137,31 @@ func readLegacySessionStoreFromKeyring(kr keyring.Keyring) (persistedSessionStor
 }
 
 func readSessionStoreFromKeyring(kr keyring.Keyring) (persistedSessionStore, bool, error) {
+	store, ok, _, _, err := readSessionStoreSnapshotFromKeyring(kr)
+	return store, ok, err
+}
+
+func readSessionStoreSnapshotFromKeyring(kr keyring.Keyring) (persistedSessionStore, bool, keyring.Item, bool, error) {
 	item, err := kr.Get(webSessionStoreItem)
 	if err != nil {
 		if errors.Is(err, keyring.ErrKeyNotFound) {
-			return readLegacySessionStoreFromKeyring(kr)
+			store, ok, legacyErr := readLegacySessionStoreFromKeyring(kr)
+			return store, ok, keyring.Item{}, false, legacyErr
 		}
-		return persistedSessionStore{}, false, err
+		return persistedSessionStore{}, false, keyring.Item{}, false, err
 	}
 	var store persistedSessionStore
 	if err := json.Unmarshal(item.Data, &store); err != nil {
-		return persistedSessionStore{}, false, fmt.Errorf("%w: failed to decode keychain session store: %w", errMalformedSessionStore, err)
+		return persistedSessionStore{}, false, item, true, fmt.Errorf("%w: failed to decode keychain session store: %w", errMalformedSessionStore, err)
 	}
 	if store.Version != webSessionCacheVersion {
-		return persistedSessionStore{}, false, nil
+		return persistedSessionStore{}, false, item, true, nil
 	}
 	store = normalizePersistedSessionStore(store)
 	if resolved, ok := resolvePersistedSessionStoreLastKey(store); ok {
 		store.LastKey = resolved
 	}
-	return store, true, nil
+	return store, true, item, true, nil
 }
 
 func writeSessionStoreToKeyring(kr keyring.Keyring, store persistedSessionStore) error {
@@ -209,23 +215,19 @@ type keychainWriteAfterAbsenceCheckError struct {
 func (e *keychainWriteAfterAbsenceCheckError) Error() string { return e.err.Error() }
 func (e *keychainWriteAfterAbsenceCheckError) Unwrap() error { return e.err }
 
+type keychainAfterCommitRestoredError struct {
+	err error
+}
+
+func (e *keychainAfterCommitRestoredError) Error() string { return e.err.Error() }
+func (e *keychainAfterCommitRestoredError) Unwrap() error { return e.err }
+
 func writeSessionToKeychainUnlocked(key string, sess persistedSession, write keychainSessionWrite) error {
 	kr, err := openSessionKeyring()
 	if err != nil {
 		return err
 	}
-	var priorAggregate keyring.Item
-	var hadPriorAggregate bool
-	if write.afterCommit != nil {
-		item, getErr := kr.Get(webSessionStoreItem)
-		if getErr == nil {
-			priorAggregate = item
-			hadPriorAggregate = true
-		} else if !errors.Is(getErr, keyring.ErrKeyNotFound) {
-			return getErr
-		}
-	}
-	store, ok, err := readSessionStoreFromKeyring(kr)
+	store, ok, priorAggregate, hadPriorAggregate, err := readSessionStoreSnapshotFromKeyring(kr)
 	if err != nil {
 		// Never treat malformed or unreadable state as absent for a create-only
 		// import. Doing so could destroy another account's credentials.
@@ -261,6 +263,9 @@ func writeSessionToKeychainUnlocked(key string, sess persistedSession, write key
 				restoreErr = kr.Set(priorAggregate)
 			} else if removeErr := kr.Remove(webSessionStoreItem); removeErr != nil && !errors.Is(removeErr, keyring.ErrKeyNotFound) {
 				restoreErr = removeErr
+			}
+			if restoreErr == nil {
+				return &keychainAfterCommitRestoredError{err: err}
 			}
 			return errors.Join(err, restoreErr)
 		}

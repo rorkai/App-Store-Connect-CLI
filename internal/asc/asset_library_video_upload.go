@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 )
 
 type creativeVideoPlacementReadinessKey struct{}
@@ -61,6 +62,24 @@ type assetLibraryVideoUploadResponse struct {
 // non-empty previewFrameTimeCode also makes readiness wait for that frame.
 // Transient failures tolerated during that wait are reported on stderr; nil
 // means the process stderr.
+func isConfirmedAssetLibraryVideoState(state string) bool {
+	switch state {
+	case "UPLOAD_COMPLETE",
+		"COMPLETE",
+		"PREPARE_FOR_SUBMISSION",
+		"READY_FOR_REVIEW",
+		"WAITING_FOR_REVIEW",
+		"IN_REVIEW",
+		"ACCEPTED",
+		"APPROVED",
+		"REJECTED",
+		"ARCHIVED":
+		return true
+	default:
+		return false
+	}
+}
+
 func (c *Client) UploadAssetLibraryVideoWithCategory(ctx context.Context, stderr io.Writer, libraryID, fileName string, file *os.File, fileSize int64, category, referenceName, previewFrameTimeCode string, requestContext RequestContextFunc) (result AssetLibraryVideoUploadResult, err error) {
 	defer func() { result.FailedPhase = string(UploadPhaseOf(err)) }()
 	placementReadiness, _ := ctx.Value(creativeVideoPlacementReadinessKey{}).(bool)
@@ -171,16 +190,20 @@ func (c *Client) UploadAssetLibraryVideoWithCategory(ctx context.Context, stderr
 			return result, commitErr
 		}
 		state := committed.Data.Attributes.State
-		if state == "" || state == "AWAITING_UPLOAD" {
+		if state == "FAILED" {
+			result.State = state
+			if committed.Data.Attributes.SpecID != "" {
+				result.SpecID = committed.Data.Attributes.SpecID
+			}
+			result.Uploaded = true
+			return result, WithUploadPhase(UploadPhaseProcessing, fmt.Errorf("video %s processing reached FAILED", result.VideoID))
+		}
+		if !isConfirmedAssetLibraryVideoState(state) {
 			return result, commitErr
 		}
 		result.State = state
 		if committed.Data.Attributes.SpecID != "" {
 			result.SpecID = committed.Data.Attributes.SpecID
-		}
-		if state == "FAILED" {
-			result.Uploaded = true
-			return result, WithUploadPhase(UploadPhaseProcessing, fmt.Errorf("video %s processing reached FAILED", result.VideoID))
 		}
 	} else if commitDecodeErr == nil {
 		if committed.Data.Attributes.State != "" {
@@ -293,6 +316,15 @@ func (c *Client) UploadAssetLibraryVideoWithCategory(ctx context.Context, stderr
 		notice = os.Stderr
 	}
 	fmt.Fprintf(notice, "Video %s uploaded; waiting for App Store Connect processing, which commonly takes 10 to 15 minutes.\n", result.VideoID)
+	if commitErr != nil {
+		timer := time.NewTimer(MediaPollInterval(ctx, 1))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return result, WithUploadPhase(UploadPhaseProcessing, fmt.Errorf("wait for video %s processing (state %q): %w", result.VideoID, result.State, ctx.Err()))
+		case <-timer.C:
+		}
+	}
 	_, err = PollMediaUntil(ctx, func(context.Context) (struct{}, bool, error) {
 		raw, err := request("GET", path, nil)
 		if err != nil {
