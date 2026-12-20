@@ -18,6 +18,7 @@ func newPricingTiersCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("pricing tiers", flag.ExitOnError)
 
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
+	shared.BindFlagAlias(fs, "app-id", "app")
 	territory := fs.String("territory", "USA", "Territory input (accepts alpha-2, alpha-3, or exact English country name; e.g., US, USA, United States)")
 	refresh := fs.Bool("refresh", false, "Force refresh of tier cache")
 	output := d.BindOutputFlags(fs)

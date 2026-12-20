@@ -38,9 +38,9 @@ func TestUnknownFlagSuggestsTheIntendedFlag(t *testing.T) {
 			deps: true,
 		},
 		{
-			name: "bundle-ids capabilities list --id",
-			args: []string{"bundle-ids", "capabilities", "list", "--id", "PRIVATE_VALUE"},
-			want: "Error: unknown flag `--id` for `asc bundle-ids capabilities list`\n" +
+			name: "bundle-ids capabilities list --bundles",
+			args: []string{"bundle-ids", "capabilities", "list", "--bundles", "PRIVATE_VALUE"},
+			want: "Error: unknown flag `--bundles` for `asc bundle-ids capabilities list`\n" +
 				"Try:\n  --bundle\n" +
 				"For help:\n  asc bundle-ids capabilities list --help\n",
 		},

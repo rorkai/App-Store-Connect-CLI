@@ -780,6 +780,7 @@ func BuildGroupsListCommandWith(d *shared.Deps, config BuildGroupsListCommandCon
 
 	buildID := shared.BindResourceIDFlag(fs, "build-id", "builds", "Build ID whose TestFlight groups should be listed")
 	shared.BindFlagAlias(fs, "build", "build-id")
+	shared.BindFlagAlias(fs, "id", "build-id")
 	output := d.BindOutputFlags(fs)
 
 	errorPrefix := strings.TrimSpace(config.ErrorPrefix)
@@ -1266,6 +1267,7 @@ func newBetaGroupsAddTestersCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("add-testers", flag.ExitOnError)
 
 	group := shared.BindResourceIDFlag(fs, "group", "betaGroups", "Beta group ID")
+	shared.BindFlagAlias(fs, "group-id", "group")
 	tester := shared.BindOnceCSVFlag(fs, "tester", "Beta tester ID(s), comma-separated")
 	email := shared.BindOnceCSVFlag(fs, "email", "Beta tester email(s), comma-separated")
 	output := d.BindOutputFlags(fs)
@@ -1550,6 +1552,7 @@ func newBetaGroupsRemoveTestersCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("remove-testers", flag.ExitOnError)
 
 	group := shared.BindResourceIDFlag(fs, "group", "betaGroups", "Beta group ID")
+	shared.BindFlagAlias(fs, "group-id", "group")
 	tester := shared.BindOnceCSVFlag(fs, "tester", "Beta tester ID(s), comma-separated")
 	confirm := fs.Bool("confirm", false, "Confirm removal")
 	output := d.BindOutputFlags(fs)

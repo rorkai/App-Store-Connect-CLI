@@ -218,6 +218,7 @@ func newBuildsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("builds update", flag.ExitOnError)
 
 	selectors := bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{buildIDUsage: "Build ID"})
+	shared.BindFlagAlias(fs, "id", "build-id")
 	usesNonExemptEncryption := fs.String("uses-non-exempt-encryption", "", "Set encryption compliance: true or false")
 	output := d.BindOutputFlags(fs)
 

@@ -55,6 +55,7 @@ func newPricingCurrentCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("pricing current", flag.ExitOnError)
 
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
+	shared.BindFlagAlias(fs, "app-id", "app")
 	allTerritories := fs.Bool("all-territories", false, "Show current prices for all territories")
 	territory := fs.String("territory", "", "Comma-separated territory filter(s); accepts alpha-2, alpha-3, or exact English country names (e.g., US,USA,France)")
 	output := d.BindOutputFlags(fs)
