@@ -121,7 +121,7 @@ func openNewFileNoFollowInRootNoInherit(root *os.Root, name string, perm os.File
 		entryCount: 0,
 		aclFlags:   darwinKauthFileSecNoInherit,
 	}
-	flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL | unix.O_NOFOLLOW
+	flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL | unix.O_NOFOLLOW | unix.O_CLOEXEC
 	// libSystem does not export open_extended on current Darwin, so the
 	// kernel syscall is the supported way to attach a filesec at creation.
 	rawFD, _, errno := syscall.Syscall6( //nolint:staticcheck

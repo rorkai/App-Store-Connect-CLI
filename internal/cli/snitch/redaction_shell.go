@@ -30,6 +30,7 @@ func redactCommandScopedSensitiveFlags(value string) (string, bool) {
 			changed = changed || commandChanged
 			if redacted != command {
 				result = result[:start] + redacted + result[end:]
+				command = redacted
 			}
 		}
 

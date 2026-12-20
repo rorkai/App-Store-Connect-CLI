@@ -301,3 +301,18 @@ func TestRedactSensitiveTextRejectsNonExecutingCredentialCommandWrappers(t *test
 		`sudo -p "enter credentials: " echo openssl pkcs12 -passout public-value`,
 	)
 }
+
+func TestRedactCommandScopedSensitiveFlagsShrinkingSecret(t *testing.T) {
+	input := "tool --token very-long-first-secret-value-that-shrinks; tool --token second-secret-value"
+	want := "tool --token [REDACTED]; tool --token [REDACTED]"
+
+	got, changed := redactCommandScopedSensitiveFlags(input)
+	if !changed || got != want {
+		t.Fatalf("redactCommandScopedSensitiveFlags() = %q, changed=%t; want %q, changed=true", got, changed, want)
+	}
+
+	gotFull, changedFull := redactSensitiveText(input)
+	if !changedFull || gotFull != want {
+		t.Fatalf("redactSensitiveText() = %q, changed=%t; want %q, changed=true", gotFull, changedFull, want)
+	}
+}

@@ -163,6 +163,31 @@ func TestValidateStructureRejectsBinaryCachedObjectPastDepthLimit(t *testing.T) 
 	}
 }
 
+func TestValidateStructureOpenStepFlatContainersAndNestingDepth(t *testing.T) {
+	var flat strings.Builder
+	flat.WriteString("(")
+	for i := range MaxDepth + 10 {
+		if i > 0 {
+			flat.WriteString(", ")
+		}
+		flat.WriteString(`{ key = ( "val" ); }`)
+	}
+	flat.WriteString(")")
+
+	if err := ValidateStructure([]byte(flat.String())); err != nil {
+		t.Fatalf("ValidateStructure() rejected flat OpenStep plist with >MaxDepth shallow containers: %v", err)
+	}
+
+	nested := strings.Repeat("{ a = ", MaxDepth+1) + `"leaf"` + strings.Repeat("; }", MaxDepth+1)
+	err := ValidateStructure([]byte(nested))
+	if err == nil {
+		t.Fatal("expected excessive OpenStep plist depth rejection, got nil")
+	}
+	if !strings.Contains(err.Error(), "nesting depth") {
+		t.Fatalf("expected nesting-depth error, got %v", err)
+	}
+}
+
 func binaryPlistWithMalformedObjectBeyondDepthLimit() []byte {
 	const objectCount = MaxDepth + 1
 	data := append([]byte(nil), "bplist00"...)

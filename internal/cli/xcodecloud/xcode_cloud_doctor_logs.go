@@ -234,14 +234,16 @@ func analyzeDoctorLogBundle(data []byte) (doctorLogBundleAnalysis, error) {
 		if file.UncompressedSize64 > maxDoctorLogEntryBytes {
 			return doctorLogBundleAnalysis{}, fmt.Errorf("log entry %q exceeds the %d-byte inspection limit", file.Name, maxDoctorLogEntryBytes)
 		}
-		if file.UncompressedSize64 > uint64(maxDoctorLogUncompressedBytes-int(total)) {
+		remaining := int64(maxDoctorLogUncompressedBytes) - total
+		if file.UncompressedSize64 > uint64(remaining) {
 			return doctorLogBundleAnalysis{}, fmt.Errorf("log bundle exceeds the %d-byte uncompressed inspection limit", maxDoctorLogUncompressedBytes)
 		}
 		entry, err := file.Open()
 		if err != nil {
 			return doctorLogBundleAnalysis{}, fmt.Errorf("open log entry %q: %w", file.Name, err)
 		}
-		contents, readErr := io.ReadAll(io.LimitReader(entry, maxDoctorLogEntryBytes+1))
+		readLimit := min(int64(maxDoctorLogEntryBytes), remaining) + 1
+		contents, readErr := io.ReadAll(io.LimitReader(entry, readLimit))
 		closeErr := entry.Close()
 		if readErr != nil {
 			return doctorLogBundleAnalysis{}, fmt.Errorf("read log entry %q: %w", file.Name, readErr)
@@ -251,6 +253,9 @@ func analyzeDoctorLogBundle(data []byte) (doctorLogBundleAnalysis, error) {
 		}
 		if len(contents) > maxDoctorLogEntryBytes {
 			return doctorLogBundleAnalysis{}, fmt.Errorf("log entry %q exceeds the %d-byte inspection limit", file.Name, maxDoctorLogEntryBytes)
+		}
+		if int64(len(contents)) > remaining {
+			return doctorLogBundleAnalysis{}, fmt.Errorf("log bundle exceeds the %d-byte uncompressed inspection limit", maxDoctorLogUncompressedBytes)
 		}
 		total += int64(len(contents))
 		if len(contents) == 0 {

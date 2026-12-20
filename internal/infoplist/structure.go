@@ -158,6 +158,10 @@ func validateOpenStepStructure(data []byte) error {
 			if len(stack) > MaxDepth {
 				return fmt.Errorf("info.plist nesting depth exceeds %d", MaxDepth)
 			}
+		case current == '}' || current == ')':
+			if len(stack) > 0 && ((current == '}' && stack[len(stack)-1] == '{') || (current == ')' && stack[len(stack)-1] == '(')) {
+				stack = stack[:len(stack)-1]
+			}
 		case current == ',' || current == ';':
 			objects++
 		}

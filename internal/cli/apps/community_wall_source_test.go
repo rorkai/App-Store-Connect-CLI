@@ -1,6 +1,7 @@
 package apps
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -47,5 +48,21 @@ func TestReadCommunityWallEntriesFromURLSanitizesErrors(t *testing.T) {
 		if strings.Contains(err.Error(), forbidden) {
 			t.Fatalf("error left %q in %q", forbidden, err.Error())
 		}
+	}
+}
+
+func TestReadCommunityWallEntriesFromURLRejectsOversizedResponse(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(bytes.Repeat([]byte("a"), maxCommunityWallResponseBytes+1))
+	}))
+	defer srv.Close()
+
+	_, err := readCommunityWallEntriesFromURL(context.Background(), srv.URL)
+	if err == nil {
+		t.Fatal("expected error for oversized community wall response")
+	}
+	if !strings.Contains(err.Error(), "limit") {
+		t.Fatalf("error = %q, want size limit error", err.Error())
 	}
 }

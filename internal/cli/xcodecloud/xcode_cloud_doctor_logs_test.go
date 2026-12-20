@@ -8,6 +8,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/binary"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -562,6 +563,68 @@ func TestDoctorSavedLogBundleNameSanitizesRemoteComponents(t *testing.T) {
 	name := doctorSavedLogBundleName(artifact)
 	if strings.Contains(name, "/") || strings.Contains(name, `\`) || strings.Contains(name, "..") {
 		t.Fatalf("unsafe saved name %q", name)
+	}
+}
+
+func TestAnalyzeDoctorLogBundleRejectsUnderReportedAggregateSize(t *testing.T) {
+	var buffer bytes.Buffer
+	archive := zip.NewWriter(&buffer)
+	chunk := bytes.Repeat([]byte("a"), maxDoctorLogEntryBytes)
+	entryCount := maxDoctorLogUncompressedBytes / maxDoctorLogEntryBytes
+	for i := range entryCount {
+		entry, err := archive.Create(fmt.Sprintf("entry-%02d.log", i))
+		if err != nil {
+			t.Fatalf("create entry %d: %v", i, err)
+		}
+		if _, err := entry.Write(chunk); err != nil {
+			t.Fatalf("write entry %d: %v", i, err)
+		}
+	}
+	overflowName := "overflow.log"
+	overflowEntry, err := archive.CreateHeader(&zip.FileHeader{
+		Name:   overflowName,
+		Method: zip.Store,
+	})
+	if err != nil {
+		t.Fatalf("create overflow entry: %v", err)
+	}
+	if _, err := overflowEntry.Write(bytes.Repeat([]byte("b"), 1024)); err != nil {
+		t.Fatalf("write overflow entry: %v", err)
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatalf("close zip: %v", err)
+	}
+
+	raw := buffer.Bytes()
+	want := fmt.Sprintf("log bundle exceeds the %d-byte uncompressed inspection limit", maxDoctorLogUncompressedBytes)
+	if _, err := analyzeDoctorLogBundle(raw); err == nil || err.Error() != want {
+		t.Fatalf("analyzeDoctorLogBundle(valid overflow) error = %v, want %q", err, want)
+	}
+
+	underReported := append([]byte(nil), raw...)
+	cdSig := []byte{0x50, 0x4b, 0x01, 0x02}
+	patched := false
+	for offset := 0; offset+46+len(overflowName) <= len(underReported); offset++ {
+		if !bytes.Equal(underReported[offset:offset+4], cdSig) {
+			continue
+		}
+		nameLen := int(binary.LittleEndian.Uint16(underReported[offset+28 : offset+30]))
+		if nameLen == len(overflowName) && string(underReported[offset+46:offset+46+nameLen]) == overflowName {
+			binary.LittleEndian.PutUint32(underReported[offset+24:offset+28], 0)
+			patched = true
+			break
+		}
+	}
+	if !patched {
+		t.Fatal("failed to locate central directory header for overflow entry")
+	}
+
+	_, err = analyzeDoctorLogBundle(underReported)
+	if err == nil {
+		t.Fatal("analyzeDoctorLogBundle(under-reported) = nil, want rejection")
+	}
+	if !errors.Is(err, zip.ErrFormat) && err.Error() != want {
+		t.Fatalf("analyzeDoctorLogBundle(under-reported) error = %v, want zip.ErrFormat or %q", err, want)
 	}
 }
 

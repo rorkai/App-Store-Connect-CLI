@@ -60,9 +60,9 @@ func writeFileNoSymlinkOverwriteWithPreparationAndCreator(path string, perm os.F
 		}
 		tempPath = filepath.Join(tempRoot.Name(), tempName)
 	}
-	defer tempFile.Close()
 	success := false
 	defer func() {
+		_ = tempFile.Close()
 		if !success {
 			if tempRoot != nil {
 				_ = tempRoot.Remove(tempName)

@@ -25,6 +25,8 @@ const (
 	defaultCommunityWallSort = "name"
 )
 
+const maxCommunityWallResponseBytes = 10 << 20
+
 type communityWallEntry struct {
 	App  string `json:"app"`
 	Link string `json:"link"`
@@ -184,9 +186,12 @@ func readCommunityWallEntriesFromURL(ctx context.Context, sourceURL string) ([]c
 		return nil, fmt.Errorf("community wall source request failed with status %s: %s", asc.SanitizeTerminalText(resp.Status), sanitized)
 	}
 
-	raw, err := io.ReadAll(resp.Body)
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxCommunityWallResponseBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("failed to read community wall source response: %w", err)
+	}
+	if len(raw) > maxCommunityWallResponseBytes {
+		return nil, fmt.Errorf("community wall source response exceeds %d-byte limit", maxCommunityWallResponseBytes)
 	}
 
 	return decodeCommunityWallEntries(raw, sourceURL)
