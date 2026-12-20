@@ -1127,10 +1127,10 @@ func localizationUploadReportedError(failed int, uploadErr error, artifactError 
 			} else if _, already := errors.AsType[*shared.MutationOutcomeUnknownError](cause); !already {
 				cause = &shared.MutationOutcomeUnknownError{Err: cause}
 			}
-		}
-		for _, tokenFailure := range []error{asc.ErrBearerTokenExpired, asc.ErrInvalidBearerToken, asc.ErrBearerTokenRenewal} {
-			if errors.Is(uploadErr, tokenFailure) && !errors.Is(cause, tokenFailure) {
-				cause = errors.Join(cause, tokenFailure)
+			for _, tokenFailure := range []error{asc.ErrBearerTokenExpired, asc.ErrInvalidBearerToken, asc.ErrBearerTokenRenewal} {
+				if errors.Is(uploadErr, tokenFailure) && !errors.Is(cause, tokenFailure) {
+					cause = errors.Join(cause, tokenFailure)
+				}
 			}
 		}
 	}

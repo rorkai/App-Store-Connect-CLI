@@ -184,4 +184,13 @@ func TestLocalizationUploadReportedErrorUsesBatchWriteError(t *testing.T) {
 	if hint := errfmt.JSONBearerTokenRecoveryHint(mixed); hint == "" {
 		t.Fatalf("mixed batch error = %v, want the later locale's expired bearer token to keep its renewal hint", mixed)
 	}
+
+	rateLimited := &asc.APIError{StatusCode: http.StatusTooManyRequests, Code: "RATE_LIMIT_EXCEEDED"}
+	deterministic := localizationUploadReportedError(2, errors.Join(rateLimited, fmt.Errorf("update locale: %w", asc.ErrBearerTokenExpired)), "")
+	if apiErr, ok := errors.AsType[*asc.APIError](deterministic); !ok || apiErr != rateLimited {
+		t.Fatalf("deterministic batch API error = %v, want the first locale's 429", apiErr)
+	}
+	if hint := errfmt.JSONRecoveryHint("asc localizations upload", deterministic); hint != "" {
+		t.Fatalf("deterministic batch JSON recovery hint = %q, want none so the rate-limit guidance stays", hint)
+	}
 }
