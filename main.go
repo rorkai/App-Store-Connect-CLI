@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	_ "github.com/rudrankriyam/App-Store-Connect-CLI/internal/sessionbus"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
 )
 
