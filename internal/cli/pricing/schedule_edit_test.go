@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -269,5 +270,47 @@ func TestPricingScheduleEditRejectsInputBeforeReading(t *testing.T) {
 				t.Fatalf("err=%v stderr=%q client calls=%d stdout=%q", err, errout.String(), calls, out.String())
 			}
 		})
+	}
+}
+
+func TestValidateEditPricePointStopsAfterMatchAndClassifiesMissing(t *testing.T) {
+	pageCalls := 0
+	client := currentPriceClient(t, func(req *http.Request) (*http.Response, error) {
+		pageCalls++
+		if req.URL.Query().Get("cursor") != "" {
+			t.Fatalf("unexpected second page request: %s", req.URL.String())
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body: io.NopCloser(strings.NewReader(`{
+				"data":[{"type":"appPricePoints","id":"pp-match"}],
+				"links":{"next":"https://api.appstoreconnect.apple.com/v1/apps/app-1/appPricePoints?cursor=page2&filter%5Bterritory%5D=USA&limit=200"}
+			}`)),
+		}, nil
+	})
+	run := func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
+
+	if err := validateEditPricePoint(context.Background(), client, run, "app-1", "USA", "pp-match"); err != nil {
+		t.Fatalf("validateEditPricePoint() error = %v", err)
+	}
+	if pageCalls != 1 {
+		t.Fatalf("pageCalls = %d, want 1", pageCalls)
+	}
+
+	missingClient := currentPriceClient(t, func(req *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body:       io.NopCloser(strings.NewReader(`{"data":[{"type":"appPricePoints","id":"pp-other"}]}`)),
+		}, nil
+	})
+	err := validateEditPricePoint(context.Background(), missingClient, run, "app-1", "USA", "pp-missing")
+	if !shared.IsValidationError(err) {
+		t.Fatalf("expected validation error, got %v", err)
+	}
+	diag, ok := shared.DiagnosticFromError(err)
+	if !ok || diag.Code != shared.DiagnosticInvalidInput || diag.Parameter != "--price-point" {
+		t.Fatalf("diagnostic = (%+v, %v), want (%s, --price-point)", diag, ok, shared.DiagnosticInvalidInput)
 	}
 }

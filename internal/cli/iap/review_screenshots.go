@@ -9,15 +9,12 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
-
-const iapReviewScreenshotPollInterval = 2 * time.Second
 
 // newIAPReviewScreenshotsCommand returns the review screenshots command group.
 func newIAPReviewScreenshotsCommand(d *shared.Deps) *ffcli.Command {
@@ -147,11 +144,7 @@ Examples:
 
 			file, info, err := shared.OpenValidatedImageFile(pathValue)
 			if err != nil {
-				err = fmt.Errorf("iap review-screenshots create: %w", err)
-				if errors.Is(err, os.ErrNotExist) {
-					return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFileNotFound, "--file")
-				}
-				return err
+				return shared.ClassifyLocalFileError(fmt.Errorf("iap review-screenshots create: %w", err), "--file", "")
 			}
 			defer file.Close()
 			snapshot, cleanupSnapshot, err := shared.SnapshotImageFile(file, info.Size())
@@ -209,7 +202,7 @@ Examples:
 			screenshotID := resp.Data.ID
 			verifyCtx, verifyCancel := contextWithAssetUploadTimeout(ctx, d)
 			defer verifyCancel()
-			finalResp, verifyErr := waitForIAPReviewScreenshotDelivery(verifyCtx, client, screenshotID)
+			finalResp, verifyErr := waitForIAPReviewScreenshotDelivery(verifyCtx, d, client, screenshotID)
 			if verifyErr != nil {
 				return shared.ExplainTranslucentReviewScreenshot(fmt.Errorf("iap review-screenshots create: %w", verifyErr), snapshot, info.Size())
 			}
@@ -271,7 +264,7 @@ Examples:
 				pathValue := strings.TrimSpace(*filePath)
 				file, info, err := shared.OpenValidatedImageFile(pathValue)
 				if err != nil {
-					return fmt.Errorf("iap review-screenshots update: %w", err)
+					return shared.ClassifyLocalFileError(fmt.Errorf("iap review-screenshots update: %w", err), "--file", "")
 				}
 				defer file.Close()
 				snapshot, cleanupSnapshot, err := shared.SnapshotImageFile(file, info.Size())
@@ -295,7 +288,7 @@ Examples:
 
 				requestCtx, uploadCancel := contextWithAssetUploadTimeout(ctx, d)
 				defer uploadCancel()
-				updated, err := updateIAPReviewScreenshotFromFile(requestCtx, client, id, snapshot, file.Name(), info.Size(), checksum.Hash)
+				updated, err := updateIAPReviewScreenshotFromFile(requestCtx, d, client, id, snapshot, file.Name(), info.Size(), checksum.Hash)
 				if err != nil {
 					return shared.ExplainTranslucentReviewScreenshot(fmt.Errorf("iap review-screenshots update: %w", err), snapshot, info.Size())
 				}
@@ -329,7 +322,7 @@ Examples:
 	}
 }
 
-func updateIAPReviewScreenshotFromFile(ctx context.Context, client *asc.Client, screenshotID string, file *os.File, fileName string, fileSize int64, checksum string) (*asc.InAppPurchaseAppStoreReviewScreenshotResponse, error) {
+func updateIAPReviewScreenshotFromFile(ctx context.Context, d *shared.Deps, client *asc.Client, screenshotID string, file *os.File, fileName string, fileSize int64, checksum string) (*asc.InAppPurchaseAppStoreReviewScreenshotResponse, error) {
 	screenshotResp, err := client.GetInAppPurchaseAppStoreReviewScreenshot(ctx, screenshotID, asc.WithIAPReviewScreenshotFields([]string{
 		"fileSize",
 		"uploadOperations",
@@ -363,7 +356,7 @@ func updateIAPReviewScreenshotFromFile(ctx context.Context, client *asc.Client, 
 		return nil, fmt.Errorf("failed to commit screenshot %q: %w", screenshotID, err)
 	}
 
-	verified, err := waitForIAPReviewScreenshotDelivery(ctx, client, screenshotID)
+	verified, err := waitForIAPReviewScreenshotDelivery(ctx, d, client, screenshotID)
 	if err != nil {
 		return nil, fmt.Errorf("screenshot %q: %w", screenshotID, err)
 	}
@@ -457,16 +450,20 @@ func iapReviewScreenshotDeleteRefused(ctx context.Context, client *asc.Client, s
 
 // waitForIAPReviewScreenshotDelivery polls until the screenshot reaches
 // a terminal delivery state and returns the successful response for output.
-func waitForIAPReviewScreenshotDelivery(ctx context.Context, client *asc.Client, screenshotID string) (*asc.InAppPurchaseAppStoreReviewScreenshotResponse, error) {
+func waitForIAPReviewScreenshotDelivery(ctx context.Context, d *shared.Deps, client *asc.Client, screenshotID string) (*asc.InAppPurchaseAppStoreReviewScreenshotResponse, error) {
 	var verifiedResp *asc.InAppPurchaseAppStoreReviewScreenshotResponse
-	_, err := asc.PollUntil(ctx, iapReviewScreenshotPollInterval, func(ctx context.Context) (struct{}, bool, error) {
-		resp, err := client.GetInAppPurchaseAppStoreReviewScreenshot(ctx, screenshotID)
+	lastState := ""
+	_, err := asc.PollMediaUntil(ctx, func(ctx context.Context) (struct{}, bool, error) {
+		resp, err := shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.InAppPurchaseAppStoreReviewScreenshotResponse, error) {
+			return client.GetInAppPurchaseAppStoreReviewScreenshot(requestCtx, screenshotID)
+		})
 		if err != nil {
 			return struct{}{}, false, err
 		}
 		state := resp.Data.Attributes.AssetDeliveryState
 		if state != nil && state.State != nil {
-			switch strings.ToUpper(*state.State) {
+			lastState = strings.ToUpper(*state.State)
+			switch lastState {
 			case "COMPLETE":
 				verifiedResp = resp
 				return struct{}{}, true, nil
@@ -475,8 +472,15 @@ func waitForIAPReviewScreenshotDelivery(ctx context.Context, client *asc.Client,
 			}
 		}
 		return struct{}{}, false, nil
-	})
+	}, asc.PollOptions{})
 	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			stateDetail := ""
+			if lastState != "" {
+				stateDetail = " after delivery state " + lastState
+			}
+			return nil, shared.MediaDeliveryTimeout(asc.MarkUploadDeadline(fmt.Errorf("timed out waiting for screenshot %s delivery%s: %w; the screenshot was uploaded and App Store Connect may still finish processing it; check status with `asc iap review-screenshots view --screenshot-id %s --output json`", screenshotID, stateDetail, err, screenshotID)), lastState)
+		}
 		return nil, err
 	}
 	if verifiedResp == nil {

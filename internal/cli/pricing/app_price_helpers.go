@@ -9,68 +9,22 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-const appPriceDateLayout = "2006-01-02"
+const appPriceDateLayout = shared.SchedulePriceDateLayout
 
-type appPriceEntry struct {
-	TerritoryID  string
-	PricePointID string
-	StartDate    string
-	EndDate      string
-	Manual       bool
-	StartAt      *time.Time
-	EndAt        *time.Time
-}
+type appPriceEntry = shared.SchedulePriceEntry
 
 func newAppPriceEntry(territoryID, pricePointID, startDate, endDate string, manual bool) appPriceEntry {
-	return appPriceEntry{
-		TerritoryID:  strings.ToUpper(strings.TrimSpace(territoryID)),
-		PricePointID: strings.TrimSpace(pricePointID),
-		StartDate:    strings.TrimSpace(startDate),
-		EndDate:      strings.TrimSpace(endDate),
-		Manual:       manual,
-		StartAt:      parseAppPriceDate(startDate),
-		EndAt:        parseAppPriceDate(endDate),
-	}
-}
-
-func parseAppPriceDate(value string) *time.Time {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return nil
-	}
-	parsed, err := time.Parse(appPriceDateLayout, value)
-	if err != nil {
-		return nil
-	}
-	normalized := dateOnlyUTC(parsed.UTC())
-	return &normalized
-}
-
-func dateOnlyUTC(value time.Time) time.Time {
-	return time.Date(value.UTC().Year(), value.UTC().Month(), value.UTC().Day(), 0, 0, 0, 0, time.UTC)
+	return shared.NewSchedulePriceEntry(territoryID, pricePointID, startDate, endDate, manual)
 }
 
 // appPriceEntryActiveOn reports whether entry applies on date, a pricing date
 // from shared.PricingDate.
 func appPriceEntryActiveOn(entry appPriceEntry, date time.Time) bool {
-	return shared.PriceActiveOn(entry.StartAt, entry.EndAt, date)
+	return shared.SchedulePriceEntryActiveOn(entry, date)
 }
 
 func appPriceEntryIsNewer(candidate, existing appPriceEntry) bool {
-	switch {
-	case candidate.StartAt == nil && existing.StartAt != nil:
-		return false
-	case candidate.StartAt != nil && existing.StartAt == nil:
-		return true
-	case candidate.StartAt != nil && existing.StartAt != nil:
-		if !candidate.StartAt.Equal(*existing.StartAt) {
-			return candidate.StartAt.After(*existing.StartAt)
-		}
-	}
-	if candidate.Manual != existing.Manual {
-		return candidate.Manual && !existing.Manual
-	}
-	return candidate.PricePointID > existing.PricePointID
+	return shared.SchedulePriceEntryIsNewer(candidate, existing)
 }
 
 func appPriceRelationshipID(relationships json.RawMessage, key string) string {

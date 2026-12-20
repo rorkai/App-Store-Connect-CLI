@@ -1,6 +1,7 @@
 package optimize
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -183,7 +184,7 @@ func TestKeywordsDiscoverFlattensDedupesAndPreparesScoreInput(t *testing.T) {
 }
 
 func TestKeywordDiscoverScoreInputExcludesCommaDelimitedSuggestions(t *testing.T) {
-	report := buildKeywordDiscoverReport(newOptimizeTestDeps(nil), keywordDiscoverBuildInput{
+	report := buildKeywordDiscoverReport(keywordDiscoverBuildInput{
 		Limit: 10,
 		Suggestions: []ads.SearchSuggestion{
 			{Text: "photo editor, filters", Kind: "keyword"},
@@ -294,7 +295,7 @@ func TestKeywordsDiscoverAppliesLimitAndReportsTruncation(t *testing.T) {
 }
 
 func TestKeywordDiscoverSortsBothSuggestionStreamsBeforeLimit(t *testing.T) {
-	report := buildKeywordDiscoverReport(newOptimizeTestDeps(nil), keywordDiscoverBuildInput{
+	report := buildKeywordDiscoverReport(keywordDiscoverBuildInput{
 		Limit: 2,
 		Suggestions: []ads.SearchSuggestion{
 			{Text: "keyword lower", Popularity: intPtr(50), Kind: "keyword"},
@@ -484,6 +485,37 @@ func TestKeywordsDiscoverRendersTableAndMarkdown(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestKeywordDiscoverDoesNotWriteInvalidKeywordErrorsToStderr(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	d := newOptimizeTestDeps(nil)
+	d.IO.Out = &stdout
+	d.IO.ErrOut = &stderr
+	stubKeywordsAdsCollector(t, func(context.Context, *shared.Deps, string, string, ads.SearchOptimizationRequest) (ads.SearchOptimizationData, error) {
+		return ads.SearchOptimizationData{
+			Sources: []ads.SearchOptimizationSourceStatus{{Name: "keyword_suggestions", Status: "available", Count: 3}},
+			Suggestions: []ads.SearchSuggestion{
+				{Text: "a", Kind: "keyword"},
+				{Text: "one two three four five six", Kind: "phrase"},
+				{Text: "focus timer", Kind: "keyword"},
+			},
+		}, nil
+	})
+
+	if err := newKeywordsDiscoverCommand(d).ParseAndRun(context.Background(), []string{"--app", "1234567890", "--output", "json"}); err != nil {
+		t.Fatalf("ParseAndRun() error = %v", err)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty", stderr.String())
+	}
+	var report asc.KeywordDiscoverReport
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatalf("unmarshal report: %v", err)
+	}
+	if report.ScoreKeywords != "focus timer" {
+		t.Fatalf("scoreKeywords = %q, want %q", report.ScoreKeywords, "focus timer")
 	}
 }
 

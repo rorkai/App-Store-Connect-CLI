@@ -226,7 +226,11 @@ func requireSingleTierBulkPriceWrite(ctx context.Context, d *shared.Deps, client
 		return err
 	}
 	if hasTiers {
-		return fmt.Errorf("subscription %s has volume price tiers. Use asc subscriptions pricing prices set --additional-price-tiers with all desired tiers or [] for a single-tier price", subscriptionID)
+		return shared.WithDiagnostic(
+			shared.NewValidationError(fmt.Errorf("subscription %s has volume price tiers. Use asc subscriptions pricing prices set --additional-price-tiers with all desired tiers or [] for a single-tier price", subscriptionID)),
+			shared.DiagnosticStateNotReady,
+			"",
+		)
 	}
 	return nil
 }

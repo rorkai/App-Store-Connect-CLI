@@ -573,28 +573,7 @@ func buildAppCurrentPricingResult(
 // findActiveAppPriceEntry returns the territory's price that applies on date,
 // a pricing date from shared.PricingDate.
 func findActiveAppPriceEntry(entries []appPriceEntry, territoryID string, date time.Time) (appPriceEntry, bool) {
-	territoryID = strings.ToUpper(strings.TrimSpace(territoryID))
-	if territoryID == "" {
-		return appPriceEntry{}, false
-	}
-
-	var best appPriceEntry
-	found := false
-
-	for _, entry := range entries {
-		if entry.TerritoryID != territoryID {
-			continue
-		}
-		if !appPriceEntryActiveOn(entry, date) {
-			continue
-		}
-		if !found || appPriceEntryIsNewer(entry, best) {
-			best = entry
-			found = true
-		}
-	}
-
-	return best, found
+	return shared.FindActiveSchedulePriceEntry(entries, territoryID, date)
 }
 
 // nextAppPriceStartDate returns the earliest start date after date among the
@@ -632,40 +611,13 @@ func decodeAppPriceResourceMetadata(resourceID string) (appPriceResourceMetadata
 	return appPriceResourceMetadata{
 		TerritoryID:  decoded.TerritoryID,
 		PricePointID: decoded.PricePointID,
-		StartDate:    scheduleDateFromUnixSeconds(decoded.StartDateSeconds),
-		EndDate:      scheduleDateFromUnixSeconds(decoded.EndDateSeconds),
+		StartDate:    shared.ScheduleDateFromUnixSeconds(decoded.StartDateSeconds),
+		EndDate:      shared.ScheduleDateFromUnixSeconds(decoded.EndDateSeconds),
 	}, true
 }
 
-func scheduleDateFromUnixSeconds(seconds float64) string {
-	if seconds <= 0 {
-		return ""
-	}
-	return time.Unix(int64(seconds), 0).UTC().Format(appPriceDateLayout)
-}
-
 func dedupeAppPriceEntries(entries []appPriceEntry) []appPriceEntry {
-	if len(entries) < 2 {
-		return entries
-	}
-
-	unique := make([]appPriceEntry, 0, len(entries))
-	seen := make(map[string]struct{}, len(entries))
-	for _, entry := range entries {
-		key := strings.Join([]string{
-			entry.TerritoryID,
-			entry.PricePointID,
-			entry.StartDate,
-			entry.EndDate,
-			strconv.FormatBool(entry.Manual),
-		}, "|")
-		if _, exists := seen[key]; exists {
-			continue
-		}
-		seen[key] = struct{}{}
-		unique = append(unique, entry)
-	}
-	return unique
+	return shared.DedupeSchedulePriceEntries(entries)
 }
 
 func uniqueUpperList(values []string) []string {

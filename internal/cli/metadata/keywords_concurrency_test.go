@@ -138,9 +138,9 @@ func testExecuteMetadataKeywordsPushOverlapsWhenContinueOnError(t *testing.T) {
 		Total:           len(entries),
 		Results:         make([]metadataKeywordsPushResultItem, 0, len(entries)),
 	}
-	refused := executeMetadataKeywordsPush(context.Background(), metadataTestDeps(), newMetadataFetchClient(t), "version-1", entries, existingByLower, true, summary)
-	if refused != nil {
-		t.Fatalf("unexpected refused error: %v", refused)
+	refused, firstCause := executeMetadataKeywordsPush(context.Background(), metadataTestDeps(), newMetadataFetchClient(t), "version-1", entries, existingByLower, true, summary)
+	if refused != nil || firstCause != nil {
+		t.Fatalf("unexpected errors: refused=%v firstCause=%v", refused, firstCause)
 	}
 	if summary.Failed != 0 || summary.Updated != len(locales) || summary.Succeeded != len(locales) {
 		t.Fatalf("unexpected summary counts: %+v", summary)

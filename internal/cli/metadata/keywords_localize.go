@@ -94,7 +94,7 @@ Examples:
 				return err
 			}
 			if !result.Valid {
-				return shared.NewReportedError(fmt.Errorf("metadata keywords localize: found %d issue(s)", len(result.Issues)))
+				return shared.NewReportedError(shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("metadata keywords localize: found %d issue(s)", len(result.Issues))), shared.DiagnosticInvalidInput, ""))
 			}
 			return nil
 		},

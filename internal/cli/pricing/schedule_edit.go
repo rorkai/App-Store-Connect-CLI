@@ -3,6 +3,7 @@ package pricing
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"net/http"
@@ -104,7 +105,11 @@ Examples:
 				return fmt.Errorf("pricing schedule edit: verify schedule: %w", err)
 			}
 			if !samePriceScheduleState(baseline, fresh) {
-				return fmt.Errorf("pricing schedule edit: the schedule changed during the edit; read the schedule and retry")
+				return shared.WithDiagnostic(
+					shared.NewValidationError(fmt.Errorf("pricing schedule edit: the schedule changed during the edit; read the schedule and retry")),
+					shared.DiagnosticResourceConflict,
+					"",
+				)
 			}
 			if startDate < shared.PricingDate(d.Now()).Format(appPriceDateLayout) {
 				return d.InvalidUsageError("--start-date must be today or later in US Pacific time")
@@ -255,6 +260,8 @@ func fetchScheduleEditPrices(ctx context.Context, client *asc.Client, run AppPri
 	return prices, err
 }
 
+var errPricePointFound = errors.New("price point found")
+
 func validateEditPricePoint(ctx context.Context, client *asc.Client, run AppPriceRequestRunner, appID, territory, pointID string) error {
 	fetch := func(callCtx context.Context, next string) (*asc.AppPricePointsV3Response, error) {
 		opts := []asc.PricePointsOption{asc.WithPricePointsTerritory(territory), asc.Limit[asc.PricePointsOption](200)}
@@ -278,21 +285,25 @@ func validateEditPricePoint(ctx context.Context, client *asc.Client, run AppPric
 	if err != nil {
 		return err
 	}
-	found := false
-	if err := asc.PaginateEach(ctx, first, func(callCtx context.Context, next string) (asc.PaginatedResponse, error) { return fetch(callCtx, next) }, func(page asc.PaginatedResponse) error {
+	err = asc.PaginateEach(ctx, first, func(callCtx context.Context, next string) (asc.PaginatedResponse, error) { return fetch(callCtx, next) }, func(page asc.PaginatedResponse) error {
 		for _, item := range page.(*asc.AppPricePointsV3Response).Data {
 			if item.ID == pointID {
-				found = true
+				return errPricePointFound
 			}
 		}
 		return nil
-	}); err != nil {
+	})
+	if errors.Is(err, errPricePointFound) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
-	if !found {
-		return fmt.Errorf("--price-point must belong to this app's base territory %s", territory)
-	}
-	return nil
+	return shared.WithDiagnostic(
+		shared.NewValidationError(fmt.Errorf("--price-point must belong to this app's base territory %s", territory)),
+		shared.DiagnosticInvalidInput,
+		"--price-point",
+	)
 }
 
 type editableAppPrice struct{ id, point, start, end string }

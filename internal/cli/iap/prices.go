@@ -3,6 +3,7 @@ package iap
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"maps"
@@ -51,15 +52,7 @@ type iapScheduledChange struct {
 	EffectiveDate  string `json:"effectiveDate"`
 }
 
-type iapPriceEntry struct {
-	TerritoryID  string
-	PricePointID string
-	StartDate    string
-	EndDate      string
-	Manual       bool
-	StartAt      *time.Time
-	EndAt        *time.Time
-}
+type iapPriceEntry = shared.SchedulePriceEntry
 
 type iapPricePointValue struct {
 	CustomerPrice string
@@ -183,7 +176,7 @@ func resolveIAPPriceSummaries(
 
 	sem := make(chan struct{}, workers)
 	results := make([]iapPriceSummary, len(iaps))
-	errs := make(chan error, len(iaps))
+	errs := make([]error, len(iaps))
 	var once sync.Once
 	var wg sync.WaitGroup
 
@@ -199,7 +192,7 @@ func resolveIAPPriceSummaries(
 			summary, err := resolveIAPPriceSummary(ctx, client, iaps[idx], territoryFilter, now)
 			if err != nil {
 				once.Do(cancel)
-				errs <- fmt.Errorf("resolve %s: %w", iaps[idx].ID, err)
+				errs[idx] = fmt.Errorf("resolve %s: %w", iaps[idx].ID, err)
 				return
 			}
 			results[idx] = summary
@@ -207,12 +200,21 @@ func resolveIAPPriceSummaries(
 	}
 
 	wg.Wait()
-	close(errs)
 
-	for err := range errs {
-		if err != nil {
+	var canceledErr error
+	for _, err := range errs {
+		if err == nil {
+			continue
+		}
+		if !errors.Is(err, context.Canceled) {
 			return nil, err
 		}
+		if canceledErr == nil {
+			canceledErr = err
+		}
+	}
+	if canceledErr != nil {
+		return nil, canceledErr
 	}
 
 	if err := ctx.Err(); err != nil {
@@ -791,76 +793,21 @@ func buildScheduledChanges(entries []iapPriceEntry, now time.Time, territoryFilt
 // findActivePriceEntry returns the territory's price that applies on date, a
 // pricing date from shared.PricingDate.
 func findActivePriceEntry(entries []iapPriceEntry, territoryID string, date time.Time) (iapPriceEntry, bool) {
-	territoryID = strings.ToUpper(strings.TrimSpace(territoryID))
-	if territoryID == "" {
-		return iapPriceEntry{}, false
-	}
-
-	var best iapPriceEntry
-	found := false
-
-	for _, entry := range entries {
-		if entry.TerritoryID != territoryID {
-			continue
-		}
-		if !entryActiveOn(entry, date) {
-			continue
-		}
-		if !found || iapPriceEntryIsNewer(entry, best) {
-			best = entry
-			found = true
-		}
-	}
-
-	return best, found
+	return shared.FindActiveSchedulePriceEntry(entries, territoryID, date)
 }
 
 // entryActiveOn reports whether entry applies on date, a pricing date from
 // shared.PricingDate.
 func entryActiveOn(entry iapPriceEntry, date time.Time) bool {
-	return shared.PriceActiveOn(entry.StartAt, entry.EndAt, date)
+	return shared.SchedulePriceEntryActiveOn(entry, date)
 }
 
 func iapPriceEntryIsNewer(candidate, existing iapPriceEntry) bool {
-	switch {
-	case candidate.StartAt == nil && existing.StartAt != nil:
-		return false
-	case candidate.StartAt != nil && existing.StartAt == nil:
-		return true
-	case candidate.StartAt != nil && existing.StartAt != nil:
-		if !candidate.StartAt.Equal(*existing.StartAt) {
-			return candidate.StartAt.After(*existing.StartAt)
-		}
-	}
-	if candidate.Manual != existing.Manual {
-		return candidate.Manual && !existing.Manual
-	}
-	return candidate.PricePointID > existing.PricePointID
+	return shared.SchedulePriceEntryIsNewer(candidate, existing)
 }
 
 func newIAPPriceEntry(territoryID, pricePointID, startDate, endDate string, manual bool) iapPriceEntry {
-	return iapPriceEntry{
-		TerritoryID:  strings.ToUpper(strings.TrimSpace(territoryID)),
-		PricePointID: strings.TrimSpace(pricePointID),
-		StartDate:    strings.TrimSpace(startDate),
-		EndDate:      strings.TrimSpace(endDate),
-		Manual:       manual,
-		StartAt:      parseScheduleDate(startDate),
-		EndAt:        parseScheduleDate(endDate),
-	}
-}
-
-func parseScheduleDate(value string) *time.Time {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return nil
-	}
-	parsed, err := time.Parse(iapPricesDateLayout, value)
-	if err != nil {
-		return nil
-	}
-	normalized := parsed.UTC()
-	return &normalized
+	return shared.NewSchedulePriceEntry(territoryID, pricePointID, startDate, endDate, manual)
 }
 
 func decodeIAPPriceResourceID(resourceID string) (string, string, bool) {
@@ -890,16 +837,9 @@ func decodeIAPPriceResourceMetadata(resourceID string) (iapPriceResourceMetadata
 		IAPID:        decoded.ProductID,
 		TerritoryID:  decoded.TerritoryID,
 		PricePointID: decoded.PricePointID,
-		StartDate:    scheduleDateFromUnixSeconds(decoded.StartDateSeconds),
-		EndDate:      scheduleDateFromUnixSeconds(decoded.EndDateSeconds),
+		StartDate:    shared.ScheduleDateFromUnixSeconds(decoded.StartDateSeconds),
+		EndDate:      shared.ScheduleDateFromUnixSeconds(decoded.EndDateSeconds),
 	}, true
-}
-
-func scheduleDateFromUnixSeconds(seconds float64) string {
-	if seconds <= 0 {
-		return ""
-	}
-	return time.Unix(int64(seconds), 0).UTC().Format(iapPricesDateLayout)
 }
 
 func relationshipID(relationships json.RawMessage, key string) (string, error) {
@@ -931,32 +871,11 @@ func relationshipID(relationships json.RawMessage, key string) (string, error) {
 }
 
 func dateOnlyUTC(value time.Time) time.Time {
-	return time.Date(value.UTC().Year(), value.UTC().Month(), value.UTC().Day(), 0, 0, 0, 0, time.UTC)
+	return shared.DateOnlyUTC(value)
 }
 
 func dedupePriceEntries(entries []iapPriceEntry) []iapPriceEntry {
-	if len(entries) < 2 {
-		return entries
-	}
-
-	unique := make([]iapPriceEntry, 0, len(entries))
-	seen := make(map[string]struct{}, len(entries))
-	for _, entry := range entries {
-		key := strings.Join([]string{
-			entry.TerritoryID,
-			entry.PricePointID,
-			entry.StartDate,
-			entry.EndDate,
-			fmt.Sprintf("%t", entry.Manual),
-		}, "|")
-		if _, exists := seen[key]; exists {
-			continue
-		}
-		seen[key] = struct{}{}
-		unique = append(unique, entry)
-	}
-
-	return unique
+	return shared.DedupeSchedulePriceEntries(entries)
 }
 
 func printIAPPricesResult(d *shared.Deps, result *iapPricesResult, format string, pretty bool) error {

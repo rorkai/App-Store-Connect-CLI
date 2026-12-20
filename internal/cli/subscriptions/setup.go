@@ -844,7 +844,7 @@ func executeSubscriptionsSetup(ctx context.Context, d *shared.Deps, opts subscri
 		}
 		screenshotResp, err := createOrResumeSubscriptionReviewScreenshot(ctx, d, client, result.SubscriptionID, snapshot, info, checksum.Hash)
 		if err != nil {
-			return failSubscriptionsSetupStep(result, subscriptionsSetupStepUploadReviewScreenshot, err, "failed to upload review screenshot")
+			return failSubscriptionsSetupStep(result, subscriptionsSetupStepUploadReviewScreenshot, remapSubscriptionSetupReviewScreenshotDiagnostic(err), "failed to upload review screenshot")
 		}
 		result.ReviewScreenshotID = strings.TrimSpace(screenshotResp.Data.ID)
 		result.Steps = append(result.Steps, subscriptionsSetupStepResult{
@@ -1176,11 +1176,12 @@ func verifySubscriptionsSetupState(ctx context.Context, d *shared.Deps, client *
 		verification.ReviewScreenshotState = subscriptionReviewScreenshotDeliveryState(screenshotResp)
 		if verification.ReviewScreenshotState != "COMPLETE" {
 			verification.Status = "failed"
-			message := fmt.Sprintf("review screenshot delivery is %q, expected COMPLETE", verification.ReviewScreenshotState)
 			if verification.ReviewScreenshotState == "FAILED" {
-				message = subscriptionReviewScreenshotDeliveryError(screenshotResp).Error()
+				deliveryErr := remapSubscriptionSetupReviewScreenshotDiagnostic(subscriptionReviewScreenshotDeliveryError(screenshotResp))
+				return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: deliveryErr.Error()}, deliveryErr
 			}
-			return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: message}, fmt.Errorf("%s", message)
+			message := fmt.Sprintf("review screenshot delivery is %q, expected COMPLETE", verification.ReviewScreenshotState)
+			return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: message}, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("%s", message)), shared.DiagnosticStateNotReady, "")
 		}
 		value := true
 		verification.ReviewScreenshotVerified = &value
@@ -1600,6 +1601,13 @@ func buildSubscriptionSetupPriceMatrix(basePricePointID, baseTerritory string, a
 	return matrix, nil
 }
 
+func remapSubscriptionSetupReviewScreenshotDiagnostic(err error) error {
+	if diag, ok := shared.DiagnosticFromError(err); ok && diag.Parameter == "--file" {
+		return shared.WithDiagnostic(err, diag.Code, "--review-screenshot")
+	}
+	return err
+}
+
 func findExistingSubscriptionSetupGroup(ctx context.Context, client *asc.Client, appID, referenceName string) (string, bool, error) {
 	referenceName = strings.TrimSpace(referenceName)
 	if referenceName == "" {
@@ -1640,7 +1648,11 @@ func findExistingSubscriptionSetupGroup(ctx context.Context, client *asc.Client,
 		return "", false, err
 	}
 	if len(foundIDs) > 1 {
-		return "", false, fmt.Errorf("multiple subscription groups match reference name %q; pass --group-id to choose one", referenceName)
+		return "", false, shared.WithDiagnostic(
+			shared.NewValidationError(fmt.Errorf("multiple subscription groups match reference name %q; pass --group-id to choose one", referenceName)),
+			shared.DiagnosticResourceConflict,
+			"--group-reference-name",
+		)
 	}
 	var foundID string
 	if len(foundIDs) == 1 {
