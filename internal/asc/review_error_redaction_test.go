@@ -241,8 +241,20 @@ func TestSubmittedPasswordRedactionPreservesRetryMetadata(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("errors.Is(context.Canceled) = false, want true: %v", err)
 		}
+		if !IsRetryBudgetExhausted(err) {
+			t.Fatalf("IsRetryBudgetExhausted = false, want true: %v", err)
+		}
+		if !IsRetryable(err) {
+			t.Fatalf("IsRetryable = false, want true: %v", err)
+		}
 		if got, ok := errors.AsType[*retryCancelledError](err); !ok || strings.Contains(got.Error(), password) {
 			t.Fatalf("retryCancelledError ok=%v err=%v", ok, got)
+		}
+		if got, ok := errors.AsType[*retryBudgetExceededError](err); !ok || strings.Contains(got.Error(), password) {
+			t.Fatalf("retryBudgetExceededError ok=%v err=%v", ok, got)
+		}
+		if got, ok := errors.AsType[*retryableStatusError](err); !ok || strings.Contains(got.Error(), password) {
+			t.Fatalf("retryableStatusError ok=%v err=%v", ok, got)
 		}
 	})
 }

@@ -150,11 +150,16 @@ func (c *Client) UploadAssetLibraryVideoWithCategory(ctx context.Context, stderr
 		var getErr error
 		raw, getErr = request("GET", path, nil)
 		if getErr != nil {
-			if ctx.Err() != nil || errors.Is(getErr, context.Canceled) || errors.Is(getErr, context.DeadlineExceeded) {
-				return result, WithUploadPhase(UploadPhaseCommit, errors.Join(
+			ctxErr := ctx.Err()
+			if ctxErr != nil || errors.Is(getErr, context.Canceled) || errors.Is(getErr, context.DeadlineExceeded) {
+				joined := []error{
 					fmt.Errorf("commit video %s: %w", result.VideoID, err),
 					fmt.Errorf("confirm video %s commit: %w", result.VideoID, getErr),
-				))
+				}
+				if ctxErr != nil && !errors.Is(getErr, ctxErr) {
+					joined = append(joined, ctxErr)
+				}
+				return result, WithUploadPhase(UploadPhaseCommit, errors.Join(joined...))
 			}
 			return result, commitErr
 		}
@@ -237,9 +242,11 @@ func (c *Client) UploadAssetLibraryVideoWithCategory(ctx context.Context, stderr
 		if attrs.State == "FAILED" {
 			return false, fmt.Errorf("video processing reached FAILED")
 		}
+		width, height := 0, 0
 		if attrs.PreviewFrameImage != nil && attrs.PreviewFrameImage.Image != nil {
-			result.Width, result.Height = attrs.PreviewFrameImage.Image.Width, attrs.PreviewFrameImage.Image.Height
+			width, height = attrs.PreviewFrameImage.Image.Width, attrs.PreviewFrameImage.Image.Height
 		}
+		result.Width, result.Height = width, height
 		frameState := ""
 		if attrs.PreviewFrameImage != nil && attrs.PreviewFrameImage.State != nil {
 			frameState = attrs.PreviewFrameImage.State.State
@@ -266,7 +273,7 @@ func (c *Client) UploadAssetLibraryVideoWithCategory(ctx context.Context, stderr
 					return false, fmt.Errorf("processed video poster differs from requested time code")
 				}
 			}
-			frameReady = frameState == "COMPLETE" && result.Width > 0 && result.Height > 0 && attrs.PreviewFrameTimeCode != ""
+			frameReady = frameState == "COMPLETE" && width > 0 && height > 0 && attrs.PreviewFrameTimeCode != ""
 			videoAvailable = videoAvailable || explicitNull
 		}
 		result.Ready = attrs.State == "PREPARE_FOR_SUBMISSION" && attrs.SpecID != "" && videoAvailable && frameReady

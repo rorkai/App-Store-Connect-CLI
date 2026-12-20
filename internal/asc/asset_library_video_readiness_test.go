@@ -341,7 +341,11 @@ func TestUploadAssetLibraryVideoCommitReadBackRecovery(t *testing.T) {
 				}, nil
 			default:
 				cancel()
-				return nil, context.Canceled
+				return &http.Response{
+					StatusCode: http.StatusNotFound,
+					Header:     make(http.Header),
+					Body:       io.NopCloser(strings.NewReader(`{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`)),
+				}, nil
 			}
 		})}
 
@@ -351,6 +355,9 @@ func TestUploadAssetLibraryVideoCommitReadBackRecovery(t *testing.T) {
 		result, err := client.UploadAssetLibraryVideoWithCategory(ctx, io.Discard, "library", "clip.mp4", file, 3, "CREATIVE_ASSETS", "", "", nil)
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("err = %v, want context.Canceled preserved", err)
+		}
+		if !strings.Contains(err.Error(), "commit video video1") {
+			t.Fatalf("err = %v, want original commit error preserved", err)
 		}
 		if UploadPhaseOf(err) != UploadPhaseCommit || result.FailedPhase != string(UploadPhaseCommit) {
 			t.Fatalf("phase = %q / result.FailedPhase = %q, want %q", UploadPhaseOf(err), result.FailedPhase, UploadPhaseCommit)

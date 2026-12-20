@@ -238,6 +238,16 @@ func TestNewUploadClient_RaisesMaxIdleConnsPerHost(t *testing.T) {
 	}
 }
 
+type closeTrackingConn struct {
+	net.Conn
+	closed *atomic.Bool
+}
+
+func (c *closeTrackingConn) Close() error {
+	c.closed.Store(true)
+	return c.Conn.Close()
+}
+
 func TestEphemeralUploadClosesIdleConnections(t *testing.T) {
 	tests := []struct {
 		name string
@@ -259,21 +269,32 @@ func TestEphemeralUploadClosesIdleConnections(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			closedCh := make(chan struct{}, 1)
-			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				_, _ = io.Copy(io.Discard, r.Body)
 				w.WriteHeader(http.StatusOK)
 			}))
-			server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
-				if state == http.StateClosed {
-					select {
-					case closedCh <- struct{}{}:
-					default:
-					}
-				}
-			}
-			server.Start()
 			defer server.Close()
+
+			var connClosed atomic.Bool
+			baseTransport, ok := http.DefaultTransport.(*http.Transport)
+			if !ok {
+				t.Fatalf("expected *http.Transport default, got %T", http.DefaultTransport)
+			}
+			tracked := baseTransport.Clone()
+			var dialer net.Dialer
+			tracked.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+				conn, err := dialer.DialContext(ctx, network, addr)
+				if err != nil {
+					return nil, err
+				}
+				return &closeTrackingConn{Conn: conn, closed: &connClosed}, nil
+			}
+			prevTransport := http.DefaultTransport
+			http.DefaultTransport = tracked
+			t.Cleanup(func() {
+				http.DefaultTransport = prevTransport
+				tracked.CloseIdleConnections()
+			})
 
 			file := createTempAssetFile(t, []byte("abc"))
 			defer file.Close()
@@ -282,10 +303,7 @@ func TestEphemeralUploadClosesIdleConnections(t *testing.T) {
 			if err := tc.run(context.Background(), file, ops); err != nil {
 				t.Fatalf("%s error = %v", tc.name, err)
 			}
-
-			select {
-			case <-closedCh:
-			case <-time.After(2 * time.Second):
+			if !connClosed.Load() {
 				t.Fatalf("%s left ephemeral upload keep-alive connection open after return", tc.name)
 			}
 		})
