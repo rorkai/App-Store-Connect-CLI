@@ -298,7 +298,7 @@ Examples:
 				requestCtx, cancel := newWebRequestContextWith(ctx, d)
 				defer cancel()
 				if err := webcore.ValidateSessionBundle(requestCtx, bundle); err != nil {
-					return fmt.Errorf("web auth import failed: live session validation: %w", err)
+					return classifyExpiredWebSessionBundle(fmt.Errorf("web auth import failed: live session validation: %w", err))
 				}
 			}
 			existing, ok, err := webcore.LoadCachedSession(bundle.AppleID)
@@ -366,6 +366,8 @@ func classifyWebAuthImportPersistError(err error) error {
 	switch {
 	case errors.Is(err, webcore.ErrSessionCacheDisabled):
 		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticStateNotReady, "")
+	case errors.Is(err, webcore.ErrSessionBundleUnusable):
+		return classifyExpiredWebSessionBundle(wrapped)
 	case errors.Is(err, os.ErrExist):
 		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticResourceConflict, "--overwrite")
 	case errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
@@ -377,6 +379,20 @@ func classifyWebAuthImportPersistError(err error) error {
 	default:
 		return wrapped
 	}
+}
+
+// classifyExpiredWebSessionBundle types a bundle whose cookies have all
+// expired, or that Apple no longer accepts, as a rejected session.
+func classifyExpiredWebSessionBundle(err error) error {
+	if !errors.Is(err, webcore.ErrCachedSessionExpired) && !errors.Is(err, webcore.ErrSessionBundleUnusable) {
+		return err
+	}
+	hint := "The exported web session has expired. Export a fresh one with 'asc web auth export --output-path FILE' on a machine with a live session, or sign in with 'asc web auth login --apple-id EMAIL'."
+	return shared.WithRecoveryHints(
+		shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticAuthenticationRejected, ""),
+		hint,
+		shared.JSONHint(hint),
+	)
 }
 
 func readWebSessionBundleFile(d *shared.Deps, path string) ([]byte, error) {
