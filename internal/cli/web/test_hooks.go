@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -34,14 +33,6 @@ func SetResolveWebSession(fn any) func() {
 	return func() {
 		resolveSessionFn = prev
 		resolveSessionWithoutPersistFn = prevNoPersist
-	}
-}
-
-func SetWebAppRemovalSettleWindow(timeout, interval time.Duration) func() {
-	prevTimeout, prevInterval := webAppRemovalSettleTimeout, webAppRemovalSettleInterval
-	webAppRemovalSettleTimeout, webAppRemovalSettleInterval = timeout, interval
-	return func() {
-		webAppRemovalSettleTimeout, webAppRemovalSettleInterval = prevTimeout, prevInterval
 	}
 }
 

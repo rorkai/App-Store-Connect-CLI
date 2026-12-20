@@ -7,7 +7,7 @@ import (
 	"flag"
 	"strings"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -221,7 +221,6 @@ func TestWebRemovedAppsRestoreCallOrderAndJSON(t *testing.T) {
 		getWebAppRemovalStateFn = origVerify
 		setRemovedWebAppPermissionFn = origPermission
 	})
-	t.Cleanup(SetWebAppRemovalSettleWindow(time.Second, time.Millisecond))
 	newWebClientFn = func(*webcore.AuthSession) *webcore.Client { return &webcore.Client{} }
 	calls := []string{}
 	restoreRemovedWebAppFn = func(context.Context, *webcore.Client, string) error { calls = append(calls, "restore"); return nil }
@@ -238,11 +237,13 @@ func TestWebRemovedAppsRestoreCallOrderAndJSON(t *testing.T) {
 	if err := cmd.FlagSet.Parse([]string{"--app", "123", "--access", "full", "--confirm", "--output", "json"}); err != nil {
 		t.Fatal(err)
 	}
+	var execErr error
 	stdout, stderr := runWithWebTestDeps(depsStdout, depsStderr, func() {
-		if err := cmd.Exec(context.Background(), nil); err != nil {
-			t.Fatal(err)
-		}
+		synctest.Test(t, func(*testing.T) { execErr = cmd.Exec(context.Background(), nil) })
 	})
+	if execErr != nil {
+		t.Fatal(execErr)
+	}
 	if stderr != "" {
 		t.Fatalf("unexpected stderr: %q", stderr)
 	}
@@ -343,7 +344,6 @@ func TestWebRemovedAppsRestoreStopsAtFailure(t *testing.T) {
 				return &webcore.AuthSession{}, "cache", nil
 			})
 			t.Cleanup(restoreSession)
-			t.Cleanup(SetWebAppRemovalSettleWindow(20*time.Millisecond, time.Millisecond))
 			origClient, origRestore, origVerify, origPermission := newWebClientFn, restoreRemovedWebAppFn, getWebAppRemovalStateFn, setRemovedWebAppPermissionFn
 			t.Cleanup(func() {
 				newWebClientFn = origClient
@@ -367,7 +367,9 @@ func TestWebRemovedAppsRestoreStopsAtFailure(t *testing.T) {
 				t.Fatal(err)
 			}
 			var gotErr error
-			runWithWebTestDeps(depsStdout, depsStderr, func() { gotErr = cmd.Exec(context.Background(), nil) })
+			runWithWebTestDeps(depsStdout, depsStderr, func() {
+				synctest.Test(t, func(*testing.T) { gotErr = cmd.Exec(context.Background(), nil) })
+			})
 			if gotErr == nil || !strings.Contains(gotErr.Error(), tc.want) {
 				t.Fatalf("expected %q in %v", tc.want, gotErr)
 			}

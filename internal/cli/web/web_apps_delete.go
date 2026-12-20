@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -20,32 +19,38 @@ var getWebAppRemovalStateFn = func(ctx context.Context, client *webcore.Client, 
 	return client.GetAppRemovalState(ctx, appID)
 }
 
-var (
-	webAppRemovalSettleTimeout  = 20 * time.Second
+const (
+	webAppRemovalSettleReads    = 10
 	webAppRemovalSettleInterval = 2 * time.Second
 )
 
 // waitForWebAppRemovalState re-reads an app after a removal or restore PATCH
-// until it reports the wanted removed state or the settle window ends, because
-// a read right after the PATCH can still show the previous value. It returns
-// the last state read; the caller decides whether that state confirms the
-// change.
+// until it reports the wanted removed state, because a read right after the
+// PATCH can still show the previous value. It stops after a fixed number of
+// reads or when ctx ends after a read, and returns the last state read; the
+// caller decides whether that state confirms the change.
 func waitForWebAppRemovalState(ctx context.Context, client *webcore.Client, appID string, wantRemoved bool) (*webcore.AppRemovalState, error) {
-	settleCtx, cancel := shared.ContextWithTimeoutDuration(ctx, webAppRemovalSettleTimeout)
-	defer cancel()
 	var last *webcore.AppRemovalState
-	_, err := asc.PollUntil(settleCtx, webAppRemovalSettleInterval, func(ctx context.Context) (*webcore.AppRemovalState, bool, error) {
+	for read := 1; ; read++ {
 		state, err := getWebAppRemovalStateFn(ctx, client, appID)
 		if err != nil {
-			return nil, false, err
+			if last != nil && ctx.Err() != nil {
+				return last, nil
+			}
+			return nil, err
 		}
 		last = state
-		return state, state != nil && state.RemovedKnown && state.Removed == wantRemoved, nil
-	})
-	if err != nil && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) && last != nil {
-		return last, nil
+		if (state != nil && state.RemovedKnown && state.Removed == wantRemoved) || read == webAppRemovalSettleReads {
+			return state, nil
+		}
+		timer := time.NewTimer(webAppRemovalSettleInterval)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return last, nil
+		case <-timer.C:
+		}
 	}
-	return last, err
 }
 
 var appRemovalBlockedStates = map[string]struct{}{

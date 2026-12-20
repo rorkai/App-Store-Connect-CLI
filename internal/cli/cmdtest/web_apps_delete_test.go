@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	cmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	webcmd "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/web"
@@ -155,7 +155,6 @@ func TestWebAppsDeleteRunRejectsIneligibleAppWithoutPatch(t *testing.T) {
 }
 
 func TestWebAppsDeleteRunReReadsAndFailsWhenPatchDoesNotRemove(t *testing.T) {
-	t.Cleanup(webcmd.SetWebAppRemovalSettleWindow(20*time.Millisecond, time.Millisecond))
 	var patchCalls, postPatchGets int
 	restoreSession := webcmd.SetResolveWebSession(func(ctx context.Context, appleID, password, twoFactorCode string) (*webcore.AuthSession, string, error) {
 		return &webcore.AuthSession{
@@ -204,7 +203,11 @@ func TestWebAppsDeleteRunReReadsAndFailsWhenPatchDoesNotRemove(t *testing.T) {
 	})
 	t.Cleanup(restoreSession)
 
-	stdout, stderr, code := runWithDeps(t, nil, "web", "apps", "delete", "--app", "1234567890", "--confirm", "--output", "json")
+	var stdout, stderr string
+	var code int
+	synctest.Test(t, func(t *testing.T) {
+		stdout, stderr, code = runWithDeps(t, nil, "web", "apps", "delete", "--app", "1234567890", "--confirm", "--output", "json")
+	})
 	if code != cmd.ExitError {
 		t.Fatalf("exit code = %d, want %d; stdout=%q stderr=%q", code, cmd.ExitError, stdout, stderr)
 	}
@@ -217,8 +220,8 @@ func TestWebAppsDeleteRunReReadsAndFailsWhenPatchDoesNotRemove(t *testing.T) {
 	if patchCalls != 1 {
 		t.Fatalf("expected one PATCH, got %d", patchCalls)
 	}
-	if postPatchGets < 1 {
-		t.Fatalf("expected a post-PATCH re-read, got %d", postPatchGets)
+	if postPatchGets != 10 {
+		t.Fatalf("expected ten post-PATCH re-reads before giving up, got %d", postPatchGets)
 	}
 }
 
@@ -316,7 +319,6 @@ func TestWebAppsDeleteRunSuccessReceiptUsesRereadState(t *testing.T) {
 
 func runWebAppsDeleteSuccessReceipt(t *testing.T, staleReads int) {
 	t.Helper()
-	t.Cleanup(webcmd.SetWebAppRemovalSettleWindow(time.Second, time.Millisecond))
 	var patchCalls, postPatchGets int
 	restoreSession := webcmd.SetResolveWebSession(func(ctx context.Context, appleID, password, twoFactorCode string) (*webcore.AuthSession, string, error) {
 		return &webcore.AuthSession{
@@ -366,7 +368,11 @@ func runWebAppsDeleteSuccessReceipt(t *testing.T, staleReads int) {
 	})
 	t.Cleanup(restoreSession)
 
-	stdout, stderr, code := runWithDeps(t, nil, "web", "apps", "delete", "--app", "1234567890", "--confirm", "--output", "json")
+	var stdout, stderr string
+	var code int
+	synctest.Test(t, func(t *testing.T) {
+		stdout, stderr, code = runWithDeps(t, nil, "web", "apps", "delete", "--app", "1234567890", "--confirm", "--output", "json")
+	})
 	if code != cmd.ExitSuccess {
 		t.Fatalf("exit code = %d, want %d; stdout=%q stderr=%q", code, cmd.ExitSuccess, stdout, stderr)
 	}
