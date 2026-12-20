@@ -1,7 +1,6 @@
 package localizations
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1119,7 +1118,22 @@ func localizationUploadReportedError(failed int, uploadErr error, artifactError 
 	if strings.TrimSpace(artifactError) != "" {
 		message += "; write failure artifact: " + artifactError
 	}
-	return shared.NewReportedError(shared.NewBatchWriteError(message, cmp.Or(shared.KeepReadOnlyRefusal(nil, uploadErr), uploadErr)))
+	cause := shared.KeepReadOnlyRefusal(nil, uploadErr)
+	if cause == nil {
+		cause = firstJoinedError(uploadErr)
+	}
+	return shared.NewReportedError(shared.NewBatchWriteError(message, cause))
+}
+
+func firstJoinedError(err error) error {
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		for _, item := range joined.Unwrap() {
+			if item != nil {
+				return item
+			}
+		}
+	}
+	return err
 }
 
 func sharedVersionLocalizationValuesNeedUpdateContext(valuesByLocale map[string]map[string]string) bool {

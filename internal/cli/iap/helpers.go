@@ -21,7 +21,7 @@ var validOfferCodeEligibilities = map[string]struct{}{
 }
 
 func contextWithAssetUploadTimeout(ctx context.Context, d *shared.Deps) (context.Context, context.CancelFunc) {
-	return d.ResolvedTimeout(ctx, iapAssetUploadDefaultTimeout)
+	return d.ResolvedUploadTimeout(ctx, iapAssetUploadDefaultTimeout)
 }
 
 func parseOfferCodeEligibilities(value string) ([]string, error) {

@@ -141,3 +141,11 @@ func zshReplacementCommandArguments(t *testing.T, command string) []string {
 	}
 	return strings.Split(strings.TrimSuffix(string(output), "\x00"), "\x00")
 }
+
+func TestWaitForIAPReviewScreenshotDeliveryQuotesScreenshotIDOnTimeout(t *testing.T) {
+	screenshotID := "shot $(printf INJECTED)"
+	quoted := shellQuotedRemediationArgument(screenshotID, "SCREENSHOT_ID")
+	if quoted != "'shot $(printf INJECTED)'" {
+		t.Fatalf("shellQuotedRemediationArgument(%q) = %q, want single-quoted literal", screenshotID, quoted)
+	}
+}

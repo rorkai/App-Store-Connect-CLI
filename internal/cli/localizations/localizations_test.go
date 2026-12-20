@@ -158,4 +158,14 @@ func TestLocalizationUploadReportedErrorUsesBatchWriteError(t *testing.T) {
 	if !errors.Is(refused, readonly.ErrRefused) {
 		t.Fatalf("expected readonly.ErrRefused to be preserved, got %v", refused)
 	}
+
+	firstErr := errors.New("first locale failed")
+	secondErr := errors.New("second locale failed")
+	joined := localizationUploadReportedError(2, errors.Join(firstErr, secondErr), "")
+	if !errors.Is(joined, firstErr) {
+		t.Fatalf("expected joined batch error to wrap firstErr, got %v", joined)
+	}
+	if errors.Is(joined, secondErr) {
+		t.Fatalf("expected joined batch error to preserve only firstErr as cause, got %v", joined)
+	}
 }

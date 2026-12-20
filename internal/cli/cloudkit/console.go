@@ -59,14 +59,29 @@ type consoleStatus struct {
 }
 
 func printConsoleStatus(d *shared.Deps, status consoleStatus, format string, pretty bool) error {
+	state := consoleSessionState(status)
 	rows := [][]string{}
 	for _, team := range status.Teams {
-		rows = append(rows, []string{status.AppleID, team.TeamID, team.TeamName})
+		rows = append(rows, []string{status.AppleID, state, team.TeamID, team.TeamName})
 	}
 	if len(rows) == 0 {
-		rows = append(rows, []string{status.AppleID, "", ""})
+		rows = append(rows, []string{status.AppleID, state, "", ""})
 	}
-	return d.PrintOutputRows(status, format, pretty, []string{"Apple Account", "Team ID", "Team"}, rows)
+	return d.PrintOutputRows(status, format, pretty, []string{"Apple Account", "Status", "Team ID", "Team"}, rows)
+}
+
+func consoleSessionState(status consoleStatus) string {
+	switch {
+	case status.Authenticated:
+		if status.Source != "" {
+			return fmt.Sprintf("authenticated (%s)", status.Source)
+		}
+		return "authenticated"
+	case status.Expired:
+		return "expired"
+	default:
+		return "not authenticated"
+	}
 }
 
 func consoleLoginCommand(d *shared.Deps) *ffcli.Command {

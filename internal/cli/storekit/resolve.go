@@ -77,6 +77,8 @@ func resolveCredentialsWithSource(flags commonFlags) (storekitapi.Credentials, s
 		if err != nil {
 			if isMissingCredentials(err) {
 				err = missingCredentialsError(err)
+			} else {
+				err = wrapKeychainReadError(err, true)
 			}
 			return storekitapi.Credentials{}, "", err
 		}
@@ -101,6 +103,8 @@ func resolveCredentialsWithSource(flags commonFlags) (storekitapi.Credentials, s
 	if err != nil {
 		if isMissingCredentials(err) {
 			err = missingCredentialsError(fmt.Errorf("%w; %s", err, credentialsRemediation))
+		} else {
+			err = wrapKeychainReadError(err, false)
 		}
 		return storekitapi.Credentials{}, "", err
 	}
@@ -124,6 +128,29 @@ func isMissingCredentials(err error) bool {
 // whose rendered hint points at App Store Connect credentials.
 func missingCredentialsError(err error) error {
 	return shared.NewErrorWithCause(err, storekitapi.ErrMissingCredentials)
+}
+
+func wrapKeychainReadError(err error, namedProfile bool) error {
+	if !errors.Is(err, auth.ErrKeychainReadFailed) {
+		return err
+	}
+	var hint string
+	switch {
+	case errors.Is(err, auth.ErrKeychainAccessDenied) || errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
+		if namedProfile {
+			hint = `Run ` + "`asc storekit auth status`" + ` once in Terminal and choose "Always Allow", or set ASC_STOREKIT_BYPASS_KEYCHAIN=1 and configure the profile in the config file (or unset --storekit-profile and ASC_STOREKIT_PROFILE to use ASC_STOREKIT_* environment variables).`
+		} else {
+			hint = `Run ` + "`asc storekit auth status`" + ` once in Terminal and choose "Always Allow", or set ASC_STOREKIT_BYPASS_KEYCHAIN=1 to use config-file or ASC_STOREKIT_* environment credentials.`
+		}
+	default:
+		if namedProfile {
+			hint = `Check StoreKit keychain access with ` + "`asc storekit auth status`" + `, or set ASC_STOREKIT_BYPASS_KEYCHAIN=1 and configure the profile in the config file (or unset --storekit-profile and ASC_STOREKIT_PROFILE to use ASC_STOREKIT_* environment variables).`
+		} else {
+			hint = `Check StoreKit keychain access with ` + "`asc storekit auth status`" + `, or set ASC_STOREKIT_BYPASS_KEYCHAIN=1 to use config-file or ASC_STOREKIT_* environment credentials.`
+		}
+	}
+	err = shared.WithDiagnostic(err, shared.DiagnosticDependencyFailed, "")
+	return shared.WithRecoveryHints(err, hint, shared.JSONHint(hint))
 }
 
 func credentialsFromEnvironment() (storekitapi.Credentials, bool, error) {

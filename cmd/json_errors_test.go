@@ -943,3 +943,33 @@ func runJSONErrorEnvelope(t *testing.T, configure func(*shared.Deps), args []str
 		}
 	}
 }
+
+func TestWriteJSONErrorMutationOutcomeUnknownPreservesHTTPStatus(t *testing.T) {
+	apiErr := &asc.APIError{
+		StatusCode: http.StatusGatewayTimeout,
+		Title:      "Gateway Timeout",
+	}
+	err := shared.NewReportedError(shared.NewBatchWriteError("import failed", &shared.MutationOutcomeUnknownError{Err: apiErr}))
+
+	var out bytes.Buffer
+	writeJSONError(&out, ExitError, "", "asc subscriptions offers introductory import", err, "")
+
+	var envelope struct {
+		Error jsonError `json:"error"`
+	}
+	if decodeErr := json.Unmarshal(out.Bytes(), &envelope); decodeErr != nil {
+		t.Fatalf("decode JSON error %q: %v", out.String(), decodeErr)
+	}
+	if envelope.Error.HTTPStatus != http.StatusGatewayTimeout {
+		t.Fatalf("http_status = %d, want %d", envelope.Error.HTTPStatus, http.StatusGatewayTimeout)
+	}
+	if envelope.Error.Type != "request_failed" {
+		t.Fatalf("type = %q, want request_failed", envelope.Error.Type)
+	}
+	if strings.Contains(envelope.Error.Message, "rejected the request") {
+		t.Fatalf("message = %q, must not claim the provider rejected the request", envelope.Error.Message)
+	}
+	if !strings.Contains(strings.ToLower(envelope.Error.Message), "unknown") || !strings.Contains(strings.ToLower(envelope.Error.Hint), "verify") {
+		t.Fatalf("unexpected unknown-outcome JSON error: %+v", envelope.Error)
+	}
+}

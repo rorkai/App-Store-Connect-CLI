@@ -6,6 +6,8 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -111,5 +113,29 @@ func TestCredentialsFromEnvironmentAcceptSecretStoreKeyShapes(t *testing.T) {
 				t.Fatalf("ASC_STOREKIT_PRIVATE_KEY does not parse: %v", err)
 			}
 		})
+	}
+}
+
+func TestWrapKeychainReadErrorMapsStoreKitDiagnosticAndRecoveryHints(t *testing.T) {
+	baseErr := fmt.Errorf("keychain failed: %w", auth.ErrKeychainReadFailed)
+
+	defaultWrapped := wrapKeychainReadError(baseErr, false)
+	if diag, ok := shared.DiagnosticFromError(defaultWrapped); !ok || diag.Code != shared.DiagnosticDependencyFailed {
+		t.Fatalf("default DiagnosticFromError() = %#v, %v; want %q", diag, ok, shared.DiagnosticDependencyFailed)
+	}
+	if hinted, ok := errors.AsType[*shared.HintedError](defaultWrapped); !ok || !strings.Contains(hinted.Hint, "asc storekit auth status") || !strings.Contains(hinted.Hint, "ASC_STOREKIT_BYPASS_KEYCHAIN=1") {
+		t.Fatalf("default hinted error = %#v, %v; want StoreKit status and bypass guidance", hinted, ok)
+	}
+
+	namedWrapped := wrapKeychainReadError(baseErr, true)
+	if diag, ok := shared.DiagnosticFromError(namedWrapped); !ok || diag.Code != shared.DiagnosticDependencyFailed {
+		t.Fatalf("named DiagnosticFromError() = %#v, %v; want %q", diag, ok, shared.DiagnosticDependencyFailed)
+	}
+	hinted, ok := errors.AsType[*shared.HintedError](namedWrapped)
+	if !ok || !strings.Contains(hinted.Hint, "ASC_STOREKIT_BYPASS_KEYCHAIN=1") || !strings.Contains(hinted.Hint, "config file") || !strings.Contains(hinted.Hint, "unset --storekit-profile") {
+		t.Fatalf("named profile hinted error = %#v, %v; want config-file and unset-profile guidance", hinted, ok)
+	}
+	if jsonHint := shared.JSONRecoveryHint(namedWrapped); jsonHint != hinted.Hint {
+		t.Fatalf("JSONRecoveryHint() = %q, want %q", jsonHint, hinted.Hint)
 	}
 }

@@ -645,6 +645,9 @@ func subscriptionPriceImportFailure(summary *subscriptionPriceImportSummary) err
 		if !shared.IsValidationError(cause) {
 			return shared.NewErrorWithCause(err, cause)
 		}
+		if diag, ok := shared.DiagnosticFromError(cause); ok && diag.Code == shared.DiagnosticStateNotReady {
+			return shared.WithDiagnostic(shared.NewValidationError(err), diag.Code, diag.Parameter)
+		}
 	}
 	if summary.FailureArtifactError != "" {
 		return err

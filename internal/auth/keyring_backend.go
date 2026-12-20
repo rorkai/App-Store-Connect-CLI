@@ -17,7 +17,15 @@ import (
 )
 
 func isKeyringUnavailable(err error) bool {
-	return errors.Is(err, keyring.ErrNoAvailImpl)
+	if errors.Is(err, keyring.ErrNoAvailImpl) {
+		return true
+	}
+	if err == nil {
+		return false
+	}
+	// errSecNotAvailable (-25291): no keychain is available in this session.
+	code, ok := parseTrailingOSStatus(err.Error())
+	return ok && code == -25291
 }
 
 func keyringKey(name string) string {

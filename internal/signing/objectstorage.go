@@ -179,8 +179,9 @@ func NewObjectStorageStore(ctx context.Context, options ObjectStorageOptions) (*
 
 	loadOptions := []func(*config.LoadOptions) error{
 		// A buildable client lets the SDK apply AWS_CA_BUNDLE before the
-		// transport is wrapped with the no-redirect policy below.
-		config.WithHTTPClient(awshttp.NewBuildableClient()),
+		// transport is wrapped with the no-redirect policy below, and keeps
+		// STS credential refreshes bounded.
+		config.WithHTTPClient(awshttp.NewBuildableClient().WithTimeout(defaultRemoteRequestTimeout)),
 	}
 	if normalized.region != "" {
 		loadOptions = append(loadOptions, config.WithRegion(normalized.region))

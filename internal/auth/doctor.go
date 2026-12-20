@@ -863,9 +863,12 @@ func redactEnvironmentPrivateKeyPath(check *DoctorCheck, path string) {
 
 	recPairs := make([]string, 0, 6)
 	if command, safe := FilePermissionRemediationCommand(path); safe {
-		replacement := `chmod 600 "$ASC_PRIVATE_KEY_PATH"`
-		if strings.ContainsRune("-#=", rune(path[0])) {
-			replacement = `chmod 600 "./${ASC_PRIVATE_KEY_PATH:?}"`
+		replacement := "asc auth doctor --fix --confirm"
+		if rawEnv := os.Getenv("ASC_PRIVATE_KEY_PATH"); rawEnv == "" || rawEnv == path {
+			replacement = `chmod 600 "$ASC_PRIVATE_KEY_PATH"`
+			if strings.ContainsRune("-#=", rune(path[0])) {
+				replacement = `chmod 600 "./${ASC_PRIVATE_KEY_PATH:?}"`
+			}
 		}
 		recPairs = append(recPairs, command, replacement)
 	}

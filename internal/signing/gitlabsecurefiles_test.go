@@ -876,17 +876,24 @@ func TestGitLabSecureFilesErrorPreservationAndUploadDeadlineMarker(t *testing.T)
 		t.Fatalf("GitLab HTTP client Timeout = %v, want 0 (relying on boundedRequestContext)", store.client.Timeout)
 	}
 
-	if got := sanitizeGitLabError(fmt.Errorf("wrapped: %w", context.Canceled), gitLabTestToken); !errors.Is(got, context.Canceled) {
+	if got := sanitizeGitLabError(fmt.Errorf("wrapped: %w", context.Canceled), context.Canceled, gitLabTestToken); !errors.Is(got, context.Canceled) {
 		t.Fatalf("sanitizeGitLabError(Canceled) = %v, want context.Canceled", got)
 	}
-	if got := sanitizeGitLabError(fmt.Errorf("wrapped: %w", context.DeadlineExceeded), gitLabTestToken); !errors.Is(got, context.DeadlineExceeded) {
+	if got := sanitizeGitLabError(fmt.Errorf("wrapped: %w", context.DeadlineExceeded), context.DeadlineExceeded, gitLabTestToken); !errors.Is(got, context.DeadlineExceeded) {
 		t.Fatalf("sanitizeGitLabError(DeadlineExceeded) = %v, want context.DeadlineExceeded", got)
 	}
+	if got := sanitizeGitLabError(fmt.Errorf("dial tcp: %w", context.DeadlineExceeded), nil, gitLabTestToken); errors.Is(got, context.DeadlineExceeded) {
+		t.Fatalf("sanitizeGitLabError(dial timeout with live ctx) = %v, must not return context.DeadlineExceeded", got)
+	}
 
+	expiredCtx, expiredCancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer expiredCancel()
+	expiredReq, _ := http.NewRequestWithContext(expiredCtx, http.MethodGet, "https://gitlab.example.com", nil)
 	resp := &http.Response{
 		StatusCode: http.StatusOK,
 		Header:     http.Header{"Content-Type": []string{"application/json"}},
 		Body:       io.NopCloser(failingReader{err: fmt.Errorf("read with %s: %w", gitLabTestToken, context.DeadlineExceeded)}),
+		Request:    expiredReq,
 	}
 	if _, err := store.readJSON(resp, "list"); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("readJSON() error = %v, want context.DeadlineExceeded preserved", err)
@@ -938,13 +945,33 @@ func TestGitLabSecureFilesErrorPreservationAndUploadDeadlineMarker(t *testing.T)
 	}
 
 	name := gitLabTestPrefix + "/certs/distribution/serial.cer" + EncryptedArtifactSuffix
-	beforeHeaders := newUploadStore(func(req *http.Request) (*http.Response, error) {
+	dialTimeout := newUploadStore(func(req *http.Request) (*http.Response, error) {
 		assertUploadContext(req)
 		return nil, context.DeadlineExceeded
 	})
-	err = beforeHeaders.upload(context.Background(), name, []byte("ciphertext"))
+	err = dialTimeout.upload(context.Background(), name, []byte("ciphertext"))
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, asc.ErrUploadDeadline) {
+		t.Fatalf("upload() dial timeout with live upload context error = %v, must not be marked as upload deadline", err)
+	}
+
+	expiredUploadStore, err := NewGitLabSecureFilesStore(GitLabSecureFilesOptions{
+		Host:      "https://gitlab.example.com",
+		ProjectID: gitLabTestProject,
+		Prefix:    gitLabTestPrefix,
+		Token:     gitLabTestToken,
+		HTTPClient: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			return nil, req.Context().Err()
+		})},
+		UploadContext: func(ctx context.Context) (context.Context, context.CancelFunc) {
+			return context.WithDeadline(ctx, time.Now().Add(-time.Second))
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewGitLabSecureFilesStore() error: %v", err)
+	}
+	err = expiredUploadStore.upload(context.Background(), name, []byte("ciphertext"))
 	if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, asc.ErrUploadDeadline) {
-		t.Fatalf("upload() before-headers timeout error = %v, want context.DeadlineExceeded marked with asc.ErrUploadDeadline", err)
+		t.Fatalf("upload() expired upload deadline error = %v, want context.DeadlineExceeded marked with asc.ErrUploadDeadline", err)
 	}
 
 	afterHeaders := newUploadStore(func(req *http.Request) (*http.Response, error) {
@@ -953,6 +980,7 @@ func TestGitLabSecureFilesErrorPreservationAndUploadDeadlineMarker(t *testing.T)
 			StatusCode: http.StatusCreated,
 			Header:     http.Header{"Content-Type": []string{"application/json"}},
 			Body:       io.NopCloser(failingReader{err: context.DeadlineExceeded}),
+			Request:    expiredReq,
 		}, nil
 	})
 	err = afterHeaders.upload(context.Background(), name, []byte("ciphertext"))

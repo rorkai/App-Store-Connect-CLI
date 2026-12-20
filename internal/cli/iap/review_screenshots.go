@@ -479,7 +479,8 @@ func waitForIAPReviewScreenshotDelivery(ctx context.Context, d *shared.Deps, cli
 			if lastState != "" {
 				stateDetail = " after delivery state " + lastState
 			}
-			return nil, shared.MediaDeliveryTimeout(asc.MarkUploadDeadline(fmt.Errorf("timed out waiting for screenshot %s delivery%s: %w; the screenshot was uploaded and App Store Connect may still finish processing it; check status with `asc iap review-screenshots view --screenshot-id %s --output json`", screenshotID, stateDetail, err, screenshotID)), lastState)
+			quotedID := shellQuotedRemediationArgument(screenshotID, "SCREENSHOT_ID")
+			return nil, shared.MediaDeliveryTimeout(asc.MarkUploadDeadline(fmt.Errorf("timed out waiting for screenshot %s delivery%s: %w; the screenshot was uploaded and App Store Connect may still finish processing it; check status with `asc iap review-screenshots view --screenshot-id %s --output json`", screenshotID, stateDetail, err, quotedID)), lastState)
 		}
 		return nil, err
 	}

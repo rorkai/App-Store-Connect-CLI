@@ -533,7 +533,20 @@ func TestOpenCertificateExportDestinationParentNormalizesDarwinWorkingDirectoryA
 	if parent == nil {
 		t.Fatal("openCertificateExportDestinationParent() returned nil root")
 	}
-	if err := parent.Close(); err != nil {
-		t.Fatalf("close parent root: %v", err)
+	defer func() {
+		if err := parent.Close(); err != nil {
+			t.Fatalf("close parent root: %v", err)
+		}
+	}()
+	parentInfo, err := parent.Stat(".")
+	if err != nil {
+		t.Fatalf("parent.Stat(.) error: %v", err)
+	}
+	realInfo, err := os.Stat(realDir)
+	if err != nil {
+		t.Fatalf("os.Stat(realDir) error: %v", err)
+	}
+	if !os.SameFile(parentInfo, realInfo) {
+		t.Fatalf("opened destination parent does not match realDir via os.SameFile")
 	}
 }

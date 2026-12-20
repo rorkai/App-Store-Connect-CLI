@@ -673,10 +673,10 @@ func (c *WebServicesClient) waitForRetry(ctx context.Context, attempt int, apiEr
 	if apiErr.RetryAfter > 0 {
 		delay = apiErr.RetryAfter
 	}
-	wait := min(delay, MaxRetryAfter)
-	if deadline, ok := ctx.Deadline(); ok && deadline.Sub(c.now()) <= wait {
+	if deadline, ok := ctx.Deadline(); ok && deadline.Sub(c.now()) <= delay {
 		return apiErr
 	}
+	wait := min(delay, MaxRetryAfter)
 	if err := c.sleep(ctx, wait); err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
 			return apiErr

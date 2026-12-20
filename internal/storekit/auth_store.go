@@ -369,7 +369,7 @@ func (e keychainReadFailure) Is(target error) bool { return target == auth.ErrKe
 func keychainReadError(err error) error {
 	wrapped := auth.WrapKeychainAccessError(err, "asc storekit auth status", storeKitBypassKeychainEnvVar)
 	if !errors.Is(wrapped, auth.ErrKeychainAccessDenied) && !errors.Is(wrapped, auth.ErrKeychainInteractionNotAllowed) {
-		wrapped = fmt.Errorf("cannot read StoreKit credentials from the system keychain; set %s=1 to use config-file or ASC_STOREKIT_* environment credentials: %w", storeKitBypassKeychainEnvVar, err)
+		wrapped = fmt.Errorf("cannot read StoreKit credentials from the system keychain; set %s=1 to use config-file credentials (or unset --storekit-profile and ASC_STOREKIT_PROFILE to use ASC_STOREKIT_* environment credentials): %w", storeKitBypassKeychainEnvVar, err)
 	}
 	return keychainReadFailure{wrapped}
 }

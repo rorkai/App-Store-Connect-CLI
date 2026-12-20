@@ -200,7 +200,14 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 	case ExitPending:
 		kind, message, hint = "pending", "The requested state is still pending.", "Read the resource status before starting another operation."
 	default:
-		if status != 0 {
+		if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); unknown {
+			kind = "command_failed"
+			if status != 0 {
+				kind = "request_failed"
+			}
+			message = "The write outcome is unknown; the provider may have applied the change."
+			hint = "Verify the current state before retrying the write."
+		} else if status != 0 {
 			kind, message, hint = "request_failed", "The provider rejected the request.", "Check the HTTP status and verify the outcome before repeating any write."
 			if status == http.StatusBadRequest {
 				if recoveryHint := ads.SuggestionQueryRecoveryHint(err); recoveryHint != "" {

@@ -9,6 +9,8 @@ import (
 )
 
 func TestContextWithAssetUploadTimeout(t *testing.T) {
+	t.Setenv("ASC_TIMEOUT", "2s")
+	t.Setenv("ASC_UPLOAD_TIMEOUT", "45s")
 	ctx, cancel := contextWithAssetUploadTimeout(context.Background(), &shared.Deps{ResolveTimeout: shared.ResolveTimeoutSetting})
 	defer cancel()
 
@@ -16,8 +18,9 @@ func TestContextWithAssetUploadTimeout(t *testing.T) {
 	if !ok {
 		t.Fatal("expected context deadline to be set")
 	}
-	if time.Until(deadline) <= 0 {
-		t.Fatal("expected future deadline")
+	remaining := time.Until(deadline)
+	if remaining <= 10*time.Second || remaining > 46*time.Second {
+		t.Fatalf("remaining upload timeout = %v, want ASC_UPLOAD_TIMEOUT (~45s) rather than ASC_TIMEOUT (2s)", remaining)
 	}
 }
 

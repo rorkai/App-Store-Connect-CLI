@@ -11,11 +11,13 @@ import (
 	"encoding/pem"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -2675,6 +2677,9 @@ func TestAuthExpectedNegativesAreValidationErrorsWithDiagnostics(t *testing.T) {
 	})
 
 	t.Run("auth logout missing profile", func(t *testing.T) {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
 		t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
 		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 		cmd := newAuthLogoutCommand(newAuthTestDeps())
@@ -2701,4 +2706,63 @@ func TestAuthExpectedNegativesAreValidationErrorsWithDiagnostics(t *testing.T) {
 		}
 		assertAuthDiagnostic(t, err, shared.DiagnosticFileInvalidFormat, "")
 	})
+}
+
+func TestExistingLoginProfileNamesIncludesLegacyGlobalConfig(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("ASC_CONFIG_PATH", "")
+
+	globalPath, err := config.GlobalPath()
+	if err != nil {
+		t.Fatalf("GlobalPath() error: %v", err)
+	}
+	if err := config.SaveAt(globalPath, &config.Config{
+		KeyID:          "LEGACYKEY",
+		IssuerID:       "12345678-abcd-1234-abcd-123456789012",
+		PrivateKeyPath: "/tmp/AuthKey.p8",
+	}); err != nil {
+		t.Fatalf("SaveAt(global) error: %v", err)
+	}
+
+	prevList := listCredentialSummaries
+	listCredentialSummaries = func() ([]authsvc.Credential, error) { return nil, nil }
+	t.Cleanup(func() { listCredentialSummaries = prevList })
+
+	names, err := existingLoginProfileNames(false, false)
+	if err != nil {
+		t.Fatalf("existingLoginProfileNames() error: %v", err)
+	}
+	if !slices.Contains(names, defaultLoginProfileName) {
+		t.Fatalf("existingLoginProfileNames() = %v, want %q from legacy global config", names, defaultLoginProfileName)
+	}
+}
+
+func TestAuthSwitchPartialListPreservesConfigWarningError(t *testing.T) {
+	prevList := listCredentialSummaries
+	t.Cleanup(func() { listCredentialSummaries = prevList })
+
+	parseErr := fmt.Errorf("%w: bad json", config.ErrParse)
+	for _, tc := range []struct {
+		name  string
+		creds []authsvc.Credential
+	}{
+		{name: "empty list with warning", creds: nil},
+		{name: "missing profile with partial list and warning", creds: []authsvc.Credential{{Name: "other", KeyID: "KEY123"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			listCredentialSummaries = func() ([]authsvc.Credential, error) {
+				return tc.creds, authsvc.NewCredentialsWarning(parseErr)
+			}
+			cmd := newAuthSwitchCommand(newAuthTestDeps())
+			if err := cmd.FlagSet.Parse([]string{"--name", "target"}); err != nil {
+				t.Fatal(err)
+			}
+			err := cmd.Exec(context.Background(), nil)
+			if !errors.Is(err, config.ErrParse) {
+				t.Fatalf("auth switch error = %v, want wrapped config.ErrParse", err)
+			}
+		})
+	}
 }

@@ -1137,3 +1137,18 @@ func TestSubscriptionsPricesImport_AutoStartDateProbePreservesCSVOrderForTerrito
 		t.Fatalf("unexpected summary: %+v", summary)
 	}
 }
+
+func TestSubscriptionPriceImportFailurePreservesStateNotReadyDiagnostic(t *testing.T) {
+	cause := shared.WithDiagnostic(shared.NewValidationError(errors.New("volume tier requires prerequisite")), shared.DiagnosticStateNotReady, "")
+	err := subscriptionPriceImportFailure(&subscriptionPriceImportSummary{
+		Failed:        1,
+		failureCauses: []error{cause},
+	})
+	if !shared.IsValidationError(err) {
+		t.Fatalf("expected validation error, got %v", err)
+	}
+	diag, ok := shared.DiagnosticFromError(err)
+	if !ok || diag.Code != shared.DiagnosticStateNotReady {
+		t.Fatalf("DiagnosticFromError() = %#v, %v; want %q", diag, ok, shared.DiagnosticStateNotReady)
+	}
+}

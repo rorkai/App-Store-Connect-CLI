@@ -920,6 +920,11 @@ func existingLoginProfileNames(bypassKeychain, local bool) ([]string, error) {
 		for _, credential := range credentials {
 			names = appendProfileName(names, credential.Name)
 		}
+		if globalPath, pathErr := config.GlobalPath(); pathErr == nil && strings.TrimSpace(globalPath) != "" {
+			if globalCfg, loadErr := config.LoadAt(globalPath); loadErr == nil {
+				names = appendConfigProfileNames(names, globalCfg)
+			}
+		}
 		return names, nil
 	}
 
@@ -934,7 +939,13 @@ func existingLoginProfileNames(bypassKeychain, local bool) ([]string, error) {
 		}
 		return nil, err
 	}
-	names := make([]string, 0, len(cfg.Keys)+1)
+	return appendConfigProfileNames(make([]string, 0, len(cfg.Keys)+1), cfg), nil
+}
+
+func appendConfigProfileNames(names []string, cfg *config.Config) []string {
+	if cfg == nil {
+		return names
+	}
 	for _, credential := range cfg.Keys {
 		names = appendProfileName(names, credential.Name)
 	}
@@ -945,7 +956,7 @@ func existingLoginProfileNames(bypassKeychain, local bool) ([]string, error) {
 		}
 		names = appendProfileName(names, legacyName)
 	}
-	return names, nil
+	return names
 }
 
 func appendProfileName(names []string, name string) []string {
@@ -1105,14 +1116,19 @@ Examples:
 			}
 
 			credentials, err := listCredentialSummaries()
+			var listWarning *authsvc.CredentialsWarning
 			if err != nil {
 				if warning, ok := errors.AsType[*authsvc.CredentialsWarning](err); ok {
+					listWarning = warning
 					fmt.Fprintf(d.IO.ErrOut, "Warning: %s\n", warning)
 				} else {
 					return wrapAuthConfigError("auth switch: failed to list credentials", err)
 				}
 			}
 			if len(credentials) == 0 {
+				if listWarning != nil {
+					return wrapAuthConfigError("auth switch: failed to list credentials", listWarning.Unwrap())
+				}
 				return shared.WithDiagnostic(
 					shared.NewValidationError(fmt.Errorf("auth switch: no credentials stored")),
 					shared.DiagnosticStateNotReady,
@@ -1128,6 +1144,9 @@ Examples:
 				}
 			}
 			if !found {
+				if listWarning != nil {
+					return wrapAuthConfigError("auth switch: failed to list credentials", listWarning.Unwrap())
+				}
 				return shared.WithDiagnostic(
 					shared.NewValidationError(fmt.Errorf("auth switch: profile %q not found", trimmedName)),
 					shared.DiagnosticInvalidInput,
