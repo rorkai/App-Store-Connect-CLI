@@ -2,6 +2,7 @@ package asc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -311,4 +312,82 @@ func TestUploadAssetLibraryVideoCommitReadBackRecovery(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("preserves context cancellation during recovery GET", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		defer server.Close()
+
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		var step atomic.Int32
+		client := newTestClient(t, nil, jsonResponse(http.StatusOK, `{}`))
+		client.httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			switch step.Add(1) {
+			case 1:
+				return &http.Response{
+					StatusCode: http.StatusCreated,
+					Header:     make(http.Header),
+					Body:       io.NopCloser(strings.NewReader(fmt.Sprintf(`{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"uploadOperations":[{"method":"PUT","url":%q,"length":3,"offset":0}]}}}`, server.URL))),
+				}, nil
+			case 2:
+				return &http.Response{
+					StatusCode: http.StatusBadGateway,
+					Header:     make(http.Header),
+					Body:       io.NopCloser(strings.NewReader(`{"errors":[{"status":"502","code":"BAD_GATEWAY","title":"Bad Gateway"}]}`)),
+				}, nil
+			default:
+				cancel()
+				return nil, context.Canceled
+			}
+		})}
+
+		file := createTempAssetFile(t, []byte("abc"))
+		defer file.Close()
+
+		result, err := client.UploadAssetLibraryVideoWithCategory(ctx, io.Discard, "library", "clip.mp4", file, 3, "CREATIVE_ASSETS", "", "", nil)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v, want context.Canceled preserved", err)
+		}
+		if UploadPhaseOf(err) != UploadPhaseCommit || result.FailedPhase != string(UploadPhaseCommit) {
+			t.Fatalf("phase = %q / result.FailedPhase = %q, want %q", UploadPhaseOf(err), result.FailedPhase, UploadPhaseCommit)
+		}
+	})
+
+	t.Run("accepts ready video from recovery GET without extra poll", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		defer server.Close()
+
+		response := func(status int, body string) *http.Response {
+			return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}
+		}
+		var calls []string
+		client := newTestClient(
+			t,
+			func(r *http.Request) { calls = append(calls, r.Method+" "+r.URL.Path) },
+			response(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"uploadOperations":[{"method":"PUT","url":%q,"length":3,"offset":0}]}}}`, server.URL)),
+			response(http.StatusBadGateway, `{"errors":[{"status":"502","code":"BAD_GATEWAY","title":"Bad Gateway"}]}`),
+			response(http.StatusOK, `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"PREPARE_FOR_SUBMISSION","specId":"video-spec","videoAsset":"https://example.invalid/video.mp4","previewFrameImage":{"state":{"state":"COMPLETE"},"image":{"width":176,"height":144}}}}}`),
+		)
+
+		file := createTempAssetFile(t, []byte("abc"))
+		defer file.Close()
+
+		result, err := client.UploadAssetLibraryVideoWithCategory(context.Background(), io.Discard, "library", "clip.mp4", file, 3, "CREATIVE_ASSETS", "", "", nil)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !result.Uploaded || !result.Ready || result.SpecID != "video-spec" || result.Width != 176 || result.Height != 144 {
+			t.Fatalf("result = %+v, want uploaded & ready video", result)
+		}
+		if len(calls) != 3 {
+			t.Fatalf("calls = %v, want exactly 3 calls (no extra poll)", calls)
+		}
+	})
 }

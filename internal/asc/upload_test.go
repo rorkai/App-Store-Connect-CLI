@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -234,6 +235,60 @@ func TestNewUploadClient_RaisesMaxIdleConnsPerHost(t *testing.T) {
 	}
 	if base, ok := http.DefaultTransport.(*http.Transport); ok && transport == base {
 		t.Fatal("expected upload client transport to be a clone, not http.DefaultTransport")
+	}
+}
+
+func TestEphemeralUploadClosesIdleConnections(t *testing.T) {
+	tests := []struct {
+		name string
+		run  func(ctx context.Context, file *os.File, ops []UploadOperation) error
+	}{
+		{
+			name: "ExecuteUploadOperationsFromFile",
+			run: func(ctx context.Context, file *os.File, ops []UploadOperation) error {
+				return ExecuteUploadOperationsFromFile(ctx, file, ops)
+			},
+		},
+		{
+			name: "UploadAssetFromFile",
+			run: func(ctx context.Context, file *os.File, ops []UploadOperation) error {
+				return UploadAssetFromFile(ctx, file, 3, ops)
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			closedCh := make(chan struct{}, 1)
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.Copy(io.Discard, r.Body)
+				w.WriteHeader(http.StatusOK)
+			}))
+			server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+				if state == http.StateClosed {
+					select {
+					case closedCh <- struct{}{}:
+					default:
+					}
+				}
+			}
+			server.Start()
+			defer server.Close()
+
+			file := createTempAssetFile(t, []byte("abc"))
+			defer file.Close()
+
+			ops := []UploadOperation{{Method: http.MethodPut, URL: server.URL, Offset: 0, Length: 3}}
+			if err := tc.run(context.Background(), file, ops); err != nil {
+				t.Fatalf("%s error = %v", tc.name, err)
+			}
+
+			select {
+			case <-closedCh:
+			case <-time.After(2 * time.Second):
+				t.Fatalf("%s left ephemeral upload keep-alive connection open after return", tc.name)
+			}
+		})
 	}
 }
 

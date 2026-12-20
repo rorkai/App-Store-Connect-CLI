@@ -149,69 +149,100 @@ func TestReviewPasswordRedactionKeepsRetryableChainSafe(t *testing.T) {
 
 func TestSubmittedPasswordRedactionPreservesRetryMetadata(t *testing.T) {
 	password := submittedPasswordErrorSentinel
-	apiErr := &APIError{
-		Code:       "RATE_LIMIT_EXCEEDED",
-		Title:      "Rate limit " + password,
-		Detail:     "Password " + password + " rejected",
-		StatusCode: http.StatusTooManyRequests,
-	}
-	statusErr := &retryableStatusError{
-		message:           "rate limit for " + password,
-		apiErr:            apiErr,
-		hourlyLimitUsedUp: true,
-	}
-	retryable := &RetryableError{Err: statusErr}
-	combinedDelay := &retryDelayExceededError{
-		err:    &wrappedTestErr{msg: "delay exceeded for " + password, cause: retryable},
-		capped: true,
-	}
-	budgetErr := &retryBudgetExceededError{
-		attempts: 3,
-		err:      combinedDelay,
-	}
-	cancelledErr := &retryCancelledError{
-		contextErr: context.Canceled,
-		err:        budgetErr,
-	}
+	rateLimitBody := `{"errors":[{"code":"RATE_LIMIT_EXCEEDED","title":"Rate limit ` + password + `","detail":"Password ` + password + ` rejected"}]}`
 
-	redacted := redactSubmittedSecretFromError(cancelledErr, &password)
-	if strings.Contains(redacted.Error(), password) {
-		t.Fatalf("top-level error leaked secret: %v", redacted)
-	}
-	if !IsHourlyLimitUsedUp(redacted) {
-		t.Fatalf("IsHourlyLimitUsedUp = false, want true")
-	}
-	if !IsRetryable(redacted) {
-		t.Fatalf("IsRetryable = false, want true")
-	}
-	if !IsRetryDelayExceeded(redacted) || !IsRetryDelayCapped(redacted) {
-		t.Fatalf("IsRetryDelayExceeded=%v IsRetryDelayCapped=%v, want true/true", IsRetryDelayExceeded(redacted), IsRetryDelayCapped(redacted))
-	}
-	if !IsRetryBudgetExhausted(redacted) {
-		t.Fatalf("IsRetryBudgetExhausted = false, want true")
-	}
-	if !errors.Is(redacted, context.Canceled) {
-		t.Fatalf("errors.Is(context.Canceled) = false, want true")
-	}
+	t.Run("hourly limit used up on 429", func(t *testing.T) {
+		t.Setenv("ASC_MAX_RETRIES", "1")
+		t.Setenv("ASC_BASE_DELAY", "1ms")
+		resp := jsonResponse(http.StatusTooManyRequests, rateLimitBody)
+		resp.Header.Set("X-Rate-Limit", "user-hour-lim:3600;user-hour-rem:0;")
+		client := newTestClient(t, nil, resp)
 
-	if got, ok := errors.AsType[*retryableStatusError](redacted); !ok || strings.Contains(got.Error(), password) {
-		t.Fatalf("retryableStatusError ok=%v err=%v", ok, got)
-	}
-	if got, ok := errors.AsType[*retryDelayExceededError](redacted); !ok || strings.Contains(got.Error(), password) {
-		t.Fatalf("retryDelayExceededError ok=%v err=%v", ok, got)
-	}
-	if got, ok := errors.AsType[*retryBudgetExceededError](redacted); !ok || strings.Contains(got.Error(), password) {
-		t.Fatalf("retryBudgetExceededError ok=%v err=%v", ok, got)
-	}
-	if got, ok := errors.AsType[*retryCancelledError](redacted); !ok || strings.Contains(got.Error(), password) {
-		t.Fatalf("retryCancelledError ok=%v err=%v", ok, got)
-	}
+		_, err := client.UpdateAppStoreReviewDetail(context.Background(), "detail-1", AppStoreReviewDetailUpdateAttributes{DemoAccountPassword: &password})
+		if err == nil {
+			t.Fatal("expected rate-limit error")
+		}
+		if strings.Contains(err.Error(), password) {
+			t.Fatalf("error leaked password: %v", err)
+		}
+		if !IsHourlyLimitUsedUp(err) {
+			t.Fatalf("IsHourlyLimitUsedUp = false, want true: %v", err)
+		}
+		if !IsRetryable(err) {
+			t.Fatalf("IsRetryable = false, want true: %v", err)
+		}
+		if got, ok := errors.AsType[*retryableStatusError](err); !ok || strings.Contains(got.Error(), password) {
+			t.Fatalf("retryableStatusError ok=%v err=%v", ok, got)
+		}
+	})
+
+	t.Run("retry delay capped on 429", func(t *testing.T) {
+		t.Setenv("ASC_MAX_RETRIES", "1")
+		t.Setenv("ASC_BASE_DELAY", "1ms")
+		t.Setenv("ASC_MAX_DELAY", "1ms")
+		resp := jsonResponse(http.StatusTooManyRequests, rateLimitBody)
+		resp.Header.Set("Retry-After", "60")
+		client := newTestClient(t, nil, resp)
+
+		_, err := client.UpdateAppStoreReviewDetail(context.Background(), "detail-1", AppStoreReviewDetailUpdateAttributes{DemoAccountPassword: &password})
+		if err == nil {
+			t.Fatal("expected delay-capped error")
+		}
+		if strings.Contains(err.Error(), password) {
+			t.Fatalf("error leaked password: %v", err)
+		}
+		if !IsRetryDelayExceeded(err) || !IsRetryDelayCapped(err) {
+			t.Fatalf("IsRetryDelayExceeded=%v IsRetryDelayCapped=%v, want true/true: %v", IsRetryDelayExceeded(err), IsRetryDelayCapped(err), err)
+		}
+		if got, ok := errors.AsType[*retryDelayExceededError](err); !ok || strings.Contains(got.Error(), password) {
+			t.Fatalf("retryDelayExceededError ok=%v err=%v", ok, got)
+		}
+	})
+
+	t.Run("retry budget exhausted on 429", func(t *testing.T) {
+		t.Setenv("ASC_MAX_RETRIES", "1")
+		t.Setenv("ASC_BASE_DELAY", "1ms")
+		resp1 := jsonResponse(http.StatusTooManyRequests, rateLimitBody)
+		resp1.Header.Set("Retry-After", "0")
+		resp2 := jsonResponse(http.StatusTooManyRequests, rateLimitBody)
+		resp2.Header.Set("Retry-After", "0")
+		client := newTestClient(t, nil, resp1, resp2)
+
+		_, err := client.UpdateAppStoreReviewDetail(context.Background(), "detail-1", AppStoreReviewDetailUpdateAttributes{DemoAccountPassword: &password})
+		if err == nil {
+			t.Fatal("expected retry-budget-exhausted error")
+		}
+		if strings.Contains(err.Error(), password) {
+			t.Fatalf("error leaked password: %v", err)
+		}
+		if !IsRetryBudgetExhausted(err) {
+			t.Fatalf("IsRetryBudgetExhausted = false, want true: %v", err)
+		}
+		if got, ok := errors.AsType[*retryBudgetExceededError](err); !ok || strings.Contains(got.Error(), password) {
+			t.Fatalf("retryBudgetExceededError ok=%v err=%v", ok, got)
+		}
+	})
+
+	t.Run("retry cancelled during 429 backoff", func(t *testing.T) {
+		t.Setenv("ASC_MAX_RETRIES", "1")
+		t.Setenv("ASC_BASE_DELAY", "5s")
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		client := newTestClient(t, func(*http.Request) { cancel() }, jsonResponse(http.StatusTooManyRequests, rateLimitBody))
+
+		_, err := client.UpdateAppStoreReviewDetail(ctx, "detail-1", AppStoreReviewDetailUpdateAttributes{DemoAccountPassword: &password})
+		if err == nil {
+			t.Fatal("expected cancelled retry error")
+		}
+		if strings.Contains(err.Error(), password) {
+			t.Fatalf("error leaked password: %v", err)
+		}
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("errors.Is(context.Canceled) = false, want true: %v", err)
+		}
+		if got, ok := errors.AsType[*retryCancelledError](err); !ok || strings.Contains(got.Error(), password) {
+			t.Fatalf("retryCancelledError ok=%v err=%v", ok, got)
+		}
+	})
 }
-
-type wrappedTestErr struct {
-	msg   string
-	cause error
-}
-
-func (e *wrappedTestErr) Error() string { return e.msg }
-func (e *wrappedTestErr) Unwrap() error { return e.cause }
