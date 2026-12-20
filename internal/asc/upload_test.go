@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -218,16 +219,94 @@ func TestExecuteUploadOperations_ConcurrentUploadFailsOnErrorMidBatch(t *testing
 }
 
 func TestNewUploadClient_RaisesMaxIdleConnsPerHost(t *testing.T) {
-	client := newUploadClient()
+	client, owned := newUploadClient()
+	if owned != nil {
+		defer owned.CloseIdleConnections()
+	}
 	transport, ok := client.Transport.(*http.Transport)
 	if !ok {
 		t.Fatalf("expected *http.Transport, got %T", client.Transport)
+	}
+	if owned != transport {
+		t.Fatal("expected cloned *http.Transport to be returned as owned")
 	}
 	if transport.MaxIdleConnsPerHost < uploadMaxIdleConnsPerHost {
 		t.Fatalf("expected MaxIdleConnsPerHost >= %d, got %d", uploadMaxIdleConnsPerHost, transport.MaxIdleConnsPerHost)
 	}
 	if base, ok := http.DefaultTransport.(*http.Transport); ok && transport == base {
 		t.Fatal("expected upload client transport to be a clone, not http.DefaultTransport")
+	}
+}
+
+type closeTrackingConn struct {
+	net.Conn
+	closed *atomic.Bool
+}
+
+func (c *closeTrackingConn) Close() error {
+	c.closed.Store(true)
+	return c.Conn.Close()
+}
+
+func TestEphemeralUploadClosesIdleConnections(t *testing.T) {
+	tests := []struct {
+		name string
+		run  func(ctx context.Context, file *os.File, ops []UploadOperation) error
+	}{
+		{
+			name: "ExecuteUploadOperationsFromFile",
+			run: func(ctx context.Context, file *os.File, ops []UploadOperation) error {
+				return ExecuteUploadOperationsFromFile(ctx, file, ops)
+			},
+		},
+		{
+			name: "UploadAssetFromFile",
+			run: func(ctx context.Context, file *os.File, ops []UploadOperation) error {
+				return UploadAssetFromFile(ctx, file, 3, ops)
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.Copy(io.Discard, r.Body)
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer server.Close()
+
+			var connClosed atomic.Bool
+			baseTransport, ok := http.DefaultTransport.(*http.Transport)
+			if !ok {
+				t.Fatalf("expected *http.Transport default, got %T", http.DefaultTransport)
+			}
+			tracked := baseTransport.Clone()
+			var dialer net.Dialer
+			tracked.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+				conn, err := dialer.DialContext(ctx, network, addr)
+				if err != nil {
+					return nil, err
+				}
+				return &closeTrackingConn{Conn: conn, closed: &connClosed}, nil
+			}
+			prevTransport := http.DefaultTransport
+			http.DefaultTransport = tracked
+			t.Cleanup(func() {
+				http.DefaultTransport = prevTransport
+				tracked.CloseIdleConnections()
+			})
+
+			file := createTempAssetFile(t, []byte("abc"))
+			defer file.Close()
+
+			ops := []UploadOperation{{Method: http.MethodPut, URL: server.URL, Offset: 0, Length: 3}}
+			if err := tc.run(context.Background(), file, ops); err != nil {
+				t.Fatalf("%s error = %v", tc.name, err)
+			}
+			if !connClosed.Load() {
+				t.Fatalf("%s left ephemeral upload keep-alive connection open after return", tc.name)
+			}
+		})
 	}
 }
 

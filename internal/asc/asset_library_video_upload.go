@@ -141,12 +141,48 @@ func (c *Client) UploadAssetLibraryVideoWithCategory(ctx context.Context, stderr
 		return result, err
 	}
 	raw, err = request("PATCH", path, body)
+	var commitErr error
 	if err != nil {
-		return result, WithUploadPhase(UploadPhaseCommit, fmt.Errorf("commit video %s: %w", result.VideoID, err))
+		commitErr = WithUploadPhase(UploadPhaseCommit, fmt.Errorf("commit video %s: %w", result.VideoID, err))
+		if !UploadCommitMayHaveApplied(ctx, err) {
+			return result, commitErr
+		}
+		var getErr error
+		raw, getErr = request("GET", path, nil)
+		if getErr != nil {
+			ctxErr := ctx.Err()
+			if ctxErr != nil || errors.Is(getErr, context.Canceled) || errors.Is(getErr, context.DeadlineExceeded) {
+				joined := []error{
+					fmt.Errorf("commit video %s: %w", result.VideoID, err),
+					fmt.Errorf("confirm video %s commit: %w", result.VideoID, getErr),
+				}
+				if ctxErr != nil && !errors.Is(getErr, ctxErr) {
+					joined = append(joined, ctxErr)
+				}
+				return result, WithUploadPhase(UploadPhaseCommit, errors.Join(joined...))
+			}
+			return result, commitErr
+		}
 	}
 	var committed assetLibraryVideoUploadResponse
 	commitDecodeErr := json.Unmarshal(raw, &committed)
-	if commitDecodeErr == nil {
+	if commitErr != nil {
+		if commitDecodeErr != nil || committed.Data.ID != result.VideoID || committed.Data.Type != "appAssetLibraryVideos" {
+			return result, commitErr
+		}
+		state := committed.Data.Attributes.State
+		if state == "" || state == "AWAITING_UPLOAD" {
+			return result, commitErr
+		}
+		result.State = state
+		if committed.Data.Attributes.SpecID != "" {
+			result.SpecID = committed.Data.Attributes.SpecID
+		}
+		if state == "FAILED" {
+			result.Uploaded = true
+			return result, WithUploadPhase(UploadPhaseProcessing, fmt.Errorf("video %s processing reached FAILED", result.VideoID))
+		}
+	} else if commitDecodeErr == nil {
 		if committed.Data.Attributes.State != "" {
 			result.State = committed.Data.Attributes.State
 		}
@@ -200,6 +236,58 @@ func (c *Client) UploadAssetLibraryVideoWithCategory(ctx context.Context, stderr
 		return result, nil
 	}
 	result.Uploaded = true
+	evaluateVideoObservation := func(current assetLibraryVideoUploadResponse) (bool, error) {
+		attrs := current.Data.Attributes
+		result.State, result.SpecID = attrs.State, attrs.SpecID
+		if attrs.State == "FAILED" {
+			return false, fmt.Errorf("video processing reached FAILED")
+		}
+		width, height := 0, 0
+		if attrs.PreviewFrameImage != nil && attrs.PreviewFrameImage.Image != nil {
+			width, height = attrs.PreviewFrameImage.Image.Width, attrs.PreviewFrameImage.Image.Height
+		}
+		result.Width, result.Height = width, height
+		frameState := ""
+		if attrs.PreviewFrameImage != nil && attrs.PreviewFrameImage.State != nil {
+			frameState = attrs.PreviewFrameImage.State.State
+		}
+		if (previewFrameTimeCode != "" || placementReadiness) && frameState == "FAILED" {
+			return false, fmt.Errorf("video preview frame reached FAILED")
+		}
+		var mediaURL string
+		explicitNull := bytes.Equal(bytes.TrimSpace(attrs.VideoAsset), []byte("null"))
+		if len(attrs.VideoAsset) > 0 && !explicitNull {
+			if err := json.Unmarshal(attrs.VideoAsset, &mediaURL); err != nil {
+				return false, fmt.Errorf("parse processed video URI: %w", err)
+			}
+		}
+		videoURL, parseErr := url.Parse(mediaURL)
+		videoAvailable := parseErr == nil && videoURL.Host != "" && (videoURL.Scheme == "https" || videoURL.Scheme == "http")
+		frameReady := previewFrameTimeCode == "" || frameState == "COMPLETE"
+		if placementReadiness {
+			if attrs.State == "PREPARE_FOR_SUBMISSION" && attrs.SpecID != "" && frameState == "COMPLETE" {
+				if attrs.PreviewFrameTimeCode == "" {
+					return false, fmt.Errorf("processed video poster identity is unavailable")
+				}
+				if previewFrameTimeCode != "" && attrs.PreviewFrameTimeCode != previewFrameTimeCode {
+					return false, fmt.Errorf("processed video poster differs from requested time code")
+				}
+			}
+			frameReady = frameState == "COMPLETE" && width > 0 && height > 0 && attrs.PreviewFrameTimeCode != ""
+			videoAvailable = videoAvailable || explicitNull
+		}
+		result.Ready = attrs.State == "PREPARE_FOR_SUBMISSION" && attrs.SpecID != "" && videoAvailable && frameReady
+		return result.Ready, nil
+	}
+	if commitErr != nil {
+		ready, evalErr := evaluateVideoObservation(committed)
+		if evalErr != nil {
+			return result, WithUploadPhase(UploadPhaseProcessing, fmt.Errorf("wait for video %s processing (state %q): %w", result.VideoID, result.State, evalErr))
+		}
+		if ready {
+			return result, nil
+		}
+	}
 	notice := stderr
 	if notice == nil {
 		notice = os.Stderr
@@ -217,45 +305,8 @@ func (c *Client) UploadAssetLibraryVideoWithCategory(ctx context.Context, stderr
 		if current.Data.ID != result.VideoID || current.Data.Type != "appAssetLibraryVideos" {
 			return struct{}{}, false, fmt.Errorf("processing response does not identify reserved video")
 		}
-		attrs := current.Data.Attributes
-		result.State, result.SpecID = attrs.State, attrs.SpecID
-		if attrs.State == "FAILED" {
-			return struct{}{}, false, fmt.Errorf("video processing reached FAILED")
-		}
-		if attrs.PreviewFrameImage != nil && attrs.PreviewFrameImage.Image != nil {
-			result.Width, result.Height = attrs.PreviewFrameImage.Image.Width, attrs.PreviewFrameImage.Image.Height
-		}
-		frameState := ""
-		if attrs.PreviewFrameImage != nil && attrs.PreviewFrameImage.State != nil {
-			frameState = attrs.PreviewFrameImage.State.State
-		}
-		if (previewFrameTimeCode != "" || placementReadiness) && frameState == "FAILED" {
-			return struct{}{}, false, fmt.Errorf("video preview frame reached FAILED")
-		}
-		var mediaURL string
-		explicitNull := bytes.Equal(bytes.TrimSpace(attrs.VideoAsset), []byte("null"))
-		if len(attrs.VideoAsset) > 0 && !explicitNull {
-			if err := json.Unmarshal(attrs.VideoAsset, &mediaURL); err != nil {
-				return struct{}{}, false, fmt.Errorf("parse processed video URI: %w", err)
-			}
-		}
-		videoURL, parseErr := url.Parse(mediaURL)
-		videoAvailable := parseErr == nil && videoURL.Host != "" && (videoURL.Scheme == "https" || videoURL.Scheme == "http")
-		frameReady := previewFrameTimeCode == "" || frameState == "COMPLETE"
-		if placementReadiness {
-			if attrs.State == "PREPARE_FOR_SUBMISSION" && attrs.SpecID != "" && frameState == "COMPLETE" {
-				if attrs.PreviewFrameTimeCode == "" {
-					return struct{}{}, false, fmt.Errorf("processed video poster identity is unavailable")
-				}
-				if previewFrameTimeCode != "" && attrs.PreviewFrameTimeCode != previewFrameTimeCode {
-					return struct{}{}, false, fmt.Errorf("processed video poster differs from requested time code")
-				}
-			}
-			frameReady = frameState == "COMPLETE" && result.Width > 0 && result.Height > 0 && attrs.PreviewFrameTimeCode != ""
-			videoAvailable = videoAvailable || explicitNull
-		}
-		result.Ready = attrs.State == "PREPARE_FOR_SUBMISSION" && attrs.SpecID != "" && videoAvailable && frameReady
-		return struct{}{}, result.Ready, nil
+		ready, err := evaluateVideoObservation(current)
+		return struct{}{}, ready, err
 	}, PollOptions{Tolerate: IsTransientWaitError, Stderr: stderr})
 	if err != nil {
 		return result, WithUploadPhase(UploadPhaseProcessing, fmt.Errorf("wait for video %s processing (state %q): %w", result.VideoID, result.State, err))

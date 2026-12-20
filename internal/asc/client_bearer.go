@@ -132,19 +132,23 @@ func (s *bearerTokenSource) renewToken(ctx context.Context, now time.Time) error
 		}
 		return fmt.Errorf("%w: %w", ErrBearerTokenRenewal, err)
 	}
-	if err := s.set(token); err != nil {
+	info, err := InspectBearerToken(token)
+	if err != nil {
 		return fmt.Errorf("%w: %w", ErrBearerTokenRenewal, err)
 	}
 	// The command can run for a while; judge the new token by when it returned.
 	if returned := time.Now(); returned.After(now) {
 		now = returned
 	}
-	if !now.Before(s.expiresAt) {
+	if !now.Before(info.ExpiresAt) {
 		return fmt.Errorf("%w: the new token already expired", ErrBearerTokenRenewal)
 	}
-	if !now.Add(bearerRenewSkew).Before(s.expiresAt) {
+	if !now.Add(bearerRenewSkew).Before(info.ExpiresAt) {
 		return fmt.Errorf("%w: the new token expires within %s", ErrBearerTokenRenewal, bearerRenewSkew)
 	}
+	s.token = strings.TrimSpace(token)
+	s.keyID = info.KeyID
+	s.expiresAt = info.ExpiresAt
 	return nil
 }
 

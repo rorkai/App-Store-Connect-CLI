@@ -295,6 +295,52 @@ func TestGetBuildUploadsTopLevelNextURLDoesNotVerifyCallerApp(t *testing.T) {
 	}
 }
 
+func TestGetBuildUploadsHonorsNoRedirectReads(t *testing.T) {
+	setFastRetryEnv(t, "1")
+
+	t.Run("blocks redirect on main read", func(t *testing.T) {
+		var paths []string
+		client := newTestClient(t, func(req *http.Request) {
+			paths = append(paths, req.URL.Path)
+		}, &http.Response{
+			StatusCode: http.StatusFound,
+			Header:     http.Header{"Location": {"https://api.appstoreconnect.apple.com/v1/redirected"}},
+			Body:       io.NopCloser(strings.NewReader("")),
+		}, jsonResponse(http.StatusOK, `{"data":[]}`))
+
+		_, err := client.GetBuildUploads(WithNoRedirectReads(context.Background()), "6759231657")
+		if err == nil {
+			t.Fatal("expected redirect error")
+		}
+		if want := []string{"/v1/apps/6759231657/buildUploads"}; !slices.Equal(paths, want) {
+			t.Fatalf("paths = %v, want %v", paths, want)
+		}
+	})
+
+	t.Run("blocks redirect on app verification read", func(t *testing.T) {
+		var paths []string
+		client := newTestClient(t, func(req *http.Request) {
+			paths = append(paths, req.URL.Path)
+		},
+			jsonResponse(http.StatusNotFound, buildUploadsFlakyNotFoundBody),
+			&http.Response{
+				StatusCode: http.StatusFound,
+				Header:     http.Header{"Location": {"https://api.appstoreconnect.apple.com/v1/redirected"}},
+				Body:       io.NopCloser(strings.NewReader("")),
+			},
+			jsonResponse(http.StatusOK, `{"data":{"type":"apps","id":"6759231657"}}`),
+		)
+
+		_, err := client.GetBuildUploads(WithNoRedirectReads(context.Background()), "6759231657")
+		if err == nil {
+			t.Fatal("expected verification redirect error")
+		}
+		if want := []string{"/v1/apps/6759231657/buildUploads", "/v1/apps/6759231657"}; !slices.Equal(paths, want) {
+			t.Fatalf("paths = %v, want %v", paths, want)
+		}
+	})
+}
+
 func TestClientRetries_ApplyRequestTimeout(t *testing.T) {
 	t.Setenv("ASC_MAX_RETRIES", "1")
 	t.Setenv("ASC_BASE_DELAY", "1ms")

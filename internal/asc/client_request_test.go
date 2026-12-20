@@ -80,6 +80,18 @@ func TestHandWrittenWritesReportUndecodableSuccessResponse(t *testing.T) {
 			_, err := c.UpdateGameCenterDetailPlayer(ctx, "player-1", true, nil)
 			return err
 		},
+		"UpdateBetaAppReviewDetail": func(ctx context.Context, c *Client) error {
+			_, err := c.UpdateBetaAppReviewDetail(ctx, "detail-1", BetaAppReviewDetailUpdateAttributes{})
+			return err
+		},
+		"CreateCiBuildRun": func(ctx context.Context, c *Client) error {
+			_, err := c.CreateCiBuildRun(ctx, CiBuildRunCreateRequest{})
+			return err
+		},
+		"CreateSubscriptionPriceTierEqualization": func(ctx context.Context, c *Client) error {
+			_, err := c.CreateSubscriptionPriceTierEqualization(ctx, "sub-1", "pp-1", nil, SubscriptionPriceTierEqualizationQuery{})
+			return err
+		},
 	}
 	for name, call := range tests {
 		t.Run(name, func(t *testing.T) {

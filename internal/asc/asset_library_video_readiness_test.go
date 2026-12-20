@@ -2,6 +2,7 @@ package asc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -224,4 +225,214 @@ func TestUploadAssetLibraryVideoNoWaitCommitValidation(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestUploadAssetLibraryVideoCommitReadBackRecovery(t *testing.T) {
+	tests := []struct {
+		name         string
+		getBody      string
+		wantErr      string
+		wantPhase    UploadPhase
+		wantUploaded bool
+		wantState    string
+	}{
+		{
+			name:         "recovers when read-back confirms upload",
+			getBody:      `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"UPLOAD_COMPLETE","specId":"spec-1"}}}`,
+			wantUploaded: true,
+			wantState:    "UPLOAD_COMPLETE",
+		},
+		{
+			name:         "reports processing failure when read-back is FAILED",
+			getBody:      `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"FAILED"}}}`,
+			wantErr:      "processing reached FAILED",
+			wantPhase:    UploadPhaseProcessing,
+			wantUploaded: true,
+			wantState:    "FAILED",
+		},
+		{
+			name:      "keeps commit error when read-back is AWAITING_UPLOAD",
+			getBody:   `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"AWAITING_UPLOAD"}}}`,
+			wantErr:   "commit video video1",
+			wantPhase: UploadPhaseCommit,
+		},
+		{
+			name:      "keeps commit error when read-back identity mismatches",
+			getBody:   `{"data":{"type":"appAssetLibraryImages","id":"video1","attributes":{"state":"UPLOAD_COMPLETE"}}}`,
+			wantErr:   "commit video video1",
+			wantPhase: UploadPhaseCommit,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.Copy(io.Discard, r.Body)
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			defer server.Close()
+
+			response := func(status int, body string) *http.Response {
+				return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}
+			}
+			var calls []string
+			client := newTestClient(
+				t,
+				func(r *http.Request) { calls = append(calls, r.Method+" "+r.URL.Path) },
+				response(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"uploadOperations":[{"method":"PUT","url":%q,"length":3,"offset":0}]}}}`, server.URL)),
+				response(http.StatusBadGateway, `{"errors":[{"status":"502","code":"BAD_GATEWAY","title":"Bad Gateway"}]}`),
+				response(http.StatusOK, tc.getBody),
+			)
+
+			file := createTempAssetFile(t, []byte("abc"))
+			defer file.Close()
+
+			ctx := WithAssetLibraryVideoNoWait(context.Background())
+			result, err := client.UploadAssetLibraryVideoWithCategory(ctx, io.Discard, "library", "clip.mp4", file, 3, "CREATIVE_ASSETS", "", "", nil)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+			} else {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want substring %q", err, tc.wantErr)
+				}
+				if UploadPhaseOf(err) != tc.wantPhase || result.FailedPhase != string(tc.wantPhase) {
+					t.Fatalf("phase = %q / result.FailedPhase = %q, want %q", UploadPhaseOf(err), result.FailedPhase, tc.wantPhase)
+				}
+			}
+			if result.Uploaded != tc.wantUploaded {
+				t.Fatalf("result.Uploaded = %v, want %v", result.Uploaded, tc.wantUploaded)
+			}
+			if tc.wantState != "" && result.State != tc.wantState {
+				t.Fatalf("result.State = %q, want %q", result.State, tc.wantState)
+			}
+			if len(calls) != 3 || calls[2] != "GET /v1/appAssetLibraryVideos/video1" {
+				t.Fatalf("calls = %v, want POST, PATCH, GET", calls)
+			}
+		})
+	}
+
+	t.Run("preserves context cancellation during recovery GET", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		defer server.Close()
+
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		var step atomic.Int32
+		client := newTestClient(t, nil, jsonResponse(http.StatusOK, `{}`))
+		client.httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			switch step.Add(1) {
+			case 1:
+				return &http.Response{
+					StatusCode: http.StatusCreated,
+					Header:     make(http.Header),
+					Body:       io.NopCloser(strings.NewReader(fmt.Sprintf(`{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"uploadOperations":[{"method":"PUT","url":%q,"length":3,"offset":0}]}}}`, server.URL))),
+				}, nil
+			case 2:
+				return &http.Response{
+					StatusCode: http.StatusBadGateway,
+					Header:     make(http.Header),
+					Body:       io.NopCloser(strings.NewReader(`{"errors":[{"status":"502","code":"BAD_GATEWAY","title":"Bad Gateway"}]}`)),
+				}, nil
+			default:
+				cancel()
+				return &http.Response{
+					StatusCode: http.StatusNotFound,
+					Header:     make(http.Header),
+					Body:       io.NopCloser(strings.NewReader(`{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`)),
+				}, nil
+			}
+		})}
+
+		file := createTempAssetFile(t, []byte("abc"))
+		defer file.Close()
+
+		result, err := client.UploadAssetLibraryVideoWithCategory(ctx, io.Discard, "library", "clip.mp4", file, 3, "CREATIVE_ASSETS", "", "", nil)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v, want context.Canceled preserved", err)
+		}
+		if !strings.Contains(err.Error(), "commit video video1") {
+			t.Fatalf("err = %v, want original commit error preserved", err)
+		}
+		if UploadPhaseOf(err) != UploadPhaseCommit || result.FailedPhase != string(UploadPhaseCommit) {
+			t.Fatalf("phase = %q / result.FailedPhase = %q, want %q", UploadPhaseOf(err), result.FailedPhase, UploadPhaseCommit)
+		}
+	})
+
+	t.Run("accepts ready video from recovery GET without extra poll", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		defer server.Close()
+
+		response := func(status int, body string) *http.Response {
+			return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}
+		}
+		var calls []string
+		client := newTestClient(
+			t,
+			func(r *http.Request) { calls = append(calls, r.Method+" "+r.URL.Path) },
+			response(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"uploadOperations":[{"method":"PUT","url":%q,"length":3,"offset":0}]}}}`, server.URL)),
+			response(http.StatusBadGateway, `{"errors":[{"status":"502","code":"BAD_GATEWAY","title":"Bad Gateway"}]}`),
+			response(http.StatusOK, `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"PREPARE_FOR_SUBMISSION","specId":"video-spec","videoAsset":"https://example.invalid/video.mp4","previewFrameImage":{"state":{"state":"COMPLETE"},"image":{"width":176,"height":144}}}}}`),
+		)
+
+		file := createTempAssetFile(t, []byte("abc"))
+		defer file.Close()
+
+		result, err := client.UploadAssetLibraryVideoWithCategory(context.Background(), io.Discard, "library", "clip.mp4", file, 3, "CREATIVE_ASSETS", "", "", nil)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !result.Uploaded || !result.Ready || result.SpecID != "video-spec" || result.Width != 176 || result.Height != 144 {
+			t.Fatalf("result = %+v, want uploaded & ready video", result)
+		}
+		if len(calls) != 3 {
+			t.Fatalf("calls = %v, want exactly 3 calls (no extra poll)", calls)
+		}
+	})
+
+	t.Run("does not reuse stale poster dimensions when later poll omits image", func(t *testing.T) {
+		t.Cleanup(SetMediaPollIntervalsForTest(time.Nanosecond, time.Nanosecond))
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		defer server.Close()
+
+		response := func(status int, body string) *http.Response {
+			return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}
+		}
+		var calls []string
+		client := newTestClient(
+			t,
+			func(r *http.Request) { calls = append(calls, r.Method+" "+r.URL.Path) },
+			response(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"uploadOperations":[{"method":"PUT","url":%q,"length":3,"offset":0}]}}}`, server.URL)),
+			response(http.StatusBadGateway, `{"errors":[{"status":"502","code":"BAD_GATEWAY","title":"Bad Gateway"}]}`),
+			response(http.StatusOK, `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"PREPARE_FOR_SUBMISSION","specId":"video-spec","videoAsset":null,"previewFrameTimeCode":"00:00:00:00","previewFrameImage":{"state":{"state":"PROCESSING"},"image":{"width":176,"height":144}}}}}`),
+			response(http.StatusOK, `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"PREPARE_FOR_SUBMISSION","specId":"video-spec","videoAsset":null,"previewFrameTimeCode":"00:00:00:00","previewFrameImage":{"state":{"state":"COMPLETE"}}}}}`),
+			response(http.StatusOK, `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"PREPARE_FOR_SUBMISSION","specId":"video-spec","videoAsset":null,"previewFrameTimeCode":"00:00:00:00","previewFrameImage":{"state":{"state":"COMPLETE"},"image":{"width":320,"height":180}}}}}`),
+		)
+
+		file := createTempAssetFile(t, []byte("abc"))
+		defer file.Close()
+
+		ctx := WithCreativeVideoPlacementReadiness(context.Background())
+		result, err := client.UploadAssetLibraryVideoWithCategory(ctx, io.Discard, "library", "clip.mp4", file, 3, "CREATIVE_ASSETS", "", "00:00:00:00", nil)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !result.Ready || result.Width != 320 || result.Height != 180 {
+			t.Fatalf("result = %+v, want ready with 320x180 from third observation", result)
+		}
+		if len(calls) != 5 {
+			t.Fatalf("calls = %v, want 5 calls (POST, PATCH, recovery GET, 2 polls)", calls)
+		}
+	})
 }

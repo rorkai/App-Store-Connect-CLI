@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -1373,4 +1374,102 @@ func TestUploadMultipartPartRetriesTransientStatusAndResignsRequest(t *testing.T
 			t.Fatalf("attempts = %d, want 1", got)
 		}
 	})
+}
+
+type failingBodyReader struct {
+	err error
+}
+
+func (r failingBodyReader) Read([]byte) (int, error) { return 0, r.err }
+func (r failingBodyReader) Close() error             { return nil }
+
+func TestDoNotaryOnceWrapsTransientTransportErrors(t *testing.T) {
+	t.Run("transport error on Do", func(t *testing.T) {
+		client := newTestNotaryClient(t, "https://notary.example.invalid")
+		client.httpClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			return nil, io.ErrUnexpectedEOF
+		})}
+
+		_, err := client.doNotaryOnce(context.Background(), http.MethodGet, "/notary/v2/submissions/sub-1", nil)
+		if !IsRetryable(err) {
+			t.Fatalf("doNotaryOnce() error = %v, want *RetryableError", err)
+		}
+	})
+
+	t.Run("transient error reading response body", func(t *testing.T) {
+		client := newTestNotaryClient(t, "https://notary.example.invalid")
+		client.httpClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     make(http.Header),
+				Body:       failingBodyReader{err: io.ErrUnexpectedEOF},
+			}, nil
+		})}
+
+		_, err := client.doNotaryOnce(context.Background(), http.MethodGet, "/notary/v2/submissions/sub-1", nil)
+		if !IsRetryable(err) {
+			t.Fatalf("doNotaryOnce() error = %v, want *RetryableError", err)
+		}
+	})
+}
+
+func TestUploadMultipartToS3AbortsWithDetachedContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var aborted atomic.Bool
+	var abortHadDeadline atomic.Bool
+	var abortCtxErr error
+
+	prevClient := newNotaryS3HTTPClient
+	newNotaryS3HTTPClient = func() *http.Client {
+		return &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			switch {
+			case req.Method == http.MethodPost && req.URL.Query().Has("uploads"):
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     make(http.Header),
+					Body:       io.NopCloser(strings.NewReader(`<InitiateMultipartUploadResult><UploadId>up-1</UploadId></InitiateMultipartUploadResult>`)),
+				}, nil
+			case req.Method == http.MethodPut:
+				cancel()
+				return nil, context.Canceled
+			case req.Method == http.MethodDelete && req.URL.Query().Get("uploadId") == "up-1":
+				aborted.Store(true)
+				_, ok := req.Context().Deadline()
+				abortHadDeadline.Store(ok)
+				abortCtxErr = req.Context().Err()
+				return &http.Response{
+					StatusCode: http.StatusNoContent,
+					Header:     make(http.Header),
+					Body:       io.NopCloser(strings.NewReader("")),
+				}, nil
+			default:
+				return nil, fmt.Errorf("unexpected request %s %s", req.Method, req.URL.String())
+			}
+		})}
+	}
+	t.Cleanup(func() { newNotaryS3HTTPClient = prevClient })
+
+	creds := S3Credentials{
+		AccessKeyID:     "AKIAIOSFODNN7EXAMPLE",
+		SecretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+		SessionToken:    "session-token",
+		Bucket:          "notary-bucket",
+		Object:          "prod/abc/app.zip",
+	}
+	payload := bytes.NewReader([]byte("part-data"))
+	err := uploadMultipartToS3(ctx, creds, payload, int64(payload.Len()), "application/zip")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("uploadMultipartToS3() error = %v, want context.Canceled", err)
+	}
+	if !aborted.Load() {
+		t.Fatal("expected multipart abort DELETE request")
+	}
+	if abortCtxErr != nil {
+		t.Fatalf("abort request context err = %v, want nil", abortCtxErr)
+	}
+	if !abortHadDeadline.Load() {
+		t.Fatal("expected abort request context to have a bounded deadline")
+	}
 }

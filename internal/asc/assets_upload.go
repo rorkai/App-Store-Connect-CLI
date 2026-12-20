@@ -50,10 +50,12 @@ func UploadAssetFromFile(ctx context.Context, file *os.File, fileSize int64, ope
 // UploadAssetFromFile uploads an asset using this client's dedicated upload pool.
 // API credentials and cookies are never attached to upload requests.
 func (c *Client) UploadAssetFromFile(ctx context.Context, file *os.File, fileSize int64, operations []UploadOperation) error {
-	return uploadAssetFromFile(ctx, file, fileSize, operations, c.newPooledUploadClient)
+	return uploadAssetFromFile(ctx, file, fileSize, operations, func() (*http.Client, *http.Transport) {
+		return c.newPooledUploadClient(), nil
+	})
 }
 
-func uploadAssetFromFile(ctx context.Context, file *os.File, fileSize int64, operations []UploadOperation, newClient func() *http.Client) error {
+func uploadAssetFromFile(ctx context.Context, file *os.File, fileSize int64, operations []UploadOperation, newClient func() (*http.Client, *http.Transport)) error {
 	if len(operations) == 0 {
 		return fmt.Errorf("no upload operations provided")
 	}
@@ -79,7 +81,11 @@ func uploadAssetFromFile(ctx context.Context, file *os.File, fileSize int64, ope
 		}
 	}
 
-	return ExecuteUploadOperationsFromFile(ctx, file, operations, WithUploadHTTPClient(newClient()))
+	client, owned := newClient()
+	if owned != nil {
+		defer owned.CloseIdleConnections()
+	}
+	return ExecuteUploadOperationsFromFile(ctx, file, operations, WithUploadHTTPClient(client))
 }
 
 // ValidateAssetFile validates that a file exists and is safe to read.

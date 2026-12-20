@@ -172,14 +172,14 @@ func (c *Client) CreateCiBuildRun(ctx context.Context, req CiBuildRunCreateReque
 	if err != nil {
 		return nil, err
 	}
-	run, err := decodeJSON[CiBuildRunResponse](data, "")
-	if err != nil {
+	var run CiBuildRunResponse
+	if err := decodeWriteResponseInto(data, "", &run); err != nil {
 		return nil, err
 	}
 	if run.Data.Type != ResourceTypeCiBuildRuns || strings.TrimSpace(run.Data.ID) == "" {
 		return nil, errors.New("expected a ciBuildRuns resource with a build run ID")
 	}
-	return run, nil
+	return &run, nil
 }
 
 // XcodeCloudRunResult represents the result of triggering a build run.
