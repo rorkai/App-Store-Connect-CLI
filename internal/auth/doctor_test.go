@@ -857,6 +857,20 @@ func TestDoctorEnvironmentPrivateKeyPathRedactsShellQuotedCommandAndQuotedMessag
 	if check.Recommendation != `Run: chmod 600 "$ASC_PRIVATE_KEY_PATH"` {
 		t.Fatalf("unexpected redacted recommendation: %q", check.Recommendation)
 	}
+
+	shortPath := "KEY"
+	shortCmd, safe := FilePermissionRemediationCommand(shortPath)
+	if !safe {
+		t.Fatalf("expected remediation command to be safe for %q", shortPath)
+	}
+	shortCheck := DoctorCheck{
+		Message:        "failed to open " + strconv.Quote(shortPath),
+		Recommendation: "Run: " + shortCmd,
+	}
+	redactEnvironmentPrivateKeyPath(&shortCheck, shortPath)
+	if shortCheck.Message != `failed to open "ASC_PRIVATE_KEY_PATH"` || shortCheck.Recommendation != `Run: chmod 600 "$ASC_PRIVATE_KEY_PATH"` {
+		t.Fatalf("unexpected single-pass redaction for short path: %#v", shortCheck)
+	}
 }
 
 func TestDoctorEnvironmentWarnsForInvalidKeyType(t *testing.T) {

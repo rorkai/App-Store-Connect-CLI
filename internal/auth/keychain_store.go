@@ -119,6 +119,18 @@ func storeCredentialPayload(name string, payload credentialPayload, storeConfig 
 	if !preflight.currentAvailable {
 		return storeConfig(name, payload)
 	}
+	if len(preflight.preNormalizedItems) > 0 && !preflight.previousCanonicalFound {
+		item, err := preflight.current.Get(keyringKey(name))
+		if err == nil {
+			preflight.previousCanonical = item
+			preflight.previousCanonicalFound = true
+		} else if !errors.Is(err, keyring.ErrKeyNotFound) {
+			if isKeyringUnavailable(err) {
+				return storeConfig(name, payload)
+			}
+			return WrapKeychainAccessError(err, keychainApprovalCommand, bypassKeychainEnv)
+		}
+	}
 
 	if err := storeInKeyring(preflight.current, name, payload); err == nil {
 		if len(preflight.preNormalizedItems) > 0 {
@@ -348,6 +360,11 @@ func collectNormalizedStoreItems(
 		name := strings.TrimPrefix(key, keyringItemPrefix)
 		if strings.TrimSpace(name) != normalizedName {
 			continue
+		}
+		if !captureCanonical && name == normalizedName {
+			if _, exists := seen[name]; exists {
+				continue
+			}
 		}
 		item, err := kr.Get(key)
 		if errors.Is(err, keyring.ErrKeyNotFound) {

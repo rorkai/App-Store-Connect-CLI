@@ -108,14 +108,20 @@ func TestRemoveCredentialsWrapsKeychainAccessError(t *testing.T) {
 	t.Setenv("ASC_BYPASS_KEYCHAIN", "0")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 
-	prevOpener := keyringOpener
+	prevOpener, prevLegacy := keyringOpener, legacyKeyringOpener
 	keyringOpener = func() (keyring.Keyring, error) {
 		return accessDeniedKeyring{
 			keys:   []string{keyringKey("demo")},
 			getErr: keychainprompt.ErrAccessDenied,
 		}, nil
 	}
-	t.Cleanup(func() { keyringOpener = prevOpener })
+	legacyKeyringOpener = func() (keyring.Keyring, error) {
+		return keyring.NewArrayKeyring(nil), nil
+	}
+	t.Cleanup(func() {
+		keyringOpener = prevOpener
+		legacyKeyringOpener = prevLegacy
+	})
 
 	err := RemoveCredentialsWithOptions("demo", RemoveOptions{})
 	if !errors.Is(err, ErrKeychainAccessDenied) {
@@ -197,11 +203,7 @@ func TestStoreCredentialPayloadDeduplicatesPreflightOpensAndReads(t *testing.T) 
 
 func TestMigrateKeychainToConfigClassifiesExpectedNegatives(t *testing.T) {
 	t.Run("no credentials", func(t *testing.T) {
-		prevOpener := keyringOpener
-		keyringOpener = func() (keyring.Keyring, error) {
-			return keyring.NewArrayKeyring(nil), nil
-		}
-		t.Cleanup(func() { keyringOpener = prevOpener })
+		withSeparateKeyrings(t)
 
 		_, err := MigrateKeychainToConfig(MigrateKeychainToConfigOptions{
 			ConfigPath: filepath.Join(t.TempDir(), "config.json"),
@@ -212,14 +214,20 @@ func TestMigrateKeychainToConfigClassifiesExpectedNegatives(t *testing.T) {
 	})
 
 	t.Run("keychain access denied wrapped", func(t *testing.T) {
-		prevOpener := keyringOpener
+		prevOpener, prevLegacy := keyringOpener, legacyKeyringOpener
 		keyringOpener = func() (keyring.Keyring, error) {
 			return accessDeniedKeyring{
 				keys:   []string{keyringKey("demo")},
 				getErr: keychainprompt.ErrAccessDenied,
 			}, nil
 		}
-		t.Cleanup(func() { keyringOpener = prevOpener })
+		legacyKeyringOpener = func() (keyring.Keyring, error) {
+			return keyring.NewArrayKeyring(nil), nil
+		}
+		t.Cleanup(func() {
+			keyringOpener = prevOpener
+			legacyKeyringOpener = prevLegacy
+		})
 
 		_, err := MigrateKeychainToConfig(MigrateKeychainToConfigOptions{
 			ConfigPath: filepath.Join(t.TempDir(), "config.json"),
@@ -228,6 +236,40 @@ func TestMigrateKeychainToConfigClassifiesExpectedNegatives(t *testing.T) {
 			t.Fatalf("MigrateKeychainToConfig() error = %v, want ErrKeychainAccessDenied", err)
 		}
 	})
+}
+
+func TestStoreCredentialPayloadSkipsShadowedLegacyCanonicalRead(t *testing.T) {
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "0")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+
+	keyPath, pemText := writeHardeningTestKey(t, 0o600)
+	existingData, err := json.Marshal(credentialPayload{
+		KeyID:          "KEY123",
+		IssuerID:       "ISS456",
+		PrivateKeyPath: keyPath,
+		PrivateKeyPEM:  pemText,
+	})
+	if err != nil {
+		t.Fatalf("Marshal() error: %v", err)
+	}
+
+	currentKR := keyring.NewArrayKeyring([]keyring.Item{{Key: keyringKey("demo"), Data: existingData}})
+	legacyKR := accessDeniedKeyring{
+		keys:   []string{keyringKey("demo")},
+		getErr: keychainprompt.ErrAccessDenied,
+	}
+
+	prevCurrent, prevLegacy := keyringOpener, legacyKeyringOpener
+	keyringOpener = func() (keyring.Keyring, error) { return currentKR, nil }
+	legacyKeyringOpener = func() (keyring.Keyring, error) { return legacyKR, nil }
+	t.Cleanup(func() {
+		keyringOpener = prevCurrent
+		legacyKeyringOpener = prevLegacy
+	})
+
+	if err := StoreCredentialsWithKeyType("demo", "KEY123", "ISS456", keyPath, config.CredentialKeyTypeTeam); err != nil {
+		t.Fatalf("StoreCredentialsWithKeyType() error = %v, want nil when legacy canonical entry is shadowed", err)
+	}
 }
 
 func TestDoctorInspectStorageReusesKeychainCheck(t *testing.T) {

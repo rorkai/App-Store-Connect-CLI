@@ -856,13 +856,24 @@ func redactEnvironmentPrivateKeyPath(check *DoctorCheck, path string) {
 	if check == nil || path == "" {
 		return
 	}
-	check.Message = strings.ReplaceAll(check.Message, strconv.Quote(path), `"ASC_PRIVATE_KEY_PATH"`)
-	check.Message = strings.ReplaceAll(check.Message, path, "ASC_PRIVATE_KEY_PATH")
+	check.Message = strings.NewReplacer(
+		strconv.Quote(path), `"ASC_PRIVATE_KEY_PATH"`,
+		path, "ASC_PRIVATE_KEY_PATH",
+	).Replace(check.Message)
+
+	recPairs := make([]string, 0, 6)
 	if command, safe := FilePermissionRemediationCommand(path); safe {
-		check.Recommendation = strings.ReplaceAll(check.Recommendation, command, `chmod 600 "$ASC_PRIVATE_KEY_PATH"`)
+		replacement := `chmod 600 "$ASC_PRIVATE_KEY_PATH"`
+		if strings.HasPrefix(path, "-") {
+			replacement = `chmod 600 -- "$ASC_PRIVATE_KEY_PATH"`
+		}
+		recPairs = append(recPairs, command, replacement)
 	}
-	check.Recommendation = strings.ReplaceAll(check.Recommendation, strconv.Quote(path), `"$ASC_PRIVATE_KEY_PATH"`)
-	check.Recommendation = strings.ReplaceAll(check.Recommendation, path, "$ASC_PRIVATE_KEY_PATH")
+	recPairs = append(recPairs,
+		strconv.Quote(path), `"$ASC_PRIVATE_KEY_PATH"`,
+		path, "$ASC_PRIVATE_KEY_PATH",
+	)
+	check.Recommendation = strings.NewReplacer(recPairs...).Replace(check.Recommendation)
 }
 
 func inspectTempKeys(options DoctorOptions) DoctorSection {
