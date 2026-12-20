@@ -287,8 +287,11 @@ Examples:
   asc subscriptions offers introductory create --subscription-id "SUB_ID" --all-territories --dry-run --offer-duration ONE_MONTH --offer-mode FREE_TRIAL --number-of-periods 1
   asc subscriptions offers introductory create --subscription-id "SUB_ID" --territory "USA" --dry-run --offer-duration ONE_MONTH --offer-mode FREE_TRIAL --number-of-periods 1
 
-With --all-territories and --target-subscription-plan-type, an existing offer
-for the other plan type does not count as already existing.
+With --all-territories, territories that already have an introductory offer
+whose dates overlap the new offer are skipped; an offer that ends before
+--start-date (or today) does not block the new one. With
+--target-subscription-plan-type, an existing offer for the other plan type
+does not count as already existing.
 
 Timeouts:
   An explicit ASC_TIMEOUT caps the full create operation. Without an override, the operation uses a 5m fallback while individual requests retain the standard request timeout.`,
@@ -452,7 +455,7 @@ Timeouts:
 				strings.TrimSpace(*pricePoint),
 			)
 			if err != nil {
-				return withIntroductoryOfferExistsHint(operationCtx, d, client, id, territoryID, planType, fmt.Errorf("subscriptions introductory-offers create: failed to create: %w", err))
+				return withIntroductoryOfferExistsHint(operationCtx, d, client, id, territoryID, attrs, fmt.Errorf("subscriptions introductory-offers create: failed to create: %w", err))
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -498,12 +501,12 @@ func contextWithSubscriptionIntroductoryOfferCreateTimeout(ctx context.Context, 
 // withIntroductoryOfferExistsHint names the existing offer and the commands
 // that inspect or replace it when a 409 on a single-territory create meets a
 // territory that already has an introductory offer. The read is best effort;
-// when it fails or finds no offer there, createErr is returned unchanged.
-func withIntroductoryOfferExistsHint(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID, territoryID string, planType asc.SubscriptionPlanType, createErr error) error {
+// when it fails or finds no overlapping offer there, createErr is returned unchanged.
+func withIntroductoryOfferExistsHint(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID, territoryID string, attrs asc.SubscriptionIntroductoryOfferCreateAttributes, createErr error) error {
 	if !errors.Is(createErr, asc.ErrConflict) {
 		return createErr
 	}
-	existing, err := fetchIntroductoryOfferTerritories(ctx, d, client, subscriptionID, planType)
+	existing, err := fetchOverlappingIntroductoryOfferTerritories(ctx, d, client, subscriptionID, attrs)
 	if err != nil {
 		return createErr
 	}

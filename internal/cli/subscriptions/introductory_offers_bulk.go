@@ -298,7 +298,7 @@ func createSubscriptionIntroductoryOffersForAllTerritories(
 		return fmt.Errorf("subscriptions introductory-offers create: %w", err)
 	}
 
-	existing, err := fetchIntroductoryOfferTerritories(ctx, d, client, subscriptionID, attrs.TargetSubscriptionPlanType)
+	existing, err := fetchOverlappingIntroductoryOfferTerritories(ctx, d, client, subscriptionID, attrs)
 	if err != nil {
 		return fmt.Errorf("subscriptions introductory-offers create: %w", err)
 	}
@@ -335,7 +335,7 @@ func createSubscriptionIntroductoryOffersForAllTerritories(
 	for _, idx := range res.skipped {
 		summary.Skips = append(summary.Skips, asc.SubscriptionIntroductoryOfferCreateSummarySkip{
 			Territory: territories[idx],
-			Reason:    "introductory offer already exists for territory",
+			Reason:    "introductory offer with overlapping dates already exists for territory",
 		})
 	}
 	for _, failure := range res.failures {
@@ -352,8 +352,8 @@ func createSubscriptionIntroductoryOffersForAllTerritories(
 		"subscriptions introductory-offers create",
 		"territory",
 		"territories",
-		"Territories that already have an introductory offer are skipped.",
-		"Inspect the territory results. After rate limiting clears, repeat the same all-territories command to continue; existing offers are skipped for the selected plan.",
+		"Territories that already have an introductory offer with overlapping dates are skipped.",
+		"Inspect the territory results. After rate limiting clears, repeat the same all-territories command to continue; existing offers are skipped for the selected plan when their dates overlap.",
 		res,
 	)
 }
@@ -563,16 +563,32 @@ func fetchAllSubscriptionIntroductoryOffers(ctx context.Context, d *shared.Deps,
 	return typed.Data, nil
 }
 
-func fetchIntroductoryOfferTerritories(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string, targetPlanType asc.SubscriptionPlanType) (map[string][]string, error) {
+// fetchOverlappingIntroductoryOfferTerritories maps each territory to the
+// existing offers for the same plan whose dates overlap the new offer. Apple
+// allows one current and one future introductory offer per storefront, so an
+// offer that ends before the new one starts does not block it. Dates are
+// inclusive; a missing start means already started and a missing end means
+// open-ended.
+func fetchOverlappingIntroductoryOfferTerritories(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string, attrs asc.SubscriptionIntroductoryOfferCreateAttributes) (map[string][]string, error) {
 	offers, err := fetchAllSubscriptionIntroductoryOffers(ctx, d, client, subscriptionID)
 	if err != nil {
 		return nil, err
 	}
 
+	newStart := attrs.StartDate
+	if newStart == "" {
+		newStart = d.Now().UTC().Format("2006-01-02")
+	}
 	existing := make(map[string][]string, len(offers))
 	for _, offer := range offers {
 		existingPlanType := offer.Attributes.TargetSubscriptionPlanType
-		if targetPlanType != "" && existingPlanType != "" && existingPlanType != targetPlanType {
+		if attrs.TargetSubscriptionPlanType != "" && existingPlanType != "" && existingPlanType != attrs.TargetSubscriptionPlanType {
+			continue
+		}
+		if end := offer.Attributes.EndDate; end != "" && end < newStart {
+			continue
+		}
+		if start := offer.Attributes.StartDate; start != "" && attrs.EndDate != "" && start > attrs.EndDate {
 			continue
 		}
 		territoryID := introductoryOfferTerritoryID(offer)

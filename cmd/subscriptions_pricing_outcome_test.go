@@ -254,7 +254,7 @@ func TestRunSubscriptionsPricesImportRowFailureClassification(t *testing.T) {
 }
 
 func TestRunSubscriptionsIntroductoryOffersCreatePartialFailureKeepsTerritoryCause(t *testing.T) {
-	const rerunHint = "Hint: App Store Connect rate-limited 1 territory; rerun the same command later. Territories that already have an introductory offer are skipped.\n"
+	const rerunHint = "Hint: App Store Connect rate-limited 1 territory; rerun the same command later. Territories that already have an introductory offer with overlapping dates are skipped.\n"
 	tests := []struct {
 		name        string
 		status      int
