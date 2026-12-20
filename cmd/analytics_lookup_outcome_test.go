@@ -89,6 +89,17 @@ func TestRunAnalyticsLookupFailureOutcome(t *testing.T) {
 			wantParameter: "--decompress",
 		},
 		{
+			name:          "download all segments with a segment whose gzip blocks are corrupt",
+			args:          []string{"analytics", "download", "--request-id", requestID, "--instance-id", "inst-1", "--all-segments", "--output-dir", "report", "--decompress"},
+			segments:      `[{"type":"analyticsReportSegments","id":"seg-1","attributes":{"url":"https://mzstatic.com/segment.gz"}}]`,
+			segmentBody:   "\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff\x07",
+			wantExit:      ExitError,
+			wantStderr:    "Error: analytics download: segment \"seg-1\": decompress file: flate: corrupt input before offset 1\nHint: The downloaded segment is not complete gzip data, so nothing was saved. Rerun without --decompress to keep the .gz files as downloaded.",
+			wantOutcome:   telemetry.OutcomeExpectedNegative,
+			wantDiagnosis: shared.DiagnosticFileInvalidFormat,
+			wantParameter: "--decompress",
+		},
+		{
 			name:          "download all segments with a truncated segment",
 			args:          []string{"analytics", "download", "--request-id", requestID, "--instance-id", "inst-1", "--all-segments", "--output-dir", "report"},
 			segments:      `[{"type":"analyticsReportSegments","id":"seg-1","attributes":{"url":"https://mzstatic.com/segment.gz","sizeInBytes":64}}]`,
