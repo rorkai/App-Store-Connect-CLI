@@ -49,7 +49,7 @@ func TestRunVersionLocalizationImportMultiLocalePreservesFirstFailure(t *testing
 		w.Header().Set("Content-Type", "application/json")
 		switch req.Method + " " + req.URL.Path {
 		case "GET /v1/subscriptionVersions/ver-1/localizations":
-			fmt.Fprint(w, `{"data":[]}`)
+			fmt.Fprint(w, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/subscriptionVersions/ver-1/localizations"}}`)
 		case "POST /v2/subscriptionLocalizations":
 			postCalls++
 			if postCalls == 1 {
