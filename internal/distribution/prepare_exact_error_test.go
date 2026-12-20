@@ -110,7 +110,7 @@ func TestPrepareIPAPathExactClassifiesDeterministicExactContentFailuresAsNotElig
 	}
 }
 
-func TestPrepareIPAPathExactKeepsToolUnavailableRetryable(t *testing.T) {
+func TestPrepareIPAKeepsToolUnavailableRetryable(t *testing.T) {
 	path := validIPA(t, []string{"registered-device"}, time.Now().Add(time.Hour), false)
 	verifyCompleteSigningForTest = func(inspection *Inspection) {
 		inspection.Signing.ProfileIntegrityVerification.Status = CodeSignatureVerified
@@ -126,6 +126,20 @@ func TestPrepareIPAPathExactKeepsToolUnavailableRetryable(t *testing.T) {
 	}
 	if errors.Is(err, ErrNotEligible) {
 		t.Fatalf("PrepareIPAPathExact() error = %v, tool unavailability must remain retryable", err)
+	}
+
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = PrepareIPAContext(context.Background(), file, info.Size(), PrepareOptions{Root: t.TempDir()})
+	if want := "IPA metadata is not eligible for release-testing preparation: provisioning profile trust and complete main-app signature verification are required"; err == nil || err.Error() != want || errors.Is(err, ErrNotEligible) {
+		t.Fatalf("PrepareIPAContext() error = %v, want the unchanged message without ErrNotEligible", err)
 	}
 }
 
