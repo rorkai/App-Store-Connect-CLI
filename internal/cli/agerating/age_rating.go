@@ -82,6 +82,7 @@ func newAgeRatingViewCommand(d *shared.Deps) *ffcli.Command {
 
 	appID := fs.String("app", "", "App ID (required unless --app-info-id or --version-id is provided)")
 	appInfoID := shared.BindResourceIDFlag(fs, "app-info-id", "appInfos", "App info ID (optional)")
+	shared.BindFlagAlias(fs, "app-info", "app-info-id")
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "appStoreVersions", "App Store version ID (optional)")
 	fields := fs.String("fields", "", "Sparse fields: "+strings.Join(shared.AgeRatingDeclarationSparseFields, ", "))
 	output := d.BindOutputFlags(fs)
@@ -153,6 +154,7 @@ func newAgeRatingEditCommand(d *shared.Deps) *ffcli.Command {
 	id := shared.BindResourceIDFlag(fs, "id", "ageRatingDeclarations", "Age rating declaration ID (optional; cannot be combined with scope selectors)")
 	appID := fs.String("app", "", "App ID (required unless --id, --app-info-id, or --version-id is provided)")
 	appInfoID := shared.BindResourceIDFlag(fs, "app-info-id", "appInfos", "App info ID (optional)")
+	shared.BindFlagAlias(fs, "app-info", "app-info-id")
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "appStoreVersions", "App Store version ID (optional)")
 	allNone := fs.Bool("all-none", false, "Set all ratings to NONE/false (safe default for apps with no objectionable content)")
 
@@ -239,7 +241,7 @@ Examples:
 					idFlagProvided = true
 				case "app":
 					appFlagProvided = true
-				case "app-info-id":
+				case "app-info-id", "app-info":
 					appInfoFlagProvided = true
 				case "version-id":
 					versionFlagProvided = true

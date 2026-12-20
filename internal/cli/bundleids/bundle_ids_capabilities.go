@@ -52,6 +52,7 @@ func newBundleIDsCapabilitiesListCommand(d *shared.Deps) *ffcli.Command {
 
 	bundleID := shared.BindResourceIDFlag(fs, "bundle", "bundleIds", "Bundle ID resource ID or identifier")
 	shared.BindFlagAlias(fs, "bundle-id", "bundle")
+	shared.BindFlagAlias(fs, "id", "bundle")
 	next := fs.String("next", "", shared.NextFlagUsage)
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
 	output := d.BindOutputFlags(fs)

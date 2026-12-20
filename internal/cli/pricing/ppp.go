@@ -27,6 +27,7 @@ func newPricingPPPCommand(d *shared.Deps) *ffcli.Command {
   asc pricing ppp --app "123456789" --base-territory "GBR" --base-price "3.99" --start-date "YYYY-MM-DD" --confirm`,
 		BindResource: func(fs *flag.FlagSet) shared.PriceSchedulePPPResource {
 			appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
+			shared.BindFlagAlias(fs, "app-id", "app")
 			return shared.PriceSchedulePPPResource{
 				Validate: func() error {
 					if d.ResolveAppID(*appID) == "" {

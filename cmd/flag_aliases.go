@@ -37,6 +37,17 @@ func resolveFlagAliases(root *ffcli.Command, args []string, resolveIndirect func
 	for index := 0; index < len(args); index++ {
 		token := args[index]
 		if token == "--" {
+			if index+1 < len(args) {
+				if subcommand := findDirectSubcommand(command, args[index+1]); subcommand != nil {
+					command = subcommand
+					commandPath = append(commandPath, subcommand.Name)
+					given = map[string]map[string]string{}
+					resolveIndirect = nil
+					resolved = append(resolved, token, args[index+1])
+					index++
+					continue
+				}
+			}
 			resolved = append(resolved, args[index:]...)
 			break
 		}
@@ -79,6 +90,12 @@ func resolveFlagAliases(root *ffcli.Command, args []string, resolveIndirect func
 			index++
 			value = args[index]
 			tokens = append(tokens, value)
+		default:
+			if target, ok := shared.FlagAliasTarget(item, ""); ok && !shared.FlagAliasDependsOnValue(item) {
+				token = dashes + target
+			}
+			resolved = append(resolved, token)
+			continue
 		}
 
 		canonical := name

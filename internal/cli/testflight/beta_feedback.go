@@ -128,7 +128,7 @@ Examples:
 }
 
 func newTestFlightCrashesViewCommand(d *shared.Deps) *ffcli.Command {
-	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
+	cmd := shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Deps:       d,
 		Name:       "view",
 		ShortUsage: "asc testflight crashes view --submission-id \"SUBMISSION_ID\"",
@@ -144,6 +144,8 @@ Examples:
 			return client.GetBetaFeedbackCrashSubmission(ctx, id)
 		},
 	})
+	shared.BindFlagAlias(cmd.FlagSet, "id", "submission-id")
+	return cmd
 }
 
 func newTestFlightCrashesDeleteCommand(d *shared.Deps) *ffcli.Command {

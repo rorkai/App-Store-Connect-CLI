@@ -50,7 +50,7 @@ Examples:
 
 // newIAPAvailabilitiesAvailableTerritoriesCommand returns the available territories subcommand.
 func newIAPAvailabilitiesAvailableTerritoriesCommand(d *shared.Deps) *ffcli.Command {
-	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
+	cmd := shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
 		Deps:        d,
 		FlagSetName: "pricing availabilities available-territories",
 		Name:        "available-territories",
@@ -74,4 +74,6 @@ Examples:
 			)
 		},
 	})
+	shared.BindFlagAlias(cmd.FlagSet, "availability", "id")
+	return cmd
 }
