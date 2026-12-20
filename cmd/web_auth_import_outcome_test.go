@@ -1,0 +1,94 @@
+package cmd
+
+import (
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
+)
+
+type webAuthImportSessionTransport func(*http.Request) (*http.Response, error)
+
+func (f webAuthImportSessionTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func TestRunWebAuthImportFailuresAreClassified(t *testing.T) {
+	const liveCookie = `{"url":"https://appstoreconnect.apple.com/","name":"myacinfo","value":"fixture-value"}`
+	const expiredCookie = `{"url":"https://appstoreconnect.apple.com/","name":"myacinfo","value":"fixture-value","expires":"2020-01-01T00:00:00Z"}`
+	bundle := func(cookie string) string {
+		return `{"kind":"asc-web-session","version":1,"exportedAt":"2026-09-02T10:00:00Z","appleId":"user@example.com","cookies":[` + cookie + `]}`
+	}
+	tests := []struct {
+		name       string
+		cookie     string
+		validate   bool
+		wantStderr string
+	}{
+		{name: "validate unauthorized", cookie: liveCookie, validate: true, wantStderr: "web auth import failed: live session validation: web session bundle could not be validated: cached web session expired"},
+		{name: "all cookies expired", cookie: expiredCookie, wantStderr: "web auth import failed: web session bundle has no unexpired cookies"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			resetReportFlags(t)
+			tempDir := t.TempDir()
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(tempDir, "config.json"))
+			t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+			t.Setenv("ASC_WEB_SESSION_CACHE", "1")
+			t.Setenv("ASC_WEB_SESSION_CACHE_BACKEND", "file")
+			t.Setenv("ASC_WEB_SESSION_CACHE_DIR", filepath.Join(tempDir, "web-sessions"))
+
+			bundlePath := filepath.Join(tempDir, "session.json")
+			if err := os.WriteFile(bundlePath, []byte(bundle(test.cookie)), 0o600); err != nil {
+				t.Fatalf("WriteFile() error: %v", err)
+			}
+
+			previousTransport := http.DefaultTransport
+			t.Cleanup(func() { http.DefaultTransport = previousTransport })
+			http.DefaultTransport = webAuthImportSessionTransport(func(req *http.Request) (*http.Response, error) {
+				if req.Method != http.MethodGet || req.URL.Host != "appstoreconnect.apple.com" || req.URL.Path != "/olympus/v1/session" {
+					t.Errorf("unexpected Apple request %s %s", req.Method, req.URL)
+					return nil, errors.New("unexpected request")
+				}
+				return &http.Response{StatusCode: http.StatusUnauthorized, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("{}")), Request: req}, nil
+			})
+
+			originalEmitTelemetry := emitTelemetry
+			t.Cleanup(func() { emitTelemetry = originalEmitTelemetry })
+			var gotContext telemetry.EventContext
+			emitTelemetry = func(_ string, _ string, _ time.Duration, _ int, eventContext telemetry.EventContext) {
+				gotContext = eventContext
+			}
+
+			args := []string{"web", "auth", "import", "--file", bundlePath}
+			if test.validate {
+				args = append(args, "--validate")
+			}
+			var code int
+			_, stderr := captureCommandOutput(t, func() {
+				code = Run(args, "7.21.2")
+			})
+
+			if code != ExitError {
+				t.Fatalf("exit code = %d, want %d; stderr=%q", code, ExitError, stderr)
+			}
+			if !strings.Contains(stderr, test.wantStderr) || !strings.Contains(stderr, "asc web auth export --output-path FILE") {
+				t.Fatalf("stderr = %q, want %q and the export hint", stderr, test.wantStderr)
+			}
+			if strings.Contains(stderr, "fixture-value") {
+				t.Fatalf("stderr leaked a cookie value: %q", stderr)
+			}
+			if gotContext.OutcomeKind != telemetry.OutcomeExpectedNegative || gotContext.DiagnosticCode != string(shared.DiagnosticAuthenticationRejected) {
+				t.Fatalf("telemetry context = %+v, want expected_negative authentication_rejected", gotContext)
+			}
+		})
+	}
+}
