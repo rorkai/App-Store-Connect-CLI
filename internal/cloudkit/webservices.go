@@ -667,7 +667,17 @@ func (c *WebServicesClient) waitForRetry(ctx context.Context, attempt int, apiEr
 	if apiErr.RetryAfter > 0 {
 		delay = apiErr.RetryAfter
 	}
-	return c.sleep(ctx, min(delay, MaxRetryAfter))
+	wait := min(delay, MaxRetryAfter)
+	if deadline, ok := ctx.Deadline(); ok && deadline.Sub(c.now()) <= wait {
+		return apiErr
+	}
+	if err := c.sleep(ctx, wait); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return apiErr
+		}
+		return err
+	}
+	return nil
 }
 
 // readWebResponse reads a response body of at most maxWebResponse bytes.
@@ -696,6 +706,8 @@ func parseWebServicesError(status int, body []byte, retryAfterHeader string) *We
 	}
 	if seconds, err := strconv.ParseFloat(strings.TrimSpace(retryAfterHeader), 64); err == nil && seconds > 0 {
 		apiErr.RetryAfter = secondsToDuration(seconds)
+	} else if delay := asc.ParseRetryAfter(retryAfterHeader); delay > 0 {
+		apiErr.RetryAfter = delay
 	} else if payload.RetryAfter > 0 {
 		apiErr.RetryAfter = secondsToDuration(payload.RetryAfter)
 	}

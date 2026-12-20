@@ -7,11 +7,13 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -160,21 +162,33 @@ func TestWebServicesDoGetRetriesThrottledResponses(t *testing.T) {
 	scope := Scope{Container: "iCloud.com.example.app", Environment: "development", Database: DatabasePublic}
 
 	for _, tc := range []struct {
-		name   string
-		status int
-		call   func(*WebServicesClient) error
+		name     string
+		status   int
+		wantPath string
+		body     string
+		call     func(*WebServicesClient) error
 	}{
 		{
-			name:   "ListSubscriptions retries 429",
-			status: http.StatusTooManyRequests,
+			name:     "ListSubscriptions retries 429",
+			status:   http.StatusTooManyRequests,
+			wantPath: "/database/1/iCloud.com.example.app/development/public/subscriptions/list",
+			body:     `{"subscriptions":[{"subscriptionID":"sub-1"}]}`,
 			call: func(c *WebServicesClient) error {
-				_, err := c.ListSubscriptions(context.Background(), scope)
-				return err
+				raw, err := c.ListSubscriptions(context.Background(), scope)
+				if err != nil {
+					return err
+				}
+				if !strings.Contains(string(raw), `"sub-1"`) {
+					return fmt.Errorf("body = %s, want sub-1", raw)
+				}
+				return nil
 			},
 		},
 		{
-			name:   "Caller retries 503",
-			status: http.StatusServiceUnavailable,
+			name:     "Caller retries 503",
+			status:   http.StatusServiceUnavailable,
+			wantPath: "/database/1/iCloud.com.example.app/development/public/users/caller",
+			body:     `{"userRecordName":"_caller"}`,
 			call: func(c *WebServicesClient) error {
 				user, err := c.Caller(context.Background(), scope.Container, scope.Environment)
 				if err != nil {
@@ -191,13 +205,16 @@ func TestWebServicesDoGetRetriesThrottledResponses(t *testing.T) {
 			attempts := 0
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				attempts++
+				if r.Method != http.MethodGet || r.URL.Path != tc.wantPath {
+					t.Errorf("request = %s %s, want GET %s", r.Method, r.URL.Path, tc.wantPath)
+				}
 				if attempts == 1 {
 					w.Header().Set("Retry-After", "1")
 					w.WriteHeader(tc.status)
 					_, _ = w.Write([]byte(`{"serverErrorCode":"THROTTLED","reason":"slow down"}`))
 					return
 				}
-				_, _ = w.Write([]byte(`{"subscriptions":[],"userRecordName":"_caller"}`))
+				_, _ = w.Write([]byte(tc.body))
 			}))
 			defer server.Close()
 
@@ -214,6 +231,33 @@ func TestWebServicesDoGetRetriesThrottledResponses(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("honors HTTP-date Retry-After and preserves provider error past deadline", func(t *testing.T) {
+		retryAt := time.Now().UTC().Add(20 * time.Second).Truncate(time.Second)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Retry-After", retryAt.Format(http.TimeFormat))
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"serverErrorCode":"THROTTLED","reason":"slow down"}`))
+		}))
+		defer server.Close()
+
+		slept := false
+		client := NewWebServicesClient("key-1", key, WithBaseURL(server.URL), WithSleep(func(_ context.Context, _ time.Duration) error {
+			slept = true
+			return nil
+		}))
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+
+		_, err := client.ListSubscriptions(ctx, scope)
+		apiErr, ok := errors.AsType[*WebServicesError](err)
+		if !ok || apiErr.StatusCode != http.StatusTooManyRequests || apiErr.RetryAfter <= 2*time.Second {
+			t.Fatalf("err = %v, want *WebServicesError 429 with HTTP-date RetryAfter > 2s", err)
+		}
+		if slept {
+			t.Fatal("sleep was called despite Retry-After exceeding context deadline")
+		}
+	})
 }
 
 func TestParseFilterSendsOnlyJSONNumbersAsNumbers(t *testing.T) {

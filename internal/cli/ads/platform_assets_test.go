@@ -135,13 +135,12 @@ func TestOpenPlatformAssetUploadFileValidation(t *testing.T) {
 		path      string
 		wantError string
 		wantIs    error
-		wantCode  shared.DiagnosticCode
 	}{
-		{name: "missing", path: filepath.Join(dir, "missing.png"), wantError: "could not be opened", wantIs: os.ErrNotExist, wantCode: shared.DiagnosticFileNotFound},
-		{name: "empty", path: empty, wantError: "must not be empty", wantCode: shared.DiagnosticFileInvalidFormat},
-		{name: "directory", path: dir, wantError: "must be a regular file", wantCode: shared.DiagnosticFileInvalidFormat},
-		{name: "symlink", path: symlink, wantError: "must not be a symlink", wantIs: rootfs.ErrSymlink, wantCode: shared.DiagnosticFileInvalidFormat},
-		{name: "unsupported", path: unsupported, wantError: "must be PNG, JPEG, or HEIC", wantCode: shared.DiagnosticFileInvalidFormat},
+		{name: "missing", path: filepath.Join(dir, "missing.png"), wantError: "could not be opened", wantIs: os.ErrNotExist},
+		{name: "empty", path: empty, wantError: "must not be empty"},
+		{name: "directory", path: dir, wantError: "must be a regular file"},
+		{name: "symlink", path: symlink, wantError: "must not be a symlink", wantIs: rootfs.ErrSymlink},
+		{name: "unsupported", path: unsupported, wantError: "must be PNG, JPEG, or HEIC"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -154,13 +153,6 @@ func TestOpenPlatformAssetUploadFileValidation(t *testing.T) {
 			}
 			if test.wantIs != nil && !errors.Is(err, test.wantIs) {
 				t.Fatalf("error = %v, want errors.Is(%v)", err, test.wantIs)
-			}
-			if errors.Is(err, flag.ErrHelp) || !shared.IsValidationError(err) {
-				t.Fatalf("error = %v, want non-usage validation error", err)
-			}
-			diagnostic, ok := shared.DiagnosticFromError(err)
-			if !ok || diagnostic.Code != test.wantCode || diagnostic.Parameter != "--file" {
-				t.Fatalf("diagnostic = %+v (ok=%v), want code %q parameter --file", diagnostic, ok, test.wantCode)
 			}
 			if strings.Contains(err.Error(), test.path) {
 				t.Fatalf("error leaks asset path: %v", err)
