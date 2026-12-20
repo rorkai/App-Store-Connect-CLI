@@ -72,7 +72,7 @@ func TestCreativePlacementConflictDiagnostics(t *testing.T) {
 		relationshipBody      = `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"Invalid relationship","detail":"The relationship is invalid."}]}`
 		swapPlacementOK       = `{"data":{"id":"old","type":"appAssetLibraryPlacements","attributes":{"mediaType":"IMAGE","placementGroup":"DEFAULT_PROFILE","placementType":"PRODUCT_PAGE_HEADER_ASSET"}}}`
 		emptyPlacementsOK     = `{"data":[]}`
-		otherRetentionBody    = `{"data":{"type":"appAssetLibraryPlacements","id":"placement-existing","attributes":{"placementType":"RETENTION_MESSAGE_ASSET","placementGroup":"DEFAULT_PROFILE","state":"ACTIVE"},"relationships":{"image":{"data":{"type":"appAssetLibraryImages","id":"other-img"}}}}}`
+		otherRetentionBody    = `{"data":{"type":"appAssetLibraryPlacements","id":"placement-existing","attributes":{"placementType":"RETENTION_MESSAGE_ASSET","placementGroup":"DEFAULT_PROFILE","state":"PARENT_PREPARE_FOR_SUBMISSION"},"relationships":{"image":{"data":{"type":"appAssetLibraryImages","id":"other-img"}}}}}`
 		forbiddenBody         = `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden","detail":"Access denied."}]}`
 	)
 	tests := []struct {
@@ -139,7 +139,7 @@ func TestCreativePlacementConflictDiagnostics(t *testing.T) {
 			wantExit:       ExitConflict,
 			wantHTTPStatus: http.StatusConflict,
 			wantType:       string(shared.DiagnosticResourceConflict),
-			wantHints:      []string{"asc asset-library placements list --event-localization-id EVENT_LOCALIZATION_ID", "asc asset-library placements swap --event-localization-id EVENT_LOCALIZATION_ID"},
+			wantHints:      []string{"asc asset-library placements list --event-localization-id EVENT_LOCALIZATION_ID --placement-group GROUP --placement-type PLACEMENT_TYPE", "asc asset-library placements swap --event-localization-id EVENT_LOCALIZATION_ID"},
 			avoidHint:      "--version-localization-id",
 		},
 		{
