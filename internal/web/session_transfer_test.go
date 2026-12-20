@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/99designs/keyring"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 )
 
 func withFileSessionCache(t *testing.T) {
@@ -1156,4 +1158,76 @@ func TestImportSessionBundleKeychainOverwriteDoesNotFallbackAfterCapture(t *test
 	if got := stored.Cookies["https://appstoreconnect.apple.com/"][0].Value; got != "old-token" {
 		t.Fatalf("file cookie = %q, want old-token", got)
 	}
+}
+
+func TestImportSessionBundleDefaultKeychainClearsLastFileAndHandlesLockedFallback(t *testing.T) {
+	t.Run("default keychain write clears file last.json", func(t *testing.T) {
+		withArraySessionKeyring(t)
+		t.Setenv(webSessionCacheEnabledEnv, "1")
+		t.Setenv(webSessionCacheDirEnv, filepath.Join(t.TempDir(), "web-cache"))
+		withStubbedSessionSharedLockRoot(t, t.TempDir())
+
+		otherKey := webSessionCacheKey("other@example.com")
+		if err := writeSessionToFile(otherKey, webTestPersistedSession(t, "other-token", time.Now().UTC())); err != nil {
+			t.Fatalf("writeSessionToFile() error = %v", err)
+		}
+		if _, ok, err := readLastKeyFromFile(); err != nil || !ok {
+			t.Fatalf("readLastKeyFromFile() = (%v, %v), want file last.json set", ok, err)
+		}
+
+		key := webSessionCacheKey(webTestSessionEmail)
+		selection := backendSelection{backend: sessionBackendKeychain, fallbackFile: true, defaultMode: true}
+		if err := persistImportedSessionBySelection(selection, key, webTestPersistedSession(t, "imported-token", time.Now().UTC()), false); err != nil {
+			t.Fatalf("persistImportedSessionBySelection() error = %v", err)
+		}
+		if lastKey, ok, err := readLastKeyFromFile(); err != nil || ok {
+			t.Fatalf("readLastKeyFromFile() = (%q, %v, %v), want cleared last.json", lastKey, ok, err)
+		}
+	})
+
+	t.Run("default mode locked keychain falls back to file on no-overwrite", func(t *testing.T) {
+		t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+		t.Setenv(webSessionCacheEnabledEnv, "1")
+		t.Setenv(webSessionCacheDirEnv, filepath.Join(t.TempDir(), "web-cache"))
+		withStubbedSessionSharedLockRoot(t, t.TempDir())
+
+		previousOpen := sessionKeyringOpen
+		sessionKeyringOpen = func() (keyring.Keyring, error) {
+			return nil, errors.New("User interaction is not allowed. (-25308)")
+		}
+		t.Cleanup(func() { sessionKeyringOpen = previousOpen })
+
+		key := webSessionCacheKey(webTestSessionEmail)
+		selection := backendSelection{backend: sessionBackendKeychain, fallbackFile: true, defaultMode: true}
+		if err := persistImportedSessionBySelection(selection, key, webTestPersistedSession(t, "fallback-token", time.Now().UTC()), false); err != nil {
+			t.Fatalf("persistImportedSessionBySelection() error = %v", err)
+		}
+		stored, ok, err := readSessionFromFile(key)
+		if err != nil || !ok {
+			t.Fatalf("readSessionFromFile() = (%v, %v), want fallback file session", ok, err)
+		}
+		if got := persistedMyacinfoCookieValue(stored, "https://appstoreconnect.apple.com/"); got != "fallback-token" {
+			t.Fatalf("file cookie = %q, want fallback-token", got)
+		}
+	})
+
+	t.Run("explicit keychain wraps access error", func(t *testing.T) {
+		t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+		t.Setenv(webSessionCacheEnabledEnv, "1")
+		t.Setenv(webSessionCacheDirEnv, filepath.Join(t.TempDir(), "web-cache"))
+		withStubbedSessionSharedLockRoot(t, t.TempDir())
+
+		previousOpen := sessionKeyringOpen
+		sessionKeyringOpen = func() (keyring.Keyring, error) {
+			return nil, errors.New("User interaction is not allowed. (-25308)")
+		}
+		t.Cleanup(func() { sessionKeyringOpen = previousOpen })
+
+		key := webSessionCacheKey(webTestSessionEmail)
+		selection := backendSelection{backend: sessionBackendKeychain, fallbackFile: false, defaultMode: false}
+		err := persistImportedSessionBySelection(selection, key, webTestPersistedSession(t, "token", time.Now().UTC()), false)
+		if !errors.Is(err, auth.ErrKeychainInteractionNotAllowed) {
+			t.Fatalf("persistImportedSessionBySelection() error = %v, want wrapped ErrKeychainInteractionNotAllowed", err)
+		}
+	})
 }

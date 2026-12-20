@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -318,7 +319,7 @@ func (c *Client) getActor(ctx context.Context, actorID string) (*olympusActor, e
 		return nil, fmt.Errorf("actor id is required")
 	}
 
-	body, err := c.doOlympusGet(ctx, "/actors/"+actorID+"?include=provider,person")
+	body, err := c.doOlympusGet(ctx, "/actors/"+url.PathEscape(actorID)+"?include=provider,person")
 	if err != nil {
 		return nil, err
 	}

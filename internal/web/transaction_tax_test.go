@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -591,5 +592,37 @@ func TestTransactionTaxRegionDerivationRejectsMalformedEarnedValue(t *testing.T)
 	}, map[string]string{"region.a": "Alpha"})
 	if err == nil || !strings.Contains(err.Error(), "malformed proceeds") {
 		t.Fatalf("error = %v, want malformed proceeds error", err)
+	}
+}
+
+func TestTransactionTaxDownloadWrapsRedactedAPIErrorAndUnknownPreservesContextCause(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = io.WriteString(w, `{"detail":"SECRET_FINANCE_BODY"}`)
+	}))
+	defer server.Close()
+	origin, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatalf("url.Parse() error = %v", err)
+	}
+	client := &Client{httpClient: server.Client(), baseURL: server.URL, minRequestInterval: 0}
+	_, err = client.openTransactionTaxDownload(context.Background(), origin, "/download/report.zip")
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusUnauthorized {
+		t.Fatalf("openTransactionTaxDownload() error = %v, want wrapped *APIError status 401", err)
+	}
+	if strings.Contains(err.Error(), "SECRET") || len(apiErr.rawBody) != 0 {
+		t.Fatalf("openTransactionTaxDownload() leaked response body: %v", err)
+	}
+
+	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
+		wrapped := fmt.Errorf("Get https://secret.example.com/?token=SECRET: %w", cause)
+		got := transactionTaxUnknownError("download", wrapped)
+		if !errors.Is(got, cause) {
+			t.Fatalf("transactionTaxUnknownError(%v) = %v, want errors.Is(_, %v)", cause, got, cause)
+		}
+		if strings.Contains(got.Error(), "SECRET") {
+			t.Fatalf("transactionTaxUnknownError(%v) leaked raw error text: %q", cause, got.Error())
+		}
 	}
 }

@@ -93,5 +93,8 @@ func ProbeCloudKitConsoleSession(ctx context.Context, client *http.Client) error
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == 421 || (resp.StatusCode >= 300 && resp.StatusCode < 400):
 		return ErrCloudKitConsoleSessionRejected
 	}
-	return fmt.Errorf("CloudKit Console session check failed with status %d", resp.StatusCode)
+	return &signinStatusError{
+		err:    fmt.Errorf("CloudKit Console session check failed with status %d", resp.StatusCode),
+		status: resp.StatusCode,
+	}
 }

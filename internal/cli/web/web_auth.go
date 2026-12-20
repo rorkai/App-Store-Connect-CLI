@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -1762,12 +1763,20 @@ func persistFreshResolvedSession(session *webcore.AuthSession) error {
 // webSessionCacheWriteError reports a session Apple issued that asc could not
 // save, so later web commands cannot reuse it.
 func webSessionCacheWriteError(stage string, err error) error {
-	if errors.Is(err, auth.ErrKeychainInteractionNotAllowed) || errors.Is(err, auth.ErrKeychainAccessDenied) {
+	switch {
+	case errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
 		err = fmt.Errorf("%s but failed to cache session: %w", stage, err)
-	} else {
+		return shared.WithDiagnostic(err, shared.DiagnosticDependencyFailed, "")
+	case errors.Is(err, auth.ErrKeychainAccessDenied):
+		err = fmt.Errorf("%s but failed to cache session: %w", stage, err)
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticDependencyFailed, "")
+	case errors.Is(err, fs.ErrPermission):
 		err = fmt.Errorf("%s but failed to cache session: %w; make the web session cache writable (or point ASC_WEB_SESSION_CACHE_DIR at a writable directory), then re-run asc web auth login", stage, err)
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFilePermissionDenied, "")
+	default:
+		err = fmt.Errorf("%s but failed to cache session: %w; make the web session cache writable (or point ASC_WEB_SESSION_CACHE_DIR at a writable directory), then re-run asc web auth login", stage, err)
+		return shared.WithDiagnostic(err, shared.DiagnosticDependencyFailed, "")
 	}
-	return shared.WithDiagnostic(err, shared.DiagnosticDependencyFailed, "")
 }
 
 // classifyWebAuthLoginError gives a sign-in failure that no earlier step

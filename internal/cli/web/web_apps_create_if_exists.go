@@ -35,6 +35,19 @@ var webAppCreateExistsCodes = []string{
 // existing app is not what a retried create means.
 var webAppCreateIfExistsModes = []shared.IfExistsMode{shared.IfExistsSkip}
 
+func isWebAppCreateSameAccountConflict(err error) bool {
+	apiErr, ok := errors.AsType[*webcore.APIError](err)
+	if !ok || apiErr == nil {
+		return false
+	}
+	for _, code := range apiErr.AllCodes() {
+		if strings.EqualFold(code, "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.SAME_ACCOUNT") {
+			return true
+		}
+	}
+	return false
+}
+
 // isWebAppCreateExistsConflict reports whether err is a web API 409 any of
 // whose errors[] codes is one of webAppCreateExistsCodes.
 func isWebAppCreateExistsConflict(err error) bool {

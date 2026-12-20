@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -10,6 +11,8 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
+
+var openValidatedSessionBundleFn = webcore.OpenValidatedSessionBundle
 
 func validateSessionFromEnvFlags(d *shared.Deps, flags webSessionFlags) error {
 	if flags.flagSet == nil {
@@ -57,9 +60,20 @@ func resolveSessionFromEnv(ctx context.Context, d *shared.Deps, flags webSession
 	shared.ApplyRootLoggingOverrides()
 	validationCtx, cancel := newWebRequestContextWith(ctx, d)
 	defer cancel()
-	session, err := webcore.OpenValidatedSessionBundle(validationCtx, bundle)
+	session, err := openValidatedSessionBundleFn(validationCtx, bundle)
 	if err != nil {
-		return nil, fmt.Errorf("web session validation failed; supply a fresh canonical ASC_WEB_SESSION bundle")
+		if errors.Is(err, context.Canceled) {
+			return nil, context.Canceled
+		}
+		redacted := errors.New("web session validation failed; supply a fresh canonical ASC_WEB_SESSION bundle")
+		switch {
+		case errors.Is(err, context.DeadlineExceeded):
+			return nil, shared.WithDiagnostic(shared.NewErrorWithCause(redacted, context.DeadlineExceeded), shared.DiagnosticRequestFailed, "")
+		case errors.Is(err, webcore.ErrSessionBundleUnusable):
+			return nil, shared.WithDiagnostic(shared.NewValidationError(shared.NewErrorWithCause(redacted, webcore.ErrSessionBundleUnusable)), shared.DiagnosticAuthenticationRejected, "")
+		default:
+			return nil, shared.WithDiagnostic(redacted, shared.DiagnosticRequestFailed, "")
+		}
 	}
 	return session, nil
 }

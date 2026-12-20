@@ -121,17 +121,21 @@ func persistImportedSessionBySelectionLocked(selection backendSelection, key str
 				}
 			}
 			if err := writeSessionToKeychainUnlocked(key, sess, keychainSessionWrite{ifAbsent: true}); err != nil {
-				if selection.fallbackFile && isKeyringUnavailable(err) {
+				wrapped := auth.WrapKeychainAccessError(err, "asc web auth login", "ASC_BYPASS_KEYCHAIN")
+				if selection.fallbackFile && (isKeyringUnavailable(err) || (selection.defaultMode && shouldFallbackDefaultKeychainWrite(wrapped))) {
 					return writeSessionToFileIfAbsent(key, sess)
 				}
-				return err
+				return wrapped
+			}
+			if selection.fallbackFile && selection.defaultMode {
+				return clearLastKeyInFile()
 			}
 			return nil
 		}
 
 		state, err := captureImportedSessionState(selection, key)
 		if err != nil {
-			return err
+			return auth.WrapKeychainAccessError(err, "asc web auth login", "ASC_BYPASS_KEYCHAIN")
 		}
 		if selection.fallbackFile {
 			if err := deleteMirroredSessionFromFile(key); err != nil {
@@ -141,7 +145,13 @@ func persistImportedSessionBySelectionLocked(selection backendSelection, key str
 		if err := writeSessionToKeychainUnlocked(key, sess, keychainSessionWrite{recoverMalformed: true}); err != nil {
 			// Fail closed: a stale keychain entry must not remain ahead of a
 			// replacement written only to the file fallback.
-			return errors.Join(err, state.restore())
+			wrapped := auth.WrapKeychainAccessError(err, "asc web auth login", "ASC_BYPASS_KEYCHAIN")
+			return errors.Join(wrapped, state.restore())
+		}
+		if selection.fallbackFile && selection.defaultMode {
+			if err := clearLastKeyInFile(); err != nil {
+				return errors.Join(err, state.restore())
+			}
 		}
 		return nil
 

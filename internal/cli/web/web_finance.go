@@ -7,8 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -16,7 +14,6 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -112,12 +109,12 @@ Example:
 			if strings.TrimSpace(outPath) == "" {
 				return d.RequiredFlagError("--output-path", "--output-path is required")
 			}
-			destination, err := newTransactionTaxDownloadDestination(d, outPath)
+			destination, err := newWebDownloadDestination(d, outPath, "--output-path", "choose a different --output-path")
 			if err != nil {
 				return d.InvalidUsageErrorf("--output-path must be a file path: %v", err)
 			}
 			defer destination.close()
-			if err := destination.check(); err != nil {
+			if err := destination.check(false); err != nil {
 				return fmt.Errorf("web finance transaction-tax download failed: %w", err)
 			}
 
@@ -148,7 +145,7 @@ Example:
 				return errors.New("web finance transaction-tax download failed: missing report archive")
 			}
 			defer download.Body.Close()
-			bytesWritten, err := destination.write(&transactionTaxZIPReader{source: download.Body})
+			bytesWritten, err := destination.writeFrom(&transactionTaxZIPReader{source: download.Body})
 			if err != nil {
 				return fmt.Errorf("web finance transaction-tax download failed: report was fetched but saving %q failed: %w", outPath, err)
 			}
@@ -179,50 +176,6 @@ func normalizeTransactionTaxDateForCLI(value string) (string, string, error) {
 		return "", "", errors.New("--date must use a valid YYYY-MM month")
 	}
 	return value[:4], fmt.Sprintf("%d", parsed.Month()), nil
-}
-
-type transactionTaxDownloadDestination struct {
-	root rootfs.Root
-	name string
-}
-
-func newTransactionTaxDownloadDestination(d *shared.Deps, outPath string) (transactionTaxDownloadDestination, error) {
-	if outPath == "" {
-		return transactionTaxDownloadDestination{}, errors.New("path is empty")
-	}
-	if os.IsPathSeparator(outPath[len(outPath)-1]) {
-		return transactionTaxDownloadDestination{}, fmt.Errorf("%q ends with a path separator", outPath)
-	}
-	base := filepath.Base(outPath)
-	if base == "." || base == ".." || base == string(filepath.Separator) {
-		return transactionTaxDownloadDestination{}, fmt.Errorf("%q has no file name", outPath)
-	}
-	if err := rootfs.ValidateRelative(base); err != nil {
-		return transactionTaxDownloadDestination{}, err
-	}
-	root, prefix, err := newDownloadRootWith(d, filepath.Dir(outPath))
-	if err != nil {
-		return transactionTaxDownloadDestination{}, err
-	}
-	return transactionTaxDownloadDestination{root: root, name: filepath.Join(prefix, base)}, nil
-}
-
-func (d transactionTaxDownloadDestination) check() error {
-	if err := d.root.CheckCreateNewFile(d.name); err != nil {
-		if errors.Is(err, os.ErrExist) {
-			return fmt.Errorf("%w; choose a different --output-path", err)
-		}
-		return err
-	}
-	return nil
-}
-
-func (d transactionTaxDownloadDestination) write(reader io.Reader) (int64, error) {
-	return d.root.CreateNewFrom(d.name, reader, 0o600)
-}
-
-func (d transactionTaxDownloadDestination) close() {
-	_ = d.root.Close()
 }
 
 type transactionTaxZIPReader struct {
