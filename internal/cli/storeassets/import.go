@@ -356,6 +356,9 @@ func uploadPreview(ctx, trackedBase context.Context, d *shared.Deps, c *asc.Clie
 	if err != nil {
 		return "", "upload", err
 	}
+	if preview.existingID != "" && preview.observedVideoState != nil {
+		assets.ObservePreviewVideoState(trackedBase, preview.existingID, asc.AppPreviewAttributes{VideoDeliveryState: preview.observedVideoState})
+	}
 	for _, p := range existing {
 		assets.ObservePreviewVideoState(trackedBase, p.ID, p.Attributes)
 	}
@@ -379,9 +382,6 @@ func uploadPreview(ctx, trackedBase context.Context, d *shared.Deps, c *asc.Clie
 	}
 	if preview.existingID != "" && id == "" {
 		return "", "skip", fmt.Errorf("preview %s no longer belongs to set %s; retry", preview.existingID, setID)
-	}
-	if id != "" && preview.observedVideoState != nil {
-		assets.ObservePreviewVideoState(trackedBase, id, asc.AppPreviewAttributes{VideoDeliveryState: preview.observedVideoState})
 	}
 	if id == "" {
 		if len(existing) >= 3 {

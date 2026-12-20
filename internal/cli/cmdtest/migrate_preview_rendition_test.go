@@ -247,6 +247,24 @@ func TestMetadataPushPosterFrameWaitsForPreflightProcessingVideo(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX executable fixture")
 	}
+	for _, tc := range []struct {
+		name          string
+		uploadRead    string
+		wantErr       string
+		wantPolls     int
+		wantPatchPoll int
+	}{
+		{name: "fresh reads omit the video state", wantPolls: 6, wantPatchPoll: 6},
+		{name: "fresh read reports FAILED", uploadRead: `,"videoDeliveryState":{"state":"FAILED","errors":[{"code":"VIDEO_INVALID","description":"unsupported codec"}]}`, wantErr: "unsupported codec", wantPolls: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testMetadataPushPosterFrameAfterPreflightProcessing(t, tc.uploadRead, tc.wantErr, tc.wantPolls, tc.wantPatchPoll)
+		})
+	}
+}
+
+func testMetadataPushPosterFrameAfterPreflightProcessing(t *testing.T, uploadRead, wantErr string, wantPolls, wantPatchPoll int) {
+	t.Helper()
 	setupAuth(t)
 	t.Chdir(t.TempDir())
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
@@ -276,8 +294,11 @@ func TestMetadataPushPosterFrameWaitsForPreflightProcessingVideo(t *testing.T) {
 			videoState := ""
 			if phase == "import" {
 				setReads++
-				if setReads == 1 {
+				switch setReads {
+				case 1:
 					videoState = `,"videoDeliveryState":{"state":"PROCESSING"}`
+				case 3:
+					videoState = uploadRead
 				}
 			}
 			return cloudKitJSONResponse(200, fmt.Sprintf(`{"data":[{"type":"appPreviews","id":"VIDEO_1","attributes":{"fileName":"preview-1.mp4","fileSize":%d,"sourceFileChecksum":%q,"videoUrl":"https://media.example/preview-1.mp4","assetDeliveryState":{"state":"COMPLETE"}%s}}]}`, len(video), checksum, videoState)), nil
@@ -315,13 +336,16 @@ func TestMetadataPushPosterFrameWaitsForPreflightProcessingVideo(t *testing.T) {
 	stdout, _ := captureOutput(t, func() {
 		synctest.Test(t, func(*testing.T) { runErr = push.Run(context.Background()) })
 	})
-	if runErr != nil {
+	if wantErr == "" && runErr != nil {
 		t.Fatalf("push: %v; %s", runErr, stdout)
 	}
-	if setReads < 2 {
-		t.Fatalf("preview set reads = %d, want the preflight read plus sparse reads after it", setReads)
+	if wantErr != "" && (runErr == nil || !strings.Contains(runErr.Error()+stdout, wantErr)) {
+		t.Fatalf("push error = %v; %s, want %q", runErr, stdout, wantErr)
 	}
-	if patchedAfterPoll != sparsePolls+1 {
-		t.Fatalf("poster frame PATCH after GET %d, want after GET %d reported videoDeliveryState COMPLETE", patchedAfterPoll, sparsePolls+1)
+	if setReads != 3 {
+		t.Fatalf("preview set reads = %d, want preflight, match check, and upload reads", setReads)
+	}
+	if videoPolls != wantPolls || patchedAfterPoll != wantPatchPoll {
+		t.Fatalf("video polls = %d, poster frame PATCH after GET %d; want %d polls and PATCH after GET %d", videoPolls, patchedAfterPoll, wantPolls, wantPatchPoll)
 	}
 }
