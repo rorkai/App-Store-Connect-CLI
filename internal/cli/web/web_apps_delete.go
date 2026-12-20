@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -16,6 +17,35 @@ import (
 
 var getWebAppRemovalStateFn = func(ctx context.Context, client *webcore.Client, appID string) (*webcore.AppRemovalState, error) {
 	return client.GetAppRemovalState(ctx, appID)
+}
+
+const (
+	webAppRemovalSettleReads    = 10
+	webAppRemovalSettleInterval = 2 * time.Second
+)
+
+// waitForWebAppRemovalState re-reads an app after a removal or restore PATCH
+// until it reports the wanted removed state, because a read right after the
+// PATCH can still show the previous value. After a fixed number of reads it
+// returns the last state read, and the caller decides whether that state
+// confirms the change.
+func waitForWebAppRemovalState(ctx context.Context, client *webcore.Client, appID string, wantRemoved bool) (*webcore.AppRemovalState, error) {
+	for read := 1; ; read++ {
+		state, err := getWebAppRemovalStateFn(ctx, client, appID)
+		if err != nil {
+			return nil, err
+		}
+		if (state != nil && state.RemovedKnown && state.Removed == wantRemoved) || read == webAppRemovalSettleReads {
+			return state, nil
+		}
+		timer := time.NewTimer(webAppRemovalSettleInterval)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+	}
 }
 
 var appRemovalBlockedStates = map[string]struct{}{
@@ -131,7 +161,7 @@ Examples:
 				return withWebAuthHint(err, "web apps delete")
 			}
 
-			verified, err := getWebAppRemovalStateFn(requestCtx, client, snapshot.ID)
+			verified, err := waitForWebAppRemovalState(requestCtx, client, snapshot.ID, true)
 			if err != nil {
 				return withWebAuthHint(fmt.Errorf("web apps delete failed: could not re-read app %q after PATCH: %w", snapshot.ID, err), "web apps delete")
 			}

@@ -151,7 +151,7 @@ func newWebRemovedAppsRestoreCommand(d *shared.Deps) *ffcli.Command {
 			if err = restoreRemovedWebAppFn(requestCtx, client, id); err != nil {
 				return withWebAuthHint(fmt.Errorf("web removed-apps restore failed: app PATCH: %w", err), "web removed-apps restore")
 			}
-			verified, err := getWebAppRemovalStateFn(requestCtx, client, id)
+			verified, err := waitForWebAppRemovalState(requestCtx, client, id, false)
 			if err != nil {
 				return fmt.Errorf("web removed-apps restore failed: could not verify removed state: %w", err)
 			}

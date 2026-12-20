@@ -7,6 +7,7 @@ import (
 	"flag"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -209,6 +210,8 @@ func TestWebRemovedAppsRestoreSessionErrorIncludesAuthHint(t *testing.T) {
 }
 
 func TestWebRemovedAppsRestoreCallOrderAndJSON(t *testing.T) {
+	t.Setenv("ASC_TIMEOUT", "")
+	t.Setenv("ASC_TIMEOUT_SECONDS", "")
 	restoreSession := SetResolveWebSession(func(context.Context, string, string, string, string) (*webcore.AuthSession, string, error) {
 		return &webcore.AuthSession{}, "cache", nil
 	})
@@ -225,7 +228,7 @@ func TestWebRemovedAppsRestoreCallOrderAndJSON(t *testing.T) {
 	restoreRemovedWebAppFn = func(context.Context, *webcore.Client, string) error { calls = append(calls, "restore"); return nil }
 	getWebAppRemovalStateFn = func(context.Context, *webcore.Client, string) (*webcore.AppRemovalState, error) {
 		calls = append(calls, "verify")
-		return &webcore.AppRemovalState{RemovedKnown: true, Removed: false}, nil
+		return &webcore.AppRemovalState{RemovedKnown: true, Removed: len(calls) < 3}, nil
 	}
 	setRemovedWebAppPermissionFn = func(context.Context, *webcore.Client, string, string) error {
 		calls = append(calls, "permission")
@@ -236,15 +239,17 @@ func TestWebRemovedAppsRestoreCallOrderAndJSON(t *testing.T) {
 	if err := cmd.FlagSet.Parse([]string{"--app", "123", "--access", "full", "--confirm", "--output", "json"}); err != nil {
 		t.Fatal(err)
 	}
+	var execErr error
 	stdout, stderr := runWithWebTestDeps(depsStdout, depsStderr, func() {
-		if err := cmd.Exec(context.Background(), nil); err != nil {
-			t.Fatal(err)
-		}
+		synctest.Test(t, func(*testing.T) { execErr = cmd.Exec(context.Background(), nil) })
 	})
+	if execErr != nil {
+		t.Fatal(execErr)
+	}
 	if stderr != "" {
 		t.Fatalf("unexpected stderr: %q", stderr)
 	}
-	if got, want := strings.Join(calls, ","), "restore,verify,permission"; got != want {
+	if got, want := strings.Join(calls, ","), "restore,verify,verify,permission"; got != want {
 		t.Fatalf("call order %q, want %q", got, want)
 	}
 	var got asc.WebRemovedAppRestoreResult
@@ -327,16 +332,20 @@ func TestWebRemovedAppsRestoreHumanRenderers(t *testing.T) {
 func TestWebRemovedAppsRestoreStopsAtFailure(t *testing.T) {
 	for _, tc := range []struct {
 		name                                 string
+		timeout                              string
 		verify                               *webcore.AppRemovalState
 		restoreErr, verifyErr, permissionErr error
 		want                                 string
 	}{
-		{"restore", nil, errors.New("patch broke"), nil, nil, "app PATCH"},
-		{"verify error", nil, nil, errors.New("read broke"), nil, "could not verify removed state"},
-		{"still removed", &webcore.AppRemovalState{RemovedKnown: true, Removed: true}, nil, nil, nil, "did not confirm"},
-		{"permission", &webcore.AppRemovalState{RemovedKnown: true}, nil, nil, errors.New("write broke"), "app was restored but access update failed"},
+		{"restore", "", nil, errors.New("patch broke"), nil, nil, "app PATCH"},
+		{"verify error", "", nil, nil, errors.New("read broke"), nil, "could not verify removed state"},
+		{"still removed", "", &webcore.AppRemovalState{RemovedKnown: true, Removed: true}, nil, nil, nil, "did not confirm"},
+		{"deadline while still removed", "5s", &webcore.AppRemovalState{RemovedKnown: true, Removed: true}, nil, nil, nil, "could not verify removed state: context deadline exceeded"},
+		{"permission", "", &webcore.AppRemovalState{RemovedKnown: true}, nil, nil, errors.New("write broke"), "app was restored but access update failed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ASC_TIMEOUT", tc.timeout)
+			t.Setenv("ASC_TIMEOUT_SECONDS", "")
 			restoreSession := SetResolveWebSession(func(context.Context, string, string, string, string) (*webcore.AuthSession, string, error) {
 				return &webcore.AuthSession{}, "cache", nil
 			})
@@ -364,7 +373,9 @@ func TestWebRemovedAppsRestoreStopsAtFailure(t *testing.T) {
 				t.Fatal(err)
 			}
 			var gotErr error
-			runWithWebTestDeps(depsStdout, depsStderr, func() { gotErr = cmd.Exec(context.Background(), nil) })
+			runWithWebTestDeps(depsStdout, depsStderr, func() {
+				synctest.Test(t, func(*testing.T) { gotErr = cmd.Exec(context.Background(), nil) })
+			})
 			if gotErr == nil || !strings.Contains(gotErr.Error(), tc.want) {
 				t.Fatalf("expected %q in %v", tc.want, gotErr)
 			}
