@@ -1754,6 +1754,75 @@ func TestContextWithPublishUploadTimeoutIgnoresParentRequestDeadline(t *testing.
 	}
 }
 
+func TestUploadBuildArtifactAndWaitForIDRefreshesDiscoveryDeadlineAfterSlowUpload(t *testing.T) {
+	ipaPath := writePublishIPA(t, "iPhoneOS")
+	fileInfo, err := os.Stat(ipaPath)
+	if err != nil {
+		t.Fatalf("stat ipa: %v", err)
+	}
+
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if err := req.Context().Err(); err != nil {
+			return nil, err
+		}
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1":
+			return publishCommandJSONResponse(http.StatusOK, `{"data":{"type":"apps","id":"app-1","attributes":{"name":"Demo","bundleId":"com.example.app"}}}`)
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/buildUploads":
+			return publishCommandJSONResponse(http.StatusCreated, `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleShortVersionString":"1.2.3","cfBundleVersion":"42","platform":"IOS"}}}`)
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/buildUploadFiles":
+			return publishCommandJSONResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"buildUploadFiles","id":"file-1","attributes":{"fileName":%q,"fileSize":%d,"uploadOperations":[{"method":"PUT","url":"https://upload.example.com/part-1","length":%d,"offset":0}]}}}`, fileInfo.Name(), fileInfo.Size(), fileInfo.Size()))
+		case req.Method == http.MethodPut && req.URL.Host == "upload.example.com":
+			time.Sleep(150 * time.Millisecond)
+			return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(""))}, nil
+		case req.Method == http.MethodPatch && req.URL.Path == "/v1/buildUploadFiles/file-1":
+			return publishCommandJSONResponse(http.StatusOK, `{"data":{"type":"buildUploadFiles","id":"file-1","attributes":{"uploaded":true}}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/buildUploads/upload-1":
+			return publishCommandJSONResponse(http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"state":{"state":"COMPLETE"}},"relationships":{"build":{"data":{"type":"builds","id":"build-42"}}}},"included":[{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"VALID"}}]}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-42":
+			return publishCommandJSONResponse(http.StatusOK, `{"data":{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"VALID"}}}`)
+		default:
+			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.Path)
+			return nil, nil
+		}
+	}))
+	client := newPublishCommandTestClient(t)
+
+	d := shared.DefaultDeps()
+	d.IO = &shared.IO{Out: io.Discard, ErrOut: io.Discard}
+	d.Timeout = func(ctx context.Context) (context.Context, context.CancelFunc) {
+		return context.WithTimeout(ctx, 2*time.Second)
+	}
+	d.UploadTimeout = func(ctx context.Context) (context.Context, context.CancelFunc) {
+		return context.WithTimeout(ctx, 2*time.Second)
+	}
+
+	parentCtx, parentCancel := shared.ContextWithTimeoutDuration(context.Background(), 100*time.Millisecond)
+	defer parentCancel()
+
+	res, err := uploadBuildArtifactAndWaitForID(
+		parentCtx,
+		d,
+		client,
+		"app-1",
+		ipaPath,
+		fileInfo,
+		"1.2.3",
+		"42",
+		asc.PlatformIOS,
+		asc.UTIIPA,
+		time.Millisecond,
+		2*time.Second,
+		false,
+	)
+	if err != nil {
+		t.Fatalf("uploadBuildArtifactAndWaitForID() error: %v", err)
+	}
+	if res == nil || res.Build == nil || res.Build.Data.ID != "build-42" {
+		t.Fatalf("unexpected upload result: %+v", res)
+	}
+}
+
 func TestPublishTestflightRefreshesRequestContextAroundProcessingWait(t *testing.T) {
 	stubPublishCommandSeams(t)
 	t.Setenv("ASC_TIMEOUT", "500ms")

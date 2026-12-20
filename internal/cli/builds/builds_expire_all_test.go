@@ -131,15 +131,17 @@ func TestBuildExpireAllItem(t *testing.T) {
 
 func TestBuildsExpireAllPreservesReadOnlyRefusalAndFirstError(t *testing.T) {
 	t.Run("preserves readonly refusal in batch write error", func(t *testing.T) {
+		var patchOrder []string
 		client := newBuildsWaitTestClient(t, func(req *http.Request) (*http.Response, error) {
 			if req.Method == http.MethodGet && req.URL.Path == "/v1/builds" {
 				return &http.Response{
 					StatusCode: http.StatusOK,
 					Header:     http.Header{"Content-Type": []string{"application/json"}},
-					Body:       io.NopCloser(strings.NewReader(`{"data":[{"type":"builds","id":"b-1","attributes":{"version":"1","uploadedDate":"2025-01-01T00:00:00Z"}},{"type":"builds","id":"b-2","attributes":{"version":"2","uploadedDate":"2025-01-02T00:00:00Z"}}]}`)),
+					Body:       io.NopCloser(strings.NewReader(`{"data":[{"type":"builds","id":"b-1","attributes":{"version":"2","uploadedDate":"2025-01-02T00:00:00Z"}},{"type":"builds","id":"b-2","attributes":{"version":"1","uploadedDate":"2025-01-01T00:00:00Z"}}]}`)),
 				}, nil
 			}
 			if req.Method == http.MethodPatch && req.URL.Path == "/v1/builds/b-1" {
+				patchOrder = append(patchOrder, req.URL.Path)
 				return &http.Response{
 					StatusCode: http.StatusInternalServerError,
 					Header:     http.Header{"Content-Type": []string{"application/json"}},
@@ -147,6 +149,7 @@ func TestBuildsExpireAllPreservesReadOnlyRefusalAndFirstError(t *testing.T) {
 				}, nil
 			}
 			if req.Method == http.MethodPatch && req.URL.Path == "/v1/builds/b-2" {
+				patchOrder = append(patchOrder, req.URL.Path)
 				return nil, readonly.ErrRefused
 			}
 			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
@@ -160,6 +163,9 @@ func TestBuildsExpireAllPreservesReadOnlyRefusalAndFirstError(t *testing.T) {
 		err := cmd.Exec(context.Background(), nil)
 		if err == nil {
 			t.Fatal("expected error, got nil")
+		}
+		if len(patchOrder) != 2 || patchOrder[0] != "/v1/builds/b-1" || patchOrder[1] != "/v1/builds/b-2" {
+			t.Fatalf("expected HTTP 500 before readonly refusal, got patch order %v", patchOrder)
 		}
 		var batchErr *shared.BatchWriteError
 		if !errors.As(err, &batchErr) {

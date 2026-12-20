@@ -1370,7 +1370,13 @@ func uploadBuildArtifactAndWaitForID(ctx context.Context, d *shared.Deps, client
 
 	fmt.Fprintln(d.IO.ErrOut, "Upload committed in App Store Connect.")
 	fmt.Fprintf(d.IO.ErrOut, "Waiting for build %s (%s) to appear in App Store Connect...\n", buildNumber, version)
-	buildResp, err := d.WaitForBuildByNumberOrUploadFailure(ctx, client, appID, uploadResp.Data.ID, version, buildNumber, string(platform), pollInterval)
+	waitCtx := ctx
+	if !overrideUploadTimeout {
+		var waitCancel context.CancelFunc
+		waitCtx, waitCancel = shared.ContextWithTimeoutDuration(shared.ContextWithoutTimeout(ctx), uploadTimeout)
+		defer waitCancel()
+	}
+	buildResp, err := d.WaitForBuildByNumberOrUploadFailure(waitCtx, client, appID, uploadResp.Data.ID, version, buildNumber, string(platform), pollInterval)
 	if err != nil {
 		return nil, err
 	}

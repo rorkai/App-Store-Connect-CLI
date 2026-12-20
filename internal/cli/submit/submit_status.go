@@ -288,6 +288,9 @@ func includedAppStoreVersion(included json.RawMessage, versionID string) *asc.Ap
 		if err := json.Unmarshal(raw, &resource); err != nil {
 			return nil
 		}
+		if strings.TrimSpace(resource.Attributes.VersionString) == "" || strings.TrimSpace(string(resource.Attributes.Platform)) == "" {
+			return nil
+		}
 		return &asc.AppStoreVersionResponse{Data: resource}
 	}
 	return nil

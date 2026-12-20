@@ -196,7 +196,7 @@ func TestSubmitStatusDecodesIncludedVersionBeforeFallback(t *testing.T) {
 		}
 	})
 
-	t.Run("falls back to GetAppStoreVersion when included omits version", func(t *testing.T) {
+	t.Run("falls back to GetAppStoreVersion when included version lacks attributes", func(t *testing.T) {
 		versionFetched := false
 		d, stdout := newSubmitTestDeps(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 			switch req.URL.Path {
@@ -209,7 +209,10 @@ func TestSubmitStatusDecodesIncludedVersionBeforeFallback(t *testing.T) {
 						"relationships": {
 							"appStoreVersionForReview": {"data": {"type": "appStoreVersions", "id": "ver-1"}}
 						}
-					}
+					},
+					"included": [
+						{"type": "appStoreVersions", "id": "ver-1"}
+					]
 				}`)
 			case "/v1/appStoreVersions/ver-1":
 				versionFetched = true
