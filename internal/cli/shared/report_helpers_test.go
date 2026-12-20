@@ -92,3 +92,30 @@ func TestDecompressGzipFileRejectsSymlinkedSourceParent(t *testing.T) {
 		t.Fatalf("destination stat error = %v, want os.ErrNotExist", err)
 	}
 }
+
+func TestDecompressGzipFileClassifiesCorruptDeflatePayload(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "corrupt.gz")
+	// Valid 10-byte gzip header followed by an invalid deflate block type (0b11).
+	payload := []byte{0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x06, 0x00}
+	if err := os.WriteFile(source, payload, 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	destination := filepath.Join(root, "artifact.tsv")
+	_, err := DefaultDeps().DecompressGzipFile(source, destination)
+	if err == nil {
+		t.Fatal("DecompressGzipFile() error = nil, want corrupt deflate error")
+	}
+	if !IsValidationError(err) {
+		t.Fatalf("IsValidationError(%v) = false, want true", err)
+	}
+	diagnostic, ok := DiagnosticFromError(err)
+	if !ok || diagnostic.Code != DiagnosticFileInvalidFormat || diagnostic.Parameter != "--decompress" {
+		t.Fatalf("DiagnosticFromError() = %+v, %v; want %s on --decompress", diagnostic, ok, DiagnosticFileInvalidFormat)
+	}
+	hinted, ok := errors.AsType[*HintedError](err)
+	if !ok || !bytes.Contains([]byte(hinted.Hint), []byte("Download a fresh copy")) {
+		t.Fatalf("hint = %+v (ok=%v), want guidance to download a fresh copy", hinted, ok)
+	}
+}

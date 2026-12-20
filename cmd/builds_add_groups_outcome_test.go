@@ -82,6 +82,19 @@ func TestRunBuildsAddGroupsUnprocessableIsExpectedNegativeOutcome(t *testing.T) 
 		gotContext.APIErrorCode != "STATE_ERROR.ENTITY_STATE_INVALID" {
 		t.Fatalf("rejected request context = %q %q %q", gotContext.APIMethod, gotContext.APIPath, gotContext.APIErrorCode)
 	}
+	ev, ok := telemetry.BuildEventWithContext("asc builds add-groups", "4.0.0", time.Second, gotExitCode, gotContext)
+	if !ok {
+		t.Fatal("BuildEventWithContext() returned ok=false, want true")
+	}
+	if ev.OutcomeKind != telemetry.OutcomeExpectedNegative {
+		t.Fatalf("BuildEventWithContext() OutcomeKind = %q, want %q", ev.OutcomeKind, telemetry.OutcomeExpectedNegative)
+	}
+	if ev.HTTPStatus == nil || *ev.HTTPStatus != http.StatusUnprocessableEntity {
+		t.Fatalf("BuildEventWithContext() HTTPStatus = %v, want %d", ev.HTTPStatus, http.StatusUnprocessableEntity)
+	}
+	if ev.DiagnosticCode == nil || *ev.DiagnosticCode != string(shared.DiagnosticStateNotReady) {
+		t.Fatalf("BuildEventWithContext() DiagnosticCode = %v, want %q", ev.DiagnosticCode, shared.DiagnosticStateNotReady)
+	}
 }
 
 func TestRunBuildsAddGroupsPreflightIsExpectedNegativeWithoutPost(t *testing.T) {

@@ -3,6 +3,8 @@ package telemetry
 import (
 	"os"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 const (
@@ -78,22 +80,7 @@ func isRorkGitHubWorkflow() bool {
 }
 
 func isKnownCIEnv() bool {
-	for _, key := range []string{
-		"CI",
-		"GITHUB_ACTIONS",
-		"GITLAB_CI",
-		"CIRCLECI",
-		"BUILDKITE",
-		"BITRISE_IO",
-		"TF_BUILD",
-		"TRAVIS",
-		"APPVEYOR",
-	} {
-		if envTruthy(key) {
-			return true
-		}
-	}
-	return os.Getenv("TEAMCITY_VERSION") != "" || os.Getenv("JENKINS_URL") != ""
+	return shared.IsCIEnvironment()
 }
 
 func envTruthy(key string) bool {

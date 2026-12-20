@@ -186,7 +186,11 @@ func buildWriteCommand(config WriteCommandConfig, verb string) *ffcli.Command {
 					return d.RequiredFlag("--" + field.name)
 				}
 				if length := utf8.RuneCountInString(value); field.maxLength > 0 && length > field.maxLength {
-					return d.InvalidUsageErrorf("--%s must be at most %d characters (got %d)", field.name, field.maxLength, length)
+					return WithMaxLengthDiagnostic(
+						d.InvalidUsageErrorf("--%s must be at most %d characters (got %d)", field.name, field.maxLength, length),
+						"--"+field.name,
+						field.maxLength,
+					)
 				}
 				fieldGiven := value != ""
 				if field.explicit {

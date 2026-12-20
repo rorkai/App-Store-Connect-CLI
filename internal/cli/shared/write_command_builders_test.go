@@ -31,6 +31,7 @@ func TestBuildWriteCommands(t *testing.T) {
 		sendErr       error
 		wantErr       string
 		wantParameter string
+		wantMaxLength int
 		wantStderr    string
 		wantStdout    string
 		wantFlagSet   string
@@ -163,9 +164,11 @@ func TestBuildWriteCommands(t *testing.T) {
 			configure: func(config *WriteCommandConfig, attrs *testWriteAttributes) {
 				config.Fields[0] = RequiredStringFlag(&attrs.Name, "name", "Name").WithMaxLength(5)
 			},
-			args:       []string{"--parent-id", "parent-1", "--name", "Item 42"},
-			wantErr:    "--name must be at most 5 characters (got 7)",
-			wantStderr: "Error: --name must be at most 5 characters (got 7)\n",
+			args:          []string{"--parent-id", "parent-1", "--name", "Item 42"},
+			wantErr:       "--name must be at most 5 characters (got 7)",
+			wantParameter: "--name",
+			wantMaxLength: 5,
+			wantStderr:    "Error: --name must be at most 5 characters (got 7)\n",
 		},
 		{
 			name: "create counts characters, not bytes, against the maximum",
@@ -181,9 +184,11 @@ func TestBuildWriteCommands(t *testing.T) {
 			configure: func(config *WriteCommandConfig, attrs *testWriteAttributes) {
 				config.Fields[1] = OptionalStringFlag(&attrs.Title, "title", "Title").WithMaxLength(3)
 			},
-			args:       []string{"--id", "item-1", "--title", "Title"},
-			wantErr:    "--title must be at most 3 characters (got 5)",
-			wantStderr: "Error: --title must be at most 3 characters (got 5)\n",
+			args:          []string{"--id", "item-1", "--title", "Title"},
+			wantErr:       "--title must be at most 3 characters (got 5)",
+			wantParameter: "--title",
+			wantMaxLength: 3,
+			wantStderr:    "Error: --title must be at most 3 characters (got 5)\n",
 		},
 	}
 
@@ -257,8 +262,15 @@ func TestBuildWriteCommands(t *testing.T) {
 			}
 			if tt.wantParameter != "" {
 				diagnostic, ok := DiagnosticFromError(err)
-				if !ok || diagnostic.Code != DiagnosticRequiredInputMissing || diagnostic.Parameter != tt.wantParameter {
-					t.Fatalf("diagnostic = %+v, %v; want required %s", diagnostic, ok, tt.wantParameter)
+				wantCode := DiagnosticRequiredInputMissing
+				if tt.wantMaxLength > 0 {
+					wantCode = DiagnosticInvalidInput
+				}
+				if !ok || diagnostic.Code != wantCode || diagnostic.Parameter != tt.wantParameter {
+					t.Fatalf("diagnostic = %+v, %v; want %s %s", diagnostic, ok, wantCode, tt.wantParameter)
+				}
+				if tt.wantMaxLength > 0 && (diagnostic.MaxLength == nil || *diagnostic.MaxLength != tt.wantMaxLength) {
+					t.Fatalf("diagnostic.MaxLength = %v, want %d", diagnostic.MaxLength, tt.wantMaxLength)
 				}
 			}
 			if got := stderr.String(); got != tt.wantStderr {

@@ -437,3 +437,27 @@ func buildInfoPlistWithValues(t *testing.T, versionValue any, buildValue any, fo
 	}
 	return data
 }
+
+func TestResolveBundleInfoForIPAMissingKeysReturnsValidationDiagnostic(t *testing.T) {
+	plistData, err := plist.Marshal(map[string]any{
+		"CFBundleIdentifier": "com.example.demo",
+	}, plist.XMLFormat)
+	if err != nil {
+		t.Fatalf("marshal Info.plist: %v", err)
+	}
+	ipaPath := writeTestIPA(t, map[string][]byte{
+		"Payload/Demo.app/Info.plist": plistData,
+	})
+
+	_, err = ResolveBundleInfoForIPA(ipaPath, "", "")
+	if err == nil {
+		t.Fatal("ResolveBundleInfoForIPA() error = nil, want missing keys error")
+	}
+	if !IsValidationError(err) {
+		t.Fatalf("IsValidationError(%v) = false, want true", err)
+	}
+	diagnostic, ok := DiagnosticFromError(err)
+	if !ok || diagnostic.Code != DiagnosticInvalidInput || diagnostic.Parameter != "--ipa" {
+		t.Fatalf("DiagnosticFromError() = %+v, %v; want %s on --ipa", diagnostic, ok, DiagnosticInvalidInput)
+	}
+}

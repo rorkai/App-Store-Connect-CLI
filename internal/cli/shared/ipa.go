@@ -266,7 +266,11 @@ func ResolveBundleInfoForIPA(ipaPath, version, buildNumber string) (IPABundleInf
 			missingFields = append(missingFields, "CFBundleVersion")
 			missingFlags = append(missingFlags, "--build-number")
 		}
-		return IPABundleInfo{}, fmt.Errorf("missing Info.plist keys %s; provide %s", strings.Join(missingFields, " and "), strings.Join(missingFlags, " and "))
+		return IPABundleInfo{}, WithDiagnostic(
+			NewValidationError(fmt.Errorf("missing Info.plist keys %s; provide %s", strings.Join(missingFields, " and "), strings.Join(missingFlags, " and "))),
+			DiagnosticInvalidInput,
+			"--ipa",
+		)
 	}
 	info.Version, info.BuildNumber = versionValue, buildNumberValue
 	return info, nil
