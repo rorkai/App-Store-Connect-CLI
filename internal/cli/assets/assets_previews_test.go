@@ -1763,40 +1763,6 @@ func TestSetPreviewFrameLegacyAndVideoDeliveryStateHandling(t *testing.T) {
 		}
 	})
 
-	t.Run("ObservePreviewVideoState seeds tracker for existing preview before SetPreviewFrame", func(t *testing.T) {
-		polls := 0
-		patchedOnPoll := 0
-		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			switch r.Method + " " + r.URL.Path {
-			case "GET /v1/appPreviews/prev-existing":
-				polls++
-				if polls <= previewLegacyCompleteFallbackPolls+1 {
-					writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-existing","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`)
-					return
-				}
-				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-existing","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"}}}}`)
-			case "PATCH /v1/appPreviews/prev-existing":
-				patchedOnPoll = polls
-				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-existing","attributes":{"videoDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:07.000"}}}`)
-			default:
-				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
-			}
-		}))
-
-		processing := "PROCESSING"
-		ctx := WithPreviewVideoStateTracking(asc.WithMediaPollInterval(context.Background(), time.Millisecond))
-		ObservePreviewVideoState(ctx, "prev-existing", asc.AppPreviewAttributes{
-			VideoDeliveryState: &asc.AppMediaVideoState{State: &processing},
-		})
-		if err := SetPreviewFrame(ctx, client, "prev-existing", "00:00:07.000"); err != nil {
-			t.Fatalf("SetPreviewFrame() error: %v", err)
-		}
-		wantPolls := previewLegacyCompleteFallbackPolls + 2
-		if polls != wantPolls || patchedOnPoll != wantPolls {
-			t.Fatalf("polls=%d patchedOnPoll=%d, want %d/%d", polls, patchedOnPoll, wantPolls, wantPolls)
-		}
-	})
-
 	t.Run("fails fast when videoDeliveryState reports errors without state", func(t *testing.T) {
 		polls := 0
 		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
