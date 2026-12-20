@@ -731,6 +731,7 @@ Examples:
 		Deps:    d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "subscription-id", "id")
+			shared.BindFlagAlias(fs, "product-id", "id")
 			appID = fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env; required when --id uses a product ID or name)")
 			fields := fs.String("fields", "", "Subscription fields: "+strings.Join(subscriptionFieldsList(), ", "))
 			versionFields := fs.String("version-fields", "", "Sparse fields for included subscriptionVersions")

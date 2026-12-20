@@ -315,6 +315,7 @@ Examples:
 		Deps:    d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "iap-id", "id")
+			shared.BindFlagAlias(fs, "product-id", "id")
 			appID = fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env; required when --id uses a product ID or name)")
 			legacy = fs.Bool("legacy", false, "Use legacy v1 in-app purchase endpoint")
 			include := fs.String("include", "", "Include relationships (comma-separated, v2 only): "+strings.Join(iapViewIncludes, ", "))
