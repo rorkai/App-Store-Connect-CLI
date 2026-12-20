@@ -387,11 +387,11 @@ func classifyExpiredWebSessionBundle(err error) error {
 	if !errors.Is(err, webcore.ErrCachedSessionExpired) && !errors.Is(err, webcore.ErrSessionBundleUnusable) {
 		return err
 	}
-	hint := "The exported web session has expired. Export a fresh one with 'asc web auth export --output-path FILE' on a machine with a live session, or sign in with 'asc web auth login --apple-id EMAIL'."
+	const hint = "The exported web session has expired. Export a fresh one with 'asc web auth export --output-path FILE' on a machine with a live session, or sign in with 'asc web auth login --apple-id EMAIL'."
 	return shared.WithRecoveryHints(
 		shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticAuthenticationRejected, ""),
 		hint,
-		shared.JSONHint(hint),
+		hint,
 	)
 }
 
