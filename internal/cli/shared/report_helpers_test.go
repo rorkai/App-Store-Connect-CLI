@@ -114,4 +114,8 @@ func TestDecompressGzipFileClassifiesCorruptDeflatePayload(t *testing.T) {
 	if !ok || diagnostic.Code != DiagnosticFileInvalidFormat || diagnostic.Parameter != "--decompress" {
 		t.Fatalf("DiagnosticFromError() = %+v, %v; want %s on --decompress", diagnostic, ok, DiagnosticFileInvalidFormat)
 	}
+	hinted, ok := errors.AsType[*HintedError](err)
+	if !ok || !bytes.Contains([]byte(hinted.Hint), []byte("Download a fresh copy")) {
+		t.Fatalf("hint = %+v (ok=%v), want guidance to download a fresh copy", hinted, ok)
+	}
 }
