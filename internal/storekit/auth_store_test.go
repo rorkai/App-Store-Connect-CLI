@@ -2,6 +2,7 @@ package storekit
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/99designs/keyring"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 )
 
@@ -446,4 +448,55 @@ func containsAny(value string, candidates ...string) bool {
 		}
 	}
 	return false
+}
+
+type failingStoreKitKeyring struct {
+	keys    []string
+	keysErr error
+	getErr  error
+}
+
+func (f failingStoreKitKeyring) Get(string) (keyring.Item, error) {
+	return keyring.Item{}, f.getErr
+}
+
+func (f failingStoreKitKeyring) GetMetadata(string) (keyring.Metadata, error) {
+	return keyring.Metadata{}, nil
+}
+func (f failingStoreKitKeyring) Set(keyring.Item) error { return nil }
+func (f failingStoreKitKeyring) Remove(string) error    { return nil }
+func (f failingStoreKitKeyring) Keys() ([]string, error) {
+	if f.keysErr != nil {
+		return nil, f.keysErr
+	}
+	return f.keys, nil
+}
+
+func TestGetCredentialsMarksUnreadableKeychain(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ASC_STOREKIT_BYPASS_KEYCHAIN", "")
+	readFailure := errors.New("keychain query failed")
+
+	tests := map[string]func() (keyring.Keyring, error){
+		"open": func() (keyring.Keyring, error) { return nil, readFailure },
+		"keys": func() (keyring.Keyring, error) { return failingStoreKitKeyring{keysErr: readFailure}, nil },
+		"get": func() (keyring.Keyring, error) {
+			return failingStoreKitKeyring{
+				keys:   []string{storeKitKeyringItemPrefix + "stored"},
+				getErr: readFailure,
+			}, nil
+		},
+	}
+	for name, open := range tests {
+		t.Run(name, func(t *testing.T) {
+			original := openStoreKitKeyring
+			openStoreKitKeyring = open
+			t.Cleanup(func() { openStoreKitKeyring = original })
+
+			_, _, err := GetCredentialsWithSource("")
+			if !errors.Is(err, auth.ErrKeychainReadFailed) || !errors.Is(err, readFailure) || !strings.Contains(err.Error(), "ASC_STOREKIT_BYPASS_KEYCHAIN=1") {
+				t.Fatalf("GetCredentialsWithSource() error = %v, want ErrKeychainReadFailed naming ASC_STOREKIT_BYPASS_KEYCHAIN=1", err)
+			}
+		})
+	}
 }

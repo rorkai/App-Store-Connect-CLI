@@ -524,6 +524,61 @@ func TestPlatformRetrySafeQueryPostRetriesRateLimit(t *testing.T) {
 	}
 }
 
+func TestRequestOnceOnlyRetriesTransientTransportErrors(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "2")
+	t.Setenv("ASC_BASE_DELAY", "1ms")
+	t.Setenv("ASC_MAX_DELAY", "1ms")
+	asc.ResetConfigCacheForTest()
+	t.Cleanup(asc.ResetConfigCacheForTest)
+
+	spec := EndpointSpec{
+		Method:    http.MethodPost,
+		Path:      "v1/resources/query",
+		Version:   APIVersionPlatformV1,
+		Context:   ContextAdAccount,
+		RetrySafe: true,
+	}
+
+	t.Run("non-transient transport error fails without retry", func(t *testing.T) {
+		attempts := 0
+		terminalErr := errors.New("certificate signed by unknown authority")
+		client, err := NewClient(Credentials{AccessToken: "ACCESS", AdAccountID: "123"}, WithHTTPClient(&http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			attempts++
+			return nil, terminalErr
+		})}))
+		if err != nil {
+			t.Fatalf("NewClient() error: %v", err)
+		}
+		_, err = client.Do(context.Background(), spec, nil, nil, json.RawMessage(`{}`))
+		if !errors.Is(err, terminalErr) {
+			t.Fatalf("Do() error = %v, want %v", err, terminalErr)
+		}
+		if attempts != 1 {
+			t.Fatalf("attempts = %d, want 1", attempts)
+		}
+	})
+
+	t.Run("transient transport error retries", func(t *testing.T) {
+		attempts := 0
+		client, err := NewClient(Credentials{AccessToken: "ACCESS", AdAccountID: "123"}, WithHTTPClient(&http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			attempts++
+			if attempts == 1 {
+				return nil, io.ErrUnexpectedEOF
+			}
+			return jsonResponse(http.StatusOK, `{"result":[]}`), nil
+		})}))
+		if err != nil {
+			t.Fatalf("NewClient() error: %v", err)
+		}
+		if _, err := client.Do(context.Background(), spec, nil, nil, json.RawMessage(`{}`)); err != nil {
+			t.Fatalf("Do() error: %v", err)
+		}
+		if attempts != 2 {
+			t.Fatalf("attempts = %d, want 2", attempts)
+		}
+	})
+}
+
 // A write whose 5xx response was lost may already have been applied, so Do
 // must send every non-read Platform spec exactly once. This catches a write
 // spec marked RetrySafe and a client that widens its retry predicate.

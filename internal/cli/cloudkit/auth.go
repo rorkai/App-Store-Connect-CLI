@@ -334,10 +334,29 @@ func setAccepted(entry *authStatusCredential, err error) {
 func serverKeyStatus(ctx context.Context, d *shared.Deps, keyIDFlag, keyPathFlag string, scope cloudkitcore.Scope) authStatusCredential {
 	entry := authStatusCredential{Type: "serverKey"}
 	keyID, keyPath := strings.TrimSpace(keyIDFlag), strings.TrimSpace(keyPathFlag)
-	entry.Source = "flags"
-	if keyID == "" && keyPath == "" {
-		keyID, keyPath = strings.TrimSpace(os.Getenv(keyIDEnvVar)), strings.TrimSpace(os.Getenv(privateKeyPathEnvVar))
-		entry.Source, entry.EnvVar = cloudkitcore.SourceEnvironment, keyIDEnvVar+", "+privateKeyPathEnvVar
+	fromFlags := keyID != "" || keyPath != ""
+	var envVars []string
+	if keyID == "" {
+		if envKeyID := strings.TrimSpace(os.Getenv(keyIDEnvVar)); envKeyID != "" {
+			keyID = envKeyID
+			envVars = append(envVars, keyIDEnvVar)
+		}
+	}
+	if keyPath == "" {
+		if envKeyPath := strings.TrimSpace(os.Getenv(privateKeyPathEnvVar)); envKeyPath != "" {
+			keyPath = envKeyPath
+			envVars = append(envVars, privateKeyPathEnvVar)
+		}
+	}
+	switch {
+	case fromFlags && len(envVars) > 0:
+		entry.Source = "flags, " + cloudkitcore.SourceEnvironment
+		entry.EnvVar = strings.Join(envVars, ", ")
+	case fromFlags:
+		entry.Source = "flags"
+	case len(envVars) > 0:
+		entry.Source = cloudkitcore.SourceEnvironment
+		entry.EnvVar = strings.Join(envVars, ", ")
 	}
 	switch {
 	case keyID == "" && keyPath == "":

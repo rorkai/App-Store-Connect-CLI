@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -259,12 +260,13 @@ func TestPlatformAssetUploadRejectsUnsafeFilesBeforeAuth(t *testing.T) {
 
 	for _, test := range []struct {
 		name, path, want string
+		wantCode         shared.DiagnosticCode
 	}{
-		{name: "missing", path: filepath.Join(dir, "missing.png"), want: "could not be opened"},
-		{name: "empty", path: empty, want: "must not be empty"},
-		{name: "directory", path: dir, want: "must be a regular file"},
-		{name: "symlink", path: symlink, want: "must not be a symlink"},
-		{name: "unsupported", path: unsupported, want: "must be PNG, JPEG, or HEIC"},
+		{name: "missing", path: filepath.Join(dir, "missing.png"), want: "could not be opened", wantCode: shared.DiagnosticFileNotFound},
+		{name: "empty", path: empty, want: "must not be empty", wantCode: shared.DiagnosticFileInvalidFormat},
+		{name: "directory", path: dir, want: "must be a regular file", wantCode: shared.DiagnosticFileInvalidFormat},
+		{name: "symlink", path: symlink, want: "must not be a symlink", wantCode: shared.DiagnosticFileInvalidFormat},
+		{name: "unsupported", path: unsupported, want: "must be PNG, JPEG, or HEIC", wantCode: shared.DiagnosticFileInvalidFormat},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			command := newPlatformAssetUploadCommand(newAdsTestDeps())
@@ -274,6 +276,13 @@ func TestPlatformAssetUploadRejectsUnsafeFilesBeforeAuth(t *testing.T) {
 			err := command.Exec(context.Background(), command.FlagSet.Args())
 			if err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("error = %v, want %q", err, test.want)
+			}
+			if errors.Is(err, flag.ErrHelp) || !shared.IsValidationError(err) {
+				t.Fatalf("error = %v, want non-usage validation error", err)
+			}
+			diagnostic, ok := shared.DiagnosticFromError(err)
+			if !ok || diagnostic.Code != test.wantCode || diagnostic.Parameter != "--file" {
+				t.Fatalf("diagnostic = %+v (ok=%v), want code %q parameter --file", diagnostic, ok, test.wantCode)
 			}
 			if strings.Contains(err.Error(), test.path) {
 				t.Fatalf("error leaks asset path: %v", err)

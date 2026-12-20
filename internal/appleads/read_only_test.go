@@ -89,4 +89,23 @@ func TestEndpointSpecReadOnlyRequestClassification(t *testing.T) {
 	if platformApply.ReadOnlyRequest() {
 		t.Fatal("platform /apply POST must not be classified as a read")
 	}
+
+	pathCases := []struct {
+		name string
+		path string
+		want bool
+	}{
+		{name: "query suffix on write path is not read", path: "v1/campaigns?x=/find", want: false},
+		{name: "find with query string is read", path: "/v1/campaigns/find?limit=10", want: true},
+		{name: "query with fragment is read", path: "v1/campaigns/query#frag", want: true},
+		{name: "malformed path is not read", path: "v1/campaigns/find%ZZ", want: false},
+	}
+	for _, tc := range pathCases {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := EndpointSpec{Method: http.MethodPost, Path: tc.path, Version: APIVersionPlatformV1}
+			if got := spec.ReadOnlyRequest(); got != tc.want {
+				t.Fatalf("POST %q ReadOnlyRequest() = %v, want %v", tc.path, got, tc.want)
+			}
+		})
+	}
 }

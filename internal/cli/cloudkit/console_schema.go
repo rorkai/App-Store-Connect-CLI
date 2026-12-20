@@ -342,19 +342,21 @@ Examples:
 					}
 					rows := make([][]string, 0, len(body.Schemas))
 					for _, version := range body.Schemas {
-						current := ""
-						switch version.Schema.UUID {
-						case body.DevelopmentSchemaUUID:
-							current = "development"
-						case body.ProductionSchemaUUID:
-							current = "production"
+						var envs []string
+						if version.Schema.UUID != "" {
+							if version.Schema.UUID == body.DevelopmentSchemaUUID {
+								envs = append(envs, "development")
+							}
+							if version.Schema.UUID == body.ProductionSchemaUUID {
+								envs = append(envs, "production")
+							}
 						}
 						rows = append(rows, []string{
 							version.Schema.UUID,
 							version.Schema.CreatedAt,
 							strconv.Itoa(len(version.Schema.RecordTypes)),
 							strconv.Itoa(len(version.RecordTypeOperations)),
-							current,
+							strings.Join(envs, ", "),
 						})
 					}
 					return rows, nil

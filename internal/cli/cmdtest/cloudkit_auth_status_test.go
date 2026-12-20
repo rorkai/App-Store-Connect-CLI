@@ -100,3 +100,44 @@ func TestCloudKitAuthStatusReportsEveryCredentialAndExits3OnARejection(t *testin
 		t.Fatalf("session = %+v, want the account's teams and a rejected container read", session)
 	}
 }
+
+func TestCloudKitAuthStatusResolvesServerKeyIndependentlyFromFlagsAndEnv(t *testing.T) {
+	setupCloudKitServerKey(t)
+	keyPath := os.Getenv("ASC_CLOUDKIT_PRIVATE_KEY_PATH")
+	t.Setenv("ASC_CLOUDKIT_KEY_ID", "")
+
+	fake := &ckUserFake{respond: func(c ckCall, _ int) (int, string) {
+		if c.method+" "+c.path == "GET api.apple-cloudkit.com/database/1/iCloud.com.example.app/development/public/users/caller" {
+			if c.header.Get("X-Apple-CloudKit-Request-KeyID") != "flag-key-id" {
+				t.Errorf("KeyID = %q, want flag-key-id", c.header.Get("X-Apple-CloudKit-Request-KeyID"))
+			}
+			return http.StatusOK, `{"userRecordName":"_flag_env_owner"}`
+		}
+		t.Errorf("unexpected request %s %s", c.method, c.path)
+		return http.StatusNotFound, `{}`
+	}}
+
+	stdout, stderr, code := runCloudKitRecords(t, fake, "cloudkit", "auth", "status", "--container", "iCloud.com.example.app", "--key-id", "flag-key-id", "--output", "json")
+	if code != rootcmd.ExitSuccess {
+		t.Fatalf("exit %d, stderr %q, want exit 0", code, stderr)
+	}
+	var out struct {
+		Credentials []struct {
+			Type           string `json:"type"`
+			Configured     bool   `json:"configured"`
+			Source         string `json:"source"`
+			EnvVar         string `json:"envVar"`
+			PrivateKeyPath string `json:"privateKeyPath"`
+			Accepted       *bool  `json:"accepted"`
+			UserRecordName string `json:"userRecordName"`
+			Error          string `json:"error"`
+		} `json:"credentials"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &out); err != nil || len(out.Credentials) != 4 {
+		t.Fatalf("status = %s (err %v), want four credentials", stdout, err)
+	}
+	key := out.Credentials[2]
+	if key.Type != "serverKey" || !key.Configured || key.Source != "flags, environment" || key.EnvVar != "ASC_CLOUDKIT_PRIVATE_KEY_PATH" || key.PrivateKeyPath != keyPath || key.Accepted == nil || !*key.Accepted || key.UserRecordName != "_flag_env_owner" || key.Error != "" {
+		t.Fatalf("serverKey = %+v, want configured accepted key combining --key-id flag and env private key path", key)
+	}
+}

@@ -949,6 +949,55 @@ func TestCloudKitConsoleStatus(t *testing.T) {
 			t.Fatalf("stdout = %q, stderr = %q", stdout, stderr)
 		}
 	})
+
+	t.Run("a session rejected during teams fetch prints expired and exits 3", func(t *testing.T) {
+		isolateCloudKitEnv(t)
+		seedConsoleSession(t)
+		transport, _ := consoleFake(t,
+			map[string][]string{"GET /users/current/teams": {`{"code":421,"message":"user-authentication-required"}`}},
+			map[string]int{"GET /users/current/teams": 421})
+		stdout, stderr, code := runCloudKit(t, transport, "", "cloudkit", "console", "status", "--output", "json")
+		if code != rootcmd.ExitAuth {
+			t.Fatalf("exit code = %d, want %d; stderr = %q", code, rootcmd.ExitAuth, stderr)
+		}
+		want := `{"appleId":"` + consoleTestAppleID + `","authenticated":false,"expired":true}`
+		if strings.TrimSpace(stdout) != want || !strings.Contains(stderr, "asc cloudkit console login") {
+			t.Fatalf("stdout = %q, stderr = %q", stdout, stderr)
+		}
+	})
+}
+
+func TestCloudKitConsoleSchemaHistoryCurrentColumn(t *testing.T) {
+	isolateCloudKitEnv(t)
+	seedConsoleSession(t)
+	body := `{"developmentSchemaUuid":"shared-uuid","productionSchemaUuid":"shared-uuid","schemas":[` +
+		`{"schema":{"uuid":"shared-uuid","createdAt":"2026-01-01T00:00:00Z","recordTypes":[{}]},"recordTypeOperations":[{}]},` +
+		`{"schema":{"uuid":"","createdAt":"2026-01-02T00:00:00Z","recordTypes":[]},"recordTypeOperations":[]}` +
+		`]}`
+	transport, _ := consoleFake(t, map[string][]string{
+		"GET /users/current/teams": {cloudKitOneTeamBody},
+		"GET " + consoleContainerPath + "/environments/PRODUCTION/schema/history": {body},
+	}, nil)
+	stdout, stderr, code := runCloudKit(t, transport, "", "cloudkit", "schema", "history", "--container", "iCloud.com.example.app", "--environment", "production", "--output", "table")
+	if code != rootcmd.ExitSuccess {
+		t.Fatalf("exit code = %d, stderr = %q", code, stderr)
+	}
+	if !strings.Contains(stdout, "development, production") {
+		t.Fatalf("table output = %q, want both environments for shared UUID", stdout)
+	}
+
+	emptyBody := `{"developmentSchemaUuid":"","productionSchemaUuid":"","schemas":[{"schema":{"uuid":"","createdAt":"2026-01-02T00:00:00Z","recordTypes":[]},"recordTypeOperations":[]}]}`
+	transport, _ = consoleFake(t, map[string][]string{
+		"GET /users/current/teams": {cloudKitOneTeamBody},
+		"GET " + consoleContainerPath + "/environments/PRODUCTION/schema/history": {emptyBody},
+	}, nil)
+	stdout, stderr, code = runCloudKit(t, transport, "", "cloudkit", "schema", "history", "--container", "iCloud.com.example.app", "--environment", "production", "--output", "table")
+	if code != rootcmd.ExitSuccess {
+		t.Fatalf("exit code = %d, stderr = %q", code, stderr)
+	}
+	if strings.Contains(stdout, "development") || strings.Contains(stdout, "production") {
+		t.Fatalf("table output = %q, want empty Current column for empty schema UUID", stdout)
+	}
 }
 
 func TestCloudKitConsoleLoginSignsInLikeWebAuthLogin(t *testing.T) {

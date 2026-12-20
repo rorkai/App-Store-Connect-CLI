@@ -92,11 +92,13 @@ func openPlatformAssetUploadFile(path string) (*os.File, int64, string, string, 
 	if err != nil {
 		switch {
 		case errors.Is(err, rootfs.ErrSymlink):
-			return nil, 0, "", "", fmt.Errorf("asset file must not be a symlink: %w", rootfs.ErrSymlink)
+			return nil, 0, "", "", platformAssetFileError(fmt.Errorf("asset file must not be a symlink: %w", rootfs.ErrSymlink), shared.DiagnosticFileInvalidFormat)
 		case errors.Is(err, os.ErrNotExist):
-			return nil, 0, "", "", fmt.Errorf("asset file could not be opened: %w", os.ErrNotExist)
+			return nil, 0, "", "", platformAssetFileError(fmt.Errorf("asset file could not be opened: %w", os.ErrNotExist), shared.DiagnosticFileNotFound)
+		case errors.Is(err, os.ErrPermission):
+			return nil, 0, "", "", platformAssetFileError(fmt.Errorf("asset file could not be opened: %w", os.ErrPermission), shared.DiagnosticFilePermissionDenied)
 		case strings.Contains(err.Error(), "not a regular file"):
-			return nil, 0, "", "", fmt.Errorf("asset file must be a regular file")
+			return nil, 0, "", "", platformAssetFileError(fmt.Errorf("asset file must be a regular file"), shared.DiagnosticFileInvalidFormat)
 		default:
 			return nil, 0, "", "", fmt.Errorf("asset file could not be opened")
 		}
@@ -108,11 +110,11 @@ func openPlatformAssetUploadFile(path string) (*os.File, int64, string, string, 
 	}
 	if !info.Mode().IsRegular() {
 		_ = file.Close()
-		return nil, 0, "", "", fmt.Errorf("asset file must be a regular file")
+		return nil, 0, "", "", platformAssetFileError(fmt.Errorf("asset file must be a regular file"), shared.DiagnosticFileInvalidFormat)
 	}
 	if info.Size() == 0 {
 		_ = file.Close()
-		return nil, 0, "", "", fmt.Errorf("asset file must not be empty")
+		return nil, 0, "", "", platformAssetFileError(fmt.Errorf("asset file must not be empty"), shared.DiagnosticFileInvalidFormat)
 	}
 
 	fileName := filepath.Base(path)
@@ -126,7 +128,11 @@ func openPlatformAssetUploadFile(path string) (*os.File, int64, string, string, 
 		contentType = "image/heic"
 	default:
 		_ = file.Close()
-		return nil, 0, "", "", fmt.Errorf("asset file must be PNG, JPEG, or HEIC")
+		return nil, 0, "", "", platformAssetFileError(fmt.Errorf("asset file must be PNG, JPEG, or HEIC"), shared.DiagnosticFileInvalidFormat)
 	}
 	return file, info.Size(), fileName, contentType, nil
+}
+
+func platformAssetFileError(err error, code shared.DiagnosticCode) error {
+	return shared.WithDiagnostic(shared.NewValidationError(err), code, "--file")
 }

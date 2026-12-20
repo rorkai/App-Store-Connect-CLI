@@ -7,12 +7,16 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -143,13 +147,146 @@ func TestWebServicesReportsOversizedResponse(t *testing.T) {
 	scope := Scope{Container: "iCloud.com.example.app", Environment: "development", Database: DatabasePublic}
 	_, queryErr := client.QueryRecords(context.Background(), scope, QueryRequest{RecordType: "Article"})
 	_, listErr := client.ListSubscriptions(context.Background(), scope)
+	_, callerErr := client.Caller(context.Background(), scope.Container, scope.Environment)
 	want := fmt.Sprintf("CloudKit response exceeds %d bytes", maxWebResponse)
-	for _, err := range []error{queryErr, listErr} {
+	for _, err := range []error{queryErr, listErr, callerErr} {
 		if err == nil || err.Error() != want {
 			t.Fatalf("err = %v, want %q", err, want)
 		}
 	}
 }
+
+func TestWebServicesDoGetRetriesThrottledResponses(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey() error: %v", err)
+	}
+	scope := Scope{Container: "iCloud.com.example.app", Environment: "development", Database: DatabasePublic}
+
+	for _, tc := range []struct {
+		name     string
+		status   int
+		wantPath string
+		body     string
+		call     func(*WebServicesClient) error
+	}{
+		{
+			name:     "ListSubscriptions retries 429",
+			status:   http.StatusTooManyRequests,
+			wantPath: "/database/1/iCloud.com.example.app/development/public/subscriptions/list",
+			body:     `{"subscriptions":[{"subscriptionID":"sub-1"}]}`,
+			call: func(c *WebServicesClient) error {
+				raw, err := c.ListSubscriptions(context.Background(), scope)
+				if err != nil {
+					return err
+				}
+				if !strings.Contains(string(raw), `"sub-1"`) {
+					return fmt.Errorf("body = %s, want sub-1", raw)
+				}
+				return nil
+			},
+		},
+		{
+			name:     "Caller retries 503",
+			status:   http.StatusServiceUnavailable,
+			wantPath: "/database/1/iCloud.com.example.app/development/public/users/caller",
+			body:     `{"userRecordName":"_caller"}`,
+			call: func(c *WebServicesClient) error {
+				user, err := c.Caller(context.Background(), scope.Container, scope.Environment)
+				if err != nil {
+					return err
+				}
+				if user != "_caller" {
+					return fmt.Errorf("user = %q, want _caller", user)
+				}
+				return nil
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			attempts := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				attempts++
+				if r.Method != http.MethodGet || r.URL.Path != tc.wantPath {
+					t.Errorf("request = %s %s, want GET %s", r.Method, r.URL.Path, tc.wantPath)
+				}
+				if attempts == 1 {
+					w.Header().Set("Retry-After", "1")
+					w.WriteHeader(tc.status)
+					_, _ = w.Write([]byte(`{"serverErrorCode":"THROTTLED","reason":"slow down"}`))
+					return
+				}
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer server.Close()
+
+			var sleeps []time.Duration
+			client := NewWebServicesClient("key-1", key, WithBaseURL(server.URL), WithSleep(func(_ context.Context, d time.Duration) error {
+				sleeps = append(sleeps, d)
+				return nil
+			}))
+			if err := tc.call(client); err != nil {
+				t.Fatalf("call() error = %v", err)
+			}
+			if attempts != 2 || len(sleeps) != 1 || sleeps[0] != time.Second {
+				t.Fatalf("attempts = %d sleeps = %v, want 2 attempts and 1s sleep", attempts, sleeps)
+			}
+		})
+	}
+
+	t.Run("honors HTTP-date Retry-After and preserves provider error past deadline", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			retryAt := time.Now().UTC().Add(20 * time.Second).Truncate(time.Second)
+			slept := false
+			client := NewWebServicesClient("key-1", key, WithTransport(webRoundTripFunc(func(_ *http.Request) (*http.Response, error) {
+				return &http.Response{
+					StatusCode: http.StatusTooManyRequests,
+					Header:     http.Header{"Retry-After": {retryAt.Format(http.TimeFormat)}},
+					Body:       io.NopCloser(strings.NewReader(`{"serverErrorCode":"THROTTLED","reason":"slow down"}`)),
+				}, nil
+			})), WithSleep(func(_ context.Context, _ time.Duration) error {
+				slept = true
+				return nil
+			}))
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+
+			_, err := client.ListSubscriptions(ctx, scope)
+			apiErr, ok := errors.AsType[*WebServicesError](err)
+			if !ok || apiErr.StatusCode != http.StatusTooManyRequests || apiErr.RetryAfter <= 2*time.Second {
+				t.Fatalf("err = %v, want *WebServicesError 429 with HTTP-date RetryAfter > 2s", err)
+			}
+			if slept {
+				t.Fatal("sleep was called despite Retry-After exceeding context deadline")
+			}
+		})
+	})
+
+	t.Run("preserves explicit cancellation over retry deadline shortcut", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+
+			client := NewWebServicesClient("key-1", key, WithTransport(webRoundTripFunc(func(_ *http.Request) (*http.Response, error) {
+				cancel()
+				return &http.Response{
+					StatusCode: http.StatusTooManyRequests,
+					Header:     http.Header{"Retry-After": {"30"}},
+					Body:       io.NopCloser(strings.NewReader(`{"serverErrorCode":"THROTTLED","reason":"slow down"}`)),
+				}, nil
+			})))
+
+			_, err := client.ListSubscriptions(ctx, scope)
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("err = %v, want context.Canceled", err)
+			}
+		})
+	})
+}
+
+type webRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f webRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
 func TestParseFilterSendsOnlyJSONNumbersAsNumbers(t *testing.T) {
 	for _, tc := range []struct {

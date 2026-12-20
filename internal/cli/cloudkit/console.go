@@ -156,17 +156,17 @@ Examples:
 				return d.UsageErr(err)
 			}
 			c, source, err := openConsole(ctx, d, *appleID)
+			if err == nil {
+				err = c.run(ctx, func(ctx context.Context) error {
+					return printConsoleTeams(ctx, d, c, source, format, *output.Pretty)
+				})
+			}
 			if authErr, ok := errors.AsType[*consoleAuthError](err); ok {
 				if printErr := printConsoleStatus(d, consoleStatus{AppleID: authErr.appleID, Expired: authErr.expired}, format, *output.Pretty); printErr != nil {
 					return printErr
 				}
 			}
-			if err != nil {
-				return err
-			}
-			return c.run(ctx, func(ctx context.Context) error {
-				return printConsoleTeams(ctx, d, c, source, format, *output.Pretty)
-			})
+			return err
 		},
 	}
 }
