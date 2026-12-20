@@ -482,7 +482,9 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 		}
 	}
 	if err != nil {
-		if createdBundleID {
+		if createdBundleID && webAppCreateOutcomeUnknown(err) {
+			fmt.Fprintf(d.IO.ErrOut, "Bundle ID %q was kept because Apple may have created an app that uses it.\n", opts.BundleID)
+		} else if createdBundleID {
 			if rollbackErr := rollbackCreatedBundleID(ctx, d, opts.BundleID); rollbackErr != nil {
 				err = errors.Join(err, fmt.Errorf("failed to roll back created bundle id %q: %w", opts.BundleID, rollbackErr))
 			}

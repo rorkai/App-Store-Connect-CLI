@@ -239,6 +239,31 @@ func TestRunAppsCreateServerErrorPointsToIfExistsSkip(t *testing.T) {
 	}
 }
 
+func TestRunAppsCreateServerErrorKeepsAutoCreatedBundleID(t *testing.T) {
+	h := setupIfExistsCreateStatus(t, http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR"}]}`, emptyAppsResponse, emptyAppsResponse)
+	origEnsure, origDelete := ensureBundleIDFn, deleteBundleIDFn
+	t.Cleanup(func() { ensureBundleIDFn, deleteBundleIDFn = origEnsure, origDelete })
+	ensureBundleIDFn = func(context.Context, *shared.Deps, string, string, string) (bool, error) { return true, nil }
+	deleteBundleIDFn = func(_ context.Context, _ *shared.Deps, bundleID string) error {
+		t.Fatalf("deleted Bundle ID %q although Apple may have created the app", bundleID)
+		return nil
+	}
+
+	d, depsStdout, depsStderr := newWebTestDeps()
+	d.Client = h.client
+	var err error
+	_, stderr := runWithWebTestDeps(depsStdout, depsStderr, func() {
+		err = RunAppsCreate(context.Background(), d, ifExistsCreateOptions("", true))
+	})
+	if apiErr, ok := errors.AsType[*webcore.APIError](err); !ok || apiErr.Status != http.StatusInternalServerError {
+		t.Fatalf("expected wrapped web 500, got %T %v", err, err)
+	}
+	wantLine := `Bundle ID "` + ifExistsTestBundleID + `" was kept because Apple may have created an app that uses it.`
+	if !strings.Contains(stderr, wantLine) {
+		t.Fatalf("stderr = %q, want %q", stderr, wantLine)
+	}
+}
+
 func TestRunAppsCreateIfExistsSkipCaptured409ResolvesExistingApp(t *testing.T) {
 	for _, tc := range []struct {
 		name string
