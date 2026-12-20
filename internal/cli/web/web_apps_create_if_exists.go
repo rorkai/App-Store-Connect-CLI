@@ -40,7 +40,11 @@ func isWebAppCreateSameAccountConflict(err error) bool {
 	if !ok || apiErr == nil {
 		return false
 	}
-	for _, code := range apiErr.AllCodes() {
+	codes := apiErr.AllCodes()
+	if len(codes) <= 1 && webcore.IsDuplicateAppNameError(err) {
+		return false
+	}
+	for _, code := range codes {
 		if strings.EqualFold(code, "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.SAME_ACCOUNT") {
 			return true
 		}

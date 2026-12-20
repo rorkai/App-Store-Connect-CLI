@@ -395,8 +395,8 @@ func TestRunAppsCreateDuplicateNameHintRespectsAutoRenameAndSameAccount(t *testi
 				body: syntheticDuplicateAppCreate409WithNameDetail,
 			},
 			{
-				name: "without duplicate app name detail",
-				body: `{"errors":[{"code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.SAME_ACCOUNT","detail":"Bundle ID is already in use."}]}`,
+				name: "captured duplicate codes without name detail",
+				body: capturedDuplicateAppCreate409,
 			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -437,6 +437,22 @@ func TestRunAppsCreateDuplicateNameHintRespectsAutoRenameAndSameAccount(t *testi
 					t.Fatalf("jsonHint = %q, want templated unapplied --access guidance with bundle-id and sku lookups", jsonHint)
 				}
 			})
+		}
+	})
+
+	t.Run("name-only same-account conflict keeps duplicate name hint", func(t *testing.T) {
+		const nameOnlySameAccount = `{"errors":[{"code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.SAME_ACCOUNT","detail":"The app name you entered is already being used."}]}`
+		h := setupIfExistsCreate(t, nameOnlySameAccount, emptyAppsResponse, emptyAppsResponse)
+
+		d, depsStdout, depsStderr := newWebTestDeps()
+		d.Client = h.client
+		var err error
+		runWithWebTestDeps(depsStdout, depsStderr, func() {
+			err = RunAppsCreate(context.Background(), d, ifExistsCreateOptions("", false))
+		})
+		hinted, ok := errors.AsType[*shared.HintedError](err)
+		if !ok || !strings.Contains(hinted.Hint, "Choose a different --name") {
+			t.Fatalf("hint = %+v (ok=%v), want duplicate app name hint; err=%v", hinted, ok, err)
 		}
 	})
 }

@@ -885,6 +885,9 @@ func TestUploadPreviewFilesCleansNewSetWithBoundedDetachedContext(t *testing.T) 
 					t.Fatalf("cleanup lacks bounded timeout: %v", deadline)
 				}
 				requests = append(requests, req.Method+" "+req.URL.Path)
+				if req.Method == http.MethodGet && req.URL.Path == "/v1/appPreviewSets/new-set/appPreviews" {
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"data":[]}`)), Header: http.Header{"Content-Type": []string{"application/json"}}}, nil
+				}
 				return &http.Response{StatusCode: http.StatusNoContent, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
 			})
 			base, cancel := context.WithCancel(context.Background())
@@ -901,7 +904,7 @@ func TestUploadPreviewFilesCleansNewSetWithBoundedDetachedContext(t *testing.T) 
 			if !errors.Is(err, context.Canceled) {
 				t.Fatalf("original cancellation cause lost: %v", err)
 			}
-			want := []string{"DELETE /v1/appPreviewSets/new-set"}
+			want := []string{"GET /v1/appPreviewSets/new-set/appPreviews", "DELETE /v1/appPreviewSets/new-set"}
 			if reserved {
 				want = append([]string{"DELETE /v1/appPreviews/reserved-1"}, want...)
 				if len(results) != 1 || results[0].AssetID != "reserved-1" || results[0].State != "rolled-back" {
@@ -1124,6 +1127,8 @@ func TestUploadPreviewsCleansNewSetAndIgnoresNotFoundOnRollback(t *testing.T) {
 					writeAssetsTestJSON(w, http.StatusCreated, `{"data":{"type":"appPreviewSets","id":"new-set","attributes":{"previewType":"IPHONE_65"}}}`)
 				case "POST /v1/appPreviews":
 					writeAssetsTestJSON(w, http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR","detail":"reserve failed"}]}`)
+				case "GET /v1/appPreviewSets/new-set/appPreviews":
+					writeAssetsTestJSON(w, http.StatusOK, `{"data":[]}`)
 				case "DELETE /v1/appPreviewSets/new-set":
 					if deleteStatus == http.StatusNotFound {
 						writeAssetsTestJSON(w, http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","detail":"gone"}]}`)
@@ -1146,6 +1151,7 @@ func TestUploadPreviewsCleansNewSetAndIgnoresNotFoundOnRollback(t *testing.T) {
 				"GET /v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets",
 				"POST /v1/appPreviewSets",
 				"POST /v1/appPreviews",
+				"GET /v1/appPreviewSets/new-set/appPreviews",
 				"DELETE /v1/appPreviewSets/new-set",
 			}
 			if !reflect.DeepEqual(requests, want) {
@@ -1153,6 +1159,44 @@ func TestUploadPreviewsCleansNewSetAndIgnoresNotFoundOnRollback(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("retains newly created set when another preview exists during rollback", func(t *testing.T) {
+		dir := t.TempDir()
+		filePath := filepath.Join(dir, "preview.mov")
+		if err := os.WriteFile(filePath, []byte("preview-bytes"), 0o600); err != nil {
+			t.Fatalf("write preview: %v", err)
+		}
+
+		var requests []string
+		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			requests = append(requests, r.Method+" "+r.URL.Path)
+			switch r.Method + " " + r.URL.Path {
+			case "GET /v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets":
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":[]}`)
+			case "POST /v1/appPreviewSets":
+				writeAssetsTestJSON(w, http.StatusCreated, `{"data":{"type":"appPreviewSets","id":"new-set","attributes":{"previewType":"IPHONE_65"}}}`)
+			case "POST /v1/appPreviews":
+				writeAssetsTestJSON(w, http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR","detail":"reserve failed"}]}`)
+			case "GET /v1/appPreviewSets/new-set/appPreviews":
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appPreviews","id":"other-preview"}]}`)
+			default:
+				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+			}
+		}))
+
+		if _, err := uploadPreviews(context.Background(), newAssetsUploadTestDeps(), client, "LOC_ID", "IPHONE_65", []string{filePath}, false, false, false, ""); err == nil {
+			t.Fatal("expected upload error")
+		}
+		want := []string{
+			"GET /v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets",
+			"POST /v1/appPreviewSets",
+			"POST /v1/appPreviews",
+			"GET /v1/appPreviewSets/new-set/appPreviews",
+		}
+		if !reflect.DeepEqual(requests, want) {
+			t.Fatalf("requests = %v, want %v", requests, want)
+		}
+	})
 }
 
 func TestUploadPreviewsCapacityErrorIsResourceConflict(t *testing.T) {

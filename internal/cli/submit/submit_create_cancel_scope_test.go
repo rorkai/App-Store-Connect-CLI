@@ -260,7 +260,7 @@ func TestSubmitStatusDecodesIncludedVersionBeforeFallback(t *testing.T) {
 			case "/v1/appStoreVersions/ver-1":
 				versionFetched = true
 				return submitJSONResponse(http.StatusOK, `{
-					"data": {"type": "appStoreVersions", "id": "ver-1", "attributes": {"versionString": "2.3.6", "platform": "IOS", "appVersionState": "WAITING_FOR_REVIEW"}}
+					"data": {"type": "appStoreVersions", "id": "ver-1", "attributes": {"appVersionState": "WAITING_FOR_REVIEW"}}
 				}`)
 			default:
 				t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())

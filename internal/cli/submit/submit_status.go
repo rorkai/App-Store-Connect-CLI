@@ -169,14 +169,15 @@ Examples:
 			}
 
 			if resolvedVersionID != "" {
-				versionResp := includedAppStoreVersion(reviewSubmissionIncluded, resolvedVersionID, result.State == "")
-				if versionResp == nil {
-					versionResp, err = client.GetAppStoreVersion(requestCtx, resolvedVersionID)
+				includedResp := includedAppStoreVersion(reviewSubmissionIncluded, resolvedVersionID)
+				applyVersionStatus(result, includedResp)
+				if result.VersionString == "" || result.Platform == "" || result.State == "" {
+					versionResp, err := client.GetAppStoreVersion(requestCtx, resolvedVersionID)
 					if err != nil {
 						return fmt.Errorf("submit status: %w", err)
 					}
+					applyVersionStatus(result, versionResp)
 				}
-				applyVersionStatus(result, versionResp)
 			}
 
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
@@ -256,15 +257,21 @@ func applyVersionStatus(result *asc.AppStoreVersionSubmissionStatusResult, versi
 	if result == nil || versionResp == nil {
 		return
 	}
-	result.VersionID = strings.TrimSpace(versionResp.Data.ID)
-	result.VersionString = strings.TrimSpace(versionResp.Data.Attributes.VersionString)
-	result.Platform = strings.TrimSpace(string(versionResp.Data.Attributes.Platform))
+	if id := strings.TrimSpace(versionResp.Data.ID); id != "" {
+		result.VersionID = id
+	}
+	if versionString := strings.TrimSpace(versionResp.Data.Attributes.VersionString); versionString != "" {
+		result.VersionString = versionString
+	}
+	if platform := strings.TrimSpace(string(versionResp.Data.Attributes.Platform)); platform != "" {
+		result.Platform = platform
+	}
 	if result.State == "" {
 		result.State = shared.ResolveAppStoreVersionState(versionResp.Data.Attributes)
 	}
 }
 
-func includedAppStoreVersion(included json.RawMessage, versionID string, needState bool) *asc.AppStoreVersionResponse {
+func includedAppStoreVersion(included json.RawMessage, versionID string) *asc.AppStoreVersionResponse {
 	versionID = strings.TrimSpace(versionID)
 	if len(included) == 0 || versionID == "" {
 		return nil
@@ -289,9 +296,6 @@ func includedAppStoreVersion(included json.RawMessage, versionID string, needSta
 			return nil
 		}
 		if strings.TrimSpace(resource.Attributes.VersionString) == "" || strings.TrimSpace(string(resource.Attributes.Platform)) == "" {
-			return nil
-		}
-		if needState && strings.TrimSpace(shared.ResolveAppStoreVersionState(resource.Attributes)) == "" {
 			return nil
 		}
 		return &asc.AppStoreVersionResponse{Data: resource}
