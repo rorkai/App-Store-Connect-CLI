@@ -170,7 +170,11 @@ func waitForAssetDeliveryState(ctx context.Context, assetID string, fetch func(c
 			return lastState, fmt.Errorf("canceled waiting for asset %s delivery: %w", assetID, err)
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
-			return lastState, shared.MediaDeliveryTimeout(asc.MarkUploadDeadline(fmt.Errorf("timed out waiting for asset %s delivery: %w", assetID, err)), lastState)
+			timeoutErr := fmt.Errorf("timed out waiting for asset %s delivery: %w", assetID, err)
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				timeoutErr = asc.MarkUploadDeadline(timeoutErr)
+			}
+			return lastState, shared.MediaDeliveryTimeout(timeoutErr, lastState)
 		}
 		return lastState, err
 	}

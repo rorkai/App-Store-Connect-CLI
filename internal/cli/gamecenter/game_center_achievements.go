@@ -2,6 +2,7 @@ package gamecenter
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -868,6 +869,9 @@ Examples:
 
 			result, err := client.UploadGameCenterAchievementImage(requestCtx, locID, path)
 			if err != nil {
+				if errors.Is(requestCtx.Err(), context.DeadlineExceeded) {
+					err = asc.MarkUploadDeadline(err)
+				}
 				return fmt.Errorf("game-center achievements images upload: %w", err)
 			}
 

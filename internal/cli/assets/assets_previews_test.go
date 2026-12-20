@@ -612,12 +612,13 @@ func TestUploadPreviewFilesRollsBackAllCreatedItemsOnPostCreateConflict(t *testi
 		Detail:     "The preview set is full.",
 		StatusCode: http.StatusConflict,
 	}
-	results, err := uploadPreviewFiles(
+	results, err := uploadPreviewFilesWithSetCleanup(
 		context.Background(),
 		context.Background(),
 		shared.ContextWithTimeout,
 		client,
 		"set-1",
+		false,
 		[]string{"first.mov", "second.mov"},
 		func(_ context.Context, _ *asc.Client, _, filePath string) (asc.AssetUploadResultItem, error) {
 			uploadCalls++
@@ -664,12 +665,13 @@ func TestUploadPreviewFilesPreservesResultsWhenRollbackFails(t *testing.T) {
 	}))
 
 	uploadErr := errors.New("preview upload failed")
-	results, err := uploadPreviewFiles(
+	results, err := uploadPreviewFilesWithSetCleanup(
 		context.Background(),
 		context.Background(),
 		shared.ContextWithTimeout,
 		client,
 		"set-1",
+		false,
 		[]string{"first.mov", "second.mov"},
 		func(_ context.Context, _ *asc.Client, _, filePath string) (asc.AssetUploadResultItem, error) {
 			if filePath == "first.mov" {
@@ -712,12 +714,13 @@ func TestUploadPreviewFilesRollsBackPostCreateFailureWithFreshContext(t *testing
 	uploadCtx, cancelUpload := context.WithCancel(context.Background())
 	cancelUpload()
 	uploadErr := errors.New("upload failed after reservation")
-	_, err := uploadPreviewFiles(
+	_, err := uploadPreviewFilesWithSetCleanup(
 		uploadCtx,
 		context.Background(),
 		shared.ContextWithTimeout,
 		client,
 		"set-1",
+		false,
 		[]string{"preview.mov"},
 		func(ctx context.Context, _ *asc.Client, _, _ string) (asc.AssetUploadResultItem, error) {
 			if ctx.Err() == nil {
@@ -750,12 +753,13 @@ func TestUploadPreviewFilesStartsRollbackTimeoutAfterSlowUpload(t *testing.T) {
 	uploadErr := errors.New("slow upload failed after reservation")
 	var err error
 	synctest.Test(t, func(*testing.T) {
-		_, err = uploadPreviewFiles(
+		_, err = uploadPreviewFilesWithSetCleanup(
 			context.Background(),
 			context.Background(),
 			shared.ContextWithTimeout,
 			client,
 			"set-1",
+			false,
 			[]string{"preview.mov"},
 			func(context.Context, *asc.Client, string, string) (asc.AssetUploadResultItem, error) {
 				time.Sleep(50 * time.Millisecond)
@@ -786,12 +790,13 @@ func TestUploadPreviewFilesDetachesRollbackFromCallerCancellation(t *testing.T) 
 	rollbackBase, cancelRollback := context.WithCancel(context.Background())
 	cancelRollback()
 	uploadErr := errors.New("upload interrupted after reservation")
-	_, err := uploadPreviewFiles(
+	_, err := uploadPreviewFilesWithSetCleanup(
 		context.Background(),
 		rollbackBase,
 		shared.ContextWithTimeout,
 		client,
 		"set-1",
+		false,
 		[]string{"preview.mov"},
 		func(context.Context, *asc.Client, string, string) (asc.AssetUploadResultItem, error) {
 			return asc.AssetUploadResultItem{AssetID: "created-1"}, uploadErr

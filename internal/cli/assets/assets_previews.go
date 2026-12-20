@@ -1266,10 +1266,6 @@ func previewUploadFailureReceipt(results []asc.AssetUploadResultItem, err error)
 	}}
 }
 
-func uploadPreviewFiles(uploadCtx, rollbackBase context.Context, timeout func(context.Context) (context.Context, context.CancelFunc), client *asc.Client, setID string, files []string, upload previewAssetUploadFunc) ([]asc.AssetUploadResultItem, error) {
-	return uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase, timeout, client, setID, false, files, upload)
-}
-
 func uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase context.Context, timeout func(context.Context) (context.Context, context.CancelFunc), client *asc.Client, setID string, setCreated bool, files []string, upload previewAssetUploadFunc) ([]asc.AssetUploadResultItem, error) {
 	results := make([]asc.AssetUploadResultItem, 0, len(files))
 	for _, filePath := range files {

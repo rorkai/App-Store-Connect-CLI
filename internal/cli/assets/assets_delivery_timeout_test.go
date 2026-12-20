@@ -56,3 +56,15 @@ func TestWaitForAssetDeliveryStateCanceledDoesNotReportTimeout(t *testing.T) {
 		t.Fatalf("canceled wait must not carry timeout diagnostic: %+v", diagnostic)
 	}
 }
+
+func TestWaitForAssetDeliveryStateRequestTimeoutIsNotUploadDeadline(t *testing.T) {
+	_, err := waitForAssetDeliveryState(context.Background(), "preview-1", func(context.Context) (*asc.AssetDeliveryState, error) {
+		return nil, context.DeadlineExceeded
+	})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected context.DeadlineExceeded, got %v", err)
+	}
+	if errors.Is(err, asc.ErrUploadDeadline) {
+		t.Fatalf("request timeout with active upload context must not be marked as upload deadline: %v", err)
+	}
+}

@@ -13,7 +13,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
@@ -214,6 +216,8 @@ func TestMigrateStoreAssetsProductionRoundTrip(t *testing.T) {
 	posterApplied := false
 	headerCommitted := false
 	previewCommitted := false
+	videoPollCount := 0
+	videoReady := false
 	installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		key := req.Method + " " + req.URL.Path
 		switch key {
@@ -276,13 +280,24 @@ func TestMigrateStoreAssetsProductionRoundTrip(t *testing.T) {
 				return nil, readErr
 			}
 			if strings.Contains(string(body), "00:00:01.000") {
+				if !videoReady {
+					return cloudKitJSONResponse(409, `{"errors":[{"status":"409","code":"STATE_ERROR","detail":"Asset Not in Complete state! can't update Image!"}]}`), nil
+				}
 				posterApplied = true
 			} else {
 				previewCommitted = true
 			}
 			return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`), nil
 		case "GET /v1/appPreviews/VIDEO":
-			return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:01.000"}}}`), nil
+			videoPollCount++
+			if videoPollCount == 1 {
+				return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"PROCESSING"}}}}`), nil
+			}
+			videoReady = true
+			if posterApplied {
+				return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:01.000"}}}`), nil
+			}
+			return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"}}}}`), nil
 		default:
 			return nil, fmt.Errorf("unexpected %s during %s", key, phase)
 		}
@@ -302,7 +317,7 @@ func TestMigrateStoreAssetsProductionRoundTrip(t *testing.T) {
 	}
 	phase = "import"
 	stdout, _ := captureOutput(t, func() {
-		runErr = RootCommand("test").ParseAndRun(context.Background(), []string{"migrate", "import", "--app", "1000000001", "--version-id", "VERSION_ID", "--fastlane-dir", root, "--skip-screenshots", "--confirm", "--output", "json"})
+		runErr = RootCommand("test").ParseAndRun(asc.WithMediaPollInterval(context.Background(), time.Millisecond), []string{"migrate", "import", "--app", "1000000001", "--version-id", "VERSION_ID", "--fastlane-dir", root, "--skip-screenshots", "--confirm", "--output", "json"})
 	})
 	if runErr != nil {
 		t.Fatalf("import: %v; receipt=%s", runErr, stdout)
