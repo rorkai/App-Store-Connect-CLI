@@ -242,20 +242,13 @@ func analyzeDoctorLogBundle(data []byte) (doctorLogBundleAnalysis, error) {
 		if err != nil {
 			return doctorLogBundleAnalysis{}, fmt.Errorf("open log entry %q: %w", file.Name, err)
 		}
-		readLimit := min(int64(maxDoctorLogEntryBytes), remaining) + 1
-		contents, readErr := io.ReadAll(io.LimitReader(entry, readLimit))
+		contents, readErr := readDoctorLogEntry(file.Name, entry, remaining)
 		closeErr := entry.Close()
 		if readErr != nil {
-			return doctorLogBundleAnalysis{}, fmt.Errorf("read log entry %q: %w", file.Name, readErr)
+			return doctorLogBundleAnalysis{}, readErr
 		}
 		if closeErr != nil {
 			return doctorLogBundleAnalysis{}, fmt.Errorf("close log entry %q: %w", file.Name, closeErr)
-		}
-		if len(contents) > maxDoctorLogEntryBytes {
-			return doctorLogBundleAnalysis{}, fmt.Errorf("log entry %q exceeds the %d-byte inspection limit", file.Name, maxDoctorLogEntryBytes)
-		}
-		if int64(len(contents)) > remaining {
-			return doctorLogBundleAnalysis{}, fmt.Errorf("log bundle exceeds the %d-byte uncompressed inspection limit", maxDoctorLogUncompressedBytes)
 		}
 		total += int64(len(contents))
 		if len(contents) == 0 {
@@ -271,6 +264,21 @@ func analyzeDoctorLogBundle(data []byte) (doctorLogBundleAnalysis, error) {
 		return doctorLogBundleAnalysis{}, fmt.Errorf("log bundle contains no readable text entries")
 	}
 	return analysis, nil
+}
+
+func readDoctorLogEntry(name string, entry io.Reader, remaining int64) ([]byte, error) {
+	readLimit := min(int64(maxDoctorLogEntryBytes), remaining) + 1
+	contents, err := io.ReadAll(io.LimitReader(entry, readLimit))
+	if err != nil {
+		return nil, fmt.Errorf("read log entry %q: %w", name, err)
+	}
+	if len(contents) > maxDoctorLogEntryBytes {
+		return nil, fmt.Errorf("log entry %q exceeds the %d-byte inspection limit", name, maxDoctorLogEntryBytes)
+	}
+	if int64(len(contents)) > remaining {
+		return nil, fmt.Errorf("log bundle exceeds the %d-byte uncompressed inspection limit", maxDoctorLogUncompressedBytes)
+	}
+	return contents, nil
 }
 
 func analyzeDoctorLogText(analysis *doctorLogBundleAnalysis, sourceFile, contents string) {

@@ -47,6 +47,11 @@ func TestRedactSensitiveTextShellPatterns(t *testing.T) {
 			input: `"asc" web xcode-cloud env-vars set --value s3cret --secret=true`,
 			want:  `"asc" web xcode-cloud env-vars set --value [REDACTED] --secret=true`,
 		},
+		{
+			name:  "multi-command shrinking secret keeps subsequent command in scope",
+			input: "tool --token very-long-first-secret-value-that-shrinks; tool --token second-secret-value",
+			want:  "tool --token [REDACTED]; tool --token [REDACTED]",
+		},
 	})
 }
 
@@ -300,19 +305,4 @@ func TestRedactSensitiveTextRejectsNonExecutingCredentialCommandWrappers(t *test
 		`diff <(echo openssl pkcs12 -passout public-value) expected.txt`,
 		`sudo -p "enter credentials: " echo openssl pkcs12 -passout public-value`,
 	)
-}
-
-func TestRedactCommandScopedSensitiveFlagsShrinkingSecret(t *testing.T) {
-	input := "tool --token very-long-first-secret-value-that-shrinks; tool --token second-secret-value"
-	want := "tool --token [REDACTED]; tool --token [REDACTED]"
-
-	got, changed := redactCommandScopedSensitiveFlags(input)
-	if !changed || got != want {
-		t.Fatalf("redactCommandScopedSensitiveFlags() = %q, changed=%t; want %q, changed=true", got, changed, want)
-	}
-
-	gotFull, changedFull := redactSensitiveText(input)
-	if !changedFull || gotFull != want {
-		t.Fatalf("redactSensitiveText() = %q, changed=%t; want %q, changed=true", gotFull, changedFull, want)
-	}
 }

@@ -1476,7 +1476,7 @@ func TestSafeWriteFileNoSymlinkInRootOverwriteRefusesSymlinkDestination(t *testi
 	}
 }
 
-func TestWriteFileNoSymlinkOverwriteClosesAndRemovesTempFileOnFailure(t *testing.T) {
+func TestSafeWriteFileNoSymlinkOverwriteClosesAndRemovesTempFileOnFailure(t *testing.T) {
 	writeFailure := errors.New("simulated write failure")
 
 	t.Run("path-based", func(t *testing.T) {
