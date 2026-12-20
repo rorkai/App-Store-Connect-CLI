@@ -1292,6 +1292,8 @@ func TestImportSessionBundleDefaultKeychainClearsLastFileAndHandlesLockedFallbac
 					if err != nil || !ok || store.LastKey != otherKey {
 						t.Fatalf("store.LastKey = %q (ok=%v, err=%v), want %q", store.LastKey, ok, err, otherKey)
 					}
+				} else if _, err := kr.Get(webSessionStoreItem); !errors.Is(err, keyring.ErrKeyNotFound) {
+					t.Fatalf("kr.Get(webSessionStoreItem) err = %v, want keyring.ErrKeyNotFound", err)
 				}
 			})
 		}
