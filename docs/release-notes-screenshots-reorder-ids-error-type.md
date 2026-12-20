@@ -1,10 +1,10 @@
 # `screenshots reorder` reports a mismatched `--ids` list as invalid input
 
 `asc screenshots reorder` reads the set before it changes anything and stops
-when `--ids` does not list every screenshot in the set exactly once. With
-`--error-format json`, that error now reports `invalid_input` and a hint. It
-reported `command_failed` with a generic hint before. The exit code, stdout,
-and the text error message are unchanged.
+when `--ids` leaves out a screenshot that is in the set or names one that is
+not. With `--error-format json`, that error now reports `invalid_input` and a
+hint. It reported `command_failed` with a generic hint before. The exit code,
+stdout, and the text error message are unchanged.
 
 | Case | Before | Now |
 | --- | --- | --- |
