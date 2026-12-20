@@ -27,6 +27,7 @@ header with no rows. Apps that have a Game Center detail, and `--next` runs,
 behave as before.
 
 A script that treated exit `1` from these commands as "no Game Center detail"
-should check for an empty `data` list instead, and a script that read
+should check for the warning on stderr instead, because an empty `data` list
+can also mean the detail exists and has no items. A script that read
 `groups list --app` output should no longer expect groups from other apps
 when the app has no detail.
