@@ -17,10 +17,6 @@ func newAppPriceEntry(territoryID, pricePointID, startDate, endDate string, manu
 	return shared.NewSchedulePriceEntry(territoryID, pricePointID, startDate, endDate, manual)
 }
 
-func dateOnlyUTC(value time.Time) time.Time {
-	return shared.DateOnlyUTC(value)
-}
-
 // appPriceEntryActiveOn reports whether entry applies on date, a pricing date
 // from shared.PricingDate.
 func appPriceEntryActiveOn(entry appPriceEntry, date time.Time) bool {

@@ -99,7 +99,7 @@ Examples:
 				return keywordDiscoverUnavailableError(err)
 			}
 
-			report := buildKeywordDiscoverReport(d, keywordDiscoverBuildInput{
+			report := buildKeywordDiscoverReport(keywordDiscoverBuildInput{
 				GeneratedAt: d.Now().UTC().Format(time.RFC3339),
 				AppID:       resolvedAppID,
 				Country:     strings.ToUpper(normalizedCountry),
@@ -131,7 +131,7 @@ type keywordDiscoverBuildInput struct {
 	Truncated   bool
 }
 
-func buildKeywordDiscoverReport(d *shared.Deps, input keywordDiscoverBuildInput) asc.KeywordDiscoverReport {
+func buildKeywordDiscoverReport(input keywordDiscoverBuildInput) asc.KeywordDiscoverReport {
 	seen := make(map[string]int, len(input.Suggestions))
 	suggestions := make([]asc.KeywordSuggestion, 0, len(input.Suggestions))
 	duplicates := 0

@@ -1178,6 +1178,9 @@ func verifySubscriptionsSetupState(ctx context.Context, d *shared.Deps, client *
 			verification.Status = "failed"
 			if verification.ReviewScreenshotState == "FAILED" {
 				deliveryErr := subscriptionReviewScreenshotDeliveryError(screenshotResp)
+				if diag, ok := shared.DiagnosticFromError(deliveryErr); ok {
+					deliveryErr = shared.WithDiagnostic(deliveryErr, diag.Code, "--review-screenshot")
+				}
 				return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: deliveryErr.Error()}, deliveryErr
 			}
 			message := fmt.Sprintf("review screenshot delivery is %q, expected COMPLETE", verification.ReviewScreenshotState)
