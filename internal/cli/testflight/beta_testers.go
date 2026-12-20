@@ -1179,13 +1179,13 @@ Examples:
 	}
 }
 
-const inviteBuildInBetaReviewHint shared.JSONHint = "Build BUILD_ID of this app is waiting for or in Beta App Review, and TestFlight makes a build installable for external testers only after Apple approves it. Check its review with `asc testflight review submissions list --build-id BUILD_ID` and retry `asc testflight testers invite --app APP_ID --email EMAIL` once its betaReviewState is APPROVED; adding the build to a group again or retrying sooner gets the same error."
+const inviteBuildInBetaReviewHint shared.JSONHint = "Build REVIEW_BUILD_ID of this app is waiting for or in Beta App Review, and TestFlight makes a build installable for external testers only after Apple approves it. If that build is in the tester's group, check its review with `asc testflight review submissions list --build-id REVIEW_BUILD_ID` and retry `asc testflight testers invite --app APP_ID --email EMAIL` once its betaReviewState is APPROVED. Otherwise, check recent builds with `asc builds list --app APP_ID` and add an active build to the tester's group with `asc builds add-groups --build-id BUILD_ID --group GROUP_ID` before inviting."
 
-// explainInviteBuildInBetaReview replaces the next step for Apple's 409
-// STATE_ERROR.TESTER_INVITE.NO_INSTALLABLE_BUILDS when the app has a build
-// whose beta app review is still open: until Apple approves it, adding it to
-// a group or inviting again gets the same 409. Any other error, a failed
-// read, or no build in review returns err unchanged.
+// explainInviteBuildInBetaReview adds a build whose beta app review is still
+// open as a possible cause of Apple's 409
+// STATE_ERROR.TESTER_INVITE.NO_INSTALLABLE_BUILDS. The build may belong to
+// another group, so the hint keeps the assignment check. Any other error, a
+// failed read, or no build in review returns err unchanged.
 func explainInviteBuildInBetaReview(ctx context.Context, client *asc.Client, appID, email string, err error) error {
 	apiErr, ok := errors.AsType[*asc.APIError](err)
 	if !ok || !slices.Contains(apiErr.AllCodes, "STATE_ERROR.TESTER_INVITE.NO_INSTALLABLE_BUILDS") {
@@ -1200,7 +1200,7 @@ func explainInviteBuildInBetaReview(ctx context.Context, client *asc.Client, app
 		return err
 	}
 	return shared.WithRecoveryTemplate(err, inviteBuildInBetaReviewHint,
-		"BUILD_ID", shared.SanitizeTerminal(strings.TrimSpace(builds.Data[0].ID)),
+		"REVIEW_BUILD_ID", shared.SanitizeTerminal(strings.TrimSpace(builds.Data[0].ID)),
 		"APP_ID", shared.SanitizeTerminal(appID),
 		"EMAIL", shared.SanitizeTerminal(email),
 	)
