@@ -65,7 +65,7 @@ Examples:
 				return fmt.Errorf("screenshots reorder: failed to read set order: %w", err)
 			}
 			if err := screenshotReorderMembershipError(trimmedSetID, currentIDs, orderedIDs); err != nil {
-				return fmt.Errorf("screenshots reorder: %w", err)
+				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(shared.NewValidationError(fmt.Errorf("screenshots reorder: %w", err)), screenshotReorderIDsHint), shared.DiagnosticInvalidInput, "--ids")
 			}
 			writeCtx, cancelWrite := d.Timeout(ctx)
 			defer cancelWrite()
@@ -84,6 +84,8 @@ Examples:
 		},
 	}
 }
+
+const screenshotReorderIDsHint = "List the set with asc screenshots list --set-id SET_ID, then pass every screenshot ID in it exactly once in --ids, in the new order."
 
 func parseScreenshotReorderIDs(raw string) ([]string, error) {
 	values := strings.Split(raw, ",")

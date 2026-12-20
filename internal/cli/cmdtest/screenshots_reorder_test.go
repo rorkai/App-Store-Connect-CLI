@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestScreenshotsReorder(t *testing.T) {
@@ -18,13 +20,14 @@ func TestScreenshotsReorder(t *testing.T) {
 		patchBody  string
 		wantUsage  string
 		wantErr    string
+		wantIDsErr bool
 		wantNoCall bool
 	}{
 		{name: "full set in new order", args: []string{"--set-id", "set-1", "--ids", "c,a,b"}, wantPatch: []string{"c", "a", "b"}},
 		{name: "set changed before PATCH", args: []string{"--set-id", "set-1", "--ids", "c,a,b"}, wantPatch: []string{"c", "a", "b"}, patchBody: `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Can't Add/Remove Relationship when reorder Set: appScreenshotSets"}]}`, wantErr: "screenshot set set-1 changed after it was read, so App Store Connect rejected the new order and left the set as it was; list it with: asc screenshots list --set-id set-1, then re-run with its current screenshot IDs"},
 		{name: "other conflict", args: []string{"--set-id", "set-1", "--ids", "c,a,b"}, wantPatch: []string{"c", "a", "b"}, patchBody: `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"The version is not editable in its current state."}]}`, wantErr: "screenshots reorder: The request cannot be fulfilled because of the state of another resource.: The version is not editable in its current state."},
-		{name: "missing set member", args: []string{"--set-id", "set-1", "--ids", "c,a"}, wantErr: `missing from --ids: b`},
-		{name: "unknown id", args: []string{"--set-id", "set-1", "--ids", "c,a,b,x"}, wantErr: `not in set set-1: x`},
+		{name: "missing set member", args: []string{"--set-id", "set-1", "--ids", "c,a"}, wantErr: `missing from --ids: b`, wantIDsErr: true},
+		{name: "unknown id", args: []string{"--set-id", "set-1", "--ids", "c,a,b,x"}, wantErr: `not in set set-1: x`, wantIDsErr: true},
 		{name: "duplicate id", args: []string{"--set-id", "set-1", "--ids", "a,a,b,c"}, wantUsage: `Error: screenshots reorder: --ids contains duplicate ID "a"`, wantNoCall: true},
 		{name: "empty id", args: []string{"--set-id", "set-1", "--ids", "a,,b,c"}, wantUsage: "Error: screenshots reorder: --ids contains an empty ID", wantNoCall: true},
 		{name: "missing ids", args: []string{"--set-id", "set-1"}, wantUsage: "Error: screenshots reorder: --ids is required", wantNoCall: true},
@@ -88,6 +91,9 @@ func TestScreenshotsReorder(t *testing.T) {
 				}
 				if !reflect.DeepEqual(patched, tt.wantPatch) {
 					t.Fatalf("PATCH order = %v, want %v", patched, tt.wantPatch)
+				}
+				if diagnostic, _ := shared.DiagnosticFromError(err); tt.wantIDsErr && (diagnostic.Code != shared.DiagnosticInvalidInput || diagnostic.Parameter != "--ids") {
+					t.Fatalf("diagnostic = %+v, want invalid_input on --ids", diagnostic)
 				}
 			default:
 				if err != nil {
