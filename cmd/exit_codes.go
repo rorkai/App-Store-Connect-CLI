@@ -72,6 +72,14 @@ func ExitCodeFromError(err error) int {
 		return ExitError
 	}
 
+	// A refused signed download link carries no App Store Connect credentials,
+	// so its 401 or 403 is not an auth failure.
+	if isSignedLinkRefused(err) {
+		if status := httpStatusFromError(err); status == http.StatusUnauthorized || status == http.StatusForbidden {
+			return ExitError
+		}
+	}
+
 	// Well-known error types
 	if errors.Is(err, shared.ErrMissingAuth) ||
 		errors.Is(err, auth.ErrKeychainInteractionNotAllowed) ||

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -771,8 +772,26 @@ func streamAnalyticsReport(ctx context.Context, d *shared.Deps, client *asc.Clie
 	if _, ok := errors.AsType[*asc.UntrustedAnalyticsHostError](err); ok {
 		return written, analyticsUpstreamFailure(err, "asc only downloads analytics reports from Apple's hosts, and App Store Connect returned a link on another host. Update asc; if this persists, report the host at https://github.com/rorkai/App-Store-Connect-CLI/issues.")
 	}
+	var status interface{ HTTPStatusCode() int }
+	if errors.As(err, &status) {
+		switch status.HTTPStatusCode() {
+		case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusGone:
+			return written, shared.WithRecoveryHints(analyticsLinkRefusedError{err}, analyticsLinkRefusedHint, analyticsLinkRefusedHint)
+		}
+	}
 	return written, shared.WithDownloadTimeoutHint(ctx, requestCtx, err)
 }
+
+const analyticsLinkRefusedHint = "App Store Connect's report storage refused the segment download link, which can happen when the signed link expired during a long download; rerun the command to get fresh links."
+
+// analyticsLinkRefusedError marks a segment download the report storage
+// refused. Its signed link carries no App Store Connect credentials, so a 401
+// or 403 does not mean the API key failed.
+type analyticsLinkRefusedError struct{ error }
+
+func (e analyticsLinkRefusedError) Unwrap() error { return e.error }
+
+func (analyticsLinkRefusedError) SignedLinkRefused() bool { return true }
 
 // analyticsSegmentIntegrityError reports a segment whose bytes do not match
 // the size or checksum App Store Connect listed for it.
