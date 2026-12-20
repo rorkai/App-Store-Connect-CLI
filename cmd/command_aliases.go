@@ -329,8 +329,10 @@ func compoundChild(group *ffcli.Command, first, second string) *ffcli.Command {
 var groupFlagsLeaf = map[string]string{
 	"asc apps info":                                      "view",
 	"asc pricing availability":                           "view",
+	"asc pricing territories":                            "list",
 	"asc app-setup availability":                         "view",
 	"asc apps info relationships":                        "view",
+	"asc game-center achievements localizations image":   "view",
 	"asc versions":                                       "list",
 	"asc builds":                                         "list",
 	"asc builds beta-app-review-submission":              "view",
@@ -340,12 +342,16 @@ var groupFlagsLeaf = map[string]string{
 	"asc testflight groups":                              "list",
 	"asc testflight groups builds":                       "list",
 	"asc testflight groups testers":                      "list",
+	"asc testflight testers groups":                      "list",
+	"asc testflight testers builds":                      "list",
 	"asc iap pricing price-points":                       "list",
 	"asc xcode-cloud issues":                             "list",
 	"asc xcode-cloud artifacts":                          "list",
+	"asc xcode-cloud test-results":                       "list",
 	"asc ads acls":                                       "list",
 	"asc subscriptions retention-messages subscriptions": "list",
 	"asc subscriptions offers retention prices":          "list",
+	"asc subscriptions review app-store-screenshot":      "view",
 	"asc review submissions":                             "list",
 }
 
