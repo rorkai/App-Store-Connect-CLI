@@ -169,7 +169,7 @@ Examples:
 			}
 
 			if resolvedVersionID != "" {
-				versionResp := includedAppStoreVersion(reviewSubmissionIncluded, resolvedVersionID)
+				versionResp := includedAppStoreVersion(reviewSubmissionIncluded, resolvedVersionID, result.State == "")
 				if versionResp == nil {
 					versionResp, err = client.GetAppStoreVersion(requestCtx, resolvedVersionID)
 					if err != nil {
@@ -264,7 +264,7 @@ func applyVersionStatus(result *asc.AppStoreVersionSubmissionStatusResult, versi
 	}
 }
 
-func includedAppStoreVersion(included json.RawMessage, versionID string) *asc.AppStoreVersionResponse {
+func includedAppStoreVersion(included json.RawMessage, versionID string, needState bool) *asc.AppStoreVersionResponse {
 	versionID = strings.TrimSpace(versionID)
 	if len(included) == 0 || versionID == "" {
 		return nil
@@ -289,6 +289,9 @@ func includedAppStoreVersion(included json.RawMessage, versionID string) *asc.Ap
 			return nil
 		}
 		if strings.TrimSpace(resource.Attributes.VersionString) == "" || strings.TrimSpace(string(resource.Attributes.Platform)) == "" {
+			return nil
+		}
+		if needState && strings.TrimSpace(shared.ResolveAppStoreVersionState(resource.Attributes)) == "" {
 			return nil
 		}
 		return &asc.AppStoreVersionResponse{Data: resource}

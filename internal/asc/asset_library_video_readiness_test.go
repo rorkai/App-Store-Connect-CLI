@@ -255,12 +255,14 @@ func TestUploadAssetLibraryVideoCommitReadBackRecovery(t *testing.T) {
 			getBody:   `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"AWAITING_UPLOAD"}}}`,
 			wantErr:   "commit video video1",
 			wantPhase: UploadPhaseCommit,
+			wantState: "AWAITING_UPLOAD",
 		},
 		{
 			name:      "keeps commit error when read-back identity mismatches",
 			getBody:   `{"data":{"type":"appAssetLibraryImages","id":"video1","attributes":{"state":"UPLOAD_COMPLETE"}}}`,
 			wantErr:   "commit video video1",
 			wantPhase: UploadPhaseCommit,
+			wantState: "AWAITING_UPLOAD",
 		},
 	}
 
@@ -279,7 +281,7 @@ func TestUploadAssetLibraryVideoCommitReadBackRecovery(t *testing.T) {
 			client := newTestClient(
 				t,
 				func(r *http.Request) { calls = append(calls, r.Method+" "+r.URL.Path) },
-				response(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"uploadOperations":[{"method":"PUT","url":%q,"length":3,"offset":0}]}}}`, server.URL)),
+				response(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"AWAITING_UPLOAD","uploadOperations":[{"method":"PUT","url":%q,"length":3,"offset":0}]}}}`, server.URL)),
 				response(http.StatusBadGateway, `{"errors":[{"status":"502","code":"BAD_GATEWAY","title":"Bad Gateway"}]}`),
 				response(http.StatusOK, tc.getBody),
 			)
@@ -331,7 +333,7 @@ func TestUploadAssetLibraryVideoCommitReadBackRecovery(t *testing.T) {
 				return &http.Response{
 					StatusCode: http.StatusCreated,
 					Header:     make(http.Header),
-					Body:       io.NopCloser(strings.NewReader(fmt.Sprintf(`{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"uploadOperations":[{"method":"PUT","url":%q,"length":3,"offset":0}]}}}`, server.URL))),
+					Body:       io.NopCloser(strings.NewReader(fmt.Sprintf(`{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"AWAITING_UPLOAD","uploadOperations":[{"method":"PUT","url":%q,"length":3,"offset":0}]}}}`, server.URL))),
 				}, nil
 			case 2:
 				return &http.Response{
@@ -362,6 +364,9 @@ func TestUploadAssetLibraryVideoCommitReadBackRecovery(t *testing.T) {
 		if UploadPhaseOf(err) != UploadPhaseCommit || result.FailedPhase != string(UploadPhaseCommit) {
 			t.Fatalf("phase = %q / result.FailedPhase = %q, want %q", UploadPhaseOf(err), result.FailedPhase, UploadPhaseCommit)
 		}
+		if result.State != "AWAITING_UPLOAD" {
+			t.Fatalf("result.State = %q, want %q", result.State, "AWAITING_UPLOAD")
+		}
 	})
 
 	t.Run("accepts ready video from recovery GET without extra poll", func(t *testing.T) {
@@ -378,7 +383,7 @@ func TestUploadAssetLibraryVideoCommitReadBackRecovery(t *testing.T) {
 		client := newTestClient(
 			t,
 			func(r *http.Request) { calls = append(calls, r.Method+" "+r.URL.Path) },
-			response(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"uploadOperations":[{"method":"PUT","url":%q,"length":3,"offset":0}]}}}`, server.URL)),
+			response(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"AWAITING_UPLOAD","uploadOperations":[{"method":"PUT","url":%q,"length":3,"offset":0}]}}}`, server.URL)),
 			response(http.StatusBadGateway, `{"errors":[{"status":"502","code":"BAD_GATEWAY","title":"Bad Gateway"}]}`),
 			response(http.StatusOK, `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"PREPARE_FOR_SUBMISSION","specId":"video-spec","videoAsset":"https://example.invalid/video.mp4","previewFrameImage":{"state":{"state":"COMPLETE"},"image":{"width":176,"height":144}}}}}`),
 		)
@@ -413,7 +418,7 @@ func TestUploadAssetLibraryVideoCommitReadBackRecovery(t *testing.T) {
 		client := newTestClient(
 			t,
 			func(r *http.Request) { calls = append(calls, r.Method+" "+r.URL.Path) },
-			response(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"uploadOperations":[{"method":"PUT","url":%q,"length":3,"offset":0}]}}}`, server.URL)),
+			response(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"AWAITING_UPLOAD","uploadOperations":[{"method":"PUT","url":%q,"length":3,"offset":0}]}}}`, server.URL)),
 			response(http.StatusBadGateway, `{"errors":[{"status":"502","code":"BAD_GATEWAY","title":"Bad Gateway"}]}`),
 			response(http.StatusOK, `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"PREPARE_FOR_SUBMISSION","specId":"video-spec","videoAsset":null,"previewFrameTimeCode":"00:00:00:00","previewFrameImage":{"state":{"state":"PROCESSING"},"image":{"width":176,"height":144}}}}}`),
 			response(http.StatusOK, `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"PREPARE_FOR_SUBMISSION","specId":"video-spec","videoAsset":null,"previewFrameTimeCode":"00:00:00:00","previewFrameImage":{"state":{"state":"COMPLETE"}}}}}`),

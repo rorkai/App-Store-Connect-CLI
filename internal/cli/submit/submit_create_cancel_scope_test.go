@@ -238,4 +238,56 @@ func TestSubmitStatusDecodesIncludedVersionBeforeFallback(t *testing.T) {
 			t.Fatalf("expected version 2.3.5 in stdout, got %s", stdout.String())
 		}
 	})
+
+	t.Run("falls back to GetAppStoreVersion when submission and included version both omit state", func(t *testing.T) {
+		versionFetched := false
+		d, stdout := newSubmitTestDeps(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			switch req.URL.Path {
+			case "/v1/reviewSubmissions/sub-1":
+				return submitJSONResponse(http.StatusOK, `{
+					"data": {
+						"type": "reviewSubmissions",
+						"id": "sub-1",
+						"attributes": {"platform": "IOS"},
+						"relationships": {
+							"appStoreVersionForReview": {"data": {"type": "appStoreVersions", "id": "ver-1"}}
+						}
+					},
+					"included": [
+						{"type": "appStoreVersions", "id": "ver-1", "attributes": {"versionString": "2.3.6", "platform": "IOS"}}
+					]
+				}`)
+			case "/v1/appStoreVersions/ver-1":
+				versionFetched = true
+				return submitJSONResponse(http.StatusOK, `{
+					"data": {"type": "appStoreVersions", "id": "ver-1", "attributes": {"versionString": "2.3.6", "platform": "IOS", "appVersionState": "WAITING_FOR_REVIEW"}}
+				}`)
+			default:
+				t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+				return nil, nil
+			}
+		}))
+		cmd := newSubmitStatusCommand(d)
+		if err := cmd.FlagSet.Parse([]string{"--id", "sub-1", "--output", "json"}); err != nil {
+			t.Fatalf("parse flags: %v", err)
+		}
+		if err := cmd.Exec(context.Background(), nil); err != nil {
+			t.Fatalf("Exec() error: %v", err)
+		}
+		if !versionFetched {
+			t.Fatal("expected fallback GetAppStoreVersion request when neither submission nor included version has state")
+		}
+		var payload struct {
+			VersionID     string `json:"versionId"`
+			VersionString string `json:"versionString"`
+			Platform      string `json:"platform"`
+			State         string `json:"state"`
+		}
+		if err := json.Unmarshal(stdout.Bytes(), &payload); err != nil {
+			t.Fatalf("unmarshal stdout: %v (%s)", err, stdout.String())
+		}
+		if payload.VersionID != "ver-1" || payload.VersionString != "2.3.6" || payload.Platform != "IOS" || payload.State != "WAITING_FOR_REVIEW" {
+			t.Fatalf("unexpected payload: %+v", payload)
+		}
+	})
 }

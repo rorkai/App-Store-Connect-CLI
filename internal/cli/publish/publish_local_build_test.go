@@ -1734,9 +1734,12 @@ func TestPublishRejectsUnsupportedSourceProvenanceBeforeBuild(t *testing.T) {
 }
 
 func TestContextWithPublishUploadTimeoutIgnoresParentRequestDeadline(t *testing.T) {
+	wantDeadline := time.Now().Add(time.Hour).Truncate(0)
+	var parentHadDeadline bool
 	d := shared.DefaultDeps()
 	d.UploadTimeout = func(ctx context.Context) (context.Context, context.CancelFunc) {
-		return context.WithTimeout(ctx, 5*time.Second)
+		_, parentHadDeadline = ctx.Deadline()
+		return context.WithDeadline(ctx, wantDeadline)
 	}
 
 	parentCtx, parentCancel := shared.ContextWithTimeoutDuration(context.Background(), 50*time.Millisecond)
@@ -1745,12 +1748,15 @@ func TestContextWithPublishUploadTimeoutIgnoresParentRequestDeadline(t *testing.
 	uploadCtx, uploadCancel := contextWithPublishUploadTimeout(parentCtx, d, 50*time.Millisecond, false)
 	defer uploadCancel()
 
+	if parentHadDeadline {
+		t.Fatal("expected parent request deadline to be stripped before applying upload timeout")
+	}
 	deadline, ok := uploadCtx.Deadline()
 	if !ok {
 		t.Fatal("expected upload context deadline")
 	}
-	if remaining := time.Until(deadline); remaining < 4*time.Second {
-		t.Fatalf("expected upload timeout to ignore shorter parent request deadline, remaining=%s", remaining)
+	if !deadline.Equal(wantDeadline) {
+		t.Fatalf("upload deadline = %v, want %v", deadline, wantDeadline)
 	}
 }
 

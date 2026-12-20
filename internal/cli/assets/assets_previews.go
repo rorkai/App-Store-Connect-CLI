@@ -1537,21 +1537,38 @@ func SetPreviewFrame(ctx context.Context, client *asc.Client, previewID, timeCod
 	return setPreviewFrame(ctx, client, previewID, timeCode)
 }
 
+const previewLegacyCompleteFallbackPolls = 3
+
 func setPreviewFrame(ctx context.Context, client *asc.Client, previewID, timeCode string) error {
+	legacyCompletePolls := 0
 	if _, err := waitForAssetDeliveryState(ctx, previewID, func(ctx context.Context) (*asc.AssetDeliveryState, error) {
 		resp, err := client.GetAppPreview(ctx, previewID)
 		if err != nil {
 			return nil, err
 		}
 		video := resp.Data.Attributes.VideoDeliveryState
-		if video == nil || video.State == nil {
-			return nil, nil
+		if video != nil && video.State != nil && strings.TrimSpace(*video.State) != "" {
+			legacyCompletePolls = 0
+			state := &asc.AssetDeliveryState{State: *video.State}
+			for _, detail := range video.Errors {
+				state.Errors = append(state.Errors, asc.ErrorDetail{Code: detail.Code, Message: detail.Message, Description: detail.Description})
+			}
+			return state, nil
 		}
-		state := &asc.AssetDeliveryState{State: *video.State}
-		for _, detail := range video.Errors {
-			state.Errors = append(state.Errors, asc.ErrorDetail{Code: detail.Code, Message: detail.Message, Description: detail.Description})
+		if asset := resp.Data.Attributes.AssetDeliveryState; asset != nil {
+			switch strings.ToUpper(strings.TrimSpace(asset.State)) {
+			case "FAILED":
+				return asset, nil
+			case "COMPLETE":
+				legacyCompletePolls++
+				if legacyCompletePolls >= previewLegacyCompleteFallbackPolls {
+					return &asc.AssetDeliveryState{State: "COMPLETE"}, nil
+				}
+				return nil, nil
+			}
 		}
-		return state, nil
+		legacyCompletePolls = 0
+		return nil, nil
 	}); err != nil {
 		return fmt.Errorf("waiting for Apple to process the video: %w", err)
 	}

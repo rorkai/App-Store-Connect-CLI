@@ -44,7 +44,7 @@ func TestGuardReportsItemsNeedingApprovalWhilePromptsAreOff(t *testing.T) {
 			suppressed.Store(test.suppressed)
 			t.Cleanup(func() { suppressed.Store(false) })
 			if test.serialized {
-				t.Cleanup(serialize(t.TempDir(), time.Minute, func(time.Duration) <-chan time.Time { return nil }))
+				t.Cleanup(serialize(newPromptLockTestDir(t), time.Minute, func(time.Duration) <-chan time.Time { return nil }))
 			}
 			g := guard{Keyring: missingKeyring{}, query: func(string) ([]gokeychain.QueryResult, error) { return nil, test.probe }}
 			if _, err := g.Get("asc:credential:test"); !errors.Is(err, test.want) {
@@ -63,6 +63,13 @@ func (itemKeyring) Get(string) (keyring.Item, error) {
 func (itemKeyring) Set(keyring.Item) error { return nil }
 
 func (itemKeyring) Remove(string) error { return nil }
+
+func newPromptLockTestDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	t.Cleanup(activeLockWaiters.Wait)
+	return dir
+}
 
 // holdPromptLock takes the prompt lock in dir as another asc process would,
 // until release is called or the test ends.
@@ -160,7 +167,7 @@ func TestSerializedGetReportsApprovalAndWaitsForAnotherRunsPrompt(t *testing.T) 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			fakeSuppress(t)
-			dir := t.TempDir()
+			dir := newPromptLockTestDir(t)
 			release := func() {}
 			if test.held {
 				release = holdPromptLock(t, dir)
@@ -227,7 +234,7 @@ func TestSerializedGetReportsApprovalAndWaitsForAnotherRunsPrompt(t *testing.T) 
 
 func TestSerializedGetStopsWaitingOnTheLockAfterATimeout(t *testing.T) {
 	calls, restores := fakeSuppress(t)
-	dir := t.TempDir()
+	dir := newPromptLockTestDir(t)
 	holdPromptLock(t, dir)
 	expired := make(chan time.Time)
 	close(expired)
@@ -258,7 +265,7 @@ func TestRunsSkipTheDialogAfterOneWentUnanswered(t *testing.T) {
 	expired := make(chan time.Time)
 	close(expired)
 
-	waited := t.TempDir()
+	waited := newPromptLockTestDir(t)
 	holdPromptLock(t, waited)
 	restore := serialize(waited, time.Minute, func(time.Duration) <-chan time.Time { return expired })
 	if _, err := (guard{Keyring: itemKeyring{}}).Get("asc:credential:waited"); !errors.Is(err, ErrInteractionNotAllowed) {
@@ -269,7 +276,7 @@ func TestRunsSkipTheDialogAfterOneWentUnanswered(t *testing.T) {
 		t.Fatal("a run that only waited on another run's dialog must not hold later runs off")
 	}
 
-	dir := t.TempDir()
+	dir := newPromptLockTestDir(t)
 	asked, answer, timer := make(chan struct{}), make(chan struct{}), make(chan time.Time)
 	t.Cleanup(func() { close(answer) })
 	go func() {
@@ -324,7 +331,7 @@ func TestRunsSkipTheDialogAfterOneWentUnanswered(t *testing.T) {
 
 func TestSerializedWritesDoNotPromptOrWaitForTheLock(t *testing.T) {
 	calls, restores := fakeSuppress(t)
-	dir := t.TempDir()
+	dir := newPromptLockTestDir(t)
 	holdPromptLock(t, dir)
 	restore := serialize(dir, time.Minute, func(time.Duration) <-chan time.Time { return nil })
 	t.Cleanup(restore)
@@ -374,7 +381,7 @@ func TestTimedOutReadKeepsPromptsOffWhenAnOverlappingWriteFinishes(t *testing.T)
 		return allowed
 	}
 
-	dir := t.TempDir()
+	dir := newPromptLockTestDir(t)
 	holdPromptLock(t, dir)
 	timer := make(chan time.Time)
 	restore := serialize(dir, time.Minute, func(time.Duration) <-chan time.Time { return timer })

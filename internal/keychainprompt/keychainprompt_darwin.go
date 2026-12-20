@@ -40,10 +40,11 @@ var (
 
 	// suppressMu guards suppressCount, suppressOwned, and suppressActive:
 	// prompts stay off until every Suppress has been restored.
-	suppressMu     sync.Mutex
-	suppressCount  int
-	suppressOwned  bool
-	suppressActive bool
+	suppressMu        sync.Mutex
+	suppressCount     int
+	suppressOwned     bool
+	suppressActive    bool
+	activeLockWaiters sync.WaitGroup
 
 	interactionAllowed = func() (allowed, ok bool) {
 		var value C.Boolean
@@ -224,12 +225,24 @@ func (g guard) serializedGet(c *serialConfig, key string) (keyring.Item, error) 
 	}
 	done := make(chan result, 1)
 	var abandoned, asked atomic.Bool
+	activeLockWaiters.Add(1)
 	go func() {
+		waited := false
+		defer func() {
+			if !waited {
+				activeLockWaiters.Done()
+			}
+		}()
+		if abandoned.Load() {
+			return
+		}
 		unlock := c.lock()
 		defer unlock()
 		if abandoned.Load() {
 			return
 		}
+		waited = true
+		activeLockWaiters.Done()
 		asked.Store(true)
 		item, err := g.read(key)
 		done <- result{item, err}

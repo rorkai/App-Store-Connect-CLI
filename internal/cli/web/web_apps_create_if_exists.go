@@ -189,6 +189,19 @@ func webAppCreateOutcomeUnknownHint(err error, opts AppsCreateRunOptions, access
 	return shared.WithRecoveryHints(err, text, jsonHint)
 }
 
+func webAppCreateAccessConflictHint(err error, opts AppsCreateRunOptions) error {
+	bundleID, ok := shared.ShellQuote(opts.BundleID)
+	if !ok {
+		bundleID = "BUNDLE_ID"
+	}
+	return shared.WithRecoveryTemplate(
+		err,
+		"An app with this bundle ID, SKU, or name may already exist on this account, and the requested --access change was not applied (--if-exists skip cannot be combined with --access). Check asc apps list --bundle-id BUNDLE_ID; if it already exists, apply app access to that app separately, or choose a different --name before retrying.",
+		"BUNDLE_ID",
+		bundleID,
+	)
+}
+
 // webAppsCreateSkipRerun renders the --if-exists skip rerun of a create with
 // the selectors skip reads back and every creation option that differs from
 // its default, or "" when a value has no shell-neutral rendering.

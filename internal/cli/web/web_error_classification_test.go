@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -381,6 +382,61 @@ func TestRunAppsCreateDuplicateNameHintRespectsAutoRenameAndSameAccount(t *testi
 		hinted, ok := errors.AsType[*shared.HintedError](err)
 		if !ok || !strings.Contains(hinted.Hint, "Choose a different --name") {
 			t.Fatalf("hint = %+v (ok=%v), want duplicate app name hint; err=%v", hinted, ok, err)
+		}
+	})
+
+	t.Run("same-account conflict with --access limited does not recommend --if-exists skip", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			body string
+		}{
+			{
+				name: "with duplicate app name detail",
+				body: syntheticDuplicateAppCreate409WithNameDetail,
+			},
+			{
+				name: "without duplicate app name detail",
+				body: `{"errors":[{"code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.SAME_ACCOUNT","detail":"Bundle ID is already in use."}]}`,
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				_ = setupIfExistsCreate(t, tc.body, emptyAppsResponse, emptyAppsResponse)
+
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					switch req.URL.Path {
+					case "/v1/users/USER_1":
+						_, _ = w.Write([]byte(`{"data":{"type":"users","id":"USER_1","attributes":{"allAppsVisible":false}}}`))
+					default:
+						_, _ = w.Write([]byte(emptyAppsResponse))
+					}
+				}))
+				t.Cleanup(server.Close)
+
+				d, depsStdout, depsStderr := newWebTestDeps()
+				d.Client = appCreateASCClient(t, server)
+				opts := ifExistsCreateOptions("", false)
+				opts.Access = appCreateAccessLimited
+				opts.Users = []string{"USER_1"}
+				var err error
+				runWithWebTestDeps(depsStdout, depsStderr, func() {
+					err = RunAppsCreate(context.Background(), d, opts)
+				})
+				hinted, ok := errors.AsType[*shared.HintedError](err)
+				if !ok {
+					t.Fatalf("expected HintedError, got %T (%v)", err, err)
+				}
+				jsonHint := shared.JSONRecoveryHint(err)
+				if strings.Contains(hinted.Hint, "rerun with --if-exists skip") || strings.Contains(jsonHint, "rerun the same command with --if-exists skip") {
+					t.Fatalf("must not recommend --if-exists skip when --access is set; hint=%q jsonHint=%q", hinted.Hint, jsonHint)
+				}
+				if !strings.Contains(hinted.Hint, "--access change was not applied") || !strings.Contains(hinted.Hint, "asc apps list --bundle-id") {
+					t.Fatalf("hint = %q, want unapplied --access guidance and asc apps list", hinted.Hint)
+				}
+				if !strings.Contains(jsonHint, "--access change was not applied") || !strings.Contains(jsonHint, "asc apps list --bundle-id BUNDLE_ID") {
+					t.Fatalf("jsonHint = %q, want templated unapplied --access guidance", jsonHint)
+				}
+			})
 		}
 	})
 }

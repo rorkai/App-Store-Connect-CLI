@@ -1181,3 +1181,89 @@ func TestUploadPreviewsCapacityErrorIsResourceConflict(t *testing.T) {
 		t.Fatalf("diagnostic = %+v (ok=%v), want %q", diag, ok, shared.DiagnosticResourceConflict)
 	}
 }
+
+func TestSetPreviewFrameLegacyAndVideoDeliveryStateHandling(t *testing.T) {
+	t.Run("falls back after bounded polls when only legacy assetDeliveryState COMPLETE is present", func(t *testing.T) {
+		polls := 0
+		patched := false
+		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method + " " + r.URL.Path {
+			case "GET /v1/appPreviews/prev-legacy":
+				polls++
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-legacy","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`)
+			case "PATCH /v1/appPreviews/prev-legacy":
+				patched = true
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-legacy","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:01.000"}}}`)
+			default:
+				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+			}
+		}))
+
+		ctx := asc.WithMediaPollInterval(context.Background(), time.Millisecond)
+		if err := SetPreviewFrame(ctx, client, "prev-legacy", "00:00:01.000"); err != nil {
+			t.Fatalf("SetPreviewFrame() error: %v", err)
+		}
+		if polls != previewLegacyCompleteFallbackPolls {
+			t.Fatalf("polls = %d, want %d", polls, previewLegacyCompleteFallbackPolls)
+		}
+		if !patched {
+			t.Fatal("expected PATCH /v1/appPreviews/prev-legacy")
+		}
+	})
+
+	t.Run("waits when videoDeliveryState transitions from absent to PROCESSING to COMPLETE", func(t *testing.T) {
+		polls := 0
+		patched := false
+		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method + " " + r.URL.Path {
+			case "GET /v1/appPreviews/prev-proc":
+				polls++
+				switch polls {
+				case 1:
+					writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-proc","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`)
+				case 2, 3:
+					writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-proc","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"PROCESSING"}}}}`)
+				default:
+					writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-proc","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"}}}}`)
+				}
+			case "PATCH /v1/appPreviews/prev-proc":
+				if polls < 4 {
+					t.Fatalf("patched too early on poll %d while videoDeliveryState was still PROCESSING", polls)
+				}
+				patched = true
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-proc","attributes":{"videoDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:02.000"}}}`)
+			default:
+				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+			}
+		}))
+
+		ctx := asc.WithMediaPollInterval(context.Background(), time.Millisecond)
+		if err := SetPreviewFrame(ctx, client, "prev-proc", "00:00:02.000"); err != nil {
+			t.Fatalf("SetPreviewFrame() error: %v", err)
+		}
+		if polls != 4 || !patched {
+			t.Fatalf("polls=%d patched=%v, want polls=4 patched=true", polls, patched)
+		}
+	})
+
+	t.Run("fails fast on legacy assetDeliveryState FAILED when videoDeliveryState is absent", func(t *testing.T) {
+		polls := 0
+		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet && r.URL.Path == "/v1/appPreviews/prev-fail" {
+				polls++
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-fail","attributes":{"assetDeliveryState":{"state":"FAILED","errors":[{"code":"MEDIA_INVALID","description":"bad video"}]}}}}`)
+				return
+			}
+			writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+		}))
+
+		ctx := asc.WithMediaPollInterval(context.Background(), time.Millisecond)
+		err := SetPreviewFrame(ctx, client, "prev-fail", "00:00:01.000")
+		if err == nil || !shared.IsValidationError(err) {
+			t.Fatalf("err = %v, want validation error", err)
+		}
+		if polls != 1 {
+			t.Fatalf("polls = %d, want 1", polls)
+		}
+	})
+}
