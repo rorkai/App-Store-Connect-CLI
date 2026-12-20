@@ -387,6 +387,9 @@ Examples:
 				if err != nil {
 					return fmt.Errorf("publish testflight: %w", err)
 				}
+				cancel()
+				requestCtx, cancel = newPublishRequestCtx()
+				defer cancel()
 
 				buildResp = uploadResult.Build
 				uploaded = true
@@ -475,6 +478,9 @@ Examples:
 			}
 
 			if *wait || testNotesValue != "" || (*submit && !isPublishBuildProcessed(buildResp)) {
+				cancel()
+				requestCtx, cancel = newPublishRequestCtx()
+				defer cancel()
 				processedBuildResp, waitErr := waitForPublishBuildProcessingFn(d, requestCtx, client, "", buildResp.Data.ID, *pollInterval)
 				if !uploaded && processedBuildResp != nil {
 					if err := validatePublishBuildIdentity(processedBuildResp, buildResp.Data.ID); err != nil {
@@ -489,6 +495,9 @@ Examples:
 					return reportPartialFailure(publishFailureStageBuildProcessing, fmt.Errorf("publish testflight: %w", waitErr))
 				}
 				completedStages = append(completedStages, publishCompletedStageBuildProcessing)
+				cancel()
+				requestCtx, cancel = newPublishRequestCtx()
+				defer cancel()
 			}
 
 			if *uploadOnly {
@@ -1344,7 +1353,7 @@ func uploadBuildArtifactAndWaitForID(ctx context.Context, d *shared.Deps, client
 	if overrideUploadTimeout {
 		uploadCtx, uploadCancel = shared.ContextWithTimeoutDuration(ctx, uploadTimeout)
 	} else {
-		uploadCtx, uploadCancel = d.MediaUploadTimeout(ctx, fileInfo.Size())
+		uploadCtx, uploadCancel = d.MediaUploadTimeout(shared.ContextWithoutTimeout(ctx), fileInfo.Size())
 	}
 	err = asc.ExecuteUploadOperationsFromFile(uploadCtx, artifactFile, fileResp.Data.Attributes.UploadOperations)
 	uploadCancel()
@@ -1526,7 +1535,7 @@ func contextWithPublishUploadTimeout(ctx context.Context, d *shared.Deps, timeou
 	if override {
 		return shared.ContextWithTimeoutDuration(ctx, timeout)
 	}
-	return d.UploadTimeout(ctx)
+	return d.UploadTimeout(shared.ContextWithoutTimeout(ctx))
 }
 
 func wrapPublishTestFlightAddGroupsError(err error) error {

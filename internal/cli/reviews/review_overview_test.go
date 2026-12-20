@@ -642,7 +642,9 @@ func TestReviewDoctorUsesTimedContextForReadinessReport(t *testing.T) {
 		if err != nil {
 			return validation.Report{}, err
 		}
-		if _, err := client.GetApp(ctx, opts.AppID); err != nil {
+		reqCtx, cancel := d.Timeout(ctx)
+		defer cancel()
+		if _, err := client.GetApp(reqCtx, opts.AppID); err != nil {
 			return validation.Report{}, err
 		}
 		return validation.Report{
@@ -834,5 +836,57 @@ func TestCompleteReviewSnapshotPreservesRealErrorOverSiblingCancellation(t *test
 	}
 	if !strings.Contains(err.Error(), "fetch review submissions") {
 		t.Fatalf("expected submissions error, got: %v", err)
+	}
+}
+
+func TestReviewDoctorPassesUnwrappedContextToReadinessBuilder(t *testing.T) {
+	setupReviewTestAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+
+	origBuilder := reviewReadinessReportBuilder
+	t.Cleanup(func() {
+		reviewReadinessReportBuilder = origBuilder
+	})
+
+	builderSawDeadline := true
+	reviewReadinessReportBuilder = func(ctx context.Context, _ *shared.Deps, opts validatecli.ReadinessOptions) (validation.Report, error) {
+		_, builderSawDeadline = ctx.Deadline()
+		return validation.Report{AppID: opts.AppID, VersionID: opts.VersionID}, nil
+	}
+
+	keyPath := filepath.Join(t.TempDir(), "AuthKey.p8")
+	if err := os.WriteFile(keyPath, []byte(os.Getenv("ASC_PRIVATE_KEY")), 0o600); err != nil {
+		t.Fatalf("write test key: %v", err)
+	}
+	transport := reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if _, ok := req.Context().Deadline(); !ok {
+			t.Errorf("expected request %s to have deadline", req.URL.Path)
+		}
+		switch req.URL.Path {
+		case "/v1/appStoreVersions/ver-1":
+			return reviewJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"ver-1","attributes":{"platform":"IOS","versionString":"1.2.3","appVersionState":"PREPARE_FOR_SUBMISSION"},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`)
+		case "/v1/appStoreVersions/ver-1/appStoreReviewDetail":
+			return reviewJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`)
+		case "/v1/apps/123456789/reviewSubmissions":
+			return reviewJSONResponse(http.StatusOK, `{"data":[],"links":{"self":"/v1/apps/123456789/reviewSubmissions","next":""}}`)
+		default:
+			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+		}
+	})
+
+	d, _, _ := newReviewTestDeps(func() (*asc.Client, error) {
+		return asc.NewClientWithHTTPClient("KEY_ID", "ISSUER_ID", keyPath, &http.Client{Transport: transport})
+	})
+	cmd := newReviewDoctorCommand(d)
+	cmd.FlagSet.SetOutput(io.Discard)
+	if err := cmd.FlagSet.Parse([]string{"--app", "123456789", "--version-id", "ver-1"}); err != nil {
+		t.Fatalf("parse flags: %v", err)
+	}
+	if err := cmd.Exec(context.Background(), nil); err != nil {
+		t.Fatalf("exec doctor command: %v", err)
+	}
+	if builderSawDeadline {
+		t.Fatal("expected reviewReadinessReportBuilder to receive unwrapped workCtx without outer lookup deadline")
 	}
 }

@@ -1732,3 +1732,83 @@ func TestPublishRejectsUnsupportedSourceProvenanceBeforeBuild(t *testing.T) {
 		}
 	}
 }
+
+func TestContextWithPublishUploadTimeoutIgnoresParentRequestDeadline(t *testing.T) {
+	d := shared.DefaultDeps()
+	d.UploadTimeout = func(ctx context.Context) (context.Context, context.CancelFunc) {
+		return context.WithTimeout(ctx, 5*time.Second)
+	}
+
+	parentCtx, parentCancel := shared.ContextWithTimeoutDuration(context.Background(), 50*time.Millisecond)
+	defer parentCancel()
+
+	uploadCtx, uploadCancel := contextWithPublishUploadTimeout(parentCtx, d, 50*time.Millisecond, false)
+	defer uploadCancel()
+
+	deadline, ok := uploadCtx.Deadline()
+	if !ok {
+		t.Fatal("expected upload context deadline")
+	}
+	if remaining := time.Until(deadline); remaining < 4*time.Second {
+		t.Fatalf("expected upload timeout to ignore shorter parent request deadline, remaining=%s", remaining)
+	}
+}
+
+func TestPublishTestflightRefreshesRequestContextAroundProcessingWait(t *testing.T) {
+	stubPublishCommandSeams(t)
+	t.Setenv("ASC_TIMEOUT", "500ms")
+
+	resolvePublishAppIDWithLookupFn = func(_ context.Context, _ *asc.Client, appID string) (string, error) {
+		return appID, nil
+	}
+	uploadBuildAndWaitForIDFn = func(_ context.Context, _ *shared.Deps, _ *asc.Client, _ string, _ string, _ os.FileInfo, version, buildNumber string, _ asc.Platform, _ time.Duration, _ time.Duration, _ bool) (*publishUploadResult, error) {
+		time.Sleep(550 * time.Millisecond)
+		return &publishUploadResult{
+			Build: &asc.BuildResponse{Data: asc.Resource[asc.BuildAttributes]{
+				ID:         "build-42",
+				Attributes: asc.BuildAttributes{Version: buildNumber, ProcessingState: asc.BuildProcessingStateProcessing},
+			}},
+			Version:     version,
+			BuildNumber: buildNumber,
+		}, nil
+	}
+	waitForPublishBuildProcessingFn = func(_ *shared.Deps, waitCtx context.Context, _ *asc.Client, _ string, _ string, _ time.Duration) (*asc.BuildResponse, error) {
+		deadline, ok := waitCtx.Deadline()
+		if !ok || time.Until(deadline) < 350*time.Millisecond {
+			t.Fatalf("expected fresh pre-wait processing deadline, remaining=%s", time.Until(deadline))
+		}
+		time.Sleep(550 * time.Millisecond)
+		return &asc.BuildResponse{Data: asc.Resource[asc.BuildAttributes]{
+			ID:         "build-42",
+			Attributes: asc.BuildAttributes{Version: "42", ProcessingState: asc.BuildProcessingStateValid},
+		}}, nil
+	}
+
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/betaGroups":
+			return publishCommandJSONResponse(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Beta","isInternalGroup":false}}]}`)
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/builds/build-42/relationships/betaGroups":
+			deadline, ok := req.Context().Deadline()
+			if !ok || time.Until(deadline) < 350*time.Millisecond {
+				t.Fatalf("expected fresh post-wait distribution deadline, remaining=%s", time.Until(deadline))
+			}
+			return publishCommandJSONResponse(http.StatusNoContent, "")
+		default:
+			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.Path)
+			return nil, nil
+		}
+	}))
+
+	ipaPath := writePublishIPA(t, "iPhoneOS")
+	_, _, err := runPublishCommandOnFakeClock(t, newPublishTestFlightCommand, []string{
+		"--app", "app-1",
+		"--ipa", ipaPath,
+		"--group", "group-1",
+		"--wait",
+		"--timeout", "500ms",
+	})
+	if err != nil {
+		t.Fatalf("publish testflight failed: %v", err)
+	}
+}

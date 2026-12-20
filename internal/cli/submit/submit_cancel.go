@@ -96,7 +96,8 @@ Examples:
 					resolvedAppID, ownerErr = resolveAppIDFromVersionResponse(versionResp)
 				}
 				if explicitAppID != "" && ownerErr == nil && explicitAppID != resolvedAppID {
-					return fmt.Errorf("submit cancel: version %q belongs to app %q, not %q", resolvedVersionID, resolvedAppID, explicitAppID)
+					mismatch := fmt.Errorf("version %q belongs to app %q, not %q", resolvedVersionID, resolvedAppID, explicitAppID)
+					return fmt.Errorf("submit cancel: %w", shared.WithDiagnostic(shared.NewValidationError(mismatch), shared.DiagnosticInvalidInput, "--version-id"))
 				}
 				if resolvedAppID == "" {
 					resolvedAppID = d.ResolveAppID(*appID)

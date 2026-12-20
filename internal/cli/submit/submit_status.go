@@ -81,6 +81,7 @@ Examples:
 				}
 			}
 			result := &asc.AppStoreVersionSubmissionStatusResult{}
+			var reviewSubmissionIncluded json.RawMessage
 			if resolvedSubmissionID != "" {
 				includes := []string{"appStoreVersionForReview"}
 				if scopeAppID != "" {
@@ -109,6 +110,7 @@ Examples:
 					}
 				}
 
+				reviewSubmissionIncluded = reviewSubmission.Included
 				applyReviewSubmissionStatus(result, &reviewSubmission.Data)
 				resolvedVersionID, err = resolveReviewSubmissionVersionID(requestCtx, client, &reviewSubmission.Data)
 				if err != nil {
@@ -167,9 +169,12 @@ Examples:
 			}
 
 			if resolvedVersionID != "" {
-				versionResp, err := client.GetAppStoreVersion(requestCtx, resolvedVersionID)
-				if err != nil {
-					return fmt.Errorf("submit status: %w", err)
+				versionResp := includedAppStoreVersion(reviewSubmissionIncluded, resolvedVersionID)
+				if versionResp == nil {
+					versionResp, err = client.GetAppStoreVersion(requestCtx, resolvedVersionID)
+					if err != nil {
+						return fmt.Errorf("submit status: %w", err)
+					}
 				}
 				applyVersionStatus(result, versionResp)
 			}
@@ -257,6 +262,35 @@ func applyVersionStatus(result *asc.AppStoreVersionSubmissionStatusResult, versi
 	if result.State == "" {
 		result.State = shared.ResolveAppStoreVersionState(versionResp.Data.Attributes)
 	}
+}
+
+func includedAppStoreVersion(included json.RawMessage, versionID string) *asc.AppStoreVersionResponse {
+	versionID = strings.TrimSpace(versionID)
+	if len(included) == 0 || versionID == "" {
+		return nil
+	}
+	var rawItems []json.RawMessage
+	if err := json.Unmarshal(included, &rawItems); err != nil {
+		return nil
+	}
+	for _, raw := range rawItems {
+		var header struct {
+			Type asc.ResourceType `json:"type"`
+			ID   string           `json:"id"`
+		}
+		if err := json.Unmarshal(raw, &header); err != nil {
+			continue
+		}
+		if header.Type != asc.ResourceTypeAppStoreVersions || strings.TrimSpace(header.ID) != versionID {
+			continue
+		}
+		var resource asc.Resource[asc.AppStoreVersionAttributes]
+		if err := json.Unmarshal(raw, &resource); err != nil {
+			return nil
+		}
+		return &asc.AppStoreVersionResponse{Data: resource}
+	}
+	return nil
 }
 
 func resolveAppIDFromVersionResponse(versionResp *asc.AppStoreVersionResponse) (string, error) {

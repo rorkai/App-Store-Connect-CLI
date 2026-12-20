@@ -2,12 +2,15 @@ package submit
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 // TestPrepareReviewSubmissionForCreateDoesNotCancelSubmissionForAnotherVersion
@@ -117,4 +120,119 @@ func TestPrepareReviewSubmissionForCreateDoesNotCancelUnprovenSubmission(t *test
 	if stderr != "" {
 		t.Fatalf("expected preparation failure to return through the error channel, got stderr %q", stderr)
 	}
+}
+
+func TestSubmitCancelAppOwnershipMismatchValidationDiagnostic(t *testing.T) {
+	d, _ := newSubmitTestDeps(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/ver-1" {
+			return submitJSONResponse(http.StatusOK, `{
+				"data": {
+					"type": "appStoreVersions",
+					"id": "ver-1",
+					"attributes": {"platform": "IOS", "versionString": "1.0.0"},
+					"relationships": {"app": {"data": {"type": "apps", "id": "app-real"}}}
+				}
+			}`)
+		}
+		t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+		return nil, nil
+	}))
+	cmd := newSubmitCancelCommand(d)
+	if err := cmd.FlagSet.Parse([]string{"--app", "app-other", "--version-id", "ver-1", "--confirm"}); err != nil {
+		t.Fatalf("parse flags: %v", err)
+	}
+	err := cmd.Exec(context.Background(), nil)
+	if err == nil {
+		t.Fatal("expected ownership mismatch error, got nil")
+	}
+	if !shared.IsValidationError(err) {
+		t.Fatalf("expected validation error, got %v", err)
+	}
+	diag, ok := shared.DiagnosticFromError(err)
+	if !ok || diag.Code != shared.DiagnosticInvalidInput || diag.Parameter != "--version-id" {
+		t.Fatalf("diagnostic = %+v (ok=%v), want %s on --version-id", diag, ok, shared.DiagnosticInvalidInput)
+	}
+}
+
+func TestSubmitStatusDecodesIncludedVersionBeforeFallback(t *testing.T) {
+	t.Run("uses included appStoreVersionForReview without extra GET", func(t *testing.T) {
+		d, stdout := newSubmitTestDeps(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.Method == http.MethodGet && req.URL.Path == "/v1/reviewSubmissions/sub-1" {
+				return submitJSONResponse(http.StatusOK, `{
+					"data": {
+						"type": "reviewSubmissions",
+						"id": "sub-1",
+						"attributes": {"state": "WAITING_FOR_REVIEW", "platform": "IOS"},
+						"relationships": {
+							"appStoreVersionForReview": {"data": {"type": "appStoreVersions", "id": "ver-1"}}
+						}
+					},
+					"included": [
+						{"type": "apps", "id": "app-1", "attributes": {"name": "Example"}},
+						{"type": "appStoreVersions", "id": "ver-1", "attributes": {"versionString": "2.3.4", "platform": "IOS", "appVersionState": "WAITING_FOR_REVIEW"}}
+					]
+				}`)
+			}
+			t.Fatalf("unexpected extra request: %s %s", req.Method, req.URL.String())
+			return nil, nil
+		}))
+		cmd := newSubmitStatusCommand(d)
+		if err := cmd.FlagSet.Parse([]string{"--id", "sub-1", "--output", "json"}); err != nil {
+			t.Fatalf("parse flags: %v", err)
+		}
+		if err := cmd.Exec(context.Background(), nil); err != nil {
+			t.Fatalf("Exec() error: %v", err)
+		}
+		var payload struct {
+			VersionID     string `json:"versionId"`
+			VersionString string `json:"versionString"`
+			Platform      string `json:"platform"`
+		}
+		if err := json.Unmarshal(stdout.Bytes(), &payload); err != nil {
+			t.Fatalf("unmarshal stdout: %v (%s)", err, stdout.String())
+		}
+		if payload.VersionID != "ver-1" || payload.VersionString != "2.3.4" || payload.Platform != "IOS" {
+			t.Fatalf("unexpected payload: %+v", payload)
+		}
+	})
+
+	t.Run("falls back to GetAppStoreVersion when included omits version", func(t *testing.T) {
+		versionFetched := false
+		d, stdout := newSubmitTestDeps(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			switch req.URL.Path {
+			case "/v1/reviewSubmissions/sub-1":
+				return submitJSONResponse(http.StatusOK, `{
+					"data": {
+						"type": "reviewSubmissions",
+						"id": "sub-1",
+						"attributes": {"state": "WAITING_FOR_REVIEW", "platform": "IOS"},
+						"relationships": {
+							"appStoreVersionForReview": {"data": {"type": "appStoreVersions", "id": "ver-1"}}
+						}
+					}
+				}`)
+			case "/v1/appStoreVersions/ver-1":
+				versionFetched = true
+				return submitJSONResponse(http.StatusOK, `{
+					"data": {"type": "appStoreVersions", "id": "ver-1", "attributes": {"versionString": "2.3.5", "platform": "IOS", "appVersionState": "WAITING_FOR_REVIEW"}}
+				}`)
+			default:
+				t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+				return nil, nil
+			}
+		}))
+		cmd := newSubmitStatusCommand(d)
+		if err := cmd.FlagSet.Parse([]string{"--id", "sub-1", "--output", "json"}); err != nil {
+			t.Fatalf("parse flags: %v", err)
+		}
+		if err := cmd.Exec(context.Background(), nil); err != nil {
+			t.Fatalf("Exec() error: %v", err)
+		}
+		if !versionFetched {
+			t.Fatal("expected fallback GetAppStoreVersion request")
+		}
+		if !strings.Contains(stdout.String(), `"2.3.5"`) {
+			t.Fatalf("expected version 2.3.5 in stdout, got %s", stdout.String())
+		}
+	})
 }

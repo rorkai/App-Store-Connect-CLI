@@ -221,6 +221,9 @@ Examples:
 
 			if outputFormat == "json" {
 				if err := asc.PrintJSONTo(d.IO.Out, startup); err != nil {
+					_ = server.Close()
+					<-serveErrCh
+					runtime.stopWorkers()
 					return fmt.Errorf("webhooks serve: %w", err)
 				}
 			} else {

@@ -388,7 +388,7 @@ func hashRemoteDSYM(ctx context.Context, transport http.RoundTripper, rawURL str
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return 0, "", fmt.Errorf("download returned HTTP %d", resp.StatusCode)
+		return 0, "", newDSYMDownloadStatusError(resp.StatusCode)
 	}
 	digest := sha256.New()
 	size, err := io.Copy(digest, resp.Body)
@@ -465,7 +465,7 @@ func downloadDSYMInRoot(ctx context.Context, d *shared.Deps, rawURL string, root
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return 0, "", fmt.Errorf("download returned HTTP %d", resp.StatusCode)
+		return 0, "", newDSYMDownloadStatusError(resp.StatusCode)
 	}
 
 	digest := sha256.New()
@@ -489,6 +489,37 @@ func dsymHTTPClient(transport http.RoundTripper) *http.Client {
 			return http.ErrUseLastResponse
 		},
 	}
+}
+
+const dsymLinkRefusedHint = "App Store Connect's dSYM download server refused the signed link, which can happen when the signed link expired; rerun the command to fetch fresh dSYM links."
+
+type dsymDownloadStatusError struct {
+	statusCode int
+}
+
+func (e dsymDownloadStatusError) Error() string {
+	return fmt.Sprintf("download returned HTTP %d", e.statusCode)
+}
+
+func (e dsymDownloadStatusError) HTTPStatusCode() int {
+	return e.statusCode
+}
+
+func (e dsymDownloadStatusError) SignedLinkRefused() bool {
+	switch e.statusCode {
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusGone:
+		return true
+	default:
+		return false
+	}
+}
+
+func newDSYMDownloadStatusError(statusCode int) error {
+	err := dsymDownloadStatusError{statusCode: statusCode}
+	if err.SignedLinkRefused() {
+		return shared.WithRecoveryHints(err, dsymLinkRefusedHint, dsymLinkRefusedHint)
+	}
+	return err
 }
 
 func printDSYMResultTable(d *shared.Deps, result asc.DSYMDownloadResult) error {

@@ -83,7 +83,7 @@ Examples:
 			}
 			file, size, err := openIPA(d, *ipaPath)
 			if err != nil {
-				return fmt.Errorf("distribute inspect: %w", err)
+				return shared.ClassifyLocalFileError(fmt.Errorf("distribute inspect: %w", err), "--ipa", "")
 			}
 			defer file.Close()
 			result, err := distribution.InspectIPAContext(ctx, file, size, distribution.InspectOptions{IncludeDevices: *includeDevices})
@@ -151,7 +151,7 @@ Examples:
 			}
 			file, size, err := openIPA(d, *ipaPath)
 			if err != nil {
-				return fmt.Errorf("distribute prepare: %w", err)
+				return shared.ClassifyLocalFileError(fmt.Errorf("distribute prepare: %w", err), "--ipa", "")
 			}
 			defer file.Close()
 			prepareOptions.Root = root

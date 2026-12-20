@@ -2,14 +2,20 @@ package apps
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
+	"io"
+	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 func TestAppSetupInfoSetCommand_MissingApp(t *testing.T) {
@@ -161,5 +167,72 @@ func TestAppSetupCommands_DefaultOutputJSON(t *testing.T) {
 				t.Fatalf("expected --output default to be 'json', got %q", f.DefValue)
 			}
 		})
+	}
+}
+
+func TestAppSetupLocalizationUploadReportedErrorPreservesReadOnlyRefusal(t *testing.T) {
+	err := appSetupLocalizationUploadReportedError(1, readonly.ErrRefused, "")
+	if !errors.Is(err, readonly.ErrRefused) {
+		t.Fatalf("expected readonly.ErrRefused to be preserved, got %v", err)
+	}
+}
+
+func TestAppSetupInfoSetCanonicalizesPrimaryLocaleBeforeDefaultingLocale(t *testing.T) {
+	var createdLocale string
+	client := newAppInfoTestClient(t, appInfoRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodPatch && req.URL.Path == "/v1/apps/123456789":
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"data":{"type":"apps","id":"123456789","attributes":{"primaryLocale":"en-US"}}}`)),
+			}, nil
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123456789/appInfos":
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"data":[{"type":"appInfos","id":"info-1","attributes":{"appStoreState":"PREPARE_FOR_SUBMISSION"}}]}`)),
+			}, nil
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appInfos/info-1/appInfoLocalizations":
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"data":[]}`)),
+			}, nil
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/appInfoLocalizations":
+			var body struct {
+				Data struct {
+					Attributes struct {
+						Locale string `json:"locale"`
+					} `json:"attributes"`
+				} `json:"data"`
+			}
+			if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+				t.Fatalf("decode create body: %v", err)
+			}
+			createdLocale = body.Data.Attributes.Locale
+			return &http.Response{
+				StatusCode: http.StatusCreated,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"data":{"type":"appInfoLocalizations","id":"loc-1","attributes":{"locale":"en-US","name":"Example"}}}`)),
+			}, nil
+		default:
+			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+			return nil, nil
+		}
+	}))
+
+	d, _ := newAppsTestDeps()
+	d.Client = func() (*asc.Client, error) { return client, nil }
+	d.Timeout = shared.ContextWithTimeout
+	cmd := newAppSetupInfoSetCommand(d)
+	if err := cmd.FlagSet.Parse([]string{"--app", "123456789", "--primary-locale", "en_US", "--name", "Example", "--output", "json"}); err != nil {
+		t.Fatalf("parse flags: %v", err)
+	}
+	if err := cmd.Exec(context.Background(), nil); err != nil {
+		t.Fatalf("Exec() error: %v", err)
+	}
+	if createdLocale != "en-US" {
+		t.Fatalf("created localization locale = %q, want en-US", createdLocale)
 	}
 }

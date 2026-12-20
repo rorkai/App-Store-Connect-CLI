@@ -205,9 +205,9 @@ Examples:
 			if resolvedReceiptPath == "" || resolvedLinkPath == "" {
 				return d.MissingUsageErrorf("--receipt and --link-path are required and must be outside --bundle-dir")
 			}
-			bundleRoot, err := rootfs.New(d.OSPath(strings.TrimSpace(*bundleDir)))
+			bundleRoot, err := rootfs.NewExisting(d.OSPath(strings.TrimSpace(*bundleDir)))
 			if err != nil {
-				return fmt.Errorf("distribute publish: open prepared bundle: %w", err)
+				return shared.ClassifyLocalFileError(fmt.Errorf("distribute publish: open prepared bundle: %w", err), "--bundle-dir", "")
 			}
 			defer bundleRoot.Close()
 			artifacts, err := inspectArtifactPaths(d.OSPath(resolvedReceiptPath), d.OSPath(resolvedLinkPath))

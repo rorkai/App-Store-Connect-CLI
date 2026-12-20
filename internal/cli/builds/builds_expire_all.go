@@ -1,6 +1,7 @@
 package builds
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
@@ -174,6 +175,7 @@ Examples:
 
 			items := make([]asc.BuildExpireAllItem, 0, len(candidates))
 			failures := make([]asc.BuildExpireAllFailure, 0)
+			var firstErr, refused error
 			expiredCount := 0
 
 			for _, candidate := range candidates {
@@ -187,6 +189,10 @@ Examples:
 				_, expireErr := client.ExpireBuild(requestCtx, candidate.resource.ID)
 				cancel()
 				if expireErr != nil {
+					if firstErr == nil {
+						firstErr = expireErr
+					}
+					refused = shared.KeepReadOnlyRefusal(refused, expireErr)
 					failures = append(failures, asc.BuildExpireAllFailure{
 						ID:    candidate.resource.ID,
 						Error: expireErr.Error(),
@@ -247,7 +253,7 @@ Examples:
 			}
 
 			if len(failures) > 0 {
-				return fmt.Errorf("builds expire-all: %d builds failed to expire", len(failures))
+				return shared.NewBatchWriteError(fmt.Sprintf("builds expire-all: %d builds failed to expire", len(failures)), cmp.Or(refused, firstErr))
 			}
 
 			return nil
