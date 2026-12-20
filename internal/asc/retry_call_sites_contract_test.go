@@ -39,6 +39,7 @@ var reviewedRetrySites = map[string]string{
 	"internal/cli/analytics/analytics_helpers.go:streamAnalyticsReport":                      "RetryDownload of a report",
 	"internal/cli/xcodecloud/xcode_cloud_artifacts.go:newXcodeCloudArtifactsDownloadCommand": "RetryDownload of an artifact",
 	"internal/cli/assets/assets_download_helpers.go:downloadURLToFileInRootWithEquivalence":  "RetryDownload of an asset",
+	"internal/cli/assets/assets_previews.go:uploadPreviewFilesWithSetCleanup":                "RetryGuardedMutation; replays recheck preview set emptiness before deleting",
 	"internal/cli/catalog/catalog.go:newCommand":                                             "RetryGuardedMutation around one write per item",
 	"internal/cli/subscriptions/subscriptions.go:newSubscriptionsPricesAddCommand":           "RetryGuardedMutation; replays recheck existing prices",
 	"internal/cli/subscriptions/mutation_recovery.go:writeSubscriptionPrice":                 "RetryGuardedMutation; replays recheck matches and eligibility",

@@ -65,6 +65,40 @@ func TestWebSessionCacheWriteErrorClassification(t *testing.T) {
 	}
 }
 
+func TestClassifyWebAuthImportPersistErrorDistinguishesCollisionAndFilesystemExist(t *testing.T) {
+	t.Run("cached session collision reports resource_conflict on --overwrite", func(t *testing.T) {
+		got := classifyWebAuthImportPersistError(webcore.ErrCachedSessionAlreadyExists)
+		diag, ok := shared.DiagnosticFromError(got)
+		if !ok || diag.Code != shared.DiagnosticResourceConflict || diag.Parameter != "--overwrite" {
+			t.Fatalf("diagnostic = %+v (ok=%v), want %q/--overwrite", diag, ok, shared.DiagnosticResourceConflict)
+		}
+		if !shared.IsValidationError(got) {
+			t.Fatalf("IsValidationError() = false, want true")
+		}
+	})
+
+	t.Run("unrelated os.ErrExist is not misclassified as cached session collision", func(t *testing.T) {
+		got := classifyWebAuthImportPersistError(os.ErrExist)
+		if diag, ok := shared.DiagnosticFromError(got); ok && diag.Code == shared.DiagnosticResourceConflict {
+			t.Fatalf("diagnostic = %+v, must not classify raw os.ErrExist as resource_conflict", diag)
+		}
+		if shared.IsValidationError(got) {
+			t.Fatalf("IsValidationError() = true, want false for unrelated filesystem ErrExist")
+		}
+	})
+
+	t.Run("keychain bypassed reports state_not_ready without --overwrite", func(t *testing.T) {
+		got := classifyWebAuthImportPersistError(webcore.ErrSessionKeychainBypassed)
+		diag, ok := shared.DiagnosticFromError(got)
+		if !ok || diag.Code != shared.DiagnosticStateNotReady || diag.Parameter != "" {
+			t.Fatalf("diagnostic = %+v (ok=%v), want %q/empty param", diag, ok, shared.DiagnosticStateNotReady)
+		}
+		if !shared.IsValidationError(got) {
+			t.Fatalf("IsValidationError() = false, want true")
+		}
+	})
+}
+
 func TestWebAuthImportClassifiesLocalAndConflictErrors(t *testing.T) {
 	validBundle, err := json.Marshal(webcore.SessionBundle{
 		Kind:    webcore.SessionBundleKind,

@@ -231,6 +231,7 @@ func (p *ImportPlan) Apply(ctx context.Context, client *asc.Client, localeToID m
 			}
 		}
 	}
+	previewTrackedBase := assets.WithPreviewVideoStateTracking(shared.ContextWithoutTimeout(ctx))
 	for _, preview := range p.Previews {
 		locID := localeToID[preview.Locale]
 		if locID == "" {
@@ -261,7 +262,7 @@ func (p *ImportPlan) Apply(ctx context.Context, client *asc.Client, localeToID m
 				return results, err
 			}
 		}
-		id, action, err := uploadPreview(ctx, p.deps, client, setID, preview)
+		id, action, err := uploadPreview(ctx, previewTrackedBase, p.deps, client, setID, preview)
 		record("preview", preview.Locale, preview.Path, id, action, err)
 		if err != nil {
 			return results, err
@@ -347,15 +348,20 @@ func uploadHeader(ctx context.Context, d *shared.Deps, c *asc.Client, locID, pat
 	return id, "upload", current.ID != "", err
 }
 
-func uploadPreview(ctx context.Context, d *shared.Deps, c *asc.Client, setID string, preview PreviewLayout) (string, string, error) {
+func uploadPreview(ctx, trackedBase context.Context, d *shared.Deps, c *asc.Client, setID string, preview PreviewLayout) (string, string, error) {
+	if trackedBase == nil {
+		trackedBase = assets.WithPreviewVideoStateTracking(shared.ContextWithoutTimeout(ctx))
+	}
 	existing, err := previewItems(ctx, d, c, setID)
 	if err != nil {
 		return "", "upload", err
 	}
+	for _, p := range existing {
+		assets.ObservePreviewVideoState(trackedBase, p.ID, p.Attributes)
+	}
 	id := ""
 	action := "skip"
 	existingFrame := ""
-	var existingAttrs asc.AppPreviewAttributes
 	for _, p := range existing {
 		if preview.existingID != "" && p.ID == preview.existingID {
 			if !strings.EqualFold(p.Attributes.SourceFileChecksum, preview.sourceChecksum) {
@@ -363,25 +369,19 @@ func uploadPreview(ctx context.Context, d *shared.Deps, c *asc.Client, setID str
 			}
 			id = p.ID
 			existingFrame = p.Attributes.PreviewFrameTimeCode
-			existingAttrs = p.Attributes
 			break
 		}
 		if preview.existingID == "" && strings.EqualFold(p.Attributes.SourceFileChecksum, preview.checksum) {
 			id = p.ID
 			existingFrame = p.Attributes.PreviewFrameTimeCode
-			existingAttrs = p.Attributes
 			break
 		}
 	}
 	if preview.existingID != "" && id == "" {
 		return "", "skip", fmt.Errorf("preview %s no longer belongs to set %s; retry", preview.existingID, setID)
 	}
-	trackedBase := assets.WithPreviewVideoStateTracking(shared.ContextWithoutTimeout(ctx))
-	if id != "" {
-		assets.ObservePreviewVideoState(trackedBase, id, existingAttrs)
-		if preview.observedVideoState != nil {
-			assets.ObservePreviewVideoState(trackedBase, id, asc.AppPreviewAttributes{VideoDeliveryState: preview.observedVideoState})
-		}
+	if id != "" && preview.observedVideoState != nil {
+		assets.ObservePreviewVideoState(trackedBase, id, asc.AppPreviewAttributes{VideoDeliveryState: preview.observedVideoState})
 	}
 	if id == "" {
 		if len(existing) >= 3 {

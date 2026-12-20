@@ -1790,4 +1790,29 @@ func TestSetPreviewFrameLegacyAndVideoDeliveryStateHandling(t *testing.T) {
 			t.Fatalf("polls=%d patchedOnPoll=%d, want %d/%d", polls, patchedOnPoll, wantPolls, wantPolls)
 		}
 	})
+
+	t.Run("fails fast when videoDeliveryState reports errors without state", func(t *testing.T) {
+		polls := 0
+		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet && r.URL.Path == "/v1/appPreviews/prev-video-err" {
+				polls++
+				if polls > 1 {
+					writeAssetsTestJSON(w, http.StatusBadRequest, `{"errors":[{"status":"400","detail":"exceeded fail-fast poll budget"}]}`)
+					return
+				}
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-video-err","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"errors":[{"code":"VIDEO_INVALID","description":"unsupported codec"}]}}}}`)
+				return
+			}
+			writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+		}))
+
+		ctx := asc.WithMediaPollInterval(context.Background(), time.Millisecond)
+		err := SetPreviewFrame(ctx, client, "prev-video-err", "00:00:01.000")
+		if err == nil || !shared.IsValidationError(err) || !strings.Contains(err.Error(), "unsupported codec") {
+			t.Fatalf("err = %v, want validation error preserving video delivery error diagnostic", err)
+		}
+		if polls != 1 {
+			t.Fatalf("polls = %d, want 1", polls)
+		}
+	})
 }

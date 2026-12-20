@@ -884,7 +884,10 @@ type previewUploadMode struct {
 }
 
 func hasVideoDeliveryState(attrs asc.AppPreviewAttributes) bool {
-	return attrs.VideoDeliveryState != nil && attrs.VideoDeliveryState.State != nil && strings.TrimSpace(*attrs.VideoDeliveryState.State) != ""
+	if attrs.VideoDeliveryState == nil {
+		return false
+	}
+	return (attrs.VideoDeliveryState.State != nil && strings.TrimSpace(*attrs.VideoDeliveryState.State) != "") || len(attrs.VideoDeliveryState.Errors) > 0
 }
 
 type previewVideoStateTracker struct {
@@ -1685,14 +1688,21 @@ func setPreviewFrameWithInitialVideoState(ctx context.Context, client *asc.Clien
 			return nil, err
 		}
 		video := resp.Data.Attributes.VideoDeliveryState
-		if video != nil && video.State != nil && strings.TrimSpace(*video.State) != "" {
-			sawVideoState = true
-			legacyCompletePolls = 0
-			state := &asc.AssetDeliveryState{State: *video.State}
-			for _, detail := range video.Errors {
-				state.Errors = append(state.Errors, asc.ErrorDetail{Code: detail.Code, Message: detail.Message, Description: detail.Description})
+		if video != nil {
+			hasState := video.State != nil && strings.TrimSpace(*video.State) != ""
+			if hasState || len(video.Errors) > 0 {
+				sawVideoState = true
+				legacyCompletePolls = 0
+				stateName := "FAILED"
+				if hasState {
+					stateName = *video.State
+				}
+				state := &asc.AssetDeliveryState{State: stateName}
+				for _, detail := range video.Errors {
+					state.Errors = append(state.Errors, asc.ErrorDetail{Code: detail.Code, Message: detail.Message, Description: detail.Description})
+				}
+				return state, nil
 			}
-			return state, nil
 		}
 		if asset := resp.Data.Attributes.AssetDeliveryState; asset != nil {
 			switch strings.ToUpper(strings.TrimSpace(asset.State)) {

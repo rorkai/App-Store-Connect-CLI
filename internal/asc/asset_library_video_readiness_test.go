@@ -264,6 +264,13 @@ func TestUploadAssetLibraryVideoCommitReadBackRecovery(t *testing.T) {
 			wantPhase: UploadPhaseCommit,
 			wantState: "AWAITING_UPLOAD",
 		},
+		{
+			name:      "keeps commit error when read-back returns unrecognized state",
+			getBody:   `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"UNKNOWN_FUTURE_STATE"}}}`,
+			wantErr:   "commit video video1",
+			wantPhase: UploadPhaseCommit,
+			wantState: "AWAITING_UPLOAD",
+		},
 	}
 
 	for _, tc := range tests {

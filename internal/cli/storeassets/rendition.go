@@ -22,10 +22,10 @@ const maxPreviewBytes int64 = 500_000_000
 // Delivered renditions need a content comparison because their source checksum
 // describes the original upload, not necessarily the bytes returned by Apple.
 func recordObservedPreviewVideoState(preview *PreviewLayout, attrs asc.AppPreviewAttributes) {
-	if preview == nil || attrs.VideoDeliveryState == nil || attrs.VideoDeliveryState.State == nil {
+	if preview == nil || attrs.VideoDeliveryState == nil {
 		return
 	}
-	if strings.TrimSpace(*attrs.VideoDeliveryState.State) != "" {
+	if (attrs.VideoDeliveryState.State != nil && strings.TrimSpace(*attrs.VideoDeliveryState.State) != "") || len(attrs.VideoDeliveryState.Errors) > 0 {
 		preview.observedVideoState = attrs.VideoDeliveryState
 	}
 }
