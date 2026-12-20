@@ -1321,45 +1321,65 @@ func TestUploadPreviewsCleansNewSetAndIgnoresNotFoundOnRollback(t *testing.T) {
 		}
 	})
 
-	t.Run("retains set when rollback list has empty page with links.next", func(t *testing.T) {
-		dir := t.TempDir()
-		filePath := filepath.Join(dir, "preview.mov")
-		if err := os.WriteFile(filePath, []byte("preview-bytes"), 0o600); err != nil {
-			t.Fatalf("write preview: %v", err)
-		}
+	t.Run("retains set when rollback list has empty page with paging metadata", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			body string
+		}{
+			{
+				name: "links.next",
+				body: `{"data":[],"links":{"next":"https://api.appstoreconnect.apple.com/v1/appPreviewSets/new-set/appPreviews?cursor=abc"}}`,
+			},
+			{
+				name: "meta.paging.total",
+				body: `{"data":[],"meta":{"paging":{"total":1,"limit":50}}}`,
+			},
+			{
+				name: "meta.paging.nextCursor",
+				body: `{"data":[],"meta":{"paging":{"nextCursor":"cursor-1"}}}`,
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				dir := t.TempDir()
+				filePath := filepath.Join(dir, "preview.mov")
+				if err := os.WriteFile(filePath, []byte("preview-bytes"), 0o600); err != nil {
+					t.Fatalf("write preview: %v", err)
+				}
 
-		var requests []string
-		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			requests = append(requests, r.Method+" "+r.URL.Path)
-			switch r.Method + " " + r.URL.Path {
-			case "GET /v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets":
-				writeAssetsTestJSON(w, http.StatusOK, `{"data":[]}`)
-			case "POST /v1/appPreviewSets":
-				writeAssetsTestJSON(w, http.StatusCreated, `{"data":{"type":"appPreviewSets","id":"new-set","attributes":{"previewType":"IPHONE_65"}}}`)
-			case "POST /v1/appPreviews":
-				writeAssetsTestJSON(w, http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR","detail":"reserve failed"}]}`)
-			case "GET /v1/appPreviewSets/new-set/appPreviews":
-				writeAssetsTestJSON(w, http.StatusOK, `{"data":[],"links":{"next":"https://api.appstoreconnect.apple.com/v1/appPreviewSets/new-set/appPreviews?cursor=abc"}}`)
-			default:
-				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
-			}
-		}))
+				var requests []string
+				client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					requests = append(requests, r.Method+" "+r.URL.Path)
+					switch r.Method + " " + r.URL.Path {
+					case "GET /v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets":
+						writeAssetsTestJSON(w, http.StatusOK, `{"data":[]}`)
+					case "POST /v1/appPreviewSets":
+						writeAssetsTestJSON(w, http.StatusCreated, `{"data":{"type":"appPreviewSets","id":"new-set","attributes":{"previewType":"IPHONE_65"}}}`)
+					case "POST /v1/appPreviews":
+						writeAssetsTestJSON(w, http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR","detail":"reserve failed"}]}`)
+					case "GET /v1/appPreviewSets/new-set/appPreviews":
+						writeAssetsTestJSON(w, http.StatusOK, tc.body)
+					default:
+						writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+					}
+				}))
 
-		_, err := uploadPreviews(context.Background(), newAssetsUploadTestDeps(), client, "LOC_ID", "IPHONE_65", []string{filePath}, false, false, false, "")
-		if err == nil {
-			t.Fatal("expected upload error")
-		}
-		if strings.Contains(err.Error(), "roll back previews created by this upload") {
-			t.Fatalf("unexpected rollback error when links.next retains set: %v", err)
-		}
-		want := []string{
-			"GET /v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets",
-			"POST /v1/appPreviewSets",
-			"POST /v1/appPreviews",
-			"GET /v1/appPreviewSets/new-set/appPreviews",
-		}
-		if !reflect.DeepEqual(requests, want) {
-			t.Fatalf("requests = %v, want %v", requests, want)
+				_, err := uploadPreviews(context.Background(), newAssetsUploadTestDeps(), client, "LOC_ID", "IPHONE_65", []string{filePath}, false, false, false, "")
+				if err == nil {
+					t.Fatal("expected upload error")
+				}
+				if strings.Contains(err.Error(), "roll back previews created by this upload") {
+					t.Fatalf("unexpected rollback error when %s retains set: %v", tc.name, err)
+				}
+				want := []string{
+					"GET /v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets",
+					"POST /v1/appPreviewSets",
+					"POST /v1/appPreviews",
+					"GET /v1/appPreviewSets/new-set/appPreviews",
+				}
+				if !reflect.DeepEqual(requests, want) {
+					t.Fatalf("requests = %v, want %v", requests, want)
+				}
+			})
 		}
 	})
 
@@ -1671,10 +1691,16 @@ func TestSetPreviewFrameLegacyAndVideoDeliveryStateHandling(t *testing.T) {
 	})
 
 	t.Run("does not retry when legacy fallback PATCH gets invalid poster frame 409", func(t *testing.T) {
+		polls := 0
 		patches := 0
 		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.Method + " " + r.URL.Path {
 			case "GET /v1/appPreviews/prev-bad-tc":
+				polls++
+				if polls > previewLegacyCompleteFallbackPolls {
+					writeAssetsTestJSON(w, http.StatusBadRequest, `{"errors":[{"status":"400","detail":"exceeded bad-tc poll budget"}]}`)
+					return
+				}
 				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-bad-tc","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`)
 			case "PATCH /v1/appPreviews/prev-bad-tc":
 				patches++
@@ -1701,6 +1727,10 @@ func TestSetPreviewFrameLegacyAndVideoDeliveryStateHandling(t *testing.T) {
 			switch r.Method + " " + r.URL.Path {
 			case "GET /v1/appPreviews/prev-legacy-retry":
 				polls++
+				if polls > previewLegacyCompleteFallbackPolls*2 {
+					writeAssetsTestJSON(w, http.StatusBadRequest, `{"errors":[{"status":"400","detail":"exceeded legacy retry poll budget"}]}`)
+					return
+				}
 				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-legacy-retry","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`)
 			case "PATCH /v1/appPreviews/prev-legacy-retry":
 				patches++

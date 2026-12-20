@@ -2,6 +2,7 @@ package assets
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -14,7 +15,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -1375,7 +1375,7 @@ func uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase context.Context, t
 								verifyFailed = true
 								return struct{}{}, fmt.Errorf("verify preview set %q before delete: incomplete preview list response", setID)
 							}
-							if len(remaining.Data) > 0 || strings.TrimSpace(remaining.Links.Next) != "" {
+							if len(remaining.Data) > 0 || previewListHasRemainingPages(remaining) {
 								return struct{}{}, nil
 							}
 							if err := client.DeleteAppPreviewSet(attemptCtx, setID); err != nil && !asc.IsNotFound(err) {
@@ -1402,6 +1402,24 @@ func uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase context.Context, t
 		results = append(results, item)
 	}
 	return results, nil
+}
+
+func previewListHasRemainingPages(resp *asc.AppPreviewsResponse) bool {
+	if resp == nil {
+		return false
+	}
+	if strings.TrimSpace(resp.Links.Next) != "" || asc.ParsePagingTotal(resp.Meta) > 0 {
+		return true
+	}
+	if len(resp.Meta) == 0 {
+		return false
+	}
+	var meta struct {
+		Paging struct {
+			NextCursor string `json:"nextCursor"`
+		} `json:"paging"`
+	}
+	return json.Unmarshal(resp.Meta, &meta) == nil && strings.TrimSpace(meta.Paging.NextCursor) != ""
 }
 
 func containsAssetUploadResult(results []asc.AssetUploadResultItem, item asc.AssetUploadResultItem) bool {
@@ -1658,71 +1676,76 @@ func isPreviewNotInCompleteStateError(err error) bool {
 
 func setPreviewFrameWithInitialVideoState(ctx context.Context, client *asc.Client, previewID, timeCode string, initialSawVideoState bool) error {
 	sawVideoState := initialSawVideoState
-	for {
-		legacyCompletePolls := 0
-		usedLegacyFallback := false
-		if _, err := waitForAssetDeliveryState(ctx, previewID, func(ctx context.Context) (*asc.AssetDeliveryState, error) {
-			resp, err := client.GetAppPreview(ctx, previewID)
-			if err != nil {
-				return nil, err
+	legacyCompletePolls := 0
+	var patchedResp *asc.AppPreviewResponse
+	var terminalPatchErr error
+	if _, err := waitForAssetDeliveryState(ctx, previewID, func(ctx context.Context) (*asc.AssetDeliveryState, error) {
+		resp, err := client.GetAppPreview(ctx, previewID)
+		if err != nil {
+			return nil, err
+		}
+		video := resp.Data.Attributes.VideoDeliveryState
+		if video != nil && video.State != nil && strings.TrimSpace(*video.State) != "" {
+			sawVideoState = true
+			legacyCompletePolls = 0
+			state := &asc.AssetDeliveryState{State: *video.State}
+			for _, detail := range video.Errors {
+				state.Errors = append(state.Errors, asc.ErrorDetail{Code: detail.Code, Message: detail.Message, Description: detail.Description})
 			}
-			video := resp.Data.Attributes.VideoDeliveryState
-			if video != nil && video.State != nil && strings.TrimSpace(*video.State) != "" {
-				sawVideoState = true
-				legacyCompletePolls = 0
-				state := &asc.AssetDeliveryState{State: *video.State}
-				for _, detail := range video.Errors {
-					state.Errors = append(state.Errors, asc.ErrorDetail{Code: detail.Code, Message: detail.Message, Description: detail.Description})
-				}
-				return state, nil
-			}
-			if asset := resp.Data.Attributes.AssetDeliveryState; asset != nil {
-				switch strings.ToUpper(strings.TrimSpace(asset.State)) {
-				case "FAILED":
-					return asset, nil
-				case "COMPLETE":
-					if !sawVideoState {
-						legacyCompletePolls++
-						if legacyCompletePolls >= previewLegacyCompleteFallbackPolls {
-							usedLegacyFallback = true
+			return state, nil
+		}
+		if asset := resp.Data.Attributes.AssetDeliveryState; asset != nil {
+			switch strings.ToUpper(strings.TrimSpace(asset.State)) {
+			case "FAILED":
+				return asset, nil
+			case "COMPLETE":
+				if !sawVideoState {
+					legacyCompletePolls++
+					if legacyCompletePolls >= previewLegacyCompleteFallbackPolls {
+						patched, patchErr := client.SetAppPreviewFrameTimeCode(ctx, previewID, timeCode)
+						if patchErr == nil {
+							patchedResp = patched
 							return &asc.AssetDeliveryState{State: "COMPLETE"}, nil
 						}
+						if isPreviewNotInCompleteStateError(patchErr) {
+							legacyCompletePolls = 0
+							return nil, nil
+						}
+						terminalPatchErr = patchErr
+						return nil, patchErr
 					}
-					return nil, nil
 				}
+				return nil, nil
 			}
-			legacyCompletePolls = 0
-			return nil, nil
-		}); err != nil {
-			return fmt.Errorf("waiting for Apple to process the video: %w", err)
 		}
-		resp, err := client.SetAppPreviewFrameTimeCode(ctx, previewID, timeCode)
+		legacyCompletePolls = 0
+		return nil, nil
+	}); err != nil {
+		if terminalPatchErr != nil {
+			return terminalPatchErr
+		}
+		return fmt.Errorf("waiting for Apple to process the video: %w", err)
+	}
+	resp := patchedResp
+	if resp == nil {
+		var err error
+		resp, err = client.SetAppPreviewFrameTimeCode(ctx, previewID, timeCode)
 		if err != nil {
-			if usedLegacyFallback && !sawVideoState && isPreviewNotInCompleteStateError(err) {
-				timer := time.NewTimer(asc.MediaPollInterval(ctx, 1))
-				select {
-				case <-ctx.Done():
-					timer.Stop()
-					return fmt.Errorf("waiting for Apple to process the video: %w", ctx.Err())
-				case <-timer.C:
-				}
-				continue
-			}
 			return err
 		}
-		got := resp.Data.Attributes.PreviewFrameTimeCode
-		if got != timeCode {
-			readBack, err := client.GetAppPreview(ctx, previewID)
-			if err != nil {
-				return err
-			}
-			got = readBack.Data.Attributes.PreviewFrameTimeCode
-		}
-		if got != timeCode {
-			return fmt.Errorf("read back %q, want %q", got, timeCode)
-		}
-		return nil
 	}
+	got := resp.Data.Attributes.PreviewFrameTimeCode
+	if got != timeCode {
+		readBack, err := client.GetAppPreview(ctx, previewID)
+		if err != nil {
+			return err
+		}
+		got = readBack.Data.Attributes.PreviewFrameTimeCode
+	}
+	if got != timeCode {
+		return fmt.Errorf("read back %q, want %q", got, timeCode)
+	}
+	return nil
 }
 
 // ValidPreviewFrameTimeCode reports whether a timecode matches the upload contract.

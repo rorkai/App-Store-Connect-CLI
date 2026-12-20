@@ -24,18 +24,19 @@ type AppClipLayout struct {
 	HeaderImages    map[string]string `json:"headerImages,omitempty"`
 }
 type PreviewLayout struct {
-	sourceRoot     rootfs.Root
-	stagedPath     string
-	checksum       string
-	existingID     string
-	sourceChecksum string
-	reference      bool
-	referenceID    string
-	Locale         string `json:"locale"`
-	DeviceType     string `json:"deviceType"`
-	FileName       string `json:"fileName"`
-	Path           string `json:"path"`
-	PosterFrame    string `json:"posterFrame,omitempty"`
+	sourceRoot         rootfs.Root
+	stagedPath         string
+	checksum           string
+	existingID         string
+	sourceChecksum     string
+	observedVideoState *asc.AppMediaVideoState
+	reference          bool
+	referenceID        string
+	Locale             string `json:"locale"`
+	DeviceType         string `json:"deviceType"`
+	FileName           string `json:"fileName"`
+	Path               string `json:"path"`
+	PosterFrame        string `json:"posterFrame,omitempty"`
 }
 
 // ImportPlan is a preflight snapshot. It selects only the requested version's
@@ -378,6 +379,9 @@ func uploadPreview(ctx context.Context, d *shared.Deps, c *asc.Client, setID str
 	trackedBase := assets.WithPreviewVideoStateTracking(shared.ContextWithoutTimeout(ctx))
 	if id != "" {
 		assets.ObservePreviewVideoState(trackedBase, id, existingAttrs)
+		if preview.observedVideoState != nil {
+			assets.ObservePreviewVideoState(trackedBase, id, asc.AppPreviewAttributes{VideoDeliveryState: preview.observedVideoState})
+		}
 	}
 	if id == "" {
 		if len(existing) >= 3 {
