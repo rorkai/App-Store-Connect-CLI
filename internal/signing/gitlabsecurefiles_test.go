@@ -974,17 +974,49 @@ func TestGitLabSecureFilesErrorPreservationAndUploadDeadlineMarker(t *testing.T)
 		t.Fatalf("upload() expired upload deadline error = %v, want context.DeadlineExceeded marked with asc.ErrUploadDeadline", err)
 	}
 
-	afterHeaders := newUploadStore(func(req *http.Request) (*http.Response, error) {
+	afterHeadersExpired, err := NewGitLabSecureFilesStore(GitLabSecureFilesOptions{
+		Host:      "https://gitlab.example.com",
+		ProjectID: gitLabTestProject,
+		Prefix:    gitLabTestPrefix,
+		Token:     gitLabTestToken,
+		HTTPClient: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusCreated,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body: io.NopCloser(funcReader(func([]byte) (int, error) {
+					<-req.Context().Done()
+					return 0, req.Context().Err()
+				})),
+				Request: req,
+			}, nil
+		})},
+		UploadContext: func(ctx context.Context) (context.Context, context.CancelFunc) {
+			return context.WithTimeout(ctx, 5*time.Millisecond)
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewGitLabSecureFilesStore() error: %v", err)
+	}
+	err = afterHeadersExpired.upload(context.Background(), name, []byte("ciphertext"))
+	if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, asc.ErrUploadDeadline) {
+		t.Fatalf("upload() body-read upload-deadline error = %v, want context.DeadlineExceeded marked with asc.ErrUploadDeadline", err)
+	}
+
+	afterHeadersLive := newUploadStore(func(req *http.Request) (*http.Response, error) {
 		assertUploadContext(req)
 		return &http.Response{
 			StatusCode: http.StatusCreated,
 			Header:     http.Header{"Content-Type": []string{"application/json"}},
 			Body:       io.NopCloser(failingReader{err: context.DeadlineExceeded}),
-			Request:    expiredReq,
+			Request:    req,
 		}, nil
 	})
-	err = afterHeaders.upload(context.Background(), name, []byte("ciphertext"))
-	if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, asc.ErrUploadDeadline) {
-		t.Fatalf("upload() body-read timeout error = %v, want context.DeadlineExceeded marked with asc.ErrUploadDeadline", err)
+	err = afterHeadersLive.upload(context.Background(), name, []byte("ciphertext"))
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, asc.ErrUploadDeadline) {
+		t.Fatalf("upload() body-read timeout with live upload context error = %v, must not be marked as upload deadline", err)
 	}
 }
+
+type funcReader func([]byte) (int, error)
+
+func (f funcReader) Read(p []byte) (int, error) { return f(p) }

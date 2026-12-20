@@ -104,8 +104,10 @@ func writeJSONError(w io.Writer, exitCode int, failureType, commandName string, 
 			} else if token := errfmt.JSONBearerTokenRecoveryHint(err); token != "" {
 				failure.Hint = recovery + " " + token
 			}
-		} else if recovery := errfmt.JSONRecoveryHint(commandName, err); recovery != "" {
-			failure.Hint = recovery
+		} else if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); !unknown {
+			if recovery := errfmt.JSONRecoveryHint(commandName, err); recovery != "" {
+				failure.Hint = recovery
+			}
 		}
 	}
 	if exitCode == ExitUsage && errors.Is(err, api.ErrUnsupportedInputFlag) {
@@ -159,6 +161,13 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 	if status == http.StatusTooManyRequests {
 		return "rate_limited", "The provider rate-limited the request.", "Wait for the reported delay if present and verify the outcome of any write before repeating it."
 	}
+	if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); unknown && exitCode != ExitReadOnly {
+		kind = "command_failed"
+		if status != 0 {
+			kind = "request_failed"
+		}
+		return kind, "The write outcome is unknown; the provider may have applied the change.", "Verify the current state before retrying the write."
+	}
 	switch exitCode {
 	case ExitUsage:
 		kind, message, hint = "usage_error", "The command input is incomplete or invalid.", genericUsageHint
@@ -200,14 +209,7 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 	case ExitPending:
 		kind, message, hint = "pending", "The requested state is still pending.", "Read the resource status before starting another operation."
 	default:
-		if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); unknown {
-			kind = "command_failed"
-			if status != 0 {
-				kind = "request_failed"
-			}
-			message = "The write outcome is unknown; the provider may have applied the change."
-			hint = "Verify the current state before retrying the write."
-		} else if status != 0 {
+		if status != 0 {
 			kind, message, hint = "request_failed", "The provider rejected the request.", "Check the HTTP status and verify the outcome before repeating any write."
 			if status == http.StatusBadRequest {
 				if recoveryHint := ads.SuggestionQueryRecoveryHint(err); recoveryHint != "" {

@@ -519,4 +519,16 @@ func TestRemoveCredentialsKeychainFailureOmitsBypassAdvice(t *testing.T) {
 	if strings.Contains(err.Error(), "ASC_STOREKIT_BYPASS_KEYCHAIN") {
 		t.Fatalf("RemoveAllCredentials() error = %q, must not suggest bypassing keychain during removal", err.Error())
 	}
+
+	interactionErr := errors.New("Failed to query keychain: User interaction is not allowed. (-25308)")
+	openStoreKitKeyring = func() (keyring.Keyring, error) {
+		return failingStoreKitKeyring{keysErr: interactionErr}, nil
+	}
+	err = RemoveAllCredentials()
+	if !errors.Is(err, auth.ErrKeychainReadFailed) {
+		t.Fatalf("RemoveAllCredentials(-25308) error = %v, want auth.ErrKeychainReadFailed", err)
+	}
+	if errors.Is(err, auth.ErrKeychainInteractionNotAllowed) {
+		t.Fatalf("RemoveAllCredentials(-25308) error = %v, must not wrap ErrKeychainInteractionNotAllowed (preserves exit code 1)", err)
+	}
 }

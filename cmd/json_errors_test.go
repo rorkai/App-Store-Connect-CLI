@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -971,5 +972,19 @@ func TestWriteJSONErrorMutationOutcomeUnknownPreservesHTTPStatus(t *testing.T) {
 	}
 	if !strings.Contains(strings.ToLower(envelope.Error.Message), "unknown") || !strings.Contains(strings.ToLower(envelope.Error.Hint), "verify") {
 		t.Fatalf("unexpected unknown-outcome JSON error: %+v", envelope.Error)
+	}
+
+	readback401 := &asc.APIError{StatusCode: http.StatusUnauthorized, Title: "Unauthorized"}
+	mixed := errors.Join(&shared.MutationOutcomeUnknownError{Err: context.DeadlineExceeded}, readback401)
+	var mixedOut bytes.Buffer
+	writeJSONError(&mixedOut, ExitAuth, "", "asc versions release", mixed, "")
+	var mixedEnv struct {
+		Error jsonError `json:"error"`
+	}
+	if decodeErr := json.Unmarshal(mixedOut.Bytes(), &mixedEnv); decodeErr != nil {
+		t.Fatalf("decode mixed JSON error %q: %v", mixedOut.String(), decodeErr)
+	}
+	if !strings.Contains(strings.ToLower(mixedEnv.Error.Message), "unknown") || !strings.Contains(strings.ToLower(mixedEnv.Error.Hint), "verify") {
+		t.Fatalf("mixed readback 401 + unknown outcome JSON error = %+v, want unknown-outcome warning", mixedEnv.Error)
 	}
 }
