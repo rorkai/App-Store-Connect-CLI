@@ -304,7 +304,9 @@ Examples:
 			existing, ok, err := webcore.LoadCachedSession(bundle.AppleID)
 			if err != nil {
 				if !*overwrite {
-					err = auth.WrapKeychainAccessError(err, "asc web auth login", "ASC_BYPASS_KEYCHAIN")
+					if !errors.Is(err, auth.ErrKeychainInteractionNotAllowed) && !errors.Is(err, auth.ErrKeychainAccessDenied) {
+						err = auth.WrapKeychainAccessError(err, "asc web auth login", "")
+					}
 					wrapped := fmt.Errorf("web auth import failed: cached web session for %s could not be read; pass --overwrite to replace it: %w", bundle.AppleID, err)
 					switch {
 					case errors.Is(err, auth.ErrKeychainInteractionNotAllowed):

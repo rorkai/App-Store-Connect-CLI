@@ -199,6 +199,7 @@ type keychainSessionWrite struct {
 	merge            func(stored persistedSession) persistedSession
 	ifAbsent         bool
 	recoverMalformed bool
+	afterCommit      func() error
 }
 
 type keychainWriteAfterAbsenceCheckError struct {
@@ -212,6 +213,17 @@ func writeSessionToKeychainUnlocked(key string, sess persistedSession, write key
 	kr, err := openSessionKeyring()
 	if err != nil {
 		return err
+	}
+	var priorAggregate keyring.Item
+	var hadPriorAggregate bool
+	if write.afterCommit != nil {
+		item, getErr := kr.Get(webSessionStoreItem)
+		if getErr == nil {
+			priorAggregate = item
+			hadPriorAggregate = true
+		} else if !errors.Is(getErr, keyring.ErrKeyNotFound) {
+			return getErr
+		}
 	}
 	store, ok, err := readSessionStoreFromKeyring(kr)
 	if err != nil {
@@ -241,6 +253,17 @@ func writeSessionToKeychainUnlocked(key string, sess persistedSession, write key
 			return &keychainWriteAfterAbsenceCheckError{err: err}
 		}
 		return err
+	}
+	if write.afterCommit != nil {
+		if err := write.afterCommit(); err != nil {
+			var restoreErr error
+			if hadPriorAggregate {
+				restoreErr = kr.Set(priorAggregate)
+			} else if removeErr := kr.Remove(webSessionStoreItem); removeErr != nil && !errors.Is(removeErr, keyring.ErrKeyNotFound) {
+				restoreErr = removeErr
+			}
+			return errors.Join(err, restoreErr)
+		}
 	}
 	return nil
 }

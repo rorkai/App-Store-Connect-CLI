@@ -491,7 +491,7 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 		}
 		err = explainAppsCreateError(err)
 		offerSkipHint := opts.IfExists != shared.IfExistsSkip && isWebAppCreateExistsConflict(err)
-		if !conflictHandled && webcore.IsDuplicateAppNameError(err) && !(offerSkipHint && isWebAppCreateSameAccountConflict(err)) {
+		if !conflictHandled && webcore.IsDuplicateAppNameError(err) && (!offerSkipHint || !isWebAppCreateSameAccountConflict(err)) {
 			const hint = "Apple reports that the app name is already in use. Choose a different --name before retrying."
 			return shared.WithRecoveryHints(err, hint, hint)
 		}
