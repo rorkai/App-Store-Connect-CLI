@@ -133,12 +133,16 @@ func resolveWebAppCreateConflict(ctx context.Context, d *shared.Deps, client *as
 }
 
 // webAppCreateOutcomeUnknown reports whether a failed create request may still
-// have created the app: Apple answered 408 or 5xx, or the request failed in
-// transit after it may have been sent. Apple has answered 500 to creates it
+// have created the app: Apple answered 408 or 5xx, its answer could not be
+// read or decoded, or the request failed in transit after it may have been
+// sent. Apple has answered 500 to creates it
 // applied, so a plain retry then fails with a duplicate conflict.
 func webAppCreateOutcomeUnknown(err error) bool {
 	if apiErr, ok := errors.AsType[*webcore.APIError](err); ok {
 		return apiErr.Status == http.StatusRequestTimeout || apiErr.Status >= 500
+	}
+	if _, ok := errors.AsType[*webcore.UnreadableResponseError](err); ok {
+		return true
 	}
 	if _, ok := errors.AsType[*webcore.BrokerError](err); ok || errors.Is(err, webcore.ErrWebBrokerRequest) || errfmt.IsNetworkAccessBlocked(err) {
 		return false
@@ -173,14 +177,25 @@ func webAppCreateOutcomeUnknownHint(err error, opts AppsCreateRunOptions, access
 }
 
 // webAppsCreateSkipRerun renders the --if-exists skip rerun of a create with
-// the selectors skip reads back, or "" when a value has no shell-neutral
-// rendering.
+// the selectors skip reads back and every creation option that differs from
+// its default, or "" when a value has no shell-neutral rendering.
 func webAppsCreateSkipRerun(opts AppsCreateRunOptions) string {
 	parts, ok := shared.IfExistsRerunCommand("asc web apps create")
 	if !ok {
 		return ""
 	}
-	for _, flag := range [][2]string{{"--name", opts.Name}, {"--bundle-id", opts.BundleID}, {"--sku", opts.SKU}, {"--apple-id", opts.AppleID}} {
+	flags := [][2]string{{"--name", opts.Name}, {"--bundle-id", opts.BundleID}, {"--sku", opts.SKU}, {"--apple-id", opts.AppleID}}
+	for _, option := range [][3]string{
+		{"--primary-locale", opts.PrimaryLocale, appCreateDefaultPrimaryLocale},
+		{"--platform", opts.Platform, appCreateDefaultPlatform},
+		{"--version", opts.Version, appCreateDefaultVersion},
+		{"--company-name", opts.CompanyName, ""},
+	} {
+		if option[1] != option[2] {
+			flags = append(flags, [2]string{option[0], option[1]})
+		}
+	}
+	for _, flag := range flags {
 		if flag[1] == "" {
 			continue
 		}
