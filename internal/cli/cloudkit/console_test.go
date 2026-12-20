@@ -15,6 +15,11 @@ func TestPrintConsoleStatusIncludesSessionStateInTableAndMarkdown(t *testing.T) 
 		wantState string
 	}{
 		{
+			name:      "authenticated with source",
+			status:    consoleStatus{AppleID: "dev@example.com", Authenticated: true, Source: "cache"},
+			wantState: "authenticated (cache)",
+		},
+		{
 			name:      "expired session",
 			status:    consoleStatus{AppleID: "dev@example.com", Authenticated: false, Expired: true},
 			wantState: "expired",
