@@ -211,7 +211,7 @@ func TestRunAppsCreateIfExistsFailKeepsCaptured409(t *testing.T) {
 
 func TestRunAppsCreateServerErrorPointsToIfExistsSkip(t *testing.T) {
 	const rerun = "asc web apps create --name 'ASC Test 20260216074703' --bundle-id " + ifExistsTestBundleID + " --sku " + ifExistsTestSKU + " --apple-id 'user@example.com' --if-exists skip"
-	const macRerun = "asc web apps create --name 'ASC Test 20260216074703' --bundle-id " + ifExistsTestBundleID + " --sku " + ifExistsTestSKU + " --apple-id 'user@example.com' --primary-locale de-DE --platform MAC_OS --version 2.0 --company-name 'Acme Inc' --if-exists skip"
+	const macRerun = "asc web apps create --name 'ASC Test 20260216074703' --bundle-id " + ifExistsTestBundleID + " --sku " + ifExistsTestSKU + " --apple-id 'user@example.com' --primary-locale de-DE --platform MAC_OS --version 2.0 --company-name '@@env:Acme Inc' --if-exists skip"
 	for _, tc := range []struct {
 		name     string
 		mode     shared.IfExistsMode
@@ -227,7 +227,7 @@ func TestRunAppsCreateServerErrorPointsToIfExistsSkip(t *testing.T) {
 
 			opts := ifExistsCreateOptions(tc.mode, true)
 			if tc.mac {
-				opts.PrimaryLocale, opts.Platform, opts.Version, opts.CompanyName = "de-DE", "MAC_OS", "2.0", "Acme Inc"
+				opts.PrimaryLocale, opts.Platform, opts.Version, opts.CompanyName = "de-DE", "MAC_OS", "2.0", "@env:Acme Inc"
 			}
 			d, depsStdout, depsStderr := newWebTestDeps()
 			d.Client = h.client

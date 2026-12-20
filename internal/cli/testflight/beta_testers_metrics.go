@@ -108,13 +108,17 @@ func normalizeBetaTesterUsagePeriod(value string) (string, error) {
 		return "", nil
 	}
 	if _, ok := betaTesterUsagePeriods[value]; !ok {
-		return "", shared.WithDiagnostic(
-			shared.NewValidationError(fmt.Errorf("--period must be one of: %s", strings.Join(betaTesterUsagePeriodList(), ", "))),
-			shared.DiagnosticInvalidInput,
-			"--period",
-		)
+		return "", unsupportedBetaTesterUsagePeriodError()
 	}
 	return value, nil
+}
+
+func unsupportedBetaTesterUsagePeriodError() error {
+	return shared.WithDiagnostic(
+		shared.NewValidationError(fmt.Errorf("--period must be one of: %s", strings.Join(betaTesterUsagePeriodList(), ", "))),
+		shared.DiagnosticInvalidInput,
+		"--period",
+	)
 }
 
 func betaTesterUsagePeriodList() []string {

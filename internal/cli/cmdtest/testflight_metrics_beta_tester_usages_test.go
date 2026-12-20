@@ -28,6 +28,11 @@ func TestTestFlightMetricsAppTestersValidationErrors(t *testing.T) {
 			wantErr: "Error: --period must be one of: P7D, P30D, P90D, P365D",
 		},
 		{
+			name:    "group-testers blank period",
+			args:    []string{"testflight", "metrics", "group-testers", "--group", "GROUP_ID", "--period", ""},
+			wantErr: "Error: --period must be one of: P7D, P30D, P90D, P365D",
+		},
+		{
 			name:    "limit out of range",
 			args:    []string{"testflight", "metrics", "app-testers", "--app", "APP_ID", "--limit", "500"},
 			wantErr: "Error: testflight metrics app-testers: --limit must be between 1 and 200",
@@ -46,7 +51,7 @@ func TestTestFlightMetricsGroupTestersSendsPeriod(t *testing.T) {
 
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v1/betaGroups/group-1/metrics/betaTesterUsages", "groupBy=betaTesters", "period=P30D"),
-		asctest.JSON(http.StatusOK, `{"data":[{"id":"usage-1"}],"links":{"next":""}}`))
+		asctest.JSON(http.StatusOK, `{"data":[{"dataPoints":[{"start":"2026-08-01T00:00:00Z","end":"2026-08-31T00:00:00Z","values":{"sessionCount":12,"crashCount":1,"feedbackCount":2}}],"dimensions":{"betaTesters":{"data":"tester-1"}}}],"links":{"self":"https://api.example.test/v1/betaGroups/group-1/metrics/betaTesterUsages"}}`))
 
 	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "metrics", "group-testers", "--group", "group-1", "--period", "P30D", "--output", "json")
 	if err != nil {
@@ -55,8 +60,8 @@ func TestTestFlightMetricsGroupTestersSendsPeriod(t *testing.T) {
 	if stderr != "" {
 		t.Fatalf("expected empty stderr, got %q", stderr)
 	}
-	if !strings.Contains(stdout, `"usage-1"`) {
-		t.Fatalf("expected usage in output, got %q", stdout)
+	if !strings.Contains(stdout, `"tester-1"`) || !strings.Contains(stdout, `"sessionCount":12`) {
+		t.Fatalf("expected the tester's usage in output, got %q", stdout)
 	}
 }
 

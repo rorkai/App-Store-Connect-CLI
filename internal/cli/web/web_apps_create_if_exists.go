@@ -199,7 +199,11 @@ func webAppsCreateSkipRerun(opts AppsCreateRunOptions) string {
 		if flag[1] == "" {
 			continue
 		}
-		quoted, ok := shared.ShellQuote(flag[1])
+		value := flag[1]
+		if shared.HasFlagValueIndirection(value) {
+			value = "@" + value
+		}
+		quoted, ok := shared.ShellQuote(value)
 		if !ok {
 			return ""
 		}
