@@ -1183,12 +1183,17 @@ Examples:
 			defer cancel()
 			if needsScope {
 				requestCtx = asc.WithNoRedirectReads(requestCtx)
+				var scopeErr error
 				if hasPrefetchedBuildProof {
-					if err := validateAttachBuildScopeResponse(prefetchedBuildProof, prefetchedBuildProofErr, buildID, scope); err != nil {
-						return fmt.Errorf("versions attach-build: %w", err)
-					}
-				} else if err := validateAttachBuildScope(requestCtx, client, buildID, scope); err != nil {
-					return fmt.Errorf("versions attach-build: %w", err)
+					scopeErr = validateAttachBuildScopeResponse(prefetchedBuildProof, prefetchedBuildProofErr, buildID, scope)
+				} else {
+					scopeErr = validateAttachBuildScope(requestCtx, client, buildID, scope)
+				}
+				if _, mismatch := errors.AsType[attachBuildScopeMismatchError](scopeErr); mismatch && !build.NeedsScope() {
+					scopeErr = shared.WithDiagnostic(shared.WithJSONRecoveryHint(shared.NewValidationError(scopeErr), attachBuildScopeMismatchJSONHint), shared.DiagnosticInvalidInput, "--build-id")
+				}
+				if scopeErr != nil {
+					return fmt.Errorf("versions attach-build: %w", scopeErr)
 				}
 			}
 
@@ -1310,6 +1315,12 @@ func resolveAttachBuildVersionByID(ctx context.Context, client *asc.Client, vers
 	return resp.Data, appID, resolvedPlatform, nil
 }
 
+const attachBuildScopeMismatchJSONHint shared.JSONHint = "The build passed with --build-id does not belong to the selected app, version, or platform. List the builds of the version with asc builds list --app APP_ID --version VERSION and pass one of those, or select the version that matches the build."
+
+type attachBuildScopeMismatchError struct{ error }
+
+func (e attachBuildScopeMismatchError) Unwrap() error { return e.error }
+
 type attachBuildScopeRelationships struct {
 	App               asc.Relationship `json:"app"`
 	PreReleaseVersion asc.Relationship `json:"preReleaseVersion"`
@@ -1345,7 +1356,7 @@ func validateAttachBuildScopeResponse(resp *asc.BuildResponse, err error, buildI
 		return fmt.Errorf("failed to parse build %q scope relationships: %w", buildID, err)
 	}
 	if relationships.App.Data.Type != asc.ResourceTypeApps || strings.TrimSpace(relationships.App.Data.ID) != strings.TrimSpace(scope.AppID) {
-		return fmt.Errorf("build %q belongs to app %q, not %q", buildID, relationships.App.Data.ID, scope.AppID)
+		return attachBuildScopeMismatchError{fmt.Errorf("build %q belongs to app %q, not %q", buildID, relationships.App.Data.ID, scope.AppID)}
 	}
 	if relationships.PreReleaseVersion.Data.Type != asc.ResourceTypePreReleaseVersions || strings.TrimSpace(relationships.PreReleaseVersion.Data.ID) == "" {
 		return fmt.Errorf("build %q has no valid marketing train relationship", buildID)
@@ -1361,14 +1372,14 @@ func validateAttachBuildScopeResponse(resp *asc.BuildResponse, err error, buildI
 			continue
 		}
 		if !shared.IsEquivalentAppStoreVersion(scope.Version, resource.Attributes.Version) {
-			return fmt.Errorf("build %q belongs to marketing train %q, not version %q", buildID, trainID, scope.Version)
+			return attachBuildScopeMismatchError{fmt.Errorf("build %q belongs to marketing train %q, not version %q", buildID, trainID, scope.Version)}
 		}
 		platform, err := shared.NormalizeAppStoreVersionPlatform(string(resource.Attributes.Platform))
 		if err != nil {
 			return fmt.Errorf("marketing train %q has invalid platform: %w", trainID, err)
 		}
 		if !strings.EqualFold(platform, strings.TrimSpace(scope.Platform)) {
-			return fmt.Errorf("build %q belongs to platform %q, not %q", buildID, platform, scope.Platform)
+			return attachBuildScopeMismatchError{fmt.Errorf("build %q belongs to platform %q, not %q", buildID, platform, scope.Platform)}
 		}
 		if buildNumber := strings.TrimSpace(scope.BuildNumber); buildNumber != "" && strings.TrimSpace(resp.Data.Attributes.Version) != buildNumber {
 			return fmt.Errorf("build %q reports build number %q, not %q", buildID, resp.Data.Attributes.Version, buildNumber)
