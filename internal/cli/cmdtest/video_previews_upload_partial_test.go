@@ -163,7 +163,7 @@ func TestVideoPreviewsUploadPosterFrame(t *testing.T) {
 		{name: "omitted flag sends no poster frame", outcomes: []string{"ok"}},
 		{name: "requested frame waits for video processing", timeCode: timeCode, outcomes: []string{"ok"}, video: []string{"PROCESSING", "PROCESSING", "COMPLETE"}},
 		{name: "failed video processing keeps the preview", timeCode: timeCode, outcomes: []string{"ok"}, video: []string{"PROCESSING", "FAILED"}, wantFailures: []string{"VIDEO_ERROR: video could not be processed"}},
-		{name: "unfinished video processing keeps the preview", timeCode: timeCode, outcomes: []string{"ok"}, video: []string{"PROCESSING"}, cancelOnGet: 2, wantFailures: []string{"timed out"}},
+		{name: "unfinished video processing keeps the preview", timeCode: timeCode, outcomes: []string{"ok"}, video: []string{"PROCESSING"}, cancelOnGet: 2, wantFailures: []string{"canceled"}},
 		{name: "read-back match after a stale echo succeeds", timeCode: timeCode, outcomes: []string{"late"}},
 		{name: "patch failure keeps the preview and reports the retry", timeCode: timeCode, outcomes: []string{"error"}, wantFailures: []string{"poster frame not changed"}},
 		{name: "refused time code keeps the preview and asks for a different one", timeCode: timeCode, outcomes: []string{"refused"}, wantFailures: []string{"set a different frame with asc video-previews set-poster-frame --id preview-1 --time-code TIMECODE"}},

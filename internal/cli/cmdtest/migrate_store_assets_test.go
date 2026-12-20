@@ -290,7 +290,7 @@ func TestMigrateStoreAssetsProductionRoundTrip(t *testing.T) {
 			return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`), nil
 		case "GET /v1/appPreviews/VIDEO":
 			videoPollCount++
-			if videoPollCount == 1 {
+			if videoPollCount <= 2 {
 				return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"PROCESSING"}}}}`), nil
 			}
 			videoReady = true
