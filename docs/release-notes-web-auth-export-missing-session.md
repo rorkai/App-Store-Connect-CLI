@@ -15,7 +15,7 @@ Two other refusals of the command keep exit `1` and gain a type:
 | Refusal | Before | Now |
 | --- | --- | --- |
 | `--output-path` names a file that exists and `--overwrite` is not set | `command_failed` | `resource_conflict` |
-| `--output-path` cannot be written, or its directory does not exist | `command_failed` | `file_permission_denied` or `file_not_found` |
+| `--output-path` cannot be written, or its directory does not exist | `command_failed` | `file_permission_denied` or `file_not_found`; other write failures keep `command_failed` |
 
 A script that matched exit `1` or `command_failed` for the missing-session
 case should match exit `2` or `web_session_required`.
