@@ -283,3 +283,11 @@ func TestUpdateAllAtRestoresConfigReplacedBeforeSyncFailed(t *testing.T) {
 		})
 	}
 }
+
+func TestRestoreConfigsWrapsUnderlyingError(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "does-not-exist", "config.json")
+	err := restoreConfigs([]string{missing}, [][]byte{nil}, []bool{false}, []int{0})
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("restoreConfigs() error = %v, want wrapped os.ErrNotExist", err)
+	}
+}

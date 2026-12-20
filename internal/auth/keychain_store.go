@@ -112,27 +112,35 @@ func storeCredentialPayload(name string, payload credentialPayload, storeConfig 
 	if name == "" {
 		return fmt.Errorf("credential name is required")
 	}
-	currentAvailable, legacyAvailable, err := rejectNormalizedCredentialCollision(originalName, name)
+	preflight, err := preflightKeychainStore(originalName, name)
 	if err != nil {
-		return WrapKeychainInteractionError(err, keychainApprovalCommand, bypassKeychainEnv)
+		return WrapKeychainAccessError(err, keychainApprovalCommand, bypassKeychainEnv)
 	}
-	if !currentAvailable {
+	if !preflight.currentAvailable {
 		return storeConfig(name, payload)
 	}
-	previousCanonical, previousCanonicalFound, err := currentKeychainItem(name)
-	if err != nil {
-		if isKeyringUnavailable(err) {
-			return storeConfig(name, payload)
+	if len(preflight.preNormalizedItems) > 0 && !preflight.previousCanonicalFound {
+		item, err := preflight.current.Get(keyringKey(name))
+		if err == nil {
+			preflight.previousCanonical = item
+			preflight.previousCanonicalFound = true
+		} else if !errors.Is(err, keyring.ErrKeyNotFound) {
+			if isKeyringUnavailable(err) {
+				return storeConfig(name, payload)
+			}
+			return WrapKeychainAccessError(err, keychainApprovalCommand, bypassKeychainEnv)
 		}
-		return err
 	}
 
-	if err := storeInKeychain(name, payload); err == nil {
-		if err := removePreNormalizedKeychainEntries(name, legacyAvailable); err != nil {
-			if rollbackErr := restoreCurrentKeychainItem(name, previousCanonical, previousCanonicalFound); rollbackErr != nil {
-				return fmt.Errorf("%w; restore canonical credential: %s", err, rollbackErr.Error())
+	if err := storeInKeyring(preflight.current, name, payload); err == nil {
+		if len(preflight.preNormalizedItems) > 0 {
+			if _, err := removeKeychainItems(preflight.preNormalizedItems); err != nil {
+				err = WrapKeychainAccessError(err, keychainApprovalCommand, bypassKeychainEnv)
+				if rollbackErr := restoreKeychainItem(preflight.current, name, preflight.previousCanonical, preflight.previousCanonicalFound); rollbackErr != nil {
+					return fmt.Errorf("%w; restore canonical credential: %s", err, rollbackErr.Error())
+				}
+				return err
 			}
-			return err
 		}
 		// Successfully stored in keychain - remove matching config entry for security
 		if err := removeFromConfigIfPresent(name, false); err != nil && !errors.Is(err, config.ErrNotFound) {
@@ -155,25 +163,13 @@ func storeCredentialPayload(name string, payload credentialPayload, storeConfig 
 	return storeConfig(name, payload)
 }
 
-func currentKeychainItem(name string) (keyring.Item, bool, error) {
-	kr, err := keyringOpener()
-	if err != nil {
-		return keyring.Item{}, false, err
-	}
-	item, err := kr.Get(keyringKey(name))
-	if errors.Is(err, keyring.ErrKeyNotFound) {
-		return keyring.Item{}, false, nil
-	}
-	if err != nil {
-		return keyring.Item{}, false, WrapKeychainAccessError(err, keychainApprovalCommand, bypassKeychainEnv)
-	}
-	return item, true, nil
-}
-
-func restoreCurrentKeychainItem(name string, previous keyring.Item, found bool) error {
-	kr, err := keyringOpener()
-	if err != nil {
-		return err
+func restoreKeychainItem(kr keyring.Keyring, name string, previous keyring.Item, found bool) error {
+	if kr == nil {
+		var err error
+		kr, err = keyringOpener()
+		if err != nil {
+			return err
+		}
 	}
 	if found {
 		return kr.Set(previous)
@@ -190,27 +186,12 @@ type keychainItemSnapshot struct {
 	source string
 }
 
-// removePreNormalizedKeychainEntries removes every non-canonical spelling from
-// the current and legacy keychains.
-// Collision preflight has already established that no distinct usable
-// credential will be discarded. If any removal fails, already-removed entries
-// are restored so callers can safely retry the normalization.
-func removePreNormalizedKeychainEntries(normalizedName string, includeLegacy bool) error {
-	current, err := preNormalizedKeychainItems(keyringOpener, normalizedName, "keychain")
-	if err != nil {
-		return err
-	}
-	items := current
-	if includeLegacy {
-		legacy, err := preNormalizedKeychainItems(legacyKeyringOpener, normalizedName, "legacy keychain")
-		if err != nil {
-			return err
-		}
-		items = append(items, legacy...)
-	}
-
-	_, err = removeKeychainItems(items)
-	return err
+type keychainStorePreflight struct {
+	current                keyring.Keyring
+	currentAvailable       bool
+	previousCanonical      keyring.Item
+	previousCanonicalFound bool
+	preNormalizedItems     []keychainItemSnapshot
 }
 
 func removeKeychainItems(items []keychainItemSnapshot) ([]keychainItemSnapshot, error) {
@@ -229,14 +210,6 @@ func removeKeychainItems(items []keychainItemSnapshot) ([]keychainItemSnapshot, 
 		removed = append(removed, snapshot)
 	}
 	return removed, nil
-}
-
-func preNormalizedKeychainItems(
-	opener func() (keyring.Keyring, error),
-	normalizedName string,
-	source string,
-) ([]keychainItemSnapshot, error) {
-	return normalizedKeychainItems(opener, normalizedName, false, source)
 }
 
 func normalizedKeychainItems(
@@ -287,18 +260,62 @@ func restoreKeychainItems(items []keychainItemSnapshot) error {
 	return errors.Join(errs...)
 }
 
-func rejectNormalizedCredentialCollision(originalName, normalizedName string) (bool, bool, error) {
-	payloads, currentAvailable, legacyAvailable, err := normalizedCredentialPayloads(normalizedName)
+func preflightKeychainStore(originalName, normalizedName string) (keychainStorePreflight, error) {
+	payloads := make(map[string]credentialPayload)
+	seen := make(map[string]struct{})
+	var preflight keychainStorePreflight
+
+	current, err := keyringOpener()
 	if err != nil {
-		return false, false, err
+		if isKeyringUnavailable(err) {
+			return preflight, nil
+		}
+		return keychainStorePreflight{}, err
 	}
+	preflight.current = current
+	preflight.currentAvailable = true
+
+	currentItems, previousCanonical, previousCanonicalFound, err := collectNormalizedStoreItems(current, normalizedName, "keychain", true, payloads, seen)
+	if err != nil {
+		if isKeyringUnavailable(err) {
+			return keychainStorePreflight{}, nil
+		}
+		return keychainStorePreflight{}, err
+	}
+	preflight.previousCanonical = previousCanonical
+	preflight.previousCanonicalFound = previousCanonicalFound
+	preflight.preNormalizedItems = append(preflight.preNormalizedItems, currentItems...)
+
+	legacy, err := legacyKeyringOpener()
+	if err != nil {
+		if !isKeyringUnavailable(err) {
+			return keychainStorePreflight{}, err
+		}
+	} else {
+		legacyItems, _, _, err := collectNormalizedStoreItems(legacy, normalizedName, "legacy keychain", false, payloads, seen)
+		if err != nil {
+			if !isKeyringUnavailable(err) {
+				return keychainStorePreflight{}, err
+			}
+		} else {
+			preflight.preNormalizedItems = append(preflight.preNormalizedItems, legacyItems...)
+		}
+	}
+
+	if err := checkNormalizedCredentialCollision(originalName, normalizedName, payloads); err != nil {
+		return preflight, err
+	}
+	return preflight, nil
+}
+
+func checkNormalizedCredentialCollision(originalName, normalizedName string, payloads map[string]credentialPayload) error {
 	names := make([]string, 0, len(payloads))
 	for name := range payloads {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 	if len(names) < 2 {
-		return currentAvailable, legacyAvailable, nil
+		return nil
 	}
 
 	first := payloads[names[0]]
@@ -306,7 +323,7 @@ func rejectNormalizedCredentialCollision(originalName, normalizedName string) (b
 		if credentialPayloadsMatch(first, payloads[name]) {
 			continue
 		}
-		return currentAvailable, legacyAvailable, fmt.Errorf(
+		return fmt.Errorf(
 			"credential profile name %q conflicts with existing normalized profile %q; "+
 				"remove the existing profile with 'asc auth logout --name %q --confirm' and retry",
 			originalName,
@@ -314,53 +331,28 @@ func rejectNormalizedCredentialCollision(originalName, normalizedName string) (b
 			normalizedName,
 		)
 	}
-	return currentAvailable, legacyAvailable, nil
+	return nil
 }
 
-func normalizedCredentialPayloads(normalizedName string) (map[string]credentialPayload, bool, bool, error) {
-	payloads := make(map[string]credentialPayload)
-	seen := make(map[string]struct{})
-
-	current, err := keyringOpener()
-	if err != nil {
-		if isKeyringUnavailable(err) {
-			return payloads, false, false, nil
-		}
-		return nil, false, false, err
-	}
-	if err := collectNormalizedCredentialPayloads(current, normalizedName, payloads, seen); err != nil {
-		if isKeyringUnavailable(err) {
-			return payloads, false, false, nil
-		}
-		return nil, false, false, err
-	}
-
-	legacy, err := legacyKeyringOpener()
-	if err != nil {
-		if isKeyringUnavailable(err) {
-			return payloads, true, false, nil
-		}
-		return nil, false, false, err
-	}
-	if err := collectNormalizedCredentialPayloads(legacy, normalizedName, payloads, seen); err != nil {
-		if isKeyringUnavailable(err) {
-			return payloads, true, false, nil
-		}
-		return nil, false, false, err
-	}
-	return payloads, true, true, nil
-}
-
-func collectNormalizedCredentialPayloads(
+func collectNormalizedStoreItems(
 	kr keyring.Keyring,
 	normalizedName string,
+	source string,
+	captureCanonical bool,
 	payloads map[string]credentialPayload,
 	seen map[string]struct{},
-) error {
+) ([]keychainItemSnapshot, keyring.Item, bool, error) {
 	keys, err := kr.Keys()
 	if err != nil {
-		return err
+		return nil, keyring.Item{}, false, err
 	}
+	sort.Strings(keys)
+
+	var (
+		preNormalized  []keychainItemSnapshot
+		canonical      keyring.Item
+		canonicalFound bool
+	)
 	for _, key := range keys {
 		if !strings.HasPrefix(key, keyringItemPrefix) {
 			continue
@@ -369,37 +361,46 @@ func collectNormalizedCredentialPayloads(
 		if strings.TrimSpace(name) != normalizedName {
 			continue
 		}
+		if !captureCanonical && name == normalizedName {
+			if _, exists := seen[name]; exists {
+				continue
+			}
+		}
+		item, err := kr.Get(key)
+		if errors.Is(err, keyring.ErrKeyNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, keyring.Item{}, false, err
+		}
+		if name == normalizedName {
+			if captureCanonical {
+				canonical = item
+				canonicalFound = true
+			}
+		} else {
+			preNormalized = append(preNormalized, keychainItemSnapshot{store: kr, item: item, source: source})
+		}
 		if _, exists := seen[name]; exists {
 			continue
 		}
-		payload, found, err := credentialPayloadForCollision(kr, name)
-		if err != nil {
-			return err
-		}
-		if found {
+		if payload, ok := parseCompleteCredentialPayload(item.Data); ok {
 			seen[name] = struct{}{}
 			payloads[name] = payload
 		}
 	}
-	return nil
+	return preNormalized, canonical, canonicalFound, nil
 }
 
-func credentialPayloadForCollision(kr keyring.Keyring, name string) (credentialPayload, bool, error) {
-	item, err := kr.Get(keyringKey(name))
-	if errors.Is(err, keyring.ErrKeyNotFound) {
-		return credentialPayload{}, false, nil
-	}
-	if err != nil {
-		return credentialPayload{}, false, err
-	}
+func parseCompleteCredentialPayload(data []byte) (credentialPayload, bool) {
 	var payload credentialPayload
-	if err := json.Unmarshal(item.Data, &payload); err != nil {
-		return credentialPayload{}, false, nil
+	if err := json.Unmarshal(data, &payload); err != nil {
+		return credentialPayload{}, false
 	}
 	if !completeCredentialPayload(payload) {
-		return credentialPayload{}, false, nil
+		return credentialPayload{}, false
 	}
-	return payload, true, nil
+	return payload, true
 }
 
 func completeCredentialPayload(payload credentialPayload) bool {

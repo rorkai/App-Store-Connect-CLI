@@ -384,15 +384,15 @@ func RemoveCredentialsWithOptions(name string, opts RemoveOptions) error {
 	if !shouldBypassKeychain() {
 		current, err := normalizedKeychainItems(keyringOpener, name, true, "keychain")
 		if err != nil {
-			return err
+			return WrapKeychainAccessError(err, keychainApprovalCommand, "")
 		}
 		legacy, err := normalizedKeychainItems(legacyKeyringOpener, name, true, "legacy keychain")
 		if err != nil && !isKeyringUnavailable(err) {
-			return err
+			return WrapKeychainAccessError(err, keychainApprovalCommand, "")
 		}
 		removed, err = removeKeychainItems(append(current, legacy...))
 		if err != nil {
-			return err
+			return WrapKeychainAccessError(err, keychainApprovalCommand, "")
 		}
 	}
 

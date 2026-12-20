@@ -165,7 +165,7 @@ func restoreConfigs(paths []string, originals [][]byte, exists []bool, written [
 			err = os.Remove(paths[i])
 		}
 		if err != nil {
-			restoreErrors = append(restoreErrors, fmt.Errorf("restore config %q: %s", paths[i], err.Error()))
+			restoreErrors = append(restoreErrors, fmt.Errorf("restore config %q: %w", paths[i], err))
 		}
 	}
 	return errors.Join(restoreErrors...)

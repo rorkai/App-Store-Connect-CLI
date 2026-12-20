@@ -2619,3 +2619,86 @@ func TestAuthStatusSkipsRedundantKeychainAvailableProbe(t *testing.T) {
 		t.Fatalf("unexpected output: %s", out.String())
 	}
 }
+
+func TestAuthExpectedNegativesAreValidationErrorsWithDiagnostics(t *testing.T) {
+	t.Run("auth init existing config", func(t *testing.T) {
+		cfgPath := filepath.Join(t.TempDir(), "config.json")
+		t.Setenv("ASC_CONFIG_PATH", cfgPath)
+		if err := config.SaveAt(cfgPath, &config.Config{}); err != nil {
+			t.Fatalf("SaveAt() error: %v", err)
+		}
+		cmd := newAuthInitCommand(newAuthTestDeps())
+		err := cmd.Exec(context.Background(), nil)
+		if !shared.IsValidationError(err) {
+			t.Fatalf("expected validation error, got %v", err)
+		}
+		assertAuthDiagnostic(t, err, shared.DiagnosticResourceConflict, "")
+	})
+
+	t.Run("auth init relative config path", func(t *testing.T) {
+		t.Setenv("ASC_CONFIG_PATH", "relative/config.json")
+		cmd := newAuthInitCommand(newAuthTestDeps())
+		err := cmd.Exec(context.Background(), nil)
+		if !shared.IsValidationError(err) {
+			t.Fatalf("expected validation error, got %v", err)
+		}
+		assertAuthDiagnostic(t, err, shared.DiagnosticInvalidInput, "")
+	})
+
+	t.Run("auth switch empty and unknown profile", func(t *testing.T) {
+		prevList := listCredentialSummaries
+		t.Cleanup(func() { listCredentialSummaries = prevList })
+
+		listCredentialSummaries = func() ([]authsvc.Credential, error) { return nil, nil }
+		cmd := newAuthSwitchCommand(newAuthTestDeps())
+		if err := cmd.FlagSet.Parse([]string{"--name", "demo"}); err != nil {
+			t.Fatal(err)
+		}
+		err := cmd.Exec(context.Background(), nil)
+		if !shared.IsValidationError(err) {
+			t.Fatalf("expected validation error for empty store, got %v", err)
+		}
+		assertAuthDiagnostic(t, err, shared.DiagnosticStateNotReady, "")
+
+		listCredentialSummaries = func() ([]authsvc.Credential, error) {
+			return []authsvc.Credential{{Name: "other", KeyID: "KEY123"}}, nil
+		}
+		cmd = newAuthSwitchCommand(newAuthTestDeps())
+		if err := cmd.FlagSet.Parse([]string{"--name", "missing"}); err != nil {
+			t.Fatal(err)
+		}
+		err = cmd.Exec(context.Background(), nil)
+		if !shared.IsValidationError(err) {
+			t.Fatalf("expected validation error for unknown profile, got %v", err)
+		}
+		assertAuthDiagnostic(t, err, shared.DiagnosticInvalidInput, "--name")
+	})
+
+	t.Run("auth logout missing profile", func(t *testing.T) {
+		t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+		cmd := newAuthLogoutCommand(newAuthTestDeps())
+		if err := cmd.FlagSet.Parse([]string{"--name", "missing", "--confirm"}); err != nil {
+			t.Fatal(err)
+		}
+		err := cmd.Exec(context.Background(), nil)
+		if !shared.IsValidationError(err) {
+			t.Fatalf("expected validation error, got %v", err)
+		}
+		assertAuthDiagnostic(t, err, shared.DiagnosticInvalidInput, "--name")
+	})
+
+	t.Run("auth status invalid keychain entry", func(t *testing.T) {
+		prevList := listCredentialSummaries
+		t.Cleanup(func() { listCredentialSummaries = prevList })
+		listCredentialSummaries = func() ([]authsvc.Credential, error) {
+			return nil, &authsvc.InvalidKeychainEntryError{Name: "broken", Err: errors.New("bad json")}
+		}
+		cmd := newAuthStatusCommand(newAuthTestDeps())
+		err := cmd.Exec(context.Background(), nil)
+		if !shared.IsValidationError(err) {
+			t.Fatalf("expected validation error, got %v", err)
+		}
+		assertAuthDiagnostic(t, err, shared.DiagnosticFileInvalidFormat, "")
+	})
+}

@@ -373,11 +373,19 @@ func findLocalConfigPath() (string, error) {
 	}
 
 	for {
-		candidate := filepath.Join(dir, configDirName, configFileName)
-		if _, err := os.Stat(candidate); err == nil {
-			return candidate, nil
-		} else if !os.IsNotExist(err) {
-			return "", fmt.Errorf("failed to stat config: %w", err)
+		ascDir := filepath.Join(dir, configDirName)
+		info, err := os.Stat(ascDir)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				return "", fmt.Errorf("failed to stat config directory: %w", err)
+			}
+		} else if info.IsDir() {
+			candidate := filepath.Join(ascDir, configFileName)
+			if _, err := os.Stat(candidate); err == nil {
+				return candidate, nil
+			} else if !os.IsNotExist(err) {
+				return "", fmt.Errorf("failed to stat config: %w", err)
+			}
 		}
 
 		parent := filepath.Dir(dir)

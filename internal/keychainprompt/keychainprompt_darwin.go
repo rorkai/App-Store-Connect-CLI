@@ -38,11 +38,12 @@ var (
 	heldSince  atomic.Pointer[time.Time]
 	suppressFn = Suppress
 
-	// suppressMu guards suppressCount and suppressOwned: prompts stay off
-	// until every Suppress has been restored.
-	suppressMu    sync.Mutex
-	suppressCount int
-	suppressOwned bool
+	// suppressMu guards suppressCount, suppressOwned, and suppressActive:
+	// prompts stay off until every Suppress has been restored.
+	suppressMu     sync.Mutex
+	suppressCount  int
+	suppressOwned  bool
+	suppressActive bool
 
 	interactionAllowed = func() (allowed, ok bool) {
 		var value C.Boolean
@@ -295,9 +296,10 @@ func Suppress() (restore func()) {
 			return func() {}
 		}
 		suppressOwned = allowed && setInteractionAllowed(false)
+		suppressActive = !allowed || suppressOwned
 	}
 	suppressCount++
-	suppressed.Store(suppressOwned)
+	suppressed.Store(suppressActive)
 	var once sync.Once
 	return func() {
 		once.Do(func() {
@@ -311,6 +313,7 @@ func Suppress() (restore func()) {
 				setInteractionAllowed(true)
 			}
 			suppressOwned = false
+			suppressActive = false
 			suppressed.Store(false)
 		})
 	}
