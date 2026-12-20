@@ -302,9 +302,6 @@ func TestUpdateAllAtRollbackErrorDoesNotHijackPrimaryEIO(t *testing.T) {
 	secondDir := t.TempDir()
 	firstPath := filepath.Join(firstDir, "config.json")
 	secondPath := filepath.Join(secondDir, "config.json")
-	if err := SaveAt(firstPath, &Config{AppID: "first"}); err != nil {
-		t.Fatalf("SaveAt(first) error: %v", err)
-	}
 	if err := SaveAt(secondPath, &Config{AppID: "second"}); err != nil {
 		t.Fatalf("SaveAt(second) error: %v", err)
 	}
@@ -315,7 +312,11 @@ func TestUpdateAllAtRollbackErrorDoesNotHijackPrimaryEIO(t *testing.T) {
 		if !failed && dir == secondDir {
 			if cfg, err := LoadAt(secondPath); err == nil && cfg.AppID == "changed" {
 				failed = true
-				_ = os.RemoveAll(firstDir)
+				// firstPath did not exist initially, so restoreConfigs will call
+				// os.Remove(firstPath); removing it here forces os.ErrNotExist.
+				if err := os.Remove(firstPath); err != nil {
+					t.Errorf("remove firstPath to force rollback error: %v", err)
+				}
 				return syscall.EIO
 			}
 		}
@@ -329,6 +330,9 @@ func TestUpdateAllAtRollbackErrorDoesNotHijackPrimaryEIO(t *testing.T) {
 		}
 		return nil
 	})
+	if err == nil || !strings.Contains(err.Error(), "restore config") {
+		t.Fatalf("UpdateAllAt() error = %v, want rollback failure recorded in message", err)
+	}
 	if !errors.Is(err, syscall.EIO) {
 		t.Fatalf("UpdateAllAt() error = %v, want primary syscall.EIO", err)
 	}

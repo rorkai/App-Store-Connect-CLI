@@ -254,7 +254,7 @@ func authSwitchCommand(d *shared.Deps) *ffcli.Command {
 				return d.RequiredFlagError("--name", "--name is required")
 			}
 			if err := storekitapi.SetDefaultCredentials(cleanName); err != nil {
-				return wrapKeychainReadError(fmt.Errorf("storekit auth switch: %w", err), true)
+				return wrapKeychainSwitchError(fmt.Errorf("storekit auth switch: %w", err))
 			}
 			fmt.Fprintf(d.IO.Out, "Default StoreKit profile set to %q\n", cleanName)
 			return nil
@@ -322,7 +322,7 @@ func authLogoutCommand(d *shared.Deps) *ffcli.Command {
 			}
 			if *all {
 				if err := storekitapi.RemoveAllCredentials(); err != nil {
-					return wrapKeychainReadError(fmt.Errorf("storekit auth logout: %w", err), false)
+					return wrapKeychainLogoutError(fmt.Errorf("storekit auth logout: %w", err))
 				}
 				fmt.Fprintln(d.IO.Out, "Removed all StoreKit credentials")
 				return nil
@@ -331,7 +331,7 @@ func authLogoutCommand(d *shared.Deps) *ffcli.Command {
 				if errors.Is(err, keyring.ErrKeyNotFound) {
 					return fmt.Errorf("storekit auth logout: credentials not found for profile %q", cleanName)
 				}
-				return wrapKeychainReadError(fmt.Errorf("storekit auth logout: %w", err), true)
+				return wrapKeychainLogoutError(fmt.Errorf("storekit auth logout: %w", err))
 			}
 			fmt.Fprintf(d.IO.Out, "Removed StoreKit profile %q\n", cleanName)
 			return nil

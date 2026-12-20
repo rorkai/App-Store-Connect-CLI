@@ -138,4 +138,14 @@ func TestWrapKeychainReadErrorMapsStoreKitDiagnosticAndRecoveryHints(t *testing.
 	if jsonHint := shared.JSONRecoveryHint(namedWrapped); jsonHint != hinted.Hint {
 		t.Fatalf("JSONRecoveryHint() = %q, want %q", jsonHint, hinted.Hint)
 	}
+
+	switchWrapped := wrapKeychainSwitchError(baseErr)
+	if hint := shared.JSONRecoveryHint(switchWrapped); strings.Contains(hint, "--storekit-profile") || strings.Contains(hint, "ASC_STOREKIT_*") {
+		t.Fatalf("switch hint = %q, must not suggest --storekit-profile or env credentials", hint)
+	}
+
+	logoutWrapped := wrapKeychainLogoutError(baseErr)
+	if hint := shared.JSONRecoveryHint(logoutWrapped); strings.Contains(hint, "ASC_STOREKIT_BYPASS_KEYCHAIN=1") {
+		t.Fatalf("logout hint = %q, must not suggest bypassing keychain when removing keychain credentials", hint)
+	}
 }

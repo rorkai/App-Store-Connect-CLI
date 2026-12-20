@@ -134,7 +134,7 @@ func wrapKeychainReadError(err error, namedProfile bool) error {
 	if !errors.Is(err, auth.ErrKeychainReadFailed) {
 		return err
 	}
-	var hint string
+	var hint shared.JSONHint
 	switch {
 	case errors.Is(err, auth.ErrKeychainAccessDenied) || errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
 		if namedProfile {
@@ -150,7 +150,35 @@ func wrapKeychainReadError(err error, namedProfile bool) error {
 		}
 	}
 	err = shared.WithDiagnostic(err, shared.DiagnosticDependencyFailed, "")
-	return shared.WithRecoveryHints(err, hint, shared.JSONHint(hint))
+	return shared.WithRecoveryHints(err, string(hint), hint)
+}
+
+func wrapKeychainSwitchError(err error) error {
+	if !errors.Is(err, auth.ErrKeychainReadFailed) {
+		return err
+	}
+	var hint shared.JSONHint
+	if errors.Is(err, auth.ErrKeychainAccessDenied) || errors.Is(err, auth.ErrKeychainInteractionNotAllowed) {
+		hint = `Run ` + "`asc storekit auth status`" + ` once in Terminal and choose "Always Allow", or set ASC_STOREKIT_BYPASS_KEYCHAIN=1 to manage profiles in the config file.`
+	} else {
+		hint = `Check StoreKit keychain access with ` + "`asc storekit auth status`" + `, or set ASC_STOREKIT_BYPASS_KEYCHAIN=1 to manage profiles in the config file.`
+	}
+	err = shared.WithDiagnostic(err, shared.DiagnosticDependencyFailed, "")
+	return shared.WithRecoveryHints(err, string(hint), hint)
+}
+
+func wrapKeychainLogoutError(err error) error {
+	if !errors.Is(err, auth.ErrKeychainReadFailed) {
+		return err
+	}
+	var hint shared.JSONHint
+	if errors.Is(err, auth.ErrKeychainAccessDenied) || errors.Is(err, auth.ErrKeychainInteractionNotAllowed) {
+		hint = `Run ` + "`asc storekit auth status`" + ` once in Terminal and choose "Always Allow" so keychain credentials can be removed.`
+	} else {
+		hint = `Check StoreKit keychain access with ` + "`asc storekit auth status`" + ` before retrying credential removal.`
+	}
+	err = shared.WithDiagnostic(err, shared.DiagnosticDependencyFailed, "")
+	return shared.WithRecoveryHints(err, string(hint), hint)
 }
 
 func credentialsFromEnvironment() (storekitapi.Credentials, bool, error) {

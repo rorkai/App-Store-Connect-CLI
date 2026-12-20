@@ -1,6 +1,7 @@
 package iap
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -10,7 +11,10 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestCompletedReplacementCommandPreservesLiteralPOSIXArguments(t *testing.T) {
@@ -144,8 +148,19 @@ func zshReplacementCommandArguments(t *testing.T, command string) []string {
 
 func TestWaitForIAPReviewScreenshotDeliveryQuotesScreenshotIDOnTimeout(t *testing.T) {
 	screenshotID := "shot $(printf INJECTED)"
-	quoted := shellQuotedRemediationArgument(screenshotID, "SCREENSHOT_ID")
-	if quoted != "'shot $(printf INJECTED)'" {
-		t.Fatalf("shellQuotedRemediationArgument(%q) = %q, want single-quoted literal", screenshotID, quoted)
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+
+	_, err := waitForIAPReviewScreenshotDelivery(ctx, shared.DefaultDeps(), nil, screenshotID)
+	if err == nil {
+		t.Fatal("waitForIAPReviewScreenshotDelivery() error = nil, want timeout error")
+	}
+	wantArg := "'shot $(printf INJECTED)'"
+	if runtime.GOOS == "windows" {
+		wantArg = "SCREENSHOT_ID"
+	}
+	wantCmd := "`asc iap review-screenshots view --screenshot-id " + wantArg + " --output json`"
+	if !strings.Contains(err.Error(), wantCmd) {
+		t.Fatalf("timeout error = %q, want remediation command %q", err.Error(), wantCmd)
 	}
 }

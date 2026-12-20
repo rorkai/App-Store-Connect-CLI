@@ -403,8 +403,11 @@ func TestDoctorInspectStorageReusesKeychainCheck(t *testing.T) {
 
 func TestKeychainErrSecNotAvailableTreatedAsUnavailableNotDenied(t *testing.T) {
 	notAvailErr := errors.New("Failed to query keychain: No keychain is available. (-25291)")
-	if !isKeyringUnavailable(notAvailErr) {
-		t.Fatalf("isKeyringUnavailable(-25291) = false, want true")
+	if isKeyringUnavailable(notAvailErr) {
+		t.Fatalf("isKeyringUnavailable(-25291) = true, want false (backend exists, session unavailable)")
+	}
+	if !isKeychainSessionUnavailableError(notAvailErr) {
+		t.Fatalf("isKeychainSessionUnavailableError(-25291) = false, want true")
 	}
 	if isKeychainAccessDeniedError(notAvailErr) {
 		t.Fatalf("isKeychainAccessDeniedError(-25291) = true, want false")
@@ -414,8 +417,8 @@ func TestKeychainErrSecNotAvailableTreatedAsUnavailableNotDenied(t *testing.T) {
 	}
 
 	deniedErr := errors.New("Failed to query keychain: (-25293)")
-	if isKeyringUnavailable(deniedErr) {
-		t.Fatalf("isKeyringUnavailable(-25293) = true, want false")
+	if isKeychainSessionUnavailableError(deniedErr) {
+		t.Fatalf("isKeychainSessionUnavailableError(-25293) = true, want false")
 	}
 	if !isKeychainAccessDeniedError(deniedErr) {
 		t.Fatalf("isKeychainAccessDeniedError(-25293) = false, want true")

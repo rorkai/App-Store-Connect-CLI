@@ -17,9 +17,10 @@ import (
 )
 
 func isKeyringUnavailable(err error) bool {
-	if errors.Is(err, keyring.ErrNoAvailImpl) {
-		return true
-	}
+	return errors.Is(err, keyring.ErrNoAvailImpl)
+}
+
+func isKeychainSessionUnavailableError(err error) bool {
 	if err == nil {
 		return false
 	}

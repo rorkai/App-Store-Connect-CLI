@@ -920,9 +920,9 @@ func existingLoginProfileNames(bypassKeychain, local bool) ([]string, error) {
 		for _, credential := range credentials {
 			names = appendProfileName(names, credential.Name)
 		}
-		if globalPath, pathErr := config.GlobalPath(); pathErr == nil && strings.TrimSpace(globalPath) != "" {
-			if globalCfg, loadErr := config.LoadAt(globalPath); loadErr == nil {
-				names = appendConfigProfileNames(names, globalCfg)
+		if defaultPath, pathErr := config.DefaultWritePath(); pathErr == nil && strings.TrimSpace(defaultPath) != "" {
+			if defaultCfg, loadErr := config.LoadAt(defaultPath); loadErr == nil {
+				names = appendConfigProfileNames(names, defaultCfg)
 			}
 		}
 		return names, nil

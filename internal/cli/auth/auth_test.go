@@ -2737,6 +2737,15 @@ func TestExistingLoginProfileNamesIncludesLegacyGlobalConfig(t *testing.T) {
 	if !slices.Contains(names, defaultLoginProfileName) {
 		t.Fatalf("existingLoginProfileNames() = %v, want %q from legacy global config", names, defaultLoginProfileName)
 	}
+
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "isolated-config.json"))
+	isolatedNames, err := existingLoginProfileNames(false, false)
+	if err != nil {
+		t.Fatalf("existingLoginProfileNames(isolated) error: %v", err)
+	}
+	if len(isolatedNames) != 0 {
+		t.Fatalf("existingLoginProfileNames(isolated) = %v, want empty when ASC_CONFIG_PATH is isolated", isolatedNames)
+	}
 }
 
 func TestAuthSwitchPartialListPreservesConfigWarningError(t *testing.T) {

@@ -377,24 +377,40 @@ func keychainReadError(err error) error {
 func removeFromKeychain(name string) error {
 	kr, err := openStoreKitKeyring()
 	if err != nil {
-		return err
+		if isKeyringUnavailable(err) {
+			return err
+		}
+		return keychainReadError(err)
 	}
-	return kr.Remove(storeKitKeyringItemPrefix + strings.TrimSpace(name))
+	err = kr.Remove(storeKitKeyringItemPrefix + strings.TrimSpace(name))
+	if err != nil && !errors.Is(err, keyring.ErrKeyNotFound) && !isKeyringUnavailable(err) {
+		return keychainReadError(err)
+	}
+	return err
 }
 
 func removeAllFromKeychain() error {
 	kr, err := openStoreKitKeyring()
 	if err != nil {
-		return err
+		if isKeyringUnavailable(err) {
+			return err
+		}
+		return keychainReadError(err)
 	}
 	keys, err := kr.Keys()
 	if err != nil {
-		return err
+		if isKeyringUnavailable(err) {
+			return err
+		}
+		return keychainReadError(err)
 	}
 	for _, key := range keys {
 		if strings.HasPrefix(key, storeKitKeyringItemPrefix) {
 			if err := kr.Remove(key); err != nil && !errors.Is(err, keyring.ErrKeyNotFound) {
-				return err
+				if isKeyringUnavailable(err) {
+					return err
+				}
+				return keychainReadError(err)
 			}
 		}
 	}
