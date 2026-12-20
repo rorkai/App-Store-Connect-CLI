@@ -194,7 +194,7 @@ func webAppCreateOutcomeUnknownHint(err error, opts AppsCreateRunOptions, access
 }
 
 func webAppCreateAccessConflictHint(err error, opts AppsCreateRunOptions) error {
-	const jsonHint = "An app with this bundle ID, SKU, or name may already exist on this account, and the requested --access change was not applied (--if-exists skip cannot be combined with --access). Check asc apps list --bundle-id BUNDLE_ID and asc apps list --sku SKU; verify whether the matching app already exists before applying app access separately, or choose a different --name, --bundle-id, or --sku before retrying."
+	const jsonHint = "An app with this bundle ID, SKU, or name may already exist on this account, and the requested --access change was not applied (--if-exists skip cannot be combined with --access). Check asc apps list --bundle-id BUNDLE_ID and asc apps list --sku SKU, passing the same --profile and --strict-auth flags as the failed command; verify whether the matching app already exists before applying app access separately, or choose a different --name, --bundle-id, or --sku before retrying."
 	rootFlags, ok := shared.RootFlagsForNextCommand()
 	if !ok {
 		const fallback = "An app with this bundle ID, SKU, or name may already exist on this account, and the requested --access change was not applied (--if-exists skip cannot be combined with --access). Check the same account for an existing app with this bundle ID or SKU before applying app access separately, or choose a different --name, --bundle-id, or --sku before retrying."

@@ -467,8 +467,8 @@ func TestRunAppsCreateDuplicateNameHintRespectsAutoRenameAndSameAccount(t *testi
 				if !strings.Contains(hinted.Hint, "--access change was not applied") || !strings.Contains(hinted.Hint, "asc apps list --bundle-id") || !strings.Contains(hinted.Hint, "asc apps list --sku") {
 					t.Fatalf("hint = %q, want unapplied --access guidance with bundle-id and sku lookups", hinted.Hint)
 				}
-				if !strings.Contains(jsonHint, "--access change was not applied") || !strings.Contains(jsonHint, "asc apps list --bundle-id BUNDLE_ID") || !strings.Contains(jsonHint, "asc apps list --sku SKU") {
-					t.Fatalf("jsonHint = %q, want templated unapplied --access guidance with bundle-id and sku lookups", jsonHint)
+				if !strings.Contains(jsonHint, "--access change was not applied") || !strings.Contains(jsonHint, "asc apps list --bundle-id BUNDLE_ID") || !strings.Contains(jsonHint, "asc apps list --sku SKU") || !strings.Contains(jsonHint, "same --profile and --strict-auth flags as the failed command") {
+					t.Fatalf("jsonHint = %q, want templated unapplied --access guidance with bundle-id and sku lookups scoped to the failed command's auth flags", jsonHint)
 				}
 			})
 		}
