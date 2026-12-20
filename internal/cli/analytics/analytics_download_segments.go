@@ -352,10 +352,10 @@ func stageAnalyticsSegment(ctx context.Context, d *shared.Deps, client *asc.Clie
 		return asc.AnalyticsReportSegmentDownload{}, err
 	}
 	if expectedSize := segment.Attributes.SizeInBytes; expectedSize > 0 && size != expectedSize {
-		return asc.AnalyticsReportSegmentDownload{}, fmt.Errorf("size mismatch: downloaded %d bytes, expected %d", size, expectedSize)
+		return asc.AnalyticsReportSegmentDownload{}, analyticsSegmentIntegrityError(fmt.Errorf("size mismatch: downloaded %d bytes, expected %d", size, expectedSize))
 	}
 	if checksum != nil && !strings.EqualFold(hex.EncodeToString(checksum.Sum(nil)), expected) {
-		return asc.AnalyticsReportSegmentDownload{}, errors.New("MD5 checksum mismatch")
+		return asc.AnalyticsReportSegmentDownload{}, analyticsSegmentIntegrityError(errors.New("MD5 checksum mismatch"))
 	}
 	result := asc.AnalyticsReportSegmentDownload{SegmentID: segment.ID, FilePath: filepath.Join(outputDir, compressed), FileSize: size}
 	if !decompress {

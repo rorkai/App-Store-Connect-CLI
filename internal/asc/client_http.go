@@ -1062,7 +1062,17 @@ func validateAnalyticsDownloadURL(downloadURL string) error {
 	if host == "" {
 		return fmt.Errorf("rejected analytics download URL with empty host")
 	}
-	return fmt.Errorf("rejected analytics download URL from untrusted host %q", parsedURL.Host)
+	return &UntrustedAnalyticsHostError{Host: parsedURL.Host}
+}
+
+// UntrustedAnalyticsHostError reports an analytics download URL on a host
+// outside the allowlist. It names the host only, never the signed URL.
+type UntrustedAnalyticsHostError struct {
+	Host string
+}
+
+func (e *UntrustedAnalyticsHostError) Error() string {
+	return fmt.Sprintf("rejected analytics download URL from untrusted host %q", e.Host)
 }
 
 func (c *Client) doStream(ctx context.Context, path string, accept string) (*http.Response, error) {

@@ -3,6 +3,7 @@ package analytics
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -767,8 +768,30 @@ func streamAnalyticsReport(ctx context.Context, d *shared.Deps, client *asc.Clie
 		}
 		return size, nil
 	}, asc.ResolveRetryOptions())
+	if _, ok := errors.AsType[*asc.UntrustedAnalyticsHostError](err); ok {
+		return written, analyticsUpstreamFailure(err, "asc only downloads analytics reports from Apple's hosts, and App Store Connect returned a link on another host. Update asc; if this persists, report the host at https://github.com/rorkai/App-Store-Connect-CLI/issues.")
+	}
 	return written, shared.WithDownloadTimeoutHint(ctx, requestCtx, err)
 }
+
+// analyticsSegmentIntegrityError reports a segment whose bytes do not match
+// the size or checksum App Store Connect listed for it.
+func analyticsSegmentIntegrityError(err error) error {
+	return analyticsUpstreamFailure(err, "The segment download was incomplete or corrupted, so nothing was saved. Rerun the command to download it again.")
+}
+
+// analyticsUpstreamFailure types a download that App Store Connect's report
+// data or link made unusable as a failed request rather than a CLI bug.
+func analyticsUpstreamFailure(err error, hint string) error {
+	err = &shared.HintedError{Err: malformedAnalyticsDownload{err}, Hint: hint}
+	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, shared.JSONHint(hint)), shared.DiagnosticRequestFailed, "")
+}
+
+type malformedAnalyticsDownload struct{ error }
+
+func (e malformedAnalyticsDownload) Unwrap() error { return e.error }
+
+func (malformedAnalyticsDownload) MalformedUpstreamResponse() bool { return true }
 
 // analyticsNotFoundError classifies a report resource that does not exist for
 // the requested lookup as not found while keeping the rendered message.

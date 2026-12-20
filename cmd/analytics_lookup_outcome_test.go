@@ -17,6 +17,8 @@ import (
 func TestRunAnalyticsLookupFailureOutcome(t *testing.T) {
 	const requestID = "11111111-2222-3333-4444-555555555555"
 	const segmentURL = "https://example.com/segment.csv.gz"
+	const segmentIntegrityHint = "The segment download was incomplete or corrupted, so nothing was saved. Rerun the command to download it again."
+	const untrustedHostHint = "asc only downloads analytics reports from Apple's hosts, and App Store Connect returned a link on another host. Update asc; if this persists, report the host at https://github.com/rorkai/App-Store-Connect-CLI/issues."
 
 	tests := []struct {
 		name           string
@@ -83,6 +85,35 @@ func TestRunAnalyticsLookupFailureOutcome(t *testing.T) {
 			wantOutcome:   telemetry.OutcomeExpectedNegative,
 			wantDiagnosis: shared.DiagnosticFileInvalidFormat,
 			wantParameter: "--decompress",
+		},
+		{
+			name:          "download all segments with a truncated segment",
+			args:          []string{"analytics", "download", "--request-id", requestID, "--instance-id", "inst-1", "--all-segments", "--output-dir", "report"},
+			segments:      `[{"type":"analyticsReportSegments","id":"seg-1","attributes":{"url":"https://mzstatic.com/segment.gz","sizeInBytes":64}}]`,
+			segmentBody:   "partial",
+			wantExit:      ExitError,
+			wantStderr:    "Error: analytics download: segment \"seg-1\": size mismatch: downloaded 7 bytes, expected 64\nHint: " + segmentIntegrityHint,
+			wantOutcome:   telemetry.OutcomeTransportError,
+			wantDiagnosis: shared.DiagnosticRequestFailed,
+		},
+		{
+			name:          "download all segments with a corrupted segment",
+			args:          []string{"analytics", "download", "--request-id", requestID, "--instance-id", "inst-1", "--all-segments", "--output-dir", "report"},
+			segments:      `[{"type":"analyticsReportSegments","id":"seg-1","attributes":{"url":"https://mzstatic.com/segment.gz","sizeInBytes":7,"checksum":"00000000000000000000000000000000"}}]`,
+			segmentBody:   "corrupt",
+			wantExit:      ExitError,
+			wantStderr:    "Error: analytics download: segment \"seg-1\": MD5 checksum mismatch\nHint: " + segmentIntegrityHint,
+			wantOutcome:   telemetry.OutcomeTransportError,
+			wantDiagnosis: shared.DiagnosticRequestFailed,
+		},
+		{
+			name:          "download all segments from an untrusted host",
+			args:          []string{"analytics", "download", "--request-id", requestID, "--instance-id", "inst-1", "--all-segments", "--output-dir", "report"},
+			segments:      `[{"type":"analyticsReportSegments","id":"seg-1","attributes":{"url":"https://reports.example.com/segment.gz?token=private-signature"}}]`,
+			wantExit:      ExitError,
+			wantStderr:    "Error: analytics download: segment \"seg-1\": failed to download report: analytics download: rejected analytics download URL from untrusted host \"reports.example.com\"\nHint: " + untrustedHostHint,
+			wantOutcome:   telemetry.OutcomeTransportError,
+			wantDiagnosis: shared.DiagnosticRequestFailed,
 		},
 		{
 			name:          "download since into an unwritable output directory parent",
