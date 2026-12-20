@@ -166,16 +166,16 @@ func resolveReviewDigestCursor(d *shared.Deps, path string, since time.Time) (ti
 	if path != "" {
 		data, exists, err := readReviewDigestState(d, path)
 		if err != nil {
-			return time.Time{}, "", fmt.Errorf("reviews digest: read --state-file: %w", err)
+			return time.Time{}, "", shared.ClassifyLocalFileError(fmt.Errorf("reviews digest: read --state-file: %w", err), "--state-file", "")
 		}
 		if exists {
 			var state reviewDigestState
 			if err := json.Unmarshal(data, &state); err != nil {
-				return time.Time{}, "", fmt.Errorf("reviews digest: --state-file %q is not valid JSON: %w", path, err)
+				return time.Time{}, "", shared.ClassifyLocalFileError(fmt.Errorf("reviews digest: --state-file %q is not valid JSON: %w", path, err), "--state-file", shared.DiagnosticFileInvalidFormat)
 			}
 			cursor, ok := shared.ParseRFC3339Date(state.Cursor)
 			if !ok {
-				return time.Time{}, "", fmt.Errorf("reviews digest: --state-file %q has no valid cursor", path)
+				return time.Time{}, "", shared.ClassifyLocalFileError(fmt.Errorf("reviews digest: --state-file %q has no valid cursor", path), "--state-file", shared.DiagnosticFileInvalidFormat)
 			}
 			return cursor, "stateFile", nil
 		}

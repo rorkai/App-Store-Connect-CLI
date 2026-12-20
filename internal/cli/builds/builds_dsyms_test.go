@@ -1,9 +1,16 @@
 package builds
 
 import (
+	"context"
 	"errors"
 	"flag"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
 func TestDsymsRequiresBuildOrApp(t *testing.T) {
@@ -177,5 +184,56 @@ func TestValidateResolveBuildOptions_BuildIgnoresDefaultAppID(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("expected direct --build-id selection to ignore ASC_APP_ID fallback, got %v", err)
+	}
+}
+
+func TestDSYMDownloadStatusErrorClassificationAndHint(t *testing.T) {
+	tests := []struct {
+		status      int
+		wantRefused bool
+	}{
+		{status: http.StatusUnauthorized, wantRefused: true},
+		{status: http.StatusForbidden, wantRefused: true},
+		{status: http.StatusNotFound, wantRefused: true},
+		{status: http.StatusGone, wantRefused: true},
+		{status: http.StatusInternalServerError, wantRefused: false},
+	}
+
+	for _, tc := range tests {
+		transport := roundTripFunc(func(*http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: tc.status,
+				Body:       io.NopCloser(strings.NewReader("err")),
+			}, nil
+		})
+		d := dsymDownloadTestDeps(transport)
+		root, err := rootfs.New(t.TempDir())
+		if err != nil {
+			t.Fatalf("rootfs.New: %v", err)
+		}
+		t.Cleanup(func() { _ = root.Close() })
+
+		_, _, dlErr := downloadDSYMInRoot(context.Background(), d, "https://cdn.example.com/app.dSYM.zip", root, "app.dSYM.zip")
+		_, _, hashErr := hashRemoteDSYM(context.Background(), transport, "https://cdn.example.com/app.dSYM.zip")
+
+		for _, err := range []error{dlErr, hashErr} {
+			if err == nil {
+				t.Fatalf("status %d: expected error, got nil", tc.status)
+			}
+			var statusErr interface{ HTTPStatusCode() int }
+			if !errors.As(err, &statusErr) || statusErr.HTTPStatusCode() != tc.status {
+				t.Fatalf("status %d: HTTPStatusCode() = %v, want %d", tc.status, statusErr, tc.status)
+			}
+			var refusedErr interface{ SignedLinkRefused() bool }
+			gotRefused := errors.As(err, &refusedErr) && refusedErr.SignedLinkRefused()
+			if gotRefused != tc.wantRefused {
+				t.Fatalf("status %d: SignedLinkRefused() = %v, want %v", tc.status, gotRefused, tc.wantRefused)
+			}
+			var hinted *shared.HintedError
+			hasHint := errors.As(err, &hinted) && strings.Contains(hinted.Hint, "expired")
+			if hasHint != tc.wantRefused {
+				t.Fatalf("status %d: expiry hint present = %v, want %v (err=%v)", tc.status, hasHint, tc.wantRefused, err)
+			}
+		}
 	}
 }

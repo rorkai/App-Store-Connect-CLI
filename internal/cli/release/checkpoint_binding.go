@@ -86,14 +86,11 @@ func verifyResumedCheckpointBinding(
 
 	if checkpoint.Completed[stepAttachBuild] {
 		attachedBuildID, buildErr := attachedAppStoreVersionBuildID(ctx, client, versionID)
-		attachDiscarded := false
 		switch {
 		case buildErr != nil:
-			attachDiscarded = true
 			delete(checkpoint.Completed, stepAttachBuild)
 			emitMessage("Rechecking %s: could not confirm the build attached to version %s (%v).", stepAttachBuild, versionID, buildErr)
 		case attachedBuildID != strings.TrimSpace(opts.BuildID):
-			attachDiscarded = true
 			delete(checkpoint.Completed, stepAttachBuild)
 			emitMessage(
 				"Rechecking %s: version %s currently has build %q attached, not %q.",
@@ -102,36 +99,6 @@ func verifyResumedCheckpointBinding(
 				attachedBuildID,
 				strings.TrimSpace(opts.BuildID),
 			)
-		}
-		// Readiness was validated against whatever build was attached at the
-		// time, so an unproven attachment invalidates that result as well.
-		if attachDiscarded && checkpoint.Completed[stepValidateReadiness] {
-			delete(checkpoint.Completed, stepValidateReadiness)
-			emitMessage("Rechecking %s: it depends on %s, which could not be confirmed.", stepValidateReadiness, stepAttachBuild)
-		}
-	}
-
-	// A real run completes the pipeline in order and persists each step before
-	// the next one starts, so a completed validate_readiness always follows
-	// completed prerequisites. An unsigned checkpoint can claim otherwise: the
-	// pipeline would then apply the missing mutation and skip readiness, leaving
-	// the version unvalidated against the state that mutation produced.
-	if checkpoint.Completed[stepValidateReadiness] {
-		prerequisites := []string{stepEnsureVersion, stepApplyMetadata, stepAttachBuild}
-		if strings.TrimSpace(opts.RoutingCoverageFile) != "" {
-			prerequisites = append(prerequisites, stepApplyRoutingCoverage)
-		}
-		for _, prerequisite := range prerequisites {
-			if checkpoint.Completed[prerequisite] {
-				continue
-			}
-			delete(checkpoint.Completed, stepValidateReadiness)
-			emitMessage(
-				"Rechecking %s: prerequisite step %s is not complete, so readiness must run again after it does.",
-				stepValidateReadiness,
-				prerequisite,
-			)
-			break
 		}
 	}
 

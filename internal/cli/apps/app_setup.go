@@ -106,11 +106,7 @@ Examples:
 
 			bundleIDValue := strings.TrimSpace(*bundleID)
 			primaryLocaleValue := strings.TrimSpace(*primaryLocale)
-
 			localeValue := strings.TrimSpace(*locale)
-			if localeValue == "" && primaryLocaleValue != "" {
-				localeValue = primaryLocaleValue
-			}
 
 			nameValue := strings.TrimSpace(*name)
 			subtitleValue := strings.TrimSpace(*subtitle)
@@ -135,6 +131,9 @@ Examples:
 					return d.UsageErr(fmt.Errorf("app-setup info set: %w", err))
 				}
 				primaryLocaleValue = canonicalLocale
+			}
+			if localeValue == "" && primaryLocaleValue != "" {
+				localeValue = primaryLocaleValue
 			}
 			if hasLocalization && localeValue == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --locale is required for app info localization updates")
@@ -615,5 +614,5 @@ func appSetupLocalizationUploadReportedError(failed int, uploadErr error, artifa
 	if strings.TrimSpace(artifactError) != "" {
 		message += "; write failure artifact: " + artifactError
 	}
-	return shared.NewReportedError(fmt.Errorf("%s", message))
+	return shared.NewReportedError(shared.NewErrorWithCause(errors.New(message), shared.KeepReadOnlyRefusal(nil, uploadErr)))
 }

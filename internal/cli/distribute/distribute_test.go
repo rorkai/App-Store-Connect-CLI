@@ -185,3 +185,55 @@ func TestClassifyIPAErrorTypesBundleConflictOnOutputDir(t *testing.T) {
 		t.Fatalf("diagnostic = %+v, %t; want resource_conflict on --output-dir", diagnostic, ok)
 	}
 }
+
+func TestDistributeCommandsClassifyMissingLocalPaths(t *testing.T) {
+	missingIPA := filepath.Join(t.TempDir(), "missing.ipa")
+	missingBundle := filepath.Join(t.TempDir(), "missing-bundle")
+	receipt := filepath.Join(t.TempDir(), "receipt.json")
+	linkPath := filepath.Join(t.TempDir(), "link.json")
+
+	cases := []struct {
+		name      string
+		cmd       *ffcli.Command
+		args      []string
+		wantParam string
+	}{
+		{
+			name:      "inspect missing ipa",
+			cmd:       inspectCommand(newDistributeTestDeps()),
+			args:      []string{"--ipa", missingIPA},
+			wantParam: "--ipa",
+		},
+		{
+			name:      "prepare missing ipa",
+			cmd:       prepareCommand(newDistributeTestDeps()),
+			args:      []string{"--ipa", missingIPA},
+			wantParam: "--ipa",
+		},
+		{
+			name:      "publish missing bundle dir",
+			cmd:       newPublishCommand(newDistributeTestDeps()),
+			args:      []string{"--bundle-dir", missingBundle, "--endpoint", "https://s3.example.com", "--prefix", "builds", "--bucket", "my-bucket", "--region", "us-east-1", "--receipt", receipt, "--link-path", linkPath},
+			wantParam: "--bundle-dir",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.cmd.FlagSet.Parse(tc.args); err != nil {
+				t.Fatalf("parse flags: %v", err)
+			}
+			err := tc.cmd.Exec(context.Background(), nil)
+			if err == nil {
+				t.Fatal("expected error, got nil")
+			}
+			if !shared.IsValidationError(err) {
+				t.Fatalf("expected validation error, got %v", err)
+			}
+			diag, ok := shared.DiagnosticFromError(err)
+			if !ok || diag.Code != shared.DiagnosticFileNotFound || diag.Parameter != tc.wantParam {
+				t.Fatalf("diagnostic = %+v (ok=%v), want %s on %s", diag, ok, shared.DiagnosticFileNotFound, tc.wantParam)
+			}
+		})
+	}
+}

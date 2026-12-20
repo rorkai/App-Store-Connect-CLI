@@ -454,9 +454,7 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 		report.UnreadableSubscriptionGroups = *unreadableSubscriptionGroups
 	}
 	if opts.Deep {
-		deepCtx, cancelDeep := d.Timeout(ctx)
-		check, finding := collectIAPAttachmentDeepCheck(deepCtx, client, report, iaps, iapFetchSkipReason)
-		cancelDeep()
+		check, finding := collectIAPAttachmentDeepCheck(ctx, client, report, iaps, iapFetchSkipReason)
 		if ctx.Err() != nil {
 			return validation.Report{}, ctx.Err()
 		}

@@ -1,10 +1,17 @@
 package builds
 
 import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 func TestParseOlderThanDuration(t *testing.T) {
@@ -120,4 +127,89 @@ func TestBuildExpireAllItem(t *testing.T) {
 	if item.ID != "build-1" || item.Version != "1.2.3" || item.AgeDays != 40 {
 		t.Fatalf("unexpected expire-all item: %+v", item)
 	}
+}
+
+func TestBuildsExpireAllPreservesReadOnlyRefusalAndFirstError(t *testing.T) {
+	t.Run("preserves readonly refusal in batch write error", func(t *testing.T) {
+		var patchOrder []string
+		client := newBuildsWaitTestClient(t, func(req *http.Request) (*http.Response, error) {
+			if req.Method == http.MethodGet && req.URL.Path == "/v1/builds" {
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(`{"data":[{"type":"builds","id":"b-1","attributes":{"version":"2","uploadedDate":"2025-01-02T00:00:00Z"}},{"type":"builds","id":"b-2","attributes":{"version":"1","uploadedDate":"2025-01-01T00:00:00Z"}}]}`)),
+				}, nil
+			}
+			if req.Method == http.MethodPatch && req.URL.Path == "/v1/builds/b-1" {
+				patchOrder = append(patchOrder, req.URL.Path)
+				return &http.Response{
+					StatusCode: http.StatusInternalServerError,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(`{"errors":[{"status":"500","code":"INTERNAL_ERROR","title":"Internal Error"}]}`)),
+				}, nil
+			}
+			if req.Method == http.MethodPatch && req.URL.Path == "/v1/builds/b-2" {
+				patchOrder = append(patchOrder, req.URL.Path)
+				return nil, readonly.ErrRefused
+			}
+			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+			return nil, nil
+		})
+		d, _ := newBuildsTestDeps(func() (*asc.Client, error) { return client, nil })
+		cmd := newBuildsExpireAllCommand(d)
+		if err := cmd.FlagSet.Parse([]string{"--app", "app-1", "--older-than", "1d", "--confirm", "--output", "json"}); err != nil {
+			t.Fatalf("parse flags: %v", err)
+		}
+		err := cmd.Exec(context.Background(), nil)
+		if err == nil {
+			t.Fatal("expected error, got nil")
+		}
+		if len(patchOrder) != 2 || patchOrder[0] != "/v1/builds/b-1" || patchOrder[1] != "/v1/builds/b-2" {
+			t.Fatalf("expected HTTP 500 before readonly refusal, got patch order %v", patchOrder)
+		}
+		var batchErr *shared.BatchWriteError
+		if !errors.As(err, &batchErr) {
+			t.Fatalf("expected *shared.BatchWriteError, got %T (%v)", err, err)
+		}
+		if !errors.Is(err, readonly.ErrRefused) {
+			t.Fatalf("expected readonly.ErrRefused in cause chain, got %v", err)
+		}
+	})
+
+	t.Run("preserves first failure when no readonly refusal", func(t *testing.T) {
+		client := newBuildsWaitTestClient(t, func(req *http.Request) (*http.Response, error) {
+			if req.Method == http.MethodGet && req.URL.Path == "/v1/builds" {
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(`{"data":[{"type":"builds","id":"b-1","attributes":{"version":"1","uploadedDate":"2025-01-01T00:00:00Z"}}]}`)),
+				}, nil
+			}
+			if req.Method == http.MethodPatch && req.URL.Path == "/v1/builds/b-1" {
+				return &http.Response{
+					StatusCode: http.StatusForbidden,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(`{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden"}]}`)),
+				}, nil
+			}
+			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+			return nil, nil
+		})
+		d, _ := newBuildsTestDeps(func() (*asc.Client, error) { return client, nil })
+		cmd := newBuildsExpireAllCommand(d)
+		if err := cmd.FlagSet.Parse([]string{"--app", "app-1", "--older-than", "1d", "--confirm", "--output", "json"}); err != nil {
+			t.Fatalf("parse flags: %v", err)
+		}
+		err := cmd.Exec(context.Background(), nil)
+		if err == nil {
+			t.Fatal("expected error, got nil")
+		}
+		var batchErr *shared.BatchWriteError
+		if !errors.As(err, &batchErr) {
+			t.Fatalf("expected *shared.BatchWriteError, got %T (%v)", err, err)
+		}
+		if !errors.Is(err, asc.ErrForbidden) {
+			t.Fatalf("expected asc.ErrForbidden in cause chain, got %v", err)
+		}
+	})
 }

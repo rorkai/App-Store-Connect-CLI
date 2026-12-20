@@ -3,6 +3,8 @@ package reviews
 import (
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestCollectReviewDigestVersionsBoundedConcurrencyAndDeterministicAssignment(t *testing.T) {
@@ -243,4 +246,44 @@ func TestCollectReviewDigestVersionsStopsOnceEveryReviewIsAssigned(t *testing.T)
 			})
 		})
 	}
+}
+
+func TestResolveReviewDigestCursorClassifiesLocalStateFileErrors(t *testing.T) {
+	d, _, _ := newReviewTestDeps(nil)
+
+	t.Run("invalid JSON state file", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "state.json")
+		if err := os.WriteFile(path, []byte("{not-json"), 0o600); err != nil {
+			t.Fatalf("write state file: %v", err)
+		}
+		_, _, err := resolveReviewDigestCursor(d, path, time.Time{})
+		if err == nil {
+			t.Fatal("expected error, got nil")
+		}
+		if !shared.IsValidationError(err) {
+			t.Fatalf("expected validation error, got %v", err)
+		}
+		diag, ok := shared.DiagnosticFromError(err)
+		if !ok || diag.Code != shared.DiagnosticFileInvalidFormat || diag.Parameter != "--state-file" {
+			t.Fatalf("diagnostic = %+v (ok=%v), want %s on --state-file", diag, ok, shared.DiagnosticFileInvalidFormat)
+		}
+	})
+
+	t.Run("missing cursor in state file", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "state.json")
+		if err := os.WriteFile(path, []byte(`{"cursor":"invalid"}`), 0o600); err != nil {
+			t.Fatalf("write state file: %v", err)
+		}
+		_, _, err := resolveReviewDigestCursor(d, path, time.Time{})
+		if err == nil {
+			t.Fatal("expected error, got nil")
+		}
+		if !shared.IsValidationError(err) {
+			t.Fatalf("expected validation error, got %v", err)
+		}
+		diag, ok := shared.DiagnosticFromError(err)
+		if !ok || diag.Code != shared.DiagnosticFileInvalidFormat || diag.Parameter != "--state-file" {
+			t.Fatalf("diagnostic = %+v (ok=%v), want %s on --state-file", diag, ok, shared.DiagnosticFileInvalidFormat)
+		}
+	})
 }

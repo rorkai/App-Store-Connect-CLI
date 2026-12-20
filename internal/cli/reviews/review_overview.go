@@ -179,15 +179,15 @@ Examples:
 				return fmt.Errorf("review doctor: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			resolvedAppID, err = shared.ResolveAppIDWithLookup(requestCtx, client, resolvedAppID)
+			lookupCtx, cancelLookup := d.Timeout(ctx)
+			resolvedAppID, err = shared.ResolveAppIDWithLookup(lookupCtx, client, resolvedAppID)
 			if err != nil {
+				cancelLookup()
 				return fmt.Errorf("review doctor: %w", err)
 			}
 
-			versionContext, err := resolveReviewVersion(requestCtx, client, resolvedAppID, versionValue, versionIDValue, platformValue)
+			versionContext, err := resolveReviewVersion(lookupCtx, client, resolvedAppID, versionValue, versionIDValue, platformValue)
+			cancelLookup()
 			if err != nil {
 				return fmt.Errorf("review doctor: %w", err)
 			}
@@ -199,14 +199,18 @@ Examples:
 				reportErr   error
 			)
 			if versionContext == nil {
-				snapshot, snapshotErr = completeReviewSnapshot(requestCtx, client, resolvedAppID, versionContext, platformValue)
+				snapshotCtx, cancelSnapshot := d.Timeout(ctx)
+				snapshot, snapshotErr = completeReviewSnapshot(snapshotCtx, client, resolvedAppID, versionContext, platformValue)
+				cancelSnapshot()
 			} else {
-				workCtx, cancelWork := context.WithCancel(requestCtx)
+				workCtx, cancelWork := context.WithCancel(ctx)
 				var wg sync.WaitGroup
 				wg.Add(2)
 				go func() {
 					defer wg.Done()
-					snapshot, snapshotErr = completeReviewSnapshot(workCtx, client, resolvedAppID, versionContext, platformValue)
+					snapshotCtx, cancelSnapshot := d.Timeout(workCtx)
+					defer cancelSnapshot()
+					snapshot, snapshotErr = completeReviewSnapshot(snapshotCtx, client, resolvedAppID, versionContext, platformValue)
 					if snapshotErr != nil {
 						cancelWork()
 					}
