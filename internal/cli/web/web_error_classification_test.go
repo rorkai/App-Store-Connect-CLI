@@ -430,11 +430,11 @@ func TestRunAppsCreateDuplicateNameHintRespectsAutoRenameAndSameAccount(t *testi
 				if strings.Contains(hinted.Hint, "rerun with --if-exists skip") || strings.Contains(jsonHint, "rerun the same command with --if-exists skip") {
 					t.Fatalf("must not recommend --if-exists skip when --access is set; hint=%q jsonHint=%q", hinted.Hint, jsonHint)
 				}
-				if !strings.Contains(hinted.Hint, "--access change was not applied") || !strings.Contains(hinted.Hint, "asc apps list --bundle-id") {
-					t.Fatalf("hint = %q, want unapplied --access guidance and asc apps list", hinted.Hint)
+				if !strings.Contains(hinted.Hint, "--access change was not applied") || !strings.Contains(hinted.Hint, "asc apps list --bundle-id") || !strings.Contains(hinted.Hint, "asc apps list --sku") {
+					t.Fatalf("hint = %q, want unapplied --access guidance with bundle-id and sku lookups", hinted.Hint)
 				}
-				if !strings.Contains(jsonHint, "--access change was not applied") || !strings.Contains(jsonHint, "asc apps list --bundle-id BUNDLE_ID") {
-					t.Fatalf("jsonHint = %q, want templated unapplied --access guidance", jsonHint)
+				if !strings.Contains(jsonHint, "--access change was not applied") || !strings.Contains(jsonHint, "asc apps list --bundle-id BUNDLE_ID") || !strings.Contains(jsonHint, "asc apps list --sku SKU") {
+					t.Fatalf("jsonHint = %q, want templated unapplied --access guidance with bundle-id and sku lookups", jsonHint)
 				}
 			})
 		}

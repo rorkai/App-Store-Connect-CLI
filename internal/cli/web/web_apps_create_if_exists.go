@@ -194,11 +194,15 @@ func webAppCreateAccessConflictHint(err error, opts AppsCreateRunOptions) error 
 	if !ok {
 		bundleID = "BUNDLE_ID"
 	}
+	sku, ok := shared.ShellQuote(opts.SKU)
+	if !ok {
+		sku = "SKU"
+	}
 	return shared.WithRecoveryTemplate(
 		err,
-		"An app with this bundle ID, SKU, or name may already exist on this account, and the requested --access change was not applied (--if-exists skip cannot be combined with --access). Check asc apps list --bundle-id BUNDLE_ID; if it already exists, apply app access to that app separately, or choose a different --name before retrying.",
-		"BUNDLE_ID",
-		bundleID,
+		"An app with this bundle ID, SKU, or name may already exist on this account, and the requested --access change was not applied (--if-exists skip cannot be combined with --access). Check asc apps list --bundle-id BUNDLE_ID and asc apps list --sku SKU; verify whether the matching app already exists before applying app access separately, or choose a different --name, --bundle-id, or --sku before retrying.",
+		"BUNDLE_ID", bundleID,
+		"SKU", sku,
 	)
 }
 

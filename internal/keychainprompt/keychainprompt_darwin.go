@@ -40,11 +40,10 @@ var (
 
 	// suppressMu guards suppressCount, suppressOwned, and suppressActive:
 	// prompts stay off until every Suppress has been restored.
-	suppressMu        sync.Mutex
-	suppressCount     int
-	suppressOwned     bool
-	suppressActive    bool
-	activeLockWaiters sync.WaitGroup
+	suppressMu     sync.Mutex
+	suppressCount  int
+	suppressOwned  bool
+	suppressActive bool
 
 	interactionAllowed = func() (allowed, ok bool) {
 		var value C.Boolean
@@ -75,9 +74,10 @@ const (
 const unansweredHold = time.Hour
 
 type serialConfig struct {
-	dir     string
-	timeout time.Duration
-	after   func(time.Duration) <-chan time.Time
+	dir         string
+	timeout     time.Duration
+	after       func(time.Duration) <-chan time.Time
+	lockWaiters sync.WaitGroup
 }
 
 // Serialize makes keychain reads in this process wait for reads in other asc
@@ -225,12 +225,12 @@ func (g guard) serializedGet(c *serialConfig, key string) (keyring.Item, error) 
 	}
 	done := make(chan result, 1)
 	var abandoned, asked atomic.Bool
-	activeLockWaiters.Add(1)
+	c.lockWaiters.Add(1)
 	go func() {
 		waited := false
 		defer func() {
 			if !waited {
-				activeLockWaiters.Done()
+				c.lockWaiters.Done()
 			}
 		}()
 		if abandoned.Load() {
@@ -242,7 +242,7 @@ func (g guard) serializedGet(c *serialConfig, key string) (keyring.Item, error) 
 			return
 		}
 		waited = true
-		activeLockWaiters.Done()
+		c.lockWaiters.Done()
 		asked.Store(true)
 		item, err := g.read(key)
 		done <- result{item, err}

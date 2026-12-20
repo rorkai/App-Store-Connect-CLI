@@ -1190,6 +1190,10 @@ func TestSetPreviewFrameLegacyAndVideoDeliveryStateHandling(t *testing.T) {
 			switch r.Method + " " + r.URL.Path {
 			case "GET /v1/appPreviews/prev-legacy":
 				polls++
+				if polls > previewLegacyCompleteFallbackPolls {
+					writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"exceeded legacy fallback poll budget"}]}`)
+					return
+				}
 				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-legacy","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`)
 			case "PATCH /v1/appPreviews/prev-legacy":
 				patched = true
@@ -1213,7 +1217,7 @@ func TestSetPreviewFrameLegacyAndVideoDeliveryStateHandling(t *testing.T) {
 
 	t.Run("waits when videoDeliveryState transitions from absent to PROCESSING to COMPLETE", func(t *testing.T) {
 		polls := 0
-		patched := false
+		patchedOnPoll := 0
 		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.Method + " " + r.URL.Path {
 			case "GET /v1/appPreviews/prev-proc":
@@ -1227,10 +1231,7 @@ func TestSetPreviewFrameLegacyAndVideoDeliveryStateHandling(t *testing.T) {
 					writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-proc","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"}}}}`)
 				}
 			case "PATCH /v1/appPreviews/prev-proc":
-				if polls < 4 {
-					t.Fatalf("patched too early on poll %d while videoDeliveryState was still PROCESSING", polls)
-				}
-				patched = true
+				patchedOnPoll = polls
 				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-proc","attributes":{"videoDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:02.000"}}}`)
 			default:
 				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
@@ -1241,8 +1242,41 @@ func TestSetPreviewFrameLegacyAndVideoDeliveryStateHandling(t *testing.T) {
 		if err := SetPreviewFrame(ctx, client, "prev-proc", "00:00:02.000"); err != nil {
 			t.Fatalf("SetPreviewFrame() error: %v", err)
 		}
-		if polls != 4 || !patched {
-			t.Fatalf("polls=%d patched=%v, want polls=4 patched=true", polls, patched)
+		if polls != 4 || patchedOnPoll != 4 {
+			t.Fatalf("polls=%d patchedOnPoll=%d, want 4/4", polls, patchedOnPoll)
+		}
+	})
+
+	t.Run("keeps waiting when videoDeliveryState PROCESSING is followed by omitted video states", func(t *testing.T) {
+		polls := 0
+		patchedOnPoll := 0
+		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method + " " + r.URL.Path {
+			case "GET /v1/appPreviews/prev-sparse":
+				polls++
+				switch {
+				case polls == 1:
+					writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-sparse","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"PROCESSING"}}}}`)
+				case polls <= 1+previewLegacyCompleteFallbackPolls:
+					writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-sparse","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`)
+				default:
+					writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-sparse","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"}}}}`)
+				}
+			case "PATCH /v1/appPreviews/prev-sparse":
+				patchedOnPoll = polls
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-sparse","attributes":{"videoDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:03.000"}}}`)
+			default:
+				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+			}
+		}))
+
+		ctx := asc.WithMediaPollInterval(context.Background(), time.Millisecond)
+		if err := SetPreviewFrame(ctx, client, "prev-sparse", "00:00:03.000"); err != nil {
+			t.Fatalf("SetPreviewFrame() error: %v", err)
+		}
+		wantPolls := 2 + previewLegacyCompleteFallbackPolls
+		if polls != wantPolls || patchedOnPoll != wantPolls {
+			t.Fatalf("polls=%d patchedOnPoll=%d, want %d/%d", polls, patchedOnPoll, wantPolls, wantPolls)
 		}
 	})
 
@@ -1251,6 +1285,10 @@ func TestSetPreviewFrameLegacyAndVideoDeliveryStateHandling(t *testing.T) {
 		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == http.MethodGet && r.URL.Path == "/v1/appPreviews/prev-fail" {
 				polls++
+				if polls > 1 {
+					writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"exceeded fail-fast poll budget"}]}`)
+					return
+				}
 				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-fail","attributes":{"assetDeliveryState":{"state":"FAILED","errors":[{"code":"MEDIA_INVALID","description":"bad video"}]}}}}`)
 				return
 			}

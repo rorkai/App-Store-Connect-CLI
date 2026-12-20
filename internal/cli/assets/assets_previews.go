@@ -1540,6 +1540,7 @@ func SetPreviewFrame(ctx context.Context, client *asc.Client, previewID, timeCod
 const previewLegacyCompleteFallbackPolls = 3
 
 func setPreviewFrame(ctx context.Context, client *asc.Client, previewID, timeCode string) error {
+	sawVideoState := false
 	legacyCompletePolls := 0
 	if _, err := waitForAssetDeliveryState(ctx, previewID, func(ctx context.Context) (*asc.AssetDeliveryState, error) {
 		resp, err := client.GetAppPreview(ctx, previewID)
@@ -1548,6 +1549,7 @@ func setPreviewFrame(ctx context.Context, client *asc.Client, previewID, timeCod
 		}
 		video := resp.Data.Attributes.VideoDeliveryState
 		if video != nil && video.State != nil && strings.TrimSpace(*video.State) != "" {
+			sawVideoState = true
 			legacyCompletePolls = 0
 			state := &asc.AssetDeliveryState{State: *video.State}
 			for _, detail := range video.Errors {
@@ -1560,9 +1562,11 @@ func setPreviewFrame(ctx context.Context, client *asc.Client, previewID, timeCod
 			case "FAILED":
 				return asset, nil
 			case "COMPLETE":
-				legacyCompletePolls++
-				if legacyCompletePolls >= previewLegacyCompleteFallbackPolls {
-					return &asc.AssetDeliveryState{State: "COMPLETE"}, nil
+				if !sawVideoState {
+					legacyCompletePolls++
+					if legacyCompletePolls >= previewLegacyCompleteFallbackPolls {
+						return &asc.AssetDeliveryState{State: "COMPLETE"}, nil
+					}
 				}
 				return nil, nil
 			}
