@@ -89,12 +89,14 @@ func TestCloudKitConsoleSignInChecksTheConsole(t *testing.T) {
 
 func TestCloudKitConsoleTwoFactorChecksTheConsole(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		status   int
-		rejected bool
+		name       string
+		status     int
+		rejected   bool
+		wantStatus int
 	}{
-		{"accepted", http.StatusNoContent, false},
-		{"rejected", 421, true},
+		{"accepted", http.StatusNoContent, false, 0},
+		{"rejected", 421, true, http.StatusUnauthorized},
+		{"server error", http.StatusServiceUnavailable, false, http.StatusServiceUnavailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var setups int
@@ -110,8 +112,12 @@ func TestCloudKitConsoleTwoFactorChecksTheConsole(t *testing.T) {
 			}
 			err := SubmitTwoFactorCode(WithCloudKitConsoleSessionCheck(context.Background()), session, "123456")
 			var finalizeErr *TwoFactorFinalizationError
-			if setups != 1 || errors.As(err, &finalizeErr) != tc.rejected || errors.Is(err, ErrCloudKitConsoleSessionRejected) != tc.rejected || (!tc.rejected && err != nil) {
-				t.Fatalf("err = %v after %d session checks, want rejected=%v", err, setups, tc.rejected)
+			wantErr := tc.wantStatus != 0
+			if setups != 1 || errors.As(err, &finalizeErr) != wantErr || errors.Is(err, ErrCloudKitConsoleSessionRejected) != tc.rejected || (!wantErr && err != nil) {
+				t.Fatalf("err = %v after %d session checks, want err=%v rejected=%v", err, setups, wantErr, tc.rejected)
+			}
+			if wantErr && finalizeErr.Status != tc.wantStatus {
+				t.Fatalf("TwoFactorFinalizationError.Status = %d, want %d", finalizeErr.Status, tc.wantStatus)
 			}
 		})
 	}
@@ -119,15 +125,16 @@ func TestCloudKitConsoleTwoFactorChecksTheConsole(t *testing.T) {
 
 func TestProbeCloudKitConsoleSessionStatuses(t *testing.T) {
 	for _, tc := range []struct {
-		status   int
-		rejected bool
-		ok       bool
+		status         int
+		rejected       bool
+		ok             bool
+		wantHTTPStatus int
 	}{
-		{http.StatusNoContent, false, true},
-		{http.StatusUnauthorized, true, false},
-		{421, true, false},
-		{http.StatusFound, true, false},
-		{http.StatusInternalServerError, false, false},
+		{http.StatusNoContent, false, true, 0},
+		{http.StatusUnauthorized, true, false, 0},
+		{421, true, false, 0},
+		{http.StatusFound, true, false, 0},
+		{http.StatusInternalServerError, false, false, http.StatusInternalServerError},
 	} {
 		t.Run(http.StatusText(tc.status), func(t *testing.T) {
 			var followed bool
@@ -147,6 +154,12 @@ func TestProbeCloudKitConsoleSessionStatuses(t *testing.T) {
 			err := ProbeCloudKitConsoleSession(context.Background(), client)
 			if (err == nil) != tc.ok || errors.Is(err, ErrCloudKitConsoleSessionRejected) != tc.rejected || followed {
 				t.Fatalf("err = %v, followed redirect = %v; want ok=%v rejected=%v", err, followed, tc.ok, tc.rejected)
+			}
+			if tc.wantHTTPStatus != 0 {
+				var statusErr *signinStatusError
+				if !errors.As(err, &statusErr) || statusErr.HTTPStatusCode() != tc.wantHTTPStatus {
+					t.Fatalf("err = %v, want *signinStatusError with status %d", err, tc.wantHTTPStatus)
+				}
 			}
 		})
 	}

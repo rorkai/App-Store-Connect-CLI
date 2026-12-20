@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -305,7 +306,7 @@ func (c *Client) GetAnalyticsAppInfo(ctx context.Context, appID string) (*Analyt
 	if appID == "" {
 		return nil, fmt.Errorf("app id is required")
 	}
-	body, err := c.doAnalyticsGetRequest(ctx, "/app-info/"+appID, analyticsAppReferer(appID))
+	body, err := c.doAnalyticsGetRequest(ctx, "/app-info/"+url.PathEscape(appID), analyticsAppReferer(appID))
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +326,7 @@ func (c *Client) GetAnalyticsInAppEvents(ctx context.Context, appID string) (*An
 	if appID == "" {
 		return nil, fmt.Errorf("app id is required")
 	}
-	body, err := c.doAnalyticsGetRequest(ctx, "/app-info/"+appID+"/in-app-events", analyticsAppReferer(appID))
+	body, err := c.doAnalyticsGetRequest(ctx, "/app-info/"+url.PathEscape(appID)+"/in-app-events", analyticsAppReferer(appID))
 	if err != nil {
 		return nil, err
 	}

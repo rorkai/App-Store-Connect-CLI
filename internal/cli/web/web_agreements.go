@@ -2,18 +2,14 @@ package web
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -193,7 +189,7 @@ Examples:
 			if strings.TrimSpace(outPath) == "" {
 				return d.RequiredFlagError("--out", "--out is required")
 			}
-			destination, err := newAgreementDownloadDestination(d, outPath)
+			destination, err := newWebDownloadDestination(d, outPath, "--out", "pass --overwrite to replace it")
 			if err != nil {
 				return d.InvalidUsageErrorf("--out must be a file path: %v", err)
 			}
@@ -228,7 +224,7 @@ Examples:
 			// --developer-team still targets the team that produced this download.
 			persistDeveloperPortalSessionWith(d, session)
 
-			if err := destination.write(download.Body, *overwrite); err != nil {
+			if err := destination.writeBytes(download.Body, *overwrite); err != nil {
 				return fmt.Errorf("web agreements download failed: agreement %q was downloaded but saving %q failed: %w", resolvedAgreementID, outPath, err)
 			}
 
@@ -243,69 +239,6 @@ Examples:
 			}, *output.Output, *output.Pretty)
 		},
 	}
-}
-
-// agreementDownloadDestination anchors an agreement download at the
-// operator-selected output directory (or the working directory when --out is
-// inside it) so every component below the root is validated before writing.
-type agreementDownloadDestination struct {
-	root rootfs.Root
-	name string
-}
-
-func newAgreementDownloadDestination(d *shared.Deps, outPath string) (agreementDownloadDestination, error) {
-	if os.IsPathSeparator(outPath[len(outPath)-1]) {
-		return agreementDownloadDestination{}, fmt.Errorf("%q ends with a path separator", outPath)
-	}
-	base := filepath.Base(outPath)
-	if base == "." || base == ".." || base == string(filepath.Separator) {
-		return agreementDownloadDestination{}, fmt.Errorf("%q has no file name", outPath)
-	}
-	if err := rootfs.ValidateRelative(base); err != nil {
-		return agreementDownloadDestination{}, err
-	}
-	root, prefix, err := newDownloadRootWith(d, filepath.Dir(outPath))
-	if err != nil {
-		return agreementDownloadDestination{}, err
-	}
-	return agreementDownloadDestination{root: root, name: filepath.Join(prefix, base)}, nil
-}
-
-// check validates the destination before any network activity. Without
-// overwrite an existing file is refused; with overwrite only a regular,
-// non-symlinked file may be replaced (by rename, so it need not be writable).
-func (d agreementDownloadDestination) check(overwrite bool) error {
-	if overwrite {
-		return d.root.CheckWriteFile(d.name)
-	}
-	if err := d.root.CheckCreateNewFile(d.name); err != nil {
-		if errors.Is(err, os.ErrExist) {
-			return fmt.Errorf("%w; pass --overwrite to replace it", err)
-		}
-		return err
-	}
-	return nil
-}
-
-// write publishes the complete body atomically. Without overwrite it insists
-// on a native no-replace rename and fails instead of degrading to a direct
-// O_EXCL write that could expose a partial agreement.
-func (d agreementDownloadDestination) write(body []byte, overwrite bool) error {
-	if overwrite {
-		return d.root.WriteFile(d.name, body, 0o600)
-	}
-	if err := d.root.CreateNewFileAtomic(d.name, body, 0o600); err != nil {
-		if errors.Is(err, os.ErrExist) {
-			return fmt.Errorf("%w; pass --overwrite to replace it", err)
-		}
-		return err
-	}
-	return nil
-}
-
-// close releases the directory descriptor pinned by the destination root.
-func (d agreementDownloadDestination) close() {
-	_ = d.root.Close()
 }
 
 // newWebAgreementsAcceptCommand accepts one or more pending program agreements.

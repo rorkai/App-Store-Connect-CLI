@@ -14,6 +14,7 @@ import (
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
@@ -253,7 +254,11 @@ Examples:
 					return d.InvalidUsageError(webSessionBundleEnvName + " is unset or empty when --from-env is used")
 				}
 				if len(value) > webcore.MaxSessionBundleSize {
-					return fmt.Errorf("web auth import failed: %s exceeds %d-byte limit", webSessionBundleEnvName, webcore.MaxSessionBundleSize)
+					return shared.WithDiagnostic(
+						shared.NewValidationError(fmt.Errorf("web auth import failed: %s exceeds %d-byte limit", webSessionBundleEnvName, webcore.MaxSessionBundleSize)),
+						shared.DiagnosticInvalidInput,
+						"--from-env",
+					)
 				}
 				payload = []byte(value)
 			} else {
@@ -269,13 +274,25 @@ Examples:
 			bundle, err := webcore.DecodeSessionBundle(payload)
 			if err != nil {
 				if *fromEnv {
-					return fmt.Errorf("web auth import failed: invalid session bundle from %s", webSessionBundleEnvName)
+					return shared.WithDiagnostic(
+						shared.NewValidationError(fmt.Errorf("web auth import failed: invalid session bundle from %s", webSessionBundleEnvName)),
+						shared.DiagnosticInvalidInput,
+						"--from-env",
+					)
 				}
-				return fmt.Errorf("web auth import failed: %w", err)
+				return shared.WithDiagnostic(
+					shared.NewValidationError(fmt.Errorf("web auth import failed: %w", err)),
+					shared.DiagnosticFileInvalidFormat,
+					"--file",
+				)
 			}
 			trimmedAppleID := strings.TrimSpace(*appleID)
 			if trimmedAppleID != "" && !strings.EqualFold(trimmedAppleID, bundle.AppleID) {
-				return fmt.Errorf("web auth import failed: bundle appleId %s does not match --apple-id %s", bundle.AppleID, trimmedAppleID)
+				return shared.WithDiagnostic(
+					shared.NewValidationError(fmt.Errorf("web auth import failed: bundle appleId %s does not match --apple-id %s", bundle.AppleID, trimmedAppleID)),
+					shared.DiagnosticInvalidInput,
+					"--apple-id",
+				)
 			}
 			if *validate {
 				requestCtx, cancel := newWebRequestContextWith(ctx, d)
@@ -287,14 +304,18 @@ Examples:
 			existing, ok, err := webcore.LoadCachedSession(bundle.AppleID)
 			if err != nil {
 				if !*overwrite {
-					return fmt.Errorf("web auth import failed: cached web session for %s could not be read; pass --overwrite to replace it: %w", bundle.AppleID, err)
+					return classifyWebAuthImportCachedReadError(bundle.AppleID, err)
 				}
 			} else if ok && existing != nil && !*overwrite {
-				return fmt.Errorf("web auth import failed: a cached web session for %s already exists; pass --overwrite to replace it", bundle.AppleID)
+				return shared.WithDiagnostic(
+					shared.NewValidationError(fmt.Errorf("web auth import failed: a cached web session for %s already exists; pass --overwrite to replace it", bundle.AppleID)),
+					shared.DiagnosticResourceConflict,
+					"--overwrite",
+				)
 			}
 			summary, err := webcore.ImportSessionBundleWithOptions(bundle, *overwrite)
 			if err != nil {
-				return fmt.Errorf("web auth import failed: %w", err)
+				return classifyWebAuthImportPersistError(err)
 			}
 
 			sourceNote := ""
@@ -323,19 +344,58 @@ Examples:
 	}
 }
 
+func classifyWebAuthImportCachedReadError(appleID string, err error) error {
+	if !strings.Contains(err.Error(), "Always Allow") {
+		err = auth.WrapKeychainAccessError(err, "asc web auth login", "")
+	}
+	wrapped := fmt.Errorf("web auth import failed: cached web session for %s could not be read; pass --overwrite to replace it: %w", appleID, err)
+	switch {
+	case errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
+		return shared.WithDiagnostic(wrapped, shared.DiagnosticDependencyFailed, "")
+	case errors.Is(err, auth.ErrKeychainAccessDenied):
+		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticDependencyFailed, "")
+	case errors.Is(err, os.ErrPermission):
+		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticFilePermissionDenied, "")
+	default:
+		return shared.ClassifyLocalFileError(wrapped, "", shared.DiagnosticResourceConflict)
+	}
+}
+
+func classifyWebAuthImportPersistError(err error) error {
+	wrapped := fmt.Errorf("web auth import failed: %w", err)
+	switch {
+	case errors.Is(err, webcore.ErrSessionCacheDisabled):
+		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticStateNotReady, "")
+	case errors.Is(err, os.ErrExist):
+		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticResourceConflict, "--overwrite")
+	case errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
+		return shared.WithDiagnostic(wrapped, shared.DiagnosticDependencyFailed, "")
+	case errors.Is(err, auth.ErrKeychainAccessDenied):
+		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticDependencyFailed, "")
+	case errors.Is(err, os.ErrPermission):
+		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticFilePermissionDenied, "")
+	default:
+		return wrapped
+	}
+}
+
 func readWebSessionBundleFile(d *shared.Deps, path string) ([]byte, error) {
 	file, err := rootfs.OpenFile(d.OSPath(path))
 	if err != nil {
-		return nil, fmt.Errorf("open --file: %w", err)
+		return nil, shared.ClassifyLocalFileError(fmt.Errorf("open --file: %w", err), "--file", shared.DiagnosticInvalidInput)
 	}
 	defer file.Close()
 
 	payload, err := io.ReadAll(io.LimitReader(file, webcore.MaxSessionBundleSize+1))
 	if err != nil {
-		return nil, fmt.Errorf("read --file: %w", err)
+		return nil, shared.ClassifyLocalFileError(fmt.Errorf("read --file: %w", err), "--file", "")
 	}
 	if len(payload) > webcore.MaxSessionBundleSize {
-		return nil, fmt.Errorf("session bundle exceeds %d-byte limit", webcore.MaxSessionBundleSize)
+		return nil, shared.WithDiagnostic(
+			shared.NewValidationError(fmt.Errorf("session bundle exceeds %d-byte limit", webcore.MaxSessionBundleSize)),
+			shared.DiagnosticFileInvalidFormat,
+			"--file",
+		)
 	}
 	return payload, nil
 }

@@ -125,7 +125,11 @@ Examples:
 			}
 
 			if goos := messagesCodeGOOSFn(); goos != "darwin" {
-				return fmt.Errorf("web auth messages-code: only supported on macOS (current OS: %s)", goos)
+				return shared.WithDiagnostic(
+					shared.NewValidationError(fmt.Errorf("web auth messages-code: only supported on macOS (current OS: %s)", goos)),
+					shared.DiagnosticStateNotReady,
+					"",
+				)
 			}
 
 			resolvedDB, err := resolveMessagesDBPath(d, *dbPath)
@@ -142,7 +146,11 @@ Examples:
 			if raw := strings.TrimSpace(os.Getenv(webTwoFactorCodeRequestedAtEnv)); raw != "" && !sinceSet {
 				requestedAt, err := time.Parse(time.RFC3339Nano, raw)
 				if err != nil {
-					return fmt.Errorf("web auth messages-code: %s must be an RFC 3339 timestamp", webTwoFactorCodeRequestedAtEnv)
+					return shared.WithDiagnostic(
+						shared.NewValidationError(fmt.Errorf("web auth messages-code: %s must be an RFC 3339 timestamp", webTwoFactorCodeRequestedAtEnv)),
+						shared.DiagnosticInvalidInput,
+						"",
+					)
 				}
 				cutoff = requestedAt.Add(-messagesCodeRequestSkew)
 				if oldest := start.Add(-messagesCodeMaxSince); cutoff.Before(oldest) {
@@ -183,13 +191,25 @@ func resolveMessagesDBPath(d *shared.Deps, raw string) (string, error) {
 	info, err := os.Stat(abs)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return "", fmt.Errorf("no Messages database found at %s; use --db to point at chat.db, and make sure Messages is set up on this Mac", abs)
+		return "", shared.WithDiagnostic(
+			shared.NewValidationError(fmt.Errorf("no Messages database found at %s; use --db to point at chat.db, and make sure Messages is set up on this Mac", abs)),
+			shared.DiagnosticFileNotFound,
+			"--db",
+		)
 	case errors.Is(err, fs.ErrPermission):
-		return "", messagesPrivacyError(abs, err.Error())
+		return "", shared.WithDiagnostic(
+			shared.NewValidationError(messagesPrivacyError(abs, err.Error())),
+			shared.DiagnosticFilePermissionDenied,
+			"--db",
+		)
 	case err != nil:
-		return "", fmt.Errorf("inspect Messages database %s: %w", abs, err)
+		return "", shared.ClassifyLocalFileError(fmt.Errorf("inspect Messages database %s: %w", abs, err), "--db", "")
 	case info.IsDir():
-		return "", fmt.Errorf("the Messages database path %s is a directory; --db must point at chat.db", abs)
+		return "", shared.WithDiagnostic(
+			shared.NewValidationError(fmt.Errorf("the Messages database path %s is a directory; --db must point at chat.db", abs)),
+			shared.DiagnosticInvalidInput,
+			"--db",
+		)
 	}
 	return abs, nil
 }
@@ -199,7 +219,11 @@ func waitForAppleMessagesCode(ctx context.Context, d *shared.Deps, dbPath string
 	defer cancel()
 
 	query := messagesCodeQuery(cutoff)
-	timeoutErr := fmt.Errorf("no Apple verification code found in Messages within %s (accepting messages %s); check that the code was sent by SMS and that iPhone Text Message Forwarding is enabled for this Mac", timeout, window)
+	timeoutErr := shared.WithDiagnostic(
+		shared.NewValidationError(fmt.Errorf("no Apple verification code found in Messages within %s (accepting messages %s); check that the code was sent by SMS and that iPhone Text Message Forwarding is enabled for this Mac", timeout, window)),
+		shared.DiagnosticStateNotReady,
+		"",
+	)
 
 	for {
 		out, err := messagesCodeQueryFn(pollCtx, dbPath, query)
@@ -211,7 +235,18 @@ func waitForAppleMessagesCode(ctx context.Context, d *shared.Deps, dbPath string
 				return "", ctx.Err()
 			}
 			if isMessagesPrivacyError(err.Error()) {
-				return "", messagesPrivacyError(dbPath, err.Error())
+				return "", shared.WithDiagnostic(
+					shared.NewValidationError(messagesPrivacyError(dbPath, err.Error())),
+					shared.DiagnosticFilePermissionDenied,
+					"--db",
+				)
+			}
+			if errors.Is(err, exec.ErrNotFound) {
+				return "", shared.WithDiagnostic(
+					shared.NewValidationError(fmt.Errorf("read Messages database %s: %w", dbPath, err)),
+					shared.DiagnosticDependencyFailed,
+					"",
+				)
 			}
 			return "", fmt.Errorf("read Messages database %s: %w", dbPath, err)
 		}

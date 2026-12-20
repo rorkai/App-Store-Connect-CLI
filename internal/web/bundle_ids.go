@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"reflect"
 	"strings"
 )
@@ -166,7 +167,7 @@ func (c *Client) SyncAppClipBundleIDCapability(ctx context.Context, req AppClipB
 		return nil, err
 	}
 
-	body, err := c.doIrisV1Request(ctx, http.MethodGet, fmt.Sprintf("/bundleIds/%s?include=bundleIdCapabilities", req.BundleID), nil)
+	body, err := c.doIrisV1Request(ctx, http.MethodGet, fmt.Sprintf("/bundleIds/%s?include=bundleIdCapabilities", url.PathEscape(req.BundleID)), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +190,7 @@ func (c *Client) SyncAppClipBundleIDCapability(ctx context.Context, req AppClipB
 	}
 
 	payload := buildAppClipBundleIDCapabilityPatchRequest(current, existing, req)
-	if _, err := c.doIrisV1Request(ctx, http.MethodPatch, fmt.Sprintf("/bundleIds/%s", req.BundleID), payload); err != nil {
+	if _, err := c.doIrisV1Request(ctx, http.MethodPatch, fmt.Sprintf("/bundleIds/%s", url.PathEscape(req.BundleID)), payload); err != nil {
 		return nil, err
 	}
 	result.Changed = true

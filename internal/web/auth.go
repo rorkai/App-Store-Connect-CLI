@@ -1968,6 +1968,13 @@ func finalizeTwoFactor(ctx context.Context, session *AuthSession) error {
 	_ = body
 	if ChecksCloudKitConsoleSession(ctx) {
 		if err := ProbeCloudKitConsoleSession(ctx, session.Client); err != nil {
+			var statusErr *signinStatusError
+			if errors.As(err, &statusErr) {
+				return &TwoFactorFinalizationError{Status: statusErr.status, Err: err}
+			}
+			if errors.Is(err, ErrCloudKitConsoleSessionRejected) {
+				return &TwoFactorFinalizationError{Status: http.StatusUnauthorized, Err: err}
+			}
 			return &TwoFactorFinalizationError{Err: err}
 		}
 		return nil

@@ -410,7 +410,7 @@ func (c *Client) openTransactionTaxDownload(ctx context.Context, origin *url.URL
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		_ = response.Body.Close()
-		return nil, fmt.Errorf("transaction tax download failed with HTTP %d", response.StatusCode)
+		return nil, fmt.Errorf("transaction tax download failed: %w", &APIError{Status: response.StatusCode})
 	}
 	contentType := strings.TrimSpace(response.Header.Get("Content-Type"))
 	if strings.HasPrefix(strings.ToLower(contentType), "text/html") {
@@ -779,6 +779,14 @@ func transactionTaxProtocolError(operation string) error {
 	return fmt.Errorf("transaction tax %s was malformed", operation)
 }
 
+type transactionTaxRedactedCauseError struct {
+	message string
+	cause   error
+}
+
+func (e transactionTaxRedactedCauseError) Error() string { return e.message }
+func (e transactionTaxRedactedCauseError) Unwrap() error { return e.cause }
+
 func transactionTaxUnknownError(operation string, err error) error {
 	if refusal := transactionTaxBrokerRefusal(operation, err); refusal != nil {
 		return refusal
@@ -787,5 +795,13 @@ func transactionTaxUnknownError(operation string, err error) error {
 	if errors.As(err, &apiErr) {
 		return fmt.Errorf("transaction tax %s outcome is unknown after HTTP %d; no automatic retry was attempted", operation, apiErr.Status)
 	}
-	return fmt.Errorf("transaction tax %s outcome is unknown; no automatic retry was attempted", operation)
+	message := fmt.Sprintf("transaction tax %s outcome is unknown; no automatic retry was attempted", operation)
+	switch {
+	case errors.Is(err, context.Canceled):
+		return transactionTaxRedactedCauseError{message: message, cause: context.Canceled}
+	case errors.Is(err, context.DeadlineExceeded):
+		return transactionTaxRedactedCauseError{message: message, cause: context.DeadlineExceeded}
+	default:
+		return errors.New(message)
+	}
 }
