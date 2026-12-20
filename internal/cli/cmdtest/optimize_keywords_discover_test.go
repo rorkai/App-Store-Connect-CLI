@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
@@ -80,6 +81,12 @@ func TestOptimizeKeywordsDiscoverFailsActionablyWithoutAppleAdsCredentials(t *te
 		if !strings.Contains(runErr.Error(), want) {
 			t.Fatalf("error = %v, want it to mention %q", runErr, want)
 		}
+	}
+
+	_, stderr, code := runWithHTTPTransport(t, nil, asctest.NewRegistry(t),
+		"--error-format", "json", "optimize", "keywords", "discover", "--app", "1234567890", "--country", "US")
+	if code != cmd.ExitAuth || !strings.Contains(stderr, `"type":"authentication_required"`) || !strings.Contains(stderr, "asc ads auth status") {
+		t.Fatalf("exit code = %d, stderr = %q, want exit %d with an authentication_required error and the Apple Ads hint", code, stderr, cmd.ExitAuth)
 	}
 }
 
