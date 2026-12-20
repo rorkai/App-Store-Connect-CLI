@@ -20,6 +20,7 @@ import (
 func newPricingScheduleEditCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("pricing schedule edit", flag.ExitOnError)
 	app := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
+	shared.BindFlagAlias(fs, "app-id", "app")
 	point := shared.BindResourceIDFlag(fs, "price-point", "appPricePoints", "Price point for the app's existing base territory (required)")
 	start := fs.String("start-date", "", "Start date (YYYY-MM-DD, US Pacific time; today or later, required)")
 	end := fs.String("end-date", "", "Exclusive end date (YYYY-MM-DD); defaults to the next scheduled base price change")

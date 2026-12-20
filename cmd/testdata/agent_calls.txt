@@ -1065,7 +1065,7 @@ ok builds beta-groups --help
 ok builds beta-groups list --build X
 ok builds beta-groups list --build-id X
 ok builds beta-groups list --build-id X --output X
-unknown-flag builds beta-groups list --id X --output X
+ok builds beta-groups list --id X --output X
 unknown-command builds beta-review-submission --build-id X
 ok builds build-beta-detail get --id X --output X
 unknown-flag builds build-beta-detail view --help; X X X --help; X X X --help; X X --output X X

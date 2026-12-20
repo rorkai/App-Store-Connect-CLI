@@ -474,6 +474,7 @@ func newIAPUpdateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("update", flag.ExitOnError)
 
 	iapID := shared.BindResourceIDFlag(fs, "id", "inAppPurchases", "In-app purchase ID")
+	shared.BindFlagAlias(fs, "iap-id", "id")
 	refName := fs.String("ref-name", "", "Reference name")
 	familySharable := fs.Bool("family-sharable", false, "Enable Family Sharing (cannot be undone)")
 	reviewNote := fs.String("review-note", "", "Review note for App Review")

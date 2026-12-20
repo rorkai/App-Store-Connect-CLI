@@ -151,6 +151,7 @@ func newPricingPricePointsCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("pricing price-points", flag.ExitOnError)
 
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
+	shared.BindFlagAlias(fs, "app-id", "app")
 	territory := fs.String("territory", "", "Filter by territories, comma-separated (accepts alpha-2, alpha-3, or exact English country name)")
 	include := fs.String("include", "", "Relationships to include (comma-separated): territory")
 	includedFields := shared.BindIncludedFieldFlags(fs, map[string]string{"territory": "territories"})
@@ -350,6 +351,7 @@ func newPricingScheduleGetCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("pricing schedule view", flag.ExitOnError)
 
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
+	shared.BindFlagAlias(fs, "app-id", "app")
 	id := shared.BindResourceIDFlag(fs, "id", "appPriceSchedules", "App price schedule ID")
 	output := d.BindOutputFlags(fs)
 
@@ -623,6 +625,7 @@ Examples:
 	})
 
 	appID := cmd.FlagSet.String("app", "", "App Store Connect app ID (or ASC_APP_ID); lists its app availability's territories")
+	shared.BindFlagAlias(cmd.FlagSet, "app-id", "app")
 
 	originalExec := cmd.Exec
 	cmd.Exec = func(ctx context.Context, args []string) error {
@@ -706,6 +709,7 @@ func newPricingAvailabilityCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("pricing availability create", flag.ExitOnError)
 
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
+	shared.BindFlagAlias(fs, "app-id", "app")
 	var availableInNewTerritories shared.OptionalBool
 	fs.Var(&availableInNewTerritories, "available-in-new-territories", "Automatically make app available in new territories: true or false (required)")
 	territory := fs.String("territory", "", "Territory inputs (comma-separated; accepts alpha-2, alpha-3, or exact English country names, e.g., US,USA,France; required unless --all-territories)")
@@ -943,6 +947,7 @@ Note:
 func newPricingAvailabilityPlatformsCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("pricing availability platforms", flag.ExitOnError)
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
+	shared.BindFlagAlias(fs, "app-id", "app")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{

@@ -45,6 +45,8 @@ const (
 // flagAliases lists every accepted alias: removing one is a visible change,
 // so the test fails until it is taken out of this table too.
 var flagAliases = []flagAliasCase{
+	{"age-rating edit", "app-info", "app-info-id"},
+	{"age-rating view", "app-info", "app-info-id"},
 	{"analytics download", "dir", "output-dir"},
 	{"analytics sales", "output-file", "output"},
 	{"analytics sales", "output-path", "output"},
@@ -97,6 +99,7 @@ var flagAliases = []flagAliasCase{
 	{"builds dsyms", "build", "build-id|build-number"},
 	{"builds expire", "build", "build-id|build-number"},
 	{"builds groups list", "build", "build-id"},
+	{"builds groups list", "id", "build-id"},
 	{"builds icons list", "build", "build-id|build-number"},
 	{"builds icons list", "id", "build-id"},
 	{"builds individual-testers add", "build", "build-id|build-number"},
@@ -119,12 +122,18 @@ var flagAliases = []flagAliasCase{
 	{"builds test-notes view", "build", "build-id|build-number"},
 	{"builds test-notes view", "id", "localization-id"},
 	{"builds update", "build", "build-id|build-number"},
+	{"builds update", "id", "build-id"},
 	{"builds wait", "build", "build-id|build-number"},
 	{"builds wait", "newest", "latest"},
 	{"bundle-ids capabilities list", "bundle-id", "bundle"},
+	{"bundle-ids capabilities list", "id", "bundle"},
 	{"encryption declarations assign-builds", "build", "build-id"},
 	{"encryption declarations list", "build", "build-id"},
+	{"iap pricing availabilities available-territories", "availability", "id"},
 	{"iap promoted-purchases create", "iap-id", "product-id"},
+	{"iap update", "iap-id", "id"},
+	{"iap versions images create", "id", "version-id"},
+	{"iap versions images list", "id", "version-id"},
 	{"iap versions localizations update", "id", "localization-id"},
 	{"iap versions view", "id", "version-id"},
 	{"iap view", "iap-id", "id"},
@@ -149,6 +158,15 @@ var flagAliases = []flagAliasCase{
 	{"performance diagnostics list", "build", "build-id|build-number"},
 	{"performance download", "build", "build-id"},
 	{"performance metrics view", "build", "build-id"},
+	{"pricing availability create", "app-id", "app"},
+	{"pricing availability platforms", "app-id", "app"},
+	{"pricing availability territory-availabilities", "app-id", "app"},
+	{"pricing current", "app-id", "app"},
+	{"pricing ppp", "app-id", "app"},
+	{"pricing price-points", "app-id", "app"},
+	{"pricing schedule edit", "app-id", "app"},
+	{"pricing schedule view", "app-id", "app"},
+	{"pricing tiers", "app-id", "app"},
 	{"product-pages custom-pages localizations list", "version-id", "custom-page-version-id"},
 	{"profiles download", "output-path", "output"},
 	{"publish testflight", "build", "build-id|build-number"},
@@ -201,6 +219,11 @@ var flagAliases = []flagAliasCase{
 	{"subscriptions promoted-purchases create", "subscription-id", "product-id"},
 	{"subscriptions review screenshots delete", "id", "screenshot-id"},
 	{"subscriptions update", "subscription-id", "id"},
+	{"subscriptions versions images links", "id", "version-id"},
+	{"subscriptions versions images list", "id", "version-id"},
+	{"subscriptions versions images primary", "id", "version-id"},
+	{"subscriptions versions images primary-link", "id", "version-id"},
+	{"subscriptions versions images upload", "id", "version-id"},
 	{"subscriptions versions list", "image-limit", "images-limit"},
 	{"subscriptions versions list", "localization-limit", "localizations-limit"},
 	{"subscriptions versions view", "image-limit", "images-limit"},
@@ -210,10 +233,15 @@ var flagAliases = []flagAliasCase{
 	{"subscriptions view", "version-limit", "versions-limit"},
 	{"testflight config export", "build", "build-id"},
 	{"testflight crashes list", "build", "build-id"},
+	{"testflight crashes view", "id", "submission-id"},
 	{"testflight distribution view", "build", "build-id"},
 	{"testflight feedback list", "build", "build-id"},
+	{"testflight groups add-testers", "group-id", "group"},
 	{"testflight groups builds list", "group", "group-id"},
+	{"testflight groups builds list", "id", "group-id"},
+	{"testflight groups remove-testers", "group-id", "group"},
 	{"testflight groups testers list", "group", "group-id"},
+	{"testflight groups testers list", "id", "group-id"},
 	{"testflight groups view", "group-id", "id"},
 	{"testflight notifications send", "build", "build-id"},
 	{"testflight review submissions list", "app-id", "app"},
@@ -459,5 +487,46 @@ func TestOfferIDAliasResolvesIntroductoryView(t *testing.T) {
 	aliased := runAliasInvocation(t, []string{"subscriptions", "offers", "introductory", "view", "--subscription-id", "8000000001", "--offer-id", "offer-1"})
 	if !reflect.DeepEqual(aliased, canonical) {
 		t.Fatalf("--offer-id ran differently from --id:\nalias:     %+v\ncanonical: %+v", aliased, canonical)
+	}
+}
+
+func TestFlagAliasConflictAfterGroupTerminator(t *testing.T) {
+	res := runAliasInvocation(t, []string{"testflight", "groups", "--", "remove-testers", "--group", "group-1", "--group-id", "group-2", "--tester", "tester-1", "--confirm"})
+	if res.exit != ExitUsage {
+		t.Fatalf("expected usage exit %d, got %d (stderr: %s)", ExitUsage, res.exit, res.stderr)
+	}
+	if !strings.Contains(res.stderr, "`--group` and `--group-id` are the same flag") {
+		t.Fatalf("expected conflict error in stderr, got: %s", res.stderr)
+	}
+	if len(res.requests) != 0 {
+		t.Fatalf("expected no HTTP requests on conflict, got %v", res.requests)
+	}
+
+	calledIndirect := false
+	resolved, err := resolveFlagAliases(RootCommand("1.0.0"), []string{"builds", "--", "info", "--build", "@env:BUILD_ID"}, func(_, _ string) (string, error) {
+		calledIndirect = true
+		return aliasBuildID, nil
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if calledIndirect {
+		t.Fatalf("expected indirection resolver not to run after group terminator")
+	}
+	if !slices.Equal(resolved, []string{"builds", "--", "info", "--build-number", "@env:BUILD_ID"}) {
+		t.Fatalf("unexpected resolved args after group terminator: %v", resolved)
+	}
+}
+
+func TestFlagAliasPreservesTrailingMissingValue(t *testing.T) {
+	res := runAliasInvocation(t, []string{"builds", "update", "--app", "123456789", "--latest", "--id=", "--build-id"})
+	if res.exit != ExitUsage {
+		t.Fatalf("expected usage exit %d, got %d (stderr: %s)", ExitUsage, res.exit, res.stderr)
+	}
+	if !strings.Contains(res.stderr, "flag needs an argument") {
+		t.Fatalf("expected missing argument error in stderr, got: %s", res.stderr)
+	}
+	if len(res.requests) != 0 {
+		t.Fatalf("expected no HTTP requests on missing argument, got %v", res.requests)
 	}
 }

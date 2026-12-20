@@ -26,6 +26,7 @@ func newIAPVersionImagesCommand(d *shared.Deps) *ffcli.Command {
 func newIAPVersionImagesListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("versions images list", flag.ExitOnError)
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "inAppPurchaseVersions", "In-app purchase version ID")
+	shared.BindFlagAlias(fs, "id", "version-id")
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	imageFields := fs.String("image-fields", "", "fields[inAppPurchaseImages] (comma-separated)")
 	next := fs.String("next", "", shared.NextFlagUsage)
@@ -76,6 +77,7 @@ func newIAPVersionImagesListCommand(d *shared.Deps) *ffcli.Command {
 func newIAPVersionImagesCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("versions images create", flag.ExitOnError)
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "inAppPurchaseVersions", "In-app purchase version ID")
+	shared.BindFlagAlias(fs, "id", "version-id")
 	filePath := fs.String("file", "", "Path to image file")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
