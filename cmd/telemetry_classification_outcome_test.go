@@ -758,3 +758,34 @@ func TestEnrichRuntimeFailureContextPrecedence(t *testing.T) {
 		}
 	})
 }
+
+func TestRunTelemetryReportsAConfigFileThatCannotBeUpdatedAsItsFormat(t *testing.T) {
+	for name, contents := range map[string]string{
+		"not JSON":         "{bad",
+		"fails validation": `{"max_retries":"abc"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			resetReportFlags(t)
+			dir := t.TempDir()
+			t.Setenv("HOME", filepath.Join(dir, "home"))
+			t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+			configPath := filepath.Join(dir, "config.json")
+			if err := os.WriteFile(configPath, []byte(contents), 0o600); err != nil {
+				t.Fatalf("write config: %v", err)
+			}
+			t.Setenv("ASC_CONFIG_PATH", configPath)
+			keyPath := filepath.Join(dir, "AuthKey.p8")
+			writeRunTestECDSAPEM(t, keyPath)
+
+			gotExit, gotContext := captureOutcomeTelemetry(t)
+			Run([]string{
+				"auth", "login", "--bypass-keychain", "--skip-validation", "--name", "demo",
+				"--key-id", "ABC123DEF4", "--issuer-id", "00000000-0000-0000-0000-000000000000", "--private-key", keyPath,
+			}, "test")
+			assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticFileInvalidFormat, "")
+			if saved, err := os.ReadFile(configPath); err != nil || string(saved) != contents {
+				t.Fatalf("config = %q, %v; want it left as %q", saved, err, contents)
+			}
+		})
+	}
+}

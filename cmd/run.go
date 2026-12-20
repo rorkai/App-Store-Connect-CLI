@@ -669,11 +669,15 @@ func enrichRuntimeFailureContext(event telemetry.EventContext, err error) teleme
 		}
 		return event
 	}
-	if code, ok := shared.LocalFileDiagnostic(err, ""); ok {
+	localCode, localOK := shared.LocalFileDiagnostic(err, "")
+	if !localOK && shared.IsInvalidConfigFile(err) {
+		localCode, localOK = shared.DiagnosticFileInvalidFormat, true
+	}
+	if localOK {
 		event.FailureStage = telemetry.FailureStageValidation
 		event.OutcomeKind = telemetry.OutcomeExpectedNegative
 		if event.DiagnosticCode == "" {
-			event.DiagnosticCode = string(code)
+			event.DiagnosticCode = string(localCode)
 		}
 		return event
 	}
