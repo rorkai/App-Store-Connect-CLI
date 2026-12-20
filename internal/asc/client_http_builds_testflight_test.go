@@ -2020,7 +2020,7 @@ func TestGetBetaGroupTesterUsages(t *testing.T) {
 		assertAuthorized(t, req)
 	}, response)
 
-	metrics, err := client.GetBetaGroupTesterUsages(context.Background(), "group-1")
+	metrics, err := client.GetBetaGroupTesterUsages(context.Background(), "group-1", "")
 	if err != nil {
 		t.Fatalf("GetBetaGroupTesterUsages() error: %v", err)
 	}

@@ -941,6 +941,7 @@ Examples:
 
 // newTestFlightMetricsTestersCommand fetches beta tester usage metrics.
 func newTestFlightMetricsTestersCommand(d *shared.Deps) *ffcli.Command {
+	var periodValue string
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "testers",
 		ShortUsage: "asc testflight metrics testers --group GROUP_ID",
@@ -948,12 +949,25 @@ func newTestFlightMetricsTestersCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Fetch TestFlight beta tester usage metrics.
 
 Examples:
-  asc testflight metrics testers --group "GROUP_ID"`,
+  asc testflight metrics testers --group "GROUP_ID"
+  asc testflight metrics testers --group "GROUP_ID" --period "P30D"`,
 		IDFlag:  "group",
 		IDUsage: "Beta group ID",
 		IDType:  "betaGroups",
+		Flags: func(fs *flag.FlagSet) func() error {
+			period := fs.String("period", "", "Reporting period: "+strings.Join(betaTesterUsagePeriodList(), ", "))
+			return func() error {
+				var err error
+				periodValue, err = normalizeBetaTesterUsagePeriod(*period)
+				if err != nil {
+					fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err.Error())
+					return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticInvalidInput, "--period")
+				}
+				return nil
+			}
+		},
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetBetaGroupTesterUsages(ctx, id)
+			return client.GetBetaGroupTesterUsages(ctx, id, periodValue)
 		},
 		Deps: d,
 	})
