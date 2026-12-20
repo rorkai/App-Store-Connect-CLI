@@ -220,8 +220,17 @@ func RequireValidBuild(buildResp *asc.BuildResponse) error {
 	case asc.BuildProcessingStateValid:
 		return nil
 	case asc.BuildProcessingStateProcessing:
-		return fmt.Errorf("build %s (%s) is still processing; add --wait to attach it once it is VALID", buildNumber, buildID)
+		return buildNotValidError(fmt.Errorf("build %s (%s) is still processing; add --wait to attach it once it is VALID", buildNumber, buildID), buildStillProcessingJSONHint)
 	default:
-		return fmt.Errorf("build %s (%s) has processing state %s; only VALID builds can be attached", buildNumber, buildID, state)
+		return buildNotValidError(fmt.Errorf("build %s (%s) has processing state %s; only VALID builds can be attached", buildNumber, buildID, state), buildNotValidJSONHint)
 	}
+}
+
+const (
+	buildStillProcessingJSONHint shared.JSONHint = "The selected build is still processing. Add --wait to continue once it is VALID, or wait for it first with asc builds wait --build-id BUILD_ID."
+	buildNotValidJSONHint        shared.JSONHint = "The selected build did not reach the VALID processing state, so it cannot be used. Check it with asc builds info and select or upload another build."
+)
+
+func buildNotValidError(err error, hint shared.JSONHint) error {
+	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(shared.NewValidationError(err), hint), shared.DiagnosticStateNotReady, "")
 }
