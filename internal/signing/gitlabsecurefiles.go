@@ -382,7 +382,7 @@ func (s *GitLabSecureFilesStore) download(ctx context.Context, file gitLabSecure
 	}
 	ciphertext, err := io.ReadAll(io.LimitReader(response.Body, MaxEncryptedArtifactBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("gitlab secure files: download secure file: %w", sanitizeGitLabError(err, s.token))
+		return nil, fmt.Errorf("gitlab secure files: download secure file: %w", sanitizeGitLabError(err, responseContextErr(response), s.token))
 	}
 	if len(ciphertext) > MaxEncryptedArtifactBytes {
 		return nil, fmt.Errorf("gitlab secure files: secure file %s exceeds the %d-byte size limit", file.Name, MaxEncryptedArtifactBytes)
@@ -483,8 +483,9 @@ func (s *GitLabSecureFilesStore) do(
 	}
 	request, err := http.NewRequestWithContext(requestCtx, method, endpoint.String(), reader)
 	if err != nil {
+		ctxErr := requestCtx.Err()
 		cancel()
-		return nil, nil, fmt.Errorf("gitlab secure files: %s: %w", operation, sanitizeGitLabError(err, s.token))
+		return nil, nil, fmt.Errorf("gitlab secure files: %s: %w", operation, sanitizeGitLabError(err, ctxErr, s.token))
 	}
 	request.Header.Set("PRIVATE-TOKEN", s.token)
 	request.Header.Set("Accept", "application/json")
@@ -493,8 +494,9 @@ func (s *GitLabSecureFilesStore) do(
 	}
 	response, err := s.client.Do(request)
 	if err != nil {
+		ctxErr := requestCtx.Err()
 		cancel()
-		return nil, nil, fmt.Errorf("gitlab secure files: %s: %w", operation, sanitizeGitLabError(err, s.token))
+		return nil, nil, fmt.Errorf("gitlab secure files: %s: %w", operation, sanitizeGitLabError(err, ctxErr, s.token))
 	}
 	return response, cancel, nil
 }
@@ -521,7 +523,7 @@ func (s *GitLabSecureFilesStore) readJSON(response *http.Response, operation str
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, MaxEncryptedArtifactBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("gitlab secure files: %s: read response: %w", operation, sanitizeGitLabError(err, s.token))
+		return nil, fmt.Errorf("gitlab secure files: %s: read response: %w", operation, sanitizeGitLabError(err, responseContextErr(response), s.token))
 	}
 	if len(body) > MaxEncryptedArtifactBytes {
 		return nil, fmt.Errorf("gitlab secure files: %s returned a response above the %d-byte size limit", operation, MaxEncryptedArtifactBytes)
@@ -608,14 +610,21 @@ func redactGitLabSecrets(text, token string) string {
 	return strings.TrimSpace(string(cleaned))
 }
 
-func sanitizeGitLabError(err error, token string) error {
+func responseContextErr(response *http.Response) error {
+	if response == nil || response.Request == nil {
+		return nil
+	}
+	return response.Request.Context().Err()
+}
+
+func sanitizeGitLabError(err, ctxErr error, token string) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, context.Canceled) {
+	if errors.Is(ctxErr, context.Canceled) || errors.Is(err, context.Canceled) {
 		return context.Canceled
 	}
-	if errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(ctxErr, context.DeadlineExceeded) {
 		return context.DeadlineExceeded
 	}
 	redacted := redactGitLabSecrets(err.Error(), token)

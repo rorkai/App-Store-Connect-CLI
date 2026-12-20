@@ -1,7 +1,6 @@
 package localizations
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1119,7 +1118,34 @@ func localizationUploadReportedError(failed int, uploadErr error, artifactError 
 	if strings.TrimSpace(artifactError) != "" {
 		message += "; write failure artifact: " + artifactError
 	}
-	return shared.NewReportedError(shared.NewBatchWriteError(message, cmp.Or(shared.KeepReadOnlyRefusal(nil, uploadErr), uploadErr)))
+	cause := shared.KeepReadOnlyRefusal(nil, uploadErr)
+	if cause == nil {
+		cause = firstJoinedError(uploadErr)
+		if _, ok := errors.AsType[*shared.MutationOutcomeUnknownError](uploadErr); ok {
+			if cause == nil {
+				cause = uploadErr
+			} else if _, already := errors.AsType[*shared.MutationOutcomeUnknownError](cause); !already {
+				cause = &shared.MutationOutcomeUnknownError{Err: cause}
+			}
+			for _, tokenFailure := range []error{asc.ErrBearerTokenExpired, asc.ErrInvalidBearerToken, asc.ErrBearerTokenRenewal} {
+				if errors.Is(uploadErr, tokenFailure) && !errors.Is(cause, tokenFailure) {
+					cause = errors.Join(cause, tokenFailure)
+				}
+			}
+		}
+	}
+	return shared.NewReportedError(shared.NewBatchWriteError(message, cause))
+}
+
+func firstJoinedError(err error) error {
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		for _, item := range joined.Unwrap() {
+			if item != nil {
+				return item
+			}
+		}
+	}
+	return err
 }
 
 func sharedVersionLocalizationValuesNeedUpdateContext(valuesByLocale map[string]map[string]string) bool {

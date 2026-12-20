@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -941,5 +942,49 @@ func runJSONErrorEnvelope(t *testing.T, configure func(*shared.Deps), args []str
 		if strings.Contains(stderr.String(), bad) {
 			t.Fatalf("JSON error leaked %q: %q", bad, stderr.String())
 		}
+	}
+}
+
+func TestWriteJSONErrorMutationOutcomeUnknownPreservesHTTPStatus(t *testing.T) {
+	apiErr := &asc.APIError{
+		StatusCode: http.StatusGatewayTimeout,
+		Title:      "Gateway Timeout",
+	}
+	err := shared.NewReportedError(shared.NewBatchWriteError("import failed", &shared.MutationOutcomeUnknownError{Err: apiErr}))
+
+	var out bytes.Buffer
+	writeJSONError(&out, ExitError, "", "asc subscriptions offers introductory import", err, "")
+
+	var envelope struct {
+		Error jsonError `json:"error"`
+	}
+	if decodeErr := json.Unmarshal(out.Bytes(), &envelope); decodeErr != nil {
+		t.Fatalf("decode JSON error %q: %v", out.String(), decodeErr)
+	}
+	if envelope.Error.HTTPStatus != http.StatusGatewayTimeout {
+		t.Fatalf("http_status = %d, want %d", envelope.Error.HTTPStatus, http.StatusGatewayTimeout)
+	}
+	if envelope.Error.Type != "request_failed" {
+		t.Fatalf("type = %q, want request_failed", envelope.Error.Type)
+	}
+	if strings.Contains(envelope.Error.Message, "rejected the request") {
+		t.Fatalf("message = %q, must not claim the provider rejected the request", envelope.Error.Message)
+	}
+	if !strings.Contains(strings.ToLower(envelope.Error.Message), "unknown") || !strings.Contains(strings.ToLower(envelope.Error.Hint), "verify") {
+		t.Fatalf("unexpected unknown-outcome JSON error: %+v", envelope.Error)
+	}
+
+	readback401 := &asc.APIError{StatusCode: http.StatusUnauthorized, Title: "Unauthorized"}
+	mixed := errors.Join(&shared.MutationOutcomeUnknownError{Err: context.DeadlineExceeded}, readback401)
+	var mixedOut bytes.Buffer
+	writeJSONError(&mixedOut, ExitAuth, "", "asc versions release", mixed, "")
+	var mixedEnv struct {
+		Error jsonError `json:"error"`
+	}
+	if decodeErr := json.Unmarshal(mixedOut.Bytes(), &mixedEnv); decodeErr != nil {
+		t.Fatalf("decode mixed JSON error %q: %v", mixedOut.String(), decodeErr)
+	}
+	if !strings.Contains(strings.ToLower(mixedEnv.Error.Message), "unknown") || !strings.Contains(strings.ToLower(mixedEnv.Error.Hint), "verify") {
+		t.Fatalf("mixed readback 401 + unknown outcome JSON error = %+v, want unknown-outcome warning", mixedEnv.Error)
 	}
 }

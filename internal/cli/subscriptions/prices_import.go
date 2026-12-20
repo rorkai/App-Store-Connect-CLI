@@ -641,13 +641,23 @@ func subscriptionPriceImportFailure(summary *subscriptionPriceImportSummary) err
 	if summary.FailureArtifactError != "" {
 		err = errors.Join(err, fmt.Errorf("write failure artifact: %s", summary.FailureArtifactError))
 	}
+	var stateNotReady *shared.Diagnostic
 	for _, cause := range summary.failureCauses {
 		if !shared.IsValidationError(cause) {
 			return shared.NewErrorWithCause(err, cause)
 		}
+		if stateNotReady == nil {
+			if diag, ok := shared.DiagnosticFromError(cause); ok && diag.Code == shared.DiagnosticStateNotReady {
+				diagCopy := diag
+				stateNotReady = &diagCopy
+			}
+		}
 	}
 	if summary.FailureArtifactError != "" {
 		return err
+	}
+	if stateNotReady != nil {
+		return shared.WithDiagnostic(shared.NewValidationError(err), stateNotReady.Code, stateNotReady.Parameter)
 	}
 	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--input")
 }

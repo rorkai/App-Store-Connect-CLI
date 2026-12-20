@@ -1137,3 +1137,36 @@ func TestSubscriptionsPricesImport_AutoStartDateProbePreservesCSVOrderForTerrito
 		t.Fatalf("unexpected summary: %+v", summary)
 	}
 }
+
+func TestSubscriptionPriceImportFailurePreservesStateNotReadyDiagnostic(t *testing.T) {
+	cause := shared.WithDiagnostic(shared.NewValidationError(errors.New("volume tier requires prerequisite")), shared.DiagnosticStateNotReady, "")
+	err := subscriptionPriceImportFailure(&subscriptionPriceImportSummary{
+		Failed:        1,
+		failureCauses: []error{cause},
+	})
+	if !shared.IsValidationError(err) {
+		t.Fatalf("expected validation error, got %v", err)
+	}
+	diag, ok := shared.DiagnosticFromError(err)
+	if !ok || diag.Code != shared.DiagnosticStateNotReady {
+		t.Fatalf("DiagnosticFromError() = %#v, %v; want %q", diag, ok, shared.DiagnosticStateNotReady)
+	}
+
+	apiCause := errors.New("403 forbidden")
+	mixed := subscriptionPriceImportFailure(&subscriptionPriceImportSummary{
+		Failed:        2,
+		failureCauses: []error{cause, apiCause},
+	})
+	if !errors.Is(mixed, apiCause) || shared.IsValidationError(mixed) {
+		t.Fatalf("mixed error = %v, want non-validation API cause preserved over earlier state_not_ready", mixed)
+	}
+
+	artifactErr := subscriptionPriceImportFailure(&subscriptionPriceImportSummary{
+		Failed:               1,
+		FailureArtifactError: "disk full",
+		failureCauses:        []error{cause},
+	})
+	if shared.IsValidationError(artifactErr) || !strings.Contains(artifactErr.Error(), "disk full") {
+		t.Fatalf("artifact error = %v, want non-validation error preserving artifact failure", artifactErr)
+	}
+}

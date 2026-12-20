@@ -400,3 +400,55 @@ func TestDoctorInspectStorageReusesKeychainCheck(t *testing.T) {
 		t.Fatalf("expected config-with-keychain warning, got %#v", section.Checks)
 	}
 }
+
+func TestKeychainErrSecNotAvailableTreatedAsUnavailableNotDenied(t *testing.T) {
+	notAvailErr := errors.New("Failed to query keychain: No keychain is available. (-25291)")
+	if isKeyringUnavailable(notAvailErr) {
+		t.Fatalf("isKeyringUnavailable(-25291) = true, want false (backend exists, session unavailable)")
+	}
+	if !isKeychainSessionUnavailableError(notAvailErr) {
+		t.Fatalf("isKeychainSessionUnavailableError(-25291) = false, want true")
+	}
+	if isKeychainAccessDeniedError(notAvailErr) {
+		t.Fatalf("isKeychainAccessDeniedError(-25291) = true, want false")
+	}
+	if wrapped := WrapKeychainAccessError(notAvailErr, keychainApprovalCommand, bypassKeychainEnv); errors.Is(wrapped, ErrKeychainAccessDenied) {
+		t.Fatalf("WrapKeychainAccessError(-25291) = %v, must not wrap ErrKeychainAccessDenied", wrapped)
+	}
+
+	deniedErr := errors.New("Failed to query keychain: (-25293)")
+	if isKeychainSessionUnavailableError(deniedErr) {
+		t.Fatalf("isKeychainSessionUnavailableError(-25293) = true, want false")
+	}
+	if !isKeychainAccessDeniedError(deniedErr) {
+		t.Fatalf("isKeychainAccessDeniedError(-25293) = false, want true")
+	}
+	if wrapped := WrapKeychainAccessError(deniedErr, keychainApprovalCommand, bypassKeychainEnv); !errors.Is(wrapped, ErrKeychainAccessDenied) {
+		t.Fatalf("WrapKeychainAccessError(-25293) = %v, want ErrKeychainAccessDenied", wrapped)
+	}
+
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "0")
+	cfgPath := filepath.Join(t.TempDir(), "config.json")
+	t.Setenv("ASC_CONFIG_PATH", cfgPath)
+	prevOpener, prevLegacy := keyringOpener, legacyKeyringOpener
+	keyringOpener = func() (keyring.Keyring, error) {
+		return accessDeniedKeyring{
+			keys:   []string{keyringKey("demo")},
+			getErr: notAvailErr,
+		}, nil
+	}
+	legacyKeyringOpener = func() (keyring.Keyring, error) { return nil, keyring.ErrNoAvailImpl }
+	t.Cleanup(func() {
+		keyringOpener = prevOpener
+		legacyKeyringOpener = prevLegacy
+	})
+
+	_, err := MigrateKeychainToConfig(MigrateKeychainToConfigOptions{ConfigPath: cfgPath})
+	var migErr *MigrationError
+	if !errors.As(err, &migErr) || migErr.Kind != MigrationKeychainUnavailable {
+		t.Fatalf("MigrateKeychainToConfig(-25291) error = %v, want MigrationKeychainUnavailable", err)
+	}
+	if errors.Is(err, ErrKeychainAccessDenied) {
+		t.Fatalf("MigrateKeychainToConfig(-25291) must not wrap ErrKeychainAccessDenied: %v", err)
+	}
+}

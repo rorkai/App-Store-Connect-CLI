@@ -369,32 +369,52 @@ func (e keychainReadFailure) Is(target error) bool { return target == auth.ErrKe
 func keychainReadError(err error) error {
 	wrapped := auth.WrapKeychainAccessError(err, "asc storekit auth status", storeKitBypassKeychainEnvVar)
 	if !errors.Is(wrapped, auth.ErrKeychainAccessDenied) && !errors.Is(wrapped, auth.ErrKeychainInteractionNotAllowed) {
-		wrapped = fmt.Errorf("cannot read StoreKit credentials from the system keychain; set %s=1 to use config-file or ASC_STOREKIT_* environment credentials: %w", storeKitBypassKeychainEnvVar, err)
+		wrapped = fmt.Errorf("cannot read StoreKit credentials from the system keychain; set %s=1 to bypass: %w", storeKitBypassKeychainEnvVar, err)
 	}
 	return keychainReadFailure{wrapped}
+}
+
+func keychainRemovalError(err error) error {
+	return keychainReadFailure{fmt.Errorf("cannot access StoreKit credentials in the system keychain: %w", err)}
 }
 
 func removeFromKeychain(name string) error {
 	kr, err := openStoreKitKeyring()
 	if err != nil {
-		return err
+		if isKeyringUnavailable(err) {
+			return err
+		}
+		return keychainRemovalError(err)
 	}
-	return kr.Remove(storeKitKeyringItemPrefix + strings.TrimSpace(name))
+	err = kr.Remove(storeKitKeyringItemPrefix + strings.TrimSpace(name))
+	if err != nil && !errors.Is(err, keyring.ErrKeyNotFound) && !isKeyringUnavailable(err) {
+		return keychainRemovalError(err)
+	}
+	return err
 }
 
 func removeAllFromKeychain() error {
 	kr, err := openStoreKitKeyring()
 	if err != nil {
-		return err
+		if isKeyringUnavailable(err) {
+			return err
+		}
+		return keychainRemovalError(err)
 	}
 	keys, err := kr.Keys()
 	if err != nil {
-		return err
+		if isKeyringUnavailable(err) {
+			return err
+		}
+		return keychainRemovalError(err)
 	}
 	for _, key := range keys {
 		if strings.HasPrefix(key, storeKitKeyringItemPrefix) {
 			if err := kr.Remove(key); err != nil && !errors.Is(err, keyring.ErrKeyNotFound) {
-				return err
+				if isKeyringUnavailable(err) {
+					return err
+				}
+				return keychainRemovalError(err)
 			}
 		}
 	}

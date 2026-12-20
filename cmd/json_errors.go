@@ -104,6 +104,10 @@ func writeJSONError(w io.Writer, exitCode int, failureType, commandName string, 
 			} else if token := errfmt.JSONBearerTokenRecoveryHint(err); token != "" {
 				failure.Hint = recovery + " " + token
 			}
+		} else if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); unknown {
+			if token := errfmt.JSONBearerTokenRecoveryHint(err); token != "" {
+				failure.Hint = failure.Hint + " " + token
+			}
 		} else if recovery := errfmt.JSONRecoveryHint(commandName, err); recovery != "" {
 			failure.Hint = recovery
 		}
@@ -158,6 +162,13 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 	}
 	if status == http.StatusTooManyRequests {
 		return "rate_limited", "The provider rate-limited the request.", "Wait for the reported delay if present and verify the outcome of any write before repeating it."
+	}
+	if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); unknown && exitCode != ExitReadOnly {
+		kind = "command_failed"
+		if status != 0 {
+			kind = "request_failed"
+		}
+		return kind, "The write outcome is unknown; the provider may have applied the change.", "Verify the current state before retrying the write."
 	}
 	switch exitCode {
 	case ExitUsage:

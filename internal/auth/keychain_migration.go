@@ -104,7 +104,7 @@ func MigrateKeychainToConfig(opts MigrateKeychainToConfigOptions) (MigrateKeycha
 
 	credentials, err := listFromKeychain()
 	if err != nil {
-		if isKeyringUnavailable(err) {
+		if isKeyringUnavailable(err) || isKeychainSessionUnavailableError(err) {
 			return result, newMigrationError(MigrationKeychainUnavailable, fmt.Errorf("keychain unavailable: %w", err))
 		}
 		return result, WrapKeychainAccessError(err, keychainApprovalCommand, "")

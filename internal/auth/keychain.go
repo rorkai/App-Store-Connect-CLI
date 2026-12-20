@@ -120,6 +120,11 @@ type CredentialsWarning struct {
 	err error
 }
 
+// NewCredentialsWarning wraps err as a non-fatal credential listing warning.
+func NewCredentialsWarning(err error) *CredentialsWarning {
+	return &CredentialsWarning{err: err}
+}
+
 func (w *CredentialsWarning) Error() string {
 	return w.err.Error()
 }
@@ -631,10 +636,8 @@ func isKeychainAccessDeniedError(err error) bool {
 	//
 	// Common denial/cancel style codes:
 	// - errSecAuthFailed (-25293): user denied / auth failed
-	// - errSecNotAvailable (-25291): no keychain available
 	if code, ok := parseTrailingOSStatus(err.Error()); ok {
-		switch code {
-		case -25293, -25291:
+		if code == -25293 {
 			return true
 		}
 	}

@@ -285,7 +285,7 @@ func TestValidateEditPricePointStopsAfterMatchAndClassifiesMissing(t *testing.T)
 			Header:     http.Header{"Content-Type": []string{"application/json"}},
 			Body: io.NopCloser(strings.NewReader(`{
 				"data":[{"type":"appPricePoints","id":"pp-match"}],
-				"links":{"next":"https://api.appstoreconnect.apple.com/v1/apps/app-1/appPricePoints?cursor=page2&filter%5Bterritory%5D=USA&limit=200"}
+				"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/appPricePoints?filter%5Bterritory%5D=USA&limit=200","next":"https://api.appstoreconnect.apple.com/v1/apps/app-1/appPricePoints?cursor=page2&filter%5Bterritory%5D=USA&limit=200"}
 			}`)),
 		}, nil
 	})
@@ -302,7 +302,7 @@ func TestValidateEditPricePointStopsAfterMatchAndClassifiesMissing(t *testing.T)
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": []string{"application/json"}},
-			Body:       io.NopCloser(strings.NewReader(`{"data":[{"type":"appPricePoints","id":"pp-other"}]}`)),
+			Body:       io.NopCloser(strings.NewReader(`{"data":[{"type":"appPricePoints","id":"pp-other"}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/appPricePoints?filter%5Bterritory%5D=USA&limit=200"}}`)),
 		}, nil
 	})
 	err := validateEditPricePoint(context.Background(), missingClient, run, "app-1", "USA", "pp-missing")

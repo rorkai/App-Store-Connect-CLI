@@ -950,6 +950,38 @@ func TestCloudKitConsoleStatus(t *testing.T) {
 		}
 	})
 
+	t.Run("a session renewed during teams fetch reports the renewed source", func(t *testing.T) {
+		isolateCloudKitEnv(t)
+		seedConsoleSession(t)
+		fake, got := consoleFake(t, map[string][]string{"GET /users/current/teams": {teams}}, nil)
+		var teamFetches int
+		transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.Method+" "+req.URL.Path == "GET /users/current/teams" {
+				teamFetches++
+				if teamFetches == 1 {
+					return cloudKitJSONResponse(421, `{"code":421,"message":"user-authentication-required"}`), nil
+				}
+			}
+			return fake.RoundTrip(req)
+		})
+		sources := []string{"cache", "fresh"}
+		var resolves int
+		t.Cleanup(webcli.SetResolveWebSession(func(context.Context, string, string, string) (*webcore.AuthSession, string, error) {
+			source := sources[min(resolves, len(sources)-1)]
+			resolves++
+			jar, _ := cookiejar.New(nil)
+			jar.SetCookies(&url.URL{Scheme: "https", Host: "idmsa.apple.com", Path: "/"}, []*http.Cookie{{Name: "myacinfo", Value: consoleTestCookie, Domain: "apple.com", Path: "/"}})
+			return &webcore.AuthSession{Client: &http.Client{Jar: jar, Transport: transport}, UserEmail: consoleTestAppleID}, source, nil
+		}))
+		stdout, stderr, code := runCloudKit(t, transport, "", "cloudkit", "console", "status", "--output", "table")
+		if code != rootcmd.ExitSuccess {
+			t.Fatalf("exit code = %d, stderr = %q", code, stderr)
+		}
+		if !strings.Contains(stdout, "authenticated (fresh)") || strings.Contains(stdout, "authenticated (cache)") || !strings.Contains(stdout, "TEAM123") || resolves != 2 || teamFetches != 2 {
+			t.Fatalf("stdout = %q, want the TEAM123 row with status authenticated (fresh); resolves = %d, team fetches = %d, requests = %q", stdout, resolves, teamFetches, requestLines(*got))
+		}
+	})
+
 	t.Run("a session rejected during teams fetch prints expired and exits 3", func(t *testing.T) {
 		isolateCloudKitEnv(t)
 		seedConsoleSession(t)

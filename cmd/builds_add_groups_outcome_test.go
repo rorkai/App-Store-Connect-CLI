@@ -82,6 +82,7 @@ func TestRunBuildsAddGroupsUnprocessableIsExpectedNegativeOutcome(t *testing.T) 
 		gotContext.APIErrorCode != "STATE_ERROR.ENTITY_STATE_INVALID" {
 		t.Fatalf("rejected request context = %q %q %q", gotContext.APIMethod, gotContext.APIPath, gotContext.APIErrorCode)
 	}
+	t.Setenv("ASC_TELEMETRY_EPHEMERAL", "1")
 	ev, ok := telemetry.BuildEventWithContext("asc builds add-groups", "4.0.0", time.Second, gotExitCode, gotContext)
 	if !ok {
 		t.Fatal("BuildEventWithContext() returned ok=false, want true")

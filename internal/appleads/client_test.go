@@ -1419,3 +1419,42 @@ func TestBearerTokenFailsFastDuringRetryAfterPastRetryCap(t *testing.T) {
 		}
 	})
 }
+
+type failingAdsBodyReader struct{ err error }
+
+func (r failingAdsBodyReader) Read([]byte) (int, error) { return 0, r.err }
+
+func TestRequestDoesNotRetryNonTransientResponseBodyError(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "2")
+	var apiRequests atomic.Int32
+	bodyErr := errors.New("corrupted stream")
+	client, err := NewClient(Credentials{
+		ClientID:      "CLIENT123",
+		TeamID:        "TEAM123",
+		KeyID:         "KEY123",
+		PrivateKeyPEM: marshalECPrivateKeyPEM(t, testPrivateKey(t)),
+	}, WithTokenURL("https://appleid.test/auth/oauth2/token"), WithPlatformBaseURL("https://api.ads.test/v1"), WithHTTPClient(&http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.URL.Host == "appleid.test" {
+				return jsonResponse(http.StatusOK, `{"access_token":"tok-1","token_type":"Bearer","expires_in":3600}`), nil
+			}
+			apiRequests.Add(1)
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(failingAdsBodyReader{err: bodyErr}),
+			}, nil
+		}),
+	}))
+	if err != nil {
+		t.Fatalf("NewClient() error: %v", err)
+	}
+
+	_, err = client.RequestForVersion(context.Background(), APIVersionPlatformV1, http.MethodGet, "v1/campaigns", nil, nil, ContextNone)
+	if !errors.Is(err, bodyErr) {
+		t.Fatalf("RequestForVersion() error = %v, want wrapped %v", err, bodyErr)
+	}
+	if got := apiRequests.Load(); got != 1 {
+		t.Fatalf("API requests = %d, want 1 (non-transient response body error must not be retried)", got)
+	}
+}

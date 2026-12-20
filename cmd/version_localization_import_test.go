@@ -40,6 +40,7 @@ func TestRunVersionLocalizationImportPreservesRejection(t *testing.T) {
 }
 
 func TestRunVersionLocalizationImportMultiLocalePreservesFirstFailure(t *testing.T) {
+	t.Setenv("ASC_READ_ONLY", "")
 	path := filepath.Join(t.TempDir(), "locales.json")
 	if err := os.WriteFile(path, []byte(`{"fr-FR":{"name":"Premium FR"},"de-DE":{"name":"Premium DE"}}`), 0o600); err != nil {
 		t.Fatal(err)

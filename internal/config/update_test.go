@@ -6,8 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 )
 
@@ -284,10 +286,46 @@ func TestUpdateAllAtRestoresConfigReplacedBeforeSyncFailed(t *testing.T) {
 	}
 }
 
-func TestRestoreConfigsWrapsUnderlyingError(t *testing.T) {
-	missing := filepath.Join(t.TempDir(), "does-not-exist", "config.json")
-	err := restoreConfigs([]string{missing}, [][]byte{nil}, []bool{false}, []int{0})
-	if !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("restoreConfigs() error = %v, want wrapped os.ErrNotExist", err)
+func TestUpdateAllAtRollbackErrorDoesNotHijackPrimaryEIO(t *testing.T) {
+	firstDir := t.TempDir()
+	secondDir := t.TempDir()
+	firstPath := filepath.Join(firstDir, "config.json")
+	secondPath := filepath.Join(secondDir, "config.json")
+	if err := SaveAt(secondPath, &Config{AppID: "second"}); err != nil {
+		t.Fatalf("SaveAt(second) error: %v", err)
+	}
+
+	previousSyncDirFn := syncDirFn
+	failed := false
+	syncDirFn = func(dir string) error {
+		if !failed && dir == secondDir {
+			if cfg, err := LoadAt(secondPath); err == nil && cfg.AppID == "changed" {
+				failed = true
+				// firstPath did not exist initially, so restoreConfigs will call
+				// os.Remove(firstPath); removing it here forces os.ErrNotExist.
+				if err := os.Remove(firstPath); err != nil {
+					t.Errorf("remove firstPath to force rollback error: %v", err)
+				}
+				return syscall.EIO
+			}
+		}
+		return nil
+	}
+	t.Cleanup(func() { syncDirFn = previousSyncDirFn })
+
+	err := UpdateAllAt(context.Background(), []string{firstPath, secondPath}, func(cfgs []*Config, _ []bool) error {
+		for _, cfg := range cfgs {
+			cfg.AppID = "changed"
+		}
+		return nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "restore config") {
+		t.Fatalf("UpdateAllAt() error = %v, want rollback failure recorded in message", err)
+	}
+	if !errors.Is(err, syscall.EIO) {
+		t.Fatalf("UpdateAllAt() error = %v, want primary syscall.EIO", err)
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("UpdateAllAt() error = %v, rollback os.ErrNotExist must not hijack primary error classification", err)
 	}
 }

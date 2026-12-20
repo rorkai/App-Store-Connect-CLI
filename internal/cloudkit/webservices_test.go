@@ -262,6 +262,33 @@ func TestWebServicesDoGetRetriesThrottledResponses(t *testing.T) {
 		})
 	})
 
+	t.Run("fails fast when full Retry-After exceeds deadline even past MaxRetryAfter cap", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			slept := false
+			client := NewWebServicesClient("key-1", key, WithTransport(webRoundTripFunc(func(_ *http.Request) (*http.Response, error) {
+				return &http.Response{
+					StatusCode: http.StatusTooManyRequests,
+					Header:     http.Header{"Retry-After": {"120"}},
+					Body:       io.NopCloser(strings.NewReader(`{"serverErrorCode":"THROTTLED","reason":"slow down"}`)),
+				}, nil
+			})), WithSleep(func(_ context.Context, _ time.Duration) error {
+				slept = true
+				return nil
+			}))
+			ctx, cancel := context.WithTimeout(context.Background(), MaxRetryAfter+30*time.Second)
+			defer cancel()
+
+			_, err := client.ListSubscriptions(ctx, scope)
+			apiErr, ok := errors.AsType[*WebServicesError](err)
+			if !ok || apiErr.StatusCode != http.StatusTooManyRequests || apiErr.RetryAfter != 120*time.Second {
+				t.Fatalf("err = %v, want *WebServicesError 429 with RetryAfter=120s", err)
+			}
+			if slept {
+				t.Fatal("sleep was called even though full Retry-After (120s) exceeded context deadline (90s)")
+			}
+		})
+	})
+
 	t.Run("preserves explicit cancellation over retry deadline shortcut", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

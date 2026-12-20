@@ -176,7 +176,7 @@ Examples:
 
 			resp, err := client.CreateInAppPurchaseAppStoreReviewScreenshot(requestCtx, iapValue, info.Name(), info.Size())
 			if err != nil {
-				wrappedErr := fmt.Errorf("iap review-screenshots create: failed to create: %w", err)
+				wrappedErr := markAssetUploadDeadline(requestCtx, fmt.Errorf("iap review-screenshots create: failed to create: %w", err))
 				if errors.Is(err, asc.ErrConflict) {
 					return diagnoseIAPReviewScreenshotCreateConflict(ctx, d, client, iapValue, pathValue, wrappedErr)
 				}
@@ -187,7 +187,7 @@ Examples:
 			}
 
 			if err := asc.UploadAssetFromFile(requestCtx, snapshot, info.Size(), resp.Data.Attributes.UploadOperations); err != nil {
-				return fmt.Errorf("iap review-screenshots create: upload failed: %w", err)
+				return markAssetUploadDeadline(requestCtx, fmt.Errorf("iap review-screenshots create: upload failed: %w", err))
 			}
 
 			uploaded := true
@@ -195,7 +195,7 @@ Examples:
 				Uploaded:           &uploaded,
 				SourceFileChecksum: &checksum.Hash,
 			}); err != nil {
-				return fmt.Errorf("iap review-screenshots create: failed to commit upload: %w", err)
+				return markAssetUploadDeadline(requestCtx, fmt.Errorf("iap review-screenshots create: failed to commit upload: %w", err))
 			}
 
 			// Verify asset delivery — poll until COMPLETE or FAILED
@@ -290,7 +290,7 @@ Examples:
 				defer uploadCancel()
 				updated, err := updateIAPReviewScreenshotFromFile(requestCtx, d, client, id, snapshot, file.Name(), info.Size(), checksum.Hash)
 				if err != nil {
-					return shared.ExplainTranslucentReviewScreenshot(fmt.Errorf("iap review-screenshots update: %w", err), snapshot, info.Size())
+					return shared.ExplainTranslucentReviewScreenshot(markAssetUploadDeadline(requestCtx, fmt.Errorf("iap review-screenshots update: %w", err)), snapshot, info.Size())
 				}
 				return d.PrintOutput(updated, *output.Output, *output.Pretty)
 			}
@@ -479,7 +479,8 @@ func waitForIAPReviewScreenshotDelivery(ctx context.Context, d *shared.Deps, cli
 			if lastState != "" {
 				stateDetail = " after delivery state " + lastState
 			}
-			return nil, shared.MediaDeliveryTimeout(asc.MarkUploadDeadline(fmt.Errorf("timed out waiting for screenshot %s delivery%s: %w; the screenshot was uploaded and App Store Connect may still finish processing it; check status with `asc iap review-screenshots view --screenshot-id %s --output json`", screenshotID, stateDetail, err, screenshotID)), lastState)
+			quotedID := shellQuotedRemediationArgument(screenshotID, "SCREENSHOT_ID")
+			return nil, shared.MediaDeliveryTimeout(asc.MarkUploadDeadline(fmt.Errorf("timed out waiting for screenshot %s delivery%s: %w; the screenshot was uploaded and App Store Connect may still finish processing it; check status with `asc iap review-screenshots view --screenshot-id %s --output json`", screenshotID, stateDetail, err, quotedID)), lastState)
 		}
 		return nil, err
 	}

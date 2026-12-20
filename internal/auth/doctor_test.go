@@ -838,6 +838,7 @@ func TestDoctorEnvironmentPrivateKeyPathRedactsEveryOccurrence(t *testing.T) {
 }
 
 func TestDoctorEnvironmentPrivateKeyPathRedactsShellQuotedCommandAndQuotedMessage(t *testing.T) {
+	t.Setenv("ASC_PRIVATE_KEY_PATH", "")
 	path := `/private/ci/my keys/AuthKey "1".p8`
 	cmd, safe := FilePermissionRemediationCommand(path)
 	if !safe {
@@ -857,6 +858,18 @@ func TestDoctorEnvironmentPrivateKeyPathRedactsShellQuotedCommandAndQuotedMessag
 	if check.Recommendation != `Run: chmod 600 "$ASC_PRIVATE_KEY_PATH"` {
 		t.Fatalf("unexpected redacted recommendation: %q", check.Recommendation)
 	}
+
+	t.Run("untrimmed ASC_PRIVATE_KEY_PATH falls back to doctor fix", func(t *testing.T) {
+		t.Setenv("ASC_PRIVATE_KEY_PATH", " "+path+" ")
+		untrimmedCheck := DoctorCheck{
+			Message:        "failed to open " + strconv.Quote(path) + ": permission denied",
+			Recommendation: "Run: " + cmd,
+		}
+		redactEnvironmentPrivateKeyPath(&untrimmedCheck, path)
+		if untrimmedCheck.Recommendation != "Run: asc auth doctor --fix --confirm" {
+			t.Fatalf("unexpected redacted recommendation for untrimmed env: %q", untrimmedCheck.Recommendation)
+		}
+	})
 
 	shortPath := "KEY"
 	shortCmd, safe := FilePermissionRemediationCommand(shortPath)
