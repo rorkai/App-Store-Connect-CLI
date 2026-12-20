@@ -88,12 +88,15 @@ func doctor(options DoctorOptions, resolver MigrationSuggestionResolver) DoctorR
 func inspectStorage(options DoctorOptions) DoctorSection {
 	checks := []DoctorCheck{}
 
-	if shouldBypassKeychain() {
+	var keychainErr error
+	keychainBypassed := shouldBypassKeychain()
+	if keychainBypassed {
 		checks = append(checks, DoctorCheck{
 			Status:  DoctorInfo,
 			Message: "Keychain is bypassed via ASC_BYPASS_KEYCHAIN (truthy values: 1/true/yes/on)",
 		})
 	} else if _, err := keyringOpener(); err != nil {
+		keychainErr = err
 		status := DoctorFail
 		message := fmt.Sprintf("System keychain unavailable: %v", err)
 		if isKeyringUnavailable(err) {
@@ -188,14 +191,12 @@ func inspectStorage(options DoctorOptions) DoctorSection {
 	}
 
 	cfg, err := config.LoadAt(configPath)
-	if err == nil && hasCompleteCredentials(cfg) && !shouldBypassKeychain() {
-		if _, err := keyringOpener(); err == nil {
-			checks = append(checks, DoctorCheck{
-				Status:         DoctorWarn,
-				Message:        "Config file contains credentials while keychain is available",
-				Recommendation: "Prefer storing credentials in keychain (re-run auth login without --bypass-keychain)",
-			})
-		}
+	if err == nil && hasCompleteCredentials(cfg) && !keychainBypassed && keychainErr == nil {
+		checks = append(checks, DoctorCheck{
+			Status:         DoctorWarn,
+			Message:        "Config file contains credentials while keychain is available",
+			Recommendation: "Prefer storing credentials in keychain (re-run auth login without --bypass-keychain)",
+		})
 	}
 
 	return DoctorSection{Title: "Storage", Checks: checks}
@@ -455,10 +456,11 @@ func inspectEnvironment(options DoctorOptions) DoctorSection {
 			})
 		}
 	}
-	if selectedProfileCheck := inspectSelectedProfile(options); selectedProfileCheck != nil {
+	var credCache doctorCredentialCache
+	if selectedProfileCheck := inspectSelectedProfile(options, &credCache); selectedProfileCheck != nil {
 		checks = append(checks, *selectedProfileCheck)
 	}
-	if defaultCredentialCheck := inspectDefaultCredentialFallback(options); defaultCredentialCheck != nil {
+	if defaultCredentialCheck := inspectDefaultCredentialFallback(options, &credCache); defaultCredentialCheck != nil {
 		checks = append(checks, *defaultCredentialCheck)
 	}
 
@@ -487,13 +489,15 @@ func inspectEnvironment(options DoctorOptions) DoctorSection {
 			Recommendation: "Set missing ASC_* variables or clear partial values",
 		})
 	}
-	if ignoredReason := ignoredEnvironmentPrivateKeyReason(options); hasKeyPath && ignoredReason != "" {
-		checks = append(checks, DoctorCheck{
-			Status:  DoctorInfo,
-			Message: fmt.Sprintf("Environment private key is set but ignored because %s; key material was not validated", ignoredReason),
-		})
-	} else if privateKeyCheck := inspectEnvironmentPrivateKey(options); privateKeyCheck != nil {
-		checks = append(checks, *privateKeyCheck)
+	if hasKeyPath {
+		if ignoredReason := ignoredEnvironmentPrivateKeyReason(options, &credCache); ignoredReason != "" {
+			checks = append(checks, DoctorCheck{
+				Status:  DoctorInfo,
+				Message: fmt.Sprintf("Environment private key is set but ignored because %s; key material was not validated", ignoredReason),
+			})
+		} else if privateKeyCheck := inspectEnvironmentPrivateKey(options); privateKeyCheck != nil {
+			checks = append(checks, *privateKeyCheck)
+		}
 	}
 
 	shapeLabels := CredentialShapeLabels{KeyID: "ASC_KEY_ID", IssuerID: "ASC_ISSUER_ID"}
@@ -508,7 +512,7 @@ func inspectEnvironment(options DoctorOptions) DoctorSection {
 	}
 
 	if envProvided {
-		defaultCreds, err := GetDefaultCredentials()
+		defaultCreds, err := credCache.defaultCredentials()
 		if err == nil && defaultCreds != nil {
 			if keyID != "" && defaultCreds.KeyID != "" && keyID != defaultCreds.KeyID {
 				checks = append(checks, DoctorCheck{
@@ -530,10 +534,38 @@ func inspectEnvironment(options DoctorOptions) DoctorSection {
 	return DoctorSection{Title: "Environment", Checks: checks}
 }
 
-func ignoredEnvironmentPrivateKeyReason(options DoctorOptions) string {
+type doctorCredentialCache struct {
+	profileLoaded bool
+	profileName   string
+	profileCreds  *config.Config
+	profileErr    error
+
+	defaultLoaded bool
+	defaultCreds  *config.Config
+	defaultErr    error
+}
+
+func (c *doctorCredentialCache) profile(name string) (*config.Config, error) {
+	if !c.profileLoaded || c.profileName != name {
+		c.profileName = name
+		c.profileCreds, c.profileErr = GetCredentials(name)
+		c.profileLoaded = true
+	}
+	return c.profileCreds, c.profileErr
+}
+
+func (c *doctorCredentialCache) defaultCredentials() (*config.Config, error) {
+	if !c.defaultLoaded {
+		c.defaultCreds, c.defaultErr = GetDefaultCredentials()
+		c.defaultLoaded = true
+	}
+	return c.defaultCreds, c.defaultErr
+}
+
+func ignoredEnvironmentPrivateKeyReason(options DoctorOptions, cache *doctorCredentialCache) string {
 	profile := selectedDoctorProfile(options)
 	if profile != "" {
-		credentials, err := GetCredentials(profile)
+		credentials, err := cache.profile(profile)
 		if err != nil || credentials == nil {
 			return fmt.Sprintf("profile %q is selected", profile)
 		}
@@ -546,7 +578,7 @@ func ignoredEnvironmentPrivateKeyReason(options DoctorOptions) string {
 		return ""
 	}
 
-	credentials, err := GetDefaultCredentials()
+	credentials, err := cache.defaultCredentials()
 	if err != nil || credentials == nil {
 		return ""
 	}
@@ -573,12 +605,12 @@ func selectedDoctorProfile(options DoctorOptions) string {
 	return strings.TrimSpace(os.Getenv("ASC_PROFILE"))
 }
 
-func inspectSelectedProfile(options DoctorOptions) *DoctorCheck {
+func inspectSelectedProfile(options DoctorOptions, cache *doctorCredentialCache) *DoctorCheck {
 	profile := selectedDoctorProfile(options)
 	if profile == "" {
 		return nil
 	}
-	credentials, err := GetCredentials(profile)
+	credentials, err := cache.profile(profile)
 	if err != nil {
 		return &DoctorCheck{
 			Status:         DoctorFail,
@@ -618,14 +650,14 @@ func inspectSelectedProfile(options DoctorOptions) *DoctorCheck {
 	return nil
 }
 
-func inspectDefaultCredentialFallback(options DoctorOptions) *DoctorCheck {
+func inspectDefaultCredentialFallback(options DoctorOptions, cache *doctorCredentialCache) *DoctorCheck {
 	if selectedDoctorProfile(options) != "" {
 		return nil
 	}
 	if !shouldBypassKeychain() && completeEnvironmentCredentialsPreemptStored() {
 		return nil
 	}
-	credentials, err := GetDefaultCredentials()
+	credentials, err := cache.defaultCredentials()
 	if err != nil || credentials == nil {
 		return nil
 	}
@@ -824,7 +856,11 @@ func redactEnvironmentPrivateKeyPath(check *DoctorCheck, path string) {
 	if check == nil || path == "" {
 		return
 	}
+	check.Message = strings.ReplaceAll(check.Message, strconv.Quote(path), `"ASC_PRIVATE_KEY_PATH"`)
 	check.Message = strings.ReplaceAll(check.Message, path, "ASC_PRIVATE_KEY_PATH")
+	if command, safe := FilePermissionRemediationCommand(path); safe {
+		check.Recommendation = strings.ReplaceAll(check.Recommendation, command, `chmod 600 "$ASC_PRIVATE_KEY_PATH"`)
+	}
 	check.Recommendation = strings.ReplaceAll(check.Recommendation, strconv.Quote(path), `"$ASC_PRIVATE_KEY_PATH"`)
 	check.Recommendation = strings.ReplaceAll(check.Recommendation, path, "$ASC_PRIVATE_KEY_PATH")
 }

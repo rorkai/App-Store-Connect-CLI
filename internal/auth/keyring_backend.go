@@ -234,11 +234,11 @@ func keyFileHolds(keyPath, fingerprint string) bool {
 	if keyPath == "" {
 		return false
 	}
-	privateKeyPEM, err := loadPrivateKeyPEMForStorage(keyPath)
+	privateKeyPEM, err := ReadValidatedKeyFile(keyPath)
 	if err != nil {
 		return false
 	}
-	got, err := publicKeySHA256(privateKeyPEM)
+	got, err := publicKeySHA256(string(privateKeyPEM))
 	return err == nil && got == fingerprint
 }
 
@@ -256,10 +256,11 @@ func credentialsFromRecordedKeyFile(name string) (*config.Config, bool) {
 	if entry.IssuerID == "" && !config.IsIndividualCredentialKeyType(entry.KeyType) {
 		return nil, false
 	}
-	privateKeyPEM, err := loadPrivateKeyPEMForStorage(entry.PrivateKeyPath)
+	privateKeyPEMBytes, err := ReadValidatedKeyFile(entry.PrivateKeyPath)
 	if err != nil {
 		return nil, false
 	}
+	privateKeyPEM := string(privateKeyPEMBytes)
 	if fingerprint, err := publicKeySHA256(privateKeyPEM); err != nil || fingerprint != entry.PublicKeySHA256 {
 		return nil, false
 	}
@@ -296,11 +297,15 @@ func storeInKeychain(name string, payload credentialPayload) error {
 	if err != nil {
 		return err
 	}
+	return storeInKeyring(kr, name, payload)
+}
+
+func storeInKeyring(kr keyring.Keyring, name string, payload credentialPayload) error {
 	item, err := keyringItemForCredential(name, payload)
 	if err != nil {
 		return err
 	}
-	return WrapKeychainInteractionError(kr.Set(item), keychainApprovalCommand, bypassKeychainEnv)
+	return WrapKeychainAccessError(kr.Set(item), keychainApprovalCommand, bypassKeychainEnv)
 }
 
 func listFromKeychain() ([]Credential, error) {

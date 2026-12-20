@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/99designs/keyring"
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -123,12 +124,16 @@ Examples:
 				path, err = config.DefaultWritePath()
 			}
 			if err != nil {
-				return fmt.Errorf("auth init: %w", err)
+				return wrapAuthConfigError("auth init", err)
 			}
 
 			if !*force {
 				if _, err := os.Stat(path); err == nil {
-					return fmt.Errorf("auth init: config already exists at %s (use --force to overwrite)", path)
+					return shared.WithDiagnostic(
+						shared.NewValidationError(fmt.Errorf("auth init: config already exists at %s (use --force to overwrite)", path)),
+						shared.DiagnosticResourceConflict,
+						"",
+					)
 				} else if !os.IsNotExist(err) {
 					return fmt.Errorf("auth init: %w", err)
 				}
@@ -362,14 +367,15 @@ func validateStoredCredential(ctx context.Context, cred authsvc.Credential) erro
 			return shared.WithPrivateKeyDiagnostic(err, err)
 		}
 	} else {
-		if err := authsvc.ValidateKeyFile(cred.PrivateKeyPath); err != nil {
+		pemBytes, err := authsvc.ReadValidatedKeyFile(cred.PrivateKeyPath)
+		if err != nil {
 			return shared.WithPrivateKeyDiagnostic(fmt.Errorf("invalid private key: %w", err), err)
 		}
-		privateKey, err = authsvc.LoadPrivateKey(cred.PrivateKeyPath)
+		privateKey, err = authsvc.LoadPrivateKeyFromPEM(pemBytes)
 		if err != nil {
-			return shared.WithPrivateKeyDiagnostic(fmt.Errorf("failed to load private key: %w", err), err)
+			return shared.WithPrivateKeyDiagnostic(fmt.Errorf("invalid private key: %w", err), err)
 		}
-		client, err = asc.NewClient(cred.KeyID, signingIssuerID, cred.PrivateKeyPath)
+		client, err = asc.NewClientFromPEM(cred.KeyID, signingIssuerID, string(pemBytes))
 		if err != nil {
 			return shared.WithPrivateKeyDiagnostic(err, err)
 		}
@@ -830,7 +836,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 
 			storageMessage, err := loginStorageMessage(bypassKeychainEnabled, *local)
 			if err != nil {
-				return fmt.Errorf("auth login: %w", err)
+				return wrapAuthConfigError("auth login", err)
 			}
 			fmt.Fprintln(d.IO.Out, storageMessage)
 
@@ -839,7 +845,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 			if bypassKeychainEnabled {
 				path, err := loginConfigPath(*local)
 				if err != nil {
-					return fmt.Errorf("auth login: %w", err)
+					return wrapAuthConfigError("auth login", err)
 				}
 				if privateKeyPEM != "" {
 					writtenKeyPath, err = authsvc.StoreCredentialsPEMConfigAtWithKeyType(*name, *keyID, *issuerID, privateKeyPEM, path, normalizedKeyType)
@@ -1004,7 +1010,7 @@ Examples:
 					targetConfigPath, err = config.DefaultWritePath()
 				}
 				if err != nil {
-					return fmt.Errorf("auth export-to-config: %w", err)
+					return wrapAuthConfigError("auth export-to-config", err)
 				}
 			} else {
 				targetConfigPath, err = d.Abs(targetConfigPath)
@@ -1019,7 +1025,7 @@ Examples:
 				RemoveKeychain: *removeKeychain,
 			})
 			if err != nil {
-				return fmt.Errorf("auth export-to-config: %w", err)
+				return wrapAuthMigrationError(err)
 			}
 
 			if normalizedOutput == "json" {
@@ -1103,11 +1109,15 @@ Examples:
 				if warning, ok := errors.AsType[*authsvc.CredentialsWarning](err); ok {
 					fmt.Fprintf(d.IO.ErrOut, "Warning: %s\n", warning)
 				} else {
-					return fmt.Errorf("auth switch: failed to list credentials: %w", err)
+					return wrapAuthConfigError("auth switch: failed to list credentials", err)
 				}
 			}
 			if len(credentials) == 0 {
-				return fmt.Errorf("auth switch: no credentials stored")
+				return shared.WithDiagnostic(
+					shared.NewValidationError(fmt.Errorf("auth switch: no credentials stored")),
+					shared.DiagnosticStateNotReady,
+					"",
+				)
 			}
 
 			found := false
@@ -1118,11 +1128,15 @@ Examples:
 				}
 			}
 			if !found {
-				return fmt.Errorf("auth switch: profile %q not found", trimmedName)
+				return shared.WithDiagnostic(
+					shared.NewValidationError(fmt.Errorf("auth switch: profile %q not found", trimmedName)),
+					shared.DiagnosticInvalidInput,
+					"--name",
+				)
 			}
 
 			if err := authsvc.SetDefaultCredentials(trimmedName); err != nil {
-				return fmt.Errorf("auth switch: %w", err)
+				return wrapAuthConfigError("auth switch", err)
 			}
 
 			fmt.Fprintf(d.IO.Out, "Default profile set to '%s'\n", trimmedName)
@@ -1189,7 +1203,14 @@ Examples:
 					warnRetainedGlobalCredentials(d, trimmedName)
 				}
 				if err != nil {
-					return fmt.Errorf("auth logout: failed to remove credentials: %w", err)
+					wrapped := fmt.Errorf("auth logout: failed to remove credentials: %w", err)
+					if errors.Is(err, config.ErrInvalidPath) {
+						return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticInvalidInput, "")
+					}
+					if errors.Is(err, keyring.ErrKeyNotFound) || errors.Is(err, config.ErrNotFound) {
+						return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticInvalidInput, "--name")
+					}
+					return wrapped
 				}
 				fmt.Fprintf(d.IO.Out, "Successfully removed stored credential '%s'\n", trimmedName)
 				return nil
@@ -1200,7 +1221,7 @@ Examples:
 				warnRetainedGlobalCredentials(d, "")
 			}
 			if err != nil {
-				return fmt.Errorf("auth logout: failed to remove credentials: %w", err)
+				return wrapAuthConfigError("auth logout: failed to remove credentials", err)
 			}
 
 			fmt.Fprintln(d.IO.Out, "Successfully removed stored credentials")
@@ -1255,15 +1276,21 @@ Examples:
 			if err != nil {
 				warning, ok := errors.AsType[*authsvc.CredentialsWarning](err)
 				if corrupt, isCorrupt := errors.AsType[*authsvc.InvalidKeychainEntryError](err); !ok && isCorrupt {
-					return shared.WithRecoveryHints(fmt.Errorf("auth status: failed to list credentials: %w", err), shared.SanitizeTerminal(fmt.Sprintf(
-						"The keychain entry for profile %q is not valid. Remove it with `asc auth logout --name %q --confirm` and store the key again with `asc auth login`.",
-						corrupt.Name, corrupt.Name)), "A keychain profile is invalid. Identify the affected profile, and verify you still have its API key. Remove only that profile with asc auth logout --name PROFILE --confirm, then add its key back with asc auth login.")
+					return shared.WithDiagnostic(
+						shared.NewValidationError(
+							shared.WithRecoveryHints(fmt.Errorf("auth status: failed to list credentials: %w", err), shared.SanitizeTerminal(fmt.Sprintf(
+								"The keychain entry for profile %q is not valid. Remove it with `asc auth logout --name %q --confirm` and store the key again with `asc auth login`.",
+								corrupt.Name, corrupt.Name)), "A keychain profile is invalid. Identify the affected profile, and verify you still have its API key. Remove only that profile with asc auth logout --name PROFILE --confirm, then add its key back with asc auth login."),
+						),
+						shared.DiagnosticFileInvalidFormat,
+						"",
+					)
 				}
 				if !ok && errors.Is(err, authsvc.ErrKeychainReadFailed) {
 					return shared.WithRecoveryHints(shared.UnreadableKeychainError(fmt.Errorf("auth status: cannot read the system keychain: %w", err)), unreadableKeychainHint, unreadableKeychainHint)
 				}
 				if !ok {
-					return fmt.Errorf("auth status: failed to list credentials: %w", err)
+					return wrapAuthConfigError("auth status: failed to list credentials", err)
 				}
 				listWarning = warning
 			}
@@ -1885,6 +1912,33 @@ Examples:
 	}
 }
 
+func wrapAuthConfigError(prefix string, err error) error {
+	wrapped := fmt.Errorf("%s: %w", prefix, err)
+	if errors.Is(err, config.ErrInvalidPath) {
+		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticInvalidInput, "")
+	}
+	return wrapped
+}
+
+func wrapAuthMigrationError(err error) error {
+	wrapped := fmt.Errorf("auth export-to-config: %w", err)
+	if errors.Is(err, config.ErrInvalidPath) {
+		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticInvalidInput, "")
+	}
+	if kind, ok := authsvc.MigrationErrorKindOf(err); ok {
+		switch kind {
+		case authsvc.MigrationKeychainUnavailable, authsvc.MigrationNoCredentials:
+			return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticStateNotReady, "")
+		case authsvc.MigrationProfileConflict, authsvc.MigrationExistingPrivateKeyFile:
+			return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticResourceConflict, "")
+		}
+	}
+	if kind, ok := authsvc.PrivateKeyErrorKindOf(err); ok && kind != authsvc.PrivateKeyAccessFailed {
+		return shared.WithPrivateKeyDiagnostic(shared.NewValidationError(wrapped), err)
+	}
+	return wrapped
+}
+
 func loadCredentialKey(cred shared.ResolvedAuthCredentials) (*ecdsa.PrivateKey, error) {
 	if pemValue := cred.KeyPEM; pemValue != "" {
 		privateKey, err := authsvc.LoadPrivateKeyFromPEM([]byte(pemValue))
@@ -1893,12 +1947,9 @@ func loadCredentialKey(cred shared.ResolvedAuthCredentials) (*ecdsa.PrivateKey, 
 		}
 		return privateKey, nil
 	}
-	if err := authsvc.ValidateKeyFile(cred.KeyPath); err != nil {
-		return nil, shared.WithPrivateKeyDiagnostic(fmt.Errorf("invalid private key: %w", err), err)
-	}
-	privateKey, err := authsvc.LoadPrivateKey(cred.KeyPath)
+	privateKey, err := authsvc.LoadValidatedPrivateKey(cred.KeyPath)
 	if err != nil {
-		return nil, shared.WithPrivateKeyDiagnostic(err, err)
+		return nil, shared.WithPrivateKeyDiagnostic(fmt.Errorf("invalid private key: %w", err), err)
 	}
 	return privateKey, nil
 }

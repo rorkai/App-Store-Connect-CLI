@@ -13,6 +13,51 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
+// MigrationErrorKind classifies expected keychain-to-config migration failures
+// so CLI callers can attach structured diagnostics without parsing text.
+type MigrationErrorKind string
+
+const (
+	MigrationKeychainUnavailable    MigrationErrorKind = "keychain_unavailable"
+	MigrationNoCredentials          MigrationErrorKind = "no_credentials"
+	MigrationProfileConflict        MigrationErrorKind = "profile_conflict"
+	MigrationExistingPrivateKeyFile MigrationErrorKind = "existing_private_key_file"
+)
+
+// MigrationError preserves a migration error message while carrying a bounded
+// classification kind.
+type MigrationError struct {
+	Kind MigrationErrorKind
+	err  error
+}
+
+func (e *MigrationError) Error() string {
+	if e == nil || e.err == nil {
+		return "migration error"
+	}
+	return e.err.Error()
+}
+
+func (e *MigrationError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.err
+}
+
+// MigrationErrorKindOf returns the structured kind carried by err.
+func MigrationErrorKindOf(err error) (MigrationErrorKind, bool) {
+	var migrationErr *MigrationError
+	if !errors.As(err, &migrationErr) || migrationErr == nil {
+		return "", false
+	}
+	return migrationErr.Kind, true
+}
+
+func newMigrationError(kind MigrationErrorKind, err error) error {
+	return &MigrationError{Kind: kind, err: err}
+}
+
 // MigrateKeychainToConfigOptions controls keychain-to-config migration.
 type MigrateKeychainToConfigOptions struct {
 	ConfigPath     string
@@ -60,12 +105,12 @@ func MigrateKeychainToConfig(opts MigrateKeychainToConfigOptions) (MigrateKeycha
 	credentials, err := listFromKeychain()
 	if err != nil {
 		if isKeyringUnavailable(err) {
-			return result, fmt.Errorf("keychain unavailable: %w", err)
+			return result, newMigrationError(MigrationKeychainUnavailable, fmt.Errorf("keychain unavailable: %w", err))
 		}
-		return result, err
+		return result, WrapKeychainAccessError(err, keychainApprovalCommand, "")
 	}
 	if len(credentials) == 0 {
-		return result, fmt.Errorf("no keychain credentials found")
+		return result, newMigrationError(MigrationNoCredentials, fmt.Errorf("no keychain credentials found"))
 	}
 	if err := config.CheckUpdatable(configPath); err != nil {
 		return result, err
@@ -81,12 +126,12 @@ func MigrateKeychainToConfig(opts MigrateKeychainToConfigOptions) (MigrateKeycha
 			continue
 		}
 		if previousKeychainName, exists := seenConfigNames[name]; exists && previousKeychainName != cred.Name {
-			return result, fmt.Errorf(
+			return result, newMigrationError(MigrationProfileConflict, fmt.Errorf(
 				"multiple keychain credentials normalize to config profile %q: %q and %q",
 				name,
 				previousKeychainName,
 				cred.Name,
-			)
+			))
 		}
 		seenConfigNames[name] = cred.Name
 		privateKeyPath, export, err := migrationPrivateKeyPath(cred, privateKeyDir, name)
@@ -113,7 +158,7 @@ func MigrateKeychainToConfig(opts MigrateKeychainToConfigOptions) (MigrateKeycha
 		})
 	}
 	if len(migrated) == 0 {
-		return result, fmt.Errorf("no named keychain credentials found")
+		return result, newMigrationError(MigrationNoCredentials, fmt.Errorf("no named keychain credentials found"))
 	}
 
 	exportedKeyPaths := make([]string, 0, len(exports))
@@ -183,7 +228,7 @@ func migrationPrivateKeyPath(cred Credential, privateKeyDir string, configName s
 	currentPath := cred.PrivateKeyPath
 	if currentPath != "" {
 		if info, err := os.Lstat(currentPath); err == nil && info.IsDir() {
-			return "", false, fmt.Errorf("profile %q private key path is a directory: %s", cred.Name, currentPath)
+			return "", false, newPrivateKeyError(PrivateKeyInvalidFormat, fmt.Errorf("profile %q private key path is a directory: %s", cred.Name, currentPath))
 		}
 		file, err := rootfs.OpenFile(currentPath)
 		if err == nil {
@@ -199,7 +244,7 @@ func migrationPrivateKeyPath(cred Credential, privateKeyDir string, configName s
 
 	privateKeyPEM := cred.PrivateKeyPEM
 	if strings.TrimSpace(privateKeyPEM) == "" {
-		return "", false, fmt.Errorf("profile %q private key file is missing and keychain entry does not contain embedded private key PEM", cred.Name)
+		return "", false, newPrivateKeyError(PrivateKeyNotFound, fmt.Errorf("profile %q private key file is missing and keychain entry does not contain embedded private key PEM", cred.Name))
 	}
 	if _, err := LoadPrivateKeyFromPEM([]byte(privateKeyPEM)); err != nil {
 		return "", false, fmt.Errorf("profile %q keychain private key PEM is invalid: %w", cred.Name, err)
@@ -280,7 +325,7 @@ func writePrivateKeyPEMFile(keyDir, name, privateKeyPEM string) (bool, error) {
 		return false, createErr
 	}
 	if strings.TrimSpace(string(existing)) != strings.TrimSpace(privateKeyPEM) {
-		return false, fmt.Errorf("refusing to overwrite existing private key file: %s", resolved)
+		return false, newMigrationError(MigrationExistingPrivateKeyFile, fmt.Errorf("refusing to overwrite existing private key file: %s", resolved))
 	}
 	// Tighten permissions through a no-follow descriptor so an entry swapped
 	// for a symlink after the read can never chmod a file outside keyDir.

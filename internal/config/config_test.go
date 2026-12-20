@@ -574,3 +574,38 @@ func TestDevelopersConfigIsHiddenFromTests(t *testing.T) {
 		t.Fatalf("developer config changed to %s", data)
 	}
 }
+
+func TestPathSkipsNonDirectoryAscFile(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", "")
+	t.Setenv("HOME", t.TempDir())
+
+	root := t.TempDir()
+	parentConfig := filepath.Join(root, ".asc", "config.json")
+	if err := SaveAt(parentConfig, &Config{AppID: "parent"}); err != nil {
+		t.Fatalf("SaveAt(parent) error: %v", err)
+	}
+	child := filepath.Join(root, "sub")
+	if err := os.MkdirAll(child, 0o700); err != nil {
+		t.Fatalf("MkdirAll(child) error: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(child, ".asc"), []byte("not a directory"), 0o600); err != nil {
+		t.Fatalf("WriteFile(.asc file) error: %v", err)
+	}
+	t.Chdir(child)
+
+	got, err := Path()
+	if err != nil {
+		t.Fatalf("Path() error: %v", err)
+	}
+	wantResolved, err := filepath.EvalSymlinks(parentConfig)
+	if err != nil {
+		wantResolved = parentConfig
+	}
+	gotResolved, err := filepath.EvalSymlinks(got)
+	if err != nil {
+		gotResolved = got
+	}
+	if gotResolved != wantResolved {
+		t.Fatalf("Path() = %q, want %q", gotResolved, wantResolved)
+	}
+}

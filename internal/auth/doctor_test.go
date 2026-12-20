@@ -837,6 +837,28 @@ func TestDoctorEnvironmentPrivateKeyPathRedactsEveryOccurrence(t *testing.T) {
 	}
 }
 
+func TestDoctorEnvironmentPrivateKeyPathRedactsShellQuotedCommandAndQuotedMessage(t *testing.T) {
+	path := `/private/ci/my keys/AuthKey "1".p8`
+	cmd, safe := FilePermissionRemediationCommand(path)
+	if !safe {
+		t.Fatalf("expected remediation command to be safe for %q", path)
+	}
+	check := DoctorCheck{
+		Message:        "failed to open " + strconv.Quote(path) + ": permission denied",
+		Recommendation: "Run: " + cmd,
+	}
+	redactEnvironmentPrivateKeyPath(&check, path)
+	if strings.Contains(check.Message, "my keys") || strings.Contains(check.Recommendation, "my keys") {
+		t.Fatalf("expected shell-quoted and strconv-quoted paths to be redacted, got %#v", check)
+	}
+	if check.Message != `failed to open "ASC_PRIVATE_KEY_PATH": permission denied` {
+		t.Fatalf("unexpected redacted message: %q", check.Message)
+	}
+	if check.Recommendation != `Run: chmod 600 "$ASC_PRIVATE_KEY_PATH"` {
+		t.Fatalf("unexpected redacted recommendation: %q", check.Recommendation)
+	}
+}
+
 func TestDoctorEnvironmentWarnsForInvalidKeyType(t *testing.T) {
 	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))

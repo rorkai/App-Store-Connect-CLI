@@ -409,3 +409,29 @@ func TestTimedOutReadKeepsPromptsOffWhenAnOverlappingWriteFinishes(t *testing.T)
 		t.Fatal("prompts still off after the run restored them")
 	}
 }
+
+func TestSuppressReportsActiveWhenPromptsWereAlreadyOff(t *testing.T) {
+	previousGet, previousSet := interactionAllowed, setInteractionAllowed
+	setCalls := 0
+	interactionAllowed = func() (bool, bool) { return false, true }
+	setInteractionAllowed = func(bool) bool {
+		setCalls++
+		return true
+	}
+	t.Cleanup(func() {
+		interactionAllowed, setInteractionAllowed = previousGet, previousSet
+		suppressed.Store(false)
+	})
+
+	restore := Suppress()
+	if !suppressed.Load() {
+		t.Fatal("suppressed = false when prompts were already off, want true")
+	}
+	restore()
+	if suppressed.Load() {
+		t.Fatal("suppressed = true after restore, want false")
+	}
+	if setCalls != 0 {
+		t.Fatalf("setInteractionAllowed called %d times, want 0 when prompts were already off", setCalls)
+	}
+}

@@ -109,7 +109,12 @@ func removeCredentialFromConfig(cfg *config.Config, name string) bool {
 		cfg.KeychainMetadata = filteredMetadata
 	}
 
-	if strings.TrimSpace(cfg.DefaultKeyName) == name {
+	hasLegacyTopLevel := strings.TrimSpace(cfg.KeyID) != "" ||
+		strings.TrimSpace(cfg.IssuerID) != "" ||
+		strings.TrimSpace(cfg.PrivateKeyPath) != "" ||
+		strings.TrimSpace(cfg.KeyType) != ""
+	if strings.TrimSpace(cfg.DefaultKeyName) == name ||
+		(strings.TrimSpace(cfg.DefaultKeyName) == "" && name == "default" && hasLegacyTopLevel) {
 		cfg.KeyID = ""
 		cfg.IssuerID = ""
 		cfg.PrivateKeyPath = ""
