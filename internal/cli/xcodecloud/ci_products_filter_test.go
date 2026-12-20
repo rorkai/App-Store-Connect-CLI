@@ -62,36 +62,3 @@ func TestProductsForConfiguredAppFilterTypeWithinApp(t *testing.T) {
 		})
 	}
 }
-
-func TestHydrateCiProductBundleIDsUsesIncludedOnNextPageWithoutIncludeFlag(t *testing.T) {
-	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/ciProducts", "cursor=page2"), asctest.JSON(http.StatusOK, `{
-		"data": [{
-			"type": "ciProducts",
-			"id": "product-1",
-			"attributes": {"name": "Example", "productType": "APP"},
-			"relationships": {"app": {"data": {"type": "apps", "id": "app-1"}}}
-		}],
-		"included": [{
-			"type": "apps",
-			"id": "app-1",
-			"attributes": {"bundleId": "com.example.app"}
-		}]
-	}`))
-	client := newDoctorLogTestClient(t, reg)
-	d := shared.DefaultDeps()
-	d.Client = func() (*asc.Client, error) { return client, nil }
-	var out bytes.Buffer
-	d.IO.Out = &out
-
-	cmd := newXcodeCloudProductsListCommand(d)
-	if err := cmd.Parse([]string{"--next", "https://api.appstoreconnect.apple.com/v1/ciProducts?cursor=page2", "--output", "table"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := cmd.Run(context.Background()); err != nil {
-		t.Fatalf("Run() error = %v", err)
-	}
-	if !strings.Contains(out.String(), "com.example.app") {
-		t.Fatalf("output = %q, want bundle ID hydrated from included app without extra request", out.String())
-	}
-}

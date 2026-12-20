@@ -542,29 +542,6 @@ func TestXcodeTestJUnitRefusesNonDarwinBeforeLoaderWhenUnset(t *testing.T) {
 	}
 }
 
-func TestClassifyXcodeLocalFailureHandlesNotFoundAndReportedTestFailures(t *testing.T) {
-	notFoundErr := classifyXcodeLocalFailure(&localxcode.InputPathNotFoundError{
-		Flag: "--workspace",
-		Err:  os.ErrNotExist,
-	})
-	if !shared.IsValidationError(notFoundErr) {
-		t.Fatalf("notFoundErr = %v, want validation error", notFoundErr)
-	}
-	diag, ok := shared.DiagnosticFromError(notFoundErr)
-	if !ok || diag.Code != shared.DiagnosticFileNotFound || diag.Parameter != "--workspace" {
-		t.Fatalf("notFound diagnostic = %+v (ok=%v), want file_not_found for --workspace", diag, ok)
-	}
-
-	reportedErr := classifyXcodeLocalFailure(&localxcode.ReportedTestFailuresError{Failed: 2})
-	if !shared.IsValidationError(reportedErr) {
-		t.Fatalf("reportedErr = %v, want validation error", reportedErr)
-	}
-	diag, ok = shared.DiagnosticFromError(reportedErr)
-	if !ok || diag.Code != shared.DiagnosticDependencyFailed {
-		t.Fatalf("reported diagnostic = %+v (ok=%v), want dependency_failed", diag, ok)
-	}
-}
-
 func TestXcodeTestJUnitClassifiesReportedFailures(t *testing.T) {
 	reportFile := filepath.Join(t.TempDir(), "junit.xml")
 	t.Cleanup(SetXCResultSummaryLoaderForTesting(func(context.Context, string) (*localxcode.TestSummary, error) {

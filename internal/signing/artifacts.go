@@ -29,7 +29,15 @@ const defaultRemoteRequestTimeout = 2 * time.Minute
 
 func boundedRequestContext(request RequestContextFunc, ctx context.Context) (context.Context, context.CancelFunc) {
 	if request != nil {
-		return request(ctx)
+		reqCtx, cancel := request(ctx)
+		if _, hasDeadline := reqCtx.Deadline(); hasDeadline {
+			return reqCtx, cancel
+		}
+		boundedCtx, boundedCancel := context.WithTimeout(reqCtx, defaultRemoteRequestTimeout)
+		return boundedCtx, func() {
+			boundedCancel()
+			cancel()
+		}
 	}
 	return context.WithTimeout(ctx, defaultRemoteRequestTimeout)
 }

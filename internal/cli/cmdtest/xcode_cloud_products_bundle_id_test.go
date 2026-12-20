@@ -108,6 +108,15 @@ func TestXcodeCloudProductsTableHydratesBundleIDsAcrossPages(t *testing.T) {
 			wantBundleIDs: []string{"com.rudrankriyam.foundationlab"},
 		},
 		{
+			name: "continuation page with preserved include hydrates from included apps",
+			args: []string{"--next", "https://api.appstoreconnect.apple.com/v1/ciProducts?cursor=PAGE2&include=app&fields%5Bapps%5D=bundleId"},
+			steps: []step{
+				{"/v1/ciProducts", "cursor=PAGE2&include=app&fields%5Bapps%5D=bundleId", `{"data":[{"type":"ciProducts","id":"prod-2","attributes":{"name":"Second","productType":"APP"},"relationships":{"app":{"data":{"type":"apps","id":"app-2"}}}}],` +
+					`"included":[{"type":"apps","id":"app-2","attributes":{"bundleId":"com.example.second"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/ciProducts?cursor=PAGE2&include=app&fields%5Bapps%5D=bundleId"}}`},
+			},
+			wantBundleIDs: []string{"com.example.second"},
+		},
+		{
 			name: "paginated pages hydrate from included apps",
 			args: []string{"--paginate"},
 			steps: []step{

@@ -17,6 +17,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 const (
@@ -825,7 +828,36 @@ type failingReader struct{ err error }
 
 func (r failingReader) Read([]byte) (int, error) { return 0, r.err }
 
-func TestGitLabSecureFilesClientTimeoutAndErrorPreservation(t *testing.T) {
+func TestBoundedRequestContextAppliesDefaultDeadlineAndPreservesLongerBudget(t *testing.T) {
+	deadlineFree := func(ctx context.Context) (context.Context, context.CancelFunc) {
+		return context.WithCancel(ctx)
+	}
+	bounded, cancel := boundedRequestContext(deadlineFree, context.Background())
+	defer cancel()
+	deadline, ok := bounded.Deadline()
+	if !ok {
+		t.Fatal("boundedRequestContext() returned no deadline for a deadline-free helper")
+	}
+	if remaining := time.Until(deadline); remaining <= 0 || remaining > defaultRemoteRequestTimeout+time.Second {
+		t.Fatalf("boundedRequestContext() remaining = %v, want within defaultRemoteRequestTimeout (%v)", remaining, defaultRemoteRequestTimeout)
+	}
+
+	longBudget := defaultRemoteRequestTimeout + 3*time.Minute
+	explicitLong := func(ctx context.Context) (context.Context, context.CancelFunc) {
+		return context.WithTimeout(ctx, longBudget)
+	}
+	preserved, cancelLong := boundedRequestContext(explicitLong, context.Background())
+	defer cancelLong()
+	longDeadline, ok := preserved.Deadline()
+	if !ok {
+		t.Fatal("boundedRequestContext() dropped explicit deadline")
+	}
+	if remaining := time.Until(longDeadline); remaining <= defaultRemoteRequestTimeout {
+		t.Fatalf("boundedRequestContext() remaining = %v, want explicit budget longer than %v", remaining, defaultRemoteRequestTimeout)
+	}
+}
+
+func TestGitLabSecureFilesErrorPreservationAndUploadDeadlineMarker(t *testing.T) {
 	store, err := NewGitLabSecureFilesStore(GitLabSecureFilesOptions{
 		ProjectID: gitLabTestProject,
 		Prefix:    gitLabTestPrefix,
@@ -833,9 +865,6 @@ func TestGitLabSecureFilesClientTimeoutAndErrorPreservation(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("NewGitLabSecureFilesStore() error: %v", err)
-	}
-	if store.client.Timeout != 0 {
-		t.Fatalf("GitLab HTTP client Timeout = %v, want 0 (relying on boundedRequestContext)", store.client.Timeout)
 	}
 
 	if got := sanitizeGitLabError(fmt.Errorf("wrapped: %w", context.Canceled), gitLabTestToken); !errors.Is(got, context.Canceled) {
@@ -862,5 +891,32 @@ func TestGitLabSecureFilesClientTimeoutAndErrorPreservation(t *testing.T) {
 	_, err = store.readJSON(respSecret, "list")
 	if err == nil || strings.Contains(err.Error(), gitLabTestToken) || !strings.Contains(err.Error(), "[REDACTED]") {
 		t.Fatalf("readJSON() error = %v, want redacted error without token", err)
+	}
+
+	release := make(chan struct{})
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(release) })
+	uploadStore, err := NewGitLabSecureFilesStore(GitLabSecureFilesOptions{
+		Host:       server.URL,
+		ProjectID:  gitLabTestProject,
+		Prefix:     gitLabTestPrefix,
+		Token:      gitLabTestToken,
+		HTTPClient: server.Client(),
+		UploadContext: func(ctx context.Context) (context.Context, context.CancelFunc) {
+			return context.WithTimeout(ctx, 20*time.Millisecond)
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewGitLabSecureFilesStore() error: %v", err)
+	}
+	err = uploadStore.upload(context.Background(), gitLabTestPrefix+"/certs/distribution/serial.cer"+EncryptedArtifactSuffix, []byte("ciphertext"))
+	if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, asc.ErrUploadDeadline) {
+		t.Fatalf("upload() timeout error = %v, want context.DeadlineExceeded marked with asc.ErrUploadDeadline", err)
 	}
 }

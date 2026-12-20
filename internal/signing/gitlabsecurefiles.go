@@ -19,6 +19,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
@@ -414,7 +415,7 @@ func (s *GitLabSecureFilesStore) upload(ctx context.Context, name string, cipher
 
 	response, cancel, err := s.do(ctx, http.MethodPost, s.endpoint(""), writer.FormDataContentType(), body.Bytes(), "upload secure file")
 	if err != nil {
-		return err
+		return asc.MarkUploadDeadline(err)
 	}
 	defer cancel()
 	defer response.Body.Close()
@@ -423,7 +424,7 @@ func (s *GitLabSecureFilesStore) upload(ctx context.Context, name string, cipher
 	}
 	created, err := s.readJSON(response, "upload secure file")
 	if err != nil {
-		return err
+		return asc.MarkUploadDeadline(err)
 	}
 	var stored gitLabSecureFile
 	if err := json.Unmarshal(created, &stored); err != nil {
