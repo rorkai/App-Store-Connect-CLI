@@ -9,12 +9,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -233,32 +235,58 @@ func TestWebServicesDoGetRetriesThrottledResponses(t *testing.T) {
 	}
 
 	t.Run("honors HTTP-date Retry-After and preserves provider error past deadline", func(t *testing.T) {
-		retryAt := time.Now().UTC().Add(20 * time.Second).Truncate(time.Second)
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Retry-After", retryAt.Format(http.TimeFormat))
-			w.WriteHeader(http.StatusTooManyRequests)
-			_, _ = w.Write([]byte(`{"serverErrorCode":"THROTTLED","reason":"slow down"}`))
-		}))
-		defer server.Close()
+		synctest.Test(t, func(t *testing.T) {
+			retryAt := time.Now().UTC().Add(20 * time.Second).Truncate(time.Second)
+			slept := false
+			client := NewWebServicesClient("key-1", key, WithTransport(webRoundTripFunc(func(_ *http.Request) (*http.Response, error) {
+				return &http.Response{
+					StatusCode: http.StatusTooManyRequests,
+					Header:     http.Header{"Retry-After": {retryAt.Format(http.TimeFormat)}},
+					Body:       io.NopCloser(strings.NewReader(`{"serverErrorCode":"THROTTLED","reason":"slow down"}`)),
+				}, nil
+			})), WithSleep(func(_ context.Context, _ time.Duration) error {
+				slept = true
+				return nil
+			}))
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
 
-		slept := false
-		client := NewWebServicesClient("key-1", key, WithBaseURL(server.URL), WithSleep(func(_ context.Context, _ time.Duration) error {
-			slept = true
-			return nil
-		}))
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
+			_, err := client.ListSubscriptions(ctx, scope)
+			apiErr, ok := errors.AsType[*WebServicesError](err)
+			if !ok || apiErr.StatusCode != http.StatusTooManyRequests || apiErr.RetryAfter <= 2*time.Second {
+				t.Fatalf("err = %v, want *WebServicesError 429 with HTTP-date RetryAfter > 2s", err)
+			}
+			if slept {
+				t.Fatal("sleep was called despite Retry-After exceeding context deadline")
+			}
+		})
+	})
 
-		_, err := client.ListSubscriptions(ctx, scope)
-		apiErr, ok := errors.AsType[*WebServicesError](err)
-		if !ok || apiErr.StatusCode != http.StatusTooManyRequests || apiErr.RetryAfter <= 2*time.Second {
-			t.Fatalf("err = %v, want *WebServicesError 429 with HTTP-date RetryAfter > 2s", err)
-		}
-		if slept {
-			t.Fatal("sleep was called despite Retry-After exceeding context deadline")
-		}
+	t.Run("preserves explicit cancellation over retry deadline shortcut", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+
+			client := NewWebServicesClient("key-1", key, WithTransport(webRoundTripFunc(func(_ *http.Request) (*http.Response, error) {
+				cancel()
+				return &http.Response{
+					StatusCode: http.StatusTooManyRequests,
+					Header:     http.Header{"Retry-After": {"30"}},
+					Body:       io.NopCloser(strings.NewReader(`{"serverErrorCode":"THROTTLED","reason":"slow down"}`)),
+				}, nil
+			})))
+
+			_, err := client.ListSubscriptions(ctx, scope)
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("err = %v, want context.Canceled", err)
+			}
+		})
 	})
 }
+
+type webRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f webRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
 func TestParseFilterSendsOnlyJSONNumbersAsNumbers(t *testing.T) {
 	for _, tc := range []struct {

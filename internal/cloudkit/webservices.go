@@ -663,6 +663,12 @@ func (c *WebServicesClient) doGet(ctx context.Context, subpath string) ([]byte, 
 }
 
 func (c *WebServicesClient) waitForRetry(ctx context.Context, attempt int, apiErr *WebServicesError) error {
+	if err := ctx.Err(); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return apiErr
+		}
+		return err
+	}
 	delay := c.retryBase << attempt
 	if apiErr.RetryAfter > 0 {
 		delay = apiErr.RetryAfter
