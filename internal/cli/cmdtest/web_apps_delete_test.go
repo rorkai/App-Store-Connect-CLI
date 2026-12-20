@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	cmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	webcmd "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/web"
@@ -154,6 +155,7 @@ func TestWebAppsDeleteRunRejectsIneligibleAppWithoutPatch(t *testing.T) {
 }
 
 func TestWebAppsDeleteRunReReadsAndFailsWhenPatchDoesNotRemove(t *testing.T) {
+	t.Cleanup(webcmd.SetWebAppRemovalSettleWindow(20*time.Millisecond, time.Millisecond))
 	var patchCalls, postPatchGets int
 	restoreSession := webcmd.SetResolveWebSession(func(ctx context.Context, appleID, password, twoFactorCode string) (*webcore.AuthSession, string, error) {
 		return &webcore.AuthSession{
@@ -299,16 +301,32 @@ func TestWebAppsDeleteRunDryRunReportsEligibleWithoutPatch(t *testing.T) {
 }
 
 func TestWebAppsDeleteRunSuccessReceiptUsesRereadState(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		staleReads int
+	}{
+		{name: "removed on the first re-read", staleReads: 0},
+		{name: "removed after two stale re-reads", staleReads: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runWebAppsDeleteSuccessReceipt(t, tc.staleReads)
+		})
+	}
+}
+
+func runWebAppsDeleteSuccessReceipt(t *testing.T, staleReads int) {
+	t.Helper()
+	t.Cleanup(webcmd.SetWebAppRemovalSettleWindow(time.Second, time.Millisecond))
 	var patchCalls, postPatchGets int
 	restoreSession := webcmd.SetResolveWebSession(func(ctx context.Context, appleID, password, twoFactorCode string) (*webcore.AuthSession, string, error) {
 		return &webcore.AuthSession{
 			Client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				switch {
 				case req.Method == http.MethodGet && req.URL.Path == "/iris/v1/apps/1234567890":
-					removed := patchCalls > 0
-					if removed {
+					if patchCalls > 0 {
 						postPatchGets++
 					}
+					removed := patchCalls > 0 && postPatchGets > staleReads
 					return webAppsDeleteJSONResponse(`{
 						"data": {
 							"type": "apps",
@@ -377,8 +395,8 @@ func TestWebAppsDeleteRunSuccessReceiptUsesRereadState(t *testing.T) {
 	if patchCalls != 1 {
 		t.Fatalf("expected one PATCH, got %d", patchCalls)
 	}
-	if postPatchGets < 1 {
-		t.Fatalf("expected a post-PATCH re-read, got %d", postPatchGets)
+	if postPatchGets != staleReads+1 {
+		t.Fatalf("expected %d post-PATCH re-reads, got %d", staleReads+1, postPatchGets)
 	}
 }
 

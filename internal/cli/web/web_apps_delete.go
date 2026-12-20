@@ -2,9 +2,11 @@ package web
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -16,6 +18,34 @@ import (
 
 var getWebAppRemovalStateFn = func(ctx context.Context, client *webcore.Client, appID string) (*webcore.AppRemovalState, error) {
 	return client.GetAppRemovalState(ctx, appID)
+}
+
+var (
+	webAppRemovalSettleTimeout  = 20 * time.Second
+	webAppRemovalSettleInterval = 2 * time.Second
+)
+
+// waitForWebAppRemovalState re-reads an app after a removal or restore PATCH
+// until it reports the wanted removed state or the settle window ends, because
+// a read right after the PATCH can still show the previous value. It returns
+// the last state read; the caller decides whether that state confirms the
+// change.
+func waitForWebAppRemovalState(ctx context.Context, client *webcore.Client, appID string, wantRemoved bool) (*webcore.AppRemovalState, error) {
+	settleCtx, cancel := shared.ContextWithTimeoutDuration(ctx, webAppRemovalSettleTimeout)
+	defer cancel()
+	var last *webcore.AppRemovalState
+	_, err := asc.PollUntil(settleCtx, webAppRemovalSettleInterval, func(ctx context.Context) (*webcore.AppRemovalState, bool, error) {
+		state, err := getWebAppRemovalStateFn(ctx, client, appID)
+		if err != nil {
+			return nil, false, err
+		}
+		last = state
+		return state, state != nil && state.RemovedKnown && state.Removed == wantRemoved, nil
+	})
+	if err != nil && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) && last != nil {
+		return last, nil
+	}
+	return last, err
 }
 
 var appRemovalBlockedStates = map[string]struct{}{
@@ -131,7 +161,7 @@ Examples:
 				return withWebAuthHint(err, "web apps delete")
 			}
 
-			verified, err := getWebAppRemovalStateFn(requestCtx, client, snapshot.ID)
+			verified, err := waitForWebAppRemovalState(requestCtx, client, snapshot.ID, true)
 			if err != nil {
 				return withWebAuthHint(fmt.Errorf("web apps delete failed: could not re-read app %q after PATCH: %w", snapshot.ID, err), "web apps delete")
 			}

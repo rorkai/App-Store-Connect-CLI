@@ -7,6 +7,7 @@ import (
 	"flag"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -220,12 +221,13 @@ func TestWebRemovedAppsRestoreCallOrderAndJSON(t *testing.T) {
 		getWebAppRemovalStateFn = origVerify
 		setRemovedWebAppPermissionFn = origPermission
 	})
+	t.Cleanup(SetWebAppRemovalSettleWindow(time.Second, time.Millisecond))
 	newWebClientFn = func(*webcore.AuthSession) *webcore.Client { return &webcore.Client{} }
 	calls := []string{}
 	restoreRemovedWebAppFn = func(context.Context, *webcore.Client, string) error { calls = append(calls, "restore"); return nil }
 	getWebAppRemovalStateFn = func(context.Context, *webcore.Client, string) (*webcore.AppRemovalState, error) {
 		calls = append(calls, "verify")
-		return &webcore.AppRemovalState{RemovedKnown: true, Removed: false}, nil
+		return &webcore.AppRemovalState{RemovedKnown: true, Removed: len(calls) < 3}, nil
 	}
 	setRemovedWebAppPermissionFn = func(context.Context, *webcore.Client, string, string) error {
 		calls = append(calls, "permission")
@@ -244,7 +246,7 @@ func TestWebRemovedAppsRestoreCallOrderAndJSON(t *testing.T) {
 	if stderr != "" {
 		t.Fatalf("unexpected stderr: %q", stderr)
 	}
-	if got, want := strings.Join(calls, ","), "restore,verify,permission"; got != want {
+	if got, want := strings.Join(calls, ","), "restore,verify,verify,permission"; got != want {
 		t.Fatalf("call order %q, want %q", got, want)
 	}
 	var got asc.WebRemovedAppRestoreResult
@@ -341,6 +343,7 @@ func TestWebRemovedAppsRestoreStopsAtFailure(t *testing.T) {
 				return &webcore.AuthSession{}, "cache", nil
 			})
 			t.Cleanup(restoreSession)
+			t.Cleanup(SetWebAppRemovalSettleWindow(20*time.Millisecond, time.Millisecond))
 			origClient, origRestore, origVerify, origPermission := newWebClientFn, restoreRemovedWebAppFn, getWebAppRemovalStateFn, setRemovedWebAppPermissionFn
 			t.Cleanup(func() {
 				newWebClientFn = origClient
