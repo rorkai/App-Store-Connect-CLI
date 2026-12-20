@@ -342,6 +342,89 @@ func TestMaintenanceWorkerEnvironmentFiltersWebSession(t *testing.T) {
 	}
 }
 
+func TestMaintenanceWorkerEnvironmentDisablesHeadlessLinuxDBus(t *testing.T) {
+	tests := []struct {
+		name               string
+		goos               string
+		env                []string
+		wantDBus           string
+		wantDBusPresent    bool
+		wantKWallet        string
+		wantKWalletPresent bool
+	}{
+		{
+			name:               "linux unset injects disabled dbus and kwallet",
+			goos:               "linux",
+			env:                []string{"PATH=/usr/bin"},
+			wantDBus:           "disabled:",
+			wantDBusPresent:    true,
+			wantKWallet:        "1",
+			wantKWalletPresent: true,
+		},
+		{
+			name:               "linux empty replaces with disabled dbus and kwallet",
+			goos:               "linux",
+			env:                []string{"PATH=/usr/bin", "DBUS_SESSION_BUS_ADDRESS=", "DISABLE_KWALLET="},
+			wantDBus:           "disabled:",
+			wantDBusPresent:    true,
+			wantKWallet:        "1",
+			wantKWalletPresent: true,
+		},
+		{
+			name:               "linux autolaunch replaces with disabled dbus",
+			goos:               "linux",
+			env:                []string{"PATH=/usr/bin", "DBUS_SESSION_BUS_ADDRESS=autolaunch:"},
+			wantDBus:           "disabled:",
+			wantDBusPresent:    true,
+			wantKWallet:        "1",
+			wantKWalletPresent: true,
+		},
+		{
+			name:               "linux preserves existing session bus address",
+			goos:               "linux",
+			env:                []string{"PATH=/usr/bin", "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus"},
+			wantDBus:           "unix:path=/run/user/1000/bus",
+			wantDBusPresent:    true,
+			wantKWallet:        "1",
+			wantKWalletPresent: true,
+		},
+		{
+			name:               "linux preserves existing disable kwallet value",
+			goos:               "linux",
+			env:                []string{"PATH=/usr/bin", "DISABLE_KWALLET=0"},
+			wantDBus:           "disabled:",
+			wantDBusPresent:    true,
+			wantKWallet:        "0",
+			wantKWalletPresent: true,
+		},
+		{
+			name:               "darwin does not inject dbus or kwallet vars",
+			goos:               "darwin",
+			env:                []string{"PATH=/usr/bin"},
+			wantDBusPresent:    false,
+			wantKWalletPresent: false,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := maintenanceWorkerEnvironmentForOS(test.env, test.goos)
+
+			dbusVal, dbusOK := lookupEnvironmentValue(got, dbusSessionBusEnvVar)
+			if dbusOK != test.wantDBusPresent || dbusVal != test.wantDBus {
+				t.Fatalf("DBUS_SESSION_BUS_ADDRESS = (%q, %v), want (%q, %v) in %v", dbusVal, dbusOK, test.wantDBus, test.wantDBusPresent, got)
+			}
+			kwalletVal, kwalletOK := lookupEnvironmentValue(got, disableKWalletEnvVar)
+			if kwalletOK != test.wantKWalletPresent || kwalletVal != test.wantKWallet {
+				t.Fatalf("DISABLE_KWALLET = (%q, %v), want (%q, %v) in %v", kwalletVal, kwalletOK, test.wantKWallet, test.wantKWalletPresent, got)
+			}
+			if last, want := got[len(got)-1], internalWorkerEnvVar+"=1"; last != want {
+				t.Fatalf("maintenance worker marker = %q, want %q", last, want)
+			}
+		})
+	}
+}
+
 func slicesContains(items []string, want string) bool {
 	for _, item := range items {
 		if item == want {
