@@ -187,6 +187,43 @@ func TestRun_UnknownChildOffersSynonymSuggestions(t *testing.T) {
 				"  asc agreements --help\n",
 		},
 		{
+			name: "metadata diff points at metadata plan",
+			args: []string{"metadata", "diff"},
+			wantStderr: "Error: unknown command `asc metadata diff`\n" +
+				"Try:\n" +
+				"  asc metadata plan --app APP_ID --version VERSION --dir ./metadata\n" +
+				"For help:\n" +
+				"  asc metadata --help\n",
+		},
+		{
+			name: "iap pricing schedule points at iap pricing schedules",
+			args: []string{"iap", "pricing", "schedule"},
+			wantStderr: "Error: unknown command `asc iap pricing schedule`\n" +
+				"Try:\n" +
+				"  asc iap pricing schedules view --iap-id IAP_ID\n" +
+				"  asc iap pricing schedules create --iap-id IAP_ID --base-territory TERRITORY --price PRICE\n" +
+				"For help:\n" +
+				"  asc iap pricing --help\n",
+		},
+		{
+			name: "web apps availability edit points at pricing availability edit",
+			args: []string{"web", "apps", "availability", "edit"},
+			wantStderr: "Error: unknown command `asc web apps availability edit`\n" +
+				"Try:\n" +
+				"  asc pricing availability edit --app APP_ID --territory TERRITORY --available true\n" +
+				"For help:\n" +
+				"  asc web apps availability --help\n",
+		},
+		{
+			name: "xcode-cloud scm git-references list points at repositories git-references",
+			args: []string{"xcode-cloud", "scm", "git-references", "list"},
+			wantStderr: "Error: unknown command `asc xcode-cloud scm git-references list`\n" +
+				"Try:\n" +
+				"  asc xcode-cloud scm repositories git-references --repo-id REPO_ID\n" +
+				"For help:\n" +
+				"  asc xcode-cloud scm git-references --help\n",
+		},
+		{
 			name: "curated synonyms do not mix in a weaker fuzzy tier",
 			args: []string{"apps", "search"},
 			wantStderr: "Error: unknown command `asc apps search`\n" +
@@ -922,6 +959,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc versions",
 		"asc web",
 		"asc web apps",
+		"asc web apps availability",
 		"asc web business",
 		"asc web business agreements",
 		"asc web bundle-ids",
@@ -929,6 +967,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc web sandbox",
 		"asc xcode-cloud",
 		"asc xcode-cloud build-runs",
+		"asc xcode-cloud scm git-references",
 	}
 
 	if len(unknownChildSynonyms) != len(wantGroups) {

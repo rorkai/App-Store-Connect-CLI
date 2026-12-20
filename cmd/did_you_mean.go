@@ -321,6 +321,10 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc iap pricing schedules create --iap-id IAP_ID --base-territory TERRITORY --price PRICE",
 			"asc iap pricing price-points list --iap-id IAP_ID",
 		},
+		"schedule": {
+			"asc iap pricing schedules view --iap-id IAP_ID",
+			"asc iap pricing schedules create --iap-id IAP_ID --base-territory TERRITORY --price PRICE",
+		},
 	},
 	"asc iap pricing availability": {
 		"territories": {
@@ -335,6 +339,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"version":     {"asc localizations list --version VERSION_ID", "asc localizations update --version VERSION_ID --locale LOCALE --description DESCRIPTION"},
 	},
 	"asc metadata": {
+		"diff":     {"asc metadata plan --app APP_ID --version VERSION --dir ./metadata"},
 		"get":      {"asc metadata pull --app APP_ID --version VERSION --dir ./metadata", "asc apps info view --app APP_ID"},
 		"fetch":    {"asc metadata pull --app APP_ID --version VERSION --dir ./metadata", "asc apps info view --app APP_ID"},
 		"download": {"asc metadata pull --app APP_ID --version VERSION --dir ./metadata", "asc apps info view --app APP_ID"},
@@ -547,6 +552,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	"asc web apps": {
 		"list": {"asc apps list", "asc web removed-apps list --paginate"},
 	},
+	"asc web apps availability": {
+		"edit": {"asc pricing availability edit --app APP_ID --territory TERRITORY --available true"},
+	},
 	"asc web bundle-ids": {
 		"create": {"asc bundle-ids create --identifier BUNDLE_ID --name NAME --platform IOS"},
 	},
@@ -573,6 +581,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"create":  {"asc xcode-cloud run --app APP_ID --workflow WORKFLOW_NAME --branch BRANCH", "asc xcode-cloud run --workflow-id WORKFLOW_ID --git-reference-id REF_ID"},
 		"start":   {"asc xcode-cloud run --app APP_ID --workflow WORKFLOW_NAME --branch BRANCH", "asc xcode-cloud run --workflow-id WORKFLOW_ID --git-reference-id REF_ID"},
 		"actions": {"asc xcode-cloud actions --run-id BUILD_RUN_ID"},
+	},
+	"asc xcode-cloud scm git-references": {
+		"list": {"asc xcode-cloud scm repositories git-references --repo-id REPO_ID"},
 	},
 }
 

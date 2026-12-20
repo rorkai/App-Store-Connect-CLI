@@ -13,6 +13,7 @@ import (
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 type localizationImportReceipt struct {
@@ -245,8 +246,11 @@ func TestVersionLocalizationsImportRejectsInvalidFilesBeforeAnyRequest(t *testin
 		name        string
 		command     string
 		contents    string
+		missingFile bool
 		wantMessage string
+		wantCode    shared.DiagnosticCode
 	}{
+		{name: "missing file", missingFile: true, wantMessage: "no such file or directory", wantCode: shared.DiagnosticFileNotFound},
 		{name: "not an object", contents: `[{"locale":"en-US"}]`, wantMessage: "expected a JSON object mapping locales to fields"},
 		{name: "unknown field", contents: `{"en-US": {"name": "Pro", "customAppName": "Pro App"}}`, wantMessage: `unknown field "customAppName" (allowed: name, description)`},
 		{name: "invalid locale", contents: `{"english": {"name": "Pro"}}`, wantMessage: `invalid locale "english"`},
@@ -261,6 +265,13 @@ func TestVersionLocalizationsImportRejectsInvalidFilesBeforeAnyRequest(t *testin
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)
 			filePath := writeLocalizationImportFile(t, test.contents)
+			if test.missingFile {
+				filePath = filepath.Join(t.TempDir(), "missing.json")
+			}
+			wantCode := test.wantCode
+			if wantCode == "" {
+				wantCode = shared.DiagnosticInvalidInput
+			}
 
 			asctest.NewRegistry(t).Install()
 
@@ -283,6 +294,10 @@ func TestVersionLocalizationsImportRejectsInvalidFilesBeforeAnyRequest(t *testin
 			}
 			if !strings.Contains(stderr, test.wantMessage) {
 				t.Fatalf("expected %q on stderr, got %q", test.wantMessage, stderr)
+			}
+			diagnostic, ok := shared.DiagnosticFromError(runErr)
+			if !ok || diagnostic.Code != wantCode || diagnostic.Parameter != "--file" {
+				t.Fatalf("diagnostic = %+v (found %t), want %s on --file", diagnostic, ok, wantCode)
 			}
 		})
 	}

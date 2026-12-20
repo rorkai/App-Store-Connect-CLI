@@ -121,7 +121,11 @@ Examples:
 			reportInputError := func(err error) error {
 				message := fmt.Sprintf("%s: %v", config.CommandPath, err)
 				fmt.Fprintln(d.IO.ErrOut, "Error:", message)
-				return NewReportedUsageError(UsageErrorInvalidValue, message)
+				reported := NewReportedUsageError(UsageErrorInvalidValue, message)
+				if code, ok := LocalFileDiagnostic(err, DiagnosticInvalidInput); ok {
+					return WithDiagnostic(reported, code, "--file")
+				}
+				return reported
 			}
 			desired, err := readVersionLocalizationImportFile(pathValue, fields)
 			if err != nil {
