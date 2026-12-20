@@ -227,7 +227,7 @@ func RequireValidBuild(buildResp *asc.BuildResponse) error {
 }
 
 const (
-	buildStillProcessingJSONHint shared.JSONHint = "The selected build is still processing. Add --wait to continue once it is VALID, or check it with asc builds info."
+	buildStillProcessingJSONHint shared.JSONHint = "The selected build is still processing. Add --wait to continue once it is VALID, or wait for it first with asc builds wait --build-id BUILD_ID."
 	buildNotValidJSONHint        shared.JSONHint = "The selected build did not reach the VALID processing state, so it cannot be used. Check it with asc builds info and select or upload another build."
 )
 

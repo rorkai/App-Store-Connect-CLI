@@ -1315,7 +1315,7 @@ func resolveAttachBuildVersionByID(ctx context.Context, client *asc.Client, vers
 	return resp.Data, appID, resolvedPlatform, nil
 }
 
-const attachBuildScopeMismatchJSONHint shared.JSONHint = "The build passed with --build-id does not belong to the selected app, version, or platform. List the builds of the version with asc builds list --app APP_ID --version VERSION and pass one of those, or select the version that matches the build."
+const attachBuildScopeMismatchJSONHint shared.JSONHint = "The build passed with --build-id does not belong to the selected app, version, or platform. List the builds of the version with asc builds list --app APP_ID --version VERSION --platform PLATFORM and pass one of those, or select the version that matches the build."
 
 type attachBuildScopeMismatchError struct{ error }
 
