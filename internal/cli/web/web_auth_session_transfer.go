@@ -304,20 +304,7 @@ Examples:
 			existing, ok, err := webcore.LoadCachedSession(bundle.AppleID)
 			if err != nil {
 				if !*overwrite {
-					if !strings.Contains(err.Error(), "Always Allow") {
-						err = auth.WrapKeychainAccessError(err, "asc web auth login", "")
-					}
-					wrapped := fmt.Errorf("web auth import failed: cached web session for %s could not be read; pass --overwrite to replace it: %w", bundle.AppleID, err)
-					switch {
-					case errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
-						return shared.WithDiagnostic(wrapped, shared.DiagnosticDependencyFailed, "")
-					case errors.Is(err, auth.ErrKeychainAccessDenied):
-						return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticDependencyFailed, "")
-					case errors.Is(err, os.ErrPermission):
-						return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticFilePermissionDenied, "")
-					default:
-						return shared.ClassifyLocalFileError(wrapped, "", shared.DiagnosticResourceConflict)
-					}
+					return classifyWebAuthImportCachedReadError(bundle.AppleID, err)
 				}
 			} else if ok && existing != nil && !*overwrite {
 				return shared.WithDiagnostic(
@@ -354,6 +341,23 @@ Examples:
 				Imported:              true,
 			}, *output.Output, *output.Pretty)
 		},
+	}
+}
+
+func classifyWebAuthImportCachedReadError(appleID string, err error) error {
+	if !strings.Contains(err.Error(), "Always Allow") {
+		err = auth.WrapKeychainAccessError(err, "asc web auth login", "")
+	}
+	wrapped := fmt.Errorf("web auth import failed: cached web session for %s could not be read; pass --overwrite to replace it: %w", appleID, err)
+	switch {
+	case errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
+		return shared.WithDiagnostic(wrapped, shared.DiagnosticDependencyFailed, "")
+	case errors.Is(err, auth.ErrKeychainAccessDenied):
+		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticDependencyFailed, "")
+	case errors.Is(err, os.ErrPermission):
+		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticFilePermissionDenied, "")
+	default:
+		return shared.ClassifyLocalFileError(wrapped, "", shared.DiagnosticResourceConflict)
 	}
 }
 

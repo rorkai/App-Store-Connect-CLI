@@ -166,6 +166,32 @@ func TestWebAuthImportClassifiesLocalAndConflictErrors(t *testing.T) {
 			t.Fatalf("diagnostic = %+v (ok=%v, val=%v), want resource_conflict on --overwrite; err=%v", diag, ok, shared.IsValidationError(err), err)
 		}
 	})
+
+	t.Run("cached read keychain errors preserve approval guidance once", func(t *testing.T) {
+		for _, tc := range []struct {
+			name           string
+			err            error
+			wantValidation bool
+		}{
+			{name: "raw access denied", err: auth.ErrKeychainAccessDenied, wantValidation: true},
+			{name: "raw interaction not allowed", err: auth.ErrKeychainInteractionNotAllowed, wantValidation: false},
+			{name: "already wrapped interaction not allowed", err: auth.WrapKeychainAccessError(auth.ErrKeychainInteractionNotAllowed, "asc web auth login", ""), wantValidation: false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				got := classifyWebAuthImportCachedReadError("user@example.com", tc.err)
+				diag, ok := shared.DiagnosticFromError(got)
+				if !ok || diag.Code != shared.DiagnosticDependencyFailed || shared.IsValidationError(got) != tc.wantValidation {
+					t.Fatalf("diagnostic = %+v (ok=%v, val=%v), want dependency_failed (val=%v); err=%v", diag, ok, shared.IsValidationError(got), tc.wantValidation, got)
+				}
+				if count := strings.Count(got.Error(), "Always Allow"); count != 1 {
+					t.Fatalf("Always Allow count = %d in %q, want 1", count, got.Error())
+				}
+				if !strings.Contains(got.Error(), "asc web auth login") {
+					t.Fatalf("error = %q, want asc web auth login guidance", got.Error())
+				}
+			})
+		}
+	})
 }
 
 func TestResolveSessionFromEnvPreservesCausesAndDiagnostics(t *testing.T) {

@@ -1237,49 +1237,63 @@ func TestImportSessionBundleDefaultKeychainClearsLastFileAndHandlesLockedFallbac
 	})
 
 	t.Run("default mode rolls back keychain import when last.json cleanup fails", func(t *testing.T) {
-		kr := withArraySessionKeyring(t)
-		t.Setenv(webSessionCacheEnabledEnv, "1")
-		cacheDir := filepath.Join(t.TempDir(), "web-cache")
-		t.Setenv(webSessionCacheDirEnv, cacheDir)
-		withStubbedSessionSharedLockRoot(t, t.TempDir())
+		for _, tc := range []struct {
+			name      string
+			seedOther bool
+		}{
+			{name: "empty keychain removes created aggregate", seedOther: false},
+			{name: "existing aggregate is restored without reopening keychain", seedOther: true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				kr := withArraySessionKeyring(t)
+				t.Setenv(webSessionCacheEnabledEnv, "1")
+				cacheDir := filepath.Join(t.TempDir(), "web-cache")
+				t.Setenv(webSessionCacheDirEnv, cacheDir)
+				withStubbedSessionSharedLockRoot(t, t.TempDir())
 
-		otherKey := webSessionCacheKey("other@example.com")
-		if err := writeSessionToKeychain(otherKey, webTestPersistedSession(t, "other-token", time.Now().UTC())); err != nil {
-			t.Fatalf("writeSessionToKeychain() error = %v", err)
-		}
+				otherKey := webSessionCacheKey("other@example.com")
+				if tc.seedOther {
+					if err := writeSessionToKeychain(otherKey, webTestPersistedSession(t, "other-token", time.Now().UTC())); err != nil {
+						t.Fatalf("writeSessionToKeychain() error = %v", err)
+					}
+				}
 
-		lastDir := filepath.Join(cacheDir, "last.json")
-		if err := os.MkdirAll(filepath.Join(lastDir, "nested"), 0o700); err != nil {
-			t.Fatalf("os.MkdirAll() error = %v", err)
-		}
+				lastDir := filepath.Join(cacheDir, "last.json")
+				if err := os.MkdirAll(filepath.Join(lastDir, "nested"), 0o700); err != nil {
+					t.Fatalf("os.MkdirAll() error = %v", err)
+				}
 
-		openCalls := 0
-		prevOpen := sessionKeyringOpen
-		sessionKeyringOpen = func() (keyring.Keyring, error) {
-			openCalls++
-			if openCalls > 1 {
-				return nil, keyring.ErrNoAvailImpl
-			}
-			return kr, nil
-		}
-		t.Cleanup(func() { sessionKeyringOpen = prevOpen })
+				openCalls := 0
+				prevOpen := sessionKeyringOpen
+				sessionKeyringOpen = func() (keyring.Keyring, error) {
+					openCalls++
+					if openCalls > 1 {
+						return nil, keyring.ErrNoAvailImpl
+					}
+					return kr, nil
+				}
+				t.Cleanup(func() { sessionKeyringOpen = prevOpen })
 
-		key := webSessionCacheKey(webTestSessionEmail)
-		selection := backendSelection{backend: sessionBackendKeychain, fallbackFile: true, defaultMode: true}
-		if err := persistImportedSessionBySelection(selection, key, webTestPersistedSession(t, "imported-token", time.Now().UTC()), false); err == nil {
-			t.Fatal("expected clearLastKeyInFile failure on non-empty directory")
-		}
-		sessionKeyringOpen = prevOpen
-		if _, ok, err := readSessionFromKeychain(key); err != nil || ok {
-			t.Fatalf("readSessionFromKeychain(new) = (%v, %v), want keychain import rolled back", ok, err)
-		}
-		other, ok, err := readSessionFromKeychain(otherKey)
-		if err != nil || !ok || persistedMyacinfoCookieValue(other, "https://appstoreconnect.apple.com/") != "other-token" {
-			t.Fatalf("readSessionFromKeychain(other) = (%v, %v), want prior aggregate preserved", ok, err)
-		}
-		store, ok, err := readSessionStoreFromKeyring(kr)
-		if err != nil || !ok || store.LastKey != otherKey {
-			t.Fatalf("store.LastKey = %q (ok=%v, err=%v), want %q", store.LastKey, ok, err, otherKey)
+				key := webSessionCacheKey(webTestSessionEmail)
+				selection := backendSelection{backend: sessionBackendKeychain, fallbackFile: true, defaultMode: true}
+				if err := persistImportedSessionBySelection(selection, key, webTestPersistedSession(t, "imported-token", time.Now().UTC()), false); err == nil {
+					t.Fatal("expected clearLastKeyInFile failure on non-empty directory")
+				}
+				sessionKeyringOpen = prevOpen
+				if _, ok, err := readSessionFromKeychain(key); err != nil || ok {
+					t.Fatalf("readSessionFromKeychain(new) = (%v, %v), want keychain import rolled back", ok, err)
+				}
+				if tc.seedOther {
+					other, ok, err := readSessionFromKeychain(otherKey)
+					if err != nil || !ok || persistedMyacinfoCookieValue(other, "https://appstoreconnect.apple.com/") != "other-token" {
+						t.Fatalf("readSessionFromKeychain(other) = (%v, %v), want prior aggregate preserved", ok, err)
+					}
+					store, ok, err := readSessionStoreFromKeyring(kr)
+					if err != nil || !ok || store.LastKey != otherKey {
+						t.Fatalf("store.LastKey = %q (ok=%v, err=%v), want %q", store.LastKey, ok, err, otherKey)
+					}
+				}
+			})
 		}
 	})
 
