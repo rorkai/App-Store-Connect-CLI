@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -926,6 +927,18 @@ func WithPreviewVideoStateTracking(ctx context.Context) context.Context {
 	return context.WithValue(ctx, previewVideoStateTrackerKey{}, &previewVideoStateTracker{})
 }
 
+// ObservePreviewVideoState records that previewID exposed a videoDeliveryState
+// in attrs so a subsequent SetPreviewFrame call on ctx does not treat sparse
+// follow-up polls as a legacy response.
+func ObservePreviewVideoState(ctx context.Context, previewID string, attrs asc.AppPreviewAttributes) {
+	if ctx == nil || !hasVideoDeliveryState(attrs) {
+		return
+	}
+	if tracker, _ := ctx.Value(previewVideoStateTrackerKey{}).(*previewVideoStateTracker); tracker != nil {
+		tracker.mark(previewID)
+	}
+}
+
 func previewDeliveryState(attrs asc.AppPreviewAttributes) (string, []asc.ErrorDetail) {
 	if attrs.VideoDeliveryState != nil && attrs.VideoDeliveryState.State != nil {
 		if state := strings.ToUpper(strings.TrimSpace(*attrs.VideoDeliveryState.State)); state != "" {
@@ -997,6 +1010,10 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 		return result, asc.WithUploadPhase(asc.UploadPhaseReserve, fmt.Errorf("reserve preview: %w", err))
 	}
 	result.AssetID = created.Data.ID
+	tracker, _ := ctx.Value(previewVideoStateTrackerKey{}).(*previewVideoStateTracker)
+	if hasVideoDeliveryState(created.Data.Attributes) {
+		tracker.mark(created.Data.ID)
+	}
 	if state, _ := previewDeliveryState(created.Data.Attributes); state != "" {
 		result.State = state
 	}
@@ -1016,7 +1033,7 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 		}
 	}
 	state, stateErrs := previewDeliveryState(updated.Data.Attributes)
-	if tracker, _ := ctx.Value(previewVideoStateTrackerKey{}).(*previewVideoStateTracker); hasVideoDeliveryState(updated.Data.Attributes) {
+	if hasVideoDeliveryState(updated.Data.Attributes) {
 		tracker.mark(created.Data.ID)
 	}
 	if state != "" {
@@ -1034,6 +1051,9 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 				return result, asc.WithUploadPhase(asc.UploadPhaseCommit, fmt.Errorf("fetch preview %s after commit: %w", created.Data.ID, err))
 			}
 			state, stateErrs = previewDeliveryState(fetched.Data.Attributes)
+			if hasVideoDeliveryState(fetched.Data.Attributes) {
+				tracker.mark(created.Data.ID)
+			}
 			if state != "" {
 				result.State = state
 			}
@@ -1340,14 +1360,34 @@ func uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase context.Context, t
 					defer rollbackCancel()
 					items, cleanupErr := deleteUploadedPreviews(rollbackCtx, client, rollbackItems)
 					if cleanupErr == nil && setCreated {
-						remaining, listErr := client.GetAppPreviews(rollbackCtx, setID)
-						if listErr != nil {
-							if !asc.IsNotFound(listErr) {
-								cleanupErr = fmt.Errorf("verify preview set %q before delete: %w", setID, listErr)
+						verifyFailed := false
+						_, deleteErr := asc.RetryGuardedMutation(rollbackCtx, func(attemptCtx context.Context, _ bool) (struct{}, error) {
+							verifyFailed = false
+							remaining, listErr := client.GetAppPreviews(attemptCtx, setID)
+							if listErr != nil {
+								if asc.IsNotFound(listErr) {
+									return struct{}{}, nil
+								}
+								verifyFailed = true
+								return struct{}{}, fmt.Errorf("verify preview set %q before delete: %w", setID, listErr)
 							}
-						} else if len(remaining.Data) == 0 {
-							if err := client.DeleteAppPreviewSet(rollbackCtx, setID); err != nil && !asc.IsNotFound(err) {
-								cleanupErr = fmt.Errorf("delete preview set %q: %w", setID, err)
+							if remaining == nil || remaining.Data == nil {
+								verifyFailed = true
+								return struct{}{}, fmt.Errorf("verify preview set %q before delete: incomplete preview list response", setID)
+							}
+							if len(remaining.Data) > 0 || strings.TrimSpace(remaining.Links.Next) != "" {
+								return struct{}{}, nil
+							}
+							if err := client.DeleteAppPreviewSet(attemptCtx, setID); err != nil && !asc.IsNotFound(err) {
+								return struct{}{}, err
+							}
+							return struct{}{}, nil
+						})
+						if deleteErr != nil {
+							if verifyFailed {
+								cleanupErr = deleteErr
+							} else {
+								cleanupErr = fmt.Errorf("delete preview set %q: %w", setID, deleteErr)
 							}
 						}
 					}
@@ -1659,7 +1699,13 @@ func setPreviewFrameWithInitialVideoState(ctx context.Context, client *asc.Clien
 		resp, err := client.SetAppPreviewFrameTimeCode(ctx, previewID, timeCode)
 		if err != nil {
 			if usedLegacyFallback && !sawVideoState && isPreviewNotInCompleteStateError(err) {
-				sawVideoState = true
+				timer := time.NewTimer(asc.MediaPollInterval(ctx, 1))
+				select {
+				case <-ctx.Done():
+					timer.Stop()
+					return fmt.Errorf("waiting for Apple to process the video: %w", ctx.Err())
+				case <-timer.C:
+				}
 				continue
 			}
 			return err

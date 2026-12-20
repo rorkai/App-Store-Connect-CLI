@@ -354,6 +354,7 @@ func uploadPreview(ctx context.Context, d *shared.Deps, c *asc.Client, setID str
 	id := ""
 	action := "skip"
 	existingFrame := ""
+	var existingAttrs asc.AppPreviewAttributes
 	for _, p := range existing {
 		if preview.existingID != "" && p.ID == preview.existingID {
 			if !strings.EqualFold(p.Attributes.SourceFileChecksum, preview.sourceChecksum) {
@@ -361,11 +362,13 @@ func uploadPreview(ctx context.Context, d *shared.Deps, c *asc.Client, setID str
 			}
 			id = p.ID
 			existingFrame = p.Attributes.PreviewFrameTimeCode
+			existingAttrs = p.Attributes
 			break
 		}
 		if preview.existingID == "" && strings.EqualFold(p.Attributes.SourceFileChecksum, preview.checksum) {
 			id = p.ID
 			existingFrame = p.Attributes.PreviewFrameTimeCode
+			existingAttrs = p.Attributes
 			break
 		}
 	}
@@ -373,6 +376,9 @@ func uploadPreview(ctx context.Context, d *shared.Deps, c *asc.Client, setID str
 		return "", "skip", fmt.Errorf("preview %s no longer belongs to set %s; retry", preview.existingID, setID)
 	}
 	trackedBase := assets.WithPreviewVideoStateTracking(shared.ContextWithoutTimeout(ctx))
+	if id != "" {
+		assets.ObservePreviewVideoState(trackedBase, id, existingAttrs)
+	}
 	if id == "" {
 		if len(existing) >= 3 {
 			return "", "upload", fmt.Errorf("preview set %s already contains three videos; no assets were deleted", setID)

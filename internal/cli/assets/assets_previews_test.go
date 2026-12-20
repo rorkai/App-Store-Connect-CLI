@@ -1281,6 +1281,141 @@ func TestUploadPreviewsCleansNewSetAndIgnoresNotFoundOnRollback(t *testing.T) {
 			t.Fatalf("requests = %v, want %v", requests, want)
 		}
 	})
+
+	t.Run("retains set and reports verify error when rollback list omits data array", func(t *testing.T) {
+		dir := t.TempDir()
+		filePath := filepath.Join(dir, "preview.mov")
+		if err := os.WriteFile(filePath, []byte("preview-bytes"), 0o600); err != nil {
+			t.Fatalf("write preview: %v", err)
+		}
+
+		var requests []string
+		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			requests = append(requests, r.Method+" "+r.URL.Path)
+			switch r.Method + " " + r.URL.Path {
+			case "GET /v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets":
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":[]}`)
+			case "POST /v1/appPreviewSets":
+				writeAssetsTestJSON(w, http.StatusCreated, `{"data":{"type":"appPreviewSets","id":"new-set","attributes":{"previewType":"IPHONE_65"}}}`)
+			case "POST /v1/appPreviews":
+				writeAssetsTestJSON(w, http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR","detail":"reserve failed"}]}`)
+			case "GET /v1/appPreviewSets/new-set/appPreviews":
+				writeAssetsTestJSON(w, http.StatusOK, `{}`)
+			default:
+				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+			}
+		}))
+
+		_, err := uploadPreviews(context.Background(), newAssetsUploadTestDeps(), client, "LOC_ID", "IPHONE_65", []string{filePath}, false, false, false, "")
+		if err == nil || !strings.Contains(err.Error(), "incomplete preview list response") {
+			t.Fatalf("expected incomplete preview list verify error, got %v", err)
+		}
+		want := []string{
+			"GET /v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets",
+			"POST /v1/appPreviewSets",
+			"POST /v1/appPreviews",
+			"GET /v1/appPreviewSets/new-set/appPreviews",
+		}
+		if !reflect.DeepEqual(requests, want) {
+			t.Fatalf("requests = %v, want %v", requests, want)
+		}
+	})
+
+	t.Run("retains set when rollback list has empty page with links.next", func(t *testing.T) {
+		dir := t.TempDir()
+		filePath := filepath.Join(dir, "preview.mov")
+		if err := os.WriteFile(filePath, []byte("preview-bytes"), 0o600); err != nil {
+			t.Fatalf("write preview: %v", err)
+		}
+
+		var requests []string
+		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			requests = append(requests, r.Method+" "+r.URL.Path)
+			switch r.Method + " " + r.URL.Path {
+			case "GET /v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets":
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":[]}`)
+			case "POST /v1/appPreviewSets":
+				writeAssetsTestJSON(w, http.StatusCreated, `{"data":{"type":"appPreviewSets","id":"new-set","attributes":{"previewType":"IPHONE_65"}}}`)
+			case "POST /v1/appPreviews":
+				writeAssetsTestJSON(w, http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR","detail":"reserve failed"}]}`)
+			case "GET /v1/appPreviewSets/new-set/appPreviews":
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":[],"links":{"next":"https://api.appstoreconnect.apple.com/v1/appPreviewSets/new-set/appPreviews?cursor=abc"}}`)
+			default:
+				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+			}
+		}))
+
+		_, err := uploadPreviews(context.Background(), newAssetsUploadTestDeps(), client, "LOC_ID", "IPHONE_65", []string{filePath}, false, false, false, "")
+		if err == nil {
+			t.Fatal("expected upload error")
+		}
+		if strings.Contains(err.Error(), "roll back previews created by this upload") {
+			t.Fatalf("unexpected rollback error when links.next retains set: %v", err)
+		}
+		want := []string{
+			"GET /v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets",
+			"POST /v1/appPreviewSets",
+			"POST /v1/appPreviews",
+			"GET /v1/appPreviewSets/new-set/appPreviews",
+		}
+		if !reflect.DeepEqual(requests, want) {
+			t.Fatalf("requests = %v, want %v", requests, want)
+		}
+	})
+
+	t.Run("rechecks preview set membership after rate-limited DELETE before retrying", func(t *testing.T) {
+		t.Setenv("ASC_MAX_RETRIES", "2")
+		dir := t.TempDir()
+		filePath := filepath.Join(dir, "preview.mov")
+		if err := os.WriteFile(filePath, []byte("preview-bytes"), 0o600); err != nil {
+			t.Fatalf("write preview: %v", err)
+		}
+
+		var requests []string
+		listCalls := 0
+		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			requests = append(requests, r.Method+" "+r.URL.Path)
+			switch r.Method + " " + r.URL.Path {
+			case "GET /v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets":
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":[]}`)
+			case "POST /v1/appPreviewSets":
+				writeAssetsTestJSON(w, http.StatusCreated, `{"data":{"type":"appPreviewSets","id":"new-set","attributes":{"previewType":"IPHONE_65"}}}`)
+			case "POST /v1/appPreviews":
+				writeAssetsTestJSON(w, http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR","detail":"reserve failed"}]}`)
+			case "GET /v1/appPreviewSets/new-set/appPreviews":
+				listCalls++
+				if listCalls == 1 {
+					writeAssetsTestJSON(w, http.StatusOK, `{"data":[]}`)
+					return
+				}
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appPreviews","id":"concurrent-1"}]}`)
+			case "DELETE /v1/appPreviewSets/new-set":
+				w.Header().Set("Retry-After", "0")
+				writeAssetsTestJSON(w, http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED","detail":"slow down"}]}`)
+			default:
+				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+			}
+		}))
+
+		_, err := uploadPreviews(context.Background(), newAssetsUploadTestDeps(), client, "LOC_ID", "IPHONE_65", []string{filePath}, false, false, false, "")
+		if err == nil {
+			t.Fatal("expected upload error")
+		}
+		if strings.Contains(err.Error(), "roll back previews created by this upload") {
+			t.Fatalf("unexpected rollback error after guarded 429 recheck: %v", err)
+		}
+		want := []string{
+			"GET /v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets",
+			"POST /v1/appPreviewSets",
+			"POST /v1/appPreviews",
+			"GET /v1/appPreviewSets/new-set/appPreviews",
+			"DELETE /v1/appPreviewSets/new-set",
+			"GET /v1/appPreviewSets/new-set/appPreviews",
+		}
+		if !reflect.DeepEqual(requests, want) {
+			t.Fatalf("requests = %v, want %v", requests, want)
+		}
+	})
 }
 
 func TestUploadPreviewsCapacityErrorIsResourceConflict(t *testing.T) {
@@ -1556,6 +1691,73 @@ func TestSetPreviewFrameLegacyAndVideoDeliveryStateHandling(t *testing.T) {
 		}
 		if patches != 1 {
 			t.Fatalf("patches = %d, want 1", patches)
+		}
+	})
+
+	t.Run("retries legacy fallback PATCH when videoDeliveryState stays omitted after 409", func(t *testing.T) {
+		polls := 0
+		patches := 0
+		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method + " " + r.URL.Path {
+			case "GET /v1/appPreviews/prev-legacy-retry":
+				polls++
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-legacy-retry","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`)
+			case "PATCH /v1/appPreviews/prev-legacy-retry":
+				patches++
+				if patches == 1 {
+					writeAssetsTestJSON(w, http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","detail":"Asset Not in Complete state! can't update Image!"}]}`)
+					return
+				}
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-legacy-retry","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:06.000"}}}`)
+			default:
+				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+			}
+		}))
+
+		ctx := asc.WithMediaPollInterval(context.Background(), time.Millisecond)
+		if err := SetPreviewFrame(ctx, client, "prev-legacy-retry", "00:00:06.000"); err != nil {
+			t.Fatalf("SetPreviewFrame() error: %v", err)
+		}
+		if patches != 2 {
+			t.Fatalf("patches = %d, want 2", patches)
+		}
+		wantPolls := previewLegacyCompleteFallbackPolls * 2
+		if polls != wantPolls {
+			t.Fatalf("polls = %d, want %d", polls, wantPolls)
+		}
+	})
+
+	t.Run("ObservePreviewVideoState seeds tracker for existing preview before SetPreviewFrame", func(t *testing.T) {
+		polls := 0
+		patchedOnPoll := 0
+		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method + " " + r.URL.Path {
+			case "GET /v1/appPreviews/prev-existing":
+				polls++
+				if polls <= previewLegacyCompleteFallbackPolls+1 {
+					writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-existing","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`)
+					return
+				}
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-existing","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"}}}}`)
+			case "PATCH /v1/appPreviews/prev-existing":
+				patchedOnPoll = polls
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-existing","attributes":{"videoDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:07.000"}}}`)
+			default:
+				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+			}
+		}))
+
+		processing := "PROCESSING"
+		ctx := WithPreviewVideoStateTracking(asc.WithMediaPollInterval(context.Background(), time.Millisecond))
+		ObservePreviewVideoState(ctx, "prev-existing", asc.AppPreviewAttributes{
+			VideoDeliveryState: &asc.AppMediaVideoState{State: &processing},
+		})
+		if err := SetPreviewFrame(ctx, client, "prev-existing", "00:00:07.000"); err != nil {
+			t.Fatalf("SetPreviewFrame() error: %v", err)
+		}
+		wantPolls := previewLegacyCompleteFallbackPolls + 2
+		if polls != wantPolls || patchedOnPoll != wantPolls {
+			t.Fatalf("polls=%d patchedOnPoll=%d, want %d/%d", polls, patchedOnPoll, wantPolls, wantPolls)
 		}
 	})
 }

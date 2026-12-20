@@ -370,7 +370,7 @@ func classifyWebAuthImportPersistError(err error) error {
 		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticStateNotReady, "")
 	case errors.Is(err, webcore.ErrSessionBundleUnusable):
 		return classifyExpiredWebSessionBundle(wrapped)
-	case errors.Is(err, webcore.ErrCachedSessionAlreadyExists), errors.Is(err, os.ErrExist):
+	case errors.Is(err, webcore.ErrCachedSessionAlreadyExists):
 		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticResourceConflict, "--overwrite")
 	case errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
 		return shared.WithDiagnostic(wrapped, shared.DiagnosticDependencyFailed, "")
