@@ -92,8 +92,9 @@ func TestRemoveCredentialFromConfigRemovesLegacyUnnamedDefault(t *testing.T) {
 
 type accessDeniedKeyring struct {
 	keyring.Keyring
-	getErr error
-	keys   []string
+	getErr   error
+	keys     []string
+	getCalls *int
 }
 
 func (k accessDeniedKeyring) Keys() ([]string, error) {
@@ -101,6 +102,9 @@ func (k accessDeniedKeyring) Keys() ([]string, error) {
 }
 
 func (k accessDeniedKeyring) Get(string) (keyring.Item, error) {
+	if k.getCalls != nil {
+		*k.getCalls++
+	}
 	return keyring.Item{}, k.getErr
 }
 
@@ -254,9 +258,11 @@ func TestStoreCredentialPayloadSkipsShadowedLegacyCanonicalRead(t *testing.T) {
 	}
 
 	currentKR := keyring.NewArrayKeyring([]keyring.Item{{Key: keyringKey("demo"), Data: existingData}})
+	legacyGetCalls := 0
 	legacyKR := accessDeniedKeyring{
-		keys:   []string{keyringKey("demo")},
-		getErr: keychainprompt.ErrAccessDenied,
+		keys:     []string{keyringKey("demo")},
+		getErr:   keychainprompt.ErrAccessDenied,
+		getCalls: &legacyGetCalls,
 	}
 
 	prevCurrent, prevLegacy := keyringOpener, legacyKeyringOpener
@@ -267,8 +273,101 @@ func TestStoreCredentialPayloadSkipsShadowedLegacyCanonicalRead(t *testing.T) {
 		legacyKeyringOpener = prevLegacy
 	})
 
-	if err := StoreCredentialsWithKeyType("demo", "KEY123", "ISS456", keyPath, config.CredentialKeyTypeTeam); err != nil {
+	if err := StoreCredentialsWithKeyType("demo", "KEYNEW", "ISS456", keyPath, config.CredentialKeyTypeTeam); err != nil {
 		t.Fatalf("StoreCredentialsWithKeyType() error = %v, want nil when legacy canonical entry is shadowed", err)
+	}
+	if legacyGetCalls != 0 {
+		t.Fatalf("legacy Get() called %d times, want 0", legacyGetCalls)
+	}
+	item, err := currentKR.Get(keyringKey("demo"))
+	if err != nil {
+		t.Fatalf("currentKR.Get(demo) error: %v", err)
+	}
+	var updated credentialPayload
+	if err := json.Unmarshal(item.Data, &updated); err != nil {
+		t.Fatalf("Unmarshal() error: %v", err)
+	}
+	if updated.KeyID != "KEYNEW" {
+		t.Fatalf("updated KeyID = %q, want KEYNEW", updated.KeyID)
+	}
+}
+
+type omittedCanonicalRollbackKeyring struct {
+	keyring.Keyring
+	omittedKey string
+	removeErr  error
+}
+
+func (k omittedCanonicalRollbackKeyring) Keys() ([]string, error) {
+	keys, err := k.Keyring.Keys()
+	if err != nil {
+		return nil, err
+	}
+	filtered := make([]string, 0, len(keys))
+	for _, key := range keys {
+		if key == k.omittedKey {
+			continue
+		}
+		filtered = append(filtered, key)
+	}
+	return filtered, nil
+}
+
+func (k omittedCanonicalRollbackKeyring) Remove(key string) error {
+	if k.removeErr != nil {
+		return k.removeErr
+	}
+	return k.Keyring.Remove(key)
+}
+
+func TestStoreCredentialPayloadRestoresCanonicalMissingFromKeysOnCleanupFailure(t *testing.T) {
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "0")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+
+	keyPath, pemText := writeHardeningTestKey(t, 0o600)
+	originalData, err := json.Marshal(credentialPayload{
+		KeyID:          "ORIGINAL",
+		IssuerID:       "ISS456",
+		PrivateKeyPath: keyPath,
+		PrivateKeyPEM:  pemText,
+	})
+	if err != nil {
+		t.Fatalf("Marshal() error: %v", err)
+	}
+
+	baseKR := keyring.NewArrayKeyring([]keyring.Item{
+		{Key: keyringKey("demo"), Data: originalData},
+		{Key: keyringKey(" demo "), Data: originalData},
+	})
+	removeErr := errors.New("remove failed")
+	currentKR := omittedCanonicalRollbackKeyring{
+		Keyring:    baseKR,
+		omittedKey: keyringKey("demo"),
+		removeErr:  removeErr,
+	}
+
+	prevCurrent, prevLegacy := keyringOpener, legacyKeyringOpener
+	keyringOpener = func() (keyring.Keyring, error) { return currentKR, nil }
+	legacyKeyringOpener = func() (keyring.Keyring, error) { return keyring.NewArrayKeyring(nil), nil }
+	t.Cleanup(func() {
+		keyringOpener = prevCurrent
+		legacyKeyringOpener = prevLegacy
+	})
+
+	err = StoreCredentialsWithKeyType("demo", "NEWKEY", "ISS456", keyPath, config.CredentialKeyTypeTeam)
+	if !errors.Is(err, removeErr) {
+		t.Fatalf("StoreCredentialsWithKeyType() error = %v, want %v", err, removeErr)
+	}
+	item, err := baseKR.Get(keyringKey("demo"))
+	if err != nil {
+		t.Fatalf("baseKR.Get(demo) error after rollback: %v", err)
+	}
+	var restored credentialPayload
+	if err := json.Unmarshal(item.Data, &restored); err != nil {
+		t.Fatalf("Unmarshal() error: %v", err)
+	}
+	if restored.KeyID != "ORIGINAL" {
+		t.Fatalf("restored KeyID = %q, want ORIGINAL", restored.KeyID)
 	}
 }
 
