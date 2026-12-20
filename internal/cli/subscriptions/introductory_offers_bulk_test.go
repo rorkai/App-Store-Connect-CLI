@@ -1046,3 +1046,115 @@ func TestIntroductoryBulkUpdateAndDeleteRejectUnmatchedTerritories(t *testing.T)
 		})
 	}
 }
+
+func TestIntroductoryCreateAllTerritoriesSkipsOnlyOverlappingOffers(t *testing.T) {
+	territories := []struct {
+		id          string
+		offerAttrs  string
+		wantCreated bool
+	}{
+		{id: "USA", offerAttrs: `{"startDate":"2026-12-01","endDate":"2027-01-01"}`, wantCreated: true},
+		{id: "CAN", offerAttrs: `{"startDate":"2026-12-01","endDate":"2027-01-15"}`, wantCreated: false},
+		{id: "GBR", offerAttrs: `{"startDate":"2026-12-01"}`, wantCreated: false},
+		{id: "DEU", offerAttrs: `{"endDate":"2027-01-02"}`, wantCreated: false},
+		{id: "JPN", wantCreated: true},
+	}
+
+	var available, offers []string
+	var wantPosts, wantSkips []string
+	for _, tt := range territories {
+		available = append(available, `{"type":"territories","id":"`+tt.id+`"}`)
+		if tt.offerAttrs != "" {
+			offers = append(offers, `{"type":"subscriptionIntroductoryOffers","id":"offer-`+tt.id+`","attributes":`+tt.offerAttrs+`,"relationships":{"territory":{"data":{"type":"territories","id":"`+tt.id+`"}}}}`)
+		}
+		if tt.wantCreated {
+			wantPosts = append(wantPosts, tt.id)
+		} else {
+			wantSkips = append(wantSkips, tt.id)
+		}
+	}
+
+	for _, dryRun := range []bool{false, true} {
+		var mu sync.Mutex
+		var posts []string
+		rt := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			switch {
+			case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/subscriptionAvailability":
+				return introJSONResp(http.StatusOK, `{"data":{"type":"subscriptionAvailabilities","id":"avail-1"}}`), nil
+			case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionAvailabilities/avail-1/availableTerritories":
+				return introJSONResp(http.StatusOK, `{"data":[`+strings.Join(available, ",")+`],"links":{}}`), nil
+			case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/introductoryOffers":
+				return introJSONResp(http.StatusOK, `{"data":[`+strings.Join(offers, ",")+`],"links":{}}`), nil
+			case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionIntroductoryOffers":
+				var payload struct {
+					Data struct {
+						Relationships struct {
+							Territory struct {
+								Data struct {
+									ID string `json:"id"`
+								} `json:"data"`
+							} `json:"territory"`
+						} `json:"relationships"`
+					} `json:"data"`
+				}
+				if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+					t.Errorf("decode create payload: %v", err)
+					return introJSONResp(http.StatusBadRequest, `{}`), nil
+				}
+				terr := payload.Data.Relationships.Territory.Data.ID
+				mu.Lock()
+				posts = append(posts, terr)
+				mu.Unlock()
+				return introJSONResp(http.StatusCreated, `{"data":{"type":"subscriptionIntroductoryOffers","id":"created-`+terr+`"}}`), nil
+			default:
+				t.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+				return introJSONResp(http.StatusNotFound, `{}`), nil
+			}
+		})
+
+		d, stdout := newIntroBulkTestDeps(t, rt)
+		cmd := newSubscriptionsIntroductoryOffersCreateCommand(d)
+		args := []string{
+			"--subscription-id", "8000000001",
+			"--offer-duration", "ONE_MONTH",
+			"--offer-mode", "FREE_TRIAL",
+			"--number-of-periods", "1",
+			"--start-date", "2027-01-02",
+			"--all-territories",
+			"--workers", "1",
+			"--output", "json",
+		}
+		if dryRun {
+			args = append(args, "--dry-run")
+		}
+		if err := cmd.FlagSet.Parse(args); err != nil {
+			t.Fatalf("parse error: %v", err)
+		}
+		if err := cmd.Exec(context.Background(), nil); err != nil {
+			t.Fatalf("dryRun=%v: unexpected error: %v", dryRun, err)
+		}
+
+		wantPostsForRun := wantPosts
+		if dryRun {
+			wantPostsForRun = nil
+		}
+		if strings.Join(posts, ",") != strings.Join(wantPostsForRun, ",") {
+			t.Fatalf("dryRun=%v: POSTs = %v, want %v", dryRun, posts, wantPostsForRun)
+		}
+
+		var summary asc.SubscriptionIntroductoryOfferCreateSummary
+		if err := json.Unmarshal(stdout.Bytes(), &summary); err != nil {
+			t.Fatalf("unmarshal summary: %v (stdout=%q)", err, stdout.String())
+		}
+		var gotSkips []string
+		for _, skip := range summary.Skips {
+			gotSkips = append(gotSkips, skip.Territory)
+		}
+		if summary.Total != len(territories) || summary.Created != len(wantPosts) || summary.Skipped != len(wantSkips) || summary.Failed != 0 {
+			t.Fatalf("dryRun=%v: unexpected counts: %+v", dryRun, summary)
+		}
+		if strings.Join(gotSkips, ",") != strings.Join(wantSkips, ",") {
+			t.Fatalf("dryRun=%v: skips = %v, want %v", dryRun, gotSkips, wantSkips)
+		}
+	}
+}

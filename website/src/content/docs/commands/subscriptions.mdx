@@ -1216,6 +1216,8 @@ asc subscriptions offers introductory delete \
 
 Introductory, promotional, offer code, and win-back `create` commands accept `--target-subscription-plan-type MONTHLY` or `UPFRONT`. Omit the flag to leave `targetSubscriptionPlanType` out of the request. With `--all-territories`, an existing offer for the other plan type does not count as already existing.
 
+With `--all-territories`, introductory `create` skips a territory only when an existing offer's dates overlap the new offer. An offer that ends before `--start-date` (or today, when `--start-date` is omitted) does not block it.
+
 ## Promotional Offers
 
 Create targeted offers for existing or lapsed subscribers.
