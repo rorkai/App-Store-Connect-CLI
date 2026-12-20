@@ -903,6 +903,7 @@ func TestGitLabSecureFilesErrorPreservationAndUploadDeadlineMarker(t *testing.T)
 	}
 
 	type uploadContextKey struct{}
+	wantDeadline := time.Now().Add(defaultRemoteRequestTimeout + 3*time.Minute).Round(0)
 	newUploadStore := func(rt roundTripFunc) *GitLabSecureFilesStore {
 		t.Helper()
 		uploadStore, err := NewGitLabSecureFilesStore(GitLabSecureFilesOptions{
@@ -916,7 +917,7 @@ func TestGitLabSecureFilesErrorPreservationAndUploadDeadlineMarker(t *testing.T)
 				return context.WithCancel(ctx)
 			},
 			UploadContext: func(ctx context.Context) (context.Context, context.CancelFunc) {
-				return context.WithTimeout(context.WithValue(ctx, uploadContextKey{}, true), time.Minute)
+				return context.WithDeadline(context.WithValue(ctx, uploadContextKey{}, true), wantDeadline)
 			},
 		})
 		if err != nil {
@@ -925,11 +926,20 @@ func TestGitLabSecureFilesErrorPreservationAndUploadDeadlineMarker(t *testing.T)
 		return uploadStore
 	}
 
-	name := gitLabTestPrefix + "/certs/distribution/serial.cer" + EncryptedArtifactSuffix
-	beforeHeaders := newUploadStore(func(req *http.Request) (*http.Response, error) {
+	assertUploadContext := func(req *http.Request) {
+		t.Helper()
 		if req.Context().Value(uploadContextKey{}) != true {
 			t.Fatal("upload request did not use UploadContext")
 		}
+		gotDeadline, ok := req.Context().Deadline()
+		if !ok || !gotDeadline.Equal(wantDeadline) {
+			t.Fatalf("upload request deadline = %v (ok=%v), want %v", gotDeadline, ok, wantDeadline)
+		}
+	}
+
+	name := gitLabTestPrefix + "/certs/distribution/serial.cer" + EncryptedArtifactSuffix
+	beforeHeaders := newUploadStore(func(req *http.Request) (*http.Response, error) {
+		assertUploadContext(req)
 		return nil, context.DeadlineExceeded
 	})
 	err = beforeHeaders.upload(context.Background(), name, []byte("ciphertext"))
@@ -938,9 +948,7 @@ func TestGitLabSecureFilesErrorPreservationAndUploadDeadlineMarker(t *testing.T)
 	}
 
 	afterHeaders := newUploadStore(func(req *http.Request) (*http.Response, error) {
-		if req.Context().Value(uploadContextKey{}) != true {
-			t.Fatal("upload request did not use UploadContext")
-		}
+		assertUploadContext(req)
 		return &http.Response{
 			StatusCode: http.StatusCreated,
 			Header:     http.Header{"Content-Type": []string{"application/json"}},
