@@ -16,7 +16,7 @@ const (
 	sessionBusAddress   = "DBUS_SESSION_BUS_ADDRESS"
 )
 
-func TestSessionBusHelperProcess(t *testing.T) {
+func TestSessionBusHelperProcess(_ *testing.T) {
 	if os.Getenv(sessionBusHelperEnv) != "1" {
 		return
 	}
