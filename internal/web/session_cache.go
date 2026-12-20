@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -368,6 +369,9 @@ func validatePersistedSessionReadOnly(ctx context.Context, sess persistedSession
 		}
 		if isSessionInfoAuthExpired(err) {
 			return nil, nil, false, ErrCachedSessionExpired
+		}
+		if _, inTransit := errors.AsType[net.Error](err); inTransit {
+			return nil, nil, false, fmt.Errorf("%w: %w", ErrCachedSessionValidationFailed, err)
 		}
 		return nil, nil, false, ErrCachedSessionValidationFailed
 	}
