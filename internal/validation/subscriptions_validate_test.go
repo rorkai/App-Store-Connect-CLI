@@ -87,6 +87,28 @@ func TestSubscriptionImageChecks_WarnsWhenImageMissing(t *testing.T) {
 	}
 }
 
+func TestSubscriptionImageChecks_WarnsWhenSubscriptionsShareAnImage(t *testing.T) {
+	checks := subscriptionImageChecks([]Subscription{
+		{ID: "sub-1", Name: "Monthly", ProductID: "com.example.monthly", HasImage: true, ImageChecksums: []string{"d8e546f1"}},
+		{ID: "sub-2", Name: "Yearly", ProductID: "com.example.yearly", HasImage: true, ImageChecksums: []string{"D8E546F1"}},
+		{ID: "sub-3", Name: "Weekly", ProductID: "com.example.weekly", HasImage: true, ImageChecksums: []string{"55c0009b"}},
+		{ID: "sub-4", Name: "Legacy", ProductID: "com.example.legacy", State: "REMOVED_FROM_SALE", HasImage: true, ImageChecksums: []string{"d8e546f1"}},
+	})
+
+	var duplicates []CheckResult
+	for _, check := range checks {
+		if check.ID == "subscriptions.images.duplicate" {
+			duplicates = append(duplicates, check)
+		}
+	}
+	if len(duplicates) != 2 || duplicates[0].ResourceID != "sub-1" || duplicates[1].ResourceID != "sub-2" {
+		t.Fatalf("expected duplicate-image checks for sub-1 and sub-2 only, got %+v", checks)
+	}
+	if duplicates[0].Severity != SeverityWarning || !strings.Contains(duplicates[0].Message, `"Yearly"`) || !strings.Contains(duplicates[1].Message, `"Monthly"`) {
+		t.Fatalf("expected warnings naming the other subscription, got %+v", duplicates)
+	}
+}
+
 func TestSubscriptionFetchChecks_AddsInfoWhenSkipped(t *testing.T) {
 	checks := subscriptionFetchChecks("subscription permissions unavailable")
 	if !hasCheckID(checks, "subscriptions.readiness.unverified") {

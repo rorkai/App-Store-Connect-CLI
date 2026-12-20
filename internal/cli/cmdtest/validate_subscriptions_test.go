@@ -1041,6 +1041,25 @@ func TestValidateSubscriptionsWarnsWhenSubscriptionImageMissing(t *testing.T) {
 	}
 }
 
+func TestValidateSubscriptionsWarnsWhenSubscriptionsShareAPromotionalImage(t *testing.T) {
+	fixture := validValidateSubscriptionsFixture()
+	fixture.subscriptionsByGroup["group-1"] = `{"data":[
+		{"type":"subscriptions","id":"sub-1","attributes":{"name":"Monthly","productId":"com.example.monthly","state":"APPROVED"}},
+		{"type":"subscriptions","id":"sub-2","attributes":{"name":"Yearly","productId":"com.example.yearly","state":"APPROVED"}}
+	]}`
+	fixture.imagesBySubscription["sub-1"] = `{"data":[{"type":"subscriptionImages","id":"image-1","attributes":{"fileName":"member.png","fileSize":1024,"sourceFileChecksum":"d8e546f1"}}]}`
+	fixture.imagesBySubscription["sub-2"] = `{"data":[{"type":"subscriptionImages","id":"image-2","attributes":{"fileName":"member.png","fileSize":1024,"sourceFileChecksum":"d8e546f1"}}]}`
+
+	report := runValidateSubscriptionsReport(t, fixture)
+	check, ok := findCheck(report.Checks, "subscriptions.images.duplicate")
+	if !ok {
+		t.Fatalf("expected subscriptions.images.duplicate check, got %+v", report.Checks)
+	}
+	if check.Severity != validation.SeverityWarning || report.Summary.Warnings != 2 {
+		t.Fatalf("expected one duplicate-image warning per subscription, got %+v (summary %+v)", check, report.Summary)
+	}
+}
+
 func TestValidateSubscriptionsSkipsImageWarningWhenImageEndpointFails(t *testing.T) {
 	const imagesURL = "https://api.appstoreconnect.apple.com/v1/subscriptions/sub-1/images"
 	tests := []struct {
