@@ -201,6 +201,13 @@ type keychainSessionWrite struct {
 	recoverMalformed bool
 }
 
+type keychainWriteAfterAbsenceCheckError struct {
+	err error
+}
+
+func (e *keychainWriteAfterAbsenceCheckError) Error() string { return e.err.Error() }
+func (e *keychainWriteAfterAbsenceCheckError) Unwrap() error { return e.err }
+
 func writeSessionToKeychainUnlocked(key string, sess persistedSession, write keychainSessionWrite) error {
 	kr, err := openSessionKeyring()
 	if err != nil {
@@ -229,7 +236,13 @@ func writeSessionToKeychainUnlocked(key string, sess persistedSession, write key
 	}
 	store.Sessions[key] = sess
 	store.LastKey = key
-	return writeSessionStoreToKeyring(kr, store)
+	if err := writeSessionStoreToKeyring(kr, store); err != nil {
+		if write.ifAbsent {
+			return &keychainWriteAfterAbsenceCheckError{err: err}
+		}
+		return err
+	}
+	return nil
 }
 
 func readSessionFromKeychain(key string) (persistedSession, bool, error) {

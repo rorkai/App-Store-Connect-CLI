@@ -222,15 +222,17 @@ func TestResolveSessionFromEnvPreservesCausesAndDiagnostics(t *testing.T) {
 		t.Fatalf("timeout error text = %q, want redacted message", timeoutErr.Error())
 	}
 
-	expiredErr := run(webcore.ErrSessionBundleUnusable)
-	if !errors.Is(expiredErr, webcore.ErrSessionBundleUnusable) {
-		t.Fatalf("expired err = %v, want ErrSessionBundleUnusable cause", expiredErr)
-	}
-	if diag, ok := shared.DiagnosticFromError(expiredErr); !ok || diag.Code != shared.DiagnosticAuthenticationRejected || !shared.IsValidationError(expiredErr) {
-		t.Fatalf("expired diagnostic = %+v (ok=%v, val=%v), want validation authentication_rejected", diag, ok, shared.IsValidationError(expiredErr))
-	}
-	if expiredErr.Error() != "web session validation failed; supply a fresh canonical ASC_WEB_SESSION bundle" {
-		t.Fatalf("expired error text = %q, want redacted message", expiredErr.Error())
+	for _, cause := range []error{webcore.ErrCachedSessionExpired, webcore.ErrSessionBundleUnusable} {
+		expiredErr := run(cause)
+		if !errors.Is(expiredErr, cause) {
+			t.Fatalf("expired err = %v, want %v cause", expiredErr, cause)
+		}
+		if diag, ok := shared.DiagnosticFromError(expiredErr); !ok || diag.Code != shared.DiagnosticAuthenticationRejected || !shared.IsValidationError(expiredErr) {
+			t.Fatalf("expired diagnostic = %+v (ok=%v, val=%v), want validation authentication_rejected", diag, ok, shared.IsValidationError(expiredErr))
+		}
+		if expiredErr.Error() != "web session validation failed; supply a fresh canonical ASC_WEB_SESSION bundle" {
+			t.Fatalf("expired error text = %q, want redacted message", expiredErr.Error())
+		}
 	}
 }
 
@@ -338,6 +340,21 @@ func TestRunAppsCreateDuplicateNameHintRespectsAutoRenameAndSameAccount(t *testi
 		hinted, ok := errors.AsType[*shared.HintedError](err)
 		if !ok || !strings.Contains(hinted.Hint, "--if-exists skip") {
 			t.Fatalf("hint = %+v (ok=%v), want --if-exists skip hint; err=%v", hinted, ok, err)
+		}
+	})
+
+	t.Run("same-account conflict with if-exists skip and empty read-back keeps duplicate name hint", func(t *testing.T) {
+		h := setupIfExistsCreate(t, syntheticDuplicateAppCreate409WithNameDetail, emptyAppsResponse, emptyAppsResponse)
+
+		d, depsStdout, depsStderr := newWebTestDeps()
+		d.Client = h.client
+		var err error
+		runWithWebTestDeps(depsStdout, depsStderr, func() {
+			err = RunAppsCreate(context.Background(), d, ifExistsCreateOptions(shared.IfExistsSkip, false))
+		})
+		hinted, ok := errors.AsType[*shared.HintedError](err)
+		if !ok || !strings.Contains(hinted.Hint, "Choose a different --name") {
+			t.Fatalf("hint = %+v (ok=%v), want duplicate app name hint; err=%v", hinted, ok, err)
 		}
 	})
 }

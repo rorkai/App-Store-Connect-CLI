@@ -120,15 +120,29 @@ func persistImportedSessionBySelectionLocked(selection backendSelection, key str
 					return err
 				}
 			}
+			var keychainState keychainSessionState
+			if selection.fallbackFile && selection.defaultMode {
+				captured, err := captureKeychainSessionState(key)
+				if err != nil {
+					if isKeyringUnavailable(err) {
+						return writeSessionToFileIfAbsent(key, sess)
+					}
+					return auth.WrapKeychainAccessError(err, "asc web auth login", "ASC_BYPASS_KEYCHAIN")
+				}
+				keychainState = captured
+			}
 			if err := writeSessionToKeychainUnlocked(key, sess, keychainSessionWrite{ifAbsent: true}); err != nil {
 				wrapped := auth.WrapKeychainAccessError(err, "asc web auth login", "ASC_BYPASS_KEYCHAIN")
-				if selection.fallbackFile && (isKeyringUnavailable(err) || (selection.defaultMode && shouldFallbackDefaultKeychainWrite(wrapped))) {
+				var writeAfterCheck *keychainWriteAfterAbsenceCheckError
+				if selection.fallbackFile && (isKeyringUnavailable(err) || (selection.defaultMode && errors.As(err, &writeAfterCheck) && shouldFallbackDefaultKeychainWrite(wrapped))) {
 					return writeSessionToFileIfAbsent(key, sess)
 				}
 				return wrapped
 			}
 			if selection.fallbackFile && selection.defaultMode {
-				return clearLastKeyInFile()
+				if err := clearLastKeyInFile(); err != nil {
+					return errors.Join(err, keychainState.restore())
+				}
 			}
 			return nil
 		}

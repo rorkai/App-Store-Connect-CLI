@@ -69,6 +69,8 @@ func resolveSessionFromEnv(ctx context.Context, d *shared.Deps, flags webSession
 		switch {
 		case errors.Is(err, context.DeadlineExceeded):
 			return nil, shared.WithDiagnostic(shared.NewErrorWithCause(redacted, context.DeadlineExceeded), shared.DiagnosticRequestFailed, "")
+		case errors.Is(err, webcore.ErrCachedSessionExpired):
+			return nil, shared.WithDiagnostic(shared.NewValidationError(shared.NewErrorWithCause(redacted, webcore.ErrCachedSessionExpired)), shared.DiagnosticAuthenticationRejected, "")
 		case errors.Is(err, webcore.ErrSessionBundleUnusable):
 			return nil, shared.WithDiagnostic(shared.NewValidationError(shared.NewErrorWithCause(redacted, webcore.ErrSessionBundleUnusable)), shared.DiagnosticAuthenticationRejected, "")
 		default:

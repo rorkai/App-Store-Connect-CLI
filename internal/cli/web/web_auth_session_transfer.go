@@ -304,6 +304,7 @@ Examples:
 			existing, ok, err := webcore.LoadCachedSession(bundle.AppleID)
 			if err != nil {
 				if !*overwrite {
+					err = auth.WrapKeychainAccessError(err, "asc web auth login", "ASC_BYPASS_KEYCHAIN")
 					wrapped := fmt.Errorf("web auth import failed: cached web session for %s could not be read; pass --overwrite to replace it: %w", bundle.AppleID, err)
 					switch {
 					case errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
@@ -313,7 +314,7 @@ Examples:
 					case errors.Is(err, os.ErrPermission):
 						return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticFilePermissionDenied, "")
 					default:
-						return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticResourceConflict, "--overwrite")
+						return shared.ClassifyLocalFileError(wrapped, "", shared.DiagnosticResourceConflict)
 					}
 				}
 			} else if ok && existing != nil && !*overwrite {
