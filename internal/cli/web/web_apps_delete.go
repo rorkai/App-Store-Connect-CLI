@@ -26,20 +26,15 @@ const (
 
 // waitForWebAppRemovalState re-reads an app after a removal or restore PATCH
 // until it reports the wanted removed state, because a read right after the
-// PATCH can still show the previous value. It stops after a fixed number of
-// reads or when ctx ends after a read, and returns the last state read; the
-// caller decides whether that state confirms the change.
+// PATCH can still show the previous value. After a fixed number of reads it
+// returns the last state read, and the caller decides whether that state
+// confirms the change.
 func waitForWebAppRemovalState(ctx context.Context, client *webcore.Client, appID string, wantRemoved bool) (*webcore.AppRemovalState, error) {
-	var last *webcore.AppRemovalState
 	for read := 1; ; read++ {
 		state, err := getWebAppRemovalStateFn(ctx, client, appID)
 		if err != nil {
-			if last != nil && ctx.Err() != nil {
-				return last, nil
-			}
 			return nil, err
 		}
-		last = state
 		if (state != nil && state.RemovedKnown && state.Removed == wantRemoved) || read == webAppRemovalSettleReads {
 			return state, nil
 		}
@@ -47,7 +42,7 @@ func waitForWebAppRemovalState(ctx context.Context, client *webcore.Client, appI
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return last, nil
+			return nil, ctx.Err()
 		case <-timer.C:
 		}
 	}

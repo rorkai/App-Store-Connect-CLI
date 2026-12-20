@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"testing/synctest"
 
 	cmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	webcmd "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/web"
@@ -203,11 +202,9 @@ func TestWebAppsDeleteRunReReadsAndFailsWhenPatchDoesNotRemove(t *testing.T) {
 	})
 	t.Cleanup(restoreSession)
 
-	var stdout, stderr string
-	var code int
-	synctest.Test(t, func(t *testing.T) {
-		stdout, stderr, code = runWithDeps(t, nil, "web", "apps", "delete", "--app", "1234567890", "--confirm", "--output", "json")
-	})
+	d, stdoutBuf, stderrBuf := newTestDeps(t, nil)
+	code := runWithDepsOnFakeClock(t, d, "1.2.3", "web", "apps", "delete", "--app", "1234567890", "--confirm", "--output", "json")
+	stdout, stderr := stdoutBuf.String(), stderrBuf.String()
 	if code != cmd.ExitError {
 		t.Fatalf("exit code = %d, want %d; stdout=%q stderr=%q", code, cmd.ExitError, stdout, stderr)
 	}
@@ -368,11 +365,9 @@ func runWebAppsDeleteSuccessReceipt(t *testing.T, staleReads int) {
 	})
 	t.Cleanup(restoreSession)
 
-	var stdout, stderr string
-	var code int
-	synctest.Test(t, func(t *testing.T) {
-		stdout, stderr, code = runWithDeps(t, nil, "web", "apps", "delete", "--app", "1234567890", "--confirm", "--output", "json")
-	})
+	d, stdoutBuf, stderrBuf := newTestDeps(t, nil)
+	code := runWithDepsOnFakeClock(t, d, "1.2.3", "web", "apps", "delete", "--app", "1234567890", "--confirm", "--output", "json")
+	stdout, stderr := stdoutBuf.String(), stderrBuf.String()
 	if code != cmd.ExitSuccess {
 		t.Fatalf("exit code = %d, want %d; stdout=%q stderr=%q", code, cmd.ExitSuccess, stdout, stderr)
 	}
