@@ -882,7 +882,7 @@ func TestDoctorEnvironmentPrivateKeyPathRedactsShellQuotedCommandAndQuotedMessag
 		Recommendation: "Run: " + dashCmd,
 	}
 	redactEnvironmentPrivateKeyPath(&dashCheck, dashPath)
-	if dashCheck.Recommendation != `Run: chmod 600 "./$ASC_PRIVATE_KEY_PATH"` {
+	if dashCheck.Recommendation != `Run: chmod 600 "./${ASC_PRIVATE_KEY_PATH:?}"` {
 		t.Fatalf("unexpected redacted recommendation for dash path: %q", dashCheck.Recommendation)
 	}
 }
