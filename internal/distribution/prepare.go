@@ -195,7 +195,7 @@ func prepareIPA(ctx context.Context, file *os.File, size int64, options PrepareO
 	}
 	if err := ValidateDescriptorForPublish(descriptor); err != nil {
 		if exactIPASigningVerificationUnavailable(inspection.Signing) {
-			return PrepareResult{}, fmt.Errorf("%s: %w", ErrNotEligible, err)
+			return PrepareResult{}, fmt.Errorf("%s: %w", ErrNotEligible.Error(), err)
 		}
 		return PrepareResult{}, fmt.Errorf("%w: %w", ErrNotEligible, err)
 	}
