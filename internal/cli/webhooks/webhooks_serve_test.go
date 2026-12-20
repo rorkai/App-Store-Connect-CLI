@@ -855,6 +855,12 @@ func TestWebhooksServeClosesServerOnJSONOutputError(t *testing.T) {
 		t.Fatalf("Run() error = %v, want broken stdout", err)
 	}
 
+	conn, dialErr := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 200*time.Millisecond)
+	if dialErr == nil {
+		_ = conn.Close()
+		t.Fatalf("expected server on port %d to be closed after early JSON output error", port)
+	}
+
 	stackBuf := make([]byte, 1<<20)
 	stack := string(stackBuf[:runtime.Stack(stackBuf, true)])
 	if strings.Contains(stack, "(*webhookServeRuntime).startWorkers.func1") {
