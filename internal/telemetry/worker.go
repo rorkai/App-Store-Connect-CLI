@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -16,10 +15,6 @@ import (
 const (
 	internalWorkerArg      = "--asc-internal-telemetry-worker"
 	internalWorkerEnvVar   = "ASC_INTERNAL_TELEMETRY_WORKER"
-	dbusSessionBusEnvVar   = "DBUS_SESSION_BUS_ADDRESS"
-	dbusDisabledAddress    = "disabled:"
-	dbusAutolaunchAddress  = "autolaunch:"
-	disableKWalletEnvVar   = "DISABLE_KWALLET"
 	workerResourceName     = "telemetry-worker"
 	workerDiagnosticName   = "telemetry-worker.log"
 	maintenanceWorkerBatch = 16
@@ -191,11 +186,7 @@ func startDetachedMaintenanceWorker() error {
 }
 
 func maintenanceWorkerEnvironment(environment []string) []string {
-	return maintenanceWorkerEnvironmentForOS(environment, runtime.GOOS)
-}
-
-func maintenanceWorkerEnvironmentForOS(environment []string, goos string) []string {
-	result := make([]string, 0, len(environment)+3)
+	result := make([]string, 0, len(environment)+1)
 	for _, entry := range environment {
 		name, _, _ := strings.Cut(entry, "=")
 		if isSensitiveTelemetryWorkerEnvKey(name) {
@@ -203,26 +194,7 @@ func maintenanceWorkerEnvironmentForOS(environment []string, goos string) []stri
 		}
 		result = append(result, entry)
 	}
-	if goos == "linux" {
-		dbusAddress, _ := lookupEnvironmentValue(result, dbusSessionBusEnvVar)
-		if dbusAddress == "" || dbusAddress == dbusAutolaunchAddress {
-			result = setEnvironmentValue(result, dbusSessionBusEnvVar, dbusDisabledAddress)
-		}
-		if disableKWallet, _ := lookupEnvironmentValue(result, disableKWalletEnvVar); disableKWallet == "" {
-			result = setEnvironmentValue(result, disableKWalletEnvVar, "1")
-		}
-	}
 	return setEnvironmentValue(result, internalWorkerEnvVar, "1")
-}
-
-func lookupEnvironmentValue(environment []string, key string) (string, bool) {
-	for i := len(environment) - 1; i >= 0; i-- {
-		name, value, ok := strings.Cut(environment[i], "=")
-		if ok && name == key {
-			return value, true
-		}
-	}
-	return "", false
 }
 
 func isSensitiveTelemetryWorkerEnvKey(name string) bool {
