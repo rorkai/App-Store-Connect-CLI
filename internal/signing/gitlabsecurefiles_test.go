@@ -951,8 +951,8 @@ func TestGitLabSecureFilesErrorPreservationAndUploadDeadlineMarker(t *testing.T)
 		return nil, context.DeadlineExceeded
 	})
 	err = dialTimeout.upload(context.Background(), name, []byte("ciphertext"))
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, asc.ErrUploadDeadline) {
-		t.Fatalf("upload() dial timeout with live upload context error = %v, must not be marked as upload deadline", err)
+	if err == nil || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, asc.ErrUploadDeadline) {
+		t.Fatalf("upload() dial timeout with live upload context error = %v, want a transport failure not marked as upload deadline", err)
 	}
 
 	expiredUploadStore, err := NewGitLabSecureFilesStore(GitLabSecureFilesOptions{
@@ -1018,8 +1018,8 @@ func TestGitLabSecureFilesErrorPreservationAndUploadDeadlineMarker(t *testing.T)
 		}, nil
 	})
 	err = afterHeadersLive.upload(context.Background(), name, []byte("ciphertext"))
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, asc.ErrUploadDeadline) {
-		t.Fatalf("upload() body-read timeout with live upload context error = %v, must not be marked as upload deadline", err)
+	if err == nil || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, asc.ErrUploadDeadline) {
+		t.Fatalf("upload() body-read timeout with live upload context error = %v, want a transport failure not marked as upload deadline", err)
 	}
 }
 
