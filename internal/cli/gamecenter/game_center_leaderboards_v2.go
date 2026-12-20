@@ -36,12 +36,12 @@ Examples:
 
 // newGameCenterLeaderboardsV2ListCommand returns the leaderboards v2 list subcommand.
 func newGameCenterLeaderboardsV2ListCommand(d *shared.Deps) *ffcli.Command {
-	return newGameCenterV2ListCommand(d, "leaderboards", "leaderboards", "--app", func(ctx context.Context, client *asc.Client, gcDetailID, groupID string, limit int, next string) (asc.PaginatedResponse, error) {
+	return newGameCenterV2ListCommand(d, "leaderboards", "leaderboards", "--app", &asc.GameCenterLeaderboardsResponse{Data: []asc.Resource[asc.GameCenterLeaderboardAttributes]{}}, func(ctx context.Context, client *asc.Client, gcDetailID, groupID string, limit int, next string) (asc.PaginatedResponse, error) {
 		return client.GetGameCenterLeaderboardsV2(ctx, gcDetailID, groupID, asc.Limit[asc.GCLeaderboardsOption](limit), asc.NextURL[asc.GCLeaderboardsOption](next))
 	})
 }
 
-func newGameCenterV2ListCommand(d *shared.Deps, resource, noun, missingFlag string, fetch func(ctx context.Context, client *asc.Client, gcDetailID, groupID string, limit int, next string) (asc.PaginatedResponse, error)) *ffcli.Command {
+func newGameCenterV2ListCommand(d *shared.Deps, resource, noun, missingFlag string, empty asc.PaginatedResponse, fetch func(ctx context.Context, client *asc.Client, gcDetailID, groupID string, limit int, next string) (asc.PaginatedResponse, error)) *ffcli.Command {
 	fs := d.NewFlagSet("list", flag.ExitOnError)
 
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
@@ -96,6 +96,10 @@ Examples:
 				gcDetailID, err = client.GetGameCenterDetailID(requestCtx, resolvedAppID)
 				if err != nil {
 					return fmt.Errorf("%s: failed to get Game Center detail: %w", cmdPath, err)
+				}
+				if strings.TrimSpace(gcDetailID) == "" {
+					fmt.Fprintln(d.IO.ErrOut, noGameCenterDetailWarning)
+					return d.PrintOutput(empty, *output.Output, *output.Pretty)
 				}
 			}
 
