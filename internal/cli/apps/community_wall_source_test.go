@@ -1,7 +1,9 @@
 package apps
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -47,5 +49,23 @@ func TestReadCommunityWallEntriesFromURLSanitizesErrors(t *testing.T) {
 		if strings.Contains(err.Error(), forbidden) {
 			t.Fatalf("error left %q in %q", forbidden, err.Error())
 		}
+	}
+}
+
+func TestReadCommunityWallEntriesFromURLRejectsOversizedResponse(t *testing.T) {
+	prefix := []byte(`[{"app":"Demo","link":"https://apps.apple.com/app/id1"}]`)
+	padding := bytes.Repeat([]byte(" "), maxCommunityWallResponseBytes+1-len(prefix))
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(prefix)
+		_, _ = w.Write(padding)
+	}))
+	defer srv.Close()
+
+	_, err := readCommunityWallEntriesFromURL(context.Background(), srv.URL)
+	want := fmt.Sprintf("community wall source response exceeds %d-byte limit", maxCommunityWallResponseBytes)
+	if err == nil || err.Error() != want {
+		t.Fatalf("readCommunityWallEntriesFromURL() error = %v, want %q", err, want)
 	}
 }

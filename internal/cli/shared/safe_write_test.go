@@ -1475,3 +1475,85 @@ func TestSafeWriteFileNoSymlinkInRootOverwriteRefusesSymlinkDestination(t *testi
 		t.Fatalf("target = %q, %v; want untouched content", got, readErr)
 	}
 }
+
+func TestSafeWriteFileNoSymlinkOverwriteClosesAndRemovesTempFileOnFailure(t *testing.T) {
+	writeFailure := errors.New("simulated write failure")
+
+	t.Run("path-based", func(t *testing.T) {
+		dir := t.TempDir()
+		destination := filepath.Join(dir, "artifact.bin")
+		var staged *os.File
+
+		_, err := writeFileNoSymlinkOverwriteWithPreparationAndCreator(
+			destination,
+			0o600,
+			".atomic-write-*",
+			".atomic-backup-*",
+			nil,
+			nil,
+			func(file *os.File) (int64, error) {
+				staged = file
+				return 0, writeFailure
+			},
+		)
+		if !errors.Is(err, writeFailure) {
+			t.Fatalf("error = %v, want %v", err, writeFailure)
+		}
+		if staged == nil {
+			t.Fatal("write callback did not receive temp file")
+		}
+		if _, err := staged.Write([]byte("x")); !errors.Is(err, os.ErrClosed) {
+			t.Fatalf("temp file write after failure error = %v, want os.ErrClosed", err)
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("ReadDir() error = %v", err)
+		}
+		if len(entries) != 0 {
+			t.Fatalf("expected temp file to be removed, found %d entries", len(entries))
+		}
+	})
+
+	t.Run("rooted", func(t *testing.T) {
+		dir := t.TempDir()
+		parent, err := os.OpenRoot(dir)
+		if err != nil {
+			t.Fatalf("OpenRoot() error = %v", err)
+		}
+		defer parent.Close()
+
+		destination := filepath.Join(dir, "artifact.bin")
+		var staged *os.File
+
+		_, err = writeFileNoSymlinkOverwriteInRoot(
+			parent,
+			destination,
+			"artifact.bin",
+			0o600,
+			".safe-write-*",
+			".safe-write-backup-*",
+			nil,
+			nil,
+			func(file *os.File) (int64, error) {
+				staged = file
+				return 0, writeFailure
+			},
+		)
+		if !errors.Is(err, writeFailure) {
+			t.Fatalf("error = %v, want %v", err, writeFailure)
+		}
+		if staged == nil {
+			t.Fatal("write callback did not receive temp file")
+		}
+		if _, err := staged.Write([]byte("x")); !errors.Is(err, os.ErrClosed) {
+			t.Fatalf("temp file write after failure error = %v, want os.ErrClosed", err)
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("ReadDir() error = %v", err)
+		}
+		if len(entries) != 0 {
+			t.Fatalf("expected temp file to be removed, found %d entries", len(entries))
+		}
+	})
+}

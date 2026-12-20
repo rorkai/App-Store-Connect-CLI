@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 func protectedTestACL(t *testing.T, path string) bool {
@@ -70,5 +72,27 @@ func TestOpenNewFileNoFollowInRootNoInheritRejectsBroadMode(t *testing.T) {
 
 	if _, err := OpenNewFileNoFollowInRootNoInherit(root, "broad", 0o640); err == nil {
 		t.Fatal("OpenNewFileNoFollowInRootNoInherit() accepted a group-readable mode")
+	}
+}
+
+func TestOpenNewFileNoFollowInRootNoInheritSetsCloseOnExec(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatalf("OpenRoot() error = %v", err)
+	}
+	defer root.Close()
+
+	file, err := OpenNewFileNoFollowInRootNoInherit(root, "cloexec", 0o600)
+	if err != nil {
+		t.Fatalf("OpenNewFileNoFollowInRootNoInherit() error = %v", err)
+	}
+	defer file.Close()
+
+	flags, err := unix.FcntlInt(file.Fd(), unix.F_GETFD, 0)
+	if err != nil {
+		t.Fatalf("FcntlInt(F_GETFD) error = %v", err)
+	}
+	if flags&unix.FD_CLOEXEC == 0 {
+		t.Fatalf("FD_CLOEXEC not set on descriptor flags %#x", flags)
 	}
 }

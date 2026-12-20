@@ -47,6 +47,11 @@ func TestRedactSensitiveTextShellPatterns(t *testing.T) {
 			input: `"asc" web xcode-cloud env-vars set --value s3cret --secret=true`,
 			want:  `"asc" web xcode-cloud env-vars set --value [REDACTED] --secret=true`,
 		},
+		{
+			name:  "multi-command shrinking secret keeps subsequent command in scope",
+			input: "tool --token very-long-first-secret-value-that-shrinks; tool --token second-secret-value",
+			want:  "tool --token [REDACTED]; tool --token [REDACTED]",
+		},
 	})
 }
 

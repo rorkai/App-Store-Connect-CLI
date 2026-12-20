@@ -216,9 +216,9 @@ func writeFileNoSymlinkOverwriteInRoot(parent *os.Root, displayPath, base string
 	if err != nil {
 		return 0, fmt.Errorf("create output %q: %w", displayPath, replaceErrorPaths(err, displayPath, tempName))
 	}
-	defer tempFile.Close()
 	success := false
 	defer func() {
+		_ = tempFile.Close()
 		if !success {
 			_ = removeRootedFile(parent, tempName)
 		}

@@ -8,6 +8,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/binary"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -562,6 +563,67 @@ func TestDoctorSavedLogBundleNameSanitizesRemoteComponents(t *testing.T) {
 	name := doctorSavedLogBundleName(artifact)
 	if strings.Contains(name, "/") || strings.Contains(name, `\`) || strings.Contains(name, "..") {
 		t.Fatalf("unsafe saved name %q", name)
+	}
+}
+
+type countingDoctorLogReader struct {
+	remaining int
+	read      int
+}
+
+func (r *countingDoctorLogReader) Read(p []byte) (int, error) {
+	if r.remaining <= 0 {
+		return 0, io.EOF
+	}
+	n := min(len(p), r.remaining)
+	for i := range n {
+		p[i] = 'a'
+	}
+	r.remaining -= n
+	r.read += n
+	return n, nil
+}
+
+func TestReadDoctorLogEntryEnforcesRemainingAggregateBudget(t *testing.T) {
+	const remaining = 128
+	source := &countingDoctorLogReader{remaining: 1024}
+
+	_, err := readDoctorLogEntry("overflow.log", source, remaining)
+	want := fmt.Sprintf("log bundle exceeds the %d-byte uncompressed inspection limit", maxDoctorLogUncompressedBytes)
+	if err == nil || err.Error() != want {
+		t.Fatalf("readDoctorLogEntry() error = %v, want %q", err, want)
+	}
+	if source.read != remaining+1 {
+		t.Fatalf("readDoctorLogEntry() read %d bytes, want %d", source.read, remaining+1)
+	}
+}
+
+func TestAnalyzeDoctorLogBundleRejectsUnderReportedEntrySize(t *testing.T) {
+	raw := doctorLogBundleFixture(t, map[string]string{
+		"Export/valid.log":    "** EXPORT SUCCEEDED **\n",
+		"Export/overflow.log": strings.Repeat("b", 128),
+	})
+
+	const targetName = "Export/overflow.log"
+	cdSig := []byte{0x50, 0x4b, 0x01, 0x02}
+	patched := false
+	for offset := 0; offset+46+len(targetName) <= len(raw); offset++ {
+		if !bytes.Equal(raw[offset:offset+4], cdSig) {
+			continue
+		}
+		nameLen := int(binary.LittleEndian.Uint16(raw[offset+28 : offset+30]))
+		if nameLen == len(targetName) && string(raw[offset+46:offset+46+nameLen]) == targetName {
+			binary.LittleEndian.PutUint32(raw[offset+24:offset+28], 1)
+			patched = true
+			break
+		}
+	}
+	if !patched {
+		t.Fatal("failed to locate central directory header for overflow entry")
+	}
+
+	if _, err := analyzeDoctorLogBundle(raw); !errors.Is(err, zip.ErrFormat) {
+		t.Fatalf("analyzeDoctorLogBundle() error = %v, want zip.ErrFormat", err)
 	}
 }
 
