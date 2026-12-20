@@ -78,7 +78,7 @@ func TestAchievementImageUploadMarksOnlyUploadDeadline(t *testing.T) {
 						if tc.uploadExpired {
 							return context.WithDeadline(ctx, time.Now().Add(-time.Second))
 						}
-						return context.WithTimeout(ctx, time.Minute)
+						return context.WithCancel(ctx)
 					},
 				}
 
