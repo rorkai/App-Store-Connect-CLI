@@ -2,10 +2,14 @@ package assetlibrary
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -49,5 +53,30 @@ func TestLibraryUploadContextCoversProcessing(t *testing.T) {
 				t.Fatalf("deadline in %s, want about %s", got, test.want)
 			}
 		})
+	}
+}
+
+func TestLibraryVideoDeadlineError(t *testing.T) {
+	expired, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+
+	base := fmt.Errorf("wait timed out: %w", context.DeadlineExceeded)
+	uncommitted := libraryVideoDeadlineError(expired, asc.AssetLibraryVideoUploadResult{}, base)
+	if !errors.Is(uncommitted, asc.ErrUploadDeadline) {
+		t.Fatalf("expected upload deadline marker, got %v", uncommitted)
+	}
+	if strings.Contains(uncommitted.Error(), "videos view") {
+		t.Fatalf("uncommitted video must not suggest videos view: %v", uncommitted)
+	}
+
+	committed := libraryVideoDeadlineError(expired, asc.AssetLibraryVideoUploadResult{Uploaded: true, VideoID: "vid-1"}, base)
+	if !errors.Is(committed, asc.ErrUploadDeadline) || !strings.Contains(committed.Error(), "asc asset-library videos view --id vid-1") {
+		t.Fatalf("committed deadline error = %v", committed)
+	}
+
+	canceled, cancelNow := context.WithCancel(context.Background())
+	cancelNow()
+	if got := libraryVideoDeadlineError(canceled, asc.AssetLibraryVideoUploadResult{Uploaded: true, VideoID: "vid-1"}, base); errors.Is(got, asc.ErrUploadDeadline) {
+		t.Fatalf("canceled context must not be marked as upload deadline: %v", got)
 	}
 }

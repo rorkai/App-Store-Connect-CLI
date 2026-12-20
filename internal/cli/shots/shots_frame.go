@@ -362,7 +362,7 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 				}
 				loaded, hash, err := screenshots.LoadOverlayConfig(userPath(d, *overlayConfig))
 				if err != nil {
-					return fmt.Errorf("screenshots frame: %w", err)
+					return shared.ClassifyLocalFileError(fmt.Errorf("screenshots frame: %w", err), "--overlay-config", shared.DiagnosticFileInvalidFormat)
 				}
 				if err := screenshots.ValidateOverlayTextBoxes(loaded, *textBox); err != nil {
 					return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("--overlay-config: %w", err)), shared.DiagnosticInvalidInput, "--overlay-config")

@@ -389,9 +389,9 @@ func uploadPreview(ctx context.Context, d *shared.Deps, c *asc.Client, setID str
 		if action == "skip" {
 			action = "update"
 		}
-		_, err := request(ctx, d, func(ctx context.Context) (*asc.AppPreviewResponse, error) {
-			return c.SetAppPreviewFrameTimeCode(ctx, id, preview.PosterFrame)
-		})
+		frameCtx, cancel := d.UploadTimeout(shared.ContextWithoutTimeout(ctx))
+		err := assets.SetPreviewFrame(frameCtx, c, id, preview.PosterFrame)
+		cancel()
 		if err != nil {
 			return id, action, err
 		}

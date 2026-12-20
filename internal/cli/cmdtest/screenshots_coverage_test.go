@@ -5,12 +5,15 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 // coverageSets builds an appScreenshotSets response whose sets include n
@@ -160,5 +163,40 @@ func TestScreenshotsCoverageReadsTheAppFromAVersionID(t *testing.T) {
 	}
 	if result.AppID != "123456789" || result.VersionID != "ver-1" || result.PrimaryLocale != "en-US" || !result.Complete {
 		t.Fatalf("result = %+v, want app 123456789 read from version ver-1", result)
+	}
+}
+
+func TestScreenshotsCoverageIPAErrorDiagnostics(t *testing.T) {
+	badIPA := filepath.Join(t.TempDir(), "bad.ipa")
+	if err := os.WriteFile(badIPA, []byte("not-a-zip"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wrongVersionInfo := validateIPAInfo([]int{1})
+	wrongVersionInfo["CFBundleShortVersionString"] = "9.9"
+	wrongVersionIPA := writeValidateIPA(t, wrongVersionInfo)
+
+	tests := []struct {
+		name     string
+		ipa      string
+		wantCode shared.DiagnosticCode
+	}{
+		{name: "missing ipa", ipa: filepath.Join(t.TempDir(), "missing.ipa"), wantCode: shared.DiagnosticFileNotFound},
+		{name: "invalid ipa", ipa: badIPA, wantCode: shared.DiagnosticFileInvalidFormat},
+		{name: "version mismatch", ipa: wrongVersionIPA, wantCode: shared.DiagnosticInvalidInput},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := runScreenshotsCoverage(t, map[string]map[string]int{"en-US": {"APP_IPHONE_67": 1}}, "--ipa", tc.ipa)
+			if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitError {
+				t.Fatalf("exit code = %d, want %d; err=%v", got, rootcmd.ExitError, err)
+			}
+			if !shared.IsValidationError(err) {
+				t.Fatalf("expected validation error, got %v", err)
+			}
+			diag, ok := shared.DiagnosticFromError(err)
+			if !ok || diag.Code != tc.wantCode || diag.Parameter != "--ipa" {
+				t.Fatalf("diagnostic = %+v (ok=%v), want code %q parameter --ipa", diag, ok, tc.wantCode)
+			}
+		})
 	}
 }

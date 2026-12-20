@@ -325,15 +325,6 @@ func equivalentExistingPNGInRoot(root rootfs.Root, name string, candidate []byte
 		return false
 	}
 
-	current, err := root.OpenFile(name)
-	if err != nil {
-		return false
-	}
-	unchanged := sameFileSnapshot(current, existingInfo, existingBytes)
-	closeErr = current.Close()
-	if !unchanged || closeErr != nil {
-		return false
-	}
 	return sameRootedFileSnapshot(root, name, existingInfo, existingBytes)
 }
 

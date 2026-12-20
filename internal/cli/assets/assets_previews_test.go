@@ -612,12 +612,13 @@ func TestUploadPreviewFilesRollsBackAllCreatedItemsOnPostCreateConflict(t *testi
 		Detail:     "The preview set is full.",
 		StatusCode: http.StatusConflict,
 	}
-	results, err := uploadPreviewFiles(
+	results, err := uploadPreviewFilesWithSetCleanup(
 		context.Background(),
 		context.Background(),
 		shared.ContextWithTimeout,
 		client,
 		"set-1",
+		false,
 		[]string{"first.mov", "second.mov"},
 		func(_ context.Context, _ *asc.Client, _, filePath string) (asc.AssetUploadResultItem, error) {
 			uploadCalls++
@@ -664,12 +665,13 @@ func TestUploadPreviewFilesPreservesResultsWhenRollbackFails(t *testing.T) {
 	}))
 
 	uploadErr := errors.New("preview upload failed")
-	results, err := uploadPreviewFiles(
+	results, err := uploadPreviewFilesWithSetCleanup(
 		context.Background(),
 		context.Background(),
 		shared.ContextWithTimeout,
 		client,
 		"set-1",
+		false,
 		[]string{"first.mov", "second.mov"},
 		func(_ context.Context, _ *asc.Client, _, filePath string) (asc.AssetUploadResultItem, error) {
 			if filePath == "first.mov" {
@@ -712,12 +714,13 @@ func TestUploadPreviewFilesRollsBackPostCreateFailureWithFreshContext(t *testing
 	uploadCtx, cancelUpload := context.WithCancel(context.Background())
 	cancelUpload()
 	uploadErr := errors.New("upload failed after reservation")
-	_, err := uploadPreviewFiles(
+	_, err := uploadPreviewFilesWithSetCleanup(
 		uploadCtx,
 		context.Background(),
 		shared.ContextWithTimeout,
 		client,
 		"set-1",
+		false,
 		[]string{"preview.mov"},
 		func(ctx context.Context, _ *asc.Client, _, _ string) (asc.AssetUploadResultItem, error) {
 			if ctx.Err() == nil {
@@ -750,12 +753,13 @@ func TestUploadPreviewFilesStartsRollbackTimeoutAfterSlowUpload(t *testing.T) {
 	uploadErr := errors.New("slow upload failed after reservation")
 	var err error
 	synctest.Test(t, func(*testing.T) {
-		_, err = uploadPreviewFiles(
+		_, err = uploadPreviewFilesWithSetCleanup(
 			context.Background(),
 			context.Background(),
 			shared.ContextWithTimeout,
 			client,
 			"set-1",
+			false,
 			[]string{"preview.mov"},
 			func(context.Context, *asc.Client, string, string) (asc.AssetUploadResultItem, error) {
 				time.Sleep(50 * time.Millisecond)
@@ -786,12 +790,13 @@ func TestUploadPreviewFilesDetachesRollbackFromCallerCancellation(t *testing.T) 
 	rollbackBase, cancelRollback := context.WithCancel(context.Background())
 	cancelRollback()
 	uploadErr := errors.New("upload interrupted after reservation")
-	_, err := uploadPreviewFiles(
+	_, err := uploadPreviewFilesWithSetCleanup(
 		context.Background(),
 		rollbackBase,
 		shared.ContextWithTimeout,
 		client,
 		"set-1",
+		false,
 		[]string{"preview.mov"},
 		func(context.Context, *asc.Client, string, string) (asc.AssetUploadResultItem, error) {
 			return asc.AssetUploadResultItem{AssetID: "created-1"}, uploadErr
@@ -1097,5 +1102,82 @@ func TestFilterExistingPreviewFilesRejectsFailedAndNormalizesChecksumCase(t *tes
 				t.Fatalf("skipped = %#v, want single item with AssetID preview-complete", skipped)
 			}
 		})
+	}
+}
+
+func TestUploadPreviewsCleansNewSetAndIgnoresNotFoundOnRollback(t *testing.T) {
+	for _, deleteStatus := range []int{http.StatusNoContent, http.StatusNotFound} {
+		t.Run(fmt.Sprintf("delete_%d", deleteStatus), func(t *testing.T) {
+			dir := t.TempDir()
+			filePath := filepath.Join(dir, "preview.mov")
+			if err := os.WriteFile(filePath, []byte("preview-bytes"), 0o600); err != nil {
+				t.Fatalf("write preview: %v", err)
+			}
+
+			var requests []string
+			client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests = append(requests, r.Method+" "+r.URL.Path)
+				switch r.Method + " " + r.URL.Path {
+				case "GET /v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets":
+					writeAssetsTestJSON(w, http.StatusOK, `{"data":[]}`)
+				case "POST /v1/appPreviewSets":
+					writeAssetsTestJSON(w, http.StatusCreated, `{"data":{"type":"appPreviewSets","id":"new-set","attributes":{"previewType":"IPHONE_65"}}}`)
+				case "POST /v1/appPreviews":
+					writeAssetsTestJSON(w, http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR","detail":"reserve failed"}]}`)
+				case "DELETE /v1/appPreviewSets/new-set":
+					if deleteStatus == http.StatusNotFound {
+						writeAssetsTestJSON(w, http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","detail":"gone"}]}`)
+						return
+					}
+					w.WriteHeader(http.StatusNoContent)
+				default:
+					writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+				}
+			}))
+
+			_, err := uploadPreviews(context.Background(), newAssetsUploadTestDeps(), client, "LOC_ID", "IPHONE_65", []string{filePath}, false, false, false, "")
+			if err == nil {
+				t.Fatal("expected upload error")
+			}
+			if strings.Contains(err.Error(), "roll back previews created by this upload") {
+				t.Fatalf("unexpected rollback error for delete status %d: %v", deleteStatus, err)
+			}
+			want := []string{
+				"GET /v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets",
+				"POST /v1/appPreviewSets",
+				"POST /v1/appPreviews",
+				"DELETE /v1/appPreviewSets/new-set",
+			}
+			if !reflect.DeepEqual(requests, want) {
+				t.Fatalf("requests = %v, want %v", requests, want)
+			}
+		})
+	}
+}
+
+func TestUploadPreviewsCapacityErrorIsResourceConflict(t *testing.T) {
+	dir := t.TempDir()
+	filePath := filepath.Join(dir, "preview.mov")
+	if err := os.WriteFile(filePath, []byte("preview-bytes"), 0o600); err != nil {
+		t.Fatalf("write preview: %v", err)
+	}
+
+	client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appPreviewSets","id":"set-1","attributes":{"previewType":"IPHONE_65"}}]}`)
+		case "/v1/appPreviewSets/set-1/appPreviews":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appPreviews","id":"p1"},{"type":"appPreviews","id":"p2"},{"type":"appPreviews","id":"p3"}]}`)
+		default:
+			writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+		}
+	}))
+
+	_, err := uploadPreviews(context.Background(), newAssetsUploadTestDeps(), client, "LOC_ID", "IPHONE_65", []string{filePath}, false, false, false, "")
+	if !shared.IsValidationError(err) {
+		t.Fatalf("expected validation error, got %v", err)
+	}
+	if diag, ok := shared.DiagnosticFromError(err); !ok || diag.Code != shared.DiagnosticResourceConflict {
+		t.Fatalf("diagnostic = %+v (ok=%v), want %q", diag, ok, shared.DiagnosticResourceConflict)
 	}
 }

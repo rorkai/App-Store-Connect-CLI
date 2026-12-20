@@ -164,7 +164,7 @@ func executeScreenshotCoverageCommand(ctx context.Context, d *shared.Deps, opts 
 	if path := strings.TrimSpace(opts.IPAPath); path != "" {
 		manifest, err := readCoverageIPA(d.OSPath(path))
 		if err != nil {
-			return nil, fmt.Errorf("--ipa: %w", err)
+			return nil, shared.ClassifyLocalFileError(fmt.Errorf("--ipa: %w", err), "--ipa", shared.DiagnosticFileInvalidFormat)
 		}
 		ipa = &manifest
 	}
@@ -207,13 +207,13 @@ func executeScreenshotCoverageCommand(ctx context.Context, d *shared.Deps, opts 
 	switch {
 	case ipa != nil:
 		if platform != "IOS" {
-			return nil, fmt.Errorf("--ipa applies only to IOS App Store versions; the selected version's platform is %s", platform)
+			return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("--ipa applies only to IOS App Store versions; the selected version's platform is %s", platform)), shared.DiagnosticInvalidInput, "--ipa")
 		}
 		if bundleID := strings.TrimSpace(app.Data.Attributes.BundleID); ipa.BundleID != bundleID {
-			return nil, fmt.Errorf("--ipa bundle ID %q does not match the app's bundle ID %q", ipa.BundleID, bundleID)
+			return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("--ipa bundle ID %q does not match the app's bundle ID %q", ipa.BundleID, bundleID)), shared.DiagnosticInvalidInput, "--ipa")
 		}
 		if ipa.Version != resolvedVersion {
-			return nil, fmt.Errorf("--ipa version (CFBundleShortVersionString) %q does not match App Store version %q", ipa.Version, resolvedVersion)
+			return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("--ipa version (CFBundleShortVersionString) %q does not match App Store version %q", ipa.Version, resolvedVersion)), shared.DiagnosticInvalidInput, "--ipa")
 		}
 		result.DeviceFamilySource = "ipa"
 		result.Requirements = coverageRequirementsForIPA(ipa.DeviceFamilies)

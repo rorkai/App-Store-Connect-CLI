@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -355,6 +357,44 @@ func TestShotsValidationDiagnostics(t *testing.T) {
 			}
 			if diagnostic.Code != test.wantCode || diagnostic.Parameter != test.wantParameter {
 				t.Fatalf("diagnostic = %+v, want code %q parameter %q", diagnostic, test.wantCode, test.wantParameter)
+			}
+		})
+	}
+}
+
+func TestShotsOverlayConfigErrorDiagnostics(t *testing.T) {
+	dir := t.TempDir()
+	raw := filepath.Join(dir, "raw.png")
+	if err := os.WriteFile(raw, []byte("not-a-png"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	badJSON := filepath.Join(dir, "overlay.json")
+	if err := os.WriteFile(badJSON, []byte("{bad"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name     string
+		overlay  string
+		wantCode shared.DiagnosticCode
+	}{
+		{name: "missing overlay config", overlay: filepath.Join(dir, "missing.json"), wantCode: shared.DiagnosticFileNotFound},
+		{name: "malformed overlay config", overlay: badJSON, wantCode: shared.DiagnosticFileInvalidFormat},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			d, _, _ := newShotsTestDeps()
+			err := NewShotsFrameCommand(d).ParseAndRun(context.Background(), []string{
+				"--input", raw,
+				"--output", filepath.Join(dir, "out.png"),
+				"--overlay-config", tc.overlay,
+			})
+			if !shared.IsValidationError(err) {
+				t.Fatalf("expected validation error, got %v", err)
+			}
+			diag, ok := shared.DiagnosticFromError(err)
+			if !ok || diag.Code != tc.wantCode || diag.Parameter != "--overlay-config" {
+				t.Fatalf("diagnostic = %+v (ok=%v), want code %q parameter --overlay-config", diag, ok, tc.wantCode)
 			}
 		})
 	}
