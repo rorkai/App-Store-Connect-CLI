@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
@@ -167,5 +169,19 @@ func TestLocalizationUploadReportedErrorUsesBatchWriteError(t *testing.T) {
 	}
 	if errors.Is(joined, secondErr) {
 		t.Fatalf("expected joined batch error to preserve only firstErr as cause, got %v", joined)
+	}
+
+	conflict := &asc.APIError{StatusCode: http.StatusConflict, Code: "ENTITY_ERROR"}
+	readback401 := &asc.APIError{StatusCode: http.StatusUnauthorized, Code: "NOT_AUTHORIZED"}
+	unknown := &shared.MutationOutcomeUnknownError{Err: fmt.Errorf("readback failed: %w", errors.Join(context.DeadlineExceeded, readback401, asc.ErrBearerTokenExpired))}
+	mixed := localizationUploadReportedError(2, errors.Join(conflict, unknown), "")
+	if _, ok := errors.AsType[*shared.MutationOutcomeUnknownError](mixed); !ok {
+		t.Fatalf("mixed batch error = %v, want the unknown outcome kept", mixed)
+	}
+	if apiErr, ok := errors.AsType[*asc.APIError](mixed); !ok || apiErr != conflict {
+		t.Fatalf("mixed batch API error = %v, want the first locale's 409 and not the readback 401", apiErr)
+	}
+	if hint := errfmt.JSONBearerTokenRecoveryHint(mixed); hint == "" {
+		t.Fatalf("mixed batch error = %v, want the later locale's expired bearer token to keep its renewal hint", mixed)
 	}
 }

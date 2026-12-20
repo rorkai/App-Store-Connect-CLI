@@ -1128,6 +1128,11 @@ func localizationUploadReportedError(failed int, uploadErr error, artifactError 
 				cause = &shared.MutationOutcomeUnknownError{Err: cause}
 			}
 		}
+		for _, tokenFailure := range []error{asc.ErrBearerTokenExpired, asc.ErrInvalidBearerToken, asc.ErrBearerTokenRenewal} {
+			if errors.Is(uploadErr, tokenFailure) && !errors.Is(cause, tokenFailure) {
+				cause = errors.Join(cause, tokenFailure)
+			}
+		}
 	}
 	return shared.NewReportedError(shared.NewBatchWriteError(message, cause))
 }
