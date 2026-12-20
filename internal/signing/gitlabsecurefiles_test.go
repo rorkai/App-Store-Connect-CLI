@@ -857,6 +857,12 @@ func TestBoundedRequestContextAppliesDefaultDeadlineAndPreservesLongerBudget(t *
 	}
 }
 
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (fn roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return fn(req)
+}
+
 func TestGitLabSecureFilesErrorPreservationAndUploadDeadlineMarker(t *testing.T) {
 	store, err := NewGitLabSecureFilesStore(GitLabSecureFilesOptions{
 		ProjectID: gitLabTestProject,
@@ -865,6 +871,9 @@ func TestGitLabSecureFilesErrorPreservationAndUploadDeadlineMarker(t *testing.T)
 	})
 	if err != nil {
 		t.Fatalf("NewGitLabSecureFilesStore() error: %v", err)
+	}
+	if store.client.Timeout != 0 {
+		t.Fatalf("GitLab HTTP client Timeout = %v, want 0 (relying on boundedRequestContext)", store.client.Timeout)
 	}
 
 	if got := sanitizeGitLabError(fmt.Errorf("wrapped: %w", context.Canceled), gitLabTestToken); !errors.Is(got, context.Canceled) {
@@ -893,30 +902,53 @@ func TestGitLabSecureFilesErrorPreservationAndUploadDeadlineMarker(t *testing.T)
 		t.Fatalf("readJSON() error = %v, want redacted error without token", err)
 	}
 
-	release := make(chan struct{})
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-r.Context().Done():
-		case <-release:
+	type uploadContextKey struct{}
+	newUploadStore := func(rt roundTripFunc) *GitLabSecureFilesStore {
+		t.Helper()
+		uploadStore, err := NewGitLabSecureFilesStore(GitLabSecureFilesOptions{
+			Host:       "https://gitlab.example.com",
+			ProjectID:  gitLabTestProject,
+			Prefix:     gitLabTestPrefix,
+			Token:      gitLabTestToken,
+			HTTPClient: &http.Client{Transport: rt},
+			RequestContext: func(ctx context.Context) (context.Context, context.CancelFunc) {
+				t.Fatal("upload must use UploadContext, not RequestContext")
+				return context.WithCancel(ctx)
+			},
+			UploadContext: func(ctx context.Context) (context.Context, context.CancelFunc) {
+				return context.WithTimeout(context.WithValue(ctx, uploadContextKey{}, true), time.Minute)
+			},
+		})
+		if err != nil {
+			t.Fatalf("NewGitLabSecureFilesStore() error: %v", err)
 		}
-	}))
-	t.Cleanup(server.Close)
-	t.Cleanup(func() { close(release) })
-	uploadStore, err := NewGitLabSecureFilesStore(GitLabSecureFilesOptions{
-		Host:       server.URL,
-		ProjectID:  gitLabTestProject,
-		Prefix:     gitLabTestPrefix,
-		Token:      gitLabTestToken,
-		HTTPClient: server.Client(),
-		UploadContext: func(ctx context.Context) (context.Context, context.CancelFunc) {
-			return context.WithTimeout(ctx, 20*time.Millisecond)
-		},
-	})
-	if err != nil {
-		t.Fatalf("NewGitLabSecureFilesStore() error: %v", err)
+		return uploadStore
 	}
-	err = uploadStore.upload(context.Background(), gitLabTestPrefix+"/certs/distribution/serial.cer"+EncryptedArtifactSuffix, []byte("ciphertext"))
+
+	name := gitLabTestPrefix + "/certs/distribution/serial.cer" + EncryptedArtifactSuffix
+	beforeHeaders := newUploadStore(func(req *http.Request) (*http.Response, error) {
+		if req.Context().Value(uploadContextKey{}) != true {
+			t.Fatal("upload request did not use UploadContext")
+		}
+		return nil, context.DeadlineExceeded
+	})
+	err = beforeHeaders.upload(context.Background(), name, []byte("ciphertext"))
 	if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, asc.ErrUploadDeadline) {
-		t.Fatalf("upload() timeout error = %v, want context.DeadlineExceeded marked with asc.ErrUploadDeadline", err)
+		t.Fatalf("upload() before-headers timeout error = %v, want context.DeadlineExceeded marked with asc.ErrUploadDeadline", err)
+	}
+
+	afterHeaders := newUploadStore(func(req *http.Request) (*http.Response, error) {
+		if req.Context().Value(uploadContextKey{}) != true {
+			t.Fatal("upload request did not use UploadContext")
+		}
+		return &http.Response{
+			StatusCode: http.StatusCreated,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body:       io.NopCloser(failingReader{err: context.DeadlineExceeded}),
+		}, nil
+	})
+	err = afterHeaders.upload(context.Background(), name, []byte("ciphertext"))
+	if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, asc.ErrUploadDeadline) {
+		t.Fatalf("upload() body-read timeout error = %v, want context.DeadlineExceeded marked with asc.ErrUploadDeadline", err)
 	}
 }
