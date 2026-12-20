@@ -180,7 +180,7 @@ func buildKeywordDiscoverReport(d *shared.Deps, input keywordDiscoverBuildInput)
 		default:
 			summary.KeywordSource++
 		}
-		if len(scoreReady) < keywordMaxCount && isScoreReadyKeyword(d, suggestion.Keyword) {
+		if len(scoreReady) < keywordMaxCount && isScoreReadyKeyword(suggestion.Keyword) {
 			scoreReady = append(scoreReady, suggestion.Keyword)
 		}
 	}
@@ -205,12 +205,15 @@ func buildKeywordDiscoverReport(d *shared.Deps, input keywordDiscoverBuildInput)
 // isScoreReadyKeyword reports whether a suggestion satisfies the same keyword
 // hygiene that `asc optimize keywords score` enforces, so scoreKeywords can be
 // passed straight through without being rejected.
-func isScoreReadyKeyword(d *shared.Deps, keyword string) bool {
+func isScoreReadyKeyword(keyword string) bool {
 	if strings.ContainsRune(keyword, ',') {
 		return false
 	}
-	_, err := normalizeKeywordList(d, keyword)
-	return err == nil
+	normalized := strings.ToLower(strings.Join(strings.Fields(keyword), " "))
+	if normalized == "" {
+		return false
+	}
+	return validateNormalizedKeyword(normalized) == ""
 }
 
 func suggestionSources(sources []ads.SearchOptimizationSourceStatus) []asc.KeywordDiscoverSourceStatus {

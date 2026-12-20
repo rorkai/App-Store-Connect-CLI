@@ -347,9 +347,13 @@ func prepareIAPImport(ctx context.Context, d *shared.Deps, appID string, planned
 		}
 	}
 	if len(conflicts) > 0 {
-		return nil, nil, fmt.Errorf(
-			"iap import: product ID(s) already exist on app %s: %s (use --skip-existing to skip them)",
-			appID, strings.Join(conflicts, ", "),
+		return nil, nil, shared.WithDiagnostic(
+			shared.NewValidationError(fmt.Errorf(
+				"iap import: product ID(s) already exist on app %s: %s (use --skip-existing to skip them)",
+				appID, strings.Join(conflicts, ", "),
+			)),
+			shared.DiagnosticResourceConflict,
+			"",
 		)
 	}
 	return client, existing, nil
@@ -591,7 +595,7 @@ func finishIAPReviewScreenshotUpload(ctx context.Context, d *shared.Deps, client
 func pollIAPReviewScreenshot(ctx context.Context, d *shared.Deps, client *asc.Client, screenshotID string) error {
 	verifyCtx, verifyCancel := d.ResolvedUploadTimeout(ctx, iapAssetUploadDefaultTimeout)
 	defer verifyCancel()
-	if _, err := waitForIAPReviewScreenshotDelivery(verifyCtx, client, screenshotID); err != nil {
+	if _, err := waitForIAPReviewScreenshotDelivery(verifyCtx, d, client, screenshotID); err != nil {
 		return fmt.Errorf("verify review screenshot: %w", err)
 	}
 	return nil

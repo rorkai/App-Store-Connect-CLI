@@ -652,7 +652,11 @@ func validatePromotedPurchaseScope(ctx context.Context, client *asc.Client, prom
 		return fmt.Errorf("%s: %w", promotedPurchasesCommandErrorPrefix(cfg, action), err)
 	}
 	if scope.productType != cfg.ProductType {
-		return fmt.Errorf("%s: promoted purchase %q belongs to %s %q, not %s", promotedPurchasesCommandErrorPrefix(cfg, action), promotedPurchaseID, promotedPurchaseLabel(scope.productType), scope.productID, cfg.ProductSingular)
+		return shared.WithDiagnostic(
+			shared.NewValidationError(fmt.Errorf("%s: promoted purchase %q belongs to %s %q, not %s", promotedPurchasesCommandErrorPrefix(cfg, action), promotedPurchaseID, promotedPurchaseLabel(scope.productType), scope.productID, cfg.ProductSingular)),
+			shared.DiagnosticInvalidInput,
+			"",
+		)
 	}
 	return nil
 }

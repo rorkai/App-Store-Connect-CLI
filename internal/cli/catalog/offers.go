@@ -78,15 +78,15 @@ func validateOfferTerms(o introductoryOffer, subscriptionPeriod string) error {
 	if o.OfferMode == asc.SubscriptionOfferModePayAsYouGo {
 		maxPeriods := map[string]int{"ONE_WEEK": 12, "ONE_MONTH": 12, "TWO_MONTHS": 6, "THREE_MONTHS": 4, "SIX_MONTHS": 2, "ONE_YEAR": 1}
 		if string(o.Duration) != subscriptionPeriod || o.NumberOfPeriods > maxPeriods[subscriptionPeriod] {
-			return fmt.Errorf("%s introductory offer in %s requires duration %s and 1 to %d periods", o.OfferMode, o.Territory, subscriptionPeriod, maxPeriods[subscriptionPeriod])
+			return catalogDomainError(shared.DiagnosticInvalidInput, "%s introductory offer in %s requires duration %s and 1 to %d periods", o.OfferMode, o.Territory, subscriptionPeriod, maxPeriods[subscriptionPeriod])
 		}
 		return nil
 	}
 	if o.NumberOfPeriods != 1 {
-		return fmt.Errorf("%s introductory offer in %s requires exactly one period", o.OfferMode, o.Territory)
+		return catalogDomainError(shared.DiagnosticInvalidInput, "%s introductory offer in %s requires exactly one period", o.OfferMode, o.Territory)
 	}
 	if o.OfferMode == asc.SubscriptionOfferModePayUpFront && !slices.Contains([]asc.SubscriptionOfferDuration{"ONE_MONTH", "TWO_MONTHS", "THREE_MONTHS", "SIX_MONTHS", "ONE_YEAR"}, o.Duration) {
-		return fmt.Errorf("PAY_UP_FRONT introductory offer in %s requires a duration of 1, 2, 3 or 6 months, or 1 year", o.Territory)
+		return catalogDomainError(shared.DiagnosticInvalidInput, "PAY_UP_FRONT introductory offer in %s requires a duration of 1, 2, 3 or 6 months, or 1 year", o.Territory)
 	}
 	return nil
 }

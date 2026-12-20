@@ -3,6 +3,7 @@ package subscriptions
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -257,7 +258,7 @@ func resolveSubscriptionPriceSummaries(
 
 	sem := make(chan struct{}, workers)
 	results := make([]subscriptionPriceSummary, len(subs))
-	errs := make(chan error, len(subs))
+	errs := make([]error, len(subs))
 	var once sync.Once
 	var wg sync.WaitGroup
 
@@ -273,7 +274,7 @@ func resolveSubscriptionPriceSummaries(
 			summary, err := resolveSubscriptionPriceSummary(ctx, d, client, subs[idx], territory)
 			if err != nil {
 				once.Do(cancel)
-				errs <- fmt.Errorf("resolve %s: %w", subs[idx].Sub.ID, err)
+				errs[idx] = fmt.Errorf("resolve %s: %w", subs[idx].Sub.ID, err)
 				return
 			}
 			results[idx] = summary
@@ -281,12 +282,21 @@ func resolveSubscriptionPriceSummaries(
 	}
 
 	wg.Wait()
-	close(errs)
 
-	for err := range errs {
-		if err != nil {
+	var canceledErr error
+	for _, err := range errs {
+		if err == nil {
+			continue
+		}
+		if !errors.Is(err, context.Canceled) {
 			return nil, err
 		}
+		if canceledErr == nil {
+			canceledErr = err
+		}
+	}
+	if canceledErr != nil {
+		return nil, canceledErr
 	}
 
 	if err := ctx.Err(); err != nil {

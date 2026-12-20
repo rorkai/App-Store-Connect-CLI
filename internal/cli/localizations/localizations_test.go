@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 type localizationsRoundTripFunc func(*http.Request) (*http.Response, error)
@@ -136,5 +138,24 @@ func TestVersionAttemptedFieldsKeepsWhitespaceOnlyValues(t *testing.T) {
 	want := []string{"description", "supportUrl"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("versionAttemptedFields() = %v, want %v", got, want)
+	}
+}
+
+func TestLocalizationUploadReportedErrorUsesBatchWriteError(t *testing.T) {
+	cause := errors.New("boom")
+	err := localizationUploadReportedError(2, cause, "")
+	if _, ok := errors.AsType[*shared.BatchWriteError](err); !ok {
+		t.Fatalf("expected *shared.BatchWriteError, got %T", err)
+	}
+	if !errors.Is(err, cause) {
+		t.Fatalf("expected error to wrap cause %v, got %v", cause, err)
+	}
+	if want := "localizations upload: 2 locale(s) failed: boom"; err.Error() != want {
+		t.Fatalf("Error() = %q, want %q", err.Error(), want)
+	}
+
+	refused := localizationUploadReportedError(1, readonly.ErrRefused, "")
+	if !errors.Is(refused, readonly.ErrRefused) {
+		t.Fatalf("expected readonly.ErrRefused to be preserved, got %v", refused)
 	}
 }

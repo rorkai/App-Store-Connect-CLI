@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -129,7 +130,7 @@ Examples:
 				return fmt.Errorf("metadata keywords sync: %w", err)
 			}
 			if planResult.Failed > 0 {
-				return shared.NewReportedError(shared.NewErrorWithCause(fmt.Errorf("metadata keywords sync: %d locale(s) failed", planResult.Failed), planResult.refused))
+				return shared.NewReportedError(shared.NewBatchWriteError(fmt.Sprintf("metadata keywords sync: %d locale(s) failed", planResult.Failed), cmp.Or(planResult.refused, planResult.firstCause)))
 			}
 			return nil
 		},

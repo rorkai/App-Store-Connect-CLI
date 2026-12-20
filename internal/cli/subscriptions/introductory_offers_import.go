@@ -2,6 +2,7 @@ package subscriptions
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -368,7 +369,7 @@ Examples:
 				if summary.FailureArtifactError != "" {
 					rowErr = errors.Join(rowErr, fmt.Errorf("write failure artifact: %s", summary.FailureArtifactError))
 				}
-				return shared.NewReportedError(shared.NewErrorWithCause(rowErr, summary.refused))
+				return shared.NewReportedError(shared.NewBatchWriteError(rowErr.Error(), cmp.Or(summary.refused, summary.firstCause)))
 			}
 			return nil
 		},
@@ -390,7 +391,8 @@ type subscriptionIntroductoryOfferImportSummary struct {
 	FailureArtifactError string                                              `json:"failureArtifactError,omitempty"`
 	Results              []subscriptionIntroductoryOfferImportResultItem     `json:"results,omitempty"`
 
-	refused error
+	refused    error
+	firstCause error
 }
 
 type subscriptionIntroductoryOfferImportSummaryFailure struct {
@@ -490,6 +492,9 @@ func appendSubscriptionIntroductoryOfferImportFailure(summary *subscriptionIntro
 	}
 	summary.Failed++
 	summary.refused = shared.KeepReadOnlyRefusal(summary.refused, err)
+	if summary.firstCause == nil {
+		summary.firstCause = err
+	}
 	summary.Failures = append(summary.Failures, subscriptionIntroductoryOfferImportSummaryFailure{
 		Row:       row.row,
 		Territory: row.territory,

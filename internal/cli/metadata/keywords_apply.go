@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -38,12 +39,13 @@ type metadataKeywordsApplyFailureArtifact struct {
 }
 
 type metadataKeywordsApplySummary struct {
-	Total     int
-	Succeeded int
-	Failed    int
-	Actions   []ApplyAction
-	Results   []MetadataKeywordsMutationResult
-	refused   error
+	Total      int
+	Succeeded  int
+	Failed     int
+	Actions    []ApplyAction
+	Results    []MetadataKeywordsMutationResult
+	refused    error
+	firstCause error
 }
 
 func shouldPrintMetadataKeywordsPlanResult(result MetadataKeywordsPlanResult, err error) bool {
@@ -108,7 +110,7 @@ Examples:
 				return fmt.Errorf("metadata keywords apply: %w", err)
 			}
 			if result.Failed > 0 {
-				return shared.NewReportedError(shared.NewErrorWithCause(fmt.Errorf("metadata keywords apply: %d locale(s) failed", result.Failed), result.refused))
+				return shared.NewReportedError(shared.NewBatchWriteError(fmt.Sprintf("metadata keywords apply: %d locale(s) failed", result.Failed), cmp.Or(result.refused, result.firstCause)))
 			}
 			return nil
 		},
@@ -268,6 +270,9 @@ func applyMetadataKeywordChanges(
 		} else {
 			summary.Failed++
 			summary.refused = shared.KeepReadOnlyRefusal(summary.refused, outcome.refused)
+			if summary.firstCause == nil {
+				summary.firstCause = outcome.refused
+			}
 		}
 		summary.Results = append(summary.Results, outcome.result)
 	}

@@ -175,7 +175,7 @@ Examples:
 			}
 
 			if report.Summary.Blocking > 0 {
-				return shared.NewReportedError(fmt.Errorf("metadata keywords audit: found %d blocking issue(s)", report.Summary.Blocking))
+				return shared.NewReportedError(shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("metadata keywords audit: found %d blocking issue(s)", report.Summary.Blocking)), shared.DiagnosticInvalidInput, ""))
 			}
 			return nil
 		},

@@ -1,6 +1,7 @@
 package optimize
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -484,6 +485,28 @@ func TestKeywordsDiscoverRendersTableAndMarkdown(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestKeywordDiscoverDoesNotWriteInvalidKeywordErrorsToStderr(t *testing.T) {
+	var stderr bytes.Buffer
+	d := newOptimizeTestDeps(nil)
+	d.IO.ErrOut = &stderr
+
+	report := buildKeywordDiscoverReport(d, keywordDiscoverBuildInput{
+		Limit: 10,
+		Suggestions: []ads.SearchSuggestion{
+			{Text: "a", Kind: "keyword"},
+			{Text: "one two three four five six", Kind: "phrase"},
+			{Text: "focus timer", Kind: "keyword"},
+		},
+	})
+
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty", stderr.String())
+	}
+	if report.ScoreKeywords != "focus timer" {
+		t.Fatalf("scoreKeywords = %q, want %q", report.ScoreKeywords, "focus timer")
 	}
 }
 

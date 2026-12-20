@@ -3,6 +3,7 @@ package optimize
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -60,6 +61,24 @@ worth pursuing, then rank the ones that were adopted.`,
 	}, newKeywordsRankCommand(d), newKeywordsScoreCommand(d), newKeywordsDiscoverCommand(d))
 }
 
+// validateNormalizedKeyword checks length and word-count rules for a single
+// already-normalized keyword and returns an error message when invalid.
+func validateNormalizedKeyword(keyword string) string {
+	if length := len([]rune(keyword)); length < keywordMinLength || length > keywordMaxLength {
+		return fmt.Sprintf(
+			"--keywords entry %q must be between %d and %d characters",
+			keyword, keywordMinLength, keywordMaxLength,
+		)
+	}
+	if words := strings.Count(keyword, " ") + 1; words > keywordMaxWords {
+		return fmt.Sprintf(
+			"--keywords entry %q must contain at most %d space-separated words",
+			keyword, keywordMaxWords,
+		)
+	}
+	return ""
+}
+
 // normalizeKeywordList splits a comma-separated keyword flag into canonical
 // keywords: trimmed, lowercased, internally whitespace-collapsed, and
 // deduplicated while preserving the caller's order.
@@ -71,17 +90,8 @@ func normalizeKeywordList(d *shared.Deps, raw string) ([]string, error) {
 		if keyword == "" {
 			continue
 		}
-		if length := len([]rune(keyword)); length < keywordMinLength || length > keywordMaxLength {
-			return nil, d.InvalidUsageErrorf(
-				"--keywords entry %q must be between %d and %d characters",
-				keyword, keywordMinLength, keywordMaxLength,
-			)
-		}
-		if words := strings.Count(keyword, " ") + 1; words > keywordMaxWords {
-			return nil, d.InvalidUsageErrorf(
-				"--keywords entry %q must contain at most %d space-separated words",
-				keyword, keywordMaxWords,
-			)
+		if errMsg := validateNormalizedKeyword(keyword); errMsg != "" {
+			return nil, d.InvalidUsageError(errMsg)
 		}
 		if _, duplicate := seen[keyword]; duplicate {
 			continue

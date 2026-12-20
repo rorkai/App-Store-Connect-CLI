@@ -1176,11 +1176,12 @@ func verifySubscriptionsSetupState(ctx context.Context, d *shared.Deps, client *
 		verification.ReviewScreenshotState = subscriptionReviewScreenshotDeliveryState(screenshotResp)
 		if verification.ReviewScreenshotState != "COMPLETE" {
 			verification.Status = "failed"
-			message := fmt.Sprintf("review screenshot delivery is %q, expected COMPLETE", verification.ReviewScreenshotState)
 			if verification.ReviewScreenshotState == "FAILED" {
-				message = subscriptionReviewScreenshotDeliveryError(screenshotResp).Error()
+				deliveryErr := subscriptionReviewScreenshotDeliveryError(screenshotResp)
+				return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: deliveryErr.Error()}, deliveryErr
 			}
-			return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: message}, fmt.Errorf("%s", message)
+			message := fmt.Sprintf("review screenshot delivery is %q, expected COMPLETE", verification.ReviewScreenshotState)
+			return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: message}, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("%s", message)), shared.DiagnosticStateNotReady, "")
 		}
 		value := true
 		verification.ReviewScreenshotVerified = &value
@@ -1640,7 +1641,11 @@ func findExistingSubscriptionSetupGroup(ctx context.Context, client *asc.Client,
 		return "", false, err
 	}
 	if len(foundIDs) > 1 {
-		return "", false, fmt.Errorf("multiple subscription groups match reference name %q; pass --group-id to choose one", referenceName)
+		return "", false, shared.WithDiagnostic(
+			shared.NewValidationError(fmt.Errorf("multiple subscription groups match reference name %q; pass --group-id to choose one", referenceName)),
+			shared.DiagnosticResourceConflict,
+			"--group-reference-name",
+		)
 	}
 	var foundID string
 	if len(foundIDs) == 1 {

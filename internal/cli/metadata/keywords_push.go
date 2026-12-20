@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"flag"
@@ -132,7 +133,7 @@ Examples:
 				Results:         make([]metadataKeywordsPushResultItem, 0, len(entries)),
 			}
 
-			refused := executeMetadataKeywordsPush(ctx, d, client, vid, entries, existingByLocale, continueOnErrorValue, summary)
+			refused, firstCause := executeMetadataKeywordsPush(ctx, d, client, vid, entries, existingByLocale, continueOnErrorValue, summary)
 
 			var failureArtifactErr error
 			if summary.Failed > 0 {
@@ -161,7 +162,7 @@ Examples:
 				return shared.NewErrorWithCause(failureArtifactErr, refused)
 			}
 			if summary.Failed > 0 {
-				return shared.NewReportedError(shared.NewErrorWithCause(fmt.Errorf("metadata keywords push: %d locale(s) failed", summary.Failed), refused))
+				return shared.NewReportedError(shared.NewBatchWriteError(fmt.Sprintf("metadata keywords push: %d locale(s) failed", summary.Failed), cmp.Or(refused, firstCause)))
 			}
 			return nil
 		},
@@ -184,12 +185,15 @@ func executeMetadataKeywordsPush(
 	existingByLocale map[string]asc.Resource[asc.AppStoreVersionLocalizationAttributes],
 	continueOnError bool,
 	summary *metadataKeywordsPushSummary,
-) error {
-	var refused error
+) (error, error) {
+	var refused, firstCause error
 	record := func(outcome metadataKeywordsPushOutcome) bool {
 		summary.Results = append(summary.Results, outcome.result)
 		if outcome.result.Status == "failed" {
 			refused = shared.KeepReadOnlyRefusal(refused, outcome.refused)
+			if firstCause == nil {
+				firstCause = outcome.refused
+			}
 			summary.Failed++
 			return false
 		}
@@ -209,7 +213,7 @@ func executeMetadataKeywordsPush(
 				break
 			}
 		}
-		return refused
+		return refused, firstCause
 	}
 
 	outcomes := make([]metadataKeywordsPushOutcome, len(entries))
@@ -220,7 +224,7 @@ func executeMetadataKeywordsPush(
 	for _, outcome := range outcomes {
 		record(outcome)
 	}
-	return refused
+	return refused, firstCause
 }
 
 func pushMetadataKeywordEntry(
