@@ -26,6 +26,7 @@ func TestRunAnalyticsLookupFailureOutcome(t *testing.T) {
 		instances      string
 		segments       string
 		segmentBody    string
+		segmentStatus  int
 		readOnlyDir    string
 		noInstance     bool
 		wantExit       int
@@ -116,6 +117,15 @@ func TestRunAnalyticsLookupFailureOutcome(t *testing.T) {
 			wantDiagnosis: shared.DiagnosticRequestFailed,
 		},
 		{
+			name:          "download all segments with a refused segment link",
+			args:          []string{"analytics", "download", "--request-id", requestID, "--instance-id", "inst-1", "--all-segments", "--output-dir", "report"},
+			segments:      `[{"type":"analyticsReportSegments","id":"seg-1","attributes":{"url":"https://mzstatic.com/segment.gz?token=private-signature"}}]`,
+			segmentStatus: http.StatusForbidden,
+			wantExit:      ExitError,
+			wantStderr:    "Error: analytics download: segment \"seg-1\": failed to download report: download request failed with status 403\nHint: App Store Connect's report storage refused the segment download link, which can happen when the signed link expired during a long download; rerun the command to get fresh links.",
+			wantOutcome:   telemetry.OutcomeAPIClientError,
+		},
+		{
 			name:          "download since into an unwritable output directory parent",
 			args:          []string{"analytics", "download", "--app", "123456789", "--report", "App Downloads", "--since", "2026-01-01", "--output-dir", "locked/report"},
 			instances:     `[{"type":"analyticsReportInstances","id":"inst-1","attributes":{"granularity":"DAILY","processingDate":"2026-01-15"}}]`,
@@ -178,6 +188,8 @@ func TestRunAnalyticsLookupFailureOutcome(t *testing.T) {
 				switch {
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123456789/analyticsReportRequests":
 					fmt.Fprintf(w, `{"data":[{"type":"analyticsReportRequests","id":%q,"attributes":{"accessType":"ONGOING","stoppedDueToInactivity":false}}],"links":{}}`, requestID)
+				case req.Method == http.MethodGet && req.URL.Path == "/segment.gz" && test.segmentStatus != 0:
+					w.WriteHeader(test.segmentStatus)
 				case req.Method == http.MethodGet && req.URL.Path == "/segment.gz" && test.segmentBody != "":
 					fmt.Fprint(w, test.segmentBody)
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/analyticsReportRequests/"+requestID+"/reports":

@@ -1083,6 +1083,11 @@ func isPublicStorefrontError(err error) bool {
 	if errors.As(err, &uploadError) && uploadError.PresignedUploadError() {
 		return true
 	}
+	return isSignedLinkRefused(err)
+}
+
+// isSignedLinkRefused reports a download whose signed link was refused.
+func isSignedLinkRefused(err error) bool {
 	var linkError interface{ SignedLinkRefused() bool }
 	return errors.As(err, &linkError) && linkError.SignedLinkRefused()
 }
