@@ -1795,6 +1795,7 @@ func TestSetPreviewFrameLegacyAndVideoDeliveryStateHandling(t *testing.T) {
 			failed     = `{"data":{"type":"appPreviews","id":"prev-late","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"FAILED","errors":[{"code":"VIDEO_INVALID","description":"unsupported codec"}]},"previewFrameTimeCode":"00:00:06.000"}}}`
 			processing = `{"data":{"type":"appPreviews","id":"prev-late","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"PROCESSING"},"previewFrameTimeCode":"00:00:06.000"}}}`
 			complete   = `{"data":{"type":"appPreviews","id":"prev-late","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:06.000"}}}`
+			assetFail  = `{"data":{"type":"appPreviews","id":"prev-late","attributes":{"assetDeliveryState":{"state":"FAILED","errors":[{"code":"MEDIA_INVALID","description":"bad video"}]},"previewFrameTimeCode":"00:00:06.000"}}}`
 		)
 		for _, tc := range []struct {
 			name      string
@@ -1806,6 +1807,7 @@ func TestSetPreviewFrameLegacyAndVideoDeliveryStateHandling(t *testing.T) {
 			{name: "PATCH reports PROCESSING", patch: processing, afterward: []string{processing, complete}},
 			{name: "read-back reports FAILED", patch: staleFrame, afterward: []string{failed}, wantErr: "unsupported codec"},
 			{name: "read-back reports PROCESSING", patch: staleFrame, afterward: []string{processing, complete}},
+			{name: "PATCH reports PROCESSING then legacy delivery FAILED", patch: processing, afterward: []string{assetFail}, wantErr: "bad video"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				polls, patches := 0, 0
@@ -1850,6 +1852,34 @@ func TestSetPreviewFrameLegacyAndVideoDeliveryStateHandling(t *testing.T) {
 					t.Fatalf("polls=%d patches=%d, want %d/1", polls, patches, wantPolls)
 				}
 			})
+		}
+	})
+
+	t.Run("reports state_not_ready when the accepted PATCH stays PROCESSING past the deadline", func(t *testing.T) {
+		patched := false
+		client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method + " " + r.URL.Path {
+			case "GET /v1/appPreviews/prev-slow":
+				state := "COMPLETE"
+				if patched {
+					state = "PROCESSING"
+				}
+				writeAssetsTestJSON(w, http.StatusOK, fmt.Sprintf(`{"data":{"type":"appPreviews","id":"prev-slow","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":%q}}}}`, state))
+			case "PATCH /v1/appPreviews/prev-slow":
+				patched = true
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-slow","attributes":{"videoDeliveryState":{"state":"PROCESSING"},"previewFrameTimeCode":"00:00:06.000"}}}`)
+			default:
+				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+			}
+		}))
+		var err error
+		synctest.Test(t, func(*testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+			defer cancel()
+			err = SetPreviewFrame(ctx, client, "prev-slow", "00:00:06.000")
+		})
+		if diag, ok := shared.DiagnosticFromError(err); !patched || !ok || diag.Code != shared.DiagnosticStateNotReady {
+			t.Fatalf("err = %v (diagnostic %+v, ok=%v, patched=%v), want %s after the PATCH", err, diag, ok, patched, shared.DiagnosticStateNotReady)
 		}
 	})
 

@@ -1747,19 +1747,17 @@ func setPreviewFrameWithInitialVideoState(ctx context.Context, client *asc.Clien
 }
 
 func confirmPreviewFrame(ctx context.Context, client *asc.Client, previewID, timeCode string, patched asc.AppPreviewAttributes) error {
-	processing := false
+	var lastVideoState *asc.AssetDeliveryState
 	settle := func(attrs asc.AppPreviewAttributes) *asc.AssetDeliveryState {
 		if video := previewVideoState(attrs); video != nil {
-			switch video.State {
-			case "FAILED":
-				return video
-			case "COMPLETE":
-				processing = false
-			default:
-				processing = true
-			}
+			lastVideoState = video
+		} else if asset := attrs.AssetDeliveryState; asset != nil && strings.EqualFold(strings.TrimSpace(asset.State), "FAILED") {
+			return asset
 		}
-		if !processing && attrs.PreviewFrameTimeCode == timeCode {
+		if lastVideoState != nil && lastVideoState.State != "COMPLETE" {
+			return lastVideoState
+		}
+		if attrs.PreviewFrameTimeCode == timeCode {
 			return &asc.AssetDeliveryState{State: "COMPLETE"}
 		}
 		return nil
@@ -1769,7 +1767,7 @@ func confirmPreviewFrame(ctx context.Context, client *asc.Client, previewID, tim
 	if _, err := waitForAssetDeliveryState(ctx, previewID, func(ctx context.Context) (*asc.AssetDeliveryState, error) {
 		if !checkedPatch {
 			checkedPatch = true
-			if state := settle(patched); state != nil || processing {
+			if state := settle(patched); state != nil {
 				return state, nil
 			}
 		}
@@ -1777,7 +1775,7 @@ func confirmPreviewFrame(ctx context.Context, client *asc.Client, previewID, tim
 		if err != nil {
 			return nil, err
 		}
-		if state := settle(readBack.Data.Attributes); state != nil || processing {
+		if state := settle(readBack.Data.Attributes); state != nil {
 			return state, nil
 		}
 		readBackErr = fmt.Errorf("read back %q, want %q", readBack.Data.Attributes.PreviewFrameTimeCode, timeCode)
