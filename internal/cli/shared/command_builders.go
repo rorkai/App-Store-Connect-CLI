@@ -469,7 +469,12 @@ Examples:
 				}
 				for _, value := range values {
 					if value != "territory" {
-						return d.InvalidUsageError("--include must be: territory")
+						return d.UsageErr(&InvalidFlagValueError{
+							Flag:    "--include",
+							Allowed: []string{"territory"},
+							List:    true,
+							Message: "--include must be: territory",
+						})
 					}
 				}
 				prefix := commandErrorPrefixFromUsage(cmd.ShortUsage)

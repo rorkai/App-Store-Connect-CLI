@@ -2315,7 +2315,12 @@ func ValidateInclude(value string, allowed ...string) error {
 	}
 	for _, item := range values {
 		if !slices.Contains(allowed, item) {
-			return fmt.Errorf("--include must be a comma-separated list of: %s (unknown value %q)", strings.Join(allowed, ", "), item)
+			return &InvalidFlagValueError{
+				Flag:    "--include",
+				Allowed: allowed,
+				List:    true,
+				Message: fmt.Sprintf("--include must be a comma-separated list of: %s (unknown value %q)", strings.Join(allowed, ", "), item),
+			}
 		}
 	}
 	return nil

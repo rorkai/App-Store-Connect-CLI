@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"compress/flate"
 	"compress/gzip"
 	"context"
 	"errors"
@@ -149,7 +150,8 @@ func (d *Deps) DecompressGzipFile(sourcePath, destPath string) (int64, error) {
 	}
 	defer in.Close()
 	size, err := decompressGzipTo(d.Abs, d.Getwd, in, destPath)
-	if errors.Is(err, gzip.ErrHeader) || errors.Is(err, gzip.ErrChecksum) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
+	_, corrupt := errors.AsType[flate.CorruptInputError](err)
+	if corrupt || errors.Is(err, gzip.ErrHeader) || errors.Is(err, gzip.ErrChecksum) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
 		const hint = "The downloaded report is not complete gzip data. It was kept at the --output path; read that file directly instead of using --decompress."
 		err = &HintedError{Err: NewValidationError(fmt.Errorf("decompress %q: %w", sourcePath, err)), Hint: hint}
 		return 0, WithDiagnostic(WithJSONRecoveryHint(err, hint), DiagnosticFileInvalidFormat, "--decompress")

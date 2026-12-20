@@ -1,6 +1,10 @@
 package shared
 
-import "testing"
+import (
+	"errors"
+	"slices"
+	"testing"
+)
 
 func TestValidateInclude(t *testing.T) {
 	allowed := []string{"build", "tester"}
@@ -21,10 +25,20 @@ func TestValidateInclude(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			err := ValidateInclude(tc.value, allowed...)
-			if tc.wantErr && err == nil {
-				t.Fatalf("expected error for %q, got nil", tc.value)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("expected error for %q, got nil", tc.value)
+				}
+				invalid, ok := errors.AsType[*InvalidFlagValueError](err)
+				if !ok {
+					t.Fatalf("error = %T, want *InvalidFlagValueError", err)
+				}
+				if invalid.Flag != "--include" || !invalid.List || !slices.Equal(invalid.Allowed, allowed) {
+					t.Fatalf("InvalidFlagValueError = %+v, want Flag=--include List=true Allowed=%v", invalid, allowed)
+				}
+				return
 			}
-			if !tc.wantErr && err != nil {
+			if err != nil {
 				t.Fatalf("unexpected error for %q: %v", tc.value, err)
 			}
 		})

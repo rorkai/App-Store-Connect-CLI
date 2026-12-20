@@ -310,6 +310,17 @@ func normalizeEventContext(eventContext EventContext, exitCode int) EventContext
 }
 
 func normalizeOutcomeKind(eventContext EventContext, exitCode int) OutcomeKind {
+	switch eventContext.OutcomeKind {
+	case OutcomeCancelled:
+		return OutcomeCancelled
+	case OutcomeExpectedNegative:
+		if eventContext.FailureStage == FailureStageValidation ||
+			eventContext.DiagnosticCode == string(shared.DiagnosticDSYMNotReady) ||
+			eventContext.DiagnosticCode == string(shared.DiagnosticStateNotReady) {
+			return OutcomeExpectedNegative
+		}
+	}
+
 	status := eventContext.HTTPStatus
 	switch {
 	case eventContext.PublicStorefront && (status == 401 || status == 403):
@@ -333,17 +344,11 @@ func normalizeOutcomeKind(eventContext EventContext, exitCode int) OutcomeKind {
 	}
 
 	switch eventContext.OutcomeKind {
-	case OutcomeExpectedNegative:
-		if eventContext.FailureStage == FailureStageValidation ||
-			eventContext.DiagnosticCode == string(shared.DiagnosticDSYMNotReady) ||
-			eventContext.DiagnosticCode == string(shared.DiagnosticStateNotReady) {
-			return OutcomeExpectedNegative
-		}
 	case OutcomeUsageError:
 		if exitCode == 2 && (eventContext.FailureStage == FailureStageParse || eventContext.FailureStage == FailureStageValidation) {
 			return OutcomeUsageError
 		}
-	case OutcomeAuthError, OutcomeNotFound, OutcomeConflict, OutcomeAPIClientError, OutcomeAPIServerError, OutcomeCancelled, OutcomeInternalError:
+	case OutcomeAuthError, OutcomeNotFound, OutcomeConflict, OutcomeAPIClientError, OutcomeAPIServerError, OutcomeInternalError:
 		return eventContext.OutcomeKind
 	case OutcomeTransportError:
 		if eventContext.FailureStage == FailureStageRequest || eventContext.FailureStage == FailureStageExecution {

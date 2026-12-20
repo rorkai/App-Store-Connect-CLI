@@ -1022,3 +1022,37 @@ func TestBuildersDeriveOmittedNamesAndErrorPrefixes(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildPricePointEqualizationsCommandUnknownIncludeDiagnostic(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr bytes.Buffer
+	d := newBuilderTestDeps(&stdout, &stderr)
+	cmd := BuildPricePointEqualizationsCommand(PricePointEqualizationsCommandConfig{
+		Name:        "equalizations",
+		ShortUsage:  "asc price-points equalizations --id PRICE_POINT_ID",
+		ParentFlag:  "id",
+		ParentUsage: "Price point ID",
+		ErrorPrefix: "price-points equalizations",
+		Deps:        d,
+		FetchPage: func(context.Context, *asc.Client, string, int, string, []string, asc.IncludedFields) (asc.PaginatedResponse, error) {
+			t.Fatal("FetchPage should not be called for invalid --include")
+			return nil, nil
+		},
+	})
+
+	if err := cmd.FlagSet.Parse([]string{"--id", "pp-1", "--include", "bogus"}); err != nil {
+		t.Fatalf("parse flags: %v", err)
+	}
+	err := cmd.Exec(context.Background(), nil)
+	if err == nil {
+		t.Fatal("Exec() error = nil, want invalid --include error")
+	}
+	diagnostic, ok := DiagnosticFromError(err)
+	if !ok || diagnostic.Code != DiagnosticInvalidInput || diagnostic.Parameter != "--include" {
+		t.Fatalf("DiagnosticFromError() = %+v, %v; want %s on --include", diagnostic, ok, DiagnosticInvalidInput)
+	}
+	if !strings.Contains(stderr.String(), "Error: --include must be: territory") {
+		t.Fatalf("stderr = %q, want --include must be: territory", stderr.String())
+	}
+}

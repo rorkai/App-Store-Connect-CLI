@@ -925,3 +925,79 @@ func TestBuildEventWithContextClassifiesDSYMNotReadyAndExecutionTimeout(t *testi
 		t.Fatalf("execution timeout OutcomeKind = %q, want %q", timeoutEvent.OutcomeKind, OutcomeTransportError)
 	}
 }
+
+func TestBuildEventWithContextOutcomePrecedenceOverHTTPStatus(t *testing.T) {
+	clearContextEnv(t)
+	setTelemetryTestHome(t)
+
+	tests := []struct {
+		name    string
+		context EventContext
+		want    OutcomeKind
+	}{
+		{
+			name: "cancelled beats HTTP status",
+			context: EventContext{
+				ErrorKind:    ErrorKindOther,
+				FailureStage: FailureStageRequest,
+				OutcomeKind:  OutcomeCancelled,
+				HTTPStatus:   500,
+			},
+			want: OutcomeCancelled,
+		},
+		{
+			name: "expected_negative with state_not_ready beats 422",
+			context: EventContext{
+				ErrorKind:      ErrorKindOther,
+				FailureStage:   FailureStageRequest,
+				DiagnosticCode: string(shared.DiagnosticStateNotReady),
+				OutcomeKind:    OutcomeExpectedNegative,
+				HTTPStatus:     422,
+			},
+			want: OutcomeExpectedNegative,
+		},
+		{
+			name: "expected_negative with dsym_not_ready beats 404",
+			context: EventContext{
+				ErrorKind:      ErrorKindOther,
+				FailureStage:   FailureStageRequest,
+				DiagnosticCode: string(shared.DiagnosticDSYMNotReady),
+				OutcomeKind:    OutcomeExpectedNegative,
+				HTTPStatus:     404,
+			},
+			want: OutcomeExpectedNegative,
+		},
+		{
+			name: "expected_negative with validation stage beats 422",
+			context: EventContext{
+				ErrorKind:    ErrorKindOther,
+				FailureStage: FailureStageValidation,
+				OutcomeKind:  OutcomeExpectedNegative,
+				HTTPStatus:   422,
+			},
+			want: OutcomeExpectedNegative,
+		},
+		{
+			name: "unguarded expected_negative still maps from HTTP status",
+			context: EventContext{
+				ErrorKind:    ErrorKindOther,
+				FailureStage: FailureStageRequest,
+				OutcomeKind:  OutcomeExpectedNegative,
+				HTTPStatus:   422,
+			},
+			want: OutcomeAPIClientError,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ev, ok := BuildEventWithContext("asc builds add-groups", "4.0.0", time.Second, 1, tt.context)
+			if !ok {
+				t.Fatal("expected event")
+			}
+			if ev.OutcomeKind != tt.want {
+				t.Fatalf("OutcomeKind = %q, want %q", ev.OutcomeKind, tt.want)
+			}
+		})
+	}
+}

@@ -49,6 +49,16 @@ func TestDetectRuntimeContext(t *testing.T) {
 			want: RuntimeLocal,
 		},
 		{
+			name: "whitespace-only teamcity version stays local",
+			env:  map[string]string{"TEAMCITY_VERSION": "   "},
+			want: RuntimeLocal,
+		},
+		{
+			name: "teamcity version marks ci",
+			env:  map[string]string{"TEAMCITY_VERSION": "2026.1"},
+			want: RuntimeCI,
+		},
+		{
 			name: "local",
 			want: RuntimeLocal,
 		},

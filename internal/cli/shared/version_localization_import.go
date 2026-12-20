@@ -297,7 +297,7 @@ func planVersionLocalizationImport(desired, existing []VersionLocalization, fiel
 // executeVersionLocalizationImport writes each planned locale independently so
 // one rejected locale does not block the others; the receipt reports each one.
 func executeVersionLocalizationImport(ctx context.Context, timeout func(context.Context) (context.Context, context.CancelFunc), ops VersionLocalizationImportOps, versionID string, plan []versionLocalizationImportStep, result *asc.LocalizationImportResult) error {
-	var refused, failure error
+	var refused, firstFailure error
 	for _, step := range plan {
 		entry := step.LocalizationImportLocaleResult
 		switch {
@@ -319,7 +319,9 @@ func executeVersionLocalizationImport(ctx context.Context, timeout func(context.
 			if err != nil {
 				entry.Status = "failed"
 				entry.Error = err.Error()
-				failure = err
+				if firstFailure == nil {
+					firstFailure = err
+				}
 				refused = KeepReadOnlyRefusal(refused, err)
 				result.Failed++
 			} else {
@@ -329,10 +331,10 @@ func executeVersionLocalizationImport(ctx context.Context, timeout func(context.
 		}
 		result.Results = append(result.Results, entry)
 	}
-	if result.Failed == 1 {
-		return failure
+	if refused != nil {
+		return refused
 	}
-	return refused
+	return firstFailure
 }
 
 func orderedFieldNames(fields []string, values map[string]string) []string {
