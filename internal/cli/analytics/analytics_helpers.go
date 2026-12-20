@@ -782,9 +782,9 @@ func analyticsSegmentIntegrityError(err error) error {
 
 // analyticsUpstreamFailure types a download that App Store Connect's report
 // data or link made unusable as a failed request rather than a CLI bug.
-func analyticsUpstreamFailure(err error, hint string) error {
-	err = &shared.HintedError{Err: malformedAnalyticsDownload{err}, Hint: hint}
-	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, shared.JSONHint(hint)), shared.DiagnosticRequestFailed, "")
+func analyticsUpstreamFailure(err error, hint shared.JSONHint) error {
+	err = &shared.HintedError{Err: malformedAnalyticsDownload{err}, Hint: string(hint)}
+	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, hint), shared.DiagnosticRequestFailed, "")
 }
 
 type malformedAnalyticsDownload struct{ error }
