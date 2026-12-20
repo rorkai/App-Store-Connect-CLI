@@ -507,6 +507,21 @@ const (
 	posterFrameRefusedHint = "App Store Connect refused this poster frame time code and will refuse the same one again. Choose a time inside the video's length, and with HH:MM:SS:FF keep FF below the video's frame rate. Poster frames can't change once the asset is approved."
 )
 
+// PosterFrameRefused reports whether err is Apple's 409 refusing a poster frame
+// time code, which retrying with the same time code repeats.
+func PosterFrameRefused(err error) bool {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr.HTTPStatusCode() != http.StatusConflict {
+		return false
+	}
+	for _, entry := range apiErr.Entries {
+		if entry.Pointer == posterFramePointer {
+			return true
+		}
+	}
+	return false
+}
+
 // conflictDetail pairs lower-case text from Apple's 409 detail with its next
 // step, for rejections that carry no source.pointer.
 type conflictDetail struct {
