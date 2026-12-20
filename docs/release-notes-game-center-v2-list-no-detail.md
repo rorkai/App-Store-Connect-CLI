@@ -2,8 +2,9 @@
 
 `asc game-center leaderboards v2 list`, `asc game-center achievements v2 list`
 and `asc game-center leaderboard-sets v2 list` now handle an `--app` that has
-no Game Center detail the way the non-v2 lists do. They print a warning to
-stderr, print an empty list, and exit `0`.
+no Game Center detail the way `asc game-center leaderboards list` and
+`asc game-center achievements list` do. They print a warning to stderr, print
+an empty list, and exit `0`.
 
 Before, they failed with exit code `1` and an error about an empty API path
 segment.
@@ -15,4 +16,5 @@ Warning: no Game Center detail exists for this app. Run "asc game-center details
 ```
 
 A script that treated a non-zero exit as "Game Center is not set up" should
-check for an empty `data` list.
+check for the warning on stderr, because an empty `data` list can also mean
+the detail exists and has no items.
