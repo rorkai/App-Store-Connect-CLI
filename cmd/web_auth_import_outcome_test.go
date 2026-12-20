@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -27,13 +28,18 @@ func TestRunWebAuthImportFailuresAreClassified(t *testing.T) {
 		return `{"kind":"asc-web-session","version":1,"exportedAt":"2026-09-02T10:00:00Z","appleId":"user@example.com","cookies":[` + cookie + `]}`
 	}
 	tests := []struct {
-		name       string
-		cookie     string
-		validate   bool
-		wantStderr string
+		name           string
+		cookie         string
+		validate       bool
+		transportErr   error
+		wantStderr     string
+		wantHint       string
+		wantOutcome    telemetry.OutcomeKind
+		wantDiagnostic shared.DiagnosticCode
 	}{
-		{name: "validate unauthorized", cookie: liveCookie, validate: true, wantStderr: "web auth import failed: live session validation: web session bundle could not be validated: cached web session expired"},
-		{name: "all cookies expired", cookie: expiredCookie, wantStderr: "web auth import failed: web session bundle has no unexpired cookies"},
+		{name: "validate unauthorized", cookie: liveCookie, validate: true, wantStderr: "web auth import failed: live session validation: web session bundle could not be validated: cached web session expired", wantHint: "asc web auth export --output-path FILE", wantOutcome: telemetry.OutcomeExpectedNegative, wantDiagnostic: shared.DiagnosticAuthenticationRejected},
+		{name: "all cookies expired", cookie: expiredCookie, wantStderr: "web auth import failed: web session bundle has no unexpired cookies", wantHint: "asc web auth export --output-path FILE", wantOutcome: telemetry.OutcomeExpectedNegative, wantDiagnostic: shared.DiagnosticAuthenticationRejected},
+		{name: "validate network failure", cookie: liveCookie, validate: true, transportErr: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}, wantStderr: "web auth import failed: live session validation: web session bundle could not be validated: cached web session could not be validated: ", wantHint: "Check your network connection", wantOutcome: telemetry.OutcomeTransportError},
 	}
 
 	for _, test := range tests {
@@ -58,6 +64,9 @@ func TestRunWebAuthImportFailuresAreClassified(t *testing.T) {
 					t.Errorf("unexpected Apple request %s %s", req.Method, req.URL)
 					return nil, errors.New("unexpected request")
 				}
+				if test.transportErr != nil {
+					return nil, test.transportErr
+				}
 				return &http.Response{StatusCode: http.StatusUnauthorized, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("{}")), Request: req}, nil
 			})
 
@@ -80,14 +89,14 @@ func TestRunWebAuthImportFailuresAreClassified(t *testing.T) {
 			if code != ExitError {
 				t.Fatalf("exit code = %d, want %d; stderr=%q", code, ExitError, stderr)
 			}
-			if !strings.Contains(stderr, test.wantStderr) || !strings.Contains(stderr, "asc web auth export --output-path FILE") {
-				t.Fatalf("stderr = %q, want %q and the export hint", stderr, test.wantStderr)
+			if !strings.Contains(stderr, test.wantStderr) || !strings.Contains(stderr, test.wantHint) {
+				t.Fatalf("stderr = %q, want %q and hint %q", stderr, test.wantStderr, test.wantHint)
 			}
 			if strings.Contains(stderr, "fixture-value") {
 				t.Fatalf("stderr leaked a cookie value: %q", stderr)
 			}
-			if gotContext.OutcomeKind != telemetry.OutcomeExpectedNegative || gotContext.DiagnosticCode != string(shared.DiagnosticAuthenticationRejected) {
-				t.Fatalf("telemetry context = %+v, want expected_negative authentication_rejected", gotContext)
+			if gotContext.OutcomeKind != test.wantOutcome || gotContext.DiagnosticCode != string(test.wantDiagnostic) {
+				t.Fatalf("telemetry context = %+v, want %s %q", gotContext, test.wantOutcome, test.wantDiagnostic)
 			}
 		})
 	}
