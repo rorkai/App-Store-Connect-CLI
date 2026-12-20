@@ -79,6 +79,7 @@ func TestCreativePlacementConflictDiagnostics(t *testing.T) {
 		name           string
 		args           []string
 		handler        func(t *testing.T, w http.ResponseWriter, r *http.Request)
+		wantRequests   []string
 		wantExit       int
 		wantHTTPStatus int
 		wantType       string
@@ -128,14 +129,22 @@ func TestCreativePlacementConflictDiagnostics(t *testing.T) {
 		{
 			name: "create event limit exceeded uses event localization flag",
 			args: []string{"--error-format", "json", "asset-library", "placements", "create", "--event-localization-id", "ev-loc", "--image-id", "img", "--placement-type", "EVENT_CARD_ASSET", "--if-exists", "skip"},
-			handler: func(_ *testing.T, w http.ResponseWriter, r *http.Request) {
+			handler: func(t *testing.T, w http.ResponseWriter, r *http.Request) {
 				if r.Method == http.MethodGet {
+					if r.URL.Path != "/v1/appEventLocalizations/ev-loc/placements" {
+						t.Errorf("GET path = %q, want event localization placements path", r.URL.Path)
+					}
+					q := r.URL.Query()
+					if q.Get("filter[image]") != "img" || q.Get("filter[placementGroup]") != "DEFAULT_PROFILE" || q.Get("filter[placementType]") != "EVENT_CARD_ASSET" {
+						t.Errorf("GET query = %q, want image, group, and placementType filters", r.URL.RawQuery)
+					}
 					fmt.Fprint(w, emptyPlacementsOK)
 					return
 				}
 				w.WriteHeader(http.StatusConflict)
 				fmt.Fprint(w, limitExceededBody)
 			},
+			wantRequests:   []string{"POST /v1/appAssetLibraryPlacements", "GET /v1/appEventLocalizations/ev-loc/placements"},
 			wantExit:       ExitConflict,
 			wantHTTPStatus: http.StatusConflict,
 			wantType:       string(shared.DiagnosticResourceConflict),
@@ -265,7 +274,9 @@ func TestCreativePlacementConflictDiagnostics(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			resetReportFlags(t)
+			var requests []string
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests = append(requests, r.Method+" "+r.URL.Path)
 				w.Header().Set("Content-Type", "application/json")
 				tc.handler(t, w, r)
 			}))
@@ -279,6 +290,9 @@ func TestCreativePlacementConflictDiagnostics(t *testing.T) {
 					t.Errorf("exit = %d, want %d", code, tc.wantExit)
 				}
 			})
+			if len(tc.wantRequests) > 0 && strings.Join(requests, ",") != strings.Join(tc.wantRequests, ",") {
+				t.Fatalf("requests = %v, want %v", requests, tc.wantRequests)
+			}
 
 			var result struct{ Error jsonError }
 			if err := json.Unmarshal([]byte(stderr), &result); err != nil {
