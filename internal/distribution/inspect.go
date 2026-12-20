@@ -185,7 +185,8 @@ func InspectIPAContext(ctx context.Context, file *os.File, size int64, options I
 	if afterIPASnapshotForTest != nil {
 		afterIPASnapshotForTest()
 	}
-	return inspectSnapshotContext(ctx, snapshot, size, digest, options)
+	result, err := inspectSnapshotContext(ctx, snapshot, size, digest, options)
+	return result, markInvalidIPA(err)
 }
 
 func inspectSnapshotContext(ctx context.Context, file *os.File, size int64, digest string, options InspectOptions) (Inspection, error) {

@@ -23,6 +23,7 @@ import (
 	"go.mozilla.org/pkcs7"
 	"howett.net/plist"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/distribution"
 )
 
@@ -177,11 +178,33 @@ func TestDistributePrepareFailsClosedForUnverifiedFixture(t *testing.T) {
 	if runErr == nil || !strings.Contains(runErr.Error(), "complete main-app signature verification") {
 		t.Fatalf("run error=%v stderr=%q", runErr, stderr)
 	}
+	assertDistributeDiagnostic(t, runErr, shared.DiagnosticInvalidInput, "--ipa")
 	if stdout != "" {
 		t.Fatalf("stdout=%q", stdout)
 	}
 	if _, err := os.Stat(outputDir); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("unverified prepare created output: %v", err)
+	}
+}
+
+func TestDistributeRejectsNonArchiveIPAAsInvalidFormat(t *testing.T) {
+	ipa := filepath.Join(t.TempDir(), "App.ipa")
+	if err := os.WriteFile(ipa, []byte("not a zip archive"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"distribute", "inspect", "--ipa", ipa},
+		{"distribute", "prepare", "--ipa", ipa, "--output-dir", filepath.Join(t.TempDir(), "bundle")},
+	} {
+		_, _, runErr := runRootWithDeps(t, nil, args...)
+		assertDistributeDiagnostic(t, runErr, shared.DiagnosticFileInvalidFormat, "--ipa")
+	}
+}
+
+func assertDistributeDiagnostic(t *testing.T, err error, code shared.DiagnosticCode, parameter string) {
+	t.Helper()
+	if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != code || diagnostic.Parameter != parameter {
+		t.Fatalf("error %v diagnostic = %+v, %t; want %s on %s", err, diagnostic, ok, code, parameter)
 	}
 }
 

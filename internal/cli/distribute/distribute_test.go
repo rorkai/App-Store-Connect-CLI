@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/distribution"
 )
 
@@ -174,5 +176,12 @@ func TestDistributionCommandsHonorAlreadyCanceledContext(t *testing.T) {
 				t.Fatalf("Exec() error = %v, want context.Canceled", err)
 			}
 		})
+	}
+}
+
+func TestClassifyIPAErrorTypesBundleConflictOnOutputDir(t *testing.T) {
+	err := classifyIPAError(fmt.Errorf("distribute prepare: %w: bundle", distribution.ErrBundleConflict))
+	if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticResourceConflict || diagnostic.Parameter != "--output-dir" {
+		t.Fatalf("diagnostic = %+v, %t; want resource_conflict on --output-dir", diagnostic, ok)
 	}
 }

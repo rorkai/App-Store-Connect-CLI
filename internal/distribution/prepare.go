@@ -27,6 +27,7 @@ var (
 	ErrNotEligible         = errors.New("IPA metadata is not eligible for release-testing preparation")
 	ErrBundleConflict      = errors.New("distribution bundle conflicts with existing output")
 	ErrIPAIdentityMismatch = errors.New("IPA snapshot does not match expected identity")
+	ErrInvalidIPA          = errors.New("IPA is not a readable iOS app archive")
 
 	afterOutputParentsCreatedForTest func()
 	verifyCompleteSigningForTest     func(*Inspection)
@@ -156,7 +157,7 @@ func prepareIPA(ctx context.Context, file *os.File, size int64, options PrepareO
 		if expected != nil && !isRetryableExactIPAInspectionError(err) {
 			return PrepareResult{}, fmt.Errorf("%w: %w", ErrNotEligible, err)
 		}
-		return PrepareResult{}, err
+		return PrepareResult{}, markInvalidIPA(err)
 	}
 	if verifyCompleteSigningForTest != nil {
 		verifyCompleteSigningForTest(&inspection)
@@ -193,6 +194,9 @@ func prepareIPA(ctx context.Context, file *os.File, size int64, options PrepareO
 		descriptor.Source = source
 	}
 	if err := ValidateDescriptorForPublish(descriptor); err != nil {
+		if exactIPASigningVerificationUnavailable(inspection.Signing) {
+			return PrepareResult{}, fmt.Errorf("%s: %w", ErrNotEligible.Error(), err)
+		}
 		return PrepareResult{}, fmt.Errorf("%w: %w", ErrNotEligible, err)
 	}
 	descriptorData, err := json.MarshalIndent(descriptor, "", "  ")
@@ -342,6 +346,18 @@ func isRetryableExactIPAInspectionError(err error) bool {
 	}
 	var errno syscall.Errno
 	return errors.As(err, &errno)
+}
+
+type invalidIPAError struct{ err error }
+
+func (e invalidIPAError) Error() string   { return e.err.Error() }
+func (e invalidIPAError) Unwrap() []error { return []error{ErrInvalidIPA, e.err} }
+
+func markInvalidIPA(err error) error {
+	if err == nil || isRetryableExactIPAInspectionError(err) {
+		return err
+	}
+	return invalidIPAError{err: err}
 }
 
 func exactIPASigningVerificationUnavailable(signing Signing) bool {

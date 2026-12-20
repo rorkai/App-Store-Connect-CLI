@@ -88,7 +88,7 @@ Examples:
 			defer file.Close()
 			result, err := distribution.InspectIPAContext(ctx, file, size, distribution.InspectOptions{IncludeDevices: *includeDevices})
 			if err != nil {
-				return fmt.Errorf("distribute inspect: %w", err)
+				return classifyIPAError(fmt.Errorf("distribute inspect: %w", err))
 			}
 			if err := ctx.Err(); err != nil {
 				return err
@@ -158,7 +158,7 @@ Examples:
 			prepareOptions.OutputDir = relativeOutput
 			result, err := distribution.PrepareIPAContext(ctx, file, size, prepareOptions)
 			if err != nil {
-				return fmt.Errorf("distribute prepare: %w", err)
+				return classifyIPAError(fmt.Errorf("distribute prepare: %w", err))
 			}
 			if err := ctx.Err(); err != nil {
 				return err
@@ -166,6 +166,19 @@ Examples:
 			return printPrepareResult(d, result, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+func classifyIPAError(err error) error {
+	code, parameter := shared.DiagnosticInvalidInput, "--ipa"
+	switch {
+	case errors.Is(err, distribution.ErrInvalidIPA):
+		code = shared.DiagnosticFileInvalidFormat
+	case errors.Is(err, distribution.ErrBundleConflict):
+		code, parameter = shared.DiagnosticResourceConflict, "--output-dir"
+	case !errors.Is(err, distribution.ErrNotEligible):
+		return err
+	}
+	return shared.WithDiagnostic(shared.NewValidationError(err), code, parameter)
 }
 
 func openIPA(d *shared.Deps, pathValue string) (*os.File, int64, error) {
