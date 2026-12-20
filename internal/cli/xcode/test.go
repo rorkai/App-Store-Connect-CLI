@@ -213,7 +213,7 @@ Examples:
 					return xcodeCommandError("xcode test", testErr)
 				}
 				reportXcodeFailure(d, "xcode test", result.ExitStatus, testErr)
-				return shared.NewStderrReportedError(classifyXcodeLocalFailure(fmt.Errorf("xcode test: %w", testErr)))
+				return shared.NewStderrReportedError(xcodeCommandError("xcode test", testErr))
 			}
 			if result == nil {
 				return fmt.Errorf("xcode test: tester returned no result")

@@ -200,6 +200,9 @@ func buildSigningResignEntitlementPlan(existing, profile map[string]any, profile
 				if err != nil {
 					return nil, nil, err
 				}
+				if resolved == nil {
+					continue
+				}
 				result[key] = cloneSigningResignEntitlementValue(resolved)
 				continue
 			}
@@ -253,6 +256,18 @@ func buildSigningResignEntitlementPlan(existing, profile map[string]any, profile
 		value, exists := profile[key]
 		if !exists {
 			continue
+		}
+		if profileClass != "" && key == "beta-reports-active" {
+			resolved, handled, err := resolveSigningResignProfileClassEntitlement(key, profileClass, nil, false, value, true)
+			if err != nil {
+				return nil, nil, err
+			}
+			if handled {
+				if resolved != nil {
+					result[key] = cloneSigningResignEntitlementValue(resolved)
+				}
+				continue
+			}
 		}
 		if _, isBool := value.(bool); !isBool {
 			return nil, nil, fmt.Errorf("replacement profile entitlement %s is not a concrete boolean value", key)

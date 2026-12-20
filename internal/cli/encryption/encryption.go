@@ -351,7 +351,12 @@ func updatePlistExemption(stderr io.Writer, abs func(string) (string, error), pl
 	if err != nil {
 		return fmt.Errorf("encryption declarations exempt-declare: failed to read: %w", err)
 	}
-	defer file.Close()
+	fileClosed := false
+	defer func() {
+		if !fileClosed {
+			_ = file.Close()
+		}
+	}()
 
 	info, err := file.Stat()
 	if err != nil {
@@ -367,6 +372,10 @@ func updatePlistExemption(stderr io.Writer, abs func(string) (string, error), pl
 	data, err := io.ReadAll(file)
 	if err != nil {
 		return fmt.Errorf("encryption declarations exempt-declare: failed to read: %w", err)
+	}
+	fileClosed = true
+	if err := file.Close(); err != nil {
+		return fmt.Errorf("encryption declarations exempt-declare: failed to close: %w", err)
 	}
 
 	var payload map[string]any

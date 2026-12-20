@@ -923,3 +923,54 @@ func TestSigningResignEntitlementRewriteOrderIsCanonical(t *testing.T) {
 		t.Fatalf("canonical rewrite order = %#v, want scalar, array, then later target", values)
 	}
 }
+
+func TestBuildSigningResignEntitlementPlanHandlesProfileClassBetaReportsActive(t *testing.T) {
+	baseExisting := map[string]any{
+		"application-identifier":              "OLDTEAM.com.example.app",
+		"com.apple.developer.team-identifier": "OLDTEAM",
+		"get-task-allow":                      false,
+	}
+	adHocProfile := map[string]any{
+		"application-identifier":              "NEWTEAM.com.example.app",
+		"com.apple.developer.team-identifier": "NEWTEAM",
+		"get-task-allow":                      false,
+	}
+
+	existingWithBeta := map[string]any{
+		"application-identifier":              "OLDTEAM.com.example.app",
+		"com.apple.developer.team-identifier": "OLDTEAM",
+		"get-task-allow":                      false,
+		"beta-reports-active":                 true,
+	}
+	got, _, err := buildSigningResignEntitlementPlan(existingWithBeta, adHocProfile, signingResignProfileClassAdHoc, "", nil)
+	if err != nil {
+		t.Fatalf("buildSigningResignEntitlementPlan() error = %v", err)
+	}
+	if _, exists := got["beta-reports-active"]; exists {
+		t.Fatalf("beta-reports-active = %#v, want omitted when profile class resolves to nil", got["beta-reports-active"])
+	}
+
+	adHocWithFalseBeta := map[string]any{
+		"application-identifier":              "NEWTEAM.com.example.app",
+		"com.apple.developer.team-identifier": "NEWTEAM",
+		"get-task-allow":                      false,
+		"beta-reports-active":                 false,
+	}
+	got, _, err = buildSigningResignEntitlementPlan(baseExisting, adHocWithFalseBeta, signingResignProfileClassAdHoc, "", nil)
+	if err != nil {
+		t.Fatalf("buildSigningResignEntitlementPlan() error = %v", err)
+	}
+	if _, exists := got["beta-reports-active"]; exists {
+		t.Fatalf("beta-reports-active = %#v, want omitted for ad-hoc profile with false beta-reports-active", got["beta-reports-active"])
+	}
+
+	adHocWithTrueBeta := map[string]any{
+		"application-identifier":              "NEWTEAM.com.example.app",
+		"com.apple.developer.team-identifier": "NEWTEAM",
+		"get-task-allow":                      false,
+		"beta-reports-active":                 true,
+	}
+	if _, _, err := buildSigningResignEntitlementPlan(baseExisting, adHocWithTrueBeta, signingResignProfileClassAdHoc, "", nil); err == nil {
+		t.Fatal("buildSigningResignEntitlementPlan() accepted beta-reports-active=true for ad-hoc profile")
+	}
+}

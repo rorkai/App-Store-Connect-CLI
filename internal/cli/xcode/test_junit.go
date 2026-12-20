@@ -113,7 +113,7 @@ Examples:
 				return nil
 			}
 			fmt.Fprintf(d.IO.ErrOut, "Error: xcode test junit: %d failed test(s); report written to %s\n", failed, reportPath)
-			return shared.NewStderrReportedError(fmt.Errorf("xcode test junit: %w", &localxcode.ReportedTestFailuresError{Failed: failed}))
+			return shared.NewStderrReportedError(xcodeCommandError("xcode test junit", &localxcode.ReportedTestFailuresError{Failed: failed}))
 		},
 	}
 }

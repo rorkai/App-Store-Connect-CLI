@@ -675,7 +675,7 @@ func validateTestResultBundleDestination(pathValue string) error {
 		return nil
 	}
 	if _, err := os.Lstat(pathValue); err == nil {
-		return fmt.Errorf("--result-bundle-path already exists: %s", pathValue)
+		return inputErrorf("--result-bundle-path", "--result-bundle-path already exists: %s", pathValue)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("inspect --result-bundle-path: %w", err)
 	}
@@ -723,7 +723,7 @@ func validateTestResultBundlePathComponents(pathValue string) error {
 			if isTrustedDarwinPathAlias(current) {
 				continue
 			}
-			return fmt.Errorf("--result-bundle-path cannot use symlink component: %s", current)
+			return inputErrorf("--result-bundle-path", "--result-bundle-path cannot use symlink component: %s", current)
 		}
 	}
 	return nil

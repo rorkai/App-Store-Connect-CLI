@@ -502,3 +502,38 @@ func TestRunCertificateExportAnchorsDestinationAtDepsWorkingDirectory(t *testing
 		t.Fatalf("p12 output = %v, %v; want a regular file", info, err)
 	}
 }
+
+func TestOpenCertificateExportDestinationParentNormalizesDarwinWorkingDirectoryAlias(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS private directory aliases are not present on this platform")
+	}
+	dir, err := os.MkdirTemp("/tmp", "asc-cert-export-alias-*")
+	if err != nil {
+		t.Fatalf("create temp dir under /tmp: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+
+	realDir := filepath.Join(dir, "real")
+	if err := os.Mkdir(realDir, 0o700); err != nil {
+		t.Fatalf("create real dir: %v", err)
+	}
+	aliasWorkingDir := filepath.Join(dir, "link")
+	if err := os.Symlink(realDir, aliasWorkingDir); err != nil {
+		t.Fatalf("create symlink working directory: %v", err)
+	}
+
+	d := certificatesTestDeps(nil)
+	d.Getwd = func() (string, error) { return aliasWorkingDir, nil }
+	output := filepath.Join(aliasWorkingDir, "push.p12")
+
+	parent, err := openCertificateExportDestinationParent(d, output, false)
+	if err != nil {
+		t.Fatalf("openCertificateExportDestinationParent(%q) error = %v, want aliased working directory accepted", output, err)
+	}
+	if parent == nil {
+		t.Fatal("openCertificateExportDestinationParent() returned nil root")
+	}
+	if err := parent.Close(); err != nil {
+		t.Fatalf("close parent root: %v", err)
+	}
+}

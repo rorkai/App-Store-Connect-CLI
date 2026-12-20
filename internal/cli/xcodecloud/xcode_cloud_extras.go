@@ -469,7 +469,7 @@ func xcodeCloudProductsList(ctx context.Context, d *shared.Deps, flags ciProduct
 	}
 
 	if hydrateBundleIDs {
-		if err := hydrateCiProductBundleIDs(requestCtx, client, resp, include); err != nil {
+		if err := hydrateCiProductBundleIDs(requestCtx, client, resp); err != nil {
 			return fmt.Errorf("xcode-cloud products: %w", err)
 		}
 	}
@@ -487,20 +487,16 @@ func shouldHydrateCiProductBundleIDs(output string) bool {
 }
 
 // hydrateCiProductBundleIDs fills missing product bundle IDs from included apps
-// when the list query asked for them. A paginated next URL is server-supplied
-// and may omit that include, so any product still missing a bundle ID falls
+// when present in the response, including continuation pages whose server-supplied
+// next URL preserves include=app. Any product still missing a bundle ID falls
 // back to a per-product lookup.
-func hydrateCiProductBundleIDs(ctx context.Context, client *asc.Client, resp *asc.CiProductsResponse, include []string) error {
+func hydrateCiProductBundleIDs(ctx context.Context, client *asc.Client, resp *asc.CiProductsResponse) error {
 	if resp == nil {
 		return nil
 	}
-	if shared.HasInclude(include, "app") {
-		if err := hydrateCiProductBundleIDsFromIncluded(resp); err != nil {
-			return err
-		}
+	if err := hydrateCiProductBundleIDsFromIncluded(resp); err != nil {
+		return err
 	}
-	// A later page can replay a server next URL that dropped include=app.
-	// Products already filled from included are skipped; the rest still look up.
 	return hydrateCiProductBundleIDsFromRelatedApps(ctx, client, resp)
 }
 

@@ -18,7 +18,7 @@ macos() {
   go test -short -count=1 ./internal/rootfs
   go test -short -count=1 ./internal/artifacts -run '^TestVerifyMachOChecks(SystemBinary|LaunchConstrainedBinary)IntegrityAndTrust$'
   go test -short -count=1 ./internal/secureopen -run 'NoInherit'
-  go test -short -count=1 ./internal/cli/certificates -run 'ACL|OwnerOnlyAtCreation'
+  go test -short -count=1 ./internal/cli/certificates -run 'ACL|OwnerOnlyAtCreation|NormalizesDarwinWorkingDirectoryAlias'
   go test -race -short -count=1 ./internal/keychainprompt
   MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -ldflags="-s -w" -o build/asc_dev_macos_arm64 .
   MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 go build -ldflags="-s -w" -o build/asc_dev_macos_amd64 .
