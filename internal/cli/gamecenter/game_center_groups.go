@@ -65,7 +65,7 @@ Examples:
 		ResolveApp:           true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
-		LookupParent:         gameCenterDetailParent("game-center groups list"),
+		LookupParent:         gameCenterDetailParent[asc.GameCenterGroupAttributes]("game-center groups list"),
 		FetchPage: func(ctx context.Context, client *asc.Client, gcDetailID string, limit int, next string) (asc.PaginatedResponse, error) {
 			opts := []asc.GCGroupsOption{
 				asc.Limit[asc.GCGroupsOption](limit),

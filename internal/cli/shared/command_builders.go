@@ -2,6 +2,7 @@ package shared
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -144,8 +145,8 @@ type PaginatedListCommandConfig struct {
 	ResolveApp bool
 	// LookupParent turns the parent ID into the ID FetchPage receives. It
 	// runs after validation, once the client exists, and its error is
-	// returned unwrapped. With --next it is skipped and FetchPage receives an
-	// empty parent ID.
+	// returned unwrapped, except an *EmptyListError. With --next it is
+	// skipped and FetchPage receives an empty parent ID.
 	LookupParent func(context.Context, *asc.Client, string) (string, error)
 	// LookupParentSelector is the selector-aware variant of LookupParent for
 	// app-scoped parents. It preserves whether the app came from a flag or
@@ -182,6 +183,16 @@ type PaginatedListCommandConfig struct {
 	ContextTimeout func(context.Context) (context.Context, context.CancelFunc)
 	FetchPage      func(context.Context, *asc.Client, string, int, string) (asc.PaginatedResponse, error)
 }
+
+// EmptyListError is returned by a parent lookup when the parent has nothing
+// to list. The list command prints Warning to stderr, prints Response, and
+// succeeds without fetching.
+type EmptyListError struct {
+	Warning  string
+	Response asc.PaginatedResponse
+}
+
+func (e *EmptyListError) Error() string { return e.Warning }
 
 // BuildPaginatedListCommand builds a list command that supports --next and
 // --paginate semantics shared by many resources.
@@ -288,6 +299,10 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 					lookedUpID, err = config.LookupParentSelector(requestCtx, client, parentSelector)
 				} else {
 					lookedUpID, err = config.LookupParent(requestCtx, client, resolvedParentID)
+				}
+				if empty, ok := errors.AsType[*EmptyListError](err); ok {
+					fmt.Fprintln(d.IO.ErrOut, empty.Warning)
+					return d.PrintOutput(empty.Response, *output.Output, *output.Pretty)
 				}
 				if err != nil {
 					return err

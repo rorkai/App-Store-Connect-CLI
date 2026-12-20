@@ -66,7 +66,7 @@ Examples:
 		ResolveApp:           true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
-		LookupParent:         gameCenterDetailParent("game-center activities list"),
+		LookupParent:         gameCenterDetailParent[asc.GameCenterActivityAttributes]("game-center activities list"),
 		FetchPage: func(ctx context.Context, client *asc.Client, gcDetailID string, limit int, next string) (asc.PaginatedResponse, error) {
 			return client.GetGameCenterActivities(ctx, gcDetailID, asc.Limit[asc.GCActivitiesOption](limit), asc.NextURL[asc.GCActivitiesOption](next))
 		},
@@ -940,7 +940,7 @@ Examples:
 		ResolveApp:           true,
 		PaginateIgnoresLimit: true,
 		NoSpinner:            true,
-		LookupParent:         gameCenterDetailParent("game-center activities releases list"),
+		LookupParent:         gameCenterDetailParent[asc.GameCenterActivityVersionReleaseAttributes]("game-center activities releases list"),
 		FetchPage: func(ctx context.Context, client *asc.Client, gcDetailID string, limit int, next string) (asc.PaginatedResponse, error) {
 			return client.GetGameCenterActivityVersionReleases(ctx, gcDetailID, asc.Limit[asc.GCActivityVersionReleasesOption](limit), asc.NextURL[asc.GCActivityVersionReleasesOption](next))
 		},

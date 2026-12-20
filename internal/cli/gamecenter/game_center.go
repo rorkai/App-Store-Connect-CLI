@@ -108,12 +108,18 @@ func parseLeaderboardVisibilityFlag(d *shared.Deps, fs *flag.FlagSet) (string, e
 }
 
 // gameCenterDetailParent looks up the app's Game Center detail ID for a list
-// built on the app.
-func gameCenterDetailParent(errorPrefix string) func(context.Context, *asc.Client, string) (string, error) {
+// built on the app. An app without a detail lists nothing.
+func gameCenterDetailParent[T any](errorPrefix string) func(context.Context, *asc.Client, string) (string, error) {
 	return func(ctx context.Context, client *asc.Client, appID string) (string, error) {
 		detailID, err := client.GetGameCenterDetailID(ctx, appID)
 		if err != nil {
 			return "", fmt.Errorf("%s: failed to get Game Center detail: %w", errorPrefix, err)
+		}
+		if strings.TrimSpace(detailID) == "" {
+			return "", &shared.EmptyListError{
+				Warning:  noGameCenterDetailWarning,
+				Response: &asc.Response[T]{Data: []asc.Resource[T]{}},
+			}
 		}
 		return detailID, nil
 	}
