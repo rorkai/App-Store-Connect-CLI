@@ -1297,6 +1297,74 @@ func TestImportSessionBundleDefaultKeychainClearsLastFileAndHandlesLockedFallbac
 				}
 			})
 		}
+
+		t.Run("overwrite restores file mirror without reopening keychain after afterCommit rollback", func(t *testing.T) {
+			kr := withArraySessionKeyring(t)
+			t.Setenv(webSessionCacheEnabledEnv, "1")
+			cacheDir := filepath.Join(t.TempDir(), "web-cache")
+			t.Setenv(webSessionCacheDirEnv, cacheDir)
+			withStubbedSessionSharedLockRoot(t, t.TempDir())
+
+			key := webSessionCacheKey(webTestSessionEmail)
+			if err := writeSessionToKeychain(key, webTestPersistedSession(t, "prior-keychain-token", time.Now().UTC())); err != nil {
+				t.Fatalf("writeSessionToKeychain() error = %v", err)
+			}
+			if err := writeSessionToFile(key, webTestPersistedSession(t, "prior-file-token", time.Now().UTC())); err != nil {
+				t.Fatalf("writeSessionToFile() error = %v", err)
+			}
+
+			injected := false
+			wrappedKR := &hookKeyring{
+				Keyring: kr,
+				onSet: func(item keyring.Item) error {
+					if err := kr.Set(item); err != nil {
+						return err
+					}
+					if !injected && item.Key == webSessionStoreItem {
+						injected = true
+						lastDir := filepath.Join(cacheDir, "last.json")
+						if err := os.Remove(lastDir); err != nil && !errors.Is(err, os.ErrNotExist) {
+							return err
+						}
+						return os.MkdirAll(filepath.Join(lastDir, "nested"), 0o700)
+					}
+					return nil
+				},
+			}
+
+			openCalls := 0
+			prevOpen := sessionKeyringOpen
+			sessionKeyringOpen = func() (keyring.Keyring, error) {
+				openCalls++
+				if openCalls > 2 {
+					return nil, keyring.ErrNoAvailImpl
+				}
+				return wrappedKR, nil
+			}
+			t.Cleanup(func() { sessionKeyringOpen = prevOpen })
+
+			selection := backendSelection{backend: sessionBackendKeychain, fallbackFile: true, defaultMode: true}
+			err := persistImportedSessionBySelection(selection, key, webTestPersistedSession(t, "replacement-token", time.Now().UTC()), true)
+			if err == nil {
+				t.Fatal("expected clearLastKeyInFile failure on non-empty directory")
+			}
+			if openCalls != 2 {
+				t.Fatalf("sessionKeyringOpen calls = %d, want 2 (snapshot + write, no redundant restore reopen)", openCalls)
+			}
+			if errors.Is(err, keyring.ErrNoAvailImpl) {
+				t.Fatalf("unexpected redundant keychain reopen error: %v", err)
+			}
+			sessionKeyringOpen = prevOpen
+
+			kcSess, ok, err := readSessionFromKeychain(key)
+			if err != nil || !ok || persistedMyacinfoCookieValue(kcSess, "https://appstoreconnect.apple.com/") != "prior-keychain-token" {
+				t.Fatalf("readSessionFromKeychain() = (%v, %v), want prior-keychain-token restored", ok, err)
+			}
+			fileSess, ok, err := readSessionFromFile(key)
+			if err != nil || !ok || persistedMyacinfoCookieValue(fileSess, "https://appstoreconnect.apple.com/") != "prior-file-token" {
+				t.Fatalf("readSessionFromFile() = (%v, %v), want prior-file-token restored", ok, err)
+			}
+		})
 	})
 
 	t.Run("explicit keychain wraps access error", func(t *testing.T) {
@@ -1327,4 +1395,13 @@ type setFailingSessionKeyring struct {
 
 func (k *setFailingSessionKeyring) Set(item keyring.Item) error {
 	return k.setErr
+}
+
+type hookKeyring struct {
+	keyring.Keyring
+	onSet func(keyring.Item) error
+}
+
+func (k *hookKeyring) Set(item keyring.Item) error {
+	return k.onSet(item)
 }

@@ -215,6 +215,13 @@ type keychainWriteAfterAbsenceCheckError struct {
 func (e *keychainWriteAfterAbsenceCheckError) Error() string { return e.err.Error() }
 func (e *keychainWriteAfterAbsenceCheckError) Unwrap() error { return e.err }
 
+type keychainAfterCommitRestoredError struct {
+	err error
+}
+
+func (e *keychainAfterCommitRestoredError) Error() string { return e.err.Error() }
+func (e *keychainAfterCommitRestoredError) Unwrap() error { return e.err }
+
 func writeSessionToKeychainUnlocked(key string, sess persistedSession, write keychainSessionWrite) error {
 	kr, err := openSessionKeyring()
 	if err != nil {
@@ -256,6 +263,9 @@ func writeSessionToKeychainUnlocked(key string, sess persistedSession, write key
 				restoreErr = kr.Set(priorAggregate)
 			} else if removeErr := kr.Remove(webSessionStoreItem); removeErr != nil && !errors.Is(removeErr, keyring.ErrKeyNotFound) {
 				restoreErr = removeErr
+			}
+			if restoreErr == nil {
+				return &keychainAfterCommitRestoredError{err: err}
 			}
 			return errors.Join(err, restoreErr)
 		}

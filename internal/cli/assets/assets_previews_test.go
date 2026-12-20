@@ -1197,6 +1197,90 @@ func TestUploadPreviewsCleansNewSetAndIgnoresNotFoundOnRollback(t *testing.T) {
 			t.Fatalf("requests = %v, want %v", requests, want)
 		}
 	})
+
+	t.Run("reports verify error and retains set when rollback list fails with non-404", func(t *testing.T) {
+		dir := t.TempDir()
+		filePath := filepath.Join(dir, "preview.mov")
+		if err := os.WriteFile(filePath, []byte("preview-bytes"), 0o600); err != nil {
+			t.Fatalf("write preview: %v", err)
+		}
+
+		var requests []string
+		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			requests = append(requests, r.Method+" "+r.URL.Path)
+			switch r.Method + " " + r.URL.Path {
+			case "GET /v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets":
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":[]}`)
+			case "POST /v1/appPreviewSets":
+				writeAssetsTestJSON(w, http.StatusCreated, `{"data":{"type":"appPreviewSets","id":"new-set","attributes":{"previewType":"IPHONE_65"}}}`)
+			case "POST /v1/appPreviews":
+				writeAssetsTestJSON(w, http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR","detail":"reserve failed"}]}`)
+			case "GET /v1/appPreviewSets/new-set/appPreviews":
+				writeAssetsTestJSON(w, http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN","detail":"list forbidden"}]}`)
+			default:
+				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+			}
+		}))
+
+		_, err := uploadPreviews(context.Background(), newAssetsUploadTestDeps(), client, "LOC_ID", "IPHONE_65", []string{filePath}, false, false, false, "")
+		if err == nil {
+			t.Fatal("expected upload error")
+		}
+		if !strings.Contains(err.Error(), `verify preview set "new-set" before delete`) {
+			t.Fatalf("expected verify error in %v", err)
+		}
+		want := []string{
+			"GET /v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets",
+			"POST /v1/appPreviewSets",
+			"POST /v1/appPreviews",
+			"GET /v1/appPreviewSets/new-set/appPreviews",
+		}
+		if !reflect.DeepEqual(requests, want) {
+			t.Fatalf("requests = %v, want %v", requests, want)
+		}
+	})
+
+	t.Run("treats 404 on rollback list as already deleted", func(t *testing.T) {
+		dir := t.TempDir()
+		filePath := filepath.Join(dir, "preview.mov")
+		if err := os.WriteFile(filePath, []byte("preview-bytes"), 0o600); err != nil {
+			t.Fatalf("write preview: %v", err)
+		}
+
+		var requests []string
+		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			requests = append(requests, r.Method+" "+r.URL.Path)
+			switch r.Method + " " + r.URL.Path {
+			case "GET /v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets":
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":[]}`)
+			case "POST /v1/appPreviewSets":
+				writeAssetsTestJSON(w, http.StatusCreated, `{"data":{"type":"appPreviewSets","id":"new-set","attributes":{"previewType":"IPHONE_65"}}}`)
+			case "POST /v1/appPreviews":
+				writeAssetsTestJSON(w, http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR","detail":"reserve failed"}]}`)
+			case "GET /v1/appPreviewSets/new-set/appPreviews":
+				writeAssetsTestJSON(w, http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","detail":"gone"}]}`)
+			default:
+				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+			}
+		}))
+
+		_, err := uploadPreviews(context.Background(), newAssetsUploadTestDeps(), client, "LOC_ID", "IPHONE_65", []string{filePath}, false, false, false, "")
+		if err == nil {
+			t.Fatal("expected upload error")
+		}
+		if strings.Contains(err.Error(), "roll back previews created by this upload") {
+			t.Fatalf("unexpected rollback error for 404 list: %v", err)
+		}
+		want := []string{
+			"GET /v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets",
+			"POST /v1/appPreviewSets",
+			"POST /v1/appPreviews",
+			"GET /v1/appPreviewSets/new-set/appPreviews",
+		}
+		if !reflect.DeepEqual(requests, want) {
+			t.Fatalf("requests = %v, want %v", requests, want)
+		}
+	})
 }
 
 func TestUploadPreviewsCapacityErrorIsResourceConflict(t *testing.T) {
@@ -1346,6 +1430,132 @@ func TestSetPreviewFrameLegacyAndVideoDeliveryStateHandling(t *testing.T) {
 		}
 		if polls != 1 {
 			t.Fatalf("polls = %d, want 1", polls)
+		}
+	})
+
+	t.Run("carries observed videoDeliveryState from UploadPreviewAsset to SetPreviewFrame via WithPreviewVideoStateTracking", func(t *testing.T) {
+		dir := t.TempDir()
+		filePath := filepath.Join(dir, "preview.mov")
+		if err := os.WriteFile(filePath, []byte("preview-bytes"), 0o600); err != nil {
+			t.Fatalf("write preview: %v", err)
+		}
+
+		uploadSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPut && r.URL.Path == "/upload" {
+				w.WriteHeader(http.StatusOK)
+				return
+			}
+			w.WriteHeader(http.StatusNotFound)
+		}))
+		t.Cleanup(uploadSrv.Close)
+
+		framePolls := 0
+		patchedOnPoll := 0
+		inFramePhase := false
+		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method + " " + r.URL.Path {
+			case "POST /v1/appPreviews":
+				writeAssetsTestJSON(w, http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appPreviews","id":"prev-track","attributes":{"uploadOperations":[{"method":"PUT","url":"%s/upload","length":13,"offset":0}]}}}`, uploadSrv.URL))
+			case "PATCH /v1/appPreviews/prev-track":
+				if !inFramePhase {
+					writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-track","attributes":{"assetDeliveryState":{"state":"UPLOAD_COMPLETE"},"videoDeliveryState":{"state":"PROCESSING"}}}}`)
+					return
+				}
+				patchedOnPoll = framePolls
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-track","attributes":{"videoDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:04.000"}}}`)
+			case "GET /v1/appPreviews/prev-track":
+				if !inFramePhase {
+					writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-track","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"PROCESSING"}}}}`)
+					return
+				}
+				framePolls++
+				if framePolls <= previewLegacyCompleteFallbackPolls+1 {
+					writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-track","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`)
+					return
+				}
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-track","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"}}}}`)
+			default:
+				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+			}
+		}))
+
+		ctx := WithPreviewVideoStateTracking(asc.WithMediaPollInterval(context.Background(), time.Millisecond))
+		item, err := UploadPreviewAsset(ctx, client, "set-1", filePath)
+		if err != nil {
+			t.Fatalf("UploadPreviewAsset() error: %v", err)
+		}
+		if item.AssetID != "prev-track" {
+			t.Fatalf("item.AssetID = %q, want prev-track", item.AssetID)
+		}
+
+		inFramePhase = true
+		if err := SetPreviewFrame(ctx, client, item.AssetID, "00:00:04.000"); err != nil {
+			t.Fatalf("SetPreviewFrame() error: %v", err)
+		}
+		wantPolls := previewLegacyCompleteFallbackPolls + 2
+		if framePolls != wantPolls || patchedOnPoll != wantPolls {
+			t.Fatalf("framePolls=%d patchedOnPoll=%d, want %d/%d", framePolls, patchedOnPoll, wantPolls, wantPolls)
+		}
+	})
+
+	t.Run("resumes polling when legacy fallback PATCH gets Asset Not in Complete state 409", func(t *testing.T) {
+		polls := 0
+		patches := 0
+		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method + " " + r.URL.Path {
+			case "GET /v1/appPreviews/prev-resume":
+				polls++
+				if polls <= previewLegacyCompleteFallbackPolls+2 {
+					writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-resume","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`)
+					return
+				}
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-resume","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"}}}}`)
+			case "PATCH /v1/appPreviews/prev-resume":
+				patches++
+				if patches == 1 {
+					writeAssetsTestJSON(w, http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","detail":"Asset Not in Complete state! can't update Image!"}]}`)
+					return
+				}
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-resume","attributes":{"videoDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:05.000"}}}`)
+			default:
+				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+			}
+		}))
+
+		ctx := asc.WithMediaPollInterval(context.Background(), time.Millisecond)
+		if err := SetPreviewFrame(ctx, client, "prev-resume", "00:00:05.000"); err != nil {
+			t.Fatalf("SetPreviewFrame() error: %v", err)
+		}
+		if patches != 2 {
+			t.Fatalf("patches = %d, want 2", patches)
+		}
+		wantPolls := previewLegacyCompleteFallbackPolls + 3
+		if polls != wantPolls {
+			t.Fatalf("polls = %d, want %d", polls, wantPolls)
+		}
+	})
+
+	t.Run("does not retry when legacy fallback PATCH gets invalid poster frame 409", func(t *testing.T) {
+		patches := 0
+		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method + " " + r.URL.Path {
+			case "GET /v1/appPreviews/prev-bad-tc":
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-bad-tc","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`)
+			case "PATCH /v1/appPreviews/prev-bad-tc":
+				patches++
+				writeAssetsTestJSON(w, http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","detail":"invalid time code","source":{"pointer":"/data/attributes/previewFrameTimeCode"}}]}`)
+			default:
+				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+			}
+		}))
+
+		ctx := asc.WithMediaPollInterval(context.Background(), time.Millisecond)
+		err := SetPreviewFrame(ctx, client, "prev-bad-tc", "00:99:00.000")
+		if err == nil {
+			t.Fatal("expected error for invalid poster frame")
+		}
+		if patches != 1 {
+			t.Fatalf("patches = %d, want 1", patches)
 		}
 	})
 }

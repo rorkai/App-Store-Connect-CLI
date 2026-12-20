@@ -164,6 +164,8 @@ func TestProductPagesExperimentTreatmentLocalizationPreviewSetsUploadFailureRoll
 		asctest.JSON(http.StatusCreated, `{"data":{"type":"appPreviewSets","id":"set-1","attributes":{"previewType":"IPHONE_65"}}}`))
 	reg.Register(asctest.POST("/v1/appPreviews").JSONBody(`{"data":{"type":"appPreviews","attributes":{"fileSize":13,"fileName":"preview.mov","mimeType":"video/quicktime"},"relationships":{"appPreviewSet":{"data":{"type":"appPreviewSets","id":"set-1"}}}}}`),
 		asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden","detail":"not allowed"}]}`))
+	reg.Register(asctest.GET("/v1/appPreviewSets/set-1/appPreviews"),
+		asctest.JSON(http.StatusOK, `{"data":[]}`))
 	deletedSet := false
 	reg.Register(asctest.DELETE("/v1/appPreviewSets/set-1"), func(req *http.Request) (*http.Response, error) {
 		deletedSet = true

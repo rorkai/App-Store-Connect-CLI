@@ -372,11 +372,12 @@ func uploadPreview(ctx context.Context, d *shared.Deps, c *asc.Client, setID str
 	if preview.existingID != "" && id == "" {
 		return "", "skip", fmt.Errorf("preview %s no longer belongs to set %s; retry", preview.existingID, setID)
 	}
+	trackedBase := assets.WithPreviewVideoStateTracking(shared.ContextWithoutTimeout(ctx))
 	if id == "" {
 		if len(existing) >= 3 {
 			return "", "upload", fmt.Errorf("preview set %s already contains three videos; no assets were deleted", setID)
 		}
-		uploadCtx, cancel := d.UploadTimeout(shared.ContextWithoutTimeout(ctx))
+		uploadCtx, cancel := d.UploadTimeout(trackedBase)
 		item, err := assets.UploadPreviewAsset(uploadCtx, c, setID, preview.stagedPath)
 		cancel()
 		id = item.AssetID
@@ -389,7 +390,7 @@ func uploadPreview(ctx context.Context, d *shared.Deps, c *asc.Client, setID str
 		if action == "skip" {
 			action = "update"
 		}
-		frameCtx, cancel := d.UploadTimeout(shared.ContextWithoutTimeout(ctx))
+		frameCtx, cancel := d.UploadTimeout(trackedBase)
 		err := assets.SetPreviewFrame(frameCtx, c, id, preview.PosterFrame)
 		cancel()
 		if err != nil {

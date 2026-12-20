@@ -152,6 +152,13 @@ func persistImportedSessionBySelectionLocked(selection backendSelection, key str
 			// Fail closed: a stale keychain entry must not remain ahead of a
 			// replacement written only to the file fallback.
 			wrapped := auth.WrapKeychainAccessError(err, "asc web auth login", "ASC_BYPASS_KEYCHAIN")
+			var restored *keychainAfterCommitRestoredError
+			if errors.As(err, &restored) {
+				if state.file != nil {
+					return errors.Join(wrapped, state.file.restore())
+				}
+				return wrapped
+			}
 			return errors.Join(wrapped, state.restore())
 		}
 		return nil
