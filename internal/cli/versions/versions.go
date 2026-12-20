@@ -1355,8 +1355,12 @@ func validateAttachBuildScopeResponse(resp *asc.BuildResponse, err error, buildI
 	if err := json.Unmarshal(resp.Data.Relationships, &relationships); err != nil {
 		return fmt.Errorf("failed to parse build %q scope relationships: %w", buildID, err)
 	}
-	if relationships.App.Data.Type != asc.ResourceTypeApps || strings.TrimSpace(relationships.App.Data.ID) != strings.TrimSpace(scope.AppID) {
-		return attachBuildScopeMismatchError{fmt.Errorf("build %q belongs to app %q, not %q", buildID, relationships.App.Data.ID, scope.AppID)}
+	if appID := strings.TrimSpace(relationships.App.Data.ID); relationships.App.Data.Type != asc.ResourceTypeApps || appID != strings.TrimSpace(scope.AppID) {
+		err := fmt.Errorf("build %q belongs to app %q, not %q", buildID, relationships.App.Data.ID, scope.AppID)
+		if relationships.App.Data.Type != asc.ResourceTypeApps || appID == "" {
+			return err
+		}
+		return attachBuildScopeMismatchError{err}
 	}
 	if relationships.PreReleaseVersion.Data.Type != asc.ResourceTypePreReleaseVersions || strings.TrimSpace(relationships.PreReleaseVersion.Data.ID) == "" {
 		return fmt.Errorf("build %q has no valid marketing train relationship", buildID)
@@ -1372,7 +1376,11 @@ func validateAttachBuildScopeResponse(resp *asc.BuildResponse, err error, buildI
 			continue
 		}
 		if !shared.IsEquivalentAppStoreVersion(scope.Version, resource.Attributes.Version) {
-			return attachBuildScopeMismatchError{fmt.Errorf("build %q belongs to marketing train %q, not version %q", buildID, trainID, scope.Version)}
+			err := fmt.Errorf("build %q belongs to marketing train %q, not version %q", buildID, trainID, scope.Version)
+			if strings.TrimSpace(resource.Attributes.Version) == "" {
+				return err
+			}
+			return attachBuildScopeMismatchError{err}
 		}
 		platform, err := shared.NormalizeAppStoreVersionPlatform(string(resource.Attributes.Platform))
 		if err != nil {

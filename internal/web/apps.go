@@ -249,7 +249,7 @@ func (c *Client) CreateApp(ctx context.Context, attrs AppCreateAttributes) (*App
 
 	var result AppResponse
 	if err := json.Unmarshal(respBody, &result); err != nil {
-		return nil, fmt.Errorf("failed to parse app response: %w", err)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to parse app response: %w", err)}
 	}
 	return &result, nil
 }

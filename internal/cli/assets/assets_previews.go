@@ -18,6 +18,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assetlibrary"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
@@ -1538,7 +1539,11 @@ func setPreviewFrames(ctx context.Context, client *asc.Client, items []asc.Asset
 		if err == nil {
 			continue
 		}
-		err = fmt.Errorf("preview %s poster frame: %w; the preview was kept, retry with asc video-previews set-poster-frame --id %s --time-code %s", item.AssetID, err, item.AssetID, timeCode)
+		if errfmt.PosterFrameRefused(err) {
+			err = fmt.Errorf("preview %s poster frame: %w; the preview was kept, set a different frame with asc video-previews set-poster-frame --id %s --time-code TIMECODE", item.AssetID, err, item.AssetID)
+		} else {
+			err = fmt.Errorf("preview %s poster frame: %w; the preview was kept, retry with asc video-previews set-poster-frame --id %s --time-code %s", item.AssetID, err, item.AssetID, timeCode)
+		}
 		failures = append(failures, asc.AssetUploadFailureItem{FileName: item.FileName, FilePath: item.FilePath, Error: err.Error()})
 		errs = append(errs, err)
 	}

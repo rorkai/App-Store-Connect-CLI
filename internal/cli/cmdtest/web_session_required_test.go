@@ -2,6 +2,9 @@ package cmdtest
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
 	"strings"
 	"testing"
 
@@ -38,6 +41,7 @@ func TestWebCommandsWithoutCachedSessionFailFastWithoutUsagePage(t *testing.T) {
 		args       []string
 		wantPrefix string
 		wantSuffix string
+		absentFile string
 	}{
 		{
 			name:       "privacy pull",
@@ -48,6 +52,7 @@ func TestWebCommandsWithoutCachedSessionFailFastWithoutUsagePage(t *testing.T) {
 			name:       "auth export",
 			args:       []string{"web", "auth", "export", "--output-path", "web-session.json"},
 			wantPrefix: "Error: no Apple web session is cached\n",
+			absentFile: "web-session.json",
 		},
 		{
 			name:       "agreements status",
@@ -75,6 +80,7 @@ func TestWebCommandsWithoutCachedSessionFailFastWithoutUsagePage(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			isolateEmptyWebSessionCache(t)
+			t.Chdir(t.TempDir())
 
 			code, stdout, stderr := runASCForExitCode(t, tc.args...)
 			if code != cmd.ExitUsage {
@@ -86,6 +92,11 @@ func TestWebCommandsWithoutCachedSessionFailFastWithoutUsagePage(t *testing.T) {
 			want := tc.wantPrefix + webSessionRequiredHint + tc.wantSuffix + "\n"
 			if stderr != want {
 				t.Fatalf("stderr =\n%q\nwant\n%q", stderr, want)
+			}
+			if tc.absentFile != "" {
+				if _, err := os.Stat(tc.absentFile); !errors.Is(err, fs.ErrNotExist) {
+					t.Fatalf("Stat(%q) error = %v, want the file not created", tc.absentFile, err)
+				}
 			}
 		})
 	}

@@ -233,6 +233,20 @@ type Client struct {
 	nextAllowedAt      time.Time
 }
 
+// UnreadableResponseError reports a request Apple answered whose response
+// body could not be read or decoded, so a write it carried may have applied.
+type UnreadableResponseError struct {
+	Err error
+}
+
+func (e *UnreadableResponseError) Error() string {
+	return e.Err.Error()
+}
+
+func (e *UnreadableResponseError) Unwrap() error {
+	return e.Err
+}
+
 // APIError wraps non-2xx internal web API responses.
 //
 // The raw body is retained for internal classification and tests, but Error()
@@ -2263,7 +2277,7 @@ func (c *Client) sendRequest(client *http.Client, ctx context.Context, method, f
 		if isDSASellerInfoRequestURL(req.URL) {
 			return nil, redactedDSAError(ctx, "DSA status response could not be read", err)
 		}
-		return nil, fmt.Errorf("failed to read response: %w", err)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to read response: %w", err)}
 	}
 	logWebAuthHTTP("iris_request", req, resp, respBody, nil)
 

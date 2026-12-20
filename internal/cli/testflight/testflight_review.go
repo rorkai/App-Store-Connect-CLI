@@ -959,6 +959,9 @@ Examples:
 			return func() error {
 				var err error
 				periodValue, err = normalizeBetaTesterUsagePeriod(*period)
+				if err == nil && periodValue == "" && shared.FlagProvided(fs, "period") {
+					err = unsupportedBetaTesterUsagePeriodError()
+				}
 				if err != nil {
 					fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err.Error())
 					return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticInvalidInput, "--period")

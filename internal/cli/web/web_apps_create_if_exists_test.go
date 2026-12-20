@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -210,21 +211,29 @@ func TestRunAppsCreateIfExistsFailKeepsCaptured409(t *testing.T) {
 
 func TestRunAppsCreateServerErrorPointsToIfExistsSkip(t *testing.T) {
 	const rerun = "asc web apps create --name 'ASC Test 20260216074703' --bundle-id " + ifExistsTestBundleID + " --sku " + ifExistsTestSKU + " --apple-id 'user@example.com' --if-exists skip"
+	const macRerun = "asc web apps create --name 'ASC Test 20260216074703' --bundle-id " + ifExistsTestBundleID + " --sku " + ifExistsTestSKU + " --apple-id 'user@example.com' --primary-locale de-DE --platform MAC_OS --version 2.0 --company-name '@@env:Acme Inc' --if-exists skip"
 	for _, tc := range []struct {
+		name     string
 		mode     shared.IfExistsMode
+		mac      bool
 		wantHint string
 	}{
-		{mode: "", wantHint: "Hint: Apple may have created the app even though the request failed. Do not rerun the plain create; rerun with --if-exists skip, which leaves an existing app with this bundle ID and SKU unchanged: " + rerun},
-		{mode: shared.IfExistsSkip, wantHint: "Hint: Apple may have created the app even though the request failed. Rerunning the same command is safe: --if-exists skip leaves an existing app with this bundle ID and SKU unchanged."},
+		{name: "mode=", wantHint: "Hint: Apple may have created the app even though the request failed. Do not rerun the plain create; rerun with --if-exists skip, which leaves an existing app with this bundle ID and SKU unchanged: " + rerun},
+		{name: "mode=skip", mode: shared.IfExistsSkip, wantHint: "Hint: Apple may have created the app even though the request failed. Rerunning the same command is safe: --if-exists skip leaves an existing app with this bundle ID and SKU unchanged."},
+		{name: "rerun keeps creation options", mac: true, wantHint: "Hint: Apple may have created the app even though the request failed. Do not rerun the plain create; rerun with --if-exists skip, which leaves an existing app with this bundle ID and SKU unchanged: " + macRerun},
 	} {
-		t.Run("mode="+string(tc.mode), func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			h := setupIfExistsCreateStatus(t, http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR"}]}`, emptyAppsResponse, emptyAppsResponse)
 
+			opts := ifExistsCreateOptions(tc.mode, true)
+			if tc.mac {
+				opts.PrimaryLocale, opts.Platform, opts.Version, opts.CompanyName = "de-DE", "MAC_OS", "2.0", "@env:Acme Inc"
+			}
 			d, depsStdout, depsStderr := newWebTestDeps()
 			d.Client = h.client
 			var err error
 			_, _ = runWithWebTestDeps(depsStdout, depsStderr, func() {
-				err = RunAppsCreate(context.Background(), d, ifExistsCreateOptions(tc.mode, true))
+				err = RunAppsCreate(context.Background(), d, opts)
 			})
 			if apiErr, ok := errors.AsType[*webcore.APIError](err); !ok || apiErr.Status != http.StatusInternalServerError {
 				t.Fatalf("expected wrapped web 500 (exit code unchanged), got %T %v", err, err)
@@ -239,28 +248,72 @@ func TestRunAppsCreateServerErrorPointsToIfExistsSkip(t *testing.T) {
 	}
 }
 
-func TestRunAppsCreateServerErrorKeepsAutoCreatedBundleID(t *testing.T) {
-	h := setupIfExistsCreateStatus(t, http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR"}]}`, emptyAppsResponse, emptyAppsResponse)
-	origEnsure, origDelete := ensureBundleIDFn, deleteBundleIDFn
-	t.Cleanup(func() { ensureBundleIDFn, deleteBundleIDFn = origEnsure, origDelete })
-	ensureBundleIDFn = func(context.Context, *shared.Deps, string, string, string) (bool, error) { return true, nil }
-	deleteBundleIDFn = func(_ context.Context, _ *shared.Deps, bundleID string) error {
-		t.Fatalf("deleted Bundle ID %q although Apple may have created the app", bundleID)
-		return nil
-	}
+func TestRunAppsCreateUncertainOutcomeKeepsAutoCreatedBundleID(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		status  int
+		body    io.Reader
+		wantErr func(error) bool
+	}{
+		{
+			name:   "server error",
+			status: http.StatusInternalServerError,
+			body:   strings.NewReader(`{"errors":[{"status":"500","code":"UNEXPECTED_ERROR"}]}`),
+			wantErr: func(err error) bool {
+				apiErr, ok := errors.AsType[*webcore.APIError](err)
+				return ok && apiErr.Status == http.StatusInternalServerError
+			},
+		},
+		{
+			name:    "created response cut off",
+			status:  http.StatusCreated,
+			body:    io.MultiReader(strings.NewReader(`{"data":`), iotest.ErrReader(io.ErrUnexpectedEOF)),
+			wantErr: func(err error) bool { return errors.Is(err, io.ErrUnexpectedEOF) },
+		},
+		{
+			name:   "created response not JSON",
+			status: http.StatusCreated,
+			body:   strings.NewReader(`<html>`),
+			wantErr: func(err error) bool {
+				_, ok := errors.AsType[*json.SyntaxError](err)
+				return ok
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			origResolve, origEnsure, origDelete := resolveAppCreateSessionFn, ensureBundleIDFn, deleteBundleIDFn
+			t.Cleanup(func() {
+				resolveAppCreateSessionFn, ensureBundleIDFn, deleteBundleIDFn = origResolve, origEnsure, origDelete
+			})
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: tc.status, Header: make(http.Header), Body: io.NopCloser(tc.body), Request: req}, nil
+			})
+			resolveAppCreateSessionFn = func(context.Context, string, string, string) (*webcore.AuthSession, string, error) {
+				return &webcore.AuthSession{Client: &http.Client{Transport: transport}}, "cache", nil
+			}
+			ensureBundleIDFn = func(context.Context, *shared.Deps, string, string, string) (bool, error) { return true, nil }
+			deleteBundleIDFn = func(_ context.Context, _ *shared.Deps, bundleID string) error {
+				t.Fatalf("deleted Bundle ID %q although Apple may have created the app", bundleID)
+				return nil
+			}
 
-	d, depsStdout, depsStderr := newWebTestDeps()
-	d.Client = h.client
-	var err error
-	_, stderr := runWithWebTestDeps(depsStdout, depsStderr, func() {
-		err = RunAppsCreate(context.Background(), d, ifExistsCreateOptions("", true))
-	})
-	if apiErr, ok := errors.AsType[*webcore.APIError](err); !ok || apiErr.Status != http.StatusInternalServerError {
-		t.Fatalf("expected wrapped web 500, got %T %v", err, err)
-	}
-	wantLine := `Bundle ID "` + ifExistsTestBundleID + `" was kept because Apple may have created an app that uses it.`
-	if !strings.Contains(stderr, wantLine) {
-		t.Fatalf("stderr = %q, want %q", stderr, wantLine)
+			d, depsStdout, depsStderr := newWebTestDeps()
+			var err error
+			_, stderr := runWithWebTestDeps(depsStdout, depsStderr, func() {
+				err = RunAppsCreate(context.Background(), d, ifExistsCreateOptions("", true))
+			})
+			if !tc.wantErr(err) {
+				t.Fatalf("unexpected error %T %v", err, err)
+			}
+			wantLine := `Bundle ID "` + ifExistsTestBundleID + `" was kept because Apple may have created an app that uses it.`
+			if !strings.Contains(stderr, wantLine) {
+				t.Fatalf("stderr = %q, want %q", stderr, wantLine)
+			}
+			const wantHint = "Hint: Apple may have created the app even though the request failed. Do not rerun the plain create; rerun with --if-exists skip"
+			if got := errfmt.FormatStderr(err); !strings.Contains(got, wantHint) {
+				t.Fatalf("stderr = %q\nwant hint %q", got, wantHint)
+			}
+		})
 	}
 }
 

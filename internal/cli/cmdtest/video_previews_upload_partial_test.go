@@ -155,7 +155,7 @@ func TestVideoPreviewsUploadPosterFrame(t *testing.T) {
 	tests := []struct {
 		name         string
 		timeCode     string
-		outcomes     []string // per file: "ok", "error" (PATCH 409), "stale" (PATCH and read-back keep Apple's default), "late" (read-back matches after a stale PATCH echo)
+		outcomes     []string // per file: "ok", "error" (PATCH 409), "refused" (PATCH 409 pointing at previewFrameTimeCode), "stale" (PATCH and read-back keep Apple's default), "late" (read-back matches after a stale PATCH echo)
 		video        []string // videoDeliveryState on each file's successive GETs, the first being the delivery poll; the last repeats
 		cancelOnGet  int      // cancel the run on this GET of the first file
 		wantFailures []string
@@ -166,6 +166,7 @@ func TestVideoPreviewsUploadPosterFrame(t *testing.T) {
 		{name: "unfinished video processing keeps the preview", timeCode: timeCode, outcomes: []string{"ok"}, video: []string{"PROCESSING"}, cancelOnGet: 2, wantFailures: []string{"timed out"}},
 		{name: "read-back match after a stale echo succeeds", timeCode: timeCode, outcomes: []string{"late"}},
 		{name: "patch failure keeps the preview and reports the retry", timeCode: timeCode, outcomes: []string{"error"}, wantFailures: []string{"poster frame not changed"}},
+		{name: "refused time code keeps the preview and asks for a different one", timeCode: timeCode, outcomes: []string{"refused"}, wantFailures: []string{"set a different frame with asc video-previews set-poster-frame --id preview-1 --time-code TIMECODE"}},
 		{name: "read-back mismatch is a failure", timeCode: timeCode, outcomes: []string{"stale"}, wantFailures: []string{`read back "` + appleDefault + `"`}},
 		{name: "one file's failure does not hide or stop another's", timeCode: timeCode, outcomes: []string{"error", "stale"}, wantFailures: []string{"poster frame not changed", `read back "` + appleDefault + `"`}},
 	}
@@ -254,6 +255,8 @@ func TestVideoPreviewsUploadPosterFrame(t *testing.T) {
 					switch test.outcomes[i] {
 					case "error":
 						return jsonHTTPResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"poster frame not changed","detail":"poster frame not changed"}]}`), nil
+					case "refused":
+						return jsonHTTPResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"Apple conflict detail.","source":{"pointer":"/data/attributes/previewFrameTimeCode"}}]}`), nil
 					case "ok":
 						readBack[i] = timeCode
 					case "late":
@@ -340,7 +343,8 @@ func TestVideoPreviewsUploadPosterFrame(t *testing.T) {
 			for i, want := range test.wantFailures {
 				retry := fmt.Sprintf("asc video-previews set-poster-frame --id preview-%d --time-code %s", i+1, test.timeCode)
 				failure := receipt.Failures[i]
-				if failure.FileName != fmt.Sprintf("%02d.mov", i+1) || !strings.Contains(failure.Error, want) || !strings.Contains(failure.Error, retry) || !strings.Contains(err.Error(), want) {
+				refused := test.outcomes[i] == "refused"
+				if failure.FileName != fmt.Sprintf("%02d.mov", i+1) || !strings.Contains(failure.Error, want) || strings.Contains(failure.Error, retry) == refused || !strings.Contains(err.Error(), want) || (refused && strings.Contains(err.Error(), retry)) {
 					t.Fatalf("failure %d = %+v, err = %v, want %q and %q", i, failure, err, want, retry)
 				}
 			}
