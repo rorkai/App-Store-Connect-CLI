@@ -50,6 +50,8 @@ var flagAliases = []flagAliasCase{
 	{"analytics download", "dir", "output-dir"},
 	{"analytics sales", "output-file", "output"},
 	{"analytics sales", "output-path", "output"},
+	{"finance reports", "output-file", "output"},
+	{"finance reports", "output-path", "output"},
 	{"api", "data", "body"},
 	{"api", "url-params", "query"},
 	{"app-events delete", "id", "event-id"},

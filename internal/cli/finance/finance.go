@@ -40,6 +40,8 @@ func newFinanceReportsCommand(d *shared.Deps) *ffcli.Command {
 	region := fs.String("region", "", "Region code (e.g., US, ZZ, Z1; see 'asc finance regions')")
 	date := fs.String("date", "", "Report date (YYYY-MM, Apple fiscal month)")
 	output := fs.String("output", "", "Output file path (default: finance_report_{date}_{type}_{region}.tsv.gz)")
+	shared.BindFlagAlias(fs, "output-file", "output")
+	shared.BindFlagAlias(fs, "output-path", "output")
 	decompress := fs.Bool("decompress", false, "Decompress gzip output to .tsv")
 	outputFlags := shared.BindMetadataOutputFlags(fs)
 
