@@ -104,10 +104,12 @@ func writeJSONError(w io.Writer, exitCode int, failureType, commandName string, 
 			} else if token := errfmt.JSONBearerTokenRecoveryHint(err); token != "" {
 				failure.Hint = recovery + " " + token
 			}
-		} else if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); !unknown {
-			if recovery := errfmt.JSONRecoveryHint(commandName, err); recovery != "" {
-				failure.Hint = recovery
+		} else if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); unknown {
+			if token := errfmt.JSONBearerTokenRecoveryHint(err); token != "" {
+				failure.Hint = failure.Hint + " " + token
 			}
+		} else if recovery := errfmt.JSONRecoveryHint(commandName, err); recovery != "" {
+			failure.Hint = recovery
 		}
 	}
 	if exitCode == ExitUsage && errors.Is(err, api.ErrUnsupportedInputFlag) {

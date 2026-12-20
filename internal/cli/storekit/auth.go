@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/99designs/keyring"
@@ -181,8 +180,7 @@ Examples:
 			}
 			credentials, err := storekitapi.ListCredentials()
 			if err != nil && !errors.Is(err, config.ErrNotFound) {
-				namedProfile := strings.TrimSpace(os.Getenv("ASC_STOREKIT_PROFILE")) != ""
-				return wrapKeychainReadError(fmt.Errorf("storekit auth status: %w", err), namedProfile)
+				return wrapKeychainStatusError(fmt.Errorf("storekit auth status: %w", err))
 			}
 			activeCredentials, activeSource, activeErr := resolveCredentialsWithSource(commonFlags{})
 			if activeErr == nil && activeSource == "ASC_STOREKIT_* environment credentials" {

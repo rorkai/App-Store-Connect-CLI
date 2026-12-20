@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -974,33 +975,38 @@ func TestGitLabSecureFilesErrorPreservationAndUploadDeadlineMarker(t *testing.T)
 		t.Fatalf("upload() expired upload deadline error = %v, want context.DeadlineExceeded marked with asc.ErrUploadDeadline", err)
 	}
 
-	afterHeadersExpired, err := NewGitLabSecureFilesStore(GitLabSecureFilesOptions{
-		Host:      "https://gitlab.example.com",
-		ProjectID: gitLabTestProject,
-		Prefix:    gitLabTestPrefix,
-		Token:     gitLabTestToken,
-		HTTPClient: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-			return &http.Response{
-				StatusCode: http.StatusCreated,
-				Header:     http.Header{"Content-Type": []string{"application/json"}},
-				Body: io.NopCloser(funcReader(func([]byte) (int, error) {
-					<-req.Context().Done()
-					return 0, req.Context().Err()
-				})),
-				Request: req,
-			}, nil
-		})},
-		UploadContext: func(ctx context.Context) (context.Context, context.CancelFunc) {
-			return context.WithTimeout(ctx, 5*time.Millisecond)
-		},
+	synctest.Test(t, func(t *testing.T) {
+		afterHeadersExpired, err := NewGitLabSecureFilesStore(GitLabSecureFilesOptions{
+			Host:      "https://gitlab.example.com",
+			ProjectID: gitLabTestProject,
+			Prefix:    gitLabTestPrefix,
+			Token:     gitLabTestToken,
+			HTTPClient: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Context().Err() != nil {
+					t.Fatalf("request context expired before response headers arrived: %v", req.Context().Err())
+				}
+				return &http.Response{
+					StatusCode: http.StatusCreated,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body: io.NopCloser(funcReader(func([]byte) (int, error) {
+						<-req.Context().Done()
+						return 0, req.Context().Err()
+					})),
+					Request: req,
+				}, nil
+			})},
+			UploadContext: func(ctx context.Context) (context.Context, context.CancelFunc) {
+				return context.WithTimeout(ctx, 5*time.Millisecond)
+			},
+		})
+		if err != nil {
+			t.Fatalf("NewGitLabSecureFilesStore() error: %v", err)
+		}
+		err = afterHeadersExpired.upload(context.Background(), name, []byte("ciphertext"))
+		if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, asc.ErrUploadDeadline) {
+			t.Fatalf("upload() body-read upload-deadline error = %v, want context.DeadlineExceeded marked with asc.ErrUploadDeadline", err)
+		}
 	})
-	if err != nil {
-		t.Fatalf("NewGitLabSecureFilesStore() error: %v", err)
-	}
-	err = afterHeadersExpired.upload(context.Background(), name, []byte("ciphertext"))
-	if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, asc.ErrUploadDeadline) {
-		t.Fatalf("upload() body-read upload-deadline error = %v, want context.DeadlineExceeded marked with asc.ErrUploadDeadline", err)
-	}
 
 	afterHeadersLive := newUploadStore(func(req *http.Request) (*http.Response, error) {
 		assertUploadContext(req)

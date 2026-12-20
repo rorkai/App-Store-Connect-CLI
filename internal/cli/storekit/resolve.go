@@ -167,6 +167,20 @@ func wrapKeychainSwitchError(err error) error {
 	return shared.WithRecoveryHints(err, string(hint), hint)
 }
 
+func wrapKeychainStatusError(err error) error {
+	if !errors.Is(err, auth.ErrKeychainReadFailed) {
+		return err
+	}
+	var hint shared.JSONHint
+	if errors.Is(err, auth.ErrKeychainAccessDenied) || errors.Is(err, auth.ErrKeychainInteractionNotAllowed) {
+		hint = `Run ` + "`asc storekit auth status`" + ` once in Terminal and choose "Always Allow", or set ASC_STOREKIT_BYPASS_KEYCHAIN=1 to inspect config-file profiles without reading the keychain.`
+	} else {
+		hint = `Check StoreKit keychain access, or set ASC_STOREKIT_BYPASS_KEYCHAIN=1 to inspect config-file profiles without reading the keychain.`
+	}
+	err = shared.WithDiagnostic(err, shared.DiagnosticDependencyFailed, "")
+	return shared.WithRecoveryHints(err, string(hint), hint)
+}
+
 func wrapKeychainLogoutError(err error) error {
 	if !errors.Is(err, auth.ErrKeychainReadFailed) {
 		return err

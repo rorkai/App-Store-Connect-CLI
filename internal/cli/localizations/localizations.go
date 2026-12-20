@@ -1121,6 +1121,13 @@ func localizationUploadReportedError(failed int, uploadErr error, artifactError 
 	cause := shared.KeepReadOnlyRefusal(nil, uploadErr)
 	if cause == nil {
 		cause = firstJoinedError(uploadErr)
+		if unknown, ok := errors.AsType[*shared.MutationOutcomeUnknownError](uploadErr); ok {
+			if cause == nil {
+				cause = unknown
+			} else if _, already := errors.AsType[*shared.MutationOutcomeUnknownError](cause); !already {
+				cause = errors.Join(cause, unknown)
+			}
+		}
 	}
 	return shared.NewReportedError(shared.NewBatchWriteError(message, cause))
 }

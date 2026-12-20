@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -13,26 +14,27 @@ import (
 func TestContextWithAssetUploadTimeout(t *testing.T) {
 	t.Setenv("ASC_TIMEOUT", "2s")
 	t.Setenv("ASC_UPLOAD_TIMEOUT", "45s")
-	ctx, cancel := contextWithAssetUploadTimeout(context.Background(), &shared.Deps{ResolveTimeout: shared.ResolveTimeoutSetting})
-	defer cancel()
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := contextWithAssetUploadTimeout(context.Background(), &shared.Deps{ResolveTimeout: shared.ResolveTimeoutSetting})
+		defer cancel()
 
-	deadline, ok := ctx.Deadline()
-	if !ok {
-		t.Fatal("expected context deadline to be set")
-	}
-	remaining := time.Until(deadline)
-	if remaining <= 10*time.Second || remaining > 46*time.Second {
-		t.Fatalf("remaining upload timeout = %v, want ASC_UPLOAD_TIMEOUT (~45s) rather than ASC_TIMEOUT (2s)", remaining)
-	}
+		deadline, ok := ctx.Deadline()
+		if !ok {
+			t.Fatal("expected context deadline to be set")
+		}
+		if remaining := time.Until(deadline); remaining != 45*time.Second {
+			t.Fatalf("remaining upload timeout = %v, want %v", remaining, 45*time.Second)
+		}
 
-	expiredCtx, expiredCancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
-	defer expiredCancel()
-	if err := markAssetUploadDeadline(expiredCtx, context.DeadlineExceeded); !errors.Is(err, asc.ErrUploadDeadline) {
-		t.Fatalf("markAssetUploadDeadline(expired) = %v, want asc.ErrUploadDeadline", err)
-	}
-	if err := markAssetUploadDeadline(ctx, context.DeadlineExceeded); errors.Is(err, asc.ErrUploadDeadline) {
-		t.Fatalf("markAssetUploadDeadline(live) = %v, must not mark asc.ErrUploadDeadline when upload context is still active", err)
-	}
+		expiredCtx, expiredCancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+		defer expiredCancel()
+		if err := markAssetUploadDeadline(expiredCtx, context.DeadlineExceeded); !errors.Is(err, asc.ErrUploadDeadline) {
+			t.Fatalf("markAssetUploadDeadline(expired) = %v, want asc.ErrUploadDeadline", err)
+		}
+		if err := markAssetUploadDeadline(ctx, context.DeadlineExceeded); errors.Is(err, asc.ErrUploadDeadline) {
+			t.Fatalf("markAssetUploadDeadline(live) = %v, must not mark asc.ErrUploadDeadline when upload context is still active", err)
+		}
+	})
 }
 
 func TestParseOfferCodeEligibilities(t *testing.T) {
