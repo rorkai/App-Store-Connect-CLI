@@ -128,11 +128,11 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 		if errors.Is(err, os.ErrExist) {
 			return analyticsOutputDirExists(outputDir)
 		}
-		return fmt.Errorf("create output directory: %w", err)
+		return analyticsOutputDirError(fmt.Errorf("create output directory: %w", err))
 	}
 	info, err := parent.Lstat(destination)
 	if err != nil {
-		return fmt.Errorf("inspect output directory: %w", err)
+		return analyticsOutputDirError(fmt.Errorf("inspect output directory: %w", err))
 	}
 	defer func() {
 		if resultErr == nil {
