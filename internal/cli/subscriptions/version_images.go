@@ -40,7 +40,6 @@ Examples:
 func newSubscriptionsVersionImagesListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("versions images list", flag.ExitOnError)
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "subscriptionVersions", "Subscription version ID")
-	shared.BindFlagAlias(fs, "id", "version-id")
 	fields := fs.String("fields", "", "Sparse fields for subscriptionImages")
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", shared.NextFlagUsage)
@@ -94,7 +93,6 @@ func newSubscriptionsVersionImagesListCommand(d *shared.Deps) *ffcli.Command {
 func newSubscriptionsVersionImagesPrimaryCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("versions images primary", flag.ExitOnError)
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "subscriptionVersions", "Subscription version ID")
-	shared.BindFlagAlias(fs, "id", "version-id")
 	fields := fs.String("fields", "", "Sparse fields for subscriptionImages")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
@@ -128,7 +126,6 @@ func newSubscriptionsVersionImagesPrimaryCommand(d *shared.Deps) *ffcli.Command 
 func newSubscriptionsVersionImagesLinksCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("versions images links", flag.ExitOnError)
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "subscriptionVersions", "Subscription version ID")
-	shared.BindFlagAlias(fs, "id", "version-id")
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", shared.NextFlagUsage)
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
@@ -176,7 +173,6 @@ func newSubscriptionsVersionImagesLinksCommand(d *shared.Deps) *ffcli.Command {
 func newSubscriptionsVersionImagesPrimaryLinkCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("versions images primary-link", flag.ExitOnError)
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "subscriptionVersions", "Subscription version ID")
-	shared.BindFlagAlias(fs, "id", "version-id")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name: "primary-link", ShortUsage: "asc subscriptions versions images primary-link --version-id \"VERSION_ID\"", ShortHelp: "View the singular image linkage.",
@@ -228,7 +224,6 @@ func newSubscriptionsVersionImagesViewCommand(d *shared.Deps) *ffcli.Command {
 func newSubscriptionsVersionImagesUploadCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("versions images upload", flag.ExitOnError)
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "subscriptionVersions", "Subscription version ID")
-	shared.BindFlagAlias(fs, "id", "version-id")
 	filePath := fs.String("file", "", "Path to image file")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
