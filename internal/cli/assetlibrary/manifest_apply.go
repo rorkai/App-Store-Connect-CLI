@@ -327,10 +327,16 @@ Keep this journal to resume and to reuse completed sources for additional locale
 					if entry.MediaType == "IMAGE" {
 						result, e := client.UploadAssetLibraryImageWithCategory(uploadCtx, d.IO.ErrOut, plan.LibraryID, filepath.Base(entry.File), file, entry.FileSize, creativeAssetCategory, name, d.Timeout)
 						source.AssetID, source.State = result.ImageID, result.State
+						if e != nil {
+							e = libraryImageDeadlineError(uploadCtx, result, e)
+						}
 						err = e
 					} else {
 						result, e := client.UploadAssetLibraryVideoWithCategory(uploadCtx, d.IO.ErrOut, plan.LibraryID, filepath.Base(entry.File), file, entry.FileSize, creativeAssetCategory, name, entry.PreviewFrameTimeCode, d.Timeout)
 						source.AssetID, source.State = result.VideoID, result.State
+						if e != nil {
+							e = libraryVideoDeadlineError(uploadCtx, result, e)
+						}
 						err = e
 					}
 					cancel()

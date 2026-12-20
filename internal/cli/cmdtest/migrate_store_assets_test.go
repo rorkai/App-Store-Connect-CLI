@@ -282,7 +282,7 @@ func TestMigrateStoreAssetsProductionRoundTrip(t *testing.T) {
 			}
 			return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`), nil
 		case "GET /v1/appPreviews/VIDEO":
-			return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`), nil
+			return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"videoDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:01.000"}}}`), nil
 		default:
 			return nil, fmt.Errorf("unexpected %s during %s", key, phase)
 		}

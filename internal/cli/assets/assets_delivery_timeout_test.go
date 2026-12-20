@@ -32,10 +32,27 @@ func TestWaitForAssetDeliveryStateTimeoutReportsObservedState(t *testing.T) {
 					return &asc.AssetDeliveryState{State: tc.state}, nil
 				})
 				diagnostic, ok := shared.DiagnosticFromError(err)
-				if !errors.Is(err, context.DeadlineExceeded) || (ok && diagnostic.Code == shared.DiagnosticStateNotReady) != tc.wantNotReady {
-					t.Fatalf("error %v, diagnostic %+v (ok=%v), want state_not_ready=%v", err, diagnostic, ok, tc.wantNotReady)
+				if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, asc.ErrUploadDeadline) || (ok && diagnostic.Code == shared.DiagnosticStateNotReady) != tc.wantNotReady {
+					t.Fatalf("error %v, diagnostic %+v (ok=%v), want deadline+uploadDeadline and state_not_ready=%v", err, diagnostic, ok, tc.wantNotReady)
 				}
 			})
 		})
+	}
+}
+
+func TestWaitForAssetDeliveryStateCanceledDoesNotReportTimeout(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := waitForAssetDeliveryState(ctx, "preview-1", func(ctx context.Context) (*asc.AssetDeliveryState, error) {
+		return nil, ctx.Err()
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+	if errors.Is(err, asc.ErrUploadDeadline) {
+		t.Fatalf("canceled wait must not be marked as upload deadline: %v", err)
+	}
+	if diagnostic, ok := shared.DiagnosticFromError(err); ok {
+		t.Fatalf("canceled wait must not carry timeout diagnostic: %+v", diagnostic)
 	}
 }

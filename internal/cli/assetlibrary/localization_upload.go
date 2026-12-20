@@ -72,7 +72,7 @@ func uploadToLocalization(ctx context.Context, d *shared.Deps, client *asc.Clien
 		return nil, err
 	}
 	if total := len(existing) + len(upload.Files); total > maxCount {
-		return nil, fmt.Errorf("placement group %s allows %d placement(s) for %s; the localization has %d and this upload adds %d. Remove placements with asc asset-library placements delete, or upload fewer files", group, maxCount, upload.PlacementType, len(existing), len(upload.Files))
+		return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("placement group %s allows %d placement(s) for %s; the localization has %d and this upload adds %d. Remove placements with asc asset-library placements delete, or upload fewer files", group, maxCount, upload.PlacementType, len(existing), len(upload.Files))), shared.DiagnosticResourceConflict, "")
 	}
 	files, err := prepareLibraryFiles(ctx, d, upload, group, reference)
 	defer func() {
@@ -225,8 +225,24 @@ func prepareLibraryVideo(ctx context.Context, d *shared.Deps, command, path, gro
 		defer cancel()
 		telemetry.RecordVideoUpload(uploadCtx, staged.size)
 		result, err := client.UploadAssetLibraryVideoWithCategory(uploadCtx, d.IO.ErrOut, libraryID, filepath.Base(path), staged.file, staged.size, nativeMediaCategory, "", "", d.Timeout)
+		if err != nil {
+			err = libraryVideoDeadlineError(uploadCtx, result, err)
+		}
 		return result.VideoID, err
 	}}, nil
+}
+
+// libraryVideoDeadlineError marks an upload deadline hit and, once the video
+// was committed, says that Apple may still finish processing it.
+func libraryVideoDeadlineError(uploadCtx context.Context, result asc.AssetLibraryVideoUploadResult, err error) error {
+	if !errors.Is(uploadCtx.Err(), context.DeadlineExceeded) {
+		return err
+	}
+	err = asc.MarkUploadDeadline(err)
+	if !result.Uploaded || result.VideoID == "" {
+		return err
+	}
+	return fmt.Errorf("%w; the video was uploaded and App Store Connect may still finish processing it; check it with `asc asset-library videos view --id %s`", err, result.VideoID)
 }
 
 // matchLibraryImageSpec leaves file rewound for upload.

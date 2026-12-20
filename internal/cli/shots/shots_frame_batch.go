@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -178,6 +179,17 @@ func runFrameBatch(ctx context.Context, opts frameBatchOptions) error {
 	return shared.NewStderrReportedError(errors.New(message))
 }
 
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
+}
+
 // renderFrameBatch frames jobs with up to workers renders in flight and
 // returns one receipt row per job in input order, whatever order the renders
 // finish in. Each render is an independent Koubou run with its own snapshot,
@@ -185,6 +197,13 @@ func runFrameBatch(ctx context.Context, opts frameBatchOptions) error {
 func renderFrameBatch(ctx context.Context, inputRoot, outputRoot rootfs.Root, jobs []frameBatchJob, settings frameRenderSettings, store *frameResumeStore, workers int) []asc.ScreenshotFrameBatchFile {
 	files := make([]asc.ScreenshotFrameBatchFile, len(jobs))
 	workers = max(1, min(workers, len(jobs)))
+	if workers > 1 && settings.deps != nil && settings.deps.IO != nil && settings.deps.IO.ErrOut != nil {
+		ioCopy := *settings.deps.IO
+		ioCopy.ErrOut = &lockedWriter{w: ioCopy.ErrOut}
+		depsCopy := *settings.deps
+		depsCopy.IO = &ioCopy
+		settings.deps = &depsCopy
+	}
 	next := make(chan int)
 	var wg sync.WaitGroup
 	for range workers {

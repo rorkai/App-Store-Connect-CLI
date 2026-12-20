@@ -166,8 +166,11 @@ func waitForAssetDeliveryState(ctx context.Context, assetID string, fetch func(c
 		return struct{}{}, false, nil
 	}, asc.PollOptions{})
 	if err != nil {
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return lastState, shared.MediaDeliveryTimeout(fmt.Errorf("timed out waiting for asset %s delivery: %w", assetID, err), lastState)
+		if errors.Is(err, context.Canceled) {
+			return lastState, fmt.Errorf("canceled waiting for asset %s delivery: %w", assetID, err)
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			return lastState, shared.MediaDeliveryTimeout(asc.MarkUploadDeadline(fmt.Errorf("timed out waiting for asset %s delivery: %w", assetID, err)), lastState)
 		}
 		return lastState, err
 	}

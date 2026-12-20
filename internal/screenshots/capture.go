@@ -71,6 +71,18 @@ func CaptureWithProvider(ctx context.Context, req CaptureRequest, p Provider) (r
 		}
 		return result, nil
 	}
+	if isMacOSProvider(p) {
+		root, err := rootfs.New(req.OutputDir)
+		if err != nil {
+			return nil, fmt.Errorf("open capture output directory: %w", err)
+		}
+		req.OutputDir = root.Path()
+		result, captureErr := captureWithRootProvider(ctx, req, root, p)
+		if err := errors.Join(captureErr, root.Close()); err != nil {
+			return nil, err
+		}
+		return result, nil
+	}
 
 	pngPath, err := p.Capture(ctx, req)
 	if err != nil {

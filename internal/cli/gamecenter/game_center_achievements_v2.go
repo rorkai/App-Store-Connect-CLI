@@ -314,7 +314,7 @@ Examples:
 				return fmt.Errorf("game-center achievements v2 images upload: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.UploadTimeout(ctx)
 			defer cancel()
 
 			result, err := client.UploadGameCenterAchievementImageV2(requestCtx, locID, path)

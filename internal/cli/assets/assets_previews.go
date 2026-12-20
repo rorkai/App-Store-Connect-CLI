@@ -873,23 +873,6 @@ func findPreviewSet(ctx context.Context, client *asc.Client, localizationID, pre
 	}, nil
 }
 
-func ensurePreviewSet(ctx context.Context, client *asc.Client, localizationID, previewType string) (asc.Resource[asc.AppPreviewSetAttributes], error) {
-	resp, err := client.GetAppPreviewSets(ctx, localizationID)
-	if err != nil {
-		return asc.Resource[asc.AppPreviewSetAttributes]{}, err
-	}
-	for _, set := range resp.Data {
-		if strings.EqualFold(set.Attributes.PreviewType, previewType) {
-			return set, nil
-		}
-	}
-	created, err := client.CreateAppPreviewSet(ctx, localizationID, previewType)
-	if err != nil {
-		return asc.Resource[asc.AppPreviewSetAttributes]{}, err
-	}
-	return created.Data, nil
-}
-
 type previewUploadModeKey struct{}
 
 type previewUploadMode struct {
@@ -1106,20 +1089,20 @@ func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, loc
 		}
 	}
 	if len(files) > maxPreviewsPerSet {
-		return asc.AppPreviewUploadResult{}, fmt.Errorf(
+		return asc.AppPreviewUploadResult{}, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf(
 			"preview sets accept at most %d files after checksum filtering; got %d",
 			maxPreviewsPerSet,
 			len(files),
-		)
+		)), shared.DiagnosticInvalidInput, "--path")
 	}
 	if !replace && len(existingPreviews)+len(files) > maxPreviewsPerSet {
-		return asc.AppPreviewUploadResult{}, fmt.Errorf(
+		return asc.AppPreviewUploadResult{}, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf(
 			"preview set %q already contains %d preview(s); uploading %d more would exceed the preview set limit of %d; use --replace --confirm or remove existing previews first",
 			set.ID,
 			len(existingPreviews),
 			len(files),
 			maxPreviewsPerSet,
-		)
+		)), shared.DiagnosticResourceConflict, "")
 	}
 
 	if dryRun {
@@ -1151,13 +1134,16 @@ func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, loc
 			Results:               results,
 		}, nil
 	}
+	setCreated := false
 	if set.ID == "" && len(files) > 0 {
 		createCtx, createCancel := d.Timeout(ctx)
-		set, err = ensurePreviewSet(createCtx, client, localizationID, previewType)
+		created, createErr := client.CreateAppPreviewSet(createCtx, localizationID, previewType)
 		createCancel()
-		if err != nil {
-			return asc.AppPreviewUploadResult{}, err
+		if createErr != nil {
+			return asc.AppPreviewUploadResult{}, createErr
 		}
+		set = created.Data
+		setCreated = true
 	}
 
 	uploadCtx, cancel := ContextWithAssetUploadTimeoutWith(withAssetUploadWork(ctx, files), d)
@@ -1169,7 +1155,7 @@ func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, loc
 		}
 	}
 
-	uploadedResults, err := uploadPreviewFiles(uploadCtx, ctx, d.Timeout, client, set.ID, files, uploadPreviewAsset)
+	uploadedResults, err := uploadPreviewFilesWithSetCleanup(uploadCtx, ctx, d.Timeout, client, set.ID, setCreated, files, uploadPreviewAsset)
 	result := asc.AppPreviewUploadResult{
 		VersionLocalizationID: localizationID,
 		SetID:                 set.ID,
@@ -1307,7 +1293,7 @@ func uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase context.Context, t
 					defer rollbackCancel()
 					items, cleanupErr := deleteUploadedPreviews(rollbackCtx, client, rollbackItems)
 					if cleanupErr == nil && setCreated {
-						if err := client.DeleteAppPreviewSet(rollbackCtx, setID); err != nil {
+						if err := client.DeleteAppPreviewSet(rollbackCtx, setID); err != nil && !asc.IsNotFound(err) {
 							cleanupErr = fmt.Errorf("delete preview set %q: %w", setID, err)
 						}
 					}
@@ -1548,6 +1534,11 @@ func setPreviewFrames(ctx context.Context, client *asc.Client, items []asc.Asset
 		errs = append(errs, err)
 	}
 	return failures, errors.Join(errs...)
+}
+
+// SetPreviewFrame waits for Apple to finish video processing and sets the preview poster frame timecode.
+func SetPreviewFrame(ctx context.Context, client *asc.Client, previewID, timeCode string) error {
+	return setPreviewFrame(ctx, client, previewID, timeCode)
 }
 
 func setPreviewFrame(ctx context.Context, client *asc.Client, previewID, timeCode string) error {

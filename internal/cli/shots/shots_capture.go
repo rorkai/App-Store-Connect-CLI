@@ -2,7 +2,6 @@ package shots
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -85,10 +84,7 @@ macOS: app must be running. Captures the frontmost visible window by bundle ID.
 
 			result, err := screenshots.Capture(timeoutCtx, req)
 			if err != nil {
-				if errors.Is(err, screenshots.ErrAXeRequired) {
-					err = classifyRunPreflightError(err, false)
-				}
-				return fmt.Errorf("screenshots capture: %w", err)
+				return fmt.Errorf("screenshots capture: %w", classifyRunPreflightError(err, false))
 			}
 
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
