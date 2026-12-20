@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assets"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
@@ -80,7 +81,7 @@ func resolvePreviewMatch(ctx context.Context, d *shared.Deps, client *asc.Client
 	return nil
 }
 
-func (p *ImportPlan) checkPreviewMatches(ctx context.Context, client *asc.Client) error {
+func (p *ImportPlan) checkPreviewMatches(ctx, trackedBase context.Context, client *asc.Client) error {
 	checked := map[string][]asc.Resource[asc.AppPreviewAttributes]{}
 	for i := range p.Previews {
 		preview := &p.Previews[i]
@@ -94,6 +95,9 @@ func (p *ImportPlan) checkPreviewMatches(ctx context.Context, client *asc.Client
 			items, err = previewItems(ctx, p.deps, client, group.SetID)
 			if err != nil {
 				return err
+			}
+			for _, item := range items {
+				assets.ObservePreviewVideoState(trackedBase, item.ID, item.Attributes)
 			}
 			checked[group.SetID] = items
 		}

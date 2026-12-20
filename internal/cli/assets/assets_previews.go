@@ -1366,7 +1366,7 @@ func uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase context.Context, t
 						verifyFailed := false
 						_, deleteErr := asc.RetryGuardedMutation(rollbackCtx, func(attemptCtx context.Context, _ bool) (struct{}, error) {
 							verifyFailed = false
-							remaining, listErr := client.GetAppPreviews(attemptCtx, setID)
+							remaining, listErr := client.GetAppPreviews(asc.WithNoRedirectReads(attemptCtx), setID)
 							if listErr != nil {
 								if asc.IsNotFound(listErr) {
 									return struct{}{}, nil

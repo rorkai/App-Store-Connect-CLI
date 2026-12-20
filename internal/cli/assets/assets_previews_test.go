@@ -1715,6 +1715,12 @@ func TestSetPreviewFrameLegacyAndVideoDeliveryStateHandling(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected error for invalid poster frame")
 		}
+		if !strings.Contains(err.Error(), "invalid time code") {
+			t.Fatalf("expected invalid time code error, got %v", err)
+		}
+		if polls != previewLegacyCompleteFallbackPolls {
+			t.Fatalf("polls = %d, want %d", polls, previewLegacyCompleteFallbackPolls)
+		}
 		if patches != 1 {
 			t.Fatalf("patches = %d, want 1", patches)
 		}

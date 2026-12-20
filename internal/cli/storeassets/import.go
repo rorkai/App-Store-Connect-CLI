@@ -129,7 +129,8 @@ func (p *ImportPlan) Apply(ctx context.Context, client *asc.Client, localeToID m
 	if err := p.checkHeaderTargets(ctx, client); err != nil {
 		return nil, err
 	}
-	if err := p.checkPreviewMatches(ctx, client); err != nil {
+	previewTrackedBase := assets.WithPreviewVideoStateTracking(shared.ContextWithoutTimeout(ctx))
+	if err := p.checkPreviewMatches(ctx, previewTrackedBase, client); err != nil {
 		return nil, err
 	}
 	var results []asc.StoreAssetResult
@@ -231,7 +232,6 @@ func (p *ImportPlan) Apply(ctx context.Context, client *asc.Client, localeToID m
 			}
 		}
 	}
-	previewTrackedBase := assets.WithPreviewVideoStateTracking(shared.ContextWithoutTimeout(ctx))
 	for _, preview := range p.Previews {
 		locID := localeToID[preview.Locale]
 		if locID == "" {

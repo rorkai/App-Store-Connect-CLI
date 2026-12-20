@@ -194,6 +194,7 @@ func webAppCreateOutcomeUnknownHint(err error, opts AppsCreateRunOptions, access
 }
 
 func webAppCreateAccessConflictHint(err error, opts AppsCreateRunOptions) error {
+	const jsonHint = "An app with this bundle ID, SKU, or name may already exist on this account, and the requested --access change was not applied (--if-exists skip cannot be combined with --access). Check asc apps list --bundle-id BUNDLE_ID and asc apps list --sku SKU; verify whether the matching app already exists before applying app access separately, or choose a different --name, --bundle-id, or --sku before retrying."
 	bundleID, ok := shared.ShellQuote(opts.BundleID)
 	if !ok {
 		bundleID = "BUNDLE_ID"
@@ -202,12 +203,15 @@ func webAppCreateAccessConflictHint(err error, opts AppsCreateRunOptions) error 
 	if !ok {
 		sku = "SKU"
 	}
-	return shared.WithRecoveryTemplate(
-		err,
-		"An app with this bundle ID, SKU, or name may already exist on this account, and the requested --access change was not applied (--if-exists skip cannot be combined with --access). Check asc apps list --bundle-id BUNDLE_ID and asc apps list --sku SKU; verify whether the matching app already exists before applying app access separately, or choose a different --name, --bundle-id, or --sku before retrying.",
-		"BUNDLE_ID", bundleID,
-		"SKU", sku,
+	prefix := "asc"
+	if rootFlags, ok := shared.RootFlagsForNextCommand(); ok && len(rootFlags) > 0 {
+		prefix += " " + strings.Join(rootFlags, " ")
+	}
+	text := fmt.Sprintf(
+		"An app with this bundle ID, SKU, or name may already exist on this account, and the requested --access change was not applied (--if-exists skip cannot be combined with --access). Check %s apps list --bundle-id %s and %s apps list --sku %s; verify whether the matching app already exists before applying app access separately, or choose a different --name, --bundle-id, or --sku before retrying.",
+		prefix, bundleID, prefix, sku,
 	)
+	return shared.WithRecoveryHints(err, text, jsonHint)
 }
 
 // webAppsCreateSkipRerun renders the --if-exists skip rerun of a create with
