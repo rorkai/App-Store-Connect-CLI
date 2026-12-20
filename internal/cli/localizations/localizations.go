@@ -125,11 +125,7 @@ Examples:
 				)
 			}
 			if normalizedType == shared.LocalizationTypeVersion && shared.FlagProvided(fs, "app-info") {
-				return shared.WithDiagnostic(
-					d.WithUsageHint(d.UsageError("--app-info requires --type app-info"), "Pass --type app-info (with --app APP_ID) to list app-info localizations, or omit --app-info to list version localizations."),
-					shared.DiagnosticConflictingInput,
-					"--app-info",
-				)
+				return appInfoRequiresAppInfoTypeError(d, "list")
 			}
 			appInfoFieldsProvided := false
 			includeProvided := false
@@ -729,6 +725,9 @@ Examples:
 			if err != nil {
 				return d.UsageErr(fmt.Errorf("localizations download: %w", err))
 			}
+			if normalizedType == shared.LocalizationTypeVersion && shared.FlagProvided(fs, "app-info") {
+				return appInfoRequiresAppInfoTypeError(d, "download")
+			}
 
 			locales := shared.SplitCSV(*locale)
 			pageLimit := *limit
@@ -959,6 +958,9 @@ Examples:
 			normalizedType, err := shared.NormalizeLocalizationType(*locType)
 			if err != nil {
 				return d.UsageErr(fmt.Errorf("localizations upload: %w", err))
+			}
+			if normalizedType == shared.LocalizationTypeVersion && shared.FlagProvided(fs, "app-info") {
+				return appInfoRequiresAppInfoTypeError(d, "upload")
 			}
 
 			locales := shared.SplitCSV(*locale)
@@ -1232,6 +1234,14 @@ func ValidateVersionIDForUpload(d *shared.Deps, version string) error {
 		return d.UsageError("--version expects an App Store version ID; pass an ID from asc versions list")
 	}
 	return nil
+}
+
+func appInfoRequiresAppInfoTypeError(d *shared.Deps, action string) error {
+	return shared.WithDiagnostic(
+		d.WithUsageHint(d.UsageError("--app-info requires --type app-info"), shared.JSONHint("Pass --type app-info (with --app APP_ID) to "+action+" app-info localizations, or omit --app-info to "+action+" version localizations.")),
+		shared.DiagnosticConflictingInput,
+		"--app-info",
+	)
 }
 
 func withAppInfoIDNotFoundRecovery(err error, appInfoID string) error {
