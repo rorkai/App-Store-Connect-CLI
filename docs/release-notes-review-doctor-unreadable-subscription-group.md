@@ -1,0 +1,15 @@
+# `review doctor` keeps going when one subscription group cannot be read
+
+`asc review doctor` reads the subscriptions of every subscription group of the
+app. When App Store Connect answered 404 for one group's subscriptions, the
+whole command failed with the not-found exit code (`4`) and reported nothing
+about the rest of the app.
+
+It now skips that group, checks everything else, and lists the skipped group
+under `coverageWarnings` with the ID `review.coverage.subscription_group` and
+the status `NOT_CHECKED`. The exit code follows the remaining checks, so it is
+`0` when nothing else blocks the submission.
+
+A script that treated exit `4` as "a subscription group is unreadable" should
+read `coverageWarnings` instead. A group listed there was not checked: treat
+its state as unknown, not as ready.
