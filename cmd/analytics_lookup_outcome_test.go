@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -178,6 +179,9 @@ func TestRunAnalyticsLookupFailureOutcome(t *testing.T) {
 			resetReportFlags(t)
 			t.Chdir(t.TempDir())
 			if test.readOnlyDir != "" {
+				if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+					t.Skip("directory permission bits do not deny writes here")
+				}
 				if err := os.Mkdir(test.readOnlyDir, 0o500); err != nil {
 					t.Fatal(err)
 				}
