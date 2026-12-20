@@ -72,13 +72,17 @@ func TestCreativePlacementConflictDiagnostics(t *testing.T) {
 		relationshipBody      = `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"Invalid relationship","detail":"The relationship is invalid."}]}`
 		swapPlacementOK       = `{"data":{"id":"old","type":"appAssetLibraryPlacements","attributes":{"mediaType":"IMAGE","placementGroup":"DEFAULT_PROFILE","placementType":"PRODUCT_PAGE_HEADER_ASSET"}}}`
 		emptyPlacementsOK     = `{"data":[]}`
+		forbiddenBody         = `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden","detail":"Access denied."}]}`
 	)
 	tests := []struct {
-		name     string
-		args     []string
-		handler  func(w http.ResponseWriter, r *http.Request)
-		wantType string
-		wantHint string
+		name           string
+		args           []string
+		handler        func(w http.ResponseWriter, r *http.Request)
+		wantExit       int
+		wantHTTPStatus int
+		wantType       string
+		wantHint       string
+		avoidHint      string
 	}{
 		{
 			name: "create invalid state",
@@ -87,8 +91,10 @@ func TestCreativePlacementConflictDiagnostics(t *testing.T) {
 				w.WriteHeader(http.StatusConflict)
 				fmt.Fprint(w, invalidStateBody)
 			},
-			wantType: string(shared.DiagnosticStateNotReady),
-			wantHint: "not editable",
+			wantExit:       ExitConflict,
+			wantHTTPStatus: http.StatusConflict,
+			wantType:       string(shared.DiagnosticStateNotReady),
+			wantHint:       "not editable",
 		},
 		{
 			name: "create limit exceeded with if-exists skip and different media",
@@ -101,8 +107,45 @@ func TestCreativePlacementConflictDiagnostics(t *testing.T) {
 				w.WriteHeader(http.StatusConflict)
 				fmt.Fprint(w, limitExceededBody)
 			},
-			wantType: string(shared.DiagnosticResourceConflict),
-			wantHint: "asc asset-library placements delete",
+			wantExit:       ExitConflict,
+			wantHTTPStatus: http.StatusConflict,
+			wantType:       string(shared.DiagnosticResourceConflict),
+			wantHint:       "asc asset-library placements swap --version-localization-id LOCALIZATION_ID",
+		},
+		{
+			name: "create retention limit exceeded omits swap",
+			args: []string{"--error-format", "json", "asset-library", "placements", "create", "--retention-message-version-id", "ver", "--image-id", "img", "--placement-type", "RETENTION_MESSAGE_ASSET", "--if-exists", "skip"},
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet {
+					fmt.Fprint(w, emptyPlacementsOK)
+					return
+				}
+				w.WriteHeader(http.StatusConflict)
+				fmt.Fprint(w, limitExceededBody)
+			},
+			wantExit:       ExitConflict,
+			wantHTTPStatus: http.StatusConflict,
+			wantType:       string(shared.DiagnosticResourceConflict),
+			wantHint:       "asc asset-library placements list --retention-message-version-id VERSION_ID",
+			avoidHint:      "placements swap",
+		},
+		{
+			name: "create limit exceeded preserves read-back authorization failure",
+			args: []string{"--error-format", "json", "asset-library", "placements", "create", "--version-localization-id", "loc", "--image-id", "img", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET", "--if-exists", "skip"},
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet {
+					w.WriteHeader(http.StatusForbidden)
+					fmt.Fprint(w, forbiddenBody)
+					return
+				}
+				w.WriteHeader(http.StatusConflict)
+				fmt.Fprint(w, limitExceededBody)
+			},
+			wantExit:       ExitAuth,
+			wantHTTPStatus: http.StatusConflict,
+			wantType:       "authentication_required",
+			wantHint:       "asc auth status",
+			avoidHint:      "placements delete",
 		},
 		{
 			name: "create experiment in progress",
@@ -111,8 +154,10 @@ func TestCreativePlacementConflictDiagnostics(t *testing.T) {
 				w.WriteHeader(http.StatusConflict)
 				fmt.Fprint(w, experimentRunningBody)
 			},
-			wantType: string(shared.DiagnosticStateNotReady),
-			wantHint: "experiment",
+			wantExit:       ExitConflict,
+			wantHTTPStatus: http.StatusConflict,
+			wantType:       string(shared.DiagnosticStateNotReady),
+			wantHint:       "experiment",
 		},
 		{
 			name: "create relationship invalid",
@@ -121,8 +166,10 @@ func TestCreativePlacementConflictDiagnostics(t *testing.T) {
 				w.WriteHeader(http.StatusConflict)
 				fmt.Fprint(w, relationshipBody)
 			},
-			wantType: string(shared.DiagnosticResourceConflict),
-			wantHint: "asc asset-library specs",
+			wantExit:       ExitConflict,
+			wantHTTPStatus: http.StatusConflict,
+			wantType:       string(shared.DiagnosticResourceConflict),
+			wantHint:       "asc asset-library specs",
 		},
 		{
 			name: "swap invalid state",
@@ -135,8 +182,10 @@ func TestCreativePlacementConflictDiagnostics(t *testing.T) {
 				w.WriteHeader(http.StatusConflict)
 				fmt.Fprint(w, invalidStateBody)
 			},
-			wantType: string(shared.DiagnosticStateNotReady),
-			wantHint: "not editable",
+			wantExit:       ExitConflict,
+			wantHTTPStatus: http.StatusConflict,
+			wantType:       string(shared.DiagnosticStateNotReady),
+			wantHint:       "not editable",
 		},
 		{
 			name: "delete experiment in progress",
@@ -145,8 +194,10 @@ func TestCreativePlacementConflictDiagnostics(t *testing.T) {
 				w.WriteHeader(http.StatusConflict)
 				fmt.Fprint(w, experimentRunningBody)
 			},
-			wantType: string(shared.DiagnosticStateNotReady),
-			wantHint: "experiment",
+			wantExit:       ExitConflict,
+			wantHTTPStatus: http.StatusConflict,
+			wantType:       string(shared.DiagnosticStateNotReady),
+			wantHint:       "experiment",
 		},
 		{
 			name: "bulk delete experiment in progress",
@@ -155,8 +206,10 @@ func TestCreativePlacementConflictDiagnostics(t *testing.T) {
 				w.WriteHeader(http.StatusConflict)
 				fmt.Fprint(w, experimentRunningBody)
 			},
-			wantType: string(shared.DiagnosticStateNotReady),
-			wantHint: "experiment",
+			wantExit:       ExitConflict,
+			wantHTTPStatus: http.StatusConflict,
+			wantType:       string(shared.DiagnosticStateNotReady),
+			wantHint:       "experiment",
 		},
 		{
 			name: "reorder invalid state",
@@ -165,8 +218,10 @@ func TestCreativePlacementConflictDiagnostics(t *testing.T) {
 				w.WriteHeader(http.StatusConflict)
 				fmt.Fprint(w, invalidStateBody)
 			},
-			wantType: string(shared.DiagnosticStateNotReady),
-			wantHint: "not editable",
+			wantExit:       ExitConflict,
+			wantHTTPStatus: http.StatusConflict,
+			wantType:       string(shared.DiagnosticStateNotReady),
+			wantHint:       "not editable",
 		},
 	}
 
@@ -183,8 +238,8 @@ func TestCreativePlacementConflictDiagnostics(t *testing.T) {
 			t.Cleanup(shared.SetASCClientFactoryForTesting(func() (*asc.Client, error) { return client, nil }))
 
 			_, stderr := captureCommandOutput(t, func() {
-				if code := Run(tc.args, "test"); code != ExitConflict {
-					t.Errorf("exit = %d, want %d", code, ExitConflict)
+				if code := Run(tc.args, "test"); code != tc.wantExit {
+					t.Errorf("exit = %d, want %d", code, tc.wantExit)
 				}
 			})
 
@@ -192,8 +247,11 @@ func TestCreativePlacementConflictDiagnostics(t *testing.T) {
 			if err := json.Unmarshal([]byte(stderr), &result); err != nil {
 				t.Fatalf("unmarshal stderr %q: %v", stderr, err)
 			}
-			if result.Error.HTTPStatus != http.StatusConflict || result.Error.Type != tc.wantType || !strings.Contains(result.Error.Hint, tc.wantHint) {
-				t.Fatalf("error = %+v, want status=409 type=%q hint containing %q", result.Error, tc.wantType, tc.wantHint)
+			if result.Error.HTTPStatus != tc.wantHTTPStatus || result.Error.Type != tc.wantType || !strings.Contains(result.Error.Hint, tc.wantHint) {
+				t.Fatalf("error = %+v, want status=%d type=%q hint containing %q", result.Error, tc.wantHTTPStatus, tc.wantType, tc.wantHint)
+			}
+			if tc.avoidHint != "" && strings.Contains(result.Error.Hint, tc.avoidHint) {
+				t.Fatalf("error hint = %q, must not contain %q", result.Error.Hint, tc.avoidHint)
 			}
 		})
 	}
