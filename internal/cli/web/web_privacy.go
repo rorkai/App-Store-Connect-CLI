@@ -2165,6 +2165,20 @@ Examples:
 	}
 }
 
+// withPrivacyDataUsagesRequiredHint names the commands that declare data usages
+// when Apple refuses to publish because the app has none.
+func withPrivacyDataUsagesRequiredHint(err error, appID string) error {
+	apiErr, ok := errors.AsType[*webcore.APIError](err)
+	if !ok || apiErr.Status != http.StatusConflict || !slices.Contains(apiErr.AllCodes(), "STATE_ERROR.APP_DATA_USAGES_REQUIRED") {
+		return err
+	}
+	return shared.WithRecoveryTemplate(err,
+		"The app has no data usages declared yet, so there is nothing to publish. "+
+			"Write a declaration file (asc web privacy plan --help shows the format), preview it with asc web privacy plan --app APP_ID --file FILE, "+
+			"apply it with asc web privacy apply --app APP_ID --file FILE, then run asc web privacy publish --app APP_ID --confirm.",
+		"APP_ID", appID)
+}
+
 // newWebPrivacyPublishCommand explicitly publishes app data usage declarations.
 func newWebPrivacyPublishCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web privacy publish", flag.ExitOnError)
@@ -2224,7 +2238,7 @@ Examples:
 					return client.SetAppDataUsagesPublished(requestCtx, stateBefore.ID, true)
 				})
 				if err != nil {
-					return withWebAuthHint(err, "web privacy publish")
+					return withPrivacyDataUsagesRequiredHint(withWebAuthHint(err, "web privacy publish"), resolvedAppID)
 				}
 			}
 			if stateAfter == nil || !stateAfter.PublishedKnown || !stateAfter.Published {

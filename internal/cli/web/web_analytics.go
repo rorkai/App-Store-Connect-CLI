@@ -2,8 +2,10 @@ package web
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"sort"
 	"strconv"
 	"strings"
@@ -192,13 +194,31 @@ func newWebAnalyticsSubscriptionsCommand(d *shared.Deps) *ffcli.Command {
 	}
 }
 
+// analyticsKnownMeasures lists measure keys the dashboard commands request from
+// the same endpoint. Apple accepts others, so it guides users and never
+// validates input.
+const analyticsKnownMeasures = "units, redownloads, totalDownloads, updates, conversionRate, impressionsTotal, pageViewCount, " +
+	"proceeds, payingUsers, iap, subscription-state-plans-active, subscription-state-paid, revenue-recurring"
+
+// withAnalyticsMetricsHint names what to check when Apple rejects a measures
+// query with status 400 or 452, whose bare status does not say what was wrong.
+func withAnalyticsMetricsHint(err error) error {
+	apiErr, ok := errors.AsType[*webcore.APIError](err)
+	if !ok || (apiErr.Status != http.StatusBadRequest && apiErr.Status != 452) {
+		return err
+	}
+	const hint = "Apple rejected the query without saying which part. Check --measures first; known keys include " +
+		analyticsKnownMeasures + ". Then check --filter, --start, and --end. For cohort-* keys, use asc web analytics cohorts."
+	return shared.WithRecoveryHints(err, hint, hint)
+}
+
 // newWebAnalyticsMetricsCommand queries analytics measure series directly.
 func newWebAnalyticsMetricsCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web analytics metrics", flag.ExitOnError)
 	sessionFlags := bindWebSessionFlags(fs)
 	output := d.BindOutputFlags(fs)
 	appID, start, end := bindAnalyticsQueryFlags(fs)
-	measures := fs.String("measures", "", "Comma-separated measure keys")
+	measures := fs.String("measures", "", "Comma-separated measure keys, e.g. units,proceeds")
 	frequency := fs.String("frequency", "day", "Frequency: day, week, month")
 	var filters shared.MultiStringFlag
 	fs.Var(&filters, "filter", "Dimension filter in key=value format, e.g. productPage=<id> or campaignId=<token> (repeatable)")
@@ -210,6 +230,18 @@ func newWebAnalyticsMetricsCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `WEB SESSION WORKFLOWS
 
 	Query App Store Connect analytics measures over a custom date range.
+
+Known --measures keys:
+  Downloads:      units, redownloads, totalDownloads, updates
+  Store page:     conversionRate, impressionsTotal, pageViewCount
+  Sales:          proceeds, payingUsers, iap
+  Subscriptions:  subscription-state-plans-active, subscription-state-paid,
+                  revenue-recurring (use --frequency month)
+  In-app events:  eventImpressions, eventOpens (use --filter "inAppEvent=EVENT_ID")
+
+This list is not complete, so other keys are sent to Apple unchanged. An
+unknown key can fail with status 400 or 452. For cohort-* keys, use
+asc web analytics cohorts.
 
 Examples:
   asc web analytics metrics --app "123456789" --start 2025-12-24 --end 2026-03-23 --measures units,redownloads
@@ -248,7 +280,7 @@ Examples:
 				})
 			})
 			if err != nil {
-				return err
+				return withAnalyticsMetricsHint(err)
 			}
 
 			payload := analyticsMetricsOutput{
