@@ -356,9 +356,6 @@ func uploadPreview(ctx, trackedBase context.Context, d *shared.Deps, c *asc.Clie
 	if err != nil {
 		return "", "upload", err
 	}
-	if preview.existingID != "" && preview.observedVideoState != nil {
-		assets.ObservePreviewVideoState(trackedBase, preview.existingID, asc.AppPreviewAttributes{VideoDeliveryState: preview.observedVideoState})
-	}
 	for _, p := range existing {
 		assets.ObservePreviewVideoState(trackedBase, p.ID, p.Attributes)
 	}
