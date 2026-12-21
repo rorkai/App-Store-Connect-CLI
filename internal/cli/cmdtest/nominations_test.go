@@ -24,7 +24,7 @@ func TestNominationsValidationErrors(t *testing.T) {
 		{
 			name:    "nominations list missing status",
 			args:    []string{"nominations", "list"},
-			wantErr: "--status is required; pass one or more of DRAFT, SUBMITTED, ARCHIVED",
+			wantErr: "--status is required; pass one of DRAFT, SUBMITTED, ARCHIVED",
 		},
 		{
 			name:    "nominations create missing app",

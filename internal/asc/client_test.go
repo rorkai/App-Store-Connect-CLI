@@ -388,7 +388,7 @@ func TestBuildNominationsQuery(t *testing.T) {
 	opts := []NominationsOption{
 		Limit[NominationsOption](50),
 		WithNominationsTypes([]string{"app_launch", "NEW_CONTENT"}),
-		WithNominationsStates([]string{"draft", "submitted"}),
+		WithNominationsStates([]string{"draft"}),
 		WithNominationsRelatedApps([]string{"app-1", " app-2 "}),
 		WithNominationsSort("-publishEndDate"),
 		WithNominationsFields([]string{"name", "type"}),
@@ -408,8 +408,8 @@ func TestBuildNominationsQuery(t *testing.T) {
 	if got := values.Get("filter[type]"); got != "APP_LAUNCH,NEW_CONTENT" {
 		t.Fatalf("expected filter[type]=APP_LAUNCH,NEW_CONTENT, got %q", got)
 	}
-	if got := values.Get("filter[state]"); got != "DRAFT,SUBMITTED" {
-		t.Fatalf("expected filter[state]=DRAFT,SUBMITTED, got %q", got)
+	if got := values.Get("filter[state]"); got != "DRAFT" {
+		t.Fatalf("expected filter[state]=DRAFT, got %q", got)
 	}
 	if got := values.Get("filter[relatedApps]"); got != "app-1,app-2" {
 		t.Fatalf("expected filter[relatedApps]=app-1,app-2, got %q", got)

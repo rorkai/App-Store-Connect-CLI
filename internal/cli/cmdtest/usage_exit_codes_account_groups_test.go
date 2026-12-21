@@ -468,6 +468,12 @@ func TestAccountAndDistributionInputValidationReturnsUsageExitCode(t *testing.T)
 			wantErr: "nominations list: --status must be one of: DRAFT, SUBMITTED, ARCHIVED",
 		},
 		{
+			name:    "nominations list several statuses",
+			args:    []string{"nominations", "list", "--status", "DRAFT,SUBMITTED"},
+			deps:    true,
+			wantErr: "nominations list: --status takes one status, because Apple accepts one status per request; run the command once per status",
+		},
+		{
 			name:    "nominations view invalid fields",
 			args:    []string{"nominations", "view", "--id", "NOMINATION_ID", "--fields", "bad"},
 			deps:    true,
