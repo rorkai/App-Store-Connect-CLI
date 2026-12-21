@@ -56,6 +56,16 @@ var (
 	communityWallLookupAppDetails = fetchCommunityWallAppDetails
 )
 
+const (
+	communityWallGHInstallHint   = "Install the GitHub CLI from https://cli.github.com/, then run `gh auth login`."
+	communityWallGHLoginHint     = "Run `gh auth login` so the GitHub CLI session can fork the repository and open pull requests."
+	communityWallAlreadyListed   = "This app is already on the Wall of Apps; no new submission is needed."
+	communityWallPRExistsHint    = "Open the existing pull request on GitHub instead of submitting again."
+	communityWallForkPendingHint = "GitHub is still creating your fork; rerun the command in a minute."
+	communityWallNotFoundHint    = "Pass --country <code> if the app is only published in a non-US storefront, or use --link with --name for non-App-Store entries."
+	communityWallNotForkHint     = "Rename or remove the existing repository, then rerun the command."
+)
+
 var (
 	errCommunityWallUsage               = errors.New("community wall usage")
 	communityWallAppStoreIDPattern      = &lazyregexp.Regexp{Expr: `/id(\d+)`}
@@ -239,26 +249,26 @@ Examples:
 func resolveCommunityWallGitHubIdentity(ctx context.Context) (string, string, error) {
 	if _, _, err := communityWallGHCommandRunner(ctx, "auth", "status"); err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
-			return "", "", fmt.Errorf("gh CLI is %w; install it from https://cli.github.com/", inputerror.ErrRequired)
+			return "", "", communityWallGHMissingError()
 		}
-		return "", "", fmt.Errorf("gh auth status failed; run 'gh auth login' first")
+		return "", "", communityWallGHAuthError(fmt.Errorf("gh auth status failed; run 'gh auth login' first"))
 	}
 
 	stdout, stderr, err := communityWallGHCommandRunner(ctx, "auth", "token")
 	if err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
-			return "", "", fmt.Errorf("gh CLI is %w; install it from https://cli.github.com/", inputerror.ErrRequired)
+			return "", "", communityWallGHMissingError()
 		}
 		message := strings.TrimSpace(string(stderr))
 		if message == "" {
 			message = strings.TrimSpace(err.Error())
 		}
-		return "", "", fmt.Errorf("failed to read GitHub token from gh: %s", message)
+		return "", "", communityWallGHAuthError(fmt.Errorf("failed to read GitHub token from gh: %s", message))
 	}
 
 	token := strings.TrimSpace(string(stdout))
 	if token == "" {
-		return "", "", fmt.Errorf("gh auth token returned an empty token; run 'gh auth login' first")
+		return "", "", communityWallGHAuthError(fmt.Errorf("gh auth token returned an empty token; run 'gh auth login' first"))
 	}
 
 	client := communityWallGitHubClientAPI{Token: token}
@@ -267,6 +277,17 @@ func resolveCommunityWallGitHubIdentity(ctx context.Context) (string, string, er
 		return "", "", err
 	}
 	return token, login, nil
+}
+
+func communityWallGHMissingError() error {
+	err := fmt.Errorf("gh CLI is %w; install it from https://cli.github.com/", inputerror.ErrRequired)
+	err = shared.WithRecoveryHints(err, communityWallGHInstallHint, communityWallGHInstallHint)
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticDependencyFailed, "")
+}
+
+func communityWallGHAuthError(err error) error {
+	err = shared.WithRecoveryHints(err, communityWallGHLoginHint, communityWallGHLoginHint)
+	return shared.WithDiagnostic(err, shared.DiagnosticAuthenticationRejected, "")
 }
 
 func collectCommunityWallSubmitInput(appIDValue, nameValue, linkValue, countryValue string) (communityWallSubmitInput, error) {
@@ -433,10 +454,13 @@ func resolveCommunityWallCandidate(ctx context.Context, input communityWallSubmi
 		}
 		details, ok := detailsByID[input.AppID]
 		if !ok {
+			var notFound error
 			if input.Country == "" {
-				return communityWallEntry{}, nil, fmt.Errorf("app %q was not found in the App Store lookup; pass --country if the app is only published in a non-US storefront (e.g. --country jp), or use --link with --name for non-App-Store entries", input.AppID)
+				notFound = fmt.Errorf("app %q was not found in the App Store lookup; pass --country if the app is only published in a non-US storefront (e.g. --country jp), or use --link with --name for non-App-Store entries", input.AppID)
+			} else {
+				notFound = fmt.Errorf("app %q was not found in the %q App Store storefront; verify the storefront or use --link with --name for non-App-Store entries", input.AppID, strings.ToUpper(input.Country))
 			}
-			return communityWallEntry{}, nil, fmt.Errorf("app %q was not found in the %q App Store storefront; verify the storefront or use --link with --name for non-App-Store entries", input.AppID, strings.ToUpper(input.Country))
+			return communityWallEntry{}, nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(notFound, communityWallNotFoundHint), shared.DiagnosticResourceNotFound, "--app")
 		}
 
 		candidate.App = strings.TrimSpace(input.Name)
@@ -512,11 +536,12 @@ func submitCommunityWallEntry(ctx context.Context, d *shared.Deps, req community
 	forkExists := forkRepoInfo != nil
 	result.WillCreateFork = !forkExists
 	if forkRepoInfo != nil && !forkRepoInfo.isForkOf(upstreamRepo) {
-		return nil, fmt.Errorf(
+		err := fmt.Errorf(
 			"existing repo %s is not a fork of %s; rename or remove it before using apps wall submit",
 			forkRepoInfo.displayName(req.GitHubLogin, communityWallUpstreamRepo),
 			upstreamRepo,
 		)
+		return nil, shared.WithDiagnostic(shared.NewValidationError(shared.WithJSONRecoveryHint(err, communityWallNotForkHint)), shared.DiagnosticResourceConflict, "")
 	}
 
 	baseRefSHA, err := client.refSHA(ctx, communityWallUpstreamOwner, communityWallUpstreamRepo, "heads/"+communityWallUpstreamBranch)
@@ -693,19 +718,24 @@ func addCommunityWallSourceEntry(entries []communityWallEntry, candidate communi
 	candidateAppStoreID := extractCommunityWallAppStoreID(candidate.Link)
 	for _, entry := range entries {
 		if strings.EqualFold(strings.TrimSpace(entry.App), candidate.App) {
-			return nil, fmt.Errorf("app %q already exists in %s", candidate.App, communityWallSourcePath)
+			return nil, communityWallAlreadyListedError(fmt.Errorf("app %q already exists in %s", candidate.App, communityWallSourcePath))
 		}
 		if strings.EqualFold(strings.TrimSpace(entry.Link), candidate.Link) {
-			return nil, fmt.Errorf("link %q already exists in %s", candidate.Link, communityWallSourcePath)
+			return nil, communityWallAlreadyListedError(fmt.Errorf("link %q already exists in %s", candidate.Link, communityWallSourcePath))
 		}
 		if candidateAppStoreID != "" && candidateAppStoreID == extractCommunityWallAppStoreID(entry.Link) {
-			return nil, fmt.Errorf("app ID %q already exists in %s", candidateAppStoreID, communityWallSourcePath)
+			return nil, communityWallAlreadyListedError(fmt.Errorf("app ID %q already exists in %s", candidateAppStoreID, communityWallSourcePath))
 		}
 	}
 
 	updated := append(append([]communityWallEntry(nil), entries...), candidate)
 	sortCommunityWallSourceEntries(updated)
 	return updated, nil
+}
+
+func communityWallAlreadyListedError(err error) error {
+	err = shared.WithRecoveryHints(err, communityWallAlreadyListed, communityWallAlreadyListed)
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticResourceConflict, "")
 }
 
 func sortCommunityWallSourceEntries(entries []communityWallEntry) {
@@ -891,7 +921,7 @@ func (client communityWallGitHubClientAPI) currentUserLogin(ctx context.Context)
 		return "", err
 	}
 	if status != http.StatusOK {
-		return "", fmt.Errorf("failed to fetch GitHub user: %s", strings.TrimSpace(asc.SanitizeTerminalText(string(body))))
+		return "", communityWallGitHubStatusFailure("failed to fetch GitHub user", status, body)
 	}
 
 	var user communityWallGitHubUser
@@ -919,7 +949,7 @@ func (client communityWallGitHubClientAPI) repo(ctx context.Context, owner, repo
 	case http.StatusNotFound:
 		return nil, nil
 	default:
-		return nil, fmt.Errorf("failed to inspect fork %s/%s: %s", owner, repo, strings.TrimSpace(asc.SanitizeTerminalText(string(body))))
+		return nil, communityWallGitHubStatusFailure(fmt.Sprintf("failed to inspect fork %s/%s", owner, repo), status, body)
 	}
 }
 
@@ -929,7 +959,7 @@ func (client communityWallGitHubClientAPI) createFork(ctx context.Context, owner
 		return err
 	}
 	if status != http.StatusAccepted && status != http.StatusCreated {
-		return fmt.Errorf("failed to create fork: %s", strings.TrimSpace(asc.SanitizeTerminalText(string(body))))
+		return communityWallGitHubStatusFailure("failed to create fork", status, body)
 	}
 	return nil
 }
@@ -951,7 +981,9 @@ func (client communityWallGitHubClientAPI) waitForRepo(ctx context.Context, owne
 			return nil
 		}
 		if checks >= communityWallForkWaitChecks {
-			return fmt.Errorf("timed out waiting for fork %s/%s: GitHub had not created it after %d checks", owner, repo, checks)
+			err := fmt.Errorf("timed out waiting for fork %s/%s: GitHub had not created it after %d checks", owner, repo, checks)
+			err = shared.WithRecoveryHints(err, communityWallForkPendingHint, communityWallForkPendingHint)
+			return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
 		}
 
 		select {
@@ -999,7 +1031,7 @@ func (client communityWallGitHubClientAPI) refSHA(ctx context.Context, owner, re
 		return "", err
 	}
 	if status != http.StatusOK {
-		return "", fmt.Errorf("failed to fetch Git ref %s for %s/%s: %s", ref, owner, repo, strings.TrimSpace(asc.SanitizeTerminalText(string(body))))
+		return "", communityWallGitHubStatusFailure(fmt.Sprintf("failed to fetch Git ref %s for %s/%s", ref, owner, repo), status, body)
 	}
 
 	var payload communityWallGitHubRef
@@ -1021,7 +1053,7 @@ func (client communityWallGitHubClientAPI) createBranch(ctx context.Context, own
 		return err
 	}
 	if status != http.StatusCreated {
-		return fmt.Errorf("failed to create branch %s in %s/%s: %s", branch, owner, repo, strings.TrimSpace(asc.SanitizeTerminalText(string(body))))
+		return communityWallGitHubStatusFailure(fmt.Sprintf("failed to create branch %s in %s/%s", branch, owner, repo), status, body)
 	}
 	return nil
 }
@@ -1032,7 +1064,7 @@ func (client communityWallGitHubClientAPI) fileContents(ctx context.Context, own
 		return nil, "", err
 	}
 	if status != http.StatusOK {
-		return nil, "", fmt.Errorf("failed to fetch %s from %s/%s: %s", path, owner, repo, strings.TrimSpace(asc.SanitizeTerminalText(string(body))))
+		return nil, "", communityWallGitHubStatusFailure(fmt.Sprintf("failed to fetch %s from %s/%s", path, owner, repo), status, body)
 	}
 
 	var payload communityWallGitHubContent
@@ -1061,7 +1093,7 @@ func (client communityWallGitHubClientAPI) updateFile(ctx context.Context, owner
 		return err
 	}
 	if status != http.StatusOK && status != http.StatusCreated {
-		return fmt.Errorf("failed to update %s in %s/%s: %s", path, owner, repo, strings.TrimSpace(asc.SanitizeTerminalText(string(body))))
+		return communityWallGitHubStatusFailure(fmt.Sprintf("failed to update %s in %s/%s", path, owner, repo), status, body)
 	}
 	return nil
 }
@@ -1076,8 +1108,12 @@ func (client communityWallGitHubClientAPI) createPullRequest(ctx context.Context
 	if err != nil {
 		return nil, err
 	}
+	if status == http.StatusUnprocessableEntity && strings.Contains(string(body), "A pull request already exists") {
+		err := &communityWallGitHubStatusError{message: "failed to create pull request: a pull request for this branch already exists", status: status}
+		return nil, shared.WithDiagnostic(shared.WithRecoveryHints(err, communityWallPRExistsHint, communityWallPRExistsHint), shared.DiagnosticResourceConflict, "")
+	}
 	if status != http.StatusCreated {
-		return nil, fmt.Errorf("failed to create pull request: %s", strings.TrimSpace(asc.SanitizeTerminalText(string(body))))
+		return nil, communityWallGitHubStatusFailure("failed to create pull request", status, body)
 	}
 
 	var pullRequest communityWallGitHubPullRequest
@@ -1085,6 +1121,38 @@ func (client communityWallGitHubClientAPI) createPullRequest(ctx context.Context
 		return nil, fmt.Errorf("decode pull request response: %w", err)
 	}
 	return &pullRequest, nil
+}
+
+// communityWallGitHubStatusError is a GitHub API response with an
+// unexpected status. The status lets callers and the exit code tell an
+// authorization, missing-resource, conflict, or server failure apart.
+type communityWallGitHubStatusError struct {
+	message string
+	status  int
+}
+
+func (e *communityWallGitHubStatusError) Error() string       { return e.message }
+func (e *communityWallGitHubStatusError) HTTPStatusCode() int { return e.status }
+
+func communityWallGitHubStatusFailure(operation string, status int, body []byte) error {
+	err := &communityWallGitHubStatusError{
+		message: operation + ": " + strings.TrimSpace(asc.SanitizeTerminalText(string(body))),
+		status:  status,
+	}
+	switch status {
+	case http.StatusUnauthorized:
+		return communityWallGHAuthError(err)
+	case http.StatusForbidden:
+		if strings.Contains(strings.ToLower(string(body)), "rate limit") {
+			return err
+		}
+		return communityWallGHAuthError(err)
+	case http.StatusNotFound:
+		return shared.WithDiagnostic(err, shared.DiagnosticResourceNotFound, "")
+	case http.StatusConflict:
+		return shared.WithDiagnostic(err, shared.DiagnosticResourceConflict, "")
+	}
+	return err
 }
 
 func (client communityWallGitHubClientAPI) request(ctx context.Context, method, path string, payload any) ([]byte, int, error) {

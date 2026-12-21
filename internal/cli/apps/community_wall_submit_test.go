@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 )
 
 func TestCollectCommunityWallSubmitInputAllowsAppIDOnlyWhenNonInteractive(t *testing.T) {
@@ -946,4 +948,208 @@ func newWallSubmitTestDeps(now func() time.Time) (*shared.Deps, *bytes.Buffer) {
 func systemWallSubmitTestDeps() *shared.Deps {
 	d, _ := newWallSubmitTestDeps(time.Now)
 	return d
+}
+
+func TestAppsWallSubmitCommandClassifiesFailures(t *testing.T) {
+	const sourceJSON = `[{"app":"Beta","link":"https://apps.apple.com/us/app/beta/id1234567890"}]`
+	upstreamRef := `{"object":{"sha":"base-sha-123"}}`
+	upstreamContents := `{"sha":"blob123","encoding":"base64","content":"` + base64.StdEncoding.EncodeToString([]byte(sourceJSON)) + `"}`
+	existingFork := `{"full_name":"tester/App-Store-Connect-CLI","fork":true,"parent":{"full_name":"rorkai/App-Store-Connect-CLI"}}`
+
+	type reply struct {
+		status int
+		body   string
+	}
+	okGitHub := map[string]reply{
+		"GET /user": {http.StatusOK, `{"login":"tester"}`},
+		"GET /repos/rorkai/App-Store-Connect-CLI/git/ref/heads/main":              {http.StatusOK, upstreamRef},
+		"GET /repos/rorkai/App-Store-Connect-CLI/contents/docs/wall-of-apps.json": {http.StatusOK, upstreamContents},
+	}
+	with := func(extra map[string]reply) map[string]reply {
+		merged := map[string]reply{}
+		for key, value := range okGitHub {
+			merged[key] = value
+		}
+		for key, value := range extra {
+			merged[key] = value
+		}
+		return merged
+	}
+	foundApp := func(id, name string) func(context.Context, []string, string) (map[string]communityWallAppDetails, error) {
+		return func(context.Context, []string, string) (map[string]communityWallAppDetails, error) {
+			return map[string]communityWallAppDetails{id: {Name: name, Link: "https://apps.apple.com/us/app/x/id" + id}}, nil
+		}
+	}
+
+	tests := []struct {
+		name         string
+		args         []string
+		ghAuthStatus error
+		github       map[string]reply
+		lookup       func(context.Context, []string, string) (map[string]communityWallAppDetails, error)
+		wantMessage  string
+		wantCode     shared.DiagnosticCode
+		wantStatus   int
+		wantHint     string
+		wantNetwork  bool
+	}{
+		{
+			name:         "gh not authenticated",
+			args:         []string{"--app", "2222222222", "--confirm"},
+			ghAuthStatus: errors.New("exit status 1"),
+			wantMessage:  "gh auth status failed; run 'gh auth login' first",
+			wantCode:     shared.DiagnosticAuthenticationRejected,
+			wantHint:     "gh auth login",
+		},
+		{
+			name: "app already on the wall",
+			args: []string{"--app", "1234567890", "--dry-run"},
+			github: with(map[string]reply{
+				"GET /repos/tester/App-Store-Connect-CLI": {http.StatusOK, existingFork},
+			}),
+			lookup:      foundApp("1234567890", "Beta 2"),
+			wantMessage: `app ID "1234567890" already exists`,
+			wantCode:    shared.DiagnosticResourceConflict,
+			wantHint:    "already on the Wall of Apps",
+		},
+		{
+			name: "GitHub refuses the fork",
+			args: []string{"--app", "2222222222", "--confirm"},
+			github: with(map[string]reply{
+				"GET /repos/tester/App-Store-Connect-CLI":        {http.StatusNotFound, `{"message":"Not Found"}`},
+				"POST /repos/rorkai/App-Store-Connect-CLI/forks": {http.StatusForbidden, `{"message":"Resource not accessible by integration"}`},
+			}),
+			lookup:      foundApp("2222222222", "Gamma"),
+			wantMessage: "failed to create fork",
+			wantCode:    shared.DiagnosticAuthenticationRejected,
+			wantStatus:  http.StatusForbidden,
+			wantHint:    "gh auth login",
+		},
+		{
+			name: "GitHub rate limits the fork",
+			args: []string{"--app", "2222222222", "--confirm"},
+			github: with(map[string]reply{
+				"GET /repos/tester/App-Store-Connect-CLI":        {http.StatusNotFound, `{"message":"Not Found"}`},
+				"POST /repos/rorkai/App-Store-Connect-CLI/forks": {http.StatusForbidden, `{"message":"API rate limit exceeded for user ID 1."}`},
+			}),
+			lookup:      foundApp("2222222222", "Gamma"),
+			wantMessage: "failed to create fork",
+			wantStatus:  http.StatusForbidden,
+		},
+		{
+			name: "pull request already exists",
+			args: []string{"--app", "2222222222", "--confirm"},
+			github: with(map[string]reply{
+				"GET /repos/tester/App-Store-Connect-CLI":                                 {http.StatusOK, existingFork},
+				"POST /repos/tester/App-Store-Connect-CLI/git/refs":                       {http.StatusCreated, `{}`},
+				"PUT /repos/tester/App-Store-Connect-CLI/contents/docs/wall-of-apps.json": {http.StatusOK, `{}`},
+				"POST /repos/rorkai/App-Store-Connect-CLI/pulls":                          {http.StatusUnprocessableEntity, `{"message":"Validation Failed","errors":[{"resource":"PullRequest","code":"custom","message":"A pull request already exists for tester:wall-of-apps/gamma."}]}`},
+			}),
+			lookup:      foundApp("2222222222", "Gamma"),
+			wantMessage: "a pull request for this branch already exists",
+			wantCode:    shared.DiagnosticResourceConflict,
+			wantStatus:  http.StatusUnprocessableEntity,
+			wantHint:    "existing pull request",
+		},
+		{
+			name:        "App Store lookup unreachable",
+			args:        []string{"--app", "2222222222", "--dry-run"},
+			github:      okGitHub,
+			lookup:      fetchCommunityWallAppDetails,
+			wantMessage: "app store lookup request failed",
+			wantNetwork: true,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				response, ok := test.github[r.Method+" "+r.URL.Path]
+				if !ok {
+					t.Errorf("unexpected GitHub request: %s %s", r.Method, r.URL.Path)
+					w.WriteHeader(http.StatusTeapot)
+					return
+				}
+				w.WriteHeader(response.status)
+				_, _ = io.WriteString(w, response.body)
+			}))
+			t.Cleanup(server.Close)
+			unreachable := httptest.NewServer(http.NotFoundHandler())
+			unreachable.Close()
+
+			previousPromptEnabled := communityWallPromptEnabled
+			previousRunner := communityWallGHCommandRunner
+			previousAPIBase := communityWallGitHubAPIBase
+			previousHTTPClient := communityWallGitHubClient
+			previousLookupDetails := communityWallLookupAppDetails
+			previousLookupURL := communityWallAppStoreLookupURL
+			t.Cleanup(func() {
+				communityWallPromptEnabled = previousPromptEnabled
+				communityWallGHCommandRunner = previousRunner
+				communityWallGitHubAPIBase = previousAPIBase
+				communityWallGitHubClient = previousHTTPClient
+				communityWallLookupAppDetails = previousLookupDetails
+				communityWallAppStoreLookupURL = previousLookupURL
+			})
+			communityWallPromptEnabled = func() bool { return false }
+			communityWallGHCommandRunner = func(ctx context.Context, args ...string) ([]byte, []byte, error) {
+				switch strings.Join(args, " ") {
+				case "auth status":
+					return nil, nil, test.ghAuthStatus
+				case "auth token":
+					return []byte("token"), nil, nil
+				}
+				t.Fatalf("unexpected gh command: %v", args)
+				return nil, nil, nil
+			}
+			communityWallGitHubAPIBase = server.URL
+			communityWallGitHubClient = func() *http.Client { return server.Client() }
+			communityWallLookupAppDetails = test.lookup
+			communityWallAppStoreLookupURL = unreachable.URL
+
+			d, _ := newWallSubmitTestDeps(func() time.Time {
+				return time.Date(2026, time.March, 10, 12, 0, 0, 0, time.UTC)
+			})
+			cmd := newAppsWallSubmitCommand(d)
+			cmd.FlagSet.SetOutput(io.Discard)
+			if err := cmd.Parse(test.args); err != nil {
+				t.Fatalf("parse command: %v", err)
+			}
+			err := cmd.Run(context.Background())
+			if err == nil {
+				t.Fatal("expected an error")
+			}
+			if !strings.Contains(err.Error(), test.wantMessage) {
+				t.Fatalf("error = %q, want it to contain %q", err, test.wantMessage)
+			}
+
+			diagnostic, _ := shared.DiagnosticFromError(err)
+			if diagnostic.Code != test.wantCode {
+				t.Fatalf("diagnostic = %q, want %q (error %v)", diagnostic.Code, test.wantCode, err)
+			}
+			status := 0
+			if statusErr, ok := errors.AsType[interface {
+				error
+				HTTPStatusCode() int
+			}](err); ok {
+				status = statusErr.HTTPStatusCode()
+			}
+			if status != test.wantStatus {
+				t.Fatalf("HTTP status = %d, want %d", status, test.wantStatus)
+			}
+			if got := errfmt.IsNetworkFailure(err); got != test.wantNetwork {
+				t.Fatalf("network failure = %v, want %v (error %v)", got, test.wantNetwork, err)
+			}
+			hint := ""
+			if hinted, ok := errors.AsType[*shared.HintedError](err); ok {
+				hint = hinted.Hint
+			}
+			if !strings.Contains(hint, test.wantHint) {
+				t.Fatalf("hint = %q, want it to contain %q", hint, test.wantHint)
+			}
+			if test.wantHint != "" && shared.JSONRecoveryHint(err) == "" {
+				t.Fatal("expected a JSON recovery hint")
+			}
+		})
+	}
 }
