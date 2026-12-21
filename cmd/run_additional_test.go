@@ -2054,6 +2054,16 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"has no --include", "asc pricing availability territory-availabilities --app APP_ID"},
 		},
 		{
+			name: "pricing schedule view include",
+			args: []string{"pricing", "schedule", "view", "--app", "123456789", "--include", "DO_NOT_PRINT"},
+			want: []string{"has no --include", "asc pricing schedule manual-prices --schedule SCHEDULE_ID", "/v1/apps/APP_ID/appPriceSchedule --query 'include=baseTerritory,manualPrices,automaticPrices'"},
+		},
+		{
+			name: "subscriptions pricing availability edit all territories",
+			args: []string{"subscriptions", "pricing", "availability", "edit", "--subscription-id", "SUB_1", "--all-territories"},
+			want: []string{"asc pricing territories list --paginate --output json", "asc subscriptions pricing availability edit --subscription-id SUB_ID --territories TERRITORY_IDS", "--available-in-new-territories"},
+		},
+		{
 			name: "iap pricing schedules manual-prices include",
 			args: []string{"iap", "pricing", "schedules", "manual-prices", "--schedule-id", "SCHED_1", "--include", "DO_NOT_PRINT"},
 			want: []string{"has no --include", "Pass --resolved", "inAppPurchasePriceSchedules/SCHEDULE_ID/manualPrices"},
