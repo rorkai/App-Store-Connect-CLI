@@ -1140,11 +1140,16 @@ func communityWallGitHubStatusFailure(operation string, status int, body []byte)
 		status:  status,
 	}
 	switch status {
-	case http.StatusUnauthorized, http.StatusForbidden:
+	case http.StatusUnauthorized:
+		return communityWallGHAuthError(err)
+	case http.StatusForbidden:
+		if strings.Contains(strings.ToLower(string(body)), "rate limit") {
+			return err
+		}
 		return communityWallGHAuthError(err)
 	case http.StatusNotFound:
 		return shared.WithDiagnostic(err, shared.DiagnosticResourceNotFound, "")
-	case http.StatusConflict, http.StatusUnprocessableEntity:
+	case http.StatusConflict:
 		return shared.WithDiagnostic(err, shared.DiagnosticResourceConflict, "")
 	}
 	return err

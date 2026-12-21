@@ -1026,6 +1026,17 @@ func TestAppsWallSubmitCommandClassifiesFailures(t *testing.T) {
 			wantHint:    "gh auth login",
 		},
 		{
+			name: "GitHub rate limits the fork",
+			args: []string{"--app", "2222222222", "--confirm"},
+			github: with(map[string]reply{
+				"GET /repos/tester/App-Store-Connect-CLI":        {http.StatusNotFound, `{"message":"Not Found"}`},
+				"POST /repos/rorkai/App-Store-Connect-CLI/forks": {http.StatusForbidden, `{"message":"API rate limit exceeded for user ID 1."}`},
+			}),
+			lookup:      foundApp("2222222222", "Gamma"),
+			wantMessage: "failed to create fork",
+			wantStatus:  http.StatusForbidden,
+		},
+		{
 			name: "pull request already exists",
 			args: []string{"--app", "2222222222", "--confirm"},
 			github: with(map[string]reply{
