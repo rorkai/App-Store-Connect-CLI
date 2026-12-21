@@ -148,13 +148,16 @@ func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) (
 		sub := ref.resource.resource
 		pre := ref.resource.compound
 		subscriptionID := strings.TrimSpace(sub.ID)
-		if pre.imageResolved {
+		if pre.imageResolved && pre.imageChecksumsComplete {
 			enrichments[index].image = pre.image
 		} else {
 			metadataTasks = append(metadataTasks, func(taskCtx context.Context) error {
 				status, fetchErr := subscriptionHasImage(taskCtx, client, subscriptionID)
 				if fetchErr != nil {
 					return fmt.Errorf("fetch subscription images for %s: %w", subscriptionID, fetchErr)
+				}
+				if pre.imageResolved && !status.Verified {
+					status = pre.image
 				}
 				enrichments[index].image = status
 				return nil
@@ -450,6 +453,7 @@ type subscriptionEnrichment struct {
 
 type subscriptionCompoundData struct {
 	imageResolved                       bool
+	imageChecksumsComplete              bool
 	image                               subscriptionImageStatus
 	pricesResolved                      bool
 	priceStatus                         metadataCheckStatus
@@ -544,6 +548,7 @@ func extractSubscriptionCompoundData(sub asc.Resource[asc.SubscriptionAttributes
 		data.imageResolved = true
 		data.image = subscriptionImageStatus{HasImage: count > 0, Verified: true}
 		if images, ok := resolveCompoundToMany[asc.SubscriptionImageAttributes](sub.Relationships, included, "images", asc.ResourceTypeSubscriptionImages); ok {
+			data.imageChecksumsComplete = true
 			data.image.Checksums = subscriptionImageChecksums(images)
 		}
 	}
@@ -1123,8 +1128,16 @@ func fetchSubscriptionWinBackOfferCount(ctx context.Context, client *asc.Client,
 
 func subscriptionHasImage(ctx context.Context, client *asc.Client, subscriptionID string) (subscriptionImageStatus, error) {
 	resp, err := doReadinessRequest(ctx, func(requestCtx context.Context) (*asc.SubscriptionImagesResponse, error) {
-		return client.GetSubscriptionImages(requestCtx, strings.TrimSpace(subscriptionID), asc.Limit[asc.SubscriptionImagesOption](1)) //nolint:staticcheck // Compatibility path retained during the App Store Connect API 4.4.1 deprecation window.
+		return client.GetSubscriptionImages(requestCtx, strings.TrimSpace(subscriptionID), asc.Limit[asc.SubscriptionImagesOption](200)) //nolint:staticcheck // Compatibility path retained during the App Store Connect API 4.4.1 deprecation window.
 	})
+	var images asc.PaginatedResponse
+	if err == nil {
+		images, err = asc.PaginateAll(ctx, resp, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
+			return doReadinessRequest(ctx, func(requestCtx context.Context) (asc.PaginatedResponse, error) {
+				return client.GetSubscriptionImages(requestCtx, strings.TrimSpace(subscriptionID), asc.NextURL[asc.SubscriptionImagesOption](nextURL)) //nolint:staticcheck // Compatibility path retained during the App Store Connect API 4.4.1 deprecation window.
+			})
+		})
+	}
 	if err != nil {
 		if asc.IsNotFound(err) {
 			return subscriptionImageStatus{Verified: true}, nil
@@ -1161,9 +1174,9 @@ func subscriptionHasImage(ctx context.Context, client *asc.Client, subscriptionI
 	}
 
 	status := subscriptionImageStatus{Verified: true}
-	if resp != nil {
-		status.HasImage = len(resp.Data) > 0
-		status.Checksums = subscriptionImageChecksums(resp.Data)
+	if typed, ok := images.(*asc.SubscriptionImagesResponse); ok && typed != nil {
+		status.HasImage = len(typed.Data) > 0
+		status.Checksums = subscriptionImageChecksums(typed.Data)
 	}
 	return status, nil
 }
