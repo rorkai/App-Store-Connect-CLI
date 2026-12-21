@@ -82,6 +82,11 @@ func resolvePreviewMatch(ctx context.Context, d *shared.Deps, client *asc.Client
 }
 
 func (p *ImportPlan) checkPreviewMatches(ctx, trackedBase context.Context, client *asc.Client) error {
+	for _, preview := range p.Previews {
+		if preview.existingID != "" && preview.observedVideoState != nil {
+			assets.ObservePreviewVideoState(trackedBase, preview.existingID, asc.AppPreviewAttributes{VideoDeliveryState: preview.observedVideoState})
+		}
+	}
 	checked := map[string][]asc.Resource[asc.AppPreviewAttributes]{}
 	for i := range p.Previews {
 		preview := &p.Previews[i]
@@ -104,7 +109,6 @@ func (p *ImportPlan) checkPreviewMatches(ctx, trackedBase context.Context, clien
 		found := false
 		for _, item := range items {
 			if item.ID == preview.existingID && strings.EqualFold(item.Attributes.SourceFileChecksum, preview.sourceChecksum) {
-				recordObservedPreviewVideoState(preview, item.Attributes)
 				found = true
 				break
 			}

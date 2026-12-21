@@ -1563,6 +1563,37 @@ func TestSetPreviewFrameLegacyAndVideoDeliveryStateHandling(t *testing.T) {
 		}
 	})
 
+	t.Run("applies the poster frame when an earlier COMPLETE video state is followed by legacy-only polls", func(t *testing.T) {
+		polls := 0
+		patchedOnPoll := 0
+		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method + " " + r.URL.Path {
+			case "GET /v1/appPreviews/prev-done":
+				polls++
+				if polls > 1 {
+					writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"exceeded poll budget"}]}`)
+					return
+				}
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-done","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`)
+			case "PATCH /v1/appPreviews/prev-done":
+				patchedOnPoll = polls
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"prev-done","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:06.000"}}}`)
+			default:
+				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+			}
+		}))
+
+		ctx := WithPreviewVideoStateTracking(asc.WithMediaPollInterval(context.Background(), time.Millisecond))
+		complete := "COMPLETE"
+		ObservePreviewVideoState(ctx, "prev-done", asc.AppPreviewAttributes{VideoDeliveryState: &asc.AppMediaVideoState{State: &complete}})
+		if err := SetPreviewFrame(ctx, client, "prev-done", "00:00:06.000"); err != nil {
+			t.Fatalf("SetPreviewFrame() error: %v", err)
+		}
+		if polls != 1 || patchedOnPoll != 1 {
+			t.Fatalf("polls=%d patchedOnPoll=%d, want 1/1", polls, patchedOnPoll)
+		}
+	})
+
 	t.Run("fails fast on legacy assetDeliveryState FAILED when videoDeliveryState is absent", func(t *testing.T) {
 		polls := 0
 		client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

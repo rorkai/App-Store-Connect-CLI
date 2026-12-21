@@ -1708,6 +1708,9 @@ func setPreviewFrameWithInitialVideoState(ctx context.Context, client *asc.Clien
 			case "FAILED":
 				return asset, nil
 			case "COMPLETE":
+				if lastVideoState != nil && lastVideoState.State == "COMPLETE" {
+					return lastVideoState, nil
+				}
 				if lastVideoState == nil {
 					legacyCompletePolls++
 					if legacyCompletePolls >= previewLegacyCompleteFallbackPolls {
