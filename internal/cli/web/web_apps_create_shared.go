@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -108,6 +110,34 @@ func explainAppsCreateError(err error) error {
 		)
 	}
 	return fmt.Errorf("web apps create failed: %w", err)
+}
+
+// withWebAppCreateRefusalHint names the next step for the 409 codes that no
+// other create hint covers. Any other error is returned unchanged.
+func withWebAppCreateRefusalHint(err error, platform string) error {
+	apiErr, ok := errors.AsType[*webcore.APIError](err)
+	if !ok || apiErr.Status != http.StatusConflict {
+		return err
+	}
+	var hint shared.JSONHint
+	codes := apiErr.AllCodes()
+	switch {
+	case slices.Contains(codes, "STATE_ERROR.APP_CREATE.PLATFORM_NOT_ALLOWED_DUE_TO_CONTRACT_STATE"):
+		hint = "Apple does not allow a new app on this --platform because of the state of the account's agreements. " +
+			"Run asc web agreements status for the Apple Developer Program License Agreement and asc web business agreements list for Business agreements. " +
+			"If one is pending or expired, the Account Holder must accept it before you retry."
+	case slices.Contains(codes, "ENTITY_ERROR.ATTRIBUTE.TYPE") && platform == "UNIVERSAL":
+		// The Platform enum of appStoreVersions has no UNIVERSAL; only
+		// BundleIdPlatform does.
+		hint = "Apple rejected the type or value of an app attribute. UNIVERSAL is a Bundle ID platform, not an App Store version platform; " +
+			"retry with --platform IOS, MAC_OS, or TV_OS."
+	case slices.Contains(codes, "ENTITY_ERROR.ATTRIBUTE.TYPE"):
+		hint = "Apple rejected the type or value of an app attribute without a code that says which one. " +
+			"Check --platform, --primary-locale, and --version before retrying."
+	default:
+		return err
+	}
+	return shared.WithRecoveryHints(err, string(hint), hint)
 }
 
 func promptAppsCreateFields(d *shared.Deps, opts *AppsCreateRunOptions) error {
@@ -504,7 +534,7 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 		if webAppCreateOutcomeUnknown(err) {
 			return webAppCreateOutcomeUnknownHint(err, opts, access)
 		}
-		return err
+		return withWebAppCreateRefusalHint(err, opts.Platform)
 	}
 
 	fmt.Fprintf(d.IO.ErrOut, "Created app successfully (id=%s)\n", strings.TrimSpace(app.Data.ID))

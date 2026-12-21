@@ -195,6 +195,49 @@ func TestWebAppsCreateNameConflictWithoutAutoRename(t *testing.T) {
 	}
 }
 
+func TestWebAppsCreateRefusalNamesNextStep(t *testing.T) {
+	const (
+		attributeType = `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.TYPE","detail":"response-detail-sentinel"}]}`
+		contractState = `{"errors":[{"status":"409","code":"STATE_ERROR.APP_CREATE.PLATFORM_NOT_ALLOWED_DUE_TO_CONTRACT_STATE","detail":"response-detail-sentinel"}]}`
+	)
+	for _, test := range []struct {
+		name, body, platform string
+		want                 []string
+	}{
+		{name: "universal platform", body: attributeType, platform: "UNIVERSAL", want: []string{"UNIVERSAL is a Bundle ID platform", "--platform IOS"}},
+		{name: "other attribute", body: attributeType, platform: "IOS", want: []string{"--platform", "--primary-locale", "--version"}},
+		{name: "contract state", body: contractState, platform: "MAC_OS", want: []string{"asc web agreements status", "asc web business agreements list", "Account Holder"}},
+		{name: "unknown state", body: `{"errors":[{"status":"409","code":"STATE_ERROR"}]}`, platform: "IOS"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			h := setupIfExistsCreate(t, test.body, emptyAppsResponse, emptyAppsResponse)
+			d, depsStdout, depsStderr := newWebTestDeps()
+			d.Client = h.client
+			cmd := newWebAppsCreateCommand(d)
+			if err := cmd.FlagSet.Parse([]string{"--name", "Demo", "--bundle-id", "com.example.demo", "--sku", "DEMO", "--platform", test.platform, "--output", "json"}); err != nil {
+				t.Fatal(err)
+			}
+			var err error
+			runWithWebTestDeps(depsStdout, depsStderr, func() { err = cmd.Exec(context.Background(), nil) })
+			if apiErr, ok := errors.AsType[*webcore.APIError](err); !ok || apiErr.Status != http.StatusConflict {
+				t.Fatalf("err = %v, want Apple's 409", err)
+			}
+			formatted, recovery := errfmt.FormatStderr(err), shared.JSONRecoveryHint(err)
+			if len(test.want) == 0 && strings.Contains(formatted, "Hint:") {
+				t.Fatalf("stderr = %q, want no hint", formatted)
+			}
+			for _, want := range test.want {
+				if !strings.Contains(formatted, want) || !strings.Contains(recovery, want) {
+					t.Fatalf("stderr=%q recovery=%q, want %q in both", formatted, recovery, want)
+				}
+			}
+			if strings.Contains(formatted+recovery, "response-detail-sentinel") {
+				t.Fatalf("response detail leaked: stderr=%q recovery=%q", formatted, recovery)
+			}
+		})
+	}
+}
+
 func TestAppCreateCanPromptInteractivelyUsesControllingTTYWhenStdinIsNotTerminal(t *testing.T) {
 	origOpenTTY := openTTYFn
 	origIsTerminal := termIsTerminalFn
