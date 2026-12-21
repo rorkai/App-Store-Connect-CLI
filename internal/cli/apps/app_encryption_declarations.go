@@ -65,6 +65,7 @@ Examples:
 			next := fs.Lookup("next").Value
 			builds = fs.String("build-id", "", "Filter by build IDs (comma-separated)")
 			shared.BindFlagAlias(fs, "build", "build-id")
+			shared.BindFlagAlias(fs, "app", "id")
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(shared.EncryptionDeclarationFieldsList(), ", "))
 			documentFields := fs.String("document-fields", "", "Document fields to include: "+strings.Join(shared.EncryptionDocumentFieldsList(), ", "))
 			include := fs.String("include", "", "Include relationships: "+strings.Join(shared.EncryptionDeclarationIncludeList(), ", "))

@@ -380,6 +380,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"remove": {"asc profiles local list", "asc profiles local clean --expired --dry-run"},
 		"rm":     {"asc profiles local list", "asc profiles local clean --expired --dry-run"},
 	},
+	"asc release": {
+		"run": {"asc release stage --app APP_ID --version VERSION --build-id BUILD_ID --copy-metadata-from PREVIOUS_VERSION --dry-run", "asc publish appstore --app APP_ID --ipa PATH --version VERSION --submit --confirm"},
+	},
 	"asc review": {
 		"get":               {"asc review status --app APP_ID", "asc review details-get --app APP_ID"},
 		"info":              {"asc review status --app APP_ID", "asc review details-get --app APP_ID"},

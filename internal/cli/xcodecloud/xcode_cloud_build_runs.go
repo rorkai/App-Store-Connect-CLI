@@ -86,7 +86,7 @@ Examples:
 }
 
 func newXcodeCloudBuildRunsGetCommand(d *shared.Deps) *ffcli.Command {
-	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
+	cmd := shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "view",
 		ShortUsage: "asc xcode-cloud build-runs view --id \"BUILD_RUN_ID\"",
 		ShortHelp:  "View details for a build run.",
@@ -107,6 +107,8 @@ Examples:
 			return client.GetCiBuildRun(ctx, id)
 		},
 	})
+	shared.BindFlagAlias(cmd.FlagSet, "run-id", "id")
+	return cmd
 }
 
 func newXcodeCloudBuildRunsBuildsCommand(d *shared.Deps) *ffcli.Command {
