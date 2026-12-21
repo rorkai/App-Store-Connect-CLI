@@ -289,9 +289,10 @@ Examples:
 // newIAPGetCommand returns the iap view subcommand.
 func newIAPGetCommand(d *shared.Deps) *ffcli.Command {
 	var (
-		legacy *bool
-		appID  *string
-		opts   []asc.IAPGetOption
+		legacy         *bool
+		appID          *string
+		productIDGiven func() bool
+		opts           []asc.IAPGetOption
 	)
 
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
@@ -315,7 +316,7 @@ Examples:
 		Deps:    d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "iap-id", "id")
-			shared.BindFlagAlias(fs, "product-id", "id")
+			productIDGiven = shared.BindProductIDFlag(fs, "id")
 			appID = fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env; required when --id uses a product ID or name)")
 			legacy = fs.Bool("legacy", false, "Use legacy v1 in-app purchase endpoint")
 			include := fs.String("include", "", "Include relationships (comma-separated, v2 only): "+strings.Join(iapViewIncludes, ", "))
@@ -358,7 +359,11 @@ Examples:
 				if err != nil {
 					return d.UsageErr(fmt.Errorf("iap view: %w", err))
 				}
-				if err := d.RequireAppForStableSelector(d.ResolveAppSelector(*appID).Value, fs.Lookup("id").Value.String(), "--id"); err != nil {
+				if productIDGiven() {
+					if err := d.RequireAppForProductID(fs, "id", d.ResolveAppSelector(*appID).Value); err != nil {
+						return err
+					}
+				} else if err := d.RequireAppForStableSelector(d.ResolveAppSelector(*appID).Value, fs.Lookup("id").Value.String(), "--id"); err != nil {
 					return err
 				}
 				opts = []asc.IAPGetOption{
@@ -374,7 +379,7 @@ Examples:
 		NotFoundHint: "--id takes the in-app purchase's ID, product ID or exact name. Find it with asc iap list --app APP_ID --paginate --output json and use its data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			appSelector := d.ResolveAppSelector(*appID)
-			if shared.SelectorNeedsLookup(id) || appSelector.Source == shared.AppSelectorFromFlag {
+			if productIDGiven() || shared.SelectorNeedsLookup(id) || appSelector.Source == shared.AppSelectorFromFlag {
 				resolved, err := shared.ResolveIAPIDWithAppSelector(ctx, client, appSelector, id)
 				if err != nil {
 					return nil, err

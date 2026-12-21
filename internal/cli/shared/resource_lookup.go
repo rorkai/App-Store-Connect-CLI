@@ -3,6 +3,7 @@ package shared
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net/url"
@@ -187,6 +188,52 @@ func requireAppForStableSelectorTo(stderr io.Writer, appID, selector, flagName s
 	}
 	return WithDiagnostic(
 		missingUsageErrorfTo(stderr, "--app is required (or set ASC_APP_ID) when %s is a product ID or name", strings.TrimSpace(flagName)),
+		DiagnosticRequiredInputMissing,
+		"--app",
+	)
+}
+
+// productIDFlag is --product-id on a command that also selects by idFlag.
+// It sets idFlag's value, and records that the value is a product ID, which
+// the command looks up in the selected app even when it is numeric.
+type productIDFlag struct {
+	target *flag.Flag
+	given  bool
+}
+
+func (f *productIDFlag) String() string {
+	if f == nil || f.target == nil {
+		return ""
+	}
+	return f.target.Value.String()
+}
+
+func (f *productIDFlag) Set(value string) error {
+	f.given = true
+	return f.target.Value.Set(value)
+}
+
+// BindProductIDFlag accepts a hidden --product-id beside idFlag, which must
+// already be bound on fs. The returned func reports whether --product-id was
+// given, so its value is always looked up as a product ID.
+func BindProductIDFlag(fs *flag.FlagSet, idFlag string) func() bool {
+	value := &productIDFlag{target: boundFlag(fs, "product-id", idFlag)}
+	fs.Var(value, "product-id", "Product ID, looked up in --app (or ASC_APP_ID)")
+	HideFlagFromHelp(fs.Lookup("product-id"))
+	return func() bool { return value.given }
+}
+
+// RequireAppForProductID returns a usage error, with its "Error:" line on d's
+// stderr, when --product-id is given with idFlag or without app context.
+func (d *Deps) RequireAppForProductID(fs *flag.FlagSet, idFlag, appID string) error {
+	if FlagProvided(fs, idFlag) {
+		return WithDiagnostic(d.InvalidUsageErrorf("--%s and --product-id are mutually exclusive", idFlag), DiagnosticConflictingInput, "--product-id")
+	}
+	if strings.TrimSpace(appID) != "" {
+		return nil
+	}
+	return WithDiagnostic(
+		d.MissingUsageErrorf("--app is required (or set ASC_APP_ID) when --product-id is given"),
 		DiagnosticRequiredInputMissing,
 		"--app",
 	)

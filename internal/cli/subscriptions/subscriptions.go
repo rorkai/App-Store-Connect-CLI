@@ -707,8 +707,9 @@ Examples:
 // newSubscriptionsGetCommand returns the subscriptions view subcommand.
 func newSubscriptionsGetCommand(d *shared.Deps) *ffcli.Command {
 	var (
-		opts  []asc.SubscriptionOption
-		appID *string
+		opts           []asc.SubscriptionOption
+		appID          *string
+		productIDGiven func() bool
 	)
 
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
@@ -731,7 +732,7 @@ Examples:
 		Deps:    d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "subscription-id", "id")
-			shared.BindFlagAlias(fs, "product-id", "id")
+			productIDGiven = shared.BindProductIDFlag(fs, "id")
 			appID = fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env; required when --id uses a product ID or name)")
 			fields := fs.String("fields", "", "Subscription fields: "+strings.Join(subscriptionFieldsList(), ", "))
 			versionFields := fs.String("version-fields", "", "Sparse fields for included subscriptionVersions")
@@ -759,7 +760,11 @@ Examples:
 				if err != nil {
 					return err
 				}
-				if err := d.RequireAppForStableSelector(d.ResolveAppSelector(*appID).Value, fs.Lookup("id").Value.String(), "--id"); err != nil {
+				if productIDGiven() {
+					if err := d.RequireAppForProductID(fs, "id", d.ResolveAppSelector(*appID).Value); err != nil {
+						return err
+					}
+				} else if err := d.RequireAppForStableSelector(d.ResolveAppSelector(*appID).Value, fs.Lookup("id").Value.String(), "--id"); err != nil {
 					return err
 				}
 				opts = []asc.SubscriptionOption{
@@ -775,7 +780,7 @@ Examples:
 		NotFoundHint: "--id takes the subscription's ID, product ID or exact name. Find it with asc subscriptions list --app APP_ID --paginate --output json and use its data[].id.",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			appSelector := d.ResolveAppSelector(*appID)
-			if shared.SelectorNeedsLookup(id) || appSelector.Source == shared.AppSelectorFromFlag {
+			if productIDGiven() || shared.SelectorNeedsLookup(id) || appSelector.Source == shared.AppSelectorFromFlag {
 				resolved, err := shared.ResolveSubscriptionIDWithAppSelector(ctx, client, appSelector, id)
 				if err != nil {
 					return nil, err
