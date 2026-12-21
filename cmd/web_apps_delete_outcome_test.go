@@ -18,7 +18,7 @@ import (
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
-func TestRunWebAppsDeleteFailuresAreClassified(t *testing.T) {
+func TestRunWebAppRemovalFailuresAreClassified(t *testing.T) {
 	const (
 		app = `{"data": {"type": "apps", "id": "1234567890",
 			"attributes": {"name": "Throwaway", "bundleId": "com.example.throwaway", "removed": false, "appStoreLegacyStatus": "PREPARE_FOR_SUBMISSION", "marketplace": "APP_STORE"},
@@ -30,6 +30,7 @@ func TestRunWebAppsDeleteFailuresAreClassified(t *testing.T) {
 	tests := []struct {
 		name           string
 		app            string
+		command        []string
 		args           []string
 		wantStderr     []string
 		wantOutcome    telemetry.OutcomeKind
@@ -60,6 +61,37 @@ func TestRunWebAppsDeleteFailuresAreClassified(t *testing.T) {
 			wantOutcome:    telemetry.OutcomeExpectedNegative,
 			wantDiagnostic: shared.DiagnosticStateNotReady,
 			wantParameter:  "--app",
+		},
+		{
+			name:           "Apple returns an undecodable app",
+			app:            `<html>`,
+			wantStderr:     []string{"failed to parse app response"},
+			wantOutcome:    telemetry.OutcomeTransportError,
+			wantDiagnostic: shared.DiagnosticRequestFailed,
+		},
+		{
+			name:           "Apple returns another app",
+			app:            strings.Replace(app, `"id": "1234567890"`, `"id": "999"`, 1),
+			wantStderr:     []string{`returned id "999"`},
+			wantOutcome:    telemetry.OutcomeTransportError,
+			wantDiagnostic: shared.DiagnosticRequestFailed,
+		},
+		{
+			name:           "Apple does not confirm the restore",
+			app:            strings.Replace(app, `"removed": false`, `"removed": true`, 1),
+			command:        []string{"web", "removed-apps", "restore", "--app", "1234567890", "--access", "full", "--confirm"},
+			wantStderr:     []string{"did not confirm", "asc web removed-apps list --paginate", `asc web removed-apps restore --app "1234567890" --access full --confirm`},
+			wantOutcome:    telemetry.OutcomeExpectedNegative,
+			wantDiagnostic: shared.DiagnosticStateNotReady,
+			wantParameter:  "--app",
+		},
+		{
+			name:           "Apple omits the removed state after a restore",
+			app:            strings.Replace(app, `"removed": false, `, ``, 1),
+			command:        []string{"web", "removed-apps", "restore", "--app", "1234567890", "--access", "full", "--confirm"},
+			wantStderr:     []string{"did not confirm"},
+			wantOutcome:    telemetry.OutcomeTransportError,
+			wantDiagnostic: shared.DiagnosticRequestFailed,
 		},
 	}
 
@@ -103,7 +135,11 @@ func TestRunWebAppsDeleteFailuresAreClassified(t *testing.T) {
 				gotContext = eventContext
 			}
 
-			args := append([]string{"web", "apps", "delete", "--app", "1234567890", "--confirm"}, test.args...)
+			command := test.command
+			if command == nil {
+				command = []string{"web", "apps", "delete", "--app", "1234567890", "--confirm"}
+			}
+			args := append(command, test.args...)
 			var code int
 			_, stderr := captureCommandOutput(t, func() {
 				synctest.Test(t, func(*testing.T) { code = Run(args, "7.21.2") })

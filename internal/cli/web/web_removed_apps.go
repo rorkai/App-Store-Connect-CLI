@@ -156,7 +156,12 @@ func newWebRemovedAppsRestoreCommand(d *shared.Deps) *ffcli.Command {
 				return fmt.Errorf("web removed-apps restore failed: could not verify removed state: %w", err)
 			}
 			if verified == nil || !verified.RemovedKnown || verified.Removed {
-				return fmt.Errorf("web removed-apps restore failed: Apple did not confirm app %q is restored", id)
+				err := shared.WithRecoveryTemplate(fmt.Errorf("web removed-apps restore failed: Apple did not confirm app %q is restored", id),
+					`Check whether asc web removed-apps list --paginate still shows the app. Access was not changed; rerunning asc web removed-apps restore --app "APP_ID" --access ACCESS --confirm is safe and sets it once Apple shows the app restored.`, "APP_ID", id, "ACCESS", mode)
+				if verified == nil || !verified.RemovedKnown {
+					return webAppDeleteUnconfirmable(err)
+				}
+				return webAppDeleteRefusal(err, shared.DiagnosticStateNotReady)
 			}
 			if err = setRemovedWebAppPermissionFn(requestCtx, client, id, mode); err != nil {
 				return withWebAuthHint(fmt.Errorf("web removed-apps restore failed: app was restored but access update failed: %w", err), "web removed-apps restore")

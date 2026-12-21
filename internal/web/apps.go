@@ -83,7 +83,7 @@ func (c *Client) RestoreApp(ctx context.Context, appID string) (*AppResponse, er
 	}
 	var result AppResponse
 	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, fmt.Errorf("failed to parse app response: %w", err)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to parse app response: %w", err)}
 	}
 	return &result, nil
 }
@@ -292,7 +292,7 @@ func (c *Client) DeleteApp(ctx context.Context, appID string) (*AppResponse, err
 
 	var result AppResponse
 	if err := json.Unmarshal(respBody, &result); err != nil {
-		return nil, fmt.Errorf("failed to parse app response: %w", err)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to parse app response: %w", err)}
 	}
 	return &result, nil
 }
@@ -336,13 +336,13 @@ func (c *Client) GetAppRemovalState(ctx context.Context, appID string) (*AppRemo
 		Included []jsonAPIResource `json:"included"`
 	}
 	if err := json.Unmarshal(respBody, &payload); err != nil {
-		return nil, fmt.Errorf("failed to parse app response: %w", err)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to parse app response: %w", err)}
 	}
 	if strings.TrimSpace(payload.Data.ID) == "" {
-		return nil, fmt.Errorf("app %q was not found", appID)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("app %q was not found", appID)}
 	}
 	if strings.TrimSpace(payload.Data.ID) != appID {
-		return nil, fmt.Errorf("app %q response returned id %q", appID, strings.TrimSpace(payload.Data.ID))
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("app %q response returned id %q", appID, strings.TrimSpace(payload.Data.ID))}
 	}
 
 	included := make(map[string]jsonAPIResource, len(payload.Included))
@@ -419,7 +419,7 @@ func (c *Client) FindApp(ctx context.Context, bundleID string) (*AppResponse, er
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(respBody, &payload); err != nil {
-		return nil, fmt.Errorf("failed to parse app response: %w", err)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to parse app response: %w", err)}
 	}
 	if len(payload.Data) == 0 {
 		return nil, nil
