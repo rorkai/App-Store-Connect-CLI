@@ -37,6 +37,27 @@ type RunResult struct {
 	FailureEvidence *asc.ScreenshotFailureEvidence `json:"failureEvidence,omitempty"`
 }
 
+// RunStage names the part of a plan run that failed.
+type RunStage string
+
+const (
+	RunStageOutput RunStage = "output"
+	RunStageSetup  RunStage = "setup"
+	RunStageStep   RunStage = "step"
+)
+
+// RunError attributes a RunPlan failure to its stage. Step and Action name the
+// failed step when Stage is RunStageStep. Its message is Err's.
+type RunError struct {
+	Stage  RunStage
+	Step   int
+	Action StepAction
+	Err    error
+}
+
+func (e *RunError) Error() string { return e.Err.Error() }
+func (e *RunError) Unwrap() error { return e.Err }
+
 // DefaultPlanOutputDir is where a plan without app.output_dir writes its
 // screenshots, relative to the working directory.
 const DefaultPlanOutputDir = "./screenshots/raw"
@@ -100,10 +121,10 @@ func runPlan(ctx context.Context, plan *Plan, rootedOutput *rootfs.Root) (_ *Run
 	if rootedOutput == nil {
 		absOutputDir, err = filepath.Abs(outputDir)
 		if err != nil {
-			return nil, fmt.Errorf("resolve output dir: %w", err)
+			return nil, &RunError{Stage: RunStageOutput, Err: fmt.Errorf("resolve output dir: %w", err)}
 		}
 		if err := os.MkdirAll(absOutputDir, 0o755); err != nil {
-			return nil, fmt.Errorf("create output dir: %w", err)
+			return nil, &RunError{Stage: RunStageOutput, Err: fmt.Errorf("create output dir: %w", err)}
 		}
 	} else {
 		absOutputDir = rootedOutput.Path()
@@ -112,7 +133,7 @@ func runPlan(ctx context.Context, plan *Plan, rootedOutput *rootfs.Root) (_ *Run
 	if plan.Defaults.FailureScreenshot && failureTarget == nil {
 		failureRoot, err := rootfs.New(absOutputDir)
 		if err != nil {
-			return nil, fmt.Errorf("prepare failure screenshot output: %w", err)
+			return nil, &RunError{Stage: RunStageOutput, Err: fmt.Errorf("prepare failure screenshot output: %w", err)}
 		}
 		defer func() { runErr = errors.Join(runErr, failureRoot.Close()) }()
 		failureTarget = &failureScreenshotTarget{root: failureRoot, outputDir: absOutputDir}
@@ -138,7 +159,7 @@ func runPlan(ctx context.Context, plan *Plan, rootedOutput *rootfs.Root) (_ *Run
 		err := runExternal(locationCtx, "xcrun", "simctl", "location", udid, "set", coordinate)
 		cancel()
 		if err != nil {
-			return nil, fmt.Errorf("apply simulated location: %w", err)
+			return nil, &RunError{Stage: RunStageSetup, Err: fmt.Errorf("apply simulated location: %w", err)}
 		}
 		result.Location = &asc.ScreenshotLocationResult{
 			Latitude: *location.Latitude, Longitude: *location.Longitude, Status: "applied",
@@ -150,11 +171,11 @@ func runPlan(ctx context.Context, plan *Plan, rootedOutput *rootfs.Root) (_ *Run
 			clearCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), matrixSubprocessTimeout)
 			defer cancel()
 			if clearErr := runExternal(clearCtx, "axe", "settings", "status-bar", "clear", "--udid", udid); clearErr != nil {
-				runErr = errors.Join(runErr, fmt.Errorf("clear status bar overrides: %w", clearErr))
+				runErr = errors.Join(runErr, &RunError{Stage: RunStageSetup, Err: fmt.Errorf("clear status bar overrides: %w", clearErr)})
 			}
 		}()
 		if err := runExternal(ctx, "axe", "settings", "status-bar", "preset", preset, "--udid", udid); err != nil {
-			err = fmt.Errorf("apply status bar preset %q: %w", preset, err)
+			err = &RunError{Stage: RunStageSetup, Err: fmt.Errorf("apply status bar preset %q: %w", preset, err)}
 			if result.Location != nil {
 				return result, err
 			}
@@ -186,7 +207,7 @@ func runPlan(ctx context.Context, plan *Plan, rootedOutput *rootfs.Root) (_ *Run
 			if plan.Defaults.FailureScreenshot {
 				result.FailureEvidence = collectFailureScreenshot(ctx, *failureTarget, udid, stepResult)
 			}
-			return result, fmt.Errorf("step %d (%s): %w", i+1, string(action), err)
+			return result, &RunError{Stage: RunStageStep, Step: i + 1, Action: action, Err: fmt.Errorf("step %d (%s): %w", i+1, string(action), err)}
 		}
 		if action == ActionLaunch {
 			terminateRunningProcess = false
@@ -490,7 +511,7 @@ func runExternalOutput(ctx context.Context, name string, args ...string) (string
 			}
 		}
 		if name == "axe" && isAXeFrameworkLoadError(output) {
-			return "", errAXeFrameworks
+			return "", ErrAXeFrameworks
 		}
 		if output == "" {
 			return "", fmt.Errorf("%s: %w", name, err)
