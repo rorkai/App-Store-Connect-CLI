@@ -234,7 +234,8 @@ type Client struct {
 }
 
 // UnreadableResponseError reports a request Apple answered whose response
-// body could not be read or decoded, so a write it carried may have applied.
+// body could not be read or decoded, or described another resource, so a
+// write it carried may have applied.
 type UnreadableResponseError struct {
 	Err error
 }
@@ -246,6 +247,10 @@ func (e *UnreadableResponseError) Error() string {
 func (e *UnreadableResponseError) Unwrap() error {
 	return e.Err
 }
+
+// MalformedUpstreamResponse marks the failure as Apple's response, not a CLI
+// defect.
+func (e *UnreadableResponseError) MalformedUpstreamResponse() bool { return true }
 
 // APIError wraps non-2xx internal web API responses.
 //
