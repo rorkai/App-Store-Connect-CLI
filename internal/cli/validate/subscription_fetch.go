@@ -18,6 +18,8 @@ type subscriptionImageStatus struct {
 	HasImage   bool
 	Verified   bool
 	SkipReason string
+	// Checksums holds each image's sourceFileChecksum, when Apple returns one.
+	Checksums []string
 }
 
 type metadataCheckStatus struct {
@@ -359,6 +361,7 @@ func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) (
 			HasImage:             enrichment.image.HasImage,
 			ImageCheckSkipped:    !enrichment.image.Verified,
 			ImageCheckSkipReason: enrichment.image.SkipReason,
+			ImageChecksums:       enrichment.image.Checksums,
 			SubscriptionPeriod:   attrs.SubscriptionPeriod,
 		}
 
@@ -540,6 +543,9 @@ func extractSubscriptionCompoundData(sub asc.Resource[asc.SubscriptionAttributes
 	if count, ok := resolveCompoundToManyPresence(sub.Relationships, "images", asc.ResourceTypeSubscriptionImages); ok {
 		data.imageResolved = true
 		data.image = subscriptionImageStatus{HasImage: count > 0, Verified: true}
+		if images, ok := resolveCompoundToMany[asc.SubscriptionImageAttributes](sub.Relationships, included, "images", asc.ResourceTypeSubscriptionImages); ok {
+			data.image.Checksums = subscriptionImageChecksums(images)
+		}
 	}
 
 	state := strings.ToUpper(strings.TrimSpace(sub.Attributes.State))
@@ -1154,10 +1160,22 @@ func subscriptionHasImage(ctx context.Context, client *asc.Client, subscriptionI
 		return subscriptionImageStatus{}, err
 	}
 
-	return subscriptionImageStatus{
-		HasImage: resp != nil && len(resp.Data) > 0,
-		Verified: true,
-	}, nil
+	status := subscriptionImageStatus{Verified: true}
+	if resp != nil {
+		status.HasImage = len(resp.Data) > 0
+		status.Checksums = subscriptionImageChecksums(resp.Data)
+	}
+	return status, nil
+}
+
+func subscriptionImageChecksums(images []asc.Resource[asc.SubscriptionImageAttributes]) []string {
+	var checksums []string
+	for _, image := range images {
+		if checksum := strings.TrimSpace(image.Attributes.SourceFileChecksum); checksum != "" {
+			checksums = append(checksums, checksum)
+		}
+	}
+	return checksums
 }
 
 func metadataCheckSkipReason(err error, resourceLabel string) (string, bool) {

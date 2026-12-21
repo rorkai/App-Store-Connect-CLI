@@ -408,6 +408,7 @@ func TestFetchSubscriptions_CompoundSkipsRedundantCallsAndFallsBackWhereNeeded(t
 						}}
 				],
 				"included":[
+					{"type":"subscriptionImages","id":"img-1","attributes":{"fileName":"monthly.png","sourceFileChecksum":"d8e546f1"}},
 					{"type":"subscriptionLocalizations","id":"sloc-1","attributes":{"locale":"en-US","name":"Monthly","description":"Monthly access"}},
 					{"type":"subscriptionAppStoreReviewScreenshots","id":"shot-1","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}},
 					{"type":"subscriptionAppStoreReviewScreenshots","id":"shot-2","attributes":{}},
@@ -456,7 +457,7 @@ func TestFetchSubscriptions_CompoundSkipsRedundantCallsAndFallsBackWhereNeeded(t
 		len(annual.Localizations) != 1 || annual.Localizations[0].Locale != "fr-FR" || len(annual.PlanAvailabilities) != 1 || annual.PlanAvailabilities[0].PlanType != "UPFRONT" {
 		t.Fatalf("unexpected compound annual sub: %+v", annual)
 	}
-	if monthly.ProductID != "pro.monthly" || !monthly.HasImage || monthly.ReviewScreenshotID != "shot-1" || monthly.IntroductoryOfferCount != 1 || monthly.AvailabilityID != "avail-1" || len(monthly.PlanAvailabilities) != 1 {
+	if monthly.ProductID != "pro.monthly" || !monthly.HasImage || len(monthly.ImageChecksums) != 1 || monthly.ImageChecksums[0] != "d8e546f1" || monthly.ReviewScreenshotID != "shot-1" || monthly.IntroductoryOfferCount != 1 || monthly.AvailabilityID != "avail-1" || len(monthly.PlanAvailabilities) != 1 {
 		t.Fatalf("unexpected compound monthly sub: %+v", monthly)
 	}
 	if len(monthly.GroupLocalizations) != 2 || monthly.GroupLocalizations[0].Locale != "en-US" || monthly.GroupLocalizations[1].Locale != "fr-FR" {

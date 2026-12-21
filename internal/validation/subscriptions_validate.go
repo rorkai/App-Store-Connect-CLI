@@ -16,6 +16,7 @@ type Subscription struct {
 	HasImage                            bool
 	ImageCheckSkipped                   bool
 	ImageCheckSkipReason                string
+	ImageChecksums                      []string
 	ReviewScreenshotID                  string
 	ReviewScreenshotAssetDeliveryState  string
 	ReviewScreenshotAssetDeliveryErrors []string
@@ -187,6 +188,60 @@ func subscriptionImageChecks(subs []Subscription) []CheckResult {
 		})
 	}
 
+	return append(checks, subscriptionDuplicateImageChecks(subs)...)
+}
+
+// subscriptionDuplicateImageChecks flags subscriptions whose promotional images
+// are the same file. Apple requires a unique image for each promoted In-App
+// Purchase, and App Review rejects identical ones under Guideline 2.3.2.
+func subscriptionDuplicateImageChecks(subs []Subscription) []CheckResult {
+	indexesByChecksum := make(map[string][]int)
+	var checksums []string
+	for index, sub := range subs {
+		if isRemovedMonetizationState(sub.State) || sub.ImageCheckSkipped {
+			continue
+		}
+		seen := make(map[string]struct{}, len(sub.ImageChecksums))
+		for _, checksum := range sub.ImageChecksums {
+			checksum = strings.ToLower(strings.TrimSpace(checksum))
+			if checksum == "" {
+				continue
+			}
+			if _, ok := seen[checksum]; ok {
+				continue
+			}
+			seen[checksum] = struct{}{}
+			if _, ok := indexesByChecksum[checksum]; !ok {
+				checksums = append(checksums, checksum)
+			}
+			indexesByChecksum[checksum] = append(indexesByChecksum[checksum], index)
+		}
+	}
+
+	var checks []CheckResult
+	for _, checksum := range checksums {
+		indexes := indexesByChecksum[checksum]
+		if len(indexes) < 2 {
+			continue
+		}
+		for _, index := range indexes {
+			others := make([]string, 0, len(indexes)-1)
+			for _, other := range indexes {
+				if other != index {
+					others = append(others, formatSubscriptionLabel(subs[other]))
+				}
+			}
+			checks = append(checks, CheckResult{
+				ID:           "subscriptions.images.duplicate",
+				Severity:     SeverityWarning,
+				Field:        "images",
+				ResourceType: "subscription",
+				ResourceID:   strings.TrimSpace(subs[index].ID),
+				Message:      fmt.Sprintf("%s has the same promotional image as %s", formatSubscriptionLabel(subs[index]), strings.Join(others, ", ")),
+				Remediation:  "Give each subscription its own promotional image; Apple requires a unique image for each promoted In-App Purchase, and App Review rejects identical images under Guideline 2.3.2",
+			})
+		}
+	}
 	return checks
 }
 
