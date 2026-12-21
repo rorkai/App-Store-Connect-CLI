@@ -1043,6 +1043,7 @@ func TestSubscriptionsIntroductoryOffersImport_JSONErrorKeepsUnknownOutcomeFromL
 	t.Setenv("ASC_MAX_DELAY", "1ms")
 	t.Chdir(t.TempDir())
 
+	var mu sync.Mutex
 	posts := map[string]int{}
 	client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
@@ -1052,10 +1053,14 @@ func TestSubscriptionsIntroductoryOffersImport_JSONErrorKeepsUnknownOutcomeFromL
 			body, _ := io.ReadAll(req.Body)
 			switch {
 			case strings.Contains(string(body), `"id":"USA"`):
+				mu.Lock()
 				posts["USA"]++
+				mu.Unlock()
 				return jsonHTTPResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"Conflict","detail":"overlapping offer"}]}`), nil
 			case strings.Contains(string(body), `"id":"CAN"`):
+				mu.Lock()
 				posts["CAN"]++
+				mu.Unlock()
 				return jsonHTTPResponse(http.StatusGatewayTimeout, `{"errors":[{"status":"504","code":"UNEXPECTED_ERROR","detail":"ambiguous"}]}`), nil
 			}
 		}
