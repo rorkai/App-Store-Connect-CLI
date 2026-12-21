@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/handlertest"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
@@ -1356,6 +1358,49 @@ func TestWebPrivacyPublishExitsNonZeroWhenPatchDoesNotConfirmPublished(t *testin
 				t.Fatalf("error = %v, want %q", execErr, tc.wantFragment)
 			}
 		})
+	}
+}
+
+func TestWebPrivacyPublishExplainsMissingDataUsages(t *testing.T) {
+	const refusal = `{"errors":[{"status":"409","code":"STATE_ERROR.APP_DATA_USAGES_REQUIRED","detail":"response-detail-sentinel"}]}`
+	fixture := handlertest.New(t)
+	stubPrivacyWebSession(t, func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/iris/v1/apps/"+privacyTestAppID+"/dataUsagePublishState":
+			return privacyJSONResponse(req, `{"data":{"id":"publish-state-1","type":"appDataUsagesPublishState","attributes":{"published":false}}}`), nil
+		case req.Method == http.MethodPatch && req.URL.Path == "/iris/v1/appDataUsagesPublishState/publish-state-1":
+			resp := privacyJSONResponse(req, refusal)
+			resp.StatusCode = http.StatusConflict
+			return resp, nil
+		default:
+			return fixture.Response("unexpected request: %s %s", req.Method, req.URL.Path), nil
+		}
+	})
+
+	d, depsStdout, depsStderr := newWebTestDeps()
+	cmd := newWebPrivacyPublishCommand(d)
+	if err := cmd.FlagSet.Parse([]string{"--app", privacyTestAppID, "--confirm", "--output", "json"}); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+	var err error
+	stdout, _ := runWithWebTestDeps(depsStdout, depsStderr, func() { err = cmd.Exec(context.Background(), nil) })
+	if apiErr, ok := errors.AsType[*webcore.APIError](err); !ok || apiErr.Status != http.StatusConflict || stdout != "" {
+		t.Fatalf("err=%v stdout=%q, want Apple's 409 and no output", err, stdout)
+	}
+	formatted := errfmt.FormatStderr(err)
+	for _, want := range []string{
+		"no data usages declared",
+		"asc web privacy plan --app " + privacyTestAppID + " --file FILE",
+		"asc web privacy apply --app " + privacyTestAppID + " --file FILE",
+		"asc web privacy publish --app " + privacyTestAppID + " --confirm",
+	} {
+		if !strings.Contains(formatted, want) {
+			t.Fatalf("stderr = %q, want %q", formatted, want)
+		}
+	}
+	recovery := shared.JSONRecoveryHint(err)
+	if !strings.Contains(recovery, "asc web privacy apply --app APP_ID --file FILE") || strings.Contains(formatted+recovery, "response-detail-sentinel") {
+		t.Fatalf("stderr=%q recovery=%q, want guidance without the response detail", formatted, recovery)
 	}
 }
 
