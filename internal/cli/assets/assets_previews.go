@@ -1703,7 +1703,11 @@ func setPreviewFrameWithInitialVideoState(ctx context.Context, client *asc.Clien
 		if lastVideoState != nil && lastVideoState.State == "FAILED" {
 			return lastVideoState, nil
 		}
-		if asset := resp.Data.Attributes.AssetDeliveryState; asset != nil {
+		asset := resp.Data.Attributes.AssetDeliveryState
+		if (asset == nil || strings.TrimSpace(asset.State) == "") && lastVideoState != nil && lastVideoState.State == "COMPLETE" {
+			return lastVideoState, nil
+		}
+		if asset != nil {
 			switch strings.ToUpper(strings.TrimSpace(asset.State)) {
 			case "FAILED":
 				return asset, nil
