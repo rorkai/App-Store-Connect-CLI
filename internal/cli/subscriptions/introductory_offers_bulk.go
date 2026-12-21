@@ -335,7 +335,7 @@ func createSubscriptionIntroductoryOffersForAllTerritories(
 	for _, idx := range res.skipped {
 		summary.Skips = append(summary.Skips, asc.SubscriptionIntroductoryOfferCreateSummarySkip{
 			Territory: territories[idx],
-			Reason:    "introductory offer with overlapping dates already exists for territory",
+			Reason:    "an existing introductory offer in this territory blocks the new one",
 		})
 	}
 	for _, failure := range res.failures {
@@ -352,8 +352,8 @@ func createSubscriptionIntroductoryOffersForAllTerritories(
 		"subscriptions introductory-offers create",
 		"territory",
 		"territories",
-		"Territories that already have an introductory offer with overlapping dates are skipped.",
-		"Inspect the territory results. After rate limiting clears, repeat the same all-territories command to continue; existing offers are skipped for the selected plan when their dates overlap.",
+		"Territories whose existing introductory offer overlaps the new one, or holds the one future slot, are skipped.",
+		"Inspect the territory results. After rate limiting clears, repeat the same all-territories command to continue; territories with a blocking offer for the selected plan are skipped.",
 		res,
 	)
 }
@@ -564,20 +564,21 @@ func fetchAllSubscriptionIntroductoryOffers(ctx context.Context, d *shared.Deps,
 }
 
 // fetchOverlappingIntroductoryOfferTerritories maps each territory to the
-// existing offers for the same plan whose dates overlap the new offer. Apple
-// allows one current and one future introductory offer per storefront, so an
-// offer that ends before the new one starts does not block it. Dates are
-// inclusive; a missing start means already started and a missing end means
-// open-ended.
+// existing offers for the same plan that block the new offer. Apple allows one
+// current and one future introductory offer per storefront, so an offer that
+// ends before the new one starts does not block it unless both start after
+// today, the Pacific pricing date. Dates are inclusive; a missing start means
+// already started and a missing end means open-ended.
 func fetchOverlappingIntroductoryOfferTerritories(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string, attrs asc.SubscriptionIntroductoryOfferCreateAttributes) (map[string][]string, error) {
 	offers, err := fetchAllSubscriptionIntroductoryOffers(ctx, d, client, subscriptionID)
 	if err != nil {
 		return nil, err
 	}
 
+	today := shared.PricingDate(d.Now()).Format("2006-01-02")
 	newStart := attrs.StartDate
 	if newStart == "" {
-		newStart = d.Now().UTC().Format("2006-01-02")
+		newStart = today
 	}
 	existing := make(map[string][]string, len(offers))
 	for _, offer := range offers {
@@ -585,10 +586,12 @@ func fetchOverlappingIntroductoryOfferTerritories(ctx context.Context, d *shared
 		if attrs.TargetSubscriptionPlanType != "" && existingPlanType != "" && existingPlanType != attrs.TargetSubscriptionPlanType {
 			continue
 		}
-		if end := offer.Attributes.EndDate; end != "" && end < newStart {
+		start, end := offer.Attributes.StartDate, offer.Attributes.EndDate
+		bothFuture := start > today && newStart > today
+		if !bothFuture && end != "" && end < newStart {
 			continue
 		}
-		if start := offer.Attributes.StartDate; start != "" && attrs.EndDate != "" && start > attrs.EndDate {
+		if !bothFuture && start != "" && attrs.EndDate != "" && start > attrs.EndDate {
 			continue
 		}
 		territoryID := introductoryOfferTerritoryID(offer)

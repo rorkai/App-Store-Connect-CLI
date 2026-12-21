@@ -289,7 +289,9 @@ Examples:
 
 With --all-territories, territories that already have an introductory offer
 whose dates overlap the new offer are skipped; an offer that ends before
---start-date (or today) does not block the new one. With
+--start-date (or today) does not block the new one. When the new offer starts
+in the future, an existing future offer also blocks it, because a territory
+holds only one future introductory offer. With
 --target-subscription-plan-type, an existing offer for the other plan type
 does not count as already existing.
 

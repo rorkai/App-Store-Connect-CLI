@@ -254,7 +254,7 @@ func TestRunSubscriptionsPricesImportRowFailureClassification(t *testing.T) {
 }
 
 func TestRunSubscriptionsIntroductoryOffersCreatePartialFailureKeepsTerritoryCause(t *testing.T) {
-	const rerunHint = "Hint: App Store Connect rate-limited 1 territory; rerun the same command later. Territories that already have an introductory offer with overlapping dates are skipped.\n"
+	const rerunHint = "Hint: App Store Connect rate-limited 1 territory; rerun the same command later. Territories whose existing introductory offer overlaps the new one, or holds the one future slot, are skipped.\n"
 	tests := []struct {
 		name        string
 		status      int
@@ -334,7 +334,7 @@ func TestRunSubscriptionsIntroductoryOffersCreatePartialFailureKeepsTerritoryCau
 			if err := json.Unmarshal([]byte(machine.stderr), &envelope); err != nil || machine.exitCode != run.exitCode || machine.stdout != run.stdout {
 				t.Fatalf("JSON changed the result: exit=%d stderr=%q stdout=%q JSON=%v", machine.exitCode, machine.stderr, machine.stdout, err)
 			}
-			if skips := strings.Contains(envelope.Error.Hint, "existing offers are skipped"); skips != (test.status == http.StatusTooManyRequests) ||
+			if skips := strings.Contains(envelope.Error.Hint, "with a blocking offer for the selected plan are skipped"); skips != (test.status == http.StatusTooManyRequests) ||
 				strings.Contains(machine.stderr, "8000000001") || strings.Contains(machine.stderr, "CAN") {
 				t.Fatalf("unexpected JSON retry advice: %s", machine.stderr)
 			}
