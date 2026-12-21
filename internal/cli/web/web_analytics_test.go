@@ -7,12 +7,14 @@ import (
 	"flag"
 	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -431,6 +433,49 @@ func TestWebAnalyticsMetricsCommandOutputsJSON(t *testing.T) {
 	}
 	if strings.Contains(stdout, "dimensionFilters") {
 		t.Fatalf("expected unfiltered JSON output to omit dimensionFilters, got %q", stdout)
+	}
+}
+
+func TestWebAnalyticsMetricsRejectedQueryNamesMeasures(t *testing.T) {
+	origResolveSession := resolveSessionFn
+	origGetMeasures := getAnalyticsMeasuresFn
+	t.Cleanup(func() {
+		resolveSessionFn = origResolveSession
+		getAnalyticsMeasuresFn = origGetMeasures
+	})
+	resolveSessionFn = func(context.Context, string, string, string) (*webcore.AuthSession, string, error) {
+		return &webcore.AuthSession{Client: &http.Client{}}, "cache", nil
+	}
+
+	for _, test := range []struct {
+		status   int
+		wantHint bool
+	}{{400, true}, {452, true}, {500, false}} {
+		t.Run(strconv.Itoa(test.status), func(t *testing.T) {
+			var sent []string
+			getAnalyticsMeasuresFn = func(_ context.Context, _ *webcore.Client, req webcore.AnalyticsMeasuresRequest) (*webcore.AnalyticsMeasuresResponse, error) {
+				sent = req.Measures
+				return nil, &webcore.APIError{Status: test.status}
+			}
+			d, depsStdout, depsStderr := newWebTestDeps()
+			cmd := newWebAnalyticsMetricsCommand(d)
+			if err := cmd.FlagSet.Parse([]string{"--app", "app-1", "--start", "2025-12-24", "--end", "2026-03-23", "--measures", "downloads"}); err != nil {
+				t.Fatal(err)
+			}
+			var err error
+			runWithWebTestDeps(depsStdout, depsStderr, func() { err = cmd.Exec(context.Background(), nil) })
+			if apiErr, ok := errors.AsType[*webcore.APIError](err); !ok || apiErr.Status != test.status {
+				t.Fatalf("err = %v, want status %d", err, test.status)
+			}
+			if len(sent) != 1 || sent[0] != "downloads" {
+				t.Fatalf("sent measures = %v, want the unlisted key passed to Apple", sent)
+			}
+			for _, got := range []string{errfmt.FormatStderr(err), shared.JSONRecoveryHint(err)} {
+				if strings.Contains(got, "Check --measures") != test.wantHint || strings.Contains(got, "redownloads") != test.wantHint {
+					t.Fatalf("error = %q, want measure keys=%v", got, test.wantHint)
+				}
+			}
+		})
 	}
 }
 
