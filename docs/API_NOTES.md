@@ -324,6 +324,7 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 - `GET /v1/subscriptions/{id}/planAvailabilities?include=availableTerritories` caps `limit[availableTerritories]` at 50; complete territory lists require `GET /v1/subscriptionPlanAvailabilities/{id}/relationships/availableTerritories` or `GET /v1/subscriptionPlanAvailabilities/{id}/availableTerritories` (`limit=200`, cursor-paginated; the latter backs `plan-availability available-territories`).
 - `PATCH /v1/subscriptionPlanAvailabilities/{id}` replaces `availableTerritories` wholesale and allows only `availableInNewTerritories` as a mutable attribute (`planType` is create-only, and `availableInNewTerritories` is unsupported for `MONTHLY`). `set` verifies territories via the paginated relationship endpoint and `availableInNewTerritories` via a fresh resource GET.
 - Removing an approved subscription from sale (emptying `availableTerritories`) requires the Account Holder web session (`asc web subscriptions availability remove-from-sale` on `/iris/v1`).
+- `POST /v1/subscriptionPlanAvailabilities` with `planType=UPFRONT` returns `409` `ATTRIBUTE.REQUIRED` when `availableInNewTerritories` is missing, although the OpenAPI schema marks only `planType` as required. `MONTHLY` creates omit the attribute.
 
 ## Developer Portal session (web session)
 

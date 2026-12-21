@@ -166,8 +166,10 @@ availability is created when the subscription has none for --plan-type.
 Emptying availability is rejected here because it removes the subscription from
 sale; use "asc web subscriptions availability remove-from-sale" for that flow.
 
---available-in-new-territories applies to UPFRONT plans only. USA is removed
-from MONTHLY requests because Apple excludes that storefront.
+--available-in-new-territories applies to UPFRONT plans only. Without it, a new
+UPFRONT plan is created with the setting off, and an existing plan keeps its
+current setting. USA is removed from MONTHLY requests because Apple excludes
+that storefront.
 
 Examples:
   asc subscriptions pricing plan-availability set --subscription-id "SUB_ID" --plan-type UPFRONT --territories "United States,Canada" --confirm
@@ -286,7 +288,7 @@ Examples:
 				}
 			} else {
 				createAttrs := asc.SubscriptionPlanAvailabilityAttributes{PlanType: normalizedPlanType}
-				if availableInNewProvided {
+				if normalizedPlanType == asc.SubscriptionPlanTypeUpfront {
 					createAttrs.AvailableInNewTerritories = availableInNew
 				}
 				createCtx, createCancel := d.Timeout(ctx)
