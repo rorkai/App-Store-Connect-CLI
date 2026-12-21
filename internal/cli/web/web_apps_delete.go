@@ -129,14 +129,14 @@ Examples:
 				return withWebAuthHint(err, "web apps delete")
 			}
 			if snapshot == nil || strings.TrimSpace(snapshot.ID) == "" {
-				return fmt.Errorf("web apps delete failed: app %q could not be loaded", appID)
+				return webAppDeleteUnconfirmable(fmt.Errorf("web apps delete failed: app %q could not be loaded", appID))
 			}
 
 			if err := validateWebAppDeleteGuards(appResponseFromRemovalState(snapshot), wantBundleID, wantName); err != nil {
 				return err
 			}
 			if !snapshot.RemovedKnown {
-				return fmt.Errorf("web apps delete failed: could not confirm removed for app %q; Apple omitted or mistyped the removed attribute", snapshot.ID)
+				return webAppDeleteUnconfirmable(fmt.Errorf("web apps delete failed: could not confirm removed for app %q; Apple omitted or mistyped the removed attribute", snapshot.ID))
 			}
 			if snapshot.Removed {
 				return printWebAppDeleteResult(d, webAppDeleteResultFromState(snapshot, *dryRun), *output.Output, *output.Pretty)
@@ -166,7 +166,12 @@ Examples:
 				return withWebAuthHint(fmt.Errorf("web apps delete failed: could not re-read app %q after PATCH: %w", snapshot.ID, err), "web apps delete")
 			}
 			if verified == nil || !verified.RemovedKnown || !verified.Removed {
-				return fmt.Errorf("web apps delete failed: Apple did not confirm app %q is removed after PATCH", snapshot.ID)
+				err := shared.WithRecoveryTemplate(fmt.Errorf("web apps delete failed: Apple did not confirm app %q is removed after PATCH", snapshot.ID),
+					`Check again with asc web apps delete --app "APP_ID" --dry-run, which reports removed=true once Apple shows the app removed. Rerunning with --confirm is safe.`, "APP_ID", snapshot.ID)
+				if verified == nil || !verified.RemovedKnown {
+					return webAppDeleteUnconfirmable(err)
+				}
+				return webAppDeleteRefusal(err, shared.DiagnosticStateNotReady)
 			}
 
 			return printWebAppDeleteResult(d, webAppDeleteResultFromState(verified, false), *output.Output, *output.Pretty)
@@ -192,10 +197,10 @@ func resolveWebAppDeleteTarget(ctx context.Context, client *webcore.Client, sele
 	}
 	actualBundleID := webAppAttrString(app, "bundleId")
 	if actualBundleID == "" {
-		return "", nil, fmt.Errorf("web apps delete failed: Apple did not return a bundle ID for app %q; pass the App Store Connect app ID", selector)
+		return "", nil, webAppDeleteUnconfirmable(fmt.Errorf("web apps delete failed: Apple did not return a bundle ID for app %q; pass the App Store Connect app ID", selector))
 	}
 	if actualBundleID != selector {
-		return "", nil, fmt.Errorf("web apps delete failed: exact bundle ID lookup for %q returned %q; pass the App Store Connect app ID", selector, actualBundleID)
+		return "", nil, webAppDeleteUnconfirmable(fmt.Errorf("web apps delete failed: exact bundle ID lookup for %q returned %q; pass the App Store Connect app ID", selector, actualBundleID))
 	}
 	return strings.TrimSpace(app.Data.ID), app, nil
 }
@@ -206,29 +211,49 @@ func webAppDeleteRefusal(err error, code shared.DiagnosticCode) error {
 	return shared.WithDiagnostic(shared.NewValidationError(err), code, "--app")
 }
 
+// webAppDeleteUnconfirmable marks an Apple response that omits or mistypes a
+// field the removal check reads as a failed request, not a CLI defect.
+func webAppDeleteUnconfirmable(err error) error {
+	return shared.WithDiagnostic(malformedWebAppResponse{err}, shared.DiagnosticRequestFailed, "")
+}
+
+type malformedWebAppResponse struct{ error }
+
+func (e malformedWebAppResponse) Unwrap() error { return e.error }
+
+func (malformedWebAppResponse) MalformedUpstreamResponse() bool { return true }
+
+// webAppDeleteIdentityMismatch refuses an app whose identity differs from the
+// one an --expected-* flag requires.
+func webAppDeleteIdentityMismatch(err error, flagName, appID string) error {
+	err = shared.WithRecoveryTemplate(err, `Check which app --app names with asc apps view --id "APP_ID", then pass the intended app or correct the --expected-* value.`, "APP_ID", appID)
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticConflictingInput, flagName)
+}
+
 func validateWebAppDeleteGuards(app *webcore.AppResponse, expectedBundleID, expectedName string) error {
 	if expectedBundleID == "" && expectedName == "" {
 		return nil
 	}
 	if app == nil {
-		return fmt.Errorf("web apps delete failed: app identity could not be loaded")
+		return webAppDeleteUnconfirmable(fmt.Errorf("web apps delete failed: app identity could not be loaded"))
 	}
+	appID := strings.TrimSpace(app.Data.ID)
 	if expectedBundleID != "" {
 		actual := webAppAttrString(app, "bundleId")
 		if actual == "" {
-			return fmt.Errorf("web apps delete failed: expected bundle ID %q, but Apple did not return a bundle ID for app %q", expectedBundleID, strings.TrimSpace(app.Data.ID))
+			return webAppDeleteUnconfirmable(fmt.Errorf("web apps delete failed: expected bundle ID %q, but Apple did not return a bundle ID for app %q", expectedBundleID, appID))
 		}
 		if actual != expectedBundleID {
-			return fmt.Errorf("web apps delete failed: expected bundle ID %q, got %q for app %q", expectedBundleID, actual, strings.TrimSpace(app.Data.ID))
+			return webAppDeleteIdentityMismatch(fmt.Errorf("web apps delete failed: expected bundle ID %q, got %q for app %q", expectedBundleID, actual, appID), "--expected-bundle-id", appID)
 		}
 	}
 	if expectedName != "" {
 		actual := webAppAttrString(app, "name")
 		if actual == "" {
-			return fmt.Errorf("web apps delete failed: expected name %q, but Apple did not return a name for app %q", expectedName, strings.TrimSpace(app.Data.ID))
+			return webAppDeleteUnconfirmable(fmt.Errorf("web apps delete failed: expected name %q, but Apple did not return a name for app %q", expectedName, appID))
 		}
 		if actual != expectedName {
-			return fmt.Errorf("web apps delete failed: expected name %q, got %q for app %q", expectedName, actual, strings.TrimSpace(app.Data.ID))
+			return webAppDeleteIdentityMismatch(fmt.Errorf("web apps delete failed: expected name %q, got %q for app %q", expectedName, actual, appID), "--expected-name", appID)
 		}
 	}
 	return nil
@@ -236,7 +261,7 @@ func validateWebAppDeleteGuards(app *webcore.AppResponse, expectedBundleID, expe
 
 func validateWebAppDeleteRemovalState(state *webcore.AppRemovalState) error {
 	if state == nil {
-		return fmt.Errorf("web apps delete failed: app identity could not be loaded")
+		return webAppDeleteUnconfirmable(fmt.Errorf("web apps delete failed: app identity could not be loaded"))
 	}
 	status := strings.ToUpper(strings.TrimSpace(state.AppStoreLegacyStatus))
 	if _, blocked := appRemovalBlockedStates[status]; blocked {
@@ -249,10 +274,10 @@ func validateWebAppDeleteRemovalState(state *webcore.AppRemovalState) error {
 		}
 	}
 	if !state.DisplayableVersionsLoaded {
-		return fmt.Errorf("web apps delete failed: could not confirm displayableVersions for app %q; Apple omitted the version linkage or included payload", state.ID)
+		return webAppDeleteUnconfirmable(fmt.Errorf("web apps delete failed: could not confirm displayableVersions for app %q; Apple omitted the version linkage or included payload", state.ID))
 	}
 	if strings.TrimSpace(state.AppStoreLegacyStatus) == "" && len(state.VersionStates) == 0 {
-		return fmt.Errorf("web apps delete failed: could not confirm appStoreLegacyStatus for app %q; Apple omitted the app-level review status and no displayable version states were present", state.ID)
+		return webAppDeleteUnconfirmable(fmt.Errorf("web apps delete failed: could not confirm appStoreLegacyStatus for app %q; Apple omitted the app-level review status and no displayable version states were present", state.ID))
 	}
 	marketplace := strings.ToUpper(strings.TrimSpace(state.Marketplace))
 	if marketplace != "" && marketplace != "APP_STORE" {
@@ -269,10 +294,10 @@ func validateWebAppDeleteAvailability(appID string, availability *webcore.AppAva
 		return webAppDeleteRefusal(fmt.Errorf("web apps delete failed: app %q is still available in territories %s; remove it from sale in all territories first", appID, strings.Join(availability.AvailableTerritories, ", ")), shared.DiagnosticStateNotReady)
 	}
 	if !availability.AvailableTerritoriesLoaded {
-		return fmt.Errorf("web apps delete failed: could not confirm availableTerritories for app %q; Apple omitted or nulled the territory linkage", appID)
+		return webAppDeleteUnconfirmable(fmt.Errorf("web apps delete failed: could not confirm availableTerritories for app %q; Apple omitted or nulled the territory linkage", appID))
 	}
 	if !availability.AvailableInNewTerritoriesKnown {
-		return fmt.Errorf("web apps delete failed: could not confirm availableInNewTerritories for app %q; Apple omitted or mistyped the new-territory setting", appID)
+		return webAppDeleteUnconfirmable(fmt.Errorf("web apps delete failed: could not confirm availableInNewTerritories for app %q; Apple omitted or mistyped the new-territory setting", appID))
 	}
 	if availability.AvailableInNewTerritories {
 		return webAppDeleteRefusal(fmt.Errorf("web apps delete failed: app %q is still available in new territories; disable new-territory availability first", appID), shared.DiagnosticStateNotReady)
