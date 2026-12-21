@@ -335,7 +335,7 @@ func createSubscriptionIntroductoryOffersForAllTerritories(
 	for _, idx := range res.skipped {
 		summary.Skips = append(summary.Skips, asc.SubscriptionIntroductoryOfferCreateSummarySkip{
 			Territory: territories[idx],
-			Reason:    "introductory offer with overlapping dates already exists for territory",
+			Reason:    "an existing introductory offer in this territory blocks the new one",
 		})
 	}
 	for _, failure := range res.failures {
@@ -352,8 +352,8 @@ func createSubscriptionIntroductoryOffersForAllTerritories(
 		"subscriptions introductory-offers create",
 		"territory",
 		"territories",
-		"Territories that already have an introductory offer with overlapping dates are skipped.",
-		"Inspect the territory results. After rate limiting clears, repeat the same all-territories command to continue; existing offers are skipped for the selected plan when their dates overlap.",
+		"Territories whose existing introductory offer overlaps the new one, or holds the one future slot, are skipped.",
+		"Inspect the territory results. After rate limiting clears, repeat the same all-territories command to continue; territories with a blocking offer for the selected plan are skipped.",
 		res,
 	)
 }
