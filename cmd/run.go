@@ -1439,6 +1439,8 @@ const (
 // step for that exact misuse.
 var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc apps view", "version"}:                                                    "To inspect an App Store version, run asc versions view --app APP_ID --version VERSION or asc versions view --version-id VERSION_ID.",
+	{"asc video-previews upload", "app"}:                                            "asc video-previews upload targets one version localization. Pass --version-localization VERSION_LOCALIZATION_ID; find it with asc localizations list --app APP_ID --version VERSION.",
+	{"asc review submissions-submit", "app"}:                                        "Pass the review submission with --id SUBMISSION_ID. Find it with asc review submissions-list --app APP_ID.",
 	{"asc apps list", "app"}:                                                        appsListLookupHint,
 	{"asc apps list", "id"}:                                                         appsListLookupHint,
 	{"asc apps list", "app-id"}:                                                     appsListLookupHint,

@@ -935,6 +935,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc pricing schedule",
 		"asc product-pages",
 		"asc profiles local",
+		"asc release",
 		"asc review",
 		"asc review details",
 		"asc review submissions",

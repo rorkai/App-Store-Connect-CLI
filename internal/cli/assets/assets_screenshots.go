@@ -811,6 +811,7 @@ func NewAssetsScreenshotsSizesCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("sizes", flag.ExitOnError)
 
 	displayType := fs.String("display-type", "", "Filter by screenshot display type (e.g., APP_IPHONE_65)")
+	shared.BindFlagAlias(fs, "device-type", "display-type")
 	all := fs.Bool("all", false, "List all supported screenshot display types")
 	output := d.BindOutputFlags(fs)
 
