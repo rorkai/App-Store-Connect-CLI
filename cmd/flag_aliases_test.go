@@ -52,7 +52,6 @@ var flagAliases = []flagAliasCase{
 	{"analytics sales", "output-path", "output"},
 	{"finance reports", "output-file", "output"},
 	{"screenshots sizes", "device-type", "display-type"},
-	{"apps app-encryption-declarations list", "app", "id"},
 	{"xcode-cloud build-runs view", "run-id", "id"},
 	{"finance reports", "output-path", "output"},
 	{"api", "data", "body"},
