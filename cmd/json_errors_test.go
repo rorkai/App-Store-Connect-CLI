@@ -133,6 +133,7 @@ func TestRunJSONErrorTypesInvalidPlatformAlike(t *testing.T) {
 		{[]string{"builds", "wait", "--app", "1", "--build-number", "1", "--platform", "FOO"}, platformHint},
 		{[]string{"product-pages", "experiments", "create", "--v2", "--app", "1", "--name", "Test", "--traffic-proportion", "25", "--platform", "FOO"}, platformHint},
 		{[]string{"builds", "list", "--app", "1", "--processing-state", "FOO"}, "Pass a comma-separated --processing-state list from: VALID, PROCESSING, FAILED, INVALID, all."},
+		{[]string{"nominations", "list", "--status", "DRAFT,SUBMITTED"}, "--status must be one of: DRAFT, SUBMITTED, ARCHIVED. Apple accepts one status per request; run the command once per status."},
 		{[]string{"versions", "create", "--app", "1", "--version", "1.0", "--if-exists", "FOO"}, "--if-exists must be one of: fail, skip, update."},
 		{[]string{"subscriptions", "offers", "introductory", "create", "--subscription-id", "1", "--territory", "USA", "--offer-duration", "ONE_MONTH", "--offer-mode", "FREE_TRIAL", "--number-of-periods", "1", "--target-subscription-plan-type", "FOO"}, "--target-subscription-plan-type must be one of: MONTHLY, UPFRONT."},
 	} {

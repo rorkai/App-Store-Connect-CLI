@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -66,7 +67,7 @@ Examples:
 		Flags: func(fs *flag.FlagSet) func() error {
 			next := fs.Lookup("next").Value
 			appIDs = fs.String("app", "", "Filter by related app(s), comma-separated: app ID, exact bundle ID, or exact app name")
-			status := fs.String("status", "", "Filter by status/state(s), comma-separated: "+strings.Join(nominationStateList(), ", "))
+			status := fs.String("status", "", "Filter by one status/state (required unless --next is set): "+strings.Join(nominationStateList(), ", "))
 			nomType := fs.String("type", "", "Filter by type(s), comma-separated: "+strings.Join(nominationTypeList(), ", "))
 			sort = fs.String("sort", "", "Sort by: "+strings.Join(nominationSortList(), ", "))
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(nominationFieldsList(), ", "))
@@ -78,7 +79,7 @@ Examples:
 			return func() error {
 				statusInput := shared.SplitCSVUpper(*status)
 				if len(statusInput) == 0 && strings.TrimSpace(next.String()) == "" {
-					fmt.Fprintf(d.IO.ErrOut, "Error: --status is required; pass one or more of %s, comma-separated (for example --status DRAFT,SUBMITTED)\n", strings.Join(nominationStateList(), ", "))
+					fmt.Fprintf(d.IO.ErrOut, "Error: --status is required; pass one of %s (for example --status DRAFT)\n", strings.Join(nominationStateList(), ", "))
 					return shared.MissingRequiredUsageError("--status")
 				}
 				if err := shared.ValidateSort(*sort, nominationSortList()...); err != nil {
@@ -95,7 +96,7 @@ Examples:
 				}
 
 				var err error
-				statusValues, err = shared.NormalizeSelection(strings.ToUpper(*status), nominationStateList(), "--status")
+				statusValues, err = normalizeNominationListStatus(*status)
 				if err != nil {
 					return d.UsageErr(fmt.Errorf("nominations list: %w", err))
 				}
@@ -726,6 +727,30 @@ var nominationTypes = map[string]struct{}{
 
 func nominationTypeList() []string {
 	return []string{"APP_LAUNCH", "APP_ENHANCEMENTS", "NEW_CONTENT"}
+}
+
+// normalizeNominationListStatus validates the list --status filter. Apple's
+// OpenAPI schema types filter[state] as an array, but the live API rejects more
+// than one value.
+func normalizeNominationListStatus(value string) ([]string, error) {
+	invalid := shared.InvalidFlagValueError{Flag: "--status", Allowed: nominationStateList()}
+	statuses, err := shared.SplitSelectionCSV(strings.ToUpper(value), invalid)
+	if err != nil {
+		return nil, err
+	}
+	for _, status := range statuses {
+		if !slices.Contains(invalid.Allowed, status) {
+			return nil, &invalid
+		}
+	}
+	slices.Sort(statuses)
+	statuses = slices.Compact(statuses)
+	if len(statuses) > 1 {
+		invalid.Message = "--status takes one status, because Apple accepts one status per request; run the command once per status"
+		invalid.Hint = "Apple accepts one status per request; run the command once per status."
+		return nil, &invalid
+	}
+	return statuses, nil
 }
 
 func nominationStateList() []string {
