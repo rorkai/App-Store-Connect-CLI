@@ -495,6 +495,11 @@ func appendSubscriptionIntroductoryOfferImportFailure(summary *subscriptionIntro
 	if summary.firstCause == nil {
 		summary.firstCause = err
 	}
+	if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); unknown {
+		if _, already := errors.AsType[*shared.MutationOutcomeUnknownError](summary.firstCause); !already {
+			summary.firstCause = &shared.MutationOutcomeUnknownError{Err: summary.firstCause}
+		}
+	}
 	summary.Failures = append(summary.Failures, subscriptionIntroductoryOfferImportSummaryFailure{
 		Row:       row.row,
 		Territory: row.territory,
