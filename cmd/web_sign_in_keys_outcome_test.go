@@ -120,10 +120,10 @@ func TestRunWebSignInKeyReadFailuresAreClassified(t *testing.T) {
 			restoreSession := webcmd.SetResolveWebSession(func(ctx context.Context, appleID, password, twoFactorCode string) (*webcore.AuthSession, string, error) {
 				return &webcore.AuthSession{Client: &http.Client{Transport: webAuthImportSessionTransport(func(req *http.Request) (*http.Response, error) {
 					var r reply
-					switch {
-					case req.URL.Path == "/services-account/QH65B2/account/listTeams.action":
+					switch req.URL.Path {
+					case "/services-account/QH65B2/account/listTeams.action":
 						r = test.teams
-					case req.URL.Path == "/services-account/QH65B2/account/auth/key/list", req.URL.Path == "/services-account/QH65B2/account/auth/key/get":
+					case "/services-account/QH65B2/account/auth/key/list", "/services-account/QH65B2/account/auth/key/get":
 						r = test.keys
 					default:
 						t.Errorf("unexpected Apple request %s %s", req.Method, req.URL)
