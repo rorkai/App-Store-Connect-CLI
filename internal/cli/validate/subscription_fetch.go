@@ -1130,55 +1130,73 @@ func subscriptionHasImage(ctx context.Context, client *asc.Client, subscriptionI
 	resp, err := doReadinessRequest(ctx, func(requestCtx context.Context) (*asc.SubscriptionImagesResponse, error) {
 		return client.GetSubscriptionImages(requestCtx, strings.TrimSpace(subscriptionID), asc.Limit[asc.SubscriptionImagesOption](200)) //nolint:staticcheck // Compatibility path retained during the App Store Connect API 4.4.1 deprecation window.
 	})
-	var images asc.PaginatedResponse
-	if err == nil {
-		images, err = asc.PaginateAll(ctx, resp, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
-			return doReadinessRequest(ctx, func(requestCtx context.Context) (asc.PaginatedResponse, error) {
-				return client.GetSubscriptionImages(requestCtx, strings.TrimSpace(subscriptionID), asc.NextURL[asc.SubscriptionImagesOption](nextURL)) //nolint:staticcheck // Compatibility path retained during the App Store Connect API 4.4.1 deprecation window.
-			})
-		})
-	}
 	if err != nil {
 		if asc.IsNotFound(err) {
 			return subscriptionImageStatus{Verified: true}, nil
 		}
-		if errors.Is(err, context.Canceled) {
-			return subscriptionImageStatus{}, err
+		return subscriptionImageSkipStatus(err)
+	}
+	images, err := asc.PaginateAll(ctx, resp, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		return doReadinessRequest(ctx, func(requestCtx context.Context) (asc.PaginatedResponse, error) {
+			return client.GetSubscriptionImages(requestCtx, strings.TrimSpace(subscriptionID), asc.NextURL[asc.SubscriptionImagesOption](nextURL)) //nolint:staticcheck // Compatibility path retained during the App Store Connect API 4.4.1 deprecation window.
+		})
+	})
+	typed, _ := images.(*asc.SubscriptionImagesResponse)
+	if err != nil {
+		status, skipErr := subscriptionImageSkipStatus(err)
+		if skipErr != nil {
+			return status, skipErr
 		}
-		if errors.Is(err, context.DeadlineExceeded) {
-			return subscriptionImageStatus{
-				Verified:   false,
-				SkipReason: "Image verification was skipped because the App Store Connect image endpoint timed out",
-			}, nil
+		if typed != nil && len(typed.Data) > 0 {
+			return subscriptionImageStatus{HasImage: true, Verified: true}, nil
 		}
-		if errors.Is(err, asc.ErrForbidden) || asc.IsUnauthorized(err) {
-			return subscriptionImageStatus{
-				Verified:   false,
-				SkipReason: "Image verification was skipped because this App Store Connect account cannot read subscription image assets",
-			}, nil
-		}
-		var netErr net.Error
-		if errors.As(err, &netErr) {
-			return subscriptionImageStatus{
-				Verified:   false,
-				SkipReason: "Image verification was skipped because the App Store Connect image endpoint could not be reached",
-			}, nil
-		}
-		if asc.IsRetryable(err) {
-			return subscriptionImageStatus{
-				Verified:   false,
-				SkipReason: "Image verification was skipped because the App Store Connect image endpoint was temporarily unavailable or rate limited",
-			}, nil
-		}
-		return subscriptionImageStatus{}, err
+		return status, nil
 	}
 
 	status := subscriptionImageStatus{Verified: true}
-	if typed, ok := images.(*asc.SubscriptionImagesResponse); ok && typed != nil {
+	if typed != nil {
 		status.HasImage = len(typed.Data) > 0
 		status.Checksums = subscriptionImageChecksums(typed.Data)
 	}
 	return status, nil
+}
+
+func subscriptionImageSkipStatus(err error) (subscriptionImageStatus, error) {
+	if errors.Is(err, context.Canceled) {
+		return subscriptionImageStatus{}, err
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return subscriptionImageStatus{
+			Verified:   false,
+			SkipReason: "Image verification was skipped because the App Store Connect image endpoint timed out",
+		}, nil
+	}
+	if errors.Is(err, asc.ErrForbidden) || asc.IsUnauthorized(err) {
+		return subscriptionImageStatus{
+			Verified:   false,
+			SkipReason: "Image verification was skipped because this App Store Connect account cannot read subscription image assets",
+		}, nil
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		return subscriptionImageStatus{
+			Verified:   false,
+			SkipReason: "Image verification was skipped because the App Store Connect image endpoint could not be reached",
+		}, nil
+	}
+	if asc.IsRetryable(err) {
+		return subscriptionImageStatus{
+			Verified:   false,
+			SkipReason: "Image verification was skipped because the App Store Connect image endpoint was temporarily unavailable or rate limited",
+		}, nil
+	}
+	if asc.IsNotFound(err) {
+		return subscriptionImageStatus{
+			Verified:   false,
+			SkipReason: "Image verification was skipped because App Store Connect could not return the complete image list",
+		}, nil
+	}
+	return subscriptionImageStatus{}, err
 }
 
 func subscriptionImageChecksums(images []asc.Resource[asc.SubscriptionImageAttributes]) []string {
