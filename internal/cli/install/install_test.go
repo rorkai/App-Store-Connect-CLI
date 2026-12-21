@@ -904,3 +904,48 @@ func assertPinnedLock(t *testing.T, path string, preservedInstalledAt string) {
 		t.Fatalf("future top-level metadata changed: %s", raw)
 	}
 }
+
+func TestDefaultRunGitCommandStopsWhenAHelperKeepsStderrOpen(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a POSIX shell")
+	}
+	stdoutReader, stdoutWriter, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	originalStdout := os.Stdout
+	os.Stdout = stdoutWriter
+	t.Cleanup(func() {
+		os.Stdout = originalStdout
+		_ = stdoutReader.Close()
+		_ = stdoutWriter.Close()
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	dir := t.TempDir()
+	done := make(chan error, 1)
+	go func() {
+		done <- defaultRunGitCommand(ctx, dir, os.Environ(), "/bin/sh", "-c", "sleep 60 & echo $!; wait")
+	}()
+
+	var helperPID int
+	if _, err := fmt.Fscanln(stdoutReader, &helperPID); err != nil {
+		t.Fatalf("read helper pid: %v", err)
+	}
+	t.Cleanup(func() {
+		if helper, err := os.FindProcess(helperPID); err == nil {
+			_ = helper.Kill()
+		}
+	})
+	cancel()
+
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("expected an error after cancellation")
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("command kept waiting for the helper after cancellation")
+	}
+}

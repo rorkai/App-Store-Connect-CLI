@@ -700,6 +700,8 @@ func isolatedGitEnvironment(base []string, paths gitIsolationPaths) []string {
 	return env
 }
 
+const gitPipeWaitDelay = 250 * time.Millisecond
+
 func defaultRunGitCommand(ctx context.Context, dir string, env []string, name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
@@ -708,7 +710,13 @@ func defaultRunGitCommand(ctx context.Context, dir string, env []string, name st
 	stderr := &tailBuffer{limit: maxCapturedGitStderrBytes}
 	cmd.Stderr = io.MultiWriter(os.Stderr, stderr)
 	cmd.Stdin = nil
-	if err := cmd.Run(); err != nil {
+	// A helper such as git-remote-https can keep stderr open after git is gone.
+	cmd.WaitDelay = gitPipeWaitDelay
+	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState != nil && cmd.ProcessState.Success() {
+		return nil
+	}
+	if err != nil {
 		return &gitCommandError{err: err, stderr: string(stderr.data)}
 	}
 	return nil
