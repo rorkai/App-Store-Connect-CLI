@@ -1081,6 +1081,14 @@ func TestIntroductoryCreateAllTerritoriesSkipsOnlyOverlappingOffers(t *testing.T
 				{id: "ITA", offerAttrs: `{"startDate":"2026-12-01","endDate":"2027-01-05"}`, wantCreated: true},
 			},
 		},
+		{
+			name: "default start is the Pacific pricing date",
+			now:  time.Date(2026, 12, 22, 3, 0, 0, 0, time.UTC),
+			territories: []territoryCase{
+				{id: "ESP", offerAttrs: `{"startDate":"2026-12-01","endDate":"2026-12-21"}`, wantCreated: false},
+				{id: "NLD", offerAttrs: `{"startDate":"2026-12-01","endDate":"2026-12-20"}`, wantCreated: true},
+			},
+		},
 	}
 
 	for _, sc := range scenarios {

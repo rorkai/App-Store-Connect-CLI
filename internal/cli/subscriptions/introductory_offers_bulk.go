@@ -567,15 +567,15 @@ func fetchAllSubscriptionIntroductoryOffers(ctx context.Context, d *shared.Deps,
 // existing offers for the same plan that block the new offer. Apple allows one
 // current and one future introductory offer per storefront, so an offer that
 // ends before the new one starts does not block it unless both start after
-// today. Dates are inclusive; a missing start means already started and a
-// missing end means open-ended.
+// today, the Pacific pricing date. Dates are inclusive; a missing start means
+// already started and a missing end means open-ended.
 func fetchOverlappingIntroductoryOfferTerritories(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string, attrs asc.SubscriptionIntroductoryOfferCreateAttributes) (map[string][]string, error) {
 	offers, err := fetchAllSubscriptionIntroductoryOffers(ctx, d, client, subscriptionID)
 	if err != nil {
 		return nil, err
 	}
 
-	today := d.Now().UTC().Format("2006-01-02")
+	today := shared.PricingDate(d.Now()).Format("2006-01-02")
 	newStart := attrs.StartDate
 	if newStart == "" {
 		newStart = today
