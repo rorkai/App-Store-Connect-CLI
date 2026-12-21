@@ -583,7 +583,7 @@ Examples:
 
 			result, err := client.UploadGameCenterChallengeImage(requestCtx, locID, verID, file)
 			if err != nil {
-				return fmt.Errorf("game-center challenges images upload: %w", err)
+				return withGameCenterImageExistsHint(ctx, d, fmt.Errorf("game-center challenges images upload: %w", err), locID, challengeImageCommands, client.GetGameCenterChallengeLocalizationImage)
 			}
 
 			return d.PrintOutput(result, *output.Output, *output.Pretty)

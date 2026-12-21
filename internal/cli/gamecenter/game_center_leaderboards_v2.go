@@ -414,7 +414,7 @@ Examples:
 
 			result, err := client.UploadGameCenterLeaderboardImageV2(requestCtx, locID, file)
 			if err != nil {
-				return fmt.Errorf("game-center leaderboards v2 images upload: %w", err)
+				return withGameCenterImageExistsHint(ctx, d, fmt.Errorf("game-center leaderboards v2 images upload: %w", err), locID, leaderboardImageV2Commands, client.GetGameCenterLeaderboardLocalizationImageV2)
 			}
 
 			return d.PrintOutput(result, *output.Output, *output.Pretty)

@@ -872,7 +872,7 @@ Examples:
 				if errors.Is(requestCtx.Err(), context.DeadlineExceeded) {
 					err = asc.MarkUploadDeadline(err)
 				}
-				return fmt.Errorf("game-center achievements images upload: %w", err)
+				return withGameCenterImageExistsHint(ctx, d, fmt.Errorf("game-center achievements images upload: %w", err), locID, achievementImageCommands, client.GetGameCenterAchievementLocalizationImage)
 			}
 
 			return d.PrintOutput(result, *output.Output, *output.Pretty)

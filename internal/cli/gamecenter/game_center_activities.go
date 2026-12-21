@@ -854,7 +854,7 @@ Examples:
 
 			result, err := client.UploadGameCenterActivityImage(requestCtx, locID, verID, file)
 			if err != nil {
-				return fmt.Errorf("game-center activities images upload: %w", err)
+				return withGameCenterImageExistsHint(ctx, d, fmt.Errorf("game-center activities images upload: %w", err), locID, activityImageCommands, client.GetGameCenterActivityLocalizationImage)
 			}
 
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
