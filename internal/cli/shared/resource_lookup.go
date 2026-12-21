@@ -64,6 +64,14 @@ func withSelectorNotFoundHint(err error, appID string, resourceName, listCommand
 	return WithRecoveryHints(appSelectorNotFoundError{error: err, appID: appID}, string(hint), hint)
 }
 
+func withProductIDNotFoundHint(err error, appID string, resourceName, listCommand JSONHint) error {
+	if !errors.Is(err, errSelectorNotFound) {
+		return err
+	}
+	hint := "No " + resourceName + " in the app has this product ID. List them with " + listCommand + " and use a data[].attributes.productId, or pass a resource ID with --id instead."
+	return WithRecoveryHints(appSelectorNotFoundError{error: err, appID: appID}, string(hint), hint)
+}
+
 type selectorAmbiguousError struct {
 	resourceName string
 	fieldName    string
@@ -314,6 +322,42 @@ func ResolveSubscriptionIDWithAppSelector(ctx context.Context, client *asc.Clien
 	}
 	id, err := ResolveSubscriptionID(ctx, client, appID, selector)
 	return id, withScopedAppNotFound(err, appSelector)
+}
+
+// ResolveIAPProductIDWithAppSelector resolves an in-app purchase by exact product ID only.
+func ResolveIAPProductIDWithAppSelector(ctx context.Context, client *asc.Client, appSelector AppSelector, productID string) (string, error) {
+	appID, err := ResolveScopedAppID(ctx, client, appSelector)
+	if err != nil {
+		return "", err
+	}
+	productID = strings.TrimSpace(productID)
+	candidates, err := listIAPCandidates(ctx, client, appID, asc.WithIAPProductIDs([]string{productID}))
+	if err != nil {
+		return "", withScopedAppNotFound(fmt.Errorf("resolve in-app purchase by product ID: %w", err), appSelector)
+	}
+	candidate, err := resolveExactProductIDCandidate(productID, "in-app purchase", candidates)
+	if err != nil {
+		return "", withProductIDNotFoundHint(err, appID, "in-app purchase", "asc iap list --app APP_ID --paginate --output json")
+	}
+	return candidate.ID, nil
+}
+
+// ResolveSubscriptionProductIDWithAppSelector resolves a subscription by exact product ID only.
+func ResolveSubscriptionProductIDWithAppSelector(ctx context.Context, client *asc.Client, appSelector AppSelector, productID string) (string, error) {
+	appID, err := ResolveScopedAppID(ctx, client, appSelector)
+	if err != nil {
+		return "", err
+	}
+	productID = strings.TrimSpace(productID)
+	candidates, err := listSubscriptionCandidates(ctx, client, appID, asc.WithSubscriptionsProductIDs([]string{productID}))
+	if err != nil {
+		return "", withScopedAppNotFound(fmt.Errorf("resolve subscription by product ID: %w", err), appSelector)
+	}
+	candidate, err := resolveExactProductIDCandidate(productID, "subscription", candidates)
+	if err != nil {
+		return "", withProductIDNotFoundHint(err, appID, "subscription", "asc subscriptions list --app APP_ID --paginate --output json")
+	}
+	return candidate.ID, nil
 }
 
 // withScopedAppNotFound attributes App Store Connect's 404 for the selected
