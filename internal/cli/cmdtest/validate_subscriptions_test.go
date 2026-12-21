@@ -197,6 +197,9 @@ func newValidateSubscriptionsClient(t *testing.T, fixture validateSubscriptionsF
 			if status, ok := fixture.imageStatusBySubscription[subscriptionID]; ok {
 				return jsonResponse(status, apiErrorJSONForStatus(status))
 			}
+			if cursor := req.URL.Query().Get("cursor"); cursor != "" {
+				subscriptionID += "?cursor=" + cursor
+			}
 			if body, ok := fixture.imagesBySubscription[subscriptionID]; ok {
 				return jsonResponse(http.StatusOK, body)
 			}
@@ -1048,7 +1051,9 @@ func TestValidateSubscriptionsWarnsWhenSubscriptionsShareAPromotionalImage(t *te
 		{"type":"subscriptions","id":"sub-2","attributes":{"name":"Yearly","productId":"com.example.yearly","state":"APPROVED"}}
 	]}`
 	fixture.imagesBySubscription["sub-1"] = `{"data":[{"type":"subscriptionImages","id":"image-1","attributes":{"fileName":"member.png","fileSize":1024,"sourceFileChecksum":"d8e546f1"}}]}`
-	fixture.imagesBySubscription["sub-2"] = `{"data":[{"type":"subscriptionImages","id":"image-2","attributes":{"fileName":"member.png","fileSize":1024,"sourceFileChecksum":"d8e546f1"}}]}`
+	fixture.imagesBySubscription["sub-2"] = `{"data":[{"type":"subscriptionImages","id":"image-2","attributes":{"fileName":"yearly.png","fileSize":1024,"sourceFileChecksum":"55c0009b"}}],
+		"links":{"next":"https://api.appstoreconnect.apple.com/v1/subscriptions/sub-2/images?cursor=2"}}`
+	fixture.imagesBySubscription["sub-2?cursor=2"] = `{"data":[{"type":"subscriptionImages","id":"image-3","attributes":{"fileName":"member.png","fileSize":1024,"sourceFileChecksum":"d8e546f1"}}]}`
 
 	report := runValidateSubscriptionsReport(t, fixture)
 	check, ok := findCheck(report.Checks, "subscriptions.images.duplicate")

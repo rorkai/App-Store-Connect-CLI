@@ -405,6 +405,10 @@ func TestFetchSubscriptions_CompoundSkipsRedundantCallsAndFallsBackWhereNeeded(t
 							"introductoryOffers":{"data":[],"meta":{"paging":{"total":0,"limit":1}}},
 							"promotionalOffers":{"data":[],"meta":{"paging":{"total":0,"limit":1}}},
 							"winBackOffers":{"data":[],"meta":{"paging":{"total":0,"limit":1}}}
+						}},
+					{"type":"subscriptions","id":"sub-retired","attributes":{"name":"Weekly","productId":"pro.weekly","state":"REMOVED_FROM_SALE"},
+						"relationships":{
+							"images":{"data":[{"type":"subscriptionImages","id":"img-3"}],"meta":{"paging":{"total":2,"limit":1}}}
 						}}
 				],
 				"included":[
@@ -418,6 +422,12 @@ func TestFetchSubscriptions_CompoundSkipsRedundantCallsAndFallsBackWhereNeeded(t
 					{"type":"subscriptionPlanAvailabilities","id":"plan-2","attributes":{"availableInNewTerritories":false}}
 				]
 			}`)
+		case "/v1/subscriptions/sub-retired/images":
+			if req.URL.Query().Get("cursor") == "" {
+				return buildsJSONResponse(http.StatusOK, `{"data":[{"type":"subscriptionImages","id":"img-3","attributes":{"sourceFileChecksum":"55c0009b"}}],
+					"links":{"next":"https://api.appstoreconnect.apple.com/v1/subscriptions/sub-retired/images?cursor=2&limit=200"}}`)
+			}
+			return buildsJSONResponse(http.StatusOK, `{"data":[{"type":"subscriptionImages","id":"img-4","attributes":{"sourceFileChecksum":"d8e546f1"}}]}`)
 		case "/v1/subscriptions/sub-unpriced/appStoreReviewScreenshot":
 			return buildsJSONResponse(http.StatusOK, `{"data":{"type":"subscriptionAppStoreReviewScreenshots","id":"shot-2","attributes":{"assetDeliveryState":{"state":"FAILED"}}}}`)
 		case "/v1/subscriptions/sub-draft/prices":
@@ -445,11 +455,14 @@ func TestFetchSubscriptions_CompoundSkipsRedundantCallsAndFallsBackWhereNeeded(t
 	if err != nil {
 		t.Fatalf("fetchSubscriptions() error = %v", err)
 	}
-	if len(subs) != 2 {
-		t.Fatalf("got %d subscriptions, want 2", len(subs))
+	if len(subs) != 3 {
+		t.Fatalf("got %d subscriptions, want 3", len(subs))
 	}
 	annual := subs[0]
 	monthly := subs[1]
+	if weekly := subs[2]; !weekly.HasImage || strings.Join(weekly.ImageChecksums, ",") != "55c0009b,d8e546f1" {
+		t.Fatalf("expected every page of an incomplete image include to be read, got %+v", weekly)
+	}
 	if annual.ReviewScreenshotAssetDeliveryState != "FAILED" || monthly.ReviewScreenshotAssetDeliveryState != "COMPLETE" {
 		t.Fatalf("unexpected screenshot states annual=%q monthly=%q", annual.ReviewScreenshotAssetDeliveryState, monthly.ReviewScreenshotAssetDeliveryState)
 	}
@@ -473,8 +486,8 @@ func TestFetchSubscriptions_CompoundSkipsRedundantCallsAndFallsBackWhereNeeded(t
 			t.Fatalf("%s query = %q, want %q", path, got, want)
 		}
 	}
-	if len(requests) != 10 {
-		t.Fatalf("expected 10 requests including the truncated group localizations, missing screenshot state, locale, and plan type, got %d: %v", len(requests), requests)
+	if len(requests) != 12 {
+		t.Fatalf("expected 12 requests including the truncated group localizations, images, missing screenshot state, locale, and plan type, got %d: %v", len(requests), requests)
 	}
 }
 
