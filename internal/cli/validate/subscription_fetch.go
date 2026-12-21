@@ -156,7 +156,7 @@ func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) (
 				if fetchErr != nil {
 					return fmt.Errorf("fetch subscription images for %s: %w", subscriptionID, fetchErr)
 				}
-				if pre.imageResolved && !status.Verified {
+				if pre.imageResolved && !status.HasImage {
 					status = pre.image
 				}
 				enrichments[index].image = status
