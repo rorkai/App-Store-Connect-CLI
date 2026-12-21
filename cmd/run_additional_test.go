@@ -1497,6 +1497,7 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv("DO_NOT_TRACK", "1")
 	t.Setenv("ASC_TEST_LOC_TYPE", "app-info")
+	t.Setenv("ASC_APP_ID", "123")
 	const sparseQuery = "fields[appStoreVersions]=versionString,platform"
 
 	for _, tt := range []struct {
@@ -1506,6 +1507,11 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 		text    []string // text stderr only; the JSON hint stays placeholder-only
 		without string
 	}{
+		{
+			name: "app encryption declarations blank app",
+			args: []string{"apps", "app-encryption-declarations", "list", "--app", ""},
+			want: []string{"--id APP_ID", "ASC_APP_ID"},
+		},
 		{
 			name: "ads campaign id",
 			args: []string{"ads", "campaigns", "view", "--id", "DO_NOT_PRINT"},
