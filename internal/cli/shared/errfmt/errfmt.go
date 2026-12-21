@@ -398,7 +398,7 @@ const (
 	nameTakenNextStep                              = "Another developer's app already uses this name, so App Store Connect kept the current one. Retry with a different --name."
 	metadataConflictNextStep                       = "The failed action's error on stdout names what App Store Connect rejected. Check the states of the app info and version this targets with `asc apps info list --app APP_ID --fields state` and `asc versions view --app APP_ID --version VERSION`, and pass --app-info APP_INFO_ID to target a different app info."
 	metadataNameTakenNextStep                      = "Another developer's app already uses this name, so App Store Connect kept the current one. Change the app-info `name` in app-info/<locale>.json under --dir and retry."
-	metadataInvalidCharactersNextStep              = "Apple rejected characters it doesn't accept in the localization field its error names; remove them from that field in its localization file under --dir and retry."
+	metadataInvalidCharactersNextStep              = "Apple rejected characters it doesn't accept in the localization field its error names. Emoji and other symbols are the likely cause, followed by pasted formatting or control characters; remove them from that field in its localization file under --dir and retry."
 	certificateLimitNextStep                       = "If Apple refused a new certificate because the team already has the maximum for this type, list them with `asc certificates list --certificate-type TYPE` and revoke one no longer used with `asc certificates revoke --id CERT_ID --confirm`."
 	iapReviewScreenshotCreateConflictHint          = "An in-app purchase can have only one review screenshot and only accepts uploads in an editable state. Inspect any existing screenshot with `asc iap review-screenshots view --iap-id IAP_ID`, delete it with `asc iap review-screenshots delete --screenshot-id SCREENSHOT_ID --confirm` if replacing it, or check the in-app purchase state with `asc iap view --iap-id IAP_ID`."
 	gameCenterAchievementImageExistsConflictHint   = "Each Game Center achievement localization can have only one image. Inspect the existing image with `asc game-center achievements localizations image view --id LOC_ID`, delete it with `asc game-center achievements images delete --id IMAGE_ID --confirm` if replacing it, then retry the upload."
@@ -423,7 +423,7 @@ var conflictCodeNextSteps = map[string]map[string]string{
 	"asc app-setup info set": {nameTakenCode: nameTakenNextStep},
 	"asc localizations update": {
 		nameTakenCode: nameTakenNextStep,
-		"ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": "Apple rejected unsupported characters in the localization. Check the edited fields for pasted formatting or control characters and correct the text before retrying.",
+		"ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": "Apple rejected characters it doesn't accept in the localization field its error names. Emoji and other symbols are the likely cause, followed by pasted formatting or control characters; remove them from that field and retry.",
 		"ENTITY_ERROR.ATTRIBUTE.INVALID.TOO_LONG":           "Shorten the rejected localization field before retrying. Check its character limit for the selected locale.",
 		"ENTITY_ERROR.ATTRIBUTE.INVALID.TOO_SHORT":          "Expand the rejected localization field before retrying. To remove a value, check asc localizations update --help for a supported --clear-* flag.",
 	},
