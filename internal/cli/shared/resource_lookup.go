@@ -64,6 +64,14 @@ func withSelectorNotFoundHint(err error, appID string, resourceName, listCommand
 	return WithRecoveryHints(appSelectorNotFoundError{error: err, appID: appID}, string(hint), hint)
 }
 
+func withProductIDNotFoundHint(err error, appID string, resourceName, listCommand JSONHint) error {
+	if !errors.Is(err, errSelectorNotFound) {
+		return err
+	}
+	hint := "No " + resourceName + " in the app has this product ID. List them with " + listCommand + " and use a data[].attributes.productId, or pass a resource ID with --id instead."
+	return WithRecoveryHints(appSelectorNotFoundError{error: err, appID: appID}, string(hint), hint)
+}
+
 type selectorAmbiguousError struct {
 	resourceName string
 	fieldName    string
@@ -329,7 +337,7 @@ func ResolveIAPProductIDWithAppSelector(ctx context.Context, client *asc.Client,
 	}
 	candidate, err := resolveExactProductIDCandidate(productID, "in-app purchase", candidates)
 	if err != nil {
-		return "", withSelectorNotFoundHint(err, appID, "in-app purchase", "asc iap list --app APP_ID --paginate --output json")
+		return "", withProductIDNotFoundHint(err, appID, "in-app purchase", "asc iap list --app APP_ID --paginate --output json")
 	}
 	return candidate.ID, nil
 }
@@ -347,7 +355,7 @@ func ResolveSubscriptionProductIDWithAppSelector(ctx context.Context, client *as
 	}
 	candidate, err := resolveExactProductIDCandidate(productID, "subscription", candidates)
 	if err != nil {
-		return "", withSelectorNotFoundHint(err, appID, "subscription", "asc subscriptions list --app APP_ID --paginate --output json")
+		return "", withProductIDNotFoundHint(err, appID, "subscription", "asc subscriptions list --app APP_ID --paginate --output json")
 	}
 	return candidate.ID, nil
 }

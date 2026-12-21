@@ -684,6 +684,9 @@ func TestViewProductIDFlagMatchesOnlyProductID(t *testing.T) {
 			if !strings.Contains(runErr.Error(), `product ID "8000000001" not found`) {
 				t.Fatalf("expected product ID not found error, got %v", runErr)
 			}
+			if hint := shared.JSONRecoveryHint(runErr); !strings.Contains(hint, "data[].attributes.productId") || !strings.Contains(hint, "--id") {
+				t.Fatalf("recovery hint = %q, want product ID guidance", hint)
+			}
 		})
 	}
 }
