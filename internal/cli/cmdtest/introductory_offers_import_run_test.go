@@ -15,6 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
@@ -1032,5 +1033,66 @@ func TestSubscriptionsIntroductoryOffersImport_WritesVersionedFailureArtifact(t 
 	result := artifact.Results[0]
 	if result.Territory != "USA" || result.OfferMode != "FREE_TRIAL" || result.OfferDuration != "ONE_WEEK" || result.NumberOfPeriods != 1 || result.StartDate != "" || result.EndDate != "" || result.PricePointID != "" || result.TargetPlanType != "UPFRONT" {
 		t.Fatalf("artifact is missing desired introductory-offer state: %+v", result)
+	}
+}
+
+func TestSubscriptionsIntroductoryOffersImport_JSONErrorKeepsUnknownOutcomeFromLaterRow(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_MAX_RETRIES", "1")
+	t.Setenv("ASC_BASE_DELAY", "1ms")
+	t.Setenv("ASC_MAX_DELAY", "1ms")
+	t.Chdir(t.TempDir())
+
+	posts := map[string]int{}
+	client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000003/introductoryOffers":
+			return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionIntroductoryOffers":
+			body, _ := io.ReadAll(req.Body)
+			switch {
+			case strings.Contains(string(body), `"id":"USA"`):
+				posts["USA"]++
+				return jsonHTTPResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"Conflict","detail":"overlapping offer"}]}`), nil
+			case strings.Contains(string(body), `"id":"CAN"`):
+				posts["CAN"]++
+				return jsonHTTPResponse(http.StatusGatewayTimeout, `{"errors":[{"status":"504","code":"UNEXPECTED_ERROR","detail":"ambiguous"}]}`), nil
+			}
+		}
+		t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+		return nil, errors.New("unexpected request")
+	}))
+
+	_, stderr, code := runWithDeps(t, client,
+		"--error-format", "json",
+		"subscriptions", "offers", "introductory", "import",
+		"--subscription-id", "8000000003",
+		"--input", writeTempIntroOffersCSV(t, "territory\nUSA\nCAN\n"),
+		"--offer-duration", "ONE_WEEK",
+		"--offer-mode", "FREE_TRIAL",
+		"--number-of-periods", "1",
+		"--output", "json",
+		"--confirm",
+	)
+
+	var envelope struct {
+		Error struct {
+			ExitCode   int    `json:"exit_code"`
+			HTTPStatus int    `json:"http_status"`
+			Message    string `json:"message"`
+			Hint       string `json:"hint"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(stderr)), &envelope); err != nil {
+		t.Fatalf("decode JSON stderr %q: %v", stderr, err)
+	}
+	if posts["USA"] != 1 || posts["CAN"] != 1 {
+		t.Fatalf("expected one POST per row, got %v", posts)
+	}
+	if envelope.Error.Message != "The write outcome is unknown; the provider may have applied the change." || envelope.Error.Hint != "Verify the current state before retrying the write." {
+		t.Fatalf("expected the unknown-outcome warning, got %+v", envelope.Error)
+	}
+	if code != rootcmd.ExitError || envelope.Error.ExitCode != code || envelope.Error.HTTPStatus != http.StatusConflict {
+		t.Fatalf("unexpected exit code %d or status, got %+v", code, envelope.Error)
 	}
 }
