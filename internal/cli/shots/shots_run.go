@@ -5,7 +5,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"os/exec"
+	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -77,8 +80,11 @@ The original failure is retained. Evidence paths are relative to output_dir.`,
 			if override := strings.TrimSpace(*udid); override != "" {
 				plan.App.UDID = override
 			}
+			outputParameter := "--output-dir"
 			if override := *outputDir; strings.TrimSpace(override) != "" {
 				plan.App.OutputDir = override
+			} else if strings.TrimSpace(plan.App.OutputDir) != "" {
+				outputParameter = "--plan"
 			}
 			if strings.TrimSpace(plan.App.OutputDir) == "" {
 				plan.App.OutputDir = screenshots.DefaultPlanOutputDir
@@ -87,8 +93,9 @@ The original failure is retained. Evidence paths are relative to output_dir.`,
 
 			result, err := screenshots.RunPlan(ctx, plan)
 			if err != nil {
-				if result == nil {
-					err = classifyRunPreflightError(err, strings.TrimSpace(*bundleID) != "")
+				err = classifyRunPreflightError(err, strings.TrimSpace(*bundleID) != "")
+				if _, typed := shared.DiagnosticFromError(err); !typed {
+					err = classifyRunStageError(err, outputParameter)
 				}
 				err = fmt.Errorf("screenshots run: %w", err)
 			}
@@ -123,4 +130,41 @@ func classifyRunPreflightError(err error, bundleOverride bool) error {
 	default:
 		return err
 	}
+}
+
+const runStepHint shared.JSONHint = "Step STEP_NUMBER (STEP_ACTION) did not complete. Check its error in the receipt on stdout and that the app shows what the step needs. Set defaults.failure_screenshot to true to capture the screen when a step fails."
+
+// classifyRunStageError types a failure RunPlan attributed to its output
+// directory, simulator setup, or a step. outputParameter names the input that
+// chose the output directory. Cancellation stays untyped.
+func classifyRunStageError(err error, outputParameter string) error {
+	runErr, ok := errors.AsType[*screenshots.RunError](err)
+	if !ok || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	diagnose := func(code shared.DiagnosticCode, parameter string, hint shared.JSONHint) error {
+		return shared.WithJSONRecoveryHint(shared.WithDiagnostic(shared.NewValidationError(err), code, parameter), hint)
+	}
+	switch {
+	case errors.Is(err, exec.ErrNotFound):
+		return diagnose(shared.DiagnosticDependencyFailed, "", "Install Xcode and AXe, then add xcrun and axe to PATH.")
+	case errors.Is(err, screenshots.ErrAXeFrameworks):
+		return diagnose(shared.DiagnosticDependencyFailed, "", "Install an AXe version compatible with the selected Xcode.")
+	case runErr.Stage == screenshots.RunStageSetup:
+		return diagnose(shared.DiagnosticDependencyFailed, "", "Check that xcrun simctl and axe can control the selected simulator. defaults.status_bar needs AXe 2.0 or later and Xcode 27 or later.")
+	}
+	if runErr.Stage == screenshots.RunStageOutput || runErr.Action == screenshots.ActionScreenshot {
+		code, ok := shared.LocalFileDiagnostic(err, "")
+		if !ok && errors.Is(err, syscall.ENOTDIR) {
+			code, ok = shared.DiagnosticInvalidInput, true
+		}
+		if ok {
+			return diagnose(code, outputParameter, "Set --output-dir, or app.output_dir in the plan, to a directory path you can write.")
+		}
+	}
+	if runErr.Stage != screenshots.RunStageStep {
+		return err
+	}
+	return shared.WithRecoveryTemplate(shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, ""), runStepHint,
+		"STEP_NUMBER", strconv.Itoa(runErr.Step), "STEP_ACTION", string(runErr.Action))
 }

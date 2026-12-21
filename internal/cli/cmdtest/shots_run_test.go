@@ -9,12 +9,14 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/screenshots"
 )
 
@@ -427,6 +429,126 @@ exit 8
 			calls, err := os.ReadFile(callLog)
 			if err != nil || string(calls) != wantCalls {
 				t.Fatalf("calls = %q, error = %v; want %q with no implicit location clear", calls, err, wantCalls)
+			}
+		})
+	}
+}
+
+func TestShotsRunFailureDiagnostics(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell executable fixtures require a Unix PATH")
+	}
+	const stepHint = "Step STEP_NUMBER (STEP_ACTION) did not complete. Check its error in the receipt on stdout and that the app shows what the step needs. Set defaults.failure_screenshot to true to capture the screen when a step fails."
+	const outputHint = "Set --output-dir, or app.output_dir in the plan, to a directory path you can write."
+	for _, test := range []struct {
+		name, steps, defaults, outputDir string
+		wantError, wantTextHint          string
+		wantCode                         shared.DiagnosticCode
+		wantParameter                    string
+		wantJSONHint                     string
+		wantSteps                        []string
+		removeAXe                        bool
+	}{
+		{
+			name:         "element not found",
+			steps:        `{"action":"launch"},{"action":"tap","label":"Missing"}`,
+			wantError:    "screenshots run: step 2 (tap): axe: exit status 7",
+			wantCode:     shared.DiagnosticStateNotReady,
+			wantJSONHint: stepHint,
+			wantTextHint: strings.NewReplacer("STEP_NUMBER", "2", "STEP_ACTION", "tap").Replace(stepHint),
+			wantSteps:    []string{"launch:ok", "tap:error"},
+		},
+		{
+			name:         "tool removed during the run",
+			steps:        `{"action":"launch"},{"action":"type","text":"hello"}`,
+			wantError:    "screenshots run: step 2 (type): axe: exec: \"axe\": executable file not found in $PATH",
+			wantCode:     shared.DiagnosticDependencyFailed,
+			wantJSONHint: "Install Xcode and AXe, then add xcrun and axe to PATH.",
+			wantSteps:    []string{"launch:ok", "type:error"},
+			removeAXe:    true,
+		},
+		{
+			name:          "output directory is a file",
+			steps:         `{"action":"launch"}`,
+			outputDir:     "file",
+			wantError:     "screenshots run: create output dir: mkdir OUTPUT: not a directory",
+			wantCode:      shared.DiagnosticInvalidInput,
+			wantParameter: "--output-dir",
+			wantJSONHint:  outputHint,
+		},
+		{
+			name:         "simulated location rejected",
+			steps:        `{"action":"launch"}`,
+			defaults:     `"location":{"latitude":0,"longitude":0}`,
+			wantError:    "screenshots run: apply simulated location: xcrun: exit status 7 (output: location rejected)",
+			wantCode:     shared.DiagnosticDependencyFailed,
+			wantJSONHint: "Check that xcrun simctl and axe can control the selected simulator. defaults.status_bar needs AXe 2.0 or later and Xcode 27 or later.",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			binDir, dir := t.TempDir(), t.TempDir()
+			axePath := filepath.Join(binDir, "axe")
+			writeShotsMatrixExecutable(t, filepath.Join(binDir, "xcrun"), `#!/bin/sh
+if [ "$2" = "list" ]; then
+  printf '%s\n' '{"devices":{"runtime":[{"udid":"SIM-UDID","state":"Booted","isAvailable":true}]}}'
+  exit 0
+fi
+if [ "$2" = "location" ]; then echo 'location rejected' >&2; exit 7; fi
+if [ "$2" = "launch" ] && [ "$REMOVE_AXE" = "true" ]; then rm -f "$AXE_PATH"; fi
+`)
+			writeShotsMatrixExecutable(t, axePath, `#!/bin/sh
+if [ "$1" = "tap" ]; then exit 7; fi
+`)
+			t.Setenv("PATH", binDir+string(os.PathListSeparator)+"/bin"+string(os.PathListSeparator)+"/usr/bin")
+			t.Setenv("AXE_PATH", axePath)
+			t.Setenv("REMOVE_AXE", strconv.FormatBool(test.removeAXe))
+			outputDir := filepath.Join(dir, "output")
+			if test.outputDir == "file" {
+				writeFile(t, outputDir, "")
+			}
+			planPath := filepath.Join(dir, "plan.json")
+			writeFile(t, planPath, `{"version":1,"app":{"bundle_id":"com.example.app","udid":"SIM-UDID"},"defaults":{`+test.defaults+`},"steps":[`+test.steps+`]}`)
+
+			root, stdoutBuf, _ := shotsRootWithDeps(t)
+			if err := root.Parse([]string{"screenshots", "run", "--plan", planPath, "--output-dir", outputDir, "--output", "json"}); err != nil {
+				t.Fatalf("parse error: %v", err)
+			}
+			err := root.Run(context.Background())
+			if err == nil || strings.ReplaceAll(err.Error(), outputDir, "OUTPUT") != test.wantError {
+				t.Fatalf("error = %v, want %q", err, test.wantError)
+			}
+			if code := rootcmd.ExitCodeFromError(err); code != rootcmd.ExitError {
+				t.Fatalf("exit code = %d, want %d", code, rootcmd.ExitError)
+			}
+			diagnostic, ok := shared.DiagnosticFromError(err)
+			if !ok || diagnostic.Code != test.wantCode || diagnostic.Parameter != test.wantParameter {
+				t.Fatalf("diagnostic = %+v (ok=%t), want code %q parameter %q", diagnostic, ok, test.wantCode, test.wantParameter)
+			}
+			if hint := shared.JSONRecoveryHint(err); hint != test.wantJSONHint {
+				t.Fatalf("JSON hint = %q, want %q", hint, test.wantJSONHint)
+			}
+			if test.wantTextHint != "" {
+				if hinted, ok := errors.AsType[*shared.HintedError](err); !ok || hinted.Hint != test.wantTextHint {
+					t.Fatalf("text hint = %+v, want %q", hinted, test.wantTextHint)
+				}
+			}
+			stdout := stdoutBuf.String()
+			if len(test.wantSteps) == 0 {
+				if stdout != "" {
+					t.Fatalf("stdout = %q, want no receipt", stdout)
+				}
+				return
+			}
+			var result screenshots.RunResult
+			if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+				t.Fatalf("decode receipt: %v; stdout = %q", err, stdout)
+			}
+			steps := make([]string, 0, len(result.Steps))
+			for _, step := range result.Steps {
+				steps = append(steps, step.Action+":"+step.Status)
+			}
+			if strings.Join(steps, ",") != strings.Join(test.wantSteps, ",") {
+				t.Fatalf("receipt steps = %v, want %v", steps, test.wantSteps)
 			}
 		})
 	}

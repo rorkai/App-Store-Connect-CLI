@@ -84,11 +84,11 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 				result.FailureStage = "execution"
 				result.FailureCode = "canceled"
 				result.Error = newMatrixCellError(result.FailureStage, result.FailureCode, "cell canceled")
-			} else if errors.Is(err, errAXeFrameworks) {
+			} else if errors.Is(err, ErrAXeFrameworks) {
 				statusBarIncompatible = true
 				result.FailureStage = "execution"
 				result.FailureCode = "axe_incompatible"
-				result.Error = newMatrixCellError(result.FailureStage, result.FailureCode, errAXeFrameworks.Error())
+				result.Error = newMatrixCellError(result.FailureStage, result.FailureCode, ErrAXeFrameworks.Error())
 			} else {
 				result.FailureStage = "execution"
 				result.FailureCode = "status_bar_apply_failed"
@@ -150,7 +150,7 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 		result.FailureCode = attemptResult.FailureCode
 		result.Error = newMatrixCellError(attemptResult.FailureStage, attemptResult.FailureCode, attemptResult.Error)
 		deps.finishAttemptProgress(result)
-		if attempt == maxAttempts || errors.Is(attemptErr, errAXeFrameworks) || attemptResult.CleanupFailed || (attemptResult.FailureStage != "execution" && attemptResult.FailureStage != "framing") {
+		if attempt == maxAttempts || errors.Is(attemptErr, ErrAXeFrameworks) || attemptResult.CleanupFailed || (attemptResult.FailureStage != "execution" && attemptResult.FailureStage != "framing") {
 			break
 		}
 		if err := waitContext(ctx, backoff); err != nil {
@@ -323,9 +323,9 @@ func executeMatrixCellAttempt(ctx context.Context, cell MatrixCell, base *Plan, 
 			return attempt, errors.Join(err, stabilityErr)
 		}
 		attempt.FailureStage = "execution"
-		if errors.Is(err, errAXeFrameworks) {
+		if errors.Is(err, ErrAXeFrameworks) {
 			attempt.FailureCode = "axe_incompatible"
-			attempt.Error = errAXeFrameworks.Error()
+			attempt.Error = ErrAXeFrameworks.Error()
 			return attempt, err
 		}
 		attempt.FailureCode = "plan_failed"

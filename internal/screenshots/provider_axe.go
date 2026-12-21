@@ -56,7 +56,7 @@ func captureAXe(ctx context.Context, req CaptureRequest) (string, error) {
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		if isAXeFrameworkLoadError(string(out)) {
-			return "", errAXeFrameworks
+			return "", ErrAXeFrameworks
 		}
 		return "", fmt.Errorf("axe: %w (output: %s)", err, strings.TrimSpace(string(out)))
 	}
@@ -71,7 +71,9 @@ func isAXeFrameworkLoadError(output string) bool {
 	return strings.Contains(output, "Failed to load essential private frameworks") && strings.Contains(output, "SimulatorKit")
 }
 
-var errAXeFrameworks = errors.New("AXe could not load SimulatorKit; install an AXe version compatible with the selected Xcode")
+// ErrAXeFrameworks reports an AXe build that cannot load the selected Xcode's
+// simulator frameworks.
+var ErrAXeFrameworks = errors.New("AXe could not load SimulatorKit; install an AXe version compatible with the selected Xcode")
 
 type SimulatorSelectionError struct{ error }
 
