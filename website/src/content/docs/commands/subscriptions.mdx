@@ -965,7 +965,8 @@ the plan availability resource and fails if they do not match the request.
 
 * `--plan-type` - Required: `UPFRONT` or `MONTHLY`
 * `--territories` - Required: the complete desired territory list
-* `--available-in-new-territories` - `UPFRONT` plans only
+* `--available-in-new-territories` - `UPFRONT` plans only. Without it, a new plan
+  is created with the setting off, and an existing plan keeps its current setting
 * `--confirm` - Required, because the write can remove territories
 
 Emptying availability is rejected; removing a subscription from sale runs

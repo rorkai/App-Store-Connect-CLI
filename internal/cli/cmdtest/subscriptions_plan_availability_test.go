@@ -408,6 +408,94 @@ func TestSubscriptionsPricingPlanAvailabilitySetCreatesMissingPlan(t *testing.T)
 	}
 }
 
+func TestSubscriptionsPricingPlanAvailabilitySetUpfrontWithoutNewTerritoriesFlag(t *testing.T) {
+	const existing = `{"type":"subscriptionPlanAvailabilities","id":"plan-upfront","attributes":{"planType":"UPFRONT","availableInNewTerritories":true}}`
+	tests := []struct {
+		name           string
+		plans          string
+		wantWrite      string
+		wantAttributes string
+		written        string
+	}{
+		{
+			name:           "create sends the required attribute as false",
+			plans:          `{"data":[]}`,
+			wantWrite:      "POST /v1/subscriptionPlanAvailabilities",
+			wantAttributes: `{"availableInNewTerritories":false,"planType":"UPFRONT"}`,
+			written:        `{"data":{"type":"subscriptionPlanAvailabilities","id":"plan-upfront","attributes":{"planType":"UPFRONT","availableInNewTerritories":false}}}`,
+		},
+		{
+			name:      "update leaves an existing true alone",
+			plans:     `{"data":[` + existing + `]}`,
+			wantWrite: "PATCH /v1/subscriptionPlanAvailabilities/plan-upfront",
+			written:   `{"data":` + existing + `}`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+
+			var write, attributes string
+			useIntroductoryOffersViewServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch request := req.Method + " " + req.URL.Path; request {
+				case "GET /v1/subscriptions/8000000001/planAvailabilities":
+					_, _ = io.WriteString(w, test.plans)
+				case "GET /v1/subscriptionPlanAvailabilities/plan-upfront/relationships/availableTerritories":
+					territories := `{"type":"territories","id":"USA"}`
+					if write != "" {
+						territories += `,{"type":"territories","id":"CAN"}`
+					}
+					_, _ = io.WriteString(w, `{"data":[`+territories+`],"links":{}}`)
+				case "GET /v1/subscriptionPlanAvailabilities/plan-upfront":
+					_, _ = io.WriteString(w, test.written)
+				case test.wantWrite:
+					var payload struct {
+						Data struct {
+							Attributes json.RawMessage `json:"attributes"`
+						} `json:"data"`
+					}
+					if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+						t.Errorf("decode payload: %v", err)
+					}
+					write, attributes = request, string(payload.Data.Attributes)
+					if req.Method == http.MethodPost {
+						w.WriteHeader(http.StatusCreated)
+					}
+					_, _ = io.WriteString(w, test.written)
+				default:
+					t.Errorf("unexpected request: %s", request)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+
+			root := RootCommand("1.2.3")
+			root.FlagSet.SetOutput(io.Discard)
+			_, stderr := captureOutput(t, func() {
+				if err := root.Parse([]string{
+					"subscriptions", "pricing", "plan-availability", "set",
+					"--subscription-id", "8000000001",
+					"--plan-type", "UPFRONT",
+					"--territories", "USA,CAN",
+					"--confirm",
+					"--output", "json",
+				}); err != nil {
+					t.Fatalf("parse error: %v", err)
+				}
+				if err := root.Run(context.Background()); err != nil {
+					t.Fatalf("run error: %v", err)
+				}
+			})
+			if write != test.wantWrite {
+				t.Fatalf("write = %q, want %q; stderr=%q", write, test.wantWrite, stderr)
+			}
+			if attributes != test.wantAttributes {
+				t.Fatalf("attributes = %s, want %s", attributes, test.wantAttributes)
+			}
+		})
+	}
+}
+
 func TestSubscriptionsPricingPlanAvailabilitySetFailsWhenReadbackDiffers(t *testing.T) {
 	setupAuth(t)
 
