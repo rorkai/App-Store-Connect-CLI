@@ -420,7 +420,7 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			name:        "localization invalid characters",
 			commandPath: "asc localizations update",
 			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS","title":"Invalid attribute","detail":"Apple conflict detail."}]}`,
-			wantSubstr:  []string{"Hint:", "unsupported characters"},
+			wantSubstr:  []string{"Hint:", "Emoji and other symbols", "remove them from that field"},
 			notWant:     []string{"asc versions view"},
 		},
 		{
