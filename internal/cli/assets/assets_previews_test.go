@@ -1945,6 +1945,55 @@ func TestSetPreviewFrameLegacyAndVideoDeliveryStateHandling(t *testing.T) {
 		}
 	})
 
+	t.Run("reports state_not_ready when reads after a PROCESSING video state omit delivery states past the deadline", func(t *testing.T) {
+		const (
+			processing = `{"data":{"type":"appPreviews","id":"prev-sparse","attributes":{"videoDeliveryState":{"state":"PROCESSING"}}}}`
+			sparse     = `{"data":{"type":"appPreviews","id":"prev-sparse","attributes":{"previewFrameTimeCode":"00:00:05:01"}}}`
+			assetOnly  = `{"data":{"type":"appPreviews","id":"prev-sparse","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`
+		)
+		for _, tc := range []struct {
+			name           string
+			rememberedOnly bool
+			read           string
+		}{
+			{name: "PROCESSING remembered from the upload", rememberedOnly: true, read: sparse},
+			{name: "PROCESSING remembered from the upload before asset-only reads", rememberedOnly: true, read: assetOnly},
+			{name: "PROCESSING read on the first poll", read: sparse},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				polls := 0
+				client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.Method != http.MethodGet || r.URL.Path != "/v1/appPreviews/prev-sparse" {
+						writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","detail":"unexpected request"}]}`)
+						return
+					}
+					polls++
+					if polls == 1 && !tc.rememberedOnly {
+						writeAssetsTestJSON(w, http.StatusOK, processing)
+						return
+					}
+					writeAssetsTestJSON(w, http.StatusOK, tc.read)
+				}))
+				var err error
+				synctest.Test(t, func(*testing.T) {
+					ctx, cancel := context.WithTimeout(WithPreviewVideoStateTracking(context.Background()), time.Hour)
+					defer cancel()
+					if tc.rememberedOnly {
+						state := "PROCESSING"
+						ObservePreviewVideoState(ctx, "prev-sparse", asc.AppPreviewAttributes{VideoDeliveryState: &asc.AppMediaVideoState{State: &state}})
+					}
+					err = SetPreviewFrame(ctx, client, "prev-sparse", "00:00:06.000")
+				})
+				if diag, ok := shared.DiagnosticFromError(err); !ok || diag.Code != shared.DiagnosticStateNotReady || !errors.Is(err, context.DeadlineExceeded) {
+					t.Fatalf("err = %v (diagnostic %+v, ok=%v), want %s timeout", err, diag, ok, shared.DiagnosticStateNotReady)
+				}
+				if polls < 2 {
+					t.Fatalf("polls = %d, want sparse polls until the deadline", polls)
+				}
+			})
+		}
+	})
+
 	t.Run("fails on a FAILED video state seen while waiting for delivery when poster-frame polls omit it", func(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "preview.mov")
