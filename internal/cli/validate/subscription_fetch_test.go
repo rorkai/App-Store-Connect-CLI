@@ -518,3 +518,31 @@ func TestFetchSubscriptionPlanAvailabilityTerritories_EarlierPlanSkipWinsOverLat
 		t.Fatalf("expected plan-1 skip to decide, plans=%v status=%+v err=%v", got, status, err)
 	}
 }
+
+func TestFetchSubscriptions_KeepsIncludedImageWhenImageListReturnsNotFound(t *testing.T) {
+	fixture := handlertest.New(t)
+	client := newBuildsTestClient(t, buildsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.URL.Path {
+		case "/v1/apps/app-1/subscriptionGroups":
+			return buildsJSONResponse(http.StatusOK, `{"data":[{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Group 1"}}]}`)
+		case "/v1/subscriptionGroups/group-1/subscriptions":
+			return buildsJSONResponse(http.StatusOK, `{
+				"data":[{"type":"subscriptions","id":"sub-1","attributes":{"name":"Weekly","productId":"pro.weekly","state":"REMOVED_FROM_SALE"},
+					"relationships":{"images":{"data":[{"type":"subscriptionImages","id":"img-1"}],"meta":{"paging":{"total":2,"limit":1}}}}}],
+				"included":[{"type":"subscriptionImages","id":"img-1","attributes":{"sourceFileChecksum":"55c0009b"}}]
+			}`)
+		case "/v1/subscriptions/sub-1/images":
+			return buildsJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`)
+		default:
+			return nil, fixture.Errorf("unexpected request: %s", req.URL.Path)
+		}
+	}))
+
+	subs, err := fetchSubscriptions(context.Background(), client, "app-1")
+	if err != nil {
+		t.Fatalf("fetchSubscriptions() error = %v", err)
+	}
+	if len(subs) != 1 || !subs[0].HasImage || subs[0].ImageCheckSkipped || len(subs[0].ImageChecksums) != 0 {
+		t.Fatalf("expected the included image to count without partial checksums, got %+v", subs)
+	}
+}
