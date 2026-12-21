@@ -40,6 +40,7 @@ var reviewedJSONHintConversions = map[string]string{
 	"internal/cli/cloudkit/records.go:explainRecordsError":                                        "index is QUERYABLE or SORTABLE by the regex; the fallback hint is set only from constants and LoginHint, and the Apple field-name path sets jsonHint itself",
 	"internal/cli/cloudkit/records.go:userTokenClient":                                            "LoginHint and the key hint name only source env vars and token types",
 	"internal/cli/cloudkit/subscriptions.go:explainSubscriptionsError":                            "hint is empty, containerNotFoundHint, or a literal here",
+	"internal/cli/gamecenter/game_center_image_exists.go:withGameCenterImageExistsHint":           "formats the template with source command templates that carry placeholders only",
 	"internal/cli/localizations/localizations.go:appInfoRequiresAppInfoTypeError":                 "action is list, download or upload, fixed at each call site",
 	"internal/cli/localizations/localizations.go:newLocalizationsListCommand":                     "AppInfoSparseFields is a source list",
 	"internal/cli/metadata/diagnostics.go:metadataLocaleFileError":                                "candidates are locale codes from the source catalog",

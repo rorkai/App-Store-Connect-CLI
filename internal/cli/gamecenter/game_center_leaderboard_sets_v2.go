@@ -598,7 +598,7 @@ Examples:
 
 			result, err := client.UploadGameCenterLeaderboardSetImageV2(requestCtx, locID, file)
 			if err != nil {
-				return fmt.Errorf("game-center leaderboard-sets v2 images upload: %w", err)
+				return withGameCenterImageExistsHint(ctx, d, fmt.Errorf("game-center leaderboard-sets v2 images upload: %w", err), locID, leaderboardSetImageV2Commands, client.GetGameCenterLeaderboardSetLocalizationImageV2)
 			}
 
 			return d.PrintOutput(result, *output.Output, *output.Pretty)

@@ -364,7 +364,11 @@ func TestConflictHintOnSubscriptionVersionImagesUploadUnmodifiable(t *testing.T)
 	}
 }
 
-func TestConflictHintOnGameCenterAchievementImagesUploadExists(t *testing.T) {
+// TestGameCenterImageUploadExistsNamesExistingImage covers Apple's 409 for a
+// localization that already holds its one image: the hint names the image the
+// localization has and the commands that view and delete it, and falls back to
+// the command that shows the localization's image when that read fails.
+func TestGameCenterImageUploadExistsNamesExistingImage(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
@@ -381,35 +385,109 @@ func TestConflictHintOnGameCenterAchievementImagesUploadExists(t *testing.T) {
 		t.Fatalf("close image file: %v", err)
 	}
 
+	const imageExists = `{"errors":[{"status":"409","code":"ENTITY_ERROR.IMAGE_ALREADY_EXISTS","title":"Image already exists","detail":"Apple conflict detail."}]}`
 	for _, tc := range []struct {
 		name     string
+		command  string
 		postPath string
-		args     []string
+		readPath string
+		readCode int
+		readBody string
 		wantHint string
 	}{
 		{
-			name:     "v1",
+			name:     "achievements",
+			command:  "achievements images",
 			postPath: "/v1/gameCenterAchievementImages",
-			args:     []string{"game-center", "achievements", "images", "upload", "--localization-id", "loc-1", "--file", imagePath},
-			wantHint: "asc game-center achievements localizations image view --id LOC_ID",
+			readPath: "/v1/gameCenterAchievementLocalizations/loc-1/gameCenterAchievementImage",
+			readBody: `{"data":{"type":"gameCenterAchievementImages","id":"img-9","attributes":{"fileName":"badge.png","fileSize":1}}}`,
+			wantHint: "Hint: Localization loc-1 already has image img-9, and a localization holds one image. View it with `asc game-center achievements images view --id img-9`; to replace it, delete it with `asc game-center achievements images delete --id img-9 --confirm` and rerun the upload.",
 		},
 		{
-			name:     "v2",
+			name:     "achievements v2",
+			command:  "achievements v2 images",
 			postPath: "/v2/gameCenterAchievementImages",
-			args:     []string{"game-center", "achievements", "v2", "images", "upload", "--localization-id", "loc-1", "--file", imagePath},
-			wantHint: "asc game-center achievements v2 images view --localization-id LOC_ID",
+			readPath: "/v2/gameCenterAchievementLocalizations/loc-1/image",
+			readBody: `{"data":{"type":"gameCenterAchievementImages","id":"img-9","attributes":{"fileName":"badge.png","fileSize":1}}}`,
+			wantHint: "Hint: Localization loc-1 already has image img-9, and a localization holds one image. View it with `asc game-center achievements v2 images view --id img-9`; to replace it, delete it with `asc game-center achievements v2 images delete --id img-9 --confirm` and rerun the upload.",
+		},
+		{
+			name:     "leaderboards",
+			command:  "leaderboards images",
+			postPath: "/v1/gameCenterLeaderboardImages",
+			readPath: "/v1/gameCenterLeaderboardLocalizations/loc-1/gameCenterLeaderboardImage",
+			readBody: `{"data":{"type":"gameCenterLeaderboardImages","id":"img-9","attributes":{"fileName":"badge.png","fileSize":1}}}`,
+			wantHint: "Hint: Localization loc-1 already has image img-9, and a localization holds one image. View it with `asc game-center leaderboards localizations image view --id loc-1`; to replace it, delete it with `asc game-center leaderboards images delete --id img-9 --confirm` and rerun the upload.",
+		},
+		{
+			name:     "leaderboards v2",
+			command:  "leaderboards v2 images",
+			postPath: "/v2/gameCenterLeaderboardImages",
+			readPath: "/v2/gameCenterLeaderboardLocalizations/loc-1/image",
+			readBody: `{"data":{"type":"gameCenterLeaderboardImages","id":"img-9","attributes":{"fileName":"badge.png","fileSize":1}}}`,
+			wantHint: "Hint: Localization loc-1 already has image img-9, and a localization holds one image. View it with `asc game-center leaderboards v2 images view --id img-9`; to replace it, delete it with `asc game-center leaderboards v2 images delete --id img-9 --confirm` and rerun the upload.",
+		},
+		{
+			name:     "leaderboard sets",
+			command:  "leaderboard-sets images",
+			postPath: "/v1/gameCenterLeaderboardSetImages",
+			readPath: "/v1/gameCenterLeaderboardSetLocalizations/loc-1/gameCenterLeaderboardSetImage",
+			readBody: `{"data":{"type":"gameCenterLeaderboardSetImages","id":"img-9","attributes":{"fileName":"badge.png","fileSize":1}}}`,
+			wantHint: "Hint: Localization loc-1 already has image img-9, and a localization holds one image. View it with `asc game-center leaderboard-sets localizations image view --id loc-1`; to replace it, delete it with `asc game-center leaderboard-sets images delete --id img-9 --confirm` and rerun the upload.",
+		},
+		{
+			name:     "leaderboard sets v2",
+			command:  "leaderboard-sets v2 images",
+			postPath: "/v2/gameCenterLeaderboardSetImages",
+			readPath: "/v2/gameCenterLeaderboardSetLocalizations/loc-1/image",
+			readBody: `{"data":{"type":"gameCenterLeaderboardSetImages","id":"img-9","attributes":{"fileName":"badge.png","fileSize":1}}}`,
+			wantHint: "Hint: Localization loc-1 already has image img-9, and a localization holds one image. View it with `asc game-center leaderboard-sets v2 images view --id img-9`; to replace it, delete it with `asc game-center leaderboard-sets v2 images delete --id img-9 --confirm` and rerun the upload.",
+		},
+		{
+			name:     "challenges",
+			command:  "challenges images",
+			postPath: "/v1/gameCenterChallengeImages",
+			readPath: "/v1/gameCenterChallengeLocalizations/loc-1/image",
+			readBody: `{"data":{"type":"gameCenterChallengeImages","id":"img-9","attributes":{"fileName":"badge.png","fileSize":1}}}`,
+			wantHint: "Hint: Localization loc-1 already has image img-9, and a localization holds one image. View it with `asc game-center challenges images view --id img-9`; to replace it, delete it with `asc game-center challenges images delete --id img-9 --confirm` and rerun the upload.",
+		},
+		{
+			name:     "activities",
+			command:  "activities images",
+			postPath: "/v1/gameCenterActivityImages",
+			readPath: "/v1/gameCenterActivityLocalizations/loc-1/image",
+			readBody: `{"data":{"type":"gameCenterActivityImages","id":"img-9","attributes":{"fileName":"badge.png","fileSize":1}}}`,
+			wantHint: "Hint: Localization loc-1 already has image img-9, and a localization holds one image. View it with `asc game-center activities images view --id img-9`; to replace it, delete it with `asc game-center activities images delete --id img-9 --confirm` and rerun the upload.",
+		},
+		{
+			name:     "achievements image read fails",
+			command:  "achievements images",
+			postPath: "/v1/gameCenterAchievementImages",
+			readPath: "/v1/gameCenterAchievementLocalizations/loc-1/gameCenterAchievementImage",
+			readCode: http.StatusForbidden,
+			readBody: `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"This request is forbidden for security reasons","detail":"Apple forbidden detail."}]}`,
+			wantHint: "Hint: Localization loc-1 already has an image, and a localization holds one image. Show it with `asc game-center achievements localizations image view --id loc-1`; to replace it, delete it with `asc game-center achievements images delete --id IMAGE_ID --confirm` and rerun the upload.",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			readCode := tc.readCode
+			if readCode == 0 {
+				readCode = http.StatusOK
+			}
 			reg := asctest.NewRegistry(t)
-			reg.Register(asctest.POST(tc.postPath),
-				asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.IMAGE_ALREADY_EXISTS","title":"Image already exists","detail":"Apple conflict detail."}]}`))
+			reg.Register(asctest.POST(tc.postPath), asctest.JSON(http.StatusConflict, imageExists))
+			reg.Register(asctest.GET(tc.readPath), asctest.JSON(readCode, tc.readBody))
 
-			_, stderr, code := runWithDeps(t, stubClient(t, reg), tc.args...)
+			args := append([]string{"game-center"}, strings.Fields(tc.command)...)
+			args = append(args, "upload", "--localization-id", "loc-1", "--file", imagePath)
+			_, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
 			if code != cmd.ExitConflict {
 				t.Fatalf("exit code = %d, want %d (stderr=%q)", code, cmd.ExitConflict, stderr)
 			}
-			if !strings.Contains(stderr, "Hint:") || !strings.Contains(stderr, tc.wantHint) {
+			if !strings.Contains(stderr, "Apple conflict detail.") {
+				t.Fatalf("stderr = %q, missing Apple's conflict", stderr)
+			}
+			if !strings.Contains(stderr, tc.wantHint) {
 				t.Fatalf("stderr = %q, missing %q", stderr, tc.wantHint)
 			}
 		})
