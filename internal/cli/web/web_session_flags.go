@@ -190,5 +190,19 @@ func withWebAuthHint(err error, operation string) error {
 			"Check the Apple web session with asc web auth status, then "+shared.JSONHint(advice)+".",
 		)
 	}
-	return fmt.Errorf("%s failed: %w", operation, err)
+	wrapped := fmt.Errorf("%s failed: %w", operation, err)
+	if teamErr, ok := errors.AsType[*webcore.DeveloperPortalTeamError](err); ok {
+		switch {
+		case teamErr.NoTeam:
+			return shared.WithDiagnostic(wrapped, shared.DiagnosticAuthenticationRejected, "")
+		case teamErr.SelectorGiven:
+			return shared.WithDiagnostic(wrapped, shared.DiagnosticInvalidInput, "--developer-team")
+		default:
+			return shared.WithDiagnostic(wrapped, shared.DiagnosticRequiredInputMissing, "--developer-team")
+		}
+	}
+	if _, ok := errors.AsType[*webcore.DeveloperPortalResultError](err); ok {
+		return shared.WithDiagnostic(wrapped, shared.DiagnosticRequestFailed, "")
+	}
+	return wrapped
 }
