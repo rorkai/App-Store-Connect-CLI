@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -634,6 +635,54 @@ func TestViewResolvesStableSelectorWithAppFlag(t *testing.T) {
 			}
 			if requests := len(reg.Requests()); requests != test.requests || !strings.Contains(stdout, `"id":"`+test.wantID+`"`) {
 				t.Fatalf("requests=%d stdout=%q", requests, stdout)
+			}
+		})
+	}
+}
+
+func TestViewProductIDFlagMatchesOnlyProductID(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		register func(*asctest.Registry)
+		args     []string
+		appEnv   string
+	}{
+		{
+			name: "subscription",
+			register: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET("/v1/apps/1/subscriptionGroups", "limit=200"),
+					asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Premium"}}]}`))
+				reg.Register(asctest.GET("/v1/subscriptionGroups/group-1/subscriptions", "filter[productId]=8000000001", "limit=200"),
+					asctest.JSON(http.StatusOK, `{"data":[]}`))
+			},
+			args: []string{"subscriptions", "view", "--product-id", "8000000001"}, appEnv: "1",
+		},
+		{
+			name: "in-app purchase",
+			register: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET("/v1/apps/123/inAppPurchasesV2", "filter[productId]=8000000001", "limit=200"),
+					asctest.JSON(http.StatusOK, `{"data":[]}`))
+			},
+			args: []string{"iap", "view", "--product-id", "8000000001"}, appEnv: "123",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupStableSelectorAuth(t)
+			t.Setenv("ASC_APP_ID", test.appEnv)
+
+			reg := asctest.NewRegistry(t)
+			reg.Install()
+			test.register(reg)
+
+			stdout, _, runErr := runRootCommand(t, test.args)
+			if runErr == nil {
+				t.Fatalf("expected product ID not found error, got stdout %q", stdout)
+			}
+			if code := rootcmd.ExitCodeFromError(runErr); code != rootcmd.ExitNotFound {
+				t.Fatalf("exit code = %d, want %d; err=%v", code, rootcmd.ExitNotFound, runErr)
+			}
+			if !strings.Contains(runErr.Error(), `product ID "8000000001" not found`) {
+				t.Fatalf("expected product ID not found error, got %v", runErr)
 			}
 		})
 	}

@@ -316,6 +316,42 @@ func ResolveSubscriptionIDWithAppSelector(ctx context.Context, client *asc.Clien
 	return id, withScopedAppNotFound(err, appSelector)
 }
 
+// ResolveIAPProductIDWithAppSelector resolves an in-app purchase by exact product ID only.
+func ResolveIAPProductIDWithAppSelector(ctx context.Context, client *asc.Client, appSelector AppSelector, productID string) (string, error) {
+	appID, err := ResolveScopedAppID(ctx, client, appSelector)
+	if err != nil {
+		return "", err
+	}
+	productID = strings.TrimSpace(productID)
+	candidates, err := listIAPCandidates(ctx, client, appID, asc.WithIAPProductIDs([]string{productID}))
+	if err != nil {
+		return "", withScopedAppNotFound(fmt.Errorf("resolve in-app purchase by product ID: %w", err), appSelector)
+	}
+	candidate, err := resolveExactProductIDCandidate(productID, "in-app purchase", candidates)
+	if err != nil {
+		return "", withSelectorNotFoundHint(err, appID, "in-app purchase", "asc iap list --app APP_ID --paginate --output json")
+	}
+	return candidate.ID, nil
+}
+
+// ResolveSubscriptionProductIDWithAppSelector resolves a subscription by exact product ID only.
+func ResolveSubscriptionProductIDWithAppSelector(ctx context.Context, client *asc.Client, appSelector AppSelector, productID string) (string, error) {
+	appID, err := ResolveScopedAppID(ctx, client, appSelector)
+	if err != nil {
+		return "", err
+	}
+	productID = strings.TrimSpace(productID)
+	candidates, err := listSubscriptionCandidates(ctx, client, appID, asc.WithSubscriptionsProductIDs([]string{productID}))
+	if err != nil {
+		return "", withScopedAppNotFound(fmt.Errorf("resolve subscription by product ID: %w", err), appSelector)
+	}
+	candidate, err := resolveExactProductIDCandidate(productID, "subscription", candidates)
+	if err != nil {
+		return "", withSelectorNotFoundHint(err, appID, "subscription", "asc subscriptions list --app APP_ID --paginate --output json")
+	}
+	return candidate.ID, nil
+}
+
 // withScopedAppNotFound attributes App Store Connect's 404 for the selected
 // app to --app when the user passed it, so a later not-found recovery for the
 // resource selector does not claim it.
