@@ -148,7 +148,7 @@ func (c *Client) fetchDeveloperPortalTeams(ctx context.Context) ([]developerPort
 
 	var payload developerPortalTeamsResponse
 	if err := json.Unmarshal(body, &payload); err != nil {
-		return nil, fmt.Errorf("failed to parse Developer Portal teams response: %w", err)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to parse Developer Portal teams response: %w", err)}
 	}
 	teams := payload.Teams
 	if len(teams) == 0 {
@@ -172,7 +172,7 @@ func resolveDeveloperPortalTeam(teams []developerPortalTeam, selection developer
 		}
 	}
 	if len(valid) == 0 {
-		return developerPortalTeam{}, fmt.Errorf("apple account has no Developer Portal team; a paid Apple Developer Program membership may be required")
+		return developerPortalTeam{}, &DeveloperPortalTeamError{err: fmt.Errorf("apple account has no Developer Portal team; a paid Apple Developer Program membership may be required"), NoTeam: true}
 	}
 
 	if selector := strings.TrimSpace(selection.Selector); selector != "" {
@@ -256,19 +256,33 @@ func matchDeveloperPortalTeamSelector(teams []developerPortalTeam, selector stri
 	return developerPortalTeam{}, unknownDeveloperPortalTeamError(selector, teams)
 }
 
+// DeveloperPortalTeamError reports that no Developer Portal team could be
+// selected for the session: the Apple Account has none, or --developer-team
+// must name one of several.
+type DeveloperPortalTeamError struct {
+	err error
+	// NoTeam reports that the Apple Account belongs to no Developer Portal team.
+	NoTeam bool
+	// SelectorGiven reports that --developer-team named a team that did not
+	// match exactly one.
+	SelectorGiven bool
+}
+
+func (e *DeveloperPortalTeamError) Error() string { return e.err.Error() }
+
 func unknownDeveloperPortalTeamError(selector string, teams []developerPortalTeam) error {
-	return fmt.Errorf("unknown Developer Portal team %q; pass --developer-team with one of: %s", selector, formatDeveloperPortalTeamList(teams))
+	return &DeveloperPortalTeamError{err: fmt.Errorf("unknown Developer Portal team %q; pass --developer-team with one of: %s", selector, formatDeveloperPortalTeamList(teams)), SelectorGiven: true}
 }
 
 func ambiguousDeveloperPortalSelectorError(selector string, teams []developerPortalTeam) error {
-	return fmt.Errorf("developer portal team %q matches more than one team; pass --developer-team with one of: %s", selector, formatDeveloperPortalTeamList(teams))
+	return &DeveloperPortalTeamError{err: fmt.Errorf("developer portal team %q matches more than one team; pass --developer-team with one of: %s", selector, formatDeveloperPortalTeamList(teams)), SelectorGiven: true}
 }
 
 func ambiguousDeveloperPortalTeamError(providerName string, teams []developerPortalTeam) error {
 	if strings.TrimSpace(providerName) != "" {
-		return fmt.Errorf("could not match App Store Connect provider %q to a Developer Portal team; pass --developer-team with one of: %s", providerName, formatDeveloperPortalTeamList(teams))
+		return &DeveloperPortalTeamError{err: fmt.Errorf("could not match App Store Connect provider %q to a Developer Portal team; pass --developer-team with one of: %s", providerName, formatDeveloperPortalTeamList(teams))}
 	}
-	return fmt.Errorf("apple account belongs to %d Developer Portal teams and none matches the selected App Store Connect provider; pass --developer-team with one of: %s", len(teams), formatDeveloperPortalTeamList(teams))
+	return &DeveloperPortalTeamError{err: fmt.Errorf("apple account belongs to %d Developer Portal teams and none matches the selected App Store Connect provider; pass --developer-team with one of: %s", len(teams), formatDeveloperPortalTeamList(teams))}
 }
 
 func formatDeveloperPortalTeamList(teams []developerPortalTeam) string {
