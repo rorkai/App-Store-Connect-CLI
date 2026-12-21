@@ -24,6 +24,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 )
 
 const (
@@ -101,8 +102,12 @@ var (
 )
 
 const (
-	installLockName = ".asc-install-skills.lock"
-	skillLockName   = ".skill-lock.json"
+	gitMissingHint            = "Install git, then rerun asc install-skills."
+	localDirectoryHint        = "Make sure the directory in the error exists and is writable by your user, then rerun asc install-skills."
+	gitFetchStep              = 1
+	maxCapturedGitStderrBytes = 4096
+	installLockName           = ".asc-install-skills.lock"
+	skillLockName             = ".skill-lock.json"
 )
 
 // NewInstallSkillsCommand returns the top-level `install-skills` command.
@@ -149,7 +154,9 @@ func installSkills(ctx context.Context, d *shared.Deps) (resultErr error) {
 
 	gitPath, err := lookupExecutable("git")
 	if err != nil {
-		return fmt.Errorf("%w; git is %w to check out the pinned skills commit %s", errGitNotFound, inputerror.ErrRequired, skillsSourceCommit)
+		err := fmt.Errorf("%w; git is %w to check out the pinned skills commit %s", errGitNotFound, inputerror.ErrRequired, skillsSourceCommit)
+		err = shared.WithRecoveryHints(err, gitMissingHint, gitMissingHint)
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticDependencyFailed, "")
 	}
 	gitPath, err = filepath.Abs(gitPath)
 	if err != nil {
@@ -170,11 +177,11 @@ func installSkills(ctx context.Context, d *shared.Deps) (resultErr error) {
 
 	agentsDir := filepath.Join(homeDir, ".agents")
 	if err := os.MkdirAll(agentsDir, 0o700); err != nil {
-		return fmt.Errorf("create the global agent directory: %w", err)
+		return localDirectoryError(fmt.Errorf("create the global agent directory: %w", err))
 	}
 	agentsRoot, err := os.OpenRoot(agentsDir)
 	if err != nil {
-		return fmt.Errorf("open the global agent directory: %w", err)
+		return localDirectoryError(fmt.Errorf("open the global agent directory: %w", err))
 	}
 	defer agentsRoot.Close()
 
@@ -190,7 +197,7 @@ func installSkills(ctx context.Context, d *shared.Deps) (resultErr error) {
 
 	workspaceName, workspaceRoot, err := createPrivateDirectory(agentsRoot, ".asc-install-skills-")
 	if err != nil {
-		return fmt.Errorf("create a private install workspace: %w", err)
+		return localDirectoryError(fmt.Errorf("create a private install workspace in %s: %w", agentsDir, err))
 	}
 	defer func() {
 		_ = workspaceRoot.Close()
@@ -200,26 +207,26 @@ func installSkills(ctx context.Context, d *shared.Deps) (resultErr error) {
 		_ = agentsRoot.RemoveAll(workspaceName)
 	}()
 
+	workspaceDir := filepath.Join(agentsDir, workspaceName)
 	if err := workspaceRoot.Mkdir("source", 0o700); err != nil {
-		return fmt.Errorf("create the pinned checkout directory: %w", err)
+		return localDirectoryError(fmt.Errorf("create the pinned checkout directory in %s: %w", workspaceDir, err))
 	}
 	if err := workspaceRoot.Mkdir("git-home", 0o700); err != nil {
-		return fmt.Errorf("create the isolated git home directory: %w", err)
+		return localDirectoryError(fmt.Errorf("create the isolated git home directory in %s: %w", workspaceDir, err))
 	}
 	if err := workspaceRoot.Mkdir(filepath.Join("git-home", "config"), 0o700); err != nil {
-		return fmt.Errorf("create the isolated git config directory: %w", err)
+		return localDirectoryError(fmt.Errorf("create the isolated git config directory in %s: %w", workspaceDir, err))
 	}
 	if err := workspaceRoot.Mkdir("git-hooks", 0o700); err != nil {
-		return fmt.Errorf("create the empty git hooks directory: %w", err)
+		return localDirectoryError(fmt.Errorf("create the empty git hooks directory in %s: %w", workspaceDir, err))
 	}
 	if err := workspaceRoot.Mkdir("git-template", 0o700); err != nil {
-		return fmt.Errorf("create the empty git template directory: %w", err)
+		return localDirectoryError(fmt.Errorf("create the empty git template directory in %s: %w", workspaceDir, err))
 	}
 	if err := workspaceRoot.WriteFile(filepath.Join("git-home", "gitconfig"), nil, 0o600); err != nil {
-		return fmt.Errorf("create the isolated git configuration: %w", err)
+		return localDirectoryError(fmt.Errorf("create the isolated git configuration in %s: %w", workspaceDir, err))
 	}
 
-	workspaceDir := filepath.Join(agentsDir, workspaceName)
 	sourceDir := filepath.Join(workspaceDir, "source")
 	gitIsolation := gitIsolationPaths{
 		home:       filepath.Join(workspaceDir, "git-home"),
@@ -247,11 +254,11 @@ func installSkills(ctx context.Context, d *shared.Deps) (resultErr error) {
 
 	skillsDir := filepath.Join(agentsDir, "skills")
 	if err := os.MkdirAll(skillsDir, 0o755); err != nil {
-		return fmt.Errorf("create the global skills directory: %w", err)
+		return localDirectoryError(fmt.Errorf("create the global skills directory: %w", err))
 	}
 	skillsRoot, err := os.OpenRoot(skillsDir)
 	if err != nil {
-		return fmt.Errorf("open the global skills directory: %w", err)
+		return localDirectoryError(fmt.Errorf("open the global skills directory: %w", err))
 	}
 	defer skillsRoot.Close()
 
@@ -588,7 +595,7 @@ func checkoutPinnedSkills(ctx context.Context, gitPath string, paths gitIsolatio
 	}
 	env := isolatedGitEnvironment(os.Environ(), paths)
 
-	for _, args := range steps {
+	for step, args := range steps {
 		if err := runGitCommand(ctx, paths.workingDir, env, gitPath, args...); err != nil {
 			if cause := ctx.Err(); cause != nil && !errors.Is(err, cause) {
 				err = fmt.Errorf("%w: %w", cause, err)
@@ -596,10 +603,57 @@ func checkoutPinnedSkills(ctx context.Context, gitPath string, paths gitIsolatio
 			if errors.Is(err, context.DeadlineExceeded) {
 				err = shared.WithJSONRecoveryHint(err, "The skills checkout timed out. Check Git connectivity and increase ASC_TIMEOUT if needed.")
 			}
-			return fmt.Errorf("failed to check out pinned skills commit %s from %s: %w", skillsSourceCommit, skillsSourceRepositoryURL, err)
+			err = fmt.Errorf("failed to check out pinned skills commit %s from %s: %w", skillsSourceCommit, skillsSourceRepositoryURL, err)
+			if step == gitFetchStep && !errors.Is(err, context.DeadlineExceeded) && isGitNetworkFailure(err) {
+				err = &urlsanitize.TransportError{Message: err.Error(), Err: err}
+			}
+			return err
 		}
 	}
 	return nil
+}
+
+// gitNetworkFailures are curl's messages for a remote git could not reach.
+// Git prints them after "unable to access"; curl does not translate them.
+var gitNetworkFailures = []string{
+	"could not resolve host",
+	"could not resolve proxy",
+	"failed to connect to",
+	"couldn't connect to server",
+	"connection refused",
+	"connection timed out",
+	"operation timed out",
+	"network is unreachable",
+	"no route to host",
+	"connection reset",
+	"empty reply from server",
+}
+
+func isGitNetworkFailure(err error) bool {
+	failure, ok := errors.AsType[*gitCommandError](err)
+	if !ok {
+		return false
+	}
+	stderr := strings.ToLower(failure.stderr)
+	if !strings.Contains(stderr, "unable to access") {
+		return false
+	}
+	for _, marker := range gitNetworkFailures {
+		if strings.Contains(stderr, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// localDirectoryError classifies a missing or permission-denied directory
+// as a local file failure with a recovery hint. Any other error is returned
+// as is.
+func localDirectoryError(err error) error {
+	if _, ok := shared.LocalFileDiagnostic(err, ""); !ok {
+		return err
+	}
+	return shared.ClassifyLocalFileError(shared.WithRecoveryHints(err, localDirectoryHint, localDirectoryHint), "", "")
 }
 
 func isolatedGitEnvironment(base []string, paths gitIsolationPaths) []string {
@@ -651,9 +705,37 @@ func defaultRunGitCommand(ctx context.Context, dir string, env []string, name st
 	cmd.Dir = dir
 	cmd.Env = env
 	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
+	stderr := &tailBuffer{limit: maxCapturedGitStderrBytes}
+	cmd.Stderr = io.MultiWriter(os.Stderr, stderr)
 	cmd.Stdin = nil
-	return cmd.Run()
+	if err := cmd.Run(); err != nil {
+		return &gitCommandError{err: err, stderr: string(stderr.data)}
+	}
+	return nil
+}
+
+// gitCommandError keeps the end of git's stderr, which the user already saw,
+// so a failure can be classified without changing its message.
+type gitCommandError struct {
+	err    error
+	stderr string
+}
+
+func (e *gitCommandError) Error() string { return e.err.Error() }
+func (e *gitCommandError) Unwrap() error { return e.err }
+
+// tailBuffer keeps the last limit bytes written to it.
+type tailBuffer struct {
+	limit int
+	data  []byte
+}
+
+func (b *tailBuffer) Write(p []byte) (int, error) {
+	b.data = append(b.data, p...)
+	if extra := len(b.data) - b.limit; extra > 0 {
+		b.data = b.data[extra:]
+	}
+	return len(p), nil
 }
 
 func validatePinnedSkills(root *os.Root) ([]string, error) {
