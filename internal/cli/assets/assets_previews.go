@@ -1704,7 +1704,7 @@ func setPreviewFrameWithInitialVideoState(ctx context.Context, client *asc.Clien
 			return lastVideoState, nil
 		}
 		asset := resp.Data.Attributes.AssetDeliveryState
-		if (asset == nil || strings.TrimSpace(asset.State) == "") && lastVideoState != nil && lastVideoState.State == "COMPLETE" {
+		if (asset == nil || strings.TrimSpace(asset.State) == "") && lastVideoState != nil {
 			return lastVideoState, nil
 		}
 		if asset != nil {
@@ -1731,7 +1731,7 @@ func setPreviewFrameWithInitialVideoState(ctx context.Context, client *asc.Clien
 						return nil, patchErr
 					}
 				}
-				return nil, nil
+				return lastVideoState, nil
 			}
 		}
 		legacyCompletePolls = 0
