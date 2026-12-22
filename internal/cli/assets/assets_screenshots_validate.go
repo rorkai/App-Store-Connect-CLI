@@ -169,7 +169,7 @@ Examples:
 				return shared.WithDiagnostic(
 					shared.WithJSONRecoveryHint(
 						shared.NewValidationReportedError(fmt.Errorf("screenshots validate: found %d error(s)", errorCount)),
-						"Fix the validation errors reported on stdout, then rerun asc screenshots validate with the same flags.",
+						"Fix the validation errors reported on stdout, then rerun asc screenshots validate --path DIR --device-type DEVICE_TYPE with your other flags.",
 					),
 					shared.DiagnosticStateNotReady,
 					"",
