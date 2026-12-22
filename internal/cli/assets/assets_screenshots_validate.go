@@ -66,11 +66,14 @@ func NewAssetsScreenshotsValidateCommand(d *shared.Deps) *ffcli.Command {
 	path := fs.String("path", "", "Path to screenshot file or directory")
 	deviceType := fs.String("device-type", "", "Device type (e.g., IPHONE_65 or IPAD_PRO_3GEN_129)")
 	shared.BindFlagAlias(fs, "display-type", "device-type")
+	fanOut := fs.Bool("fan-out", false, "Validate every locale directory under --path, using the layout of screenshots upload without --locale")
+	locales := fs.String("locale", "", "With --fan-out: comma-separated locales that must be present, and no others")
+	expect := fs.Int("expect", 0, fmt.Sprintf("Exact number of screenshots required, in each locale with --fan-out (1-%d)", appScreenshotSetMaxScreenshots))
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "validate",
-		ShortUsage: "asc screenshots validate --path \"./screenshots\" --device-type \"IPHONE_65\"",
+		ShortUsage: "asc screenshots validate --path \"./screenshots\" --device-type \"IPHONE_65\" [--expect N] [--fan-out [--locale \"en-US,de-DE\"]]",
 		ShortHelp:  "Validate screenshot assets locally before upload.",
 		LongHelp: `Validate screenshot assets locally before upload.
 
@@ -82,10 +85,20 @@ duplicate decoded pixels, and more than 10 screenshots for one set. In a directo
 the screenshots; other files, such as the HTML a mockup was rendered from or
 .DS_Store, are reported as skipped warnings.
 
+--expect fails the check when the number of screenshots is different.
+
+--fan-out checks a whole local listing in one run. It reads --path like
+asc screenshots upload does without --locale: the immediate children are locale
+directories, each is scanned recursively, and only files matching --device-type
+count. Screenshots of another size are reported as skipped warnings. --locale
+lists the locales that must be there; a missing one and an extra one are both
+errors. Every locale is reported before the command exits non-zero.
+
 Examples:
   asc screenshots validate --path "./screenshots" --device-type "IPHONE_65"
   asc screenshots validate --path "./screenshots/ipad" --device-type "IPAD_PRO_3GEN_129"
-  asc screenshots validate --path "./screenshots" --device-type "IPHONE_65" --output table`,
+  asc screenshots validate --path "./screenshots" --device-type "IPHONE_65" --output table
+  asc screenshots validate --path "./screenshots" --device-type "IPHONE_65" --fan-out --expect 10 --locale "en-US,de-DE"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -103,7 +116,41 @@ Examples:
 				return screenshotUsageError(d, err.Error(), shared.DiagnosticInvalidInput, "--device-type")
 			}
 
-			result, err := validateScreenshotAssets(d, pathValue, displayType)
+			if shared.FlagProvided(fs, "expect") && (*expect < 1 || *expect > appScreenshotSetMaxScreenshots) {
+				return d.InvalidUsageErrorf("--expect must be between 1 and %d", appScreenshotSetMaxScreenshots)
+			}
+			if shared.FlagProvided(fs, "locale") && !*fanOut {
+				return d.InvalidUsageError("--locale requires --fan-out")
+			}
+			expectedLocales, err := screenshotValidateLocales(d, *locales)
+			if err != nil {
+				return err
+			}
+			if shared.FlagProvided(fs, "locale") && len(expectedLocales) == 0 {
+				return d.InvalidUsageError("--locale must name at least one locale")
+			}
+
+			var (
+				result     any
+				errorCount int
+				render     func(markdown bool) error
+			)
+			if *fanOut {
+				listing, listingErr := validateScreenshotListing(d, pathValue, displayType, expectedLocales, *expect)
+				err = listingErr
+				if err == nil {
+					result, errorCount = listing, listing.ErrorCount
+					render = func(markdown bool) error { return renderScreenshotValidateListing(d, listing, markdown) }
+				}
+			} else {
+				single, singleErr := validateScreenshotAssets(d, pathValue, displayType)
+				err = singleErr
+				if err == nil {
+					checkExpectedScreenshotCount(single, *expect)
+					result, errorCount = single, single.ErrorCount
+					render = func(markdown bool) error { return renderScreenshotValidateResult(d, single, markdown) }
+				}
+			}
 			if err != nil {
 				return fmt.Errorf("screenshots validate: %w", ClassifyMediaInputError(err, "--path"))
 			}
@@ -112,17 +159,17 @@ Examples:
 				result,
 				*output.Output,
 				*output.Pretty,
-				func() error { return renderScreenshotValidateResult(d, result, false) },
-				func() error { return renderScreenshotValidateResult(d, result, true) },
+				func() error { return render(false) },
+				func() error { return render(true) },
 			); err != nil {
 				return err
 			}
 
-			if result.ErrorCount > 0 {
+			if errorCount > 0 {
 				return shared.WithDiagnostic(
 					shared.WithJSONRecoveryHint(
-						shared.NewValidationReportedError(fmt.Errorf("screenshots validate: found %d error(s)", result.ErrorCount)),
-						"Fix the validation errors reported on stdout, then rerun asc screenshots validate --path DIR --device-type DEVICE_TYPE.",
+						shared.NewValidationReportedError(fmt.Errorf("screenshots validate: found %d error(s)", errorCount)),
+						"Fix the validation errors reported on stdout, then rerun asc screenshots validate with the same flags.",
 					),
 					shared.DiagnosticStateNotReady,
 					"",
@@ -171,15 +218,33 @@ func validateScreenshotAssets(d *shared.Deps, pathValue, displayType string) (*s
 		})
 	}
 	checkScreenshotFiles(result, paths, apiDisplayType)
-	if len(paths) > appScreenshotSetMaxScreenshots {
+	checkScreenshotSetLimit(result)
+	return result, nil
+}
+
+func checkScreenshotSetLimit(result *screenshotValidateResult) {
+	if result.TotalFiles > appScreenshotSetMaxScreenshots {
 		appendScreenshotValidateIssue(result, screenshotValidateIssue{
 			Code:        "too_many_files",
 			Severity:    screenshotValidateSeverityError,
-			Message:     fmt.Sprintf("%q contains %d screenshots; App Store screenshot sets allow at most %d images", rawPath, len(paths), appScreenshotSetMaxScreenshots),
+			Message:     fmt.Sprintf("%q contains %d screenshots; App Store screenshot sets allow at most %d images", result.Path, result.TotalFiles, appScreenshotSetMaxScreenshots),
 			Remediation: fmt.Sprintf("Keep %d or fewer screenshots for this set, or upload only the first %d sorted files with asc screenshots upload --max-screenshots %d.", appScreenshotSetMaxScreenshots, appScreenshotSetMaxScreenshots, appScreenshotSetMaxScreenshots),
 		})
 	}
-	return result, nil
+}
+
+// checkExpectedScreenshotCount reports a set whose size is not expected. An
+// empty set already has its own error.
+func checkExpectedScreenshotCount(result *screenshotValidateResult, expected int) {
+	if expected == 0 || result.TotalFiles == 0 || result.TotalFiles == expected {
+		return
+	}
+	appendScreenshotValidateIssue(result, screenshotValidateIssue{
+		Code:        "unexpected_count",
+		Severity:    screenshotValidateSeverityError,
+		Message:     fmt.Sprintf("%q contains %d screenshots; expected %d", result.Path, result.TotalFiles, expected),
+		Remediation: "Add the missing screenshots or remove the extra ones, or correct --expect.",
+	})
 }
 
 type screenshotFileCheckOutcome struct {
