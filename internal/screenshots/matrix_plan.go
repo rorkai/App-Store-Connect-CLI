@@ -140,6 +140,8 @@ func walkMatrixJSONValue(decoder *json.Decoder, scope matrixJSONScope) error {
 		switch scope {
 		case matrixJSONScopeExecution, matrixJSONScopeOutput, matrixJSONScopeFrame, matrixJSONScopeFrameMapping:
 			return fmt.Errorf("matrix plan %s must be an object", scope)
+		case matrixJSONScopeStep:
+			return errors.New("matrix plan steps must not be null")
 		case matrixJSONScopeFrameMapValue:
 			return errors.New("matrix plan frame mapping values must not be null")
 		}

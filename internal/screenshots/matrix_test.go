@@ -7161,6 +7161,7 @@ func TestMatrixVariantStepsReplaceBaseSteps(t *testing.T) {
 	}
 
 	for steps, want := range map[string]string{
+		`null`:                            "steps must not be null",
 		`[]`:                              "at least one step is required",
 		`[{"action":"launch"}]`:           `content variant "result" must contain at least one screenshot step`,
 		`[{"action":"tap"}]`:              `content variant "result": steps[1] tap requires`,
