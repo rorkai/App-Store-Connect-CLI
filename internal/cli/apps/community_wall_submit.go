@@ -1140,12 +1140,7 @@ func communityWallGitHubStatusFailure(operation string, status int, body []byte)
 		status:  status,
 	}
 	switch status {
-	case http.StatusUnauthorized:
-		return communityWallGHAuthError(err)
-	case http.StatusForbidden:
-		if strings.Contains(strings.ToLower(string(body)), "rate limit") {
-			return err
-		}
+	case http.StatusUnauthorized, http.StatusForbidden:
 		return communityWallGHAuthError(err)
 	case http.StatusNotFound:
 		return shared.WithDiagnostic(err, shared.DiagnosticResourceNotFound, "")
@@ -1153,6 +1148,44 @@ func communityWallGitHubStatusFailure(operation string, status int, body []byte)
 		return shared.WithDiagnostic(err, shared.DiagnosticResourceConflict, "")
 	}
 	return err
+}
+
+// communityWallGitHubRateLimitError reports HTTP 429 whether GitHub answered
+// 403 or 429, because GitHub uses both for the same limits and a 403 would
+// exit as an authentication failure.
+type communityWallGitHubRateLimitError struct {
+	message    string
+	retryAfter time.Duration
+}
+
+func (e *communityWallGitHubRateLimitError) Error() string                  { return e.message }
+func (e *communityWallGitHubRateLimitError) HTTPStatusCode() int            { return http.StatusTooManyRequests }
+func (e *communityWallGitHubRateLimitError) RetryAfterDelay() time.Duration { return e.retryAfter }
+
+// communityWallGitHubRateLimit returns nil when the response is not a rate limit. See
+// https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit
+func communityWallGitHubRateLimit(request string, status int, header http.Header, body []byte) error {
+	exhausted := header.Get("X-RateLimit-Remaining") == "0"
+	limited := status == http.StatusTooManyRequests || status == http.StatusForbidden &&
+		(exhausted || header.Get("Retry-After") != "" || strings.Contains(strings.ToLower(string(body)), "rate limit"))
+	if !limited {
+		return nil
+	}
+
+	advice := "wait at least a minute before retrying"
+	retryAfter := asc.ParseRetryAfter(header.Get("Retry-After"))
+	if retryAfter > 0 {
+		advice = "retry after " + retryAfter.Round(time.Second).String()
+	} else if reset, err := strconv.ParseInt(header.Get("X-RateLimit-Reset"), 10, 64); exhausted && err == nil {
+		resetAt := time.Unix(reset, 0).UTC()
+		retryAfter = time.Until(resetAt)
+		advice = "retry after " + resetAt.Format(time.RFC3339)
+	}
+	message := fmt.Sprintf("GitHub rate limit reached on %s (HTTP %d); %s", request, status, advice)
+	if detail := strings.TrimSpace(asc.SanitizeTerminalText(string(body))); detail != "" {
+		message += ": " + detail
+	}
+	return &communityWallGitHubRateLimitError{message: message, retryAfter: retryAfter}
 }
 
 func (client communityWallGitHubClientAPI) request(ctx context.Context, method, path string, payload any) ([]byte, int, error) {
@@ -1187,6 +1220,9 @@ func (client communityWallGitHubClientAPI) request(ctx context.Context, method, 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		limited := io.LimitReader(resp.Body, communityWallGitHubMaxBodyBytes)
 		body, _ := io.ReadAll(limited)
+		if err := communityWallGitHubRateLimit(method+" "+path, resp.StatusCode, resp.Header, body); err != nil {
+			return nil, 0, err
+		}
 		return body, resp.StatusCode, nil
 	}
 
