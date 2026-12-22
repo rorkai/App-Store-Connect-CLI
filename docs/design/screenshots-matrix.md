@@ -73,7 +73,18 @@ each matrix device needs an explicit supported mapping accepted by the existing
 frame-device parser and checked against the actual simulator family during
 inventory preflight.
 
-The product of the four axis lengths must be non-zero and no more than 256
+A device names one simulator with `udid`, or several with `udids`:
+
+```jsonc
+{ "id": "iphone-17-pro", "udids": ["SIMULATOR_A", "SIMULATOR_B", "SIMULATOR_C"] }
+```
+
+`udids` is a pool, not another axis: each cell of the device is captured once,
+by whichever simulator is free. The simulators must share one model and
+runtime and must all be ready, otherwise the device's cells fail preflight. Set
+`max_concurrency` to at least the pool size to use all of them.
+
+The product of the four axis lengths must be non-zero and no more than 1024
 cells. Device IDs, content-variant IDs, and screenshot names must be unique
 (case-insensitively) and safe path components. Device UDIDs must be present and
 unique across device declarations after whitespace/case normalization.
@@ -113,7 +124,9 @@ changes cannot race. Before a cell, the executor reads the simulator's
 appearance with `xcrun simctl ui <device> appearance`, applies the requested
 state with the same supported `simctl ui` interface, executes the plan, and
 restores the original state in a deferred cleanup path. A restore failure is
-surfaced as `cleanup_failed` and prevents later cells on that simulator.
+surfaced as `cleanup_failed` and prevents later cells on that simulator. A pool
+simulator that fails this way, or stops being ready, takes no more cells; the
+others capture the rest.
 
 Simulator inventory preflight has a bounded 30-second deadline. Capture and
 framing operations honor the caller context. Appearance restoration runs on a

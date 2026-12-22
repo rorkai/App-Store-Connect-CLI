@@ -43,14 +43,22 @@ func validateMatrixPlan(plan *MatrixPlan, base *Plan, outputBaseDir string) erro
 			return fmt.Errorf("device id %q must be unique", device.ID)
 		}
 		seenIDs[idKey] = struct{}{}
-		if device.UDID == "" {
-			return fmt.Errorf("device %q udid is required", device.ID)
+		if device.UDID != "" && device.UDIDs != nil {
+			return fmt.Errorf("device %q must set only one of udid or udids", device.ID)
 		}
-		udidKey := normalizeMatrixUDID(device.UDID)
-		if _, exists := seenUDIDs[udidKey]; exists {
-			return fmt.Errorf("device udid values must be unique")
+		for j, udid := range device.UDIDs {
+			device.UDIDs[j] = strings.TrimSpace(udid)
 		}
-		seenUDIDs[udidKey] = struct{}{}
+		for _, udid := range device.simulators() {
+			if udid == "" {
+				return fmt.Errorf("device %q udid or non-empty udids is required", device.ID)
+			}
+			udidKey := normalizeMatrixUDID(udid)
+			if _, exists := seenUDIDs[udidKey]; exists {
+				return fmt.Errorf("device udid values must be unique")
+			}
+			seenUDIDs[udidKey] = struct{}{}
+		}
 	}
 
 	seenLocales := make(map[string]struct{}, len(plan.Locales))

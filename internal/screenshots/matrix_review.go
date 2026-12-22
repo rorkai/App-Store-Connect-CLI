@@ -80,7 +80,7 @@ const (
 	// Browser snapshots are deliberately bounded independently from the
 	// generated report limit. A matrix can reference many small images, so a
 	// per-file limit alone is not enough to keep the opener's memory/disk work
-	// predictable. 4096 covers the 256-cell maximum with eight screenshots
+	// predictable. 4096 covers the 1024-cell maximum with two screenshots
 	// per cell and both raw and framed references.
 	maxMatrixReviewBrowserAssets = 4096
 	maxMatrixReviewBrowserBytes  = 256 << 20
@@ -974,7 +974,7 @@ func sanitizeMatrixReviewError(value *MatrixCellError) *MatrixCellError {
 	}
 	message := strings.TrimSpace(value.Message)
 	switch message {
-	case ErrAXeFrameworks.Error(), "cell canceled", "capture tool requirements are not met", "screenshot plan execution failed", "screenshot framing failed", "raw screenshot could not be promoted", "framed screenshot could not be promoted", "framed screenshot became unavailable", "simulator appearance could not be restored", "simulator blocked after appearance cleanup failure", "simulator blocked after status bar cleanup failure", "requested status bar could not be applied", "simulator status bar could not be cleared", "appearance state could not be read", "requested appearance could not be applied", "cell execution failed", "target simulator is not ready", "configured frame does not match simulator family", "simulator family could not be identified", "configured frame mapping is invalid", "screenshot plan did not produce every requested image", "screenshot plan produced an invalid image", "screenshot framing produced an invalid image":
+	case ErrAXeFrameworks.Error(), "cell canceled", "capture tool requirements are not met", "screenshot plan execution failed", "screenshot framing failed", "raw screenshot could not be promoted", "framed screenshot could not be promoted", "framed screenshot became unavailable", "simulator appearance could not be restored", "simulator blocked after appearance cleanup failure", "simulator blocked after status bar cleanup failure", "requested status bar could not be applied", "simulator status bar could not be cleared", "appearance state could not be read", "requested appearance could not be applied", "cell execution failed", "target simulator is not ready", "device udids must share one simulator model and runtime", "configured frame does not match simulator family", "simulator family could not be identified", "configured frame mapping is invalid", "screenshot plan did not produce every requested image", "screenshot plan produced an invalid image", "screenshot framing produced an invalid image":
 	default:
 		message = "matrix execution failed"
 	}

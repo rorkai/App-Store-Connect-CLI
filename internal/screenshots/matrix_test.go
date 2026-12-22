@@ -663,6 +663,16 @@ func TestValidateMatrixPlan_RejectsUnsafeAndConflictingValues(t *testing.T) {
 			want: "unique",
 		},
 		{
+			name: "udid and udids",
+			plan: MatrixPlan{Version: 1, Devices: []MatrixDevice{{ID: "phone", UDID: "one", UDIDs: []string{"two"}}}, Locales: []string{"en-US"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "default"}}},
+			want: "only one of udid or udids",
+		},
+		{
+			name: "udid shared by pools",
+			plan: MatrixPlan{Version: 1, Devices: []MatrixDevice{{ID: "one", UDIDs: []string{"a", "same"}}, {ID: "two", UDIDs: []string{" SAME "}}}, Locales: []string{"en-US"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "default"}}},
+			want: "unique",
+		},
+		{
 			name: "case-insensitive device id",
 			plan: MatrixPlan{Version: 1, Devices: []MatrixDevice{{ID: "Phone", UDID: "one"}, {ID: "phone", UDID: "two"}}, Locales: []string{"en-US"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "default"}}},
 			want: "unique",
@@ -674,8 +684,8 @@ func TestValidateMatrixPlan_RejectsUnsafeAndConflictingValues(t *testing.T) {
 		},
 		{
 			name: "too many cells",
-			plan: MatrixPlan{Version: 1, Devices: makeMatrixDevices(17), Locales: makeMatrixLocales(16), Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "default"}}},
-			want: "256",
+			plan: MatrixPlan{Version: 1, Devices: makeMatrixDevices(17), Locales: makeMatrixLocales(61), Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "default"}}},
+			want: "1024",
 		},
 	}
 	for _, tc := range cases {
@@ -924,8 +934,21 @@ printf '%s\n' '{"devices":{"runtime":[{"udid":"SIM-UDID","state":"Booted","isAva
 	if err != nil {
 		t.Fatalf("checkMatrixDevices() error = %v", err)
 	}
-	if _, failed := failures["iphone-demo"]; !failed {
+	if _, failed := failures["sim-udid"]; !failed {
 		t.Fatalf("checkMatrixDevices() failures = %v, want model/frame mismatch", failures)
+	}
+}
+
+func TestCheckMatrixDevicesRejectsMixedPool(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	binDir := t.TempDir()
+	writeExecutable(t, filepath.Join(binDir, "xcrun"), `#!/bin/sh
+echo '{"devices":{"iOS":[{"udid":"A","state":"Booted","isAvailable":true,"name":"One","deviceTypeIdentifier":"iPhone-17"},{"udid":"B","state":"Booted","isAvailable":true,"name":"Two","deviceTypeIdentifier":"iPhone-17-Pro"}]}}'
+`)
+	t.Setenv("PATH", binDir)
+	failures, err := checkMatrixDevices(t.Context(), &MatrixPlan{Devices: []MatrixDevice{{ID: "phone", UDIDs: []string{"A", "B"}}}})
+	if err != nil || len(failures) != 1 || failures["b"].Code != matrixPreflightPoolMismatch {
+		t.Fatalf("failures = %v, error = %v; want the second model rejected", failures, err)
 	}
 }
 
@@ -7027,6 +7050,84 @@ func TestLoadMatrixReviewManifestBindsDecodedGeneration(t *testing.T) {
 	if !errors.Is(err, errMatrixReviewPairMismatch) {
 		t.Fatalf("LoadMatrixReviewManifest() error = %v, want decoded-generation pair mismatch", err)
 	}
+}
+
+func TestMatrixPoolSharesCellsAcrossSimulators(t *testing.T) {
+	for _, tc := range []struct {
+		name, broken string
+		wantFailed   int
+	}{
+		{name: "each cell once"},
+		{name: "broken simulator leaves the pool", broken: "-a", wantFailed: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "matrix.json")
+			prefix := filepath.Base(dir)
+			writeMatrixTestFile(t, filepath.Join(dir, "base.json"), `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
+			writeMatrixTestFile(t, path, fmt.Sprintf(`{"version":1,"base_plan":"base.json","devices":[{"id":"phone","udids":[%q,%q]}],"locales":["en-US","fr-FR","de-DE","ja-JP"],"appearances":["light"],"content_variants":[{"id":"default"}]}`, prefix+"-a", prefix+"-b"))
+			plan, err := LoadMatrixPlan(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Each run waits until both simulators have taken a cell.
+			var mu sync.Mutex
+			both := make(chan struct{})
+			active, used, runs := map[string]bool{}, map[string]bool{}, 0
+			take := func(udid string) {
+				mu.Lock()
+				defer mu.Unlock()
+				if !used[udid] {
+					used[udid] = true
+					if len(used) == 2 {
+						close(both)
+					}
+				}
+			}
+			appearance := &matrixPoolAppearance{snapshot: func(udid string) error {
+				take(udid)
+				if tc.broken != "" && udid == prefix+tc.broken {
+					return errors.New("not booted")
+				}
+				return nil
+			}}
+			deps := MatrixDependencies{Appearance: appearance, RunPlan: func(ctx context.Context, p *Plan) (*RunResult, error) {
+				mu.Lock()
+				if active[p.App.UDID] {
+					t.Errorf("two cells ran on %s at once", p.App.UDID)
+				}
+				active[p.App.UDID] = true
+				runs++
+				mu.Unlock()
+				defer func() {
+					mu.Lock()
+					active[p.App.UDID] = false
+					mu.Unlock()
+				}()
+				select {
+				case <-both:
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+				return &RunResult{}, writeMatrixPNGFile(filepath.Join(p.App.OutputDir, "home.png"))
+			}}
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			result, err := RunMatrixWithDependencies(ctx, path, plan, MatrixOptions{MaxConcurrency: 2}, deps)
+			if (err != nil) != (tc.wantFailed > 0) || result.TotalCells != 4 || result.Failed != tc.wantFailed || runs != 4-tc.wantFailed {
+				t.Fatalf("runs=%d result=%+v error=%v", runs, result, err)
+			}
+		})
+	}
+}
+
+type matrixPoolAppearance struct {
+	matrixTestAppearance
+	snapshot func(string) error
+}
+
+func (a *matrixPoolAppearance) Snapshot(_ context.Context, udid string) (string, error) {
+	return "light", a.snapshot(udid)
 }
 
 func checkMatrixDevice(ctx context.Context, device MatrixDevice) error {
