@@ -1,9 +1,11 @@
 package cmdtest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"image"
 	"image/png"
 	"os"
@@ -320,5 +322,116 @@ func writeShotsMatrixPNG(t *testing.T, path string) {
 	defer file.Close()
 	if err := png.Encode(file, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
 		t.Fatalf("encode PNG: %v", err)
+	}
+}
+
+// TestShotsMatrix_ResumeCapturesOnlyWhatChanged runs one plan repeatedly
+// against fake tools and counts the captures of each run.
+func TestShotsMatrix_ResumeCapturesOnlyWhatChanged(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell tool fixtures")
+	}
+	bin, dir := t.TempDir(), t.TempDir()
+	captures := filepath.Join(bin, "captures")
+	writeShotsMatrixPNG(t, filepath.Join(bin, "template.png"))
+	writeShotsMatrixExecutable(t, filepath.Join(bin, "xcrun"), `#!/bin/sh
+case "$2" in
+list) echo "{\"devices\":{\"$RUNTIME\":[{\"udid\":\"SIM\",\"state\":\"Booted\",\"isAvailable\":true,\"deviceTypeIdentifier\":\"iPhone-17\"}]}}";;
+ui) echo light;;
+launch) echo "$*" > "$BIN/launched";;
+esac
+`)
+	writeShotsMatrixExecutable(t, filepath.Join(bin, "axe"), `#!/bin/sh
+if [ -n "$FAIL" ] && grep -q "$FAIL" "$BIN/launched"; then exit 1; fi
+echo capture >> "$BIN/captures"
+cp "$BIN/template.png" "$3"
+`)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("BIN", bin)
+	t.Setenv("RUNTIME", "iOS-26")
+	t.Setenv("FAIL", "ja_JP")
+
+	app := filepath.Join(dir, "Demo.app", "en.lproj")
+	if err := os.MkdirAll(app, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	text := filepath.Join(app, "text.strings")
+	writeShotsMatrixFile(t, text, "one")
+	basePlan := `{"version":1,"app":{"bundle_id":"com.example.app"},"steps":[{"action":"launch"},{"action":"screenshot","name":"home"}]}`
+	writeShotsMatrixFile(t, filepath.Join(dir, "base.json"), basePlan)
+	plan := filepath.Join(dir, "matrix.json")
+	writeShotsMatrixFile(t, plan, `{"version":1,"base_plan":"base.json","inputs":["Demo.app"],"devices":[{"id":"phone","udid":"SIM"}],"locales":["en-US","ja-JP"],"appearances":["light"],"content_variants":[{"id":"default"},{"id":"empty","launch_arguments":["--empty"]}],"output":{"raw_dir":"raw","review_dir":"review"}}`)
+
+	for _, step := range []struct {
+		name                     string
+		change                   func()
+		args                     []string
+		total, captured, skipped int
+		wantErr                  bool
+	}{
+		{name: "first run with a failing locale", total: 4, captured: 2, wantErr: true},
+		{name: "failed cells only", change: func() { t.Setenv("FAIL", "") }, total: 4, captured: 2, skipped: 2},
+		{name: "nothing changed", total: 4, skipped: 4},
+		{name: "one image edited", change: func() {
+			writeShotsMatrixFile(t, filepath.Join(dir, "raw", "ja-JP", "phone", "light", "empty", "home.png"), "edited")
+		}, total: 4, captured: 1, skipped: 3},
+		{name: "input changed, filtered", change: func() { writeShotsMatrixFile(t, text, "two") }, args: []string{"--locale", "ja_JP", "--device", "phone", "--content-variant", "default,empty"}, total: 2, captured: 2},
+		{name: "filtered run kept its cells", total: 4, captured: 2, skipped: 2},
+		{name: "simulator runtime changed", change: func() { t.Setenv("RUNTIME", "iOS-27") }, total: 4, captured: 4},
+		{name: "steps changed", change: func() {
+			writeShotsMatrixFile(t, filepath.Join(dir, "base.json"), `{"version":1,"app":{"bundle_id":"com.example.app"},"steps":[{"action":"launch"},{"action":"wait","duration_ms":1},{"action":"screenshot","name":"home"}]}`)
+		}, total: 4, captured: 4},
+	} {
+		if step.change != nil {
+			step.change()
+		}
+		if err := os.RemoveAll(captures); err != nil {
+			t.Fatal(err)
+		}
+		root, stdout, _ := shotsRootWithDeps(t)
+		if err := root.Parse(append([]string{"screenshots", "matrix", "--plan", plan, "--resume", "--output", "json"}, step.args...)); err != nil {
+			t.Fatal(err)
+		}
+		if err := root.Run(context.Background()); (err != nil) != step.wantErr {
+			t.Fatalf("%s: error = %v\n%s", step.name, err, stdout)
+		}
+		var result struct{ TotalCells, Skipped int }
+		if err := json.Unmarshal([]byte(stdout.String()), &result); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(captures)
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if captured := bytes.Count(data, []byte("capture\n")); result.TotalCells != step.total || captured != step.captured || result.Skipped != step.skipped {
+			t.Fatalf("%s: total=%d captured=%d skipped=%d, want %d/%d/%d", step.name, result.TotalCells, captured, result.Skipped, step.total, step.captured, step.skipped)
+		}
+	}
+}
+
+func TestShotsMatrix_SelectionUsageErrors(t *testing.T) {
+	dir := t.TempDir()
+	plan := filepath.Join(dir, "matrix.json")
+	writeShotsMatrixFile(t, filepath.Join(dir, "base.json"), `{"version":1,"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
+	for _, test := range []struct{ inputs, flag, value, want string }{
+		{`[]`, "--resume", "", "--resume requires inputs"},
+		{`["Missing.app"]`, "--resume", "", `inputs[0] "Missing.app"`},
+		{`["."]`, "--resume", "", "must not contain the output directory"},
+		{`[]`, "--locale", "fr-FR", `--locale "fr-FR" is not in the matrix plan`},
+		{`[]`, "--device", "tablet", `--device "tablet" is not in the matrix plan`},
+		{`[]`, "--content-variant", ",", "--content-variant must not be empty"},
+	} {
+		writeShotsMatrixFile(t, plan, `{"version":1,"base_plan":"base.json","inputs":`+test.inputs+`,"devices":[{"id":"phone","udid":"SIM"}],"locales":["en-US"],"appearances":["light"],"content_variants":[{"id":"default"}]}`)
+		args := []string{"screenshots", "matrix", "--plan", plan, test.flag}
+		if test.value != "" {
+			args = append(args, test.value)
+		}
+		root, stdout, stderr := shotsRootWithDeps(t)
+		if err := root.Parse(args); err != nil {
+			t.Fatal(err)
+		}
+		if err := root.Run(context.Background()); !errors.Is(err, flag.ErrHelp) || stdout.String() != "" || !strings.Contains(stderr.String(), test.want) {
+			t.Fatalf("%s %s: error = %v, stderr = %q, want %q", test.flag, test.value, err, stderr, test.want)
+		}
 	}
 }

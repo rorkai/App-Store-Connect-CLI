@@ -22,7 +22,8 @@ asc screenshots matrix --plan .asc/screenshots-matrix.json [flags]
 
 The command uses `shared.DefaultUsageFunc` and `d.BindOutputFlags`.
 Besides the standard `--output` and `--pretty` flags, it accepts `--plan`,
-`--max-concurrency`, `--max-attempts`, and `--retry-backoff`. Explicit runtime
+`--max-concurrency`, `--max-attempts`, `--retry-backoff`, `--resume`, and the
+`--device`, `--locale`, and `--content-variant` filters. Explicit runtime
 flags override the corresponding plan values. Usage validation returns
 `flag.ErrHelp`/the existing usage diagnostic path and therefore exit code 2.
 
@@ -142,6 +143,34 @@ stops new work, cancels external commands, records unfinished cells as canceled,
 and writes the partial report. A deadline reached only by bounded inventory
 preflight is reported as a preflight `simulator_not_ready` failure instead of
 cancellation.
+
+## Resume and selection
+
+`--resume` skips cells that an earlier `--resume` run completed and that have
+not changed since. It needs `inputs` in the plan: files or directories, relative
+to the plan or absolute, that the screenshots depend on.
+
+```jsonc
+"inputs": ["build/Demo.app"]
+```
+
+A cell is captured again when any of these change: the base plan, its locale,
+appearance or launch arguments, the simulator model or runtime, the frame
+mapping or renderer, the content of any input, or the bytes of its raw or framed
+images. Directory symlinks are hashed by target and not followed. Inputs apply
+to every cell. An input that contains an output directory is rejected because
+it would change on every run. The command does not install the app, so install
+a new build before resuming.
+
+State is saved after each completed cell to `.asc-matrix-resume.json` in the
+review directory, whose lock covers the whole run. It holds hashes and image
+paths, not launch arguments or simulator UDIDs. Skipped cells have the status
+`success`, `skipped: true`, and zero attempts; the result adds a `skipped`
+count, which is included in `succeeded`.
+
+`--device`, `--locale`, and `--content-variant` take comma-separated plan values
+and limit the run, its result, and its review to the matching cells. A value
+that is not in the plan is a usage error. Resume state of other cells is kept.
 
 ## Artifact and report contract
 

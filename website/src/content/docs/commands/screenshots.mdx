@@ -259,6 +259,24 @@ to at least the pool size (the maximum is 8):
 "execution": {"max_concurrency": 3}
 ```
 
+To capture only what changed, list what the screenshots depend on in the plan
+and add `--resume` to every run:
+
+```jsonc
+"inputs": ["build/Demo.app"]
+```
+
+```bash
+asc screenshots matrix --plan .asc/screenshots-matrix.json --resume
+asc screenshots matrix --plan .asc/screenshots-matrix.json --resume --locale "ja-JP,ko-KR"
+```
+
+A cell is skipped when its plan settings, simulator model and runtime, inputs,
+and images are unchanged since a run with `--resume`. After a failure, run the
+same command again to capture only the missing cells. Install a new build on the
+simulators first; the command does not do it. `--device`, `--locale`, and
+`--content-variant` limit the run and its review to those plan values.
+
 Framing is disabled in the first example because an iPad must never be represented
 by an iPhone frame. When framing is enabled, every matrix device needs an
 explicit supported mapping; syntax is checked by the frame-device parser and
