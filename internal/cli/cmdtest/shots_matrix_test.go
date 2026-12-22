@@ -396,7 +396,7 @@ cp "$BIN/template.png" "$3"
 			t.Fatalf("%s: error = %v\n%s", step.name, err, stdout)
 		}
 		var result struct{ TotalCells, Skipped int }
-		if err := json.Unmarshal([]byte(stdout.String()), &result); err != nil {
+		if err := json.Unmarshal(stdout.Bytes(), &result); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(captures)
