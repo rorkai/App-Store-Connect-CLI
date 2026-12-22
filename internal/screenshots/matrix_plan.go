@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
@@ -54,6 +55,7 @@ const (
 	matrixJSONScopePlan           matrixJSONScope = "plan"
 	matrixJSONScopeDevice         matrixJSONScope = "device"
 	matrixJSONScopeContentVariant matrixJSONScope = "content_variant"
+	matrixJSONScopeStep           matrixJSONScope = "step"
 	matrixJSONScopeExecution      matrixJSONScope = "execution"
 	matrixJSONScopeOutput         matrixJSONScope = "output"
 	matrixJSONScopeFrame          matrixJSONScope = "frame"
@@ -82,7 +84,9 @@ var matrixJSONFieldScopes = map[matrixJSONScope]map[string]matrixJSONScope{
 	matrixJSONScopeContentVariant: {
 		"id":               matrixJSONScopeGeneric,
 		"launch_arguments": matrixJSONScopeGeneric,
+		"steps":            matrixJSONScopeStep,
 	},
+	matrixJSONScopeStep: matrixStepJSONFields(),
 	matrixJSONScopeExecution: {
 		"max_concurrency":  matrixJSONScopeGeneric,
 		"max_attempts":     matrixJSONScopeGeneric,
@@ -100,6 +104,16 @@ var matrixJSONFieldScopes = map[matrixJSONScope]map[string]matrixJSONScope{
 		"device_by_matrix_device": matrixJSONScopeFrameMapping,
 	},
 	matrixJSONScopeFrameMapping: {},
+}
+
+func matrixStepJSONFields() map[string]matrixJSONScope {
+	fields := make(map[string]matrixJSONScope)
+	step := reflect.TypeFor[PlanStep]()
+	for i := range step.NumField() {
+		name, _, _ := strings.Cut(step.Field(i).Tag.Get("json"), ",")
+		fields[name] = matrixJSONScopeGeneric
+	}
+	return fields
 }
 
 // validateMatrixPlanJSONFields rejects duplicate keys and accepts only the
@@ -270,10 +284,11 @@ func expandMatrix(plan *MatrixPlan, base *Plan, outputBaseDir string) ([]MatrixC
 						Appearance:      appearance,
 						Content:         variant.ID,
 						LaunchArguments: append([]string(nil), launchArguments...),
+						Steps:           variant.Steps,
 						RawDir:          filepath.Join(rawDir, locale, device.ID, appearance, variant.ID),
 						FramedDir:       filepath.Join(framedDir, locale, device.ID, appearance, variant.ID),
 					}
-					for _, step := range base.Steps {
+					for _, step := range variant.plan(base).Steps {
 						if step.Action != ActionScreenshot {
 							continue
 						}

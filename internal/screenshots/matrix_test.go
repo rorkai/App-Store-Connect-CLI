@@ -7121,6 +7121,62 @@ func TestMatrixPoolSharesCellsAcrossSimulators(t *testing.T) {
 	}
 }
 
+func TestMatrixVariantStepsReplaceBaseSteps(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "matrix.json")
+	writeMatrixTestFile(t, filepath.Join(dir, "base.json"), `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"launch"},{"action":"screenshot","name":"home"}]}`)
+	load := func(steps string) (*MatrixPlan, error) {
+		writeMatrixTestFile(t, path, `{"version":1,"base_plan":"base.json","devices":[{"id":"phone","udid":"variant-steps"}],"locales":["en-US"],"appearances":["light"],"content_variants":[{"id":"default"},{"id":"result","steps":`+steps+`}]}`)
+		return LoadMatrixPlan(path)
+	}
+	run := func(plan *MatrixPlan) (*MatrixResult, []string, error) {
+		var actions []string
+		result, err := RunMatrixWithDependencies(t.Context(), path, plan, MatrixOptions{}, MatrixDependencies{Appearance: &matrixTestAppearance{}, RunPlan: func(_ context.Context, p *Plan) (*RunResult, error) {
+			for _, step := range p.Steps {
+				actions = append(actions, string(step.Action))
+				if step.Action == ActionScreenshot {
+					if err := writeMatrixPNGFile(filepath.Join(p.App.OutputDir, *step.Name+".png")); err != nil {
+						return nil, err
+					}
+				}
+			}
+			return &RunResult{}, nil
+		}})
+		return result, actions, err
+	}
+
+	plan, err := load(`[{"action":"tap","id":"check"},{"action":"screenshot","name":"result"}]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, actions, err := run(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"launch", "screenshot", "launch", "tap", "screenshot"}; !slices.Equal(actions, want) {
+		t.Fatalf("actions = %v, want %v", actions, want)
+	}
+	if first, second := result.Cells[0].RawPaths, result.Cells[1].RawPaths; len(first) != 1 || filepath.Base(first[0]) != "home.png" || len(second) != 1 || filepath.Base(second[0]) != "result.png" {
+		t.Fatalf("raw paths = %v and %v", first, second)
+	}
+
+	for steps, want := range map[string]string{
+		`[]`:                              "at least one step is required",
+		`[{"action":"launch"}]`:           `content variant "result" must contain at least one screenshot step`,
+		`[{"action":"tap"}]`:              `content variant "result": steps[1] tap requires`,
+		`[{"action":"launch","retry":1}]`: `unknown field "retry"`,
+		`[{"Action":"launch"}]`:           `must use exact spelling "action"`,
+	} {
+		plan, err := load(steps)
+		if err == nil {
+			_, _, err = run(plan)
+		}
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("steps %s: error = %v, want %q", steps, err, want)
+		}
+	}
+}
+
 type matrixPoolAppearance struct {
 	matrixTestAppearance
 	snapshot func(string) error

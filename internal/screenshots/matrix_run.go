@@ -158,9 +158,9 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 		deps.emitProgress(MatrixProgressEvent{Event: "run_finished", TotalCells: result.TotalCells, Status: result.Status})
 	}()
 	useDefaultDeviceCheck := deps.RunPlan == nil && deps.RunPlanRooted == nil && deps.Frame == nil && deps.FrameRooted == nil && deps.Appearance == nil && deps.CheckDevice == nil
-	capturePlan := base
+	capturePlan, captureVariants := base, matrixPlan.ContentVariants
 	if deps.RunPlan != nil || deps.RunPlanRooted != nil {
-		capturePlan = &Plan{Defaults: base.Defaults}
+		capturePlan, captureVariants = &Plan{Defaults: base.Defaults}, []MatrixContentVariant{{}}
 	}
 	if deps.RunPlan == nil && deps.RunPlanRooted == nil {
 		deps.RunPlanRooted = runPlanWithRoot
@@ -206,7 +206,7 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 	}
 	var captureToolErr error
 	if preflightErr == nil && len(deviceFailures) < len(matrixPlan.Devices) {
-		captureToolErr = checkPlanCaptureTools(ctx, capturePlan)
+		captureToolErr = checkMatrixCaptureTools(ctx, capturePlan, captureVariants)
 		if isMatrixContextTermination(captureToolErr) {
 			preflightErr = captureToolErr
 			captureToolErr = nil

@@ -13,11 +13,12 @@ func TestShotsCaptureToolPreflight(t *testing.T) {
 		t.Skip("shell executable fixtures require a Unix PATH")
 	}
 	for _, test := range []struct {
-		name, command, version, defaults, step, wantError string
-		missingTool                                       bool
+		name, command, version, defaults, step, variantStep, wantError string
+		missingTool                                                    bool
 	}{
 		{name: "run rejects unsupported hold before launch", version: "1.6.0", step: `{"action":"long_press","x":1,"y":2}`, wantError: "step 2 (long_press) requires AXe 2.0.0 or later; found 1.6.0"},
 		{name: "matrix rejects unsupported hold before device changes", command: "matrix", version: "1.6.0", step: `{"action":"long_press","x":1,"y":2}`, wantError: "step 2 (long_press) requires AXe 2.0.0 or later; found 1.6.0"},
+		{name: "matrix checks variant steps", command: "matrix", version: "1.6.0", step: `{"action":"launch"}`, variantStep: `{"action":"long_press","x":1,"y":2}`, wantError: `content variant "held": step 1 (long_press) requires AXe 2.0.0 or later; found 1.6.0`},
 		{name: "targeted scroll needs newer tool", version: "1.6.0", step: `{"action":"scroll","direction":"up","label":"Next"}`, wantError: "step 2 (scroll) requires AXe 2.0.0 or later; found 1.6.0"},
 		{name: "status bar needs newer tool", version: "1.6.0", defaults: `"status_bar":"screenshot"`, step: `{"action":"launch"}`, wantError: "defaults.status_bar requires AXe 2.0.0 or later; found 1.6.0"},
 		{name: "pinch needs newer tool", version: "1.6.0", step: `{"action":"pinch","scale":2}`, wantError: "step 2 (pinch) requires AXe 2.0.0 or later; found 1.6.0"},
@@ -65,7 +66,11 @@ printf 'axe %s\n' "$*" >> "$PREFLIGHT_CALLS"
 			if test.command == "matrix" {
 				command = "matrix"
 				planPath = filepath.Join(dir, "matrix.json")
-				writeFile(t, planPath, `{"version":1,"base_plan":"base.json","devices":[{"id":"phone","udid":"SIM-UDID"}],"locales":["en-US"],"appearances":["light"],"content_variants":[{"id":"default"}],"output":{"raw_dir":"raw","review_dir":"review"}}`)
+				var variant string
+				if test.variantStep != "" {
+					variant = `,{"id":"held","steps":[` + test.variantStep + `,{"action":"screenshot","name":"held"}]}`
+				}
+				writeFile(t, planPath, `{"version":1,"base_plan":"base.json","devices":[{"id":"phone","udid":"SIM-UDID"}],"locales":["en-US"],"appearances":["light"],"content_variants":[{"id":"default"}`+variant+`],"output":{"raw_dir":"raw","review_dir":"review"}}`)
 			}
 			stdout, stderr, code := runWithDeps(t, nil, "screenshots", command, "--plan", planPath, "--output", "json")
 			calls, err := os.ReadFile(callsPath)

@@ -59,6 +59,28 @@ func checkPlanCaptureTools(ctx context.Context, plan *Plan) error {
 	return nil
 }
 
+// checkMatrixCaptureTools checks the base plan once for the variants that use
+// its steps, and each variant that has its own.
+func checkMatrixCaptureTools(ctx context.Context, base *Plan, variants []MatrixContentVariant) error {
+	baseChecked := false
+	for _, variant := range variants {
+		if variant.Steps != nil {
+			if err := checkPlanCaptureTools(ctx, variant.plan(base)); err != nil {
+				return fmt.Errorf("content variant %q: %w", variant.ID, err)
+			}
+			continue
+		}
+		if baseChecked {
+			continue
+		}
+		baseChecked = true
+		if err := checkPlanCaptureTools(ctx, base); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func planCaptureToolRequirement(plan *Plan) (string, bool) {
 	if plan.Defaults.StatusBar != "" {
 		return "defaults.status_bar", true

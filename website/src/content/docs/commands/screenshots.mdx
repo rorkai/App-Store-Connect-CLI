@@ -248,6 +248,16 @@ declaration order, with a maximum of 1024 cells:
 }
 ```
 
+A content variant that needs other interactions can replace the base plan's
+steps with its own:
+
+```jsonc
+{"id": "result", "steps": [
+  {"action": "tap", "id": "order.submit"},
+  {"action": "screenshot", "name": "result"}
+]}
+```
+
 To capture many languages faster, give a device a pool of identical simulators.
 Each cell is captured once, by whichever simulator is free. Set the concurrency
 to at least the pool size (the maximum is 8):

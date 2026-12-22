@@ -91,10 +91,25 @@ func (d MatrixDevice) simulators() []string {
 	return []string{d.UDID}
 }
 
-// MatrixContentVariant supplies literal launch arguments for one content fixture.
+// MatrixContentVariant supplies literal launch arguments for one content fixture
+// and, when it needs a different sequence, steps that replace the base plan's.
 type MatrixContentVariant struct {
-	ID              string   `json:"id"`
-	LaunchArguments []string `json:"launch_arguments,omitempty"`
+	ID              string     `json:"id"`
+	LaunchArguments []string   `json:"launch_arguments,omitempty"`
+	Steps           []PlanStep `json:"steps,omitempty"`
+}
+
+func (v MatrixContentVariant) plan(base *Plan) *Plan {
+	return planWithSteps(base, v.Steps)
+}
+
+func planWithSteps(base *Plan, steps []PlanStep) *Plan {
+	if steps == nil {
+		return base
+	}
+	plan := *base
+	plan.Steps = steps
+	return &plan
 }
 
 // MatrixExecution controls matrix scheduling and retry behavior.
@@ -185,6 +200,7 @@ type MatrixCell struct {
 	Appearance      string
 	Content         string
 	LaunchArguments []string
+	Steps           []PlanStep
 	RawDir          string
 	FramedDir       string
 	RawPaths        []string

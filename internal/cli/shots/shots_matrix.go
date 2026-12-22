@@ -58,6 +58,9 @@ simulators with "udids". Each of the device's cells is captured once, by
 whichever pool simulator is free. Set the concurrency to at least the pool
 size to use all of them.
 
+A content variant can set "steps", in the base plan's step format, to replace
+the base plan's steps for its cells.
+
 Set defaults.failure_screenshot in the base plan to true to retain the current
 simulator display after each failed step, including attempts followed by a
 successful retry. The five-second capture budget respects cancellation; the

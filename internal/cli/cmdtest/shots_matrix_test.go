@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"image"
 	"image/png"
 	"os"
@@ -360,7 +361,8 @@ cp "$BIN/template.png" "$3"
 	basePlan := `{"version":1,"app":{"bundle_id":"com.example.app"},"steps":[{"action":"launch"},{"action":"screenshot","name":"home"}]}`
 	writeShotsMatrixFile(t, filepath.Join(dir, "base.json"), basePlan)
 	plan := filepath.Join(dir, "matrix.json")
-	writeShotsMatrixFile(t, plan, `{"version":1,"base_plan":"base.json","inputs":["Demo.app"],"devices":[{"id":"phone","udid":"SIM"}],"locales":["en-US","ja-JP"],"appearances":["light"],"content_variants":[{"id":"default"},{"id":"empty","launch_arguments":["--empty"]}],"output":{"raw_dir":"raw","review_dir":"review"}}`)
+	matrix := `{"version":1,"base_plan":"base.json","inputs":["Demo.app"],"devices":[{"id":"phone","udid":"SIM"}],"locales":["en-US","ja-JP"],"appearances":["light"],"content_variants":[{"id":"default"},{"id":"empty","launch_arguments":["--empty"]%s}],"output":{"raw_dir":"raw","review_dir":"review"}}`
+	writeShotsMatrixFile(t, plan, fmt.Sprintf(matrix, ""))
 
 	for _, step := range []struct {
 		name                     string
@@ -381,6 +383,9 @@ cp "$BIN/template.png" "$3"
 		{name: "steps changed", change: func() {
 			writeShotsMatrixFile(t, filepath.Join(dir, "base.json"), `{"version":1,"app":{"bundle_id":"com.example.app"},"steps":[{"action":"launch"},{"action":"wait","duration_ms":1},{"action":"screenshot","name":"home"}]}`)
 		}, total: 4, captured: 4},
+		{name: "one variant got its own steps", change: func() {
+			writeShotsMatrixFile(t, plan, fmt.Sprintf(matrix, `,"steps":[{"action":"screenshot","name":"home"}]`))
+		}, total: 4, captured: 2, skipped: 2},
 	} {
 		if step.change != nil {
 			step.change()
