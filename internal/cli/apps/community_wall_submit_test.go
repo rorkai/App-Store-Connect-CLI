@@ -986,6 +986,7 @@ func TestAppsWallSubmitCommandClassifiesFailures(t *testing.T) {
 		args         []string
 		ghAuthStatus error
 		github       map[string]reply
+		headers      map[string]string
 		lookup       func(context.Context, []string, string) (map[string]communityWallAppDetails, error)
 		wantMessage  string
 		wantCode     shared.DiagnosticCode
@@ -1026,15 +1027,25 @@ func TestAppsWallSubmitCommandClassifiesFailures(t *testing.T) {
 			wantHint:    "gh auth login",
 		},
 		{
-			name: "GitHub rate limits the fork",
+			name: "GitHub secondary rate limit",
 			args: []string{"--app", "2222222222", "--confirm"},
 			github: with(map[string]reply{
 				"GET /repos/tester/App-Store-Connect-CLI":        {http.StatusNotFound, `{"message":"Not Found"}`},
-				"POST /repos/rorkai/App-Store-Connect-CLI/forks": {http.StatusForbidden, `{"message":"API rate limit exceeded for user ID 1."}`},
+				"POST /repos/rorkai/App-Store-Connect-CLI/forks": {http.StatusForbidden, `{"message":"You have exceeded a secondary rate limit. Please wait a few minutes before you try again."}`},
 			}),
+			headers:     map[string]string{"Retry-After": "60"},
 			lookup:      foundApp("2222222222", "Gamma"),
-			wantMessage: "failed to create fork",
-			wantStatus:  http.StatusForbidden,
+			wantMessage: "retry after 1m0s",
+			wantStatus:  http.StatusTooManyRequests,
+		},
+		{
+			// GitHub documents the headers, not a body, for a primary limit.
+			name:        "GitHub primary rate limit",
+			args:        []string{"--app", "2222222222", "--confirm"},
+			github:      map[string]reply{"GET /user": {http.StatusForbidden, ""}},
+			headers:     map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1800000000"},
+			wantMessage: "retry after 2027-01-15T08:00:00Z",
+			wantStatus:  http.StatusTooManyRequests,
 		},
 		{
 			name: "pull request already exists",
@@ -1069,6 +1080,9 @@ func TestAppsWallSubmitCommandClassifiesFailures(t *testing.T) {
 					t.Errorf("unexpected GitHub request: %s %s", r.Method, r.URL.Path)
 					w.WriteHeader(http.StatusTeapot)
 					return
+				}
+				for name, value := range test.headers {
+					w.Header().Set(name, value)
 				}
 				w.WriteHeader(response.status)
 				_, _ = io.WriteString(w, response.body)
