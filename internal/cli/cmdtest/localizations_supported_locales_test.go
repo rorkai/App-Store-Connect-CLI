@@ -3,6 +3,7 @@ package cmdtest
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
@@ -84,6 +85,26 @@ func TestLocalizationsSupportedLocalesSuccess(t *testing.T) {
 	}
 	if !seenSlovenian {
 		t.Fatalf("expected locales to include sl-SI, got %+v", out.Locales)
+	}
+}
+
+func TestLocalizationsSupportedLocalesWithoutVersionListsCatalogOffline(t *testing.T) {
+	stdout, stderr, err := runCommand(t, []string{"localizations", "supported-locales", "--output", "json"})
+	if err != nil || stderr != "" {
+		t.Fatalf("run error = %v, stderr = %q; want the catalog without credentials or requests", err, stderr)
+	}
+	var out struct {
+		CatalogLocaleCount int              `json:"catalogLocaleCount"`
+		Locales            []map[string]any `json:"locales"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &out); err != nil {
+		t.Fatalf("stdout should be valid json: %v\nstdout=%q", err, stdout)
+	}
+	if out.CatalogLocaleCount == 0 || len(out.Locales) != out.CatalogLocaleCount {
+		t.Fatalf("catalogLocaleCount = %d, locales = %d; want the whole catalog", out.CatalogLocaleCount, len(out.Locales))
+	}
+	if strings.Contains(stdout, "onfigured") || strings.Contains(stdout, "versionId") {
+		t.Fatalf("stdout = %s; want no version or configured fields when no version was read", stdout)
 	}
 }
 
