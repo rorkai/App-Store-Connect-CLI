@@ -880,6 +880,10 @@ func TestRunForbiddenRoleHintsJSONRecovery(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusForbidden)
+		if r.Method == http.MethodPost {
+			_, _ = w.Write([]byte(`{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"This request is forbidden for security reasons","detail":"This operation can only be performed by the Account Holder."}]}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden","detail":"Resource forbidden"}]}`))
 	}))
 	defer server.Close()
@@ -891,6 +895,12 @@ func TestRunForbiddenRoleHintsJSONRecovery(t *testing.T) {
 	}
 
 	runJSONErrorEnvelope(t, configure, []string{"certificates", "list"}, ExitAuth, "authentication_required", http.StatusForbidden, false, []string{"Access to Certificates, Identifiers & Profiles"}, nil)
+
+	csrPath := filepath.Join(t.TempDir(), "developer-id.csr")
+	if err := os.WriteFile(csrPath, []byte("csr"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runJSONErrorEnvelope(t, configure, []string{"certificates", "create", "--certificate-type", "DEVELOPER_ID_APPLICATION", "--csr", csrPath}, ExitAuth, "authentication_required", http.StatusForbidden, false, []string{"only the Account Holder", "https://developer.apple.com/account/resources/certificates/add"}, []string{"likely lacks"})
 }
 
 func TestRunAmbiguousAgeRatingAppInfoJSONRecovery(t *testing.T) {
