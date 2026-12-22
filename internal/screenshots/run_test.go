@@ -216,6 +216,7 @@ func TestRunPlanDoesNotSleepAfterFinalScreenshot(t *testing.T) {
  `)
 	writeMinimalPNG(t, filepath.Join(bin, "fixture.png"), 10, 10)
 	writeExecutable(t, filepath.Join(bin, "axe"), `#!/bin/sh
+ if [ "$1" = "list-simulators" ]; then exit 0; fi
  if [ "$1" = "--version" ];then echo 2.0.0;exit 0;fi
  /bin/cp "$FIXTURE" "$3"
  `)
@@ -249,6 +250,7 @@ fi
 `)
 	writeExecutable(t, filepath.Join(binDir, "axe"), `#!/bin/sh
 set -eu
+if [ "$1" = "list-simulators" ]; then exit 0; fi
 printf '%s\n' "$*" >> "$AXE_LOG"
 out=""
 while [ "$#" -gt 0 ]; do
@@ -321,6 +323,7 @@ printf '%s\n' '{"devices":{"runtime":[{"udid":"SIM-UDID-123","state":"Booted","i
 `)
 	writeExecutable(t, filepath.Join(binDir, "axe"), `#!/bin/sh
 set -eu
+if [ "$1" = "list-simulators" ]; then exit 0; fi
 if [ "$1" = "--version" ]; then printf '2.0.0\n'; exit 0; fi
 printf '%s\n' "$*" >> "$AXE_LOG"
 `)
@@ -515,6 +518,7 @@ printf '%s\n' "$*" >> "$XCRUN_LOG"
 `)
 			writeExecutable(t, filepath.Join(binDir, "axe"), `#!/bin/sh
 set -eu
+if [ "$1" = "list-simulators" ]; then exit 0; fi
 printf '%s\n' "$*" >> "$AXE_LOG"
 out=""
 while [ "$#" -gt 0 ]; do
@@ -678,6 +682,7 @@ fi
 `)
 			writeExecutable(t, filepath.Join(binDir, "axe"), `#!/bin/sh
 set -eu
+if [ "$1" = "list-simulators" ]; then exit 0; fi
 if [ "$1" = "--version" ]; then printf '2.0.0\n'; exit 0; fi
 out=""
 if [ "$1" = "screenshot" ] && [ "$2" = "--output" ]; then
@@ -745,6 +750,7 @@ if [ "$1" = "simctl" ] && [ "$2" = "list" ]; then
 fi
 `)
 	writeExecutable(t, filepath.Join(binDir, "axe"), `#!/bin/sh
+if [ "$1" = "list-simulators" ]; then exit 0; fi
 printf '%s\n' "$*" >> "$AXE_LOG"
 printf '%s\n' "${ASC_PRIVATE_KEY:-}" >> "$AXE_ENV_LOG"
 `)

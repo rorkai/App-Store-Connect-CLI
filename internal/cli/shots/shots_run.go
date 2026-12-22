@@ -39,7 +39,8 @@ pinch takes scale above 0 and not 1 (above 1 zooms in), and optional x and y (de
 rotate takes x, y, radius, and degrees from -360 to 360, not 0 (clockwise).
 double_tap takes x and y; it does not accept label or id.
 long_press, pinch, rotate, double_tap, and scroll with distance, label, id, or
-max_swipes need AXe 2.0 or later. Required tools are checked before steps run.
+max_swipes need AXe 2.0 or later. Required tools, and that AXe can load
+the selected Xcode's simulator frameworks, are checked before steps run.
 Set defaults.status_bar to screenshot, low-battery, no-service, or charging to
 override the simulator status bar during the run (needs AXe 2.0+ and Xcode 27+).
 When the run ends, every status bar override on that simulator is cleared,
@@ -125,6 +126,8 @@ func classifyRunPreflightError(err error, bundleOverride bool) error {
 		return diagnose(shared.DiagnosticDependencyFailed, "", "Install AXe and add axe to PATH.")
 	case errors.Is(err, screenshots.ErrAXeTooOld):
 		return diagnose(shared.DiagnosticDependencyFailed, "", "Install AXe 2.0.0 or later and check axe --version.")
+	case errors.Is(err, screenshots.ErrAXeFrameworks):
+		return diagnose(shared.DiagnosticDependencyFailed, "", "Install an AXe version compatible with the selected Xcode.")
 	case errors.Is(err, screenshots.ErrXcrunNotFound):
 		return diagnose(shared.DiagnosticDependencyFailed, "", "Install Xcode and add xcrun to PATH.")
 	default:
@@ -148,8 +151,6 @@ func classifyRunStageError(err error, outputParameter string) error {
 	switch {
 	case errors.Is(err, exec.ErrNotFound):
 		return diagnose(shared.DiagnosticDependencyFailed, "", "Install Xcode and AXe, then add xcrun and axe to PATH.")
-	case errors.Is(err, screenshots.ErrAXeFrameworks):
-		return diagnose(shared.DiagnosticDependencyFailed, "", "Install an AXe version compatible with the selected Xcode.")
 	case runErr.Stage == screenshots.RunStageSetup:
 		return diagnose(shared.DiagnosticDependencyFailed, "", "Check that xcrun simctl and axe can control the selected simulator. defaults.status_bar needs AXe 2.0 or later and Xcode 27 or later.")
 	}

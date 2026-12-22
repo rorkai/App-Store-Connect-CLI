@@ -29,9 +29,48 @@ func checkPlanCaptureTools(ctx context.Context, plan *Plan) error {
 	if err != nil {
 		return fmt.Errorf("%w by %s; install axe and add it to PATH", ErrAXeRequired, requirement)
 	}
-	if !needsVersionTwo {
+	if needsVersionTwo {
+		version, err := readAXeVersion(ctx, binary, requirement)
+		if err != nil {
+			return err
+		}
+		if semver.Compare("v"+version, "v2.0.0") < 0 {
+			return fmt.Errorf("%s %w; found %s", requirement, ErrAXeTooOld, version)
+		}
+	}
+	return checkAXeFrameworks(ctx, binary, requirement)
+}
+
+// checkAXeFrameworks lists simulators with AXe, which loads the same Xcode
+// frameworks as every capture step and changes nothing. Only a framework load
+// failure is reported; the steps report any other AXe problem.
+func checkAXeFrameworks(ctx context.Context, binary, requirement string) error {
+	probeCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	command := screenshotCommand(probeCtx, binary, "list-simulators")
+	output := cappedMatrixBuffer{limit: 64 << 10}
+	command.Stdout, command.Stderr = &output, &output
+	err := command.Run()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err == nil || !isAXeFrameworkLoadError(string(output.Bytes())) {
 		return nil
 	}
+	version, err := readAXeVersion(ctx, binary, requirement)
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case err != nil:
+		return ErrAXeFrameworks
+	case semver.Compare("v"+version, "v1.8.0") < 0:
+		return fmt.Errorf("%w (found AXe %s; Xcode 27 needs AXe 1.8.0 or later)", ErrAXeFrameworks, version)
+	default:
+		return fmt.Errorf("%w (found AXe %s)", ErrAXeFrameworks, version)
+	}
+}
+
+func readAXeVersion(ctx context.Context, binary, requirement string) (string, error) {
 	probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	command := exec.CommandContext(probeCtx, binary, "--version")
@@ -39,24 +78,21 @@ func checkPlanCaptureTools(ctx context.Context, plan *Plan) error {
 	command.WaitDelay = time.Second
 	output := cappedMatrixBuffer{limit: 1024}
 	command.Stdout, command.Stderr = &output, io.Discard
-	err = command.Run()
+	err := command.Run()
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return "", ctx.Err()
 	}
 	if probeCtx.Err() != nil {
-		return fmt.Errorf("AXe version check timed out while checking %s", requirement)
+		return "", fmt.Errorf("AXe version check timed out while checking %s", requirement)
 	}
 	if err != nil {
-		return fmt.Errorf("check AXe version for %s: %w", requirement, err)
+		return "", fmt.Errorf("check AXe version for %s: %w", requirement, err)
 	}
 	version := strings.TrimPrefix(strings.TrimSpace(string(output.Bytes())), "v")
 	if output.exceeded || !semver.IsValid("v"+version) {
-		return fmt.Errorf("cannot determine AXe version required by %s; install AXe 2.0.0 or later", requirement)
+		return "", fmt.Errorf("cannot determine AXe version required by %s; install AXe 2.0.0 or later", requirement)
 	}
-	if semver.Compare("v"+version, "v2.0.0") < 0 {
-		return fmt.Errorf("%s %w; found %s", requirement, ErrAXeTooOld, version)
-	}
-	return nil
+	return version, nil
 }
 
 func planCaptureToolRequirement(plan *Plan) (string, bool) {

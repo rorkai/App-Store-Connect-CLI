@@ -2590,6 +2590,7 @@ func TestMatrixIncompatibleAXe(t *testing.T) {
  esac`)
 			writeExecutable(t, filepath.Join(dir, "axe"), `#!/bin/sh
  if [ "$1" = "--version" ]; then echo '2.0.0'; exit 0; fi
+ if [ "$1" = "list-simulators" ]; then exit 0; fi
  echo 'Failed to load essential private frameworks: SimulatorKit.framework missing' >&2
  exit 1`)
 			t.Setenv("PATH", dir)
@@ -2598,6 +2599,11 @@ func TestMatrixIncompatibleAXe(t *testing.T) {
 			result, err := RunMatrix(t.Context(), filepath.Join(dir, "matrix.json"), plan, MatrixOptions{MaxAttempts: 3})
 			if err == nil || result == nil || len(result.Cells) == 0 || result.Cells[0].Status != MatrixCellFailed || result.Cells[0].Attempts != tc.wantAttempts || result.Cells[0].FailureCode != "axe_incompatible" {
 				t.Fatalf("failure: %+v %v", result, err)
+			}
+			for _, step := range result.Cells[0].Steps {
+				if step.Status == "error" && step.Error != ErrAXeFrameworks.Error() {
+					t.Fatalf("step error = %q, want %q", step.Error, ErrAXeFrameworks.Error())
+				}
 			}
 		})
 	}
@@ -2683,7 +2689,7 @@ if [ "$1" = "--version" ]; then
   printf '2.0.0\n'
   exit 0
 fi
-if [ "$1" = "tap" ]; then exit 0; fi
+if [ "$1" = "tap" ] || [ "$1" = "list-simulators" ]; then exit 0; fi
 count=0
 if [ -f "$CAPTURE_COUNT" ]; then count=$(cat "$CAPTURE_COUNT"); fi
 count=$((count + 1))
@@ -2786,6 +2792,7 @@ printf 'launch\n' >> "$CALL_LOG"
 `)
 			writeExecutable(t, filepath.Join(binDir, "axe"), `#!/bin/sh
 set -eu
+if [ "$1" = "list-simulators" ]; then exit 0; fi
 if [ "$1" = "--version" ]; then printf '2.0.0\n'; exit 0; fi
 if [ "$2" = "status-bar" ]; then
   printf 'status-bar %s\n' "$3" >> "$CALL_LOG"
@@ -2984,7 +2991,7 @@ func TestMatrixRefreshesExpiredSimulatorInventory(t *testing.T) {
  list) echo list >> "$CALLS"; echo '{"devices":{"runtime":[{"udid":"sim","state":"Booted","isAvailable":true,"name":"iPhone"}]}}';;
  ui) echo light;;
  esac`)
-	writeExecutable(t, filepath.Join(dir, "axe"), "#!/bin/sh\n/bin/cp \"$FIXTURE\" \"$3\"\n")
+	writeExecutable(t, filepath.Join(dir, "axe"), "#!/bin/sh\n[ \"$1\" = list-simulators ] || /bin/cp \"$FIXTURE\" \"$3\"\n")
 	t.Setenv("PATH", dir)
 	t.Setenv("CALLS", log)
 	imagePath := filepath.Join(dir, "source.png")
@@ -3020,6 +3027,7 @@ func TestMatrixReusesInventoryAfterLiveAppearanceProbe(t *testing.T) {
  esac
  `)
 	writeExecutable(t, filepath.Join(dir, "axe"), `#!/bin/sh
+ if [ "$1" = "list-simulators" ]; then exit 0; fi
  if [ "$1" = "--version" ];then echo 2.0.0;exit 0;fi
  /bin/cp "$FIXTURE" "$3"
  `)
@@ -4939,6 +4947,7 @@ printf '%s\n' '{"devices":{"runtime":[{"udid":"SIM-UDID","state":"Booted","isAva
 `)
 	writeExecutable(t, filepath.Join(binDir, "axe"), `#!/bin/sh
 set -eu
+if [ "$1" = "list-simulators" ]; then exit 0; fi
 out=""
 while [ "$#" -gt 0 ]; do
   if [ "$1" = "--output" ]; then out="$2"; break; fi

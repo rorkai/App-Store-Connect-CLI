@@ -29,6 +29,7 @@ func TestShotsRun_FailureReceipt(t *testing.T) {
 printf '%s\n' '{"devices":{"runtime":[{"udid":"fixture-udid","state":"Booted","isAvailable":true}]}}'
 `)
 	writeShotsMatrixExecutable(t, filepath.Join(binDir, "axe"), `#!/bin/sh
+if [ "$1" = "list-simulators" ]; then exit 0; fi
 printf '%s\n' "$1" >> "$AXE_CALL_LOG"
 if [ "$1" = "type" ]; then
   echo 'fixture typing failure' >&2
@@ -378,6 +379,7 @@ if [ "$2" = "location" ] && [ "$LOCATION_FAIL_SET" = "1" ]; then
 fi
 `)
 			writeShotsMatrixExecutable(t, filepath.Join(binDir, "axe"), `#!/bin/sh
+if [ "$1" = "list-simulators" ]; then exit 0; fi
 if [ "$1" = "--version" ]; then printf '%s\n' '2.0.0'; exit 0; fi
 printf 'axe %s\n' "$*" >> "$LOCATION_CALL_LOG"
 echo 'status bar fixture rejected' >&2

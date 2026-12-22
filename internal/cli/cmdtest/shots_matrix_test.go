@@ -66,6 +66,7 @@ exit 0
 `)
 	writeShotsMatrixExecutable(t, filepath.Join(binDir, "axe"), `#!/bin/sh
 set -eu
+if [ "$1" = "list-simulators" ]; then exit 0; fi
 out=""
 while [ "$#" -gt 0 ]; do
   if [ "$1" = "--output" ]; then out="$2"; break; fi
