@@ -1,13 +1,17 @@
 package cmdtest
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 type scheduleSurfaceFixture struct {
@@ -291,6 +295,65 @@ func TestPriceSchedulePPPPlansAppliesFullSetAndVerifies(t *testing.T) {
 			}
 			if got := strings.Join(postedManualPrices(t, test.surface, posts[0]), " | "); got != strings.Join(test.wantPost, " | ") {
 				t.Fatalf("posted prices = %q, want %q", got, strings.Join(test.wantPost, " | "))
+			}
+		})
+	}
+}
+
+// A schedule replacement that times out may still have been applied: the
+// schedule decides, and the replacement is never sent again.
+func TestPriceSchedulePPPSettlesATimedOutReplacementFromTheSchedule(t *testing.T) {
+	applied := []schedulePoint{{"IND", "ind-115", "115"}, {"TWN", "twn-150", "150"}, {"USA", "usa-499", "4.99"}}
+	unchanged := []schedulePoint{{"IND", "ind-199", "199"}, {"TWN", "twn-150", "150"}, {"USA", "usa-499", "4.99"}}
+	for _, test := range []struct {
+		name        string
+		surface     scheduleSurfaceFixture
+		readback    []schedulePoint
+		wantUnknown bool
+		wantStatus  string
+	}{
+		{name: "app applied", surface: appScheduleSurface, readback: applied, wantStatus: "verified"},
+		{name: "iap applied", surface: iapScheduleSurface, readback: applied, wantStatus: "verified"},
+		{name: "app not proven", surface: appScheduleSurface, readback: unchanged, wantUnknown: true, wantStatus: "failed"},
+		{name: "iap not proven", surface: iapScheduleSurface, readback: unchanged, wantUnknown: true, wantStatus: "failed"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_APP_ID", "")
+			var posts []string
+			transport := scheduleTransport(t, test.surface, []schedulePoint{{"IND", "ind-499", "499"}}, test.readback, &posts)
+			installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Method == http.MethodGet && req.URL.Path == test.surface.pricesPath+"baseTerritory" {
+					return jsonResponse(http.StatusOK, `{"data":{"type":"territories","id":"USA"}}`)
+				}
+				resp, err := transport(req)
+				if err == nil && req.Method == http.MethodPost {
+					_ = resp.Body.Close()
+					return nil, context.DeadlineExceeded
+				}
+				return resp, err
+			}))
+
+			args := append(append([]string{}, test.surface.command...), "--base-price", "4.99", "--confirm", "--output", "json")
+			stdout, stderr, err := runRootCommand(t, args)
+			if len(posts) != 1 {
+				t.Fatalf("schedule writes = %d, want 1", len(posts))
+			}
+			_, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err)
+			if unknown != test.wantUnknown || (err != nil) != test.wantUnknown {
+				t.Fatalf("error = %v (unknown outcome: %t), want unknown outcome: %t\nstderr=%s", err, unknown, test.wantUnknown, stderr)
+			}
+			var result struct {
+				Rows []struct {
+					Territory string `json:"territory"`
+					Status    string `json:"status"`
+				} `json:"rows"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+				t.Fatalf("parse output: %v\nstdout=%s", err, stdout)
+			}
+			if len(result.Rows) == 0 || result.Rows[0].Territory != "IND" || result.Rows[0].Status != test.wantStatus {
+				t.Fatalf("rows = %+v, want IND %s", result.Rows, test.wantStatus)
 			}
 		})
 	}
