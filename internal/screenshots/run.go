@@ -490,6 +490,12 @@ func screenshotCommand(ctx context.Context, name string, args ...string) *exec.C
 	// A command that succeeded fails if its output pipes outlast this delay,
 	// which a busy host easily stretches past a few milliseconds.
 	cmd.WaitDelay = 5 * time.Second
+	// A canceled command's output is discarded, so don't wait for it. os/exec
+	// reads WaitDelay only after Cancel returns.
+	cmd.Cancel = func() error {
+		cmd.WaitDelay = 50 * time.Millisecond
+		return cmd.Process.Kill()
+	}
 	return cmd
 }
 
