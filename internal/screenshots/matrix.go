@@ -205,6 +205,9 @@ type MatrixCell struct {
 	FramedDir       string
 	RawPaths        []string
 	FramedPaths     []string
+
+	// earlier is the failed result of a pool simulator that stopped.
+	earlier *MatrixCellResult
 }
 
 const (

@@ -82,6 +82,7 @@ const (
 	matrixPreflightPoolMismatch      = "simulator_pool_mismatch"
 	matrixPreflightFrameMismatch     = "frame_family_mismatch"
 	matrixPreflightFamilyUnknown     = "simulator_family_unknown"
+	matrixPreflightModelUnknown      = "simulator_model_unknown"
 	matrixPreflightMappingInvalid    = "frame_mapping_invalid"
 )
 
@@ -149,6 +150,15 @@ func (m *matrixInventory) verify(ctx context.Context, udid string) error {
 	return nil
 }
 
+// stopped reports whether a fresh inventory shows that udid is no longer ready.
+func (m *matrixInventory) stopped(ctx context.Context, udid string) bool {
+	if m == nil {
+		return false
+	}
+	m.invalidate()
+	return errors.Is(m.verify(ctx, udid), errMatrixSimulatorNotReady)
+}
+
 // checkMatrixDevices returns the failures of the plan's simulators, keyed by
 // normalized UDID, and the simulator model and runtime of each device ID.
 func checkMatrixDevices(ctx context.Context, plan *MatrixPlan) (map[string]matrixDeviceFailure, map[string]string, error) {
@@ -167,6 +177,13 @@ func checkMatrixDevices(ctx context.Context, plan *MatrixPlan) (map[string]matri
 				failures[normalizeMatrixUDID(udid)] = matrixDeviceFailure{
 					Code:    matrixPreflightSimulatorNotReady,
 					Message: "target simulator is not ready",
+				}
+				continue
+			}
+			if len(device.simulators()) > 1 && candidate.DeviceTypeIdentifier == "" {
+				failures[normalizeMatrixUDID(udid)] = matrixDeviceFailure{
+					Code:    matrixPreflightModelUnknown,
+					Message: "simulator model could not be identified",
 				}
 				continue
 			}

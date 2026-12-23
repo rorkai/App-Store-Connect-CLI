@@ -82,7 +82,8 @@ A device names one simulator with `udid`, or several with `udids`:
 
 `udids` is a pool, not another axis: each cell of the device is captured once,
 by whichever simulator is free. The simulators must share one model and
-runtime and must all be ready, otherwise the device's cells fail preflight. Set
+runtime and must all be ready, otherwise the device's cells fail preflight, also
+when the inventory does not name a simulator's model. Set
 `max_concurrency` to at least the pool size to use all of them.
 
 A content variant can have its own `steps`. They use the base plan's step format
@@ -142,7 +143,11 @@ state with the same supported `simctl ui` interface, executes the plan, and
 restores the original state in a deferred cleanup path. A restore failure is
 surfaced as `cleanup_failed` and prevents later cells on that simulator. A pool
 simulator that fails this way, or stops being ready, takes no more cells; the
-others capture the rest.
+others capture the rest. The cell it was capturing goes to another simulator of
+the pool when its appearance could not be read or set, or when a fresh inventory
+shows that the simulator is no longer ready. A cell moves once: if the second
+simulator fails too, that failure is reported. The cell's attempts, duration,
+and failure evidence cover both simulators.
 
 Simulator inventory preflight has a bounded 30-second deadline. Capture and
 framing operations honor the caller context. Appearance restoration runs on a
