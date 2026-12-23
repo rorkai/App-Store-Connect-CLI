@@ -14,6 +14,7 @@ import (
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/publish"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 const publishJournalRelPath = ".asc/publish/journals/appstore_app-1_1.2.3_IOS.json"
@@ -187,6 +188,23 @@ func TestPublishAppStoreAutoResumesFromJournalAfterFailure(t *testing.T) {
 	}
 	if resumed.Uploaded || !resumed.Attached {
 		t.Fatalf("expected the resumed run to attach the journaled build without uploading, got %s", stdout)
+	}
+}
+
+func TestPublishAppStoreResumeCommandRepeatsTypedArtifactPath(t *testing.T) {
+	server := &publishJournalServer{buildReadFails: true}
+	_, args := setupPublishJournalTest(t, server)
+	t.Setenv("ASC_TEST_IPA", args[5])
+	args[5] = "@env:ASC_TEST_IPA"
+	quoted, ok := shared.ShellQuote(args[5])
+	if !ok {
+		t.Fatalf("cannot quote %q", args[5])
+	}
+
+	stdout, stderr, _ := runWithDeps(t, stubClient(t, server), args...)
+	steps := parsePublishJournalReceipt(t, stdout).Steps
+	if len(steps) == 0 || !strings.Contains(steps[len(steps)-1].Fix, "--ipa "+quoted+" ") {
+		t.Fatalf("receipt steps = %+v, want a resume command with --ipa %s (stderr %q)", steps, quoted, stderr)
 	}
 }
 

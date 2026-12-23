@@ -222,7 +222,7 @@ func TestPrintedCommandsRepeatTypedFlagValues(t *testing.T) {
 		processing = `"attributes":{"cfBundleShortVersionString":"1.0.0","cfBundleVersion":"42","platform":"IOS","state":{"state":"PROCESSING"}}`
 	)
 	setupAuth(t)
-	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	setupStoreKitAuth(t)
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_MAX_RETRIES", "0")
 	t.Setenv("ASC_TEST_NOTES", contents)
@@ -249,11 +249,16 @@ func TestPrintedCommandsRepeatTypedFlagValues(t *testing.T) {
 			return jsonResponse(http.StatusConflict, localizationDuplicate409)
 		case "GET /v1/inAppPurchaseVersions/ver-1/localizations":
 			return jsonResponse(http.StatusOK, `{"data":[{"type":"inAppPurchaseLocalizations","id":"loc-en","attributes":{"locale":"en-US","name":"Gems"}}],"links":{}}`)
+		case "POST /inApps/v1/messaging/performanceTest":
+			return jsonResponse(http.StatusOK, `{"config":{"totalRequests":1},"requestId":"request-1"}`)
+		case "GET /inApps/v1/messaging/performanceTest/result/request-1":
+			return jsonResponse(http.StatusUnauthorized, "")
 		default:
 			t.Errorf("unexpected request: %s %s", req.Method, req.URL)
 			return jsonResponse(http.StatusInternalServerError, `{}`)
 		}
 	})
+	installDefaultTransport(t, transport)
 
 	for _, command := range []struct {
 		name string
@@ -265,6 +270,8 @@ func TestPrintedCommandsRepeatTypedFlagValues(t *testing.T) {
 		{"publish testflight", "--test-notes", []string{"publish", "testflight", "--app", "app-1", "--ipa", "app.ipa", "--group", "External", "--locale", "en-US"}, 1},
 		{"localizations create", "--description", []string{"localizations", "create", "--version", "ver-1", "--locale", "en-US"}, 1},
 		{"iap versions localizations create", "--description", []string{"iap", "versions", "localizations", "create", "--version-id", "ver-1", "--locale", "en-US", "--name", "Gems"}, 2},
+		{"storekit performance start", "--bundle-id", []string{"storekit", "retention-messaging", "performance", "start", "--original-transaction-id", "2000000000000000", "--environment", "sandbox", "--wait"}, 1},
+		{"auth token", "--name", []string{"auth", "token"}, 1},
 	} {
 		for _, typed := range []string{"@file:notes.txt", "@env:ASC_TEST_NOTES", "@@env:ASC_TEST_NOTES"} {
 			t.Run(command.name+" "+typed, func(t *testing.T) {
