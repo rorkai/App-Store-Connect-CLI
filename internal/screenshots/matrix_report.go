@@ -2,6 +2,7 @@ package screenshots
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -210,6 +211,10 @@ func newMatrixCellResult(cell MatrixCell) MatrixCellResult {
 	for _, rawPath := range cell.RawPaths {
 		name := strings.TrimSuffix(filepath.Base(rawPath), filepath.Ext(rawPath))
 		result.Screenshots = append(result.Screenshots, MatrixScreenshotResult{Name: name, Status: MatrixCellCanceled})
+	}
+	if cell.earlier != nil {
+		result.Attempts = cell.earlier.Attempts
+		result.FailureEvidence = slices.Clone(cell.earlier.FailureEvidence)
 	}
 	return result
 }

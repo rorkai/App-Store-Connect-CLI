@@ -150,6 +150,15 @@ func (m *matrixInventory) verify(ctx context.Context, udid string) error {
 	return nil
 }
 
+// stopped reports whether a fresh inventory shows that udid is no longer ready.
+func (m *matrixInventory) stopped(ctx context.Context, udid string) bool {
+	if m == nil {
+		return false
+	}
+	m.invalidate()
+	return errors.Is(m.verify(ctx, udid), errMatrixSimulatorNotReady)
+}
+
 // checkMatrixDevices returns the failures of the plan's simulators, keyed by
 // normalized UDID, and the simulator model and runtime of each device ID.
 func checkMatrixDevices(ctx context.Context, plan *MatrixPlan) (map[string]matrixDeviceFailure, map[string]string, error) {

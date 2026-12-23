@@ -97,7 +97,7 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 		}
 	}
 	for attempt := 1; statusBarApplied && attempt <= maxAttempts; attempt++ {
-		result.Attempts = attempt
+		result.Attempts++
 		if err := ctx.Err(); err != nil {
 			result.Status = MatrixCellCanceled
 			result.FailureStage = "execution"
@@ -105,7 +105,7 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 			result.Error = newMatrixCellError(result.FailureStage, result.FailureCode, "cell canceled")
 			break
 		}
-		deps.emitProgress(MatrixProgressEvent{Event: "attempt_started", CellID: cell.ID, Attempt: attempt})
+		deps.emitProgress(MatrixProgressEvent{Event: "attempt_started", CellID: cell.ID, Attempt: result.Attempts})
 		if attempt > 1 {
 			if deps.inventory != nil {
 				deps.inventory.invalidate()
@@ -118,7 +118,7 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 		}
 		if attemptResult.FailureEvidence != nil {
 			evidence := *attemptResult.FailureEvidence
-			evidence.Attempt = attempt
+			evidence.Attempt = result.Attempts
 			evidence.StepError = sanitizeMatrixStepError(evidence.StepError)
 			result.FailureEvidence = append(result.FailureEvidence, evidence)
 		}

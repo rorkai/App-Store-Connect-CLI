@@ -492,12 +492,7 @@ func resolveMatrixExecution(execution MatrixExecution, options MatrixOptions) (i
 }
 
 func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures map[string]matrixDeviceFailure, base *Plan, matrixPlan *MatrixPlan, concurrency, attempts int, backoff time.Duration, deps MatrixDependencies, outputRoots matrixOutputRoots, result *MatrixResult) error {
-	type queue struct {
-		udid  string
-		pool  *matrixCellPool
-		guard matrixSimulatorGuard
-	}
-	var queues []*queue
+	var queues []*matrixSimulatorQueue
 	for _, device := range matrixPlan.Devices {
 		if _, failed := deviceFailures[device.ID]; failed {
 			continue
@@ -509,10 +504,10 @@ func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures 
 			}
 		}
 		for _, udid := range device.simulators() {
-			queues = append(queues, &queue{udid: udid, pool: pool})
+			queues = append(queues, &matrixSimulatorQueue{udid: udid, pool: pool})
 		}
 	}
-	jobs := make(chan *queue, len(queues))
+	jobs := make(chan *matrixSimulatorQueue, len(queues))
 	for _, q := range queues {
 		jobs <- q
 	}
@@ -521,13 +516,13 @@ func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures 
 		workers.Go(func() {
 			skipped := 0
 			for ctx.Err() == nil {
-				var q *queue
+				var q *matrixSimulatorQueue
 				select {
 				case q = <-jobs:
 				default:
 					return
 				}
-				for q.pool.hasPending() && ctx.Err() == nil {
+				for q.pool.hasPending(q) && ctx.Err() == nil {
 					var index int
 					// Only a pool's last simulator may block on its lock: while others
 					// remain, they can finish the cells this one waits to take.
@@ -538,7 +533,7 @@ func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures 
 						var ok bool
 						// The simulator that just left may have taken the last cell.
 						if index, ok = q.pool.take(); !ok {
-							break
+							continue
 						}
 						cell := cells[index]
 						cell.UDID = q.udid
@@ -562,15 +557,34 @@ func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures 
 							if release != nil {
 								_ = release()
 							}
-							break
+							continue
 						}
 						cell := cells[index]
 						cell.UDID = q.udid
 						result.Cells[index] = runMatrixCellAfterLock(ctx, cell, base, matrixPlan, attempts, backoff, deps, outputRoots, &q.guard, started, release, err)
 					}
+					if earlier := cells[index].earlier; earlier != nil {
+						result.Cells[index].DurationMS += earlier.DurationMS
+						result.Cells[index].SimulatorLockWaitMS += earlier.SimulatorLockWaitMS
+					}
 					deps.resume.record(result.Cells[index])
 					skipped = 0
-					if (q.guard.blocked || matrixSimulatorFailed(result.Cells[index])) && q.pool.leave() {
+					failed := result.Cells[index]
+					if !q.guard.blocked && !matrixSimulatorFailed(failed) {
+						continue
+					}
+					// Another simulator tries the cell once. If it stops too, the
+					// failure follows the cell.
+					move := cells[index].earlier == nil && !q.pool.isLastSimulator() &&
+						(matrixSimulatorFailed(failed) || deps.inventory.stopped(ctx, q.udid)) && ctx.Err() == nil
+					if move {
+						cells[index].earlier = &failed
+					}
+					left, idle := q.pool.leave(index, move)
+					for _, waiting := range idle {
+						jobs <- waiting
+					}
+					if left {
 						break
 					}
 				}
@@ -603,17 +617,30 @@ func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures 
 	return nil
 }
 
+type matrixSimulatorQueue struct {
+	udid  string
+	pool  *matrixCellPool
+	guard matrixSimulatorGuard
+}
+
 // matrixCellPool holds the cells that a device's simulators share.
 type matrixCellPool struct {
 	mu         sync.Mutex
 	pending    []int
 	simulators int
+	// idle simulators ran out of cells. A cell that is moved wakes them.
+	idle []*matrixSimulatorQueue
 }
 
-func (p *matrixCellPool) hasPending() bool {
+// hasPending reports whether cells are left for q, which is idle otherwise.
+func (p *matrixCellPool) hasPending(q *matrixSimulatorQueue) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return len(p.pending) > 0
+	if len(p.pending) == 0 {
+		p.idle = append(p.idle, q)
+		return false
+	}
+	return true
 }
 
 func (p *matrixCellPool) isLastSimulator() bool {
@@ -634,15 +661,21 @@ func (p *matrixCellPool) take() (int, bool) {
 }
 
 // leave retires a broken simulator so it can't fail cells that the others can
-// still capture. The last one stays, so every cell gets a result.
-func (p *matrixCellPool) leave() bool {
+// still capture. The last one stays, so every cell gets a result. With move,
+// the cell at index goes back to the pool and leave returns the idle simulators
+// that must be scheduled again.
+func (p *matrixCellPool) leave(index int, move bool) (left bool, idle []*matrixSimulatorQueue) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.simulators == 1 {
-		return false
+		return false, nil
 	}
 	p.simulators--
-	return true
+	if move {
+		p.pending = append(p.pending, index)
+		idle, p.idle = p.idle, nil
+	}
+	return true, idle
 }
 
 func matrixSimulatorFailed(cell MatrixCellResult) bool {
