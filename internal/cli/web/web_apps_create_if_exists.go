@@ -151,8 +151,8 @@ func resolveWebAppCreateConflict(ctx context.Context, d *shared.Deps, client *as
 
 // webAppCreateOutcomeUnknown reports whether a failed create request may still
 // have created the app: Apple answered 408 or 5xx, its answer could not be
-// read or decoded, or the request failed in transit after it may have been
-// sent. Apple has answered 500 to creates it
+// read or decoded, or the request failed or was canceled after it may have
+// been sent. Apple has answered 500 to creates it
 // applied, so a plain retry then fails with a duplicate conflict.
 func webAppCreateOutcomeUnknown(err error) bool {
 	if apiErr, ok := errors.AsType[*webcore.APIError](err); ok {
@@ -167,7 +167,7 @@ func webAppCreateOutcomeUnknown(err error) bool {
 	if opErr, ok := errors.AsType[*net.OpError](err); ok && opErr.Op == "dial" {
 		return false
 	}
-	return errfmt.IsNetworkFailure(err) || errors.Is(err, context.DeadlineExceeded)
+	return errfmt.IsNetworkFailure(err) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
 }
 
 // webChangeOutcomeUnknown reports whether the request that makes a change

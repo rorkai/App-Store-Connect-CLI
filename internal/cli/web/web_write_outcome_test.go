@@ -8,6 +8,7 @@ import (
 	"path"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
@@ -19,20 +20,26 @@ func TestWebWritesReportUnknownOutcome(t *testing.T) {
 	bundle := []string{"app-bundles", "create", "--name", "Bundle", "--sku", "SKU", "--apps", "3", "--confirm"}
 	agreement := []string{"agreements", "accept", "--agreement-id", "AGREEMENT", "--confirm"}
 	const listBundles, agreementStatus = "asc web app-bundles list", "asc web agreements status"
+	const cutOff = "answer cut off"
 
 	tests := []struct {
 		name, failing, answer string
-		status                int
+		status                int // 0 cancels the command after the request is sent
 		args                  []string
 		wantHint              string // empty when Apple refused or the write was never sent
 	}{
 		{"bundle server error", "createOrUpdate", `{}`, http.StatusBadGateway, bundle, listBundles},
 		{"bundle unreadable answer", "createOrUpdate", `<html>`, http.StatusOK, bundle, listBundles},
 		{"bundle answer without an ID", "createOrUpdate", `{"data":{},"statusCode":"SUCCESS"}`, http.StatusOK, bundle, listBundles},
+		{"bundle canceled after sending", "createOrUpdate", "", 0, bundle, listBundles},
+		{"bundle read canceled first", "metareference", "", 0, bundle, ""},
 		{"bundle refused", "createOrUpdate", `{"messages":{"error":["SKU in use"]},"statusCode":"ERROR"}`, http.StatusOK, bundle, ""},
 		{"bundle read fails first", "metareference", `{}`, http.StatusBadGateway, bundle, ""},
 		{"agreement server error", "acceptAgreements", `{}`, http.StatusBadGateway, agreement, agreementStatus},
 		{"agreement unreadable answer", "acceptAgreements", `<html>`, http.StatusOK, agreement, agreementStatus},
+		{"agreement answer cut off", "acceptAgreements", cutOff, http.StatusOK, agreement, agreementStatus},
+		{"agreement canceled after sending", "acceptAgreements", "", 0, agreement, agreementStatus},
+		{"agreement team read cut off", "listTeams.action", cutOff, http.StatusOK, agreement, ""},
 		{"agreement refused", "acceptAgreements", `{"resultCode":2200,"userString":"Not allowed."}`, http.StatusOK, agreement, ""},
 		{"agreement team read fails first", "listTeams.action", `{}`, http.StatusBadGateway, agreement, ""},
 	}
@@ -54,7 +61,14 @@ func TestWebWritesReportUnknownOutcome(t *testing.T) {
 				default:
 					t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
 				}
-				return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+				if status == 0 {
+					return nil, context.Canceled
+				}
+				var answer io.Reader = strings.NewReader(body)
+				if body == cutOff {
+					answer = iotest.ErrReader(io.ErrUnexpectedEOF)
+				}
+				return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(answer), Request: req}, nil
 			})
 			resolveSessionFn = func(context.Context, string, string, string) (*webcore.AuthSession, string, error) {
 				return &webcore.AuthSession{Client: &http.Client{Transport: transport}}, "cache", nil

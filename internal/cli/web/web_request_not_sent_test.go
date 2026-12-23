@@ -22,8 +22,13 @@ func TestWebWriteThatWasNeverSentIsNotAnUncertainOutcome(t *testing.T) {
 		t.Fatal("expected the expired deadline to stop the write")
 	}
 
+	canceled, stop := context.WithCancel(context.Background())
+	stop()
+	cancelErr := client.UpdateCIWorkflow(canceled, "team", "product", "workflow", json.RawMessage(`{}`))
+
 	for name, uncertain := range map[string]bool{
 		"create":            webAppCreateOutcomeUnknown(err),
+		"canceled create":   webAppCreateOutcomeUnknown(cancelErr),
 		"change":            webChangeOutcomeUnknown(&webcore.ChangeRequestError{Err: err}),
 		"custom app user":   webcore.IsCustomAppUserWriteUncertain(err),
 		"next build number": isAmbiguousNextBuildNumberWriteFailure(err),
