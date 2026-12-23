@@ -161,7 +161,7 @@ func webAppCreateOutcomeUnknown(err error) bool {
 	if _, ok := errors.AsType[*webcore.UnreadableResponseError](err); ok {
 		return true
 	}
-	if _, ok := errors.AsType[*webcore.BrokerError](err); ok || errors.Is(err, webcore.ErrWebBrokerRequest) || errfmt.IsNetworkAccessBlocked(err) {
+	if _, ok := errors.AsType[*webcore.BrokerError](err); ok || errors.Is(err, webcore.ErrWebBrokerRequest) || errors.Is(err, webcore.ErrRequestNotSent) || errfmt.IsNetworkAccessBlocked(err) {
 		return false
 	}
 	if opErr, ok := errors.AsType[*net.OpError](err); ok && opErr.Op == "dial" {

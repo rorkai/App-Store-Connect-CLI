@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"sort"
@@ -255,6 +256,9 @@ Examples:
 				err = withWebSpinnerWith(d, "Saving application tax category", func() error {
 					return saveWebAppTaxCategoryFn(requestCtx, client, resolvedAppID, resolvedCategoryID, desiredConditions, current != nil && current.Configured)
 				})
+				if errors.Is(err, webcore.ErrRequestNotSent) {
+					return fmt.Errorf("web apps tax-category set failed: %w", err)
+				}
 				if err != nil {
 					return fmt.Errorf("web apps tax-category set failed: write outcome may be ambiguous; do not retry automatically: %w", err)
 				}

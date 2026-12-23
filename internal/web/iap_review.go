@@ -253,7 +253,7 @@ func (c *Client) CreateReviewIAPSubmissionItem(ctx context.Context, submissionID
 	response, err := c.doRequest(ctx, http.MethodPost, "/reviewSubmissionItems", body)
 	if err != nil {
 		var apiErr *APIError
-		if !errors.As(err, &apiErr) || apiErr.Status >= http.StatusInternalServerError {
+		if !errors.Is(err, ErrRequestNotSent) && (!errors.As(err, &apiErr) || apiErr.Status >= http.StatusInternalServerError) {
 			return "", fmt.Errorf("review item may have been created; verify submission %q before retrying: %w", submissionID, err)
 		}
 		return "", fmt.Errorf("iris POST /reviewSubmissionItems: %w", err)

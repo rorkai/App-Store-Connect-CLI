@@ -207,6 +207,9 @@ func isAmbiguousNextBuildNumberWriteFailure(err error) bool {
 	if errors.As(err, &apiErr) {
 		return apiErr.Status == http.StatusRequestTimeout || apiErr.Status >= http.StatusInternalServerError
 	}
+	if errors.Is(err, webcore.ErrRequestNotSent) {
+		return false
+	}
 	var urlErr *url.Error
 	return errors.As(err, &urlErr) ||
 		errors.Is(err, io.ErrUnexpectedEOF) ||

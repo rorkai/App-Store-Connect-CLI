@@ -1532,6 +1532,9 @@ With --thread-id, the thread must belong to --app; any other thread is refused.
 
 func webReviewMutationError(err error, operation string) error {
 	hinted := withWebAuthHint(err, operation)
+	if errors.Is(err, webcore.ErrRequestNotSent) {
+		return hinted
+	}
 	var apiErr *webcore.APIError
 	if errors.As(err, &apiErr) && apiErr.Status >= 400 && apiErr.Status < 500 && apiErr.Status != http.StatusRequestTimeout {
 		return hinted

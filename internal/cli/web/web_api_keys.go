@@ -337,7 +337,7 @@ func isUnknownWebAPIKeyRevokeError(err error) bool {
 	if errors.As(err, &apiErr) {
 		return apiErr.Status >= http.StatusInternalServerError
 	}
-	return true
+	return !errors.Is(err, webcore.ErrRequestNotSent)
 }
 
 func unknownWebAPIKeyRevokeError(err error, phase string) error {

@@ -203,6 +203,7 @@ func developerAppGroupResponseError(err error) error {
 		errors.As(err, &notFound),
 		errors.As(err, &identifier),
 		errors.Is(err, ErrDeveloperPortalTeamNotSelected),
+		errors.Is(err, ErrRequestNotSent),
 		isAmbiguousDeveloperPortalWriteFailure(err):
 		return err
 	default:
@@ -488,7 +489,7 @@ func developerAppGroupDeleteReceipt(group DeveloperAppGroup) *asc.WebAppGroupDel
 // pre-send failures such as missing CSRF headers are not ambiguous.
 func isAmbiguousDeveloperPortalWriteFailure(err error) bool {
 	var apiErr *APIError
-	if errors.As(err, &apiErr) {
+	if errors.As(err, &apiErr) || errors.Is(err, ErrRequestNotSent) {
 		return false
 	}
 	var urlErr *url.Error

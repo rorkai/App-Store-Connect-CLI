@@ -169,8 +169,8 @@ func (e *customAppUserValidationError) Unwrap() error {
 }
 
 // IsCustomAppUserWriteUncertain reports whether an error arose after a user
-// mutation may have reached Apple. Deterministic client-side validation and
-// ordinary 4xx responses do not get an uncertain receipt; transport errors,
+// mutation may have reached Apple. Deterministic client-side validation,
+// requests that were never sent, and ordinary 4xx responses do not get an uncertain receipt; transport errors,
 // 408, and 5xx responses do.
 func IsCustomAppUserWriteUncertain(err error) bool {
 	if err == nil {
@@ -188,7 +188,7 @@ func IsCustomAppUserWriteUncertain(err error) bool {
 	if errors.As(err, &apiErr) && apiErr != nil {
 		return apiErr.Status == http.StatusRequestTimeout || apiErr.Status >= 500
 	}
-	return true
+	return !errors.Is(err, ErrRequestNotSent)
 }
 
 // ListCustomAppUsersPaginated reads and validates the complete selected-app

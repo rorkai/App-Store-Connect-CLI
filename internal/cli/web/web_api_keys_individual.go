@@ -169,6 +169,9 @@ Examples:
 			err = withWebSpinnerWith(d, "Creating individual API key", func() error {
 				return client.CreateIndividualAPIKey(requestCtx)
 			})
+			if errors.Is(err, webcore.ErrRequestNotSent) {
+				return fmt.Errorf("individual API key was not created; private key artifact was retained at %q: %w", stagedPath, err)
+			}
 			if err != nil {
 				return fmt.Errorf("individual API key create request was not confirmed; the remote create may have succeeded; private key artifact was retained at %q; inspect remote state before retrying: %w", stagedPath, withWebAuthHint(err, "web api-keys create-individual"))
 			}

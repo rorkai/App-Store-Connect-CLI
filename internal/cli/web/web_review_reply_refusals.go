@@ -75,6 +75,9 @@ const (
 // definite refusal says the reply was not sent; anything else keeps the
 // unknown-outcome warning because Apple may have posted the message.
 func webReviewReplySendError(threadID, draftID string, err error) error {
+	if errors.Is(err, webcore.ErrRequestNotSent) {
+		return shared.WithRecoveryHints(fmt.Errorf("web review reply failed: draft %s was created but the reply was not sent: %w", draftID, err), reviewDraftRecovery(threadID, draftID), "The reply was not sent. "+keepReviewDraft+optionalDraftDelete)
+	}
 	apiErr, ok := webReviewDefiniteRefusal(err)
 	if !ok {
 		return shared.WithJSONRecoveryHint(

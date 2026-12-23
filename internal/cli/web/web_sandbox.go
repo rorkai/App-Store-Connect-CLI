@@ -372,7 +372,7 @@ func webSandboxCreateOutcomeUnknownError(err error, email string) error {
 	}
 	return shared.WithRecoveryTemplate(
 		&shared.MutationOutcomeUnknownError{Err: fmt.Errorf("web sandbox create outcome is unknown; Apple may have created the tester: %w", err)},
-		"Check whether the tester exists with asc sandbox list --email EMAIL before running the create again.",
+		"Check whether the tester exists with asc sandbox list --email EMAIL --paginate before running the create again.",
 		"EMAIL", quoted,
 	)
 }
@@ -397,13 +397,13 @@ func withWebSandboxCreateRefusalHint(err error) error {
 	switch stepErr.Step {
 	case webcore.SandboxAccountCreateStepNameAndEmail:
 		refused = "the tester's name or email"
-		hint = "The email may already belong to an Apple Account or another sandbox tester, or Apple may not accept the name; pass a new address you control to --email (plus-addressing, such as name+tester1@example.com, works with many providers); asc sandbox list --email EMAIL shows existing testers. Do not retry the same values unchanged."
+		hint = "The email may already belong to an Apple Account or another sandbox tester, or Apple may not accept the name; pass a new address you control to --email (plus-addressing, such as name+tester1@example.com, works with many providers); asc sandbox list --email EMAIL --paginate shows existing testers. Do not retry the same values unchanged."
 	case webcore.SandboxAccountCreateStepPassword:
 		refused = "the password"
 		hint = "Apple's password rules go beyond asc's local check; pass a different, longer password to --password. Do not retry the same values unchanged."
 	case webcore.SandboxAccountCreateStepCreate:
 		refused = "the create request after accepting the name, email, and password"
-		hint = "Check that --territory names a storefront Apple offers for sandbox testers and that asc sandbox list --email EMAIL shows no tester with that email. Do not retry the same values unchanged."
+		hint = "Check that --territory names a storefront Apple offers for sandbox testers and that asc sandbox list --email EMAIL --paginate shows no tester with that email. Do not retry the same values unchanged."
 	default:
 		return withWebAuthHint(err, "web sandbox create")
 	}

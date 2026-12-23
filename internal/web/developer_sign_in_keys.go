@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -176,6 +177,9 @@ func (c *Client) createDeveloperKey(ctx context.Context, name string, serviceReq
 		return nil, err
 	}
 	body, err := c.doDeveloperPortalHTTPAndCapture(ctx, http.MethodPost, c.developerPortalOrigin()+developerPortalLegacyPath+"/account/auth/key/v2/create", payload, headers)
+	if errors.Is(err, ErrRequestNotSent) {
+		return nil, fmt.Errorf("key was not created: %w", err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("key creation outcome is unknown; inspect asc web sign-in-keys list before retrying: %w", err)
 	}
@@ -274,6 +278,9 @@ func (c *Client) revokeDeveloperKey(ctx context.Context, keyID, serviceID, label
 		return err
 	}
 	body, err := c.doDeveloperPortalLegacyFormRequest(ctx, "/account/auth/key/revoke", url.Values{"teamId": {c.developerPortalTeamID()}, "keyId": {keyID}}, true)
+	if errors.Is(err, ErrRequestNotSent) {
+		return fmt.Errorf("key %s was not revoked: %w", keyID, err)
+	}
 	if err != nil {
 		return fmt.Errorf("key %s revoke outcome is unknown; inspect asc web sign-in-keys list before retrying: %w", keyID, err)
 	}
