@@ -131,8 +131,12 @@ Examples:
 
 			if !*force {
 				if _, err := os.Stat(path); err == nil {
+					hint := existingConfigHint
+					if *local {
+						hint = existingLocalConfigHint
+					}
 					return shared.WithDiagnostic(
-						shared.NewValidationError(shared.WithRecoveryHints(fmt.Errorf("auth init: config already exists at %s", path), existingConfigHint, existingConfigHint)),
+						shared.NewValidationError(shared.WithRecoveryHints(fmt.Errorf("auth init: config already exists at %s", path), string(hint), hint)),
 						shared.DiagnosticResourceConflict,
 						"",
 					)
@@ -143,7 +147,7 @@ Examples:
 
 			template := &config.Config{}
 			if err := config.SaveAt(path, template); err != nil {
-				return wrapAuthConfigError("auth init", err)
+				return wrapAuthConfigWriteError("auth init", err, *local)
 			}
 			if *local {
 				d.WarnLocalConfigShadowed(path)
@@ -857,7 +861,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 					err = authsvc.StoreCredentialsConfigAtWithKeyType(*name, *keyID, *issuerID, *keyPath, path, normalizedKeyType)
 				}
 				if err != nil {
-					return wrapAuthConfigError("auth login: failed to store credentials", err)
+					return wrapAuthConfigWriteError("auth login: failed to store credentials", err, *local)
 				}
 				if *local {
 					d.WarnLocalConfigShadowed(path)
@@ -1959,18 +1963,34 @@ Examples:
 	}
 }
 
+// The login commands named here write to the file that auth init found: login
+// stores in the keychain unless it is bypassed, and --local selects ./.asc.
 const (
-	existingConfigHint       = "Edit that file, or run asc auth login to add a key to it. --force replaces the whole file, including every profile stored in it."
-	unwritableConfigPathHint = "Set ASC_CONFIG_PATH to the absolute path of a config file you can write. To run without a config file, set ASC_KEY_ID, ASC_ISSUER_ID, and ASC_PRIVATE_KEY_PATH instead."
+	replaceConfigWarning                         = " --force replaces the whole file, including every profile stored in it."
+	existingConfigHint           shared.JSONHint = "Edit that file, or run asc auth login --bypass-keychain to add a key to it." + replaceConfigWarning
+	existingLocalConfigHint      shared.JSONHint = "Edit that file, or run asc auth login --bypass-keychain --local to add a key to it." + replaceConfigWarning
+	configPathAdvice                             = " ASC_CONFIG_PATH to the absolute path of a config file you can write. To run without a config file, set ASC_KEY_ID, ASC_ISSUER_ID, and ASC_PRIVATE_KEY_PATH instead."
+	unwritableConfigPathHint     shared.JSONHint = "Set" + configPathAdvice
+	unwritableLocalConfigDirHint shared.JSONHint = "--local always writes to ./.asc in this repo. Drop --local and set" + configPathAdvice
 )
 
 func wrapAuthConfigError(prefix string, err error) error {
+	return wrapAuthConfigWriteError(prefix, err, false)
+}
+
+// wrapAuthConfigWriteError is wrapAuthConfigError for a command whose --local
+// flag chose the config path.
+func wrapAuthConfigWriteError(prefix string, err error, local bool) error {
 	wrapped := fmt.Errorf("%s: %w", prefix, err)
+	hint := unwritableConfigPathHint
+	if local {
+		hint = unwritableLocalConfigDirHint
+	}
 	if errors.Is(err, config.ErrNoHomeDirectory) {
-		return shared.WithDiagnostic(shared.NewValidationError(shared.WithRecoveryHints(wrapped, unwritableConfigPathHint, unwritableConfigPathHint)), shared.DiagnosticStateNotReady, "")
+		return shared.WithDiagnostic(shared.NewValidationError(shared.WithRecoveryHints(wrapped, string(hint), hint)), shared.DiagnosticStateNotReady, "")
 	}
 	if errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EROFS) {
-		return shared.WithDiagnostic(shared.NewValidationError(shared.WithRecoveryHints(wrapped, unwritableConfigPathHint, unwritableConfigPathHint)), shared.DiagnosticFilePermissionDenied, "")
+		return shared.WithDiagnostic(shared.NewValidationError(shared.WithRecoveryHints(wrapped, string(hint), hint)), shared.DiagnosticFilePermissionDenied, "")
 	}
 	if errors.Is(err, config.ErrInvalidPath) {
 		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticInvalidInput, "")

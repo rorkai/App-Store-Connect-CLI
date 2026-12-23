@@ -59,7 +59,11 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedAppID := d.ResolveAppID(*appID)
-			resp, err := collectAccountStatus(ctx, d, resolvedAppID)
+			explicitApp := shared.FlagProvided(fs, "app") && strings.TrimSpace(*appID) != ""
+			resp, err := collectAccountStatus(ctx, d, resolvedAppID, explicitApp)
+			if errors.Is(err, flag.ErrHelp) {
+				return err
+			}
 			if err != nil {
 				return fmt.Errorf("account status: %w", err)
 			}
@@ -94,11 +98,11 @@ type accountCheck struct {
 	Message string `json:"message"`
 }
 
-func collectAccountStatus(ctx context.Context, d *shared.Deps, appID string) (*accountStatusResponse, error) {
+func collectAccountStatus(ctx context.Context, d *shared.Deps, appID string, explicitApp bool) (*accountStatusResponse, error) {
 	checks := make([]accountCheck, 0, 3)
 	checks = append(checks, authHealthCheck())
 
-	apiCheck, err := apiAccessCheck(ctx, d, appID)
+	apiCheck, err := apiAccessCheck(ctx, d, appID, explicitApp)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +145,7 @@ func authHealthCheck() accountCheck {
 	}
 }
 
-func apiAccessCheck(ctx context.Context, d *shared.Deps, appID string) (accountCheck, error) {
+func apiAccessCheck(ctx context.Context, d *shared.Deps, appID string, explicitApp bool) (accountCheck, error) {
 	client, err := d.Client()
 	if err != nil {
 		return accountCheck{
@@ -151,11 +155,21 @@ func apiAccessCheck(ctx context.Context, d *shared.Deps, appID string) (accountC
 		}, nil
 	}
 
+	// The Enterprise Program API has no apps, so read bundle IDs instead, unless
+	// --app asks about one app. An app ID from the environment or config is only
+	// a default.
+	enterprise := client.IsEnterpriseProgramAPI()
+	if enterprise && explicitApp {
+		return accountCheck{}, shared.WithDiagnostic(
+			d.InvalidUsageError("--app cannot be checked with an Enterprise Program key, because the Enterprise Program API has no apps; omit --app to check the key itself"),
+			shared.DiagnosticConflictingInput,
+			"--app",
+		)
+	}
+
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
-	// The Enterprise Program API has no apps, so read bundle IDs instead.
-	enterprise := client.IsEnterpriseProgramAPI()
 	if strings.TrimSpace(appID) != "" && !enterprise {
 		_, err = client.GetApp(requestCtx, appID)
 		if err == nil {
