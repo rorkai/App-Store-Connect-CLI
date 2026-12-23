@@ -85,6 +85,21 @@ by whichever simulator is free. The simulators must share one model and
 runtime and must all be ready, otherwise the device's cells fail preflight. Set
 `max_concurrency` to at least the pool size to use all of them.
 
+A content variant can have its own `steps`. They use the base plan's step format
+and rules, need at least one screenshot, and replace the base steps for that
+variant's cells. The app and `defaults` still come from the base plan:
+
+```jsonc
+{
+  "id": "result",
+  "launch_arguments": ["--fixture", "result"],
+  "steps": [
+    { "action": "tap", "id": "order.submit" },
+    { "action": "screenshot", "name": "result" }
+  ]
+}
+```
+
 The product of the four axis lengths must be non-zero and no more than 1024
 cells. Device IDs, content-variant IDs, and screenshot names must be unique
 (case-insensitively) and safe path components. Device UDIDs must be present and

@@ -57,6 +57,7 @@ func loadMatrixResume(ctx context.Context, reviewRoot rootfs.Root, base *Plan, p
 		renderer = frameResumeSchema + "/" + FrameRendererVersion(ctx)
 	}
 	for _, cell := range cells {
+		capture.Steps = planWithSteps(base, cell.Steps).Steps
 		var frame string
 		if plan.Output.Frame.Enabled {
 			frame, _ = matrixFrameMappingForDevice(plan.Output.Frame.DeviceByMatrixDevice, cell.Device)

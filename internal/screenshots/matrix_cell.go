@@ -279,7 +279,7 @@ func executeMatrixCellAttempt(ctx context.Context, cell MatrixCell, base *Plan, 
 			return attempt, err
 		}
 	}
-	plan, err := cloneScreenshotPlan(base)
+	plan, err := cloneScreenshotPlan(planWithSteps(base, cell.Steps))
 	if err != nil {
 		return matrixAttemptResult{FailureStage: "execution", FailureCode: "plan_clone_failed", Error: "base plan could not be prepared"}, err
 	}
