@@ -450,10 +450,22 @@ func replacePPPSchedule(ctx context.Context, d *Deps, surface PriceSchedulePPPSu
 			schedule, err := surface.ReadSchedule(ctx)
 			return struct{}{}, err == nil && samePPPManualPrices(wanted, schedule, key, now), err
 		}, false)
-	if _, unknown := errors.AsType[*MutationOutcomeUnknownError](err); unknown {
-		return fmt.Errorf("the price schedule may have been replaced; read the current prices before retrying: %w", err)
+	if unknown := UnknownPriceScheduleOutcome(ctx, err); unknown != nil {
+		return unknown
 	}
 	return err
+}
+
+// UnknownPriceScheduleOutcome returns the error to report when err leaves open
+// whether App Store Connect saved a price schedule, or nil when it does not.
+func UnknownPriceScheduleOutcome(ctx context.Context, err error) error {
+	if _, unknown := errors.AsType[*MutationOutcomeUnknownError](err); !unknown {
+		if err == nil || !isAmbiguousMutationError(ctx, err) {
+			return nil
+		}
+		err = &MutationOutcomeUnknownError{Err: err}
+	}
+	return fmt.Errorf("the price schedule may have been saved; read the current prices before retrying: %w", err)
 }
 
 // scheduledPPPPrices lists one manual price per territory: the selected price

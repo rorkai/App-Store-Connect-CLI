@@ -243,6 +243,61 @@ func TestPricingScheduleEditPreservesIntervals(t *testing.T) {
 	}
 }
 
+// When the reply to the write is lost, the edit reads the schedule back: it
+// succeeds if the interval has the new price and never sends the write again.
+func TestPricingScheduleEditSettlesALostReply(t *testing.T) {
+	for _, applied := range []bool{true, false} {
+		t.Run(fmt.Sprintf("applied=%t", applied), func(t *testing.T) {
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+			t.Setenv("ASC_APP_ID", "")
+			price := func(id, point, start, end string) string {
+				return fmt.Sprintf(`{"type":"appPrices","id":%q,"attributes":{"manual":true,"startDate":%q,"endDate":%q},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"appPricePoint":{"data":{"type":"appPricePoints","id":%q}}}}`, id, start, end, point)
+			}
+			prices := price("current", "regular", "2026-12-01", "")
+			writes := 0
+			client := currentPriceClient(t, func(r *http.Request) (*http.Response, error) {
+				body := ""
+				switch r.Method + " " + r.URL.Path {
+				case "GET /v1/apps/app/appPriceSchedule":
+					body = `{"data":{"type":"appPriceSchedules","id":"schedule"}}`
+				case "GET /v1/appPriceSchedules/schedule/baseTerritory":
+					body = `{"data":{"type":"territories","id":"USA"}}`
+				case "GET /v1/appPriceSchedules/schedule/manualPrices":
+					body = `{"data":[` + prices + `],"links":{}}`
+				case "GET /v1/apps/app/appPricePoints":
+					body = `{"data":[{"type":"appPricePoints","id":"sale"}],"links":{}}`
+				case "POST /v1/appPriceSchedules":
+					writes++
+					if applied {
+						prices = price("before", "regular", "2026-12-01", "2027-01-05") + "," + price("after", "sale", "2027-01-05", "")
+					}
+					return nil, context.DeadlineExceeded
+				default:
+					t.Errorf("unexpected request %s %s", r.Method, r.URL)
+				}
+				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})
+			d, out, _ := newTestDeps(func() (*asc.Client, error) { return client, nil })
+			d.Timeout = shared.ContextWithTimeout
+			d.Now = func() time.Time { return time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC) }
+
+			err := newPricingScheduleCommand(d).ParseAndRun(context.Background(), []string{"edit", "--app", "app", "--price-point", "sale", "--start-date", "2027-01-05", "--confirm", "--output", "json"})
+			if writes != 1 {
+				t.Fatalf("writes = %d, want 1", writes)
+			}
+			if applied {
+				if err != nil || !strings.Contains(out.String(), `"id":"schedule"`) {
+					t.Fatalf("err=%v stdout=%q, want the saved schedule", err, out.String())
+				}
+				return
+			}
+			if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); !unknown || !strings.Contains(err.Error(), "read the current prices before retrying") {
+				t.Fatalf("error = %v, want an unknown outcome with advice to read the current prices", err)
+			}
+		})
+	}
+}
+
 func TestPricingScheduleEditRejectsInputBeforeReading(t *testing.T) {
 	for _, tt := range []struct {
 		name string

@@ -114,12 +114,23 @@ Examples:
 			if startDate < shared.PricingDate(d.Now()).Format(appPriceDateLayout) {
 				return d.InvalidUsageError("--start-date must be today or later in US Pacific time")
 			}
-			var result *asc.AppPriceScheduleResponse
-			if err := run(ctx, func(callCtx context.Context) error {
-				var err error
-				result, err = client.CreateAppPriceSchedule(callCtx, appID, asc.AppPriceScheduleCreateAttributes{BaseTerritoryID: baseline.territory, Prices: planned})
-				return err
-			}); err != nil {
+			result, _, err := shared.RunReconciledMutationNoReplayWith(ctx, d,
+				func(callCtx context.Context) (*asc.AppPriceScheduleResponse, error) {
+					return client.CreateAppPriceSchedule(callCtx, appID, asc.AppPriceScheduleCreateAttributes{BaseTerritoryID: baseline.territory, Prices: planned})
+				},
+				func(readCtx context.Context) (*asc.AppPriceScheduleResponse, bool, error) {
+					saved, err := readPriceScheduleState(readCtx, client, run, appID)
+					if err != nil {
+						return nil, false, err
+					}
+					_, missing, err := planAppPriceInterval(saved.prices, baseline.territory, pointID, startDate, endDate, shared.PricingDate(d.Now()).Format(appPriceDateLayout))
+					return saved.schedule, err == nil && !missing && saved.territory == baseline.territory, err
+				},
+			)
+			if unknown := shared.UnknownPriceScheduleOutcome(ctx, err); unknown != nil {
+				return fmt.Errorf("pricing schedule edit: %w", unknown)
+			}
+			if err != nil {
 				return fmt.Errorf("pricing schedule edit: save schedule: %w", err)
 			}
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
