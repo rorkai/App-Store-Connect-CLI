@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -132,6 +133,57 @@ func TestAppEventMediaCreateFailedTransferDeletesReservation(t *testing.T) {
 			}
 			if !deleted {
 				t.Fatal("the reservation of the failed upload was not deleted")
+			}
+		})
+	}
+}
+
+// Catches media that App Store Connect may have accepted being deleted after
+// the reply to its commit was lost.
+func TestAppEventMediaCreateFailedCommitDeletesOnlyRefusedMedia(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "card.mov")
+	if err := os.WriteFile(path, []byte("card-bytes"), 0o600); err != nil {
+		t.Fatalf("write media: %v", err)
+	}
+	for _, test := range []struct {
+		name, command, resource string
+		refused                 bool
+	}{
+		{name: "screenshot reply lost", command: "screenshots", resource: "appEventScreenshots"},
+		{name: "video clip reply lost", command: "video-clips", resource: "appEventVideoClips"},
+		{name: "video clip refused", command: "video-clips", resource: "appEventVideoClips", refused: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			deleted := false
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch {
+				case req.Method == http.MethodPost && req.URL.Path == "/v1/"+test.resource:
+					return statusJSONResponse(`{"data":{"type":"` + test.resource + `","id":"media-1","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/media-1","length":10,"offset":0}]}}}`), nil
+				case req.Method == http.MethodPut && req.URL.Host == "upload.example":
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
+				case req.Method == http.MethodPatch && req.URL.Path == "/v1/"+test.resource+"/media-1":
+					if test.refused {
+						return jsonHTTPResponse(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE","title":"Unprocessable"}]}`), nil
+					}
+					return nil, errors.New("stream error: stream ID 3; PROTOCOL_ERROR; received from peer")
+				case req.Method == http.MethodDelete && req.URL.Path == "/v1/"+test.resource+"/media-1":
+					deleted = true
+					return &http.Response{StatusCode: http.StatusNoContent, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
+				default:
+					t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+					return nil, nil
+				}
+			})
+			installDefaultTransport(t, transport)
+
+			_, _, err := runRootWithDeps(t, stubClient(t, transport),
+				"app-events", test.command, "create",
+				"--localization-id", "LOC_1", "--path", path, "--asset-type", "EVENT_CARD",
+			)
+			if err == nil || deleted != test.refused || strings.Contains(err.Error(), "may still have been accepted") == test.refused {
+				t.Fatalf("err = %v, deleted = %t, want the media deleted only when the commit was refused", err, deleted)
 			}
 		})
 	}
