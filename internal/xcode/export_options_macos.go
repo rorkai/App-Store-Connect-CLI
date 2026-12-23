@@ -1153,8 +1153,10 @@ func macProfileEntitlementValuePermitsForExport(key string, profileValue, target
 		return macICloudServicesPermit(profileValue, targetValue)
 	case "com.apple.developer.associated-domains":
 		// Profiles authorize every domain with a bare wildcard string.
-		domains, ok := macStringArray(targetValue)
-		return ok && len(domains) > 0 && profileValue == "*"
+		if domains, ok := macStringArray(targetValue); ok && len(domains) > 0 && profileValue == "*" {
+			return true
+		}
+		return macProfileEntitlementValuePermits(profileValue, targetValue)
 	case "com.apple.developer.aps-environment",
 		"com.apple.developer.devicecheck.appattest-environment":
 		return macLowercaseEnvironmentPermits(profileValue, targetValue)
