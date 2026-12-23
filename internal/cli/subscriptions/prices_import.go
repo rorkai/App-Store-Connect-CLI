@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -188,6 +189,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("subscriptions prices import: %w", err)
 			}
+			ctx = withRateLimitWaits(ctx, d)
 
 			summary := &subscriptionPriceImportSummary{
 				SubscriptionID:  id,
@@ -200,7 +202,7 @@ Examples:
 				Total:           len(rows),
 			}
 
-			summary.SubscriptionID, err = shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (string, error) {
+			summary.SubscriptionID, err = readWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (string, error) {
 				return resolveSubscriptionLookupID(requestCtx, d, client, *appID, summary.SubscriptionID)
 			})
 			if err != nil {
@@ -225,7 +227,7 @@ Examples:
 			}
 			bulkWriteCtx := asc.WithBulkMutatingRequestLimit(ctx)
 
-			resolveRow := func(csvRow subscriptionPriceImportCSVRow) (subscriptionPriceImportResolvedRow, error) {
+			validateRow := func(csvRow subscriptionPriceImportCSVRow) (subscriptionPriceImportResolvedRow, error) {
 				resolvedRow, rowErr := resolveSubscriptionPriceImportRow(csvRow, defaultStartDate, *preserved, defaultPlanType)
 				if rowErr != nil {
 					return resolvedRow, shared.NewValidationError(rowErr)
@@ -241,6 +243,14 @@ Examples:
 						return resolvedRow, shared.NewValidationError(fmt.Errorf("currency_code %q does not match territory %q currency %q", csvRow.currencyCode, resolvedRow.territoryID, currency))
 					}
 				}
+				return resolvedRow, nil
+			}
+
+			resolveRow := func(csvRow subscriptionPriceImportCSVRow) (subscriptionPriceImportResolvedRow, error) {
+				resolvedRow, rowErr := validateRow(csvRow)
+				if rowErr != nil {
+					return resolvedRow, rowErr
+				}
 				if resolvedRow.pricePointID == "" {
 					pricePointID, err := lookupCache.lookupPricePointID(ctx, d, client, summary.SubscriptionID, resolvedRow.territoryID, resolvedRow.priceKey, resolvedRow.price)
 					if err != nil {
@@ -250,6 +260,18 @@ Examples:
 				}
 				return resolvedRow, nil
 			}
+
+			var lookupTerritories []string
+			for _, csvRow := range rows {
+				if row, rowErr := validateRow(csvRow); rowErr == nil && row.pricePointID == "" && !slices.Contains(lookupTerritories, row.territoryID) {
+					lookupTerritories = append(lookupTerritories, row.territoryID)
+				}
+			}
+			prefetchWorkers := numWorkers
+			if !*continueOnError {
+				prefetchWorkers = 1
+			}
+			lookupCache.prefetch(ctx, d, client, summary.SubscriptionID, lookupTerritories, prefetchWorkers)
 
 			checkTiersForRow := func(resolvedRow subscriptionPriceImportResolvedRow) func(context.Context) error {
 				return func(checkCtx context.Context) error {
@@ -271,6 +293,18 @@ Examples:
 				return attrs
 			}
 
+			readBackRow := func(resolvedRow subscriptionPriceImportResolvedRow) func(context.Context) (bool, error) {
+				return func(readbackCtx context.Context) (bool, error) {
+					refreshed, err := fetchSubscriptionPriceImportStateForTerritory(readbackCtx, d, client, summary.SubscriptionID, statePlanFilter, resolvedRow.territoryID)
+					if err != nil {
+						return false, err
+					}
+					matched := refreshed.matches(resolvedRow)
+					stateIndex.merge(refreshed)
+					return matched, nil
+				}
+			}
+
 			writeRow := func(resolvedRow subscriptionPriceImportResolvedRow) (reconciledMutationStatus, error) {
 				if stateIndex.matches(resolvedRow) {
 					return reconciledMutationSkipped, nil
@@ -285,15 +319,7 @@ Examples:
 				status, err := runReconciledPriceMutation(
 					bulkWriteCtx,
 					d,
-					func(readbackCtx context.Context) (bool, error) {
-						refreshed, err := fetchSubscriptionPriceImportStateForTerritory(readbackCtx, d, client, summary.SubscriptionID, statePlanFilter, resolvedRow.territoryID)
-						if err != nil {
-							return false, err
-						}
-						matched := refreshed.matches(resolvedRow)
-						stateIndex.merge(refreshed)
-						return matched, nil
-					},
+					readBackRow(resolvedRow),
 					checkTiers,
 					func(mutationCtx context.Context) error {
 						_, err := client.CreateSubscriptionPrice(mutationCtx, summary.SubscriptionID, resolvedRow.pricePointID, resolvedRow.territoryID, attrs)
@@ -392,17 +418,20 @@ Examples:
 					}
 				}
 				attrs := createAttrsForRow(resolvedRow)
-				_, probeErr := writeSubscriptionPrice(
+				matched, probeErr := writeSubscriptionPrice(
 					bulkWriteCtx,
 					d,
 					false,
-					nil,
+					readBackRow(resolvedRow),
 					checkTiers,
 					func(mutationCtx context.Context) error {
 						_, err := client.CreateSubscriptionPrice(mutationCtx, summary.SubscriptionID, resolvedRow.pricePointID, resolvedRow.territoryID, attrs)
 						return err
 					},
 				)
+				if matched {
+					return resolvedRow, reconciledMutationReconciled, true, nil
+				}
 				if probeErr == nil {
 					stateIndex.add(resolvedRow)
 					return resolvedRow, reconciledMutationCreated, true, nil
@@ -764,11 +793,11 @@ func fetchSubscriptionPriceImportStateForTerritory(ctx context.Context, d *share
 			if err != nil {
 				return nil, err
 			}
-			return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricesResponse, error) {
+			return readWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricesResponse, error) {
 				return client.GetSubscriptionPrices(requestCtx, subscriptionID, asc.NextURL[asc.SubscriptionPricesOption](mergedNext))
 			})
 		}
-		return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricesResponse, error) {
+		return readWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricesResponse, error) {
 			return client.GetSubscriptionPrices(
 				requestCtx,
 				subscriptionID,

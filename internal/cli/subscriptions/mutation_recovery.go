@@ -46,6 +46,7 @@ func runReconciledMutation(
 
 // A 429 is retried after backoff in the client; an ambiguous failure may be
 // retried by the caller after reconciliation. Both need fresh price eligibility.
+// When those retries run out, a bulk command waits for the limit to clear.
 func writeSubscriptionPrice(
 	ctx context.Context,
 	d *shared.Deps,
@@ -54,21 +55,27 @@ func writeSubscriptionPrice(
 	eligible func(context.Context) error,
 	write func(context.Context) error,
 ) (bool, error) {
-	return asc.RetryGuardedMutation(ctx, func(attemptCtx context.Context, rateLimited bool) (bool, error) {
-		if rateLimited && matches != nil {
-			matched, err := matches(attemptCtx)
-			if err != nil || matched {
-				return matched, err
+	waited := false
+	return waitOutRateLimit(ctx, func() (bool, error) {
+		afterWait := waited
+		waited = true
+		return asc.RetryGuardedMutation(ctx, func(attemptCtx context.Context, rateLimited bool) (bool, error) {
+			rateLimited = rateLimited || afterWait
+			if rateLimited && matches != nil {
+				matched, err := matches(attemptCtx)
+				if err != nil || matched {
+					return matched, err
+				}
 			}
-		}
-		if replay || rateLimited {
-			if err := eligible(attemptCtx); err != nil {
-				return false, err
+			if replay || rateLimited {
+				if err := eligible(attemptCtx); err != nil {
+					return false, err
+				}
 			}
-		}
-		writeCtx, cancel := d.Timeout(attemptCtx)
-		defer cancel()
-		return false, write(writeCtx)
+			writeCtx, cancel := d.Timeout(attemptCtx)
+			defer cancel()
+			return false, write(writeCtx)
+		})
 	})
 }
 

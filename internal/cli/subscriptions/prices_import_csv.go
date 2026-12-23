@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math/big"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -285,7 +287,8 @@ func (c *subscriptionPricePointLookupCache) lookupPricePointID(
 
 	if !ok {
 		if owner {
-			call.prices, call.err = fetchSubscriptionPricePointsByTerritory(ctx, d, client, subscriptionID, territoryID)
+			byTerritory, err := fetchSubscriptionPricePointsByTerritory(ctx, d, client, subscriptionID, []string{territoryID})
+			call.prices, call.err = byTerritory[territoryID], err
 			c.mu.Lock()
 			if call.err == nil {
 				if c.byTerritory == nil {
@@ -320,27 +323,67 @@ func (c *subscriptionPricePointLookupCache) lookupPricePointID(
 	}
 }
 
+// prefetch reads the price points of a large import a few territories at a
+// time. A failed read is not reported: its rows look their territory up alone.
+func (c *subscriptionPricePointLookupCache) prefetch(
+	ctx context.Context,
+	d *shared.Deps,
+	client *asc.Client,
+	subscriptionID string,
+	territoryIDs []string,
+	workers int,
+) {
+	if len(territoryIDs) <= pricePointTerritoriesPerRead {
+		return
+	}
+	groups := slices.Collect(slices.Chunk(territoryIDs, pricePointTerritoriesPerRead))
+	shared.RunBounded(len(groups), workers, func(i int) {
+		byTerritory, err := fetchSubscriptionPricePointsByTerritory(ctx, d, client, subscriptionID, groups[i])
+		if err != nil {
+			return
+		}
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		maps.Copy(c.byTerritory, byTerritory)
+	})
+}
+
+// Small enough for a group to normally fit in one page of 8,000 price points.
+const pricePointTerritoriesPerRead = 8
+
 func fetchSubscriptionPricePointsByTerritory(
 	ctx context.Context,
 	d *shared.Deps,
 	client *asc.Client,
 	subscriptionID string,
-	territoryID string,
-) (map[string][]string, error) {
-	priceByAmount := make(map[string][]string)
-	query := url.Values{
-		"fields[subscriptionPricePoints]": []string{"customerPrice"},
-		"filter[territory]":               []string{strings.ToUpper(strings.TrimSpace(territoryID))},
-		"limit":                           []string{"8000"},
+	territoryIDs []string,
+) (map[string]map[string][]string, error) {
+	byTerritory := make(map[string]map[string][]string, len(territoryIDs))
+	for _, territoryID := range territoryIDs {
+		byTerritory[territoryID] = make(map[string][]string)
 	}
+	territories := strings.Join(territoryIDs, ",")
+	fields := []string{"customerPrice"}
+	query := url.Values{
+		"filter[territory]": []string{territories},
+		"limit":             []string{"8000"},
+	}
+	var include []string
+	if len(territoryIDs) > 1 {
+		fields = append(fields, "territory")
+		include = []string{"territory"}
+		query.Set("include", "territory")
+	}
+	query.Set("fields[subscriptionPricePoints]", strings.Join(fields, ","))
 	fetchPage := func(nextURL string) (*asc.SubscriptionPricePointsResponse, error) {
 		if nextURL == "" {
-			return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricePointsResponse, error) {
+			return readWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricePointsResponse, error) {
 				return client.GetSubscriptionPricePoints(
 					requestCtx,
 					subscriptionID,
-					asc.WithSubscriptionPricePointsTerritory(territoryID),
-					asc.WithSubscriptionPricePointsFields([]string{"customerPrice"}),
+					asc.WithSubscriptionPricePointsTerritories(territoryIDs),
+					asc.WithSubscriptionPricePointsFields(fields),
+					asc.WithSubscriptionPricePointsInclude(include),
 					asc.WithSubscriptionPricePointsLimit(8000),
 				)
 			})
@@ -349,7 +392,7 @@ func fetchSubscriptionPricePointsByTerritory(
 		if err != nil {
 			return nil, err
 		}
-		return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricePointsResponse, error) {
+		return readWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricePointsResponse, error) {
 			return client.GetSubscriptionPricePoints(
 				requestCtx,
 				subscriptionID,
@@ -360,7 +403,7 @@ func fetchSubscriptionPricePointsByTerritory(
 
 	firstPage, err := fetchPage("")
 	if err != nil {
-		return nil, fmt.Errorf("resolve price points for territory %q: %w", territoryID, err)
+		return nil, fmt.Errorf("resolve price points for territory %q: %w", territories, err)
 	}
 
 	if err := asc.PaginateEach(
@@ -375,6 +418,14 @@ func fetchSubscriptionPricePointsByTerritory(
 				return fmt.Errorf("unexpected response type %T", page)
 			}
 			for _, pricePoint := range resp.Data {
+				territoryID := territoryIDs[0]
+				if len(territoryIDs) > 1 {
+					territoryID = shared.PricePointTerritoryID(pricePoint.Relationships)
+				}
+				priceByAmount, ok := byTerritory[territoryID]
+				if !ok {
+					return fmt.Errorf("price point %q returned unexpected territory %q", pricePoint.ID, territoryID)
+				}
 				priceKey, priceErr := normalizeSubscriptionPriceImportPrice(pricePoint.Attributes.CustomerPrice)
 				if priceErr != nil {
 					continue
@@ -388,10 +439,10 @@ func fetchSubscriptionPricePointsByTerritory(
 			return nil
 		},
 	); err != nil {
-		return nil, fmt.Errorf("resolve price points for territory %q: %w", territoryID, err)
+		return nil, fmt.Errorf("resolve price points for territory %q: %w", territories, err)
 	}
 
-	return priceByAmount, nil
+	return byTerritory, nil
 }
 
 func resolveSubscriptionPriceImportTerritoryID(raw string) (string, error) {
@@ -490,7 +541,7 @@ func appendUniqueString(values []string, value string) []string {
 
 func fetchSubscriptionPriceImportCurrencies(ctx context.Context, d *shared.Deps, client *asc.Client) (map[string]string, error) {
 	ctx = asc.WithNoRedirectReads(ctx)
-	first, err := shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.TerritoriesResponse, error) {
+	first, err := readWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.TerritoriesResponse, error) {
 		return client.GetTerritories(requestCtx, asc.WithTerritoriesFields([]string{"currency"}), asc.Limit[asc.TerritoriesOption](200))
 	})
 	if err != nil {
@@ -501,7 +552,7 @@ func fetchSubscriptionPriceImportCurrencies(ctx context.Context, d *shared.Deps,
 		if err != nil {
 			return nil, err
 		}
-		return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.TerritoriesResponse, error) {
+		return readWaitingOutRateLimit(ctx, d, func(requestCtx context.Context) (*asc.TerritoriesResponse, error) {
 			return client.GetTerritories(requestCtx, asc.NextURL[asc.TerritoriesOption](canonical))
 		})
 	})
