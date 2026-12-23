@@ -91,6 +91,7 @@ var (
 	ipadPro129Dimensions = portraitLandscape(2048, 2732)
 	ipadPro11Dimensions  = combineDimensions(
 		portraitLandscape(1488, 2266),
+		portraitLandscape(1512, 2316),
 		portraitLandscape(1668, 2388),
 		portraitLandscape(1668, 2420),
 		portraitLandscape(1640, 2360),

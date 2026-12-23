@@ -550,6 +550,8 @@ func inferDisplayTypeFromDimensions(width, height int) string {
 		return "APP_IPAD_PRO_3GEN_11"
 	case maxDim == 2360 && minDim == 1640:
 		return "APP_IPAD_PRO_3GEN_11"
+	case maxDim == 2316 && minDim == 1512:
+		return "APP_IPAD_PRO_3GEN_11"
 	case maxDim == 2266 && minDim == 1488:
 		return "APP_IPAD_PRO_3GEN_11"
 	case maxDim == 2224 && minDim == 1668:
