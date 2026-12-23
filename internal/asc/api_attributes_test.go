@@ -48,6 +48,12 @@ func TestAPIAttributesRoundTripAppleObject(t *testing.T) {
 		{"in-app purchase custom code", &InAppPurchaseOfferCodeCustomCodeAttributes{}, `{"active":false}`},
 		{"in-app purchase one-time code", &InAppPurchaseOfferCodeOneTimeUseCodeAttributes{}, `{"active":false}`},
 		{"pull request", &ScmPullRequestAttributes{}, `{"isClosed":false,"isCrossRepository":false}`},
+		{"game center detail", &GameCenterDetailAttributes{}, `{"arcadeEnabled":false,"challengeEnabled":false}`},
+		{"game center achievement", &GameCenterAchievementAttributes{}, `{"showBeforeEarned":false,"repeatable":false,"archived":false}`},
+		{"game center activity", &GameCenterActivityAttributes{}, `{"supportsPartyCode":false,"archived":false}`},
+		{"game center app version", &GameCenterAppVersionAttributes{}, `{"enabled":false}`},
+		{"game center challenge", &GameCenterChallengeAttributes{}, `{"archived":false,"repeatable":false}`},
+		{"game center leaderboard", &GameCenterLeaderboardAttributes{}, `{"archived":false}`},
 	}
 
 	for _, test := range tests {
