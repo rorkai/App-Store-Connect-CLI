@@ -49,10 +49,17 @@ NATIVE_FOUNDATIONS = {
 }
 NATIVE_CHECK_PACKAGES = {
     "macos": NATIVE_FOUNDATIONS | {
+        "internal/appleauth",
         "internal/cli/certificates",
+        "internal/cli/notarization",
         # Certificate exports set their macOS ACL through this writer.
         "internal/cli/shared/safe_write.go",
+        "internal/cli/signing",
+        "internal/iosbuild",
         "internal/screenshots",
+        "internal/securitykey",
+        "internal/signing",
+        "internal/xcode",
     },
     "security-key": NATIVE_FOUNDATIONS | {
         "internal/appleauth",
@@ -62,6 +69,7 @@ NATIVE_CHECK_PACKAGES = {
         "internal/metadataurl",
         "internal/securitykey",
         "internal/web",
+        "internal/xcode",
     },
     "telemetry-windows": NATIVE_FOUNDATIONS | {
         "internal/telemetry",
@@ -97,7 +105,6 @@ NATIVE_NEUTRAL_PACKAGES = {
     "internal/cli/validate",
     "internal/validation",
     "internal/web",
-    "internal/xcode",
 }
 PLATFORM_SOURCE = re.compile(
     r"^//go:build .*\b(?:amd64|arm64|cgo|darwin|linux|unix|windows)\b|\bruntime\.(?:GOOS|GOARCH)\b", re.MULTILINE
