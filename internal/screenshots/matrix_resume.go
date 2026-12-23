@@ -45,7 +45,7 @@ type matrixResume struct {
 func loadMatrixResume(ctx context.Context, reviewRoot rootfs.Root, base *Plan, plan *MatrixPlan, cells []MatrixCell, inputs []string, models map[string]string) (*matrixResume, error) {
 	resume := &matrixResume{root: reviewRoot, Cells: map[string]matrixResumeEntry{}, fingerprints: make(map[string]string, len(cells))}
 	if err := readResumeState(reviewRoot, matrixResumeStateName, resume); err != nil {
-		return nil, fmt.Errorf("read resume state: %w", err)
+		return nil, fmt.Errorf("read resume state %q: %w; delete the file to capture every cell again", filepath.Join(reviewRoot.Path(), matrixResumeStateName), err)
 	}
 	if resume.Cells == nil {
 		resume.Cells = map[string]matrixResumeEntry{}
@@ -107,7 +107,16 @@ func (r *matrixResume) restore(ctx context.Context, cell MatrixCell, roots matri
 	}
 	result.Status = MatrixCellSuccess
 	result.Skipped = true
-	result.Screenshots = entry.Screenshots
+	for i := range result.Screenshots {
+		screenshot := &result.Screenshots[i]
+		screenshot.Status, screenshot.RawPath = MatrixCellSuccess, cell.RawPaths[i]
+		if roots.hasFramed {
+			screenshot.FramedPath = cell.FramedPaths[i]
+		}
+		if i < len(entry.Screenshots) {
+			screenshot.Width, screenshot.Height = entry.Screenshots[i].Width, entry.Screenshots[i].Height
+		}
+	}
 	return result, true
 }
 

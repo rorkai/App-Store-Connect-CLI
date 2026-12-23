@@ -80,10 +80,10 @@ const (
 	// Browser snapshots are deliberately bounded independently from the
 	// generated report limit. A matrix can reference many small images, so a
 	// per-file limit alone is not enough to keep the opener's memory/disk work
-	// predictable. 4096 covers the 1024-cell maximum with two screenshots
+	// predictable. 20480 covers the 1024-cell maximum with ten screenshots
 	// per cell and both raw and framed references.
-	maxMatrixReviewBrowserAssets = 4096
-	maxMatrixReviewBrowserBytes  = 256 << 20
+	maxMatrixReviewBrowserAssets = 20 * maxMatrixCells
+	maxMatrixReviewBrowserBytes  = 1 << 30
 )
 
 func openMatrixReviewFile(root *os.Root, name string) (*os.File, error) {
@@ -758,10 +758,6 @@ func matrixReviewBrowserAssetsWithExpectedRoots(ctx context.Context, htmlPath st
 				if err := ctx.Err(); err != nil {
 					return nil, errMatrixReviewPairMismatch
 				}
-				remainingBrowserBytes := maxMatrixReviewBrowserBytes - totalSize
-				if remainingBrowserBytes <= 0 {
-					return nil, errMatrixReviewPairMismatch
-				}
 				hasher := sha256.New()
 				hashFile, hashOpenErr := opened.root.OpenFile(relative)
 				if hashOpenErr != nil {
@@ -775,7 +771,7 @@ func matrixReviewBrowserAssetsWithExpectedRoots(ctx context.Context, htmlPath st
 				if matrixReviewAssetBeforeHashForTest != nil {
 					matrixReviewAssetBeforeHashForTest(absolute)
 				}
-				hashedSize, hashErr := io.Copy(hasher, io.LimitReader(matrixReviewSnapshotContextReader{ctx: ctx, r: hashFile}, remainingBrowserBytes+1))
+				hashedSize, hashErr := io.Copy(hasher, io.LimitReader(matrixReviewSnapshotContextReader{ctx: ctx, r: hashFile}, info.Size()+1))
 				hashCloseErr := hashFile.Close()
 				if hashErr != nil || hashCloseErr != nil || hashedSize != info.Size() {
 					return nil, errMatrixReviewPairMismatch

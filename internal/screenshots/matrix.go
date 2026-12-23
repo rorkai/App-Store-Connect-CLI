@@ -18,7 +18,7 @@ import (
 const (
 	maxMatrixPlanBytes       = 1 << 20
 	maxMatrixAppearanceBytes = 64 << 10
-	maxMatrixReviewBytes     = 8 << 20
+	maxMatrixReviewBytes     = 64 << 20
 	maxMatrixArtifactBytes   = 1 << 30
 	maxMatrixInventoryBytes  = 4 << 20
 	maxMatrixCells           = 1024
@@ -239,6 +239,8 @@ type MatrixCellResult struct {
 
 	framedArtifacts map[string]matrixArtifactInfo
 	rawArtifacts    map[string]matrixArtifactInfo
+
+	simulatorNotReady bool
 }
 
 // MatrixCellError is a sanitized, stable failure contract. It intentionally
