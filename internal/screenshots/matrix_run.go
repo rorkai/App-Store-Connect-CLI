@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -66,8 +67,16 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 		return nil, newMatrixValidationError(err)
 	}
 	planned := make(map[string]bool, len(cells))
+	var outputs []string
 	for _, cell := range cells {
 		planned[cell.ID] = true
+		paths := cell.RawPaths
+		if matrixPlan.Output.Frame.Enabled {
+			paths = slices.Concat(paths, cell.FramedPaths)
+		}
+		for _, path := range paths {
+			outputs = append(outputs, resolveMatrixArtifactPath(baseDir, path))
+		}
 	}
 	matrixPlan, cells, err = selectMatrixCells(matrixPlan, cells, options)
 	if err != nil {
@@ -100,13 +109,7 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 	if strings.TrimSpace(matrixPlan.Output.ReviewDir) == "" {
 		reviewDir = resolveMatrixArtifactPath(baseDir, defaultMatrixReviewDir)
 	}
-	outputs := matrixReviewOutputPaths(reviewDir)
-	for _, cell := range cells {
-		outputs = append(outputs, cell.RawPaths...)
-		if matrixPlan.Output.Frame.Enabled {
-			outputs = append(outputs, cell.FramedPaths...)
-		}
-	}
+	outputs = append(outputs, matrixReviewOutputPaths(reviewDir)...)
 	if err := validateMatrixInputs(baseDir, matrixPlan.Inputs, outputs); err != nil {
 		return nil, newMatrixValidationError(err)
 	}
@@ -114,6 +117,11 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 	if options.Resume {
 		if len(matrixPlan.Inputs) == 0 {
 			return nil, &MatrixValidationError{Flag: "--resume", Err: errors.New("--resume requires inputs in the matrix plan, such as the path of the built app")}
+		}
+		if options.ProgressPath != "" {
+			if err := validateMatrixInputs(baseDir, matrixPlan.Inputs, []string{options.ProgressPath}); err != nil {
+				return nil, &MatrixValidationError{Flag: "--progress-file", Err: err}
+			}
 		}
 		if inputs, err = hashMatrixInputs(ctx, baseDir, matrixPlan.Inputs); err != nil {
 			if ctx.Err() != nil {
@@ -394,9 +402,8 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 		}
 	}
 	countMatrixResultStatuses(result)
-	if deps.resume != nil && deps.resume.err != nil {
-		result.Status = MatrixCellFailed
-		runErr = errors.Join(runErr, deps.resume.err)
+	if deps.resume != nil {
+		result.ResumeStateErr = deps.resume.err
 	}
 	if matrixBeforeReviewPublishForTest != nil {
 		matrixBeforeReviewPublishForTest()

@@ -55,7 +55,12 @@ func loadMatrixResume(ctx context.Context, reviewRoot rootfs.Root, base *Plan, p
 	if resume.Cells == nil {
 		resume.Cells = map[string]matrixResumeEntry{}
 	}
+	saved := len(resume.Cells)
 	maps.DeleteFunc(resume.Cells, func(id string, _ matrixResumeEntry) bool { return !planned[id] })
+	if len(resume.Cells) != saved {
+		// A run that skips every cell saves nothing later.
+		resume.save()
+	}
 	capture := *base
 	capture.App.UDID, capture.App.OutputDir = "", ""
 	var renderer string
@@ -140,9 +145,12 @@ func (r *matrixResume) record(cell MatrixCellResult) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.Cells[cell.ID] = entry
-	if err := writeResumeState(r.root, matrixResumeStateName, maxMatrixResumeStateBytes, r); err != nil {
-		r.err = fmt.Errorf("write resume state: %w", err)
-	}
+	r.save()
+}
+
+// save writes every cell, so a later success makes up for an earlier failure.
+func (r *matrixResume) save() {
+	r.err = writeResumeState(r.root, matrixResumeStateName, maxMatrixResumeStateBytes, r)
 }
 
 // hashMatrixInputs returns one digest per plan input, resolved from baseDir.

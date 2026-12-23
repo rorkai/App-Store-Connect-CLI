@@ -285,13 +285,19 @@ type MatrixResult struct {
 	// Total is retained internally for callers that build reports directly;
 	// the public output uses totalCells.
 	Total int `json:"-"`
+
+	// ResumeStateErr is set when completed cells could not be saved for a later
+	// resumed run. The captures themselves are unaffected.
+	ResumeStateErr error `json:"-"`
 }
 
 // MatrixOptions contains command-line overrides. Zero values use plan defaults.
 type MatrixOptions struct {
 	// PrepareProgress receives the exact output paths after plan expansion and
 	// before any progress events or execution side effects.
-	PrepareProgress   func(outputPaths []string) error
+	PrepareProgress func(outputPaths []string) error
+	// ProgressPath is the absolute path of the progress file, if any.
+	ProgressPath      string
 	Progress          func(MatrixProgressEvent)
 	MaxConcurrency    int
 	MaxConcurrencySet bool
