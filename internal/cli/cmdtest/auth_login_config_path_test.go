@@ -279,11 +279,14 @@ func TestAuthInitFailuresSayWhatToDo(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 	}
+	stored := &config.Config{Keys: []config.Credential{{Name: "Stored", KeyID: "STORED1234", IssuerID: "ISS456", PrivateKeyPath: "/keys/stored.p8"}}}
 	for _, test := range []struct {
 		name  string
 		args  []string
 		setup func(t *testing.T, globalPath string)
 		want  string
+		// addsKeyTo runs the printed login command and names the config it adds to.
+		addsKeyTo func(globalPath string) (string, error)
 	}{
 		{
 			name: "no home directory",
@@ -311,11 +314,12 @@ func TestAuthInitFailuresSayWhatToDo(t *testing.T) {
 		{
 			name: "existing config",
 			setup: func(t *testing.T, globalPath string) {
-				if err := config.SaveAt(globalPath, &config.Config{}); err != nil {
+				if err := config.SaveAt(globalPath, stored); err != nil {
 					t.Fatal(err)
 				}
 			},
-			want: "asc auth login --bypass-keychain to add a key",
+			want:      "Edit that file, or run asc auth login ",
+			addsKeyTo: func(globalPath string) (string, error) { return globalPath, nil },
 		},
 		{
 			name: "existing local config",
@@ -325,11 +329,12 @@ func TestAuthInitFailuresSayWhatToDo(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := config.SaveAt(localPath, &config.Config{}); err != nil {
+				if err := config.SaveAt(localPath, stored); err != nil {
 					t.Fatal(err)
 				}
 			},
-			want: "asc auth login --bypass-keychain --local to add a key",
+			want:      "Edit that file, or run asc auth login ",
+			addsKeyTo: func(string) (string, error) { return config.LocalPath() },
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -344,6 +349,24 @@ func TestAuthInitFailuresSayWhatToDo(t *testing.T) {
 			if !strings.Contains(stderr, test.want) {
 				t.Fatalf("stderr = %q, want it to name %s", stderr, test.want)
 			}
+			if test.addsKeyTo == nil {
+				return
+			}
+			_, printed, _ := strings.Cut(stderr, "or run asc ")
+			printed, _, _ = strings.Cut(printed, " to add a key")
+			keyPath := filepath.Join(t.TempDir(), "AuthKey_ABC1234567.p8")
+			writeECDSAPEM(t, keyPath)
+			fill := strings.NewReplacer("/path/to/AuthKey_KEY_ID.p8", keyPath, "KEY_ID", "ABC1234567", "ISSUER_ID", "57246542-96fe-1a63-e053-0824d011072a")
+			login := strings.Fields(printed)
+			for i := range login {
+				login[i] = fill.Replace(login[i])
+			}
+			runAuthConfigCommand(t, login...)
+			configPath, err := test.addsKeyTo(globalPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			requireConfigProfiles(t, configPath, "Stored", "MyKey")
 		})
 	}
 }
