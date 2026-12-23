@@ -514,8 +514,9 @@ func (g *GitStore) CommitAndPush(ctx context.Context, message string) error {
 	}
 
 	// Check if there are changes to commit. git add fails on a pathspec that
-	// matches nothing, so this runs first.
-	status, err := g.gitOutput(ctx, g.LocalDir, "status", "--porcelain", "--untracked-files=all", "--", encryptedArtifactPathspec)
+	// matches nothing, so this runs first. Both commands include files that an
+	// ignore rule covers, which a push would otherwise leave out silently.
+	status, err := g.gitOutput(ctx, g.LocalDir, "status", "--porcelain", "--untracked-files=all", "--ignored", "--", encryptedArtifactPathspec)
 	if err != nil {
 		return fmt.Errorf("git status: %w", err)
 	}
@@ -526,7 +527,7 @@ func (g *GitStore) CommitAndPush(ctx context.Context, message string) error {
 		return err
 	}
 
-	if err := g.gitRun(ctx, g.LocalDir, "add", "-A", "--", encryptedArtifactPathspec); err != nil {
+	if err := g.gitRun(ctx, g.LocalDir, "add", "-A", "-f", "--", encryptedArtifactPathspec); err != nil {
 		return fmt.Errorf("git add: %w", err)
 	}
 	if err := g.gitRun(ctx, g.LocalDir, "commit", "-m", message); err != nil {

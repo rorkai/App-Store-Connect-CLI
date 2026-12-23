@@ -158,15 +158,17 @@ func (dir *signingSyncCertificateDir) keep(err error, created createdSigningIden
 	result.P12Path = created.P12Path
 
 	issued := "App Store Connect may have issued a certificate"
+	certificateID := "CERTIFICATE_ID"
 	if created.CertificateID != "" {
+		certificateID = shellQuoteOrRaw(created.CertificateID)
 		issued = "App Store Connect issued certificate " + created.CertificateID
 	}
 	finish := fmt.Sprintf("rerun the same `asc signing sync push` command with `--identity %s` in place of --create-missing-certificate", shellQuoteOrRaw(created.P12Path))
 	if created.P12Path == "" {
-		finish = fmt.Sprintf("find the certificate with `asc certificates list` and, if it is there, rerun the same `asc signing sync push` command with `--private-key %s --identity-sha256 CERTIFICATE_SHA256` in place of --create-missing-certificate and --identity-password-file", shellQuoteOrRaw(created.PrivateKeyPath))
+		finish = fmt.Sprintf("find the certificate with `asc certificates list` and, if it is there, get the SHA-256 of its decoded certificateContent, for example with `asc certificates view --id %s --output json | jq -r .data.attributes.certificateContent | openssl base64 -d -A | shasum -a 256`, and rerun the same `asc signing sync push` command with `--private-key %s --identity-sha256 CERTIFICATE_SHA256` in place of --create-missing-certificate and --identity-password-file", certificateID, shellQuoteOrRaw(created.PrivateKeyPath))
 	}
 	err = fmt.Errorf("%w; %s, and its only private key was kept in %s; to finish, %s; then delete that folder, because it holds an unencrypted private key", err, issued, dir.path, finish)
-	return shared.WithJSONRecoveryHint(err, "A new certificate's only private key was kept, unencrypted, at the receipt's privateKeyPath. To finish, rerun signing sync push with --identity set to the receipt's p12Path in place of --create-missing-certificate, or, without a p12Path, with --private-key and --identity-sha256. Then delete the folder.")
+	return shared.WithJSONRecoveryHint(err, "A new certificate's only private key was kept, unencrypted, at the receipt's privateKeyPath. To finish, rerun signing sync push with --identity set to the receipt's p12Path in place of --create-missing-certificate, or, without a p12Path, with --private-key and --identity-sha256, the SHA-256 of the certificateContent from asc certificates view after base64 decoding. Then delete the folder.")
 }
 
 func (dir *signingSyncCertificateDir) cleanup() {
