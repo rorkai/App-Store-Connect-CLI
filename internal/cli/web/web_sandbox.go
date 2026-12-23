@@ -319,6 +319,9 @@ Examples:
 				return createWebSandboxTesterFn(requestCtx, client, createAttrs)
 			})
 			if err != nil {
+				if stepErr, ok := errors.AsType[*webcore.SandboxAccountCreateError](err); ok && stepErr.Step == webcore.SandboxAccountCreateStepCreate && webAppCreateOutcomeUnknown(err) {
+					return webSandboxCreateOutcomeUnknownError(err, emailValue)
+				}
 				return withWebSandboxCreateRefusalHint(err)
 			}
 
@@ -358,6 +361,20 @@ func normalizeWebSandboxEmail(value string) (string, error) {
 		return "", fmt.Errorf("--email must be a valid email address")
 	}
 	return trimmed, nil
+}
+
+// webSandboxCreateOutcomeUnknownError reports a create request that Apple may
+// have applied without answering it.
+func webSandboxCreateOutcomeUnknownError(err error, email string) error {
+	quoted, ok := shared.ShellQuote(email)
+	if !ok {
+		quoted = "EMAIL"
+	}
+	return shared.WithRecoveryTemplate(
+		&shared.MutationOutcomeUnknownError{Err: fmt.Errorf("web sandbox create outcome is unknown; Apple may have created the tester: %w", err)},
+		"Check whether the tester exists with asc sandbox list --email EMAIL before running the create again.",
+		"EMAIL", quoted,
+	)
 }
 
 // withWebSandboxCreateRefusalHint names the create flow request Apple refused
