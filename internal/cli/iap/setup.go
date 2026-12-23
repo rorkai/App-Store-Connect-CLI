@@ -603,7 +603,7 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 			func(readCtx context.Context) (string, bool, error) {
 				requestCtx, cancel := d.Timeout(readCtx)
 				defer cancel()
-				return findExistingIAPSetupPriceSchedule(requestCtx, client, result.IAPID, result.ResolvedPricePointID, opts)
+				return findExistingIAPSetupPriceSchedule(requestCtx, client, result.IAPID, result.ResolvedPricePointID, opts, d.Now())
 			},
 		)
 		if unknown := shared.UnknownPriceScheduleOutcome(ctx, err); unknown != nil {
@@ -1320,7 +1320,7 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 			return existing, iapSetupStepResolvePricePoint, err
 		}
 		scheduleCtx, scheduleCancel := d.Timeout(ctx)
-		scheduleID, matches, err := findExistingIAPSetupPriceSchedule(scheduleCtx, client, iapID, existing.PricePointID, opts)
+		scheduleID, matches, err := findExistingIAPSetupPriceSchedule(scheduleCtx, client, iapID, existing.PricePointID, opts, d.Now())
 		scheduleCancel()
 		if err != nil {
 			return existing, iapSetupStepCreatePriceSchedule, fmt.Errorf("find existing price schedule: %w", err)
@@ -1449,7 +1449,7 @@ func findExistingIAPSetupLocalization(ctx context.Context, client *asc.Client, v
 // findExistingIAPSetupPriceSchedule returns the existing schedule ID, or ""
 // when the in-app purchase has no price schedule, and whether it has the
 // requested base territory and a price at the requested point and start date.
-func findExistingIAPSetupPriceSchedule(ctx context.Context, client *asc.Client, iapID, pricePointID string, opts iapSetupOptions) (string, bool, error) {
+func findExistingIAPSetupPriceSchedule(ctx context.Context, client *asc.Client, iapID, pricePointID string, opts iapSetupOptions, now time.Time) (string, bool, error) {
 	scheduleResp, err := client.GetInAppPurchasePriceSchedule(
 		ctx,
 		iapID,
@@ -1485,9 +1485,13 @@ func findExistingIAPSetupPriceSchedule(ctx context.Context, client *asc.Client, 
 	}
 	wantPricePointID := shared.PricePointKey(pricePointID)
 	for _, entry := range entries {
+		startDate := strings.TrimSpace(entry.StartDate)
+		// App Store Connect stores a start date of today as null.
+		startMatches := startDate == opts.StartDate ||
+			startDate == "" && entry.EndDate == "" && !isFutureSetupStartDate(opts.StartDate, now)
 		if strings.ToUpper(strings.TrimSpace(entry.TerritoryID)) == opts.BaseTerritory &&
 			shared.PricePointKey(entry.PricePointID) == wantPricePointID &&
-			strings.TrimSpace(entry.StartDate) == opts.StartDate {
+			startMatches {
 			return scheduleID, true, nil
 		}
 	}

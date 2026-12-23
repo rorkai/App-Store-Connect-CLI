@@ -2213,8 +2213,18 @@ func TestIAPSetupRerunCreatesOnlyMissingAvailability(t *testing.T) {
 // When the reply to the price schedule write is lost, setup reads the schedule
 // back: it continues if the price is there and never sends the write again.
 func TestIAPSetupSettlesALostPriceScheduleReply(t *testing.T) {
-	for _, applied := range []bool{true, false} {
-		t.Run(fmt.Sprintf("applied=%t", applied), func(t *testing.T) {
+	for _, test := range []struct {
+		applied   bool
+		startDate string
+	}{
+		{applied: true},
+		// App Store Connect returns a saved start date of today as null.
+		{applied: true, startDate: "2026-03-10"},
+		{applied: false},
+	} {
+		applied := test.applied
+		t.Run(fmt.Sprintf("applied=%t start=%s", applied, test.startDate), func(t *testing.T) {
+			t.Cleanup(setRootNow(func() time.Time { return time.Date(2026, 3, 10, 20, 0, 0, 0, time.UTC) }))
 			setupAuth(t)
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 			fake := newExistingIAPSetupCatalog(t)
@@ -2231,7 +2241,11 @@ func TestIAPSetupSettlesALostPriceScheduleReply(t *testing.T) {
 				return nil, context.DeadlineExceeded
 			}))
 
-			stdout, _, err := runCommand(t, existingIAPSetupArgs(t))
+			args := existingIAPSetupArgs(t)
+			if test.startDate != "" {
+				args = append(args, "--start-date", test.startDate)
+			}
+			stdout, _, err := runCommand(t, args)
 			if writes != 1 {
 				t.Fatalf("price schedule writes = %d, want 1", writes)
 			}
