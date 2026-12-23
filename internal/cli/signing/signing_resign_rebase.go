@@ -219,7 +219,7 @@ func buildSigningResignEntitlementPlan(existing, profile map[string]any, profile
 		} else {
 			permitted = permitted && signingResignEntitlementValuePermits(profileValue, value)
 		}
-		if !permitted {
+		if !permitted && !signingResignProfilePermitsAnyList(key, profileValue, value) {
 			unauthorized = append(unauthorized, signingResignUnauthorizedClaim{Key: key, Existing: value, Profile: profileValue})
 			continue
 		}
