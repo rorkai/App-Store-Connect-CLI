@@ -13,12 +13,14 @@ import (
 )
 
 // NewRoutingCoverageCommand returns the routing coverage command group, built
-// on d. Its subcommands run unchanged after a deprecation warning.
+// on d. Its subcommands run unchanged after a deprecation warning. The short
+// help avoids the "(deprecated by Apple)" suffix, which would drop the command
+// from suggestions although nothing replaces it.
 func NewRoutingCoverageCommand(d *shared.Deps) *ffcli.Command {
 	group := shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "routing-coverage",
 		ShortUsage: "asc routing-coverage <subcommand> [flags]",
-		ShortHelp:  "Manage routing app coverage files (deprecated by Apple).",
+		ShortHelp:  "Manage routing app coverage files, which Apple has deprecated.",
 		LongHelp: `Manage routing app coverage files.
 
 Apple deprecated geographic coverage files in App Store Connect on

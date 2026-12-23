@@ -176,7 +176,7 @@ Use `asc <command> --help` for subcommands and flags.
 - `pkg-info` - Inspect a local flat package or product archive without contacting Apple.
 - `versions` - Manage App Store versions.
 - `product-pages` - Manage custom product pages and product page experiments.
-- `routing-coverage` - Manage routing app coverage files (deprecated by Apple).
+- `routing-coverage` - Manage routing app coverage files, which Apple has deprecated.
 - `eula` - Manage End User License Agreements (EULA).
 - `agreements` - Manage agreements in App Store Connect.
 - `pricing` - Manage app pricing and availability.
