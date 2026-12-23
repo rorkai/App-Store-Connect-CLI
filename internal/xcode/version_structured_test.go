@@ -1089,6 +1089,34 @@ func TestStructuredVersion_GroupRelativeXCConfigReference(t *testing.T) {
 	}
 }
 
+func TestStructuredVersion_SynchronizedFolderXCConfigReference(t *testing.T) {
+	project := writeStructuredVersionProject(t, true)
+	pbxprojPath := filepath.Join(project, "project.pbxproj")
+	contents := mustReadVersionTestFile(t, pbxprojPath)
+	contents = strings.ReplaceAll(contents,
+		"baseConfigurationReference = AAAAAAAAAAAAAAAAAAAAAAAA;",
+		"baseConfigurationReferenceAnchor = AAAAAAAAAAAAAAAAAAAAAAAA; baseConfigurationReferenceRelativePath = App.xcconfig;")
+	contents = strings.Replace(contents,
+		"{isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Configs/App.xcconfig; sourceTree = SOURCE_ROOT; }",
+		"{isa = PBXFileSystemSynchronizedRootGroup; path = Configs; sourceTree = \"<group>\"; }", 1)
+	if err := os.WriteFile(pbxprojPath, []byte(contents), 0o644); err != nil {
+		t.Fatalf("WriteFile(project) error = %v", err)
+	}
+
+	view := mustGetStructuredVersion(t, project, "App", "Release")
+	if view.Version != "1.2.3" || !strings.HasSuffix(view.VersionSource, "Configs/Shared.xcconfig") {
+		t.Fatalf("synchronized-folder xcconfig was not resolved: %#v", view)
+	}
+
+	if _, err := SetVersion(context.Background(), SetVersionOptions{ProjectDir: project, Version: "1.3.0"}); err != nil {
+		t.Fatalf("SetVersion() error = %v", err)
+	}
+	shared := mustReadVersionTestFile(t, filepath.Join(filepath.Dir(project), "Configs", "Shared.xcconfig"))
+	if !strings.Contains(shared, "MARKETING_VERSION = 1.3.0 // keep this comment") {
+		t.Fatalf("synchronized-folder xcconfig was not updated:\n%s", shared)
+	}
+}
+
 func TestStructuredVersion_AbsoluteGroupXCConfigReference(t *testing.T) {
 	project := writeStructuredVersionProject(t, true)
 	configDir := filepath.Join(filepath.Dir(project), "Configs")
