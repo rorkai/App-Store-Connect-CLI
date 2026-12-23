@@ -41,7 +41,7 @@ func TestAnalyticsDownloadSegmentHeaderDeadline(t *testing.T) {
 			}))
 			path := filepath.Join(t.TempDir(), "segment.gz")
 			synctest.Test(t, func(t *testing.T) {
-				_, err := downloadAnalyticsReportToFile(t.Context(), shared.DefaultDeps(), client, "https://mzstatic.com/segment.gz", path)
+				_, err := downloadAnalyticsReportToFile(t.Context(), shared.DefaultDeps(), client, asc.AnalyticsReportSegmentAttributes{URL: "https://mzstatic.com/segment.gz"}, path)
 				if timeout != "" {
 					if !errors.Is(err, context.DeadlineExceeded) {
 						t.Fatalf("expected explicit header timeout, got %v", err)

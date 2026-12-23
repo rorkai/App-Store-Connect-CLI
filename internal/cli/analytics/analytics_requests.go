@@ -709,12 +709,11 @@ Examples:
 				})
 			}
 
-			downloadURL := strings.TrimSpace(selectedSegment.Attributes.URL)
-			if downloadURL == "" {
+			if strings.TrimSpace(selectedSegment.Attributes.URL) == "" {
 				return analyticsNotReadyError(errors.New("analytics download: segment download URL is empty"))
 			}
 
-			compressedSize, err := downloadAnalyticsReportToFile(ctx, d, client, downloadURL, compressedPath)
+			compressedSize, err := downloadAnalyticsReportToFile(ctx, d, client, selectedSegment.Attributes, compressedPath)
 			if err != nil {
 				return fmt.Errorf("analytics download: %w", err)
 			}
