@@ -81,7 +81,7 @@ asc devices local-udid --output table
 * `--output` - Output format: `json`, `table`, `markdown`
 * `--pretty` - Pretty-print JSON output
 
-**Note:** This command only works on macOS and reads the hardware UUID from the system.
+**Note:** This command only works on macOS and reads the Mac's provisioning UDID, which on Apple silicon is not its hardware UUID.
 
 ### devices register
 
@@ -96,7 +96,7 @@ asc devices register --name "My Mac" --udid-from-system --platform MAC_OS
 
 * `--name` - Device name (required for direct registration; defaults to the product and short UDID with `--via-url`)
 * `--udid` - Device UDID (required unless `--udid-from-system` or `--via-url`)
-* `--udid-from-system` - Use local macOS hardware UUID as UDID (macOS only)
+* `--udid-from-system` - Use this Mac's provisioning UDID (macOS only)
 * `--platform` - Device platform: `IOS`, `MAC_OS`, `UNIVERSAL` (defaults to `IOS` with `--via-url`)
 * `--output` - Output format: `json`, `table`, `markdown`
 * `--pretty` - Pretty-print JSON output
@@ -268,7 +268,7 @@ Or find it in System Information:
 1. Click Apple menu > About This Mac
 2. Click System Report
 3. Select Hardware
-4. Look for "Hardware UUID"
+4. Look for "Provisioning UDID"
 
 ### Apple TV
 
