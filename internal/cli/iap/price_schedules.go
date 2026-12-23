@@ -259,8 +259,9 @@ func newIAPPriceSchedulesCreateCommand(d *shared.Deps) *ffcli.Command {
 
 This replaces the in-app purchase's whole price schedule: App Store Connect
 drops existing scheduled prices and manual prices in other territories, which
-fall back to automatic equalization. Run asc iap pricing schedules view --iap-id
-"IAP_ID" --include manualPrices to see them first.
+fall back to automatic equalization. See them first with:
+
+  asc iap pricing schedules view --iap-id "IAP_ID" --include manualPrices --manual-prices-limit 50 --price-fields "startDate,endDate,inAppPurchasePricePoint,territory" --output json
 
 Omit --start-date for immediate pricing. When setting --start-date on a
 single-price schedule, use today's date in US Pacific time (UTC dates after

@@ -146,6 +146,7 @@ Examples:
 						writeErr = shared.WithRecoveryTemplate(
 							writeErr,
 							recovery+".",
+							"asc subscriptions", shared.NextCommandPrefix()+" subscriptions",
 							"BATCH_ID", asc.SanitizeTerminalText(batchID),
 							"APP_ID", asc.SanitizeTerminalText(resolvedAppID),
 						)

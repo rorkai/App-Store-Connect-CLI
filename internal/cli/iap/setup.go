@@ -603,7 +603,7 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 			func(readCtx context.Context) (string, bool, error) {
 				requestCtx, cancel := d.Timeout(readCtx)
 				defer cancel()
-				return findExistingIAPSetupPriceSchedule(requestCtx, client, result.IAPID, result.ResolvedPricePointID, opts, d.Now())
+				return findExistingIAPSetupPriceSchedule(requestCtx, client, result.IAPID, result.ResolvedPricePointID, opts, d.Now(), true)
 			},
 		)
 		if unknown := shared.UnknownPriceScheduleOutcome(ctx, err); unknown != nil {
@@ -1320,7 +1320,7 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 			return existing, iapSetupStepResolvePricePoint, err
 		}
 		scheduleCtx, scheduleCancel := d.Timeout(ctx)
-		scheduleID, matches, err := findExistingIAPSetupPriceSchedule(scheduleCtx, client, iapID, existing.PricePointID, opts, d.Now())
+		scheduleID, matches, err := findExistingIAPSetupPriceSchedule(scheduleCtx, client, iapID, existing.PricePointID, opts, d.Now(), false)
 		scheduleCancel()
 		if err != nil {
 			return existing, iapSetupStepCreatePriceSchedule, fmt.Errorf("find existing price schedule: %w", err)
@@ -1377,7 +1377,7 @@ func iapSetupPriceScheduleConflict(iapID, startDate string, now time.Time) error
 	if isFutureSetupStartDate(startDate, now) {
 		price = fmt.Sprintf(`--prices "CURRENT_PRICE_POINT_ID::%[1]s,NEW_PRICE_POINT_ID:%[1]s"`, startDate)
 	}
-	return newIAPSetupConflictError("existing in-app purchase %q already has a price schedule that does not match the requested price point, base territory, and start date; see its prices with `asc iap pricing schedules view --iap-id %s --include manualPrices`, then replace it with `asc iap pricing schedules create --iap-id %s --base-territory TERRITORY %s`, which replaces the whole schedule and drops every price it does not list, or choose a different product ID", iapID, iapID, iapID, price)
+	return newIAPSetupConflictError("existing in-app purchase %q already has a price schedule that does not match the requested price point, base territory, and start date; see its prices with `asc iap pricing schedules view --iap-id %s --include manualPrices --manual-prices-limit 50 --price-fields startDate,endDate,inAppPurchasePricePoint,territory --output json`, then replace it with `asc iap pricing schedules create --iap-id %s --base-territory TERRITORY %s`, which replaces the whole schedule and drops every price it does not list, or choose a different product ID", iapID, iapID, iapID, price)
 }
 
 func resolveIAPSetupPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, iapID string, opts iapSetupOptions) (string, error) {
@@ -1467,7 +1467,7 @@ func findExistingIAPSetupLocalization(ctx context.Context, client *asc.Client, v
 // findExistingIAPSetupPriceSchedule returns the existing schedule ID, or ""
 // when the in-app purchase has no price schedule, and whether it has the
 // requested base territory and a price at the requested point and start date.
-func findExistingIAPSetupPriceSchedule(ctx context.Context, client *asc.Client, iapID, pricePointID string, opts iapSetupOptions, now time.Time) (string, bool, error) {
+func findExistingIAPSetupPriceSchedule(ctx context.Context, client *asc.Client, iapID, pricePointID string, opts iapSetupOptions, now time.Time, exact bool) (string, bool, error) {
 	scheduleResp, err := client.GetInAppPurchasePriceSchedule(
 		ctx,
 		iapID,
@@ -1500,6 +1500,9 @@ func findExistingIAPSetupPriceSchedule(ctx context.Context, client *asc.Client, 
 		if err != nil {
 			return "", false, err
 		}
+	}
+	if exact && (len(entries) != 1 || entries[0].EndDate != "") {
+		return scheduleID, false, nil
 	}
 	wantPricePointID := shared.PricePointKey(pricePointID)
 	for _, entry := range entries {

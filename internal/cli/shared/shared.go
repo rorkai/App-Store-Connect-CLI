@@ -196,6 +196,17 @@ func RootFlagsForNextCommand() (args []string, ok bool) {
 	return rootFlagsForReinvocation(false)
 }
 
+// NextCommandPrefix returns "asc" with the authentication flags a suggested
+// command needs to reach the same account. A profile that cannot be rendered
+// is left for the user to fill in.
+func NextCommandPrefix() string {
+	rootFlags, ok := RootFlagsForNextCommand()
+	if !ok {
+		rootFlags = []string{"--profile", "PROFILE"}
+	}
+	return strings.Join(append([]string{"asc"}, rootFlags...), " ")
+}
+
 func rootFlagsForReinvocation(includeReport bool) (args []string, ok bool) {
 	args = make([]string, 0, 8)
 	if profile := strings.TrimSpace(selectedProfile); profile != "" {
