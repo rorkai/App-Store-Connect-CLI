@@ -116,7 +116,11 @@ func (c *Client) CreateAPIKey(ctx context.Context, attrs APIKeyCreateAttributes)
 	if err != nil {
 		return nil, err
 	}
-	return parseAPIKeyResponse(body, "create api key")
+	key, err := parseAPIKeyResponse(body, "create api key")
+	if err != nil {
+		return nil, &UnreadableResponseError{Err: err}
+	}
+	return key, nil
 }
 
 // GetAPIKey returns API key metadata, including its issuer/provider ID.
