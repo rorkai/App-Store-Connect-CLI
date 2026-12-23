@@ -32,8 +32,12 @@ func recordObservedPreviewVideoState(preview *PreviewLayout, attrs asc.AppPrevie
 }
 
 func resolvePreviewMatch(ctx context.Context, d *shared.Deps, client *asc.Client, preview *PreviewLayout, existing []asc.Resource[asc.AppPreviewAttributes]) error {
+	unusableID := ""
 	for _, item := range existing {
 		if preview.referenceID != "" && item.ID == preview.referenceID {
+			if unusablePreview(item.Attributes) {
+				return unusablePreviewError(preview, item.ID)
+			}
 			preview.existingID, preview.sourceChecksum = item.ID, item.Attributes.SourceFileChecksum
 			recordObservedPreviewVideoState(preview, item.Attributes)
 			return nil
@@ -41,14 +45,24 @@ func resolvePreviewMatch(ctx context.Context, d *shared.Deps, client *asc.Client
 	}
 	for _, item := range existing {
 		if strings.EqualFold(item.Attributes.SourceFileChecksum, preview.checksum) {
+			if unusablePreview(item.Attributes) {
+				unusableID = item.ID
+				continue
+			}
 			preview.existingID, preview.sourceChecksum = item.ID, item.Attributes.SourceFileChecksum
 			recordObservedPreviewVideoState(preview, item.Attributes)
 			return nil
 		}
 	}
+	if unusableID != "" {
+		return unusablePreviewError(preview, unusableID)
+	}
 	for _, item := range existing {
 		if preview.referenceID != "" || item.Attributes.FileName != preview.FileName {
 			continue
+		}
+		if unusablePreview(item.Attributes) {
+			return unusablePreviewError(preview, item.ID)
 		}
 		mediaURL := strings.TrimSpace(item.Attributes.VideoURL)
 		observedAttrs := item.Attributes
@@ -79,6 +93,20 @@ func resolvePreviewMatch(ctx context.Context, d *shared.Deps, client *asc.Client
 		return fmt.Errorf("%s is an App Store Connect streaming playlist, not a video, and no preview in %s/%s matches it; App Store Connect does not provide original preview videos, so replace it with the original video file or skip previews (migrate import --skip-previews, or omit previews from metadata push --include)", preview.Path, preview.Locale, strings.ToUpper(preview.DeviceType))
 	}
 	return nil
+}
+
+// unusablePreview reports a preview that App Store Connect rejected or that was
+// never fully uploaded, so it does not stand in for the local file.
+func unusablePreview(attrs asc.AppPreviewAttributes) bool {
+	if video := attrs.VideoDeliveryState; video != nil && video.State != nil && strings.EqualFold(*video.State, "FAILED") {
+		return true
+	}
+	delivery := attrs.AssetDeliveryState
+	return delivery != nil && (strings.EqualFold(delivery.State, "FAILED") || strings.EqualFold(delivery.State, "AWAITING_UPLOAD"))
+}
+
+func unusablePreviewError(preview *PreviewLayout, id string) error {
+	return shared.WithDiagnostic(fmt.Errorf("preview %q in %s/%s was rejected or never fully uploaded; delete it with asc video-previews delete --id %q --confirm, then retry", preview.FileName, preview.Locale, strings.ToUpper(preview.DeviceType), id), shared.DiagnosticStateNotReady, "")
 }
 
 func (p *ImportPlan) checkPreviewMatches(ctx, trackedBase context.Context, client *asc.Client) error {

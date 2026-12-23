@@ -2413,3 +2413,55 @@ func writePNGForMigrate(t *testing.T, path string, width, height int) {
 		t.Fatalf("write png: %v", err)
 	}
 }
+
+// Catches an import that succeeds while the store page keeps a rejected
+// screenshot, or an older image under the same file name.
+func TestMigrateImportScreenshotWithTheSameNameIsNotTheLocalFile(t *testing.T) {
+	for _, test := range []struct{ name, attributes, wantErr, wantReason string }{
+		{name: "rejected", attributes: `"assetDeliveryState":{"state":"FAILED"}`, wantErr: `asc screenshots delete --id "shot-1" --confirm`},
+		{name: "different image", attributes: `"sourceFileChecksum":"00000000000000000000000000000000","assetDeliveryState":{"state":"COMPLETE"}`, wantReason: "a different image with this name already exists"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			fastlaneDir := filepath.Join(t.TempDir(), "fastlane")
+			screenshotsDir := filepath.Join(fastlaneDir, "screenshots", "en-US")
+			if err := os.MkdirAll(screenshotsDir, 0o755); err != nil {
+				t.Fatalf("mkdir screenshots: %v", err)
+			}
+			writePNGForMigrate(t, filepath.Join(screenshotsDir, "iphone_65_1.png"), 1242, 2688)
+
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.Method + " " + req.URL.Path {
+				case "GET /v1/appStoreVersions/VERSION_ID":
+					return cloudKitJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"APP_ID"}}}}}`), nil
+				case "GET /v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations":
+					return cloudKitJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}]}`), nil
+				case "GET /v1/appStoreVersionLocalizations/loc-1/appScreenshotSets":
+					return cloudKitJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}]}`), nil
+				case "GET /v1/appScreenshotSets/set-1/relationships/appScreenshots":
+					return cloudKitJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"shot-1"}],"links":{}}`), nil
+				case "GET /v1/appScreenshotSets/set-1/appScreenshots":
+					return cloudKitJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"shot-1","attributes":{"fileName":"iphone_65_1.png",`+test.attributes+`}}]}`), nil
+				case "PATCH /v1/appScreenshotSets/set-1/relationships/appScreenshots":
+					return cloudKitJSONResponse(http.StatusNoContent, ""), nil
+				}
+				return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+			})
+			installDefaultTransport(t, transport)
+
+			stdout, _, err := runRootWithDeps(t, stubClient(t, transport),
+				"migrate", "import", "--app", "APP_ID", "--version-id", "VERSION_ID", "--fastlane-dir", fastlaneDir, "--confirm", "--output", "json",
+			)
+			if test.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+					t.Fatalf("err = %v, want %q", err, test.wantErr)
+				}
+				return
+			}
+			if err != nil || !strings.Contains(stdout, test.wantReason) {
+				t.Fatalf("err = %v, stdout = %q, want skip reason %q", err, stdout, test.wantReason)
+			}
+		})
+	}
+}
