@@ -76,3 +76,42 @@ func TestRunVersionLocalizationImportMultiLocalePreservesFirstFailure(t *testing
 		t.Fatalf("stdout=%q, want both failures in receipt", run.stdout)
 	}
 }
+
+// Every locale of an import into a live version is refused, so the failure must
+// name the way forward like the single-locale commands do.
+func TestRunVersionLocalizationImportUnmodifiableVersionPointsAtANewVersion(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "locales.json")
+	if err := os.WriteFile(path, []byte(`{"en-US":{"name":"Premium"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		command, listPath, createPath, code, want string
+	}{
+		{"iap", "/v1/inAppPurchaseVersions/ver-1/localizations", "/v2/inAppPurchaseLocalizations", "IAP_VERSION_UNMODIFIABLE", "asc iap versions create --iap-id IAP_ID"},
+		{"subscriptions", "/v1/subscriptionVersions/ver-1/localizations", "/v2/subscriptionLocalizations", "SUBSCRIPTION_VERSION_UNMODIFIABLE", "asc subscriptions versions create --subscription-id SUBSCRIPTION_ID"},
+		{"subscriptions groups", "/v1/subscriptionGroupVersions/ver-1/localizations", "/v2/subscriptionGroupLocalizations", "SUBSCRIPTION_GROUP_VERSION_UNMODIFIABLE", "asc subscriptions groups versions create --group-id GROUP_ID"},
+	} {
+		for _, format := range []string{"text", "json"} {
+			t.Run(test.command+"/"+format, func(t *testing.T) {
+				args := append([]string{"--error-format=" + format}, strings.Fields(test.command)...)
+				args = append(args, "versions", "localizations", "import", "--version-id", "ver-1", "--file", path, "--confirm", "--output", "json")
+				run := runSubscriptionPricingCommand(t, func(w http.ResponseWriter, req *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					switch req.Method + " " + req.URL.Path {
+					case "GET " + test.listPath:
+						fmt.Fprint(w, `{"data":[],"links":{}}`)
+					case "POST " + test.createPath:
+						w.WriteHeader(http.StatusConflict)
+						fmt.Fprintf(w, `{"errors":[{"status":"409","code":"STATE_ERROR.%s","title":"Version unmodifiable","detail":"Apple conflict detail."}]}`, test.code)
+					default:
+						t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+						w.WriteHeader(http.StatusBadRequest)
+					}
+				}, args...)
+				if run.exitCode == ExitSuccess || strings.Count(run.stderr, test.want) != 1 {
+					t.Fatalf("exit %d, stderr = %q, want one %q", run.exitCode, run.stderr, test.want)
+				}
+			})
+		}
+	}
+}

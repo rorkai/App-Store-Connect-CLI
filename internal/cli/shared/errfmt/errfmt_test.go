@@ -494,6 +494,12 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			wantSubstr:  []string{"Hint:", "asc subscriptions versions view --id VERSION_ID", "asc subscriptions versions create --subscription-id SUBSCRIPTION_ID"},
 		},
 		{
+			name:        "iap versions images create image exists",
+			commandPath: "asc iap versions images create",
+			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.ALREADY_EXISTS","title":"Resource already exists.","detail":"Apple conflict detail."}]}`,
+			wantSubstr:  []string{"Hint:", "asc iap versions images list --version-id VERSION_ID", "asc iap versions images delete --image-id IMAGE_ID --confirm"},
+		},
+		{
 			name:        "offer codes generate expiration past six months",
 			commandPath: "asc subscriptions offers offer-codes generate",
 			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"The given expiration date is invalid","detail":"Please select an expiration date no more than 6 months in the future.","source":{"pointer":"/data/attributes/expirationDate"}}]}`,

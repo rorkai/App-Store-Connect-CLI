@@ -79,6 +79,12 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			wantHint: "Hint: A subscription has one version in progress at a time. Inspect the version Apple names with `asc subscriptions versions view --id VERSION_ID` and change that version instead of creating another.",
 		},
 		{
+			args:     []string{"subscriptions", "groups", "versions", "create", "--group-id", "100000003"},
+			request:  asctest.POST("/v1/subscriptionGroupVersions").JSONBody(`{"data":{"type":"subscriptionGroupVersions","relationships":{"subscriptionGroup":{"data":{"type":"subscriptionGroups","id":"100000003"}}}}}`),
+			body:     inflightVersionBody,
+			wantHint: "Hint: A subscription group has one version in progress at a time. Inspect the version Apple names with `asc subscriptions groups versions view --version-id VERSION_ID` and change that version instead of creating another.",
+		},
+		{
 			args:     []string{"review", "items", "add", "--submission", "sub-1", "--item-type", "appStoreVersions", "--item-id", "version-1"},
 			request:  asctest.POST("/v1/reviewSubmissionItems").JSONBody(reviewItemBody),
 			wantHint: "Hint: Check the submission's state and items with `asc review submissions-get --id SUBMISSION_ID --include items`. If the item is already on it, `--if-exists skip` accepts it.",
