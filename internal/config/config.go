@@ -272,6 +272,10 @@ var ErrParse = errors.New("failed to parse config")
 // path is a symlink.
 var ErrSymlinkedConfig = errors.New("symlinked config files and directories are not followed")
 
+// ErrNoHomeDirectory is returned when the global config has no home directory
+// to live in, as in a container that does not set HOME.
+var ErrNoHomeDirectory = errors.New("failed to get home directory")
+
 // ErrInvalidPath is returned when the config path is invalid.
 var ErrInvalidPath = errors.New("invalid config path")
 
@@ -282,7 +286,7 @@ var ErrInvalidConfig = errors.New("invalid configuration")
 func configDir() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", fmt.Errorf("failed to get home directory: %w", err)
+		return "", fmt.Errorf("%w: %w", ErrNoHomeDirectory, err)
 	}
 	return filepath.Join(home, configDirName), nil
 }
