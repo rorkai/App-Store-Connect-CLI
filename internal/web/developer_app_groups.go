@@ -204,7 +204,7 @@ func developerAppGroupResponseError(err error) error {
 		errors.As(err, &identifier),
 		errors.Is(err, ErrDeveloperPortalTeamNotSelected),
 		errors.Is(err, ErrRequestNotSent),
-		isDeveloperPortalTransportFailure(err):
+		isAmbiguousDeveloperPortalWriteFailure(err):
 		return err
 	default:
 		return &DeveloperAppGroupUnreadableResponseError{Err: err}
@@ -484,17 +484,10 @@ func developerAppGroupDeleteReceipt(group DeveloperAppGroup) *asc.WebAppGroupDel
 }
 
 // isAmbiguousDeveloperPortalWriteFailure reports whether a write failed in a
-// way that leaves it unknown whether the portal applied it: no verdict came
-// back, or the answer to an accepted write could not be read.
+// way that leaves it unknown whether the portal applied it: the request was
+// handed to the transport but no verdict came back. Explicit HTTP statuses and
+// pre-send failures such as missing CSRF headers are not ambiguous.
 func isAmbiguousDeveloperPortalWriteFailure(err error) bool {
-	var unreadable *UnreadableResponseError
-	return errors.As(err, &unreadable) || isDeveloperPortalTransportFailure(err)
-}
-
-// isDeveloperPortalTransportFailure reports whether a request was handed to
-// the transport but no verdict came back. Explicit HTTP statuses and pre-send
-// failures such as missing CSRF headers do not count.
-func isDeveloperPortalTransportFailure(err error) bool {
 	var apiErr *APIError
 	if errors.As(err, &apiErr) || errors.Is(err, ErrRequestNotSent) {
 		return false
