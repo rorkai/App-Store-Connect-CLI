@@ -822,13 +822,15 @@ Examples:
 
 			var metadataValuesByLocale map[string]map[string]string
 			if metadataDirValue != "" {
-				metadataValuesByLocale, err = loadPublishVersionMetadataValues(d.OSPath(metadataDirValue), versionValue)
+				var nullFields []publishNullMetadataField
+				metadataValuesByLocale, nullFields, err = loadPublishVersionMetadata(d.OSPath(metadataDirValue), versionValue)
 				if err != nil {
 					return d.UsageErr(fmt.Errorf("--metadata-dir %q: %w", metadataDirValue, err))
 				}
 				if err := shared.ValidateVersionLocalizationValueSet(metadataValuesByLocale); err != nil {
 					return d.UsageErr(fmt.Errorf("--metadata-dir %q: %w", metadataDirValue, err))
 				}
+				warnPublishNullMetadata(d, nullFields, versionValue, normalizedPlatform)
 			}
 
 			platformValue := asc.Platform(normalizedPlatform)
