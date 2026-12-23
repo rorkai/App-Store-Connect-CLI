@@ -60,6 +60,7 @@ type publishJournalServer struct {
 	buildReadFails   bool
 	uploadFails      bool
 	uploadReadFails  bool
+	falseAppNotFound bool
 	legacySubmission string
 }
 
@@ -69,6 +70,8 @@ func (s *publishJournalServer) RoundTrip(req *http.Request) (*http.Response, err
 		return resp, err
 	}
 	switch {
+	case s.falseAppNotFound && req.Method == http.MethodGet && (req.URL.Path == "/v1/buildUploads/upload-1" || req.URL.Path == "/v1/builds/build-42"):
+		return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'apps' with id 'app-1'"}]}`)
 	case req.Method == http.MethodPost && req.URL.Path == "/v1/buildUploads":
 		s.uploads++
 		if s.uploadFails {
@@ -210,6 +213,41 @@ func TestPublishAppStoreResumesCommittedUploadWithoutUploadingAgain(t *testing.T
 	}
 	if got := failed.statuses(); got != "upload_build=failed" || failed.Journal != publishJournalRelPath {
 		t.Fatalf("expected the failed run to name its journal, got steps %s, journal %q", got, failed.Journal)
+	}
+}
+
+// App Store Connect sometimes answers a build upload read with a 404 about the
+// app, which does not mean that the journaled upload or build is gone.
+func TestPublishAppStoreResumeDoesNotUploadAgainAfterUnrelatedNotFound(t *testing.T) {
+	for name, journaled := range map[string]string{
+		"committed upload": `"buildUploadId":"upload-1","completed":[]`,
+		"finished upload":  `"buildId":"build-42","completed":["upload_build"]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := &publishJournalServer{falseAppNotFound: true}
+			journalPath, args := setupPublishJournalTest(t, server)
+			t.Setenv("ASC_MAX_RETRIES", "0")
+			if err := os.MkdirAll(filepath.Dir(journalPath), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			journal := `{"schemaVersion":1,"appId":"app-1","version":"1.2.3","platform":"IOS","buildNumber":"42",` + journaled + `}`
+			if err := os.WriteFile(journalPath, []byte(journal), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			_, _, err := runRootWithDeps(t, stubClient(t, server), args...)
+			if server.uploads != 0 {
+				t.Fatalf("the resumed run uploaded the build again: %v", err)
+			}
+			if err == nil || !strings.Contains(err.Error(), "could not verify") || !strings.Contains(err.Error(), "run the same command again") {
+				t.Fatalf("error = %v, want it to say the read failed and to run the command again", err)
+			}
+
+			server.falseAppNotFound = false
+			if _, _, err := runRootWithDeps(t, stubClient(t, server), args...); err != nil || server.uploads != 0 {
+				t.Fatalf("next run: err=%v, uploads=%d; want it to resume from the kept journal", err, server.uploads)
+			}
+		})
 	}
 }
 
