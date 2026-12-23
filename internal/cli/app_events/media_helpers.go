@@ -101,7 +101,7 @@ func discardAppEventReservation(ctx context.Context, d *shared.Deps, id, deleteC
 // appEventCommitError handles a failed commit. A commit that may have been
 // applied keeps the asset, since it can still be delivered.
 func appEventCommitError(ctx context.Context, d *shared.Deps, id, deleteCommand string, remove func(context.Context, string) error, cause error) error {
-	if ctx.Err() != nil || asc.UploadCommitMayHaveApplied(ctx, cause) {
+	if !asc.UploadCommitRefused(ctx, cause) {
 		return fmt.Errorf("%w; the upload may still have been accepted, to upload again first delete it with %s %q --confirm", cause, deleteCommand, id)
 	}
 	return discardAppEventReservation(ctx, d, id, deleteCommand, remove, cause)

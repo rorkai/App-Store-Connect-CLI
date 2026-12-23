@@ -8,12 +8,14 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -205,5 +207,42 @@ func TestUploadAppClipHeaderImageFailedTransferDeletesReservation(t *testing.T) 
 	})
 	if _, err := client.UploadAppClipHeaderImage(context.Background(), "loc-1", filePath); err == nil || !deleted {
 		t.Fatalf("err = %v, deleted = %v, want the upload failure and the reservation deleted", err, deleted)
+	}
+}
+
+// Catches a header image that App Store Connect may have accepted being deleted
+// after the reply to its commit was lost.
+func TestUploadAppClipHeaderImageFailedCommitDeletesOnlyRefusedImage(t *testing.T) {
+	filePath := filepath.Join(t.TempDir(), "header.png")
+	if err := os.WriteFile(filePath, []byte("header-image"), 0o600); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	for _, refused := range []bool{false, true} {
+		t.Run(fmt.Sprintf("refused=%t", refused), func(t *testing.T) {
+			deleted := false
+			client := newUploadTestClient(t, func(req *http.Request) (*http.Response, error) {
+				switch req.Method + " " + req.URL.Path {
+				case "POST /v1/appClipHeaderImages":
+					return jsonResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appClipHeaderImages","id":"img-1","attributes":{"uploadOperations":[{"method":"PUT","url":%q,"length":12,"offset":0}]}}}`, server.URL)), nil
+				case "PATCH /v1/appClipHeaderImages/img-1":
+					if refused {
+						return jsonResponse(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE","title":"Unprocessable"}]}`), nil
+					}
+					return nil, errors.New("stream error: stream ID 3; PROTOCOL_ERROR; received from peer")
+				case "DELETE /v1/appClipHeaderImages/img-1":
+					deleted = true
+					return jsonResponse(http.StatusNoContent, ""), nil
+				}
+				return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL)
+			})
+			_, err := client.UploadAppClipHeaderImage(context.Background(), "loc-1", filePath)
+			if err == nil || deleted != refused || strings.Contains(err.Error(), "may still have been accepted") == refused {
+				t.Fatalf("err = %v, deleted = %t, want the image deleted only when the commit was refused", err, deleted)
+			}
+		})
 	}
 }
