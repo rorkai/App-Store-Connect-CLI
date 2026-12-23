@@ -360,7 +360,7 @@ func TestRunScreenshotsUploadWarnsWhenFileNamesAlreadyInSet(t *testing.T) {
 		}
 	})
 
-	want := "Warning: screenshots upload: 1 file(s) already in the target screenshot set (01-home.png); uploading them again creates duplicates. Use --skip-existing to upload only missing files, --replace --confirm to replace the set, or --resume with the failure artifact to finish a failed upload.\n"
+	want := "Warning: screenshots upload: 1 file(s) already in the target screenshot set (01-home.png); uploading them again creates duplicates. Use --skip-existing to upload only missing files, --replace --confirm to replace the set, or --resume with the failure artifact to finish a failed upload. If the set already holds copies of the same file, --skip-existing and --replace stop and list them; delete the extra copies with asc screenshots delete --id SCREENSHOT_ID --confirm, then rerun.\n"
 	if stderr != want {
 		t.Fatalf("stderr = %q, want %q", stderr, want)
 	}

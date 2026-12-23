@@ -548,7 +548,7 @@ func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[
 				deleteGuidance = fmt.Sprintf("retain one matching screenshot and delete every other duplicate by running each applicable command except the retained ID: %s", strings.Join(deleteCommands, "; "))
 			}
 			err := fmt.Errorf(
-				"local screenshot %q matches multiple remote screenshots by checksum (asset IDs: %s); ASC cannot choose one safely, so no remote assets were changed for this screenshot set. Inspect them with %s, then %s and retry --skip-existing",
+				"local screenshot %q matches multiple remote screenshots by checksum (asset IDs: %s); ASC cannot choose one safely, so no remote assets were changed for this screenshot set. Inspect them with %s, then %s, and rerun the same command",
 				filepath.Base(filePath),
 				strings.Join(quotedIDs, ", "),
 				inspectCommand,
@@ -560,7 +560,7 @@ func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[
 					" Identify which matching screenshot to retain in this set. Remove only confirmed unwanted duplicates before retrying.")
 			}
 			return nil, nil, shared.WithJSONRecoveryHint(err, screenshotSetInspectionRecovery+
-				" Identify which matching screenshot to retain. Remove only confirmed unwanted duplicates before trying --skip-existing again.")
+				" Identify which matching screenshot to retain. Remove only confirmed unwanted duplicates before rerunning the same command.")
 		}
 		if len(matches) == 1 {
 			existing := matches[0]
