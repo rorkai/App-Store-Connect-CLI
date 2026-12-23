@@ -177,14 +177,14 @@ func (c *Client) createDeveloperKey(ctx context.Context, name string, serviceReq
 	}
 	body, err := c.doDeveloperPortalHTTPAndCapture(ctx, http.MethodPost, c.developerPortalOrigin()+developerPortalLegacyPath+"/account/auth/key/v2/create", payload, headers)
 	if err != nil {
-		return nil, fmt.Errorf("key creation outcome is unknown; inspect sign-in-keys list before retrying: %w", err)
+		return nil, fmt.Errorf("key creation outcome is unknown; inspect asc web sign-in-keys list before retrying: %w", err)
 	}
 	result, err := parseDeveloperSignInKeys(body)
 	if err != nil {
-		return nil, fmt.Errorf("inspect sign-in-keys list before retrying: %w", err)
+		return nil, fmt.Errorf("inspect asc web sign-in-keys list before retrying: %w", err)
 	}
 	if len(result.Keys) != 1 {
-		return nil, fmt.Errorf("key creation returned unexpected key count; inspect list before retrying")
+		return nil, fmt.Errorf("key creation returned unexpected key count; inspect asc web sign-in-keys list before retrying")
 	}
 	keyID := result.Keys[0].KeyID
 	detail, err := c.GetDeveloperSignInKey(ctx, keyID)
@@ -275,24 +275,24 @@ func (c *Client) revokeDeveloperKey(ctx context.Context, keyID, serviceID, label
 	}
 	body, err := c.doDeveloperPortalLegacyFormRequest(ctx, "/account/auth/key/revoke", url.Values{"teamId": {c.developerPortalTeamID()}, "keyId": {keyID}}, true)
 	if err != nil {
-		return fmt.Errorf("key %s revoke outcome is unknown; inspect sign-in-keys list before retrying: %w", keyID, err)
+		return fmt.Errorf("key %s revoke outcome is unknown; inspect asc web sign-in-keys list before retrying: %w", keyID, err)
 	}
 	var envelope struct {
 		ResultCode *int `json:"resultCode"`
 	}
 	if json.Unmarshal(body, &envelope) != nil || envelope.ResultCode == nil {
-		return fmt.Errorf("key %s revoke returned an invalid response; inspect sign-in-keys list before retrying", keyID)
+		return fmt.Errorf("key %s revoke returned an invalid response; inspect asc web sign-in-keys list before retrying", keyID)
 	}
 	if *envelope.ResultCode != 0 {
 		return fmt.Errorf("key %s revoke failed (result code %d)", keyID, *envelope.ResultCode)
 	}
 	remaining, err := c.ListDeveloperSignInKeys(ctx)
 	if err != nil {
-		return fmt.Errorf("key %s revoke was accepted, but verification failed; inspect sign-in-keys list: %w", keyID, err)
+		return fmt.Errorf("key %s revoke was accepted, but verification failed; inspect asc web sign-in-keys list: %w", keyID, err)
 	}
 	for _, key := range remaining.Keys {
 		if key.KeyID == keyID {
-			return fmt.Errorf("key %s revoke was accepted, but the key is still listed; inspect sign-in-keys list", keyID)
+			return fmt.Errorf("key %s revoke was accepted, but the key is still listed; inspect asc web sign-in-keys list", keyID)
 		}
 	}
 	return nil
