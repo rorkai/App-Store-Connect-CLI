@@ -129,6 +129,27 @@ func (c *expiringVersionLocalizationClient) UpdateAppStoreVersionLocalizationFie
 	return nil, &asc.RetryableError{Err: ctx.Err()}
 }
 
+func (c *expiringVersionLocalizationClient) GetAppStoreVersion(context.Context, string, ...asc.AppStoreVersionOption) (*asc.AppStoreVersionResponse, error) {
+	return nil, errors.New("unexpected version read")
+}
+
+func (c *expiringVersionLocalizationClient) GetAppStoreVersions(context.Context, string, ...asc.AppStoreVersionsOption) (*asc.AppStoreVersionsResponse, error) {
+	return nil, errors.New("unexpected versions read")
+}
+
+// The stubbed version is the app's only one.
+func (s *stubVersionLocalizationClient) GetAppStoreVersion(_ context.Context, versionID string, _ ...asc.AppStoreVersionOption) (*asc.AppStoreVersionResponse, error) {
+	return &asc.AppStoreVersionResponse{Data: asc.Resource[asc.AppStoreVersionAttributes]{
+		ID:            versionID,
+		Attributes:    asc.AppStoreVersionAttributes{Platform: asc.PlatformIOS},
+		Relationships: json.RawMessage(`{"app":{"data":{"type":"apps","id":"app-1"}}}`),
+	}}, nil
+}
+
+func (s *stubVersionLocalizationClient) GetAppStoreVersions(context.Context, string, ...asc.AppStoreVersionsOption) (*asc.AppStoreVersionsResponse, error) {
+	return &asc.AppStoreVersionsResponse{}, nil
+}
+
 func (s *stubVersionLocalizationClient) GetAppStoreVersionLocalizations(ctx context.Context, _ string, _ ...asc.AppStoreVersionLocalizationsOption) (*asc.AppStoreVersionLocalizationsResponse, error) {
 	s.mu.Lock()
 	s.getCalls++
