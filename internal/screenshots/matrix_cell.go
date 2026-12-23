@@ -148,6 +148,7 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 		}
 		result.FailureStage = attemptResult.FailureStage
 		result.FailureCode = attemptResult.FailureCode
+		result.simulatorNotReady = attemptResult.SimulatorNotReady
 		result.Error = newMatrixCellError(attemptResult.FailureStage, attemptResult.FailureCode, attemptResult.Error)
 		deps.finishAttemptProgress(result)
 		if attempt == maxAttempts || errors.Is(attemptErr, ErrAXeFrameworks) || attemptResult.CleanupFailed || (attemptResult.FailureStage != "execution" && attemptResult.FailureStage != "framing") {
@@ -226,6 +227,8 @@ type matrixAttemptResult struct {
 	FailureStage    string
 	FailureCode     string
 	Error           string
+	// SimulatorNotReady is true only when the inventory was read and shows it.
+	SimulatorNotReady bool
 }
 
 func matrixPrivateAttemptConstructionResult(stage, message string, err error) (matrixAttemptResult, error) {
@@ -286,7 +289,7 @@ func executeMatrixCellAttempt(ctx context.Context, cell MatrixCell, base *Plan, 
 	plan.App.UDID = cell.UDID
 	if deps.inventory != nil {
 		if err := deps.inventory.verify(ctx, cell.UDID); err != nil {
-			return matrixAttemptResult{FailureStage: "execution", FailureCode: "simulator_not_ready", Error: "target simulator is not ready"}, err
+			return matrixAttemptResult{FailureStage: "execution", FailureCode: "simulator_not_ready", Error: "target simulator is not ready", SimulatorNotReady: errors.Is(err, errMatrixSimulatorNotReady)}, err
 		}
 		plan.matrixTargetVerified = true
 	}

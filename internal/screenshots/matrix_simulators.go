@@ -111,6 +111,10 @@ func (e *matrixFrameMappingError) Unwrap() error {
 	return e.cause
 }
 
+// errMatrixSimulatorNotReady reports what a successfully read inventory shows
+// about one simulator, unlike a failure to read it.
+var errMatrixSimulatorNotReady = errors.New("target simulator is not ready")
+
 type matrixInventory struct {
 	mu       sync.Mutex
 	plan     *MatrixPlan
@@ -138,9 +142,9 @@ func (m *matrixInventory) verify(ctx context.Context, udid string) error {
 		m.failures = failures
 		m.until = now.Add(5 * time.Second)
 	}
-	if failure, failed := m.failures[normalizeMatrixUDID(udid)]; failed {
+	if _, failed := m.failures[normalizeMatrixUDID(udid)]; failed {
 		m.until = time.Time{}
-		return errors.New(failure.Message)
+		return errMatrixSimulatorNotReady
 	}
 	return nil
 }

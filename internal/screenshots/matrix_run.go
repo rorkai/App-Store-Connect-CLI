@@ -29,6 +29,10 @@ var matrixOutputLockReleaseErrForTest error
 // the review transaction, while output locks are still held.
 var matrixBeforeReviewPublishForTest func()
 
+// matrixPoolPendingForTest runs after a simulator sees pending cells and before
+// it takes one, so tests can let another simulator take the last cell.
+var matrixPoolPendingForTest func(udid string, pool *matrixCellPool)
+
 // RunMatrix loads the base plan, validates the complete matrix, executes local
 // cells, and writes a report even when execution is partially unsuccessful.
 func RunMatrix(ctx context.Context, matrixPath string, matrixPlan *MatrixPlan, options MatrixOptions) (*MatrixResult, error) {
@@ -516,8 +520,15 @@ func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures 
 					var index int
 					// Only a pool's last simulator may block on its lock: while others
 					// remain, they can finish the cells this one waits to take.
+					if matrixPoolPendingForTest != nil {
+						matrixPoolPendingForTest(q.udid, q.pool)
+					}
 					if len(jobs) == 0 && q.pool.isLastSimulator() {
-						index, _ = q.pool.take()
+						var ok bool
+						// The simulator that just left may have taken the last cell.
+						if index, ok = q.pool.take(); !ok {
+							break
+						}
 						cell := cells[index]
 						cell.UDID = q.udid
 						result.Cells[index] = executeMatrixCell(ctx, cell, base, matrixPlan, attempts, backoff, deps, outputRoots, &q.guard)
@@ -624,7 +635,7 @@ func (p *matrixCellPool) leave() bool {
 }
 
 func matrixSimulatorFailed(cell MatrixCellResult) bool {
-	return cell.FailureStage == "appearance" || cell.FailureCode == matrixPreflightSimulatorNotReady
+	return cell.FailureStage == "appearance" || cell.simulatorNotReady
 }
 
 func isMatrixContextTermination(err error) bool {

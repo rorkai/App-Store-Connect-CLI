@@ -7121,6 +7121,97 @@ func TestMatrixPoolSharesCellsAcrossSimulators(t *testing.T) {
 	}
 }
 
+// The simulators share two cells. A sees the second one pending, then B takes
+// it, breaks, and leaves the pool before A does.
+func TestMatrixPoolLastCellTakenByLeavingSimulator(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "matrix.json")
+	a, b := filepath.Base(dir)+"-a", filepath.Base(dir)+"-b"
+	writeMatrixTestFile(t, filepath.Join(dir, "base.json"), `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
+	plan := &MatrixPlan{Version: 1, BasePlan: "base.json", Devices: []MatrixDevice{{ID: "phone", UDIDs: []string{a, b}}}, Locales: []string{"en-US", "fr-FR"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "default"}}}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	waiting, checks := make(chan struct{}), 0
+	matrixPoolPendingForTest = func(udid string, pool *matrixCellPool) {
+		if udid == b {
+			select {
+			case <-waiting:
+			case <-ctx.Done():
+			}
+			return
+		}
+		if checks++; checks == 2 {
+			close(waiting)
+			for !pool.isLastSimulator() && ctx.Err() == nil {
+				runtime.Gosched()
+			}
+		}
+	}
+	t.Cleanup(func() { matrixPoolPendingForTest = nil })
+	runs := 0
+	result, err := RunMatrixWithDependencies(ctx, path, plan, MatrixOptions{MaxConcurrency: 2}, MatrixDependencies{
+		Appearance: &matrixPoolAppearance{snapshot: func(udid string) error {
+			if udid == b {
+				return errors.New("not booted")
+			}
+			return nil
+		}},
+		RunPlan: func(_ context.Context, p *Plan) (*RunResult, error) {
+			runs++
+			return &RunResult{}, writeMatrixPNGFile(filepath.Join(p.App.OutputDir, "home.png"))
+		},
+	})
+	if err == nil || ctx.Err() != nil || checks != 2 || runs != 1 || result.Succeeded != 1 || result.Failed != 1 {
+		t.Fatalf("checks=%d runs=%d result=%+v error=%v; want one capture and one failed cell", checks, runs, result, err)
+	}
+}
+
+func TestMatrixPoolKeepsSimulatorAfterInventoryReadFailure(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	dir := t.TempDir()
+	a, b := filepath.Base(dir)+"-a", filepath.Base(dir)+"-b"
+	writeExecutable(t, filepath.Join(dir, "xcrun"), `#!/bin/sh
+if [ ! -f "$FAILED" ]; then : > "$FAILED"; exit 1; fi
+echo '{"devices":{"runtime":[{"udid":"`+a+`","state":"Booted","isAvailable":true},{"udid":"`+b+`","state":"Booted","isAvailable":true}]}}'
+`)
+	t.Setenv("PATH", dir)
+	t.Setenv("FAILED", filepath.Join(dir, "failed"))
+	path := filepath.Join(dir, "matrix.json")
+	writeMatrixTestFile(t, filepath.Join(dir, "base.json"), `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
+	plan := &MatrixPlan{Version: 1, BasePlan: "base.json", Devices: []MatrixDevice{{ID: "phone", UDIDs: []string{a, b}}}, Locales: []string{"en-US", "fr-FR", "de-DE"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "default"}}}
+	var used []string
+	result, err := RunMatrixWithDependencies(t.Context(), path, plan, MatrixOptions{MaxConcurrency: 1}, MatrixDependencies{
+		inventory:  &matrixInventory{plan: plan},
+		Appearance: &matrixTestAppearance{},
+		RunPlan: func(_ context.Context, p *Plan) (*RunResult, error) {
+			used = append(used, p.App.UDID)
+			return &RunResult{}, writeMatrixPNGFile(filepath.Join(p.App.OutputDir, "home.png"))
+		},
+	})
+	if err == nil || result.Failed != 1 || !slices.Equal(used, []string{a, a}) {
+		t.Fatalf("simulators=%v result=%+v error=%v; want the first simulator to keep capturing after one failed inventory read", used, result, err)
+	}
+}
+
+func TestMatrixReviewHoldsLargestMatrix(t *testing.T) {
+	dir := t.TempDir()
+	result := &MatrixResult{RawDir: filepath.Join(dir, "raw"), FramedDir: filepath.Join(dir, "framed"), Cells: make([]MatrixCellResult, maxMatrixCells)}
+	for i := range result.Cells {
+		cell := &result.Cells[i]
+		cell.ID, cell.Status = fmt.Sprintf("iphone-17-pro-max|zh-Hant|light|variant-%04d", i), MatrixCellSuccess
+		for shot := range 10 {
+			name := fmt.Sprintf("%02d-screenshot", shot+1)
+			raw := filepath.Join(result.RawDir, "zh-Hant", "iphone-17-pro-max", "light", fmt.Sprintf("variant-%04d", i), name+".png")
+			framed := filepath.Join(result.FramedDir, "zh-Hant", "iphone-17-pro-max", "light", fmt.Sprintf("variant-%04d", i), name+".png")
+			cell.RawPaths, cell.FramedPaths = append(cell.RawPaths, raw), append(cell.FramedPaths, framed)
+			cell.Screenshots = append(cell.Screenshots, MatrixScreenshotResult{Name: name, Status: MatrixCellSuccess, RawPath: raw, FramedPath: framed, Width: 1320, Height: 2868})
+		}
+	}
+	if _, err := GenerateMatrixReview(t.Context(), MatrixReviewRequest{Result: result, OutputDir: filepath.Join(dir, "review")}); err != nil {
+		t.Fatalf("GenerateMatrixReview() for %d cells with 10 framed screenshots: %v", maxMatrixCells, err)
+	}
+}
+
 func TestMatrixVariantStepsReplaceBaseSteps(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "matrix.json")

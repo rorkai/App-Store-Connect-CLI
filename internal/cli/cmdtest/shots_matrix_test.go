@@ -412,6 +412,16 @@ cp "$BIN/template.png" "$3"
 			t.Fatalf("%s: total=%d captured=%d skipped=%d, want %d/%d/%d", step.name, result.TotalCells, captured, result.Skipped, step.total, step.captured, step.skipped)
 		}
 	}
+
+	state := filepath.Join(dir, "review", ".asc-matrix-resume.json")
+	writeShotsMatrixFile(t, state, "{")
+	root, _, _ := shotsRootWithDeps(t)
+	if err := root.Parse([]string{"screenshots", "matrix", "--plan", plan, "--resume", "--output", "json"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Run(context.Background()); err == nil || !strings.Contains(err.Error(), state) || !strings.Contains(err.Error(), "delete the file") {
+		t.Fatalf("damaged resume state: error = %v, want its path and how to recover", err)
+	}
 }
 
 func TestShotsMatrix_SelectionUsageErrors(t *testing.T) {
