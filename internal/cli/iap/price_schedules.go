@@ -377,6 +377,9 @@ same command with --confirm to apply it.`,
 				BaseTerritoryID: baseTerritoryValue,
 				Prices:          priceEntries,
 			})
+			if unknown := shared.UnknownPriceScheduleOutcome(ctx, err); unknown != nil {
+				return fmt.Errorf("iap pricing schedules create: %w", unknown)
+			}
 			if err != nil {
 				if !hasTierOrPrice {
 					return fmt.Errorf("iap pricing schedules create: failed to create: %w", err)
