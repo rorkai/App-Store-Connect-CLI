@@ -273,7 +273,7 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 - Retries (`ASC_MAX_RETRIES`, `ASC_BASE_DELAY`, `ASC_MAX_DELAY`, `ASC_RETRY_LOG`; `ASC_MAX_RETRIES=0` disables):
   - GET/HEAD retry transient 408/429/5xx and transport errors.
   - Ordinary POST/PATCH/PUT/DELETE replay only on 429 (ambiguous 408/5xx and transport errors are not replayed); explicitly idempotent mutations retry transient failures.
-  - `asc subscriptions pricing prices import` and `equalize` pause all workers when those retries run out on a 429: 30 seconds, then up to three times 60 seconds. A `Retry-After` over 60 seconds or a used-up hourly limit ends the wait at once.
+  - `asc subscriptions pricing prices import` and `equalize` pause all workers when those retries run out on a 429: 30 seconds, then up to three times 60 seconds. A `Retry-After` over 60 seconds or over a changed `ASC_MAX_DELAY`, or a used-up hourly limit, ends the wait at once.
   - Presigned `uploadOperations` PUT parts retry per part on 408/429/500/502/503/504 and transient transport errors within `ASC_UPLOAD_TIMEOUT`.
   - Unauthenticated public storefront GET commands retry 429/5xx and honor seconds or HTTP-date `Retry-After` up to `ASC_MAX_DELAY`.
 - Concurrency: clients cap ordinary mutating requests at 8, with an opt-in bulk ceiling of 16 (`asc.WithBulkMutatingRequestLimit`) used by per-territory availability PATCH fan-out (`PATCH /v1/territoryAvailabilities/{id}`; bulk `POST /v2/appAvailabilities` on already-configured apps is unverified).
