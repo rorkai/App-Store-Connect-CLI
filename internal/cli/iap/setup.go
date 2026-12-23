@@ -762,7 +762,7 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 	}
 	if unconfirmedAttribute != "" {
 		verification.Status = "failed"
-		err := fmt.Errorf("readback did not confirm requested %s after creation. Inspect the returned iapId with asc iap get and repair with asc iap update", unconfirmedAttribute)
+		err := fmt.Errorf("readback did not confirm requested %s after creation. Inspect the returned iapId with asc iap view and repair with asc iap update", unconfirmedAttribute)
 		return verification, iapSetupStepResult{
 			Name:    iapSetupStepVerifyState,
 			Status:  "failed",
