@@ -127,7 +127,9 @@ Examples:
 				client := newWebAPIKeyClientFn(session)
 				return listWebAPIKeysFn(requestCtx, client)
 			})
-			if err != nil {
+			if partial, ok := errors.AsType[*webcore.PartialAPIKeysError](err); ok {
+				fmt.Fprintf(d.IO.ErrOut, "Warning: %v; this list is incomplete\n", partial)
+			} else if err != nil {
 				return err
 			}
 			if keys == nil {

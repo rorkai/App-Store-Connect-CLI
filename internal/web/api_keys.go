@@ -133,10 +133,24 @@ func (c *Client) GetAPIKey(ctx context.Context, keyID string) (*APIKey, error) {
 	return parseAPIKeyResponse(body, "get api key")
 }
 
+// PartialAPIKeysError reports that Apple refused to list one kind of API key,
+// so the keys returned with it are only those of the other kind.
+type PartialAPIKeysError struct {
+	Missing string
+	Err     error
+}
+
+func (e *PartialAPIKeysError) Error() string {
+	return fmt.Sprintf("%s API keys could not be read: %v", e.Missing, e.Err)
+}
+
+func (e *PartialAPIKeysError) Unwrap() error { return e.Err }
+
 // ListAPIKeys returns team and individual API keys visible to the web session.
 // Team keys come from the iris v1 integrations list; individual keys come from
 // iris v2. Both readers already follow pagination links, so this method returns
-// the complete visible set. Creation date is not present on either payload.
+// the complete visible set. When Apple refuses one kind, the other is returned
+// with a *PartialAPIKeysError. Creation date is not present on either payload.
 func (c *Client) ListAPIKeys(ctx context.Context) ([]APIKeyListItem, error) {
 	teamKeys, teamErr := c.listTeamKeys(ctx)
 	if teamErr != nil && !shouldFallbackToIndividualKeys(teamErr) {
@@ -151,21 +165,13 @@ func (c *Client) ListAPIKeys(ctx context.Context) ([]APIKeyListItem, error) {
 		return nil, teamErr
 	}
 
-	nTeam, nIndividual := 0, 0
-	if teamErr == nil {
-		nTeam = len(teamKeys)
+	if teamErr != nil {
+		return individualAPIKeyListItems(individualKeys), &PartialAPIKeysError{Missing: APIKeyKindTeam, Err: teamErr}
 	}
-	if individualErr == nil {
-		nIndividual = len(individualKeys)
+	if individualErr != nil {
+		return teamAPIKeyListItems(teamKeys), &PartialAPIKeysError{Missing: APIKeyKindIndividual, Err: individualErr}
 	}
-	items := make([]APIKeyListItem, 0, nTeam+nIndividual)
-	if teamErr == nil {
-		items = append(items, teamAPIKeyListItems(teamKeys)...)
-	}
-	if individualErr == nil {
-		items = append(items, individualAPIKeyListItems(individualKeys)...)
-	}
-	return items, nil
+	return append(teamAPIKeyListItems(teamKeys), individualAPIKeyListItems(individualKeys)...), nil
 }
 
 // ListAPIKeysByKind returns only the requested API-key family. Unlike
