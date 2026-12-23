@@ -188,6 +188,43 @@ func TestLocalizationsUploadUpdateOnlyDoesNotWarn(t *testing.T) {
 	}
 }
 
+// App Store Connect refuses whatsNew on a later version that is no longer
+// editable with the same 409 it uses for an app's first version. Only the first
+// version has no What's New, so the upload must fail instead of dropping the
+// release notes and succeeding.
+func TestLocalizationsUploadKeepsRefusedReleaseNotesOfLaterVersion(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_APP_ID", "")
+	t.Chdir(t.TempDir())
+
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "en-US.strings"), []byte("\"promotionalText\" = \"New promo\";\n\"whatsNew\" = \"Bug fixes\";\n"), 0o644); err != nil {
+		t.Fatalf("write strings file: %v", err)
+	}
+
+	const localizations = `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-en","attributes":{"locale":"en-US","promotionalText":"Old promo","whatsNew":"Old notes"}}],"links":{"next":""}}`
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/appStoreVersions/version-2/appStoreVersionLocalizations", "limit=200"), asctest.JSON(http.StatusOK, localizations))
+	reg.Register(asctest.PATCH("/v1/appStoreVersionLocalizations/loc-en"), asctest.JSON(http.StatusConflict, appleWhatsNewStateError))
+	reg.Register(asctest.GET("/v1/appStoreVersions/version-2", "include=app"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-2","attributes":{"versionString":"1.1","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`))
+	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[platform]=IOS", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-2","attributes":{"versionString":"1.1","platform":"IOS"}},{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.0","platform":"IOS"}}],"links":{"next":""}}`))
+	// The upload reads the locale back after a refused PATCH.
+	reg.Register(asctest.GET("/v1/appStoreVersions/version-2/appStoreVersionLocalizations", "limit=200"), asctest.JSON(http.StatusOK, localizations))
+
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "localizations", "upload", "--version", "version-2", "--path", dir, "--output", "json")
+	if err == nil {
+		t.Fatalf("upload succeeded without the release notes\nstdout=%s\nstderr=%s", stdout, stderr)
+	}
+	if !strings.Contains(stdout, "'whatsNew' cannot be edited at this time") {
+		t.Fatalf("stdout = %q, want App Store Connect's refusal of whatsNew", stdout)
+	}
+	if strings.Contains(stderr, "initial releases have no What's New section") {
+		t.Fatalf("stderr = %q, want no first-version warning", stderr)
+	}
+}
+
 func TestLocalizationsUploadPartialFailurePrintsSummaryAndArtifact(t *testing.T) {
 	result, _, runErr := runPartialLocalizationsUpload(t, false, false, "json")
 	if _, ok := errors.AsType[ReportedError](runErr); !ok {
