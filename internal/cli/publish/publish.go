@@ -352,7 +352,7 @@ Examples:
 				}
 				localBuildResult, err = runPublishLocalBuild(ctx, d, client, resolvedPublishAppID, normalizedPlatform, versionValue, buildNumberValue, *pollInterval, timeoutValue, timeoutOverride, localBuildConfig)
 				if err != nil {
-					return fmt.Errorf("publish testflight: %w", err)
+					return fmt.Errorf("publish testflight: %w", explainTestFlightUpload(err, fs, resolvedPublishAppID, normalizedPlatform, *uploadOnly))
 				}
 				requestCtx, cancel = newPublishRequestCtx()
 				defer cancel()
@@ -385,7 +385,7 @@ Examples:
 					timeoutOverride,
 				)
 				if err != nil {
-					return fmt.Errorf("publish testflight: %w", err)
+					return fmt.Errorf("publish testflight: %w", explainTestFlightUpload(err, fs, resolvedPublishAppID, normalizedPlatform, *uploadOnly))
 				}
 				cancel()
 				requestCtx, cancel = newPublishRequestCtx()
@@ -1350,6 +1350,11 @@ func uploadBuildArtifactAndWaitForID(ctx context.Context, d *shared.Deps, client
 
 	uploadResp, fileResp, err := shared.PrepareBuildUpload(ctx, client, appID, openedInfo, version, buildNumber, platform, fileUTI)
 	if err != nil {
+		if errors.Is(err, asc.ErrConflict) {
+			if landed, lookupErr := shared.FindLandedBuildUpload(ctx, client, appID, version, buildNumber, platform); lookupErr == nil && landed != nil {
+				return nil, &landedUploadError{landed: landed, version: version, buildNumber: buildNumber, platform: platform, err: err}
+			}
+		}
 		return nil, err
 	}
 
@@ -1392,7 +1397,7 @@ func uploadBuildArtifactAndWaitForID(ctx context.Context, d *shared.Deps, client
 	}
 	buildResp, err := d.WaitForBuildByNumberOrUploadFailure(waitCtx, client, appID, uploadResp.Data.ID, version, buildNumber, string(platform), pollInterval)
 	if err != nil {
-		return nil, &committedUploadError{uploadID: uploadResp.Data.ID, err: err}
+		return nil, &committedUploadError{uploadID: uploadResp.Data.ID, version: version, buildNumber: buildNumber, err: err}
 	}
 
 	return &publishUploadResult{
@@ -1405,8 +1410,10 @@ func uploadBuildArtifactAndWaitForID(ctx context.Context, d *shared.Deps, client
 // committedUploadError is a failure to find the build of an upload App Store
 // Connect already accepted. Uploading the same build number again is refused.
 type committedUploadError struct {
-	uploadID string
-	err      error
+	uploadID    string
+	version     string
+	buildNumber string
+	err         error
 }
 
 func (e *committedUploadError) Error() string { return e.err.Error() }
