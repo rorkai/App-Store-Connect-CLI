@@ -19,59 +19,57 @@ const (
 func waitForAppEventScreenshotDelivery(ctx context.Context, d *shared.Deps, client *asc.Client, screenshotID string) (*asc.AppEventScreenshotResponse, error) {
 	var lastResp *asc.AppEventScreenshotResponse
 	var lastState string
-	for {
+	_, err := asc.PollUntilTolerant(ctx, appEventAssetPollInterval, func(ctx context.Context) (struct{}, bool, error) {
 		resp, err := client.GetAppEventScreenshot(ctx, screenshotID)
 		if err != nil {
-			return lastResp, shared.MediaDeliveryTimeout(err, lastState)
+			return struct{}{}, false, err
 		}
 		lastResp = resp
 
 		state, errors := resolveAppEventAssetState(resp.Data.Attributes.AssetDeliveryState)
 		if state != "" {
 			lastState = state
-			switch state {
-			case "COMPLETE":
-				return resp, nil
-			case "FAILED":
-				return resp, appEventDeliveryFailedError("asset", screenshotID, errors, appEventScreenshotDeleteCommand)
-			}
 		}
-
-		select {
-		case <-ctx.Done():
-			return lastResp, shared.MediaDeliveryTimeout(fmt.Errorf("timed out waiting for asset %s delivery: %w", screenshotID, ctx.Err()), lastState)
-		case <-d.After(appEventAssetPollInterval):
+		if state == "FAILED" {
+			return struct{}{}, false, appEventDeliveryFailedError("asset", screenshotID, errors, appEventScreenshotDeleteCommand)
 		}
+		return struct{}{}, state == "COMPLETE", nil
+	}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: d.IO.ErrOut})
+	if ctx.Err() != nil && err != nil {
+		err = fmt.Errorf("timed out waiting for asset %s delivery: %w", screenshotID, err)
 	}
+	if err != nil {
+		return lastResp, shared.MediaDeliveryTimeout(err, lastState)
+	}
+	return lastResp, nil
 }
 
 func waitForAppEventVideoClipDelivery(ctx context.Context, d *shared.Deps, client *asc.Client, clipID string) (*asc.AppEventVideoClipResponse, error) {
 	var lastResp *asc.AppEventVideoClipResponse
 	var lastState string
-	for {
+	_, err := asc.PollUntilTolerant(ctx, appEventAssetPollInterval, func(ctx context.Context) (struct{}, bool, error) {
 		resp, err := client.GetAppEventVideoClip(ctx, clipID)
 		if err != nil {
-			return lastResp, shared.MediaDeliveryTimeout(err, lastState)
+			return struct{}{}, false, err
 		}
 		lastResp = resp
 
 		state, errors := resolveAppEventVideoState(resp.Data.Attributes)
 		if state != "" {
 			lastState = state
-			switch state {
-			case "COMPLETE":
-				return resp, nil
-			case "FAILED":
-				return resp, appEventDeliveryFailedError("video clip", clipID, errors, appEventVideoClipDeleteCommand)
-			}
 		}
-
-		select {
-		case <-ctx.Done():
-			return lastResp, shared.MediaDeliveryTimeout(fmt.Errorf("timed out waiting for video clip %s delivery: %w", clipID, ctx.Err()), lastState)
-		case <-d.After(appEventAssetPollInterval):
+		if state == "FAILED" {
+			return struct{}{}, false, appEventDeliveryFailedError("video clip", clipID, errors, appEventVideoClipDeleteCommand)
 		}
+		return struct{}{}, state == "COMPLETE", nil
+	}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: d.IO.ErrOut})
+	if ctx.Err() != nil && err != nil {
+		err = fmt.Errorf("timed out waiting for video clip %s delivery: %w", clipID, err)
 	}
+	if err != nil {
+		return lastResp, shared.MediaDeliveryTimeout(err, lastState)
+	}
+	return lastResp, nil
 }
 
 func resolveAppEventAssetState(state *asc.AppMediaAssetState) (string, []asc.StateDetail) {
