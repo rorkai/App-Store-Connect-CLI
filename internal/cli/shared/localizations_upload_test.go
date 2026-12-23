@@ -824,6 +824,19 @@ func captureStderr(t *testing.T, fn func()) string {
 	return <-done
 }
 
+// whatsNewLockedError is App Store Connect's refusal of whatsNew on an app's
+// first version.
+func whatsNewLockedError() error {
+	const detail = "Attribute 'whatsNew' cannot be edited at this time"
+	return &asc.APIError{
+		StatusCode: http.StatusConflict,
+		Code:       "STATE_ERROR",
+		Title:      "The request cannot be fulfilled because of the state of another resource.",
+		Detail:     detail,
+		Entries:    []asc.APIErrorEntry{{Code: "STATE_ERROR", Detail: detail}},
+	}
+}
+
 func TestUploadVersionLocalizations_RetriesWithoutWhatsNewOnInitialReleaseError(t *testing.T) {
 	client := &stubVersionLocalizationClient{
 		getResp: &asc.AppStoreVersionLocalizationsResponse{
@@ -837,7 +850,7 @@ func TestUploadVersionLocalizations_RetriesWithoutWhatsNewOnInitialReleaseError(
 			},
 		},
 		updateErrs: []error{
-			errors.New("An attribute value is not acceptable for the current resource state. The attribute 'whatsNew' is not editable."),
+			whatsNewLockedError(),
 		},
 	}
 
@@ -950,7 +963,7 @@ func TestUploadVersionLocalizations_DoesNotRetryWhenWhatsNewIsEmpty(t *testing.T
 			},
 		},
 		updateErrs: []error{
-			errors.New("The attribute 'whatsNew' is not editable for this version"),
+			whatsNewLockedError(),
 		},
 	}
 
@@ -1076,19 +1089,6 @@ func TestUploadVersionLocalizationsWithWarnings_AppliedCompleteCreateDoesNotWarn
 	}
 	if len(client.createCalls) != 1 {
 		t.Fatalf("expected one create call, got %d", len(client.createCalls))
-	}
-}
-
-func TestIsWhatsNewUnsupportedError(t *testing.T) {
-	apiErr := &asc.APIError{
-		Title:  "ENTITY_ERROR.ATTRIBUTE.INVALID",
-		Detail: "The attribute 'whatsNew' cannot be set for this resource state.",
-	}
-	if !isWhatsNewUnsupportedError(apiErr) {
-		t.Fatal("expected API error with whatsNew detail to be recognized")
-	}
-	if isWhatsNewUnsupportedError(errors.New("timeout")) {
-		t.Fatal("did not expect unrelated error to match")
 	}
 }
 

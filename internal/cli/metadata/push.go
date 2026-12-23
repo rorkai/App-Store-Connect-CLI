@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"maps"
 	"net"
-	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -1497,7 +1496,7 @@ func applyVersionChanges(
 					// A later version answers a locked whatsNew with the same
 					// 409, so this applies only to the app's first version.
 					firstVersion := false
-					if mutationErr != nil && skippedFields == nil && setFields["whatsNew"] != "" && isWhatsNewOnlyStateError(mutationErr) && ifExists.firstVersion != nil {
+					if mutationErr != nil && skippedFields == nil && setFields["whatsNew"] != "" && shared.IsWhatsNewOnlyStateError(mutationErr) && ifExists.firstVersion != nil {
 						var readErr error
 						firstVersion, readErr = ifExists.firstVersion(ctx)
 						if readErr != nil {
@@ -2200,22 +2199,6 @@ func newAppInfoConflictFacts(d *shared.Deps, client *asc.Client, appID, appInfoI
 		}
 		return shared.WithRecoveryHints(err, line, hint)
 	}
-}
-
-// isWhatsNewOnlyStateError reports whether App Store Connect refused a write
-// only because it set whatsNew: every error is a 409 STATE_ERROR naming
-// whatsNew, as Apple answers a PATCH that sets it on an app's first version.
-func isWhatsNewOnlyStateError(err error) bool {
-	apiErr, ok := errors.AsType[*asc.APIError](err)
-	if !ok || apiErr.StatusCode != http.StatusConflict || len(apiErr.Entries) == 0 {
-		return false
-	}
-	for _, entry := range apiErr.Entries {
-		if entry.Code != "STATE_ERROR" || !strings.Contains(entry.Detail, "'whatsNew'") {
-			return false
-		}
-	}
-	return true
 }
 
 // changedSetFields keeps a PATCH limited to values that differ from the
