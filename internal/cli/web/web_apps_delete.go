@@ -32,7 +32,9 @@ const (
 func waitForWebAppRemovalState(ctx context.Context, client *webcore.Client, appID string, wantRemoved bool) (*webcore.AppRemovalState, error) {
 	for read := 1; ; read++ {
 		state, err := getWebAppRemovalStateFn(ctx, client, appID)
-		if err != nil {
+		// The PATCH already applied, so a timeout or server error on one read
+		// only costs that read.
+		if err != nil && (ctx.Err() != nil || read == webAppRemovalSettleReads || !webAppCreateOutcomeUnknown(err)) {
 			return nil, err
 		}
 		if (state != nil && state.RemovedKnown && state.Removed == wantRemoved) || read == webAppRemovalSettleReads {
