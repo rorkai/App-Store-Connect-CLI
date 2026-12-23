@@ -157,10 +157,8 @@ func TestBuildsInfoByLatestVersionWithoutPlatformSelectsNewestAcrossPlatforms(t 
 	reg.Install()
 	reg.Register(asctest.GET("/v1/preReleaseVersions", "filter[app]=123456789", "filter[version]=1.2.3", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"preReleaseVersions","id":"prv-ios","attributes":{"version":"1.2.3","platform":"IOS"}},{"type":"preReleaseVersions","id":"prv-macos","attributes":{"version":"1.2.3","platform":"MAC_OS"}}],"links":{"next":""}}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=123456789", "filter[preReleaseVersion]=prv-ios", "limit=1", "sort=-uploadedDate"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-ios-old","attributes":{"version":"100","uploadedDate":"2026-03-01T10:00:00Z"}}]}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=123456789", "filter[preReleaseVersion]=prv-macos", "limit=1", "sort=-uploadedDate"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-macos-new","attributes":{"version":"101","uploadedDate":"2026-03-02T10:00:00Z"}}]}`))
+	reg.Register(asctest.GET("/v1/builds", "filter[app]=123456789", "filter[preReleaseVersion]=prv-ios,prv-macos", "limit=10", "sort=-uploadedDate"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-macos-new","attributes":{"version":"101","uploadedDate":"2026-03-02T10:00:00Z"}},{"type":"builds","id":"build-ios-old","attributes":{"version":"100","uploadedDate":"2026-03-01T10:00:00Z"}}]}`))
 	reg.Register(asctest.GET("/v1/builds/build-macos-new/preReleaseVersion"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"preReleaseVersions","id":"prv-macos","attributes":{"version":"1.2.3","platform":"MAC_OS"}}}`))
 
@@ -186,10 +184,8 @@ func TestBuildsInfoByLatestVersionCollectsEquivalentPlatformVersions(t *testing.
 	reg.Install()
 	reg.Register(asctest.GET("/v1/preReleaseVersions", "filter[app]=123456789", "filter[version]=1.1,1.1.0", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"preReleaseVersions","id":"prv-exact","attributes":{"version":"1.1","platform":"MAC_OS"}},{"type":"preReleaseVersions","id":"prv-near","attributes":{"version":"1.1.0","platform":"IOS"}}],"links":{"next":""}}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=123456789", "filter[preReleaseVersion]=prv-exact", "limit=1", "sort=-uploadedDate"),
+	reg.Register(asctest.GET("/v1/builds", "filter[app]=123456789", "filter[preReleaseVersion]=prv-exact,prv-near", "limit=10", "sort=-uploadedDate"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-exact","attributes":{"version":"101","uploadedDate":"2026-03-03T10:00:00Z"}}]}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=123456789", "filter[preReleaseVersion]=prv-near", "limit=1", "sort=-uploadedDate"),
-		asctest.JSON(http.StatusOK, `{"data":[]}`))
 	reg.Register(asctest.GET("/v1/builds/build-exact/preReleaseVersion"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"preReleaseVersions","id":"prv-exact","attributes":{"version":"1.1","platform":"MAC_OS"}}}`))
 
@@ -210,8 +206,8 @@ func TestBuildsInfoByLatestVersionCollectsEquivalentPlatformVersions(t *testing.
 			buildFilters = append(buildFilters, req.URL.Query().Get("filter[preReleaseVersion]"))
 		}
 	}
-	if len(buildFilters) != 2 || buildFilters[0] != "prv-exact" || buildFilters[1] != "prv-near" {
-		t.Fatalf("expected both equivalent platform trains to be inspected, got %v", buildFilters)
+	if len(buildFilters) != 1 || buildFilters[0] != "prv-exact,prv-near" {
+		t.Fatalf("expected both equivalent platform trains to be inspected in one request, got %v", buildFilters)
 	}
 }
 
