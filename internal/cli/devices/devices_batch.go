@@ -118,6 +118,7 @@ Examples:
 				seenInput[normalizedUDID] = record.Row
 
 				if device, found := existing[normalizedUDID]; found {
+					warnDisabledDevice(d.IO.ErrOut, device)
 					result.ID = device.ID
 					result.Status = "skipped"
 					result.Reason = "already registered"

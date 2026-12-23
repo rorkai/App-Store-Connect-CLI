@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os/exec"
 	"runtime"
 	"slices"
@@ -363,6 +364,7 @@ Examples:
 				return fmt.Errorf("devices register: failed to check existing devices: %w", err)
 			}
 			if existingDevice != nil {
+				warnDisabledDevice(d.IO.ErrOut, existingDevice.Data)
 				return d.PrintOutput(existingDevice, *output.Output, *output.Pretty)
 			}
 
@@ -418,6 +420,16 @@ func findExistingDeviceByNormalizedUDID(ctx context.Context, client *asc.Client,
 		return nil, err
 	}
 	return found, nil
+}
+
+// warnDisabledDevice says when an already registered device is disabled:
+// registering it again does not enable it.
+func warnDisabledDevice(stderr io.Writer, device asc.Resource[asc.DeviceAttributes]) {
+	if device.Attributes.Status != asc.DeviceStatusDisabled {
+		return
+	}
+	id := asc.SanitizeTerminalText(device.ID)
+	fmt.Fprintf(stderr, "Warning: device %q is already registered but disabled. Enable it with: asc devices update --id %q --status ENABLED\n", id, id)
 }
 
 func normalizeDeviceUDIDForComparison(value string) string {
