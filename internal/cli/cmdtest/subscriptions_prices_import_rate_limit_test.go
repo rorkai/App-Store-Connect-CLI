@@ -152,7 +152,7 @@ func TestSubscriptionsPricesImport_PricePointReadsUnderRetryAfter(t *testing.T) 
 		{name: "too long to wait for", firstPrice: "9.99", retryAfter: 2 * time.Minute, wantReads: 2, wantFailed: 9, wantError: "asked to wait 2m0s"},
 		{name: "longer than ASC_MAX_DELAY", firstPrice: "9.99", retryAfter: 20 * time.Second, maxDelay: "10s", wantReads: 2, wantFailed: 9, wantError: "exceeding the 10s retry cap"},
 		{name: "longer than the default cap", firstPrice: "9.99", retryAfter: 45 * time.Second, wantReads: 4},
-		// more cases
+		{name: "first row invalid and stop on error", firstPrice: "free", args: []string{"--continue-on-error=false"}, wantFailed: 1, wantError: `price "free" is not a valid numeric value`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setupAuth(t)
