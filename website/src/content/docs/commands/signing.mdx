@@ -377,7 +377,9 @@ reported as `"unknown"` even when an earlier target completed successfully.
 If the push fails after App Store Connect issued a new certificate, or may have
 issued it, the only private key is kept instead of deleted. The error names the
 folder, which only you can read, and the receipt adds `privateKeyPath` and, when
-the PKCS#12 was written, `p12Path`. Rerun the same command with
+the PKCS#12 was written, `p12Path`. The folder is temporary, and a restart or
+the end of a CI job can remove it, so finish now or copy the key somewhere safe
+first. Rerun the same command with
 `--identity P12_PATH` in place of `--create-missing-certificate` to finish, then
 delete the folder, because it holds an unencrypted private key.
 

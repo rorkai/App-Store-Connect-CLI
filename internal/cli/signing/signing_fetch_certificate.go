@@ -168,8 +168,8 @@ func (dir *signingSyncCertificateDir) keep(err error, created createdSigningIden
 	if created.P12Path == "" {
 		finish = fmt.Sprintf("find the certificate with `asc certificates list` and, if it is there, get the SHA-256 of its decoded certificateContent, for example with `asc certificates view --id %s --output json | jq -r .data.attributes.certificateContent | openssl base64 -d -A | shasum -a 256`, and rerun the same `asc signing sync push` command with `--private-key %s --identity-sha256 CERTIFICATE_SHA256` in place of --create-missing-certificate and --identity-password-file", certificateID, shellQuoteOrRaw(created.PrivateKeyPath))
 	}
-	err = fmt.Errorf("%w; %s, and its only private key was kept in %s; to finish, %s; then delete that folder, because it holds an unencrypted private key", err, issued, dir.path, finish)
-	return shared.WithJSONRecoveryHint(err, "A new certificate's only private key was kept, unencrypted, at the receipt's privateKeyPath. To finish, rerun signing sync push with --identity set to the receipt's p12Path in place of --create-missing-certificate, or, without a p12Path, with --private-key and --identity-sha256, the SHA-256 of the certificateContent from asc certificates view after base64 decoding. Then delete the folder.")
+	err = fmt.Errorf("%w; %s, and its only private key was kept in %s; that folder is temporary, so finish now or copy the key somewhere safe first; to finish, %s; then delete that folder, because it holds an unencrypted private key", err, issued, dir.path, finish)
+	return shared.WithJSONRecoveryHint(err, "A new certificate's only private key was kept, unencrypted, at the receipt's privateKeyPath. That folder is temporary, so finish now or copy the key somewhere safe first. To finish, rerun signing sync push with --identity set to the receipt's p12Path in place of --create-missing-certificate, or, without a p12Path, with --private-key and --identity-sha256, the SHA-256 of the certificateContent from asc certificates view after base64 decoding. Then delete the folder.")
 }
 
 func (dir *signingSyncCertificateDir) cleanup() {
@@ -202,6 +202,14 @@ func shellQuoteOrRaw(path string) string {
 func shellQuoteOrRawForOS(path, goos string) string {
 	if quoted, ok := shared.ShellQuoteForOS(path, goos); ok {
 		return quoted
+	}
+	// ShellQuote refuses every backslash because of Git Bash. Command Prompt
+	// and PowerShell read one in double quotes literally, unless it precedes
+	// the closing quote, so only the rest of the path has to be safe.
+	if goos == "windows" && !strings.HasSuffix(path, `\`) {
+		if _, ok := shared.ShellQuoteForOS(strings.ReplaceAll(path, `\`, "/"), goos); ok {
+			return `"` + path + `"`
+		}
 	}
 	return path
 }
