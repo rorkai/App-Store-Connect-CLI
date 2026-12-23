@@ -95,7 +95,8 @@ func validateScreenshotListing(d *shared.Deps, rawPath, displayType string, expe
 		}
 		locale, skip, nameErr, err := screenshotFanoutDirectoryLocale(path, displayType)
 		if err != nil {
-			return nil, err
+			appendScreenshotValidateError(add(entry.Name(), path), "read_failure", err, "Make the folder readable, or move it out of --path.")
+			continue
 		}
 		if skip {
 			continue

@@ -39,6 +39,24 @@ func TestScreenshotsValidateFanOutReportsEveryLocale(t *testing.T) {
 	writeScreenshotLocaleFolder(t, filepath.Join(broken, "not a locale"), phone)
 	writeScreenshotLocaleFolder(t, filepath.Join(broken, "notes"))
 	writeScreenshotLocaleFolder(t, filepath.Join(broken, "old"), phone, phone)
+	brokenIssues := map[string][]string{
+		"en-US":        nil,
+		"de-DE":        {"skipped_file", "unexpected_count"},
+		"es-ES":        {"missing_locale"},
+		"fr-FR":        {"no_files"},
+		"it":           {"unexpected_locale"},
+		"ja":           {"read_failure"},
+		"not a locale": {"invalid_locale"},
+		"old":          {"invalid_locale"},
+	}
+	locked := filepath.Join(broken, "locked")
+	if err := os.Mkdir(locked, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+	if _, err := os.ReadDir(locked); err != nil { // Windows and root can still read it.
+		brokenIssues["locked"] = []string{"read_failure"}
+	}
 
 	for _, test := range []struct {
 		name, root string
@@ -46,16 +64,7 @@ func TestScreenshotsValidateFanOutReportsEveryLocale(t *testing.T) {
 		want       map[string][]string
 	}{
 		{name: "complete listing", root: complete, want: map[string][]string{"en-US": nil, "de-DE": nil}},
-		{name: "broken listing", root: broken, wantCode: 1, want: map[string][]string{
-			"en-US":        nil,
-			"de-DE":        {"skipped_file", "unexpected_count"},
-			"es-ES":        {"missing_locale"},
-			"fr-FR":        {"no_files"},
-			"it":           {"unexpected_locale"},
-			"ja":           {"read_failure"},
-			"not a locale": {"invalid_locale"},
-			"old":          {"invalid_locale"},
-		}},
+		{name: "broken listing", root: broken, wantCode: 1, want: brokenIssues},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			locales := "en-US,de-DE"
@@ -112,6 +121,7 @@ func TestScreenshotsValidateListingFlagErrors(t *testing.T) {
 		want string
 	}{
 		{name: "locale without fan-out", args: []string{"--locale", "en-US"}, want: "--locale requires --fan-out"},
+		{name: "repeated locale", args: []string{"--fan-out", "--locale", "de-DE", "--locale", "en-US"}, want: "--locale specified multiple times"},
 		{name: "empty locale list", args: []string{"--fan-out", "--locale", ","}, want: "--locale must name at least one locale"},
 		{name: "zero expected files", args: []string{"--expect", "0"}, want: "--expect must be between 1 and 10"},
 	} {
