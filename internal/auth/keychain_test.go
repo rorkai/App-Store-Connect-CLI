@@ -1872,7 +1872,7 @@ func TestStoreCredentialsNamesApprovalCommandWhenPromptsAreOff(t *testing.T) {
 	legacyKeyringOpener = func() (keyring.Keyring, error) { return nil, keyring.ErrNoAvailImpl }
 
 	err := StoreCredentialsWithKeyType("agent", "KEY123", "ISS456", "/tmp/AuthKey.p8", config.CredentialKeyTypeTeam)
-	if !errors.Is(err, ErrKeychainInteractionNotAllowed) || !strings.Contains(err.Error(), "run `asc auth status --validate` once in Terminal") {
+	if !errors.Is(err, ErrKeychainWriteFailed) || !errors.Is(err, ErrKeychainInteractionNotAllowed) || !strings.Contains(err.Error(), "run `asc auth status --validate` once in Terminal") {
 		t.Fatalf("StoreCredentialsWithKeyType() error = %v, want the approval guidance", err)
 	}
 }

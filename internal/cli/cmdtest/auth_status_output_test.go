@@ -516,6 +516,24 @@ func TestAuthStatusReportsUnreadableKeychainAsAuthFailure(t *testing.T) {
 	}
 }
 
+func TestAuthLoginReportsUnreadableKeychainWithNextStep(t *testing.T) {
+	t.Cleanup(authcmd.SetListCredentialSummaries(func() ([]authsvc.Credential, error) { return nil, keychainListFailure{} }))
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+
+	stdout, stderr, code := runWithDeps(t, nil, "auth", "login")
+	if code != cmd.ExitError || stdout != "" {
+		t.Fatalf("exit = %d, stdout = %q, want %d and no output", code, stdout, cmd.ExitError)
+	}
+	if !strings.Contains(stderr, "(-25308)\nHint: ") || !strings.Contains(stderr, "add --bypass-keychain") {
+		t.Fatalf("stderr = %q, want the keychain error and the bypass hint", stderr)
+	}
+
+	_, stderr, _ = runWithDeps(t, nil, "--error-format", "json", "auth", "login")
+	if !strings.Contains(stderr, `"type":"dependency_failed"`) {
+		t.Fatalf("JSON stderr = %q, want type dependency_failed", stderr)
+	}
+}
+
 // A corrupt keychain entry is not a sandbox refusal: auth status must name the
 // profile and how to replace it instead of blaming keychain access.
 func TestAuthStatusReportsCorruptKeychainEntry(t *testing.T) {

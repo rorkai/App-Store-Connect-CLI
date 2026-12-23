@@ -866,7 +866,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 					err = authsvc.StoreCredentialsWithKeyType(*name, *keyID, *issuerID, *keyPath, normalizedKeyType)
 				}
 				if err != nil {
-					return fmt.Errorf("auth login: failed to store credentials: %w", err)
+					return loginKeychainError(fmt.Errorf("auth login: failed to store credentials: %w", err))
 				}
 			}
 			if writtenKeyPath != "" {
@@ -877,6 +877,18 @@ so commands continue to work even if the original .p8 file is removed.`,
 			return nil
 		},
 	}
+}
+
+const loginKeychainHint = "This process cannot use the system keychain. Rerun asc auth login where the keychain is reachable and unlocked, or add --bypass-keychain to store the credentials in the config file."
+
+// loginKeychainError types a system keychain that refused to list or store
+// credentials and names the way to log in without it. Other errors are
+// returned as they are.
+func loginKeychainError(err error) error {
+	if !errors.Is(err, authsvc.ErrKeychainReadFailed) && !errors.Is(err, authsvc.ErrKeychainWriteFailed) {
+		return err
+	}
+	return shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(err), loginKeychainHint, loginKeychainHint), shared.DiagnosticDependencyFailed, "")
 }
 
 // defaultLoginProfileName is the name stored credentials resolve to when none
@@ -890,7 +902,7 @@ const defaultLoginProfileName = "default"
 func omittedLoginProfileName(d *shared.Deps, bypassKeychain, local bool) (string, error) {
 	names, err := existingLoginProfileNames(bypassKeychain, local)
 	if err != nil {
-		return "", fmt.Errorf("auth login: %w", err)
+		return "", loginKeychainError(fmt.Errorf("auth login: %w", err))
 	}
 	if len(names) == 0 {
 		return defaultLoginProfileName, nil
