@@ -291,7 +291,7 @@ func TestSharedEnvVarsSetPlaintext_UpdateExisting(t *testing.T) {
 					path := req.URL.Path
 					switch {
 					case req.Method == http.MethodGet && strings.Contains(path, "/product-environment-variables"):
-						body := `[{"id":"existing-id","name":"MY_VAR","value":{"plaintext":"old"},"is_locked":false,"related_workflow_summaries":[{"id":"wf-1","name":"Deploy","disabled":false,"locked":false}]}]`
+						body := `[{"id":"existing-id","name":"MY_VAR","value":{"plaintext":"old"},"is_locked":true,"related_workflow_summaries":[{"id":"wf-1","name":"Deploy","disabled":false,"locked":false}]}]`
 						return &http.Response{
 							StatusCode: http.StatusOK,
 							Header:     http.Header{"Content-Type": []string{"application/json"}},
@@ -308,7 +308,7 @@ func TestSharedEnvVarsSetPlaintext_UpdateExisting(t *testing.T) {
 						return &http.Response{
 							StatusCode: http.StatusOK,
 							Header:     http.Header{"Content-Type": []string{"application/json"}},
-							Body:       io.NopCloser(strings.NewReader(`{"id":"existing-id","name":"MY_VAR","value":{"plaintext":"updated"},"is_locked":false,"related_workflow_summaries":[]}`)),
+							Body:       io.NopCloser(strings.NewReader(`{"id":"existing-id","name":"MY_VAR","value":{"plaintext":"updated"},"is_locked":true,"related_workflow_summaries":[]}`)),
 							Request:    req,
 						}, nil
 					}
@@ -348,6 +348,10 @@ func TestSharedEnvVarsSetPlaintext_UpdateExisting(t *testing.T) {
 	// Verify PUT body contains the updated value
 	if !strings.Contains(string(putBody), "updated") {
 		t.Fatalf("expected 'updated' in PUT body, got %q", string(putBody))
+	}
+	// Verify the lock survives an update without --locked
+	if !strings.Contains(string(putBody), `"is_locked":true`) || !setResult.Locked {
+		t.Fatalf("expected the variable to stay locked, got result %+v and PUT body %q", setResult, string(putBody))
 	}
 	// Verify preserved workflow IDs
 	if !strings.Contains(string(putBody), "wf-1") {
