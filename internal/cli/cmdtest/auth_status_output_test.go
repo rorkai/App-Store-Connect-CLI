@@ -15,6 +15,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	authsvc "github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	authcmd "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/auth"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 )
 
@@ -537,10 +538,14 @@ func TestAuthLoginReportsUnreadableKeychainWithNextStep(t *testing.T) {
 // A corrupt keychain entry is not a sandbox refusal: auth status must name the
 // profile and how to replace it instead of blaming keychain access.
 func TestAuthStatusReportsCorruptKeychainEntry(t *testing.T) {
-	const wantStderr = "Error: auth status: failed to list credentials: invalid keychain entry \"asc:credential:broken\": unexpected end of JSON input\n" +
-		"Hint: The keychain entry for profile \"broken\" is not valid. Remove it with `asc auth logout --name \"broken\" --confirm` and store the key again with `asc auth login`.\n"
+	quoted, ok := shared.ShellQuote("@@env:broken")
+	if !ok {
+		t.Fatal("cannot quote @@env:broken")
+	}
+	wantStderr := "Error: auth status: failed to list credentials: invalid keychain entry \"asc:credential:@env:broken\": unexpected end of JSON input\n" +
+		"Hint: The keychain entry for profile \"@env:broken\" is not valid. Remove it with `asc auth logout --name " + quoted + " --confirm` and store the key again with `asc auth login`.\n"
 	fail := func() ([]authsvc.Credential, error) {
-		return nil, &authsvc.InvalidKeychainEntryError{Key: "asc:credential:broken", Name: "broken", Err: errors.New("unexpected end of JSON input")}
+		return nil, &authsvc.InvalidKeychainEntryError{Key: "asc:credential:@env:broken", Name: "@env:broken", Err: errors.New("unexpected end of JSON input")}
 	}
 	t.Cleanup(authcmd.SetListCredentialSummaries(fail))
 	t.Cleanup(authcmd.SetListStoredCredentials(fail))

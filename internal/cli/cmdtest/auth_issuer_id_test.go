@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	cmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
@@ -55,6 +56,22 @@ func TestAuthIssuerIDOutput(t *testing.T) {
 				t.Fatalf("expected empty stderr, got %q", stderr)
 			}
 			test.check(t, stdout)
+		})
+	}
+}
+
+func TestAuthReadsRefuseAnEmptyProfileName(t *testing.T) {
+	for _, args := range [][]string{
+		{"auth", "issuer-id", "--name", ""},
+		{"auth", "token", "--name", "", "--confirm"},
+	} {
+		t.Run(args[1], func(t *testing.T) {
+			writeDefaultAuthConfig(t)
+
+			stdout, stderr, code := runWithDeps(t, nil, args...)
+			if code != cmd.ExitUsage || stdout != "" || !strings.Contains(stderr, "--name cannot be blank") {
+				t.Fatalf("exit = %d, printed output = %t, stderr = %q, want a usage error and no output", code, stdout != "", stderr)
+			}
 		})
 	}
 }
