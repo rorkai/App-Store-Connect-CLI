@@ -249,12 +249,19 @@ func TestWebNextBuildNumberSetReconcilesAmbiguousWrite(t *testing.T) {
 func TestWebNextBuildNumberSetReportsAmbiguousWriteOutcomes(t *testing.T) {
 	tests := []struct {
 		name        string
+		writeStatus int
 		recheckBody string
 		recheckErr  error
 		want        string
 	}{
 		{
 			name:        "unchanged state is retry safe",
+			recheckBody: `{"next_build_number":101}`,
+			want:        "remote still reports 101; the write was not applied",
+		},
+		{
+			name:        "server error is checked",
+			writeStatus: http.StatusBadGateway,
 			recheckBody: `{"next_build_number":101}`,
 			want:        "remote still reports 101; the write was not applied",
 		},
@@ -284,6 +291,9 @@ func TestWebNextBuildNumberSetReportsAmbiguousWriteOutcomes(t *testing.T) {
 					}
 					return nextBuildNumberResponse(req, http.StatusOK, tt.recheckBody), nil
 				case http.MethodPut:
+					if tt.writeStatus != 0 {
+						return nextBuildNumberResponse(req, tt.writeStatus, ""), nil
+					}
 					return nil, io.ErrUnexpectedEOF
 				default:
 					t.Fatalf("unexpected method %s", req.Method)

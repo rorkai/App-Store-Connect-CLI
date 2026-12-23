@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"strings"
 
@@ -200,10 +201,11 @@ Example:
 
 // isAmbiguousNextBuildNumberWriteFailure reports failures where the request was
 // handed to the transport but no response established whether Apple applied it.
+// Like a lost connection, a 408 or 5xx answer can follow an applied write.
 func isAmbiguousNextBuildNumberWriteFailure(err error) bool {
 	var apiErr *webcore.APIError
 	if errors.As(err, &apiErr) {
-		return false
+		return apiErr.Status == http.StatusRequestTimeout || apiErr.Status >= http.StatusInternalServerError
 	}
 	var urlErr *url.Error
 	return errors.As(err, &urlErr) ||
