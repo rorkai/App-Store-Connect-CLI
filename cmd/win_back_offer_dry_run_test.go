@@ -10,7 +10,7 @@ import (
 )
 
 func TestWinBackOfferCreateDryRun(t *testing.T) {
-	const args = "subscriptions offers win-back create --subscription-id 123 --reference-name spring --offer-id spring-1 --duration ONE_MONTH --period-count 1 --eligibility-paid-months 6 --eligibility-last-subscribed-min 3 --start-date 2030-03-01 --priority HIGH --offer-mode FREE_TRIAL --territory US,FR --dry-run --output json"
+	const args = "subscriptions offers win-back create --subscription-id 123 --reference-name spring --offer-id spring-1 --duration ONE_MONTH --period-count 1 --eligibility-paid-months 6 --eligibility-last-subscribed-min 3 --eligibility-last-subscribed-max 12 --start-date 2030-03-01 --priority HIGH --offer-mode FREE_TRIAL --territory US,FR --dry-run --output json"
 	result := runSubscriptionPricingCommand(t, func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("unexpected request during preview: %s %s", r.Method, r.URL)
 		w.WriteHeader(http.StatusBadRequest)

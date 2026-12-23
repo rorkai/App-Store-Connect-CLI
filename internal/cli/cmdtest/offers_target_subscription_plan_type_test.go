@@ -39,7 +39,7 @@ func offerCreateCommandsForPlanType() []struct {
 		},
 		{
 			name: "win-back",
-			args: []string{"subscriptions", "offers", "win-back", "create", "--subscription-id", "8000000001", "--reference-name", "spring-2026", "--offer-id", "OFFER-1", "--duration", "ONE_MONTH", "--offer-mode", "FREE_TRIAL", "--period-count", "1", "--eligibility-paid-months", "6", "--eligibility-last-subscribed-min", "3", "--start-date", "2026-02-01", "--priority", "HIGH", "--territory", "USA"},
+			args: []string{"subscriptions", "offers", "win-back", "create", "--subscription-id", "8000000001", "--reference-name", "spring-2026", "--offer-id", "OFFER-1", "--duration", "ONE_MONTH", "--offer-mode", "FREE_TRIAL", "--period-count", "1", "--eligibility-paid-months", "6", "--eligibility-last-subscribed-min", "3", "--eligibility-last-subscribed-max", "12", "--start-date", "2026-02-01", "--priority", "HIGH", "--territory", "USA"},
 			path: "/v1/winBackOffers",
 		},
 	}
