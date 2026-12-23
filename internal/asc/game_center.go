@@ -9,6 +9,8 @@ type GameCenterDetailAttributes struct {
 	AchievementEnabled                 bool `json:"achievementEnabled,omitempty"`
 	MultiplayerSessionEnabled          bool `json:"multiplayerSessionEnabled,omitempty"`
 	MultiplayerTurnBasedSessionEnabled bool `json:"multiplayerTurnBasedSessionEnabled,omitempty"`
+
+	api apiAttributes
 }
 
 // Valid leaderboard formatters.

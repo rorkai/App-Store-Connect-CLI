@@ -3,6 +3,8 @@ package asc
 // GameCenterAppVersionAttributes represents a Game Center app version resource.
 type GameCenterAppVersionAttributes struct {
 	Enabled bool `json:"enabled"`
+
+	api apiAttributes
 }
 
 // GameCenterAppVersionsResponse is the response from app version list endpoints.

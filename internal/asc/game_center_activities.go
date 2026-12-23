@@ -14,6 +14,8 @@ type GameCenterActivityAttributes struct {
 	SupportsPartyCode   bool              `json:"supportsPartyCode"`
 	Archived            bool              `json:"archived"`
 	Properties          map[string]string `json:"properties,omitempty"`
+
+	api apiAttributes
 }
 
 // GameCenterActivityCreateAttributes describes attributes for creating an activity.

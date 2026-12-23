@@ -13,6 +13,8 @@ type GameCenterAchievementAttributes struct {
 	Repeatable         bool              `json:"repeatable"`
 	Archived           bool              `json:"archived"`
 	ActivityProperties map[string]string `json:"activityProperties,omitempty"`
+
+	api apiAttributes
 }
 
 // GameCenterAchievementCreateAttributes describes attributes for creating an achievement.

@@ -437,3 +437,63 @@ func (a ScmPullRequestAttributes) MarshalJSON() ([]byte, error) {
 	type alias ScmPullRequestAttributes
 	return a.api.marshal(alias(a))
 }
+
+func (a *GameCenterDetailAttributes) UnmarshalJSON(data []byte) error {
+	type alias GameCenterDetailAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a GameCenterDetailAttributes) MarshalJSON() ([]byte, error) {
+	type alias GameCenterDetailAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *GameCenterAchievementAttributes) UnmarshalJSON(data []byte) error {
+	type alias GameCenterAchievementAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a GameCenterAchievementAttributes) MarshalJSON() ([]byte, error) {
+	type alias GameCenterAchievementAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *GameCenterActivityAttributes) UnmarshalJSON(data []byte) error {
+	type alias GameCenterActivityAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a GameCenterActivityAttributes) MarshalJSON() ([]byte, error) {
+	type alias GameCenterActivityAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *GameCenterAppVersionAttributes) UnmarshalJSON(data []byte) error {
+	type alias GameCenterAppVersionAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a GameCenterAppVersionAttributes) MarshalJSON() ([]byte, error) {
+	type alias GameCenterAppVersionAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *GameCenterChallengeAttributes) UnmarshalJSON(data []byte) error {
+	type alias GameCenterChallengeAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a GameCenterChallengeAttributes) MarshalJSON() ([]byte, error) {
+	type alias GameCenterChallengeAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *GameCenterLeaderboardAttributes) UnmarshalJSON(data []byte) error {
+	type alias GameCenterLeaderboardAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a GameCenterLeaderboardAttributes) MarshalJSON() ([]byte, error) {
+	type alias GameCenterLeaderboardAttributes
+	return a.api.marshal(alias(a))
+}

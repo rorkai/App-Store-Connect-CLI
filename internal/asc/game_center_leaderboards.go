@@ -19,6 +19,8 @@ type GameCenterLeaderboardAttributes struct {
 	Archived            bool              `json:"archived"`
 	ActivityProperties  map[string]string `json:"activityProperties,omitempty"`
 	Visibility          string            `json:"visibility,omitempty"`
+
+	api apiAttributes
 }
 
 // GameCenterLeaderboardCreateAttributes describes attributes for creating a leaderboard.

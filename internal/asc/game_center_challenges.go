@@ -11,6 +11,8 @@ type GameCenterChallengeAttributes struct {
 	Archived         bool   `json:"archived"`
 	ChallengeType    string `json:"challengeType,omitempty"`
 	Repeatable       bool   `json:"repeatable"`
+
+	api apiAttributes
 }
 
 // GameCenterChallengeRelationships describes relationships for challenges.
