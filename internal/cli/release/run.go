@@ -491,7 +491,23 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 				Confirm:      opts.Confirm,
 			})
 			if pushErr != nil {
-				return stepOutcome{}, fmt.Errorf("apply metadata: %w", pushErr)
+				outcome := stepOutcome{}
+				if len(pushResult.Actions) > 0 {
+					details := map[string]any{
+						"actions":   pushResult.Actions,
+						"succeeded": pushResult.Succeeded,
+						"skipped":   pushResult.Skipped,
+						"failed":    pushResult.Failed,
+					}
+					if pushResult.FailureArtifactPath != "" {
+						details["failureArtifactPath"] = pushResult.FailureArtifactPath
+					}
+					if pushResult.FailureArtifactError != "" {
+						details["failureArtifactError"] = pushResult.FailureArtifactError
+					}
+					outcome.Details = details
+				}
+				return outcome, fmt.Errorf("apply metadata: %w", pushErr)
 			}
 
 			details := map[string]any{
