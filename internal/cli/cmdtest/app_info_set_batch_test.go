@@ -78,6 +78,17 @@ func TestAppInfoSetBatchValidationErrors(t *testing.T) {
 			},
 			wantErr: "--promotional-text is empty; to remove the promotional text, run: asc localizations update --version VERSION_ID --locale LOCALE --clear-promotional-text --confirm",
 		},
+		{
+			name: "empty promotional text next to another field points to clear command",
+			args: []string{
+				"apps", "info", "edit",
+				"--app", "APP_ID",
+				"--locale", "en-US",
+				"--promotional-text", "",
+				"--description", "Updated",
+			},
+			wantErr: "--promotional-text is empty; to remove the promotional text, run: asc localizations update --version VERSION_ID --locale LOCALE --clear-promotional-text --confirm",
+		},
 	}
 
 	for _, test := range tests {

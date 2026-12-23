@@ -111,6 +111,23 @@ func TestLocalizationsUpdateClearsNullableFields(t *testing.T) {
 	}
 }
 
+func TestLocalizationsUpdateWarnsAboutEmptyFieldLeftUnchanged(t *testing.T) {
+	setupLocUpdateAuth(t)
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.PATCH("/v1/appStoreVersionLocalizations/loc-1").JSONBody(`{"data":{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"description":"Updated"}}}`),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US","description":"Updated"}}}`))
+
+	_, stderr := captureOutput(t, func() {
+		if code := cmd.Run([]string{"localizations", "update", "--id", "loc-1", "--description", "Updated", "--whats-new", ""}, "1.2.3"); code != cmd.ExitSuccess {
+			t.Fatalf("exit code = %d, want success", code)
+		}
+	})
+	if !strings.Contains(stderr, "Warning: --whats-new is empty") {
+		t.Fatalf("stderr = %q, want a warning that --whats-new was not applied", stderr)
+	}
+}
+
 func TestLocalizationsUpdateRequiresConfirmForClearBeforeClient(t *testing.T) {
 	clientCalls := 0
 	t.Cleanup(shared.SetASCClientFactoryForTesting(func() (*asc.Client, error) {
@@ -161,6 +178,11 @@ func TestLocalizationsUpdateRejectsClearFlagConflicts(t *testing.T) {
 		{
 			name:    "empty promotional text points to clear flag",
 			args:    []string{"--id", "loc-1", "--promotional-text", ""},
+			wantErr: "localizations update: --promotional-text is empty; to remove the promotional text, pass --clear-promotional-text --confirm",
+		},
+		{
+			name:    "empty promotional text next to another field points to clear flag",
+			args:    []string{"--id", "loc-1", "--promotional-text", "", "--description", "Updated"},
 			wantErr: "localizations update: --promotional-text is empty; to remove the promotional text, pass --clear-promotional-text --confirm",
 		},
 		{
