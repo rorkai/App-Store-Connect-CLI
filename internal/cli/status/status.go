@@ -130,6 +130,11 @@ type reviewSection struct {
 	State              string `json:"state,omitempty"`
 	SubmittedDate      string `json:"submittedDate,omitempty"`
 	Platform           string `json:"platform,omitempty"`
+	drafts             []draftReviewSubmission
+}
+
+type draftReviewSubmission struct {
+	id, platform string
 }
 
 type phasedReleaseSection struct {
@@ -1462,6 +1467,11 @@ func fillSubmissionAndReview(ctx context.Context, client *asc.Client, appID stri
 			section.SubmittedDate = latest.Attributes.SubmittedDate
 			section.Platform = string(latest.Attributes.Platform)
 		}
+		for _, submission := range submissions {
+			if submission.Attributes.SubmissionState == asc.ReviewSubmissionStateReadyForReview {
+				section.drafts = append(section.drafts, draftReviewSubmission{id: submission.ID, platform: string(submission.Attributes.Platform)})
+			}
+		}
 		resp.Review = section
 	}
 
@@ -1775,6 +1785,9 @@ func resolveNextAction(resp *dashboardResponse, blockers []string) string {
 			return "Submit the prepared review submission."
 		case asc.IsLiveAppStoreVersionState(state):
 			if draftID := draftReviewSubmissionID(resp); draftID != "" {
+				if count := len(resp.Review.drafts); count > 1 {
+					return fmt.Sprintf("No action needed for the live version. %d review submissions are drafts that have not been submitted.", count)
+				}
 				return fmt.Sprintf("No action needed for the live version. Review submission %s is a draft that has not been submitted.", draftID)
 			}
 			return "No action needed."
