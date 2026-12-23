@@ -39,6 +39,8 @@ Examples:
 const (
 	experimentsListV2Flags   = "--v2 --app APP_ID"
 	experimentsCreateV2Flags = "--v2 --app APP_ID --platform IOS"
+	// experimentsCreateV2Args completes a suggested v2 create command.
+	experimentsCreateV2Args = experimentsCreateV2Flags + " --name NAME --traffic-proportion 25"
 )
 
 // experimentsAppRequiresV2 rejects --app without --v2, where v1 experiments
@@ -250,10 +252,10 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if *v2 && shared.FlagProvided(fs, "version-id") {
-				return d.InvalidUsageError("--version-id cannot be used with --v2; v2 experiments are created by app: asc product-pages experiments create --v2 --app APP_ID --platform IOS")
+				return d.InvalidUsageError("--version-id cannot be used with --v2; v2 experiments are created by app: asc product-pages experiments create " + experimentsCreateV2Args)
 			}
 			if !*v2 && shared.FlagProvided(fs, "platform") {
-				return d.UsageError("--platform requires --v2; run asc product-pages experiments create --v2 --app APP_ID --platform IOS, or omit --platform for v1 experiments")
+				return d.UsageError("--platform requires --v2; run asc product-pages experiments create " + experimentsCreateV2Args + ", or omit --platform for v1 experiments")
 			}
 			nameValue := strings.TrimSpace(*name)
 			if nameValue == "" {
@@ -295,7 +297,7 @@ Examples:
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
 
-			if err := experimentsAppRequiresV2(d, fs, "create", experimentsCreateV2Flags); err != nil {
+			if err := experimentsAppRequiresV2(d, fs, "create", experimentsCreateV2Args); err != nil {
 				return err
 			}
 			trimmedVersionID := strings.TrimSpace(*versionID)

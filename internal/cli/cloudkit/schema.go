@@ -296,7 +296,7 @@ Examples:
 				if *allowDeletions {
 					return confirmRequired(d, true, false, fmt.Sprintf("drop the %d record type(s), field(s) or index(es) listed in removed and their data", len(result.Removed)))
 				}
-				return d.InvalidInputErrorf("%s: %s would remove %d record type(s), field(s) or index(es) development has; add them to the file (see asc cloudkit schema diff --file %s --environment development), or pass --allow-deletions --confirm to drop them and their data", fs.Name(), file, len(result.Removed), file)
+				return d.InvalidInputErrorf("%s: %s would remove %d record type(s), field(s) or index(es) development has; add them to the file (see asc cloudkit schema diff --container %s --file %s --environment development), or pass --allow-deletions --confirm to drop them and their data", fs.Name(), file, len(result.Removed), target.containerID(), file)
 			}
 			if err := client.ImportSchema(reqCtx, team, target.containerID(), schema); err != nil {
 				if apiErr, ok := errors.AsType[*cloudkitcore.APIError](err); ok && apiErr.StatusCode == http.StatusBadRequest {
@@ -435,8 +435,9 @@ Examples:
   asc cloudkit schema diff --container iCloud.com.example.app --file schema.ckdb --environment development --fail-on-changes
 
 GitHub Actions, with the schema committed as schema.ckdb (refresh it with
-asc cloudkit schema export --environment development --out schema.ckdb
---overwrite) and the management token saved as a repository secret:
+asc cloudkit schema export --container iCloud.com.example.app
+--environment development --out schema.ckdb --overwrite) and the management token
+saved as a repository secret:
 
   jobs:
     cloudkit-schema:

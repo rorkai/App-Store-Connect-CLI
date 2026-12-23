@@ -1326,7 +1326,7 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 			return existing, iapSetupStepCreatePriceSchedule, fmt.Errorf("find existing price schedule: %w", err)
 		}
 		if scheduleID != "" && !matches {
-			return existing, iapSetupStepCreatePriceSchedule, newIAPSetupConflictError("existing in-app purchase %q already has a price schedule that does not match the requested price point, base territory, and start date; replace it with `asc iap pricing schedules create --iap-id %s` or choose a different product ID", iapID, iapID)
+			return existing, iapSetupStepCreatePriceSchedule, newIAPSetupConflictError("existing in-app purchase %q already has a price schedule that does not match the requested price point, base territory, and start date; replace it with `asc iap pricing schedules create --iap-id %s --base-territory TERRITORY --price PRICE` or choose a different product ID", iapID, iapID)
 		}
 		existing.PriceScheduleID = scheduleID
 	}
@@ -1339,7 +1339,7 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 			return existing, iapSetupStepSetAvailability, fmt.Errorf("find existing availability: %w", err)
 		}
 		if availabilityID != "" && !matches {
-			return existing, iapSetupStepSetAvailability, newIAPSetupConflictError("existing in-app purchase %q already has availability that does not match the requested territories and available-in-new-territories setting; update it with `asc iap pricing availability set --iap-id %s` or choose a different product ID", iapID, iapID)
+			return existing, iapSetupStepSetAvailability, newIAPSetupConflictError("existing in-app purchase %q already has availability that does not match the requested territories and available-in-new-territories setting; update it with `asc iap pricing availability set --iap-id %s --territories TERRITORIES` or choose a different product ID", iapID, iapID)
 		}
 		existing.AvailabilityID = availabilityID
 	}
