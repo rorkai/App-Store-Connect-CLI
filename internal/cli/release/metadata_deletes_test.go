@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -342,5 +343,69 @@ func TestExecuteStageReportsPartiallyAppliedMetadata(t *testing.T) {
 	if len(details.Actions) != 2 || details.Actions[0].Locale != "en-US" || details.Actions[0].Status != "succeeded" || details.Actions[1].Status != "failed" ||
 		details.Succeeded != 1 || details.Failed != 1 || details.FailureArtifactPath != ".asc/reports/metadata-push/failures-1.json" {
 		t.Fatalf("metadata step = %s, want both locales and the failure file", receipt)
+	}
+}
+
+// A copy that fails after writing some locales must say which ones the version
+// already has.
+func TestExecuteStageReportsPartiallyCopiedMetadata(t *testing.T) {
+	d := releaseTestDeps()
+	asctest.SwapDefaultTransport(t, releaseRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if resp, ok := releaseBuildAppLinkageResponse(req); ok {
+			return resp, nil
+		}
+		switch req.Method + " " + req.URL.Path {
+		case "GET /v1/apps/APP_123/appStoreVersions":
+			if req.URL.Query().Get("filter[versionString]") == "2.3.2" {
+				return releaseJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"VERSION_OLD","attributes":{"versionString":"2.3.2","platform":"IOS"}}]}`)
+			}
+			return releaseJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"VERSION_123","attributes":{"versionString":"2.4.0","platform":"IOS"}}]}`)
+		case "GET /v1/appStoreVersions/VERSION_OLD/appStoreVersionLocalizations":
+			return releaseJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"OLD_EN","attributes":{"locale":"en-US","description":"English"}},{"type":"appStoreVersionLocalizations","id":"OLD_FR","attributes":{"locale":"fr-FR","description":"French"}}]}`)
+		case "GET /v1/appStoreVersions/VERSION_123/appStoreVersionLocalizations":
+			return releaseJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"LOC_EN","attributes":{"locale":"en-US"}},{"type":"appStoreVersionLocalizations","id":"LOC_FR","attributes":{"locale":"fr-FR"}}]}`)
+		case "PATCH /v1/appStoreVersionLocalizations/LOC_EN":
+			return releaseJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"LOC_EN","attributes":{"locale":"en-US"}}}`)
+		case "PATCH /v1/appStoreVersionLocalizations/LOC_FR":
+			return releaseJSONResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"description is invalid"}]}`)
+		}
+		return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+	}))
+	testClient := newReleaseTestClient(t)
+	d.Client = func() (*asc.Client, error) { return testClient, nil }
+
+	result, err := executeStage(context.Background(), d, runOptions{
+		AppID:              "APP_123",
+		Version:            "2.4.0",
+		BuildID:            "BUILD_123",
+		CopyMetadataFrom:   "2.3.2",
+		SelectedCopyFields: []string{"description"},
+		Platform:           "IOS",
+		Timeout:            releaseRunTimeout,
+		Confirm:            true,
+		CheckpointFile:     filepath.Join(t.TempDir(), "stage-checkpoint.json"),
+	})
+	if err == nil || result.FailedStep != stepApplyMetadata {
+		t.Fatalf("error = %v, failed step = %q, want the metadata step to fail", err, result.FailedStep)
+	}
+	receipt, err := json.Marshal(result.Steps[len(result.Steps)-1])
+	if err != nil {
+		t.Fatalf("marshal step: %v", err)
+	}
+	var step struct {
+		Details struct {
+			Summary struct {
+				CopiedLocales     int      `json:"copiedLocales"`
+				CopiedLocaleNames []string `json:"copiedLocaleNames"`
+				FailedLocales     []string `json:"failedLocales"`
+			} `json:"summary"`
+		} `json:"details"`
+	}
+	if err := json.Unmarshal(receipt, &step); err != nil {
+		t.Fatalf("unmarshal step: %v", err)
+	}
+	summary := step.Details.Summary
+	if summary.CopiedLocales != 1 || !slices.Equal(summary.CopiedLocaleNames, []string{"en-US"}) || !slices.Equal(summary.FailedLocales, []string{"fr-FR"}) {
+		t.Fatalf("metadata step = %s, want en-US copied and fr-FR failed", receipt)
 	}
 }
