@@ -168,6 +168,20 @@ func TestBuildsAddGroupsDryRunDoesNotPostAndReportsAdvisoryState(t *testing.T) {
 	}
 }
 
+func TestBuildsAddGroupsDryRunRejectedBuildNeedsNewBuild(t *testing.T) {
+	fixture := newAddGroupsDiagnosticsFixture(t).
+		groups(addGroupsExternalGroupsBody).
+		build(http.StatusOK, addGroupsReadyBuildBody).
+		detail(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"externalBuildState":"BETA_REJECTED"}}}`)
+	_, stderr, runErr := runAddGroupsDiagnosticsArgs(t, fixture, "--dry-run")
+	if runErr != nil {
+		t.Fatalf("unexpected error: %v (stderr=%q)", runErr, stderr)
+	}
+	if strings.Contains(stderr, `submit --build-id "build-1"`) || !strings.Contains(stderr, `submit --build-id "NEW_BUILD_ID" --confirm`) {
+		t.Fatalf("stderr = %q, want guidance to submit a new build, not the rejected one", stderr)
+	}
+}
+
 func TestBuildsAddGroupsDryRunSkipsInternalAndPlansExternal(t *testing.T) {
 	fixture := newAddGroupsDiagnosticsFixture(t).
 		groups(`{"data":[{"type":"betaGroups","id":"group-internal","attributes":{"name":"Internal","isInternalGroup":true}},{"type":"betaGroups","id":"group-external","attributes":{"name":"External","isInternalGroup":false}}]}`).
