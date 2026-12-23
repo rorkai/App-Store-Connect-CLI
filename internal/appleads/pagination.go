@@ -64,7 +64,7 @@ func (c *Client) paginatePlatformChangeHistoryDetail(ctx context.Context, spec E
 		}
 		if output == nil {
 			output = document
-			aggregated = append([]json.RawMessage(nil), page.Result...)
+			aggregated = append([]json.RawMessage{}, page.Result...)
 		} else if aggregated, err = mergeChangeHistoryResults(aggregated, page.Result); err != nil {
 			return nil, err
 		}
@@ -250,7 +250,7 @@ func (c *Client) paginatePlatformGET(ctx context.Context, spec EndpointSpec, pat
 	}
 	offset := max(0, startOffset)
 	pageSizeParam := platformPageSizeParam(spec)
-	var aggregated []json.RawMessage
+	aggregated := []json.RawMessage{}
 	var total *int
 	pages := 0
 	for {
