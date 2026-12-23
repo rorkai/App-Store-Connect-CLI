@@ -1,6 +1,10 @@
 package asc
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+)
 
 // SigningSyncTargetResult is the deterministic summary for one target in a
 // multi-target signing sync operation.
@@ -130,6 +134,26 @@ func (result SigningSyncResult) MarshalJSON() ([]byte, error) {
 		PrivateKeyPath:           result.PrivateKeyPath,
 		P12Path:                  result.P12Path,
 	})
+}
+
+func signingSyncTables(w io.Writer, result *SigningSyncResult, render func([]string, [][]string)) error {
+	headers, rows := signingSyncRows(result)
+	render(headers, rows)
+	var kept [][]string
+	if result.PrivateKeyPath != "" {
+		kept = append(kept, []string{"Private key", result.PrivateKeyPath})
+	}
+	if result.P12Path != "" {
+		kept = append(kept, []string{"PKCS#12", result.P12Path})
+	}
+	if len(kept) == 0 {
+		return nil
+	}
+	if _, err := fmt.Fprintln(w); err != nil {
+		return err
+	}
+	render([]string{"Kept File", "Path"}, kept)
+	return nil
 }
 
 func signingSyncRows(result *SigningSyncResult) ([]string, [][]string) {
