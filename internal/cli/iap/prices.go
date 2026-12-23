@@ -38,6 +38,8 @@ type iapPriceSummary struct {
 	CurrentPrice      *iapMoney            `json:"currentPrice,omitempty"`
 	EstimatedProceeds *iapMoney            `json:"estimatedProceeds,omitempty"`
 	ScheduledChanges  []iapScheduledChange `json:"scheduledChanges,omitempty"`
+	// priceErr is why an in-app purchase with a price has no CurrentPrice.
+	priceErr error
 }
 
 type iapMoney struct {
@@ -147,6 +149,11 @@ Examples:
 			)
 			if err != nil {
 				return fmt.Errorf("iap prices: %w", err)
+			}
+			for _, summary := range summaries {
+				if summary.priceErr != nil {
+					fmt.Fprintf(d.IO.ErrOut, "Warning: in-app purchase %s: %v\n", summary.ID, summary.priceErr)
+				}
 			}
 
 			return printIAPPricesResult(d, &iapPricesResult{IAPs: summaries}, *output.Output, *output.Pretty)
@@ -285,6 +292,7 @@ func resolveIAPPriceSummary(
 
 	currentEntry, hasCurrent := findActivePriceEntry(entries, targetTerritory, shared.PricingDate(now))
 
+	var priceErr error
 	currentPrice := (*iapMoney)(nil)
 	estimatedProceeds := (*iapMoney)(nil)
 	if hasCurrent && targetTerritory != "" {
@@ -300,6 +308,7 @@ func resolveIAPPriceSummary(
 					currency = fallbackCurrency
 				}
 			}
+			priceErr = fallbackErr
 		}
 		if currency == "" {
 			currency = territoryCurrencies[targetTerritory]
@@ -316,6 +325,11 @@ func resolveIAPPriceSummary(
 				Amount:   value.Proceeds,
 				Currency: currency,
 			}
+		} else {
+			if priceErr == nil {
+				priceErr = fmt.Errorf("price point %s was not found", currentEntry.PricePointID)
+			}
+			priceErr = fmt.Errorf("current price in %s could not be read: %w", targetTerritory, priceErr)
 		}
 	}
 
@@ -328,6 +342,7 @@ func resolveIAPPriceSummary(
 		CurrentPrice:      currentPrice,
 		EstimatedProceeds: estimatedProceeds,
 		ScheduledChanges:  buildScheduledChanges(entries, now, territoryFilter),
+		priceErr:          priceErr,
 	}, nil
 }
 
