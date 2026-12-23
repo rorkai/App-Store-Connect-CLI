@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -775,6 +776,70 @@ func TestEnrichSubmissions_RequestsAndPopulatesItemRelationships(t *testing.T) {
 	}
 	if entries[0].Items[1].Type != "backgroundAssetVersion" || entries[0].Items[1].ResourceID != "bgv-1" {
 		t.Fatalf("second item relationship = (%q, %q), want (%q, %q)", entries[0].Items[1].Type, entries[0].Items[1].ResourceID, "backgroundAssetVersion", "bgv-1")
+	}
+}
+
+func TestReviewHistoryCommand_IdentifiesVersionExperimentV2Items(t *testing.T) {
+	tests := []struct {
+		name        string
+		status      int
+		wantItem    SubmissionHistoryItem
+		wantWarning string
+	}{
+		{
+			name:     "second read names the experiment",
+			status:   200,
+			wantItem: SubmissionHistoryItem{ID: "item-exp", State: "APPROVED", Type: "appStoreVersionExperimentV2", ResourceID: "exp-1"},
+		},
+		{
+			name:        "failed second read keeps the history",
+			status:      403,
+			wantItem:    SubmissionHistoryItem{ID: "item-exp", State: "APPROVED"},
+			wantWarning: "Warning: could not identify every item in submission sub-1: ",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := newTestHistoryClient(t, reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				include := strings.Split(req.URL.Query().Get("include"), ",")
+				switch {
+				case req.URL.Path == "/v1/apps/app-1/reviewSubmissions":
+					return testJSONResponse(200, `{"data": [{"type": "reviewSubmissions", "id": "sub-1",
+						"attributes": {"state": "COMPLETE", "platform": "IOS", "submittedDate": "2026-03-01T12:00:00Z"}}], "links": {}}`), nil
+				case !slices.Contains(include, "appStoreVersionExperimentV2"):
+					return testJSONResponse(200, `{"data": [
+						{"type": "reviewSubmissionItems", "id": "item-ver", "attributes": {"state": "APPROVED"},
+							"relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": "ver-1"}}}},
+						{"type": "reviewSubmissionItems", "id": "item-exp", "attributes": {"state": "APPROVED"}}
+					], "links": {}}`), nil
+				case len(include) > 1:
+					return testJSONResponse(400, `{"errors":[{"status":"400","code":"PARAMETER_ERROR.INVALID","title":"A parameter has an invalid value"}]}`), nil
+				case tt.status != 200:
+					return testJSONResponse(tt.status, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"forbidden"}]}`), nil
+				}
+				return testJSONResponse(200, `{"data": [
+					{"type": "reviewSubmissionItems", "id": "item-ver", "attributes": {"state": "APPROVED"}},
+					{"type": "reviewSubmissionItems", "id": "item-exp", "attributes": {"state": "APPROVED"},
+						"relationships": {"appStoreVersionExperimentV2": {"data": {"type": "appStoreVersionExperiments", "id": "exp-1"}}}}
+				], "links": {}}`), nil
+			}))
+			d, stdout, stderr := newReviewTestDeps(func() (*asc.Client, error) { return client, nil })
+
+			if err := newReviewHistoryCommand(d).ParseAndRun(context.Background(), []string{"--app", "app-1", "--output", "json"}); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			var entries []SubmissionHistoryEntry
+			if err := json.Unmarshal(stdout.Bytes(), &entries); err != nil {
+				t.Fatalf("parse stdout %q: %v", stdout.String(), err)
+			}
+			want := []SubmissionHistoryItem{{ID: "item-ver", State: "APPROVED", Type: "appStoreVersion", ResourceID: "ver-1"}, tt.wantItem}
+			if len(entries) != 1 || !slices.Equal(entries[0].Items, want) {
+				t.Fatalf("entries = %+v, want one with items %+v", entries, want)
+			}
+			if got := stderr.String(); !strings.HasPrefix(got, tt.wantWarning) || (tt.wantWarning == "" && got != "") {
+				t.Fatalf("stderr = %q, want %q", got, tt.wantWarning)
+			}
+		})
 	}
 }
 
