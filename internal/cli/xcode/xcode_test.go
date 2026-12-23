@@ -900,6 +900,43 @@ func TestXcodeInjectExpandsNestedPlaceholders(t *testing.T) {
 	}
 }
 
+func TestXcodeInjectKeepsManifestNumbers(t *testing.T) {
+	dir := t.TempDir()
+	manifestPath := filepath.Join(dir, "deployment.json")
+	writeXcodeInjectTestManifest(t, manifestPath, `{
+		"values": {"build_number": 2026122301},
+		"outputs": [
+			{
+				"type": "plist",
+				"path": "Info.plist",
+				"values": {
+					"CFBundleVersion": "${build_number}",
+					"UIDeviceFamily": [1, 2],
+					"Scale": 1.5
+				}
+			}
+		]
+	}`)
+
+	if _, err := runXcodeInject(xcodeInjectOptions{ManifestPath: manifestPath}); err != nil {
+		t.Fatalf("runXcodeInject() error: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "Info.plist"))
+	if err != nil {
+		t.Fatalf("ReadFile() error: %v", err)
+	}
+	for _, want := range []string{
+		"<string>2026122301</string>",
+		"<integer>1</integer>",
+		"<integer>2</integer>",
+		"<real>1.5</real>",
+	} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("plist does not contain %s:\n%s", want, data)
+		}
+	}
+}
+
 func TestXcodeInjectRejectsUnclosedPlaceholder(t *testing.T) {
 	dir := t.TempDir()
 	manifestPath := filepath.Join(dir, "deployment.json")
