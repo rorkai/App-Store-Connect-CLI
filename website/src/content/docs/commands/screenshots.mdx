@@ -361,6 +361,24 @@ asc screenshots sizes --display-type "APP_IPHONE_65"
 * `APP_IPHONE_DUO` - iPhone Duo (required starting April 2027 for apps built with the iOS 27.1 SDK or later)
 * `IMESSAGE_APP_IPHONE_DUO` - iMessage iPhone Duo (same sizes as `APP_IPHONE_DUO`)
 
+### Validate Local Screenshots
+
+Check one folder, or a whole local listing, before uploading. Nothing is sent to
+App Store Connect.
+
+```bash
+asc screenshots validate --path "./screenshots/en-US" --device-type "IPHONE_65" --expect 10
+asc screenshots validate --path "./screenshots" --device-type "IPHONE_65" --fan-out --expect 10 --locale "en-US,de-DE"
+```
+
+- `--expect` (1-10) fails the check when the number of screenshots is different.
+  With `--fan-out`, it applies to each locale.
+- `--fan-out` reads `--path` like `screenshots upload` does without `--locale`:
+  one folder per locale, scanned recursively, counting only files that match
+  `--device-type`. Every locale is reported before the command exits non-zero.
+- `--locale` requires `--fan-out` and lists the locales that must be there. A
+  missing locale and an extra one are both errors.
+
 ### Upload Screenshots
 
 Upload screenshots to App Store Connect:
