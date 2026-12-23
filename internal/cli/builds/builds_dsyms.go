@@ -259,7 +259,7 @@ func fetchDSYMBundles(ctx context.Context, d *shared.Deps, client *asc.Client, b
 		return bundles, nil
 	}
 	fmt.Fprintf(d.IO.ErrOut, "Waiting for dSYM files for build %s\n", buildID)
-	bundles, err := asc.PollUntil(ctx, selection.Poll, load)
+	bundles, err := asc.PollUntilTolerant(ctx, selection.Poll, load, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: d.IO.ErrOut})
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return nil, shared.WithDiagnostic(shared.NewValidationError(&dsymNotReadyError{BuildID: buildID}), shared.DiagnosticDSYMNotReady, "--wait")
@@ -271,7 +271,7 @@ func fetchDSYMBundles(ctx context.Context, d *shared.Deps, client *asc.Client, b
 
 func loadDSYMBundles(ctx context.Context, client *asc.Client, buildID string) ([]dsymBundleInfo, error) {
 	// fetchDSYMBundles names the command once, whether this error comes back
-	// directly or through PollUntil.
+	// directly or through the poll.
 	bundlesResp, err := client.GetBuildBundlesForBuild(ctx, buildID)
 	if err != nil {
 		return nil, err

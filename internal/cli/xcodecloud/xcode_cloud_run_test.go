@@ -111,13 +111,16 @@ func TestXcodeCloudRunRecoversWithoutRetriggering(t *testing.T) {
 			d := shared.DefaultDeps()
 			d.Client = func() (*asc.Client, error) { return client, nil }
 			d.IO.Out = &out
+			d.IO.ErrOut = &bytes.Buffer{}
 			cmd := newXcodeCloudRunCommand(d)
 			args := []string{"--workflow-id", "wf-1", "--git-reference-id", "ref-1"}
 			id, lookup := "wf-1", "build-runs list --workflow-id"
 			if tc.wait {
-				args = append(args, "--wait")
+				args = append(args, "--wait", "--poll-interval", "1ms")
 				t.Setenv("ASC_MAX_RETRIES", "0")
-				reg.Register(asctest.GET("/v1/ciBuildRuns/run-1"), asctest.JSON(http.StatusInternalServerError, ""))
+				for range asc.DefaultMaxConsecutivePollFailures + 1 {
+					reg.Register(asctest.GET("/v1/ciBuildRuns/run-1"), asctest.JSON(http.StatusInternalServerError, ""))
+				}
 				id, lookup = "run-1", "status --run-id"
 			}
 			if err := cmd.Parse(args); err != nil {
