@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -581,5 +582,23 @@ func TestAdsAuthDefaultOutputHonorsNonTTYAndMarkdownFallback(t *testing.T) {
 	}
 	if !strings.Contains(stdout, "Auth source: ASC_ADS_ACCESS_TOKEN") {
 		t.Fatalf("expected table fallback for ASC_DEFAULT_OUTPUT=markdown, got %q", stdout)
+	}
+}
+
+func TestAdsAuthDoctorFailsWhenCredentialsCannotBeRead(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(configPath, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	isolateAdsGuideEnv(t)
+	t.Setenv("ASC_CONFIG_PATH", configPath)
+	t.Setenv("ASC_ADS_BYPASS_KEYCHAIN", "1")
+
+	stdout, _, err := runRootWithDeps(t, nil, "ads", "auth", "doctor", "--output", "json")
+	if err == nil {
+		t.Fatalf("error = nil with report %s, want a failure", stdout)
+	}
+	if !strings.Contains(stdout, `"status":"fail"`) {
+		t.Fatalf("stdout = %s, want the failed check", stdout)
 	}
 }
