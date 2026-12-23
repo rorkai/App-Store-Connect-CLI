@@ -99,6 +99,7 @@ func TestEnterpriseKeyFailsOutsideTheAPIWithoutARequest(t *testing.T) {
 
 func TestEnterpriseAccountStatusProbesTheEnterpriseAPI(t *testing.T) {
 	setupEnterpriseAuth(t)
+	t.Setenv("ASC_APP_ID", "123")
 	requests := newRequestLog(1)
 	installEnterpriseTransport(t, requests, nil)
 
@@ -113,6 +114,24 @@ func TestEnterpriseAccountStatusProbesTheEnterpriseAPI(t *testing.T) {
 	want := "GET " + enterpriseAPIHost + "/v1/bundleIds"
 	if got := requests.Snapshot(); len(got) != 1 || got[0] != want {
 		t.Fatalf("requests = %v, want %q", got, want)
+	}
+}
+
+func TestEnterpriseAccountStatusRefusesAnExplicitApp(t *testing.T) {
+	setupEnterpriseAuth(t)
+	requests := newRequestLog(1)
+	installEnterpriseTransport(t, requests, nil)
+
+	stdout, stderr := captureOutput(t, func() {
+		if code := rootcmd.Run([]string{"account", "status", "--app", "123", "--output", "json"}, "1.2.3"); code != rootcmd.ExitUsage {
+			t.Errorf("exit code = %d, want %d", code, rootcmd.ExitUsage)
+		}
+	})
+	if stdout != "" || !strings.Contains(stderr, "--app cannot be checked with an Enterprise Program key") {
+		t.Errorf("stdout = %q, stderr = %q, want a usage error that names --app", stdout, stderr)
+	}
+	if got := requests.Snapshot(); len(got) != 0 {
+		t.Errorf("requests = %v, want none", got)
 	}
 }
 
