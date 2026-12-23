@@ -244,3 +244,18 @@ func TestPrintServerPageQuotesPaginationToken(t *testing.T) {
 		t.Fatalf("expected unsafe control token to be omitted from stderr, got %q", stderr.String())
 	}
 }
+
+func TestNotificationHistoryTableUsesNewestAttempt(t *testing.T) {
+	_, rows, err := notificationHistoryTable([]byte(`{"notificationHistory":[
+		{"sendAttempts":[{"attemptDate":2000,"sendAttemptResult":"SUCCESS"},{"attemptDate":1000,"sendAttemptResult":"TIMED_OUT"}]},
+		{"sendAttempts":[{"attemptDate":1000,"sendAttemptResult":"TIMED_OUT"},{"attemptDate":2000,"sendAttemptResult":"SUCCESS"}]}
+	]}`))
+	if err != nil {
+		t.Fatalf("notificationHistoryTable() error = %v", err)
+	}
+	for i, row := range rows {
+		if got := row[len(row)-1]; got != "SUCCESS" {
+			t.Errorf("row %d last attempt = %q, want SUCCESS", i, got)
+		}
+	}
+}
