@@ -138,7 +138,7 @@ func webXcodeCloudUsageMonthsCommand(d *shared.Deps) *ffcli.Command {
 	now := d.Now()
 	defaultEndMonth := int(now.Month())
 	defaultEndYear := now.Year()
-	startOfWindow := now.AddDate(0, -11, 0)
+	startOfWindow := time.Date(now.Year(), now.Month()-11, 1, 0, 0, 0, 0, now.Location())
 	defaultStartMonth := int(startOfWindow.Month())
 	defaultStartYear := startOfWindow.Year()
 
