@@ -915,8 +915,16 @@ func getCredentialsFromConfig(profile string) (*config.Config, error) {
 		}
 		return nil, globalErr
 	}
-	selected, selectErr := selectConfigCredential(globalCfg, profile)
+	// A default named by the active config also selects among global profiles.
+	selection := profile
+	if selection == "" && cfg != nil {
+		selection = strings.TrimSpace(cfg.DefaultKeyName)
+	}
+	selected, selectErr := selectConfigCredential(globalCfg, selection)
 	if selectErr != nil {
+		if profile == "" && errors.Is(selectErr, ErrProfileNotFound) {
+			return nil, ErrDefaultCredentialsNotFound
+		}
 		return nil, selectErr
 	}
 	return selected, nil
