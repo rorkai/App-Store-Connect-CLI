@@ -10,12 +10,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestOfferCodesValidationErrors(t *testing.T) {
@@ -700,5 +702,70 @@ func TestOfferCodesGenerateExistingOutputFailsBeforeHTTP(t *testing.T) {
 	}
 	if requests := len(reg.Requests()); requests != 0 {
 		t.Fatalf("expected no request, got %d", requests)
+	}
+}
+
+// TestOfferCodesGenerateUnwritableFolderFailsBeforeHTTP guards against creating
+// a batch when the folder for its codes refuses new files.
+func TestOfferCodesGenerateUnwritableFolderFailsBeforeHTTP(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("folder permissions are not enforced here")
+	}
+	t.Cleanup(setRootNow(func() time.Time { return time.Date(2026, 12, 16, 20, 0, 0, 0, time.UTC) }))
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+
+	folder := t.TempDir()
+	if err := os.Chmod(folder, 0o500); err != nil {
+		t.Fatalf("make folder read-only: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
+
+	// The missing subfolder is created only when the codes are written.
+	_, _, err := runCommand(t, []string{
+		"subscriptions", "offers", "offer-codes", "generate",
+		"--offer-code-id", "offer-1",
+		"--quantity", "500",
+		"--expiration-date", "2026-12-31",
+		"--output", filepath.Join(folder, "new", "codes.txt"),
+	})
+	if !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("error = %v, want a permission error", err)
+	}
+	if requests := len(reg.Requests()); requests != 0 {
+		t.Fatalf("expected no request, got %d", requests)
+	}
+}
+
+// TestOfferCodesGenerateFailedSaveNamesTheBatch guards against sending the user
+// back to generate, which would create a second batch.
+func TestOfferCodesGenerateFailedSaveNamesTheBatch(t *testing.T) {
+	t.Cleanup(setRootNow(func() time.Time { return time.Date(2026, 12, 16, 20, 0, 0, 0, time.UTC) }))
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.POST("/v1/subscriptionOfferCodeOneTimeUseCodes"),
+		asctest.JSON(http.StatusCreated, `{"data":{"type":"subscriptionOfferCodeOneTimeUseCodes","id":"batch-1","attributes":{"numberOfCodes":500,"expirationDate":"2026-12-31","active":true}}}`))
+	reg.Register(asctest.GET("/v1/subscriptionOfferCodeOneTimeUseCodes/batch-1/values"),
+		asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`))
+
+	_, _, err := runCommand(t, []string{
+		"subscriptions", "offers", "offer-codes", "generate",
+		"--offer-code-id", "offer-1",
+		"--quantity", "500",
+		"--expiration-date", "2026-12-31",
+		"--output", filepath.Join(t.TempDir(), "codes.txt"),
+	})
+	hinted, ok := errors.AsType[*shared.HintedError](err)
+	if !ok || !strings.Contains(hinted.Hint, "offer-codes values --batch-id batch-1") {
+		t.Fatalf("error = %#v, want a hint that names the batch", err)
+	}
+	if got := shared.JSONRecoveryHint(err); !strings.Contains(got, "offer-codes values --batch-id BATCH_ID") {
+		t.Fatalf("JSON hint = %q, want the values command", got)
 	}
 }
