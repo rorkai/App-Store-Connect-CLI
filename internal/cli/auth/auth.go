@@ -668,7 +668,7 @@ func reportLoginCredentialShapes(d *shared.Deps, keyID, issuerID string, individ
 func newAuthLoginCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("auth login", flag.ExitOnError)
 
-	name := fs.String("name", "", "Friendly name for this key (optional on first login: defaults to \"default\" when no profiles are stored)")
+	name := fs.String("name", "", "Friendly name for this key (optional on first login: defaults to --profile, ASC_PROFILE, or \"default\" when no profiles are stored)")
 	keyID := fs.String("key-id", "", "App Store Connect API Key ID (read from an AuthKey_<KEY_ID>.p8 file name when omitted)")
 	issuerID := fs.String("issuer-id", "", "App Store Connect Issuer ID")
 	keyType := fs.String("key-type", config.CredentialKeyTypeTeam, "API key type: team, individual, or enterprise (Enterprise Program API)")
@@ -898,7 +898,8 @@ func loginKeychainError(err error) error {
 const defaultLoginProfileName = "default"
 
 // omittedLoginProfileName chooses the profile name for `auth login` without
-// --name. With nothing stored in the destination it uses the default name; once
+// --name. With nothing stored in the destination it uses the profile selected
+// with --profile or ASC_PROFILE, or the default name; once
 // profiles exist it refuses to guess, so an implicit default can never overwrite
 // one, and lists the names to pass explicitly.
 func omittedLoginProfileName(d *shared.Deps, bypassKeychain, local bool) (string, error) {
@@ -907,6 +908,9 @@ func omittedLoginProfileName(d *shared.Deps, bypassKeychain, local bool) (string
 		return "", loginKeychainError(fmt.Errorf("auth login: %w", err))
 	}
 	if len(names) == 0 {
+		if selected := shared.ResolveProfileName(); selected != "" {
+			return selected, nil
+		}
 		return defaultLoginProfileName, nil
 	}
 	return "", shared.WithDiagnostic(
