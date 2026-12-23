@@ -235,9 +235,13 @@ func migrationPrivateKeyPath(cred Credential, privateKeyDir string, configName s
 			if closeErr := file.Close(); closeErr != nil {
 				return "", false, fmt.Errorf("profile %q private key file could not be closed: %w", cred.Name, closeErr)
 			}
-			return currentPath, false, nil
-		}
-		if !os.IsNotExist(err) {
+			// The file may have been replaced since login. The keychain's key is
+			// the one that belongs to this key ID.
+			fingerprint, err := publicKeySHA256(cred.PrivateKeyPEM)
+			if err != nil || keyFileHolds(currentPath, fingerprint) {
+				return currentPath, false, nil
+			}
+		} else if !os.IsNotExist(err) {
 			return "", false, fmt.Errorf("profile %q private key file could not be read: %w", cred.Name, err)
 		}
 	}
