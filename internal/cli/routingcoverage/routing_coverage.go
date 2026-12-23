@@ -13,13 +13,19 @@ import (
 )
 
 // NewRoutingCoverageCommand returns the routing coverage command group, built
-// on d.
+// on d. Its subcommands run unchanged after a deprecation warning. The short
+// help avoids the "(deprecated by Apple)" suffix, which would drop the command
+// from suggestions although nothing replaces it.
 func NewRoutingCoverageCommand(d *shared.Deps) *ffcli.Command {
-	return shared.NewGroupCommand(d, shared.GroupHelp{
+	group := shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "routing-coverage",
 		ShortUsage: "asc routing-coverage <subcommand> [flags]",
-		ShortHelp:  "Manage routing app coverage files.",
-		LongHelp: `Manage routing app coverage files required for routing apps.
+		ShortHelp:  "Manage routing app coverage files, which Apple has deprecated.",
+		LongHelp: `Manage routing app coverage files.
+
+Apple deprecated geographic coverage files in App Store Connect on
+December 10, 2026, and names no replacement. These commands still send the
+same requests, and print a deprecation warning on stderr.
 
 Examples:
   asc routing-coverage view --version-id "VERSION_ID"
@@ -32,6 +38,20 @@ Examples:
 		newRoutingCoverageCreateCommand(d),
 		newRoutingCoverageDeleteCommand(d),
 	)
+	for _, sub := range group.Subcommands {
+		exec := sub.Exec
+		sub.Exec = func(ctx context.Context, args []string) error {
+			WarnDeprecated(d)
+			return exec(ctx, args)
+		}
+	}
+	return group
+}
+
+// WarnDeprecated prints a one-line stderr warning that Apple deprecated
+// geographic coverage files.
+func WarnDeprecated(d *shared.Deps) {
+	fmt.Fprintln(d.IO.ErrOut, "Warning: Apple deprecated geographic coverage files in App Store Connect on December 10, 2026, and names no replacement.")
 }
 
 func newRoutingCoverageGetCommand(d *shared.Deps) *ffcli.Command {

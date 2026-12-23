@@ -199,6 +199,9 @@ func TestReleaseStageCommandValidatesRoutingCoverageBeforePipeline(t *testing.T)
 	if !strings.Contains(stderr, "--routing-coverage-file is not usable") || !strings.Contains(stderr, "invalid JSON") {
 		t.Fatalf("unexpected stderr: %q", stderr)
 	}
+	if !strings.Contains(stderr, "Warning: Apple deprecated geographic coverage files") {
+		t.Fatalf("stderr = %q, want the deprecation warning", stderr)
+	}
 	if clientCalled {
 		t.Fatal("release pipeline started before routing coverage validation")
 	}

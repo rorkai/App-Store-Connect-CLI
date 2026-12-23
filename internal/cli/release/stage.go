@@ -26,7 +26,7 @@ func newReleaseStageCommand(d *shared.Deps) *ffcli.Command {
 	shared.BindFlagAlias(fs, "build", "build-id")
 	metadataDir := fs.String("metadata-dir", "", "Metadata directory to apply")
 	allowDeletes := fs.Bool("allow-deletes", false, "Allow destructive delete operations when applying --metadata-dir (disables default locale fallback for missing locales)")
-	routingCoverageFile := fs.String("routing-coverage-file", "", "Routing app coverage GeoJSON file to reconcile before readiness")
+	routingCoverageFile := fs.String("routing-coverage-file", "", "Routing app coverage GeoJSON file to reconcile before readiness (deprecated by Apple)")
 	copyMetadataFrom := fs.String("copy-metadata-from", "", "Copy localization metadata from this source version string or version ID")
 	copyFields := shared.BindOnceCSVFlag(fs, "copy-fields", "Comma-separated metadata fields to copy: description, keywords, marketingUrl, promotionalText, supportUrl, whatsNew")
 	excludeFields := shared.BindOnceCSVFlag(fs, "exclude-fields", "Comma-separated metadata fields to exclude from copy")
@@ -143,6 +143,7 @@ Examples:
 			trimmedRoutingCoverageFile := strings.TrimSpace(*routingCoverageFile)
 			var preparedRoutingCoverageFile *routingcoveragecli.PreparedRoutingCoverageFile
 			if trimmedRoutingCoverageFile != "" {
+				routingcoveragecli.WarnDeprecated(d)
 				prepared, prepareErr := routingcoveragecli.PrepareRoutingCoverageFile(d, trimmedRoutingCoverageFile)
 				if prepareErr != nil {
 					return d.UsageErr(fmt.Errorf("--routing-coverage-file is not usable: %w", prepareErr))
