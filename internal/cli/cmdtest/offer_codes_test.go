@@ -673,3 +673,32 @@ func TestOfferCodesGenerateRedeemURLFile(t *testing.T) {
 		t.Fatalf("output file = %q, want %q", got, want)
 	}
 }
+
+// TestOfferCodesGenerateExistingOutputFailsBeforeHTTP guards against creating
+// a batch, which cannot be undone, whose codes then cannot be written.
+func TestOfferCodesGenerateExistingOutputFailsBeforeHTTP(t *testing.T) {
+	t.Cleanup(setRootNow(func() time.Time { return time.Date(2026, 12, 16, 20, 0, 0, 0, time.UTC) }))
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+
+	outputPath := filepath.Join(t.TempDir(), "codes.txt")
+	if err := os.WriteFile(outputPath, []byte("earlier codes\n"), 0o600); err != nil {
+		t.Fatalf("write existing output: %v", err)
+	}
+	_, _, err := runCommand(t, []string{
+		"subscriptions", "offers", "offer-codes", "generate",
+		"--offer-code-id", "offer-1",
+		"--quantity", "500",
+		"--expiration-date", "2026-12-31",
+		"--output", outputPath,
+	})
+	if err == nil || !strings.Contains(err.Error(), "output file already exists") {
+		t.Fatalf("error = %v, want output file already exists", err)
+	}
+	if requests := len(reg.Requests()); requests != 0 {
+		t.Fatalf("expected no request, got %d", requests)
+	}
+}
