@@ -2414,7 +2414,7 @@ func TestCreateDeveloperAppGroupReportsLostReplyAsUnverified(t *testing.T) {
 		"transport failure": abortDeveloperPortalResponse,
 		"server error":      developerPortalBadGatewayResponse,
 		"answer reset after acceptance": func() (*http.Response, error) {
-			return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(iotest.ErrReader(syscall.ECONNRESET))}, nil
+			return developerPortalTestResponse(http.StatusOK, "", http.Header{"X-Test-Reset": {"1"}}), nil
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -2431,6 +2431,15 @@ func TestCreateDeveloperAppGroupReportsLostReplyAsUnverified(t *testing.T) {
 					return nil, nil
 				}
 			})
+			transport := client.httpClient.Transport
+			client.httpClient = &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+				response, err := transport.RoundTrip(request)
+				if err == nil && response.Header.Get("X-Test-Reset") != "" {
+					_ = response.Body.Close()
+					response.Body = io.NopCloser(iotest.ErrReader(syscall.ECONNRESET))
+				}
+				return response, err
+			})}
 			_, err := client.CreateDeveloperAppGroup(context.Background(), DeveloperAppGroupCreateRequest{Name: "Shared", Identifier: "group.com.example.shared"})
 			var unverified *DeveloperAppGroupUnverifiedError
 			if !errors.As(err, &unverified) || !strings.Contains(err.Error(), "asc web app-groups list") {
