@@ -488,6 +488,8 @@ func TestMetadataKeywordsImportReadsProviderInput(t *testing.T) {
 		{name: "json with a byte order mark", format: "json", input: bom + `[{"locale":"fr-FR","keywords":"habit tracker,mood journal"}]`, wantLocale: "fr-FR"},
 		{name: "json language field", format: "json", input: `[{"language":"fr-FR","keywords":"habit tracker,mood journal"}]`, wantLocale: "fr-FR"},
 		{name: "json lang field", format: "json", input: `{"lang":"fr-FR","keywords":"habit tracker,mood journal"}`, wantLocale: "fr-FR"},
+		{name: "json null language field", format: "json", input: `[{"language":null,"keywords":"habit tracker,mood journal"}]`, wantLocale: "en-US"},
+		{name: "json blank lang field before a language field", format: "json", input: `[{"lang":" ","language":"fr-FR","keywords":"habit tracker,mood journal"}]`, wantLocale: "fr-FR"},
 		{name: "json locale key wins over a language field", format: "json", input: `{"fr-FR":{"language":"French","keywords":"habit tracker,mood journal"}}`, wantLocale: "fr-FR"},
 	}
 
