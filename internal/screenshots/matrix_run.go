@@ -61,6 +61,10 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 	if err != nil {
 		return nil, newMatrixValidationError(err)
 	}
+	matrixPlan, cells, err = selectMatrixCells(matrixPlan, cells, options)
+	if err != nil {
+		return nil, err
+	}
 	concurrency, attempts, backoff, err := resolveMatrixExecution(matrixPlan.Execution, options)
 	if err != nil {
 		return nil, newMatrixValidationError(err)
@@ -88,6 +92,18 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 	if strings.TrimSpace(matrixPlan.Output.ReviewDir) == "" {
 		reviewDir = resolveMatrixArtifactPath(baseDir, defaultMatrixReviewDir)
 	}
+	var inputs []string
+	if options.Resume {
+		if len(matrixPlan.Inputs) == 0 {
+			return nil, &MatrixValidationError{Flag: "--resume", Err: errors.New("--resume requires inputs in the matrix plan, such as the path of the built app")}
+		}
+		if inputs, err = hashMatrixInputs(ctx, baseDir, matrixPlan.Inputs, []string{rawDir, framedDir, reviewDir}); err != nil {
+			if ctx.Err() != nil {
+				return nil, err
+			}
+			return nil, newMatrixValidationError(err)
+		}
+	}
 	planPath := matrixPath
 	if strings.TrimSpace(planPath) == "" {
 		planPath = matrixPlan.sourcePath
@@ -113,6 +129,7 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 		for _, name := range matrixReviewGeneratedFiles {
 			paths = append(paths, filepath.Join(reviewDir, name))
 		}
+		paths = append(paths, filepath.Join(reviewDir, matrixResumeStateName))
 		for _, cell := range cells {
 			paths = append(paths, cell.RawPaths...)
 			if matrixPlan.Output.Frame.Enabled {
@@ -156,11 +173,12 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 	}
 	deviceFailures := make(map[string]matrixDeviceFailure)
 	var preflightErr error
+	var models map[string]string
 	discoveryStarted := ctx.Err() == nil
 	if deps.CheckDevice == nil && useDefaultDeviceCheck {
 		deps.inventory = &matrixInventory{until: time.Now().Add(5 * time.Second), plan: matrixPlan}
 		var failures map[string]matrixDeviceFailure
-		failures, preflightErr = checkMatrixDevices(ctx, matrixPlan)
+		failures, models, preflightErr = checkMatrixDevices(ctx, matrixPlan)
 		for _, device := range matrixPlan.Devices {
 			for _, udid := range device.simulators() {
 				if failure, failed := failures[normalizeMatrixUDID(udid)]; failed {
@@ -312,6 +330,17 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 			runErr = errors.Join(runErr, outputRootErr)
 		}
 	}
+	if runErr == nil && options.Resume {
+		if deps.resume, runErr = loadMatrixResume(ctx, reviewRoot, base, matrixPlan, cells, inputs, models); runErr != nil {
+			markMatrixOutputFailure(result)
+		} else {
+			for i, cell := range cells {
+				if restored, ok := deps.resume.restore(ctx, cell, outputRoots); ok {
+					result.Cells[i] = restored
+				}
+			}
+		}
+	}
 	if runErr == nil {
 		runErr = executeMatrixCells(ctx, cells, deviceFailures, base, matrixPlan, concurrency, attempts, backoff, deps, outputRoots, result)
 	}
@@ -350,6 +379,10 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 		}
 	}
 	countMatrixResultStatuses(result)
+	if deps.resume != nil && deps.resume.err != nil {
+		result.Status = MatrixCellFailed
+		runErr = errors.Join(runErr, deps.resume.err)
+	}
 	if matrixBeforeReviewPublishForTest != nil {
 		matrixBeforeReviewPublishForTest()
 	}
@@ -456,7 +489,7 @@ func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures 
 		}
 		pool := &matrixCellPool{simulators: len(device.simulators())}
 		for index, cell := range cells {
-			if cell.Device == device.ID {
+			if cell.Device == device.ID && !result.Cells[index].Skipped {
 				pool.pending = append(pool.pending, index)
 			}
 		}
@@ -513,6 +546,7 @@ func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures 
 						cell.UDID = q.udid
 						result.Cells[index] = runMatrixCellAfterLock(ctx, cell, base, matrixPlan, attempts, backoff, deps, outputRoots, &q.guard, started, release, err)
 					}
+					deps.resume.record(result.Cells[index])
 					skipped = 0
 					if (q.guard.blocked || matrixSimulatorFailed(result.Cells[index])) && q.pool.leave() {
 						break

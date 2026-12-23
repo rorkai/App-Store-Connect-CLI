@@ -896,6 +896,7 @@ func matrixReviewCellOutput(cell MatrixCellResult) asc.MatrixCellResult {
 		Appearance:          cell.Appearance,
 		Content:             cell.Content,
 		Status:              cell.Status,
+		Skipped:             cell.Skipped,
 		Attempts:            cell.Attempts,
 		DurationMS:          cell.DurationMS,
 		SimulatorLockWaitMS: cell.SimulatorLockWaitMS,

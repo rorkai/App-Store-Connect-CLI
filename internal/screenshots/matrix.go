@@ -51,6 +51,8 @@ var (
 // must be reported with CLI usage semantics before any run side effect.
 type MatrixValidationError struct {
 	Err error
+	// Flag names the command-line flag at fault; empty means the plan.
+	Flag string
 }
 
 func (e *MatrixValidationError) Error() string {
@@ -165,6 +167,9 @@ type MatrixPlan struct {
 	ContentVariants []MatrixContentVariant `json:"content_variants"`
 	Execution       MatrixExecution        `json:"execution,omitempty"`
 	Output          MatrixOutput           `json:"output,omitempty"`
+	// Inputs are files or directories, such as the built app, whose content
+	// decides whether a resumed run captures again.
+	Inputs []string `json:"inputs,omitempty"`
 
 	sourcePath string
 }
@@ -201,6 +206,7 @@ type MatrixCellResult struct {
 	Appearance          string                        `json:"appearance"`
 	Content             string                        `json:"contentVariant"`
 	Status              string                        `json:"status"`
+	Skipped             bool                          `json:"skipped,omitempty"`
 	Attempts            int                           `json:"attempts"`
 	DurationMS          int64                         `json:"durationMs"`
 	SimulatorLockWaitMS int64                         `json:"simulatorLockWaitMs,omitempty"`
@@ -247,6 +253,7 @@ type MatrixResult struct {
 	Status        string              `json:"status"`
 	TotalCells    int                 `json:"totalCells"`
 	Succeeded     int                 `json:"succeeded"`
+	Skipped       int                 `json:"skipped,omitempty"`
 	Failed        int                 `json:"failed"`
 	Canceled      int                 `json:"canceled"`
 	Retried       int                 `json:"retried"`
@@ -271,6 +278,14 @@ type MatrixOptions struct {
 	MaxAttemptsSet    bool
 	RetryBackoff      time.Duration
 	RetryBackoffSet   bool
+	// Resume skips cells that an earlier resumable run completed with the same
+	// settings and inputs.
+	Resume bool
+	// Devices, Locales, and ContentVariants limit the run to these plan values.
+	// Empty selects all.
+	Devices         []string
+	Locales         []string
+	ContentVariants []string
 }
 
 // MatrixAppearance controls simulator appearance state around a cell.
@@ -284,6 +299,7 @@ type MatrixAppearance interface {
 // changing the normal command behavior.
 type MatrixDependencies struct {
 	inventory *matrixInventory
+	resume    *matrixResume
 	progress  func(MatrixProgressEvent)
 	RunPlan   func(context.Context, *Plan) (*RunResult, error)
 	// RunPlanRooted is the matrix-only provider contract. The destination root

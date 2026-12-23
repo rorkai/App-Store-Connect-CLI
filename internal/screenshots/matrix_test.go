@@ -930,7 +930,7 @@ printf '%s\n' '{"devices":{"runtime":[{"udid":"SIM-UDID","state":"Booted","isAva
 			Frame: MatrixFrame{Enabled: true, DeviceByMatrixDevice: map[string]string{"iphone-demo": "iphone-17-pro"}},
 		},
 	}
-	failures, err := checkMatrixDevices(context.Background(), plan)
+	failures, _, err := checkMatrixDevices(context.Background(), plan)
 	if err != nil {
 		t.Fatalf("checkMatrixDevices() error = %v", err)
 	}
@@ -946,7 +946,7 @@ func TestCheckMatrixDevicesRejectsMixedPool(t *testing.T) {
 echo '{"devices":{"iOS":[{"udid":"A","state":"Booted","isAvailable":true,"name":"One","deviceTypeIdentifier":"iPhone-17"},{"udid":"B","state":"Booted","isAvailable":true,"name":"Two","deviceTypeIdentifier":"iPhone-17-Pro"}]}}'
 `)
 	t.Setenv("PATH", binDir)
-	failures, err := checkMatrixDevices(t.Context(), &MatrixPlan{Devices: []MatrixDevice{{ID: "phone", UDIDs: []string{"A", "B"}}}})
+	failures, _, err := checkMatrixDevices(t.Context(), &MatrixPlan{Devices: []MatrixDevice{{ID: "phone", UDIDs: []string{"A", "B"}}}})
 	if err != nil || len(failures) != 1 || failures["b"].Code != matrixPreflightPoolMismatch {
 		t.Fatalf("failures = %v, error = %v; want the second model rejected", failures, err)
 	}

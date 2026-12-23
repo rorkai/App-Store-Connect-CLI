@@ -104,6 +104,12 @@ func validateMatrixPlan(plan *MatrixPlan, base *Plan, outputBaseDir string) erro
 		}
 	}
 
+	for i, input := range plan.Inputs {
+		if strings.TrimSpace(input) == "" {
+			return fmt.Errorf("inputs[%d] must not be empty", i)
+		}
+	}
+
 	cellCount := len(plan.Devices) * len(plan.Locales) * len(plan.Appearances) * len(plan.ContentVariants)
 	if cellCount > maxMatrixCells {
 		return fmt.Errorf("matrix expands to %d cells; maximum is %d", cellCount, maxMatrixCells)

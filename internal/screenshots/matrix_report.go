@@ -220,7 +220,7 @@ func newMatrixCellError(stage, code, message string) *MatrixCellError {
 
 func countMatrixResultStatuses(result *MatrixResult) {
 	result.Succeeded, result.Failed, result.Canceled, result.CleanupFailed = 0, 0, 0, 0
-	result.Retried = 0
+	result.Retried, result.Skipped = 0, 0
 	for _, cell := range result.Cells {
 		if cell.Attempts > 1 {
 			result.Retried += cell.Attempts - 1
@@ -228,6 +228,9 @@ func countMatrixResultStatuses(result *MatrixResult) {
 		switch cell.Status {
 		case MatrixCellSuccess:
 			result.Succeeded++
+			if cell.Skipped {
+				result.Skipped++
+			}
 		case MatrixCellCanceled:
 			result.Canceled++
 		case MatrixCellCleanupFailed:

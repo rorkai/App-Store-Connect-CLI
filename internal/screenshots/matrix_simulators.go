@@ -131,7 +131,7 @@ func (m *matrixInventory) verify(ctx context.Context, udid string) error {
 		return err
 	}
 	if now := time.Now(); !now.Before(m.until) {
-		failures, err := checkMatrixDevices(ctx, m.plan)
+		failures, _, err := checkMatrixDevices(ctx, m.plan)
 		if err != nil {
 			return err
 		}
@@ -146,15 +146,17 @@ func (m *matrixInventory) verify(ctx context.Context, udid string) error {
 }
 
 // checkMatrixDevices returns the failures of the plan's simulators, keyed by
-// normalized UDID.
-func checkMatrixDevices(ctx context.Context, plan *MatrixPlan) (map[string]matrixDeviceFailure, error) {
+// normalized UDID, and the simulator model and runtime of each device ID.
+func checkMatrixDevices(ctx context.Context, plan *MatrixPlan) (map[string]matrixDeviceFailure, map[string]string, error) {
 	failures := make(map[string]matrixDeviceFailure)
+	models := make(map[string]string)
 	devices, inventoryErr := readMatrixSimulatorInventory(ctx)
 	if inventoryErr != nil && isMatrixContextTermination(inventoryErr) {
-		return nil, inventoryErr
+		return nil, nil, inventoryErr
 	}
 	for _, device := range plan.Devices {
 		first, _ := findMatrixSimulatorDevice(devices, device.simulators()[0])
+		models[device.ID] = first.DeviceTypeIdentifier + " " + first.runtime
 		for _, udid := range device.simulators() {
 			candidate, found := findMatrixSimulatorDevice(devices, udid)
 			if inventoryErr != nil || !found || validateMatrixSimulatorDevice(candidate) != nil {
@@ -188,7 +190,7 @@ func checkMatrixDevices(ctx context.Context, plan *MatrixPlan) (map[string]matri
 			}
 		}
 	}
-	return failures, inventoryErr
+	return failures, models, inventoryErr
 }
 
 func findMatrixSimulatorDevice(devices []matrixSimulatorDevice, udid string) (matrixSimulatorDevice, bool) {

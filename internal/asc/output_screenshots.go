@@ -21,6 +21,7 @@ type MatrixResult struct {
 	Status        string              `json:"status"`
 	TotalCells    int                 `json:"totalCells"`
 	Succeeded     int                 `json:"succeeded"`
+	Skipped       int                 `json:"skipped,omitempty"`
 	Failed        int                 `json:"failed"`
 	Canceled      int                 `json:"canceled"`
 	Retried       int                 `json:"retried"`
@@ -37,6 +38,7 @@ type MatrixCellResult struct {
 	Appearance          string                    `json:"appearance"`
 	Content             string                    `json:"contentVariant"`
 	Status              string                    `json:"status"`
+	Skipped             bool                      `json:"skipped,omitempty"`
 	Attempts            int                       `json:"attempts"`
 	DurationMS          int64                     `json:"durationMs"`
 	SimulatorLockWaitMS int64                     `json:"simulatorLockWaitMs,omitempty"`
@@ -136,6 +138,7 @@ func matrixResultTables(result *MatrixResult, render func([]string, [][]string))
 		{"Status", result.Status},
 		{"Total Cells", strconv.Itoa(result.TotalCells)},
 		{"Succeeded", strconv.Itoa(result.Succeeded)},
+		{"Skipped", strconv.Itoa(result.Skipped)},
 		{"Failed", strconv.Itoa(result.Failed)},
 		{"Cleanup Failed", strconv.Itoa(result.CleanupFailed)},
 		{"Canceled", strconv.Itoa(result.Canceled)},
