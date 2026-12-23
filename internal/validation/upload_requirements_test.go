@@ -36,6 +36,12 @@ func TestUploadRequirementChecks(t *testing.T) {
 			want:     map[string]Severity{CheckUploadRequirementMinOS: SeverityWarning, CheckUploadRequirementSDKUnverified: SeverityInfo},
 		},
 		{
+			name:     "target below the current minimum warns before the next requirement",
+			platform: "IOS",
+			build:    &Build{ID: "b", MinOSVersion: "12.0"},
+			want:     map[string]Severity{CheckUploadRequirementMinOS: SeverityWarning, CheckUploadRequirementSDKUnverified: SeverityInfo},
+		},
+		{
 			name:     "target at the minimum never proves the SDK",
 			platform: "IOS",
 			build:    &Build{ID: "b", MinOSVersion: "15.0"},

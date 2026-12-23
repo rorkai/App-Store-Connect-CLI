@@ -46,6 +46,15 @@ var upcomingUploadRequirement = uploadRequirement{
 	watchSDK: "watchOS",
 }
 
+// currentDeploymentTarget is the deployment target rule in force until
+// upcomingUploadRequirement, published at
+// https://developer.apple.com/news/upcoming-requirements/.
+var currentDeploymentTarget = uploadRequirement{
+	effective:      time.Date(2026, time.September, 9, 0, 0, 0, 0, time.UTC),
+	effectiveLabel: "September 9, 2026",
+	iosTargetMajor: 13,
+}
+
 func (requirement uploadRequirement) timing(now time.Time) string {
 	if now.Before(requirement.effective) {
 		return "Starting " + requirement.effectiveLabel
@@ -98,10 +107,13 @@ func uploadRequirementChecks(platform string, build *Build, sdkName string, now 
 
 func deploymentTargetChecks(requirement uploadRequirement, build *Build, now time.Time) []CheckResult {
 	target := strings.TrimSpace(build.MinOSVersion)
+	major, ok := leadingVersionMajor(target)
+	if ok && major < currentDeploymentTarget.iosTargetMajor && !now.Before(currentDeploymentTarget.effective) && now.Before(requirement.effective) {
+		requirement = currentDeploymentTarget
+	}
 	rule := fmt.Sprintf("%s, iOS and iPadOS apps uploaded to App Store Connect must target iOS %d or later", requirement.timing(now), requirement.iosTargetMajor)
 	check := CheckResult{Field: "minOsVersion", ResourceType: "build", ResourceID: strings.TrimSpace(build.ID)}
 
-	major, ok := leadingVersionMajor(target)
 	switch {
 	case !ok:
 		check.ID = CheckUploadRequirementMinOSUnverified
