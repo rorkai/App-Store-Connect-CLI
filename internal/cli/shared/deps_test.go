@@ -218,7 +218,7 @@ func TestDepsUsageErrorsMatchProcessVariantsOnDepsStderr(t *testing.T) {
 			getResp: &asc.AppStoreVersionLocalizationsResponse{Data: []asc.Resource[asc.AppStoreVersionLocalizationAttributes]{
 				{ID: "existing-loc", Attributes: asc.AppStoreVersionLocalizationAttributes{Locale: "en-US"}},
 			}},
-			updateErrs: []error{errors.New("An attribute value is not acceptable for the current resource state. The attribute 'whatsNew' is not editable.")},
+			updateErrs: []error{whatsNewLockedError()},
 		}
 	}
 	whatsNew := map[string]map[string]string{"en-US": {"description": "A description", "whatsNew": "Bug fixes"}}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -537,7 +538,7 @@ func uploadPrevalidatedVersionLocalizationsWithWarningsTo(ctx context.Context, s
 				resp, err := client.UpdateAppStoreVersionLocalizationFields(requestCtx, existingID, updateFields)
 				// A rejected whatsNew mutation is known not to have applied, so the
 				// documented initial-release fallback remains safe to send immediately.
-				if err != nil && strings.TrimSpace(updateFields["whatsNew"]) != "" && isWhatsNewUnsupportedError(err) {
+				if err != nil && strings.TrimSpace(updateFields["whatsNew"]) != "" && IsWhatsNewOnlyStateError(err) {
 					mu.Lock()
 					fmt.Fprintln(stderr, "Warning: 'whatsNew' cannot be set for this version (initial releases have no What's New section). Retrying without it.")
 					mu.Unlock()
@@ -790,28 +791,20 @@ func cloneLocalizationValues(values map[string]string) map[string]string {
 	return clone
 }
 
-func isWhatsNewUnsupportedError(err error) bool {
-	if err == nil {
+// IsWhatsNewOnlyStateError reports whether App Store Connect refused a write
+// only because it set whatsNew: every error is a 409 STATE_ERROR naming
+// whatsNew, as Apple answers a PATCH that sets it on an app's first version.
+func IsWhatsNewOnlyStateError(err error) bool {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusConflict || len(apiErr.Entries) == 0 {
 		return false
 	}
-	if apiErr, ok := errors.AsType[*asc.APIError](err); ok {
-		if containsWhatsNewToken(apiErr.Code) || containsWhatsNewToken(apiErr.Title) || containsWhatsNewToken(apiErr.Detail) {
-			return true
+	for _, entry := range apiErr.Entries {
+		if entry.Code != "STATE_ERROR" || !strings.Contains(entry.Detail, "'whatsNew'") {
+			return false
 		}
 	}
-	return containsWhatsNewToken(err.Error())
-}
-
-func containsWhatsNewToken(value string) bool {
-	normalized := strings.ToLower(strings.TrimSpace(value))
-	if normalized == "" {
-		return false
-	}
-	normalized = strings.ReplaceAll(normalized, "'", "")
-	normalized = strings.ReplaceAll(normalized, "-", "")
-	normalized = strings.ReplaceAll(normalized, "_", "")
-	normalized = strings.ReplaceAll(normalized, " ", "")
-	return strings.Contains(normalized, "whatsnew")
+	return true
 }
 
 func uploadLocalizationValues(valuesByLocale map[string]map[string]string, existing map[string]string, dryRun bool, handler func(locale string, values map[string]string, existingID string) (asc.LocalizationUploadLocaleResult, error)) ([]asc.LocalizationUploadLocaleResult, error) {

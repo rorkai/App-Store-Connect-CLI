@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -823,6 +824,19 @@ func captureStderr(t *testing.T, fn func()) string {
 	return <-done
 }
 
+// whatsNewLockedError is App Store Connect's refusal of whatsNew on an app's
+// first version.
+func whatsNewLockedError() error {
+	const detail = "Attribute 'whatsNew' cannot be edited at this time"
+	return &asc.APIError{
+		StatusCode: http.StatusConflict,
+		Code:       "STATE_ERROR",
+		Title:      "The request cannot be fulfilled because of the state of another resource.",
+		Detail:     detail,
+		Entries:    []asc.APIErrorEntry{{Code: "STATE_ERROR", Detail: detail}},
+	}
+}
+
 func TestUploadVersionLocalizations_RetriesWithoutWhatsNewOnInitialReleaseError(t *testing.T) {
 	client := &stubVersionLocalizationClient{
 		getResp: &asc.AppStoreVersionLocalizationsResponse{
@@ -836,7 +850,7 @@ func TestUploadVersionLocalizations_RetriesWithoutWhatsNewOnInitialReleaseError(
 			},
 		},
 		updateErrs: []error{
-			errors.New("An attribute value is not acceptable for the current resource state. The attribute 'whatsNew' is not editable."),
+			whatsNewLockedError(),
 		},
 	}
 
@@ -905,6 +919,37 @@ func TestUploadVersionLocalizations_DoesNotRetryWhenErrorIsUnrelated(t *testing.
 	}
 }
 
+func TestUploadVersionLocalizations_ReportsRefusedWhatsNewText(t *testing.T) {
+	const detail = "What's New In This Version in English (U.S.) must not contain markup language (for example, HTML tags)."
+	client := &stubVersionLocalizationClient{
+		getResp: &asc.AppStoreVersionLocalizationsResponse{
+			Data: []asc.Resource[asc.AppStoreVersionLocalizationAttributes]{
+				{ID: "existing-loc", Attributes: asc.AppStoreVersionLocalizationAttributes{Locale: "en-US"}},
+			},
+		},
+		updateErrs: []error{&asc.APIError{
+			StatusCode: http.StatusConflict,
+			Code:       "ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS",
+			Title:      "An attribute value has invalid characters.",
+			Detail:     detail,
+			Entries:    []asc.APIErrorEntry{{Code: "ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS", Detail: detail}},
+		}},
+	}
+
+	results, err := DefaultDeps().UploadVersionLocalizations(context.Background(), client, "version-id", map[string]map[string]string{
+		"en-US": {"description": "A description", "whatsNew": "Bug fixes <!-- draft -->"},
+	}, false)
+	if err == nil || !strings.Contains(err.Error(), detail) {
+		t.Fatalf("expected the refusal of the release notes, got %v", err)
+	}
+	if len(results) != 1 || results[0].Status != "failed" {
+		t.Fatalf("expected a failed locale, got %+v", results)
+	}
+	if len(client.updateCalls) != 1 {
+		t.Fatalf("expected the notes not to be dropped in a second update, got %d updates", len(client.updateCalls))
+	}
+}
+
 func TestUploadVersionLocalizations_DoesNotRetryWhenWhatsNewIsEmpty(t *testing.T) {
 	client := &stubVersionLocalizationClient{
 		getResp: &asc.AppStoreVersionLocalizationsResponse{
@@ -918,7 +963,7 @@ func TestUploadVersionLocalizations_DoesNotRetryWhenWhatsNewIsEmpty(t *testing.T
 			},
 		},
 		updateErrs: []error{
-			errors.New("The attribute 'whatsNew' is not editable for this version"),
+			whatsNewLockedError(),
 		},
 	}
 
@@ -1044,19 +1089,6 @@ func TestUploadVersionLocalizationsWithWarnings_AppliedCompleteCreateDoesNotWarn
 	}
 	if len(client.createCalls) != 1 {
 		t.Fatalf("expected one create call, got %d", len(client.createCalls))
-	}
-}
-
-func TestIsWhatsNewUnsupportedError(t *testing.T) {
-	apiErr := &asc.APIError{
-		Title:  "ENTITY_ERROR.ATTRIBUTE.INVALID",
-		Detail: "The attribute 'whatsNew' cannot be set for this resource state.",
-	}
-	if !isWhatsNewUnsupportedError(apiErr) {
-		t.Fatal("expected API error with whatsNew detail to be recognized")
-	}
-	if isWhatsNewUnsupportedError(errors.New("timeout")) {
-		t.Fatal("did not expect unrelated error to match")
 	}
 }
 
