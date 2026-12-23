@@ -214,10 +214,14 @@ Examples:
 
 				varID := ""
 				action := "created"
+				isLocked := *locked
 				for _, v := range existing {
 					if strings.EqualFold(v.Name, varName) {
 						varID = v.ID
 						action = "updated"
+						if !shared.FlagProvided(fs, "locked") {
+							isLocked = v.IsLocked
+						}
 						if len(wfIDs) == 0 {
 							for _, ws := range v.RelatedWorkflowSummaries {
 								wfIDs = append(wfIDs, ws.ID)
@@ -233,7 +237,7 @@ Examples:
 				req := webcore.CIProductEnvVarRequest{
 					Name:        varName,
 					Value:       envValue,
-					IsLocked:    *locked,
+					IsLocked:    isLocked,
 					WorkflowIDs: wfIDs,
 				}
 				if _, err := client.SetCIProductEnvVar(requestCtx, teamID, pid, varID, req); err != nil {
@@ -248,7 +252,7 @@ Examples:
 					ProductID: pid,
 					Name:      varName,
 					Type:      varType,
-					Locked:    *locked,
+					Locked:    isLocked,
 					Action:    action,
 				}
 				return nil
