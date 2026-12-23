@@ -50,6 +50,9 @@ func validateScreenshotListing(d *shared.Deps, rawPath, displayType string, expe
 	if err != nil {
 		return nil, markMediaInput(err, shared.DiagnosticFileNotFound)
 	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("refusing to read symlink %q", rawPath)), shared.DiagnosticInvalidInput, "--path")
+	}
 	if !info.IsDir() {
 		return nil, screenshotListingLayoutError(fmt.Errorf("--fan-out needs --path %q to be a directory with one folder per locale, such as en-US", rawPath))
 	}

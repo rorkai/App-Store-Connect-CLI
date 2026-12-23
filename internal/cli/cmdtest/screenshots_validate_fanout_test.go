@@ -98,6 +98,14 @@ func TestScreenshotsValidateListingFlagErrors(t *testing.T) {
 		t.Fatalf("exit=%d stderr=%q; want an invalid_input error that says to remove --fan-out for a folder without locales", code, stderr)
 	}
 
+	link := filepath.Join(t.TempDir(), "listing")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr, code := runWithDeps(t, nil, "screenshots", "validate", "--path", link, "--device-type", "IPHONE_65", "--fan-out"); code != 1 || !strings.Contains(stderr, "refusing to read symlink") {
+		t.Fatalf("exit=%d stderr=%q; want the symlink named as the problem, not a missing directory", code, stderr)
+	}
+
 	for _, test := range []struct {
 		name string
 		args []string
