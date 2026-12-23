@@ -22,7 +22,7 @@ func validateMatrixPlan(plan *MatrixPlan, base *Plan, outputBaseDir string) erro
 	if err := validatePlan(base); err != nil {
 		return fmt.Errorf("base plan: %w", err)
 	}
-	if err := validateMatrixBaseScreenshots(base); err != nil {
+	if err := validateMatrixScreenshots(base, "base plan"); err != nil {
 		return err
 	}
 	if len(plan.Devices) == 0 || len(plan.Locales) == 0 || len(plan.Appearances) == 0 || len(plan.ContentVariants) == 0 {
@@ -43,14 +43,22 @@ func validateMatrixPlan(plan *MatrixPlan, base *Plan, outputBaseDir string) erro
 			return fmt.Errorf("device id %q must be unique", device.ID)
 		}
 		seenIDs[idKey] = struct{}{}
-		if device.UDID == "" {
-			return fmt.Errorf("device %q udid is required", device.ID)
+		if device.UDID != "" && device.UDIDs != nil {
+			return fmt.Errorf("device %q must set only one of udid or udids", device.ID)
 		}
-		udidKey := normalizeMatrixUDID(device.UDID)
-		if _, exists := seenUDIDs[udidKey]; exists {
-			return fmt.Errorf("device udid values must be unique")
+		for j, udid := range device.UDIDs {
+			device.UDIDs[j] = strings.TrimSpace(udid)
 		}
-		seenUDIDs[udidKey] = struct{}{}
+		for _, udid := range device.simulators() {
+			if udid == "" {
+				return fmt.Errorf("device %q udid or non-empty udids is required", device.ID)
+			}
+			udidKey := normalizeMatrixUDID(udid)
+			if _, exists := seenUDIDs[udidKey]; exists {
+				return fmt.Errorf("device udid values must be unique")
+			}
+			seenUDIDs[udidKey] = struct{}{}
+		}
 	}
 
 	seenLocales := make(map[string]struct{}, len(plan.Locales))
@@ -93,6 +101,21 @@ func validateMatrixPlan(plan *MatrixPlan, base *Plan, outputBaseDir string) erro
 		seenContent[contentKey] = struct{}{}
 		if err := validateLiteralLaunchArguments(variant.LaunchArguments); err != nil {
 			return fmt.Errorf("content variant %q: %w", variant.ID, err)
+		}
+		if variant.Steps != nil {
+			own, label := variant.plan(base), fmt.Sprintf("content variant %q", variant.ID)
+			if err := validatePlan(own); err != nil {
+				return fmt.Errorf("%s: %w", label, err)
+			}
+			if err := validateMatrixScreenshots(own, label); err != nil {
+				return err
+			}
+		}
+	}
+
+	for i, input := range plan.Inputs {
+		if strings.TrimSpace(input) == "" {
+			return fmt.Errorf("inputs[%d] must not be empty", i)
 		}
 	}
 
@@ -457,23 +480,23 @@ func resolveMatrixValidationPath(baseDir, path string) string {
 	return filepath.Clean(abs)
 }
 
-func validateMatrixBaseScreenshots(base *Plan) error {
+func validateMatrixScreenshots(plan *Plan, label string) error {
 	hasScreenshot := false
-	for i, step := range base.Steps {
+	for i, step := range plan.Steps {
 		if step.Action != ActionScreenshot {
 			continue
 		}
 		name := strings.TrimSpace(stringValue(step.Name))
 		if !isSafeMatrixPathComponent(name) {
-			return fmt.Errorf("base plan screenshot at steps[%d] has unsafe name %q", i+1, name)
+			return fmt.Errorf("%s screenshot at steps[%d] has unsafe name %q", label, i+1, name)
 		}
 		hasScreenshot = true
 	}
 	if !hasScreenshot {
-		return errors.New("base plan must contain at least one screenshot step")
+		return fmt.Errorf("%s must contain at least one screenshot step", label)
 	}
-	if err := validateLiteralLaunchArguments(base.App.LaunchArguments); err != nil {
-		return fmt.Errorf("base plan app.launch_arguments: %w", err)
+	if err := validateLiteralLaunchArguments(plan.App.LaunchArguments); err != nil {
+		return fmt.Errorf("%s app.launch_arguments: %w", label, err)
 	}
 	return nil
 }

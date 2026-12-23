@@ -23,6 +23,7 @@ type matrixSimulatorDevice struct {
 	IsAvailable          bool   `json:"isAvailable"`
 	Name                 string `json:"name"`
 	DeviceTypeIdentifier string `json:"deviceTypeIdentifier"`
+	runtime              string
 }
 
 func readMatrixSimulatorInventory(ctx context.Context) ([]matrixSimulatorDevice, error) {
@@ -61,7 +62,7 @@ func readMatrixSimulatorInventoryWithTimeout(ctx context.Context, timeout time.D
 		return nil, errInvalidSimulatorInventory
 	}
 	devices := make([]matrixSimulatorDevice, 0)
-	for _, runtimeDevices := range inventory.Devices {
+	for runtime, runtimeDevices := range inventory.Devices {
 		if runtimeDevices == nil {
 			return nil, errInvalidSimulatorInventory
 		}
@@ -69,6 +70,7 @@ func readMatrixSimulatorInventoryWithTimeout(ctx context.Context, timeout time.D
 			if strings.TrimSpace(device.UDID) == "" {
 				return nil, errInvalidSimulatorInventory
 			}
+			device.runtime = runtime
 			devices = append(devices, device)
 		}
 	}
@@ -77,6 +79,7 @@ func readMatrixSimulatorInventoryWithTimeout(ctx context.Context, timeout time.D
 
 const (
 	matrixPreflightSimulatorNotReady = "simulator_not_ready"
+	matrixPreflightPoolMismatch      = "simulator_pool_mismatch"
 	matrixPreflightFrameMismatch     = "frame_family_mismatch"
 	matrixPreflightFamilyUnknown     = "simulator_family_unknown"
 	matrixPreflightMappingInvalid    = "frame_mapping_invalid"
@@ -121,66 +124,73 @@ func (m *matrixInventory) invalidate() {
 	m.until = time.Time{}
 }
 
-func (m *matrixInventory) verify(ctx context.Context, device string) error {
+func (m *matrixInventory) verify(ctx context.Context, udid string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if now := time.Now(); !now.Before(m.until) {
-		failures, err := checkMatrixDevices(ctx, m.plan)
+		failures, _, err := checkMatrixDevices(ctx, m.plan)
 		if err != nil {
 			return err
 		}
 		m.failures = failures
 		m.until = now.Add(5 * time.Second)
 	}
-	if failure, failed := m.failures[device]; failed {
+	if failure, failed := m.failures[normalizeMatrixUDID(udid)]; failed {
 		m.until = time.Time{}
 		return errors.New(failure.Message)
 	}
 	return nil
 }
 
-func checkMatrixDevices(ctx context.Context, plan *MatrixPlan) (map[string]matrixDeviceFailure, error) {
+// checkMatrixDevices returns the failures of the plan's simulators, keyed by
+// normalized UDID, and the simulator model and runtime of each device ID.
+func checkMatrixDevices(ctx context.Context, plan *MatrixPlan) (map[string]matrixDeviceFailure, map[string]string, error) {
 	failures := make(map[string]matrixDeviceFailure)
+	models := make(map[string]string)
 	devices, inventoryErr := readMatrixSimulatorInventory(ctx)
 	if inventoryErr != nil && isMatrixContextTermination(inventoryErr) {
-		return nil, inventoryErr
+		return nil, nil, inventoryErr
 	}
 	for _, device := range plan.Devices {
-		if inventoryErr != nil {
-			failures[device.ID] = matrixDeviceFailure{
-				Code:    matrixPreflightSimulatorNotReady,
-				Message: "target simulator is not ready",
-			}
-			continue
-		}
-		candidate, found := findMatrixSimulatorDevice(devices, device.UDID)
-		if !found || validateMatrixSimulatorDevice(candidate) != nil {
-			failures[device.ID] = matrixDeviceFailure{
-				Code:    matrixPreflightSimulatorNotReady,
-				Message: "target simulator is not ready",
-			}
-			continue
-		}
-		if plan.Output.Frame.Enabled {
-			frame, _ := matrixFrameMappingForDevice(plan.Output.Frame.DeviceByMatrixDevice, device.ID)
-			if err := validateMatrixFrameMappingForSimulator(device.ID, frame, candidate); err != nil {
-				failure := matrixDeviceFailure{
-					Code:    matrixPreflightFrameMismatch,
-					Message: "configured frame does not match simulator family",
+		first, _ := findMatrixSimulatorDevice(devices, device.simulators()[0])
+		models[device.ID] = first.DeviceTypeIdentifier + " " + first.runtime
+		for _, udid := range device.simulators() {
+			candidate, found := findMatrixSimulatorDevice(devices, udid)
+			if inventoryErr != nil || !found || validateMatrixSimulatorDevice(candidate) != nil {
+				failures[normalizeMatrixUDID(udid)] = matrixDeviceFailure{
+					Code:    matrixPreflightSimulatorNotReady,
+					Message: "target simulator is not ready",
 				}
-				var mappingErr *matrixFrameMappingError
-				if errors.As(err, &mappingErr) {
-					failure.Code = mappingErr.code
-					failure.Message = mappingErr.message
+				continue
+			}
+			if first.UDID != "" && (candidate.DeviceTypeIdentifier != first.DeviceTypeIdentifier || candidate.runtime != first.runtime) {
+				failures[normalizeMatrixUDID(udid)] = matrixDeviceFailure{
+					Code:    matrixPreflightPoolMismatch,
+					Message: "device udids must share one simulator model and runtime",
 				}
-				failures[device.ID] = failure
+				continue
+			}
+			if plan.Output.Frame.Enabled {
+				frame, _ := matrixFrameMappingForDevice(plan.Output.Frame.DeviceByMatrixDevice, device.ID)
+				if err := validateMatrixFrameMappingForSimulator(device.ID, frame, candidate); err != nil {
+					failure := matrixDeviceFailure{
+						Code:    matrixPreflightFrameMismatch,
+						Message: "configured frame does not match simulator family",
+					}
+					var mappingErr *matrixFrameMappingError
+					if errors.As(err, &mappingErr) {
+						failure.Code = mappingErr.code
+						failure.Message = mappingErr.message
+					}
+					failures[normalizeMatrixUDID(udid)] = failure
+				}
 			}
 		}
 	}
-	return failures, inventoryErr
+	return failures, models, inventoryErr
 }
 
 func findMatrixSimulatorDevice(devices []matrixSimulatorDevice, udid string) (matrixSimulatorDevice, bool) {

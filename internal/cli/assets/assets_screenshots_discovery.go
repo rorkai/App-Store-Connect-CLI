@@ -542,25 +542,15 @@ func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreensho
 			continue
 		}
 
-		locale, err := shared.CanonicalizeAppStoreLocalizationLocale(entry.Name())
+		locale, skip, nameErr, err := screenshotFanoutDirectoryLocale(entryPath, displayType)
 		if err != nil {
-			hasMatchingFiles, matchErr := directoryContainsMatchingScreenshotFiles(entryPath, displayType)
-			if matchErr != nil {
-				return nil, matchErr
-			}
-			if !hasMatchingFiles {
-				continue
-			}
-			return nil, screenshotLocaleLayoutError(fmt.Errorf("invalid locale directory %q: %w; fan-out uploads expect canonical locale subdirectories such as en-US/. To upload screenshots in %q to one locale, add --locale LOCALE", entry.Name(), err, entryPath))
+			return nil, err
 		}
-		if !isKnownAppStoreLocalizationLocale(locale) {
-			hasMatchingFiles, matchErr := directoryContainsMatchingScreenshotFiles(entryPath, displayType)
-			if matchErr != nil {
-				return nil, matchErr
-			}
-			if !hasMatchingFiles {
-				continue
-			}
+		if skip {
+			continue
+		}
+		if nameErr != nil {
+			return nil, screenshotLocaleLayoutError(fmt.Errorf("invalid locale directory %q: %w; fan-out uploads expect canonical locale subdirectories such as en-US/. To upload screenshots in %q to one locale, add --locale LOCALE", entry.Name(), nameErr, entryPath))
 		}
 		files, err := collectLocaleAssetFilesRecursiveWithLimit(entryPath, displayType, maxScreenshots)
 		if err != nil {
@@ -583,6 +573,18 @@ func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreensho
 		return strings.ToLower(results[i].Locale) < strings.ToLower(results[j].Locale)
 	})
 	return results, nil
+}
+
+// screenshotFanoutDirectoryLocale reads the locale a fan-out directory is named
+// after. A directory that is not named after a known locale is skipped unless it
+// holds screenshots for displayType; nameErr says its name is not a locale.
+func screenshotFanoutDirectoryLocale(path, displayType string) (locale string, skip bool, nameErr, err error) {
+	locale, nameErr = shared.CanonicalizeAppStoreLocalizationLocale(filepath.Base(path))
+	if nameErr == nil && isKnownAppStoreLocalizationLocale(locale) {
+		return locale, false, nil, nil
+	}
+	hasMatchingFiles, err := directoryContainsMatchingScreenshotFiles(path, displayType)
+	return locale, !hasMatchingFiles, nameErr, err
 }
 
 type screenshotMatchWalkOptions struct {

@@ -17,14 +17,14 @@ import (
 type supportedLocaleEntry struct {
 	Locale         string `json:"locale"`
 	Name           string `json:"name,omitempty"`
-	Configured     bool   `json:"configured"`
+	Configured     *bool  `json:"configured,omitempty"`
 	LocalizationID string `json:"localizationId,omitempty"`
 }
 
 type supportedLocalesResult struct {
-	VersionID          string                 `json:"versionId"`
+	VersionID          string                 `json:"versionId,omitempty"`
 	CatalogLocaleCount int                    `json:"catalogLocaleCount"`
-	ConfiguredCount    int                    `json:"configuredCount"`
+	ConfiguredCount    *int                   `json:"configuredCount,omitempty"`
 	Locales            []supportedLocaleEntry `json:"locales"`
 }
 
@@ -32,17 +32,22 @@ type supportedLocalesResult struct {
 func newLocalizationsSupportedLocalesCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("supported-locales", flag.ExitOnError)
 
-	versionID := shared.BindResourceIDFlag(fs, "version", "appStoreVersions", "App Store version ID (required)")
+	versionID := shared.BindResourceIDFlag(fs, "version", "appStoreVersions", "App Store version ID; also shows which locales it has configured")
 	shared.BindFlagAlias(fs, "version-id", "version")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "supported-locales",
-		ShortUsage: "asc localizations supported-locales --version \"VERSION_ID\" [flags]",
-		ShortHelp:  "List supported App Store localization locales for a version.",
-		LongHelp: `List supported App Store localization locales from the shared CLI catalog for a version and show which ones are already configured.
+		ShortUsage: "asc localizations supported-locales [--version \"VERSION_ID\"] [flags]",
+		ShortHelp:  "List supported App Store localization locales.",
+		LongHelp: `List supported App Store localization locales from the catalog built into the CLI.
+
+App Store Connect has no endpoint for this list, so without --version the
+command works offline and needs no credentials. With --version it also shows
+which locales that version has already configured.
 
 Examples:
+  asc localizations supported-locales
   asc localizations supported-locales --version "VERSION_ID"
   asc localizations supported-locales --version "VERSION_ID" --output json --pretty`,
 		FlagSet:   fs,
@@ -50,7 +55,10 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			vid := strings.TrimSpace(*versionID)
 			if vid == "" {
-				return d.RequiredFlag("--version")
+				if shared.FlagProvided(fs, "version") {
+					return d.RequiredFlag("--version")
+				}
+				return printSupportedLocales(d, supportedLocalesCatalogResult(), output)
 			}
 
 			client, err := d.Client()
@@ -78,26 +86,40 @@ Examples:
 				return fmt.Errorf("localizations supported-locales: unexpected localization response type %T", paginated)
 			}
 
-			result := buildSupportedLocalesResult(vid, resp)
-			return d.PrintOutputWithRenderers(
-				result,
-				*output.Output,
-				*output.Pretty,
-				func() error {
-					renderSupportedLocales(d, result, false)
-					return nil
-				},
-				func() error {
-					renderSupportedLocales(d, result, true)
-					return nil
-				},
-			)
+			return printSupportedLocales(d, buildSupportedLocalesResult(vid, resp), output)
 		},
 	}
 }
 
-func buildSupportedLocalesResult(versionID string, resp *asc.AppStoreVersionLocalizationsResponse) *supportedLocalesResult {
+func printSupportedLocales(d *shared.Deps, result *supportedLocalesResult, output shared.OutputFlags) error {
+	return d.PrintOutputWithRenderers(
+		result,
+		*output.Output,
+		*output.Pretty,
+		func() error {
+			renderSupportedLocales(d, result, false)
+			return nil
+		},
+		func() error {
+			renderSupportedLocales(d, result, true)
+			return nil
+		},
+	)
+}
+
+func supportedLocalesCatalogResult() *supportedLocalesResult {
 	catalog := shared.AppStoreLocalizationCatalog()
+	result := &supportedLocalesResult{
+		CatalogLocaleCount: len(catalog),
+		Locales:            make([]supportedLocaleEntry, 0, len(catalog)),
+	}
+	for _, locale := range catalog {
+		result.Locales = append(result.Locales, supportedLocaleEntry{Locale: locale.Code, Name: locale.Name})
+	}
+	return result
+}
+
+func buildSupportedLocalesResult(versionID string, resp *asc.AppStoreVersionLocalizationsResponse) *supportedLocalesResult {
 	configured := make(map[string]string, len(resp.Data))
 	for _, item := range resp.Data {
 		locale := strings.TrimSpace(item.Attributes.Locale)
@@ -111,23 +133,17 @@ func buildSupportedLocalesResult(versionID string, resp *asc.AppStoreVersionLoca
 		configured[locale] = item.ID
 	}
 
-	result := &supportedLocalesResult{
-		VersionID: versionID,
-		Locales:   make([]supportedLocaleEntry, 0, len(catalog)+len(configured)),
-	}
+	configuredCount := len(configured)
+	result := supportedLocalesCatalogResult()
+	result.VersionID = versionID
+	result.ConfiguredCount = &configuredCount
 
-	for _, locale := range catalog {
-		localizationID, isConfigured := configured[locale.Code]
-		result.Locales = append(result.Locales, supportedLocaleEntry{
-			Locale:         locale.Code,
-			Name:           locale.Name,
-			Configured:     isConfigured,
-			LocalizationID: localizationID,
-		})
-		if isConfigured {
-			result.ConfiguredCount++
-			delete(configured, locale.Code)
-		}
+	for index := range result.Locales {
+		entry := &result.Locales[index]
+		localizationID, isConfigured := configured[entry.Locale]
+		entry.Configured = &isConfigured
+		entry.LocalizationID = localizationID
+		delete(configured, entry.Locale)
 	}
 
 	if len(configured) > 0 {
@@ -139,25 +155,31 @@ func buildSupportedLocalesResult(versionID string, resp *asc.AppStoreVersionLoca
 		for _, locale := range unknownLocales {
 			result.Locales = append(result.Locales, supportedLocaleEntry{
 				Locale:         locale,
-				Configured:     true,
+				Configured:     new(true),
 				LocalizationID: configured[locale],
 			})
-			result.ConfiguredCount++
 		}
 	}
 
-	result.CatalogLocaleCount = len(catalog)
 	return result
 }
 
 func renderSupportedLocales(d *shared.Deps, result *supportedLocalesResult, markdown bool) {
+	if result.ConfiguredCount == nil {
+		rows := make([][]string, 0, len(result.Locales))
+		for _, item := range result.Locales {
+			rows = append(rows, []string{item.Locale, item.Name})
+		}
+		d.RenderSection("Supported Locales", []string{"Locale", "Language"}, rows, markdown)
+		return
+	}
 	d.RenderSection(
 		"Summary",
 		[]string{"Version ID", "Catalog Locales", "Configured Locales"},
 		[][]string{{
 			result.VersionID,
 			strconv.Itoa(result.CatalogLocaleCount),
-			strconv.Itoa(result.ConfiguredCount),
+			strconv.Itoa(*result.ConfiguredCount),
 		}},
 		markdown,
 	)
@@ -173,7 +195,7 @@ func supportedLocalesRows(result *supportedLocalesResult) ([]string, [][]string)
 		rows = append(rows, []string{
 			item.Locale,
 			shared.OrNA(item.Name),
-			strconv.FormatBool(item.Configured),
+			strconv.FormatBool(*item.Configured),
 			shared.OrNA(item.LocalizationID),
 		})
 	}

@@ -279,13 +279,13 @@ func executeMatrixCellAttempt(ctx context.Context, cell MatrixCell, base *Plan, 
 			return attempt, err
 		}
 	}
-	plan, err := cloneScreenshotPlan(base)
+	plan, err := cloneScreenshotPlan(planWithSteps(base, cell.Steps))
 	if err != nil {
 		return matrixAttemptResult{FailureStage: "execution", FailureCode: "plan_clone_failed", Error: "base plan could not be prepared"}, err
 	}
 	plan.App.UDID = cell.UDID
 	if deps.inventory != nil {
-		if err := deps.inventory.verify(ctx, cell.Device); err != nil {
+		if err := deps.inventory.verify(ctx, cell.UDID); err != nil {
 			return matrixAttemptResult{FailureStage: "execution", FailureCode: "simulator_not_ready", Error: "target simulator is not ready"}, err
 		}
 		plan.matrixTargetVerified = true

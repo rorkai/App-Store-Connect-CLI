@@ -95,6 +95,32 @@ func readAXeVersion(ctx context.Context, binary, requirement string) (string, er
 	return version, nil
 }
 
+// checkMatrixCaptureTools checks the base plan once for the variants that use
+// its steps, and each variant that has its own.
+func checkMatrixCaptureTools(ctx context.Context, base *Plan, variants []MatrixContentVariant) error {
+	baseChecked := false
+	for _, variant := range variants {
+		if variant.Steps != nil {
+			err := checkPlanCaptureTools(ctx, variant.plan(base))
+			if errors.Is(err, ErrAXeFrameworks) {
+				return err // Not specific to one variant.
+			}
+			if err != nil {
+				return fmt.Errorf("content variant %q: %w", variant.ID, err)
+			}
+			continue
+		}
+		if baseChecked {
+			continue
+		}
+		baseChecked = true
+		if err := checkPlanCaptureTools(ctx, base); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func planCaptureToolRequirement(plan *Plan) (string, bool) {
 	if plan.Defaults.StatusBar != "" {
 		return "defaults.status_bar", true

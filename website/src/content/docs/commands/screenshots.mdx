@@ -222,7 +222,7 @@ an offline `review/manifest.json` and `review/index.html`, including failed or
 canceled cells.
 
 The matrix plan is a separate JSON/JSONC file. Its four axes are expanded in
-declaration order, with a maximum of 256 cells:
+declaration order, with a maximum of 1024 cells:
 
 ```jsonc
 {
@@ -248,7 +248,46 @@ declaration order, with a maximum of 256 cells:
 }
 ```
 
-Framing is disabled in this example because an iPad must never be represented
+A content variant that needs other interactions can replace the base plan's
+steps with its own:
+
+```jsonc
+{"id": "result", "steps": [
+  {"action": "tap", "id": "order.submit"},
+  {"action": "screenshot", "name": "result"}
+]}
+```
+
+To capture many languages faster, give a device a pool of identical simulators.
+Each cell is captured once, by whichever simulator is free. Set the concurrency
+to at least the pool size (the maximum is 8):
+
+```jsonc
+"devices": [
+  {"id": "iphone-17-pro", "udids": ["SIMULATOR_A", "SIMULATOR_B", "SIMULATOR_C"]}
+],
+"execution": {"max_concurrency": 3}
+```
+
+To capture only what changed, list what the screenshots depend on in the plan
+and add `--resume` to every run:
+
+```jsonc
+"inputs": ["build/Demo.app"]
+```
+
+```bash
+asc screenshots matrix --plan .asc/screenshots-matrix.json --resume
+asc screenshots matrix --plan .asc/screenshots-matrix.json --resume --locale "ja-JP,ko-KR"
+```
+
+A cell is skipped when its plan settings, simulator model and runtime, inputs,
+and images are unchanged since a run with `--resume`. After a failure, run the
+same command again to capture only the missing cells. Install a new build on the
+simulators first; the command does not do it. `--device`, `--locale`, and
+`--content-variant` limit the run and its review to those plan values.
+
+Framing is disabled in the first example because an iPad must never be represented
 by an iPhone frame. When framing is enabled, every matrix device needs an
 explicit supported mapping; syntax is checked by the frame-device parser and
 family compatibility is checked against the actual simulator during preflight.

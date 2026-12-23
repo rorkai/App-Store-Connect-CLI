@@ -21,7 +21,7 @@ const (
 	maxMatrixReviewBytes     = 8 << 20
 	maxMatrixArtifactBytes   = 1 << 30
 	maxMatrixInventoryBytes  = 4 << 20
-	maxMatrixCells           = 256
+	maxMatrixCells           = 1024
 	maxMatrixConcurrency     = 8
 	maxMatrixAttempts        = 3
 	// Keep millisecond retry values within time.Duration's nanosecond range
@@ -51,6 +51,8 @@ var (
 // must be reported with CLI usage semantics before any run side effect.
 type MatrixValidationError struct {
 	Err error
+	// Flag names the command-line flag at fault; empty means the plan.
+	Flag string
 }
 
 func (e *MatrixValidationError) Error() string {
@@ -74,16 +76,40 @@ func newMatrixValidationError(err error) error {
 	return &MatrixValidationError{Err: err}
 }
 
-// MatrixDevice identifies an already-existing, booted simulator.
+// MatrixDevice identifies one already-existing, booted simulator, or a pool of
+// identical ones that share the device's cells.
 type MatrixDevice struct {
-	ID   string `json:"id"`
-	UDID string `json:"udid"`
+	ID    string   `json:"id"`
+	UDID  string   `json:"udid,omitempty"`
+	UDIDs []string `json:"udids,omitempty"`
 }
 
-// MatrixContentVariant supplies literal launch arguments for one content fixture.
+func (d MatrixDevice) simulators() []string {
+	if len(d.UDIDs) > 0 {
+		return d.UDIDs
+	}
+	return []string{d.UDID}
+}
+
+// MatrixContentVariant supplies literal launch arguments for one content fixture
+// and, when it needs a different sequence, steps that replace the base plan's.
 type MatrixContentVariant struct {
-	ID              string   `json:"id"`
-	LaunchArguments []string `json:"launch_arguments,omitempty"`
+	ID              string     `json:"id"`
+	LaunchArguments []string   `json:"launch_arguments,omitempty"`
+	Steps           []PlanStep `json:"steps,omitempty"`
+}
+
+func (v MatrixContentVariant) plan(base *Plan) *Plan {
+	return planWithSteps(base, v.Steps)
+}
+
+func planWithSteps(base *Plan, steps []PlanStep) *Plan {
+	if steps == nil {
+		return base
+	}
+	plan := *base
+	plan.Steps = steps
+	return &plan
 }
 
 // MatrixExecution controls matrix scheduling and retry behavior.
@@ -156,12 +182,16 @@ type MatrixPlan struct {
 	ContentVariants []MatrixContentVariant `json:"content_variants"`
 	Execution       MatrixExecution        `json:"execution,omitempty"`
 	Output          MatrixOutput           `json:"output,omitempty"`
+	// Inputs are files or directories, such as the built app, whose content
+	// decides whether a resumed run captures again.
+	Inputs []string `json:"inputs,omitempty"`
 
 	sourcePath string
 }
 
 // MatrixCell is an expanded matrix invocation. UDID and launch arguments are
 // intentionally internal and are never serialized in result or review artifacts.
+// UDID is empty until a simulator from the device's pool takes the cell.
 type MatrixCell struct {
 	ID              string
 	Device          string
@@ -170,6 +200,7 @@ type MatrixCell struct {
 	Appearance      string
 	Content         string
 	LaunchArguments []string
+	Steps           []PlanStep
 	RawDir          string
 	FramedDir       string
 	RawPaths        []string
@@ -191,6 +222,7 @@ type MatrixCellResult struct {
 	Appearance          string                        `json:"appearance"`
 	Content             string                        `json:"contentVariant"`
 	Status              string                        `json:"status"`
+	Skipped             bool                          `json:"skipped,omitempty"`
 	Attempts            int                           `json:"attempts"`
 	DurationMS          int64                         `json:"durationMs"`
 	SimulatorLockWaitMS int64                         `json:"simulatorLockWaitMs,omitempty"`
@@ -237,6 +269,7 @@ type MatrixResult struct {
 	Status        string              `json:"status"`
 	TotalCells    int                 `json:"totalCells"`
 	Succeeded     int                 `json:"succeeded"`
+	Skipped       int                 `json:"skipped,omitempty"`
 	Failed        int                 `json:"failed"`
 	Canceled      int                 `json:"canceled"`
 	Retried       int                 `json:"retried"`
@@ -261,6 +294,14 @@ type MatrixOptions struct {
 	MaxAttemptsSet    bool
 	RetryBackoff      time.Duration
 	RetryBackoffSet   bool
+	// Resume skips cells that an earlier resumable run completed with the same
+	// settings and inputs.
+	Resume bool
+	// Devices, Locales, and ContentVariants limit the run to these plan values.
+	// Empty selects all.
+	Devices         []string
+	Locales         []string
+	ContentVariants []string
 }
 
 // MatrixAppearance controls simulator appearance state around a cell.
@@ -274,6 +315,7 @@ type MatrixAppearance interface {
 // changing the normal command behavior.
 type MatrixDependencies struct {
 	inventory *matrixInventory
+	resume    *matrixResume
 	progress  func(MatrixProgressEvent)
 	RunPlan   func(context.Context, *Plan) (*RunResult, error)
 	// RunPlanRooted is the matrix-only provider contract. The destination root

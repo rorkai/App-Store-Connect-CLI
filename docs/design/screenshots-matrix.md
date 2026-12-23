@@ -22,7 +22,8 @@ asc screenshots matrix --plan .asc/screenshots-matrix.json [flags]
 
 The command uses `shared.DefaultUsageFunc` and `d.BindOutputFlags`.
 Besides the standard `--output` and `--pretty` flags, it accepts `--plan`,
-`--max-concurrency`, `--max-attempts`, and `--retry-backoff`. Explicit runtime
+`--max-concurrency`, `--max-attempts`, `--retry-backoff`, `--resume`, and the
+`--device`, `--locale`, and `--content-variant` filters. Explicit runtime
 flags override the corresponding plan values. Usage validation returns
 `flag.ErrHelp`/the existing usage diagnostic path and therefore exit code 2.
 
@@ -73,7 +74,33 @@ each matrix device needs an explicit supported mapping accepted by the existing
 frame-device parser and checked against the actual simulator family during
 inventory preflight.
 
-The product of the four axis lengths must be non-zero and no more than 256
+A device names one simulator with `udid`, or several with `udids`:
+
+```jsonc
+{ "id": "iphone-17-pro", "udids": ["SIMULATOR_A", "SIMULATOR_B", "SIMULATOR_C"] }
+```
+
+`udids` is a pool, not another axis: each cell of the device is captured once,
+by whichever simulator is free. The simulators must share one model and
+runtime and must all be ready, otherwise the device's cells fail preflight. Set
+`max_concurrency` to at least the pool size to use all of them.
+
+A content variant can have its own `steps`. They use the base plan's step format
+and rules, need at least one screenshot, and replace the base steps for that
+variant's cells. The app and `defaults` still come from the base plan:
+
+```jsonc
+{
+  "id": "result",
+  "launch_arguments": ["--fixture", "result"],
+  "steps": [
+    { "action": "tap", "id": "order.submit" },
+    { "action": "screenshot", "name": "result" }
+  ]
+}
+```
+
+The product of the four axis lengths must be non-zero and no more than 1024
 cells. Device IDs, content-variant IDs, and screenshot names must be unique
 (case-insensitively) and safe path components. Device UDIDs must be present and
 unique across device declarations after whitespace/case normalization.
@@ -113,7 +140,9 @@ changes cannot race. Before a cell, the executor reads the simulator's
 appearance with `xcrun simctl ui <device> appearance`, applies the requested
 state with the same supported `simctl ui` interface, executes the plan, and
 restores the original state in a deferred cleanup path. A restore failure is
-surfaced as `cleanup_failed` and prevents later cells on that simulator.
+surfaced as `cleanup_failed` and prevents later cells on that simulator. A pool
+simulator that fails this way, or stops being ready, takes no more cells; the
+others capture the rest.
 
 Simulator inventory preflight has a bounded 30-second deadline. Capture and
 framing operations honor the caller context. Appearance restoration runs on a
@@ -129,6 +158,34 @@ stops new work, cancels external commands, records unfinished cells as canceled,
 and writes the partial report. A deadline reached only by bounded inventory
 preflight is reported as a preflight `simulator_not_ready` failure instead of
 cancellation.
+
+## Resume and selection
+
+`--resume` skips cells that an earlier `--resume` run completed and that have
+not changed since. It needs `inputs` in the plan: files or directories, relative
+to the plan or absolute, that the screenshots depend on.
+
+```jsonc
+"inputs": ["build/Demo.app"]
+```
+
+A cell is captured again when any of these change: the base plan, its locale,
+appearance or launch arguments, the simulator model or runtime, the frame
+mapping or renderer, the content of any input, or the bytes of its raw or framed
+images. Directory symlinks are hashed by target and not followed. Inputs apply
+to every cell. An input that contains an output directory is rejected because
+it would change on every run. The command does not install the app, so install
+a new build before resuming.
+
+State is saved after each completed cell to `.asc-matrix-resume.json` in the
+review directory, whose lock covers the whole run. It holds hashes and image
+paths, not launch arguments or simulator UDIDs. Skipped cells have the status
+`success`, `skipped: true`, and zero attempts; the result adds a `skipped`
+count, which is included in `succeeded`.
+
+`--device`, `--locale`, and `--content-variant` take comma-separated plan values
+and limit the run, its result, and its review to the matching cells. A value
+that is not in the plan is a usage error. Resume state of other cells is kept.
 
 ## Artifact and report contract
 

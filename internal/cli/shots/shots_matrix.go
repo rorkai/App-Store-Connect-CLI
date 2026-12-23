@@ -1,6 +1,7 @@
 package shots
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -32,6 +33,10 @@ func shotsMatrixCommandWithDependencies(d *shared.Deps, dependencies shotsMatrix
 	maxAttempts := fs.Int("max-attempts", 0, "Override total attempts per cell (1-3; 0 uses plan value)")
 	retryBackoff := fs.Duration("retry-backoff", 0, "Override retry backoff duration (0 uses plan value unless explicitly set)")
 	progressFile := fs.String("progress-file", "", "Stream lifecycle events as JSONL to a new file")
+	resume := fs.Bool("resume", false, "Skip cells whose settings, plan inputs, and images are unchanged since a run with --resume")
+	devices := shared.BindOnceCSVFlag(fs, "device", "Capture only these plan device ID(s), comma-separated")
+	locales := shared.BindOnceCSVFlag(fs, "locale", "Capture only these plan locale(s), comma-separated")
+	variants := shared.BindOnceCSVFlag(fs, "content-variant", "Capture only these plan content variant ID(s), comma-separated")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -49,6 +54,14 @@ simulator frameworks, are checked before simulator settings or app launches
 change. An unmet requirement is reported on stderr and marks affected cells
 as preflight failures.
 
+A plan device names one simulator with "udid", or a pool of identical
+simulators with "udids". Each of the device's cells is captured once, by
+whichever pool simulator is free. Set the concurrency to at least the pool
+size to use all of them.
+
+A content variant can set "steps", in the base plan's step format, to replace
+the base plan's steps for its cells.
+
 Set defaults.failure_screenshot in the base plan to true to retain the current
 simulator display after each failed step, including attempts followed by a
 successful retry. The five-second capture budget respects cancellation; the
@@ -60,6 +73,16 @@ it (needs AXe 2.0+ and Xcode 27+).
 A base plan's defaults.location is applied before each cell attempt and
 remains set after the run. Each cell's location receipt reports command
 acknowledgement; use app readback to verify delivery.
+
+Use --resume to capture only what changed. List what the screenshots depend on
+in the plan's "inputs", such as the built app: files or directories, relative
+to the plan. A cell is skipped when its plan settings, simulator model and
+runtime, and the inputs' content match the last run with --resume and its
+images are unmodified. The command does not install the app, so install a new
+build first. Skipped cells succeed with "skipped": true and zero attempts.
+
+Use --device, --locale, and --content-variant to capture part of the plan. The
+result and review then cover only the selected cells.
 
 Use --max-concurrency, --max-attempts, and --retry-backoff to override the
 execution values in the matrix plan.
@@ -123,6 +146,14 @@ without changing the matrix outcome; final stdout output is unchanged.`,
 				return d.InvalidUsageError("--progress-file must not be empty")
 			}
 
+			filters := make(map[string][]string)
+			for name, value := range map[string]*shared.OnceCSVValue{"--device": devices, "--locale": locales, "--content-variant": variants} {
+				filters[name] = shared.SplitCSV(value.String())
+				if value.Provided() && len(filters[name]) == 0 {
+					return d.InvalidUsageError(name + " must not be empty")
+				}
+			}
+
 			absPlanPath, err := d.Abs(planValue)
 			if err != nil {
 				return fmt.Errorf("screenshots matrix: resolve plan path: %w", err)
@@ -162,6 +193,10 @@ without changing the matrix outcome; final stdout output is unchanged.`,
 				MaxAttemptsSet:    maxAttemptsSet,
 				RetryBackoff:      *retryBackoff,
 				RetryBackoffSet:   retryBackoffSet,
+				Resume:            *resume,
+				Devices:           filters["--device"],
+				Locales:           filters["--locale"],
+				ContentVariants:   filters["--content-variant"],
 				PrepareProgress:   prepareProgress,
 				Progress:          observe,
 			})
@@ -173,7 +208,7 @@ without changing the matrix outcome; final stdout output is unchanged.`,
 			if runErr != nil {
 				var validationErr *screenshots.MatrixValidationError
 				if errors.As(runErr, &validationErr) {
-					return reportMatrixUsageError(d, validationErr, "--plan")
+					return reportMatrixUsageError(d, validationErr, cmp.Or(validationErr.Flag, "--plan"))
 				}
 				return fmt.Errorf("screenshots matrix: %w", runErr)
 			}

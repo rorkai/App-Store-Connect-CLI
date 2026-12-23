@@ -60,15 +60,8 @@ func HashFrameInput(ctx context.Context, root rootfs.Root, name string) (string,
 // LoadFrameResumeState reads state through root, returning an empty map when
 // the file is missing. The path must stay inside the operator-selected root.
 func LoadFrameResumeState(root rootfs.Root, name string) (FrameResumeState, error) {
-	data, err := root.ReadFileLimited(name, maxFrameResumeStateBytes)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return FrameResumeState{Files: map[string]FrameResumeEntry{}}, nil
-		}
-		return FrameResumeState{}, err
-	}
 	var state FrameResumeState
-	if err := json.Unmarshal(data, &state); err != nil {
+	if err := readResumeState(root, name, &state); err != nil {
 		return FrameResumeState{}, err
 	}
 	if state.Files == nil {
@@ -77,19 +70,36 @@ func LoadFrameResumeState(root rootfs.Root, name string) (FrameResumeState, erro
 	return state, nil
 }
 
+// readResumeState decodes name into state, leaving state unchanged when the
+// file is missing.
+func readResumeState(root rootfs.Root, name string, state any) error {
+	data, err := root.ReadFileLimited(name, maxFrameResumeStateBytes)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, state)
+}
+
 // SaveFrameResumeState writes state beneath root without following a symlink
 // at the destination.
 func SaveFrameResumeState(root rootfs.Root, name string, state FrameResumeState) error {
 	if state.Files == nil {
 		state.Files = map[string]FrameResumeEntry{}
 	}
+	return writeResumeState(root, name, state)
+}
+
+func writeResumeState(root rootfs.Root, name string, state any) error {
 	data, err := json.MarshalIndent(state, "", "  ")
 	if err != nil {
 		return err
 	}
 	data = append(data, '\n')
 	if len(data) > maxFrameResumeStateBytes {
-		return fmt.Errorf("frame resume state exceeds the %d-byte size limit", maxFrameResumeStateBytes)
+		return fmt.Errorf("resume state exceeds the %d-byte size limit", maxFrameResumeStateBytes)
 	}
 	if err := root.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 		return err

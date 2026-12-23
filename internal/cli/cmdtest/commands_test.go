@@ -2358,7 +2358,7 @@ func TestLocalizationsValidationErrors(t *testing.T) {
 		},
 		{
 			name:    "localizations supported-locales missing version",
-			args:    []string{"localizations", "supported-locales"},
+			args:    []string{"localizations", "supported-locales", "--version", ""},
 			wantErr: "--version is required",
 		},
 		{
