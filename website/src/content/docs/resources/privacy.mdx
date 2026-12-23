@@ -61,17 +61,24 @@ These providers process data in the United States. Transfers from the EEA, UK,
 and Switzerland rely on Standard Contractual Clauses, as described in the
 [Rork privacy policy](https://rork.com/privacy).
 
-## IP address
+## IP address and request logs
 
 The collector sees your connection address, as any HTTPS service does. For
 events without an install ID it uses the address as a 60-second rate-limit
 key. It does not write the address to telemetry storage. Cloudflare's request
 logs for the collector may record it.
 
+These logs also hold what Cloudflare derives from the address: your approximate
+location (city, region, country, and time zone) and your network provider. They
+include the request's user agent too. None of this is added to the stored
+events.
+
 ## Retention
 
 Events are deleted 400 days after they are received, from the event store and
 from its analytics copy.
+
+Axiom deletes its copy of the collector's request logs after 90 days.
 
 ## Your rights
 
