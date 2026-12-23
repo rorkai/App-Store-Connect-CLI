@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -433,4 +434,24 @@ func TestWebAppsDeleteReviewStateStopsBeforeDelete(t *testing.T) {
 	if !strings.Contains(err.Error(), "IN_REVIEW") {
 		t.Fatalf("expected IN_REVIEW named, got %v", err)
 	}
+}
+
+func TestWaitForWebAppRemovalStateSurvivesTransientReadFailure(t *testing.T) {
+	original := getWebAppRemovalStateFn
+	t.Cleanup(func() { getWebAppRemovalStateFn = original })
+	reads := 0
+	getWebAppRemovalStateFn = func(context.Context, *webcore.Client, string) (*webcore.AppRemovalState, error) {
+		reads++
+		if reads == 1 {
+			return nil, &webcore.APIError{Status: 503}
+		}
+		return &webcore.AppRemovalState{ID: "123", RemovedKnown: true, Removed: true}, nil
+	}
+
+	synctest.Test(t, func(t *testing.T) {
+		state, err := waitForWebAppRemovalState(context.Background(), nil, "123", true)
+		if err != nil || state == nil || !state.Removed {
+			t.Fatalf("waitForWebAppRemovalState() = %+v, %v, want the removal confirmed by the second read", state, err)
+		}
+	})
 }
