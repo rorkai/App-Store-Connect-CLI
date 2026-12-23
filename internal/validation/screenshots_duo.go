@@ -72,9 +72,11 @@ func duoScreenshotChecks(platform, primaryLocale string, versionLocs []VersionLo
 		return []CheckResult{check}
 	}
 	check.ID = "screenshots.required.iphone_duo"
+	// Apple may enforce the rule later in April, so a missing set blocks only
+	// with --strict, like the April 2027 upload requirement.
 	check.Severity = SeverityInfo
 	if DuoScreenshotsRequired(now) {
-		check.Severity = SeverityError
+		check.Severity = SeverityWarning
 	}
 	check.Message = fmt.Sprintf("%s; this binary was built with %s, and %s", rule, strings.TrimSpace(sdkName), missing)
 	check.Remediation = "Upload " + files

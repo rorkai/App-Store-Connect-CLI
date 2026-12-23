@@ -144,7 +144,7 @@ Starting April 2027, App Store Connect requires iPhone Duo screenshots for apps
 built with the iOS 27.1 SDK or later. With `--ipa`, `validate` reads the SDK from
 `DTSDKName`. When an iPhone app falls under the rule and its primary locale has
 no `APP_IPHONE_DUO` set, it reports `screenshots.required.iphone_duo`: info until
-April 1, 2027, and a blocking error from that date. When the SDK can't be read, a
+April 1, 2027, and a warning from that date, which blocks with `--strict`. When the SDK can't be read, a
 version with iPhone screenshots gets the `screenshots.required.iphone_duo_unverified`
 info finding, which never blocks. iPad-only apps are skipped.
 

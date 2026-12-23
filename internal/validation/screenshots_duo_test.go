@@ -20,9 +20,9 @@ func TestDuoScreenshotChecks(t *testing.T) {
 		wantSeverity Severity
 	}{
 		{name: "informational before April 2027", platform: "IOS", sdkName: "iphoneos27.1", now: before, sets: ipadTestSets("APP_IPHONE_65"), wantID: "screenshots.required.iphone_duo", wantSeverity: SeverityInfo},
-		{name: "blocks from April 2027", platform: "IOS", sdkName: "iphoneos27.1", now: from, sets: ipadTestSets("APP_IPHONE_65"), wantID: "screenshots.required.iphone_duo", wantSeverity: SeverityError},
-		{name: "a later major SDK counts", platform: "IOS", sdkName: "iphoneos28.0", now: from, sets: ipadTestSets("APP_IPHONE_65"), wantID: "screenshots.required.iphone_duo", wantSeverity: SeverityError},
-		{name: "a set in another locale does not satisfy the primary one", platform: "IOS", sdkName: "iphoneos27.1", now: from, sets: append(ipadTestSets("APP_IPHONE_65"), secondaryDuo), wantID: "screenshots.required.iphone_duo", wantSeverity: SeverityError},
+		{name: "warns from April 2027", platform: "IOS", sdkName: "iphoneos27.1", now: from, sets: ipadTestSets("APP_IPHONE_65"), wantID: "screenshots.required.iphone_duo", wantSeverity: SeverityWarning},
+		{name: "a later major SDK counts", platform: "IOS", sdkName: "iphoneos28.0", now: from, sets: ipadTestSets("APP_IPHONE_65"), wantID: "screenshots.required.iphone_duo", wantSeverity: SeverityWarning},
+		{name: "a set in another locale does not satisfy the primary one", platform: "IOS", sdkName: "iphoneos27.1", now: from, sets: append(ipadTestSets("APP_IPHONE_65"), secondaryDuo), wantID: "screenshots.required.iphone_duo", wantSeverity: SeverityWarning},
 		{name: "an earlier SDK needs none", platform: "IOS", sdkName: "iphoneos27.0", now: from, sets: ipadTestSets("APP_IPHONE_65")},
 		{name: "an unknown SDK is never blocking", platform: "IOS", now: from, sets: ipadTestSets("APP_IPHONE_65"), wantID: "screenshots.required.iphone_duo_unverified", wantSeverity: SeverityInfo},
 		{name: "an existing set passes", platform: "IOS", sdkName: "iphoneos27.1", now: from, sets: ipadTestSets("APP_IPHONE_65", "APP_IPHONE_DUO")},
