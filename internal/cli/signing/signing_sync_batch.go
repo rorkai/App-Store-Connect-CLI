@@ -97,23 +97,24 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 	identity := options.Identity
 	var createdCertificate asc.Resource[asc.CertificateAttributes]
 	// The new private key must never be inside the clone that is published.
-	certificateDir := ""
+	var certificateDir signingSyncCertificateDir
+	var attemptedIdentity createdSigningIdentity
 	if options.CreateMissingCertificate {
-		certificateDir, err = os.MkdirTemp("", "asc-signing-sync-certificate-*")
+		certificateDir.path, err = os.MkdirTemp("", "asc-signing-sync-certificate-*")
 		if err != nil {
 			return SyncResult{}, fmt.Errorf("create certificate temp dir: %w", err)
 		}
-		defer func() { _ = os.RemoveAll(certificateDir) }()
+		defer certificateDir.cleanup()
 	}
-	certificateOutputs := &signingCertificateOutputs{BasePath: certificateDir}
+	certificateOutputs := &signingCertificateOutputs{BasePath: certificateDir.path}
 	defer func() { _ = certificateOutputs.Close() }()
 	certificateRequest := signingCertificateCreateRequest{}
 	if options.CreateMissingCertificate {
 		certificateRequest = signingCertificateCreateRequest{
 			Outputs:  certificateOutputs,
-			KeyPath:  filepath.Join(certificateDir, "created.key"),
-			CSRPath:  filepath.Join(certificateDir, "created.csr"),
-			P12Path:  filepath.Join(certificateDir, "created.p12"),
+			KeyPath:  filepath.Join(certificateDir.path, "created.key"),
+			CSRPath:  filepath.Join(certificateDir.path, "created.csr"),
+			P12Path:  filepath.Join(certificateDir.path, "created.p12"),
 			Password: options.IdentityPassword,
 		}
 	}
@@ -125,7 +126,9 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 	fmt.Fprintln(d.IO.ErrOut, "Fetching signing assets from App Store Connect...")
 	targets := make([]signingSyncBatchTarget, 0, len(options.BundleIDs))
 	partial := func(err error, current []signingSyncBatchTarget) (SyncResult, error) {
-		return signingSyncBatchPartialResult(options, bundleIDs, current, identity), signingSyncBatchPublicationError(err, current)
+		result := signingSyncBatchPartialResult(options, bundleIDs, current, identity)
+		err = certificateDir.keep(signingSyncBatchPublicationError(err, current), attemptedIdentity, &result)
+		return result, err
 	}
 	// beforeProfileCreate runs every local and repository check for one
 	// target's profile creation before App Store Connect is changed.
@@ -315,6 +318,9 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 			},
 		)
 		cancelAssets()
+		if createdIdentity.CertificateAttempted {
+			attemptedIdentity = createdIdentity
+		}
 		if err != nil {
 			candidateTargets := append([]signingSyncBatchTarget(nil), targets...)
 			if createdIdentity.CertificateAttempted || progress.ProfileCreateAttempted || progress.ReplacementAttempted {

@@ -374,6 +374,13 @@ the requested change. With `--targets-file`, the receipt also records
 certificate and profile creation state per target; an ambiguous attempt is
 reported as `"unknown"` even when an earlier target completed successfully.
 
+If the push fails after App Store Connect issued a new certificate, or may have
+issued it, the only private key is kept instead of deleted. The error names the
+folder, which only you can read, and the receipt adds `privateKeyPath` and, when
+the PKCS#12 was written, `p12Path`. Rerun the same command with
+`--identity P12_PATH` in place of `--create-missing-certificate` to finish, then
+delete the folder, because it holds an unencrypted private key.
+
 ### What the encrypted store protects
 
 Every `.enc` file uses AES-256-GCM. That authenticated encryption gives confidentiality plus integrity for the ciphertext: a modified file or a wrong password fails decryption. It does not replace a private, least-privilege Git repository or a generated high-entropy password. Anyone who has both can decrypt.

@@ -437,6 +437,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			})
 			var identityArtifacts *signingIdentityArtifacts
 
+			var certificateDir signingSyncCertificateDir
 			var createdIdentity createdSigningIdentity
 			progress := &signingAssetsProgress{}
 			profileCreated := false
@@ -452,6 +453,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 				if identity != nil {
 					partialResult.IdentitySHA256 = identity.CertificateSHA256
 				}
+				primary = certificateDir.keep(primary, createdIdentity, &partialResult)
 				partialResult.CertificateIDs = extractIDs(progress.Certificates)
 				applyCreatedIdentityToSyncResult(&partialResult, createdIdentity, createdIdentity.CertificateID != "" && createdIdentity.P12Path != "")
 				if profileCreated {
@@ -464,22 +466,21 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			}
 			var certificateRequest signingCertificateCreateRequest
 			// The new private key must never be inside the clone that is published.
-			certificateDir := ""
 			if *createMissingCertificate {
-				certificateDir, err = os.MkdirTemp("", "asc-signing-sync-certificate-*")
+				certificateDir.path, err = os.MkdirTemp("", "asc-signing-sync-certificate-*")
 				if err != nil {
 					return fmt.Errorf("signing sync push: create certificate temp dir: %w", err)
 				}
-				defer func() { _ = os.RemoveAll(certificateDir) }()
+				defer certificateDir.cleanup()
 			}
-			certificateOutputs := &signingCertificateOutputs{BasePath: certificateDir}
+			certificateOutputs := &signingCertificateOutputs{BasePath: certificateDir.path}
 			defer func() { _ = certificateOutputs.Close() }()
 			if *createMissingCertificate {
 				certificateRequest = signingCertificateCreateRequest{
 					Outputs:  certificateOutputs,
-					KeyPath:  filepath.Join(certificateDir, "created.key"),
-					CSRPath:  filepath.Join(certificateDir, "created.csr"),
-					P12Path:  filepath.Join(certificateDir, "created.p12"),
+					KeyPath:  filepath.Join(certificateDir.path, "created.key"),
+					CSRPath:  filepath.Join(certificateDir.path, "created.csr"),
+					P12Path:  filepath.Join(certificateDir.path, "created.p12"),
 					Password: certificatePassword,
 				}
 			}

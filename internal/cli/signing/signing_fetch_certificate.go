@@ -13,6 +13,8 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,7 +22,9 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -131,6 +135,68 @@ func createMissingSigningCertificate(ctx context.Context, client *asc.Client, re
 		created.Data.Attributes.ExpirationDate = certificate.NotAfter.UTC().Format(time.RFC3339)
 	}
 	return created.Data, identity, nil
+}
+
+// signingSyncCertificateDir is the owner-only folder that holds a new
+// certificate's private key until signing sync push publishes the encrypted
+// identity.
+type signingSyncCertificateDir struct {
+	path string
+	kept bool
+}
+
+// keep handles a push that failed with err. The folder may hold the only
+// private key of a certificate App Store Connect issued, or may have issued, so
+// it survives cleanup, and the returned error and result say where it is and
+// how to finish the push.
+func (dir *signingSyncCertificateDir) keep(err error, created createdSigningIdentity, result *asc.SigningSyncResult) error {
+	if !created.CertificateAttempted || (created.CertificateID == "" && certificateCreateRefused(err)) {
+		return err
+	}
+	dir.kept = true
+	result.PrivateKeyPath = created.PrivateKeyPath
+	result.P12Path = created.P12Path
+
+	issued := "App Store Connect may have issued a certificate"
+	if created.CertificateID != "" {
+		issued = "App Store Connect issued certificate " + created.CertificateID
+	}
+	finish := fmt.Sprintf("rerun the same `asc signing sync push` command with `--identity %s` in place of --create-missing-certificate", shellQuoteOrRaw(created.P12Path))
+	if created.P12Path == "" {
+		finish = fmt.Sprintf("find the certificate with `asc certificates list` and, if it is there, rerun the same `asc signing sync push` command with `--private-key %s --identity-sha256 CERTIFICATE_SHA256` in place of --create-missing-certificate and --identity-password-file", shellQuoteOrRaw(created.PrivateKeyPath))
+	}
+	err = fmt.Errorf("%w; %s, and its only private key was kept in %s; to finish, %s; then delete that folder, because it holds an unencrypted private key", err, issued, dir.path, finish)
+	return shared.WithJSONRecoveryHint(err, "A new certificate's only private key was kept, unencrypted, at the receipt's privateKeyPath. To finish, rerun signing sync push with --identity set to the receipt's p12Path in place of --create-missing-certificate, or, without a p12Path, with --private-key and --identity-sha256. Then delete the folder.")
+}
+
+func (dir *signingSyncCertificateDir) cleanup() {
+	if !dir.kept {
+		_ = os.RemoveAll(dir.path)
+	}
+}
+
+// certificateCreateRefused reports whether a failed certificate request
+// certainly issued nothing: it was not sent, or App Store Connect refused it.
+func certificateCreateRefused(err error) bool {
+	if errors.Is(err, readonly.ErrRefused) || errfmt.IsNetworkAccessBlocked(err) {
+		return true
+	}
+	if opErr, ok := errors.AsType[*net.OpError](err); ok && opErr.Op == "dial" {
+		return true
+	}
+	var response interface{ HTTPStatusCode() int }
+	if !errors.As(err, &response) {
+		return false
+	}
+	status := response.HTTPStatusCode()
+	return status >= http.StatusBadRequest && status < http.StatusInternalServerError && status != http.StatusRequestTimeout
+}
+
+func shellQuoteOrRaw(path string) string {
+	if quoted, ok := shared.ShellQuote(path); ok {
+		return quoted
+	}
+	return path
 }
 
 func signingCertificateMatchesKey(certificate *x509.Certificate, privateKey *rsa.PrivateKey) error {
