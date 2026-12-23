@@ -226,7 +226,7 @@ func TestCloudKitSchemaDeploy(t *testing.T) {
 			wantRequests: []string{diffPath, devExport, prodExport, promotePath, diffPath},
 			wantCode:     rootcmd.ExitError,
 			wantStdout:   []string{`"deployed":true`, `"verified":false`},
-			wantStderr:   "CloudKit does not show development schema dev-uuid-1 in production (production schema prod-uuid-0, 1 operation(s) left)",
+			wantStderr:   "CloudKit does not show development schema dev-uuid-1 in production (production schema prod-uuid-0, 1 operation(s) left); run asc cloudkit schema deploy --team-id TEAM123 --container iCloud.com.example.app",
 		},
 		{
 			name:         "a deleted field is refused even with confirm",
@@ -416,7 +416,7 @@ func TestCloudKitSchemaDeployPromoteOutcomes(t *testing.T) {
 		wantStderr   string
 	}{
 		{"a 401 renews the session and promotes once more", []int{http.StatusUnauthorized, http.StatusOK}, 2, rootcmd.ExitSuccess, []string{`"deployed":true`, `"verified":true`}, ""},
-		{"a redirect is an unknown outcome and is not retried", []int{http.StatusFound}, 1, rootcmd.ExitError, []string{`"deployed":false`, `"deployOutcome":"unknown"`}, "asc cloudkit schema diff --container iCloud.com.example.app --from development --to production"},
+		{"a redirect is an unknown outcome and is not retried", []int{http.StatusFound}, 1, rootcmd.ExitError, []string{`"deployed":false`, `"deployOutcome":"unknown"`}, "asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --from development --to production"},
 		{"a 5xx is an unknown outcome", []int{http.StatusBadGateway}, 1, rootcmd.ExitError, []string{`"deployed":false`, `"deployOutcome":"unknown"`}, "may or may not have reached production"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
