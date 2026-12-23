@@ -139,10 +139,15 @@ Examples:
 						writeErr = fmt.Errorf("offer-codes generate: %w", err)
 					}
 					if writeErr != nil {
+						var recovery shared.JSONHint = "The batch was created, so do not generate it again. Save its codes with asc subscriptions offers offer-codes values --batch-id BATCH_ID --output NEW_FILE"
+						if *redeemURL {
+							recovery += " --redeem-url --app APP_ID"
+						}
 						writeErr = shared.WithRecoveryTemplate(
 							writeErr,
-							"The batch was created, so do not generate it again. Save its codes with asc subscriptions offers offer-codes values --batch-id BATCH_ID --output NEW_FILE.",
+							recovery+".",
 							"BATCH_ID", asc.SanitizeTerminalText(batchID),
+							"APP_ID", asc.SanitizeTerminalText(resolvedAppID),
 						)
 					}
 				}
