@@ -557,6 +557,8 @@ func newSubscriptionsIntroductoryOffersUpdateCommand(d *shared.Deps) *ffcli.Comm
 		ShortHelp:  "Update an introductory offer.",
 		LongHelp: `Update an introductory offer or bulk-update offers for a subscription.
 
+A bulk update skips offers whose end date has passed and lists them as skipped.
+
 Examples:
   asc subscriptions introductory-offers update --id "OFFER_ID" --end-date "2026-02-01"
   asc subscriptions introductory-offers update --subscription-id "SUB_ID" --all-territories --end-date "2026-06-01" --confirm
