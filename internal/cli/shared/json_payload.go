@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -68,6 +69,7 @@ func readJSONStdinPayloadKind(stdin io.Reader, stdinTTY bool, kind JSONPayloadKi
 }
 
 func validateJSONPayloadKind(data []byte, source string, kind JSONPayloadKind) (json.RawMessage, error) {
+	data = bytes.TrimPrefix(data, []byte("\ufeff"))
 	if strings.TrimSpace(string(data)) == "" {
 		return nil, fmt.Errorf("%s is empty", source)
 	}
