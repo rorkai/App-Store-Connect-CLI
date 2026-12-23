@@ -93,8 +93,11 @@ Credential storage: System Keychain
 Location: system keychain
 
 Stored credentials:
-Name    Key ID      Default  Stored In
-MyApp   ABC123DEFG  yes      keychain
+┌───────┬────────────┬─────────┬───────────┐
+│ Name  │   Key ID   │ Default │ Stored In │
+├───────┼────────────┼─────────┼───────────┤
+│ MyApp │ ABC123DEFG │ yes     │ keychain  │
+└───────┴────────────┴─────────┴───────────┘
 ```
 
 ### Option 2: Config file
@@ -262,10 +265,16 @@ asc auth status
 Output:
 
 ```
+Credential storage: System Keychain
+Location: system keychain
+
 Stored credentials:
-Name     Key ID      Default  Stored In
-MyApp    ABC123DEFG  yes      keychain
-WorkApp  WORK123     no       keychain
+┌─────────┬────────────┬─────────┬───────────┐
+│  Name   │   Key ID   │ Default │ Stored In │
+├─────────┼────────────┼─────────┼───────────┤
+│ MyApp   │ ABC123DEFG │ yes     │ keychain  │
+│ WorkApp │ WORK123    │ no      │ keychain  │
+└─────────┴────────────┴─────────┴───────────┘
 ```
 
 ### Switch default profile
@@ -415,9 +424,16 @@ asc auth status --validate
 Output:
 
 ```
+Credential storage: System Keychain
+Location: system keychain
+
 Stored credentials:
-Name    Key ID      Default  Stored In  Validation
-MyApp   ABC123DEFG  yes      keychain   works
+┌───────┬────────────┬─────────┬───────────┐
+│ Name  │   Key ID   │ Default │ Stored In │
+├───────┼────────────┼─────────┼───────────┤
+│ MyApp │ ABC123DEFG │ yes     │ keychain  │
+└───────┴────────────┴─────────┴───────────┘
+    MyApp (Key ID: ABC123DEFG): works
 ```
 
 ## Diagnose issues
