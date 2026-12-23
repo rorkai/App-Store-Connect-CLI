@@ -13,8 +13,8 @@ import (
 
 // CreateNewFile writes data to a new file beneath the root and fails when the
 // destination already exists. It prefers atomic no-replace publication, then
-// falls back to rooted, no-follow O_EXCL creation when the filesystem does not
-// support atomic no-replace rename.
+// falls back to rooted, no-follow O_EXCL creation when the filesystem supports
+// neither no-replace rename nor hard links.
 func (r Root) CreateNewFile(name string, data []byte, perm os.FileMode) error {
 	_, err := r.CreateNewFrom(name, bytes.NewReader(data), perm)
 	if !errors.Is(err, secureopen.ErrRenameNoReplaceUnsupported) {
@@ -334,7 +334,10 @@ func (r Root) createNewFromWithInfo(name string, reader io.Reader, perm os.FileM
 		// the identity check below cannot mistake an immediately recycled inode
 		// for the file created by this call.
 		if linkErr := parent.Link(temporaryName, base); linkErr != nil {
-			return written, nil, linkErr
+			if errors.Is(linkErr, os.ErrExist) {
+				return written, nil, linkErr
+			}
+			return written, nil, fmt.Errorf("%w: %w", secureopen.ErrRenameNoReplaceUnsupported, linkErr)
 		}
 		published = true
 		removeStaged := parent.Remove
