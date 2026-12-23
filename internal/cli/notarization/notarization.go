@@ -1640,7 +1640,7 @@ Examples:
 
 			statusResp, err := waitForNotarization(waitCtx, d, client, submissionID, interval)
 			if err != nil {
-				return fmt.Errorf("notarization submit: %w", err)
+				return fmt.Errorf("notarization submit: the file is uploaded; check it with 'asc notarization status --id %s' instead of submitting it again: %w", submissionID, err)
 			}
 
 			if err := d.PrintOutput(statusResp, *output.Output, *output.Pretty); err != nil {
@@ -1920,7 +1920,7 @@ func waitForNotarization(ctx context.Context, d *shared.Deps, client *asc.Client
 			lastTransientErr = err
 			delay = max(notarizationPollBackoff(pollInterval, consecutiveFailures), asc.GetRetryAfter(err))
 			if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < delay {
-				return nil, shared.MarkTimeoutFlagDeadline(fmt.Errorf("timed out waiting for notarization: the next status check would start in %s, after the wait deadline (last status check failed: %w); rerun with a longer --timeout: %w", delay, err, context.DeadlineExceeded))
+				return nil, shared.MarkTimeoutFlagDeadline(fmt.Errorf("timed out waiting for notarization: the next status check would start in %s, after the --timeout deadline (last status check failed: %w): %w", delay, err, context.DeadlineExceeded))
 			}
 			fmt.Fprintf(d.IO.ErrOut, "Warning: notarization status check failed (%v); retrying in %s\n", err, delay)
 		default:
@@ -1947,14 +1947,14 @@ func waitBeforeNextNotarizationPoll(ctx context.Context, d *shared.Deps, delay t
 // notarizationWaitEndedError explains why the wait stopped once the wait context
 // finished, preserving the most recent transient status-check failure.
 func notarizationWaitEndedError(ctx context.Context, lastTransientErr error) error {
-	reason, nextStep := "timed out waiting for notarization", "; rerun with a longer --timeout"
+	reason := "timed out waiting for notarization (--timeout reached)"
 	if errors.Is(ctx.Err(), context.Canceled) {
-		reason, nextStep = "canceled while waiting for notarization", ""
+		reason = "canceled while waiting for notarization"
 	}
 	if lastTransientErr != nil {
-		return shared.MarkTimeoutFlagDeadline(fmt.Errorf("%s (last status check failed: %w)%s: %w", reason, lastTransientErr, nextStep, ctx.Err()))
+		return shared.MarkTimeoutFlagDeadline(fmt.Errorf("%s (last status check failed: %w): %w", reason, lastTransientErr, ctx.Err()))
 	}
-	return shared.MarkTimeoutFlagDeadline(fmt.Errorf("%s%s: %w", reason, nextStep, ctx.Err()))
+	return shared.MarkTimeoutFlagDeadline(fmt.Errorf("%s: %w", reason, ctx.Err()))
 }
 
 // isTransientNotarizationPollError reports whether a status-check failure is
