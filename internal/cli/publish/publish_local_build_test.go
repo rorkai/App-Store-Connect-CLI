@@ -1321,6 +1321,43 @@ func TestPublishAppStoreDryRunPlanIncludesMetadataStepWhenMetadataDirProvided(t 
 	}
 }
 
+func TestPublishAppStoreWarnsAboutNullMetadataFields(t *testing.T) {
+	restore := overridePublishCommandTestHooks(t)
+	defer restore()
+
+	metadataDir := t.TempDir()
+	versionDir := filepath.Join(metadataDir, "version", "1.2.3")
+	if err := os.MkdirAll(versionDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(versionDir, "fr-FR.json"), []byte(`{"description":"Nouvelle version","promotionalText":null}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	_, stderr, runErr := runPublishCommand(t, newPublishAppStoreCommand, []string{
+		"--app", "123456789",
+		"--ipa", writePublishIPA(t, "iPhoneOS"),
+		"--version", "1.2.3",
+		"--build-number", "42",
+		"--metadata-dir", metadataDir,
+		"--dry-run",
+		"--output", "json",
+	})
+	if runErr != nil {
+		t.Fatalf("cmd.Exec() error: %v", runErr)
+	}
+	for _, want := range []string{
+		"Warning: ",
+		"fr-FR",
+		"promotionalText",
+		`asc localizations update --app APP_ID --version "1.2.3" --platform IOS --locale "fr-FR" --clear-promotional-text --confirm`,
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr = %q, want it to contain %q", stderr, want)
+		}
+	}
+}
+
 func writePublishVersionMetadataFixture(t *testing.T, dir, version string) {
 	t.Helper()
 
