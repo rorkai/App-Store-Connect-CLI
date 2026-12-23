@@ -761,7 +761,7 @@ func TestWebSandboxCreateReportsUnknownOutcome(t *testing.T) {
 	if _, ok := errors.AsType[*shared.MutationOutcomeUnknownError](err); !ok {
 		t.Fatalf("error = %v, want an unknown outcome", err)
 	}
-	if hint := errfmt.Classify(err).Hint; !strings.Contains(hint, "asc sandbox list --email ") || !strings.Contains(hint, "jane@example.com") {
-		t.Fatalf("hint = %q, want the command that checks for the tester", hint)
+	if hint := errfmt.Classify(err).Hint; !strings.Contains(hint, "asc sandbox list --email ") || !strings.Contains(hint, "jane@example.com") || !strings.Contains(hint, "--paginate") {
+		t.Fatalf("hint = %q, want the command that checks every tester", hint)
 	}
 }
