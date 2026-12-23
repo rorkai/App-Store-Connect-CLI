@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 // Bodies below are Apple's, captured from api.icloud.apple.com: the .ckdb
@@ -443,7 +444,14 @@ func TestCloudKitSchemaValidateStrict(t *testing.T) {
 
 func TestCloudKitSchemaImportRefusesDeletions(t *testing.T) {
 	// The production schema lacks the Note record type development has.
-	file := writeCloudKitSchema(t, cloudKitProductionCKDB)
+	file := filepath.Join(t.TempDir(), "Release Schema.ckdb")
+	if err := os.Rename(writeCloudKitSchema(t, cloudKitProductionCKDB), file); err != nil {
+		t.Fatal(err)
+	}
+	quotedFile, ok := shared.ShellQuote(file)
+	if !ok {
+		quotedFile = "FILE"
+	}
 	removed := `"removed":[{"recordType":"Note","kind":"recordTypeRemoved","severity":"nonBreaking","detail":"record type only in the target schema"}]`
 	for _, tc := range []struct {
 		name       string
@@ -457,7 +465,7 @@ func TestCloudKitSchemaImportRefusesDeletions(t *testing.T) {
 			name:       "refused without allow-deletions",
 			wantExit:   rootcmd.ExitUsage,
 			wantStdout: `"imported":false,` + removed,
-			wantErr:    "would remove 1 record type(s), field(s) or index(es) development has; add them to the file (see asc cloudkit schema diff --container iCloud.com.example.app --file " + file + " --environment development), or pass --allow-deletions --confirm",
+			wantErr:    "would remove 1 record type(s), field(s) or index(es) development has; add them to the file (see asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --file " + quotedFile + " --environment development), or pass --allow-deletions --confirm",
 		},
 		{
 			name:       "refused with only confirm",
