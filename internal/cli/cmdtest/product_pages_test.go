@@ -32,7 +32,7 @@ func TestProductPagesUsageErrors(t *testing.T) {
 		{
 			name:    "ExperimentsCreateAppWithVersionIDRequiresV2",
 			args:    []string{"product-pages", "experiments", "create", "--app", "app-1", "--version-id", "ver-1", "--name", "Icon Test", "--traffic-proportion", "50"},
-			wantErr: "--app requires --v2. Run asc product-pages experiments create --v2 --app APP_ID --platform IOS, or",
+			wantErr: "--app requires --v2. Run asc product-pages experiments create --v2 --app APP_ID --platform IOS --name NAME --traffic-proportion 25, or",
 			deps:    true,
 		},
 		{
@@ -56,13 +56,13 @@ func TestProductPagesUsageErrors(t *testing.T) {
 		{
 			name:    "ExperimentsCreateV2RejectsVersionID",
 			args:    []string{"product-pages", "experiments", "create", "--v2", "--app", "app-1", "--platform", "IOS", "--version-id", "ver-1", "--name", "Icon Test", "--traffic-proportion", "50"},
-			wantErr: "--version-id cannot be used with --v2",
+			wantErr: "--version-id cannot be used with --v2; v2 experiments are created by app: asc product-pages experiments create --v2 --app APP_ID --platform IOS --name NAME --traffic-proportion 25",
 			deps:    true,
 		},
 		{
 			name:    "ExperimentsCreatePlatformRequiresV2",
 			args:    []string{"product-pages", "experiments", "create", "--version-id", "ver-1", "--platform", "IOS", "--name", "Icon Test", "--traffic-proportion", "50"},
-			wantErr: "--platform requires --v2",
+			wantErr: "--platform requires --v2; run asc product-pages experiments create --v2 --app APP_ID --platform IOS --name NAME --traffic-proportion 25, or",
 			deps:    true,
 		},
 		{
