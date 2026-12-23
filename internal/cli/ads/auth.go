@@ -830,11 +830,17 @@ Examples:
 			}
 			result := doctorReport{Checks: checks}
 			if normalized == "json" {
-				return d.PrintOutput(result, "json", *output.Pretty)
+				if err := d.PrintOutput(result, "json", *output.Pretty); err != nil {
+					return err
+				}
+			} else {
+				fmt.Fprintln(d.IO.Out, "Apple Ads Auth Doctor")
+				for _, check := range checks {
+					fmt.Fprintf(d.IO.Out, "  [%s] %s\n", strings.ToUpper(check.Status), check.Message)
+				}
 			}
-			fmt.Fprintln(d.IO.Out, "Apple Ads Auth Doctor")
-			for _, check := range checks {
-				fmt.Fprintf(d.IO.Out, "  [%s] %s\n", strings.ToUpper(check.Status), check.Message)
+			if err != nil {
+				return shared.NewValidationReportedError(fmt.Errorf("ads auth doctor: %w", err))
 			}
 			return nil
 		},
