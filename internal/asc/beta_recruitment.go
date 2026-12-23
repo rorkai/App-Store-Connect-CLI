@@ -21,7 +21,7 @@ type BetaRecruitmentCriteriaResponse = SingleResponse[BetaRecruitmentCriterionAt
 
 // BetaRecruitmentCriterionCompatibleBuildCheckAttributes describes compatible build check attributes.
 type BetaRecruitmentCriterionCompatibleBuildCheckAttributes struct {
-	HasCompatibleBuild bool `json:"hasCompatibleBuild,omitempty"`
+	HasCompatibleBuild bool `json:"hasCompatibleBuild"`
 }
 
 // BetaRecruitmentCriterionCompatibleBuildCheckResponse is the response for compatible build checks.
