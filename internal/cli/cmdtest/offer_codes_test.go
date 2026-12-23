@@ -743,29 +743,41 @@ func TestOfferCodesGenerateUnwritableFolderFailsBeforeHTTP(t *testing.T) {
 // TestOfferCodesGenerateFailedSaveNamesTheBatch guards against sending the user
 // back to generate, which would create a second batch.
 func TestOfferCodesGenerateFailedSaveNamesTheBatch(t *testing.T) {
-	t.Cleanup(setRootNow(func() time.Time { return time.Date(2026, 12, 16, 20, 0, 0, 0, time.UTC) }))
-	setupAuth(t)
-	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	for _, tc := range []struct {
+		name     string
+		args     []string
+		wantText string
+		wantJSON string
+	}{
+		{name: "codes", wantText: "offer-codes values --batch-id batch-1 --output NEW_FILE.", wantJSON: "offer-codes values --batch-id BATCH_ID --output NEW_FILE."},
+		{name: "redemption URLs", args: []string{"--redeem-url", "--app", "6837858011"}, wantText: "offer-codes values --batch-id batch-1 --output NEW_FILE --redeem-url --app 6837858011.", wantJSON: "offer-codes values --batch-id BATCH_ID --output NEW_FILE --redeem-url --app APP_ID."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Cleanup(setRootNow(func() time.Time { return time.Date(2026, 12, 16, 20, 0, 0, 0, time.UTC) }))
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
-	reg := asctest.NewRegistry(t)
-	reg.Install()
-	reg.Register(asctest.POST("/v1/subscriptionOfferCodeOneTimeUseCodes"),
-		asctest.JSON(http.StatusCreated, `{"data":{"type":"subscriptionOfferCodeOneTimeUseCodes","id":"batch-1","attributes":{"numberOfCodes":500,"expirationDate":"2026-12-31","active":true}}}`))
-	reg.Register(asctest.GET("/v1/subscriptionOfferCodeOneTimeUseCodes/batch-1/values"),
-		asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`))
+			reg := asctest.NewRegistry(t)
+			reg.Install()
+			reg.Register(asctest.POST("/v1/subscriptionOfferCodeOneTimeUseCodes"),
+				asctest.JSON(http.StatusCreated, `{"data":{"type":"subscriptionOfferCodeOneTimeUseCodes","id":"batch-1","attributes":{"numberOfCodes":500,"expirationDate":"2026-12-31","active":true}}}`))
+			reg.Register(asctest.GET("/v1/subscriptionOfferCodeOneTimeUseCodes/batch-1/values"),
+				asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`))
 
-	_, _, err := runCommand(t, []string{
-		"subscriptions", "offers", "offer-codes", "generate",
-		"--offer-code-id", "offer-1",
-		"--quantity", "500",
-		"--expiration-date", "2026-12-31",
-		"--output", filepath.Join(t.TempDir(), "codes.txt"),
-	})
-	hinted, ok := errors.AsType[*shared.HintedError](err)
-	if !ok || !strings.Contains(hinted.Hint, "offer-codes values --batch-id batch-1") {
-		t.Fatalf("error = %#v, want a hint that names the batch", err)
-	}
-	if got := shared.JSONRecoveryHint(err); !strings.Contains(got, "offer-codes values --batch-id BATCH_ID") {
-		t.Fatalf("JSON hint = %q, want the values command", got)
+			_, _, err := runCommand(t, append([]string{
+				"subscriptions", "offers", "offer-codes", "generate",
+				"--offer-code-id", "offer-1",
+				"--quantity", "500",
+				"--expiration-date", "2026-12-31",
+				"--output", filepath.Join(t.TempDir(), "codes.txt"),
+			}, tc.args...))
+			hinted, ok := errors.AsType[*shared.HintedError](err)
+			if !ok || !strings.Contains(hinted.Hint, tc.wantText) {
+				t.Fatalf("error = %#v, want a hint with %q", err, tc.wantText)
+			}
+			if got := shared.JSONRecoveryHint(err); !strings.Contains(got, tc.wantJSON) {
+				t.Fatalf("JSON hint = %q, want %q", got, tc.wantJSON)
+			}
+		})
 	}
 }

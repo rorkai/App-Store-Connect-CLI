@@ -160,8 +160,10 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			attrs := asc.InAppPurchaseLocalizationV2CreateAttributes{Name: nameValue, Locale: localeValue}
+			typedDescription := ""
 			if descriptionValue := strings.TrimSpace(*description); descriptionValue != "" {
 				attrs.Description = &asc.NullableString{Value: &descriptionValue}
+				typedDescription = d.TypedFlagValue(fs.Lookup("description"))
 			}
 			resp, err := client.CreateInAppPurchaseLocalizationV2(requestCtx, vid, attrs)
 			if err != nil {
@@ -173,7 +175,7 @@ Examples:
 					if ifExistsMode == shared.IfExistsFail && shared.IsIfExistsConflict(resolveErr, iapLocalizationCreateExistsCodes) {
 						rerun = d.IfExistsSkipRerun("asc iap versions localizations create", fs)
 					}
-					return withIAPVersionLocalizationExistsHint(requestCtx, client, vid, localeValue, d.TypedFlagValue(fs.Lookup("name")), d.TypedFlagValue(fs.Lookup("description")), fmt.Errorf("iap versions localizations create: failed to create: %w", resolveErr), rerun)
+					return withIAPVersionLocalizationExistsHint(requestCtx, client, vid, localeValue, d.TypedFlagValue(fs.Lookup("name")), typedDescription, fmt.Errorf("iap versions localizations create: failed to create: %w", resolveErr), rerun)
 				}
 				if resp, err = client.GetInAppPurchaseLocalizationV2(requestCtx, existingID); err != nil {
 					return fmt.Errorf("iap versions localizations create: read existing localization %s: %w", existingID, err)
@@ -311,7 +313,8 @@ func newIAPVersionLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 // withIAPVersionLocalizationExistsHint names the update command when a 409 on
 // create meets a locale the version already has. The read is best effort; when
 // it fails or finds no such locale, createErr is returned unchanged.
-// name and description are the values as the caller typed them.
+// name and description are the values as the caller typed them; description is
+// empty when create sent none.
 // A non-empty skipRerun is appended as the rerun that keeps it unchanged.
 func withIAPVersionLocalizationExistsHint(ctx context.Context, client *asc.Client, versionID, locale, name, description string, createErr error, skipRerun string) error {
 	if !errors.Is(createErr, asc.ErrConflict) {
@@ -336,7 +339,7 @@ func withIAPVersionLocalizationExistsHint(ctx context.Context, client *asc.Clien
 			return shared.WithRecoveryHints(shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--locale"), fmt.Sprintf("Version %s already has localization %s for %s and can no longer be edited. To keep it unchanged and exit 0, rerun with `%s`. To change it, create a new version with `%s`.", versionID, localization.ID, locale, skipRerun, newVersion), "The locale already exists on this version, which can no longer be edited. To keep it unchanged and exit 0, rerun the same command with --if-exists skip. To change it, create a new version with "+newVersion+".")
 		}
 		update := fmt.Sprintf("asc iap versions localizations update --localization-id %s --name %s", localization.ID, shellQuotedRemediationArgument(name, "NAME"))
-		if strings.TrimSpace(description) != "" {
+		if description != "" {
 			update += " --description " + shellQuotedRemediationArgument(description, "DESCRIPTION")
 		}
 		hint := fmt.Sprintf("Version %s already has localization %s for %s. Change it with `%s`.", versionID, localization.ID, locale, update)

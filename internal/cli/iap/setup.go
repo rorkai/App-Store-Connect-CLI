@@ -1326,7 +1326,7 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 			return existing, iapSetupStepCreatePriceSchedule, fmt.Errorf("find existing price schedule: %w", err)
 		}
 		if scheduleID != "" && !matches {
-			return existing, iapSetupStepCreatePriceSchedule, newIAPSetupConflictError("existing in-app purchase %q already has a price schedule that does not match the requested price point, base territory, and start date; replace it with `asc iap pricing schedules create --iap-id %s --base-territory TERRITORY --price PRICE` or choose a different product ID", iapID, iapID)
+			return existing, iapSetupStepCreatePriceSchedule, iapSetupPriceScheduleConflict(iapID, opts.StartDate, d.Now())
 		}
 		existing.PriceScheduleID = scheduleID
 	}
@@ -1339,7 +1339,14 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 			return existing, iapSetupStepSetAvailability, fmt.Errorf("find existing availability: %w", err)
 		}
 		if availabilityID != "" && !matches {
-			return existing, iapSetupStepSetAvailability, newIAPSetupConflictError("existing in-app purchase %q already has availability that does not match the requested territories and available-in-new-territories setting; update it with `asc iap pricing availability set --iap-id %s --territories TERRITORIES` or choose a different product ID", iapID, iapID)
+			selection := "--territories TERRITORIES"
+			if opts.AllTerritories {
+				selection = "--all-territories"
+			}
+			if opts.AvailableInNewTerritories {
+				selection += " --available-in-new-territories"
+			}
+			return existing, iapSetupStepSetAvailability, newIAPSetupConflictError("existing in-app purchase %q already has availability that does not match the requested territories and available-in-new-territories setting; update it with `asc iap pricing availability set --iap-id %s %s` or choose a different product ID", iapID, iapID, selection)
 		}
 		existing.AvailabilityID = availabilityID
 	}
@@ -1360,6 +1367,17 @@ func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.
 		}
 	}
 	return existing, "", nil
+}
+
+// iapSetupPriceScheduleConflict names the command that replaces a price
+// schedule. A single price applies at once, so a future start date needs a
+// timeline that keeps the current price until then.
+func iapSetupPriceScheduleConflict(iapID, startDate string, now time.Time) error {
+	price := "--price PRICE"
+	if isFutureSetupStartDate(startDate, now) {
+		price = fmt.Sprintf(`--prices "CURRENT_PRICE_POINT_ID::%[1]s,NEW_PRICE_POINT_ID:%[1]s"`, startDate)
+	}
+	return newIAPSetupConflictError("existing in-app purchase %q already has a price schedule that does not match the requested price point, base territory, and start date; see its prices with `asc iap pricing schedules view --iap-id %s --include manualPrices`, then replace it with `asc iap pricing schedules create --iap-id %s --base-territory TERRITORY %s`, which replaces the whole schedule and drops every price it does not list, or choose a different product ID", iapID, iapID, iapID, price)
 }
 
 func resolveIAPSetupPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, iapID string, opts iapSetupOptions) (string, error) {
