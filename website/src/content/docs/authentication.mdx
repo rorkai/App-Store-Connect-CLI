@@ -433,19 +433,18 @@ Sample output:
 ```
 Auth Doctor
 
-Keychain:
-  [OK] System keychain available
-  [OK] Keychain access granted
+Storage:
+  [OK] System keychain is available
+  [OK] Config file exists at /Users/you/.asc/config.json
 
-Stored Credentials:
-  [OK] Found 1 credential(s)
-  [OK] Default credential set: MyApp
+Profiles:
+  [OK] MyApp - complete (keychain) [default]
 
 Private Keys:
-  [OK] /Users/you/.asc/AuthKey_ABC123.p8 (permissions: 0600)
+  [OK] MyApp - valid private key stored in keychain
 
-Environment:
-  [INFO] No environment credentials detected
+Temp Files:
+  [OK] No orphaned temp key files found
 
 No issues found.
 ```
@@ -458,9 +457,10 @@ asc auth doctor --fix --confirm
 
 This can:
 
-* Migrate legacy keychain entries
-* Fix file permissions on `.p8` files
-* Resolve conflicting credential sources
+* Set the config file and `.p8` key files to mode `0600`
+* Remove temporary key files that `asc` left behind
+
+It does not change stored credentials. For any other finding, follow the recommendation doctor prints.
 
 ## Remove credentials
 

@@ -294,16 +294,18 @@ asc auth doctor --fix --confirm
 ```
 Auth Doctor
 
-Keychain:
-  [OK] Keychain available
-  [OK] Keychain accessible
-
-Config:
-  [OK] Config file exists
-  [OK] Config file readable
+Storage:
+  [OK] System keychain is available
+  [OK] Config file exists at /Users/you/.asc/config.json
 
 Profiles:
-  [OK] Profile 'MyKey' valid
+  [OK] MyKey - complete (keychain) [default]
+
+Private Keys:
+  [OK] MyKey - valid private key stored in keychain
+
+Temp Files:
+  [OK] No orphaned temp key files found
 
 No issues found.
 ```
