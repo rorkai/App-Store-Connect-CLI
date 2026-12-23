@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
@@ -879,6 +880,11 @@ func redactEnvironmentPrivateKeyPath(check *DoctorCheck, path string) {
 	check.Recommendation = strings.NewReplacer(recPairs...).Replace(check.Recommendation)
 }
 
+// orphanedTempKeyAge is how long a temporary key file must be unchanged before
+// it counts as left behind. A running command writes its file once and may
+// still need it, and the longest commands run for hours.
+const orphanedTempKeyAge = 24 * time.Hour
+
 func inspectTempKeys(options DoctorOptions) DoctorSection {
 	tempDir := os.TempDir()
 	entries, err := os.ReadDir(tempDir)
@@ -889,37 +895,65 @@ func inspectTempKeys(options DoctorOptions) DoctorSection {
 		}}}
 	}
 
-	var matches []string
+	var orphaned []string
+	recent := 0
 	for _, entry := range entries {
 		name := entry.Name()
-		if strings.HasPrefix(name, "asc-key-") && strings.HasSuffix(name, ".p8") {
-			matches = append(matches, filepath.Join(tempDir, name))
+		if !strings.HasPrefix(name, "asc-key-") || !strings.HasSuffix(name, ".p8") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		if time.Since(info.ModTime()) < orphanedTempKeyAge {
+			recent++
+			continue
+		}
+		orphaned = append(orphaned, filepath.Join(tempDir, name))
+	}
+
+	const recommendation = "Remove orphaned temp key files from your temp directory"
+	var checks []DoctorCheck
+	switch {
+	case len(orphaned) == 0:
+		checks = append(checks, DoctorCheck{Status: DoctorOK, Message: "No orphaned temp key files found"})
+	case !options.Fix:
+		checks = append(checks, DoctorCheck{
+			Status:         DoctorWarn,
+			Message:        fmt.Sprintf("Found %d orphaned temp key file(s)", len(orphaned)),
+			Recommendation: recommendation,
+		})
+	default:
+		removed := 0
+		var removeErr error
+		for _, path := range orphaned {
+			if err := os.Remove(path); err == nil {
+				removed++
+			} else if !errors.Is(err, os.ErrNotExist) {
+				removeErr = errors.Join(removeErr, err)
+			}
+		}
+		checks = append(checks, DoctorCheck{
+			Status:     DoctorOK,
+			Message:    fmt.Sprintf("Removed %d orphaned temp key file(s)", removed),
+			FixApplied: removed > 0,
+		})
+		if removeErr != nil {
+			checks = append(checks, DoctorCheck{
+				Status:         DoctorWarn,
+				Message:        fmt.Sprintf("Could not remove every orphaned temp key file: %v", removeErr),
+				Recommendation: recommendation,
+			})
 		}
 	}
-
-	if len(matches) == 0 {
-		return DoctorSection{Title: "Temp Files", Checks: []DoctorCheck{{
-			Status:  DoctorOK,
-			Message: "No orphaned temp key files found",
-		}}}
+	if recent > 0 {
+		checks = append(checks, DoctorCheck{
+			Status:  DoctorInfo,
+			Message: fmt.Sprintf("%d temp key file(s) from the last 24 hours may belong to a running command", recent),
+		})
 	}
-
-	check := DoctorCheck{
-		Status:         DoctorWarn,
-		Message:        fmt.Sprintf("Found %d orphaned temp key file(s)", len(matches)),
-		Recommendation: "Remove orphaned temp key files from your temp directory",
-	}
-	if options.Fix {
-		for _, path := range matches {
-			_ = os.Remove(path)
-		}
-		check.Status = DoctorOK
-		check.Message = fmt.Sprintf("Removed %d orphaned temp key file(s)", len(matches))
-		check.FixApplied = true
-		check.Recommendation = ""
-	}
-
-	return DoctorSection{Title: "Temp Files", Checks: []DoctorCheck{check}}
+	return DoctorSection{Title: "Temp Files", Checks: checks}
 }
 
 func summarizeDoctorReport(sections []DoctorSection) (DoctorSummary, []string) {
