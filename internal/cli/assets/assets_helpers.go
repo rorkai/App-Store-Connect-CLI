@@ -61,12 +61,18 @@ func assetUploadContext(d *shared.Deps) func(context.Context) (context.Context, 
 	}
 }
 
+const uploadLockHeldHint shared.JSONHint = "Another asc upload on this machine is still running. Wait for it to finish and rerun, or set ASC_UPLOAD_LOCK=0 to upload without waiting."
+
 // acquireAssetUploadLock waits for any other asc upload on this machine to
 // finish. Upload commands take it after validating their input and before
 // they start an upload deadline, so the wait is not charged to the upload.
 func acquireAssetUploadLock(d *shared.Deps) func(context.Context) (func(), error) {
 	return func(ctx context.Context) (func(), error) {
-		return uploadlock.Acquire(ctx, d.IO.ErrOut)
+		release, err := uploadlock.Acquire(ctx, d.IO.ErrOut)
+		if errors.Is(err, uploadlock.ErrHeld) {
+			err = shared.WithDiagnostic(shared.WithJSONRecoveryHint(shared.NewValidationError(err), uploadLockHeldHint), shared.DiagnosticStateNotReady, "")
+		}
+		return release, err
 	}
 }
 

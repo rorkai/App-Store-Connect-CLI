@@ -31,6 +31,16 @@ const (
 	defaultPollInterval = 250 * time.Millisecond
 )
 
+// ErrHeld is returned when another asc process still holds the lock after the
+// wait limit.
+var ErrHeld = errors.New("asc upload lock held")
+
+type heldError struct{ message string }
+
+func (e heldError) Error() string { return e.message }
+
+func (e heldError) Unwrap() error { return ErrHeld }
+
 var (
 	lockDir      = defaultLockDir
 	waitLimit    = defaultWaitLimit
@@ -100,7 +110,7 @@ func Acquire(ctx context.Context, stderr io.Writer) (func(), error) {
 		}
 		if !time.Now().Before(deadline) {
 			_ = file.Close()
-			return nil, fmt.Errorf("another asc upload still held %s after %s; wait for it to finish, or set %s=0 to upload anyway", path, waitLimit, EnvVar)
+			return nil, heldError{fmt.Sprintf("another asc upload still held %s after %s; wait for it to finish, or set %s=0 to upload anyway", path, waitLimit, EnvVar)}
 		}
 		timer := time.NewTimer(pollInterval)
 		select {

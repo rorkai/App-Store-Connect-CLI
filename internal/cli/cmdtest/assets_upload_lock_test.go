@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/uploadlock"
 )
 
@@ -87,6 +88,9 @@ func TestAssetUploadsWaitForAnotherAscUploadAfterValidatingInput(t *testing.T) {
 			stdout, stderr, runErr := runRootCommand(t, test.args)
 			if runErr == nil || !strings.Contains(runErr.Error(), test.wantErr) {
 				t.Fatalf("run error = %v, want %q", runErr, test.wantErr)
+			}
+			if diagnostic, _ := shared.DiagnosticFromError(runErr); test.wantWait && diagnostic.Code != shared.DiagnosticStateNotReady {
+				t.Fatalf("diagnostic = %q, want %q", diagnostic.Code, shared.DiagnosticStateNotReady)
 			}
 			if waited := strings.HasPrefix(stderr, "Waiting for another asc upload to finish"); waited != test.wantWait {
 				t.Fatalf("stderr = %q, want waiting notice %t", stderr, test.wantWait)
