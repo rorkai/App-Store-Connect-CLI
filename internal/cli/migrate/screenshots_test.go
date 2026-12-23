@@ -194,14 +194,23 @@ func TestInferScreenshotDisplayType_ModernDimensions(t *testing.T) {
 func TestInferScreenshotDisplayType_FromFilenameHintNoSpace(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "iphone6.9_screen.png")
-	writePNG(t, path, 1242, 2688)
+	writePNG(t, path, 1290, 2796)
 
-	displayType, err := inferScreenshotDisplayTypeFromDimensions(path, 1242, 2688)
+	displayType, err := inferScreenshotDisplayTypeFromDimensions(path, 1290, 2796)
 	if err != nil {
 		t.Fatalf("inferScreenshotDisplayType() error: %v", err)
 	}
 	if displayType != "APP_IPHONE_69" {
 		t.Fatalf("expected APP_IPHONE_69, got %q", displayType)
+	}
+}
+
+// Catches an iPhone screenshot being sent to the Mac set because its name
+// contains "mac".
+func TestInferScreenshotDisplayType_SizeWinsOverNameItCannotFit(t *testing.T) {
+	displayType, err := inferScreenshotDisplayTypeFromDimensions("02_macros.png", 1290, 2796)
+	if err != nil || displayType != "APP_IPHONE_67" {
+		t.Fatalf("display type = %q, %v; want APP_IPHONE_67", displayType, err)
 	}
 }
 
