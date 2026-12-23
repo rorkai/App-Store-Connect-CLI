@@ -3,6 +3,7 @@ package reviews
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"slices"
@@ -328,6 +329,10 @@ func fetchSubmissionHistoryItems(ctx context.Context, client *asc.Client, entrie
 				}
 				entry.Outcome = deriveOutcome(entry.State, itemStates)
 				entry.identifyErr = identifyExperimentV2Items(ctx, client, entry)
+				if entry.identifyErr != nil && errors.Is(ctx.Err(), context.Canceled) {
+					errs[i] = fmt.Errorf("failed to identify items for submission %s: %w", entry.SubmissionID, ctx.Err())
+					stop.Store(true)
+				}
 			}
 		}()
 	}
