@@ -82,6 +82,7 @@ const (
 	matrixPreflightPoolMismatch      = "simulator_pool_mismatch"
 	matrixPreflightFrameMismatch     = "frame_family_mismatch"
 	matrixPreflightFamilyUnknown     = "simulator_family_unknown"
+	matrixPreflightModelUnknown      = "simulator_model_unknown"
 	matrixPreflightMappingInvalid    = "frame_mapping_invalid"
 )
 
@@ -167,6 +168,13 @@ func checkMatrixDevices(ctx context.Context, plan *MatrixPlan) (map[string]matri
 				failures[normalizeMatrixUDID(udid)] = matrixDeviceFailure{
 					Code:    matrixPreflightSimulatorNotReady,
 					Message: "target simulator is not ready",
+				}
+				continue
+			}
+			if len(device.simulators()) > 1 && candidate.DeviceTypeIdentifier == "" {
+				failures[normalizeMatrixUDID(udid)] = matrixDeviceFailure{
+					Code:    matrixPreflightModelUnknown,
+					Message: "simulator model could not be identified",
 				}
 				continue
 			}

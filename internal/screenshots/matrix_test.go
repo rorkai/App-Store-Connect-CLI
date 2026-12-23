@@ -947,7 +947,7 @@ func TestCheckMatrixDevicesRejectsMixedPool(t *testing.T) {
 		want                map[string]string
 	}{
 		{name: "two models", first: "iPhone-17", second: "iPhone-17-Pro", want: map[string]string{"b": matrixPreflightPoolMismatch}},
-		{name: "unknown models", want: map[string]string{"a": "simulator_model_unknown", "b": "simulator_model_unknown"}},
+		{name: "unknown models", want: map[string]string{"a": matrixPreflightModelUnknown, "b": matrixPreflightModelUnknown}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			binDir := t.TempDir()

@@ -82,7 +82,8 @@ A device names one simulator with `udid`, or several with `udids`:
 
 `udids` is a pool, not another axis: each cell of the device is captured once,
 by whichever simulator is free. The simulators must share one model and
-runtime and must all be ready, otherwise the device's cells fail preflight. Set
+runtime and must all be ready, otherwise the device's cells fail preflight, also
+when the inventory does not name a simulator's model. Set
 `max_concurrency` to at least the pool size to use all of them.
 
 A content variant can have its own `steps`. They use the base plan's step format
