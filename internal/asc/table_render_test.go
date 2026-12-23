@@ -1,6 +1,7 @@
 package asc
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"strconv"
@@ -283,5 +284,20 @@ func benchmarkHumanTable(b *testing.B, write func(io.Writer, []string, [][]strin
 		if err := write(io.Discard, headers, rows); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+func TestPrintMarkdownSeparatesTables(t *testing.T) {
+	var output bytes.Buffer
+	err := PrintMarkdownTo(&output, &AppScreenshotUploadResult{
+		SetID:   "set-1",
+		Results: []AssetUploadResultItem{{FileName: "home.png", AssetID: "shot-1"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Without a blank line, Markdown reads the second table as rows of the first.
+	if tables := strings.Split(output.String(), "\n\n"); len(tables) != 2 || !strings.HasPrefix(tables[1], "|") {
+		t.Fatalf("want two tables separated by one blank line, got:\n%s", &output)
 	}
 }
