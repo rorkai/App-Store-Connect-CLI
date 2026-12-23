@@ -835,8 +835,141 @@ func TestRunSigningSyncBatchCreatesMissingProfileAfterPreflight(t *testing.T) {
 	}
 }
 
-func TestRunSigningSyncBatchPropagatesCreatedCertificateIntoIdentityPlanning(t *testing.T) {
+func TestSigningSyncPushPublishesOnlyEncryptedFilesForNewCertificate(t *testing.T) {
+	pushes := map[string]func(t *testing.T, client *asc.Client, remoteURL string) error{
+		"one bundle": func(t *testing.T, client *asc.Client, remoteURL string) error {
+			_, err := pushOneBundleWithNewCertificate(t, client, remoteURL)
+			return err
+		},
+		"batch": func(t *testing.T, client *asc.Client, remoteURL string) error {
+			result, err := runSigningSyncBatch(context.Background(), testSigningDeps(), client, signingSyncBatchOptions{
+				RepoURL:                  remoteURL,
+				Password:                 "repository-password",
+				ProfileType:              "IOS_APP_STORE",
+				CreateMissing:            true,
+				CreateMissingCertificate: true,
+				IdentityPassword:         []byte("identity-password"),
+				BundleIDs:                []string{"com.example.new"},
+			})
+			if err != nil {
+				return err
+			}
+			if !result.IdentityPresent {
+				t.Error("result identityPresent = false, want created identity propagated")
+			}
+			if len(result.Targets) != 1 || !result.Targets[0].ProfileCreated {
+				t.Errorf("targets = %#v, want one created profile", result.Targets)
+			}
+			return nil
+		},
+	}
+	for name, push := range pushes {
+		t.Run(name, func(t *testing.T) {
+			remoteURL, remotePath := newSigningSyncBareRemote(t)
+			if err := push(t, newCertificateCreatingClient(t), remoteURL); err != nil {
+				t.Fatalf("push error = %v", err)
+			}
+			files := gitOutput(t, remotePath, "ls-tree", "-r", "--name-only", "main")
+			for _, want := range []string{"certs/distribution/new-serial.cer.enc", "identities/distribution/", "identity-contexts/"} {
+				if !strings.Contains(files, want) {
+					t.Errorf("remote tree is missing %s:\n%s", want, files)
+				}
+			}
+			for _, file := range strings.Fields(files) {
+				if file != "README" && !strings.HasSuffix(file, ".enc") {
+					t.Errorf("push published unencrypted file %s", file)
+				}
+			}
+		})
+	}
+}
+
+func TestSigningSyncWarnsAboutStoredPrivateKey(t *testing.T) {
 	remoteURL, remotePath := newSigningSyncBareRemote(t)
+	checkout := filepath.Join(t.TempDir(), "checkout")
+	runGitCommand(t, t.TempDir(), "clone", remoteURL, checkout)
+	writePrivateTestFile(t, filepath.Join(checkout, "created.key"), []byte("stored earlier"))
+	runGitCommand(t, checkout, "add", "created.key")
+	runGitCommand(t, checkout, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "Store created.key")
+	runGitCommand(t, checkout, "push", "origin", "HEAD:main")
+	const want = "Revoke that certificate, then remove created.key from the repository and its history."
+
+	stderr, err := pushOneBundleWithNewCertificate(t, newCertificateCreatingClient(t), remoteURL)
+	if err != nil {
+		t.Fatalf("push error = %v", err)
+	}
+	if !strings.Contains(stderr, want) {
+		t.Errorf("push stderr = %q, want %q", stderr, want)
+	}
+	if got := gitOutput(t, remotePath, "show", "main:created.key"); got != "stored earlier" {
+		t.Errorf("created.key after push = %q, want it unchanged", got)
+	}
+
+	outputDir := filepath.Join(t.TempDir(), "pulled")
+	d, _, pullStderr := newSigningTestDeps()
+	cmd := syncPullCommand(d)
+	cmd.FlagSet.SetOutput(io.Discard)
+	if err := cmd.Parse([]string{"--repo", remoteURL, "--output-dir", outputDir}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Run(context.Background()); err != nil {
+		t.Fatalf("pull error = %v", err)
+	}
+	if !strings.Contains(pullStderr.String(), want) {
+		t.Errorf("pull stderr = %q, want %q", pullStderr, want)
+	}
+}
+
+func TestSigningSyncPushRemovesNewPrivateKeyWhenPublishFails(t *testing.T) {
+	remoteURL, remotePath := newSigningSyncBareRemote(t)
+	// The remote rejects every pack, so only the final git push fails.
+	runGitCommand(t, remotePath, "config", "receive.maxInputSize", "1")
+	client := newCertificateCreatingClient(t)
+	temporary := t.TempDir()
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, temporary)
+	}
+
+	if _, err := pushOneBundleWithNewCertificate(t, client, remoteURL); err == nil || !strings.Contains(err.Error(), "git push") {
+		t.Fatalf("push error = %v, want a git push failure", err)
+	}
+	if err := filepath.WalkDir(temporary, func(path string, _ os.DirEntry, err error) error {
+		if strings.HasPrefix(filepath.Base(path), "created.") {
+			t.Errorf("failed push left %s", path)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func pushOneBundleWithNewCertificate(t *testing.T, client *asc.Client, remoteURL string) (string, error) {
+	t.Helper()
+	t.Setenv(signingSyncPasswordEnvVar, "repository-password")
+	passwordFile := filepath.Join(t.TempDir(), "identity-password")
+	writePrivateTestFile(t, passwordFile, []byte("identity-password"))
+	d, _, stderr := newSigningTestDeps()
+	d.Client = func() (*asc.Client, error) { return client, nil }
+	cmd := syncPushCommand(d)
+	cmd.FlagSet.SetOutput(io.Discard)
+	if err := cmd.Parse([]string{
+		"--bundle-id", "com.example.new",
+		"--profile-type", "IOS_APP_STORE",
+		"--repo", remoteURL,
+		"--create-missing",
+		"--create-missing-certificate",
+		"--identity-password-file", passwordFile,
+	}); err != nil {
+		return "", err
+	}
+	err := cmd.Run(context.Background())
+	return stderr.String(), err
+}
+
+// newCertificateCreatingClient serves an account that has com.example.new but
+// no certificate or profile, and issues both on request.
+func newCertificateCreatingClient(t *testing.T) *asc.Client {
+	t.Helper()
 	profileContent := base64.StdEncoding.EncodeToString([]byte("profile-content"))
 	var createdCertificate *x509.Certificate
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -901,38 +1034,8 @@ func TestRunSigningSyncBatchPropagatesCreatedCertificateIntoIdentityPlanning(t *
 			t.Fatalf("unexpected request %s %s", req.Method, req.URL.String())
 		}
 	}))
-	defer server.Close()
-	client := newSigningFetchServerTestClient(t, server)
-
-	var result SyncResult
-	var err error
-	_, _ = captureOutput(t, func() {
-		result, err = runSigningSyncBatch(context.Background(), testSigningDeps(), client, signingSyncBatchOptions{
-			RepoURL:                  remoteURL,
-			Password:                 "repository-password",
-			ProfileType:              "IOS_APP_STORE",
-			CreateMissing:            true,
-			CreateMissingCertificate: true,
-			IdentityPassword:         []byte("identity-password"),
-			BundleIDs:                []string{"com.example.new"},
-		})
-	})
-	if err != nil {
-		t.Fatalf("batch push error = %v", err)
-	}
-	if !result.IdentityPresent {
-		t.Fatal("result identityPresent = false, want created identity propagated")
-	}
-	if len(result.Targets) != 1 || !result.Targets[0].ProfileCreated {
-		t.Fatalf("targets = %#v, want one created profile", result.Targets)
-	}
-	files := gitOutput(t, remotePath, "ls-tree", "-r", "--name-only", "main")
-	if !strings.Contains(files, "certs/distribution/new-serial.cer.enc") {
-		t.Fatalf("remote tree missing created certificate:\n%s", files)
-	}
-	if !strings.Contains(files, "identities/distribution/") || !strings.Contains(files, "identity-contexts/") {
-		t.Fatalf("remote tree missing propagated identity artifacts:\n%s", files)
-	}
+	t.Cleanup(server.Close)
+	return newSigningFetchServerTestClient(t, server)
 }
 
 func TestRunSigningSyncBatchReusesCreatedCertificateWhenLookupLags(t *testing.T) {
