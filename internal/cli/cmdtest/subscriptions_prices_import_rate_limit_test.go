@@ -137,7 +137,7 @@ func TestSubscriptionsPricesImport_FullTerritoryImportUnderRateLimit(t *testing.
 }
 
 // The fake rejects every price point read with Retry-After until that long after
-// the first one. Nine territories take two grouped reads.
+// the first one. One worker reads the ten territories in two groups.
 func TestSubscriptionsPricesImport_PricePointReadsUnderRetryAfter(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
@@ -149,9 +149,9 @@ func TestSubscriptionsPricesImport_PricePointReadsUnderRetryAfter(t *testing.T) 
 		wantFailed int
 		wantError  string
 	}{
-		{name: "too long to wait for", firstPrice: "9.99", retryAfter: 2 * time.Minute, wantReads: 2, wantFailed: 9, wantError: "asked to wait 2m0s"},
-		{name: "longer than ASC_MAX_DELAY", firstPrice: "9.99", retryAfter: 20 * time.Second, maxDelay: "10s", wantReads: 2, wantFailed: 9, wantError: "exceeding the 10s retry cap"},
-		{name: "longer than the default cap", firstPrice: "9.99", retryAfter: 45 * time.Second, wantReads: 4},
+		{name: "too long to wait for", firstPrice: "9.99", retryAfter: 2 * time.Minute, wantReads: 2, wantFailed: 10, wantError: "asked to wait 2m0s"},
+		{name: "longer than ASC_MAX_DELAY", firstPrice: "9.99", retryAfter: 20 * time.Second, maxDelay: "10s", wantReads: 2, wantFailed: 10, wantError: "exceeding the 10s retry cap"},
+		{name: "longer than the default cap", firstPrice: "9.99", retryAfter: 45 * time.Second, wantReads: 3},
 		{name: "first row invalid and stop on error", firstPrice: "free", args: []string{"--continue-on-error=false"}, wantFailed: 1, wantError: `price "free" is not a valid numeric value`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -159,7 +159,7 @@ func TestSubscriptionsPricesImport_PricePointReadsUnderRetryAfter(t *testing.T) 
 			t.Setenv("ASC_MAX_RETRIES", "3")
 			t.Setenv("ASC_MAX_DELAY", tc.maxDelay)
 			t.Chdir(t.TempDir())
-			territories := importTestTerritories(t, 9)
+			territories := importTestTerritories(t, 10)
 
 			var mu sync.Mutex
 			var firstRead time.Time
@@ -192,7 +192,7 @@ func TestSubscriptionsPricesImport_PricePointReadsUnderRetryAfter(t *testing.T) 
 			if err := os.WriteFile(csv, []byte(rows), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			args := append([]string{"subscriptions", "pricing", "prices", "import", "--subscription-id", "8000000001", "--input", csv, "--output", "json", "--dry-run"}, tc.args...)
+			args := append([]string{"subscriptions", "pricing", "prices", "import", "--subscription-id", "8000000001", "--input", csv, "--output", "json", "--workers", "1", "--dry-run"}, tc.args...)
 			stdout, _, runErr := runCommandOnFakeClock(t, args)
 
 			var summary struct {
