@@ -1710,4 +1710,11 @@ func TestDoctorWarnsWhenNoCredentialsAreConfigured(t *testing.T) {
 	if sectionHasStatus(findDoctorSection(t, report, "Profiles"), DoctorWarn, "No credentials configured") {
 		t.Fatalf("expected no warning when environment credentials are set, got %#v", report.Sections)
 	}
+
+	t.Setenv("ASC_KEY_ID", "")
+	t.Setenv("ASC_BEARER_TOKEN_COMMAND", "print-token")
+	report = Doctor(DoctorOptions{})
+	if sectionHasStatus(findDoctorSection(t, report, "Profiles"), DoctorWarn, "No credentials configured") {
+		t.Fatalf("expected no warning when commands use a bearer token, got %#v", report.Sections)
+	}
 }
