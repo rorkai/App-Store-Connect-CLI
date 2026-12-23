@@ -3,6 +3,7 @@ package signing
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -301,8 +302,14 @@ func resolveSigningResignProfileClassEntitlement(key, profileClass string, exist
 		if !ok || strings.TrimSpace(existingText) != existingText || existingText != "Development" && existingText != "Production" {
 			return nil, true, fmt.Errorf("existing entitlement %s is invalid", key)
 		}
-		text, ok := profileValue.(string)
-		if !ok || strings.TrimSpace(text) != text || text != "Development" && text != "Production" {
+		// A profile can list both environments.
+		environments, ok := signingResignEntitlementList(profileValue)
+		if !ok {
+			environments = []any{profileValue}
+		}
+		if len(environments) == 0 || slices.ContainsFunc(environments, func(environment any) bool {
+			return environment != "Development" && environment != "Production"
+		}) {
 			return nil, true, fmt.Errorf("replacement profile entitlement %s is invalid", key)
 		}
 		expected := ""
@@ -314,10 +321,10 @@ func resolveSigningResignProfileClassEntitlement(key, profileClass string, exist
 		default:
 			return nil, true, fmt.Errorf("replacement profile class is unsupported for entitlement %s", key)
 		}
-		if text != expected {
+		if !slices.Contains(environments, any(expected)) {
 			return nil, true, fmt.Errorf("replacement profile entitlement %s does not match profile class", key)
 		}
-		return text, true, nil
+		return expected, true, nil
 	default:
 		return nil, false, nil
 	}
@@ -483,6 +490,19 @@ func signingResignIdentityValueIsConcrete(value any) bool {
 		return true
 	case bool:
 		return true
+	default:
+		return false
+	}
+}
+
+// signingResignProfilePermitsAnyList reports whether a profile authorizes every
+// value of a signed list with a bare wildcard string, as profiles do for
+// Associated Domains and iCloud services.
+func signingResignProfilePermitsAnyList(key string, profileValue, signedValue any) bool {
+	switch key {
+	case "com.apple.developer.associated-domains", "com.apple.developer.icloud-services":
+		_, signedIsList := signingResignEntitlementList(signedValue)
+		return signedIsList && profileValue == "*"
 	default:
 		return false
 	}

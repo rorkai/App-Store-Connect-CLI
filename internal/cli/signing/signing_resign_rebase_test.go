@@ -266,6 +266,33 @@ func TestPlanSigningResignEntitlementsUsesStrictAuthorizationOnlyWhenRebasing(t 
 	}
 }
 
+// Provisioning profiles authorize Associated Domains and iCloud services with a
+// bare wildcard string and iCloud environments with a list.
+func TestPlanSigningResignEntitlementsKeepsAssociatedDomainsAndICloud(t *testing.T) {
+	const environment = "com.apple.developer.icloud-container-environment"
+	target := rebaseTestTarget("application", "Payload/App.app", "com.example.app", map[string]any{
+		"com.apple.developer.associated-domains": []any{"applinks:example.com"},
+		"com.apple.developer.icloud-services":    []any{"CloudKit"},
+		environment:                              "Production",
+	})
+	for _, rebase := range []bool{false, true} {
+		profile := rebaseTestProfile(target.BundleID, "NEWPREFIX", map[string]any{
+			"com.apple.developer.associated-domains": "*",
+			"com.apple.developer.icloud-services":    "*",
+			environment:                              []any{"Production", "Development"},
+		})
+		profile.Class = signingResignProfileClassAppStore
+		archive := signingResignArchive{MainPath: target.RelativePath, Targets: []signingResignTarget{target}}
+		if _, err := planSigningResignEntitlements(archive, map[string]signingResignProfile{target.BundleID: profile}, rebase); err != nil {
+			t.Fatalf("planSigningResignEntitlements(rebase=%t) error = %v", rebase, err)
+		}
+		profile.Entitlements[environment] = []any{"Development"}
+		if _, err := planSigningResignEntitlements(archive, map[string]signingResignProfile{target.BundleID: profile}, rebase); err == nil || !strings.Contains(err.Error(), environment) {
+			t.Fatalf("planSigningResignEntitlements(rebase=%t) error = %v, want a refused iCloud environment", rebase, err)
+		}
+	}
+}
+
 func TestSigningResignNestedAuthorizationStrictRebaseVsLegacy(t *testing.T) {
 	entitlements := map[string]any{"com.example.nested": "OLD.value"}
 	profile := map[string]any{"com.example.nested": "*"}
