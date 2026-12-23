@@ -425,13 +425,21 @@ cp "$BIN/template.png" "$3"
 	if data, err := os.ReadFile(state); err != nil || !strings.Contains(string(data), "|blank") || strings.Contains(string(data), "|empty") {
 		t.Fatalf("resume state after a variant was renamed: error = %v\n%s", err, data)
 	}
+	manifest := filepath.Join(dir, "review", "manifest.json")
+	review, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
 	writeShotsMatrixFile(t, state, "{")
-	root, _, _ := shotsRootWithDeps(t)
+	root, stdout, _ := shotsRootWithDeps(t)
 	if err := root.Parse([]string{"screenshots", "matrix", "--plan", plan, "--resume", "--output", "json"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := root.Run(context.Background()); err == nil || !strings.Contains(err.Error(), state) || !strings.Contains(err.Error(), "delete the file") {
 		t.Fatalf("damaged resume state: error = %v, want its path and how to recover", err)
+	}
+	if after, err := os.ReadFile(manifest); err != nil || !bytes.Equal(after, review) || stdout.String() != "" {
+		t.Fatalf("damaged resume state: review error = %v, stdout = %q; want the previous review kept and no result", err, stdout)
 	}
 }
 
