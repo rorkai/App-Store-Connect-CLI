@@ -81,6 +81,8 @@ var conditionalSynonyms = map[string][]conditionalSynonym{
 	"format": {{target: "output", when: func(usage string) bool { return !isPathValuedUsage(usage) }}},
 	"output": {{target: "format", when: func(usage string) bool { return strings.Contains(strings.ToLower(usage), "output format") }}},
 	"app":    {{target: "id", when: (&lazyregexp.Regexp{Expr: `(?i)\bapp IDs?\b`}).MatchString}},
+	// Most `--app` flags also take a bundle ID.
+	"bundle-id": {{target: "app", when: (&lazyregexp.Regexp{Expr: `(?i)\bbundle ID\b`}).MatchString}},
 	"app-store-version-id": {
 		{target: "version", when: (&lazyregexp.Regexp{Expr: `(?i)\bversion IDs?\b`}).MatchString},
 	},
@@ -216,6 +218,17 @@ func unknownFlagSuggestions(flags *flag.FlagSet, flagName string, options unknow
 			rejected[conditional.target] = struct{}{}
 		}
 	}
+	if name == "id" {
+		// Every identifier flag's name ends in `id`. The ones that name the
+		// caller answer `--id` only when nothing names a resource.
+		resources := slices.DeleteFunc(slices.Clone(names), func(candidate string) bool {
+			_, ok := authIdentityFlags[candidate]
+			return ok
+		})
+		if len(suggestions) > 0 || len(suggest.Flags(name, resources)) > 0 {
+			names = resources
+		}
+	}
 	for _, nearest := range suggest.Flags(name, names) {
 		if _, ok := rejected[nearest]; !ok {
 			add(nearest)
@@ -334,7 +347,7 @@ func isInventedIdentifierFlag(name string) bool {
 var authIdentityFlags = map[string]struct{}{
 	"apple-id": {}, "developer-team": {}, "issuer-id": {}, "key-id": {},
 	"private-key-id": {}, "provider-id": {}, "public-provider-id": {},
-	"team-id": {},
+	"team-id": {}, "two-factor-phone-id": {},
 }
 
 // isIdentifierSelectorFlag reports whether a defined flag selects the resource a

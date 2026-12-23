@@ -695,6 +695,21 @@ func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
 			want: "  --availability\n  --app\n",
 		},
 		{
+			name: "id names the resource and not the signed-in account",
+			args: []string{"web", "service-ids", "view", "--id", "SERVICE_ID"},
+			want: "Try:\n  --service-id\nFor help:",
+		},
+		{
+			name: "the two-factor phone never answers a resource flag",
+			args: []string{"web", "app-groups", "list", "--bundle-id", "com.example.app"},
+			want: "for `asc web app-groups list`\nFor help:",
+		},
+		{
+			name: "bundle-id maps to an app flag that takes one",
+			args: []string{"builds", "list", "--bundle-id", "com.example.app"},
+			want: "Try:\n  --app\nFor help:",
+		},
+		{
 			name:    "territory availability cursor maps to next and paginate",
 			args:    []string{"pricing", "availability", "territory-availabilities", "--app", "1234567890", "--cursor", "TOKEN"},
 			wantAll: []string{"links.next", "--next", "--paginate"},
