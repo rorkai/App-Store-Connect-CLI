@@ -148,8 +148,10 @@ Examples:
 			}
 
 			if *open {
+				// The config is already written, so a machine without a
+				// browser gets the page's address instead of a failure.
 				if err := openURL(authsvc.APIKeysURL); err != nil {
-					return fmt.Errorf("auth init: %w", err)
+					fmt.Fprintf(d.IO.ErrOut, "Warning: could not open a browser (%s); open %s yourself.\n", shared.SanitizeTerminal(err.Error()), authsvc.APIKeysURL)
 				}
 			}
 
