@@ -222,7 +222,8 @@ func inspectProfiles() DoctorSection {
 	}
 
 	switch {
-	case len(credentials) == 0 && strings.TrimSpace(os.Getenv("ASC_KEY_ID")) == "" && !hasEnvironmentPrivateKey():
+	case len(credentials) == 0 && strings.TrimSpace(os.Getenv("ASC_KEY_ID")) == "" && !hasEnvironmentPrivateKey() &&
+		strings.TrimSpace(os.Getenv("ASC_BEARER_TOKEN")) == "" && strings.TrimSpace(os.Getenv("ASC_BEARER_TOKEN_COMMAND")) == "":
 		checks = append(checks, DoctorCheck{
 			Status:         DoctorWarn,
 			Message:        "No credentials configured",
@@ -440,6 +441,8 @@ func inspectEnvironment(options DoctorOptions) DoctorSection {
 		"ASC_PRIVATE_KEY_PATH",
 		"ASC_PRIVATE_KEY",
 		"ASC_PRIVATE_KEY_B64",
+		"ASC_BEARER_TOKEN",
+		"ASC_BEARER_TOKEN_COMMAND",
 		"ASC_PROFILE",
 		"ASC_BYPASS_KEYCHAIN",
 		"ASC_STRICT_AUTH",
