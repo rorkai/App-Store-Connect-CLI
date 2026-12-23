@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -264,5 +265,59 @@ func TestAuthLoginBypassLocalWarnsWhenConfigPathOverrideIsInvalid(t *testing.T) 
 	want := "Warning: other commands cannot read " + localPath + " while ASC_CONFIG_PATH is invalid"
 	if !strings.Contains(stderr, want) {
 		t.Fatalf("expected stderr to contain %q, got %q", want, stderr)
+	}
+}
+
+func TestAuthInitFailuresSayWhatToDo(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		setup func(t *testing.T, globalPath string)
+		want  string
+	}{
+		{
+			name: "no home directory",
+			setup: func(t *testing.T, _ string) {
+				t.Setenv("HOME", "")
+				t.Setenv("USERPROFILE", "")
+			},
+			want: "ASC_CONFIG_PATH",
+		},
+		{
+			name: "unwritable config directory",
+			setup: func(t *testing.T, globalPath string) {
+				if runtime.GOOS == "windows" || os.Getuid() == 0 {
+					t.Skip("directory modes do not stop this user")
+				}
+				dir := filepath.Dir(globalPath)
+				if err := os.Mkdir(dir, 0o500); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+			},
+			want: "ASC_CONFIG_PATH",
+		},
+		{
+			name: "existing config",
+			setup: func(t *testing.T, globalPath string) {
+				if err := config.SaveAt(globalPath, &config.Config{}); err != nil {
+					t.Fatal(err)
+				}
+			},
+			want: "asc auth login",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			globalPath := isolateAuthConfigWrite(t)
+			t.Setenv("ASC_CONFIG_PATH", "")
+			test.setup(t, globalPath)
+
+			_, stderr, code := runWithDeps(t, nil, "auth", "init")
+			if code != cmd.ExitError {
+				t.Fatalf("exit code = %d, want %d; stderr=%q", code, cmd.ExitError, stderr)
+			}
+			if !strings.Contains(stderr, test.want) {
+				t.Fatalf("stderr = %q, want it to name %s", stderr, test.want)
+			}
+		})
 	}
 }
