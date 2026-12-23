@@ -1747,3 +1747,34 @@ func TestDoctorWarnsWhenNoCredentialsAreConfigured(t *testing.T) {
 		t.Fatalf("expected no warning when environment credentials are set, got %#v", report.Sections)
 	}
 }
+
+func TestDoctorWarnsWhenNoDefaultProfileIsSelected(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("ASC_CONFIG_PATH", configPath)
+	for _, name := range []string{"ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_TYPE", "ASC_PRIVATE_KEY_PATH", "ASC_PRIVATE_KEY", "ASC_PRIVATE_KEY_B64", "ASC_PROFILE", "ASC_BEARER_TOKEN", "ASC_BEARER_TOKEN_COMMAND"} {
+		t.Setenv(name, "")
+	}
+	for _, name := range []string{"alpha", "beta", "gone"} {
+		if err := StoreCredentialsConfigAt(name, "KEY", "ISSUER", "/tmp/"+name+".p8", configPath); err != nil {
+			t.Fatalf("StoreCredentialsConfigAt(%s) error: %v", name, err)
+		}
+	}
+	const warning = "No default profile is selected"
+	if sectionHasStatus(findDoctorSection(t, Doctor(DoctorOptions{}), "Environment"), DoctorWarn, warning) {
+		t.Fatal("expected no warning while a default profile is selected")
+	}
+
+	// Removing the default profile leaves the others without a default.
+	if err := RemoveCredentialsWithOptions("gone", RemoveOptions{}); err != nil {
+		t.Fatalf("RemoveCredentialsWithOptions() error: %v", err)
+	}
+	report := Doctor(DoctorOptions{})
+	if !sectionHasStatus(findDoctorSection(t, report, "Environment"), DoctorWarn, warning) {
+		t.Fatalf("expected a no-default warning, got %#v", report.Sections)
+	}
+	if sectionHasStatus(findDoctorSection(t, Doctor(DoctorOptions{Profile: "alpha"}), "Environment"), DoctorWarn, warning) {
+		t.Fatal("expected no warning when a profile is selected explicitly")
+	}
+}
