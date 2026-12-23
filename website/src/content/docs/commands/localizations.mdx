@@ -294,19 +294,21 @@ asc localizations upload --version "VERSION_ID" --path "./localizations" --dry-r
 
 ### `asc localizations supported-locales`
 
-List the shared App Store localization catalog for a version and show which
-locales are already configured.
+List the App Store locales built into the CLI. Without `--version`, the command
+works offline and needs no credentials. With `--version`, it also shows which
+locales that version has already configured.
 
-<ParamField path="--version" type="string" required>
-  App Store version ID to inspect against the shared CLI locale catalog
+<ParamField path="--version" type="string">
+  App Store version ID; also shows which locales it has configured
 </ParamField>
 
-Use this command when you need the canonical locale codes accepted by ASC for a
-version workflow, such as `ar-SA`, `de-DE`, `zh-Hans`, and `zh-Hant`.
+Use this command when you need the canonical locale codes accepted by ASC, such
+as `ar-SA`, `de-DE`, `zh-Hans`, and `zh-Hant`.
 
 **Examples:**
 
 ```bash
+asc localizations supported-locales
 asc localizations supported-locales --version "VERSION_ID"
 asc localizations supported-locales --version "VERSION_ID" --output json --pretty
 ```

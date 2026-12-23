@@ -38,6 +38,7 @@ func TestScreenshotsValidateFanOutReportsEveryLocale(t *testing.T) {
 	}
 	writeScreenshotLocaleFolder(t, filepath.Join(broken, "not a locale"), phone)
 	writeScreenshotLocaleFolder(t, filepath.Join(broken, "notes"))
+	writeScreenshotLocaleFolder(t, filepath.Join(broken, "old"), phone, phone)
 
 	for _, test := range []struct {
 		name, root string
@@ -53,6 +54,7 @@ func TestScreenshotsValidateFanOutReportsEveryLocale(t *testing.T) {
 			"it":           {"unexpected_locale"},
 			"ja":           {"read_failure"},
 			"not a locale": {"invalid_locale"},
+			"old":          {"invalid_locale"},
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -90,6 +92,12 @@ func TestScreenshotsValidateFanOutReportsEveryLocale(t *testing.T) {
 
 func TestScreenshotsValidateListingFlagErrors(t *testing.T) {
 	dir := t.TempDir()
+	writeScreenshotLocaleFolder(t, dir, [2]int{1242, 2688})
+	_, stderr, code := runWithDeps(t, nil, "--error-format", "json", "screenshots", "validate", "--path", dir, "--device-type", "IPHONE_65", "--fan-out")
+	if code != 1 || !strings.Contains(stderr, `"type":"invalid_input"`) || !strings.Contains(stderr, "remove --fan-out") {
+		t.Fatalf("exit=%d stderr=%q; want an invalid_input error that says to remove --fan-out for a folder without locales", code, stderr)
+	}
+
 	for _, test := range []struct {
 		name string
 		args []string

@@ -51,7 +51,7 @@ func validateScreenshotListing(d *shared.Deps, rawPath, displayType string, expe
 		return nil, markMediaInput(err, shared.DiagnosticFileNotFound)
 	}
 	if !info.IsDir() {
-		return nil, markMediaInput(fmt.Errorf("--fan-out needs --path %q to be a directory with one folder per locale, such as en-US", rawPath), shared.DiagnosticInvalidInput)
+		return nil, screenshotListingLayoutError(fmt.Errorf("--fan-out needs --path %q to be a directory with one folder per locale, such as en-US", rawPath))
 	}
 	entries, err := os.ReadDir(root)
 	if err != nil {
@@ -97,6 +97,11 @@ func validateScreenshotListing(d *shared.Deps, rawPath, displayType string, expe
 		if skip {
 			continue
 		}
+		// Upload accepts an unknown locale only if the version has it, which a
+		// local check can't see, so --locale has to name it.
+		if nameErr == nil && !isKnownAppStoreLocalizationLocale(locale) && !expected[normalizeFanoutLocaleKey(locale)] {
+			nameErr = fmt.Errorf("unsupported locale %q", locale)
+		}
 		if nameErr != nil {
 			appendScreenshotValidateError(add(entry.Name(), path), "invalid_locale", nameErr, "Name the folder after an App Store locale such as en-US, or move it out of --path.")
 			continue
@@ -122,7 +127,7 @@ func validateScreenshotListing(d *shared.Deps, rawPath, displayType string, expe
 		appendScreenshotValidateError(add(locale, path), "missing_locale", fmt.Errorf("no screenshot folder for locale %s", locale), "Add the folder with its screenshots, or remove the locale from --locale.")
 	}
 	if len(listing.Localizations) == 0 {
-		return nil, markMediaInput(fmt.Errorf("no locale directories found in %q; --fan-out needs one folder per locale, such as en-US", rawPath), shared.DiagnosticFileNotFound)
+		return nil, screenshotListingLayoutError(fmt.Errorf("no locale directories found in %q; --fan-out needs one folder per locale, such as en-US", rawPath))
 	}
 
 	sort.SliceStable(listing.Localizations, func(i, j int) bool {
@@ -135,6 +140,11 @@ func validateScreenshotListing(d *shared.Deps, rawPath, displayType string, expe
 		listing.WarningCount += item.WarningCount
 	}
 	return listing, nil
+}
+
+func screenshotListingLayoutError(err error) error {
+	const hint = "To check one folder of screenshots, remove --fan-out. For several locales, use a directory with one folder per locale, such as en-US."
+	return shared.WithJSONRecoveryHint(shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--path"), hint)
 }
 
 func validateScreenshotLocaleDirectory(result *screenshotValidateResult, displayType, apiDisplayType string, expectedCount int) {
