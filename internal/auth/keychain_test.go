@@ -1209,6 +1209,14 @@ func TestMigrateKeychainToConfigExportsMissingPrivateKeyPEM(t *testing.T) {
 				return exportPath
 			},
 		},
+		{
+			name: "path now holds another key",
+			missingKeyPath: func(t *testing.T, _ string) string {
+				path := filepath.Join(t.TempDir(), "AuthKey.p8")
+				writeECDSAPEM(t, path, 0o600, true)
+				return path
+			},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			newKr, _ := withSeparateKeyrings(t)
