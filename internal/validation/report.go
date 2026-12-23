@@ -35,6 +35,7 @@ func Validate(input Input, strict bool) Report {
 		now = time.Now()
 	}
 	checks = append(checks, uploadRequirementChecks(input.Platform, input.Build, input.BuildSDKName, now)...)
+	checks = append(checks, onDemandResourcesChecks(input.OnDemandResources)...)
 	checks = append(checks, pricingChecks(input.AppID, input.PriceScheduleID, input.BasePriceMissing, input.BaseTerritory, input.PricingFetchSkipReason)...)
 	checks = append(checks, availabilityChecks(input.AppID, input.AvailabilityID, input.AvailableTerritories, input.AvailabilityFetchSkipReason)...)
 	checks = append(checks, screenshotPresenceChecks(input.PrimaryLocale, input.VersionLocalizations, input.ScreenshotSets)...)

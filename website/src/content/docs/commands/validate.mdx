@@ -219,6 +219,17 @@ doesn't fail `--strict`. From that date they are warnings and block with
 `--strict`. A build that targets a version below iOS 13 gets the warning now,
 because the next upload with that target is refused.
 
+## Check for On-Demand Resources
+
+Starting in early 2027, App Store Connect no longer accepts uploads that contain
+On-Demand Resources from new apps or from apps that have never used the feature.
+With `--ipa`, `validate` adds the `build.on_demand_resources` info finding when
+the app bundle contains `OnDemandResources.plist`. Apple recommends moving to
+Background Assets.
+
+The public API doesn't report whether an app has used On-Demand Resources
+before, so the finding never blocks, even with `--strict`.
+
 ## Check Apple's web-only blockers
 
 The `--deep` mode keeps every public-API check above, then reads an

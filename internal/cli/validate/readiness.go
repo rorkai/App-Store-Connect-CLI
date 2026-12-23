@@ -419,6 +419,7 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 		ContentRightsDeclaration:    contentRightsDeclaration,
 		Build:                       attachedBuild,
 		BuildSDKName:                buildSDKName,
+		OnDemandResources:           opts.IPA != nil && opts.IPA.OnDemandResources,
 		PriceScheduleID:             priceScheduleID,
 		PricingFetchSkipReason:      pricingFetchSkipReason,
 		BaseTerritory:               baseTerritory,
