@@ -311,6 +311,13 @@ Examples:
 			// including malformed 2xx bodies that never produce a receipt.
 			persistDeveloperPortalSessionWith(d, session)
 			if err != nil {
+				if webChangeOutcomeUnknown(err) {
+					const hint = "Check the agreement with asc web agreements status before accepting it again."
+					return shared.WithRecoveryHints(
+						&shared.MutationOutcomeUnknownError{Err: fmt.Errorf("web agreements accept outcome is unknown; Apple may have recorded the acceptance: %w", err)},
+						hint, hint,
+					)
+				}
 				return withWebAuthHint(err, "web agreements accept")
 			}
 			if accepted == nil {

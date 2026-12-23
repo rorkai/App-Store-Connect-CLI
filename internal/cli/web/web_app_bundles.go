@@ -219,6 +219,13 @@ Examples:
 
 			result, err := createWebAppBundleFn(requestCtx, newWebClientFn(session), *name, *sku, appIDs, *priceTier)
 			if err != nil {
+				if webChangeOutcomeUnknown(err) {
+					const hint = "Check whether the bundle exists with asc web app-bundles list before running the create again."
+					return shared.WithRecoveryHints(
+						&shared.MutationOutcomeUnknownError{Err: fmt.Errorf("web app-bundles create outcome is unknown; Apple may have created the bundle: %w", err)},
+						hint, hint,
+					)
+				}
 				return withWebAuthHint(fmt.Errorf("web app-bundles create failed: %w", err), "web app-bundles create")
 			}
 			return d.PrintOutputWithRenderers(

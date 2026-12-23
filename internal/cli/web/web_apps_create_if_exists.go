@@ -170,6 +170,13 @@ func webAppCreateOutcomeUnknown(err error) bool {
 	return errfmt.IsNetworkFailure(err) || errors.Is(err, context.DeadlineExceeded)
 }
 
+// webChangeOutcomeUnknown reports whether the request that makes a change
+// failed without a verdict from Apple.
+func webChangeOutcomeUnknown(err error) bool {
+	_, sent := errors.AsType[*webcore.ChangeRequestError](err)
+	return sent && webAppCreateOutcomeUnknown(err)
+}
+
 // webAppCreateOutcomeUnknownHint points a create whose outcome is unknown to a
 // rerun that cannot create a second app instead of a plain retry.
 func webAppCreateOutcomeUnknownHint(err error, opts AppsCreateRunOptions, access string) error {

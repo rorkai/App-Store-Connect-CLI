@@ -375,7 +375,7 @@ func (c *Client) AcceptAgreements(ctx context.Context, req AgreementsAcceptReque
 	}{TeamID: teamID, AgreementIDs: agreementIDs}
 	envelope, err := c.doDeveloperPortalAgreementsRequest(ctx, developerPortalAcceptAgreementsPath, payload)
 	if err != nil {
-		return nil, err
+		return nil, &ChangeRequestError{Err: err}
 	}
 
 	agreements := make([]asc.WebAgreement, 0, len(envelope.Agreements))
@@ -413,10 +413,10 @@ func (c *Client) doDeveloperPortalAgreementsRequest(ctx context.Context, path st
 	}
 	var envelope developerAgreementsEnvelope
 	if err := json.Unmarshal(body, &envelope); err != nil {
-		return nil, fmt.Errorf("failed to parse Developer Portal agreements response: %w", err)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to parse Developer Portal agreements response: %w", err)}
 	}
 	if envelope.ResultCode == nil {
-		return nil, fmt.Errorf("developer portal agreements response is missing resultCode")
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("developer portal agreements response is missing resultCode")}
 	}
 	if *envelope.ResultCode != 0 {
 		message := strings.TrimSpace(envelope.UserString)

@@ -159,13 +159,13 @@ func doAppBundleJSON[T any](ctx context.Context, c *Client, method, path string,
 	}
 	var payload appBundleEnvelope[T]
 	if err := json.Unmarshal(responseBody, &payload); err != nil {
-		return nil, fmt.Errorf("failed to parse app bundle response: %w", err)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to parse app bundle response: %w", err)}
 	}
 	if err := payload.err(); err != nil {
 		return nil, err
 	}
 	if payload.Data == nil {
-		return nil, errors.New("app bundle response is missing data")
+		return nil, &UnreadableResponseError{Err: errors.New("app bundle response is missing data")}
 	}
 	return payload.Data, nil
 }
