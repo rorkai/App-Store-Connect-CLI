@@ -323,7 +323,7 @@ Examples:
 			})
 			if err != nil {
 				if stepErr, ok := errors.AsType[*webcore.SandboxAccountCreateError](err); ok && stepErr.Step == webcore.SandboxAccountCreateStepCreate && webAppCreateOutcomeUnknown(err) {
-					return webSandboxCreateOutcomeUnknownError(err, emailValue)
+					return webSandboxCreateOutcomeUnknownError(err, d.TypedFlagValue(fs.Lookup("email")))
 				}
 				return withWebSandboxCreateRefusalHint(err)
 			}
@@ -367,9 +367,10 @@ func normalizeWebSandboxEmail(value string) (string, error) {
 }
 
 // webSandboxCreateOutcomeUnknownError reports a create request that Apple may
-// have applied without answering it.
-func webSandboxCreateOutcomeUnknownError(err error, email string) error {
-	quoted, ok := shared.ShellQuote(email)
+// have applied without answering it. typedEmail is --email as the caller typed
+// it, so the printed command does not reveal an indirect value.
+func webSandboxCreateOutcomeUnknownError(err error, typedEmail string) error {
+	quoted, ok := shared.ShellQuote(typedEmail)
 	if !ok {
 		quoted = "EMAIL"
 	}
