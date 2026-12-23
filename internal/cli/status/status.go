@@ -131,6 +131,7 @@ type reviewSection struct {
 	SubmittedDate      string `json:"submittedDate,omitempty"`
 	Platform           string `json:"platform,omitempty"`
 	drafts             []draftReviewSubmission
+	moreSubmissions    bool
 }
 
 type draftReviewSubmission struct {
@@ -1434,7 +1435,7 @@ func fillAppStoreAndPhasedRelease(ctx context.Context, client *asc.Client, appID
 }
 
 func fillSubmissionAndReview(ctx context.Context, client *asc.Client, appID string, platform string, includes includeSet, resp *dashboardResponse, watchMode bool) error {
-	submissions, err := fetchStatusReviewSubmissions(ctx, client, appID, platform, watchMode)
+	submissions, more, err := fetchStatusReviewSubmissions(ctx, client, appID, platform, watchMode)
 	if err != nil {
 		return err
 	}
@@ -1460,7 +1461,7 @@ func fillSubmissionAndReview(ctx context.Context, client *asc.Client, appID stri
 	}
 
 	if includes.review {
-		section := &reviewSection{}
+		section := &reviewSection{moreSubmissions: more}
 		if latest != nil {
 			section.LatestSubmissionID = latest.ID
 			section.State = string(latest.Attributes.SubmissionState)
@@ -1478,24 +1479,27 @@ func fillSubmissionAndReview(ctx context.Context, client *asc.Client, appID stri
 	return nil
 }
 
-func fetchStatusReviewSubmissions(ctx context.Context, client *asc.Client, appID string, platform string, watchMode bool) ([]asc.ReviewSubmissionResource, error) {
+// fetchStatusReviewSubmissions also reports whether App Store Connect has more
+// submissions than it returns.
+func fetchStatusReviewSubmissions(ctx context.Context, client *asc.Client, appID string, platform string, watchMode bool) ([]asc.ReviewSubmissionResource, bool, error) {
 	opts := []asc.ReviewSubmissionsOption{asc.Limit[asc.ReviewSubmissionsOption](200)}
 	if platform != "" {
 		opts = append(opts, asc.WithReviewSubmissionsPlatforms([]string{platform}))
 	}
 	if !watchMode {
-		return shared.FetchAllReviewSubmissions(ctx, client, appID, opts...)
+		submissions, err := shared.FetchAllReviewSubmissions(ctx, client, appID, opts...)
+		return submissions, false, err
 	}
 
 	// Watch mode uses a bounded recent snapshot instead of walking submission history on every poll.
 	resp, err := client.GetReviewSubmissions(ctx, appID, opts...)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if resp == nil || resp.Data == nil {
-		return []asc.ReviewSubmissionResource{}, nil
+		return []asc.ReviewSubmissionResource{}, false, nil
 	}
-	return resp.Data, nil
+	return resp.Data, strings.TrimSpace(resp.Links.Next) != "", nil
 }
 
 func selectLatestAppStoreVersion(versions []asc.Resource[asc.AppStoreVersionAttributes]) *asc.Resource[asc.AppStoreVersionAttributes] {
