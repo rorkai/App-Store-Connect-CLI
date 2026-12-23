@@ -835,7 +835,7 @@ func ensureReconcileProfile(ctx context.Context, clock func() time.Time, client 
 			return nil, nil, err
 		}
 		nameTaken := asc.IsProfileNameTakenError(err)
-		heldByUnusable := false
+		tryNextName := false
 		for _, profile := range profiles {
 			if profile.Attributes.Name != profileName {
 				continue
@@ -845,16 +845,26 @@ func ensureReconcileProfile(ctx context.Context, clock func() time.Time, client 
 				return verified, content, nil
 			}
 			if reconcileProfileUnusable(profile, clock()) {
-				heldByUnusable = true
-			} else if nameTaken {
+				tryNextName = true
+				continue
+			}
+			if nameTaken && reconcileProfileRenewable(profile, clock(), plan.MinimumValidityDays) {
+				anyValidity := plan
+				anyValidity.MinimumValidityDays = 0
+				if _, _, verifyErr = fetchVerifiedProfileContent(ctx, clock, client, profile.ID, anyValidity, devicesFile, target); verifyErr == nil {
+					tryNextName = true
+					continue
+				}
+			}
+			if nameTaken {
 				// A new profile would most likely fail the same check, and
 				// every retry would leave one more active profile behind.
 				return nil, nil, fmt.Errorf("profile %s already has the name %q but does not fit the plan: %w", profile.ID, profileName, verifyErr)
 			}
 		}
-		// An invalid or expired profile holds its name until it is deleted, and
-		// reconcile never deletes, so try the next name.
-		if !nameTaken || !heldByUnusable || rotation > maxProfileNameRotations {
+		// An invalid, expired or expiring profile holds its name until it is
+		// deleted, and reconcile never deletes, so try the next name.
+		if !nameTaken || !tryNextName || rotation > maxProfileNameRotations {
 			return nil, nil, err
 		}
 		profileName = fmt.Sprintf("%s %d", action.ProfileName, rotation)
@@ -869,6 +879,24 @@ func reconcileProfileUnusable(profile asc.Resource[asc.ProfileAttributes], now t
 	}
 	expires, err := time.Parse(time.RFC3339, strings.TrimSpace(profile.Attributes.ExpirationDate))
 	return err == nil && !expires.After(now)
+}
+
+// reconcileProfileRenewable reports whether a profile expires within the
+// minimum validity while a new one would not. A new profile lasts a year at
+// most, and no longer than this one did if something else, such as the
+// membership, shortens it.
+func reconcileProfileRenewable(profile asc.Resource[asc.ProfileAttributes], now time.Time, minimumValidityDays int) bool {
+	const day = 24 * time.Hour
+	minimum := time.Duration(minimumValidityDays) * day
+	expires, err := time.Parse(time.RFC3339, strings.TrimSpace(profile.Attributes.ExpirationDate))
+	if err != nil || expires.After(now.Add(minimum)) {
+		return false
+	}
+	lifetime := 365 * day
+	if created, err := time.Parse(time.RFC3339, strings.TrimSpace(profile.Attributes.CreatedDate)); err == nil {
+		lifetime = min(lifetime, expires.Sub(created))
+	}
+	return lifetime > minimum
 }
 
 func verifyReconcileBundleCapabilities(ctx context.Context, client *asc.Client, bundleResourceID string, entitlements map[string]any) error {

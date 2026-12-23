@@ -1090,10 +1090,19 @@ func newReconcileProfileAccountClient(t *testing.T, account *reconcileProfileAcc
 
 func TestEnsureReconcileProfileWhenAnotherProfileHoldsTheName(t *testing.T) {
 	team := map[string]any{"com.apple.developer.team-identifier": "TEAM1"}
+	const day = 24 * time.Hour
+	expiringSoon := func(age time.Duration) asc.Resource[asc.ProfileAttributes] {
+		now := time.Now()
+		profile := reconcileTestProfile("profile-old", reconcileTestProfileName, asc.ProfileStateActive, now.Add(3*day).Format(time.RFC3339))
+		profile.Attributes.CreatedDate = now.Add(-age).Format(time.RFC3339)
+		return profile
+	}
 	tests := []struct {
-		name        string
-		holder      asc.Resource[asc.ProfileAttributes]
-		target      map[string]any
+		name   string
+		holder asc.Resource[asc.ProfileAttributes]
+		target map[string]any
+		// minimumDays replaces the plan's minimum validity when set.
+		minimumDays int
 		wantCreates int
 		wantName    string
 		wantError   string
@@ -1113,6 +1122,37 @@ func TestEnsureReconcileProfileWhenAnotherProfileHoldsTheName(t *testing.T) {
 			wantName:    reconcileTestProfileName + " 2",
 		},
 		{
+			name:        "active but expires within the minimum validity",
+			holder:      expiringSoon(362 * day),
+			target:      team,
+			wantCreates: 2,
+			wantName:    reconcileTestProfileName + " 2",
+		},
+		{
+			name:        "expiring and unsuitable",
+			holder:      expiringSoon(362 * day),
+			target:      map[string]any{"com.apple.developer.team-identifier": "TEAM2"},
+			wantCreates: 1,
+			wantError:   "profile entitlements do not contain target entitlements",
+		},
+		{
+			// A new profile lasts a year at most, so it would not fit either.
+			name:        "minimum validity of a year",
+			holder:      expiringSoon(362 * day),
+			target:      team,
+			minimumDays: 365,
+			wantCreates: 1,
+			wantError:   "profile does not satisfy minimum validity",
+		},
+		{
+			// The holder never met the minimum, so a new one would not either.
+			name:        "short-lived when created",
+			holder:      expiringSoon(day),
+			target:      team,
+			wantCreates: 1,
+			wantError:   "profile does not satisfy minimum validity",
+		},
+		{
 			// Another profile would be just as unsuitable, so every retry
 			// would leave one more behind.
 			name:        "active but unsuitable",
@@ -1126,6 +1166,9 @@ func TestEnsureReconcileProfileWhenAnotherProfileHoldsTheName(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			account := &reconcileProfileAccount{profiles: []asc.Resource[asc.ProfileAttributes]{test.holder}, entitlements: team}
 			client, plan, devices := newReconcileProfileAccountClient(t, account)
+			if test.minimumDays != 0 {
+				plan.MinimumValidityDays = test.minimumDays
+			}
 			target := signingTarget{BundleID: "com.example.app", Entitlements: test.target}
 			action := signingAction{BundleID: target.BundleID, ProfileName: reconcileTestProfileName}
 
@@ -1134,8 +1177,18 @@ func TestEnsureReconcileProfileWhenAnotherProfileHoldsTheName(t *testing.T) {
 				if err == nil || !strings.Contains(err.Error(), test.wantError) {
 					t.Errorf("ensureReconcileProfile() error = %v, want %q", err, test.wantError)
 				}
-			} else if err != nil || profile.Attributes.Name != test.wantName {
-				t.Errorf("ensureReconcileProfile() profile = %#v, error = %v; want a profile named %q", profile, err, test.wantName)
+			} else {
+				if err != nil || profile.Attributes.Name != test.wantName {
+					t.Fatalf("ensureReconcileProfile() profile = %#v, error = %v; want a profile named %q", profile, err, test.wantName)
+				}
+				desired, _, err := resolveApplyDesiredDevices(context.Background(), client, devices)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, actions, _, err := planSigningTarget(context.Background(), time.Now, client, target, desired, plan.Certificate, plan.MinimumValidityDays)
+				if err != nil || len(actions) != 1 || actions[0].Kind != actionDownloadProfile || actions[0].ProfileID != profile.ID {
+					t.Errorf("second plan actions = %#v, error = %v; want only a download of %s", actions, err, profile.ID)
+				}
 			}
 			if account.creates != test.wantCreates {
 				t.Errorf("create requests = %d, want %d", account.creates, test.wantCreates)
