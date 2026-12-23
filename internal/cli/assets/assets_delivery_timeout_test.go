@@ -3,6 +3,7 @@ package assets
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -67,4 +68,25 @@ func TestWaitForAssetDeliveryStateRequestTimeoutIsNotUploadDeadline(t *testing.T
 	if errors.Is(err, asc.ErrUploadDeadline) {
 		t.Fatalf("request timeout with active upload context must not be marked as upload deadline: %v", err)
 	}
+}
+
+// Catches one failed status check ending the wait: the upload then deletes the
+// previews it already delivered.
+func TestWaitForPreviewDeliverySurvivesTransientStatusFailure(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	checks := 0
+	client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		checks++
+		if checks == 1 {
+			writeAssetsTestJSON(w, http.StatusServiceUnavailable, `{"errors":[{"status":"503","code":"SERVICE_UNAVAILABLE"}]}`)
+			return
+		}
+		writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`)
+	}))
+	synctest.Test(t, func(t *testing.T) {
+		state, err := waitForPreviewDelivery(context.Background(), client, "preview-1", false)
+		if err != nil || state != "COMPLETE" {
+			t.Fatalf("waitForPreviewDelivery() = %q, %v; want COMPLETE after a retried status check", state, err)
+		}
+	})
 }
