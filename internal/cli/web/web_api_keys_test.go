@@ -22,6 +22,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -635,6 +637,30 @@ func assertNoKeyMaterial(t *testing.T, p8 []byte, outputs ...string) {
 			if strings.Contains(out, base64.StdEncoding.EncodeToString(block.Bytes)) {
 				t.Fatal("output contained PKCS#8 DER")
 			}
+		}
+	}
+}
+
+func TestWebAPIKeysCreateReportsUnknownOutcome(t *testing.T) {
+	restore := installWebAPIKeyCreateFakes(t)
+	t.Cleanup(restore)
+	createWebAPIKeyFn = func(context.Context, *webcore.Client, webcore.APIKeyCreateAttributes) (*webcore.APIKey, error) {
+		return nil, &webcore.APIError{Status: http.StatusGatewayTimeout}
+	}
+
+	d, _, _ := newWebTestDeps()
+	cmd := newWebAPIKeysCreateCommand(d)
+	if err := cmd.FlagSet.Parse([]string{"--name", "Release automation", "--output-dir", t.TempDir()}); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+	err := cmd.Exec(context.Background(), nil)
+	if _, ok := errors.AsType[*shared.MutationOutcomeUnknownError](err); !ok {
+		t.Fatalf("error = %v, want an unknown outcome", err)
+	}
+	hint := errfmt.Classify(err).Hint
+	for _, want := range []string{"asc web api-keys list", "private key was not downloaded", "asc web api-keys revoke"} {
+		if !strings.Contains(hint, want) {
+			t.Fatalf("hint = %q, want it to contain %q", hint, want)
 		}
 	}
 }
