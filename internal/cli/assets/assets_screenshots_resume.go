@@ -237,7 +237,7 @@ func warnScreenshotFileNamesAlreadyInSet(d *shared.Deps, files []string, existin
 	if len(duplicates) == 0 {
 		return
 	}
-	fmt.Fprintf(d.IO.ErrOut, "Warning: screenshots upload: %d file(s) already in the target screenshot set (%s); uploading them again creates duplicates. Use --skip-existing to upload only missing files, --replace --confirm to replace the set, or --resume with the failure artifact to finish a failed upload.\n", len(duplicates), shared.SanitizeTerminal(strings.Join(duplicates, ", ")))
+	fmt.Fprintf(d.IO.ErrOut, "Warning: screenshots upload: %d file(s) already in the target screenshot set (%s); uploading them again creates duplicates. Use --skip-existing to upload only missing files, --replace --confirm to replace the set, or --resume with the failure artifact to finish a failed upload. If the set already holds copies of the same file, --skip-existing and --replace stop and list them; delete the extra copies with asc screenshots delete --id SCREENSHOT_ID --confirm, then rerun.\n", len(duplicates), shared.SanitizeTerminal(strings.Join(duplicates, ", ")))
 }
 
 func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[asc.AppScreenshotUploadResult]) (screenshotUploadPreparedState, error) {

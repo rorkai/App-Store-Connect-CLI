@@ -1313,9 +1313,15 @@ func TestExecuteAppScreenshotUploadFullSetProvidesUsableRemediation(t *testing.T
 	}
 }
 
-func TestExecuteAppScreenshotUploadSkipExistingRejectsAmbiguousRemoteChecksum(t *testing.T) {
+func TestExecuteAppScreenshotUploadRejectsAmbiguousRemoteChecksum(t *testing.T) {
+	t.Run("skip existing", func(t *testing.T) { testAmbiguousRemoteChecksum(t, false) })
+	t.Run("replace", func(t *testing.T) { testAmbiguousRemoteChecksum(t, true) })
+}
+
+func testAmbiguousRemoteChecksum(t *testing.T, replace bool) {
+	t.Helper()
 	dir := t.TempDir()
-	filePath := writeAssetsTestPNG(t, dir, "01-home.png")
+	filePath := writeAssetsTestPNGWithSize(t, dir, "01-home.png", 1242, 2688)
 	checksum, err := computeFileChecksum(filePath)
 	if err != nil {
 		t.Fatalf("computeFileChecksum() error: %v", err)
@@ -1326,7 +1332,13 @@ func TestExecuteAppScreenshotUploadSkipExistingRejectsAmbiguousRemoteChecksum(t 
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets":
 			writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots":
-			writeAssetsTestJSON(w, http.StatusOK, fmt.Sprintf(`{"data":[{"type":"appScreenshots","id":"duplicate-c","attributes":{"fileName":"third.png","sourceFileChecksum":%q}},{"type":"appScreenshots","id":"duplicate-b","attributes":{"fileName":"copy.png","sourceFileChecksum":%q}},{"type":"appScreenshots","id":"duplicate-a","attributes":{"fileName":"original.png","sourceFileChecksum":%q}}],"links":{}}`, checksum, checksum, checksum))
+			writeAssetsTestJSON(w, http.StatusOK, fmt.Sprintf(`{"data":[{"type":"appScreenshots","id":"duplicate-c","attributes":{"fileName":"third.png","sourceFileChecksum":%q,"assetDeliveryState":{"state":"COMPLETE"}}},{"type":"appScreenshots","id":"duplicate-b","attributes":{"fileName":"copy.png","sourceFileChecksum":%q,"assetDeliveryState":{"state":"COMPLETE"}}},{"type":"appScreenshots","id":"duplicate-a","attributes":{"fileName":"original.png","sourceFileChecksum":%q,"assetDeliveryState":{"state":"COMPLETE"}}}],"links":{}}`, checksum, checksum, checksum))
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appScreenshots","id":"duplicate-c"},{"type":"appScreenshots","id":"duplicate-b"},{"type":"appScreenshots","id":"duplicate-a"}],"links":{}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"LOC_123","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"VERSION_123"}}}}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/VERSION_123":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appStoreVersions","id":"VERSION_123","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"100"}}}}}`)
 		default:
 			t.Fatalf("ambiguous checksum handling must not mutate remote assets: %s %s", req.Method, req.URL.String())
 		}
@@ -1335,10 +1347,12 @@ func TestExecuteAppScreenshotUploadSkipExistingRejectsAmbiguousRemoteChecksum(t 
 	_, err = executeAppScreenshotUpload(context.Background(), screenshotUploadConfig[asc.AppScreenshotUploadResult]{
 		Deps:           newAssetsUploadTestDeps(),
 		Client:         client,
+		AppID:          "100",
 		LocalizationID: "LOC_123",
 		DisplayType:    "APP_IPHONE_65",
 		Files:          []string{filePath},
-		SkipExisting:   true,
+		SkipExisting:   !replace,
+		Replace:        replace,
 		Access:         appStoreVersionScreenshotSetAccess,
 	}, "")
 	if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticStateNotReady || !shared.IsValidationError(err) {
@@ -1354,17 +1368,20 @@ func TestExecuteAppScreenshotUploadSkipExistingRejectsAmbiguousRemoteChecksum(t 
 		`asc screenshots delete --id "duplicate-a" --confirm`,
 		`asc screenshots delete --id "duplicate-b" --confirm`,
 		`asc screenshots delete --id "duplicate-c" --confirm`,
-		"retry --skip-existing",
+		"rerun the same command",
 	} {
 		if !strings.Contains(errText, want) {
 			t.Fatalf("duplicate-checksum remediation missing %q: %v", want, err)
 		}
 	}
+	if strings.Contains(errText+shared.JSONRecoveryHint(err), "--skip-existing") {
+		t.Fatalf("remediation must not name a flag the command may not have been given: %v", err)
+	}
 	if strings.Index(errText, "duplicate-a") > strings.Index(errText, "duplicate-b") {
 		t.Fatalf("expected stable asset ID ordering, got %v", err)
 	}
 	hint := shared.JSONRecoveryHint(err)
-	for _, want := range []string{"asc screenshots list --version-localization LOCALIZATION_ID", "asc screenshots list --set-id SET_ID", "retain", "--skip-existing"} {
+	for _, want := range []string{"asc screenshots list --version-localization LOCALIZATION_ID", "asc screenshots list --set-id SET_ID", "retain", "rerunning the same command"} {
 		if !strings.Contains(hint, want) {
 			t.Errorf("JSON hint %q is missing %q", hint, want)
 		}
