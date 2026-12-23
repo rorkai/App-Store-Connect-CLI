@@ -39,6 +39,7 @@ func Validate(input Input, strict bool) Report {
 	checks = append(checks, availabilityChecks(input.AppID, input.AvailabilityID, input.AvailableTerritories, input.AvailabilityFetchSkipReason)...)
 	checks = append(checks, screenshotPresenceChecks(input.PrimaryLocale, input.VersionLocalizations, input.ScreenshotSets)...)
 	checks = append(checks, ipadScreenshotChecks(input.Platform, input.PrimaryLocale, input.VersionLocalizations, input.ScreenshotSets, input.SupportsIPad)...)
+	checks = append(checks, duoScreenshotChecks(input.Platform, input.PrimaryLocale, input.VersionLocalizations, input.ScreenshotSets, input.SupportsIPhone, input.BuildSDKName, now)...)
 	checks = append(checks, binaryLanguageChecks(input.VersionID, input.VersionLocalizations, input.BinaryLocalizations)...)
 	checks = append(checks, screenshotChecks(input.Platform, input.ScreenshotSets)...)
 	checks = append(checks, mediaDeliveryChecks(input.ScreenshotSets, input.PreviewSets, input.MediaPlacements, input.MediaReadGaps)...)

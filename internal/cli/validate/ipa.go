@@ -10,8 +10,11 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
-// uiDeviceFamilyIPad is the UIDeviceFamily value for iPad.
-const uiDeviceFamilyIPad = 2
+// UIDeviceFamily values.
+const (
+	uiDeviceFamilyIPhone = 1
+	uiDeviceFamilyIPad   = 2
+)
 
 // LocalIPA is the binary evidence read from a local IPA passed with --ipa.
 // The App Store Connect API does not expose a build's device family, SDK, or
@@ -32,6 +35,12 @@ type LocalIPA struct {
 // SupportsIPad reports whether UIDeviceFamily includes iPad.
 func (ipa *LocalIPA) SupportsIPad() bool {
 	return ipa != nil && slices.Contains(ipa.DeviceFamilies, uiDeviceFamilyIPad)
+}
+
+// SupportsIPhone reports whether UIDeviceFamily includes iPhone. An absent key
+// means iPhone only.
+func (ipa *LocalIPA) SupportsIPhone() bool {
+	return ipa != nil && (len(ipa.DeviceFamilies) == 0 || slices.Contains(ipa.DeviceFamilies, uiDeviceFamilyIPhone))
 }
 
 // loadLocalIPA reads the top-level app Info.plist of an IPA without

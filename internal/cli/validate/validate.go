@@ -83,6 +83,8 @@ Checks:
   - Screenshot presence and size compatibility
   - Screenshot, app preview, and asset library placement delivery per locale
   - Required iPad screenshots for builds that run on iPad (--ipa)
+  - iPhone Duo screenshots, required from April 2027 for builds made with the
+    iOS 27.1 SDK or later (--ipa)
   - Listing languages the binary has no .lproj folder for (--ipa; info)
   - Subscription review readiness and promotional image guidance
   - Custom product page search keywords missing from this version's keywords

@@ -16,6 +16,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
 // Required screenshot slots per device family, from Apple's screenshot
@@ -27,9 +28,11 @@ import (
 // provided"; the 6.9" sizes are the API's APP_IPHONE_67. iPad: "Required if
 // app runs on iPad" for the 13" slot (APP_IPAD_PRO_3GEN_129). Mac, Apple TV,
 // and Apple Vision Pro each have one required slot. iPhone Duo
-// (APP_IPHONE_DUO) is required only from April 2027, for iOS 27.1 SDK builds.
+// (APP_IPHONE_DUO) is required from April 2027, for iPhone apps built with the
+// iOS 27.1 SDK or later.
 var (
 	coverageIPhone = asc.ScreenshotCoverageRequirement{DeviceFamily: "IPHONE", DisplayTypes: []string{"APP_IPHONE_67", "APP_IPHONE_65"}}
+	coverageDuo    = asc.ScreenshotCoverageRequirement{DeviceFamily: "IPHONE", DisplayTypes: []string{validation.RequiredDuoScreenshotDisplayType}}
 	coverageIPad   = asc.ScreenshotCoverageRequirement{DeviceFamily: "IPAD", DisplayTypes: []string{"APP_IPAD_PRO_3GEN_129"}}
 
 	coverageRequirementsByPlatform = map[string][]asc.ScreenshotCoverageRequirement{
@@ -38,6 +41,8 @@ var (
 		"VISION_OS": {{DeviceFamily: "APPLE_VISION_PRO", DisplayTypes: []string{"APP_APPLE_VISION_PRO"}}},
 	}
 )
+
+const duoUnknownSDKNote = "Note: this version has no iPhone Duo screenshots (" + validation.RequiredDuoScreenshotDisplayType + "). From April 2027, App Store Connect requires them for apps built with the iOS 27.1 SDK or later; the SDK of this build could not be determined."
 
 // UIDeviceFamily values: 1 is iPhone and iPod touch, 2 is iPad. An absent key
 // means iPhone only.
@@ -87,8 +92,11 @@ submission. Those are listed in the top-level "missing" field; each
 localization also lists its own missing sets. --strict exits non-zero when
 the top-level "missing" field is not empty.
 
-Starting April 2027, apps built with the iOS 27.1 SDK or later also need
-iPhone Duo screenshots (APP_IPHONE_DUO); this report does not require them yet.
+Starting April 2027, iPhone apps built with the iOS 27.1 SDK or later also
+need iPhone Duo screenshots (APP_IPHONE_DUO). --ipa reads the SDK from the
+binary. Until then, a missing set is noted on stderr; from then on it is
+required like the others. Without a readable SDK, the note says that the
+requirement could not be determined.
 
 Examples:
   asc screenshots coverage --app "123456789" --version "1.2.3"
@@ -204,6 +212,9 @@ func executeScreenshotCoverageCommand(ctx context.Context, d *shared.Deps, opts 
 		Missing:            []string{},
 		Localizations:      []asc.ScreenshotCoverageLocalization{},
 	}
+	// duoNote is printed when the primary localization has no iPhone Duo set and
+	// the set is not among the requirements.
+	duoNote := ""
 	switch {
 	case ipa != nil:
 		if platform != "IOS" {
@@ -217,9 +228,20 @@ func executeScreenshotCoverageCommand(ctx context.Context, d *shared.Deps, opts 
 		}
 		result.DeviceFamilySource = "ipa"
 		result.Requirements = coverageRequirementsForIPA(ipa.DeviceFamilies)
+		if len(ipa.DeviceFamilies) == 0 || slices.Contains(ipa.DeviceFamilies, 1) {
+			switch applies, known := validation.DuoScreenshotsApply(ipa.SDKName); {
+			case !known:
+				duoNote = duoUnknownSDKNote
+			case applies && validation.DuoScreenshotsRequired(d.Now()):
+				result.Requirements = append(result.Requirements, coverageDuo)
+			case applies:
+				duoNote = fmt.Sprintf("Note: this app was built with %s and has no iPhone Duo screenshots (%s). Starting April 2027, App Store Connect requires them for apps built with the iOS 27.1 SDK or later.", shared.SanitizeTerminal(ipa.SDKName), validation.RequiredDuoScreenshotDisplayType)
+			}
+		}
 	case platform == "IOS":
 		result.Requirements = []asc.ScreenshotCoverageRequirement{coverageIPhone}
 		fmt.Fprintln(d.IO.ErrOut, "Note: --ipa not set; treating only the iPhone set as required. Pass --ipa to check whether the build also requires iPad screenshots.")
+		duoNote = duoUnknownSDKNote + " Pass --ipa to read it."
 	default:
 		result.Requirements = coverageRequirementsByPlatform[platform]
 	}
@@ -245,7 +267,7 @@ func executeScreenshotCoverageCommand(ctx context.Context, d *shared.Deps, opts 
 		}
 	}
 
-	primaryFound := false
+	primaryFound, duoFound, duoInPrimary := false, false, false
 	satisfiedAnywhere := map[string]bool{}
 	for _, item := range localizations {
 		locale := strings.TrimSpace(item.Attributes.Locale)
@@ -264,7 +286,10 @@ func executeScreenshotCoverageCommand(ctx context.Context, d *shared.Deps, opts 
 				satisfiedAnywhere[requirement.DisplayTypes[0]] = true
 			}
 		}
+		hasDuo := len(screenshotLocalizationCoverage(locale, item.ID, primary, list.Sets, []asc.ScreenshotCoverageRequirement{coverageDuo}).Missing) == 0
+		duoFound = duoFound || hasDuo
 		if primary {
+			duoInPrimary = hasDuo
 			primaryFound = true
 			result.Missing = coverage.Missing
 		}
@@ -280,6 +305,12 @@ func executeScreenshotCoverageCommand(ctx context.Context, d *shared.Deps, opts 
 				result.Missing = append(result.Missing, requirement.DisplayTypes[0])
 			}
 		}
+	}
+	if primaryFound {
+		duoFound = duoInPrimary
+	}
+	if duoNote != "" && !duoFound {
+		fmt.Fprintln(d.IO.ErrOut, duoNote)
 	}
 	result.Complete = len(result.Missing) == 0
 	return result, nil

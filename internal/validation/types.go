@@ -198,6 +198,8 @@ type Input struct {
 	// SupportsIPad reports whether the app binary declares iPad support in
 	// UIDeviceFamily. It is nil when no binary was inspected.
 	SupportsIPad *bool
+	// SupportsIPhone reports the same for iPhone.
+	SupportsIPhone *bool
 	// BinaryLocalizations describes the languages of the inspected app
 	// binary. It is nil when no binary was inspected.
 	BinaryLocalizations         *BinaryLocalizations
