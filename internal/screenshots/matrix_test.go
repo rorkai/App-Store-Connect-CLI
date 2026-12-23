@@ -7213,11 +7213,10 @@ func TestMatrixPoolLastCellTakenByLeavingSimulator(t *testing.T) {
 func TestMatrixPoolKeepsWorkingSimulator(t *testing.T) {
 	skipWindowsUnixExecutableFixtures(t)
 	for _, test := range []struct {
-		name, firstList          string
-		attempts, failed, passed int
+		name, firstList, captures string
 	}{
-		{name: "one failed inventory read", firstList: "exit 1", attempts: 1, failed: 1, passed: 2},
-		{name: "ready again on retry", firstList: "state=Shutdown", attempts: 2, passed: 3},
+		{name: "one failed inventory read", firstList: "exit 1", captures: "-a"},
+		{name: "stopped at first", firstList: "state=Shutdown", captures: "-b"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -7234,7 +7233,7 @@ echo '{"devices":{"runtime":[{"udid":"`+a+`","state":"'$state'","isAvailable":tr
 			writeMatrixTestFile(t, filepath.Join(dir, "base.json"), `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
 			plan := &MatrixPlan{Version: 1, BasePlan: "base.json", Devices: []MatrixDevice{{ID: "phone", UDIDs: []string{a, b}}}, Locales: []string{"en-US", "fr-FR", "de-DE"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "default"}}}
 			var used []string
-			result, err := RunMatrixWithDependencies(t.Context(), path, plan, MatrixOptions{MaxConcurrency: 1, MaxAttempts: test.attempts}, MatrixDependencies{
+			result, err := RunMatrixWithDependencies(t.Context(), path, plan, MatrixOptions{MaxConcurrency: 1}, MatrixDependencies{
 				inventory:  &matrixInventory{plan: plan},
 				Appearance: &matrixTestAppearance{},
 				RunPlan: func(_ context.Context, p *Plan) (*RunResult, error) {
@@ -7242,8 +7241,8 @@ echo '{"devices":{"runtime":[{"udid":"`+a+`","state":"'$state'","isAvailable":tr
 					return &RunResult{}, writeMatrixPNGFile(filepath.Join(p.App.OutputDir, "home.png"))
 				},
 			})
-			if (err != nil) != (test.failed > 0) || result.Failed != test.failed || !slices.Equal(used, slices.Repeat([]string{a}, test.passed)) {
-				t.Fatalf("simulators=%v result=%+v error=%v; want the first simulator to keep capturing", used, result, err)
+			if err != nil || !slices.Equal(used, slices.Repeat([]string{prefix + test.captures}, 3)) {
+				t.Fatalf("simulators=%v result=%+v error=%v; want %s to capture every cell", used, result, err, test.captures)
 			}
 		})
 	}
@@ -7288,8 +7287,13 @@ echo ']}}'
 			plan := &MatrixPlan{Version: 1, BasePlan: "base.json", Devices: []MatrixDevice{{ID: "phone", UDIDs: udids}}, Locales: []string{"en-US"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "default"}}}
 			synctest.Test(t, func(t *testing.T) {
 				var used []string
+				var started []int
 				stoppedEarly := 0
-				result, err := RunMatrixWithDependencies(t.Context(), path, plan, MatrixOptions{MaxConcurrency: 3, MaxAttempts: test.attempts}, MatrixDependencies{
+				result, err := RunMatrixWithDependencies(t.Context(), path, plan, MatrixOptions{MaxConcurrency: 3, MaxAttempts: test.attempts, Progress: func(event MatrixProgressEvent) {
+					if event.Event == "attempt_started" {
+						started = append(started, event.Attempt)
+					}
+				}}, MatrixDependencies{
 					inventory: &matrixInventory{plan: plan},
 					Appearance: &matrixPoolAppearance{snapshot: func(udid string) error {
 						if stoppedEarly < test.stopsEarly {
@@ -7318,6 +7322,9 @@ echo ']}}'
 				cell := result.Cells[0]
 				if (err == nil) != (test.status == MatrixCellSuccess) || cell.Status != test.status || cell.Attempts != test.captures || len(slices.Compact(used)) != test.captures {
 					t.Fatalf("simulators=%v cell=%+v error=%v; want %s after %d simulators", used, cell, err, test.status, test.captures)
+				}
+				if want := []int{1, 2}[:test.captures]; !slices.Equal(started, want) {
+					t.Fatalf("started attempts = %v, want %v", started, want)
 				}
 				if test.status == MatrixCellCleanupFailed {
 					last := fmt.Sprintf("udids[%d]", slices.Index(udids, used[len(used)-1]))

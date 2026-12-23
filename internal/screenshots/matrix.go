@@ -208,6 +208,7 @@ type MatrixCell struct {
 
 	// earlier is the failed result of a pool simulator that stopped.
 	earlier *MatrixCellResult
+	pool    *matrixCellPool
 }
 
 const (
@@ -244,9 +245,6 @@ type MatrixCellResult struct {
 	rawArtifacts    map[string]matrixArtifactInfo
 
 	simulatorNotReady bool
-	// captureAttempts is Attempts without the last ones that found the simulator
-	// not ready and so never started a capture.
-	captureAttempts int
 }
 
 // MatrixCellError is a sanitized, stable failure contract. It intentionally
