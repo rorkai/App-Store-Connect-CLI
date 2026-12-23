@@ -3,9 +3,9 @@ package shared
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"math/big"
 	"slices"
 	"sort"
@@ -212,7 +212,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			result, err := runPriceSchedulePPP(ctx, d.IO.ErrOut, surface, priceSchedulePPPRun{
+			result, err := runPriceSchedulePPP(ctx, d, surface, priceSchedulePPPRun{
 				selected:      selected,
 				baseTerritory: territory,
 				baseLevel:     baseLevel,
@@ -257,7 +257,8 @@ type priceSchedulePPPOutcome struct {
 	err error
 }
 
-func runPriceSchedulePPP(ctx context.Context, stderr io.Writer, surface PriceSchedulePPPSurface, run priceSchedulePPPRun) (priceSchedulePPPOutcome, error) {
+func runPriceSchedulePPP(ctx context.Context, d *Deps, surface PriceSchedulePPPSurface, run priceSchedulePPPRun) (priceSchedulePPPOutcome, error) {
+	stderr := d.IO.ErrOut
 	key := surface.PricePointKey
 	if key == nil {
 		key = strings.TrimSpace
@@ -407,7 +408,7 @@ func runPriceSchedulePPP(ctx context.Context, stderr io.Writer, surface PriceSch
 		}
 	}
 	fmt.Fprintf(stderr, "Replacing the price schedule with %d manual prices...\n", len(prices))
-	if err := surface.ReplaceSchedule(ctx, base, prices); err != nil {
+	if err := replacePPPSchedule(ctx, d, surface, PPPScheduleSnapshot{BaseTerritory: base, Prices: scheduledPriceRows(prices, ladders)}, prices, key, run.now); err != nil {
 		for index := range result.Rows {
 			if result.Rows[index].Status == "planned" {
 				result.Rows[index].Status = "failed"
@@ -436,6 +437,23 @@ func runPriceSchedulePPP(ctx context.Context, stderr io.Writer, surface PriceSch
 	result.Summary = SummarizePriceLadderRows(result.Rows)
 	result.Summary.Applied = applied
 	return priceSchedulePPPOutcome{output: result, err: verifyErr}, nil
+}
+
+// replacePPPSchedule sends the replacement once. When the reply is lost, the
+// replacement counts as applied only if the schedule holds exactly wanted.
+func replacePPPSchedule(ctx context.Context, d *Deps, surface PriceSchedulePPPSurface, wanted PPPScheduleSnapshot, prices []ScheduledPricePoint, key func(string) string, now func() time.Time) error {
+	_, _, err := RunReconciledMultiRequestMutationWith(ctx, d,
+		func(ctx context.Context) (struct{}, error) {
+			return struct{}{}, surface.ReplaceSchedule(ctx, wanted.BaseTerritory, prices)
+		},
+		func(ctx context.Context) (struct{}, bool, error) {
+			schedule, err := surface.ReadSchedule(ctx)
+			return struct{}{}, err == nil && samePPPManualPrices(wanted, schedule, key, now), err
+		}, false)
+	if _, unknown := errors.AsType[*MutationOutcomeUnknownError](err); unknown {
+		return fmt.Errorf("the price schedule may have been replaced; read the current prices before retrying: %w", err)
+	}
+	return err
 }
 
 // scheduledPPPPrices lists one manual price per territory: the selected price

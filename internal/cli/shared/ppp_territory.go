@@ -183,6 +183,27 @@ func samePPPSnapshot(a, b PPPScheduleSnapshot, key func(string) string, now func
 	return slices.Equal(pppSnapshotKeys(a, key, all, now), pppSnapshotKeys(b, key, all, now))
 }
 
+func samePPPManualPrices(a, b PPPScheduleSnapshot, key func(string) string, now func() time.Time) bool {
+	manualOnly := func(row ResolvedPriceRow) bool { return *row.Manual }
+	return slices.Equal(pppSnapshotKeys(a, key, manualOnly, now), pppSnapshotKeys(b, key, manualOnly, now))
+}
+
+// scheduledPriceRows are the manual schedule rows that sending prices creates.
+func scheduledPriceRows(prices []ScheduledPricePoint, ladders map[string][]PriceLadderCandidate) []ResolvedPriceRow {
+	territoryByPoint := make(map[string]string)
+	for territory, candidates := range ladders {
+		for _, point := range candidates {
+			territoryByPoint[point.PricePointID] = territory
+		}
+	}
+	manual := true
+	rows := make([]ResolvedPriceRow, 0, len(prices))
+	for _, price := range prices {
+		rows = append(rows, ResolvedPriceRow{Territory: territoryByPoint[price.PricePointID], PricePointID: price.PricePointID, StartDate: price.StartDate, EndDate: price.EndDate, Manual: &manual})
+	}
+	return rows
+}
+
 func verifyScopedPPPSchedule(ctx context.Context, surface PriceSchedulePPPSurface, before PPPScheduleSnapshot, rows []asc.SubscriptionPricingDeriveRow, prices []ScheduledPricePoint, ladders map[string][]PriceLadderCandidate, effective string, key func(string) string, now func() time.Time) error {
 	after, err := surface.ReadSchedule(ctx)
 	if err != nil {
@@ -217,16 +238,7 @@ func verifyScopedPPPSchedule(ctx context.Context, surface PriceSchedulePPPSurfac
 			}
 		}
 	}
-	territoryByPoint := make(map[string]string)
-	for territory, candidates := range ladders {
-		for _, point := range candidates {
-			territoryByPoint[point.PricePointID] = territory
-		}
-	}
-	manual := true
-	for _, price := range prices {
-		expected.Prices = append(expected.Prices, ResolvedPriceRow{Territory: territoryByPoint[price.PricePointID], PricePointID: price.PricePointID, StartDate: price.StartDate, EndDate: price.EndDate, Manual: &manual})
-	}
+	expected.Prices = append(expected.Prices, scheduledPriceRows(prices, ladders)...)
 	normalizedAfter := PPPScheduleSnapshot{BaseTerritory: after.BaseTerritory}
 	for _, row := range after.Prices {
 		if clipped, ok := clipAutomatic(row); ok {
@@ -235,8 +247,7 @@ func verifyScopedPPPSchedule(ctx context.Context, surface PriceSchedulePPPSurfac
 	}
 	retain := func(ResolvedPriceRow) bool { return true }
 	if !slices.Equal(pppSnapshotKeys(expected, key, retain, now), pppSnapshotKeys(normalizedAfter, key, retain, now)) {
-		manualOnly := func(row ResolvedPriceRow) bool { return *row.Manual }
-		if slices.Equal(pppSnapshotKeys(expected, key, manualOnly, now), pppSnapshotKeys(normalizedAfter, key, manualOnly, now)) {
+		if samePPPManualPrices(expected, normalizedAfter, key, now) {
 			return fmt.Errorf("preservation verification failed: observed automatic pricing readback drift (price, timeline, or mode)")
 		}
 		return fmt.Errorf("preservation verification failed: manual timelines or schedule base differ")
