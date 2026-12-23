@@ -8,8 +8,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
@@ -211,6 +214,96 @@ func TestStoreKitPerformanceWaitReturnsErrorForFailedTest(t *testing.T) {
 	}
 	if stderr != "" || !strings.Contains(stdout, `"result":"FAIL"`) {
 		t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
+	}
+}
+
+// The test is already running at Apple once it was started, so a temporary
+// error must not end the wait, and an ended wait must say how to continue it.
+func TestStoreKitPerformanceStartWaitSurvivesTemporaryErrors(t *testing.T) {
+	const pending = `{"result":"PENDING"}`
+	response := func(status int, body string, header http.Header) (*http.Response, error) {
+		return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader(body))}, nil
+	}
+	tests := []struct {
+		name    string
+		check   func(number int) (*http.Response, error)
+		wantErr string
+	}{
+		{name: "temporary errors", check: func(number int) (*http.Response, error) {
+			switch number {
+			case 1:
+				return response(http.StatusTooManyRequests, `{"errorCode":4290000,"errorMessage":"Rate limit exceeded."}`, http.Header{"Retry-After": {strconv.FormatInt(time.Now().Add(2*time.Minute).UnixMilli(), 10)}})
+			case 2:
+				return response(http.StatusServiceUnavailable, ``, http.Header{})
+			case 3:
+				return nil, io.ErrUnexpectedEOF
+			default:
+				return response(http.StatusOK, `{"result":"PASS"}`, http.Header{})
+			}
+		}},
+		{name: "refused", wantErr: "StoreKit API HTTP 401", check: func(int) (*http.Response, error) {
+			return response(http.StatusUnauthorized, ``, http.Header{})
+		}},
+		{name: "timeout", wantErr: "timed out", check: func(int) (*http.Response, error) {
+			return response(http.StatusOK, pending, http.Header{})
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			setupStoreKitAuth(t)
+			t.Setenv("ASC_MAX_RETRIES", "0")
+			var checks []time.Time
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Method == http.MethodPost {
+					return response(http.StatusOK, `{"config":{"totalRequests":1},"requestId":"request-1"}`, http.Header{})
+				}
+				if req.URL.Path != "/inApps/v1/messaging/performanceTest/result/request-1" {
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+				}
+				checks = append(checks, time.Now())
+				return test.check(len(checks))
+			})
+			client := unexpectedStoreKitASCClient(t)
+			var stdout string
+			var err error
+			synctest.Test(t, func(t *testing.T) {
+				stdout, _, err = runRootWithHTTPTransport(t, client, transport,
+					"storekit", "retention-messaging", "performance", "start",
+					"--original-transaction-id", "2000000000000000", "--bundle-id", "com.example.other",
+					"--environment", "sandbox", "--wait", "--output", "json",
+				)
+			})
+			if test.wantErr == "" {
+				if err != nil || !strings.Contains(stdout, `"result":"PASS"`) {
+					t.Fatalf("stdout = %q, error = %v, want the finished test", stdout, err)
+				}
+				if waited := checks[1].Sub(checks[0]); waited < 119*time.Second {
+					t.Fatalf("checked again %s after a rate limit of 2m", waited)
+				}
+				return
+			}
+
+			if err == nil || !strings.Contains(err.Error(), test.wantErr) || !strings.Contains(err.Error(), `"request-1"`) {
+				t.Fatalf("error = %v, want %q for request-1", err, test.wantErr)
+			}
+			if !strings.Contains(stdout, `"requestId":"request-1"`) {
+				t.Fatalf("stdout = %q, want the start receipt", stdout)
+			}
+			_, command, _ := strings.Cut(errorHint(err), "`asc ")
+			command, _, ok := strings.Cut(command, "`")
+			if !ok || !strings.Contains(command, "--bundle-id com.example.other") {
+				t.Fatalf("hint = %q, want the command that continues the wait", errorHint(err))
+			}
+			finished := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Method != http.MethodGet || req.URL.Path != "/inApps/v1/messaging/performanceTest/result/request-1" {
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+				}
+				return response(http.StatusOK, `{"result":"PASS"}`, http.Header{})
+			})
+			if _, _, err := runRootWithHTTPTransport(t, client, finished, strings.Fields(command)...); err != nil {
+				t.Fatalf("printed command %q failed: %v", command, err)
+			}
+		})
 	}
 }
 
