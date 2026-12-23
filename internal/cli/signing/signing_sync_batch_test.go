@@ -875,7 +875,7 @@ func TestSigningSyncPushPublishesOnlyEncryptedFilesForNewCertificate(t *testing.
 					t.Errorf("remote tree is missing %s:\n%s", want, files)
 				}
 			}
-			for _, file := range strings.Fields(files) {
+			for _, file := range strings.Split(strings.TrimSpace(files), "\n") {
 				if file != "README" && !strings.HasSuffix(file, ".enc") {
 					t.Errorf("push published unencrypted file %s", file)
 				}
