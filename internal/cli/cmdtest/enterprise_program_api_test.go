@@ -97,6 +97,25 @@ func TestEnterpriseKeyFailsOutsideTheAPIWithoutARequest(t *testing.T) {
 	}
 }
 
+func TestEnterpriseAccountStatusProbesTheEnterpriseAPI(t *testing.T) {
+	setupEnterpriseAuth(t)
+	requests := newRequestLog(1)
+	installEnterpriseTransport(t, requests, nil)
+
+	stdout, _ := captureOutput(t, func() {
+		if code := rootcmd.Run([]string{"account", "status", "--output", "json"}, "1.2.3"); code != rootcmd.ExitSuccess {
+			t.Fatalf("exit code = %d", code)
+		}
+	})
+	if !strings.Contains(stdout, `"name":"api_access","status":"ok"`) {
+		t.Fatalf("stdout = %s, want a working Enterprise key to pass api_access", stdout)
+	}
+	want := "GET " + enterpriseAPIHost + "/v1/bundleIds"
+	if got := requests.Snapshot(); len(got) != 1 || got[0] != want {
+		t.Fatalf("requests = %v, want %q", got, want)
+	}
+}
+
 func TestEnterpriseKeyAPICommandReachesUnlistedOperations(t *testing.T) {
 	setupEnterpriseAuth(t)
 	requests := newRequestLog(1)
