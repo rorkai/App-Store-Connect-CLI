@@ -325,10 +325,10 @@ Examples:
 
 				if err := client.UpdateCIWorkflow(requestCtx, teamID, pid, wfID, payload); err != nil {
 					if webAppCreateOutcomeUnknown(err) {
-						return shared.WithRecoveryTemplate(
+						return shared.WithRecoveryHints(
 							&shared.MutationOutcomeUnknownError{Err: fmt.Errorf("workflow %q may have been created: %w", wfID, err)},
-							`Rerun the same command with --workflow-id "WORKFLOW_ID": it stops if that workflow already exists. Without it, a rerun can create a second workflow.`,
-							"WORKFLOW_ID", wfID,
+							fmt.Sprintf("Rerun the same command with --workflow-id %q: it stops if that workflow already exists. Without it, a rerun can create a second workflow.", wfID),
+							"Check whether the workflow exists with asc web xcode-cloud workflows list --product-id PRODUCT_ID before creating it again, or a second workflow may be created.",
 						)
 					}
 					return err
