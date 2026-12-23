@@ -620,6 +620,8 @@ func uploadScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, 
 		existingFiles := make(map[string]map[string]bool)
 		existingIDsByName := make(map[string]map[string]string)
 		existingOrderByType := make(map[string][]string)
+		existingChecksums := make(map[string]string)
+		unusableIDsByName := make(map[string]map[string]string)
 		for _, set := range existingSets.Data {
 			canonicalDisplayType := asc.CanonicalScreenshotDisplayTypeForAPI(set.Attributes.ScreenshotDisplayType)
 			setByType[canonicalDisplayType] = set.ID
@@ -639,8 +641,15 @@ func uploadScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, 
 			}
 			fileNames := make(map[string]bool)
 			fileIDs := make(map[string]string)
+			unusableIDs := make(map[string]string)
+			unusableIDsByName[canonicalDisplayType] = unusableIDs
 			for _, shot := range screenshots.Data {
 				name := strings.TrimSpace(shot.Attributes.FileName)
+				if delivery := shot.Attributes.AssetDeliveryState; name != "" && delivery != nil && (delivery.State == "FAILED" || delivery.State == "AWAITING_UPLOAD") {
+					unusableIDs[name] = shot.ID
+					continue
+				}
+				existingChecksums[shot.ID] = shot.Attributes.SourceFileChecksum
 				if name != "" {
 					fileNames[name] = true
 					if fileIDs[name] == "" {
@@ -695,10 +704,25 @@ func uploadScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, 
 			queued := make(map[string]bool, len(plan.Files))
 			for planIndex, filePath := range plan.Files {
 				name := filepath.Base(filePath)
+				if id := unusableIDsByName[canonicalDisplayType][name]; id != "" && !fileNames[name] {
+					results = append(results, result)
+					return sortedScreenshotResults(results), fmt.Errorf("migrate import: %w", shared.WithDiagnostic(fmt.Errorf("screenshot %q in %s %s was rejected or never fully uploaded; delete it with asc screenshots delete --id %q --confirm, then import again", name, locale, canonicalDisplayType, id), shared.DiagnosticStateNotReady, ""))
+				}
 				if fileNames[name] || queued[name] {
+					reason := "already exists"
+					if id := fileIDs[name]; existingChecksums[id] != "" && !queued[name] {
+						checksum, err := plannedScreenshotChecksum(plan, filePath)
+						if err != nil {
+							results = append(results, result)
+							return sortedScreenshotResults(results), fmt.Errorf("migrate import: read screenshot %s: %w", filePath, err)
+						}
+						if !strings.EqualFold(checksum, existingChecksums[id]) {
+							reason = fmt.Sprintf("a different image with this name already exists and was kept; to replace it, run asc screenshots delete --id %q --confirm, then import again", id)
+						}
+					}
 					result.Skipped = append(result.Skipped, SkippedItem{
 						Path:   filePath,
-						Reason: "already exists",
+						Reason: reason,
 					})
 					skippedPlanIndexes = append(skippedPlanIndexes, planIndex)
 					continue
@@ -755,6 +779,22 @@ func uploadScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, 
 	}
 
 	return sortedScreenshotResults(results), nil
+}
+
+func plannedScreenshotChecksum(plan ScreenshotPlan, filePath string) (string, error) {
+	file, ok, err := plan.openedFile(filePath)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "", fmt.Errorf("file was not found during discovery")
+	}
+	defer file.Close()
+	checksum, err := asc.ComputeChecksumFromReader(file, asc.ChecksumAlgorithmMD5)
+	if err != nil {
+		return "", err
+	}
+	return checksum.Hash, nil
 }
 
 // warnCreatedScreenshotLocalizations names the localizations the screenshot
