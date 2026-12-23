@@ -333,6 +333,8 @@ func appStoreVersionLocalizationCursorID(nextValue string) (string, error) {
 	return versionID, nil
 }
 
+const clearPromotionalTextAdvice = "to remove the promotional text, run: asc localizations update --version VERSION_ID --locale LOCALE --clear-promotional-text --confirm"
+
 // newAppsInfoEditCommand returns the edit subcommand.
 func newAppsInfoEditCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("apps info edit", flag.ExitOnError)
@@ -448,13 +450,15 @@ Examples:
 			}
 			if fromDirValue == "" && !hasInlineUpdates && copyFromLocaleValue == "" {
 				if shared.FlagProvided(fs, "promotional-text") && strings.TrimSpace(*promotionalText) == "" {
-					return shared.WithDiagnostic(d.UsageError("--promotional-text is empty; to remove the promotional text, run: asc localizations update --version VERSION_ID --locale LOCALE --clear-promotional-text --confirm"), shared.DiagnosticInvalidInput, "--promotional-text")
+					return shared.WithDiagnostic(d.UsageError("--promotional-text is empty; "+clearPromotionalTextAdvice), shared.DiagnosticInvalidInput, "--promotional-text")
 				}
 				return d.UpdateFlagRequired(fs, copyFromLocale, fromDir, description, keywords, supportURL, marketingURL, promotionalText, whatsNew)
 			}
 			if err := shared.ValidateVersionLocalizationAttributes(inlineAttrs); err != nil {
 				return d.UsageErr(err)
 			}
+			d.WarnEmptyUpdateFlags(fs, map[string]string{"promotional-text": clearPromotionalTextAdvice},
+				"description", "keywords", "support-url", "marketing-url", "promotional-text", "whats-new")
 
 			var valuesByLocale map[string]asc.AppStoreVersionLocalizationAttributes
 			if fromDirValue != "" {

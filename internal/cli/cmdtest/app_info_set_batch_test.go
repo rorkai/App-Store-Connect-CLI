@@ -199,6 +199,7 @@ func TestAppInfoSetBatchDryRunInlineLocales(t *testing.T) {
 			"--app", "123456789",
 			"--locales", "en-US,de-DE",
 			"--whats-new", "Bug fixes and improvements",
+			"--promotional-text", "",
 			"--dry-run",
 		}); err != nil {
 			t.Fatalf("parse error: %v", err)
@@ -208,6 +209,9 @@ func TestAppInfoSetBatchDryRunInlineLocales(t *testing.T) {
 		}
 	})
 
+	if !strings.Contains(stderr, "Warning: --promotional-text is empty") || !strings.Contains(stderr, "--clear-promotional-text --confirm") {
+		t.Fatalf("expected a warning that the empty promotional text was not applied, got %q", stderr)
+	}
 	if !strings.Contains(stderr, "creating locale de-DE would make it participate in submission validation") {
 		t.Fatalf("expected planned create warning, got %q", stderr)
 	}
