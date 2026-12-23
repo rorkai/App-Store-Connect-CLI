@@ -173,9 +173,11 @@ A cell is captured again when any of these change: the base plan, its locale,
 appearance or launch arguments, the simulator model or runtime, the frame
 mapping or renderer, the content of any input, or the bytes of its raw or framed
 images. Directory symlinks are hashed by target and not followed. Inputs apply
-to every cell. An input that is or contains a file the run writes is rejected,
-because the run would overwrite it and it would change on every run. The command
-does not install the app, so install a new build before resuming.
+to every cell. An input that is or contains an image or review file of the plan
+is rejected, because a run would overwrite it and it would change on every run.
+The check covers the whole plan, also when a run selects some of its cells.
+`--resume` rejects a `--progress-file` inside an input for the same reason. The
+command does not install the app, so install a new build before resuming.
 
 State is saved after each completed cell to `.asc-matrix-resume.json` in the
 review directory, whose lock covers the whole run. It holds hashes and image
@@ -186,8 +188,13 @@ count, which is included in `succeeded`.
 `--device`, `--locale`, and `--content-variant` take comma-separated plan values
 and limit the run, its result, and its review to the matching cells. A value
 that is not in the plan is a usage error. Resume state of the plan's other cells
-is kept; state of cells no longer in the plan is dropped. Cells of a device that
-fails preflight are never skipped.
+is kept; state of cells no longer in the plan is dropped, even when the run
+captures nothing. Cells of a device that fails preflight are never skipped.
+
+A state save that fails, for example on a full disk, prints a warning and does
+not change the result: the captures are complete, and a cell that differs from
+the last saved state is captured again. State that cannot be read stops the run
+before any capture.
 
 ## Artifact and report contract
 

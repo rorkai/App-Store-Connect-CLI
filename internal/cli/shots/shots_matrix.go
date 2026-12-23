@@ -169,16 +169,18 @@ without changing the matrix outcome; final stdout output is unchanged.`,
 			defer func() { progress.Close() }()
 			var prepareProgress func([]string) error
 			var observe func(screenshots.MatrixProgressEvent)
+			var progressPath string
 			if *progressFile != "" {
+				progressPath, err = d.Abs(*progressFile)
+				if err != nil {
+					return d.UsageErr(fmt.Errorf("--progress-file: %w", err))
+				}
 				prepareProgress = func(outputPaths []string) error {
-					path, err := d.Abs(*progressFile)
-					if err != nil {
+					if err := screenshots.ValidateMatrixProgressPath(progressPath, outputPaths); err != nil {
 						return d.UsageErr(fmt.Errorf("--progress-file: %w", err))
 					}
-					if err := screenshots.ValidateMatrixProgressPath(path, outputPaths); err != nil {
-						return d.UsageErr(fmt.Errorf("--progress-file: %w", err))
-					}
-					progress, err = d.OpenProgressFile(path)
+					var err error
+					progress, err = d.OpenProgressFile(progressPath)
 					if err != nil {
 						return d.UsageErr(fmt.Errorf("--progress-file: %w", err))
 					}
@@ -198,9 +200,13 @@ without changing the matrix outcome; final stdout output is unchanged.`,
 				Locales:           filters["--locale"],
 				ContentVariants:   filters["--content-variant"],
 				PrepareProgress:   prepareProgress,
+				ProgressPath:      progressPath,
 				Progress:          observe,
 			})
 			if result != nil {
+				if result.ResumeStateErr != nil {
+					fmt.Fprintf(d.IO.ErrOut, "Warning: resume state was not saved, so the next --resume run may capture completed cells again: %s\n", shared.SanitizeTerminal(result.ResumeStateErr.Error()))
+				}
 				if printErr := d.PrintOutput(matrixResultOutput(result), *output.Output, *output.Pretty); printErr != nil {
 					return printErr
 				}
