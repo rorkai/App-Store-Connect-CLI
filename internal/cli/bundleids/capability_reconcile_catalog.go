@@ -19,6 +19,9 @@ type entitlementCapability struct {
 	UnsupportedCapability string
 	ValueKind             entitlementValueKind
 	Settings              func(any) []asc.CapabilitySetting
+	// AddSettings is the configuration Apple requires to add the capability.
+	// It is not applied to a capability the App ID already has.
+	AddSettings []asc.CapabilitySetting
 }
 
 type entitlementValueKind uint8
@@ -57,7 +60,7 @@ func entitlementCapabilityCatalog() []entitlementCapability {
 		{Key: "com.apple.developer.coremedia.hls.low-latency", Capability: "COREMEDIA_HLS_LOW_LATENCY"},
 		{Key: "com.apple.developer.system-extension.install", Capability: "SYSTEM_EXTENSION_INSTALL", ValueKind: entitlementValueBoolean},
 		{Key: "com.apple.developer.user-management", Capability: "USER_MANAGEMENT", ValueKind: entitlementValueStringArray},
-		{Key: "com.apple.developer.applesignin", Capability: "APPLE_ID_AUTH", ValueKind: entitlementValueStringArray},
+		{Key: "com.apple.developer.applesignin", Capability: "APPLE_ID_AUTH", ValueKind: entitlementValueStringArray, AddSettings: primaryAppConsentSettings()},
 		{Key: "com.apple.developer.game-center", Capability: "GAME_CENTER", ValueKind: entitlementValueBoolean},
 		{Key: "com.apple.developer.pass-type-identifiers", Capability: "WALLET", ValueKind: entitlementValueStringArray},
 		{Key: "com.apple.developer.maps", Capability: "MAPS", ValueKind: entitlementValueBoolean},
@@ -147,6 +150,14 @@ func dataProtectionSettings(value any) []asc.CapabilitySetting {
 	return []asc.CapabilitySetting{{
 		Key:     "DATA_PROTECTION_PERMISSION_LEVEL",
 		Options: []asc.CapabilityOption{{Key: optionKey, Enabled: &enabled}},
+	}}
+}
+
+func primaryAppConsentSettings() []asc.CapabilitySetting {
+	enabled := true
+	return []asc.CapabilitySetting{{
+		Key:     "APPLE_ID_AUTH_APP_CONSENT",
+		Options: []asc.CapabilityOption{{Key: "PRIMARY_APP_CONSENT", Enabled: &enabled}},
 	}}
 }
 
