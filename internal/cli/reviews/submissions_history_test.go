@@ -843,6 +843,28 @@ func TestReviewHistoryCommand_IdentifiesVersionExperimentV2Items(t *testing.T) {
 	}
 }
 
+func TestReviewHistoryCommand_CancelDuringSecondReadEndsTheRun(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	client := newTestHistoryClient(t, reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.URL.Path == "/v1/apps/app-1/reviewSubmissions":
+			return testJSONResponse(200, `{"data": [{"type": "reviewSubmissions", "id": "sub-1",
+				"attributes": {"state": "COMPLETE", "platform": "IOS", "submittedDate": "2026-03-01T12:00:00Z"}}], "links": {}}`), nil
+		case req.URL.Query().Get("include") == "appStoreVersionExperimentV2":
+			cancel()
+			return nil, req.Context().Err()
+		}
+		return testJSONResponse(200, `{"data": [{"type": "reviewSubmissionItems", "id": "item-exp", "attributes": {"state": "APPROVED"}}], "links": {}}`), nil
+	}))
+	d, stdout, _ := newReviewTestDeps(func() (*asc.Client, error) { return client, nil })
+
+	err := newReviewHistoryCommand(d).ParseAndRun(ctx, []string{"--app", "app-1", "--output", "json"})
+	if !errors.Is(err, context.Canceled) || stdout.Len() != 0 {
+		t.Fatalf("error = %v, stdout = %q, want the cancellation and no history", err, stdout.String())
+	}
+}
+
 func TestFormatItemsSummary(t *testing.T) {
 	tests := []struct {
 		name  string
