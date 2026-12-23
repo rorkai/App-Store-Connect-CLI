@@ -401,13 +401,18 @@ func RemoveCredentialsWithOptions(name string, opts RemoveOptions) error {
 	}
 	removed := make([]keychainItemSnapshot, 0)
 	if !shouldBypassKeychain() {
-		current, err := normalizedKeychainItems(keyringOpener, name, true, "keychain")
-		if err != nil && !isKeyringUnavailable(err) {
-			return WrapKeychainAccessError(err, keychainApprovalCommand, "")
+		current, currentErr := normalizedKeychainItems(keyringOpener, name, true, "keychain")
+		if currentErr != nil && !isKeyringUnavailable(currentErr) {
+			return WrapKeychainAccessError(currentErr, keychainApprovalCommand, "")
 		}
 		legacy, err := normalizedKeychainItems(legacyKeyringOpener, name, true, "legacy keychain")
 		if err != nil && !isKeyringUnavailable(err) {
 			return WrapKeychainAccessError(err, keychainApprovalCommand, "")
+		}
+		// A machine without a keychain has neither. If only the current one is
+		// missing, it may still hold the credential.
+		if currentErr != nil && err == nil {
+			return WrapKeychainAccessError(currentErr, keychainApprovalCommand, "")
 		}
 		removed, err = removeKeychainItems(append(current, legacy...))
 		if err != nil {
