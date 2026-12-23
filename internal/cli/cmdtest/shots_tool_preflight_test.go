@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -14,7 +15,7 @@ func TestShotsCaptureToolPreflight(t *testing.T) {
 	}
 	for _, test := range []struct {
 		name, command, version, defaults, step, variantStep, wantError string
-		missingTool                                                    bool
+		missingTool, brokenFrameworks                                  bool
 	}{
 		{name: "run rejects unsupported hold before launch", version: "1.6.0", step: `{"action":"long_press","x":1,"y":2}`, wantError: "step 2 (long_press) requires AXe 2.0.0 or later; found 1.6.0"},
 		{name: "matrix rejects unsupported hold before device changes", command: "matrix", version: "1.6.0", step: `{"action":"long_press","x":1,"y":2}`, wantError: "step 2 (long_press) requires AXe 2.0.0 or later; found 1.6.0"},
@@ -28,6 +29,8 @@ func TestShotsCaptureToolPreflight(t *testing.T) {
 		{name: "supported advanced action", version: "2.0.0", step: `{"action":"long_press","x":1,"y":2}`},
 		{name: "unknown version stops advanced action", version: "development", step: `{"action":"long_press","x":1,"y":2}`, wantError: "cannot determine AXe version required by step 2 (long_press)"},
 		{name: "missing executable stops before launch", missingTool: true, step: `{"action":"tap","x":1,"y":2}`, wantError: "AXe is required by step 2 (tap); install axe and add it to PATH"},
+		{name: "run stops before launch when AXe cannot load Xcode frameworks", version: "1.6.0", brokenFrameworks: true, step: `{"action":"tap","x":1,"y":2}`, wantError: "(found AXe 1.6.0; Xcode 27 needs AXe 1.8.0 or later)"},
+		{name: "matrix stops before launch when AXe cannot load Xcode frameworks", command: "matrix", version: "1.6.0", brokenFrameworks: true, step: `{"action":"tap","x":1,"y":2}`, variantStep: `{"action":"tap","x":1,"y":2}`, wantError: "(found AXe 1.6.0; Xcode 27 needs AXe 1.8.0 or later)"},
 		{name: "launch needs no AXe", missingTool: true, step: `{"action":"launch"}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -50,12 +53,17 @@ if [ "$1" = "--version" ]; then
   printf '%s\n' "$PREFLIGHT_VERSION"
   exit 0
 fi
+if [ "$1" = "list-simulators" ] && [ "$PREFLIGHT_BROKEN" = "true" ]; then
+  echo 'Failed to load essential private frameworks: SimulatorKit.framework missing' >&2
+  exit 1
+fi
 printf 'axe %s\n' "$*" >> "$PREFLIGHT_CALLS"
 `)
 			}
 			t.Setenv("PATH", binDir)
 			t.Setenv("PREFLIGHT_CALLS", callsPath)
 			t.Setenv("PREFLIGHT_VERSION", test.version)
+			t.Setenv("PREFLIGHT_BROKEN", strconv.FormatBool(test.brokenFrameworks))
 			planPath := filepath.Join(dir, "base.json")
 			steps := test.step
 			if test.command == "matrix" {
@@ -68,9 +76,9 @@ printf 'axe %s\n' "$*" >> "$PREFLIGHT_CALLS"
 				planPath = filepath.Join(dir, "matrix.json")
 				var variant string
 				if test.variantStep != "" {
-					variant = `,{"id":"held","steps":[` + test.variantStep + `,{"action":"screenshot","name":"held"}]}`
+					variant = `{"id":"held","steps":[` + test.variantStep + `,{"action":"screenshot","name":"held"}]},`
 				}
-				writeFile(t, planPath, `{"version":1,"base_plan":"base.json","devices":[{"id":"phone","udid":"SIM-UDID"}],"locales":["en-US"],"appearances":["light"],"content_variants":[{"id":"default"}`+variant+`],"output":{"raw_dir":"raw","review_dir":"review"}}`)
+				writeFile(t, planPath, `{"version":1,"base_plan":"base.json","devices":[{"id":"phone","udid":"SIM-UDID"}],"locales":["en-US"],"appearances":["light"],"content_variants":[`+variant+`{"id":"default"}],"output":{"raw_dir":"raw","review_dir":"review"}}`)
 			}
 			stdout, stderr, code := runWithDeps(t, nil, "screenshots", command, "--plan", planPath, "--output", "json")
 			calls, err := os.ReadFile(callsPath)
@@ -81,9 +89,13 @@ printf 'axe %s\n' "$*" >> "$PREFLIGHT_CALLS"
 				wantReceipt := command == "matrix"
 				validOutput := stdout == ""
 				if wantReceipt {
-					validOutput = strings.Contains(stdout, `"failureCode":"capture_tool_requirement"`) && strings.Contains(stdout, "capture tool requirements are not met")
+					wantCode, wantMessage := "capture_tool_requirement", "capture tool requirements are not met"
+					if test.brokenFrameworks {
+						wantCode, wantMessage = "axe_incompatible", test.wantError
+					}
+					validOutput = strings.Contains(stdout, `"failureCode":"`+wantCode+`"`) && strings.Contains(stdout, wantMessage)
 					manifest, readErr := os.ReadFile(filepath.Join(dir, "review", "manifest.json"))
-					if readErr != nil || !strings.Contains(string(manifest), `"capture_tool_requirement"`) || !strings.Contains(string(manifest), "capture tool requirements are not met") {
+					if readErr != nil || !strings.Contains(string(manifest), `"`+wantCode+`"`) || !strings.Contains(string(manifest), wantMessage) {
 						t.Fatalf("review=%s error=%v; want retained tool preflight failure", manifest, readErr)
 					}
 				}

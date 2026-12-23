@@ -211,9 +211,13 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 			preflightErr = captureToolErr
 			captureToolErr = nil
 		} else if captureToolErr != nil {
+			failure := matrixDeviceFailure{Code: "capture_tool_requirement", Message: "capture tool requirements are not met"}
+			if errors.Is(captureToolErr, ErrAXeFrameworks) {
+				failure = matrixDeviceFailure{Code: "axe_incompatible", Message: captureToolErr.Error()}
+			}
 			for _, device := range matrixPlan.Devices {
 				if _, failed := deviceFailures[device.ID]; !failed {
-					deviceFailures[device.ID] = matrixDeviceFailure{Code: "capture_tool_requirement", Message: "capture tool requirements are not met"}
+					deviceFailures[device.ID] = failure
 				}
 			}
 		}

@@ -119,7 +119,7 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 		if attemptResult.FailureEvidence != nil {
 			evidence := *attemptResult.FailureEvidence
 			evidence.Attempt = attempt
-			evidence.StepError = "step execution failed"
+			evidence.StepError = sanitizeMatrixStepError(evidence.StepError)
 			result.FailureEvidence = append(result.FailureEvidence, evidence)
 		}
 		mergeMatrixAttemptResult(&result, cell, attemptResult)
@@ -574,10 +574,17 @@ func sanitizeMatrixSteps(steps []RunStepResult) []RunStepResult {
 			Index: step.Index, Action: step.Action, Status: step.Status, DurationMS: step.DurationMS,
 		}
 		if strings.TrimSpace(step.Error) != "" {
-			sanitized[index].Error = "step execution failed"
+			sanitized[index].Error = sanitizeMatrixStepError(step.Error)
 		}
 	}
 	return sanitized
+}
+
+func sanitizeMatrixStepError(message string) string {
+	if strings.Contains(message, ErrAXeFrameworks.Error()) {
+		return ErrAXeFrameworks.Error()
+	}
+	return "step execution failed"
 }
 
 // ensureMatrixLaunchStep guarantees the cell's app session is established with

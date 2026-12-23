@@ -69,6 +69,7 @@ exit 0
 `)
 	writeShotsMatrixExecutable(t, filepath.Join(binDir, "axe"), `#!/bin/sh
 set -eu
+if [ "$1" = "list-simulators" ]; then exit 0; fi
 out=""
 while [ "$#" -gt 0 ]; do
   if [ "$1" = "--output" ]; then out="$2"; break; fi
@@ -343,6 +344,7 @@ launch) echo "$*" > "$BIN/launched";;
 esac
 `)
 	writeShotsMatrixExecutable(t, filepath.Join(bin, "axe"), `#!/bin/sh
+if [ "$1" = "list-simulators" ]; then exit 0; fi
 if [ -n "$FAIL" ] && grep -q "$FAIL" "$BIN/launched"; then exit 1; fi
 echo capture >> "$BIN/captures"
 cp "$BIN/template.png" "$3"

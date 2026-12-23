@@ -49,7 +49,8 @@ and content-variant axes.
 Target simulators must already exist and be booted. This command is local-only:
 it does not upload screenshots or change App Store Connect state. Every run
 writes review/manifest.json and review/index.html, including failed cells.
-Required AXe capabilities are checked before simulator settings or app launches
+Required AXe capabilities, and that AXe can load the selected Xcode's
+simulator frameworks, are checked before simulator settings or app launches
 change. An unmet requirement is reported on stderr and marks affected cells
 as preflight failures.
 
