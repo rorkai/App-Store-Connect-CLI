@@ -113,7 +113,7 @@ asc metadata push --app "APP_ID" --version "1.2.3" --dir "./metadata" --allow-de
 **Notes:**
 
 * `default.json` fallback is applied only when `--allow-deletes` is not set
-* With `--allow-deletes`, remote locales missing locally are planned as deletes
+* With `--allow-deletes`, remote locales missing locally are planned as deletes. A remote localization with no text is kept, because `asc metadata pull` writes no file for it
 * A missing `app-info/` or `version/<version>/` directory leaves that scope unmanaged: its remote localizations are not read, planned, or deleted. An existing directory, even an empty one, manages every locale in that scope. A push still requires at least one metadata `.json` file somewhere under `--dir`, so an otherwise empty tree is rejected instead of deleting a whole scope
 * Omitted fields are treated as no-op; they do not imply deletion
 * Explicit `null` clears only supported nullable fields and requires an existing locale when it is the file's only intent

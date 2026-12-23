@@ -225,6 +225,7 @@ Notes:
   - Preview validation requires ffprobe on PATH (provided by FFmpeg).
   - default.json fallback is applied only when --allow-deletes is not set.
   - with --allow-deletes, remote locales missing locally are planned as deletes.
+    A remote localization with no text is kept, because pull writes no file for it.
   - a missing app-info/ or version/ directory leaves that scope unmanaged;
     an existing directory manages every locale in that scope.
   - a version/ directory without version/<version>/ is rejected before any request.
