@@ -750,6 +750,9 @@ func transactionTaxOperationError(operation string, err error) error {
 	if err == nil {
 		return fmt.Errorf("transaction tax %s failed", operation)
 	}
+	if errors.Is(err, ErrRequestNotSent) {
+		return fmt.Errorf("transaction tax %s failed: %w", operation, err)
+	}
 	var apiErr *APIError
 	if errors.As(err, &apiErr) {
 		// Retain status-based auth guidance without exposing finance response
