@@ -122,7 +122,9 @@ func (c *Client) requestAuth(ctx context.Context) (string, string, error) {
 	}
 
 	c.cachedJWT = signedToken
-	c.cachedJWTExpiresAt = now.Add(tokenLifetime)
+	// Round(0) drops the monotonic reading, which stops while the computer
+	// sleeps and would keep an expired token in use after it wakes.
+	c.cachedJWTExpiresAt = now.Add(tokenLifetime).Round(0)
 	return signedToken, c.keyID, nil
 }
 
