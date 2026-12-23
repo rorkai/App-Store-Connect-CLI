@@ -338,7 +338,7 @@ func TestShotsMatrix_ResumeCapturesOnlyWhatChanged(t *testing.T) {
 	writeShotsMatrixPNG(t, filepath.Join(bin, "template.png"))
 	writeShotsMatrixExecutable(t, filepath.Join(bin, "xcrun"), `#!/bin/sh
 case "$2" in
-list) echo "{\"devices\":{\"$RUNTIME\":[{\"udid\":\"SIM\",\"state\":\"Booted\",\"isAvailable\":true,\"deviceTypeIdentifier\":\"iPhone-17\"}]}}";;
+list) echo "{\"devices\":{\"$RUNTIME\":[{\"udid\":\"SIM\",\"state\":\"Booted\",\"isAvailable\":true,\"deviceTypeIdentifier\":\"iPhone-17\"},{\"udid\":\"SIM-2\",\"state\":\"Shutdown\",\"isAvailable\":true,\"deviceTypeIdentifier\":\"iPhone-17\"}]}}";;
 ui) echo light;;
 launch) echo "$*" > "$BIN/launched";;
 esac
@@ -388,6 +388,12 @@ cp "$BIN/template.png" "$3"
 		{name: "one variant got its own steps", change: func() {
 			writeShotsMatrixFile(t, plan, fmt.Sprintf(matrix, `,"steps":[{"action":"screenshot","name":"home"}]`))
 		}, total: 4, captured: 2, skipped: 2},
+		{name: "added pool simulator not ready", change: func() {
+			writeShotsMatrixFile(t, plan, strings.Replace(fmt.Sprintf(matrix, ""), `"udid":"SIM"`, `"udids":["SIM","SIM-2"]`, 1))
+		}, total: 4, wantErr: true},
+		{name: "variant renamed", change: func() {
+			writeShotsMatrixFile(t, plan, strings.Replace(fmt.Sprintf(matrix, ""), `"id":"empty"`, `"id":"blank"`, 1))
+		}, total: 4, captured: 2, skipped: 2},
 	} {
 		if step.change != nil {
 			step.change()
@@ -416,6 +422,9 @@ cp "$BIN/template.png" "$3"
 	}
 
 	state := filepath.Join(dir, "review", ".asc-matrix-resume.json")
+	if data, err := os.ReadFile(state); err != nil || !strings.Contains(string(data), "|blank") || strings.Contains(string(data), "|empty") {
+		t.Fatalf("resume state after a variant was renamed: error = %v\n%s", err, data)
+	}
 	writeShotsMatrixFile(t, state, "{")
 	root, _, _ := shotsRootWithDeps(t)
 	if err := root.Parse([]string{"screenshots", "matrix", "--plan", plan, "--resume", "--output", "json"}); err != nil {

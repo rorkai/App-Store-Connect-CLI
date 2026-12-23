@@ -65,6 +65,10 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 	if err != nil {
 		return nil, newMatrixValidationError(err)
 	}
+	planned := make(map[string]bool, len(cells))
+	for _, cell := range cells {
+		planned[cell.ID] = true
+	}
 	matrixPlan, cells, err = selectMatrixCells(matrixPlan, cells, options)
 	if err != nil {
 		return nil, err
@@ -339,10 +343,13 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 		}
 	}
 	if runErr == nil && options.Resume {
-		if deps.resume, runErr = loadMatrixResume(ctx, reviewRoot, base, matrixPlan, cells, inputs, models); runErr != nil {
+		if deps.resume, runErr = loadMatrixResume(ctx, reviewRoot, base, matrixPlan, cells, planned, inputs, models); runErr != nil {
 			markMatrixOutputFailure(result)
 		} else {
 			for i, cell := range cells {
+				if _, failed := deviceFailures[cell.Device]; failed {
+					continue
+				}
 				if restored, ok := deps.resume.restore(ctx, cell, outputRoots); ok {
 					result.Cells[i] = restored
 				}

@@ -185,7 +185,9 @@ count, which is included in `succeeded`.
 
 `--device`, `--locale`, and `--content-variant` take comma-separated plan values
 and limit the run, its result, and its review to the matching cells. A value
-that is not in the plan is a usage error. Resume state of other cells is kept.
+that is not in the plan is a usage error. Resume state of the plan's other cells
+is kept; state of cells no longer in the plan is dropped. Cells of a device that
+fails preflight are never skipped.
 
 ## Artifact and report contract
 

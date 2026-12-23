@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -41,8 +42,9 @@ type matrixResume struct {
 	err          error
 }
 
-// loadMatrixResume reads the state in reviewRoot and fingerprints every cell.
-func loadMatrixResume(ctx context.Context, reviewRoot rootfs.Root, base *Plan, plan *MatrixPlan, cells []MatrixCell, inputs []string, models map[string]string) (*matrixResume, error) {
+// loadMatrixResume reads the state in reviewRoot, forgets cells that are not in
+// planned, the IDs of the whole plan, and fingerprints the selected cells.
+func loadMatrixResume(ctx context.Context, reviewRoot rootfs.Root, base *Plan, plan *MatrixPlan, cells []MatrixCell, planned map[string]bool, inputs []string, models map[string]string) (*matrixResume, error) {
 	resume := &matrixResume{root: reviewRoot, Cells: map[string]matrixResumeEntry{}, fingerprints: make(map[string]string, len(cells))}
 	if err := readResumeState(reviewRoot, matrixResumeStateName, resume); err != nil {
 		return nil, fmt.Errorf("read resume state %q: %w; delete the file to capture every cell again", filepath.Join(reviewRoot.Path(), matrixResumeStateName), err)
@@ -50,6 +52,7 @@ func loadMatrixResume(ctx context.Context, reviewRoot rootfs.Root, base *Plan, p
 	if resume.Cells == nil {
 		resume.Cells = map[string]matrixResumeEntry{}
 	}
+	maps.DeleteFunc(resume.Cells, func(id string, _ matrixResumeEntry) bool { return !planned[id] })
 	capture := *base
 	capture.App.UDID, capture.App.OutputDir = "", ""
 	var renderer string
