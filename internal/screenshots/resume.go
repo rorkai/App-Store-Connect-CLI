@@ -61,7 +61,7 @@ func HashFrameInput(ctx context.Context, root rootfs.Root, name string) (string,
 // the file is missing. The path must stay inside the operator-selected root.
 func LoadFrameResumeState(root rootfs.Root, name string) (FrameResumeState, error) {
 	var state FrameResumeState
-	if err := readResumeState(root, name, &state); err != nil {
+	if err := readResumeState(root, name, maxFrameResumeStateBytes, &state); err != nil {
 		return FrameResumeState{}, err
 	}
 	if state.Files == nil {
@@ -72,8 +72,8 @@ func LoadFrameResumeState(root rootfs.Root, name string) (FrameResumeState, erro
 
 // readResumeState decodes name into state, leaving state unchanged when the
 // file is missing.
-func readResumeState(root rootfs.Root, name string, state any) error {
-	data, err := root.ReadFileLimited(name, maxFrameResumeStateBytes)
+func readResumeState(root rootfs.Root, name string, limit int64, state any) error {
+	data, err := root.ReadFileLimited(name, limit)
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -89,17 +89,17 @@ func SaveFrameResumeState(root rootfs.Root, name string, state FrameResumeState)
 	if state.Files == nil {
 		state.Files = map[string]FrameResumeEntry{}
 	}
-	return writeResumeState(root, name, state)
+	return writeResumeState(root, name, maxFrameResumeStateBytes, state)
 }
 
-func writeResumeState(root rootfs.Root, name string, state any) error {
+func writeResumeState(root rootfs.Root, name string, limit int64, state any) error {
 	data, err := json.MarshalIndent(state, "", "  ")
 	if err != nil {
 		return err
 	}
 	data = append(data, '\n')
-	if len(data) > maxFrameResumeStateBytes {
-		return fmt.Errorf("resume state exceeds the %d-byte size limit", maxFrameResumeStateBytes)
+	if int64(len(data)) > limit {
+		return fmt.Errorf("resume state exceeds the %d-byte size limit", limit)
 	}
 	if err := root.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 		return err
