@@ -252,3 +252,24 @@ func TestLoadPublishVersionMetadataValuesRequiresVersionFiles(t *testing.T) {
 		t.Fatalf("expected missing version metadata files error, got %v", err)
 	}
 }
+
+func TestLoadPublishVersionMetadataValuesResolvesLocaleFileNames(t *testing.T) {
+	load := func(name string) (map[string]map[string]string, error) {
+		dir := t.TempDir()
+		versionDir := filepath.Join(dir, "version", "1.2.3")
+		if err := os.MkdirAll(versionDir, 0o755); err != nil {
+			t.Fatalf("create version dir: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(versionDir, name), []byte(`{"description":"Updated description"}`), 0o600); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+		return loadPublishVersionMetadataValues(dir, "1.2.3")
+	}
+
+	if values, err := load("default.json"); err == nil || !strings.Contains(err.Error(), "default.json") {
+		t.Errorf("expected default.json to be refused before publishing, got values %v, error %v", values, err)
+	}
+	if values, err := load("en-us.json"); err != nil || values["en-US"]["description"] != "Updated description" {
+		t.Errorf("expected en-us.json to be read as locale en-US, got values %v, error %v", values, err)
+	}
+}
