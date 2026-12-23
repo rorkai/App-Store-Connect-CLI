@@ -283,6 +283,67 @@ func TestXcodeCloudDoctorWaitsForTerminalRunAndRendersTable(t *testing.T) {
 	}
 }
 
+func TestXcodeCloudAndDSYMWaitsSurviveTransientError(t *testing.T) {
+	unavailable := asctest.JSON(http.StatusServiceUnavailable, `{"errors":[{"status":"503","code":"SERVICE_UNAVAILABLE","title":"Unavailable"}]}`)
+	complete := asctest.JSON(http.StatusOK, `{"data":{"type":"ciBuildRuns","id":"run-1","attributes":{"executionProgress":"COMPLETE","completionStatus":"SUCCEEDED"}}}`)
+	run := asctest.GET("/v1/ciBuildRuns/run-1")
+	bundles := asctest.GET("/v1/builds/build-1", "include=buildBundles")
+
+	for _, tc := range []struct {
+		name     string
+		args     []string
+		register func(*asctest.Registry)
+		want     string
+	}{
+		{
+			name: "xcode-cloud status",
+			args: []string{"xcode-cloud", "status", "--run-id", "run-1"},
+			register: func(reg *asctest.Registry) {
+				reg.Register(run, unavailable)
+				reg.Register(run, complete)
+			},
+			want: `"completionStatus":"SUCCEEDED"`,
+		},
+		{
+			name: "xcode-cloud doctor",
+			args: []string{"xcode-cloud", "doctor", "--run-id", "run-1"},
+			register: func(reg *asctest.Registry) {
+				reg.Register(run, unavailable)
+				reg.Register(run, complete)
+				reg.Register(asctest.GET("/v1/ciBuildRuns/run-1/actions", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+			},
+			want: `"completionStatus":"SUCCEEDED"`,
+		},
+		{
+			name: "builds dsyms",
+			args: []string{"builds", "dsyms", "--build-id", "build-1", "--output-dir", t.TempDir()},
+			register: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET("/v1/builds/build-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"7"}}}`))
+				reg.Register(bundles, unavailable)
+				reg.Register(bundles, asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1"},"included":[{"type":"buildBundles","id":"bundle","attributes":{"bundleId":"com.example.app","dSYMUrl":"https://api.appstoreconnect.apple.com/ready.zip"}}]}`))
+				reg.Register(asctest.GET("/ready.zip"), asctest.JSON(http.StatusOK, "ready"))
+			},
+			want: `"buildId":"build-1"`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_MAX_RETRIES", "0")
+			reg := asctest.NewRegistry(t)
+			tc.register(reg)
+
+			args := append(tc.args, "--wait", "--poll-interval", "1ms", "--output", "json")
+			stdout, stderr, err := runRootWithHTTPTransport(t, stubClient(t, reg), reg, args...)
+			if err != nil {
+				t.Fatalf("run error: %v", err)
+			}
+			if !strings.Contains(stdout, tc.want) || !strings.Contains(stderr, "transient App Store Connect error while waiting (1/5)") {
+				t.Fatalf("stdout = %s, stderr = %s", stdout, stderr)
+			}
+		})
+	}
+}
+
 func TestXcodeCloudDoctorReportsRunAPIError(t *testing.T) {
 	setupAuth(t)
 
