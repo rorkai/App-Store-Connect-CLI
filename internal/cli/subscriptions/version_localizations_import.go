@@ -7,6 +7,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 )
 
 // newSubscriptionsVersionLocalizationsImportCommand creates or updates
@@ -23,6 +24,7 @@ func newSubscriptionsVersionLocalizationsImportCommand(d *shared.Deps) *ffcli.Co
 		NewClient:           d.Client,
 		Deps:                d,
 		Ops:                 subscriptionVersionLocalizationImportOps,
+		ConflictNextStep:    errfmt.ConflictNextStep,
 	})
 }
 
@@ -39,6 +41,7 @@ func newSubscriptionsGroupsVersionLocalizationsImportCommand(d *shared.Deps) *ff
 		NewClient:           d.Client,
 		Deps:                d,
 		Ops:                 subscriptionGroupVersionLocalizationImportOps,
+		ConflictNextStep:    errfmt.ConflictNextStep,
 	})
 }
 
