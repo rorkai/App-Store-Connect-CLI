@@ -1,6 +1,7 @@
 package profiles
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -60,10 +61,11 @@ type localProfile struct {
 }
 
 type localInstallResult struct {
-	Source        string       `json:"source"`
-	InstalledPath string       `json:"installedPath"`
-	Action        string       `json:"action"`
-	Profile       localProfile `json:"profile"`
+	Source           string       `json:"source"`
+	InstalledPath    string       `json:"installedPath"`
+	Action           string       `json:"action"`
+	AlreadyInstalled bool         `json:"alreadyInstalled,omitempty"`
+	Profile          localProfile `json:"profile"`
 }
 
 type localCleanItem struct {
@@ -243,13 +245,19 @@ Examples:
 			}
 			action := "installed"
 
+			alreadyInstalled := false
 			if err := writeProfileFile(destPath, content, *force); err != nil {
-				if errors.Is(err, os.ErrExist) {
+				switch {
+				case errors.Is(err, os.ErrExist) && installedProfileMatches(destPath, content):
+					alreadyInstalled = true
+					fmt.Fprintf(d.IO.ErrOut, "Profile %s is already installed at %q; nothing was written.\n", uuid, destPath)
+				case errors.Is(err, os.ErrExist):
 					exists := fmt.Errorf("profiles local install: output file %q already exists; pass --force to replace it", destPath)
 					exists = shared.WithJSONRecoveryHint(exists, "A profile with this UUID is already installed. Pass --force only if you intend to replace it.")
 					return shared.WithDiagnostic(shared.NewValidationError(exists), shared.DiagnosticResourceConflict, "--install-dir")
+				default:
+					return fmt.Errorf("profiles local install: %w", err)
 				}
-				return fmt.Errorf("profiles local install: %w", err)
 			}
 			if *force && hadExisting {
 				action = "replaced"
@@ -267,10 +275,11 @@ Examples:
 			}
 
 			result := &localInstallResult{
-				Source:        source,
-				InstalledPath: destPath,
-				Action:        action,
-				Profile:       item,
+				Source:           source,
+				InstalledPath:    destPath,
+				Action:           action,
+				AlreadyInstalled: alreadyInstalled,
+				Profile:          item,
 			}
 
 			return d.PrintOutputWithRenderers(
@@ -282,6 +291,22 @@ Examples:
 			)
 		},
 	}
+}
+
+// installedProfileMatches reports whether path is a regular file that already
+// holds content.
+func installedProfileMatches(path string, content []byte) bool {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(content)) {
+		return false
+	}
+	file, err := shared.OpenExistingNoFollow(path)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	installed, err := io.ReadAll(io.LimitReader(file, int64(len(content))+1))
+	return err == nil && bytes.Equal(installed, content)
 }
 
 func resolveProfileInstallPath(installDir, uuid, preferredExtension string) (string, bool, error) {
