@@ -60,16 +60,17 @@ asc auth status
 **Example output:**
 
 ```
-Authentication: Active
-Profile: PersonalApp (default)
-Key ID: ABC123
-Issuer ID: DEF456
-Source: keychain
+Credential storage: System Keychain
+Location: system keychain
 
-Available profiles:
-  - PersonalApp (default)
-  - WorkApp
-  - ClientApp
+Stored credentials:
+┌─────────────┬────────┬─────────┬───────────┐
+│    Name     │ Key ID │ Default │ Stored In │
+├─────────────┼────────┼─────────┼───────────┤
+│ ClientApp   │ GHI789 │ no      │ keychain  │
+│ PersonalApp │ ABC123 │ yes     │ keychain  │
+│ WorkApp     │ XYZ789 │ no      │ keychain  │
+└─────────────┴────────┴─────────┴───────────┘
 ```
 
 ## Config file structure
