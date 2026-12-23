@@ -255,3 +255,17 @@ func TestShotsMatrixProgressFileRefusalDoesNotStartRun(t *testing.T) {
 		})
 	}
 }
+
+func TestShotsMatrixNamesTheFirstEmptyFilter(t *testing.T) {
+	// Repeated because the old order changed from run to run.
+	for range 30 {
+		d, stdoutBuf, stderrBuf := newShotsTestDeps()
+		command := shotsMatrixCommandWithDependencies(d, shotsMatrixCommandDependencies{})
+		_, stderr, err := shotsMatrixOutput(stdoutBuf, stderrBuf, func() error {
+			return command.ParseAndRun(context.Background(), []string{"--content-variant", ",", "--locale", ",", "--device", ","})
+		})
+		if !errors.Is(err, flag.ErrHelp) || !strings.Contains(stderr, "--device must not be empty") {
+			t.Fatalf("stderr = %q, error = %v; want --device named every time", stderr, err)
+		}
+	}
+}
