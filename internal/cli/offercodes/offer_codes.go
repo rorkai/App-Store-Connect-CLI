@@ -82,6 +82,9 @@ Examples:
 			if err != nil {
 				return err
 			}
+			if err := checkNewOfferCodesFile(*outputPath); err != nil {
+				return fmt.Errorf("offer-codes generate: %w", err)
+			}
 
 			client, err := d.Client()
 			if err != nil {
@@ -282,6 +285,23 @@ func normalizeOfferCodeValuesFormat(d *shared.Deps, value string) (string, error
 	default:
 		return "", d.InvalidUsageError("--format must be text or csv")
 	}
+}
+
+// checkNewOfferCodesFile reports an output path that cannot take a new file, so
+// a batch is not created when its codes could not be written.
+func checkNewOfferCodesFile(path string) error {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return nil
+	}
+	_, err := os.Lstat(path)
+	if err == nil {
+		return fmt.Errorf("output file already exists: %w", &os.PathError{Op: "open", Path: path, Err: os.ErrExist})
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 func writeOfferCodesFile(path string, codes []string, format, redeemAppID string) error {
