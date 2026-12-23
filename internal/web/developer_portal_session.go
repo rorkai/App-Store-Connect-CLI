@@ -453,7 +453,11 @@ func (c *Client) doDeveloperPortalHTTP(ctx context.Context, method, requestURL s
 	responseBody, err := io.ReadAll(response.Body)
 	if err != nil {
 		logWebAuthHTTP("developer_portal_request", request, response, nil, err)
-		return nil, response, fmt.Errorf("failed to read Developer Portal response: %w", err)
+		err = fmt.Errorf("failed to read Developer Portal response: %w", err)
+		if response.StatusCode >= 200 && response.StatusCode < 300 {
+			err = &UnreadableResponseError{Err: err}
+		}
+		return nil, response, err
 	}
 	logWebAuthHTTP("developer_portal_request", request, response, responseBody, nil)
 	return responseBody, response, nil
