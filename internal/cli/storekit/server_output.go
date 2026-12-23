@@ -217,11 +217,14 @@ func notificationHistoryTable(raw json.RawMessage) ([]string, [][]string, error)
 		if err := decodeClaims(item.SignedPayload, &payload); err != nil {
 			return nil, nil, err
 		}
-		lastResult := ""
-		if len(item.SendAttempts) > 0 {
-			lastResult = item.SendAttempts[len(item.SendAttempts)-1].SendAttemptResult
+		// Apple does not document the order of sendAttempts.
+		var last sendAttempt
+		for _, attempt := range item.SendAttempts {
+			if attempt.AttemptDate >= last.AttemptDate {
+				last = attempt
+			}
 		}
-		rows = append(rows, []string{payload.NotificationUUID, payload.NotificationType, payload.Subtype, formatMillis(payload.SignedDate), lastResult})
+		rows = append(rows, []string{payload.NotificationUUID, payload.NotificationType, payload.Subtype, formatMillis(payload.SignedDate), last.SendAttemptResult})
 	}
 	return []string{"Notification UUID", "Type", "Subtype", "Signed Date", "Last Attempt Result"}, rows, nil
 }
