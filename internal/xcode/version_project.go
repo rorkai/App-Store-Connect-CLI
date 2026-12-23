@@ -442,6 +442,9 @@ func (project *structuredVersionProject) indexConfigurations() error {
 			if err != nil && !serialized.IsKeyNotFoundError(err) {
 				return fmt.Errorf("read base configuration for %s: %w", configuration.Name, err)
 			}
+			if baseReferenceID == "" {
+				baseReferenceID = synchronizedFolderReferenceID(raw)
+			}
 			project.configurations = append(project.configurations, &versionConfiguration{
 				id:              configuration.ID,
 				target:          target,
@@ -464,6 +467,18 @@ func (project *structuredVersionProject) indexConfigurations() error {
 		}
 	}
 	return nil
+}
+
+// synchronizedFolderReferenceID identifies an xcconfig file inside a
+// synchronized folder. The file has no object of its own, so Xcode stores the
+// folder's object ID and the file's path below it.
+func synchronizedFolderReferenceID(configuration serialized.Object) string {
+	anchorID, _ := configuration.String("baseConfigurationReferenceAnchor")
+	relativePath, _ := configuration.String("baseConfigurationReferenceRelativePath")
+	if anchorID == "" || relativePath == "" {
+		return ""
+	}
+	return anchorID + "\x00" + relativePath
 }
 
 func (project *structuredVersionProject) indexGroupParents() {
@@ -851,6 +866,13 @@ func effectiveMutationConfigurations(selected []*versionConfiguration) []*versio
 }
 
 func (project *structuredVersionProject) fileReferencePath(referenceID string) (string, error) {
+	if anchorID, relativePath, ok := strings.Cut(referenceID, "\x00"); ok {
+		folder, err := project.fileReferencePath(anchorID)
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(folder, relativePath), nil
+	}
 	reference, err := project.objects.Object(referenceID)
 	if err != nil {
 		return "", fmt.Errorf("read base configuration reference %s: %w", referenceID, err)
