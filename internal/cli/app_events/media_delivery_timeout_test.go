@@ -51,7 +51,7 @@ func TestAppEventMediaDeliveryTimeoutReportsStateNotReady(t *testing.T) {
 					}
 					ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 					defer cancel()
-					err = tc.wait(ctx, &shared.Deps{After: time.After}, client)
+					err = tc.wait(ctx, &shared.Deps{IO: &shared.IO{ErrOut: io.Discard}}, client)
 					diagnostic, ok := shared.DiagnosticFromError(err)
 					if !errors.Is(err, context.DeadlineExceeded) || !ok || diagnostic.Code != shared.DiagnosticStateNotReady {
 						t.Fatalf("error %v, diagnostic %+v (ok=%v), want state_not_ready", err, diagnostic, ok)
@@ -82,7 +82,7 @@ func TestAppEventMediaDeliverySurvivesTransientStatusFailure(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				d := &shared.Deps{After: time.After, IO: &shared.IO{ErrOut: io.Discard}}
+				d := &shared.Deps{IO: &shared.IO{ErrOut: io.Discard}}
 				if err := tc.wait(context.Background(), d, client); err != nil {
 					t.Fatalf("wait error = %v, want success after a retried status check", err)
 				}
