@@ -36,42 +36,21 @@ var reviewScreenshotExtensions = map[string]string{
 	".jpeg": "jpeg",
 }
 
-// reviewScreenshotLegacyDimensions are sizes the screenshot specifications
-// still list that the App Store screenshot catalog does not carry, such as
-// the 3.5-inch and 4-inch iPhone and 9.7-inch iPad sizes without a status bar.
-var reviewScreenshotLegacyDimensions = []ScreenshotDimension{
-	{Width: 640, Height: 920},
-	{Width: 960, Height: 600},
-	{Width: 640, Height: 1096},
-	{Width: 1136, Height: 600},
-	{Width: 1536, Height: 2008},
-	{Width: 2048, Height: 1496},
-	{Width: 768, Height: 1004},
-	{Width: 1024, Height: 748},
-	{Width: 768, Height: 1024},
-	{Width: 1024, Height: 768},
-}
-
 // reviewScreenshotDimensions returns every documented screenshot size,
 // sorted by width then height.
 func reviewScreenshotDimensions() []ScreenshotDimension {
 	seen := make(map[ScreenshotDimension]struct{})
 	dims := make([]ScreenshotDimension, 0, 96)
-	add := func(dim ScreenshotDimension) {
-		if _, ok := seen[dim]; ok {
-			return
-		}
-		seen[dim] = struct{}{}
-		dims = append(dims, dim)
-	}
 	for _, displayType := range screenshotcatalog.DisplayTypes() {
 		catalogDims, _ := screenshotcatalog.Dimensions(displayType)
-		for _, dim := range catalogDims {
-			add(ScreenshotDimension{Width: dim.Width, Height: dim.Height})
+		for _, catalogDim := range catalogDims {
+			dim := ScreenshotDimension{Width: catalogDim.Width, Height: catalogDim.Height}
+			if _, ok := seen[dim]; ok {
+				continue
+			}
+			seen[dim] = struct{}{}
+			dims = append(dims, dim)
 		}
-	}
-	for _, dim := range reviewScreenshotLegacyDimensions {
-		add(dim)
 	}
 	sort.Slice(dims, func(i, j int) bool {
 		if dims[i].Width == dims[j].Width {
