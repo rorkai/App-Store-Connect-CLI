@@ -472,6 +472,15 @@ func TestWebPushKeysCreateUsesAPNsServiceAndSavesKey(t *testing.T) {
 	if err != nil || string(saved) != "PRIVATE-TEST-MATERIAL" {
 		t.Fatal("key not saved")
 	}
+
+	d, _, _ = newWebTestDeps()
+	command = newWebPushKeysCommand(d).Subcommands[0]
+	if err := command.FlagSet.Parse([]string{"--name", "Push", "--output-dir", directory, "--confirm"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := command.Exec(context.Background(), nil); err == nil || !strings.Contains(err.Error(), "asc web push-keys download --key-id KEY123") {
+		t.Fatalf("occupied destination error = %v, want the runnable recovery command", err)
+	}
 }
 
 func TestWebPushKeysRevokeRequiresConfirmThenRevokesAPNsKey(t *testing.T) {
