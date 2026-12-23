@@ -49,10 +49,17 @@ NATIVE_FOUNDATIONS = {
 }
 NATIVE_CHECK_PACKAGES = {
     "macos": NATIVE_FOUNDATIONS | {
+        "internal/appleauth",
         "internal/cli/certificates",
+        "internal/cli/notarization",
         # Certificate exports set their macOS ACL through this writer.
         "internal/cli/shared/safe_write.go",
+        "internal/cli/signing",
+        "internal/iosbuild",
         "internal/screenshots",
+        "internal/securitykey",
+        "internal/signing",
+        "internal/xcode",
     },
     "security-key": NATIVE_FOUNDATIONS | {
         "internal/appleauth",

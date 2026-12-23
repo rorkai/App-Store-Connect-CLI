@@ -32,9 +32,12 @@ NATIVE_CHECKS = {
     "macos": ("build-macos", "macos-latest", [
         f"{DARWIN_TEST} ./internal/screenshots",
         f"{DARWIN_TEST} -count=1 ./internal/rootfs",
-        f"{DARWIN_TEST} -count=1 ./internal/artifacts -run '^TestVerifyMachOChecks(SystemBinary|LaunchConstrainedBinary)IntegrityAndTrust$'",
-        f"{DARWIN_TEST} -count=1 ./internal/secureopen -run NoInherit",
-        f"{DARWIN_TEST} -count=1 ./internal/cli/certificates -run 'ACL|OwnerOnlyAtCreation|NormalizesDarwinWorkingDirectoryAlias'",
+        f"{DARWIN_TEST} -count=1 ./internal/artifacts ./internal/secureopen",
+        f"{DARWIN_TEST} -count=1 ./internal/auth -run Darwin",
+        f"{DARWIN_TEST} -count=1 ./internal/cli/certificates -run 'ACL|OwnerOnlyAtCreation|Darwin'",
+        f"{DARWIN_TEST} -count=1 ./internal/xcode ./internal/distribution ./internal/cli/notarization",
+        f"{DARWIN_TEST} -count=1 ./internal/cli/signing"
+        " -run '^Test((Configure|Validate)Persistent|PersistentSigning|SigningKeychain|RunKeychain|SecurityUtilities|ParseKeychain|(Run|Parse|Validate|Remove|Recover|Verify|With|Install|Write|Classify)SigningRun|SigningRun|ActiveSigningRun|UtilityFailure|ReadCodesignEntitlements|VerifyPackedSigningResignIPAProjects|SigningResign(AppClip|BundleID|Command|Output|Rebase|Invalid|Preflight|Operational))'",
         f"{DARWIN_CFLAGS} {DARWIN_LDFLAGS} go test -race -short -count=1 ./internal/keychainprompt",
         *(
             f"{DARWIN_BUILD} GOARCH={arch} GOOS=darwin MACOSX_DEPLOYMENT_TARGET=13.0 go build '-ldflags=-s -w' -o build/asc_dev_macos_{arch} ."
@@ -48,7 +51,8 @@ NATIVE_CHECKS = {
         f"{FIDO2} go build -tags fido2 '-ldflags=-s -w' -o build/asc_dev_fido2_macos .",
         # cmdtest would take minutes to compile here, and Linux runs all of it.
         f"{FIDO2} go test -race -tags fido2 -p=4 -parallel=4 -count=1 ./internal/securitykey ./internal/web ./internal/cli/web"
-        " -run 'SecurityKey|SecurityChallenge|TwoFactorDelivery|TwoFactorPreference|SignCancelledBeforeDeviceDiscovery'",
+        " -run 'SecurityKey|SecurityChallenge|TwoFactorDelivery|TwoFactorPreference|SignCancelledBeforeDeviceDiscovery"
+        "|DoesNotInheritReadAccess|RealSQLiteDatabase'",
     ]),
     "telemetry-windows": ("telemetry-windows-tests", "windows-latest", ["go test -short ./internal/telemetry"]),
     "windows": ("build-windows", "windows-latest", [
