@@ -1647,6 +1647,15 @@ func isInFlightSubmissionState(state string) bool {
 	}
 }
 
+// draftReviewSubmissionID returns the latest review submission's ID when it is
+// a draft that has not been submitted to App Review.
+func draftReviewSubmissionID(resp *dashboardResponse) string {
+	if resp.Review == nil || !strings.EqualFold(strings.TrimSpace(resp.Review.State), string(asc.ReviewSubmissionStateReadyForReview)) {
+		return ""
+	}
+	return resp.Review.LatestSubmissionID
+}
+
 func buildStatusSummary(resp *dashboardResponse) statusSummary {
 	blockers := collectBlockers(resp)
 	health := resolveHealth(resp, blockers)
@@ -1765,6 +1774,9 @@ func resolveNextAction(resp *dashboardResponse, blockers []string) string {
 		case state == "READY_FOR_REVIEW":
 			return "Submit the prepared review submission."
 		case asc.IsLiveAppStoreVersionState(state):
+			if draftID := draftReviewSubmissionID(resp); draftID != "" {
+				return fmt.Sprintf("No action needed for the live version. Review submission %s is a draft that has not been submitted.", draftID)
+			}
 			return "No action needed."
 		}
 	}

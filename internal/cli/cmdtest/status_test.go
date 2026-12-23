@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
@@ -1613,14 +1615,19 @@ func TestStatusResolvesIncludedBetaReviewSubmissionsWithoutSubmissionsFetch(t *t
 }
 
 func TestStatusDraftReviewSubmissionIsNotInFlight(t *testing.T) {
-	for versionState, wantNextAction := range map[string]string{
-		"PREPARE_FOR_SUBMISSION": "Prepare metadata and submit for review.",
-		"READY_FOR_REVIEW":       "Submit the prepared review submission.",
+	const listItems = "asc review items list --submission draft-1"
+	for _, test := range []struct {
+		versionState, wantHealth, wantNextAction string
+		wantCommands                             []string
+	}{
+		{"PREPARE_FOR_SUBMISSION", "yellow", "Prepare metadata and submit for review.", []string{"asc validate --app 123456789 --version-id ver-1"}},
+		{"READY_FOR_REVIEW", "yellow", "Submit the prepared review submission.", []string{listItems, "asc review submissions-submit --id draft-1 --confirm"}},
+		{"READY_FOR_DISTRIBUTION", "green", "No action needed for the live version. Review submission draft-1 is a draft that has not been submitted.", []string{listItems}},
 	} {
-		t.Run(versionState, func(t *testing.T) {
+		t.Run(test.versionState, func(t *testing.T) {
 			setupStatusUntilTest(t)
 			client := statusUntilClient(t, map[string][]string{
-				"/v1/apps/123456789/appStoreVersions": {statusUntilVersionsBody(versionState)},
+				"/v1/apps/123456789/appStoreVersions": {statusUntilVersionsBody(test.versionState)},
 				"/v1/apps/123456789/reviewSubmissions": {`{"data":[{
 					"type":"reviewSubmissions",
 					"id":"draft-1",
@@ -1634,8 +1641,9 @@ func TestStatusDraftReviewSubmissionIsNotInFlight(t *testing.T) {
 			}
 			var payload struct {
 				Summary struct {
-					Health     string `json:"health"`
-					NextAction string `json:"nextAction"`
+					Health       string                  `json:"health"`
+					NextAction   string                  `json:"nextAction"`
+					NextCommands []asc.StatusNextCommand `json:"nextCommands"`
 				} `json:"summary"`
 				Submission struct {
 					InFlight bool `json:"inFlight"`
@@ -1647,8 +1655,15 @@ func TestStatusDraftReviewSubmissionIsNotInFlight(t *testing.T) {
 			if payload.Submission.InFlight {
 				t.Error("inFlight = true for a draft review submission, want false")
 			}
-			if payload.Summary.Health != "yellow" || payload.Summary.NextAction != wantNextAction {
-				t.Errorf("summary = %+v, want health yellow and next action %q", payload.Summary, wantNextAction)
+			if payload.Summary.Health != test.wantHealth || payload.Summary.NextAction != test.wantNextAction {
+				t.Errorf("summary = %+v, want health %s and next action %q", payload.Summary, test.wantHealth, test.wantNextAction)
+			}
+			commands := []string{}
+			for _, next := range payload.Summary.NextCommands {
+				commands = append(commands, next.Command)
+			}
+			if !slices.Equal(commands, test.wantCommands) {
+				t.Errorf("next commands = %q, want %q", commands, test.wantCommands)
 			}
 		})
 	}

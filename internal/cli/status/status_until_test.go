@@ -51,6 +51,14 @@ func TestResolveNextCommands(t *testing.T) {
 			want: []string{"asc review doctor --app 123 --version-id ver-1"},
 		},
 		{
+			name: "draft submission of another platform is not offered for submitting",
+			resp: &dashboardResponse{
+				AppStore: &appStoreSection{VersionID: "ver-1", Platform: "IOS", State: "READY_FOR_REVIEW"},
+				Review:   &reviewSection{LatestSubmissionID: "draft-mac", State: "READY_FOR_REVIEW", Platform: "MAC_OS"},
+			},
+			want: []string{"asc review submissions-list --app 123 --state READY_FOR_REVIEW"},
+		},
+		{
 			name:     "read-only mode omits mutating commands",
 			resp:     &dashboardResponse{AppStore: &appStoreSection{VersionID: "ver-1", State: "PENDING_DEVELOPER_RELEASE"}},
 			readOnly: true,
