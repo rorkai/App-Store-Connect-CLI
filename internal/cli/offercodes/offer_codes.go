@@ -15,6 +15,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
 
 const offerCodesMaxLimit = 200
@@ -136,6 +137,13 @@ Examples:
 						writeErr = fmt.Errorf("offer-codes generate: no codes returned to write")
 					} else if err := writeOfferCodesFile(*outputPath, codes, "text", resolvedAppID); err != nil {
 						writeErr = fmt.Errorf("offer-codes generate: %w", err)
+					}
+					if writeErr != nil {
+						writeErr = shared.WithRecoveryTemplate(
+							writeErr,
+							"The batch was created, so do not generate it again. Save its codes with asc subscriptions offers offer-codes values --batch-id BATCH_ID --output NEW_FILE.",
+							"BATCH_ID", asc.SanitizeTerminalText(batchID),
+						)
 					}
 				}
 			}
@@ -298,10 +306,28 @@ func checkNewOfferCodesFile(path string) error {
 	if err == nil {
 		return fmt.Errorf("output file already exists: %w", &os.PathError{Op: "open", Path: path, Err: os.ErrExist})
 	}
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+	if !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
-	return err
+
+	// Saving the codes creates missing folders, so probe the nearest existing one.
+	dir := filepath.Dir(path)
+	for {
+		_, err := os.Stat(dir)
+		if err == nil {
+			break
+		}
+		parent := filepath.Dir(dir)
+		if !errors.Is(err, os.ErrNotExist) || parent == dir {
+			return err
+		}
+		dir = parent
+	}
+	probe, err := secureopen.CreateTempNoFollow(dir, ".asc-write-probe-*", 0o600)
+	if err != nil {
+		return fmt.Errorf("cannot write to the output folder: %w", err)
+	}
+	return errors.Join(probe.Close(), os.Remove(probe.Name()))
 }
 
 func writeOfferCodesFile(path string, codes []string, format, redeemAppID string) error {
