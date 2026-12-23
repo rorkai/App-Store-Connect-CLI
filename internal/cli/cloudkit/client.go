@@ -101,6 +101,21 @@ func resolveTeamID(ctx context.Context, d *shared.Deps, client *cloudkitcore.Man
 	return "", d.MissingUsageErrorf("--team-id is required: the CloudKit management token reaches %d teams (%s)", len(ids), strings.Join(ids, ", "))
 }
 
+// printedFlag renders a flag for a command asc suggests: the value as typed,
+// or resolved when the flag was not passed, as one shell argument. A value no
+// quoting makes safe in every shell becomes placeholder.
+func printedFlag(d *shared.Deps, fs *flag.FlagSet, name, resolved, placeholder string) string {
+	value := strings.TrimSpace(d.TypedFlagValue(fs.Lookup(name)))
+	if value == "" {
+		value = resolved
+	}
+	quoted, ok := shared.ShellQuote(value)
+	if !ok {
+		quoted = placeholder
+	}
+	return "--" + name + " " + quoted
+}
+
 func rejectUnexpectedArgs(d *shared.Deps, args []string) error {
 	if len(args) > 0 {
 		return d.UsageErrorf("unexpected argument %q", args[0])

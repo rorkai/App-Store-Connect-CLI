@@ -296,7 +296,8 @@ Examples:
 				if *allowDeletions {
 					return confirmRequired(d, true, false, fmt.Sprintf("drop the %d record type(s), field(s) or index(es) listed in removed and their data", len(result.Removed)))
 				}
-				return d.InvalidInputErrorf("%s: %s would remove %d record type(s), field(s) or index(es) development has; add them to the file (see asc cloudkit schema diff --container %s --file %s --environment development), or pass --allow-deletions --confirm to drop them and their data", fs.Name(), file, len(result.Removed), target.containerID(), file)
+				return d.InvalidInputErrorf("%s: %s would remove %d record type(s), field(s) or index(es) development has; add them to the file (see asc cloudkit schema diff %s %s %s --environment development), or pass --allow-deletions --confirm to drop them and their data", fs.Name(), file, len(result.Removed),
+					printedFlag(d, fs, "team-id", team, "TEAM_ID"), printedFlag(d, fs, "container", target.containerID(), "CONTAINER_ID"), printedFlag(d, fs, "file", file, "FILE"))
 			}
 			if err := client.ImportSchema(reqCtx, team, target.containerID(), schema); err != nil {
 				if apiErr, ok := errors.AsType[*cloudkitcore.APIError](err); ok && apiErr.StatusCode == http.StatusBadRequest {

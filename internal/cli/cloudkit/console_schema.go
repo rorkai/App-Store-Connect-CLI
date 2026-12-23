@@ -128,6 +128,7 @@ Examples:
 				DryRun:                   *dryRun || !*confirm,
 			}
 			result.Container = resolved.containerID
+			targetFlags := printedFlag(d, fs, "team-id", resolved.teamID, "TEAM_ID") + " " + printedFlag(d, fs, "container", resolved.containerID, "CONTAINER_ID")
 			if refusal := deployRefusal(result.Changes, *failOnBreaking); refusal != "" {
 				if err := printSchemaDeploy(d, result, format, *output.Pretty); err != nil {
 					return err
@@ -171,7 +172,7 @@ Examples:
 			}
 			if unknownOutcome != nil {
 				result.DeployOutcome = "unknown"
-				err := fmt.Errorf("CloudKit did not confirm the deploy (%s), so it may or may not have reached production; check with `asc cloudkit schema diff --container %s --from development --to production` before deploying again", unknownOutcome.Error(), resolved.containerID)
+				err := fmt.Errorf("CloudKit did not confirm the deploy (%s), so it may or may not have reached production; check with `asc cloudkit schema diff %s --from development --to production` before deploying again", unknownOutcome.Error(), targetFlags)
 				result.Error = err.Error()
 				if printErr := printSchemaDeploy(d, result, format, *output.Pretty); printErr != nil {
 					return errors.Join(err, printErr)
@@ -189,7 +190,7 @@ Examples:
 			case err != nil:
 				err = fmt.Errorf("deployed, but could not verify production: %w", explainConsoleError(err, c.appleID, resolved.teamID, resolved.containerID))
 			case after.OperationCount() > 0 || after.DevelopmentSchemaUUID != diff.DevelopmentSchemaUUID || after.ProductionSchemaUUID == diff.ProductionSchemaUUID:
-				err = fmt.Errorf("deployed, but CloudKit does not show development schema %s in production (production schema %s, %d operation(s) left); run asc cloudkit schema deploy --container %s to see what differs", diff.DevelopmentSchemaUUID, after.ProductionSchemaUUID, after.OperationCount(), resolved.containerID)
+				err = fmt.Errorf("deployed, but CloudKit does not show development schema %s in production (production schema %s, %d operation(s) left); run asc cloudkit schema deploy %s to see what differs", diff.DevelopmentSchemaUUID, after.ProductionSchemaUUID, after.OperationCount(), targetFlags)
 			default:
 				result.Verified = true
 			}
