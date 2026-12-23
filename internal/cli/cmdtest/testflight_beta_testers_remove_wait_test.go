@@ -64,19 +64,26 @@ func betaTesterRemoveWaitTransport(t *testing.T, pollResponses func(pollCount in
 }
 
 func TestBetaTestersRemoveWaitCompletesWhenTesterIsGone(t *testing.T) {
+	notFound := `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist"}]}`
 	tests := []struct {
-		name   string
-		status int
-		body   string
+		name      string
+		failFirst bool
+		status    int
+		body      string
 	}{
-		{name: "not found", status: http.StatusNotFound, body: `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist"}]}`},
+		{name: "not found after a failed check", failFirst: true, status: http.StatusNotFound, body: notFound},
+		{name: "not found", status: http.StatusNotFound, body: notFound},
 		{name: "revoked", status: http.StatusOK, body: `{"data":{"type":"betaTesters","id":"tester-1","attributes":{"state":"REVOKED"}}}`},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			setupBetaTesterRemoveWaitEnv(t)
-			transport := betaTesterRemoveWaitTransport(t, func(int) (int, string) {
+			t.Setenv("ASC_MAX_RETRIES", "0")
+			transport := betaTesterRemoveWaitTransport(t, func(pollCount int) (int, string) {
+				if tt.failFirst && pollCount == 1 {
+					return http.StatusServiceUnavailable, `{"errors":[{"status":"503","code":"SERVICE_UNAVAILABLE"}]}`
+				}
 				return tt.status, tt.body
 			})
 

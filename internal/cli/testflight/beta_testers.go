@@ -679,7 +679,7 @@ Examples:
 			}
 
 			if *wait {
-				if waitErr := waitForBetaTesterRemoval(ctx, client, testerID, *pollInterval, *timeout); waitErr != nil {
+				if waitErr := waitForBetaTesterRemoval(ctx, d, client, testerID, *pollInterval, *timeout); waitErr != nil {
 					if printErr := d.PrintOutput(result, *output.Output, *output.Pretty); printErr != nil {
 						return printErr
 					}
@@ -697,11 +697,11 @@ const (
 	betaTesterRemoveDefaultWaitTimeout  = 2 * time.Minute
 )
 
-func waitForBetaTesterRemoval(ctx context.Context, client *asc.Client, testerID string, pollInterval, timeout time.Duration) error {
+func waitForBetaTesterRemoval(ctx context.Context, d *shared.Deps, client *asc.Client, testerID string, pollInterval, timeout time.Duration) error {
 	waitCtx, cancel := shared.ContextWithTimeoutDuration(ctx, timeout)
 	defer cancel()
 
-	_, err := asc.PollUntil(waitCtx, pollInterval, func(pollCtx context.Context) (struct{}, bool, error) {
+	_, err := asc.PollUntilTolerant(waitCtx, pollInterval, func(pollCtx context.Context) (struct{}, bool, error) {
 		tester, err := client.GetBetaTester(pollCtx, testerID)
 		if err != nil {
 			if asc.IsNotFound(err) {
@@ -713,7 +713,7 @@ func waitForBetaTesterRemoval(ctx context.Context, client *asc.Client, testerID 
 			return struct{}{}, true, nil
 		}
 		return struct{}{}, false, nil
-	})
+	}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: d.IO.ErrOut})
 	return err
 }
 

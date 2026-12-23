@@ -208,27 +208,18 @@ func reportFailedRoutingCoverageReplacement(
 
 func waitForRoutingCoverageDelivery(ctx context.Context, d *shared.Deps, client *asc.Client, coverageID string) (string, error) {
 	lastState := ""
-	for {
-		if err := ctx.Err(); err != nil {
-			return lastState, err
-		}
+	_, err := asc.PollUntilTolerant(ctx, routingCoveragePollInterval, func(ctx context.Context) (struct{}, bool, error) {
 		response, err := client.GetRoutingAppCoverage(ctx, coverageID)
 		if err != nil {
-			return lastState, err
+			return struct{}{}, false, err
 		}
 		lastState = routingCoverageDeliveryState(response)
-		switch lastState {
-		case "COMPLETE":
-			return lastState, nil
-		case "FAILED":
-			return lastState, fmt.Errorf("routing coverage %s delivery failed%s", coverageID, routingCoverageDeliveryErrors(response))
+		if lastState == "FAILED" {
+			return struct{}{}, false, fmt.Errorf("routing coverage %s delivery failed%s", coverageID, routingCoverageDeliveryErrors(response))
 		}
-		select {
-		case <-ctx.Done():
-			return lastState, ctx.Err()
-		case <-d.After(routingCoveragePollInterval):
-		}
-	}
+		return struct{}{}, lastState == "COMPLETE", nil
+	}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: d.IO.ErrOut})
+	return lastState, err
 }
 
 func routingCoverageDeliveryState(response *asc.RoutingAppCoverageResponse) string {

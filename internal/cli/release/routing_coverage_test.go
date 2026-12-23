@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -81,6 +82,30 @@ func TestWaitForRoutingCoverageDeliveryIncludesSchemaErrorDescriptions(t *testin
 	if err == nil || err.Error() != want {
 		t.Fatalf("waitForRoutingCoverageDelivery() error = %v, want %q", err, want)
 	}
+}
+
+// The file is already uploaded, so one failed status check must not end the
+// release run.
+func TestWaitForRoutingCoverageDeliveryKeepsWaitingAfterFailedStatusCheck(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	statusChecks := 0
+	originalTransport := http.DefaultTransport
+	http.DefaultTransport = releaseRoundTripFunc(func(*http.Request) (*http.Response, error) {
+		statusChecks++
+		if statusChecks == 1 {
+			return releaseJSONResponse(http.StatusServiceUnavailable, `{"errors":[{"status":"503","code":"SERVICE_UNAVAILABLE"}]}`)
+		}
+		return releaseJSONResponse(http.StatusOK, `{"data":{"type":"routingAppCoverages","id":"COVERAGE_123","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`)
+	})
+	t.Cleanup(func() { http.DefaultTransport = originalTransport })
+	client := newReleaseTestClient(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		state, err := waitForRoutingCoverageDelivery(context.Background(), releaseTestDeps(), client, "COVERAGE_123")
+		if err != nil || state != "COMPLETE" {
+			t.Fatalf("waitForRoutingCoverageDelivery() = %q, %v, want COMPLETE", state, err)
+		}
+	})
 }
 
 func TestApplyRoutingCoverageStepRevalidatesBeforeReusingCompleteAsset(t *testing.T) {
