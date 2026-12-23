@@ -7,6 +7,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 )
 
 // IAPVersionLocalizationsImportCommand creates or updates IAP version
@@ -23,6 +24,7 @@ func newIAPVersionLocalizationsImportCommand(d *shared.Deps) *ffcli.Command {
 		NewClient:           d.Client,
 		Deps:                d,
 		Ops:                 iapVersionLocalizationImportOps,
+		ConflictNextStep:    errfmt.ConflictNextStep,
 	})
 }
 

@@ -54,6 +54,9 @@ type VersionLocalizationImportConfig struct {
 	ValidateValues func(values map[string]string) error
 	NewClient      func() (*asc.Client, error)
 	Ops            func(*asc.Client) VersionLocalizationImportOps
+	// ConflictNextStep is errfmt.ConflictNextStep, which this package cannot
+	// import.
+	ConflictNextStep func(commandPath string, err error) string
 	// Deps supplies the streams, the request timeout and the output. The
 	// client comes from NewClient.
 	Deps *Deps
@@ -171,6 +174,9 @@ Examples:
 				summary := fmt.Sprintf("%s: %d of %d locales failed", config.CommandPath, result.Failed, result.Total)
 				err := &BatchWriteError{summary: summary, cause: cause}
 				fmt.Fprintf(d.IO.ErrOut, "Error: %v\n", err)
+				if hint := config.ConflictNextStep("asc "+config.CommandPath, cause); hint != "" {
+					fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", hint)
+				}
 				return NewStderrReportedError(err)
 			}
 			return nil
