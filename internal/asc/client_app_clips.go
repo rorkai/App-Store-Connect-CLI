@@ -568,7 +568,7 @@ func (c *Client) UploadAppClipHeaderImage(ctx context.Context, localizationID st
 			})
 		if committed == nil {
 			commitErr := fmt.Errorf("failed to commit image upload: %w", err)
-			if ctx.Err() != nil || UploadCommitMayHaveApplied(ctx, err) {
+			if !UploadCommitRefused(ctx, err) {
 				return nil, fmt.Errorf("%w; the upload may still have been accepted, to upload again first delete it with asc app-clips header-images delete --id %q --confirm", commitErr, imageID)
 			}
 			return nil, c.discardAppClipHeaderImage(ctx, imageID, commitErr)

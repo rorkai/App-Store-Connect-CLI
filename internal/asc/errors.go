@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"sort"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 var (
@@ -123,6 +126,24 @@ func UploadCommitMayHaveApplied(ctx context.Context, err error) bool {
 		return false
 	}
 	return IsRetryable(err) || errors.Is(err, context.DeadlineExceeded)
+}
+
+// UploadCommitRefused reports whether a failed asset upload commit certainly
+// was not applied, because App Store Connect refused it or it was never sent,
+// so callers may delete the reservation. Commits are replayed only after a 429,
+// so the last answer also speaks for the attempts before it.
+func UploadCommitRefused(ctx context.Context, err error) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	if _, ok := errors.AsType[*APIError](err); ok {
+		return !UploadCommitMayHaveApplied(ctx, err)
+	}
+	if _, ok := errors.AsType[*ProxyRefusedError](err); ok || errors.Is(err, readonly.ErrRefused) {
+		return true
+	}
+	opErr, ok := errors.AsType[*net.OpError](err)
+	return ok && opErr.Op == "dial"
 }
 
 type buildUploadFileCommitResponseError struct {
