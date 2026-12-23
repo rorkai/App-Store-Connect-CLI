@@ -61,6 +61,10 @@ type Deps struct {
 	HTTPTransport func() http.RoundTripper
 
 	ClientWithTimeout func(time.Duration) (*asc.Client, error)
+
+	// typedFlagValues holds the @env:, @file: and @@ text typed for each flag
+	// whose value was resolved before parsing.
+	typedFlagValues map[*flag.Flag]string
 }
 
 // DefaultDeps returns the dependencies of a normal run: the shared client

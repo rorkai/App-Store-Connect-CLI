@@ -190,7 +190,7 @@ func IfExistsSkipHint(err error, condition, rerun string) error {
 // IfExistsSkipRerun renders the command at path with the root flags and the
 // flags set on fs, and --if-exists skip in place of any --if-exists value. It
 // returns "" when a value has no shell-neutral rendering (see ShellQuote).
-func IfExistsSkipRerun(path string, fs *flag.FlagSet) string {
+func (d *Deps) IfExistsSkipRerun(path string, fs *flag.FlagSet) string {
 	parts, ok := IfExistsRerunCommand(path)
 	fs.Visit(func(f *flag.Flag) {
 		if f.Name == ifExistsFlagName {
@@ -200,7 +200,7 @@ func IfExistsSkipRerun(path string, fs *flag.FlagSet) string {
 			parts = append(parts, "--"+f.Name+"="+f.Value.String())
 			return
 		}
-		quoted, quotable := ShellQuote(f.Value.String())
+		quoted, quotable := ShellQuote(d.TypedFlagValue(f))
 		ok = ok && quotable
 		parts = append(parts, "--"+f.Name, quoted)
 	})

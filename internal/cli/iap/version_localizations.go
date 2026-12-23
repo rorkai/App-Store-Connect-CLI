@@ -171,9 +171,9 @@ Examples:
 				if resolveErr != nil {
 					rerun := ""
 					if ifExistsMode == shared.IfExistsFail && shared.IsIfExistsConflict(resolveErr, iapLocalizationCreateExistsCodes) {
-						rerun = shared.IfExistsSkipRerun("asc iap versions localizations create", fs)
+						rerun = d.IfExistsSkipRerun("asc iap versions localizations create", fs)
 					}
-					return withIAPVersionLocalizationExistsHint(requestCtx, client, vid, attrs, fmt.Errorf("iap versions localizations create: failed to create: %w", resolveErr), rerun)
+					return withIAPVersionLocalizationExistsHint(requestCtx, client, vid, localeValue, d.TypedFlagValue(fs.Lookup("name")), d.TypedFlagValue(fs.Lookup("description")), fmt.Errorf("iap versions localizations create: failed to create: %w", resolveErr), rerun)
 				}
 				if resp, err = client.GetInAppPurchaseLocalizationV2(requestCtx, existingID); err != nil {
 					return fmt.Errorf("iap versions localizations create: read existing localization %s: %w", existingID, err)
@@ -311,8 +311,9 @@ func newIAPVersionLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 // withIAPVersionLocalizationExistsHint names the update command when a 409 on
 // create meets a locale the version already has. The read is best effort; when
 // it fails or finds no such locale, createErr is returned unchanged.
+// name and description are the values as the caller typed them.
 // A non-empty skipRerun is appended as the rerun that keeps it unchanged.
-func withIAPVersionLocalizationExistsHint(ctx context.Context, client *asc.Client, versionID string, attrs asc.InAppPurchaseLocalizationV2CreateAttributes, createErr error, skipRerun string) error {
+func withIAPVersionLocalizationExistsHint(ctx context.Context, client *asc.Client, versionID, locale, name, description string, createErr error, skipRerun string) error {
 	if !errors.Is(createErr, asc.ErrConflict) {
 		return createErr
 	}
@@ -327,18 +328,18 @@ func withIAPVersionLocalizationExistsHint(ctx context.Context, client *asc.Clien
 		return createErr
 	}
 	for _, localization := range localizations.Data {
-		if !strings.EqualFold(strings.TrimSpace(localization.Attributes.Locale), attrs.Locale) {
+		if !strings.EqualFold(strings.TrimSpace(localization.Attributes.Locale), locale) {
 			continue
 		}
 		if unmodifiable {
 			const newVersion = "asc iap versions create --iap-id IAP_ID"
-			return shared.WithRecoveryHints(shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--locale"), fmt.Sprintf("Version %s already has localization %s for %s and can no longer be edited. To keep it unchanged and exit 0, rerun with `%s`. To change it, create a new version with `%s`.", versionID, localization.ID, attrs.Locale, skipRerun, newVersion), "The locale already exists on this version, which can no longer be edited. To keep it unchanged and exit 0, rerun the same command with --if-exists skip. To change it, create a new version with "+newVersion+".")
+			return shared.WithRecoveryHints(shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--locale"), fmt.Sprintf("Version %s already has localization %s for %s and can no longer be edited. To keep it unchanged and exit 0, rerun with `%s`. To change it, create a new version with `%s`.", versionID, localization.ID, locale, skipRerun, newVersion), "The locale already exists on this version, which can no longer be edited. To keep it unchanged and exit 0, rerun the same command with --if-exists skip. To change it, create a new version with "+newVersion+".")
 		}
-		update := fmt.Sprintf("asc iap versions localizations update --localization-id %s --name %s", localization.ID, shellQuotedRemediationArgument(attrs.Name, "NAME"))
-		if attrs.Description != nil && attrs.Description.Value != nil {
-			update += " --description " + shellQuotedRemediationArgument(*attrs.Description.Value, "DESCRIPTION")
+		update := fmt.Sprintf("asc iap versions localizations update --localization-id %s --name %s", localization.ID, shellQuotedRemediationArgument(name, "NAME"))
+		if strings.TrimSpace(description) != "" {
+			update += " --description " + shellQuotedRemediationArgument(description, "DESCRIPTION")
 		}
-		hint := fmt.Sprintf("Version %s already has localization %s for %s. Change it with `%s`.", versionID, localization.ID, attrs.Locale, update)
+		hint := fmt.Sprintf("Version %s already has localization %s for %s. Change it with `%s`.", versionID, localization.ID, locale, update)
 		if skipRerun != "" {
 			hint += fmt.Sprintf(" To keep it unchanged and exit 0, rerun with `%s`.", skipRerun)
 		}

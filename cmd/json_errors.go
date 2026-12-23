@@ -241,6 +241,8 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 	if diagnostic, ok := shared.DiagnosticFromError(err); ok {
 		kind = string(diagnostic.Code.ErrorType())
 		switch {
+		case exitCode == ExitNotFound && diagnostic.Code == shared.DiagnosticRequestFailed:
+			message = "The check failed, so it is unknown whether the resource exists."
 		case diagnostic.Code == shared.DiagnosticFilePermissionsInsecure && diagnostic.Parameter == "--private-key":
 			hint = "Set the private key file to owner-only access with chmod 600, then retry."
 		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticRequiredInputMissing && diagnostic.Parameter == "--confirm":

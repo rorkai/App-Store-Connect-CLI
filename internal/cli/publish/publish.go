@@ -352,7 +352,7 @@ Examples:
 				}
 				localBuildResult, err = runPublishLocalBuild(ctx, d, client, resolvedPublishAppID, normalizedPlatform, versionValue, buildNumberValue, *pollInterval, timeoutValue, timeoutOverride, localBuildConfig)
 				if err != nil {
-					return fmt.Errorf("publish testflight: %w", explainTestFlightUpload(err, fs, resolvedPublishAppID, normalizedPlatform, *uploadOnly))
+					return fmt.Errorf("publish testflight: %w", explainTestFlightUpload(d, err, fs, resolvedPublishAppID, normalizedPlatform, *uploadOnly))
 				}
 				requestCtx, cancel = newPublishRequestCtx()
 				defer cancel()
@@ -385,7 +385,7 @@ Examples:
 					timeoutOverride,
 				)
 				if err != nil {
-					return fmt.Errorf("publish testflight: %w", explainTestFlightUpload(err, fs, resolvedPublishAppID, normalizedPlatform, *uploadOnly))
+					return fmt.Errorf("publish testflight: %w", explainTestFlightUpload(d, err, fs, resolvedPublishAppID, normalizedPlatform, *uploadOnly))
 				}
 				cancel()
 				requestCtx, cancel = newPublishRequestCtx()

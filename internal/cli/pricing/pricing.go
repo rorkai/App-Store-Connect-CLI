@@ -867,7 +867,7 @@ bootstrap, keeps failing.`,
 				})
 				if resolveErr != nil {
 					return shared.WithIfExistsSkipHint(fmt.Errorf("pricing availability create: %w", resolveErr), ifExistsMode, availabilityCreateExistsCodes,
-						fmt.Sprintf("app %s already has availability", resolvedAppID), shared.IfExistsSkipRerun("asc pricing availability create", fs))
+						fmt.Sprintf("app %s already has availability", resolvedAppID), d.IfExistsSkipRerun("asc pricing availability create", fs))
 				}
 				if !handled {
 					return fmt.Errorf("pricing availability create: %w", err)

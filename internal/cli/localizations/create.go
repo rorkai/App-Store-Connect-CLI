@@ -137,7 +137,7 @@ supplied there is nothing to apply, so update behaves like skip. Any other
 				})
 				if resolveErr != nil {
 					return shared.WithIfExistsSkipHint(fmt.Errorf("localizations create: failed to create: %w", resolveErr), ifExistsMode, localizationsCreateExistsCodes,
-						fmt.Sprintf("locale %s already exists on version %s", localeValue, vid), shared.IfExistsSkipRerun("asc localizations create", fs))
+						fmt.Sprintf("locale %s already exists on version %s", localeValue, vid), d.IfExistsSkipRerun("asc localizations create", fs))
 				}
 				if !handled {
 					return fmt.Errorf("localizations create: failed to create: %w", err)

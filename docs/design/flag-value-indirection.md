@@ -25,7 +25,9 @@ matching the Codemagic `cli-tools` convention that agents already know.
   that start with `@` but not with `@env:`, `@file:`, or `@@` (for example
   `--channel @username`) are passed unchanged.
 - Resolution happens once, before flag parsing, so repeated flags and custom
-  `flag.Value` types receive the resolved text and validate it normally.
+  `flag.Value` types receive the resolved text and validate it normally. A
+  command printed for the caller to run next repeats the text as typed
+  (`Deps.TypedFlagValue`), so it reveals no contents and keeps an `@@` escape.
 - Exclusion list (never resolved), keyed by the owning `FlagSet` rather than
   by the bare name:
   - `--output` at every level. It is the render selector on nearly every

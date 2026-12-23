@@ -2,6 +2,7 @@ package shared
 
 import (
 	"errors"
+	"flag"
 	"io"
 	"os"
 	"strings"
@@ -45,6 +46,28 @@ func (d *Deps) ResolveFlagValueIndirection(flagName, value string) (string, erro
 	default:
 		return value, nil
 	}
+}
+
+// RecordTypedFlagValue remembers the text typed for f when it is indirect.
+func (d *Deps) RecordTypedFlagValue(f *flag.Flag, typed string) {
+	if !HasFlagValueIndirection(typed) {
+		delete(d.typedFlagValues, f)
+		return
+	}
+	if d.typedFlagValues == nil {
+		d.typedFlagValues = make(map[*flag.Flag]string)
+	}
+	d.typedFlagValues[f] = typed
+}
+
+// TypedFlagValue returns f's value as a printed command must repeat it: the
+// indirect or escaped text the caller typed, or the value itself. Printing the
+// resolved value would reveal it, or lose the escape of a literal one.
+func (d *Deps) TypedFlagValue(f *flag.Flag) string {
+	if typed, ok := d.typedFlagValues[f]; ok {
+		return typed
+	}
+	return f.Value.String()
 }
 
 func resolveIndirectEnvValue(lookupEnv func(string) (string, bool), flagName, name string) (string, error) {

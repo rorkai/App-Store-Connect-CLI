@@ -274,7 +274,7 @@ Any other 409 keeps failing.`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 				})
 				if resolveErr != nil {
 					return shared.WithIfExistsSkipHint(fmt.Errorf("subscriptions versions localizations create: failed to create: %w", resolveErr), ifExistsMode, subscriptionLocalizationCreateExistsCodes,
-						fmt.Sprintf("locale %s already exists on subscription version %s", localeValue, id), shared.IfExistsSkipRerun("asc subscriptions versions localizations create", fs))
+						fmt.Sprintf("locale %s already exists on subscription version %s", localeValue, id), d.IfExistsSkipRerun("asc subscriptions versions localizations create", fs))
 				}
 				if resp, err = client.GetSubscriptionLocalizationV2(requestCtx, existingID); err != nil {
 					return fmt.Errorf("subscriptions versions localizations create: read existing localization %s: %w", existingID, err)
