@@ -2,6 +2,7 @@ package release
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/metadata"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	validatecli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/validate"
@@ -270,5 +272,75 @@ func TestReleaseStageRejectsAllowDeletesWithoutMetadataDir(t *testing.T) {
 	}
 	if clientCalled {
 		t.Fatal("release pipeline started despite an unusable --allow-deletes")
+	}
+}
+
+// A metadata step that fails after writing some locales must name them, the
+// locale that failed, and the failure file, or the receipt reads as if nothing
+// was applied.
+func TestExecuteStageReportsPartiallyAppliedMetadata(t *testing.T) {
+	d := releaseTestDeps()
+	origMetadataExecutor := metadataPushExecutor
+	t.Cleanup(func() { metadataPushExecutor = origMetadataExecutor })
+	metadataPushExecutor = func(context.Context, *shared.Deps, metadata.PushExecutionOptions) (metadata.PushPlanResult, error) {
+		return metadata.PushPlanResult{
+			VersionID: "VERSION_123",
+			Actions: []metadata.ApplyAction{
+				{Scope: "version", Locale: "en-US", Action: "update", Status: "succeeded", LocalizationID: "LOC_EN"},
+				{Scope: "version", Locale: "fr-FR", Action: "update", Status: "failed", LocalizationID: "LOC_FR", Error: "description is too long"},
+			},
+			Total:               2,
+			Succeeded:           1,
+			Failed:              1,
+			FailureArtifactPath: ".asc/reports/metadata-push/failures-1.json",
+		}, errors.New("metadata push: update version localization fr-FR: description is too long")
+	}
+	asctest.SwapDefaultTransport(t, releaseRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if resp, ok := releaseBuildAppLinkageResponse(req); ok {
+			return resp, nil
+		}
+		if req.Method == http.MethodGet && req.URL.Path == "/v1/apps/APP_123/appStoreVersions" {
+			return releaseJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"VERSION_123","attributes":{"versionString":"2.4.0","platform":"IOS"}}]}`)
+		}
+		return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+	}))
+	testClient := newReleaseTestClient(t)
+	d.Client = func() (*asc.Client, error) { return testClient, nil }
+
+	result, err := executeStage(context.Background(), d, runOptions{
+		AppID:          "APP_123",
+		Version:        "2.4.0",
+		BuildID:        "BUILD_123",
+		MetadataDir:    "./metadata",
+		Platform:       "IOS",
+		Timeout:        releaseRunTimeout,
+		Confirm:        true,
+		CheckpointFile: filepath.Join(t.TempDir(), "stage-checkpoint.json"),
+	})
+	if err == nil || result.FailedStep != stepApplyMetadata {
+		t.Fatalf("error = %v, failed step = %q, want the metadata step to fail", err, result.FailedStep)
+	}
+	receipt, err := json.Marshal(result.Steps[len(result.Steps)-1])
+	if err != nil {
+		t.Fatalf("marshal step: %v", err)
+	}
+	var step struct {
+		Details struct {
+			Actions []struct {
+				Locale string `json:"locale"`
+				Status string `json:"status"`
+			} `json:"actions"`
+			Succeeded           int    `json:"succeeded"`
+			Failed              int    `json:"failed"`
+			FailureArtifactPath string `json:"failureArtifactPath"`
+		} `json:"details"`
+	}
+	if err := json.Unmarshal(receipt, &step); err != nil {
+		t.Fatalf("unmarshal step: %v", err)
+	}
+	details := step.Details
+	if len(details.Actions) != 2 || details.Actions[0].Locale != "en-US" || details.Actions[0].Status != "succeeded" || details.Actions[1].Status != "failed" ||
+		details.Succeeded != 1 || details.Failed != 1 || details.FailureArtifactPath != ".asc/reports/metadata-push/failures-1.json" {
+		t.Fatalf("metadata step = %s, want both locales and the failure file", receipt)
 	}
 }
