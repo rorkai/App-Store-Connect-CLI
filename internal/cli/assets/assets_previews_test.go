@@ -2053,3 +2053,21 @@ func TestSetPreviewFrameLegacyAndVideoDeliveryStateHandling(t *testing.T) {
 		}
 	})
 }
+
+// Catches --replace stopping with a half-deleted set because one old preview
+// was already gone.
+func TestDeleteExistingPreviewsContinuesPastMissingPreview(t *testing.T) {
+	var deleted []string
+	client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		deleted = append(deleted, r.Method+" "+r.URL.Path)
+		if len(deleted) == 1 {
+			writeAssetsTestJSON(w, http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	err := deleteExistingPreviews(context.Background(), client, []asc.Resource[asc.AppPreviewAttributes]{{ID: "one"}, {ID: "two"}})
+	if want := []string{"DELETE /v1/appPreviews/one", "DELETE /v1/appPreviews/two"}; err != nil || !reflect.DeepEqual(deleted, want) {
+		t.Fatalf("err = %v, requests = %v, want %v", err, deleted, want)
+	}
+}
