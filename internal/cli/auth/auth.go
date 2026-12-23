@@ -1219,6 +1219,14 @@ Examples:
 			if trimmedName != "" && *all {
 				return d.InvalidUsageError("--all and --name are mutually exclusive")
 			}
+			// --profile would otherwise be ignored and every profile removed.
+			if profile := strings.TrimSpace(shared.SelectedProfile()); profile != "" && trimmedName == "" && !*all {
+				return shared.WithDiagnostic(
+					d.InvalidUsageErrorf("--profile does not select what auth logout removes; use --name %q to remove that profile, or --all to remove every stored credential", profile),
+					shared.DiagnosticConflictingInput,
+					"--"+shared.RootProfileFlagName,
+				)
+			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
 			}
