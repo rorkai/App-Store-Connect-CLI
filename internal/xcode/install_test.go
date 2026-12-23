@@ -526,6 +526,18 @@ func TestParseDevicectlEnvelopeRejectsFutureJSONVersion(t *testing.T) {
 	}
 }
 
+func TestParseDevicectlEnvelopeReadsFailureWithErrorSignature(t *testing.T) {
+	// Failure output of the devicectl in Xcode 27.3.
+	payload := []byte(`{"error":{"code":1000,"domain":"com.apple.dt.CoreDeviceError","userInfo":{}},"errorSignature":"(com.apple.dt.CoreDeviceError 1000)","info":{"arguments":["devicectl"],"commandType":"devicectl.device.install.app","environment":{"TERM":"dumb"},"jsonVersion":6,"outcome":"failed","version":"699.4"}}`)
+	envelope, err := parseDevicectlEnvelope(payload, "devicectl.device.install.app")
+	if err != nil {
+		t.Fatalf("parseDevicectlEnvelope() error = %v, want the reported failure", err)
+	}
+	if got := structuredInstallCommandError("devicectl app installation", envelope, nil).Error(); got != "devicectl app installation failed (code=1000)" {
+		t.Fatalf("reported failure = %q", got)
+	}
+}
+
 func TestNormalizeInstallDeviceFailsClosedWithoutHardwareUDID(t *testing.T) {
 	entry := installDeviceEntry{
 		Identifier: "SELECTOR_CANARY",
