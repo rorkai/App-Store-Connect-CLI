@@ -43,18 +43,18 @@ const (
 // explainTestFlightUpload adds the commands that continue with a build App
 // Store Connect already has to an upload failure, because running the same
 // command again is refused or uploads a second build.
-func explainTestFlightUpload(err error, fs *flag.FlagSet, appID, platform string, uploadOnly bool) error {
+func explainTestFlightUpload(d *shared.Deps, err error, fs *flag.FlagSet, appID, platform string, uploadOnly bool) error {
 	if committed, ok := errors.AsType[*committedUploadError](err); ok {
 		if diagnostic, ok := shared.DiagnosticFromError(err); ok && diagnostic.Code == shared.DiagnosticStateNotReady {
 			// App Store Connect rejected the upload, so no build will appear.
 			return err
 		}
 		err = fmt.Errorf("build upload %q for version %s build %s is committed, but its build was not found yet: %w", committed.uploadID, committed.version, committed.buildNumber, err)
-		steps := testFlightNextSteps(fs, appID, committed.version, committed.buildNumber, platform, uploadOnly, false)
+		steps := testFlightNextSteps(d, fs, appID, committed.version, committed.buildNumber, platform, uploadOnly, false)
 		return shared.WithRecoveryHints(err, committedUploadLead+steps, committedUploadLead+testFlightStepsJSONHint)
 	}
 	if refused, ok := errors.AsType[*landedUploadError](err); ok {
-		steps := testFlightNextSteps(fs, appID, refused.version, refused.buildNumber, platform, uploadOnly, refused.landed.BuildID != "")
+		steps := testFlightNextSteps(d, fs, appID, refused.version, refused.buildNumber, platform, uploadOnly, refused.landed.BuildID != "")
 		return shared.WithRecoveryHints(err, landedUploadLead+steps, landedUploadLead+testFlightStepsJSONHint)
 	}
 	return err
@@ -63,7 +63,7 @@ func explainTestFlightUpload(err error, fs *flag.FlagSet, appID, platform string
 // testFlightNextSteps names the command that waits for an uploaded build,
 // unless the build exists, and the publish command that distributes it with
 // the caller's flags.
-func testFlightNextSteps(fs *flag.FlagSet, appID, version, buildNumber, platform string, uploadOnly, buildExists bool) string {
+func testFlightNextSteps(d *shared.Deps, fs *flag.FlagSet, appID, version, buildNumber, platform string, uploadOnly, buildExists bool) string {
 	selector := []string{"--app", appID, "--build-number", buildNumber, "--version", version, "--platform", platform}
 	wait := renderPublishCommand(testFlightWaitTemplate, shared.RootFlagsForNextCommand, append([]string{"builds", "wait"}, selector...))
 	if uploadOnly {
@@ -74,7 +74,7 @@ func testFlightNextSteps(fs *flag.FlagSet, appID, version, buildNumber, platform
 	args := append([]string{"publish", "testflight"}, selector...)
 	for _, name := range []string{"group", "test-notes", "locale", "poll-interval", "timeout", "output"} {
 		if set[name] {
-			args = append(args, "--"+name, fs.Lookup(name).Value.String())
+			args = append(args, "--"+name, d.TypedFlagValue(fs.Lookup(name)))
 		}
 	}
 	for _, name := range []string{"notify", "submit", "confirm", "pretty"} {

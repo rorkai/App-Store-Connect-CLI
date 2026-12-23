@@ -214,7 +214,7 @@ func creativePlacementWriteCommand(d *Deps, parentOptions []placementParent, pre
 						resolveErr = classifyCreativePlacementConflict("create", resource, resolveErr)
 					}
 					wrapped := WithIfExistsSkipHint(fmt.Errorf("placements create: %w", resolveErr), ifExistsMode, creativePlacementCreateExistsCodes,
-						fmt.Sprintf("%s %s is already placed as %s in %s on %s", mediaRelationship, mediaID, placementType, placementGroup, localizationID), IfExistsSkipRerun("asc "+prefix+" placements create", fs))
+						fmt.Sprintf("%s %s is already placed as %s in %s on %s", mediaRelationship, mediaID, placementType, placementGroup, localizationID), d.IfExistsSkipRerun("asc "+prefix+" placements create", fs))
 					return combineCreativePlacementIfExistsHint(wrapped, resource, ifExistsMode)
 				}
 				placementID, state, err = existing.id, existing.state, nil

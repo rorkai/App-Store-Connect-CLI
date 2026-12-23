@@ -243,6 +243,21 @@ func TestPublishAppStoreResumeDoesNotUploadAgainAfterUnrelatedNotFound(t *testin
 				t.Fatalf("error = %v, want it to say the read failed and to run the command again", err)
 			}
 
+			_, stderr, code := runWithDeps(t, stubClient(t, server), append([]string{"--error-format", "json"}, args...)...)
+			var envelope struct {
+				Error struct {
+					Type       string `json:"type"`
+					Message    string `json:"message"`
+					HTTPStatus int    `json:"http_status"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+				t.Fatalf("decode %q: %v", stderr, err)
+			}
+			if got := envelope.Error; code != rootcmd.ExitNotFound || got.HTTPStatus != http.StatusNotFound || got.Type != "request_failed" || !strings.Contains(got.Message, "check failed") {
+				t.Fatalf("exit code = %d, error = %+v, want a failed check with exit code %d and HTTP 404", code, got, rootcmd.ExitNotFound)
+			}
+
 			server.falseAppNotFound = false
 			if _, _, err := runRootWithDeps(t, stubClient(t, server), args...); err != nil || server.uploads != 0 {
 				t.Fatalf("next run: err=%v, uploads=%d; want it to resume from the kept journal", err, server.uploads)

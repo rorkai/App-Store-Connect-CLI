@@ -10,6 +10,7 @@ import (
 
 	cmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestFlagIndirectionPreservesRootFlagsAndSearchTerminator(t *testing.T) {
@@ -210,5 +211,75 @@ func TestFlagIndirectionSkipsOutputAndProfileFlags(t *testing.T) {
 	want := `Error: --output must be one of: json, table, markdown (got "@env:ASC_TEST_OUTPUT_FORMAT")` + "\n"
 	if stderr != want {
 		t.Fatalf("stderr = %q, want %q", stderr, want)
+	}
+}
+
+// A command printed after a failure is run again as it stands, so it must not
+// expand an indirect value or lose the escape of a literal one.
+func TestPrintedCommandsRepeatTypedFlagValues(t *testing.T) {
+	const (
+		contents   = "Contents of the notes"
+		processing = `"attributes":{"cfBundleShortVersionString":"1.0.0","cfBundleVersion":"42","platform":"IOS","state":{"state":"PROCESSING"}}`
+	)
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	t.Setenv("ASC_TEST_NOTES", contents)
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("notes.txt", []byte(contents+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeBuildUploadReconciliationIPA(t, "app.ipa")
+
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if resp, err, ok := respondToPublishAppLookup(t, req); ok {
+			return resp, err
+		}
+		switch req.Method + " " + req.URL.Path {
+		case "GET /v1/apps/app-1/betaGroups":
+			return jsonResponse(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External","isInternalGroup":false}}]}`)
+		case "POST /v1/buildUploads":
+			return jsonResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","title":"The provided entity includes an attribute with a value that has already been used"}]}`)
+		case "GET /v1/apps/app-1/buildUploads":
+			return jsonResponse(http.StatusOK, `{"data":[{"type":"buildUploads","id":"upload-1",`+processing+`}],"links":{}}`)
+		case "GET /v1/buildUploads/upload-1":
+			return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1",`+processing+`}}`)
+		case "POST /v1/appStoreVersionLocalizations", "POST /v2/inAppPurchaseLocalizations":
+			return jsonResponse(http.StatusConflict, localizationDuplicate409)
+		case "GET /v1/inAppPurchaseVersions/ver-1/localizations":
+			return jsonResponse(http.StatusOK, `{"data":[{"type":"inAppPurchaseLocalizations","id":"loc-en","attributes":{"locale":"en-US","name":"Gems"}}],"links":{}}`)
+		default:
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+			return jsonResponse(http.StatusInternalServerError, `{}`)
+		}
+	})
+
+	for _, command := range []struct {
+		name string
+		flag string
+		args []string
+		// printed is how often the failure prints the flag.
+		printed int
+	}{
+		{"publish testflight", "--test-notes", []string{"publish", "testflight", "--app", "app-1", "--ipa", "app.ipa", "--group", "External", "--locale", "en-US"}, 1},
+		{"localizations create", "--description", []string{"localizations", "create", "--version", "ver-1", "--locale", "en-US"}, 1},
+		{"iap versions localizations create", "--description", []string{"iap", "versions", "localizations", "create", "--version-id", "ver-1", "--locale", "en-US", "--name", "Gems"}, 2},
+	} {
+		for _, typed := range []string{"@file:notes.txt", "@env:ASC_TEST_NOTES", "@@env:ASC_TEST_NOTES"} {
+			t.Run(command.name+" "+typed, func(t *testing.T) {
+				_, stderr, code := runWithDeps(t, stubClient(t, transport), append(command.args[:len(command.args):len(command.args)], command.flag, typed)...)
+				if code == cmd.ExitSuccess {
+					t.Fatal("expected the command to fail")
+				}
+				quoted, ok := shared.ShellQuote(typed)
+				if !ok {
+					t.Fatalf("cannot quote %q", typed)
+				}
+				if got := strings.Count(stderr, command.flag+" "+quoted); got != command.printed || strings.Contains(stderr, contents) {
+					t.Fatalf("stderr = %q, want %q %d times and no resolved value", stderr, command.flag+" "+quoted, command.printed)
+				}
+			})
+		}
 	}
 }

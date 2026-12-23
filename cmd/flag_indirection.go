@@ -149,6 +149,7 @@ func rewriteFlagValueIndirection(d *shared.Deps, root *ffcli.Command, args []str
 			if err != nil {
 				return nil, err
 			}
+			d.RecordTypedFlagValue(item, inlineValue)
 			resolved = append(resolved, token[:len(token)-len(inlineValue)]+value)
 			continue
 		}
@@ -170,6 +171,7 @@ func rewriteFlagValueIndirection(d *shared.Deps, root *ffcli.Command, args []str
 		if err != nil {
 			return nil, err
 		}
+		d.RecordTypedFlagValue(item, args[index])
 		resolved = append(resolved, value)
 	}
 	return resolved, nil
