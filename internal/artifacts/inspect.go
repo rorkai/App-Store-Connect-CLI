@@ -52,6 +52,10 @@ type IPAManifest struct {
 	// duplicates. Folders in nested bundles and frameworks are not included.
 	// Only InspectIPAInfoPlist sets it.
 	Localizations []string
+	// OnDemandResources reports whether the top-level app bundle has an
+	// OnDemandResources.plist, which Xcode writes only for an app with asset
+	// packs. Only InspectIPAInfoPlist sets it.
+	OnDemandResources bool
 	// DeviceFamilies lists the top-level app's UIDeviceFamily values (1 is
 	// iPhone, 2 is iPad). It is nil when the key is absent or unreadable.
 	DeviceFamilies   []int
@@ -226,7 +230,11 @@ func InspectIPAInfoPlist(source io.ReaderAt, size int64) (IPAManifest, error) {
 		return IPAManifest{Status: "unreadable"}, err
 	}
 	manifest := manifestFromPlist(mainPlist)
-	manifest.Localizations = appBundleLocalizations(scan.reader.File, strings.TrimSuffix(zipMemberName(scan.main.Name), "Info.plist"))
+	appRoot := strings.TrimSuffix(zipMemberName(scan.main.Name), "Info.plist")
+	manifest.Localizations = appBundleLocalizations(scan.reader.File, appRoot)
+	manifest.OnDemandResources = slices.ContainsFunc(scan.reader.File, func(file *zip.File) bool {
+		return zipMemberName(file.Name) == appRoot+"OnDemandResources.plist"
+	})
 	manifest.Status = "readable"
 	return manifest, nil
 }

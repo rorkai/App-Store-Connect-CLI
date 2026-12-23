@@ -218,6 +218,9 @@ type Input struct {
 	// BuildSDKName is the binary's DTSDKName, empty when no binary was
 	// inspected.
 	BuildSDKName string
+	// OnDemandResources reports whether the inspected binary contains
+	// On-Demand Resources.
+	OnDemandResources bool
 	// Now is the time date-dependent checks read; zero means the current time.
 	Now time.Time
 }
