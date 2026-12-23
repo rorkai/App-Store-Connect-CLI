@@ -433,7 +433,7 @@ func (c *Client) DeleteDeveloperAppGroup(ctx context.Context, request DeveloperA
 		"applicationGroup": {request.GroupID},
 	}, true)
 	if err != nil {
-		if !isAmbiguousDeveloperPortalWriteFailure(err) {
+		if !isAmbiguousDeveloperBundleIDCapabilityWriteFailure(err) {
 			return nil, err
 		}
 		// The request may have reached the portal; settle by re-reading before
@@ -764,6 +764,9 @@ func (c *Client) CreateDeveloperAppGroup(ctx context.Context, request DeveloperA
 		"identifier": {request.Identifier},
 	}, true)
 	if err != nil {
+		if isAmbiguousDeveloperBundleIDCapabilityWriteFailure(err) {
+			return nil, &DeveloperAppGroupUnverifiedError{Err: fmt.Errorf("developer portal App Group create outcome is unknown; run asc web app-groups list before retrying: %w", err)}
+		}
 		return nil, err
 	}
 	var response developerAppGroupCreateResponse
@@ -970,7 +973,7 @@ func (c *Client) applyDeveloperAppGroups(ctx context.Context, current developerB
 	if writeErr == nil {
 		return c.verifyDeveloperAppGroups(ctx, bundleID, enabled, desired)
 	}
-	if !isAmbiguousDeveloperPortalWriteFailure(writeErr) {
+	if !isAmbiguousDeveloperBundleIDCapabilityWriteFailure(writeErr) {
 		return writeErr
 	}
 	_, state, readErr := c.loadDeveloperBundleIDAppGroups(ctx, bundleID)
