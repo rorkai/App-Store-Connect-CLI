@@ -1,7 +1,9 @@
 package devices
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -25,7 +27,7 @@ var (
 	localUDIDGOOS           = runtime.GOOS
 	localUDIDCommandTimeout = defaultLocalUDIDCommandTimeout
 	runLocalUDIDCommand     = func(ctx context.Context) ([]byte, error) {
-		return exec.CommandContext(ctx, "ioreg", "-rd1", "-c", "IOPlatformExpertDevice").CombinedOutput()
+		return exec.CommandContext(ctx, "/usr/sbin/system_profiler", "SPHardwareDataType", "-json").Output()
 	}
 )
 
@@ -203,7 +205,7 @@ func newDevicesRegisterCommand(d *shared.Deps) *ffcli.Command {
 
 	name := fs.String("name", "", "Device name")
 	udid := fs.String("udid", "", "Device UDID (required unless --udid-from-system or --via-url)")
-	udidFromSystem := fs.Bool("udid-from-system", false, "Use local macOS hardware UUID as UDID (macOS only)")
+	udidFromSystem := fs.Bool("udid-from-system", false, "Use this Mac's provisioning UDID (macOS only)")
 	viaURL := fs.Bool("via-url", false, "Collect a remote device UDID from a registration URL")
 	listen := fs.String("listen", "127.0.0.1:0", "Loopback address for the registration server")
 	publicURL := fs.String("public-url", "", "Externally reachable URL printed in the profile and QR code")
@@ -578,16 +580,22 @@ func localMacUDID() (string, error) {
 		return "", fmt.Errorf("failed to read local hardware UUID: %w", err)
 	}
 
-	for line := range strings.SplitSeq(string(output), "\n") {
-		line = strings.TrimSpace(line)
-		if after, ok := strings.CutPrefix(line, "\"IOPlatformUUID\" = "); ok {
-			value := after
-			value = strings.Trim(value, "\"")
-			if value != "" {
-				return value, nil
-			}
+	var report struct {
+		Hardware []struct {
+			PlatformUUID     string `json:"platform_UUID"`
+			ProvisioningUDID string `json:"provisioning_UDID"`
+		} `json:"SPHardwareDataType"`
+	}
+	if err := json.Unmarshal(output, &report); err != nil {
+		return "", fmt.Errorf("failed to parse system_profiler output: %w", err)
+	}
+	for _, hardware := range report.Hardware {
+		// Profiles match a Mac by its provisioning UDID. On Apple silicon that
+		// is not the hardware UUID.
+		if udid := cmp.Or(strings.TrimSpace(hardware.ProvisioningUDID), strings.TrimSpace(hardware.PlatformUUID)); udid != "" {
+			return udid, nil
 		}
 	}
 
-	return "", fmt.Errorf("unable to locate IOPlatformUUID in ioreg output")
+	return "", fmt.Errorf("unable to locate the provisioning UDID in system_profiler output")
 }
