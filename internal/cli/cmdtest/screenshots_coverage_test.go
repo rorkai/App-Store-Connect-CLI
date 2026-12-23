@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"maps"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -38,6 +40,12 @@ func runScreenshotsCoverage(t *testing.T, setsByLocale map[string]map[string]int
 }
 
 func runScreenshotsCoverageArgs(t *testing.T, setsByLocale map[string]map[string]int, args []string) (asc.ScreenshotCoverageResult, error) {
+	t.Helper()
+	result, _, err := runScreenshotsCoverageAt(t, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC), setsByLocale, args)
+	return result, err
+}
+
+func runScreenshotsCoverageAt(t *testing.T, now time.Time, setsByLocale map[string]map[string]int, args []string) (asc.ScreenshotCoverageResult, string, error) {
 	t.Helper()
 	setupAuth(t)
 	t.Setenv("ASC_APP_ID", "")
@@ -68,15 +76,63 @@ func runScreenshotsCoverageArgs(t *testing.T, setsByLocale map[string]map[string
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{"Content-Type": []string{"application/json"}}}, nil
 	}))
 
-	stdout, _, err := runRootWithDeps(t, func() (*asc.Client, error) { return client, nil },
-		append([]string{"screenshots", "coverage", "--output", "json"}, args...)...)
+	d, stdoutBuffer, stderr := newTestDeps(t, func() (*asc.Client, error) { return client, nil })
+	d.Now = func() time.Time { return now }
+	args = append([]string{"screenshots", "coverage", "--output", "json"}, args...)
+	root := rootcmd.RootCommandForArgs("1.2.3", d, args)
+	if err := root.Parse(args); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+	err := root.Run(context.Background())
+	stdout := stdoutBuffer.String()
 	var result asc.ScreenshotCoverageResult
 	if strings.TrimSpace(stdout) != "" {
 		if jsonErr := json.Unmarshal([]byte(stdout), &result); jsonErr != nil {
 			t.Fatalf("parse JSON output %q: %v", stdout, jsonErr)
 		}
 	}
-	return result, err
+	return result, stderr.String(), err
+}
+
+func TestScreenshotsCoverageIPhoneDuo(t *testing.T) {
+	before := time.Date(2027, time.March, 31, 23, 0, 0, 0, time.UTC)
+	from := time.Date(2027, time.April, 1, 0, 0, 0, 0, time.UTC)
+	iphone := map[string]map[string]int{"en-US": {"APP_IPHONE_65": 2}}
+
+	tests := []struct {
+		name        string
+		sdk         string
+		families    []int
+		sets        map[string]map[string]int
+		now         time.Time
+		wantMissing []string
+		wantNote    string
+	}{
+		{name: "noted before April 2027", sdk: "iphoneos27.1", families: []int{1}, sets: iphone, now: before, wantNote: "Starting April 2027"},
+		{name: "required from April 2027", sdk: "iphoneos27.1", families: []int{1}, sets: iphone, now: from, wantMissing: []string{"APP_IPHONE_DUO"}},
+		{name: "unreadable SDK cannot be told", families: []int{1}, sets: iphone, now: from, wantNote: "could not be determined"},
+		{name: "earlier SDK needs none", sdk: "iphoneos26.4", families: []int{1}, sets: iphone, now: from},
+		{name: "iPad-only app needs none", sdk: "iphoneos27.1", families: []int{2}, sets: map[string]map[string]int{"en-US": {"APP_IPAD_PRO_3GEN_129": 1}}, now: from},
+		{name: "existing set passes", sdk: "iphoneos27.1", families: []int{1}, sets: map[string]map[string]int{"en-US": {"APP_IPHONE_65": 2, "APP_IPHONE_DUO": 1}}, now: from},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			info := validateIPAInfo(test.families)
+			if test.sdk != "" {
+				info["DTSDKName"] = test.sdk
+			}
+			result, stderr, err := runScreenshotsCoverageAt(t, test.now, test.sets, []string{"--app", "123456789", "--version", "1.0", "--ipa", writeValidateIPA(t, info), "--strict"})
+			if (err != nil) != (len(test.wantMissing) > 0) {
+				t.Fatalf("--strict error = %v, want missing %v", err, test.wantMissing)
+			}
+			if !slices.Equal(result.Missing, test.wantMissing) {
+				t.Fatalf("missing = %v, want %v", result.Missing, test.wantMissing)
+			}
+			if test.wantNote == "" && strings.Contains(stderr, "iPhone Duo") || !strings.Contains(stderr, test.wantNote) {
+				t.Fatalf("stderr = %q, want note %q", stderr, test.wantNote)
+			}
+		})
+	}
 }
 
 func TestScreenshotsCoverageRequirementsFromIPA(t *testing.T) {
