@@ -51,7 +51,7 @@ func parsePublishJournalReceipt(t *testing.T, stdout string) publishJournalRecei
 
 // publishJournalServer serves one app, version-1 (1.2.3, IOS), and build-42.
 // versionBuild is the build version-1 carries ("" for none); a failing build
-// read returns 403. legacySubmission, when set, is the version's legacy
+// or upload read returns 403. legacySubmission, when set, is the version's legacy
 // submission.
 type publishJournalServer struct {
 	t                *testing.T
@@ -59,6 +59,7 @@ type publishJournalServer struct {
 	versionBuild     string
 	buildReadFails   bool
 	uploadFails      bool
+	uploadReadFails  bool
 	legacySubmission string
 }
 
@@ -81,6 +82,9 @@ func (s *publishJournalServer) RoundTrip(req *http.Request) (*http.Response, err
 	case req.Method == http.MethodPatch && req.URL.Path == "/v1/buildUploadFiles/file-1":
 		return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploadFiles","id":"file-1","attributes":{"uploaded":true}}}`)
 	case req.Method == http.MethodGet && req.URL.Path == "/v1/buildUploads/upload-1":
+		if s.uploadReadFails {
+			return jsonResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`)
+		}
 		return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleShortVersionString":"1.2.3","cfBundleVersion":"42","platform":"IOS"},"relationships":{"build":{"data":{"type":"builds","id":"build-42"}}}}}`)
 	case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-42":
 		return jsonResponse(http.StatusOK, `{"data":{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"VALID"}}}`)
@@ -180,6 +184,32 @@ func TestPublishAppStoreAutoResumesFromJournalAfterFailure(t *testing.T) {
 	}
 	if resumed.Uploaded || !resumed.Attached {
 		t.Fatalf("expected the resumed run to attach the journaled build without uploading, got %s", stdout)
+	}
+}
+
+func TestPublishAppStoreResumesCommittedUploadWithoutUploadingAgain(t *testing.T) {
+	server := &publishJournalServer{uploadReadFails: true}
+	_, args := setupPublishJournalTest(t, server)
+
+	stdout, _, err := runRootWithDeps(t, stubClient(t, server), args...)
+	if err == nil {
+		t.Fatal("expected the first run to fail while waiting for the committed upload")
+	}
+	failed := parsePublishJournalReceipt(t, stdout)
+
+	server.uploadReadFails = false
+	stdout, _, err = runRootWithDeps(t, stubClient(t, server), args...)
+	if err != nil {
+		t.Fatalf("resume run error: %v", err)
+	}
+	if server.uploads != 1 {
+		t.Fatalf("expected the resumed run to wait for the committed upload, got %d uploads", server.uploads)
+	}
+	if got := parsePublishJournalReceipt(t, stdout).statuses(); got != "upload_build=skipped-verified,ensure_version=done,attach_build=done" {
+		t.Fatalf("resume receipt steps = %s", got)
+	}
+	if got := failed.statuses(); got != "upload_build=failed" || failed.Journal != publishJournalRelPath {
+		t.Fatalf("expected the failed run to name its journal, got steps %s, journal %q", got, failed.Journal)
 	}
 }
 
