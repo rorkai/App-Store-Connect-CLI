@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
@@ -101,6 +102,21 @@ func TestReleaseStage_DryRunCopyMetadataFromVersion(t *testing.T) {
 				t.Fatalf("expected one build read, the version lookup, and the platform's versions, got %d requests", requestCount)
 			}
 		})
+	}
+}
+
+// A --build-id that does not exist exits with the not-found code, as it does in
+// builds info and publish testflight.
+func TestReleaseStage_MissingBuildExitsNotFound(t *testing.T) {
+	setupAuth(t)
+	t.Chdir(t.TempDir())
+
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/builds/BUILD_404", "include=app,preReleaseVersion"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'builds' with id 'BUILD_404'"}]}`))
+
+	_, stderr, code := runWithDeps(t, stubClient(t, reg), "release", "stage", "--app", "APP_123", "--version", "1.2.3", "--build-id", "BUILD_404", "--copy-metadata-from", "1.2.2", "--dry-run")
+	if code != cmd.ExitNotFound {
+		t.Fatalf("exit code = %d, want %d (stderr %q)", code, cmd.ExitNotFound, stderr)
 	}
 }
 
