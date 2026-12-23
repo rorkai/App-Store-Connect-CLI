@@ -499,6 +499,42 @@ func TestIAPPricesResolvesLegacyManualPricePointValues(t *testing.T) {
 	}
 }
 
+// An in-app purchase whose current price cannot be read must not look like one
+// without a price.
+func TestIAPPricesWarnsWhenCurrentPriceCannotBeRead(t *testing.T) {
+	setupAuth(t)
+
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v2/inAppPurchases/9000000001"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"inAppPurchases","id":"9000000001","attributes":{"name":"Tip","productId":"com.example.tip","inAppPurchaseType":"CONSUMABLE"}}}`))
+	reg.Register(asctest.GET("/v2/inAppPurchases/9000000001/iapPriceSchedule", "fields[inAppPurchasePriceSchedules]=baseTerritory,manualPrices,automaticPrices", "fields[inAppPurchasePrices]=startDate,endDate,manual,inAppPurchasePricePoint,territory", "fields[territories]=currency", "include=baseTerritory,manualPrices,automaticPrices", "limit[automaticPrices]=50", "limit[manualPrices]=50"),
+		asctest.JSON(http.StatusOK, `{
+			"data":{"type":"inAppPurchasePriceSchedules","id":"schedule-1","relationships":{"baseTerritory":{"data":{"type":"territories","id":"USA"}}}},
+			"included":[
+				{"type":"inAppPurchasePrices","id":"iap-price-1","attributes":{"startDate":"2024-01-01","manual":true},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"pp-legacy"}}}},
+				{"type":"territories","id":"USA","attributes":{"currency":"USD"}}
+			]
+		}`))
+	reg.Register(asctest.GET("/v2/inAppPurchases/9000000001/pricePoints", "fields[inAppPurchasePricePoints]=customerPrice,proceeds,territory", "fields[territories]=currency", "filter[territory]=USA", "include=territory", "limit=8000"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"inAppPurchasePricePoints","id":"pp-1","attributes":{"customerPrice":"9.99","proceeds":"8.49"}}],"links":{}}`))
+	reg.Register(asctest.GET("/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices", "fields[inAppPurchasePricePoints]=customerPrice,proceeds,territory", "fields[inAppPurchasePrices]=manual,inAppPurchasePricePoint,territory", "fields[territories]=currency", "include=inAppPurchasePricePoint,territory", "limit=200"),
+		asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden","detail":"schedule read refused"}]}`))
+
+	stdout, stderr, err := runRootCommand(t, []string{"iap", "pricing", "summary", "--iap-id", "9000000001", "--output", "json"})
+	if err != nil {
+		t.Fatalf("run error: %v", err)
+	}
+	if !strings.Contains(stdout, `"id":"9000000001"`) || strings.Contains(stdout, "currentPrice") {
+		t.Fatalf("stdout = %q, want the in-app purchase without a price", stdout)
+	}
+	for _, want := range []string{"Warning:", "9000000001", "USA", "schedule read refused"} {
+		if !strings.Contains(stderr, want) {
+			t.Fatalf("stderr = %q, missing %q", stderr, want)
+		}
+	}
+}
+
 func buildIAPPriceScheduleWithAutomaticIncludedCount(automaticCount int) string {
 	included := make([]string, 0, automaticCount+2)
 	for i := range automaticCount {
