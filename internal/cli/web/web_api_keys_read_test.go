@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -307,4 +308,33 @@ func installWebAPIKeyReadFakes(t *testing.T) func() {
 
 func encodeAPIKeyP8(p8 []byte) string {
 	return base64.StdEncoding.EncodeToString(p8)
+}
+
+func TestWebAPIKeysListWarnsWhenTeamKeysAreRefused(t *testing.T) {
+	t.Cleanup(SetResolveWebSession(func(context.Context, string, string, string) (*webcore.AuthSession, string, error) {
+		return &webcore.AuthSession{Client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			status, body := http.StatusOK, `{"data":[{"id":"IND456ABC","attributes":{"nickname":"Personal","isActive":true}}]}`
+			if strings.HasPrefix(req.URL.Path, "/iris/v1/") {
+				status, body = http.StatusForbidden, `{"errors":[{"status":"403"}]}`
+			}
+			return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+		})}}, "cache", nil
+	}))
+
+	d, depsStdout, depsStderr := newWebTestDeps()
+	cmd := newWebAPIKeysListCommand(d)
+	if err := cmd.FlagSet.Parse([]string{"--output", "json"}); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+	stdout, stderr := runWithWebTestDeps(depsStdout, depsStderr, func() {
+		if err := cmd.Exec(context.Background(), nil); err != nil {
+			t.Fatalf("Exec() error = %v", err)
+		}
+	})
+	if !strings.Contains(stdout, `"keyId":"IND456ABC"`) {
+		t.Fatalf("stdout = %q, want the individual key", stdout)
+	}
+	if !strings.Contains(stderr, "Warning: team API keys could not be read") {
+		t.Fatalf("stderr = %q, want a warning that team keys are missing", stderr)
+	}
 }

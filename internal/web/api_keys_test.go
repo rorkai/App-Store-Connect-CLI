@@ -457,8 +457,8 @@ func TestClientListAPIKeysFallsBackWhenTeamKeysForbidden(t *testing.T) {
 	}))
 
 	keys, err := client.ListAPIKeys(context.Background())
-	if err != nil {
-		t.Fatalf("ListAPIKeys() error: %v", err)
+	if partial, ok := errors.AsType[*PartialAPIKeysError](err); !ok || partial.Missing != APIKeyKindTeam {
+		t.Fatalf("ListAPIKeys() error = %v, want team keys reported missing", err)
 	}
 	if len(keys) != 1 || keys[0].KeyID != "IND456ABC" || keys[0].Kind != APIKeyKindIndividual {
 		t.Fatalf("expected individual-only fallback, got %#v", keys)
