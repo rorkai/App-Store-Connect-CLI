@@ -1,5 +1,15 @@
 package asc
 
+// SubscriptionGracePeriodAttributes describes a subscription grace period.
+type SubscriptionGracePeriodAttributes struct {
+	OptIn        bool   `json:"optIn,omitempty"`
+	SandboxOptIn bool   `json:"sandboxOptIn,omitempty"`
+	Duration     string `json:"duration,omitempty"`
+	RenewalType  string `json:"renewalType,omitempty"`
+
+	api apiAttributes
+}
+
 // SubscriptionGracePeriodDuration represents grace period duration values.
 type SubscriptionGracePeriodDuration string
 

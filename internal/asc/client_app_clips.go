@@ -101,6 +101,8 @@ type AppClipAdvancedExperienceAttributes struct {
 	PlaceStatus      string                                    `json:"placeStatus,omitempty"`
 	BusinessCategory AppClipAdvancedExperienceBusinessCategory `json:"businessCategory,omitempty"`
 	DefaultLanguage  AppClipAdvancedExperienceLanguage         `json:"defaultLanguage,omitempty"`
+
+	api apiAttributes
 }
 
 // AppClipAdvancedExperienceImageAttributes describes advanced experience image attributes.

@@ -11,6 +11,17 @@ import (
 
 const offerCodeRedeemBaseURL = "https://apps.apple.com/redeem"
 
+// SubscriptionOfferCodeOneTimeUseCodeAttributes describes a batch of subscription one-time use codes.
+type SubscriptionOfferCodeOneTimeUseCodeAttributes struct {
+	NumberOfCodes  int    `json:"numberOfCodes,omitempty"`
+	CreatedDate    string `json:"createdDate,omitempty"`
+	ExpirationDate string `json:"expirationDate,omitempty"`
+	Active         bool   `json:"active,omitempty"`
+	Environment    string `json:"environment,omitempty"`
+
+	api apiAttributes
+}
+
 // SubscriptionOfferCodeOneTimeUseCodesResponse is the response from list endpoints.
 type SubscriptionOfferCodeOneTimeUseCodesResponse = Response[SubscriptionOfferCodeOneTimeUseCodeAttributes]
 

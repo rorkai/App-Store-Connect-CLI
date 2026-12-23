@@ -9,15 +9,6 @@ import (
 	"strings"
 )
 
-// InAppPurchaseOfferCodeCustomCodeAttributes is the attributes object of the InAppPurchaseOfferCodeCustomCode schema.
-type InAppPurchaseOfferCodeCustomCodeAttributes struct {
-	CustomCode     string `json:"customCode,omitempty"`
-	NumberOfCodes  int    `json:"numberOfCodes,omitempty"`
-	CreatedDate    string `json:"createdDate,omitempty"`
-	ExpirationDate string `json:"expirationDate,omitempty"`
-	Active         bool   `json:"active,omitempty"`
-}
-
 // InAppPurchaseOfferCodeCustomCodeCreateAttributes is the data.attributes object of the InAppPurchaseOfferCodeCustomCodeCreateRequest schema.
 type InAppPurchaseOfferCodeCustomCodeCreateAttributes struct {
 	CustomCode     string  `json:"customCode"`

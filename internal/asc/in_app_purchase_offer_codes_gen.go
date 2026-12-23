@@ -10,15 +10,6 @@ import (
 	"strings"
 )
 
-// InAppPurchaseOfferCodeAttributes is the attributes object of the InAppPurchaseOfferCode schema.
-type InAppPurchaseOfferCodeAttributes struct {
-	Name                  string   `json:"name,omitempty"`
-	CustomerEligibilities []string `json:"customerEligibilities,omitempty"`
-	ProductionCodeCount   int      `json:"productionCodeCount,omitempty"`
-	SandboxCodeCount      int      `json:"sandboxCodeCount,omitempty"`
-	Active                bool     `json:"active,omitempty"`
-}
-
 // InAppPurchaseOfferCodeCreateRelationships is the data.relationships object of the InAppPurchaseOfferCodeCreateRequest schema.
 type InAppPurchaseOfferCodeCreateRelationships struct {
 	InAppPurchase Relationship     `json:"inAppPurchase"`

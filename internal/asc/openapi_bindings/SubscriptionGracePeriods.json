@@ -2,7 +2,6 @@
   "tag": "SubscriptionGracePeriods",
   "file": "subscription_grace_periods_gen.go",
   "types": [
-    "SubscriptionGracePeriodAttributes",
     "SubscriptionGracePeriodResponse",
     "SubscriptionGracePeriodUpdateAttributes",
     "SubscriptionGracePeriodUpdateRequest"

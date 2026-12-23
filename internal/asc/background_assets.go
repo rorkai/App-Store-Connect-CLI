@@ -6,6 +6,8 @@ type BackgroundAssetAttributes struct {
 	AssetPackIdentifier string `json:"assetPackIdentifier,omitempty"`
 	CreatedDate         string `json:"createdDate,omitempty"`
 	UsedBytes           *int64 `json:"usedBytes,omitempty"`
+
+	api apiAttributes
 }
 
 // BackgroundAssetVersionStateDetails describes status details for a version.

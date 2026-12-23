@@ -1,5 +1,13 @@
 package asc
 
+// AppTagAttributes describes an app tag.
+type AppTagAttributes struct {
+	Name              string `json:"name,omitempty"`
+	VisibleInAppStore bool   `json:"visibleInAppStore,omitempty"`
+
+	api apiAttributes
+}
+
 // AppTagsResponse is the response from app tags endpoints.
 type AppTagsResponse = Response[AppTagAttributes]
 

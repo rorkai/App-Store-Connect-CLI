@@ -198,6 +198,23 @@ func (r *ScmGitReferencesResponse) GetData() any {
 	return r.Data
 }
 
+// ScmPullRequestAttributes describes an SCM pull request.
+type ScmPullRequestAttributes struct {
+	Title                      string `json:"title,omitempty"`
+	Number                     int    `json:"number,omitempty"`
+	WebURL                     string `json:"webUrl,omitempty"`
+	SourceRepositoryOwner      string `json:"sourceRepositoryOwner,omitempty"`
+	SourceRepositoryName       string `json:"sourceRepositoryName,omitempty"`
+	SourceBranchName           string `json:"sourceBranchName,omitempty"`
+	DestinationRepositoryOwner string `json:"destinationRepositoryOwner,omitempty"`
+	DestinationRepositoryName  string `json:"destinationRepositoryName,omitempty"`
+	DestinationBranchName      string `json:"destinationBranchName,omitempty"`
+	IsClosed                   bool   `json:"isClosed,omitempty"`
+	IsCrossRepository          bool   `json:"isCrossRepository,omitempty"`
+
+	api apiAttributes
+}
+
 // ScmPullRequestRelationships describes relationships for an SCM pull request.
 type ScmPullRequestRelationships struct {
 	Repository *Relationship `json:"repository,omitempty"`

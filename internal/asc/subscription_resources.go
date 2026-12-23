@@ -93,6 +93,19 @@ type SubscriptionOfferCodeAttributes struct {
 	ProductionCodeCount        int                               `json:"productionCodeCount,omitempty"`
 	SandboxCodeCount           int                               `json:"sandboxCodeCount,omitempty"`
 	TargetSubscriptionPlanType SubscriptionPlanType              `json:"targetSubscriptionPlanType,omitempty"`
+
+	api apiAttributes
+}
+
+// SubscriptionOfferCodeCustomCodeAttributes describes a subscription offer code custom code.
+type SubscriptionOfferCodeCustomCodeAttributes struct {
+	CustomCode     string `json:"customCode,omitempty"`
+	NumberOfCodes  int    `json:"numberOfCodes,omitempty"`
+	CreatedDate    string `json:"createdDate,omitempty"`
+	ExpirationDate string `json:"expirationDate,omitempty"`
+	Active         bool   `json:"active,omitempty"`
+
+	api apiAttributes
 }
 
 // SubscriptionOfferCodeCreateAttributes describes attributes for creating an offer code.

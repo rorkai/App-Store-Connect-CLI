@@ -97,6 +97,17 @@ type InAppPurchasePriceInlineRelationships struct {
 	InAppPurchasePricePoint Relationship `json:"inAppPurchasePricePoint"`
 }
 
+// InAppPurchaseOfferCodeAttributes describes an in-app purchase offer code.
+type InAppPurchaseOfferCodeAttributes struct {
+	Name                  string   `json:"name,omitempty"`
+	CustomerEligibilities []string `json:"customerEligibilities,omitempty"`
+	ProductionCodeCount   int      `json:"productionCodeCount,omitempty"`
+	SandboxCodeCount      int      `json:"sandboxCodeCount,omitempty"`
+	Active                bool     `json:"active,omitempty"`
+
+	api apiAttributes
+}
+
 type (
 	InAppPurchaseOfferCodesResponse = Response[InAppPurchaseOfferCodeAttributes]
 	InAppPurchaseOfferCodeResponse  = SingleResponse[InAppPurchaseOfferCodeAttributes]
@@ -144,10 +155,32 @@ type InAppPurchaseOfferPriceInlineRelationships struct {
 	PricePoint *Relationship `json:"pricePoint,omitempty"`
 }
 
+// InAppPurchaseOfferCodeCustomCodeAttributes describes an in-app purchase offer code custom code.
+type InAppPurchaseOfferCodeCustomCodeAttributes struct {
+	CustomCode     string `json:"customCode,omitempty"`
+	NumberOfCodes  int    `json:"numberOfCodes,omitempty"`
+	CreatedDate    string `json:"createdDate,omitempty"`
+	ExpirationDate string `json:"expirationDate,omitempty"`
+	Active         bool   `json:"active,omitempty"`
+
+	api apiAttributes
+}
+
 type (
 	InAppPurchaseOfferCodeCustomCodesResponse = Response[InAppPurchaseOfferCodeCustomCodeAttributes]
 	InAppPurchaseOfferCodeCustomCodeResponse  = SingleResponse[InAppPurchaseOfferCodeCustomCodeAttributes]
 )
+
+// InAppPurchaseOfferCodeOneTimeUseCodeAttributes describes a batch of in-app purchase one-time use codes.
+type InAppPurchaseOfferCodeOneTimeUseCodeAttributes struct {
+	NumberOfCodes  int    `json:"numberOfCodes,omitempty"`
+	CreatedDate    string `json:"createdDate,omitempty"`
+	ExpirationDate string `json:"expirationDate,omitempty"`
+	Active         bool   `json:"active,omitempty"`
+	Environment    string `json:"environment,omitempty"`
+
+	api apiAttributes
+}
 
 type (
 	InAppPurchaseOfferCodeOneTimeUseCodesResponse = Response[InAppPurchaseOfferCodeOneTimeUseCodeAttributes]

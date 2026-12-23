@@ -9,12 +9,6 @@ import (
 	"strings"
 )
 
-// AppTagAttributes is the attributes object of the AppTag schema.
-type AppTagAttributes struct {
-	Name              string `json:"name,omitempty"`
-	VisibleInAppStore bool   `json:"visibleInAppStore,omitempty"`
-}
-
 // AppTagResponse is the AppTagResponse schema.
 type AppTagResponse = SingleResponse[AppTagAttributes]
 

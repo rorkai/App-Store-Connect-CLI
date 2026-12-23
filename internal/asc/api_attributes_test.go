@@ -33,26 +33,50 @@ func TestAPIAttributesRoundTripAppleObject(t *testing.T) {
 		{"phased release", &AppStoreVersionPhasedReleaseAttributes{}, `{"phasedReleaseState":"COMPLETE","totalPauseDuration":0,"currentDayNumber":null,"unmodeled":1}`},
 		{"build", &BuildAttributes{}, `{"version":"42","uploadedDate":"2026-10-01T00:00:00Z","expired":false,"lsMinimumSystemVersion":null,"usesNonExemptEncryption":null,"unmodeled":1}`},
 		{"beta tester", &BetaTesterAttributes{}, `{"firstName":"Ada","lastName":null,"email":null,"appDevices":[],"unmodeled":1}`},
+		{"app tag", &AppTagAttributes{}, `{"visibleInAppStore":false}`},
+		{"background asset", &BackgroundAssetAttributes{}, `{"archived":false}`},
+		{"build icon", &BuildIconAttributes{}, `{"masked":false}`},
+		{"nomination", &NominationAttributes{}, `{"hasInAppEvents":false,"launchInSelectMarketsFirst":false,"preOrderEnabled":false}`},
+		{"app clip advanced experience", &AppClipAdvancedExperienceAttributes{}, `{"isPoweredBy":false}`},
+		{"territory availability", &TerritoryAvailabilityAttributes{}, `{"available":false,"preOrderEnabled":false}`},
+		{"webhook", &WebhookAttributes{}, `{"enabled":false}`},
+		{"subscription grace period", &SubscriptionGracePeriodAttributes{}, `{"optIn":false,"sandboxOptIn":false}`},
+		{"subscription offer code", &SubscriptionOfferCodeAttributes{}, `{"active":false}`},
+		{"subscription custom code", &SubscriptionOfferCodeCustomCodeAttributes{}, `{"active":false}`},
+		{"subscription one-time code", &SubscriptionOfferCodeOneTimeUseCodeAttributes{}, `{"active":false}`},
+		{"in-app purchase offer code", &InAppPurchaseOfferCodeAttributes{}, `{"active":false}`},
+		{"in-app purchase custom code", &InAppPurchaseOfferCodeCustomCodeAttributes{}, `{"active":false}`},
+		{"in-app purchase one-time code", &InAppPurchaseOfferCodeOneTimeUseCodeAttributes{}, `{"active":false}`},
+		{"pull request", &ScmPullRequestAttributes{}, `{"isClosed":false,"isCrossRepository":false}`},
+		{"game center detail", &GameCenterDetailAttributes{}, `{"arcadeEnabled":false,"challengeEnabled":false}`},
+		{"game center achievement", &GameCenterAchievementAttributes{}, `{"showBeforeEarned":false,"repeatable":false,"archived":false}`},
+		{"game center activity", &GameCenterActivityAttributes{}, `{"supportsPartyCode":false,"archived":false}`},
+		{"game center app version", &GameCenterAppVersionAttributes{}, `{"enabled":false}`},
+		{"game center challenge", &GameCenterChallengeAttributes{}, `{"archived":false,"repeatable":false}`},
+		{"game center leaderboard", &GameCenterLeaderboardAttributes{}, `{"archived":false}`},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if err := json.Unmarshal([]byte(test.apple), test.target); err != nil {
-				t.Fatalf("unmarshal: %v", err)
-			}
-			output, err := json.Marshal(test.target)
-			if err != nil {
-				t.Fatalf("marshal: %v", err)
-			}
-			var got, want map[string]any
-			if err := json.Unmarshal(output, &got); err != nil {
-				t.Fatalf("unmarshal output: %v", err)
-			}
-			if err := json.Unmarshal([]byte(test.apple), &want); err != nil {
-				t.Fatalf("unmarshal input: %v", err)
-			}
-			if !reflect.DeepEqual(got, want) {
-				t.Fatalf("attributes changed on read\n got: %s\nwant: %s", output, test.apple)
+			// An attribute Apple leaves out must not be printed either.
+			for _, apple := range []string{test.apple, `{}`} {
+				if err := json.Unmarshal([]byte(apple), test.target); err != nil {
+					t.Fatalf("unmarshal: %v", err)
+				}
+				output, err := json.Marshal(test.target)
+				if err != nil {
+					t.Fatalf("marshal: %v", err)
+				}
+				var got, want map[string]any
+				if err := json.Unmarshal(output, &got); err != nil {
+					t.Fatalf("unmarshal output: %v", err)
+				}
+				if err := json.Unmarshal([]byte(apple), &want); err != nil {
+					t.Fatalf("unmarshal input: %v", err)
+				}
+				if !reflect.DeepEqual(got, want) {
+					t.Fatalf("attributes changed on read\n got: %s\nwant: %s", output, apple)
+				}
 			}
 		})
 	}
