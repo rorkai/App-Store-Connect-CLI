@@ -127,14 +127,25 @@ exit 1
 
 func TestRunExternalOutputReturnsContextOnCanceledWrapper(t *testing.T) {
 	skipWindowsUnixExecutableFixtures(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	started := time.Now()
-	_, err := runExternalOutput(ctx, "sh", "-c", "sleep 10 & wait")
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("expected deadline, got %v", err)
+	ready := filepath.Join(t.TempDir(), "ready")
+	canceled := make(chan time.Time, 1)
+	go func() {
+		for ctx.Err() == nil {
+			if _, err := os.Stat(ready); err == nil {
+				canceled <- time.Now()
+				cancel()
+				return
+			}
+			runtime.Gosched()
+		}
+	}()
+	_, err := runExternalOutput(ctx, "sh", "-c", `sleep 60 & : > "$0"; wait`, ready)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected cancellation, got %v", err)
 	}
-	if elapsed := time.Since(started); elapsed > 3*time.Second {
+	if elapsed := time.Since(<-canceled); elapsed > 30*time.Second {
 		t.Fatalf("returned after %s, want no wait for the output of a canceled command", elapsed)
 	}
 }

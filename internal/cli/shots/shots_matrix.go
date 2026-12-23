@@ -147,10 +147,13 @@ without changing the matrix outcome; final stdout output is unchanged.`,
 			}
 
 			filters := make(map[string][]string)
-			for name, value := range map[string]*shared.OnceCSVValue{"--device": devices, "--locale": locales, "--content-variant": variants} {
-				filters[name] = shared.SplitCSV(value.String())
-				if value.Provided() && len(filters[name]) == 0 {
-					return d.InvalidUsageError(name + " must not be empty")
+			for _, filter := range []struct {
+				name  string
+				value *shared.OnceCSVValue
+			}{{"--device", devices}, {"--locale", locales}, {"--content-variant", variants}} {
+				filters[filter.name] = shared.SplitCSV(filter.value.String())
+				if filter.value.Provided() && len(filters[filter.name]) == 0 {
+					return d.InvalidUsageError(filter.name + " must not be empty")
 				}
 			}
 

@@ -2779,6 +2779,30 @@ cp "$AXE_TEMPLATE_PNG" "$out"
 	}
 }
 
+func TestMatrixCaptureToolsReadAXeVersionOnce(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	dir := t.TempDir()
+	probes := filepath.Join(dir, "probes")
+	writeExecutable(t, filepath.Join(dir, "axe"), `#!/bin/sh
+if [ "$1" = "--version" ]; then echo probe >> "$PROBES"; echo 2.0.0; fi
+`)
+	t.Setenv("PATH", dir)
+	t.Setenv("PROBES", probes)
+	base := &Plan{Defaults: PlanDefaults{StatusBar: "9:41"}}
+	variants := []MatrixContentVariant{
+		{ID: "base"},
+		{ID: "tap", Steps: []PlanStep{{Action: ActionTap}}},
+		{ID: "pinch", Steps: []PlanStep{{Action: ActionPinch}}},
+	}
+	if err := checkMatrixCaptureTools(t.Context(), base, variants); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(probes)
+	if err != nil || string(data) != "probe\n" {
+		t.Fatalf("version probes = %q, error = %v; want one for all variants", data, err)
+	}
+}
+
 func TestRunMatrixAppliesAndClearsStatusBarOncePerCell(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -7138,9 +7162,7 @@ func TestMatrixPoolSharesCellsAcrossSimulators(t *testing.T) {
 				}
 				return &RunResult{}, writeMatrixPNGFile(filepath.Join(p.App.OutputDir, "home.png"))
 			}}
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-			defer cancel()
-			result, err := RunMatrixWithDependencies(ctx, path, plan, MatrixOptions{MaxConcurrency: 2}, deps)
+			result, err := RunMatrixWithDependencies(t.Context(), path, plan, MatrixOptions{MaxConcurrency: 2}, deps)
 			if err != nil || result.TotalCells != 4 || result.Succeeded != 4 || runs != 4 {
 				t.Fatalf("runs=%d result=%+v error=%v", runs, result, err)
 			}
@@ -7156,27 +7178,22 @@ func TestMatrixPoolLastCellTakenByLeavingSimulator(t *testing.T) {
 	a, b := filepath.Base(dir)+"-a", filepath.Base(dir)+"-b"
 	writeMatrixTestFile(t, filepath.Join(dir, "base.json"), `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
 	plan := &MatrixPlan{Version: 1, BasePlan: "base.json", Devices: []MatrixDevice{{ID: "phone", UDIDs: []string{a, b}}}, Locales: []string{"en-US", "fr-FR"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "default"}}}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
 	waiting, checks := make(chan struct{}), 0
 	matrixPoolPendingForTest = func(udid string, pool *matrixCellPool) {
 		if udid == b {
-			select {
-			case <-waiting:
-			case <-ctx.Done():
-			}
+			<-waiting
 			return
 		}
 		if checks++; checks == 2 {
 			close(waiting)
-			for !pool.isLastSimulator() && ctx.Err() == nil {
+			for !pool.isLastSimulator() {
 				runtime.Gosched()
 			}
 		}
 	}
 	t.Cleanup(func() { matrixPoolPendingForTest = nil })
 	runs := 0
-	result, err := RunMatrixWithDependencies(ctx, path, plan, MatrixOptions{MaxConcurrency: 2}, MatrixDependencies{
+	result, err := RunMatrixWithDependencies(t.Context(), path, plan, MatrixOptions{MaxConcurrency: 2}, MatrixDependencies{
 		Appearance: &matrixPoolAppearance{snapshot: func(string) error { return nil }, restore: func(udid string) error {
 			if udid == b {
 				return errors.New("restore failed")
@@ -7188,7 +7205,7 @@ func TestMatrixPoolLastCellTakenByLeavingSimulator(t *testing.T) {
 			return &RunResult{}, writeMatrixPNGFile(filepath.Join(p.App.OutputDir, "home.png"))
 		},
 	})
-	if err == nil || ctx.Err() != nil || checks != 2 || runs != 2 || result.Succeeded != 1 || result.CleanupFailed != 1 {
+	if err == nil || checks != 2 || runs != 2 || result.Succeeded != 1 || result.CleanupFailed != 1 {
 		t.Fatalf("checks=%d runs=%d result=%+v error=%v; want one captured cell and one failed cleanup", checks, runs, result, err)
 	}
 }
