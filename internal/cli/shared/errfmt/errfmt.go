@@ -35,6 +35,7 @@ const (
 		" and run `" + auth.LoginCommandExample + "` (or set ASC_KEY_ID/ASC_ISSUER_ID/ASC_PRIVATE_KEY_PATH)."
 	keychainEnvCredentialsHint = "With no profile selected, ASC_KEY_ID, ASC_ISSUER_ID (or ASC_KEY_TYPE=individual for an individual key) and ASC_PRIVATE_KEY_PATH supply the key without the keychain."
 	keychainApprovalHint       = "A stored API key needs keychain approval, which a run without a terminal cannot ask for. Run `asc auth status --validate` once in Terminal and choose Always Allow. " + keychainEnvCredentialsHint
+	keychainDeniedHint         = "The keychain refused access to a stored API key. Run `asc auth status --validate` once in Terminal and choose Always Allow. " + keychainEnvCredentialsHint
 	keychainUnreachableHint    = "With no profile selected, ASC_KEY_ID, ASC_ISSUER_ID (or ASC_KEY_TYPE=individual for an individual key) and ASC_PRIVATE_KEY_PATH or ASC_PRIVATE_KEY supply the key without the keychain, or store a config-file profile with `asc auth login --bypass-keychain`."
 	keychainReadFailedHint     = "This process cannot read the system keychain. Set ASC_BYPASS_KEYCHAIN=1 to use credentials from the config file instead. " + keychainEnvCredentialsHint
 	unauthorizedHint           = "App Store Connect rejected the API key: it may have been revoked, its key ID or issuer ID may not match the private key, or this computer's clock may be wrong. " +
@@ -213,9 +214,9 @@ func classify(path string, err error) ClassifiedError {
 		return ClassifiedError{Message: err.Error(), Hint: keychainUnreachableHint}
 	}
 
-	// The message already names the keychain bypass, and the unread keychain
+	// The message already names what to do about the keychain, and the unread keychain
 	// may hold the key, so advice to create a new key would mislead.
-	if errors.Is(err, shared.ErrMissingAuth) && errors.Is(err, auth.ErrKeychainReadFailed) {
+	if errors.Is(err, shared.ErrMissingAuth) && (errors.Is(err, auth.ErrKeychainReadFailed) || errors.Is(err, auth.ErrKeychainAccessDenied)) {
 		return ClassifiedError{Message: err.Error(), Hint: keychainEnvCredentialsHint}
 	}
 
@@ -683,6 +684,8 @@ func JSONRecoveryHint(path string, err error) string {
 		return symlinkedConfigHint
 	case errors.Is(err, shared.ErrMissingAuth) && errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
 		return keychainApprovalHint
+	case errors.Is(err, shared.ErrMissingAuth) && errors.Is(err, auth.ErrKeychainAccessDenied):
+		return keychainDeniedHint
 	case errors.Is(err, shared.ErrMissingAuth) && errors.Is(err, auth.ErrKeychainUnreachable):
 		return "This process cannot reach the system keychain, and the config file has no credentials for this profile. " + keychainUnreachableHint
 	case errors.Is(err, shared.ErrMissingAuth) && errors.Is(err, auth.ErrKeychainReadFailed):
