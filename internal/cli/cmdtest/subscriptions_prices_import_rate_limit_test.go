@@ -30,6 +30,7 @@ func TestSubscriptionsPricesImport_FullTerritoryImportUnderRateLimit(t *testing.
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setupAuth(t)
+			t.Setenv("ASC_MAX_RETRIES", "3")
 			t.Chdir(t.TempDir())
 			territories := importTestTerritories(t, 175)
 
