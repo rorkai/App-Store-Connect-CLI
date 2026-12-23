@@ -233,6 +233,10 @@ type Client struct {
 	nextAllowedAt      time.Time
 }
 
+// ErrRequestNotSent marks a request that failed before it left asc, so a write
+// it carried cannot have applied.
+var ErrRequestNotSent = errors.New("the request was not sent to Apple")
+
 // UnreadableResponseError reports a request Apple answered whose response
 // body could not be read or decoded, or described another resource, so a
 // write it carried may have applied.
@@ -2143,14 +2147,19 @@ func isAppleAccountActionRequiredSigninComplete(status int, respBody []byte) boo
 	return appleauth.IsAppleAccountActionRequiredSigninComplete(status, respBody)
 }
 
+// waitForRateLimit waits for the client's turn to send. It fails with
+// ErrRequestNotSent when ctx ends first.
 func (c *Client) waitForRateLimit(ctx context.Context) error {
-	if c == nil || c.minRequestInterval <= 0 {
-		return nil
-	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	for {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("%w: %w", ErrRequestNotSent, err)
+		}
+		if c == nil || c.minRequestInterval <= 0 {
+			return nil
+		}
 		c.rateLimitMu.Lock()
 		now := time.Now()
 		if c.nextAllowedAt.IsZero() || !now.Before(c.nextAllowedAt) {
@@ -2167,7 +2176,6 @@ func (c *Client) waitForRateLimit(ctx context.Context) error {
 			if !timer.Stop() {
 				<-timer.C
 			}
-			return ctx.Err()
 		case <-timer.C:
 		}
 	}

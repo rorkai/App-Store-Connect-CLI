@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -250,6 +251,9 @@ reported without an automatic retry.
 				err = withWebSpinnerWith(d, "Saving In-App Purchase tax category", func() error {
 					return client.SaveIAPTaxCategory(requestCtx, resolvedIAPID, resolvedCategoryID, desiredConditions, current)
 				})
+				if errors.Is(err, webcore.ErrRequestNotSent) {
+					return fmt.Errorf("web iap tax-category set failed: %w", err)
+				}
 				if err != nil {
 					return fmt.Errorf("web iap tax-category set failed: write outcome may be ambiguous; do not retry automatically: %w", withWebAuthHint(err, "web iap tax-category set"))
 				}
@@ -340,6 +344,9 @@ An ambiguous delete is reported without an automatic retry.
 				err = withWebSpinnerWith(d, "Resetting In-App Purchase tax category", func() error {
 					return client.DeleteIAPTaxCategory(requestCtx, resolvedIAPID, current)
 				})
+				if errors.Is(err, webcore.ErrRequestNotSent) {
+					return fmt.Errorf("web iap tax-category reset failed: %w", err)
+				}
 				if err != nil {
 					return fmt.Errorf("web iap tax-category reset failed: delete outcome may be ambiguous; do not retry automatically: %w", withWebAuthHint(err, "web iap tax-category reset"))
 				}

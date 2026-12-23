@@ -182,7 +182,7 @@ func (c *Client) AcceptBusinessAgreement(ctx context.Context, configID string) (
 	_, err = c.doRequestBaseWithHTTPClient(&client, ctx, appStoreBaseURL, http.MethodPost, path,
 		map[string]bool{"agreeToTerms": true, "agreeToFamilyShare": true}, headers)
 	if err != nil {
-		if errors.Is(err, readonly.ErrRefused) {
+		if errors.Is(err, readonly.ErrRefused) || errors.Is(err, ErrRequestNotSent) {
 			return nil, err
 		}
 		var apiErr *APIError
