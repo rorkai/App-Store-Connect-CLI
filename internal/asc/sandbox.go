@@ -201,7 +201,7 @@ func (c *Client) GetSandboxTester(ctx context.Context, testerID string) (*Sandbo
 		return nil, err
 	}
 	if found == nil {
-		return nil, fmt.Errorf("sandbox tester not found: %s", testerID)
+		return nil, fmt.Errorf("sandbox tester %s: %w", testerID, ErrNotFound)
 	}
 	return found, nil
 }

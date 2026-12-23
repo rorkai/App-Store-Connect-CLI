@@ -141,7 +141,11 @@ func findSandboxTesterByEmail(ctx context.Context, client *asc.Client, email str
 		}
 		next = nextURL
 	}
-	return nil, fmt.Errorf("no sandbox tester found for %q", strings.TrimSpace(email))
+	return nil, fmt.Errorf("no sandbox tester found for %q: %w", strings.TrimSpace(email), asc.ErrNotFound)
+}
+
+func testerNotFoundRecovery(err error) error {
+	return shared.WithNotFoundRecovery(err, "", "List this team's testers and their IDs with asc sandbox list --paginate.")
 }
 
 func findSandboxTesterIDByEmail(ctx context.Context, client *asc.Client, email string) (string, error) {
