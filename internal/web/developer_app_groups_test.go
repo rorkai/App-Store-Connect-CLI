@@ -1170,6 +1170,10 @@ func abortDeveloperPortalResponse() (*http.Response, error) {
 	panic(http.ErrAbortHandler)
 }
 
+func developerPortalBadGatewayResponse() (*http.Response, error) {
+	return developerPortalTestResponse(http.StatusBadGateway, `<html>Bad Gateway</html>`, nil), nil
+}
+
 func TestSetDeveloperAppGroupsSettlesAmbiguousWriteFailure(t *testing.T) {
 	tests := map[string]struct {
 		write        func() (*http.Response, error)
@@ -1181,6 +1185,14 @@ func TestSetDeveloperAppGroupsSettlesAmbiguousWriteFailure(t *testing.T) {
 	}{
 		"transport failure but the read shows the write applied": {
 			write: abortDeveloperPortalResponse,
+			read: func() (*http.Response, error) {
+				return developerPortalTestResponse(http.StatusOK, developerBundleAppGroupsFixture(true, "GROUP2"), nil), nil
+			},
+			wantChanged:  true,
+			wantRequests: 5,
+		},
+		"server error but the read shows the write applied": {
+			write: developerPortalBadGatewayResponse,
 			read: func() (*http.Response, error) {
 				return developerPortalTestResponse(http.StatusOK, developerBundleAppGroupsFixture(true, "GROUP2"), nil), nil
 			},
@@ -1338,6 +1350,13 @@ func TestDeleteDeveloperAppGroupSettlesAmbiguousWriteFailure(t *testing.T) {
 	}{
 		"transport failure but the group is gone": {
 			write: abortDeveloperPortalResponse,
+			read: func() (*http.Response, error) {
+				return developerPortalTestResponse(http.StatusOK, developerAppGroupsListFixture(), nil), nil
+			},
+			wantRequests: 6,
+		},
+		"server error but the group is gone": {
+			write: developerPortalBadGatewayResponse,
 			read: func() (*http.Response, error) {
 				return developerPortalTestResponse(http.StatusOK, developerAppGroupsListFixture(), nil), nil
 			},
@@ -2391,6 +2410,34 @@ func TestListDeveloperAppGroupsClassifiesUnreadableResponses(t *testing.T) {
 // TestCreateDeveloperAppGroupReportsUnreadableReceiptAsUnverified keeps a 2xx
 // create whose receipt cannot be read from being reported as a write that
 // never happened.
+func TestCreateDeveloperAppGroupReportsLostReplyAsUnverified(t *testing.T) {
+	for name, write := range map[string]func() (*http.Response, error){
+		"transport failure": abortDeveloperPortalResponse,
+		"server error":      developerPortalBadGatewayResponse,
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := newDeveloperAppGroupsTestClient(t, func(requestNumber int, request *http.Request) (*http.Response, error) {
+				switch requestNumber {
+				case 1:
+					return assertDeveloperPortalBootstrap(t, request), nil
+				case 2:
+					return developerPortalTestResponse(http.StatusOK, developerAppGroupsListFixture(), http.Header{"csrf": {"primed-csrf"}, "csrf_ts": {"primed-ts"}}), nil
+				case 3:
+					return write()
+				default:
+					t.Fatalf("unexpected request %d", requestNumber)
+					return nil, nil
+				}
+			})
+			_, err := client.CreateDeveloperAppGroup(context.Background(), DeveloperAppGroupCreateRequest{Name: "Shared", Identifier: "group.com.example.shared"})
+			var unverified *DeveloperAppGroupUnverifiedError
+			if !errors.As(err, &unverified) || !strings.Contains(err.Error(), "asc web app-groups list") {
+				t.Fatalf("error = %v, want an unverified create that names the list command", err)
+			}
+		})
+	}
+}
+
 func TestCreateDeveloperAppGroupReportsUnreadableReceiptAsUnverified(t *testing.T) {
 	bodies := map[string]string{
 		"malformed body":     `{"resultCode":0,`,
