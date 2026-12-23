@@ -31,10 +31,8 @@ func TestSubscriptionsPromotionalOffersCreateBuildsInlinePrices(t *testing.T) {
 		wantSecondTerritory  string
 	}{
 		{name: "paid compound", mode: "pay_as_you_go", prices: "United States:pp-us", wantInline: true, wantTerritory: "USA", wantPricePoint: "pp-us", wantPricePointLinked: true},
-		{name: "compound and territory-only inline", mode: "pay_as_you_go", prices: "US:pp-us,France", wantInline: true, wantTerritory: "USA", wantPricePoint: "pp-us", wantPricePointLinked: true, wantSecondTerritory: "FRA"},
+		{name: "free trial two territories", mode: "free_trial", prices: "US,France", wantInline: true, wantTerritory: "USA", wantSecondTerritory: "FRA"},
 		{name: "free trial territory only", mode: "free_trial", prices: "Germany", wantInline: true, wantTerritory: "DEU"},
-		{name: "paid territory only", mode: "pay_up_front", prices: "France", wantInline: true, wantTerritory: "FRA"},
-		{name: "free trial compound", mode: "free_trial", prices: "US:pp-us", wantInline: true, wantTerritory: "USA", wantPricePoint: "pp-us", wantPricePointLinked: true},
 		{name: "legacy bare price ID", mode: "pay_up_front", prices: "price-legacy", wantReferenceID: "price-legacy"},
 	}
 
@@ -188,6 +186,8 @@ func TestSubscriptionsPromotionalOffersCreateRejectsInvalidPriceShapeBeforeAuth(
 		{name: "mixed territory-only and legacy", mode: "PAY_UP_FRONT", prices: "US,price-legacy", wantErr: "must not mix"},
 		{name: "mixed legacy and territory-only", mode: "PAY_UP_FRONT", prices: "price-legacy,US", wantErr: "must not mix"},
 		{name: "inline missing price point", mode: "FREE_TRIAL", prices: "US:", wantErr: "TERRITORY:PRICE_POINT_ID"},
+		{name: "free trial with a price point", mode: "FREE_TRIAL", prices: "US:pp-us", wantErr: "without price point IDs"},
+		{name: "paid without a price point", mode: "PAY_AS_YOU_GO", prices: "US:pp-us,France", wantErr: "no price point for FRA"},
 	}
 
 	for _, test := range tests {

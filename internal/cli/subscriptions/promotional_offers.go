@@ -184,7 +184,7 @@ func newSubscriptionsPromotionalOffersCreateCommand(d *shared.Deps) *ffcli.Comma
 	offerDuration := fs.String("offer-duration", "", "Offer duration: "+strings.Join(subscriptionOfferDurationValues, ", "))
 	offerMode := fs.String("offer-mode", "", "Offer mode: "+strings.Join(subscriptionOfferModeValues, ", "))
 	numberOfPeriods := fs.Int("number-of-periods", 0, "Number of periods (required)")
-	prices := shared.BindOnceCSVFlag(fs, "prices", "Promotional offer prices (required): existing PRICE_ID entries, inline TERRITORY entries, or inline TERRITORY:PRICE_POINT_ID entries; territory accepts alpha-2, alpha-3, or exact English country name")
+	prices := shared.BindOnceCSVFlag(fs, "prices", "Promotional offer prices (required): existing PRICE_ID entries, TERRITORY entries for FREE_TRIAL, or TERRITORY:PRICE_POINT_ID entries for paid modes; territory accepts alpha-2, alpha-3, or exact English country name")
 	targetPlanType := d.BindTargetSubscriptionPlanTypeFlag(fs)
 	output := d.BindOutputFlags(fs)
 
@@ -241,6 +241,17 @@ Examples:
 			}
 			if len(priceEntries) == 0 {
 				return d.RequiredFlag("--prices")
+			}
+			for _, price := range priceEntries {
+				if price.ID != "" {
+					continue
+				}
+				if mode == asc.SubscriptionOfferModeFreeTrial && price.PricePointID != "" {
+					return shared.WithDiagnostic(d.InvalidUsageError("--prices for FREE_TRIAL must use TERRITORY entries without price point IDs"), shared.DiagnosticInvalidInput, "--prices")
+				}
+				if mode != asc.SubscriptionOfferModeFreeTrial && price.PricePointID == "" {
+					return shared.WithDiagnostic(d.InvalidUsageError(fmt.Sprintf("--prices for %s must use TERRITORY:PRICE_POINT_ID entries; there is no price point for %s", mode, price.TerritoryID)), shared.DiagnosticInvalidInput, "--prices")
+				}
 			}
 
 			planType, err := targetPlanType()

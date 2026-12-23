@@ -314,6 +314,12 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 - Apple enforces one-time use code batch sizes server-side (`POST /v1/subscriptionOfferCodeOneTimeUseCodes`, `numberOfCodes`): production batches must be 500–25,000 codes and `environment=SANDBOX` batches 10–10,000. Smaller production batches fail with `Invalid number of codes`.
 - Apple's App Store offer code redemption URL format is `https://apps.apple.com/redeem?ctx=offercodes&id=<APP_ID>&code=<CODE>`.
 
+## Introductory, Promotional, and Win-Back Offers
+
+- `POST /v1/subscriptionIntroductoryOffers` refuses `PAY_AS_YOU_GO` and `PAY_UP_FRONT` without `subscriptionPricePoint` (`ENTITY_ERROR.RELATIONSHIP.REQUIRED`), with or without a territory. `FREE_TRIAL` accepts a price point (live-verified 2026-12-23).
+- `POST /v1/subscriptionPromotionalOffers` refuses inline `FREE_TRIAL` prices that have a `subscriptionPricePoint`, and inline paid prices that lack one (live-verified 2026-12-23).
+- `POST /v1/winBackOffers` refuses `customerEligibilityTimeSinceLastSubscribedInMonths` unless both `minimum` and `maximum` are set. It also refuses every offer for a subscription that was never approved (`STATE_ERROR.NON_APPROVED_SUBSCRIPTION`), so no accepted create was seen (checked live 2026-12-23).
+
 ## Monthly Subscriptions with a 12-Month Commitment
 
 - Exposed via `subscriptionPlanAvailabilities` (`/v1/subscriptions/{id}/planAvailabilities`) with `planType=MONTHLY` (upfront availability stays on `subscriptionAvailability`).

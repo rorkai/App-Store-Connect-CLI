@@ -264,6 +264,9 @@ func resolveSubscriptionIntroductoryOfferImportRows(d *shared.Deps,
 		if offerMode == "" {
 			return nil, d.MissingUsageErrorf("row %d: offer_mode is required", row.row)
 		}
+		if offerMode != string(asc.SubscriptionOfferModeFreeTrial) && row.pricePointID == "" {
+			return nil, d.MissingUsageErrorf("row %d: price_point_id is required when offer_mode is %s", row.row, offerMode)
+		}
 
 		offerDuration := row.offerDuration
 		if offerDuration == "" {

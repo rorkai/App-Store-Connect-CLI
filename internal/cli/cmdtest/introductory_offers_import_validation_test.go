@@ -106,6 +106,11 @@ func TestSubscriptionsIntroductoryOffersImport_InvalidInputReturnsUsage(t *testi
 			wantErr: `row 1: territory "ZZZ" could not be mapped`,
 		},
 		{
+			name:    "paid mode without a price point",
+			args:    importArgs("territory,offer_mode\nUSA,FREE_TRIAL\nCAN,\n", "--offer-duration", "ONE_MONTH", "--offer-mode", "PAY_AS_YOU_GO", "--number-of-periods", "1", "--dry-run"),
+			wantErr: "row 2: price_point_id is required",
+		},
+		{
 			name:    "empty file",
 			args:    importArgs(""),
 			wantErr: "CSV file is empty",

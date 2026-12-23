@@ -1213,6 +1213,8 @@ asc subscriptions offers introductory delete \
 * `PAY_AS_YOU_GO` - Discounted price per period
 * `PAY_UP_FRONT` - Single upfront payment for multiple periods
 
+Paid introductory offers need a price point: pass `--price-point` with `--territory`, or a `price_point_id` in each import row. `--all-territories` supports only `FREE_TRIAL`.
+
 **Target plan type:**
 
 Introductory, promotional, offer code, and win-back `create` commands accept `--target-subscription-plan-type MONTHLY` or `UPFRONT`. Omit the flag to leave `targetSubscriptionPlanType` out of the request. With `--all-territories`, an existing offer for the other plan type does not count as already existing.

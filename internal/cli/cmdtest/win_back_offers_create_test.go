@@ -13,6 +13,7 @@ func TestWinBackOffersCreateInvalidPricePointExitUsage(t *testing.T) {
 		"--period-count", "1",
 		"--eligibility-paid-months", "6",
 		"--eligibility-last-subscribed-min", "3",
+		"--eligibility-last-subscribed-max", "12",
 		"--start-date", "2026-02-01",
 		"--priority", "HIGH",
 		"--price", "not-a-price-point!!",

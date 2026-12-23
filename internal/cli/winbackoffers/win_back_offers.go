@@ -255,9 +255,9 @@ func newWinBackOffersCreateCommand(d *shared.Deps) *ffcli.Command {
 	var eligibilityPaidMonths optionalInt
 	fs.Var(&eligibilityPaidMonths, "eligibility-paid-months", "Paid subscription duration in months (required)")
 	var eligibilityLastSubscribedMin optionalInt
-	fs.Var(&eligibilityLastSubscribedMin, "eligibility-last-subscribed-min", "Minimum months since last subscribed")
+	fs.Var(&eligibilityLastSubscribedMin, "eligibility-last-subscribed-min", "Minimum months since last subscribed (required)")
 	var eligibilityLastSubscribedMax optionalInt
-	fs.Var(&eligibilityLastSubscribedMax, "eligibility-last-subscribed-max", "Maximum months since last subscribed")
+	fs.Var(&eligibilityLastSubscribedMax, "eligibility-last-subscribed-max", "Maximum months since last subscribed (required)")
 	var eligibilityWaitMonths optionalInt
 	fs.Var(&eligibilityWaitMonths, "eligibility-wait-months", "Wait between offers in months (optional)")
 	startDate := fs.String("start-date", "", "Start date (YYYY-MM-DD)")
@@ -331,26 +331,25 @@ Examples:
 				return d.InvalidUsageErrorCtx(ctx, "win-back-offers create: --eligibility-paid-months must be 0 or greater")
 			}
 
-			if !eligibilityLastSubscribedMin.set && !eligibilityLastSubscribedMax.set {
-				fmt.Fprintln(d.IO.ErrOut, "Error: --eligibility-last-subscribed-min or --eligibility-last-subscribed-max is required")
-				return shared.MissingRequiredUsageError("")
+			if !eligibilityLastSubscribedMin.set {
+				return d.RequiredFlag("--eligibility-last-subscribed-min")
 			}
-			if eligibilityLastSubscribedMin.set && eligibilityLastSubscribedMin.value < 0 {
+			if !eligibilityLastSubscribedMax.set {
+				return d.RequiredFlag("--eligibility-last-subscribed-max")
+			}
+			if eligibilityLastSubscribedMin.value < 0 {
 				return d.InvalidUsageErrorCtx(ctx, "win-back-offers create: eligibility last subscribed min must be 0 or greater")
 			}
-			if eligibilityLastSubscribedMax.set && eligibilityLastSubscribedMax.value < 0 {
+			if eligibilityLastSubscribedMax.value < 0 {
 				return d.InvalidUsageErrorCtx(ctx, "win-back-offers create: eligibility last subscribed max must be 0 or greater")
 			}
-			if eligibilityLastSubscribedMin.set && eligibilityLastSubscribedMax.set && eligibilityLastSubscribedMin.value > eligibilityLastSubscribedMax.value {
+			if eligibilityLastSubscribedMin.value > eligibilityLastSubscribedMax.value {
 				return d.InvalidUsageErrorCtx(ctx, "win-back-offers create: eligibility last subscribed min must be less than or equal to max")
 			}
 
-			rangeValue := asc.IntegerRange{}
-			if eligibilityLastSubscribedMin.set {
-				rangeValue.Minimum = &eligibilityLastSubscribedMin.value
-			}
-			if eligibilityLastSubscribedMax.set {
-				rangeValue.Maximum = &eligibilityLastSubscribedMax.value
+			rangeValue := asc.IntegerRange{
+				Minimum: &eligibilityLastSubscribedMin.value,
+				Maximum: &eligibilityLastSubscribedMax.value,
 			}
 
 			if strings.TrimSpace(*startDate) == "" {
@@ -566,9 +565,9 @@ func newWinBackOffersUpdateCommand(d *shared.Deps) *ffcli.Command {
 	var eligibilityPaidMonths optionalInt
 	fs.Var(&eligibilityPaidMonths, "eligibility-paid-months", "Paid subscription duration in months")
 	var eligibilityLastSubscribedMin optionalInt
-	fs.Var(&eligibilityLastSubscribedMin, "eligibility-last-subscribed-min", "Minimum months since last subscribed")
+	fs.Var(&eligibilityLastSubscribedMin, "eligibility-last-subscribed-min", "Minimum months since last subscribed (Apple needs both ends of the range)")
 	var eligibilityLastSubscribedMax optionalInt
-	fs.Var(&eligibilityLastSubscribedMax, "eligibility-last-subscribed-max", "Maximum months since last subscribed")
+	fs.Var(&eligibilityLastSubscribedMax, "eligibility-last-subscribed-max", "Maximum months since last subscribed (Apple needs both ends of the range)")
 	var eligibilityWaitMonths optionalInt
 	fs.Var(&eligibilityWaitMonths, "eligibility-wait-months", "Wait between offers in months")
 	startDate := fs.String("start-date", "", "Start date (YYYY-MM-DD)")

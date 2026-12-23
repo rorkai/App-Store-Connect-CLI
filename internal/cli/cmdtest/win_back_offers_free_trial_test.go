@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -223,6 +224,16 @@ func TestWinBackOffersCreatePaidRejectsTerritory(t *testing.T) {
 	}
 	assertWinBackOfferUsageBeforeClient(t, args,
 		"--territory is only supported when --offer-mode is FREE_TRIAL")
+}
+
+// Apple refuses a range with only one end.
+func TestWinBackOffersCreateRequiresBothRangeEnds(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	for _, name := range []string{"--eligibility-last-subscribed-min", "--eligibility-last-subscribed-max"} {
+		args := winBackFreeTrialCreateArgs("--territory", "USA")
+		i := slices.Index(args, name)
+		assertWinBackOfferUsageBeforeClient(t, slices.Delete(args, i, i+2), "Error: "+name+" is required")
+	}
 }
 
 func assertWinBackOfferUsageBeforeClient(t *testing.T, args []string, wantErr string) {

@@ -900,6 +900,30 @@ func TestSubscriptionsIntroductoryOffersCreateAllTerritoriesRejectsConcreteTerri
 			},
 			wantErr: "Error: --price-point cannot be used with --all-territories",
 		},
+		{
+			name: "all territories and paid mode",
+			args: []string{
+				"subscriptions", "offers", "introductory", "create",
+				"--subscription-id", "8000000001",
+				"--offer-duration", "ONE_MONTH",
+				"--offer-mode", "PAY_AS_YOU_GO",
+				"--number-of-periods", "1",
+				"--all-territories",
+			},
+			wantErr: "asc subscriptions offers introductory import",
+		},
+		{
+			name: "paid mode without a price point",
+			args: []string{
+				"subscriptions", "offers", "introductory", "create",
+				"--subscription-id", "8000000001",
+				"--offer-duration", "ONE_MONTH",
+				"--offer-mode", "PAY_UP_FRONT",
+				"--number-of-periods", "1",
+				"--territory", "USA",
+			},
+			wantErr: "Error: --price-point is required",
+		},
 	}
 
 	for _, test := range tests {
