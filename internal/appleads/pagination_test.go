@@ -281,3 +281,41 @@ func TestPaginateAllPlatformChangeHistoryKeepsDistinctDetailIDsSeparate(t *testi
 		t.Fatalf("result[1] = %+v, want Campaign.2.txn with 1 change", got.Result[1])
 	}
 }
+
+func TestPaginateAllPlatformKeepsEmptyResultArray(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"result":[],"pagination":{"totalCount":0,"offset":0,"pageSize":20}}`))
+	}))
+	defer server.Close()
+	client, err := NewClient(Credentials{AccessToken: "ACCESS", AdAccountID: "account"}, WithPlatformBaseURL(server.URL+"/v1/"))
+	if err != nil {
+		t.Fatalf("NewClient() error: %v", err)
+	}
+
+	for _, test := range []struct {
+		path   []string
+		params map[string]string
+		query  url.Values
+	}{
+		{path: []string{"geo", "search"}, query: url.Values{"supplySource": {"APPSTORE"}}},
+		{path: []string{"change-history", "view"}, params: map[string]string{"detailId": "Campaign.1.txn"}},
+	} {
+		t.Run(test.path[0], func(t *testing.T) {
+			spec, ok := PlatformEndpointByCommandPath(test.path...)
+			if !ok {
+				t.Fatalf("missing endpoint %v", test.path)
+			}
+			raw, err := client.PaginateAll(context.Background(), spec, test.params, test.query, 0, 20, nil)
+			if err != nil {
+				t.Fatalf("PaginateAll() error: %v", err)
+			}
+			var got map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatalf("Unmarshal() error: %v", err)
+			}
+			if string(got["result"]) != "[]" {
+				t.Fatalf("result = %s, want []", got["result"])
+			}
+		})
+	}
+}
