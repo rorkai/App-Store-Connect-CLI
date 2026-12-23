@@ -134,6 +134,14 @@ func TestRunExternalOutputReturnsContextOnCanceledWrapper(t *testing.T) {
 	}
 }
 
+func TestRunExternalOutputWaitsForSuccessfulCommandOutput(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	output, err := runExternalOutput(t.Context(), "sh", "-c", "(sleep 0.3; echo late) & echo early")
+	if err != nil || output != "early\nlate\n" {
+		t.Fatalf("output = %q, error = %v; want all output of the successful command", output, err)
+	}
+}
+
 func TestRunExternalOutput_IncludesStderrOnFailure(t *testing.T) {
 	skipWindowsUnixExecutableFixtures(t)
 	binDir := t.TempDir()
