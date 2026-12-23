@@ -81,7 +81,7 @@ func TestPricingScheduleCreateExplainsKnownConflicts(t *testing.T) {
 				"pricing", "schedule", "create", "--app", "app-1", "--price-point", "pp-1",
 				"--base-territory", "USA", "--start-date", "2026-10-26",
 			},
-			wantMessage:   "pricing schedule create: --start-date 2026-10-26 is in the future. This command replaces the app's whole price schedule with this one price, and App Store Connect requires the schedule to cover today, so a future price change cannot be scheduled with it. Use today's date in US Pacific time.",
+			wantMessage:   "pricing schedule create: --start-date 2026-10-26 is in the future. This command replaces the app's whole price schedule with this one price, and App Store Connect requires the schedule to cover today, so a future price change cannot be scheduled with it. To keep the app's current price until then, run `asc pricing schedule edit --app app-1 --price-point pp-1 --start-date 2026-10-26 --confirm`. To set the price now, use today's date in US Pacific time.",
 			wantAppleText: "Entire timeline must be covered for USA. The first interval has a start date 2026-10-26T00:00 in the future",
 			wantCode:      shared.DiagnosticInvalidInput,
 			wantParameter: "--start-date",

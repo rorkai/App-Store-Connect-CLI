@@ -117,10 +117,13 @@ func futureStartDateGuidance(input appPriceScheduleConflictInput) string {
 		)
 	}
 	return fmt.Sprintf(
-		"--start-date %s is in the future. This command replaces the app's whole price schedule with this one price, "+
+		"--start-date %[1]s is in the future. This command replaces the app's whole price schedule with this one price, "+
 			"and App Store Connect requires the schedule to cover today, so a future price change cannot be scheduled with it. "+
-			"Use today's date in US Pacific time. %s",
+			"To keep the app's current price until then, run `asc pricing schedule edit --app %[2]s --price-point %[3]s --start-date %[1]s --confirm`. "+
+			"To set the price now, use today's date in US Pacific time. %[4]s",
 		input.StartDate,
+		input.AppID,
+		input.PricePointID,
 		appPriceScheduleTodayHint,
 	)
 }
