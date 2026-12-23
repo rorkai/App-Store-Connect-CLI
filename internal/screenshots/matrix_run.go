@@ -159,17 +159,29 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 	discoveryStarted := ctx.Err() == nil
 	if deps.CheckDevice == nil && useDefaultDeviceCheck {
 		deps.inventory = &matrixInventory{until: time.Now().Add(5 * time.Second), plan: matrixPlan}
-		deviceFailures, preflightErr = checkMatrixDevices(ctx, matrixPlan)
-	} else if deps.CheckDevice != nil {
+		var failures map[string]matrixDeviceFailure
+		failures, preflightErr = checkMatrixDevices(ctx, matrixPlan)
 		for _, device := range matrixPlan.Devices {
-			if err := deps.CheckDevice(ctx, device); err != nil {
-				if isMatrixContextTermination(err) {
-					preflightErr = err
+			for _, udid := range device.simulators() {
+				if failure, failed := failures[normalizeMatrixUDID(udid)]; failed {
+					deviceFailures[device.ID] = failure
 					break
 				}
-				deviceFailures[device.ID] = matrixDeviceFailure{
-					Code:    matrixPreflightSimulatorNotReady,
-					Message: "target simulator is not ready",
+			}
+		}
+	} else if deps.CheckDevice != nil {
+	checkDevices:
+		for _, device := range matrixPlan.Devices {
+			for _, udid := range device.simulators() {
+				if err := deps.CheckDevice(ctx, MatrixDevice{ID: device.ID, UDID: udid}); err != nil {
+					if isMatrixContextTermination(err) {
+						preflightErr = err
+						break checkDevices
+					}
+					deviceFailures[device.ID] = matrixDeviceFailure{
+						Code:    matrixPreflightSimulatorNotReady,
+						Message: "target simulator is not ready",
+					}
 				}
 			}
 		}
@@ -432,28 +444,29 @@ func resolveMatrixExecution(execution MatrixExecution, options MatrixOptions) (i
 }
 
 func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures map[string]matrixDeviceFailure, base *Plan, matrixPlan *MatrixPlan, concurrency, attempts int, backoff time.Duration, deps MatrixDependencies, outputRoots matrixOutputRoots, result *MatrixResult) error {
-	var queues [][]int
-	bySimulator := make(map[string]int)
-	for index, cell := range cells {
-		if _, failed := deviceFailures[cell.Device]; failed {
+	type queue struct {
+		udid  string
+		pool  *matrixCellPool
+		guard matrixSimulatorGuard
+	}
+	var queues []*queue
+	for _, device := range matrixPlan.Devices {
+		if _, failed := deviceFailures[device.ID]; failed {
 			continue
 		}
-		key := normalizeMatrixUDID(cell.UDID)
-		queue, ok := bySimulator[key]
-		if !ok {
-			queue = len(queues)
-			bySimulator[key] = queue
-			queues = append(queues, nil)
+		pool := &matrixCellPool{simulators: len(device.simulators())}
+		for index, cell := range cells {
+			if cell.Device == device.ID {
+				pool.pending = append(pool.pending, index)
+			}
 		}
-		queues[queue] = append(queues[queue], index)
-	}
-	type queue struct {
-		pending []int
-		guard   matrixSimulatorGuard
+		for _, udid := range device.simulators() {
+			queues = append(queues, &queue{udid: udid, pool: pool})
+		}
 	}
 	jobs := make(chan *queue, len(queues))
-	for _, indices := range queues {
-		jobs <- &queue{pending: indices}
+	for _, q := range queues {
+		jobs <- q
 	}
 	var workers sync.WaitGroup
 	for range min(concurrency, len(queues)) {
@@ -466,14 +479,18 @@ func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures 
 				default:
 					return
 				}
-				for len(q.pending) > 0 && ctx.Err() == nil {
-					index := q.pending[0]
-					cell := cells[index]
-					if len(jobs) == 0 {
+				for q.pool.hasPending() && ctx.Err() == nil {
+					var index int
+					// Only a pool's last simulator may block on its lock: while others
+					// remain, they can finish the cells this one waits to take.
+					if len(jobs) == 0 && q.pool.isLastSimulator() {
+						index, _ = q.pool.take()
+						cell := cells[index]
+						cell.UDID = q.udid
 						result.Cells[index] = executeMatrixCell(ctx, cell, base, matrixPlan, attempts, backoff, deps, outputRoots, &q.guard)
 					} else {
 						started := time.Now()
-						release, err := acquireMatrixGlobalLock(ctx, "simulator:"+normalizeMatrixUDID(cell.UDID), false)
+						release, err := acquireMatrixGlobalLock(ctx, "simulator:"+normalizeMatrixUDID(q.udid), false)
 						if errors.Is(err, errMatrixLockBusy) {
 							jobs <- q
 							skipped++
@@ -485,10 +502,21 @@ func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures 
 							}
 							break
 						}
+						var ok bool
+						if index, ok = q.pool.take(); !ok {
+							if release != nil {
+								_ = release()
+							}
+							break
+						}
+						cell := cells[index]
+						cell.UDID = q.udid
 						result.Cells[index] = runMatrixCellAfterLock(ctx, cell, base, matrixPlan, attempts, backoff, deps, outputRoots, &q.guard, started, release, err)
 					}
 					skipped = 0
-					q.pending = q.pending[1:]
+					if (q.guard.blocked || matrixSimulatorFailed(result.Cells[index])) && q.pool.leave() {
+						break
+					}
 				}
 			}
 		})
@@ -517,6 +545,52 @@ func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures 
 		}
 	}
 	return nil
+}
+
+// matrixCellPool holds the cells that a device's simulators share.
+type matrixCellPool struct {
+	mu         sync.Mutex
+	pending    []int
+	simulators int
+}
+
+func (p *matrixCellPool) hasPending() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.pending) > 0
+}
+
+func (p *matrixCellPool) isLastSimulator() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.simulators == 1
+}
+
+func (p *matrixCellPool) take() (int, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.pending) == 0 {
+		return 0, false
+	}
+	index := p.pending[0]
+	p.pending = p.pending[1:]
+	return index, true
+}
+
+// leave retires a broken simulator so it can't fail cells that the others can
+// still capture. The last one stays, so every cell gets a result.
+func (p *matrixCellPool) leave() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.simulators == 1 {
+		return false
+	}
+	p.simulators--
+	return true
+}
+
+func matrixSimulatorFailed(cell MatrixCellResult) bool {
+	return cell.FailureStage == "appearance" || cell.FailureCode == matrixPreflightSimulatorNotReady
 }
 
 func isMatrixContextTermination(err error) bool {

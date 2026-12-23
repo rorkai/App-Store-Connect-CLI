@@ -48,6 +48,11 @@ Required AXe capabilities are checked before simulator settings or app launches
 change. An unmet requirement is reported on stderr and marks affected cells
 as preflight failures.
 
+A plan device names one simulator with "udid", or a pool of identical
+simulators with "udids". Each of the device's cells is captured once, by
+whichever pool simulator is free. Set the concurrency to at least the pool
+size to use all of them.
+
 Set defaults.failure_screenshot in the base plan to true to retain the current
 simulator display after each failed step, including attempts followed by a
 successful retry. The five-second capture budget respects cancellation; the

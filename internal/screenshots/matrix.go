@@ -21,7 +21,7 @@ const (
 	maxMatrixReviewBytes     = 8 << 20
 	maxMatrixArtifactBytes   = 1 << 30
 	maxMatrixInventoryBytes  = 4 << 20
-	maxMatrixCells           = 256
+	maxMatrixCells           = 1024
 	maxMatrixConcurrency     = 8
 	maxMatrixAttempts        = 3
 	// Keep millisecond retry values within time.Duration's nanosecond range
@@ -74,10 +74,19 @@ func newMatrixValidationError(err error) error {
 	return &MatrixValidationError{Err: err}
 }
 
-// MatrixDevice identifies an already-existing, booted simulator.
+// MatrixDevice identifies one already-existing, booted simulator, or a pool of
+// identical ones that share the device's cells.
 type MatrixDevice struct {
-	ID   string `json:"id"`
-	UDID string `json:"udid"`
+	ID    string   `json:"id"`
+	UDID  string   `json:"udid,omitempty"`
+	UDIDs []string `json:"udids,omitempty"`
+}
+
+func (d MatrixDevice) simulators() []string {
+	if len(d.UDIDs) > 0 {
+		return d.UDIDs
+	}
+	return []string{d.UDID}
 }
 
 // MatrixContentVariant supplies literal launch arguments for one content fixture.
@@ -162,6 +171,7 @@ type MatrixPlan struct {
 
 // MatrixCell is an expanded matrix invocation. UDID and launch arguments are
 // intentionally internal and are never serialized in result or review artifacts.
+// UDID is empty until a simulator from the device's pool takes the cell.
 type MatrixCell struct {
 	ID              string
 	Device          string

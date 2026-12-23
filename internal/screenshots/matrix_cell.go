@@ -285,7 +285,7 @@ func executeMatrixCellAttempt(ctx context.Context, cell MatrixCell, base *Plan, 
 	}
 	plan.App.UDID = cell.UDID
 	if deps.inventory != nil {
-		if err := deps.inventory.verify(ctx, cell.Device); err != nil {
+		if err := deps.inventory.verify(ctx, cell.UDID); err != nil {
 			return matrixAttemptResult{FailureStage: "execution", FailureCode: "simulator_not_ready", Error: "target simulator is not ready"}, err
 		}
 		plan.matrixTargetVerified = true

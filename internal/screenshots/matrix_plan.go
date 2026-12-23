@@ -74,8 +74,9 @@ var matrixJSONFieldScopes = map[matrixJSONScope]map[string]matrixJSONScope{
 		"output":           matrixJSONScopeOutput,
 	},
 	matrixJSONScopeDevice: {
-		"id":   matrixJSONScopeGeneric,
-		"udid": matrixJSONScopeGeneric,
+		"id":    matrixJSONScopeGeneric,
+		"udid":  matrixJSONScopeGeneric,
+		"udids": matrixJSONScopeGeneric,
 	},
 	matrixJSONScopeContentVariant: {
 		"id":               matrixJSONScopeGeneric,
