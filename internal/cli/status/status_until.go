@@ -208,7 +208,23 @@ func resolveNextCommands(resp *dashboardResponse, appID string, platform string)
 	if version == nil || version.VersionID == "" {
 		return commands
 	}
+	draftID := draftReviewSubmissionID(resp)
+	listDraftItems := func() {
+		add("List the items in the draft review submission.", false, "review", "items", "list", "--submission", draftID)
+	}
 	switch strings.ToUpper(strings.TrimSpace(version.State)) {
+	case "READY_FOR_DISTRIBUTION", "READY_FOR_SALE":
+		if draftID != "" {
+			listDraftItems()
+		}
+	case "READY_FOR_REVIEW":
+		// Each platform has its own draft, so only this version's can be sent.
+		if draftID == "" || resp.Review.Platform != version.Platform {
+			add("Find the draft review submission that holds the version.", false, "review", "submissions-list", "--app", appID, "--state", "READY_FOR_REVIEW")
+			break
+		}
+		listDraftItems()
+		add("Submit the draft for App Review.", true, "review", "submissions-submit", "--id", draftID, "--confirm")
 	case "PREPARE_FOR_SUBMISSION":
 		add("Check App Store submission readiness.", false, "validate", "--app", appID, "--version-id", version.VersionID)
 		if build != nil && !build.appStoreRestricted && strings.EqualFold(build.ProcessingState, "VALID") && build.Version == version.Version && build.Platform == version.Platform {
