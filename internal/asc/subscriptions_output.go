@@ -45,6 +45,14 @@ type SubscriptionIntroductoryOfferBulkFailure struct {
 	Error     string `json:"error"`
 }
 
+// SubscriptionIntroductoryOfferBulkSkip records an ended introductory offer
+// that a bulk update left unchanged.
+type SubscriptionIntroductoryOfferBulkSkip struct {
+	OfferID   string `json:"offerId"`
+	Territory string `json:"territory,omitempty"`
+	Reason    string `json:"reason"`
+}
+
 // SubscriptionIntroductoryOfferUpdateSummary describes a bulk introductory-offer
 // update operation.
 type SubscriptionIntroductoryOfferUpdateSummary struct {
@@ -56,7 +64,9 @@ type SubscriptionIntroductoryOfferUpdateSummary struct {
 	ContinueOnError bool                                       `json:"continueOnError"`
 	Total           int                                        `json:"total"`
 	Updated         int                                        `json:"updated"`
+	Skipped         int                                        `json:"skipped"`
 	Failed          int                                        `json:"failed"`
+	Skips           []SubscriptionIntroductoryOfferBulkSkip    `json:"skips,omitempty"`
 	Failures        []SubscriptionIntroductoryOfferBulkFailure `json:"failures,omitempty"`
 }
 
@@ -377,15 +387,24 @@ func subscriptionIntroductoryOfferUpdateSummaryRows(summary *SubscriptionIntrodu
 		headers = append(headers, "End Date")
 		row = append(row, summary.EndDate)
 	}
-	headers = append(headers, "Dry Run", "Total", "Updated", "Failed")
+	headers = append(headers, "Dry Run", "Total", "Updated", "Skipped", "Failed")
 	row = append(
 		row,
 		fmt.Sprintf("%t", summary.DryRun),
 		fmt.Sprintf("%d", summary.Total),
 		fmt.Sprintf("%d", summary.Updated),
+		fmt.Sprintf("%d", summary.Skipped),
 		fmt.Sprintf("%d", summary.Failed),
 	)
 	return headers, [][]string{row}
+}
+
+func subscriptionIntroductoryOfferBulkSkipRows(skips []SubscriptionIntroductoryOfferBulkSkip) ([]string, [][]string) {
+	rows := make([][]string, 0, len(skips))
+	for _, skip := range skips {
+		rows = append(rows, []string{skip.OfferID, skip.Territory, skip.Reason})
+	}
+	return []string{"Skipped Offer ID", "Territory", "Reason"}, rows
 }
 
 func subscriptionIntroductoryOfferDeleteSummaryRows(summary *SubscriptionIntroductoryOfferDeleteSummary) ([]string, [][]string) {

@@ -326,6 +326,10 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 - `/v1/subscriptionPricePoints/{id}/adjustedEqualizations` accepts only `filter[planType]=MONTHLY` (rejects `UPFRONT`).
 - Unavailable in `USA`; the CLI strips that territory before writing monthly-commitment plan availability.
 
+## Introductory Offer End Dates
+
+- `subscriptionIntroductoryOffers` accepts only `null` or a future date as `endDate`; Apple refuses past dates and today (checked live 2026-12-23). How it answers a new end date on an offer that has already ended was not tested. Bulk `introductory update` skips those offers.
+
 ## Review screenshot transparency
 
 - A subscription App Review screenshot (`POST /v1/subscriptionAppStoreReviewScreenshots`) with translucent pixels fails delivery with `assetDeliveryState.errors` `[{"code":"IMAGE_INCORRECT_DIMENSIONS","description":"IMAGE_INCORRECT_DIMENSIONS"}]` even at a documented size: a translucent RGBA 1242x2688 PNG failed, while the same size as RGB, and as RGBA with every pixel opaque, reached `COMPLETE` (observed 2026-12-04). The failed screenshot stays attached until it is deleted. The review screenshot create and update commands name transparency as the likely cause when the uploaded file has translucent pixels.

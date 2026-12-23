@@ -9,6 +9,7 @@ import (
 	"flag"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -330,6 +331,58 @@ func TestIntroductoryUpdateBulkAllTerritoriesAndFilterAndDryRun(t *testing.T) {
 			t.Fatalf("unexpected dry-run summary=%+v patched=%+v", summary, patched)
 		}
 	})
+}
+
+// An offer that has ended is not brought back by a bulk end-date change. One
+// that ends today is still running.
+func TestIntroductoryUpdateBulkSkipsEndedOffers(t *testing.T) {
+	var mu sync.Mutex
+	var patched []string
+	rt := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method == http.MethodPatch {
+			mu.Lock()
+			patched = append(patched, strings.TrimPrefix(req.URL.Path, "/v1/subscriptionIntroductoryOffers/"))
+			mu.Unlock()
+			return introJSONResp(http.StatusOK, `{"data":{"type":"subscriptionIntroductoryOffers","id":"updated"}}`), nil
+		}
+		return introJSONResp(http.StatusOK, `{"data":[
+			{"type":"subscriptionIntroductoryOffers","id":"ended","attributes":{"endDate":"2026-03-09"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}},
+			{"type":"subscriptionIntroductoryOffers","id":"last-day","attributes":{"endDate":"2026-03-10"},"relationships":{"territory":{"data":{"type":"territories","id":"CAN"}}}},
+			{"type":"subscriptionIntroductoryOffers","id":"open","relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}
+		],"links":{}}`), nil
+	})
+
+	d, stdout := newIntroBulkTestDeps(t, rt)
+	d.Now = func() time.Time { return time.Date(2026, 3, 10, 20, 0, 0, 0, time.UTC) }
+	cmd := newSubscriptionsIntroductoryOffersUpdateCommand(d)
+	if err := cmd.FlagSet.Parse([]string{
+		"--subscription-id", "8000000001",
+		"--all-territories",
+		"--end-date", "2026-06-01",
+		"--confirm",
+		"--output", "json",
+	}); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+	if err := cmd.Exec(context.Background(), nil); err != nil {
+		t.Fatalf("exec error: %v", err)
+	}
+
+	slices.Sort(patched)
+	if !slices.Equal(patched, []string{"last-day", "open"}) {
+		t.Fatalf("updated offers = %v, want last-day and open", patched)
+	}
+	var summary struct {
+		Total, Updated, Skipped int
+		Skips                   []struct{ OfferID, Territory, Reason string }
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &summary); err != nil {
+		t.Fatalf("unmarshal summary: %v", err)
+	}
+	if summary.Total != 3 || summary.Updated != 2 || summary.Skipped != 1 || len(summary.Skips) != 1 ||
+		summary.Skips[0].OfferID != "ended" || summary.Skips[0].Territory != "USA" || !strings.Contains(summary.Skips[0].Reason, "2026-03-09") {
+		t.Fatalf("unexpected summary: %s", stdout.String())
+	}
 }
 
 func TestIntroductoryUpdateValidationErrors(t *testing.T) {

@@ -41,6 +41,7 @@ type introductoryOfferBulkResult struct {
 type introductoryOfferTarget struct {
 	offerID   string
 	territory string
+	endDate   string
 }
 
 type introductoryOfferBulkUpdateOptions struct {
@@ -378,13 +379,16 @@ func executeBulkIntroductoryOfferUpdate(ctx context.Context, d *shared.Deps, opt
 		return fmt.Errorf("subscriptions introductory-offers update: %w", err)
 	}
 
+	today := shared.PricingDate(d.Now()).Format("2006-01-02")
 	res := runIntroductoryOfferBulkWork(
 		operationCtx,
 		len(targets),
 		opts.dryRun,
 		opts.continueOnError,
 		opts.workers,
-		nil,
+		func(idx int) bool {
+			return targets[idx].endDate != "" && targets[idx].endDate < today
+		},
 		func(idx int) error {
 			reqCtx, reqCancel := d.Timeout(operationCtx)
 			defer reqCancel()
@@ -403,8 +407,17 @@ func executeBulkIntroductoryOfferUpdate(ctx context.Context, d *shared.Deps, opt
 		ContinueOnError: opts.continueOnError,
 		Total:           len(targets),
 		Updated:         res.succeeded,
+		Skipped:         len(res.skipped),
 		Failed:          len(failures),
 		Failures:        failures,
+	}
+
+	for _, idx := range res.skipped {
+		summary.Skips = append(summary.Skips, asc.SubscriptionIntroductoryOfferBulkSkip{
+			OfferID:   targets[idx].offerID,
+			Territory: targets[idx].territory,
+			Reason:    "the offer ended on " + targets[idx].endDate,
+		})
 	}
 
 	if err := d.PrintOutput(summary, opts.output, opts.pretty); err != nil {
@@ -631,6 +644,7 @@ func fetchIntroductoryOfferTargets(ctx context.Context, d *shared.Deps, client *
 		targets = append(targets, introductoryOfferTarget{
 			offerID:   offer.ID,
 			territory: terr,
+			endDate:   offer.Attributes.EndDate,
 		})
 	}
 	if len(selectedTerritories) > 0 {

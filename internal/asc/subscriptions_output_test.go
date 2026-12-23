@@ -179,6 +179,8 @@ func TestPrintTableAndMarkdown_SubscriptionIntroductoryOfferUpdateAndDeleteSumma
 		Total:          2,
 		Updated:        1,
 		Failed:         1,
+		Skipped:        1,
+		Skips:          []SubscriptionIntroductoryOfferBulkSkip{{OfferID: "offer-old", Territory: "USA", Reason: "ended"}},
 		Failures: []SubscriptionIntroductoryOfferBulkFailure{{
 			OfferID:   "offer-gbr",
 			Territory: "GBR",
@@ -187,7 +189,7 @@ func TestPrintTableAndMarkdown_SubscriptionIntroductoryOfferUpdateAndDeleteSumma
 	}
 
 	tableOut := captureStdout(t, func() error { return PrintTable(updateSummary) })
-	for _, want := range []string{"Subscription ID", "sub-1", "USA,GBR", "2026-06-01", "Updated", "Failed Offer ID", "offer-gbr", "conflict"} {
+	for _, want := range []string{"Subscription ID", "sub-1", "USA,GBR", "2026-06-01", "Updated", "Skipped Offer ID", "offer-old", "Failed Offer ID", "offer-gbr", "conflict"} {
 		if !strings.Contains(tableOut, want) {
 			t.Fatalf("update table missing %q: %s", want, tableOut)
 		}
