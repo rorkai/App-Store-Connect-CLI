@@ -127,7 +127,7 @@ func classifyRunPreflightError(err error, bundleOverride bool) error {
 	case errors.Is(err, screenshots.ErrAXeTooOld):
 		return diagnose(shared.DiagnosticDependencyFailed, "", "Install AXe 2.0.0 or later and check axe --version.")
 	case errors.Is(err, screenshots.ErrAXeFrameworks):
-		return diagnose(shared.DiagnosticDependencyFailed, "", "Install an AXe version compatible with the selected Xcode.")
+		return diagnose(shared.DiagnosticDependencyFailed, "", "Check the selected Xcode with xcode-select -p, or install an AXe version compatible with it.")
 	case errors.Is(err, screenshots.ErrXcrunNotFound):
 		return diagnose(shared.DiagnosticDependencyFailed, "", "Install Xcode and add xcrun to PATH.")
 	default:

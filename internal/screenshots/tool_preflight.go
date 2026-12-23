@@ -1,6 +1,7 @@
 package screenshots
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -18,33 +19,43 @@ var (
 )
 
 func checkPlanCaptureTools(ctx context.Context, plan *Plan) error {
+	binary, err := findPlanAXe(ctx, plan)
+	if err != nil || binary == "" {
+		return err
+	}
+	return checkAXeFrameworks(ctx, binary)
+}
+
+// findPlanAXe returns an AXe executable new enough for plan, or an empty path
+// when plan does not need AXe.
+func findPlanAXe(ctx context.Context, plan *Plan) (string, error) {
 	requirement, needsVersionTwo := planCaptureToolRequirement(plan)
 	if requirement == "" {
-		return nil
+		return "", nil
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return "", err
 	}
 	binary, err := exec.LookPath("axe")
 	if err != nil {
-		return fmt.Errorf("%w by %s; install axe and add it to PATH", ErrAXeRequired, requirement)
+		return "", fmt.Errorf("%w by %s; install axe and add it to PATH", ErrAXeRequired, requirement)
 	}
 	if needsVersionTwo {
 		version, err := readAXeVersion(ctx, binary, requirement)
 		if err != nil {
-			return err
+			return "", err
 		}
 		if semver.Compare("v"+version, "v2.0.0") < 0 {
-			return fmt.Errorf("%s %w; found %s", requirement, ErrAXeTooOld, version)
+			return "", fmt.Errorf("%s %w; found %s", requirement, ErrAXeTooOld, version)
 		}
 	}
-	return checkAXeFrameworks(ctx, binary, requirement)
+	return binary, nil
 }
 
 // checkAXeFrameworks lists simulators with AXe, which loads the same Xcode
 // frameworks as every capture step and changes nothing. Only a framework load
 // failure is reported; the steps report any other AXe problem.
-func checkAXeFrameworks(ctx context.Context, binary, requirement string) error {
+func checkAXeFrameworks(ctx context.Context, binary string) error {
 	probeCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	command := screenshotCommand(probeCtx, binary, "list-simulators")
@@ -57,7 +68,7 @@ func checkAXeFrameworks(ctx context.Context, binary, requirement string) error {
 	if err == nil || !isAXeFrameworkLoadError(string(output.Bytes())) {
 		return nil
 	}
-	version, err := readAXeVersion(ctx, binary, requirement)
+	version, err := readAXeVersion(ctx, binary, "the framework check")
 	switch {
 	case ctx.Err() != nil:
 		return ctx.Err()
@@ -95,30 +106,29 @@ func readAXeVersion(ctx context.Context, binary, requirement string) (string, er
 	return version, nil
 }
 
-// checkMatrixCaptureTools checks the base plan once for the variants that use
-// its steps, and each variant that has its own.
+// checkMatrixCaptureTools checks the base plan for the variants that use its
+// steps and each variant that has its own, then AXe's frameworks once.
 func checkMatrixCaptureTools(ctx context.Context, base *Plan, variants []MatrixContentVariant) error {
+	var axe string
 	baseChecked := false
 	for _, variant := range variants {
-		if variant.Steps != nil {
-			err := checkPlanCaptureTools(ctx, variant.plan(base))
-			if errors.Is(err, ErrAXeFrameworks) {
-				return err // Not specific to one variant.
-			}
-			if err != nil {
+		if variant.Steps == nil && baseChecked {
+			continue
+		}
+		binary, err := findPlanAXe(ctx, variant.plan(base))
+		if err != nil {
+			if variant.Steps != nil {
 				return fmt.Errorf("content variant %q: %w", variant.ID, err)
 			}
-			continue
-		}
-		if baseChecked {
-			continue
-		}
-		baseChecked = true
-		if err := checkPlanCaptureTools(ctx, base); err != nil {
 			return err
 		}
+		baseChecked = baseChecked || variant.Steps == nil
+		axe = cmp.Or(axe, binary)
 	}
-	return nil
+	if axe == "" {
+		return nil
+	}
+	return checkAXeFrameworks(ctx, axe)
 }
 
 func planCaptureToolRequirement(plan *Plan) (string, bool) {

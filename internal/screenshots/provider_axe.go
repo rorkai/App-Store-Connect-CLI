@@ -74,7 +74,7 @@ func isAXeFrameworkLoadError(output string) bool {
 
 // ErrAXeFrameworks reports an AXe build that cannot load the selected Xcode's
 // simulator frameworks.
-var ErrAXeFrameworks = errors.New("AXe could not load SimulatorKit; install an AXe version compatible with the selected Xcode")
+var ErrAXeFrameworks = errors.New("AXe could not load SimulatorKit; check the selected Xcode with xcode-select -p, or install an AXe version compatible with it")
 
 type SimulatorSelectionError struct{ error }
 
