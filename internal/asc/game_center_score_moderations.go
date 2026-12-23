@@ -70,8 +70,8 @@ func (c *Client) GetGameCenterScoreModerations(ctx context.Context, leaderboardI
 		return nil, err
 	}
 	var response GameCenterScoreModerationsResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse score moderations: %w", err)
+	if err := decodeJSONInto(data, "failed to parse score moderations", &response); err != nil {
+		return nil, err
 	}
 	return &response, nil
 }

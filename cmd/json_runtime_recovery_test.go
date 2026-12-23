@@ -17,6 +17,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
 )
 
 func TestRunRuntimeJSONRecovery(t *testing.T) {
@@ -107,6 +108,41 @@ func TestRunRuntimeJSONRecovery(t *testing.T) {
 			if len(requests) != 1 || <-requests != test.method+" "+test.path {
 				t.Fatalf("expected exactly one %s %s", test.method, test.path)
 			}
+		})
+	}
+}
+
+// A 2xx reply that is not JSON came from the server or a proxy in front of it,
+// so it is a request failure, and a write that got one may have applied.
+func TestRunUnreadableAPIResponseIsRequestFailure(t *testing.T) {
+	resetReportFlags(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	tests := []struct {
+		name    string
+		args    []string
+		message string
+		hint    string
+	}{
+		{"read", []string{"apps", "list"}, "The provider's response could not be read.", "Verify the outcome of any write"},
+		{"write", []string{"devices", "update", "--id", "device-1", "--status", "DISABLED"}, "The write outcome is unknown; the provider may have applied the change.", "Verify the current state before retrying the write."},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				fmt.Fprint(w, "<html>private page</html>")
+			}))
+			t.Cleanup(server.Close)
+			client := newHTTPStatusTestClient(t, server.URL)
+			d := shared.DefaultDeps()
+			d.Client = func() (*asc.Client, error) { return client, nil }
+			gotExit, gotContext := captureOutcomeTelemetry(t)
+
+			failure := checkRunJSONRuntimeHint(t, d, test.args, ExitError, "request_failed", 0, []string{test.hint}, []string{"private page"})
+			if failure.Message != test.message {
+				t.Errorf("message = %q, want %q", failure.Message, test.message)
+			}
+			assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeTransportError, shared.DiagnosticRequestFailed, "")
 		})
 	}
 }

@@ -317,8 +317,8 @@ func (c *Client) GetBuilds(ctx context.Context, appID string, opts ...BuildsOpti
 	}
 
 	var response BuildsResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 
 	return &response, nil
@@ -591,8 +591,8 @@ func (c *Client) GetBuildUploads(ctx context.Context, appID string, opts ...Buil
 	}
 
 	var response BuildUploadsResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 
 	return &response, nil

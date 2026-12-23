@@ -2,7 +2,6 @@ package asc
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -36,8 +35,8 @@ func (c *Client) GetSubscriptionLocalizations(ctx context.Context, subscriptionI
 	}
 
 	var response SubscriptionLocalizationsResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 
 	return &response, nil
@@ -71,8 +70,8 @@ func (c *Client) GetSubscriptionImages(ctx context.Context, subscriptionID strin
 	}
 
 	var response SubscriptionImagesResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 	return &response, nil
 }
@@ -103,8 +102,8 @@ func (c *Client) GetSubscriptionIntroductoryOffers(ctx context.Context, subscrip
 	}
 
 	var response SubscriptionIntroductoryOffersResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 	return &response, nil
 }
@@ -135,8 +134,8 @@ func (c *Client) GetSubscriptionPromotionalOffers(ctx context.Context, subscript
 	}
 
 	var response SubscriptionPromotionalOffersResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 	return &response, nil
 }
@@ -299,8 +298,8 @@ func (c *Client) GetSubscriptionPromotionalOfferPrices(ctx context.Context, offe
 	}
 
 	var response SubscriptionPromotionalOfferPricesResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 	return &response, nil
 }
@@ -331,8 +330,8 @@ func (c *Client) GetSubscriptionOfferCodes(ctx context.Context, subscriptionID s
 	}
 
 	var response SubscriptionOfferCodesResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 	return &response, nil
 }
@@ -451,8 +450,8 @@ func (c *Client) GetSubscriptionOfferCodePrices(ctx context.Context, offerCodeID
 	}
 
 	var response SubscriptionOfferCodePricesResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 	return &response, nil
 }
@@ -488,8 +487,8 @@ func (c *Client) GetSubscriptionPricePoints(ctx context.Context, subscriptionID 
 	}
 
 	var response SubscriptionPricePointsResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 	return &response, nil
 }
@@ -525,8 +524,8 @@ func (c *Client) GetSubscriptionPricePointEqualizations(ctx context.Context, pri
 	}
 
 	var response SubscriptionPricePointsResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 	return &response, nil
 }
@@ -562,8 +561,8 @@ func (c *Client) GetSubscriptionPricePointAdjustedEqualizations(ctx context.Cont
 	}
 
 	var response SubscriptionPricePointsResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 	return &response, nil
 }
@@ -632,8 +631,8 @@ func (c *Client) GetSubscriptionGroupLocalizations(ctx context.Context, groupID 
 	}
 
 	var response SubscriptionGroupLocalizationsResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 	return &response, nil
 }

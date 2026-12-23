@@ -137,8 +137,8 @@ func (c *Client) GetTerritoryAvailabilities(ctx context.Context, availabilityID 
 	}
 
 	var response TerritoryAvailabilitiesResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse territory availabilities response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse territory availabilities response", &response); err != nil {
+		return nil, err
 	}
 
 	return &response, nil

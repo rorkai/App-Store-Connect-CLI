@@ -148,8 +148,8 @@ type rawEnvelope struct {
 
 func parseRawEnvelope(body []byte) (*rawEnvelope, error) {
 	var top map[string]json.RawMessage
-	if err := json.Unmarshal(body, &top); err != nil {
-		return nil, fmt.Errorf("response is not a JSON object: %w", err)
+	if err := decodeJSONInto(body, "response is not a JSON object", &top); err != nil {
+		return nil, err
 	}
 	envelope := &rawEnvelope{
 		includedKeys: make(map[string]struct{}),

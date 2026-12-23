@@ -96,7 +96,7 @@ func writeJSONError(w io.Writer, exitCode int, failureType, commandName string, 
 			if errors.Is(err, submit.ErrReviewSubmitOutcomeUnknown) {
 				failure.Message = "App Store Connect may have accepted the review submission."
 			}
-			if failure.Type == "request_failed" && (commandName == "asc xcode-cloud run" || errors.Is(err, xcodecloud.ErrTriggerOutcomeUnknown)) {
+			if failure.Type == "request_failed" && !asc.IsUnreadableWriteResponse(err) && (commandName == "asc xcode-cloud run" || errors.Is(err, xcodecloud.ErrTriggerOutcomeUnknown)) {
 				failure.Message = "The Xcode Cloud request failed."
 			}
 			if failure.HTTPStatus == http.StatusTooManyRequests {
@@ -163,9 +163,13 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 	if status == http.StatusTooManyRequests {
 		return "rate_limited", "The provider rate-limited the request.", "Wait for the reported delay if present and verify the outcome of any write before repeating it."
 	}
-	if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); unknown && exitCode != ExitReadOnly {
+	_, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err)
+	if _, classified := shared.DiagnosticFromError(err); !classified && asc.IsUnreadableWriteResponse(err) {
+		unknown = true
+	}
+	if unknown && exitCode != ExitReadOnly {
 		kind = "command_failed"
-		if status != 0 {
+		if status != 0 || isMalformedUpstreamResponse(err) {
 			kind = "request_failed"
 		}
 		return kind, "The write outcome is unknown; the provider may have applied the change.", "Verify the current state before retrying the write."
@@ -220,6 +224,9 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 			}
 		} else {
 			kind, message, hint = "command_failed", "The command could not finish.", "Check the command inputs and verify any reported changes before retrying."
+			if isMalformedUpstreamResponse(err) {
+				kind, message, hint = "request_failed", "The provider's response could not be read.", "Try again later. Verify the outcome of any write before repeating it."
+			}
 			if errfmt.IsNetworkAccessBlocked(err) {
 				hint = errfmt.BlockedNetworkHint
 			} else if errfmt.IsNetworkFailure(err) {

@@ -401,7 +401,8 @@ func firstMetadataMutationErrorLeaf(err error) error {
 		return nil
 	}
 	switch err.(type) { //nolint:errorlint
-	case *url.Error, *net.OpError, *urlsanitize.TransportError, shared.ValidationFailure:
+	case *url.Error, *net.OpError, *urlsanitize.TransportError, shared.ValidationFailure,
+		interface{ MalformedUpstreamResponse() bool }:
 		return err
 	}
 	if joined, ok := err.(interface{ Unwrap() []error }); ok {

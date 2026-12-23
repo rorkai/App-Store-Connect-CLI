@@ -26,7 +26,8 @@ var (
 )
 
 type responseBodyReadError struct {
-	err error
+	err   error
+	write bool
 }
 
 func (e *responseBodyReadError) Error() string {
@@ -37,12 +38,37 @@ func (e *responseBodyReadError) Unwrap() error {
 	return e.err
 }
 
+// MalformedUpstreamResponse marks the failure as the server's response, not a
+// CLI defect.
+func (e *responseBodyReadError) MalformedUpstreamResponse() bool { return true }
+
 // IsResponseBodyReadError reports whether a successful API response body could not be read.
 func IsResponseBodyReadError(err error) bool {
 	var readErr *responseBodyReadError
 	return errors.As(err, &readErr)
 }
 
+// responseDecodeError is a 2xx response body that could not be decoded.
+type responseDecodeError struct {
+	err error
+}
+
+func (e *responseDecodeError) Error() string { return e.err.Error() }
+
+func (e *responseDecodeError) Unwrap() error { return e.err }
+
+func (e *responseDecodeError) MalformedUpstreamResponse() bool {
+	return malformedUpstreamBody(e.err)
+}
+
+// malformedUpstreamBody reports whether a decode failure is the server's.
+// Valid JSON that does not fit the target types is a defect in asc's types.
+func malformedUpstreamBody(err error) bool {
+	_, typeMismatch := errors.AsType[*json.UnmarshalTypeError](err)
+	return !typeMismatch
+}
+
+// successResponseDecodeError is a responseDecodeError for a write.
 type successResponseDecodeError struct {
 	err error
 }
@@ -53,6 +79,21 @@ func (e *successResponseDecodeError) Error() string {
 
 func (e *successResponseDecodeError) Unwrap() error {
 	return e.err
+}
+
+func (e *successResponseDecodeError) MalformedUpstreamResponse() bool {
+	return malformedUpstreamBody(e.err)
+}
+
+// IsUnreadableWriteResponse reports whether App Store Connect accepted a write
+// but its response body could not be read or decoded, so the change may have
+// been applied.
+func IsUnreadableWriteResponse(err error) bool {
+	if _, undecodable := errors.AsType[*successResponseDecodeError](err); undecodable {
+		return true
+	}
+	readErr, ok := errors.AsType[*responseBodyReadError](err)
+	return ok && readErr.write
 }
 
 // IsUnreadableSuccessResponse reports whether App Store Connect accepted a
