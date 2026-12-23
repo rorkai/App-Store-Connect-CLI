@@ -355,3 +355,42 @@ func TestBuildsNextBuildNumberSkipsMalformedLatestProcessedNumber(t *testing.T) 
 		`Warning: skipping processed build build-new-bad: build number "not-a-number" is not a positive integer`,
 	})
 }
+
+func TestBuildsNextBuildNumberSkipsOnlyUploadsThatCannotTakeTheNumber(t *testing.T) {
+	for _, test := range []struct {
+		name         string
+		uploadNumber string
+		wantNext     string
+	}{
+		{name: "not numeric", uploadNumber: "1.0b2", wantNext: "51"},
+		{name: "numeric but too large to compare", uploadNumber: "99999999999999999999"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setProcessedMaximumTestClient(t, []processedMaximumRequestStep{
+				{path: "/v1/builds", rawQuery: processedBuildsQuery, responseBody: `{"data":[{"type":"builds","id":"build-50","attributes":{"version":"50","uploadedDate":"2026-02-03T00:00:00Z"}}]}`},
+				{
+					path:         "/v1/apps/100000001/buildUploads",
+					rawQuery:     processedBuildUploadsQuery,
+					responseBody: `{"data":[{"type":"buildUploads","id":"upload-odd","attributes":{"cfBundleVersion":"` + test.uploadNumber + `"}}],"links":{"next":""}}`,
+				},
+			})
+
+			stdout, stderr, runErr := runProcessedMaximumCommand(t)
+			if test.wantNext == "" {
+				if runErr == nil || !strings.Contains(runErr.Error(), `build upload upload-odd build number "`+test.uploadNumber+`"`) {
+					t.Fatalf("error = %v, want it to name the upload and its build number", runErr)
+				}
+				return
+			}
+			if runErr != nil {
+				t.Fatalf("run: %v", runErr)
+			}
+			if output := decodeProcessedMaximumOutput(t, stdout); output.NextBuildNumber != test.wantNext {
+				t.Fatalf("nextBuildNumber = %q, want %s", output.NextBuildNumber, test.wantNext)
+			}
+			requireBuildHistoryScanWarnings(t, stderr, []string{
+				`Warning: skipping build upload upload-odd: build number "` + test.uploadNumber + `" is not a positive integer`,
+			})
+		})
+	}
+}
