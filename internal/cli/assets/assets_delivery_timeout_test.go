@@ -59,15 +59,17 @@ func TestWaitForAssetDeliveryStateCanceledDoesNotReportTimeout(t *testing.T) {
 }
 
 func TestWaitForAssetDeliveryStateRequestTimeoutIsNotUploadDeadline(t *testing.T) {
-	_, err := waitForAssetDeliveryState(context.Background(), "preview-1", func(context.Context) (*asc.AssetDeliveryState, error) {
-		return nil, context.DeadlineExceeded
+	synctest.Test(t, func(t *testing.T) {
+		_, err := waitForAssetDeliveryState(context.Background(), "preview-1", func(context.Context) (*asc.AssetDeliveryState, error) {
+			return nil, context.DeadlineExceeded
+		})
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("expected context.DeadlineExceeded, got %v", err)
+		}
+		if errors.Is(err, asc.ErrUploadDeadline) {
+			t.Fatalf("request timeout with active upload context must not be marked as upload deadline: %v", err)
+		}
 	})
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("expected context.DeadlineExceeded, got %v", err)
-	}
-	if errors.Is(err, asc.ErrUploadDeadline) {
-		t.Fatalf("request timeout with active upload context must not be marked as upload deadline: %v", err)
-	}
 }
 
 // Catches one failed status check ending the wait: the upload then deletes the
