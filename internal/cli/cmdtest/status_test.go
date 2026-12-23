@@ -1611,3 +1611,45 @@ func TestStatusResolvesIncludedBetaReviewSubmissionsWithoutSubmissionsFetch(t *t
 		t.Fatalf("unexpected betaReviewSubmission payload: %+v", sub)
 	}
 }
+
+func TestStatusDraftReviewSubmissionIsNotInFlight(t *testing.T) {
+	for versionState, wantNextAction := range map[string]string{
+		"PREPARE_FOR_SUBMISSION": "Prepare metadata and submit for review.",
+		"READY_FOR_REVIEW":       "Submit the prepared review submission.",
+	} {
+		t.Run(versionState, func(t *testing.T) {
+			setupStatusUntilTest(t)
+			client := statusUntilClient(t, map[string][]string{
+				"/v1/apps/123456789/appStoreVersions": {statusUntilVersionsBody(versionState)},
+				"/v1/apps/123456789/reviewSubmissions": {`{"data":[{
+					"type":"reviewSubmissions",
+					"id":"draft-1",
+					"attributes":{"platform":"IOS","state":"READY_FOR_REVIEW","submittedDate":null}
+				}],"links":{"next":""}}`},
+			})
+
+			stdout, stderr, code := runWithDeps(t, client, "status", "--app", "123456789", "--include", "appstore,submission,review", "--output", "json")
+			if code != 0 {
+				t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
+			}
+			var payload struct {
+				Summary struct {
+					Health     string `json:"health"`
+					NextAction string `json:"nextAction"`
+				} `json:"summary"`
+				Submission struct {
+					InFlight bool `json:"inFlight"`
+				} `json:"submission"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+				t.Fatalf("unmarshal output: %v\nstdout=%s", err, stdout)
+			}
+			if payload.Submission.InFlight {
+				t.Error("inFlight = true for a draft review submission, want false")
+			}
+			if payload.Summary.Health != "yellow" || payload.Summary.NextAction != wantNextAction {
+				t.Errorf("summary = %+v, want health yellow and next action %q", payload.Summary, wantNextAction)
+			}
+		})
+	}
+}

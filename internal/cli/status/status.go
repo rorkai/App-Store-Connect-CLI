@@ -1633,10 +1633,11 @@ func isDistributedState(state string) bool {
 	}
 }
 
+// isInFlightSubmissionState excludes READY_FOR_REVIEW, which is a draft that
+// has not been submitted to App Review.
 func isInFlightSubmissionState(state string) bool {
 	switch strings.ToUpper(strings.TrimSpace(state)) {
-	case string(asc.ReviewSubmissionStateReadyForReview),
-		string(asc.ReviewSubmissionStateWaitingForReview),
+	case string(asc.ReviewSubmissionStateWaitingForReview),
 		string(asc.ReviewSubmissionStateInReview),
 		string(asc.ReviewSubmissionStateUnresolvedIssues),
 		string(asc.ReviewSubmissionStateCanceling):
@@ -1761,6 +1762,8 @@ func resolveNextAction(resp *dashboardResponse, blockers []string) string {
 		switch {
 		case state == "PREPARE_FOR_SUBMISSION":
 			return "Prepare metadata and submit for review."
+		case state == "READY_FOR_REVIEW":
+			return "Submit the prepared review submission."
 		case asc.IsLiveAppStoreVersionState(state):
 			return "No action needed."
 		}
@@ -1836,7 +1839,7 @@ func isInProgressReviewState(state string) bool {
 
 func isInProgressAppStoreState(state string) bool {
 	switch strings.ToUpper(strings.TrimSpace(state)) {
-	case "PREPARE_FOR_SUBMISSION", "WAITING_FOR_REVIEW", "IN_REVIEW", "PENDING_DEVELOPER_RELEASE", "PENDING_APPLE_RELEASE", "PROCESSING_FOR_DISTRIBUTION":
+	case "PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW", "WAITING_FOR_REVIEW", "IN_REVIEW", "PENDING_DEVELOPER_RELEASE", "PENDING_APPLE_RELEASE", "PROCESSING_FOR_DISTRIBUTION":
 		return true
 	default:
 		return false
