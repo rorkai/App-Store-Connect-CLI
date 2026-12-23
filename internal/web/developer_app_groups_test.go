@@ -12,7 +12,9 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
+	"testing/iotest"
 )
 
 func TestListDeveloperAppGroupsUsesPortalFormEndpoint(t *testing.T) {
@@ -2411,6 +2413,9 @@ func TestCreateDeveloperAppGroupReportsLostReplyAsUnverified(t *testing.T) {
 	for name, write := range map[string]func() (*http.Response, error){
 		"transport failure": abortDeveloperPortalResponse,
 		"server error":      developerPortalBadGatewayResponse,
+		"answer reset after acceptance": func() (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(iotest.ErrReader(syscall.ECONNRESET))}, nil
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			client := newDeveloperAppGroupsTestClient(t, func(requestNumber int, request *http.Request) (*http.Response, error) {
