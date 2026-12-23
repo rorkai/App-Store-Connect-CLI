@@ -428,15 +428,22 @@ cp "$BIN/template.png" "$3"
 
 func TestShotsMatrix_SelectionUsageErrors(t *testing.T) {
 	dir := t.TempDir()
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(dir, alias); err != nil {
+		alias = dir // The platform has no symlinks.
+	}
 	plan := filepath.Join(dir, "matrix.json")
 	writeShotsMatrixFile(t, filepath.Join(dir, "base.json"), `{"version":1,"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
 	for _, test := range []struct{ inputs, flag, value, want string }{
 		{`[]`, "--resume", "", "--resume requires inputs"},
 		{`["Missing.app"]`, "--resume", "", `inputs[0] "Missing.app"`},
-		{`["."]`, "--resume", "", "must not contain the output directory"},
+		{`["."]`, "--resume", "", "must not be or contain"},
+		{`["screenshots/matrix/review/manifest.json"]`, "--resume", "", "must not be or contain"},
+		{`["screenshots/matrix/raw/en-US"]`, "--device", "phone", "must not be or contain"},
 		{`[]`, "--locale", "fr-FR", `--locale "fr-FR" is not in the matrix plan`},
 		{`[]`, "--device", "tablet", `--device "tablet" is not in the matrix plan`},
 		{`[]`, "--content-variant", ",", "--content-variant must not be empty"},
+		{`["` + filepath.ToSlash(filepath.Join(alias, "screenshots", "matrix")) + `"]`, "--resume", "", "must not be or contain"},
 	} {
 		writeShotsMatrixFile(t, plan, `{"version":1,"base_plan":"base.json","inputs":`+test.inputs+`,"devices":[{"id":"phone","udid":"SIM"}],"locales":["en-US"],"appearances":["light"],"content_variants":[{"id":"default"}]}`)
 		args := []string{"screenshots", "matrix", "--plan", plan, test.flag}

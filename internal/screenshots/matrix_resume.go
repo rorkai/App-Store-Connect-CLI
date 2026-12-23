@@ -140,16 +140,10 @@ func (r *matrixResume) record(cell MatrixCellResult) {
 }
 
 // hashMatrixInputs returns one digest per plan input, resolved from baseDir.
-func hashMatrixInputs(ctx context.Context, baseDir string, inputs, outputDirs []string) ([]string, error) {
+func hashMatrixInputs(ctx context.Context, baseDir string, inputs []string) ([]string, error) {
 	digests := make([]string, len(inputs))
 	for i, input := range inputs {
-		path := resolveMatrixArtifactPath(baseDir, input)
-		for _, outputDir := range outputDirs {
-			if relative, err := filepath.Rel(path, outputDir); err == nil && filepath.IsLocal(relative) {
-				return nil, fmt.Errorf("inputs[%d] %q must not contain the output directory %q", i, input, outputDir)
-			}
-		}
-		digest, err := hashMatrixInput(ctx, path)
+		digest, err := hashMatrixInput(ctx, resolveMatrixArtifactPath(baseDir, input))
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()

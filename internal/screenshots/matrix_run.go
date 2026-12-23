@@ -96,12 +96,22 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 	if strings.TrimSpace(matrixPlan.Output.ReviewDir) == "" {
 		reviewDir = resolveMatrixArtifactPath(baseDir, defaultMatrixReviewDir)
 	}
+	outputs := matrixReviewOutputPaths(reviewDir)
+	for _, cell := range cells {
+		outputs = append(outputs, cell.RawPaths...)
+		if matrixPlan.Output.Frame.Enabled {
+			outputs = append(outputs, cell.FramedPaths...)
+		}
+	}
+	if err := validateMatrixInputs(baseDir, matrixPlan.Inputs, outputs); err != nil {
+		return nil, newMatrixValidationError(err)
+	}
 	var inputs []string
 	if options.Resume {
 		if len(matrixPlan.Inputs) == 0 {
 			return nil, &MatrixValidationError{Flag: "--resume", Err: errors.New("--resume requires inputs in the matrix plan, such as the path of the built app")}
 		}
-		if inputs, err = hashMatrixInputs(ctx, baseDir, matrixPlan.Inputs, []string{rawDir, framedDir, reviewDir}); err != nil {
+		if inputs, err = hashMatrixInputs(ctx, baseDir, matrixPlan.Inputs); err != nil {
 			if ctx.Err() != nil {
 				return nil, err
 			}
@@ -129,18 +139,7 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 		result.Cells[i] = newMatrixCellResult(cell)
 	}
 	if options.PrepareProgress != nil {
-		var paths []string
-		for _, name := range matrixReviewGeneratedFiles {
-			paths = append(paths, filepath.Join(reviewDir, name))
-		}
-		paths = append(paths, filepath.Join(reviewDir, matrixResumeStateName))
-		for _, cell := range cells {
-			paths = append(paths, cell.RawPaths...)
-			if matrixPlan.Output.Frame.Enabled {
-				paths = append(paths, cell.FramedPaths...)
-			}
-		}
-		if err := options.PrepareProgress(paths); err != nil {
+		if err := options.PrepareProgress(outputs); err != nil {
 			return nil, err
 		}
 	}

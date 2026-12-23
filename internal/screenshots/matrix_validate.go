@@ -328,14 +328,60 @@ func validateMatrixReviewDoesNotOverwritePlans(plan *MatrixPlan, baseDir string)
 			path:  filepath.Clean(resolveMatrixArtifactPath(planDir, reference)),
 		})
 	}
-	for _, generated := range matrixReviewGeneratedFiles {
-		generatedPath := filepath.Clean(filepath.Join(resolvedReviewDir, generated))
+	for _, generatedPath := range matrixReviewOutputPaths(resolvedReviewDir) {
 		for _, input := range inputs {
 			if matrixLexicalPathsEqual(generatedPath, input.path) || sameMatrixFile(generatedPath, input.path) {
 				return fmt.Errorf(
 					"output.review_dir would overwrite the %s at %q with the generated %s; use a different review_dir or plan filename",
-					input.label, input.path, generated,
+					input.label, input.path, filepath.Base(generatedPath),
 				)
+			}
+		}
+	}
+	return nil
+}
+
+// matrixReviewOutputPaths returns every file a run writes in reviewDir.
+func matrixReviewOutputPaths(reviewDir string) []string {
+	paths := []string{filepath.Join(reviewDir, matrixResumeStateName)}
+	for _, name := range matrixReviewGeneratedFiles {
+		paths = append(paths, filepath.Join(reviewDir, name))
+	}
+	return paths
+}
+
+// validateMatrixInputs rejects an input that is, or contains, one of the files
+// the run writes. Paths are compared where they physically are, as the rooted
+// writers resolve them.
+func validateMatrixInputs(baseDir string, inputs, outputs []string) error {
+	if len(inputs) == 0 {
+		return nil
+	}
+	physical := func(path string) string {
+		if resolved, ok := resolveMatrixPhysicalPath(path); ok {
+			return resolved
+		}
+		return path
+	}
+	directories := make(map[string]string)
+	for _, output := range outputs {
+		if directory := filepath.Dir(output); directories[directory] == "" {
+			directories[directory] = physical(directory)
+		}
+	}
+	for i, input := range inputs {
+		path := physical(resolveMatrixArtifactPath(baseDir, input))
+		foldCase := matrixFilesystemCaseInsensitive(path)
+		if foldCase {
+			path = strings.ToLower(path)
+		}
+		for _, output := range outputs {
+			target := filepath.Join(directories[filepath.Dir(output)], filepath.Base(output))
+			if foldCase {
+				target = strings.ToLower(target)
+			}
+			if relative, err := filepath.Rel(path, target); err == nil && filepath.IsLocal(relative) {
+				return fmt.Errorf("inputs[%d] %q must not be or contain %q, which the run writes", i, input, output)
 			}
 		}
 	}
