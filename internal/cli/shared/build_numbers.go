@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -264,6 +265,10 @@ func resolveBuildSelectionScope(ctx context.Context, stderr io.Writer, resolveAp
 	}, nil
 }
 
+// latestBuildVersionsPerRequest bounds the version IDs in one builds filter, so
+// an app with many versions does not produce an oversized URL.
+const latestBuildVersionsPerRequest = 100
+
 func resolveLatestBuildSelection(ctx context.Context, stderr io.Writer, resolveApp func(string) string, client *asc.Client, opts LatestBuildSelectionOptions, allowEmpty bool) (*latestBuildSelectionResult, error) {
 	selection, err := resolveBuildSelectionScope(ctx, stderr, resolveApp, client, opts, allowEmpty)
 	if err != nil {
@@ -294,45 +299,18 @@ func resolveLatestBuildSelection(ctx context.Context, stderr io.Writer, resolveA
 		if latestBuild == nil && !allowEmpty {
 			return nil, noLatestBuildFound(resolvedAppID, opts)
 		}
-	} else if len(preReleaseVersionIDs) == 1 {
-		buildOpts := []asc.BuildsOption{
-			asc.WithBuildsSort("-uploadedDate"),
-			asc.Limit[asc.BuildsOption](1),
-			asc.WithBuildsPreReleaseVersion(preReleaseVersionIDs[0]),
+	} else {
+		limit := 1
+		if len(preReleaseVersionIDs) > 1 {
+			// Builds of different versions can share an upload time; read a few
+			// so the tie is broken by ID below.
+			limit = 10
 		}
-		if len(opts.ProcessingStateValues) > 0 {
-			buildOpts = append(buildOpts, asc.WithBuildsProcessingStates(opts.ProcessingStateValues))
-		}
-		if opts.BuildAudienceType != "" {
-			buildOpts = append(buildOpts, asc.WithBuildsAudienceType(opts.BuildAudienceType))
-		}
-		if opts.ExcludeExpired {
-			buildOpts = append(buildOpts, asc.WithBuildsExpired(false))
-		}
-		requestCtx, cancel := contextWithTimeout(ctx)
-		builds, err := client.GetBuilds(requestCtx, resolvedAppID, buildOpts...)
-		cancel()
-		if err != nil {
-			return nil, fmt.Errorf("failed to fetch: %w", err)
-		}
-		if len(builds.Data) == 0 {
-			if !allowEmpty {
-				return nil, noLatestBuildFound(resolvedAppID, opts)
-			}
-		} else {
-			latestBuild = &asc.BuildResponse{
-				Data:  builds.Data[0],
-				Links: builds.Links,
-			}
-		}
-	} else if len(preReleaseVersionIDs) > 1 {
-		var newestBuild *asc.Resource[asc.BuildAttributes]
-
-		for _, prvID := range preReleaseVersionIDs {
+		for versionIDs := range slices.Chunk(preReleaseVersionIDs, latestBuildVersionsPerRequest) {
 			buildOpts := []asc.BuildsOption{
 				asc.WithBuildsSort("-uploadedDate"),
-				asc.Limit[asc.BuildsOption](1),
-				asc.WithBuildsPreReleaseVersion(prvID),
+				asc.Limit[asc.BuildsOption](limit),
+				asc.WithBuildsPreReleaseVersions(versionIDs),
 			}
 			if len(opts.ProcessingStateValues) > 0 {
 				buildOpts = append(buildOpts, asc.WithBuildsProcessingStates(opts.ProcessingStateValues))
@@ -349,23 +327,17 @@ func resolveLatestBuildSelection(ctx context.Context, stderr io.Writer, resolveA
 			if err != nil {
 				return nil, fmt.Errorf("failed to fetch: %w", err)
 			}
-			if len(builds.Data) > 0 {
-				candidate := builds.Data[0]
-				if newestBuild == nil || isMoreRecentUploadedBuild(candidate, *newestBuild) {
-					selected := candidate
-					newestBuild = &selected
+			for _, candidate := range builds.Data {
+				if latestBuild == nil || isMoreRecentUploadedBuild(candidate, latestBuild.Data) {
+					latestBuild = &asc.BuildResponse{Data: candidate}
+					if len(preReleaseVersionIDs) == 1 {
+						latestBuild.Links = builds.Links
+					}
 				}
 			}
 		}
-
-		if newestBuild == nil {
-			if !allowEmpty {
-				return nil, noLatestBuildFound(resolvedAppID, opts)
-			}
-		} else {
-			latestBuild = &asc.BuildResponse{
-				Data: *newestBuild,
-			}
+		if latestBuild == nil && !allowEmpty {
+			return nil, noLatestBuildFound(resolvedAppID, opts)
 		}
 	}
 
