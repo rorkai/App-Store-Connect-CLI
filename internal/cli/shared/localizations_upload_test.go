@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -902,6 +903,37 @@ func TestUploadVersionLocalizations_DoesNotRetryWhenErrorIsUnrelated(t *testing.
 	}
 	if len(client.updateCalls) != 1 {
 		t.Fatalf("expected a single update attempt, got %d", len(client.updateCalls))
+	}
+}
+
+func TestUploadVersionLocalizations_ReportsRefusedWhatsNewText(t *testing.T) {
+	const detail = "What's New In This Version in English (U.S.) must not contain markup language (for example, HTML tags)."
+	client := &stubVersionLocalizationClient{
+		getResp: &asc.AppStoreVersionLocalizationsResponse{
+			Data: []asc.Resource[asc.AppStoreVersionLocalizationAttributes]{
+				{ID: "existing-loc", Attributes: asc.AppStoreVersionLocalizationAttributes{Locale: "en-US"}},
+			},
+		},
+		updateErrs: []error{&asc.APIError{
+			StatusCode: http.StatusConflict,
+			Code:       "ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS",
+			Title:      "An attribute value has invalid characters.",
+			Detail:     detail,
+			Entries:    []asc.APIErrorEntry{{Code: "ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS", Detail: detail}},
+		}},
+	}
+
+	results, err := DefaultDeps().UploadVersionLocalizations(context.Background(), client, "version-id", map[string]map[string]string{
+		"en-US": {"description": "A description", "whatsNew": "Bug fixes <!-- draft -->"},
+	}, false)
+	if err == nil || !strings.Contains(err.Error(), detail) {
+		t.Fatalf("expected the refusal of the release notes, got %v", err)
+	}
+	if len(results) != 1 || results[0].Status != "failed" {
+		t.Fatalf("expected a failed locale, got %+v", results)
+	}
+	if len(client.updateCalls) != 1 {
+		t.Fatalf("expected the notes not to be dropped in a second update, got %d updates", len(client.updateCalls))
 	}
 }
 
