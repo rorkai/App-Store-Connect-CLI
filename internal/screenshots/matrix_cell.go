@@ -127,6 +127,7 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 			result.Status = MatrixCellSuccess
 			result.FailureStage = ""
 			result.FailureCode = ""
+			result.simulatorNotReady = false
 			result.Error = nil
 			deps.finishAttemptProgress(result)
 			break
