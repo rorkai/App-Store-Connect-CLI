@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -195,7 +196,11 @@ func certificateCreateRefused(err error) bool {
 }
 
 func shellQuoteOrRaw(path string) string {
-	if quoted, ok := shared.ShellQuote(path); ok {
+	return shellQuoteOrRawForOS(path, runtime.GOOS)
+}
+
+func shellQuoteOrRawForOS(path, goos string) string {
+	if quoted, ok := shared.ShellQuoteForOS(path, goos); ok {
 		return quoted
 	}
 	return path
