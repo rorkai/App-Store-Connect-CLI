@@ -1088,6 +1088,21 @@ func TestSigningSyncPushKeepsNewPrivateKeyUntilPublished(t *testing.T) {
 	}
 }
 
+// The Windows CI job does not run this package, so the Windows form of the
+// path that the kept-key error prints is checked here for every system.
+func TestKeptKeyPathIsOneWindowsArgument(t *testing.T) {
+	for path, want := range map[string]string{
+		`C:\Users\John Doe\Temp\created.p12`: `"C:\Users\John Doe\Temp\created.p12"`,
+		`C:\Users\100% Doe\created.p12`:      `C:\Users\100% Doe\created.p12`,
+		`C:\Users\$John Doe\created.p12`:     `C:\Users\$John Doe\created.p12`,
+		`C:\Users\John Doe\`:                 `C:\Users\John Doe\`,
+	} {
+		if got := shellQuoteOrRawForOS(path, "windows"); got != want {
+			t.Errorf("shellQuoteOrRawForOS(%s) = %s, want %s", path, got, want)
+		}
+	}
+}
+
 func pushOneBundleWithNewCertificate(t *testing.T, client *asc.Client, remoteURL string) (string, error) {
 	t.Helper()
 	_, stderr, err := pushSigningIdentity(t, context.Background(), client, "--bundle-id", "com.example.new", "--repo", remoteURL, "--create-missing-certificate")
