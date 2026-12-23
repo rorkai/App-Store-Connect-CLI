@@ -367,6 +367,16 @@ func (d *Deps) UpdateFlagRequired(fs *flag.FlagSet, updateFlags ...any) error {
 	return updateFlagRequiredTo(d.IO.ErrOut, fs, updateFlags...)
 }
 
+// WarnEmptyUpdateFlags writes a warning to d's stderr for each named flag that
+// was passed with an empty value, because an empty value updates nothing.
+func (d *Deps) WarnEmptyUpdateFlags(fs *flag.FlagSet, names ...string) {
+	for _, name := range names {
+		if FlagProvided(fs, name) && fs.Lookup(name).Value.String() == "" {
+			fmt.Fprintf(d.IO.ErrOut, "Warning: --%s is empty, so that field is left unchanged\n", name)
+		}
+	}
+}
+
 // RejectNextFlagConflicts rejects explicitly provided query flags when --next
 // supplies the complete continuation request, including its query string. The
 // "Error:" line goes to d's stderr.

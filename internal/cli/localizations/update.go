@@ -212,12 +212,13 @@ At least one field flag must be provided.`,
 						"--type",
 					)
 				}
+				if err := emptyClearableFlagError(d, fs, normalizedType); err != nil {
+					return err
+				}
 				if !hasAnyAppInfoField(params) {
-					if err := emptyClearableFlagError(d, fs, normalizedType); err != nil {
-						return err
-					}
 					return d.UpdateFlagRequired(fs, name, subtitle, clearSubtitle, privacyPolicyURL, clearPrivacyPolicyURL, privacyChoicesURL, privacyPolicyText)
 				}
+				d.WarnEmptyUpdateFlags(fs, appInfoFieldNames...)
 				return updateAppInfoLocalization(ctx, d, params)
 			case shared.LocalizationTypeVersion:
 				params := updateVersionParams{
@@ -243,12 +244,13 @@ At least one field flag must be provided.`,
 						"--type",
 					)
 				}
+				if err := emptyClearableFlagError(d, fs, normalizedType); err != nil {
+					return err
+				}
 				if !hasAnyVersionField(params) {
-					if err := emptyClearableFlagError(d, fs, normalizedType); err != nil {
-						return err
-					}
 					return d.UpdateFlagRequired(fs, description, keywords, whatsNew, promotionalText, clearPromotionalText, supportURL, marketingURL)
 				}
+				d.WarnEmptyUpdateFlags(fs, versionFieldNames...)
 				return updateVersionLocalization(ctx, d, params)
 			default:
 				return fmt.Errorf("localizations update: unsupported type %q", normalizedType)
@@ -296,11 +298,10 @@ func validateClearFlags(d *shared.Deps, fs *flag.FlagSet, normalizedType string)
 	return nil
 }
 
-// emptyClearableFlagError points an empty set flag to its clear flag when
-// that empty value is the only update requested.
+// emptyClearableFlagError points an empty set flag to its clear flag.
 func emptyClearableFlagError(d *shared.Deps, fs *flag.FlagSet, normalizedType string) error {
 	for _, rule := range clearFlagRules {
-		if normalizedType != rule.supportedLocType || !shared.FlagProvided(fs, rule.setFlag) || strings.TrimSpace(fs.Lookup(rule.setFlag).Value.String()) != "" {
+		if normalizedType != rule.supportedLocType || !shared.FlagProvided(fs, rule.setFlag) || fs.Lookup(rule.setFlag).Value.String() != "" {
 			continue
 		}
 		return shared.WithDiagnostic(d.UsageErrorf(

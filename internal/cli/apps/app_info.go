@@ -446,15 +446,16 @@ Examples:
 			if fromDirValue != "" && hasInlineUpdates {
 				return d.InvalidUsageError("--from-dir cannot be used with inline update flags")
 			}
+			if shared.FlagProvided(fs, "promotional-text") && strings.TrimSpace(*promotionalText) == "" {
+				return shared.WithDiagnostic(d.UsageError("--promotional-text is empty; to remove the promotional text, run: asc localizations update --version VERSION_ID --locale LOCALE --clear-promotional-text --confirm"), shared.DiagnosticInvalidInput, "--promotional-text")
+			}
 			if fromDirValue == "" && !hasInlineUpdates && copyFromLocaleValue == "" {
-				if shared.FlagProvided(fs, "promotional-text") && strings.TrimSpace(*promotionalText) == "" {
-					return shared.WithDiagnostic(d.UsageError("--promotional-text is empty; to remove the promotional text, run: asc localizations update --version VERSION_ID --locale LOCALE --clear-promotional-text --confirm"), shared.DiagnosticInvalidInput, "--promotional-text")
-				}
 				return d.UpdateFlagRequired(fs, copyFromLocale, fromDir, description, keywords, supportURL, marketingURL, promotionalText, whatsNew)
 			}
 			if err := shared.ValidateVersionLocalizationAttributes(inlineAttrs); err != nil {
 				return d.UsageErr(err)
 			}
+			d.WarnEmptyUpdateFlags(fs, "description", "keywords", "support-url", "marketing-url", "whats-new")
 
 			var valuesByLocale map[string]asc.AppStoreVersionLocalizationAttributes
 			if fromDirValue != "" {
