@@ -727,7 +727,7 @@ func mobileProvisionContainsCertificate(profile reconcileMobileProvision, wanted
 func entitlementsContain(profile, target map[string]any) bool {
 	for key, wanted := range target {
 		actual, ok := profile[key]
-		if !ok || !entitlementValueContains(actual, wanted) {
+		if !ok || (!signingResignProfilePermitsAnyList(key, actual, wanted) && !entitlementValueContains(actual, wanted)) {
 			return false
 		}
 	}

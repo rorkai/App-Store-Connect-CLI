@@ -831,22 +831,44 @@ func ensureReconcileProfile(ctx context.Context, clock func() time.Time, client 
 		// A 409 or uncertain response is accepted only if a reread proves the
 		// requested profile name and exact suitability.
 		profiles, readErr := getAllBundleProfiles(ctx, client, bundle.ID)
-		if readErr == nil {
-			for _, profile := range profiles {
-				if profile.Attributes.Name == profileName {
-					if verified, content, verifyErr := fetchVerifiedProfileContent(ctx, clock, client, profile.ID, plan, devicesFile, target); verifyErr == nil {
-						return verified, content, nil
-					}
-				}
+		if readErr != nil {
+			return nil, nil, err
+		}
+		nameTaken := asc.IsProfileNameTakenError(err)
+		heldByUnusable := false
+		for _, profile := range profiles {
+			if profile.Attributes.Name != profileName {
+				continue
+			}
+			verified, content, verifyErr := fetchVerifiedProfileContent(ctx, clock, client, profile.ID, plan, devicesFile, target)
+			if verifyErr == nil {
+				return verified, content, nil
+			}
+			if reconcileProfileUnusable(profile, clock()) {
+				heldByUnusable = true
+			} else if nameTaken {
+				// A new profile would most likely fail the same check, and
+				// every retry would leave one more active profile behind.
+				return nil, nil, fmt.Errorf("profile %s already has the name %q but does not fit the plan: %w", profile.ID, profileName, verifyErr)
 			}
 		}
-		// An unsuitable profile, such as an INVALID one, holds its name until it
-		// is deleted, and reconcile never deletes, so try the next name.
-		if !asc.IsProfileNameTakenError(err) || rotation > maxProfileNameRotations {
+		// An invalid or expired profile holds its name until it is deleted, and
+		// reconcile never deletes, so try the next name.
+		if !nameTaken || !heldByUnusable || rotation > maxProfileNameRotations {
 			return nil, nil, err
 		}
 		profileName = fmt.Sprintf("%s %d", action.ProfileName, rotation)
 	}
+}
+
+// reconcileProfileUnusable reports whether a profile can never fit a plan
+// again because it is not active or has expired.
+func reconcileProfileUnusable(profile asc.Resource[asc.ProfileAttributes], now time.Time) bool {
+	if profile.Attributes.ProfileState != asc.ProfileStateActive {
+		return true
+	}
+	expires, err := time.Parse(time.RFC3339, strings.TrimSpace(profile.Attributes.ExpirationDate))
+	return err == nil && !expires.After(now)
 }
 
 func verifyReconcileBundleCapabilities(ctx context.Context, client *asc.Client, bundleResourceID string, entitlements map[string]any) error {
