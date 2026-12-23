@@ -147,10 +147,9 @@ func shouldRenderConciseUnknownChild(root *ffcli.Command, analysis invocationAna
 	return analysis.command == root || !preservesLegacyChild(analysis, commandName)
 }
 
-func printConciseUnknownCommand(stderr io.Writer, analysis invocationAnalysis, commandName string) string {
+func printConciseUnknownCommand(stderr io.Writer, analysis invocationAnalysis, commandName string, suggestions []string) string {
 	fmt.Fprintf(stderr, "Error: %s\n", unknownCommandError(analysis, commandName))
 
-	suggestions := unknownChildSuggestions(analysis.command, commandName, analysis.unknownToken)
 	if len(suggestions) > 0 {
 		fmt.Fprintln(stderr, "Try:")
 		for _, suggestion := range suggestions {

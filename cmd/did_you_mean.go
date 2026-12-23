@@ -785,3 +785,28 @@ func unknownChildSuggestions(command *ffcli.Command, commandName, token string) 
 	}
 	return suggestions
 }
+
+// enclosingGroupSuggestions names the nearest enclosing group's child group
+// spelled exactly like token, for a resource looked up one level too deep:
+// `asc web apps privacy` is `asc web privacy`. Leaf commands are left out: a
+// root leaf such as `version` says nothing about the resource the caller meant.
+func enclosingGroupSuggestions(root *ffcli.Command, commandName, token string) []string {
+	name := kebabToken(token)
+	if isGenericChildVerb(name) {
+		return nil
+	}
+	path := strings.Fields(commandName)[1:]
+	for depth := len(path) - 1; depth >= 0; depth-- {
+		if path[depth] == name {
+			continue
+		}
+		enclosing := resolveCommandPath(root, path[:depth])
+		if !slices.Contains(visibleSubcommandNames(enclosing), name) {
+			continue
+		}
+		if child := findDirectSubcommand(enclosing, name); child != nil && len(child.Subcommands) > 0 {
+			return []string{strings.Join(append([]string{"asc"}, append(path[:depth:depth], name)...), " ") + " --help"}
+		}
+	}
+	return nil
+}

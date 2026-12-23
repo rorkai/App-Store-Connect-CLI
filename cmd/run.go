@@ -467,12 +467,20 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	if shouldRenderConciseUnknownChild(root, analysis, commandName) {
 		failureType = "unknown_command"
 		suggestFrom := analysis
-		if analysis.command == root && len(unknownChildSuggestions(root, commandName, analysis.unknownToken)) == 0 {
+		suggestions := unknownChildSuggestions(analysis.command, commandName, analysis.unknownToken)
+		if len(suggestions) == 0 {
 			// The root holds only top-level names, so naming a nested command
-			// (`asc diagnostics`) needs every command built.
-			suggestFrom.command = &ffcli.Command{Name: root.Name, Subcommands: registry.NewCatalogWithDeps(versionInfo, d).All()}
+			// (`asc diagnostics`) or an enclosing group's (`asc signing
+			// certificates`) needs every command built.
+			catalogRoot := &ffcli.Command{Name: root.Name, Subcommands: registry.NewCatalogWithDeps(versionInfo, d).All()}
+			if analysis.command == root {
+				suggestFrom.command = catalogRoot
+				suggestions = unknownChildSuggestions(catalogRoot, commandName, analysis.unknownToken)
+			} else {
+				suggestions = enclosingGroupSuggestions(catalogRoot, commandName, analysis.unknownToken)
+			}
 		}
-		diagnosticHint = printConciseUnknownCommand(d.IO.ErrOut, suggestFrom, commandName)
+		diagnosticHint = printConciseUnknownCommand(d.IO.ErrOut, suggestFrom, commandName, suggestions)
 		diagnosticErr = unknownCommandError(analysis, commandName)
 		if err := writeUsageJUnitReport(commandName, diagnosticErr); err != nil {
 			diagnosticErr = err
