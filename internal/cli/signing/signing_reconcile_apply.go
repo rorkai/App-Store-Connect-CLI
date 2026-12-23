@@ -822,23 +822,31 @@ func ensureReconcileProfile(ctx context.Context, clock func() time.Time, client 
 			return fetchVerifiedProfileContent(ctx, clock, client, candidate.Profile.ID, plan, devicesFile, target)
 		}
 	}
-	created, err := client.CreateProfile(ctx, asc.ProfileCreateAttributes{Name: action.ProfileName, ProfileType: reconcileProfileType}, bundle.ID, []string{plan.Certificate.ID}, deviceIDs)
-	if err != nil {
+	profileName := action.ProfileName
+	for rotation := 2; ; rotation++ {
+		created, err := client.CreateProfile(ctx, asc.ProfileCreateAttributes{Name: profileName, ProfileType: reconcileProfileType}, bundle.ID, []string{plan.Certificate.ID}, deviceIDs)
+		if err == nil {
+			return fetchVerifiedProfileContent(ctx, clock, client, created.Data.ID, plan, devicesFile, target)
+		}
 		// A 409 or uncertain response is accepted only if a reread proves the
-		// deterministic profile name and exact suitability.
+		// requested profile name and exact suitability.
 		profiles, readErr := getAllBundleProfiles(ctx, client, bundle.ID)
 		if readErr == nil {
 			for _, profile := range profiles {
-				if profile.Attributes.Name == action.ProfileName {
+				if profile.Attributes.Name == profileName {
 					if verified, content, verifyErr := fetchVerifiedProfileContent(ctx, clock, client, profile.ID, plan, devicesFile, target); verifyErr == nil {
 						return verified, content, nil
 					}
 				}
 			}
 		}
-		return nil, nil, err
+		// An unsuitable profile, such as an INVALID one, holds its name until it
+		// is deleted, and reconcile never deletes, so try the next name.
+		if !asc.IsProfileNameTakenError(err) || rotation > maxProfileNameRotations {
+			return nil, nil, err
+		}
+		profileName = fmt.Sprintf("%s %d", action.ProfileName, rotation)
 	}
-	return fetchVerifiedProfileContent(ctx, clock, client, created.Data.ID, plan, devicesFile, target)
 }
 
 func verifyReconcileBundleCapabilities(ctx context.Context, client *asc.Client, bundleResourceID string, entitlements map[string]any) error {
