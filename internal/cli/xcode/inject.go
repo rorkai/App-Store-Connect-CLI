@@ -468,6 +468,7 @@ func readXcodeInjectManifest(path string) (xcodeInjectManifest, error) {
 	var manifest xcodeInjectManifest
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
+	decoder.UseNumber()
 	if err := decoder.Decode(&manifest); err != nil {
 		return xcodeInjectManifest{}, newXcodeInjectUsageError("failed to parse --manifest: %v", err)
 	}
@@ -509,7 +510,11 @@ func planXcodeInjectOutput(root rootfs.Root, baseDir, displayBase string, values
 		if err != nil {
 			return xcodeInjectOutputPlan{}, err
 		}
-		payload, err := plist.Marshal(renderedValues, plist.XMLFormat)
+		plistValues, err := xcodeInjectPlistValue(renderedValues)
+		if err != nil {
+			return xcodeInjectOutputPlan{}, err
+		}
+		payload, err := plist.Marshal(plistValues, plist.XMLFormat)
 		if err != nil {
 			return xcodeInjectOutputPlan{}, err
 		}
@@ -583,6 +588,39 @@ func renderXcodeInjectValue(value any, values map[string]any) (any, error) {
 	default:
 		return value, nil
 	}
+}
+
+// xcodeInjectPlistValue replaces the manifest's JSON numbers in rendered values,
+// because the plist encoder would write them as strings.
+func xcodeInjectPlistValue(value any) (any, error) {
+	switch typed := value.(type) {
+	case json.Number:
+		if integer, err := typed.Int64(); err == nil {
+			return integer, nil
+		}
+		number, err := typed.Float64()
+		if err != nil {
+			return nil, newXcodeInjectUsageError("number %s is out of range", typed)
+		}
+		return number, nil
+	case []any:
+		for index, item := range typed {
+			converted, err := xcodeInjectPlistValue(item)
+			if err != nil {
+				return nil, err
+			}
+			typed[index] = converted
+		}
+	case map[string]any:
+		for key, item := range typed {
+			converted, err := xcodeInjectPlistValue(item)
+			if err != nil {
+				return nil, err
+			}
+			typed[key] = converted
+		}
+	}
+	return value, nil
 }
 
 func renderXcodeInjectString(input string, values map[string]any) (string, error) {
