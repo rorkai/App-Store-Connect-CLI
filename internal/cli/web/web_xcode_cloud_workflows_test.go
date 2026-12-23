@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
@@ -1349,5 +1350,9 @@ func TestWorkflowsCreateUnknownOutcomeNamesGeneratedID(t *testing.T) {
 	}
 	if hint := errfmt.Classify(err).Hint; !strings.Contains(hint, `--workflow-id "`+workflowID+`"`) {
 		t.Fatalf("hint = %q, want a rerun with the same workflow ID", hint)
+	}
+	// JSON output leaves out the message that names the generated ID.
+	if hint := shared.JSONRecoveryHint(err); strings.Contains(hint, "WORKFLOW_ID") || !strings.Contains(hint, "asc web xcode-cloud workflows list --product-id PRODUCT_ID") {
+		t.Fatalf("JSON hint = %q, want a check that works without the generated ID", hint)
 	}
 }

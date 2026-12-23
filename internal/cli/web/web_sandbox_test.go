@@ -764,4 +764,11 @@ func TestWebSandboxCreateReportsUnknownOutcome(t *testing.T) {
 	if hint := errfmt.Classify(err).Hint; !strings.Contains(hint, "asc sandbox list --email ") || !strings.Contains(hint, "jane@example.com") || !strings.Contains(hint, "--paginate") {
 		t.Fatalf("hint = %q, want the command that checks every tester", hint)
 	}
+
+	d.RecordTypedFlagValue(cmd.FlagSet.Lookup("email"), "@env:TESTER_EMAIL")
+	hint := errfmt.Classify(cmd.Exec(context.Background(), nil)).Hint
+	quoted, _ := shared.ShellQuote("@env:TESTER_EMAIL")
+	if !strings.Contains(hint, "--email "+quoted+" ") || strings.Contains(hint, "jane@example.com") {
+		t.Fatalf("hint = %q, want the email as typed", hint)
+	}
 }
