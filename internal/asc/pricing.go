@@ -24,6 +24,8 @@ type TerritoryAvailabilityAttributes struct {
 	PreOrderEnabled     bool     `json:"preOrderEnabled,omitempty"`
 	PreOrderPublishDate string   `json:"preOrderPublishDate,omitempty"`
 	ContentStatuses     []string `json:"contentStatuses,omitempty"`
+
+	api apiAttributes
 }
 
 // Response types

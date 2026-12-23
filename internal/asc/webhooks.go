@@ -34,6 +34,16 @@ var ValidWebhookEventTypes = []string{
 	string(WebhookEventBuildUploadStateUpdated),
 }
 
+// WebhookAttributes describes a webhook.
+type WebhookAttributes struct {
+	Enabled    bool               `json:"enabled,omitempty"`
+	EventTypes []WebhookEventType `json:"eventTypes,omitempty"`
+	Name       string             `json:"name,omitempty"`
+	URL        string             `json:"url,omitempty"`
+
+	api apiAttributes
+}
+
 // WebhooksResponse is the response from webhook list endpoints.
 type WebhooksResponse = Response[WebhookAttributes]
 

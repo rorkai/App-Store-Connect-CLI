@@ -35,6 +35,8 @@ type NominationAttributes struct {
 	LaunchInSelectMarketsFirst bool            `json:"launchInSelectMarketsFirst,omitempty"`
 	Notes                      string          `json:"notes,omitempty"`
 	PreOrderEnabled            bool            `json:"preOrderEnabled,omitempty"`
+
+	api apiAttributes
 }
 
 // NominationCreateAttributes describes attributes for creating a nomination.

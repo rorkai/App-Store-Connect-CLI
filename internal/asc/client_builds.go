@@ -107,6 +107,8 @@ type BuildIconAttributes struct {
 	IconType  IconAssetType `json:"iconType,omitempty"`
 	Masked    bool          `json:"masked,omitempty"`
 	Name      string        `json:"name,omitempty"`
+
+	api apiAttributes
 }
 
 // BuildIconsResponse is the response from build icons endpoint.

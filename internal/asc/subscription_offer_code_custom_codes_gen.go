@@ -9,15 +9,6 @@ import (
 	"strings"
 )
 
-// SubscriptionOfferCodeCustomCodeAttributes is the attributes object of the SubscriptionOfferCodeCustomCode schema.
-type SubscriptionOfferCodeCustomCodeAttributes struct {
-	CustomCode     string `json:"customCode,omitempty"`
-	NumberOfCodes  int    `json:"numberOfCodes,omitempty"`
-	CreatedDate    string `json:"createdDate,omitempty"`
-	ExpirationDate string `json:"expirationDate,omitempty"`
-	Active         bool   `json:"active,omitempty"`
-}
-
 // SubscriptionOfferCodeCustomCodeCreateAttributes is the data.attributes object of the SubscriptionOfferCodeCustomCodeCreateRequest schema.
 type SubscriptionOfferCodeCustomCodeCreateAttributes struct {
 	CustomCode     string  `json:"customCode"`

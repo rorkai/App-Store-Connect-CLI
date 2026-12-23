@@ -8,21 +8,6 @@ import (
 	"strings"
 )
 
-// ScmPullRequestAttributes is the attributes object of the ScmPullRequest schema.
-type ScmPullRequestAttributes struct {
-	Title                      string `json:"title,omitempty"`
-	Number                     int    `json:"number,omitempty"`
-	WebURL                     string `json:"webUrl,omitempty"`
-	SourceRepositoryOwner      string `json:"sourceRepositoryOwner,omitempty"`
-	SourceRepositoryName       string `json:"sourceRepositoryName,omitempty"`
-	SourceBranchName           string `json:"sourceBranchName,omitempty"`
-	DestinationRepositoryOwner string `json:"destinationRepositoryOwner,omitempty"`
-	DestinationRepositoryName  string `json:"destinationRepositoryName,omitempty"`
-	DestinationBranchName      string `json:"destinationBranchName,omitempty"`
-	IsClosed                   bool   `json:"isClosed,omitempty"`
-	IsCrossRepository          bool   `json:"isCrossRepository,omitempty"`
-}
-
 // GetScmPullRequest sends GET /v1/scmPullRequests/{id} (scmPullRequests_getInstance).
 func (c *Client) GetScmPullRequest(ctx context.Context, pullRequestID string) (*ScmPullRequestResponse, error) {
 	return getJSON[ScmPullRequestResponse](ctx, c, readRequest{

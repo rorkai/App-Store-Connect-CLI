@@ -2,7 +2,6 @@
   "tag": "AppTags",
   "file": "app_tags_gen.go",
   "types": [
-    "AppTagAttributes",
     "AppTagResponse",
     "AppTagUpdateAttributes",
     "AppTagUpdateData",

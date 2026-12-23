@@ -287,3 +287,153 @@ func (a CustomerReviewAttributes) MarshalJSON() ([]byte, error) {
 	type alias CustomerReviewAttributes
 	return a.api.marshal(alias(a))
 }
+
+func (a *AppTagAttributes) UnmarshalJSON(data []byte) error {
+	type alias AppTagAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a AppTagAttributes) MarshalJSON() ([]byte, error) {
+	type alias AppTagAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *BackgroundAssetAttributes) UnmarshalJSON(data []byte) error {
+	type alias BackgroundAssetAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a BackgroundAssetAttributes) MarshalJSON() ([]byte, error) {
+	type alias BackgroundAssetAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *BuildIconAttributes) UnmarshalJSON(data []byte) error {
+	type alias BuildIconAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a BuildIconAttributes) MarshalJSON() ([]byte, error) {
+	type alias BuildIconAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *NominationAttributes) UnmarshalJSON(data []byte) error {
+	type alias NominationAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a NominationAttributes) MarshalJSON() ([]byte, error) {
+	type alias NominationAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *AppClipAdvancedExperienceAttributes) UnmarshalJSON(data []byte) error {
+	type alias AppClipAdvancedExperienceAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a AppClipAdvancedExperienceAttributes) MarshalJSON() ([]byte, error) {
+	type alias AppClipAdvancedExperienceAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *TerritoryAvailabilityAttributes) UnmarshalJSON(data []byte) error {
+	type alias TerritoryAvailabilityAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a TerritoryAvailabilityAttributes) MarshalJSON() ([]byte, error) {
+	type alias TerritoryAvailabilityAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *WebhookAttributes) UnmarshalJSON(data []byte) error {
+	type alias WebhookAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a WebhookAttributes) MarshalJSON() ([]byte, error) {
+	type alias WebhookAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *SubscriptionGracePeriodAttributes) UnmarshalJSON(data []byte) error {
+	type alias SubscriptionGracePeriodAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a SubscriptionGracePeriodAttributes) MarshalJSON() ([]byte, error) {
+	type alias SubscriptionGracePeriodAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *SubscriptionOfferCodeAttributes) UnmarshalJSON(data []byte) error {
+	type alias SubscriptionOfferCodeAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a SubscriptionOfferCodeAttributes) MarshalJSON() ([]byte, error) {
+	type alias SubscriptionOfferCodeAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *SubscriptionOfferCodeCustomCodeAttributes) UnmarshalJSON(data []byte) error {
+	type alias SubscriptionOfferCodeCustomCodeAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a SubscriptionOfferCodeCustomCodeAttributes) MarshalJSON() ([]byte, error) {
+	type alias SubscriptionOfferCodeCustomCodeAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *SubscriptionOfferCodeOneTimeUseCodeAttributes) UnmarshalJSON(data []byte) error {
+	type alias SubscriptionOfferCodeOneTimeUseCodeAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a SubscriptionOfferCodeOneTimeUseCodeAttributes) MarshalJSON() ([]byte, error) {
+	type alias SubscriptionOfferCodeOneTimeUseCodeAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *InAppPurchaseOfferCodeAttributes) UnmarshalJSON(data []byte) error {
+	type alias InAppPurchaseOfferCodeAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a InAppPurchaseOfferCodeAttributes) MarshalJSON() ([]byte, error) {
+	type alias InAppPurchaseOfferCodeAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *InAppPurchaseOfferCodeCustomCodeAttributes) UnmarshalJSON(data []byte) error {
+	type alias InAppPurchaseOfferCodeCustomCodeAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a InAppPurchaseOfferCodeCustomCodeAttributes) MarshalJSON() ([]byte, error) {
+	type alias InAppPurchaseOfferCodeCustomCodeAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *InAppPurchaseOfferCodeOneTimeUseCodeAttributes) UnmarshalJSON(data []byte) error {
+	type alias InAppPurchaseOfferCodeOneTimeUseCodeAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a InAppPurchaseOfferCodeOneTimeUseCodeAttributes) MarshalJSON() ([]byte, error) {
+	type alias InAppPurchaseOfferCodeOneTimeUseCodeAttributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *ScmPullRequestAttributes) UnmarshalJSON(data []byte) error {
+	type alias ScmPullRequestAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a ScmPullRequestAttributes) MarshalJSON() ([]byte, error) {
+	type alias ScmPullRequestAttributes
+	return a.api.marshal(alias(a))
+}

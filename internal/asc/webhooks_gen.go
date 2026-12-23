@@ -10,14 +10,6 @@ import (
 	"strings"
 )
 
-// WebhookAttributes is the attributes object of the Webhook schema.
-type WebhookAttributes struct {
-	Enabled    bool               `json:"enabled,omitempty"`
-	EventTypes []WebhookEventType `json:"eventTypes,omitempty"`
-	Name       string             `json:"name,omitempty"`
-	URL        string             `json:"url,omitempty"`
-}
-
 // WebhookCreateAttributes is the data.attributes object of the WebhookCreateRequest schema.
 type WebhookCreateAttributes struct {
 	Enabled    bool               `json:"enabled"`
