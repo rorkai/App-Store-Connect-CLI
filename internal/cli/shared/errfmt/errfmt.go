@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -61,6 +62,9 @@ func AppIDNotFoundHint(err error) string {
 const BlockedNetworkHint = "The request never reached the server: the connection was blocked, a proxy refused it, or the host name did not resolve. If asc runs in a sandbox without network access (for example an AI agent's), allow network access for asc to the host named in the error and run it again; otherwise check your connection, firewall, VPN, and proxy settings (HTTPS_PROXY)."
 
 func forbiddenRoleHint(path string, err error) string {
+	if hint := accountHolderCertificateHint(err); hint != "" {
+		return hint
+	}
 	if hint := analyticsForbiddenHint(err); hint != "" {
 		return hint
 	}
@@ -72,6 +76,24 @@ func forbiddenRoleHint(path string, err error) string {
 	default:
 		return ""
 	}
+}
+
+// accountHolderCertificateHint covers certificates only the Account Holder can
+// create, such as Developer ID. Team API keys cannot have the Account Holder
+// role and Individual keys cannot access provisioning endpoints, so advice to
+// change the key would mislead.
+func accountHolderCertificateHint(err error) string {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr == nil {
+		return ""
+	}
+	method, requestPath := apiErr.RejectedRequest()
+	if method != http.MethodPost || requestPath != "/v1/certificates" || !slices.ContainsFunc(apiErr.AllDetails, func(detail string) bool {
+		return strings.Contains(strings.ToLower(detail), "only be performed by the account holder")
+	}) {
+		return ""
+	}
+	return "Apple lets only the Account Holder create this certificate, and no API key can do it. Have the Account Holder create it at https://developer.apple.com/account/resources/certificates/add."
 }
 
 var provisioningCommandGroups = []string{
