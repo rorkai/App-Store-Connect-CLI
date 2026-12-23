@@ -55,6 +55,8 @@ Optional columns:
   offer_mode, offer_duration, number_of_periods, start_date, end_date, price_point_id,
   target_subscription_plan_type
 
+price_point_id is required in rows with a paid offer mode.
+
 Header aliases:
   price_point -> price_point_id
 

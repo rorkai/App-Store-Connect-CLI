@@ -267,7 +267,7 @@ func newSubscriptionsIntroductoryOffersCreateCommand(d *shared.Deps) *ffcli.Comm
 	endDate := fs.String("end-date", "", "End date (YYYY-MM-DD)")
 	territory := fs.String("territory", "", "Territory for the offer (accepts alpha-2, alpha-3, or exact English country name; required unless --all-territories)")
 	allTerritories := fs.Bool("all-territories", false, "Create introductory offers for all current subscription availability territories")
-	pricePoint := shared.BindResourceIDFlag(fs, "price-point", "subscriptionPricePoints", "Subscription price point ID")
+	pricePoint := shared.BindResourceIDFlag(fs, "price-point", "subscriptionPricePoints", "Subscription price point ID (required for paid offer modes)")
 	targetPlanType := d.BindTargetSubscriptionPlanTypeFlag(fs)
 	dryRun := fs.Bool("dry-run", false, "Print a summary without creating offers; single-territory mode makes no network requests")
 	continueOnError := fs.Bool("continue-on-error", true, "Continue creating offers after a territory fails")
@@ -279,6 +279,10 @@ func newSubscriptionsIntroductoryOffersCreateCommand(d *shared.Deps) *ffcli.Comm
 		ShortUsage: `asc subscriptions offers introductory create --subscription-id "SUB_ID" (--territory "USA" | --all-territories) [flags]`,
 		ShortHelp:  "Create an introductory offer.",
 		LongHelp: `Create an introductory offer.
+
+Paid offer modes (PAY_AS_YOU_GO, PAY_UP_FRONT) require --price-point, so
+--all-territories supports only FREE_TRIAL. To create paid offers in several
+territories, use the import command with a price_point_id in each row.
 
 Examples:
   asc subscriptions offers introductory create --subscription-id "SUB_ID" --territory "USA" --offer-duration ONE_MONTH --offer-mode FREE_TRIAL --number-of-periods 1
@@ -373,6 +377,17 @@ Timeouts:
 			if useAllTerritories && strings.TrimSpace(*pricePoint) != "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --price-point cannot be used with --all-territories")
 				return flag.ErrHelp
+			}
+			if mode != asc.SubscriptionOfferModeFreeTrial {
+				if useAllTerritories {
+					return shared.WithDiagnostic(
+						d.UsageError("--all-territories supports only --offer-mode FREE_TRIAL, because a paid offer needs a price point in each territory; use asc subscriptions offers introductory import with a price_point_id in each row"),
+						shared.DiagnosticConflictingInput, "--all-territories",
+					)
+				}
+				if strings.TrimSpace(*pricePoint) == "" {
+					return d.RequiredFlagError("--price-point", "--price-point is required when --offer-mode is "+string(mode))
+				}
 			}
 			if territoryProvided {
 				territoryID, err = ascterritory.Normalize(territoryID)
