@@ -261,17 +261,16 @@ Examples:
 				return resolvedRow, nil
 			}
 
-			var lookupTerritories []string
-			for _, csvRow := range rows {
-				if row, rowErr := validateRow(csvRow); rowErr == nil && row.pricePointID == "" && !slices.Contains(lookupTerritories, row.territoryID) {
-					lookupTerritories = append(lookupTerritories, row.territoryID)
+			// Stopping at the first failure must not wait on reads for later rows.
+			if *continueOnError {
+				var lookupTerritories []string
+				for _, csvRow := range rows {
+					if row, rowErr := validateRow(csvRow); rowErr == nil && row.pricePointID == "" && !slices.Contains(lookupTerritories, row.territoryID) {
+						lookupTerritories = append(lookupTerritories, row.territoryID)
+					}
 				}
+				lookupCache.prefetch(ctx, d, client, summary.SubscriptionID, lookupTerritories, numWorkers)
 			}
-			prefetchWorkers := numWorkers
-			if !*continueOnError {
-				prefetchWorkers = 1
-			}
-			lookupCache.prefetch(ctx, d, client, summary.SubscriptionID, lookupTerritories, prefetchWorkers)
 
 			checkTiersForRow := func(resolvedRow subscriptionPriceImportResolvedRow) func(context.Context) error {
 				return func(checkCtx context.Context) error {
