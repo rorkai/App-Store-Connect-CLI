@@ -611,16 +611,27 @@ func metadataKeywordJSONSideFields(value map[string]any) map[string]any {
 func metadataKeywordJSONLocaleKey(object map[string]any) (string, bool) {
 	keys := sortedKeys(object)
 	for _, name := range metadataKeywordLocaleHeaders {
-		if _, ok := object[name]; ok {
+		if value, ok := object[name]; ok && !blankMetadataKeywordLanguage(name, value) {
 			return name, true
 		}
 		for _, key := range keys {
-			if normalizeMetadataKeywordHeader(key) == name {
+			if normalizeMetadataKeywordHeader(key) == name && !blankMetadataKeywordLanguage(name, object[key]) {
 				return key, true
 			}
 		}
 	}
 	return "", false
+}
+
+// blankMetadataKeywordLanguage reports a lang or language field without a
+// value. It names no locale, so the default applies as it does for a blank CSV
+// cell. A locale field must have a value.
+func blankMetadataKeywordLanguage(name string, value any) bool {
+	if name == "locale" {
+		return false
+	}
+	text, isString := value.(string)
+	return value == nil || (isString && strings.TrimSpace(text) == "")
 }
 
 func parseMetadataKeywordJSONObject(raw any, defaultLocale string) (string, []string, map[string]any, error) {
