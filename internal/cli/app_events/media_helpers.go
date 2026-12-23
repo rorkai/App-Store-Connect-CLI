@@ -10,7 +10,11 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-const appEventAssetPollInterval = 2 * time.Second
+const (
+	appEventAssetPollInterval       = 2 * time.Second
+	appEventScreenshotDeleteCommand = "asc app-events screenshots delete --screenshot-id"
+	appEventVideoClipDeleteCommand  = "asc app-events video-clips delete --clip-id"
+)
 
 func waitForAppEventScreenshotDelivery(ctx context.Context, d *shared.Deps, client *asc.Client, screenshotID string) (*asc.AppEventScreenshotResponse, error) {
 	var lastResp *asc.AppEventScreenshotResponse
@@ -29,7 +33,7 @@ func waitForAppEventScreenshotDelivery(ctx context.Context, d *shared.Deps, clie
 			case "COMPLETE":
 				return resp, nil
 			case "FAILED":
-				return resp, appEventDeliveryFailedError("asset", screenshotID, errors, "asc app-events screenshots delete --screenshot-id")
+				return resp, appEventDeliveryFailedError("asset", screenshotID, errors, appEventScreenshotDeleteCommand)
 			}
 		}
 
@@ -58,7 +62,7 @@ func waitForAppEventVideoClipDelivery(ctx context.Context, d *shared.Deps, clien
 			case "COMPLETE":
 				return resp, nil
 			case "FAILED":
-				return resp, appEventDeliveryFailedError("video clip", clipID, errors, "asc app-events video-clips delete --clip-id")
+				return resp, appEventDeliveryFailedError("video clip", clipID, errors, appEventVideoClipDeleteCommand)
 			}
 		}
 
@@ -82,6 +86,27 @@ func resolveAppEventVideoState(attrs asc.AppEventVideoClipAttributes) (string, [
 		return strings.ToUpper(strings.TrimSpace(*attrs.VideoDeliveryState.State)), attrs.VideoDeliveryState.Errors
 	}
 	return resolveAppEventAssetState(attrs.AssetDeliveryState)
+}
+
+// discardAppEventReservation deletes the reservation of an upload that did not
+// finish, because App Store Connect refuses another upload of the same asset
+// type while it is attached.
+func discardAppEventReservation(ctx context.Context, d *shared.Deps, id, deleteCommand string, remove func(context.Context, string) error, cause error) error {
+	deleteCtx, cancel := d.Timeout(context.WithoutCancel(shared.ContextWithoutTimeout(ctx)))
+	defer cancel()
+	if err := remove(deleteCtx, id); err != nil && !asc.IsNotFound(err) {
+		return fmt.Errorf("%w; deleting the reserved upload also failed, delete it with %s %q --confirm before uploading again: %s", cause, deleteCommand, id, err.Error())
+	}
+	return cause
+}
+
+// appEventCommitError handles a failed commit. A commit that may have been
+// applied keeps the asset, since it can still be delivered.
+func appEventCommitError(ctx context.Context, d *shared.Deps, id, deleteCommand string, remove func(context.Context, string) error, cause error) error {
+	if ctx.Err() != nil || asc.UploadCommitMayHaveApplied(ctx, cause) {
+		return fmt.Errorf("%w; the upload may still have been accepted, to upload again first delete it with %s %q --confirm", cause, deleteCommand, id)
+	}
+	return discardAppEventReservation(ctx, d, id, deleteCommand, remove, cause)
 }
 
 // appEventDeliveryFailedError reports media that App Store Connect could not

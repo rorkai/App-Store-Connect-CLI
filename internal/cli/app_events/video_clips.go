@@ -295,7 +295,7 @@ Examples:
 			}
 
 			if err := asc.UploadAssetFromFile(requestCtx, file, info.Size(), resp.Data.Attributes.UploadOperations); err != nil {
-				return fmt.Errorf("app-events video-clips create: upload failed: %w", err)
+				return fmt.Errorf("app-events video-clips create: upload failed: %w", discardAppEventReservation(requestCtx, d, resp.Data.ID, appEventVideoClipDeleteCommand, client.DeleteAppEventVideoClip, err))
 			}
 
 			uploaded := true
@@ -304,7 +304,7 @@ Examples:
 			}
 			_, err = client.UpdateAppEventVideoClip(requestCtx, resp.Data.ID, updateAttrs)
 			if err != nil {
-				return fmt.Errorf("app-events video-clips create: failed to commit upload: %w", err)
+				return fmt.Errorf("app-events video-clips create: failed to commit upload: %w", appEventCommitError(requestCtx, d, resp.Data.ID, appEventVideoClipDeleteCommand, client.DeleteAppEventVideoClip, err))
 			}
 
 			finalResp, err := waitForAppEventVideoClipDelivery(requestCtx, d, client, resp.Data.ID)

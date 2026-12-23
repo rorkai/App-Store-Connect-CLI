@@ -285,12 +285,12 @@ Examples:
 			}
 
 			if err := asc.UploadAssetFromFile(requestCtx, file, info.Size(), resp.Data.Attributes.UploadOperations); err != nil {
-				return fmt.Errorf("app-events screenshots create: upload failed: %w", err)
+				return fmt.Errorf("app-events screenshots create: upload failed: %w", discardAppEventReservation(requestCtx, d, resp.Data.ID, appEventScreenshotDeleteCommand, client.DeleteAppEventScreenshot, err))
 			}
 
 			_, err = client.UpdateAppEventScreenshot(requestCtx, resp.Data.ID, true)
 			if err != nil {
-				return fmt.Errorf("app-events screenshots create: failed to commit upload: %w", err)
+				return fmt.Errorf("app-events screenshots create: failed to commit upload: %w", appEventCommitError(requestCtx, d, resp.Data.ID, appEventScreenshotDeleteCommand, client.DeleteAppEventScreenshot, err))
 			}
 
 			finalResp, err := waitForAppEventScreenshotDelivery(requestCtx, d, client, resp.Data.ID)
