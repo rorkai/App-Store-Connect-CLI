@@ -290,7 +290,7 @@ func reportNoCurrentBasePrice(d *shared.Deps, appID string, missing noCurrentBas
 // appPriceScheduleCreateHint is the remediation command for a missing app
 // price. It omits --start-date, which defaults to today's US Pacific date.
 func appPriceScheduleCreateHint(appID, baseTerritory string) string {
-	return fmt.Sprintf("asc pricing schedule create --app %s --free --base-territory %q", appID, baseTerritory)
+	return fmt.Sprintf("asc pricing schedule create --app %s --free --base-territory %q (for a paid app, use --price PRICE instead of --free)", appID, baseTerritory)
 }
 
 type appSchedulePricePageFetcher func(context.Context, ...asc.AppPriceSchedulePricesOption) (*asc.AppPricesResponse, error)
