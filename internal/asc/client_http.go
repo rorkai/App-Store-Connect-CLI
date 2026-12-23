@@ -566,7 +566,7 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		respBody, _ := io.ReadAll(resp.Body)
+		respBody, _ := readErrorBody(resp.Body)
 
 		if isRetryableHTTPStatus(resp.StatusCode) {
 			retryAfter := parseRetryAfterHeader(resp.Header.Get("Retry-After"))
@@ -1120,7 +1120,7 @@ func (c *Client) doStreamOnce(ctx context.Context, path string, accept string) (
 	}
 	_ = ratebudget.Record(keyID, resp.Header.Get("X-Rate-Limit"), time.Now())
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		respBody, _ := io.ReadAll(resp.Body)
+		respBody, _ := readErrorBody(resp.Body)
 		_ = resp.Body.Close()
 		if isRetryableHTTPStatus(resp.StatusCode) {
 			retryAfter := parseRetryAfterHeader(resp.Header.Get("Retry-After"))
@@ -1318,6 +1318,15 @@ func apiErrorCodeFromStatus(statusCode int) string {
 	default:
 		return ""
 	}
+}
+
+// maxErrorBodyBytes is far above any App Store Connect error document.
+const maxErrorBodyBytes = 4 << 20
+
+// readErrorBody reads an error response up to maxErrorBodyBytes, so a broken
+// server or proxy cannot exhaust memory.
+func readErrorBody(body io.Reader) ([]byte, error) {
+	return io.ReadAll(io.LimitReader(body, maxErrorBodyBytes))
 }
 
 // sanitizeErrorBody limits length on UTF-8 rune boundaries and removes
