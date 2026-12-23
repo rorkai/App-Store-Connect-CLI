@@ -406,6 +406,13 @@ func inferScreenshotDisplayTypeFromDimensions(path string, width, height int) (s
 		if !asc.IsValidScreenshotDisplayType(hint) {
 			return "", fmt.Errorf("unsupported screenshot display type %q for %s", hint, path)
 		}
+		// "02_macros.png" names a Mac, but an iPhone-sized image can only be an
+		// iPhone screenshot.
+		if asc.ValidateScreenshotDimensionsForSize(path, width, height, hint) != nil {
+			if displayType := inferDisplayTypeFromDimensions(width, height); asc.IsValidScreenshotDisplayType(displayType) {
+				return displayType, nil
+			}
+		}
 		return hint, nil
 	}
 
