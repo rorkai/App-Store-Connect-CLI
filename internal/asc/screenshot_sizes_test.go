@@ -348,6 +348,8 @@ func TestValidateScreenshotDimensionsAcceptsIPadPro11LatestSizes(t *testing.T) {
 	}{
 		{name: "1488x2266 portrait", width: 1488, height: 2266},
 		{name: "2266x1488 landscape", width: 2266, height: 1488},
+		{name: "1512x2316 portrait", width: 1512, height: 2316},
+		{name: "2316x1512 landscape", width: 2316, height: 1512},
 		{name: "1668x2388 portrait", width: 1668, height: 2388},
 		{name: "2388x1668 landscape", width: 2388, height: 1668},
 		{name: "1668x2420 portrait", width: 1668, height: 2420},

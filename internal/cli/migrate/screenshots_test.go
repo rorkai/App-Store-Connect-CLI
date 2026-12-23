@@ -169,6 +169,7 @@ func TestInferScreenshotDisplayType_ModernDimensions(t *testing.T) {
 		{name: "1170x2532 maps to iphone_58", width: 1170, height: 2532, want: "APP_IPHONE_58"},
 		{name: "1080x2340 maps to iphone_58", width: 1080, height: 2340, want: "APP_IPHONE_58"},
 		{name: "1488x2266 maps to ipad_11", width: 1488, height: 2266, want: "APP_IPAD_PRO_3GEN_11"},
+		{name: "1512x2316 maps to ipad_11", width: 1512, height: 2316, want: "APP_IPAD_PRO_3GEN_11"},
 		{name: "1640x2360 maps to ipad_11", width: 1640, height: 2360, want: "APP_IPAD_PRO_3GEN_11"},
 		{name: "1668x2420 maps to ipad_11", width: 1668, height: 2420, want: "APP_IPAD_PRO_3GEN_11"},
 	}
