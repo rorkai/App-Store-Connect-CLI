@@ -19,7 +19,8 @@ var (
 )
 
 func checkPlanCaptureTools(ctx context.Context, plan *Plan) error {
-	binary, err := findPlanAXe(ctx, plan)
+	var version string
+	binary, err := findPlanAXe(ctx, plan, &version)
 	if err != nil || binary == "" {
 		return err
 	}
@@ -27,8 +28,9 @@ func checkPlanCaptureTools(ctx context.Context, plan *Plan) error {
 }
 
 // findPlanAXe returns an AXe executable new enough for plan, or an empty path
-// when plan does not need AXe.
-func findPlanAXe(ctx context.Context, plan *Plan) (string, error) {
+// when plan does not need AXe. It reads the AXe version into version unless an
+// earlier call already did.
+func findPlanAXe(ctx context.Context, plan *Plan, version *string) (string, error) {
 	requirement, needsVersionTwo := planCaptureToolRequirement(plan)
 	if requirement == "" {
 		return "", nil
@@ -41,12 +43,13 @@ func findPlanAXe(ctx context.Context, plan *Plan) (string, error) {
 		return "", fmt.Errorf("%w by %s; install axe and add it to PATH", ErrAXeRequired, requirement)
 	}
 	if needsVersionTwo {
-		version, err := readAXeVersion(ctx, binary, requirement)
-		if err != nil {
-			return "", err
+		if *version == "" {
+			if *version, err = readAXeVersion(ctx, binary, requirement); err != nil {
+				return "", err
+			}
 		}
-		if semver.Compare("v"+version, "v2.0.0") < 0 {
-			return "", fmt.Errorf("%s %w; found %s", requirement, ErrAXeTooOld, version)
+		if semver.Compare("v"+*version, "v2.0.0") < 0 {
+			return "", fmt.Errorf("%s %w; found %s", requirement, ErrAXeTooOld, *version)
 		}
 	}
 	return binary, nil
@@ -109,13 +112,13 @@ func readAXeVersion(ctx context.Context, binary, requirement string) (string, er
 // checkMatrixCaptureTools checks the base plan for the variants that use its
 // steps and each variant that has its own, then AXe's frameworks once.
 func checkMatrixCaptureTools(ctx context.Context, base *Plan, variants []MatrixContentVariant) error {
-	var axe string
+	var axe, version string
 	baseChecked := false
 	for _, variant := range variants {
 		if variant.Steps == nil && baseChecked {
 			continue
 		}
-		binary, err := findPlanAXe(ctx, variant.plan(base))
+		binary, err := findPlanAXe(ctx, variant.plan(base), &version)
 		if err != nil {
 			if variant.Steps != nil {
 				return fmt.Errorf("content variant %q: %w", variant.ID, err)
