@@ -333,6 +333,11 @@ _asc() {
 }
 
 compdef _asc asc
+
+# Autoloaded from fpath, this file runs as the first _asc call, so answer it.
+if [[ "${funcstack[1]}" == "_asc" ]]; then
+  _asc "$@"
+fi
 `)
 	return b.String()
 }
