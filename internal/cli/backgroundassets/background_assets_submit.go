@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -530,6 +531,10 @@ func (r backgroundAssetSubmitResolver) listAssets(ctx context.Context, sel backg
 			sort.Strings(missing)
 			return nil, fmt.Errorf("asset pack identifier(s) not found for app %q: %s", sel.appID, strings.Join(missing, ", "))
 		}
+		assets = slices.DeleteFunc(assets, func(a ascBackgroundAssetItem) bool {
+			_, ok := wanted[a.Attributes.AssetPackIdentifier]
+			return !ok
+		})
 	}
 	return assets, nil
 }
