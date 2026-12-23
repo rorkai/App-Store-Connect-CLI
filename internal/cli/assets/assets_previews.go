@@ -1518,10 +1518,16 @@ func deleteUploadedPreviews(ctx context.Context, client *asc.Client, previews []
 }
 
 func deleteExistingPreviews(ctx context.Context, client *asc.Client, previews []asc.Resource[asc.AppPreviewAttributes]) error {
+	deleted := make([]string, 0, len(previews))
 	for _, preview := range previews {
-		if err := client.DeleteAppPreview(ctx, preview.ID); err != nil {
+		if err := client.DeleteAppPreview(ctx, preview.ID); err != nil && !asc.IsNotFound(err) {
+			err = fmt.Errorf("delete existing preview %s: %w; nothing was uploaded", preview.ID, err)
+			if len(deleted) > 0 {
+				err = fmt.Errorf("%w; already deleted: %s", err, strings.Join(deleted, ", "))
+			}
 			return err
 		}
+		deleted = append(deleted, preview.ID)
 	}
 	return nil
 }
