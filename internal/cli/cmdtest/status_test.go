@@ -1616,23 +1616,33 @@ func TestStatusResolvesIncludedBetaReviewSubmissionsWithoutSubmissionsFetch(t *t
 
 func TestStatusDraftReviewSubmissionIsNotInFlight(t *testing.T) {
 	const listItems = "asc review items list --submission draft-1"
+	const submit = "asc review submissions-submit --id draft-1 --confirm"
+	const listDrafts = "asc review submissions-list --app 123456789 --state READY_FOR_REVIEW"
 	for _, test := range []struct {
 		versionState, wantHealth, wantNextAction string
 		wantCommands                             []string
+		otherDraftPlatform                       string
 	}{
-		{"PREPARE_FOR_SUBMISSION", "yellow", "Prepare metadata and submit for review.", []string{"asc validate --app 123456789 --version-id ver-1"}},
-		{"READY_FOR_REVIEW", "yellow", "Submit the prepared review submission.", []string{listItems, "asc review submissions-submit --id draft-1 --confirm"}},
-		{"READY_FOR_DISTRIBUTION", "green", "No action needed for the live version. Review submission draft-1 is a draft that has not been submitted.", []string{listItems}},
+		{"PREPARE_FOR_SUBMISSION", "yellow", "Prepare metadata and submit for review.", []string{"asc validate --app 123456789 --version-id ver-1"}, ""},
+		{"READY_FOR_REVIEW", "yellow", "Submit the prepared review submission.", []string{listItems, submit}, ""},
+		{"READY_FOR_REVIEW", "yellow", "Submit the prepared review submission.", []string{listItems, submit}, "MAC_OS"},
+		{"READY_FOR_REVIEW", "yellow", "Submit the prepared review submission.", []string{listDrafts}, "IOS"},
+		{"READY_FOR_DISTRIBUTION", "green", "No action needed for the live version. Review submission draft-1 is a draft that has not been submitted.", []string{listItems}, ""},
+		{"READY_FOR_DISTRIBUTION", "green", "No action needed for the live version. 2 review submissions are drafts that have not been submitted.", []string{listDrafts}, "IOS"},
 	} {
-		t.Run(test.versionState, func(t *testing.T) {
+		t.Run(test.versionState+test.otherDraftPlatform, func(t *testing.T) {
 			setupStatusUntilTest(t)
+			otherDraft := ""
+			if test.otherDraftPlatform != "" {
+				otherDraft = `,{"type":"reviewSubmissions","id":"draft-2","attributes":{"platform":"` + test.otherDraftPlatform + `","state":"READY_FOR_REVIEW","submittedDate":null}}`
+			}
 			client := statusUntilClient(t, map[string][]string{
 				"/v1/apps/123456789/appStoreVersions": {statusUntilVersionsBody(test.versionState)},
 				"/v1/apps/123456789/reviewSubmissions": {`{"data":[{
 					"type":"reviewSubmissions",
 					"id":"draft-1",
 					"attributes":{"platform":"IOS","state":"READY_FOR_REVIEW","submittedDate":null}
-				}],"links":{"next":""}}`},
+				}` + otherDraft + `],"links":{"next":""}}`},
 			})
 
 			stdout, stderr, code := runWithDeps(t, client, "status", "--app", "123456789", "--include", "appstore,submission,review", "--output", "json")
