@@ -128,15 +128,20 @@ func TestRunExternalOutputReturnsContextOnCanceledWrapper(t *testing.T) {
 	skipWindowsUnixExecutableFixtures(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
-	_, err := runExternalOutput(ctx, "sh", "-c", "sleep 1 & wait")
+	started := time.Now()
+	_, err := runExternalOutput(ctx, "sh", "-c", "sleep 10 & wait")
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("expected deadline, got %v", err)
+	}
+	if elapsed := time.Since(started); elapsed > 3*time.Second {
+		t.Fatalf("returned after %s, want no wait for the output of a canceled command", elapsed)
 	}
 }
 
 func TestRunExternalOutputWaitsForSuccessfulCommandOutput(t *testing.T) {
 	skipWindowsUnixExecutableFixtures(t)
-	output, err := runExternalOutput(t.Context(), "sh", "-c", "(sleep 0.3; echo late) & echo early")
+	// The child holds the output open for 0.3 seconds after its parent is gone.
+	output, err := runExternalOutput(t.Context(), "sh", "-c", "echo early; (while kill -0 $$; do sleep 0.01; done; sleep 0.3; echo late) 2>/dev/null &")
 	if err != nil || output != "early\nlate\n" {
 		t.Fatalf("output = %q, error = %v; want all output of the successful command", output, err)
 	}
