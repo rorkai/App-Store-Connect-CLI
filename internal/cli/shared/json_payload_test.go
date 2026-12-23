@@ -24,6 +24,21 @@ func TestReadJSONFilePayload(t *testing.T) {
 		}
 	})
 
+	t.Run("byte order mark", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "payload.json")
+		if err := os.WriteFile(path, []byte("\ufeff"+`{"name":"demo"}`), 0o600); err != nil {
+			t.Fatalf("write payload: %v", err)
+		}
+
+		payload, err := DefaultDeps().ReadJSONFilePayload(path)
+		if err != nil {
+			t.Fatalf("ReadJSONFilePayload unexpected error: %v", err)
+		}
+		if string(payload) != `{"name":"demo"}` {
+			t.Fatalf("unexpected payload: %q", string(payload))
+		}
+	})
+
 	t.Run("symlink payload", func(t *testing.T) {
 		dir := t.TempDir()
 		targetPath := filepath.Join(dir, "target.json")
