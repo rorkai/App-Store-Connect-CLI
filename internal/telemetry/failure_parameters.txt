@@ -355,6 +355,7 @@
 --exclude-fields
 --exec
 --exists-blocked
+--expect
 --expected
 --expected-bundle-id
 --expected-certificate-sha256
@@ -381,6 +382,7 @@
 --fallback-url
 --family
 --family-sharable
+--fan-out
 --fastlane-dir
 --feature
 --feedback-email
