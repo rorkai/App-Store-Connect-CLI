@@ -886,6 +886,48 @@ func TestSigningSyncPushPublishesOnlyEncryptedFilesForNewCertificate(t *testing.
 	}
 }
 
+func TestSigningSyncPushPublishesNewIdentityThatGitIgnores(t *testing.T) {
+	tests := []struct {
+		name       string
+		repository string
+		user       string
+	}{
+		{name: "encrypted files", repository: "*.enc\n"},
+		{name: "identity folder", repository: "identities/\n"},
+		{name: "encrypted files in user excludes", user: "*.enc\n"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			remoteURL, remotePath := newSigningSyncBareRemote(t)
+			if test.repository != "" {
+				checkout := filepath.Join(t.TempDir(), "checkout")
+				runGitCommand(t, t.TempDir(), "clone", remoteURL, checkout)
+				writePrivateTestFile(t, filepath.Join(checkout, ".gitignore"), []byte(test.repository))
+				runGitCommand(t, checkout, "add", ".gitignore")
+				runGitCommand(t, checkout, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "Ignore files")
+				runGitCommand(t, checkout, "push", "origin", "HEAD:main")
+			}
+			// Git reads the user's excludes from here, so the host's do not apply.
+			configHome := t.TempDir()
+			t.Setenv("XDG_CONFIG_HOME", configHome)
+			if err := os.Mkdir(filepath.Join(configHome, "git"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			writePrivateTestFile(t, filepath.Join(configHome, "git", "ignore"), []byte(test.user))
+
+			if _, err := pushOneBundleWithNewCertificate(t, newCertificateCreatingClient(t, &certificateCreatingAccount{}), remoteURL); err != nil {
+				t.Fatalf("push error = %v", err)
+			}
+			files := gitOutput(t, remotePath, "ls-tree", "-r", "--name-only", "main")
+			for _, want := range []string{"certs/distribution/new-serial.cer.enc", "identities/distribution/"} {
+				if !strings.Contains(files, want) {
+					t.Errorf("remote tree is missing %s:\n%s", want, files)
+				}
+			}
+		})
+	}
+}
+
 func TestSigningSyncWarnsAboutStoredPrivateKey(t *testing.T) {
 	remoteURL, remotePath := newSigningSyncBareRemote(t)
 	checkout := filepath.Join(t.TempDir(), "checkout")
