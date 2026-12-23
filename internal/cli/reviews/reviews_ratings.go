@@ -203,6 +203,9 @@ func executeAllRatings(ctx context.Context, d *shared.Deps, client *itunes.Clien
 	if len(global.FailedCountries) > 0 {
 		fmt.Fprintf(d.IO.ErrOut, "Warning: could not fetch ratings for %s; the totals leave these countries out\n", strings.Join(global.FailedCountries, ", "))
 	}
+	if len(global.HistogramFailedCountries) > 0 {
+		fmt.Fprintf(d.IO.ErrOut, "Warning: could not fetch the star histogram for %s; the histogram leaves these countries out\n", strings.Join(global.HistogramFailedCountries, ", "))
+	}
 	return d.PrintOutputWithRenderers(
 		global,
 		output,
@@ -256,8 +259,8 @@ func printGlobalRatingsTable(d *shared.Deps, g *itunes.GlobalRatings) error {
 		if name == "" {
 			name = asc.SanitizeTerminalText(r.Country)
 		}
-		if len(name) > 18 {
-			name = name[:18] + ".."
+		if runes := []rune(name); len(runes) > 18 {
+			name = string(runes[:18]) + ".."
 		}
 		fmt.Fprintf(d.IO.Out, "%-20s %8.2f %8s\n", name, r.AverageRating, formatNumber(r.RatingCount))
 	}

@@ -26,6 +26,8 @@ type AppRatings struct {
 	CurrentVersionRating float64       `json:"currentVersionRating,omitempty"`
 	CurrentVersionCount  int64         `json:"currentVersionCount,omitempty"`
 	Histogram            map[int]int64 `json:"histogram,omitempty"`
+
+	histogramFailed bool
 }
 
 // GlobalRatings contains aggregated rating statistics across all countries.
@@ -40,6 +42,9 @@ type GlobalRatings struct {
 	// FailedCountries lists countries whose lookup failed, so the totals leave
 	// them out. Countries where the app is not available are not failures.
 	FailedCountries []string `json:"failedCountries,omitempty"`
+	// HistogramFailedCountries lists countries counted in the totals whose
+	// star histogram request failed, so Histogram leaves them out.
+	HistogramFailedCountries []string `json:"histogramFailedCountries,omitempty"`
 }
 
 type allRatingsLookupError struct {
@@ -106,6 +111,7 @@ func (c *Client) getRatings(ctx context.Context, appID, country string, skipUnra
 		if errors.Is(err, context.Canceled) {
 			return nil, err
 		}
+		ratings.histogramFailed = true
 	}
 	return ratings, nil
 }
@@ -182,6 +188,7 @@ func (c *Client) GetAllRatings(
 		lookupFailure      error
 		failedCountry      string
 		failedCountries    []string
+		histogramFailures  []string
 		results            []*AppRatings
 		appName            string
 		appIDInt           int64
@@ -274,6 +281,9 @@ func (c *Client) GetAllRatings(
 			}
 
 			results = append(results, ratings)
+			if ratings.histogramFailed {
+				histogramFailures = append(histogramFailures, strings.ToUpper(country))
+			}
 			total += ratings.RatingCount
 			weighted += ratings.AverageRating * float64(ratings.RatingCount)
 			for star, count := range ratings.Histogram {
@@ -307,19 +317,7 @@ func (c *Client) GetAllRatings(
 		return nil, &notFoundError{message: "app not found in any country: " + appID}
 	}
 	sort.Strings(failedCountries)
-	if len(results) == 0 {
-		return &GlobalRatings{
-			AppID:         appIDInt,
-			AppName:       appName,
-			AverageRating: 0,
-			TotalCount:    0,
-			CountryCount:  0,
-			Histogram:     histogram,
-			ByCountry:     nil,
-
-			FailedCountries: failedCountries,
-		}, nil
-	}
+	sort.Strings(histogramFailures)
 
 	sort.Slice(results, func(i, j int) bool {
 		return results[i].RatingCount > results[j].RatingCount
@@ -344,7 +342,8 @@ func (c *Client) GetAllRatings(
 		Histogram:     histogram,
 		ByCountry:     byCountry,
 
-		FailedCountries: failedCountries,
+		FailedCountries:          failedCountries,
+		HistogramFailedCountries: histogramFailures,
 	}, nil
 }
 
