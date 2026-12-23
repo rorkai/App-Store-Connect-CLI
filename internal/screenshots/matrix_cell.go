@@ -97,6 +97,15 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 		}
 	}
 	for attempt := result.Attempts + 1; statusBarApplied && attempt <= maxAttempts; attempt++ {
+		if attempt > 1 && deps.inventory != nil {
+			deps.inventory.invalidate()
+		}
+		// Another simulator can take the cell, so a stopped one uses up no attempt.
+		if cell.pool != nil && deps.inventory != nil && !cell.pool.isLastSimulator() && errors.Is(deps.inventory.verify(ctx, cell.UDID), errMatrixSimulatorNotReady) {
+			result.FailureStage, result.FailureCode, result.simulatorNotReady = "execution", "simulator_not_ready", true
+			result.Error = newMatrixCellError(result.FailureStage, result.FailureCode, "target simulator is not ready")
+			break
+		}
 		result.Attempts++
 		if err := ctx.Err(); err != nil {
 			result.Status = MatrixCellCanceled
@@ -106,15 +115,7 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 			break
 		}
 		deps.emitProgress(MatrixProgressEvent{Event: "attempt_started", CellID: cell.ID, Attempt: result.Attempts})
-		if attempt > 1 {
-			if deps.inventory != nil {
-				deps.inventory.invalidate()
-			}
-		}
 		attemptResult, attemptErr := executeMatrixCellAttempt(ctx, cell, base, matrixPlan, deps, outputRoots)
-		if !attemptResult.SimulatorNotReady {
-			result.captureAttempts = result.Attempts
-		}
 		result.Steps = attemptResult.Steps
 		if attemptResult.Location != nil {
 			result.Location = attemptResult.Location

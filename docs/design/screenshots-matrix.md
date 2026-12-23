@@ -148,7 +148,8 @@ the pool when its appearance could not be read or set, or when a fresh inventory
 shows that the simulator is no longer ready. All of these simulators share the
 cell's `max_attempts`: a cell whose simulator stopped during its last attempt
 fails, and the error names the simulator by its place in the plan, such as
-`udids[1]`. A simulator that stops before the capture starts uses up no attempt.
+`udids[1]`. A simulator that stops before the capture starts uses up no attempt,
+unless it is the only one left.
 The cell's attempts, duration, and failure evidence cover all of them.
 
 Simulator inventory preflight has a bounded 30-second deadline. Capture and

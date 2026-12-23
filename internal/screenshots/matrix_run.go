@@ -507,6 +507,7 @@ func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures 
 		pool := &matrixCellPool{simulators: len(device.simulators())}
 		for index, cell := range cells {
 			if cell.Device == device.ID && !result.Cells[index].Skipped {
+				cells[index].pool = pool
 				pool.pending = append(pool.pending, index)
 			}
 		}
@@ -586,11 +587,11 @@ func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures 
 					}
 					// The cell's attempts are shared by all simulators that try it.
 					stopped := q.name != "" && (matrixSimulatorFailed(failed) || deps.inventory.stopped(ctx, q.udid)) && ctx.Err() == nil
-					spent := failed.captureAttempts >= attempts
+					spent := failed.Attempts >= attempts
 					move := stopped && !spent && !q.pool.isLastSimulator()
 					if move {
 						cells[index].earlier = &failed
-					} else if stopped && spent {
+					} else if stopped && spent && !failed.simulatorNotReady {
 						result.Cells[index].Error = newMatrixCellError(failed.FailureStage, failed.FailureCode, "pool simulator "+q.name+" stopped during the last attempt")
 					}
 					left, idle := q.pool.leave(index, move)
