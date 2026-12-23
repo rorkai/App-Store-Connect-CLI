@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -201,4 +202,47 @@ func TestReviewsRatingsAllNamesCountriesThatFailed(t *testing.T) {
 	if payload.TotalCount != 100 || strings.Join(payload.FailedCountries, ",") != "DE,GB" {
 		t.Fatalf("payload = %+v, want 100 ratings and failed countries DE and GB", payload)
 	}
+}
+
+func TestReviewsRatingsAllIncompleteAndEmptyResults(t *testing.T) {
+	run := func(t *testing.T, country string, count, histogramStatus int, output string) (string, string) {
+		t.Helper()
+		transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			status, body := http.StatusOK, `{"resultCount":0,"results":[]}`
+			switch {
+			case req.URL.Path != "/lookup":
+				status, body = histogramStatus, ""
+			case req.URL.Query().Get("country") == country:
+				body = fmt.Sprintf(`{"resultCount":1,"results":[{"trackId":123,"trackName":"Alpha","averageUserRating":4.0,"userRatingCount":%d}]}`, count)
+			}
+			return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
+		})
+		stdout, stderr, err := runRootWithHTTPTransport(t, nil, transport, "reviews", "ratings", "--app", "123", "--all", "--output", output)
+		if err != nil {
+			t.Fatalf("run error: %v", err)
+		}
+		return stdout, stderr
+	}
+
+	t.Run("names countries whose histogram failed", func(t *testing.T) {
+		stdout, stderr := run(t, "de", 100, http.StatusNotFound, "json")
+		if !strings.Contains(stderr, "Warning:") || !strings.Contains(stderr, "histogram") || !strings.Contains(stderr, "DE") {
+			t.Errorf("stderr = %q, want a histogram warning that names DE", stderr)
+		}
+		if !strings.Contains(stdout, `"histogramFailedCountries":["DE"]`) || strings.Contains(stdout, `"failedCountries"`) {
+			t.Errorf("stdout = %s, want only the histogram of DE marked as failed", stdout)
+		}
+	})
+	t.Run("prints an empty country list", func(t *testing.T) {
+		stdout, _ := run(t, "us", 0, http.StatusOK, "json")
+		if !strings.Contains(stdout, `"byCountry":[]`) {
+			t.Errorf("stdout = %s, want byCountry to be []", stdout)
+		}
+	})
+	t.Run("shortens country names by character", func(t *testing.T) {
+		stdout, _ := run(t, "st", 100, http.StatusOK, "table")
+		if !strings.Contains(stdout, "São Tomé & Príncip..") {
+			t.Errorf("stdout = %q, want the first 18 characters of the name", stdout)
+		}
+	})
 }
