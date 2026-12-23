@@ -2369,6 +2369,26 @@ func TestCreateNewFileFallsBackWhenAtomicRenameIsUnsupported(t *testing.T) {
 	}
 }
 
+func TestCreateNewFileFallsBackWhenHardLinksAreAlsoUnsupported(t *testing.T) {
+	dir := t.TempDir()
+	root := mustRoot(t, dir)
+	root.renameNoReplaceForTest = func(parent *os.Root, stagedName, _ string) error {
+		// Removing the link source makes the hard link fail as well, as it
+		// does on exFAT.
+		if err := parent.Remove(stagedName); err != nil {
+			t.Errorf("remove staged file: %v", err)
+		}
+		return secureopen.ErrRenameNoReplaceUnsupported
+	}
+
+	if err := root.CreateNewFile("AuthKey.p8", []byte("complete"), 0o600); err != nil {
+		t.Fatalf("CreateNewFile() error = %v", err)
+	}
+	if got := mustRead(t, filepath.Join(dir, "AuthKey.p8")); got != "complete" {
+		t.Fatalf("content = %q, want complete", got)
+	}
+}
+
 func TestCreateNewFileAtomicRejectsUnsupportedRenameWithoutOutput(t *testing.T) {
 	dir := t.TempDir()
 	root := mustRoot(t, dir)
