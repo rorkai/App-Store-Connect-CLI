@@ -230,7 +230,7 @@ func externalBetaStateGuidance(buildID, state string) []string {
 	case "EXPIRED":
 		return []string{"Pick a build that has not expired: asc builds list --app \"APP_ID\" --limit 5"}
 	case "BETA_REJECTED":
-		return []string{fmt.Sprintf("Address the beta review rejection, then resubmit: asc testflight review submit --build-id %q --confirm", buildID)}
+		return []string{"TestFlight App Review rejected this build, and a rejected build can no longer be used for external testing. " + shared.RejectedBetaBuildNextStep + `: asc testflight review submit --build-id "NEW_BUILD_ID" --confirm`}
 	default:
 		return nil
 	}

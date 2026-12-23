@@ -88,9 +88,10 @@ const (
 
 	anotherBuildInBetaReviewJSONHint JSONHint = "Another build of the same version is already waiting for or in beta app review. " + betaReviewNoWithdrawal + " Check its state with asc testflight review submissions list --build-id OTHER_BUILD_ID, then retry asc testflight review submit --build-id BUILD_ID --confirm."
 
-	rejectedBetaBuildNextStep = "Read the rejection details in App Store Connect under App Review, fix the cause, upload a new build with a higher build number, and submit that build"
+	// RejectedBetaBuildNextStep says how to replace a build TestFlight App Review rejected.
+	RejectedBetaBuildNextStep = "Read the rejection details in App Store Connect under App Review, fix the cause, upload a new build with a higher build number, and submit that build"
 
-	rejectedBetaBuildJSONHint JSONHint = "TestFlight App Review rejected this build, and a rejected build can no longer be used for external testing. " + rejectedBetaBuildNextStep + " with asc testflight review submit --build-id NEW_BUILD_ID --confirm."
+	rejectedBetaBuildJSONHint JSONHint = "TestFlight App Review rejected this build, and a rejected build can no longer be used for external testing. " + RejectedBetaBuildNextStep + " with asc testflight review submit --build-id NEW_BUILD_ID --confirm."
 )
 
 // betaReviewSubmissionExplainedError is Apple's submission error followed by
@@ -155,7 +156,7 @@ func describeAnotherBuildInBetaReview(ctx context.Context, client buildBetaRevie
 func describeRejectedBetaBuild(buildID string) string {
 	return fmt.Sprintf(
 		"TestFlight App Review rejected build %s (externalBuildState %s), and a rejected build can no longer be used for external testing, so resubmitting it or editing TestFlight information does not help.\n"+
-			rejectedBetaBuildNextStep+": asc testflight review submit --build-id \"NEW_BUILD_ID\" --confirm",
+			RejectedBetaBuildNextStep+": asc testflight review submit --build-id \"NEW_BUILD_ID\" --confirm",
 		SanitizeTerminal(buildID), externalBetaStateBetaRejected,
 	)
 }
