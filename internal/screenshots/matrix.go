@@ -245,6 +245,8 @@ type MatrixCellResult struct {
 	rawArtifacts    map[string]matrixArtifactInfo
 
 	simulatorNotReady bool
+	// leftPool is set when the simulator left its pool before it gave the cell back.
+	leftPool bool
 }
 
 // MatrixCellError is a sanitized, stable failure contract. It intentionally

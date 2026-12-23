@@ -588,15 +588,14 @@ func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures 
 					// The cell's attempts are shared by all simulators that try it.
 					stopped := q.name != "" && (matrixSimulatorFailed(failed) || deps.inventory.stopped(ctx, q.udid)) && ctx.Err() == nil
 					spent := failed.Attempts >= attempts
-					move := stopped && !spent && !q.pool.isLastSimulator()
-					if move {
+					left := failed.leftPool || q.pool.leave()
+					if left && stopped && !spent {
 						cells[index].earlier = &failed
+						for _, waiting := range q.pool.giveBack(index) {
+							jobs <- waiting
+						}
 					} else if stopped && spent && !failed.simulatorNotReady {
 						result.Cells[index].Error = newMatrixCellError(failed.FailureStage, failed.FailureCode, "pool simulator "+q.name+" stopped during the last attempt")
-					}
-					left, idle := q.pool.leave(index, move)
-					for _, waiting := range idle {
-						jobs <- waiting
 					}
 					if left {
 						break
@@ -678,21 +677,25 @@ func (p *matrixCellPool) take() (int, bool) {
 }
 
 // leave retires a broken simulator so it can't fail cells that the others can
-// still capture. The last one stays, so every cell gets a result. With move,
-// the cell at index goes back to the pool and leave returns the idle simulators
-// that must be scheduled again.
-func (p *matrixCellPool) leave(index int, move bool) (left bool, idle []*matrixSimulatorQueue) {
+// still capture. The last one stays, so every cell gets a result.
+func (p *matrixCellPool) leave() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.simulators == 1 {
-		return false, nil
+		return false
 	}
 	p.simulators--
-	if move {
-		p.pending = append(p.pending, index)
-		idle, p.idle = p.idle, nil
-	}
-	return true, idle
+	return true
+}
+
+// giveBack returns the cell of a simulator that left the pool, and the idle
+// simulators that must be scheduled again.
+func (p *matrixCellPool) giveBack(index int) (idle []*matrixSimulatorQueue) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.pending = append(p.pending, index)
+	idle, p.idle = p.idle, nil
+	return idle
 }
 
 func matrixSimulatorFailed(cell MatrixCellResult) bool {
