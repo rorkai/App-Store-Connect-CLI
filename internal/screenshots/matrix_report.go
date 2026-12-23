@@ -213,7 +213,8 @@ func newMatrixCellResult(cell MatrixCell) MatrixCellResult {
 		result.Screenshots = append(result.Screenshots, MatrixScreenshotResult{Name: name, Status: MatrixCellCanceled})
 	}
 	if cell.earlier != nil {
-		result.Attempts = cell.earlier.Attempts
+		result.Attempts = cell.earlier.captureAttempts
+		result.captureAttempts = cell.earlier.captureAttempts
 		result.FailureEvidence = slices.Clone(cell.earlier.FailureEvidence)
 	}
 	return result

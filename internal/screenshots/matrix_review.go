@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -965,6 +966,8 @@ func relativeOrCleanPath(root, path string) string {
 	return filepath.ToSlash(filepath.Clean(path))
 }
 
+var matrixPoolSimulatorStoppedPattern = regexp.MustCompile(`^pool simulator udids\[\d+\] stopped during the last attempt$`)
+
 func sanitizeMatrixReviewError(value *MatrixCellError) *MatrixCellError {
 	if value == nil {
 		return nil
@@ -974,7 +977,7 @@ func sanitizeMatrixReviewError(value *MatrixCellError) *MatrixCellError {
 	case "cell canceled", "capture tool requirements are not met", "screenshot plan execution failed", "screenshot framing failed", "raw screenshot could not be promoted", "framed screenshot could not be promoted", "framed screenshot became unavailable", "simulator appearance could not be restored", "simulator blocked after appearance cleanup failure", "simulator blocked after status bar cleanup failure", "requested status bar could not be applied", "simulator status bar could not be cleared", "appearance state could not be read", "requested appearance could not be applied", "cell execution failed", "target simulator is not ready", "device udids must share one simulator model and runtime", "configured frame does not match simulator family", "simulator family could not be identified", "simulator model could not be identified", "configured frame mapping is invalid", "screenshot plan did not produce every requested image", "screenshot plan produced an invalid image", "screenshot framing produced an invalid image":
 	default:
 		// The preflight appends the AXe version it found.
-		if !strings.HasPrefix(message, ErrAXeFrameworks.Error()) {
+		if !strings.HasPrefix(message, ErrAXeFrameworks.Error()) && !matrixPoolSimulatorStoppedPattern.MatchString(message) {
 			message = "matrix execution failed"
 		}
 	}

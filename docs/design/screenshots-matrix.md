@@ -145,9 +145,11 @@ surfaced as `cleanup_failed` and prevents later cells on that simulator. A pool
 simulator that fails this way, or stops being ready, takes no more cells; the
 others capture the rest. The cell it was capturing goes to another simulator of
 the pool when its appearance could not be read or set, or when a fresh inventory
-shows that the simulator is no longer ready. A cell moves once: if the second
-simulator fails too, that failure is reported. The cell's attempts, duration,
-and failure evidence cover both simulators.
+shows that the simulator is no longer ready. All of these simulators share the
+cell's `max_attempts`: a cell whose simulator stopped during its last attempt
+fails, and the error names the simulator by its place in the plan, such as
+`udids[1]`. A simulator that stops before the capture starts uses up no attempt.
+The cell's attempts, duration, and failure evidence cover all of them.
 
 Simulator inventory preflight has a bounded 30-second deadline. Capture and
 framing operations honor the caller context. Appearance restoration runs on a
@@ -157,8 +159,8 @@ with the processes it started, except on Windows, where only the command itself
 is killed. This slice does not add separate per-stage deadlines or
 attempt pair recovery after an external process crash.
 
-`max_attempts` is the total number of attempts and defaults to one, with a hard
-maximum of three. Execution and framing failures retry the complete cell after
+`max_attempts` is the total number of attempts per cell and defaults to one, with
+a hard maximum of three. Execution and framing failures retry the complete cell after
 the configured backoff. Validation, cancellation, and cleanup failures do not
 retry. Independent cells continue after a failure. Caller context cancellation
 stops new work, cancels external commands, records unfinished cells as canceled,
