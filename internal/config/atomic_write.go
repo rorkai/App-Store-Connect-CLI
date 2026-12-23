@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
 
@@ -180,10 +181,7 @@ func syncDir(path string) error {
 	}
 	defer dir.Close()
 
-	if err := dir.Sync(); err != nil {
-		if runtime.GOOS == "windows" {
-			return nil
-		}
+	if err := dir.Sync(); err != nil && runtime.GOOS != "windows" && !rootfs.UnsupportedDirectorySync(err) {
 		return err
 	}
 	return nil

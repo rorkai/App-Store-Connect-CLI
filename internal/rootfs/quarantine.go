@@ -587,6 +587,12 @@ func (r Root) lstatAfterConditionalQuarantine(parent *os.Root, name string) (os.
 	return parent.Lstat(name)
 }
 
+// UnsupportedDirectorySync reports whether err means that the filesystem cannot
+// sync a directory, rather than that syncing it failed.
+func UnsupportedDirectorySync(err error) bool {
+	return unsupportedDirectorySyncError(err)
+}
+
 func (r Root) syncConditionalParentDirectory(parent *os.Root) error {
 	if r.syncDirectoryForTest != nil {
 		return r.syncDirectoryForTest(parent)
