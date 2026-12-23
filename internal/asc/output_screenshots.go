@@ -1,6 +1,7 @@
 package asc
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 )
@@ -302,7 +303,10 @@ type ScreenshotValidateListingResult struct {
 
 // ScreenshotValidateListingSections renders the per-locale table and, when
 // there are any, the issues table, each with its title.
-func ScreenshotValidateListingSections(listing *ScreenshotValidateListingResult, render func(title string, headers []string, rows [][]string)) {
+func ScreenshotValidateListingSections(listing *ScreenshotValidateListingResult, render func(title string, headers []string, rows [][]string)) error {
+	if listing == nil {
+		return errors.New("result is nil")
+	}
 	orNA := func(value string) string {
 		if value = strings.TrimSpace(value); value == "" {
 			return "n/a"
@@ -323,4 +327,5 @@ func ScreenshotValidateListingSections(listing *ScreenshotValidateListingResult,
 	if len(issueRows) > 0 {
 		render("Issues", []string{"locale", "severity", "code", "file", "message", "remediation"}, issueRows)
 	}
+	return nil
 }

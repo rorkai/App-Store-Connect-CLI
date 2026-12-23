@@ -114,10 +114,9 @@ Examples:
 				if err == nil {
 					result, errorCount = listing, listing.ErrorCount
 					render = func(markdown bool) error {
-						asc.ScreenshotValidateListingSections(listing, func(title string, headers []string, rows [][]string) {
+						return asc.ScreenshotValidateListingSections(listing, func(title string, headers []string, rows [][]string) {
 							d.RenderSection(title, headers, rows, markdown)
 						})
-						return nil
 					}
 				}
 			} else {
