@@ -1614,7 +1614,7 @@ Examples:
 			// If not waiting, print the submission response and exit
 			if !*wait {
 				if d.ProgressEnabled() {
-					fmt.Fprintf(d.IO.ErrOut, "Use 'asc notarization status --id %s' to check progress.\n", submissionID)
+					fmt.Fprintf(d.IO.ErrOut, "Use `%s notarization status --id %s` to check progress.\n", shared.NextCommandPrefix(), submissionID)
 				}
 				resp := &asc.NotarySubmissionStatusResponse{
 					Data: asc.NotarySubmissionStatusData{
@@ -1640,7 +1640,7 @@ Examples:
 
 			statusResp, err := waitForNotarization(waitCtx, d, client, submissionID, interval)
 			if err != nil {
-				return fmt.Errorf("notarization submit: the file is uploaded; check it with 'asc notarization status --id %s' instead of submitting it again: %w", submissionID, err)
+				return fmt.Errorf("notarization submit: the file is uploaded; check it with `%s notarization status --id %s` instead of submitting it again: %w", shared.NextCommandPrefix(), submissionID, err)
 			}
 
 			if err := d.PrintOutput(statusResp, *output.Output, *output.Pretty); err != nil {
@@ -1656,7 +1656,7 @@ Examples:
 			case asc.NotaryStatusInvalid, asc.NotaryStatusRejected:
 				if d.ProgressEnabled() {
 					fmt.Fprintf(d.IO.ErrOut, "Notarization failed. Status: %s\n", statusResp.Data.Attributes.Status)
-					fmt.Fprintf(d.IO.ErrOut, "Run 'asc notarization log --id %s --fetch' for details.\n", submissionID)
+					fmt.Fprintf(d.IO.ErrOut, "Run `%s notarization log --id %s --fetch` for details.\n", shared.NextCommandPrefix(), submissionID)
 				}
 				return shared.NewReportedError(fmt.Errorf("notarization %s: %s", submissionID, statusResp.Data.Attributes.Status))
 			default:
