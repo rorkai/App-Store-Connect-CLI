@@ -749,7 +749,7 @@ func TestOfferCodesGenerateFailedSaveNamesTheBatch(t *testing.T) {
 		wantText string
 		wantJSON string
 	}{
-		{name: "codes", wantText: "offer-codes values --batch-id batch-1 --output NEW_FILE.", wantJSON: "offer-codes values --batch-id BATCH_ID --output NEW_FILE."},
+		{name: "codes", wantText: "asc --strict-auth subscriptions offers offer-codes values --batch-id batch-1 --output NEW_FILE.", wantJSON: "asc subscriptions offers offer-codes values --batch-id BATCH_ID --output NEW_FILE."},
 		{name: "redemption URLs", args: []string{"--redeem-url", "--app", "6837858011"}, wantText: "offer-codes values --batch-id batch-1 --output NEW_FILE --redeem-url --app 6837858011.", wantJSON: "offer-codes values --batch-id BATCH_ID --output NEW_FILE --redeem-url --app APP_ID."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -765,7 +765,7 @@ func TestOfferCodesGenerateFailedSaveNamesTheBatch(t *testing.T) {
 				asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`))
 
 			_, _, err := runCommand(t, append([]string{
-				"subscriptions", "offers", "offer-codes", "generate",
+				"--strict-auth", "subscriptions", "offers", "offer-codes", "generate",
 				"--offer-code-id", "offer-1",
 				"--quantity", "500",
 				"--expiration-date", "2026-12-31",

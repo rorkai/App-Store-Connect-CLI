@@ -266,6 +266,9 @@ func TestWaitForNotarizationHonorsRetryAfterBeyondRequestTimeout(t *testing.T) {
 }
 
 func TestNotarizationSubmitWaitTimeoutNamesTheSubmission(t *testing.T) {
+	previousProfile := shared.SelectedProfile()
+	shared.SetSelectedProfile("OtherTeam")
+	t.Cleanup(func() { shared.SetSelectedProfile(previousProfile) })
 	archivePath := filepath.Join(t.TempDir(), "Demo.zip")
 	if err := os.WriteFile(archivePath, []byte("archive"), 0o600); err != nil {
 		t.Fatalf("write archive: %v", err)
@@ -310,7 +313,7 @@ func TestNotarizationSubmitWaitTimeoutNamesTheSubmission(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "timed out waiting for notarization") {
 		t.Fatalf("submit error = %v, want a wait timeout", err)
 	}
-	if want := "asc notarization status --id " + testNotarizationSubmissionID; !strings.Contains(err.Error(), want) {
+	if want := "asc --profile OtherTeam notarization status --id " + testNotarizationSubmissionID; !strings.Contains(err.Error(), want) {
 		t.Fatalf("submit error = %v, want it to name %q", err, want)
 	}
 	if strings.Contains(err.Error(), "rerun") {

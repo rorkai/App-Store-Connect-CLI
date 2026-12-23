@@ -2140,6 +2140,7 @@ func TestIAPSetupRerunReportsConflictWithoutWrites(t *testing.T) {
 		requestPricePointID string
 		args                []string
 		failedStep          string
+		wantViewPrices      bool
 		wantError           string
 	}{
 		{name: "reference name", mutate: func(f *iapSetupCatalogFake) { f.iap.Name = "Gold" }, failedStep: "create_iap", wantError: "asc iap update --id iap-1 --ref-name"},
@@ -2148,7 +2149,7 @@ func TestIAPSetupRerunReportsConflictWithoutWrites(t *testing.T) {
 			f.pricePointID, f.priceID = iapSetupPricePointID("10036"), iapSetupPriceID("10036")
 		}, failedStep: "create_price_schedule", wantError: "asc iap pricing schedules create --iap-id iap-1 --base-territory TERRITORY --price PRICE"},
 		{name: "price point from another in-app purchase at another price", requestPricePointID: base64.RawURLEncoding.EncodeToString([]byte(`{"s":"iap-2","t":"USA","p":"10036"}`)), failedStep: "create_price_schedule", wantError: "asc iap pricing schedules create --iap-id iap-1 --base-territory TERRITORY --price PRICE"},
-		{name: "price from a future date", args: []string{"--start-date", "2099-01-01"}, failedStep: "create_price_schedule", wantError: `asc iap pricing schedules create --iap-id iap-1 --base-territory TERRITORY --prices "CURRENT_PRICE_POINT_ID::2099-01-01,NEW_PRICE_POINT_ID:2099-01-01"`},
+		{name: "price from a future date", args: []string{"--start-date", "2099-01-01"}, failedStep: "create_price_schedule", wantViewPrices: true, wantError: `asc iap pricing schedules create --iap-id iap-1 --base-territory TERRITORY --prices "CURRENT_PRICE_POINT_ID::2099-01-01,NEW_PRICE_POINT_ID:2099-01-01"`},
 		{name: "availability territory", mutate: func(f *iapSetupCatalogFake) { f.territories = []string{"USA"} }, failedStep: "set_availability", wantError: "asc iap pricing availability set --iap-id iap-1 --territories TERRITORIES --available-in-new-territories`"},
 		{name: "availability in all territories", mutate: func(f *iapSetupCatalogFake) { f.catalog = []string{"USA", "CAN", "JPN"} }, args: []string{"--all-territories"}, failedStep: "set_availability", wantError: "asc iap pricing availability set --iap-id iap-1 --all-territories --available-in-new-territories`"},
 		{name: "review screenshot checksum", mutate: func(f *iapSetupCatalogFake) { f.screenshotChecksum = "other" }, failedStep: "upload_review_screenshot", wantError: "asc iap review-screenshots delete --screenshot-id shot-1 --confirm"},
@@ -2184,6 +2185,9 @@ func TestIAPSetupRerunReportsConflictWithoutWrites(t *testing.T) {
 			}
 			if result.Status != "error" || result.FailedStep != tc.failedStep || !strings.Contains(result.Error, tc.wantError) {
 				t.Fatalf("expected %s conflict naming %q, got status=%q failedStep=%q error=%q", tc.failedStep, tc.wantError, result.Status, result.FailedStep, result.Error)
+			}
+			if view := "asc iap pricing schedules view --iap-id iap-1 --include manualPrices --manual-prices-limit 50 --price-fields startDate,endDate,inAppPurchasePricePoint,territory --output json`"; tc.wantViewPrices && !strings.Contains(result.Error, view) {
+				t.Fatalf("error = %q, want it to show the price points with %q", result.Error, view)
 			}
 		})
 	}
@@ -2224,14 +2228,17 @@ func TestIAPSetupSettlesALostPriceScheduleReply(t *testing.T) {
 	for _, test := range []struct {
 		applied   bool
 		startDate string
+		// replaced is another schedule saved in the meantime.
+		replaced bool
 	}{
 		{applied: true},
 		// App Store Connect returns a saved start date of today as null.
 		{applied: true, startDate: "2026-03-10"},
 		{applied: false},
+		{applied: false, replaced: true},
 	} {
 		applied := test.applied
-		t.Run(fmt.Sprintf("applied=%t start=%s", applied, test.startDate), func(t *testing.T) {
+		t.Run(fmt.Sprintf("applied=%t start=%s replaced=%t", applied, test.startDate, test.replaced), func(t *testing.T) {
 			t.Cleanup(setRootNow(func() time.Time { return time.Date(2026, 3, 10, 20, 0, 0, 0, time.UTC) }))
 			setupAuth(t)
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
@@ -2239,6 +2246,13 @@ func TestIAPSetupSettlesALostPriceScheduleReply(t *testing.T) {
 			fake.priceScheduleID = ""
 			writes := 0
 			asctest.SwapDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if test.replaced && writes > 0 && req.URL.Path == "/v2/inAppPurchases/iap-1/iapPriceSchedule" {
+					price := func(tier, dates string) string {
+						return fmt.Sprintf(`{"type":"inAppPurchasePrices","id":%q,"attributes":{%s,"manual":true},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":%q}}}}`, iapSetupPriceID(tier), dates, iapSetupPricePointID(tier))
+					}
+					return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"inAppPurchasePriceSchedules","id":"sched-2","relationships":{"baseTerritory":{"data":{"type":"territories","id":"USA"}}}},"included":[`+
+						price("10035", `"startDate":null,"endDate":"2026-03-11"`)+`,`+price("10036", `"startDate":"2026-03-11","endDate":null`)+`]}`), nil
+				}
 				if req.Method != http.MethodPost || req.URL.Path != "/v1/inAppPurchasePriceSchedules" {
 					return fake.RoundTrip(req)
 				}
