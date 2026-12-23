@@ -241,6 +241,21 @@ asc validate --app "123456789" --version "1.2.0" --deep
 asc validate --app "123456789" --version-id "VERSION_ID" --deep --apple-id "user@example.com"
 ```
 
+One web-only requirement is reported with or without `--deep`. Apple requires a
+regulated medical device status for apps distributed in the EEA, UK, or US whose
+primary or secondary category is Health & Fitness or Medical, or whose age
+rating marks frequent medical or treatment information. New apps need it now.
+Existing apps must provide it by early 2027, or their updates can no longer be
+submitted. For these apps `validate` adds the `medical_device.status_unverified`
+info finding. It never blocks, because the public API doesn't return the status.
+`validate` doesn't read the secondary category, so check the status yourself
+when only that one applies:
+
+```bash
+asc web apps medical-device view --app "123456789"
+asc web apps medical-device set --app "123456789" --declared false
+```
+
 Deep mode reports one result for each of these release gates:
 
 * App Privacy answers are published

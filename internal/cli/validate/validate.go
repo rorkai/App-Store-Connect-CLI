@@ -75,6 +75,7 @@ Checks:
   - Required fields and localizations
   - App Store review details completeness
   - Primary category configured
+  - Regulated medical device status reminder for apps that must declare it (info)
   - Build attached and processed
   - Build encryption declaration readiness
   - Attached build against the upload requirement Apple announced for April 2027
