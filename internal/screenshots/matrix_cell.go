@@ -100,8 +100,10 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 		if attempt > 1 && deps.inventory != nil {
 			deps.inventory.invalidate()
 		}
-		// Another simulator can take the cell, so a stopped one uses up no attempt.
-		if cell.pool != nil && deps.inventory != nil && !cell.pool.isLastSimulator() && errors.Is(deps.inventory.verify(ctx, cell.UDID), errMatrixSimulatorNotReady) {
+		// Once a stopped simulator has left the pool, another one can take the cell,
+		// so it uses up no attempt.
+		if cell.pool != nil && deps.inventory != nil && !cell.pool.isLastSimulator() && errors.Is(deps.inventory.verify(ctx, cell.UDID), errMatrixSimulatorNotReady) && cell.pool.leave() {
+			result.leftPool = true
 			result.FailureStage, result.FailureCode, result.simulatorNotReady = "execution", "simulator_not_ready", true
 			result.Error = newMatrixCellError(result.FailureStage, result.FailureCode, "target simulator is not ready")
 			break

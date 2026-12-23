@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/synctest"
@@ -7207,6 +7208,64 @@ func TestMatrixPoolLastCellTakenByLeavingSimulator(t *testing.T) {
 	})
 	if err == nil || checks != 2 || runs != 2 || result.Succeeded != 1 || result.CleanupFailed != 1 {
 		t.Fatalf("checks=%d runs=%d result=%+v error=%v; want one captured cell and one failed cleanup", checks, runs, result, err)
+	}
+}
+
+// Both simulators stop while each holds a cell. B gives its cell back while A
+// still counts as another simulator, and A gets as far as it can before B
+// reaches the hand-over.
+func TestMatrixPoolKeepsCellWhenBothSimulatorsStop(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "matrix.json")
+	a, b := filepath.Base(filepath.Dir(dir))+"-a", filepath.Base(filepath.Dir(dir))+"-b"
+	writeExecutable(t, filepath.Join(dir, "xcrun"), `#!/bin/sh
+echo listed >> "$LISTED"
+state=Shutdown
+if [ "$(wc -l < "$LISTED")" -gt 2 ]; then state=Booted; fi
+echo '{"devices":{"runtime":[{"udid":"`+a+`","state":"'$state'","isAvailable":true,"deviceTypeIdentifier":"iPhone-17"},{"udid":"`+b+`","state":"'$state'","isAvailable":true,"deviceTypeIdentifier":"iPhone-17"}]}}'
+`)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("LISTED", filepath.Join(dir, "listed"))
+	writeMatrixTestFile(t, filepath.Join(dir, "base.json"), `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
+	plan := &MatrixPlan{Version: 1, BasePlan: "base.json", Devices: []MatrixDevice{{ID: "phone", UDIDs: []string{a, b}}}, Locales: []string{"en-US", "fr-FR"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "default"}}}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	var shared atomic.Pointer[matrixCellPool]
+	matrixPoolPendingForTest = func(_ string, pool *matrixCellPool) { shared.Store(pool) }
+	t.Cleanup(func() { matrixPoolPendingForTest = nil })
+	gaveBack := make(chan struct{})
+	var once sync.Once
+	var mu sync.Mutex
+	captures := 0
+	result, err := RunMatrixWithDependencies(ctx, path, plan, MatrixOptions{MaxConcurrency: 2, MaxAttempts: 2}, MatrixDependencies{
+		inventory: &matrixInventory{plan: plan},
+		Appearance: &matrixPoolAppearance{snapshot: func(udid string) error {
+			if udid == a {
+				select {
+				case <-gaveBack:
+				case <-ctx.Done():
+				}
+			}
+			return nil
+		}, restore: func(udid string) error {
+			if udid == b {
+				once.Do(func() { close(gaveBack) })
+				for !shared.Load().isLastSimulator() && ctx.Err() == nil {
+					runtime.Gosched()
+				}
+			}
+			return nil
+		}},
+		RunPlan: func(_ context.Context, p *Plan) (*RunResult, error) {
+			mu.Lock()
+			captures++
+			mu.Unlock()
+			return &RunResult{}, writeMatrixPNGFile(filepath.Join(p.App.OutputDir, "home.png"))
+		},
+	})
+	if err != nil || result.Succeeded != 2 || captures != 2 {
+		t.Fatalf("captures=%d result=%+v error=%v; want both cells captured once", captures, result, err)
 	}
 }
 
