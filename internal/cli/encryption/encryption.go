@@ -283,6 +283,10 @@ ITSAppUsesNonExemptEncryption to false in your Info.plist.
 This command can update your Info.plist automatically, or print the required
 entry for you to add manually.
 
+To add the key, --plist rewrites the file in the plist format it already uses.
+Every value is kept, but XML comments, key order and formatting are not; add the
+key by hand to keep them.
+
 This command only updates local project metadata. It does not create or attach
 an App Store Connect encryption declaration. For uploaded builds, use
 "asc validate" to verify ASC-side readiness, including encryption state.
