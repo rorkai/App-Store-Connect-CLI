@@ -480,6 +480,9 @@ func registerAllOutputRenderers() {
 	registerDirect(matrixReviewManifestTables)
 	registerRows(screenshotSizesRows)
 	registerDirect(screenshotCoverageTables)
+	registerDirect(func(v *ScreenshotValidateListingResult, render func([]string, [][]string)) error {
+		return ScreenshotValidateListingSections(v, func(_ string, headers []string, rows [][]string) { render(headers, rows) })
+	})
 	registerRows(appPreviewListResultRows)
 	registerDirect(func(v *AppScreenshotUploadResult, render func([]string, [][]string)) error {
 		h, r := appScreenshotUploadResultMainRows(v)
