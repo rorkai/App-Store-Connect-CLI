@@ -16,7 +16,7 @@ type GameCenterLeaderboardAttributes struct {
 	RecurrenceDuration  string            `json:"recurrenceDuration,omitempty"`
 	RecurrenceRule      string            `json:"recurrenceRule,omitempty"`
 	SubmissionType      string            `json:"submissionType"`
-	Archived            bool              `json:"archived,omitempty"`
+	Archived            bool              `json:"archived"`
 	ActivityProperties  map[string]string `json:"activityProperties,omitempty"`
 	Visibility          string            `json:"visibility,omitempty"`
 }

@@ -11,8 +11,8 @@ type GameCenterActivityAttributes struct {
 	PlayStyle           string            `json:"playStyle,omitempty"`
 	MinimumPlayersCount int               `json:"minimumPlayersCount,omitempty"`
 	MaximumPlayersCount int               `json:"maximumPlayersCount,omitempty"`
-	SupportsPartyCode   bool              `json:"supportsPartyCode,omitempty"`
-	Archived            bool              `json:"archived,omitempty"`
+	SupportsPartyCode   bool              `json:"supportsPartyCode"`
+	Archived            bool              `json:"archived"`
 	Properties          map[string]string `json:"properties,omitempty"`
 }
 
