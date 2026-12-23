@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -188,6 +189,8 @@ type versionLocalizationClient interface {
 	GetAppStoreVersionLocalizations(context.Context, string, ...asc.AppStoreVersionLocalizationsOption) (*asc.AppStoreVersionLocalizationsResponse, error)
 	CreateAppStoreVersionLocalization(context.Context, string, asc.AppStoreVersionLocalizationCreateAttributes) (*asc.AppStoreVersionLocalizationResponse, error)
 	UpdateAppStoreVersionLocalizationFields(context.Context, string, map[string]string) (*asc.AppStoreVersionLocalizationResponse, error)
+	GetAppStoreVersion(context.Context, string, ...asc.AppStoreVersionOption) (*asc.AppStoreVersionResponse, error)
+	GetAppStoreVersions(context.Context, string, ...asc.AppStoreVersionsOption) (*asc.AppStoreVersionsResponse, error)
 }
 
 type appInfoLocalizationClient interface {
@@ -484,6 +487,7 @@ func uploadPrevalidatedVersionLocalizationsWithWarningsTo(ctx context.Context, s
 	}
 	warnings := make([]SubmitReadinessCreateWarning, 0, len(valuesByLocale))
 	var mu sync.Mutex
+	firstVersion := newFirstVersionCheck(client, versionID)
 
 	results, err := uploadLocalizationValues(valuesByLocale, existingByLocale, dryRun, func(locale string, values map[string]string, existingID string) (asc.LocalizationUploadLocaleResult, error) {
 		attributes := buildVersionLocalizationAttributes(locale, values, existingID == "")
@@ -538,7 +542,17 @@ func uploadPrevalidatedVersionLocalizationsWithWarningsTo(ctx context.Context, s
 				resp, err := client.UpdateAppStoreVersionLocalizationFields(requestCtx, existingID, updateFields)
 				// A rejected whatsNew mutation is known not to have applied, so the
 				// documented initial-release fallback remains safe to send immediately.
+				// A later version answers a locked whatsNew with the same 409, and
+				// its release notes must not be dropped.
+				first := false
 				if err != nil && strings.TrimSpace(updateFields["whatsNew"]) != "" && IsWhatsNewOnlyStateError(err) {
+					var readErr error
+					first, readErr = firstVersion(ctx)
+					if readErr != nil {
+						err = fmt.Errorf("%w\n(could not confirm that this is the app's first version, where App Store Connect refuses whatsNew and the upload leaves it out: %w; rerun the upload)", err, readErr)
+					}
+				}
+				if first {
 					mu.Lock()
 					fmt.Fprintln(stderr, "Warning: 'whatsNew' cannot be set for this version (initial releases have no What's New section). Retrying without it.")
 					mu.Unlock()
@@ -805,6 +819,57 @@ func IsWhatsNewOnlyStateError(err error) bool {
 		}
 	}
 	return true
+}
+
+// IsFirstAppStoreVersion reports whether versionID is the app's first version
+// on its platform: versions, the first page of the app's App Store versions on
+// that platform, holds no other one. Apple never allows whatsNew on a first
+// version, whatever its state. More than one page counts as not first.
+func IsFirstAppStoreVersion(versions *asc.AppStoreVersionsResponse, versionID string) bool {
+	return strings.TrimSpace(versions.Links.Next) == "" &&
+		!slices.ContainsFunc(versions.Data, func(item asc.Resource[asc.AppStoreVersionAttributes]) bool {
+			return item.ID != versionID
+		})
+}
+
+// newFirstVersionCheck reports whether versionID is its app's first version on
+// its platform. The answer is read once; a failed read is tried again on the
+// next call.
+func newFirstVersionCheck(client versionLocalizationClient, versionID string) func(context.Context) (bool, error) {
+	var mu sync.Mutex
+	known, first := false, false
+	return func(ctx context.Context) (bool, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if known {
+			return first, nil
+		}
+		ctx = asc.WithNoRedirectReads(ctx)
+		version, err := RetryReadWithFreshTimeout(ctx, func(requestCtx context.Context) (*asc.AppStoreVersionResponse, error) {
+			return client.GetAppStoreVersion(requestCtx, versionID, asc.WithAppStoreVersionInclude([]string{"app"}))
+		})
+		if err != nil {
+			return false, err
+		}
+		appID, err := asc.AppStoreVersionAppID(version)
+		if err != nil {
+			return false, err
+		}
+		versions, err := RetryReadWithFreshTimeout(ctx, func(requestCtx context.Context) (*asc.AppStoreVersionsResponse, error) {
+			return client.GetAppStoreVersions(requestCtx, appID,
+				asc.WithAppStoreVersionsPlatforms([]string{string(version.Data.Attributes.Platform)}),
+				asc.Limit[asc.AppStoreVersionsOption](200),
+			)
+		})
+		if err != nil {
+			return false, err
+		}
+		if versions == nil {
+			return false, fmt.Errorf("empty app store versions response")
+		}
+		known, first = true, IsFirstAppStoreVersion(versions, versionID)
+		return first, nil
+	}
 }
 
 func uploadLocalizationValues(valuesByLocale map[string]map[string]string, existing map[string]string, dryRun bool, handler func(locale string, values map[string]string, existingID string) (asc.LocalizationUploadLocaleResult, error)) ([]asc.LocalizationUploadLocaleResult, error) {

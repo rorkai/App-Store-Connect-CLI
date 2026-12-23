@@ -2082,10 +2082,8 @@ func newPlatformVersionsRead(d *shared.Deps, client *asc.Client, appID, platform
 }
 
 // newFirstVersionCheck reports whether versionID is the app's first version
-// on its platform: no other App Store version exists on that platform. Apple
-// never allows whatsNew on a first version, whatever its state. A failed read
-// returns its error, counts as not first, and is tried again on the next
-// call. More than one page counts as not first.
+// on its platform. A failed read returns its error, counts as not first, and
+// is tried again on the next call.
 func newFirstVersionCheck(versions func(context.Context) (*asc.AppStoreVersionsResponse, error), versionID, platform string) func(context.Context) (bool, error) {
 	return func(ctx context.Context) (bool, error) {
 		if strings.TrimSpace(platform) == "" {
@@ -2095,15 +2093,7 @@ func newFirstVersionCheck(versions func(context.Context) (*asc.AppStoreVersionsR
 		if err != nil {
 			return false, err
 		}
-		if strings.TrimSpace(resp.Links.Next) != "" {
-			return false, nil
-		}
-		for _, item := range resp.Data {
-			if item.ID != versionID {
-				return false, nil
-			}
-		}
-		return true, nil
+		return shared.IsFirstAppStoreVersion(resp, versionID), nil
 	}
 }
 
