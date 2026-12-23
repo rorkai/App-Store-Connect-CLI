@@ -67,7 +67,7 @@ func NewAssetsScreenshotsValidateCommand(d *shared.Deps) *ffcli.Command {
 	deviceType := fs.String("device-type", "", "Device type (e.g., IPHONE_65 or IPAD_PRO_3GEN_129)")
 	shared.BindFlagAlias(fs, "display-type", "device-type")
 	fanOut := fs.Bool("fan-out", false, "Validate every locale directory under --path, using the layout of screenshots upload without --locale")
-	locales := fs.String("locale", "", "With --fan-out: comma-separated locales that must be present, and no others")
+	locales := shared.BindOnceCSVFlag(fs, "locale", "With --fan-out: comma-separated locales that must be present, and no others")
 	expect := fs.Int("expect", 0, fmt.Sprintf("Exact number of screenshots required, in each locale with --fan-out (1-%d)", appScreenshotSetMaxScreenshots))
 	output := d.BindOutputFlags(fs)
 
@@ -119,14 +119,14 @@ Examples:
 			if shared.FlagProvided(fs, "expect") && (*expect < 1 || *expect > appScreenshotSetMaxScreenshots) {
 				return d.InvalidUsageErrorf("--expect must be between 1 and %d", appScreenshotSetMaxScreenshots)
 			}
-			if shared.FlagProvided(fs, "locale") && !*fanOut {
+			if locales.Provided() && !*fanOut {
 				return d.InvalidUsageError("--locale requires --fan-out")
 			}
-			expectedLocales, err := screenshotValidateLocales(d, *locales)
+			expectedLocales, err := screenshotValidateLocales(d, locales.String())
 			if err != nil {
 				return err
 			}
-			if shared.FlagProvided(fs, "locale") && len(expectedLocales) == 0 {
+			if locales.Provided() && len(expectedLocales) == 0 {
 				return d.InvalidUsageError("--locale must name at least one locale")
 			}
 
