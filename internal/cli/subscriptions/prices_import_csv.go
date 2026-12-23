@@ -56,6 +56,7 @@ type subscriptionPricePointLookupCache struct {
 	mu          sync.Mutex
 	byTerritory map[string]map[string][]string
 	inFlight    map[string]*subscriptionPricePointLookupCall
+	rateLimited map[string]error
 }
 
 var subscriptionPricesImportKnownColumns = map[string]string{
@@ -268,6 +269,10 @@ func (c *subscriptionPricePointLookupCache) lookupPricePointID(
 	rawPrice string,
 ) (string, error) {
 	c.mu.Lock()
+	if err := c.rateLimited[territoryID]; err != nil {
+		c.mu.Unlock()
+		return "", err
+	}
 	territoryPrices, ok := c.byTerritory[territoryID]
 	var call *subscriptionPricePointLookupCall
 	var owner bool
@@ -324,7 +329,9 @@ func (c *subscriptionPricePointLookupCache) lookupPricePointID(
 }
 
 // prefetch reads the price points of a large import a few territories at a
-// time. A failed read is not reported: its rows look their territory up alone.
+// time. Rows report a read that ended in a rate limit, because asking again
+// would only be rejected again. After any other failed read, they look their
+// territory up alone.
 func (c *subscriptionPricePointLookupCache) prefetch(
 	ctx context.Context,
 	d *shared.Deps,
@@ -339,11 +346,19 @@ func (c *subscriptionPricePointLookupCache) prefetch(
 	groups := slices.Collect(slices.Chunk(territoryIDs, pricePointTerritoriesPerRead))
 	shared.RunBounded(len(groups), workers, func(i int) {
 		byTerritory, err := fetchSubscriptionPricePointsByTerritory(ctx, d, client, subscriptionID, groups[i])
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if isRateLimit(err) {
+			if c.rateLimited == nil {
+				c.rateLimited = make(map[string]error)
+			}
+			for _, territoryID := range groups[i] {
+				c.rateLimited[territoryID] = err
+			}
+		}
 		if err != nil {
 			return
 		}
-		c.mu.Lock()
-		defer c.mu.Unlock()
 		maps.Copy(c.byTerritory, byTerritory)
 	})
 }

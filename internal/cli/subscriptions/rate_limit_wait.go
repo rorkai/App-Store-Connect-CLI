@@ -126,6 +126,14 @@ func isClearableRateLimit(err error) bool {
 	if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); unknown || asc.IsHourlyLimitUsedUp(err) {
 		return false
 	}
+	// The pauses are meant to outlast the default cap, but not one the user chose.
+	if asc.IsRetryDelayCapped(err) && asc.ResolveRetryOptions().MaxDelay != asc.DefaultMaxDelay {
+		return false
+	}
+	return isRateLimit(err) && asc.GetRetryAfter(err) <= maxRateLimitRetryAfter
+}
+
+func isRateLimit(err error) bool {
 	retryable, ok := errors.AsType[*asc.RetryableError](err)
-	return ok && retryable.HTTPStatusCode() == http.StatusTooManyRequests && retryable.RetryAfter <= maxRateLimitRetryAfter
+	return ok && retryable.HTTPStatusCode() == http.StatusTooManyRequests
 }
