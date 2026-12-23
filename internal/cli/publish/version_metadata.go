@@ -90,7 +90,15 @@ func loadPublishVersionMetadataValues(dir, version string) (map[string]map[strin
 		if err != nil {
 			return nil, err
 		}
+		locale = strings.TrimSuffix(filepath.Base(path), ".json")
+		if locale == metadata.DefaultLocale {
+			return nil, fmt.Errorf("%s is not a locale and is not applied here; add a file for each locale, or apply it with asc metadata push once the version exists", entry.Name())
+		}
+		if _, exists := valuesByLocale[locale]; exists {
+			return nil, fmt.Errorf("more than one file in %s is for locale %s", versionDir, locale)
+		}
 
+		path = filepath.Join(versionDir, entry.Name())
 		localization, err := metadata.ReadVersionLocalizationFile(path)
 		if err != nil {
 			return nil, fmt.Errorf("failed to read %s: %w", path, err)
