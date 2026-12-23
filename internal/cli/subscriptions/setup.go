@@ -1793,7 +1793,7 @@ func findExistingSubscriptionSetupPrice(ctx context.Context, client *asc.Client,
 }
 
 func mismatchedExistingSubscriptionSetupPriceError(subscriptionID string) error {
-	return newSubscriptionsSetupConflictError("existing subscription %q already has prices but none match the requested price point, territory, start date, and upfront plan type; use subscriptions prices add to add the requested price", subscriptionID)
+	return newSubscriptionsSetupConflictError("existing subscription %q already has prices but none match the requested price point, territory, start date, and upfront plan type; use asc subscriptions pricing prices set to add the requested price", subscriptionID)
 }
 
 func subscriptionSetupPriceMatchesTarget(price asc.Resource[asc.SubscriptionPriceAttributes], pricePointID, territoryID string, attrs asc.SubscriptionPriceCreateAttributes) bool {

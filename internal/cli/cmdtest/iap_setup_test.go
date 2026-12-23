@@ -346,7 +346,7 @@ func TestIAPSetupVerificationRequiresRequestedAttributes(t *testing.T) {
 		wantError  string
 	}{
 		{name: "family sharing confirmed", flags: []string{"--family-sharable"}, attributes: `,"familySharable":true`},
-		{name: "family sharing false", flags: []string{"--family-sharable"}, attributes: `,"familySharable":false`, wantError: "readback did not confirm requested Family Sharing"},
+		{name: "family sharing false", flags: []string{"--family-sharable"}, attributes: `,"familySharable":false`, wantError: "readback did not confirm requested Family Sharing after creation. Inspect the returned iapId with asc iap view and repair with asc iap update"},
 		{name: "family sharing omitted", flags: []string{"--family-sharable"}, wantError: "readback did not confirm requested Family Sharing"},
 		{name: "family sharing null", flags: []string{"--family-sharable"}, attributes: `,"familySharable":null`, wantError: "readback did not confirm requested Family Sharing"},
 		{name: "review note confirmed", flags: []string{"--review-note", "Open Upgrade"}, attributes: `,"reviewNote":"Open Upgrade"`},
