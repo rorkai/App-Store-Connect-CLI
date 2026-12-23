@@ -738,7 +738,7 @@ func registerAllOutputRenderers() {
 	registerRows(signingFetchResultRows)
 	registerDirect(signingFetchBatchResultRender)
 	registerDirect(capabilityReconcilePlanTables)
-	registerRows(signingSyncRows)
+	registerDirectTo(signingSyncTables)
 	registerRows(signingSyncNukeRows)
 	registerRows(signingSyncImportRows)
 	registerRows(signingKeychainInstallRows)

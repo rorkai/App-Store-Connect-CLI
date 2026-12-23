@@ -161,15 +161,24 @@ func (dir *signingSyncCertificateDir) keep(err error, created createdSigningIden
 	issued := "App Store Connect may have issued a certificate"
 	certificateID := "CERTIFICATE_ID"
 	if created.CertificateID != "" {
-		certificateID = shellQuoteOrRaw(created.CertificateID)
+		certificateID = shellQuotePathOr(created.CertificateID, certificateID, runtime.GOOS)
 		issued = "App Store Connect issued certificate " + created.CertificateID
 	}
-	finish := fmt.Sprintf("rerun the same `asc signing sync push` command with `--identity %s` in place of --create-missing-certificate", shellQuoteOrRaw(created.P12Path))
+	const p12Placeholder, keyPlaceholder = "P12_PATH", "KEY_PATH"
+	path := shellQuotePathOr(created.P12Path, p12Placeholder, runtime.GOOS)
+	finish := fmt.Sprintf("rerun the same `asc signing sync push` command with `--identity %s` in place of --create-missing-certificate", path)
 	if created.P12Path == "" {
-		finish = fmt.Sprintf("find the certificate with `asc certificates list` and, if it is there, get the SHA-256 of its decoded certificateContent, for example with `asc certificates view --id %s --output json | jq -r .data.attributes.certificateContent | openssl base64 -d -A | shasum -a 256`, and rerun the same `asc signing sync push` command with `--private-key %s --identity-sha256 CERTIFICATE_SHA256` in place of --create-missing-certificate and --identity-password-file", certificateID, shellQuoteOrRaw(created.PrivateKeyPath))
+		path = shellQuotePathOr(created.PrivateKeyPath, keyPlaceholder, runtime.GOOS)
+		finish = fmt.Sprintf("find the certificate with `asc certificates list` and, if it is there, get the SHA-256 of its decoded certificateContent, for example with `asc certificates view --id %s --output json | jq -r .data.attributes.certificateContent | openssl base64 -d -A | shasum -a 256`, and rerun the same `asc signing sync push` command with `--private-key %s --identity-sha256 CERTIFICATE_SHA256` in place of --create-missing-certificate and --identity-password-file", certificateID, path)
+	}
+	switch path {
+	case p12Placeholder:
+		finish += ", where P12_PATH is " + filepath.Base(created.P12Path) + " in that folder"
+	case keyPlaceholder:
+		finish += ", where KEY_PATH is " + filepath.Base(created.PrivateKeyPath) + " in that folder"
 	}
 	err = fmt.Errorf("%w; %s, and its only private key was kept in %s; that folder is temporary, so finish now or copy the key somewhere safe first; to finish, %s; then delete that folder, because it holds an unencrypted private key", err, issued, dir.path, finish)
-	return shared.WithJSONRecoveryHint(err, "A new certificate's only private key was kept, unencrypted, at the receipt's privateKeyPath. That folder is temporary, so finish now or copy the key somewhere safe first. To finish, rerun signing sync push with --identity set to the receipt's p12Path in place of --create-missing-certificate, or, without a p12Path, with --private-key and --identity-sha256, the SHA-256 of the certificateContent from asc certificates view after base64 decoding. Then delete the folder.")
+	return shared.WithJSONRecoveryHint(err, "A new certificate's only private key was kept, unencrypted, at the receipt's privateKeyPath. That folder is temporary, so finish now or copy the key somewhere safe first. To finish, rerun signing sync push with --identity set to the receipt's p12Path in place of --create-missing-certificate, or, without a p12Path, with --private-key and --identity-sha256, the SHA-256 of the certificateContent from asc certificates view after base64 decoding, and without --identity-password-file. Then delete the folder.")
 }
 
 func (dir *signingSyncCertificateDir) cleanup() {
@@ -195,11 +204,9 @@ func certificateCreateRefused(err error) bool {
 	return status >= http.StatusBadRequest && status < http.StatusInternalServerError && status != http.StatusRequestTimeout
 }
 
-func shellQuoteOrRaw(path string) string {
-	return shellQuoteOrRawForOS(path, runtime.GOOS)
-}
-
-func shellQuoteOrRawForOS(path, goos string) string {
+// shellQuotePathOr returns path as one shell argument, or placeholder when no
+// quoting works in every shell.
+func shellQuotePathOr(path, placeholder, goos string) string {
 	if quoted, ok := shared.ShellQuoteForOS(path, goos); ok {
 		return quoted
 	}
@@ -211,7 +218,7 @@ func shellQuoteOrRawForOS(path, goos string) string {
 			return `"` + path + `"`
 		}
 	}
-	return path
+	return placeholder
 }
 
 func signingCertificateMatchesKey(certificate *x509.Certificate, privateKey *rsa.PrivateKey) error {
