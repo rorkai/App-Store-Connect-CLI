@@ -1007,57 +1007,169 @@ func TestEnsureReconcileProfileConvergesAfterAmbiguousPOSTOnlyWhenExact(t *testi
 	}
 }
 
-func TestEnsureReconcileProfileUsesAnotherNameWhenAnInvalidProfileHoldsIt(t *testing.T) {
+// reconcileProfileAccount serves com.example.app with one device and one
+// certificate. It issues profiles with the given entitlements and refuses a
+// name that a stored profile already holds.
+type reconcileProfileAccount struct {
+	profiles     []asc.Resource[asc.ProfileAttributes]
+	entitlements map[string]any
+	creates      int
+}
+
+const reconcileTestProfileName = "ASC Ad Hoc held"
+
+func reconcileTestProfile(id, name string, state asc.ProfileState, expires string) asc.Resource[asc.ProfileAttributes] {
+	return asc.Resource[asc.ProfileAttributes]{Type: asc.ResourceTypeProfiles, ID: id, Attributes: asc.ProfileAttributes{
+		Name: name, ProfileType: reconcileProfileType, ProfileState: state,
+		UUID: "00000000-0000-0000-0000-0000000000AD", ExpirationDate: expires,
+	}}
+}
+
+func newReconcileProfileAccountClient(t *testing.T, account *reconcileProfileAccount) (*asc.Client, signingReconcilePlanArtifact, signingDevicesFile) {
+	t.Helper()
 	certificate, key := newReconcileTestCertificate(t, "Distribution")
 	content := base64.StdEncoding.EncodeToString(buildReconcileTestMobileProvision(t, map[string]any{
 		"UUID": "00000000-0000-0000-0000-0000000000AD", "ExpirationDate": time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC),
-		"ProvisionedDevices": []string{"SECRET-UDID"}, "Entitlements": map[string]any{"com.apple.developer.team-identifier": "TEAM1"},
+		"ProvisionedDevices": []string{"SECRET-UDID"}, "Entitlements": account.entitlements,
 		"DeveloperCertificates": [][]byte{certificate.Raw},
 	}, certificate, key))
 	devices, err := decodeSigningDevicesFile([]byte(`{"schemaVersion":1,"devices":[{"name":"Phone","udid":"SECRET-UDID","platform":"IOS"}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan := signingReconcilePlanArtifact{
-		Certificate:         &signingCertificateRef{ID: "cert-1", SHA256: reconcileTestCertificateFingerprint(certificate)},
-		MinimumValidityDays: 7,
+	respond := func(status int, value any) *http.Response {
+		body, err := json.Marshal(value)
+		if err != nil {
+			t.Errorf("encode response: %v", err)
+		}
+		return signingFetchJSONResponse(status, string(body))
 	}
-	target := signingTarget{BundleID: "com.example.app", Entitlements: map[string]any{"com.apple.developer.team-identifier": "TEAM1"}}
-	action := signingAction{BundleID: target.BundleID, ProfileName: "ASC Ad Hoc held"}
 	client := newSigningFetchTestClient(t, func(request *http.Request) *http.Response {
-		switch {
-		case request.Method == http.MethodPost && request.URL.Path == "/v1/profiles":
+		switch path := request.URL.Path; {
+		case request.Method == http.MethodPost && path == "/v1/profiles":
+			account.creates++
 			var payload asc.ProfileCreateRequest
 			if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
 				t.Errorf("decode profile request: %v", err)
 			}
-			if payload.Data.Attributes.Name == action.ProfileName {
-				return signingFetchJSONResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"There is a problem with the request entity","detail":"Multiple profiles found with the name 'ASC Ad Hoc held'.  Please remove the duplicate profiles and try again."}]}`)
+			name := payload.Data.Attributes.Name
+			for _, profile := range account.profiles {
+				if profile.Attributes.Name == name {
+					return signingFetchJSONResponse(http.StatusConflict, fmt.Sprintf(`{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"There is a problem with the request entity","detail":"Multiple profiles found with the name '%s'.  Please remove the duplicate profiles and try again."}]}`, name))
+				}
 			}
-			return signingFetchJSONResponse(http.StatusCreated, `{"data":{"type":"profiles","id":"profile-new","attributes":{}}}`)
-		case request.URL.Path == "/v1/bundleIds":
+			created := reconcileTestProfile(fmt.Sprintf("profile-created-%d", account.creates), name, asc.ProfileStateActive, "2100-01-01T00:00:00Z")
+			account.profiles = append(account.profiles, created)
+			return respond(http.StatusCreated, map[string]any{"data": created})
+		case path == "/v1/bundleIds":
 			return signingFetchJSONResponse(http.StatusOK, `{"data":[{"type":"bundleIds","id":"bundle-1","attributes":{"identifier":"com.example.app","platform":"IOS"}}]}`)
-		case request.URL.Path == "/v1/devices":
+		case path == "/v1/bundleIds/bundle-1/bundleIdCapabilities":
+			return signingFetchJSONResponse(http.StatusOK, `{"data":[{"type":"bundleIdCapabilities","id":"cap-1","attributes":{"capabilityType":"ASSOCIATED_DOMAINS"}}]}`)
+		case path == "/v1/bundleIds/bundle-1/profiles":
+			return respond(http.StatusOK, map[string]any{"data": append([]asc.Resource[asc.ProfileAttributes]{}, account.profiles...)})
+		case path == "/v1/devices" || strings.HasSuffix(path, "/devices"):
 			return signingFetchJSONResponse(http.StatusOK, `{"data":[{"type":"devices","id":"device-1","attributes":{"name":"Phone","udid":"SECRET-UDID","platform":"IOS","status":"ENABLED"}}]}`)
-		case request.URL.Path == "/v1/bundleIds/bundle-1/profiles":
-			return signingFetchJSONResponse(http.StatusOK, `{"data":[{"type":"profiles","id":"profile-old","attributes":{"name":"ASC Ad Hoc held","profileType":"IOS_APP_ADHOC","profileState":"INVALID","expirationDate":"2100-01-01T00:00:00Z"}}]}`)
-		case request.URL.Path == "/v1/profiles/profile-old":
-			return signingFetchJSONResponse(http.StatusOK, `{"data":{"type":"profiles","id":"profile-old","attributes":{"name":"ASC Ad Hoc held","profileType":"IOS_APP_ADHOC","profileState":"INVALID","expirationDate":"2100-01-01T00:00:00Z"}}}`)
-		case request.URL.Path == "/v1/profiles/profile-new":
-			return signingFetchJSONResponse(http.StatusOK, `{"data":{"type":"profiles","id":"profile-new","attributes":{"profileType":"IOS_APP_ADHOC","profileState":"ACTIVE","expirationDate":"2100-01-01T00:00:00Z","profileContent":"`+content+`"}}}`)
-		case strings.HasSuffix(request.URL.Path, "/certificates"):
+		case strings.HasSuffix(path, "/certificates"):
 			return signingFetchJSONResponse(http.StatusOK, `{"data":[{"type":"certificates","id":"cert-1","attributes":{}}]}`)
-		case strings.HasSuffix(request.URL.Path, "/devices"):
-			return signingFetchJSONResponse(http.StatusOK, `{"data":[{"type":"devices","id":"device-1","attributes":{}}]}`)
-		default:
-			t.Errorf("unexpected request %s %s", request.Method, request.URL)
-			return signingFetchJSONResponse(http.StatusInternalServerError, `{}`)
+		case strings.HasPrefix(path, "/v1/profiles/"):
+			for _, profile := range account.profiles {
+				if profile.ID == strings.TrimPrefix(path, "/v1/profiles/") {
+					profile.Attributes.ProfileContent = content
+					return respond(http.StatusOK, map[string]any{"data": profile})
+				}
+			}
 		}
+		t.Errorf("unexpected request %s %s", request.Method, request.URL)
+		return signingFetchJSONResponse(http.StatusInternalServerError, `{}`)
 	})
+	return client, signingReconcilePlanArtifact{
+		Certificate:         &signingCertificateRef{ID: "cert-1", SHA256: reconcileTestCertificateFingerprint(certificate)},
+		MinimumValidityDays: 7,
+	}, devices
+}
 
-	profile, _, err := ensureReconcileProfile(context.Background(), time.Now, client, plan, devices, action, target)
-	if err != nil || profile.ID != "profile-new" {
-		t.Fatalf("ensureReconcileProfile() profile = %#v, error = %v; want profile-new under another name", profile, err)
+func TestEnsureReconcileProfileWhenAnotherProfileHoldsTheName(t *testing.T) {
+	team := map[string]any{"com.apple.developer.team-identifier": "TEAM1"}
+	tests := []struct {
+		name        string
+		holder      asc.Resource[asc.ProfileAttributes]
+		target      map[string]any
+		wantCreates int
+		wantName    string
+		wantError   string
+	}{
+		{
+			name:        "invalid",
+			holder:      reconcileTestProfile("profile-old", reconcileTestProfileName, asc.ProfileStateInvalid, "2100-01-01T00:00:00Z"),
+			target:      team,
+			wantCreates: 2,
+			wantName:    reconcileTestProfileName + " 2",
+		},
+		{
+			name:        "expired",
+			holder:      reconcileTestProfile("profile-old", reconcileTestProfileName, asc.ProfileStateActive, "2001-01-01T00:00:00Z"),
+			target:      team,
+			wantCreates: 2,
+			wantName:    reconcileTestProfileName + " 2",
+		},
+		{
+			// Another profile would be just as unsuitable, so every retry
+			// would leave one more behind.
+			name:        "active but unsuitable",
+			holder:      reconcileTestProfile("profile-old", reconcileTestProfileName, asc.ProfileStateActive, "2100-01-01T00:00:00Z"),
+			target:      map[string]any{"com.apple.developer.team-identifier": "TEAM2"},
+			wantCreates: 1,
+			wantError:   "profile entitlements do not contain target entitlements",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			account := &reconcileProfileAccount{profiles: []asc.Resource[asc.ProfileAttributes]{test.holder}, entitlements: team}
+			client, plan, devices := newReconcileProfileAccountClient(t, account)
+			target := signingTarget{BundleID: "com.example.app", Entitlements: test.target}
+			action := signingAction{BundleID: target.BundleID, ProfileName: reconcileTestProfileName}
+
+			profile, _, err := ensureReconcileProfile(context.Background(), time.Now, client, plan, devices, action, target)
+			if test.wantError != "" {
+				if err == nil || !strings.Contains(err.Error(), test.wantError) {
+					t.Errorf("ensureReconcileProfile() error = %v, want %q", err, test.wantError)
+				}
+			} else if err != nil || profile.Attributes.Name != test.wantName {
+				t.Errorf("ensureReconcileProfile() profile = %#v, error = %v; want a profile named %q", profile, err, test.wantName)
+			}
+			if account.creates != test.wantCreates {
+				t.Errorf("create requests = %d, want %d", account.creates, test.wantCreates)
+			}
+		})
+	}
+}
+
+func TestReconcileReusesProfileWithAssociatedDomainsWildcard(t *testing.T) {
+	account := &reconcileProfileAccount{entitlements: map[string]any{
+		"com.apple.developer.team-identifier":    "TEAM1",
+		"com.apple.developer.associated-domains": "*",
+	}}
+	client, plan, devices := newReconcileProfileAccountClient(t, account)
+	target := signingTarget{BundleID: "com.example.app", Entitlements: map[string]any{
+		"com.apple.developer.team-identifier":    "TEAM1",
+		"com.apple.developer.associated-domains": []any{"applinks:example.com"},
+	}}
+	action := signingAction{BundleID: target.BundleID, ProfileName: reconcileTestProfileName}
+
+	created, _, err := ensureReconcileProfile(context.Background(), time.Now, client, plan, devices, action, target)
+	if err != nil {
+		t.Fatalf("ensureReconcileProfile() error = %v", err)
+	}
+	desired, _, err := resolveApplyDesiredDevices(context.Background(), client, devices)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, actions, blockers, err := planSigningTarget(context.Background(), time.Now, client, target, desired, plan.Certificate, plan.MinimumValidityDays)
+	if err != nil || len(blockers) != 0 {
+		t.Fatalf("planSigningTarget() blockers = %v, error = %v", blockers, err)
+	}
+	if len(actions) != 1 || actions[0].Kind != actionDownloadProfile || actions[0].ProfileID != created.ID {
+		t.Fatalf("second plan actions = %#v, want only a download of %s", actions, created.ID)
 	}
 }
 
