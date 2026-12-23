@@ -65,18 +65,40 @@ func applyPublishVersionMetadata(ctx context.Context, d *shared.Deps, client *as
 	return results, nil
 }
 
+// warnPublishNullMetadata names each field that a metadata file sets to null.
+// publish appstore never clears store text, so it says how to do that instead.
+func warnPublishNullMetadata(d *shared.Deps, nulls []publishNullMetadataField, version, platform string) {
+	for _, null := range nulls {
+		fmt.Fprintf(d.IO.ErrOut, "Warning: --metadata-dir sets %s to null for locale %s; publish appstore does not clear fields, so the value in App Store Connect is left unchanged\n", null.field, null.locale)
+		if null.field == "promotionalText" {
+			fmt.Fprintf(d.IO.ErrOut, "To clear it after publishing, run: asc localizations update --app APP_ID --version %q --platform %s --locale %q --clear-promotional-text --confirm\n", version, platform, null.locale)
+		}
+	}
+}
+
+type publishNullMetadataField struct {
+	locale string
+	field  string
+}
+
 func loadPublishVersionMetadataValues(dir, version string) (map[string]map[string]string, error) {
+	values, _, err := loadPublishVersionMetadata(dir, version)
+	return values, err
+}
+
+func loadPublishVersionMetadata(dir, version string) (map[string]map[string]string, []publishNullMetadataField, error) {
 	versionDir, err := publishVersionMetadataDir(dir, version)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	entries, err := os.ReadDir(versionDir)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read %s: %w", versionDir, err)
+		return nil, nil, fmt.Errorf("failed to read %s: %w", versionDir, err)
 	}
 
 	valuesByLocale := make(map[string]map[string]string)
+	var nulls []publishNullMetadataField
 	for _, entry := range entries {
 		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" {
 			continue
@@ -88,20 +110,20 @@ func loadPublishVersionMetadataValues(dir, version string) (map[string]map[strin
 		}
 		path, err := metadata.VersionLocalizationFilePath(dir, version, locale)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		locale = strings.TrimSuffix(filepath.Base(path), ".json")
 		if locale == metadata.DefaultLocale {
-			return nil, fmt.Errorf("%s is not a locale and is not applied here; add a file for each locale, or apply it with asc metadata push once the version exists", entry.Name())
+			return nil, nil, fmt.Errorf("%s is not a locale and is not applied here; add a file for each locale, or apply it with asc metadata push once the version exists", entry.Name())
 		}
 		if _, exists := valuesByLocale[locale]; exists {
-			return nil, fmt.Errorf("more than one file in %s is for locale %s", versionDir, locale)
+			return nil, nil, fmt.Errorf("more than one file in %s is for locale %s", versionDir, locale)
 		}
 
 		path = filepath.Join(versionDir, entry.Name())
-		localization, err := metadata.ReadVersionLocalizationFile(path)
+		localization, nullFields, err := metadata.ReadVersionLocalizationFileWithNulls(path)
 		if err != nil {
-			return nil, fmt.Errorf("failed to read %s: %w", path, err)
+			return nil, nil, fmt.Errorf("failed to read %s: %w", path, err)
 		}
 		values := shared.MapVersionLocalizationStrings(asc.AppStoreVersionLocalizationAttributes{
 			Description:     localization.Description,
@@ -112,15 +134,18 @@ func loadPublishVersionMetadataValues(dir, version string) (map[string]map[strin
 			WhatsNew:        localization.WhatsNew,
 		})
 		if len(values) == 0 {
-			return nil, fmt.Errorf("locale file %q has no version metadata values", entry.Name())
+			return nil, nil, fmt.Errorf("locale file %q has no version metadata values", entry.Name())
 		}
 		valuesByLocale[locale] = values
+		for _, field := range nullFields {
+			nulls = append(nulls, publishNullMetadataField{locale: locale, field: field})
+		}
 	}
 
 	if len(valuesByLocale) == 0 {
-		return nil, fmt.Errorf("no version metadata JSON files found in %q", versionDir)
+		return nil, nil, fmt.Errorf("no version metadata JSON files found in %q", versionDir)
 	}
-	return valuesByLocale, nil
+	return valuesByLocale, nulls, nil
 }
 
 func publishVersionMetadataDir(dir, version string) (string, error) {
