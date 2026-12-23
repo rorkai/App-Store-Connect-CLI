@@ -307,11 +307,6 @@ func evaluateBuildBetaGroupExternalState(buildID string, attributes asc.BuildAtt
 	case externalBetaStateReadyForBetaSubmission:
 		// Apple accepts the documented two-step workflow: stage the external
 		// group first, then submit the build for review separately.
-	case externalBetaStateWaitingForBetaReview, externalBetaStateInBetaReview:
-		return buildBetaGroupPrecondition{
-			Summary: fmt.Sprintf("build %s is awaiting beta app review (externalBuildState %s), so external beta groups cannot be assigned until review completes", buildID, state),
-			Fix:     fmt.Sprintf("Wait for beta app review to complete, then re-check: asc builds info --build-id %q", buildID),
-		}, true
 	case externalBetaStateBetaRejected:
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s did not pass beta app review (externalBuildState %s), so external beta groups cannot be assigned", buildID, state),
@@ -327,8 +322,10 @@ func evaluateBuildBetaGroupExternalState(buildID string, attributes asc.BuildAtt
 			Summary: fmt.Sprintf("build %s is not ready for external testing (externalBuildState %s), so external beta groups cannot be assigned yet", buildID, state),
 			Fix:     fmt.Sprintf("Re-check the current build state, then retry: asc builds info --build-id %q", buildID),
 		}, true
-	case externalBetaStateReadyForBetaTesting, externalBetaStateReadyForTesting, externalBetaStateInBetaTesting, externalBetaStateBetaApproved:
-		// Continue to the export-compliance evidence check below. READY_FOR_TESTING
+	case externalBetaStateWaitingForBetaReview, externalBetaStateInBetaReview,
+		externalBetaStateReadyForBetaTesting, externalBetaStateReadyForTesting, externalBetaStateInBetaTesting, externalBetaStateBetaApproved:
+		// Continue to the export-compliance evidence check below. A group added
+		// during beta app review gets the build once it is approved. READY_FOR_TESTING
 		// is retained for compatibility with responses observed before Apple
 		// renamed the state in the current OpenAPI schema.
 	case "":

@@ -333,32 +333,34 @@ func TestBuildsAddGroupsSuccessPreflightsStateBeforePost(t *testing.T) {
 	}
 }
 
-func TestBuildsAddGroupsSubmitBlocksInFlightReviewBeforeAnyPost(t *testing.T) {
+func TestBuildsAddGroupsSubmitAddsGroupsDuringBetaReview(t *testing.T) {
 	for _, state := range []string{"WAITING_FOR_BETA_REVIEW", "IN_BETA_REVIEW"} {
 		t.Run(state, func(t *testing.T) {
 			fixture := newAddGroupsDiagnosticsFixture(t).
 				groups(addGroupsExternalGroupsBody).
 				build(http.StatusOK, addGroupsReadyBuildBody).
-				detail(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"externalBuildState":"`+state+`"}}}`)
+				detail(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"externalBuildState":"`+state+`"}}}`).
+				post(http.StatusNoContent, "")
+			fixture.reg.Register(asctest.GET("/v1/builds/build-1/betaAppReviewSubmission"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"betaAppReviewSubmissions","id":"submission-1","attributes":{"betaReviewState":"`+strings.Replace(state, "_BETA", "", 1)+`"}}}`))
 
-			_, stderr, runErr := runAddGroupsDiagnosticsArgs(t, fixture, "--submit", "--confirm")
-			if runErr == nil {
-				t.Fatal("expected in-flight review state to block assignment")
-			}
-			if fixture.postCount() != 0 {
-				t.Fatalf("postCount = %d, want zero relationship or submission POSTs", fixture.postCount())
+			stdout, stderr, runErr := runAddGroupsDiagnosticsArgs(t, fixture, "--submit", "--confirm")
+			if runErr != nil {
+				t.Fatalf("unexpected error: %v (stderr=%q)", runErr, stderr)
 			}
 			wantRequests := []string{
 				"GET /v1/builds/build-1/app",
 				"GET /v1/apps/app-1/betaGroups",
 				"GET /v1/builds/build-1",
 				"GET /v1/builds/build-1/buildBetaDetail",
+				"POST /v1/builds/build-1/relationships/betaGroups",
+				"GET /v1/builds/build-1/betaAppReviewSubmission",
 			}
 			if !reflect.DeepEqual(fixture.requests(), wantRequests) {
-				t.Fatalf("requests = %v, want read-only preflight requests %v", fixture.requests(), wantRequests)
+				t.Fatalf("requests = %v, want %v", fixture.requests(), wantRequests)
 			}
-			if !strings.Contains(stderr, state) || !strings.Contains(stderr, "awaiting beta app review") {
-				t.Fatalf("stderr = %q, want state-specific preflight diagnostic", stderr)
+			if !strings.Contains(stdout, `"groupIds":["group-1"]`) || !strings.Contains(stderr, "already has beta app review submission submission-1") {
+				t.Fatalf("stdout=%q stderr=%q, want assignment receipt and the existing submission", stdout, stderr)
 			}
 		})
 	}
@@ -694,23 +696,6 @@ func TestBuildsAddGroupsPreflightBlocksExpiredInternalBuildWithoutDetailRead(t *
 	}
 	if !strings.Contains(stderr, "has expired") {
 		t.Fatalf("stderr = %q, want expiration diagnostic", stderr)
-	}
-}
-
-func TestBuildsAddGroupsPreflightBlocksExternalReviewNotReady(t *testing.T) {
-	fixture := newAddGroupsDiagnosticsFixture(t).
-		groups(addGroupsExternalGroupsBody).
-		build(http.StatusOK, addGroupsReadyBuildBody).
-		detail(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"externalBuildState":"WAITING_FOR_BETA_REVIEW"}}}`)
-	_, stderr, runErr := runAddGroupsDiagnostics(t, fixture)
-	if runErr == nil {
-		t.Fatal("expected beta review preflight failure")
-	}
-	if fixture.postCount() != 0 {
-		t.Fatalf("postCount = %d, want zero", fixture.postCount())
-	}
-	if !strings.Contains(stderr, "WAITING_FOR_BETA_REVIEW") || !strings.Contains(stderr, "asc builds info") {
-		t.Fatalf("stderr = %q, want review state and remediation", stderr)
 	}
 }
 
