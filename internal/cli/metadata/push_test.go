@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -139,6 +140,20 @@ func TestRepresentativeMetadataMutationErrorStaysWithinFirstAction(t *testing.T)
 	)))
 	if !errors.Is(got, firstMutationErr) {
 		t.Fatalf("representative error = %T %v, want first action leaf %v", got, got, firstMutationErr)
+	}
+}
+
+func TestRepresentativeMetadataMutationErrorKeepsUnreadableWriteResponse(t *testing.T) {
+	originalTransport := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = originalTransport })
+	http.DefaultTransport = metadataFetchRoundTripFunc(func(*http.Request) (*http.Response, error) {
+		return metadataFetchJSONResponse("<html>"), nil
+	})
+	_, err := newMetadataFetchClient(t).UpdateAppInfoLocalizationFields(context.Background(), "loc-1", map[string]string{"name": "App"})
+
+	got := representativeMetadataMutationError(newMetadataMutationActionError(&shared.MutationOutcomeUnknownError{Err: err}))
+	if !asc.IsUnreadableSuccessResponse(got) {
+		t.Fatalf("representative error = %T %v, want the unreadable write response", got, got)
 	}
 }
 
