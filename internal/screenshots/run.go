@@ -487,7 +487,9 @@ func runExternal(ctx context.Context, name string, args ...string) error {
 func screenshotCommand(ctx context.Context, name string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = sanitizedScreenshotChildEnv()
-	cmd.WaitDelay = 50 * time.Millisecond
+	// A command that succeeded fails if its output pipes outlast this delay,
+	// which a busy host easily stretches past a few milliseconds.
+	cmd.WaitDelay = 5 * time.Second
 	return cmd
 }
 
