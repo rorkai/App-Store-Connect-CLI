@@ -362,6 +362,38 @@ func TestValidateSignedMainAppEntitlementsBindsExactBundleIdentifier(t *testing.
 	}
 }
 
+// Provisioning profiles authorize Associated Domains and iCloud services with a
+// bare wildcard string and iCloud environments with a list, while the app is
+// signed with a list of values and one environment.
+func TestValidateSignedMainAppEntitlementsReadsProfileCapabilityShapes(t *testing.T) {
+	for _, test := range []struct {
+		name            string
+		key             string
+		profile, signed any
+		wantError       bool
+	}{
+		{name: "associated domains", key: "com.apple.developer.associated-domains", profile: "*", signed: []string{"applinks:example.com"}},
+		{name: "iCloud services", key: "com.apple.developer.icloud-services", profile: "*", signed: []string{"CloudKit"}},
+		{name: "iCloud environment", key: "com.apple.developer.icloud-container-environment", profile: []string{"Production", "Development"}, signed: "Production"},
+		{name: "iCloud environment outside the profile", key: "com.apple.developer.icloud-container-environment", profile: []string{"Development"}, signed: "Production", wantError: true},
+		{name: "other wildcard string for a list", key: "keychain-access-groups", profile: "TEAM123.*", signed: []string{"TEAM123.com.example.shared"}, wantError: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			profile := entitlementTestProfile()
+			profile.Entitlements[test.key] = test.profile
+			entitlements := validMainEntitlements()
+			entitlements[test.key] = test.signed
+			data, err := plist.Marshal(entitlements, plist.XMLFormat)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := validateSignedMainAppEntitlements(data, "com.example.demo", profile); (err != nil) != test.wantError {
+				t.Fatalf("validateSignedMainAppEntitlements() error = %v, wantError=%t", err, test.wantError)
+			}
+		})
+	}
+}
+
 func TestValidateSignedMainAppEntitlementsRejectsUnsafeProfilePrefix(t *testing.T) {
 	for _, test := range []struct {
 		name     string

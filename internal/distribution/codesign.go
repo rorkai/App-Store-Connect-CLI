@@ -262,7 +262,7 @@ func validateSignedMainAppEntitlements(entitlementsData []byte, bundleID string,
 	}
 	for key, signedValue := range entitlements {
 		profileValue, exists := profile.Entitlements[key]
-		if !exists || !entitlementValuePermits(profileValue, signedValue) {
+		if !exists || !profileEntitlementPermits(key, profileValue, signedValue) {
 			return fmt.Errorf("signed main-app entitlement is not permitted by the embedded profile: %s", key)
 		}
 	}
@@ -505,6 +505,26 @@ func stringSet(values []string) map[string]struct{} {
 		result[value] = struct{}{}
 	}
 	return result
+}
+
+// profileEntitlementPermits applies the shapes profiles use for some
+// capabilities before the general rule: a bare wildcard string for a signed
+// list, and a list of iCloud environments for the one that is signed.
+func profileEntitlementPermits(key string, profileValue, signedValue any) bool {
+	switch key {
+	case "com.apple.developer.associated-domains", "com.apple.developer.icloud-services":
+		if _, signedIsList := entitlementList(signedValue); signedIsList && profileValue == "*" {
+			return true
+		}
+	case "com.apple.developer.icloud-container-environment":
+		if environments, ok := entitlementList(profileValue); ok {
+			signed, signedIsString := signedValue.(string)
+			if signedIsString && slices.Contains(environments, any(signed)) {
+				return true
+			}
+		}
+	}
+	return entitlementValuePermits(profileValue, signedValue)
 }
 
 func entitlementValuePermits(profileValue, signedValue any) bool {
