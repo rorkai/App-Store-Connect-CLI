@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -29,5 +30,8 @@ func TestDeadlineWhileWaitingForATurnIsNotAnUncertainWrite(t *testing.T) {
 	}
 	if isAmbiguousAppDistributionWriteFailure(err) {
 		t.Errorf("app distribution write is reported as uncertain: %v", err)
+	}
+	if taxErr := transactionTaxOperationError("report generation", err); strings.Contains(taxErr.Error(), "outcome is unknown") || !errors.Is(taxErr, context.DeadlineExceeded) {
+		t.Errorf("transaction tax error = %v, want a plain failure that keeps the deadline", taxErr)
 	}
 }

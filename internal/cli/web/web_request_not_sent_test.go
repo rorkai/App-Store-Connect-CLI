@@ -29,6 +29,7 @@ func TestWebWriteThatWasNeverSentIsNotAnUncertainOutcome(t *testing.T) {
 		"next build number": isAmbiguousNextBuildNumberWriteFailure(err),
 		"version alias":     isAmbiguousCIWriteFailure(err),
 		"api key revoke":    isUnknownWebAPIKeyRevokeError(err),
+		"sandbox delete":    strings.Contains(sandboxDeleteMutationError(err).Error(), "outcome unknown"),
 		"review draft":      strings.Contains(webReviewMutationError(err, "web review drafts create").Error(), "may already have been applied"),
 		"review reply":      strings.Contains(webReviewReplySendError("thread-1", "draft-1", err).Error(), "outcome is unknown"),
 	} {
