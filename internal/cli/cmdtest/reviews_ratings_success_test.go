@@ -169,3 +169,36 @@ func TestReviewsRatingsAllSuccess(t *testing.T) {
 		t.Fatalf("expected US then GB ordering, got %+v", payload.ByCountry[:2])
 	}
 }
+
+func TestReviewsRatingsAllNamesCountriesThatFailed(t *testing.T) {
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		status, body := http.StatusOK, `{"resultCount":0,"results":[]}`
+		switch country := req.URL.Query().Get("country"); {
+		case req.URL.Path != "/lookup":
+			body = `<html></html>`
+		case country == "us":
+			body = `{"resultCount":1,"results":[{"trackId":123,"trackName":"Alpha","averageUserRating":4.0,"userRatingCount":100}]}`
+		case country == "gb" || country == "de":
+			status, body = http.StatusForbidden, ""
+		}
+		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
+	})
+
+	stdout, stderr, err := runRootWithHTTPTransport(t, nil, transport, "reviews", "ratings", "--app", "123", "--all", "--output", "json")
+	if err != nil {
+		t.Fatalf("run error: %v", err)
+	}
+	if !strings.Contains(stderr, "Warning:") || !strings.Contains(stderr, "DE, GB") {
+		t.Errorf("stderr = %q, want a warning that names DE and GB", stderr)
+	}
+	var payload struct {
+		TotalCount      int64    `json:"totalCount"`
+		FailedCountries []string `json:"failedCountries"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+		t.Fatalf("unmarshal global ratings: %v", err)
+	}
+	if payload.TotalCount != 100 || strings.Join(payload.FailedCountries, ",") != "DE,GB" {
+		t.Fatalf("payload = %+v, want 100 ratings and failed countries DE and GB", payload)
+	}
+}
