@@ -274,17 +274,17 @@ Examples:
 			bundle, err := webcore.DecodeSessionBundle(payload)
 			if err != nil {
 				if *fromEnv {
-					return shared.WithDiagnostic(
+					return shared.WithRecoveryHints(shared.WithDiagnostic(
 						shared.NewValidationError(fmt.Errorf("web auth import failed: invalid session bundle from %s", webSessionBundleEnvName)),
 						shared.DiagnosticInvalidInput,
 						"--from-env",
-					)
+					), webSessionBundleSourceHint, webSessionBundleSourceHint)
 				}
-				return shared.WithDiagnostic(
+				return shared.WithRecoveryHints(shared.WithDiagnostic(
 					shared.NewValidationError(fmt.Errorf("web auth import failed: %w", err)),
 					shared.DiagnosticFileInvalidFormat,
 					"--file",
-				)
+				), webSessionBundleSourceHint, webSessionBundleSourceHint)
 			}
 			trimmedAppleID := strings.TrimSpace(*appleID)
 			if trimmedAppleID != "" && !strings.EqualFold(trimmedAppleID, bundle.AppleID) {
@@ -298,7 +298,11 @@ Examples:
 				requestCtx, cancel := newWebRequestContextWith(ctx, d)
 				defer cancel()
 				if err := webcore.ValidateSessionBundle(requestCtx, bundle); err != nil {
-					return classifyExpiredWebSessionBundle(fmt.Errorf("web auth import failed: live session validation: %w", err))
+					sourceFlag := "--file"
+					if *fromEnv {
+						sourceFlag = "--from-env"
+					}
+					return classifyWebAuthImportValidationError(fmt.Errorf("web auth import failed: live session validation: %w", err), sourceFlag)
 				}
 			}
 			existing, ok, err := webcore.LoadCachedSession(bundle.AppleID)
@@ -345,41 +349,106 @@ Examples:
 }
 
 func classifyWebAuthImportCachedReadError(appleID string, err error) error {
-	if !strings.Contains(err.Error(), "Always Allow") {
-		err = auth.WrapKeychainAccessError(err, "asc web auth login", "")
+	message := "could not be read"
+	malformed := webcore.IsMalformedSessionCache(err)
+	if malformed {
+		message += "; pass --overwrite to replace it"
 	}
-	wrapped := fmt.Errorf("web auth import failed: cached web session for %s could not be read; pass --overwrite to replace it: %w", appleID, err)
-	switch {
-	case errors.Is(err, webcore.ErrSessionCacheDisabled), errors.Is(err, webcore.ErrSessionKeychainBypassed):
-		return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("web auth import failed: %w", err)), shared.DiagnosticStateNotReady, "")
-	case errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
-		return shared.WithDiagnostic(wrapped, shared.DiagnosticDependencyFailed, "")
-	case errors.Is(err, auth.ErrKeychainAccessDenied):
-		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticDependencyFailed, "")
-	case errors.Is(err, os.ErrPermission):
-		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticFilePermissionDenied, "")
-	default:
-		return shared.ClassifyLocalFileError(wrapped, "", shared.DiagnosticResourceConflict)
+	err = fmt.Errorf("web auth import failed: cached web session for %s %s: %w", appleID, message, withKeychainApprovalStep(err))
+	if malformed {
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticResourceConflict, "")
 	}
+	return classifyWebSessionStorageError(err, webSessionImportStorageHint)
 }
 
 func classifyWebAuthImportPersistError(err error) error {
 	wrapped := fmt.Errorf("web auth import failed: %w", err)
 	switch {
-	case errors.Is(err, webcore.ErrSessionCacheDisabled), errors.Is(err, webcore.ErrSessionKeychainBypassed):
-		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticStateNotReady, "")
 	case errors.Is(err, webcore.ErrSessionBundleUnusable):
 		return classifyExpiredWebSessionBundle(wrapped)
 	case errors.Is(err, webcore.ErrCachedSessionAlreadyExists):
 		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticResourceConflict, "--overwrite")
-	case errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
-		return shared.WithDiagnostic(wrapped, shared.DiagnosticDependencyFailed, "")
-	case errors.Is(err, auth.ErrKeychainAccessDenied):
-		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticDependencyFailed, "")
-	case errors.Is(err, os.ErrPermission):
-		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticFilePermissionDenied, "")
 	default:
+		return classifyWebSessionStorageError(wrapped, webSessionImportStorageHint)
+	}
+}
+
+const (
+	webSessionBundleSourceHint = "Create the bundle with 'asc web auth export --output-path FILE' on a machine with a live session and import it unchanged."
+
+	webSessionImportStorageHint = "To keep the session in a private file instead of the system keychain, set ASC_WEB_SESSION_CACHE_BACKEND=file, and point ASC_WEB_SESSION_CACHE_DIR at a directory asc can write to if ~/.asc/web is not one. Then import again."
+
+	webSessionStatusStorageHint = "To stop using the system keychain, set ASC_WEB_SESSION_CACHE_BACKEND=file, and point ASC_WEB_SESSION_CACHE_DIR at a directory asc can write to if ~/.asc/web is not one. Then save a session there with 'asc web auth import --file FILE' or 'asc web auth login'."
+)
+
+// withKeychainApprovalStep names the keychain approval command once.
+func withKeychainApprovalStep(err error) error {
+	if strings.Contains(err.Error(), "Always Allow") {
+		return err
+	}
+	return auth.WrapKeychainAccessError(err, "asc web auth login", "")
+}
+
+// classifyWebSessionStorageError types a failure to read or write the web
+// session cache. storageHint names a cache that needs neither the keychain nor
+// the default directory.
+func classifyWebSessionStorageError(err error, storageHint shared.JSONHint) error {
+	switch {
+	case errors.Is(err, webcore.ErrSessionCacheDisabled):
+		const hint = "Unset ASC_WEB_SESSION_CACHE and ASC_WEB_SESSION_CACHE_BACKEND to turn web session caching back on, then run the command again."
+		return shared.WithRecoveryHints(shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, ""), hint, hint)
+	case errors.Is(err, webcore.ErrSessionKeychainBypassed):
+		const hint = "ASC_BYPASS_KEYCHAIN turns the keychain off, so unset ASC_WEB_SESSION_CACHE_BACKEND or set it to file, then run the command again."
+		return shared.WithRecoveryHints(shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, ""), hint, hint)
+	case errors.Is(err, auth.ErrKeychainAccessDenied):
+		err = shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticDependencyFailed, "")
+	case errors.Is(err, os.ErrPermission):
+		err = shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFilePermissionDenied, "")
+	default:
+		err = shared.WithDiagnostic(err, shared.DiagnosticDependencyFailed, "")
+	}
+	return shared.WithRecoveryHints(err, string(storageHint), storageHint)
+}
+
+// isAppleSessionReplyError reports whether Apple answered a session check with
+// an error status or an unreadable body.
+func isAppleSessionReplyError(err error) bool {
+	if _, ok := errors.AsType[*webcore.UnreadableResponseError](err); ok {
+		return true
+	}
+	var status interface{ HTTPStatusCode() int }
+	return errors.As(err, &status)
+}
+
+func classifyWebAuthImportValidationError(err error, sourceFlag string) error {
+	switch {
+	case errors.Is(err, webcore.ErrSessionAccountMismatch):
+		const hint = "The appleId in the bundle must be the Apple Account the session is signed in to. " + webSessionBundleSourceHint
+		return shared.WithRecoveryHints(shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, sourceFlag), hint, hint)
+	case isAppleSessionReplyError(err):
+		const hint = "Apple could not check the session. Nothing was imported. Try again later, or import without --validate and check the session afterwards with 'asc web auth status'."
+		return shared.WithRecoveryHints(shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, ""), hint, hint)
+	default:
+		return classifyExpiredWebSessionBundle(err)
+	}
+}
+
+func classifyWebAuthStatusError(err error) error {
+	wrapped := fmt.Errorf("web auth status failed: %w", err)
+	switch {
+	case errors.Is(err, webcore.ErrSessionAccountMismatch):
+		const hint = "The saved session is signed in to another Apple Account. Remove it with 'asc web auth logout --apple-id EMAIL', then sign in with 'asc web auth login --apple-id EMAIL' or import a bundle written by 'asc web auth export'."
+		return shared.WithRecoveryHints(shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticStateNotReady, ""), hint, hint)
+	case isAppleSessionReplyError(err):
+		const hint = "Apple could not check the saved session. Run 'asc web auth status' again later."
+		return shared.WithRecoveryHints(shared.WithDiagnostic(wrapped, shared.DiagnosticRequestFailed, ""), hint, hint)
+	case webcore.IsMalformedSessionCache(err):
+		const hint = "Replace the damaged session data with 'asc web auth import --file FILE --overwrite' or 'asc web auth login --apple-id EMAIL'."
+		return shared.WithRecoveryHints(shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticFileInvalidFormat, ""), hint, hint)
+	case errors.Is(err, webcore.ErrCachedSessionUnverified), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return wrapped
+	default:
+		return classifyWebSessionStorageError(fmt.Errorf("web auth status failed: %w", withKeychainApprovalStep(err)), webSessionStatusStorageHint)
 	}
 }
 

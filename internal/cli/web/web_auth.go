@@ -2182,7 +2182,13 @@ in by itself, and autoSignInPausedUntil when a sign-in cooldown is active.
 					}
 					return printWebAuthStatus(d, status, *output.Output, *output.Pretty)
 				}
-				return fmt.Errorf("web auth status failed: %w", err)
+				return classifyWebAuthStatusError(err)
+			}
+			if !ok {
+				// A resume that ran out of time reports no session and no error.
+				if err := requestCtx.Err(); err != nil {
+					return classifyWebAuthStatusError(err)
+				}
 			}
 
 			if !ok || session == nil {

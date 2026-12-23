@@ -453,7 +453,7 @@ func readLastKeyFromFile() (string, bool, error) {
 	}
 	var last persistedLastSession
 	if err := json.Unmarshal(raw, &last); err != nil {
-		return "", false, err
+		return "", false, fmt.Errorf("%w: %w", errMalformedSessionFile, err)
 	}
 	if last.Version != webSessionCacheVersion || strings.TrimSpace(last.Key) == "" {
 		return "", false, nil
