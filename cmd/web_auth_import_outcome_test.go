@@ -37,6 +37,7 @@ func TestRunWebAuthImportAndStatusFailuresAreClassified(t *testing.T) {
 		status         int
 		body           string
 		transportErr   error
+		timeout        string
 		wantStderr     string
 		wantHint       string
 		wantExit       int
@@ -53,6 +54,7 @@ func TestRunWebAuthImportAndStatusFailuresAreClassified(t *testing.T) {
 		{name: "status unreadable reply", cookie: liveCookie, checkStatus: true, status: http.StatusOK, body: "<html>", wantStderr: "web auth status failed: ", wantHint: "asc web auth status", wantOutcome: telemetry.OutcomeTransportError, wantDiagnostic: shared.DiagnosticRequestFailed},
 		{name: "status another account", cookie: liveCookie, checkStatus: true, status: http.StatusOK, body: `{"user":{"emailAddress":"other@example.com"}}`, wantStderr: "Apple session account does not match the cached account", wantHint: "asc web auth logout --apple-id EMAIL", wantOutcome: telemetry.OutcomeExpectedNegative, wantDiagnostic: shared.DiagnosticStateNotReady},
 		{name: "status malformed cache", cookie: liveCookie, cacheFile: "last.json", checkStatus: true, wantStderr: "web auth status failed: ", wantHint: "asc web auth import --file FILE --overwrite", wantOutcome: telemetry.OutcomeExpectedNegative, wantDiagnostic: shared.DiagnosticFileInvalidFormat},
+		{name: "status timeout", cookie: liveCookie, checkStatus: true, timeout: "20ms", wantStderr: "web auth status failed: context deadline exceeded", wantHint: "ASC_TIMEOUT", wantOutcome: telemetry.OutcomeTransportError},
 	}
 
 	for _, test := range tests {
@@ -92,12 +94,20 @@ func TestRunWebAuthImportAndStatusFailuresAreClassified(t *testing.T) {
 					t.Errorf("unexpected Apple request %s %s", req.Method, req.URL)
 					return nil, errors.New("unexpected request")
 				}
+				if test.timeout != "" {
+					<-req.Context().Done()
+					return nil, req.Context().Err()
+				}
 				if test.transportErr != nil {
 					return nil, test.transportErr
 				}
 				status := cmp.Or(test.status, http.StatusUnauthorized)
 				return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(cmp.Or(test.body, "{}"))), Request: req}, nil
 			})
+
+			if test.timeout != "" {
+				t.Setenv("ASC_TIMEOUT", test.timeout)
+			}
 
 			originalEmitTelemetry := emitTelemetry
 			t.Cleanup(func() { emitTelemetry = originalEmitTelemetry })
