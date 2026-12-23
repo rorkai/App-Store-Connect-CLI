@@ -252,6 +252,16 @@ func (e *UnreadableResponseError) Unwrap() error {
 // defect.
 func (e *UnreadableResponseError) MalformedUpstreamResponse() bool { return true }
 
+// ChangeRequestError marks a failure of the request that makes a change, as
+// opposed to the reads before it, so the change may have applied.
+type ChangeRequestError struct {
+	Err error
+}
+
+func (e *ChangeRequestError) Error() string { return e.Err.Error() }
+
+func (e *ChangeRequestError) Unwrap() error { return e.Err }
+
 // APIError wraps non-2xx internal web API responses.
 //
 // The raw body is retained for internal classification and tests, but Error()

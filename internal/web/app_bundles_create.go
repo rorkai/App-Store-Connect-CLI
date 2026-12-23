@@ -72,10 +72,10 @@ func (c *Client) CreateAppBundle(ctx context.Context, name, sku string, appIDs [
 		AdamID json.Number `json:"adamId"`
 	}](ctx, c, http.MethodPost, "/appbundles/createOrUpdate", request)
 	if err != nil {
-		return nil, err
+		return nil, &ChangeRequestError{Err: err}
 	}
 	if created.AdamID == "" {
-		return nil, errors.New("app bundle response is missing the new bundle ID")
+		return nil, &ChangeRequestError{Err: &UnreadableResponseError{Err: errors.New("app bundle response is missing the new bundle ID")}}
 	}
 
 	detail, err := c.GetAppBundle(ctx, created.AdamID.String())
