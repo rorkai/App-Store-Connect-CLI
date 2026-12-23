@@ -1,6 +1,9 @@
 package asc
 
-import "strconv"
+import (
+	"strconv"
+	"strings"
+)
 
 // ScreenshotLocationResult acknowledges a simulated location setting.
 type ScreenshotLocationResult struct {
@@ -240,4 +243,84 @@ type ScreenshotPlanValidationResult struct {
 
 func screenshotPlanValidationRows(result *ScreenshotPlanValidationResult) ([]string, [][]string) {
 	return []string{"Plan", "Valid", "Steps"}, [][]string{{compactWhitespace(result.PlanPath), strconv.FormatBool(result.Valid), strconv.Itoa(result.TotalSteps)}}
+}
+
+// ScreenshotValidateFile is one checked screenshot, in upload order.
+type ScreenshotValidateFile struct {
+	Order    int    `json:"order"`
+	FilePath string `json:"filePath"`
+	FileName string `json:"fileName"`
+	Hidden   bool   `json:"hidden,omitempty"`
+	Width    int    `json:"width,omitempty"`
+	Height   int    `json:"height,omitempty"`
+	Status   string `json:"status,omitempty"`
+}
+
+// ScreenshotValidateIssue is one problem found by screenshots validate.
+type ScreenshotValidateIssue struct {
+	Code        string `json:"code"`
+	Severity    string `json:"severity"`
+	FilePath    string `json:"filePath,omitempty"`
+	FileName    string `json:"fileName,omitempty"`
+	DuplicateOf string `json:"duplicateOf,omitempty"`
+	Match       string `json:"match,omitempty"`
+	Message     string `json:"message"`
+	Remediation string `json:"remediation,omitempty"`
+}
+
+// ScreenshotValidateResult is the local check of one screenshot set.
+type ScreenshotValidateResult struct {
+	Path           string                    `json:"path"`
+	DisplayType    string                    `json:"displayType"`
+	APIDisplayType string                    `json:"apiDisplayType,omitempty"`
+	TotalFiles     int                       `json:"totalFiles"`
+	ReadyFiles     int                       `json:"readyFiles"`
+	ErrorCount     int                       `json:"errorCount"`
+	WarningCount   int                       `json:"warningCount"`
+	Files          []ScreenshotValidateFile  `json:"files,omitempty"`
+	Issues         []ScreenshotValidateIssue `json:"issues,omitempty"`
+}
+
+// ScreenshotValidateLocaleResult is the check of one locale directory.
+type ScreenshotValidateLocaleResult struct {
+	Locale string `json:"locale"`
+	ScreenshotValidateResult
+}
+
+// ScreenshotValidateListingResult is the computed output of screenshots validate
+// --fan-out.
+type ScreenshotValidateListingResult struct {
+	Path           string                           `json:"path"`
+	DisplayType    string                           `json:"displayType"`
+	APIDisplayType string                           `json:"apiDisplayType,omitempty"`
+	TotalFiles     int                              `json:"totalFiles"`
+	ReadyFiles     int                              `json:"readyFiles"`
+	ErrorCount     int                              `json:"errorCount"`
+	WarningCount   int                              `json:"warningCount"`
+	Localizations  []ScreenshotValidateLocaleResult `json:"localizations"`
+}
+
+// ScreenshotValidateListingSections renders the per-locale table and, when
+// there are any, the issues table, each with its title.
+func ScreenshotValidateListingSections(listing *ScreenshotValidateListingResult, render func(title string, headers []string, rows [][]string)) {
+	orNA := func(value string) string {
+		if value = strings.TrimSpace(value); value == "" {
+			return "n/a"
+		}
+		return value
+	}
+	localeRows := make([][]string, 0, len(listing.Localizations))
+	var issueRows [][]string
+	for _, item := range listing.Localizations {
+		localeRows = append(localeRows, []string{
+			item.Locale, strconv.Itoa(item.TotalFiles), strconv.Itoa(item.ReadyFiles), strconv.Itoa(item.ErrorCount), strconv.Itoa(item.WarningCount),
+		})
+		for _, issue := range item.Issues {
+			issueRows = append(issueRows, []string{item.Locale, issue.Severity, issue.Code, orNA(issue.FileName), issue.Message, orNA(issue.Remediation)})
+		}
+	}
+	render("Locales", []string{"locale", "files", "ready", "errors", "warnings"}, localeRows)
+	if len(issueRows) > 0 {
+		render("Issues", []string{"locale", "severity", "code", "file", "message", "remediation"}, issueRows)
+	}
 }

@@ -1,33 +1,15 @@
 package assets
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
-
-type screenshotValidateLocaleResult struct {
-	Locale string `json:"locale"`
-	screenshotValidateResult
-}
-
-type screenshotValidateListingResult struct {
-	Path           string                           `json:"path"`
-	DisplayType    string                           `json:"displayType"`
-	APIDisplayType string                           `json:"apiDisplayType,omitempty"`
-	TotalFiles     int                              `json:"totalFiles"`
-	ReadyFiles     int                              `json:"readyFiles"`
-	ErrorCount     int                              `json:"errorCount"`
-	WarningCount   int                              `json:"warningCount"`
-	Localizations  []screenshotValidateLocaleResult `json:"localizations"`
-}
 
 func screenshotValidateLocales(d *shared.Deps, value string) ([]string, error) {
 	var locales []string
@@ -44,7 +26,7 @@ func screenshotValidateLocales(d *shared.Deps, value string) ([]string, error) {
 // validateScreenshotListing checks the locale directories a fan-out upload of
 // rawPath would read. Problems inside the listing become issues, so one run
 // reports all of them.
-func validateScreenshotListing(d *shared.Deps, rawPath, displayType string, expectedLocales []string, expectedCount int) (*screenshotValidateListingResult, error) {
+func validateScreenshotListing(d *shared.Deps, rawPath, displayType string, expectedLocales []string, expectedCount int) (*asc.ScreenshotValidateListingResult, error) {
 	root := d.OSPath(rawPath)
 	info, err := os.Lstat(root)
 	if err != nil {
@@ -61,7 +43,7 @@ func validateScreenshotListing(d *shared.Deps, rawPath, displayType string, expe
 		return nil, markMediaInput(err, shared.DiagnosticFileNotFound)
 	}
 
-	listing := &screenshotValidateListingResult{Path: rawPath, DisplayType: displayType}
+	listing := &asc.ScreenshotValidateListingResult{Path: rawPath, DisplayType: displayType}
 	apiDisplayType := asc.CanonicalScreenshotDisplayTypeForAPI(displayType)
 	if apiDisplayType != displayType {
 		listing.APIDisplayType = apiDisplayType
@@ -72,13 +54,13 @@ func validateScreenshotListing(d *shared.Deps, rawPath, displayType string, expe
 	}
 	seen := make(map[string]string, len(entries))
 	add := func(locale, path string) *screenshotValidateResult {
-		listing.Localizations = append(listing.Localizations, screenshotValidateLocaleResult{
+		listing.Localizations = append(listing.Localizations, asc.ScreenshotValidateLocaleResult{
 			Locale: locale,
-			screenshotValidateResult: screenshotValidateResult{
+			ScreenshotValidateResult: asc.ScreenshotValidateResult{
 				Path: path, DisplayType: displayType, APIDisplayType: listing.APIDisplayType,
 			},
 		})
-		return &listing.Localizations[len(listing.Localizations)-1].screenshotValidateResult
+		return &listing.Localizations[len(listing.Localizations)-1].ScreenshotValidateResult
 	}
 
 	for _, entry := range entries {
@@ -189,25 +171,4 @@ func appendScreenshotValidateError(result *screenshotValidateResult, code string
 	appendScreenshotValidateIssue(result, screenshotValidateIssue{
 		Code: code, Severity: screenshotValidateSeverityError, Message: err.Error(), Remediation: remediation,
 	})
-}
-
-func renderScreenshotValidateListing(d *shared.Deps, listing *screenshotValidateListingResult, markdown bool) error {
-	if listing == nil {
-		return errors.New("result is nil")
-	}
-	localeRows := make([][]string, 0, len(listing.Localizations))
-	var issueRows [][]string
-	for _, item := range listing.Localizations {
-		localeRows = append(localeRows, []string{
-			item.Locale, strconv.Itoa(item.TotalFiles), strconv.Itoa(item.ReadyFiles), strconv.Itoa(item.ErrorCount), strconv.Itoa(item.WarningCount),
-		})
-		for _, issue := range item.Issues {
-			issueRows = append(issueRows, []string{item.Locale, issue.Severity, issue.Code, shared.OrNA(issue.FileName), issue.Message, shared.OrNA(issue.Remediation)})
-		}
-	}
-	d.RenderSection("Locales", []string{"locale", "files", "ready", "errors", "warnings"}, localeRows, markdown)
-	if len(issueRows) > 0 {
-		d.RenderSection("Issues", []string{"locale", "severity", "code", "file", "message", "remediation"}, issueRows, markdown)
-	}
-	return nil
 }

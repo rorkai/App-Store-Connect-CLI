@@ -26,38 +26,11 @@ const (
 	screenshotValidateSeverityError   = "error"
 )
 
-type screenshotValidateFile struct {
-	Order    int    `json:"order"`
-	FilePath string `json:"filePath"`
-	FileName string `json:"fileName"`
-	Hidden   bool   `json:"hidden,omitempty"`
-	Width    int    `json:"width,omitempty"`
-	Height   int    `json:"height,omitempty"`
-	Status   string `json:"status,omitempty"`
-}
-
-type screenshotValidateIssue struct {
-	Code        string `json:"code"`
-	Severity    string `json:"severity"`
-	FilePath    string `json:"filePath,omitempty"`
-	FileName    string `json:"fileName,omitempty"`
-	DuplicateOf string `json:"duplicateOf,omitempty"`
-	Match       string `json:"match,omitempty"`
-	Message     string `json:"message"`
-	Remediation string `json:"remediation,omitempty"`
-}
-
-type screenshotValidateResult struct {
-	Path           string                    `json:"path"`
-	DisplayType    string                    `json:"displayType"`
-	APIDisplayType string                    `json:"apiDisplayType,omitempty"`
-	TotalFiles     int                       `json:"totalFiles"`
-	ReadyFiles     int                       `json:"readyFiles"`
-	ErrorCount     int                       `json:"errorCount"`
-	WarningCount   int                       `json:"warningCount"`
-	Files          []screenshotValidateFile  `json:"files,omitempty"`
-	Issues         []screenshotValidateIssue `json:"issues,omitempty"`
-}
+type (
+	screenshotValidateFile   = asc.ScreenshotValidateFile
+	screenshotValidateIssue  = asc.ScreenshotValidateIssue
+	screenshotValidateResult = asc.ScreenshotValidateResult
+)
 
 // NewAssetsScreenshotsValidateCommand returns the screenshots validate subcommand.
 func NewAssetsScreenshotsValidateCommand(d *shared.Deps) *ffcli.Command {
@@ -140,7 +113,12 @@ Examples:
 				err = listingErr
 				if err == nil {
 					result, errorCount = listing, listing.ErrorCount
-					render = func(markdown bool) error { return renderScreenshotValidateListing(d, listing, markdown) }
+					render = func(markdown bool) error {
+						asc.ScreenshotValidateListingSections(listing, func(title string, headers []string, rows [][]string) {
+							d.RenderSection(title, headers, rows, markdown)
+						})
+						return nil
+					}
 				}
 			} else {
 				single, singleErr := validateScreenshotAssets(d, pathValue, displayType)

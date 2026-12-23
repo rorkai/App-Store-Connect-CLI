@@ -120,6 +120,7 @@ func TestCommandOutputTypesHaveTableRenderers(t *testing.T) {
 		typeKey[RetentionMessageLinkageResponse](),
 		typeKey[RetentionMessageAssignResult](),
 		typeKey[RetentionMessagePlacementCreateResult](),
+		typeKey[ScreenshotValidateListingResult](),
 	} {
 		if !isRegistryTypeRegistered(typ) {
 			t.Errorf("no table renderer registered for %s", typ)
