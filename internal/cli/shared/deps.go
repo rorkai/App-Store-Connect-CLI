@@ -369,11 +369,17 @@ func (d *Deps) UpdateFlagRequired(fs *flag.FlagSet, updateFlags ...any) error {
 
 // WarnEmptyUpdateFlags writes a warning to d's stderr for each named flag that
 // was passed with an empty value, because an empty value updates nothing.
-func (d *Deps) WarnEmptyUpdateFlags(fs *flag.FlagSet, names ...string) {
+// clearAdvice says how to clear the fields that can be cleared, by flag name.
+func (d *Deps) WarnEmptyUpdateFlags(fs *flag.FlagSet, clearAdvice map[string]string, names ...string) {
 	for _, name := range names {
-		if FlagProvided(fs, name) && fs.Lookup(name).Value.String() == "" {
-			fmt.Fprintf(d.IO.ErrOut, "Warning: --%s is empty, so that field is left unchanged\n", name)
+		if !FlagProvided(fs, name) || fs.Lookup(name).Value.String() != "" {
+			continue
 		}
+		message := "Warning: --" + name + " is empty, so that field is left unchanged"
+		if advice := clearAdvice[name]; advice != "" {
+			message += "; " + advice
+		}
+		fmt.Fprintln(d.IO.ErrOut, message)
 	}
 }
 

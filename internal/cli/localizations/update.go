@@ -212,13 +212,13 @@ At least one field flag must be provided.`,
 						"--type",
 					)
 				}
-				if err := emptyClearableFlagError(d, fs, normalizedType); err != nil {
-					return err
-				}
 				if !hasAnyAppInfoField(params) {
+					if err := emptyClearableFlagError(d, fs, normalizedType); err != nil {
+						return err
+					}
 					return d.UpdateFlagRequired(fs, name, subtitle, clearSubtitle, privacyPolicyURL, clearPrivacyPolicyURL, privacyChoicesURL, privacyPolicyText)
 				}
-				d.WarnEmptyUpdateFlags(fs, appInfoFieldNames...)
+				d.WarnEmptyUpdateFlags(fs, clearFlagAdvice(), appInfoFieldNames...)
 				return updateAppInfoLocalization(ctx, d, params)
 			case shared.LocalizationTypeVersion:
 				params := updateVersionParams{
@@ -244,13 +244,13 @@ At least one field flag must be provided.`,
 						"--type",
 					)
 				}
-				if err := emptyClearableFlagError(d, fs, normalizedType); err != nil {
-					return err
-				}
 				if !hasAnyVersionField(params) {
+					if err := emptyClearableFlagError(d, fs, normalizedType); err != nil {
+						return err
+					}
 					return d.UpdateFlagRequired(fs, description, keywords, whatsNew, promotionalText, clearPromotionalText, supportURL, marketingURL)
 				}
-				d.WarnEmptyUpdateFlags(fs, versionFieldNames...)
+				d.WarnEmptyUpdateFlags(fs, clearFlagAdvice(), versionFieldNames...)
 				return updateVersionLocalization(ctx, d, params)
 			default:
 				return fmt.Errorf("localizations update: unsupported type %q", normalizedType)
@@ -271,6 +271,14 @@ var clearFlagRules = []struct {
 	{clearFlag: "clear-subtitle", setFlag: "subtitle", fieldLabel: "subtitle", supportedLocType: shared.LocalizationTypeAppInfo, supportedTypeLabel: "app-info"},
 	{clearFlag: "clear-privacy-policy-url", setFlag: "privacy-policy-url", fieldLabel: "privacy policy URL", supportedLocType: shared.LocalizationTypeAppInfo, supportedTypeLabel: "app-info"},
 	{clearFlag: "clear-promotional-text", setFlag: "promotional-text", fieldLabel: "promotional text", supportedLocType: shared.LocalizationTypeVersion, supportedTypeLabel: "version"},
+}
+
+func clearFlagAdvice() map[string]string {
+	advice := make(map[string]string, len(clearFlagRules))
+	for _, rule := range clearFlagRules {
+		advice[rule.setFlag] = fmt.Sprintf("to remove the %s, pass --%s --confirm", rule.fieldLabel, rule.clearFlag)
+	}
+	return advice
 }
 
 func validateClearFlags(d *shared.Deps, fs *flag.FlagSet, normalizedType string) error {
@@ -298,10 +306,11 @@ func validateClearFlags(d *shared.Deps, fs *flag.FlagSet, normalizedType string)
 	return nil
 }
 
-// emptyClearableFlagError points an empty set flag to its clear flag.
+// emptyClearableFlagError points an empty set flag to its clear flag when
+// that empty value is the only update requested.
 func emptyClearableFlagError(d *shared.Deps, fs *flag.FlagSet, normalizedType string) error {
 	for _, rule := range clearFlagRules {
-		if normalizedType != rule.supportedLocType || !shared.FlagProvided(fs, rule.setFlag) || fs.Lookup(rule.setFlag).Value.String() != "" {
+		if normalizedType != rule.supportedLocType || !shared.FlagProvided(fs, rule.setFlag) || strings.TrimSpace(fs.Lookup(rule.setFlag).Value.String()) != "" {
 			continue
 		}
 		return shared.WithDiagnostic(d.UsageErrorf(

@@ -119,12 +119,17 @@ func TestLocalizationsUpdateWarnsAboutEmptyFieldLeftUnchanged(t *testing.T) {
 		asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US","description":"Updated"}}}`))
 
 	_, stderr := captureOutput(t, func() {
-		if code := cmd.Run([]string{"localizations", "update", "--id", "loc-1", "--description", "Updated", "--whats-new", ""}, "1.2.3"); code != cmd.ExitSuccess {
+		if code := cmd.Run([]string{"localizations", "update", "--id", "loc-1", "--description", "Updated", "--whats-new", "", "--promotional-text", ""}, "1.2.3"); code != cmd.ExitSuccess {
 			t.Fatalf("exit code = %d, want success", code)
 		}
 	})
-	if !strings.Contains(stderr, "Warning: --whats-new is empty") {
-		t.Fatalf("stderr = %q, want a warning that --whats-new was not applied", stderr)
+	for _, want := range []string{
+		"Warning: --whats-new is empty",
+		"Warning: --promotional-text is empty, so that field is left unchanged; to remove the promotional text, pass --clear-promotional-text --confirm",
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr = %q, want %q", stderr, want)
+		}
 	}
 }
 
@@ -178,11 +183,6 @@ func TestLocalizationsUpdateRejectsClearFlagConflicts(t *testing.T) {
 		{
 			name:    "empty promotional text points to clear flag",
 			args:    []string{"--id", "loc-1", "--promotional-text", ""},
-			wantErr: "localizations update: --promotional-text is empty; to remove the promotional text, pass --clear-promotional-text --confirm",
-		},
-		{
-			name:    "empty promotional text next to another field points to clear flag",
-			args:    []string{"--id", "loc-1", "--promotional-text", "", "--description", "Updated"},
 			wantErr: "localizations update: --promotional-text is empty; to remove the promotional text, pass --clear-promotional-text --confirm",
 		},
 		{
