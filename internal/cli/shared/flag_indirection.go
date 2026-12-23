@@ -29,6 +29,15 @@ func HasFlagValueIndirection(value string) bool {
 		strings.HasPrefix(value, indirectEscapePrefix)
 }
 
+// ShellQuoteFlagValue is ShellQuote for a literal value that a printed command
+// passes to a flag: it also escapes text the flag would read as indirect.
+func ShellQuoteFlagValue(value string) (string, bool) {
+	if HasFlagValueIndirection(value) {
+		value = "@" + value
+	}
+	return ShellQuote(value)
+}
+
 // ResolveFlagValueIndirection expands the value-indirection prefixes shared by
 // every value-taking flag: `@env:NAME` resolves to that environment variable,
 // read through d, `@file:PATH` resolves to that file's contents with one
