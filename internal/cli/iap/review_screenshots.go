@@ -472,7 +472,7 @@ func waitForIAPReviewScreenshotDelivery(ctx context.Context, d *shared.Deps, cli
 			}
 		}
 		return struct{}{}, false, nil
-	}, asc.PollOptions{})
+	}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: d.IO.ErrOut})
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			stateDetail := ""

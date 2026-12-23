@@ -72,9 +72,12 @@ func cancelSubmissionForReplace(ctx context.Context, d *shared.Deps, client *asc
 
 	deadline := d.Now().Add(replaceInReviewCancelTimeout)
 	for {
-		readCtx, readCancel := d.Timeout(ctx)
-		resp, err := client.GetReviewSubmissionStrict(readCtx, submissionID)
-		readCancel()
+		resp, err := asc.PollUntilTolerant(ctx, replaceInReviewCancelPollInterval, func(ctx context.Context) (*asc.ReviewSubmissionResponse, bool, error) {
+			readCtx, readCancel := d.Timeout(ctx)
+			defer readCancel()
+			resp, err := client.GetReviewSubmissionStrict(readCtx, submissionID)
+			return resp, err == nil, err
+		}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: d.IO.ErrOut})
 		if err != nil {
 			return fmt.Errorf("read canceled review submission %s: %w", submissionID, err)
 		}
