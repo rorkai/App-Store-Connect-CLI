@@ -1540,7 +1540,10 @@ func writeProtectedDistributionFileInRoot(rooted *os.Root, name string, data []b
 				return err
 			}
 			if err := rooted.Link(temporaryName, name); err != nil {
-				return err
+				if errors.Is(err, os.ErrExist) {
+					return err
+				}
+				return fmt.Errorf("the volume that holds the distribution files cannot create %q in one step; choose a folder on another volume: %w", name, err)
 			}
 			createdViaLink = true
 			if err := distributionRemoveTemporaryForTest(rooted, temporaryName); err != nil {
@@ -1677,7 +1680,7 @@ func validatePrivateDistributionFileInfo(info os.FileInfo) error {
 		return fmt.Errorf("protected input is not a regular file")
 	}
 	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
-		return fmt.Errorf("protected input permissions must be exactly 0600")
+		return fmt.Errorf("protected input permissions must be exactly 0600; a volume that does not keep file permissions, such as exFAT, cannot hold it")
 	}
 	uid, nlink, ok := distributionStatIdentity(info)
 	if runtime.GOOS != "windows" && (!ok || uid != uint64(os.Geteuid())) {
@@ -1857,7 +1860,7 @@ func validatePrivateDistributionDirectoryInfo(path string, info os.FileInfo) err
 		return fmt.Errorf("protected distribution path %q is not a directory", path)
 	}
 	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o700 {
-		return fmt.Errorf("protected distribution directory permissions must be exactly 0700")
+		return fmt.Errorf("protected distribution directory permissions must be exactly 0700; a volume that does not keep file permissions, such as exFAT, cannot hold it")
 	}
 	uid, _, ok := distributionStatIdentity(info)
 	if runtime.GOOS != "windows" && (!ok || uid != uint64(os.Geteuid())) {

@@ -12,15 +12,10 @@ import (
 )
 
 // CreateNewFile writes data to a new file beneath the root and fails when the
-// destination already exists. It prefers atomic no-replace publication, then
-// falls back to rooted, no-follow O_EXCL creation when the filesystem supports
-// neither no-replace rename nor hard links.
+// destination already exists. It publishes the file as CreateNewFrom does.
 func (r Root) CreateNewFile(name string, data []byte, perm os.FileMode) error {
 	_, err := r.CreateNewFrom(name, bytes.NewReader(data), perm)
-	if !errors.Is(err, secureopen.ErrRenameNoReplaceUnsupported) {
-		return err
-	}
-	return r.createNewFileExclusive(name, data, perm)
+	return err
 }
 
 // CreateNewFileAtomic atomically publishes complete data as a new file beneath
@@ -74,63 +69,36 @@ func (r Root) CreateNewFileAtomicWithIdentity(name string, data []byte, perm os.
 	return identity, err
 }
 
-func (r Root) createNewFileExclusive(name string, data []byte, perm os.FileMode) error {
-	resolved, err := r.prepareWrite(name)
+// publishOverReservation publishes a complete staged file on filesystems that
+// have neither no-replace rename nor hard links, such as exFAT. An empty file
+// created with O_EXCL claims the name, so an existing file is never replaced,
+// and an ordinary rename then swaps in the staged file. An interruption can
+// leave the empty file, but never part of the contents.
+func publishOverReservation(parent *os.Root, stagedName, base string, perm os.FileMode) error {
+	reservation, err := secureopen.OpenNewFileNoFollowInRoot(parent, base, perm)
 	if err != nil {
 		return err
 	}
-	parent, base, err := r.openParentRooted(resolved)
+	err = reservation.Close()
+	if err == nil {
+		err = parent.Rename(stagedName, base)
+	}
 	if err != nil {
-		return err
-	}
-	defer parent.Close()
-
-	if r.afterValidationForTest != nil {
-		r.afterValidationForTest()
-	}
-	file, err := secureopen.OpenNewFileNoFollowInRoot(parent, base, perm)
-	if err != nil {
-		return err
-	}
-	createdInfo, statErr := file.Stat()
-	if statErr != nil {
-		_ = file.Close()
-		return statErr
-	}
-	complete := false
-	defer func() {
-		_ = file.Close()
-		if complete {
-			return
-		}
-		currentInfo, currentErr := parent.Lstat(base)
-		if currentErr == nil && os.SameFile(createdInfo, currentInfo) {
+		if info, statErr := parent.Lstat(base); statErr == nil && info.Mode().IsRegular() && info.Size() == 0 {
 			_ = parent.Remove(base)
 		}
-	}()
-	if err := file.Chmod(perm); err != nil {
-		return err
 	}
-	written, err := file.Write(data)
-	if err != nil {
-		return err
-	}
-	if written != len(data) {
-		return io.ErrShortWrite
-	}
-	if err := file.Sync(); err != nil {
-		return err
-	}
-	if err := file.Close(); err != nil {
-		return err
-	}
-	complete = true
-	return nil
+	return err
+}
+
+func unsupportedVolumeError(path string, err error) error {
+	return fmt.Errorf("the volume that holds %q cannot create a new file in one step; choose a folder on another volume: %w", path, err)
 }
 
 // CreateNewFrom atomically publishes reader's complete contents as a new file
 // beneath the root. It stages an unpredictable no-follow file in the same
-// directory, syncs it, then uses an atomic no-replace rename. On platforms that
+// directory, syncs it, then uses an atomic no-replace rename, a hard link, or,
+// where the filesystem has neither, publishOverReservation. On platforms that
 // permit it, the staging handle remains open through publication identity
 // verification so an immediate replacement cannot reuse the staged inode. A
 // read, write, sync, close, or publish failure leaves an existing destination
@@ -327,7 +295,7 @@ func (r Root) createNewFromWithInfo(name string, reader io.Reader, perm os.FileM
 			return written, nil, err
 		}
 		if r.requireNativeNoReplace {
-			return written, nil, err
+			return written, nil, unsupportedVolumeError(resolved, err)
 		}
 		// A hard link atomically publishes the complete staged inode without an
 		// existing destination. The staging descriptor remains open on Unix so
@@ -341,7 +309,13 @@ func (r Root) createNewFromWithInfo(name string, reader io.Reader, perm os.FileM
 			if errors.Is(linkErr, os.ErrExist) {
 				return written, nil, linkErr
 			}
-			return written, nil, fmt.Errorf("%w: %w", secureopen.ErrRenameNoReplaceUnsupported, linkErr)
+			if err := publishOverReservation(parent, temporaryName, base, perm); err != nil {
+				return written, nil, err
+			}
+			published = true
+			// An empty file can change identity when it is reopened on these
+			// filesystems, so the checks below cannot verify this publication.
+			return written, nil, r.syncConditionalParentDirectory(parent)
 		}
 		published = true
 		removeStaged := parent.Remove
