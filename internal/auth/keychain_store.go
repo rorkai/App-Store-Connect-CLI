@@ -128,14 +128,14 @@ func storeCredentialPayload(name string, payload credentialPayload, storeConfig 
 			if isKeyringUnavailable(err) {
 				return storeConfig(name, payload)
 			}
-			return WrapKeychainAccessError(err, keychainApprovalCommand, bypassKeychainEnv)
+			return keychainWriteError{WrapKeychainAccessError(err, keychainApprovalCommand, bypassKeychainEnv)}
 		}
 	}
 
 	if err := storeInKeyring(preflight.current, name, payload); err == nil {
 		if len(preflight.preNormalizedItems) > 0 {
 			if _, err := removeKeychainItems(preflight.preNormalizedItems); err != nil {
-				err = WrapKeychainAccessError(err, keychainApprovalCommand, bypassKeychainEnv)
+				err = keychainWriteError{WrapKeychainAccessError(err, keychainApprovalCommand, bypassKeychainEnv)}
 				if rollbackErr := restoreKeychainItem(preflight.current, name, preflight.previousCanonical, preflight.previousCanonicalFound); rollbackErr != nil {
 					return fmt.Errorf("%w; restore canonical credential: %s", err, rollbackErr.Error())
 				}
@@ -157,7 +157,7 @@ func storeCredentialPayload(name string, payload credentialPayload, storeConfig 
 		}, true)
 		return saveDefaultName(name)
 	} else if !isKeyringUnavailable(err) {
-		return err
+		return keychainWriteError{err}
 	}
 
 	return storeConfig(name, payload)
@@ -270,7 +270,7 @@ func preflightKeychainStore(originalName, normalizedName string) (keychainStoreP
 		if isKeyringUnavailable(err) {
 			return preflight, nil
 		}
-		return keychainStorePreflight{}, err
+		return keychainStorePreflight{}, keychainWriteError{err}
 	}
 	preflight.current = current
 	preflight.currentAvailable = true
@@ -280,7 +280,7 @@ func preflightKeychainStore(originalName, normalizedName string) (keychainStoreP
 		if isKeyringUnavailable(err) {
 			return keychainStorePreflight{}, nil
 		}
-		return keychainStorePreflight{}, err
+		return keychainStorePreflight{}, keychainWriteError{err}
 	}
 	preflight.previousCanonical = previousCanonical
 	preflight.previousCanonicalFound = previousCanonicalFound
@@ -289,13 +289,13 @@ func preflightKeychainStore(originalName, normalizedName string) (keychainStoreP
 	legacy, err := legacyKeyringOpener()
 	if err != nil {
 		if !isKeyringUnavailable(err) {
-			return keychainStorePreflight{}, err
+			return keychainStorePreflight{}, keychainWriteError{err}
 		}
 	} else {
 		legacyItems, _, _, err := collectNormalizedStoreItems(legacy, normalizedName, "legacy keychain", false, payloads, seen)
 		if err != nil {
 			if !isKeyringUnavailable(err) {
-				return keychainStorePreflight{}, err
+				return keychainStorePreflight{}, keychainWriteError{err}
 			}
 		} else {
 			preflight.preNormalizedItems = append(preflight.preNormalizedItems, legacyItems...)

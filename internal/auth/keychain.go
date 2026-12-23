@@ -34,6 +34,10 @@ var ErrKeychainInteractionNotAllowed = keychainprompt.ErrInteractionNotAllowed
 // reading stored credentials from it fails for any other reason.
 var ErrKeychainReadFailed = errors.New("keychain read failed")
 
+// ErrKeychainWriteFailed is returned when a keychain backend is available but
+// storing credentials in it fails.
+var ErrKeychainWriteFailed = errors.New("keychain write failed")
+
 // ErrKeychainUnreachable is returned when this process cannot reach the
 // system keychain and the config file has no copy of the selected key, so
 // bypassing the keychain cannot recover.
@@ -56,6 +60,16 @@ func (e keychainReadError) Error() string { return e.err.Error() }
 func (e keychainReadError) Unwrap() error { return e.err }
 
 func (e keychainReadError) Is(target error) bool { return target == ErrKeychainReadFailed }
+
+// keychainWriteError marks err as a keychain write failure without changing its
+// text.
+type keychainWriteError struct{ err error }
+
+func (e keychainWriteError) Error() string { return e.err.Error() }
+
+func (e keychainWriteError) Unwrap() error { return e.err }
+
+func (e keychainWriteError) Is(target error) bool { return target == ErrKeychainWriteFailed }
 
 // InvalidKeychainEntryError reports a stored credential whose keychain item
 // the process could read but not decode. It is a corrupt entry, not a keychain
