@@ -197,7 +197,7 @@ done
 ### Count All Beta Testers
 
 ```bash
-asc testflight testers list --paginate --output json | jq '.data | length'
+asc testflight testers list --app "123456789" --paginate --output json | jq '.data | length'
 ```
 
 ## Implementation Details

@@ -215,7 +215,7 @@ asc analytics sales \
   --subtype SUMMARY \
   --frequency DAILY \
   --date "$(date -v-1d +%Y-%m-%d)" \
-  --output "$REPORT_DIR/daily-sales.txt"
+  --output "$REPORT_DIR/daily-sales.tsv.gz"
 
 # 2. Download weekly sales report (if Monday)
 if [ $(date +%u) -eq 1 ]; then
@@ -226,7 +226,7 @@ if [ $(date +%u) -eq 1 ]; then
     --subtype SUMMARY \
     --frequency WEEKLY \
     --date "$(date -v-7d +%Y-%m-%d)" \
-    --output "$REPORT_DIR/weekly-sales.txt"
+    --output "$REPORT_DIR/weekly-sales.tsv.gz"
 fi
 
 # 3. Request analytics access, reusing an active request when possible
@@ -395,7 +395,13 @@ Retry `asc analytics view --request-id "REQUEST_ID" --paginate --output json` un
 
 ```bash
 export ASC_TIMEOUT=180s
-asc analytics sales --vendor "..." --date "..." --output report.txt
+asc analytics sales \
+  --vendor "YOUR_VENDOR_NUMBER" \
+  --type SALES \
+  --subtype SUMMARY \
+  --frequency DAILY \
+  --date "2024-01-20" \
+  --output "report.tsv.gz"
 ```
 
 ## Best Practices

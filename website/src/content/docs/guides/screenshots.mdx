@@ -443,10 +443,13 @@ asc screenshots list --app "$ASC_APP_ID" --version "$VERSION" --locale "en-US"
 ```
 
 If an upload stops partway through, the command prints a failure artifact path like
-`.asc/reports/screenshots-upload/failures-123.json`. Resume the remaining files with:
+`.asc/reports/screenshots-upload/failures-123.json`. Resume the remaining files with the
+numeric app ID, version localization ID, and device type of that upload:
 
 ```bash
-asc screenshots upload --resume ".asc/reports/screenshots-upload/failures-123.json"
+asc screenshots upload \
+  --resume ".asc/reports/screenshots-upload/failures-123.json" \
+  --app "123456789" --version-localization "LOCALIZATION_ID" --device-type "IPHONE_65"
 ```
 
 ## Preview Videos
@@ -510,7 +513,7 @@ also works when `--path` points at `./screenshots/iphone`.
 
 For CI or large locale batches, save the printed failure artifact as a workflow
 artifact so a rerun can continue with
-`asc screenshots upload --resume <artifact>`.
+`asc screenshots upload --resume <artifact> --app <app-id> --version-localization <localization-id> --device-type <device>`.
 
 ## Troubleshooting
 

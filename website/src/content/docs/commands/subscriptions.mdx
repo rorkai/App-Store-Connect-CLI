@@ -1228,7 +1228,11 @@ Create targeted offers for existing or lapsed subscribers.
 asc subscriptions offers promotional create \
   --subscription-id "SUB_ID" \
   --name "Win-Back Spring 2024" \
-  --offer-code "SPRING2024"
+  --offer-code "SPRING2024" \
+  --offer-duration ONE_MONTH \
+  --offer-mode FREE_TRIAL \
+  --number-of-periods 1 \
+  --prices "US"
 
 # List promotional offers
 asc subscriptions offers promotional list \
