@@ -3,6 +3,7 @@ package screenshots
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -135,6 +136,36 @@ func TestRunExternalOutputReturnsContextOnCanceledWrapper(t *testing.T) {
 	}
 	if elapsed := time.Since(started); elapsed > 3*time.Second {
 		t.Fatalf("returned after %s, want no wait for the output of a canceled command", elapsed)
+	}
+}
+
+func TestScreenshotCommandCancelStopsChildren(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	// The child holds the pipe open for as long as it runs.
+	cmd := screenshotCommand(ctx, "sh", "-c", "sleep 60 & echo ready >&3; wait")
+	cmd.ExtraFiles = []*os.File{writer}
+	err = cmd.Start()
+	_ = writer.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(reader, make([]byte, len("ready\n"))); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	_ = cmd.Wait()
+	if err := reader.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reader.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+		t.Fatalf("read after cancel = %v, want EOF because the child was stopped", err)
 	}
 }
 
