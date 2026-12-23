@@ -377,8 +377,8 @@ func (c *Client) getReviewSubmissionItems(ctx context.Context, submissionID stri
 	}
 
 	var response ReviewSubmissionItemsResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse review submission items response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse review submission items response", &response); err != nil {
+		return nil, err
 	}
 	if strict {
 		if err := validateReviewSubmissionCollectionEnvelope(data, "review submission items", reviewSubmissionItemCollectionResourceSpec); err != nil {

@@ -56,8 +56,8 @@ func (c *Client) GetAppStoreReviewDetailForVersion(ctx context.Context, versionI
 	var envelope struct {
 		Data json.RawMessage `json:"data"`
 	}
-	if err := json.Unmarshal(data, &envelope); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse response", &envelope); err != nil {
+		return nil, err
 	}
 	if bytes.Equal(bytes.TrimSpace(envelope.Data), []byte("null")) {
 		return nil, fmt.Errorf("review detail not found for version %q: %w", versionID, ErrNotFound)

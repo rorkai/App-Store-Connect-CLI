@@ -126,7 +126,7 @@ func decodeJSONInto(data []byte, parseErr string, dst any) error {
 		parseErr = "failed to parse response"
 	}
 	if err := json.Unmarshal(data, dst); err != nil {
-		return fmt.Errorf("%s: %w", parseErr, err)
+		return &responseDecodeError{err: fmt.Errorf("%s: %w", parseErr, err)}
 	}
 	return nil
 }

@@ -53,8 +53,8 @@ func (c *Client) GetGameCenterBlockedPlayers(ctx context.Context, detailID strin
 		return nil, err
 	}
 	var response GameCenterDetailPlayersResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse blocked players: %w", err)
+	if err := decodeJSONInto(data, "failed to parse blocked players", &response); err != nil {
+		return nil, err
 	}
 	return &response, nil
 }

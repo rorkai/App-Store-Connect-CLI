@@ -41,6 +41,7 @@ const (
 		"Test stored keys with `asc auth status --validate`, and replace a revoked key with a new one from " + auth.APIKeysURL + " using `asc auth login`."
 	downloadTimeoutHint  = "Increase the download timeout, which `ASC_UPLOAD_TIMEOUT` sets (e.g. `ASC_UPLOAD_TIMEOUT=45m`)."
 	networkHint          = "Check your network connection and proxy settings (HTTPS_PROXY), then retry."
+	unreadableWriteHint  = "App Store Connect accepted this change but its reply could not be read, so the change may already be applied. Check the current state before retrying."
 	symlinkedConfigHint  = "Replace the symlink with the real file, or set ASC_CONFIG_PATH to the absolute path of a config file whose path contains no symlinks."
 	genericForbiddenHint = "Check that your API key has the right role/permissions for this operation in App Store Connect."
 	appNotFoundHint      = "No app with this ID is visible to this API key. Check --app, ASC_APP_ID, or app_id in your asc config, and that the key belongs to the app's team; find app IDs with `asc apps list`."
@@ -223,6 +224,11 @@ func classify(path string, err error) ClassifiedError {
 			Message: err.Error(),
 			Hint:    missingAuthHint,
 		}
+	}
+
+	// Losing the reply can look like a network failure, whose hint says to retry.
+	if asc.IsUnreadableWriteResponse(err) {
+		return ClassifiedError{Message: err.Error(), Hint: unreadableWriteHint}
 	}
 
 	if IsNetworkFailure(err) {

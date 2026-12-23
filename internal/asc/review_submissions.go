@@ -188,8 +188,8 @@ func (c *Client) getReviewSubmissions(ctx context.Context, appID string, strict 
 	}
 
 	var response ReviewSubmissionsResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse review submissions response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse review submissions response", &response); err != nil {
+		return nil, err
 	}
 	if strict {
 		if err := validateReviewSubmissionCollectionEnvelope(data, "review submissions", reviewSubmissionCollectionResourceSpec); err != nil {
@@ -231,8 +231,8 @@ func (c *Client) getReviewSubmission(ctx context.Context, submissionID string, s
 	}
 
 	var response ReviewSubmissionResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse review submission response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse review submission response", &response); err != nil {
+		return nil, err
 	}
 	if strict {
 		if err := rejectReviewSubmissionTopLevelErrorsInDocument(data, "review submission"); err != nil {
@@ -273,8 +273,8 @@ func (c *Client) GetReviewSubmissionItemsRelationships(ctx context.Context, subm
 	}
 
 	var response ReviewSubmissionItemsLinkagesResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse review submission items relationships response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse review submission items relationships response", &response); err != nil {
+		return nil, err
 	}
 	if err := rejectReviewSubmissionTopLevelErrorsInDocument(data, "review submission items relationships"); err != nil {
 		return nil, err

@@ -593,7 +593,7 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
-		readErr := &responseBodyReadError{err: err}
+		readErr := &responseBodyReadError{err: err, write: shouldLimitMutatingMethod(method)}
 		if isTransientTransportError(err) {
 			return nil, &RetryableError{Err: readErr}
 		}

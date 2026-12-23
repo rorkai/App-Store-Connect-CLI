@@ -251,8 +251,8 @@ func (c *Client) getRetentionResource(ctx context.Context, path string, out any)
 	if err != nil {
 		return err
 	}
-	if err := json.Unmarshal(data, out); err != nil {
-		return fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse response", out); err != nil {
+		return err
 	}
 	return nil
 }

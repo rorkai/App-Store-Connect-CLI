@@ -182,8 +182,8 @@ func (c *Client) GetSubscriptionPlanAvailabilitiesForSubscription(ctx context.Co
 	}
 
 	var response SubscriptionPlanAvailabilitiesResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 
 	return filterSubscriptionPlanAvailabilities(&response, query.planTypes), nil

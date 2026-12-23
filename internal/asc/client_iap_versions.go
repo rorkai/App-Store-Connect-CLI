@@ -2,7 +2,6 @@ package asc
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -201,8 +200,8 @@ func (c *Client) getInAppPurchaseVersions(ctx context.Context, iapID string, str
 		}
 	}
 	var response InAppPurchaseVersionsResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 	return &response, nil
 }

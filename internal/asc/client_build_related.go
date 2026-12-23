@@ -45,8 +45,8 @@ func (c *Client) GetBuildBetaAppReviewSubmission(ctx context.Context, buildID st
 	var envelope struct {
 		Data json.RawMessage `json:"data"`
 	}
-	if err := json.Unmarshal(data, &envelope); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse response", &envelope); err != nil {
+		return nil, err
 	}
 	// ASC returns HTTP 200 with {"data":null} when a build has no beta review submission yet.
 	if bytes.Equal(bytes.TrimSpace(envelope.Data), []byte("null")) {
@@ -54,8 +54,8 @@ func (c *Client) GetBuildBetaAppReviewSubmission(ctx context.Context, buildID st
 	}
 
 	var response BetaAppReviewSubmissionResponse
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+	if err := decodeJSONInto(data, "failed to parse response", &response); err != nil {
+		return nil, err
 	}
 
 	return &response, nil
