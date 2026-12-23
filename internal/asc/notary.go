@@ -238,7 +238,7 @@ func (c *Client) doNotaryOnce(ctx context.Context, method, path string, body io.
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		respBody, _ := io.ReadAll(resp.Body)
+		respBody, _ := readErrorBody(resp.Body)
 		statusErr := ParseErrorWithStatus(respBody, resp.StatusCode)
 		if statusErr == nil {
 			statusErr = fmt.Errorf("notary API request failed with status %d", resp.StatusCode)
@@ -598,7 +598,7 @@ func uploadSinglePartToS3(ctx context.Context, creds S3Credentials, data io.Read
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		respBody, _ := io.ReadAll(resp.Body)
+		respBody, _ := readErrorBody(resp.Body)
 		return fmt.Errorf("S3 upload failed with status %d: %s", resp.StatusCode, sanitizeErrorBody(respBody))
 	}
 
@@ -716,7 +716,7 @@ func createMultipartUpload(ctx context.Context, client *http.Client, host, encod
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		respBody, _ := io.ReadAll(resp.Body)
+		respBody, _ := readErrorBody(resp.Body)
 		return "", fmt.Errorf("create multipart upload failed with status %d: %s", resp.StatusCode, sanitizeErrorBody(respBody))
 	}
 
@@ -775,7 +775,7 @@ func uploadMultipartPart(ctx context.Context, client *http.Client, host, encoded
 		defer resp.Body.Close()
 
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			respBody, _ := io.ReadAll(resp.Body)
+			respBody, _ := readErrorBody(resp.Body)
 			statusErr := fmt.Errorf("upload part %d failed with status %d: %s", partNumber, resp.StatusCode, sanitizeErrorBody(respBody))
 			if isRetryableHTTPStatus(resp.StatusCode) {
 				return "", &RetryableError{
@@ -842,7 +842,7 @@ func completeMultipartUploadWithClient(ctx context.Context, httpClient *http.Cli
 		return fmt.Errorf("complete multipart upload failed: %w", err)
 	}
 	defer resp.Body.Close()
-	respBody, err := io.ReadAll(resp.Body)
+	respBody, err := readErrorBody(resp.Body)
 	if err != nil {
 		return fmt.Errorf("read complete multipart upload response: %w", err)
 	}
@@ -929,7 +929,7 @@ func abortMultipartUpload(ctx context.Context, client *http.Client, host, encode
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		respBody, _ := io.ReadAll(resp.Body)
+		respBody, _ := readErrorBody(resp.Body)
 		return fmt.Errorf("abort multipart upload failed with status %d: %s", resp.StatusCode, sanitizeErrorBody(respBody))
 	}
 	return nil
