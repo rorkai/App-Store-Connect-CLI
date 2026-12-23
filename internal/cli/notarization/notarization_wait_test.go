@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -261,6 +263,59 @@ func TestWaitForNotarizationHonorsRetryAfterBeyondRequestTimeout(t *testing.T) {
 			t.Fatalf("status requests at %v, want exactly one more after the 120s Retry-After", requestTimes)
 		}
 	})
+}
+
+func TestNotarizationSubmitWaitTimeoutNamesTheSubmission(t *testing.T) {
+	archivePath := filepath.Join(t.TempDir(), "Demo.zip")
+	if err := os.WriteFile(archivePath, []byte("archive"), 0o600); err != nil {
+		t.Fatalf("write archive: %v", err)
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.Method == http.MethodPost {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(asc.NotarySubmissionResponse{
+				Data: asc.NotarySubmissionResponseData{
+					Type: "newSubmissions",
+					ID:   testNotarizationSubmissionID,
+					Attributes: asc.NotarySubmissionResponseAttributes{
+						AwsAccessKeyID:     "access-key",
+						AwsSecretAccessKey: "secret-key",
+						AwsSessionToken:    "session-token",
+						Bucket:             "notary-bucket",
+						Object:             "notary-object",
+					},
+				},
+			})
+			return
+		}
+		// A Retry-After past --timeout ends the wait without a real delay.
+		w.Header().Set("Retry-After", "7200")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	t.Cleanup(server.Close)
+	client := newNotarizationTestClient(t, server)
+
+	originalTransport := http.DefaultClient.Transport
+	http.DefaultClient.Transport = notaryRoundTripper(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: http.NoBody, Request: req}, nil
+	})
+	t.Cleanup(func() { http.DefaultClient.Transport = originalTransport })
+
+	cmd := submitCommand(newNotarizationTestDeps(func() (*asc.Client, error) { return client, nil }))
+	if err := cmd.FlagSet.Parse([]string{"--file", archivePath, "--wait", "--timeout", "1h"}); err != nil {
+		t.Fatalf("parse command: %v", err)
+	}
+	err := cmd.Exec(context.Background(), nil)
+	if err == nil || !strings.Contains(err.Error(), "timed out waiting for notarization") {
+		t.Fatalf("submit error = %v, want a wait timeout", err)
+	}
+	if want := "asc notarization status --id " + testNotarizationSubmissionID; !strings.Contains(err.Error(), want) {
+		t.Fatalf("submit error = %v, want it to name %q", err, want)
+	}
+	if strings.Contains(err.Error(), "rerun") {
+		t.Fatalf("submit error = %v, must not suggest submitting the file again", err)
+	}
 }
 
 // expiringContext reports an expired deadline once its parent is canceled, so
