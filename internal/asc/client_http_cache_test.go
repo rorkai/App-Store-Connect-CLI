@@ -2,6 +2,7 @@ package asc
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -34,5 +35,18 @@ func TestGenerateJWT_RefreshesExpiredOrNearExpiryToken(t *testing.T) {
 	}
 	if client.cachedJWT != token {
 		t.Fatalf("expected client cache to update with fresh token, got %q", client.cachedJWT)
+	}
+}
+
+// The monotonic clock stops while a computer sleeps, so an expiry that carries
+// a monotonic reading keeps an expired token in use after it wakes.
+func TestRequestAuth_CachedTokenExpiryUsesWallClock(t *testing.T) {
+	client := newTestClient(t, nil, jsonResponse(200, `{"data":[]}`))
+
+	if _, _, err := client.requestAuth(context.Background()); err != nil {
+		t.Fatalf("requestAuth() error: %v", err)
+	}
+	if expiry := client.cachedJWTExpiresAt.String(); strings.Contains(expiry, " m=") {
+		t.Fatalf("cached token expiry %q carries a monotonic reading, want wall clock only", expiry)
 	}
 }
