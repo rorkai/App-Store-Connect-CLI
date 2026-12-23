@@ -196,10 +196,12 @@ func certificateCreateRefused(err error) bool {
 }
 
 func shellQuoteOrRaw(path string) string {
-	return shellQuoteOrRawForOS(path, runtime.GOOS)
+	return shellQuotePathOr(path, path, runtime.GOOS)
 }
 
-func shellQuoteOrRawForOS(path, goos string) string {
+// shellQuotePathOr returns path as one shell argument, or placeholder when no
+// quoting works in every shell.
+func shellQuotePathOr(path, placeholder, goos string) string {
 	if quoted, ok := shared.ShellQuoteForOS(path, goos); ok {
 		return quoted
 	}

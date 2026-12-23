@@ -1093,12 +1093,12 @@ func TestSigningSyncPushKeepsNewPrivateKeyUntilPublished(t *testing.T) {
 func TestKeptKeyPathIsOneWindowsArgument(t *testing.T) {
 	for path, want := range map[string]string{
 		`C:\Users\John Doe\Temp\created.p12`: `"C:\Users\John Doe\Temp\created.p12"`,
-		`C:\Users\100% Doe\created.p12`:      `C:\Users\100% Doe\created.p12`,
-		`C:\Users\$John Doe\created.p12`:     `C:\Users\$John Doe\created.p12`,
-		`C:\Users\John Doe\`:                 `C:\Users\John Doe\`,
+		`C:\Users\100% Doe\created.p12`:      "P12_PATH",
+		`C:\Users\$John Doe\created.p12`:     "P12_PATH",
+		`C:\Users\John Doe\`:                 "P12_PATH",
 	} {
-		if got := shellQuoteOrRawForOS(path, "windows"); got != want {
-			t.Errorf("shellQuoteOrRawForOS(%s) = %s, want %s", path, got, want)
+		if got := shellQuotePathOr(path, "P12_PATH", "windows"); got != want {
+			t.Errorf("shellQuotePathOr(%s) = %s, want %s", path, got, want)
 		}
 	}
 }

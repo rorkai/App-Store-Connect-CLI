@@ -106,8 +106,6 @@ func TestSigningSyncResultJSONIncludesPartialCreationState(t *testing.T) {
 }
 
 func TestSigningSyncResultRendererRegisteredAndRenders(t *testing.T) {
-	ensureOutputRegistryPopulated()
-	handler := requireOutputHandlerFor[SigningSyncResult](t, "SigningSyncResult")
 	result := &SigningSyncResult{Targets: []SigningSyncTargetResult{{
 		BundleID:       "com.example.app",
 		ProfileType:    "IOS_APP_STORE",
@@ -117,10 +115,7 @@ func TestSigningSyncResultRendererRegisteredAndRenders(t *testing.T) {
 	}}}
 	result.MarkBatch()
 
-	headers, rows, err := handler(result)
-	if err != nil {
-		t.Fatalf("signing sync rows handler: %v", err)
-	}
+	headers, rows := signingSyncRows(result)
 	assertSingleRowEquals(t, headers,
 		rows,
 		[]string{"Bundle ID", "Profile Type", "Profile Path", "Profile Created", "Files"},
@@ -141,9 +136,6 @@ func TestSigningSyncResultRendererRegisteredAndRenders(t *testing.T) {
 }
 
 func TestSigningSyncResultRendererRendersSingleTargetSummaries(t *testing.T) {
-	ensureOutputRegistryPopulated()
-	handler := requireOutputHandlerFor[SigningSyncResult](t, "SigningSyncResult")
-
 	tests := []struct {
 		name   string
 		result *SigningSyncResult
@@ -189,10 +181,7 @@ func TestSigningSyncResultRendererRendersSingleTargetSummaries(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			headers, rows, err := handler(tt.result)
-			if err != nil {
-				t.Fatalf("signing sync rows handler: %v", err)
-			}
+			headers, rows := signingSyncRows(tt.result)
 			wantHeaders := []string{"Operation", "Repo URL", "Storage", "Bundle ID", "Profile Type", "Files", "Identity Present"}
 			if len(rows) != 1 {
 				t.Fatalf("single-target rows = %d, want 1: %v", len(rows), rows)
@@ -222,6 +211,21 @@ func TestSigningSyncResultRendererRendersSingleTargetSummaries(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+func TestSigningSyncResultRendererShowsKeptKeyPaths(t *testing.T) {
+	const keyPath, p12Path = "/tmp/kept/created.key", "/tmp/kept/created.p12"
+	single := &SigningSyncResult{Operation: "push", BundleID: "com.example.app", PrivateKeyPath: keyPath, P12Path: p12Path}
+	// A batch can fail before any target has a result.
+	batch := &SigningSyncResult{Operation: "push", PrivateKeyPath: keyPath, P12Path: p12Path}
+	batch.MarkBatch()
+	for name, result := range map[string]*SigningSyncResult{"single": single, "batch": batch} {
+		for format, render := range map[string]func(any) error{"table": PrintTable, "markdown": PrintMarkdown} {
+			t.Run(name+"/"+format, func(t *testing.T) {
+				assertRenderedNonJSONContains(t, render, result, keyPath, p12Path)
+			})
+		}
 	}
 }
 
