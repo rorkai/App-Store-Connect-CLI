@@ -269,8 +269,19 @@ func TestAuthLoginBypassLocalWarnsWhenConfigPathOverrideIsInvalid(t *testing.T) 
 }
 
 func TestAuthInitFailuresSayWhatToDo(t *testing.T) {
+	mkdirUnwritable := func(t *testing.T, dir string) {
+		t.Helper()
+		if runtime.GOOS == "windows" || os.Getuid() == 0 {
+			t.Skip("directory modes do not stop this user")
+		}
+		if err := os.Mkdir(dir, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	}
 	for _, test := range []struct {
 		name  string
+		args  []string
 		setup func(t *testing.T, globalPath string)
 		want  string
 	}{
@@ -285,16 +296,17 @@ func TestAuthInitFailuresSayWhatToDo(t *testing.T) {
 		{
 			name: "unwritable config directory",
 			setup: func(t *testing.T, globalPath string) {
-				if runtime.GOOS == "windows" || os.Getuid() == 0 {
-					t.Skip("directory modes do not stop this user")
-				}
-				dir := filepath.Dir(globalPath)
-				if err := os.Mkdir(dir, 0o500); err != nil {
-					t.Fatal(err)
-				}
-				t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+				mkdirUnwritable(t, filepath.Dir(globalPath))
 			},
-			want: "ASC_CONFIG_PATH",
+			want: "Set ASC_CONFIG_PATH",
+		},
+		{
+			name: "unwritable local config directory",
+			args: []string{"--local"},
+			setup: func(t *testing.T, _ string) {
+				mkdirUnwritable(t, ".asc")
+			},
+			want: "Drop --local and set ASC_CONFIG_PATH",
 		},
 		{
 			name: "existing config",
@@ -303,7 +315,21 @@ func TestAuthInitFailuresSayWhatToDo(t *testing.T) {
 					t.Fatal(err)
 				}
 			},
-			want: "asc auth login",
+			want: "asc auth login --bypass-keychain to add a key",
+		},
+		{
+			name: "existing local config",
+			args: []string{"--local"},
+			setup: func(t *testing.T, _ string) {
+				localPath, err := config.LocalPath()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := config.SaveAt(localPath, &config.Config{}); err != nil {
+					t.Fatal(err)
+				}
+			},
+			want: "asc auth login --bypass-keychain --local to add a key",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -311,7 +337,7 @@ func TestAuthInitFailuresSayWhatToDo(t *testing.T) {
 			t.Setenv("ASC_CONFIG_PATH", "")
 			test.setup(t, globalPath)
 
-			_, stderr, code := runWithDeps(t, nil, "auth", "init")
+			_, stderr, code := runWithDeps(t, nil, append([]string{"auth", "init"}, test.args...)...)
 			if code != cmd.ExitError {
 				t.Fatalf("exit code = %d, want %d; stderr=%q", code, cmd.ExitError, stderr)
 			}
