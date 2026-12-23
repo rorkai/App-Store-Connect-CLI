@@ -32,43 +32,19 @@ func ipadScreenshotChecks(platform, primaryLocale string, versionLocs []VersionL
 		return nil
 	}
 
-	var primary *VersionLocalization
-	if locale := strings.TrimSpace(primaryLocale); locale != "" {
-		for index := range versionLocs {
-			if strings.EqualFold(versionLocs[index].Locale, locale) && strings.TrimSpace(versionLocs[index].ID) != "" {
-				primary = &versionLocs[index]
-				break
-			}
-		}
-	}
-
 	// Only the required display type in the required scope satisfies Apple; a
 	// retired iPad slot or a set in a secondary locale does not.
-	hasRequiredIPad := false
-	hasIPhone := false
-	requiredScopeSets := 0
-	for _, set := range sets {
-		inRequiredScope := primary == nil || strings.TrimSpace(set.LocalizationID) == strings.TrimSpace(primary.ID)
-		if inRequiredScope {
-			requiredScopeSets++
-		}
-		displayType := strings.ToUpper(strings.TrimSpace(set.DisplayType))
-		switch {
-		case displayType == RequiredIPadScreenshotDisplayType:
-			hasRequiredIPad = hasRequiredIPad || inRequiredScope
-		case strings.HasPrefix(displayType, "APP_IPHONE_"):
-			hasIPhone = true
-		}
-	}
+	scope := requiredScreenshotScope(primaryLocale, versionLocs, sets, RequiredIPadScreenshotDisplayType)
+	primary := scope.primary
 
 	// An empty primary localization is already reported by
 	// screenshots.required.localization_missing_sets.
-	if hasRequiredIPad || requiredScopeSets == 0 {
+	if scope.satisfied || scope.sets == 0 {
 		return nil
 	}
 
 	if supportsIPad == nil {
-		if !hasIPhone {
+		if !scope.hasIPhone {
 			return nil
 		}
 		check := CheckResult{
@@ -105,4 +81,42 @@ func ipadScreenshotChecks(platform, primaryLocale string, versionLocs []VersionL
 		check.Remediation = fmt.Sprintf("Upload %s screenshots for the primary locale, or remove iPad from the app's supported devices and upload a new build", RequiredIPadScreenshotDisplayType)
 	}
 	return []CheckResult{check}
+}
+
+// screenshotScope describes the localizations in which App Store Connect looks
+// for a required screenshot set.
+type screenshotScope struct {
+	// primary is nil when the primary localization cannot be identified; any
+	// localization then satisfies the requirement.
+	primary   *VersionLocalization
+	satisfied bool
+	hasIPhone bool
+	// sets counts the screenshot sets in scope, of any display type.
+	sets int
+}
+
+func requiredScreenshotScope(primaryLocale string, versionLocs []VersionLocalization, sets []ScreenshotSet, requiredDisplayType string) screenshotScope {
+	var scope screenshotScope
+	if locale := strings.TrimSpace(primaryLocale); locale != "" {
+		for index := range versionLocs {
+			if strings.EqualFold(versionLocs[index].Locale, locale) && strings.TrimSpace(versionLocs[index].ID) != "" {
+				scope.primary = &versionLocs[index]
+				break
+			}
+		}
+	}
+	for _, set := range sets {
+		inScope := scope.primary == nil || strings.TrimSpace(set.LocalizationID) == strings.TrimSpace(scope.primary.ID)
+		if inScope {
+			scope.sets++
+		}
+		displayType := strings.ToUpper(strings.TrimSpace(set.DisplayType))
+		if displayType == requiredDisplayType {
+			scope.satisfied = scope.satisfied || inScope
+		}
+		if strings.HasPrefix(displayType, "APP_IPHONE_") {
+			scope.hasIPhone = true
+		}
+	}
+	return scope
 }

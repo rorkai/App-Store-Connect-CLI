@@ -199,17 +199,32 @@ func sdkChecks(requirement uploadRequirement, platform, platformSDK string, buil
 	})
 }
 
-var sdkNamePattern = &lazyregexp.Regexp{Expr: `^[A-Za-z]+([0-9]+)`}
+var sdkNamePattern = &lazyregexp.Regexp{Expr: `^[A-Za-z]+([0-9]+)(?:\.([0-9]+))?`}
 
 // sdkNameMajor reads the SDK major version from a DTSDKName such as
 // iphoneos26.4.
 func sdkNameMajor(sdkName string) (int, bool) {
+	major, _, ok := sdkNameVersion(sdkName)
+	return major, ok
+}
+
+// sdkNameVersion reads the SDK version from a DTSDKName. A name without a
+// minor version has minor 0.
+func sdkNameVersion(sdkName string) (major, minor int, ok bool) {
 	match := sdkNamePattern.FindStringSubmatch(sdkName)
 	if match == nil {
-		return 0, false
+		return 0, 0, false
 	}
 	major, err := strconv.Atoi(match[1])
-	return major, err == nil
+	if err != nil {
+		return 0, 0, false
+	}
+	if match[2] != "" {
+		if minor, err = strconv.Atoi(match[2]); err != nil {
+			return 0, 0, false
+		}
+	}
+	return major, minor, true
 }
 
 func leadingVersionMajor(version string) (int, bool) {

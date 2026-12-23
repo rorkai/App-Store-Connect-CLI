@@ -381,7 +381,7 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 		return appInfoLocalizations[i].ID < appInfoLocalizations[j].ID
 	})
 
-	var supportsIPad *bool
+	var supportsIPad, supportsIPhone *bool
 	var binaryLocalizations *validation.BinaryLocalizations
 	buildSDKName := ""
 	if opts.IPA != nil {
@@ -396,6 +396,8 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 		}
 		value := opts.IPA.SupportsIPad()
 		supportsIPad = &value
+		iPhone := opts.IPA.SupportsIPhone()
+		supportsIPhone = &iPhone
 		buildSDKName = opts.IPA.SDKName
 		binaryLocalizations = &validation.BinaryLocalizations{
 			Folders:           opts.IPA.Localizations,
@@ -436,6 +438,7 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 		MediaPlacements:             mediaDelivery.placements,
 		MediaReadGaps:               mediaDelivery.gaps,
 		SupportsIPad:                supportsIPad,
+		SupportsIPhone:              supportsIPhone,
 		BinaryLocalizations:         binaryLocalizations,
 		Subscriptions:               subscriptions,
 		SubscriptionFetchSkipReason: subscriptionFetchSkipReason,
