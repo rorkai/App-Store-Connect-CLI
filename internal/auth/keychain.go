@@ -402,7 +402,7 @@ func RemoveCredentialsWithOptions(name string, opts RemoveOptions) error {
 	removed := make([]keychainItemSnapshot, 0)
 	if !shouldBypassKeychain() {
 		current, err := normalizedKeychainItems(keyringOpener, name, true, "keychain")
-		if err != nil {
+		if err != nil && !isKeyringUnavailable(err) {
 			return WrapKeychainAccessError(err, keychainApprovalCommand, "")
 		}
 		legacy, err := normalizedKeychainItems(legacyKeyringOpener, name, true, "legacy keychain")
