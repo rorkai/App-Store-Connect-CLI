@@ -18,6 +18,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -866,7 +868,7 @@ func TestSigningSyncPushPublishesOnlyEncryptedFilesForNewCertificate(t *testing.
 	for name, push := range pushes {
 		t.Run(name, func(t *testing.T) {
 			remoteURL, remotePath := newSigningSyncBareRemote(t)
-			if err := push(t, newCertificateCreatingClient(t), remoteURL); err != nil {
+			if err := push(t, newCertificateCreatingClient(t, &certificateCreatingAccount{}), remoteURL); err != nil {
 				t.Fatalf("push error = %v", err)
 			}
 			files := gitOutput(t, remotePath, "ls-tree", "-r", "--name-only", "main")
@@ -894,7 +896,7 @@ func TestSigningSyncWarnsAboutStoredPrivateKey(t *testing.T) {
 	runGitCommand(t, checkout, "push", "origin", "HEAD:main")
 	const want = "Revoke that certificate, then remove created.key from the repository and its history."
 
-	stderr, err := pushOneBundleWithNewCertificate(t, newCertificateCreatingClient(t), remoteURL)
+	stderr, err := pushOneBundleWithNewCertificate(t, newCertificateCreatingClient(t, &certificateCreatingAccount{}), remoteURL)
 	if err != nil {
 		t.Fatalf("push error = %v", err)
 	}
@@ -920,67 +922,188 @@ func TestSigningSyncWarnsAboutStoredPrivateKey(t *testing.T) {
 	}
 }
 
-func TestSigningSyncPushRemovesNewPrivateKeyWhenPublishFails(t *testing.T) {
-	remoteURL, remotePath := newSigningSyncBareRemote(t)
-	// The remote rejects every pack, so only the final git push fails.
-	runGitCommand(t, remotePath, "config", "receive.maxInputSize", "1")
-	client := newCertificateCreatingClient(t)
-	temporary := t.TempDir()
-	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
-		t.Setenv(name, temporary)
+func TestSigningSyncPushKeepsNewPrivateKeyUntilPublished(t *testing.T) {
+	const identityFlag, privateKeyFlag = "--identity ", "--private-key "
+	tests := []struct {
+		name              string
+		certificateStatus int
+		rejectPush        bool
+		cancel            bool
+		wantError         string
+		// wantFinish is the flag the error names to finish the push, or empty
+		// when no private key may be left behind.
+		wantFinish string
+	}{
+		{name: "published"},
+		{name: "certificate refused", certificateStatus: http.StatusForbidden, wantError: "create certificate"},
+		{name: "certificate outcome unknown", certificateStatus: http.StatusInternalServerError, wantError: "may have issued", wantFinish: privateKeyFlag},
+		{name: "publish refused", rejectPush: true, wantError: "git push", wantFinish: identityFlag},
+		{name: "cancelled", cancel: true, wantError: context.Canceled.Error(), wantFinish: identityFlag},
 	}
+	targets := map[string][]string{
+		"one bundle": {"--bundle-id", "com.example.new"},
+		"batch":      {"--targets-file", "targets.json"},
+	}
+	for _, test := range tests {
+		for target, targetArgs := range targets {
+			t.Run(test.name+"/"+target, func(t *testing.T) {
+				temporary := t.TempDir()
+				remoteURL, remotePath := newSigningSyncBareRemote(t)
+				if test.rejectPush {
+					// The remote rejects every pack, so only the final git push fails.
+					runGitCommand(t, remotePath, "config", "receive.maxInputSize", "1")
+				}
+				writeSigningSyncTargetsFile(t, filepath.Join(temporary, "targets.json"), `{"schemaVersion":1,"targets":[{"bundleId":"com.example.new"}]}`, 0o644)
+				t.Chdir(temporary)
+				for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+					t.Setenv(name, temporary)
+				}
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				account := &certificateCreatingAccount{certificateStatus: test.certificateStatus}
+				if test.cancel {
+					account.onProfileCreate = cancel
+				}
+				client := newCertificateCreatingClient(t, account)
+				args := append([]string{"--repo", remoteURL}, targetArgs...)
 
-	if _, err := pushOneBundleWithNewCertificate(t, client, remoteURL); err == nil || !strings.Contains(err.Error(), "git push") {
-		t.Fatalf("push error = %v, want a git push failure", err)
-	}
-	if err := filepath.WalkDir(temporary, func(path string, _ os.DirEntry, err error) error {
-		if strings.HasPrefix(filepath.Base(path), "created.") {
-			t.Errorf("failed push left %s", path)
+				stdout, _, err := pushSigningIdentity(t, ctx, client, append(args, "--create-missing-certificate")...)
+				if (err == nil) != (test.wantError == "") || (err != nil && !strings.Contains(err.Error(), test.wantError)) {
+					t.Fatalf("push error = %v, want %q", err, test.wantError)
+				}
+				kept, globErr := filepath.Glob(filepath.Join(temporary, "asc-signing-sync-certificate-*"))
+				if globErr != nil {
+					t.Fatal(globErr)
+				}
+				if test.wantFinish == "" {
+					if len(kept) != 0 {
+						t.Fatalf("push left %v, want no private key", kept)
+					}
+					return
+				}
+				if len(kept) != 1 {
+					t.Fatalf("kept folders = %v, want the one with the new private key; error = %v", kept, err)
+				}
+				keyPath, p12Path := filepath.Join(kept[0], "created.key"), filepath.Join(kept[0], "created.p12")
+				finishWith := p12Path
+				if test.wantFinish == privateKeyFlag {
+					finishWith, p12Path = keyPath, ""
+				}
+				for _, want := range []string{kept[0], "unencrypted private key", test.wantFinish, finishWith} {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("push error = %v, want it to name %q", err, want)
+					}
+				}
+				var receipt struct {
+					PrivateKeyPath string `json:"privateKeyPath"`
+					P12Path        string `json:"p12Path"`
+				}
+				if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
+					t.Fatalf("decode receipt: %v (stdout=%q)", err, stdout)
+				}
+				if receipt.PrivateKeyPath != keyPath || receipt.P12Path != p12Path {
+					t.Errorf("receipt = %+v, want private key %q and PKCS#12 %q", receipt, keyPath, p12Path)
+				}
+				if runtime.GOOS != "windows" {
+					if err := filepath.WalkDir(kept[0], func(path string, entry os.DirEntry, err error) error {
+						if err != nil {
+							return err
+						}
+						info, err := entry.Info()
+						if err != nil {
+							return err
+						}
+						want := os.FileMode(0o600)
+						if entry.IsDir() {
+							want = 0o700
+						}
+						if info.Mode().Perm() != want {
+							t.Errorf("%s mode = %o, want %o", path, info.Mode().Perm(), want)
+						}
+						return nil
+					}); err != nil {
+						t.Fatal(err)
+					}
+				}
+
+				// The files the error names finish the push.
+				if test.rejectPush {
+					runGitCommand(t, remotePath, "config", "--unset", "receive.maxInputSize")
+				}
+				account.onProfileCreate = nil
+				finish := slices.Concat(args, []string{strings.TrimSpace(test.wantFinish), finishWith})
+				if test.wantFinish == privateKeyFlag {
+					finish = append(finish, "--identity-sha256", signingCertificateSHA256(account.certificate))
+				}
+				if _, _, err := pushSigningIdentity(t, context.Background(), client, finish...); err != nil {
+					t.Fatalf("finishing push error = %v", err)
+				}
+				if files := gitOutput(t, remotePath, "ls-tree", "-r", "--name-only", "main"); !strings.Contains(files, "identities/distribution/") {
+					t.Errorf("remote tree has no signing identity:\n%s", files)
+				}
+			})
 		}
-		return err
-	}); err != nil {
-		t.Fatal(err)
 	}
 }
 
 func pushOneBundleWithNewCertificate(t *testing.T, client *asc.Client, remoteURL string) (string, error) {
 	t.Helper()
+	_, stderr, err := pushSigningIdentity(t, context.Background(), client, "--bundle-id", "com.example.new", "--repo", remoteURL, "--create-missing-certificate")
+	return stderr, err
+}
+
+// pushSigningIdentity runs signing sync push for an App Store profile. Unless
+// args name a --private-key, it passes the password of the PKCS#12 identity.
+func pushSigningIdentity(t *testing.T, ctx context.Context, client *asc.Client, args ...string) (string, string, error) {
+	t.Helper()
 	t.Setenv(signingSyncPasswordEnvVar, "repository-password")
-	passwordFile := filepath.Join(t.TempDir(), "identity-password")
-	writePrivateTestFile(t, passwordFile, []byte("identity-password"))
-	d, _, stderr := newSigningTestDeps()
+	args = append([]string{"--profile-type", "IOS_APP_STORE", "--create-missing", "--output", "json"}, args...)
+	if !slices.Contains(args, "--private-key") {
+		passwordFile := filepath.Join(t.TempDir(), "identity-password")
+		writePrivateTestFile(t, passwordFile, []byte("identity-password"))
+		args = append(args, "--identity-password-file", passwordFile)
+	}
+	d, stdout, stderr := newSigningTestDeps()
 	d.Client = func() (*asc.Client, error) { return client, nil }
 	cmd := syncPushCommand(d)
 	cmd.FlagSet.SetOutput(io.Discard)
-	if err := cmd.Parse([]string{
-		"--bundle-id", "com.example.new",
-		"--profile-type", "IOS_APP_STORE",
-		"--repo", remoteURL,
-		"--create-missing",
-		"--create-missing-certificate",
-		"--identity-password-file", passwordFile,
-	}); err != nil {
-		return "", err
+	if err := cmd.Parse(args); err != nil {
+		return "", "", err
 	}
-	err := cmd.Run(context.Background())
-	return stderr.String(), err
+	err := cmd.Run(ctx)
+	return stdout.String(), stderr.String(), err
+}
+
+// certificateCreatingAccount is the state newCertificateCreatingClient serves.
+type certificateCreatingAccount struct {
+	// certificateStatus, when set, is the error status that answers a
+	// certificate request. A server error still issues the certificate.
+	certificateStatus int
+	// onProfileCreate, when set, runs instead of answering a profile request.
+	onProfileCreate func()
+	certificate     *x509.Certificate
+
+	certificateJSON string
+	profileJSON     string
 }
 
 // newCertificateCreatingClient serves an account that has com.example.new but
 // no certificate or profile, and issues both on request.
-func newCertificateCreatingClient(t *testing.T) *asc.Client {
+func newCertificateCreatingClient(t *testing.T, account *certificateCreatingAccount) *asc.Client {
 	t.Helper()
-	profileContent := base64.StdEncoding.EncodeToString([]byte("profile-content"))
-	var createdCertificate *x509.Certificate
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/bundleIds":
 			signingFetchWriteJSON(t, w, http.StatusOK, `{"data":[{"type":"bundleIds","id":"bundle-new","attributes":{"identifier":"com.example.new"}}]}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/bundleIds/bundle-new/profiles":
-			signingFetchWriteJSON(t, w, http.StatusOK, `{"data":[]}`)
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/certificates":
-			signingFetchWriteJSON(t, w, http.StatusOK, `{"data":[]}`)
+			signingFetchWriteJSON(t, w, http.StatusOK, `{"data":[`+account.profileJSON+`]}`)
+		case req.Method == http.MethodGet && (req.URL.Path == "/v1/certificates" || req.URL.Path == "/v1/profiles/profile-new/certificates"):
+			signingFetchWriteJSON(t, w, http.StatusOK, `{"data":[`+account.certificateJSON+`]}`)
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/certificates":
+			if status := account.certificateStatus; status != 0 && status < http.StatusInternalServerError {
+				signingFetchWriteJSON(t, w, status, fmt.Sprintf(`{"errors":[{"status":"%d","code":"FORBIDDEN_ERROR","title":"certificate refused"}]}`, status))
+				return
+			}
 			body, err := io.ReadAll(req.Body)
 			if err != nil {
 				t.Fatalf("read certificate create request: %v", err)
@@ -1002,14 +1125,26 @@ func newCertificateCreatingClient(t *testing.T) *asc.Client {
 			if err != nil {
 				t.Fatalf("decode issued certificate: %v", err)
 			}
-			createdCertificate, err = x509.ParseCertificate(certificateDER)
+			account.certificate, err = x509.ParseCertificate(certificateDER)
 			if err != nil {
 				t.Fatalf("parse issued certificate: %v", err)
 			}
-			signingFetchWriteJSON(t, w, http.StatusCreated, fmt.Sprintf(`{"data":{"type":"certificates","id":"certificate-new","attributes":{"serialNumber":"new-serial","certificateType":"IOS_DISTRIBUTION","expirationDate":"2100-01-01T00:00:00Z","certificateContent":%q}}}`, certificateContent))
+			account.certificateJSON = fmt.Sprintf(`{"type":"certificates","id":"certificate-new","attributes":{"serialNumber":"new-serial","certificateType":"IOS_DISTRIBUTION","expirationDate":"2100-01-01T00:00:00Z","certificateContent":%q}}`, certificateContent)
+			if account.certificateStatus != 0 {
+				signingFetchWriteJSON(t, w, account.certificateStatus, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"certificate service unavailable"}]}`)
+				return
+			}
+			signingFetchWriteJSON(t, w, http.StatusCreated, `{"data":`+account.certificateJSON+`}`)
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/profiles":
-			if createdCertificate == nil {
+			if account.certificate == nil {
 				t.Fatal("profile create occurred before certificate response")
+			}
+			if account.onProfileCreate != nil {
+				// The server notices a dropped connection only after it read the body.
+				_, _ = io.Copy(io.Discard, req.Body)
+				account.onProfileCreate()
+				<-req.Context().Done()
+				return
 			}
 			signerKey := mustRSAKey(t)
 			signerCertificate := mustSigningCertificate(t, signerKey, 300)
@@ -1019,7 +1154,7 @@ func newCertificateCreatingClient(t *testing.T) *asc.Client {
 				"ApplicationIdentifierPrefix": []string{"TEAM123"},
 				"Platform":                    []string{"iOS"},
 				"ExpirationDate":              time.Now().Add(time.Hour),
-				"DeveloperCertificates":       [][]byte{createdCertificate.Raw},
+				"DeveloperCertificates":       [][]byte{account.certificate.Raw},
 				"Entitlements": map[string]any{
 					"application-identifier": "TEAM123.com.example.new",
 					"get-task-allow":         false,
@@ -1028,8 +1163,9 @@ func newCertificateCreatingClient(t *testing.T) *asc.Client {
 			if err != nil {
 				t.Fatalf("marshal profile: %v", err)
 			}
-			profileContent = base64.StdEncoding.EncodeToString(mustSignedCMS(t, profilePlist, signerCertificate, signerKey))
-			signingFetchWriteJSON(t, w, http.StatusCreated, fmt.Sprintf(`{"data":{"type":"profiles","id":"profile-new","attributes":{"name":"Created Profile","profileType":"IOS_APP_STORE","profileState":"ACTIVE","profileContent":%q}}}`, profileContent))
+			profileContent := base64.StdEncoding.EncodeToString(mustSignedCMS(t, profilePlist, signerCertificate, signerKey))
+			account.profileJSON = fmt.Sprintf(`{"type":"profiles","id":"profile-new","attributes":{"name":"Created Profile","profileType":"IOS_APP_STORE","profileState":"ACTIVE","profileContent":%q}}`, profileContent)
+			signingFetchWriteJSON(t, w, http.StatusCreated, `{"data":`+account.profileJSON+`}`)
 		default:
 			t.Fatalf("unexpected request %s %s", req.Method, req.URL.String())
 		}
