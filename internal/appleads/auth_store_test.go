@@ -614,3 +614,25 @@ func testAdsCredentials() Credentials {
 		OrgID:          "123456",
 	}
 }
+
+func TestStoreCredentialsConfigAtStoresAbsoluteKeyPath(t *testing.T) {
+	t.Chdir(t.TempDir())
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	credentials := testAdsCredentials()
+	credentials.PrivateKeyPath = "./keys/key.p8"
+	want, err := filepath.Abs(credentials.PrivateKeyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := StoreCredentialsConfigAt("relative", credentials, configPath); err != nil {
+		t.Fatalf("StoreCredentialsConfigAt() error = %v", err)
+	}
+	cfg, err := config.LoadAt(configPath)
+	if err != nil {
+		t.Fatalf("LoadAt() error = %v", err)
+	}
+	if len(cfg.Ads.Keys) != 1 || cfg.Ads.Keys[0].PrivateKeyPath != want {
+		t.Fatalf("stored keys = %+v, want private key path %q", cfg.Ads.Keys, want)
+	}
+}
