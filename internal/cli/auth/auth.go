@@ -1967,8 +1967,8 @@ Examples:
 // stores in the keychain unless it is bypassed, and --local selects ./.asc.
 const (
 	replaceConfigWarning                         = " --force replaces the whole file, including every profile stored in it."
-	existingConfigHint           shared.JSONHint = "Edit that file, or run asc auth login --bypass-keychain to add a key to it." + replaceConfigWarning
-	existingLocalConfigHint      shared.JSONHint = "Edit that file, or run asc auth login --bypass-keychain --local to add a key to it." + replaceConfigWarning
+	existingConfigHint           shared.JSONHint = "Edit that file, or run " + authsvc.LoginCommandExample + " --bypass-keychain to add a key to it." + replaceConfigWarning
+	existingLocalConfigHint      shared.JSONHint = "Edit that file, or run " + authsvc.LoginCommandExample + " --bypass-keychain --local to add a key to it." + replaceConfigWarning
 	configPathAdvice                             = " ASC_CONFIG_PATH to the absolute path of a config file you can write. To run without a config file, set ASC_KEY_ID, ASC_ISSUER_ID, and ASC_PRIVATE_KEY_PATH instead."
 	unwritableConfigPathHint     shared.JSONHint = "Set" + configPathAdvice
 	unwritableLocalConfigDirHint shared.JSONHint = "--local always writes to ./.asc in this repo. Drop --local and set" + configPathAdvice
