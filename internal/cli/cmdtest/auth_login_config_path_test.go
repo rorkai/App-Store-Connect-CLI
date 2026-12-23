@@ -266,3 +266,18 @@ func TestAuthLoginBypassLocalWarnsWhenConfigPathOverrideIsInvalid(t *testing.T) 
 		t.Fatalf("expected stderr to contain %q, got %q", want, stderr)
 	}
 }
+
+func TestAuthInitOpenWithoutABrowserStillReportsTheConfig(t *testing.T) {
+	globalPath := isolateAuthConfigWrite(t)
+	t.Setenv("ASC_CONFIG_PATH", "")
+	t.Setenv("PATH", "")
+
+	stdout, stderr := runAuthConfigCommand(t, "auth", "init", "--open")
+	if !strings.Contains(stdout, `"created":true`) {
+		t.Fatalf("stdout = %q, want the created config", stdout)
+	}
+	if !strings.Contains(stderr, "https://appstoreconnect.apple.com/access/integrations/api") {
+		t.Fatalf("stderr = %q, want the page to open by hand", stderr)
+	}
+	requireConfigProfiles(t, globalPath)
+}
