@@ -1936,25 +1936,39 @@ func TestResolveCredentials_KeychainFailureStopsFallback(t *testing.T) {
 	t.Cleanup(func() { strictAuth = previousStrict })
 	t.Setenv(strictAuthEnvVar, "")
 
+	storedCopy := &config.Config{DefaultKeyName: "saved", Keys: []config.Credential{
+		{Name: "saved", KeyID: "KEY", IssuerID: "ISSUER", PrivateKeyPath: keyPath},
+	}}
 	tests := []struct {
-		cause    error
-		wantCode DiagnosticCode
+		cause      error
+		config     *config.Config
+		wantBypass bool
 	}{
 		{cause: auth.ErrKeychainAccessDenied},
-		{cause: auth.ErrKeychainReadFailed, wantCode: DiagnosticDependencyFailed},
+		{cause: auth.ErrKeychainAccessDenied, config: storedCopy, wantBypass: true},
+		{cause: auth.ErrKeychainReadFailed, wantBypass: true},
 	}
 	previous := getCredentialsWithSourceFn
 	t.Cleanup(func() { getCredentialsWithSourceFn = previous })
 	for _, test := range tests {
+		configPath := filepath.Join(t.TempDir(), "config.json")
+		t.Setenv("ASC_CONFIG_PATH", configPath)
+		if test.config != nil {
+			if err := config.SaveAt(configPath, test.config); err != nil {
+				t.Fatalf("SaveAt() error: %v", err)
+			}
+		}
 		getCredentialsWithSourceFn = func(string) (*config.Config, string, error) {
 			return nil, "", fmt.Errorf("%w: broken", test.cause)
 		}
 
 		_, err := resolveCredentials()
 		diagnostic, _ := DiagnosticFromError(err)
-		if !errors.Is(err, test.cause) || !errors.Is(err, ErrMissingAuth) || diagnostic.Code != test.wantCode ||
-			!strings.Contains(err.Error(), "set ASC_BYPASS_KEYCHAIN=1 to bypass") {
-			t.Fatalf("resolveCredentials() error = %v with diagnostic %q, want missing authentication caused by %v with the bypass advice and diagnostic %q", err, diagnostic.Code, test.cause, test.wantCode)
+		if !errors.Is(err, test.cause) || !errors.Is(err, ErrMissingAuth) || diagnostic.Code != DiagnosticDependencyFailed {
+			t.Errorf("resolveCredentials() error = %v with diagnostic %q, want missing authentication caused by %v with diagnostic %q", err, diagnostic.Code, test.cause, DiagnosticDependencyFailed)
+		}
+		if strings.Contains(err.Error(), "set ASC_BYPASS_KEYCHAIN=1 to bypass") != test.wantBypass {
+			t.Errorf("resolveCredentials() error = %v, want the bypass advice: %t", err, test.wantBypass)
 		}
 	}
 }

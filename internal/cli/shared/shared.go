@@ -1046,7 +1046,10 @@ func storedCredentialsError(profile string, err error) error {
 	case errors.Is(err, auth.ErrKeychainUnreachable):
 		return unusableCredentialsError(fmt.Errorf("this process cannot reach the system keychain, and the config file has no credentials for this profile: %w", err), DiagnosticDependencyFailed)
 	case errors.Is(err, auth.ErrKeychainAccessDenied):
-		return missingAuthError{msg: fmt.Sprintf("keychain access denied; set ASC_BYPASS_KEYCHAIN=1 to bypass: %v", err), cause: err}
+		if auth.ConfigHoldsUsableCredentials(profile) {
+			err = fmt.Errorf("keychain access denied; set ASC_BYPASS_KEYCHAIN=1 to bypass: %w", err)
+		}
+		return unusableCredentialsError(err, DiagnosticDependencyFailed)
 	case IsInvalidConfigFile(err):
 		return unusableCredentialsError(err, DiagnosticFileInvalidFormat)
 	case errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
