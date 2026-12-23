@@ -45,6 +45,8 @@ const (
 	genericForbiddenHint = "Check that your API key has the right role/permissions for this operation in App Store Connect."
 	appNotFoundHint      = "No app with this ID is visible to this API key. Check --app, ASC_APP_ID, or app_id in your asc config, and that the key belongs to the app's team; find app IDs with `asc apps list`."
 	appIDNotFoundHint    = "No app with this ID is visible to this API key. Check the ID and that the key belongs to the app's team; find app IDs with `asc apps list`."
+
+	ciProductNotFoundHint = "Either this app has no Xcode Cloud product yet, or no app with this ID is visible to this API key; App Store Connect sends the same answer for both. If `asc apps view --id APP_ID` finds the app, Xcode Cloud is not set up for it."
 )
 
 // AppIDNotFoundHint is the unknown-app hint for a command without --app,
@@ -54,7 +56,17 @@ func AppIDNotFoundHint(err error) string {
 	if _, ok := appNotFoundID(apiErr); !ok || appNotFoundBundleID(apiErr) != "" {
 		return ""
 	}
-	return appIDNotFoundHint
+	return missingAppHint(apiErr, appIDNotFoundHint)
+}
+
+// missingAppHint returns unknownApp unless the request read the app's Xcode
+// Cloud product. There Apple sends the same 404 for an unknown app and for a
+// visible app without Xcode Cloud, so the hint must not pick one.
+func missingAppHint(apiErr *asc.APIError, unknownApp string) string {
+	if _, path := apiErr.RejectedRequest(); strings.HasSuffix(path, "/ciProduct") {
+		return ciProductNotFoundHint
+	}
+	return unknownApp
 }
 
 // BlockedNetworkHint covers a connection the local system or a proxy refused,
@@ -239,7 +251,7 @@ func classify(path string, err error) ClassifiedError {
 		}
 	}
 	if _, ok := appNotFoundID(apiErr); ok {
-		return ClassifiedError{Message: err.Error(), Hint: appNotFoundHint}
+		return ClassifiedError{Message: err.Error(), Hint: missingAppHint(apiErr, appNotFoundHint)}
 	}
 
 	if containsPrivacyError(err) {
@@ -692,7 +704,7 @@ func JSONRecoveryHint(path string, err error) string {
 		return "App IDs are numeric. Find this app's ID with asc apps list --bundle-id BUNDLE_ID and use that ID."
 	}
 	if _, ok := appNotFoundID(apiErr); ok {
-		return appNotFoundHint
+		return missingAppHint(apiErr, appNotFoundHint)
 	}
 	return ""
 }

@@ -160,6 +160,19 @@ func TestRunTelemetryClassificationNotFoundPaths(t *testing.T) {
 			wantParam:     "",
 			wantStderrSub: "Hint: No app with this ID is visible to this API key. Check the ID and that the key belongs to the app's team",
 		},
+		{
+			name: "apps ci-product view without Xcode Cloud",
+			args: []string{"apps", "ci-product", "view", "--id", "123456789"},
+			handler: func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusNotFound)
+				fmt.Fprint(w, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'apps' with id '123456789'"}]}`)
+			},
+			wantExit:      ExitNotFound,
+			wantOutcome:   telemetry.OutcomeNotFound,
+			wantParam:     "",
+			wantStderrSub: "Hint: Either this app has no Xcode Cloud product yet",
+		},
 	}
 
 	for _, test := range tests {
