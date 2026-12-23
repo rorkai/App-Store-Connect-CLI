@@ -933,11 +933,11 @@ Examples:
 				} else if run.prior.BuildUploadID != "" {
 					fmt.Fprintf(d.IO.ErrOut, "Resuming committed build upload %s, journal %s.\n", run.prior.BuildUploadID, run.path)
 				}
-				artifactFlag, artifactPath := "ipa", ipaValue
+				artifactFlag := "ipa"
 				if pkgValue != "" {
-					artifactFlag, artifactPath = "pkg", pkgValue
+					artifactFlag = "pkg"
 				}
-				rerun := publishAppStoreRerunCommand(resolvedPublishAppID, artifactFlag, artifactPath, versionValue, buildNumberValue, normalizedPlatform, metadataDirValue, *wait, *submit)
+				rerun := publishAppStoreRerunCommand(resolvedPublishAppID, artifactFlag, d.TypedFlagValue(fs.Lookup(artifactFlag)), versionValue, buildNumberValue, normalizedPlatform, d.TypedFlagValue(fs.Lookup("metadata-dir")), *wait, *submit)
 				if timeoutOverride && rerun != "" {
 					rerun += " --timeout " + timeout.String()
 				}

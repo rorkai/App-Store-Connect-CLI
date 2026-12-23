@@ -469,7 +469,7 @@ func performanceStartCommand(d *shared.Deps) *ffcli.Command {
 					err = errors.Join(err, printErr)
 				}
 				err = fmt.Errorf("storekit retention-messaging performance start: performance test %q was started, but waiting for it ended: %w", result.RequestID, err)
-				return shared.WithRecoveryHints(err, performanceWaitHint(result.RequestID, common), performanceWaitFallbackHint)
+				return shared.WithRecoveryHints(err, performanceWaitHint(d, fs, result.RequestID), performanceWaitFallbackHint)
 			}
 			return printWaitedPerformanceResult(d, final, *output.Output, *output.Pretty)
 		}
@@ -485,12 +485,12 @@ const performanceWaitFallbackHint shared.JSONHint = "The test keeps running. To 
 
 // performanceWaitHint names the command that continues waiting for requestID
 // with the credentials flags of the start.
-func performanceWaitHint(requestID string, common commonFlags) string {
+func performanceWaitHint(d *shared.Deps, fs *flag.FlagSet, requestID string) string {
 	command := "asc storekit retention-messaging performance wait --environment sandbox"
 	for _, selector := range []struct{ flag, value string }{
 		{"--request-id", strings.TrimSpace(requestID)},
-		{"--storekit-profile", stringValue(common.Profile)},
-		{"--bundle-id", stringValue(common.BundleID)},
+		{"--storekit-profile", strings.TrimSpace(d.TypedFlagValue(fs.Lookup("storekit-profile")))},
+		{"--bundle-id", strings.TrimSpace(d.TypedFlagValue(fs.Lookup("bundle-id")))},
 	} {
 		if selector.value == "" && selector.flag != "--request-id" {
 			continue
