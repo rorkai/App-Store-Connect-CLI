@@ -658,6 +658,9 @@ func inspectDefaultCredentialFallback(options DoctorOptions, cache *doctorCreden
 		return nil
 	}
 	credentials, err := cache.defaultCredentials()
+	if errors.Is(err, ErrDefaultCredentialsNotFound) || errors.Is(err, ErrProfileNotFound) {
+		return inspectMissingDefaultProfile()
+	}
 	if err != nil || credentials == nil {
 		return nil
 	}
@@ -683,6 +686,24 @@ func inspectDefaultCredentialFallback(options DoctorOptions, cache *doctorCreden
 		Status:         DoctorFail,
 		Message:        "Default stored credentials require mixed stored and environment credential sources while strict authentication is enabled",
 		Recommendation: "Store complete default credentials or clear ASC_STRICT_AUTH",
+	}
+}
+
+// inspectMissingDefaultProfile reports stored profiles none of which is the
+// default. A complete environment key or a bearer token does not need one.
+func inspectMissingDefaultProfile() *DoctorCheck {
+	if completeEnvironmentCredentialsPreemptStored() ||
+		strings.TrimSpace(os.Getenv("ASC_BEARER_TOKEN")) != "" ||
+		strings.TrimSpace(os.Getenv("ASC_BEARER_TOKEN_COMMAND")) != "" {
+		return nil
+	}
+	if credentials, _ := ListCredentialSummaries(); len(credentials) == 0 {
+		return nil
+	}
+	return &DoctorCheck{
+		Status:         DoctorWarn,
+		Message:        "No default profile is selected, so commands without --profile or ASC_PROFILE cannot authenticate",
+		Recommendation: "Run: asc auth switch --name NAME (asc auth status lists the stored profiles)",
 	}
 }
 
