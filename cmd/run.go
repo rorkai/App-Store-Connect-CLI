@@ -206,6 +206,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			}
 		}()
 	}
+	d, output := withOutputErrorRecord(d)
 	root := rootCommandForArgs(versionInfo, d, args)
 	// Relocate a misplaced root profile selector before parsing.
 	args = hoistRootProfileFlag(root, args)
@@ -527,6 +528,9 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	commandCtx, apiOperation := shared.WithAPIOperationRecord(runCtx)
 	commandCtx, uploads := telemetry.WithMediaUploadRecord(commandCtx, commandName)
 	runErr := root.Run(commandCtx)
+	if err := output.firstError(); runErr == nil && err != nil {
+		runErr = fmt.Errorf("write output: %w", err)
+	}
 	elapsed := d.Now().Sub(start)
 	if uploads != nil {
 		uploads.FailedPhase = string(asc.UploadPhaseOf(runErr))
