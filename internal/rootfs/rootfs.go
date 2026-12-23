@@ -95,6 +95,9 @@ type Root struct {
 	// renameNoReplaceForTest makes unsupported-filesystem regressions
 	// deterministic. It is intentionally unexported and unset outside tests.
 	renameNoReplaceForTest func(root *os.Root, oldName, newName string) error
+	// linkForTest makes filesystems without hard links deterministic. It is
+	// intentionally unexported and unset outside tests.
+	linkForTest func(root *os.Root, oldName, newName string) error
 	// removeStagedFileForTest injects a cleanup failure after a legacy hard-link
 	// fallback has already published the complete destination. Compatibility
 	// callers receive the published metadata while the staged entry is preserved.

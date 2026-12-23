@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
@@ -2369,17 +2370,18 @@ func TestCreateNewFileFallsBackWhenAtomicRenameIsUnsupported(t *testing.T) {
 	}
 }
 
-func TestCreateNewFileFallsBackWhenHardLinksAreAlsoUnsupported(t *testing.T) {
-	dir := t.TempDir()
-	root := mustRoot(t, dir)
-	root.renameNoReplaceForTest = func(parent *os.Root, stagedName, _ string) error {
-		// Removing the link source makes the hard link fail as well, as it
-		// does on exFAT.
-		if err := parent.Remove(stagedName); err != nil {
-			t.Errorf("remove staged file: %v", err)
-		}
+// exFAT has neither a no-replace rename nor hard links.
+func withoutNoReplaceSupport(root Root) Root {
+	root.renameNoReplaceForTest = func(*os.Root, string, string) error {
 		return secureopen.ErrRenameNoReplaceUnsupported
 	}
+	root.linkForTest = func(*os.Root, string, string) error { return syscall.EPERM }
+	return root
+}
+
+func TestCreateNewFileFallsBackWhenHardLinksAreAlsoUnsupported(t *testing.T) {
+	dir := t.TempDir()
+	root := withoutNoReplaceSupport(mustRoot(t, dir))
 
 	if err := root.CreateNewFile("AuthKey.p8", []byte("complete"), 0o600); err != nil {
 		t.Fatalf("CreateNewFile() error = %v", err)
@@ -2388,6 +2390,36 @@ func TestCreateNewFileFallsBackWhenHardLinksAreAlsoUnsupported(t *testing.T) {
 		t.Fatalf("content = %q, want complete", got)
 	}
 }
+
+func TestCreateNewFromFallsBackWhenHardLinksAreAlsoUnsupported(t *testing.T) {
+	dir := t.TempDir()
+	root := withoutNoReplaceSupport(mustRoot(t, dir))
+	path := filepath.Join(dir, "report.tsv")
+	stream := io.MultiReader(strings.NewReader("first half, "), readerFunc(func([]byte) (int, error) {
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("destination exists while the download is incomplete: %v", err)
+		}
+		return 0, io.EOF
+	}), strings.NewReader("second half"))
+
+	if _, err := root.CreateNewFrom("report.tsv", stream, 0o600); err != nil {
+		t.Fatalf("CreateNewFrom() error = %v", err)
+	}
+	if _, err := root.CreateNewFrom("report.tsv", strings.NewReader("replacement"), 0o600); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("overwrite error = %v, want os.ErrExist", err)
+	}
+	if got := mustRead(t, path); got != "first half, second half" {
+		t.Fatalf("content = %q, want the first download", got)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("directory holds %v (%v), want only the download", entries, err)
+	}
+}
+
+type readerFunc func([]byte) (int, error)
+
+func (f readerFunc) Read(p []byte) (int, error) { return f(p) }
 
 func TestCreateNewFileAtomicRejectsUnsupportedRenameWithoutOutput(t *testing.T) {
 	dir := t.TempDir()
@@ -2399,6 +2431,9 @@ func TestCreateNewFileAtomicRejectsUnsupportedRenameWithoutOutput(t *testing.T) 
 	err := root.CreateNewFileAtomic("identity.p12.enc", []byte("complete"), 0o600)
 	if !errors.Is(err, secureopen.ErrRenameNoReplaceUnsupported) {
 		t.Fatalf("CreateNewFileAtomic() error = %v, want unsupported rename", err)
+	}
+	if !strings.Contains(err.Error(), "choose a folder on another volume") {
+		t.Fatalf("CreateNewFileAtomic() error = %v, want it to blame the volume", err)
 	}
 	if _, err := os.Lstat(filepath.Join(dir, "identity.p12.enc")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("partial destination exists: %v", err)

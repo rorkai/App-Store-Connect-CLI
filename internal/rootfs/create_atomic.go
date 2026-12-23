@@ -333,7 +333,11 @@ func (r Root) createNewFromWithInfo(name string, reader io.Reader, perm os.FileM
 		// existing destination. The staging descriptor remains open on Unix so
 		// the identity check below cannot mistake an immediately recycled inode
 		// for the file created by this call.
-		if linkErr := parent.Link(temporaryName, base); linkErr != nil {
+		link := (*os.Root).Link
+		if r.linkForTest != nil {
+			link = r.linkForTest
+		}
+		if linkErr := link(parent, temporaryName, base); linkErr != nil {
 			if errors.Is(linkErr, os.ErrExist) {
 				return written, nil, linkErr
 			}
