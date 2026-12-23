@@ -463,14 +463,23 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 				return fmt.Errorf("signing sync push: %w", primary)
 			}
 			var certificateRequest signingCertificateCreateRequest
-			certificateOutputs := &signingCertificateOutputs{BasePath: tmpDir}
+			// The new private key must never be inside the clone that is published.
+			certificateDir := ""
+			if *createMissingCertificate {
+				certificateDir, err = os.MkdirTemp("", "asc-signing-sync-certificate-*")
+				if err != nil {
+					return fmt.Errorf("signing sync push: create certificate temp dir: %w", err)
+				}
+				defer func() { _ = os.RemoveAll(certificateDir) }()
+			}
+			certificateOutputs := &signingCertificateOutputs{BasePath: certificateDir}
 			defer func() { _ = certificateOutputs.Close() }()
 			if *createMissingCertificate {
 				certificateRequest = signingCertificateCreateRequest{
 					Outputs:  certificateOutputs,
-					KeyPath:  filepath.Join(tmpDir, "created.key"),
-					CSRPath:  filepath.Join(tmpDir, "created.csr"),
-					P12Path:  filepath.Join(tmpDir, "created.p12"),
+					KeyPath:  filepath.Join(certificateDir, "created.key"),
+					CSRPath:  filepath.Join(certificateDir, "created.csr"),
+					P12Path:  filepath.Join(certificateDir, "created.p12"),
 					Password: certificatePassword,
 				}
 			}

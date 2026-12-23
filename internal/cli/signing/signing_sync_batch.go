@@ -96,15 +96,24 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 	defer func() { _ = store.Cleanup() }()
 	identity := options.Identity
 	var createdCertificate asc.Resource[asc.CertificateAttributes]
-	certificateOutputs := &signingCertificateOutputs{BasePath: tmpDir}
+	// The new private key must never be inside the clone that is published.
+	certificateDir := ""
+	if options.CreateMissingCertificate {
+		certificateDir, err = os.MkdirTemp("", "asc-signing-sync-certificate-*")
+		if err != nil {
+			return SyncResult{}, fmt.Errorf("create certificate temp dir: %w", err)
+		}
+		defer func() { _ = os.RemoveAll(certificateDir) }()
+	}
+	certificateOutputs := &signingCertificateOutputs{BasePath: certificateDir}
 	defer func() { _ = certificateOutputs.Close() }()
 	certificateRequest := signingCertificateCreateRequest{}
 	if options.CreateMissingCertificate {
 		certificateRequest = signingCertificateCreateRequest{
 			Outputs:  certificateOutputs,
-			KeyPath:  filepath.Join(tmpDir, "created.key"),
-			CSRPath:  filepath.Join(tmpDir, "created.csr"),
-			P12Path:  filepath.Join(tmpDir, "created.p12"),
+			KeyPath:  filepath.Join(certificateDir, "created.key"),
+			CSRPath:  filepath.Join(certificateDir, "created.csr"),
+			P12Path:  filepath.Join(certificateDir, "created.p12"),
 			Password: options.IdentityPassword,
 		}
 	}
