@@ -62,7 +62,11 @@ type SigningSyncResult struct {
 	ProfileLifecycle *SigningSyncProfileLifecycle `json:"profileLifecycle,omitempty"`
 	SourceFormat     string                       `json:"sourceFormat,omitempty"`
 	Skipped          []SigningSyncSkippedEntry    `json:"skipped,omitempty"`
-	batch            bool
+	// PrivateKeyPath and P12Path name the files a failed push kept because
+	// they hold the only private key of a certificate it created.
+	PrivateKeyPath string `json:"privateKeyPath,omitempty"`
+	P12Path        string `json:"p12Path,omitempty"`
+	batch          bool
 }
 
 // MarkBatch marks a computed result as the multi-target shape. It is kept out
@@ -100,6 +104,8 @@ func (result SigningSyncResult) MarshalJSON() ([]byte, error) {
 		ProfileLifecycle         *SigningSyncProfileLifecycle `json:"profileLifecycle,omitempty"`
 		SourceFormat             string                       `json:"sourceFormat,omitempty"`
 		Skipped                  []SigningSyncSkippedEntry    `json:"skipped,omitempty"`
+		PrivateKeyPath           string                       `json:"privateKeyPath,omitempty"`
+		P12Path                  string                       `json:"p12Path,omitempty"`
 	}
 	return json.Marshal(signingSyncResultJSON{
 		Operation:                result.Operation,
@@ -121,6 +127,8 @@ func (result SigningSyncResult) MarshalJSON() ([]byte, error) {
 		ProfileLifecycle:         result.ProfileLifecycle,
 		SourceFormat:             result.SourceFormat,
 		Skipped:                  result.Skipped,
+		PrivateKeyPath:           result.PrivateKeyPath,
+		P12Path:                  result.P12Path,
 	})
 }
 

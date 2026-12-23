@@ -499,7 +499,11 @@ func isBidiControl(r rune) bool {
 		(r >= '\u202a' && r <= '\u202e') || (r >= '\u2066' && r <= '\u2069')
 }
 
-// CommitAndPush stages all changes, commits, and pushes.
+// encryptedArtifactPathspec limits staging to the files the store manages, so
+// plaintext left in the clone is never published.
+const encryptedArtifactPathspec = ":(glob)**/*" + EncryptedArtifactSuffix
+
+// CommitAndPush stages encrypted artifact changes, commits, and pushes.
 func (g *GitStore) CommitAndPush(ctx context.Context, message string) error {
 	branch := g.Branch
 	if branch == "" {
@@ -509,12 +513,9 @@ func (g *GitStore) CommitAndPush(ctx context.Context, message string) error {
 		return fmt.Errorf("git push: %w", err)
 	}
 
-	if err := g.gitRun(ctx, g.LocalDir, "add", "-A"); err != nil {
-		return fmt.Errorf("git add: %w", err)
-	}
-
-	// Check if there are changes to commit.
-	status, err := g.gitOutput(ctx, g.LocalDir, "status", "--porcelain")
+	// Check if there are changes to commit. git add fails on a pathspec that
+	// matches nothing, so this runs first.
+	status, err := g.gitOutput(ctx, g.LocalDir, "status", "--porcelain", "--untracked-files=all", "--", encryptedArtifactPathspec)
 	if err != nil {
 		return fmt.Errorf("git status: %w", err)
 	}
@@ -525,6 +526,9 @@ func (g *GitStore) CommitAndPush(ctx context.Context, message string) error {
 		return err
 	}
 
+	if err := g.gitRun(ctx, g.LocalDir, "add", "-A", "--", encryptedArtifactPathspec); err != nil {
+		return fmt.Errorf("git add: %w", err)
+	}
 	if err := g.gitRun(ctx, g.LocalDir, "commit", "-m", message); err != nil {
 		return fmt.Errorf("git commit: %w", err)
 	}
@@ -624,6 +628,7 @@ var gitRepositorySelectorEnvironmentKeys = []string{
 	"GIT_INTERNAL_SUPER_PREFIX",
 	"GIT_SHALLOW_FILE",
 	"GIT_COMMON_DIR",
+	"GIT_LITERAL_PATHSPECS",
 }
 
 func gitEnvironmentWithoutRepositorySelectors(environment []string, goos string) []string {

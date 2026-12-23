@@ -5,6 +5,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -309,7 +311,14 @@ type signingSyncGitTransport struct {
 
 func (t signingSyncGitTransport) Fetch(ctx context.Context, store *signingpkg.GitStore, allowCreate bool) error {
 	fmt.Fprintln(t.stderr, "Cloning signing repo...")
-	return store.Clone(ctx, allowCreate)
+	if err := store.Clone(ctx, allowCreate); err != nil {
+		return err
+	}
+	// Push once stored a new certificate's private key here unencrypted.
+	if _, err := os.Lstat(filepath.Join(store.LocalDir, "created.key")); err == nil {
+		fmt.Fprintln(t.stderr, "Warning: this repository holds created.key, a signing certificate's private key that an earlier asc version stored unencrypted. Revoke that certificate, then remove created.key from the repository and its history.")
+	}
+	return nil
 }
 
 func (t signingSyncGitTransport) Publish(ctx context.Context, store *signingpkg.GitStore, message string) error {
