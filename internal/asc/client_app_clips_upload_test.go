@@ -181,3 +181,29 @@ func TestUploadAppClipAdvancedExperienceImage(t *testing.T) {
 		t.Fatalf("expected state COMPLETE, got %s", result.AssetDeliveryState)
 	}
 }
+
+// Catches a failed transfer leaving an empty header image on the localization.
+func TestUploadAppClipHeaderImageFailedTransferDeletesReservation(t *testing.T) {
+	filePath := filepath.Join(t.TempDir(), "header.png")
+	if err := os.WriteFile(filePath, []byte("header-image"), 0o600); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer server.Close()
+	deleted := false
+	client := newUploadTestClient(t, func(req *http.Request) (*http.Response, error) {
+		switch req.Method + " " + req.URL.Path {
+		case "POST /v1/appClipHeaderImages":
+			return jsonResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appClipHeaderImages","id":"img-1","attributes":{"uploadOperations":[{"method":"PUT","url":%q,"length":12,"offset":0}]}}}`, server.URL)), nil
+		case "DELETE /v1/appClipHeaderImages/img-1":
+			deleted = true
+			return jsonResponse(http.StatusNoContent, ""), nil
+		}
+		return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL)
+	})
+	if _, err := client.UploadAppClipHeaderImage(context.Background(), "loc-1", filePath); err == nil || !deleted {
+		t.Fatalf("err = %v, deleted = %v, want the upload failure and the reservation deleted", err, deleted)
+	}
+}

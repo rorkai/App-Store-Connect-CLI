@@ -514,6 +514,17 @@ func readCommittedAppClipImage[A any](ctx context.Context, commitErr error, reso
 	return nil
 }
 
+// discardAppClipHeaderImage deletes the header image of an upload that did not
+// finish, so the localization does not keep an empty one.
+func (c *Client) discardAppClipHeaderImage(ctx context.Context, imageID string, cause error) error {
+	deleteCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), DefaultTimeout)
+	defer cancel()
+	if err := c.DeleteAppClipHeaderImage(deleteCtx, imageID); err != nil && !IsNotFound(err) {
+		return fmt.Errorf("%w; deleting the reserved image also failed, delete it with asc app-clips header-images delete --id %q --confirm: %s", cause, imageID, err.Error())
+	}
+	return cause
+}
+
 // UploadAppClipHeaderImage performs the full upload flow for a header image.
 func (c *Client) UploadAppClipHeaderImage(ctx context.Context, localizationID string, filePath string) (*AppClipHeaderImageUploadResult, error) {
 	if err := ValidateImageFile(filePath); err != nil {
@@ -540,11 +551,11 @@ func (c *Client) UploadAppClipHeaderImage(ctx context.Context, localizationID st
 	imageID := reservation.Data.ID
 	operations := reservation.Data.Attributes.UploadOperations
 	if len(operations) == 0 {
-		return nil, fmt.Errorf("no upload operations returned from API")
+		return nil, c.discardAppClipHeaderImage(ctx, imageID, fmt.Errorf("no upload operations returned from API"))
 	}
 
 	if err := UploadAsset(ctx, filePath, operations); err != nil {
-		return nil, fmt.Errorf("failed to upload image: %w", err)
+		return nil, c.discardAppClipHeaderImage(ctx, imageID, fmt.Errorf("failed to upload image: %w", err))
 	}
 
 	committed, err := c.UpdateAppClipHeaderImage(ctx, imageID, true, checksum.Hash)
@@ -554,7 +565,11 @@ func (c *Client) UploadAppClipHeaderImage(ctx context.Context, localizationID st
 				return a.SourceFileChecksum, a.AssetDeliveryState
 			})
 		if committed == nil {
-			return nil, fmt.Errorf("failed to commit image upload: %w", err)
+			commitErr := fmt.Errorf("failed to commit image upload: %w", err)
+			if ctx.Err() != nil || UploadCommitMayHaveApplied(ctx, err) {
+				return nil, fmt.Errorf("%w; the upload may still have been accepted, to upload again first delete it with asc app-clips header-images delete --id %q --confirm", commitErr, imageID)
+			}
+			return nil, c.discardAppClipHeaderImage(ctx, imageID, commitErr)
 		}
 	}
 
