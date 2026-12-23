@@ -11,6 +11,10 @@ func TestFinanceRegions(t *testing.T) {
 	var hasUS, hasZ1, hasZZ bool
 	for _, region := range regions {
 		switch region.RegionCode {
+		case "BG":
+			if region.ReportCurrency != "EUR" {
+				t.Errorf("BG report currency = %q, want EUR", region.ReportCurrency)
+			}
 		case "US":
 			hasUS = true
 		case "Z1":

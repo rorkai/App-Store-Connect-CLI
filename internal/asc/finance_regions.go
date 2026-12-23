@@ -26,7 +26,7 @@ var financeRegions = []FinanceRegion{
 	{ReportRegion: "Americas", ReportCurrency: "USD", RegionCode: "US", CountriesOrRegions: "United States"},
 	{ReportRegion: "Australia", ReportCurrency: "AUD", RegionCode: "AU", CountriesOrRegions: "Australia"},
 	{ReportRegion: "Brazil", ReportCurrency: "BRL", RegionCode: "BR", CountriesOrRegions: "Brazil"},
-	{ReportRegion: "Bulgaria", ReportCurrency: "BGN", RegionCode: "BG", CountriesOrRegions: "Bulgaria"},
+	{ReportRegion: "Bulgaria", ReportCurrency: "EUR", RegionCode: "BG", CountriesOrRegions: "Bulgaria"},
 	{ReportRegion: "Canada", ReportCurrency: "CAD", RegionCode: "CA", CountriesOrRegions: "Canada"},
 	{ReportRegion: "Chile", ReportCurrency: "CLP", RegionCode: "CL", CountriesOrRegions: "Chile"},
 	{ReportRegion: "China mainland", ReportCurrency: "CNY", RegionCode: "CN", CountriesOrRegions: "China mainland"},
