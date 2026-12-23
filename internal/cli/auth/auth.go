@@ -1225,7 +1225,7 @@ Examples:
 				return d.InvalidUsageError("--confirm must be true when specified")
 			}
 			trimmedName := strings.TrimSpace(*name)
-			if trimmedName == "" && *name != "" {
+			if trimmedName == "" && shared.FlagProvided(fs, "name") {
 				return d.InvalidUsageError("--name cannot be blank")
 			}
 			if trimmedName != "" && *all {
@@ -1233,8 +1233,15 @@ Examples:
 			}
 			// --profile would otherwise be ignored and every profile removed.
 			if profile := strings.TrimSpace(shared.SelectedProfile()); profile != "" && trimmedName == "" && !*all {
+				if shared.HasFlagValueIndirection(profile) {
+					profile = "@" + profile
+				}
+				printedName, ok := shared.ShellQuote(profile)
+				if !ok {
+					printedName = "NAME"
+				}
 				return shared.WithDiagnostic(
-					d.InvalidUsageErrorf("--profile does not select what auth logout removes; use --name %q to remove that profile, or --all to remove every stored credential", profile),
+					d.InvalidUsageErrorf("--profile does not select what auth logout removes; use --name %s to remove that profile, or --all to remove every stored credential", printedName),
 					shared.DiagnosticConflictingInput,
 					"--"+shared.RootProfileFlagName,
 				)

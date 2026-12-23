@@ -9,6 +9,7 @@ import (
 
 	authsvc "github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	authcmd "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/auth"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 // cmdtest runs with ASC_BYPASS_KEYCHAIN=1, so every logout prints this note.
@@ -47,6 +48,14 @@ func stubAuthLogoutRemovers(t *testing.T) *authLogoutCalls {
 
 func TestAuthLogoutUsageErrorsRemoveNothing(t *testing.T) {
 	const missingConfirm = "--confirm is required\n"
+	expandable, ok := shared.ShellQuote("$work")
+	if !ok {
+		expandable = "NAME"
+	}
+	escaped, ok := shared.ShellQuote("@@env:WORK")
+	if !ok {
+		t.Fatal("cannot quote @@env:WORK")
+	}
 	for _, tt := range []struct {
 		name    string
 		args    []string
@@ -56,7 +65,10 @@ func TestAuthLogoutUsageErrorsRemoveNothing(t *testing.T) {
 		{name: "explicit all without confirm", args: []string{"auth", "logout", "--all"}, wantErr: missingConfirm},
 		{name: "named without confirm", args: []string{"auth", "logout", "--name", "demo"}, wantErr: missingConfirm},
 		{name: "blank name", args: []string{"auth", "logout", "--name", "   "}, wantErr: "--name cannot be blank"},
-		{name: "profile selector instead of name", args: []string{"--profile", "work", "auth", "logout", "--confirm"}, wantErr: `use --name "work"`},
+		{name: "empty name", args: []string{"auth", "logout", "--name", "", "--confirm"}, wantErr: "--name cannot be blank"},
+		{name: "profile selector instead of name", args: []string{"--profile", "work", "auth", "logout", "--confirm"}, wantErr: "use --name work to"},
+		{name: "profile name a shell would expand", args: []string{"--profile", "$work", "auth", "logout", "--confirm"}, wantErr: "use --name " + expandable + " to"},
+		{name: "profile name that looks indirect", args: []string{"--profile", "@env:WORK", "auth", "logout", "--confirm"}, wantErr: "use --name " + escaped + " to"},
 		{name: "explicit false confirm", args: []string{"auth", "logout", "--all", "--confirm=false"}, wantErr: "--confirm must be true when specified"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
