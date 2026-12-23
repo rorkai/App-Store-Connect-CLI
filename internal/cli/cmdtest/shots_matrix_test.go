@@ -346,6 +346,7 @@ esac
 	writeShotsMatrixExecutable(t, filepath.Join(bin, "axe"), `#!/bin/sh
 if [ "$1" = "list-simulators" ]; then exit 0; fi
 if [ -n "$FAIL" ] && grep -q "$FAIL" "$BIN/launched"; then exit 1; fi
+if [ -n "$BLOCK_STATE" ]; then mkdir -p "$BLOCK_STATE"; fi
 echo capture >> "$BIN/captures"
 cp "$BIN/template.png" "$3"
 `)
@@ -394,6 +395,12 @@ cp "$BIN/template.png" "$3"
 		{name: "variant renamed", change: func() {
 			writeShotsMatrixFile(t, plan, strings.Replace(fmt.Sprintf(matrix, ""), `"id":"empty"`, `"id":"blank"`, 1))
 		}, total: 4, captured: 2, skipped: 2},
+		{name: "variant removed", change: func() {
+			writeShotsMatrixFile(t, plan, strings.Replace(fmt.Sprintf(matrix, ""), `,{"id":"empty","launch_arguments":["--empty"]}`, "", 1))
+		}, total: 2, skipped: 2},
+		{name: "removed variant restored", change: func() {
+			writeShotsMatrixFile(t, plan, strings.Replace(fmt.Sprintf(matrix, ""), `"id":"empty"`, `"id":"blank"`, 1))
+		}, total: 4, captured: 2, skipped: 2},
 	} {
 		if step.change != nil {
 			step.change()
@@ -417,7 +424,7 @@ cp "$BIN/template.png" "$3"
 			t.Fatal(err)
 		}
 		if captured := bytes.Count(data, []byte("capture\n")); result.TotalCells != step.total || captured != step.captured || result.Skipped != step.skipped {
-			t.Fatalf("%s: total=%d captured=%d skipped=%d, want %d/%d/%d", step.name, result.TotalCells, captured, result.Skipped, step.total, step.captured, step.skipped)
+			t.Errorf("%s: total=%d captured=%d skipped=%d, want %d/%d/%d", step.name, result.TotalCells, captured, result.Skipped, step.total, step.captured, step.skipped)
 		}
 	}
 
@@ -441,6 +448,27 @@ cp "$BIN/template.png" "$3"
 	if after, err := os.ReadFile(manifest); err != nil || !bytes.Equal(after, review) || stdout.String() != "" {
 		t.Fatalf("damaged resume state: review error = %v, stdout = %q; want the previous review kept and no result", err, stdout)
 	}
+
+	// The first capture puts a directory where the state would be saved.
+	if err := os.Remove(state); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("BLOCK_STATE", state)
+	root, stdout, stderr := shotsRootWithDeps(t)
+	if err := root.Parse([]string{"screenshots", "matrix", "--plan", plan, "--resume", "--output", "json"}); err != nil {
+		t.Fatal(err)
+	}
+	err = root.Run(context.Background())
+	var result struct {
+		Status    string
+		Succeeded int
+	}
+	if jsonErr := json.Unmarshal(stdout.Bytes(), &result); jsonErr != nil {
+		t.Fatal(jsonErr)
+	}
+	if err != nil || result.Status != "success" || result.Succeeded != 4 || !strings.Contains(stderr.String(), "Warning: resume state was not saved") {
+		t.Fatalf("unsaved resume state: result = %+v, error = %v, stderr = %q; want every capture to count and a warning", result, err, stderr)
+	}
 }
 
 func TestShotsMatrix_SelectionUsageErrors(t *testing.T) {
@@ -450,6 +478,9 @@ func TestShotsMatrix_SelectionUsageErrors(t *testing.T) {
 		alias = dir // The platform has no symlinks.
 	}
 	plan := filepath.Join(dir, "matrix.json")
+	if err := os.Mkdir(filepath.Join(dir, "build"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	writeShotsMatrixFile(t, filepath.Join(dir, "base.json"), `{"version":1,"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
 	for _, test := range []struct{ inputs, flag, value, want string }{
 		{`[]`, "--resume", "", "--resume requires inputs"},
@@ -457,12 +488,14 @@ func TestShotsMatrix_SelectionUsageErrors(t *testing.T) {
 		{`["."]`, "--resume", "", "must not be or contain"},
 		{`["screenshots/matrix/review/manifest.json"]`, "--resume", "", "must not be or contain"},
 		{`["screenshots/matrix/raw/en-US"]`, "--device", "phone", "must not be or contain"},
+		{`["screenshots/matrix/raw/ja-JP"]`, "--locale", "en-US", "must not be or contain"},
+		{`["build"]`, "--resume", "--progress-file=" + filepath.Join(dir, "build", "progress.jsonl"), `progress.jsonl", which the run writes`},
 		{`[]`, "--locale", "fr-FR", `--locale "fr-FR" is not in the matrix plan`},
 		{`[]`, "--device", "tablet", `--device "tablet" is not in the matrix plan`},
 		{`[]`, "--content-variant", ",", "--content-variant must not be empty"},
 		{`["` + filepath.ToSlash(filepath.Join(alias, "screenshots", "matrix")) + `"]`, "--resume", "", "must not be or contain"},
 	} {
-		writeShotsMatrixFile(t, plan, `{"version":1,"base_plan":"base.json","inputs":`+test.inputs+`,"devices":[{"id":"phone","udid":"SIM"}],"locales":["en-US"],"appearances":["light"],"content_variants":[{"id":"default"}]}`)
+		writeShotsMatrixFile(t, plan, `{"version":1,"base_plan":"base.json","inputs":`+test.inputs+`,"devices":[{"id":"phone","udid":"SIM"}],"locales":["en-US","ja-JP"],"appearances":["light"],"content_variants":[{"id":"default"}]}`)
 		args := []string{"screenshots", "matrix", "--plan", plan, test.flag}
 		if test.value != "" {
 			args = append(args, test.value)
@@ -472,7 +505,7 @@ func TestShotsMatrix_SelectionUsageErrors(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := root.Run(context.Background()); !errors.Is(err, flag.ErrHelp) || stdout.String() != "" || !strings.Contains(stderr.String(), test.want) {
-			t.Fatalf("%s %s: error = %v, stderr = %q, want %q", test.flag, test.value, err, stderr, test.want)
+			t.Errorf("%s %s: error = %v, stderr = %q, want %q", test.flag, test.value, err, stderr, test.want)
 		}
 	}
 }
