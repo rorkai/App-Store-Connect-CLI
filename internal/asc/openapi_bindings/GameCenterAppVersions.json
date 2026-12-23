@@ -2,7 +2,6 @@
   "tag": "GameCenterAppVersions",
   "file": "game_center_app_versions_gen.go",
   "types": [
-    "GameCenterAppVersionAttributes",
     "GameCenterAppVersionCreateRequest",
     "GameCenterAppVersionRelationships",
     "GameCenterAppVersionResponse",

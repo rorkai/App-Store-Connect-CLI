@@ -11,7 +11,7 @@ type GameCenterAchievementAttributes struct {
 	Points             int               `json:"points"`
 	ShowBeforeEarned   bool              `json:"showBeforeEarned"`
 	Repeatable         bool              `json:"repeatable"`
-	Archived           bool              `json:"archived,omitempty"`
+	Archived           bool              `json:"archived"`
 	ActivityProperties map[string]string `json:"activityProperties,omitempty"`
 }
 

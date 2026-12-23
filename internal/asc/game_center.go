@@ -2,8 +2,8 @@ package asc
 
 // GameCenterDetailAttributes represents a Game Center detail resource.
 type GameCenterDetailAttributes struct {
-	ArcadeEnabled                      bool `json:"arcadeEnabled,omitempty"`
-	ChallengeEnabled                   bool `json:"challengeEnabled,omitempty"`
+	ArcadeEnabled                      bool `json:"arcadeEnabled"`
+	ChallengeEnabled                   bool `json:"challengeEnabled"`
 	LeaderboardSetEnabled              bool `json:"leaderboardSetEnabled,omitempty"`
 	LeaderboardEnabled                 bool `json:"leaderboardEnabled,omitempty"`
 	AchievementEnabled                 bool `json:"achievementEnabled,omitempty"`

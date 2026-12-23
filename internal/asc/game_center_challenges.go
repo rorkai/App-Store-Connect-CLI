@@ -8,9 +8,9 @@ import (
 type GameCenterChallengeAttributes struct {
 	ReferenceName    string `json:"referenceName"`
 	VendorIdentifier string `json:"vendorIdentifier"`
-	Archived         bool   `json:"archived,omitempty"`
+	Archived         bool   `json:"archived"`
 	ChallengeType    string `json:"challengeType,omitempty"`
-	Repeatable       bool   `json:"repeatable,omitempty"`
+	Repeatable       bool   `json:"repeatable"`
 }
 
 // GameCenterChallengeRelationships describes relationships for challenges.

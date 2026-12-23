@@ -10,11 +10,6 @@ import (
 	"strings"
 )
 
-// GameCenterAppVersionAttributes is the attributes object of the GameCenterAppVersion schema.
-type GameCenterAppVersionAttributes struct {
-	Enabled bool `json:"enabled,omitempty"`
-}
-
 // GameCenterAppVersionCreateRequest is the GameCenterAppVersionCreateRequest schema.
 type GameCenterAppVersionCreateRequest struct {
 	Data GameCenterAppVersionCreateData `json:"data"`
