@@ -96,7 +96,7 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 			}
 		}
 	}
-	for attempt := 1; statusBarApplied && attempt <= maxAttempts; attempt++ {
+	for attempt := result.Attempts + 1; statusBarApplied && attempt <= maxAttempts; attempt++ {
 		result.Attempts++
 		if err := ctx.Err(); err != nil {
 			result.Status = MatrixCellCanceled
@@ -112,6 +112,9 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 			}
 		}
 		attemptResult, attemptErr := executeMatrixCellAttempt(ctx, cell, base, matrixPlan, deps, outputRoots)
+		if !attemptResult.SimulatorNotReady {
+			result.captureAttempts = result.Attempts
+		}
 		result.Steps = attemptResult.Steps
 		if attemptResult.Location != nil {
 			result.Location = attemptResult.Location

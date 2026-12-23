@@ -510,8 +510,12 @@ func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures 
 				pool.pending = append(pool.pending, index)
 			}
 		}
-		for _, udid := range device.simulators() {
-			queues = append(queues, &matrixSimulatorQueue{udid: udid, pool: pool})
+		for i, udid := range device.simulators() {
+			q := &matrixSimulatorQueue{udid: udid, pool: pool}
+			if len(device.UDIDs) > 0 {
+				q.name = fmt.Sprintf("udids[%d]", i)
+			}
+			queues = append(queues, q)
 		}
 	}
 	jobs := make(chan *matrixSimulatorQueue, len(queues))
@@ -580,12 +584,14 @@ func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures 
 					if !q.guard.blocked && !matrixSimulatorFailed(failed) {
 						continue
 					}
-					// Another simulator tries the cell once. If it stops too, the
-					// failure follows the cell.
-					move := cells[index].earlier == nil && !q.pool.isLastSimulator() &&
-						(matrixSimulatorFailed(failed) || deps.inventory.stopped(ctx, q.udid)) && ctx.Err() == nil
+					// The cell's attempts are shared by all simulators that try it.
+					stopped := q.name != "" && (matrixSimulatorFailed(failed) || deps.inventory.stopped(ctx, q.udid)) && ctx.Err() == nil
+					spent := failed.captureAttempts >= attempts
+					move := stopped && !spent && !q.pool.isLastSimulator()
 					if move {
 						cells[index].earlier = &failed
+					} else if stopped && spent {
+						result.Cells[index].Error = newMatrixCellError(failed.FailureStage, failed.FailureCode, "pool simulator "+q.name+" stopped during the last attempt")
 					}
 					left, idle := q.pool.leave(index, move)
 					for _, waiting := range idle {
@@ -625,7 +631,10 @@ func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures 
 }
 
 type matrixSimulatorQueue struct {
-	udid  string
+	udid string
+	// name is the simulator's place in the plan's pool. Results use it because
+	// they must not contain UDIDs. It is empty without a pool.
+	name  string
 	pool  *matrixCellPool
 	guard matrixSimulatorGuard
 }
