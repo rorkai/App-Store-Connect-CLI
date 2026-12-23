@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
@@ -190,11 +191,13 @@ func TestReviewSubmitInReviewWithOtherBuildNamesReplaceInReview(t *testing.T) {
 }
 
 func TestReviewSubmitReplaceInReviewCancelsWaitsAndSubmits(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "0")
 	reg := asctest.NewRegistry(t)
 	registerReviewSubmitInReviewWithOtherBuild(reg)
 	registerReviewSubmitReplaceHolder(reg)
 	reg.Register(asctest.PATCH("/v1/reviewSubmissions/review-sub-1").JSONBody(reviewSubmitReplaceCancelBody), reviewSubmitReplaceState("CANCELING"))
 	reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-1"), reviewSubmitReplaceState("CANCELING"))
+	reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-1"), asctest.JSON(http.StatusServiceUnavailable, `{"errors":[{"status":"503","code":"SERVICE_UNAVAILABLE"}]}`))
 	reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-1"), reviewSubmitReplaceState("COMPLETE"))
 	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US","description":"Description","keywords":"keyword","supportUrl":"https://example.com/support"}}]}`))
 	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[appStoreState]=READY_FOR_SALE,DEVELOPER_REMOVED_FROM_SALE,REMOVED_FROM_SALE", "filter[platform]=IOS", "limit=1"), asctest.JSON(http.StatusOK, `{"data":[]}`))
@@ -213,7 +216,11 @@ func TestReviewSubmitReplaceInReviewCancelsWaitsAndSubmits(t *testing.T) {
 	reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-2/items", "fields[reviewSubmissionItems]=state,appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "include=appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"reviewSubmissionItems","id":"item-1","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}],"links":{"self":"/v1/reviewSubmissions/review-sub-2/items"}}`))
 	reg.Register(asctest.PATCH("/v1/reviewSubmissions/review-sub-2").JSONBody(`{"data":{"type":"reviewSubmissions","id":"review-sub-2","attributes":{"submitted":true}}}`), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"review-sub-2","attributes":{"state":"WAITING_FOR_REVIEW","submittedDate":"2026-12-01T00:00:00Z"}}}`))
 
-	stdout, stderr, err := runReviewSubmitWithClock(t, reg, 10*time.Second, "--app", "app-1", "--version-id", "version-1", "--build-id", "build-1", "--replace-in-review", "--confirm", "--output", "json")
+	var stdout, stderr string
+	var err error
+	synctest.Test(t, func(*testing.T) {
+		stdout, stderr, err = runReviewSubmitWithClock(t, reg, 10*time.Second, "--app", "app-1", "--version-id", "version-1", "--build-id", "build-1", "--replace-in-review", "--confirm", "--output", "json")
+	})
 	if err != nil {
 		t.Fatalf("run error: %v (stderr=%q)", err, stderr)
 	}
@@ -241,6 +248,7 @@ func TestReviewSubmitReplaceInReviewCancelsWaitsAndSubmits(t *testing.T) {
 		"GET /v1/reviewSubmissions/review-sub-1",
 		"GET /v1/reviewSubmissions/review-sub-1/items",
 		"PATCH /v1/reviewSubmissions/review-sub-1",
+		"GET /v1/reviewSubmissions/review-sub-1",
 		"GET /v1/reviewSubmissions/review-sub-1",
 		"GET /v1/reviewSubmissions/review-sub-1",
 		"GET /v1/appStoreVersions/version-1/appStoreVersionLocalizations",
