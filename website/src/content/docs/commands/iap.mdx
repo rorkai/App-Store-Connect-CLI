@@ -252,6 +252,9 @@ asc iap pricing schedules create \
   --prices "PRICE_POINT_ID:2026-03-01"
 ```
 
+`create` replaces the whole price schedule: existing scheduled prices and manual
+prices in other territories are dropped.
+
 ## Version-Scoped Localizations
 
 Manage in-app purchase localizations for different languages and regions. First
@@ -527,6 +530,9 @@ asc iap promoted-purchases link \
   --app "APP_ID" \
   --promoted-purchase-id "PROMO_ID"
 ```
+
+`link` replaces the app's current list of promoted in-app purchases, so pass
+every ID you want to keep.
 
 ## Offer Codes
 

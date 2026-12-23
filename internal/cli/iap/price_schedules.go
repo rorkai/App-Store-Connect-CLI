@@ -257,6 +257,11 @@ func newIAPPriceSchedulesCreateCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Create an in-app purchase price schedule.",
 		LongHelp: `Create an in-app purchase price schedule.
 
+This replaces the in-app purchase's whole price schedule: App Store Connect
+drops existing scheduled prices and manual prices in other territories, which
+fall back to automatic equalization. Run asc iap pricing schedules view --iap-id
+"IAP_ID" --include manualPrices to see them first.
+
 Omit --start-date for immediate pricing. When setting --start-date on a
 single-price schedule, use today's date in US Pacific time (UTC dates after
 midnight are rejected as in the future).
