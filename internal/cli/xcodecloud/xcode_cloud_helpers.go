@@ -77,7 +77,7 @@ func statusRecovery(ctx context.Context, err error, runID string, wait bool) err
 // waitForBuildCompletion polls until the build run completes or times out.
 func waitForBuildCompletion(ctx context.Context, d *shared.Deps, client *asc.Client, buildRunID string, pollInterval time.Duration, outputFormat string, pretty bool) error {
 	lastStatus := "unknown"
-	_, err := asc.PollUntil(ctx, pollInterval, func(ctx context.Context) (struct{}, bool, error) {
+	_, err := asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (struct{}, bool, error) {
 		resp, err := getCiBuildRun(ctx, client, buildRunID)
 		if err != nil {
 			return struct{}{}, false, fmt.Errorf("xcode-cloud: failed to check status: %w", err)
@@ -102,7 +102,7 @@ func waitForBuildCompletion(ctx context.Context, d *shared.Deps, client *asc.Cli
 			return struct{}{}, true, nil
 		}
 		return struct{}{}, false, nil
-	})
+	}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: d.IO.ErrOut})
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
 			return fmt.Errorf("xcode-cloud: canceled waiting for build run %s (last status: %s): %w", buildRunID, lastStatus, err)

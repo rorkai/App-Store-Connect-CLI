@@ -21,9 +21,9 @@ func waitForBuildUploadID(ctx context.Context, client *asc.Client, appID, versio
 		pollInterval = shared.PublishDefaultPollInterval
 	}
 
-	return asc.PollUntil(ctx, pollInterval, func(ctx context.Context) (string, bool, error) {
+	return asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (string, bool, error) {
 		return findRecentBuildUploadID(ctx, client, appID, version, buildNumber, platform, exportStartedAt, exportCompletedAt)
-	})
+	}, asc.PollOptions{Tolerate: asc.IsTransientWaitError})
 }
 
 func findRecentBuildUploadID(ctx context.Context, client *asc.Client, appID, version, buildNumber, platform string, exportStartedAt, exportCompletedAt time.Time) (string, bool, error) {

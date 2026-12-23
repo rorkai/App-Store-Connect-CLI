@@ -347,6 +347,7 @@ Examples:
 				doctorResult, diagnoseErr := diagnoseXcodeCloudRun(requestCtx, client, resp.Data.ID, xcodeCloudDoctorOptions{
 					Wait:         true,
 					PollInterval: *pollInterval,
+					Stderr:       d.IO.ErrOut,
 				})
 				if diagnoseErr != nil {
 					err = fmt.Errorf("xcode-cloud run: diagnose build: %w", diagnoseErr)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ type xcodeCloudDoctorOptions struct {
 	PollInterval time.Duration
 	SkipLogs     bool
 	SaveLogs     string
+	Stderr       io.Writer
 }
 
 // newXcodeCloudDoctorCommand returns the xcode-cloud doctor subcommand.
@@ -89,6 +91,7 @@ Examples:
 				PollInterval: *pollInterval,
 				SkipLogs:     *skipLogs,
 				SaveLogs:     strings.TrimSpace(*saveLogs),
+				Stderr:       d.IO.ErrOut,
 			})
 			if err != nil {
 				return fmt.Errorf("xcode-cloud doctor: %w", err)
@@ -105,7 +108,7 @@ func diagnoseXcodeCloudRun(ctx context.Context, client *asc.Client, runID string
 		err error
 	)
 	if options.Wait {
-		run, err = waitForBuildRunForDoctor(ctx, client, runID, options.PollInterval)
+		run, err = waitForBuildRunForDoctor(ctx, client, runID, options.PollInterval, options.Stderr)
 	} else {
 		run, err = getCiBuildRun(ctx, client, runID)
 	}
@@ -149,16 +152,16 @@ func diagnoseXcodeCloudRun(ctx context.Context, client *asc.Client, runID string
 	return result, nil
 }
 
-func waitForBuildRunForDoctor(ctx context.Context, client *asc.Client, runID string, pollInterval time.Duration) (*asc.CiBuildRunResponse, error) {
+func waitForBuildRunForDoctor(ctx context.Context, client *asc.Client, runID string, pollInterval time.Duration, stderr io.Writer) (*asc.CiBuildRunResponse, error) {
 	lastStatus := "unknown"
-	run, err := asc.PollUntil(ctx, pollInterval, func(ctx context.Context) (*asc.CiBuildRunResponse, bool, error) {
+	run, err := asc.PollUntilTolerant(ctx, pollInterval, func(ctx context.Context) (*asc.CiBuildRunResponse, bool, error) {
 		resp, err := getCiBuildRun(ctx, client, runID)
 		if err != nil {
 			return nil, false, fmt.Errorf("failed to check status: %w", err)
 		}
 		lastStatus = string(resp.Data.Attributes.ExecutionProgress)
 		return resp, asc.IsBuildRunComplete(resp.Data.Attributes.ExecutionProgress), nil
-	})
+	}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: stderr})
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
 			return nil, fmt.Errorf("canceled waiting for build run %s (last status: %s): %w", runID, lastStatus, err)

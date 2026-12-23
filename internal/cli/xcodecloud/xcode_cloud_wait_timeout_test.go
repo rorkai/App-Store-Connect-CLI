@@ -22,7 +22,7 @@ func TestXcodeCloudWaitsKeepContextCause(t *testing.T) {
 			return waitForBuildCompletion(ctx, &shared.Deps{IO: &shared.IO{Out: &bytes.Buffer{}, ErrOut: &bytes.Buffer{}}}, nil, "run-1", time.Millisecond, "json", false)
 		},
 		"doctor": func(ctx context.Context) error {
-			_, err := waitForBuildRunForDoctor(ctx, nil, "run-1", time.Millisecond)
+			_, err := waitForBuildRunForDoctor(ctx, nil, "run-1", time.Millisecond, &bytes.Buffer{})
 			return err
 		},
 	}
@@ -64,7 +64,10 @@ func TestXcodeCloudStatusRecovery(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ASC_MAX_RETRIES", "0")
 			reg := asctest.NewRegistry(t)
-			if tc.ctx.Err() == nil {
+			for range asc.DefaultMaxConsecutivePollFailures + 1 {
+				if tc.ctx.Err() != nil {
+					break
+				}
 				reg.Register(asctest.GET("/v1/ciBuildRuns/run-1"), func(*http.Request) (*http.Response, error) {
 					if errors.Is(tc.cause, io.ErrUnexpectedEOF) {
 						return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(iotest.ErrReader(tc.cause))}, nil
@@ -74,8 +77,9 @@ func TestXcodeCloudStatusRecovery(t *testing.T) {
 			}
 			client := newDoctorLogTestClient(t, reg)
 			d := shared.DefaultDeps()
+			d.IO.ErrOut = &bytes.Buffer{}
 			d.Client = func() (*asc.Client, error) { return client, nil }
-			err := newXcodeCloudStatusCommand(d).ParseAndRun(tc.ctx, []string{"--run-id", "run-1", "--wait"})
+			err := newXcodeCloudStatusCommand(d).ParseAndRun(tc.ctx, []string{"--run-id", "run-1", "--wait", "--poll-interval", "1ms"})
 			hinted, ok := errors.AsType[*shared.HintedError](err)
 			if !errors.Is(err, tc.cause) || !ok || !strings.Contains(hinted.Hint, "asc xcode-cloud status --run-id run-1 --wait") {
 				t.Fatalf("expected wrapped interruption and resumable status command, got %v", err)
