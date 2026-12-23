@@ -905,10 +905,13 @@ func TestSelectMacProvisioningProfileAllowsWildcardEntitlementValues(t *testing.
 		ExpirationDate: now.Add(time.Hour), DeveloperCertificates: []certificateutil.CertificateInfoModel{{Serial: "CERT"}},
 		Entitlements: plistutil.PlistData{
 			"keychain-access-groups": []string{"TEAM123.*"},
+			// Profiles authorize Associated Domains with a bare wildcard string.
+			"com.apple.developer.associated-domains": "*",
 		},
 	}}
 	targetEntitlements := plistutil.PlistData{
-		"keychain-access-groups": []string{"TEAM123.com.example.shared"},
+		"keychain-access-groups":                 []string{"TEAM123.com.example.shared"},
+		"com.apple.developer.associated-domains": []any{"applinks:example.com"},
 	}
 
 	selected, ok := selectMacProvisioningProfile("com.example.demo", nil, profiles, "CERT", "TEAM123", targetEntitlements)
