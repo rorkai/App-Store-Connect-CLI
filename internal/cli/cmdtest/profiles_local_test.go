@@ -261,6 +261,40 @@ func TestProfilesLocalInstall_ExistingProfileIsRefusedWithForceHint(t *testing.T
 	}
 }
 
+func TestProfilesLocalInstall_IdenticalProfileIsAlreadyInstalled(t *testing.T) {
+	installDir := t.TempDir()
+	uuid := "00000000-0000-0000-0000-0000000000AF"
+	sourcePath := filepath.Join(t.TempDir(), "profile.mobileprovision")
+	if err := os.WriteFile(sourcePath, buildMobileprovision(t, uuid, "Test Profile", time.Now().Add(24*time.Hour)), 0o600); err != nil {
+		t.Fatalf("WriteFile(sourcePath) error: %v", err)
+	}
+
+	for _, alreadyInstalled := range []bool{false, true} {
+		stdout, stderr, runErr := runRootWithDeps(t, nil,
+			"profiles", "local", "install",
+			"--path", sourcePath,
+			"--install-dir", installDir,
+			"--output", "json",
+		)
+		if runErr != nil {
+			t.Fatalf("install with alreadyInstalled=%t error: %v", alreadyInstalled, runErr)
+		}
+		var result struct {
+			InstalledPath    string `json:"installedPath"`
+			AlreadyInstalled bool   `json:"alreadyInstalled"`
+		}
+		if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+			t.Fatalf("decode JSON: %v (stdout=%q)", err, stdout)
+		}
+		if result.InstalledPath != filepath.Join(installDir, uuid+".mobileprovision") || result.AlreadyInstalled != alreadyInstalled {
+			t.Fatalf("result = %+v, want alreadyInstalled=%t", result, alreadyInstalled)
+		}
+		if strings.Contains(stderr, "already installed") != alreadyInstalled {
+			t.Fatalf("stderr = %q, want an already installed note: %t", stderr, alreadyInstalled)
+		}
+	}
+}
+
 func TestProfilesLocalClean_ConfirmRequiresMode(t *testing.T) {
 	stdout, stderr, runErr := runRootWithDeps(t, nil, "profiles", "local", "clean", "--confirm", "--install-dir", t.TempDir(), "--output", "json")
 
