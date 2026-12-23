@@ -79,6 +79,8 @@ func ResolveVersionMetadataCopyFields(copyFields, excludeFields []string) ([]str
 }
 
 // CopyVersionMetadataFromSource copies selected localization metadata from one version into another.
+// When writing a locale fails, it returns the error with a summary of the
+// locales it copied, failed to copy, and did not attempt.
 func CopyVersionMetadataFromSource(
 	ctx context.Context,
 	client *asc.Client,
@@ -134,6 +136,7 @@ func CopyVersionMetadataFromSource(
 		locale        string
 		destinationID string
 		attributes    asc.AppStoreVersionLocalizationAttributes
+		fields        int
 	}
 	var copies []localeCopy
 	for _, sourceLocalization := range sourceLocalizations {
@@ -152,32 +155,43 @@ func CopyVersionMetadataFromSource(
 		if copiedFields == 0 {
 			continue
 		}
-		copies = append(copies, localeCopy{locale: locale, destinationID: destinationLocalizationID, attributes: attributes})
+		copies = append(copies, localeCopy{locale: locale, destinationID: destinationLocalizationID, attributes: attributes, fields: copiedFields})
 		summary.CopiedLocales++
 		summary.CopiedFieldUpdates += copiedFields
 	}
 
 	if !opts.DryRun {
 		started := make([]bool, len(copies))
+		copied := make([]bool, len(copies))
 		err := RunBoundedUntilError(len(copies), versionMetadataCopyConcurrency, func(index int) error {
 			started[index] = true
 			item := copies[index]
 			if _, err := client.UpdateAppStoreVersionLocalization(ctx, item.destinationID, item.attributes.UpdateAttributes()); err != nil {
 				return fmt.Errorf("failed to copy metadata for locale %q: %w", item.locale, err)
 			}
+			copied[index] = true
 			return nil
 		})
-		var notAttempted []string
-		for index, item := range copies {
-			if !started[index] {
-				notAttempted = append(notAttempted, strconv.Quote(item.locale))
-			}
-		}
-		if len(notAttempted) > 0 {
-			err = errors.Join(err, fmt.Errorf("did not attempt locales %s after the failure", strings.Join(notAttempted, ", ")))
-		}
 		if err != nil {
-			return nil, err
+			summary.CopiedLocales, summary.CopiedFieldUpdates = 0, 0
+			var notAttempted []string
+			for index, item := range copies {
+				switch {
+				case copied[index]:
+					summary.CopiedLocales++
+					summary.CopiedFieldUpdates += item.fields
+					summary.CopiedLocaleNames = append(summary.CopiedLocaleNames, item.locale)
+				case started[index]:
+					summary.FailedLocales = append(summary.FailedLocales, item.locale)
+				default:
+					summary.NotAttemptedLocales = append(summary.NotAttemptedLocales, item.locale)
+					notAttempted = append(notAttempted, strconv.Quote(item.locale))
+				}
+			}
+			if len(notAttempted) > 0 {
+				err = errors.Join(err, fmt.Errorf("did not attempt locales %s after the failure", strings.Join(notAttempted, ", ")))
+			}
+			return summary, err
 		}
 	}
 
