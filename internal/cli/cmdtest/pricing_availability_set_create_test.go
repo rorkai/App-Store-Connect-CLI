@@ -19,13 +19,16 @@ import (
 
 func TestAvailabilitySet_MissingAvailabilityReturnsUpdateOnlyError(t *testing.T) {
 	tests := []struct {
-		name       string
-		args       []string
-		wantPrefix string
-		wantHint   string
+		name         string
+		args         []string
+		detail       string
+		wantPrefix   string
+		wantHint     string
+		wantJSONHint string
 	}{
 		{
-			name: "pricing availability edit",
+			name:   "pricing availability edit",
+			detail: "There is no resource of type 'appAvailabilities' with id 'app-1'",
 			args: []string{
 				"pricing", "availability", "edit",
 				"--app", "app-1",
@@ -34,11 +37,13 @@ func TestAvailabilitySet_MissingAvailabilityReturnsUpdateOnlyError(t *testing.T)
 				"--available-in-new-territories", "false",
 				"--output", "json",
 			},
-			wantPrefix: `pricing availability edit: app availability not found for app "app-1"; this command only updates existing app availability`,
-			wantHint:   `use "asc pricing availability create" first. If Apple rejects public-API bootstrap`,
+			wantPrefix:   `pricing availability edit: app availability not found for app "app-1"; this command only updates existing app availability`,
+			wantHint:     `use "asc pricing availability create" first. If Apple rejects public-API bootstrap`,
+			wantJSONHint: "asc pricing availability create --app APP_ID",
 		},
 		{
-			name: "app-setup availability edit",
+			name:   "app-setup availability edit",
+			detail: "There is no resource of type 'apps' with id 'app-1'",
 			args: []string{
 				"app-setup", "availability", "edit",
 				"--app", "app-1",
@@ -47,8 +52,9 @@ func TestAvailabilitySet_MissingAvailabilityReturnsUpdateOnlyError(t *testing.T)
 				"--available-in-new-territories", "false",
 				"--output", "json",
 			},
-			wantPrefix: `app-setup availability edit: app availability not found for app "app-1"; this command only updates existing app availability`,
-			wantHint:   `use "asc pricing availability create" first. If Apple rejects public-API bootstrap`,
+			wantPrefix:   `app-setup availability edit: app availability not found for app "app-1"; this command only updates existing app availability`,
+			wantHint:     `use "asc pricing availability create" first. If Apple rejects public-API bootstrap`,
+			wantJSONHint: "asc apps list --output json",
 		},
 	}
 
@@ -68,7 +74,7 @@ func TestAvailabilitySet_MissingAvailabilityReturnsUpdateOnlyError(t *testing.T)
 				}
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusNotFound)
-				_, _ = w.Write([]byte(`{"errors":[{"status":"404","code":"NOT_FOUND","title":"not found","detail":"missing"}]}`))
+				_, _ = w.Write([]byte(`{"errors":[{"status":"404","code":"NOT_FOUND","title":"not found","detail":"` + tc.detail + `"}]}`))
 			}))
 			t.Cleanup(server.Close)
 			serverURL, err := url.Parse(server.URL)
@@ -121,6 +127,9 @@ func TestAvailabilitySet_MissingAvailabilityReturnsUpdateOnlyError(t *testing.T)
 				}
 				if !strings.Contains(err.Error(), tc.wantHint) {
 					t.Fatalf("expected bootstrap hint in error, got %q", err.Error())
+				}
+				if got := shared.JSONRecoveryHint(err); !strings.Contains(got, tc.wantJSONHint) {
+					t.Fatalf("JSON hint = %q, want %q", got, tc.wantJSONHint)
 				}
 			})
 
