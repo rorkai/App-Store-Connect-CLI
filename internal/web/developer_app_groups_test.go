@@ -2407,9 +2407,6 @@ func TestListDeveloperAppGroupsClassifiesUnreadableResponses(t *testing.T) {
 	})
 }
 
-// TestCreateDeveloperAppGroupReportsUnreadableReceiptAsUnverified keeps a 2xx
-// create whose receipt cannot be read from being reported as a write that
-// never happened.
 func TestCreateDeveloperAppGroupReportsLostReplyAsUnverified(t *testing.T) {
 	for name, write := range map[string]func() (*http.Response, error){
 		"transport failure": abortDeveloperPortalResponse,
@@ -2438,6 +2435,9 @@ func TestCreateDeveloperAppGroupReportsLostReplyAsUnverified(t *testing.T) {
 	}
 }
 
+// TestCreateDeveloperAppGroupReportsUnreadableReceiptAsUnverified keeps a 2xx
+// create whose receipt cannot be read from being reported as a write that
+// never happened.
 func TestCreateDeveloperAppGroupReportsUnreadableReceiptAsUnverified(t *testing.T) {
 	bodies := map[string]string{
 		"malformed body":     `{"resultCode":0,`,
