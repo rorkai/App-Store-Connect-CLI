@@ -25,7 +25,33 @@ func PrintMarkdown(data any) error {
 
 // PrintMarkdownTo writes data as a Markdown table to w.
 func PrintMarkdownTo(w io.Writer, data any) error {
-	return printHumanOutput(w, data, renderMarkdown)
+	tables := &markdownTableWriter{Writer: w}
+	return printHumanOutput(tables, data, tables.render)
+}
+
+// markdownTableWriter puts a blank line between two tables that follow each
+// other, which Markdown would otherwise read as one table.
+type markdownTableWriter struct {
+	io.Writer
+	afterTable bool
+}
+
+func (w *markdownTableWriter) Write(data []byte) (int, error) {
+	w.afterTable = false
+	return w.Writer.Write(data)
+}
+
+func (w *markdownTableWriter) render(_ io.Writer, headers []string, rows [][]string) error {
+	if len(headers) == 0 && len(rows) == 0 {
+		return nil
+	}
+	if w.afterTable {
+		if _, err := fmt.Fprintln(w.Writer); err != nil {
+			return err
+		}
+	}
+	w.afterTable = true
+	return renderMarkdown(w.Writer, headers, rows)
 }
 
 // PrintTable prints data as a formatted table.
