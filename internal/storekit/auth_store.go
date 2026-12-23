@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -129,6 +130,13 @@ func payloadFromCredentials(credentials Credentials, includePEM bool) (credentia
 		IssuerID:       credentials.IssuerID,
 		PrivateKeyPath: credentials.PrivateKeyPath,
 		BundleID:       credentials.BundleID,
+	}
+	if payload.PrivateKeyPath != "" && !filepath.IsAbs(payload.PrivateKeyPath) {
+		absPath, err := filepath.Abs(payload.PrivateKeyPath)
+		if err != nil {
+			return payload, fmt.Errorf("resolve private key path: %w", err)
+		}
+		payload.PrivateKeyPath = absPath
 	}
 	if includePEM && credentials.PrivateKeyPEM != "" {
 		payload.PrivateKeyPEM = credentials.PrivateKeyPEM
