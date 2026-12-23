@@ -26,13 +26,15 @@ const (
 
 // publishJournal records the steps `publish appstore` completed for one app,
 // version, and platform, with the IDs they produced, so the next run of the
-// same publish resumes after them.
+// same publish resumes after them. BuildUploadID is set only while the build
+// of a committed upload was not found yet.
 type publishJournal struct {
 	SchemaVersion int      `json:"schemaVersion"`
 	AppID         string   `json:"appId"`
 	Version       string   `json:"version"`
 	Platform      string   `json:"platform"`
 	BuildNumber   string   `json:"buildNumber"`
+	BuildUploadID string   `json:"buildUploadId,omitempty"`
 	BuildID       string   `json:"buildId,omitempty"`
 	VersionID     string   `json:"versionId,omitempty"`
 	SubmissionID  string   `json:"submissionId,omitempty"`
@@ -41,7 +43,14 @@ type publishJournal struct {
 }
 
 func (j *publishJournal) done(step string) bool {
-	return j != nil && slices.Contains(j.Completed, step)
+	if j == nil {
+		return false
+	}
+	return slices.Contains(j.Completed, step) || (step == publishPlanStepUploadBuild && j.BuildUploadID != "")
+}
+
+func (j *publishJournal) empty() bool {
+	return len(j.Completed) == 0 && j.BuildUploadID == ""
 }
 
 func publishJournalPath(appID, version, platform string) string {
@@ -191,6 +200,21 @@ func (r *publishRun) finish(step string, verified bool, redoReason string) {
 		r.journal.Completed = append(r.journal.Completed, step)
 	}
 	r.current = ""
+	r.save()
+}
+
+// recordCommittedUpload saves the build upload err says was committed, so the
+// next run waits for its build instead of uploading it again.
+func (r *publishRun) recordCommittedUpload(err error) {
+	committed, ok := errors.AsType[*committedUploadError](err)
+	if r == nil || !ok {
+		return
+	}
+	r.journal.BuildUploadID = committed.uploadID
+	r.save()
+}
+
+func (r *publishRun) save() {
 	if r.unrecorded {
 		return
 	}
@@ -203,7 +227,7 @@ func (r *publishRun) finish(step string, verified bool, redoReason string) {
 // recordedPath is the journal path, or "" when no journal was loaded or
 // written, or once the journal could not be written.
 func (r *publishRun) recordedPath() string {
-	if r.unrecorded || (len(r.prior.Completed) == 0 && len(r.journal.Completed) == 0) {
+	if r.unrecorded || (r.prior.empty() && r.journal.empty()) {
 		return ""
 	}
 	return r.path
