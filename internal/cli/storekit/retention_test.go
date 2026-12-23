@@ -11,14 +11,13 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
-	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -53,18 +52,13 @@ func TestPerformanceWaitFailsWhenAppleReportsFail(t *testing.T) {
 	}
 }
 
-func TestWaitForPerformancePollsOnDepsTimer(t *testing.T) {
-	results := []string{"PENDING", "PENDING", "PASS"}
-	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/inApps/v1/messaging/performanceTest/result/request-1" {
-			t.Errorf("path = %q", r.URL.Path)
-		}
-		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"result":%q}`, results[min(int(requests.Add(1)), len(results))-1])
-	}))
-	defer server.Close()
+type performanceRoundTripFunc func(*http.Request) (*http.Response, error)
 
+func (f performanceRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func TestWaitForPerformancePollsAtInterval(t *testing.T) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -73,37 +67,41 @@ func TestWaitForPerformancePollsOnDepsTimer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	results := []string{"PENDING", "PENDING", "PASS"}
+	requests := 0
 	client, err := storekitapi.NewClient(storekitapi.Credentials{
 		KeyID: "STOREKIT_KEY", IssuerID: "STOREKIT_ISSUER", BundleID: "com.example.app",
 		PrivateKeyPEM: string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})),
-	}, storekitapi.Sandbox, storekitapi.WithBaseURL(server.URL), storekitapi.WithHTTPClient(server.Client()))
+	}, storekitapi.Sandbox, storekitapi.WithTransport(performanceRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path != "/inApps/v1/messaging/performanceTest/result/request-1" {
+			t.Errorf("path = %q", r.URL.Path)
+		}
+		body := fmt.Sprintf(`{"result":%q}`, results[min(requests, len(results)-1)])
+		requests++
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	var waits []time.Duration
 	d := &shared.Deps{
+		IO:      &shared.IO{Out: io.Discard, ErrOut: io.Discard},
 		Timeout: shared.ContextWithTimeout,
-		After: func(delay time.Duration) <-chan time.Time {
-			waits = append(waits, delay)
-			fired := make(chan time.Time, 1)
-			fired <- time.Now()
-			return fired
-		},
+		After:   time.After,
 	}
-	result, err := waitForPerformance(context.Background(), d, client, "request-1", 30*time.Second, time.Hour)
-	if err != nil {
-		t.Fatalf("waitForPerformance() error: %v", err)
-	}
-	if result.Result != "PASS" || result.RequestID != "request-1" {
-		t.Fatalf("result = %+v, want PASS for request-1", result)
-	}
-	if want := []time.Duration{30 * time.Second, 30 * time.Second}; !reflect.DeepEqual(waits, want) {
-		t.Fatalf("waits = %v, want %v", waits, want)
-	}
-	if got := requests.Load(); got != 3 {
-		t.Fatalf("requests = %d, want 3", got)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		started := time.Now()
+		result, err := waitForPerformance(context.Background(), d, client, "request-1", 30*time.Second, time.Hour)
+		if err != nil {
+			t.Fatalf("waitForPerformance() error: %v", err)
+		}
+		if result.Result != "PASS" || result.RequestID != "request-1" {
+			t.Fatalf("result = %+v, want PASS for request-1", result)
+		}
+		if waited := time.Since(started); waited != time.Minute || requests != 3 {
+			t.Fatalf("waited %s over %d requests, want 1m0s over 3", waited, requests)
+		}
+	})
 }
 
 func writeTestPNG(t *testing.T, bounds image.Rectangle, fill color.NRGBA) string {
