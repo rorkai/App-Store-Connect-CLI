@@ -27,6 +27,7 @@ type LocalIPA struct {
 	// CFBundleDevelopmentRegion and .lproj folder names.
 	DevelopmentRegion string
 	Localizations     []string
+	OnDemandResources bool
 }
 
 // SupportsIPad reports whether UIDeviceFamily includes iPad.
@@ -67,6 +68,7 @@ func loadLocalIPA(path string) (*LocalIPA, error) {
 		SDKName:           strings.TrimSpace(manifest.SDKName),
 		DevelopmentRegion: strings.TrimSpace(manifest.DevelopmentRegion),
 		Localizations:     manifest.Localizations,
+		OnDemandResources: manifest.OnDemandResources,
 	}, nil
 }
 

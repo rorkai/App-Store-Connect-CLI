@@ -294,7 +294,11 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 	resp, err := client.GetAppAvailabilityV2(ctx, request.AppID)
 	if err != nil {
 		if isAppAvailabilityMissing(err) {
-			return nil, summary, NewErrorWithCause(
+			var hint JSONHint = "Verify the app ID with asc apps list --output json."
+			if asc.IsMissingResourceOfType(err, "appAvailabilities") {
+				hint = "This app has no availability yet. Create it with asc pricing availability create --app APP_ID --territory USA --available true --available-in-new-territories true."
+			}
+			return nil, summary, WithJSONRecoveryHint(NewErrorWithCause(
 				fmt.Errorf(
 					"%s: app availability not found for app %q; this command only updates existing app availability, so use \"asc pricing availability create\" first. If Apple rejects public-API bootstrap, authenticate with \"asc web auth login --apple-id EMAIL\" and use \"asc web apps availability create\", or configure Pricing and Availability in App Store Connect: %w",
 					request.ErrorPrefix,
@@ -302,7 +306,7 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 					asc.ErrNotFound,
 				),
 				err,
-			)
+			), hint)
 		}
 		return nil, summary, fmt.Errorf("%s: %w", request.ErrorPrefix, err)
 	}

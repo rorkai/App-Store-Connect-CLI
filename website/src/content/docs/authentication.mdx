@@ -433,19 +433,18 @@ Sample output:
 ```
 Auth Doctor
 
-Keychain:
-  [OK] System keychain available
-  [OK] Keychain access granted
+Storage:
+  [OK] System keychain is available
+  [OK] Config file exists at /Users/you/.asc/config.json
 
-Stored Credentials:
-  [OK] Found 1 credential(s)
-  [OK] Default credential set: MyApp
+Profiles:
+  [OK] MyApp - complete (keychain) [default]
 
 Private Keys:
-  [OK] /Users/you/.asc/AuthKey_ABC123.p8 (permissions: 0600)
+  [OK] MyApp - valid private key stored in keychain
 
-Environment:
-  [INFO] No environment credentials detected
+Temp Files:
+  [OK] No orphaned temp key files found
 
 No issues found.
 ```
@@ -458,9 +457,10 @@ asc auth doctor --fix --confirm
 
 This can:
 
-* Migrate legacy keychain entries
-* Fix file permissions on `.p8` files
-* Resolve conflicting credential sources
+* Set the config file and `.p8` key files to mode `0600`
+* Remove temporary key files that `asc` left behind
+
+It does not change stored credentials. For any other finding, follow the recommendation doctor prints.
 
 ## Remove credentials
 
@@ -559,8 +559,8 @@ Without `ASC_CONFIG_PATH`, logout removes matching credentials from the active c
 
 If you see "keychain access denied" errors:
 
-1. Check macOS keychain settings: **Keychain Access → Preferences → Reset My Default Keychain**
-2. Bypass keychain temporarily:
+1. Run `asc auth status --validate` once in Terminal and choose **Always Allow**.
+2. If the keychain stays unavailable, store the key in a config file and bypass the keychain:
    ```bash
    export ASC_BYPASS_KEYCHAIN=1
    asc auth login --bypass-keychain --local --name "MyKey" --key-id "ABC123" --issuer-id "12345678-abcd-1234-abcd-123456789012" --private-key "/path/to/AuthKey.p8"

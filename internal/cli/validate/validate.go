@@ -75,6 +75,7 @@ Checks:
   - Required fields and localizations
   - App Store review details completeness
   - Primary category configured
+  - Regulated medical device status reminder for apps that must declare it (info)
   - Build attached and processed
   - Build encryption declaration readiness
   - Attached build against the upload requirement Apple announced for April 2027
@@ -84,6 +85,7 @@ Checks:
   - Screenshot, app preview, and asset library placement delivery per locale
   - Required iPad screenshots for builds that run on iPad (--ipa)
   - Listing languages the binary has no .lproj folder for (--ipa; info)
+  - On-Demand Resources, which Apple refuses from some apps in early 2027 (--ipa; info)
   - Subscription review readiness and promotional image guidance
   - Custom product page search keywords missing from this version's keywords
   - Age rating completeness

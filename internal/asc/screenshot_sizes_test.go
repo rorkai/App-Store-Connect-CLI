@@ -743,3 +743,27 @@ func differenceStrings(left, right []string) []string {
 	}
 	return diff
 }
+
+func TestValidateScreenshotDimensionsAcceptsOlderDocumentedSizes(t *testing.T) {
+	for _, tc := range []struct {
+		displayType string
+		dims        []ScreenshotDimension
+	}{
+		{"APP_IPHONE_40", []ScreenshotDimension{{Width: 640, Height: 1096}, {Width: 1136, Height: 600}}},
+		{"APP_IPHONE_35", []ScreenshotDimension{{Width: 640, Height: 920}, {Width: 960, Height: 600}}},
+		{"APP_IPAD_97", []ScreenshotDimension{
+			{Width: 1536, Height: 2008},
+			{Width: 2048, Height: 1496},
+			{Width: 768, Height: 1004},
+			{Width: 768, Height: 1024},
+			{Width: 1024, Height: 748},
+			{Width: 1024, Height: 768},
+		}},
+	} {
+		for _, dim := range tc.dims {
+			if err := ValidateScreenshotDimensionsForSize("shot.png", dim.Width, dim.Height, tc.displayType); err != nil {
+				t.Errorf("%s %dx%d: %v", tc.displayType, dim.Width, dim.Height, err)
+			}
+		}
+	}
+}

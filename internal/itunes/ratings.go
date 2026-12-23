@@ -37,6 +37,9 @@ type GlobalRatings struct {
 	CountryCount  int           `json:"countryCount"`
 	Histogram     map[int]int64 `json:"histogram,omitempty"`
 	ByCountry     []AppRatings  `json:"byCountry"`
+	// FailedCountries lists countries whose lookup failed, so the totals leave
+	// them out. Countries where the app is not available are not failures.
+	FailedCountries []string `json:"failedCountries,omitempty"`
 }
 
 type allRatingsLookupError struct {
@@ -178,6 +181,7 @@ func (c *Client) GetAllRatings(
 		httpFailures       = make(map[int]error)
 		lookupFailure      error
 		failedCountry      string
+		failedCountries    []string
 		results            []*AppRatings
 		appName            string
 		appIDInt           int64
@@ -221,6 +225,7 @@ func (c *Client) GetAllRatings(
 					if _, exists := httpFailures[status]; !exists {
 						httpFailures[status] = err
 					}
+					failedCountries = append(failedCountries, strings.ToUpper(country))
 					if stopQueuedWork {
 						retryableStop = true
 					}
@@ -241,6 +246,9 @@ func (c *Client) GetAllRatings(
 					return
 				}
 				mu.Lock()
+				if !errors.Is(err, asc.ErrNotFound) {
+					failedCountries = append(failedCountries, strings.ToUpper(country))
+				}
 				if errors.As(err, &statusError) {
 					httpFailureCount++
 					status := statusError.HTTPStatusCode()
@@ -298,6 +306,7 @@ func (c *Client) GetAllRatings(
 		}
 		return nil, &notFoundError{message: "app not found in any country: " + appID}
 	}
+	sort.Strings(failedCountries)
 	if len(results) == 0 {
 		return &GlobalRatings{
 			AppID:         appIDInt,
@@ -307,6 +316,8 @@ func (c *Client) GetAllRatings(
 			CountryCount:  0,
 			Histogram:     histogram,
 			ByCountry:     nil,
+
+			FailedCountries: failedCountries,
 		}, nil
 	}
 
@@ -332,6 +343,8 @@ func (c *Client) GetAllRatings(
 		CountryCount:  len(results),
 		Histogram:     histogram,
 		ByCountry:     byCountry,
+
+		FailedCountries: failedCountries,
 	}, nil
 }
 

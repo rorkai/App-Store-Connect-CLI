@@ -200,6 +200,9 @@ func executeAllRatings(ctx context.Context, d *shared.Deps, client *itunes.Clien
 	if err != nil {
 		return shared.WithNotFoundRecovery(fmt.Errorf("reviews ratings: %w", err), "--app", ratingsAppNotFoundHint)
 	}
+	if len(global.FailedCountries) > 0 {
+		fmt.Fprintf(d.IO.ErrOut, "Warning: could not fetch ratings for %s; the totals leave these countries out\n", strings.Join(global.FailedCountries, ", "))
+	}
 	return d.PrintOutputWithRenderers(
 		global,
 		output,

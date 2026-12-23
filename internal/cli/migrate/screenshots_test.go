@@ -194,14 +194,23 @@ func TestInferScreenshotDisplayType_ModernDimensions(t *testing.T) {
 func TestInferScreenshotDisplayType_FromFilenameHintNoSpace(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "iphone6.9_screen.png")
-	writePNG(t, path, 1242, 2688)
+	writePNG(t, path, 1290, 2796)
 
-	displayType, err := inferScreenshotDisplayTypeFromDimensions(path, 1242, 2688)
+	displayType, err := inferScreenshotDisplayTypeFromDimensions(path, 1290, 2796)
 	if err != nil {
 		t.Fatalf("inferScreenshotDisplayType() error: %v", err)
 	}
 	if displayType != "APP_IPHONE_69" {
 		t.Fatalf("expected APP_IPHONE_69, got %q", displayType)
+	}
+}
+
+// Catches an iPhone screenshot being sent to the Mac set because its name
+// contains "mac".
+func TestInferScreenshotDisplayType_SizeWinsOverNameItCannotFit(t *testing.T) {
+	displayType, err := inferScreenshotDisplayTypeFromDimensions("02_macros.png", 1290, 2796)
+	if err != nil || displayType != "APP_IPHONE_67" {
+		t.Fatalf("display type = %q, %v; want APP_IPHONE_67", displayType, err)
 	}
 }
 
@@ -378,6 +387,7 @@ func TestInferScreenshotDisplayType_WatchAndDesktopDimensions(t *testing.T) {
 		{name: "watch ultra 410", path: "applewatch_1.png", width: 410, height: 502, want: "APP_WATCH_ULTRA"},
 		{name: "watch ultra 422", path: "applewatch_1.png", width: 422, height: 514, want: "APP_WATCH_ULTRA"},
 		{name: "desktop 1280x800", path: "01-main.png", width: 1280, height: 800, want: "APP_DESKTOP"},
+		{name: "iPad 1024x748 without the status bar", path: "01-main.png", width: 1024, height: 748, want: "APP_IPAD_97"},
 		{name: "desktop 2880x1800", path: "01-main.png", width: 2880, height: 1800, want: "APP_DESKTOP"},
 	}
 

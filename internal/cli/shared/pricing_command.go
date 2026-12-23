@@ -204,6 +204,9 @@ func NewPricingSetCommand(config PricingSetCommandConfig) *ffcli.Command {
 			}
 
 			resp, err := client.CreateAppPriceSchedule(requestCtx, resolvedAppID, attrs)
+			if unknown := UnknownPriceScheduleOutcome(ctx, err); unknown != nil {
+				return fmt.Errorf("%s: %w", config.ErrorPrefix, unknown)
+			}
 			if err != nil {
 				return explainAppPriceScheduleConflict(err, appPriceScheduleConflictInput{
 					ErrorPrefix:        config.ErrorPrefix,

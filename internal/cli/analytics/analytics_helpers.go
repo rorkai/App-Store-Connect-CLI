@@ -746,9 +746,9 @@ func getAnalyticsReportSegmentsPage(ctx context.Context, d *shared.Deps, client 
 	return client.GetAnalyticsReportSegments(requestCtx, instanceID, opts...)
 }
 
-func downloadAnalyticsReportToFile(ctx context.Context, d *shared.Deps, client *asc.Client, downloadURL, outputPath string) (int64, error) {
-	return streamAnalyticsReport(ctx, d, client, downloadURL, func(reader io.Reader) (int64, error) {
-		return d.WriteStreamToFile(outputPath, reader)
+func downloadAnalyticsReportToFile(ctx context.Context, d *shared.Deps, client *asc.Client, segment asc.AnalyticsReportSegmentAttributes, outputPath string) (int64, error) {
+	return streamAnalyticsReport(ctx, d, client, strings.TrimSpace(segment.URL), func(reader io.Reader) (int64, error) {
+		return d.WriteStreamToFile(outputPath, newAnalyticsSegmentReader(reader, segment))
 	})
 }
 
@@ -764,6 +764,9 @@ func streamAnalyticsReport(ctx context.Context, d *shared.Deps, client *asc.Clie
 		defer download.Body.Close()
 
 		size, err := write(download.Body)
+		if _, ok := errors.AsType[malformedAnalyticsDownload](err); ok {
+			return 0, err
+		}
 		if err != nil {
 			return 0, fmt.Errorf("failed to write report: %w", err)
 		}

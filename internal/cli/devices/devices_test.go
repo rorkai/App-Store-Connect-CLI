@@ -85,28 +85,46 @@ func TestLocalMacUDID_RejectsNonDarwin(t *testing.T) {
 	}
 }
 
-func TestLocalMacUDID_ParsesUUID(t *testing.T) {
-	prevGOOS := localUDIDGOOS
-	prevRunner := runLocalUDIDCommand
-	localUDIDGOOS = "darwin"
-	runLocalUDIDCommand = func(context.Context) ([]byte, error) {
-		return []byte(`
-		"IOPlatformSerialNumber" = "SERIAL"
-		"IOPlatformUUID" = "A1B2C3D4-E5F6-7890-ABCD-1234567890EF"
-		`), nil
+func TestLocalMacUDID_PrefersProvisioningUDID(t *testing.T) {
+	const hardwareUUID = "A1B2C3D4-E5F6-7890-ABCD-1234567890EF"
+	tests := []struct {
+		name   string
+		output string
+		want   string
+	}{
+		{
+			name:   "Apple silicon",
+			output: `{"SPHardwareDataType":[{"platform_UUID":"` + hardwareUUID + `","provisioning_UDID":"00001111-000A1B2C3D4E5F60"}]}`,
+			want:   "00001111-000A1B2C3D4E5F60",
+		},
+		{
+			name:   "no provisioning UDID reported",
+			output: `{"SPHardwareDataType":[{"platform_UUID":"` + hardwareUUID + `"}]}`,
+			want:   hardwareUUID,
+		},
 	}
-	t.Cleanup(func() {
-		localUDIDGOOS = prevGOOS
-		runLocalUDIDCommand = prevRunner
-	})
 
-	got, err := localMacUDID()
-	if err != nil {
-		t.Fatalf("localMacUDID() error = %v", err)
-	}
-	want := "A1B2C3D4-E5F6-7890-ABCD-1234567890EF"
-	if got != want {
-		t.Fatalf("localMacUDID() = %q, want %q", got, want)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			prevGOOS := localUDIDGOOS
+			prevRunner := runLocalUDIDCommand
+			localUDIDGOOS = "darwin"
+			runLocalUDIDCommand = func(context.Context) ([]byte, error) {
+				return []byte(tt.output), nil
+			}
+			t.Cleanup(func() {
+				localUDIDGOOS = prevGOOS
+				runLocalUDIDCommand = prevRunner
+			})
+
+			got, err := localMacUDID()
+			if err != nil {
+				t.Fatalf("localMacUDID() error = %v", err)
+			}
+			if got != tt.want {
+				t.Fatalf("localMacUDID() = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 

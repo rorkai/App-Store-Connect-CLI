@@ -81,8 +81,18 @@ var (
 	)
 	iphone55Dimensions = portraitLandscape(1242, 2208)
 	iphone47Dimensions = portraitLandscape(750, 1334)
-	iphone40Dimensions = portraitLandscape(640, 1136)
-	iphone35Dimensions = portraitLandscape(640, 960)
+	// Apple also lists the 4-inch, 3.5-inch, and 9.7-inch sizes without a
+	// status bar.
+	iphone40Dimensions = combineDimensions(
+		portraitLandscape(640, 1136),
+		singleOrientation(640, 1096),
+		singleOrientation(1136, 600),
+	)
+	iphone35Dimensions = combineDimensions(
+		portraitLandscape(640, 960),
+		singleOrientation(640, 920),
+		singleOrientation(960, 600),
+	)
 
 	ipadPro3Gen129Dimensions = combineDimensions(
 		portraitLandscape(2048, 2732),
@@ -97,7 +107,14 @@ var (
 		portraitLandscape(1640, 2360),
 	)
 	ipad105Dimensions = portraitLandscape(1668, 2224)
-	ipad97Dimensions  = portraitLandscape(1536, 2048)
+	ipad97Dimensions  = combineDimensions(
+		portraitLandscape(1536, 2048),
+		portraitLandscape(768, 1024),
+		singleOrientation(1536, 2008),
+		singleOrientation(2048, 1496),
+		singleOrientation(768, 1004),
+		singleOrientation(1024, 748),
+	)
 	desktopDimensions = combineDimensions(
 		singleOrientation(1280, 800),
 		singleOrientation(1440, 900),

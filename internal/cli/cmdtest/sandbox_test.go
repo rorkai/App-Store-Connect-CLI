@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	cmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
@@ -27,6 +28,26 @@ func TestSandboxViewByEmailStopsOnRepeatedNextURL(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "detected repeated pagination URL") {
 		t.Fatalf("expected repeated pagination error, got %q", stderr)
+	}
+}
+
+func TestSandboxUnknownTesterExitsNotFound(t *testing.T) {
+	notFound := asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'sandboxTesters' with id 'missing'"}]}`)
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.PATCH("/v2/sandboxTesters/missing"), notFound)
+	reg.Register(asctest.GET("/v2/sandboxTesters", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
+
+	for _, args := range [][]string{
+		{"sandbox", "update", "--id", "missing", "--territory", "USA"},
+		{"sandbox", "view", "--id", "missing"},
+	} {
+		_, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
+		if code != cmd.ExitNotFound {
+			t.Errorf("%v exit code = %d, want %d; stderr=%q", args, code, cmd.ExitNotFound, stderr)
+		}
+		if !strings.Contains(stderr, "asc sandbox list") {
+			t.Errorf("%v stderr = %q, want it to say how to find a tester", args, stderr)
+		}
 	}
 }
 

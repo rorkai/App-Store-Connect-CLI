@@ -294,6 +294,10 @@ func newSubscriptionsPromotionalOffersUpdateCommand(d *shared.Deps) *ffcli.Comma
 		ShortHelp:  "Update a promotional offer's prices.",
 		LongHelp: `Update a promotional offer's prices.
 
+--prices is the complete new list and replaces the offer's current prices, so
+include the ID of every price you want to keep. Run asc subscriptions offers
+promotional prices --id "OFFER_ID" --paginate to list the current ones.
+
 Examples:
   asc subscriptions promotional-offers update --id "OFFER_ID" --prices "PRICE_ID"`,
 		FlagSet:   fs,

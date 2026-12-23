@@ -207,6 +207,26 @@ func TestObserveInstalledAppOnDeviceRejectsInvalidRequestBeforeInvocation(t *tes
 	}
 }
 
+func TestObserveInstalledAppOnDeviceReadsJSONVersion6(t *testing.T) {
+	runner := &fakeDeviceObservationRunner{fixture: strings.Replace(deviceObservationFixture, `"jsonVersion": 5`, `"jsonVersion": 6`, 1)}
+	got, err := observeInstalledAppOnDeviceWithRunner(context.Background(), "darwin", validDeviceObservationRequest(), runner)
+	if err != nil || !got.DeviceFound || !got.AppInstalled {
+		t.Fatalf("installed app: observation = %#v, error = %v", got, err)
+	}
+
+	// Failure output of the devicectl in Xcode 27.3.
+	runner = &fakeDeviceObservationRunner{runErr: errors.New("exit status 1"), fixture: `{
+		"error":{"code":1000,"domain":"com.apple.dt.CoreDeviceError","userInfo":{"DeviceName":{"string":"phone"}}},
+		"errorSignature":"(com.apple.dt.CoreDeviceError 1000)",
+		"info":{"arguments":["devicectl"],"commandType":"devicectl.device.info.apps","environment":{"TERM":"dumb"},"jsonVersion":6,"outcome":"failed","version":"699.4"}
+	}`}
+	_, err = observeInstalledAppOnDeviceWithRunner(context.Background(), "darwin", validDeviceObservationRequest(), runner)
+	var notFound *DeviceObservationDeviceNotFoundError
+	if !errors.As(err, &notFound) {
+		t.Fatalf("absent device: error = %v, want DeviceObservationDeviceNotFoundError", err)
+	}
+}
+
 func TestObserveInstalledAppOnDeviceReportsAbsentDevice(t *testing.T) {
 	fixture := `{
 		"info":{"arguments":[],"commandType":"devicectl.device.info.apps","environment":{},"jsonVersion":5,"outcome":"failed","version":"642.9.1"},
@@ -300,7 +320,7 @@ func TestObserveInstalledAppOnDeviceStrictlyRejectsInvalidJSON(t *testing.T) {
 		{name: "trailing value", fixture: deviceObservationFixture + `{}`},
 		{name: "duplicate key", fixture: strings.Replace(deviceObservationFixture, `"outcome": "success"`, `"outcome": "success", "outcome": "failed"`, 1)},
 		{name: "wrong command", fixture: strings.Replace(deviceObservationFixture, "devicectl.device.info.apps", "devicectl.device.install.app", 1)},
-		{name: "future schema", fixture: strings.Replace(deviceObservationFixture, `"jsonVersion": 5`, `"jsonVersion": 6`, 1)},
+		{name: "future schema", fixture: strings.Replace(deviceObservationFixture, `"jsonVersion": 5`, `"jsonVersion": 7`, 1)},
 		{name: "wrong field type", fixture: strings.Replace(deviceObservationFixture, `"bundleVersion": "42"`, `"bundleVersion": 42`, 1)},
 		{name: "missing apps", fixture: strings.Replace(deviceObservationFixture, `"apps": [{`, `"unexpectedSecretField": [{`, 1)},
 	}

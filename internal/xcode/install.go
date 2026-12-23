@@ -912,6 +912,8 @@ type devicectlEnvelope struct {
 	Info   devicectlInfo   `json:"info"`
 	Result json.RawMessage `json:"result"`
 	Error  *devicectlError `json:"error,omitempty"`
+	// ErrorSignature is Xcode's failure fingerprint, added in JSON version 6.
+	ErrorSignature string `json:"errorSignature,omitempty"`
 }
 
 type devicectlInfo struct {

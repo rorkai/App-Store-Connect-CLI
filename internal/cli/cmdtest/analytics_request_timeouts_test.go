@@ -337,6 +337,36 @@ func TestAnalyticsViewFreshTimeoutsPreserveParentCancellation(t *testing.T) {
 	}
 }
 
+func TestAnalyticsCompareGivesEachReportItsOwnDeadline(t *testing.T) {
+	setupAnalyticsTimeoutTest(t)
+	report := insightsGzipResponse(insightsSalesCurrencyHeader + "\nfoo\tcom.example.app.plus\tiap-1\texample-sku-1\tRenewal\t2\t3.50\tUSD\tUSD\t5.00\n")
+	client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path != "/v1/salesReports" {
+			assertAnalyticsTimeoutRequest(t, req, "/v1/apps/app-1", "")
+			return analyticsViewJSONResponse(`{"data":{"type":"apps","id":"app-1","attributes":{"sku":"example-sku-1"}}}`), nil
+		}
+		// Four downloads run at once, so 12 reports take three times this
+		// delay, which is longer than one ASC_TIMEOUT.
+		select {
+		case <-time.After(1500 * time.Millisecond):
+			return report(req)
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		}
+	}))
+
+	stdout, stderr, err := runAnalyticsOnFakeClock(t, client,
+		"analytics", "compare", "--app", "app-1", "--source", "sales", "--vendor", "12345678", "--frequency", "DAILY",
+		"--from", "2026-02-01", "--from-end", "2026-02-06", "--to", "2026-02-11", "--to-end", "2026-02-16", "--output", "json",
+	)
+	if err != nil {
+		t.Fatalf("run error: %v, stderr=%q", err, stderr)
+	}
+	if !strings.Contains(stdout, `"reportsFound":6`) {
+		t.Fatalf("expected both periods to be complete, got %s", stdout)
+	}
+}
+
 func setupAnalyticsTimeoutTest(t *testing.T) {
 	t.Helper()
 	setupAnalyticsResourceIDAuth(t)

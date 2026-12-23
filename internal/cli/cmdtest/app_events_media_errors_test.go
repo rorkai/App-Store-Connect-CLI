@@ -91,3 +91,48 @@ func TestAppEventScreenshotsCreateFailedDeliveryNamesDeleteStep(t *testing.T) {
 		t.Fatalf("diagnostic = %+v (ok=%v), validation=%v; want a file_invalid_format validation error", diagnostic, ok, shared.IsValidationError(err))
 	}
 }
+
+// Catches a failed transfer leaving its reservation attached, where App Store
+// Connect refuses the retry of the same asset type.
+func TestAppEventMediaCreateFailedTransferDeletesReservation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "card.mov")
+	if err := os.WriteFile(path, []byte("card-bytes"), 0o600); err != nil {
+		t.Fatalf("write media: %v", err)
+	}
+	for _, test := range []struct{ command, resource string }{
+		{"screenshots", "appEventScreenshots"},
+		{"video-clips", "appEventVideoClips"},
+	} {
+		t.Run(test.command, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			deleted := false
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch {
+				case req.Method == http.MethodPost && req.URL.Path == "/v1/"+test.resource:
+					return statusJSONResponse(`{"data":{"type":"` + test.resource + `","id":"media-1","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/media-1","length":10,"offset":0}]}}}`), nil
+				case req.Method == http.MethodPut && req.URL.Host == "upload.example":
+					return &http.Response{StatusCode: http.StatusForbidden, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
+				case req.Method == http.MethodDelete && req.URL.Path == "/v1/"+test.resource+"/media-1":
+					deleted = true
+					return &http.Response{StatusCode: http.StatusNoContent, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
+				default:
+					t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+					return nil, nil
+				}
+			})
+			installDefaultTransport(t, transport)
+
+			_, _, err := runRootWithDeps(t, stubClient(t, transport),
+				"app-events", test.command, "create",
+				"--localization-id", "LOC_1", "--path", path, "--asset-type", "EVENT_CARD",
+			)
+			if err == nil || !strings.Contains(err.Error(), "upload failed") {
+				t.Fatalf("err = %v, want the upload failure", err)
+			}
+			if !deleted {
+				t.Fatal("the reservation of the failed upload was not deleted")
+			}
+		})
+	}
+}

@@ -172,6 +172,35 @@ func TestCompletionScriptsContainNestedPathsAndFlags(t *testing.T) {
 	}
 }
 
+func TestZshCompletionAnswersTheCallThatAutoloadsIt(t *testing.T) {
+	zsh, err := exec.LookPath("zsh")
+	if err != nil {
+		t.Skip("zsh is not installed")
+	}
+	dir := t.TempDir()
+	script := zshScript([]completionNode{{path: "", subcommands: []string{"apps"}}})
+	if err := os.WriteFile(filepath.Join(dir, "_asc"), []byte(script), 0o600); err != nil {
+		t.Fatalf("write completion script: %v", err)
+	}
+
+	// Installed as _asc on fpath, the file itself runs as the first call.
+	command := `fpath=("$1" $fpath)
+compdef() { :; }
+compadd() { print -rl -- "$@"; }
+autoload -U _asc
+words=(asc '')
+CURRENT=2
+_asc
+`
+	out, err := exec.Command(zsh, "-f", "-c", command, "zsh", dir).CombinedOutput()
+	if err != nil {
+		t.Fatalf("exercise zsh autoload: %v\n%s", err, out)
+	}
+	if got, want := string(out), "--\napps\n"; got != want {
+		t.Fatalf("first completion = %q, want %q", got, want)
+	}
+}
+
 func TestFishCompletionGuardsUnknownMetadataPaths(t *testing.T) {
 	script := fishScript([]completionNode{{path: "", subcommands: []string{"apps"}}})
 	if got := strings.Count(script, `if test -z "$index"`); got != 2 {

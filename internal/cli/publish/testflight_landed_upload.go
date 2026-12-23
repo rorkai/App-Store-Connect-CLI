@@ -1,0 +1,108 @@
+package publish
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+)
+
+// landedUploadError is App Store Connect refusing an upload because it already
+// has one with the same version, build number and platform. That upload may
+// come from a different file.
+type landedUploadError struct {
+	landed      *shared.LandedBuildUpload
+	version     string
+	buildNumber string
+	platform    asc.Platform
+	err         error
+}
+
+func (e *landedUploadError) Error() string {
+	build := ""
+	if e.landed.BuildID != "" {
+		build = fmt.Sprintf(", build %q", e.landed.BuildID)
+	}
+	return fmt.Sprintf("version %s build %s for %s is already uploaded as build upload %q (state %s%s): %v", e.version, e.buildNumber, e.platform, e.landed.UploadID, e.landed.State, build, e.err)
+}
+
+func (e *landedUploadError) Unwrap() error { return e.err }
+
+const (
+	testFlightWaitTemplate     = "asc builds wait --app APP_ID --build-number BUILD_NUMBER --version VERSION --platform PLATFORM"
+	testFlightContinueTemplate = "asc publish testflight --app APP_ID --build-number BUILD_NUMBER --version VERSION --platform PLATFORM --group GROUP_ID --wait"
+
+	committedUploadLead     = "The build is already uploaded, so do not run this command again. "
+	landedUploadLead        = "If that upload is a different build, upload this one with a higher build number. If it is this build, do not upload it again. "
+	testFlightStepsJSONHint = "Wait for it with " + testFlightWaitTemplate + ". To add it to beta groups, run " + testFlightContinueTemplate + "."
+)
+
+// explainTestFlightUpload adds the commands that continue with a build App
+// Store Connect already has to an upload failure, because running the same
+// command again is refused or uploads a second build.
+func explainTestFlightUpload(err error, fs *flag.FlagSet, appID, platform string, uploadOnly bool) error {
+	if committed, ok := errors.AsType[*committedUploadError](err); ok {
+		if diagnostic, ok := shared.DiagnosticFromError(err); ok && diagnostic.Code == shared.DiagnosticStateNotReady {
+			// App Store Connect rejected the upload, so no build will appear.
+			return err
+		}
+		err = fmt.Errorf("build upload %q for version %s build %s is committed, but its build was not found yet: %w", committed.uploadID, committed.version, committed.buildNumber, err)
+		steps := testFlightNextSteps(fs, appID, committed.version, committed.buildNumber, platform, uploadOnly, false)
+		return shared.WithRecoveryHints(err, committedUploadLead+steps, committedUploadLead+testFlightStepsJSONHint)
+	}
+	if refused, ok := errors.AsType[*landedUploadError](err); ok {
+		steps := testFlightNextSteps(fs, appID, refused.version, refused.buildNumber, platform, uploadOnly, refused.landed.BuildID != "")
+		return shared.WithRecoveryHints(err, landedUploadLead+steps, landedUploadLead+testFlightStepsJSONHint)
+	}
+	return err
+}
+
+// testFlightNextSteps names the command that waits for an uploaded build,
+// unless the build exists, and the publish command that distributes it with
+// the caller's flags.
+func testFlightNextSteps(fs *flag.FlagSet, appID, version, buildNumber, platform string, uploadOnly, buildExists bool) string {
+	selector := []string{"--app", appID, "--build-number", buildNumber, "--version", version, "--platform", platform}
+	wait := renderPublishCommand(testFlightWaitTemplate, shared.RootFlagsForNextCommand, append([]string{"builds", "wait"}, selector...))
+	if uploadOnly {
+		return fmt.Sprintf("Wait for it with `%s`.", wait)
+	}
+
+	set := collectSetFlags(fs)
+	args := append([]string{"publish", "testflight"}, selector...)
+	for _, name := range []string{"group", "test-notes", "locale", "poll-interval", "timeout", "output"} {
+		if set[name] {
+			args = append(args, "--"+name, fs.Lookup(name).Value.String())
+		}
+	}
+	for _, name := range []string{"notify", "submit", "confirm", "pretty"} {
+		if set[name] && fs.Lookup(name).Value.String() == "true" {
+			args = append(args, "--"+name)
+		}
+	}
+	next := renderPublishCommand(testFlightContinueTemplate, shared.RootFlagsForReinvocation, append(args, "--wait"))
+	if buildExists {
+		return fmt.Sprintf("Continue with `%s`.", next)
+	}
+	return fmt.Sprintf("Wait for it with `%s`, then continue with `%s`.", wait, next)
+}
+
+// renderPublishCommand renders args as a copyable command, or returns template
+// when a value cannot be quoted.
+func renderPublishCommand(template string, rootFlags func() ([]string, bool), args []string) string {
+	flags, ok := rootFlags()
+	if !ok {
+		return template
+	}
+	parts := append([]string{"asc"}, flags...)
+	for _, arg := range args {
+		quoted, ok := shared.ShellQuote(arg)
+		if !ok {
+			return template
+		}
+		parts = append(parts, quoted)
+	}
+	return strings.Join(parts, " ")
+}

@@ -82,6 +82,16 @@ func TestAnalyticsDownloadAllSegments(t *testing.T) {
 		t.Fatalf("failed download left output: %v, %v", entries, err)
 	}
 
+	single := []string{"analytics", "download", "--request-id", analyticsViewRequestID, "--instance-id", "instance-1", "--segment-id", "seg-2", "--output", filepath.Join(parent, "single.txt.gz")}
+	stdout, stderr, code = runWithDeps(t, client, single...)
+	if code != rootcmd.ExitError || stdout != "" || !strings.Contains(stderr, "analytics download: MD5 checksum mismatch") {
+		t.Fatalf("corrupt single segment: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	if entries, err := os.ReadDir(parent); err != nil || len(entries) != 0 {
+		t.Fatalf("corrupt single segment left output: %v, %v", entries, err)
+	}
+	requests.Store(4)
+
 	badChecksum.Store(false)
 	stdout, stderr, code = runWithDeps(t, client, args...)
 	if code != 0 || stderr != "" {

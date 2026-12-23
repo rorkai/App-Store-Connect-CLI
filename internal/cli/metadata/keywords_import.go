@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"bytes"
 	"context"
 	"encoding/csv"
 	"encoding/json"
@@ -337,6 +338,7 @@ func readMetadataKeywordImportInput(d *shared.Deps, inputPath, format, defaultLo
 	if err != nil {
 		return metadataKeywordImportedData{}, err
 	}
+	data = bytes.TrimPrefix(data, []byte("\ufeff"))
 	if len(strings.TrimSpace(string(data))) == 0 {
 		return metadataKeywordImportedData{}, d.UsageError("import input is empty")
 	}
@@ -371,12 +373,16 @@ func parseMetadataKeywordText(d *shared.Deps, data []byte, defaultLocale string)
 	}, nil
 }
 
+// metadataKeywordLocaleHeaders are the CSV columns and JSON fields that name a
+// locale, in order of preference.
+var metadataKeywordLocaleHeaders = []string{"locale", "lang", "language"}
+
 func parseMetadataKeywordCSV(d *shared.Deps, data []byte, defaultLocale string) (metadataKeywordImportedData, error) {
 	return parseMetadataKeywordCSVWithHeaders(
 		d,
 		data,
 		defaultLocale,
-		[]string{"locale", "lang", "language"},
+		metadataKeywordLocaleHeaders,
 		[]string{"keywords", "keywordfield", "keywordlist"},
 		[]string{"keyword", "term", "searchterm", "searchkeyword"},
 	)
@@ -387,7 +393,7 @@ func parseMetadataKeywordAstroCSV(d *shared.Deps, data []byte, defaultLocale str
 		d,
 		data,
 		defaultLocale,
-		[]string{"locale", "lang", "language"},
+		metadataKeywordLocaleHeaders,
 		nil,
 		[]string{"keyword"},
 	)
@@ -546,6 +552,10 @@ func collectMetadataKeywordJSON(d *shared.Deps, payload any, defaultLocale strin
 		for _, rawLocale := range rawLocales {
 			rawKeywords := value[rawLocale]
 			if object, ok := rawKeywords.(map[string]any); ok && looksLikeMetadataKeywordLocalizationObject(object) {
+				if _, ok := object["locale"]; !ok {
+					// The key names the locale, so a language field stays side data.
+					object["locale"] = rawLocale
+				}
 				locale, keywords, fields, err := parseMetadataKeywordJSONObject(object, rawLocale)
 				if err != nil {
 					return metadataKeywordImportedData{}, d.UsageErr(fmt.Errorf("json locale %q: %w", rawLocale, err))
@@ -598,6 +608,21 @@ func metadataKeywordJSONSideFields(value map[string]any) map[string]any {
 	return fields
 }
 
+func metadataKeywordJSONLocaleKey(object map[string]any) (string, bool) {
+	keys := sortedKeys(object)
+	for _, name := range metadataKeywordLocaleHeaders {
+		if _, ok := object[name]; ok {
+			return name, true
+		}
+		for _, key := range keys {
+			if normalizeMetadataKeywordHeader(key) == name {
+				return key, true
+			}
+		}
+	}
+	return "", false
+}
+
 func parseMetadataKeywordJSONObject(raw any, defaultLocale string) (string, []string, map[string]any, error) {
 	object, ok := raw.(map[string]any)
 	if !ok {
@@ -605,17 +630,19 @@ func parseMetadataKeywordJSONObject(raw any, defaultLocale string) (string, []st
 	}
 
 	localeValue := strings.TrimSpace(defaultLocale)
-	if localeRaw, ok := object["locale"]; ok {
-		if localeString, ok := localeRaw.(string); ok {
+	localeKey, hasLocale := metadataKeywordJSONLocaleKey(object)
+	if hasLocale {
+		if localeString, ok := object[localeKey].(string); ok {
 			localeValue = strings.TrimSpace(localeString)
 		} else {
-			return "", nil, nil, fmt.Errorf(`field "locale" must be a string`)
+			return "", nil, nil, fmt.Errorf("field %q must be a string", localeKey)
 		}
 	}
 	if localeValue == "" {
 		return "", nil, nil, fmt.Errorf("locale is %w", inputerror.ErrRequired)
 	}
 	sideFields := metadataKeywordJSONSideFields(object)
+	delete(sideFields, localeKey)
 
 	for _, key := range []string{"keywords", "keywordField", "keywordList", "keyword", "term", "searchTerm", "searchKeyword"} {
 		if rawValue, ok := object[key]; ok {

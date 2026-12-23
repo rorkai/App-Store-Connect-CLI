@@ -406,6 +406,13 @@ func inferScreenshotDisplayTypeFromDimensions(path string, width, height int) (s
 		if !asc.IsValidScreenshotDisplayType(hint) {
 			return "", fmt.Errorf("unsupported screenshot display type %q for %s", hint, path)
 		}
+		// "02_macros.png" names a Mac, but an iPhone-sized image can only be an
+		// iPhone screenshot.
+		if asc.ValidateScreenshotDimensionsForSize(path, width, height, hint) != nil {
+			if displayType := inferDisplayTypeFromDimensions(width, height); asc.IsValidScreenshotDisplayType(displayType) {
+				return displayType, nil
+			}
+		}
 		return hint, nil
 	}
 
@@ -536,9 +543,9 @@ func inferDisplayTypeFromDimensions(width, height int) string {
 		return "APP_IPHONE_55"
 	case maxDim == 1334 && minDim == 750:
 		return "APP_IPHONE_47"
-	case maxDim == 1136 && minDim == 640:
+	case (width == 640 && (height == 1096 || height == 1136)) || (width == 1136 && (height == 600 || height == 640)):
 		return "APP_IPHONE_40"
-	case maxDim == 960 && minDim == 640:
+	case (width == 640 && (height == 920 || height == 960)) || (width == 960 && (height == 600 || height == 640)):
 		return "APP_IPHONE_35"
 	case maxDim == 2732 && minDim == 2048:
 		return "APP_IPAD_PRO_3GEN_129"
@@ -556,7 +563,8 @@ func inferDisplayTypeFromDimensions(width, height int) string {
 		return "APP_IPAD_PRO_3GEN_11"
 	case maxDim == 2224 && minDim == 1668:
 		return "APP_IPAD_105"
-	case maxDim == 2048 && minDim == 1536:
+	case (width == 1536 && (height == 2008 || height == 2048)) || (width == 2048 && (height == 1496 || height == 1536)),
+		(width == 768 && (height == 1004 || height == 1024)) || (width == 1024 && (height == 748 || height == 768)):
 		return "APP_IPAD_97"
 	case maxDim == 1920 && minDim == 1080:
 		return "APP_APPLE_TV"

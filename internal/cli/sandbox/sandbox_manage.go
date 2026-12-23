@@ -57,7 +57,7 @@ Examples:
 				response, err = findSandboxTesterByEmail(requestCtx, client, strings.TrimSpace(*email))
 			}
 			if err != nil {
-				return fmt.Errorf("sandbox view: %w", err)
+				return testerNotFoundRecovery(fmt.Errorf("sandbox view: %w", err))
 			}
 
 			return d.PrintOutput(response, *output.Output, *output.Pretty)
@@ -125,7 +125,7 @@ Examples:
 			if resolvedID == "" {
 				resolvedID, err = findSandboxTesterIDByEmail(requestCtx, client, strings.TrimSpace(*email))
 				if err != nil {
-					return fmt.Errorf("sandbox update: %w", err)
+					return testerNotFoundRecovery(fmt.Errorf("sandbox update: %w", err))
 				}
 			}
 
@@ -145,10 +145,7 @@ Examples:
 
 			resp, err := client.UpdateSandboxTester(requestCtx, resolvedID, attrs)
 			if err != nil {
-				if asc.IsNotFound(err) {
-					return fmt.Errorf("sandbox update: sandbox tester update is not available via the App Store Connect API for this account")
-				}
-				return fmt.Errorf("sandbox update: %w", err)
+				return testerNotFoundRecovery(fmt.Errorf("sandbox update: %w", err))
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -203,16 +200,13 @@ Examples:
 			if resolvedID == "" {
 				resolvedID, err = findSandboxTesterIDByEmail(requestCtx, client, strings.TrimSpace(*email))
 				if err != nil {
-					return fmt.Errorf("sandbox clear-history: %w", err)
+					return testerNotFoundRecovery(fmt.Errorf("sandbox clear-history: %w", err))
 				}
 			}
 
 			resp, err := client.ClearSandboxTesterPurchaseHistory(requestCtx, resolvedID)
 			if err != nil {
-				if asc.IsNotFound(err) {
-					return fmt.Errorf("sandbox clear-history: sandbox clear history is not available via the App Store Connect API for this account")
-				}
-				return fmt.Errorf("sandbox clear-history: %w", err)
+				return testerNotFoundRecovery(fmt.Errorf("sandbox clear-history: %w", err))
 			}
 
 			result := &asc.SandboxTesterClearHistoryResult{

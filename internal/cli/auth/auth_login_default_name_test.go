@@ -79,6 +79,21 @@ func TestAuthLoginWithoutNameUsesDefaultWhenNoProfilesExist(t *testing.T) {
 	})
 }
 
+func TestAuthLoginWithoutNameUsesTheSelectedProfileName(t *testing.T) {
+	withTempRepo(t, func(repo string) {
+		isolateLoginEnv(t, repo)
+		t.Setenv("ASC_PROFILE", "ci")
+
+		if _, err := runLocalLogin(t); err != nil {
+			t.Fatalf("Exec() error: %v", err)
+		}
+
+		if got := localProfileNames(t, repo); len(got) != 1 || got[0] != "ci" {
+			t.Fatalf("profiles = %v, want the profile later commands select", got)
+		}
+	})
+}
+
 func TestAuthLoginWithoutNameRefusesToGuessWhenProfilesExist(t *testing.T) {
 	withTempRepo(t, func(repo string) {
 		isolateLoginEnv(t, repo)

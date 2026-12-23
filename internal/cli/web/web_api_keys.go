@@ -127,7 +127,9 @@ Examples:
 				client := newWebAPIKeyClientFn(session)
 				return listWebAPIKeysFn(requestCtx, client)
 			})
-			if err != nil {
+			if partial, ok := errors.AsType[*webcore.PartialAPIKeysError](err); ok {
+				fmt.Fprintf(d.IO.ErrOut, "Warning: %v; this list is incomplete\n", partial)
+			} else if err != nil {
 				return err
 			}
 			if keys == nil {
@@ -492,6 +494,15 @@ Examples:
 				return createErr
 			})
 			if err != nil {
+				if webAppCreateOutcomeUnknown(err) {
+					const hint = "Look for the key's name in asc web api-keys list before running the create again, or a second key may be created. " +
+						"The private key was not downloaded. If the key exists, an Admin can download it once from Users and Access > Integrations in App Store Connect, " +
+						"or revoke it with asc web api-keys revoke --key-id KEY_ID --type team --confirm and create a new one."
+					return shared.WithRecoveryHints(
+						&shared.MutationOutcomeUnknownError{Err: fmt.Errorf("web api-keys create outcome is unknown; Apple may have created API key %q: %w", nameValue, err)},
+						hint, hint,
+					)
+				}
 				return withWebAuthHint(err, "web api-keys create")
 			}
 			if created == nil || strings.TrimSpace(created.KeyID) == "" {
@@ -517,11 +528,16 @@ Examples:
 				return downloadErr
 			})
 			if err != nil {
-				downloadFailure := fmt.Errorf(
-					"API key %q (%s) was created, but its one-time P8 could not be downloaded: %w",
-					nameValue,
-					created.KeyID,
-					withWebAuthHint(err, "web api-keys create"),
+				downloadFailure := shared.WithRecoveryTemplate(
+					fmt.Errorf(
+						"API key %q (%s) was created, but its one-time P8 could not be downloaded: %w",
+						nameValue,
+						created.KeyID,
+						withWebAuthHint(err, "web api-keys create"),
+					),
+					"Run asc web api-keys view --key-id KEY_ID. If canDownload is true, download the P8 once from Users and Access > Integrations in App Store Connect. "+
+						"If it is false, the P8 cannot be downloaded again: revoke the key with asc web api-keys revoke --key-id KEY_ID --type team --confirm and create a new one.",
+					"KEY_ID", strings.TrimSpace(created.KeyID),
 				)
 				if removeErr := removeReservedWebAPIKeyP8(outputRoot, fileName); removeErr != nil {
 					return errors.Join(

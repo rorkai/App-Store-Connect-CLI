@@ -62,6 +62,12 @@ type AppStoreVersionMetadataCopySummary struct {
 	CopiedLocales      int      `json:"copiedLocales"`
 	CopiedFieldUpdates int      `json:"copiedFieldUpdates"`
 	SkippedLocales     []string `json:"skippedLocales,omitempty"`
+
+	// CopiedLocaleNames, FailedLocales and NotAttemptedLocales are set only
+	// when a copy failed. The counts then cover only the copied locales.
+	CopiedLocaleNames   []string `json:"copiedLocaleNames,omitempty"`
+	FailedLocales       []string `json:"failedLocales,omitempty"`
+	NotAttemptedLocales []string `json:"notAttemptedLocales,omitempty"`
 }
 
 // AppStoreVersionAttachBuildResult represents CLI output for build attachment.

@@ -311,3 +311,31 @@ func TestWriteFileInRootWritesThroughInternalSymlinkedReportsDir(t *testing.T) {
 		t.Fatalf("expected write through internal symlink, data=%q err=%v", data, err)
 	}
 }
+
+func TestMetadataFailureArtifactsStayInTheWorkingDirectory(t *testing.T) {
+	writers := map[string]func() (string, error){
+		"push": func() (string, error) {
+			return writeMetadataPushFailureArtifact(metadataTestDeps(), PushPlanResult{}, "push")
+		},
+		"keywords apply": func() (string, error) {
+			return writeMetadataKeywordsApplyFailureArtifact(metadataTestDeps(), MetadataKeywordsPlanResult{}, "")
+		},
+	}
+	for name, write := range writers {
+		t.Run(name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			outside := t.TempDir()
+			if err := os.Symlink(outside, ".asc"); err != nil {
+				t.Skipf("symlink unsupported: %v", err)
+			}
+			path, err := write()
+			entries, readErr := os.ReadDir(outside)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if err == nil || len(entries) != 0 {
+				t.Fatalf("wrote %q with error %v and left %d entries behind a symlink that leaves the working directory", path, err, len(entries))
+			}
+		})
+	}
+}

@@ -154,7 +154,9 @@ func apiAccessCheck(ctx context.Context, d *shared.Deps, appID string) (accountC
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
-	if strings.TrimSpace(appID) != "" {
+	// The Enterprise Program API has no apps, so read bundle IDs instead.
+	enterprise := client.IsEnterpriseProgramAPI()
+	if strings.TrimSpace(appID) != "" && !enterprise {
 		_, err = client.GetApp(requestCtx, appID)
 		if err == nil {
 			return accountCheck{
@@ -184,25 +186,31 @@ func apiAccessCheck(ctx context.Context, d *shared.Deps, appID string) (accountC
 		}, nil
 	}
 
-	_, err = client.GetApps(requestCtx, asc.Limit[asc.AppsOption](1))
+	resource := "apps"
+	if enterprise {
+		resource = "bundle IDs"
+		_, err = client.GetBundleIDs(requestCtx, asc.Limit[asc.BundleIDsOption](1))
+	} else {
+		_, err = client.GetApps(requestCtx, asc.Limit[asc.AppsOption](1))
+	}
 	if err == nil {
 		return accountCheck{
 			Name:    "api_access",
 			Status:  "ok",
-			Message: "able to read apps list",
+			Message: fmt.Sprintf("able to read %s list", resource),
 		}, nil
 	}
 	if isPermissionWarning(err) {
 		return accountCheck{
 			Name:    "api_access",
 			Status:  "warn",
-			Message: "credentials are valid but do not have permission to list apps",
+			Message: fmt.Sprintf("credentials are valid but do not have permission to list %s", resource),
 		}, nil
 	}
 	return accountCheck{
 		Name:    "api_access",
 		Status:  "fail",
-		Message: fmt.Sprintf("apps list probe failed: %v", err),
+		Message: fmt.Sprintf("%s list probe failed: %v", resource, err),
 	}, nil
 }
 

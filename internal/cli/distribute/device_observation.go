@@ -28,7 +28,6 @@ const (
 	deviceObservationMinimumTimeout  = 5 * time.Second
 	deviceObservationMaximumTimeout  = 5 * time.Minute
 	deviceObservationTimeoutHeadroom = 2 * time.Second
-	deviceObservationJSONVersion     = 5
 	deviceObservationJSONFilename    = "observation.json"
 )
 
@@ -355,6 +354,8 @@ type deviceObservationEnvelope struct {
 	Info   deviceObservationInfo   `json:"info"`
 	Result json.RawMessage         `json:"result"`
 	Error  *deviceObservationError `json:"error,omitempty"`
+	// ErrorSignature is Xcode's failure fingerprint, added in JSON version 6.
+	ErrorSignature string `json:"errorSignature,omitempty"`
 }
 
 type deviceObservationInfo struct {
@@ -391,7 +392,7 @@ func parseDeviceObservationEnvelope(payload []byte) (deviceObservationEnvelope, 
 	if envelope.Info.CommandType != "devicectl.device.info.apps" {
 		return deviceObservationEnvelope{}, fmt.Errorf("parse devicectl JSON output: unexpected command type")
 	}
-	if envelope.Info.JSONVersion != deviceObservationJSONVersion {
+	if version := envelope.Info.JSONVersion; version != 5 && version != 6 {
 		return deviceObservationEnvelope{}, fmt.Errorf("parse devicectl JSON output: unsupported JSON schema version %d", envelope.Info.JSONVersion)
 	}
 	if envelope.Info.Outcome == "" {

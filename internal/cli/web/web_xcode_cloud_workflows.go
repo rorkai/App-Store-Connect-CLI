@@ -324,6 +324,13 @@ Examples:
 				}
 
 				if err := client.UpdateCIWorkflow(requestCtx, teamID, pid, wfID, payload); err != nil {
+					if webAppCreateOutcomeUnknown(err) {
+						return shared.WithRecoveryTemplate(
+							&shared.MutationOutcomeUnknownError{Err: fmt.Errorf("workflow %q may have been created: %w", wfID, err)},
+							`Rerun the same command with --workflow-id "WORKFLOW_ID": it stops if that workflow already exists. Without it, a rerun can create a second workflow.`,
+							"WORKFLOW_ID", wfID,
+						)
+					}
 					return err
 				}
 

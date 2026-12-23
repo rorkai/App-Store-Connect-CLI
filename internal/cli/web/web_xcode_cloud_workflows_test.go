@@ -8,10 +8,12 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -1311,5 +1313,41 @@ func TestWorkflowsGroupReturnsErrHelp(t *testing.T) {
 	err := cmd.Exec(context.Background(), nil)
 	if !errors.Is(err, flag.ErrHelp) {
 		t.Fatalf("expected flag.ErrHelp, got %v", err)
+	}
+}
+
+func TestWorkflowsCreateUnknownOutcomeNamesGeneratedID(t *testing.T) {
+	origResolveSession := resolveSessionFn
+	t.Cleanup(func() { resolveSessionFn = origResolveSession })
+
+	payloadPath := filepath.Join(t.TempDir(), "workflow.json")
+	if err := os.WriteFile(payloadPath, []byte(`{"name":"Nightly Build"}`), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	var workflowID string
+	resolveSessionFn = func(context.Context, string, string, string) (*webcore.AuthSession, string, error) {
+		return &webcore.AuthSession{
+			PublicProviderID: "team-uuid",
+			Client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				workflowID = req.URL.Path[strings.LastIndex(req.URL.Path, "/")+1:]
+				return &http.Response{StatusCode: http.StatusGatewayTimeout, Header: http.Header{}, Body: http.NoBody, Request: req}, nil
+			})},
+		}, "cache", nil
+	}
+
+	d, _, _ := newWebTestDeps()
+	cmd := webXcodeCloudWorkflowCreateCommand(d)
+	if err := cmd.FlagSet.Parse([]string{"--product-id", "prod-1", "--file", payloadPath}); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+	err := cmd.Exec(context.Background(), nil)
+	if err == nil || workflowID == "" {
+		t.Fatalf("Exec() error = %v, workflow ID = %q, want a failed create", err, workflowID)
+	}
+	if !strings.Contains(err.Error(), workflowID) {
+		t.Fatalf("error = %v, want it to name workflow %s", err, workflowID)
+	}
+	if hint := errfmt.Classify(err).Hint; !strings.Contains(hint, `--workflow-id "`+workflowID+`"`) {
+		t.Fatalf("hint = %q, want a rerun with the same workflow ID", hint)
 	}
 }

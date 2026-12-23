@@ -50,6 +50,22 @@ func TestTestFlightDistributionEditRejectsRemovedExternalTestingFlag(t *testing.
 	}
 }
 
+func TestTestFlightGroupsCompatibilityViewPrintsFalse(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/betaGroups/group-1/betaRecruitmentCriterionCompatibleBuildCheck"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"betaRecruitmentCriterionCompatibleBuildChecks","id":"group-1","attributes":{"hasCompatibleBuild":false}}}`))
+
+	stdout, _, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "groups", "compatibility", "view", "--group-id", "group-1", "--output", "json")
+	if err != nil {
+		t.Fatalf("run error: %v", err)
+	}
+	if !strings.Contains(stdout, `"hasCompatibleBuild":false`) {
+		t.Fatalf("expected hasCompatibleBuild false in output, got %q", stdout)
+	}
+}
+
 func TestTestFlightRecruitmentSetUpdatesExisting(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 

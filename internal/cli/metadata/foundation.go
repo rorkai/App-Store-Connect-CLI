@@ -296,6 +296,34 @@ func ReadVersionLocalizationFile(path string) (VersionLocalization, error) {
 	return DecodeVersionLocalization(data)
 }
 
+// ReadVersionLocalizationFileWithNulls reads canonical version JSON and also
+// names the fields whose value is null, which the decoded localization cannot
+// tell from fields that are missing.
+func ReadVersionLocalizationFileWithNulls(path string) (VersionLocalization, []string, error) {
+	data, err := readFileNoFollow(path)
+	if err != nil {
+		return VersionLocalization{}, nil, err
+	}
+	localization, err := DecodeVersionLocalization(data)
+	if err != nil {
+		return VersionLocalization{}, nil, err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return VersionLocalization{}, nil, fmt.Errorf("decode version localization: %w", err)
+	}
+	var nulls []string
+	for _, field := range versionPlanFields {
+		for key, value := range raw {
+			if strings.EqualFold(key, field) && isJSONNull(value) {
+				nulls = append(nulls, field)
+				break
+			}
+		}
+	}
+	return localization, nulls, nil
+}
+
 // AppInfoLocalizationFilePath resolves canonical app-info file path.
 func AppInfoLocalizationFilePath(rootDir, locale string) (string, error) {
 	base, err := validateRootDir(rootDir)

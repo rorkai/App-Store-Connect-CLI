@@ -354,7 +354,7 @@ func webDeveloperKeySaveCommand(d *shared.Deps, kind developerKeyKind, create bo
 		fileName := "AuthKey_" + keyID + ".p8"
 		reservation, err := root.CreateNewFileAtomicWithIdentity(fileName, nil, 0o600)
 		if err != nil {
-			return fmt.Errorf("key %s exists, but destination %s could not be reserved; P8 was not downloaded. Recover with %s download --key-id %s --output-dir OTHER_DIR --confirm; do not rerun create: %w", keyID, filepath.Join(root.Path(), fileName), kind.group, keyID, err)
+			return fmt.Errorf("key %s exists, but destination %s could not be reserved; P8 was not downloaded. Recover with asc web %s download --key-id %s --output-dir OTHER_DIR --confirm; do not rerun create: %w", keyID, filepath.Join(root.Path(), fileName), kind.group, keyID, err)
 		}
 		defer func() { _ = root.RemoveFileIfSameIdentity(fileName, reservation) }()
 		p8, err := kind.download(requestCtx, client, keyID)

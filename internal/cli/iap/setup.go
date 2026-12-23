@@ -584,17 +584,31 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 			Message: "used existing price schedule",
 		})
 	} else if hasPricing {
-		priceScheduleCtx, priceScheduleCancel := d.Timeout(ctx)
-		priceScheduleResp, err := client.CreateInAppPurchasePriceSchedule(priceScheduleCtx, result.IAPID, asc.InAppPurchasePriceScheduleCreateAttributes{
-			BaseTerritoryID: opts.BaseTerritory,
-			Prices: []asc.InAppPurchasePriceSchedulePrice{
-				{
-					PricePointID: result.ResolvedPricePointID,
-					StartDate:    opts.StartDate,
-				},
+		scheduleID, _, err := shared.RunReconciledMutationNoReplayWith(ctx, d,
+			func(requestCtx context.Context) (string, error) {
+				resp, err := client.CreateInAppPurchasePriceSchedule(requestCtx, result.IAPID, asc.InAppPurchasePriceScheduleCreateAttributes{
+					BaseTerritoryID: opts.BaseTerritory,
+					Prices: []asc.InAppPurchasePriceSchedulePrice{
+						{
+							PricePointID: result.ResolvedPricePointID,
+							StartDate:    opts.StartDate,
+						},
+					},
+				})
+				if err != nil {
+					return "", err
+				}
+				return resp.Data.ID, nil
 			},
-		})
-		priceScheduleCancel()
+			func(readCtx context.Context) (string, bool, error) {
+				requestCtx, cancel := d.Timeout(readCtx)
+				defer cancel()
+				return findExistingIAPSetupPriceSchedule(requestCtx, client, result.IAPID, result.ResolvedPricePointID, opts)
+			},
+		)
+		if unknown := shared.UnknownPriceScheduleOutcome(ctx, err); unknown != nil {
+			return failIAPSetupStep(result, iapSetupStepCreatePriceSchedule, unknown, "create price schedule")
+		}
 		if err != nil {
 			result.Status = "error"
 			result.Error = err.Error()
@@ -607,7 +621,7 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 			return result, fmt.Errorf("iap setup: failed to create price schedule: %w", err)
 		}
 
-		result.PriceScheduleID = strings.TrimSpace(priceScheduleResp.Data.ID)
+		result.PriceScheduleID = strings.TrimSpace(scheduleID)
 		result.Steps = append(result.Steps, iapSetupStepResult{
 			Name:   iapSetupStepCreatePriceSchedule,
 			Status: "completed",

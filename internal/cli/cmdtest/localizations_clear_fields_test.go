@@ -111,6 +111,28 @@ func TestLocalizationsUpdateClearsNullableFields(t *testing.T) {
 	}
 }
 
+func TestLocalizationsUpdateWarnsAboutEmptyFieldLeftUnchanged(t *testing.T) {
+	setupLocUpdateAuth(t)
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.PATCH("/v1/appStoreVersionLocalizations/loc-1").JSONBody(`{"data":{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"description":"Updated"}}}`),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US","description":"Updated"}}}`))
+
+	_, stderr := captureOutput(t, func() {
+		if code := cmd.Run([]string{"localizations", "update", "--id", "loc-1", "--description", "Updated", "--whats-new", "", "--promotional-text", ""}, "1.2.3"); code != cmd.ExitSuccess {
+			t.Fatalf("exit code = %d, want success", code)
+		}
+	})
+	for _, want := range []string{
+		"Warning: --whats-new is empty",
+		"Warning: --promotional-text is empty, so that field is left unchanged; to remove the promotional text, pass --clear-promotional-text --confirm",
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr = %q, want %q", stderr, want)
+		}
+	}
+}
+
 func TestLocalizationsUpdateRequiresConfirmForClearBeforeClient(t *testing.T) {
 	clientCalls := 0
 	t.Cleanup(shared.SetASCClientFactoryForTesting(func() (*asc.Client, error) {

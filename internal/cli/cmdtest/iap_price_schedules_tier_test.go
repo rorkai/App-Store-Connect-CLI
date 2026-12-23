@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -94,7 +95,7 @@ func TestIAPPriceSchedulesCreateUsesCanonicalErrorPrefix(t *testing.T) {
 	reg := asctest.NewRegistry(t)
 	reg.Install()
 	reg.Register(asctest.POST("/v1/inAppPurchasePriceSchedules").JSONBody(`{"data":{"type":"inAppPurchasePriceSchedules","relationships":{"inAppPurchase":{"data":{"type":"inAppPurchases","id":"9000000003"}},"baseTerritory":{"data":{"type":"territories","id":"USA"}},"manualPrices":{"data":[{"type":"inAppPurchasePrices","id":"${local-manual-price-1}"}]}}},"included":[{"type":"inAppPurchasePrices","id":"${local-manual-price-1}","attributes":{},"relationships":{"inAppPurchaseV2":{"data":{"type":"inAppPurchases","id":"9000000003"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"PP1"}}}}]}`),
-		asctest.JSON(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"INTERNAL_ERROR","title":"boom"}]}`))
+		asctest.JSON(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"ENTITY_ERROR","title":"boom"}]}`))
 
 	_, _, err := runCommand(t, []string{
 		"iap", "pricing", "schedules", "create",
@@ -110,6 +111,35 @@ func TestIAPPriceSchedulesCreateUsesCanonicalErrorPrefix(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "iap price-schedules create:") {
 		t.Fatalf("expected legacy error prefix to be removed, got %q", err.Error())
+	}
+}
+
+// A lost reply to the one write must not read as a refusal: the schedule may
+// already hold the new prices.
+func TestPriceScheduleCreateReportsALostReplyAsUnknown(t *testing.T) {
+	for _, args := range [][]string{
+		{"iap", "pricing", "schedules", "create", "--iap-id", "9000000003", "--base-territory", "USA", "--prices", "PP1"},
+		{"pricing", "schedule", "create", "--app", "app-1", "--base-territory", "USA", "--price-point", "PP1"},
+	} {
+		t.Run(args[0], func(t *testing.T) {
+			setupAuth(t)
+			writes := 0
+			installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Method != http.MethodPost || !strings.HasSuffix(req.URL.Path, "riceSchedules") {
+					t.Fatalf("unexpected request: %s %s", req.Method, req.URL)
+				}
+				writes++
+				return nil, context.DeadlineExceeded
+			}))
+
+			_, _, err := runCommand(t, args)
+			if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); !unknown || writes != 1 {
+				t.Fatalf("error = %v after %d writes, want an unknown outcome after one", err, writes)
+			}
+			if strings.Contains(err.Error(), "failed to create") || !strings.Contains(err.Error(), "read the current prices before retrying") {
+				t.Fatalf("error = %q, want advice to read the current prices and no claim of failure", err)
+			}
+		})
 	}
 }
 

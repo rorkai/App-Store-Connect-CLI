@@ -561,7 +561,11 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 			DryRun:               opts.DryRun,
 		})
 		if copyErr != nil {
-			return stepOutcome{}, fmt.Errorf("apply metadata: %w", copyErr)
+			outcome := stepOutcome{}
+			if copySummary != nil {
+				outcome.Details = map[string]any{"summary": copySummary}
+			}
+			return outcome, fmt.Errorf("apply metadata: %w", copyErr)
 		}
 
 		status := "ok"

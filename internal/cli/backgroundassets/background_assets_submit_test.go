@@ -270,6 +270,20 @@ func TestResolveBackgroundAssetSubmitItems_ExplicitVersionIDs(t *testing.T) {
 	}
 }
 
+func TestResolveBackgroundAssetSubmitItems_AssetPackIdentifierExactMatch(t *testing.T) {
+	// The list response also holds packs that were not named.
+	items, err := resolveBackgroundAssetSubmitItems(context.Background(), backgroundAssetSubmitResolver{d: newBackgroundAssetsTestDeps(nil), client: newFakeSubmitClient()}, backgroundAssetSubmitSelection{
+		appID:                "APP",
+		assetPackIdentifiers: []string{"stamps.us"},
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(items) != 1 || items[0].BackgroundAssetID != "asset-1" {
+		t.Fatalf("expected only asset-1 for stamps.us, got %+v", items)
+	}
+}
+
 func TestResolveBackgroundAssetSubmitItems_AssetPackIdentifierMissing(t *testing.T) {
 	client := newFakeSubmitClient()
 	_, err := resolveBackgroundAssetSubmitItems(context.Background(), backgroundAssetSubmitResolver{d: newBackgroundAssetsTestDeps(nil), client: client}, backgroundAssetSubmitSelection{

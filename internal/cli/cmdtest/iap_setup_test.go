@@ -20,6 +20,7 @@ import (
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 type iapSetupOutput struct {
@@ -2206,6 +2207,48 @@ func TestIAPSetupRerunCreatesOnlyMissingAvailability(t *testing.T) {
 	}
 	if result.Status != "ok" || result.IAPID != "iap-1" || result.AvailabilityID != "avail-1" || result.Verification.AvailabilityVerified == nil || !*result.Verification.AvailabilityVerified {
 		t.Fatalf("expected verified new availability on the existing iap-1, got %s", stdout)
+	}
+}
+
+// When the reply to the price schedule write is lost, setup reads the schedule
+// back: it continues if the price is there and never sends the write again.
+func TestIAPSetupSettlesALostPriceScheduleReply(t *testing.T) {
+	for _, applied := range []bool{true, false} {
+		t.Run(fmt.Sprintf("applied=%t", applied), func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			fake := newExistingIAPSetupCatalog(t)
+			fake.priceScheduleID = ""
+			writes := 0
+			asctest.SwapDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Method != http.MethodPost || req.URL.Path != "/v1/inAppPurchasePriceSchedules" {
+					return fake.RoundTrip(req)
+				}
+				writes++
+				if applied {
+					fake.priceScheduleID = "sched-1"
+				}
+				return nil, context.DeadlineExceeded
+			}))
+
+			stdout, _, err := runCommand(t, existingIAPSetupArgs(t))
+			if writes != 1 {
+				t.Fatalf("price schedule writes = %d, want 1", writes)
+			}
+			if _, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err); unknown == applied || (err == nil) != applied {
+				t.Fatalf("error = %v (unknown outcome: %t), want an unknown outcome only when the price is not there", err, unknown)
+			}
+			var result iapSetupOutput
+			if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+				t.Fatalf("parse setup result: %v\nstdout=%q", err, stdout)
+			}
+			if applied && (result.Status != "ok" || result.PriceScheduleID != "sched-1") {
+				t.Fatalf("expected the applied schedule in the receipt, got %s", stdout)
+			}
+			if !applied && (result.Status != "error" || !strings.Contains(stdout, "read the current prices before retrying")) {
+				t.Fatalf("expected advice to read the current prices, got %s", stdout)
+			}
+		})
 	}
 }
 

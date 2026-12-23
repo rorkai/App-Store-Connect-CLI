@@ -437,6 +437,76 @@ func TestDeviceURLSessionReportsUnrecoveredAPIFailure(t *testing.T) {
 	}
 }
 
+func TestDevicesRegisterWarnsAboutDisabledDevice(t *testing.T) {
+	client := newDeviceURLTestClient(t, func(req *http.Request) *http.Response {
+		if req.Method != http.MethodGet {
+			t.Errorf("unexpected %s %s", req.Method, req.URL.Path)
+		}
+		return deviceURLJSON(http.StatusOK, `{"data":[{"type":"devices","id":"device-1","attributes":{"name":"Old iPhone","udid":"ABC123","platform":"IOS","status":"DISABLED"}}]}`)
+	})
+	const want = `asc devices update --id "device-1" --status ENABLED`
+
+	for _, command := range []string{"register", "register-batch"} {
+		t.Run(command, func(t *testing.T) {
+			d := newTestDeps()
+			d.Client = func() (*asc.Client, error) { return client, nil }
+			cmd := newDevicesRegisterCommand(d)
+			args := []string{"--name", "iPhone", "--udid", "ABC123", "--platform", "IOS", "--output", "json"}
+			if command == "register-batch" {
+				cmd = newDevicesRegisterBatchCommand(d)
+				args = []string{"--file", writeDeviceBatchTestFile(t, "ABC123\tiPhone\tIOS\n"), "--confirm", "--output", "json"}
+			}
+			if err := cmd.FlagSet.Parse(args); err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Exec(context.Background(), nil); err != nil {
+				t.Fatal(err)
+			}
+			if stderr := d.IO.ErrOut.(*bytes.Buffer).String(); !strings.Contains(stderr, want) {
+				t.Fatalf("stderr = %q, want %q", stderr, want)
+			}
+		})
+	}
+
+	t.Run("register --via-url", func(t *testing.T) {
+		read, write, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { write.Close(); read.Close() })
+		lines := scanDeviceURLLines(read)
+		d := &shared.Deps{IO: &shared.IO{Out: io.Discard, ErrOut: write}, Timeout: shared.ContextWithTimeout}
+		urls := make(chan string, 1)
+		go func() {
+			for line := range lines {
+				if strings.HasPrefix(line, "http://") {
+					urls <- line
+					return
+				}
+			}
+		}()
+		pageURL, cancel, done := startDeviceURLTestRunner(t, urls, func(ctx context.Context) error {
+			_, err := serveDeviceRegistration(ctx, d, deviceURLServeOptions{Listen: "127.0.0.1:0", TTL: time.Minute, Platform: "IOS", Confirm: true, Client: client})
+			return err
+		})
+		if status, body := postDeviceURLCallback(t, deviceURLProfileCallback(t, pageURL), "ABC123"); status != http.StatusOK {
+			t.Fatalf("callback status=%d body=%s", status, body)
+		}
+		cancel()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		write.Close()
+		var stderr strings.Builder
+		for line := range lines {
+			stderr.WriteString(line + "\n")
+		}
+		if !strings.Contains(stderr.String(), want) {
+			t.Fatalf("stderr = %q, want %q", stderr.String(), want)
+		}
+	})
+}
+
 func TestDeviceURLCommandHonorsName(t *testing.T) {
 	d, urls := newDeviceURLTestDeps(t, io.Discard)
 	cmd := newDevicesRegisterCommand(d)

@@ -459,13 +459,15 @@ func configureScopedPromotedPurchasesLinkCommand(cmd *ffcli.Command, cfg ScopedP
 	cmd.ShortHelp = fmt.Sprintf("Link or clear promoted purchases for %s while preserving %s.", cfg.ProductPlural, otherProductPlural(cfg.ProductType))
 	cmd.LongHelp = fmt.Sprintf(`Link or clear promoted purchases for %s on an app.
 
-Only promoted purchases attached to %s are modified. Existing promoted purchases
+--promoted-purchase-id is the complete new list for %s and replaces the current
+one, so include the ID of every promoted purchase you want to keep. Run
+%s list --app "APP_ID" --paginate to see it first. Existing promoted purchases
 for %s are preserved.
 
 Examples:
   %s link --app "APP_ID" --promoted-purchase-id "PROMO_ID"
   %s link --app "APP_ID" --promoted-purchase-id "PROMO_1,PROMO_2"
-  %s link --app "APP_ID" --clear --confirm`, cfg.ProductPlural, cfg.ProductPlural, otherProductPlural(cfg.ProductType), cfg.PathPrefix, cfg.PathPrefix, cfg.PathPrefix)
+  %s link --app "APP_ID" --clear --confirm`, cfg.ProductPlural, cfg.ProductPlural, cfg.PathPrefix, otherProductPlural(cfg.ProductType), cfg.PathPrefix, cfg.PathPrefix, cfg.PathPrefix)
 
 	cmd.Exec = func(ctx context.Context, args []string) error {
 		appID := d.ResolveAppID(stringFlagValue(cmd.FlagSet, "app"))

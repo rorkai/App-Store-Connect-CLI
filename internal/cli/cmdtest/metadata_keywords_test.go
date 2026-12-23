@@ -475,6 +475,64 @@ func TestMetadataKeywordsImportCSVNormalizesRowDuplicatesAndChineseCommas(t *tes
 	}
 }
 
+func TestMetadataKeywordsImportReadsProviderInput(t *testing.T) {
+	const bom = "\ufeff"
+	tests := []struct {
+		name       string
+		format     string
+		input      string
+		wantLocale string
+	}{
+		{name: "text with a byte order mark", format: "text", input: bom + "habit tracker,mood journal", wantLocale: "en-US"},
+		{name: "quoted csv header with a byte order mark", format: "csv", input: bom + "\"locale\",\"keywords\"\nfr-FR,\"habit tracker,mood journal\"\n", wantLocale: "fr-FR"},
+		{name: "json with a byte order mark", format: "json", input: bom + `[{"locale":"fr-FR","keywords":"habit tracker,mood journal"}]`, wantLocale: "fr-FR"},
+		{name: "json language field", format: "json", input: `[{"language":"fr-FR","keywords":"habit tracker,mood journal"}]`, wantLocale: "fr-FR"},
+		{name: "json lang field", format: "json", input: `{"lang":"fr-FR","keywords":"habit tracker,mood journal"}`, wantLocale: "fr-FR"},
+		{name: "json locale key wins over a language field", format: "json", input: `{"fr-FR":{"language":"French","keywords":"habit tracker,mood journal"}}`, wantLocale: "fr-FR"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			inputPath := filepath.Join(t.TempDir(), "keywords")
+			if err := os.WriteFile(inputPath, []byte(test.input), 0o644); err != nil {
+				t.Fatalf("write input: %v", err)
+			}
+
+			root := RootCommand("1.2.3")
+			root.FlagSet.SetOutput(io.Discard)
+			stdout, _ := captureOutput(t, func() {
+				if err := root.Parse([]string{
+					"metadata", "keywords", "import",
+					"--dir", t.TempDir(),
+					"--version", "1.2.3",
+					"--input", inputPath,
+					"--format", test.format,
+					"--locale", "en-US",
+					"--dry-run",
+				}); err != nil {
+					t.Fatalf("parse error: %v", err)
+				}
+				if err := root.Run(context.Background()); err != nil {
+					t.Fatalf("run error: %v", err)
+				}
+			})
+
+			var payload struct {
+				Results []struct {
+					Locale       string `json:"locale"`
+					KeywordField string `json:"keywordField"`
+				} `json:"results"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+				t.Fatalf("unmarshal output: %v\nstdout=%q", err, stdout)
+			}
+			if len(payload.Results) != 1 || payload.Results[0].Locale != test.wantLocale || payload.Results[0].KeywordField != "habit tracker,mood journal" {
+				t.Fatalf("results = %+v, want the two keywords for %s", payload.Results, test.wantLocale)
+			}
+		})
+	}
+}
+
 func TestMetadataKeywordsImportCSVAcceptsUTF8BOMHeader(t *testing.T) {
 	dir := t.TempDir()
 	inputPath := filepath.Join(t.TempDir(), "keywords-bom.csv")

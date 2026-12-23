@@ -170,7 +170,7 @@ func waitForAssetDeliveryState(ctx context.Context, assetID string, fetch func(c
 			}
 		}
 		return struct{}{}, false, nil
-	}, asc.PollOptions{})
+	}, asc.PollOptions{Tolerate: asc.IsTransientWaitError})
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
 			return lastState, fmt.Errorf("canceled waiting for asset %s delivery: %w", assetID, err)

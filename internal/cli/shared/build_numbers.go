@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -119,13 +120,15 @@ func resolveNextBuildNumberTo(ctx context.Context, stderr io.Writer, resolveApp 
 		number *string
 		ok     bool
 		err    error
+		// skipped is printed after the scan, which runs beside the build scan.
+		skipped []asc.Resource[asc.BuildUploadAttributes]
 	}
 	uploadsCtx, cancelUploads := context.WithCancel(scanCtx)
 	defer cancelUploads()
 	uploadsDone := make(chan uploadScan, 1)
 	go func() {
 		var scan uploadScan
-		scan.value, scan.number, scan.ok, scan.err = findLatestBuildUploadNumber(
+		scan.value, scan.number, scan.ok, scan.skipped, scan.err = findLatestBuildUploadNumber(
 			uploadsCtx,
 			client,
 			selection.ResolvedAppID,
@@ -167,6 +170,9 @@ func resolveNextBuildNumberTo(ctx context.Context, stderr io.Writer, resolveApp 
 	uploads := <-uploadsDone
 	if uploads.err != nil {
 		return nil, uploads.err
+	}
+	for _, upload := range uploads.skipped {
+		skipped.warn("build upload", upload.ID, upload.Attributes.CFBundleVersion)
 	}
 	latestUploadValue, latestUploadNumber, hasUpload := uploads.value, uploads.number, uploads.ok
 	if hasUpload {
@@ -264,6 +270,10 @@ func resolveBuildSelectionScope(ctx context.Context, stderr io.Writer, resolveAp
 	}, nil
 }
 
+// latestBuildVersionsPerRequest bounds the version IDs in one builds filter, so
+// an app with many versions does not produce an oversized URL.
+const latestBuildVersionsPerRequest = 100
+
 func resolveLatestBuildSelection(ctx context.Context, stderr io.Writer, resolveApp func(string) string, client *asc.Client, opts LatestBuildSelectionOptions, allowEmpty bool) (*latestBuildSelectionResult, error) {
 	selection, err := resolveBuildSelectionScope(ctx, stderr, resolveApp, client, opts, allowEmpty)
 	if err != nil {
@@ -294,45 +304,18 @@ func resolveLatestBuildSelection(ctx context.Context, stderr io.Writer, resolveA
 		if latestBuild == nil && !allowEmpty {
 			return nil, noLatestBuildFound(resolvedAppID, opts)
 		}
-	} else if len(preReleaseVersionIDs) == 1 {
-		buildOpts := []asc.BuildsOption{
-			asc.WithBuildsSort("-uploadedDate"),
-			asc.Limit[asc.BuildsOption](1),
-			asc.WithBuildsPreReleaseVersion(preReleaseVersionIDs[0]),
+	} else {
+		limit := 1
+		if len(preReleaseVersionIDs) > 1 {
+			// Builds of different versions can share an upload time; read a few
+			// so the tie is broken by ID below.
+			limit = 10
 		}
-		if len(opts.ProcessingStateValues) > 0 {
-			buildOpts = append(buildOpts, asc.WithBuildsProcessingStates(opts.ProcessingStateValues))
-		}
-		if opts.BuildAudienceType != "" {
-			buildOpts = append(buildOpts, asc.WithBuildsAudienceType(opts.BuildAudienceType))
-		}
-		if opts.ExcludeExpired {
-			buildOpts = append(buildOpts, asc.WithBuildsExpired(false))
-		}
-		requestCtx, cancel := contextWithTimeout(ctx)
-		builds, err := client.GetBuilds(requestCtx, resolvedAppID, buildOpts...)
-		cancel()
-		if err != nil {
-			return nil, fmt.Errorf("failed to fetch: %w", err)
-		}
-		if len(builds.Data) == 0 {
-			if !allowEmpty {
-				return nil, noLatestBuildFound(resolvedAppID, opts)
-			}
-		} else {
-			latestBuild = &asc.BuildResponse{
-				Data:  builds.Data[0],
-				Links: builds.Links,
-			}
-		}
-	} else if len(preReleaseVersionIDs) > 1 {
-		var newestBuild *asc.Resource[asc.BuildAttributes]
-
-		for _, prvID := range preReleaseVersionIDs {
+		for versionIDs := range slices.Chunk(preReleaseVersionIDs, latestBuildVersionsPerRequest) {
 			buildOpts := []asc.BuildsOption{
 				asc.WithBuildsSort("-uploadedDate"),
-				asc.Limit[asc.BuildsOption](1),
-				asc.WithBuildsPreReleaseVersion(prvID),
+				asc.Limit[asc.BuildsOption](limit),
+				asc.WithBuildsPreReleaseVersions(versionIDs),
 			}
 			if len(opts.ProcessingStateValues) > 0 {
 				buildOpts = append(buildOpts, asc.WithBuildsProcessingStates(opts.ProcessingStateValues))
@@ -349,23 +332,17 @@ func resolveLatestBuildSelection(ctx context.Context, stderr io.Writer, resolveA
 			if err != nil {
 				return nil, fmt.Errorf("failed to fetch: %w", err)
 			}
-			if len(builds.Data) > 0 {
-				candidate := builds.Data[0]
-				if newestBuild == nil || isMoreRecentUploadedBuild(candidate, *newestBuild) {
-					selected := candidate
-					newestBuild = &selected
+			for _, candidate := range builds.Data {
+				if latestBuild == nil || isMoreRecentUploadedBuild(candidate, latestBuild.Data) {
+					latestBuild = &asc.BuildResponse{Data: candidate}
+					if len(preReleaseVersionIDs) == 1 {
+						latestBuild.Links = builds.Links
+					}
 				}
 			}
 		}
-
-		if newestBuild == nil {
-			if !allowEmpty {
-				return nil, noLatestBuildFound(resolvedAppID, opts)
-			}
-		} else {
-			latestBuild = &asc.BuildResponse{
-				Data: *newestBuild,
-			}
+		if latestBuild == nil && !allowEmpty {
+			return nil, noLatestBuildFound(resolvedAppID, opts)
 		}
 	}
 
@@ -535,7 +512,7 @@ func findHighestProcessedBuildNumber(
 			}
 			parsed, ok := parseProcessedBuildNumber(build.Attributes.Version)
 			if !ok {
-				skipped.warn(build.ID, build.Attributes.Version)
+				skipped.warn("processed build", build.ID, build.Attributes.Version)
 				continue
 			}
 			if !hasBuild || parsed.Compare(highestValue) > 0 {
@@ -1000,7 +977,9 @@ func ParseBuildTimestamp(value string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("invalid time %q", trimmed)
 }
 
-func findLatestBuildUploadNumber(ctx context.Context, client *asc.Client, appID string, versions []string, platform string) (buildNumber, *string, bool, error) {
+// findLatestBuildUploadNumber also returns the uploads it skipped because
+// their build number is not numeric.
+func findLatestBuildUploadNumber(ctx context.Context, client *asc.Client, appID string, versions []string, platform string) (buildNumber, *string, bool, []asc.Resource[asc.BuildUploadAttributes], error) {
 	opts := []asc.BuildUploadsOption{
 		asc.WithBuildUploadsStates([]string{"AWAITING_UPLOAD", "PROCESSING", "COMPLETE"}),
 		asc.Limit[asc.BuildUploadsOption](200),
@@ -1016,12 +995,13 @@ func findLatestBuildUploadNumber(ctx context.Context, client *asc.Client, appID 
 	uploads, err := client.GetBuildUploads(firstPageCtx, appID, opts...)
 	firstPageCancel()
 	if err != nil {
-		return buildNumber{}, nil, false, buildUploadHistoryError(appID, "failed to fetch build uploads", err)
+		return buildNumber{}, nil, false, nil, buildUploadHistoryError(appID, "failed to fetch build uploads", err)
 	}
 
 	var latestUploadValue buildNumber
 	var latestUploadNumber *string
 	hasUpload := false
+	var skipped []asc.Resource[asc.BuildUploadAttributes]
 
 	processPage := func(page *asc.BuildUploadsResponse) error {
 		for _, upload := range page.Data {
@@ -1030,7 +1010,11 @@ func findLatestBuildUploadNumber(ctx context.Context, client *asc.Client, appID 
 			}
 			parsed, err := parseBuildNumber(upload.Attributes.CFBundleVersion, fmt.Sprintf("build upload %s", upload.ID))
 			if err != nil {
-				return err
+				if !hasNonNumericCharacter(upload.Attributes.CFBundleVersion) {
+					return err
+				}
+				skipped = append(skipped, upload)
+				continue
 			}
 			if !hasUpload || parsed.Compare(latestUploadValue) > 0 {
 				latestUploadValue = parsed
@@ -1054,10 +1038,10 @@ func findLatestBuildUploadNumber(ctx context.Context, client *asc.Client, appID 
 		return processPage(resp)
 	})
 	if err != nil {
-		return buildNumber{}, nil, false, buildUploadHistoryError(appID, "failed to paginate build uploads", err)
+		return buildNumber{}, nil, false, nil, buildUploadHistoryError(appID, "failed to paginate build uploads", err)
 	}
 
-	return latestUploadValue, latestUploadNumber, hasUpload, nil
+	return latestUploadValue, latestUploadNumber, hasUpload, skipped, nil
 }
 
 func buildUploadHistoryError(appID, operation string, err error) error {
@@ -1073,8 +1057,17 @@ func buildUploadHistoryError(appID, operation string, err error) error {
 	)
 }
 
-// skippedBuildNumberReporter warns once per processed build whose build number
-// cannot be interpreted as a positive integer, so a single legacy
+// hasNonNumericCharacter reports whether raw can never equal a computed build
+// number, which has only digits and periods. A missing number, or one too large
+// to compare, may be the next number or above it.
+func hasNonNumericCharacter(raw string) bool {
+	return strings.ContainsFunc(strings.TrimSpace(raw), func(r rune) bool {
+		return r != '.' && (r < '0' || r > '9')
+	})
+}
+
+// skippedBuildNumberReporter warns once per build or build upload whose build
+// number cannot be interpreted as a positive integer, so a single legacy
 // CFBundleVersion anywhere in an app's history never aborts build number
 // resolution.
 type skippedBuildNumberReporter struct {
@@ -1082,21 +1075,22 @@ type skippedBuildNumberReporter struct {
 	warned map[string]struct{}
 }
 
-func (r *skippedBuildNumberReporter) warn(buildID, rawBuildNumber string) {
+func (r *skippedBuildNumberReporter) warn(kind, id, rawBuildNumber string) {
 	if r == nil {
 		return
 	}
 	if r.warned == nil {
 		r.warned = make(map[string]struct{})
 	}
-	if _, seen := r.warned[buildID]; seen {
+	if _, seen := r.warned[kind+id]; seen {
 		return
 	}
-	r.warned[buildID] = struct{}{}
+	r.warned[kind+id] = struct{}{}
 	fmt.Fprintf(
 		r.stderr,
-		"Warning: skipping processed build %s: build number %q is not a positive integer\n",
-		buildID,
+		"Warning: skipping %s %s: build number %q is not a positive integer\n",
+		kind,
+		id,
 		rawBuildNumber,
 	)
 }

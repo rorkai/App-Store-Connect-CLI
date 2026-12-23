@@ -64,11 +64,17 @@ func TestClassify_MissingAuth(t *testing.T) {
 }
 
 func TestKeychainApprovalNeededDoesNotSuggestCreatingAnAPIKey(t *testing.T) {
-	err := shared.UnreadableKeychainError(auth.WrapKeychainAccessError(auth.ErrKeychainInteractionNotAllowed, "asc auth status --validate", ""))
+	for _, cause := range []error{auth.ErrKeychainInteractionNotAllowed, auth.ErrKeychainAccessDenied} {
+		err := shared.UnreadableKeychainError(auth.WrapKeychainAccessError(cause, "asc auth status --validate", ""))
 
-	stderr := FormatStderr(err)
-	if strings.Contains(stderr, auth.APIKeysURL) || !strings.Contains(stderr, "asc auth status --validate") || !strings.Contains(stderr, "Hint: With no profile selected, ASC_KEY_ID") {
-		t.Fatalf("stderr = %q, want the approval command and environment credentials, and no advice to create an API key", stderr)
+		stderr := FormatStderr(err)
+		if strings.Contains(stderr, auth.APIKeysURL) || !strings.Contains(stderr, "asc auth status --validate") || !strings.Contains(stderr, "Hint: With no profile selected, ASC_KEY_ID") {
+			t.Errorf("stderr = %q, want the approval command and environment credentials, and no advice to create an API key", stderr)
+		}
+		hint := JSONRecoveryHint("asc apps list", err)
+		if strings.Contains(hint, auth.APIKeysURL) || !strings.Contains(hint, "asc auth status --validate") || !strings.Contains(hint, "ASC_PRIVATE_KEY_PATH") {
+			t.Errorf("JSON hint = %q, want the approval command and environment credentials, and no advice to create an API key", hint)
+		}
 	}
 }
 

@@ -27,6 +27,7 @@ func Validate(input Input, strict bool) Report {
 	checks = append(checks, requiredFieldChecks(input.PrimaryLocale, input.VersionString, input.FirstVersion, input.VersionState, activeMonetization, input.VersionLocalizations, input.AppInfoLocalizations)...)
 	checks = append(checks, reviewDetailsChecks(input.ReviewDetails)...)
 	checks = append(checks, categoryChecks(input.AppInfoID, input.PrimaryCategoryID)...)
+	checks = append(checks, medicalDeviceStatusChecks(input.AppID, input.PrimaryCategoryID, input.AgeRatingDeclaration, input.AppAvailableTerritories)...)
 	checks = append(checks, contentRightsChecks(input.AppID, input.ContentRightsDeclaration)...)
 	checks = append(checks, buildChecks(input.Build)...)
 	checks = append(checks, buildSubmissionChecks(input.Build)...)
@@ -35,6 +36,7 @@ func Validate(input Input, strict bool) Report {
 		now = time.Now()
 	}
 	checks = append(checks, uploadRequirementChecks(input.Platform, input.Build, input.BuildSDKName, now)...)
+	checks = append(checks, onDemandResourcesChecks(input.OnDemandResources)...)
 	checks = append(checks, pricingChecks(input.AppID, input.PriceScheduleID, input.BasePriceMissing, input.BaseTerritory, input.PricingFetchSkipReason)...)
 	checks = append(checks, availabilityChecks(input.AppID, input.AvailabilityID, input.AvailableTerritories, input.AvailabilityFetchSkipReason)...)
 	checks = append(checks, screenshotPresenceChecks(input.PrimaryLocale, input.VersionLocalizations, input.ScreenshotSets)...)

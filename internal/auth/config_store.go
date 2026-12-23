@@ -556,3 +556,15 @@ func configCleanupPaths(includeGlobal bool) ([]string, error) {
 	}
 	return paths, nil
 }
+
+// ConfigHoldsUsableCredentials reports whether the config file selects
+// credentials for profile whose private key file can be read, so a run that
+// skips the keychain would find a key.
+func ConfigHoldsUsableCredentials(profile string) bool {
+	cfg, err := getCredentialsFromConfig(strings.TrimSpace(profile))
+	if err != nil {
+		return false
+	}
+	_, err = ReadValidatedKeyFile(cfg.PrivateKeyPath)
+	return err == nil
+}

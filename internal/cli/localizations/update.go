@@ -218,6 +218,7 @@ At least one field flag must be provided.`,
 					}
 					return d.UpdateFlagRequired(fs, name, subtitle, clearSubtitle, privacyPolicyURL, clearPrivacyPolicyURL, privacyChoicesURL, privacyPolicyText)
 				}
+				d.WarnEmptyUpdateFlags(fs, clearFlagAdvice(), appInfoFieldNames...)
 				return updateAppInfoLocalization(ctx, d, params)
 			case shared.LocalizationTypeVersion:
 				params := updateVersionParams{
@@ -249,6 +250,7 @@ At least one field flag must be provided.`,
 					}
 					return d.UpdateFlagRequired(fs, description, keywords, whatsNew, promotionalText, clearPromotionalText, supportURL, marketingURL)
 				}
+				d.WarnEmptyUpdateFlags(fs, clearFlagAdvice(), versionFieldNames...)
 				return updateVersionLocalization(ctx, d, params)
 			default:
 				return fmt.Errorf("localizations update: unsupported type %q", normalizedType)
@@ -269,6 +271,14 @@ var clearFlagRules = []struct {
 	{clearFlag: "clear-subtitle", setFlag: "subtitle", fieldLabel: "subtitle", supportedLocType: shared.LocalizationTypeAppInfo, supportedTypeLabel: "app-info"},
 	{clearFlag: "clear-privacy-policy-url", setFlag: "privacy-policy-url", fieldLabel: "privacy policy URL", supportedLocType: shared.LocalizationTypeAppInfo, supportedTypeLabel: "app-info"},
 	{clearFlag: "clear-promotional-text", setFlag: "promotional-text", fieldLabel: "promotional text", supportedLocType: shared.LocalizationTypeVersion, supportedTypeLabel: "version"},
+}
+
+func clearFlagAdvice() map[string]string {
+	advice := make(map[string]string, len(clearFlagRules))
+	for _, rule := range clearFlagRules {
+		advice[rule.setFlag] = fmt.Sprintf("to remove the %s, pass --%s --confirm", rule.fieldLabel, rule.clearFlag)
+	}
+	return advice
 }
 
 func validateClearFlags(d *shared.Deps, fs *flag.FlagSet, normalizedType string) error {

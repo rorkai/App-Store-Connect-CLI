@@ -63,6 +63,8 @@ type deviceURLServer struct {
 	// stream, when set, receives one JSON receipt line per device arrival.
 	stream    io.Writer
 	streamErr error
+	// warnings receives notes about devices already in App Store Connect.
+	warnings io.Writer
 	// maxDevices, when positive, ends the session once that many new devices
 	// are registered (or collected without --confirm). Duplicates and devices
 	// already in App Store Connect do not count.
@@ -119,6 +121,7 @@ func serveDeviceRegistration(ctx context.Context, d *shared.Deps, options device
 		publicURL:  publicURL,
 		seen:       map[string]struct{}{},
 		stream:     options.Stream,
+		warnings:   d.IO.ErrOut,
 		maxDevices: options.MaxDevices,
 		limitDone:  make(chan struct{}),
 	}
@@ -480,6 +483,9 @@ func (server *deviceURLServer) registerDeviceConfirm(ctx context.Context, name, 
 		return "", "", err
 	}
 	if existing != nil {
+		server.mu.Lock()
+		warnDisabledDevice(server.warnings, existing.Data)
+		server.mu.Unlock()
 		return "skipped", existing.Data.ID, nil
 	}
 	// Once sent, the create must finish even if the session ends, so the
