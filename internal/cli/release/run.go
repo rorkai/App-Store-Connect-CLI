@@ -699,7 +699,7 @@ func readBuildForValidation(ctx context.Context, client *asc.Client, buildID str
 	build, err := client.GetBuild(ctx, trimmedBuildID, asc.WithBuildInclude([]string{"app", "preReleaseVersion"}))
 	if err != nil {
 		if asc.IsNotFound(err) {
-			return nil, fmt.Errorf("build %s was not found", trimmedBuildID)
+			return nil, shared.NewErrorWithCause(fmt.Errorf("build %s was not found", trimmedBuildID), err)
 		}
 		return nil, fmt.Errorf("resolve app for build %s: %w", trimmedBuildID, err)
 	}
