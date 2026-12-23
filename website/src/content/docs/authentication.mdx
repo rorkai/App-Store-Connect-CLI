@@ -302,13 +302,20 @@ When config is consulted, its path is selected in this order:
 2. The nearest `.asc/config.json` found from the current directory upward
 3. `~/.asc/config.json`
 
-When `ASC_CONFIG_PATH` is unset, an empty local config can fall back to global credentials. Once the local config contains any credential fields, it intentionally shadows the global credential store; incomplete credential data can therefore error instead of falling back. Setting `ASC_CONFIG_PATH` disables global fallback entirely.
+When `ASC_CONFIG_PATH` is unset, an empty local config can fall back to global credentials. Once the local config contains any credential fields, it intentionally shadows the credentials in `~/.asc/config.json`, but not the keychain; incomplete credential data can therefore error instead of falling back. A local config that only names a default profile (`default_key_name`) selects that profile from the global credentials. Setting `ASC_CONFIG_PATH` disables global fallback entirely.
 
 The upward search in step 2 does not stop at your home directory. When the current directory is inside your account's home directory, it reaches that account's `~/.asc/config.json` even if `HOME` points somewhere else, so overriding `HOME` does not isolate `asc` from your stored config. `asc` prints a warning when this happens; a future release will stop treating that file as a local config when `HOME` points elsewhere. To isolate a CI job, sandbox, agent, or test run from stored config, set `ASC_CONFIG_PATH` to an absolute path (it does not need to exist) and set `ASC_BYPASS_KEYCHAIN=1`.
 
 `asc auth login --bypass-keychain` or a truthy `ASC_BYPASS_KEYCHAIN` controls where that login writes: the `ASC_CONFIG_PATH` file when it is set, otherwise the global config, or local config with `--local`. `asc auth init` writes its template to the same default file. An explicit `--local` still writes `./.asc/config.json` when `ASC_CONFIG_PATH` is set, and prints a warning because later commands read only the `ASC_CONFIG_PATH` file. The environment variable also controls how later commands read credentials; the login flag does not persist the read behavior.
 
-Within stored credentials, an explicitly selected profile wins. Without one, `asc` uses the stored default, or the only stored credential when exactly one exists. Multiple credentials without a default are never selected arbitrarily; resolution either errors or uses an allowed environment fallback.
+Within stored credentials, an explicitly selected profile wins. Without one, `asc` uses the default profile (`default_key_name` in the config file, set by `asc auth switch`). It looks for either name in the keychain first and then in the config file. A default that names no stored credential is never replaced by another stored credential.
+
+When no profile is selected and no default is set, `asc` looks at one store at a time:
+
+1. **Keychain**, unless it is bypassed or unavailable. If it holds exactly one credential, `asc` uses that one, even when the config file holds a different one. If it holds several, `asc` refuses to pick and does not look at the config file. If it is empty, `asc` continues with the config file.
+2. **Config file.** If it holds exactly one credential, `asc` uses that one. If it holds several, `asc` refuses to pick.
+
+Credentials are counted per store, so one in the keychain and one in the config file is not ambiguous: the keychain credential is used. To use the config file instead, set `ASC_BYPASS_KEYCHAIN=1`, or select a profile that only the config file holds. When `asc` refuses to pick, a complete environment credential set is used if there is one; otherwise the command fails.
 
 <Warning>
   If keychain access is explicitly denied, `asc` stops instead of silently switching sources. Set `ASC_BYPASS_KEYCHAIN=1` for intentional config-backed authentication. For environment-only authentication, clear `ASC_PROFILE`, `ASC_BYPASS_KEYCHAIN`, and `ASC_CONFIG_PATH`, then provide a complete environment credential set so stored lookup is skipped.
