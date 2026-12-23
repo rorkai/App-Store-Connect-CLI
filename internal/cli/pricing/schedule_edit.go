@@ -123,8 +123,8 @@ Examples:
 					if err != nil {
 						return nil, false, err
 					}
-					_, missing, err := planAppPriceInterval(saved.prices, baseline.territory, pointID, startDate, endDate, shared.PricingDate(d.Now()).Format(appPriceDateLayout))
-					return saved.schedule, err == nil && !missing && saved.territory == baseline.territory, err
+					today := shared.PricingDate(d.Now()).Format(appPriceDateLayout)
+					return saved.schedule, saved.territory == baseline.territory && savedAppPricesMatch(saved.prices, planned, today), nil
 				},
 			)
 			if unknown := shared.UnknownPriceScheduleOutcome(ctx, err); unknown != nil {
@@ -195,6 +195,29 @@ func samePriceScheduleState(a, b *appPriceScheduleState) bool {
 		return result
 	}
 	return slices.Equal(identities(a.prices), identities(b.prices))
+}
+
+// savedAppPricesMatch reports whether saved holds exactly the planned prices, in
+// any order. App Store Connect may omit a start date that is not in the future.
+func savedAppPricesMatch(saved []asc.Resource[asc.AppPriceV2Attributes], planned []asc.AppPriceSchedulePrice, today string) bool {
+	normalized := func(point, start, end string) asc.AppPriceSchedulePrice {
+		if start <= today {
+			start = ""
+		}
+		return asc.AppPriceSchedulePrice{PricePointID: point, StartDate: start, EndDate: end}
+	}
+	unmatched := make(map[asc.AppPriceSchedulePrice]int, len(planned))
+	for _, p := range planned {
+		unmatched[normalized(p.PricePointID, p.StartDate, p.EndDate)]++
+	}
+	for _, p := range saved {
+		key := normalized(appPriceRelationshipID(p.Relationships, "appPricePoint"), p.Attributes.StartDate, p.Attributes.EndDate)
+		if unmatched[key] == 0 {
+			return false
+		}
+		unmatched[key]--
+	}
+	return len(saved) == len(planned)
 }
 
 func fetchScheduleEditPrices(ctx context.Context, client *asc.Client, run AppPriceRequestRunner, scheduleID string) ([]asc.Resource[asc.AppPriceV2Attributes], error) {

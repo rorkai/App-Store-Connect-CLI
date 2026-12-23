@@ -244,16 +244,25 @@ func TestPricingScheduleEditPreservesIntervals(t *testing.T) {
 }
 
 // When the reply to the write is lost, the edit reads the schedule back: it
-// succeeds if the interval has the new price and never sends the write again.
+// succeeds only if the saved prices are the ones it sent, and never sends the
+// write again.
 func TestPricingScheduleEditSettlesALostReply(t *testing.T) {
-	for _, applied := range []bool{true, false} {
-		t.Run(fmt.Sprintf("applied=%t", applied), func(t *testing.T) {
+	price := func(id, point, start, end string) string {
+		return fmt.Sprintf(`{"type":"appPrices","id":%q,"attributes":{"manual":true,"startDate":%q,"endDate":%q},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"appPricePoint":{"data":{"type":"appPricePoints","id":%q}}}}`, id, start, end, point)
+	}
+	unchanged := price("current", "regular", "2026-12-01", "")
+	for _, tt := range []struct {
+		name, saved string
+		applied     bool
+	}{
+		{name: "saved", saved: price("before", "regular", "2026-12-01", "2027-01-05") + "," + price("after", "sale", "2027-01-05", ""), applied: true},
+		{name: "not saved", saved: unchanged},
+		{name: "changed meanwhile to end sooner", saved: price("before", "regular", "2026-12-01", "2027-01-05") + "," + price("short", "sale", "2027-01-05", "2027-01-10") + "," + price("after", "regular", "2027-01-10", "")},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 			t.Setenv("ASC_APP_ID", "")
-			price := func(id, point, start, end string) string {
-				return fmt.Sprintf(`{"type":"appPrices","id":%q,"attributes":{"manual":true,"startDate":%q,"endDate":%q},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"appPricePoint":{"data":{"type":"appPricePoints","id":%q}}}}`, id, start, end, point)
-			}
-			prices := price("current", "regular", "2026-12-01", "")
+			prices := unchanged
 			writes := 0
 			client := currentPriceClient(t, func(r *http.Request) (*http.Response, error) {
 				body := ""
@@ -268,9 +277,7 @@ func TestPricingScheduleEditSettlesALostReply(t *testing.T) {
 					body = `{"data":[{"type":"appPricePoints","id":"sale"}],"links":{}}`
 				case "POST /v1/appPriceSchedules":
 					writes++
-					if applied {
-						prices = price("before", "regular", "2026-12-01", "2027-01-05") + "," + price("after", "sale", "2027-01-05", "")
-					}
+					prices = tt.saved
 					return nil, context.DeadlineExceeded
 				default:
 					t.Errorf("unexpected request %s %s", r.Method, r.URL)
@@ -285,7 +292,7 @@ func TestPricingScheduleEditSettlesALostReply(t *testing.T) {
 			if writes != 1 {
 				t.Fatalf("writes = %d, want 1", writes)
 			}
-			if applied {
+			if tt.applied {
 				if err != nil || !strings.Contains(out.String(), `"id":"schedule"`) {
 					t.Fatalf("err=%v stdout=%q, want the saved schedule", err, out.String())
 				}
