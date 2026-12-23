@@ -987,10 +987,10 @@ Examples:
 					switch {
 					case getErr == nil && strings.TrimSpace(existing.Data.Attributes.Version) == buildNumberValue:
 						buildResp = existing
-					case getErr == nil || asc.IsNotFound(getErr):
+					case getErr == nil || asc.IsMissingResourceOfType(getErr, "builds"):
 						reuploadReason = fmt.Sprintf("journaled build %s is no longer build %s in App Store Connect", run.prior.BuildID, buildNumberValue)
 					default:
-						return fmt.Errorf("publish appstore: verify journaled build %s: %w", run.prior.BuildID, getErr)
+						return fmt.Errorf("publish appstore: %w", unverifiedJournalError("build "+run.prior.BuildID, getErr))
 					}
 				}
 			}
@@ -1420,16 +1420,28 @@ func (e *committedUploadError) Error() string { return e.err.Error() }
 
 func (e *committedUploadError) Unwrap() error { return e.err }
 
+// unverifiedJournalError reports a failed read of a journaled resource. App
+// Store Connect can answer build upload reads with a 404 about the app, so
+// only a 404 that names the resource itself means that it is gone.
+func unverifiedJournalError(resource string, err error) error {
+	unverified := fmt.Errorf("could not verify journaled %s: %w; run the same command again to resume without uploading again", resource, err)
+	if !asc.IsNotFound(err) {
+		return unverified
+	}
+	const hint = "App Store Connect did not confirm the uploaded build. Run the same command again to resume without uploading again."
+	return shared.WithDiagnostic(shared.WithRecoveryHints(unverified, hint, hint), shared.DiagnosticRequestFailed, "")
+}
+
 // resumeCommittedUpload waits for the build of an upload an earlier run
 // committed. It returns no build, and the reason to upload again, when App
 // Store Connect failed that upload or no longer has it.
 func resumeCommittedUpload(ctx context.Context, d *shared.Deps, client *asc.Client, appID, uploadID, version, buildNumber, platform string, pollInterval time.Duration) (*asc.BuildResponse, string, error) {
 	upload, err := client.GetBuildUpload(ctx, uploadID)
-	if asc.IsNotFound(err) {
+	if asc.IsMissingResourceOfType(err, "buildUploads") {
 		return nil, fmt.Sprintf("journaled build upload %s is no longer in App Store Connect", uploadID), nil
 	}
 	if err != nil {
-		return nil, "", fmt.Errorf("verify journaled build upload %s: %w", uploadID, err)
+		return nil, "", unverifiedJournalError("build upload "+uploadID, err)
 	}
 	if shared.BuildUploadFailureError(upload) != nil {
 		return nil, fmt.Sprintf("App Store Connect failed journaled build upload %s", uploadID), nil
