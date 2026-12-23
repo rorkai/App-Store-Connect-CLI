@@ -265,7 +265,7 @@ func buildCapabilityReconcilePlan(bundleID string, desired []desiredEntitlement,
 		}
 		current, ok := byType[item.spec.Capability]
 		if !ok {
-			actions = append(actions, asc.CapabilityReconcileAction{Action: "add", Capability: item.spec.Capability, Entitlement: item.spec.Key, Settings: desiredSettings})
+			actions = append(actions, asc.CapabilityReconcileAction{Action: "add", Capability: item.spec.Capability, Entitlement: item.spec.Key, Settings: append(desiredSettings, item.spec.AddSettings...)})
 			continue
 		}
 		merged, changed := mergeCapabilitySettings(current.Attributes.Settings, desiredSettings)

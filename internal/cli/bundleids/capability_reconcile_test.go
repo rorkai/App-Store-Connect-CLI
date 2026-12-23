@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -339,6 +340,36 @@ func TestReconcileApplyAddsAndPreservesPushSettings(t *testing.T) {
 		t.Fatalf("stdout = %s", stdout)
 	}
 	_ = enabled
+}
+
+func TestReconcilePlanConfiguresSignInWithAppleOnlyWhenAdding(t *testing.T) {
+	d, _, _ := newReconcileDeps(nil)
+	desired, err := readDesiredEntitlements(d, writeEntitlements(t, map[string]any{
+		"com.apple.developer.applesignin": []string{"Default"},
+	}), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	added := buildCapabilityReconcilePlan("com.example.app", desired, nil, false).Actions
+	payload, err := json.Marshal(added)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `"settings":[{"key":"APPLE_ID_AUTH_APP_CONSENT","options":[{"key":"PRIMARY_APP_CONSENT","enabled":true}]}]`
+	if len(added) != 1 || added[0].Action != "add" || !strings.Contains(string(payload), want) {
+		t.Fatalf("actions = %s, want an add with %s", payload, want)
+	}
+
+	// An App ID that is not a primary one must not be turned into one.
+	existing := []asc.CapabilitySetting{{Key: "APPLE_ID_AUTH_APP_CONSENT", Options: []asc.CapabilityOption{{Key: "PRIMARY_APP_CONSENT", Enabled: boolPointer(false)}}}}
+	kept := buildCapabilityReconcilePlan("com.example.app", desired, []asc.Resource[asc.BundleIDCapabilityAttributes]{{
+		ID:         "siwa-1",
+		Attributes: asc.BundleIDCapabilityAttributes{CapabilityType: "APPLE_ID_AUTH", Settings: existing},
+	}}, false).Actions
+	if len(kept) != 1 || kept[0].Action != "keep" || !reflect.DeepEqual(kept[0].Settings, existing) {
+		t.Fatalf("actions = %+v, want the existing capability kept as is", kept)
+	}
 }
 
 func TestReconcileApplyUpdatesProtectionWithoutDroppingAlternatives(t *testing.T) {
