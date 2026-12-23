@@ -461,6 +461,36 @@ func TestGetCredentials_RepoConfigWithoutCredentialsUsesGlobalDefault(t *testing
 	}
 }
 
+func TestGetCredentials_RepoDefaultSelectsGlobalProfileWithoutKeychain(t *testing.T) {
+	_, repo := withRepoConfigWithoutCredentials(t)
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	for _, name := range []string{"client-a", "client-b"} {
+		if err := StoreCredentialsConfigWithKeyType(name, name+"-key", "ISS", "/tmp/AuthKey.p8", config.CredentialKeyTypeTeam); err != nil {
+			t.Fatalf("StoreCredentialsConfig(%s) error: %v", name, err)
+		}
+	}
+	repoConfig := filepath.Join(repo, ".asc", "config.json")
+	if err := config.SaveAt(repoConfig, &config.Config{DefaultKeyName: "client-a"}); err != nil {
+		t.Fatalf("SaveAt() error: %v", err)
+	}
+
+	t.Chdir(repo)
+	cfg, err := GetCredentials("")
+	if err != nil {
+		t.Fatalf("GetCredentials() error: %v", err)
+	}
+	if cfg.KeyID != "client-a-key" {
+		t.Fatalf("KeyID = %q, want the repo's default profile client-a", cfg.KeyID)
+	}
+
+	if err := config.SaveAt(repoConfig, &config.Config{DefaultKeyName: "missing"}); err != nil {
+		t.Fatalf("SaveAt() error: %v", err)
+	}
+	if cfg, err := GetCredentials(""); !errors.Is(err, ErrDefaultCredentialsNotFound) {
+		t.Fatalf("GetCredentials() = %+v, %v; want ErrDefaultCredentialsNotFound", cfg, err)
+	}
+}
+
 func TestStoreCredentials_KeychainDefaultDoesNotInheritConfigProfileKey(t *testing.T) {
 	withArrayKeyring(t)
 	if err := StoreCredentialsConfigWithKeyType("old", "OLDKEY", "ISS", "/tmp/old.p8", config.CredentialKeyTypeTeam); err != nil {
