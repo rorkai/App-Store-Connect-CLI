@@ -558,7 +558,8 @@ func TestWebXcodeCloudUsageDaysFlagSet(t *testing.T) {
 func TestWebXcodeCloudUsageMonthsDefaultsLast12Months(t *testing.T) {
 	t.Cleanup(func() {
 	})
-	fixedNow := time.Date(2026, time.March, 14, 12, 0, 0, 0, time.UTC)
+	// Eleven months before March 31 is April, which has no 31st.
+	fixedNow := time.Date(2026, time.March, 31, 12, 0, 0, 0, time.UTC)
 	webTestNow := func() time.Time { return fixedNow }
 
 	d, _, _ := newWebTestDeps()
@@ -577,7 +578,7 @@ func TestWebXcodeCloudUsageMonthsDefaultsLast12Months(t *testing.T) {
 		return
 	}
 
-	expectedStart := fixedNow.AddDate(0, -11, 0)
+	expectedStart := time.Date(2025, time.April, 1, 0, 0, 0, 0, time.UTC)
 	if got := startMonth.DefValue; got != strconv.Itoa(int(expectedStart.Month())) {
 		t.Fatalf("start-month default = %s, want %d", got, int(expectedStart.Month()))
 	}
