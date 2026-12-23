@@ -436,20 +436,24 @@ Examples:
 				}
 			}
 
+			// Trim the flags themselves, so a blank value is reported as empty below.
+			for _, value := range []*string{description, keywords, supportURL, marketingURL, promotionalText, whatsNew} {
+				*value = strings.TrimSpace(*value)
+			}
 			inlineAttrs := asc.AppStoreVersionLocalizationAttributes{
-				Description:     strings.TrimSpace(*description),
-				Keywords:        strings.TrimSpace(*keywords),
-				SupportURL:      strings.TrimSpace(*supportURL),
-				MarketingURL:    strings.TrimSpace(*marketingURL),
-				PromotionalText: strings.TrimSpace(*promotionalText),
-				WhatsNew:        strings.TrimSpace(*whatsNew),
+				Description:     *description,
+				Keywords:        *keywords,
+				SupportURL:      *supportURL,
+				MarketingURL:    *marketingURL,
+				PromotionalText: *promotionalText,
+				WhatsNew:        *whatsNew,
 			}
 			hasInlineUpdates := appInfoSetHasAnyUpdates(inlineAttrs)
 			if fromDirValue != "" && hasInlineUpdates {
 				return d.InvalidUsageError("--from-dir cannot be used with inline update flags")
 			}
 			if fromDirValue == "" && !hasInlineUpdates && copyFromLocaleValue == "" {
-				if shared.FlagProvided(fs, "promotional-text") && strings.TrimSpace(*promotionalText) == "" {
+				if shared.FlagProvided(fs, "promotional-text") && *promotionalText == "" {
 					return shared.WithDiagnostic(d.UsageError("--promotional-text is empty; "+clearPromotionalTextAdvice), shared.DiagnosticInvalidInput, "--promotional-text")
 				}
 				return d.UpdateFlagRequired(fs, copyFromLocale, fromDir, description, keywords, supportURL, marketingURL, promotionalText, whatsNew)
