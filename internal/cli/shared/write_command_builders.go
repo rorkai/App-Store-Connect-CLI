@@ -49,8 +49,8 @@ type WriteCommandConfig struct {
 	Send func(context.Context, *asc.Client, string) (any, error)
 }
 
-// AttributeFlag is a string flag whose trimmed value a create or update
-// command writes to a request field.
+// AttributeFlag is a string flag whose value a create or update command writes
+// to a request field, trimmed unless the flag is Verbatim.
 type AttributeFlag struct {
 	name     string
 	usage    string
@@ -61,13 +61,22 @@ type AttributeFlag struct {
 	// maxLength, when positive, is the most characters the trimmed value
 	// may have.
 	maxLength int
-	set       func(value string, given bool)
+	// verbatim fields keep the spaces around a value that is not blank.
+	verbatim bool
+	set      func(value string, given bool)
 }
 
 // WithMaxLength returns f with a limit of maxLength characters on its trimmed
 // value, checked before any request.
 func (f AttributeFlag) WithMaxLength(maxLength int) AttributeFlag {
 	f.maxLength = maxLength
+	return f
+}
+
+// Verbatim returns f without trimming, for text whose leading or trailing
+// spaces are part of the value. A value of only spaces is still blank.
+func (f AttributeFlag) Verbatim() AttributeFlag {
+	f.verbatim = true
 	return f
 }
 
@@ -195,6 +204,9 @@ func buildWriteCommand(config WriteCommandConfig, verb string) *ffcli.Command {
 				fieldGiven := value != ""
 				if field.explicit {
 					fieldGiven = onCommandLine[field.name]
+				}
+				if field.verbatim && value != "" {
+					value = *values[i]
 				}
 				field.set(value, fieldGiven)
 				given = given || fieldGiven

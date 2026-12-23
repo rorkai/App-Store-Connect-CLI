@@ -96,8 +96,8 @@ Examples:
 			shared.RequiredStringFlag(&attrs.Locale, "locale", "Locale (e.g., en-US, de-DE)"),
 			shared.RequiredStringFlag(&attrs.Name, "name", "Display name for the leaderboard in this locale"),
 			shared.OptionalStringFlag(&attrs.FormatterOverride, "formatter-override", "Override the default formatter (optional)"),
-			shared.OptionalStringFlag(&attrs.FormatterSuffix, "formatter-suffix", "Suffix to append to formatted score (optional)"),
-			shared.OptionalStringFlag(&attrs.FormatterSuffixSingular, "formatter-suffix-singular", "Singular suffix (optional)"),
+			shared.OptionalStringFlag(&attrs.FormatterSuffix, "formatter-suffix", "Suffix to append to formatted score (optional)").Verbatim(),
+			shared.OptionalStringFlag(&attrs.FormatterSuffixSingular, "formatter-suffix-singular", "Singular suffix (optional)").Verbatim(),
 			shared.OptionalStringFlag(&attrs.Description, "description", "Description for the leaderboard in this locale (optional)"),
 		},
 		Send: func(ctx context.Context, client *asc.Client, id string) (any, error) {
@@ -124,8 +124,8 @@ Examples:
 		Fields: []shared.AttributeFlag{
 			shared.OptionalStringFlag(&attrs.Name, "name", "Display name for the leaderboard in this locale"),
 			shared.OptionalStringFlag(&attrs.FormatterOverride, "formatter-override", "Override the default formatter"),
-			shared.OptionalStringFlag(&attrs.FormatterSuffix, "formatter-suffix", "Suffix to append to formatted score"),
-			shared.OptionalStringFlag(&attrs.FormatterSuffixSingular, "formatter-suffix-singular", "Singular suffix"),
+			shared.OptionalStringFlag(&attrs.FormatterSuffix, "formatter-suffix", "Suffix to append to formatted score").Verbatim(),
+			shared.OptionalStringFlag(&attrs.FormatterSuffixSingular, "formatter-suffix-singular", "Singular suffix").Verbatim(),
 			shared.OptionalStringFlag(&attrs.Description, "description", "Description for the leaderboard in this locale"),
 		},
 		Send: func(ctx context.Context, client *asc.Client, id string) (any, error) {
