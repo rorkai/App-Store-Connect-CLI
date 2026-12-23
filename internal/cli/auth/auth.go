@@ -1842,7 +1842,7 @@ const authTokenConfirmRequiredMessage = "--confirm is required because `asc auth
 // every command flag the caller already supplied so agents can re-run it
 // verbatim. ok is false when a supplied value cannot be rendered as a copyable
 // shell argument, in which case no suggestion is printed at all.
-func authTokenConfirmInvocation(fs *flag.FlagSet) (string, bool) {
+func authTokenConfirmInvocation(d *shared.Deps, fs *flag.FlagSet) (string, bool) {
 	rootFlags, ok := shared.RootFlagsForReinvocation()
 	if !ok {
 		return "", false
@@ -1865,7 +1865,7 @@ func authTokenConfirmInvocation(fs *flag.FlagSet) (string, bool) {
 				}
 				return
 			}
-			quoted, quotable := shared.ShellQuote(f.Value.String())
+			quoted, quotable := shared.ShellQuote(d.TypedFlagValue(f))
 			if !quotable {
 				ok = false
 				return
@@ -1920,7 +1920,7 @@ Examples:
 				// re-invocation is appended straight after it and still lands
 				// ahead of the usage page ffcli renders for flag.ErrHelp.
 				usageErr := d.MissingUsageError(authTokenConfirmRequiredMessage)
-				if invocation, ok := authTokenConfirmInvocation(fs); ok {
+				if invocation, ok := authTokenConfirmInvocation(d, fs); ok {
 					fmt.Fprintf(d.IO.ErrOut, "Re-run: %s\n", invocation)
 				}
 				return usageErr
