@@ -71,7 +71,7 @@ asc <subcommand> [flags]
 - `asset-library` - Inspect Asset Library media and specifications, and upload images and videos.
 - `background-assets` - Manage background assets.
 - `product-pages` - Manage custom product pages and product page experiments.
-- `routing-coverage` - Manage routing app coverage files.
+- `routing-coverage` - Manage routing app coverage files (deprecated by Apple).
 - `pricing` - Manage app pricing and availability.
 - `pre-orders` - Manage app pre-orders.
 - `categories` - Manage App Store categories.

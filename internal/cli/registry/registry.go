@@ -262,7 +262,7 @@ func NewCatalogWithDeps(version string, d *shared.Deps) *Catalog {
 		commandFactory("product-pages", "Manage custom product pages and product page experiments.", func() *ffcli.Command {
 			return productpages.NewProductPagesCommand(d)
 		}),
-		commandFactory("routing-coverage", "Manage routing app coverage files.", func() *ffcli.Command {
+		commandFactory("routing-coverage", "Manage routing app coverage files (deprecated by Apple).", func() *ffcli.Command {
 			return routingcoverage.NewRoutingCoverageCommand(d)
 		}),
 		commandFactory("eula", "Manage End User License Agreements (EULA).", func() *ffcli.Command {
