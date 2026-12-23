@@ -3350,6 +3350,28 @@ func TestRemoveCredentials_MissingReturnsErr(t *testing.T) {
 	}
 }
 
+func TestRemoveCredentialsWithoutKeychainRemovesConfigProfile(t *testing.T) {
+	withSeparateKeyrings(t)
+	unavailable := func() (keyring.Keyring, error) { return nil, keyring.ErrNoAvailImpl }
+	keyringOpener = unavailable
+	legacyKeyringOpener = unavailable
+	configPath := os.Getenv("ASC_CONFIG_PATH")
+	if err := StoreCredentialsConfigAt("demo", "KEY123", "ISS456", "/tmp/AuthKey.p8", configPath); err != nil {
+		t.Fatalf("StoreCredentialsConfigAt() error: %v", err)
+	}
+
+	if err := RemoveCredentialsWithOptions("demo", RemoveOptions{}); err != nil {
+		t.Fatalf("RemoveCredentialsWithOptions() error = %v, want the config profile removed", err)
+	}
+	cfg, err := config.LoadAt(configPath)
+	if err != nil {
+		t.Fatalf("LoadAt() error: %v", err)
+	}
+	if hasAnyCredentials(cfg) {
+		t.Fatalf("config still holds credentials: %#v", cfg.Keys)
+	}
+}
+
 func writeECDSAPEM(t *testing.T, path string, mode os.FileMode, pkcs8 bool) {
 	writeECDSAPEMWithCurve(t, path, mode, pkcs8, elliptic.P256())
 }
