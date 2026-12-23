@@ -1188,6 +1188,15 @@ Examples:
 	}
 }
 
+// printedProfileName renders name for the --name flag of a printed command.
+func printedProfileName(name string) string {
+	quoted, ok := shared.ShellQuoteFlagValue(name)
+	if !ok {
+		return "NAME"
+	}
+	return quoted
+}
+
 // AuthLogout command factory
 func newAuthLogoutCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("auth logout", flag.ExitOnError)
@@ -1233,15 +1242,8 @@ Examples:
 			}
 			// --profile would otherwise be ignored and every profile removed.
 			if profile := strings.TrimSpace(shared.SelectedProfile()); profile != "" && trimmedName == "" && !*all {
-				if shared.HasFlagValueIndirection(profile) {
-					profile = "@" + profile
-				}
-				printedName, ok := shared.ShellQuote(profile)
-				if !ok {
-					printedName = "NAME"
-				}
 				return shared.WithDiagnostic(
-					d.InvalidUsageErrorf("--profile does not select what auth logout removes; use --name %s to remove that profile, or --all to remove every stored credential", printedName),
+					d.InvalidUsageErrorf("--profile does not select what auth logout removes; use --name %s to remove that profile, or --all to remove every stored credential", printedProfileName(profile)),
 					shared.DiagnosticConflictingInput,
 					"--"+shared.RootProfileFlagName,
 				)
@@ -1337,8 +1339,8 @@ Examples:
 					return shared.WithDiagnostic(
 						shared.NewValidationError(
 							shared.WithRecoveryHints(fmt.Errorf("auth status: failed to list credentials: %w", err), shared.SanitizeTerminal(fmt.Sprintf(
-								"The keychain entry for profile %q is not valid. Remove it with `asc auth logout --name %q --confirm` and store the key again with `asc auth login`.",
-								corrupt.Name, corrupt.Name)), "A keychain profile is invalid. Identify the affected profile, and verify you still have its API key. Remove only that profile with asc auth logout --name PROFILE --confirm, then add its key back with asc auth login."),
+								"The keychain entry for profile %q is not valid. Remove it with `asc auth logout --name %s --confirm` and store the key again with `asc auth login`.",
+								corrupt.Name, printedProfileName(corrupt.Name))), "A keychain profile is invalid. Identify the affected profile, and verify you still have its API key. Remove only that profile with asc auth logout --name PROFILE --confirm, then add its key back with asc auth login."),
 						),
 						shared.DiagnosticFileInvalidFormat,
 						"",
@@ -1809,7 +1811,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			trimmedName := strings.TrimSpace(*name)
-			if trimmedName == "" && *name != "" {
+			if trimmedName == "" && shared.FlagProvided(fs, "name") {
 				return d.InvalidUsageError("--name cannot be blank")
 			}
 			normalizedOutput, err := shared.ValidateOutputFormatAllowed(*output.Output, *output.Pretty, "text", "json")
@@ -1915,7 +1917,7 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			trimmedName := strings.TrimSpace(*name)
-			if trimmedName == "" && *name != "" {
+			if trimmedName == "" && shared.FlagProvided(fs, "name") {
 				return d.InvalidUsageError("--name cannot be blank")
 			}
 			normalizedOutput, err := shared.ValidateOutputFormatAllowed(*output.Output, *output.Pretty, "text", "json")
