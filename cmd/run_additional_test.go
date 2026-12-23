@@ -1902,7 +1902,7 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 		{
 			name: "pricing availability create availability",
 			args: []string{"pricing", "availability", "create", "--app", "123456789", "--availability", "DO_NOT_PRINT"},
-			want: []string{"--available", "asc pricing availability edit --app APP_ID"},
+			want: []string{"--available", "asc pricing availability edit --app APP_ID --territory TERRITORY --available true"},
 		},
 		{
 			name: "pricing schedule manual prices app",

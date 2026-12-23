@@ -2145,9 +2145,9 @@ func TestIAPSetupRerunReportsConflictWithoutWrites(t *testing.T) {
 		{name: "localization description", mutate: func(f *iapSetupCatalogFake) { f.localizations[0].Description = "Old copy" }, failedStep: "create_localization", wantError: "asc iap versions localizations update --localization-id loc-1 --description"},
 		{name: "price point", mutate: func(f *iapSetupCatalogFake) {
 			f.pricePointID, f.priceID = iapSetupPricePointID("10036"), iapSetupPriceID("10036")
-		}, failedStep: "create_price_schedule", wantError: "asc iap pricing schedules create --iap-id iap-1"},
-		{name: "price point from another in-app purchase at another price", requestPricePointID: base64.RawURLEncoding.EncodeToString([]byte(`{"s":"iap-2","t":"USA","p":"10036"}`)), failedStep: "create_price_schedule", wantError: "asc iap pricing schedules create --iap-id iap-1"},
-		{name: "availability territory", mutate: func(f *iapSetupCatalogFake) { f.territories = []string{"USA"} }, failedStep: "set_availability", wantError: "asc iap pricing availability set --iap-id iap-1"},
+		}, failedStep: "create_price_schedule", wantError: "asc iap pricing schedules create --iap-id iap-1 --base-territory TERRITORY --price PRICE"},
+		{name: "price point from another in-app purchase at another price", requestPricePointID: base64.RawURLEncoding.EncodeToString([]byte(`{"s":"iap-2","t":"USA","p":"10036"}`)), failedStep: "create_price_schedule", wantError: "asc iap pricing schedules create --iap-id iap-1 --base-territory TERRITORY --price PRICE"},
+		{name: "availability territory", mutate: func(f *iapSetupCatalogFake) { f.territories = []string{"USA"} }, failedStep: "set_availability", wantError: "asc iap pricing availability set --iap-id iap-1 --territories TERRITORIES"},
 		{name: "review screenshot checksum", mutate: func(f *iapSetupCatalogFake) { f.screenshotChecksum = "other" }, failedStep: "upload_review_screenshot", wantError: "asc iap review-screenshots delete --screenshot-id shot-1 --confirm"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

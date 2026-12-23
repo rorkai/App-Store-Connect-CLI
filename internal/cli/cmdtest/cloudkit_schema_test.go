@@ -457,7 +457,7 @@ func TestCloudKitSchemaImportRefusesDeletions(t *testing.T) {
 			name:       "refused without allow-deletions",
 			wantExit:   rootcmd.ExitUsage,
 			wantStdout: `"imported":false,` + removed,
-			wantErr:    "would remove 1 record type(s), field(s) or index(es) development has; add them to the file (see asc cloudkit schema diff --file " + file + " --environment development), or pass --allow-deletions --confirm",
+			wantErr:    "would remove 1 record type(s), field(s) or index(es) development has; add them to the file (see asc cloudkit schema diff --container iCloud.com.example.app --file " + file + " --environment development), or pass --allow-deletions --confirm",
 		},
 		{
 			name:       "refused with only confirm",
