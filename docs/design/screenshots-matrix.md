@@ -152,7 +152,9 @@ and failure evidence cover both simulators.
 Simulator inventory preflight has a bounded 30-second deadline. Capture and
 framing operations honor the caller context. Appearance restoration runs on a
 detached context with the same 30-second deadline so cleanup can complete after
-caller cancellation. This slice does not add separate per-stage deadlines or
+caller cancellation. Cancellation kills the running simulator command together
+with the processes it started, except on Windows, where only the command itself
+is killed. This slice does not add separate per-stage deadlines or
 attempt pair recovery after an external process crash.
 
 `max_attempts` is the total number of attempts and defaults to one, with a hard
