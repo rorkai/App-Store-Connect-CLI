@@ -189,10 +189,7 @@ Examples:
 				return fmt.Errorf("analytics compare: %w", err)
 			}
 
-			fetchCtx, fetchCancel := d.Timeout(ctx)
-			defer fetchCancel()
-
-			periods := fetchAndAggregate(fetchCtx, client, resolvedVendor, scope, [][]string{baselineDates, compDates}, salesType, subType, freq, *byCurrency)
+			periods := fetchAndAggregate(ctx, d, client, resolvedVendor, scope, [][]string{baselineDates, compDates}, salesType, subType, freq, *byCurrency)
 			baseline, comparison := periods[0], periods[1]
 			if baseline.err != nil || comparison.err != nil {
 				return joinCompareErrors(baseline.err, comparison.err)
@@ -269,9 +266,10 @@ type salesPeriodResult struct {
 }
 
 // fetchAndAggregate downloads every period's reports through one bounded pool
-// and reduces each period in date order. A period's error cancels only that
+// and reduces each period in date order. Each download has its own deadline, so
+// a long range does not run out of time. A period's error cancels only that
 // period's remaining downloads.
-func fetchAndAggregate(ctx context.Context, client *asc.Client, vendor string, scope insights.SalesScope, periods [][]string, salesType asc.SalesReportType, subType asc.SalesReportSubType, freq asc.SalesReportFrequency, byCurrency bool) []salesPeriodResult {
+func fetchAndAggregate(ctx context.Context, d *shared.Deps, client *asc.Client, vendor string, scope insights.SalesScope, periods [][]string, salesType asc.SalesReportType, subType asc.SalesReportSubType, freq asc.SalesReportFrequency, byCurrency bool) []salesPeriodResult {
 	type job struct{ period, index int }
 	workCtx, cancel := context.WithCancel(ctx)
 	var workers sync.WaitGroup
@@ -312,25 +310,15 @@ func fetchAndAggregate(ctx context.Context, client *asc.Client, vendor string, s
 				if periodCtx.Err() != nil {
 					continue
 				}
-				date := periods[job.period][job.index]
-				download, err := client.GetSalesReport(periodCtx, asc.SalesReportParams{
+				metrics, err := fetchSalesReportMetrics(periodCtx, d, client, asc.SalesReportParams{
 					VendorNumber:  vendor,
 					ReportType:    salesType,
 					ReportSubType: subType,
 					Frequency:     freq,
-					ReportDate:    date,
+					ReportDate:    periods[job.period][job.index],
 					Version:       defaultSalesReportVersion(salesType, subType, freq),
-				})
-				if err != nil {
-					results[job.period][job.index] <- salesReportFetchResult{err: fmt.Errorf("download report %s: %w", date, err)}
-					continue
-				}
-				metrics, parseErr := insights.ParseSalesReportMetrics(download.Body, scope, byCurrency)
-				_ = download.Body.Close()
-				if parseErr != nil {
-					parseErr = fmt.Errorf("parse report %s: %w", date, parseErr)
-				}
-				results[job.period][job.index] <- salesReportFetchResult{metrics: metrics, err: parseErr}
+				}, scope, byCurrency)
+				results[job.period][job.index] <- salesReportFetchResult{metrics: metrics, err: err}
 			}
 		})
 	}
@@ -342,6 +330,21 @@ func fetchAndAggregate(ctx context.Context, client *asc.Client, vendor string, s
 		reduced[period] = salesPeriodResult{metrics: metrics, found: found, err: err}
 	}
 	return reduced
+}
+
+func fetchSalesReportMetrics(ctx context.Context, d *shared.Deps, client *asc.Client, params asc.SalesReportParams, scope insights.SalesScope, byCurrency bool) (insights.SalesMetrics, error) {
+	downloadCtx, cancel := d.DownloadTimeout(ctx)
+	defer cancel()
+	download, err := client.GetSalesReport(downloadCtx, params)
+	if err != nil {
+		return insights.SalesMetrics{}, shared.WithDownloadTimeoutHint(ctx, downloadCtx, fmt.Errorf("download report %s: %w", params.ReportDate, err))
+	}
+	defer download.Body.Close()
+	metrics, err := insights.ParseSalesReportMetrics(download.Body, scope, byCurrency)
+	if err != nil {
+		return metrics, shared.WithDownloadTimeoutHint(ctx, downloadCtx, shared.MarkDownloadDeadline(fmt.Errorf("parse report %s: %w", params.ReportDate, err)))
+	}
+	return metrics, nil
 }
 
 func reduceSalesPeriod(ctx context.Context, dates []string, results []chan salesReportFetchResult) (insights.SalesMetrics, int, error) {

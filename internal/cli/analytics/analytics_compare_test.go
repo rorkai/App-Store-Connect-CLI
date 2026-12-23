@@ -514,7 +514,7 @@ func TestFetchAndAggregate_SingleReportKeepsAvailableColumns(t *testing.T) {
 		}, nil
 	})
 
-	period := fetchAndAggregate(context.Background(), client, "V", insights.SalesScope{AppID: "123", AppSKU: "APP"},
+	period := fetchAndAggregate(context.Background(), shared.DefaultDeps(), client, "V", insights.SalesScope{AppID: "123", AppSKU: "APP"},
 		[][]string{{"2026-01-01"}}, asc.SalesReportTypeSales, asc.SalesReportSubTypeSummary, asc.SalesReportFrequencyDaily, true)[0]
 	metrics, found, err := period.metrics, period.found, period.err
 	if err != nil {
