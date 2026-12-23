@@ -1261,8 +1261,8 @@ func TestSubscriptionsSetupRejectsInitialPricePatchWhenExistingPricesMismatch(t 
 			t.Fatalf("parse error: %v", err)
 		}
 		err := root.Run(context.Background())
-		if err == nil || !strings.Contains(err.Error(), "already has prices but none match") {
-			t.Fatalf("expected existing prices mismatch error, got %v", err)
+		if err == nil || !strings.Contains(err.Error(), "already has prices but none match") || !strings.Contains(err.Error(), "use asc subscriptions pricing prices set to") {
+			t.Fatalf("expected existing prices mismatch error naming the prices set command, got %v", err)
 		}
 		if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitConflict {
 			t.Fatalf("exit code = %d, want %d (err=%v)", got, rootcmd.ExitConflict, err)
