@@ -555,10 +555,10 @@ func OpenValidatedSessionBundle(ctx context.Context, bundle *SessionBundle) (*Au
 	expected := strings.TrimSpace(bundle.AppleID)
 	actual := strings.TrimSpace(info.User.EmailAddress)
 	if actual == "" {
-		return nil, fmt.Errorf("%w: Apple session returned no Apple Account identity", ErrSessionBundleValidationFailed)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("%w: Apple session returned no Apple Account identity", ErrSessionBundleValidationFailed)}
 	}
 	if !strings.EqualFold(expected, actual) {
-		return nil, fmt.Errorf("%w: Apple session account does not match the bundle", ErrSessionBundleValidationFailed)
+		return nil, fmt.Errorf("%w: Apple %w the bundle", ErrSessionBundleValidationFailed, ErrSessionAccountMismatch)
 	}
 	session := &AuthSession{Client: client}
 	applySessionInfo(session, info)

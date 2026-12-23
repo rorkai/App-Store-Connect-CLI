@@ -1541,7 +1541,7 @@ func getSessionInfoAt(ctx context.Context, client *http.Client, endpoint string)
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
 		logWebAuthHTTP("session_info", req, resp, nil, err)
-		return nil, fmt.Errorf("failed to read session info response: %w", err)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to read session info response: %w", err)}
 	}
 	logWebAuthHTTP("session_info", req, resp, respBody, nil)
 	if resp.StatusCode != http.StatusOK {
@@ -1550,7 +1550,7 @@ func getSessionInfoAt(ctx context.Context, client *http.Client, endpoint string)
 
 	var result sessionInfo
 	if err := json.Unmarshal(respBody, &result); err != nil {
-		return nil, fmt.Errorf("failed to decode session info: %w", err)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to decode session info: %w", err)}
 	}
 	return &result, nil
 }

@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -40,13 +39,22 @@ var (
 	ErrCachedSessionExpired          = errors.New("cached web session expired")
 	ErrCachedSessionValidationFailed = errors.New("cached web session could not be validated")
 	ErrCachedSessionUnverified       = errors.New("cached web session could not be verified")
-	errMalformedSessionFile          = errors.New("web session cache is malformed")
-	errUnsafeSessionCacheFile        = errors.New("web session cache file is unsafe")
+	// ErrSessionAccountMismatch reports a session that Apple says belongs to
+	// another Apple Account than the one it was saved or exported for.
+	ErrSessionAccountMismatch = errors.New("session account does not match")
+	errMalformedSessionFile   = errors.New("web session cache is malformed")
+	errUnsafeSessionCacheFile = errors.New("web session cache file is unsafe")
 	// errMalformedSessionStore identifies malformed aggregate keychain data.
 	// It is separate from the file-cache sentinel so an explicit keychain
 	// recovery cannot be triggered by an unrelated file-read error.
 	errMalformedSessionStore = errors.New("web session store is malformed")
 )
+
+// IsMalformedSessionCache reports whether saved session data could not be
+// decoded. Saving the session again with overwrite replaces that data.
+func IsMalformedSessionCache(err error) bool {
+	return errors.Is(err, errMalformedSessionFile) || errors.Is(err, errMalformedSessionStore)
+}
 
 type sessionBackend int
 
@@ -370,10 +378,7 @@ func validatePersistedSessionReadOnly(ctx context.Context, sess persistedSession
 		if isSessionInfoAuthExpired(err) {
 			return nil, nil, false, ErrCachedSessionExpired
 		}
-		if _, inTransit := errors.AsType[net.Error](err); inTransit {
-			return nil, nil, false, fmt.Errorf("%w: %w", ErrCachedSessionValidationFailed, err)
-		}
-		return nil, nil, false, ErrCachedSessionValidationFailed
+		return nil, nil, false, fmt.Errorf("%w: %w", ErrCachedSessionValidationFailed, err)
 	}
 	return client, info, true, nil
 }
@@ -400,7 +405,7 @@ func validateCachedSessionAccount(expected string, info *sessionInfo) error {
 	expected = strings.TrimSpace(expected)
 	actual := strings.TrimSpace(info.User.EmailAddress)
 	if expected != "" && actual != "" && !strings.EqualFold(expected, actual) {
-		return fmt.Errorf("%w: Apple session account does not match the cached account", ErrCachedSessionValidationFailed)
+		return fmt.Errorf("%w: Apple %w the cached account", ErrCachedSessionValidationFailed, ErrSessionAccountMismatch)
 	}
 	return nil
 }
