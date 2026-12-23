@@ -1266,6 +1266,24 @@ func TestRun_UnknownChildGenericAliasesReachUncuratedGroups(t *testing.T) {
 				"  asc --help\n",
 		},
 		{
+			name: "a group that belongs to the enclosing group names it there",
+			args: []string{"web", "apps", "privacy"},
+			wantStderr: "Error: unknown command `asc web apps privacy`\n" +
+				"Try:\n" +
+				"  asc web privacy --help\n" +
+				"For help:\n" +
+				"  asc web apps --help\n",
+		},
+		{
+			name: "a top-level group guessed inside another group names it",
+			args: []string{"signing", "certificates"},
+			wantStderr: "Error: unknown command `asc signing certificates`\n" +
+				"Try:\n" +
+				"  asc certificates --help\n" +
+				"For help:\n" +
+				"  asc signing --help\n",
+		},
+		{
 			name: "a nested child named after a generic verb is not offered",
 			args: []string{"iap", "versions", "delete"},
 			wantStderr: "Error: unknown command `asc iap versions delete`\n" +
