@@ -173,9 +173,9 @@ A cell is captured again when any of these change: the base plan, its locale,
 appearance or launch arguments, the simulator model or runtime, the frame
 mapping or renderer, the content of any input, or the bytes of its raw or framed
 images. Directory symlinks are hashed by target and not followed. Inputs apply
-to every cell. An input that contains an output directory is rejected because
-it would change on every run. The command does not install the app, so install
-a new build before resuming.
+to every cell. An input that is or contains a file the run writes is rejected,
+because the run would overwrite it and it would change on every run. The command
+does not install the app, so install a new build before resuming.
 
 State is saved after each completed cell to `.asc-matrix-resume.json` in the
 review directory, whose lock covers the whole run. It holds hashes and image

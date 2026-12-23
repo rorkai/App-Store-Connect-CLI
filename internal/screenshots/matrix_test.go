@@ -3602,6 +3602,12 @@ func TestValidateMatrixPlanRejectsReviewOutputAliasingPlanInputs(t *testing.T) {
 			baseName:      "manifest.json",
 			wantSubstring: "base plan",
 		},
+		{
+			name:          "resume state overwrites the base plan",
+			matrixName:    "matrix.json",
+			baseName:      ".asc-matrix-resume.json",
+			wantSubstring: "base plan",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
