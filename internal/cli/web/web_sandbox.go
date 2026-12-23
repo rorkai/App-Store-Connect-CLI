@@ -220,6 +220,9 @@ func sandboxDeleteMutationError(err error) error {
 	if err == nil {
 		return nil
 	}
+	if errors.Is(err, webcore.ErrRequestNotSent) {
+		return withWebAuthHint(err, "web sandbox delete")
+	}
 	var apiErr *webcore.APIError
 	if errors.As(err, &apiErr) {
 		if apiErr.Status == http.StatusRequestTimeout || apiErr.Status >= 500 && apiErr.Status < 600 {
