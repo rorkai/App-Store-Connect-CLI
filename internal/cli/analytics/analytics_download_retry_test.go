@@ -87,7 +87,7 @@ func TestAnalyticsDownloadRetries(t *testing.T) {
 						err = stageErr
 						size = result.FileSize
 					} else {
-						size, err = downloadAnalyticsReportToFile(ctx, d, client, "https://mzstatic.com/report.gz?token=private-value", target)
+						size, err = downloadAnalyticsReportToFile(ctx, d, client, asc.AnalyticsReportSegmentAttributes{URL: "https://mzstatic.com/report.gz?token=private-value"}, target)
 					}
 					if tc.cancel {
 						if !errors.Is(err, context.Canceled) || calls != 1 {
@@ -137,7 +137,7 @@ func TestAnalyticsDownloadTimeoutHint(t *testing.T) {
 		d := shared.DefaultDeps()
 		filename := filepath.Join(t.TempDir(), "report.gz")
 		download := func(ctx context.Context) error {
-			_, err := downloadAnalyticsReportToFile(ctx, d, client, "https://mzstatic.com/report.gz", filename)
+			_, err := downloadAnalyticsReportToFile(ctx, d, client, asc.AnalyticsReportSegmentAttributes{URL: "https://mzstatic.com/report.gz"}, filename)
 			if !errors.Is(err, context.DeadlineExceeded) {
 				t.Fatalf("expected deadline exceeded, got %v", err)
 			}

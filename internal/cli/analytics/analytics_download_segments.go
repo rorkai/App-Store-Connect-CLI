@@ -334,29 +334,45 @@ func validateAnalyticsInstanceSegments(segments []asc.Resource[asc.AnalyticsRepo
 	return nil
 }
 
+// analyticsSegmentReader returns an error instead of io.EOF when a segment's
+// bytes do not match the size or MD5 checksum App Store Connect listed for it,
+// so a writer that publishes only complete streams saves nothing.
+type analyticsSegmentReader struct {
+	source       io.Reader
+	size         int64
+	checksum     hash.Hash
+	wantSize     int64
+	wantChecksum string
+}
+
+func newAnalyticsSegmentReader(source io.Reader, attributes asc.AnalyticsReportSegmentAttributes) *analyticsSegmentReader {
+	return &analyticsSegmentReader{source: source, checksum: md5.New(), wantSize: attributes.SizeInBytes, wantChecksum: strings.TrimSpace(attributes.Checksum)}
+}
+
+func (r *analyticsSegmentReader) Read(p []byte) (int, error) {
+	n, err := r.source.Read(p)
+	r.size += int64(n)
+	r.checksum.Write(p[:n])
+	if !errors.Is(err, io.EOF) {
+		return n, err
+	}
+	if r.wantSize > 0 && r.size != r.wantSize {
+		return n, analyticsSegmentIntegrityError(fmt.Errorf("size mismatch: downloaded %d bytes, expected %d", r.size, r.wantSize))
+	}
+	if r.wantChecksum != "" && !strings.EqualFold(hex.EncodeToString(r.checksum.Sum(nil)), r.wantChecksum) {
+		return n, analyticsSegmentIntegrityError(errors.New("MD5 checksum mismatch"))
+	}
+	return n, io.EOF
+}
+
 func stageAnalyticsSegment(ctx context.Context, d *shared.Deps, client *asc.Client, staging *os.Root, outputDir, name string, segment asc.Resource[asc.AnalyticsReportSegmentAttributes], decompress bool) (asc.AnalyticsReportSegmentDownload, error) {
 	compressed := name + ".gz"
-	expected := strings.TrimSpace(segment.Attributes.Checksum)
-	var checksum hash.Hash
-	if expected != "" {
-		checksum = md5.New()
-	}
 	size, err := streamAnalyticsReport(ctx, d, client, strings.TrimSpace(segment.Attributes.URL), func(reader io.Reader) (int64, error) {
-		if checksum != nil {
-			checksum.Reset()
-			reader = io.TeeReader(reader, checksum)
-		}
-		size, err := writeStagedAnalyticsFile(staging, compressed, reader)
+		size, err := writeStagedAnalyticsFile(staging, compressed, newAnalyticsSegmentReader(reader, segment.Attributes))
 		return size, analyticsOutputDirError(err)
 	})
 	if err != nil {
 		return asc.AnalyticsReportSegmentDownload{}, err
-	}
-	if expectedSize := segment.Attributes.SizeInBytes; expectedSize > 0 && size != expectedSize {
-		return asc.AnalyticsReportSegmentDownload{}, analyticsSegmentIntegrityError(fmt.Errorf("size mismatch: downloaded %d bytes, expected %d", size, expectedSize))
-	}
-	if checksum != nil && !strings.EqualFold(hex.EncodeToString(checksum.Sum(nil)), expected) {
-		return asc.AnalyticsReportSegmentDownload{}, analyticsSegmentIntegrityError(errors.New("MD5 checksum mismatch"))
 	}
 	result := asc.AnalyticsReportSegmentDownload{SegmentID: segment.ID, FilePath: filepath.Join(outputDir, compressed), FileSize: size}
 	if !decompress {
