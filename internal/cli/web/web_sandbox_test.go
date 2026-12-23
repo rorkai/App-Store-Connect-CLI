@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -723,5 +725,43 @@ func TestWebSandboxCreateTableOutputWritesToDepsStdout(t *testing.T) {
 	}
 	if stderr.Len() != 0 {
 		t.Fatalf("stderr = %q, want empty", stderr.String())
+	}
+}
+
+func TestWebSandboxCreateReportsUnknownOutcome(t *testing.T) {
+	origResolveSession := resolveSessionFn
+	origNewWebClient := newWebClientFn
+	origCreate := createWebSandboxTesterFn
+	t.Cleanup(func() {
+		resolveSessionFn = origResolveSession
+		newWebClientFn = origNewWebClient
+		createWebSandboxTesterFn = origCreate
+	})
+	resolveSessionFn = func(context.Context, string, string, string) (*webcore.AuthSession, string, error) {
+		return &webcore.AuthSession{}, "cache", nil
+	}
+	newWebClientFn = func(*webcore.AuthSession) *webcore.Client { return &webcore.Client{} }
+	createWebSandboxTesterFn = func(context.Context, *webcore.Client, webcore.SandboxAccountCreateAttributes) error {
+		return &webcore.SandboxAccountCreateError{Step: webcore.SandboxAccountCreateStepCreate, Err: &webcore.APIError{Status: 504}}
+	}
+
+	d, _, _ := newWebTestDeps()
+	cmd := newWebSandboxCreateCommand(d)
+	if err := cmd.FlagSet.Parse([]string{
+		"--first-name", "Jane",
+		"--last-name", "Tester",
+		"--email", "jane@example.com",
+		"--password", "Passwordtest1",
+		"--territory", "USA",
+	}); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+
+	err := cmd.Exec(context.Background(), nil)
+	if _, ok := errors.AsType[*shared.MutationOutcomeUnknownError](err); !ok {
+		t.Fatalf("error = %v, want an unknown outcome", err)
+	}
+	if hint := errfmt.Classify(err).Hint; !strings.Contains(hint, "asc sandbox list --email ") || !strings.Contains(hint, "jane@example.com") {
+		t.Fatalf("hint = %q, want the command that checks for the tester", hint)
 	}
 }
