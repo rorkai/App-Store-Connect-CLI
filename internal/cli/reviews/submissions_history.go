@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -25,6 +26,9 @@ type SubmissionHistoryEntry struct {
 	SubmittedDate string                  `json:"submittedDate"`
 	Outcome       string                  `json:"outcome"`
 	Items         []SubmissionHistoryItem `json:"items"`
+
+	// identifyErr is why some items may have no type or resource ID.
+	identifyErr error
 }
 
 // SubmissionHistoryItem is a summary of one item in a submission.
@@ -123,6 +127,11 @@ Examples:
 			}
 			if morePages {
 				fmt.Fprintln(d.IO.ErrOut, "Warning: more pages exist (use --paginate)")
+			}
+			for _, entry := range entries {
+				if entry.identifyErr != nil {
+					fmt.Fprintf(d.IO.ErrOut, "Warning: could not identify every item in submission %s: %v\n", entry.SubmissionID, entry.identifyErr)
+				}
 			}
 
 			tableFunc := func() error { return printHistoryTable(d, entries) }
@@ -298,7 +307,7 @@ func fetchSubmissionHistoryItems(ctx context.Context, client *asc.Client, entrie
 			defer wg.Done()
 			for i := range next {
 				entry := &entries[i]
-				items, err := fetchAllSubmissionItems(ctx, client, entry.SubmissionID)
+				items, err := fetchAllSubmissionItems(ctx, client, entry.SubmissionID, reviewSubmissionItemHistoryIncludes())
 				if err != nil {
 					errs[i] = fmt.Errorf("failed to fetch items for submission %s: %w", entry.SubmissionID, err)
 					stop.Store(true)
@@ -318,6 +327,7 @@ func fetchSubmissionHistoryItems(ctx context.Context, client *asc.Client, entrie
 					entry.Items = append(entry.Items, histItem)
 				}
 				entry.Outcome = deriveOutcome(entry.State, itemStates)
+				entry.identifyErr = identifyExperimentV2Items(ctx, client, entry)
 			}
 		}()
 	}
@@ -338,13 +348,37 @@ func fetchSubmissionHistoryItems(ctx context.Context, client *asc.Client, entrie
 	return nil
 }
 
-func fetchAllSubmissionItems(ctx context.Context, client *asc.Client, submissionID string) ([]asc.ReviewSubmissionItemResource, error) {
+// identifyExperimentV2Items fills in items that the first read left without a
+// type. Apple refuses appStoreVersionExperiment and appStoreVersionExperimentV2
+// in one request, so V2 experiments need a read of their own.
+func identifyExperimentV2Items(ctx context.Context, client *asc.Client, entry *SubmissionHistoryEntry) error {
+	unidentified := func(item SubmissionHistoryItem) bool { return item.Type == "" }
+	if !slices.ContainsFunc(entry.Items, unidentified) {
+		return nil
+	}
+	items, err := fetchAllSubmissionItems(ctx, client, entry.SubmissionID, []string{"appStoreVersionExperimentV2"})
+	if err != nil {
+		return err
+	}
+	byID := make(map[string]asc.ReviewSubmissionItemResource, len(items))
+	for _, item := range items {
+		byID[item.ID] = item
+	}
+	for i := range entry.Items {
+		if unidentified(entry.Items[i]) {
+			populateSubmissionHistoryItem(&entry.Items[i], byID[entry.Items[i].ID])
+		}
+	}
+	return nil
+}
+
+func fetchAllSubmissionItems(ctx context.Context, client *asc.Client, submissionID string, includes []string) ([]asc.ReviewSubmissionItemResource, error) {
 	firstPage, err := client.GetReviewSubmissionItems(
 		ctx,
 		submissionID,
 		asc.Limit[asc.ReviewSubmissionItemsOption](200),
 		asc.WithReviewSubmissionItemsFields(reviewSubmissionItemHistoryFields()),
-		asc.WithReviewSubmissionItemsInclude(reviewSubmissionItemHistoryIncludes()),
+		asc.WithReviewSubmissionItemsInclude(includes),
 	)
 	if err != nil {
 		return nil, err

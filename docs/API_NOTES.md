@@ -196,6 +196,7 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 ## Web-session review submissions (iris)
 
 - `GET /iris/v1/reviewSubmissions/{id}/items` rejects `include=appStoreVersionExperimentV2` with HTTP 400 `PARAMETER_ERROR.INVALID` (live-verified); `asc web review show` omits it and keeps iris-accepted includes (`inAppPurchaseVersion`, `subscriptionVersion`, `subscriptionGroupVersion`).
+- The public `GET /v1/reviewSubmissions/{id}/items` accepts `include=appStoreVersionExperiment` alone and `include=appStoreVersionExperimentV2` alone, but answers HTTP 400 for both together: "You cannot include appStoreVersionExperiment and appStoreVersionExperimentV2 at the same time because they reference different versions of the same type." (live-verified 2026-12-23). `asc review history` reads a submission's items again with only the V2 include when an item is still unidentified.
 
 ## TestFlight Distribution
 
