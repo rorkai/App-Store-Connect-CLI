@@ -315,7 +315,9 @@ func (c *Client) exchangeTokenOnce(ctx context.Context, privateKey *ecdsa.Privat
 
 	return tokenCache{
 		accessToken: tokenResp.AccessToken,
-		expiresAt:   now.Add(time.Duration(expiresIn) * time.Second),
+		// Round(0) drops the monotonic reading, which stops while the computer
+		// sleeps and would keep an expired token in use after it wakes.
+		expiresAt: now.Add(time.Duration(expiresIn) * time.Second).Round(0),
 	}, nil
 }
 

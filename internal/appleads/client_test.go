@@ -858,6 +858,31 @@ func TestAppleAdsAPIErrorSanitizesTerminalSequences(t *testing.T) {
 	}
 }
 
+// The monotonic clock stops while a computer sleeps, so an expiry that carries
+// a monotonic reading keeps an expired token in use after it wakes.
+func TestBearerTokenExpiryUsesWallClock(t *testing.T) {
+	client, err := NewClient(Credentials{
+		ClientID:      "CLIENT123",
+		TeamID:        "TEAM123",
+		KeyID:         "KEY123",
+		PrivateKeyPEM: marshalECPrivateKeyPEM(t, testPrivateKey(t)),
+	}, WithTokenURL("https://appleid.test/auth/oauth2/token"), WithHTTPClient(&http.Client{
+		Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			return jsonResponse(http.StatusOK, `{"access_token":"ACCESS","token_type":"Bearer","expires_in":3600}`), nil
+		}),
+	}))
+	if err != nil {
+		t.Fatalf("NewClient() error: %v", err)
+	}
+
+	if _, err := client.AccessToken(context.Background()); err != nil {
+		t.Fatalf("AccessToken() error: %v", err)
+	}
+	if expiry := client.token.expiresAt.String(); strings.Contains(expiry, " m=") {
+		t.Fatalf("cached token expiry %q carries a monotonic reading, want wall clock only", expiry)
+	}
+}
+
 func TestBearerTokenSerializesConcurrentRefreshes(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var tokenRequests atomic.Int32
