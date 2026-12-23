@@ -6,10 +6,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/99designs/keyring"
@@ -130,7 +132,7 @@ Examples:
 			if !*force {
 				if _, err := os.Stat(path); err == nil {
 					return shared.WithDiagnostic(
-						shared.NewValidationError(fmt.Errorf("auth init: config already exists at %s (use --force to overwrite)", path)),
+						shared.NewValidationError(shared.WithRecoveryHints(fmt.Errorf("auth init: config already exists at %s", path), existingConfigHint, existingConfigHint)),
 						shared.DiagnosticResourceConflict,
 						"",
 					)
@@ -141,7 +143,7 @@ Examples:
 
 			template := &config.Config{}
 			if err := config.SaveAt(path, template); err != nil {
-				return fmt.Errorf("auth init: %w", err)
+				return wrapAuthConfigError("auth init", err)
 			}
 			if *local {
 				d.WarnLocalConfigShadowed(path)
@@ -855,7 +857,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 					err = authsvc.StoreCredentialsConfigAtWithKeyType(*name, *keyID, *issuerID, *keyPath, path, normalizedKeyType)
 				}
 				if err != nil {
-					return fmt.Errorf("auth login: failed to store credentials: %w", err)
+					return wrapAuthConfigError("auth login: failed to store credentials", err)
 				}
 				if *local {
 					d.WarnLocalConfigShadowed(path)
@@ -1957,8 +1959,19 @@ Examples:
 	}
 }
 
+const (
+	existingConfigHint       = "Edit that file, or run asc auth login to add a key to it. --force replaces the whole file, including every profile stored in it."
+	unwritableConfigPathHint = "Set ASC_CONFIG_PATH to the absolute path of a config file you can write. To run without a config file, set ASC_KEY_ID, ASC_ISSUER_ID, and ASC_PRIVATE_KEY_PATH instead."
+)
+
 func wrapAuthConfigError(prefix string, err error) error {
 	wrapped := fmt.Errorf("%s: %w", prefix, err)
+	if errors.Is(err, config.ErrNoHomeDirectory) {
+		return shared.WithDiagnostic(shared.NewValidationError(shared.WithRecoveryHints(wrapped, unwritableConfigPathHint, unwritableConfigPathHint)), shared.DiagnosticStateNotReady, "")
+	}
+	if errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EROFS) {
+		return shared.WithDiagnostic(shared.NewValidationError(shared.WithRecoveryHints(wrapped, unwritableConfigPathHint, unwritableConfigPathHint)), shared.DiagnosticFilePermissionDenied, "")
+	}
 	if errors.Is(err, config.ErrInvalidPath) {
 		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticInvalidInput, "")
 	}
