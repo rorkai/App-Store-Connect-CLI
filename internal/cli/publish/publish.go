@@ -928,6 +928,8 @@ Examples:
 			if run != nil {
 				if len(run.prior.Completed) > 0 {
 					fmt.Fprintf(d.IO.ErrOut, "Resuming after step %s, journal %s.\n", run.prior.Completed[len(run.prior.Completed)-1], run.path)
+				} else if run.prior.BuildUploadID != "" {
+					fmt.Fprintf(d.IO.ErrOut, "Resuming committed build upload %s, journal %s.\n", run.prior.BuildUploadID, run.path)
 				}
 				artifactFlag, artifactPath := "ipa", ipaValue
 				if pkgValue != "" {
@@ -973,7 +975,12 @@ Examples:
 				uploaded = localBuildResult.Uploaded
 			} else {
 				run.start(publishPlanStepUploadBuild)
-				if run.priorDone(publishPlanStepUploadBuild) {
+				if run != nil && run.prior.BuildUploadID != "" {
+					buildResp, reuploadReason, err = resumeCommittedUpload(requestCtx, d, client, resolvedPublishAppID, run.prior.BuildUploadID, versionValue, buildNumberValue, normalizedPlatform, *pollInterval)
+					if err != nil {
+						return fmt.Errorf("publish appstore: %w", err)
+					}
+				} else if run.priorDone(publishPlanStepUploadBuild) {
 					existing, getErr := client.GetBuild(requestCtx, run.prior.BuildID)
 					switch {
 					case getErr == nil && strings.TrimSpace(existing.Data.Attributes.Version) == buildNumberValue:
@@ -994,6 +1001,7 @@ Examples:
 				}
 				uploadResult, err := uploadArtifact(requestCtx, d, client, resolvedPublishAppID, artifactPath, fileInfo, versionValue, buildNumberValue, platformValue, *pollInterval, timeoutValue, timeoutOverride)
 				if err != nil {
+					run.recordCommittedUpload(err)
 					return fmt.Errorf("publish appstore: %w", err)
 				}
 				buildResp = uploadResult.Build
@@ -1382,7 +1390,7 @@ func uploadBuildArtifactAndWaitForID(ctx context.Context, d *shared.Deps, client
 	}
 	buildResp, err := d.WaitForBuildByNumberOrUploadFailure(waitCtx, client, appID, uploadResp.Data.ID, version, buildNumber, string(platform), pollInterval)
 	if err != nil {
-		return nil, err
+		return nil, &committedUploadError{uploadID: uploadResp.Data.ID, err: err}
 	}
 
 	return &publishUploadResult{
@@ -1390,6 +1398,36 @@ func uploadBuildArtifactAndWaitForID(ctx context.Context, d *shared.Deps, client
 		Version:     version,
 		BuildNumber: buildNumber,
 	}, nil
+}
+
+// committedUploadError is a failure to find the build of an upload App Store
+// Connect already accepted. Uploading the same build number again is refused.
+type committedUploadError struct {
+	uploadID string
+	err      error
+}
+
+func (e *committedUploadError) Error() string { return e.err.Error() }
+
+func (e *committedUploadError) Unwrap() error { return e.err }
+
+// resumeCommittedUpload waits for the build of an upload an earlier run
+// committed. It returns no build, and the reason to upload again, when App
+// Store Connect failed that upload or no longer has it.
+func resumeCommittedUpload(ctx context.Context, d *shared.Deps, client *asc.Client, appID, uploadID, version, buildNumber, platform string, pollInterval time.Duration) (*asc.BuildResponse, string, error) {
+	upload, err := client.GetBuildUpload(ctx, uploadID)
+	if asc.IsNotFound(err) {
+		return nil, fmt.Sprintf("journaled build upload %s is no longer in App Store Connect", uploadID), nil
+	}
+	if err != nil {
+		return nil, "", fmt.Errorf("verify journaled build upload %s: %w", uploadID, err)
+	}
+	if shared.BuildUploadFailureError(upload) != nil {
+		return nil, fmt.Sprintf("App Store Connect failed journaled build upload %s", uploadID), nil
+	}
+	fmt.Fprintf(d.IO.ErrOut, "Waiting for build %s (%s) to appear in App Store Connect...\n", buildNumber, version)
+	build, err := d.WaitForBuildByNumberOrUploadFailure(ctx, client, appID, uploadID, version, buildNumber, platform, pollInterval)
+	return build, "", err
 }
 
 func findPublishBuildByNumber(ctx context.Context, d *shared.Deps, client *asc.Client, appID, version, buildNumber, platform string) (*asc.BuildResponse, error) {
