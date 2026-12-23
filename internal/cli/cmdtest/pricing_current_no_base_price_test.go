@@ -69,26 +69,26 @@ func TestPricingCurrentNoBaseTerritoryPriceIsExpectedNegative(t *testing.T) {
 		{
 			name:       "no manual prices",
 			wantStdout: `{"appId":"app-1","configured":false,"baseTerritory":"USA","reason":"no_current_base_price"}`,
-			wantStderr: `App app-1 has no current price for base territory USA; set one with: asc pricing schedule create --app app-1 --free --base-territory "USA"`,
+			wantStderr: `App app-1 has no current price for base territory USA; set one with: asc pricing schedule create --app app-1 --free --base-territory "USA" (for a paid app, use --price PRICE instead of --free)`,
 		},
 		{
 			name:       "base price ended today",
 			prices:     []string{appPriceResource("price-1", "pp-paid", "2026-01-01", "2026-03-01")},
 			wantStdout: `{"appId":"app-1","configured":false,"baseTerritory":"USA","reason":"no_current_base_price"}`,
-			wantStderr: `App app-1 has no current price for base territory USA; set one with: asc pricing schedule create --app app-1 --free --base-territory "USA"`,
+			wantStderr: `App app-1 has no current price for base territory USA; set one with: asc pricing schedule create --app app-1 --free --base-territory "USA" (for a paid app, use --price PRICE instead of --free)`,
 		},
 		{
 			name:       "only a future base price",
 			prices:     []string{appPriceResource("price-1", "pp-paid", "2026-03-05", "")},
 			wantStdout: `{"appId":"app-1","configured":false,"baseTerritory":"USA","reason":"no_current_base_price","nextStartDate":"2026-03-05"}`,
-			wantStderr: `App app-1 has no current price for base territory USA (the next base price starts 2026-03-05); set one with: asc pricing schedule create --app app-1 --free --base-territory "USA"`,
+			wantStderr: `App app-1 has no current price for base territory USA (the next base price starts 2026-03-05); set one with: asc pricing schedule create --app app-1 --free --base-territory "USA" (for a paid app, use --price PRICE instead of --free)`,
 		},
 		{
 			name:       "only a future base price table",
 			prices:     []string{appPriceResource("price-1", "pp-paid", "2026-03-05", "")},
 			output:     "table",
 			wantTable:  []string{"Base Territory", "Reason", "Next Start Date", "USA", "no_current_base_price", "2026-03-05", "false"},
-			wantStderr: `App app-1 has no current price for base territory USA (the next base price starts 2026-03-05); set one with: asc pricing schedule create --app app-1 --free --base-territory "USA"`,
+			wantStderr: `App app-1 has no current price for base territory USA (the next base price starts 2026-03-05); set one with: asc pricing schedule create --app app-1 --free --base-territory "USA" (for a paid app, use --price PRICE instead of --free)`,
 		},
 	}
 
