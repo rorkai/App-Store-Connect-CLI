@@ -214,7 +214,7 @@ func resolveNextCommands(resp *dashboardResponse, appID string, platform string)
 	switch strings.ToUpper(strings.TrimSpace(version.State)) {
 	case "READY_FOR_DISTRIBUTION", "READY_FOR_SALE":
 		if draftID := draftReviewSubmissionID(resp); draftID != "" {
-			if len(resp.Review.drafts) > 1 {
+			if len(resp.Review.drafts) > 1 || resp.Review.moreSubmissions {
 				add("List the draft review submissions.", false, "review", "submissions-list", "--app", appID, "--state", "READY_FOR_REVIEW")
 			} else {
 				listDraftItems(draftID)
@@ -230,7 +230,7 @@ func resolveNextCommands(resp *dashboardResponse, appID string, platform string)
 			}
 		}
 		// Only the platform's single draft is sure to hold the version.
-		if len(drafts) != 1 {
+		if len(drafts) != 1 || resp.Review.moreSubmissions {
 			add("Find the draft review submission that holds the version.", false, "review", "submissions-list", "--app", appID, "--state", "READY_FOR_REVIEW")
 			break
 		}

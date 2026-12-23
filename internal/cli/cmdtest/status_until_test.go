@@ -381,6 +381,36 @@ func TestStatusJSONIncludesNextCommands(t *testing.T) {
 	}
 }
 
+func TestStatusWatchListsDraftsWhenMoreSubmissionsExist(t *testing.T) {
+	for _, state := range []string{"READY_FOR_REVIEW", "READY_FOR_DISTRIBUTION"} {
+		t.Run(state, func(t *testing.T) {
+			setupStatusUntilTest(t)
+			client := statusUntilClient(t, map[string][]string{
+				"/v1/apps/123456789/appStoreVersions": {statusUntilVersionsBody(state)},
+				"/v1/apps/123456789/reviewSubmissions": {`{"data":[{"type":"reviewSubmissions","id":"draft-1","attributes":{"platform":"IOS","state":"READY_FOR_REVIEW","submittedDate":null}}],
+					"links":{"next":"https://api.appstoreconnect.apple.com/v1/apps/123456789/reviewSubmissions?cursor=page-2"}}`},
+			})
+
+			stdout, stderr, code := runWithDeps(t, client, "status", "--app", "123456789", "--watch", "--max-polls", "1", "--include", "appstore,review", "--output", "json")
+			if code != cmd.ExitSuccess {
+				t.Fatalf("exit = %d, want 0; stderr=%q", code, stderr)
+			}
+			var payload struct {
+				Summary struct {
+					NextCommands []asc.StatusNextCommand `json:"nextCommands"`
+				} `json:"summary"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+				t.Fatalf("decode status: %v\nstdout=%s", err, stdout)
+			}
+			const want = "asc review submissions-list --app 123456789 --state READY_FOR_REVIEW"
+			if next := payload.Summary.NextCommands; len(next) != 1 || next[0].Command != want {
+				t.Fatalf("nextCommands = %+v, want only %q", next, want)
+			}
+		})
+	}
+}
+
 func TestStatusSuggestsReviewSubmissionOnlyForEligibleBuildAudience(t *testing.T) {
 	for _, audience := range []string{"APP_STORE_ELIGIBLE", "INTERNAL_ONLY"} {
 		t.Run(audience, func(t *testing.T) {
