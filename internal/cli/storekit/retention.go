@@ -17,7 +17,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/peterbourgon/ff/v3/ffcli"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	storekitapi "github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
 )
 
@@ -463,12 +465,43 @@ func performanceStartCommand(d *shared.Deps) *ffcli.Command {
 		if *wait {
 			final, err := waitForPerformance(ctx, d, client, result.RequestID, *interval, *timeout)
 			if err != nil {
-				return fmt.Errorf("storekit retention-messaging performance start: %w", err)
+				if printErr := printPerformanceStart(d, result, *output.Output, *output.Pretty); printErr != nil {
+					err = errors.Join(err, printErr)
+				}
+				err = fmt.Errorf("storekit retention-messaging performance start: performance test %q was started, but waiting for it ended: %w", result.RequestID, err)
+				return shared.WithRecoveryHints(err, performanceWaitHint(result.RequestID, common), performanceWaitFallbackHint)
 			}
 			return printWaitedPerformanceResult(d, final, *output.Output, *output.Pretty)
 		}
-		return printOutput(d, result, *output.Output, *output.Pretty, []string{"Request ID"}, [][]string{{result.RequestID}})
+		return printPerformanceStart(d, result, *output.Output, *output.Pretty)
 	})
+}
+
+func printPerformanceStart(d *shared.Deps, result *storekitapi.PerformanceTestStartResponse, format string, pretty bool) error {
+	return printOutput(d, result, format, pretty, []string{"Request ID"}, [][]string{{result.RequestID}})
+}
+
+const performanceWaitFallbackHint shared.JSONHint = "The test keeps running. To continue waiting, run `asc storekit retention-messaging performance wait --request-id REQUEST_ID --environment sandbox` with the same --storekit-profile and --bundle-id."
+
+// performanceWaitHint names the command that continues waiting for requestID
+// with the credentials flags of the start.
+func performanceWaitHint(requestID string, common commonFlags) string {
+	command := "asc storekit retention-messaging performance wait --environment sandbox"
+	for _, selector := range []struct{ flag, value string }{
+		{"--request-id", strings.TrimSpace(requestID)},
+		{"--storekit-profile", stringValue(common.Profile)},
+		{"--bundle-id", stringValue(common.BundleID)},
+	} {
+		if selector.value == "" && selector.flag != "--request-id" {
+			continue
+		}
+		quoted, ok := shared.ShellQuote(selector.value)
+		if !ok || selector.value == "" {
+			return string(performanceWaitFallbackHint)
+		}
+		command += " " + selector.flag + " " + quoted
+	}
+	return "The test keeps running. To continue waiting, run `" + command + "`."
 }
 
 func performanceViewCommand(d *shared.Deps) *ffcli.Command {
@@ -676,25 +709,40 @@ func validateWaitDurations(d *shared.Deps, interval, timeout time.Duration) erro
 func waitForPerformance(ctx context.Context, d *shared.Deps, client *storekitapi.Client, requestID string, interval, timeout time.Duration) (*storekitapi.PerformanceTestResult, error) {
 	waitCtx, cancel := context.WithTimeout(shared.ContextWithoutTimeout(ctx), timeout)
 	defer cancel()
-	for {
-		requestCtx, requestCancel := d.Timeout(waitCtx)
+	var retryAt time.Time
+	result, err := asc.PollUntilTolerant(waitCtx, interval, func(ctx context.Context) (*storekitapi.PerformanceTestResult, bool, error) {
+		requestCtx, requestCancel := d.Timeout(ctx)
+		defer requestCancel()
 		result, err := client.GetPerformanceTestResult(requestCtx, requestID)
-		requestCancel()
 		if err != nil {
-			return nil, err
+			if apiErr, ok := errors.AsType[*storekitapi.APIError](err); ok {
+				retryAt = apiErr.RetryAfter
+			}
+			return nil, false, err
 		}
 		if result.RequestID == "" {
 			result.RequestID = strings.TrimSpace(requestID)
 		}
-		if !strings.EqualFold(result.Result, "PENDING") {
-			return result, nil
-		}
-		select {
-		case <-waitCtx.Done():
-			return nil, fmt.Errorf("timed out waiting for performance test %q: %w", requestID, waitCtx.Err())
-		case <-d.After(interval):
-		}
+		return result, !strings.EqualFold(result.Result, "PENDING"), nil
+	}, asc.PollOptions{
+		Tolerate:     isTransientPerformanceWaitError,
+		Stderr:       d.IO.ErrOut,
+		NextInterval: func(int) time.Duration { return max(interval, time.Until(retryAt)) },
+	})
+	if err != nil && waitCtx.Err() != nil {
+		return nil, fmt.Errorf("timed out waiting for performance test %q: %w", requestID, waitCtx.Err())
 	}
+	return result, err
+}
+
+// isTransientPerformanceWaitError extends asc.IsTransientWaitError to the
+// StoreKit client's errors, which keep their own type. A rate limit is
+// temporary whatever delay it asks for, because the wait honors that delay.
+func isTransientPerformanceWaitError(ctx context.Context, err error) bool {
+	if apiErr, ok := errors.AsType[*storekitapi.APIError](err); ok {
+		return asc.IsRetryableStatus(apiErr.StatusCode) || apiErr.StatusCode >= 500
+	}
+	return errfmt.IsNetworkFailure(err) || errors.Is(err, io.ErrUnexpectedEOF) || asc.IsTransientWaitError(ctx, err)
 }
 
 func printPerformanceResult(d *shared.Deps, result *storekitapi.PerformanceTestResult, format string, pretty bool) error {
