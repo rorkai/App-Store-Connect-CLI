@@ -7220,9 +7220,10 @@ echo '{"devices":{"runtime":[{"udid":"`+a+`","state":"'$state'","isAvailable":tr
 	}
 }
 
-func TestMatrixReviewHoldsLargestMatrix(t *testing.T) {
+func TestMatrixReviewAndResumeStateHoldLargestMatrix(t *testing.T) {
 	dir := t.TempDir()
-	result := &MatrixResult{RawDir: filepath.Join(dir, "raw"), FramedDir: filepath.Join(dir, "framed"), Cells: make([]MatrixCellResult, maxMatrixCells)}
+	project := filepath.Join(dir, strings.Repeat("p", 240))
+	result := &MatrixResult{RawDir: filepath.Join(project, "raw"), FramedDir: filepath.Join(project, "framed"), Cells: make([]MatrixCellResult, maxMatrixCells)}
 	for i := range result.Cells {
 		cell := &result.Cells[i]
 		cell.ID, cell.Status = fmt.Sprintf("iphone-17-pro-max|zh-Hant|light|variant-%04d", i), MatrixCellSuccess
@@ -7236,6 +7237,30 @@ func TestMatrixReviewHoldsLargestMatrix(t *testing.T) {
 	}
 	if _, err := GenerateMatrixReview(t.Context(), MatrixReviewRequest{Result: result, OutputDir: filepath.Join(dir, "review")}); err != nil {
 		t.Fatalf("GenerateMatrixReview() for %d cells with 10 framed screenshots: %v", maxMatrixCells, err)
+	}
+
+	root, err := rootfs.New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	hash := strings.Repeat("0", 64)
+	resume := &matrixResume{root: root, Cells: map[string]matrixResumeEntry{}}
+	planned := map[string]bool{}
+	for _, cell := range result.Cells {
+		planned[cell.ID] = true
+		entry := matrixResumeEntry{Fingerprint: hash, OutputHash: map[string]string{}, Screenshots: cell.Screenshots}
+		for _, path := range slices.Concat(cell.RawPaths, cell.FramedPaths) {
+			entry.OutputHash[path] = hash
+		}
+		resume.Cells[cell.ID] = entry
+	}
+	if resume.record(result.Cells[0]); resume.err != nil {
+		t.Fatalf("record() with %d completed cells: %v", maxMatrixCells, resume.err)
+	}
+	loaded, err := loadMatrixResume(t.Context(), root, &Plan{}, &MatrixPlan{}, nil, planned, nil, nil)
+	if err != nil || len(loaded.Cells) != maxMatrixCells {
+		t.Fatalf("loadMatrixResume() error = %v, want all %d cells back", err, maxMatrixCells)
 	}
 }
 

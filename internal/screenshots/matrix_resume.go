@@ -25,6 +25,9 @@ const (
 	// matrixResumeSchema changes when captured or framed output changes without a
 	// change to any fingerprinted value.
 	matrixResumeSchema = "1"
+	// maxMatrixResumeStateBytes leaves the review as the first limit a run can
+	// reach: both list every image path twice, and the state adds two hashes.
+	maxMatrixResumeStateBytes = 2 * maxMatrixReviewBytes
 )
 
 type matrixResumeEntry struct {
@@ -46,7 +49,7 @@ type matrixResume struct {
 // planned, the IDs of the whole plan, and fingerprints the selected cells.
 func loadMatrixResume(ctx context.Context, reviewRoot rootfs.Root, base *Plan, plan *MatrixPlan, cells []MatrixCell, planned map[string]bool, inputs []string, models map[string]string) (*matrixResume, error) {
 	resume := &matrixResume{root: reviewRoot, Cells: map[string]matrixResumeEntry{}, fingerprints: make(map[string]string, len(cells))}
-	if err := readResumeState(reviewRoot, matrixResumeStateName, resume); err != nil {
+	if err := readResumeState(reviewRoot, matrixResumeStateName, maxMatrixResumeStateBytes, resume); err != nil {
 		return nil, fmt.Errorf("read resume state %q: %w; delete the file to capture every cell again", filepath.Join(reviewRoot.Path(), matrixResumeStateName), err)
 	}
 	if resume.Cells == nil {
@@ -137,7 +140,7 @@ func (r *matrixResume) record(cell MatrixCellResult) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.Cells[cell.ID] = entry
-	if err := writeResumeState(r.root, matrixResumeStateName, r); err != nil {
+	if err := writeResumeState(r.root, matrixResumeStateName, maxMatrixResumeStateBytes, r); err != nil {
 		r.err = fmt.Errorf("write resume state: %w", err)
 	}
 }
