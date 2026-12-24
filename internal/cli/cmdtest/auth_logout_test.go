@@ -48,9 +48,10 @@ func stubAuthLogoutRemovers(t *testing.T) *authLogoutCalls {
 
 func TestAuthLogoutUsageErrorsRemoveNothing(t *testing.T) {
 	const missingConfirm = "--confirm is required\n"
-	expandable, ok := shared.ShellQuote("$work")
-	if !ok {
-		expandable = "NAME"
+	const nameInWords = "pass that profile's name to --name to remove it, or use --all"
+	wantExpandable := nameInWords
+	if expandable, ok := shared.ShellQuote("$work"); ok {
+		wantExpandable = "use --name " + expandable + " to"
 	}
 	escaped, ok := shared.ShellQuote("@@env:WORK")
 	if !ok {
@@ -67,7 +68,8 @@ func TestAuthLogoutUsageErrorsRemoveNothing(t *testing.T) {
 		{name: "blank name", args: []string{"auth", "logout", "--name", "   "}, wantErr: "--name cannot be blank"},
 		{name: "empty name", args: []string{"auth", "logout", "--name", "", "--confirm"}, wantErr: "--name cannot be blank"},
 		{name: "profile selector instead of name", args: []string{"--profile", "work", "auth", "logout", "--confirm"}, wantErr: "use --name work to"},
-		{name: "profile name a shell would expand", args: []string{"--profile", "$work", "auth", "logout", "--confirm"}, wantErr: "use --name " + expandable + " to"},
+		{name: "profile name a shell would expand", args: []string{"--profile", "$work", "auth", "logout", "--confirm"}, wantErr: wantExpandable},
+		{name: "profile name no quoting makes safe", args: []string{"--profile", "work\u202e", "auth", "logout", "--confirm"}, wantErr: nameInWords},
 		{name: "profile name that looks indirect", args: []string{"--profile", "@env:WORK", "auth", "logout", "--confirm"}, wantErr: "use --name " + escaped + " to"},
 		{name: "explicit false confirm", args: []string{"auth", "logout", "--all", "--confirm=false"}, wantErr: "--confirm must be true when specified"},
 	} {
