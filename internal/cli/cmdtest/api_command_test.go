@@ -14,6 +14,7 @@ import (
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestAPIUsageErrorsRunBeforeAuth(t *testing.T) {
@@ -253,8 +254,8 @@ func TestAPIUsageErrorsRunBeforeAuth(t *testing.T) {
 		},
 		{
 			name:    "ampersand-joined pairs in one --query",
-			args:    []string{"api", "GET", "/v1/builds", "--query", "filter[app]=123&limit=2"},
-			wantErr: `api: --query takes one key=value pair, got "filter[app]=123&limit=2"; pass each pair as its own --query: --query "filter[app]=123" --query "limit=2"`,
+			args:    []string{"api", "GET", "/v1/builds", "--query", "filter[version]=$1&limit=2"},
+			wantErr: `api: --query takes one key=value pair, got "filter[version]=$1&limit=2"; pass each pair as its own --query: --query ` + shared.ShellQuoteFlagValueOr("filter[version]=$1", "KEY=VALUE") + ` --query limit=2`,
 		},
 		{
 			name:    "invalid inline body",

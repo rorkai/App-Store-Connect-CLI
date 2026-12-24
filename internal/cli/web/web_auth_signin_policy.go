@@ -38,14 +38,10 @@ func webAutoSignInDisabled(d *shared.Deps) (bool, error) {
 // command that ASC_WEB_NO_AUTO_LOGIN forbids from signing in. It keeps the
 // missing-session exit code and classification, with a hint naming the policy.
 func newAutoSignInDisabledError(appleID, alternative string) error {
-	account := "EMAIL"
-	if trimmed := strings.TrimSpace(appleID); trimmed != "" {
-		account = shared.SanitizeTerminal(trimmed)
-	}
 	hint := fmt.Sprintf(
-		"The cached web session is missing or expired, and %s is set, so this command does not sign in to Apple automatically. Run 'asc web auth login --apple-id %s' to sign in, then retry.",
+		"The cached web session is missing or expired, and %s is set, so this command does not sign in to Apple automatically. Run `asc web auth login --apple-id %s` to sign in, then retry.",
 		webNoAutoLoginEnv,
-		account,
+		printedAppleID(appleID),
 	)
 	return shared.WithJSONRecoveryHint(missingWebSessionErrorWithHint(appleID, hint, alternative),
 		"ASC_WEB_NO_AUTO_LOGIN requires a cached session. Sign in in a terminal with asc web auth login --apple-id EMAIL.")
@@ -155,14 +151,14 @@ func checkSigninBackoff(d *shared.Deps, appleID string) error {
 		status = fmt.Sprintf("HTTP %d", backoff.Status)
 	}
 	err = fmt.Errorf(
-		"%w: Apple's sign-in service answered %s for %s at %s, so asc will not sign in automatically again until %s (in %s); every attempt counts toward Apple's limit. To sign in now anyway, run `asc web auth login --apple-id %q`",
+		"%w: Apple's sign-in service answered %s for %s at %s, so asc will not sign in automatically again until %s (in %s); every attempt counts toward Apple's limit. To sign in now anyway, run `asc web auth login --apple-id %s`",
 		errSigninBackoffActive,
 		status,
 		shared.SanitizeTerminal(appleID),
 		backoff.FailedAt.UTC().Format(time.RFC3339),
 		notBefore.UTC().Format(time.RFC3339),
 		notBefore.Sub(now).Round(time.Second),
-		appleID,
+		printedAppleID(appleID),
 	)
 	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
 }
@@ -171,11 +167,7 @@ func checkSigninBackoff(d *shared.Deps, appleID string) error {
 // sign-in lock (#3111). A browser sign-in to App Store Connect can keep
 // working while the lock stands, so the hint says so.
 func appleAccountLockedHint(appleID string) string {
-	appleID = strings.TrimSpace(appleID)
-	if appleID == "" {
-		appleID = "EMAIL"
-	}
-	return fmt.Sprintf("Apple has locked this Apple Account for security reasons on the sign-in path asc uses; signing in to App Store Connect in a browser can still work and does not clear the lock. Unlock the account at https://iforgot.apple.com (usually by resetting the password), then run `asc web auth login --apple-id %q`", appleID)
+	return fmt.Sprintf("Apple has locked this Apple Account for security reasons on the sign-in path asc uses; signing in to App Store Connect in a browser can still work and does not clear the lock. Unlock the account at https://iforgot.apple.com (usually by resetting the password), then run `asc web auth login --apple-id %s`", printedAppleID(appleID))
 }
 
 // recordSigninBackoff remembers that Apple's sign-in service answered appleID

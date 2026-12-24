@@ -52,7 +52,7 @@ func TestRunTestFlightGroupsAddTestersUnknownEmailIsExpectedNegative(t *testing.
 
 	for _, want := range []string{
 		`groups add-testers: tester email "new@example.com" not found for app "app-1"`,
-		`asc testflight testers add --app "app-1" --email "new@example.com" --group "group-1"`,
+		`asc testflight testers add --app "app-1" --email ` + shared.ShellQuoteFlagValueOr("new@example.com", "EMAIL") + ` --group "group-1"`,
 	} {
 		if !strings.Contains(stderr, want) {
 			t.Fatalf("stderr = %q, want %q", stderr, want)

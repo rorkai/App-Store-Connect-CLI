@@ -80,7 +80,7 @@ func TestResolveSessionBacksOffAutomaticSigninAfterApple5xx(t *testing.T) {
 			if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticStateNotReady {
 				t.Fatalf("cooldown diagnostic = %+v, want %s", diagnostic, shared.DiagnosticStateNotReady)
 			}
-			for _, want := range []string{"HTTP 503", "until " + wantNotBefore, "asc web auth login --apple-id \"user@example.com\""} {
+			for _, want := range []string{"HTTP 503", "until " + wantNotBefore, "asc web auth login --apple-id " + shared.ShellQuoteFlagValueOr("user@example.com", "EMAIL")} {
 				if !strings.Contains(err.Error(), want) {
 					t.Fatalf("cooldown error = %q, want %q", err, want)
 				}
@@ -207,7 +207,7 @@ func TestResolveSessionNoAutoLoginUsesOnlyCachedSession(t *testing.T) {
 			if !errors.As(err, &missing) {
 				t.Fatalf("error = %v, want the missing-session error", err)
 			}
-			for _, want := range []string{webNoAutoLoginEnv, "asc web auth login --apple-id user@example.com"} {
+			for _, want := range []string{webNoAutoLoginEnv, "`asc web auth login --apple-id " + shared.ShellQuoteFlagValueOr("user@example.com", "EMAIL") + "`"} {
 				if !strings.Contains(missing.Hint, want) {
 					t.Fatalf("hint = %q, want %q", missing.Hint, want)
 				}
@@ -247,7 +247,7 @@ func TestResolveSessionPausesAutomaticSigninAfterLockedAppleAccount(t *testing.T
 	if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticStateNotReady {
 		t.Fatalf("diagnostic = %+v, want %s", diagnostic, shared.DiagnosticStateNotReady)
 	}
-	for _, want := range []string{"-20209", "locked for security reasons", "https://iforgot.apple.com", "browser", "will not sign in automatically before " + wantNotBefore, `asc web auth login --apple-id "user@example.com"`} {
+	for _, want := range []string{"-20209", "locked for security reasons", "https://iforgot.apple.com", "browser", "will not sign in automatically before " + wantNotBefore, "asc web auth login --apple-id " + shared.ShellQuoteFlagValueOr("user@example.com", "EMAIL")} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("first run error = %q, want %q", err, want)
 		}
@@ -267,7 +267,7 @@ func TestResolveSessionPausesAutomaticSigninAfterLockedAppleAccount(t *testing.T
 	if !errors.Is(err, errSigninBackoffActive) {
 		t.Fatalf("paused error = %v, want the backoff refusal", err)
 	}
-	for _, want := range []string{"locked", "https://iforgot.apple.com", "until " + wantNotBefore, `asc web auth login --apple-id "user@example.com"`} {
+	for _, want := range []string{"locked", "https://iforgot.apple.com", "until " + wantNotBefore, "asc web auth login --apple-id " + shared.ShellQuoteFlagValueOr("user@example.com", "EMAIL")} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("paused error = %q, want %q", err, want)
 		}

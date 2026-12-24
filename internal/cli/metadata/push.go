@@ -655,7 +655,7 @@ func buildMetadataAppInfoExample(command, appID, version, platform, dir, appInfo
 	}
 	parts = append(
 		parts,
-		fmt.Sprintf(`--dir %q`, dirValue),
+		"--dir "+shared.ShellQuoteFlagValueOr(dirValue, "METADATA_DIR"),
 		fmt.Sprintf(`--app-info %q`, appInfoID),
 	)
 	return strings.Join(parts, " ")

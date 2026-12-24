@@ -44,6 +44,16 @@ func ShellQuoteFlagValue(value string) (string, bool) {
 	return ShellQuote(EscapeFlagValue(value))
 }
 
+// ShellQuoteFlagValueOr is ShellQuoteFlagValue with placeholder, such as
+// EMAIL, for a value that no quoting makes safe in every shell. Use it only
+// where running the command with the placeholder changes nothing.
+func ShellQuoteFlagValueOr(value, placeholder string) string {
+	if quoted, ok := ShellQuoteFlagValue(value); ok {
+		return quoted
+	}
+	return placeholder
+}
+
 // ResolveFlagValueIndirection expands the value-indirection prefixes shared by
 // every value-taking flag: `@env:NAME` resolves to that environment variable,
 // read through d, `@file:PATH` resolves to that file's contents with one

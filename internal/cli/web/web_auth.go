@@ -642,19 +642,23 @@ func publicAPIAlternativeFromContext(ctx context.Context) string {
 // command-specific session diagnostics can tell a missing session from an
 // expired one. alternative, when set, is appended to the hint.
 func newMissingWebSessionError(appleID, alternative string) error {
-	loginAppleID := "EMAIL"
-	if trimmed := strings.TrimSpace(appleID); trimmed != "" {
-		loginAppleID = strconv.Quote(shared.SanitizeTerminal(trimmed))
-	}
 	hint := fmt.Sprintf(
-		"asc web commands need a signed-in Apple Account session, and signing in needs an interactive terminal for the password and two-factor code. Run 'asc web auth login --apple-id %s' in a terminal, or load a session exported elsewhere with 'asc web auth import --file FILE'. Unattended sign-in needs %s and %s, plus --apple-id or %s.",
-		loginAppleID,
+		"asc web commands need a signed-in Apple Account session, and signing in needs an interactive terminal for the password and two-factor code. Run `asc web auth login --apple-id %s` in a terminal, or load a session exported elsewhere with 'asc web auth import --file FILE'. Unattended sign-in needs %s and %s, plus --apple-id or %s.",
+		printedAppleID(appleID),
 		webPasswordEnvDisplay(),
 		webTwoFactorCodeCommandEnv,
 		webAppleIDEnv,
 	)
 	return shared.WithJSONRecoveryHint(missingWebSessionErrorWithHint(appleID, hint, alternative),
 		"Sign in in a terminal with asc web auth login --apple-id EMAIL, or load an existing session with asc web auth import --file FILE.")
+}
+
+// printedAppleID renders appleID for the --apple-id flag of a printed command.
+func printedAppleID(appleID string) string {
+	if appleID = strings.TrimSpace(appleID); appleID == "" {
+		return "EMAIL"
+	}
+	return shared.ShellQuoteFlagValueOr(appleID, "EMAIL")
 }
 
 func missingWebSessionErrorWithHint(appleID, hint, alternative string) error {
@@ -1739,11 +1743,7 @@ func isSigninServerError(err error) bool {
 }
 
 func signinServerErrorHint(appleID string) string {
-	appleID = strings.TrimSpace(appleID)
-	if appleID == "" {
-		appleID = "EMAIL"
-	}
-	return fmt.Sprintf("Apple's sign-in service is unavailable or is throttling sign-ins for this account. Wait several minutes before retrying, because every attempt counts toward Apple's limit. If it keeps failing, run `asc web auth logout --apple-id %q` to clear the cached web session, then sign in again", appleID)
+	return fmt.Sprintf("Apple's sign-in service is unavailable or is throttling sign-ins for this account. Wait several minutes before retrying, because every attempt counts toward Apple's limit. If it keeps failing, run `asc web auth logout --apple-id %s` to clear the cached web session, then sign in again", printedAppleID(appleID))
 }
 
 func resolveSessionPassword(ctx context.Context, password string) (string, error) {

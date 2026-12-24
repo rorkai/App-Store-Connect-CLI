@@ -182,19 +182,20 @@ func scopeDeepResolutionCommands(deep *validation.DeepReport, findings []validat
 	for i := range deep.Checks {
 		scopeResolutionCommands(deep.Checks[i].Resolution, appleID)
 	}
+	printedAppleID := shared.ShellQuoteFlagValueOr(appleID, "EMAIL")
 	for i := range findings {
 		if findings[i].ID == "deep.web_session.unavailable" ||
 			findings[i].ID == "deep.web_session.expired" ||
 			findings[i].ID == "deep.web_session.validation_failed" {
 			if findings[i].Resolution != nil {
 				findings[i].Remediation = fmt.Sprintf(
-					"Inspect the selected cache with `asc web auth status --apple-id %q`, or authenticate separately with `asc web auth login --apple-id %q` and retry",
-					appleID,
-					appleID,
+					"Inspect the selected cache with `asc web auth status --apple-id %s`, or authenticate separately with `asc web auth login --apple-id %s` and retry",
+					printedAppleID,
+					printedAppleID,
 				)
 				findings[i].Resolution.Commands = append(
 					findings[i].Resolution.Commands,
-					fmt.Sprintf("asc web auth login --apple-id %q", appleID),
+					"asc web auth login --apple-id "+printedAppleID,
 				)
 			}
 		}
@@ -206,7 +207,7 @@ func scopeResolutionCommands(resolution *validation.Resolution, appleID string) 
 	if resolution == nil || strings.TrimSpace(appleID) == "" {
 		return
 	}
-	selector := fmt.Sprintf(" --apple-id %q", strings.TrimSpace(appleID))
+	selector := " --apple-id " + shared.ShellQuoteFlagValueOr(strings.TrimSpace(appleID), "EMAIL")
 	for i, command := range resolution.Commands {
 		if !strings.HasPrefix(command, "asc web ") || strings.Contains(command, "--apple-id") {
 			continue

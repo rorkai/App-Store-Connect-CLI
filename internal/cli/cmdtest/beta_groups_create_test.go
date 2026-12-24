@@ -262,8 +262,8 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 		notFound  = `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'builds' with id 'missing-build'"}]}`
 		conflict  = `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","title":"duplicate","detail":"A group with this name already exists"}]}`
 		noGroups  = `{"data":[],"links":{}}`
-		oldGroup  = `{"data":[{"type":"betaGroups","id":"bg-old","attributes":{"name":"Beta"}}],"links":{}}`
-		oldPaged  = `{"data":[{"type":"betaGroups","id":"bg-old","attributes":{"name":"Beta"}}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/betaGroups?filter%5Bapp%5D=app-1&filter%5Bname%5D=Beta&cursor=2"}}`
+		oldGroup  = `{"data":[{"type":"betaGroups","id":"bg-old","attributes":{"name":"Beta $1"}}],"links":{}}`
+		oldPaged  = `{"data":[{"type":"betaGroups","id":"bg-old","attributes":{"name":"Beta $1"}}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/betaGroups?filter%5Bapp%5D=app-1&filter%5Bname%5D=Beta%20%241&cursor=2"}}`
 		serverErr = `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"boom","detail":"boom"}]}`
 	)
 	tests := []struct {
@@ -279,7 +279,7 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 	}{
 		{
 			name:         "group appears only after the failed create",
-			lookups:      []string{noGroups, `{"data":[{"type":"betaGroups","id":"bg-partial","attributes":{"name":"Beta"}}],"links":{}}`},
+			lookups:      []string{noGroups, `{"data":[{"type":"betaGroups","id":"bg-partial","attributes":{"name":"Beta $1"}}],"links":{}}`},
 			createStatus: http.StatusNotFound,
 			createBody:   notFound,
 			wantErr:      asc.ErrNotFound,
@@ -304,7 +304,7 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 		},
 		{
 			name:         "new group on a later page",
-			lookups:      []string{oldPaged, noGroups, oldPaged, `{"data":[{"type":"betaGroups","id":"bg-partial","attributes":{"name":"Beta"}}],"links":{}}`},
+			lookups:      []string{oldPaged, noGroups, oldPaged, `{"data":[{"type":"betaGroups","id":"bg-partial","attributes":{"name":"Beta $1"}}],"links":{}}`},
 			createStatus: http.StatusNotFound,
 			createBody:   notFound,
 			wantErr:      asc.ErrNotFound,
@@ -323,7 +323,7 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 			want: []string{
 				"There is no resource of type 'builds' with id 'missing-build'",
 				"App Store Connect may have created the group anyway",
-				`asc testflight groups list --app "app-1" --name "Beta"`,
+				`asc testflight groups list --app "app-1" --name ` + shared.ShellQuoteFlagValueOr("Beta $1", "GROUP_NAME"),
 			},
 		},
 		{
@@ -336,7 +336,7 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 			want: []string{
 				"There is no resource of type 'builds' with id 'missing-build'",
 				"App Store Connect may have created the group anyway",
-				`asc testflight groups list --app "app-1" --name "Beta"`,
+				`asc testflight groups list --app "app-1" --name ` + shared.ShellQuoteFlagValueOr("Beta $1", "GROUP_NAME"),
 			},
 			notWant: []string{"created group", "delete"},
 		},
@@ -350,9 +350,9 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 				if index == wantBefore {
 					registerBetaGroupsCreateWithRelationships(reg, test.createStatus, test.createBody)
 				}
-				query := []string{"filter[app]=app-1", "filter[name]=Beta", "limit=200"}
+				query := []string{"filter[app]=app-1", "filter[name]=Beta $1", "limit=200"}
 				if index > 0 && test.lookups[index-1] == oldPaged {
-					query = []string{"filter[app]=app-1", "filter[name]=Beta", "cursor=2"}
+					query = []string{"filter[app]=app-1", "filter[name]=Beta $1", "cursor=2"}
 				}
 				status, body := http.StatusOK, lookup
 				if body == "" {
@@ -365,7 +365,7 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 			}
 
 			_, _, err := runRootWithDeps(t, stubClient(t, reg),
-				"testflight", "groups", "create", "--app", "app-1", "--name", "Beta",
+				"testflight", "groups", "create", "--app", "app-1", "--name", "Beta $1",
 				"--build-id", "missing-build", "--tester", "tester-1",
 			)
 			if err == nil {
@@ -404,6 +404,6 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 }
 
 func registerBetaGroupsCreateWithRelationships(reg *asctest.Registry, status int, body string) {
-	reg.Register(asctest.POST("/v1/betaGroups").JSONBody(`{"data":{"type":"betaGroups","attributes":{"name":"Beta"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}},"builds":{"data":[{"type":"builds","id":"missing-build"}]},"betaTesters":{"data":[{"type":"betaTesters","id":"tester-1"}]}}}}`),
+	reg.Register(asctest.POST("/v1/betaGroups").JSONBody(`{"data":{"type":"betaGroups","attributes":{"name":"Beta $1"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}},"builds":{"data":[{"type":"builds","id":"missing-build"}]},"betaTesters":{"data":[{"type":"betaTesters","id":"tester-1"}]}}}}`),
 		asctest.JSON(status, body))
 }

@@ -514,7 +514,7 @@ func withProfileNameTakenHint(err error, name string) error {
 		return err
 	}
 	const next = ", then use it, delete it with asc profiles delete --id PROFILE_ID --confirm, or rerun with a different --name."
-	hint := fmt.Sprintf("Profile names are unique across the team, INVALID profiles included. Find the profile that holds this name with asc profiles list --name %q", name) + next
+	hint := fmt.Sprintf("Profile names are unique across the team, INVALID profiles included. Find the profile that holds this name with asc profiles list --name %s", shared.ShellQuoteFlagValueOr(name, "NAME")) + next
 	const recovery = "Profile names are unique across the team, INVALID profiles included. Find the profile that holds this name with asc profiles list --name NAME" + next
 	return shared.WithRecoveryHints(err, hint, recovery)
 }

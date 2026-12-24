@@ -491,7 +491,7 @@ func TestScopeDeepResolutionCommandsPinsTheValidatedAppleAccount(t *testing.T) {
 
 	scopeDeepResolutionCommands(&deep, findings, "user@example.com")
 
-	want := `asc web privacy publish --app "app-1" --apple-id "user@example.com" --confirm`
+	want := `asc web privacy publish --app "app-1" --apple-id ` + shared.ShellQuoteFlagValueOr("user@example.com", "EMAIL") + ` --confirm`
 	if got := sharedResolution.Commands[0]; got != want {
 		t.Fatalf("scoped command = %q, want %q", got, want)
 	}
@@ -509,7 +509,7 @@ func TestBuildDeepValidationClassifiesSessionValidationFailureSeparately(t *test
 	if findings[0].Resolution == nil || len(findings[0].Resolution.Commands) != 2 {
 		t.Fatalf("scoped session resolution = %#v", findings[0].Resolution)
 	}
-	if !strings.Contains(findings[0].Remediation, `--apple-id "user@example.com"`) {
+	if !strings.Contains(findings[0].Remediation, "--apple-id "+shared.ShellQuoteFlagValueOr("user@example.com", "EMAIL")) {
 		t.Fatalf("scoped session remediation = %q", findings[0].Remediation)
 	}
 }
