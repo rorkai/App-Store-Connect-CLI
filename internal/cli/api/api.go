@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -347,15 +346,14 @@ func joinedQueryPairs(pair string) []string {
 	if len(parts) < 2 {
 		return nil
 	}
-	quoted := make([]string, 0, len(parts))
-	for _, part := range parts {
+	for i, part := range parts {
 		key, _, ok := strings.Cut(part, "=")
 		if !ok || key == "" || strings.ContainsAny(key, " \t") {
 			return nil
 		}
-		quoted = append(quoted, strconv.Quote(part))
+		parts[i] = shared.ShellQuoteFlagValueOr(part, "KEY=VALUE")
 	}
-	return quoted
+	return parts
 }
 
 // paginationCursor is the query parameter Apple adds to links.next. The

@@ -208,7 +208,7 @@ func TestResolveSessionWithoutCachedSessionsReportsMissingWebSession(t *testing.
 	if got, want := err.Error(), "no Apple web session is cached"; got != want {
 		t.Fatalf("error = %q, want %q", got, want)
 	}
-	if !strings.Contains(missing.Hint, "'asc web auth login --apple-id EMAIL' in a terminal") ||
+	if !strings.Contains(missing.Hint, "`asc web auth login --apple-id EMAIL` in a terminal") ||
 		!strings.Contains(missing.Hint, "'asc web auth import --file FILE'") {
 		t.Fatalf("hint = %q, want the terminal sign-in and session import next steps", missing.Hint)
 	}
@@ -419,7 +419,7 @@ func TestResolveSessionDefaultLookupFailureFallsBackToMissingWebSession(t *testi
 	if !ok {
 		t.Fatalf("expected the missing-session error, got %v", err)
 	}
-	if !strings.Contains(missing.Hint, "'asc web auth login --apple-id EMAIL'") {
+	if !strings.Contains(missing.Hint, "`asc web auth login --apple-id EMAIL`") {
 		t.Fatalf("hint = %q, want login hint", missing.Hint)
 	}
 	if !strings.Contains(stderr.String(), "Warning: listing cached web sessions failed: boom") {

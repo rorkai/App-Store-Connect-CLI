@@ -874,12 +874,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 					err = authsvc.StoreCredentialsWithKeyType(*name, *keyID, *issuerID, *keyPath, normalizedKeyType)
 				}
 				if err != nil {
-					const prefix = "auth login: failed to store credentials"
-					if isKeychainFailure(err) {
-						return loginKeychainError(fmt.Errorf("%s: %w", prefix, err))
-					}
-					// Without a keychain the credentials go to the config file.
-					return wrapAuthConfigError(prefix, err)
+					return loginStoreError(err)
 				}
 			}
 			if writtenKeyPath != "" {
@@ -893,6 +888,24 @@ so commands continue to work even if the original .p8 file is removed.`,
 }
 
 const loginKeychainHint = "This process cannot use the system keychain. Rerun asc auth login where the keychain is reachable and unlocked, or add --bypass-keychain to store the credentials in the config file."
+
+// loginStoreError explains credentials that login could not store: a stored
+// profile that has to be removed first, a system keychain that refused, or,
+// without a keychain, a config file that could not be written.
+func loginStoreError(err error) error {
+	const prefix = "auth login: failed to store credentials"
+	if conflict, ok := errors.AsType[*authsvc.ProfileNameConflictError](err); ok {
+		hint := "Remove only the existing profile by passing its name to the --name flag of asc auth logout, then retry."
+		if quoted, ok := shared.ShellQuoteFlagValue(conflict.Existing); ok {
+			hint = "Remove the existing profile with `asc auth logout --name " + quoted + " --confirm` and retry."
+		}
+		return shared.WithRecoveryHints(fmt.Errorf("%s: %w", prefix, err), hint, "Remove only the existing profile with asc auth logout --name PROFILE --confirm, then retry.")
+	}
+	if isKeychainFailure(err) {
+		return loginKeychainError(fmt.Errorf("%s: %w", prefix, err))
+	}
+	return wrapAuthConfigError(prefix, err)
+}
 
 // loginKeychainError types a system keychain that refused to list or store
 // credentials and names the way to log in without it. Other errors are
@@ -928,10 +941,14 @@ func omittedLoginProfileName(d *shared.Deps, bypassKeychain, local bool) (string
 		}
 		return defaultLoginProfileName, nil
 	}
+	update := "one of those names"
+	if quoted, ok := shared.ShellQuoteFlagValue(names[0]); ok {
+		update = quoted
+	}
 	return "", shared.WithDiagnostic(
 		d.MissingUsageErrorf(
-			"--name is required when profiles already exist (%s); re-run with --name %q to update that profile, or --name with a new name to add one",
-			strings.Join(names, ", "), names[0],
+			"--name is required when profiles already exist (%s); re-run with --name %s to update that profile, or --name with a new name to add one",
+			strings.Join(names, ", "), update,
 		),
 		shared.DiagnosticRequiredInputMissing,
 		"--name",

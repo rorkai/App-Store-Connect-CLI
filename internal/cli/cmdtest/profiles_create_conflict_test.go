@@ -7,6 +7,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 // TestProfilesCreateNameTakenHintNamesTheNextStep pins the hint for the 409
@@ -20,14 +21,15 @@ func TestProfilesCreateNameTakenHintNamesTheNextStep(t *testing.T) {
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.POST("/v1/profiles"), asctest.JSON(http.StatusConflict, body))
 	reg.Register(asctest.POST("/v1/profiles"), asctest.JSON(http.StatusConflict, body))
-	args := []string{"profiles", "create", "--name", "App Store", "--profile-type", "IOS_APP_STORE", "--bundle", "BUNDLE1234", "--certificate", "CERT1234", "--output", "json"}
+	const name = "App Store $HOME"
+	args := []string{"profiles", "create", "--name", name, "--profile-type", "IOS_APP_STORE", "--bundle", "BUNDLE1234", "--certificate", "CERT1234", "--output", "json"}
 
 	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
 	if code != cmd.ExitConflict || stdout != "" {
 		t.Fatalf("exit code = %d, stdout = %q, stderr = %q", code, stdout, stderr)
 	}
 	want := "Error: profiles create: failed to create: There is a problem with the request entity: Multiple profiles found with the name 'App Store'.  Please remove the duplicate profiles and try again.\n" +
-		`Hint: Profile names are unique across the team, INVALID profiles included. Find the profile that holds this name with asc profiles list --name "App Store", then use it, delete it with asc profiles delete --id PROFILE_ID --confirm, or rerun with a different --name.` + "\n"
+		`Hint: Profile names are unique across the team, INVALID profiles included. Find the profile that holds this name with asc profiles list --name ` + shared.ShellQuoteFlagValueOr(name, "NAME") + `, then use it, delete it with asc profiles delete --id PROFILE_ID --confirm, or rerun with a different --name.` + "\n"
 	if stderr != want {
 		t.Fatalf("stderr = %q\nwant     %q", stderr, want)
 	}

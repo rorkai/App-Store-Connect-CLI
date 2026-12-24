@@ -323,13 +323,7 @@ func checkNormalizedCredentialCollision(originalName, normalizedName string, pay
 		if credentialPayloadsMatch(first, payloads[name]) {
 			continue
 		}
-		return fmt.Errorf(
-			"credential profile name %q conflicts with existing normalized profile %q; "+
-				"remove the existing profile with 'asc auth logout --name %q --confirm' and retry",
-			originalName,
-			normalizedName,
-			normalizedName,
-		)
+		return &ProfileNameConflictError{Name: originalName, Existing: normalizedName}
 	}
 	return nil
 }

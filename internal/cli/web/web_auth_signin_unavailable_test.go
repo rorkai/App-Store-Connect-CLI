@@ -163,7 +163,7 @@ func TestResolveSessionExplainsRepeatedSignin503(t *testing.T) {
 		"Your request could not be completed. Try again later.",
 		"Retry-After: 120",
 		"Wait several minutes",
-		"asc web auth logout --apple-id \"user@example.com\"",
+		"asc web auth logout --apple-id " + shared.ShellQuoteFlagValueOr("user@example.com", "EMAIL"),
 	} {
 		if !strings.Contains(message, want) {
 			t.Fatalf("expected %q in error %q", want, message)

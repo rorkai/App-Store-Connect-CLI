@@ -88,6 +88,17 @@ func (e *InvalidKeychainEntryError) Error() string {
 
 func (e *InvalidKeychainEntryError) Unwrap() error { return e.Err }
 
+// ProfileNameConflictError reports a profile name that differs only in
+// surrounding whitespace from a stored profile with other credentials.
+type ProfileNameConflictError struct {
+	Name     string
+	Existing string
+}
+
+func (e *ProfileNameConflictError) Error() string {
+	return fmt.Sprintf("credential profile name %q conflicts with existing normalized profile %q", e.Name, e.Existing)
+}
+
 // ErrDefaultCredentialsNotFound indicates that stored credentials exist, but no
 // default selection resolves for the current no-profile lookup.
 var ErrDefaultCredentialsNotFound = errors.New("default credentials not found")

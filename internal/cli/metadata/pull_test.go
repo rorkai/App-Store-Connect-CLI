@@ -2,6 +2,8 @@ package metadata
 
 import (
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestMetadataPullCommand_AppInfoFlagDefault(t *testing.T) {
@@ -32,7 +34,7 @@ func TestBuildMetadataAppInfoExample(t *testing.T) {
 			appID:   "123",
 			version: "1.0",
 			dir:     "./metadata",
-			want:    `asc metadata pull --app "123" --version "1.0" --dir "./metadata" --app-info "info-1"`,
+			want:    `asc metadata pull --app "123" --version "1.0" --dir ./metadata --app-info "info-1"`,
 		},
 		{
 			name:    "push basic",
@@ -40,7 +42,7 @@ func TestBuildMetadataAppInfoExample(t *testing.T) {
 			appID:   "123",
 			version: "1.0",
 			dir:     "./metadata",
-			want:    `asc metadata push --app "123" --version "1.0" --dir "./metadata" --app-info "info-1"`,
+			want:    `asc metadata push --app "123" --version "1.0" --dir ./metadata --app-info "info-1"`,
 		},
 		{
 			name:     "with platform",
@@ -49,7 +51,15 @@ func TestBuildMetadataAppInfoExample(t *testing.T) {
 			version:  "1.0",
 			platform: "IOS",
 			dir:      "./metadata",
-			want:     `asc metadata pull --app "123" --version "1.0" --platform IOS --dir "./metadata" --app-info "info-1"`,
+			want:     `asc metadata pull --app "123" --version "1.0" --platform IOS --dir ./metadata --app-info "info-1"`,
+		},
+		{
+			name:    "dir a shell would expand",
+			command: "pull",
+			appID:   "123",
+			version: "1.0",
+			dir:     "./$app",
+			want:    `asc metadata pull --app "123" --version "1.0" --dir ` + shared.ShellQuoteFlagValueOr("./$app", "METADATA_DIR") + ` --app-info "info-1"`,
 		},
 		{
 			name:    "empty dir uses default",
@@ -57,7 +67,7 @@ func TestBuildMetadataAppInfoExample(t *testing.T) {
 			appID:   "123",
 			version: "1.0",
 			dir:     "",
-			want:    `asc metadata pull --app "123" --version "1.0" --dir "./metadata" --app-info "info-1"`,
+			want:    `asc metadata pull --app "123" --version "1.0" --dir ./metadata --app-info "info-1"`,
 		},
 	}
 

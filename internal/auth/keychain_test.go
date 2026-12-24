@@ -2201,8 +2201,7 @@ func TestStoreCredentials_RejectsDistinctNormalizedProfileCollisionBeforeMutatio
 	storeCredentialInKeyring(t, legacyKr, "  spaced  ", "RAW", "ISSUER-RAW", rawPath)
 
 	err := StoreCredentialsWithKeyType("  spaced  ", "NEW", "ISSUER-NEW", "/tmp/new.p8", config.CredentialKeyTypeTeam)
-	wantErr := `credential profile name "  spaced  " conflicts with existing normalized profile "spaced"; ` +
-		`remove the existing profile with 'asc auth logout --name "spaced" --confirm' and retry`
+	wantErr := `credential profile name "  spaced  " conflicts with existing normalized profile "spaced"`
 	if err == nil || err.Error() != wantErr {
 		t.Fatalf("StoreCredentials() error = %v, want %q", err, wantErr)
 	}

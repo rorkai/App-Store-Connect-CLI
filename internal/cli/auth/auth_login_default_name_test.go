@@ -98,7 +98,7 @@ func TestAuthLoginWithoutNameRefusesToGuessWhenProfilesExist(t *testing.T) {
 	withTempRepo(t, func(repo string) {
 		isolateLoginEnv(t, repo)
 
-		if _, err := runLocalLogin(t, "--name", "Work"); err != nil {
+		if _, err := runLocalLogin(t, "--name", "Work $1"); err != nil {
 			t.Fatalf("seed login error: %v", err)
 		}
 		if _, err := runLocalLogin(t, "--name", "Client"); err != nil {
@@ -114,7 +114,11 @@ func TestAuthLoginWithoutNameRefusesToGuessWhenProfilesExist(t *testing.T) {
 			t.Fatalf("expected a usage error (exit 2), got %v", err)
 		}
 		assertAuthDiagnostic(t, err, shared.DiagnosticRequiredInputMissing, "--name")
-		for _, want := range []string{"Work", "Client", `--name "Work"`} {
+		update := "one of those names"
+		if quoted, ok := shared.ShellQuoteFlagValue("Work $1"); ok {
+			update = quoted
+		}
+		for _, want := range []string{"Work", "Client", "re-run with --name " + update + " to update"} {
 			if !strings.Contains(stderr, want) {
 				t.Fatalf("expected stderr to contain %q, got %q", want, stderr)
 			}
@@ -130,6 +134,21 @@ func TestAuthLoginWithoutNameRefusesToGuessWhenProfilesExist(t *testing.T) {
 	})
 }
 
+func TestAuthLoginNameConflictHintNamesOnlyTheStoredProfile(t *testing.T) {
+	const inWords = "Remove only the existing profile by passing its name to the --name flag of asc auth logout, then retry."
+	expandable := inWords
+	if quoted, ok := shared.ShellQuoteFlagValue("work$HOME"); ok {
+		expandable = "Remove the existing profile with `asc auth logout --name " + quoted + " --confirm` and retry."
+	}
+	for name, want := range map[string]string{"work$HOME": expandable, "work\u202e": inWords} {
+		err := loginStoreError(&authsvc.ProfileNameConflictError{Name: " " + name, Existing: name})
+		var hinted *shared.HintedError
+		if !errors.As(err, &hinted) || hinted.Hint != want {
+			t.Errorf("error for %q = %v, want hint %q", name, err, want)
+		}
+	}
+}
+
 func TestAuthLoginWithoutNameRefusesWhenOnlyALegacyCredentialExists(t *testing.T) {
 	withTempRepo(t, func(repo string) {
 		isolateLoginEnv(t, repo)
@@ -143,7 +162,7 @@ func TestAuthLoginWithoutNameRefusesWhenOnlyALegacyCredentialExists(t *testing.T
 		if !errors.Is(err, flag.ErrHelp) {
 			t.Fatalf("expected a usage error, got %v", err)
 		}
-		if !strings.Contains(stderr, `--name "default"`) {
+		if !strings.Contains(stderr, "re-run with --name default to update that profile") {
 			t.Fatalf("expected the legacy credential to be listed as default, got %q", stderr)
 		}
 	})

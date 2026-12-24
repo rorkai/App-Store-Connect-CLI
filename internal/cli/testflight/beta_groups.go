@@ -1032,7 +1032,7 @@ func explainPartialBetaGroupCreate(ctx context.Context, d *shared.Deps, client *
 }
 
 func maybeCreatedBetaGroupError(createErr error, appID, name string) error {
-	return fmt.Errorf("%w\nApp Store Connect may have created the group anyway. Check with `asc testflight groups list --app %q --name %q` before retrying", createErr, appID, name)
+	return fmt.Errorf("%w\nApp Store Connect may have created the group anyway. Check with `asc testflight groups list --app %q --name %s` before retrying", createErr, appID, shared.ShellQuoteFlagValueOr(name, "GROUP_NAME"))
 }
 
 // listBetaGroupIDsByName returns nil when the lookup fails, so a failed create
@@ -1425,8 +1425,8 @@ func deduplicateEmailsCaseInsensitive(emails []string) []string {
 
 func betaGroupsTesterEmailNotFoundError(testerEmail, appID, groupID string) error {
 	notFound := fmt.Errorf(
-		"beta-groups add-testers: tester email %q not found for app %q\nHint: invite them first with: asc testflight testers add --app %q --email %q --group %q",
-		testerEmail, appID, appID, testerEmail, groupID,
+		"beta-groups add-testers: tester email %q not found for app %q\nHint: invite them first with: asc testflight testers add --app %q --email %s --group %q",
+		testerEmail, appID, appID, shared.ShellQuoteFlagValueOr(testerEmail, "EMAIL"), groupID,
 	)
 	return shared.WithDiagnostic(shared.NewValidationError(notFound), shared.DiagnosticResourceNotFound, "--email")
 }

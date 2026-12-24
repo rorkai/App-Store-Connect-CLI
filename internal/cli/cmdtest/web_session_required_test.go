@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 // isolateEmptyWebSessionCache points the web session cache at an empty
@@ -33,7 +34,7 @@ func runASCForExitCode(t *testing.T, args ...string) (int, string, string) {
 	return code, stdout, stderr
 }
 
-const webSessionRequiredHint = "Hint: asc web commands need a signed-in Apple Account session, and signing in needs an interactive terminal for the password and two-factor code. Run 'asc web auth login --apple-id EMAIL' in a terminal, or load a session exported elsewhere with 'asc web auth import --file FILE'. Unattended sign-in needs ASC_WEB_PASSWORD and ASC_WEB_2FA_CODE_COMMAND, plus --apple-id or ASC_WEB_APPLE_ID."
+const webSessionRequiredHint = "Hint: asc web commands need a signed-in Apple Account session, and signing in needs an interactive terminal for the password and two-factor code. Run `asc web auth login --apple-id EMAIL` in a terminal, or load a session exported elsewhere with 'asc web auth import --file FILE'. Unattended sign-in needs ASC_WEB_PASSWORD and ASC_WEB_2FA_CODE_COMMAND, plus --apple-id or ASC_WEB_APPLE_ID."
 
 func TestWebCommandsWithoutCachedSessionFailFastWithoutUsagePage(t *testing.T) {
 	for _, tc := range []struct {
@@ -112,7 +113,7 @@ func TestWebCommandWithUnusableSessionForNamedAccountFailsFastWithAuthExitCode(t
 	if stdout != "" {
 		t.Fatalf("stdout = %q, want empty", stdout)
 	}
-	want := "Error: no usable Apple web session for user@example.com\n" + strings.Replace(webSessionRequiredHint, "--apple-id EMAIL", `--apple-id "user@example.com"`, 1) + "\n"
+	want := "Error: no usable Apple web session for user@example.com\n" + strings.Replace(webSessionRequiredHint, "--apple-id EMAIL", "--apple-id "+shared.ShellQuoteFlagValueOr("user@example.com", "EMAIL"), 1) + "\n"
 	if stderr != want {
 		t.Fatalf("stderr =\n%q\nwant\n%q", stderr, want)
 	}
