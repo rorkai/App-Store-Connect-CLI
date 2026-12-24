@@ -196,13 +196,17 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 	}
 	if existing != nil {
 		if !checkpointMatchesRunArguments(existing, opts) {
-			err := checkpointRefusedError(errors.New("checkpoint does not match current run arguments"))
+			hint := checkpointOtherInputsHint
+			if !checkpointModeMatches(existing.Mode, opts.Mode) {
+				hint = checkpointNewRunHint
+			}
+			err := checkpointRefusedError(errors.New("checkpoint does not match current run arguments"), hint)
 			if isLegacyReleaseRunCheckpoint(existing.Mode, opts.Mode) {
 				err = checkpointRefusedError(fmt.Errorf(
 					"checkpoint mode %q belongs to the `asc release run` pipeline removed in 1.0; delete %q or pass a different --checkpoint-file to start a new `asc release stage` run",
 					strings.TrimSpace(existing.Mode),
 					opts.CheckpointFile,
-				))
+				), hint)
 			}
 			result.Status = "error"
 			result.Error = err.Error()
@@ -847,11 +851,17 @@ func isLegacyReleaseRunCheckpoint(existingMode, desiredMode string) bool {
 	return desired == releaseModeStage && (existing == "" || existing == "run")
 }
 
+const (
+	// checkpointNewRunHint is for a checkpoint that no arguments can resume.
+	checkpointNewRunHint = "Delete the checkpoint file, or pass a different --checkpoint-file, to start a new run."
+	// checkpointOtherInputsHint is for a checkpoint written for other arguments.
+	checkpointOtherInputsHint = "Pass a different --checkpoint-file to start a new run, or rerun with the app, version, build, platform and routing coverage file the checkpoint was written for."
+)
+
 // checkpointRefusedError classifies a checkpoint that cannot be resumed with
 // the given arguments.
-func checkpointRefusedError(err error) error {
-	const hint = "Pass a different --checkpoint-file to start a new run, or rerun with the app, version, build, platform and routing coverage file the checkpoint was written for."
-	return shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(err), hint, hint), shared.DiagnosticConflictingInput, "--checkpoint-file")
+func checkpointRefusedError(err error, hint string) error {
+	return shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(err), hint, shared.JSONHint(hint)), shared.DiagnosticConflictingInput, "--checkpoint-file")
 }
 
 // buildSelectionError classifies a build that cannot be staged with the
@@ -989,8 +999,7 @@ func loadCheckpoint(d *shared.Deps, path string) (*runCheckpoint, error) {
 	}
 	var checkpoint runCheckpoint
 	if err := json.Unmarshal(data, &checkpoint); err != nil {
-		const hint = "Delete the checkpoint file, or pass a different --checkpoint-file, to start a new run."
-		return nil, shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(fmt.Errorf("parse checkpoint: %w", err)), hint, hint), shared.DiagnosticFileInvalidFormat, "--checkpoint-file")
+		return nil, shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(fmt.Errorf("parse checkpoint: %w", err)), checkpointNewRunHint, checkpointNewRunHint), shared.DiagnosticFileInvalidFormat, "--checkpoint-file")
 	}
 	if checkpoint.Completed == nil {
 		checkpoint.Completed = map[string]bool{}

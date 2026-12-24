@@ -162,7 +162,9 @@ func TestReleaseStage_RefusedInputsNameErrorTypeAndNextStep(t *testing.T) {
 	}{
 		{name: "build of another app", build: fmt.Sprintf(build, "APP_OTHER", "APP_OTHER", "IOS"), wantType: "invalid_input", wantHint: "asc builds list --app APP_ID"},
 		{name: "build on another platform", build: fmt.Sprintf(build, "APP_123", "APP_123", "MAC_OS"), wantType: "invalid_input", wantHint: "Pass --platform"},
-		{name: "checkpoint of another build", checkpoint: `{"appId":"APP_123","version":"1.2.3","buildId":"BUILD_122","platform":"IOS","mode":"stage"}`, wantType: "conflicting_input", wantHint: "Pass a different --checkpoint-file"},
+		{name: "checkpoint of another build", checkpoint: `{"appId":"APP_123","version":"1.2.3","buildId":"BUILD_122","platform":"IOS","mode":"stage"}`, wantType: "conflicting_input", wantHint: "or rerun with the app, version, build"},
+		{name: "checkpoint without a mode", checkpoint: `{"appId":"APP_123","version":"1.2.3","buildId":"BUILD_123","platform":"IOS"}`, wantType: "conflicting_input", wantHint: `"hint":"Delete the checkpoint file, or pass a different --checkpoint-file, to start a new run."`},
+		{name: "checkpoint with an unknown step", checkpoint: `{"appId":"APP_123","version":"1.2.3","buildId":"BUILD_123","platform":"IOS","mode":"stage","versionId":"VERSION_123","completed":{"submit":true}}`, wantType: "conflicting_input", wantHint: `"hint":"Delete the checkpoint file, or pass a different --checkpoint-file, to start a new run."`},
 		{name: "unreadable checkpoint", checkpoint: `{`, wantType: "file_invalid_format", wantHint: "Delete the checkpoint file"},
 	}
 	for _, test := range tests {
