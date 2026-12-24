@@ -2775,3 +2775,29 @@ func TestAuthSwitchPartialListPreservesConfigWarningError(t *testing.T) {
 		})
 	}
 }
+
+func TestLoginStoreErrorKeepsStoredProfileUsable(t *testing.T) {
+	stored := &authsvc.DefaultProfileSaveError{Name: "my key", Err: fmt.Errorf("failed to lock config: %w", os.ErrPermission)}
+	err := loginStoreError(stored)
+	if strings.Contains(err.Error(), "failed to store credentials") || !strings.Contains(err.Error(), `stored in the system keychain as profile "my key"`) {
+		t.Fatalf("error = %v, want it to say the credentials are stored", err)
+	}
+	if diagnostic, _ := shared.DiagnosticFromError(err); diagnostic.Code != shared.DiagnosticFilePermissionDenied {
+		t.Fatalf("diagnostic = %+v, want %s", diagnostic, shared.DiagnosticFilePermissionDenied)
+	}
+	hinted, ok := errors.AsType[*shared.HintedError](err)
+	if !ok {
+		t.Fatalf("error = %v, want a next step", err)
+	}
+	quoted, ok := shared.ShellQuoteFlagValue(stored.Name)
+	if !ok {
+		t.Fatalf("cannot quote %q", stored.Name)
+	}
+	for hint, profile := range map[string]string{hinted.Hint: quoted, shared.JSONRecoveryHint(err): "PROFILE"} {
+		for _, want := range []string{"asc --profile " + profile, "asc auth switch --name " + profile, "Set ASC_CONFIG_PATH"} {
+			if !strings.Contains(hint, want) {
+				t.Fatalf("hint = %q, want %q", hint, want)
+			}
+		}
+	}
+}

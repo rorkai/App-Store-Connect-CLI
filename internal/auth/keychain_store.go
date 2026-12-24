@@ -93,6 +93,23 @@ func storePEMInConfigAt(name string, payload credentialPayload, configPath strin
 	return keyPath, nil
 }
 
+// DefaultProfileSaveError reports credentials that are stored in the system
+// keychain under Name but could not be made the default profile.
+//
+// The keychain write is kept: the stored credentials work when the profile is
+// selected by name, while undoing the write needs further keychain writes
+// that can fail and would not bring back a config entry already removed.
+type DefaultProfileSaveError struct {
+	Name string
+	Err  error
+}
+
+func (e *DefaultProfileSaveError) Error() string {
+	return fmt.Sprintf("credentials are stored in the system keychain as profile %q, but making it the default profile failed: %v", e.Name, e.Err)
+}
+
+func (e *DefaultProfileSaveError) Unwrap() error { return e.Err }
+
 func removeCreatedPrivateKeyFile(keyDir, fileName string) error {
 	root, err := rootfs.New(keyDir)
 	if err != nil {
@@ -155,7 +172,10 @@ func storeCredentialPayload(name string, payload credentialPayload, storeConfig 
 			PrivateKeyPEM:  payload.PrivateKeyPEM,
 			KeyType:        payload.KeyType,
 		}, true)
-		return saveDefaultName(name)
+		if err := saveDefaultName(name); err != nil {
+			return &DefaultProfileSaveError{Name: name, Err: err}
+		}
+		return nil
 	} else if !isKeyringUnavailable(err) {
 		return keychainWriteError{err}
 	}

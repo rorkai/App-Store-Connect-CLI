@@ -452,3 +452,36 @@ func TestKeychainErrSecNotAvailableTreatedAsUnavailableNotDenied(t *testing.T) {
 		t.Fatalf("MigrateKeychainToConfig(-25291) must not wrap ErrKeychainAccessDenied: %v", err)
 	}
 }
+
+func TestStoreCredentialsReportsStoredKeyWhenDefaultCannotBeSaved(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a directory mode that stops this user from writing")
+	}
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "0")
+	configDir := filepath.Join(t.TempDir(), "config")
+	if err := os.Mkdir(configDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(configDir, "config.json"))
+
+	current := keyring.NewArrayKeyring([]keyring.Item{{Key: keyringKey("demo"), Data: []byte(`{"key_id":"OLDKEY","issuer_id":"ISS456","private_key_path":"/old.p8"}`)}})
+	prevOpener, prevLegacy := keyringOpener, legacyKeyringOpener
+	keyringOpener = func() (keyring.Keyring, error) { return current, nil }
+	legacyKeyringOpener = func() (keyring.Keyring, error) { return keyring.NewArrayKeyring(nil), nil }
+	t.Cleanup(func() { keyringOpener, legacyKeyringOpener = prevOpener, prevLegacy })
+
+	keyPath, _ := writeHardeningTestKey(t, 0o600)
+	err := StoreCredentialsWithKeyType(" demo ", "NEWKEY", "ISS456", keyPath, config.CredentialKeyTypeTeam)
+	if err == nil || !strings.Contains(err.Error(), `credentials are stored in the system keychain as profile "demo"`) || !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("StoreCredentialsWithKeyType() error = %v, want the stored profile and the config failure", err)
+	}
+	for _, private := range []string{"NEWKEY", "OLDKEY", "ISS456"} {
+		if strings.Contains(err.Error(), private) {
+			t.Fatalf("error names a credential value %q: %v", private, err)
+		}
+	}
+	cfg, err := GetCredentials("demo")
+	if err != nil || cfg.KeyID != "NEWKEY" {
+		t.Fatalf("GetCredentials(demo) = %+v, %v; want the stored key to work by name", cfg, err)
+	}
+}
