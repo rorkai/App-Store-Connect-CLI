@@ -47,7 +47,7 @@ func TestMetadataInitValidationErrors(t *testing.T) {
 }
 
 func TestMetadataInitWritesCanonicalTemplates(t *testing.T) {
-	outputDir := filepath.Join(t.TempDir(), "metadata")
+	outputDir := filepath.Join(t.TempDir(), "my $HOME meta")
 
 	root := RootCommand("1.2.3")
 	root.FlagSet.SetOutput(io.Discard)
@@ -112,8 +112,8 @@ func TestMetadataInitWritesCanonicalTemplates(t *testing.T) {
 	if !slices.Equal(payload.Files, sortedFiles) {
 		t.Fatalf("expected deterministic sorted file list, got %v", payload.Files)
 	}
-	if len(payload.NextSteps) == 0 {
-		t.Fatalf("expected next steps in payload, got %+v", payload)
+	if want := "Run asc metadata validate --dir " + shared.ShellQuoteFlagValueOr(outputDir, "METADATA_DIR") + " before applying."; !slices.Contains(payload.NextSteps, want) {
+		t.Fatalf("next steps = %q, want %q", payload.NextSteps, want)
 	}
 }
 

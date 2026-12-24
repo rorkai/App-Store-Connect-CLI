@@ -12,6 +12,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 type conflictLookup struct {
@@ -188,7 +189,7 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			request:      asctest.POST("/v1/betaTesterInvitations").JSONBody(`{"data":{"type":"betaTesterInvitations","relationships":{"app":{"data":{"type":"apps","id":"app-1"}},"betaTester":{"data":{"type":"betaTesters","id":"tester-1"}}}}}`),
 			lookups:      []conflictLookup{{buildsInBetaReview, `{"data":[{"type":"builds","id":"build-9","attributes":{"version":"42","expired":false}}],"links":{"self":"/v1/builds"}}`}},
 			body:         noInstallableBuildsBody,
-			wantHint:     "Hint: Build build-9 of this app is waiting for or in Beta App Review, and TestFlight makes a build installable for external testers only after Apple approves it. If that build is in the tester's group, check its review with `asc testflight review submissions list --build-id build-9` and retry `asc testflight testers invite --app app-1 --email tester@example.com` once its betaReviewState is APPROVED. Otherwise, check recent builds with `asc builds list --app app-1` and add an active build to the tester's group with `asc builds add-groups --build-id BUILD_ID --group GROUP_ID` before inviting.",
+			wantHint:     "Hint: Build build-9 of this app is waiting for or in Beta App Review, and TestFlight makes a build installable for external testers only after Apple approves it. If that build is in the tester's group, check its review with `asc testflight review submissions list --build-id build-9` and retry `asc testflight testers invite --app app-1 --email " + shared.ShellQuoteFlagValueOr("tester@example.com", "EMAIL") + "` once its betaReviewState is APPROVED. Otherwise, check recent builds with `asc builds list --app app-1` and add an active build to the tester's group with `asc builds add-groups --build-id BUILD_ID --group GROUP_ID` before inviting.",
 		},
 		{
 			args:     []string{"analytics", "request", "--app", "app-1", "--access-type", "ONGOING"},

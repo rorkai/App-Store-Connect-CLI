@@ -524,18 +524,21 @@ func TestTestersImportAbortErrorsAreTyped(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		name, input, testers, wantType, wantHint string
-		wantExit                                 int
+		name, input, testers, wantType, wantHint, wantTextHint string
+		wantExit                                               int
 	}{
-		{name: "email matches two testers", input: csvPath, testers: `{"data":[{"type":"betaTesters","id":"t1","attributes":{"email":"someone@example.com"}},{"type":"betaTesters","id":"t2","attributes":{"email":"Someone@example.com"}}]}`, wantType: "resource_conflict", wantHint: "asc testflight testers list --app APP_ID --email EMAIL", wantExit: cmd.ExitError},
+		{name: "email matches two testers", input: csvPath, testers: `{"data":[{"type":"betaTesters","id":"t1","attributes":{"email":"someone@example.com"}},{"type":"betaTesters","id":"t2","attributes":{"email":"Someone@example.com"}}]}`, wantType: "resource_conflict", wantHint: "asc testflight testers list --app APP_ID --email EMAIL", wantTextHint: "asc testflight testers list --app a1 --email " + shared.ShellQuoteFlagValueOr("someone@example.com", "EMAIL") + ",", wantExit: cmd.ExitError},
 		{name: "tester without ID", input: csvPath, testers: `{"data":[{"type":"betaTesters","id":"","attributes":{"email":"someone@example.com"}}]}`, wantType: "dependency_failed", wantExit: cmd.ExitError},
 		{name: "missing input file", input: filepath.Join(dir, "missing.csv"), wantType: "file_not_found", wantExit: cmd.ExitError},
 		{name: "input is a directory", input: dir, wantType: "invalid_input", wantExit: cmd.ExitUsage},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
-			if tc.testers != "" {
+			registerTesters := func() {
 				reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=a1", "filter[email]=someone@example.com", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(http.StatusOK, tc.testers))
+			}
+			if tc.testers != "" {
+				registerTesters()
 			}
 
 			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "testflight", "testers", "import", "--app", "a1", "--input", tc.input, "--dry-run")
@@ -547,6 +550,13 @@ func TestTestersImportAbortErrorsAreTyped(t *testing.T) {
 			}
 			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil || stdout != "" || code != tc.wantExit || envelope.Error.Type != tc.wantType || !strings.Contains(envelope.Error.Hint, tc.wantHint) {
 				t.Fatalf("exit=%d stdout=%q stderr=%s, want exit %d type %s hint %q", code, stdout, stderr, tc.wantExit, tc.wantType, tc.wantHint)
+			}
+			if tc.wantTextHint == "" {
+				return
+			}
+			registerTesters()
+			if _, stderr, _ := runWithDeps(t, stubClient(t, reg), "testflight", "testers", "import", "--app", "a1", "--input", tc.input, "--dry-run"); !strings.Contains(stderr, tc.wantTextHint) {
+				t.Fatalf("stderr=%q, want hint %q", stderr, tc.wantTextHint)
 			}
 		})
 	}
