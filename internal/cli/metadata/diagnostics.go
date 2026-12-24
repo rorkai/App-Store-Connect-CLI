@@ -40,6 +40,8 @@ const (
 	metadataCreateNameHint         = `Add a non-empty "name" field to each new app-info/<locale>.json file before pushing a new localization.`
 	metadataLocalizationAttrHint   = "Shorten over-limit fields or fix invalid URIs, then run asc metadata validate --dir DIR to verify before pushing."
 	metadataUnreadableFileHint     = "Make each localization file under --dir a readable regular file; metadata files are read without following symlinks."
+	metadataIncompleteListHint     = "App Store Connect counted more localizations than it returned. Wait a moment, then run the command again."
+	metadataReadBackDiffersHint    = "App Store Connect accepted the update but returned different values. Compare the values in the failed action on stdout with the file under --dir, then run the command again."
 	metadataValidateReportJSONHint = "Fix the validation errors reported on stdout, then rerun asc metadata validate --dir DIR."
 
 	metadataValidateVersionDirNotFoundHint shared.JSONHint = "If one of the listed App Store versions is the release version/VERSION_DIR under --dir holds, rename that directory to its version string and rerun with --version set to it."

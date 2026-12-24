@@ -714,7 +714,8 @@ func completeMetadataLocalizations[T any](scope string, items []asc.Resource[T],
 		ids[item.ID] = struct{}{}
 	}
 	if len(ids) < expectedTotal {
-		return nil, fmt.Errorf("incomplete %s localizations: received %d of %d; retry after the remote collection stabilizes", scope, len(ids), expectedTotal)
+		incomplete := fmt.Errorf("incomplete %s localizations: received %d of %d", scope, len(ids), expectedTotal)
+		return nil, shared.WithDiagnostic(shared.WithRecoveryHints(incomplete, metadataIncompleteListHint, metadataIncompleteListHint), shared.DiagnosticRequestFailed, "")
 	}
 	return items, nil
 }
