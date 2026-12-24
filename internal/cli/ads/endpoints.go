@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -1176,8 +1177,29 @@ func bodyShapeError(err error) error {
 	case reflect.String:
 		wanted = "a string"
 	}
-	found, _, _ := strings.Cut(typeErr.Value, " ")
-	return bodyRule(fmt.Sprintf("%s must hold %s; found type %s", typeErr.Field, wanted, found))
+	kind, literal, _ := strings.Cut(typeErr.Value, " ")
+	found := "type " + kind
+	if typeErr.Type.Kind() == reflect.Int {
+		wanted = "a whole number"
+		if literal != "" {
+			found = rejectedIntegerShape(literal)
+		}
+	}
+	return bodyRule(fmt.Sprintf("%s must hold %s; found %s", typeErr.Field, wanted, found))
+}
+
+// rejectedIntegerShape says why a JSON number does not fit an integer field,
+// without repeating the number.
+func rejectedIntegerShape(literal string) string {
+	number, err := strconv.ParseFloat(literal, 64)
+	switch {
+	case err != nil || math.Abs(number) >= math.MaxInt:
+		return "a number outside the supported range"
+	case number != math.Trunc(number):
+		return "a fraction"
+	default:
+		return "a number written with a decimal point or an exponent"
+	}
 }
 
 func withBodyHint(err error, spec appleads.EndpointSpec) error {

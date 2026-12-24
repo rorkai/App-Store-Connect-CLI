@@ -1643,6 +1643,27 @@ func TestPlatformAppsReportValidation(t *testing.T) {
 			wantHint: "timeRange must hold an object; found type string",
 		},
 		{
+			name:     "fraction in a whole number field",
+			path:     []string{"reports", "apps", "campaigns"},
+			body:     `{"pagination":{"pageSize":-1.5}}`,
+			wantErr:  "pagination.pageSize must hold a whole number; found a fraction",
+			wantHint: "pagination.pageSize must hold a whole number; found a fraction. ",
+		},
+		{
+			name:     "number too large for a whole number field",
+			path:     []string{"reports", "apps", "campaigns"},
+			body:     `{"pagination":{"offset":1e99}}`,
+			wantErr:  "pagination.offset must hold a whole number; found a number outside the supported range",
+			wantHint: "pagination.offset must hold a whole number; found a number outside the supported range. ",
+		},
+		{
+			name:     "whole number written with an exponent",
+			path:     []string{"reports", "apps", "campaigns"},
+			body:     `{"pagination":{"pageSize":1e2}}`,
+			wantErr:  "pagination.pageSize must hold a whole number; found a number written with a decimal point or an exponent",
+			wantHint: "pagination.pageSize must hold a whole number; found a number written with a decimal point or an exponent. ",
+		},
+		{
 			name: "missing timeRange is optional",
 			path: []string{"reports", "apps", "campaigns"},
 			body: `{"fields":["impressions"],"groupBy":["countryOrRegion"]}`,
