@@ -161,6 +161,9 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		}
 	}
 	if status == http.StatusTooManyRequests {
+		if asc.IsHourlyLimitUsedUp(err) {
+			return "rate_limited", "The hourly request limit of this API key is used up.", "Stop other asc processes that use this API key and wait; requests free up over the next hour. Run asc quota to see the remaining budget. Verify the outcome of any write before repeating it."
+		}
 		return "rate_limited", "The provider rate-limited the request.", "Wait for the reported delay if present and verify the outcome of any write before repeating it."
 	}
 	_, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err)
