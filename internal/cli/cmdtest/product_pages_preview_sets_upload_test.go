@@ -3,15 +3,19 @@ package cmdtest
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 
+	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
@@ -194,6 +198,79 @@ func TestProductPagesExperimentTreatmentLocalizationPreviewSetsUploadFailureRoll
 	}
 	if parsed.SetID != "set-1" || len(parsed.Failures) != 1 || parsed.Failures[0].FileName != "preview.mov" {
 		t.Fatalf("unexpected failure receipt: %s", stdout)
+	}
+}
+
+// Catches a rerun after a processing timeout leaving the same video in the set
+// twice: these upload commands have no --skip-existing, so they must roll back.
+// sync replaces the whole set on a rerun and keeps what it uploaded until then.
+func TestProductPagesPreviewSetsRerunAfterProcessingTimeoutLeavesOneCopy(t *testing.T) {
+	customPage := []string{"product-pages", "custom-pages", "localizations", "preview-sets"}
+	for _, tc := range []struct {
+		name                      string
+		args                      []string
+		wantTimeout, wantComplete []string
+	}{
+		{"custom page upload", append(slices.Clone(customPage), "upload"), []string{"old"}, []string{"old", "new-2"}},
+		{"custom page sync", append(slices.Clone(customPage), "sync", "--confirm"), []string{"new-1"}, []string{"new-2"}},
+		{"treatment upload", []string{"product-pages", "experiments", "treatments", "localizations", "preview-sets", "upload"}, []string{"old"}, []string{"old", "new-2"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ASC_UPLOAD_TIMEOUT", "5m")
+			members, created, state := []string{"old"}, 0, "PROCESSING"
+			preview := func(id string) string {
+				return fmt.Sprintf(`{"type":"appPreviews","id":%q,"attributes":{"videoDeliveryState":{"state":%q},"uploadOperations":[{"method":"PUT","url":"https://upload.example/part","length":13,"offset":0}]}}`, id, state)
+			}
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				id := strings.TrimPrefix(req.URL.Path, "/v1/appPreviews/")
+				switch {
+				case req.URL.Host == "upload.example":
+					return jsonHTTPResponse(http.StatusOK, ""), nil
+				case strings.HasSuffix(req.URL.Path, "Localizations/loc-1/appPreviewSets"):
+					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"appPreviewSets","id":"set-1","attributes":{"previewType":"IPHONE_65"}}]}`), nil
+				case req.URL.Path == "/v1/appPreviewSets/set-1/appPreviews":
+					items := make([]string, len(members))
+					for i, member := range members {
+						items[i] = preview(member)
+					}
+					return jsonHTTPResponse(http.StatusOK, `{"data":[`+strings.Join(items, ",")+`]}`), nil
+				case req.Method == http.MethodPost && req.URL.Path == "/v1/appPreviews":
+					created++
+					members = append(members, fmt.Sprintf("new-%d", created))
+					return jsonHTTPResponse(http.StatusCreated, `{"data":`+preview(members[len(members)-1])+`}`), nil
+				case req.Method == http.MethodDelete && slices.Contains(members, id):
+					members = slices.DeleteFunc(members, func(member string) bool { return member == id })
+					return jsonHTTPResponse(http.StatusNoContent, ""), nil
+				case (req.Method == http.MethodPatch || req.Method == http.MethodGet) && slices.Contains(members, id):
+					return jsonHTTPResponse(http.StatusOK, `{"data":`+preview(id)+`}`), nil
+				}
+				t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+				return jsonHTTPResponse(http.StatusBadRequest, `{}`), nil
+			})
+			installDefaultTransport(t, transport)
+			args := append(slices.Clone(tc.args), "--localization-id", "loc-1", "--path", writePreviewUploadFile(t), "--device-type", "IPHONE_65", "--output", "json")
+			run := func() (err error) {
+				d, _, _ := newTestDeps(t, stubClient(t, transport))
+				root := rootcmd.RootCommandWithDeps("1.2.3", d)
+				if err := root.Parse(args); err != nil {
+					t.Fatalf("parse error: %v", err)
+				}
+				synctest.Test(t, func(*testing.T) { err = root.Run(context.Background()) })
+				return err
+			}
+
+			err := run()
+			if !errors.Is(err, context.DeadlineExceeded) || !slices.Equal(members, tc.wantTimeout) {
+				t.Fatalf("after the timeout: error %v, previews %v, want a timeout and %v", err, members, tc.wantTimeout)
+			}
+			if kept := strings.Contains(err.Error(), "may still finish processing"); kept != slices.Contains(members, "new-1") {
+				t.Fatalf("error %q does not match the previews left in the set %v", err, members)
+			}
+			state = "COMPLETE"
+			if err := run(); err != nil || !slices.Equal(members, tc.wantComplete) {
+				t.Fatalf("after the rerun: error %v, previews %v, want %v", err, members, tc.wantComplete)
+			}
+		})
 	}
 }
 

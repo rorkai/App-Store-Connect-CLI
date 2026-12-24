@@ -366,7 +366,8 @@ func uploadLocalizationPreviews(ctx context.Context, d *shared.Deps, opts locali
 		}
 	}
 
-	results, failures, err := assets.UploadPreviewFiles(requestCtx, ctx, client, set.ID, setCreated, files)
+	// A rerun of sync replaces kept previews; a rerun of upload would duplicate them.
+	results, failures, err := assets.UploadPreviewFiles(requestCtx, ctx, client, set.ID, setCreated, opts.sync, files)
 
 	return &localizationPreviewUpload{
 		localizationID: trimmedLocalizationID,

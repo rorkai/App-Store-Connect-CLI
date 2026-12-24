@@ -619,6 +619,7 @@ func TestUploadPreviewFilesRollsBackAllCreatedItemsOnPostCreateConflict(t *testi
 		client,
 		"set-1",
 		false,
+		false,
 		[]string{"first.mov", "second.mov"},
 		func(_ context.Context, _ *asc.Client, _, filePath string) (asc.AssetUploadResultItem, error) {
 			uploadCalls++
@@ -672,6 +673,7 @@ func TestUploadPreviewFilesPreservesResultsWhenRollbackFails(t *testing.T) {
 		client,
 		"set-1",
 		false,
+		false,
 		[]string{"first.mov", "second.mov"},
 		func(_ context.Context, _ *asc.Client, _, filePath string) (asc.AssetUploadResultItem, error) {
 			if filePath == "first.mov" {
@@ -721,6 +723,7 @@ func TestUploadPreviewFilesRollsBackPostCreateFailureWithFreshContext(t *testing
 		client,
 		"set-1",
 		false,
+		false,
 		[]string{"preview.mov"},
 		func(ctx context.Context, _ *asc.Client, _, _ string) (asc.AssetUploadResultItem, error) {
 			if ctx.Err() == nil {
@@ -760,6 +763,7 @@ func TestUploadPreviewFilesStartsRollbackTimeoutAfterSlowUpload(t *testing.T) {
 			client,
 			"set-1",
 			false,
+			false,
 			[]string{"preview.mov"},
 			func(context.Context, *asc.Client, string, string) (asc.AssetUploadResultItem, error) {
 				time.Sleep(50 * time.Millisecond)
@@ -796,6 +800,7 @@ func TestUploadPreviewFilesDetachesRollbackFromCallerCancellation(t *testing.T) 
 		shared.ContextWithTimeout,
 		client,
 		"set-1",
+		false,
 		false,
 		[]string{"preview.mov"},
 		func(context.Context, *asc.Client, string, string) (asc.AssetUploadResultItem, error) {
@@ -892,7 +897,7 @@ func TestUploadPreviewFilesCleansNewSetWithBoundedDetachedContext(t *testing.T) 
 			})
 			base, cancel := context.WithCancel(context.Background())
 			cancel()
-			results, err := uploadPreviewFilesWithSetCleanup(base, base, shared.ContextWithTimeout, newAssetsUploadTestClient(t), "new-set", true, []string{"preview.mov"}, func(ctx context.Context, _ *asc.Client, _, _ string) (asc.AssetUploadResultItem, error) {
+			results, err := uploadPreviewFilesWithSetCleanup(base, base, shared.ContextWithTimeout, newAssetsUploadTestClient(t), "new-set", true, false, []string{"preview.mov"}, func(ctx context.Context, _ *asc.Client, _, _ string) (asc.AssetUploadResultItem, error) {
 				if ctx.Err() != context.Canceled {
 					t.Fatal("expected canceled upload")
 				}
