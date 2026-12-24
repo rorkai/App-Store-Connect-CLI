@@ -253,7 +253,7 @@ func TestResolveSessionUsesStoredPasswordAndCachedCookiesForTwoFactorReauth(t *t
 		t.Fatal("trusted-device challenge should not request phone delivery")
 		return nil, nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) { return "123456", nil }
+	promptTwoFactorCodeFn = func(context.Context) (string, error) { return "123456", nil }
 	submitTwoFactorCodeFn = func(_ context.Context, session *webcore.AuthSession, code string) error {
 		if session != expected || code != "123456" {
 			t.Fatalf("2FA submission = (%+v, %q), want expected session and code", session, code)
