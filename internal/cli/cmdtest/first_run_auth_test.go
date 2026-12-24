@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -136,6 +137,43 @@ func TestSymlinkedConfigIsRefusedWithGuidance(t *testing.T) {
 			wantHint := "Hint: Replace the symlink with the real file, or set ASC_CONFIG_PATH to the absolute path of a config file whose path contains no symlinks.\n"
 			if strings.Count(stderr, "Error:") != 1 || !strings.Contains(stderr, wantError) || !strings.HasSuffix(stderr, wantHint) {
 				t.Fatalf("stderr = %q, want one error ending %q and hint %q", stderr, wantError, wantHint)
+			}
+		})
+	}
+}
+
+func TestAuthLoginUnwritableConfigNamesNextStep(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a directory mode that stops this user from writing")
+	}
+	// A test binary has no system keychain, so login without the bypass falls
+	// back to the config file.
+	for name, bypass := range map[string]string{"keychain unavailable": "", "keychain bypassed": "1"} {
+		t.Run(name, func(t *testing.T) {
+			home := setCmdtestHome(t)
+			t.Chdir(t.TempDir())
+			for _, name := range []string{"ASC_CONFIG_PATH", "ASC_PROFILE", "ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_PRIVATE_KEY_PATH", "ASC_PRIVATE_KEY", "ASC_PRIVATE_KEY_B64"} {
+				t.Setenv(name, "")
+			}
+			t.Setenv("ASC_BYPASS_KEYCHAIN", bypass)
+			keyPath := filepath.Join(t.TempDir(), "AuthKey.p8")
+			writeECDSAPEM(t, keyPath)
+			configDir := filepath.Join(home, ".asc")
+			if err := os.Mkdir(configDir, 0o500); err != nil {
+				t.Fatal(err)
+			}
+
+			var code int
+			_, stderr := captureOutput(t, func() {
+				code = rootcmd.Run([]string{"--error-format", "json", "auth", "login", "--name", "demo", "--key-id", "ABC123DEF4", "--issuer-id", "00000000-0000-0000-0000-000000000000", "--private-key", keyPath}, "1.2.3")
+			})
+			if code != rootcmd.ExitError {
+				t.Fatalf("exit code = %d, want %d; stderr = %q", code, rootcmd.ExitError, stderr)
+			}
+			for _, want := range []string{`"type":"file_permission_denied"`, "Set ASC_CONFIG_PATH to the absolute path of a config file you can write."} {
+				if !strings.Contains(stderr, want) {
+					t.Fatalf("stderr = %q, want %q", stderr, want)
+				}
 			}
 		})
 	}

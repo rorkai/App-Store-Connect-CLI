@@ -874,7 +874,12 @@ so commands continue to work even if the original .p8 file is removed.`,
 					err = authsvc.StoreCredentialsWithKeyType(*name, *keyID, *issuerID, *keyPath, normalizedKeyType)
 				}
 				if err != nil {
-					return loginKeychainError(fmt.Errorf("auth login: failed to store credentials: %w", err))
+					const prefix = "auth login: failed to store credentials"
+					if isKeychainFailure(err) {
+						return loginKeychainError(fmt.Errorf("%s: %w", prefix, err))
+					}
+					// Without a keychain the credentials go to the config file.
+					return wrapAuthConfigError(prefix, err)
 				}
 			}
 			if writtenKeyPath != "" {
@@ -893,10 +898,14 @@ const loginKeychainHint = "This process cannot use the system keychain. Rerun as
 // credentials and names the way to log in without it. Other errors are
 // returned as they are.
 func loginKeychainError(err error) error {
-	if !errors.Is(err, authsvc.ErrKeychainReadFailed) && !errors.Is(err, authsvc.ErrKeychainWriteFailed) {
+	if !isKeychainFailure(err) {
 		return err
 	}
 	return shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(err), loginKeychainHint, loginKeychainHint), shared.DiagnosticDependencyFailed, "")
+}
+
+func isKeychainFailure(err error) bool {
+	return errors.Is(err, authsvc.ErrKeychainReadFailed) || errors.Is(err, authsvc.ErrKeychainWriteFailed)
 }
 
 // defaultLoginProfileName is the name stored credentials resolve to when none
