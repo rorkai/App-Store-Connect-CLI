@@ -81,7 +81,14 @@ func StoreCredentials(name string, credentials Credentials) error {
 	if !ShouldBypassKeychain() {
 		if err := storeInKeychain(name, payload); err == nil {
 			_ = removeFromConfigIfPresent(name)
-			return saveDefaultName(name)
+			if err := saveDefaultName(name); err != nil {
+				_, kept, _ := findCredentialInActiveConfig(name)
+				if !kept {
+					_, kept, _ = findCredentialInResolvedConfig(name)
+				}
+				return &auth.DefaultProfileSaveError{Name: strings.TrimSpace(name), Err: err, ConfigEntryKept: kept}
+			}
+			return nil
 		} else if !isKeyringUnavailable(err) {
 			return err
 		}

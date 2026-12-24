@@ -135,6 +135,9 @@ Examples:
 					return fmt.Errorf("ads auth login: failed to store credentials: %w", err)
 				}
 			} else if err := appleads.StoreCredentials(*name, credentials); err != nil {
+				if stored, ok := errors.AsType[*authsvc.DefaultProfileSaveError](err); ok {
+					return shared.StoredProfileLoginError(stored, "ads auth", "--ads-profile")
+				}
 				return fmt.Errorf("ads auth login: failed to store credentials: %w", err)
 			}
 			fmt.Fprintf(d.IO.Out, "Successfully registered Apple Ads API key '%s'\n", strings.TrimSpace(*name))

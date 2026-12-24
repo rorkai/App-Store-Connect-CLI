@@ -134,6 +134,9 @@ Examples:
 					return fmt.Errorf("storekit auth login: store credentials: %w", err)
 				}
 			} else if err := storekitapi.StoreCredentials(cleanName, credentials); err != nil {
+				if stored, ok := errors.AsType[*authsvc.DefaultProfileSaveError](err); ok {
+					return shared.StoredProfileLoginError(stored, "storekit auth", "--storekit-profile")
+				}
 				return fmt.Errorf("storekit auth login: store credentials: %w", err)
 			}
 			fmt.Fprintf(d.IO.Out, "Successfully registered StoreKit API key %q for %s\n", cleanName, cleanBundleID)
