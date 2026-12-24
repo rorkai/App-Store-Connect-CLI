@@ -26,6 +26,8 @@ type rateLimitWaiter struct {
 	d       *shared.Deps
 	mu      sync.Mutex
 	waits   int
+	until   time.Time
+	pausing bool
 	cleared chan struct{}
 	gaveUp  error
 }
@@ -84,40 +86,65 @@ func (w *rateLimitWaiter) ready(ctx context.Context) (int, error) {
 }
 
 // pause waits for the limit to clear and reports whether to send the request
-// again. A request that started before the latest pause joins that pause.
+// again. A request that started before the latest pause joins that pause, and
+// extends it when App Store Connect asked this request to wait longer.
 func (w *rateLimitWaiter) pause(ctx context.Context, seen int, err error) bool {
 	w.mu.Lock()
 	if w.gaveUp != nil {
 		w.mu.Unlock()
 		return false
 	}
-	if w.waits != seen {
+	delay := asc.GetRetryAfter(err)
+	joins := w.waits != seen
+	if !joins {
+		if w.waits == len(rateLimitWaits) {
+			w.gaveUp = err
+			w.mu.Unlock()
+			return false
+		}
+		delay = max(rateLimitWaits[w.waits], delay)
+	}
+	until := w.d.Now().Add(delay)
+	if joins && (delay <= 0 || !until.After(w.until)) {
 		w.mu.Unlock()
 		return true
 	}
-	if w.waits == len(rateLimitWaits) {
-		w.gaveUp = err
-		w.mu.Unlock()
-		return false
-	}
-	delay := max(rateLimitWaits[w.waits], asc.GetRetryAfter(err))
 	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) <= delay {
 		w.gaveUp = err
 		w.mu.Unlock()
 		return false
 	}
-	w.waits++
+	if !joins {
+		w.waits++
+	}
+	if until.After(w.until) {
+		w.until = until
+		fmt.Fprintf(w.d.IO.ErrOut, "App Store Connect is rate limiting requests; waiting %s before continuing...\n", delay)
+	}
+	if w.pausing {
+		w.mu.Unlock()
+		return true
+	}
+	w.pausing = true
 	cleared := make(chan struct{})
 	w.cleared = cleared
-	fmt.Fprintf(w.d.IO.ErrOut, "App Store Connect is rate limiting requests; waiting %s before continuing...\n", delay)
 	w.mu.Unlock()
 
-	defer close(cleared)
-	select {
-	case <-w.d.After(delay):
-	case <-ctx.Done():
+	for {
+		select {
+		case <-w.d.After(delay):
+		case <-ctx.Done():
+		}
+		w.mu.Lock()
+		if delay = w.until.Sub(until); delay <= 0 || ctx.Err() != nil {
+			w.pausing = false
+			close(cleared)
+			w.mu.Unlock()
+			return true
+		}
+		until = w.until
+		w.mu.Unlock()
 	}
-	return true
 }
 
 // isClearableRateLimit reports whether err is a 429 that a pause can outlast.
