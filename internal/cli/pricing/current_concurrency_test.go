@@ -74,7 +74,7 @@ func TestFetchAppCurrentSchedulePricesOverlapsSiblings(t *testing.T) {
 		}
 		return currentPriceResponse(""), nil
 	})
-	if _, _, _, err := fetchAppCurrentSchedulePrices(ctx, currentPriceDeps, client, "schedule", true); err != nil {
+	if _, _, _, _, err := fetchAppCurrentSchedulePrices(ctx, currentPriceDeps, client, "schedule", true); err != nil {
 		t.Fatalf("siblings did not overlap: %v; requests=%d", err, started.Load())
 	}
 	if started.Load() != 2 || peak.Load() != 2 {
@@ -104,7 +104,7 @@ func TestFetchAppCurrentSchedulePricesManualErrorCancelsAndJoinsAutomatic(t *tes
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, _, _, err := fetchAppCurrentSchedulePrices(ctx, currentPriceDeps, client, "schedule", true)
+		_, _, _, _, err := fetchAppCurrentSchedulePrices(ctx, currentPriceDeps, client, "schedule", true)
 		done <- err
 	}()
 	select {
@@ -146,7 +146,7 @@ func TestFetchAppCurrentSchedulePricesManualErrorPrecedesAutomaticError(t *testi
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	_, _, _, err := fetchAppCurrentSchedulePrices(ctx, currentPriceDeps, client, "schedule", true)
+	_, _, _, _, err := fetchAppCurrentSchedulePrices(ctx, currentPriceDeps, client, "schedule", true)
 	if !errors.Is(err, manualErr) || errors.Is(err, automaticErr) {
 		t.Fatalf("error=%v", err)
 	}
@@ -162,7 +162,7 @@ func TestFetchAppCurrentSchedulePricesBaseOnlyAndCancellation(t *testing.T) {
 			}
 			return currentPriceResponse(""), nil
 		})
-		if _, _, _, err := fetchAppCurrentSchedulePrices(context.Background(), currentPriceDeps, client, "schedule", false); err != nil {
+		if _, _, _, _, err := fetchAppCurrentSchedulePrices(context.Background(), currentPriceDeps, client, "schedule", false); err != nil {
 			t.Fatal(err)
 		}
 		if calls.Load() != 1 {
@@ -182,7 +182,7 @@ func TestFetchAppCurrentSchedulePricesBaseOnlyAndCancellation(t *testing.T) {
 		defer cancel()
 		done := make(chan error, 1)
 		go func() {
-			_, _, _, err := fetchAppCurrentSchedulePrices(ctx, currentPriceDeps, client, "schedule", true)
+			_, _, _, _, err := fetchAppCurrentSchedulePrices(ctx, currentPriceDeps, client, "schedule", true)
 			done <- err
 		}()
 		select {
@@ -226,7 +226,7 @@ func TestFetchAppCurrentSchedulePricesMergesInOriginalOrder(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	entries, values, currencies, err := fetchAppCurrentSchedulePrices(ctx, currentPriceDeps, client, "schedule", true)
+	entries, _, values, currencies, err := fetchAppCurrentSchedulePrices(ctx, currentPriceDeps, client, "schedule", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func BenchmarkFetchAppCurrentSchedulePricesLatency(b *testing.B) {
 	})
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if _, _, _, err := fetchAppCurrentSchedulePrices(context.Background(), currentPriceDeps, client, "schedule", true); err != nil {
+		if _, _, _, _, err := fetchAppCurrentSchedulePrices(context.Background(), currentPriceDeps, client, "schedule", true); err != nil {
 			b.Fatal(err)
 		}
 	}

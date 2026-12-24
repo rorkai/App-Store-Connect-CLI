@@ -127,14 +127,10 @@ func FetchAppBasePriceStatus(ctx context.Context, client *asc.Client, scheduleID
 	}
 
 	var pages []*asc.AppPricesResponse
-	rawPrices := 0
-	entries, _, _, err := fetchAppSchedulePriceEntries(ctx, run, func(callCtx context.Context, opts ...asc.AppPriceSchedulePricesOption) (*asc.AppPricesResponse, error) {
+	entries, unreadable, _, _, err := fetchAppSchedulePriceEntries(ctx, run, func(callCtx context.Context, opts ...asc.AppPriceSchedulePricesOption) (*asc.AppPricesResponse, error) {
 		resp, err := client.GetAppPriceScheduleManualPrices(callCtx, scheduleID, opts...)
-		if err == nil && resp != nil {
-			rawPrices += len(resp.Data)
-			if resolvePaidPrice {
-				pages = append(pages, resp)
-			}
+		if err == nil && resp != nil && resolvePaidPrice {
+			pages = append(pages, resp)
 		}
 		return resp, err
 	})
@@ -156,10 +152,10 @@ func FetchAppBasePriceStatus(ctx context.Context, client *asc.Client, scheduleID
 	status.Configured = true
 	status.BaseTerritory = baseTerritory
 	status.HasPrice = hasCurrentOrScheduledPrice(entries, baseTerritory, evaluationNow)
-	if !status.HasPrice && len(entries) < rawPrices {
+	if !status.HasPrice && len(unreadable) > 0 {
 		// Some manual prices could not be attributed to a territory, so the base
 		// territory may still have one.
-		return status, fmt.Errorf("could not resolve the territory of %d manual price(s)", rawPrices-len(entries))
+		return status, fmt.Errorf("could not resolve the territory of %d manual price(s)", len(unreadable))
 	}
 	return status, nil
 }

@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -149,6 +150,62 @@ func TestPricingCurrentUsesUSPacificDayAtUTCMidnight(t *testing.T) {
 			}
 			if want := test.want + "\n"; stdout != want {
 				t.Fatalf("stdout = %q, want %q", stdout, want)
+			}
+		})
+	}
+}
+
+func TestPricingCurrentReportsUnreadablePrices(t *testing.T) {
+	const (
+		opaque  = `{"type":"appPrices","id":"opaque","attributes":{"manual":true,"startDate":"2026-02-01"}}`
+		noPoint = `{"type":"appPrices","id":"no-point","attributes":{"manual":true,"startDate":"2026-02-01"},"relationships":{"territory":{"data":{"type":"territories","id":"%s"}}}}`
+	)
+	readable := appPriceResource("price-1", "pp-paid", "2026-01-01", "")
+	for _, test := range []struct {
+		name       string
+		prices     []string
+		args       []string
+		wantStdout string
+		wantErr    string
+		wantStderr string
+	}{
+		{name: "newest base price", prices: []string{readable, fmt.Sprintf(noPoint, "USA")}, wantErr: `current price in USA: could not read price "no-point"`},
+		{name: "only price has no territory", prices: []string{opaque}, wantErr: `current price in USA: could not read price "opaque"`},
+		{name: "requested territory", prices: []string{readable, fmt.Sprintf(noPoint, "FRA")}, args: []string{"--territory", "USA,FRA"}, wantErr: `current price in FRA: could not read price "no-point"`},
+		{
+			name: "another price has no territory", prices: []string{readable, opaque},
+			wantStdout: `{"appId":"app-1","baseTerritory":"USA","customerPrice":"1.99","proceeds":"1.69","currency":"USD","isFree":false}`,
+			wantStderr: `Warning: could not read price "opaque"; the prices shown may be incomplete`,
+		},
+		{
+			name: "one of the listed territories", prices: []string{readable, fmt.Sprintf(noPoint, "FRA")}, args: []string{"--all-territories"},
+			wantStdout: `{"appId":"app-1","baseTerritory":"USA","isFree":false,"territories":[{"territory":"USA","customerPrice":"1.99","proceeds":"1.69","currency":"USD"}]}`,
+			wantStderr: `Warning: current price in FRA: could not read price "no-point"`,
+		},
+		{
+			name: "replaced price", prices: []string{appPriceResource("price-2", "pp-paid", "2026-03-01", ""), fmt.Sprintf(noPoint, "USA")},
+			wantStdout: `{"appId":"app-1","baseTerritory":"USA","customerPrice":"1.99","proceeds":"1.69","currency":"USD","isFree":false}`,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			schedule := newPricingCurrentScheduleServer(t, appPricesBody(test.prices...))
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				if strings.HasSuffix(req.URL.Path, "/automaticPrices") {
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = w.Write([]byte(`{"data":[],"links":{}}`))
+					return
+				}
+				schedule.Config.Handler.ServeHTTP(w, req)
+			}))
+			t.Cleanup(server.Close)
+
+			args := append([]string{"pricing", "current", "--app", "app-1", "--output", "json"}, test.args...)
+			stdout, stderr, err := runPricingCurrentAt(t, server, mustParseRFC3339(t, "2026-03-01T20:00:00Z"), args...)
+			if (err != nil) != (test.wantErr != "") || err != nil && !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("error = %v, want %q (stdout %q)", err, test.wantErr, stdout)
+			}
+			if strings.TrimSpace(stdout) != test.wantStdout || strings.TrimSpace(stderr) != test.wantStderr {
+				t.Fatalf("stdout = %q stderr = %q, want %q and %q", stdout, stderr, test.wantStdout, test.wantStderr)
 			}
 		})
 	}
