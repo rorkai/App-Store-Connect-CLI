@@ -1656,9 +1656,12 @@ Examples:
 			case asc.NotaryStatusInvalid, asc.NotaryStatusRejected:
 				if d.ProgressEnabled() {
 					fmt.Fprintf(d.IO.ErrOut, "Notarization failed. Status: %s\n", statusResp.Data.Attributes.Status)
-					fmt.Fprintf(d.IO.ErrOut, "Run `%s notarization log --id %s --fetch` for details.\n", shared.NextCommandPrefix(), submissionID)
 				}
-				return shared.NewReportedError(fmt.Errorf("notarization %s: %s", submissionID, statusResp.Data.Attributes.Status))
+				rejected := shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("notarization %s: %s", submissionID, statusResp.Data.Attributes.Status)), shared.DiagnosticStateNotReady, "")
+				return shared.NewReportedError(shared.WithRecoveryHints(rejected,
+					fmt.Sprintf("Read what Apple refused with `%s notarization log --id %s --fetch`, then submit a corrected file.", shared.NextCommandPrefix(), submissionID),
+					"Read what Apple refused with asc notarization log --id SUBMISSION_ID --fetch, using data.id from the submission on stdout, then submit a corrected file.",
+				))
 			default:
 				return nil
 			}
