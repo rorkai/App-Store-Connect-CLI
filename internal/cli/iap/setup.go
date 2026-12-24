@@ -856,6 +856,9 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 				Message: fmt.Sprintf("base territory mismatch: got %q", summary.BaseTerritory),
 			}, fmt.Errorf("base territory mismatch: got %q want %q", summary.BaseTerritory, opts.BaseTerritory)
 		}
+		if summary.unreadable != nil {
+			return failIAPSetupVerification(verification, fmt.Errorf("price schedule %s is saved, but its prices could not be confirmed: %w", result.PriceScheduleID, summary.unreadable))
+		}
 		if isFutureSetupStartDate(opts.StartDate, now) {
 			scheduledPriceCtx, scheduledPriceCancel := d.Timeout(ctx)
 			scheduledPrice, scheduledStartDate, err := verifyScheduledIAPSetupPrice(scheduledPriceCtx, client, result.IAPID, opts.BaseTerritory, opts.StartDate, expectedVerificationPrice)
@@ -874,6 +877,9 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 			verification.ScheduledStartDate = scheduledStartDate
 			verification.CurrentPrice = nil
 		} else {
+			if summary.priceErr != nil {
+				return failIAPSetupVerification(verification, fmt.Errorf("price schedule %s is saved, but its prices could not be confirmed: %w", result.PriceScheduleID, summary.priceErr))
+			}
 			if summary.CurrentPrice == nil {
 				verification.Status = "failed"
 				return verification, iapSetupStepResult{
