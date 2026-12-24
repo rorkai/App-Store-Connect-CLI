@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -27,6 +28,36 @@ func TestWriteStreamToFileRejectsSymlinkedParent(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(outside, "artifact.bin")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("outside destination stat error = %v, want os.ErrNotExist", err)
+	}
+}
+
+func TestReportFilesUnderDarwinTmpAlias(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("/tmp is a system symlink on Darwin")
+	}
+	dir, err := os.MkdirTemp("/tmp", "asc-report-output-")
+	if err != nil {
+		t.Fatalf("MkdirTemp(/tmp) error = %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	var compressed bytes.Buffer
+	writer := gzip.NewWriter(&compressed)
+	if _, err := writer.Write([]byte("payload")); err != nil {
+		t.Fatalf("gzip.Write() error = %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("gzip.Close() error = %v", err)
+	}
+
+	source, destination := filepath.Join(dir, "reports", "sales.tsv.gz"), filepath.Join(dir, "reports", "sales.tsv")
+	if _, err := DefaultDeps().WriteStreamToFile(source, &compressed); err != nil {
+		t.Fatalf("WriteStreamToFile() error = %v", err)
+	}
+	if _, err := DefaultDeps().DecompressGzipFile(source, destination); err != nil {
+		t.Fatalf("DecompressGzipFile() error = %v", err)
+	}
+	if got, err := os.ReadFile(destination); err != nil || string(got) != "payload" {
+		t.Fatalf("report = %q, %v; want payload", got, err)
 	}
 }
 

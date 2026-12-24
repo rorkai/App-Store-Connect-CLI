@@ -171,7 +171,7 @@ func (d *Deps) DecompressGzipFile(sourcePath, destPath string) (int64, error) {
 // are returned as is.
 func reportOutputError(err error) error {
 	if errors.Is(err, rootfs.ErrSymlink) {
-		const hint = "Reports are written only through real directories. Pass --output with every symlinked directory resolved, for example /private/tmp instead of /tmp on macOS."
+		const hint = "Reports are written only through real directories. Pass --output with each symlinked directory replaced by the directory it points to."
 		err = &HintedError{Err: NewValidationError(err), Hint: hint}
 		return WithDiagnostic(WithJSONRecoveryHint(err, hint), DiagnosticInvalidInput, "--output")
 	}
@@ -188,40 +188,16 @@ func decompressGzipTo(abs func(string) (string, error), getwd func() (string, er
 	return createNewOutputFile(abs, getwd, destPath, reader)
 }
 
-// createNewOutputFile writes a complete stream below the filesystem root. The
-// rooted traversal rejects symlinks in every parent component, and atomic
-// no-replace publication keeps a failed stream from leaving a partial output.
+// createNewOutputFile writes a complete stream to a new file. The rooted
+// traversal rejects symlinks below the trusted anchor, and atomic no-replace
+// publication keeps a failed stream from leaving a partial output.
 func createNewOutputFile(abs func(string) (string, error), getwd func() (string, error), path string, reader io.Reader) (int64, error) {
 	absolute, err := abs(path)
 	if err != nil {
 		return 0, fmt.Errorf("resolve output path %q: %w", path, err)
 	}
-	rootPath := filepath.VolumeName(absolute) + string(filepath.Separator)
 	workingDir, _ := getwd()
-	for _, candidate := range []string{workingDir, os.TempDir()} {
-		candidate, err := abs(candidate)
-		if err != nil {
-			continue
-		}
-		candidate = filepath.Clean(candidate)
-		if !pathWithinOutputRoot(candidate, absolute) {
-			continue
-		}
-		if len(candidate) > len(rootPath) {
-			rootPath = candidate
-		}
-	}
-	root, err := rootfs.New(rootPath)
-	if err != nil {
-		return 0, err
-	}
-	defer root.Close()
-
-	relative, err := filepath.Rel(root.Path(), absolute)
-	if err != nil {
-		return 0, fmt.Errorf("resolve output path %q: %w", path, err)
-	}
-	written, err := root.CreateNewFrom(relative, reader, 0o600)
+	written, err := rootfs.CreateNewFileFromIn(workingDir, absolute, reader, 0o600)
 	if errors.Is(err, os.ErrExist) {
 		return 0, &OutputFileExistsError{err: err}
 	}
@@ -243,12 +219,4 @@ func (e *OutputFileExistsError) ValidationFailure() bool { return true }
 
 func (e *OutputFileExistsError) Diagnostic() Diagnostic {
 	return Diagnostic{Code: DiagnosticResourceConflict}
-}
-
-func pathWithinOutputRoot(root, path string) bool {
-	relative, err := filepath.Rel(root, path)
-	if err != nil {
-		return false
-	}
-	return relative == "." || (relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)))
 }
