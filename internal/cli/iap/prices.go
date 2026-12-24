@@ -40,9 +40,11 @@ type iapPriceSummary struct {
 	ScheduledChanges  []iapScheduledChange `json:"scheduledChanges,omitempty"`
 	// priceErr is why an in-app purchase with a price has no CurrentPrice.
 	priceErr error
-	// unreadable is set when schedule prices could not be read, so the prices
-	// above may be incomplete.
+	// unreadable is set when any schedule price could not be read.
 	unreadable error
+	// incomplete is set when an unreadable price applies now or later, so the
+	// prices above may be incomplete.
+	incomplete error
 }
 
 type iapMoney struct {
@@ -157,8 +159,8 @@ Examples:
 				if summary.priceErr != nil {
 					fmt.Fprintf(d.IO.ErrOut, "Warning: in-app purchase %s: %v\n", summary.ID, summary.priceErr)
 				}
-				if summary.unreadable != nil {
-					fmt.Fprintf(d.IO.ErrOut, "Warning: in-app purchase %s: %v; its current price and scheduled changes may be incomplete\n", summary.ID, summary.unreadable)
+				if summary.incomplete != nil {
+					fmt.Fprintf(d.IO.ErrOut, "Warning: in-app purchase %s: %v; its current price and scheduled changes may be incomplete\n", summary.ID, summary.incomplete)
 				}
 			}
 
@@ -299,7 +301,15 @@ func resolveIAPPriceSummary(
 		entries = fallbackEntries
 	}
 
-	currentEntry, hasCurrent := findActivePriceEntry(entries, targetTerritory, shared.PricingDate(now))
+	today := shared.PricingDate(now)
+	pending := pendingUnreadableIAPPrices(entries, unreadable, today)
+	currentEntry, hasCurrent := findActivePriceEntry(entries, targetTerritory, today)
+	for _, price := range pending {
+		if price.entry.TerritoryID == targetTerritory && entryActiveOn(price.entry, today) {
+			hasCurrent = false
+		}
+		entries = append(entries, price.entry)
+	}
 
 	var priceErr error
 	currentPrice := (*iapMoney)(nil)
@@ -352,11 +362,12 @@ func resolveIAPPriceSummary(
 		EstimatedProceeds: estimatedProceeds,
 		ScheduledChanges:  buildScheduledChanges(entries, now, territoryFilter),
 		priceErr:          priceErr,
-		unreadable:        unreadable,
+		unreadable:        unreadableIAPPricesError(unreadable),
+		incomplete:        unreadableIAPPricesError(pending),
 	}, nil
 }
 
-// fetchAllSchedulePriceEntries returns a *shared.UnreadablePricesError together
+// fetchAllSchedulePriceEntries returns an *unreadableScheduleError together
 // with the readable entries when some prices could not be read.
 func fetchAllSchedulePriceEntries(ctx context.Context, client *asc.Client, scheduleID string) ([]iapPriceEntry, error) {
 	manualEntries, manualUnreadable, err := fetchSchedulePriceEntries(ctx, func(ctx context.Context, opts ...asc.IAPPriceSchedulePricesOption) (*asc.InAppPurchasePricesResponse, error) {
@@ -376,25 +387,61 @@ func fetchAllSchedulePriceEntries(ctx context.Context, client *asc.Client, sched
 	return dedupePriceEntries(append(manualEntries, automaticEntries...)), unreadableIAPPricesError(append(manualUnreadable, automaticUnreadable...))
 }
 
-func unreadableIAPPricesError(ids []string) error {
-	if len(ids) == 0 {
+// unreadableIAPPrice is a schedule price whose territory or price point is
+// missing; entry holds what could be read.
+type unreadableIAPPrice struct {
+	id    string
+	entry iapPriceEntry
+}
+
+type unreadableScheduleError struct {
+	shared.UnreadablePricesError
+	prices []unreadableIAPPrice
+}
+
+func unreadableIAPPricesError(prices []unreadableIAPPrice) error {
+	if len(prices) == 0 {
 		return nil
 	}
-	return &shared.UnreadablePricesError{IDs: ids}
+	err := &unreadableScheduleError{prices: prices}
+	for _, price := range prices {
+		err.IDs = append(err.IDs, price.id)
+	}
+	return err
+}
+
+// pendingUnreadableIAPPrices returns the unreadable prices that apply on date
+// or later. It leaves out ended prices and those a readable price replaced.
+func pendingUnreadableIAPPrices(entries []iapPriceEntry, unreadable []unreadableIAPPrice, date time.Time) []unreadableIAPPrice {
+	var pending []unreadableIAPPrice
+	for _, price := range unreadable {
+		if price.entry.EndAt != nil && !price.entry.EndAt.After(date) {
+			continue
+		}
+		if current, ok := findActivePriceEntry(entries, price.entry.TerritoryID, date); ok && entryActiveOn(price.entry, date) {
+			// Compare dates only: price point IDs do not order prices of the same day.
+			current.PricePointID, price.entry.PricePointID = "", ""
+			if iapPriceEntryIsNewer(current, price.entry) {
+				continue
+			}
+		}
+		pending = append(pending, price)
+	}
+	return pending
 }
 
 // splitUnreadableIAPPrices separates prices that could not be read, which leave
 // the other entries usable, from any other failure.
-func splitUnreadableIAPPrices(err error) (unreadable, failure error) {
-	if _, ok := errors.AsType[*shared.UnreadablePricesError](err); ok {
-		return err, nil
+func splitUnreadableIAPPrices(err error) ([]unreadableIAPPrice, error) {
+	if unreadable, ok := errors.AsType[*unreadableScheduleError](err); ok {
+		return unreadable.prices, nil
 	}
 	return nil, err
 }
 
 type schedulePriceFetcher func(context.Context, ...asc.IAPPriceSchedulePricesOption) (*asc.InAppPurchasePricesResponse, error)
 
-func fetchSchedulePriceEntries(ctx context.Context, fetch schedulePriceFetcher) ([]iapPriceEntry, []string, error) {
+func fetchSchedulePriceEntries(ctx context.Context, fetch schedulePriceFetcher) ([]iapPriceEntry, []unreadableIAPPrice, error) {
 	firstPage, err := fetch(ctx, asc.Limit[asc.IAPPriceSchedulePricesOption](200))
 	if err != nil {
 		return nil, nil, err
@@ -413,7 +460,7 @@ func fetchSchedulePriceEntries(ctx context.Context, fetch schedulePriceFetcher) 
 	}
 
 	entries := make([]iapPriceEntry, 0, len(resp.Data))
-	var unreadable []string
+	var unreadable []unreadableIAPPrice
 	for _, item := range resp.Data {
 		decodedMeta, decodedOK := decodeIAPPriceResourceMetadata(item.ID)
 
@@ -427,10 +474,6 @@ func fetchSchedulePriceEntries(ctx context.Context, fetch schedulePriceFetcher) 
 		} else if strings.TrimSpace(decodedMeta.PricePointID) != "" {
 			pricePointID = decodedMeta.PricePointID
 		}
-		if strings.TrimSpace(territoryID) == "" || strings.TrimSpace(pricePointID) == "" {
-			unreadable = append(unreadable, item.ID)
-			continue
-		}
 
 		startDate := strings.TrimSpace(item.Attributes.StartDate)
 		endDate := strings.TrimSpace(item.Attributes.EndDate)
@@ -442,13 +485,12 @@ func fetchSchedulePriceEntries(ctx context.Context, fetch schedulePriceFetcher) 
 				endDate = decodedMeta.EndDate
 			}
 		}
-		entries = append(entries, newIAPPriceEntry(
-			territoryID,
-			pricePointID,
-			startDate,
-			endDate,
-			item.Attributes.Manual,
-		))
+		entry := newIAPPriceEntry(territoryID, pricePointID, startDate, endDate, item.Attributes.Manual)
+		if entry.TerritoryID == "" || entry.PricePointID == "" {
+			unreadable = append(unreadable, unreadableIAPPrice{id: item.ID, entry: entry})
+			continue
+		}
+		entries = append(entries, entry)
 	}
 
 	return entries, unreadable, nil
@@ -640,7 +682,7 @@ func parseManualSchedulePricePointValues(
 	return values, currencies[targetTerritory], nil
 }
 
-// parseIAPPriceScheduleIncluded returns a *shared.UnreadablePricesError together
+// parseIAPPriceScheduleIncluded returns an *unreadableScheduleError together
 // with the readable entries when some prices could not be read.
 func parseIAPPriceScheduleIncluded(raw json.RawMessage) ([]iapPriceEntry, map[string]string, error) {
 	if len(raw) == 0 {
@@ -658,7 +700,7 @@ func parseIAPPriceScheduleIncluded(raw json.RawMessage) ([]iapPriceEntry, map[st
 	}
 
 	entries := make([]iapPriceEntry, 0, len(included))
-	var unreadable []string
+	var unreadable []unreadableIAPPrice
 	currencies := make(map[string]string)
 	for _, item := range included {
 		switch item.Type {
@@ -690,10 +732,6 @@ func parseIAPPriceScheduleIncluded(raw json.RawMessage) ([]iapPriceEntry, map[st
 			} else if strings.TrimSpace(decodedMeta.PricePointID) != "" {
 				pricePointID = decodedMeta.PricePointID
 			}
-			if strings.TrimSpace(territoryID) == "" || strings.TrimSpace(pricePointID) == "" {
-				unreadable = append(unreadable, item.ID)
-				continue
-			}
 
 			startDate := strings.TrimSpace(attrs.StartDate)
 			endDate := strings.TrimSpace(attrs.EndDate)
@@ -705,13 +743,12 @@ func parseIAPPriceScheduleIncluded(raw json.RawMessage) ([]iapPriceEntry, map[st
 					endDate = decodedMeta.EndDate
 				}
 			}
-			entries = append(entries, newIAPPriceEntry(
-				territoryID,
-				pricePointID,
-				startDate,
-				endDate,
-				attrs.Manual,
-			))
+			entry := newIAPPriceEntry(territoryID, pricePointID, startDate, endDate, attrs.Manual)
+			if entry.TerritoryID == "" || entry.PricePointID == "" {
+				unreadable = append(unreadable, unreadableIAPPrice{id: item.ID, entry: entry})
+				continue
+			}
+			entries = append(entries, entry)
 		}
 	}
 
@@ -789,7 +826,7 @@ func buildScheduledChanges(entries []iapPriceEntry, now time.Time, territoryFilt
 		if filter != "" && entry.TerritoryID != filter {
 			continue
 		}
-		if entry.StartAt == nil || !entry.StartAt.After(asOf) {
+		if entry.StartAt == nil || !entry.StartAt.After(asOf) || entry.PricePointID == "" {
 			continue
 		}
 		futureEntries = append(futureEntries, entry)
