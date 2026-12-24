@@ -23,7 +23,7 @@ func TestParseIAPPriceScheduleIncluded_DecodesDatesFromResourceID(t *testing.T) 
 		}
 	]`)
 
-	entries, _, err := parseIAPPriceScheduleIncluded(raw)
+	entries, _, _, err := parseIAPPriceScheduleIncluded(raw)
 	if err != nil {
 		t.Fatalf("parseIAPPriceScheduleIncluded returned error: %v", err)
 	}

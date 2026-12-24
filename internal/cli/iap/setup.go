@@ -1056,12 +1056,18 @@ func verifyScheduledIAPSetupPrice(ctx context.Context, client *asc.Client, iapID
 		return nil, "", fmt.Errorf("fetch price schedule for verification: %w", err)
 	}
 
-	entries, territoryCurrencies, err := parseIAPPriceScheduleIncluded(scheduleResp.Included)
+	entries, unreadable, territoryCurrencies, err := parseIAPPriceScheduleIncluded(scheduleResp.Included)
+	if err == nil {
+		err = unreadableIAPPricesError(unreadable)
+	}
 	if err != nil {
 		return nil, "", fmt.Errorf("parse price schedule for verification: %w", err)
 	}
 	if scheduleEntriesRequireFullFetch(entries) {
-		entries, err = fetchAllSchedulePriceEntries(ctx, client, scheduleResp.Data.ID)
+		entries, unreadable, err = fetchAllSchedulePriceEntries(ctx, client, scheduleResp.Data.ID)
+		if err == nil {
+			err = unreadableIAPPricesError(unreadable)
+		}
 		if err != nil {
 			return nil, "", fmt.Errorf("fetch full price schedule entries for verification: %w", err)
 		}
@@ -1491,7 +1497,10 @@ func findExistingIAPSetupPriceSchedule(ctx context.Context, client *asc.Client, 
 	scheduleID := strings.TrimSpace(scheduleResp.Data.ID)
 	baseTerritory, _ := relationshipID(scheduleResp.Data.Relationships, "baseTerritory")
 	baseTerritory = strings.ToUpper(strings.TrimSpace(baseTerritory))
-	entries, _, err := parseIAPPriceScheduleIncluded(scheduleResp.Included)
+	entries, unreadable, _, err := parseIAPPriceScheduleIncluded(scheduleResp.Included)
+	if err == nil {
+		err = unreadableIAPPricesError(unreadable)
+	}
 	if err != nil {
 		return "", false, err
 	}
@@ -1502,7 +1511,10 @@ func findExistingIAPSetupPriceSchedule(ctx context.Context, client *asc.Client, 
 		return scheduleID, false, nil
 	}
 	if len(entries) >= maxIncludedScheduleLimit {
-		entries, err = fetchAllSchedulePriceEntries(ctx, client, scheduleID)
+		entries, unreadable, err = fetchAllSchedulePriceEntries(ctx, client, scheduleID)
+		if err == nil {
+			err = unreadableIAPPricesError(unreadable)
+		}
 		if err != nil {
 			return "", false, err
 		}

@@ -547,6 +547,7 @@ func TestIAPPricesWarnsAboutUnreadableSchedulePrices(t *testing.T) {
 	for _, test := range []struct {
 		name        string
 		prices      []string
+		args        []string
 		want        string
 		wantWarning bool
 	}{
@@ -565,6 +566,25 @@ func TestIAPPricesWarnsAboutUnreadableSchedulePrices(t *testing.T) {
 		{
 			name:        "scheduled price",
 			prices:      []string{readable, price("opaque-price", "2099-01-01", usa)},
+			want:        `"currentPrice":{"amount":"9.99","currency":"USA"},"estimatedProceeds":{"amount":"8.49","currency":"USA"}`,
+			wantWarning: true,
+		},
+		{
+			name:        "scheduled price without a territory",
+			prices:      []string{readable, price("opaque-price", "2099-01-01", `"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"pp-9"}}`)},
+			want:        `"currentPrice":{"amount":"9.99","currency":"USA"},"estimatedProceeds":{"amount":"8.49","currency":"USA"}`,
+			wantWarning: true,
+		},
+		{
+			name:   "price of a territory that was not requested",
+			prices: []string{readable, price("opaque-price", "2025-01-01", `"territory":{"data":{"type":"territories","id":"FRA"}}`)},
+			args:   []string{"--territory", "USA"},
+			want:   `"currentPrice":{"amount":"9.99","currency":"USA"},"estimatedProceeds":{"amount":"8.49","currency":"USA"}`,
+		},
+		{
+			name:        "price without a territory when one was requested",
+			prices:      []string{readable, price("opaque-price", "2025-01-01", "")},
+			args:        []string{"--territory", "USA"},
 			want:        `"currentPrice":{"amount":"9.99","currency":"USA"},"estimatedProceeds":{"amount":"8.49","currency":"USA"}`,
 			wantWarning: true,
 		},
@@ -594,7 +614,7 @@ func TestIAPPricesWarnsAboutUnreadableSchedulePrices(t *testing.T) {
 				return nil, nil
 			}))
 
-			stdout, stderr, err := runRootCommand(t, []string{"iap", "pricing", "summary", "--iap-id", "9000000001", "--output", "json"})
+			stdout, stderr, err := runRootCommand(t, append([]string{"iap", "pricing", "summary", "--iap-id", "9000000001", "--output", "json"}, test.args...))
 			if err != nil {
 				t.Fatalf("run error: %v", err)
 			}
