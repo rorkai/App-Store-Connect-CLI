@@ -1447,6 +1447,10 @@ func TestClientDoRequestRetriesTransientStatusOnlyForReads(t *testing.T) {
 			_, err := c.DownloadAPIKey(context.Background(), "ABC123XYZ")
 			return err
 		}},
+		{name: "transaction tax report is started once on 503", method: http.MethodGet, wantAttempts: 1, wantErr: true, call: func(c *Client) error {
+			_, err := c.generateTransactionTaxReport(context.Background(), 1234, 42, "2026", "7", []int64{13})
+			return err
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

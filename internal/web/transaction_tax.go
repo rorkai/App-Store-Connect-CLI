@@ -205,13 +205,33 @@ func (c *Client) transactionTaxOrigin() (*url.URL, error) {
 }
 
 func (c *Client) transactionTaxJSON(ctx context.Context, path string) ([]byte, error) {
-	return c.transactionTaxJSONWithHTTPClient(ctx, path, c.httpClient)
-}
-
-func (c *Client) transactionTaxJSONWithHTTPClient(ctx context.Context, path string, client *http.Client) ([]byte, error) {
-	origin, err := c.transactionTaxOrigin()
+	origin, headers, err := c.transactionTaxRequestOrigin()
 	if err != nil {
 		return nil, err
+	}
+	return c.doRequestBase(ctx, origin, http.MethodGet, path, nil, headers)
+}
+
+// transactionTaxJSONOnce sends a GET that starts work at Apple, so unlike a
+// read it is never repeated.
+func (c *Client) transactionTaxJSONOnce(ctx context.Context, path string) ([]byte, error) {
+	origin, headers, err := c.transactionTaxRequestOrigin()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := requestContext(ctx)
+	defer cancel()
+	send, err := c.prepareRequest(transactionTaxSingleAttemptHTTPClient(c.httpClient), ctx, origin, http.MethodGet, path, nil, headers)
+	if err != nil {
+		return nil, err
+	}
+	return send()
+}
+
+func (c *Client) transactionTaxRequestOrigin() (string, http.Header, error) {
+	origin, err := c.transactionTaxOrigin()
+	if err != nil {
+		return "", nil, err
 	}
 	headers := make(http.Header)
 	headers.Set("Accept", "application/json")
@@ -219,7 +239,7 @@ func (c *Client) transactionTaxJSONWithHTTPClient(ctx context.Context, path stri
 	headers.Set("Origin", origin.String())
 	headers.Set("Referer", origin.String()+"/itc/payments_and_financial_reports/")
 	headers.Set("X-Requested-With", "XMLHttpRequest")
-	return c.doRequestBaseWithHTTPClient(client, ctx, origin.String(), http.MethodGet, path, nil, headers)
+	return origin.String(), headers, nil
 }
 
 func transactionTaxNoRetryHTTPClient(client *http.Client) *http.Client {
@@ -289,7 +309,7 @@ func (c *Client) generateTransactionTaxReport(ctx context.Context, providerID, v
 		"%s/providers/%d/sapVendorNumbers/%d/reports?year=%s&month=%s&regionCurrencyIds=%s&reportTypes=&isVendorTaxReportReq=true",
 		transactionTaxFinancePath, providerID, vendorID, year, month, strings.Join(joined, ","),
 	)
-	body, err := c.transactionTaxJSONWithHTTPClient(ctx, path, transactionTaxSingleAttemptHTTPClient(c.httpClient))
+	body, err := c.transactionTaxJSONOnce(ctx, path)
 	if err != nil {
 		return "", transactionTaxOperationError("report generation", err)
 	}
