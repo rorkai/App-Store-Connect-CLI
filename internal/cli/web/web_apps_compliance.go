@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -260,7 +261,7 @@ Examples:
 				}
 				file, err := readWebAppComplianceFile(evidence.flag, evidence.path)
 				if err != nil {
-					return err
+					return shared.ClassifyLocalFileError(err, evidence.flag, shared.DiagnosticFileInvalidFormat)
 				}
 				*evidence.file = file
 			}
@@ -291,7 +292,7 @@ Examples:
 				return err
 			})
 			if err != nil {
-				return withWebAuthHint(err, "web apps compliance set")
+				return classifyWebAppComplianceRefusal(withWebAuthHint(err, "web apps compliance set"), resolvedAppID, declaration)
 			}
 			if result == nil {
 				return fmt.Errorf("web apps compliance set failed: missing declaration result")
@@ -309,6 +310,37 @@ Examples:
 			receipt := asc.WebAppComplianceDeclarationResult(*result)
 			return d.PrintOutput(&receipt, *output.Output, *output.Pretty)
 		},
+	}
+}
+
+// classifyWebAppComplianceRefusal adds the reason and the next step to a
+// declaration that was refused before anything was saved. Other errors are
+// returned as they are.
+func classifyWebAppComplianceRefusal(err error, appID string, declaration webcore.AppComplianceDeclaration) error {
+	refused, ok := errors.AsType[*webcore.AppComplianceRefusedError](err)
+	if !ok {
+		return err
+	}
+	switch refused.Reason {
+	case webcore.AppComplianceRequirementMissing:
+		err = shared.WithRecoveryTemplate(err, `List the requirements Apple tracks for the app with asc web apps compliance list --app "APP_ID".`, "APP_ID", appID)
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticResourceNotFound, "--requirement")
+	case webcore.AppComplianceRequirementLocked:
+		err = shared.WithRecoveryTemplate(err, `Nothing was saved. Check the status with asc web apps compliance list --app "APP_ID", and answer again once Apple has verified the current answer.`, "APP_ID", appID)
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "--requirement")
+	case webcore.AppComplianceFileTypeRefused:
+		flagName := "--proof"
+		switch refused.File {
+		case declaration.Report:
+			flagName = "--report"
+		case declaration.ThirdPartyAuthorization:
+			flagName = "--third-party-authorization"
+		}
+		err = shared.WithJSONRecoveryHint(err, "Nothing was saved. Convert the file passed to "+shared.JSONHint(flagName)+" to a type Apple's form accepts, such as .pdf.")
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFileInvalidFormat, flagName)
+	default:
+		const hint = "Nothing was saved. Answer this requirement on the app's App Compliance page in App Store Connect."
+		return shared.WithDiagnostic(shared.WithRecoveryHints(err, hint, hint), shared.DiagnosticRequestFailed, "")
 	}
 }
 

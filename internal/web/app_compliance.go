@@ -73,7 +73,7 @@ func (c *Client) ListAppComplianceRequirements(ctx context.Context, accountID, a
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(responseBody, &payload); err != nil {
-		return nil, fmt.Errorf("failed to parse app compliance requirements response: %w", err)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to parse app compliance requirements response: %w", err)}
 	}
 
 	requirements := make([]AppComplianceRequirement, 0, len(payload.Data))
@@ -179,6 +179,40 @@ type AppComplianceDeclarationResult struct {
 	DryRun          bool
 }
 
+// AppComplianceRefusalReason says why a declaration was not saved.
+type AppComplianceRefusalReason int
+
+const (
+	// AppComplianceRequirementMissing means Apple lists no such requirement
+	// for the app.
+	AppComplianceRequirementMissing AppComplianceRefusalReason = iota + 1
+	// AppComplianceRequirementLocked means Apple does not accept a new answer
+	// at the moment.
+	AppComplianceRequirementLocked
+	// AppComplianceFileTypeRefused means the form does not take the type of
+	// the evidence file in File.
+	AppComplianceFileTypeRefused
+	// AppComplianceFormMismatch means the form asks for something else than
+	// the declaration answers.
+	AppComplianceFormMismatch
+)
+
+// AppComplianceRefusedError reports a declaration that was refused before the
+// save request, so nothing was saved.
+type AppComplianceRefusedError struct {
+	Reason AppComplianceRefusalReason
+	File   *AppComplianceFile
+	err    error
+}
+
+func (e *AppComplianceRefusedError) Error() string { return e.err.Error() }
+
+func (e *AppComplianceRefusedError) Unwrap() error { return e.err }
+
+func refuseAppCompliance(reason AppComplianceRefusalReason, format string, args ...any) error {
+	return &AppComplianceRefusedError{Reason: reason, err: fmt.Errorf(format, args...)}
+}
+
 type appComplianceFileContent struct {
 	FileData string `json:"fileData"`
 	FileName string `json:"fileName"`
@@ -219,10 +253,10 @@ func (d AppComplianceDeclaration) field(formName, id string, constraint appCompl
 	key, _, _ = strings.Cut(key, ".")
 	role, ok := appComplianceFormFields[formName][key]
 	if !ok {
-		return appComplianceField{}, fmt.Errorf("app compliance form has unrecognized field %q; answer this requirement in App Store Connect", key)
+		return appComplianceField{}, refuseAppCompliance(AppComplianceFormMismatch, "app compliance form has unrecognized field %q; answer this requirement in App Store Connect", key)
 	}
 	if !constraint.Validation.Editable {
-		return appComplianceField{}, fmt.Errorf("app compliance form does not allow editing this declaration")
+		return appComplianceField{}, refuseAppCompliance(AppComplianceRequirementLocked, "app compliance form does not allow editing this declaration")
 	}
 
 	field := appComplianceField{ID: id, role: role}
@@ -259,14 +293,14 @@ func (d AppComplianceDeclaration) field(formName, id string, constraint appCompl
 		return field, nil
 	}
 	if field.SValue == "" {
-		return appComplianceField{}, fmt.Errorf("app compliance form asks for %q, which this declaration does not provide", key)
+		return appComplianceField{}, refuseAppCompliance(AppComplianceFormMismatch, "app compliance form asks for %q, which this declaration does not provide", key)
 	}
 	offered := len(constraint.Presentation.Options) == 0
 	for _, option := range constraint.Presentation.Options {
 		offered = offered || option.ValueID == field.SValue
 	}
 	if !offered {
-		return appComplianceField{}, fmt.Errorf("app compliance form does not offer %q for %q", field.SValue, key)
+		return appComplianceField{}, refuseAppCompliance(AppComplianceFormMismatch, "app compliance form does not offer %q for %q", field.SValue, key)
 	}
 	return field, nil
 }
@@ -281,7 +315,11 @@ func appComplianceFileType(file *AppComplianceFile, allowed []string) (string, e
 		allowed = slices.Sorted(maps.Keys(appComplianceFileTypes))
 	}
 	if !known || !slices.Contains(allowed, extension) {
-		return "", fmt.Errorf("%q is not an accepted file type (%s)", file.Name, strings.Join(allowed, ", "))
+		return "", &AppComplianceRefusedError{
+			Reason: AppComplianceFileTypeRefused,
+			File:   file,
+			err:    fmt.Errorf("%q is not an accepted file type (%s)", file.Name, strings.Join(allowed, ", ")),
+		}
 	}
 	return fileType, nil
 }
@@ -307,11 +345,11 @@ func (c *Client) SetAppComplianceDeclaration(ctx context.Context, accountID, app
 		return requirement.RequirementName == declaration.Requirement
 	})
 	if index < 0 {
-		return nil, fmt.Errorf("app compliance requirement %q was not found for app %q", declaration.Requirement, appID)
+		return nil, refuseAppCompliance(AppComplianceRequirementMissing, "app compliance requirement %q was not found for app %q", declaration.Requirement, appID)
 	}
 	requirement := requirements[index]
 	if requirement.Status == "COLLECTED_VERIFY_PENDING" {
-		return nil, fmt.Errorf("app compliance requirement %q is pending verification and cannot be changed", declaration.Requirement)
+		return nil, refuseAppCompliance(AppComplianceRequirementLocked, "app compliance requirement %q is pending verification and cannot be changed", declaration.Requirement)
 	}
 	result := &AppComplianceDeclarationResult{
 		AppID:           appID,
@@ -350,7 +388,7 @@ func (c *Client) SetAppComplianceDeclaration(ctx context.Context, accountID, app
 	answered := map[string]bool{}
 	for opened := true; opened; {
 		if len(fields) > len(appComplianceFormFields[requirement.FormName]) {
-			return nil, fmt.Errorf("app compliance form for %q keeps asking for more fields", declaration.Requirement)
+			return nil, refuseAppCompliance(AppComplianceFormMismatch, "app compliance form for %q keeps asking for more fields", declaration.Requirement)
 		}
 		responseBody, err := c.doAppComplianceRequestWithHTTPClient(httpClient, ctx, appID, http.MethodPost,
 			entityPath+"/requirements/"+url.PathEscape(requirement.RequirementID)+"/metadata",
@@ -367,7 +405,7 @@ func (c *Client) SetAppComplianceDeclaration(ctx context.Context, accountID, app
 			Constraints map[string]appComplianceConstraint `json:"constraints"`
 		}
 		if err := json.Unmarshal(responseBody, &metadata); err != nil {
-			return nil, fmt.Errorf("failed to parse app compliance form response: %w", err)
+			return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to parse app compliance form response: %w", err)}
 		}
 
 		opened = false
@@ -385,7 +423,7 @@ func (c *Client) SetAppComplianceDeclaration(ctx context.Context, accountID, app
 		}
 	}
 	if len(fields) == 0 {
-		return nil, fmt.Errorf("app compliance form for %q has no fields to answer", declaration.Requirement)
+		return nil, refuseAppCompliance(AppComplianceFormMismatch, "app compliance form for %q has no fields to answer", declaration.Requirement)
 	}
 	sort.SliceStable(fields, func(i, j int) bool { return fields[i].role < fields[j].role })
 	// A branch that never opened would save an answer without its evidence.
@@ -398,7 +436,7 @@ func (c *Client) SetAppComplianceDeclaration(ctx context.Context, accountID, app
 		appComplianceFieldAuthorization: declaration.ThirdPartyAuthorization != nil,
 	} {
 		if given && !slices.ContainsFunc(fields, func(field appComplianceField) bool { return field.role == role }) {
-			return nil, fmt.Errorf("app compliance form for %q did not ask for all of the evidence in this answer; nothing was saved", declaration.Requirement)
+			return nil, refuseAppCompliance(AppComplianceFormMismatch, "app compliance form for %q did not ask for all of the evidence in this answer; nothing was saved", declaration.Requirement)
 		}
 	}
 
@@ -430,7 +468,7 @@ func (c *Client) SetAppComplianceDeclaration(ctx context.Context, accountID, app
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(responseBody, &saved); err != nil {
-		return nil, fmt.Errorf("app compliance declaration was sent, but the response could not be read: %w", err)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("app compliance declaration was sent, but the response could not be read: %w", err)}
 	}
 	result.Status, result.FormID = saved.Data.Status, saved.Data.ID
 	return result, nil
