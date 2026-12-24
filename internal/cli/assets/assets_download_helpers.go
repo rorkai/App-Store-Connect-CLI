@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"hash/crc32"
 	"io"
@@ -54,6 +55,44 @@ type pngImageHeader struct {
 	palette   uint32
 }
 
+// mediaNotReadyError marks media that App Store Connect lists without a file to
+// download.
+type mediaNotReadyError struct{ message string }
+
+func (e mediaNotReadyError) Error() string { return e.message }
+
+const (
+	mediaNotReadyHint    = "App Store Connect has no file to download while it processes an upload, or after the upload fails. Check the delivery state with asc screenshots list or asc video-previews list."
+	mediaFileExistsHint  = "Pass --overwrite to replace existing files, or choose a new output path."
+	mediaLinkRefusedHint = "App Store Connect's media server refused the download link, which can happen when the signed link expired during a long run; rerun the command to get fresh links."
+)
+
+// mediaLinkRefusedError marks a download the media server refused. Its signed
+// link carries no App Store Connect credentials, so a 401 or 403 does not mean
+// the API key failed.
+type mediaLinkRefusedError struct{ error }
+
+func (e mediaLinkRefusedError) Unwrap() error { return e.error }
+
+func (e mediaLinkRefusedError) SignedLinkRefused() bool { return true }
+
+// mediaDownloadFailure reports files that failed after the command printed its
+// result, with the first failure as the cause. It keeps exit code 1.
+// outputParameter names the flag that chose the destination.
+func mediaDownloadFailure(summary string, cause error, outputParameter string) error {
+	err := shared.NewPartialFailureError(summary, cause)
+	if errors.Is(cause, os.ErrExist) {
+		err = shared.WithRecoveryHints(shared.NewValidationError(err), mediaFileExistsHint, mediaFileExistsHint)
+		err = shared.WithDiagnostic(err, shared.DiagnosticResourceConflict, outputParameter)
+	} else if _, ok := errors.AsType[mediaNotReadyError](cause); ok {
+		err = shared.WithRecoveryHints(shared.NewValidationError(err), mediaNotReadyHint, mediaNotReadyHint)
+		err = shared.WithDiagnostic(err, shared.DiagnosticStateNotReady, "")
+	} else {
+		err = shared.ClassifyLocalFileError(err, outputParameter, "")
+	}
+	return shared.NewReportedError(err)
+}
+
 func sanitizeBaseFileName(value string) string {
 	base := shared.SanitizePathSegment(value)
 	if base == "" {
@@ -69,15 +108,15 @@ func sanitizeBaseFileName(value string) string {
 
 func resolveImageAssetDownloadURL(asset *asc.ImageAsset, fileName string) (string, error) {
 	if asset == nil {
-		return "", fmt.Errorf("image asset is missing")
+		return "", mediaNotReadyError{"image asset is missing"}
 	}
 
 	template := strings.TrimSpace(asset.TemplateURL)
 	if template == "" {
-		return "", fmt.Errorf("image asset template URL is missing")
+		return "", mediaNotReadyError{"image asset template URL is missing"}
 	}
 	if asset.Width <= 0 || asset.Height <= 0 {
-		return "", fmt.Errorf("image asset dimensions are missing")
+		return "", mediaNotReadyError{"image asset dimensions are missing"}
 	}
 
 	resolved := template
@@ -174,6 +213,9 @@ func downloadURLToFileInRootWithEquivalence(ctx context.Context, d *shared.Deps,
 		return result{written, contentType, unchanged}, err
 	}, asc.ResolveRetryOptions())
 	if err != nil {
+		if ctx.Err() != nil {
+			err = shared.MarkDownloadDeadline(err)
+		}
 		return 0, lastContentType, false, err
 	}
 	return value.written, value.contentType, value.unchanged, nil
@@ -200,6 +242,10 @@ func downloadURLToFileOnce(ctx context.Context, d *shared.Deps, rawURL string, r
 	contentType := strings.TrimSpace(resp.Header.Get("Content-Type"))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		downloadErr := asc.DownloadResponseError(resp.StatusCode, resp.Header.Get("Retry-After"))
+		switch resp.StatusCode {
+		case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusGone:
+			downloadErr = shared.WithRecoveryHints(mediaLinkRefusedError{downloadErr}, mediaLinkRefusedHint, mediaLinkRefusedHint)
+		}
 		if resp.StatusCode == http.StatusForbidden {
 			downloadErr = &asc.RetryableError{Err: downloadErr, RetryAfter: asc.ParseRetryAfter(resp.Header.Get("Retry-After"))}
 		}

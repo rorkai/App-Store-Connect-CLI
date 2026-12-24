@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -108,6 +109,9 @@ The original failure is retained. Evidence paths are relative to output_dir.`,
 	}
 }
 
+// hostGOOS is the platform the command runs on. Simulators exist only on macOS.
+var hostGOOS = runtime.GOOS
+
 func classifyRunPreflightError(err error, bundleOverride bool) error {
 	diagnose := func(code shared.DiagnosticCode, parameter string, hint shared.JSONHint) error {
 		return shared.WithJSONRecoveryHint(shared.WithDiagnostic(shared.NewValidationError(err), code, parameter), hint)
@@ -122,6 +126,10 @@ func classifyRunPreflightError(err error, bundleOverride bool) error {
 		return diagnose(shared.DiagnosticStateNotReady, "--udid", "Run xcrun simctl list devices and pass the UDID of an available, booted simulator with --udid.")
 	}
 	switch {
+	case hostGOOS != "darwin" && (errors.Is(err, screenshots.ErrAXeRequired) || errors.Is(err, screenshots.ErrXcrunNotFound)):
+		const hint = "Run this command on a Mac with Xcode and AXe installed."
+		err = shared.NewErrorWithCause(fmt.Errorf("iOS simulators run only on macOS; current platform is %s", hostGOOS), err)
+		return shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(err), hint, hint), shared.DiagnosticDependencyFailed, "")
 	case errors.Is(err, screenshots.ErrAXeRequired):
 		return diagnose(shared.DiagnosticDependencyFailed, "", "Install AXe and add axe to PATH.")
 	case errors.Is(err, screenshots.ErrAXeTooOld):

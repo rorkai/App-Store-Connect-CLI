@@ -7,12 +7,15 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shots"
 )
 
 func TestShotsCaptureToolPreflight(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell executable fixtures require a Unix PATH")
 	}
+	t.Cleanup(shots.SetHostGOOS("darwin"))
 	for _, test := range []struct {
 		name, command, version, defaults, step, variantStep, wantError string
 		missingTool, brokenFrameworks                                  bool
