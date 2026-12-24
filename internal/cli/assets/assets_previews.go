@@ -151,6 +151,10 @@ asc video-previews list --version-localization VERSION_LOCALIZATION_ID.
 --no-wait cannot be combined with --asset-library, --time-code, or
 --poll-interval.
 
+If App Store Connect does not finish processing before ASC_UPLOAD_TIMEOUT, the
+command exits non-zero and keeps the uploaded previews. Rerun with
+--skip-existing and without --replace to upload any remaining files.
+
 --time-code sets the poster frame of every uploaded file after Apple finishes
 processing its video, which can take minutes and counts against
 ASC_UPLOAD_TIMEOUT, then checks that Apple reports the requested value.
@@ -985,12 +989,20 @@ func readCommittedPreview(ctx context.Context, client *asc.Client, id, checksum 
 		!strings.EqualFold(current.Data.Attributes.SourceFileChecksum, checksum) {
 		return nil
 	}
-	state, _ := previewDeliveryState(current.Data.Attributes)
-	switch state {
-	case "UPLOAD_COMPLETE", "PROCESSING", "COMPLETE":
+	if state, _ := previewDeliveryState(current.Data.Attributes); previewCommitted(state) {
 		return current
 	}
 	return nil
+}
+
+// previewCommitted reports whether App Store Connect accepted the upload and
+// has not failed it.
+func previewCommitted(state string) bool {
+	switch strings.ToUpper(strings.TrimSpace(state)) {
+	case "UPLOAD_COMPLETE", "PROCESSING", "COMPLETE":
+		return true
+	}
+	return false
 }
 
 func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath string) (asc.AssetUploadResultItem, error) {
@@ -1088,7 +1100,11 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 		result.State = waitedState
 	}
 	if err != nil {
-		return result, asc.WithUploadPhase(asc.UploadPhaseProcessing, fmt.Errorf("wait for preview %s processing: %w", created.Data.ID, err))
+		err = fmt.Errorf("wait for preview %s processing: %w", created.Data.ID, err)
+		if previewCommitted(result.State) {
+			err = shared.MediaDeliveryTimeout(fmt.Errorf("%w; the preview was uploaded and App Store Connect may still finish processing it", err), result.State)
+		}
+		return result, asc.WithUploadPhase(asc.UploadPhaseProcessing, err)
 	}
 
 	return result, nil
@@ -1249,6 +1265,9 @@ func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, loc
 	}
 	if err != nil {
 		result.Results, result.Failures = previewUploadFailureReceipt(result.Results, err)
+		if failure, ok := errors.AsType[*previewUploadFailure](err); ok && previewCommitted(failure.Item.State) {
+			err = previewProcessingHint(err, localizationID, failure.Item.AssetID, timeCode)
+		}
 		return result, err
 	}
 
@@ -1294,6 +1313,24 @@ func previewCommitHint(err error) error {
 	return shared.WithRecoveryHints(err, previewCommitRecovery, previewCommitRecovery)
 }
 
+const (
+	previewProcessingRecovery  shared.JSONHint = "Check the preview with asc video-previews list --version-localization VERSION_LOCALIZATION_ID. To upload any remaining files, rerun with --skip-existing and without --replace, which skips the files already uploaded."
+	previewPosterFrameRecovery shared.JSONHint = " When processing finishes, set the poster frame with asc video-previews set-poster-frame --id PREVIEW_ID --time-code TIMECODE."
+)
+
+func previewProcessingHint(err error, localizationID, previewID, timeCode string) error {
+	hint := previewProcessingRecovery
+	replacements := []string{}
+	if timeCode != "" {
+		hint += previewPosterFrameRecovery
+		replacements = append(replacements, "PREVIEW_ID", previewID, "TIMECODE", timeCode)
+	}
+	if quoted, ok := shared.ShellQuoteFlagValue(localizationID); ok {
+		replacements = append(replacements, "VERSION_LOCALIZATION_ID", quoted)
+	}
+	return shared.WithRecoveryTemplate(err, hint, replacements...)
+}
+
 type previewAssetUploadFunc func(context.Context, *asc.Client, string, string) (asc.AssetUploadResultItem, error)
 
 type previewUploadFailure struct {
@@ -1316,7 +1353,9 @@ func (e *previewUploadFailure) Unwrap() error {
 	return e.Err
 }
 
-// UploadPreviewFiles uploads previews and rolls back resources created by this run on failure.
+// UploadPreviewFiles uploads previews and rolls back resources created by this
+// run on failure, except when the wait for a committed preview ends without a
+// result: App Store Connect can still finish that preview, so all are kept.
 // setCreated must be true only when this run created the preview set.
 func UploadPreviewFiles(uploadCtx, rollbackBase context.Context, client *asc.Client, setID string, setCreated bool, files []string) ([]asc.AssetUploadResultItem, []asc.AssetUploadFailureItem, error) {
 	results, err := uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase, shared.ContextWithTimeout, client, setID, setCreated, files, uploadPreviewAsset)
@@ -1359,6 +1398,9 @@ func uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase context.Context, t
 				FilePath: filePath,
 				Item:     item,
 				Err:      err,
+			}
+			if previewCommitted(item.State) {
+				return append(results, item), failure
 			}
 			rollbackItems := make([]asc.AssetUploadResultItem, 0, len(results)+1)
 			rollbackItems = append(rollbackItems, results...)
