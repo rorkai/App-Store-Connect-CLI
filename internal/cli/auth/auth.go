@@ -890,9 +890,16 @@ so commands continue to work even if the original .p8 file is removed.`,
 const loginKeychainHint = "This process cannot use the system keychain. Rerun asc auth login where the keychain is reachable and unlocked, or add --bypass-keychain to store the credentials in the config file."
 
 // loginKeychainError types a system keychain that refused to list or store
-// credentials and names the way to log in without it. Other errors are
-// returned as they are.
+// credentials and names the way to log in without it, or the stored profile
+// that has to be removed first. Other errors are returned as they are.
 func loginKeychainError(err error) error {
+	if conflict, ok := errors.AsType[*authsvc.ProfileNameConflictError](err); ok {
+		hint := "Remove only the existing profile by passing its name to the --name flag of asc auth logout, then retry."
+		if quoted, ok := shared.ShellQuoteFlagValue(conflict.Existing); ok {
+			hint = "Remove the existing profile with `asc auth logout --name " + quoted + " --confirm` and retry."
+		}
+		return shared.WithRecoveryHints(err, hint, "Remove only the existing profile with asc auth logout --name PROFILE --confirm, then retry.")
+	}
 	if !errors.Is(err, authsvc.ErrKeychainReadFailed) && !errors.Is(err, authsvc.ErrKeychainWriteFailed) {
 		return err
 	}
@@ -919,10 +926,14 @@ func omittedLoginProfileName(d *shared.Deps, bypassKeychain, local bool) (string
 		}
 		return defaultLoginProfileName, nil
 	}
+	update := "one of those names"
+	if quoted, ok := shared.ShellQuoteFlagValue(names[0]); ok {
+		update = quoted
+	}
 	return "", shared.WithDiagnostic(
 		d.MissingUsageErrorf(
-			"--name is required when profiles already exist (%s); re-run with --name %q to update that profile, or --name with a new name to add one",
-			strings.Join(names, ", "), names[0],
+			"--name is required when profiles already exist (%s); re-run with --name %s to update that profile, or --name with a new name to add one",
+			strings.Join(names, ", "), update,
 		),
 		shared.DiagnosticRequiredInputMissing,
 		"--name",
