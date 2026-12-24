@@ -1222,6 +1222,9 @@ Examples:
 
 			if *resolved {
 				resp, err := fetchResolvedSubscriptionPrices(ctx, d, client, id, *limit, *next, subscriptionPricingToday(d), planTypeFilter, territoryFilter)
+				if unreadable, ok := errors.AsType[*shared.UnreadablePricesError](err); ok {
+					resp.Unreadable, err = unreadable.IDs, nil
+				}
 				if err != nil {
 					return withIDRecovery(fmt.Errorf("subscriptions prices list: failed to resolve: %w", err))
 				}

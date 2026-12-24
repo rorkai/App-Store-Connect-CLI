@@ -1211,6 +1211,11 @@ func verifySubscriptionsSetupState(ctx context.Context, d *shared.Deps, client *
 			verification.ScheduledPrice = summary.CurrentPrice
 			verification.ScheduledStartDate = priceDate
 		}
+		if summary.priceErr != nil {
+			verification.Status = "failed"
+			err := fmt.Errorf("the %s price is saved, but it could not be confirmed: %w", priceKind, summary.priceErr)
+			return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: err.Error()}, err
+		}
 		if summary.CurrentPrice == nil {
 			verification.Status = "failed"
 			return verification, subscriptionsSetupStepResult{Name: subscriptionsSetupStepVerifyState, Status: "failed", Message: priceKind + " price missing after setup"}, fmt.Errorf("%s price missing after setup", priceKind)

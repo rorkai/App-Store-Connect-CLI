@@ -817,6 +817,7 @@ func fetchSubscriptionPriceImportStateForTerritory(ctx context.Context, d *share
 		return nil, fmt.Errorf("missing price collection for subscription %s", subscriptionID)
 	}
 	index := &subscriptionPriceImportStateIndex{}
+	var unreadable []string
 	var count priceCollectionCount
 	err = asc.PaginateEach(ctx, firstPage, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
 		return fetchPage(nextURL)
@@ -829,9 +830,15 @@ func fetchSubscriptionPriceImportStateForTerritory(ctx context.Context, d *share
 			return err
 		}
 		for _, price := range prices.Data {
+			territoryID := strings.ToUpper(extractSubscriptionPriceRelationshipID(price, "territory"))
+			pricePointID := extractSubscriptionPriceRelationshipID(price, "subscriptionPricePoint")
+			if territoryID == "" || pricePointID == "" {
+				unreadable = append(unreadable, price.ID)
+				continue
+			}
 			index.states = append(index.states, subscriptionPriceImportState{
-				territoryID:          strings.ToUpper(strings.TrimSpace(extractSubscriptionPriceRelationshipID(price, "territory"))),
-				pricePointID:         strings.TrimSpace(extractSubscriptionPriceRelationshipID(price, "subscriptionPricePoint")),
+				territoryID:          territoryID,
+				pricePointID:         pricePointID,
 				startDate:            strings.TrimSpace(price.Attributes.StartDate),
 				preserveCurrentPrice: price.Attributes.Preserved,
 				planType:             price.Attributes.PlanType,
@@ -841,6 +848,9 @@ func fetchSubscriptionPriceImportStateForTerritory(ctx context.Context, d *share
 	})
 	if err != nil {
 		return nil, err
+	}
+	if len(unreadable) > 0 {
+		return nil, &shared.UnreadablePricesError{IDs: unreadable}
 	}
 	index.now = d.Now()
 	return index, nil

@@ -2063,12 +2063,18 @@ func TestSubscriptionsSetupVerifiesRequestedPriceDate(t *testing.T) {
 	for _, tt := range []struct {
 		name, startDate, readbackPrice, wantError string
 		missing                                   bool
+		// opaque is a price returned without its territory and price point, in
+		// the check of the price territory only when opaqueTarget is set.
+		opaque, opaqueTarget bool
+		failedStep           string
 	}{
 		{name: "current price", startDate: "2026-01-01", readbackPrice: "4.99"},
 		{name: "future price retry", startDate: "2026-02-01", readbackPrice: "4.99"},
 		{name: "future price before Pacific midnight", startDate: "2026-01-15", readbackPrice: "4.99"},
 		{name: "future price mismatch", startDate: "2026-02-01", readbackPrice: "8.99", wantError: `scheduled price mismatch: got "8.99" want "4.99"`},
 		{name: "future price missing", startDate: "2026-02-01", readbackPrice: "4.99", missing: true, wantError: "scheduled price missing after setup"},
+		{name: "future price unreadable", startDate: "2026-02-01", readbackPrice: "4.99", missing: true, opaqueTarget: true, wantError: `the scheduled price is saved, but it could not be confirmed: could not read price "opaque"`},
+		{name: "another price unreadable", startDate: "2026-01-01", readbackPrice: "4.99", opaque: true, failedStep: "set_price", wantError: `could not read price "opaque"`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			sub := `{"type":"subscriptions","id":"sub-1","attributes":{"name":"Pro Monthly","productId":"monthly","subscriptionPeriod":"ONE_MONTH","state":"READY_TO_SUBMIT"}}`
@@ -2091,6 +2097,9 @@ func TestSubscriptionsSetupVerifiesRequestedPriceDate(t *testing.T) {
 					data := price("old", "pp-old", "2025-01-01")
 					if !tt.missing || req.URL.Query().Get("filter[territory]") == "" {
 						data += "," + price("target", "pp-target", tt.startDate)
+					}
+					if tt.opaque || tt.opaqueTarget && req.URL.Query().Get("filter[territory]") != "" {
+						data += fmt.Sprintf(`,{"type":"subscriptionPrices","id":"opaque","attributes":{"startDate":%q,"planType":"UPFRONT"}}`, tt.startDate)
 					}
 					currentPrice := "3.99"
 					if tt.missing {
@@ -2116,6 +2125,12 @@ func TestSubscriptionsSetupVerifiesRequestedPriceDate(t *testing.T) {
 			var result subscriptionsSetupOutput
 			if err := json.Unmarshal(stdout.Bytes(), &result); err != nil {
 				t.Fatalf("decode receipt: %v; stdout=%s stderr=%s", err, stdout, stderr)
+			}
+			if tt.failedStep != "" {
+				if code != rootcmd.ExitError || result.FailedStep != tt.failedStep || result.Error != tt.wantError {
+					t.Fatalf("code=%d result=%+v stderr=%q, want %s to fail with %q", code, result, stderr, tt.failedStep, tt.wantError)
+				}
+				return
 			}
 			if tt.wantError != "" {
 				if code != rootcmd.ExitError || result.Status != "error" || result.Verification.Status != "failed" || result.FailedStep != "verify_state" || result.Error != tt.wantError || !strings.Contains(stderr.String(), tt.wantError) {
