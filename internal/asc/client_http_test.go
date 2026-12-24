@@ -151,6 +151,23 @@ func TestGetApps_RateLimitedIncludesRetryAfter(t *testing.T) {
 	}
 }
 
+func TestGetApps_RateLimitedNamesMaxRetriesOnlyForWaitsWithinTheCap(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	t.Setenv("ASC_MAX_DELAY", "10s")
+
+	for retryAfter, want := range map[string]string{
+		"10": "(wait at least that long before retrying, or raise ASC_MAX_RETRIES so asc waits and retries more times)",
+		"11": "(wait at least that long before retrying)",
+	} {
+		response := jsonResponse(http.StatusTooManyRequests, `{"errors":[{"title":"Rate limit","detail":"Too many requests"}]}`)
+		response.Header.Set("Retry-After", retryAfter)
+		_, err := newTestClient(t, nil, response).GetApps(context.Background())
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("Retry-After %s: error = %v, want %q", retryAfter, err, want)
+		}
+	}
+}
+
 func TestGetApps_RateLimitedReportsExhaustedHourlyLimit(t *testing.T) {
 	const hourlyHint = "hourly request limit of 3500 is used up; every asc process using this API key shares it, so stop parallel asc calls and wait before retrying, as requests free up over the next hour"
 	const shortTermHint = "wait before retrying, or raise ASC_MAX_RETRIES or ASC_BASE_DELAY so asc backs off longer; --retry-log shows each retry"
