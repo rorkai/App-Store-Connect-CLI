@@ -575,7 +575,7 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 			}
 			statusErr := buildRetryableError(resp.StatusCode, retryAfter, respBody)
 			statusErr.apiErr.recordRequest(resp)
-			appendRateLimitHint(statusErr, resp.StatusCode, rateLimit)
+			appendRateLimitHint(statusErr, resp.StatusCode, retryAfter, rateLimit)
 			return nil, &RetryableError{
 				Err:        statusErr,
 				RetryAfter: retryAfter,
@@ -786,13 +786,15 @@ func shouldLimitMutatingMethod(method string) bool {
 
 const shortTermRateLimitHint = "wait before retrying, or raise ASC_MAX_RETRIES or ASC_BASE_DELAY so asc backs off longer; --retry-log shows each retry"
 
-func appendRateLimitHint(statusErr *retryableStatusError, statusCode int, rateLimit string) {
+func appendRateLimitHint(statusErr *retryableStatusError, statusCode int, retryAfter time.Duration, rateLimit string) {
 	if statusCode != http.StatusTooManyRequests {
 		return
 	}
 	if limit, remaining, ok := ratebudget.Parse(rateLimit); ok && remaining == 0 {
 		statusErr.hourlyLimitUsedUp = true
 		statusErr.message += fmt.Sprintf(" (hourly request limit of %d is used up; every asc process using this API key shares it, so stop parallel asc calls and wait before retrying, as requests free up over the next hour; run `asc quota` to see the remaining budget)", limit)
+	} else if retryAfter > 0 {
+		statusErr.message += " (wait at least that long before retrying)"
 	} else {
 		statusErr.message += " (" + shortTermRateLimitHint + ")"
 	}
@@ -1129,7 +1131,7 @@ func (c *Client) doStreamOnce(ctx context.Context, path string, accept string) (
 			}
 			statusErr := buildRetryableError(resp.StatusCode, retryAfter, respBody)
 			statusErr.apiErr.recordRequest(resp)
-			appendRateLimitHint(statusErr, resp.StatusCode, resp.Header.Get("X-Rate-Limit"))
+			appendRateLimitHint(statusErr, resp.StatusCode, retryAfter, resp.Header.Get("X-Rate-Limit"))
 			return nil, &RetryableError{Err: statusErr, RetryAfter: retryAfter}
 		}
 		if err := c.parseAuthenticatedResponseError(respBody, resp); err != nil {
