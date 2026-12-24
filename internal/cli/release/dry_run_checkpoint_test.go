@@ -19,7 +19,8 @@ import (
 
 // TestExecuteStageDryRunHonorsExistingCheckpoint proves --dry-run previews the
 // run the checkpoint would actually produce: steps the confirmed run would skip
-// are reported as skipped, and the checkpoint file is only read.
+// are reported as skipped, the metadata step runs again from this run's
+// source, and the checkpoint file is only read.
 func TestExecuteStageDryRunHonorsExistingCheckpoint(t *testing.T) {
 	d := releaseTestDeps()
 	origMetadataExecutor := metadataPushExecutor
@@ -29,7 +30,9 @@ func TestExecuteStageDryRunHonorsExistingCheckpoint(t *testing.T) {
 		readinessReportBuilder = origReadinessBuilder
 	})
 
-	metadataPushExecutor = func(context.Context, *shared.Deps, metadata.PushExecutionOptions) (metadata.PushPlanResult, error) {
+	var metadataDir string
+	metadataPushExecutor = func(_ context.Context, _ *shared.Deps, opts metadata.PushExecutionOptions) (metadata.PushPlanResult, error) {
+		metadataDir = opts.Dir
 		return metadata.PushPlanResult{VersionID: "VERSION_123"}, nil
 	}
 	readinessReportBuilder = func(context.Context, *shared.Deps, validatecli.ReadinessOptions) (validation.Report, error) {
@@ -56,12 +59,13 @@ func TestExecuteStageDryRunHonorsExistingCheckpoint(t *testing.T) {
 		AppID:       "APP_123",
 		Version:     "2.4.0",
 		BuildID:     "BUILD_123",
-		MetadataDir: "./metadata/version/2.4.0",
+		MetadataDir: "./old-metadata/version/2.4.0",
 		Platform:    "IOS",
 		Mode:        releaseModeStage,
 		VersionID:   "VERSION_123",
 		Completed: map[string]bool{
 			stepEnsureVersion: true,
+			stepApplyMetadata: true,
 			stepAttachBuild:   true,
 		},
 	}); err != nil {
@@ -103,6 +107,9 @@ func TestExecuteStageDryRunHonorsExistingCheckpoint(t *testing.T) {
 	if result.Steps[2].Name != stepApplyMetadata || strings.Contains(result.Steps[2].Message, "checkpoint") {
 		t.Fatalf("expected the metadata step to be planned again, got %#v", result.Steps[2])
 	}
+	if metadataDir != "./metadata/version/2.4.0" {
+		t.Fatalf("metadata planned from %q, want this run's metadata directory", metadataDir)
+	}
 
 	after, err := os.ReadFile(checkpointPath)
 	if err != nil {
@@ -128,7 +135,7 @@ func TestExecuteStageDryRunRejectsMismatchedCheckpoint(t *testing.T) {
 	if err := saveCheckpoint(d, checkpointPath, runCheckpoint{
 		AppID:            "APP_123",
 		Version:          "2.4.0",
-		BuildID:          "BUILD_123",
+		BuildID:          "BUILD_122",
 		CopyMetadataFrom: "2.3.2",
 		Platform:         "IOS",
 		Mode:             releaseModeStage,
