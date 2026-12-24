@@ -3950,6 +3950,25 @@ func TestCheckContainedPathRejectsSymlinks(t *testing.T) {
 	})
 }
 
+func TestCreateNewFileFromInAcceptsDarwinTmpAlias(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("/tmp is a system symlink on Darwin")
+	}
+	dir, err := os.MkdirTemp("/tmp", "asc-rootfs-create-")
+	if err != nil {
+		t.Fatalf("MkdirTemp(/tmp) error = %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	target := filepath.Join(dir, "reports", "sales.tsv")
+
+	if _, err := CreateNewFileFromIn(t.TempDir(), target, strings.NewReader("payload"), 0o600); err != nil {
+		t.Fatalf("CreateNewFileFromIn(%q) error = %v", target, err)
+	}
+	if got, err := os.ReadFile(target); err != nil || string(got) != "payload" {
+		t.Fatalf("target = %q, %v; want payload", got, err)
+	}
+}
+
 func TestChmodFileIfSameAcceptsDarwinTmpAlias(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("/tmp is a system symlink on Darwin")
