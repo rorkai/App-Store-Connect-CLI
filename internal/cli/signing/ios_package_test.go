@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"go.mozilla.org/pkcs7"
 	"howett.net/plist"
 )
@@ -154,6 +155,71 @@ func TestIOSPackageAdHocRejectsExistingProfile(t *testing.T) {
 	}
 	if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("rejected app published an IPA: %v", err)
+	}
+}
+
+func TestIOSPackageFailuresNameTheInput(t *testing.T) {
+	if os.PathSeparator == '\\' {
+		t.Skip("POSIX signer fixture")
+	}
+	write := func(t *testing.T, path string, data []byte, mode os.FileMode) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, data, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tests := []struct {
+		name          string
+		signed        bool
+		change        func(t *testing.T, opts *IOSPackageOptions)
+		wantMessage   string
+		wantCode      shared.DiagnosticCode
+		wantParameter string
+	}{
+		{name: "app missing", change: func(t *testing.T, opts *IOSPackageOptions) { opts.AppPath += ".gone.app" }, wantCode: shared.DiagnosticFileNotFound, wantParameter: "--app-path"},
+		{name: "app embeds a framework", change: func(t *testing.T, opts *IOSPackageOptions) {
+			write(t, filepath.Join(opts.AppPath, "Frameworks", "Kit.framework", "Info.plist"), nil, 0o644)
+		}, wantMessage: "nested signing targets are unsupported", wantCode: shared.DiagnosticFileInvalidFormat, wantParameter: "--app-path"},
+		{name: "IPA exists", change: func(t *testing.T, opts *IOSPackageOptions) { write(t, opts.IPAPath, []byte("ipa"), 0o644) }, wantCode: shared.DiagnosticResourceConflict, wantParameter: "--ipa-path"},
+		{name: "rcodesign missing", change: func(t *testing.T, opts *IOSPackageOptions) { t.Setenv("PATH", t.TempDir()) }, wantCode: shared.DiagnosticDependencyFailed},
+		{name: "rcodesign fails", change: func(t *testing.T, opts *IOSPackageOptions) {}, wantMessage: "exit status 3", wantCode: shared.DiagnosticDependencyFailed},
+		{name: "profile missing", signed: true, change: func(t *testing.T, opts *IOSPackageOptions) { opts.ProfilePath += ".gone" }, wantMessage: "no such file", wantCode: shared.DiagnosticFileNotFound, wantParameter: "--provisioning-profile"},
+		{name: "profile invalid", signed: true, change: func(t *testing.T, opts *IOSPackageOptions) {
+			write(t, opts.ProfilePath, []byte("not a profile"), 0o600)
+		}, wantCode: shared.DiagnosticFileInvalidFormat, wantParameter: "--provisioning-profile"},
+		{name: "password wrong", signed: true, change: func(t *testing.T, opts *IOSPackageOptions) { write(t, opts.PasswordPath, []byte("wrong"), 0o600) }, wantMessage: "password incorrect", wantCode: shared.DiagnosticInvalidInput, wantParameter: "--identity-password-file"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			directory, app := newIOSPackageFixture(t)
+			tools := filepath.Join(directory, "bin")
+			write(t, filepath.Join(tools, "rcodesign"), []byte("#!/bin/sh\nexit 3\n"), 0o755)
+			t.Setenv("PATH", tools)
+			d := testSigningDeps()
+			opts := IOSPackageOptions{AppPath: app, IPAPath: filepath.Join(directory, "App.ipa"), AdHoc: !test.signed, LogWriter: io.Discard}
+			if test.signed {
+				fixture := newSigningRunFixture(t, signingRunFixtureOptions{})
+				d.Now = func() time.Time { return fixture.now }
+				opts.IdentityPath = filepath.Join(directory, "App.p12")
+				opts.PasswordPath = filepath.Join(directory, "password")
+				opts.ProfilePath = filepath.Join(directory, "App.mobileprovision")
+				write(t, opts.IdentityPath, fixture.identity, 0o600)
+				write(t, opts.PasswordPath, []byte(fixture.password), 0o600)
+				write(t, opts.ProfilePath, appleShapedIOSPackageProfile(t, fixture), 0o600)
+			}
+			test.change(t, &opts)
+			_, err := PackageIOSApp(context.Background(), d, opts)
+			if err == nil || !strings.Contains(err.Error(), test.wantMessage) {
+				t.Fatalf("error = %v, want one with %q", err, test.wantMessage)
+			}
+			diagnostic, _ := shared.DiagnosticFromError(err)
+			if diagnostic.Code != test.wantCode || diagnostic.Parameter != test.wantParameter {
+				t.Fatalf("diagnostic = %+v, want %s on %q; error: %v", diagnostic, test.wantCode, test.wantParameter, err)
+			}
+		})
 	}
 }
 
