@@ -24,9 +24,11 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 	"testing/synctest"
 	"time"
 	"unicode/utf8"
@@ -1434,10 +1436,12 @@ func TestClientDoRequestRetriesTransientStatusOnlyForReads(t *testing.T) {
 		name         string
 		method       string
 		call         func(*Client) error
+		cutOff       bool
 		wantAttempts int32
 		wantErr      bool
 	}{
 		{name: "read succeeds after 503", method: http.MethodGet, wantAttempts: 2},
+		{name: "read succeeds after a 503 cut off", method: http.MethodGet, cutOff: true, wantAttempts: 2},
 		{name: "write is sent once on 503", method: http.MethodPost, wantAttempts: 1, wantErr: true},
 		{name: "P8 download is sent once on 503 for its caller's retry loop", method: http.MethodGet, wantAttempts: 1, wantErr: true, call: func(c *Client) error {
 			_, err := c.DownloadAPIKey(context.Background(), "ABC123XYZ")
@@ -1454,14 +1458,17 @@ func TestClientDoRequestRetriesTransientStatusOnlyForReads(t *testing.T) {
 					if req.Method != tt.method {
 						t.Errorf("method = %s, want %s", req.Method, tt.method)
 					}
-					status, body := http.StatusOK, `{"data":[]}`
+					status, body := http.StatusOK, io.Reader(strings.NewReader(`{"data":[]}`))
 					if attempts.Add(1) == 1 {
-						status, body = http.StatusServiceUnavailable, `{"errors":[{"status":"503"}]}`
+						status, body = http.StatusServiceUnavailable, strings.NewReader(`{"errors":[{"status":"503"}]}`)
+						if tt.cutOff {
+							body = iotest.ErrReader(io.ErrUnexpectedEOF)
+						}
 					}
 					return &http.Response{
 						StatusCode: status,
 						Header:     http.Header{"Content-Type": []string{"application/json"}},
-						Body:       io.NopCloser(strings.NewReader(body)),
+						Body:       io.NopCloser(body),
 						Request:    req,
 					}, nil
 				})},
@@ -1486,6 +1493,47 @@ func TestClientDoRequestRetriesTransientStatusOnlyForReads(t *testing.T) {
 			}
 			if got := attempts.Load(); got != tt.wantAttempts {
 				t.Fatalf("attempts = %d, want %d", got, tt.wantAttempts)
+			}
+		})
+	}
+}
+
+func TestClientWriteKeepsStatusOfCutOffErrorAnswer(t *testing.T) {
+	for _, status := range []int{http.StatusRequestTimeout, http.StatusConflict, http.StatusTooManyRequests, http.StatusBadGateway} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			attempts := 0
+			client := &Client{httpClient: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				attempts++
+				partial := strings.NewReader(`{"errors":[{"detail":"The app name is already`)
+				return &http.Response{
+					StatusCode: status,
+					Header:     http.Header{"Retry-After": {"7"}, "X-Apple-Jingle-Correlation-Key": {"CORRELATION"}},
+					Body:       io.NopCloser(io.MultiReader(partial, iotest.ErrReader(io.ErrUnexpectedEOF))),
+					Request:    req,
+				}, nil
+			})}, baseURL: "https://appstoreconnect.example.test"}
+
+			_, err := client.CreateReviewIAPSubmissionItem(context.Background(), "draft-1", "version-1")
+			apiErr, ok := errors.AsType[*APIError](err)
+			if !ok || apiErr.Status != status || apiErr.CorrelationKey != "CORRELATION" {
+				t.Fatalf("error = %v, want Apple's status %d and correlation key", err, status)
+			}
+			if attempts != 1 {
+				t.Fatalf("attempts = %d, want the write sent once", attempts)
+			}
+			// web apps create sends a new name when it reads this as a taken name.
+			if IsDuplicateAppNameError(err) {
+				t.Fatal("a cut-off answer was read as a taken app name")
+			}
+			mayHaveApplied := status == http.StatusRequestTimeout || status >= 500
+			if got := strings.Contains(err.Error(), "before retrying"); got != mayHaveApplied {
+				t.Fatalf("error = %v, unknown outcome = %t, want %t", err, got, mayHaveApplied)
+			}
+			if asc.IsRetryableStatus(status) {
+				var limited interface{ RetryAfterDelay() time.Duration }
+				if !errors.As(err, &limited) || limited.RetryAfterDelay() != 7*time.Second {
+					t.Fatalf("error = %v, want Apple's Retry-After of 7s", err)
+				}
 			}
 		})
 	}
