@@ -453,11 +453,12 @@ func (c *Client) doDeveloperPortalHTTP(ctx context.Context, method, requestURL s
 	responseBody, err := io.ReadAll(response.Body)
 	if err != nil {
 		logWebAuthHTTP("developer_portal_request", request, response, nil, err)
-		err = fmt.Errorf("failed to read Developer Portal response: %w", err)
-		if response.StatusCode >= 200 && response.StatusCode < 300 {
-			err = &UnreadableResponseError{Err: err}
+		if response.StatusCode < 200 || response.StatusCode >= 300 {
+			// The status is Apple's verdict, so callers report it even when
+			// the error body is cut off.
+			return responseBody, response, nil
 		}
-		return nil, response, err
+		return nil, response, &UnreadableResponseError{Err: fmt.Errorf("failed to read Developer Portal response: %w", err)}
 	}
 	logWebAuthHTTP("developer_portal_request", request, response, responseBody, nil)
 	return responseBody, response, nil

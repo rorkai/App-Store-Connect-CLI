@@ -38,6 +38,8 @@ func TestWebWritesReportUnknownOutcome(t *testing.T) {
 		{"agreement server error", "acceptAgreements", `{}`, http.StatusBadGateway, agreement, agreementStatus},
 		{"agreement unreadable answer", "acceptAgreements", `<html>`, http.StatusOK, agreement, agreementStatus},
 		{"agreement answer cut off", "acceptAgreements", cutOff, http.StatusOK, agreement, agreementStatus},
+		{"agreement server error cut off", "acceptAgreements", cutOff, http.StatusBadGateway, agreement, agreementStatus},
+		{"agreement refusal cut off", "acceptAgreements", cutOff, http.StatusConflict, agreement, ""},
 		{"agreement canceled after sending", "acceptAgreements", "", 0, agreement, agreementStatus},
 		{"agreement team read cut off", "listTeams.action", cutOff, http.StatusOK, agreement, ""},
 		{"agreement refused", "acceptAgreements", `{"resultCode":2200,"userString":"Not allowed."}`, http.StatusOK, agreement, ""},
@@ -82,6 +84,9 @@ func TestWebWritesReportUnknownOutcome(t *testing.T) {
 			_, unknown := errors.AsType[*shared.MutationOutcomeUnknownError](err)
 			if unknown != (test.wantHint != "") {
 				t.Fatalf("error = %v, unknown outcome = %t", err, unknown)
+			}
+			if apiErr, ok := errors.AsType[*webcore.APIError](err); test.status >= 300 && (!ok || apiErr.Status != test.status) {
+				t.Fatalf("error = %v, want Apple's status %d", err, test.status)
 			}
 			if hint := errfmt.Classify(err).Hint; !strings.Contains(hint, test.wantHint) {
 				t.Fatalf("hint = %q, want %q", hint, test.wantHint)
