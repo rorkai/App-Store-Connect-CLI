@@ -536,36 +536,80 @@ func TestIAPPricesWarnsWhenCurrentPriceCannotBeRead(t *testing.T) {
 }
 
 func TestIAPPricesWarnsAboutUnreadableSchedulePrices(t *testing.T) {
-	setupAuth(t)
-
-	const readable = `{"type":"inAppPurchasePrices","id":"iap-price-1","attributes":{"startDate":"2024-01-01","manual":true},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"pp-1"}}}}`
-	const unreadable = `{"type":"inAppPurchasePrices","id":"opaque-price","attributes":{"startDate":"2025-01-01","manual":true}}`
-	asctest.SwapDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		switch req.URL.Path {
-		case "/v2/inAppPurchases/9000000001":
-			return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"inAppPurchases","id":"9000000001","attributes":{"name":"Tip","productId":"com.example.tip","inAppPurchaseType":"CONSUMABLE"}}}`), nil
-		case "/v2/inAppPurchases/9000000001/iapPriceSchedule":
-			return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"inAppPurchasePriceSchedules","id":"schedule-1","relationships":{"baseTerritory":{"data":{"type":"territories","id":"USA"}}}},"included":[`+readable+`,`+unreadable+`]}`), nil
-		case "/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices":
-			return jsonHTTPResponse(http.StatusOK, `{"data":[`+readable+`,`+unreadable+`],"links":{}}`), nil
-		case "/v1/inAppPurchasePriceSchedules/schedule-1/automaticPrices":
-			return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
-		case "/v2/inAppPurchases/9000000001/pricePoints":
-			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"inAppPurchasePricePoints","id":"pp-1","attributes":{"customerPrice":"9.99","proceeds":"8.49"}}],"links":{}}`), nil
-		}
-		t.Fatalf("unexpected request: %s %s", req.Method, req.URL)
-		return nil, nil
-	}))
-
-	stdout, stderr, err := runRootCommand(t, []string{"iap", "pricing", "summary", "--iap-id", "9000000001", "--output", "json"})
-	if err != nil {
-		t.Fatalf("run error: %v", err)
+	price := func(id, startDate, relationships string) string {
+		return fmt.Sprintf(`{"type":"inAppPurchasePrices","id":%q,"attributes":{"startDate":%q,"manual":true},"relationships":{%s}}`, id, startDate, relationships)
 	}
-	if !strings.Contains(stdout, `"amount":"9.99"`) {
-		t.Fatalf("stdout = %q, want the price that could be read", stdout)
+	const usa = `"territory":{"data":{"type":"territories","id":"USA"}}`
+	point := func(id string) string {
+		return usa + `,"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"` + id + `"}}`
 	}
-	if !strings.Contains(stderr, "Warning: in-app purchase 9000000001") || !strings.Contains(stderr, `"opaque-price"`) {
-		t.Fatalf("stderr = %q, want a warning naming the unreadable price", stderr)
+	readable := price("iap-price-1", "2024-01-01", point("pp-1"))
+	for _, test := range []struct {
+		name        string
+		prices      []string
+		want        string
+		wantWarning bool
+	}{
+		{
+			name:        "price without a territory",
+			prices:      []string{readable, price("opaque-price", "2025-01-01", "")},
+			want:        `"currentPrice":{"amount":"9.99","currency":"USA"},"estimatedProceeds":{"amount":"8.49","currency":"USA"}`,
+			wantWarning: true,
+		},
+		{
+			name:        "price that replaced the readable one",
+			prices:      []string{readable, price("opaque-price", "2025-01-01", usa), price("iap-price-2", "2099-01-01", point("pp-2"))},
+			want:        `"scheduledChanges":[{"territory":"USA","toPricePoint":"pp-2","effectiveDate":"2099-01-01"}]`,
+			wantWarning: true,
+		},
+		{
+			name:        "scheduled price",
+			prices:      []string{readable, price("opaque-price", "2099-01-01", usa)},
+			want:        `"currentPrice":{"amount":"9.99","currency":"USA"},"estimatedProceeds":{"amount":"8.49","currency":"USA"}`,
+			wantWarning: true,
+		},
+		{
+			name:   "price that the readable one replaced",
+			prices: []string{readable, price("opaque-price", "2023-01-01", usa)},
+			want:   `"currentPrice":{"amount":"9.99","currency":"USA"},"estimatedProceeds":{"amount":"8.49","currency":"USA"}`,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			prices := strings.Join(test.prices, ",")
+			asctest.SwapDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.URL.Path {
+				case "/v2/inAppPurchases/9000000001":
+					return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"inAppPurchases","id":"9000000001","attributes":{"name":"Tip","productId":"com.example.tip","inAppPurchaseType":"CONSUMABLE"}}}`), nil
+				case "/v2/inAppPurchases/9000000001/iapPriceSchedule":
+					return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"inAppPurchasePriceSchedules","id":"schedule-1","relationships":{"baseTerritory":{"data":{"type":"territories","id":"USA"}}}},"included":[`+prices+`]}`), nil
+				case "/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[`+prices+`],"links":{}}`), nil
+				case "/v1/inAppPurchasePriceSchedules/schedule-1/automaticPrices":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+				case "/v2/inAppPurchases/9000000001/pricePoints":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"inAppPurchasePricePoints","id":"pp-1","attributes":{"customerPrice":"9.99","proceeds":"8.49"}}],"links":{}}`), nil
+				}
+				t.Fatalf("unexpected request: %s %s", req.Method, req.URL)
+				return nil, nil
+			}))
+
+			stdout, stderr, err := runRootCommand(t, []string{"iap", "pricing", "summary", "--iap-id", "9000000001", "--output", "json"})
+			if err != nil {
+				t.Fatalf("run error: %v", err)
+			}
+			want := `{"iaps":[{"id":"9000000001","name":"Tip","productId":"com.example.tip","type":"CONSUMABLE","baseTerritory":"USA",` + test.want + `}]}`
+			if strings.TrimSpace(stdout) != want {
+				t.Fatalf("stdout = %q, want %q", stdout, want)
+			}
+			wantStderr := ""
+			if test.wantWarning {
+				wantStderr = `Warning: in-app purchase 9000000001: could not read price "opaque-price"; its current price and scheduled changes may be incomplete`
+			}
+			if strings.TrimSpace(stderr) != wantStderr {
+				t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
+			}
+		})
 	}
 }
 
