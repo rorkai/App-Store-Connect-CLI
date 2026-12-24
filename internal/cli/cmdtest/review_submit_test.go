@@ -401,6 +401,24 @@ func TestReviewSubmitUsesModernReviewSubmissionFlow(t *testing.T) {
 	}
 }
 
+// The last check before submitting refuses a draft whose items are not all
+// listed, with a request_failed error and a next step.
+func TestReviewSubmitIncompleteDraftItemsNameErrorTypeAndNextStep(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	reg := asctest.NewRegistry(t)
+	registerReviewSubmitFlowBeforeAddingVersion(reg)
+	reg.Register(asctest.POST("/v1/reviewSubmissionItems"), asctest.JSON(http.StatusCreated, `{"data":{"type":"reviewSubmissionItems","id":"item-1"}}`))
+	reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-1", "include=app"), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"review-sub-1","attributes":{"state":"READY_FOR_REVIEW","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`))
+	reg.Register(asctest.GET("/v1/reviewSubmissions/review-sub-1/items", "fields[reviewSubmissionItems]=state,appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "include=appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"reviewSubmissionItems","id":"item-1","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}],"links":{"self":"/v1/reviewSubmissions/review-sub-1/items"},"meta":{"paging":{"total":2,"limit":200}}}`))
+
+	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "review", "submit", "--app", "app-1", "--version", "1.2.3", "--build-id", "build-1", "--confirm", "--output", "json")
+	if code != cmd.ExitError || stdout != "" || !strings.Contains(stderr, `"type":"request_failed"`) || !strings.Contains(stderr, "run the command again") {
+		t.Errorf("exit=%d stdout=%q stderr=%q, want exit 1, no receipt, request_failed and a next step", code, stdout, stderr)
+	}
+}
+
 // registerModernReviewSubmitFlow registers every request review submit sends
 // for version 1.2.3 of app-1 with build-1 through a new review submission.
 func registerModernReviewSubmitFlow(reg *asctest.Registry) {

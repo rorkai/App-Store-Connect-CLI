@@ -9,6 +9,9 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 // A default-only push must not silently omit locales advertised by Apple.
@@ -106,5 +109,28 @@ func TestMetadataPushRequiresCompleteLocalizationCollections(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A list that holds fewer localizations than App Store Connect counted stops
+// push and pull with a request_failed error and a next step.
+func TestMetadataIncompleteLocalizationsNameErrorTypeAndNextStep(t *testing.T) {
+	for _, command := range []string{"push", "pull"} {
+		t.Run(command, func(t *testing.T) {
+			dir := t.TempDir()
+			writeMetadataScopeFile(t, filepath.Join(dir, "version", "1.0", "en-US.json"), `{"keywords":"fresh"}`)
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/apps/123456789/appStoreVersions", "filter[versionString]=1.0", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.0","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}}],"links":{}}`))
+			if command == "pull" {
+				reg.Register(asctest.GET("/v1/apps/123456789/appInfos"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appInfos","id":"appinfo-1","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}],"links":{}}`))
+				reg.Register(asctest.GET("/v1/appInfos/appinfo-1/appInfoLocalizations", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
+			}
+			reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-en","attributes":{"locale":"en-US","keywords":"old"}}],"links":{},"meta":{"paging":{"total":2,"limit":200}}}`))
+
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "metadata", command, "--app", "123456789", "--version", "1.0", "--dir", dir, "--output", "json")
+			if code != cmd.ExitError || stdout != "" || !strings.Contains(stderr, `"type":"request_failed"`) || !strings.Contains(stderr, "run the command again") {
+				t.Errorf("exit=%d stdout=%q stderr=%q, want exit 1, no receipt, request_failed and a next step", code, stdout, stderr)
+			}
+		})
 	}
 }
