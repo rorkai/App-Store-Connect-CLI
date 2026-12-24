@@ -441,6 +441,7 @@ func TestShotsRunFailureDiagnostics(t *testing.T) {
 		t.Skip("shell executable fixtures require a Unix PATH")
 	}
 	const stepHint = "Step STEP_NUMBER (STEP_ACTION) did not complete. Check its error in the receipt on stdout and that the app shows what the step needs. Set defaults.failure_screenshot to true to capture the screen when a step fails."
+	const setupHint = "Check that xcrun simctl and axe can control the selected simulator. defaults.status_bar needs AXe 2.0 or later and Xcode 27 or later."
 	const outputHint = "Set --output-dir, or app.output_dir in the plan, to a directory path you can write."
 	for _, test := range []struct {
 		name, steps, defaults, outputDir string
@@ -449,7 +450,7 @@ func TestShotsRunFailureDiagnostics(t *testing.T) {
 		wantParameter                    string
 		wantJSONHint                     string
 		wantSteps                        []string
-		removeAXe                        bool
+		removeAXe, simctlFails           bool
 	}{
 		{
 			name:         "element not found",
@@ -484,13 +485,22 @@ func TestShotsRunFailureDiagnostics(t *testing.T) {
 			defaults:     `"location":{"latitude":0,"longitude":0}`,
 			wantError:    "screenshots run: apply simulated location: xcrun: exit status 7 (output: location rejected)",
 			wantCode:     shared.DiagnosticDependencyFailed,
-			wantJSONHint: "Check that xcrun simctl and axe can control the selected simulator. defaults.status_bar needs AXe 2.0 or later and Xcode 27 or later.",
+			wantJSONHint: setupHint,
+		},
+		{
+			name:         "selected developer directory has no simctl",
+			steps:        `{"action":"launch"}`,
+			wantError:    "screenshots run: find simulator \"SIM-UDID\": simulator inventory could not be read",
+			wantCode:     shared.DiagnosticDependencyFailed,
+			wantJSONHint: setupHint,
+			simctlFails:  true,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			binDir, dir := t.TempDir(), t.TempDir()
 			axePath := filepath.Join(binDir, "axe")
 			writeShotsMatrixExecutable(t, filepath.Join(binDir, "xcrun"), `#!/bin/sh
+if [ "$SIMCTL_FAILS" = "true" ]; then exit 72; fi
 if [ "$2" = "list" ]; then
   printf '%s\n' '{"devices":{"runtime":[{"udid":"SIM-UDID","state":"Booted","isAvailable":true}]}}'
   exit 0
@@ -504,6 +514,7 @@ if [ "$1" = "tap" ]; then exit 7; fi
 			t.Setenv("PATH", binDir+string(os.PathListSeparator)+"/bin"+string(os.PathListSeparator)+"/usr/bin")
 			t.Setenv("AXE_PATH", axePath)
 			t.Setenv("REMOVE_AXE", strconv.FormatBool(test.removeAXe))
+			t.Setenv("SIMCTL_FAILS", strconv.FormatBool(test.simctlFails))
 			outputDir := filepath.Join(dir, "output")
 			if test.outputDir == "file" {
 				writeFile(t, outputDir, "")

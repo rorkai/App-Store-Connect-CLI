@@ -224,6 +224,12 @@ func TestWebAPIKeysRevokeReportsUnknownForServerErrorWithoutRetry(t *testing.T) 
 	}
 }
 
+func TestWebAPIKeysRevokeReportsUnknownAfterRequestTimeout(t *testing.T) {
+	if !isUnknownWebAPIKeyRevokeError(&webcore.APIError{Status: http.StatusRequestTimeout}) {
+		t.Fatal("a 408 answer to a revoke was reported as a refusal")
+	}
+}
+
 func TestWebAPIKeysRevokeReportsUnknownForPostListError(t *testing.T) {
 	listCalls := 0
 	revokeCalls := 0

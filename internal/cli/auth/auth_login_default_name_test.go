@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -142,7 +141,7 @@ func TestAuthLoginNameConflictHintNamesOnlyTheStoredProfile(t *testing.T) {
 		expandable = "Remove the existing profile with `asc auth logout --name " + quoted + " --confirm` and retry."
 	}
 	for name, want := range map[string]string{"work$HOME": expandable, "work\u202e": inWords} {
-		err := loginKeychainError(fmt.Errorf("auth login: %w", &authsvc.ProfileNameConflictError{Name: " " + name, Existing: name}))
+		err := loginStoreError(&authsvc.ProfileNameConflictError{Name: " " + name, Existing: name})
 		var hinted *shared.HintedError
 		if !errors.As(err, &hinted) || hinted.Hint != want {
 			t.Errorf("error for %q = %v, want hint %q", name, err, want)
@@ -163,7 +162,7 @@ func TestAuthLoginWithoutNameRefusesWhenOnlyALegacyCredentialExists(t *testing.T
 		if !errors.Is(err, flag.ErrHelp) {
 			t.Fatalf("expected a usage error, got %v", err)
 		}
-		if !strings.Contains(stderr, `--name "default"`) {
+		if !strings.Contains(stderr, "re-run with --name default to update that profile") {
 			t.Fatalf("expected the legacy credential to be listed as default, got %q", stderr)
 		}
 	})

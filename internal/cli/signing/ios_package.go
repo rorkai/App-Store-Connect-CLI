@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 
@@ -27,11 +28,27 @@ type IOSPackageOptions struct {
 	LogWriter                                                                   io.Writer
 }
 
-// PackageIOSApp signs one fresh device app with rcodesign and packages an IPA.
-// It does not claim complete Apple signature verification or Apple acceptance.
 var removeIOSPackageStage = os.RemoveAll
 
-func PackageIOSApp(ctx context.Context, d *shared.Deps, opts IOSPackageOptions) (result *asc.IOSArtifactResult, resultErr error) {
+// iosPackageAppError annotates a failure to copy or validate the app. A file
+// that is missing or unreadable keeps its own type, a canceled command or a
+// failing disk is returned unchanged, and anything else is about the app.
+func iosPackageAppError(err error) error {
+	code, ok := shared.LocalFileDiagnostic(err, shared.DiagnosticFileInvalidFormat)
+	if !ok || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return &signingInputError{parameter: "--app-path", code: code, err: err}
+}
+
+// PackageIOSApp signs one fresh device app with rcodesign and packages an IPA.
+// It does not claim complete Apple signature verification or Apple acceptance.
+func PackageIOSApp(ctx context.Context, d *shared.Deps, opts IOSPackageOptions) (*asc.IOSArtifactResult, error) {
+	result, err := packageIOSApp(ctx, d, opts)
+	return result, classifySigningInputError(err)
+}
+
+func packageIOSApp(ctx context.Context, d *shared.Deps, opts IOSPackageOptions) (result *asc.IOSArtifactResult, resultErr error) {
 	ctx, stop := iosbuild.ContextWithSignals(ctx)
 	defer stop()
 	started := d.Now()
@@ -50,7 +67,12 @@ func PackageIOSApp(ctx context.Context, d *shared.Deps, opts IOSPackageOptions) 
 	}
 	defer outputRoot.Close()
 	if err := outputRoot.CheckCreateNewFile(filepath.Base(destination)); err != nil {
-		return result, fmt.Errorf("IPA destination must not exist: %w", err)
+		err = fmt.Errorf("IPA destination must not exist: %w", err)
+		if errors.Is(err, os.ErrExist) {
+			const hint = "asc never overwrites an IPA. Pass a new --ipa-path, or move the existing file first."
+			err = &signingInputError{parameter: "--ipa-path", code: shared.DiagnosticResourceConflict, err: shared.WithRecoveryHints(err, hint, hint)}
+		}
+		return result, err
 	}
 	stage, err := os.MkdirTemp("", "asc-ios-package-")
 	if err != nil {
@@ -64,14 +86,14 @@ func PackageIOSApp(ctx context.Context, d *shared.Deps, opts IOSPackageOptions) 
 	}()
 	app := filepath.Join(stage, filepath.Base(opts.AppPath))
 	if err := iosbuild.CopyBundle(ctx, opts.AppPath, app); err != nil {
-		return result, err
+		return result, iosPackageAppError(err)
 	}
 	info, err := iosbuild.ReadAppInfo(app)
 	if err != nil {
-		return result, err
+		return result, iosPackageAppError(err)
 	}
 	if err := iosbuild.ValidateDeviceApp(app, info); err != nil {
-		return result, err
+		return result, iosPackageAppError(err)
 	}
 	bundleID := info["CFBundleIdentifier"].(string)
 	stageRoot, err := rootfs.New(stage)
@@ -83,66 +105,66 @@ func PackageIOSApp(ctx context.Context, d *shared.Deps, opts IOSPackageOptions) 
 	if opts.EntitlementsPath != "" {
 		data, err := readBoundedSigningRunFile(opts.EntitlementsPath, infoplist.MaxBytes, false)
 		if err != nil {
-			return result, fmt.Errorf("read requested entitlements failed")
+			return result, signingInputReadError("--entitlements", fmt.Errorf("read requested entitlements failed: %w", err))
 		}
 		if err := infoplist.ValidateStructure(data); err != nil {
-			return result, fmt.Errorf("invalid requested entitlements: %w", err)
+			return result, signingInputDecodeError("--entitlements", fmt.Errorf("invalid requested entitlements: %w", err))
 		}
 		if _, err := plist.Unmarshal(data, &requested); err != nil {
-			return result, fmt.Errorf("decode requested entitlements: %w", err)
+			return result, signingInputDecodeError("--entitlements", fmt.Errorf("decode requested entitlements: %w", err))
 		}
 		if requested == nil {
 			requested = map[string]any{}
 		}
 	}
 	if err := validateSigningResignExistingEntitlements(requested, bundleID); err != nil {
-		return result, err
+		return result, signingInputDecodeError("--entitlements", err)
 	}
 	args := []string{"--config-file", os.DevNull, "sign", "--timestamp-url", "none"}
 	var signerInputs [][]byte
 	if !opts.AdHoc {
 		profileData, err := readBoundedSigningRunFile(opts.ProfilePath, signingResignProfileMaxBytes, false)
 		if err != nil {
-			return result, fmt.Errorf("read provisioning profile failed")
+			return result, signingInputReadError("--provisioning-profile", fmt.Errorf("read provisioning profile failed: %w", err))
 		}
 		defer clear(profileData)
 		profile, err := inspectSigningResignProfile(profileData, d.Now())
 		if err != nil {
-			return result, err
+			return result, signingInputDecodeError("--provisioning-profile", err)
 		}
 		if err := validateSigningResignProfileForTarget(profile, bundleID); err != nil {
-			return result, err
+			return result, &signingInputError{parameter: "--provisioning-profile", code: shared.DiagnosticConflictingInput, err: err}
 		}
 		identityData, err := readBoundedSigningRunFile(opts.IdentityPath, signingRunInputLimit, true)
 		if err != nil {
-			return result, fmt.Errorf("read signing identity failed")
+			return result, signingInputReadError("--identity", fmt.Errorf("read signing identity failed: %w", err))
 		}
 		defer clear(identityData)
 		var password []byte
 		if opts.PasswordPath != "" {
 			password, err = readBoundedSigningRunFile(opts.PasswordPath, signingRunPasswordLimit, true)
 			if err != nil {
-				return result, fmt.Errorf("read signing password failed")
+				return result, signingInputReadError("--identity-password-file", fmt.Errorf("read signing password failed: %w", err))
 			}
 			defer clear(password)
 		}
 		password = bytes.TrimSuffix(bytes.TrimSuffix(password, []byte("\n")), []byte("\r"))
 		identity, err := inspectSigningRunIdentity(identityData, password, d.Now())
 		if err != nil {
-			return result, fmt.Errorf("inspect signing identity failed")
+			return result, fmt.Errorf("inspect signing identity failed: %w", err)
 		}
 		if err := validateSigningResignProfileIdentity(profile, identity); err != nil {
-			return result, err
+			return result, &signingInputError{parameter: "--identity", code: shared.DiagnosticConflictingInput, err: err}
 		}
 		requested, err = buildSigningResignEntitlementsForProfile(requested, profile)
 		if err != nil {
-			return result, err
+			return result, &signingInputError{parameter: "--entitlements", code: shared.DiagnosticConflictingInput, err: err}
 		}
 		// rcodesign reads the validated identity and password through pipes, so
 		// neither they nor a decrypted key are written to disk. It uses only the
 		// first line of the password input.
 		if bytes.ContainsAny(password, "\r\n") {
-			return result, fmt.Errorf("signing password must be a single line")
+			return result, signingInputDecodeError("--identity-password-file", fmt.Errorf("signing password must be a single line"))
 		}
 		passwordLine := append(append([]byte(nil), password...), '\n')
 		defer clear(passwordLine)
@@ -174,7 +196,7 @@ func PackageIOSApp(ctx context.Context, d *shared.Deps, opts IOSPackageOptions) 
 		_, err = rooted.Lstat("embedded.mobileprovision")
 		rooted.Close()
 		if err == nil {
-			return result, fmt.Errorf("ad hoc input must not contain a provisioning profile")
+			return result, iosPackageAppError(fmt.Errorf("ad hoc input must not contain a provisioning profile"))
 		}
 		if !errors.Is(err, os.ErrNotExist) {
 			return result, err
@@ -196,6 +218,12 @@ func PackageIOSApp(ctx context.Context, d *shared.Deps, opts IOSPackageOptions) 
 	args = append(args, app)
 	// The private staging tree has no rcodesign configuration or inherited ASC auth.
 	if err := iosbuild.RunSigner(ctx, stage, opts.LogWriter, signerInputs, "rcodesign", args...); err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			const hint = "Install rcodesign and make sure it is on PATH, then run asc builds package again."
+			err = shared.WithDiagnostic(shared.NewValidationError(shared.WithRecoveryHints(err, hint, hint)), shared.DiagnosticDependencyFailed, "")
+		} else if _, exited := errors.AsType[*exec.ExitError](err); exited {
+			err = shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, "Read the rcodesign output on stderr before this error for its reason."), shared.DiagnosticDependencyFailed, "")
+		}
 		return result, err
 	}
 	archive := filepath.Join(stage, "output.ipa")

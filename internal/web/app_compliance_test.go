@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
@@ -358,6 +359,8 @@ type deadlineRecordingTransport struct {
 	base      http.RoundTripper
 	deadlines map[string]time.Time
 	saveErr   error
+	// saveStatus answers the save with this status and a body that is cut off.
+	saveStatus int
 }
 
 func (t *deadlineRecordingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -365,6 +368,9 @@ func (t *deadlineRecordingTransport) RoundTrip(r *http.Request) (*http.Response,
 	t.deadlines[r.Method+" "+r.URL.Path] = deadline
 	if t.saveErr != nil && strings.HasSuffix(r.URL.Path, "/forms") {
 		return nil, t.saveErr
+	}
+	if t.saveStatus != 0 && strings.HasSuffix(r.URL.Path, "/forms") {
+		return &http.Response{StatusCode: t.saveStatus, Header: http.Header{}, Body: io.NopCloser(iotest.ErrReader(io.ErrUnexpectedEOF)), Request: r}, nil
 	}
 	return t.base.RoundTrip(r)
 }
@@ -374,20 +380,22 @@ func TestSetAppComplianceDeclarationWithEvidence(t *testing.T) {
 	declaration := AppComplianceDeclaration{Requirement: "SECURITY_ASSESSMENT", Declared: true, Proof: pdf, Report: pdf}
 	const savePath = "POST /ppm/compliancerequirements/v1/accounts/account-123/entities/app-123/forms"
 	for _, tc := range []struct {
-		name    string
-		saveErr error
-		wantErr string
+		name       string
+		saveErr    error
+		saveStatus int
+		wantErr    string
 	}{
 		// The files travel in the last form-walk request and again in the save,
 		// so the caller's upload deadline, not the per-request client timeout, bounds them.
 		{name: "caller deadline bounds the uploads"},
 		{name: "failed save leaves the outcome unknown", saveErr: context.DeadlineExceeded, wantErr: "save outcome is unknown; check asc web apps compliance list"},
+		{name: "server error cut off leaves the outcome unknown", saveStatus: http.StatusBadGateway, wantErr: "save outcome is unknown; check asc web apps compliance list --app app-123 before retrying: web api error (status 502)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			handler := appComplianceFormServer{t: t, requirements: appComplianceTestRequirements}
 			server := httptest.NewServer(&handler)
 			defer server.Close()
-			transport := &deadlineRecordingTransport{base: server.Client().Transport, deadlines: map[string]time.Time{}, saveErr: tc.saveErr}
+			transport := &deadlineRecordingTransport{base: server.Client().Transport, deadlines: map[string]time.Time{}, saveErr: tc.saveErr, saveStatus: tc.saveStatus}
 			client := testWebClient(server)
 			client.httpClient = &http.Client{Timeout: time.Minute, Transport: transport}
 

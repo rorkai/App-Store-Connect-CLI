@@ -1629,11 +1629,19 @@ func TestPlatformAppsReportValidation(t *testing.T) {
 	reportNow = func() time.Time { return time.Date(2026, 8, 15, 0, 0, 0, 0, time.UTC) }
 	t.Cleanup(func() { reportNow = origNow })
 	tests := []struct {
-		name    string
-		path    []string
-		body    string
-		wantErr string
+		name     string
+		path     []string
+		body     string
+		wantErr  string
+		wantHint string
 	}{
+		{
+			name:     "timeRange that is not an object",
+			path:     []string{"reports", "apps", "campaigns"},
+			body:     `{"timeRange":"LAST_7_DAYS"}`,
+			wantErr:  "timeRange must hold an object; found type string",
+			wantHint: "timeRange must hold an object; found type string",
+		},
 		{
 			name: "missing timeRange is optional",
 			path: []string{"reports", "apps", "campaigns"},
@@ -1687,10 +1695,11 @@ func TestPlatformAppsReportValidation(t *testing.T) {
 			wantErr: "keyword reports require a campaignId filter",
 		},
 		{
-			name:    "keyword report grouped by unsupported dimension",
-			path:    []string{"reports", "apps", "keywords"},
-			body:    `{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"groupBy":["gender"]}`,
-			wantErr: `keyword reports can't group by "gender"`,
+			name:     "keyword report grouped by unsupported dimension",
+			path:     []string{"reports", "apps", "keywords"},
+			body:     `{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"groupBy":["gender"]}`,
+			wantErr:  `keyword reports can't group by "gender"`,
+			wantHint: "keyword reports support only these groupBy values: deviceClass, countryOrRegion",
 		},
 		{
 			name:    "campaign report grouped by unsupported dimension",
@@ -1699,10 +1708,11 @@ func TestPlatformAppsReportValidation(t *testing.T) {
 			wantErr: `campaign reports can't group by "adGroupId"`,
 		},
 		{
-			name:    "unsupported includeRows value",
-			path:    []string{"reports", "apps", "campaigns"},
-			body:    `{"options":{"includeRows":["ROW_TOTALS"]}}`,
-			wantErr: `options.includeRows value "ROW_TOTALS" is not supported`,
+			name:     "unsupported includeRows value",
+			path:     []string{"reports", "apps", "campaigns"},
+			body:     `{"options":{"includeRows":["ROW_TOTALS"]}}`,
+			wantErr:  `options.includeRows value "ROW_TOTALS" is not supported`,
+			wantHint: "options.includeRows accepts only GRAND_TOTAL and EMPTY_METRICS",
 		},
 		{
 			name:    "hourly granularity starting more than 365 days ago",
@@ -1722,10 +1732,11 @@ func TestPlatformAppsReportValidation(t *testing.T) {
 			body: `{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"timeRange":{"start":"2025-08-14","end":"2025-08-15","granularity":"HOURLY"}}`,
 		},
 		{
-			name:    "search term report in UTC",
-			path:    []string{"reports", "apps", "search-terms"},
-			body:    `{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"timeRange":{"start":"2026-08-01","end":"2026-08-05","timeZone":"UTC"}}`,
-			wantErr: "search term reports only support timeRange.timeZone ORTZ",
+			name:     "search term report in UTC",
+			path:     []string{"reports", "apps", "search-terms"},
+			body:     `{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"timeRange":{"start":"2026-08-01","end":"2026-08-05","timeZone":"UTC"}}`,
+			wantErr:  "search term reports only support timeRange.timeZone ORTZ",
+			wantHint: "search term reports only support timeRange.timeZone ORTZ",
 		},
 		{
 			name:    "ad report with hourly granularity",
@@ -1794,6 +1805,9 @@ func TestPlatformAppsReportValidation(t *testing.T) {
 			}
 			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
 				t.Fatalf("validateEndpointBody() error = %v, want %q", err, test.wantErr)
+			}
+			if hint := shared.JSONRecoveryHint(err); !strings.HasPrefix(hint, "Fix the JSON in --file: "+test.wantHint) || strings.Contains(hint, "ROW_TOTALS") {
+				t.Fatalf("JSONRecoveryHint = %q, want the broken rule %q without values from the file", hint, test.wantHint)
 			}
 		})
 	}

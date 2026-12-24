@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -265,7 +268,10 @@ func TestWaitForNotarizationHonorsRetryAfterBeyondRequestTimeout(t *testing.T) {
 	})
 }
 
-func TestNotarizationSubmitWaitTimeoutNamesTheSubmission(t *testing.T) {
+// newSubmitWaitCommand returns a submit command whose upload succeeds and
+// whose status checks are answered by status.
+func newSubmitWaitCommand(t *testing.T, status http.HandlerFunc) *ffcli.Command {
+	t.Helper()
 	previousProfile := shared.SelectedProfile()
 	shared.SetSelectedProfile("OtherTeam")
 	t.Cleanup(func() { shared.SetSelectedProfile(previousProfile) })
@@ -292,9 +298,7 @@ func TestNotarizationSubmitWaitTimeoutNamesTheSubmission(t *testing.T) {
 			})
 			return
 		}
-		// A Retry-After past --timeout ends the wait without a real delay.
-		w.Header().Set("Retry-After", "7200")
-		w.WriteHeader(http.StatusTooManyRequests)
+		status(w, req)
 	}))
 	t.Cleanup(server.Close)
 	client := newNotarizationTestClient(t, server)
@@ -309,6 +313,15 @@ func TestNotarizationSubmitWaitTimeoutNamesTheSubmission(t *testing.T) {
 	if err := cmd.FlagSet.Parse([]string{"--file", archivePath, "--wait", "--timeout", "1h"}); err != nil {
 		t.Fatalf("parse command: %v", err)
 	}
+	return cmd
+}
+
+func TestNotarizationSubmitWaitTimeoutNamesTheSubmission(t *testing.T) {
+	cmd := newSubmitWaitCommand(t, func(w http.ResponseWriter, _ *http.Request) {
+		// A Retry-After past --timeout ends the wait without a real delay.
+		w.Header().Set("Retry-After", "7200")
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
 	err := cmd.Exec(context.Background(), nil)
 	if err == nil || !strings.Contains(err.Error(), "timed out waiting for notarization") {
 		t.Fatalf("submit error = %v, want a wait timeout", err)
@@ -318,6 +331,23 @@ func TestNotarizationSubmitWaitTimeoutNamesTheSubmission(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "rerun") {
 		t.Fatalf("submit error = %v, must not suggest submitting the file again", err)
+	}
+}
+
+func TestNotarizationSubmitWaitRejectionNamesTheLog(t *testing.T) {
+	cmd := newSubmitWaitCommand(t, func(w http.ResponseWriter, _ *http.Request) {
+		writeNotaryStatus(t, w, asc.NotaryStatusInvalid)
+	})
+	err := cmd.Exec(context.Background(), nil)
+	if diagnostic, _ := shared.DiagnosticFromError(err); diagnostic.Code != shared.DiagnosticStateNotReady {
+		t.Fatalf("submit error = %v, diagnostic = %+v; want %s", err, diagnostic, shared.DiagnosticStateNotReady)
+	}
+	hinted, ok := errors.AsType[*shared.HintedError](err)
+	if want := "asc --profile OtherTeam notarization log --id " + testNotarizationSubmissionID + " --fetch"; !ok || !strings.Contains(hinted.Hint, want) {
+		t.Fatalf("submit error = %v, want a hint with %q", err, want)
+	}
+	if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "asc notarization log --id SUBMISSION_ID --fetch") {
+		t.Fatalf("JSON hint = %q, want the log command", hint)
 	}
 }
 

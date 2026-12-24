@@ -448,7 +448,8 @@ func verifyMetadataSetting(ctx context.Context, d *shared.Deps, client *asc.Clie
 		mismatches = append(mismatches, fmt.Sprintf("%s=%q (want %q)", field.name, remote[field.name], want))
 	}
 	if len(mismatches) > 0 {
-		return fmt.Errorf("read back differs: %s", strings.Join(mismatches, ", "))
+		differs := fmt.Errorf("read back differs: %s", strings.Join(mismatches, ", "))
+		return shared.WithDiagnostic(shared.WithRecoveryHints(differs, metadataReadBackDiffersHint, metadataReadBackDiffersHint), shared.DiagnosticRequestFailed, "")
 	}
 	return nil
 }

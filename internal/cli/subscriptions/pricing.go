@@ -41,6 +41,8 @@ type subscriptionPriceSummary struct {
 	CurrentPrice       *subMoney `json:"currentPrice,omitempty"`
 	Proceeds           *subMoney `json:"proceeds,omitempty"`
 	ProceedsYear2      *subMoney `json:"proceedsYear2,omitempty"`
+	// priceErr is why a subscription with a price has no CurrentPrice.
+	priceErr error
 }
 
 type subMoney struct {
@@ -162,6 +164,11 @@ func buildSubscriptionsPricingSummaryCommand(d *shared.Deps,
 			summaries, err := resolveSubscriptionPriceSummaries(ctx, d, client, subs, territoryFilter)
 			if err != nil {
 				return fmt.Errorf("subscriptions pricing: %w", err)
+			}
+			for _, summary := range summaries {
+				if summary.priceErr != nil {
+					fmt.Fprintf(d.IO.ErrOut, "Warning: subscription %s has a current price that is not shown: %v\n", summary.ID, summary.priceErr)
+				}
 			}
 
 			return printSubscriptionPricingResult(d, &subscriptionPricingResult{Subscriptions: summaries}, *output.Output, *output.Pretty)
@@ -380,7 +387,11 @@ func resolveSubscriptionPriceSummaryForStartDate(
 			}
 		}
 	}
-	if value, ok := selectCurrentSubscriptionPriceValue(prices, pricePointValues, d.Now()); ok {
+	value, ok := selectCurrentSubscriptionPriceValue(prices, pricePointValues, d.Now())
+	if value.unreadablePriceID != "" {
+		summary.priceErr = &shared.UnreadablePricesError{IDs: []string{value.unreadablePriceID}}
+	}
+	if ok {
 		if value.CustomerPrice != "" {
 			summary.CurrentPrice = &subMoney{Amount: value.CustomerPrice, Currency: currency}
 		}
@@ -399,6 +410,8 @@ type subscriptionPricePointValue struct {
 	CustomerPrice string
 	Proceeds      string
 	ProceedsYear2 string
+	// unreadablePriceID names a price whose price point or amount is missing.
+	unreadablePriceID string
 }
 
 type subscriptionPriceCandidate struct {
@@ -407,6 +420,8 @@ type subscriptionPriceCandidate struct {
 	preserved bool
 }
 
+// selectCurrentSubscriptionPriceValue reports false when there is no price, or
+// when the selected price has an unreadablePriceID.
 func selectCurrentSubscriptionPriceValue(
 	prices []asc.Resource[asc.SubscriptionPriceAttributes],
 	pricePointValues map[string]subscriptionPricePointValue,
@@ -419,14 +434,9 @@ func selectCurrentSubscriptionPriceValue(
 	var bestUndated *subscriptionPriceCandidate
 
 	for _, price := range prices {
-		ppID := extractSubscriptionPricePointID(price)
-		if ppID == "" {
-			continue
-		}
-
-		value, ok := pricePointValues[ppID]
+		value, ok := pricePointValues[extractSubscriptionPricePointID(price)]
 		if !ok {
-			continue
+			value = subscriptionPricePointValue{unreadablePriceID: price.ID}
 		}
 
 		candidate := subscriptionPriceCandidate{
@@ -459,11 +469,11 @@ func selectCurrentSubscriptionPriceValue(
 
 	switch {
 	case bestCurrent != nil:
-		return bestCurrent.value, true
+		return bestCurrent.value, bestCurrent.value.unreadablePriceID == ""
 	case bestUndated != nil:
-		return bestUndated.value, true
+		return bestUndated.value, bestUndated.value.unreadablePriceID == ""
 	case bestFuture != nil:
-		return bestFuture.value, true
+		return bestFuture.value, bestFuture.value.unreadablePriceID == ""
 	default:
 		return subscriptionPricePointValue{}, false
 	}

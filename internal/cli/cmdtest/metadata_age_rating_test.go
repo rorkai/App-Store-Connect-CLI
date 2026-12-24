@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 // metadataAgeRatingHTTP serves version and app-info resolution plus the age
@@ -135,6 +136,9 @@ func TestMetadataAgeRatingApplyFailsWhenReadBackDiffers(t *testing.T) {
 	}
 	if !strings.Contains(stdout, `"failed":1`) || !strings.Contains(stdout, `sharedLocation=\"false\" (want \"true\")`) {
 		t.Fatalf("apply output = %s", stdout)
+	}
+	if diagnostic, ok := shared.DiagnosticFromError(runErr); !ok || diagnostic.Code != shared.DiagnosticRequestFailed || shared.JSONRecoveryHint(runErr) == "" {
+		t.Fatalf("diagnostic = %+v, hint = %q, want request_failed with a next step", diagnostic, shared.JSONRecoveryHint(runErr))
 	}
 }
 

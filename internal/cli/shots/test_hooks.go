@@ -35,3 +35,13 @@ func SetFrameOutputFoldsCase(fold bool) func() {
 		frameOutputFoldsCaseFn = previous
 	}
 }
+
+// SetHostGOOS replaces the host platform that decides whether simulators can
+// exist, for tests. It returns a restore function.
+func SetHostGOOS(goos string) func() {
+	previous := hostGOOS
+	hostGOOS = goos
+	return func() {
+		hostGOOS = previous
+	}
+}

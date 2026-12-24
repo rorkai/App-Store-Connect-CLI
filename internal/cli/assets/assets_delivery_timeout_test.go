@@ -2,8 +2,14 @@ package assets
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -91,4 +97,90 @@ func TestWaitForPreviewDeliverySurvivesTransientStatusFailure(t *testing.T) {
 			t.Fatalf("waitForPreviewDelivery() = %q, %v; want COMPLETE after a retried status check", state, err)
 		}
 	})
+}
+
+// Catches a processing wait that runs out deleting the uploaded previews: with
+// --replace the set would end up empty, and a rerun would upload them again.
+func TestVideoPreviewsUploadKeepsPreviewsStillProcessingAtTheDeadline(t *testing.T) {
+	t.Setenv("ASC_UPLOAD_TIMEOUT", "5m")
+	dir := t.TempDir()
+	for _, name := range []string{"01.mov", "02.mov"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type preview struct{ id, checksum, state string }
+	previews := []preview{{id: "old", checksum: "old", state: "COMPLETE"}}
+	created := 0
+	render := func(p preview) string {
+		return fmt.Sprintf(`{"type":"appPreviews","id":%q,"attributes":{"sourceFileChecksum":%q,"videoDeliveryState":{"state":%q},"uploadOperations":[{"method":"PUT","url":"https://upload.example.com/part","offset":0,"length":6}]}}`, p.id, p.checksum, p.state)
+	}
+	originalTransport := http.DefaultTransport
+	http.DefaultTransport = assetsHandlerTransport(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := strings.TrimPrefix(r.URL.Path, "/v1/appPreviews/")
+		index := slices.IndexFunc(previews, func(p preview) bool { return p.id == id })
+		switch {
+		case r.URL.Path == "/part":
+		case r.URL.Path == "/v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appPreviewSets","id":"set-1","attributes":{"previewType":"IPHONE_65"}}]}`)
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/appPreviewSets/set-1/"):
+			items := make([]string, len(previews))
+			for i, p := range previews {
+				items[i] = render(p)
+			}
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":[`+strings.Join(items, ",")+`]}`)
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/appPreviews":
+			created++
+			previews = append(previews, preview{id: fmt.Sprintf("new-%d", created), state: "AWAITING_UPLOAD"})
+			writeAssetsTestJSON(w, http.StatusCreated, `{"data":`+render(previews[len(previews)-1])+`}`)
+		case r.Method == http.MethodPatch && index >= 0:
+			var body asc.AppPreviewUpdateRequest
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Errorf("decode commit: %v", err)
+			}
+			previews[index].checksum = *body.Data.Attributes.SourceFileChecksum
+			previews[index].state = map[string]string{"new-1": "COMPLETE", "new-2": "PROCESSING"}[id]
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":`+render(previews[index])+`}`)
+		case r.Method == http.MethodGet && index >= 0:
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":`+render(previews[index])+`}`)
+		case r.Method == http.MethodDelete && index >= 0:
+			previews = slices.Delete(previews, index, index+1)
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	t.Cleanup(func() { http.DefaultTransport = originalTransport })
+
+	upload := func(flags ...string) (result asc.AppPreviewUploadResult, err error) {
+		client := newAssetsUploadTestClient(t)
+		d, stdout, _ := newAssetsTestDeps(func() (*asc.Client, error) { return client, nil })
+		cmd := assetsPreviewsUploadCommandWithDependencies(d, previewUploadDependencies{})
+		if err := cmd.FlagSet.Parse(append([]string{"--version-localization", "LOC_ID", "--path", dir, "--device-type", "IPHONE_65", "--output", "json"}, flags...)); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Test(t, func(*testing.T) { err = cmd.Exec(context.Background(), nil) })
+		if decodeErr := json.Unmarshal(stdout.Bytes(), &result); decodeErr != nil {
+			t.Fatalf("decode %q: %v (command error %v)", stdout, decodeErr, err)
+		}
+		return result, err
+	}
+
+	result, err := upload("--replace", "--confirm")
+	diagnostic, _ := shared.DiagnosticFromError(err)
+	if !errors.Is(err, context.DeadlineExceeded) || diagnostic.Code != shared.DiagnosticStateNotReady {
+		t.Fatalf("error = %v, diagnostic %+v, want a state_not_ready timeout", err, diagnostic)
+	}
+	hinted, ok := errors.AsType[*shared.HintedError](err)
+	if !ok || !strings.Contains(hinted.Hint, `asc video-previews list --version-localization LOC_ID`) || !strings.Contains(hinted.Hint, "--skip-existing") {
+		t.Fatalf("hint = %+v, want the status command and --skip-existing", hinted)
+	}
+	if len(previews) != 2 || len(result.Results) != 2 || result.Results[0].State != "COMPLETE" || result.Results[1].State != "PROCESSING" || len(result.Failures) != 1 {
+		t.Fatalf("set = %+v, receipt = %+v; want both new previews kept", previews, result)
+	}
+
+	if result, err = upload("--skip-existing"); err != nil || created != 2 || len(result.Results) != 2 || !result.Results[0].Skipped || !result.Results[1].Skipped {
+		t.Fatalf("rerun: error %v, %d reservations, receipt %+v; want both files skipped", err, created, result)
+	}
 }

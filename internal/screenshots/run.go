@@ -84,7 +84,7 @@ func runPlan(ctx context.Context, plan *Plan, rootedOutput *rootfs.Root) (_ *Run
 	}
 	if rootedOutput == nil {
 		if err := checkPlanCaptureTools(ctx, plan); err != nil {
-			return nil, err
+			return nil, &RunError{Stage: RunStageSetup, Err: err}
 		}
 	}
 
@@ -99,7 +99,7 @@ func runPlan(ctx context.Context, plan *Plan, rootedOutput *rootfs.Root) (_ *Run
 			}
 			resolved, err := resolveSimulatorUDID(ctx, udid)
 			if err != nil {
-				return nil, err
+				return nil, &RunError{Stage: RunStageSetup, Err: err}
 			}
 			udid = resolved
 			if rootedOutput == nil {

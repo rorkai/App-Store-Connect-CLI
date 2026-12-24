@@ -171,6 +171,38 @@ func TestSubscriptionsPricingUsesLatestEffectivePriceAsCurrent(t *testing.T) {
 	}
 }
 
+// The newest price has no readable amount, so the price it replaced must not be
+// shown as the current one.
+func TestSubscriptionsPricingWarnsWhenCurrentPriceCannotBeRead(t *testing.T) {
+	setupAuth(t)
+	const prices = `{"data":[
+		{"type":"subscriptionPrices","id":"price-old","attributes":{"startDate":"2020-01-01"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-old"}}}},
+		{"type":"subscriptionPrices","id":"price-new","attributes":{"startDate":"2024-01-01"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-new"}}}}
+	],"included":[{"type":"subscriptionPricePoints","id":"pp-old","attributes":{"customerPrice":"1.99"}}],"links":{}}`
+	asctest.SwapDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(req.URL.Path, "/prices") {
+			return jsonHTTPResponse(http.StatusOK, prices), nil
+		}
+		return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"subscriptions","id":"8000000001","attributes":{"name":"Monthly","productId":"com.example.monthly","subscriptionPeriod":"ONE_MONTH","state":"APPROVED"}}}`), nil
+	}))
+
+	for _, args := range [][]string{
+		{"subscriptions", "pricing", "summary", "--subscription-id", "8000000001", "--output", "json"},
+		{"subscriptions", "pricing", "prices", "list", "--subscription-id", "8000000001", "--resolved", "--output", "json"},
+	} {
+		stdout, stderr, err := runCommand(t, args)
+		if err != nil {
+			t.Fatalf("%v: run error: %v", args, err)
+		}
+		if strings.Contains(stdout, "1.99") {
+			t.Fatalf("%v: stdout = %q, want no replaced price reported as current", args, stdout)
+		}
+		if !strings.Contains(stderr, "Warning:") || !strings.Contains(stderr, `"price-new"`) {
+			t.Fatalf("%v: stderr = %q, want a warning naming the unreadable price", args, stderr)
+		}
+	}
+}
+
 func TestSubscriptionsPricingFollowsPricePagesBeforeChoosingCurrent(t *testing.T) {
 	setupAuth(t)
 

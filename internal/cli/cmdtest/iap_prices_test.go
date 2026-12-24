@@ -535,6 +535,40 @@ func TestIAPPricesWarnsWhenCurrentPriceCannotBeRead(t *testing.T) {
 	}
 }
 
+func TestIAPPricesWarnsAboutUnreadableSchedulePrices(t *testing.T) {
+	setupAuth(t)
+
+	const readable = `{"type":"inAppPurchasePrices","id":"iap-price-1","attributes":{"startDate":"2024-01-01","manual":true},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"pp-1"}}}}`
+	const unreadable = `{"type":"inAppPurchasePrices","id":"opaque-price","attributes":{"startDate":"2025-01-01","manual":true}}`
+	asctest.SwapDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.URL.Path {
+		case "/v2/inAppPurchases/9000000001":
+			return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"inAppPurchases","id":"9000000001","attributes":{"name":"Tip","productId":"com.example.tip","inAppPurchaseType":"CONSUMABLE"}}}`), nil
+		case "/v2/inAppPurchases/9000000001/iapPriceSchedule":
+			return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"inAppPurchasePriceSchedules","id":"schedule-1","relationships":{"baseTerritory":{"data":{"type":"territories","id":"USA"}}}},"included":[`+readable+`,`+unreadable+`]}`), nil
+		case "/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices":
+			return jsonHTTPResponse(http.StatusOK, `{"data":[`+readable+`,`+unreadable+`],"links":{}}`), nil
+		case "/v1/inAppPurchasePriceSchedules/schedule-1/automaticPrices":
+			return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+		case "/v2/inAppPurchases/9000000001/pricePoints":
+			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"inAppPurchasePricePoints","id":"pp-1","attributes":{"customerPrice":"9.99","proceeds":"8.49"}}],"links":{}}`), nil
+		}
+		t.Fatalf("unexpected request: %s %s", req.Method, req.URL)
+		return nil, nil
+	}))
+
+	stdout, stderr, err := runRootCommand(t, []string{"iap", "pricing", "summary", "--iap-id", "9000000001", "--output", "json"})
+	if err != nil {
+		t.Fatalf("run error: %v", err)
+	}
+	if !strings.Contains(stdout, `"amount":"9.99"`) {
+		t.Fatalf("stdout = %q, want the price that could be read", stdout)
+	}
+	if !strings.Contains(stderr, "Warning: in-app purchase 9000000001") || !strings.Contains(stderr, `"opaque-price"`) {
+		t.Fatalf("stderr = %q, want a warning naming the unreadable price", stderr)
+	}
+}
+
 func buildIAPPriceScheduleWithAutomaticIncludedCount(automaticCount int) string {
 	included := make([]string, 0, automaticCount+2)
 	for i := range automaticCount {

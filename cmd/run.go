@@ -183,13 +183,6 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	// any report left by a direct command test or an interrupted prior run.
 	shared.ConsumeJUnitReport()
 
-	// Fast path for the most common version check invocation. This avoids
-	// building/parsing the entire command tree just to print the version.
-	if isVersionOnlyInvocation(args) {
-		fmt.Fprintln(d.IO.Out, versionInfo)
-		return ExitSuccess
-	}
-
 	errorFormat := requestedErrorFormat(d, args)
 	var diagnosticErr error
 	var diagnosticHint string
@@ -207,6 +200,23 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 		}()
 	}
 	d, output := withOutputErrorRecord(d)
+	// Help and version text prints without a command run to report its failed
+	// write, so a run that is about to succeed checks the record here.
+	defer func() {
+		if err := output.helpError(); exitCode == ExitSuccess && err != nil {
+			diagnosticErr = err
+			fmt.Fprint(d.IO.ErrOut, errfmt.FormatCommandStderr(commandName, err))
+			exitCode = ExitCodeFromError(err)
+		}
+	}()
+
+	// Fast path for the most common version check invocation. This avoids
+	// building/parsing the entire command tree just to print the version.
+	if isVersionOnlyInvocation(args) {
+		fmt.Fprintln(d.IO.Out, versionInfo)
+		return ExitSuccess
+	}
+
 	root := rootCommandForArgs(versionInfo, d, args)
 	// Relocate a misplaced root profile selector before parsing.
 	args = hoistRootProfileFlag(root, args)
@@ -528,8 +538,8 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	commandCtx, apiOperation := shared.WithAPIOperationRecord(runCtx)
 	commandCtx, uploads := telemetry.WithMediaUploadRecord(commandCtx, commandName)
 	runErr := root.Run(commandCtx)
-	if err := output.firstError(); runErr == nil && err != nil {
-		runErr = fmt.Errorf("write output: %w", err)
+	if runErr == nil {
+		runErr = output.firstError()
 	}
 	elapsed := d.Now().Sub(start)
 	if uploads != nil {
@@ -557,7 +567,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	if shared.ReportFormat() == shared.ReportFormatJUnit && shared.ReportFile() != "" {
 		reportRunErr := runErr
 		if renderGroupHelp {
-			reportRunErr = nil
+			reportRunErr = output.helpError()
 		}
 		var reportErr error
 		if commandJUnitReport != nil {

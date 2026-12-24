@@ -3,6 +3,7 @@ package rootfs
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 )
@@ -62,6 +63,18 @@ func CreateNewFileAtomic(path string, data []byte, perm os.FileMode) error {
 		return err
 	}
 	return errors.Join(root.CreateNewFileAtomic(relative, data, perm), root.Close())
+}
+
+// CreateNewFileFromIn publishes reader's complete contents as a new regular
+// file through the same rooted traversal as OpenFileIn. It fails if the
+// destination exists.
+func CreateNewFileFromIn(workingDir, path string, reader io.Reader, perm os.FileMode) (int64, error) {
+	root, relative, err := trustedAnchorIn(workingDir, path)
+	if err != nil {
+		return 0, err
+	}
+	written, err := root.CreateNewFrom(relative, reader, perm)
+	return written, errors.Join(err, root.Close())
 }
 
 // CheckContainedPath verifies an operator-supplied path through the same

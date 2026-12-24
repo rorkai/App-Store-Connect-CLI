@@ -44,17 +44,17 @@ func verifyResumedCheckpointBinding(
 			continue
 		}
 		if !isReleasePipelineStep(name, strings.TrimSpace(opts.RoutingCoverageFile) != "") {
-			return fmt.Errorf(
+			return checkpointRefusedError(fmt.Errorf(
 				"checkpoint records completed step %q, which `asc release stage` does not run; delete the checkpoint file or pass a different --checkpoint-file to start a new run",
 				name,
-			)
+			))
 		}
 	}
 
 	versionID := strings.TrimSpace(checkpoint.VersionID)
 	if versionID == "" {
 		if len(checkpoint.Completed) > 0 {
-			return fmt.Errorf("checkpoint reports completed steps without a version ID to verify them against")
+			return checkpointRefusedError(fmt.Errorf("checkpoint reports completed steps without a version ID to verify them against"))
 		}
 		return nil
 	}
@@ -64,7 +64,7 @@ func verifyResumedCheckpointBinding(
 		return fmt.Errorf("checkpoint version %s could not be verified: %w", versionID, err)
 	}
 	if resolved := strings.TrimSpace(version.Attributes.VersionString); !strings.EqualFold(resolved, strings.TrimSpace(opts.Version)) {
-		return fmt.Errorf("checkpoint version %s is version %q, not %q", versionID, resolved, strings.TrimSpace(opts.Version))
+		return checkpointRefusedError(fmt.Errorf("checkpoint version %s is version %q, not %q", versionID, resolved, strings.TrimSpace(opts.Version)))
 	}
 
 	// These completions cannot be authenticated from current remote state.

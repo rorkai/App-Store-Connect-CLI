@@ -561,4 +561,14 @@ func TestAuthStatusReportsCorruptKeychainEntry(t *testing.T) {
 	}
 	checkCatalogCommandHint(t, stdout, stderr, code, 0, "asc auth logout --name PROFILE --confirm",
 		[]string{"asc:credential", "broken", "unexpected end of JSON"})
+
+	unquotable := func() ([]authsvc.Credential, error) {
+		return nil, &authsvc.InvalidKeychainEntryError{Key: "asc:credential:bad\u202e", Name: "bad\u202e", Err: errors.New("unexpected end of JSON input")}
+	}
+	t.Cleanup(authcmd.SetListCredentialSummaries(unquotable))
+	_, stderr, _ = runWithDeps(t, nil, "auth", "status")
+	wantHint := "Hint: The keychain entry for profile \"bad\\u202e\" is not valid. Remove only that profile by passing its name to the --name flag of asc auth logout, and store the key again with `asc auth login`.\n"
+	if !strings.HasSuffix(stderr, wantHint) {
+		t.Fatalf("stderr = %q, want %q", stderr, wantHint)
+	}
 }

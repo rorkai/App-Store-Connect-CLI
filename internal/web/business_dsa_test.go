@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -26,6 +27,7 @@ func TestDSAStatusTransportFailureKeepsIdentifiersPrivate(t *testing.T) {
 		name       string
 		cause      error
 		bodyRead   bool
+		status     int
 		wantCause  error
 		wantStatus int
 	}{
@@ -33,13 +35,15 @@ func TestDSAStatusTransportFailureKeepsIdentifiersPrivate(t *testing.T) {
 		{name: "client deadline", cause: fmt.Errorf("private-contact: %w", context.DeadlineExceeded), wantCause: context.DeadlineExceeded},
 		{name: "transport timeout", cause: &net.DNSError{Name: "private-host", IsTimeout: true}, wantCause: os.ErrDeadlineExceeded},
 		{name: "canceled body read", bodyRead: true, cause: fmt.Errorf("private-contact: %w", context.Canceled), wantCause: context.Canceled},
+		{name: "refusal cut off", bodyRead: true, status: http.StatusForbidden, cause: errors.New("private-contact")},
 		{name: "unclassified failure", cause: errors.New("private-contact")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			logs.Reset()
 			client := NewClient(&AuthSession{Client: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 				if tc.bodyRead {
-					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(iotest.ErrReader(tc.cause))}, nil
+					body := io.MultiReader(strings.NewReader(`{"errors":[{"detail":"private-contact`), iotest.ErrReader(tc.cause))
+					return &http.Response{StatusCode: cmp.Or(tc.status, http.StatusOK), Body: io.NopCloser(body)}, nil
 				}
 				return nil, tc.cause
 			})}})
@@ -50,7 +54,11 @@ func TestDSAStatusTransportFailureKeepsIdentifiersPrivate(t *testing.T) {
 			if !strings.Contains(logs.String(), "/sellerInfo") {
 				t.Fatalf("missing safe request path in logs: %q", logs.String())
 			}
-			if tc.wantStatus != 0 {
+			if tc.status != 0 {
+				if apiErr, ok := errors.AsType[*APIError](err); !ok || apiErr.Status != tc.status || len(apiErr.rawResponseBody()) != 0 {
+					t.Fatalf("error = %v, want only Apple's status %d", err, tc.status)
+				}
+			} else if tc.wantStatus != 0 {
 				broker, ok := errors.AsType[*BrokerError](err)
 				if !ok || broker.HTTPStatusCode() != tc.wantStatus || broker.Code != "" || broker.Message != "" {
 					t.Fatalf("expected a status-only broker refusal, got %v", err)

@@ -1,6 +1,7 @@
 package assets
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
@@ -133,6 +134,8 @@ Examples:
 
 			items := make([]screenshotDownloadItem, 0, 8)
 			var outputRoot *rootfs.Root
+			var failureCause error
+			outputParameter := "--output"
 
 			if idValue != "" {
 				requestCtx, cancel := d.Timeout(ctx)
@@ -158,16 +161,16 @@ Examples:
 					result.Total = 1
 					result.Failed = 1
 
-					if err := d.PrintOutputWithRenderers(
+					if printErr := d.PrintOutputWithRenderers(
 						result,
 						*format.Output,
 						*format.Pretty,
 						func() error { return renderScreenshotDownloadResult(d.IO.Out, result, false) },
 						func() error { return renderScreenshotDownloadResult(d.IO.Out, result, true) },
-					); err != nil {
-						return err
+					); printErr != nil {
+						return printErr
 					}
-					return shared.NewReportedError(fmt.Errorf("screenshots download: 1 file failed"))
+					return mediaDownloadFailure("screenshots download: 1 file failed", err, "--output")
 				}
 
 				items = append(items, screenshotDownloadItem{
@@ -177,13 +180,14 @@ Examples:
 					OutputPath: outputFile,
 				})
 			} else {
+				outputParameter = "--output-dir"
 				root, err := rootfs.New(d.OSPath(outputDirValue))
 				if err != nil {
-					return fmt.Errorf("screenshots download: failed to prepare output directory: %w", err)
+					return shared.ClassifyLocalFileError(fmt.Errorf("screenshots download: failed to prepare output directory: %w", err), "--output-dir", shared.DiagnosticInvalidInput)
 				}
 				if err := root.MkdirAll(".", 0o755); err != nil {
 					_ = root.Close()
-					return fmt.Errorf("screenshots download: failed to prepare output directory: %w", err)
+					return shared.ClassifyLocalFileError(fmt.Errorf("screenshots download: failed to prepare output directory: %w", err), "--output-dir", shared.DiagnosticInvalidInput)
 				}
 				defer root.Close()
 				outputRoot = &root
@@ -249,6 +253,7 @@ Examples:
 						downloadURL, err := resolveScreenshotDownloadURL(requestCtx, client, shot)
 						cancel()
 						if err != nil {
+							failureCause = cmp.Or(failureCause, err)
 							items = append(items, screenshotDownloadItem{
 								ID:          strings.TrimSpace(shot.ID),
 								DisplayType: displayType,
@@ -317,6 +322,7 @@ Examples:
 				outcome := outcomes[i]
 				written, contentType, unchanged, err := outcome.written, outcome.contentType, outcome.unchanged, outcome.err
 				if err != nil {
+					failureCause = cmp.Or(failureCause, err)
 					result.Failures = append(result.Failures, screenshotDownloadFailure{
 						ID:          item.ID,
 						DisplayType: item.DisplayType,
@@ -351,7 +357,7 @@ Examples:
 			}
 
 			if result.Failed > 0 {
-				return shared.NewReportedError(fmt.Errorf("screenshots download: %d file(s) failed", result.Failed))
+				return mediaDownloadFailure(fmt.Sprintf("screenshots download: %d file(s) failed", result.Failed), failureCause, outputParameter)
 			}
 			return nil
 		},

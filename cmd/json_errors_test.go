@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -587,6 +588,49 @@ func TestJSONErrorReportsProviderRetryAfter(t *testing.T) {
 			}
 			if envelope.Error.RetryAfterSeconds != tt.want {
 				t.Fatalf("retry_after_seconds = %d, want %d: %s", envelope.Error.RetryAfterSeconds, tt.want, stderr.String())
+			}
+		})
+	}
+}
+
+func TestRunAnalyticsViewRateLimitAdvice(t *testing.T) {
+	const requestID = "11111111-1111-1111-1111-111111111111"
+	for _, tt := range []struct {
+		name           string
+		header         [2]string
+		wantText       string
+		avoidText      string
+		wantHint       string
+		wantRetryAfter int64
+	}{
+		{name: "hourly limit used up", header: [2]string{"X-Rate-Limit", "user-hour-lim:3500;user-hour-rem:0;"}, wantText: "hourly request limit of 3500 is used up", wantHint: "asc quota"},
+		{name: "Retry-After above the cap", header: [2]string{"Retry-After", "60"}, wantText: "asked to wait 1m0s, exceeding the 30s retry cap", avoidText: "ASC_BASE_DELAY", wantHint: "reported delay", wantRetryAfter: 60},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("ASC_MAX_RETRIES", "3")
+			t.Setenv("ASC_MAX_DELAY", "30s")
+			t.Setenv("ASC_TIMEOUT", "5m")
+			requests := 0
+			handler := func(w http.ResponseWriter, _ *http.Request) {
+				requests++
+				w.Header().Set(tt.header[0], tt.header[1])
+				w.WriteHeader(http.StatusTooManyRequests)
+				fmt.Fprint(w, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED","title":"The request rate limit has been reached."}]}`)
+			}
+			text := runSubscriptionPricingCommand(t, handler, "analytics", "view", "--request-id", requestID)
+			if requests != 1 || !strings.Contains(text.stderr, tt.wantText) || (tt.avoidText != "" && strings.Contains(text.stderr, tt.avoidText)) {
+				t.Fatalf("requests = %d, stderr = %q, want one request, %q and not %q", requests, text.stderr, tt.wantText, tt.avoidText)
+			}
+
+			run := runSubscriptionPricingCommand(t, handler, "--error-format", "json", "analytics", "view", "--request-id", requestID)
+			var envelope struct {
+				Error jsonError `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(run.stderr), &envelope); err != nil {
+				t.Fatalf("decode JSON error: %v: %q", err, run.stderr)
+			}
+			if got := envelope.Error; got.Type != "rate_limited" || got.RetryAfterSeconds != tt.wantRetryAfter || !strings.Contains(got.Hint, tt.wantHint) {
+				t.Fatalf("JSON error = %+v, want hint %q and retry_after_seconds %d", got, tt.wantHint, tt.wantRetryAfter)
 			}
 		})
 	}

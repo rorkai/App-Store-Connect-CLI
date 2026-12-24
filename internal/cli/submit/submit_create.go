@@ -186,6 +186,13 @@ func unrelatedReviewItemsError(submissionID string) error {
 	)
 }
 
+// inconsistentReviewListError classifies a review submission or item list
+// whose rows do not match the total App Store Connect sent with it.
+func inconsistentReviewListError(err error) error {
+	const hint = "App Store Connect returned a review submission list that does not match its own count. Wait a moment, then run the command again."
+	return shared.WithDiagnostic(shared.WithRecoveryHints(err, hint, hint), shared.DiagnosticRequestFailed, "")
+}
+
 func validateReviewSubmissionForMutation(submission *asc.ReviewSubmissionResource, expectedID, appID, platform string) error {
 	expectedID = strings.TrimSpace(expectedID)
 	appID = strings.TrimSpace(appID)
@@ -390,7 +397,7 @@ func prepareReviewSubmission(
 		}
 		if nextTotal, ok := asc.ParsePagingTotalOK(next.Meta); ok {
 			if submissionsTotalKnown && nextTotal != expectedSubmissions {
-				return nil, fmt.Errorf("paging total changed from %d to %d", expectedSubmissions, nextTotal)
+				return nil, inconsistentReviewListError(fmt.Errorf("paging total changed from %d to %d", expectedSubmissions, nextTotal))
 			}
 			expectedSubmissions = nextTotal
 			submissionsTotalKnown = true
@@ -407,11 +414,11 @@ func prepareReviewSubmission(
 	}
 	submissions := all.Data
 	if submissionsTotalKnown && len(submissions) != expectedSubmissions {
-		return submitCreateReviewSubmissionPreparation{}, fmt.Errorf(
+		return submitCreateReviewSubmissionPreparation{}, inconsistentReviewListError(fmt.Errorf(
 			"query ready review submissions: incomplete response: received %d of %d submissions",
 			len(submissions),
 			expectedSubmissions,
-		)
+		))
 	}
 
 	if len(submissions) == 0 {
@@ -738,7 +745,7 @@ func summarizeReviewSubmissionItemsWithPageLimit(
 		}
 		if nextTotal, ok := asc.ParsePagingTotalOK(pageItems.Meta); ok {
 			if itemsTotalKnown && nextTotal != expectedItems {
-				return fmt.Errorf("review submission items paging total changed from %d to %d", expectedItems, nextTotal)
+				return inconsistentReviewListError(fmt.Errorf("review submission items paging total changed from %d to %d", expectedItems, nextTotal))
 			}
 			expectedItems = nextTotal
 			itemsTotalKnown = true
@@ -746,10 +753,10 @@ func summarizeReviewSubmissionItemsWithPageLimit(
 		accumulateReviewSubmissionItemSummary(&summary, pageItems.Data, targetVersionID)
 		itemsSeen += len(pageItems.Data)
 		if itemsTotalKnown && itemsSeen > expectedItems {
-			return fmt.Errorf("review submission items response exceeded total: received %d of %d items", itemsSeen, expectedItems)
+			return inconsistentReviewListError(fmt.Errorf("review submission items response exceeded total: received %d of %d items", itemsSeen, expectedItems))
 		}
 		if strings.TrimSpace(pageItems.Links.Next) == "" && itemsTotalKnown && itemsSeen != expectedItems {
-			return fmt.Errorf("review submission items response is incomplete: received %d of %d items", itemsSeen, expectedItems)
+			return inconsistentReviewListError(fmt.Errorf("review submission items response is incomplete: received %d of %d items", itemsSeen, expectedItems))
 		}
 		return nil
 	}

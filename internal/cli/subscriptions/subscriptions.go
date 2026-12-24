@@ -1222,6 +1222,9 @@ Examples:
 
 			if *resolved {
 				resp, err := fetchResolvedSubscriptionPrices(ctx, d, client, id, *limit, *next, subscriptionPricingToday(d), planTypeFilter, territoryFilter)
+				if unreadable, ok := errors.AsType[*shared.UnreadablePricesError](err); ok {
+					resp.Unreadable, err = unreadable.IDs, nil
+				}
 				if err != nil {
 					return withIDRecovery(fmt.Errorf("subscriptions prices list: failed to resolve: %w", err))
 				}
@@ -1569,7 +1572,8 @@ func findMatchingSubscriptionPrice(ctx context.Context, d *shared.Deps, client *
 			}
 			if ambiguousTerritories[targetTerritory] {
 				const recovery = "Inspect the full schedule with asc subscriptions pricing prices list --subscription-id SUBSCRIPTION_ID --territory TERRITORY --paginate. Verify the price for new subscribers in App Store Connect before changing prices. Use --start-date only when you intend to schedule a future change."
-				return nil, shared.WithRecoveryHints(fmt.Errorf("subscription %s has ambiguous current prices for %s", subID, targetTerritory), recovery, recovery)
+				ambiguous := shared.NewValidationError(fmt.Errorf("subscription %s has ambiguous current prices for %s", subID, targetTerritory))
+				return nil, shared.WithRecoveryHints(shared.WithDiagnostic(ambiguous, shared.DiagnosticStateNotReady, ""), recovery, recovery)
 			}
 			for _, price := range candidates {
 				current := currentPrices[verifiedSubscriptionPriceTerritory(price.Relationships)]

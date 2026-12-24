@@ -69,7 +69,6 @@ var (
 	securityKeyAvailableFn         = securitykey.Available
 	errSecurityKeyPreflight        = errors.New("security-key preflight failed")
 	signalProcessInterruptFn       = signalProcessInterrupt
-	termReadPasswordFn             = term.ReadPassword
 	termIsTerminalFn               = term.IsTerminal
 	tryResumeSessionFn             = webcore.TryResumeSession
 	tryResumeSessionFromSourceFn   = webcore.TryResumeSessionFromSource
@@ -282,39 +281,33 @@ func readPasswordFromEnv() string {
 	return os.Getenv(webPasswordEnv)
 }
 
-func readPasswordFromTerminal(ctx context.Context, terminal *os.File, writer io.Writer, closeTerminal bool) (string, error) {
-	if terminal == nil {
-		return "", passwordPromptError("password prompt unavailable")
-	}
-	if closeTerminal {
-		defer func() { _ = terminal.Close() }()
-	}
-	if writer == nil {
-		return "", passwordPromptError("password prompt unavailable")
-	}
-	if _, err := fmt.Fprint(writer, "Apple Account password: "); err != nil {
-		return "", passwordPromptError("password prompt unavailable")
-	}
+var errTerminalPromptUnavailable = errors.New("terminal prompt unavailable")
 
+// readHiddenTerminalLine prompts for one line without echoing it. Ctrl-C and a
+// canceled ctx return an error that wraps the context error.
+func readHiddenTerminalLine(ctx context.Context, terminal *os.File, writer io.Writer, prompt string) (string, error) {
+	if terminal == nil || writer == nil {
+		return "", errTerminalPromptUnavailable
+	}
+	// Raw mode comes first so nothing typed after the prompt appears is echoed.
 	oldState, err := term.MakeRaw(int(terminal.Fd()))
 	if err != nil {
-		_, _ = fmt.Fprintln(writer)
-		return "", passwordPromptError("failed to read password")
+		return "", err
 	}
 	defer func() {
 		_ = term.Restore(int(terminal.Fd()), oldState)
 		_, _ = fmt.Fprintln(writer)
 	}()
+	if _, err := fmt.Fprint(writer, prompt); err != nil {
+		return "", errTerminalPromptUnavailable
+	}
 
-	passwordBytes := make([]byte, 0, 64)
+	line := make([]byte, 0, 64)
 	readBuf := make([]byte, 1)
 	for {
 		n, err := readTerminalByteWithContext(ctx, terminal, readBuf)
 		if err != nil {
-			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-				return "", fmt.Errorf("password prompt interrupted: %w", err)
-			}
-			return "", passwordPromptError("failed to read password")
+			return "", err
 		}
 		if n == 0 {
 			continue
@@ -322,33 +315,49 @@ func readPasswordFromTerminal(ctx context.Context, terminal *os.File, writer io.
 
 		switch readBuf[0] {
 		case '\r', '\n':
-			password := string(passwordBytes)
-			if !webPasswordProvided(password) {
-				return "", passwordPromptError("password is required")
-			}
-			return password, nil
+			return string(line), nil
 		case 3:
 			// Raw mode consumes VINTR as a byte, so re-emit SIGINT to preserve
 			// top-level cancellation behavior for the rest of the CLI lifecycle.
 			_ = signalProcessInterruptFn()
-			return "", fmt.Errorf("password prompt interrupted: %w", context.Canceled)
+			return "", context.Canceled
 		case 4:
-			if len(passwordBytes) == 0 {
-				return "", fmt.Errorf("password prompt interrupted: %w", context.Canceled)
+			if len(line) == 0 {
+				return "", context.Canceled
 			}
-			password := string(passwordBytes)
-			if !webPasswordProvided(password) {
-				return "", passwordPromptError("password is required")
-			}
-			return password, nil
+			return string(line), nil
 		case 8, 127:
-			if len(passwordBytes) > 0 {
-				passwordBytes = passwordBytes[:len(passwordBytes)-1]
+			if len(line) > 0 {
+				line = line[:len(line)-1]
 			}
+		case 21:
+			line = line[:0]
 		default:
-			passwordBytes = append(passwordBytes, readBuf[0])
+			line = append(line, readBuf[0])
 		}
 	}
+}
+
+func terminalPromptInterrupted(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
+func readPasswordFromTerminal(ctx context.Context, terminal *os.File, writer io.Writer, closeTerminal bool) (string, error) {
+	if closeTerminal {
+		defer func() { _ = terminal.Close() }()
+	}
+	password, err := readHiddenTerminalLine(ctx, terminal, writer, "Apple Account password: ")
+	switch {
+	case terminalPromptInterrupted(err):
+		return "", fmt.Errorf("password prompt interrupted: %w", err)
+	case errors.Is(err, errTerminalPromptUnavailable):
+		return "", passwordPromptError("password prompt unavailable")
+	case err != nil:
+		return "", passwordPromptError("failed to read password")
+	case !webPasswordProvided(password):
+		return "", passwordPromptError("password is required")
+	}
+	return password, nil
 }
 
 // passwordPromptError reports a password prompt that produced no password.
@@ -370,19 +379,17 @@ func promptPasswordInteractive(ctx context.Context) (string, error) {
 	return "", nil
 }
 
-func readTwoFactorCodeFromTerminalFD(fd int, writer io.Writer) (string, error) {
-	if writer == nil {
+func readTwoFactorCodeFromTerminal(ctx context.Context, terminal *os.File, writer io.Writer) (string, error) {
+	line, err := readHiddenTerminalLine(ctx, terminal, writer, "Two-factor code required. Enter 2FA code: ")
+	switch {
+	case terminalPromptInterrupted(err):
+		return "", fmt.Errorf("2fa prompt interrupted: %w", err)
+	case errors.Is(err, errTerminalPromptUnavailable):
 		return "", fmt.Errorf("2fa %w: unable to prompt for code", inputerror.ErrRequired)
-	}
-	if _, err := fmt.Fprint(writer, "Two-factor code required. Enter 2FA code: "); err != nil {
-		return "", fmt.Errorf("2fa %w: unable to prompt for code", inputerror.ErrRequired)
-	}
-	codeBytes, err := termReadPasswordFn(fd)
-	_, _ = fmt.Fprintln(writer)
-	if err != nil {
+	case err != nil:
 		return "", fmt.Errorf("2fa %w: failed to read 2fa code", inputerror.ErrRequired)
 	}
-	code := strings.TrimSpace(string(codeBytes))
+	code := strings.TrimSpace(line)
 	if code == "" {
 		return "", fmt.Errorf("2fa %w: empty 2fa code", inputerror.ErrRequired)
 	}
@@ -391,13 +398,13 @@ func readTwoFactorCodeFromTerminalFD(fd int, writer io.Writer) (string, error) {
 
 var errNoTwoFactorCodeSource = fmt.Errorf("2fa %w: run in a terminal for an interactive prompt, pass --two-factor-code-command, or set %s", inputerror.ErrRequired, webTwoFactorCodeCommandEnv)
 
-func promptTwoFactorCodeInteractive() (string, error) {
+func promptTwoFactorCodeInteractive(ctx context.Context) (string, error) {
 	if tty, err := openTTYFn(); err == nil {
 		defer func() { _ = tty.Close() }()
-		return readTwoFactorCodeFromTerminalFD(int(tty.Fd()), tty)
+		return readTwoFactorCodeFromTerminal(ctx, tty, tty)
 	}
 	if termIsTerminalFn(int(os.Stdin.Fd())) {
-		return readTwoFactorCodeFromTerminalFD(int(os.Stdin.Fd()), os.Stderr)
+		return readTwoFactorCodeFromTerminal(ctx, os.Stdin, os.Stderr)
 	}
 	return "", errNoTwoFactorCodeSource
 }
@@ -1011,7 +1018,11 @@ func loginWithOptionalTwoFactorUsing(ctx context.Context, d *shared.Deps, progre
 			if webPromptsDisabled(ctx) {
 				return "", twoFactorInputError(errNoTwoFactorCodeSource, shared.DiagnosticRequiredInputMissing)
 			}
-			code, err := promptTwoFactorCodeFn()
+			// Typing the code must not consume the request timeout.
+			code, err := promptTwoFactorCodeFn(shared.ContextWithoutTimeout(ctx))
+			if terminalPromptInterrupted(err) {
+				return "", err
+			}
 			if err != nil {
 				return "", twoFactorInputError(err, shared.DiagnosticRequiredInputMissing)
 			}

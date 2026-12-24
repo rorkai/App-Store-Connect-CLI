@@ -1,6 +1,7 @@
 package assets
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -151,6 +152,10 @@ asc video-previews list --version-localization VERSION_LOCALIZATION_ID.
 --no-wait cannot be combined with --asset-library, --time-code, or
 --poll-interval.
 
+If App Store Connect does not finish processing before ASC_UPLOAD_TIMEOUT, the
+command exits non-zero and keeps the uploaded previews. Rerun with
+--skip-existing and without --replace to upload any remaining files.
+
 --time-code sets the poster frame of every uploaded file after Apple finishes
 processing its video, which can take minutes and counts against
 ASC_UPLOAD_TIMEOUT, then checks that Apple reports the requested value.
@@ -286,6 +291,8 @@ Examples:
 	}
 }
 
+var errPreviewHasNoVideo = mediaNotReadyError{"preview has no videoUrl"}
+
 type previewDownloadItem struct {
 	ID          string `json:"id"`
 	PreviewType string `json:"previewType,omitempty"`
@@ -403,6 +410,8 @@ Examples:
 
 			items := make([]previewDownloadItem, 0, 8)
 			var outputRoot *rootfs.Root
+			var failureCause error
+			outputParameter := "--output"
 
 			if idValue != "" {
 				requestCtx, cancel := d.Timeout(ctx)
@@ -423,7 +432,7 @@ Examples:
 					result.Failures = append(result.Failures, previewDownloadFailure{
 						ID:         idValue,
 						OutputPath: outputFile,
-						Error:      "preview has no videoUrl",
+						Error:      errPreviewHasNoVideo.Error(),
 					})
 					result.Total = 1
 					result.Failed = 1
@@ -437,7 +446,7 @@ Examples:
 					); err != nil {
 						return err
 					}
-					return shared.NewReportedError(fmt.Errorf("video-previews download: 1 file failed"))
+					return mediaDownloadFailure("video-previews download: 1 file failed", errPreviewHasNoVideo, "--output")
 				}
 
 				items = append(items, previewDownloadItem{
@@ -447,13 +456,14 @@ Examples:
 					OutputPath: outputFile,
 				})
 			} else {
+				outputParameter = "--output-dir"
 				root, err := rootfs.New(d.OSPath(outputDirValue))
 				if err != nil {
-					return fmt.Errorf("video-previews download: failed to prepare output directory: %w", err)
+					return shared.ClassifyLocalFileError(fmt.Errorf("video-previews download: failed to prepare output directory: %w", err), "--output-dir", shared.DiagnosticInvalidInput)
 				}
 				if err := root.MkdirAll(".", 0o755); err != nil {
 					_ = root.Close()
-					return fmt.Errorf("video-previews download: failed to prepare output directory: %w", err)
+					return shared.ClassifyLocalFileError(fmt.Errorf("video-previews download: failed to prepare output directory: %w", err), "--output-dir", shared.DiagnosticInvalidInput)
 				}
 				defer root.Close()
 				outputRoot = &root
@@ -532,19 +542,20 @@ Examples:
 						destPath := filepath.Join(outputDirValue, relPath)
 
 						videoURL := strings.TrimSpace(preview.Attributes.VideoURL)
-						failureReason := "preview has no videoUrl"
+						var fetchErr error = errPreviewHasNoVideo
 						if videoURL == "" {
 							requestCtx, cancel := d.Timeout(ctx)
 							full, err := client.GetAppPreview(requestCtx, preview.ID)
 							cancel()
 							if err != nil {
-								failureReason = fmt.Sprintf("failed to fetch preview details: %v", err)
+								fetchErr = fmt.Errorf("failed to fetch preview details: %w", err)
 							} else {
 								videoURL = strings.TrimSpace(full.Data.Attributes.VideoURL)
 							}
 						}
 
 						if videoURL == "" {
+							failureCause = cmp.Or(failureCause, fetchErr)
 							items = append(items, previewDownloadItem{
 								ID:          strings.TrimSpace(preview.ID),
 								PreviewType: previewType,
@@ -556,7 +567,7 @@ Examples:
 								ID:          strings.TrimSpace(preview.ID),
 								PreviewType: previewType,
 								OutputPath:  destPath,
-								Error:       failureReason,
+								Error:       fetchErr.Error(),
 							})
 							continue
 						}
@@ -607,6 +618,7 @@ Examples:
 				cancel()
 				item.OutputPath = resolvePath(contentType)
 				if err != nil {
+					failureCause = cmp.Or(failureCause, err)
 					result.Failures = append(result.Failures, previewDownloadFailure{
 						ID:          item.ID,
 						PreviewType: item.PreviewType,
@@ -640,7 +652,7 @@ Examples:
 			}
 
 			if result.Failed > 0 {
-				return shared.NewReportedError(fmt.Errorf("video-previews download: %d file(s) failed", result.Failed))
+				return mediaDownloadFailure(fmt.Sprintf("video-previews download: %d file(s) failed", result.Failed), failureCause, outputParameter)
 			}
 			return nil
 		},
@@ -985,12 +997,20 @@ func readCommittedPreview(ctx context.Context, client *asc.Client, id, checksum 
 		!strings.EqualFold(current.Data.Attributes.SourceFileChecksum, checksum) {
 		return nil
 	}
-	state, _ := previewDeliveryState(current.Data.Attributes)
-	switch state {
-	case "UPLOAD_COMPLETE", "PROCESSING", "COMPLETE":
+	if state, _ := previewDeliveryState(current.Data.Attributes); previewCommitted(state) {
 		return current
 	}
 	return nil
+}
+
+// previewCommitted reports whether App Store Connect accepted the upload and
+// has not failed it.
+func previewCommitted(state string) bool {
+	switch strings.ToUpper(strings.TrimSpace(state)) {
+	case "UPLOAD_COMPLETE", "PROCESSING", "COMPLETE":
+		return true
+	}
+	return false
 }
 
 func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath string) (asc.AssetUploadResultItem, error) {
@@ -1088,7 +1108,11 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 		result.State = waitedState
 	}
 	if err != nil {
-		return result, asc.WithUploadPhase(asc.UploadPhaseProcessing, fmt.Errorf("wait for preview %s processing: %w", created.Data.ID, err))
+		err = fmt.Errorf("wait for preview %s processing: %w", created.Data.ID, err)
+		if previewCommitted(result.State) {
+			err = shared.MediaDeliveryTimeout(fmt.Errorf("%w; the preview was uploaded and App Store Connect may still finish processing it", err), result.State)
+		}
+		return result, asc.WithUploadPhase(asc.UploadPhaseProcessing, err)
 	}
 
 	return result, nil
@@ -1249,6 +1273,9 @@ func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, loc
 	}
 	if err != nil {
 		result.Results, result.Failures = previewUploadFailureReceipt(result.Results, err)
+		if failure, ok := errors.AsType[*previewUploadFailure](err); ok && previewCommitted(failure.Item.State) {
+			err = previewProcessingHint(err, localizationID, failure.Item.AssetID, timeCode)
+		}
 		return result, err
 	}
 
@@ -1294,6 +1321,24 @@ func previewCommitHint(err error) error {
 	return shared.WithRecoveryHints(err, previewCommitRecovery, previewCommitRecovery)
 }
 
+const (
+	previewProcessingRecovery  shared.JSONHint = "Check the preview with asc video-previews list --version-localization VERSION_LOCALIZATION_ID. To upload any remaining files, rerun with --skip-existing and without --replace, which skips the files already uploaded."
+	previewPosterFrameRecovery shared.JSONHint = " When processing finishes, set the poster frame with asc video-previews set-poster-frame --id PREVIEW_ID --time-code TIMECODE."
+)
+
+func previewProcessingHint(err error, localizationID, previewID, timeCode string) error {
+	hint := previewProcessingRecovery
+	replacements := []string{}
+	if timeCode != "" {
+		hint += previewPosterFrameRecovery
+		replacements = append(replacements, "PREVIEW_ID", previewID, "TIMECODE", timeCode)
+	}
+	if quoted, ok := shared.ShellQuoteFlagValue(localizationID); ok {
+		replacements = append(replacements, "VERSION_LOCALIZATION_ID", quoted)
+	}
+	return shared.WithRecoveryTemplate(err, hint, replacements...)
+}
+
 type previewAssetUploadFunc func(context.Context, *asc.Client, string, string) (asc.AssetUploadResultItem, error)
 
 type previewUploadFailure struct {
@@ -1316,7 +1361,9 @@ func (e *previewUploadFailure) Unwrap() error {
 	return e.Err
 }
 
-// UploadPreviewFiles uploads previews and rolls back resources created by this run on failure.
+// UploadPreviewFiles uploads previews and rolls back resources created by this
+// run on failure, except when the wait for a committed preview ends without a
+// result: App Store Connect can still finish that preview, so all are kept.
 // setCreated must be true only when this run created the preview set.
 func UploadPreviewFiles(uploadCtx, rollbackBase context.Context, client *asc.Client, setID string, setCreated bool, files []string) ([]asc.AssetUploadResultItem, []asc.AssetUploadFailureItem, error) {
 	results, err := uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase, shared.ContextWithTimeout, client, setID, setCreated, files, uploadPreviewAsset)
@@ -1359,6 +1406,9 @@ func uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase context.Context, t
 				FilePath: filePath,
 				Item:     item,
 				Err:      err,
+			}
+			if previewCommitted(item.State) {
+				return append(results, item), failure
 			}
 			rollbackItems := make([]asc.AssetUploadResultItem, 0, len(results)+1)
 			rollbackItems = append(rollbackItems, results...)

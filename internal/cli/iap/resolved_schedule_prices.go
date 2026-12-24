@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,9 +14,10 @@ import (
 )
 
 type resolvedIAPPriceCandidate struct {
-	entry iapPriceEntry
-	row   shared.ResolvedPriceRow
-	err   error
+	entry   iapPriceEntry
+	row     shared.ResolvedPriceRow
+	priceID string
+	err     error
 }
 
 type iapSchedulePriceFetcher func(context.Context, string, ...asc.IAPPriceSchedulePricesOption) (*asc.InAppPurchasePricesResponse, error)
@@ -99,14 +101,20 @@ func fetchResolvedIAPSchedulePrices(
 	}
 
 	rows := make([]shared.ResolvedPriceRow, 0, len(candidates))
+	var unreadable []string
 	for _, candidate := range candidates {
 		if candidate.err != nil {
-			return nil, candidate.err
+			if requireComplete {
+				return nil, candidate.err
+			}
+			unreadable = append(unreadable, candidate.priceID)
+			continue
 		}
 		rows = append(rows, candidate.row)
 	}
 	shared.SortResolvedPrices(rows)
-	return &shared.ResolvedPricesResult{Prices: rows}, nil
+	slices.Sort(unreadable)
+	return &shared.ResolvedPricesResult{Prices: rows, Unreadable: unreadable}, nil
 }
 
 func consumeResolvedIAPSchedulePrices(
@@ -181,20 +189,23 @@ func consumeResolvedIAPPricePage(
 		if !entryActiveOn(entry, asOf) {
 			continue
 		}
-		candidate := resolvedIAPPriceCandidate{entry: entry, row: row}
+		candidate := resolvedIAPPriceCandidate{entry: entry, row: row, priceID: item.ID}
+		key := entry.TerritoryID
 		if !ok {
-			if !requireComplete {
-				continue
-			}
 			candidate.err = fmt.Errorf("cannot resolve active price %q (territory %q, price point %q)", item.ID, entry.TerritoryID, entry.PricePointID)
 			if entry.TerritoryID == "" || entry.PricePointID == "" {
-				return candidate.err
+				if requireComplete {
+					return candidate.err
+				}
+				if key == "" {
+					key = "unreadable price " + item.ID
+				}
 			}
 		}
 
-		existing, exists := candidates[entry.TerritoryID]
+		existing, exists := candidates[key]
 		if !exists || iapPriceEntryIsNewer(entry, existing.entry) {
-			candidates[entry.TerritoryID] = candidate
+			candidates[key] = candidate
 		}
 	}
 

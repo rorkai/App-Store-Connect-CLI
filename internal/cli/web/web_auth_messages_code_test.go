@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bufio"
 	"context"
 	"encoding/hex"
 	"errors"
@@ -11,8 +12,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 const (
@@ -504,6 +509,15 @@ func TestWebAuthMessagesCodeReadsRealSQLiteDatabase(t *testing.T) {
 		t.Skip("/usr/bin/sqlite3 is not available")
 	}
 	messagesCodeTestHooks(t, "darwin", runMessagesSQLiteQuery)
+	// Settings of the user's own sqliterc must not reach the output.
+	configHome := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(configHome, "sqlite3"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(configHome, "sqlite3", "sqliterc"), []byte(".stats on\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", configHome)
 
 	dbPath := filepath.Join(t.TempDir(), "chat db's ?.db")
 	now := time.Now()
@@ -535,5 +549,113 @@ func TestWebAuthMessagesCodeReadsRealSQLiteDatabase(t *testing.T) {
 	}
 	if stderr != "" {
 		t.Fatalf("stderr = %q, want empty", stderr)
+	}
+}
+
+func TestWebAuthMessagesCodeWaitsForLockedDatabase(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("Messages code reader is macOS-only")
+	}
+	sqlitePath, err := exec.LookPath("/usr/bin/sqlite3")
+	if err != nil {
+		t.Skip("/usr/bin/sqlite3 is not available")
+	}
+	busyTimeout := messagesCodeBusyTimeout
+	t.Cleanup(func() { messagesCodeBusyTimeout = busyTimeout })
+	messagesCodeBusyTimeout = 0
+
+	dbPath := filepath.Join(t.TempDir(), "chat.db")
+	holder := exec.Command(sqlitePath, "-init", os.DevNull, "-batch", dbPath)
+	stdin, err := holder.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := holder.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := holder.Start(); err != nil {
+		t.Fatal(err)
+	}
+	release := sync.OnceValue(func() error {
+		_ = stdin.Close()
+		return holder.Wait()
+	})
+	t.Cleanup(func() { _ = release() })
+	if _, err := fmt.Fprintf(stdin, "CREATE TABLE message (ROWID INTEGER PRIMARY KEY, text TEXT, attributedBody BLOB, date INTEGER, is_from_me INTEGER);\n"+
+		"INSERT INTO message VALUES (1, 'Your Apple ID Code is: 771204', NULL, %d, 0);\nBEGIN EXCLUSIVE;\nSELECT 'held';\n", messagesNanos(time.Now())); err != nil {
+		t.Fatal(err)
+	}
+	if line, err := bufio.NewReader(stdout).ReadString('\n'); err != nil || line != "held\n" {
+		t.Fatalf("lock holder answered %q, %v", line, err)
+	}
+
+	reads := 0
+	messagesCodeTestHooks(t, "darwin", func(ctx context.Context, path, query string) ([]byte, error) {
+		reads++
+		out, err := runMessagesSQLiteQuery(ctx, path, query)
+		if releaseErr := release(); releaseErr != nil {
+			t.Errorf("release lock: %v", releaseErr)
+		}
+		return out, err
+	})
+	got, _, err := runMessagesCodeCommand(t, "--db", dbPath, "--timeout", "30s")
+	if err != nil || got != "771204\n" || reads != 2 {
+		t.Fatalf("got the code: %t after %d reads, error = %v; want it on the read after the lock", got == "771204\n", reads, err)
+	}
+}
+
+func TestWaitForAppleMessagesCodeEndsWhileLocked(t *testing.T) {
+	for _, code := range []int{5, 6, 261} {
+		t.Run(fmt.Sprint(code), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				messagesCodeTestHooks(t, "darwin", func(ctx context.Context, path, query string) ([]byte, error) {
+					return nil, newMessagesSQLiteError(fmt.Sprintf("Error: stepping, database is locked (%d)", code))
+				})
+				d, _, _ := newWebTestDeps()
+				start := time.Now()
+				_, err := waitForAppleMessagesCode(context.Background(), d, "chat.db", start, "now", 10*time.Second)
+				diagnostic, _ := shared.DiagnosticFromError(err)
+				if err == nil || !strings.Contains(err.Error(), "still locked") || diagnostic.Code != shared.DiagnosticStateNotReady || shared.JSONRecoveryHint(err) == "" {
+					t.Fatalf("error = %v (%+v), want the lock with a type and a next step", err, diagnostic)
+				}
+				if waited := time.Since(start); waited != 10*time.Second {
+					t.Fatalf("waited %s, want the whole timeout", waited)
+				}
+
+				ctx, cancel := context.WithCancel(context.Background())
+				time.AfterFunc(time.Second+time.Millisecond, cancel)
+				start = time.Now()
+				if _, err := waitForAppleMessagesCode(ctx, d, "chat.db", start, "now", 10*time.Second); !errors.Is(err, context.Canceled) {
+					t.Fatalf("error = %v, want cancellation", err)
+				}
+				if waited := time.Since(start); waited != time.Second+time.Millisecond {
+					t.Fatalf("canceled after %s, want at once", waited)
+				}
+			})
+		})
+	}
+}
+
+func TestWebAuthMessagesCodeRejectsOtherFiles(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("Messages code reader is macOS-only")
+	}
+	if _, err := exec.LookPath("/usr/bin/sqlite3"); err != nil {
+		t.Skip("/usr/bin/sqlite3 is not available")
+	}
+	for name, content := range map[string]string{"empty": "", "not a database": strings.Repeat("plain text ", 100)} {
+		t.Run(name, func(t *testing.T) {
+			messagesCodeTestHooks(t, "darwin", runMessagesSQLiteQuery)
+			dbPath := filepath.Join(t.TempDir(), "chat.db")
+			if err := os.WriteFile(dbPath, []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, _, err := runMessagesCodeCommand(t, "--db", dbPath)
+			diagnostic, _ := shared.DiagnosticFromError(err)
+			if diagnostic.Code != shared.DiagnosticFileInvalidFormat || diagnostic.Parameter != "--db" || shared.JSONRecoveryHint(err) == "" {
+				t.Fatalf("error = %v (%+v), want a typed --db failure with a next step", err, diagnostic)
+			}
+		})
 	}
 }
