@@ -114,7 +114,12 @@ func UploadCommitMayHaveApplied(ctx context.Context, err error) bool {
 		return false
 	}
 	if apiErr, ok := errors.AsType[*APIError](err); ok {
-		return apiErr.StatusCode == http.StatusRequestTimeout || apiErr.StatusCode >= 500 ||
+		if apiErr.StatusCode == http.StatusTooManyRequests {
+			return false
+		}
+		// Without a code the answer was cut off or did not come from App Store
+		// Connect, so its status alone does not prove a refusal.
+		return apiErr.StatusCode == http.StatusRequestTimeout || apiErr.StatusCode >= 500 || len(apiErr.AllCodes) == 0 ||
 			(apiErr.StatusCode == http.StatusConflict && len(apiErr.AllCodes) == 1 && apiErr.AllCodes[0] == "STATE_ERROR")
 	}
 	_, invalidJSON := errors.AsType[*json.SyntaxError](err)
