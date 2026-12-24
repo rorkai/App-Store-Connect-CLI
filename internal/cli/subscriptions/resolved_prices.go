@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,11 +17,14 @@ type resolvedSubscriptionPriceCandidate struct {
 	row       shared.ResolvedPriceRow
 	startAt   *time.Time
 	preserved bool
+	// unreadable marks a price whose territory, price point or amount is missing.
+	unreadable bool
 }
 
 // fetchResolvedSubscriptionPrices returns each territory's price that applies
 // on date, a pricing date such as subscriptionPricingToday() or a scheduled
-// start date.
+// start date. When some of those prices could not be read, it returns the others
+// together with a *shared.UnreadablePricesError.
 func fetchResolvedSubscriptionPrices(
 	ctx context.Context,
 	d *shared.Deps,
@@ -95,11 +99,21 @@ func fetchResolvedSubscriptionPrices(
 	}
 
 	rows := make([]shared.ResolvedPriceRow, 0, len(candidates))
+	var unreadable []string
 	for _, candidate := range candidates {
+		if candidate.unreadable {
+			unreadable = append(unreadable, candidate.row.PriceID)
+			continue
+		}
 		rows = append(rows, candidate.row)
 	}
 	shared.SortResolvedPrices(rows)
-	return &shared.ResolvedPricesResult{Prices: rows}, nil
+	result := &shared.ResolvedPricesResult{Prices: rows}
+	if len(unreadable) > 0 {
+		slices.Sort(unreadable)
+		return result, &shared.UnreadablePricesError{IDs: unreadable}
+	}
+	return result, nil
 }
 
 func resolvedSubscriptionPricesQuery(limit int, planType asc.SubscriptionPlanType, territory string) url.Values {
@@ -136,19 +150,8 @@ func consumeResolvedSubscriptionPricePage(
 
 	for _, price := range page.Data {
 		territoryID := extractSubscriptionPriceRelationshipID(price, "territory")
-		if territoryID == "" {
-			continue
-		}
-
 		pricePointID := extractSubscriptionPriceRelationshipID(price, "subscriptionPricePoint")
-		if pricePointID == "" {
-			continue
-		}
-
-		value, ok := values[pricePointID]
-		if !ok {
-			continue
-		}
+		value, readable := values[pricePointID]
 
 		startAt := parseSubscriptionPricingDate(price.Attributes.StartDate)
 		if !shared.PriceActiveOn(startAt, nil, date) {
@@ -178,11 +181,15 @@ func consumeResolvedSubscriptionPricePage(
 				StartDate:     strings.TrimSpace(price.Attributes.StartDate),
 				Preserved:     boolPtr(price.Attributes.Preserved),
 			},
-			startAt:   startAt,
-			preserved: price.Attributes.Preserved,
+			startAt:    startAt,
+			preserved:  price.Attributes.Preserved,
+			unreadable: territoryID == "" || !readable,
 		}
 
 		candidateKey := resolvedSubscriptionPriceCandidateKey(territoryID, rowPlanType)
+		if territoryID == "" {
+			candidateKey = "unreadable price " + price.ID
+		}
 		existing, ok := candidates[candidateKey]
 		if !ok || subscriptionResolvedCandidateIsNewer(candidate, existing) {
 			candidates[candidateKey] = candidate

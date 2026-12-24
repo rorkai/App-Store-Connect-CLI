@@ -161,6 +161,9 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("subscriptions pricing monthly-commitment enable: failed to fetch upfront price: %w", err)
 			}
+			if summary.priceErr != nil {
+				return fmt.Errorf("subscriptions pricing monthly-commitment enable: upfront price in %s: %w", priceTerritoryID, summary.priceErr)
+			}
 			if summary.CurrentPrice == nil || strings.TrimSpace(summary.CurrentPrice.Amount) == "" {
 				return fmt.Errorf("subscriptions pricing monthly-commitment enable: %w", missingUpfrontPriceError(
 					fmt.Errorf("current upfront price is missing for %s", priceTerritoryID), id, []string{priceTerritoryID}, "--price-territory"))

@@ -28,6 +28,25 @@ type ResolvedPriceRow struct {
 // ResolvedPricesResult is the command-local response envelope for --resolved pricing.
 type ResolvedPricesResult struct {
 	Prices []ResolvedPriceRow `json:"prices"`
+	// Unreadable lists the IDs of current prices that are left out of Prices.
+	Unreadable []string `json:"-"`
+}
+
+// UnreadablePricesError names prices in an App Store Connect response whose
+// territory, price point or amount could not be read.
+type UnreadablePricesError struct{ IDs []string }
+
+func (e *UnreadablePricesError) Error() string {
+	const maxNamed = 5
+	quoted := make([]string, 0, maxNamed)
+	for _, id := range e.IDs[:min(len(e.IDs), maxNamed)] {
+		quoted = append(quoted, fmt.Sprintf("%q", id))
+	}
+	message := "could not read price " + strings.Join(quoted, ", ")
+	if more := len(e.IDs) - maxNamed; more > 0 {
+		message += fmt.Sprintf(" and %d more", more)
+	}
+	return message
 }
 
 // SortResolvedPrices orders prices deterministically for stable output.
@@ -52,6 +71,9 @@ func SortResolvedPrices(rows []ResolvedPriceRow) {
 }
 
 func printResolvedPricesTo(out, errOut io.Writer, result *ResolvedPricesResult, format string, pretty bool) error {
+	if result != nil && len(result.Unreadable) > 0 {
+		fmt.Fprintf(errOut, "Warning: %v; the list may be incomplete\n", &UnreadablePricesError{IDs: result.Unreadable})
+	}
 	return printOutputWithRenderersTo(
 		out,
 		errOut,
