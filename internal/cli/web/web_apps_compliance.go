@@ -329,15 +329,15 @@ func classifyWebAppComplianceRefusal(err error, appID string, declaration webcor
 		err = shared.WithRecoveryTemplate(err, `Nothing was saved. Check the status with asc web apps compliance list --app "APP_ID", and answer again once Apple has verified the current answer.`, "APP_ID", appID)
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "--requirement")
 	case webcore.AppComplianceFileTypeRefused:
-		flagName := "--proof"
+		var flagName shared.JSONHint = "--proof"
 		switch refused.File {
 		case declaration.Report:
 			flagName = "--report"
 		case declaration.ThirdPartyAuthorization:
 			flagName = "--third-party-authorization"
 		}
-		err = shared.WithJSONRecoveryHint(err, "Nothing was saved. Convert the file passed to "+shared.JSONHint(flagName)+" to a type Apple's form accepts, such as .pdf.")
-		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFileInvalidFormat, flagName)
+		err = shared.WithJSONRecoveryHint(err, "Nothing was saved. Convert the file passed to "+flagName+" to a type Apple's form accepts, such as .pdf.")
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFileInvalidFormat, string(flagName))
 	default:
 		const hint = "Nothing was saved. Answer this requirement on the app's App Compliance page in App Store Connect."
 		return shared.WithDiagnostic(shared.WithRecoveryHints(err, hint, hint), shared.DiagnosticRequestFailed, "")
