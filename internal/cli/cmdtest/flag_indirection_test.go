@@ -226,13 +226,21 @@ func TestPrintedCommandsRepeatTypedFlagValues(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_MAX_RETRIES", "0")
 	t.Setenv("ASC_TEST_NOTES", contents)
+	t.Setenv("ASC_TEST_NOTES ", contents)
+	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
 	t.Chdir(t.TempDir())
 	if err := os.WriteFile("notes.txt", []byte(contents+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	writeBuildUploadReconciliationIPA(t, "app.ipa")
+	schema := writeCloudKitSchema(t, cloudKitProductionCKDB)
+	var cloudKitRequests []cloudKitSchemaRequest
+	cloudKit := cloudKitSchemaFake(t, &cloudKitRequests, cloudKitSchemaApple)
 
 	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if strings.Contains(req.URL.Path, "/teams/TEAM123/") {
+			return cloudKit.RoundTrip(req)
+		}
 		if resp, err, ok := respondToPublishAppLookup(t, req); ok {
 			return resp, err
 		}
@@ -272,8 +280,9 @@ func TestPrintedCommandsRepeatTypedFlagValues(t *testing.T) {
 		{"iap versions localizations create", "--description", []string{"iap", "versions", "localizations", "create", "--version-id", "ver-1", "--locale", "en-US", "--name", "Gems"}, 2},
 		{"storekit performance start", "--bundle-id", []string{"storekit", "retention-messaging", "performance", "start", "--original-transaction-id", "2000000000000000", "--environment", "sandbox", "--wait"}, 1},
 		{"auth token", "--name", []string{"auth", "token"}, 1},
+		{"cloudkit schema import", "--container", []string{"cloudkit", "schema", "import", "--team-id", "TEAM123", "--file", schema}, 1},
 	} {
-		for _, typed := range []string{"@file:notes.txt", "@env:ASC_TEST_NOTES", "@@env:ASC_TEST_NOTES"} {
+		for _, typed := range []string{"@file:notes.txt", "@env:ASC_TEST_NOTES", "@env:ASC_TEST_NOTES ", "@@env:ASC_TEST_NOTES"} {
 			t.Run(command.name+" "+typed, func(t *testing.T) {
 				_, stderr, code := runWithDeps(t, stubClient(t, transport), append(command.args[:len(command.args):len(command.args)], command.flag, typed)...)
 				if code == cmd.ExitSuccess {

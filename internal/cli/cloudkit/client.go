@@ -105,9 +105,9 @@ func resolveTeamID(ctx context.Context, d *shared.Deps, client *cloudkitcore.Man
 // or resolved when the flag was not passed, as one shell argument. A value no
 // quoting makes safe in every shell becomes placeholder.
 func printedFlag(d *shared.Deps, fs *flag.FlagSet, name, resolved, placeholder string) string {
-	value := strings.TrimSpace(d.TypedFlagValue(fs.Lookup(name)))
-	if value == "" {
-		value = resolved
+	value := d.TypedFlagValue(fs.Lookup(name))
+	if strings.TrimSpace(value) == "" {
+		value = shared.EscapeFlagValue(resolved)
 	}
 	quoted, ok := shared.ShellQuote(value)
 	if !ok {

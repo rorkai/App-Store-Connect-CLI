@@ -489,10 +489,10 @@ func performanceWaitHint(d *shared.Deps, fs *flag.FlagSet, requestID string) str
 	command := "asc storekit retention-messaging performance wait --environment sandbox"
 	for _, selector := range []struct{ flag, value string }{
 		{"--request-id", strings.TrimSpace(requestID)},
-		{"--storekit-profile", strings.TrimSpace(d.TypedFlagValue(fs.Lookup("storekit-profile")))},
-		{"--bundle-id", strings.TrimSpace(d.TypedFlagValue(fs.Lookup("bundle-id")))},
+		{"--storekit-profile", d.TypedFlagValue(fs.Lookup("storekit-profile"))},
+		{"--bundle-id", d.TypedFlagValue(fs.Lookup("bundle-id"))},
 	} {
-		if selector.value == "" && selector.flag != "--request-id" {
+		if strings.TrimSpace(selector.value) == "" && selector.flag != "--request-id" {
 			continue
 		}
 		quoted, ok := shared.ShellQuote(selector.value)
