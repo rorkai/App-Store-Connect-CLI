@@ -1279,7 +1279,7 @@ func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, loc
 	if err != nil {
 		result.Results, result.Failures = previewUploadFailureReceipt(result.Results, err)
 		if failure, ok := errors.AsType[*previewUploadFailure](err); ok && previewCommitted(failure.Item.State) {
-			err = previewProcessingHint(err, localizationID, failure.Item.AssetID, timeCode)
+			err = previewProcessingHint(err, localizationID, uploadedResults, timeCode)
 		}
 		return result, err
 	}
@@ -1328,15 +1328,20 @@ func previewCommitHint(err error) error {
 
 const (
 	previewProcessingRecovery  shared.JSONHint = "Check the preview with asc video-previews list --version-localization VERSION_LOCALIZATION_ID. To upload any remaining files, rerun with --skip-existing and without --replace, which skips the files already uploaded."
-	previewPosterFrameRecovery shared.JSONHint = " When processing finishes, set the poster frame with asc video-previews set-poster-frame --id PREVIEW_ID --time-code TIMECODE."
+	previewPosterFrameRecovery shared.JSONHint = " That rerun does not set the poster frame of the files it skips. When processing finishes, set it on every preview this run uploaded: " + previewSetFrameCommand
+	previewSetFrameCommand                     = "asc video-previews set-poster-frame --id PREVIEW_ID --time-code TIMECODE"
 )
 
-func previewProcessingHint(err error, localizationID, previewID, timeCode string) error {
+func previewProcessingHint(err error, localizationID string, kept []asc.AssetUploadResultItem, timeCode string) error {
 	hint := previewProcessingRecovery
 	replacements := []string{}
 	if timeCode != "" {
 		hint += previewPosterFrameRecovery
-		replacements = append(replacements, "PREVIEW_ID", previewID, "TIMECODE", timeCode)
+		commands := make([]string, len(kept))
+		for i, item := range kept {
+			commands[i] = strings.NewReplacer("PREVIEW_ID", item.AssetID, "TIMECODE", timeCode).Replace(previewSetFrameCommand)
+		}
+		replacements = append(replacements, previewSetFrameCommand, strings.Join(commands, "; "))
 	}
 	if quoted, ok := shared.ShellQuoteFlagValue(localizationID); ok {
 		replacements = append(replacements, "VERSION_LOCALIZATION_ID", quoted)

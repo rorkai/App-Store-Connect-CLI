@@ -101,6 +101,7 @@ func TestWaitForPreviewDeliverySurvivesTransientStatusFailure(t *testing.T) {
 
 // Catches a processing wait that runs out deleting the uploaded previews: with
 // --replace the set would end up empty, and a rerun would upload them again.
+// Also catches a hint that leaves an earlier preview without its poster frame.
 func TestVideoPreviewsUploadKeepsPreviewsStillProcessingAtTheDeadline(t *testing.T) {
 	t.Setenv("ASC_UPLOAD_TIMEOUT", "5m")
 	dir := t.TempDir()
@@ -167,7 +168,7 @@ func TestVideoPreviewsUploadKeepsPreviewsStillProcessingAtTheDeadline(t *testing
 		return result, err
 	}
 
-	result, err := upload("--replace", "--confirm")
+	result, err := upload("--replace", "--confirm", "--time-code", "00:00:07:00")
 	diagnostic, _ := shared.DiagnosticFromError(err)
 	if !errors.Is(err, context.DeadlineExceeded) || diagnostic.Code != shared.DiagnosticStateNotReady {
 		t.Fatalf("error = %v, diagnostic %+v, want a state_not_ready timeout", err, diagnostic)
@@ -175,6 +176,11 @@ func TestVideoPreviewsUploadKeepsPreviewsStillProcessingAtTheDeadline(t *testing
 	hinted, ok := errors.AsType[*shared.HintedError](err)
 	if !ok || !strings.Contains(hinted.Hint, `asc video-previews list --version-localization LOC_ID`) || !strings.Contains(hinted.Hint, "--skip-existing") {
 		t.Fatalf("hint = %+v, want the status command and --skip-existing", hinted)
+	}
+	for _, id := range []string{"new-1", "new-2"} {
+		if command := "asc video-previews set-poster-frame --id " + id + " --time-code 00:00:07:00"; !strings.Contains(hinted.Hint, command) {
+			t.Fatalf("hint = %q, want %q: the --skip-existing rerun sets no frame on this preview", hinted.Hint, command)
+		}
 	}
 	if len(previews) != 2 || len(result.Results) != 2 || result.Results[0].State != "COMPLETE" || result.Results[1].State != "PROCESSING" || len(result.Failures) != 1 {
 		t.Fatalf("set = %+v, receipt = %+v; want both new previews kept", previews, result)
