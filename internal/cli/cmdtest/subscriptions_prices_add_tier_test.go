@@ -593,6 +593,9 @@ func TestSubscriptionsPricesAdd_ExistingPriceMatchesEffectiveDate(t *testing.T) 
 						!strings.Contains(hint, "before changing prices") || strings.Contains(hint, "8000000003") || strings.Contains(hint, "PP_ID") {
 						t.Fatalf("missing safe price schedule recovery %q", hint)
 					}
+					if diagnostic, _ := shared.DiagnosticFromError(runErr); diagnostic.Code != shared.DiagnosticStateNotReady {
+						t.Fatalf("diagnostic = %+v, want %s", diagnostic, shared.DiagnosticStateNotReady)
+					}
 				}
 				return
 			}
