@@ -116,7 +116,7 @@ func TestRunSigningLocalInputFileFailuresAreClassified(t *testing.T) {
 		{
 			name:             "signing run undecodable identity",
 			args:             run("--identity", junkIdentity, "--profile", profile),
-			wantStderrPrefix: "Error: signing run: preflight: decode identity: pkcs12: ",
+			wantStderrPrefix: "Error: signing run: preflight: decode identity: not a valid PKCS#12 file\n",
 			wantDiagnosis:    shared.DiagnosticFileInvalidFormat,
 			wantParameter:    "--identity",
 		},

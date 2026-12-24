@@ -79,6 +79,10 @@ func TestInspectSigningRunInputsRejectsIneligibleOrMismatchedInputs(t *testing.T
 		wantErr string
 	}{
 		{name: "wrong password", mutate: func(_ *testing.T, fixture *signingRunFixture) { fixture.password = "wrong" }, wantErr: "decode identity"},
+		{name: "password outside PKCS#12 characters", mutate: func(_ *testing.T, fixture *signingRunFixture) { fixture.password = "\U0001F511" }, wantErr: "identity password contains a character that PKCS#12 does not support"},
+		{name: "secret passed as profile", mutate: func(_ *testing.T, fixture *signingRunFixture) {
+			fixture.profile = []byte("A1" + strings.Repeat("x", 49))
+		}, wantErr: "decode signed provisioning profile: not signed CMS data"},
 		{name: "expired profile", options: signingRunFixtureOptions{profileExpired: true}, wantErr: "profile is expired"},
 		{name: "development profile", options: signingRunFixtureOptions{getTaskAllow: true}, wantErr: "development profile"},
 		{name: "no registered devices", options: signingRunFixtureOptions{noDevices: true}, wantErr: "registered devices"},
