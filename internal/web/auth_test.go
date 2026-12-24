@@ -1539,6 +1539,112 @@ func TestClientWriteKeepsStatusOfCutOffErrorAnswer(t *testing.T) {
 	}
 }
 
+func TestSigninRequestsKeepStatusOfCutOffErrorAnswer(t *testing.T) {
+	session := func(client *http.Client) *AuthSession {
+		return &AuthSession{Client: client, ServiceKey: "service-key", AppleIDSessionID: "session-id", SCNT: "scnt"}
+	}
+	hasStatus := func(err error, status int) bool {
+		var answered interface{ HTTPStatusCode() int }
+		return errors.As(err, &answered) && answered.HTTPStatusCode() == status
+	}
+	for _, tc := range []struct {
+		name   string
+		target string
+		status int
+		call   func(context.Context, *http.Client) error
+		want   func(error) bool
+	}{
+		{
+			name: "missing service key", target: "GET /olympus/v1/app/config", status: http.StatusNotFound,
+			call: func(ctx context.Context, client *http.Client) error {
+				_, err := getAuthServiceKey(ctx, client)
+				return err
+			},
+			want: func(err error) bool { return err == nil },
+		},
+		{
+			name: "refused signin init", target: "POST /appleauth/auth/signin/init", status: http.StatusBadRequest,
+			call: func(ctx context.Context, client *http.Client) error {
+				_, _, _, err := startSRPSignin(ctx, client, "user@example.com", "service-key")
+				return err
+			},
+			want: func(err error) bool { return hasStatus(err, http.StatusBadRequest) },
+		},
+		{
+			name: "two-factor challenge", target: "POST /appleauth/auth/signin/complete", status: http.StatusConflict,
+			call: func(ctx context.Context, client *http.Client) error {
+				return signinComplete(ctx, client, "user@example.com", "m1", "m2", nil, "service-key", "")
+			},
+			want: func(err error) bool {
+				challenge, ok := errors.AsType[*TwoFactorRequiredError](err)
+				return ok && challenge.AppleIDSessionID == "answer-session" && challenge.SCNT == "answer-scnt"
+			},
+		},
+		{
+			name: "expired session", target: "GET /olympus/v1/session", status: http.StatusUnauthorized,
+			call: func(ctx context.Context, client *http.Client) error {
+				_, err := getSessionInfo(ctx, client)
+				return err
+			},
+			want: isSessionInfoAuthExpired,
+		},
+		{
+			name: "refused provider selection", target: "POST /olympus/v1/session", status: http.StatusForbidden,
+			call: func(ctx context.Context, client *http.Client) error {
+				return SelectProvider(ctx, session(client), ProviderSelection{ProviderID: 222})
+			},
+			want: func(err error) bool { return hasStatus(err, http.StatusForbidden) },
+		},
+		{
+			name: "refused two-factor options", target: "GET /appleauth/auth", status: http.StatusUnauthorized,
+			call: func(ctx context.Context, client *http.Client) error {
+				_, err := getAuthOptions(ctx, session(client))
+				return err
+			},
+			want: func(err error) bool { return hasStatus(err, http.StatusUnauthorized) },
+		},
+		{
+			name: "stale session after two-factor", target: "GET /appleauth/auth/2sv/trust", status: http.StatusUnauthorized,
+			call: func(ctx context.Context, client *http.Client) error {
+				return finalizeTwoFactor(ctx, session(client))
+			},
+			want: IsStaleSessionAfterTwoFactor,
+		},
+	} {
+		for _, status := range []int{tc.status, http.StatusOK} {
+			t.Run(fmt.Sprintf("%s %d", tc.name, status), func(t *testing.T) {
+				sent := 0
+				client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					if req.Method+" "+req.URL.Path != tc.target {
+						if req.Method == http.MethodHead {
+							return jsonResponse(http.StatusServiceUnavailable, nil, nil), nil
+						}
+						return jsonResponse(http.StatusOK, []byte(`{"provider":{"providerId":111},"availableProviders":[{"providerId":111},{"providerId":222}]}`), nil), nil
+					}
+					sent++
+					// The code asks for a second signin/init when the answer is whole.
+					partial := strings.NewReader(`{"serviceErrors":[{"code":"-900007"}]}`)
+					response := jsonResponse(status, nil, http.Header{"X-Apple-Id-Session-Id": {"answer-session"}, "Scnt": {"answer-scnt"}})
+					response.Body = io.NopCloser(io.MultiReader(partial, iotest.ErrReader(io.ErrUnexpectedEOF)))
+					return response, nil
+				})}
+
+				err := tc.call(context.Background(), client)
+				if status == http.StatusOK {
+					if !errors.Is(err, io.ErrUnexpectedEOF) {
+						t.Fatalf("error = %v, want the cut-off success answer reported as unreadable", err)
+					}
+				} else if !tc.want(err) {
+					t.Fatalf("error = %v, want Apple's status %d kept", err, status)
+				}
+				if sent != 1 {
+					t.Fatalf("request sent %d times, want once", sent)
+				}
+			})
+		}
+	}
+}
+
 func TestResolveWebMinRequestInterval(t *testing.T) {
 	t.Run("default interval", func(t *testing.T) {
 		t.Setenv(webMinRequestIntervalEnv, "")

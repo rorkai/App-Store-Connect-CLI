@@ -940,9 +940,8 @@ func getAuthServiceKey(ctx context.Context, client *http.Client) (string, error)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := readSigninAnswer("auth_service_key", req, resp)
 	if err != nil {
-		logWebAuthHTTP("auth_service_key", req, resp, nil, err)
 		return "", fmt.Errorf("failed to read auth service key response: %w", err)
 	}
 	logWebAuthHTTP("auth_service_key", req, resp, body, nil)
@@ -1447,9 +1446,8 @@ func signinInit(ctx context.Context, client *http.Client, username, aBase64, ser
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	respBody, err := io.ReadAll(resp.Body)
+	respBody, err := readSigninAnswer("signin_init", req, resp)
 	if err != nil {
-		logWebAuthHTTP("signin_init", req, resp, nil, err)
 		return nil, fmt.Errorf("failed to read signin init response: %w", err)
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -1506,9 +1504,8 @@ func signinComplete(ctx context.Context, client *http.Client, username, m1, m2 s
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	respBody, err := io.ReadAll(resp.Body)
+	respBody, err := readSigninAnswer("signin_complete", req, resp)
 	if err != nil {
-		logWebAuthHTTP("signin_complete", req, resp, nil, err)
 		return fmt.Errorf("failed to read signin complete response: %w", err)
 	}
 	if resp.StatusCode == http.StatusOK {
@@ -1533,6 +1530,21 @@ func signinComplete(ctx context.Context, client *http.Client, username, m1, m2 s
 	return newSigninServiceError("signin_complete", resp, respBody, sensitive)
 }
 
+// readSigninAnswer reads the body of a sign-in answer. The status of an error
+// answer is Apple's verdict, so when its body is cut off, the partial body is
+// dropped and the caller reports the status.
+func readSigninAnswer(stage string, req *http.Request, resp *http.Response) ([]byte, error) {
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		logWebAuthHTTP(stage, req, resp, nil, err)
+		if resp.StatusCode >= http.StatusBadRequest {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return body, nil
+}
+
 func getSessionInfo(ctx context.Context, client *http.Client) (*sessionInfo, error) {
 	return getSessionInfoAt(ctx, client, olympusSessionURL)
 }
@@ -1552,9 +1564,8 @@ func getSessionInfoAt(ctx context.Context, client *http.Client, endpoint string)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	respBody, err := io.ReadAll(resp.Body)
+	respBody, err := readSigninAnswer("session_info", req, resp)
 	if err != nil {
-		logWebAuthHTTP("session_info", req, resp, nil, err)
 		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to read session info response: %w", err)}
 	}
 	logWebAuthHTTP("session_info", req, resp, respBody, nil)
@@ -1727,9 +1738,8 @@ func SelectProvider(ctx context.Context, session *AuthSession, selection Provide
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := readSigninAnswer("select_provider", req, resp)
 	if err != nil {
-		logWebAuthHTTP("select_provider", req, resp, nil, err)
 		return fmt.Errorf("failed to read provider selection response: %w", err)
 	}
 	logWebAuthHTTP("select_provider", req, resp, body, nil)
@@ -1791,9 +1801,8 @@ func getAuthOptions(ctx context.Context, session *AuthSession) (*authOptionsResp
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := readSigninAnswer("auth_options", req, resp)
 	if err != nil {
-		logWebAuthHTTP("auth_options", req, resp, nil, err)
 		return nil, fmt.Errorf("failed to read auth options response: %w", err)
 	}
 	logWebAuthHTTP("auth_options", req, resp, body, nil)
@@ -1967,9 +1976,8 @@ func finalizeTwoFactor(ctx context.Context, session *AuthSession) error {
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := readSigninAnswer("finalize_2fa_trust", req, resp)
 	if err != nil {
-		logWebAuthHTTP("finalize_2fa_trust", req, resp, nil, err)
 		return fmt.Errorf("failed to read 2fa trust response: %w", err)
 	}
 	logWebAuthHTTP("finalize_2fa_trust", req, resp, body, nil)
