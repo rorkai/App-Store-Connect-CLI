@@ -29,13 +29,19 @@ func HasFlagValueIndirection(value string) bool {
 		strings.HasPrefix(value, indirectEscapePrefix)
 }
 
-// ShellQuoteFlagValue is ShellQuote for a literal value that a printed command
-// passes to a flag: it also escapes text the flag would read as indirect.
-func ShellQuoteFlagValue(value string) (string, bool) {
+// EscapeFlagValue returns the flag argument that resolves to the literal value:
+// text the flag would read as indirect gets the `@@` escape.
+func EscapeFlagValue(value string) string {
 	if HasFlagValueIndirection(value) {
-		value = "@" + value
+		return "@" + value
 	}
-	return ShellQuote(value)
+	return value
+}
+
+// ShellQuoteFlagValue is ShellQuote for a literal value that a printed command
+// passes to a flag, escaped as EscapeFlagValue does.
+func ShellQuoteFlagValue(value string) (string, bool) {
+	return ShellQuote(EscapeFlagValue(value))
 }
 
 // ResolveFlagValueIndirection expands the value-indirection prefixes shared by
