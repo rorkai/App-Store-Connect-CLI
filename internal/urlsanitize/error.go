@@ -90,6 +90,21 @@ func ClassifyTransportFailure(err error) string {
 	}
 }
 
+// TransportCause returns the transport error in err's chain, or nil when err
+// did not come from a connection.
+func TransportCause(err error) error {
+	if urlErr, ok := errors.AsType[*url.Error](err); ok {
+		return urlErr
+	}
+	if sanitized, ok := errors.AsType[*TransportError](err); ok {
+		return sanitized
+	}
+	if opErr, ok := errors.AsType[*net.OpError](err); ok {
+		return opErr
+	}
+	return nil
+}
+
 // TransportError describes a failed request without repeating the request URL's
 // credentials. Unwrap keeps errors.Is and errors.As usable on the cause.
 type TransportError struct {

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"syscall"
@@ -313,17 +312,8 @@ func IsNetworkFailure(err error) bool {
 	if errors.Is(err, context.Canceled) {
 		return false
 	}
-	var transportErr error
-	if urlErr, ok := errors.AsType[*url.Error](err); ok {
-		transportErr = urlErr
-	} else if sanitized, ok := errors.AsType[*urlsanitize.TransportError](err); ok {
-		transportErr = sanitized
-	} else if opErr, ok := errors.AsType[*net.OpError](err); ok {
-		transportErr = opErr
-	} else {
-		return false
-	}
-	return !errors.Is(transportErr, context.DeadlineExceeded)
+	transportErr := urlsanitize.TransportCause(err)
+	return transportErr != nil && !errors.Is(transportErr, context.DeadlineExceeded)
 }
 
 // TimeoutHint names the setting that bounds the deadline err exceeded, or

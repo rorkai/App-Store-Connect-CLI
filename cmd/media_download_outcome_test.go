@@ -2,11 +2,13 @@ package cmd
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -29,6 +31,7 @@ func TestRunMediaDownloadFailuresKeepTheirCause(t *testing.T) {
 		{"screenshot not processed yet", "screenshots", "", http.StatusOK, false, telemetry.OutcomeExpectedNegative, shared.DiagnosticStateNotReady, "", "asc screenshots list"},
 		{"preview not processed yet", "video-previews", "", http.StatusOK, false, telemetry.OutcomeExpectedNegative, shared.DiagnosticStateNotReady, "", "asc video-previews list"},
 		{"media server refuses the link", "screenshots", screenshotAsset, http.StatusForbidden, false, telemetry.OutcomeAPIClientError, "", "", "refused the download link"},
+		{"media server blocked by the operating system", "screenshots", screenshotAsset, 0, false, telemetry.OutcomeTransportError, "", "", "the connection was blocked"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var serverURL string
@@ -50,6 +53,16 @@ func TestRunMediaDownloadFailuresKeepTheirCause(t *testing.T) {
 			resetReportFlags(t)
 			t.Setenv("ASC_MAX_RETRIES", "0")
 			useOutcomeTestClient(t, server.URL)
+			if test.mediaStatus == 0 {
+				transport := http.DefaultTransport
+				t.Cleanup(func() { http.DefaultTransport = transport })
+				http.DefaultTransport = metadataUsageRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+					if strings.HasPrefix(req.URL.Path, "/media/") {
+						return nil, &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.EPERM)}
+					}
+					return transport.RoundTrip(req)
+				})
+			}
 			output := filepath.Join(t.TempDir(), "media.png")
 			if test.existing {
 				if err := os.WriteFile(output, []byte("mine"), 0o600); err != nil {
