@@ -2,12 +2,15 @@ package auth
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/99designs/keyring"
 
 	authsvc "github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -135,16 +138,42 @@ func TestAuthLoginWithoutNameRefusesToGuessWhenProfilesExist(t *testing.T) {
 }
 
 func TestAuthLoginNameConflictHintNamesOnlyTheStoredProfile(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	isolateLoginEnv(t, home)
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "0")
+	keyPath := writeTempECDSAKeyFile(t)
 	const inWords = "Remove only the existing profile by passing its name to the --name flag of asc auth logout, then retry."
 	expandable := inWords
 	if quoted, ok := shared.ShellQuoteFlagValue("work$HOME"); ok {
 		expandable = "Remove the existing profile with `asc auth logout --name " + quoted + " --confirm` and retry."
 	}
 	for name, want := range map[string]string{"work$HOME": expandable, "work\u202e": inWords} {
-		err := loginStoreError(&authsvc.ProfileNameConflictError{Name: " " + name, Existing: name})
+		// Two stored spellings of one name with different keys make the login
+		// ambiguous.
+		kr := keyring.NewArrayKeyring(nil)
+		for item, keyID := range map[string]string{name: "STORED1234", " " + name: "LEGACY1234"} {
+			data, err := json.Marshal(map[string]string{"key_id": keyID, "issuer_id": defaultNameTestIssuerID, "private_key_path": keyPath})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := kr.Set(keyring.Item{Key: "asc:credential:" + item, Data: data}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		t.Cleanup(authsvc.SetKeyringForTest(kr))
+		cmd := newAuthLoginCommand(newAuthTestDeps())
+		if err := cmd.FlagSet.Parse([]string{"--name", name, "--key-id", defaultNameTestKeyID, "--issuer-id", defaultNameTestIssuerID, "--private-key", keyPath, "--skip-validation"}); err != nil {
+			t.Fatal(err)
+		}
+		err := cmd.Exec(context.Background(), nil)
 		var hinted *shared.HintedError
 		if !errors.As(err, &hinted) || hinted.Hint != want {
 			t.Errorf("error for %q = %v, want hint %q", name, err, want)
+		}
+		if keys, err := kr.Keys(); err != nil || len(keys) != 2 {
+			t.Errorf("keychain items = %q, %v, want both kept", keys, err)
 		}
 	}
 }
