@@ -50,11 +50,16 @@ var (
 	messagesCodeGOOSFn                     = func() string { return runtime.GOOS }
 	messagesCodeQueryFn                    = runMessagesSQLiteQuery
 	messagesCodePollInterval time.Duration = 2 * time.Second
+	// The poll loop reads a locked database again, so sqlite3 itself waits
+	// only briefly. A longer wait could outlast a short --timeout, which would
+	// then report a missing code instead of the lock.
+	messagesCodeBusyTimeout = 500 * time.Millisecond
 
 	appleDomainBoundCodePattern   = &lazyregexp.Regexp{Expr: `(?i)@apple\.com\s+#(\d{6})\b`}
 	appleVerificationCodePattern  = &lazyregexp.Regexp{Expr: `(?i)\bapple\s+(?:account|id)\s+code\s+is:?\s*(\d{6})\b`}
 	foreignDomainBoundCodePattern = &lazyregexp.Regexp{Expr: `@[A-Za-z0-9.-]+\s+#\d{6}\b`}
 	typedstreamNSStringMarker     = []byte("NSString")
+	sqliteResultCodePattern       = &lazyregexp.Regexp{Expr: `\((\d+)\)$`}
 )
 
 // newWebAuthMessagesCodeCommand reads a fresh Apple verification code from the
@@ -210,8 +215,19 @@ func resolveMessagesDBPath(d *shared.Deps, raw string) (string, error) {
 			shared.DiagnosticInvalidInput,
 			"--db",
 		)
+	case info.Size() == 0:
+		return "", notMessagesDatabaseError(abs, errors.New("the file is empty"))
 	}
 	return abs, nil
+}
+
+func notMessagesDatabaseError(dbPath string, err error) error {
+	const hint = "Open Messages on this Mac and sign in to create its database, or point --db at the right chat.db."
+	return shared.WithDiagnostic(
+		shared.NewValidationError(shared.WithRecoveryHints(fmt.Errorf("%s is not a Messages database: %w", dbPath, err), hint, hint)),
+		shared.DiagnosticFileInvalidFormat,
+		"--db",
+	)
 }
 
 func waitForAppleMessagesCode(ctx context.Context, d *shared.Deps, dbPath string, cutoff time.Time, window string, timeout time.Duration) (string, error) {
@@ -219,17 +235,35 @@ func waitForAppleMessagesCode(ctx context.Context, d *shared.Deps, dbPath string
 	defer cancel()
 
 	query := messagesCodeQuery(cutoff)
-	timeoutErr := shared.WithDiagnostic(
+	noCodeErr := shared.WithDiagnostic(
 		shared.NewValidationError(fmt.Errorf("no Apple verification code found in Messages within %s (accepting messages %s); check that the code was sent by SMS and that iPhone Text Message Forwarding is enabled for this Mac", timeout, window)),
 		shared.DiagnosticStateNotReady,
 		"",
 	)
 
+	locked := false
+	timeoutErr := func() error {
+		if !locked {
+			return noCodeErr
+		}
+		const hint = "Another process is using the Messages database. Run the command again, or allow more time with --timeout."
+		return shared.WithDiagnostic(
+			shared.NewValidationError(shared.WithRecoveryHints(fmt.Errorf("the Messages database %s was still locked when the %s timeout ended, so no verification code could be read", dbPath, timeout), hint, hint)),
+			shared.DiagnosticStateNotReady,
+			"",
+		)
+	}
+
 	for {
 		out, err := messagesCodeQueryFn(pollCtx, dbPath, query)
-		if err != nil {
+		sqliteErr, _ := errors.AsType[*messagesSQLiteError](err)
+		// A read stopped by the timeout says nothing about the lock.
+		if err == nil || sqliteErr != nil {
+			locked = sqliteErr.locked()
+		}
+		if err != nil && !sqliteErr.locked() {
 			if pollCtx.Err() != nil && ctx.Err() == nil {
-				return "", timeoutErr
+				return "", timeoutErr()
 			}
 			if ctx.Err() != nil {
 				return "", ctx.Err()
@@ -240,6 +274,9 @@ func waitForAppleMessagesCode(ctx context.Context, d *shared.Deps, dbPath string
 					shared.DiagnosticFilePermissionDenied,
 					"--db",
 				)
+			}
+			if sqliteErr.primaryCode() == sqliteNotADatabase {
+				return "", notMessagesDatabaseError(dbPath, err)
 			}
 			if errors.Is(err, exec.ErrNotFound) {
 				return "", shared.WithDiagnostic(
@@ -262,7 +299,7 @@ func waitForAppleMessagesCode(ctx context.Context, d *shared.Deps, dbPath string
 		case <-ctx.Done():
 			return "", ctx.Err()
 		case <-pollCtx.Done():
-			return "", timeoutErr
+			return "", timeoutErr()
 		case <-d.After(messagesCodePollInterval):
 		}
 	}
@@ -309,6 +346,44 @@ func messagesCodeQuery(cutoff time.Time) string {
 	)
 }
 
+const (
+	sqliteBusy         = 5
+	sqliteLocked       = 6
+	sqliteNotADatabase = 26
+)
+
+// messagesSQLiteError is a query that sqlite3 failed. The shell exits with 1
+// for every failure and names SQLite's result code only at the end of its
+// message; code is 0 when it names none.
+type messagesSQLiteError struct {
+	code   int
+	detail string
+}
+
+func newMessagesSQLiteError(detail string) *messagesSQLiteError {
+	err := &messagesSQLiteError{detail: detail}
+	if match := sqliteResultCodePattern.FindStringSubmatch(detail); match != nil {
+		err.code, _ = strconv.Atoi(match[1])
+	}
+	return err
+}
+
+func (e *messagesSQLiteError) Error() string { return "sqlite3 failed: " + e.detail }
+
+// primaryCode drops the detail that extended result codes keep above the low
+// byte.
+func (e *messagesSQLiteError) primaryCode() int {
+	if e == nil {
+		return 0
+	}
+	return e.code & 0xff
+}
+
+func (e *messagesSQLiteError) locked() bool {
+	code := e.primaryCode()
+	return code == sqliteBusy || code == sqliteLocked
+}
+
 func runMessagesSQLiteQuery(ctx context.Context, dbPath, query string) ([]byte, error) {
 	sqlitePath, err := lookupMessagesSQLite()
 	if err != nil {
@@ -316,12 +391,14 @@ func runMessagesSQLiteQuery(ctx context.Context, dbPath, query string) ([]byte, 
 	}
 	uri := (&url.URL{Scheme: "file", Path: dbPath, RawQuery: "mode=ro"}).String()
 	cmd := exec.CommandContext(ctx, sqlitePath,
+		// Skip the user's sqliterc, which can add lines to the output.
+		"-init", os.DevNull,
 		"-readonly",
 		"-batch",
 		"-noheader",
 		"-list",
 		"-separator", "|",
-		"-cmd", ".timeout 2000",
+		"-cmd", fmt.Sprintf(".timeout %d", messagesCodeBusyTimeout.Milliseconds()),
 		uri,
 		query,
 	)
@@ -333,7 +410,7 @@ func runMessagesSQLiteQuery(ctx context.Context, dbPath, query string) ([]byte, 
 			return nil, ctxErr
 		}
 		if detail := strings.TrimSpace(stderr.String()); detail != "" {
-			return nil, fmt.Errorf("sqlite3 failed: %s", detail)
+			return nil, newMessagesSQLiteError(detail)
 		}
 		return nil, fmt.Errorf("sqlite3 failed: %w", err)
 	}
