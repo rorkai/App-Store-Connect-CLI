@@ -1,6 +1,7 @@
 package assets
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -286,6 +287,8 @@ Examples:
 	}
 }
 
+var errPreviewHasNoVideo = mediaNotReadyError{"preview has no videoUrl"}
+
 type previewDownloadItem struct {
 	ID          string `json:"id"`
 	PreviewType string `json:"previewType,omitempty"`
@@ -403,6 +406,8 @@ Examples:
 
 			items := make([]previewDownloadItem, 0, 8)
 			var outputRoot *rootfs.Root
+			var failureCause error
+			outputParameter := "--output"
 
 			if idValue != "" {
 				requestCtx, cancel := d.Timeout(ctx)
@@ -423,7 +428,7 @@ Examples:
 					result.Failures = append(result.Failures, previewDownloadFailure{
 						ID:         idValue,
 						OutputPath: outputFile,
-						Error:      "preview has no videoUrl",
+						Error:      errPreviewHasNoVideo.Error(),
 					})
 					result.Total = 1
 					result.Failed = 1
@@ -437,7 +442,7 @@ Examples:
 					); err != nil {
 						return err
 					}
-					return shared.NewReportedError(fmt.Errorf("video-previews download: 1 file failed"))
+					return mediaDownloadFailure("video-previews download: 1 file failed", errPreviewHasNoVideo, "--output")
 				}
 
 				items = append(items, previewDownloadItem{
@@ -447,13 +452,14 @@ Examples:
 					OutputPath: outputFile,
 				})
 			} else {
+				outputParameter = "--output-dir"
 				root, err := rootfs.New(d.OSPath(outputDirValue))
 				if err != nil {
-					return fmt.Errorf("video-previews download: failed to prepare output directory: %w", err)
+					return shared.ClassifyLocalFileError(fmt.Errorf("video-previews download: failed to prepare output directory: %w", err), "--output-dir", shared.DiagnosticInvalidInput)
 				}
 				if err := root.MkdirAll(".", 0o755); err != nil {
 					_ = root.Close()
-					return fmt.Errorf("video-previews download: failed to prepare output directory: %w", err)
+					return shared.ClassifyLocalFileError(fmt.Errorf("video-previews download: failed to prepare output directory: %w", err), "--output-dir", shared.DiagnosticInvalidInput)
 				}
 				defer root.Close()
 				outputRoot = &root
@@ -532,19 +538,20 @@ Examples:
 						destPath := filepath.Join(outputDirValue, relPath)
 
 						videoURL := strings.TrimSpace(preview.Attributes.VideoURL)
-						failureReason := "preview has no videoUrl"
+						var fetchErr error = errPreviewHasNoVideo
 						if videoURL == "" {
 							requestCtx, cancel := d.Timeout(ctx)
 							full, err := client.GetAppPreview(requestCtx, preview.ID)
 							cancel()
 							if err != nil {
-								failureReason = fmt.Sprintf("failed to fetch preview details: %v", err)
+								fetchErr = fmt.Errorf("failed to fetch preview details: %w", err)
 							} else {
 								videoURL = strings.TrimSpace(full.Data.Attributes.VideoURL)
 							}
 						}
 
 						if videoURL == "" {
+							failureCause = cmp.Or(failureCause, fetchErr)
 							items = append(items, previewDownloadItem{
 								ID:          strings.TrimSpace(preview.ID),
 								PreviewType: previewType,
@@ -556,7 +563,7 @@ Examples:
 								ID:          strings.TrimSpace(preview.ID),
 								PreviewType: previewType,
 								OutputPath:  destPath,
-								Error:       failureReason,
+								Error:       fetchErr.Error(),
 							})
 							continue
 						}
@@ -607,6 +614,7 @@ Examples:
 				cancel()
 				item.OutputPath = resolvePath(contentType)
 				if err != nil {
+					failureCause = cmp.Or(failureCause, err)
 					result.Failures = append(result.Failures, previewDownloadFailure{
 						ID:          item.ID,
 						PreviewType: item.PreviewType,
@@ -640,7 +648,7 @@ Examples:
 			}
 
 			if result.Failed > 0 {
-				return shared.NewReportedError(fmt.Errorf("video-previews download: %d file(s) failed", result.Failed))
+				return mediaDownloadFailure(fmt.Sprintf("video-previews download: %d file(s) failed", result.Failed), failureCause, outputParameter)
 			}
 			return nil
 		},
