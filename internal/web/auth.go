@@ -2304,12 +2304,18 @@ func (c *Client) sendRequest(client *http.Client, ctx context.Context, method, f
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
 		logWebAuthHTTP("iris_request", req, resp, nil, err)
-		if isDSASellerInfoRequestURL(req.URL) {
-			return nil, redactedDSAError(ctx, "DSA status response could not be read", err)
+		if resp.StatusCode < 400 {
+			if isDSASellerInfoRequestURL(req.URL) {
+				return nil, redactedDSAError(ctx, "DSA status response could not be read", err)
+			}
+			return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to read response: %w", err)}
 		}
-		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to read response: %w", err)}
+		// The status is Apple's verdict. Drop the partial body: callers search
+		// error text for refusals that a different write can resolve.
+		respBody = nil
+	} else {
+		logWebAuthHTTP("iris_request", req, resp, respBody, nil)
 	}
-	logWebAuthHTTP("iris_request", req, resp, respBody, nil)
 
 	appleRequestID := extractAppleRequestID(resp.Header)
 	correlationKey := strings.TrimSpace(resp.Header.Get("X-Apple-Jingle-Correlation-Key"))

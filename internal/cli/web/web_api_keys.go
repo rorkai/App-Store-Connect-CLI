@@ -335,7 +335,7 @@ Examples:
 func isUnknownWebAPIKeyRevokeError(err error) bool {
 	var apiErr *webcore.APIError
 	if errors.As(err, &apiErr) {
-		return apiErr.Status >= http.StatusInternalServerError
+		return apiErr.Status == http.StatusRequestTimeout || apiErr.Status >= http.StatusInternalServerError
 	}
 	return !errors.Is(err, webcore.ErrRequestNotSent)
 }

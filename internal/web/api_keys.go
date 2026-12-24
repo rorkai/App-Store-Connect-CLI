@@ -340,8 +340,8 @@ func validateAPIKeyP8(decoded []byte) error {
 
 // IsAPIKeyDownloadRetryable reports whether a newly created key download may
 // be retried because Apple's API-key resource is still propagating. Transport
-// and body-read failures are not retried: those can occur after the one-time
-// P8 has already been served.
+// failures and unreadable successful answers are not retried: those can occur
+// after the one-time P8 has already been served.
 func IsAPIKeyDownloadRetryable(err error) bool {
 	if err == nil {
 		return false
