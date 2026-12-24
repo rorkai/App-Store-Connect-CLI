@@ -794,7 +794,11 @@ func appendRateLimitHint(statusErr *retryableStatusError, statusCode int, retryA
 		statusErr.hourlyLimitUsedUp = true
 		statusErr.message += fmt.Sprintf(" (hourly request limit of %d is used up; every asc process using this API key shares it, so stop parallel asc calls and wait before retrying, as requests free up over the next hour; run `asc quota` to see the remaining budget)", limit)
 	} else if retryAfter > 0 {
-		statusErr.message += " (wait at least that long before retrying)"
+		statusErr.message += " (wait at least that long before retrying"
+		if retryAfter <= ResolveRetryOptions().MaxDelay {
+			statusErr.message += ", or raise ASC_MAX_RETRIES so asc waits and retries more times"
+		}
+		statusErr.message += ")"
 	} else {
 		statusErr.message += " (" + shortTermRateLimitHint + ")"
 	}
