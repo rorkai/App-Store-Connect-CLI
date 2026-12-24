@@ -302,7 +302,7 @@ func resolveIAPPriceSummary(
 	}
 
 	today := shared.PricingDate(now)
-	pending := pendingUnreadableIAPPrices(entries, unreadable, today)
+	pending := pendingUnreadableIAPPrices(entries, unreadable, territoryFilter, today)
 	currentEntry, hasCurrent := findActivePriceEntry(entries, targetTerritory, today)
 	for _, price := range pending {
 		if price.entry.TerritoryID == targetTerritory && entryActiveOn(price.entry, today) {
@@ -411,10 +411,14 @@ func unreadableIAPPricesError(prices []unreadableIAPPrice) error {
 }
 
 // pendingUnreadableIAPPrices returns the unreadable prices that apply on date
-// or later. It leaves out ended prices and those a readable price replaced.
-func pendingUnreadableIAPPrices(entries []iapPriceEntry, unreadable []unreadableIAPPrice, date time.Time) []unreadableIAPPrice {
+// or later. It leaves out ended prices, those a readable price replaced, and
+// those known to belong to a territory other than a nonempty territoryFilter.
+func pendingUnreadableIAPPrices(entries []iapPriceEntry, unreadable []unreadableIAPPrice, territoryFilter string, date time.Time) []unreadableIAPPrice {
 	var pending []unreadableIAPPrice
 	for _, price := range unreadable {
+		if territoryFilter != "" && price.entry.TerritoryID != "" && price.entry.TerritoryID != territoryFilter {
+			continue
+		}
 		if price.entry.EndAt != nil && !price.entry.EndAt.After(date) {
 			continue
 		}
@@ -826,7 +830,7 @@ func buildScheduledChanges(entries []iapPriceEntry, now time.Time, territoryFilt
 		if filter != "" && entry.TerritoryID != filter {
 			continue
 		}
-		if entry.StartAt == nil || !entry.StartAt.After(asOf) || entry.PricePointID == "" {
+		if entry.StartAt == nil || !entry.StartAt.After(asOf) || entry.TerritoryID == "" || entry.PricePointID == "" {
 			continue
 		}
 		futureEntries = append(futureEntries, entry)
