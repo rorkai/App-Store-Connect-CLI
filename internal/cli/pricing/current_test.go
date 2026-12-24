@@ -23,7 +23,7 @@ func TestBuildAppCurrentPricingResult_UsesSingleTimestamp(t *testing.T) {
 		"USA": "USD",
 	}
 
-	result, err := buildAppCurrentPricingResult("app-1", "USA", entries, values, currencies, nil, false, now)
+	result, err := buildAppCurrentPricingResult("app-1", "USA", entries, nil, values, currencies, nil, false, now)
 	if err != nil {
 		t.Fatalf("buildAppCurrentPricingResult() error = %v", err)
 	}
@@ -72,7 +72,7 @@ func TestBuildAppCurrentPricingResultDateBoundaries(t *testing.T) {
 			if err != nil {
 				t.Fatalf("parse now: %v", err)
 			}
-			result, err := buildAppCurrentPricingResult("app-1", "USA", test.entries, values, currencies, nil, false, now)
+			result, err := buildAppCurrentPricingResult("app-1", "USA", test.entries, nil, values, currencies, nil, false, now)
 			if test.wantPrice == "" {
 				if err == nil {
 					t.Fatalf("expected no current base price, got %+v", result)
@@ -93,7 +93,7 @@ func TestBuildAppCurrentPricingResultTerritoryWithoutCurrentPriceIsNotReady(t *t
 	entries := []appPriceEntry{newAppPriceEntry("USA", "base", "2024-01-01", "", true)}
 	values := map[string]appPricePointValue{appPricePointLookupKey("USA", "base"): {CustomerPrice: "1.99", Proceeds: "1.39"}}
 
-	_, err := buildAppCurrentPricingResult("app-1", "USA", entries, values, map[string]string{"USA": "USD"}, []string{"USA", "FRA"}, false, time.Date(2026, time.June, 1, 12, 0, 0, 0, time.UTC))
+	_, err := buildAppCurrentPricingResult("app-1", "USA", entries, nil, values, map[string]string{"USA": "USD"}, []string{"USA", "FRA"}, false, time.Date(2026, time.June, 1, 12, 0, 0, 0, time.UTC))
 	diagnostic, typed := shared.DiagnosticFromError(err)
 	if err == nil || !strings.Contains(err.Error(), "no current price found for territories: FRA") ||
 		!typed || diagnostic.Code != shared.DiagnosticStateNotReady || diagnostic.Parameter != "--territory" ||

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,9 +14,10 @@ import (
 )
 
 type resolvedAppPriceCandidate struct {
-	entry appPriceEntry
-	row   shared.ResolvedPriceRow
-	err   error
+	entry   appPriceEntry
+	row     shared.ResolvedPriceRow
+	priceID string
+	err     error
 }
 
 type initialSchedulePriceError struct{ error }
@@ -95,14 +97,20 @@ func fetchResolvedAppSchedulePrices(
 	}
 
 	rows := make([]shared.ResolvedPriceRow, 0, len(candidates))
+	var unreadable []string
 	for _, candidate := range candidates {
 		if candidate.err != nil {
-			return nil, candidate.err
+			if requireComplete {
+				return nil, candidate.err
+			}
+			unreadable = append(unreadable, candidate.priceID)
+			continue
 		}
 		rows = append(rows, candidate.row)
 	}
 	shared.SortResolvedPrices(rows)
-	return &shared.ResolvedPricesResult{Prices: rows}, nil
+	slices.Sort(unreadable)
+	return &shared.ResolvedPricesResult{Prices: rows, Unreadable: unreadable}, nil
 }
 
 func appSchedulePricesQuery(limit int) url.Values {
@@ -138,20 +146,23 @@ func consumeResolvedAppPricePage(
 		if !appPriceEntryActiveOn(entry, asOf) {
 			continue
 		}
-		candidate := resolvedAppPriceCandidate{entry: entry, row: row}
+		candidate := resolvedAppPriceCandidate{entry: entry, row: row, priceID: item.ID}
+		key := entry.TerritoryID
 		if !ok {
-			if !requireComplete {
-				continue
-			}
 			candidate.err = fmt.Errorf("cannot resolve active price %q (territory %q, price point %q)", item.ID, entry.TerritoryID, entry.PricePointID)
 			if entry.TerritoryID == "" || entry.PricePointID == "" {
-				return candidate.err
+				if requireComplete {
+					return candidate.err
+				}
+				if key == "" {
+					key = "unreadable price " + item.ID
+				}
 			}
 		}
 
-		existing, exists := candidates[entry.TerritoryID]
+		existing, exists := candidates[key]
 		if !exists || appPriceEntryIsNewer(entry, existing.entry) {
-			candidates[entry.TerritoryID] = candidate
+			candidates[key] = candidate
 		}
 	}
 

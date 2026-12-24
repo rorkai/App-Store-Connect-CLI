@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,6 +30,15 @@ type appCurrentPricingResult struct {
 	Currency      string                     `json:"currency,omitempty"`
 	IsFree        bool                       `json:"isFree"`
 	Territories   []appCurrentTerritoryPrice `json:"territories,omitempty"`
+	// unread holds why prices that may belong in this result are missing.
+	unread []error
+}
+
+// unreadableAppPrice is a price whose price point or territory is missing;
+// entry holds what could be read.
+type unreadableAppPrice struct {
+	id    string
+	entry appPriceEntry
 }
 
 type appCurrentTerritoryPrice struct {
@@ -133,7 +143,7 @@ Examples:
 					}
 				}
 			}
-			entries, values, currencies, err := fetchAppCurrentSchedulePrices(ctx, d, client, scheduleID, needAutomatic)
+			entries, unreadable, values, currencies, err := fetchAppCurrentSchedulePrices(ctx, d, client, scheduleID, needAutomatic)
 			if err != nil {
 				if isAppPriceScheduleNotConfigured(err) {
 					return reportAppPriceScheduleNotConfigured(d, resolvedAppID, *output.Output, *output.Pretty)
@@ -147,6 +157,7 @@ Examples:
 				resolvedAppID,
 				baseTerritory,
 				entries,
+				unreadable,
 				values,
 				currencies,
 				requestedTerritories,
@@ -161,14 +172,18 @@ Examples:
 				return fmt.Errorf("pricing current: %w", err)
 			}
 
+			for _, unread := range result.unread {
+				fmt.Fprintf(d.IO.ErrOut, "Warning: %v\n", unread)
+			}
 			return printAppCurrentPricingResult(d, result, *output.Output, *output.Pretty)
 		},
 	}
 }
 
-func fetchAppCurrentSchedulePrices(ctx context.Context, d *shared.Deps, client *asc.Client, scheduleID string, needAutomatic bool) ([]appPriceEntry, map[string]appPricePointValue, map[string]string, error) {
+func fetchAppCurrentSchedulePrices(ctx context.Context, d *shared.Deps, client *asc.Client, scheduleID string, needAutomatic bool) ([]appPriceEntry, []unreadableAppPrice, map[string]appPricePointValue, map[string]string, error) {
 	type automaticResult struct {
 		entries    []appPriceEntry
+		unreadable []unreadableAppPrice
 		values     map[string]appPricePointValue
 		currencies map[string]string
 		err        error
@@ -187,30 +202,31 @@ func fetchAppCurrentSchedulePrices(ctx context.Context, d *shared.Deps, client *
 			wg.Wait()
 		}()
 		wg.Go(func() {
-			entries, values, currencies, err := fetchAppSchedulePriceEntries(ctx, run, func(callCtx context.Context, opts ...asc.AppPriceSchedulePricesOption) (*asc.AppPricesResponse, error) {
+			entries, unreadable, values, currencies, err := fetchAppSchedulePriceEntries(ctx, run, func(callCtx context.Context, opts ...asc.AppPriceSchedulePricesOption) (*asc.AppPricesResponse, error) {
 				return client.GetAppPriceScheduleAutomaticPrices(callCtx, scheduleID, opts...)
 			})
-			automatic <- automaticResult{entries: entries, values: values, currencies: currencies, err: err}
+			automatic <- automaticResult{entries: entries, unreadable: unreadable, values: values, currencies: currencies, err: err}
 		})
 	}
-	entries, values, currencies, err := fetchAppSchedulePriceEntries(ctx, run, func(callCtx context.Context, opts ...asc.AppPriceSchedulePricesOption) (*asc.AppPricesResponse, error) {
+	entries, unreadable, values, currencies, err := fetchAppSchedulePriceEntries(ctx, run, func(callCtx context.Context, opts ...asc.AppPriceSchedulePricesOption) (*asc.AppPricesResponse, error) {
 		return client.GetAppPriceScheduleManualPrices(callCtx, scheduleID, opts...)
 	})
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("fetch manual prices: %w", err)
+		return nil, nil, nil, nil, fmt.Errorf("fetch manual prices: %w", err)
 	}
 	if needAutomatic {
 		// Consume manual first to preserve error precedence, then merge in
 		// the original order regardless of which chain finished first.
 		result := <-automatic
 		if result.err != nil {
-			return nil, nil, nil, fmt.Errorf("fetch automatic prices: %w", result.err)
+			return nil, nil, nil, nil, fmt.Errorf("fetch automatic prices: %w", result.err)
 		}
 		entries = append(entries, result.entries...)
+		unreadable = append(unreadable, result.unreadable...)
 		maps.Copy(values, result.values)
 		maps.Copy(currencies, result.currencies)
 	}
-	return entries, values, currencies, nil
+	return entries, unreadable, values, currencies, nil
 }
 
 // isAppPriceScheduleNotConfigured reports whether err is Apple's 404 for an
@@ -299,7 +315,7 @@ func fetchAppSchedulePriceEntries(
 	ctx context.Context,
 	run AppPriceRequestRunner,
 	fetch appSchedulePricePageFetcher,
-) ([]appPriceEntry, map[string]appPricePointValue, map[string]string, error) {
+) ([]appPriceEntry, []unreadableAppPrice, map[string]appPricePointValue, map[string]string, error) {
 	const limit = 200
 
 	fetchPage := func(nextURL string) (*asc.AppPricesResponse, error) {
@@ -329,10 +345,11 @@ func fetchAppSchedulePriceEntries(
 
 	firstPage, err := fetchPage("")
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	entries := make([]appPriceEntry, 0, len(firstPage.Data))
+	var unreadable []unreadableAppPrice
 	values := make(map[string]appPricePointValue)
 	currencies := make(map[string]string)
 
@@ -348,7 +365,9 @@ func fetchAppSchedulePriceEntries(
 				return fmt.Errorf("unexpected app price response type %T", page)
 			}
 
-			entries = append(entries, parseAppPriceEntries(typed.Data)...)
+			pageEntries, pageUnreadable := parseAppPriceEntries(typed.Data)
+			entries = append(entries, pageEntries...)
+			unreadable = append(unreadable, pageUnreadable...)
 
 			pageValues, pageCurrencies, err := parseIncludedAppPriceData(typed.Included)
 			if err != nil {
@@ -359,14 +378,15 @@ func fetchAppSchedulePriceEntries(
 			return nil
 		},
 	); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
-	return entries, values, currencies, nil
+	return entries, unreadable, values, currencies, nil
 }
 
-func parseAppPriceEntries(resources []asc.Resource[asc.AppPriceV2Attributes]) []appPriceEntry {
+func parseAppPriceEntries(resources []asc.Resource[asc.AppPriceV2Attributes]) ([]appPriceEntry, []unreadableAppPrice) {
 	entries := make([]appPriceEntry, 0, len(resources))
+	var unreadable []unreadableAppPrice
 	for _, item := range resources {
 		decodedMeta, decodedOK := decodeAppPriceResourceMetadata(item.ID)
 
@@ -382,10 +402,6 @@ func parseAppPriceEntries(resources []asc.Resource[asc.AppPriceV2Attributes]) []
 			pricePointID = decodedMeta.PricePointID
 		}
 
-		if strings.TrimSpace(territoryID) == "" || strings.TrimSpace(pricePointID) == "" {
-			continue
-		}
-
 		startDate := strings.TrimSpace(item.Attributes.StartDate)
 		endDate := strings.TrimSpace(item.Attributes.EndDate)
 		if decodedOK {
@@ -397,15 +413,20 @@ func parseAppPriceEntries(resources []asc.Resource[asc.AppPriceV2Attributes]) []
 			}
 		}
 
-		entries = append(entries, newAppPriceEntry(
+		entry := newAppPriceEntry(
 			territoryID,
 			pricePointID,
 			startDate,
 			endDate,
 			item.Attributes.Manual,
-		))
+		)
+		if entry.TerritoryID == "" || entry.PricePointID == "" {
+			unreadable = append(unreadable, unreadableAppPrice{id: item.ID, entry: entry})
+			continue
+		}
+		entries = append(entries, entry)
 	}
-	return entries
+	return entries, unreadable
 }
 
 func parseIncludedAppPriceData(raw json.RawMessage) (map[string]appPricePointValue, map[string]string, error) {
@@ -464,14 +485,45 @@ func parseIncludedAppPriceData(raw json.RawMessage) (map[string]appPricePointVal
 	return values, currencies, nil
 }
 
+// unreadableCurrentAppPrices returns the unreadable prices that apply on date
+// in the territory, unless a readable price replaced them. With an empty
+// territoryID it returns those of unknown territory.
+func unreadableCurrentAppPrices(entries []appPriceEntry, unreadable []unreadableAppPrice, territoryID string, date time.Time) []string {
+	current, found := findActiveAppPriceEntry(entries, territoryID, date)
+	// Compare dates only: price point IDs do not order prices of the same day.
+	current.PricePointID = ""
+	var ids []string
+	for _, price := range unreadable {
+		if price.entry.TerritoryID != territoryID || !appPriceEntryActiveOn(price.entry, date) {
+			continue
+		}
+		unread := price.entry
+		unread.PricePointID = ""
+		if !found || !appPriceEntryIsNewer(current, unread) {
+			ids = append(ids, price.id)
+		}
+	}
+	return ids
+}
+
+// resolveCurrentTerritoryPrice returns a *shared.UnreadablePricesError when the
+// territory's current price was returned but could not be read.
 func resolveCurrentTerritoryPrice(
 	entries []appPriceEntry,
+	unreadable []unreadableAppPrice,
 	values map[string]appPricePointValue,
 	currencies map[string]string,
 	territoryID string,
 	date time.Time,
 ) (appCurrentTerritoryPrice, bool, error) {
 	currentEntry, found := findActiveAppPriceEntry(entries, territoryID, date)
+	ids := unreadableCurrentAppPrices(entries, unreadable, territoryID, date)
+	if !found {
+		ids = append(ids, unreadableCurrentAppPrices(entries, unreadable, "", date)...)
+	}
+	if len(ids) > 0 {
+		return appCurrentTerritoryPrice{}, false, fmt.Errorf("current price in %s: %w", territoryID, &shared.UnreadablePricesError{IDs: ids})
+	}
 	if !found {
 		return appCurrentTerritoryPrice{}, false, nil
 	}
@@ -501,6 +553,7 @@ func buildAppCurrentPricingResult(
 	appID string,
 	baseTerritory string,
 	entries []appPriceEntry,
+	unreadable []unreadableAppPrice,
 	values map[string]appPricePointValue,
 	currencies map[string]string,
 	requestedTerritories []string,
@@ -508,7 +561,7 @@ func buildAppCurrentPricingResult(
 	now time.Time,
 ) (*appCurrentPricingResult, error) {
 	today := shared.PricingDate(now)
-	baseCurrent, foundBase, err := resolveCurrentTerritoryPrice(entries, values, currencies, baseTerritory, today)
+	baseCurrent, foundBase, err := resolveCurrentTerritoryPrice(entries, unreadable, values, currencies, baseTerritory, today)
 	if err != nil {
 		return nil, err
 	}
@@ -521,7 +574,11 @@ func buildAppCurrentPricingResult(
 
 	targetTerritories := requestedTerritories
 	if allTerritories {
-		targetTerritories = territoriesFromActiveEntries(entries, today)
+		active := slices.Clone(entries)
+		for _, price := range unreadable {
+			active = append(active, price.entry)
+		}
+		targetTerritories = territoriesFromActiveEntries(active, today)
 	}
 	if len(targetTerritories) == 0 {
 		targetTerritories = []string{baseTerritory}
@@ -529,10 +586,15 @@ func buildAppCurrentPricingResult(
 
 	currentPrices := make([]appCurrentTerritoryPrice, 0, len(targetTerritories))
 	missingTerritories := make([]string, 0)
+	var unread []error
 	for _, territoryID := range targetTerritories {
-		price, found, err := resolveCurrentTerritoryPrice(entries, values, currencies, territoryID, today)
+		price, found, err := resolveCurrentTerritoryPrice(entries, unreadable, values, currencies, territoryID, today)
 		if err != nil {
-			return nil, err
+			if !allTerritories {
+				return nil, err
+			}
+			unread = append(unread, err)
+			continue
 		}
 		if !found {
 			missingTerritories = append(missingTerritories, territoryID)
@@ -547,12 +609,17 @@ func buildAppCurrentPricingResult(
 		return nil, shared.WithDiagnostic(shared.NewValidationError(hinted), shared.DiagnosticStateNotReady, "--territory")
 	}
 
+	if ids := unreadableCurrentAppPrices(entries, unreadable, "", today); len(ids) > 0 {
+		unread = append(unread, fmt.Errorf("%w; the prices shown may be incomplete", &shared.UnreadablePricesError{IDs: ids}))
+	}
+
 	sortCurrentTerritoryPrices(currentPrices, baseTerritory)
 
 	result := &appCurrentPricingResult{
 		AppID:         appID,
 		BaseTerritory: baseTerritory,
 		IsFree:        amountIsZero(baseCurrent.CustomerPrice),
+		unread:        unread,
 	}
 
 	if len(currentPrices) == 1 && !allTerritories {
