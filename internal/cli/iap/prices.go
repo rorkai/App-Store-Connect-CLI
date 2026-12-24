@@ -272,15 +272,13 @@ func resolveIAPPriceSummary(
 	baseTerritoryID, _ := relationshipID(scheduleResp.Data.Relationships, "baseTerritory")
 	baseTerritoryID = strings.ToUpper(strings.TrimSpace(baseTerritoryID))
 
-	entries, territoryCurrencies, err := parseIAPPriceScheduleIncluded(scheduleResp.Included)
-	unreadable, err := splitUnreadableIAPPrices(err)
+	entries, unreadable, territoryCurrencies, err := parseIAPPriceScheduleIncluded(scheduleResp.Included)
 	if err != nil {
 		return iapPriceSummary{}, err
 	}
 	fetchedAllScheduleEntries := false
 	if unreadable != nil || scheduleEntriesRequireFullFetch(entries) {
-		entries, err = fetchAllSchedulePriceEntries(ctx, client, scheduleResp.Data.ID)
-		unreadable, err = splitUnreadableIAPPrices(err)
+		entries, unreadable, err = fetchAllSchedulePriceEntries(ctx, client, scheduleResp.Data.ID)
 		if err != nil {
 			return iapPriceSummary{}, fmt.Errorf("fetch full price schedule entries: %w", err)
 		}
@@ -293,12 +291,10 @@ func resolveIAPPriceSummary(
 	}
 
 	if territoryFilter != "" && !entriesContainTerritory(entries, territoryFilter) && !fetchedAllScheduleEntries {
-		fallbackEntries, fallbackErr := fetchAllSchedulePriceEntries(ctx, client, scheduleResp.Data.ID)
-		unreadable, fallbackErr = splitUnreadableIAPPrices(fallbackErr)
-		if fallbackErr != nil {
-			return iapPriceSummary{}, fmt.Errorf("fetch full price schedule entries: %w", fallbackErr)
+		entries, unreadable, err = fetchAllSchedulePriceEntries(ctx, client, scheduleResp.Data.ID)
+		if err != nil {
+			return iapPriceSummary{}, fmt.Errorf("fetch full price schedule entries: %w", err)
 		}
-		entries = fallbackEntries
 	}
 
 	today := shared.PricingDate(now)
@@ -367,24 +363,22 @@ func resolveIAPPriceSummary(
 	}, nil
 }
 
-// fetchAllSchedulePriceEntries returns an *unreadableScheduleError together
-// with the readable entries when some prices could not be read.
-func fetchAllSchedulePriceEntries(ctx context.Context, client *asc.Client, scheduleID string) ([]iapPriceEntry, error) {
+func fetchAllSchedulePriceEntries(ctx context.Context, client *asc.Client, scheduleID string) ([]iapPriceEntry, []unreadableIAPPrice, error) {
 	manualEntries, manualUnreadable, err := fetchSchedulePriceEntries(ctx, func(ctx context.Context, opts ...asc.IAPPriceSchedulePricesOption) (*asc.InAppPurchasePricesResponse, error) {
 		return client.GetInAppPurchasePriceScheduleManualPrices(ctx, scheduleID, opts...)
 	})
 	if err != nil {
-		return nil, fmt.Errorf("fetch manual prices: %w", err)
+		return nil, nil, fmt.Errorf("fetch manual prices: %w", err)
 	}
 
 	automaticEntries, automaticUnreadable, err := fetchSchedulePriceEntries(ctx, func(ctx context.Context, opts ...asc.IAPPriceSchedulePricesOption) (*asc.InAppPurchasePricesResponse, error) {
 		return client.GetInAppPurchasePriceScheduleAutomaticPrices(ctx, scheduleID, opts...)
 	})
 	if err != nil {
-		return nil, fmt.Errorf("fetch automatic prices: %w", err)
+		return nil, nil, fmt.Errorf("fetch automatic prices: %w", err)
 	}
 
-	return dedupePriceEntries(append(manualEntries, automaticEntries...)), unreadableIAPPricesError(append(manualUnreadable, automaticUnreadable...))
+	return dedupePriceEntries(append(manualEntries, automaticEntries...)), append(manualUnreadable, automaticUnreadable...), nil
 }
 
 // unreadableIAPPrice is a schedule price whose territory or price point is
@@ -394,16 +388,11 @@ type unreadableIAPPrice struct {
 	entry iapPriceEntry
 }
 
-type unreadableScheduleError struct {
-	shared.UnreadablePricesError
-	prices []unreadableIAPPrice
-}
-
 func unreadableIAPPricesError(prices []unreadableIAPPrice) error {
 	if len(prices) == 0 {
 		return nil
 	}
-	err := &unreadableScheduleError{prices: prices}
+	err := &shared.UnreadablePricesError{}
 	for _, price := range prices {
 		err.IDs = append(err.IDs, price.id)
 	}
@@ -432,15 +421,6 @@ func pendingUnreadableIAPPrices(entries []iapPriceEntry, unreadable []unreadable
 		pending = append(pending, price)
 	}
 	return pending
-}
-
-// splitUnreadableIAPPrices separates prices that could not be read, which leave
-// the other entries usable, from any other failure.
-func splitUnreadableIAPPrices(err error) ([]unreadableIAPPrice, error) {
-	if unreadable, ok := errors.AsType[*unreadableScheduleError](err); ok {
-		return unreadable.prices, nil
-	}
-	return nil, err
 }
 
 type schedulePriceFetcher func(context.Context, ...asc.IAPPriceSchedulePricesOption) (*asc.InAppPurchasePricesResponse, error)
@@ -686,11 +666,9 @@ func parseManualSchedulePricePointValues(
 	return values, currencies[targetTerritory], nil
 }
 
-// parseIAPPriceScheduleIncluded returns an *unreadableScheduleError together
-// with the readable entries when some prices could not be read.
-func parseIAPPriceScheduleIncluded(raw json.RawMessage) ([]iapPriceEntry, map[string]string, error) {
+func parseIAPPriceScheduleIncluded(raw json.RawMessage) ([]iapPriceEntry, []unreadableIAPPrice, map[string]string, error) {
 	if len(raw) == 0 {
-		return nil, map[string]string{}, nil
+		return nil, nil, map[string]string{}, nil
 	}
 
 	var included []struct {
@@ -700,7 +678,7 @@ func parseIAPPriceScheduleIncluded(raw json.RawMessage) ([]iapPriceEntry, map[st
 		Relationships json.RawMessage `json:"relationships"`
 	}
 	if err := json.Unmarshal(raw, &included); err != nil {
-		return nil, nil, fmt.Errorf("parse schedule included resources: %w", err)
+		return nil, nil, nil, fmt.Errorf("parse schedule included resources: %w", err)
 	}
 
 	entries := make([]iapPriceEntry, 0, len(included))
@@ -723,7 +701,7 @@ func parseIAPPriceScheduleIncluded(raw json.RawMessage) ([]iapPriceEntry, map[st
 		case string(asc.ResourceTypeInAppPurchasePrices):
 			var attrs asc.InAppPurchasePriceAttributes
 			if err := json.Unmarshal(item.Attributes, &attrs); err != nil {
-				return nil, nil, fmt.Errorf("parse in-app purchase price attributes: %w", err)
+				return nil, nil, nil, fmt.Errorf("parse in-app purchase price attributes: %w", err)
 			}
 			decodedMeta, decodedOK := decodeIAPPriceResourceMetadata(item.ID)
 			territoryID, err := relationshipID(item.Relationships, "territory")
@@ -756,7 +734,7 @@ func parseIAPPriceScheduleIncluded(raw json.RawMessage) ([]iapPriceEntry, map[st
 		}
 	}
 
-	return dedupePriceEntries(entries), currencies, unreadableIAPPricesError(unreadable)
+	return dedupePriceEntries(entries), unreadable, currencies, nil
 }
 
 func territoryCurrencyFromIncluded(raw json.RawMessage, territoryID string) string {
