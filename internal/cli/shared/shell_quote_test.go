@@ -10,7 +10,7 @@ import (
 )
 
 func TestShellQuoteSafeWordsStayBare(t *testing.T) {
-	for _, value := range []string{"release-2026.1", "/tmp/AuthKey_ABC123.p8", "json", "MyKey", "1.2.3"} {
+	for _, value := range []string{"release-2026.1", "-uploadedDate", "--build-number", "/tmp/AuthKey_ABC123.p8", "json", "MyKey", "1.2.3"} {
 		got, ok := ShellQuote(value)
 		if !ok || got != value {
 			t.Fatalf("ShellQuote(%q) = (%q, %t), want (%q, true)", value, got, ok, value)
@@ -21,7 +21,7 @@ func TestShellQuoteSafeWordsStayBare(t *testing.T) {
 func TestShellQuoteQuotesMetacharacters(t *testing.T) {
 	// Values that are not safe words must never be printed bare, whichever
 	// platform rendering applies.
-	for _, value := range []string{"", "My Key", "=ls", "$(whoami)", "`id`", "~/keys", "@args", "%PATH%", "a;b", "a&b", "it's"} {
+	for _, value := range []string{"", "My Key", "=ls", "-ci.v2", "$(whoami)", "`id`", "~/keys", "@args", "%PATH%", "a;b", "a&b", "it's"} {
 		got, ok := ShellQuote(value)
 		if !ok {
 			continue

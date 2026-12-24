@@ -48,9 +48,11 @@ func ShellQuoteForOS(value, goos string) (string, bool) {
 	if !utf8.ValidString(value) || asc.HasInterpretedTerminalSequence(value) {
 		return "", false
 	}
-	// zsh expands a bare leading '=' as a command path (for example, =ls), so
-	// route it through the platform-specific quoted rendering.
-	if shellSafeWordPattern.MatchString(value) && !strings.HasPrefix(value, "=") {
+	// zsh expands a bare leading '=' as a command path (for example, =ls), and
+	// Windows PowerShell splits a word such as -ci.v2 at its first dot, so route
+	// both through the platform-specific quoted rendering.
+	splitByPowerShell := strings.HasPrefix(value, "-") && strings.Contains(value, ".")
+	if shellSafeWordPattern.MatchString(value) && !strings.HasPrefix(value, "=") && !splitByPowerShell {
 		return value, true
 	}
 	if goos == "windows" {

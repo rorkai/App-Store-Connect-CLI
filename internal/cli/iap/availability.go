@@ -4,7 +4,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -82,15 +81,11 @@ Examples:
 			)
 			if err != nil {
 				if asc.IsMissingResourceOfType(err, "inAppPurchaseAvailabilities") {
-					safeIAPID := asc.SanitizeTerminalText(iapValue)
 					appArg := ""
 					if appValue := strings.TrimSpace(d.ResolveAppID(*appID)); appValue != "" {
-						if !shared.IsNumericAppID(appValue) {
-							appValue = strconv.Quote(appValue)
-						}
-						appArg = "--app " + asc.SanitizeTerminalText(appValue) + " "
+						appArg = "--app " + shared.ShellQuoteFlagValueOr(appValue, "APP_ID") + " "
 					}
-					fmt.Fprintf(d.IO.ErrOut, "In-app purchase %s has no availability configured yet; create it with: asc iap pricing availability set %s--iap-id %s --all-territories, or choose territories with --territories \"USA\"\n", safeIAPID, appArg, safeIAPID)
+					fmt.Fprintf(d.IO.ErrOut, "In-app purchase %s has no availability configured yet; create it with: asc iap pricing availability set %s--iap-id %s --all-territories, or choose territories with --territories \"USA\"\n", asc.SanitizeTerminalText(iapValue), appArg, shared.ShellQuoteFlagValueOr(iapValue, "IAP_ID"))
 					return shared.NewNotConfiguredReportedError(
 						fmt.Errorf("iap pricing availability view: in-app purchase %q has no availability configured", iapValue),
 						"This in-app purchase has no availability yet. Create it with asc iap pricing availability set --iap-id IAP_ID --all-territories, or choose territories with --territories USA.",

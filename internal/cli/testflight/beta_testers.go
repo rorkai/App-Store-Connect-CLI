@@ -1202,7 +1202,7 @@ func explainInviteBuildInBetaReview(ctx context.Context, client *asc.Client, app
 	return shared.WithRecoveryTemplate(err, inviteBuildInBetaReviewHint,
 		"REVIEW_BUILD_ID", shared.SanitizeTerminal(strings.TrimSpace(builds.Data[0].ID)),
 		"APP_ID", shared.SanitizeTerminal(appID),
-		"EMAIL", shared.SanitizeTerminal(email),
+		"EMAIL", shared.ShellQuoteFlagValueOr(email, "EMAIL"),
 	)
 }
 

@@ -37,6 +37,11 @@ func TestIAPPricingAvailabilityViewNotConfiguredIsExpectedNegative(t *testing.T)
 			args:     []string{"iap", "pricing", "availability", "view", "--app", "123456789", "--iap-id", "9000000001", "--output", "json"},
 			wantHint: `asc iap pricing availability set --app 123456789 --iap-id 9000000001 --all-territories, or choose territories with --territories "USA"`,
 		},
+		{
+			name:     "app name a shell would expand",
+			args:     []string{"iap", "pricing", "availability", "view", "--app", "Pay $HOME", "--iap-id", "9000000001", "--output", "json"},
+			wantHint: "asc iap pricing availability set --app " + shared.ShellQuoteFlagValueOr("Pay $HOME", "APP_ID") + ` --iap-id 9000000001 --all-territories, or choose territories with --territories "USA"`,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)
@@ -45,6 +50,10 @@ func TestIAPPricingAvailabilityViewNotConfiguredIsExpectedNegative(t *testing.T)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				switch {
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/apps" && req.URL.Query().Get("filter[bundleId]") != "":
+					_, _ = w.Write([]byte(`{"data":[],"links":{}}`))
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/apps":
+					_, _ = w.Write([]byte(`{"data":[{"type":"apps","id":"123456789","attributes":{"name":"Pay $HOME","bundleId":"com.example.pay"}}],"links":{}}`))
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123456789/inAppPurchasesV2" && req.URL.Query().Get("filter[productId]") != "":
 					_, _ = w.Write([]byte(`{"data":[],"links":{}}`))
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123456789/inAppPurchasesV2":

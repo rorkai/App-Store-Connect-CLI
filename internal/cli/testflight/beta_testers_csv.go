@@ -845,7 +845,7 @@ func fetchExistingTestersByEmail(ctx context.Context, d *shared.Deps, client *as
 						Description: fmt.Sprintf("email %q in the selected apps", email),
 						Candidates:  shared.BetaTesterCandidates([]asc.Resource[asc.BetaTesterAttributes]{previous.Data, tester}),
 					}
-					return nil, shared.WithDiagnostic(shared.WithRecoveryTemplate(ambiguous, "List them with asc testflight testers list --app APP_ID --email EMAIL, then remove the duplicate tester before retrying.", "APP_ID", appID, "EMAIL", email), shared.DiagnosticResourceConflict, "")
+					return nil, shared.WithDiagnostic(shared.WithRecoveryTemplate(ambiguous, "List them with asc testflight testers list --app APP_ID --email EMAIL, then remove the duplicate tester before retrying.", "APP_ID", appID, "EMAIL", shared.ShellQuoteFlagValueOr(email, "EMAIL")), shared.DiagnosticResourceConflict, "")
 				}
 				byEmail[email] = &asc.BetaTesterResponse{Data: tester}
 			}
