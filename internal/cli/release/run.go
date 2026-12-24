@@ -196,7 +196,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 	}
 	if existing != nil {
 		if !checkpointMatchesRunArguments(existing, opts) {
-			hint := checkpointOtherInputsHint
+			var hint shared.JSONHint = checkpointOtherInputsHint
 			if !checkpointModeMatches(existing.Mode, opts.Mode) {
 				hint = checkpointNewRunHint
 			}
@@ -860,8 +860,8 @@ const (
 
 // checkpointRefusedError classifies a checkpoint that cannot be resumed with
 // the given arguments.
-func checkpointRefusedError(err error, hint string) error {
-	return shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(err), hint, shared.JSONHint(hint)), shared.DiagnosticConflictingInput, "--checkpoint-file")
+func checkpointRefusedError(err error, hint shared.JSONHint) error {
+	return shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(err), string(hint), hint), shared.DiagnosticConflictingInput, "--checkpoint-file")
 }
 
 // buildSelectionError classifies a build that cannot be staged with the
