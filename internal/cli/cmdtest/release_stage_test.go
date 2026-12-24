@@ -3,7 +3,9 @@ package cmdtest
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -117,6 +119,71 @@ func TestReleaseStage_MissingBuildExitsNotFound(t *testing.T) {
 	_, stderr, code := runWithDeps(t, stubClient(t, reg), "release", "stage", "--app", "APP_123", "--version", "1.2.3", "--build-id", "BUILD_404", "--copy-metadata-from", "1.2.2", "--dry-run")
 	if code != cmd.ExitNotFound {
 		t.Fatalf("exit code = %d, want %d (stderr %q)", code, cmd.ExitNotFound, stderr)
+	}
+}
+
+// A rerun for the same build may name another metadata source: the default
+// checkpoint of the earlier run must not refuse it.
+func TestReleaseStage_ResumesWithAnotherMetadataSource(t *testing.T) {
+	setupAuth(t)
+	t.Chdir(t.TempDir())
+
+	const build = `{"data":{"type":"builds","id":"BUILD_123","attributes":{"version":"42","buildAudienceType":"APP_STORE_ELIGIBLE"},"relationships":{"app":{"data":{"type":"apps","id":"APP_123"}},"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"PRE_RELEASE_123"}}}},"included":[{"type":"apps","id":"APP_123"},{"type":"preReleaseVersions","id":"PRE_RELEASE_123","attributes":{"version":"1.2.3","platform":"IOS"}}]}`
+	first := asctest.NewRegistry(t)
+	first.Register(asctest.GET("/v1/builds/BUILD_123", "include=app,preReleaseVersion"), asctest.JSON(http.StatusOK, build))
+	first.Register(asctest.GET("/v1/apps/APP_123/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.3", "limit=10"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+	first.Register(asctest.POST("/v1/appStoreVersions"), asctest.JSON(http.StatusCreated, `{"data":{"type":"appStoreVersions","id":"VERSION_123","attributes":{"versionString":"1.2.3","platform":"IOS"}}}`))
+	first.Register(asctest.GET("/v1/apps/APP_123/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.1", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+	stage := []string{"--error-format", "json", "release", "stage", "--app", "APP_123", "--version", "1.2.3", "--build-id", "BUILD_123", "--confirm", "--copy-metadata-from"}
+	if _, stderr, code := runWithDeps(t, stubClient(t, first), append(stage, "1.2.1")...); code == cmd.ExitSuccess {
+		t.Fatalf("first run succeeded, want a missing metadata source\n%s", stderr)
+	}
+
+	second := asctest.NewRegistry(t)
+	second.Register(asctest.GET("/v1/appStoreVersions/VERSION_123", "include=app"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"VERSION_123","attributes":{"versionString":"1.2.3","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"APP_123"}}}}}`))
+	second.Register(asctest.GET("/v1/builds/BUILD_123", "include=app,preReleaseVersion"), asctest.JSON(http.StatusOK, build))
+	second.Register(asctest.GET("/v1/apps/APP_123/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.2", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+	stdout, stderr, _ := runWithDeps(t, stubClient(t, second), append(stage, "1.2.2")...)
+	if !strings.Contains(stdout, `"resumed":true`) || !strings.Contains(stdout, `"failedStep":"apply_metadata"`) {
+		t.Fatalf("stdout = %q, want the run resumed up to reading version 1.2.2\nstderr=%s", stdout, stderr)
+	}
+}
+
+// A build of another app or platform, and a checkpoint of another run, name
+// their flag through the error type and hint.
+func TestReleaseStage_RefusedInputsNameErrorTypeAndNextStep(t *testing.T) {
+	const build = `{"data":{"type":"builds","id":"BUILD_123","attributes":{"version":"42","buildAudienceType":"APP_STORE_ELIGIBLE"},"relationships":{"app":{"data":{"type":"apps","id":"%s"}},"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"PRE_RELEASE_123"}}}},"included":[{"type":"apps","id":"%s"},{"type":"preReleaseVersions","id":"PRE_RELEASE_123","attributes":{"version":"1.2.3","platform":"%s"}}]}`
+	tests := []struct {
+		name       string
+		build      string
+		checkpoint string
+		wantType   string
+		wantHint   string
+	}{
+		{name: "build of another app", build: fmt.Sprintf(build, "APP_OTHER", "APP_OTHER", "IOS"), wantType: "invalid_input", wantHint: "asc builds list --app APP_ID"},
+		{name: "build on another platform", build: fmt.Sprintf(build, "APP_123", "APP_123", "MAC_OS"), wantType: "invalid_input", wantHint: "Pass --platform"},
+		{name: "checkpoint of another build", checkpoint: `{"appId":"APP_123","version":"1.2.3","buildId":"BUILD_122","platform":"IOS","mode":"stage"}`, wantType: "conflicting_input", wantHint: "Pass a different --checkpoint-file"},
+		{name: "unreadable checkpoint", checkpoint: `{`, wantType: "file_invalid_format", wantHint: "Delete the checkpoint file"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Chdir(t.TempDir())
+			reg := asctest.NewRegistry(t)
+			if test.build != "" {
+				reg.Register(asctest.GET("/v1/builds/BUILD_123", "include=app,preReleaseVersion"), asctest.JSON(http.StatusOK, test.build))
+			}
+			if test.checkpoint != "" {
+				if err := os.WriteFile("checkpoint.json", []byte(test.checkpoint), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			_, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "release", "stage", "--app", "APP_123", "--version", "1.2.3", "--build-id", "BUILD_123", "--copy-metadata-from", "1.2.2", "--checkpoint-file", "checkpoint.json", "--dry-run")
+			if code != cmd.ExitError || !strings.Contains(stderr, `"type":"`+test.wantType+`"`) || !strings.Contains(stderr, test.wantHint) {
+				t.Fatalf("exit=%d stderr=%q, want exit 1, type %s and hint %q", code, stderr, test.wantType, test.wantHint)
+			}
+		})
 	}
 }
 

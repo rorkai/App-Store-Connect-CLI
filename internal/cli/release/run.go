@@ -196,19 +196,22 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 	}
 	if existing != nil {
 		if !checkpointMatchesRunArguments(existing, opts) {
-			err := errors.New("checkpoint does not match current run arguments")
+			err := checkpointRefusedError(errors.New("checkpoint does not match current run arguments"))
 			if isLegacyReleaseRunCheckpoint(existing.Mode, opts.Mode) {
-				err = fmt.Errorf(
+				err = checkpointRefusedError(fmt.Errorf(
 					"checkpoint mode %q belongs to the `asc release run` pipeline removed in 1.0; delete %q or pass a different --checkpoint-file to start a new `asc release stage` run",
 					strings.TrimSpace(existing.Mode),
 					opts.CheckpointFile,
-				)
+				))
 			}
 			result.Status = "error"
 			result.Error = err.Error()
 			return result, err
 		}
 		checkpoint = *existing
+		checkpoint.MetadataDir = opts.MetadataDir
+		checkpoint.CopyMetadataFrom = opts.CopyMetadataFrom
+		checkpoint.SelectedCopyFields = append([]string(nil), opts.SelectedCopyFields...)
 		checkpoint.RoutingCoverageFile = opts.RoutingCoverageFile
 		if checkpoint.Completed == nil {
 			checkpoint.Completed = map[string]bool{}
@@ -334,12 +337,12 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 			return stepOutcome{}, fmt.Errorf("validate build: %w", buildErr)
 		}
 		if !strings.EqualFold(buildAppID, strings.TrimSpace(opts.AppID)) {
-			return stepOutcome{}, fmt.Errorf(
+			return stepOutcome{}, buildSelectionError(fmt.Errorf(
 				"validate build: build %s belongs to app %s, not %s",
 				strings.TrimSpace(opts.BuildID),
 				buildAppID,
 				strings.TrimSpace(opts.AppID),
-			)
+			), "Pass the ID of a build of the selected app; list them with asc builds list --app APP_ID.")
 		}
 
 		buildPlatform, platformErr := buildPreReleasePlatform(build, opts.BuildID)
@@ -353,12 +356,12 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 				"buildPlatform":     buildPlatform,
 				"requestedPlatform": strings.TrimSpace(opts.Platform),
 			}
-			return stepOutcome{Details: buildDetails}, fmt.Errorf(
+			return stepOutcome{Details: buildDetails}, buildSelectionError(fmt.Errorf(
 				"validate build: build %s is on platform %q, not %q",
 				strings.TrimSpace(opts.BuildID),
 				buildPlatform,
 				strings.TrimSpace(opts.Platform),
-			)
+			), "Pass --platform with the build's platform, or the ID of a build on the selected platform.")
 		}
 
 		if err := shared.RequireAppStoreBuildAudience(build); err != nil {
@@ -844,15 +847,27 @@ func isLegacyReleaseRunCheckpoint(existingMode, desiredMode string) bool {
 	return desired == releaseModeStage && (existing == "" || existing == "run")
 }
 
+// checkpointRefusedError classifies a checkpoint that cannot be resumed with
+// the given arguments.
+func checkpointRefusedError(err error) error {
+	const hint = "Pass a different --checkpoint-file to start a new run, or rerun with the app, version, build, platform and routing coverage file the checkpoint was written for."
+	return shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(err), hint, hint), shared.DiagnosticConflictingInput, "--checkpoint-file")
+}
+
+// buildSelectionError classifies a build that cannot be staged with the
+// flag values given.
+func buildSelectionError(err error, hint shared.JSONHint) error {
+	return shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(err), string(hint), hint), shared.DiagnosticInvalidInput, "--build-id")
+}
+
+// checkpointMatchesRunArguments leaves out the metadata source: a resumed run
+// always applies the metadata step again, so a different source is safe.
 func checkpointMatchesRunArguments(existing *runCheckpoint, opts runOptions) bool {
 	if existing == nil ||
 		existing.AppID != opts.AppID ||
 		existing.Version != opts.Version ||
 		existing.BuildID != opts.BuildID ||
 		existing.Platform != opts.Platform ||
-		existing.MetadataDir != opts.MetadataDir ||
-		existing.CopyMetadataFrom != opts.CopyMetadataFrom ||
-		!equalStringSlices(existing.SelectedCopyFields, opts.SelectedCopyFields) ||
 		!checkpointModeMatches(existing.Mode, opts.Mode) {
 		return false
 	}
@@ -891,18 +906,6 @@ func checkpointCanAddRoutingCoverage(existing *runCheckpoint, desiredFile string
 		switch name {
 		case stepEnsureVersion, stepApplyMetadata, stepAttachBuild, stepValidateReadiness:
 		default:
-			return false
-		}
-	}
-	return true
-}
-
-func equalStringSlices(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
 			return false
 		}
 	}
@@ -986,7 +989,8 @@ func loadCheckpoint(d *shared.Deps, path string) (*runCheckpoint, error) {
 	}
 	var checkpoint runCheckpoint
 	if err := json.Unmarshal(data, &checkpoint); err != nil {
-		return nil, fmt.Errorf("parse checkpoint: %w", err)
+		const hint = "Delete the checkpoint file, or pass a different --checkpoint-file, to start a new run."
+		return nil, shared.WithDiagnostic(shared.WithRecoveryHints(shared.NewValidationError(fmt.Errorf("parse checkpoint: %w", err)), hint, hint), shared.DiagnosticFileInvalidFormat, "--checkpoint-file")
 	}
 	if checkpoint.Completed == nil {
 		checkpoint.Completed = map[string]bool{}
