@@ -836,7 +836,7 @@ func inspectSigningRunInputs(identityData, identityPassword, profileData []byte,
 
 	p7, err := pkcs7.Parse(profileData)
 	if err != nil {
-		return nil, signingInputDecodeError("--profile", fmt.Errorf("decode signed provisioning profile: %w", err))
+		return nil, signingInputDecodeError("--profile", errors.New("decode signed provisioning profile: not signed CMS data"))
 	}
 	if roots == nil {
 		return nil, fmt.Errorf("load trusted roots for provisioning profile verification")
@@ -940,14 +940,27 @@ func verifySigningRunProfileTrust(profile *pkcs7.PKCS7, _ *x509.CertPool, now ti
 	return verifySigningResignProfileTrust(profile, now)
 }
 
+// signingIdentityDecodeError keeps only the decoder errors that cannot carry
+// file contents: ASN.1 errors describe the bytes they failed on, which are
+// part of a secret when a password or key file is passed as the identity.
+func signingIdentityDecodeError(err error, password string) error {
+	_, unsupported := errors.AsType[pkcs12.NotImplementedError](err)
+	switch {
+	case errors.Is(err, pkcs12.ErrIncorrectPassword):
+		return signingIdentityPasswordError(fmt.Errorf("decode identity: %w", err))
+	case strings.ContainsFunc(password, func(r rune) bool { return r > 0xFFFF }):
+		return signingIdentityPasswordError(errors.New("decode identity: identity password contains a character that PKCS#12 does not support"))
+	case unsupported, errors.Is(err, pkcs12.ErrDecryption), errors.Is(err, pkcs12.ErrTooManyIterations):
+		return signingInputDecodeError("--identity", fmt.Errorf("decode identity: %w", err))
+	default:
+		return signingInputDecodeError("--identity", errors.New("decode identity: not a valid PKCS#12 file"))
+	}
+}
+
 func inspectSigningRunIdentity(identityData, identityPassword []byte, now time.Time) (*signingRunIdentity, error) {
 	privateKeys, certificates, err := pkcs12.DecodeAll(identityData, string(identityPassword))
 	if err != nil {
-		err = fmt.Errorf("decode identity: %w", err)
-		if errors.Is(err, pkcs12.ErrIncorrectPassword) {
-			return nil, signingIdentityPasswordError(err)
-		}
-		return nil, signingInputDecodeError("--identity", err)
+		return nil, signingIdentityDecodeError(err, string(identityPassword))
 	}
 	if len(privateKeys) != 1 {
 		return nil, signingInputDecodeError("--identity", fmt.Errorf("decode identity: expected exactly one private key, found %d", len(privateKeys)))

@@ -190,6 +190,7 @@ func TestIOSPackageFailuresNameTheInput(t *testing.T) {
 		{name: "profile invalid", signed: true, change: func(t *testing.T, opts *IOSPackageOptions) {
 			write(t, opts.ProfilePath, []byte("not a profile"), 0o600)
 		}, wantCode: shared.DiagnosticFileInvalidFormat, wantParameter: "--provisioning-profile"},
+		{name: "password file passed as identity", signed: true, change: func(t *testing.T, opts *IOSPackageOptions) { opts.IdentityPath = opts.PasswordPath }, wantMessage: "decode identity: not a valid PKCS#12 file", wantCode: shared.DiagnosticFileInvalidFormat, wantParameter: "--identity"},
 		{name: "password wrong", signed: true, change: func(t *testing.T, opts *IOSPackageOptions) { write(t, opts.PasswordPath, []byte("wrong"), 0o600) }, wantMessage: "password incorrect", wantCode: shared.DiagnosticInvalidInput, wantParameter: "--identity-password-file"},
 	}
 	for _, test := range tests {
