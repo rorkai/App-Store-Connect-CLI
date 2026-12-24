@@ -3,7 +3,9 @@ package appleads
 import (
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -634,5 +636,60 @@ func TestStoreCredentialsConfigAtStoresAbsoluteKeyPath(t *testing.T) {
 	}
 	if len(cfg.Ads.Keys) != 1 || cfg.Ads.Keys[0].PrivateKeyPath != want {
 		t.Fatalf("stored keys = %+v, want private key path %q", cfg.Ads.Keys, want)
+	}
+}
+
+func TestStoreCredentialsReportsStoredKeyWhenDefaultCannotBeSaved(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a directory mode that stops this user from writing")
+	}
+	for name, olderEntry := range map[string]bool{"no config entry": false, "older config entry": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("ASC_ADS_BYPASS_KEYCHAIN", "0")
+			configDir := filepath.Join(t.TempDir(), "config")
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(configDir, "config.json"))
+			original := openKeyring
+			kr := keyring.NewArrayKeyring(nil)
+			openKeyring = func() (keyring.Keyring, error) { return kr, nil }
+			t.Cleanup(func() { openKeyring = original })
+			credentials := testAdsCredentials()
+			credentials.KeyID = "OLDKEY"
+			if olderEntry {
+				if err := StoreCredentialsConfig("Work", credentials); err != nil {
+					t.Fatal(err)
+				}
+				if err := StoreCredentialsConfig("Other", credentials); err != nil {
+					t.Fatal(err)
+				}
+				// Leave no lock file, so that the update below has to create it.
+				if err := os.Remove(filepath.Join(configDir, "config.json.lock")); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.Mkdir(configDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(configDir, 0o500); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(configDir, 0o700) })
+
+			credentials.KeyID = "NEWKEY"
+			err := StoreCredentials("Work", credentials)
+			stored, ok := errors.AsType[*auth.DefaultProfileSaveError](err)
+			if !ok || stored.Name != "Work" || stored.ConfigEntryKept != olderEntry || !errors.Is(err, os.ErrPermission) {
+				t.Fatalf("StoreCredentials() error = %#v (%v), want the stored profile, config entry kept = %t", err, err, olderEntry)
+			}
+			if strings.Contains(err.Error(), "NEWKEY") || strings.Contains(err.Error(), "OLDKEY") {
+				t.Fatalf("error names a key ID: %v", err)
+			}
+			// The advice depends on which key the profile selects now.
+			want := "NEWKEY"
+			if olderEntry {
+				want = "OLDKEY"
+			}
+			if got, _, err := GetCredentialsWithSource("Work"); err != nil || got.KeyID != want {
+				t.Fatalf("profile selects key %q, %v; want %q", got.KeyID, err, want)
+			}
+		})
 	}
 }

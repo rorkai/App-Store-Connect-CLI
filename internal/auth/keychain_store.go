@@ -102,10 +102,17 @@ func storePEMInConfigAt(name string, payload credentialPayload, configPath strin
 type DefaultProfileSaveError struct {
 	Name string
 	Err  error
+	// ConfigEntryKept means an older config entry named Name could not be
+	// removed, in a store that reads its config entries before the keychain.
+	ConfigEntryKept bool
 }
 
 func (e *DefaultProfileSaveError) Error() string {
-	return fmt.Sprintf("credentials are stored in the system keychain as profile %q, but making it the default profile failed: %v", e.Name, e.Err)
+	message := fmt.Sprintf("credentials are stored in the system keychain as profile %q, but making it the default profile failed", e.Name)
+	if e.ConfigEntryKept {
+		message += " and the older entry of that name in the config file could not be removed"
+	}
+	return message + ": " + e.Err.Error()
 }
 
 func (e *DefaultProfileSaveError) Unwrap() error { return e.Err }
