@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 )
 
 // DiagnosticCode is a privacy-safe, low-cardinality reason for a command
@@ -95,7 +97,8 @@ func WithMaxLengthDiagnostic(err error, parameter string, maximum int) error {
 // file_permission_denied. Any other filesystem failure, such as EIO, says
 // nothing about the file, so ok is false. Any other error is a problem with
 // the file's contents and maps to contentCode; an empty contentCode leaves
-// such errors unclassified.
+// such errors unclassified. A blocked connection also matches
+// fs.ErrPermission but is not a local file problem.
 func LocalFileDiagnostic(err error, contentCode DiagnosticCode) (code DiagnosticCode, ok bool) {
 	var pathErr *fs.PathError
 	var errno syscall.Errno
@@ -104,7 +107,7 @@ func LocalFileDiagnostic(err error, contentCode DiagnosticCode) (code Diagnostic
 		return "", false
 	case errors.Is(err, fs.ErrNotExist):
 		return DiagnosticFileNotFound, true
-	case errors.Is(err, fs.ErrPermission):
+	case errors.Is(err, fs.ErrPermission) && urlsanitize.TransportCause(err) == nil:
 		return DiagnosticFilePermissionDenied, true
 	case errors.As(err, &pathErr), errors.As(err, &errno), contentCode == "":
 		return "", false
