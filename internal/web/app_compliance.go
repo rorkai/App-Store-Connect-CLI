@@ -418,7 +418,8 @@ func (c *Client) SetAppComplianceDeclaration(ctx context.Context, accountID, app
 	}
 	if err != nil {
 		var apiErr *APIError
-		if errors.As(err, &apiErr) || errors.Is(err, readonly.ErrRefused) || errors.Is(err, ErrRequestNotSent) {
+		refused := errors.As(err, &apiErr) && apiErr.Status != http.StatusRequestTimeout && apiErr.Status < http.StatusInternalServerError
+		if refused || errors.Is(err, readonly.ErrRefused) || errors.Is(err, ErrRequestNotSent) {
 			return nil, err
 		}
 		return nil, fmt.Errorf("app compliance declaration save outcome is unknown; check asc web apps compliance list --app %s before retrying: %w", appID, err)
