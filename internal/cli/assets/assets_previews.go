@@ -1108,19 +1108,24 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 		result.State = waitedState
 	}
 	if err != nil {
-		err = fmt.Errorf("wait for preview %s processing: %w", created.Data.ID, err)
-		if previewCommitted(result.State) {
-			err = shared.MediaDeliveryTimeout(fmt.Errorf("%w; the preview was uploaded and App Store Connect may still finish processing it", err), result.State)
-		}
-		return result, asc.WithUploadPhase(asc.UploadPhaseProcessing, err)
+		return result, asc.WithUploadPhase(asc.UploadPhaseProcessing, fmt.Errorf("wait for preview %s processing: %w", created.Data.ID, err))
 	}
 
 	return result, nil
 }
 
-// UploadPreviewAsset uploads a preview file to a set.
+// UploadPreviewAsset uploads a preview file to a set and never deletes it.
 func UploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath string) (asc.AssetUploadResultItem, error) {
-	return uploadPreviewAsset(ctx, client, setID, filePath)
+	item, err := uploadPreviewAsset(ctx, client, setID, filePath)
+	if err != nil && previewCommitted(item.State) {
+		err = keptPreviewError(err, item.State)
+	}
+	return item, err
+}
+
+// keptPreviewError says that a preview whose processing wait ended was kept.
+func keptPreviewError(err error, state string) error {
+	return shared.MediaDeliveryTimeout(fmt.Errorf("%w; the preview was uploaded and App Store Connect may still finish processing it", err), state)
 }
 
 func detectPreviewMimeType(path string) (string, error) {
@@ -1263,7 +1268,7 @@ func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, loc
 		}
 	}
 
-	uploadedResults, err := uploadPreviewFilesWithSetCleanup(uploadCtx, ctx, d.Timeout, client, set.ID, setCreated, files, uploadPreviewAsset)
+	uploadedResults, err := uploadPreviewFilesWithSetCleanup(uploadCtx, ctx, d.Timeout, client, set.ID, setCreated, true, files, uploadPreviewAsset)
 	result := asc.AppPreviewUploadResult{
 		VersionLocalizationID: localizationID,
 		SetID:                 set.ID,
@@ -1274,7 +1279,7 @@ func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, loc
 	if err != nil {
 		result.Results, result.Failures = previewUploadFailureReceipt(result.Results, err)
 		if failure, ok := errors.AsType[*previewUploadFailure](err); ok && previewCommitted(failure.Item.State) {
-			err = previewProcessingHint(err, localizationID, failure.Item.AssetID, timeCode)
+			err = previewProcessingHint(err, localizationID, uploadedResults, timeCode)
 		}
 		return result, err
 	}
@@ -1323,15 +1328,20 @@ func previewCommitHint(err error) error {
 
 const (
 	previewProcessingRecovery  shared.JSONHint = "Check the preview with asc video-previews list --version-localization VERSION_LOCALIZATION_ID. To upload any remaining files, rerun with --skip-existing and without --replace, which skips the files already uploaded."
-	previewPosterFrameRecovery shared.JSONHint = " When processing finishes, set the poster frame with asc video-previews set-poster-frame --id PREVIEW_ID --time-code TIMECODE."
+	previewPosterFrameRecovery shared.JSONHint = " That rerun does not set the poster frame of the files it skips. When processing finishes, set it on every preview this run uploaded: " + previewSetFrameCommand
+	previewSetFrameCommand                     = "asc video-previews set-poster-frame --id PREVIEW_ID --time-code TIMECODE"
 )
 
-func previewProcessingHint(err error, localizationID, previewID, timeCode string) error {
+func previewProcessingHint(err error, localizationID string, kept []asc.AssetUploadResultItem, timeCode string) error {
 	hint := previewProcessingRecovery
 	replacements := []string{}
 	if timeCode != "" {
 		hint += previewPosterFrameRecovery
-		replacements = append(replacements, "PREVIEW_ID", previewID, "TIMECODE", timeCode)
+		commands := make([]string, len(kept))
+		for i, item := range kept {
+			commands[i] = strings.NewReplacer("PREVIEW_ID", item.AssetID, "TIMECODE", timeCode).Replace(previewSetFrameCommand)
+		}
+		replacements = append(replacements, previewSetFrameCommand, strings.Join(commands, "; "))
 	}
 	if quoted, ok := shared.ShellQuoteFlagValue(localizationID); ok {
 		replacements = append(replacements, "VERSION_LOCALIZATION_ID", quoted)
@@ -1362,11 +1372,12 @@ func (e *previewUploadFailure) Unwrap() error {
 }
 
 // UploadPreviewFiles uploads previews and rolls back resources created by this
-// run on failure, except when the wait for a committed preview ends without a
-// result: App Store Connect can still finish that preview, so all are kept.
+// run on failure. keepProcessing makes one exception: when the wait for a
+// committed preview ends without a result, App Store Connect can still finish
+// it, so all are kept. Set it only when a rerun does not upload them again.
 // setCreated must be true only when this run created the preview set.
-func UploadPreviewFiles(uploadCtx, rollbackBase context.Context, client *asc.Client, setID string, setCreated bool, files []string) ([]asc.AssetUploadResultItem, []asc.AssetUploadFailureItem, error) {
-	results, err := uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase, shared.ContextWithTimeout, client, setID, setCreated, files, uploadPreviewAsset)
+func UploadPreviewFiles(uploadCtx, rollbackBase context.Context, client *asc.Client, setID string, setCreated, keepProcessing bool, files []string) ([]asc.AssetUploadResultItem, []asc.AssetUploadFailureItem, error) {
+	results, err := uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase, shared.ContextWithTimeout, client, setID, setCreated, keepProcessing, files, uploadPreviewAsset)
 	results, failures := previewUploadFailureReceipt(results, err)
 	return results, failures, err
 }
@@ -1397,7 +1408,7 @@ func previewUploadFailureReceipt(results []asc.AssetUploadResultItem, err error)
 	}}
 }
 
-func uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase context.Context, timeout func(context.Context) (context.Context, context.CancelFunc), client *asc.Client, setID string, setCreated bool, files []string, upload previewAssetUploadFunc) ([]asc.AssetUploadResultItem, error) {
+func uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase context.Context, timeout func(context.Context) (context.Context, context.CancelFunc), client *asc.Client, setID string, setCreated, keepProcessing bool, files []string, upload previewAssetUploadFunc) ([]asc.AssetUploadResultItem, error) {
 	results := make([]asc.AssetUploadResultItem, 0, len(files))
 	for _, filePath := range files {
 		item, err := upload(uploadCtx, client, setID, filePath)
@@ -1407,7 +1418,8 @@ func uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase context.Context, t
 				Item:     item,
 				Err:      err,
 			}
-			if previewCommitted(item.State) {
+			if keepProcessing && previewCommitted(item.State) {
+				failure.Err = keptPreviewError(err, item.State)
 				return append(results, item), failure
 			}
 			rollbackItems := make([]asc.AssetUploadResultItem, 0, len(results)+1)
