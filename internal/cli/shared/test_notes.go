@@ -501,7 +501,7 @@ func (e *TestNotesRecoveryError) Recovery() *asc.TestNotesRecovery {
 			"builds", "test-notes", "create",
 			"--build-id", e.buildID,
 			"--locale", e.locale,
-			"--whats-new", e.notes,
+			"--whats-new", EscapeFlagValue(e.notes),
 		},
 	}
 }

@@ -111,7 +111,7 @@ func TestNewTestNotesRecoveryErrorSeparatesHumanAndMachineRecovery(t *testing.T)
 	cause := errors.New("server rejected notes\x1b[31m\nforged line")
 	buildID := `build 'quoted' $(touch build)`
 	locale := `en-US; touch locale`
-	notes := "First line; $(touch notes)\nIt's still quoted\x1b[0m"
+	notes := "@env:First line; $(touch notes)\nIt's still quoted\x1b[0m"
 
 	err := NewTestNotesRecoveryError(buildID, locale, notes, false, cause)
 	hint := JSONRecoveryHint(err)
@@ -149,7 +149,7 @@ func TestNewTestNotesRecoveryErrorSeparatesHumanAndMachineRecovery(t *testing.T)
 		"builds", "test-notes", "create",
 		"--build-id", buildID,
 		"--locale", locale,
-		"--whats-new", notes,
+		"--whats-new", "@" + notes,
 	}
 	if len(recovery.Arguments) != len(want) {
 		t.Fatalf("retry args = %#v, want %#v", recovery.Arguments, want)
