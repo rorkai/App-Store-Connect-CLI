@@ -108,6 +108,33 @@ func TestIAPPricingSchedulesManualPricesResolvedJSON(t *testing.T) {
 	}
 }
 
+func TestIAPPricingSchedulesResolvedWarnsAboutUnreadablePrices(t *testing.T) {
+	setupAuth(t)
+	price := func(id, startDate, pricePointID string) string {
+		return `{"type":"inAppPurchasePrices","id":"` + id + `","attributes":{"startDate":"` + startDate + `","manual":true},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"` + pricePointID + `"}}}}`
+	}
+	asctest.SwapDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(req.URL.Path, "/automaticPrices") {
+			return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+		}
+		return jsonHTTPResponse(http.StatusOK, `{"data":[`+price("old-price", "2024-01-01", "pp-old")+`,`+price("new-price", "2025-01-01", "pp-new")+`,{"type":"inAppPurchasePrices","id":"opaque-price","attributes":{"manual":true}}],
+			"included":[{"type":"inAppPurchasePricePoints","id":"pp-old","attributes":{"customerPrice":"9.99","proceeds":"8.49"}}],"links":{}}`), nil
+	}))
+
+	stdout, stderr, err := runCommand(t, []string{"iap", "pricing", "schedules", "manual-prices", "--schedule-id", "schedule-1", "--resolved", "--output", "json"})
+	if err != nil {
+		t.Fatalf("run error: %v", err)
+	}
+	if strings.TrimSpace(stdout) != `{"prices":[]}` {
+		t.Fatalf("stdout = %q, want no superseded price reported as current", stdout)
+	}
+	for _, id := range []string{`"new-price"`, `"opaque-price"`} {
+		if !strings.Contains(stderr, id) {
+			t.Fatalf("stderr = %q, want a warning naming %s", stderr, id)
+		}
+	}
+}
+
 func TestIAPPricingSchedulesAutomaticPricesResolvedTable(t *testing.T) {
 	setupAuth(t)
 

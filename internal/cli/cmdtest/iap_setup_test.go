@@ -2288,6 +2288,69 @@ func TestIAPSetupSettlesALostPriceScheduleReply(t *testing.T) {
 	}
 }
 
+// A price that cannot be read back may change what customers pay, so setup must
+// not report the schedule as confirmed.
+func TestIAPSetupDoesNotConfirmAnUnreadablePrice(t *testing.T) {
+	const unreadable = `{"type":"inAppPurchasePrices","id":"opaque-price","attributes":{"startDate":"2099-06-01","manual":true}}`
+	for _, test := range []struct {
+		name, startDate, failedStep string
+		lostReply                   bool
+	}{
+		{name: "current price", failedStep: "verify_state"},
+		{name: "scheduled price", startDate: "2099-01-01", failedStep: "verify_state"},
+		{name: "lost reply", failedStep: "create_price_schedule", lostReply: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			fake := newExistingIAPSetupCatalog(t)
+			fake.priceScheduleID = ""
+			saved := fmt.Sprintf(`{"type":"inAppPurchasePrices","id":%q,"attributes":{"startDate":%q,"manual":true}}`, iapSetupPriceID("10035"), test.startDate)
+			writes := 0
+			asctest.SwapDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch {
+				case req.Method == http.MethodPost && req.URL.Path == "/v1/inAppPurchasePriceSchedules":
+					writes++
+					if test.lostReply {
+						return nil, context.DeadlineExceeded
+					}
+					return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"inAppPurchasePriceSchedules","id":"sched-1"}}`), nil
+				case writes > 0 && req.URL.Path == "/v2/inAppPurchases/iap-1/iapPriceSchedule":
+					return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"inAppPurchasePriceSchedules","id":"sched-1","relationships":{"baseTerritory":{"data":{"type":"territories","id":"USA"}}}},"included":[`+saved+`,`+unreadable+`]}`), nil
+				case req.URL.Path == "/v1/inAppPurchasePriceSchedules/sched-1/manualPrices":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[`+saved+`,`+unreadable+`],"links":{}}`), nil
+				case req.URL.Path == "/v1/inAppPurchasePriceSchedules/sched-1/automaticPrices":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+				}
+				return fake.RoundTrip(req)
+			}))
+
+			args := slices.DeleteFunc(existingIAPSetupArgs(t), func(arg string) bool { return arg == "--no-verify" })
+			if test.startDate != "" {
+				args = append(args, "--start-date", test.startDate)
+			}
+			stdout, _, err := runCommand(t, args)
+			if err == nil || writes != 1 {
+				t.Fatalf("error = %v after %d writes, want an unconfirmed price after one write\nstdout=%s", err, writes, stdout)
+			}
+			var result iapSetupOutput
+			if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+				t.Fatalf("parse setup result: %v\nstdout=%q", err, stdout)
+			}
+			if result.Status != "error" || result.FailedStep != test.failedStep || !strings.Contains(result.Error, `"opaque-price"`) {
+				t.Fatalf("status=%q failedStep=%q error=%q, want %s to name the unreadable price", result.Status, result.FailedStep, result.Error, test.failedStep)
+			}
+			want := "price schedule sched-1 is saved, but its prices could not be confirmed"
+			if test.lostReply {
+				want = "the price schedule may have been saved"
+			}
+			if !strings.Contains(result.Error, want) || result.Verification.PriceVerified != nil {
+				t.Fatalf("error = %q priceVerified = %v, want %q", result.Error, result.Verification.PriceVerified, want)
+			}
+		})
+	}
+}
+
 func TestIAPSetupRerunReusesAndVerifiesEquivalentValues(t *testing.T) {
 	description := strings.Repeat("界", 50) + "👩‍🚀"
 	for _, tc := range []struct {
