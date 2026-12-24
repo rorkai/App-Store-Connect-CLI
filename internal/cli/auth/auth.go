@@ -889,10 +889,29 @@ so commands continue to work even if the original .p8 file is removed.`,
 
 const loginKeychainHint = "This process cannot use the system keychain. Rerun asc auth login where the keychain is reachable and unlocked, or add --bypass-keychain to store the credentials in the config file."
 
+// loginDefaultSaveError says how to use credentials that login stored in the
+// keychain without making them the default, before the config file advice.
+func loginDefaultSaveError(stored *authsvc.DefaultProfileSaveError) error {
+	err := wrapAuthConfigError("auth login", stored)
+	const jsonHint shared.JSONHint = "Do not log in again. Run commands as asc --profile PROFILE COMMAND, or make it the default with asc auth switch --name PROFILE once the config file can be written."
+	hint := string(jsonHint)
+	if quoted, ok := shared.ShellQuoteFlagValue(stored.Name); ok {
+		hint = strings.ReplaceAll(hint, "PROFILE", quoted)
+	}
+	advice := shared.CarriedJSONHint(err)
+	if advice != "" {
+		advice = " " + advice
+	}
+	return shared.WithRecoveryHints(err, hint+string(advice), jsonHint+advice)
+}
+
 // loginStoreError explains credentials that login could not store: a stored
 // profile that has to be removed first, a system keychain that refused, or,
 // without a keychain, a config file that could not be written.
 func loginStoreError(err error) error {
+	if stored, ok := errors.AsType[*authsvc.DefaultProfileSaveError](err); ok {
+		return loginDefaultSaveError(stored)
+	}
 	const prefix = "auth login: failed to store credentials"
 	if conflict, ok := errors.AsType[*authsvc.ProfileNameConflictError](err); ok {
 		hint := "Remove only the existing profile by passing its name to the --name flag of asc auth logout, then retry."
