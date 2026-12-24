@@ -23,7 +23,64 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
+	"golang.org/x/term"
 )
+
+const twoFactorTestPrompt = "Two-factor code required. Enter 2FA code: "
+
+// useTwoFactorTestTTY makes a pseudo terminal the controlling terminal that
+// every two-factor prompt opens, and stubs the requests around the prompt.
+func useTwoFactorTestTTY(t *testing.T) (*os.File, *os.File) {
+	t.Helper()
+	ptmx, tty, err := pty.Open()
+	if err != nil {
+		t.Fatalf("pty.Open() error: %v", err)
+	}
+	origOpenTTY, origPrepare, origSubmit := openTTYFn, prepareTwoFactorChallengeFn, submitTwoFactorCodeFn
+	t.Cleanup(func() {
+		openTTYFn, prepareTwoFactorChallengeFn, submitTwoFactorCodeFn = origOpenTTY, origPrepare, origSubmit
+		_ = ptmx.Close()
+		_ = tty.Close()
+	})
+	openTTYFn = func() (*os.File, error) { return os.OpenFile(tty.Name(), os.O_RDWR, 0) }
+	prepareTwoFactorChallengeFn = func(context.Context, *webcore.AuthSession) (*webcore.TwoFactorChallenge, error) {
+		return nil, nil
+	}
+	return ptmx, tty
+}
+
+func waitForTTYOutput(t *testing.T, ptmx *os.File, want string) {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() {
+		var output strings.Builder
+		buf := make([]byte, 1)
+		for !strings.HasSuffix(output.String(), want) {
+			n, err := ptmx.Read(buf)
+			if err != nil {
+				done <- fmt.Errorf("terminal output %q: %w", output.String(), err)
+				return
+			}
+			output.Write(buf[:n])
+		}
+		done <- nil
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("timed out waiting for terminal output %q", want)
+	}
+}
+
+func writeTTYInput(t *testing.T, ptmx *os.File, input string) {
+	t.Helper()
+	if _, err := ptmx.WriteString(input); err != nil {
+		t.Fatalf("write terminal input: %v", err)
+	}
+}
 
 func TestReadPasswordFromInput(t *testing.T) {
 	origPromptPassword := promptPasswordFn
@@ -306,57 +363,64 @@ func TestReadPasswordFromTerminalReturnsPromptInterruptAfterContextCancel(t *tes
 	}
 }
 
-func TestReadTwoFactorCodeFromTerminalFD(t *testing.T) {
-	origReadPassword := termReadPasswordFn
-	t.Cleanup(func() {
-		termReadPasswordFn = origReadPassword
-	})
+func TestTwoFactorPromptsStopOnCtrlCAndRestoreTerminal(t *testing.T) {
+	for _, prompt := range []string{"first code", "phone code fallback"} {
+		t.Run(prompt, func(t *testing.T) {
+			d, _, _ := newWebTestDeps()
+			ptmx, tty := useTwoFactorTestTTY(t)
+			before, err := term.GetState(int(tty.Fd()))
+			if err != nil {
+				t.Fatalf("read terminal state: %v", err)
+			}
 
-	t.Run("trims input", func(t *testing.T) {
-		termReadPasswordFn = func(fd int) ([]byte, error) {
-			return []byte(" 654321 "), nil
-		}
-		var prompt bytes.Buffer
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			origInterrupt := signalProcessInterruptFn
+			t.Cleanup(func() { signalProcessInterruptFn = origInterrupt })
+			signalProcessInterruptFn = func() error {
+				cancel()
+				return nil
+			}
+			submitTwoFactorCodeFn = func(context.Context, *webcore.AuthSession, string) error {
+				if prompt == "first code" {
+					t.Error("submitted a code after Ctrl-C")
+				}
+				return &appleauth.PhoneCodeRequestedError{}
+			}
 
-		code, err := readTwoFactorCodeFromTerminalFD(0, &prompt)
-		if err != nil {
-			t.Fatalf("readTwoFactorCodeFromTerminalFD returned error: %v", err)
-		}
-		if code != "654321" {
-			t.Fatalf("expected code %q, got %q", "654321", code)
-		}
-		if !strings.Contains(prompt.String(), "Enter 2FA code") {
-			t.Fatalf("expected prompt text, got %q", prompt.String())
-		}
-	})
+			errCh := make(chan error, 1)
+			go func() {
+				_, err := loginWithOptionalTwoFactorUsing(ctx, d, "", "user@example.com", "secret", "", func(context.Context, webcore.LoginCredentials) (*webcore.AuthSession, error) {
+					return &webcore.AuthSession{}, &webcore.TwoFactorRequiredError{}
+				}, nil, nil)
+				errCh <- err
+			}()
 
-	t.Run("rejects empty", func(t *testing.T) {
-		termReadPasswordFn = func(fd int) ([]byte, error) {
-			return []byte("   "), nil
-		}
+			waitForTTYOutput(t, ptmx, twoFactorTestPrompt)
+			if prompt == "phone code fallback" {
+				writeTTYInput(t, ptmx, "000000\r")
+				waitForTTYOutput(t, ptmx, twoFactorTestPrompt)
+			}
+			writeTTYInput(t, ptmx, "12\x03")
 
-		_, err := readTwoFactorCodeFromTerminalFD(0, &bytes.Buffer{})
-		if err == nil {
-			t.Fatal("expected error for empty input")
-		}
-		if !strings.Contains(err.Error(), "empty 2fa code") {
-			t.Fatalf("unexpected error: %v", err)
-		}
-	})
-
-	t.Run("read failure", func(t *testing.T) {
-		termReadPasswordFn = func(fd int) ([]byte, error) {
-			return nil, errors.New("tty read failed")
-		}
-
-		_, err := readTwoFactorCodeFromTerminalFD(0, &bytes.Buffer{})
-		if err == nil {
-			t.Fatal("expected read error")
-		}
-		if !strings.Contains(err.Error(), "failed to read 2fa code") {
-			t.Fatalf("unexpected error: %v", err)
-		}
-	})
+			select {
+			case err = <-errCh:
+			case <-time.After(5 * time.Second):
+				t.Fatal("two-factor prompt kept waiting after Ctrl-C")
+			}
+			if !errors.Is(err, context.Canceled) || shared.IsValidationError(err) {
+				t.Fatalf("error = %v, want a cancellation, not a missing-input error", err)
+			}
+			waitForTTYOutput(t, ptmx, "\n")
+			after, err := term.GetState(int(tty.Fd()))
+			if err != nil {
+				t.Fatalf("read terminal state: %v", err)
+			}
+			if !reflect.DeepEqual(after, before) {
+				t.Fatalf("terminal state = %+v, want %+v", after, before)
+			}
+		})
+	}
 }
 
 func TestPromptTwoFactorCodeInteractiveWithoutTTYReturnsSupportedAutomationHint(t *testing.T) {
@@ -374,7 +438,7 @@ func TestPromptTwoFactorCodeInteractiveWithoutTTYReturnsSupportedAutomationHint(
 		return false
 	}
 
-	_, err := promptTwoFactorCodeInteractive()
+	_, err := promptTwoFactorCodeInteractive(context.Background())
 	if err == nil {
 		t.Fatal("expected error when no interactive terminal is available")
 	}
@@ -393,44 +457,42 @@ func TestPromptTwoFactorCodeInteractiveWithoutTTYReturnsSupportedAutomationHint(
 	}
 }
 
-func TestPromptTwoFactorCodeInteractiveUsesControllingTTYWhenStdinIsNotTerminal(t *testing.T) {
-	origOpenTTY := openTTYFn
+func TestPromptTwoFactorCodeInteractiveReadsControllingTTY(t *testing.T) {
 	origIsTerminal := termIsTerminalFn
-	origReadPassword := termReadPasswordFn
-	t.Cleanup(func() {
-		openTTYFn = origOpenTTY
-		termIsTerminalFn = origIsTerminal
-		termReadPasswordFn = origReadPassword
-	})
+	t.Cleanup(func() { termIsTerminalFn = origIsTerminal })
+	termIsTerminalFn = func(int) bool { return false }
+	ptmx, _ := useTwoFactorTestTTY(t)
 
-	ptmx, tty, err := pty.Open()
-	if err != nil {
-		t.Fatalf("pty.Open() error: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = ptmx.Close()
-		_ = tty.Close()
-	})
+	for _, test := range []struct {
+		name, input, code, wantErr string
+	}{
+		{name: "trims spaces", input: " 123456 \r", code: "123456"},
+		{name: "clears the line on Ctrl-U", input: "999\x15123456\r", code: "123456"},
+		{name: "rejects an empty code", input: "  \r", wantErr: "2fa required: empty 2fa code"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			type result struct {
+				code string
+				err  error
+			}
+			results := make(chan result, 1)
+			go func() {
+				code, err := promptTwoFactorCodeInteractive(context.Background())
+				results <- result{code, err}
+			}()
+			waitForTTYOutput(t, ptmx, twoFactorTestPrompt)
+			writeTTYInput(t, ptmx, test.input)
+			waitForTTYOutput(t, ptmx, "\n")
 
-	openTTYFn = func() (*os.File, error) {
-		return tty, nil
-	}
-	termIsTerminalFn = func(fd int) bool {
-		return false
-	}
-	termReadPasswordFn = func(fd int) ([]byte, error) {
-		if fd != int(tty.Fd()) {
-			t.Fatalf("term.ReadPassword fd = %d, want controlling TTY fd %d", fd, tty.Fd())
-		}
-		return []byte(" 123456 "), nil
-	}
-
-	code, err := promptTwoFactorCodeInteractive()
-	if err != nil {
-		t.Fatalf("promptTwoFactorCodeInteractive() error: %v", err)
-	}
-	if code != "123456" {
-		t.Fatalf("promptTwoFactorCodeInteractive() = %q, want %q", code, "123456")
+			got := <-results
+			gotErr := ""
+			if got.err != nil {
+				gotErr = got.err.Error()
+			}
+			if got.code != test.code || gotErr != test.wantErr {
+				t.Fatalf("promptTwoFactorCodeInteractive() = %q, %q; want %q, %q", got.code, gotErr, test.code, test.wantErr)
+			}
+		})
 	}
 }
 
@@ -541,7 +603,7 @@ func TestLoginWithOptionalTwoFactorPromptsWhenCodeMissing(t *testing.T) {
 		t.Fatal("did not expect phone-code request for trusted-device challenge")
 		return nil, nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) {
+	promptTwoFactorCodeFn = func(context.Context) (string, error) {
 		if !prepared {
 			t.Fatal("expected 2fa challenge to be prepared before prompting")
 		}
@@ -642,7 +704,7 @@ func TestLoginWithOptionalTwoFactorReturnsPromptError(t *testing.T) {
 		t.Fatal("did not expect 2FA command without configuration")
 		return "", nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) {
+	promptTwoFactorCodeFn = func(context.Context) (string, error) {
 		return "", errors.New("2fa required: run in a terminal for an interactive prompt, pass --two-factor-code-command, or set " + webTwoFactorCodeCommandEnv)
 	}
 	submitTwoFactorCodeFn = func(ctx context.Context, session *webcore.AuthSession, code string) error {
@@ -817,7 +879,7 @@ func TestLoginWithOptionalTwoFactorRequestsPhoneCodeBeforePrompt(t *testing.T) {
 			Requested:   true,
 		}, nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) {
+	promptTwoFactorCodeFn = func(context.Context) (string, error) {
 		if got, want := order, []string{"prepare", "ensure"}; !reflect.DeepEqual(got, want) {
 			t.Fatalf("expected prepare then ensure before prompting, got %v", got)
 		}
@@ -872,7 +934,7 @@ func TestLoginWithOptionalTwoFactorSkipsPhoneRequestWhenCodeProvided(t *testing.
 		t.Fatal("did not expect phone-code request when 2fa code is already provided")
 		return nil, nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) {
+	promptTwoFactorCodeFn = func(context.Context) (string, error) {
 		t.Fatal("did not expect interactive prompt when 2fa code is already provided")
 		return "", nil
 	}
@@ -928,7 +990,7 @@ func TestLoginWithOptionalTwoFactorRepromptsAfterFallbackPhoneRequest(t *testing
 		t.Fatal("did not expect upfront phone-code request for trusted-device challenge")
 		return nil, nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) {
+	promptTwoFactorCodeFn = func(context.Context) (string, error) {
 		if promptCalls == 0 && !strings.Contains(statusOutput.String(), "Need a phone verification code?") {
 			t.Fatalf("expected phone fallback guidance before the first prompt, got %q", statusOutput.String())
 		}
@@ -1102,7 +1164,7 @@ func TestLoginWithOptionalTwoFactorWrapsFallbackPhoneVerificationError(t *testin
 		t.Fatal("did not expect upfront phone-code request for trusted-device challenge")
 		return nil, nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) {
+	promptTwoFactorCodeFn = func(context.Context) (string, error) {
 		switch len(submitted) {
 		case 0:
 			return "111111", nil
@@ -1599,7 +1661,7 @@ func TestResolveSessionPromptsForTwoFactorCodeWhen2FARequiredWithoutCommand(t *t
 	promptPasswordFn = func(ctx context.Context) (string, error) {
 		return "secret", nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) {
+	promptTwoFactorCodeFn = func(context.Context) (string, error) {
 		prompted = true
 		return "135790", nil
 	}
@@ -2689,7 +2751,7 @@ func TestResolveSessionRetriesFreshLoginAfterStaleSessionBootstrap401(t *testing
 	prepareTwoFactorChallengeFn = func(ctx context.Context, session *webcore.AuthSession) (*webcore.TwoFactorChallenge, error) {
 		return &webcore.TwoFactorChallenge{Method: "trusted-device"}, nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) {
+	promptTwoFactorCodeFn = func(context.Context) (string, error) {
 		return "654321", nil
 	}
 	readTwoFactorCodeFromCommandFn = func(ctx context.Context, command string) (string, error) {
@@ -2804,7 +2866,7 @@ func TestResolveSessionDoesNotRetryFreshLoginOnRejectedTwoFactorCode(t *testing.
 	prepareTwoFactorChallengeFn = func(ctx context.Context, session *webcore.AuthSession) (*webcore.TwoFactorChallenge, error) {
 		return &webcore.TwoFactorChallenge{Method: "trusted-device"}, nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) {
+	promptTwoFactorCodeFn = func(context.Context) (string, error) {
 		return "654321", nil
 	}
 	readTwoFactorCodeFromCommandFn = func(ctx context.Context, command string) (string, error) {
@@ -2847,7 +2909,7 @@ func TestResolveSessionDoesNotRetryFreshLoginAfterTwoFactorFinalizationFailure(t
 				return &webcore.AuthSession{Client: &http.Client{}, UserEmail: "user@example.com"}, true, nil
 			}
 			codePrompts := 0
-			promptTwoFactorCodeFn = func() (string, error) { codePrompts++; return "654321", nil }
+			promptTwoFactorCodeFn = func(context.Context) (string, error) { codePrompts++; return "654321", nil }
 			submitTwoFactorCodeFn = func(context.Context, *webcore.AuthSession, string) error {
 				return &webcore.TwoFactorFinalizationError{Status: http.StatusForbidden}
 			}
@@ -3008,7 +3070,7 @@ func TestResolveSessionObtainsNewTwoFactorCodeForFreshRetryAfterStaleBootstrap(t
 	loadCachedSessionFn = func(username string) (*webcore.AuthSession, bool, error) {
 		return &webcore.AuthSession{Client: cachedClient, UserEmail: "user@example.com"}, true, nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) {
+	promptTwoFactorCodeFn = func(context.Context) (string, error) {
 		t.Fatal("did not expect an interactive 2fa prompt when a code command is configured")
 		return "", nil
 	}
@@ -3094,7 +3156,7 @@ func TestResolveSessionWaitsForRotatedCommandCodeAfterStaleBootstrap(t *testing.
 	loadCachedSessionFn = func(username string) (*webcore.AuthSession, bool, error) {
 		return &webcore.AuthSession{Client: cachedClient, UserEmail: "user@example.com"}, true, nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) {
+	promptTwoFactorCodeFn = func(context.Context) (string, error) {
 		t.Fatal("did not expect an interactive 2fa prompt when a code command is configured")
 		return "", nil
 	}
@@ -3166,7 +3228,7 @@ func TestResolveSessionFailsWhenCommandCodeNeverRotatesAfterStaleBootstrap(t *te
 	loadCachedSessionFn = func(username string) (*webcore.AuthSession, bool, error) {
 		return &webcore.AuthSession{Client: cachedClient, UserEmail: "user@example.com"}, true, nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) {
+	promptTwoFactorCodeFn = func(context.Context) (string, error) {
 		t.Fatal("did not expect an interactive 2fa prompt when a code command is configured")
 		return "", nil
 	}
@@ -3235,7 +3297,7 @@ func TestResolveSessionWaitsForANewCodeOnPhoneFallbackAfterStaleBootstrap(t *tes
 	loadCachedSessionFn = func(username string) (*webcore.AuthSession, bool, error) {
 		return &webcore.AuthSession{Client: cachedClient, UserEmail: "user@example.com"}, true, nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) {
+	promptTwoFactorCodeFn = func(context.Context) (string, error) {
 		t.Fatal("did not expect an interactive 2fa prompt when a code command is configured")
 		return "", nil
 	}
@@ -3313,7 +3375,7 @@ func TestResolveSessionScopesTheStaleDiscardToTheLoadedSession(t *testing.T) {
 	loadCachedSessionFn = func(username string) (*webcore.AuthSession, bool, error) {
 		return cachedSession, true, nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) { return "654321", nil }
+	promptTwoFactorCodeFn = func(context.Context) (string, error) { return "654321", nil }
 	submitTwoFactorCodeFn = func(ctx context.Context, session *webcore.AuthSession, code string) error {
 		if session == staleSession {
 			return &webcore.TwoFactorFinalizationError{Status: http.StatusUnauthorized}
@@ -3451,7 +3513,7 @@ func TestResolveSessionExplainsConsumedCodeBeforeThePromptedRetry(t *testing.T) 
 		t.Fatal("did not expect a 2fa code command when none is configured")
 		return "", nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) {
+	promptTwoFactorCodeFn = func(context.Context) (string, error) {
 		promptCalls++
 		if promptCalls == 1 {
 			return "111111", nil
@@ -3508,7 +3570,7 @@ func TestResolveSessionWithholdsConsumedCodeNoticeUntilTheFreshChallengeExists(t
 	loadCachedSessionFn = func(string) (*webcore.AuthSession, bool, error) {
 		return &webcore.AuthSession{Client: &http.Client{}, UserEmail: "user@example.com"}, true, nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) { return "111111", nil }
+	promptTwoFactorCodeFn = func(context.Context) (string, error) { return "111111", nil }
 	submitTwoFactorCodeFn = func(context.Context, *webcore.AuthSession, string) error {
 		return &webcore.TwoFactorFinalizationError{Status: http.StatusUnauthorized}
 	}
@@ -3552,7 +3614,7 @@ func TestResolveSessionOmitsConsumedCodeNoticeWhenCommandSuppliesTheReplacement(
 	loadCachedSessionFn = func(username string) (*webcore.AuthSession, bool, error) {
 		return &webcore.AuthSession{Client: cachedClient, UserEmail: "user@example.com"}, true, nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) {
+	promptTwoFactorCodeFn = func(context.Context) (string, error) {
 		t.Fatal("did not expect an interactive 2fa prompt when a code command is configured")
 		return "", nil
 	}
@@ -3604,7 +3666,7 @@ func TestResolveSessionBoundsBlockingCommandByRotationDeadlineAfterStaleBootstra
 	loadCachedSessionFn = func(username string) (*webcore.AuthSession, bool, error) {
 		return &webcore.AuthSession{Client: cachedClient, UserEmail: "user@example.com"}, true, nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) {
+	promptTwoFactorCodeFn = func(context.Context) (string, error) {
 		t.Fatal("did not expect an interactive 2fa prompt when a code command is configured")
 		return "", nil
 	}
@@ -3685,7 +3747,7 @@ func TestResolveSessionDiscardsStaleSessionWhenFreshRetryFails(t *testing.T) {
 	loadCachedSessionFn = func(username string) (*webcore.AuthSession, bool, error) {
 		return &webcore.AuthSession{Client: cachedClient, UserEmail: "user@example.com"}, true, nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) { return "654321", nil }
+	promptTwoFactorCodeFn = func(context.Context) (string, error) { return "654321", nil }
 	readTwoFactorCodeFromCommandFn = func(ctx context.Context, command string) (string, error) {
 		t.Fatal("did not expect a 2fa code command when none is configured")
 		return "", nil
@@ -3758,7 +3820,7 @@ func TestResolveSessionFailsWhenConsumedTwoFactorCodeCannotBeReplaced(t *testing
 			loadCachedSessionFn = func(username string) (*webcore.AuthSession, bool, error) {
 				return &webcore.AuthSession{Client: cachedClient, UserEmail: "user@example.com"}, true, nil
 			}
-			promptTwoFactorCodeFn = func() (string, error) {
+			promptTwoFactorCodeFn = func(context.Context) (string, error) {
 				t.Fatal("did not expect an interactive 2fa prompt for a scripted --two-factor-code invocation")
 				return "", nil
 			}
@@ -3825,7 +3887,7 @@ func TestResolveSessionRetriesFreshLoginAfterRequestDeadlineExpired(t *testing.T
 	loadCachedSessionFn = func(username string) (*webcore.AuthSession, bool, error) {
 		return &webcore.AuthSession{Client: cachedClient, UserEmail: "user@example.com"}, true, nil
 	}
-	promptTwoFactorCodeFn = func() (string, error) { return "654321", nil }
+	promptTwoFactorCodeFn = func(context.Context) (string, error) { return "654321", nil }
 	readTwoFactorCodeFromCommandFn = func(ctx context.Context, command string) (string, error) {
 		t.Fatal("did not expect a 2fa code command when none is configured")
 		return "", nil
