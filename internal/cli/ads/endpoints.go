@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -446,6 +447,9 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 			diagnostic = shared.Diagnostic{Code: shared.DiagnosticInvalidInput, Parameter: "--file"}
 		}
 		usageErr := shared.WithDiagnostic(d.UsageErr(err), diagnostic.Code, diagnostic.Parameter)
+		if _, ok := errors.AsType[bodyRule](err); ok {
+			fmt.Fprintln(d.IO.ErrOut, "Hint: "+starterBodyHint(spec))
+		}
 		return shared.WithJSONRecoveryHint(usageErr, shared.CarriedJSONHint(err))
 	}
 
@@ -859,16 +863,16 @@ func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, conf
 	switch spec.Name {
 	case "platform-query-keywords", "platform-query-negative-keywords":
 		if err := validateKeywordQuerySelector(spec.Name, body); err != nil {
-			return shared.WithJSONRecoveryHint(err, shared.JSONHint(spec.BodyHint))
+			return withBodyHint(err, spec)
 		}
 	case "platform-query-category-suggestions", "platform-query-phrase-suggestions":
 		if err := validateSuggestionQuery(spec, body); err != nil {
-			return shared.WithJSONRecoveryHint(err, shared.JSONHint(spec.BodyHint))
+			return withBodyHint(err, spec)
 		}
 	}
 	if spec.BodyType == "AppsReportingRequest" {
 		if err := validateAppsReportingRequest(spec.Name, body); err != nil {
-			return shared.WithJSONRecoveryHint(err, shared.JSONHint(spec.BodyHint))
+			return withBodyHint(err, spec)
 		}
 	}
 	if spec.Name != "platform-create-ad-account" && spec.Name != "platform-update-ad-account" {
@@ -1138,12 +1142,62 @@ func platformQueryIsReport(bodySchema string) bool {
 	return bodySchema == "AppsReportingRequest" || bodySchema == "BrandsReportingRequest"
 }
 
+// bodyRule states what a valid request body needs without repeating values from
+// the file, so it can also appear in a JSON hint.
+type bodyRule string
+
+func (r bodyRule) Error() string { return string(r) }
+
+type bodyValueFailure struct {
+	error
+	rule bodyRule
+}
+
+func (e bodyValueFailure) Unwrap() error { return e.rule }
+
+// bodyValueError reports a broken rule with a message that names the values
+// from the file.
+func bodyValueError(rule, format string, args ...any) error {
+	return bodyValueFailure{error: fmt.Errorf(format, args...), rule: bodyRule(rule)}
+}
+
+// bodyShapeError names the request body field that holds the wrong JSON type.
+func bodyShapeError(err error) error {
+	typeErr, ok := errors.AsType[*json.UnmarshalTypeError](err)
+	if !ok {
+		return err
+	}
+	wanted := "a number"
+	switch typeErr.Type.Kind() {
+	case reflect.Slice:
+		wanted = "an array"
+	case reflect.Struct:
+		wanted = "an object"
+	case reflect.String:
+		wanted = "a string"
+	}
+	found, _, _ := strings.Cut(typeErr.Value, " ")
+	return bodyRule(fmt.Sprintf("%s must hold %s; found type %s", typeErr.Field, wanted, found))
+}
+
+func withBodyHint(err error, spec appleads.EndpointSpec) error {
+	hint := spec.BodyHint
+	if rule, ok := errors.AsType[bodyRule](err); ok {
+		hint = fmt.Sprintf("Fix the JSON in --file: %s. %s", rule, hint)
+	}
+	return shared.WithJSONRecoveryHint(err, shared.JSONHint(hint+" "+starterBodyHint(spec)))
+}
+
+func starterBodyHint(spec appleads.EndpointSpec) string {
+	return "See asc ads " + strings.Join(spec.CommandPath, " ") + " --help for a starter file."
+}
+
 func validateKeywordQuerySelector(specName string, body json.RawMessage) error {
 	var payload struct {
 		Filters []querySelectorFilter `json:"filters"`
 	}
 	if err := json.Unmarshal(body, &payload); err != nil {
-		return fmt.Errorf("invalid QueryRequest selector filters: %w", err)
+		return fmt.Errorf("invalid QueryRequest selector filters: %w", bodyShapeError(err))
 	}
 	for _, filter := range payload.Filters {
 		if err := validateQuerySelectorFilter(filter); err != nil {
@@ -1158,7 +1212,7 @@ func validateKeywordQuerySelector(specName string, body json.RawMessage) error {
 				return nil
 			}
 		}
-		return fmt.Errorf("targeting-keywords find requires at least one filter field id, adGroupId, or campaignId")
+		return bodyRule("targeting-keywords find requires at least one filter field id, adGroupId, or campaignId")
 	case "platform-query-negative-keywords":
 		var hasID, hasAdGroup, hasCampaign, hasAdGroupIsNull bool
 		for _, filter := range payload.Filters {
@@ -1177,7 +1231,7 @@ func validateKeywordQuerySelector(specName string, body json.RawMessage) error {
 		if hasID || (hasAdGroup && !hasAdGroupIsNull) || (hasCampaign && hasAdGroupIsNull) {
 			return nil
 		}
-		return fmt.Errorf("negative-keywords find requires a filter for id or adGroupId; campaign-level queries require campaignId plus an adGroupId filter with operator IS_NULL")
+		return bodyRule("negative-keywords find requires a filter for id or adGroupId; campaign-level queries require campaignId plus an adGroupId filter with operator IS_NULL")
 	}
 	return nil
 }
@@ -1186,27 +1240,27 @@ func validateQuerySelectorFilter(filter querySelectorFilter) error {
 	field := strings.TrimSpace(filter.Field)
 	operator := strings.TrimSpace(filter.Operator)
 	if field == "" {
-		return fmt.Errorf("each filter requires a non-empty field")
+		return bodyRule("each filter requires a non-empty field")
 	}
 	if operator == "" {
-		return fmt.Errorf("filter %q requires a non-empty operator", field)
+		return bodyValueError("each filter requires a non-empty operator", "filter %q requires a non-empty operator", field)
 	}
 	rawValue := strings.TrimSpace(string(filter.Value))
 	switch operator {
 	case "IS_NULL", "IS_NOT_NULL":
 		if rawValue != "" && rawValue != "null" {
-			return fmt.Errorf("filter %q with operator %s must not include value", field, operator)
+			return bodyValueError("a filter with operator IS_NULL or IS_NOT_NULL must not include value", "filter %q with operator %s must not include value", field, operator)
 		}
 		return nil
 	case "IN", "NOT_IN":
 		var items []json.RawMessage
 		if rawValue == "" || rawValue == "null" || json.Unmarshal(filter.Value, &items) != nil || len(items) == 0 {
-			return fmt.Errorf("filter %q with operator %s requires a non-empty JSON array value", field, operator)
+			return bodyValueError("a filter with operator IN or NOT_IN requires a non-empty JSON array value", "filter %q with operator %s requires a non-empty JSON array value", field, operator)
 		}
 		return nil
 	default:
 		if rawValue == "" || rawValue == "null" || rawValue == `""` || rawValue == "[]" {
-			return fmt.Errorf("filter %q with operator %s requires a non-empty value", field, operator)
+			return bodyValueError("each filter requires a non-empty value, except with operator IS_NULL or IS_NOT_NULL", "filter %q with operator %s requires a non-empty value", field, operator)
 		}
 		return nil
 	}
@@ -1221,10 +1275,10 @@ func validateSuggestionQuery(spec appleads.EndpointSpec, body json.RawMessage) e
 		Filters []querySelectorFilter `json:"filters"`
 	}
 	if err := json.Unmarshal(body, &payload); err != nil {
-		return fmt.Errorf("invalid suggestion query filters: %w", err)
+		return fmt.Errorf("invalid suggestion query filters: %w", bodyShapeError(err))
 	}
 	if len(payload.Filters) == 0 {
-		return fmt.Errorf("suggestions %s find requires filters with queryType EQUALS [\"SEARCH\"] or [\"SUGGESTION\"]", searchField)
+		return bodyRule(fmt.Sprintf("suggestions %s find requires filters with queryType EQUALS [\"SEARCH\"] or [\"SUGGESTION\"]", searchField))
 	}
 
 	var (
@@ -1238,10 +1292,10 @@ func validateSuggestionQuery(spec appleads.EndpointSpec, body json.RawMessage) e
 		field := strings.TrimSpace(filter.Field)
 		operator := strings.TrimSpace(filter.Operator)
 		if field == "" {
-			return fmt.Errorf("each filter requires a non-empty field")
+			return bodyRule("each filter requires a non-empty field")
 		}
 		if operator == "" {
-			return fmt.Errorf("filter %q requires a non-empty operator", field)
+			return bodyValueError("each filter requires a non-empty operator", "filter %q requires a non-empty operator", field)
 		}
 		var rawValues []json.RawMessage
 		if err := json.Unmarshal(filter.Value, &rawValues); err != nil {
@@ -1249,18 +1303,18 @@ func validateSuggestionQuery(spec appleads.EndpointSpec, body json.RawMessage) e
 			if operator == "EQUALS" && len(trimmedVal) > 0 && trimmedVal[0] != '[' && trimmedVal[0] != '{' {
 				rawValues = []json.RawMessage{trimmedVal}
 			} else {
-				return fmt.Errorf("filter %q requires value to be a non-empty JSON array of strings or numbers", field)
+				return bodyValueError("each filter value must be a non-empty JSON array of strings or numbers", "filter %q requires value to be a non-empty JSON array of strings or numbers", field)
 			}
 		}
 		if len(rawValues) == 0 {
-			return fmt.Errorf("filter %q requires value to be a non-empty JSON array of strings or numbers", field)
+			return bodyValueError("each filter value must be a non-empty JSON array of strings or numbers", "filter %q requires value to be a non-empty JSON array of strings or numbers", field)
 		}
 		stringValues := make([]string, 0, len(rawValues))
 		for _, raw := range rawValues {
 			var strVal string
 			if err := json.Unmarshal(raw, &strVal); err == nil {
 				if strings.TrimSpace(strVal) == "" {
-					return fmt.Errorf("filter %q value array must not contain empty strings", field)
+					return bodyValueError("a filter value array must not contain empty strings", "filter %q value array must not contain empty strings", field)
 				}
 				stringValues = append(stringValues, strVal)
 				continue
@@ -1274,15 +1328,15 @@ func validateSuggestionQuery(spec appleads.EndpointSpec, body json.RawMessage) e
 					continue
 				}
 			}
-			return fmt.Errorf("filter %q requires value to be a non-empty JSON array of strings or numbers", field)
+			return bodyValueError("each filter value must be a non-empty JSON array of strings or numbers", "filter %q requires value to be a non-empty JSON array of strings or numbers", field)
 		}
 		switch field {
 		case "queryType":
 			if operator != "EQUALS" {
-				return fmt.Errorf("queryType filter must use operator EQUALS")
+				return bodyRule("queryType filter must use operator EQUALS")
 			}
 			if len(rawValues) != 1 || len(stringValues) != 1 || (stringValues[0] != "SEARCH" && stringValues[0] != "SUGGESTION") {
-				return fmt.Errorf("queryType filter value must be [\"SEARCH\"] or [\"SUGGESTION\"]")
+				return bodyRule("queryType filter value must be [\"SEARCH\"] or [\"SUGGESTION\"]")
 			}
 			queryType = stringValues[0]
 		case searchField:
@@ -1290,7 +1344,7 @@ func validateSuggestionQuery(spec appleads.EndpointSpec, body json.RawMessage) e
 			searchFilterOp = operator
 		case "promotedObjectId", "promotedObjectType":
 			if operator != "EQUALS" {
-				return fmt.Errorf("%s filter must use operator EQUALS", field)
+				return bodyRule(fmt.Sprintf("%s filter must use operator EQUALS", field))
 			}
 			if field == "promotedObjectId" {
 				hasPromotedID = true
@@ -1299,7 +1353,7 @@ func validateSuggestionQuery(spec appleads.EndpointSpec, body json.RawMessage) e
 			for _, raw := range rawValues {
 				var value string
 				if json.Unmarshal(raw, &value) != nil || (value != "APPSTORE_APP" && value != "BUSINESS_BRAND") {
-					return fmt.Errorf("promotedObjectType must be APPSTORE_APP or BUSINESS_BRAND (got %s)", raw)
+					return bodyValueError("promotedObjectType must be APPSTORE_APP or BUSINESS_BRAND", "promotedObjectType must be APPSTORE_APP or BUSINESS_BRAND (got %s)", raw)
 				}
 			}
 			hasPromotedObjType = true
@@ -1308,17 +1362,17 @@ func validateSuggestionQuery(spec appleads.EndpointSpec, body json.RawMessage) e
 
 	switch queryType {
 	case "":
-		return fmt.Errorf("filters must include queryType EQUALS [\"SEARCH\"] or [\"SUGGESTION\"]")
+		return bodyRule("filters must include queryType EQUALS [\"SEARCH\"] or [\"SUGGESTION\"]")
 	case "SEARCH":
 		if !hasSearchFilter {
-			return fmt.Errorf("queryType SEARCH requires a %s filter with operator IN or LIKE", searchField)
+			return bodyRule(fmt.Sprintf("queryType SEARCH requires a %s filter with operator IN or LIKE", searchField))
 		}
 		if searchFilterOp != "IN" && searchFilterOp != "LIKE" {
-			return fmt.Errorf("for queryType SEARCH, %s filter must use operator IN or LIKE (got %s)", searchField, searchFilterOp)
+			return bodyValueError("for queryType SEARCH, the "+searchField+" filter must use operator IN or LIKE", "for queryType SEARCH, %s filter must use operator IN or LIKE (got %s)", searchField, searchFilterOp)
 		}
 	case "SUGGESTION":
 		if !hasPromotedID || !hasPromotedObjType {
-			return fmt.Errorf("queryType SUGGESTION requires promotedObjectId and promotedObjectType filters")
+			return bodyRule("queryType SUGGESTION requires promotedObjectId and promotedObjectType filters")
 		}
 	}
 	return nil
@@ -1345,7 +1399,7 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 		} `json:"pagination"`
 	}
 	if err := json.Unmarshal(body, &payload); err != nil {
-		return fmt.Errorf("invalid AppsReportingRequest body: %w", err)
+		return fmt.Errorf("invalid AppsReportingRequest body: %w", bodyShapeError(err))
 	}
 	if payload.TimeRange != nil {
 		startStr := strings.TrimSpace(payload.TimeRange.Start)
@@ -1358,45 +1412,45 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 		if startStr != "" {
 			startDate, err = time.Parse("2006-01-02", startStr)
 			if err != nil {
-				return fmt.Errorf("timeRange.start must be a valid YYYY-MM-DD date")
+				return bodyRule("timeRange.start must be a valid YYYY-MM-DD date")
 			}
 		}
 		if endStr != "" {
 			endDate, err = time.Parse("2006-01-02", endStr)
 			if err != nil {
-				return fmt.Errorf("timeRange.end must be a valid YYYY-MM-DD date")
+				return bodyRule("timeRange.end must be a valid YYYY-MM-DD date")
 			}
 		}
 		if startStr != "" && endStr != "" && startDate.After(endDate) {
-			return fmt.Errorf("timeRange.start (%s) must not be after timeRange.end (%s)", startStr, endStr)
+			return bodyValueError("timeRange.start must not be after timeRange.end", "timeRange.start (%s) must not be after timeRange.end (%s)", startStr, endStr)
 		}
 		if tz := strings.TrimSpace(payload.TimeRange.TimeZone); tz != "" && tz != "ORTZ" && tz != "UTC" {
-			return fmt.Errorf("timeRange.timeZone must be ORTZ or UTC")
+			return bodyRule("timeRange.timeZone must be ORTZ or UTC")
 		}
 		if g := strings.TrimSpace(payload.TimeRange.Granularity); g != "" {
 			switch g {
 			case "HOURLY", "DAILY", "WEEKLY", "MONTHLY":
 			default:
-				return fmt.Errorf("timeRange.granularity must be one of: HOURLY, DAILY, WEEKLY, MONTHLY")
+				return bodyRule("timeRange.granularity must be one of: HOURLY, DAILY, WEEKLY, MONTHLY")
 			}
 		}
 	}
 	if payload.Options != nil {
 		for _, row := range payload.Options.IncludeRows {
 			if row != "GRAND_TOTAL" && row != "EMPTY_METRICS" {
-				return fmt.Errorf("options.includeRows value %q is not supported; use GRAND_TOTAL or EMPTY_METRICS", row)
+				return bodyValueError("options.includeRows accepts only GRAND_TOTAL and EMPTY_METRICS", "options.includeRows value %q is not supported; use GRAND_TOTAL or EMPTY_METRICS", row)
 			}
 		}
 	}
 	if payload.Options != nil && len(payload.GroupBy) > 0 && slices.Contains(payload.Options.IncludeRows, "EMPTY_METRICS") {
-		return fmt.Errorf("options.includeRows cannot combine EMPTY_METRICS with groupBy")
+		return bodyRule("options.includeRows cannot combine EMPTY_METRICS with groupBy")
 	}
 	if payload.Pagination != nil {
 		if payload.Pagination.Offset != nil && *payload.Pagination.Offset < 0 {
-			return fmt.Errorf("pagination.offset must be >= 0")
+			return bodyRule("pagination.offset must be >= 0")
 		}
 		if payload.Pagination.PageSize != nil && *payload.Pagination.PageSize < 1 {
-			return fmt.Errorf("pagination.pageSize must be >= 1")
+			return bodyRule("pagination.pageSize must be >= 1")
 		}
 	}
 
@@ -1419,12 +1473,13 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 		entity, allowedGroups, hourly, utc = "search term", []string{"deviceClass", "countryOrRegion"}, false, false
 	}
 	if entity != "" && entity != "campaign" && !slices.ContainsFunc(payload.Filters, func(f querySelectorFilter) bool { return strings.TrimSpace(f.Field) == "campaignId" }) {
-		return fmt.Errorf("%s reports require a campaignId filter (from asc ads campaigns find)", entity)
+		return bodyRule(fmt.Sprintf("%s reports require a campaignId filter (from asc ads campaigns find)", entity))
 	}
 	if entity != "" {
 		for _, group := range payload.GroupBy {
 			if !slices.Contains(allowedGroups, group) {
-				return fmt.Errorf("%s reports can't group by %q; supported groupBy: %s", entity, group, strings.Join(allowedGroups, ", "))
+				supported := strings.Join(allowedGroups, ", ")
+				return bodyValueError(entity+" reports support only these groupBy values: "+supported, "%s reports can't group by %q; supported groupBy: %s", entity, group, supported)
 			}
 		}
 	}
@@ -1433,15 +1488,15 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 	}
 	granularity := strings.TrimSpace(payload.TimeRange.Granularity)
 	if !hourly && granularity == "HOURLY" {
-		return fmt.Errorf("%s reports don't support HOURLY granularity", entity)
+		return bodyRule(fmt.Sprintf("%s reports don't support HOURLY granularity", entity))
 	}
 	if !utc && strings.TrimSpace(payload.TimeRange.TimeZone) == "UTC" {
-		return fmt.Errorf("%s reports only support timeRange.timeZone ORTZ", entity)
+		return bodyRule(fmt.Sprintf("%s reports only support timeRange.timeZone ORTZ", entity))
 	}
 	start, startErr := time.Parse("2006-01-02", strings.TrimSpace(payload.TimeRange.Start))
 	end, endErr := time.Parse("2006-01-02", strings.TrimSpace(payload.TimeRange.End))
 	if startErr == nil && granularity == "HOURLY" && start.Before(reportNow().UTC().AddDate(0, 0, -366)) {
-		return fmt.Errorf("HOURLY granularity requires timeRange.start within the last 365 days")
+		return bodyRule("HOURLY granularity requires timeRange.start within the last 365 days")
 	}
 	if startErr != nil || endErr != nil {
 		return nil
@@ -1449,13 +1504,13 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 	days := int(end.Sub(start).Hours()/24) + 1
 	switch {
 	case granularity == "HOURLY" && days > 7:
-		return fmt.Errorf("HOURLY granularity requires a timeRange of 7 days or less")
+		return bodyRule("HOURLY granularity requires a timeRange of 7 days or less")
 	case granularity == "DAILY" && days > 90:
-		return fmt.Errorf("DAILY granularity requires a timeRange of 90 days or less")
+		return bodyRule("DAILY granularity requires a timeRange of 90 days or less")
 	case granularity == "WEEKLY" && days < 14:
-		return fmt.Errorf("WEEKLY granularity requires a timeRange of at least 14 days")
+		return bodyRule("WEEKLY granularity requires a timeRange of at least 14 days")
 	case granularity == "MONTHLY" && end.Before(start.AddDate(0, 3, -1)):
-		return fmt.Errorf("MONTHLY granularity requires a timeRange of at least 3 months")
+		return bodyRule("MONTHLY granularity requires a timeRange of at least 3 months")
 	}
 	return nil
 }
