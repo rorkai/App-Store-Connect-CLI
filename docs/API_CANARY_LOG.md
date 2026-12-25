@@ -151,7 +151,7 @@ Dated live-canary transcripts, authenticated browser/source captures, disposable
 ## Developer Portal App Groups (web session)
 
 - `deleteApplicationGroup.action` was inferred from sibling `listApplicationGroups.action` / `addApplicationGroup.action` actions and third-party portal client contracts; it was not live-verified when added because no Developer Portal web session was available.
-- Both single-resource `PATCH /services-account/v1/bundleIds/{id}` capability updates and the pre-delete collection read (`POST /services-account/v1/bundleIds` with `X-HTTP-Method-Override: GET`, `fields[bundleIds]=bundleIdCapabilities`, and `limit[bundleIdCapabilities]=50`) remain unverified against a live private proxy.
+- A 2026-12-25 live run on a disposable Bundle ID accepted `PATCH /services-account/v1/bundleIds/{id}` with only the changed capability for `asc web bundle-ids capabilities enable` and `disable` (also with iCloud on), and for `asc web app-groups assign`, `set`, and `unassign`. The pre-delete collection read (`POST /services-account/v1/bundleIds` with `X-HTTP-Method-Override: GET`, `fields[bundleIds]=bundleIdCapabilities`, and `limit[bundleIdCapabilities]=50`) and `asc web app-groups delete` were accepted too.
 
 ## Offline signature verification: Apple leaf certificate types
 

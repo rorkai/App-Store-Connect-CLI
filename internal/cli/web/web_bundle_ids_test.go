@@ -587,6 +587,9 @@ func TestWebBundleIDCapabilitiesDisableUnverifiedPersistsAndPrintsNoReceipt(t *t
 	if runErr == nil || !strings.Contains(runErr.Error(), "no automatic retry was sent") {
 		t.Fatalf("error = %v, want unverified diagnostic", runErr)
 	}
+	if diagnostic, _ := shared.DiagnosticFromError(runErr); diagnostic.Code != shared.DiagnosticStateNotReady || !strings.Contains(shared.JSONRecoveryHint(runErr), "asc web bundle-ids view --bundle-id BUNDLE_ID") {
+		t.Fatalf("type = %q, hint = %q, want a type and the command that shows the state", diagnostic.Code, shared.JSONRecoveryHint(runErr))
+	}
 	if stdout != "" {
 		t.Fatalf("expected no success receipt on an unverified write, got %q", stdout)
 	}

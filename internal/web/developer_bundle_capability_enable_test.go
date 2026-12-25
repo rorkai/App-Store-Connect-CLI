@@ -15,7 +15,15 @@ func TestEnableDeveloperBundleIDCapabilityUsesMetadataAndVerifiesSave(t *testing
 	settings := []BundleIDCapabilitySetting{{Key: "DATA_PROTECTION_PERMISSION_LEVEL", Options: []BundleIDCapabilityOption{{Key: "COMPLETE_PROTECTION", Enabled: &enabled}}}}
 	settingMetadata := `,"settings":[{"key":"DATA_PROTECTION_PERMISSION_LEVEL","minInstances":1,"allowedInstances":"SINGLE","options":[{"key":"COMPLETE_PROTECTION","enabledByDefault":true,"enabled":true}]}]`
 	configuredDuplicate := strings.ReplaceAll(developerBundleResponseWithTwoPCCStates(false, true), "PRIVATE_CLOUD_COMPUTE", "DATA_PROTECTION")
-	configuredDuplicate = strings.Replace(configuredDuplicate, `"enabled":true,"settings":[]`, `"enabled":true,"settings":[{"key":"DATA_PROTECTION_PERMISSION_LEVEL","options":[{"key":"COMPLETE_PROTECTION","enabled":true}]}]`, 1)
+	configuredDuplicate = strings.Replace(configuredDuplicate, `"enabled":true,"settings":[]`, `"enabled":true,"settings":[{"key":"DATA_PROTECTION_PERMISSION_LEVEL","options":[{"key":"COMPLETE_PROTECTION"}]}]`, 1)
+	broadcastMetadata := `,"settings":[{"key":"PUSH_NOTIFICATION_FEATURES","minInstances":0,"allowedInstances":"MULTIPLE","options":[{"key":"PUSH_NOTIFICATION_FEATURE_BROADCAST"}]}]`
+	broadcast := func(enabled bool) []BundleIDCapabilitySetting {
+		return []BundleIDCapabilitySetting{{Key: "PUSH_NOTIFICATION_FEATURES", Options: []BundleIDCapabilityOption{{Key: "PUSH_NOTIFICATION_FEATURE_BROADCAST", Enabled: &enabled}}}}
+	}
+	// Developer Portal lists every relationship of a capability, also without links.
+	unlinked := strings.ReplaceAll(developerBundleResponse(true), `"id":"PRIVATE_CLOUD_COMPUTE"}}}`, `"id":"PRIVATE_CLOUD_COMPUTE"}},"appGroups":{"data":[]},"cloudContainers":{"data":[]},"bundleId":{"links":{"related":"/bundleId"}}}`)
+	unlinkedWithBroadcast := strings.Replace(unlinked, `"settings":[]`, `"settings":[{"key":"PUSH_NOTIFICATION_FEATURES","options":[{"key":"PUSH_NOTIFICATION_FEATURE_BROADCAST","properties":[null]}]}]`, 1)
+	unlinkedWithoutSettings := strings.Replace(unlinked, `"settings":[]`, `"settings":null`, 1)
 	associationMetadata := `,"associations":[{"relationshipName":"associatedBundleIds","relationshipType":"bundleIds","minInstances":1,"maxLimit":2,"allowedInstances":"MULTIPLE"}]`
 	reorderedCurrent := `{"data":{"id":"bundle-1","type":"bundleIds","attributes":{"name":"Example","identifier":"com.example.app"},"relationships":{"bundleIdCapabilities":{"data":[{"type":"bundleIdCapabilities","id":"icloud-1"},{"type":"bundleIdCapabilities","id":"target-1"}]}}},"included":[{"type":"bundleIdCapabilities","id":"icloud-1","attributes":{"enabled":true,"settings":[{"key":"ICLOUD_VERSION"}]},"relationships":{"capability":{"data":{"type":"capabilities","id":"ICLOUD"}}}},{"type":"bundleIdCapabilities","id":"target-1","attributes":{"enabled":true,"settings":[]},"relationships":{"capability":{"data":{"type":"capabilities","id":"CARPLAY_PLAYABLE_CONTENT"}},"associatedBundleIds":{"data":[{"type":"bundleIds","id":"related-1"},{"type":"bundleIds","id":"related-2"}]}}}]}`
 	tests := []struct {
@@ -43,6 +51,12 @@ func TestEnableDeveloperBundleIDCapabilityUsesMetadataAndVerifiesSave(t *testing
 		{name: "required settings supplied", capability: "DATA_PROTECTION", metadata: settingMetadata, settings: settings, wantPatch: true},
 		{name: "required settings missing", capability: "DATA_PROTECTION", metadata: settingMetadata, wantErr: "DATA_PROTECTION_PERMISSION_LEVEL", wantFlag: "--settings-json"},
 		{name: "configured enabled duplicate selected", capability: "DATA_PROTECTION", metadata: settingMetadata, currentBody: configuredDuplicate},
+		{name: "option turned on", capability: "PUSH_NOTIFICATIONS", metadata: broadcastMetadata, currentBody: unlinkedWithoutSettings, settings: broadcast(true), wantPatch: true},
+		{name: "option turned off", capability: "PUSH_NOTIFICATIONS", metadata: broadcastMetadata, currentBody: unlinkedWithBroadcast, settings: broadcast(false), wantPatch: true},
+		{name: "option already on", capability: "PUSH_NOTIFICATIONS", metadata: broadcastMetadata, currentBody: unlinkedWithBroadcast, settings: broadcast(true)},
+		{name: "option already off", capability: "PUSH_NOTIFICATIONS", metadata: broadcastMetadata, currentBody: unlinkedWithoutSettings, settings: broadcast(false)},
+		{name: "empty option list turns options off", capability: "PUSH_NOTIFICATIONS", metadata: broadcastMetadata, currentBody: unlinkedWithBroadcast, settings: []BundleIDCapabilitySetting{{Key: "PUSH_NOTIFICATION_FEATURES", Options: []BundleIDCapabilityOption{}}}, wantPatch: true},
+		{name: "option not saved", capability: "PUSH_NOTIFICATIONS", metadata: broadcastMetadata, currentBody: unlinkedWithoutSettings, verifyBody: unlinkedWithoutSettings, settings: broadcast(true), wantErr: "could not be verified", wantPatch: true},
 		{name: "required association missing", capability: "DATA_CONTAINER_ACCESS", metadata: `,"associations":[{"relationshipName":"associatedBundleIds","relationshipType":"bundleIds","minInstances":1,"maxLimit":1,"allowedInstances":"SINGLE"}]`, wantErr: "associatedBundleIds", wantFlag: "--associations-json"},
 		{name: "required association supplied", capability: "DATA_CONTAINER_ACCESS", metadata: `,"associations":[{"relationshipName":"associatedBundleIds","relationshipType":"bundleIds","minInstances":1,"maxLimit":1,"allowedInstances":"SINGLE"}]`, associations: map[string][]string{"associatedBundleIds": {"related-1"}}, wantPatch: true},
 		{name: "opt-in required", capability: "APPROVED_BUT_OPT_IN_REQUIRED", metadata: `,"optInRequired":true`, wantErr: "opt-in", wantFlag: "--capability"},
@@ -76,14 +90,15 @@ func TestEnableDeveloperBundleIDCapabilityUsesMetadataAndVerifiesSave(t *testing
 					return developerPortalTestResponse(status, `{}`, nil), nil
 				case r.URL.Path == "/services-account/v1/bundleIds/bundle-1" && r.Header.Get("X-HTTP-Method-Override") == http.MethodGet:
 					reads++
-					body := tc.currentBody
-					if body == "" {
-						body = developerBundleResponseWithICloudOnly()
+					current := tc.currentBody
+					if current == "" {
+						current = developerBundleResponseWithICloudOnly()
 					}
+					body := current
 					if reads > 1 {
 						body = tc.verifyBody
 						if body == "" {
-							body = developerBundleResponseAfterPatch(t, patchBody)
+							body = developerBundleResponseAfterPatch(t, current, patchBody)
 						}
 						if tc.reverseLinks {
 							original := body
@@ -128,41 +143,31 @@ func TestEnableDeveloperBundleIDCapabilityUsesMetadataAndVerifiesSave(t *testing
 			if !tc.wantPatch {
 				return
 			}
-			var payload developerBundleIDPatchRequest
-			if err := json.Unmarshal(patchBody, &payload); err != nil {
-				t.Fatal(err)
+			capabilities := decodeDeveloperBundlePatchCapabilities(t, patchBody)
+			if len(capabilities) != 1 {
+				t.Fatalf("expected only the target capability, got %+v", capabilities)
 			}
-			var graph developerResourceRelationship
-			if err := json.Unmarshal(payload.Data.Relationships["bundleIdCapabilities"], &graph); err != nil {
-				t.Fatal(err)
+			target := capabilities[0]
+			if id, err := developerBundleIDCapabilityID(target); err != nil || id != tc.capability {
+				t.Fatalf("target capability = %q, error = %v", id, err)
 			}
-			if len(graph.Data) != 2 || graph.Data[0].ID != "icloud-1" || graph.Data[1].ID != "" {
-				t.Fatalf("expected preserved iCloud and new capability, got %+v", graph.Data)
-			}
-			checkSettingsApplied := func(capability developerResource, requested []BundleIDCapabilitySetting) bool {
+			if tc.settings != nil {
 				var attributes struct {
 					Settings json.RawMessage `json:"settings"`
 				}
-				if err := json.Unmarshal(capability.Attributes, &attributes); err != nil {
-					return false
+				want, err := json.Marshal(tc.settings)
+				if err != nil {
+					t.Fatal(err)
 				}
-				return requestedSettingsApplied(requested, attributes.Settings)
-			}
-			if !checkSettingsApplied(graph.Data[0], []BundleIDCapabilitySetting{{Key: "ICLOUD_VERSION"}}) {
-				t.Fatal("target settings replaced unrelated iCloud settings")
-			}
-			if tc.settings != nil && !checkSettingsApplied(graph.Data[1], tc.settings) {
-				t.Fatal("requested settings missing from target capability")
+				if err := json.Unmarshal(target.Attributes, &attributes); err != nil || string(attributes.Settings) != string(want) {
+					t.Fatalf("settings = %s, error = %v, want %s", attributes.Settings, err, want)
+				}
 			}
 			if tc.associations != nil {
-				resources, _, err := developerCapabilityAssociationResources(graph.Data[1].Relationships["associatedBundleIds"])
+				resources, _, err := developerCapabilityAssociationResources(target.Relationships["associatedBundleIds"])
 				if err != nil || len(resources) != len(tc.associations["associatedBundleIds"]) || resources[0].ID != tc.associations["associatedBundleIds"][0] || resources[0].Type != "bundleIds" {
 					t.Fatalf("requested association was not saved: %+v, error = %v", resources, err)
 				}
-			}
-			id, err := developerBundleIDCapabilityID(graph.Data[1])
-			if err != nil || id != tc.capability {
-				t.Fatalf("target capability = %q, error = %v", id, err)
 			}
 		})
 	}

@@ -51,17 +51,6 @@ func TestAssignDeveloperAppGroupAcceptsZeroTotalCapabilityPlaceholder(t *testing
 			if request.Method != http.MethodPatch || request.URL.Path != "/services-account/v1/bundleIds/bundle-1" {
 				t.Fatalf("unexpected bundle patch %s %s", request.Method, request.URL.String())
 			}
-			var payload developerBundleIDPatchRequest
-			if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
-				t.Fatalf("decode patch: %v", err)
-			}
-			var capabilities developerResourceRelationship
-			if err := json.Unmarshal(payload.Data.Relationships["bundleIdCapabilities"], &capabilities); err != nil {
-				t.Fatalf("decode capabilities: %v", err)
-			}
-			if len(capabilities.Data) != 2 || capabilities.Data[0].ID != "push-1" {
-				t.Fatalf("PATCH must keep the existing capability and add APP_GROUPS, got %+v", capabilities.Data)
-			}
 			patched = true
 			return developerPortalTestResponse(http.StatusOK, `{"data":{"type":"bundleIds","id":"bundle-1"}}`, nil), nil
 		case 5:

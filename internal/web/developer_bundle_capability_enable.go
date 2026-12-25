@@ -40,6 +40,14 @@ func validateDeveloperBundleIDEnableSettings(target developerResource, metadata 
 	if attributes.Settings == nil {
 		attributes.Settings = []BundleIDCapabilitySetting{}
 	}
+	for _, setting := range attributes.Settings {
+		for index := range setting.Options {
+			if setting.Options[index].Enabled == nil {
+				// Apple lists only the options that are on, without this field.
+				setting.Options[index].Enabled = new(true)
+			}
+		}
+	}
 	return validateDeveloperCapabilitySettings(metadata, attributes.Settings)
 }
 
@@ -56,16 +64,12 @@ func setDeveloperCapabilitySettings(attributes json.RawMessage, settings []Bundl
 	return json.Marshal(values)
 }
 
-func verifyDeveloperBundleIDCapabilityGraph(payload developerBundleIDPatchRequest, after developerBundleIDResponse, skipCapability string) error {
-	var desired developerResourceRelationship
-	if err := json.Unmarshal(payload.Data.Relationships["bundleIdCapabilities"], &desired); err != nil {
-		return fmt.Errorf("parse requested capability graph: %w", err)
-	}
+func verifyDeveloperBundleIDCapabilityGraph(expected []developerResource, after developerBundleIDResponse, skipCapability string) error {
 	actual, err := developerBundleIDCapabilities(after)
 	if err != nil {
 		return err
 	}
-	for _, wanted := range desired.Data {
+	for _, wanted := range expected {
 		wantedCapability, err := developerBundleIDCapabilityID(wanted)
 		if err != nil {
 			return err

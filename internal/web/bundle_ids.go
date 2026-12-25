@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -29,7 +30,7 @@ type BundleIDCapabilitySetting struct {
 	Visible          *bool                      `json:"visible,omitempty"`
 	AllowedInstances string                     `json:"allowedInstances,omitempty"`
 	MinInstances     *int                       `json:"minInstances,omitempty"`
-	Options          []BundleIDCapabilityOption `json:"options,omitempty"`
+	Options          []BundleIDCapabilityOption `json:"options,omitzero"`
 }
 
 // AppClipBundleIDCapabilitySyncRequest updates an App Clip Bundle ID capability set
@@ -260,6 +261,10 @@ func normalizeJSONValue(value any) (any, bool) {
 // the current entry with the same key, and Apple may list extra entries such as
 // the options the caller did not name. Unkeyed arrays must match in length and
 // element order.
+//
+// Developer Portal writes the settings of a capability in a shorter form than
+// it accepts: null for no settings, and only the options that are on, without
+// their enabled field.
 func jsonSubset(requested, current any) bool {
 	switch requestedValue := requested.(type) {
 	case map[string]any:
@@ -267,8 +272,12 @@ func jsonSubset(requested, current any) bool {
 		if !ok {
 			return false
 		}
+		_, keyed := currentObject["key"].(string)
 		for key, value := range requestedValue {
 			currentField, ok := currentObject[key]
+			if !ok && keyed && key == "enabled" {
+				currentField, ok = true, true
+			}
 			if !ok || !jsonSubset(value, currentField) {
 				return false
 			}
@@ -276,7 +285,7 @@ func jsonSubset(requested, current any) bool {
 		return true
 	case []any:
 		currentArray, ok := current.([]any)
-		if !ok {
+		if !ok && current != nil {
 			return false
 		}
 		if len(requestedValue) == 0 {
@@ -293,6 +302,9 @@ func jsonSubset(requested, current any) bool {
 			}
 			for key, object := range requestedByKey {
 				match, ok := currentByKey[key]
+				if !ok && capabilitySettingIsOff(object) {
+					continue
+				}
 				if !ok || !jsonSubset(object, match) {
 					return false
 				}
@@ -311,6 +323,22 @@ func jsonSubset(requested, current any) bool {
 	default:
 		return reflect.DeepEqual(requested, current)
 	}
+}
+
+// capabilitySettingIsOff reports whether a requested option, or every option of
+// a requested setting, is off, so that Developer Portal leaves it out.
+func capabilitySettingIsOff(object map[string]any) bool {
+	if enabled, ok := object["enabled"].(bool); ok {
+		return !enabled
+	}
+	options, ok := object["options"].([]any)
+	if !ok {
+		return false
+	}
+	return !slices.ContainsFunc(options, func(option any) bool {
+		object, ok := option.(map[string]any)
+		return !ok || !capabilitySettingIsOff(object)
+	})
 }
 
 func jsonArrayIsKeyed(values []any) bool {

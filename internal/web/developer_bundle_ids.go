@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -125,8 +126,7 @@ func normalizeDeveloperBundleIDCapabilityEnableRequest(req DeveloperBundleIDCapa
 }
 
 // EnableDeveloperBundleIDCapability enables a supported Developer Portal-only
-// Bundle ID capability while preserving Apple's complete current capability
-// relationship payload.
+// Bundle ID capability and verifies that Apple saved it and kept the others.
 func (c *Client) EnableDeveloperBundleIDCapability(ctx context.Context, req DeveloperBundleIDCapabilityEnableRequest) (*DeveloperBundleIDCapabilityEnableResult, error) {
 	req, err := normalizeDeveloperBundleIDCapabilityEnableRequest(req)
 	if err != nil {
@@ -143,7 +143,7 @@ func (c *Client) EnableDeveloperBundleIDCapability(ctx context.Context, req Deve
 	if err != nil {
 		return nil, err
 	}
-	payload, alreadyEnabled, err := buildDeveloperBundleIDCapabilityPatchRequest(current, req, capabilityMetadata)
+	payload, expected, alreadyEnabled, err := buildDeveloperBundleIDCapabilityPatchRequest(current, req, capabilityMetadata)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +181,7 @@ func (c *Client) EnableDeveloperBundleIDCapability(ctx context.Context, req Deve
 	if verifyErr != nil {
 		return nil, newDeveloperBundleIDUnverifiedError("enabling %q could not be verified: %v", req.Capability, verifyErr)
 	}
-	if err := verifyDeveloperBundleIDCapabilityGraph(payload, verified, ""); err != nil {
+	if err := verifyDeveloperBundleIDCapabilityGraph(expected, verified, ""); err != nil {
 		return nil, newDeveloperBundleIDUnverifiedError("enabling %q could not be verified: %v", req.Capability, err)
 	}
 
@@ -234,7 +234,7 @@ func (c *Client) DisableDeveloperBundleIDCapability(ctx context.Context, req Dev
 		}, nil
 	}
 
-	payload, alreadyDisabled, err := buildDeveloperBundleIDCapabilityPatchRequestForState(current, DeveloperBundleIDCapabilityEnableRequest{BundleID: req.BundleID, Capability: req.Capability}, false, false, nil)
+	payload, expected, alreadyDisabled, err := buildDeveloperBundleIDCapabilityPatchRequestForState(current, DeveloperBundleIDCapabilityEnableRequest{BundleID: req.BundleID, Capability: req.Capability}, false, false, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -271,7 +271,7 @@ func (c *Client) DisableDeveloperBundleIDCapability(ctx context.Context, req Dev
 		if stateErr != nil {
 			return nil, newDeveloperBundleIDUnverifiedError("Developer Portal accepted disabling %q but verification failed: %v", req.Capability, stateErr)
 		}
-		if err := verifyDeveloperBundleIDCapabilityGraph(payload, verified, req.Capability); err != nil {
+		if err := verifyDeveloperBundleIDCapabilityGraph(expected, verified, req.Capability); err != nil {
 			return nil, newDeveloperBundleIDUnverifiedError("disabling %q could not verify preserved capabilities: %v", req.Capability, err)
 		}
 		if !after.isDisabled() || (!after.sameTargetIDs(before) && !after.targetsRemoved(before)) {
@@ -291,7 +291,7 @@ func (c *Client) DisableDeveloperBundleIDCapability(ctx context.Context, req Dev
 	if stateErr != nil {
 		return nil, newDeveloperBundleIDUnverifiedError("disabling %q may have been applied but verification failed: %v", req.Capability, stateErr)
 	}
-	if err := verifyDeveloperBundleIDCapabilityGraph(payload, verified, req.Capability); err != nil {
+	if err := verifyDeveloperBundleIDCapabilityGraph(expected, verified, req.Capability); err != nil {
 		return nil, newDeveloperBundleIDUnverifiedError("disabling %q could not verify preserved capabilities: %v", req.Capability, err)
 	}
 	switch {
@@ -437,18 +437,18 @@ func (c *Client) loadDeveloperBundleID(ctx context.Context, bundleID string) (de
 	return response, nil
 }
 
-func buildDeveloperBundleIDCapabilityPatchRequest(current developerBundleIDResponse, req DeveloperBundleIDCapabilityEnableRequest, metadata developerCapabilityMetadataAttributes) (developerBundleIDPatchRequest, bool, error) {
+func buildDeveloperBundleIDCapabilityPatchRequest(current developerBundleIDResponse, req DeveloperBundleIDCapabilityEnableRequest, metadata developerCapabilityMetadataAttributes) (developerBundleIDPatchRequest, []developerResource, bool, error) {
 	return buildDeveloperBundleIDCapabilityPatchRequestForState(current, req, true, true, &metadata)
 }
 
-// buildDeveloperBundleIDCapabilityPatchRequestForState builds the shared
-// capability graph patch. Enabling updates the selected target and preserves
-// other resources. Disabling updates every matching enabled resource and never
-// synthesizes or drops a disabled resource.
-func buildDeveloperBundleIDCapabilityPatchRequestForState(current developerBundleIDResponse, req DeveloperBundleIDCapabilityEnableRequest, desiredEnabled, addIfMissing bool, metadata *developerCapabilityMetadataAttributes) (developerBundleIDPatchRequest, bool, error) {
+// buildDeveloperBundleIDCapabilityPatchRequestForState builds a PATCH that
+// carries only the capability records it changes, because Apple keeps the ones
+// it is not sent. Enabling changes the selected record and disabling every
+// enabled one. It also returns the capabilities expected after the write.
+func buildDeveloperBundleIDCapabilityPatchRequestForState(current developerBundleIDResponse, req DeveloperBundleIDCapabilityEnableRequest, desiredEnabled, addIfMissing bool, metadata *developerCapabilityMetadataAttributes) (developerBundleIDPatchRequest, []developerResource, bool, error) {
 	capabilities, err := developerBundleIDCapabilities(current)
 	if err != nil {
-		return developerBundleIDPatchRequest{}, false, err
+		return developerBundleIDPatchRequest{}, nil, false, err
 	}
 
 	capabilityIDs := make([]string, len(capabilities))
@@ -459,7 +459,7 @@ func buildDeveloperBundleIDCapabilityPatchRequestForState(current developerBundl
 	for index, capability := range capabilities {
 		capabilityID, err := developerBundleIDCapabilityID(capability)
 		if err != nil {
-			return developerBundleIDPatchRequest{}, false, err
+			return developerBundleIDPatchRequest{}, nil, false, err
 		}
 		capabilityIDs[index] = capabilityID
 		if !strings.EqualFold(capabilityID, req.Capability) {
@@ -470,16 +470,16 @@ func buildDeveloperBundleIDCapabilityPatchRequestForState(current developerBundl
 		if desiredEnabled {
 			enabled, err = developerBundleIDCapabilityEnabled(capability)
 			if err != nil {
-				return developerBundleIDPatchRequest{}, false, err
+				return developerBundleIDPatchRequest{}, nil, false, err
 			}
 		} else {
 			var present bool
 			enabled, present, err = developerBundleIDCapabilityEnabledValue(capability)
 			if err != nil {
-				return developerBundleIDPatchRequest{}, false, err
+				return developerBundleIDPatchRequest{}, nil, false, err
 			}
 			if !present {
-				return developerBundleIDPatchRequest{}, false, fmt.Errorf("bundle ID capability %q resource %q is missing an enabled state", req.Capability, capability.ID)
+				return developerBundleIDPatchRequest{}, nil, false, fmt.Errorf("bundle ID capability %q resource %q is missing an enabled state", req.Capability, capability.ID)
 			}
 		}
 		if enabled {
@@ -497,78 +497,118 @@ func buildDeveloperBundleIDCapabilityPatchRequestForState(current developerBundl
 			desiredTarget = capabilities[targetIndex]
 			desiredTarget.Attributes, err = setDeveloperCapabilityEnabledValue(desiredTarget.Attributes, true)
 			if err != nil {
-				return developerBundleIDPatchRequest{}, false, err
+				return developerBundleIDPatchRequest{}, nil, false, err
 			}
 		}
 		if err := validateDeveloperBundleIDEnableSettings(desiredTarget, *metadata, req.Settings); err != nil {
-			return developerBundleIDPatchRequest{}, false, err
+			return developerBundleIDPatchRequest{}, nil, false, err
 		}
 		if req.Settings != nil {
 			desiredTarget.Attributes, err = setDeveloperCapabilitySettings(desiredTarget.Attributes, req.Settings)
 			if err != nil {
-				return developerBundleIDPatchRequest{}, false, err
+				return developerBundleIDPatchRequest{}, nil, false, err
 			}
 		}
 		desiredTarget, err = applyDeveloperCapabilityAssociations(*metadata, desiredTarget, req.Associations)
 		if err != nil {
-			return developerBundleIDPatchRequest{}, false, err
+			return developerBundleIDPatchRequest{}, nil, false, err
 		}
 		if targetEnabled && requestedSettingsApplied(desiredTarget.Attributes, capabilities[targetIndex].Attributes) && developerCapabilityRelationshipsApplied(desiredTarget.Relationships, capabilities[targetIndex].Relationships) {
-			return developerBundleIDPatchRequest{}, true, nil
+			return developerBundleIDPatchRequest{}, nil, true, nil
 		}
 	}
 	if !desiredEnabled && (!hasTarget || !hasEnabledTarget) {
-		return developerBundleIDPatchRequest{}, true, nil
+		return developerBundleIDPatchRequest{}, nil, true, nil
 	}
 
-	updated := make([]developerResource, 0, len(capabilities)+1)
+	expected := make([]developerResource, 0, len(capabilities)+1)
+	var changed []developerResource
 	for index, capability := range capabilities {
 		if !strings.EqualFold(capabilityIDs[index], req.Capability) {
-			updated = append(updated, capability)
+			expected = append(expected, capability)
 			continue
 		}
 		if desiredEnabled {
 			if index == targetIndex {
-				capability = desiredTarget
+				expected = append(expected, desiredTarget)
+				desiredTarget.Relationships = developerCapabilityLinksForPatch(desiredTarget.Relationships, capability.Relationships)
+				changed = append(changed, desiredTarget)
+				continue
 			}
-			updated = append(updated, capability)
+			expected = append(expected, capability)
 			continue
 		}
 		enabled, present, err := developerBundleIDCapabilityEnabledValue(capability)
 		if err != nil {
-			return developerBundleIDPatchRequest{}, false, err
+			return developerBundleIDPatchRequest{}, nil, false, err
 		}
 		if !present {
-			return developerBundleIDPatchRequest{}, false, fmt.Errorf("bundle ID capability %q resource %q is missing an enabled state", req.Capability, capability.ID)
+			return developerBundleIDPatchRequest{}, nil, false, fmt.Errorf("bundle ID capability %q resource %q is missing an enabled state", req.Capability, capability.ID)
 		}
 		if enabled {
 			capability.Attributes, err = setDeveloperCapabilityEnabledValue(capability.Attributes, desiredEnabled)
 			if err != nil {
-				return developerBundleIDPatchRequest{}, false, err
+				return developerBundleIDPatchRequest{}, nil, false, err
 			}
+			// Apple refuses links on a capability that is off.
+			capability.Relationships = map[string]json.RawMessage{"capability": capability.Relationships["capability"]}
+			changed = append(changed, capability)
 		}
-		updated = append(updated, capability)
+		expected = append(expected, capability)
 	}
 	if targetIndex == -1 && addIfMissing {
-		updated = append(updated, desiredTarget)
+		expected = append(expected, desiredTarget)
+		desiredTarget.Relationships = developerCapabilityLinksForPatch(desiredTarget.Relationships, nil)
+		changed = append(changed, desiredTarget)
 	}
+	if expected, err = writableDeveloperBundleIDCapabilities(expected); err != nil {
+		return developerBundleIDPatchRequest{}, nil, false, err
+	}
+	payload, err := developerBundleIDCapabilitiesPatch(current, changed)
+	return payload, expected, false, err
+}
 
-	relationshipBody, err := marshalDeveloperBundleIDCapabilitiesForPatch(updated)
+// developerBundleIDCapabilitiesPatch builds a Bundle ID PATCH that carries the
+// changed capabilities.
+func developerBundleIDCapabilitiesPatch(current developerBundleIDResponse, changed []developerResource) (developerBundleIDPatchRequest, error) {
+	changed, err := writableDeveloperBundleIDCapabilities(changed)
 	if err != nil {
-		return developerBundleIDPatchRequest{}, false, err
+		return developerBundleIDPatchRequest{}, err
+	}
+	relationship, err := json.Marshal(developerResourceRelationship{Data: changed})
+	if err != nil {
+		return developerBundleIDPatchRequest{}, fmt.Errorf("failed to build Bundle ID capability relationships: %w", err)
 	}
 	relationships := cloneRawMessageMap(current.Data.Relationships)
 	if relationships == nil {
 		relationships = make(map[string]json.RawMessage)
 	}
-	relationships["bundleIdCapabilities"] = relationshipBody
+	relationships["bundleIdCapabilities"] = relationship
 
 	var payload developerBundleIDPatchRequest
 	payload.Data.ID = current.Data.ID
 	payload.Data.Type = current.Data.Type
 	payload.Data.Attributes = append(json.RawMessage(nil), current.Data.Attributes...)
 	payload.Data.Relationships = relationships
-	return payload, false, nil
+	return payload, nil
+}
+
+// developerCapabilityLinksForPatch keeps the relationships of wanted that link
+// a resource or that remove the links current has. Apple reads any other empty
+// list of iCloud containers as a container named "[]" and answers 409 after it
+// saved the capability.
+func developerCapabilityLinksForPatch(wanted, current map[string]json.RawMessage) map[string]json.RawMessage {
+	linked := func(relationship json.RawMessage) bool {
+		resources, _, err := developerCapabilityAssociationResources(relationship)
+		return err == nil && len(resources) > 0
+	}
+	links := make(map[string]json.RawMessage, len(wanted))
+	for name, relationship := range wanted {
+		if linked(relationship) || linked(current[name]) {
+			links[name] = relationship
+		}
+	}
+	return links
 }
 
 func addDeveloperPortalTeamID(payload developerBundleIDPatchRequest, teamID string) (developerBundleIDPatchRequest, error) {
@@ -599,7 +639,10 @@ func addDeveloperPortalTeamID(payload developerBundleIDPatchRequest, teamID stri
 	return payload, nil
 }
 
-func marshalDeveloperBundleIDCapabilitiesForPatch(capabilities []developerResource) (json.RawMessage, error) {
+// writableDeveloperBundleIDCapabilities reduces capabilities to the attributes
+// a PATCH accepts. Everything else in a read response is metadata.
+func writableDeveloperBundleIDCapabilities(capabilities []developerResource) ([]developerResource, error) {
+	capabilities = slices.Clone(capabilities)
 	for index := range capabilities {
 		if !developerCapabilityRelationshipsApplied(capabilities[index].Relationships, capabilities[index].Relationships) {
 			return nil, fmt.Errorf("cannot safely preserve capability %q: invalid or duplicate relationship linkage", capabilities[index].ID)
@@ -623,12 +666,7 @@ func marshalDeveloperBundleIDCapabilitiesForPatch(capabilities []developerResour
 		}
 		capabilities[index].Attributes = encoded
 	}
-
-	encoded, err := json.Marshal(developerResourceRelationship{Data: capabilities})
-	if err != nil {
-		return nil, fmt.Errorf("failed to build Bundle ID capability relationships: %w", err)
-	}
-	return encoded, nil
+	return capabilities, nil
 }
 
 func developerBundleIDCapabilities(current developerBundleIDResponse) ([]developerResource, error) {
