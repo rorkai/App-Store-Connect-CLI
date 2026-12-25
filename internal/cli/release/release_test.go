@@ -256,13 +256,12 @@ func TestExecuteStageExplainsLegacyReleaseRunCheckpoint(t *testing.T) {
 
 			checkpointPath := filepath.Join(t.TempDir(), "legacy-run-checkpoint.json")
 			if err := saveCheckpoint(d, checkpointPath, runCheckpoint{
-				AppID:            "APP_123",
-				Version:          "2.4.0",
-				BuildID:          "BUILD_123",
-				CopyMetadataFrom: "2.3.2",
-				Platform:         "IOS",
-				Mode:             test.mode,
-				Completed:        map[string]bool{},
+				AppID:     "APP_123",
+				Version:   "2.4.0",
+				BuildID:   "BUILD_123",
+				Platform:  "IOS",
+				Mode:      test.mode,
+				Completed: map[string]bool{},
 			}); err != nil {
 				t.Fatalf("save checkpoint: %v", err)
 			}
@@ -331,7 +330,6 @@ func TestExecuteStageResumesPartialCheckpointAfterRemovingRoutingCoverage(t *tes
 		AppID:               "APP_123",
 		Version:             "2.4.0",
 		BuildID:             "BUILD_123",
-		CopyMetadataFrom:    "2.3.2",
 		RoutingCoverageFile: filepath.Join(t.TempDir(), "invalid-coverage.geojson"),
 		Platform:            "IOS",
 		VersionID:           "VERSION_123",
@@ -407,7 +405,6 @@ func TestExecuteStageRejectsRemovingRoutingCoverageAfterCompletedOrUnknownStep(t
 				AppID:               "APP_123",
 				Version:             "2.4.0",
 				BuildID:             "BUILD_123",
-				CopyMetadataFrom:    "2.3.2",
 				RoutingCoverageFile: filepath.Join(t.TempDir(), "coverage.geojson"),
 				Platform:            "IOS",
 				VersionID:           "VERSION_123",
@@ -457,13 +454,12 @@ func TestExecuteStageResumesCheckpointAfterAddingRoutingCoverage(t *testing.T) {
 	}
 	checkpointPath := filepath.Join(t.TempDir(), "stage-checkpoint.json")
 	if err := saveCheckpoint(d, checkpointPath, runCheckpoint{
-		AppID:            "APP_123",
-		Version:          "2.4.0",
-		BuildID:          "BUILD_123",
-		CopyMetadataFrom: "2.3.2",
-		Platform:         "IOS",
-		VersionID:        "VERSION_123",
-		Mode:             releaseModeStage,
+		AppID:     "APP_123",
+		Version:   "2.4.0",
+		BuildID:   "BUILD_123",
+		Platform:  "IOS",
+		VersionID: "VERSION_123",
+		Mode:      releaseModeStage,
 		Completed: map[string]bool{
 			stepEnsureVersion:     true,
 			stepApplyMetadata:     true,
@@ -563,13 +559,12 @@ func TestCheckpointRejectsAddingRoutingCoverageAfterUnsafeCompletion(t *testing.
 	for _, completedStep := range []string{stepApplyRoutingCoverage, "submit_review", "unrecognized_step"} {
 		t.Run(completedStep, func(t *testing.T) {
 			existing := &runCheckpoint{
-				AppID:            "APP_123",
-				Version:          "2.4.0",
-				BuildID:          "BUILD_123",
-				CopyMetadataFrom: "2.3.2",
-				Platform:         "IOS",
-				Mode:             releaseModeStage,
-				Completed:        map[string]bool{completedStep: true},
+				AppID:     "APP_123",
+				Version:   "2.4.0",
+				BuildID:   "BUILD_123",
+				Platform:  "IOS",
+				Mode:      releaseModeStage,
+				Completed: map[string]bool{completedStep: true},
 			}
 			opts := runOptions{
 				AppID:               "APP_123",
@@ -624,13 +619,12 @@ func TestExecuteStage_ResumesCompletedCheckpoint(t *testing.T) {
 	dir := t.TempDir()
 	checkpointPath := filepath.Join(dir, "release-checkpoint.json")
 	checkpoint := runCheckpoint{
-		AppID:       "APP_123",
-		Version:     "2.4.0",
-		BuildID:     "BUILD_123",
-		MetadataDir: "./metadata/version/2.4.0",
-		Platform:    "IOS",
-		Mode:        releaseModeStage,
-		VersionID:   "VERSION_123",
+		AppID:     "APP_123",
+		Version:   "2.4.0",
+		BuildID:   "BUILD_123",
+		Platform:  "IOS",
+		Mode:      releaseModeStage,
+		VersionID: "VERSION_123",
 		Completed: map[string]bool{
 			stepEnsureVersion:     true,
 			stepApplyMetadata:     true,

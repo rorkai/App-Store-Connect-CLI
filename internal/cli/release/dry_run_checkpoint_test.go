@@ -55,25 +55,10 @@ func TestExecuteStageDryRunHonorsExistingCheckpoint(t *testing.T) {
 	d.Client = func() (*asc.Client, error) { return client, nil }
 
 	checkpointPath := filepath.Join(t.TempDir(), "stage-checkpoint.json")
-	if err := saveCheckpoint(d, checkpointPath, runCheckpoint{
-		AppID:       "APP_123",
-		Version:     "2.4.0",
-		BuildID:     "BUILD_123",
-		MetadataDir: "./old-metadata/version/2.4.0",
-		Platform:    "IOS",
-		Mode:        releaseModeStage,
-		VersionID:   "VERSION_123",
-		Completed: map[string]bool{
-			stepEnsureVersion: true,
-			stepApplyMetadata: true,
-			stepAttachBuild:   true,
-		},
-	}); err != nil {
+	// Checkpoints written up to 7.22.1 name the metadata source.
+	before := `{"appId":"APP_123","version":"2.4.0","buildId":"BUILD_123","metadataDir":"./old-metadata/version/2.4.0","copyMetadataFrom":"2.3.2","selectedCopyFields":["description"],"platform":"IOS","versionId":"VERSION_123","mode":"stage","completed":{"ensure_version":true,"apply_metadata":true,"attach_build":true}}`
+	if err := os.WriteFile(checkpointPath, []byte(before), 0o600); err != nil {
 		t.Fatalf("save checkpoint: %v", err)
-	}
-	before, err := os.ReadFile(checkpointPath)
-	if err != nil {
-		t.Fatalf("read checkpoint: %v", err)
 	}
 
 	result, err := executeStage(context.Background(), d, runOptions{
@@ -115,7 +100,7 @@ func TestExecuteStageDryRunHonorsExistingCheckpoint(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read checkpoint after dry-run: %v", err)
 	}
-	if string(after) != string(before) {
+	if string(after) != before {
 		t.Fatalf("dry-run wrote to the checkpoint file:\nbefore %s\nafter  %s", before, after)
 	}
 }
@@ -133,14 +118,13 @@ func TestExecuteStageDryRunRejectsMismatchedCheckpoint(t *testing.T) {
 
 	checkpointPath := filepath.Join(t.TempDir(), "stage-checkpoint.json")
 	if err := saveCheckpoint(d, checkpointPath, runCheckpoint{
-		AppID:            "APP_123",
-		Version:          "2.4.0",
-		BuildID:          "BUILD_122",
-		CopyMetadataFrom: "2.3.2",
-		Platform:         "IOS",
-		Mode:             releaseModeStage,
-		VersionID:        "VERSION_123",
-		Completed:        map[string]bool{stepEnsureVersion: true},
+		AppID:     "APP_123",
+		Version:   "2.4.0",
+		BuildID:   "BUILD_122",
+		Platform:  "IOS",
+		Mode:      releaseModeStage,
+		VersionID: "VERSION_123",
+		Completed: map[string]bool{stepEnsureVersion: true},
 	}); err != nil {
 		t.Fatalf("save checkpoint: %v", err)
 	}
