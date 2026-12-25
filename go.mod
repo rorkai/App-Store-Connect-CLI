@@ -12,7 +12,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.0
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.2
 	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.51.3
-	github.com/aws/smithy-go v1.31.2
+	github.com/aws/smithy-go v1.32.0
 	github.com/bitrise-io/go-pkcs12 v0.2.0
 	github.com/bitrise-io/go-plist v1.0.0
 	github.com/bitrise-io/go-utils/v2 v2.0.0-alpha.40
