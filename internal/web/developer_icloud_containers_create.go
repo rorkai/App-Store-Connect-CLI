@@ -250,7 +250,7 @@ func developerICloudContainerIDFromCreateResponse(body []byte, identifier string
 func developerICloudContainerWriteError(err error) error {
 	var apiErr *APIError
 	if errors.As(err, &apiErr) {
-		if apiErr.Status == http.StatusRequestTimeout || apiErr.Status >= http.StatusInternalServerError {
+		if apiErr.OutcomeUnknown() {
 			return &DeveloperICloudContainerUnverifiedError{Err: fmt.Errorf("developer portal iCloud container create outcome is unknown after status %d; run asc web icloud-containers list before retrying: %w", apiErr.Status, err)}
 		}
 		return err

@@ -385,6 +385,12 @@ func (e *APIError) HTTPStatusCode() int {
 	return e.Status
 }
 
+// OutcomeUnknown reports whether Apple may have applied a write it answered
+// with this error: a 408 or 5xx can follow an applied write.
+func (e *APIError) OutcomeUnknown() bool {
+	return e.Status == http.StatusRequestTimeout || e.Status >= http.StatusInternalServerError
+}
+
 // RejectedRequest returns the method of the request Apple rejected and the
 // first error code it sent. The path is left out: it is not an App Store
 // Connect API path, and it holds app and resource IDs.

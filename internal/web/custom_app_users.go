@@ -186,7 +186,7 @@ func IsCustomAppUserWriteUncertain(err error) bool {
 	}
 	var apiErr *APIError
 	if errors.As(err, &apiErr) && apiErr != nil {
-		return apiErr.Status == http.StatusRequestTimeout || apiErr.Status >= 500
+		return apiErr.OutcomeUnknown()
 	}
 	return !errors.Is(err, ErrRequestNotSent)
 }

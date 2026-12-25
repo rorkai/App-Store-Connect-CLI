@@ -632,7 +632,7 @@ func isCIVersionAliasNotFound(err error) bool {
 func isAmbiguousCIWriteFailure(err error) bool {
 	var apiErr *webcore.APIError
 	if errors.As(err, &apiErr) {
-		return apiErr.Status == http.StatusRequestTimeout || apiErr.Status >= http.StatusInternalServerError
+		return apiErr.OutcomeUnknown()
 	}
 	if errors.Is(err, webcore.ErrRequestNotSent) {
 		return false

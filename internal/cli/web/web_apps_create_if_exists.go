@@ -156,7 +156,7 @@ func resolveWebAppCreateConflict(ctx context.Context, d *shared.Deps, client *as
 // applied, so a plain retry then fails with a duplicate conflict.
 func webAppCreateOutcomeUnknown(err error) bool {
 	if apiErr, ok := errors.AsType[*webcore.APIError](err); ok {
-		return apiErr.Status == http.StatusRequestTimeout || apiErr.Status >= 500
+		return apiErr.OutcomeUnknown()
 	}
 	if _, ok := errors.AsType[*webcore.UnreadableResponseError](err); ok {
 		return true

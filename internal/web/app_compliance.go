@@ -456,7 +456,7 @@ func (c *Client) SetAppComplianceDeclaration(ctx context.Context, accountID, app
 	}
 	if err != nil {
 		var apiErr *APIError
-		refused := errors.As(err, &apiErr) && apiErr.Status != http.StatusRequestTimeout && apiErr.Status < http.StatusInternalServerError
+		refused := errors.As(err, &apiErr) && !apiErr.OutcomeUnknown()
 		if refused || errors.Is(err, readonly.ErrRefused) || errors.Is(err, ErrRequestNotSent) {
 			return nil, err
 		}
