@@ -178,7 +178,10 @@ func withWebAuthHint(err error, operation string) error {
 		return err
 	}
 	if webcore.IsDeveloperPortalSessionError(err) {
-		return fmt.Errorf("%s failed: %w", operation, err)
+		return shared.WithJSONRecoveryHint(
+			fmt.Errorf("%s failed: %w", operation, err),
+			"Check the Apple web session with asc web auth status. If it no longer works, sign in to Apple again; otherwise verify that the account has access to the requested action.",
+		)
 	}
 	if forbidden, ok := webForbiddenError(err, operation, ""); ok {
 		return forbidden

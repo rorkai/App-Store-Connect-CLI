@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -143,7 +144,7 @@ func (c *Client) fetchDeveloperPortalTeams(ctx context.Context) ([]developerPort
 		return nil, fmt.Errorf("invalid Developer Portal base URL: %w", parseErr)
 	}
 	if response.Request != nil && response.Request.URL != nil && !sameURLOrigin(portalURL, response.Request.URL) {
-		return nil, fmt.Errorf("authentication redirected to %s instead of Developer Portal; %s", response.Request.URL.Host, developerPortalAuthHint())
+		return nil, developerPortalRedirectError(response.Request.URL)
 	}
 
 	var payload developerPortalTeamsResponse
@@ -434,7 +435,7 @@ func (c *Client) doDeveloperPortalHTTP(ctx context.Context, method, requestURL s
 	previousCheckRedirect := httpClient.CheckRedirect
 	httpClient.CheckRedirect = func(redirect *http.Request, via []*http.Request) error {
 		if !sameURLOrigin(request.URL, redirect.URL) {
-			return fmt.Errorf("authentication redirected to %s instead of Developer Portal; %s", redirect.URL.Host, developerPortalAuthHint())
+			return developerPortalRedirectError(redirect.URL)
 		}
 		if previousCheckRedirect != nil {
 			return previousCheckRedirect(redirect, via)
@@ -447,6 +448,9 @@ func (c *Client) doDeveloperPortalHTTP(ctx context.Context, method, requestURL s
 	response, err := httpClient.Do(request)
 	if err != nil {
 		logWebAuthHTTP("developer_portal_request", request, nil, nil, err)
+		if redirected, ok := errors.AsType[*developerPortalSessionStatusError](err); ok {
+			return nil, nil, redirected
+		}
 		return nil, nil, fmt.Errorf("request to Developer Portal failed: %w", err)
 	}
 	defer func() { _ = response.Body.Close() }()
@@ -535,9 +539,14 @@ func (c *Client) developerPortalTeamID() string {
 type developerPortalSessionStatusError struct {
 	status int
 	cause  *APIError
+	// redirectedTo is the host Apple sent the request to instead of answering.
+	redirectedTo string
 }
 
 func (e *developerPortalSessionStatusError) Error() string {
+	if e.redirectedTo != "" {
+		return fmt.Sprintf("authentication redirected to %s instead of Developer Portal; %s", e.redirectedTo, developerPortalAuthHint())
+	}
 	if e.status == http.StatusForbidden {
 		return fmt.Sprintf("apple denied the Developer Portal request (%s); the account role likely lacks permission for this action, or the web session expired; run 'asc web auth status' to check the session", e.cause)
 	}
@@ -555,6 +564,16 @@ func developerPortalSessionError(response *http.Response, body []byte) error {
 		CorrelationKey: strings.TrimSpace(response.Header.Get("X-Apple-Jingle-Correlation-Key")),
 		rawBody:        body,
 	}}
+}
+
+// developerPortalRedirectError reports a redirect to another host, usually
+// Apple's sign-in page, which is how the portal refuses an expired session.
+func developerPortalRedirectError(target *url.URL) error {
+	return &developerPortalSessionStatusError{
+		status:       http.StatusUnauthorized,
+		cause:        &APIError{Status: http.StatusUnauthorized},
+		redirectedTo: target.Host,
+	}
 }
 
 // developerPortalAuthHint names how to get a session the Developer Portal
