@@ -678,7 +678,7 @@ func enrichRuntimeFailureContext(event telemetry.EventContext, err error) teleme
 			return event
 		}
 	}
-	if errors.Is(err, syscall.EPIPE) {
+	if isClosedPipe(err) {
 		event.OutcomeKind = telemetry.OutcomeCancelled
 		return event
 	}
