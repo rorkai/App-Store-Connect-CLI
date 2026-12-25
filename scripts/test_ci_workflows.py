@@ -52,7 +52,7 @@ NATIVE_CHECKS = {
         # cmdtest would take minutes to compile here, and Linux runs all of it.
         f"{FIDO2} go test -race -tags fido2 -p=4 -parallel=4 -count=1 ./internal/securitykey ./internal/web ./internal/cli/web"
         " -run 'SecurityKey|SecurityChallenge|TwoFactorDelivery|TwoFactorPreference|SignCancelledBeforeDeviceDiscovery"
-        "|DoesNotInheritReadAccess|RealSQLiteDatabase'",
+        "|DoesNotInheritReadAccess|RealSQLiteDatabase|PasswordPrompt|PasswordFromTerminal|TwoFactorPrompts|ControllingTTY'",
     ]),
     "telemetry-windows": ("telemetry-windows-tests", "windows-latest", ["go test -short ./internal/telemetry"]),
     "windows": ("build-windows", "windows-latest", [
