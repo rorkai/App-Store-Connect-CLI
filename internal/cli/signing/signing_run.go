@@ -953,7 +953,7 @@ func signingIdentityDecodeError(err error, password string) error {
 	case unsupported, errors.Is(err, pkcs12.ErrDecryption), errors.Is(err, pkcs12.ErrTooManyIterations):
 		return signingInputDecodeError("--identity", fmt.Errorf("decode identity: %w", err))
 	default:
-		return signingInputDecodeError("--identity", errors.New("decode identity: not a valid PKCS#12 file"))
+		return signingInputDecodeError("--identity", errors.New("decode identity: not a PKCS#12 file that asc can read"))
 	}
 }
 
