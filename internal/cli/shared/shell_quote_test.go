@@ -125,6 +125,7 @@ func TestShellQuotePathOrKeepsWindowsFolders(t *testing.T) {
 		`C:\Users\100% Doe\created.p12`:      "PATH",
 		`C:\Users\$John Doe\created.p12`:     "PATH",
 		`C:\Users\John Doe\`:                 "PATH",
+		`\\server\share\metadata`:            "PATH",
 	} {
 		if got := ShellQuotePathOr(path, "PATH", "windows"); got != want {
 			t.Errorf("ShellQuotePathOr(%s) = %s, want %s", path, got, want)

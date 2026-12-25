@@ -70,8 +70,9 @@ func ShellQuotePathOr(path, placeholder, goos string) string {
 	}
 	// ShellQuote refuses every backslash because of Git Bash. Command Prompt
 	// and PowerShell read one in double quotes literally, unless it precedes
-	// the closing quote, so only the rest of the path has to be safe.
-	if goos == "windows" && !strings.HasSuffix(path, `\`) {
+	// the closing quote, so only the rest of the path has to be safe. Git Bash
+	// turns two backslashes, as in a network path, into one.
+	if goos == "windows" && !strings.HasSuffix(path, `\`) && !strings.Contains(path, `\\`) {
 		if _, ok := ShellQuoteForOS(strings.ReplaceAll(path, `\`, "/"), goos); ok {
 			return `"` + path + `"`
 		}
