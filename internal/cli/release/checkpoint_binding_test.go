@@ -269,12 +269,13 @@ func TestExecuteStage_RejectsForgedCheckpointVersionBeforeMutation(t *testing.T)
 
 	checkpointPath := filepath.Join(t.TempDir(), "release-checkpoint.json")
 	if err := saveCheckpoint(d, checkpointPath, runCheckpoint{
-		AppID:     "APP_123",
-		Version:   "2.4.0",
-		BuildID:   "BUILD_123",
-		Platform:  "IOS",
-		Mode:      releaseModeStage,
-		VersionID: "VERSION_FORGED",
+		AppID:       "APP_123",
+		Version:     "2.4.0",
+		BuildID:     "BUILD_123",
+		MetadataDir: "./metadata/version/2.4.0",
+		Platform:    "IOS",
+		Mode:        releaseModeStage,
+		VersionID:   "VERSION_FORGED",
 		Completed: map[string]bool{
 			stepEnsureVersion: true,
 			stepApplyMetadata: true,
@@ -445,12 +446,13 @@ func TestExecuteStage_PersistsDiscardedCompletionsBeforeMutating(t *testing.T) {
 	d.Client = func() (*asc.Client, error) { return client, nil }
 
 	if err := saveCheckpoint(d, checkpointPath, runCheckpoint{
-		AppID:     "APP_123",
-		Version:   "2.4.0",
-		BuildID:   "BUILD_123",
-		Platform:  "IOS",
-		Mode:      releaseModeStage,
-		VersionID: "VERSION_123",
+		AppID:       "APP_123",
+		Version:     "2.4.0",
+		BuildID:     "BUILD_123",
+		MetadataDir: "./metadata/version/2.4.0",
+		Platform:    "IOS",
+		Mode:        releaseModeStage,
+		VersionID:   "VERSION_123",
 		Completed: map[string]bool{
 			stepEnsureVersion:     true,
 			stepApplyMetadata:     true,

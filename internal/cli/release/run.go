@@ -100,6 +100,9 @@ type runCheckpoint struct {
 	AppID               string          `json:"appId"`
 	Version             string          `json:"version"`
 	BuildID             string          `json:"buildId"`
+	MetadataDir         string          `json:"metadataDir,omitempty"`
+	CopyMetadataFrom    string          `json:"copyMetadataFrom,omitempty"`
+	SelectedCopyFields  []string        `json:"selectedCopyFields,omitempty"`
 	RoutingCoverageFile string          `json:"routingCoverageFile,omitempty"`
 	Platform            string          `json:"platform"`
 	VersionID           string          `json:"versionId,omitempty"`
@@ -172,6 +175,9 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 		AppID:               opts.AppID,
 		Version:             opts.Version,
 		BuildID:             opts.BuildID,
+		MetadataDir:         opts.MetadataDir,
+		CopyMetadataFrom:    opts.CopyMetadataFrom,
+		SelectedCopyFields:  append([]string(nil), opts.SelectedCopyFields...),
 		RoutingCoverageFile: opts.RoutingCoverageFile,
 		Platform:            opts.Platform,
 		Mode:                opts.Mode,
@@ -207,6 +213,9 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 			return result, err
 		}
 		checkpoint = *existing
+		checkpoint.MetadataDir = opts.MetadataDir
+		checkpoint.CopyMetadataFrom = opts.CopyMetadataFrom
+		checkpoint.SelectedCopyFields = append([]string(nil), opts.SelectedCopyFields...)
 		checkpoint.RoutingCoverageFile = opts.RoutingCoverageFile
 		if checkpoint.Completed == nil {
 			checkpoint.Completed = map[string]bool{}
