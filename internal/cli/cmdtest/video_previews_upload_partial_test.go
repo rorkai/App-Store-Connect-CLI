@@ -158,10 +158,12 @@ func TestVideoPreviewsUploadPosterFrame(t *testing.T) {
 		outcomes     []string // per file: "ok", "error" (PATCH 409), "refused" (PATCH 409 pointing at previewFrameTimeCode), "stale" (PATCH and read-back keep Apple's default), "late" (read-back matches after a stale PATCH echo)
 		video        []string // videoDeliveryState on each file's successive GETs, the first being the delivery poll; the last repeats
 		cancelOnGet  int      // cancel the run on this GET of the first file
+		orderFails   bool
 		wantFailures []string
 	}{
 		{name: "omitted flag sends no poster frame", outcomes: []string{"ok"}},
 		{name: "requested frame waits for video processing", timeCode: timeCode, outcomes: []string{"ok"}, video: []string{"PROCESSING", "PROCESSING", "COMPLETE"}},
+		{name: "failed preview order still sets the frame", timeCode: timeCode, outcomes: []string{"ok"}, orderFails: true},
 		{name: "failed video processing keeps the preview", timeCode: timeCode, outcomes: []string{"ok"}, video: []string{"PROCESSING", "FAILED"}, wantFailures: []string{"VIDEO_ERROR: video could not be processed"}},
 		{name: "unfinished video processing keeps the preview", timeCode: timeCode, outcomes: []string{"ok"}, video: []string{"PROCESSING"}, cancelOnGet: 2, wantFailures: []string{"canceled waiting for asset"}},
 		{name: "read-back match after a stale echo succeeds", timeCode: timeCode, outcomes: []string{"late"}},
@@ -216,6 +218,9 @@ func TestVideoPreviewsUploadPosterFrame(t *testing.T) {
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/appPreviewSets/set-1/appPreviews":
 					return statusJSONResponse(`{"data":[],"links":{}}`), nil
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/appPreviewSets/set-1/relationships/appPreviews":
+					if test.orderFails {
+						return jsonHTTPResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"order not readable","detail":"order not readable"}]}`), nil
+					}
 					return statusJSONResponse(`{"data":[` + strings.Join(linkages, ",") + `],"links":{}}`), nil
 				case req.Method == http.MethodPost && req.URL.Path == "/v1/appPreviews":
 					var body struct {
@@ -337,8 +342,11 @@ func TestVideoPreviewsUploadPosterFrame(t *testing.T) {
 					t.Fatalf("receipt results: %s", stdout)
 				}
 			}
-			if len(receipt.Failures) != len(test.wantFailures) || (err != nil) != (len(test.wantFailures) > 0) {
+			if len(receipt.Failures) != len(test.wantFailures) || (err != nil) != (len(test.wantFailures) > 0 || test.orderFails) {
 				t.Fatalf("err = %v, stderr = %q, stdout = %s", err, stderr, stdout)
+			}
+			if test.orderFails && (!strings.Contains(err.Error(), "order not readable") || !strings.Contains(err.Error(), "rerun with --skip-existing and without --replace")) {
+				t.Fatalf("order error = %v", err)
 			}
 			for i, want := range test.wantFailures {
 				retry := fmt.Sprintf("asc video-previews set-poster-frame --id preview-%d --time-code %s", i+1, test.timeCode)

@@ -1287,12 +1287,14 @@ func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, loc
 		return result, err
 	}
 
-	if err := syncPreviewOrder(uploadCtx, client, set.ID, runFiles, skippedResults, uploadedResults); err != nil {
-		return result, err
+	err = syncPreviewOrder(uploadCtx, client, set.ID, runFiles, skippedResults, uploadedResults)
+	if err != nil {
+		err = fmt.Errorf("preview order: %w; the previews were kept, rerun with --skip-existing and without --replace to set their order", err)
 	}
-
 	if timeCode != "" {
-		result.Failures, err = setPreviewFrames(uploadCtx, client, uploadedResults, timeCode, videoStateTracker)
+		var frameErr error
+		result.Failures, frameErr = setPreviewFrames(uploadCtx, client, uploadedResults, timeCode, videoStateTracker)
+		err = errors.Join(err, frameErr)
 	}
 	return result, err
 }
