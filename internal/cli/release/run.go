@@ -97,9 +97,10 @@ func printStageResult(d *shared.Deps, result runResult, format string, pretty bo
 }
 
 type runCheckpoint struct {
-	AppID               string          `json:"appId"`
-	Version             string          `json:"version"`
-	BuildID             string          `json:"buildId"`
+	AppID   string `json:"appId"`
+	Version string `json:"version"`
+	BuildID string `json:"buildId"`
+	// asc 7.22.0 and older refuse to resume a checkpoint without the next three fields.
 	MetadataDir         string          `json:"metadataDir,omitempty"`
 	CopyMetadataFrom    string          `json:"copyMetadataFrom,omitempty"`
 	SelectedCopyFields  []string        `json:"selectedCopyFields,omitempty"`

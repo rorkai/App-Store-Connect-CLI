@@ -894,15 +894,11 @@ const loginKeychainHint = "This process cannot use the system keychain. Rerun as
 func loginDefaultSaveError(stored *authsvc.DefaultProfileSaveError) error {
 	err := wrapAuthConfigError("auth login", stored)
 	const jsonHint shared.JSONHint = "Do not log in again. Run commands as asc --profile PROFILE COMMAND, or make it the default with asc auth switch --name PROFILE once the config file can be written."
-	hint := string(jsonHint)
-	if quoted, ok := shared.ShellQuoteFlagValue(stored.Name); ok {
-		hint = strings.ReplaceAll(hint, "PROFILE", quoted)
-	}
 	advice := shared.CarriedJSONHint(err)
 	if advice != "" {
 		advice = " " + advice
 	}
-	return shared.WithRecoveryHints(err, hint+string(advice), jsonHint+advice)
+	return shared.WithRecoveryTemplate(err, jsonHint+advice, "PROFILE", shared.ShellQuoteFlagValueOr(stored.Name, "PROFILE"))
 }
 
 // loginStoreError explains credentials that login could not store: a stored
