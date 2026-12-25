@@ -304,7 +304,12 @@ type retryBudgetExceededError struct {
 }
 
 func (e *retryBudgetExceededError) Error() string {
-	return fmt.Sprintf("retry limit exceeded after %d attempts: %v", e.attempts, e.err)
+	advice := ""
+	// asc had time to wait as long as the server asked, so more retries can help.
+	if GetRetryAfter(e.err) > 0 && isRateLimitRejection(e.err) {
+		advice = " (raise ASC_MAX_RETRIES so asc waits and retries more times)"
+	}
+	return fmt.Sprintf("retry limit exceeded after %d attempts%s: %v", e.attempts, advice, e.err)
 }
 
 func (e *retryBudgetExceededError) Unwrap() error {
