@@ -51,7 +51,7 @@ func newAppSetupInfoCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc app-setup info set --app "APP_ID" --primary-locale "en-US" --bundle-id "com.example.app"
   asc app-setup info set --app "APP_ID" --locale "en-US" --name "My App" --subtitle "Great app"
-  asc app-setup info set --app "APP_ID" --primary-locale "en-US" --privacy-policy-url "https://example.com/privacy"
+  asc app-setup info set --app "APP_ID" --locale "en-US" --privacy-policy-url "https://example.com/privacy"
   asc app-setup info set --app "APP_ID" --content-rights "DOES_NOT_USE_THIRD_PARTY_CONTENT"`,
 		UsageFunc: d.DefaultUsageFunc,
 		Subcommands: []*ffcli.Command{
@@ -69,7 +69,7 @@ func newAppSetupInfoSetCommand(d *shared.Deps) *ffcli.Command {
 
 	appID := fs.String("app", "", "App Store Connect app ID (required)")
 	bundleID := fs.String("bundle-id", "", "Bundle ID to set")
-	primaryLocale := fs.String("primary-locale", "", "Primary locale (e.g., en-US)")
+	primaryLocale := fs.String("primary-locale", "", "Primary locale to set for the app (e.g., en-US)")
 	locale := fs.String("locale", "", "Locale for app info localization (defaults to --primary-locale)")
 	appInfoID := shared.BindResourceIDFlag(fs, "app-info", "appInfos", "App Info ID (optional override)")
 	name := fs.String("name", "", "Localized app name")
@@ -89,7 +89,7 @@ func newAppSetupInfoSetCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc app-setup info set --app "APP_ID" --primary-locale "en-US" --bundle-id "com.example.app"
   asc app-setup info set --app "APP_ID" --locale "en-US" --name "My App" --subtitle "Great app"
-  asc app-setup info set --app "APP_ID" --primary-locale "en-US" --privacy-policy-url "https://example.com/privacy"
+  asc app-setup info set --app "APP_ID" --locale "en-US" --privacy-policy-url "https://example.com/privacy"
   asc app-setup info set --app "APP_ID" --content-rights "DOES_NOT_USE_THIRD_PARTY_CONTENT"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
