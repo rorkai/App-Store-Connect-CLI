@@ -17,7 +17,8 @@ func IsSessionAuthFailure(err error) bool {
 }
 
 // IsDeveloperPortalSessionError reports whether err is a Developer Portal 401
-// or 403 that already explains the session or permission failure.
+// or 403, or a redirect away from the portal, that already explains the session
+// or permission failure.
 func IsDeveloperPortalSessionError(err error) bool {
 	_, ok := errors.AsType[*developerPortalSessionStatusError](err)
 	return ok
