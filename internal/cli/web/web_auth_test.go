@@ -263,7 +263,7 @@ func TestReadPasswordFromTerminalPropagatesCtrlCAsInterrupt(t *testing.T) {
 
 	errCh := make(chan error, 1)
 	go func() {
-		_, err := readPasswordFromTerminal(context.Background(), tty, tty, false)
+		_, err := readPasswordFromTerminal(context.Background(), tty, tty)
 		errCh <- err
 	}()
 
@@ -330,7 +330,7 @@ func TestReadPasswordFromTerminalReturnsPromptInterruptAfterContextCancel(t *tes
 
 	errCh := make(chan error, 1)
 	go func() {
-		_, err := readPasswordFromTerminal(ctx, tty, tty, false)
+		_, err := readPasswordFromTerminal(ctx, tty, tty)
 		errCh <- err
 	}()
 

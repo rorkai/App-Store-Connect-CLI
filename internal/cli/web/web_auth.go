@@ -342,10 +342,7 @@ func terminalPromptInterrupted(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
-func readPasswordFromTerminal(ctx context.Context, terminal *os.File, writer io.Writer, closeTerminal bool) (string, error) {
-	if closeTerminal {
-		defer func() { _ = terminal.Close() }()
-	}
+func readPasswordFromTerminal(ctx context.Context, terminal *os.File, writer io.Writer) (string, error) {
 	password, err := readHiddenTerminalLine(ctx, terminal, writer, "Apple Account password: ")
 	switch {
 	case terminalPromptInterrupted(err):
@@ -371,10 +368,11 @@ func passwordPromptError(reason string) error {
 
 func promptPasswordInteractive(ctx context.Context) (string, error) {
 	if tty, err := openTTYFn(); err == nil {
-		return readPasswordFromTerminal(ctx, tty, tty, true)
+		defer func() { _ = tty.Close() }()
+		return readPasswordFromTerminal(ctx, tty, tty)
 	}
 	if termIsTerminalFn(int(os.Stdin.Fd())) {
-		return readPasswordFromTerminal(ctx, os.Stdin, os.Stderr, false)
+		return readPasswordFromTerminal(ctx, os.Stdin, os.Stderr)
 	}
 	return "", nil
 }
