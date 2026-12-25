@@ -64,6 +64,7 @@ func (e mediaNotReadyError) Error() string { return e.message }
 const (
 	mediaNotReadyHint    = "App Store Connect has no file to download while it processes an upload, or after the upload fails. Check the delivery state with asc screenshots list or asc video-previews list."
 	mediaFileExistsHint  = "Pass --overwrite to replace existing files, or choose a new output path."
+	mediaOutputPathHint  = "Choose an output path you can write to."
 	mediaLinkRefusedHint = "App Store Connect's media server refused the download link, which can happen when the signed link expired during a long run; rerun the command to get fresh links."
 )
 
@@ -87,7 +88,8 @@ func mediaDownloadFailure(summary string, cause error, outputParameter string) e
 	} else if _, ok := errors.AsType[mediaNotReadyError](cause); ok {
 		err = shared.WithRecoveryHints(shared.NewValidationError(err), mediaNotReadyHint, mediaNotReadyHint)
 		err = shared.WithDiagnostic(err, shared.DiagnosticStateNotReady, "")
-	} else {
+	} else if _, ok := shared.LocalFileDiagnostic(cause, ""); ok {
+		err = shared.WithRecoveryHints(err, mediaOutputPathHint, mediaOutputPathHint)
 		err = shared.ClassifyLocalFileError(err, outputParameter, "")
 	}
 	return shared.NewReportedError(err)

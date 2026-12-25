@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"syscall"
 	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 )
 
 // RetryDownload retries a read-only download, including consumption of its body.
@@ -18,7 +21,7 @@ func RetryDownload[T any](ctx context.Context, rawURL string, attempt func() (T,
 		}
 		result, err := attempt()
 		var networkError net.Error
-		if errors.As(err, &networkError) {
+		if errors.As(err, &networkError) && !isLocalSystemError(err) {
 			err = newSanitizedNoAuthStreamError("download", rawURL, err)
 		}
 		return result, err
@@ -28,6 +31,14 @@ func RetryDownload[T any](ctx context.Context, rawURL string, attempt func() (T,
 		}
 		return IsRetryable(err) || isTransientTransportError(err)
 	})
+}
+
+// isLocalSystemError reports an operating system error that did not come from a
+// connection, such as a full disk or an unwritable folder. syscall.Errno has the
+// methods of net.Error, so errors.As alone takes it for a network error.
+func isLocalSystemError(err error) bool {
+	_, ok := errors.AsType[syscall.Errno](err)
+	return ok && urlsanitize.TransportCause(err) == nil
 }
 
 // DownloadResponseError retains the HTTP status and server delay without

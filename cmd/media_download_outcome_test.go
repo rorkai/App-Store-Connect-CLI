@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -32,6 +33,7 @@ func TestRunMediaDownloadFailuresKeepTheirCause(t *testing.T) {
 		{"preview not processed yet", "video-previews", "", http.StatusOK, false, telemetry.OutcomeExpectedNegative, shared.DiagnosticStateNotReady, "", "asc video-previews list"},
 		{"media server refuses the link", "screenshots", screenshotAsset, http.StatusForbidden, false, telemetry.OutcomeAPIClientError, "", "", "refused the download link"},
 		{"media server blocked by the operating system", "screenshots", screenshotAsset, 0, false, telemetry.OutcomeTransportError, "", "", "the connection was blocked"},
+		{"output folder cannot be written", "screenshots", screenshotAsset, http.StatusOK, false, telemetry.OutcomeExpectedNegative, shared.DiagnosticFilePermissionDenied, "--output", "path you can write to"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var serverURL string
@@ -64,6 +66,14 @@ func TestRunMediaDownloadFailuresKeepTheirCause(t *testing.T) {
 				})
 			}
 			output := filepath.Join(t.TempDir(), "media.png")
+			if test.wantCode == shared.DiagnosticFilePermissionDenied {
+				if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+					t.Skip("needs folder permission bits")
+				}
+				if err := os.Chmod(filepath.Dir(output), 0o500); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if test.existing {
 				if err := os.WriteFile(output, []byte("mine"), 0o600); err != nil {
 					t.Fatal(err)
