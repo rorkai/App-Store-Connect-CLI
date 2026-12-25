@@ -116,6 +116,22 @@ func TestWindowsShellQuote(t *testing.T) {
 	}
 }
 
+// Catches a printed Windows command that drops a folder every Windows shell can
+// read, or keeps one that a shell would change.
+func TestShellQuotePathOrKeepsWindowsFolders(t *testing.T) {
+	for path, want := range map[string]string{
+		`.\metadata`:                         `".\metadata"`,
+		`C:\Users\John Doe\Temp\created.p12`: `"C:\Users\John Doe\Temp\created.p12"`,
+		`C:\Users\100% Doe\created.p12`:      "PATH",
+		`C:\Users\$John Doe\created.p12`:     "PATH",
+		`C:\Users\John Doe\`:                 "PATH",
+	} {
+		if got := ShellQuotePathOr(path, "PATH", "windows"); got != want {
+			t.Errorf("ShellQuotePathOr(%s) = %s, want %s", path, got, want)
+		}
+	}
+}
+
 func TestShellQuoteUsesPlatformRendering(t *testing.T) {
 	const value = "My Key"
 	want, wantOK := posixShellQuote(value), true

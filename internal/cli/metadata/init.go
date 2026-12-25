@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -117,7 +118,7 @@ Examples:
 				NextSteps: []string{
 					"Fill values you want to apply.",
 					"Remove keys you want to leave unset.",
-					"Run asc metadata validate --dir " + shared.ShellQuoteFlagValueOr(dirValue, "METADATA_DIR") + " before applying.",
+					"Run asc metadata validate --dir " + shared.ShellQuotePathOr(dirValue, "METADATA_DIR", runtime.GOOS) + " before applying.",
 				},
 			}
 

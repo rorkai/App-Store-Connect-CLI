@@ -61,6 +61,24 @@ func ShellQuoteForOS(value, goos string) (string, bool) {
 	return posixShellQuote(value), true
 }
 
+// ShellQuotePathOr is ShellQuoteFlagValueOr for a file path, which on Windows
+// may hold backslashes. goos is the platform the command is printed for.
+func ShellQuotePathOr(path, placeholder, goos string) string {
+	path = EscapeFlagValue(path)
+	if quoted, ok := ShellQuoteForOS(path, goos); ok {
+		return quoted
+	}
+	// ShellQuote refuses every backslash because of Git Bash. Command Prompt
+	// and PowerShell read one in double quotes literally, unless it precedes
+	// the closing quote, so only the rest of the path has to be safe.
+	if goos == "windows" && !strings.HasSuffix(path, `\`) {
+		if _, ok := ShellQuoteForOS(strings.ReplaceAll(path, `\`, "/"), goos); ok {
+			return `"` + path + `"`
+		}
+	}
+	return placeholder
+}
+
 // posixShellQuote renders value for sh, bash, and zsh.
 func posixShellQuote(value string) string {
 	// A POSIX single-quoted string suppresses every expansion but cannot

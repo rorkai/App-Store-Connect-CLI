@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -112,7 +113,7 @@ func TestMetadataInitWritesCanonicalTemplates(t *testing.T) {
 	if !slices.Equal(payload.Files, sortedFiles) {
 		t.Fatalf("expected deterministic sorted file list, got %v", payload.Files)
 	}
-	if want := "Run asc metadata validate --dir " + shared.ShellQuoteFlagValueOr(outputDir, "METADATA_DIR") + " before applying."; !slices.Contains(payload.NextSteps, want) {
+	if want := "Run asc metadata validate --dir " + shared.ShellQuotePathOr(outputDir, "METADATA_DIR", runtime.GOOS) + " before applying."; !slices.Contains(payload.NextSteps, want) {
 		t.Fatalf("next steps = %q, want %q", payload.NextSteps, want)
 	}
 }
