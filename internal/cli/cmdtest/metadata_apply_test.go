@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -525,7 +526,7 @@ func TestMetadataApplyDryRunSuggestsApplyCommandForAmbiguousAppInfos(t *testing.
 	if !strings.Contains(stderr, `asc apps info list --app "123456789"`) {
 		t.Fatalf("expected remediation to mention apps info list, got %q", stderr)
 	}
-	if !strings.Contains(stderr, `asc metadata apply --app "123456789" --version "1.2.3" --platform IOS --dir `+shared.ShellQuoteFlagValueOr(dir, "METADATA_DIR")+` --app-info "appinfo-1" --dry-run`) {
+	if !strings.Contains(stderr, `asc metadata apply --app "123456789" --version "1.2.3" --platform IOS --dir `+shared.ShellQuotePathOr(dir, "METADATA_DIR", runtime.GOOS)+` --app-info "appinfo-1" --dry-run`) {
 		t.Fatalf("expected remediation example to use metadata apply, got %q", stderr)
 	}
 	if !strings.Contains(stderr, "appinfo-2") {

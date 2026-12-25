@@ -161,14 +161,14 @@ func (dir *signingSyncCertificateDir) keep(err error, created createdSigningIden
 	issued := "App Store Connect may have issued a certificate"
 	certificateID := "CERTIFICATE_ID"
 	if created.CertificateID != "" {
-		certificateID = shellQuotePathOr(created.CertificateID, certificateID, runtime.GOOS)
+		certificateID = shared.ShellQuotePathOr(created.CertificateID, certificateID, runtime.GOOS)
 		issued = "App Store Connect issued certificate " + created.CertificateID
 	}
 	const p12Placeholder, keyPlaceholder = "P12_PATH", "KEY_PATH"
-	path := shellQuotePathOr(created.P12Path, p12Placeholder, runtime.GOOS)
+	path := shared.ShellQuotePathOr(created.P12Path, p12Placeholder, runtime.GOOS)
 	finish := fmt.Sprintf("rerun the same `asc signing sync push` command with `--identity %s` in place of --create-missing-certificate", path)
 	if created.P12Path == "" {
-		path = shellQuotePathOr(created.PrivateKeyPath, keyPlaceholder, runtime.GOOS)
+		path = shared.ShellQuotePathOr(created.PrivateKeyPath, keyPlaceholder, runtime.GOOS)
 		finish = fmt.Sprintf("find the certificate with `asc certificates list` and, if it is there, get the SHA-256 of its decoded certificateContent, for example with `asc certificates view --id %s --output json | jq -r .data.attributes.certificateContent | openssl base64 -d -A | shasum -a 256`, and rerun the same `asc signing sync push` command with `--private-key %s --identity-sha256 CERTIFICATE_SHA256` in place of --create-missing-certificate and --identity-password-file", certificateID, path)
 	}
 	switch path {
@@ -202,23 +202,6 @@ func certificateCreateRefused(err error) bool {
 	}
 	status := response.HTTPStatusCode()
 	return status >= http.StatusBadRequest && status < http.StatusInternalServerError && status != http.StatusRequestTimeout
-}
-
-// shellQuotePathOr returns path as one shell argument, or placeholder when no
-// quoting works in every shell.
-func shellQuotePathOr(path, placeholder, goos string) string {
-	if quoted, ok := shared.ShellQuoteForOS(path, goos); ok {
-		return quoted
-	}
-	// ShellQuote refuses every backslash because of Git Bash. Command Prompt
-	// and PowerShell read one in double quotes literally, unless it precedes
-	// the closing quote, so only the rest of the path has to be safe.
-	if goos == "windows" && !strings.HasSuffix(path, `\`) {
-		if _, ok := shared.ShellQuoteForOS(strings.ReplaceAll(path, `\`, "/"), goos); ok {
-			return `"` + path + `"`
-		}
-	}
-	return placeholder
 }
 
 func signingCertificateMatchesKey(certificate *x509.Certificate, privateKey *rsa.PrivateKey) error {

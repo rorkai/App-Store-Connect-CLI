@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -656,7 +657,7 @@ func buildMetadataAppInfoExample(command, appID, version, platform, dir, appInfo
 	}
 	parts = append(
 		parts,
-		"--dir "+shared.ShellQuoteFlagValueOr(dirValue, "METADATA_DIR"),
+		"--dir "+shared.ShellQuotePathOr(dirValue, "METADATA_DIR", runtime.GOOS),
 		fmt.Sprintf(`--app-info %q`, appInfoID),
 	)
 	return strings.Join(parts, " ")
