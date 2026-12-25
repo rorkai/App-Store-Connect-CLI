@@ -153,8 +153,9 @@ asc video-previews list --version-localization VERSION_LOCALIZATION_ID.
 --poll-interval.
 
 If App Store Connect does not finish processing before ASC_UPLOAD_TIMEOUT, the
-command exits non-zero and keeps the uploaded previews. Rerun with
---skip-existing and without --replace to upload any remaining files.
+command exits non-zero and removes the previews it uploaded, so running it again
+does not add them twice. With --skip-existing or --replace it keeps them; rerun
+with --skip-existing and without --replace to upload any remaining files.
 
 --time-code sets the poster frame of every uploaded file after Apple finishes
 processing its video, which can take minutes and counts against
@@ -1268,7 +1269,9 @@ func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, loc
 		}
 	}
 
-	uploadedResults, err := uploadPreviewFilesWithSetCleanup(uploadCtx, ctx, d.Timeout, client, set.ID, setCreated, true, files, uploadPreviewAsset)
+	// Without these flags, running the same command again uploads every file again.
+	keepProcessing := skipExisting || replace
+	uploadedResults, err := uploadPreviewFilesWithSetCleanup(uploadCtx, ctx, d.Timeout, client, set.ID, setCreated, keepProcessing, files, uploadPreviewAsset)
 	result := asc.AppPreviewUploadResult{
 		VersionLocalizationID: localizationID,
 		SetID:                 set.ID,
@@ -1278,7 +1281,7 @@ func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, loc
 	}
 	if err != nil {
 		result.Results, result.Failures = previewUploadFailureReceipt(result.Results, err)
-		if failure, ok := errors.AsType[*previewUploadFailure](err); ok && previewCommitted(failure.Item.State) {
+		if failure, ok := errors.AsType[*previewUploadFailure](err); ok && keepProcessing && previewCommitted(failure.Item.State) {
 			err = previewProcessingHint(err, localizationID, uploadedResults, timeCode)
 		}
 		return result, err
