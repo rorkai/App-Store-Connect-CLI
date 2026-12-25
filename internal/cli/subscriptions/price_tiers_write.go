@@ -43,7 +43,7 @@ func checkPriceCollectionPage[T any](count *priceCollectionCount, page *asc.Resp
 	}
 	count.advertised = max(count.advertised, asc.ParsePagingTotal(page.Meta))
 	if strings.TrimSpace(page.Links.Next) == "" && len(count.seen) < count.advertised {
-		return fmt.Errorf("incomplete %s collection: received %d of %d", name, len(count.seen), count.advertised)
+		return shared.WithDiagnostic(fmt.Errorf("incomplete %s collection: received %d of %d", name, len(count.seen), count.advertised), shared.DiagnosticRequestFailed, "")
 	}
 	return nil
 }

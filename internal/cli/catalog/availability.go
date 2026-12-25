@@ -79,7 +79,7 @@ func collect[T any](ctx context.Context, collection string, fetch func(context.C
 		return nil, err
 	}
 	if len(seen) < expectedTotal {
-		return nil, fmt.Errorf("incomplete collection %s: received %d of %d resources", collection, len(seen), expectedTotal)
+		return nil, shared.WithDiagnostic(fmt.Errorf("incomplete collection %s: received %d of %d resources", collection, len(seen), expectedTotal), shared.DiagnosticRequestFailed, "")
 	}
 	rows := all.(*asc.Response[T]).Data
 	if ctx.Value(catalogEvidenceKey{}) != nil {
