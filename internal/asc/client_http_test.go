@@ -151,19 +151,27 @@ func TestGetApps_RateLimitedIncludesRetryAfter(t *testing.T) {
 	}
 }
 
-func TestGetApps_RateLimitedNamesMaxRetriesOnlyForWaitsWithinTheCap(t *testing.T) {
+func TestGetApps_RateLimitedNamesMaxRetriesOnlyForWaitsAscTakes(t *testing.T) {
 	t.Setenv("ASC_MAX_RETRIES", "0")
 	t.Setenv("ASC_MAX_DELAY", "10s")
 
-	for retryAfter, want := range map[string]string{
-		"10": "(wait at least that long before retrying, or raise ASC_MAX_RETRIES so asc waits and retries more times)",
-		"11": "(wait at least that long before retrying)",
+	const wait = "(wait at least that long before retrying"
+	for _, test := range []struct {
+		retryAfter string
+		timeLimit  time.Duration
+		want       string
+	}{
+		{"10", time.Hour, wait + ", or raise ASC_MAX_RETRIES so asc waits and retries more times)"},
+		{"11", time.Hour, wait + ")"},
+		{"10", 9 * time.Second, wait + ")"},
 	} {
 		response := jsonResponse(http.StatusTooManyRequests, `{"errors":[{"title":"Rate limit","detail":"Too many requests"}]}`)
-		response.Header.Set("Retry-After", retryAfter)
-		_, err := newTestClient(t, nil, response).GetApps(context.Background())
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("Retry-After %s: error = %v, want %q", retryAfter, err, want)
+		response.Header.Set("Retry-After", test.retryAfter)
+		ctx, cancel := context.WithTimeout(context.Background(), test.timeLimit)
+		_, err := newTestClient(t, nil, response).GetApps(ctx)
+		cancel()
+		if err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("Retry-After %s with %s left: error = %v, want %q", test.retryAfter, test.timeLimit, err, test.want)
 		}
 	}
 }
