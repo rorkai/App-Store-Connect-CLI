@@ -33,7 +33,7 @@ security_key() {
   CGO_LDFLAGS="-O2 -g $(pkg-config --libs libfido2)"
   export CGO_ENABLED=1 GOMAXPROCS=4 GOFLAGS=-p=4 CGO_LDFLAGS
   go build -tags fido2 -ldflags="-s -w" -o build/asc_dev_fido2_macos .
-  go test -race -tags fido2 -p=4 -parallel=4 -count=1 ./internal/securitykey ./internal/web ./internal/cli/web -run 'SecurityKey|SecurityChallenge|TwoFactorDelivery|TwoFactorPreference|SignCancelledBeforeDeviceDiscovery|DoesNotInheritReadAccess|RealSQLiteDatabase'
+  go test -race -tags fido2 -p=4 -parallel=4 -count=1 ./internal/securitykey ./internal/web ./internal/cli/web -run 'SecurityKey|SecurityChallenge|TwoFactorDelivery|TwoFactorPreference|SignCancelledBeforeDeviceDiscovery|DoesNotInheritReadAccess|RealSQLiteDatabase|PasswordPrompt|PasswordFromTerminal|TwoFactorPrompts|ControllingTTY'
 }
 
 telemetry_windows() {
