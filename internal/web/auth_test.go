@@ -2108,7 +2108,7 @@ func TestWebRequestsGetTheRequestTimeoutUnlessTheCallerSetADeadline(t *testing.T
 			_, _ = (&Client{httpClient: hc, baseURL: appStoreBaseURL}).doRequest(ctx, http.MethodGet, "/apps", nil)
 		}},
 		{"single web API request", 1, func(ctx context.Context, hc *http.Client) {
-			_, _ = (&Client{httpClient: hc}).doRequestBaseOnce(ctx, appStoreBaseURL, http.MethodGet, "/apps", nil, nil)
+			_, _ = (&Client{httpClient: hc}).doRequestBaseOnce(hc, ctx, appStoreBaseURL, http.MethodGet, "/apps", nil, nil)
 		}},
 		{"Developer Portal request", 1, func(ctx context.Context, hc *http.Client) {
 			_, _, _ = (&Client{httpClient: hc}).doDeveloperPortalHTTP(ctx, http.MethodPost, "https://developer.apple.com/services-account/QH65B2/account/listTeams.action", nil, nil)

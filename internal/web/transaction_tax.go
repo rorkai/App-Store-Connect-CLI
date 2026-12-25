@@ -219,13 +219,7 @@ func (c *Client) transactionTaxJSONOnce(ctx context.Context, path string) ([]byt
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := requestContext(ctx)
-	defer cancel()
-	send, err := c.prepareRequest(transactionTaxSingleAttemptHTTPClient(c.httpClient), ctx, origin, http.MethodGet, path, nil, headers)
-	if err != nil {
-		return nil, err
-	}
-	return send()
+	return c.doRequestBaseOnce(transactionTaxSingleAttemptHTTPClient(c.httpClient), ctx, origin, http.MethodGet, path, nil, headers)
 }
 
 func (c *Client) transactionTaxRequestOrigin() (string, http.Header, error) {
