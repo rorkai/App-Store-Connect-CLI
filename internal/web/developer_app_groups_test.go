@@ -395,7 +395,7 @@ func TestAssignDeveloperAppGroupClassifiesMalformedBundleDetail(t *testing.T) {
 	}
 }
 
-func TestAssignDeveloperAppGroupPreservesBundleGraph(t *testing.T) {
+func TestAssignDeveloperAppGroupSendsOnlyAppGroups(t *testing.T) {
 	var patchBody []byte
 	client := newDeveloperAppGroupsTestClient(t, func(requestNumber int, request *http.Request) (*http.Response, error) {
 		switch requestNumber {
@@ -476,33 +476,12 @@ func TestAssignDeveloperAppGroupPreservesBundleGraph(t *testing.T) {
 			t.Fatalf("read-only Bundle ID attribute %q was sent in PATCH: %s", key, payload.Data.Attributes)
 		}
 	}
-	var capabilities developerResourceRelationship
-	if err := json.Unmarshal(payload.Data.Relationships["bundleIdCapabilities"], &capabilities); err != nil {
-		t.Fatalf("decode capabilities: %v", err)
+	capabilities := decodeDeveloperBundlePatchCapabilities(t, patchBody)
+	if len(capabilities) != 1 {
+		t.Fatalf("capability count = %d, want only APP_GROUPS", len(capabilities))
 	}
-	if len(capabilities.Data) != 2 {
-		t.Fatalf("capability count = %d, want existing plus APP_GROUPS", len(capabilities.Data))
-	}
-	var existingAttributes map[string]json.RawMessage
-	if err := json.Unmarshal(capabilities.Data[0].Attributes, &existingAttributes); err != nil {
-		t.Fatalf("decode existing capability attributes: %v", err)
-	}
-	if len(existingAttributes) != 2 || string(existingAttributes["enabled"]) != "true" || string(existingAttributes["settings"]) != "[]" {
-		t.Fatalf("PATCH contained read-only capability attributes: %s", capabilities.Data[0].Attributes)
-	}
-	if _, ok := capabilities.Data[0].Relationships["capability"]; !ok {
-		t.Fatalf("existing capability relationship was not preserved: %+v", capabilities.Data[0].Relationships)
-	}
-	appGroupsCapability := capabilities.Data[1]
-	if capability, err := developerBundleIDCapabilityID(appGroupsCapability); err != nil || capability != "APP_GROUPS" {
-		t.Fatalf("unexpected app groups capability: %+v, err=%v", appGroupsCapability, err)
-	}
-	var groups developerResourceRelationship
-	if err := json.Unmarshal(appGroupsCapability.Relationships["appGroups"], &groups); err != nil {
-		t.Fatalf("decode appGroups: %v", err)
-	}
-	if len(groups.Data) != 1 || groups.Data[0].ID != "GROUP12345" || groups.Data[0].Type != "appGroups" {
-		t.Fatalf("unexpected appGroups relationship: %+v", groups.Data)
+	if groups, enabled := decodeDeveloperAppGroupsCapability(t, capabilities[0]); !enabled || strings.Join(groups, ",") != "GROUP12345" {
+		t.Fatalf("unexpected APP_GROUPS patch: enabled=%t groups=%v", enabled, groups)
 	}
 }
 
@@ -1099,13 +1078,10 @@ func TestSetDeveloperAppGroupsConvergesAndReportsDiff(t *testing.T) {
 	}
 
 	capabilities := decodeDeveloperBundlePatchCapabilities(t, patchBody)
-	if len(capabilities) != 2 {
-		t.Fatalf("capability count = %d, want PUSH_NOTIFICATIONS plus APP_GROUPS", len(capabilities))
+	if len(capabilities) != 1 {
+		t.Fatalf("capability count = %d, want only APP_GROUPS", len(capabilities))
 	}
-	if id, err := developerBundleIDCapabilityID(capabilities[0]); err != nil || id != "PUSH_NOTIFICATIONS" {
-		t.Fatalf("unrelated capability not preserved: %+v err=%v", capabilities[0], err)
-	}
-	groups, enabled := decodeDeveloperAppGroupsCapability(t, capabilities[1])
+	groups, enabled := decodeDeveloperAppGroupsCapability(t, capabilities[0])
 	if !enabled || strings.Join(groups, ",") != "GROUP2,GROUP3" {
 		t.Fatalf("unexpected APP_GROUPS patch: enabled=%t groups=%v", enabled, groups)
 	}
@@ -1558,7 +1534,7 @@ func TestUnassignDeveloperAppGroupRemovesGroupAndVerifies(t *testing.T) {
 		t.Fatalf("unexpected result: %+v", result)
 	}
 	capabilities := decodeDeveloperBundlePatchCapabilities(t, patchBody)
-	groups, enabled := decodeDeveloperAppGroupsCapability(t, capabilities[1])
+	groups, enabled := decodeDeveloperAppGroupsCapability(t, capabilities[0])
 	if !enabled || strings.Join(groups, ",") != "GROUP1" {
 		t.Fatalf("unexpected APP_GROUPS patch: enabled=%t groups=%v", enabled, groups)
 	}
@@ -1582,7 +1558,7 @@ func TestUnassignDeveloperAppGroupDisablesCapabilityWhenLastGroupRemoved(t *test
 			}
 			return developerPortalTestResponse(http.StatusOK, `{"data":{"type":"bundleIds","id":"bundle-1"}}`, nil), nil
 		case 5:
-			return developerPortalTestResponse(http.StatusOK, developerBundleAppGroupsFixture(false), nil), nil
+			return developerPortalTestResponse(http.StatusOK, developerBundleResponseAfterPatch(t, developerBundleAppGroupsFixture(true, "GROUP1"), patchBody), nil), nil
 		default:
 			t.Fatalf("unexpected request %d", requestNumber)
 			return nil, nil
@@ -1597,48 +1573,9 @@ func TestUnassignDeveloperAppGroupDisablesCapabilityWhenLastGroupRemoved(t *test
 		t.Fatalf("unexpected result: %+v", result)
 	}
 	capabilities := decodeDeveloperBundlePatchCapabilities(t, patchBody)
-	groups, enabled := decodeDeveloperAppGroupsCapability(t, capabilities[1])
-	if enabled || len(groups) != 0 {
-		t.Fatalf("expected APP_GROUPS disabled with no groups, got enabled=%t groups=%v", enabled, groups)
-	}
-}
-
-func TestUnassignDeveloperAppGroupClearsGroupFromDisabledCapability(t *testing.T) {
-	var patchBody []byte
-	client := newDeveloperAppGroupsTestClient(t, func(requestNumber int, request *http.Request) (*http.Response, error) {
-		switch requestNumber {
-		case 1:
-			return assertDeveloperPortalBootstrap(t, request), nil
-		case 2:
-			return developerPortalTestResponse(http.StatusOK, developerBundleAppGroupsFixture(false, "GROUP1", "GROUP2"), nil), nil
-		case 3:
-			return developerPortalTestResponse(http.StatusOK, `{"resultCode":0,"applicationGroupList":[]}`, http.Header{"csrf": {"primed-csrf"}, "csrf_ts": {"primed-ts"}}), nil
-		case 4:
-			var err error
-			patchBody, err = io.ReadAll(request.Body)
-			if err != nil {
-				t.Fatalf("ReadAll() error: %v", err)
-			}
-			return developerPortalTestResponse(http.StatusOK, `{"data":{"type":"bundleIds","id":"bundle-1"}}`, nil), nil
-		case 5:
-			return developerPortalTestResponse(http.StatusOK, developerBundleAppGroupsFixture(false, "GROUP2"), nil), nil
-		default:
-			t.Fatalf("unexpected request %d", requestNumber)
-			return nil, nil
-		}
-	})
-
-	result, err := client.UnassignDeveloperAppGroup(context.Background(), DeveloperAppGroupUnassignRequest{BundleID: "bundle-1", GroupID: "GROUP1"})
-	if err != nil {
-		t.Fatalf("UnassignDeveloperAppGroup() error: %v", err)
-	}
-	if !result.Changed || result.Status != "unassigned" || strings.Join(result.RemainingGroupIDs, ",") != "GROUP2" {
-		t.Fatalf("unexpected result: %+v", result)
-	}
-	capabilities := decodeDeveloperBundlePatchCapabilities(t, patchBody)
-	groups, enabled := decodeDeveloperAppGroupsCapability(t, capabilities[1])
-	if enabled || strings.Join(groups, ",") != "GROUP2" {
-		t.Fatalf("expected APP_GROUPS to stay disabled with only GROUP2 listed, got enabled=%t groups=%v", enabled, groups)
+	groups, enabled := decodeDeveloperAppGroupsCapability(t, capabilities[0])
+	if !enabled || len(groups) != 0 {
+		t.Fatalf("expected an enabled APP_GROUPS with an empty list, which Developer Portal turns off, got enabled=%t groups=%v", enabled, groups)
 	}
 }
 
@@ -1675,7 +1612,7 @@ func TestSetDeveloperAppGroupsEnablesDisabledCapabilityListingDesiredGroups(t *t
 		t.Fatalf("unexpected result: %+v", result)
 	}
 	capabilities := decodeDeveloperBundlePatchCapabilities(t, patchBody)
-	groups, enabled := decodeDeveloperAppGroupsCapability(t, capabilities[1])
+	groups, enabled := decodeDeveloperAppGroupsCapability(t, capabilities[0])
 	if !enabled || strings.Join(groups, ",") != "GROUP1" {
 		t.Fatalf("expected APP_GROUPS enabled with GROUP1, got enabled=%t groups=%v", enabled, groups)
 	}
@@ -1775,7 +1712,34 @@ func decodeDeveloperBundlePatchCapabilities(t *testing.T, patchBody []byte) []de
 	if err := json.Unmarshal(payload.Data.Relationships["bundleIdCapabilities"], &capabilities); err != nil {
 		t.Fatalf("decode capabilities: %v", err)
 	}
+	for _, capability := range capabilities.Data {
+		assertDeveloperPortalAcceptsCapability(t, capability)
+	}
 	return capabilities.Data
+}
+
+// assertDeveloperPortalAcceptsCapability fails for a capability that carries
+// read-only attributes or that Developer Portal answers with 409.
+func assertDeveloperPortalAcceptsCapability(t *testing.T, capability developerResource) {
+	t.Helper()
+	var attributes map[string]json.RawMessage
+	if err := json.Unmarshal(capability.Attributes, &attributes); err != nil {
+		t.Fatalf("decode capability attributes: %v", err)
+	}
+	for name := range attributes {
+		if name != "enabled" && name != "settings" {
+			t.Fatalf("read-only capability attribute %q was sent in PATCH: %s", name, capability.Attributes)
+		}
+	}
+	for name, relationship := range capability.Relationships {
+		if name != "capability" && string(attributes["enabled"]) == "false" {
+			t.Fatalf("Developer Portal refuses links on a capability that is off, got %s: %s", name, relationship)
+		}
+		var links developerResourceRelationship
+		if name == "cloudContainers" && (json.Unmarshal(relationship, &links) != nil || len(links.Data) == 0) {
+			t.Fatalf("Developer Portal reads an empty list of iCloud containers as a container named %q, got %s", "[]", relationship)
+		}
+	}
 }
 
 func decodeDeveloperAppGroupsCapability(t *testing.T, capability developerResource) ([]string, bool) {
@@ -2286,7 +2250,7 @@ func TestUnassignAndSetAcceptAppGroupResourceIDLookingLikeIdentifier(t *testing.
 						t.Fatal(err)
 					}
 					capabilities := decodeDeveloperBundlePatchCapabilities(t, body)
-					groups, enabled := decodeDeveloperAppGroupsCapability(t, capabilities[1])
+					groups, enabled := decodeDeveloperAppGroupsCapability(t, capabilities[0])
 					if !enabled || strings.Join(groups, ",") != strings.Join(test.after, ",") {
 						t.Fatalf("unexpected assignments in PATCH: %v, enabled=%t", groups, enabled)
 					}

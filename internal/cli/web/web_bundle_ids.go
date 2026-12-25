@@ -307,6 +307,7 @@ Authentication:
 				var unverified *webcore.DeveloperBundleIDCapabilityUnverifiedError
 				if errors.As(err, &unverified) {
 					fmt.Fprintf(d.IO.ErrOut, "Warning: disabling %s on Bundle ID %s may have changed the App ID, which can invalidate existing provisioning profiles. Inspect the Bundle ID before retrying.\n", resolvedCapability, resolvedBundleID)
+					return unverifiedBundleIDCapabilityError(withWebAuthHint(err, "web bundle-ids capabilities disable"), resolvedBundleID)
 				}
 				return withWebAuthHint(err, "web bundle-ids capabilities disable")
 			}
@@ -322,8 +323,15 @@ Authentication:
 	}
 }
 
+// unverifiedBundleIDCapabilityError names the next step after a capability
+// change that Developer Portal may have saved.
+func unverifiedBundleIDCapabilityError(err error, bundleID string) error {
+	err = shared.WithRecoveryTemplate(err, "Check which capabilities are on with asc web bundle-ids view --bundle-id BUNDLE_ID before running this command again.", "BUNDLE_ID", shared.ShellQuoteFlagValueOr(bundleID, "BUNDLE_ID"))
+	return shared.WithDiagnostic(err, shared.DiagnosticStateNotReady, "")
+}
+
 // newWebBundleIDCapabilitiesEnableCommand enables a Developer Portal-only Bundle
-// ID capability while preserving all existing capability relationships.
+// ID capability and leaves the other capabilities as they are.
 func newWebBundleIDCapabilitiesEnableCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web bundle-ids capabilities enable", flag.ExitOnError)
 
@@ -437,6 +445,7 @@ Authentication:
 				var unverified *webcore.DeveloperBundleIDCapabilityUnverifiedError
 				if errors.As(err, &unverified) {
 					fmt.Fprintf(d.IO.ErrOut, "Warning: enabling %s on Bundle ID %s may have changed the App ID. Inspect the Bundle ID before retrying.\n", resolvedCapability, resolvedBundleID)
+					return unverifiedBundleIDCapabilityError(withWebAuthHint(err, "web bundle-ids capabilities enable"), resolvedBundleID)
 				}
 				if inputErr, ok := errors.AsType[*webcore.DeveloperCapabilityInputError](err); ok {
 					return shared.WithDiagnostic(shared.NewValidationError(withWebAuthHint(err, "web bundle-ids capabilities enable")), shared.DiagnosticInvalidInput, inputErr.Flag)

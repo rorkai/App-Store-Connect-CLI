@@ -11,6 +11,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -64,9 +65,42 @@ func TestEnsureDeveloperPortalSessionRejectsDifferentPortRedirect(t *testing.T) 
 	}
 }
 
-func TestEnableDeveloperBundleIDCapabilityPreservesWritablePayloadAndGraph(t *testing.T) {
+func TestEnableDeveloperBundleIDCapabilitySendsOnlyTheChangedCapability(t *testing.T) {
 	var patchBody []byte
 	var err error
+	currentBody := `{
+						"data":{
+							"id":"bundle-1",
+							"type":"bundleIds",
+							"attributes":{
+								"name":"Example",
+								"identifier":"com.example.app",
+								"platform":"IOS",
+								"seedId":"TEAMID",
+								"wildcard":false,
+								"~permissions.delete":true,
+								"~permissions.edit":true
+							},
+							"relationships":{
+								"bundleIdCapabilities":{
+									"data":[
+										{"type":"bundleIdCapabilities","id":"icloud-1"},
+										{"type":"bundleIdCapabilities","id":"icloud-1"}
+									]
+								}
+							}
+						},
+						"included":[{
+							"type":"bundleIdCapabilities",
+							"id":"icloud-1",
+							"attributes":{"enabled":true,"settings":[{"key":"ICLOUD_VERSION","options":[{"key":"XCODE_6","enabled":true}]}],"ownerType":"BUNDLE","editable":true,"inputs":[],"responseId":"response-1"},
+							"relationships":{
+								"capability":{"data":{"type":"capabilities","id":"ICLOUD"}},
+								"appGroups":{"data":[{"type":"appGroups","id":"group-1"}]},
+								"cloudContainers":{"data":[{"type":"cloudContainers","id":"cloud-1"}]}
+							}
+						}]
+					}`
 	requestCount := 0
 	handler := func(r *http.Request) *http.Response {
 		requestCount++
@@ -145,39 +179,7 @@ func TestEnableDeveloperBundleIDCapabilityPreservesWritablePayloadAndGraph(t *te
 					t.Fatalf("include missing %q: %q", relationship, include)
 				}
 			}
-			return developerPortalTestResponse(http.StatusOK, `{
-						"data":{
-							"id":"bundle-1",
-							"type":"bundleIds",
-							"attributes":{
-								"name":"Example",
-								"identifier":"com.example.app",
-								"platform":"IOS",
-								"seedId":"TEAMID",
-								"wildcard":false,
-								"~permissions.delete":true,
-								"~permissions.edit":true
-							},
-							"relationships":{
-								"bundleIdCapabilities":{
-									"data":[
-										{"type":"bundleIdCapabilities","id":"icloud-1"},
-										{"type":"bundleIdCapabilities","id":"icloud-1"}
-									]
-								}
-							}
-						},
-						"included":[{
-							"type":"bundleIdCapabilities",
-							"id":"icloud-1",
-							"attributes":{"enabled":true,"settings":[{"key":"ICLOUD_VERSION","options":[{"key":"XCODE_6","enabled":true}]}],"ownerType":"BUNDLE","editable":true,"inputs":[],"responseId":"response-1"},
-							"relationships":{
-								"capability":{"data":{"type":"capabilities","id":"ICLOUD"}},
-								"appGroups":{"data":[{"type":"appGroups","id":"group-1"}]},
-								"cloudContainers":{"data":[{"type":"cloudContainers","id":"cloud-1"}]}
-							}
-						}]
-					}`, nil)
+			return developerPortalTestResponse(http.StatusOK, currentBody, nil)
 		case 4:
 			if r.Method != http.MethodPatch || r.URL.Path != "/services-account/v1/bundleIds/bundle-1" {
 				t.Fatalf("unexpected patch request %s %s", r.Method, r.URL.String())
@@ -191,7 +193,7 @@ func TestEnableDeveloperBundleIDCapabilityPreservesWritablePayloadAndGraph(t *te
 			}
 			return developerPortalTestResponse(http.StatusOK, `{"data":{"type":"bundleIds","id":"bundle-1"}}`, nil)
 		case 5:
-			return developerPortalTestResponse(http.StatusOK, developerBundleResponseAfterPatch(t, patchBody), nil)
+			return developerPortalTestResponse(http.StatusOK, developerBundleResponseAfterPatch(t, currentBody, patchBody), nil)
 		default:
 			t.Fatalf("unexpected request %d: %s %s", requestCount, r.Method, r.URL.String())
 			return nil
@@ -274,35 +276,10 @@ func TestEnableDeveloperBundleIDCapabilityPreservesWritablePayloadAndGraph(t *te
 	if err := json.Unmarshal(payload.Data.Relationships["bundleIdCapabilities"], &capabilityRelationship); err != nil {
 		t.Fatalf("decode bundleIdCapabilities: %v", err)
 	}
-	if len(capabilityRelationship.Data) != 2 {
-		t.Fatalf("capability count = %d, want preserved ICLOUD plus PCC: %+v", len(capabilityRelationship.Data), capabilityRelationship.Data)
+	if len(capabilityRelationship.Data) != 1 {
+		t.Fatalf("capability count = %d, want only PCC: %+v", len(capabilityRelationship.Data), capabilityRelationship.Data)
 	}
-	existing := capabilityRelationship.Data[0]
-	if existing.ID != "icloud-1" || existing.Attributes["enabled"] != true {
-		t.Fatalf("existing capability changed: %+v", existing)
-	}
-	if len(existing.Attributes) != 2 {
-		t.Fatalf("PATCH contained read-only capability attributes: %+v", existing.Attributes)
-	}
-	settings, ok := existing.Attributes["settings"].([]any)
-	if !ok {
-		t.Fatalf("PATCH omitted or changed existing capability settings: %+v", existing.Attributes)
-	}
-	encodedSettings, err := json.Marshal(settings)
-	if err != nil {
-		t.Fatalf("encode existing capability settings: %v", err)
-	}
-	const wantSettings = `[{"key":"ICLOUD_VERSION","options":[{"enabled":true,"key":"XCODE_6"}]}]`
-	if string(encodedSettings) != wantSettings {
-		t.Fatalf("PATCH changed existing capability settings: got %s, want %s", encodedSettings, wantSettings)
-	}
-	if _, ok := existing.Relationships["appGroups"]; !ok {
-		t.Fatalf("existing appGroups relationship was not preserved: %+v", existing.Relationships)
-	}
-	if _, ok := existing.Relationships["cloudContainers"]; !ok {
-		t.Fatalf("existing cloudContainers relationship was not preserved: %+v", existing.Relationships)
-	}
-	added := capabilityRelationship.Data[1]
+	added := capabilityRelationship.Data[0]
 	if added.Type != "bundleIdCapabilities" || added.Attributes["enabled"] != true {
 		t.Fatalf("unexpected PCC relationship: %+v", added)
 	}
@@ -383,22 +360,17 @@ func TestDisableDeveloperBundleIDCapabilityDisablesPCCAndVerifiesGraph(t *testin
 	if payload.Data.Attributes["teamId"] != "TEAM123456" {
 		t.Fatalf("teamId = %v", payload.Data.Attributes["teamId"])
 	}
-	if len(payload.Data.Relationships.Capabilities.Data) != 2 {
-		t.Fatalf("capability count = %d, want 2", len(payload.Data.Relationships.Capabilities.Data))
+	if len(payload.Data.Relationships.Capabilities.Data) != 1 {
+		t.Fatalf("capability count = %d, want only PCC", len(payload.Data.Relationships.Capabilities.Data))
 	}
 	pcc := payload.Data.Relationships.Capabilities.Data[0]
+	assertDeveloperPortalAcceptsCapability(t, pcc)
 	var attrs map[string]any
 	if err := json.Unmarshal(pcc.Attributes, &attrs); err != nil {
 		t.Fatalf("decode PCC attributes: %v", err)
 	}
 	if attrs["enabled"] != false || attrs["settings"].([]any)[0].(map[string]any)["key"] != "PCC_SETTING" {
 		t.Fatalf("PCC payload was not disabled while retaining settings: %+v", attrs)
-	}
-	if _, ok := attrs["portalOwned"]; ok {
-		t.Fatalf("read-only PCC attribute leaked into patch: %+v", attrs)
-	}
-	if _, ok := pcc.Relationships["associatedBundleIds"]; !ok {
-		t.Fatalf("PCC relationship was dropped: %+v", pcc.Relationships)
 	}
 }
 
@@ -1097,7 +1069,7 @@ func TestDeveloperBundleIDCapabilityMutationsRejectPotentiallyTruncatedGraph(t *
 		t.Fatal(err)
 	}
 
-	_, _, err := buildDeveloperBundleIDCapabilityPatchRequest(response, DeveloperBundleIDCapabilityEnableRequest{
+	_, _, _, err := buildDeveloperBundleIDCapabilityPatchRequest(response, DeveloperBundleIDCapabilityEnableRequest{
 		BundleID:   "bundle-1",
 		Capability: "PRIVATE_CLOUD_COMPUTE",
 	}, developerCapabilityMetadataAttributes{})
@@ -1113,15 +1085,7 @@ func TestDeveloperBundleIDCapabilityMutationsRejectPotentiallyTruncatedGraph(t *
 func TestEnableDeveloperBundleIDCapabilityUpdatesDisabledTargetOnce(t *testing.T) {
 	requestCount := 0
 	var patchBody []byte
-	client := developerPortalTestClient(t, func(r *http.Request) (*http.Response, error) {
-		requestCount++
-		switch requestCount {
-		case 1:
-			return developerPortalTestResponse(http.StatusOK, developerPortalTeamsFixture(), nil), nil
-		case 2:
-			return developerPortalTestResponse(http.StatusOK, developerCapabilityMetadata(true), http.Header{"csrf": []string{"token"}, "csrf_ts": []string{"time"}}), nil
-		case 3:
-			return developerPortalTestResponse(http.StatusOK, `{
+	currentBody := `{
 				"data":{
 					"id":"bundle-1",
 					"type":"bundleIds",
@@ -1135,7 +1099,7 @@ func TestEnableDeveloperBundleIDCapabilityUpdatesDisabledTargetOnce(t *testing.T
 					{
 						"type":"bundleIdCapabilities",
 						"id":"pcc-disabled-1",
-						"attributes":{"enabled":false,"settings":[{"key":"EXISTING_SETTING"}],"portalOwned":"keep"},
+						"attributes":{"enabled":false,"settings":[{"key":"EXISTING_SETTING","options":[{"key":"ON"}]}],"portalOwned":"keep"},
 						"relationships":{
 							"capability":{"data":{"type":"capabilities","id":"PRIVATE_CLOUD_COMPUTE"}},
 							"associatedBundleIds":{"data":[{"type":"bundleIds","id":"related-1"}]}
@@ -1148,7 +1112,16 @@ func TestEnableDeveloperBundleIDCapabilityUpdatesDisabledTargetOnce(t *testing.T
 						"relationships":{"capability":{"data":{"type":"capabilities","id":"PRIVATE_CLOUD_COMPUTE"}}}
 					}
 				]
-			}`, nil), nil
+			}`
+	client := developerPortalTestClient(t, func(r *http.Request) (*http.Response, error) {
+		requestCount++
+		switch requestCount {
+		case 1:
+			return developerPortalTestResponse(http.StatusOK, developerPortalTeamsFixture(), nil), nil
+		case 2:
+			return developerPortalTestResponse(http.StatusOK, developerCapabilityMetadata(true), http.Header{"csrf": []string{"token"}, "csrf_ts": []string{"time"}}), nil
+		case 3:
+			return developerPortalTestResponse(http.StatusOK, currentBody, nil), nil
 		case 4:
 			var err error
 			patchBody, err = io.ReadAll(r.Body)
@@ -1157,7 +1130,7 @@ func TestEnableDeveloperBundleIDCapabilityUpdatesDisabledTargetOnce(t *testing.T
 			}
 			return developerPortalTestResponse(http.StatusOK, `{"data":{"type":"bundleIds","id":"bundle-1"}}`, nil), nil
 		case 5:
-			return developerPortalTestResponse(http.StatusOK, developerBundleResponseAfterPatch(t, patchBody), nil), nil
+			return developerPortalTestResponse(http.StatusOK, developerBundleResponseAfterPatch(t, currentBody, patchBody), nil), nil
 		default:
 			t.Fatalf("unexpected request")
 			return nil, nil
@@ -1186,11 +1159,8 @@ func TestEnableDeveloperBundleIDCapabilityUpdatesDisabledTargetOnce(t *testing.T
 		t.Fatalf("json.Unmarshal() error: %v", err)
 	}
 	caps := payload.Data.Relationships.BundleIDCapabilities.Data
-	if len(caps) != 2 || caps[1].ID != "pcc-disabled-2" {
-		t.Fatalf("expected both target identities preserved: %+v", caps)
-	}
-	if caps[0].ID != "pcc-disabled-1" {
-		t.Fatalf("first target identity not preserved: %+v", caps[0])
+	if len(caps) != 1 || caps[0].ID != "pcc-disabled-1" {
+		t.Fatalf("expected only the first target: %+v", caps)
 	}
 	var attributes map[string]any
 	if err := json.Unmarshal(caps[0].Attributes, &attributes); err != nil {
@@ -1223,7 +1193,7 @@ func TestBuildDeveloperBundleIDCapabilityPatchPrefersEnabledDuplicate(t *testing
 		]}`),
 	}
 
-	_, alreadyEnabled, err := buildDeveloperBundleIDCapabilityPatchRequest(current, DeveloperBundleIDCapabilityEnableRequest{
+	_, _, alreadyEnabled, err := buildDeveloperBundleIDCapabilityPatchRequest(current, DeveloperBundleIDCapabilityEnableRequest{
 		BundleID:   "bundle-1",
 		Capability: "PRIVATE_CLOUD_COMPUTE",
 	}, developerCapabilityMetadataAttributes{})
@@ -1465,32 +1435,74 @@ func TestDisableDeveloperBundleIDCapabilityRejectsContradictoryIncludedGraph(t *
 	}
 }
 
-func developerBundleResponseAfterPatch(t *testing.T, body []byte) string {
+// developerBundleResponseAfterPatch answers like Developer Portal after it
+// saved patchBody: it keeps the capabilities and relationships it was not sent,
+// drops a capability that is off or whose last App Group went, and lists only
+// the options that are on, without their enabled field.
+func developerBundleResponseAfterPatch(t *testing.T, before string, patchBody []byte) string {
 	t.Helper()
 	var response developerBundleIDResponse
-	if err := json.Unmarshal(body, &response); err != nil {
+	if err := json.Unmarshal([]byte(before), &response); err != nil {
 		t.Fatal(err)
 	}
-	var relationship developerResourceRelationship
-	if err := json.Unmarshal(response.Data.Relationships["bundleIdCapabilities"], &relationship); err != nil {
-		t.Fatal(err)
-	}
-	references := make([]relationshipData, 0, len(relationship.Data))
-	for index, capability := range relationship.Data {
-		if capability.ID == "" {
-			capability.ID = fmt.Sprintf("created-%d", index)
-		}
-		references = append(references, relationshipData{ID: capability.ID, Type: capability.Type})
-		response.Included = append(response.Included, capability)
-	}
-	encoded, err := json.Marshal(struct {
-		Data []relationshipData `json:"data"`
-	}{Data: references})
+	saved, err := developerBundleIDCapabilities(response)
 	if err != nil {
 		t.Fatal(err)
 	}
-	response.Data.Relationships["bundleIdCapabilities"] = encoded
-	encoded, err = json.Marshal(response)
+	for index, sent := range decodeDeveloperBundlePatchCapabilities(t, patchBody) {
+		if sent.ID == "" {
+			sent.ID = fmt.Sprintf("created-%d", index)
+		}
+		var attributes struct {
+			Enabled  bool                        `json:"enabled"`
+			Settings []BundleIDCapabilitySetting `json:"settings"`
+		}
+		if err := json.Unmarshal(sent.Attributes, &attributes); err != nil {
+			t.Fatal(err)
+		}
+		removed := !attributes.Enabled || strings.Contains(string(sent.Relationships["appGroups"]), `"data":[]`)
+		saved = slices.DeleteFunc(saved, func(capability developerResource) bool {
+			if capability.ID != sent.ID {
+				return false
+			}
+			for name, relationship := range capability.Relationships {
+				if _, ok := sent.Relationships[name]; !ok {
+					sent.Relationships[name] = relationship
+				}
+			}
+			return true
+		})
+		if removed {
+			continue
+		}
+		var settings []BundleIDCapabilitySetting
+		for _, setting := range attributes.Settings {
+			setting.Options = slices.DeleteFunc(setting.Options, func(option BundleIDCapabilityOption) bool {
+				return option.Enabled != nil && !*option.Enabled
+			})
+			for index := range setting.Options {
+				setting.Options[index].Enabled = nil
+			}
+			if len(setting.Options) > 0 {
+				settings = append(settings, setting)
+			}
+		}
+		if sent.Attributes, err = json.Marshal(map[string]any{"enabled": true, "settings": settings}); err != nil {
+			t.Fatal(err)
+		}
+		saved = append(saved, sent)
+	}
+	references := make([]relationshipData, 0, len(saved))
+	for _, capability := range saved {
+		references = append(references, relationshipData{ID: capability.ID, Type: capability.Type})
+	}
+	relationship, err := json.Marshal(map[string]any{"data": references})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Data.Relationships = map[string]json.RawMessage{"bundleIdCapabilities": relationship}
+	response.Included = saved
+	encoded, err := json.Marshal(response)
 	if err != nil {
 		t.Fatal(err)
 	}

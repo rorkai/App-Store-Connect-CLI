@@ -1366,10 +1366,10 @@ func developerAppGroupsCapabilityEnabled(capability developerResource) (bool, er
 	return enabled, nil
 }
 
-// buildDeveloperAppGroupsPatchRequest rewrites only the APP_GROUPS capability
-// so it lists exactly the desired groups with the requested enabled state,
-// while preserving every other capability and relationship Apple returned. A
-// missing capability is only created when it should be enabled.
+// buildDeveloperAppGroupsPatchRequest sends only the APP_GROUPS capability, so
+// it lists exactly the desired groups with the requested enabled state. Apple
+// keeps the capabilities it is not sent. A missing capability is only created
+// when it should be enabled.
 func buildDeveloperAppGroupsPatchRequest(current developerBundleIDResponse, enabled bool, desired []string) (developerBundleIDPatchRequest, error) {
 	capabilities, err := developerBundleIDCapabilities(current)
 	if err != nil {
@@ -1380,54 +1380,40 @@ func buildDeveloperAppGroupsPatchRequest(current developerBundleIDResponse, enab
 		groups = append(groups, developerResource{Type: "appGroups", ID: groupID})
 	}
 
-	updated := make([]developerResource, 0, len(capabilities)+1)
-	foundAppGroups := false
+	var changed []developerResource
 	for _, capability := range capabilities {
 		capabilityID, err := developerBundleIDCapabilityID(capability)
 		if err != nil {
 			return developerBundleIDPatchRequest{}, err
 		}
 		if capabilityID != developerAppGroupsCapabilityType {
-			updated = append(updated, capability)
 			continue
 		}
-		if foundAppGroups {
+		if len(changed) > 0 {
 			return developerBundleIDPatchRequest{}, fmt.Errorf("cannot safely update duplicate APP_GROUPS capability resources")
 		}
-		foundAppGroups = true
-		capability.Attributes, err = setDeveloperCapabilityEnabledValue(capability.Attributes, enabled)
+		// Apple turns the capability off itself when its last group goes, and
+		// refuses a request that turns it off and changes its groups.
+		capability.Attributes, err = setDeveloperCapabilityEnabledValue(capability.Attributes, enabled || len(groups) == 0)
 		if err != nil {
 			return developerBundleIDPatchRequest{}, err
 		}
+		currentLinks := capability.Relationships
+		capability.Relationships = cloneRawMessageMap(currentLinks)
 		if err := setDeveloperAppGroupRelationships(&capability, groups); err != nil {
 			return developerBundleIDPatchRequest{}, err
 		}
-		updated = append(updated, capability)
+		capability.Relationships = developerCapabilityLinksForPatch(capability.Relationships, currentLinks)
+		changed = append(changed, capability)
 	}
-	if !foundAppGroups && enabled {
+	if len(changed) == 0 && enabled {
 		capability := newDeveloperBundleIDCapability(developerAppGroupsCapabilityType)
 		if err := setDeveloperAppGroupRelationships(&capability, groups); err != nil {
 			return developerBundleIDPatchRequest{}, err
 		}
-		updated = append(updated, capability)
+		changed = append(changed, capability)
 	}
-
-	relationship, err := marshalDeveloperBundleIDCapabilitiesForPatch(updated)
-	if err != nil {
-		return developerBundleIDPatchRequest{}, err
-	}
-	relationships := cloneRawMessageMap(current.Data.Relationships)
-	if relationships == nil {
-		relationships = make(map[string]json.RawMessage)
-	}
-	relationships["bundleIdCapabilities"] = relationship
-
-	var payload developerBundleIDPatchRequest
-	payload.Data.ID = current.Data.ID
-	payload.Data.Type = current.Data.Type
-	payload.Data.Attributes = append(json.RawMessage(nil), current.Data.Attributes...)
-	payload.Data.Relationships = relationships
-	return payload, nil
+	return developerBundleIDCapabilitiesPatch(current, changed)
 }
 
 func dedupeTrimmedStrings(values []string) []string {
