@@ -322,7 +322,7 @@ func appDistributionMatches(observed *AppDistribution, distributionType, educati
 func isAmbiguousAppDistributionWriteFailure(err error) bool {
 	var apiErr *APIError
 	if errors.As(err, &apiErr) {
-		return apiErr.Status == http.StatusRequestTimeout || apiErr.Status >= http.StatusInternalServerError
+		return apiErr.OutcomeUnknown()
 	}
 	if errors.Is(err, ErrRequestNotSent) {
 		return false

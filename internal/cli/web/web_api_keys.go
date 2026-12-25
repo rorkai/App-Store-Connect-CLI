@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -335,7 +334,7 @@ Examples:
 func isUnknownWebAPIKeyRevokeError(err error) bool {
 	var apiErr *webcore.APIError
 	if errors.As(err, &apiErr) {
-		return apiErr.Status == http.StatusRequestTimeout || apiErr.Status >= http.StatusInternalServerError
+		return apiErr.OutcomeUnknown()
 	}
 	return !errors.Is(err, webcore.ErrRequestNotSent)
 }

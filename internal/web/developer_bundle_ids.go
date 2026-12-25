@@ -395,7 +395,7 @@ func newDeveloperBundleIDUnverifiedError(format string, args ...any) error {
 func isAmbiguousDeveloperBundleIDCapabilityWriteFailure(err error) bool {
 	var apiErr *APIError
 	if errors.As(err, &apiErr) {
-		return apiErr.Status == http.StatusRequestTimeout || apiErr.Status >= http.StatusInternalServerError
+		return apiErr.OutcomeUnknown()
 	}
 	return isAmbiguousDeveloperPortalWriteFailure(err) || errors.Is(err, io.ErrUnexpectedEOF)
 }

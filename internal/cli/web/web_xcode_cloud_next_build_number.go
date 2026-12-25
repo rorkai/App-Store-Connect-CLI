@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net/http"
 	"net/url"
 	"strings"
 
@@ -205,7 +204,7 @@ Example:
 func isAmbiguousNextBuildNumberWriteFailure(err error) bool {
 	var apiErr *webcore.APIError
 	if errors.As(err, &apiErr) {
-		return apiErr.Status == http.StatusRequestTimeout || apiErr.Status >= http.StatusInternalServerError
+		return apiErr.OutcomeUnknown()
 	}
 	if errors.Is(err, webcore.ErrRequestNotSent) {
 		return false

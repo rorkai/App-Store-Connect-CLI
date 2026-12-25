@@ -385,6 +385,12 @@ func (e *APIError) HTTPStatusCode() int {
 	return e.Status
 }
 
+// OutcomeUnknown reports whether Apple may have applied a write it answered
+// with this error: a 408 or 5xx can follow an applied write.
+func (e *APIError) OutcomeUnknown() bool {
+	return e.Status == http.StatusRequestTimeout || e.Status >= http.StatusInternalServerError
+}
+
 // RejectedRequest returns the method of the request Apple rejected and the
 // first error code it sent. The path is left out: it is not an App Store
 // Connect API path, and it holds app and resource IDs.
@@ -2243,12 +2249,12 @@ func requestContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(ctx, asc.ResolveTimeout())
 }
 
-// doRequestBaseOnce sends a request exactly once for a caller that runs its
-// own retry loop, so two retry loops never stack.
-func (c *Client) doRequestBaseOnce(ctx context.Context, baseURL, method, path string, body any, headers http.Header) ([]byte, error) {
+// doRequestBaseOnce sends a request exactly once, for a caller that runs its
+// own retry loop or whose request must not be repeated.
+func (c *Client) doRequestBaseOnce(client *http.Client, ctx context.Context, baseURL, method, path string, body any, headers http.Header) ([]byte, error) {
 	ctx, cancel := requestContext(ctx)
 	defer cancel()
-	send, err := c.prepareRequest(c.httpClient, ctx, baseURL, method, path, body, headers)
+	send, err := c.prepareRequest(client, ctx, baseURL, method, path, body, headers)
 	if err != nil {
 		return nil, err
 	}
