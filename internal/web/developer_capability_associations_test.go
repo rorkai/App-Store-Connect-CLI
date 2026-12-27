@@ -151,3 +151,29 @@ func TestDeveloperCapabilityAssociationsCreateKnownRelationshipShapes(t *testing
 		})
 	}
 }
+
+func TestICloudLinksContainersWithoutMetadata(t *testing.T) {
+	// Apple's metadata for ICLOUD has no associations.
+	capability := func(id, containers string) developerResource {
+		return developerResource{Relationships: map[string]json.RawMessage{
+			"capability":      json.RawMessage(`{"data":{"type":"capabilities","id":"` + id + `"}}`),
+			"cloudContainers": json.RawMessage(`{"data":[` + containers + `]}`),
+		}}
+	}
+	link := func(current developerResource, ids ...string) (developerResource, error) {
+		return applyDeveloperCapabilityAssociations(developerCapabilityMetadataAttributes{}, current, map[string][]string{"cloudContainers": ids})
+	}
+	result, err := link(capability("ICLOUD", ""), "one", "two")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := string(result.Relationships["cloudContainers"]), `{"data":[{"id":"one","type":"cloudContainers"},{"id":"two","type":"cloudContainers"}]}`; got != want {
+		t.Fatalf("cloudContainers = %s, want %s", got, want)
+	}
+	if _, err := link(capability("ICLOUD", ""), "one", "one"); err == nil || !strings.Contains(err.Error(), `repeats resource "one"`) {
+		t.Fatalf("repeated container error = %v", err)
+	}
+	if _, err := link(capability("NFC_TAG_READING", ""), "one"); err == nil || !strings.Contains(err.Error(), "unknown capability association") {
+		t.Fatalf("container on another capability error = %v", err)
+	}
+}

@@ -358,8 +358,10 @@ are preserved. If the requested capability is already enabled, the command
 returns an already-enabled result when the supplied settings and associations
 already match, without sending a PATCH. Required settings must be supplied with
 --settings-json and are checked against Apple's metadata. Use --associations-json
-for metadata-declared linked identifiers. Assignments with dedicated App Groups,
-Apple Pay, or iCloud workflows use those commands or Developer Portal.
+for metadata-declared linked identifiers, and to link iCloud containers with
+"cloudContainers" and the IDs that "asc web icloud-containers list" returns. The
+array replaces the current links. Assignments with dedicated App Groups or
+Apple Pay workflows use those commands or Developer Portal.
 Capabilities that require an opt-in must be configured in Developer Portal first.
 
 Use "asc web bundle-ids capabilities list --bundle-id BUNDLE_RESOURCE_ID" to
@@ -369,6 +371,7 @@ and account permissions still apply.
 Examples:
   asc web bundle-ids capabilities enable --bundle-id "BUNDLE_RESOURCE_ID" --capability "CARPLAY_PLAYABLE_CONTENT" --confirm
   asc web bundle-ids capabilities enable --bundle-id "BUNDLE_RESOURCE_ID" --capability "PRIVATE_CLOUD_COMPUTE" --confirm
+  asc web bundle-ids capabilities enable --bundle-id "BUNDLE_RESOURCE_ID" --capability "ICLOUD" --associations-json '{"cloudContainers":["CONTAINER_ID"]}' --confirm
 
 Authentication:
   This command needs Developer Portal cookies and CSRF headers derived from the
