@@ -927,7 +927,7 @@ Examples:
 				return d.PrintOutput(result, *output.Output, *output.Pretty)
 			}
 
-			uploadedLocalBuildID := ""
+			localBuildUploaded := false
 			defer func() {
 				retErr = appStoreContinuation{
 					appID:       resolvedPublishAppID,
@@ -936,7 +936,7 @@ Examples:
 					platform:    normalizedPlatform,
 					metadataDir: d.TypedFlagValue(fs.Lookup("metadata-dir")),
 					submit:      *submit,
-				}.explain(retErr, localBuildMode, uploadedLocalBuildID)
+				}.explain(retErr, localBuildMode, localBuildUploaded)
 			}()
 			if run != nil {
 				if len(run.prior.Completed) > 0 {
@@ -983,7 +983,7 @@ Examples:
 					return fmt.Errorf("publish appstore: %w", err)
 				}
 				buildResp = localBuildResult.Build
-				uploadedLocalBuildID = buildResp.Data.ID
+				localBuildUploaded = true
 				versionValue = localBuildResult.Version
 				buildNumberValue = localBuildResult.BuildNumber
 				uploaded = localBuildResult.Uploaded
