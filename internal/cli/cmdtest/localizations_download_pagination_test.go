@@ -45,7 +45,7 @@ func TestLocalizationsDownloadRefusesNextURLOfAnotherVersion(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "localizations")
 
 	_, stderr, err := runCommand(t, []string{"localizations", "download", "--version", "version-1", "--path", dir, "--next", "https://api.appstoreconnect.apple.com/v1/appStoreVersions/version-2/appStoreVersionLocalizations?cursor=page-2"})
-	if err == nil || !strings.Contains(err.Error()+stderr, "rejected scoped pagination URL path") {
+	if err == nil || !strings.Contains(stderr, "rejected scoped pagination URL path") {
 		t.Fatalf("err = %v, stderr = %q, want a refusal of the other version's page", err, stderr)
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {

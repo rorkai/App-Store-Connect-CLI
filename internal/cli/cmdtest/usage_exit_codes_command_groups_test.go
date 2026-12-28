@@ -661,7 +661,7 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 		{
 			name:    "localizations download next with locale",
 			args:    []string{"localizations", "download", "--version", "version-a", "--next", "https://api.appstoreconnect.apple.com/v1/appStoreVersions/version-a/appStoreVersionLocalizations?cursor=2", "--locale", "ja"},
-			wantErr: "--next cannot be combined with --locale",
+			wantErr: "localizations download: --next cannot be combined with --locale",
 			deps:    true,
 		},
 		{
