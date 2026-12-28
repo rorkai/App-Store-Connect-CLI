@@ -313,7 +313,7 @@ same command with --confirm to apply it.`,
 				return flag.ErrHelp
 			}
 			if !hasTierOrPrice {
-				if pricesValue != "" && shared.FlagProvided(fs, "start-date") {
+				if pricesValue != "" && strings.TrimSpace(*startDate) != "" {
 					return shared.WithDiagnostic(
 						d.InvalidUsageError("--start-date applies only to --tier or --price; with --prices, put the date in each entry: PRICE_POINT_ID:YYYY-MM-DD"),
 						shared.DiagnosticConflictingInput,

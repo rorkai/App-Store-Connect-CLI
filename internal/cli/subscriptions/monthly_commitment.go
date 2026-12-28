@@ -202,11 +202,22 @@ Examples:
 				return fmt.Errorf("subscriptions pricing monthly-commitment enable: %w", err)
 			}
 			// Territories the caller did not name keep the monthly price they
-			// have; only the ones without any need --price.
+			// have, even one that starts later; only the ones without any need
+			// --price.
 			priceTerritoryIDs := slices.DeleteFunc(slices.Clone(availabilityTerritoryIDs), func(territoryID string) bool {
 				_, priced := monthlyPrices[territoryID]
 				return priced && !slices.Contains(territoryIDs, territoryID)
 			})
+			if len(priceTerritoryIDs) > len(territoryIDs) {
+				anyMonthlyPrices, err := fetchMonthlySubscriptionPrices(ctx, d, client, id, time.Date(9999, time.December, 31, 0, 0, 0, 0, time.UTC))
+				if err != nil {
+					return fmt.Errorf("subscriptions pricing monthly-commitment enable: %w", err)
+				}
+				priceTerritoryIDs = slices.DeleteFunc(priceTerritoryIDs, func(territoryID string) bool {
+					_, priced := anyMonthlyPrices[territoryID]
+					return priced && !slices.Contains(territoryIDs, territoryID)
+				})
+			}
 			upfrontPrices, err := validateMonthlyCommitmentUpfrontPrices(ctx, d, client, id, availabilityTerritoryIDs, priceTerritoryIDs, monthlyPrice)
 			if err != nil {
 				return fmt.Errorf("subscriptions pricing monthly-commitment enable: %w", err)

@@ -1058,7 +1058,7 @@ func TestSubscriptionsPricingMonthlyCommitmentEnableOmitsPlanTypeOnUpdate(t *tes
 						}
 					},{
 						"type":"subscriptionPrices","id":"price-monthly-fra",
-						"attributes":{"startDate":"2024-01-01"},
+						"attributes":{"startDate":"2099-01-01"},
 						"relationships":{
 							"territory":{"data":{"type":"territories","id":"FRA"}},
 							"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-monthly-fra"}}
@@ -1149,6 +1149,6 @@ func TestSubscriptionsPricingMonthlyCommitmentEnableOmitsPlanTypeOnUpdate(t *tes
 		t.Fatalf("expected enable to preserve DEU and FRA while adding NOR, got %q", got)
 	}
 	if got := strings.Join(createdMonthlyTerritoryIDs, ","); got != "DEU" {
-		t.Fatalf("expected enable to price only DEU, which has no monthly price yet, and leave FRA at its own, got %q", got)
+		t.Fatalf("expected enable to price only DEU, which has no monthly price yet, and leave FRA at its scheduled one, got %q", got)
 	}
 }
