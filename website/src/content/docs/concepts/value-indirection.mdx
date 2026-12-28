@@ -7,7 +7,7 @@ Every flag that takes a value accepts two indirection prefixes. They apply unifo
 | Value | Resolves to |
 | --- | --- |
 | `@env:NAME` | The value of the environment variable `NAME` |
-| `@file:PATH` | The contents of `PATH`, with one trailing line ending removed |
+| `@file:PATH` | The contents of `PATH`, without a leading byte order mark and with one trailing line ending removed |
 | `@@...` | A literal value that starts with `@` (the first `@` is dropped) |
 
 Values that start with `@` but not with `@env:`, `@file:`, or `@@` are passed through unchanged, so handles such as `--channel @username` keep working.
@@ -43,7 +43,7 @@ asc localizations update --id "LOCALIZATION_ID" --promotional-text @@channel
 * Resolution happens once, before flag parsing. Repeated flags and comma-separated list flags receive the resolved text and validate it exactly as if you had typed it.
 * `@env:NAME` fails with a usage error (exit code 2) when `NAME` is unset or empty. The error names the variable, never its value.
 * `@file:PATH` resolves relative paths against the working directory. The file must be a regular file (not a symlink at the final path component), non-empty after trimming the trailing line ending, and at most 1 MiB. Missing or unreadable files fail with a usage error that names the flag and the path.
-* Only one trailing line ending (`\n` or a complete `\r\n` pair) is removed. Interior whitespace, additional trailing blank lines, and a lone trailing `\r` are preserved.
+* A byte order mark at the start of the file, which some Windows editors save, and one trailing line ending (`\n` or a complete `\r\n` pair) are removed. Interior whitespace, additional trailing blank lines, and a lone trailing `\r` are preserved.
 * A boolean flag that takes no value (`--paginate`, `--confirm`, `--debug`) never consumes an indirect value: the following token stays a positional argument.
 * A flag that requires an explicit boolean value (`--enabled true`) does take a value token, so `--enabled @env:FEATURE_ON` resolves and then validates the resolved text like any other value.
 * `--output` is never resolved on any command, under either of its meanings (the format enum and the output path).
