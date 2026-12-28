@@ -212,7 +212,7 @@ func libraryFileError(d *shared.Deps, flagName string, err error) error {
 	case shared.DiagnosticFileInvalidFormat:
 		hint = "The Asset Library accepts PNG and JPEG images and MP4, M4V, and MOV videos of at most 500 MiB. Check the file against asc asset-library specs."
 	case shared.DiagnosticDependencyFailed:
-		hint = "The video is checked with ffprobe before the upload. Install FFmpeg and put ffprobe on PATH, then retry."
+		hint = "The video is checked with ffprobe before the upload. Check that FFmpeg is installed and that ffprobe -version runs, then retry."
 	}
 	return shared.WithJSONRecoveryHint(d.UsageErr(err), hint)
 }
