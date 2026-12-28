@@ -190,9 +190,10 @@ func fastlaneFileNames() []string {
 }
 
 var (
-	appfileIdentifierRegex = &lazyregexp.Regexp{Expr: `^\s*app_identifier\s*(?:\(\s*)?["']([^"']+)["']`}
-	deliverfileOptionRegex = &lazyregexp.Regexp{Expr: `^\s*(app_version|platform)\b\s*[(=]?\s*["']?[\w.-]+["']?\s*\)?\s*$`}
-	marketingVersionRegex  = &lazyregexp.Regexp{Expr: `\bMARKETING_VERSION\s*=\s*([^;]+);`}
+	appfileIdentifierRegex  = &lazyregexp.Regexp{Expr: `^\s*app_identifier\s*(?:\(\s*)?["']([^"']+)["']`}
+	deliverfileOptionRegex  = &lazyregexp.Regexp{Expr: `^(app_identifier|app_version|platform)\b\s*[(=]?\s*(.*?)\s*\)?$`}
+	deliverfileLiteralRegex = &lazyregexp.Regexp{Expr: `^(?:["'][^"']+["']|[0-9][\w.]*)$`}
+	marketingVersionRegex   = &lazyregexp.Regexp{Expr: `\bMARKETING_VERSION\s*=\s*([^;]+);`}
 )
 
 func extractAppfileSignal(path string) appfileSignal {
@@ -237,22 +238,20 @@ func extractDeliverfileSignal(path string) deliverfileSignal {
 	if err != nil {
 		return deliverfileSignal{}
 	}
-	var signal deliverfileSignal
-	literal := map[string]bool{}
+	present, literal := map[string]bool{}, map[string]bool{}
 	for line := range strings.Lines(string(data)) {
-		line = strings.TrimSpace(stripFastlaneComment(line))
-		if appfileIdentifierRegex.MatchString(line) {
-			signal.app = true
+		match := deliverfileOptionRegex.FindStringSubmatch(strings.TrimSpace(stripFastlaneComment(line)))
+		if match == nil {
+			continue
 		}
-		if strings.HasPrefix(line, "platform") {
-			signal.platform = true
-		}
-		if match := deliverfileOptionRegex.FindStringSubmatch(line); match != nil {
-			literal[match[1]] = true
-		}
+		present[match[1]] = true
+		literal[match[1]] = deliverfileLiteralRegex.MatchString(match[2])
 	}
-	signal.version = literal["app_version"] && literal["platform"]
-	return signal
+	return deliverfileSignal{
+		app:      literal["app_identifier"],
+		version:  literal["app_version"] && literal["platform"],
+		platform: present["platform"],
+	}
 }
 
 func appfileKeyOrder() []string {
@@ -599,9 +598,9 @@ func buildSuggestedCommands(signals migrationSignals, resolver MigrationSuggesti
 	needsVersionString := hasAppStoreSignal
 	// Upload-only App Store hints do not have enough platform context to resolve
 	// a safe version ID, so keep that path on an explicit placeholder instead.
-	// With a platform but no version in the Deliverfile, a version ID found by
-	// its number could belong to another platform.
-	needsVersionID := hasMetadataSignal && !signals.deliverfile.platform
+	// A version ID found by its number in the default app could belong to
+	// another app or platform than the ones the Deliverfile selects.
+	needsVersionID := hasMetadataSignal && !signals.deliverfile.app && !signals.deliverfile.platform
 	needsBuildID := false
 	values := resolveMigrationCommandValues(signals, resolver, needsAppID, needsVersionString, needsVersionID, needsBuildID)
 	hasResolvedVersionID := strings.TrimSpace(values.versionID) != ""

@@ -1683,7 +1683,10 @@ func TestDoctorMigrationImportFollowsDeliverfilePlatform(t *testing.T) {
 		want        string
 	}{
 		{"version and platform", "app_version \"4.5.6\"\nplatform(\"osx\")\n", `asc migrate import --app "123" --fastlane-dir ./fastlane --confirm`},
-		{"version and unquoted platform", "app_version 4.5.6\nplatform osx\n", `asc migrate import --app "123" --fastlane-dir ./fastlane --confirm`},
+		{"platform without quotes", "app_version 4.5.6\nplatform osx\n", `asc migrate import --app "123" --version-id "VERSION_ID" --fastlane-dir ./fastlane --confirm`},
+		{"numeric app", "app_identifier = 456\napp_version 4.5.6\nplatform 'osx'\n", `asc migrate import --fastlane-dir ./fastlane --confirm`},
+		{"app only", "app_identifier \"com.example.app\"\n", `asc migrate import --version-id "VERSION_ID" --fastlane-dir ./fastlane --confirm`},
+		{"variable replaces a literal version", "app_version \"4.5.6\"\napp_version VERSION\nplatform \"osx\"\n", `asc migrate import --app "123" --version-id "VERSION_ID" --fastlane-dir ./fastlane --confirm`},
 		{"version, platform and app", "app_identifier \"com.example.app\"\napp_version \"4.5.6\"\nplatform \"osx\"\n", `asc migrate import --fastlane-dir ./fastlane --confirm`},
 		{"version read from the environment", "app_version ENV[\"VERSION\"]\nplatform \"osx\"\n", `asc migrate import --app "123" --version-id "VERSION_ID" --fastlane-dir ./fastlane --confirm`},
 		{"platform only", "platform 'osx'\n", `asc migrate import --app "123" --version-id "VERSION_ID" --fastlane-dir ./fastlane --confirm`},
