@@ -150,7 +150,9 @@ func TestReviewSubmitInReviewWithOtherBuildNamesReplaceInReview(t *testing.T) {
 	}{
 		{name: "waiting for review", openState: "WAITING_FOR_REVIEW", wantHint: replace},
 		{name: "waiting for review, with subscriptions", openState: "WAITING_FOR_REVIEW", extraArgs: []string{"--subscription-id", "sub-1"}, wantHint: "with the same subscriptions instead, run this command again with --replace-in-review --confirm"},
+		{name: "waiting for review, dry run with subscriptions", openState: "WAITING_FOR_REVIEW", extraArgs: []string{"--subscription-id", "sub-1", "--dry-run"}, wantHint: "run this command again without --dry-run, with --replace-in-review --confirm"},
 		{name: "no submission waiting for or in review", openState: "", wantHint: cancel},
+		{name: "no submission waiting for or in review, with subscriptions", openState: "", extraArgs: []string{"--subscription-id", "sub-1"}, wantHint: "no longer shows CANCELING, then run this command again."},
 		{name: "review submissions unreadable", openFails: true, wantErr: "check whether --replace-in-review can replace it", wantHint: "then resume with `asc review submit --app \"app-1\" --version-id \"version-1\" --build-id \"build-1\" --confirm`. If that submission is WAITING_FOR_REVIEW or IN_REVIEW, run `" + replace + "`"},
 		{name: "replace of unresolved issues says why not", openState: "UNRESOLVED_ISSUES", replaceArg: true, wantErr: "--replace-in-review was not applied: review submission review-sub-1 is UNRESOLVED_ISSUES, and only a submission WAITING_FOR_REVIEW or IN_REVIEW can be replaced", wantHint: cancel},
 		{name: "version in a submission with unresolved issues", unresolved: "REJECTED", wantHint: resubmit},
@@ -182,8 +184,10 @@ func TestReviewSubmitInReviewWithOtherBuildNamesReplaceInReview(t *testing.T) {
 				registerReviewSubmitInReviewWithOtherBuild(reg)
 				registerReviewSubmitOpenSubmissions(reg, tt.openState)
 			}
-			args := []string{"--app", "app-1", "--version-id", "version-1", "--build-id", "build-1", "--confirm"}
-			args = append(args, tt.extraArgs...)
+			args := append([]string{"--app", "app-1", "--version-id", "version-1", "--build-id", "build-1"}, tt.extraArgs...)
+			if !slices.Contains(args, "--dry-run") {
+				args = append(args, "--confirm")
+			}
 			if tt.replaceArg {
 				args = append(args, "--replace-in-review")
 			}
@@ -384,13 +388,17 @@ func TestReviewSubmitWaitsForTheVersionToBecomeReady(t *testing.T) {
 		return asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.2.3","appVersionState":"`+state+`"}}}`)
 	}
 	tests := []struct {
-		name       string
-		step       time.Duration
-		moves      bool
+		name  string
+		step  time.Duration
+		moves bool
+		// build is the build on the version after the wait.
+		build      string
 		wantStderr string
+		wantErr    string
 	}{
-		{name: "ready after a wait", step: 10 * time.Second, moves: true, wantStderr: "App Store Connect still reports version version-1 as PREPARE_FOR_SUBMISSION; waiting up to 3m0s until it is READY_FOR_REVIEW, then submitting again."},
-		{name: "never ready", step: 3 * time.Minute},
+		{name: "ready after a wait", step: 10 * time.Second, moves: true, build: "build-1", wantStderr: "App Store Connect still reports version version-1 as PREPARE_FOR_SUBMISSION; waiting up to 3m0s until it is READY_FOR_REVIEW, then submitting again."},
+		{name: "another build attached during the wait", step: 10 * time.Second, moves: true, build: "build-0", wantErr: `version version-1 carries build "build-0" now, not "build-1"; nothing was submitted`},
+		{name: "never ready", step: 3 * time.Minute, wantErr: "appStoreVersions with id 'version-1' is not in valid state."},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -415,19 +423,23 @@ func TestReviewSubmitWaitsForTheVersionToBecomeReady(t *testing.T) {
 			reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), version("PREPARE_FOR_SUBMISSION"))
 			if test.moves {
 				reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), version("READY_FOR_REVIEW"))
+				reg.Register(asctest.GET("/v1/appStoreVersions/version-1/build"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"`+test.build+`"}}`))
+			}
+			if test.moves && test.wantErr == "" {
 				reg.Register(asctest.PATCH("/v1/reviewSubmissions/review-sub-2").JSONBody(`{"data":{"type":"reviewSubmissions","id":"review-sub-2","attributes":{"submitted":true}}}`), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"review-sub-2","attributes":{"state":"WAITING_FOR_REVIEW","submittedDate":"2026-12-01T00:00:00Z"}}}`))
-			} else {
+			}
+			if !test.moves {
 				reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), version("PREPARE_FOR_SUBMISSION"))
 			}
 
 			stdout, stderr, err := runReviewSubmitWithClock(t, reg, test.step, "--app", "app-1", "--version-id", "version-1", "--build-id", "build-1", "--confirm", "--output", "json")
-			if test.moves {
+			if test.wantErr == "" {
 				if err != nil || !strings.Contains(stdout, `"submissionId":"review-sub-2"`) || !strings.Contains(stderr, test.wantStderr) {
 					t.Fatalf("err = %v, stdout = %q, stderr = %q", err, stdout, stderr)
 				}
 				return
 			}
-			if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitConflict || !strings.Contains(errorHint(err), "Wait a few minutes, then run this command again.") {
+			if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitConflict || !strings.Contains(err.Error(), test.wantErr) || !strings.Contains(errorHint(err), "un this command again") {
 				t.Fatalf("exit = %d, err = %v, hint = %q", got, err, errorHint(err))
 			}
 		})

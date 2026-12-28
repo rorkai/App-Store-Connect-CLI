@@ -1624,7 +1624,7 @@ func TestVersionHeldByOtherSubmission(t *testing.T) {
 		err  error
 		want bool
 	}{
-		{name: "legacy submission with another build", err: fmt.Errorf("review submit: %w", submittedVersionWithOtherBuildError("app-1", "version-1", "legacy-1", "build-0", "build-1")), want: true},
+		{name: "legacy submission with another build", err: fmt.Errorf("review submit: %w", submittedVersionWithOtherBuildError("app-1", "version-1", "legacy-1", "build-0", "build-1", false)), want: true},
 		{name: "review submission with another build", err: fmt.Errorf("review submit: %w", submittedWithOtherBuildError(openReviewSubmission{id: "sub-1", state: asc.ReviewSubmissionStateInReview}, "version-1", "build-0", "build-1")), want: true},
 		{name: "version still in another submission", err: fmt.Errorf("review submit: add version to submission: %w", stillInProgress), want: true},
 		{name: "unresolved issues", err: unresolvedSubmissionError("sub-1", "version-1", "build-1"), want: false},

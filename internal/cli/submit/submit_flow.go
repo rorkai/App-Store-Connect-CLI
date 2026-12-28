@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -115,8 +116,9 @@ func LookupExistingSubmissionForVersion(ctx context.Context, client *asc.Client,
 // for an App Store version, if one exists, once the submitted version is shown
 // to carry buildID. A version submitted with another build is an error: buildID
 // was not submitted, and App Store Connect does not change the build of a
-// submitted version.
-func LookupExistingSubmissionForBuild(ctx context.Context, client *asc.Client, appID, versionID, buildID string, requestTimeout time.Duration) (string, error) {
+// submitted version. hasSubscriptions tells the recovery hint that the command
+// also names subscriptions, which its rerun must keep.
+func LookupExistingSubmissionForBuild(ctx context.Context, client *asc.Client, appID, versionID, buildID string, hasSubscriptions bool, requestTimeout time.Duration) (string, error) {
 	submissionID, err := LookupExistingSubmissionForVersion(ctx, client, versionID, requestTimeout)
 	if err != nil {
 		return "", fmt.Errorf("failed to lookup existing submission: %w", err)
@@ -139,12 +141,18 @@ func LookupExistingSubmissionForBuild(ctx context.Context, client *asc.Client, a
 		currentBuildID = strings.TrimSpace(current.Data.ID)
 	}
 	if currentBuildID != buildID {
-		return "", submittedVersionWithOtherBuildError(strings.TrimSpace(appID), versionID, submissionID, currentBuildID, buildID)
+		return "", submittedVersionWithOtherBuildError(strings.TrimSpace(appID), versionID, submissionID, currentBuildID, buildID, hasSubscriptions)
 	}
 	return submissionID, nil
 }
 
-func submittedVersionWithOtherBuildError(appID, versionID, submissionID, currentBuildID, buildID string) error {
+func submittedVersionWithOtherBuildError(appID, versionID, submissionID, currentBuildID, buildID string, hasSubscriptions bool) error {
+	resume := fmt.Sprintf("resume with `asc review submit --app %q --version-id %q --build-id %q --confirm`", appID, versionID, buildID)
+	var jsonResume shared.JSONHint = "resume with asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --confirm"
+	if hasSubscriptions {
+		resume = "run this command again"
+		jsonResume = "run this command again"
+	}
 	return shared.WithRecoveryHints(shared.WithDiagnostic(
 		&submittedWithOtherBuild{err: fmt.Errorf(
 			"version %s is already submitted (submission %s) with build %q, not %q; build %q was not submitted",
@@ -157,14 +165,12 @@ func submittedVersionWithOtherBuildError(appID, versionID, submissionID, current
 		shared.DiagnosticResourceConflict,
 		"",
 	), fmt.Sprintf(
-		"To submit build %q instead, cancel the submission with `asc submit cancel --version-id %q --confirm`, wait until `asc submit status --version-id %q` no longer shows CANCELING, then resume with `asc review submit --app %q --version-id %q --build-id %q --confirm`.",
+		"To submit build %q instead, cancel the submission with `asc submit cancel --version-id %q --confirm`, wait until `asc submit status --version-id %q` no longer shows CANCELING, then %s.",
 		buildID,
 		versionID,
 		versionID,
-		appID,
-		versionID,
-		buildID,
-	), "To submit the requested build instead, cancel the submission with asc submit cancel --version-id VERSION_ID --confirm, wait until asc submit status --version-id VERSION_ID no longer shows CANCELING, then resume with asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --confirm.")
+		resume,
+	), "To submit the requested build instead, cancel the submission with asc submit cancel --version-id VERSION_ID --confirm, wait until asc submit status --version-id VERSION_ID no longer shows CANCELING, then "+jsonResume+".")
 }
 
 // EnsureBuildAttachedWith ensures the target build is attached to the resolved
@@ -275,7 +281,7 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 		if opts.EnsureBuildAttached {
 			buildToVerify = opts.BuildID
 		}
-		existingSubmissionID, err := LookupExistingSubmissionForBuild(ctx, client, appID, versionID, buildToVerify, opts.RequestTimeout)
+		existingSubmissionID, err := LookupExistingSubmissionForBuild(ctx, client, appID, versionID, buildToVerify, len(opts.SubscriptionIDs) > 0 || len(opts.SubscriptionGroupIDs) > 0, opts.RequestTimeout)
 		if err != nil {
 			return result, fmt.Errorf("submit review: %w", err)
 		}
@@ -545,11 +551,17 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 	if SubmitRefusedByState(err) {
 		err = waitForVersionReadyForReview(ctx, d, client, submissionIDToSubmit, versionID, opts.RequestTimeout, err, emit)
 		if err == nil {
-			// The draft may have changed during the wait.
+			// The draft and the build may have changed during the wait.
 			dispatched = false
 			verifyCtx, verifyCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
 			finalItems, err = verifyReviewSubmissionForSubmit(verifyCtx, client, submissionIDToSubmit, appID, platform, versionID)
 			verifyCancel()
+			if err == nil {
+				err = requireStagedItems(finalItems.stagedItems, subPlan.NamedKeys, submissionIDToSubmit)
+			}
+			if err == nil && opts.EnsureBuildAttached {
+				err = requireAttachedBuild(ctx, d, client, versionID, opts.BuildID, opts.RequestTimeout)
+			}
 			if err == nil {
 				emitUnnamedReviewItems(emit, submissionIDToSubmit, versionID, filterUnnamedStagedItems(finalItems.stagedItems, subPlan.NamedKeys), false)
 				submitResp, err = submitOnce()
@@ -625,6 +637,43 @@ func refreshPlannedItemsForRecoveredDraft(
 		}
 	}
 	return nil
+}
+
+// requireStagedItems refuses a draft that no longer holds every named item.
+func requireStagedItems(staged []asc.ReviewSubmissionReceiptItem, namedKeys map[string]bool, submissionID string) error {
+	missing := maps.Clone(namedKeys)
+	for _, item := range staged {
+		delete(missing, ReviewItemKey(asc.ReviewSubmissionItemType(item.Type), item.ID))
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	return changedDuringWaitError(fmt.Errorf(
+		"review submission %s no longer holds %s; nothing was submitted",
+		submissionID, strings.Join(slices.Sorted(maps.Keys(missing)), ", "),
+	))
+}
+
+// requireAttachedBuild refuses a version that no longer carries buildID.
+func requireAttachedBuild(ctx context.Context, d *shared.Deps, client *asc.Client, versionID, buildID string, requestTimeout time.Duration) error {
+	buildCtx, buildCancel := submitResolvedVersionPhaseContext(ctx, requestTimeout)
+	defer buildCancel()
+	attachment, err := ensureBuildAttached(buildCtx, d, client, versionID, buildID, true)
+	if err != nil {
+		return err
+	}
+	if attachment.AlreadyAttached {
+		return nil
+	}
+	return changedDuringWaitError(fmt.Errorf(
+		"version %s carries build %q now, not %q; nothing was submitted",
+		versionID, attachment.CurrentBuildID, attachment.BuildID,
+	))
+}
+
+func changedDuringWaitError(err error) error {
+	const hint = "Something else changed it while this command waited for App Store Connect. Make sure nothing else edits this version, then run this command again."
+	return shared.WithRecoveryHints(reviewSubmissionConflict(err, ""), hint, hint)
 }
 
 func filterUnnamedStagedItems(staged []asc.ReviewSubmissionReceiptItem, namedKeys map[string]bool) []asc.ReviewSubmissionReceiptItem {

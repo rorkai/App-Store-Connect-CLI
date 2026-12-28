@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
@@ -582,6 +583,23 @@ func TestReviewSubmitWithSubscriptionsRerunIdempotent(t *testing.T) {
 		wantJSON, _ := json.Marshal(wantItems)
 		if string(gotItems) != string(wantJSON) {
 			t.Fatalf("reviewItems = %s, want %s", gotItems, wantJSON)
+		}
+	})
+
+	t.Run("subscription removed while waiting for the version is not submitted without it", func(t *testing.T) {
+		reg := asctest.NewRegistry(t)
+		registerDraftRerunBase(reg)
+		reg.Register(asctest.PATCH("/v1/reviewSubmissions/draft-1"), asctest.JSON(http.StatusConflict, submitVersionStateConflictBody))
+		for _, state := range []string{"PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW"} {
+			reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.2.3","appVersionState":"`+state+`"}}}`))
+		}
+		registerSubmissionReadAndItems(reg, "draft-1", reviewSubmissionItemsCollectionJSON("draft-1",
+			reviewSubmissionItemJSON("item-v-1", "appStoreVersion", "appStoreVersions", "version-1"),
+		))
+
+		_, _, err := runReviewSubmitWithClock(t, reg, 10*time.Second, "--app", "app-1", "--version", "1.2.3", "--build-id", "build-1", "--subscription-id", "sub-1", "--confirm")
+		if rootcmd.ExitCodeFromError(err) != rootcmd.ExitConflict || !strings.Contains(err.Error(), "review submission draft-1 no longer holds ") {
+			t.Fatalf("err = %v, want a refusal that names the missing item", err)
 		}
 	})
 
