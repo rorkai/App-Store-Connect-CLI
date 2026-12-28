@@ -58,6 +58,8 @@ type migrationSignals struct {
 	detectedFiles             []string
 	detectedActions           []string
 	fastlaneDir               string
+	deliverfileVersion        string
+	deliverfilePlatform       string
 	appIdentifier             string
 	marketingVersion          string
 	marketingVersionSource    string
@@ -161,6 +163,7 @@ func scanMigrationSignals(root string) migrationSignals {
 
 	signals.detectedActions = orderDetectedActions(fastfileActions)
 	signals.fastlaneDir = resolveFastlaneDir(signals)
+	signals.deliverfileVersion, signals.deliverfilePlatform = extractDeliverfileVersion(filepath.Join(root, signals.fastlaneDir, "Deliverfile"))
 	signals.marketingVersion, signals.marketingVersionSource, signals.marketingVersionAmbiguous = detectMarketingVersion(root)
 	return signals
 }
@@ -181,6 +184,7 @@ func fastlaneFileNames() []string {
 
 var (
 	appfileIdentifierRegex = &lazyregexp.Regexp{Expr: `^\s*app_identifier\s*(?:\(\s*)?["']([^"']+)["']`}
+	deliverfileOptionRegex = &lazyregexp.Regexp{Expr: `^\s*(app_version|platform)\s*(?:[(=]\s*)?["']([^"']+)["']`}
 	marketingVersionRegex  = &lazyregexp.Regexp{Expr: `\bMARKETING_VERSION\s*=\s*([^;]+);`}
 )
 
@@ -219,6 +223,27 @@ func extractAppfileSignal(path string) appfileSignal {
 		}
 	}
 	return appfileSignal{keys: ordered, appIdentifier: appIdentifier}
+}
+
+// extractDeliverfileVersion returns the literal app_version and platform values
+// of a Deliverfile, empty when it has none.
+func extractDeliverfileVersion(path string) (version, platform string) {
+	data, err := readMigrationFile(path)
+	if err != nil {
+		return "", ""
+	}
+	for line := range strings.Lines(string(data)) {
+		match := deliverfileOptionRegex.FindStringSubmatch(stripFastlaneComment(line))
+		if len(match) == 0 {
+			continue
+		}
+		if match[1] == "platform" {
+			platform = strings.TrimSpace(match[2])
+		} else {
+			version = strings.TrimSpace(match[2])
+		}
+	}
+	return version, platform
 }
 
 func appfileKeyOrder() []string {
@@ -565,7 +590,11 @@ func buildSuggestedCommands(signals migrationSignals, resolver MigrationSuggesti
 	needsVersionString := hasAppStoreSignal
 	// Upload-only App Store hints do not have enough platform context to resolve
 	// a safe version ID, so keep that path on an explicit placeholder instead.
-	needsVersionID := hasMetadataSignal
+	// Import resolves the version itself from a Deliverfile with app_version and
+	// platform. With the platform alone, a version ID found by its number could
+	// belong to another platform.
+	deliverfileNamesVersion := signals.deliverfileVersion != "" && signals.deliverfilePlatform != ""
+	needsVersionID := hasMetadataSignal && signals.deliverfilePlatform == ""
 	needsBuildID := false
 	values := resolveMigrationCommandValues(signals, resolver, needsAppID, needsVersionString, needsVersionID, needsBuildID)
 	hasResolvedVersionID := strings.TrimSpace(values.versionID) != ""
@@ -577,7 +606,11 @@ func buildSuggestedCommands(signals migrationSignals, resolver MigrationSuggesti
 	if hasMetadataSignal {
 		fastlaneDir := formatFastlaneDir(signals.fastlaneDir)
 		add(fmt.Sprintf("asc migrate validate --fastlane-dir %s", fastlaneDir))
-		add(fmt.Sprintf(`asc migrate import --app %q --version-id %q --fastlane-dir %s --confirm`, values.appID, values.versionID, fastlaneDir))
+		if deliverfileNamesVersion {
+			add(fmt.Sprintf(`asc migrate import --app %q --fastlane-dir %s --confirm`, values.appID, fastlaneDir))
+		} else {
+			add(fmt.Sprintf(`asc migrate import --app %q --version-id %q --fastlane-dir %s --confirm`, values.appID, values.versionID, fastlaneDir))
+		}
 	}
 	if hasBuildSignal {
 		add(fmt.Sprintf(`asc builds info --app %q --latest`, values.appID))

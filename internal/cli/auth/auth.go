@@ -313,9 +313,10 @@ func doctorMigrationSuggestionResolver(ctx context.Context, d *shared.Deps) auth
 			versionsResp, err := client.GetAppStoreVersions(
 				requestCtx, appID,
 				asc.WithAppStoreVersionsVersionStrings([]string{versionString}),
-				asc.Limit[asc.AppStoreVersionsOption](1),
+				asc.Limit[asc.AppStoreVersionsOption](2),
 			)
-			if err == nil && len(versionsResp.Data) > 0 {
+			// The same version number can exist on several platforms.
+			if err == nil && len(versionsResp.Data) == 1 {
 				result.VersionID = strings.TrimSpace(versionsResp.Data[0].ID)
 			}
 		}

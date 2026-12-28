@@ -1648,6 +1648,40 @@ func TestBuildSuggestedCommandsUploadOnlyDoesNotRequestResolvedBuildID(t *testin
 	}
 }
 
+func TestDoctorMigrationImportFollowsDeliverfilePlatform(t *testing.T) {
+	tests := []struct {
+		name        string
+		deliverfile string
+		want        string
+	}{
+		{"version and platform", "app_version \"4.5.6\"\nplatform(\"osx\")\n", `asc migrate import --app "123" --fastlane-dir ./fastlane --confirm`},
+		{"platform only", "platform 'osx'\n", `asc migrate import --app "123" --version-id "VERSION_ID" --fastlane-dir ./fastlane --confirm`},
+		{"neither", "# platform 'osx'\n", `asc migrate import --app "123" --version-id "resolved" --fastlane-dir ./fastlane --confirm`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.Mkdir(filepath.Join(root, "fastlane"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "fastlane", "Deliverfile"), []byte(test.deliverfile), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("ASC_APP_ID", "123")
+
+			commands := buildSuggestedCommands(scanMigrationSignals(root), func(input MigrationSuggestionResolverInput) MigrationSuggestionResolverOutput {
+				if !input.NeedVersionID {
+					return MigrationSuggestionResolverOutput{}
+				}
+				return MigrationSuggestionResolverOutput{VersionID: "resolved"}
+			})
+			if !sliceContains(commands, test.want) {
+				t.Fatalf("commands = %q, want %q", commands, test.want)
+			}
+		})
+	}
+}
+
 func TestBuildSuggestedCommandsQuotesDerivedPublishVersion(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
