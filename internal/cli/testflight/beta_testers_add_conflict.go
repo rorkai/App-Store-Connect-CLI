@@ -132,10 +132,14 @@ func explainInternalGroupRefusal(ctx context.Context, d *shared.Deps, client *as
 			return unacceptedTeamInvitationRefusal(refusal, email, internal, invitation)
 		}
 	}
+	lookupEmail := "EMAIL"
+	if email != "" {
+		lookupEmail = shared.ShellQuoteFlagValueOr(email, "EMAIL")
+	}
 	return shared.WithRecoveryHints(
 		refusal,
 		fmt.Sprintf("%s is an internal group, and internal groups take only users of your App Store Connect team who can see this app. Look the person up with asc users list --email %s. If they are not on the team, add them to an external group instead.",
-			strings.Join(internal, ", "), shared.ShellQuoteFlagValueOr(email, "EMAIL")),
+			strings.Join(internal, ", "), lookupEmail),
 		internalGroupRefusalHint,
 	)
 }

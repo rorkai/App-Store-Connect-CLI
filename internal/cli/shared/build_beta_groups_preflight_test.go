@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -123,9 +124,11 @@ func TestPreflightWaitsForSettlingExternalBuildState(t *testing.T) {
 		encryption string
 		states     []string
 		expired    bool
+		interval   time.Duration
 		wantReads  int
 		wantErr    string
 	}{
+		{name: "interval longer than the wait", encryption: `,"usesNonExemptEncryption":false`, states: []string{"PROCESSING", "PROCESSING", "READY_FOR_BETA_SUBMISSION"}, interval: 5 * time.Minute, wantReads: 3},
 		{name: "processing", encryption: `,"usesNonExemptEncryption":false`, states: []string{"PROCESSING", "PROCESSING", "READY_FOR_BETA_SUBMISSION"}, wantReads: 3},
 		{name: "export answer not taken over yet", encryption: `,"usesNonExemptEncryption":false`, states: []string{"MISSING_EXPORT_COMPLIANCE", "BETA_APPROVED"}, wantReads: 2},
 		{name: "export answer really missing", states: []string{"MISSING_EXPORT_COMPLIANCE"}, wantReads: 1, wantErr: "missing an export-compliance declaration"},
@@ -133,25 +136,27 @@ func TestPreflightWaitsForSettlingExternalBuildState(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			client := &settlingBuildClient{attributes: mustBuildAttributes(t, fmt.Sprintf(build, test.encryption)), states: test.states}
-			ctx := t.Context()
-			if test.expired {
-				var cancel context.CancelFunc
-				ctx, cancel = context.WithDeadline(ctx, time.Unix(0, 0))
-				defer cancel()
-			}
-			plan := BuildBetaGroupAssignmentPlan{GroupsToAdd: []ResolvedBetaGroup{{ID: "group-1"}}}
-			var stderr bytes.Buffer
-			err := preflightBuildBetaGroupAssignmentTo(ctx, &stderr, client, "build-1", plan, BuildBetaGroupPreflightOptions{ExternalStatePollInterval: time.Millisecond})
-			if (err != nil) != (test.wantErr != "") || !strings.Contains(stderr.String(), test.wantErr) {
-				t.Fatalf("error = %v, stderr = %q, want %q", err, stderr.String(), test.wantErr)
-			}
-			if client.reads != test.wantReads {
-				t.Fatalf("read the beta detail %d times, want %d", client.reads, test.wantReads)
-			}
-			if strings.Contains(stderr.String(), "asc builds wait") {
-				t.Fatalf("stderr names a command that returns at once: %q", stderr.String())
-			}
+			synctest.Test(t, func(t *testing.T) {
+				client := &settlingBuildClient{attributes: mustBuildAttributes(t, fmt.Sprintf(build, test.encryption)), states: test.states}
+				ctx := t.Context()
+				if test.expired {
+					var cancel context.CancelFunc
+					ctx, cancel = context.WithDeadline(ctx, time.Unix(0, 0))
+					defer cancel()
+				}
+				plan := BuildBetaGroupAssignmentPlan{GroupsToAdd: []ResolvedBetaGroup{{ID: "group-1"}}}
+				var stderr bytes.Buffer
+				err := preflightBuildBetaGroupAssignmentTo(ctx, &stderr, client, "build-1", plan, BuildBetaGroupPreflightOptions{ExternalStatePollInterval: test.interval})
+				if (err != nil) != (test.wantErr != "") || !strings.Contains(stderr.String(), test.wantErr) {
+					t.Fatalf("error = %v, stderr = %q, want %q", err, stderr.String(), test.wantErr)
+				}
+				if client.reads != test.wantReads {
+					t.Fatalf("read the beta detail %d times, want %d", client.reads, test.wantReads)
+				}
+				if strings.Contains(stderr.String(), "asc builds wait") {
+					t.Fatalf("stderr names a command that returns at once: %q", stderr.String())
+				}
+			})
 		})
 	}
 }

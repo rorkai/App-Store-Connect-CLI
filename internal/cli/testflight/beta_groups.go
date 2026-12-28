@@ -986,17 +986,6 @@ Examples:
 				return err
 			}
 
-			if len(buildIDs) > 0 && internal.Value() && accessAllBuilds.Value() {
-				return shared.WithDiagnostic(
-					shared.WithJSONRecoveryHint(
-						d.InvalidUsageError("--build-id cannot be used with --internal --access-all-builds: such a group already gets every build except Xcode Cloud builds. Add an Xcode Cloud build after creating the group: asc builds add-groups --build-id BUILD_ID --group GROUP_ID"),
-						"An internal group with access to all builds already gets every build except Xcode Cloud builds. Omit --build-id and add an Xcode Cloud build after creating the group: asc builds add-groups --build-id BUILD_ID --group GROUP_ID. Or omit --access-all-builds to choose the builds.",
-					),
-					shared.DiagnosticConflictingInput,
-					"--build-id",
-				)
-			}
-
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("beta-groups create: %w", err)
@@ -1037,7 +1026,10 @@ Examples:
 				if existingIDs == nil {
 					return maybeCreatedBetaGroupError(err, resolvedAppID, attrs.Name)
 				}
-				return explainPartialBetaGroupCreate(ctx, d, client, resolvedAppID, attrs.Name, existingIDs, buildIDs, testerIDs, err)
+				apiErr, ok := errors.AsType[*asc.APIError](err)
+				getsAllBuilds := ok && apiErr.StatusCode == http.StatusUnprocessableEntity &&
+					len(buildIDs) > 0 && internal.Value() && accessAllBuilds.Value()
+				return explainPartialBetaGroupCreate(ctx, d, client, resolvedAppID, attrs.Name, getsAllBuilds, existingIDs, buildIDs, testerIDs, err)
 			}
 
 			if err := d.PrintOutput(group, *output.Output, *output.Pretty); err != nil {
@@ -1053,8 +1045,9 @@ Examples:
 }
 
 const (
-	partialBetaGroupCreateJSONHint = "App Store Connect created the group despite the failure. Find it with asc testflight groups list --app APP_ID --name NAME --paginate; an older group can have the same name. Check its builds and testers, then add the missing ones, or delete it before retrying."
-	maybeCreatedBetaGroupJSONHint  = "App Store Connect may have created the group despite the failure. Check with asc testflight groups list --app APP_ID --name NAME --paginate before retrying; an older group can have the same name."
+	partialBetaGroupCreateJSONHint   = "App Store Connect created the group despite the failure. Find it with asc testflight groups list --app APP_ID --name NAME --paginate; an older group can have the same name. Check its builds and testers, then add the missing ones, or delete it before retrying."
+	allBuildsBetaGroupCreateJSONHint = "App Store Connect created the group, or may have, despite the failure. Such a group gets every build except Xcode Cloud builds, so for an uploaded build nothing is left to do. Do not create the group again before you find it with asc testflight groups list --app APP_ID --name NAME --paginate. Add an Xcode Cloud build with asc builds add-groups --build-id BUILD_ID --group GROUP_ID, and check its testers."
+	maybeCreatedBetaGroupJSONHint    = "App Store Connect may have created the group despite the failure. Check with asc testflight groups list --app APP_ID --name NAME --paginate before retrying; an older group can have the same name."
 )
 
 // explainNewAppBetaGroupRefusal explains a create without builds or testers
@@ -1071,8 +1064,10 @@ func explainNewAppBetaGroupRefusal(err error) error {
 // explainPartialBetaGroupCreate adds what a failed create left behind. Live App
 // Store Connect returned 404 for a missing build ID yet still created the
 // group, so a blind retry would make a duplicate. Only groups missing from
-// existingIDs, listed before the create, count as made by this command.
-func explainPartialBetaGroupCreate(ctx context.Context, d *shared.Deps, client *asc.Client, appID, name string, existingIDs map[string]bool, buildIDs, testerIDs []string, createErr error) error {
+// existingIDs, listed before the create, count as made by this command. Apple
+// refuses a build for an internal group that gets all builds, except an Xcode
+// Cloud build, so getsAllBuilds does not ask for the build to be added.
+func explainPartialBetaGroupCreate(ctx context.Context, d *shared.Deps, client *asc.Client, appID, name string, getsAllBuilds bool, existingIDs map[string]bool, buildIDs, testerIDs []string, createErr error) error {
 	lookupCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
@@ -1100,14 +1095,25 @@ func explainPartialBetaGroupCreate(ctx context.Context, d *shared.Deps, client *
 	} else {
 		fmt.Fprintf(&b, "App Store Connect may have created one of the groups named %q despite the failure: %s.", name, strings.Join(ids, ", "))
 	}
-	b.WriteString(" Attach them after fixing the IDs, or delete the group before retrying:")
+	if getsAllBuilds {
+		jsonHint = allBuildsBetaGroupCreateJSONHint
+		b.WriteString(" The group gets every build except Xcode Cloud builds, so for an uploaded build nothing is left to do. Do not create the group again. Add an Xcode Cloud build")
+		if len(testerIDs) > 0 {
+			b.WriteString(" or the testers")
+		}
+		b.WriteString(" with:")
+	} else {
+		b.WriteString(" Attach them after fixing the IDs, or delete the group before retrying:")
+	}
 	for _, buildID := range buildIDs {
 		fmt.Fprintf(&b, "\n  asc builds add-groups --build-id %q --group %q", buildID, groupID)
 	}
 	if len(testerIDs) > 0 {
 		fmt.Fprintf(&b, "\n  asc testflight groups add-testers --group %q --tester %q", groupID, strings.Join(testerIDs, ","))
 	}
-	fmt.Fprintf(&b, "\n  asc testflight groups delete --id %q --confirm", groupID)
+	if !getsAllBuilds {
+		fmt.Fprintf(&b, "\n  asc testflight groups delete --id %q --confirm", groupID)
+	}
 	return shared.WithJSONRecoveryHint(fmt.Errorf("%w\n%s", createErr, b.String()), jsonHint)
 }
 

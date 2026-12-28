@@ -156,9 +156,17 @@ func TestBetaGroupsCreateRejectsInternalPublicLinkControlsBeforeRequest(t *testi
 
 // Live App Store Connect answered 422 "Cannot add internal group to a build"
 // for this combination and still created the group.
-func TestBetaGroupsCreateRejectsBuildsForAllBuildsGroupBeforeRequest(t *testing.T) {
-	assertUsageExitWithDeps(t, nil, []string{"testflight", "groups", "create", "--app", "app-1", "--name", "Staff", "--internal", "--access-all-builds", "--build-id", "build-1"},
-		"--build-id cannot be used with --internal --access-all-builds: such a group already gets every build except Xcode Cloud builds. Add an Xcode Cloud build after creating the group: asc builds add-groups --build-id BUILD_ID --group GROUP_ID")
+func TestBetaGroupsCreateExplainsRefusedBuildForAllBuildsGroup(t *testing.T) {
+	reg := asctest.NewRegistry(t)
+	lookup := asctest.GET("/v1/betaGroups", "filter[app]=app-1", "filter[name]=Staff", "limit=200")
+	reg.Register(lookup, asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
+	reg.Register(asctest.POST("/v1/betaGroups").JSONBody(`{"data":{"type":"betaGroups","attributes":{"name":"Staff","isInternalGroup":true,"hasAccessToAllBuilds":true},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}},"builds":{"data":[{"type":"builds","id":"build-1"}]}}}}`),
+		asctest.JSON(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE","title":"The request entity is not processable.","detail":"Cannot add internal group to a build."}]}`))
+	reg.Register(lookup, asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"bg-staff","attributes":{"name":"Staff"}}],"links":{}}`))
+	_, stderr, code := runWithDeps(t, stubClient(t, reg), "testflight", "groups", "create", "--app", "app-1", "--name", "Staff", "--internal", "--access-all-builds", "--build-id", "build-1")
+	if code == 0 || !strings.Contains(stderr, `created group "bg-staff" despite the failure`) || !strings.Contains(stderr, "for an uploaded build nothing is left to do") || strings.Contains(stderr, "groups delete") {
+		t.Fatalf("code = %d, stderr = %q", code, stderr)
+	}
 }
 
 func TestBetaGroupsCreateExplainsRefusedApp(t *testing.T) {

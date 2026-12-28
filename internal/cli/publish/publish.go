@@ -1142,6 +1142,9 @@ Examples:
 					if err != nil {
 						return fmt.Errorf("publish appstore: %w", err)
 					}
+					cancel()
+					requestCtx, cancel = newPublishRequestCtx()
+					defer cancel()
 				}
 				if run != nil {
 					run.finish(publishPlanStepWaitForBuildProcessing, processed, fmt.Sprintf("build %s was not processed", buildResp.Data.ID))
