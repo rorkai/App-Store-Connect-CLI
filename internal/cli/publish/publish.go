@@ -1006,6 +1006,13 @@ Examples:
 						return fmt.Errorf("publish appstore: %w", unverifiedJournalError("build "+run.prior.BuildID, getErr))
 					}
 				}
+				if buildResp != nil {
+					state := strings.ToUpper(strings.TrimSpace(buildResp.Data.Attributes.ProcessingState))
+					if state == asc.BuildProcessingStateFailed || state == asc.BuildProcessingStateInvalid {
+						reuploadReason = fmt.Sprintf("App Store Connect could not process journaled build %s (processingState %s)", buildResp.Data.ID, state)
+						buildResp = nil
+					}
+				}
 			}
 			if !localBuildMode && buildResp == nil {
 				uploadArtifact := uploadBuildAndWaitForIDFn
