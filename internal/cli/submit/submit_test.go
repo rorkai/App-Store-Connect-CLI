@@ -1375,7 +1375,7 @@ func TestFindReviewSubmissionForVersion_SkipsRejectedSubmissionWithoutTheVersion
 				{"type":"reviewSubmissions","id":"draft","attributes":{"state":"READY_FOR_REVIEW"},`+link+`}
 			],"links":{}}`)
 		case "/v1/reviewSubmissions/rejected/items":
-			return submitJSONResponse(http.StatusOK, `{"data":[{"type":"reviewSubmissionItems","id":"item-1","attributes":{"state":"REMOVED"},"relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-123"}}}}],"links":{}}`)
+			return submitJSONResponse(http.StatusOK, `{"data":[{"type":"reviewSubmissionItems","id":"item-1","attributes":{"state":"REMOVED"},"relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-123"}}}}],"links":{"self":"/v1/reviewSubmissions/rejected/items"}}`)
 		default:
 			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.RequestURI())
 		}

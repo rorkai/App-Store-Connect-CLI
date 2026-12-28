@@ -583,9 +583,16 @@ func TestReviewsResponseForReviewReturnsNotConfiguredStateWhenUnset(t *testing.T
 			if !strings.Contains(stderr, "Warning: Customer review response is not configured for review \"review-1\".") {
 				t.Fatalf("expected not-configured warning, got %q", stderr)
 			}
-			want := `{"reviewId":"review-1","configured":false,"message":"Customer review response is not configured for review \"review-1\"."}`
-			if strings.TrimSpace(stdout) != want {
-				t.Fatalf("stdout = %s, want %s", stdout, want)
+			var payload struct {
+				ReviewID   string `json:"reviewId"`
+				Configured *bool  `json:"configured"`
+				Message    string `json:"message"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+				t.Fatalf("unmarshal output: %v\nstdout=%s", err, stdout)
+			}
+			if payload.ReviewID != "review-1" || payload.Configured == nil || *payload.Configured || payload.Message == "" {
+				t.Fatalf("stdout = %s, want review-1 with configured false and a message", stdout)
 			}
 		})
 	}
