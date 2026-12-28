@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 // MaxCallDepth is the maximum nesting depth for sub-workflow calls.
@@ -22,7 +24,10 @@ type RunOptions struct {
 	// FileEnv holds values loaded with --env-file. They act like variables
 	// exported before the run: the process environment and every workflow,
 	// step, and parameter value override them.
-	FileEnv      map[string]string
+	FileEnv map[string]string
+	// EnvFiles are the paths FileEnv was loaded from, in order. The resume
+	// command names them again, because their values are not persisted.
+	EnvFiles     []string
 	DryRun       bool
 	Stdout       io.Writer
 	Stderr       io.Writer
@@ -341,6 +346,24 @@ func (r *runner) outputsFromState(state *persistedRunState) map[string]map[strin
 	return outputs
 }
 
+// resetOutputs forgets what the steps of a sub-workflow produced in an earlier
+// call, so a step skipped in this call has no output. A resumed call keeps the
+// outputs of its own finished steps.
+func (r *runner) resetOutputs(workflowName string, steps []Step, callPath string) {
+	for i, step := range steps {
+		if len(step.Outputs) == 0 {
+			continue
+		}
+		delete(r.outputs, step.Name)
+		if r.state == nil {
+			continue
+		}
+		if persisted := r.state.Steps[appendStepKey(callPath, workflowName, i+1)]; persisted.Status == "ok" {
+			r.outputs[step.Name] = cloneStringMap(persisted.Outputs)
+		}
+	}
+}
+
 func (r *runner) resumedHook(which, command string) *HookResult {
 	if r.state == nil || r.state.Hooks == nil {
 		return nil
@@ -525,6 +548,7 @@ func (r *runner) executeSteps(ctx context.Context, workflowName string, steps []
 				fmt.Fprintf(r.opts.Stderr, "[dry-run] step %d: workflow %s\n", idx, ref)
 			}
 
+			r.resetOutputs(ref, subWf.Steps, stepKey)
 			if err := r.executeSteps(ctx, ref, subWf.Steps, subEnv, stepKey, depth+1); err != nil {
 				if errors.Is(err, errToleratedFailureReplayed) && step.ContinueOnError {
 					continue
@@ -797,9 +821,16 @@ func (r *runner) resumeCommand() string {
 		return ""
 	}
 
-	parts := []string{"asc", "workflow", "run"}
+	parts := []string{"asc"}
+	if readonly.Enabled() {
+		parts = append(parts, "--"+readonly.FlagName)
+	}
+	parts = append(parts, "workflow", "run")
 	if strings.TrimSpace(r.opts.WorkflowFile) != "" {
 		parts = append(parts, "--file", shellQuote(r.opts.WorkflowFile))
+	}
+	for _, path := range r.opts.EnvFiles {
+		parts = append(parts, "--env-file", shellQuote(path))
 	}
 	parts = append(parts, shellQuote(r.opts.WorkflowName), "--resume", shellQuote(r.result.RunID))
 	return strings.Join(parts, " ")

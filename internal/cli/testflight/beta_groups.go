@@ -1028,6 +1028,9 @@ Examples:
 				if !hasRelationships {
 					return explainNewAppBetaGroupRefusal(err)
 				}
+				if errors.Is(err, asc.ErrUnauthorized) || errors.Is(err, asc.ErrForbidden) {
+					return err
+				}
 				if existingIDs == nil {
 					return maybeCreatedBetaGroupError(err, resolvedAppID, attrs.Name)
 				}
@@ -1045,6 +1048,11 @@ Examples:
 		},
 	}
 }
+
+const (
+	partialBetaGroupCreateJSONHint = "App Store Connect created the group despite the failure. Find it with asc testflight groups list --app APP_ID --name NAME --paginate; an older group can have the same name. Check its builds and testers, then add the missing ones, or delete it before retrying."
+	maybeCreatedBetaGroupJSONHint  = "App Store Connect may have created the group despite the failure. Check with asc testflight groups list --app APP_ID --name NAME --paginate before retrying; an older group can have the same name."
+)
 
 // explainNewAppBetaGroupRefusal explains a create without builds or testers
 // that Apple refused for a relationship: the app is the only one it had.
@@ -1080,9 +1088,11 @@ func explainPartialBetaGroupCreate(ctx context.Context, d *shared.Deps, client *
 		return createErr
 	}
 	groupID := "GROUP_ID"
+	var jsonHint shared.JSONHint = maybeCreatedBetaGroupJSONHint
 	var b strings.Builder
 	if len(ids) == 1 {
 		groupID = ids[0]
+		jsonHint = partialBetaGroupCreateJSONHint
 		fmt.Fprintf(&b, "App Store Connect created group %q despite the failure, without its builds or testers.", groupID)
 	} else {
 		fmt.Fprintf(&b, "App Store Connect may have created one of the groups named %q despite the failure: %s.", name, strings.Join(ids, ", "))
@@ -1095,11 +1105,14 @@ func explainPartialBetaGroupCreate(ctx context.Context, d *shared.Deps, client *
 		fmt.Fprintf(&b, "\n  asc testflight groups add-testers --group %q --tester %q", groupID, strings.Join(testerIDs, ","))
 	}
 	fmt.Fprintf(&b, "\n  asc testflight groups delete --id %q --confirm", groupID)
-	return fmt.Errorf("%w\n%s", createErr, b.String())
+	return shared.WithJSONRecoveryHint(fmt.Errorf("%w\n%s", createErr, b.String()), jsonHint)
 }
 
 func maybeCreatedBetaGroupError(createErr error, appID, name string) error {
-	return fmt.Errorf("%w\nApp Store Connect may have created the group anyway. Check with `asc testflight groups list --app %q --name %s` before retrying", createErr, appID, shared.ShellQuoteFlagValueOr(name, "GROUP_NAME"))
+	return shared.WithJSONRecoveryHint(
+		fmt.Errorf("%w\nApp Store Connect may have created the group anyway. Check with `asc testflight groups list --app %q --name %s` before retrying", createErr, appID, shared.ShellQuoteFlagValueOr(name, "GROUP_NAME")),
+		maybeCreatedBetaGroupJSONHint,
+	)
 }
 
 // listBetaGroupIDsByName returns nil when the lookup fails, so a failed create

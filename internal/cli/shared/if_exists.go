@@ -214,7 +214,7 @@ func (d *Deps) IfExistsSkipRerun(path string, fs *flag.FlagSet) string {
 // flags the caller set, such as --profile, so the rerun reaches the same
 // account. ok is false when a root flag value cannot be rendered.
 func IfExistsRerunCommand(path string) (parts []string, ok bool) {
-	rootFlags, ok := RootFlagsForReinvocation()
+	rootFlags, ok := RootFlagsForNextCommand()
 	if !ok {
 		return nil, false
 	}

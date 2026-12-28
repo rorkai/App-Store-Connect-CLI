@@ -92,7 +92,7 @@ func TestMetadataCategoriesPullPlanApproveApply(t *testing.T) {
 		t.Fatalf("pulled categories = %v", pulledValues)
 	}
 
-	edited := `{"primaryCategory":"GAMES","primarySubcategoryOne":"GAMES_PUZZLE","secondaryCategory":"ENTERTAINMENT"}`
+	edited := "\ufeff" + `{"primaryCategory":"GAMES","primarySubcategoryOne":"GAMES_PUZZLE","secondaryCategory":"ENTERTAINMENT"}`
 	if err := os.WriteFile(filepath.Join(dir, "categories.json"), []byte(edited), 0o644); err != nil {
 		t.Fatalf("write categories: %v", err)
 	}

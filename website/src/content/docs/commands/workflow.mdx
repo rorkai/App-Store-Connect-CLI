@@ -31,7 +31,7 @@ Workflows are defined in `.asc/workflow.json`:
   "error": "echo workflow_failed",
   "workflows": {
     "beta": {
-      "description": "Distribute a build to a TestFlight group",
+      "description": "Distribute the latest iOS build to a TestFlight group",
       "env": {
         "GROUP_ID": ""
       },
@@ -114,7 +114,7 @@ Run a workflow by name and pass runtime parameters as `KEY:VALUE` arguments:
 
 ```bash
 asc workflow run beta
-asc workflow run beta BUILD_ID:123456789 GROUP_ID:abcdef
+asc workflow run beta GROUP_ID:abcdef
 asc workflow run release VERSION:2.1.0
 asc workflow run --env-file ./release.env release
 asc workflow run --dry-run beta

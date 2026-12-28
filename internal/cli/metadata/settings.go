@@ -169,6 +169,7 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 		}
 		return nil, shared.ClassifyLocalFileError(fmt.Errorf("failed to read %s: %w", path, err), parameter, shared.DiagnosticInvalidInput)
 	}
+	data = bytes.TrimPrefix(data, []byte("\ufeff"))
 	invalidSchemaWithHint := func(hintOverride, detail, format string, args ...any) error {
 		err := d.InvalidUsageErrorf("invalid metadata schema in %s: %s", path, fmt.Sprintf(format, args...))
 		err = shared.WithDiagnostic(err, shared.DiagnosticFileInvalidFormat, parameter)
@@ -320,12 +321,7 @@ func resolveMetadataSecretValue(d *shared.Deps, dir string, field metadataSettin
 		if err != nil {
 			return "", fmt.Errorf("%s: cannot read the referenced file below the JSON file's directory: %w", field.name, err)
 		}
-		resolved = string(data)
-		if strings.HasSuffix(resolved, "\r\n") {
-			resolved = strings.TrimSuffix(resolved, "\r\n")
-		} else {
-			resolved = strings.TrimSuffix(resolved, "\n")
-		}
+		resolved = shared.IndirectFileText(data)
 	default:
 		if value == asc.RedactedValuePlaceholder {
 			return "", fmt.Errorf("%s contains the redacted placeholder %q and must reference the secret with @env:NAME or @file:PATH instead of storing it in the file (or omit %s to leave it unchanged)", field.name, asc.RedactedValuePlaceholder, field.name)

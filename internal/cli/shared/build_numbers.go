@@ -432,7 +432,7 @@ func BuildsWaitHint(appID, version, buildNumber, platform string) string {
 }
 
 func renderASCCommand(args []string) (string, bool) {
-	parts, ok := RootFlagsForReinvocation()
+	parts, ok := RootFlagsForNextCommand()
 	if !ok {
 		return "", false
 	}

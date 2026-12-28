@@ -130,7 +130,7 @@ func TestWebAuthLoginOmitsPlaintextPasswordAndRemovedTwoFactorCodeFlags(t *testi
 		t.Fatal("expected web auth login command")
 		return
 	}
-	if got, want := cmd.ShortUsage, "asc web auth login [--apple-id EMAIL] [--public-provider-id TEAM_ID]"; got != want {
+	if got, want := cmd.ShortUsage, "asc web auth login [--apple-id EMAIL] [--public-provider-id PUBLIC_PROVIDER_ID]"; got != want {
 		t.Fatalf("ShortUsage = %q, want %q", got, want)
 	}
 	if cmd.FlagSet.Lookup("password") != nil {

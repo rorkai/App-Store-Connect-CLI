@@ -72,11 +72,11 @@ func buildUploadRejected(err error) bool {
 // the caller's flags.
 func testFlightNextSteps(d *shared.Deps, fs *flag.FlagSet, appID, version, buildNumber, platform string, uploadOnly, buildExists bool) string {
 	selector := []string{"--app", appID, "--build-number", buildNumber, "--version", version, "--platform", platform}
-	wait := renderPublishCommand(testFlightWaitTemplate, shared.RootFlagsForNextCommand, append([]string{"builds", "wait"}, selector...))
+	wait := renderPublishCommand(testFlightWaitTemplate, append([]string{"builds", "wait"}, selector...))
 	set := collectSetFlags(fs)
 	if uploadOnly {
 		if set[publishEncryptionFlag] {
-			answer := renderPublishCommand(testFlightComplianceTemplate, shared.RootFlagsForNextCommand, append(append([]string{"builds", "update"}, selector...), "--"+publishEncryptionFlag, d.TypedFlagValue(fs.Lookup(publishEncryptionFlag))))
+			answer := renderPublishCommand(testFlightComplianceTemplate, append(append([]string{"builds", "update"}, selector...), "--"+publishEncryptionFlag, d.TypedFlagValue(fs.Lookup(publishEncryptionFlag))))
 			return fmt.Sprintf("Wait for it with `%s`, then answer export compliance with `%s`.", wait, answer)
 		}
 		return fmt.Sprintf("Wait for it with `%s`.", wait)
@@ -93,7 +93,7 @@ func testFlightNextSteps(d *shared.Deps, fs *flag.FlagSet, appID, version, build
 			args = append(args, "--"+name)
 		}
 	}
-	next := renderPublishCommand(testFlightContinueTemplate, shared.RootFlagsForReinvocation, append(args, "--wait"))
+	next := renderPublishCommand(testFlightContinueTemplate, append(args, "--wait"))
 	if buildExists {
 		return fmt.Sprintf("Continue with `%s`.", next)
 	}
@@ -102,8 +102,8 @@ func testFlightNextSteps(d *shared.Deps, fs *flag.FlagSet, appID, version, build
 
 // renderPublishCommand renders args as a copyable command, or returns template
 // when a value cannot be quoted.
-func renderPublishCommand(template string, rootFlags func() ([]string, bool), args []string) string {
-	flags, ok := rootFlags()
+func renderPublishCommand(template string, args []string) string {
+	flags, ok := shared.RootFlagsForNextCommand()
 	if !ok {
 		return template
 	}
