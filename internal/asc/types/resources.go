@@ -224,7 +224,8 @@ type Resource[T any] struct {
 
 // UnmarshalJSON records whether attributes was absent, null, or present so
 // sparse JSON:API responses can be rendered without inventing an attributes
-// object that Apple did not return.
+// object that Apple did not return. A null resource, as Apple answers for an
+// empty to-one relationship, stays null.
 func (r *Resource[T]) UnmarshalJSON(data []byte) error {
 	if bytes.Equal(data, []byte("null")) {
 		*r = Resource[T]{null: true}
