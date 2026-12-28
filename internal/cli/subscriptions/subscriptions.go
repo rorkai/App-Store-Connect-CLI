@@ -453,7 +453,7 @@ Examples:
 				if nextURL != "" {
 					return err
 				}
-				return shared.WithNotFoundRecovery(err, "--group-id", subscriptionGroupIDHint)
+				return shared.WithNotFoundRecovery(withMissingAvailabilityHint(err), "--group-id", subscriptionGroupIDHint)
 			}
 
 			opts := []asc.SubscriptionsOption{
@@ -477,7 +477,7 @@ Examples:
 					return client.GetSubscriptions(ctx, id, asc.NextURL[asc.SubscriptionsOption](nextURL))
 				})
 				if err != nil {
-					return fmt.Errorf("subscriptions list: %w", err)
+					return withMissingAvailabilityHint(fmt.Errorf("subscriptions list: %w", err))
 				}
 
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -794,7 +794,11 @@ Examples:
 				}
 				id = resolved
 			}
-			return client.GetSubscription(ctx, id, opts...)
+			resp, err := client.GetSubscription(ctx, id, opts...)
+			if err != nil {
+				return nil, withMissingAvailabilityHint(err)
+			}
+			return resp, nil
 		},
 	})
 }

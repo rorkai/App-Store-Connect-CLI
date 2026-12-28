@@ -311,6 +311,10 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 
 - `GET /v1/nominations` accepts exactly one `filter[state]` value, although the OpenAPI schema types it as an array: several values fail with 400 "Expect one of DRAFT,SUBMITTED,ARCHIVED" (observed live on 2026-12-22). `filter[type]` and `filter[relatedApps]` accept several.
 
+## Including availability in purchase reads
+
+- A read of `/v1/apps/{id}/inAppPurchasesV2`, `/v2/inAppPurchases/{id}`, `/v1/subscriptionGroups/{id}/subscriptions` or `/v1/subscriptions/{id}` that includes `inAppPurchaseAvailability` or `subscriptionAvailability` is answered with 404 as a whole when one item has no availability yet, and the detail names the ID from the path (live-verified 2026-12-28). `/v1/apps/{id}?include=gameCenterDetail` is answered normally for an app without Game Center.
+
 ## In-app purchase and subscription review notes
 
 - `reviewNote` on `/v2/inAppPurchases` and `/v1/subscriptions` holds at most 4000 UTF-8 bytes. A longer note is answered with a bare 500 `UNEXPECTED_ERROR` on create and update, and nothing is saved (live-verified 2026-12-28: 2000 two-byte characters are accepted and 2001 are not). `asc` checks this before sending (`validation.ProductReviewNoteOverLimit`).

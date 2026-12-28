@@ -81,6 +81,9 @@ func forbiddenRoleHint(path string, err error) string {
 	if hint := analyticsForbiddenHint(err); hint != "" {
 		return hint
 	}
+	if hint := purchaseWriteForbiddenHint(err); hint != "" {
+		return hint
+	}
 	switch {
 	case path == "asc analytics sales":
 		return "The API key likely lacks Sales and Trends access, which needs a Team API key with the Admin, Finance, or Sales role; Individual API keys cannot access Sales and Trends. Run asc auth status to inspect your active profile."
@@ -89,6 +92,34 @@ func forbiddenRoleHint(path string, err error) string {
 	default:
 		return ""
 	}
+}
+
+// purchaseWriteForbiddenHint names the roles Apple lists for changing in-app
+// purchases and subscriptions. Creating one takes fewer rights than editing,
+// pricing or submitting it, so the rejected request decides, not the command.
+func purchaseWriteForbiddenHint(err error) string {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr == nil {
+		return ""
+	}
+	method, requestPath := apiErr.RejectedRequest()
+	segments := strings.Split(strings.Trim(requestPath, "/"), "/")
+	if method == "" || method == http.MethodGet || len(segments) < 2 {
+		return ""
+	}
+	resource := segments[1]
+	if !strings.HasPrefix(resource, "inAppPurchase") && !strings.HasPrefix(resource, "subscription") {
+		return ""
+	}
+	if method == http.MethodPost && len(segments) == 2 {
+		switch resource {
+		case "inAppPurchases", "subscriptions", "subscriptionGroups":
+			return "The API key likely lacks a role that can create in-app purchases and subscriptions: Admin, App Manager, Developer, or Marketing. Run asc auth status to inspect your active profile."
+		case "inAppPurchaseOfferCodes", "subscriptionOfferCodes", "subscriptionIntroductoryOffers", "subscriptionPromotionalOffers":
+			return "The API key likely lacks a role that can set up offers: Admin, App Manager, or Marketing. Run asc auth status to inspect your active profile."
+		}
+	}
+	return "The API key likely lacks the Admin or App Manager role, which editing, pricing and submitting in-app purchases and subscriptions need. Run asc auth status to inspect your active profile."
 }
 
 // accountHolderCertificateHint covers certificates only the Account Holder can
@@ -464,6 +495,7 @@ var conflictNextSteps = map[string]string{
 // nameTakenCode is Apple's 409 code for an app name that an app on another
 // developer account already uses.
 const (
+	duplicateValueCode                             = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE"
 	nameTakenCode                                  = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT"
 	nameTakenNextStep                              = "Another developer's app already uses this name, so App Store Connect kept the current one. Retry with a different --name."
 	metadataConflictNextStep                       = "The failed action's error on stdout names what App Store Connect rejected. Check the states of the app info and version this targets with `asc apps info list --app APP_ID --fields state` and `asc versions view --app APP_ID --version VERSION`, and pass --app-info APP_INFO_ID to target a different app info."
@@ -491,8 +523,10 @@ const (
 // conflictCodeNextSteps replaces a command's conflictNextSteps entry when
 // Apple's 409 carries an error code whose recovery differs from the usual one.
 var conflictCodeNextSteps = map[string]map[string]string{
-	"asc apps rename":        {nameTakenCode: nameTakenNextStep},
-	"asc app-setup info set": {nameTakenCode: nameTakenNextStep},
+	"asc iap offer-codes create":                  {duplicateValueCode: "Another offer in the app already uses this name. Pass a different --name; `asc iap offer-codes list --iap-id IAP_ID` lists the names of one in-app purchase."},
+	"asc subscriptions offers offer-codes create": {duplicateValueCode: "Another offer already uses this name. Pass a different --name; `asc subscriptions offers offer-codes list --subscription-id SUB_ID` lists the names of one subscription."},
+	"asc apps rename":                             {nameTakenCode: nameTakenNextStep},
+	"asc app-setup info set":                      {nameTakenCode: nameTakenNextStep},
 	"asc localizations update": {
 		nameTakenCode: nameTakenNextStep,
 		"ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": "Apple rejected characters it doesn't accept in the localization field its error names. Emoji and other symbols are the likely cause, followed by pasted formatting or control characters; remove them from that field and retry.",
