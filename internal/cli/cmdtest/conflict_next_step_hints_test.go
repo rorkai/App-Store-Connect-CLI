@@ -179,7 +179,7 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			wantHint: "Hint: App Store Connect changes this attribute only while the version is editable, such as PREPARE_FOR_SUBMISSION. Check its state with `asc versions view --version-id VERSION_ID`.",
 		},
 		{
-			args:     []string{"apps", "info", "edit", "--version-id", "version-1", "--locale", "en-US", "--description", "New"},
+			args:     []string{"apps", "info", "edit", "--version-id", "version-1", "--locale", "en-US", "--promotional-text", "New"},
 			request:  asctest.PATCH("/v1/appStoreVersionLocalizations/loc-1"),
 			lookups:  appInfoEditLookups,
 			wantHint: "Hint: App Store Connect changes these fields only while the version is editable. Find an editable version with `asc versions list --app APP_ID`, or create the next one with `asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM`.",
