@@ -243,7 +243,8 @@ GET /v1/apps/{id}/betaGroups accepts only limit and fields[betaGroups], so
 with filter[app]. Those filters are applied by App Store Connect. For ordinary
 one-page filtered and global listings, --limit is the page size. The stable
 app-scoped --internal/--external aggregate fetches with the maximum page size
-of 200 before applying --limit as the final cap. --name matches the exact group name;
+of 200 before applying --limit as the final cap. --name matches the exact group name,
+also when that name contains a comma (with --app);
 when an app-scoped name with spaces matches nothing, it is retried with the
 app's spelling, such as the default group's non-breaking space.
 The top-level endpoint also supports --id, --public-link-enabled,
@@ -563,8 +564,26 @@ Examples:
 			if internalFilter != nil {
 				opts = append(opts, asc.WithBetaGroupsIsInternal(*internalFilter))
 			}
-			if nameValue != "" {
-				opts = append(opts, asc.WithBetaGroupsName(nameValue))
+			// Apple reads a comma in filter[name] as OR, so a group whose own
+			// name has one is selected by ID.
+			filterIDs, nameFilter := idValues, nameValue
+			if strings.Contains(nameValue, ",") && !*global {
+				named, err := appBetaGroupsNamed(requestCtx, client, resolvedAppID, nameValue)
+				if err != nil {
+					return fmt.Errorf("beta-groups list: %w", err)
+				}
+				var namedIDs []string
+				for _, group := range preferExactBetaGroupName(named, nameValue) {
+					if len(idValues) == 0 || slices.Contains(idValues, group.ID) {
+						namedIDs = append(namedIDs, group.ID)
+					}
+				}
+				if len(namedIDs) > 0 {
+					filterIDs, nameFilter = namedIDs, ""
+				}
+			}
+			if nameFilter != "" {
+				opts = append(opts, asc.WithBetaGroupsName(nameFilter))
 			}
 			if sortValue != "" {
 				opts = append(opts, asc.WithBetaGroupsSort(sortValue))
@@ -575,8 +594,8 @@ Examples:
 			if publicLinkLimitEnabledValue != nil {
 				opts = append(opts, asc.WithBetaGroupsPublicLinkLimitEnabled(*publicLinkLimitEnabledValue))
 			}
-			if len(idValues) > 0 {
-				opts = append(opts, asc.WithBetaGroupsIDs(idValues))
+			if len(filterIDs) > 0 {
+				opts = append(opts, asc.WithBetaGroupsIDs(filterIDs))
 			}
 			if publicLinkValue != "" {
 				opts = append(opts, asc.WithBetaGroupsPublicLink(publicLinkValue))
@@ -617,14 +636,20 @@ Examples:
 			// app-scoped name with spaces finds nothing, retry with Apple's spelling.
 			firstPage := func(ctx context.Context, pageOpts ...asc.BetaGroupsOption) (asc.PaginatedResponse, error) {
 				page, err := listPage(ctx, pageOpts...)
-				if err != nil || *global || !strings.ContainsFunc(nameValue, unicode.IsSpace) || len(page.(*asc.BetaGroupsResponse).Data) > 0 {
+				if err != nil || *global || !strings.ContainsFunc(nameFilter, unicode.IsSpace) || len(page.(*asc.BetaGroupsResponse).Data) > 0 {
 					return page, err
 				}
-				appleName, err := appleBetaGroupNameSpelling(ctx, d, client, resolvedAppID, nameValue)
-				if err != nil || appleName == "" {
+				named, err := appBetaGroupsNamed(ctx, client, resolvedAppID, nameValue)
+				if err != nil || len(named) == 0 {
 					return page, err
 				}
-				return listPage(ctx, append(slices.Clone(pageOpts), asc.WithBetaGroupsName(appleName))...)
+				var spellings []string
+				for _, group := range named {
+					if !slices.Contains(spellings, group.Attributes.Name) {
+						spellings = append(spellings, group.Attributes.Name)
+					}
+				}
+				return listPage(ctx, append(slices.Clone(pageOpts), asc.WithBetaGroupsName(strings.Join(spellings, ",")))...)
 			}
 
 			// App-scoped internal/external filtering historically returned every
@@ -687,31 +712,42 @@ Examples:
 	}
 }
 
-// appleBetaGroupNameSpelling returns the app's group names that equal name
-// after shared.NormalizeBetaGroupName, joined for filter[name], where a comma
-// means OR.
-func appleBetaGroupNameSpelling(ctx context.Context, d *shared.Deps, client *asc.Client, appID, name string) (string, error) {
+// appBetaGroupsNamed returns the app's groups whose name equals name after
+// shared.NormalizeBetaGroupName. It reads the app's whole group list because
+// Apple's filter[name] matches exact spellings and reads a comma as OR.
+func appBetaGroupsNamed(ctx context.Context, client *asc.Client, appID, name string) ([]asc.Resource[asc.BetaGroupAttributes], error) {
 	firstPage, err := client.GetBetaGroups(ctx, appID, asc.Limit[asc.BetaGroupsOption](200), asc.WithBetaGroupsFields([]string{"name"}))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	all, err := asc.PaginateAll(ctx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
 		return client.GetBetaGroups(ctx, appID, asc.NextURL[asc.BetaGroupsOption](nextURL))
 	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	want := strings.ToLower(shared.NormalizeBetaGroupName(name))
-	var matches []string
+	var matches []asc.Resource[asc.BetaGroupAttributes]
 	for _, group := range all.(*asc.BetaGroupsResponse).Data {
-		if strings.ToLower(shared.NormalizeBetaGroupName(group.Attributes.Name)) == want && !slices.Contains(matches, group.Attributes.Name) {
-			matches = append(matches, group.Attributes.Name)
+		if strings.ToLower(shared.NormalizeBetaGroupName(group.Attributes.Name)) == want {
+			matches = append(matches, group)
 		}
 	}
-	if slices.ContainsFunc(matches, func(match string) bool { return strings.Contains(match, ",") }) {
-		return "", d.InvalidUsageErrorf("%s: --name %q matches %q, and filter[name] reads a comma as OR; use --id", shared.RewriteUsageMessage(ctx, "beta-groups list"), name, matches)
+	return matches, nil
+}
+
+// preferExactBetaGroupName keeps the groups named exactly name when there are any.
+func preferExactBetaGroupName(groups []asc.Resource[asc.BetaGroupAttributes], name string) []asc.Resource[asc.BetaGroupAttributes] {
+	var exact []asc.Resource[asc.BetaGroupAttributes]
+	for _, group := range groups {
+		if group.Attributes.Name == name {
+			exact = append(exact, group)
+		}
 	}
-	return strings.Join(matches, ","), nil
+	if len(exact) > 0 {
+		return exact
+	}
+	return groups
 }
 
 func preserveFilteredBetaGroupsLimit(d *shared.Deps, groups asc.PaginatedResponse, limit int) error {
@@ -1086,6 +1122,10 @@ func listBetaGroupIDsByName(ctx context.Context, d *shared.Deps, client *asc.Cli
 // listAllBetaGroupsByName follows every page, so the before and after lists
 // compare whole sets.
 func listAllBetaGroupsByName(ctx context.Context, client *asc.Client, appID, name string) ([]asc.Resource[asc.BetaGroupAttributes], error) {
+	if strings.Contains(name, ",") {
+		groups, err := appBetaGroupsNamed(ctx, client, appID, name)
+		return preferExactBetaGroupName(groups, name), err
+	}
 	firstPage, err := client.ListBetaGroups(ctx, asc.WithBetaGroupsApps([]string{appID}), asc.WithBetaGroupsName(name), asc.Limit[asc.BetaGroupsOption](200))
 	if err != nil {
 		return nil, err

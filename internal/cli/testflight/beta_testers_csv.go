@@ -106,6 +106,17 @@ Examples:
 				return fmt.Errorf("beta-testers export: %w", err)
 			}
 
+			if strings.TrimSpace(*appID) != "" {
+				for _, id := range shared.SplitCSV(*buildID) {
+					requestCtx, cancel := d.Timeout(ctx)
+					_, err := betaTesterBuildOwner(requestCtx, d, client, "beta-testers export", resolvedAppID, true, id)
+					cancel()
+					if err != nil {
+						return err
+					}
+				}
+			}
+
 			var groupResolver *betaGroupResolver
 			if strings.TrimSpace(*group) != "" || *includeGroups {
 				groupResolver, err = newBetaGroupResolver(ctx, d, client, resolvedAppID)
@@ -1000,6 +1011,14 @@ func readBetaTestersCSV(d *shared.Deps, path string) ([]betaTestersCSVRow, error
 			continue
 		}
 
+		if len(record) > len(header) && !isAllEmpty(record[len(header):]) {
+			line, _ := reader.FieldPos(0)
+			return nil, shared.WithDiagnostic(
+				d.InvalidUsageErrorf("CSV line %d has more cells than the header. Quote a cell that contains a comma, such as several groups or a group name with a comma", line),
+				shared.DiagnosticFileInvalidFormat,
+				"--input",
+			)
+		}
 		rows = append(rows, parseHeaderMappedBetaTesterCSVRow(record, headerIdx))
 	}
 
