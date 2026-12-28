@@ -307,16 +307,21 @@ Examples:
 				return explainConsoleError(err, c.appleID, resolved.teamID, resolved.containerID)
 			}
 			path := "/v1/logs/database" + strings.TrimPrefix(resolved.path, "/v1/database") + "/environments/" + env + "/logs2"
+			// Pages overlap by an entry, so --paginate needs room for a new one.
+			pageSize := *limit
+			if *paginate {
+				pageSize = max(pageSize, 2)
+			}
 			page := func(window cloudkitcore.LogsWindow) (json.RawMessage, error) {
 				var raw json.RawMessage
 				err := c.run(ctx, func(ctx context.Context) error {
 					var err error
-					raw, err = c.client.Query(ctx, path, cloudkitcore.LogsQuery(*limit), window)
+					raw, err = c.client.Query(ctx, path, cloudkitcore.LogsQuery(pageSize), window)
 					return err
 				})
 				return raw, err
 			}
-			result, err := fetchLogs(page, from, to, filter, *limit, *paginate)
+			result, err := fetchLogs(page, from, to, filter, pageSize, *paginate)
 			if err != nil {
 				return explainConsoleError(err, c.appleID, resolved.teamID, resolved.containerID)
 			}

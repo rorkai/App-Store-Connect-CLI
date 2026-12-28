@@ -205,6 +205,13 @@ Examples:
 				if privatePEM, value, err = cloudkitcore.GenerateServerKey(); err != nil {
 					return err
 				}
+				info, err := os.Lstat(outPath)
+				switch {
+				case err != nil && !errors.Is(err, os.ErrNotExist):
+					return fmt.Errorf("write private key: %w", err)
+				case err == nil && info.IsDir():
+					return d.InvalidUsageErrorf("--out %s is a directory; name the key file to write", outPath)
+				}
 				if !*overwrite {
 					if reserved, err = shared.OpenNewFileNoFollow(outPath, 0o600); err != nil {
 						if errors.Is(err, os.ErrExist) {
@@ -213,7 +220,7 @@ Examples:
 						return fmt.Errorf("write private key: %w", err)
 					}
 					defer reserved.Close()
-				} else if info, err := os.Lstat(outPath); err == nil && info.Mode()&os.ModeSymlink != 0 {
+				} else if err == nil && info.Mode()&os.ModeSymlink != 0 {
 					return d.InvalidUsageErrorf("refusing to overwrite symlink %q", outPath)
 				} else if err := checkWritableDir(filepath.Dir(outPath)); err != nil {
 					return fmt.Errorf("write private key: %w", err)

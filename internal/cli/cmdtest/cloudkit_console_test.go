@@ -829,6 +829,27 @@ func TestCloudKitLogsReportsTruncationAndSendsFilters(t *testing.T) {
 	}
 }
 
+func TestCloudKitLogsPaginateWithLimitOneReadsEveryPage(t *testing.T) {
+	isolateCloudKitEnv(t)
+	seedConsoleSession(t)
+	newest, middle, oldest := consoleLogEntry("r3", "2026-12-05T15:52:00.000Z"), consoleLogEntry("r2", "2026-12-05T15:51:00.000Z"), consoleLogEntry("r1", "2026-12-05T15:50:00.000Z")
+	transport, got := consoleFake(t, map[string][]string{consoleLogsRoute: {
+		`{"logs":[` + newest + `,` + middle + `],"totalCount":3}`,
+		`{"logs":[` + middle + `,` + oldest + `],"totalCount":2}`,
+		`{"logs":[` + oldest + `],"totalCount":1}`,
+	}}, nil)
+	stdout, stderr, code := runCloudKit(t, transport, "", "cloudkit", "logs", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID,
+		"--environment", "production", "--start", "2026-12-05T15:00:00Z", "--end", "2026-12-05T16:00:00Z", "--limit", "1", "--paginate", "--output", "json")
+	if code != rootcmd.ExitSuccess || !strings.Contains(stdout, `"totalCount":3`) || len(*got) != 3 {
+		t.Fatalf("exit code = %d, stdout = %q, stderr = %q, requests = %d, want three entries from three pages", code, stdout, stderr, len(*got))
+	}
+	for _, request := range *got {
+		if request.query != "limit=2" {
+			t.Fatalf("query = %q, want limit=2", request.query)
+		}
+	}
+}
+
 func TestCloudKitLogsPaginateFailsWhenAPageCannotAdvance(t *testing.T) {
 	isolateCloudKitEnv(t)
 	seedConsoleSession(t)
