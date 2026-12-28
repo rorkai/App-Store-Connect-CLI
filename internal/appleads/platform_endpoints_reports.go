@@ -63,6 +63,12 @@ const (
   ],
   "pagination": {"offset": 0, "pageSize": 20}
 }`
+	targetCpaSuggestionStarterPayload = `{
+  "filters": [
+    {"field": "promotedObjectId", "operator": "EQUALS", "value": ["123456"]},
+    {"field": "promotedObjectType", "operator": "EQUALS", "value": ["APPSTORE_APP"]}
+  ]
+}`
 	dailyBudgetApplyStarterPayload = `[
   {
     "id": "RECOMMENDATION_ID",
@@ -197,11 +203,18 @@ func platformReportsOptimizationEndpointSpecs() []EndpointSpec {
 			if spec.Name == "platform-query-phrase-suggestions" {
 				field = "phrase"
 			}
-			spec.BodyHint = fmt.Sprintf("For queryType SEARCH, use %s with IN for exact matches or LIKE for partial matches. This is an exception to the generic request schema. For queryType SUGGESTION, supply promotedObjectId and promotedObjectType for an app or brand you can access.", field)
+			spec.BodyHint = fmt.Sprintf("Filters in --file need queryType EQUALS SUGGESTION with promotedObjectId and promotedObjectType, or queryType EQUALS SEARCH with a %s filter using IN or LIKE. Every filter value is an array. Sorting by popularity is not supported.", field)
 			spec.BodyExample = fmt.Sprintf(suggestionSearchPayload, field)
+		case spec.Name == "platform-query-target-cpa-suggestion":
+			spec.BodyFileExample = "query.json"
+			spec.BodyHint = "filters must include promotedObjectId and promotedObjectType APPSTORE_APP. Every filter value is an array. The request takes only filters, without sorting or pagination."
+			spec.BodyExample = targetCpaSuggestionStarterPayload
 		case strings.HasPrefix(spec.Path, "v1/suggestions/") || (strings.HasPrefix(spec.Path, "v1/recommendations/") && strings.HasSuffix(spec.Path, "/query")):
 			spec.BodyFileExample = "query.json"
-			spec.BodyHint = "filters must include promotedObjectId and promotedObjectType. Pagination defaults to offset 0 and pageSize 20, with pageSize max 1000."
+			spec.BodyHint = "filters must include promotedObjectId and promotedObjectType. Every filter value is an array. Pagination defaults to offset 0 and pageSize 20, with pageSize max 1000."
+			if spec.Name == "platform-query-keyword-suggestions" {
+				spec.BodyHint += " Sorting by popularity is not supported."
+			}
 			spec.BodyExample = recommendationQueryStarterPayload
 		case spec.RequiresConfirm || spec.RiskConfirm:
 			spec.BodyFileExample = "recommendations.json"

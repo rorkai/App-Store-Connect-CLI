@@ -111,7 +111,7 @@ func TestPlatformReportsOptimizationPayloadGuidance(t *testing.T) {
 		{path: []string{"reports", "apps", "campaigns"}, fileExample: "report.json", want: []string{"nested timeRange", "{offset,pageSize}", "EMPTY_METRICS", "filters"}},
 		{path: []string{"insights", "impression-share", "find"}, fileExample: "query.json", want: []string{"promotedObjectId", "UTC", "maximum 30 days", "FIRST_SLOT", "pageSize max 10000"}},
 		{path: []string{"insights", "search-term-popularity", "find"}, fileExample: "query.json", want: []string{"timeRange", "WEEKLY_SUN_SAT", "MONTHLY", "2 sort fields"}},
-		{path: []string{"suggestions", "phrases", "find"}, fileExample: "query.json", want: []string{"queryType SUGGESTION", "queryType SEARCH", "promotedObjectType", "exception"}},
+		{path: []string{"suggestions", "phrases", "find"}, fileExample: "query.json", want: []string{"queryType EQUALS SUGGESTION", "queryType EQUALS SEARCH", "promotedObjectType", "Sorting by popularity is not supported"}},
 		{path: []string{"suggestions", "keywords", "find"}, fileExample: "query.json", want: []string{"promotedObjectId", "promotedObjectType", "pageSize max 1000"}},
 		{path: []string{"recommendations", "daily-budgets", "apply"}, fileExample: "recommendations.json", want: []string{"non-empty array", "require --confirm"}},
 	}
