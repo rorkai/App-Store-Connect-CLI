@@ -457,6 +457,7 @@ var conflictNextSteps = map[string]string{
 	"asc apps rename":                                          "Check the locale's current name with `asc localizations list --app APP_ID --type app-info --locale LOCALE` before retrying the rename.",
 	"asc metadata push":                                        metadataConflictNextStep,
 	"asc metadata apply":                                       metadataConflictNextStep,
+	"asc versions delete":                                      "App Store Connect does not delete a version in its current state. Check the state with `asc versions view --version-id VERSION_ID`.",
 	"asc localizations update":                                 "Check the version's state with `asc versions view --version-id VERSION_ID`, or for app-info localizations `asc localizations list --app APP_ID --type app-info --app-info-fields state`.",
 	"asc testflight testers add":                               "Check the tester's current state with `asc testflight testers list --app APP_ID --email EMAIL`.",
 	"asc testflight testers invite":                            "Check the tester's current state with `asc testflight testers list --app APP_ID --email EMAIL`.",
@@ -498,6 +499,10 @@ const (
 	duplicateValueCode                             = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE"
 	nameTakenCode                                  = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT"
 	nameTakenNextStep                              = "Another developer's app already uses this name, so App Store Connect kept the current one. Retry with a different --name."
+	newLocaleNameTakenCode                         = "STATE_ERROR.DUPLICATE_NAME.DIFFERENT_ACCOUNT"
+	localeNotOfferedNextStep                       = "App Store Connect does not offer this locale. List the accepted codes with `asc localizations supported-locales`."
+	appInfoEditStateNextStep                       = "App Store Connect changes these fields only while the version is editable. Find an editable version with `asc versions list --app APP_ID`, or create the next one with `asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM`."
+	newLocaleNameTakenNextStep                     = "App Store Connect gives a new locale the app's primary name, and another developer's app already uses that name there. Add the locale with its own name first, using `asc apps rename --app APP_ID --locale LOCALE --name NAME`, then set its texts with `asc localizations update`."
 	metadataConflictNextStep                       = "The failed action's error on stdout names what App Store Connect rejected. Check the states of the app info and version this targets with `asc apps info list --app APP_ID --fields state` and `asc versions view --app APP_ID --version VERSION`, and pass --app-info APP_INFO_ID to target a different app info."
 	metadataNameTakenNextStep                      = "Another developer's app already uses this name, so App Store Connect kept the current one. Change the app-info `name` in app-info/<locale>.json under --dir and retry."
 	metadataInvalidCharactersNextStep              = "Apple rejected characters it doesn't accept in the localization field its error names. Emoji and other symbols are the likely cause, followed by pasted formatting or control characters; remove them from that field in its localization file under --dir and retry."
@@ -527,6 +532,20 @@ var conflictCodeNextSteps = map[string]map[string]string{
 	"asc subscriptions offers offer-codes create": {duplicateValueCode: "Another offer already uses this name. Pass a different --name; `asc subscriptions offers offer-codes list --subscription-id SUB_ID` lists the names of one subscription."},
 	"asc apps rename":                             {nameTakenCode: nameTakenNextStep},
 	"asc app-setup info set":                      {nameTakenCode: nameTakenNextStep},
+	"asc apps info edit": {
+		newLocaleNameTakenCode: newLocaleNameTakenNextStep,
+		"STATE_ERROR":          appInfoEditStateNextStep,
+		"ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_STATE": appInfoEditStateNextStep,
+	},
+	"asc migrate import": {
+		nameTakenCode:          "Another developer's app already uses this name. Change the locale's name.txt, or default/name.txt if the locale has none, in the metadata directory the import read, and import again.",
+		newLocaleNameTakenCode: newLocaleNameTakenNextStep,
+	},
+	"asc versions update": {"ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_STATE": "App Store Connect changes this attribute only while the version is editable, such as PREPARE_FOR_SUBMISSION. Check its state with `asc versions view --version-id VERSION_ID`."},
+	"asc localizations create": {
+		newLocaleNameTakenCode: newLocaleNameTakenNextStep,
+		duplicateValueCode:     "Check which locales the version already has with `asc localizations list --version VERSION_ID`, and change an existing one with `asc localizations update`.",
+	},
 	"asc localizations update": {
 		nameTakenCode: nameTakenNextStep,
 		"ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": "Apple rejected characters it doesn't accept in the localization field its error names. Emoji and other symbols are the likely cause, followed by pasted formatting or control characters; remove them from that field and retry.",
@@ -599,6 +618,8 @@ var conflictPointerNextSteps = map[string]map[string]string{
 	"asc subscriptions offers offer-codes custom-codes create": {
 		"/data/attributes/numberOfCodes": "App Store Connect rejected the --quantity for this custom code. Retry with 500 or more: `asc subscriptions offers offer-codes custom-codes create --offer-code-id OFFER_CODE_ID --code CODE --quantity 500`.",
 	},
+	"asc apps info edit":       {"/data/attributes/locale": localeNotOfferedNextStep},
+	"asc localizations create": {"/data/attributes/locale": localeNotOfferedNextStep},
 	"asc video-previews set-poster-frame": {
 		posterFramePointer: posterFrameRefusedHint + " Check the preview's current frame and state with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID`, then retry with a different --time-code.",
 	},

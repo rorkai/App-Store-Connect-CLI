@@ -572,7 +572,7 @@ Examples:
 				*dryRun,
 			)
 			if batchErr != nil && batchResult == nil {
-				return fmt.Errorf("apps info edit: %w", batchErr)
+				return explainAppInfoEditError(fmt.Errorf("apps info edit: %w", batchErr))
 			}
 			if err := d.PrintOutput(batchResult, *output.Output, *output.Pretty); err != nil {
 				return err
@@ -734,7 +734,7 @@ func runAppInfoSetSingleLocale(
 	}
 	resp, updateErr := client.UpdateAppStoreVersionLocalization(ctx, localizationID, updateAttrs.UpdateAttributes())
 	if updateErr != nil {
-		return fmt.Errorf("apps info edit: %w", updateErr)
+		return explainAppInfoEditError(fmt.Errorf("apps info edit: %w", updateErr))
 	}
 	if err := d.PrintOutput(resp, *output.Output, *output.Pretty); err != nil {
 		return err
@@ -1251,6 +1251,16 @@ func resolveAppStoreVersionForAppInfo(
 	}
 
 	return selectLatestAppStoreVersion(versions.Data), nil
+}
+
+// explainAppInfoEditError tells a refused What's New apart from a version that
+// can no longer be edited: App Store Connect answers both with STATE_ERROR.
+func explainAppInfoEditError(err error) error {
+	if !shared.IsWhatsNewOnlyStateError(err) {
+		return err
+	}
+	const hint = "App Store Connect takes no What's New on an app's first version; leave out --whats-new there. On a later version, check that it is still editable with `asc versions list --app APP_ID`."
+	return shared.WithRecoveryHints(err, hint, hint)
 }
 
 // checkAppInfoVersionFilters refuses a version the caller named that --platform
