@@ -847,28 +847,27 @@ func TestNormalizePreviewType(t *testing.T) {
 	}
 }
 
-func TestIsValidPreviewFrameTimeCode(t *testing.T) {
+func TestValidPreviewFrameTimeCode(t *testing.T) {
 	tests := []struct {
 		name  string
 		value string
 		want  bool
 	}{
 		{name: "frame format", value: "00:00:05:00", want: true},
-		{name: "millisecond format", value: "00:00:05.000", want: true},
+		{name: "millisecond format", value: "00:00:05.000", want: false},
 		{name: "frame upper bound", value: "99:59:59:29", want: true},
 		{name: "non numeric", value: "abc", want: false},
 		{name: "missing component", value: "00:00:05", want: false},
 		{name: "invalid minute", value: "00:60:05:00", want: false},
-		{name: "invalid second", value: "00:00:60.000", want: false},
+		{name: "invalid second", value: "00:00:60:00", want: false},
 		{name: "invalid frame", value: "00:00:05:30", want: false},
-		{name: "invalid millisecond width", value: "00:00:05.00", want: false},
 		{name: "invalid separator", value: "00-00-05-00", want: false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := isValidPreviewFrameTimeCode(tt.value); got != tt.want {
-				t.Fatalf("isValidPreviewFrameTimeCode(%q) = %t, want %t", tt.value, got, tt.want)
+			if got := ValidPreviewFrameTimeCode(tt.value); got != tt.want {
+				t.Fatalf("ValidPreviewFrameTimeCode(%q) = %t, want %t", tt.value, got, tt.want)
 			}
 		})
 	}

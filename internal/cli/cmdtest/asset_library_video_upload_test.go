@@ -60,7 +60,7 @@ func runLibraryVideoUploadCase(t *testing.T, pending, objectSpec, requestDeadlin
 	runLibraryVideoUploadCaseWith(t, pending, objectSpec, requestDeadline, libraryVideoUploadAttributes{})
 }
 
-type libraryVideoUploadAttributes struct{ referenceName, timeCode, frameState, failPhase string }
+type libraryVideoUploadAttributes struct{ referenceName, timeCode, frameState, failPhase, wantRefusal string }
 
 func runLibraryVideoUploadCaseWith(t *testing.T, pending, objectSpec, requestDeadline bool, attributes libraryVideoUploadAttributes) {
 	if runtime.GOOS == "windows" {
@@ -161,6 +161,12 @@ printf '%s' '{"streams":[{"codec_type":"video","codec_name":"h264","width":1920,
 		args = append(args, "--time-code", attributes.timeCode)
 	}
 	stdout, stderr, err := runAssetLibrary(t, stubClient(t, http.DefaultTransport), args...)
+	if attributes.wantRefusal != "" {
+		if !isUsageClassError(err) || stdout != "" || !strings.Contains(stderr, attributes.wantRefusal) || len(calls) != 1 {
+			t.Fatalf("time code %s: err=%v stdout=%q stderr=%q calls=%v", attributes.timeCode, err, stdout, stderr, calls)
+		}
+		return
+	}
 	if requestDeadline {
 		if !errors.Is(err, context.DeadlineExceeded) || errfmt.Classify(err).Hint != "Increase the request timeout (e.g. set `ASC_TIMEOUT=90s`)." {
 			t.Fatalf("request deadline uses wrong hint: err=%v hint=%q", err, errfmt.Classify(err).Hint)
@@ -219,12 +225,23 @@ func TestAssetLibraryVideoUploadRejectsInvalidTimeCodeBeforeHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	reg := asctest.NewRegistry(t)
-	for _, timeCode := range []string{"  ", "3s", "00:00:03"} {
+	for _, timeCode := range []string{"  ", "3s", "00:00:03", "00:00:03.500"} {
 		stdout, stderr, err := runAssetLibrary(t, stubClient(t, reg), "asset-library", "videos", "upload", "--library-id", "lib", "--file", videoPath, "--time-code", timeCode)
-		want := "asset-library videos upload: --time-code must be HH:MM:SS:FF or HH:MM:SS.mmm"
+		want := "asset-library videos upload: --time-code must be HH:MM:SS:FF"
 		if !isUsageClassError(err) || stdout != "" || !strings.Contains(stderr, want) {
 			t.Fatalf("time code %q: err=%v stdout=%q stderr=%q", timeCode, err, stdout, stderr)
 		}
+	}
+}
+
+// Catches a frame the video does not have being uploaded: App Store Connect
+// accepts it and fails the whole video after processing.
+func TestAssetLibraryVideoUploadRejectsPosterFrameOutsideVideo(t *testing.T) {
+	for timeCode, want := range map[string]string{
+		"00:00:03:30": "names frame 30, but the video has 30 frames per second; frame numbers go from 00 to 29",
+		"00:00:05:00": "is past the end of the video, which is 5 seconds long",
+	} {
+		runLibraryVideoUploadCaseWith(t, false, false, false, libraryVideoUploadAttributes{timeCode: timeCode, wantRefusal: want})
 	}
 }
 

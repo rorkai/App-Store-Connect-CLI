@@ -49,8 +49,8 @@ func manifestPlanCommand(d *shared.Deps) *ffcli.Command {
 The JSON object has schemaVersion: 1 and entries. Each entry requires locale,
 file and placementType (PRODUCT_PAGE_HEADER_ASSET or APP_STORE_SEARCH_RESULTS_ASSET).
 placementGroup defaults to DEFAULT_PROFILE; other groups are refused. Video
-entries may specify previewFrameTimeCode as HH:MM:SS:FF or HH:MM:SS.mmm. Omitted
-video frames are distinct from explicitly selecting the first frame.
+entries may specify previewFrameTimeCode as HH:MM:SS:FF, where FF is a frame number.
+Omitted video frames are distinct from explicitly selecting the first frame.
 
 Files are rooted at the manifest directory. Image/video preflight uses Apple's
 current reference specifications; video inspection requires ffprobe. The owned
@@ -220,7 +220,7 @@ func decodeCreativeManifest(data []byte) (creativeManifest, error) {
 		if entry.PreviewFrameTimeCode != nil {
 			value := strings.TrimSpace(*entry.PreviewFrameTimeCode)
 			if mediaType != "VIDEO" || !libraryTimeCode.MatchString(value) {
-				return manifest, fmt.Errorf("entry %d previewFrameTimeCode requires video and HH:MM:SS:FF or HH:MM:SS.mmm", i+1)
+				return manifest, fmt.Errorf("entry %d previewFrameTimeCode requires a video and HH:MM:SS:FF, where FF is a frame number", i+1)
 			}
 			entry.PreviewFrameTimeCode = &value
 		}
@@ -284,6 +284,9 @@ func planCreativeSource(ctx context.Context, d *shared.Deps, root rootfs.Root, e
 		result.MediaFormat = staged.properties.MIMEType
 		result.PosterFrameMode = "default"
 		if entry.PreviewFrameTimeCode != nil {
+			if err := checkPosterFrameInVideo(*entry.PreviewFrameTimeCode, staged.properties); err != nil {
+				return result, fmt.Errorf("previewFrameTimeCode %w", err)
+			}
 			result.PosterFrameMode = "explicit"
 			result.PreviewFrameTimeCode = *entry.PreviewFrameTimeCode
 		}

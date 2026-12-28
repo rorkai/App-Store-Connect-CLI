@@ -14,7 +14,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
-var libraryTimeCode = &lazyregexp.Regexp{Expr: `^[0-9]{2}:[0-5][0-9]:[0-5][0-9](:[0-9]{2}|\.[0-9]{3})$`}
+var libraryTimeCode = &lazyregexp.Regexp{Expr: `^[0-9]{2}:[0-5][0-9]:[0-5][0-9]:[0-9]{2}$`}
 
 func lifecycleCommand(d *shared.Deps, action, resourceType string) *ffcli.Command {
 	fs := d.NewFlagSet(action, flag.ExitOnError)
@@ -25,7 +25,7 @@ func lifecycleCommand(d *shared.Deps, action, resourceType string) *ffcli.Comman
 		shared.BindFlagAlias(fs, "reference-name", "name")
 	}
 	if action == "set-poster-frame" {
-		timeCode = fs.String("time-code", "", "Poster frame timecode HH:MM:SS:FF or HH:MM:SS.mmm (required)")
+		timeCode = fs.String("time-code", "", "Poster frame timecode HH:MM:SS:FF, where FF is a frame number (required)")
 	}
 	var confirm *bool
 	if action == "archive" || action == "delete" {
@@ -93,7 +93,7 @@ func lifecycleCommand(d *shared.Deps, action, resourceType string) *ffcli.Comman
 			case "set-poster-frame":
 				value := strings.TrimSpace(*timeCode)
 				if !libraryTimeCode.MatchString(value) {
-					return d.InvalidUsageError("asset-library set-poster-frame: --time-code must be HH:MM:SS:FF or HH:MM:SS.mmm")
+					return d.InvalidUsageError("asset-library set-poster-frame: --time-code must be HH:MM:SS:FF, where FF is a frame number")
 				}
 				attrs["previewFrameTimeCode"] = value
 				result.PreviewFrameTimeCode = value

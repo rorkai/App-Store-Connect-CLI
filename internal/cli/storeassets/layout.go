@@ -189,7 +189,7 @@ func ReadPreviews(base string) (previews []PreviewLayout, err error) {
 					return nil, err
 				}
 				if preview.PosterFrame != "" && !assets.ValidPreviewFrameTimeCode(preview.PosterFrame) {
-					return nil, fmt.Errorf("invalid poster frame %s; use HH:MM:SS:FF or HH:MM:SS.mmm", poster)
+					return nil, fmt.Errorf("invalid poster frame %s; use HH:MM:SS:FF, where FF is a frame number", poster)
 				}
 				if names[preview.FileName] {
 					return nil, fmt.Errorf("%s has more than one preview named %q", deviceDir, preview.FileName)

@@ -24,10 +24,10 @@ func TestAppEventVideoClipsTimeCodeUsageErrorsBeforeHTTP(t *testing.T) {
 		args    []string
 		wantErr string
 	}{
-		{"create rejects a malformed value on the older flag", append(create[:9:9], "--preview-frame-time-code", "5s"), "--preview-frame-time-code must be in HH:MM:SS:FF or HH:MM:SS.mmm format"},
-		{"create does not ignore an explicitly empty time code", append(create[:9:9], "--time-code", " "), "--time-code must be in HH:MM:SS:FF or HH:MM:SS.mmm format"},
+		{"create rejects a malformed value on the older flag", append(create[:9:9], "--preview-frame-time-code", "5s"), "--preview-frame-time-code must be in HH:MM:SS:FF format"},
+		{"create does not ignore an explicitly empty time code", append(create[:9:9], "--time-code", " "), "--time-code must be in HH:MM:SS:FF format"},
 		{"create rejects both spellings", append(create[:9:9], "--time-code", "00:00:05:00", "--preview-frame-time-code", "00:00:06:00"), "--time-code and --preview-frame-time-code are mutually exclusive"},
-		{"set-poster-frame rejects a malformed time code", append(setPosterFrame[:5:5], "--time-code", "00:00:60:00"), "--time-code must be in HH:MM:SS:FF or HH:MM:SS.mmm format"},
+		{"set-poster-frame rejects a malformed time code", append(setPosterFrame[:5:5], "--time-code", "00:00:05.000"), "--time-code must be in HH:MM:SS:FF format"},
 		{"set-poster-frame requires a time code", setPosterFrame, "--time-code is required"},
 	}
 
@@ -55,7 +55,7 @@ func TestAppEventVideoClipsCreateTimeCodeRequestWiring(t *testing.T) {
 		wantCode any
 	}{
 		{"time code", []string{"--time-code", " 00:00:05:00 "}, "00:00:05:00"},
-		{"older spelling", []string{"--preview-frame-time-code", "00:00:05.000"}, "00:00:05.000"},
+		{"older spelling", []string{"--preview-frame-time-code", "00:00:05:00"}, "00:00:05:00"},
 		{"omitted", nil, nil},
 	}
 

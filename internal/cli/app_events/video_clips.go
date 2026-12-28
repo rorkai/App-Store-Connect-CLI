@@ -231,7 +231,7 @@ func newAppEventVideoClipsCreateCommand(d *shared.Deps) *ffcli.Command {
 	locale := fs.String("locale", "", "Locale (e.g., en-US) when resolving localization")
 	path := fs.String("path", "", "Path to video clip file")
 	assetType := fs.String("asset-type", "", "Asset type: "+strings.Join(asc.ValidAppEventAssetTypes, ", "))
-	fs.String("time-code", "", "Poster frame timecode (e.g., 00:00:05:00 or 00:00:05.000)")
+	fs.String("time-code", "", "Poster frame timecode HH:MM:SS:FF, where FF is a frame number (e.g., 00:00:05:00)")
 	fs.String("preview-frame-time-code", "", "Alias of --time-code")
 	output := d.BindOutputFlags(fs)
 
@@ -243,7 +243,7 @@ func newAppEventVideoClipsCreateCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-events video-clips create --localization-id "LOC_ID" --path "./clip.mov" --asset-type EVENT_CARD
-  asc app-events video-clips create --event-id "EVENT_ID" --locale "en-US" --path "./clip.mov" --asset-type EVENT_DETAILS_PAGE --time-code "00:00:05.000"`,
+  asc app-events video-clips create --event-id "EVENT_ID" --locale "en-US" --path "./clip.mov" --asset-type EVENT_DETAILS_PAGE --time-code "00:00:05:00"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -326,7 +326,7 @@ func newAppEventVideoClipsSetPosterFrameCommand(d *shared.Deps) *ffcli.Command {
 
 	clipID := shared.BindResourceIDFlag(fs, "clip-id", "appEventVideoClips", "App event video clip ID")
 	shared.BindFlagAlias(fs, "id", "clip-id")
-	timeCode := fs.String("time-code", "", "Poster frame timecode (e.g., 00:00:05:00 or 00:00:05.000)")
+	timeCode := fs.String("time-code", "", "Poster frame timecode HH:MM:SS:FF, where FF is a frame number (e.g., 00:00:05:00)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -335,12 +335,10 @@ func newAppEventVideoClipsSetPosterFrameCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Set the poster frame timecode for an in-app event video clip.",
 		LongHelp: `Set the poster frame timecode for an in-app event video clip.
 
-Accepted timecode formats are HH:MM:SS:FF (frames) and HH:MM:SS.mmm
-(milliseconds).
+The timecode format is HH:MM:SS:FF, where FF is a frame number.
 
 Examples:
-  asc app-events video-clips set-poster-frame --clip-id "CLIP_ID" --time-code "00:00:05:00"
-  asc app-events video-clips set-poster-frame --clip-id "CLIP_ID" --time-code "00:00:05.000"`,
+  asc app-events video-clips set-poster-frame --clip-id "CLIP_ID" --time-code "00:00:05:00"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -396,7 +394,7 @@ func videoClipCreateTimeCode(d *shared.Deps, fs *flag.FlagSet) (string, error) {
 
 func validateVideoClipTimeCode(d *shared.Deps, flagName, timeCode string) error {
 	if !assets.ValidPreviewFrameTimeCode(timeCode) {
-		return d.InvalidUsageErrorf("--%s must be in HH:MM:SS:FF or HH:MM:SS.mmm format (e.g., 00:00:05:00 or 00:00:05.000)", flagName)
+		return d.InvalidUsageErrorf("--%s must be in HH:MM:SS:FF format, where FF is a frame number (e.g., 00:00:05:00)", flagName)
 	}
 	return nil
 }

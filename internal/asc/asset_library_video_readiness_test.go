@@ -21,6 +21,7 @@ func TestCreativeVideoPlacementReadinessPreservesStandaloneUploads(t *testing.T)
 		polls                                                  int
 	}{
 		{name: "standalone waits for URI", assetField: `,"videoAsset":null`, polls: 2},
+		{name: "standalone different requested poster", assetField: `,"videoAsset":"https://video.example/v.mp4"`, frameCode: "00:00:01:00", wantError: "poster frame 00:00:01:00 instead of the requested 00:00:00:00", polls: 1},
 		{name: "creative explicit null", placement: true, assetField: `,"videoAsset":null`, polls: 1},
 		{name: "creative missing field waits", placement: true, polls: 2},
 		{name: "creative empty string waits", placement: true, assetField: `,"videoAsset":""`, polls: 2},
@@ -28,7 +29,7 @@ func TestCreativeVideoPlacementReadinessPreservesStandaloneUploads(t *testing.T)
 		{name: "native preview keeps URI readiness", placement: true, category: "APP_SCREENSHOTS_AND_PREVIEWS", assetField: `,"videoAsset":null`, polls: 2},
 		{name: "missing poster identity", placement: true, assetField: `,"videoAsset":null`, frameCode: "missing", wantError: "poster identity is unavailable", polls: 1},
 		{name: "failed poster", placement: true, assetField: `,"videoAsset":null`, frameState: "FAILED", wantError: "preview frame reached FAILED", polls: 1},
-		{name: "different requested poster", placement: true, assetField: `,"videoAsset":null`, frameCode: "00:00:01:00", wantError: "poster differs", polls: 1},
+		{name: "different requested poster", placement: true, assetField: `,"videoAsset":null`, frameCode: "00:00:01:00", wantError: "poster frame 00:00:01:00 instead of the requested 00:00:00:00", polls: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Cleanup(SetMediaPollIntervalsForTest(time.Nanosecond, time.Nanosecond))

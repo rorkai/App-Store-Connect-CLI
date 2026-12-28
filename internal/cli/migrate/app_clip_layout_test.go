@@ -36,12 +36,12 @@ func TestAppClipLayoutEmptyFolderDoesNotRequestImport(t *testing.T) {
 }
 
 func TestPreviewPosterFrameMatchesUploadContract(t *testing.T) {
-	for _, tc := range []string{"00:00:01.000", "00:00:01:29"} {
+	for _, tc := range []string{"00:00:01:00", "00:00:01:29"} {
 		if !assets.ValidPreviewFrameTimeCode(tc) {
 			t.Errorf("rejects valid poster frame %q", tc)
 		}
 	}
-	for _, tc := range []string{"00:99:00", "0:0:0", "00:00:01:30", "00:00:01"} {
+	for _, tc := range []string{"00:00:01.000", "00:99:00", "0:0:0", "00:00:01:30", "00:00:01"} {
 		if assets.ValidPreviewFrameTimeCode(tc) {
 			t.Errorf("accepts invalid poster frame %q", tc)
 		}

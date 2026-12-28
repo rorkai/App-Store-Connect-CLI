@@ -50,7 +50,7 @@ func uploadTimeCode(fs *flag.FlagSet, value string) (string, error) {
 	timeCode := strings.TrimSpace(value)
 	set := shared.FlagProvided(fs, "time-code")
 	if set && !libraryTimeCode.MatchString(timeCode) {
-		return "", fmt.Errorf("--time-code must be HH:MM:SS:FF or HH:MM:SS.mmm")
+		return "", fmt.Errorf("--time-code must be HH:MM:SS:FF, where FF is a frame number")
 	}
 	return timeCode, nil
 }
@@ -62,7 +62,7 @@ func videosUploadCommand(d *shared.Deps) *ffcli.Command {
 	path := fs.String("file", "", "Video file to upload (.mp4, .m4v, or .mov)")
 	category := fs.String("category", "CREATIVE_ASSETS", "Asset category: CREATIVE_ASSETS or APP_SCREENSHOTS_AND_PREVIEWS")
 	referenceName := bindUploadReferenceNameFlag(fs)
-	timeCode := fs.String("time-code", "", "Poster frame time code: HH:MM:SS:FF or HH:MM:SS.mmm")
+	timeCode := fs.String("time-code", "", "Poster frame time code: HH:MM:SS:FF, where FF is a frame number")
 	noWait := fs.Bool("no-wait", false, "Return once the video is uploaded and committed instead of waiting for App Store Connect processing; check later with `asc asset-library videos view --id VIDEO_ID`")
 	pollInterval := shared.BindMediaPollIntervalFlag(fs)
 	output := d.BindOutputFlags(fs)
@@ -142,6 +142,9 @@ Examples:
 		}
 		if err := matchLibraryVideoSpec(reference, selected, staged.properties, staged.size, filepath.Ext(source)); err != nil {
 			return d.UsageErr(shared.WithDiagnostic(fmt.Errorf("asset-library videos upload: %w", err), shared.DiagnosticFileInvalidFormat, "--file"))
+		}
+		if err := checkPosterFrameInVideo(selectedTimeCode, staged.properties); err != nil {
+			return d.InvalidUsageErrorf("asset-library videos upload: --time-code %w", err)
 		}
 		if _, err := staged.file.Seek(0, io.SeekStart); err != nil {
 			return err

@@ -24,6 +24,26 @@ type libraryVideoProperties struct {
 	Codec         string
 	MIMEType      string
 }
+
+// checkPosterFrameInVideo refuses a poster frame the video does not have, which
+// App Store Connect accepts on upload and fails only after processing.
+func checkPosterFrameInVideo(timeCode string, properties libraryVideoProperties) error {
+	if timeCode == "" {
+		return nil
+	}
+	var hours, minutes, seconds, frame int
+	if _, err := fmt.Sscanf(timeCode, "%d:%d:%d:%d", &hours, &minutes, &seconds, &frame); err != nil {
+		return err
+	}
+	if rate := math.Ceil(properties.FPS); float64(frame) >= rate {
+		return fmt.Errorf("%s names frame %d, but the video has %g frames per second; frame numbers go from 00 to %02g", timeCode, frame, properties.FPS, rate-1)
+	}
+	if at := float64(hours*3600+minutes*60+seconds) + float64(frame)/properties.FPS; at >= properties.Duration {
+		return fmt.Errorf("%s is past the end of the video, which is %g seconds long", timeCode, properties.Duration)
+	}
+	return nil
+}
+
 type videoProbeBuffer struct {
 	bytes.Buffer
 	truncated bool
