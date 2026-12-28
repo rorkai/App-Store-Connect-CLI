@@ -30,6 +30,7 @@ exit 0
 		setup      func(t *testing.T)
 		outcome    telemetry.OutcomeKind
 		diagnostic string
+		errorType  string
 		hint       string
 	}{
 		{
@@ -37,6 +38,7 @@ exit 0
 			setup:      func(t *testing.T) { t.Setenv("PATH", t.TempDir()) },
 			outcome:    telemetry.OutcomeExpectedNegative,
 			diagnostic: "dependency_failed",
+			errorType:  "dependency_failed",
 			hint:       "Install git",
 		},
 		{
@@ -48,8 +50,9 @@ exit 0
 				}
 				t.Setenv("PATH", bin)
 			},
-			outcome: telemetry.OutcomeTransportError,
-			hint:    "Check your network connection",
+			outcome:   telemetry.OutcomeTransportError,
+			errorType: "request_failed",
+			hint:      "Check your network connection",
 		},
 		{
 			name: "home directory not writable",
@@ -70,6 +73,7 @@ exit 0
 			},
 			outcome:    telemetry.OutcomeExpectedNegative,
 			diagnostic: "file_permission_denied",
+			errorType:  "file_permission_denied",
 			hint:       "Make sure the directory in the error exists and is writable",
 		},
 	}
@@ -110,12 +114,8 @@ exit 0
 			if err := json.Unmarshal([]byte(jsonStderr[strings.LastIndex(strings.TrimSpace(jsonStderr), "\n")+1:]), &envelope); err != nil {
 				t.Fatalf("decode JSON stderr %q: %v", jsonStderr, err)
 			}
-			wantType := test.diagnostic
-			if wantType == "" {
-				wantType = "command_failed"
-			}
-			if envelope.Error.Type != wantType || !strings.Contains(envelope.Error.Hint, test.hint) {
-				t.Fatalf("JSON error = %+v, want type %q and a hint containing %q", envelope.Error, wantType, test.hint)
+			if envelope.Error.Type != test.errorType || !strings.Contains(envelope.Error.Hint, test.hint) {
+				t.Fatalf("JSON error = %+v, want type %q and a hint containing %q", envelope.Error, test.errorType, test.hint)
 			}
 		})
 	}

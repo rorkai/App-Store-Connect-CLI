@@ -96,7 +96,7 @@ func TestRunUnansweredWriteReportsUnknownOutcome(t *testing.T) {
 		wantMessage string
 	}{
 		{"connection closed after the request", true, "it may already be applied. Check the current state before retrying", "The write outcome is unknown; the provider may have applied the change."},
-		{"connection refused", false, "Check your network connection and proxy settings", "The provider did not answer the request."},
+		{"connection refused", false, "Check your network connection and proxy settings", "The request got no answer."},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
