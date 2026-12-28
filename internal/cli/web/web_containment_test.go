@@ -55,7 +55,7 @@ func TestWriteAttachmentRefusesSymlinkedDestination(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newDownloadRootWith() error = %v", err)
 	}
-	_, err = resolveDownloadPath(root, prefix, "screenshot.png", true)
+	_, err = resolveDownloadPath(root, prefix, "screenshot.png", true, nil)
 	if err == nil {
 		t.Fatal("resolveDownloadPath() error = nil, want symlink rejection")
 	}
@@ -104,7 +104,7 @@ func TestResolveDownloadPathRejectsTraversingFileName(t *testing.T) {
 		t.Fatalf("newDownloadRootWith() error = %v", err)
 	}
 
-	if _, err := resolveDownloadPath(root, prefix, filepath.Join("..", "outside.txt"), true); err == nil {
+	if _, err := resolveDownloadPath(root, prefix, filepath.Join("..", "outside.txt"), true, nil); err == nil {
 		t.Fatal("resolveDownloadPath() error = nil, want traversal rejection")
 	}
 }
@@ -117,7 +117,7 @@ func TestWriteDownloadedAttachmentWritesOrdinaryFile(t *testing.T) {
 		t.Fatalf("newDownloadRootWith() error = %v", err)
 	}
 
-	name, err := resolveDownloadPath(root, prefix, "screenshot.png", false)
+	name, err := resolveDownloadPath(root, prefix, "screenshot.png", false, nil)
 	if err != nil {
 		t.Fatalf("resolveDownloadPath() error = %v", err)
 	}
@@ -129,7 +129,7 @@ func TestWriteDownloadedAttachmentWritesOrdinaryFile(t *testing.T) {
 	}
 
 	// Without --overwrite a second download must get a unique neighbouring name.
-	second, err := resolveDownloadPath(root, prefix, "screenshot.png", false)
+	second, err := resolveDownloadPath(root, prefix, "screenshot.png", false, nil)
 	if err != nil {
 		t.Fatalf("resolveDownloadPath() error = %v", err)
 	}
@@ -272,7 +272,7 @@ func TestDownloadRootPreservesWhitespacePathBytes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newDownloadRootWith() error = %v", err)
 	}
-	name, err := resolveDownloadPath(root, prefix, "screenshot.png", false)
+	name, err := resolveDownloadPath(root, prefix, "screenshot.png", false, nil)
 	if err != nil {
 		t.Fatalf("resolveDownloadPath() error = %v", err)
 	}

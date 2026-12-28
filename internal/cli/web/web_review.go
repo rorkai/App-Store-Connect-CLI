@@ -716,42 +716,47 @@ func newDownloadRootWith(d *shared.Deps, outDir string) (rootfs.Root, string, er
 // resolveDownloadPath returns the root-relative destination name for fileName
 // beneath the prefix directory. File names that traverse outside the root, or
 // that resolve through a symlinked parent or destination, are rejected before
-// anything is written.
-func resolveDownloadPath(root rootfs.Root, prefix, fileName string, overwrite bool) (string, error) {
+// anything is written. A name written holds, or that exists without overwrite,
+// gets a numbered suffix.
+func resolveDownloadPath(root rootfs.Root, prefix, fileName string, overwrite bool, written map[string]bool) (string, error) {
 	// Validate the attachment-supplied file name on its own so joining it onto
 	// the prefix cannot lexically collapse a ".." segment into a sibling path.
 	if err := rootfs.ValidateRelative(fileName); err != nil {
 		return "", err
 	}
-	name := filepath.Join(prefix, fileName)
-	if err := root.CheckContained(name); err != nil {
-		return "", err
+	ext := filepath.Ext(fileName)
+	stem := strings.TrimSuffix(fileName, ext)
+	if stem == "" {
+		stem = "attachment"
 	}
-	base := filepath.Join(root.Path(), name)
-	if overwrite {
-		return name, nil
-	}
-	if _, err := os.Lstat(base); err == nil {
-		ext := filepath.Ext(fileName)
-		stem := strings.TrimSuffix(fileName, ext)
-		if stem == "" {
-			stem = "attachment"
+	for i := 0; i <= 10_000; i++ {
+		name := filepath.Join(prefix, fileName)
+		if i > 0 {
+			name = filepath.Join(prefix, fmt.Sprintf("%s-%d%s", stem, i, ext))
 		}
-		for i := 1; i <= 10_000; i++ {
-			candidate := filepath.Join(prefix, fmt.Sprintf("%s-%d%s", stem, i, ext))
-			if err := root.CheckContained(candidate); err != nil {
-				return "", err
-			}
-			if _, err := os.Lstat(filepath.Join(root.Path(), candidate)); errors.Is(err, os.ErrNotExist) {
-				return candidate, nil
-			}
+		if err := root.CheckContained(name); err != nil {
+			return "", err
 		}
-		return "", fmt.Errorf("failed to generate unique filename for %q", fileName)
-	} else if errors.Is(err, os.ErrNotExist) {
-		return name, nil
-	} else {
-		return "", fmt.Errorf("failed to check destination path %q: %w", base, err)
+		if written[downloadNameKey(name)] {
+			continue
+		}
+		if overwrite {
+			return name, nil
+		}
+		path := filepath.Join(root.Path(), name)
+		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+			return name, nil
+		} else if err != nil {
+			return "", fmt.Errorf("failed to check destination path %q: %w", path, err)
+		}
 	}
+	return "", fmt.Errorf("failed to generate unique filename for %q", fileName)
+}
+
+// downloadNameKey treats names that differ only in case as one file, as the
+// default macOS and Windows file systems do.
+func downloadNameKey(name string) string {
+	return strings.ToLower(name)
 }
 
 // writeDownloadedAttachment writes an attachment body beneath the download root.
@@ -941,6 +946,7 @@ func downloadAttachmentsForShow(
 
 	results := make([]reviewAttachmentDownloadResult, 0, len(selected))
 	failures := make([]string, 0)
+	written := make(map[string]bool, len(selected))
 	var refreshedIndex map[string]webcore.ReviewAttachment
 
 	for _, attachment := range selected {
@@ -970,7 +976,7 @@ func downloadAttachmentsForShow(
 			continue
 		}
 
-		outputName, err := resolveDownloadPath(root, prefix, attachment.FileName, overwrite)
+		outputName, err := resolveDownloadPath(root, prefix, attachment.FileName, overwrite, written)
 		if err != nil {
 			failures = append(failures, fmt.Sprintf("%s: %v", attachment.FileName, err))
 			continue
@@ -979,6 +985,7 @@ func downloadAttachmentsForShow(
 			failures = append(failures, fmt.Sprintf("%s: %v", attachment.FileName, err))
 			continue
 		}
+		written[downloadNameKey(outputName)] = true
 		results = append(results, attachmentDownloadResult(attachment, downloadDisplayPath(outDir, prefix, outputName), refreshed))
 	}
 	return results, failures, nil
