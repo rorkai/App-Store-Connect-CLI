@@ -144,7 +144,10 @@ func checkSigninBackoff(d *shared.Deps, appleID string) error {
 			notBefore.Sub(now).Round(time.Second),
 			appleAccountLockedHint(appleID),
 		)
-		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
+		return shared.WithJSONRecoveryHint(
+			shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, ""),
+			appleAccountLockedJSONHint,
+		)
 	}
 	status := "a server error"
 	if backoff.Status > 0 {
@@ -160,8 +163,13 @@ func checkSigninBackoff(d *shared.Deps, appleID string) error {
 		notBefore.Sub(now).Round(time.Second),
 		printedAppleID(appleID),
 	)
-	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
+	return shared.WithJSONRecoveryHint(
+		shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, ""),
+		"Automatic web sign-in is paused after Apple's sign-in service failed. asc web auth status shows when it resumes (autoSignInPausedUntil). To sign in now, run asc web auth login --apple-id EMAIL.",
+	)
 }
+
+const appleAccountLockedJSONHint = "Apple locked this Apple Account for security reasons. The account owner must unlock it at https://iforgot.apple.com, then run asc web auth login --apple-id EMAIL."
 
 // appleAccountLockedHint tells the account owner how to clear Apple's API
 // sign-in lock (#3111). A browser sign-in to App Store Connect can keep

@@ -24,11 +24,13 @@ func TestRunWebAuthLoginSignInFailuresAreClassified(t *testing.T) {
 	signinInit := `{"iteration":1,"salt":"` + base64.StdEncoding.EncodeToString([]byte("salt")) + `","protocol":"s2k","b":"` + base64.StdEncoding.EncodeToString([]byte{2}) + `","c":"challenge"}`
 	tests := []struct {
 		name          string
+		args          []string
 		responses     map[string]string
 		promptOnly    bool
 		persistErr    error
 		wantExit      int
 		wantStderr    string
+		wantJSONHint  string
 		wantOutcome   telemetry.OutcomeKind
 		wantStatus    int
 		wantDiagnosis shared.DiagnosticCode
@@ -38,15 +40,48 @@ func TestRunWebAuthLoginSignInFailuresAreClassified(t *testing.T) {
 			responses:     map[string]string{"POST /appleauth/auth/signin/complete": `401 {"serviceErrors":[{"code":"-20101"}]}`},
 			wantExit:      ExitAuth,
 			wantStderr:    "incorrect Apple Account email or password; Apple rejected the password for this Apple Account: set ASC_WEB_PASSWORD to the correct password and re-run asc web auth login",
+			wantJSONHint:  "Set ASC_WEB_PASSWORD to the correct password",
 			wantOutcome:   telemetry.OutcomeAuthError,
 			wantStatus:    http.StatusUnauthorized,
 			wantDiagnosis: shared.DiagnosticAuthenticationRejected,
 		},
 		{
+			name:          "rejected password in another web command",
+			args:          []string{"web", "teams", "list", "--apple-id", "user@example.com"},
+			responses:     map[string]string{"POST /appleauth/auth/signin/complete": `401 {"serviceErrors":[{"code":"-20101"}]}`},
+			wantExit:      ExitAuth,
+			wantStderr:    "set ASC_WEB_PASSWORD to the correct password and re-run asc web auth login",
+			wantJSONHint:  "Set ASC_WEB_PASSWORD to the correct password",
+			wantOutcome:   telemetry.OutcomeAuthError,
+			wantStatus:    http.StatusUnauthorized,
+			wantDiagnosis: shared.DiagnosticAuthenticationRejected,
+		},
+		{
+			name:          "locked account",
+			responses:     map[string]string{"POST /appleauth/auth/signin/complete": `403 {"serviceErrors":[{"code":"-20209"}]}`},
+			wantExit:      ExitAuth,
+			wantStderr:    "Unlock the account at https://iforgot.apple.com",
+			wantJSONHint:  "unlock it at https://iforgot.apple.com",
+			wantOutcome:   telemetry.OutcomeExpectedNegative,
+			wantStatus:    http.StatusForbidden,
+			wantDiagnosis: shared.DiagnosticStateNotReady,
+		},
+		{
+			name:          "password check unavailable",
+			responses:     map[string]string{"POST /appleauth/auth/signin/complete": "503 "},
+			wantExit:      ExitHTTPServiceUnavailable,
+			wantStderr:    "Wait several minutes before retrying",
+			wantJSONHint:  "Wait several minutes",
+			wantOutcome:   telemetry.OutcomeAPIServerError,
+			wantStatus:    http.StatusServiceUnavailable,
+			wantDiagnosis: shared.DiagnosticRequestFailed,
+		},
+		{
 			name:          "login configuration unavailable",
 			responses:     map[string]string{"HEAD /logout": "200 ", "GET /olympus/v1/app/config": "503 "},
 			wantExit:      ExitHTTPServiceUnavailable,
-			wantStderr:    "failed to fetch auth service key (status 503)",
+			wantStderr:    "failed to fetch auth service key (status 503)\nHint: Apple's sign-in service is unavailable",
+			wantJSONHint:  "Wait several minutes",
 			wantOutcome:   telemetry.OutcomeAPIServerError,
 			wantStatus:    http.StatusServiceUnavailable,
 			wantDiagnosis: shared.DiagnosticRequestFailed,
@@ -55,7 +90,8 @@ func TestRunWebAuthLoginSignInFailuresAreClassified(t *testing.T) {
 			name:          "hashcash challenge unavailable",
 			responses:     map[string]string{"GET /appleauth/auth/signin": "503 "},
 			wantExit:      ExitHTTPServiceUnavailable,
-			wantStderr:    "failed to fetch hashcash challenge (status 503)",
+			wantStderr:    "failed to fetch hashcash challenge (status 503)\nHint: Apple's sign-in service is unavailable",
+			wantJSONHint:  "Wait several minutes",
 			wantOutcome:   telemetry.OutcomeAPIServerError,
 			wantStatus:    http.StatusServiceUnavailable,
 			wantDiagnosis: shared.DiagnosticRequestFailed,
@@ -143,7 +179,7 @@ func TestRunWebAuthLoginSignInFailuresAreClassified(t *testing.T) {
 					response = "500 "
 				}
 				statusText, body, _ := strings.Cut(response, " ")
-				status := map[string]int{"200": 200, "302": 302, "401": 401, "503": 503}[statusText]
+				status := map[string]int{"200": 200, "302": 302, "401": 401, "403": 403, "503": 503}[statusText]
 				header := http.Header{"Content-Type": []string{"application/json"}}
 				if status == http.StatusFound {
 					header.Set("Location", "https://idmsa.apple.com/appleauth/signout?widgetKey=widget-key")
@@ -161,9 +197,20 @@ func TestRunWebAuthLoginSignInFailuresAreClassified(t *testing.T) {
 				gotContext = eventContext
 			}
 
+			args := test.args
+			if args == nil {
+				args = []string{"web", "auth", "login", "--apple-id", "user@example.com"}
+			}
+			_, jsonStderr := captureCommandOutput(t, func() {
+				Run(append([]string{"--error-format", "json"}, args...), "5.10.0")
+			})
+			if !strings.Contains(jsonStderr, test.wantJSONHint) {
+				t.Fatalf("JSON stderr = %q, want hint %q", jsonStderr, test.wantJSONHint)
+			}
+
 			var code int
 			_, stderr := captureCommandOutput(t, func() {
-				code = Run([]string{"web", "auth", "login", "--apple-id", "user@example.com"}, "5.10.0")
+				code = Run(args, "5.10.0")
 			})
 
 			if code != test.wantExit {

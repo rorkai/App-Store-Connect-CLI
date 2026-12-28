@@ -23,6 +23,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/securitykey"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
@@ -868,7 +869,10 @@ func twoFactorSubmitFailure(err error, afterPhoneDelivery, smsCode bool) error {
 	var keyRejected *webcore.SecurityKeyAssertionRejectedError
 	if errors.As(err, &keyRejected) {
 		err = fmt.Errorf("%s: Apple rejected the security-key assertion: %w", stage, err)
-		return shared.WithDiagnostic(err, shared.DiagnosticAuthenticationRejected, "")
+		return shared.WithJSONRecoveryHint(
+			shared.WithDiagnostic(err, shared.DiagnosticAuthenticationRejected, ""),
+			"Apple rejected the security key. Run asc web auth login --two-factor-method security-key again with a key registered to this Apple Account.",
+		)
 	}
 	if !errors.Is(err, webcore.ErrTwoFactorCodeRejected) {
 		return fmt.Errorf("%s: %w", stage, err)
@@ -880,7 +884,10 @@ func twoFactorSubmitFailure(err error, afterPhoneDelivery, smsCode bool) error {
 		reason += "; enter the code from the latest SMS, not one shown on a trusted device"
 	}
 	err = fmt.Errorf("%s: %s: %w", stage, reason, err)
-	return shared.WithDiagnostic(err, shared.DiagnosticAuthenticationRejected, "")
+	return shared.WithJSONRecoveryHint(
+		shared.WithDiagnostic(err, shared.DiagnosticAuthenticationRejected, ""),
+		"Apple rejected the verification code. Run asc web auth login again and enter the new code; with --two-factor-code-command, check that the command prints the latest code.",
+	)
 }
 
 func loginWithOptionalTwoFactorUsing(ctx context.Context, d *shared.Deps, progressMessage, appleID, password, twoFactorCode string, loginFn func(context.Context, webcore.LoginCredentials) (*webcore.AuthSession, error), twoFactorStarted func(), readCommandCode twoFactorCodeCommandReader, twoFactorCodeCommand ...string) (*webcore.AuthSession, error) {
@@ -1184,7 +1191,7 @@ func resolveWebSessionWith(ctx context.Context, d *shared.Deps, appleID, passwor
 		alternative:  publicAPIAlternativeFromContext(ctx),
 	}
 	session, source, err := resolveWebSessionWithPolicy(ctx, d, appleID, password, twoFactorCode, opts, policy)
-	return session, source, policy.finish(d, err)
+	return session, source, classifyWebAuthLoginError(policy.finish(d, err))
 }
 
 // webSignInPolicy decides whether a resolution may contact Apple's sign-in
@@ -1718,7 +1725,10 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 		}
 		err = fmt.Errorf("web auth login failed: %w", err)
 		if errors.Is(err, webcore.ErrAppleAccountActionRequired) {
-			return nil, "", shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
+			return nil, "", shared.WithJSONRecoveryHint(
+				shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, ""),
+				"Apple holds this sign-in until the account owner completes a prompt. Sign in at https://account.apple.com in a browser, finish the prompt, then re-run asc web auth login.",
+			)
 		}
 		return nil, "", err
 	}
@@ -1741,7 +1751,10 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 // account owner can change, not an authentication failure asc can retry.
 func appleAccountLockedError(appleID string, err error) error {
 	err = fmt.Errorf("web auth login failed: %w; %s", err, appleAccountLockedHint(appleID))
-	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
+	return shared.WithJSONRecoveryHint(
+		shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, ""),
+		appleAccountLockedJSONHint,
+	)
 }
 
 // isSigninServerError reports a 5xx from an Apple IdMSA sign-in stage, which
@@ -1750,6 +1763,14 @@ func isSigninServerError(err error) bool {
 	var serviceErr *webcore.SigninServiceError
 	return errors.As(err, &serviceErr) && serviceErr.IsServerError()
 }
+
+// isServerStatusError reports a 5xx from any request a sign-in makes.
+func isServerStatusError(err error) bool {
+	var statusErr interface{ HTTPStatusCode() int }
+	return errors.As(err, &statusErr) && statusErr.HTTPStatusCode() >= http.StatusInternalServerError
+}
+
+const signinUnavailableHint = "Apple's sign-in service is unavailable or is throttling sign-ins. Wait several minutes, then run asc web auth login; every attempt counts toward Apple's limit."
 
 func signinServerErrorHint(appleID string) string {
 	return fmt.Sprintf("Apple's sign-in service is unavailable or is throttling sign-ins for this account. Wait several minutes before retrying, because every attempt counts toward Apple's limit. If it keeps failing, run `asc web auth logout --apple-id %s` to clear the cached web session, then sign in again", printedAppleID(appleID))
@@ -1789,10 +1810,10 @@ func webSessionCacheWriteError(stage string, err error) error {
 }
 
 // classifyWebAuthLoginError gives a sign-in failure that no earlier step
-// classified a diagnostic. Local failures are classified where they happen,
+// classified a diagnostic and a next step. Local failures are classified where they happen,
 // so what remains came from a request to Apple.
 func classifyWebAuthLoginError(err error) error {
-	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, flag.ErrHelp) || shared.IsReportedUsageError(err) || shared.IsValidationError(err) {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, flag.ErrHelp) || errors.Is(err, shared.ErrMissingWebSession) || shared.IsReportedUsageError(err) || shared.IsValidationError(err) {
 		return err
 	}
 	if _, ok := shared.DiagnosticFromError(err); ok {
@@ -1805,7 +1826,10 @@ func classifyWebAuthLoginError(err error) error {
 	switch {
 	case errors.Is(err, webcore.ErrInvalidAppleAccountCredentials):
 		err = fmt.Errorf("%w; Apple rejected the password for this Apple Account: set %s to the correct password and re-run asc web auth login", err, webPasswordEnv)
-		return shared.WithDiagnostic(err, shared.DiagnosticAuthenticationRejected, "")
+		return shared.WithJSONRecoveryHint(
+			shared.WithDiagnostic(err, shared.DiagnosticAuthenticationRejected, ""),
+			"Apple rejected the Apple Account email or password. Set "+webPasswordEnv+" to the correct password, then re-run asc web auth login --apple-id EMAIL.",
+		)
 	case errors.As(err, &phoneSelection) && phoneSelection.RequestedID != 0:
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--two-factor-phone-id")
 	case errors.As(err, &phoneSelection):
@@ -1818,6 +1842,12 @@ func classifyWebAuthLoginError(err error) error {
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
 	case errors.Is(err, errSecurityKeyPreflight):
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticDependencyFailed, "--two-factor-method")
+	case isSigninServerError(err):
+		return shared.WithJSONRecoveryHint(shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, ""), signinUnavailableHint)
+	case isServerStatusError(err):
+		return shared.WithRecoveryHints(shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, ""), signinUnavailableHint, signinUnavailableHint)
+	case errfmt.IsNetworkFailure(err) || errors.Is(err, context.DeadlineExceeded):
+		return shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, "")
 	default:
 		return shared.WithJSONRecoveryHint(
 			shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, ""),
