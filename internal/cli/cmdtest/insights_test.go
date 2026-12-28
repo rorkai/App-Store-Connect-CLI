@@ -776,10 +776,18 @@ func TestAnalyticsCompareCountsPublishedDaysWithoutSalesAsZero(t *testing.T) {
 				}
 				return
 			}
-			if code != cmd.ExitSuccess || !strings.Contains(stdout.String(), tc.wantUnits) ||
-				!strings.Contains(stdout.String(), `"reportsFound":2,"noSalesDates":["2026-02-18"]`) || !strings.Contains(stdout.String(), `"reportsFound":0,"noSalesDates":["2026-02-19"]`) {
+			type period struct {
+				ReportsFound int      `json:"reportsFound"`
+				NoSalesDates []string `json:"noSalesDates"`
+			}
+			var got struct{ Baseline, Comparison period }
+			if err := json.Unmarshal(stdout.Bytes(), &got); code != cmd.ExitSuccess || err != nil {
 				t.Fatalf("exit = %d, stdout = %s, stderr = %q", code, stdout, stderr)
 			}
+			if !reflect.DeepEqual(got.Baseline, period{2, dates[2:3]}) || !reflect.DeepEqual(got.Comparison, period{0, dates[3:]}) {
+				t.Fatalf("periods = %+v, want one date without sales in each", got)
+			}
+			assertInsightsCurrencyMetric(t, findMetric(t, decodeInsightsMetrics(t, stdout.String()), "units"), tc.wantUnits, nil)
 		})
 	}
 }

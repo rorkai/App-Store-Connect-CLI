@@ -312,6 +312,7 @@ func fetchAndAggregate(ctx context.Context, d *shared.Deps, client *asc.Client, 
 				if periodCtx.Err() != nil {
 					continue
 				}
+				requestedAt := d.Now()
 				metrics, err := fetchSalesReportMetrics(periodCtx, d, client, asc.SalesReportParams{
 					VendorNumber:  vendor,
 					ReportType:    salesType,
@@ -320,7 +321,7 @@ func fetchAndAggregate(ctx context.Context, d *shared.Deps, client *asc.Client, 
 					ReportDate:    periods[job.period][job.index],
 					Version:       defaultSalesReportVersion(salesType, subType, freq),
 				}, scope, byCurrency)
-				noSales := countsAsZeroSales(err, freq, periods[job.period][job.index], d.Now())
+				noSales := countsAsZeroSales(err, freq, periods[job.period][job.index], requestedAt)
 				if noSales {
 					err = nil
 				}
