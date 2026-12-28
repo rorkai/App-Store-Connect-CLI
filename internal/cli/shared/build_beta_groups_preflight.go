@@ -118,7 +118,7 @@ func WaitForSettledExternalBuildState(ctx context.Context, stderr io.Writer, cli
 
 // ExternalStateSettlingFix is the next step once waiting did not help.
 func ExternalStateSettlingFix(buildID string) string {
-	return fmt.Sprintf("Wait a few minutes, then retry with --build-id %q instead of uploading again. Watch externalBuildState with: asc builds build-beta-detail view --build-id %q", buildID, buildID)
+	return fmt.Sprintf("Wait a few minutes, then run the same command again. Watch externalBuildState with: asc builds build-beta-detail view --build-id %q", buildID)
 }
 
 type buildBetaGroupPrecondition struct {
