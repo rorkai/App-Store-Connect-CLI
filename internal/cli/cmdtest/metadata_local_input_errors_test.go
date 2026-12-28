@@ -83,7 +83,7 @@ func TestLocalizationsDownloadWritesNothingNextToAnExistingFile(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	reg := asctest.NewRegistry(t)
 	reg.Install()
-	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations"),
+	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-en","attributes":{"locale":"en-US","description":"English"}},{"type":"appStoreVersionLocalizations","id":"loc-ja","attributes":{"locale":"ja","description":"日本語"}}]}`))
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "ja.strings"), "mine")
