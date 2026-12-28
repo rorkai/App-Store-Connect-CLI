@@ -281,6 +281,9 @@ Examples:
 				}
 				return d.UsageErr(err)
 			}
+			if err := shared.FlagsAfterTerminatorError(fs, args); err != nil {
+				return d.UsageErr(err)
+			}
 
 			endpoints, err := loadIndex()
 			if err != nil {

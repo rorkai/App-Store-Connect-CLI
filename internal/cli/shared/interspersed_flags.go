@@ -3,6 +3,7 @@ package shared
 import (
 	"flag"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -68,6 +69,24 @@ func ParseInterspersedFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 	}
 
 	return positional, nil
+}
+
+// FlagsAfterTerminatorError reports a flag of fs given after `--`, where it is
+// an argument and does nothing. args are the arguments ParseInterspersedFlags
+// read.
+func FlagsAfterTerminatorError(fs *flag.FlagSet, args []string) error {
+	terminator := slices.IndexFunc(args, func(arg string) bool {
+		return arg == FlagTerminatorSentinel || arg == "--"
+	})
+	if terminator < 0 {
+		return nil
+	}
+	for _, arg := range args[terminator+1:] {
+		if name, _, _, isFlag := SplitInterspersedFlagArg(arg); isFlag && fs.Lookup(name) != nil {
+			return NewFlagSyntaxError(fmt.Errorf("`--%s` comes after `--`, so it is read as an argument; put flags before `--`", name))
+		}
+	}
+	return nil
 }
 
 func SplitInterspersedFlagArg(arg string) (name, value string, hasValue, isFlag bool) {

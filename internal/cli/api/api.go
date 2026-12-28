@@ -111,6 +111,9 @@ Examples:
 				}
 				return d.UsageErr(fmt.Errorf("api: %w", err))
 			}
+			if err := shared.FlagsAfterTerminatorError(fs, args); err != nil {
+				return d.UsageErr(fmt.Errorf("api: %w", err))
+			}
 			if err := shared.ValidateBoundOutputFlags(fs); err != nil {
 				return d.UsageErr(fmt.Errorf("api: %w", err))
 			}

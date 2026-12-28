@@ -33,7 +33,19 @@ func TestRunSendsNoRequestForHelpOrTerminatedConfirm(t *testing.T) {
 			name:       "confirm after the terminator",
 			args:       []string{"api", "--", "DELETE", "/v1/betaGroups/" + versionID, "--confirm"},
 			wantCode:   ExitUsage,
-			wantStderr: "--confirm",
+			wantStderr: "`--confirm` comes after `--`",
+		},
+		{
+			name:       "body after the terminator",
+			args:       []string{"api", "--", "POST", "/v1/betaGroups", "--body", "{}", "--confirm"},
+			wantCode:   ExitUsage,
+			wantStderr: "`--body` comes after `--`",
+		},
+		{
+			name:       "schema flag after the terminator",
+			args:       []string{"schema", "--", "GET", "/v1/apps", "--pretty"},
+			wantCode:   ExitUsage,
+			wantStderr: "`--pretty` comes after `--`",
 		},
 	}
 	for _, test := range tests {
