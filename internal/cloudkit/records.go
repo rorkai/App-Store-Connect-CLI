@@ -215,6 +215,22 @@ func boolAsInt64(b bool) json.Number {
 	return "0"
 }
 
+// boolsAsInt64 replaces a Boolean, or the Booleans of a list, with the INT64
+// values CloudKit stores for them.
+func boolsAsInt64(value any) any {
+	switch v := value.(type) {
+	case bool:
+		return boolAsInt64(v)
+	case []any:
+		out := make([]any, len(v))
+		for i, item := range v {
+			out[i] = boolsAsInt64(item)
+		}
+		return out
+	}
+	return value
+}
+
 // ParseSort parses "field", "field:asc", or "field:desc".
 func ParseSort(raw string) (Sort, error) {
 	field, direction, _ := strings.Cut(strings.TrimSpace(raw), ":")
@@ -415,7 +431,7 @@ func fieldsUnchanged(input, current map[string]json.RawMessage) bool {
 }
 
 // fieldValue decodes the "value" of a field value dictionary with numbers in
-// canonical form, so 2 and 2.0 compare equal.
+// canonical form, so 2 and 2.0 compare equal, and so do true and 1.
 func fieldValue(raw json.RawMessage) (any, bool) {
 	if len(raw) == 0 {
 		return nil, false
@@ -430,7 +446,7 @@ func fieldValue(raw json.RawMessage) (any, bool) {
 	if !ok {
 		return nil, false
 	}
-	return canonicalNumbers(value), true
+	return canonicalNumbers(boolsAsInt64(value)), true
 }
 
 func canonicalNumbers(v any) any {
@@ -485,9 +501,7 @@ func convertFieldTypes(fields map[string]json.RawMessage, mapping map[string]str
 		typeName, _ := dict["type"].(string)
 		switch {
 		case typeName == "" && infer != nil:
-			if b, ok := dict["value"].(bool); ok {
-				dict["value"] = boolAsInt64(b)
-			}
+			dict["value"] = boolsAsInt64(dict["value"])
 			inferred, err := infer(dict["value"])
 			if err != nil {
 				return nil, fmt.Errorf("field %q: %w", name, err)

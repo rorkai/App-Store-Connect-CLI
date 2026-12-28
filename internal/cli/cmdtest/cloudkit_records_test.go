@@ -829,24 +829,36 @@ func TestCloudKitRecordsChooseBackendFromDatabaseAndCredentials(t *testing.T) {
 // An upsert that would not change a record sends nothing for it, so its
 // change tag stays.
 func TestCloudKitRecordsUpsertSkipsUnchangedRecords(t *testing.T) {
-	file := `[{"recordName":"note-1","recordType":"Note","fields":{"title":"First","priority":{"value":1.0,"type":"INT64"}}}]`
 	for _, tc := range []struct {
 		name   string
+		fields string
 		setup  func(t *testing.T)
 		lookup string
 	}{
 		{
 			name: "web services", setup: func(t *testing.T) { setupCloudKitServerKey(t) },
+			fields: `{"title":"First","priority":{"value":1.0,"type":"INT64"}}`,
 			lookup: `{"records":[{"recordName":"note-1","recordType":"Note","fields":{"title":{"value":"First","type":"STRING"},"priority":{"value":1,"type":"INT64"}},"recordChangeTag":"mxajqrcw"}]}`,
 		},
 		{
 			name: "user token", setup: setupCloudKitUserToken,
+			fields: `{"title":"First","priority":{"value":1.0,"type":"INT64"}}`,
 			lookup: `{"recordResults":[{"type":"existing","recordName":"note-1","record":` + ckUserNote1 + `}]}`,
+		},
+		{
+			name: "user token true is stored as 1", setup: setupCloudKitUserToken,
+			fields: `{"priority":true}`,
+			lookup: `{"recordResults":[{"type":"existing","recordName":"note-1","record":` + ckUserNote1 + `}]}`,
+		},
+		{
+			name: "user token Boolean list is stored as numbers", setup: setupCloudKitUserToken,
+			fields: `{"flags":[true,false]}`,
+			lookup: `{"recordResults":[{"type":"existing","recordName":"note-1","record":{"recordName":"note-1","recordType":"Note","recordChangeTag":"mxajqrcw","fields":{"flags":{"type":"int64ListType","value":[1,0]}}}}]}`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.setup(t)
-			path := writeCloudKitRecordsFile(t, file)
+			path := writeCloudKitRecordsFile(t, `[{"recordName":"note-1","recordType":"Note","fields":`+tc.fields+`}]`)
 			fake := &ckUserFake{respond: func(ckCall, int) (int, string) { return http.StatusOK, tc.lookup }}
 			stdout, stderr, code := runCloudKitRecords(t, fake, ckDevArgs("cloudkit", "records", "upsert", "--file", path)...)
 			if code != rootcmd.ExitSuccess {
