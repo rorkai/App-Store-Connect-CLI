@@ -22,11 +22,13 @@ func TestAppsRegistryPullDryRunMergesAndPreservesLocalFields(t *testing.T) {
 	dir := t.TempDir()
 	registryPath := filepath.Join(dir, "app_registry.json")
 	initialRegistry := `{
+  "schema": 9007199254740993,
   "apps": [
     {
       "key": "existing-key",
       "name": "Old Name",
       "asc_app_id": "app-1",
+      "team": {"owner": "mobile"},
       "bundle_id": "old.bundle",
       "platform": "IOS",
       "primary_locale": "en-US",
@@ -107,6 +109,9 @@ func TestAppsRegistryPullDryRunMergesAndPreservesLocalFields(t *testing.T) {
 	existing := byID["app-1"]
 	if existing["key"] != "existing-key" || existing["platform"] != "IOS" || existing["repo_path"] != "/tmp/existing" || existing["ga4_property_id"] != "123" {
 		t.Fatalf("local fields were not preserved: %#v", existing)
+	}
+	if !strings.Contains(stdout, `"team":{"owner":"mobile"}`) || !strings.Contains(stdout, `"schema":9007199254740993`) {
+		t.Fatalf("fields the registry does not know were dropped: %s", stdout)
 	}
 	if existing["name"] != "Fresh Name" || existing["bundle_id"] != "com.example.fresh" {
 		t.Fatalf("ASC fields were not updated: %#v", existing)

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -24,6 +25,18 @@ const defaultAppRegistryPath = ".asc/app-registry.json"
 
 type appRegistryFile struct {
 	Apps []appRegistryEntry `json:"apps"`
+
+	unknown map[string]json.RawMessage
+}
+
+func (f *appRegistryFile) UnmarshalJSON(data []byte) error {
+	type fields appRegistryFile
+	return decodeKeepingUnknownFields(data, (*fields)(f), &f.unknown)
+}
+
+func (f appRegistryFile) MarshalJSON() ([]byte, error) {
+	type fields appRegistryFile
+	return encodeWithUnknownFields(fields(f), f.unknown)
 }
 
 type appRegistryEntry struct {
@@ -36,6 +49,56 @@ type appRegistryEntry struct {
 	RepoPath      *string  `json:"repo_path"`
 	GA4PropertyID *string  `json:"ga4_property_id"`
 	Aliases       []string `json:"aliases"`
+
+	unknown map[string]json.RawMessage
+}
+
+func (e *appRegistryEntry) UnmarshalJSON(data []byte) error {
+	type fields appRegistryEntry
+	return decodeKeepingUnknownFields(data, (*fields)(e), &e.unknown)
+}
+
+func (e appRegistryEntry) MarshalJSON() ([]byte, error) {
+	type fields appRegistryEntry
+	return encodeWithUnknownFields(fields(e), e.unknown)
+}
+
+// decodeKeepingUnknownFields decodes data into known and puts the properties
+// known has no field for into unknown, so a rewrite of the operator's file
+// keeps what they added to it.
+func decodeKeepingUnknownFields(data []byte, known any, unknown *map[string]json.RawMessage) error {
+	if err := json.Unmarshal(data, known); err != nil {
+		return err
+	}
+	encoded, err := json.Marshal(known)
+	if err != nil {
+		return err
+	}
+	var names, all map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &names); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, &all); err != nil {
+		return err
+	}
+	maps.DeleteFunc(all, func(name string, _ json.RawMessage) bool {
+		_, isKnown := names[strings.ToLower(name)]
+		return isKnown
+	})
+	*unknown = all
+	return nil
+}
+
+func encodeWithUnknownFields(known any, unknown map[string]json.RawMessage) ([]byte, error) {
+	encoded, err := json.Marshal(known)
+	if err != nil || len(unknown) == 0 {
+		return encoded, err
+	}
+	extra, err := json.Marshal(unknown)
+	if err != nil {
+		return nil, err
+	}
+	return append(append(encoded[:len(encoded)-1], ','), extra[1:]...), nil
 }
 
 type appRegistryPullResult struct {
