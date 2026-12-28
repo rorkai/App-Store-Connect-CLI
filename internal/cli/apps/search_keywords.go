@@ -265,7 +265,7 @@ Examples:
 				}{{"--platform", platforms}, {"--locale", locales}} {
 					switch {
 					case len(filter.values) == 0:
-						return d.RequiredFlagError(filter.flag, fmt.Sprintf("apps search-keywords list: %s is required", filter.flag))
+						return d.RequiredFlag(filter.flag)
 					case len(filter.values) > 1:
 						return shared.WithDiagnostic(d.InvalidUsageErrorf("apps search-keywords list: %s takes one value", filter.flag), shared.DiagnosticInvalidInput, filter.flag)
 					}
