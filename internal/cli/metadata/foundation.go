@@ -460,7 +460,7 @@ func writeFileInRoot(rootDir, relPath string, data []byte) error {
 }
 
 func decodeStrictJSON(data []byte, target any) error {
-	dec := json.NewDecoder(bytes.NewReader(data))
+	dec := json.NewDecoder(bytes.NewReader(bytes.TrimPrefix(data, []byte("\ufeff"))))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(target); err != nil {
 		return err

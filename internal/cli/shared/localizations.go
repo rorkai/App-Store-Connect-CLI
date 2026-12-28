@@ -1181,7 +1181,7 @@ func readStringsFile(path string) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	values, err := parseStringsContent(string(data))
+	values, err := parseStringsContent(strings.TrimPrefix(string(data), "\ufeff"))
 	if err != nil {
 		return nil, newLocalizationInputError(err)
 	}

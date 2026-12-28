@@ -332,7 +332,7 @@ func readText(root rootfs.Root, name string) (string, bool, error) {
 	if len(data) > 1<<20 {
 		return "", true, fmt.Errorf("asset metadata %s exceeds 1 MiB", name)
 	}
-	return strings.TrimSpace(string(data)), true, nil
+	return strings.TrimSpace(strings.TrimPrefix(string(data), "\ufeff")), true, nil
 }
 
 func (clip *AppClipLayout) Close() {

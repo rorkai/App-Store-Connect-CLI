@@ -1031,7 +1031,13 @@ func readMetadataFile(root rootfs.Root, name string) (string, error) {
 	if !found {
 		return "", nil
 	}
-	return strings.TrimSpace(string(data)), nil
+	return metadataFileText(data), nil
+}
+
+// metadataFileText is the text of a metadata file without surrounding
+// whitespace or the byte order mark some Windows editors save first.
+func metadataFileText(data []byte) string {
+	return strings.TrimSpace(strings.TrimPrefix(string(data), "\ufeff"))
 }
 
 // writeAndCount writes content beneath root and returns 1 when a file was
