@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -357,14 +358,17 @@ func TestRunScreenshotFrameJSONHints(t *testing.T) {
 		wantHint  string
 	}{
 		{name: "missing input", args: append(frame[:len(frame):len(frame)], "--input", missing), wantType: "file_not_found", wantHint: "--input names"},
-		{name: "missing input directory", args: append(frame[:len(frame):len(frame)], "--input-dir", missing), wantType: "file_not_found", wantHint: "--input-dir names"},
+		{name: "missing input directory", args: append(frame[:len(frame):len(frame)], "--input-dir", missing, "--output-dir", dir), wantType: "file_not_found", wantHint: "--input-dir names"},
 		{name: "missing framed directory", args: []string{"screenshots", "review-generate", "--framed-dir", missing}, wantType: "file_not_found", wantHint: "--framed-dir names"},
 		{name: "Koubou not installed", args: append(frame[:len(frame):len(frame)], "--input", input), wantType: "dependency_failed", wantHint: "pip install koubou=="},
-		{name: "unsupported Koubou", kou: "echo kou 0.1.0", args: append(frame[:len(frame):len(frame)], "--input", input), wantType: "dependency_failed", wantHint: "pip install koubou=="},
-		{name: "device frames not downloaded", kou: `[ "$1" = --version ] && echo kou 0.21.0`, args: append(frame[:len(frame):len(frame)], "--input", input), wantType: "dependency_failed", wantHint: "kou setup-frames"},
+		{name: "unsupported Koubou", kou: "echo kou 0.1.0", args: append(frame[:len(frame):len(frame)], "--input", input), wantType: "dependency_failed", wantHint: "Install the supported Koubou version"},
+		{name: "device frames not downloaded", kou: `[ "$1" = --version ] && echo kou 0.21.0`, args: append(frame[:len(frame):len(frame)], "--input", input), wantType: "dependency_failed", wantHint: "Run `kou setup-frames` with network access"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.kou != "" {
+				if runtime.GOOS == "windows" {
+					t.Skip("POSIX kou fixture")
+				}
 				bin := t.TempDir()
 				t.Setenv("PATH", bin)
 				if err := os.WriteFile(filepath.Join(bin, "kou"), []byte("#!/bin/sh\n"+tc.kou+"\n"), 0o700); err != nil {

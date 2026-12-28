@@ -1281,6 +1281,9 @@ func ensurePinnedKoubouFrames(ctx context.Context, kouBinaryPath string) error {
 	cmd := exec.CommandContext(ctx, kouBinaryPath, "setup-frames")
 	cmd.Env = sanitizedScreenshotChildEnv()
 	output, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		return fmt.Errorf("kou setup-frames: %w", ctx.Err())
+	}
 	if err != nil {
 		trimmedOutput := strings.TrimSpace(string(output))
 		setupHint := fmt.Sprintf(

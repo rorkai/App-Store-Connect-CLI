@@ -48,7 +48,7 @@ func runFrameBatch(ctx context.Context, opts frameBatchOptions) error {
 	if err != nil {
 		return fmt.Errorf("screenshots frame: resolve --output-dir: %w", err)
 	}
-	inputRoot, err := rootfs.New(absInputDir)
+	inputRoot, err := rootfs.NewExisting(absInputDir)
 	if err != nil {
 		return shared.ClassifyLocalFileError(fmt.Errorf("screenshots frame: read --input-dir: %w", err), "--input-dir", "")
 	}
