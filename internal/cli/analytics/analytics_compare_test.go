@@ -82,13 +82,18 @@ func TestAnalyticsCompareValidationErrors(t *testing.T) {
 			wantErr: "--type for analytics compare must be",
 		},
 		{
+			name:    "report type without the compared columns",
+			args:    []string{"analytics", "compare", "--source", "sales", "--app", "123", "--vendor", "V", "--from", "2026-01-01", "--to", "2026-02-01", "--frequency", "DAILY", "--type", "SUBSCRIPTION"},
+			wantErr: "--type for analytics compare must be SALES, PRE_ORDER, or NEWSSTAND",
+		},
+		{
 			name:    "sales-only report subtype",
 			args:    []string{"analytics", "compare", "--source", "sales", "--app", "123", "--vendor", "V", "--from", "2026-01-01", "--to", "2026-02-01", "--frequency", "DAILY", "--subtype", "SUMMARY_CHANNEL"},
 			wantErr: "--subtype for analytics compare must be",
 		},
 		{
 			name:    "currency breakdown requires summary sales reports",
-			args:    []string{"analytics", "compare", "--source", "sales", "--app", "123", "--vendor", "V", "--from", "2026-01-01", "--to", "2026-02-01", "--frequency", "DAILY", "--type", "SUBSCRIPTION", "--by-currency"},
+			args:    []string{"analytics", "compare", "--source", "sales", "--app", "123", "--vendor", "V", "--from", "2026-01-01", "--to", "2026-02-01", "--frequency", "DAILY", "--type", "PRE_ORDER", "--by-currency"},
 			wantErr: "--by-currency requires --type SALES and --subtype SUMMARY",
 		},
 		{

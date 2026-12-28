@@ -29,6 +29,22 @@ func TestSalesParserPreservesScopeAndOrder(t *testing.T) {
 	}
 }
 
+func TestSalesParserReadsQuotationMarksAsText(t *testing.T) {
+	report := "SKU\tTitle\tApple Identifier\tParent Identifier\tUnits\n" +
+		"iap\t\"Pro\" Pack\t456\tAPP\t1\n" +
+		"iap\tCoins\t457\tAPP\t10\n" +
+		"APP\tMy App\t123\t\t100\n"
+	for _, sku := range []string{"APP", ""} {
+		metrics, err := ParseSalesReportMetrics(bytes.NewReader(gzipText(t, report)), SalesScope{AppID: "123", AppSKU: sku}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if metrics.RowCount != 3 || metrics.UnitsTotal != 111 {
+			t.Fatalf("sku=%q: rows = %d, units = %v; want 3 rows and 111 units", sku, metrics.RowCount, metrics.UnitsTotal)
+		}
+	}
+}
+
 func TestSalesParserFullStreamErrorsPrecedeHeaderValidation(t *testing.T) {
 	for _, sku := range []string{"APP", ""} {
 		for _, headers := range []string{salesParserHeader, "SKU\tUnits\n", ""} {

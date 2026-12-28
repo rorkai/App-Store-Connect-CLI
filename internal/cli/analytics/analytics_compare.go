@@ -76,7 +76,7 @@ func newAnalyticsCompareCommand(d *shared.Deps) *ffcli.Command {
 	to := fs.String("to", "", "Comparison period start")
 	toEnd := fs.String("to-end", "", "Comparison period end (defaults to --to)")
 	frequency := fs.String("frequency", "", "Report frequency: DAILY, WEEKLY, MONTHLY, YEARLY")
-	reportType := fs.String("type", "SALES", "Report type: SALES, PRE_ORDER, NEWSSTAND, SUBSCRIPTION, SUBSCRIPTION_EVENT")
+	reportType := fs.String("type", "SALES", "Report type: SALES, PRE_ORDER, NEWSSTAND")
 	reportSubType := fs.String("subtype", "SUMMARY", "Report subtype: SUMMARY, DETAILED")
 	byCurrency := fs.Bool("by-currency", false, "Compare money by currency using per-unit amounts (SALES SUMMARY only)")
 	output := d.BindOutputFlags(fs)
@@ -230,12 +230,10 @@ func normalizeAnalyticsCompareReportType(value string) (asc.SalesReportType, err
 	switch reportType {
 	case asc.SalesReportTypeSales,
 		asc.SalesReportTypePreOrder,
-		asc.SalesReportTypeNewsstand,
-		asc.SalesReportTypeSubscription,
-		asc.SalesReportTypeSubscriptionEvent:
+		asc.SalesReportTypeNewsstand:
 		return reportType, nil
 	default:
-		return "", fmt.Errorf("--type for analytics compare must be SALES, PRE_ORDER, NEWSSTAND, SUBSCRIPTION, or SUBSCRIPTION_EVENT")
+		return "", fmt.Errorf("--type for analytics compare must be SALES, PRE_ORDER, or NEWSSTAND; asc analytics sales downloads the other reports")
 	}
 }
 
