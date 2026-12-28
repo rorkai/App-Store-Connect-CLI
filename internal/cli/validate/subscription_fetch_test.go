@@ -380,6 +380,10 @@ func TestFetchSubscriptions_CompoundSkipsRedundantCallsAndFallsBackWhereNeeded(t
 				"included":[{"type":"subscriptionGroupLocalizations","id":"gloc-1","attributes":{"locale":"en-US","name":"Pro Group"}}]
 			}`)
 		case "/v1/subscriptionGroups/group-1/subscriptions":
+			if strings.Contains(req.URL.Query().Get("include"), "subscriptionAvailability") {
+				// Apple's answer when one subscription of the group has no availability yet.
+				return buildsJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'subscriptionAvailabilities' with id 'group-1'"}]}`)
+			}
 			return buildsJSONResponse(http.StatusOK, `{
 				"data":[
 					{"type":"subscriptions","id":"sub-draft","attributes":{"name":"Monthly","productId":"pro.monthly","state":"MISSING_METADATA"},
@@ -388,7 +392,6 @@ func TestFetchSubscriptions_CompoundSkipsRedundantCallsAndFallsBackWhereNeeded(t
 							"prices":{"data":[{"type":"subscriptionPrices","id":"p-1"}],"meta":{"paging":{"total":175,"limit":50}}},
 							"subscriptionLocalizations":{"data":[{"type":"subscriptionLocalizations","id":"sloc-1"}],"meta":{"paging":{"total":1,"limit":50}}},
 							"appStoreReviewScreenshot":{"data":{"type":"subscriptionAppStoreReviewScreenshots","id":"shot-1"}},
-							"subscriptionAvailability":{"data":{"type":"subscriptionAvailabilities","id":"avail-1"}},
 							"planAvailabilities":{"data":[{"type":"subscriptionPlanAvailabilities","id":"plan-1"}],"meta":{"paging":{"total":1,"limit":50}}},
 							"introductoryOffers":{"data":[{"type":"subscriptionIntroductoryOffers","id":"intro-1"}],"meta":{"paging":{"total":2,"limit":1}}},
 							"promotionalOffers":{"data":[],"meta":{"paging":{"total":0,"limit":1}}},
@@ -400,7 +403,6 @@ func TestFetchSubscriptions_CompoundSkipsRedundantCallsAndFallsBackWhereNeeded(t
 							"prices":{"data":[],"meta":{"paging":{"total":0,"limit":50}}},
 							"subscriptionLocalizations":{"data":[{"type":"subscriptionLocalizations","id":"sloc-2"}],"meta":{"paging":{"total":1,"limit":50}}},
 							"appStoreReviewScreenshot":{"data":{"type":"subscriptionAppStoreReviewScreenshots","id":"shot-2"}},
-							"subscriptionAvailability":{"data":null},
 							"planAvailabilities":{"data":[{"type":"subscriptionPlanAvailabilities","id":"plan-2"}],"meta":{"paging":{"total":1,"limit":50}}},
 							"introductoryOffers":{"data":[],"meta":{"paging":{"total":0,"limit":1}}},
 							"promotionalOffers":{"data":[],"meta":{"paging":{"total":0,"limit":1}}},
@@ -417,7 +419,6 @@ func TestFetchSubscriptions_CompoundSkipsRedundantCallsAndFallsBackWhereNeeded(t
 					{"type":"subscriptionLocalizations","id":"sloc-1","attributes":{"locale":"en-US","name":"Monthly","description":"Monthly access"}},
 					{"type":"subscriptionAppStoreReviewScreenshots","id":"shot-1","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}},
 					{"type":"subscriptionAppStoreReviewScreenshots","id":"shot-2","attributes":{}},
-					{"type":"subscriptionAvailabilities","id":"avail-1","attributes":{"availableInNewTerritories":true}},
 					{"type":"subscriptionPlanAvailabilities","id":"plan-1","attributes":{"planType":"UPFRONT","availableInNewTerritories":true}},
 					{"type":"subscriptionLocalizations","id":"sloc-2","attributes":{"name":"Annual","description":"Annual access"}},
 					{"type":"subscriptionPlanAvailabilities","id":"plan-2","attributes":{"availableInNewTerritories":false}}
@@ -439,6 +440,10 @@ func TestFetchSubscriptions_CompoundSkipsRedundantCallsAndFallsBackWhereNeeded(t
 			return buildsJSONResponse(http.StatusOK, `{"data":{"type":"subscriptionAppStoreReviewScreenshots","id":"shot-2","attributes":{"assetDeliveryState":{"state":"FAILED"}}}}`)
 		case "/v1/subscriptions/sub-draft/prices":
 			return buildsJSONResponse(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"p-1","relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}]}`)
+		case "/v1/subscriptions/sub-draft/subscriptionAvailability":
+			return buildsJSONResponse(http.StatusOK, `{"data":{"type":"subscriptionAvailabilities","id":"avail-1","attributes":{"availableInNewTerritories":true}}}`)
+		case "/v1/subscriptions/sub-unpriced/subscriptionAvailability":
+			return buildsJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`)
 		case "/v1/subscriptionAvailabilities/avail-1/availableTerritories":
 			return buildsJSONResponse(http.StatusOK, `{"data":[{"type":"territories","id":"USA"}]}`)
 		case "/v1/subscriptionGroups/group-1/subscriptionGroupLocalizations":
@@ -490,14 +495,14 @@ func TestFetchSubscriptions_CompoundSkipsRedundantCallsAndFallsBackWhereNeeded(t
 	defer mu.Unlock()
 	for path, want := range map[string]string{
 		"/v1/apps/app-1/subscriptionGroups":            "include=subscriptionGroupLocalizations&limit=200&limit%5BsubscriptionGroupLocalizations%5D=50",
-		"/v1/subscriptionGroups/group-1/subscriptions": "include=images%2Cprices%2CsubscriptionLocalizations%2CappStoreReviewScreenshot%2CsubscriptionAvailability%2CplanAvailabilities%2CintroductoryOffers%2CpromotionalOffers%2CwinBackOffers&limit=200&limit%5Bimages%5D=50&limit%5BintroductoryOffers%5D=1&limit%5BplanAvailabilities%5D=50&limit%5Bprices%5D=50&limit%5BpromotionalOffers%5D=1&limit%5BsubscriptionLocalizations%5D=50&limit%5BwinBackOffers%5D=1",
+		"/v1/subscriptionGroups/group-1/subscriptions": "include=images%2Cprices%2CsubscriptionLocalizations%2CappStoreReviewScreenshot%2CplanAvailabilities%2CintroductoryOffers%2CpromotionalOffers%2CwinBackOffers&limit=200&limit%5Bimages%5D=50&limit%5BintroductoryOffers%5D=1&limit%5BplanAvailabilities%5D=50&limit%5Bprices%5D=50&limit%5BpromotionalOffers%5D=1&limit%5BsubscriptionLocalizations%5D=50&limit%5BwinBackOffers%5D=1",
 	} {
 		if got := queries[path]; got != want {
 			t.Fatalf("%s query = %q, want %q", path, got, want)
 		}
 	}
-	if len(requests) != 14 {
-		t.Fatalf("expected 14 requests including the truncated group localizations, images, missing screenshot state, locale, and plan type, got %d: %v", len(requests), requests)
+	if len(requests) != 16 {
+		t.Fatalf("expected 16 requests including the availabilities, the truncated group localizations, images, missing screenshot state, locale, and plan type, got %d: %v", len(requests), requests)
 	}
 }
 

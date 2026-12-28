@@ -301,6 +301,16 @@ func TestGameCenterInputValidationReturnsUsageExitCode(t *testing.T) {
 			wantErr: "--id is required",
 		},
 		{
+			name:    "achievements update zero points is not ignored",
+			args:    []string{"game-center", "achievements", "update", "--id", "ach-1", "--reference-name", "Name", "--points", "0"},
+			wantErr: "--points must be between 1 and 100",
+		},
+		{
+			name:    "leaderboard-sets members set with only separators does not remove every member",
+			args:    []string{"game-center", "leaderboard-sets", "members", "set", "--set-id", "set-1", "--leaderboard-ids", " , ", "--confirm"},
+			wantErr: `--leaderboard-ids names no leaderboard; pass "" to remove all members`,
+		},
+		{
 			name:    "leaderboards update invalid formatter",
 			args:    []string{"game-center", "leaderboards", "update", "--id", "lb-1", "--formatter", "MONEY_WHOLE"},
 			wantErr: "--formatter must be one of: " + strings.Join(asc.ValidLeaderboardFormatters, ", "),

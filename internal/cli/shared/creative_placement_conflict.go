@@ -22,7 +22,7 @@ const (
 	creativePlacementExperimentInProgressHint    JSONHint = "An active product page optimization experiment prevents changing placements. Wait for the experiment to finish or stop it before retrying."
 	creativePlacementInvalidStateHint            JSONHint = "The target version or localization is not editable, or the library asset is still processing. Check the version state and inspect the asset with asc asset-library images view --id IMAGE_ID (or videos view --id VIDEO_ID) before retrying."
 	creativePlacementSwapRelationshipHint        JSONHint = "Inspect the current placement with asc asset-library placements view --id PLACEMENT_ID. Check its localization, media type and placement group against the replacement before retrying."
-	creativePlacementCreateRelationshipHint      JSONHint = "Verify the target localization, media ID, placement type, and placement group. Inspect accepted groups with asc asset-library specs --placement-type PLACEMENT_TYPE and existing placements with asc asset-library placements list --image-id IMAGE_ID (or --video-id VIDEO_ID)."
+	creativePlacementCreateRelationshipHint      JSONHint = "Verify the target localization, media ID, placement type, and placement group. Compare the asset's dimensions, and the group, with the ones asc asset-library specs --placement-type PLACEMENT_TYPE accepts, and check existing placements with asc asset-library placements list --image-id IMAGE_ID (or --video-id VIDEO_ID)."
 )
 
 func creativePlacementLimitHint(resource string) JSONHint {

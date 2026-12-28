@@ -21,7 +21,7 @@ import (
 const consoleSessionHelp = `Uses the Apple Account's asc web session, checked with CloudKit Console.
 Sign in once with asc cloudkit console login (or asc web auth login).`
 
-const consoleLoginHint = "Run `asc cloudkit console login`."
+const consoleLoginHint = "Run `asc cloudkit console login --apple-id EMAIL`."
 
 func consoleCommand(d *shared.Deps) *ffcli.Command {
 	return shared.NewGroupCommand(d, shared.GroupHelp{

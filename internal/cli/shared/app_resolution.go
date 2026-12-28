@@ -24,6 +24,16 @@ func IsAppStoreVersionString(value string) bool {
 	return appStoreVersionStringPattern.MatchString(value)
 }
 
+// RequireSingleFilterValue rejects a selector value that names one item but
+// holds a comma, which App Store Connect reads as a list of alternatives.
+// Report the error with UsageErr.
+func RequireSingleFilterValue(parameter, value string) error {
+	if !strings.Contains(value, ",") {
+		return nil
+	}
+	return WithDiagnostic(fmt.Errorf("%s takes one value, not a comma-separated list: %q", parameter, value), DiagnosticInvalidInput, parameter)
+}
+
 // ResolveAppStoreVersionIDAndState finds a version ID and state by version string and platform.
 func ResolveAppStoreVersionIDAndState(ctx context.Context, client *asc.Client, appID, version, platform string) (string, string, error) {
 	return ResolveAppStoreVersionIDAndStateWithFlag(ctx, client, appID, version, platform, "--version-id")
@@ -53,6 +63,9 @@ func VersionAndPlatformRetryCommand(version, platform string) string {
 }
 
 func resolveAppStoreVersionIDAndState(ctx context.Context, client *asc.Client, appID, version, platform, versionIDFlag string, retryCommand AppStoreVersionRetryCommand) (string, string, error) {
+	if err := RequireSingleFilterValue("--version", version); err != nil {
+		return "", "", UsageErr(err)
+	}
 	opts := []asc.AppStoreVersionsOption{
 		asc.WithAppStoreVersionsVersionStrings([]string{version}),
 		asc.WithAppStoreVersionsPlatforms([]string{platform}),

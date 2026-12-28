@@ -254,6 +254,10 @@ func askPromptSpec(input io.Reader, output io.Writer, width, height int, spec pr
 	}
 }
 
+// ErrPromptInterrupted reports that the user ended a prompt, for example with
+// Ctrl-C.
+var ErrPromptInterrupted error = promptInterruptError{}
+
 type promptInterruptError struct{}
 
 func (promptInterruptError) Error() string { return "interrupt" }
@@ -262,7 +266,7 @@ func (promptInterruptError) Unwrap() error { return io.EOF }
 
 func promptReadError(err error) error {
 	if errors.Is(err, io.EOF) {
-		return promptInterruptError{}
+		return ErrPromptInterrupted
 	}
 	return fmt.Errorf("read prompt response: %w", err)
 }

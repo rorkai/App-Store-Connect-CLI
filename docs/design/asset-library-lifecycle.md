@@ -29,8 +29,8 @@ All updates send only the observed attribute. Archive and delete require
 --confirm. Delete eligibility and asset/submission state restrictions are
 validated by Apple; placement removal is a separate operation. The commands do
 not submit App Review or publish a release. Video poster updates affect every
-use of the library video. Timecodes accept HH:MM:SS:FF or HH:MM:SS.mmm;
-frame values are not interpreted as a particular playback frame rate.
+use of the library video. Timecodes are HH:MM:SS:FF, where FF is a frame
+number; App Store Connect refuses milliseconds.
 
 Reads preserve provider envelopes. Mutations return registered camelCase
 receipts (assetId, assetType, action, and the submitted attribute), with stdout

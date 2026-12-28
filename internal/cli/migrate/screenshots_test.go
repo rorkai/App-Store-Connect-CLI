@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -248,6 +249,30 @@ func TestDiscoverScreenshotPlan_NormalizesLocale(t *testing.T) {
 	}
 	if len(plans[0].Files) != 1 {
 		t.Fatalf("expected 1 screenshot file, got %d", len(plans[0].Files))
+	}
+}
+
+// Catches 10.png landing second on the store page.
+func TestDiscoverScreenshotPlanOrdersNumberedFiles(t *testing.T) {
+	root := t.TempDir()
+	localeDir := filepath.Join(root, "en-US")
+	if err := os.MkdirAll(localeDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"1.png", "2.png", "10.png"}
+	for _, name := range want {
+		writePNG(t, filepath.Join(localeDir, name), 1242, 2688)
+	}
+	plans, _, err := discoverScreenshotPlanWithOpenFiles(migrateTestDeps(), root, false)
+	if err != nil || len(plans) != 1 {
+		t.Fatalf("plans = %+v, err = %v", plans, err)
+	}
+	var got []string
+	for _, path := range plans[0].Files {
+		got = append(got, filepath.Base(path))
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("files = %v, want %v", got, want)
 	}
 }
 

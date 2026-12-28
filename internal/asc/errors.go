@@ -305,6 +305,7 @@ func RequiredAgreementRecoveryHint(err error) string {
 // APIErrorEntry is one entry of Apple's errors[] array.
 type APIErrorEntry struct {
 	Code   string
+	Title  string
 	Detail string
 	// Pointer is the entry's source.pointer, such as /data/attributes/socialMedia.
 	Pointer string
@@ -313,8 +314,10 @@ type APIErrorEntry struct {
 // APIAssociatedError represents an additional actionable error returned
 // under errors[].meta.associatedErrors in App Store Connect responses.
 type APIAssociatedError struct {
-	Code   string
-	Detail string
+	Code    string
+	Title   string
+	Detail  string
+	Pointer string
 }
 
 func (e *APIError) Error() string {
@@ -335,11 +338,17 @@ func (e *APIError) Error() string {
 		baseMessage = "API error"
 	}
 
+	firstMessage := detail
+	if detail == "" && len(e.Entries) > 0 {
+		baseMessage = apiErrorText("", baseMessage, "", e.Entries[0].Pointer)
+		firstMessage = baseMessage
+	}
+
 	sections := []string{baseMessage}
 	if associated := formatAssociatedErrors(e.AssociatedErrors); associated != "" {
 		sections = append(sections, associated)
 	}
-	if additional := formatAdditionalErrors(e.Entries, detail); additional != "" {
+	if additional := formatAdditionalErrors(e.Entries, firstMessage); additional != "" {
 		sections = append(sections, additional)
 	}
 	if remediation := strings.TrimSpace(SanitizeTerminalText(e.Remediation)); remediation != "" {
@@ -355,22 +364,35 @@ func (e *APIError) HTTPStatusCode() int {
 	return e.StatusCode
 }
 
+// apiErrorText returns the detail of an error entry. Without one, it returns
+// the title, or else the code, with the field the entry points to.
+func apiErrorText(detail, title, code, pointer string) string {
+	if detail = strings.TrimSpace(SanitizeTerminalText(detail)); detail != "" {
+		return detail
+	}
+	text := strings.TrimSpace(SanitizeTerminalText(title))
+	if text == "" {
+		text = strings.TrimSpace(SanitizeTerminalText(code))
+	}
+	if pointer = strings.TrimSpace(SanitizeTerminalText(pointer)); text != "" && pointer != "" {
+		text += " (" + pointer + ")"
+	}
+	return text
+}
+
 const maxAdditionalAPIErrors = 5
 
 // formatAdditionalErrors lists the errors[] entries after the first, because
 // Apple can put the actionable cause in a later entry.
-func formatAdditionalErrors(entries []APIErrorEntry, firstDetail string) string {
+func formatAdditionalErrors(entries []APIErrorEntry, firstMessage string) string {
 	if len(entries) < 2 {
 		return ""
 	}
 
-	seen := map[string]bool{firstDetail: true, "": true}
+	seen := map[string]bool{firstMessage: true, "": true}
 	messages := make([]string, 0, len(entries)-1)
 	for _, entry := range entries[1:] {
-		message := strings.TrimSpace(SanitizeTerminalText(entry.Detail))
-		if message == "" {
-			message = strings.TrimSpace(SanitizeTerminalText(entry.Code))
-		}
+		message := apiErrorText(entry.Detail, entry.Title, entry.Code, entry.Pointer)
 		if seen[message] {
 			continue
 		}
@@ -415,13 +437,8 @@ func formatAssociatedErrors(values map[string][]APIAssociatedError) string {
 		lines = append(lines, fmt.Sprintf("Associated errors for %s:", resource))
 
 		for _, entry := range entries {
-			entryDetail := strings.TrimSpace(SanitizeTerminalText(entry.Detail))
-			entryCode := strings.TrimSpace(SanitizeTerminalText(entry.Code))
-			switch {
-			case entryDetail != "":
-				lines = append(lines, fmt.Sprintf("  - %s", entryDetail))
-			case entryCode != "":
-				lines = append(lines, fmt.Sprintf("  - %s", entryCode))
+			if text := apiErrorText(entry.Detail, entry.Title, entry.Code, entry.Pointer); text != "" {
+				lines = append(lines, "  - "+text)
 			}
 		}
 

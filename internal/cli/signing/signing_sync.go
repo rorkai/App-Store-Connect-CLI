@@ -275,11 +275,18 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			if err := validateSigningSyncLifecycleFlags(d, profType, storageSelection.kind, *deviceIDs, *renewExpired, *forceForNewDevices, *includeMacInProfiles); err != nil {
 				return err
 			}
+			blankDevices := shared.FlagProvided(fs, "device") && len(shared.SplitCSV(*deviceIDs)) == 0
+			if blankDevices && *forceForNewDevices {
+				return d.InvalidUsageError("--device must not be empty with --force-for-new-devices; omit it to use every enabled device")
+			}
 			if err := rejectDeviceWithoutCreateMissing(d, *deviceIDs, *createMissing || *renewExpired || *forceForNewDevices); err != nil {
 				return err
 			}
-			if *createMissing && !*forceForNewDevices && isDevelopmentProfile(profType) && strings.TrimSpace(*deviceIDs) == "" {
+			if *createMissing && !*forceForNewDevices && isDevelopmentProfile(profType) && (blankDevices || strings.TrimSpace(*deviceIDs) == "") {
 				return d.MissingUsageError("--device is required for development profiles with --create-missing")
+			}
+			if blankDevices && *renewExpired && isDeviceProfileType(profType) {
+				return d.InvalidUsageError("--device must not be empty with --renew-expired; omit it to keep the enabled devices of the expired profile")
 			}
 			identityInput := strings.TrimSpace(*identityPath)
 			privateKeyInput := strings.TrimSpace(*privateKeyPath)

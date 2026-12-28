@@ -43,6 +43,7 @@ type ReviewSubmissionItemRelationships struct {
 	contentLinkages                 int           `json:"-"`
 	appVersionLinkageKnown          bool          `json:"-"`
 	iapVersionLinkageKnown          bool          `json:"-"`
+	backgroundAssetVersionUnset     bool          `json:"-"`
 	AppStoreVersion                 *Relationship `json:"appStoreVersion,omitempty"`
 	AppCustomProductPageVersion     *Relationship `json:"appCustomProductPageVersion,omitempty"`
 	AppAssetLibraryImage            *Relationship `json:"appAssetLibraryImage,omitempty"`
@@ -65,6 +66,12 @@ type ReviewSubmissionItemRelationships struct {
 // VersionLinkagesKnown reports whether both requested version linkages were returned.
 func (r *ReviewSubmissionItemRelationships) VersionLinkagesKnown() bool {
 	return r != nil && r.appVersionLinkageKnown && r.iapVersionLinkageKnown
+}
+
+// BackgroundAssetVersionUnset reports an explicit data:null linkage, which App
+// Store Connect uses for an item that holds something else.
+func (r *ReviewSubmissionItemRelationships) BackgroundAssetVersionUnset() bool {
+	return r != nil && r.backgroundAssetVersionUnset
 }
 
 // HasConflictingContentLinkages reports contradictory item content identities.
@@ -91,6 +98,7 @@ func (r *ReviewSubmissionItemRelationships) UnmarshalJSON(data []byte) error {
 	}
 	r.appVersionLinkageKnown = len(raw["appStoreVersion"].Data) > 0
 	r.iapVersionLinkageKnown = len(raw["inAppPurchaseVersion"].Data) > 0
+	r.backgroundAssetVersionUnset = string(raw["backgroundAssetVersion"].Data) == "null"
 	return nil
 }
 

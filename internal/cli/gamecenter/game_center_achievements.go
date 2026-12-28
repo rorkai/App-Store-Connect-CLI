@@ -327,7 +327,7 @@ Examples:
 				hasUpdate = true
 			}
 
-			if *points != 0 {
+			if shared.FlagProvided(fs, "points") {
 				if *points < 1 || *points > 100 {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --points must be between 1 and 100")
 					return flag.ErrHelp

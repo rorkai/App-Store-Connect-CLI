@@ -61,8 +61,11 @@ func TestBetaGroupsCreateSendsDistributionControls(t *testing.T) {
 		name           string
 		args           []string
 		wantAttributes string
+		wantStderr     string
 	}{
 		{
+			// Live App Store Connect accepted --access-all-builds for an
+			// external group and answered hasAccessToAllBuilds null.
 			name: "enabled",
 			args: []string{
 				"--name", "Public Preview",
@@ -73,6 +76,7 @@ func TestBetaGroupsCreateSendsDistributionControls(t *testing.T) {
 				"--feedback-enabled",
 			},
 			wantAttributes: `{"name":"Public Preview","hasAccessToAllBuilds":true,"publicLinkEnabled":true,"publicLinkLimitEnabled":true,"publicLinkLimit":250,"feedbackEnabled":true}`,
+			wantStderr:     "Warning: --access-all-builds had no effect on group \"bg-3\": only internal groups can get every build. Add builds with asc builds add-groups --build-id BUILD_ID --group \"bg-3\"\n",
 		},
 		{
 			name: "explicit false",
@@ -95,15 +99,15 @@ func TestBetaGroupsCreateSendsDistributionControls(t *testing.T) {
 
 			reg := asctest.NewRegistry(t)
 			reg.Register(asctest.POST("/v1/betaGroups").JSONBody(`{"data":{"type":"betaGroups","attributes":`+test.wantAttributes+`,"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`),
-				asctest.JSON(http.StatusCreated, `{"data":{"type":"betaGroups","id":"bg-3","attributes":{"name":"Public Preview"}}}`))
+				asctest.JSON(http.StatusCreated, `{"data":{"type":"betaGroups","id":"bg-3","attributes":{"name":"Public Preview","hasAccessToAllBuilds":null}}}`))
 
 			_, stderr, err := runRootWithDeps(t, stubClient(t, reg), append([]string{"testflight", "groups", "create", "--app", "app-1"}, test.args...)...)
 			if err != nil {
 				t.Fatalf("run error: %v", err)
 			}
 
-			if stderr != "" {
-				t.Fatalf("expected empty stderr, got %q", stderr)
+			if stderr != test.wantStderr {
+				t.Fatalf("stderr = %q, want %q", stderr, test.wantStderr)
 			}
 			if callCount := len(reg.Requests()); callCount != 1 {
 				t.Fatalf("expected one create request, got %d", callCount)
@@ -147,6 +151,23 @@ func TestBetaGroupsCreateRejectsInternalPublicLinkControlsBeforeRequest(t *testi
 				t.Fatalf("expected no requests, got %d", callCount)
 			}
 		})
+	}
+}
+
+// Live App Store Connect answered 422 "Cannot add internal group to a build"
+// for this combination and still created the group.
+func TestBetaGroupsCreateRejectsBuildsForAllBuildsGroupBeforeRequest(t *testing.T) {
+	assertUsageExitWithDeps(t, nil, []string{"testflight", "groups", "create", "--app", "app-1", "--name", "Staff", "--internal", "--access-all-builds", "--build-id", "build-1"},
+		"--build-id cannot be used with --internal --access-all-builds: such a group already gets every build")
+}
+
+func TestBetaGroupsCreateExplainsRefusedApp(t *testing.T) {
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.POST("/v1/betaGroups"),
+		asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value"}]}`))
+	_, stderr, code := runWithDeps(t, stubClient(t, reg), "testflight", "groups", "create", "--app", "app-1", "--name", "Beta")
+	if code == 0 || !strings.Contains(stderr, "If the app was just created, TestFlight may still be getting it ready: wait about 30 seconds and run the same command again.") {
+		t.Fatalf("code = %d, stderr = %q", code, stderr)
 	}
 }
 
@@ -251,6 +272,25 @@ func TestBetaGroupsCreateSendsRelationshipsInOneRequest(t *testing.T) {
 	}
 }
 
+// Apple reads a comma in filter[name] as OR, so the lookups around a create read
+// the app's groups instead and still find a group with a comma in its name.
+func TestBetaGroupsCreateFailureFindsPartialGroupWithCommaInName(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "fields[betaGroups]=name", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"bg-staff","attributes":{"name":"Staff"}}],"links":{}}`))
+	reg.Register(asctest.POST("/v1/betaGroups"),
+		asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'builds' with id 'missing-build'"}]}`))
+	reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "fields[betaGroups]=name", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"bg-staff","attributes":{"name":"Staff"}},{"type":"betaGroups","id":"bg-partial","attributes":{"name":"Staff,Family"}}],"links":{}}`))
+
+	_, _, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "groups", "create", "--app", "app-1", "--name", "Staff,Family", "--build-id", "missing-build")
+	if err == nil || !strings.Contains(err.Error(), `created group "bg-partial" despite the failure`) {
+		t.Fatalf("error = %v, want the created group named", err)
+	}
+}
+
 // Live App Store Connect created the group even though the create request
 // failed with 404 for a missing build, so the error must name that group. A
 // same-name group that existed before the create must never be called new.
@@ -276,6 +316,7 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 		getsBefore   int // lookups expected before the POST; 0 means 1
 		want         []string
 		notWant      []string
+		wantJSONHint string
 	}{
 		{
 			name:         "group appears only after the failed create",
@@ -291,6 +332,7 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 				`asc testflight groups add-testers --group "bg-partial" --tester "tester-1"`,
 				`asc testflight groups delete --id "bg-partial" --confirm`,
 			},
+			wantJSONHint: "App Store Connect created the group despite the failure",
 		},
 		{
 			name:         "same-name group existed before the create",
@@ -312,6 +354,7 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 			getsBefore:   2,
 			want:         []string{`App Store Connect created group "bg-partial" despite the failure`},
 			notWant:      []string{`"bg-old"`},
+			wantJSONHint: "App Store Connect created the group despite the failure",
 		},
 		{
 			name:         "post-create lookup fails",
@@ -325,6 +368,7 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 				"App Store Connect may have created the group anyway",
 				`asc testflight groups list --app "app-1" --name ` + shared.ShellQuoteFlagValueOr("Beta $1", "GROUP_NAME"),
 			},
+			wantJSONHint: "App Store Connect may have created the group despite the failure",
 		},
 		{
 			name:         "pre-create lookup fails",
@@ -338,7 +382,17 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 				"App Store Connect may have created the group anyway",
 				`asc testflight groups list --app "app-1" --name ` + shared.ShellQuoteFlagValueOr("Beta $1", "GROUP_NAME"),
 			},
-			notWant: []string{"created group", "delete"},
+			notWant:      []string{"created group", "delete"},
+			wantJSONHint: "App Store Connect may have created the group despite the failure",
+		},
+		{
+			name:         "key may not create groups",
+			lookups:      []string{""},
+			createStatus: http.StatusForbidden,
+			createBody:   `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"This request is forbidden for security reasons","detail":"The API key in use does not allow this request"}]}`,
+			wantErr:      asc.ErrForbidden,
+			wantGets:     1,
+			notWant:      []string{"created"},
 		},
 	}
 
@@ -383,6 +437,9 @@ func TestBetaGroupsCreateFailureWithRelationshipsReportsPartialCreate(t *testing
 				if strings.Contains(err.Error(), notWant) {
 					t.Errorf("error should not contain %q:\n%s", notWant, err)
 				}
+			}
+			if hint := shared.JSONRecoveryHint(err); !strings.HasPrefix(hint, test.wantJSONHint) || (hint == "") != (test.wantJSONHint == "") {
+				t.Errorf("JSON hint = %q, want %q", hint, test.wantJSONHint)
 			}
 			gets, posts := 0, 0
 			for _, req := range reg.Requests() {

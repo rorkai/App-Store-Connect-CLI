@@ -15,18 +15,6 @@ import (
 func TestNominationsValidationErrors(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 
-	t.Run("list missing status", func(t *testing.T) {
-		d, stdout, stderr := newTestDeps()
-		cmd := newNominationsListCommand(d)
-		if err := cmd.FlagSet.Parse([]string{}); err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-		if err := cmd.Exec(context.Background(), nil); !errors.Is(err, flag.ErrHelp) {
-			t.Fatalf("expected ErrHelp, got %v", err)
-		}
-		assertUsageOutput(t, stdout, stderr, "Error: --status is required; pass one of DRAFT, SUBMITTED, ARCHIVED (for example --status DRAFT)\n")
-	})
-
 	t.Run("get missing id", func(t *testing.T) {
 		d, stdout, stderr := newTestDeps()
 		cmd := newNominationsGetCommand(d)

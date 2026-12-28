@@ -380,6 +380,14 @@ func TestDoctorHasAppStorePreparationIssueUsesFailedErrorActions(t *testing.T) {
 	if !doctorHasAppStorePreparationIssue(result) {
 		t.Fatal("failed error action's App Store preparation issue was not detected")
 	}
+
+	result.Actions[1].Issues[0] = asc.XcodeCloudDoctorIssue{
+		IssueType: "TEST_FAILURE",
+		Message:   "XCTAssertTrue failed - missing App Store Connect button",
+	}
+	if doctorHasAppStorePreparationIssue(result) {
+		t.Fatal("a failed test that mentions App Store Connect must not be treated as an App Store preparation issue")
+	}
 }
 
 func TestAnalyzeDoctorLogBundleRejectsUninspectableBundles(t *testing.T) {

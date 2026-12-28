@@ -32,9 +32,8 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if strings.TrimSpace(*testerID) == "" && strings.TrimSpace(*email) == "" {
-				fmt.Fprintln(d.IO.ErrOut, "Error: --id or --email is required")
-				return shared.MissingRequiredUsageError("")
+			if err := validateTesterSelector(d, *testerID, *email); err != nil {
+				return err
 			}
 			if strings.TrimSpace(*email) != "" {
 				if err := validateSandboxEmail(*email); err != nil {
@@ -90,9 +89,8 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if strings.TrimSpace(*testerID) == "" && strings.TrimSpace(*email) == "" {
-				fmt.Fprintln(d.IO.ErrOut, "Error: --id or --email is required")
-				return shared.MissingRequiredUsageError("")
+			if err := validateTesterSelector(d, *testerID, *email); err != nil {
+				return err
 			}
 			if strings.TrimSpace(*email) != "" {
 				if err := validateSandboxEmail(*email); err != nil {
@@ -175,9 +173,8 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if strings.TrimSpace(*testerID) == "" && strings.TrimSpace(*email) == "" {
-				fmt.Fprintln(d.IO.ErrOut, "Error: --id or --email is required")
-				return shared.MissingRequiredUsageError("")
+			if err := validateTesterSelector(d, *testerID, *email); err != nil {
+				return err
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err

@@ -144,6 +144,15 @@ func betaGroupNameMatches(groups *asc.BetaGroupsResponse, group string, normaliz
 	return matches
 }
 
+// requireOneTesterEmail rejects a list of addresses. App Store Connect reads a
+// comma in filter[email] as OR and would answer with whichever tester exists.
+func requireOneTesterEmail(d *shared.Deps, email string) error {
+	if !strings.Contains(email, ",") {
+		return nil
+	}
+	return shared.WithDiagnostic(d.InvalidUsageError("--email takes one address, not a comma-separated list"), shared.DiagnosticInvalidInput, "--email")
+}
+
 func findBetaTesterIDByEmail(ctx context.Context, client *asc.Client, appID, email string) (string, error) {
 	tester, err := findBetaTesterByEmail(ctx, client, appID, email)
 	if err != nil {

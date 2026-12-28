@@ -272,8 +272,12 @@ func TestSubscriptionsPricingMonthlyCommitmentEnableValidatesAllUpfrontPricesBef
 		case req.URL.Path == "/v1/subscriptions/8000000001" && req.Method == http.MethodGet:
 			return jsonResponse(http.StatusOK, `{"data":{"type":"subscriptions","id":"8000000001","attributes":{"subscriptionPeriod":"ONE_YEAR"}}}`)
 		case req.URL.Path == "/v1/subscriptions/8000000001/prices" && req.Method == http.MethodGet:
-			if got := req.URL.Query().Get("filter[planType]"); got != "UPFRONT" {
-				t.Fatalf("expected UPFRONT price query, got %q", got)
+			switch got := req.URL.Query().Get("filter[planType]"); got {
+			case "MONTHLY":
+				return jsonResponse(http.StatusOK, `{"data":[],"links":{"next":""}}`)
+			case "UPFRONT":
+			default:
+				t.Fatalf("unexpected plan type filter %q", got)
 			}
 			upfrontQueries++
 			return jsonResponse(http.StatusOK, `{
@@ -1024,9 +1028,18 @@ func TestSubscriptionsPricingMonthlyCommitmentEnableOmitsPlanTypeOnUpdate(t *tes
 								"territory":{"data":{"type":"territories","id":"DEU"}},
 								"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-upfront-deu"}}
 							}
+						},
+						{
+							"type":"subscriptionPrices","id":"price-upfront-fra",
+							"attributes":{"startDate":"2024-01-01"},
+							"relationships":{
+								"territory":{"data":{"type":"territories","id":"FRA"}},
+								"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-upfront-fra"}}
+							}
 						}
 					],
 					"included":[
+						{"type":"subscriptionPricePoints","id":"pp-upfront-fra","attributes":{"customerPrice":"75.00"}},
 						{"type":"subscriptionPricePoints","id":"pp-upfront-nor","attributes":{"customerPrice":"120.00"}},
 						{"type":"subscriptionPricePoints","id":"pp-upfront-deu","attributes":{"customerPrice":"120.00"}},
 						{"type":"territories","id":"NOR","attributes":{"currency":"NOK"}},
@@ -1043,9 +1056,17 @@ func TestSubscriptionsPricingMonthlyCommitmentEnableOmitsPlanTypeOnUpdate(t *tes
 							"territory":{"data":{"type":"territories","id":"NOR"}},
 							"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-monthly"}}
 						}
+					},{
+						"type":"subscriptionPrices","id":"price-monthly-fra",
+						"attributes":{"startDate":"2099-01-01"},
+						"relationships":{
+							"territory":{"data":{"type":"territories","id":"FRA"}},
+							"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-monthly-fra"}}
+						}
 					}],
 					"included":[
-						{"type":"subscriptionPricePoints","id":"pp-monthly","attributes":{"customerPrice":"10.00"}}
+						{"type":"subscriptionPricePoints","id":"pp-monthly","attributes":{"customerPrice":"10.00"}},
+						{"type":"subscriptionPricePoints","id":"pp-monthly-fra","attributes":{"customerPrice":"8.99"}}
 					],
 					"links":{"next":""}
 				}`)
@@ -1074,7 +1095,7 @@ func TestSubscriptionsPricingMonthlyCommitmentEnableOmitsPlanTypeOnUpdate(t *tes
 			if got := req.URL.Query().Get("limit"); got != "200" {
 				t.Fatalf("expected territory relationship limit 200, got %q", got)
 			}
-			return jsonResponse(http.StatusOK, `{"data":[{"type":"territories","id":"DEU"}],"links":{"next":""}}`)
+			return jsonResponse(http.StatusOK, `{"data":[{"type":"territories","id":"DEU"},{"type":"territories","id":"FRA"}],"links":{"next":""}}`)
 		case req.URL.Path == "/v1/subscriptionPlanAvailabilities/plan-1" && req.Method == http.MethodPatch:
 			var payload struct {
 				Data struct {
@@ -1111,7 +1132,7 @@ func TestSubscriptionsPricingMonthlyCommitmentEnableOmitsPlanTypeOnUpdate(t *tes
 		"--subscription-id", "8000000001",
 		"--price", "10.00",
 		"--price-territory", "Norway",
-		"--territories", "Norway",
+		"--territories", "Norway,NOR,NO",
 	}); err != nil {
 		t.Fatalf("parse error: %v", err)
 	}
@@ -1124,10 +1145,10 @@ func TestSubscriptionsPricingMonthlyCommitmentEnableOmitsPlanTypeOnUpdate(t *tes
 	if sentAvailableInNewTerritories {
 		t.Fatal("MONTHLY update payload must not include availableInNewTerritories")
 	}
-	if got := strings.Join(updatedTerritoryIDs, ","); got != "DEU,NOR" {
-		t.Fatalf("expected enable to preserve DEU while adding NOR, got %q", got)
+	if got := strings.Join(updatedTerritoryIDs, ","); got != "DEU,FRA,NOR" {
+		t.Fatalf("expected enable to preserve DEU and FRA while adding NOR, got %q", got)
 	}
 	if got := strings.Join(createdMonthlyTerritoryIDs, ","); got != "DEU" {
-		t.Fatalf("expected enable to configure the preserved DEU monthly price, got %q", got)
+		t.Fatalf("expected enable to price only DEU, which has no monthly price yet, and leave FRA at its scheduled one, got %q", got)
 	}
 }

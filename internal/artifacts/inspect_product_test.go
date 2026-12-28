@@ -106,6 +106,22 @@ func TestInspectPKGReadsProductArchive(t *testing.T) {
 	}
 }
 
+func TestInspectPKGProductArchiveSkipsNestedHelperApp(t *testing.T) {
+	const helper = "./Demo.app/Contents/Library/LoginItems/Helper.app"
+	info := strings.Replace(productPackageInfo, `<bundle path="./Demo.app"`, `<bundle path="`+helper+`" id="com.example.helper" CFBundleVersion="2"/><bundle path="./Demo.app"`, 1)
+	helperPlist := bytes.ReplaceAll(productAppPlist(t), []byte("com.example.demo"), []byte("com.example.helper"))
+	payload := demoPayload(t, productAppPlist(t), artifactstest.CPIOEntry{Name: helper + "/Contents/Info.plist", Data: helperPlist})
+	pkg := productArchive(t, payload, map[string][]byte{"Demo.pkg/PackageInfo": []byte(info)})
+
+	manifest, err := inspectPKG(bytes.NewReader(pkg), int64(len(pkg)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if manifest.BundleID != "com.example.demo" || manifest.BuildNumber != "57" {
+		t.Fatalf("bundle ID %q build %q, want the enclosing app", manifest.BundleID, manifest.BuildNumber)
+	}
+}
+
 func TestInspectPKGProductArchiveFallsBackToPackageInfoWhenPayloadIsUnreadable(t *testing.T) {
 	for name, payload := range map[string][]byte{
 		"pbzx":      append([]byte("pbzx"), make([]byte, 32)...),

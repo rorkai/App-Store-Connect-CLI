@@ -3,6 +3,7 @@ package insights
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -56,6 +57,32 @@ func TestFetchAppSalesReportsOverlapsAppLookup(t *testing.T) {
 	}
 	if scope.AppSKU != "APP" || metrics[0].UnitsTotal != 2 || metrics[1].UnitsTotal != 2 {
 		t.Fatalf("scope=%+v metrics=%+v", scope, metrics)
+	}
+}
+
+type readerFunc func([]byte) (int, error)
+
+func (f readerFunc) Read(p []byte) (int, error) { return f(p) }
+
+func TestFetchAppSalesReportsReturnsCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	client := newInsightsTestClient(t, func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/v1/apps/123" {
+			return jsonInsightsResponse(req, `{"data":{"type":"apps","id":"123","attributes":{"sku":"APP"}}}`), nil
+		}
+		// A report body is read only after the app lookup succeeded.
+		body := readerFunc(func([]byte) (int, error) {
+			cancel()
+			return 0, context.Canceled
+		})
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(body), Request: req}, nil
+	})
+
+	params := salesSummaryReportParams("V", asc.SalesReportFrequencyDaily, "2026-02-01")
+	_, _, _, err := fetchAppSalesReports(ctx, client, "123", [2]asc.SalesReportParams{params, params}, false)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want the cancellation", err)
 	}
 }
 

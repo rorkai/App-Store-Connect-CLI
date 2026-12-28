@@ -177,7 +177,7 @@ func notifyUntil(ctx context.Context, d *shared.Deps, target, appID, until strin
 // rather than print an approximation.
 func resolveNextCommands(resp *dashboardResponse, appID string, platform string) []asc.StatusNextCommand {
 	commands := []asc.StatusNextCommand{}
-	rootFlags, ok := shared.RootFlagsForReinvocation()
+	rootFlags, ok := shared.RootFlagsForNextCommand()
 	if !ok {
 		return commands
 	}

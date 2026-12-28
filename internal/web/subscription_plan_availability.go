@@ -155,26 +155,26 @@ func (c *Client) CreateSubscriptionPlanAvailability(ctx context.Context, subscri
 }
 
 // RemoveSubscriptionPlanAvailabilityFromSale clears all available territories for a subscription plan availability.
-func (c *Client) RemoveSubscriptionPlanAvailabilityFromSale(ctx context.Context, planAvailabilityID string) (*SubscriptionPlanAvailability, error) {
+// Apple does not support availableInNewTerritories on a MONTHLY plan.
+func (c *Client) RemoveSubscriptionPlanAvailabilityFromSale(ctx context.Context, planAvailabilityID, planType string) (*SubscriptionPlanAvailability, error) {
 	planAvailabilityID = strings.TrimSpace(planAvailabilityID)
 	if planAvailabilityID == "" {
 		return nil, fmt.Errorf("subscription plan availability id is required")
 	}
 
-	requestBody := map[string]any{
-		"data": map[string]any{
-			"type": "subscriptionPlanAvailabilities",
-			"id":   planAvailabilityID,
-			"attributes": map[string]bool{
-				"availableInNewTerritories": false,
-			},
-			"relationships": map[string]any{
-				"availableTerritories": map[string]any{
-					"data": []any{},
-				},
+	data := map[string]any{
+		"type": "subscriptionPlanAvailabilities",
+		"id":   planAvailabilityID,
+		"relationships": map[string]any{
+			"availableTerritories": map[string]any{
+				"data": []any{},
 			},
 		},
 	}
+	if !strings.EqualFold(strings.TrimSpace(planType), "MONTHLY") {
+		data["attributes"] = map[string]bool{"availableInNewTerritories": false}
+	}
+	requestBody := map[string]any{"data": data}
 
 	path := "/subscriptionPlanAvailabilities/" + url.PathEscape(planAvailabilityID)
 	responseBody, err := c.doRequest(ctx, http.MethodPatch, path, requestBody)

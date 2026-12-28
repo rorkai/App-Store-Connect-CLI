@@ -121,6 +121,9 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("optimize search plan: Apple Ads: %w", err)
 			}
+			if err := ctx.Err(); err != nil {
+				return fmt.Errorf("optimize search plan: %w", err)
+			}
 
 			report := buildSearchPlan(searchPlanBuildInput{
 				GeneratedAt: d.Now().UTC().Format(time.RFC3339),

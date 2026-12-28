@@ -253,6 +253,7 @@ func parseResolvedIAPPricePageIncluded(raw json.RawMessage) (map[string]iapPrice
 			value := iapPricePointValue{
 				CustomerPrice: strings.TrimSpace(attrs.CustomerPrice),
 				Proceeds:      strings.TrimSpace(attrs.Proceeds),
+				resourceID:    strings.TrimSpace(item.ID),
 			}
 			if value.CustomerPrice == "" && value.Proceeds == "" {
 				continue
@@ -320,7 +321,7 @@ func resolvedIAPPriceCandidateFromResource(
 	return entry, shared.ResolvedPriceRow{
 		Territory:     territoryID,
 		PriceID:       strings.TrimSpace(item.ID),
-		PricePointID:  pricePointID,
+		PricePointID:  value.resourceID,
 		CustomerPrice: value.CustomerPrice,
 		Currency:      currency,
 		Proceeds:      value.Proceeds,

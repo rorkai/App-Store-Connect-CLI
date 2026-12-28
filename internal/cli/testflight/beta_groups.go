@@ -2,8 +2,10 @@ package testflight
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -241,7 +243,8 @@ GET /v1/apps/{id}/betaGroups accepts only limit and fields[betaGroups], so
 with filter[app]. Those filters are applied by App Store Connect. For ordinary
 one-page filtered and global listings, --limit is the page size. The stable
 app-scoped --internal/--external aggregate fetches with the maximum page size
-of 200 before applying --limit as the final cap. --name matches the exact group name;
+of 200 before applying --limit as the final cap. --name matches the exact group name,
+also when that name contains a comma (with --app);
 when an app-scoped name with spaces matches nothing, it is retried with the
 app's spelling, such as the default group's non-breaking space.
 The top-level endpoint also supports --id, --public-link-enabled,
@@ -561,8 +564,26 @@ Examples:
 			if internalFilter != nil {
 				opts = append(opts, asc.WithBetaGroupsIsInternal(*internalFilter))
 			}
-			if nameValue != "" {
-				opts = append(opts, asc.WithBetaGroupsName(nameValue))
+			// Apple reads a comma in filter[name] as OR, so a group whose own
+			// name has one is selected by ID.
+			filterIDs, nameFilter := idValues, nameValue
+			if strings.Contains(nameValue, ",") && !*global {
+				named, err := appBetaGroupsNamed(requestCtx, client, resolvedAppID, nameValue)
+				if err != nil {
+					return fmt.Errorf("beta-groups list: %w", err)
+				}
+				var namedIDs []string
+				for _, group := range preferExactBetaGroupName(named, nameValue) {
+					if len(idValues) == 0 || slices.Contains(idValues, group.ID) {
+						namedIDs = append(namedIDs, group.ID)
+					}
+				}
+				if len(namedIDs) > 0 {
+					filterIDs, nameFilter = namedIDs, ""
+				}
+			}
+			if nameFilter != "" {
+				opts = append(opts, asc.WithBetaGroupsName(nameFilter))
 			}
 			if sortValue != "" {
 				opts = append(opts, asc.WithBetaGroupsSort(sortValue))
@@ -573,8 +594,8 @@ Examples:
 			if publicLinkLimitEnabledValue != nil {
 				opts = append(opts, asc.WithBetaGroupsPublicLinkLimitEnabled(*publicLinkLimitEnabledValue))
 			}
-			if len(idValues) > 0 {
-				opts = append(opts, asc.WithBetaGroupsIDs(idValues))
+			if len(filterIDs) > 0 {
+				opts = append(opts, asc.WithBetaGroupsIDs(filterIDs))
 			}
 			if publicLinkValue != "" {
 				opts = append(opts, asc.WithBetaGroupsPublicLink(publicLinkValue))
@@ -615,14 +636,20 @@ Examples:
 			// app-scoped name with spaces finds nothing, retry with Apple's spelling.
 			firstPage := func(ctx context.Context, pageOpts ...asc.BetaGroupsOption) (asc.PaginatedResponse, error) {
 				page, err := listPage(ctx, pageOpts...)
-				if err != nil || *global || !strings.ContainsFunc(nameValue, unicode.IsSpace) || len(page.(*asc.BetaGroupsResponse).Data) > 0 {
+				if err != nil || *global || !strings.ContainsFunc(nameFilter, unicode.IsSpace) || len(page.(*asc.BetaGroupsResponse).Data) > 0 {
 					return page, err
 				}
-				appleName, err := appleBetaGroupNameSpelling(ctx, d, client, resolvedAppID, nameValue)
-				if err != nil || appleName == "" {
+				named, err := appBetaGroupsNamed(ctx, client, resolvedAppID, nameValue)
+				if err != nil || len(named) == 0 {
 					return page, err
 				}
-				return listPage(ctx, append(slices.Clone(pageOpts), asc.WithBetaGroupsName(appleName))...)
+				var spellings []string
+				for _, group := range named {
+					if !slices.Contains(spellings, group.Attributes.Name) {
+						spellings = append(spellings, group.Attributes.Name)
+					}
+				}
+				return listPage(ctx, append(slices.Clone(pageOpts), asc.WithBetaGroupsName(strings.Join(spellings, ",")))...)
 			}
 
 			// App-scoped internal/external filtering historically returned every
@@ -685,31 +712,42 @@ Examples:
 	}
 }
 
-// appleBetaGroupNameSpelling returns the app's group names that equal name
-// after shared.NormalizeBetaGroupName, joined for filter[name], where a comma
-// means OR.
-func appleBetaGroupNameSpelling(ctx context.Context, d *shared.Deps, client *asc.Client, appID, name string) (string, error) {
+// appBetaGroupsNamed returns the app's groups whose name equals name after
+// shared.NormalizeBetaGroupName. It reads the app's whole group list because
+// Apple's filter[name] matches exact spellings and reads a comma as OR.
+func appBetaGroupsNamed(ctx context.Context, client *asc.Client, appID, name string) ([]asc.Resource[asc.BetaGroupAttributes], error) {
 	firstPage, err := client.GetBetaGroups(ctx, appID, asc.Limit[asc.BetaGroupsOption](200), asc.WithBetaGroupsFields([]string{"name"}))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	all, err := asc.PaginateAll(ctx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
 		return client.GetBetaGroups(ctx, appID, asc.NextURL[asc.BetaGroupsOption](nextURL))
 	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	want := strings.ToLower(shared.NormalizeBetaGroupName(name))
-	var matches []string
+	var matches []asc.Resource[asc.BetaGroupAttributes]
 	for _, group := range all.(*asc.BetaGroupsResponse).Data {
-		if strings.ToLower(shared.NormalizeBetaGroupName(group.Attributes.Name)) == want && !slices.Contains(matches, group.Attributes.Name) {
-			matches = append(matches, group.Attributes.Name)
+		if strings.ToLower(shared.NormalizeBetaGroupName(group.Attributes.Name)) == want {
+			matches = append(matches, group)
 		}
 	}
-	if slices.ContainsFunc(matches, func(match string) bool { return strings.Contains(match, ",") }) {
-		return "", d.InvalidUsageErrorf("%s: --name %q matches %q, and filter[name] reads a comma as OR; use --id", shared.RewriteUsageMessage(ctx, "beta-groups list"), name, matches)
+	return matches, nil
+}
+
+// preferExactBetaGroupName keeps the groups named exactly name when there are any.
+func preferExactBetaGroupName(groups []asc.Resource[asc.BetaGroupAttributes], name string) []asc.Resource[asc.BetaGroupAttributes] {
+	var exact []asc.Resource[asc.BetaGroupAttributes]
+	for _, group := range groups {
+		if group.Attributes.Name == name {
+			exact = append(exact, group)
+		}
 	}
-	return strings.Join(matches, ","), nil
+	if len(exact) > 0 {
+		return exact
+	}
+	return groups
 }
 
 func preserveFilteredBetaGroupsLimit(d *shared.Deps, groups asc.PaginatedResponse, limit int) error {
@@ -945,6 +983,17 @@ Examples:
 				return err
 			}
 
+			if len(buildIDs) > 0 && internal.Value() && accessAllBuilds.Value() {
+				return shared.WithDiagnostic(
+					shared.WithJSONRecoveryHint(
+						d.InvalidUsageError("--build-id cannot be used with --internal --access-all-builds: such a group already gets every build"),
+						"An internal group with access to all builds already gets every build. Omit --build-id, or omit --access-all-builds to choose the builds.",
+					),
+					shared.DiagnosticConflictingInput,
+					"--build-id",
+				)
+			}
+
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("beta-groups create: %w", err)
@@ -977,6 +1026,9 @@ Examples:
 			if err != nil {
 				err = fmt.Errorf("beta-groups create: failed to create: %w", err)
 				if !hasRelationships {
+					return explainNewAppBetaGroupRefusal(err)
+				}
+				if errors.Is(err, asc.ErrUnauthorized) || errors.Is(err, asc.ErrForbidden) {
 					return err
 				}
 				if existingIDs == nil {
@@ -985,9 +1037,32 @@ Examples:
 				return explainPartialBetaGroupCreate(ctx, d, client, resolvedAppID, attrs.Name, existingIDs, buildIDs, testerIDs, err)
 			}
 
-			return d.PrintOutput(group, *output.Output, *output.Pretty)
+			if err := d.PrintOutput(group, *output.Output, *output.Pretty); err != nil {
+				return err
+			}
+			if accessAllBuilds.Value() && !internal.Value() && !group.Data.Attributes.HasAccessToAllBuilds {
+				fmt.Fprintf(d.IO.ErrOut, "Warning: --access-all-builds had no effect on group %q: only internal groups can get every build. Add builds with asc builds add-groups --build-id BUILD_ID --group %q\n",
+					group.Data.ID, group.Data.ID)
+			}
+			return nil
 		},
 	}
+}
+
+const (
+	partialBetaGroupCreateJSONHint = "App Store Connect created the group despite the failure. Find it with asc testflight groups list --app APP_ID --name NAME --paginate; an older group can have the same name. Check its builds and testers, then add the missing ones, or delete it before retrying."
+	maybeCreatedBetaGroupJSONHint  = "App Store Connect may have created the group despite the failure. Check with asc testflight groups list --app APP_ID --name NAME --paginate before retrying; an older group can have the same name."
+)
+
+// explainNewAppBetaGroupRefusal explains a create without builds or testers
+// that Apple refused for a relationship: the app is the only one it had.
+func explainNewAppBetaGroupRefusal(err error) error {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusConflict || !slices.Contains(apiErr.AllCodes, "ENTITY_ERROR.RELATIONSHIP.INVALID") {
+		return err
+	}
+	const hint shared.JSONHint = "App Store Connect did not accept the app for a TestFlight group. If the app was just created, TestFlight may still be getting it ready: wait about 30 seconds and run the same command again."
+	return shared.WithRecoveryHints(err, string(hint), hint)
 }
 
 // explainPartialBetaGroupCreate adds what a failed create left behind. Live App
@@ -1013,9 +1088,11 @@ func explainPartialBetaGroupCreate(ctx context.Context, d *shared.Deps, client *
 		return createErr
 	}
 	groupID := "GROUP_ID"
+	var jsonHint shared.JSONHint = maybeCreatedBetaGroupJSONHint
 	var b strings.Builder
 	if len(ids) == 1 {
 		groupID = ids[0]
+		jsonHint = partialBetaGroupCreateJSONHint
 		fmt.Fprintf(&b, "App Store Connect created group %q despite the failure, without its builds or testers.", groupID)
 	} else {
 		fmt.Fprintf(&b, "App Store Connect may have created one of the groups named %q despite the failure: %s.", name, strings.Join(ids, ", "))
@@ -1028,11 +1105,14 @@ func explainPartialBetaGroupCreate(ctx context.Context, d *shared.Deps, client *
 		fmt.Fprintf(&b, "\n  asc testflight groups add-testers --group %q --tester %q", groupID, strings.Join(testerIDs, ","))
 	}
 	fmt.Fprintf(&b, "\n  asc testflight groups delete --id %q --confirm", groupID)
-	return fmt.Errorf("%w\n%s", createErr, b.String())
+	return shared.WithJSONRecoveryHint(fmt.Errorf("%w\n%s", createErr, b.String()), jsonHint)
 }
 
 func maybeCreatedBetaGroupError(createErr error, appID, name string) error {
-	return fmt.Errorf("%w\nApp Store Connect may have created the group anyway. Check with `asc testflight groups list --app %q --name %s` before retrying", createErr, appID, shared.ShellQuoteFlagValueOr(name, "GROUP_NAME"))
+	return shared.WithJSONRecoveryHint(
+		fmt.Errorf("%w\nApp Store Connect may have created the group anyway. Check with `asc testflight groups list --app %q --name %s` before retrying", createErr, appID, shared.ShellQuoteFlagValueOr(name, "GROUP_NAME")),
+		maybeCreatedBetaGroupJSONHint,
+	)
 }
 
 // listBetaGroupIDsByName returns nil when the lookup fails, so a failed create
@@ -1055,6 +1135,10 @@ func listBetaGroupIDsByName(ctx context.Context, d *shared.Deps, client *asc.Cli
 // listAllBetaGroupsByName follows every page, so the before and after lists
 // compare whole sets.
 func listAllBetaGroupsByName(ctx context.Context, client *asc.Client, appID, name string) ([]asc.Resource[asc.BetaGroupAttributes], error) {
+	if strings.Contains(name, ",") {
+		groups, err := appBetaGroupsNamed(ctx, client, appID, name)
+		return preferExactBetaGroupName(groups, name), err
+	}
 	firstPage, err := client.ListBetaGroups(ctx, asc.WithBetaGroupsApps([]string{appID}), asc.WithBetaGroupsName(name), asc.Limit[asc.BetaGroupsOption](200))
 	if err != nil {
 		return nil, err
@@ -1365,7 +1449,12 @@ Examples:
 					)
 				}
 				if !membership.satisfied() {
-					return fmt.Errorf("beta-groups add-testers: failed to add testers: %w%s", addErr, membership.diagnostic())
+					onlyEmail := ""
+					if len(testerEmails) == 1 && len(testerIDs) == 1 {
+						onlyEmail = testerEmails[0]
+					}
+					refusal := fmt.Errorf("beta-groups add-testers: failed to add testers: %w%s", addErr, membership.diagnostic())
+					return explainInternalGroupRefusal(ctx, d, client, refusal, onlyEmail, []string{groupID})
 				}
 
 				result := &asc.BetaGroupTestersUpdateResult{

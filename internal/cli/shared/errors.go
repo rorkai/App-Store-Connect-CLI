@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -462,12 +463,16 @@ func (e *MissingFlagError) MissingFlag() string { return e.Flag }
 // UsageErr is UsageError for an error value. It prints err's text the same
 // way, and when err carries an *InvalidFlagValueError it reports invalid_input
 // on that flag with a JSON hint built from the flag's allowed values. Any
-// other diagnostic err carries, such as a missing flag, is kept.
+// other diagnostic err carries, such as a missing flag, is kept. A canceled
+// command is not a usage error, so its error is returned as it is.
 func UsageErr(err error) error {
 	return usageErrTo(diagnosticoutput.Writer(os.Stderr), err.Error(), err)
 }
 
 func usageErrTo(stderr io.Writer, message string, err error) error {
+	if errors.Is(err, context.Canceled) {
+		return err
+	}
 	return withDiagnosticOf(usageErrorKindTo(stderr, usageKindOf(err), message), err)
 }
 

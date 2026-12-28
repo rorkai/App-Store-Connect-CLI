@@ -103,10 +103,7 @@ func TestCustomPagePreviewsUploadReportsReceiptsWhenALaterFileFails(t *testing.T
 					deletions = append(deletions, req.URL.Path)
 					switch req.URL.Path {
 					case "/v1/appPreviews/old-1":
-						if tc.command != "sync" {
-							t.Fatal("must not delete pre-existing preview on upload")
-						}
-						removeMember("old-1")
+						t.Fatal("must keep the pre-existing preview when the new ones are refused")
 					case "/v1/appPreviewSets/set-1":
 						if !tc.newSet || tc.occupiedSet {
 							t.Fatal("must not delete pre-existing or occupied set")
@@ -135,9 +132,6 @@ func TestCustomPagePreviewsUploadReportsReceiptsWhenALaterFileFails(t *testing.T
 			var exitCode int
 			stdout, stderr := captureOutput(t, func() { exitCode = rootcmd.Run(args, "1.2.3") })
 			wantDeletions := []string(nil)
-			if tc.command == "sync" {
-				wantDeletions = append(wantDeletions, "/v1/appPreviews/old-1")
-			}
 			if !tc.success {
 				cause := "preview commit conflict"
 				if tc.firstFailure {

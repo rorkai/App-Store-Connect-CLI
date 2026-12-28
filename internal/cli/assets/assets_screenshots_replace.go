@@ -389,6 +389,8 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		if len(plan.Remove) > 0 {
 			removalFailure.Error = cause.Error()
 			result.Failures = append(result.Failures, removalFailure)
+		} else if len(progress.Refused) > 0 {
+			result.Failures = append(result.Failures, progress.Refused...)
 		} else {
 			appendScreenshotUploadFailure(&result, progress, cause)
 		}
@@ -438,7 +440,7 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 	}
 	desired := orderAssetIDsForLocalFiles(nil, cfg.Files, kept, progress.Results)
 	progress.OrderedIDs = desired
-	_, current, err := replacementInventory(uploadCtx, cfg, set.ID)
+	inventory, current, err := replacementInventory(uploadCtx, cfg, set.ID)
 	if err != nil {
 		return finish(err)
 	}
@@ -454,19 +456,53 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 			return finish(screenshotStateConflict(fmt.Errorf("screenshot %s appeared before replacement ordering", id)))
 		}
 	}
+	if err := progress.failUndelivered(inventory); err != nil {
+		return finish(err)
+	}
 	if !sameAssetIDOrder(current, desired) {
 		if err := SetOrderedAppScreenshots(uploadCtx, cfg.Client, set.ID, desired); err != nil {
 			return finish(err)
 		}
-		_, confirmed, err := replacementInventory(uploadCtx, cfg, set.ID)
+		var confirmed []string
+		inventory, confirmed, err = replacementInventory(uploadCtx, cfg, set.ID)
 		if err != nil {
 			return finish(err)
 		}
 		if !sameAssetIDOrder(confirmed, desired) {
 			return finish(screenshotStateNotReady(errors.New("replacement screenshot order was not confirmed by App Store Connect")))
 		}
+		return finish(progress.failUndelivered(inventory))
 	}
 	return finish(nil)
+}
+
+// failUndelivered moves uploaded screenshots that App Store Connect has since
+// failed to process from the results to the pending work and reports why.
+func (progress *screenshotUploadProgress) failUndelivered(inventory []asc.Resource[asc.AppScreenshotAttributes]) error {
+	failures := make(map[string]error)
+	for _, item := range inventory {
+		if delivery := item.Attributes.AssetDeliveryState; delivery != nil && strings.EqualFold(strings.TrimSpace(delivery.State), "FAILED") {
+			failures[item.ID] = fmt.Errorf("%w; delete it with asc screenshots delete --id %s --confirm before replacing again", screenshotDeliveryFailedError(item.ID, delivery.Errors), item.ID)
+		}
+	}
+	var delivered []asc.AssetUploadResultItem
+	var errs []error
+	for _, item := range progress.Results {
+		err := failures[item.AssetID]
+		if err == nil {
+			delivered = append(delivered, item)
+			continue
+		}
+		errs = append(errs, err)
+		progress.Refused = append(progress.Refused, asc.AssetUploadFailureItem{FileName: item.FileName, FilePath: item.FilePath, Error: err.Error()})
+		progress.PendingFiles = append(progress.PendingFiles, item.FilePath)
+		progress.PendingAssets = append(progress.PendingAssets, screenshotPendingAsset{AssetID: item.AssetID, FileName: item.FileName, FilePath: item.FilePath, State: "FAILED"})
+	}
+	if len(errs) == 0 {
+		return nil
+	}
+	progress.Results = delivered
+	return errors.Join(errs...)
 }
 
 func presentReplacementAssets(assets []screenshotPendingAsset, present, retained map[string]bool) []screenshotPendingAsset {

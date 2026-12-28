@@ -82,8 +82,8 @@ func compareDates(count int) []string {
 	return dates
 }
 
-func fetchAndAggregateOne(ctx context.Context, client *asc.Client, dates []string, salesType asc.SalesReportType) (insights.SalesMetrics, int, error) {
-	result := fetchAndAggregate(ctx, shared.DefaultDeps(), client, "V", insights.SalesScope{AppID: "123", AppSKU: "APP"}, [][]string{dates}, salesType, asc.SalesReportSubTypeSummary, asc.SalesReportFrequencyDaily, false)[0]
+func fetchAndAggregateOne(ctx context.Context, client *asc.Client, dates []string) (insights.SalesMetrics, int, error) {
+	result := fetchAndAggregate(ctx, shared.DefaultDeps(), client, "V", insights.SalesScope{AppID: "123", AppSKU: "APP"}, [][]string{dates}, asc.SalesReportTypeSales, asc.SalesReportSubTypeSummary, asc.SalesReportFrequencyDaily, false)[0]
 	return result.metrics, result.found, result.err
 }
 
@@ -110,7 +110,7 @@ func TestFetchAndAggregateConcurrentBounded(t *testing.T) {
 	})
 	done := make(chan error, 1)
 	go func() {
-		metrics, found, err := fetchAndAggregateOne(context.Background(), client, compareDates(12), asc.SalesReportTypeSales)
+		metrics, found, err := fetchAndAggregateOne(context.Background(), client, compareDates(12))
 		if err == nil && (found != 12 || metrics.UnitsTotal != 24) {
 			err = fmt.Errorf("found=%d units=%v", found, metrics.UnitsTotal)
 		}
@@ -215,7 +215,7 @@ func TestFetchAndAggregateReducesInDateOrder(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	metrics, found, err := fetchAndAggregateOne(ctx, client, compareDates(3), asc.SalesReportTypeSales)
+	metrics, found, err := fetchAndAggregateOne(ctx, client, compareDates(3))
 	if err != nil || found != 3 || metrics.UnitsTotal != 1 {
 		t.Fatalf("found=%d units=%v err=%v", found, metrics.UnitsTotal, err)
 	}
@@ -269,7 +269,7 @@ func TestFetchAndAggregateFirstDateErrorCancelsAndJoins(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	metrics, found, err := fetchAndAggregateOne(ctx, client, compareDates(12), asc.SalesReportTypeSales)
+	metrics, found, err := fetchAndAggregateOne(ctx, client, compareDates(12))
 	if err == nil || !strings.Contains(err.Error(), "parse report 2026-01-02:") {
 		t.Fatalf("expected first date error, got %v", err)
 	}
@@ -295,7 +295,7 @@ func TestFetchAndAggregateContextCancellationJoins(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, _, err := fetchAndAggregateOne(ctx, client, compareDates(12), asc.SalesReportTypeSales)
+		_, _, err := fetchAndAggregateOne(ctx, client, compareDates(12))
 		done <- err
 	}()
 	for range 4 {
@@ -358,7 +358,7 @@ func TestFetchAndAggregateErrorClosesBlockedBodies(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	_, _, err := fetchAndAggregateOne(ctx, client, compareDates(12), asc.SalesReportTypeSales)
+	_, _, err := fetchAndAggregateOne(ctx, client, compareDates(12))
 	if err == nil || !strings.Contains(err.Error(), "parse report 2026-01-01:") {
 		t.Fatalf("expected earliest parse error, got %v", err)
 	}
@@ -382,7 +382,7 @@ func BenchmarkFetchAndAggregateHTTP(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_, found, err := fetchAndAggregateOne(context.Background(), client, dates, asc.SalesReportTypeSales)
+		_, found, err := fetchAndAggregateOne(context.Background(), client, dates)
 		if err != nil || found != 16 {
 			b.Fatalf("found=%d err=%v", found, err)
 		}
