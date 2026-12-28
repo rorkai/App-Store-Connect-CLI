@@ -433,6 +433,30 @@ func TestLocalPathFallsBackToCwd(t *testing.T) {
 	}
 }
 
+func TestLocalPathNeverSelectsTheGlobalConfigAboveAProject(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	project := filepath.Join(home, "project")
+	for _, dir := range []string{filepath.Join(home, ".asc"), filepath.Join(home, ".git"), project} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(project)
+
+	path, err := LocalPath()
+	if err != nil {
+		t.Fatalf("LocalPath() error: %v", err)
+	}
+	if want := filepath.Join(project, ".asc", "config.json"); path != want {
+		t.Fatalf("LocalPath() = %q, want %q, not the global config", path, want)
+	}
+}
+
 func TestLoadAtRejectsInvalidTimeout(t *testing.T) {
 	tempDir := t.TempDir()
 	path := filepath.Join(tempDir, "config.json")
