@@ -146,3 +146,48 @@ func assertBackgroundAssetUploadFileID(t *testing.T, output, want string) {
 		t.Fatalf("output ID = %q, want %q", response.Data.ID, want)
 	}
 }
+
+// Catches a failed upload that does not say which upload file it left behind,
+// so an already transferred file cannot be committed.
+func TestBackgroundAssetsUploadFilesCreateNamesUnfinishedUploadFile(t *testing.T) {
+	filePath := filepath.Join(t.TempDir(), "asset $1.zip")
+	if err := os.WriteFile(filePath, []byte("background"), 0o600); err != nil {
+		t.Fatalf("write fixture: %v", err)
+	}
+	for _, test := range []struct {
+		name     string
+		transfer int
+		want     string
+		jsonWant string
+	}{
+		{"transfer refused", http.StatusForbidden, `upload file "UPLOAD_ID" failed`, "asc background-assets upload-files list --version-id VERSION_ID"},
+		{"commit refused", http.StatusOK, "asc background-assets upload-files update --upload-file-id UPLOAD_ID --uploaded true --file '" + filePath + "' --checksum", "--upload-file-id UPLOAD_FILE_ID --uploaded true --file FILE_PATH --checksum"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch {
+				case req.Method == http.MethodPost && req.URL.Path == "/v1/backgroundAssetUploadFiles":
+					return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"backgroundAssetUploadFiles","id":"UPLOAD_ID","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/file","length":10,"offset":0}]}}}`), nil
+				case req.Method == http.MethodPut && req.URL.Host == "upload.example":
+					return &http.Response{StatusCode: test.transfer, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
+				case req.Method == http.MethodPatch && req.URL.Path == "/v1/backgroundAssetUploadFiles/UPLOAD_ID":
+					return jsonHTTPResponse(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE","title":"Unprocessable","detail":"The upload file cannot be committed."}]}`), nil
+				}
+				t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+				return nil, fmt.Errorf("unexpected request")
+			})
+			installDefaultTransport(t, transport)
+			args := []string{"background-assets", "upload-files", "create", "--version-id", "VERSION_ID", "--file", filePath, "--asset-type", "ASSET"}
+			_, stderr, exitCode := runWithDeps(t, stubClient(t, transport), args...)
+			if exitCode == 0 || !strings.Contains(stderr, test.want) {
+				t.Fatalf("exit code = %d, stderr = %q, want it to contain %q", exitCode, stderr, test.want)
+			}
+			_, stderr, _ = runWithDeps(t, stubClient(t, transport), append([]string{"--error-format", "json"}, args...)...)
+			if !strings.Contains(stderr, test.jsonWant) {
+				t.Fatalf("JSON stderr = %q, want it to contain %q", stderr, test.jsonWant)
+			}
+		})
+	}
+}
