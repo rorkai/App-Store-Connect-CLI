@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -309,15 +310,17 @@ func TestRunMissingReportVendorJSONGuidance(t *testing.T) {
 	}
 }
 
-func TestRunMissingRequiredFlagJSONHintNamesFlag(t *testing.T) {
+func TestRunRefusedFlagJSONHintNamesFlag(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv("DO_NOT_TRACK", "1")
 	for _, tc := range []struct {
 		args []string
-		flag string
+		kind string
+		want string
 	}{
-		{args: []string{"builds", "add-groups", "--build-id", "BUILD_ID"}, flag: "--group"},
-		{args: []string{"versions", "view"}, flag: "--version-id"},
+		{args: []string{"builds", "add-groups", "--build-id", "BUILD_ID"}, kind: "required_input_missing", want: "Pass --group."},
+		{args: []string{"versions", "view"}, kind: "required_input_missing", want: "Pass --version-id."},
+		{args: []string{"screenshots", "upload", "--version-localization", "LOC_123", "--path", "shots", "--device-type", "IPHONE_65", "--concurrency", "0"}, kind: "invalid_input", want: "Check the value of --concurrency."},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			d := shared.DefaultDeps()
@@ -325,11 +328,64 @@ func TestRunMissingRequiredFlagJSONHintNamesFlag(t *testing.T) {
 			d.IO.Out, d.IO.ErrOut = &stdout, &stderr
 			code := RunWithDeps(append([]string{"--error-format=json"}, tc.args...), "test", d)
 			var result struct{ Error jsonError }
-			if code != ExitUsage || stdout.Len() != 0 || json.Unmarshal(stderr.Bytes(), &result) != nil || result.Error.Type != "required_input_missing" {
+			if code != ExitUsage || stdout.Len() != 0 || json.Unmarshal(stderr.Bytes(), &result) != nil || result.Error.Type != tc.kind {
 				t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
 			}
-			if want := "Pass " + tc.flag + "."; !strings.HasPrefix(result.Error.Hint, want) {
-				t.Fatalf("hint = %q, want it to start with %q", result.Error.Hint, want)
+			if !strings.HasPrefix(result.Error.Hint, tc.want) {
+				t.Fatalf("hint = %q, want it to start with %q", result.Error.Hint, tc.want)
+			}
+		})
+	}
+}
+
+// Catches local screenshot commands failing in JSON mode without saying which
+// input is missing or that Koubou needs setup.
+func TestRunScreenshotFrameJSONHints(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(dir, "config.json"))
+	t.Setenv("DO_NOT_TRACK", "1")
+	t.Setenv("PATH", dir)
+	input := filepath.Join(dir, "home.png")
+	if err := os.WriteFile(input, []byte("png"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(dir, "missing")
+	frame := []string{"screenshots", "frame", "--device", "iphone-air", "--output-dir", filepath.Join(dir, "framed")}
+	for _, tc := range []struct {
+		name, kou string
+		args      []string
+		wantType  string
+		wantHint  string
+	}{
+		{name: "missing input", args: append(frame[:len(frame):len(frame)], "--input", missing), wantType: "file_not_found", wantHint: "--input names"},
+		{name: "missing input directory", args: append(frame[:len(frame):len(frame)], "--input-dir", missing, "--output-dir", dir), wantType: "file_not_found", wantHint: "--input-dir names"},
+		{name: "missing framed directory", args: []string{"screenshots", "review-generate", "--framed-dir", missing}, wantType: "file_not_found", wantHint: "--framed-dir names"},
+		{name: "Koubou not installed", args: append(frame[:len(frame):len(frame)], "--input", input), wantType: "dependency_failed", wantHint: "pip install koubou=="},
+		{name: "unsupported Koubou", kou: "echo kou 0.1.0", args: append(frame[:len(frame):len(frame)], "--input", input), wantType: "dependency_failed", wantHint: "Install the supported Koubou version"},
+		{name: "device frames not downloaded", kou: `[ "$1" = --version ] && echo kou 0.21.0`, args: append(frame[:len(frame):len(frame)], "--input", input), wantType: "dependency_failed", wantHint: "Run `kou setup-frames` with network access"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.kou != "" {
+				if runtime.GOOS == "windows" {
+					t.Skip("POSIX kou fixture")
+				}
+				bin := t.TempDir()
+				t.Setenv("PATH", bin)
+				if err := os.WriteFile(filepath.Join(bin, "kou"), []byte("#!/bin/sh\n"+tc.kou+"\n"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			d := shared.DefaultDeps()
+			var stdout, stderr bytes.Buffer
+			d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+			code := RunWithDeps(append([]string{"--error-format=json"}, tc.args...), "test", d)
+			var result struct{ Error jsonError }
+			line := stderr.String()[max(0, strings.LastIndex(stderr.String(), `{"schema_version"`)):]
+			if err := json.Unmarshal([]byte(line), &result); err != nil {
+				t.Fatalf("decode %q: %v", stderr.String(), err)
+			}
+			if code != ExitError || result.Error.Type != tc.wantType || !strings.Contains(result.Error.Hint, tc.wantHint) {
+				t.Fatalf("exit=%d error=%+v, want type %q and hint %q", code, result.Error, tc.wantType, tc.wantHint)
 			}
 		})
 	}

@@ -1,27 +1,33 @@
 package screenshots
 
-import (
-	"errors"
-	"fmt"
-)
+import "fmt"
 
-// ErrKoubouNotFound matches a failure caused by the Koubou "kou" binary
-// being absent from PATH.
-var ErrKoubouNotFound = errors.New("kou binary not found")
-
-type koubouNotFoundError struct{}
-
-func (koubouNotFoundError) Error() string {
-	return fmt.Sprintf(
-		"kou binary not found; install pinned Koubou %s first (%s)",
-		pinnedKoubouVersion,
-		pinnedKoubouInstallCommand(),
-	)
+// KoubouSetupError reports a Koubou install that asc cannot use until the
+// caller sets it up. NextStep says how.
+type KoubouSetupError struct {
+	Err      error
+	NextStep string
 }
 
-func (koubouNotFoundError) Is(target error) bool { return target == ErrKoubouNotFound }
+func (e *KoubouSetupError) Error() string { return e.Err.Error() }
+func (e *KoubouSetupError) Unwrap() error { return e.Err }
 
-func errKoubouNotFound() error { return koubouNotFoundError{} }
+func errKoubouNotFound() error {
+	return &KoubouSetupError{
+		Err: fmt.Errorf(
+			"kou binary not found; install pinned Koubou %s first (%s)",
+			pinnedKoubouVersion,
+			pinnedKoubouInstallCommand(),
+		),
+		NextStep: fmt.Sprintf("Install Koubou with `%s`, then run `%s`.", pinnedKoubouInstallCommand(), pinnedKoubouSetupFramesCommand()),
+	}
+}
+
+// FramedDirectoryError reports a framed directory that could not be read.
+type FramedDirectoryError struct{ Err error }
+
+func (e *FramedDirectoryError) Error() string { return "read framed directory: " + e.Err.Error() }
+func (e *FramedDirectoryError) Unwrap() error { return e.Err }
 
 // FrameInput identifies a caller-supplied frame input.
 type FrameInput string
