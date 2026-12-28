@@ -54,7 +54,7 @@ func TestWebSubscriptionsAvailabilityRemoveFromSaleCommand(t *testing.T) {
 			{ID: "plan-1", PlanType: "UPFRONT", AvailableInNewTerritories: true, AvailableTerritories: []string{"USA"}, AvailableTerritoriesLoaded: true},
 		}, nil
 	}
-	removeWebSubscriptionPlanAvailabilityFromSaleFn = func(ctx context.Context, client *webcore.Client, planAvailabilityID string) (*webcore.SubscriptionPlanAvailability, error) {
+	removeWebSubscriptionPlanAvailabilityFromSaleFn = func(ctx context.Context, client *webcore.Client, planAvailabilityID, planType string) (*webcore.SubscriptionPlanAvailability, error) {
 		synctest.Wait()
 		if planAvailabilityID != "plan-1" {
 			t.Fatalf("expected plan-1, got %q", planAvailabilityID)
@@ -113,7 +113,7 @@ func TestWebSubscriptionsAvailabilityRemoveFromSaleCommandUsesDirectPlanAvailabi
 			{ID: "plan-direct", PlanType: "UPFRONT", AvailableInNewTerritories: listCalls == 1, AvailableTerritoriesLoaded: true},
 		}, nil
 	}
-	removeWebSubscriptionPlanAvailabilityFromSaleFn = func(ctx context.Context, client *webcore.Client, planAvailabilityID string) (*webcore.SubscriptionPlanAvailability, error) {
+	removeWebSubscriptionPlanAvailabilityFromSaleFn = func(ctx context.Context, client *webcore.Client, planAvailabilityID, planType string) (*webcore.SubscriptionPlanAvailability, error) {
 		if planAvailabilityID != "plan-direct" {
 			t.Fatalf("expected plan-direct, got %q", planAvailabilityID)
 		}
@@ -148,7 +148,7 @@ func TestWebSubscriptionsAvailabilityRemoveFromSaleCommandRejectsMismatchedDirec
 	listWebSubscriptionPlanAvailabilitiesFn = func(ctx context.Context, client *webcore.Client, subscriptionID string) ([]webcore.SubscriptionPlanAvailability, error) {
 		return []webcore.SubscriptionPlanAvailability{{ID: "plan-other", PlanType: "UPFRONT", AvailableInNewTerritories: true, AvailableTerritories: []string{"USA"}, AvailableTerritoriesLoaded: true}}, nil
 	}
-	removeWebSubscriptionPlanAvailabilityFromSaleFn = func(ctx context.Context, client *webcore.Client, planAvailabilityID string) (*webcore.SubscriptionPlanAvailability, error) {
+	removeWebSubscriptionPlanAvailabilityFromSaleFn = func(ctx context.Context, client *webcore.Client, planAvailabilityID, planType string) (*webcore.SubscriptionPlanAvailability, error) {
 		removeCalled = true
 		return nil, nil
 	}
@@ -182,7 +182,7 @@ func TestWebSubscriptionsAvailabilityRemoveFromSaleCommandFailsWhenReadbackStill
 			{ID: "plan-1", PlanType: "UPFRONT", AvailableInNewTerritories: true, AvailableTerritories: []string{"USA"}, AvailableTerritoriesLoaded: true},
 		}, nil
 	}
-	removeWebSubscriptionPlanAvailabilityFromSaleFn = func(ctx context.Context, client *webcore.Client, planAvailabilityID string) (*webcore.SubscriptionPlanAvailability, error) {
+	removeWebSubscriptionPlanAvailabilityFromSaleFn = func(ctx context.Context, client *webcore.Client, planAvailabilityID, planType string) (*webcore.SubscriptionPlanAvailability, error) {
 		return &webcore.SubscriptionPlanAvailability{ID: "plan-1", PlanType: "UPFRONT", AvailableInNewTerritories: false}, nil
 	}
 
@@ -238,7 +238,7 @@ func TestWebSubscriptionsAvailabilityRemoveFromSaleCommandAccountHolderError(t *
 	listWebSubscriptionPlanAvailabilitiesFn = func(ctx context.Context, client *webcore.Client, subscriptionID string) ([]webcore.SubscriptionPlanAvailability, error) {
 		return []webcore.SubscriptionPlanAvailability{{ID: "plan-1", PlanType: "UPFRONT"}}, nil
 	}
-	removeWebSubscriptionPlanAvailabilityFromSaleFn = func(ctx context.Context, client *webcore.Client, planAvailabilityID string) (*webcore.SubscriptionPlanAvailability, error) {
+	removeWebSubscriptionPlanAvailabilityFromSaleFn = func(ctx context.Context, client *webcore.Client, planAvailabilityID, planType string) (*webcore.SubscriptionPlanAvailability, error) {
 		return nil, &webcore.APIError{Status: http.StatusForbidden}
 	}
 

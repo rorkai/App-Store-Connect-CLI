@@ -17,8 +17,8 @@ var (
 	listWebSubscriptionPlanAvailabilitiesFn = func(ctx context.Context, client *webcore.Client, subscriptionID string) ([]webcore.SubscriptionPlanAvailability, error) {
 		return client.ListSubscriptionPlanAvailabilities(ctx, subscriptionID)
 	}
-	removeWebSubscriptionPlanAvailabilityFromSaleFn = func(ctx context.Context, client *webcore.Client, planAvailabilityID string) (*webcore.SubscriptionPlanAvailability, error) {
-		return client.RemoveSubscriptionPlanAvailabilityFromSale(ctx, planAvailabilityID)
+	removeWebSubscriptionPlanAvailabilityFromSaleFn = func(ctx context.Context, client *webcore.Client, planAvailabilityID, planType string) (*webcore.SubscriptionPlanAvailability, error) {
+		return client.RemoveSubscriptionPlanAvailabilityFromSale(ctx, planAvailabilityID, planType)
 	}
 )
 
@@ -151,7 +151,7 @@ Examples:
 			}
 
 			removed, err := withWebSpinnerValueWith(d, "Removing subscription from sale", func() (*webcore.SubscriptionPlanAvailability, error) {
-				return removeWebSubscriptionPlanAvailabilityFromSaleFn(requestCtx, client, trimmedPlanAvailabilityID)
+				return removeWebSubscriptionPlanAvailabilityFromSaleFn(requestCtx, client, trimmedPlanAvailabilityID, selected.PlanType)
 			})
 			if err != nil {
 				return withWebAccountHolderHint(err, "web subscriptions availability remove-from-sale")
