@@ -276,6 +276,24 @@ func TestUnknownFlagSuggestionRankingTiers(t *testing.T) {
 			want:     []string{"version-id"},
 		},
 		{
+			name: "a promoted purchase is not an in-app purchase",
+			flags: func(fs *flag.FlagSet) {
+				fs.String("promoted-purchase-id", "", "Promoted purchase ID")
+			},
+			unknown:  "--iap",
+			fallback: true,
+			want:     nil,
+		},
+		{
+			name: "a misspelled sparse-field flag finds only sparse-field flags",
+			flags: func(fs *flag.FlagSet) {
+				fs.String("app", "", "App Store Connect app ID")
+				fs.String("app-fields", "", "Sparse fields for included apps")
+			},
+			unknown: "--app-feilds",
+			want:    []string{"app-fields"},
+		},
+		{
 			name: "sparse-field flags answer only sparse-field spellings",
 			flags: func(fs *flag.FlagSet) {
 				fs.String("app", "", "App Store Connect app ID")

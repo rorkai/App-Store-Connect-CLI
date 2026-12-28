@@ -252,8 +252,8 @@ func isSparseFieldFlag(name string) bool {
 // spellings, and a flag that takes one resource's ID never answers a spelling
 // that names another resource: an app ID is not a grace period ID.
 func answersUnknownFlag(name string, candidate *flag.Flag) bool {
-	if isSparseFieldFlag(name) || isSparseFieldFlag(candidate.Name) {
-		return isSparseFieldFlag(candidate.Name) && strings.Contains(name, "field")
+	if asksForFields := suggest.Distance(name[strings.LastIndexByte(name, '-')+1:], "fields") <= 1; asksForFields || isSparseFieldFlag(candidate.Name) {
+		return asksForFields && isSparseFieldFlag(candidate.Name)
 	}
 	if name == "id" || !isInventedIdentifierFlag(name) {
 		return true
@@ -267,7 +267,8 @@ func answersUnknownFlag(name string, candidate *flag.Flag) bool {
 	}
 	noun := resource[strings.LastIndexByte(resource, '-')+1:]
 	for _, match := range usageIDNounPattern.FindAllStringSubmatch(candidate.Usage, -1) {
-		if usageNoun := strings.ToLower(match[1]); usageNoun == noun || slices.Contains(identifierNounUsageWords[noun], usageNoun) {
+		usageNoun := strings.ToLower(match[1])
+		if usageNoun == noun || slices.Contains(identifierNounUsageWords[noun], usageNoun) || slices.Contains(identifierNounUsageWords[resource], usageNoun) {
 			return true
 		}
 	}
@@ -281,16 +282,17 @@ const maxIdentifierTypoDistance = 2
 
 // usageIDNounPattern reads the resource out of an ID flag's help text: the
 // `period` of "Subscription grace period ID".
-var usageIDNounPattern = &lazyregexp.Regexp{Expr: `(?i)([a-z]+)(?: resource)? IDs?\b`}
+var usageIDNounPattern = &lazyregexp.Regexp{Expr: `(?i)(in-app purchase|[a-z]+)(?: resource)? IDs?\b`}
 
 // identifierNounUsageWords lists the words help text uses for a resource that
 // flag names spell differently.
 var identifierNounUsageWords = map[string][]string{
-	"application": {"app"},
-	"iap":         {"purchase"},
-	"image":       {"asset"},
-	"repo":        {"repository"},
-	"video":       {"asset"},
+	"application":     {"app"},
+	"iap":             {"in-app purchase"},
+	"image":           {"asset"},
+	"in-app-purchase": {"in-app purchase"},
+	"repo":            {"repository"},
+	"video":           {"asset"},
 }
 
 // identifierResource names the resource an identifier flag selects: `app` for

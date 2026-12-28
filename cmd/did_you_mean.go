@@ -95,7 +95,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"app-review-details":          {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
 		"app-store-review-details":    {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
 		"review-information":          {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
-		"content-rights":              {"asc apps view --id APP_ID", "asc apps update --id APP_ID --content-rights DOES_NOT_USE_THIRD_PARTY_CONTENT"},
+		"content-rights":              {"asc apps content-rights view --app APP_ID", "asc apps update --id APP_ID --content-rights DOES_NOT_USE_THIRD_PARTY_CONTENT"},
 		"iaps":                        {"asc iap list --app APP_ID"},
 		"products":                    {"asc iap list --app APP_ID", "asc subscriptions list --app APP_ID --paginate"},
 		"prices":                      {"asc pricing current --app APP_ID", "asc iap pricing summary --app APP_ID"},

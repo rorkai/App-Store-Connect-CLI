@@ -2807,8 +2807,8 @@ func TestRun_UnknownIdentifierFlagsSuggestCommandSpecificFlags(t *testing.T) {
 			wantSuggestion: "Try:\n  --version-id\n",
 		},
 		{
-			name:           "qualified subscription group ID",
-			args:           []string{"subscriptions", "groups", "view", "--subscription-group-id", "GROUP_ID"},
+			name:           "qualified subscription version ID",
+			args:           []string{"subscriptions", "versions", "view", "--subscription-version-id", "VERSION_ID"},
 			wantSuggestion: "Try:\n  --id\n",
 		},
 	}

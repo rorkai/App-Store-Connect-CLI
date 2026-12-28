@@ -1567,7 +1567,7 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc iap versions list", "app"}:                                       "Pass --iap-id IAP_ID. Find in-app purchase IDs with asc iap list --app APP_ID.",
 	{"asc iap versions localizations create", "iap-id"}:                    "Pass --version-id IAP_VERSION_ID. Find the versions of an in-app purchase with asc iap versions list --iap-id IAP_ID.",
 	{"asc subscriptions versions localizations create", "subscription-id"}: "Pass --version-id SUBSCRIPTION_VERSION_ID. Find the versions of a subscription with asc subscriptions versions list --subscription-id SUBSCRIPTION_ID.",
-	{"asc localizations view", "app"}:                                      "Pass --id LOCALIZATION_ID. Find localization IDs with asc localizations list --app APP_ID --version VERSION, or asc localizations list --app APP_ID --type app-info.",
+	{"asc localizations view", "app"}:                                      "Pass --id LOCALIZATION_ID. Find localization IDs with asc localizations list --app APP_ID --version VERSION, or for app info localizations with asc localizations list --app APP_ID --type app-info; view those with --type app-info --id LOCALIZATION_ID.",
 	{"asc localizations screenshot-sets list", "app"}:                      "Pass --localization-id LOCALIZATION_ID. Find localization IDs with asc localizations list --app APP_ID --version VERSION.",
 	{"asc video-previews list", "version"}:                                 videoPreviewsVersionHint,
 	{"asc video-previews list", "version-id"}:                              videoPreviewsVersionHint,
