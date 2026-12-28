@@ -433,7 +433,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			defer func() { _ = store.Cleanup() }()
 
 			prepareRepository := onceAfterSuccess(func() error {
-				return transport.Fetch(ctx, store, true)
+				return fetchSigningPushRepository(ctx, transport, store, pass)
 			})
 			var identityArtifacts *signingIdentityArtifacts
 
@@ -552,12 +552,18 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 						if err := preflightSigningAssetDestinationsForProfile(store, plan, profType, profilePath); err != nil {
 							return err
 						}
+						ownContextPath := ""
 						if identity != nil {
 							if err := preflightSigningIdentityArtifactsForContextUpdate(store, identityArtifacts, pass); err != nil {
 								return err
 							}
+							ownContextPath = identityArtifacts.BindingPath
 						}
-						return nil
+						contexts, err := identityContextsForProfile(store, pass, plan.ReplacedProfileID, profilePath, ownContextPath)
+						if err != nil {
+							return err
+						}
+						return checkIdentityContextsKeepCertificate(contexts, plan.Certificates)
 					},
 					CreateContext: func() (context.Context, context.CancelFunc) {
 						return d.Timeout(ctx)
@@ -633,6 +639,18 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			if _, err := preflightSigningProfileArtifact(store, profileRelPath, profileContent, pass, profileMetadata); err != nil {
 				return reportPartial(fmt.Errorf("preflight profile: %w", err))
 			}
+			ownContextPath := ""
+			if identity != nil {
+				ownContextPath = identityArtifacts.BindingPath
+			}
+			storedContexts, err := identityContextsForProfile(store, pass, signingLifecycleReplacedProfileID(progress.Lifecycle), profileRelPath, ownContextPath)
+			if err != nil {
+				return reportPartial(err)
+			}
+			storedContexts, err = rebindIdentityContexts(storedContexts, profile, profileRelPath, profileContent)
+			if err != nil {
+				return reportPartial(fmt.Errorf("update stored signing identity: %w", err))
+			}
 
 			// Write encrypted files.
 			var files []string
@@ -669,6 +687,15 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 				sensitiveFiles = append(sensitiveFiles, identityArtifacts.IdentityPath)
 				fmt.Fprintf(d.IO.ErrOut, "  Encrypted %s\n", identityArtifacts.IdentityPath)
 				fmt.Fprintf(d.IO.ErrOut, "  Encrypted %s\n", identityArtifacts.BindingPath)
+			}
+
+			for _, stored := range storedContexts {
+				if err := store.ReplaceEncryptedFileWithMetadata(stored.BindingPath, stored.BindingData, pass, stored.BindingMetadata); err != nil {
+					return reportPartial(fmt.Errorf("encrypt signing identity context: %w", err))
+				}
+				files = append(files, stored.BindingPath)
+				partialResult.Files = append(partialResult.Files, stored.BindingPath)
+				fmt.Fprintf(d.IO.ErrOut, "  Encrypted %s\n", stored.BindingPath)
 			}
 
 			if replacedID := signingLifecycleReplacedProfileID(progress.Lifecycle); replacedID != "" {

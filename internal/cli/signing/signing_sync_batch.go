@@ -120,7 +120,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 	}
 
 	prepareRepository := onceAfterSuccess(func() error {
-		return transport.Fetch(ctx, store, true)
+		return fetchSigningPushRepository(ctx, transport, store, options.Password)
 	})
 
 	fmt.Fprintln(d.IO.ErrOut, "Fetching signing assets from App Store Connect...")
@@ -152,6 +152,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 					return fmt.Errorf("preflight certificate destination: %w", err)
 				}
 			}
+			ownContextPath := ""
 			if identity != nil {
 				artifacts, err := prepareSigningIdentityArtifacts(identity, options.Password, bundleID, options.ProfileType)
 				if err != nil {
@@ -165,6 +166,14 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 				if err := preflightSigningIdentityArtifactsForContextUpdate(store, artifacts, options.Password); err != nil {
 					return fmt.Errorf("preflight signing identity context: %w", err)
 				}
+				ownContextPath = artifacts.BindingPath
+			}
+			contexts, err := identityContextsForProfile(store, options.Password, plan.ReplacedProfileID, "", ownContextPath)
+			if err != nil {
+				return err
+			}
+			if err := checkIdentityContextsKeepCertificate(contexts, plan.Certificates); err != nil {
+				return err
 			}
 			return preflightSigningSyncBatchProfileCreate(store, plan, options.ProfileType)
 		}
@@ -417,8 +426,28 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 		fmt.Fprintf(d.IO.ErrOut, "  Encrypted %s\n", target.IdentityArtifacts.BindingPath)
 	}
 
-	for _, target := range targets {
+	for index := range targets {
+		target := &targets[index]
 		replacedID := signingLifecycleReplacedProfileID(target.ProfileLifecycle)
+		ownContextPath := ""
+		if target.IdentityArtifacts != nil {
+			ownContextPath = target.IdentityArtifacts.BindingPath
+		}
+		storedContexts, err := identityContextsForProfile(store, options.Password, replacedID, target.ProfilePath, ownContextPath)
+		if err != nil {
+			return partial(err, targets)
+		}
+		storedContexts, err = rebindIdentityContexts(storedContexts, target.Profile, target.ProfilePath, target.ProfileContent)
+		if err != nil {
+			return partial(fmt.Errorf("update stored signing identity for %s: %w", target.BundleID, err), targets)
+		}
+		for _, stored := range storedContexts {
+			if err := store.ReplaceEncryptedFileWithMetadata(stored.BindingPath, stored.BindingData, options.Password, stored.BindingMetadata); err != nil {
+				return partial(fmt.Errorf("encrypt signing identity context for %s: %w", target.BundleID, err), targets)
+			}
+			target.Files = append(target.Files, stored.BindingPath)
+			fmt.Fprintf(d.IO.ErrOut, "  Encrypted %s\n", stored.BindingPath)
+		}
 		if replacedID == "" {
 			continue
 		}
