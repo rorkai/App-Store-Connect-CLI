@@ -520,6 +520,23 @@ func TestMergeCapabilitySettingsKeepsDisabledAlternatives(t *testing.T) {
 	}
 }
 
+func TestMergeCapabilitySettingsReadsListedOptionAsOn(t *testing.T) {
+	// Apple lists an option that is on without enabled.
+	desired := iCloudServicesSettings([]string{"CloudKit"})
+	existing := []asc.CapabilitySetting{{Key: "ICLOUD_VERSION", Options: []asc.CapabilityOption{{Key: "XCODE_6"}}}}
+	if merged, changed := mergeCapabilitySettings(existing, desired); changed {
+		t.Fatalf("option that is already on: merged = %#v changed=%v", merged, changed)
+	}
+	existing[0].Options[0].Key = "XCODE_5"
+	merged, changed := mergeCapabilitySettings(existing, desired)
+	if !changed || !capabilityOptionEnabled(merged[0].Options, "XCODE_6") {
+		t.Fatalf("different option on: merged = %#v changed=%v", merged, changed)
+	}
+	if previous := merged[0].Options[0]; previous.Enabled == nil || *previous.Enabled {
+		t.Fatalf("previous option was not turned off: %#v", merged)
+	}
+}
+
 func capabilityOptionEnabled(options []asc.CapabilityOption, key string) bool {
 	for _, option := range options {
 		if option.Key == key && option.Enabled != nil {
