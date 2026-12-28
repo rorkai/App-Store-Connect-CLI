@@ -254,6 +254,8 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 			hint = shared.VendorNumberSourcesHint
 		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticRequiredInputMissing && hint == genericUsageHint && requiredFlagName.MatchString(diagnostic.Parameter):
 			hint = "Pass " + diagnostic.Parameter + ". The command's --help lists its value and any alternative flags."
+		case diagnostic.Code == shared.DiagnosticFileNotFound && requiredFlagName.MatchString(diagnostic.Parameter):
+			hint = "Check that " + diagnostic.Parameter + " names an existing file or directory."
 		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticInvalidInput && diagnostic.Parameter == "--output":
 			if pathHint := shared.OutputFormatAsPathHint(err); pathHint != "" {
 				hint = pathHint
