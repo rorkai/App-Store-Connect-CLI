@@ -360,7 +360,9 @@ already match, without sending a PATCH. Required settings must be supplied with
 --settings-json and are checked against Apple's metadata. Use --associations-json
 for metadata-declared linked identifiers, and to link iCloud containers with
 "cloudContainers" and the IDs that "asc web icloud-containers list" returns. The
-array replaces the current links. Assignments with dedicated App Groups or
+array replaces the current links. While iCloud is still off, also pass
+--settings-json '[{"key":"ICLOUD_VERSION","options":[{"key":"XCODE_6","enabled":true}]}]'.
+Assignments with dedicated App Groups or
 Apple Pay workflows use those commands or Developer Portal.
 Capabilities that require an opt-in must be configured in Developer Portal first.
 
