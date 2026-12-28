@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/peterbourgon/ff/v3/ffcli"
+
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
@@ -1246,5 +1248,40 @@ func TestIntroductoryCreateAllTerritoriesSkipsOnlyOverlappingOffers(t *testing.T
 				t.Fatalf("%s dryRun=%v: skips = %v, want %v", sc.name, dryRun, gotSkips, wantSkips)
 			}
 		}
+	}
+}
+
+// Both bulk deletes refuse a listed territory without a match, so repeating
+// the original list after a partial success would fail.
+func TestBulkDeleteRateLimitHintNamesUnfinishedTerritories(t *testing.T) {
+	row := func(resourceType, territory string) string {
+		return `{"type":"` + resourceType + `","id":"` + territory + `","attributes":{"startDate":"2099-01-15"},"relationships":{"territory":{"data":{"type":"territories","id":"` + territory + `"}}}}`
+	}
+	for _, tc := range []struct {
+		name, resourceType, list string
+		command                  func(*shared.Deps) *ffcli.Command
+	}{
+		{"prices", "subscriptionPrices", "prices", newSubscriptionsPricesDeleteCommand},
+		{"introductory offers", "subscriptionIntroductoryOffers", "introductoryOffers", newSubscriptionsIntroductoryOffersDeleteCommand},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ASC_MAX_RETRIES", "0")
+			rt := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch {
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/"+tc.list:
+					return introJSONResp(http.StatusOK, `{"data":[`+row(tc.resourceType, "USA")+`,`+row(tc.resourceType, "GBR")+`],"links":{}}`), nil
+				case req.Method == http.MethodDelete && strings.HasSuffix(req.URL.Path, "/USA"):
+					return introJSONResp(http.StatusNoContent, ""), nil
+				default:
+					return introJSONResp(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED"}]}`), nil
+				}
+			})
+			d, _ := newIntroBulkTestDeps(t, rt)
+			err := tc.command(d).ParseAndRun(context.Background(), []string{"--subscription-id", "8000000001", "--territory", "USA,GBR", "--workers", "1", "--confirm"})
+			var hinted *shared.HintedError
+			if !errors.As(err, &hinted) || !strings.Contains(hinted.Hint, `--territory "GBR"`) {
+				t.Fatalf("err = %v, hint = %+v, want a retry with only GBR", err, hinted)
+			}
+		})
 	}
 }
