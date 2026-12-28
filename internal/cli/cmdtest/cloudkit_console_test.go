@@ -829,6 +829,17 @@ func TestCloudKitLogsReportsTruncationAndSendsFilters(t *testing.T) {
 	}
 }
 
+func TestCloudKitLogsPaginateWithLimitOneReturnsTheOnlyEntry(t *testing.T) {
+	isolateCloudKitEnv(t)
+	seedConsoleSession(t)
+	transport, _ := consoleFake(t, map[string][]string{consoleLogsRoute: {`{"logs":[` + consoleLogEntry("r1", "2026-12-05T15:50:00.000Z") + `],"totalCount":1}`}}, nil)
+	stdout, stderr, code := runCloudKit(t, transport, "", "cloudkit", "logs", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID,
+		"--environment", "production", "--start", "2026-12-05T15:00:00Z", "--end", "2026-12-05T16:00:00Z", "--limit", "1", "--paginate", "--output", "json")
+	if code != rootcmd.ExitSuccess || !strings.Contains(stdout, `"totalCount":1`) {
+		t.Fatalf("exit code = %d, stdout = %q, stderr = %q, want the one entry", code, stdout, stderr)
+	}
+}
+
 func TestCloudKitLogsPaginateFailsWhenAPageCannotAdvance(t *testing.T) {
 	isolateCloudKitEnv(t)
 	seedConsoleSession(t)
