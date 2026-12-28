@@ -197,7 +197,8 @@ Environment files:
   a value are removed. There is no interpolation, no escape sequences, and no
   multi-line values. A line that does not fit is a usage error naming the file
   and line number; values are never printed.
-  Env files are not saved in run state; pass them again with --resume.
+  Env files are not saved in run state; pass them again with --resume, as the
+  printed resume command does.
 
 Security note:
   Workflows intentionally execute arbitrary shell commands.
@@ -253,7 +254,9 @@ Examples:
 
 			envFilePaths := make([]string, len(envFiles))
 			for i, path := range envFiles {
-				envFilePaths[i] = d.OSPath(path)
+				if envFilePaths[i], err = d.Abs(path); err != nil {
+					return fmt.Errorf("workflow run: resolve path: %w", err)
+				}
 			}
 			fileEnv, err := wf.LoadEnvFiles(envFilePaths)
 			if err != nil {
@@ -279,6 +282,7 @@ Examples:
 				WorkflowName: workflowName,
 				Params:       params,
 				FileEnv:      fileEnv,
+				EnvFiles:     envFilePaths,
 				DryRun:       *dryRun,
 				WorkflowFile: absPath,
 				StateDir:     stateDir,
