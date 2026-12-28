@@ -271,8 +271,10 @@ func buildCapabilityReconcilePlan(bundleID string, desired []desiredEntitlement,
 	for _, item := range desired {
 		if capability := item.spec.PortalCapability; capability != "" {
 			current, ok := byType[capability]
-			if alternative, granted := byType[item.spec.ManagedAlternative]; !ok && granted {
-				capability, current, ok = item.spec.ManagedAlternative, alternative, true
+			if managed := item.spec.ManagedAlternative; !ok && managed != "" {
+				if alternative, granted := byType[managed]; granted {
+					capability, current, ok = managed, alternative, true
+				}
 			}
 			requested[capability] = struct{}{}
 			action := asc.CapabilityReconcileAction{Action: "needsWebSession", Capability: capability, Entitlement: item.spec.Key, Error: item.spec.PortalNote}
