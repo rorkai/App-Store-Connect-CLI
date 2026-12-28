@@ -530,10 +530,7 @@ func (g *GitStore) CommitAndPush(ctx context.Context, message string) error {
 	if err := g.gitRun(ctx, g.LocalDir, "add", "-A", "-f", "--", encryptedArtifactPathspec); err != nil {
 		return fmt.Errorf("git add: %w", err)
 	}
-	commit := []string{"commit", "-m", message}
-	if !g.hasCommitIdentity(ctx) {
-		commit = append([]string{"-c", "user.name=asc", "-c", "user.email=asc@localhost"}, commit...)
-	}
+	commit := append(g.missingCommitIdentity(ctx), "commit", "-m", message)
 	if err := g.gitRun(ctx, g.LocalDir, commit...); err != nil {
 		return fmt.Errorf("git commit: %w", err)
 	}
@@ -549,17 +546,24 @@ func (g *GitStore) CommitAndPush(ctx context.Context, message string) error {
 	return nil
 }
 
-// hasCommitIdentity reports whether Git knows whom to name in a commit. A
-// build machine often has no user.name and user.email, and the commit comes
-// after App Store Connect was changed, so it must not fail for that.
-func (g *GitStore) hasCommitIdentity(ctx context.Context) bool {
-	for _, name := range []string{"GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"} {
-		cmd, err := newGitCommand(ctx, g.LocalDir, "var", name)
-		if err != nil || cmd.Run() != nil {
-			return false
+// missingCommitIdentity returns the Git options that name a committer when Git
+// has none. A build machine often has no user.name and user.email, and the
+// commit comes after App Store Connect was changed, so it must not fail for that.
+func (g *GitStore) missingCommitIdentity(ctx context.Context) []string {
+	succeeds := func(args ...string) bool {
+		cmd, err := newGitCommand(ctx, g.LocalDir, args...)
+		return err == nil && cmd.Run() == nil
+	}
+	if succeeds("var", "GIT_AUTHOR_IDENT") && succeeds("var", "GIT_COMMITTER_IDENT") {
+		return nil
+	}
+	var options []string
+	for _, setting := range []struct{ key, value string }{{"user.name", "asc"}, {"user.email", "asc@localhost"}} {
+		if !succeeds("config", "--get", setting.key) {
+			options = append(options, "-c", setting.key+"="+setting.value)
 		}
 	}
-	return true
+	return options
 }
 
 func validateGitArgument(kind, value string) error {
