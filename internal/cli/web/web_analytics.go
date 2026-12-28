@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -200,16 +201,86 @@ func newWebAnalyticsSubscriptionsCommand(d *shared.Deps) *ffcli.Command {
 const analyticsKnownMeasures = "units, redownloads, totalDownloads, updates, conversionRate, impressionsTotal, pageViewCount, " +
 	"proceeds, payingUsers, iap, subscription-state-plans-active, subscription-state-paid, revenue-recurring"
 
-// withAnalyticsMetricsHint names what to check when Apple rejects a measures
-// query with status 400 or 452, whose bare status does not say what was wrong.
-func withAnalyticsMetricsHint(err error) error {
+// analyticsQueryRejected reports whether Apple refused a measures query itself,
+// with a status that does not say what was wrong.
+func analyticsQueryRejected(err error) bool {
 	apiErr, ok := errors.AsType[*webcore.APIError](err)
-	if !ok || (apiErr.Status != http.StatusBadRequest && apiErr.Status != 452) {
+	return ok && (apiErr.Status == http.StatusBadRequest || apiErr.Status == 452)
+}
+
+// analyticsQueryProblems compares a refused measures query with the measures,
+// dimensions and data window in Apple's analytics settings. JSON hints carry no
+// invocation values, so jsonHint names only the flags.
+func analyticsQueryProblems(req webcore.AnalyticsMeasuresRequest, settings *webcore.AnalyticsSettingsResponse) (problems []string, jsonHint shared.JSONHint) {
+	add := func(problem string, hint shared.JSONHint) {
+		problems = append(problems, problem)
+		jsonHint += hint + " "
+	}
+
+	if len(settings.Measures) > 0 {
+		listed := strings.Split(analyticsKnownMeasures+", eventImpressions, eventOpens", ", ")
+		for _, measure := range settings.Measures {
+			listed = append(listed, measure.Key)
+		}
+		if unknown := analyticsKeysNotIn(req.Measures, listed); len(unknown) > 0 {
+			add("--measures "+strings.Join(unknown, ",")+" is not a measure Apple lists", "--measures has a key Apple does not list.")
+		}
+	}
+	if len(settings.Dimensions) > 0 {
+		// Keys asc uses or recommends itself, so never name them.
+		listed := []string{"source", "campaignId", "inAppEvent", "appVersion", "inAppPurchase", "storefront", "subscriptionPlanId", "productPage", "peerGroupId"}
+		var used []string
+		for _, filter := range req.DimensionFilters {
+			key, _ := filter["dimensionKey"].(string)
+			used = append(used, key)
+		}
+		for _, dimension := range settings.Dimensions {
+			listed = append(listed, dimension.Key)
+		}
+		if unknown := analyticsKeysNotIn(used, listed); len(unknown) > 0 {
+			add("--filter "+strings.Join(unknown, ",")+" is not a dimension Apple lists", "--filter has a dimension Apple does not list.")
+		}
+	}
+	if slices.Contains(req.Measures, "revenue-recurring") && req.Frequency != "month" {
+		add("revenue-recurring needs --frequency month", "revenue-recurring needs --frequency month.")
+	}
+	if first, err := time.Parse(time.RFC3339, settings.Configuration.DataStartDate); err == nil {
+		if start, err := time.Parse(time.DateOnly, req.StartDate); err == nil && start.Before(first) {
+			add("--start "+req.StartDate+" is before "+first.UTC().Format(time.DateOnly)+", the first day Apple has data for", "--start is before the first day Apple has data for.")
+		}
+	}
+	if last, err := time.Parse(time.RFC3339, settings.Configuration.DataEndDate); err == nil {
+		if end, err := time.Parse(time.DateOnly, req.EndDate); err == nil && end.After(last) {
+			add("--end "+req.EndDate+" is after "+last.UTC().Format(time.DateOnly)+", the last day Apple has data for", "--end is after the last day Apple has data for.")
+		}
+	}
+	return problems, jsonHint
+}
+
+func analyticsKeysNotIn(keys, listed []string) []string {
+	var missing []string
+	for _, key := range keys {
+		if !slices.Contains(listed, key) {
+			missing = append(missing, key)
+		}
+	}
+	return missing
+}
+
+// withAnalyticsMetricsHint names what to check when Apple rejects a measures
+// query, starting with the problems found in it.
+func withAnalyticsMetricsHint(err error, problems []string, problemsHint shared.JSONHint) error {
+	if !analyticsQueryRejected(err) {
 		return err
 	}
-	const hint = "Apple rejected the query without saying which part. Check --measures first; known keys include " +
-		analyticsKnownMeasures + ". Then check --filter, --start, and --end. For cohort-* keys, use asc web analytics cohorts."
-	return shared.WithRecoveryHints(err, hint, hint)
+	const hint = "Known --measures keys include " + analyticsKnownMeasures +
+		". Also check --filter, --frequency, --start, and --end. For cohort-* keys, use asc web analytics cohorts."
+	text := hint
+	if len(problems) > 0 {
+		text = "Possible reasons: " + strings.Join(problems, "; ") + ". " + hint
+		problemsHint = "Possible reasons: " + problemsHint
+	}
+	return shared.WithRecoveryHints(err, text, problemsHint+hint)
 }
 
 // newWebAnalyticsMetricsCommand queries analytics measure series directly.
@@ -240,8 +311,9 @@ Known --measures keys:
   In-app events:  eventImpressions, eventOpens (use --filter "inAppEvent=EVENT_ID")
 
 This list is not complete, so other keys are sent to Apple unchanged. An
-unknown key can fail with status 400 or 452. For cohort-* keys, use
-asc web analytics cohorts.
+unknown key can fail with status 400 or 452. asc then compares the query with
+Apple's analytics settings and names the measures, filters and dates that do
+not match. For cohort-* keys, use asc web analytics cohorts.
 
 Examples:
   asc web analytics metrics --app "123456789" --start 2025-12-24 --end 2026-03-23 --measures units,redownloads
@@ -268,19 +340,29 @@ Examples:
 				return err
 			}
 
+			request := webcore.AnalyticsMeasuresRequest{
+				AppID:            resolvedAppID,
+				StartDate:        startDate,
+				EndDate:          endDate,
+				Measures:         measureList,
+				Frequency:        resolvedFrequency,
+				DimensionFilters: dimensionFilters,
+			}
+			var problems []string
+			var problemsHint shared.JSONHint
 			result, err := runWebSessionRequestWith(ctx, d, sessionFlags, "Loading analytics measures", "analytics metrics", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.AnalyticsMeasuresResponse, error) {
 				client := newAnalyticsClientFn(session)
-				return getAnalyticsMeasuresFn(requestCtx, client, webcore.AnalyticsMeasuresRequest{
-					AppID:            resolvedAppID,
-					StartDate:        startDate,
-					EndDate:          endDate,
-					Measures:         measureList,
-					Frequency:        resolvedFrequency,
-					DimensionFilters: dimensionFilters,
-				})
+				result, err := getAnalyticsMeasuresFn(requestCtx, client, request)
+				if analyticsQueryRejected(err) {
+					// Apple's refusal stays the error when the settings cannot be read.
+					if settings, settingsErr := client.GetAnalyticsSettings(requestCtx); settingsErr == nil {
+						problems, problemsHint = analyticsQueryProblems(request, settings)
+					}
+				}
+				return result, err
 			})
 			if err != nil {
-				return withAnalyticsMetricsHint(err)
+				return withAnalyticsMetricsHint(err, problems, problemsHint)
 			}
 
 			payload := analyticsMetricsOutput{
