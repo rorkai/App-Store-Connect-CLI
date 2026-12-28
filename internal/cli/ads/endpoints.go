@@ -1289,9 +1289,10 @@ func validateQuerySelectorFilter(filter querySelectorFilter) error {
 	}
 }
 
-// recommendationFilterValues reads the value array that every recommendation
-// and suggestion filter requires, even for a single value. It returns the raw
-// values and those that are strings.
+// recommendationFilterValues reads the values of a recommendation or
+// suggestion filter. It returns the raw values and those that are strings.
+// Apple documents an array, but its answer to a single string or number is
+// not known, so that is checked like an array with one element.
 func recommendationFilterValues(filter querySelectorFilter) ([]json.RawMessage, []string, error) {
 	field := strings.TrimSpace(filter.Field)
 	if field == "" {
@@ -1301,7 +1302,10 @@ func recommendationFilterValues(filter querySelectorFilter) ([]json.RawMessage, 
 		return nil, nil, bodyValueError("each filter requires a non-empty operator", "filter %q requires a non-empty operator", field)
 	}
 	var rawValues []json.RawMessage
-	if err := json.Unmarshal(filter.Value, &rawValues); err != nil || len(rawValues) == 0 {
+	if err := json.Unmarshal(filter.Value, &rawValues); err != nil {
+		rawValues = []json.RawMessage{filter.Value}
+	}
+	if len(rawValues) == 0 {
 		return nil, nil, bodyValueError("each filter value must be a non-empty JSON array of strings or numbers", "filter %q requires value to be a non-empty JSON array of strings or numbers", field)
 	}
 	stringValues := make([]string, 0, len(rawValues))
@@ -1309,7 +1313,7 @@ func recommendationFilterValues(filter querySelectorFilter) ([]json.RawMessage, 
 		var strVal string
 		if err := json.Unmarshal(raw, &strVal); err == nil {
 			if strings.TrimSpace(strVal) == "" {
-				return nil, nil, bodyValueError("a filter value array must not contain empty strings", "filter %q value array must not contain empty strings", field)
+				return nil, nil, bodyValueError("a filter value must not contain empty strings", "filter %q value must not contain empty strings", field)
 			}
 			stringValues = append(stringValues, strVal)
 			continue

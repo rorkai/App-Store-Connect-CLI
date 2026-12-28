@@ -1581,10 +1581,9 @@ func TestPlatformSuggestionQueryValidation(t *testing.T) {
 			wantErr: "requires filters",
 		},
 		{
-			name:    "category scalar value on IN rejected",
-			path:    []string{"suggestions", "categories", "find"},
-			body:    `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"category","operator":"IN","value":"music"}]}`,
-			wantErr: "non-empty JSON array of strings",
+			name: "category search with single values outside an array",
+			path: []string{"suggestions", "categories", "find"},
+			body: `{"filters":[{"field":"queryType","operator":"EQUALS","value":"SEARCH"},{"field":"category","operator":"IN","value":"music"}]}`,
 		},
 		{
 			name:    "category search with EQUALS rejected",
@@ -1623,16 +1622,26 @@ func TestPlatformSuggestionQueryValidation(t *testing.T) {
 			wantErr: "promotedObjectId filter must use operator EQUALS",
 		},
 		{
-			name:    "phrase suggestion with a single value outside an array",
-			path:    []string{"suggestions", "phrases", "find"},
-			body:    `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SUGGESTION"]},{"field":"promotedObjectId","operator":"EQUALS","value":123456},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
+			name: "phrase suggestion with a single value outside an array",
+			path: []string{"suggestions", "phrases", "find"},
+			body: `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SUGGESTION"]},{"field":"promotedObjectId","operator":"EQUALS","value":123456},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
+		},
+		{
+			name: "keyword suggestion with a single value outside an array",
+			path: []string{"suggestions", "keywords", "find"},
+			body: `{"filters":[{"field":"promotedObjectId","operator":"EQUALS","value":"123456"},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
+		},
+		{
+			name:    "keyword suggestion with a Boolean value",
+			path:    []string{"suggestions", "keywords", "find"},
+			body:    `{"filters":[{"field":"promotedObjectId","operator":"EQUALS","value":true},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
 			wantErr: "non-empty JSON array of strings",
 		},
 		{
-			name:    "keyword suggestion with a single value outside an array",
+			name:    "keyword suggestion with a blank value",
 			path:    []string{"suggestions", "keywords", "find"},
-			body:    `{"filters":[{"field":"promotedObjectId","operator":"EQUALS","value":"123456"},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
-			wantErr: "non-empty JSON array of strings",
+			body:    `{"filters":[{"field":"promotedObjectId","operator":"EQUALS","value":" "},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
+			wantErr: "must not contain empty strings",
 		},
 		{
 			name:    "daily budget recommendation without promotedObjectType",
@@ -2235,9 +2244,9 @@ func TestExecuteEndpointHTTP400AttachesBodyHint(t *testing.T) {
 			want:       "Use an adamId filter with a single numeric app ID from asc ads apps search --return-owned-apps.",
 		},
 		{
-			name:       "http 400 for a category search",
+			name:       "http 400 for a category query with single filter values",
 			path:       []string{"suggestions", "categories", "find"},
-			body:       `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"category","operator":"LIKE","value":["music"]}]}`,
+			body:       `{"filters":[{"field":"queryType","operator":"EQUALS","value":"SUGGESTION"},{"field":"promotedObjectId","operator":"EQUALS","value":123456},{"field":"promotedObjectType","operator":"EQUALS","value":"APPSTORE_APP"}]}`,
 			statusCode: http.StatusBadRequest,
 			want:       "Filters in --file need queryType EQUALS SUGGESTION with promotedObjectId and promotedObjectType, or queryType EQUALS SEARCH with a category filter using IN or LIKE. Every filter value is an array. Sorting by popularity is not supported.",
 		},
@@ -2286,6 +2295,11 @@ func TestExecuteEndpointHTTP400AttachesBodyHint(t *testing.T) {
 			d.IO.Out = io.Discard
 			d.HTTPTransport = func() http.RoundTripper {
 				return roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					if tc.body != "" {
+						if sent, err := io.ReadAll(r.Body); err != nil || string(sent) != tc.body {
+							t.Errorf("sent body = %s, %v; want the file as written", sent, err)
+						}
+					}
 					return &http.Response{
 						StatusCode: tc.statusCode,
 						Header:     http.Header{"Content-Type": []string{"application/json"}},
