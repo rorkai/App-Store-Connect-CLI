@@ -226,6 +226,45 @@ func TestResolveWebSessionForCommandDoesNotPersistBeforeProviderSelection(t *tes
 	})
 }
 
+func TestUnknownProviderKeepsTheSignIn(t *testing.T) {
+	origSelectProvider, origPersist, origLoad := selectWebProviderFn, persistWebSessionFn, loadCachedSessionFn
+	t.Cleanup(func() {
+		selectWebProviderFn, persistWebSessionFn, loadCachedSessionFn = origSelectProvider, origPersist, origLoad
+	})
+	selectWebProviderFn = func(context.Context, *webcore.AuthSession, webcore.ProviderSelection) error {
+		return webcore.ErrInvalidProviderSelection
+	}
+
+	for _, test := range []struct {
+		name   string
+		cached *webcore.AuthSession
+		want   int64
+	}{
+		{name: "first sign-in", want: 7},
+		{name: "account saved on another provider", cached: &webcore.AuthSession{ProviderID: 42}, want: 42},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			d, _, _ := newWebTestDeps()
+			loadCachedSessionFn = func(string) (*webcore.AuthSession, bool, error) {
+				return test.cached, test.cached != nil, nil
+			}
+			var saved []int64
+			persistWebSessionFn = func(session *webcore.AuthSession) error {
+				saved = append(saved, session.ProviderID)
+				return nil
+			}
+			session := &webcore.AuthSession{UserEmail: "user@example.com", ProviderID: 7}
+			err := selectResolvedWebSessionProviderWith(context.Background(), d, session, webcore.ProviderSelection{PublicProviderID: "ABCDE12345"})
+			if !errors.Is(err, webcore.ErrInvalidProviderSelection) {
+				t.Fatalf("err = %v, want the provider refusal", err)
+			}
+			if len(saved) != 1 || saved[0] != test.want {
+				t.Fatalf("saved providers = %v, want [%d]", saved, test.want)
+			}
+		})
+	}
+}
+
 func ptrTo(value string) *string {
 	return &value
 }

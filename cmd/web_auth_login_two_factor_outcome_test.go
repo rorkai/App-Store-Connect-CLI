@@ -91,7 +91,7 @@ func TestRunWebAuthLoginFailuresAreClassified(t *testing.T) {
 			signedIn:      true,
 			wantSignIn:    true,
 			wantExit:      ExitError,
-			wantStderr:    "Error: web provider selection failed: provider selection public-provider-id=MISSING did not match any available providers (available: 7 / TEAM7 / Example Team)\n",
+			wantStderr:    "Error: web provider selection failed: provider selection public-provider-id=MISSING did not match any available providers (available: 7 / TEAM7 / Example Team)\nHint: --public-provider-id takes an App Store Connect provider GUID, not a Developer team ID. The error text lists the account's providers, and asc web auth status prints the IDs of the current one. To choose a Developer Portal team, pass --developer-team to the commands that have it.\n",
 			wantOutcome:   telemetry.OutcomeExpectedNegative,
 			wantDiagnosis: shared.DiagnosticInvalidInput,
 			wantParameter: "--public-provider-id",
