@@ -1617,7 +1617,6 @@ var unknownFlagHints = map[unknownFlagHintKey]string{
 	{"asc asset-library placements list", "localization-id"}:               "Name the kind of localization: --version-localization-id, --custom-page-localization-id, --event-localization-id, or --treatment-localization-id.",
 	{iapPricingScheduleManualPrices, "territory"}:                          iapPriceScheduleTerritoryHint,
 	{iapPricingScheduleAutomaticPrices, "territory"}:                       iapPriceScheduleTerritoryHint,
-	{"asc api", "method"}:                                                  "Pass the method as the first argument, for example asc api GET /v1/apps.",
 }
 
 func targetedUnknownFlagHint(commandName, flagName string) string {
