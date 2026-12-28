@@ -748,7 +748,7 @@ func getAnalyticsReportSegmentsPage(ctx context.Context, d *shared.Deps, client 
 
 func downloadAnalyticsReportToFile(ctx context.Context, d *shared.Deps, client *asc.Client, segment asc.AnalyticsReportSegmentAttributes, outputPath string) (int64, error) {
 	return streamAnalyticsReport(ctx, d, client, strings.TrimSpace(segment.URL), func(reader io.Reader) (int64, error) {
-		return d.WriteStreamToFile(outputPath, newAnalyticsSegmentReader(reader, segment))
+		return d.WriteReportToFile(outputPath, newAnalyticsSegmentReader(reader, segment))
 	})
 }
 
