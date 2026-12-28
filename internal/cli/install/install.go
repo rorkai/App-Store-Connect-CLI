@@ -29,8 +29,8 @@ import (
 
 const (
 	skillsSourceRepositoryURL = "https://github.com/rorkai/app-store-connect-cli-skills.git"
-	skillsSourceCommit        = "f52c4f04323bb2dfb21ca8be82e6494e9cd0b4d8"
-	expectedSkillsCount       = 25
+	skillsSourceCommit        = "da95dd9813fc8f8b8f26d6f65a3213c6b3d7d68b"
+	expectedSkillsCount       = 26
 )
 
 var expectedSkillNames = []string{
@@ -43,6 +43,7 @@ var expectedSkillNames = []string{
 	"asc-cli-usage",
 	"asc-crash-triage",
 	"asc-id-resolver",
+	"asc-in-app-events",
 	"asc-localize-metadata",
 	"asc-metadata-sync",
 	"asc-notarization",
@@ -67,28 +68,29 @@ var expectedSkillTreeHashes = map[string]string{
 	"asc-ad-hoc-distribution":       "1971fddbfc899aa9c9fdbae966ac1ad910c782f8",
 	"asc-analytics-reports":         "02e6f26daa9bbe072d0a16b0f66174577dab3786",
 	"asc-app-create-ui":             "f0bd798edb26e555c2d1c9a03170839339a9617f",
-	"asc-apple-ads":                 "f880071a54da09438dc263e1e713eec82e30a076",
-	"asc-aso-audit":                 "82236048a284d1539e8f3f9b3ab674027c0593d6",
-	"asc-build-lifecycle":           "33e0a5aa1e7e44614e08c6cfc7be0d90d0c50beb",
-	"asc-cli-usage":                 "bc2e86aff174beffc6822f1ff418fde96ecb8406",
-	"asc-crash-triage":              "ddd74903f7d5ca6a3ab2adca3a5fe5d16bf91a2c",
-	"asc-id-resolver":               "622819676125ec107c2d2080f53c5e8a49a4da66",
+	"asc-apple-ads":                 "a654b7eaaa1f53c1d9d2fe9acc5ec37592ab553a",
+	"asc-aso-audit":                 "51636dc7e0c9deb9f0bf876d6fa9dccc8ae1889d",
+	"asc-build-lifecycle":           "fb3564effabe1fe8b33676100625008f96398705",
+	"asc-cli-usage":                 "57d8095ce51a5ac1b2b5229c06d84a94cc4dac26",
+	"asc-crash-triage":              "a4990a5db3d38d6fc541b362d85d0e7ee04e5cd8",
+	"asc-id-resolver":               "2547d292b67d38b09fdf566e1b61b204fef3ffc8",
+	"asc-in-app-events":             "3cb025389ac18cc51beaa65873a6ff7c43a99462",
 	"asc-localize-metadata":         "e62586a64adca119eba2db2b213f53106565a1ad",
-	"asc-metadata-sync":             "579a4bf7b7683f394b0f6fbe62e9c44e2a4c20c3",
-	"asc-notarization":              "36d8850790528df621beafcd6e511a6d24d685c0",
-	"asc-ppp-pricing":               "db3ee0d35c88e71550eeb7462dd623d48f2b97c4",
-	"asc-release-flow":              "dc6aa81e498b821d07fa1a56e25ddb6d693c0ba4",
-	"asc-revenuecat-catalog-sync":   "85a89894315657d274695157ea7614d8ed2197d0",
-	"asc-screenshot-resize":         "5ac1818b9083168aa7156d22f422bef8f4a8255f",
-	"asc-shots-pipeline":            "abe751dc2dcbf63518be4337e482485498eb723d",
-	"asc-signing-setup":             "26eeab24b875331b2c527cba32928e1c1bbcf44b",
-	"asc-submission-health":         "af9d35eb1418ab12d276c605b48098f330201610",
-	"asc-subscription-localization": "02b30fc38f23e8d5ce0107f8548096d9ed4902ce",
-	"asc-testflight-orchestration":  "a7a62b24e77df5fe9f2297d0bd1cebf409586068",
+	"asc-metadata-sync":             "2746ff4af20f90c5b206a7057d9350dbce1d5667",
+	"asc-notarization":              "759e78c3969ba82745170351c4e221619ffeb809",
+	"asc-ppp-pricing":               "0ddf5122bd2493c8148731c331af913711a2743b",
+	"asc-release-flow":              "1046eecb18c829f56b0aeab8ff4401afb6853124",
+	"asc-revenuecat-catalog-sync":   "bed22d4d8e2f793c5832976fb206f7b73df5efc7",
+	"asc-screenshot-resize":         "6779c9801caa05b5a193d66868a77e9376db969e",
+	"asc-shots-pipeline":            "8ff8395d6fa72d205a1553ddf7b9355920e3c149",
+	"asc-signing-setup":             "d73aa66200702dbfa7a8ded6bb5f1921ca87239c",
+	"asc-submission-health":         "7cfe56872dc52a43f2860fd083dc3e974944b9a6",
+	"asc-subscription-localization": "70ccad3fa95a2d72e4df7c4aff7628fa21a49987",
+	"asc-testflight-orchestration":  "0907c4317a28290fe9f97f5862e6843d1af31888",
 	"asc-wall-submit":               "80e3a2f914a7f07aa7641d523eadab226f869f41",
 	"asc-whats-new-writer":          "95607774f0b4f620cc4a02a33bc4a3281845a76b",
-	"asc-workflow":                  "06bd9199031d1b18d7c183adc8685540458351b3",
-	"asc-xcode-build":               "c3c4261279a72d0e4d3feeeb837479b4fa5c9c7f",
+	"asc-workflow":                  "463fcdc64f4bf49211d7d283436ffc05d4b15869",
+	"asc-xcode-build":               "4aed4be32c22e07df6b1d09f21dcd7a0e66582bc",
 }
 
 var (
