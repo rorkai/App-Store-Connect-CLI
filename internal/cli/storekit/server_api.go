@@ -482,8 +482,8 @@ func notFoundInEnvironmentError(command string, environment storekitapi.Environm
 	if write {
 		next = fmt.Sprintf("Nothing was changed. Look the ID up first with `asc storekit transactions view --transaction-id ID --environment %s`, which only reads, and the same --storekit-profile and --bundle-id.", other)
 	}
-	hint := fmt.Sprintf("Apple returned %s in %s. Apple finds a transaction ID only in the environment that created it and only for the app in --bundle-id. %s If %s also returns %s, the ID belongs to neither environment or to another app.",
-		apiErr.Code, environment, next, other, apiErr.Code)
+	hint := fmt.Sprintf("Apple returned %s in %s. Apple finds a transaction ID only in the environment that created it and only for the app in --bundle-id. %s If %s cannot find it either, the ID belongs to neither environment or to another app.",
+		apiErr.Code, environment, next, other)
 	return shared.WithRecoveryHints(err, hint, shared.JSONHint(hint))
 }
 
