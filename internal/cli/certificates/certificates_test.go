@@ -61,6 +61,49 @@ func TestCertificatesCreateCommand_MissingCSR(t *testing.T) {
 	}
 }
 
+func TestCertificatesCreateCommand_RefusesUnusableCSRFile(t *testing.T) {
+	dir := t.TempDir()
+	keyPath := filepath.Join(dir, "dist.key")
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	barePath := filepath.Join(dir, "bare.key")
+	if err := os.WriteFile(barePath, []byte(base64.StdEncoding.EncodeToString(keyDER)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
+	if err := os.WriteFile(keyPath, append(keyPEM, "trailing text\n"...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name string
+		path string
+		code shared.DiagnosticCode
+	}{
+		{name: "private key", path: keyPath, code: shared.DiagnosticFileInvalidFormat},
+		{name: "private key without PEM lines", path: barePath, code: shared.DiagnosticFileInvalidFormat},
+		{name: "missing file", path: filepath.Join(dir, "missing.csr"), code: shared.DiagnosticFileNotFound},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			cmd := newCertificatesCreateCommand(certificatesTestDeps(func() (*asc.Client, error) {
+				return nil, errors.New("client must not be created")
+			}))
+			if err := cmd.FlagSet.Parse([]string{"--certificate-type", "IOS_DISTRIBUTION", "--csr", test.path}); err != nil {
+				t.Fatal(err)
+			}
+			err := cmd.Exec(context.Background(), nil)
+			if diagnostic, _ := shared.DiagnosticFromError(err); diagnostic.Code != test.code || diagnostic.Parameter != "--csr" {
+				t.Fatalf("error = %v, diagnostic = %+v, want %s for --csr", err, diagnostic, test.code)
+			}
+		})
+	}
+}
+
 func TestCertificatesCreateCommand_CSRAndGenerateCSRAreMutuallyExclusive(t *testing.T) {
 	d := certificatesTestDeps(nil)
 	cmd := newCertificatesCreateCommand(d)

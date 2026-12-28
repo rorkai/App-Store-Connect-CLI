@@ -413,7 +413,7 @@ func TestWebAppGroupsAssignWarnsOnlyWhenChanged(t *testing.T) {
 	}
 }
 
-func TestWebAppGroupsMutationsWarnWhenAcceptedWriteCannotBeVerified(t *testing.T) {
+func TestWebAppGroupsMutationsWarnWhenWriteCannotBeVerified(t *testing.T) {
 	unverified := &webcore.DeveloperAppGroupUnverifiedError{Err: errors.New("verification read timed out")}
 	tests := []struct {
 		name  string
@@ -488,7 +488,10 @@ func TestWebAppGroupsMutationsWarnWhenAcceptedWriteCannotBeVerified(t *testing.T
 				t.Fatalf("persist calls = %d, want 1 so a later command without --developer-team still targets the team that accepted the write", persistCalls)
 			}
 			if !strings.Contains(stderr, "invalidates existing provisioning profiles") {
-				t.Fatalf("stderr %q is missing the provisioning profile warning after an accepted but unverified write", stderr)
+				t.Fatalf("stderr %q is missing the provisioning profile warning after an unverified write", stderr)
+			}
+			if strings.Contains(stderr, "accepted the change") || !strings.Contains(stderr, "may have been applied") {
+				t.Fatalf("stderr %q must not claim an acceptance that the error does not prove", stderr)
 			}
 		})
 	}

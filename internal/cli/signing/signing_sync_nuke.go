@@ -96,6 +96,11 @@ Examples:
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
 			}
+			// Without a value the types are inferred, which would revoke more
+			// than the caller selected.
+			if shared.FlagProvided(fs, "certificate-type") && len(shared.SplitCSV(*certType)) == 0 {
+				return d.InvalidUsageError("--certificate-type must not be empty")
+			}
 			certificateTypes, err := resolveSigningCertificateTypes(profType, *certType)
 			if err != nil {
 				return d.UsageErr(fmt.Errorf("--certificate-type: %w", err))

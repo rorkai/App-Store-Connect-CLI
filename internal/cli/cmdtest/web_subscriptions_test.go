@@ -3,6 +3,7 @@ package cmdtest
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -394,6 +395,9 @@ func TestWebSubscriptionsPricingMonthlyCommitmentBootstrapDryRunReportsPreviewWi
 		return &webcore.AuthSession{
 			Client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				requests++
+				if req.Method == http.MethodGet && req.URL.Path == "/iris/v1/subscriptions/sub-1/pricePoints" {
+					return monthlyCommitmentPricePointsResponse(req), nil
+				}
 				if req.Method != http.MethodGet || req.URL.Path != "/iris/v1/subscriptions/sub-1/planAvailabilities" {
 					t.Fatalf("unexpected dry-run request: %s %s", req.Method, req.URL.Path)
 				}
@@ -430,8 +434,46 @@ func TestWebSubscriptionsPricingMonthlyCommitmentBootstrapDryRunReportsPreviewWi
 	if payload.PlanAvailabilityCreated || !payload.PlanAvailabilityWouldCreate || payload.PricesCreated || !payload.DryRun {
 		t.Fatalf("unexpected dry-run payload: %+v", payload)
 	}
-	if requests != 1 {
-		t.Fatalf("expected one read and no mutations, got %d requests", requests)
+	if requests != 3 {
+		t.Fatalf("expected the plan and two price point pages, got %d requests", requests)
+	}
+}
+
+func TestWebSubscriptionsPricingMonthlyCommitmentBootstrapRefusesPricePointOfAnotherTerritory(t *testing.T) {
+	for _, test := range []struct {
+		name, upfront, monthly, mode, wantFlag, wantID string
+	}{
+		{"upfront", "ca-upfront", "monthly-point", "--confirm", "--upfront-price-point-id", "ca-upfront"},
+		{"monthly", "upfront-point", "ca-monthly", "--confirm", "--monthly-price-point-id", "ca-monthly"},
+		{"dry run", "upfront-point", "ca-monthly", "--dry-run", "--monthly-price-point-id", "ca-monthly"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			transport := monthlyCommitmentBootstrapTransport(t, monthlyCommitmentBootstrapHTTPOptions{})
+			restoreSession := webcmd.SetResolveWebSession(func(ctx context.Context, appleID, password, twoFactorCode string) (*webcore.AuthSession, string, error) {
+				return &webcore.AuthSession{Client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					if req.Method != http.MethodGet {
+						t.Errorf("unexpected write: %s %s", req.Method, req.URL.Path)
+					}
+					return transport.RoundTrip(req)
+				})}}, "cache", nil
+			})
+			t.Cleanup(restoreSession)
+
+			stdout, stderr, code := runWithDeps(
+				t, nil,
+				"web", "subscriptions", "pricing", "monthly-commitment", "bootstrap",
+				"--subscription-id", "sub-1",
+				"--territory", "NOR",
+				"--upfront-price-point-id", test.upfront,
+				"--monthly-price-point-id", test.monthly,
+				test.mode,
+				"--output", "json",
+			)
+			want := fmt.Sprintf(`%s %q is not a price point of subscription "sub-1" in NOR`, test.wantFlag, test.wantID)
+			if code != cmd.ExitUsage || stdout != "" || !strings.Contains(stderr, want) {
+				t.Fatalf("exit=%d stdout=%q stderr=%q; want exit %d and %q", code, stdout, stderr, cmd.ExitUsage, want)
+			}
+		})
 	}
 }
 
@@ -733,6 +775,16 @@ func monthlyCommitmentPairedPricesJSON(upfrontPoint, monthlyPoint, startDate str
 	}`
 }
 
+// monthlyCommitmentPricePointsResponse lists the NOR price points of sub-1 on
+// two pages.
+func monthlyCommitmentPricePointsResponse(req *http.Request) *http.Response {
+	id, links := "upfront-point", `{"next":"https://appstoreconnect.apple.com/iris/v1/subscriptions/sub-1/pricePoints?filter%5Bterritory%5D=NOR&cursor=2"}`
+	if req.URL.Query().Get("cursor") != "" {
+		id, links = "monthly-point", `{}`
+	}
+	return webSubscriptionsJSONResponse(`{"data":[{"type":"subscriptionPricePoints","id":"` + id + `","attributes":{"customerPrice":"10"},"relationships":{"territory":{"data":{"type":"territories","id":"NOR"}}}}],"links":` + links + `}`)
+}
+
 func monthlyCommitmentBootstrapTransport(t *testing.T, opts monthlyCommitmentBootstrapHTTPOptions) http.RoundTripper {
 	t.Helper()
 	availabilityLists := 0
@@ -747,6 +799,8 @@ func monthlyCommitmentBootstrapTransport(t *testing.T, opts monthlyCommitmentBoo
 				{"type":"subscriptionPlanAvailabilities","id":"plan-upfront","attributes":{"planType":"UPFRONT"},"relationships":{"availableTerritories":{"data":[{"type":"territories","id":"NOR"}]}}},
 				{"type":"subscriptionPlanAvailabilities","id":"plan-monthly","attributes":{"planType":"MONTHLY"},"relationships":{"availableTerritories":{"data":[{"type":"territories","id":"NOR"}]}}}
 			]}`), nil
+		case req.Method == http.MethodGet && req.URL.Path == "/iris/v1/subscriptions/sub-1/pricePoints":
+			return monthlyCommitmentPricePointsResponse(req), nil
 		case req.Method == http.MethodPost && req.URL.Path == "/iris/v1/subscriptionPlanAvailabilities":
 			return webSubscriptionsJSONResponse(`{"data":{"type":"subscriptionPlanAvailabilities","id":"plan-monthly","attributes":{"planType":"MONTHLY"},"relationships":{"availableTerritories":{"data":[{"type":"territories","id":"NOR"}]}}}}`), nil
 		case req.Method == http.MethodPatch && req.URL.Path == "/iris/v1/subscriptions/sub-1":

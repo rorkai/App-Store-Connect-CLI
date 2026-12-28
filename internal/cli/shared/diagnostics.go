@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"slices"
@@ -98,12 +99,13 @@ func WithMaxLengthDiagnostic(err error, parameter string, maximum int) error {
 // nothing about the file, so ok is false. Any other error is a problem with
 // the file's contents and maps to contentCode; an empty contentCode leaves
 // such errors unclassified. A blocked connection also matches
-// fs.ErrPermission but is not a local file problem.
+// fs.ErrPermission but is not a local file problem, and neither is a canceled
+// read.
 func LocalFileDiagnostic(err error, contentCode DiagnosticCode) (code DiagnosticCode, ok bool) {
 	var pathErr *fs.PathError
 	var errno syscall.Errno
 	switch {
-	case err == nil:
+	case err == nil, errors.Is(err, context.Canceled):
 		return "", false
 	case errors.Is(err, fs.ErrNotExist):
 		return DiagnosticFileNotFound, true

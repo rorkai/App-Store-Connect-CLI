@@ -126,6 +126,7 @@ type developerKeyKind struct {
 	label        string
 	article      string
 	bundleScoped bool
+	refusedHint  shared.JSONHint
 	create       func(ctx context.Context, client *webcore.Client, name, bundleID string) (*webcore.DeveloperSignInKey, error)
 	download     func(ctx context.Context, client *webcore.Client, keyID string) ([]byte, error)
 	revoke       func(ctx context.Context, client *webcore.Client, keyID string) error
@@ -133,6 +134,7 @@ type developerKeyKind struct {
 
 var signInKeyKind = developerKeyKind{
 	group: "sign-in-keys", label: "Sign in with Apple", article: "a", bundleScoped: true,
+	refusedHint: "Apple refused the key and did not create it. If the team has reached its limit for Sign in with Apple keys, list its keys with asc web sign-in-keys list and revoke one that is no longer used with asc web sign-in-keys revoke --key-id KEY_ID --confirm. Pass the same --developer-team.",
 	create: func(ctx context.Context, client *webcore.Client, name, bundleID string) (*webcore.DeveloperSignInKey, error) {
 		return createDeveloperSignInKeyFn(ctx, client, name, bundleID)
 	},
@@ -146,6 +148,7 @@ var signInKeyKind = developerKeyKind{
 
 var pushKeyKind = developerKeyKind{
 	group: "push-keys", label: "APNs", article: "an",
+	refusedHint: "Apple refused the key and did not create it. If the team has reached its limit for APNs keys, list its keys with asc web sign-in-keys list and revoke one that is no longer used with asc web push-keys revoke --key-id KEY_ID --confirm. Pass the same --developer-team.",
 	create: func(ctx context.Context, client *webcore.Client, name, _ string) (*webcore.DeveloperSignInKey, error) {
 		return createDeveloperPushKeyFn(ctx, client, name)
 	},
@@ -346,6 +349,10 @@ func webDeveloperKeySaveCommand(d *shared.Deps, kind developerKeyKind, create bo
 		if create {
 			key, createErr := kind.create(requestCtx, client, name, bundleID)
 			if createErr != nil {
+				_, notCreated := errors.AsType[*webcore.DeveloperKeyNotCreatedError](createErr)
+				if _, refused := errors.AsType[*webcore.DeveloperPortalResultError](createErr); notCreated && refused {
+					return shared.WithRecoveryHints(withWebAuthHint(createErr, "web "+kind.group+" create"), string(kind.refusedHint), kind.refusedHint)
+				}
 				return withWebAuthHint(createErr, "web "+kind.group+" create")
 			}
 			keyID = key.KeyID

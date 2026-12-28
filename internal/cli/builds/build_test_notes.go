@@ -447,7 +447,8 @@ func (f testNotesBuildSelectorFlags) hasAnyInputs() bool {
 		opts.Version != "" ||
 		opts.BuildNumber != "" ||
 		opts.Platform != "" ||
-		opts.Latest
+		opts.Latest ||
+		opts.ExcludeExpired
 }
 
 func (f testNotesBuildSelectorFlags) resolveBuild(ctx context.Context, client *asc.Client) (*asc.BuildResponse, error) {

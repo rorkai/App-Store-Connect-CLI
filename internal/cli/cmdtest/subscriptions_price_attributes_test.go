@@ -236,6 +236,7 @@ func TestSubscriptionsPricesImport_PlanTypeColumnAndDefault(t *testing.T) {
 					return nil, nil
 				}
 			}))
+			http.DefaultTransport = withImportPricePoints("9.99", http.DefaultTransport)
 
 			csvPath := filepath.Join(t.TempDir(), "input.csv")
 			if err := os.WriteFile(csvPath, []byte(test.csv), 0o600); err != nil {

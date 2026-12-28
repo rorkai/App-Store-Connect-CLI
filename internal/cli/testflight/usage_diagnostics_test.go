@@ -148,6 +148,18 @@ func TestBetaTestersCSVUsageErrorDiagnostics(t *testing.T) {
 			wantError: "CSV header row is required",
 		},
 		{
+			name: "row wider than the header",
+			run: func(d *shared.Deps) error {
+				path := filepath.Join(t.TempDir(), "testers.csv")
+				if err := os.WriteFile(path, []byte("email,first_name,last_name,groups\nada@example.com,Ada,Lovelace,Staff,\nada@example.com,Ada,Lovelace,Staff,Family\n"), 0o600); err != nil {
+					return err
+				}
+				_, err := readBetaTestersCSV(d, path)
+				return err
+			},
+			wantError: "CSV line 3 has more cells than the header. Quote a cell that contains a comma, such as several groups or a group name with a comma",
+		},
+		{
 			name: "malformed legacy row",
 			run: func(d *shared.Deps) error {
 				_, err := parseLegacyBetaTesterCSVRow(d, []string{"First", "Last"})

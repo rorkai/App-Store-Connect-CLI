@@ -7,9 +7,11 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"go.mozilla.org/pkcs7"
 	"howett.net/plist"
 )
@@ -28,6 +30,23 @@ type mobileProvision struct {
 	TimeToLive            int            `plist:"TimeToLive"`
 	Entitlements          map[string]any `plist:"Entitlements"`
 	DeveloperCertificates [][]byte       `plist:"DeveloperCertificates"`
+}
+
+// readProfileInput reads the profile file a caller named with --path.
+func readProfileInput(path string) ([]byte, error) {
+	file, err := shared.OpenExistingNoFollow(path)
+	if err != nil {
+		return nil, shared.ClassifyLocalFileError(fmt.Errorf("open input: %w", err), "--path", "")
+	}
+	defer file.Close()
+	if info, err := file.Stat(); err == nil && info.IsDir() {
+		return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("%s is a folder, not a provisioning profile", path)), shared.DiagnosticFileInvalidFormat, "--path")
+	}
+	data, err := io.ReadAll(file)
+	if err != nil {
+		return nil, fmt.Errorf("read input: %w", err)
+	}
+	return data, nil
 }
 
 func parseMobileProvision(data []byte) (*mobileProvision, error) {

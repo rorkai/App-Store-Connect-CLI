@@ -18,6 +18,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
 type manifest struct {
@@ -335,8 +336,10 @@ func decodeManifest(data []byte, today string) (manifest, error) {
 		if !slices.Contains(asc.ValidIAPTypes, p.Type) {
 			return m, fmt.Errorf("inAppPurchases[%d].type must be one of %s", i, strings.Join(asc.ValidIAPTypes, ", "))
 		}
-		if p.ReviewNote != nil && utf8.RuneCountInString(*p.ReviewNote) > 4000 {
-			return m, fmt.Errorf("inAppPurchases[%d].reviewNote exceeds 4000 characters", i)
+		if p.ReviewNote != nil {
+			if message := validation.ProductReviewNoteOverLimit(fmt.Sprintf("inAppPurchases[%d].reviewNote", i), *p.ReviewNote); message != "" {
+				return m, errors.New(message)
+			}
 		}
 	}
 	if err := validateSubscriptions(m, groups, products, today); err != nil {

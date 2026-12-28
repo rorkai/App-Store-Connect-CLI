@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
@@ -44,7 +46,7 @@ func inspectLibraryVideo(ctx context.Context, path string) (libraryVideoProperti
 	var properties libraryVideoProperties
 	executable, err := exec.LookPath("ffprobe")
 	if err != nil {
-		return properties, fmt.Errorf("ffprobe is %w; install FFmpeg and put ffprobe on PATH", inputerror.ErrRequired)
+		return properties, shared.WithDiagnostic(fmt.Errorf("ffprobe is %w; install FFmpeg and put ffprobe on PATH", inputerror.ErrRequired), shared.DiagnosticDependencyFailed, "")
 	}
 	bounded, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -61,7 +63,11 @@ func inspectLibraryVideo(ctx context.Context, path string) (libraryVideoProperti
 		if bounded.Err() != nil {
 			return properties, fmt.Errorf("ffprobe: %w", bounded.Err())
 		}
-		return properties, fmt.Errorf("ffprobe could not inspect video: %w", err)
+		err = fmt.Errorf("ffprobe could not inspect video: %w", err)
+		if _, ran := errors.AsType[*exec.ExitError](err); !ran {
+			err = shared.WithDiagnostic(err, shared.DiagnosticDependencyFailed, "")
+		}
+		return properties, err
 	}
 	if buffer.truncated {
 		return properties, fmt.Errorf("ffprobe output exceeded 64 KiB")
