@@ -27,7 +27,7 @@ func TestPublishTestflightPreflightsAndReconcilesExternalRelease(t *testing.T) {
 		settling       bool
 	}{
 		{name: "submit", submit: true},
-		{name: "submit while TestFlight still prepares the build", submit: true, noNotify: true, settling: true},
+		{name: "submit while TestFlight still prepares the build", submit: true, settling: true},
 		{name: "reconcile assigned group with pending notes and review", submit: true, failure: "unknown_delivery"},
 		{name: "build expired after approval", submit: true, noNotify: true, failure: "expired"},
 		{name: "build for internal testing only", submit: true, noNotify: true, failure: "INTERNAL_ONLY"},
