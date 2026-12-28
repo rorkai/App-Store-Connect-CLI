@@ -99,7 +99,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	}
 	clip, previews, cleanup, err := loadStoreAssetInputs(ctx, dirValue, includes)
 	if err != nil {
-		return PushPlanResult{}, nil, fmt.Errorf("%s: %w", errorPrefix, err)
+		return PushPlanResult{}, nil, storeassets.LocalInputError(fmt.Errorf("%s: %w", errorPrefix, err), dirFlag)
 	}
 	defer cleanup()
 	if err := requireConfirmedStoreAssets(d, opts, clip, previews); err != nil {

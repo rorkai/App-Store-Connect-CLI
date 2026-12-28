@@ -30,3 +30,13 @@ func resolveSubscriptionLookupIDWithTimeout(ctx context.Context, d *shared.Deps,
 
 	return resolveSubscriptionLookupID(lookupCtx, d, client, appValue, selector)
 }
+
+// withMissingAvailabilityHint explains Apple's 404 for a read that includes
+// subscriptionAvailability when a subscription in it has none yet.
+func withMissingAvailabilityHint(err error) error {
+	if !asc.IsMissingResourceOfType(err, "subscriptionAvailabilities") {
+		return err
+	}
+	const hint = "App Store Connect refuses this read because a subscription in it has no availability yet. Leave subscriptionAvailability out of --include, and --availability-fields with it, and read availability with asc subscriptions pricing availability view --subscription-id SUB_ID."
+	return shared.WithDiagnostic(shared.WithRecoveryHints(err, hint, hint), shared.DiagnosticResourceNotFound, "--include")
+}

@@ -35,6 +35,7 @@ func TestPricingScheduleCreateResolvesPriceUsingNumericMatch(t *testing.T) {
 		"--price", "0.990",
 		"--base-territory", "USA",
 		"--start-date", "2026-03-01",
+		"--confirm",
 	})
 	if err != nil {
 		t.Fatalf("run error: %v", err)

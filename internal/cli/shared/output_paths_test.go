@@ -1,0 +1,46 @@
+package shared
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestOutputPathsAliasTouchesNoOtherFile(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		first  string
+		second string
+		alias  bool
+	}{
+		{name: "name of a file beside the missing folder", first: "a/missing/../../key.pem", second: "a/req.csr"},
+		{name: "name of no other file", first: "a/missing/../../new.pem", second: "a/req.csr"},
+		{name: "second output leaves the missing folder", first: "a/key.pem", second: "a/missing/../../req.csr"},
+		{name: "one file through a missing folder", first: "a/missing/../key.pem", second: "b/missing/../../a/key.pem", alias: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Chdir(dir)
+			for _, folder := range []string{"a", "b"} {
+				if err := os.Mkdir(folder, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			other := filepath.Join("a", "key.pem")
+			if err := os.WriteFile(other, []byte("keep"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			alias, err := OutputPathsAlias(filepath.FromSlash(test.first), filepath.FromSlash(test.second))
+			if err != nil || alias != test.alias {
+				t.Fatalf("OutputPathsAlias() = %t, %v, want %t", alias, err, test.alias)
+			}
+			if content, err := os.ReadFile(other); err != nil || string(content) != "keep" {
+				t.Fatalf("%s = %q, %v, want it unchanged", other, content, err)
+			}
+			if entries, err := os.ReadDir("a"); err != nil || len(entries) != 1 {
+				t.Fatalf("folder = %v, %v, want no new files", entries, err)
+			}
+		})
+	}
+}

@@ -19,6 +19,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assets"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
@@ -85,13 +86,10 @@ func Validate(ctx context.Context, clip *AppClipLayout, previews []PreviewLayout
 			if err != nil {
 				return cleanup, err
 			}
-			cfg, format, err := image.DecodeConfig(f)
+			err = validateHeaderImage(f, path)
 			f.Close()
 			if err != nil {
-				return cleanup, fmt.Errorf("app clip header %s is not a decodable image: %w", path, err)
-			}
-			if format != "png" || cfg.Width != 1800 || cfg.Height != 1200 {
-				return cleanup, fmt.Errorf("app clip header %s must be PNG at 1800 x 1200 pixels", path)
+				return cleanup, err
 			}
 			clip.stagedHeaders[locale] = staged
 			hash, err := asc.ComputeFileChecksum(staged, asc.ChecksumAlgorithmMD5)
@@ -141,6 +139,25 @@ func Validate(ctx context.Context, clip *AppClipLayout, previews []PreviewLayout
 	return cleanup, nil
 }
 
+// A header can replace the one in use, so the whole image must decode: the
+// dimensions alone are also readable from a cut-off file.
+func validateHeaderImage(file io.ReadSeeker, path string) error {
+	cfg, format, err := image.DecodeConfig(file)
+	if err != nil {
+		return fmt.Errorf("app clip header %s is not a decodable image: %w", path, err)
+	}
+	if format != "png" || cfg.Width != 1800 || cfg.Height != 1200 {
+		return fmt.Errorf("app clip header %s must be PNG at 1800 x 1200 pixels", path)
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	if _, _, err := image.Decode(file); err != nil {
+		return fmt.Errorf("app clip header %s is not a decodable image: %w", path, err)
+	}
+	return nil
+}
+
 var (
 	lookupProbe     = exec.LookPath
 	runProbeCommand = exec.CommandContext
@@ -149,7 +166,7 @@ var (
 func validateVideo(ctx context.Context, path, device, poster string) error {
 	executable, err := lookupProbe("ffprobe")
 	if err != nil {
-		return fmt.Errorf("ffprobe is %w to validate App Preview dimensions and duration; install FFmpeg and ensure ffprobe is on PATH", inputerror.ErrRequired)
+		return shared.WithDiagnostic(fmt.Errorf("ffprobe is %w to validate App Preview dimensions and duration; install FFmpeg and ensure ffprobe is on PATH", inputerror.ErrRequired), shared.DiagnosticDependencyFailed, "")
 	}
 	bounded, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()

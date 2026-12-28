@@ -50,6 +50,11 @@ func buildsExpireAllVersionServer(t *testing.T, patched *[]string, mu *sync.Mute
 			if got := query.Get("filter[version]"); got != "1.2.3" {
 				t.Errorf("pre-release lookup filter[version] = %q, want 1.2.3", got)
 			}
+			if query.Get("filter[platform]") == "IOS" {
+				// Apple can answer an iOS lookup with the visionOS train as well.
+				_, _ = io.WriteString(w, `{"data":[{"type":"preReleaseVersions","id":"prv-123","attributes":{"version":"1.2.3","platform":"IOS"}},{"type":"preReleaseVersions","id":"prv-200","attributes":{"version":"1.2.3","platform":"VISION_OS"}}],"links":{"next":""}}`)
+				return
+			}
 			_, _ = io.WriteString(w, `{"data":[{"type":"preReleaseVersions","id":"prv-123","attributes":{"version":"1.2.3","platform":"IOS"}}],"links":{"next":""}}`)
 
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds":
@@ -250,23 +255,25 @@ func TestBuildsExpireAllPlatformKeepsOtherPlatforms(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
-	var mu sync.Mutex
-	patched := []string{}
-	server := buildsExpireAllVersionServer(t, &patched, &mu)
-	t.Cleanup(server.Close)
-	setBuildsExpireAllTestClient(t, server)
+	for _, version := range [][]string{nil, {"--version", "1.2.3"}} {
+		var mu sync.Mutex
+		patched := []string{}
+		server := buildsExpireAllVersionServer(t, &patched, &mu)
+		t.Cleanup(server.Close)
+		setBuildsExpireAllTestClient(t, server)
 
-	stdout, stderr, err := runCommand(t, []string{
-		"builds", "expire-all", "--app", "app-1", "--platform", "ios",
-		"--keep-latest", "1", "--confirm", "--output", "json",
-	})
-	if err != nil {
-		t.Fatalf("run error: %v; stderr=%q", err, stderr)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(patched) != 1 || patched[0] != "build-old-123" || !strings.Contains(stdout, `"platform":"IOS"`) {
-		t.Fatalf("expired %v, want only build-old-123; stdout=%q", patched, stdout)
+		stdout, stderr, err := runCommand(t, append([]string{
+			"builds", "expire-all", "--app", "app-1", "--platform", "ios",
+			"--keep-latest", "1", "--confirm", "--output", "json",
+		}, version...))
+		if err != nil {
+			t.Fatalf("%v: run error: %v; stderr=%q", version, err, stderr)
+		}
+		mu.Lock()
+		if len(patched) != 1 || patched[0] != "build-old-123" || !strings.Contains(stdout, `"platform":"IOS"`) {
+			t.Errorf("%v: expired %v, want only build-old-123; stdout=%q", version, patched, stdout)
+		}
+		mu.Unlock()
 	}
 }
 

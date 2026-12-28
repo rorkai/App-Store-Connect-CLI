@@ -108,6 +108,9 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
+			if err := d.RejectBlankFlags(fs, "identity-sha256"); err != nil {
+				return err
+			}
 			options, err := parseSigningKeychainPasswordOptions(d, *keychainPath, *passwordFile, 0, false, false, *partition, *identitySHA)
 			if err != nil {
 				return err

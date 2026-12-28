@@ -177,7 +177,7 @@ var buildsWaitResumePassthroughFlags = map[string]bool{
 // explicitly set root flags and wait options. ok is false when a value cannot
 // be rendered as one copyable shell argument, so no approximation is printed.
 func (t *buildsWaitTimeout) resumeCommand(selectorFlags []buildsWaitResumeFlag) (string, bool) {
-	rootFlags, ok := shared.RootFlagsForReinvocation()
+	rootFlags, ok := shared.RootFlagsForNextCommand()
 	if !ok {
 		return "", false
 	}

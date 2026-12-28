@@ -1991,3 +1991,43 @@ func TestRun_RefusesSymlinkedStateDirectory(t *testing.T) {
 		t.Fatalf("expected nothing written outside the workflow directory, found %d entries", len(entries))
 	}
 }
+
+func TestRun_RepeatedSubWorkflowDoesNotReuseEarlierOutputs(t *testing.T) {
+	dir := t.TempDir()
+	ledger, allow := filepath.Join(dir, "ledger"), filepath.Join(dir, "allow")
+	def, workflowPath := loadWorkflowForRetryTest(t, fmt.Sprintf(`{
+		"env": {"LEDGER": %q, "ALLOW": %q},
+		"workflows": {
+			"ship": {"steps": [
+				{"name": "write", "run": "echo '{\"id\":\"B\"}'", "outputs": {"ID": "$.id"}},
+				{"workflow": "one", "with": {"LOOKUP": "1"}},
+				{"workflow": "one", "with": {"LOOKUP": "0", "CALLER": "${steps.write.ID}"}}
+			]},
+			"one": {"steps": [
+				{"name": "lookup", "if": "LOOKUP", "run": "echo '{\"id\":\"A\"}'", "outputs": {"ID": "$.id"}},
+				{"name": "gate", "run": "test -f \"$ALLOW\""},
+				{"name": "write", "run": "echo ${steps.lookup.ID} >> \"$LEDGER\""}
+			]}
+		}
+	}`, ledger, allow))
+
+	opts := runOpts("ship")
+	opts.WorkflowFile = workflowPath
+	opts.StateDir = filepath.Join(dir, "runs")
+	first, err := Run(context.Background(), def, opts)
+	if err == nil || !first.Recoverable {
+		t.Fatalf("expected gate to fail recoverably, got err=%v result=%+v", err, first)
+	}
+	if err := os.WriteFile(allow, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	opts.ResumeRunID = first.RunID
+	_, err = Run(context.Background(), def, opts)
+	if err == nil || !strings.Contains(err.Error(), "one step 3") {
+		t.Errorf("second call without a lookup: err = %v, want its missing output", err)
+	}
+	if got := readFileOrEmpty(t, ledger); got != "A\n" {
+		t.Errorf("ledger = %q, want the first call's output once", got)
+	}
+}

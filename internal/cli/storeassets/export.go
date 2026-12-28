@@ -70,10 +70,13 @@ func exportPlan(ctx context.Context, d *shared.Deps, client *asc.Client, version
 					return nil, nil, err
 				}
 				if header != nil && header.Data.ID != "" {
+					if err := failedHeaderError(header.Data); err != nil {
+						return nil, nil, err
+					}
 					// Request PNG delivery to match the canonical filename.
 					url, err := assets.ResolveImageAssetDownloadURL(header.Data.Attributes.ImageAsset, "header_image.png")
 					if err != nil {
-						return nil, nil, err
+						return nil, nil, fmt.Errorf("app clip header %s for %s is not available to download: %w", header.Data.ID, loc.Attributes.Locale, err)
 					}
 					files = append(files, ExportFile{Path: filepath.Join(base, "header_image.png"), URL: url})
 				}
@@ -128,7 +131,7 @@ func exportPlan(ctx context.Context, d *shared.Deps, client *asc.Client, version
 						}
 						url = strings.TrimSpace(detail.Data.Attributes.VideoURL)
 						if url == "" {
-							return nil, nil, fmt.Errorf("preview %s has no downloadable videoUrl", item.ID)
+							return nil, nil, undownloadablePreviewError(item, detail.Data.Attributes.VideoDeliveryState, loc.Attributes.Locale)
 						}
 					}
 					path := filepath.Join("app_previews", loc.Attributes.Locale, strings.ToLower(device), name)
@@ -340,4 +343,17 @@ func CheckExportTargets(root rootfs.Root, files []ExportFile, overwrite bool) er
 		}
 	}
 	return nil
+}
+
+func undownloadablePreviewError(preview asc.Resource[asc.AppPreviewAttributes], video *asc.AppMediaVideoState, locale string) error {
+	state := "unknown"
+	if video == nil {
+		video = preview.Attributes.VideoDeliveryState
+	}
+	if video != nil && video.State != nil {
+		state = *video.State
+	}
+	const hint = "App Store Connect offers a preview for download once its videoDeliveryState is COMPLETE. Wait while it is PROCESSING, then run the command again. Delete a FAILED one with `asc video-previews delete --id PREVIEW_ID --confirm`."
+	err := fmt.Errorf("preview %s (%s, %s) has no video to download: its videoDeliveryState is %s", preview.ID, preview.Attributes.FileName, locale, shared.SanitizeTerminal(state))
+	return shared.WithDiagnostic(shared.WithRecoveryHints(err, hint, hint), shared.DiagnosticStateNotReady, "")
 }

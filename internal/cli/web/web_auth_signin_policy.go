@@ -90,7 +90,8 @@ func addAutoSignInStatus(ctx context.Context, d *shared.Deps, status *webAuthSta
 	command := strings.TrimSpace(os.Getenv(webTwoFactorCodeCommandEnv))
 	twoFactorReady := command != "" || twoFactorPromptAvailableFn() || reauth
 	if preference.Delivery == appleauth.TwoFactorMethodSecurityKey {
-		twoFactorReady = command == "" && securityKeyAvailableFn()
+		_, pinErr := securityKeyPINForSignIn(ctx, preference)
+		twoFactorReady = command == "" && pinErr == nil && securityKeyAvailableFn()
 	}
 	auto := !disabled && appleID != "" && twoFactorReady &&
 		(passwordStored || webPasswordProvided(readPasswordFromEnv()))
@@ -144,7 +145,10 @@ func checkSigninBackoff(d *shared.Deps, appleID string) error {
 			notBefore.Sub(now).Round(time.Second),
 			appleAccountLockedHint(appleID),
 		)
-		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
+		return shared.WithJSONRecoveryHint(
+			shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, ""),
+			appleAccountLockedJSONHint,
+		)
 	}
 	status := "a server error"
 	if backoff.Status > 0 {
@@ -160,8 +164,13 @@ func checkSigninBackoff(d *shared.Deps, appleID string) error {
 		notBefore.Sub(now).Round(time.Second),
 		printedAppleID(appleID),
 	)
-	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
+	return shared.WithJSONRecoveryHint(
+		shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, ""),
+		"Automatic web sign-in is paused after Apple's sign-in service failed. Wait until autoSignInPausedUntil in asc web auth status --apple-id EMAIL, because every attempt counts toward Apple's limit. To sign in before that anyway, run asc web auth login --apple-id EMAIL, or asc cloudkit console login --apple-id EMAIL for CloudKit Console.",
+	)
 }
+
+const appleAccountLockedJSONHint = "Apple locked this Apple Account for security reasons. The account owner must unlock it at https://iforgot.apple.com, then sign in again with asc web auth login, or asc cloudkit console login for CloudKit Console, and --apple-id EMAIL."
 
 // appleAccountLockedHint tells the account owner how to clear Apple's API
 // sign-in lock (#3111). A browser sign-in to App Store Connect can keep

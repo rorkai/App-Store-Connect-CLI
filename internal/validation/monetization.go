@@ -25,6 +25,12 @@ func hasReviewRelevantSubscriptions(subs []Subscription) bool {
 	return false
 }
 
+// SubscriptionWasApproved reports whether state is one that only a
+// subscription approved at least once can hold.
+func SubscriptionWasApproved(state string) bool {
+	return normalizeMonetizationState(state) == "APPROVED" || isRemovedMonetizationState(state)
+}
+
 func isActiveMonetizationState(state string) bool {
 	normalized := normalizeMonetizationState(state)
 	return normalized != "" && !isRemovedMonetizationState(normalized)

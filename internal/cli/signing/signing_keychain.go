@@ -126,6 +126,9 @@ Examples:
 			if keychainPassword == "" {
 				return d.RequiredFlagError("--keychain-password-file", "--keychain-password-file is required")
 			}
+			if err := d.RejectBlankFlags(fs, "expected-certificate-sha256"); err != nil {
+				return err
+			}
 			expectedDigest, err := normalizeOptionalSigningKeychainSHA256(*expectedCertificateSHA256)
 			if err != nil {
 				return d.UsageErr(err)

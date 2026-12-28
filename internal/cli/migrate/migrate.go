@@ -165,7 +165,7 @@ Examples:
 				AllowSymlinkedDeliverfile: *allowSymlinkedDeliverfile,
 			})
 			if err != nil {
-				return fmt.Errorf("migrate import: %w", err)
+				return localInputError("migrate import", err)
 			}
 
 			metadataDir := inputs.MetadataDir
@@ -200,17 +200,17 @@ Examples:
 			if metadataDir != "" {
 				localeDirs, metadataSkipped, err := scanFastlaneMetadataLocaleDirs(d, metadataDir)
 				if err != nil {
-					return fmt.Errorf("migrate import: %w", err)
+					return localInputError("migrate import", err)
 				}
 				localeDirs = appendDefaultTemplateDir(localeDirs)
 
 				localizations, err = readFastlaneMetadataFromLocaleDirs(d, metadataDir, localeDirs)
 				if err != nil {
-					return fmt.Errorf("migrate import: %w", err)
+					return localInputError("migrate import", err)
 				}
 				appInfoLocs, err = readFastlaneAppInfoMetadataFromLocaleDirs(d, metadataDir, localeDirs)
 				if err != nil {
-					return fmt.Errorf("migrate import: %w", err)
+					return localInputError("migrate import", err)
 				}
 
 				defaults = &ImportMetadataDefaults{}
@@ -251,13 +251,13 @@ Examples:
 
 				reviewInfo, err = readFastlaneReviewInformation(d, metadataDir)
 				if err != nil {
-					return fmt.Errorf("migrate import: %w", err)
+					return localInputError("migrate import", err)
 				}
 
 				var copyrightSkipped []SkippedItem
 				copyright, copyrightSkipped, err = readCopyrightFile(d, metadataDir)
 				if err != nil {
-					return fmt.Errorf("migrate import: %w", err)
+					return localInputError("migrate import", err)
 				}
 				skipped = append(skipped, copyrightSkipped...)
 			}
@@ -265,7 +265,7 @@ Examples:
 			if metadataDir != "" && !*skipAppClip {
 				layout, present, err := readAppClipLayout(metadataDir)
 				if err != nil {
-					return fmt.Errorf("migrate import: %w", err)
+					return localInputError("migrate import", err)
 				}
 				if present {
 					appClip = &layout
@@ -285,12 +285,12 @@ Examples:
 			if !*skipPreviews {
 				previews, err = readPreviewLayout(fastlaneRoot)
 				if err != nil {
-					return fmt.Errorf("migrate import: %w", err)
+					return localInputError("migrate import", err)
 				}
 				outsideDevice, err := storeassets.PreviewsOutsideDeviceFolders(fastlaneRoot)
 				if err != nil {
 					storeassets.ClosePreviews(previews)
-					return fmt.Errorf("migrate import: %w", err)
+					return localInputError("migrate import", err)
 				}
 				for _, name := range outsideDevice {
 					skipped = append(skipped, SkippedItem{Path: filepath.Join(fastlaneRoot, name), Reason: "preview video is not in a device folder; asc reads app_previews/<locale>/<device>/<file>"})
@@ -307,7 +307,7 @@ Examples:
 			defer storeassets.ClosePreviews(previews)
 			cleanupAssets, err := storeassets.Validate(ctx, appClip, previews)
 			if err != nil {
-				return fmt.Errorf("migrate import: %w", err)
+				return localInputError("migrate import", err)
 			}
 			defer cleanupAssets()
 
@@ -316,7 +316,7 @@ Examples:
 			if screenshotsDir != "" {
 				screenshotPlan, skippedScreenshots, err = discoverScreenshotPlanForUpload(d, screenshotsDir)
 				if err != nil {
-					return fmt.Errorf("migrate import: %w", err)
+					return localInputError("migrate import", err)
 				}
 				defer closeScreenshotPlans(screenshotPlan)
 				skipped = append(skipped, skippedScreenshots...)
@@ -1014,6 +1014,10 @@ func migrateExportLocaleDir(locale string) (string, error) {
 	return filepath.Join("metadata", trimmed), nil
 }
 
+func localInputError(command string, err error) error {
+	return storeassets.LocalInputError(fmt.Errorf("%s: %w", command, err), "--fastlane-dir")
+}
+
 // readMetadataFile reads an optional metadata file beneath the metadata root.
 // A missing file yields an empty value; a symlinked file is an error.
 func readMetadataFile(root rootfs.Root, name string) (string, error) {
@@ -1024,7 +1028,13 @@ func readMetadataFile(root rootfs.Root, name string) (string, error) {
 	if !found {
 		return "", nil
 	}
-	return strings.TrimSpace(string(data)), nil
+	return metadataFileText(data), nil
+}
+
+// metadataFileText is the text of a metadata file without surrounding
+// whitespace or the byte order mark some Windows editors save first.
+func metadataFileText(data []byte) string {
+	return strings.TrimSpace(strings.TrimPrefix(string(data), "\ufeff"))
 }
 
 // writeAndCount writes content beneath root and returns 1 when a file was
@@ -1583,12 +1593,12 @@ Examples:
 				AllowExternalMetadata: *allowExternalMetadata,
 			})
 			if err != nil {
-				return fmt.Errorf("migrate validate: %w", err)
+				return localInputError("migrate validate", err)
 			}
 
 			metadataDir := inputs.MetadataDir
 			if metadataDir == "" {
-				return fmt.Errorf("migrate validate: metadata directory not found: %s", filepath.Join(*fastlaneDir, "metadata"))
+				return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("migrate validate: metadata directory not found: %s", filepath.Join(*fastlaneDir, "metadata"))), shared.DiagnosticFileNotFound, "--fastlane-dir")
 			}
 			if inputs.DeliverfileConfig.SkipMetadata {
 				skipped = append(skipped, SkippedItem{
@@ -1605,27 +1615,27 @@ Examples:
 				localeDirs, metadataSkipped, err := scanFastlaneMetadataLocaleDirs(d, metadataDir)
 				if err != nil {
 					if os.IsNotExist(err) {
-						return fmt.Errorf("migrate validate: metadata directory not found: %s", metadataDir)
+						return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("migrate validate: metadata directory not found: %s", metadataDir)), shared.DiagnosticFileNotFound, "--fastlane-dir")
 					}
-					return fmt.Errorf("migrate validate: %w", err)
+					return localInputError("migrate validate", err)
 				}
 				skipped = append(skipped, metadataSkipped...)
 				localeDirs = appendDefaultTemplateDir(localeDirs)
 
 				localizations, err = readFastlaneMetadataFromLocaleDirs(d, metadataDir, localeDirs)
 				if err != nil {
-					return fmt.Errorf("migrate validate: %w", err)
+					return localInputError("migrate validate", err)
 				}
 
 				// Read App Info metadata (name, subtitle)
 				appInfoLocs, err = readFastlaneAppInfoMetadataFromLocaleDirs(d, metadataDir, localeDirs)
 				if err != nil {
-					return fmt.Errorf("migrate validate: %w", err)
+					return localInputError("migrate validate", err)
 				}
 
 				_, copyrightSkipped, err := readCopyrightFile(d, metadataDir)
 				if err != nil {
-					return fmt.Errorf("migrate validate: %w", err)
+					return localInputError("migrate validate", err)
 				}
 				skipped = append(skipped, copyrightSkipped...)
 			}
@@ -1633,7 +1643,7 @@ Examples:
 			if metadataDir != "" {
 				layout, present, err := readAppClipLayout(metadataDir)
 				if err != nil {
-					return fmt.Errorf("migrate validate: %w", err)
+					return localInputError("migrate validate", err)
 				}
 				if present {
 					clip = &layout
@@ -1642,12 +1652,12 @@ Examples:
 			}
 			previews, err := readPreviewLayout(d.OSPath(*fastlaneDir))
 			if err != nil {
-				return fmt.Errorf("migrate validate: %w", err)
+				return localInputError("migrate validate", err)
 			}
 			defer storeassets.ClosePreviews(previews)
 			cleanup, err := storeassets.Validate(ctx, clip, previews)
 			if err != nil {
-				return fmt.Errorf("migrate validate: %w", err)
+				return localInputError("migrate validate", err)
 			}
 			defer cleanup()
 

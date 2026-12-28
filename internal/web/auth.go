@@ -138,6 +138,7 @@ type AuthSession struct {
 	cachedGeneration string
 	cachedSource     CachedSessionSource
 	cachedSession    *persistedSession
+	savedProvider    *AuthSession
 	persistMu        sync.Mutex
 
 	// Prepared 2FA delivery state so callers can request code delivery before prompting.
@@ -1978,13 +1979,13 @@ func finalizeTwoFactor(ctx context.Context, session *AuthSession) error {
 	resp, err := session.Client.Do(req)
 	if err != nil {
 		logWebAuthHTTP("finalize_2fa_trust", req, nil, nil, err)
-		return err
+		return &TwoFactorFinalizationError{Err: err}
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	body, err := readSigninAnswer("finalize_2fa_trust", req, resp)
 	if err != nil {
-		return fmt.Errorf("failed to read 2fa trust response: %w", err)
+		return &TwoFactorFinalizationError{Err: fmt.Errorf("failed to read 2fa trust response: %w", err)}
 	}
 	logWebAuthHTTP("finalize_2fa_trust", req, resp, body, nil)
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {

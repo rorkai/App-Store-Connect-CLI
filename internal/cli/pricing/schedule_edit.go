@@ -86,6 +86,9 @@ Examples:
 			ctx = asc.WithNoRedirectReads(ctx)
 			run := appPriceRequestRunner(d.Timeout)
 			baseline, err := readPriceScheduleState(ctx, client, run, appID)
+			if isAppPriceScheduleNeverCreated(err) {
+				err = shared.WithRecoveryHints(err, string(appPriceScheduleMissingHint), appPriceScheduleMissingHint)
+			}
 			if err != nil {
 				return fmt.Errorf("pricing schedule edit: %w", err)
 			}
@@ -442,5 +445,26 @@ func planAppPriceInterval(resources []asc.Resource[asc.AppPriceV2Attributes], te
 	if suffix != nil {
 		result = append(result, *suffix)
 	}
-	return result, true, nil
+	return joinEqualAppPriceIntervals(result), true, nil
+}
+
+// joinEqualAppPriceIntervals joins an interval with the one that starts on its
+// end date when both have the same price point, because Apple refuses adjacent
+// intervals with equal price points.
+func joinEqualAppPriceIntervals(prices []asc.AppPriceSchedulePrice) []asc.AppPriceSchedulePrice {
+	for i := 0; i < len(prices); {
+		next := slices.IndexFunc(prices, func(p asc.AppPriceSchedulePrice) bool {
+			return prices[i].EndDate != "" && p.StartDate == prices[i].EndDate && p.PricePointID == prices[i].PricePointID
+		})
+		if next < 0 {
+			i++
+			continue
+		}
+		prices[i].EndDate = prices[next].EndDate
+		prices = slices.Delete(prices, next, next+1)
+		if next < i {
+			i--
+		}
+	}
+	return prices
 }

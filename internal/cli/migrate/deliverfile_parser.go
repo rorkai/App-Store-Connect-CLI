@@ -45,7 +45,7 @@ func parseDeliverfileReader(path string, reader io.Reader) (DeliverfileConfig, e
 	lineNumber := 0
 	for scanner.Scan() {
 		lineNumber++
-		line := strings.TrimSpace(scanner.Text())
+		line := metadataFileText(scanner.Bytes())
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}

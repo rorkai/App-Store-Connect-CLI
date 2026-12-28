@@ -119,6 +119,11 @@ func PrepareImport(ctx context.Context, d *shared.Deps, client *asc.Client, appI
 					return nil, fmt.Errorf("verify delivered App Clip header %s: %w", current.ID, err)
 				}
 			}
+			if matches {
+				if err := failedHeaderError(current); err != nil {
+					return nil, err
+				}
+			}
 			plan.headerMatches[locale] = matches
 		}
 	}
@@ -342,10 +347,20 @@ func uploadHeader(ctx context.Context, d *shared.Deps, c *asc.Client, locID, pat
 	if err := c.UploadAssetFromFile(uploadCtx, file, info.Size(), created.Data.Attributes.UploadOperations); err != nil {
 		return id, "upload", current.ID != "", err
 	}
-	_, err = request(ctx, d, func(ctx context.Context) (*asc.AppClipHeaderImageResponse, error) {
+	committed, err := request(ctx, d, func(ctx context.Context) (*asc.AppClipHeaderImageResponse, error) {
 		return c.UpdateAppClipHeaderImage(ctx, id, true, checksum.Hash)
 	})
+	if err == nil && committed != nil {
+		err = failedHeaderError(committed.Data)
+	}
 	return id, "upload", current.ID != "", err
+}
+
+func failedHeaderError(header asc.Resource[asc.AppClipHeaderImageAttributes]) error {
+	if err := asc.AppClipHeaderImageDeliveryError(header.ID, header.Attributes.AssetDeliveryState); err != nil {
+		return shared.WithDiagnostic(err, shared.DiagnosticStateNotReady, "")
+	}
+	return nil
 }
 
 func uploadPreview(ctx, trackedBase context.Context, d *shared.Deps, c *asc.Client, setID string, preview PreviewLayout) (string, string, error) {

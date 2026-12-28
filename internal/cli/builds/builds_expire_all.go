@@ -135,7 +135,9 @@ Examples:
 				} else {
 					filterOpts = append(filterOpts, asc.WithBuildsPreReleaseVersions(preReleaseVersionIDs))
 				}
-			} else if platformValue != "" {
+			}
+			if platformValue != "" {
+				// The version lookup can also return trains of other platforms.
 				filterOpts = append(filterOpts, asc.WithBuildsPreReleaseVersionPlatforms([]string{platformValue}))
 			}
 

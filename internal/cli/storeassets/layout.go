@@ -1,6 +1,7 @@
 package storeassets
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -316,6 +317,16 @@ func readDirOptional(root rootfs.Root, name string) ([]os.DirEntry, bool, error)
 	return entries, err == nil, err
 }
 
+// LocalInputError types a problem with the operator's own files, so it is not
+// reported as an unexplained command failure. Errors that already carry a
+// diagnostic and cancellations are returned as they are.
+func LocalInputError(err error, parameter string) error {
+	if _, typed := shared.DiagnosticFromError(err); typed || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return shared.ClassifyLocalFileError(err, parameter, shared.DiagnosticInvalidInput)
+}
+
 func readText(root rootfs.Root, name string) (string, bool, error) {
 	f, err := root.OpenFile(name)
 	if errors.Is(err, os.ErrNotExist) {
@@ -332,7 +343,7 @@ func readText(root rootfs.Root, name string) (string, bool, error) {
 	if len(data) > 1<<20 {
 		return "", true, fmt.Errorf("asset metadata %s exceeds 1 MiB", name)
 	}
-	return strings.TrimSpace(string(data)), true, nil
+	return strings.TrimSpace(strings.TrimPrefix(string(data), "\ufeff")), true, nil
 }
 
 func (clip *AppClipLayout) Close() {
