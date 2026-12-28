@@ -309,6 +309,10 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 
 - `GET /v1/nominations` accepts exactly one `filter[state]` value, although the OpenAPI schema types it as an array: several values fail with 400 "Expect one of DRAFT,SUBMITTED,ARCHIVED" (observed live on 2026-12-22). `filter[type]` and `filter[relatedApps]` accept several.
 
+## Including availability in purchase reads
+
+- A read of `/v1/apps/{id}/inAppPurchasesV2`, `/v2/inAppPurchases/{id}`, `/v1/subscriptionGroups/{id}/subscriptions` or `/v1/subscriptions/{id}` that includes `inAppPurchaseAvailability` or `subscriptionAvailability` is answered with 404 as a whole when one item has no availability yet, and the detail names the ID from the path (live-verified 2026-12-28). `/v1/apps/{id}?include=gameCenterDetail` is answered normally for an app without Game Center.
+
 ## Subscription Offer Codes
 
 - `POST /v1/subscriptionOfferCodes` requires the `prices` relationship for all modes: `FREE_TRIAL` must omit `subscriptionPricePoint` (`--prices "DEU,FRA"`, otherwise 409 `ENTITY_ERROR.RELATIONSHIP.INVALID`), while paid modes require `--prices "DEU:PRICE_POINT_ID"`.
