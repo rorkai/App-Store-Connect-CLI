@@ -585,6 +585,12 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			wantSubstr:  []string{"Hint:", "asc testflight app-localizations list --app APP_ID --locale LOCALE", "asc testflight app-localizations update --id LOCALIZATION_ID"},
 		},
 		{
+			name:        "testflight app localization description too short",
+			commandPath: "asc testflight app-localizations create",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.TOO_SHORT","title":"An attribute value has text that is too short.","detail":"Text for description is too short.","source":{"pointer":"/data/attributes/description"}}]}`,
+			notWant:     []string{"asc testflight app-localizations list"},
+		},
+		{
 			name:        "screenshots upload version not editable",
 			commandPath: "asc screenshots upload",
 			body:        `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Conflict","detail":"Apple conflict detail."}]}`,
