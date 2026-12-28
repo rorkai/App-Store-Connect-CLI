@@ -37,10 +37,11 @@ const (
 	webhooksServeDefaultExecTimeout  = 30 * time.Second
 	webhooksServeSeenEventLimit      = 16384
 	webhooksServeMaxExecStderrBytes  = 64 << 10
-	webhooksServeExecWaitDelay       = 5 * time.Second
 	webhooksServeSignatureHeader     = "X-Apple-Signature"
 	webhooksServeSignaturePrefix     = "hmacsha256="
 )
+
+var webhooksServeExecWaitDelay = 5 * time.Second
 
 var errWebhookPayloadTooLarge = errors.New("payload exceeds max body size")
 
@@ -573,7 +574,13 @@ func runWebhookExecCommand(ctx context.Context, command string, payload []byte, 
 
 	stderr := shared.NewLimitedOutputBuffer(webhooksServeMaxExecStderrBytes)
 	cmd.Stderr = stderr
-	if err := cmd.Run(); err != nil {
+	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) && ctx.Err() == nil {
+		// The command exited successfully and left a background process holding
+		// its output. Reporting that as a failure would run it again.
+		return nil
+	}
+	if err != nil {
 		if message := stderr.String(); message != "" {
 			return fmt.Errorf("%w: %s", err, message)
 		}
