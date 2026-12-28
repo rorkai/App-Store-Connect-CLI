@@ -94,7 +94,12 @@ func WaitForSettledExternalBuildState(ctx context.Context, stderr io.Writer, cli
 
 	waitCtx, cancel := context.WithTimeout(ctx, externalStateWaitLimit)
 	defer cancel()
+	alreadyRead := true
 	_, err = asc.PollUntilTolerant(waitCtx, pollInterval, func(pollCtx context.Context) (struct{}, bool, error) {
+		if alreadyRead {
+			alreadyRead = false
+			return struct{}{}, false, nil
+		}
 		next, err := client.GetBuildBuildBetaDetail(pollCtx, buildID)
 		if err != nil {
 			return struct{}{}, false, err
@@ -113,7 +118,7 @@ func WaitForSettledExternalBuildState(ctx context.Context, stderr io.Writer, cli
 
 // ExternalStateSettlingFix is the next step once waiting did not help.
 func ExternalStateSettlingFix(buildID string) string {
-	return fmt.Sprintf("Wait a few minutes, then run the same command again. Watch externalBuildState with: asc builds build-beta-detail view --build-id %q", buildID)
+	return fmt.Sprintf("Wait a few minutes, then retry with --build-id %q instead of uploading again. Watch externalBuildState with: asc builds build-beta-detail view --build-id %q", buildID, buildID)
 }
 
 type buildBetaGroupPrecondition struct {

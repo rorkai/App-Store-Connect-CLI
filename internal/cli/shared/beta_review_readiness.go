@@ -394,11 +394,14 @@ func CheckBuildBetaReviewReadiness(ctx context.Context, client buildBetaReviewSu
 	case externalBetaStateExpired, externalBetaStateNotApplicable:
 		err := fmt.Errorf("build %q cannot be distributed to external beta groups (externalBuildState %s)", buildID, state)
 		return WithDiagnostic(NewValidationError(err), DiagnosticStateNotReady, "")
-	default:
-		if externalStateSettling(state, opts.UsesNonExemptEncryption) {
-			err := fmt.Errorf("TestFlight is still preparing build %q (externalBuildState %s), so it cannot be submitted for beta review yet. %s", buildID, state, ExternalStateSettlingFix(buildID))
-			return WithDiagnostic(NewValidationError(err), DiagnosticStateNotReady, "")
+	case externalBetaStateMissingExportCompliance:
+		if !externalStateSettling(state, opts.UsesNonExemptEncryption) {
+			break // reported with the other missing information below
 		}
+		fallthrough
+	case externalBetaStateProcessing, externalBetaStateProcessingException, externalBetaStateInExportComplianceRev:
+		blocked, _ := evaluateBuildBetaGroupExternalState(buildID, asc.BuildAttributes{UsesNonExemptEncryption: opts.UsesNonExemptEncryption}, state)
+		return WithDiagnostic(NewValidationError(fmt.Errorf("%s. %s", blocked.Summary, blocked.Fix)), DiagnosticStateNotReady, "")
 	}
 	if details != nil {
 		for _, detail := range details.Data {
