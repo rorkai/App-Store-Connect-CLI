@@ -171,6 +171,12 @@ func serialize(dir string, timeout time.Duration, after func(time.Duration) <-ch
 	}
 }
 
+// WaitsForApproval reports whether a read that needs approval opens a dialog
+// this run waits on only for the time Serialize set.
+func WaitsForApproval() bool {
+	return serialized.Load() != nil && !suppressed.Load()
+}
+
 // CanPrompt reports whether this process's security session can show a
 // keychain dialog: it has graphics access and is not a remote login.
 func CanPrompt() bool {

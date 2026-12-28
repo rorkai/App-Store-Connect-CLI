@@ -38,6 +38,8 @@ If you intentionally use config storage, set `ASC_BYPASS_KEYCHAIN=1`. In bypass 
 
 **Solution**: Upgrade to 5.3.1 or later. Releases now share the identifier `com.rorkai.asc`, so "Always Allow" granted to one release covers later releases, and resolving a profile reads only that profile's secret. The first run of 5.3.1 still prompts once because the identifier changed; choose "Always Allow" for each stored profile you use.
 
+A run without a terminal, such as one a coding agent starts, skips this prompt while the `.p8` file you logged in with is still in place and holds the same key: it reads the key from that file. Without the file, the run opens the prompt and waits for an answer for a limited time.
+
 Builds that are not signed with the release Developer ID (for example a local `go build`) are identified by the hash of the binary, so each rebuild prompts again. Use `ASC_BYPASS_KEYCHAIN=1` with config-file credentials for those builds.
 
 ### ASC Apple Account Password Prompts in Agents

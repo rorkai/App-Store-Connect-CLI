@@ -281,6 +281,9 @@ func TestRunsSkipTheDialogAfterOneWentUnanswered(t *testing.T) {
 	waited, bindWaited := newPromptLockTestDir(t)
 	holdPromptLock(t, waited)
 	restore := serializeInDir(t, bindWaited, waited, func(time.Duration) <-chan time.Time { return expired })
+	if !WaitsForApproval() {
+		t.Fatal("WaitsForApproval() = false, want true for a run that waits on a dialog")
+	}
 	if _, err := (guard{Keyring: itemKeyring{}}).Get("asc:credential:waited"); !errors.Is(err, ErrInteractionNotAllowed) {
 		t.Fatalf("Get() behind another run's dialog: error = %v, want %v", err, ErrInteractionNotAllowed)
 	}
@@ -310,6 +313,9 @@ func TestRunsSkipTheDialogAfterOneWentUnanswered(t *testing.T) {
 
 	nextRun := Serialize(dir, time.Minute)
 	t.Cleanup(nextRun)
+	if WaitsForApproval() {
+		t.Fatal("next run: WaitsForApproval() = true, want false while prompts are off")
+	}
 	if *calls != before+1 || serialized.Load() != nil {
 		t.Fatalf("next run: Suppress calls = %d, want %d; serialized = %v, want prompts off and no wait", *calls, before+1, serialized.Load() != nil)
 	}
