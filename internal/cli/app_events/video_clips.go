@@ -384,8 +384,8 @@ func withProcessedClipHint(err error, clipID string) error {
 		return err
 	}
 	return shared.WithRecoveryHints(err,
-		fmt.Sprintf("App Store Connect can answer this for a clip it has already processed. To use another poster frame, delete the clip with `%s %q --confirm`, then upload it again with `asc app-events video-clips create` and `--time-code`.", appEventVideoClipDeleteCommand, clipID),
-		"App Store Connect can answer this for a clip it has already processed. To use another poster frame, delete the clip with asc app-events video-clips delete --clip-id CLIP_ID --confirm, then upload it again with asc app-events video-clips create and --time-code.")
+		fmt.Sprintf("Check whether the frame changed with `asc app-events video-clips view --clip-id %q --output json`. If it did not, retry later. App Store Connect can keep answering this for a clip it has already processed; if you still have the video file, delete the clip with `%s %q --confirm` and upload it again with `asc app-events video-clips create` and `--time-code`.", clipID, appEventVideoClipDeleteCommand, clipID),
+		"Check whether the frame changed with asc app-events video-clips view --clip-id CLIP_ID --output json. If it did not, retry later. App Store Connect can keep answering this for a clip it has already processed; if you still have the video file, delete the clip with asc app-events video-clips delete --clip-id CLIP_ID --confirm and upload it again with asc app-events video-clips create and --time-code.")
 }
 
 // videoClipCreateTimeCode returns the validated time code from whichever
