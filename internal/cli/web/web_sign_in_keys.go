@@ -346,6 +346,10 @@ func webDeveloperKeySaveCommand(d *shared.Deps, kind developerKeyKind, create bo
 		if create {
 			key, createErr := kind.create(requestCtx, client, name, bundleID)
 			if createErr != nil {
+				if _, refused := errors.AsType[*webcore.DeveloperPortalResultError](createErr); refused {
+					const hint = "Apple refused the key and did not create it. If the team has reached its key limit, list its keys with asc web sign-in-keys list and revoke one that is no longer used with asc web push-keys revoke --key-id KEY_ID --confirm or asc web sign-in-keys revoke --key-id KEY_ID --confirm. Pass the same --developer-team."
+					return shared.WithRecoveryHints(withWebAuthHint(createErr, "web "+kind.group+" create"), hint, hint)
+				}
 				return withWebAuthHint(createErr, "web "+kind.group+" create")
 			}
 			keyID = key.KeyID

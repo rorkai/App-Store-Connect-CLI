@@ -3,13 +3,13 @@ package web
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 const (
@@ -86,7 +86,7 @@ func (c *Client) ListDeveloperSignInKeys(ctx context.Context) (*DeveloperSignInK
 	if err := c.ensureDeveloperPortalSession(ctx); err != nil {
 		return nil, err
 	}
-	body, err := c.doDeveloperPortalLegacyFormRequest(ctx, "/account/auth/key/list", url.Values{
+	body, err := c.doDeveloperPortalLegacyFormRequest(readonly.WithReadIntent(ctx), "/account/auth/key/list", url.Values{
 		"teamId": {c.developerPortalTeamID()}, "pageNumber": {"1"}, "pageSize": {"1000"}, "sort": {"name=asc"},
 	}, false)
 	if err != nil {
@@ -102,7 +102,7 @@ func (c *Client) GetDeveloperSignInKey(ctx context.Context, keyID string) (*Deve
 	if err := c.ensureDeveloperPortalSession(ctx); err != nil {
 		return nil, err
 	}
-	body, err := c.doDeveloperPortalLegacyFormRequest(ctx, "/account/auth/key/get", url.Values{"teamId": {c.developerPortalTeamID()}, "keyId": {keyID}}, false)
+	body, err := c.doDeveloperPortalLegacyFormRequest(readonly.WithReadIntent(ctx), "/account/auth/key/get", url.Values{"teamId": {c.developerPortalTeamID()}, "keyId": {keyID}}, false)
 	if err != nil {
 		return nil, err
 	}
@@ -161,6 +161,9 @@ func (c *Client) createDeveloperKey(ctx context.Context, name string, serviceReq
 	if name == "" {
 		return nil, fmt.Errorf("key name is required")
 	}
+	if err := c.checkDeveloperKeyWrite(ctx, "/account/auth/key/v2/create"); err != nil {
+		return nil, err
+	}
 	existing, err := c.ListDeveloperSignInKeys(ctx)
 	if err != nil {
 		return nil, err
@@ -177,18 +180,18 @@ func (c *Client) createDeveloperKey(ctx context.Context, name string, serviceReq
 		return nil, err
 	}
 	body, err := c.doDeveloperPortalHTTPAndCapture(ctx, http.MethodPost, c.developerPortalOrigin()+developerPortalLegacyPath+"/account/auth/key/v2/create", payload, headers)
-	if errors.Is(err, ErrRequestNotSent) {
+	var result *DeveloperSignInKeysResult
+	if err == nil {
+		result, err = parseDeveloperSignInKeys(body)
+	}
+	if err != nil && !isAmbiguousDeveloperBundleIDCapabilityWriteFailure(err) {
 		return nil, fmt.Errorf("key was not created: %w", err)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("key creation outcome is unknown; inspect asc web sign-in-keys list before retrying: %w", err)
-	}
-	result, err := parseDeveloperSignInKeys(body)
-	if err != nil {
-		return nil, fmt.Errorf("inspect asc web sign-in-keys list before retrying: %w", err)
+		return nil, fmt.Errorf("key creation outcome is unknown; inspect %s before retrying: %w", c.developerKeyListCommand(), err)
 	}
 	if len(result.Keys) != 1 {
-		return nil, fmt.Errorf("key creation returned unexpected key count; inspect asc web sign-in-keys list before retrying")
+		return nil, fmt.Errorf("key creation returned unexpected key count; inspect %s before retrying", c.developerKeyListCommand())
 	}
 	keyID := result.Keys[0].KeyID
 	detail, err := c.GetDeveloperSignInKey(ctx, keyID)
@@ -196,6 +199,19 @@ func (c *Client) createDeveloperKey(ctx context.Context, name string, serviceReq
 		return nil, fmt.Errorf("key %s created, but configuration verification failed; inspect before retrying: %w", keyID, err)
 	}
 	return detail, nil
+}
+
+// checkDeveloperKeyWrite refuses a key write or one-time download in read-only
+// mode before its preflight reads. The download is a GET, but it uses up the
+// only copy of the key.
+func (c *Client) checkDeveloperKeyWrite(ctx context.Context, path string) error {
+	return readonly.Check(ctx, http.MethodPost, readonly.Target(c.developerPortalOrigin()+developerPortalLegacyPath+path))
+}
+
+// developerKeyListCommand lists the keys of the team this client works on,
+// which can differ from the team a later command would select.
+func (c *Client) developerKeyListCommand() string {
+	return "asc web sign-in-keys list --developer-team " + c.developerPortalTeamID()
 }
 
 func (k *DeveloperSignInKey) hasService(serviceID string) bool {
@@ -216,6 +232,9 @@ func (c *Client) DownloadDeveloperPushKey(ctx context.Context, keyID string) ([]
 }
 
 func (c *Client) downloadDeveloperKey(ctx context.Context, keyID, serviceID, label string) ([]byte, error) {
+	if err := c.checkDeveloperKeyWrite(ctx, "/account/auth/key/download"); err != nil {
+		return nil, err
+	}
 	if _, err := c.ListDeveloperSignInKeys(ctx); err != nil {
 		return nil, err
 	}
@@ -255,6 +274,9 @@ func (c *Client) RevokeDeveloperPushKey(ctx context.Context, keyID string) error
 }
 
 func (c *Client) revokeDeveloperKey(ctx context.Context, keyID, serviceID, label string) error {
+	if err := c.checkDeveloperKeyWrite(ctx, "/account/auth/key/revoke"); err != nil {
+		return err
+	}
 	key, err := c.GetDeveloperSignInKey(ctx, keyID)
 	if err != nil {
 		return err
@@ -278,28 +300,28 @@ func (c *Client) revokeDeveloperKey(ctx context.Context, keyID, serviceID, label
 		return err
 	}
 	body, err := c.doDeveloperPortalLegacyFormRequest(ctx, "/account/auth/key/revoke", url.Values{"teamId": {c.developerPortalTeamID()}, "keyId": {keyID}}, true)
-	if errors.Is(err, ErrRequestNotSent) {
+	if err != nil && !isAmbiguousDeveloperBundleIDCapabilityWriteFailure(err) {
 		return fmt.Errorf("key %s was not revoked: %w", keyID, err)
 	}
 	if err != nil {
-		return fmt.Errorf("key %s revoke outcome is unknown; inspect asc web sign-in-keys list before retrying: %w", keyID, err)
+		return fmt.Errorf("key %s revoke outcome is unknown; inspect %s before retrying: %w", keyID, c.developerKeyListCommand(), err)
 	}
 	var envelope struct {
 		ResultCode *int `json:"resultCode"`
 	}
 	if json.Unmarshal(body, &envelope) != nil || envelope.ResultCode == nil {
-		return fmt.Errorf("key %s revoke returned an invalid response; inspect asc web sign-in-keys list before retrying", keyID)
+		return fmt.Errorf("key %s revoke returned an invalid response; inspect %s before retrying", keyID, c.developerKeyListCommand())
 	}
 	if *envelope.ResultCode != 0 {
 		return fmt.Errorf("key %s revoke failed (result code %d)", keyID, *envelope.ResultCode)
 	}
 	remaining, err := c.ListDeveloperSignInKeys(ctx)
 	if err != nil {
-		return fmt.Errorf("key %s revoke was accepted, but verification failed; inspect asc web sign-in-keys list: %w", keyID, err)
+		return fmt.Errorf("key %s revoke was accepted, but verification failed; inspect %s: %w", keyID, c.developerKeyListCommand(), err)
 	}
 	for _, key := range remaining.Keys {
 		if key.KeyID == keyID {
-			return fmt.Errorf("key %s revoke was accepted, but the key is still listed; inspect asc web sign-in-keys list", keyID)
+			return fmt.Errorf("key %s revoke was accepted, but the key is still listed; inspect %s", keyID, c.developerKeyListCommand())
 		}
 	}
 	return nil
