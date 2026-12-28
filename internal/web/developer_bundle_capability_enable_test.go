@@ -27,6 +27,10 @@ func TestEnableDeveloperBundleIDCapabilityUsesMetadataAndVerifiesSave(t *testing
 	unlinkedWithoutSettings := strings.Replace(unlinked, `"settings":[]`, `"settings":null`, 1)
 	associationMetadata := `,"associations":[{"relationshipName":"associatedBundleIds","relationshipType":"bundleIds","minInstances":1,"maxLimit":2,"allowedInstances":"MULTIPLE"}]`
 	reorderedCurrent := `{"data":{"id":"bundle-1","type":"bundleIds","attributes":{"name":"Example","identifier":"com.example.app"},"relationships":{"bundleIdCapabilities":{"data":[{"type":"bundleIdCapabilities","id":"icloud-1"},{"type":"bundleIdCapabilities","id":"target-1"}]}}},"included":[{"type":"bundleIdCapabilities","id":"icloud-1","attributes":{"enabled":true,"settings":[{"key":"ICLOUD_VERSION"}]},"relationships":{"capability":{"data":{"type":"capabilities","id":"ICLOUD"}}}},{"type":"bundleIdCapabilities","id":"target-1","attributes":{"enabled":true,"settings":[]},"relationships":{"capability":{"data":{"type":"capabilities","id":"CARPLAY_PLAYABLE_CONTENT"}},"associatedBundleIds":{"data":[{"type":"bundleIds","id":"related-1"},{"type":"bundleIds","id":"related-2"}]}}}]}`
+	// Apple answers 409 to an empty list of iCloud containers when none was linked.
+	containers := `"cloudContainers":{"data":[{"type":"cloudContainers","id":"cloud-1"}]}`
+	containersUnlisted := strings.Replace(developerBundleResponseWithICloudOnly(), containers, `"cloudContainers":{"links":{"related":"/cloudContainers"}}`, 1)
+	containersNone := strings.Replace(developerBundleResponseWithICloudOnly(), containers, `"cloudContainers":{"data":[]}`, 1)
 	tests := []struct {
 		name         string
 		capability   string
@@ -52,6 +56,8 @@ func TestEnableDeveloperBundleIDCapabilityUsesMetadataAndVerifiesSave(t *testing
 		{name: "links-only iCloud already on", capability: "ICLOUD", currentBody: strings.ReplaceAll(developerBundleResponseWithICloudOnly(), `"cloudContainers":{"data":[{"type":"cloudContainers","id":"cloud-1"}]}`, `"cloudContainers":{"links":{"related":"/cloudContainers"}}`)},
 		{name: "iCloud container replaced", capability: "ICLOUD", currentBody: strings.Replace(developerBundleResponseWithICloudOnly(), `{"key":"ICLOUD_VERSION"}`, `{"key":"ICLOUD_VERSION","options":[{"key":"XCODE_6"}]}`, 1), associations: map[string][]string{"cloudContainers": {"cloud-2"}}, wantPatch: true},
 		{name: "links-only iCloud containers replaced", capability: "ICLOUD", currentBody: strings.NewReplacer(`{"key":"ICLOUD_VERSION"}`, `{"key":"ICLOUD_VERSION","options":[{"key":"XCODE_6"}]}`, `"cloudContainers":{"data":[{"type":"cloudContainers","id":"cloud-1"}]}`, `"cloudContainers":{"links":{"related":"/cloudContainers"}}`).Replace(developerBundleResponseWithICloudOnly()), associations: map[string][]string{"cloudContainers": {"cloud-2"}}, wantPatch: true},
+		{name: "iCloud container clear answered 409, none linked", capability: "ICLOUD", currentBody: containersUnlisted, verifyBody: containersNone, associations: map[string][]string{"cloudContainers": {}}, patchStatus: http.StatusConflict, wantPatch: true},
+		{name: "iCloud container clear answered 409, still linked", capability: "ICLOUD", currentBody: containersUnlisted, verifyBody: developerBundleResponseWithICloudOnly(), associations: map[string][]string{"cloudContainers": {}}, patchStatus: http.StatusConflict, wantErr: "status 409", wantPatch: true},
 		{name: "required settings supplied", capability: "DATA_PROTECTION", metadata: settingMetadata, settings: settings, wantPatch: true},
 		{name: "required settings missing", capability: "DATA_PROTECTION", metadata: settingMetadata, wantErr: "DATA_PROTECTION_PERMISSION_LEVEL", wantFlag: "--settings-json"},
 		{name: "configured enabled duplicate selected", capability: "DATA_PROTECTION", metadata: settingMetadata, currentBody: configuredDuplicate},
@@ -144,7 +150,7 @@ func TestEnableDeveloperBundleIDCapabilityUsesMetadataAndVerifiesSave(t *testing
 			if patches != wantPatches {
 				t.Fatalf("PATCH count = %d, want %d", patches, wantPatches)
 			}
-			if !tc.wantPatch {
+			if !tc.wantPatch || tc.patchStatus == http.StatusConflict {
 				return
 			}
 			capabilities := decodeDeveloperBundlePatchCapabilities(t, patchBody)

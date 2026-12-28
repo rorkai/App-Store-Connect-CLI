@@ -16,7 +16,7 @@ func TestReconcilePortalCapabilities(t *testing.T) {
 		{"com.apple.developer.kernel.increased-debugging-memory-limit", "INCREASED_MEMORY_LIMIT_DEBUGGING"},
 		{"com.apple.developer.usernotifications.time-sensitive", "USERNOTIFICATIONS_TIMESENSITIVE"},
 	} {
-		for _, mode := range []string{"plan", "ignore-unknown", "apply", "apply when enabled"} {
+		for _, mode := range []string{"plan", "plan ignore-unknown", "apply", "apply ignore-unknown", "apply when enabled"} {
 			t.Run(item.capability+"/"+mode, func(t *testing.T) {
 				enabled := mode == "apply when enabled"
 				writes := 0
@@ -38,9 +38,10 @@ func TestReconcilePortalCapabilities(t *testing.T) {
 						return nil
 					}
 				})
-				d, out, _ := newReconcileDeps(func() (*asc.Client, error) { return client, nil })
+				d, out, errOut := newReconcileDeps(func() (*asc.Client, error) { return client, nil })
 				path := writeEntitlements(t, map[string]any{item.key: true, "aps-environment": "development"})
-				apply := mode == "apply" || enabled
+				apply := strings.HasPrefix(mode, "apply")
+				ignore := strings.HasSuffix(mode, "ignore-unknown")
 				name := "plan"
 				if apply {
 					name = "apply"
@@ -49,11 +50,11 @@ func TestReconcilePortalCapabilities(t *testing.T) {
 				if apply {
 					args = append(args, "--confirm")
 				}
-				if mode == "ignore-unknown" {
+				if ignore {
 					args = append(args, "--ignore-unknown")
 				}
 				err := capabilityReconcileCommand(d, name, apply).ParseAndRun(context.Background(), args)
-				if apply && !enabled {
+				if apply && !enabled && !ignore {
 					if err == nil || !strings.Contains(err.Error(), "nothing was changed") {
 						t.Fatalf("apply error=%v", err)
 					}
@@ -68,7 +69,15 @@ func TestReconcilePortalCapabilities(t *testing.T) {
 				}
 				wantAction, wantWrites := "needsWebSession", 0
 				if enabled {
-					wantAction, wantWrites = "keep", 1
+					wantAction = "keep"
+				} else if ignore {
+					wantAction = "ignored"
+				}
+				if enabled || (apply && ignore) {
+					wantWrites = 1
+				}
+				if named := strings.Contains(errOut.String(), "skipped"); named != (apply && ignore) || (named && !strings.Contains(errOut.String(), item.capability)) {
+					t.Fatalf("stderr = %q, want the skipped capability named only by apply --ignore-unknown", errOut)
 				}
 				found := false
 				for _, action := range result.Actions {

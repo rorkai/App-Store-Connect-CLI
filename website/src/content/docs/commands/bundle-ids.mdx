@@ -153,7 +153,7 @@ Manage app capabilities for a bundle ID.
 Plan or apply the public-API capabilities implied by an entitlements file. Sub-feature settings already enabled, such as broadcast push, are kept. Unknown keys are a usage error unless `--ignore-unknown` is set.
 
 If an API write fails during `apply`, the command prints a partial receipt with `applied` and `failed` action statuses before exiting with an error. Inspect that receipt before retrying.
-If the plan requires a web-session capability, `apply` makes no API writes and exits with a receipt showing the manual command to run.
+If the plan requires a web-session capability, `apply` makes no API writes and exits with a receipt showing the manual command to run. With `--ignore-unknown`, such a capability is `ignored` instead: `apply` names it on stderr, keeps the command in the receipt and applies the rest.
 
 ```bash
 asc bundle-ids capabilities reconcile plan --bundle "BUNDLE_ID" --entitlements ./App/App.entitlements
