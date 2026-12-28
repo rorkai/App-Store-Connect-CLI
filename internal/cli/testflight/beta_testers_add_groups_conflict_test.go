@@ -178,7 +178,7 @@ func TestBetaTestersAddGroupsConflictWithoutMembershipStillFails(t *testing.T) {
 	if stdout != "" {
 		t.Fatalf("expected no receipt for a failed add, got %q", stdout)
 	}
-	if hinted, ok := errors.AsType[*shared.HintedError](err); !ok || !strings.Contains(hinted.Hint, `"Beta" (group-2) is an internal group`) {
+	if hinted, ok := errors.AsType[*shared.HintedError](err); !ok || !strings.Contains(hinted.Hint, `"Beta" (group-2) is an internal group`) || !strings.Contains(hinted.Hint, "--email EMAIL.") {
 		t.Fatalf("expected the refusal to name the internal group, got %v", err)
 	}
 	if got := *requests; len(got) != 3 {
