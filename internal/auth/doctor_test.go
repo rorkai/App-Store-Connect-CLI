@@ -1041,7 +1041,7 @@ func TestDoctorTempFilesWarns(t *testing.T) {
 	}
 }
 
-func TestDoctorFixKeepsTempKeysOfRunningCommands(t *testing.T) {
+func TestDoctorFixRemovesOnlyAbandonedTempKeys(t *testing.T) {
 	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 	temporary := t.TempDir()
@@ -1050,22 +1050,33 @@ func TestDoctorFixKeepsTempKeysOfRunningCommands(t *testing.T) {
 	}
 	inUse := filepath.Join(temporary, "asc-key-1.p8")
 	abandoned := filepath.Join(temporary, "asc-key-2.p8")
-	for _, path := range []string{inUse, abandoned} {
+	configured := filepath.Join(temporary, "asc-key-3.p8")
+	named := filepath.Join(temporary, "asc-key-production.p8")
+	if err := config.SaveAt(os.Getenv("ASC_CONFIG_PATH"), &config.Config{
+		Keys: []config.Credential{{Name: "work", KeyID: "KEY", IssuerID: "ISSUER", PrivateKeyPath: configured}},
+	}); err != nil {
+		t.Fatalf("SaveAt() error: %v", err)
+	}
+	for _, path := range []string{inUse, abandoned, configured, named} {
 		if err := os.WriteFile(path, []byte("key"), 0o600); err != nil {
 			t.Fatalf("WriteFile() error: %v", err)
 		}
 	}
 	old := time.Now().Add(-48 * time.Hour)
-	if err := os.Chtimes(abandoned, old, old); err != nil {
-		t.Fatalf("Chtimes() error: %v", err)
+	for _, path := range []string{abandoned, configured, named} {
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatalf("Chtimes() error: %v", err)
+		}
 	}
 
 	section := findDoctorSection(t, Doctor(DoctorOptions{Fix: true}), "Temp Files")
 	if !sectionHasStatus(section, DoctorOK, "Removed 1 orphaned temp key file") {
 		t.Errorf("checks = %#v, want one removed file", section.Checks)
 	}
-	if _, err := os.Stat(inUse); err != nil {
-		t.Errorf("recent key file: %v, want it kept", err)
+	for _, path := range []string{inUse, configured, named} {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("key file: %v, want it kept", err)
+		}
 	}
 	if _, err := os.Stat(abandoned); !os.IsNotExist(err) {
 		t.Errorf("abandoned key file: %v, want it removed", err)

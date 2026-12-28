@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -909,6 +911,51 @@ func redactEnvironmentPrivateKeyPath(check *DoctorCheck, path string) {
 // still need it, and the longest commands run for hours.
 const orphanedTempKeyAge = 24 * time.Hour
 
+// tempKeyFileNameRegex matches the names os.CreateTemp gives the key files
+// commands write.
+var tempKeyFileNameRegex = &lazyregexp.Regexp{Expr: `^asc-key-[0-9]+\.p8$`}
+
+// configuredKeyFiles returns the private key files the config files and the
+// environment name.
+func configuredKeyFiles() []os.FileInfo {
+	paths := []string{
+		os.Getenv("ASC_PRIVATE_KEY_PATH"),
+		os.Getenv("ASC_ADS_PRIVATE_KEY_PATH"),
+		os.Getenv("ASC_STOREKIT_PRIVATE_KEY_PATH"),
+		os.Getenv("ASC_CLOUDKIT_PRIVATE_KEY_PATH"),
+	}
+	for _, configPath := range []func() (string, error){config.Path, config.GlobalPath} {
+		path, err := configPath()
+		if err != nil {
+			continue
+		}
+		cfg, err := config.LoadAt(path)
+		if err != nil {
+			continue
+		}
+		paths = append(paths, cfg.PrivateKeyPath)
+		for _, key := range cfg.Keys {
+			paths = append(paths, key.PrivateKeyPath)
+		}
+		for _, key := range cfg.KeychainMetadata {
+			paths = append(paths, key.PrivateKeyPath)
+		}
+		for _, key := range cfg.Ads.Keys {
+			paths = append(paths, key.PrivateKeyPath)
+		}
+		for _, key := range cfg.StoreKit.Keys {
+			paths = append(paths, key.PrivateKeyPath)
+		}
+	}
+	var files []os.FileInfo
+	for _, path := range paths {
+		if info, err := os.Stat(strings.TrimSpace(path)); err == nil {
+			files = append(files, info)
+		}
+	}
+	return files
+}
+
 func inspectTempKeys(options DoctorOptions) DoctorSection {
 	tempDir := os.TempDir()
 	entries, err := os.ReadDir(tempDir)
@@ -919,15 +966,19 @@ func inspectTempKeys(options DoctorOptions) DoctorSection {
 		}}}
 	}
 
+	inUse := configuredKeyFiles()
 	var orphaned []string
 	recent := 0
 	for _, entry := range entries {
 		name := entry.Name()
-		if !strings.HasPrefix(name, "asc-key-") || !strings.HasSuffix(name, ".p8") {
+		if !tempKeyFileNameRegex.MatchString(name) {
 			continue
 		}
 		info, err := entry.Info()
 		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		if slices.ContainsFunc(inUse, func(key os.FileInfo) bool { return os.SameFile(key, info) }) {
 			continue
 		}
 		if time.Since(info.ModTime()) < orphanedTempKeyAge {
