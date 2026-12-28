@@ -193,6 +193,15 @@ func inconsistentReviewListError(err error) error {
 	return shared.WithDiagnostic(shared.WithRecoveryHints(err, hint, hint), shared.DiagnosticRequestFailed, "")
 }
 
+type reviewSubmissionStateError struct {
+	id    string
+	state asc.ReviewSubmissionState
+}
+
+func (e *reviewSubmissionStateError) Error() string {
+	return fmt.Sprintf("review submission %s is in state %q, not %q", e.id, e.state, asc.ReviewSubmissionStateReadyForReview)
+}
+
 func validateReviewSubmissionForMutation(submission *asc.ReviewSubmissionResource, expectedID, appID, platform string) error {
 	expectedID = strings.TrimSpace(expectedID)
 	appID = strings.TrimSpace(appID)
@@ -212,12 +221,7 @@ func validateReviewSubmissionForMutation(submission *asc.ReviewSubmissionResourc
 	}
 	if submission.Attributes.SubmissionState != asc.ReviewSubmissionStateReadyForReview {
 		return shared.WithDiagnostic(
-			shared.NewValidationError(fmt.Errorf(
-				"review submission %s is in state %q, not %q",
-				actualID,
-				submission.Attributes.SubmissionState,
-				asc.ReviewSubmissionStateReadyForReview,
-			)),
+			shared.NewValidationError(&reviewSubmissionStateError{id: actualID, state: submission.Attributes.SubmissionState}),
 			shared.DiagnosticStateNotReady,
 			"",
 		)

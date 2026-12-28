@@ -182,7 +182,7 @@ func TestWebReviewSubscriptionsAttachReviewItems(t *testing.T) {
 			wantDiagnostic: "state_not_ready",
 		},
 		{
-			name: "cancels the draft it created when Apple refuses the item",
+			name: "keeps the draft it created when Apple refuses the item",
 			args: []string{"attach", "--subscription-id", "sub-1"},
 			register: func(reg *asctest.Registry) {
 				registerAttachLookups(reg)
@@ -190,10 +190,8 @@ func TestWebReviewSubscriptionsAttachReviewItems(t *testing.T) {
 				registerAttachDrafts(reg, nil)
 				reg.Register(asctest.POST("/v1/reviewSubmissions"), asctest.JSON(http.StatusCreated, `{"data":{"type":"reviewSubmissions","id":"rs-new","attributes":{"platform":"IOS","state":"READY_FOR_REVIEW"}}}`))
 				reg.Register(attachItemPost("rs-new"), asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR.ENTITY_STATE_INVALID","title":"subscriptionVersions with id 'ver-1' is not in valid state.","detail":"This resource cannot be reviewed, please check associated errors to see why.","meta":{"associatedErrors":{"/v1/subscriptionVersions/ver-1":[{"code":"ENTITY_ERROR.ATTRIBUTE.REQUIRED","detail":"You must upload a screenshot before submitting a subscription for review."}]}}}]}`))
-				reg.Register(asctest.PATCH("/v1/reviewSubmissions/rs-new").JSONBody(`{"data":{"type":"reviewSubmissions","id":"rs-new","attributes":{"canceled":true}}}`),
-					asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"rs-new","attributes":{"platform":"IOS","state":"CANCELING"}}}`))
 			},
-			wantErr: []string{"not in valid state", "canceled review submission rs-new, which this run created"},
+			wantErr: []string{"not in valid state", "kept review submission rs-new, which this run created"},
 		},
 		{
 			name:       "rejects --platform together with --submission before any request",

@@ -529,6 +529,9 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 	)
 	verifyCancel()
 	undoDraft := func(err error) error {
+		if state := submissionStateAfter(ctx, client, submissionIDToSubmit, opts.RequestTimeout, err); state != "" && state != asc.ReviewSubmissionStateReadyForReview {
+			return submissionChangedError(submissionIDToSubmit, state)
+		}
 		if hasSubscriptions && (len(runAddedItems) > 0 || draftChoice.Created) {
 			return RollbackReviewSubscriptionItems(ctx, d, client, draftChoice, runAddedItems, err, emit)
 		}
@@ -670,6 +673,34 @@ func requireAttachedBuild(ctx context.Context, d *shared.Deps, client *asc.Clien
 		"version %s carries build %q now, not %q; nothing was submitted",
 		versionID, attachment.CurrentBuildID, attachment.BuildID,
 	))
+}
+
+// submissionStateAfter returns the state of submissionID when err comes from
+// that state or may do so, and "" when it is unrelated or cannot be read.
+func submissionStateAfter(ctx context.Context, client *asc.Client, submissionID string, requestTimeout time.Duration, err error) asc.ReviewSubmissionState {
+	if stateErr, ok := errors.AsType[*reviewSubmissionStateError](err); ok {
+		return stateErr.state
+	}
+	if !SubmitRefusedByState(err) {
+		return ""
+	}
+	// An interrupted wait still has to know the state before anything is undone.
+	readCtx, cancel := submitResolvedVersionPhaseContext(context.WithoutCancel(ctx), requestTimeout)
+	defer cancel()
+	current, readErr := client.GetReviewSubmissionStrict(readCtx, submissionID)
+	if readErr != nil {
+		return ""
+	}
+	return current.Data.Attributes.SubmissionState
+}
+
+func submissionChangedError(submissionID string, state asc.ReviewSubmissionState) error {
+	return shared.WithRecoveryHints(reviewSubmissionConflict(fmt.Errorf(
+		"review submission %s is now in state %s; something else changed it while this command was running, so nothing was undone",
+		submissionID, state,
+	), ""),
+		fmt.Sprintf("Look at it with `asc review submissions-get --id %q --include items,appStoreVersionForReview` before you run this command again.", submissionID),
+		"Look at it with asc review submissions-get --id SUBMISSION_ID --include items,appStoreVersionForReview before you run this command again.")
 }
 
 func changedDuringWaitError(err error) error {
