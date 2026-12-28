@@ -43,6 +43,7 @@ func TestRunUnusableCredentialSetupIsAuthErrorWithDiagnostic(t *testing.T) {
 			config:        `{}`,
 			configMode:    0o000,
 			wantStderr:    "failed to read config: ",
+			wantHint:      "set ASC_CONFIG_PATH",
 			wantDiagnosis: shared.DiagnosticFilePermissionDenied,
 		},
 		{
