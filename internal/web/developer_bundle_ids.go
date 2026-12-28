@@ -594,17 +594,19 @@ func developerBundleIDCapabilitiesPatch(current developerBundleIDResponse, chang
 }
 
 // developerCapabilityLinksForPatch keeps the relationships of wanted that link
-// a resource or that remove the links current has. Apple reads any other empty
-// list of iCloud containers as a container named "[]" and answers 409 after it
-// saved the capability.
+// a resource, that remove the links current has, or that replace links Apple
+// did not list. Apple reads any other empty list of iCloud containers as a
+// container named "[]" and answers 409 after it saved the capability.
 func developerCapabilityLinksForPatch(wanted, current map[string]json.RawMessage) map[string]json.RawMessage {
-	linked := func(relationship json.RawMessage) bool {
+	linked := func(relationship json.RawMessage) (bool, error) {
 		resources, _, err := developerCapabilityAssociationResources(relationship)
-		return err == nil && len(resources) > 0
+		return err == nil && len(resources) > 0, err
 	}
 	links := make(map[string]json.RawMessage, len(wanted))
 	for name, relationship := range wanted {
-		if linked(relationship) || linked(current[name]) {
+		wantedLinked, wantedErr := linked(relationship)
+		currentLinked, currentErr := linked(current[name])
+		if wantedLinked || currentLinked || (wantedErr == nil && currentErr != nil) {
 			links[name] = relationship
 		}
 	}
