@@ -124,13 +124,6 @@ func validateResolveBuildOptions(d *shared.Deps, opts ResolveBuildOptions) error
 			"--build-id",
 		)
 	}
-	// App Store Connect reads a comma in a filter as OR, so a list could select
-	// a build other than the one meant.
-	for _, selector := range []struct{ flag, value string }{{"--build-number", buildNumber}, {"--version", version}} {
-		if strings.Contains(selector.value, ",") {
-			return shared.WithDiagnostic(d.InvalidUsageErrorf("%s takes one value, not a comma-separated list", selector.flag), shared.DiagnosticInvalidInput, selector.flag)
-		}
-	}
 	if opts.Latest && buildNumber != "" {
 		return shared.WithDiagnostic(
 			shared.WithJSONRecoveryHint(

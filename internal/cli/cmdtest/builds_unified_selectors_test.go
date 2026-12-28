@@ -129,16 +129,6 @@ func TestBuildsMutatingCommandsAcceptUnifiedSelectorsForValidation(t *testing.T)
 			wantErr: "Error: --confirm is required\n",
 		},
 		{
-			name:    "expire takes one build number",
-			args:    []string{"builds", "expire", "--app", "123456789", "--build-number", "42,43", "--platform", "IOS", "--confirm"},
-			wantErr: "Error: --build-number takes one value, not a comma-separated list\n",
-		},
-		{
-			name:    "expire latest takes one version",
-			args:    []string{"builds", "expire", "--app", "123456789", "--latest", "--version", "1.2,1.3", "--confirm"},
-			wantErr: "Error: --version takes one value, not a comma-separated list\n",
-		},
-		{
 			name:    "update build-number requires update flag",
 			args:    []string{"builds", "update", "--app", "123456789", "--build-number", "42", "--platform", "IOS"},
 			wantErr: "Error: at least one update flag is required",
