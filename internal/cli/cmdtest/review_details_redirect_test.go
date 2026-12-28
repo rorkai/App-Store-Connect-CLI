@@ -94,7 +94,7 @@ func TestReviewDetailsSelectedReadsRefuseRedirects(t *testing.T) {
 			appChanges: true,
 			args: []string{
 				"review", "details-create", "--version-id", "version-1",
-				"--contact-first-name", "Dev", "--contact-phone", "+1 408 555 0100",
+				"--contact-first-name", "Dev", "--contact-email", "dev@example.com", "--contact-phone", "+1 408 555 0100",
 			},
 			wantRequests: []string{"GET /v1/appStoreVersions/version-1"},
 		},
@@ -104,7 +104,7 @@ func TestReviewDetailsSelectedReadsRefuseRedirects(t *testing.T) {
 			appEnv:   "100000001",
 			args: []string{
 				"review", "details-create", "--version-id", "version-1",
-				"--contact-first-name", "Dev", "--contact-phone", "+1 408 555 0100",
+				"--contact-first-name", "Dev", "--contact-email", "dev@example.com", "--contact-phone", "+1 408 555 0100",
 				"--if-exists", "update", "--output", "json",
 			},
 			redirectPath: "/v1/appStoreVersions/version-1/appStoreReviewDetail",

@@ -226,7 +226,7 @@ func TestReviewDetailsPlanSetAndRepeat(t *testing.T) {
 	}))
 	defer server.Close()
 	client := stubServerClient(t, server)
-	initial := reviewDetailsFile(t, `{"contactFirstName":"Dev","contactPhone":"+1 408 555 0100","demoAccountRequired":true,"demoAccountName":"reviewer","demoAccountPassword":"@env:ASC_DEMO_ACCOUNT_PASSWORD","notes":"Start here"}`)
+	initial := reviewDetailsFile(t, `{"contactFirstName":"Dev","contactEmail":"dev@example.com","contactPhone":"+1 408 555 0100","demoAccountRequired":true,"demoAccountName":"reviewer","demoAccountPassword":"@env:ASC_DEMO_ACCOUNT_PASSWORD","notes":"Start here"}`)
 	update := reviewDetailsFile(t, `{"notes":"Updated notes"}`)
 	for _, tc := range []struct {
 		command, path, action string
@@ -265,7 +265,7 @@ func TestReviewDetailsPlanSetAndRepeat(t *testing.T) {
 func TestReviewDetailsSetRejectsIncompleteCreateAndDemoState(t *testing.T) {
 	for _, tc := range []struct{ remote, body, want string }{
 		{`{"data":null}`, `{"notes":"hello"}`, "contactFirstName"},
-		{`{"data":null}`, `{"contactFirstName":"Dev","contactPhone":"+1 408 555 0100"}`, "demoAccountRequired"},
+		{`{"data":null}`, `{"contactFirstName":"Dev","contactEmail":"dev@example.com","contactPhone":"+1 408 555 0100"}`, "demoAccountRequired"},
 		{`{"data":{"type":"appStoreReviewDetails","id":"d1","attributes":{"demoAccountRequired":true}}}`, `{"notes":"hello"}`, "demoAccountName"},
 	} {
 		reg := asctest.NewRegistry(t)

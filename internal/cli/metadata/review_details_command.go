@@ -49,9 +49,9 @@ demoAccountPassword, and notes. Only supplied fields are managed; omitted
 fields stay unchanged. Nulls, empty strings, unknown and duplicate fields fail.
 
 Example file:
-  {"contactFirstName":"Dev","contactPhone":"+1 408 555 0100","demoAccountRequired":false,"notes":"Use the guest flow."}
+  {"contactFirstName":"Dev","contactEmail":"dev@example.com","contactPhone":"+1 408 555 0100","demoAccountRequired":false,"notes":"Use the guest flow."}
 
-A new record needs contactFirstName, contactPhone and an explicit
+A new record needs contactFirstName, contactEmail, contactPhone and an explicit
 demoAccountRequired value (true or false). When demoAccountRequired
 is true, both demoAccountName and demoAccountPassword must be present in the
 file or existing record. Passwords must use "@env:NAME" or "@file:relative-path";
@@ -130,7 +130,7 @@ Examples:
 			maps.Copy(desired, remote)
 			maps.Copy(desired, local)
 			if remote == nil {
-				for _, field := range []string{"contactFirstName", "contactPhone", "demoAccountRequired"} {
+				for _, field := range []string{"contactFirstName", "contactEmail", "contactPhone", "demoAccountRequired"} {
 					if strings.TrimSpace(desired[field]) == "" {
 						return d.MissingUsageErrorf("%s is required to create review details", field)
 					}
