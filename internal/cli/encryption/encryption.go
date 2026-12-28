@@ -193,7 +193,7 @@ Examples:
 	})
 }
 
-const declarationNotNeededHint shared.JSONHint = "This app needs no declaration. Answer the encryption question for the build instead with asc builds update --build-id BUILD_ID --uses-non-exempt-encryption=false, or =true if the app uses encryption that is not exempt. To set the answer for later builds, use asc encryption declarations exempt-declare --plist ./Info.plist when the app uses no encryption or only exempt encryption."
+const declarationNotNeededHint shared.JSONHint = "App Store Connect takes no declaration for these answers. If the app uses no encryption or only exempt encryption, say so for a build with asc builds update --build-id BUILD_ID --uses-non-exempt-encryption=false, or for later builds with asc encryption declarations exempt-declare --plist ./Info.plist."
 
 func newEncryptionDeclarationsCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("encryption declarations create", flag.ExitOnError)
@@ -214,9 +214,9 @@ func newEncryptionDeclarationsCreateCommand(d *shared.Deps) *ffcli.Command {
 App Store Connect creates a declaration only when
 --contains-proprietary-cryptography is true, or when
 --contains-third-party-cryptography and --available-on-french-store are both
-true. For any other app, answer the build's encryption question instead with
-asc builds update --uses-non-exempt-encryption, or set it in Info.plist with
-asc encryption declarations exempt-declare.
+true. An app without encryption, or with only exempt encryption, needs none:
+use asc builds update --uses-non-exempt-encryption=false for a build, or
+asc encryption declarations exempt-declare for later builds.
 
 Examples:
   asc encryption declarations create --app "APP_ID" --app-description "Uses TLS" --contains-proprietary-cryptography=false --contains-third-party-cryptography=true --available-on-french-store=true`,
