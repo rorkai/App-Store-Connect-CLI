@@ -2149,6 +2149,7 @@ func TestRunWithoutTerminalOpensApprovalDialogOnlyWithoutKeyFile(t *testing.T) {
 		name        string
 		terminal    bool
 		noDefault   bool
+		oldKeychain bool
 		removeFile  bool
 		replaced    bool
 		wantDialogs int
@@ -2156,13 +2157,14 @@ func TestRunWithoutTerminalOpensApprovalDialogOnlyWithoutKeyFile(t *testing.T) {
 	}{
 		{name: "key file still there", wantSource: "config"},
 		{name: "only profile without a default", noDefault: true, wantSource: "config"},
+		{name: "old keychain still has profiles", oldKeychain: true, wantSource: "config"},
 		{name: "profile replaced with another config", replaced: true, wantDialogs: 1, wantSource: "keychain"},
 		{name: "key file removed", removeFile: true, wantDialogs: 1, wantSource: "keychain"},
 		{name: "run with a terminal", terminal: true, wantDialogs: 1, wantSource: "keychain"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			kr, _ := withSeparateKeyrings(t)
+			kr, oldKr := withSeparateKeyrings(t)
 			keyPath := filepath.Join(t.TempDir(), "AuthKey_KEY.p8")
 			writeECDSAPEM(t, keyPath, 0o600, true)
 			keyPEM, err := os.ReadFile(keyPath)
@@ -2171,6 +2173,9 @@ func TestRunWithoutTerminalOpensApprovalDialogOnlyWithoutKeyFile(t *testing.T) {
 			}
 			if err := StoreCredentialsWithKeyType("agent", "KEY", "ISS", keyPath, config.CredentialKeyTypeTeam); err != nil {
 				t.Fatalf("StoreCredentialsWithKeyType() error: %v", err)
+			}
+			if test.oldKeychain {
+				storeCredentialInKeyring(t, oldKr, "old", "OLDKEY", "ISS", keyPath)
 			}
 			wantKeyID := "KEY"
 			if test.noDefault {

@@ -810,7 +810,8 @@ func lookupKeychainCredential(profile string) (keychainLookup, error) {
 func lookupKeychainCredentialFromListing(profile string) (keychainLookup, error) {
 	credentials, err := listFromKeychain()
 	if err != nil {
-		return keychainLookup{}, keychainReadError{err}
+		selected, _, _ := selectedCredentialName(profile)
+		return keychainLookup{unreadable: selected}, keychainReadError{err}
 	}
 	lookup := keychainLookup{stored: len(credentials)}
 	selected, defaultKey, err := selectedCredentialName(profile)
