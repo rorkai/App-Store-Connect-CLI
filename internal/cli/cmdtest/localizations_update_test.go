@@ -419,7 +419,6 @@ func TestAppInfoLocalizationValuesAreRejectedBeforeClientCreation(t *testing.T) 
 	const badURL = "example.com/privacy"
 	dir := t.TempDir()
 	for path, content := range map[string]string{
-		"strings/en-US.strings":       `"privacyPolicyUrl" = "` + badURL + `";`,
 		"name/app-info/en-US.json":    `{"name":"` + strings.Repeat("n", 31) + `"}`,
 		"name/version/1.0/en-US.json": `{"description":"Text"}`,
 	} {
@@ -436,11 +435,10 @@ func TestAppInfoLocalizationValuesAreRejectedBeforeClientCreation(t *testing.T) 
 		wantErr string
 	}{
 		{"localizations update", []string{"localizations", "update", "--app", "100000001", "--type", "app-info", "--locale", "en-US", "--privacy-policy-url", badURL}, "--privacy-policy-url: privacyPolicyUrl must be a valid URI"},
-		{"localizations upload", []string{"localizations", "upload", "--app", "100000001", "--type", "app-info", "--path", filepath.Join(dir, "strings")}, `locale "en-US": privacyPolicyUrl must be a valid URI`},
 		{"app-setup info set", []string{"app-setup", "info", "set", "--app", "100000001", "--locale", "en-US", "--privacy-choices-url", badURL}, "--privacy-choices-url: privacyChoicesUrl must be a valid URI"},
 		{"localizations update unescaped URL", []string{"localizations", "update", "--version", "ver-1", "--locale", "ro", "--marketing-url", "https://example.com/ă"}, `marketingUrl must be a valid URI: write 'ă' as %C4%83`},
 		{"localizations update backslash in URL", []string{"localizations", "update", "--version", "ver-1", "--locale", "ro", "--marketing-url", `https://example.com/a\b`}, `marketingUrl must be a valid URI: write '\' as %5C`},
-		{"localizations update international host", []string{"localizations", "update", "--version", "ver-1", "--locale", "ro", "--marketing-url", "https://exämple.de/"}, "marketingUrl must be a valid URI: write the host exämple.de in its ASCII form, which starts with xn--"},
+		{"localizations update international host", []string{"localizations", "update", "--version", "ver-1", "--locale", "ro", "--marketing-url", "https://exämple.de/"}, "marketingUrl must be a valid URI: write the host exämple.de in its ASCII form, with xn-- names"},
 		{"metadata push name", []string{"metadata", "push", "--app", "100000001", "--version", "1.0", "--dir", filepath.Join(dir, "name"), "--dry-run"}, "name is 31 characters; App Store Connect allows at most 30"},
 	}
 	for _, test := range tests {

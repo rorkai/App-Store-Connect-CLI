@@ -367,6 +367,12 @@ func TestMetadataValidateWarningsKeepReportValid(t *testing.T) {
 			wantWarnings: map[string]string{"supportUrl": "not a valid HTTP/HTTPS URL", "privacyPolicyUrl": "not a valid HTTP/HTTPS URL"},
 		},
 		{
+			name:         "URL with a character that must be escaped",
+			appInfo:      `{"name":"App Name"}`,
+			version:      `{"description":"English description","supportUrl":"https://example.com/ü"}`,
+			wantWarnings: map[string]string{"supportUrl": "write 'ü' as %C3%BC"},
+		},
+		{
 			name:         "implausibly short metadata",
 			appInfo:      `{"name":"X"}`,
 			version:      `{"description":"TBD"}`,

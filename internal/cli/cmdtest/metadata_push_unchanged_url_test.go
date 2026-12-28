@@ -15,17 +15,18 @@ import (
 // must not fail on it, because push sends only the fields that change.
 func TestMetadataPushChecksOnlyTheURLsItSends(t *testing.T) {
 	for _, test := range []struct {
-		name, remoteURL, localURL, wantErr string
+		name, remoteURL, localURL, localPrivacyURL, wantErr string
 	}{
-		{"unchanged with an unescaped character", "https://example.com/ü", "https://example.com/ü", ""},
-		{"unchanged with a space", "https://example.com/a b", "https://example.com/a b", ""},
-		{"changed", "https://example.com/", "https://example.com/ü", `marketingUrl must be a valid URI: write 'ü' as %C3%BC`},
+		{"unchanged with an unescaped character", "https://example.com/ü", "https://example.com/ü", "https://example.com/ü", ""},
+		{"unchanged with a space", "https://example.com/a b", "https://example.com/a b", "https://example.com/a b", ""},
+		{"changed privacy policy", "https://example.com/", "https://example.com/", "example.com/privacy", "privacyPolicyUrl must be a valid URI"},
+		{"changed", "https://example.com/", "https://example.com/ü", "https://example.com/", `marketingUrl must be a valid URI: write 'ü' as %C3%BC`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 			dir := t.TempDir()
-			writeMetadataScopeFile(t, filepath.Join(dir, "app-info", "ja.json"), `{"name":"App","privacyPolicyUrl":"`+test.remoteURL+`"}`)
+			writeMetadataScopeFile(t, filepath.Join(dir, "app-info", "ja.json"), `{"name":"App","privacyPolicyUrl":"`+test.localPrivacyURL+`"}`)
 			writeMetadataScopeFile(t, filepath.Join(dir, "version", "1.2.3", "ja.json"), `{"description":"New","marketingUrl":"`+test.localURL+`"}`)
 			var patches []string
 			installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {

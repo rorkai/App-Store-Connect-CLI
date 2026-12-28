@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -114,20 +115,46 @@ func ValidateLocalizationURI(name, value string) error {
 	if value == "" {
 		return nil
 	}
-	// The request schema declares these attributes as URI-formatted strings.
-	// Scheme-specific suitability remains a non-blocking validation concern.
-	parsed, err := url.Parse(value)
-	if err != nil || !parsed.IsAbs() || strings.ContainsAny(value, " \t\r\n") {
-		return fmt.Errorf("%s must be a valid URI", name)
+	parsed, err := parseLocalizationURI(name, value)
+	if err != nil {
+		return err
 	}
 	// url.Parse accepts characters RFC 3986 excludes; App Store Connect does not.
 	for _, char := range value {
 		if char > unicode.MaxASCII || strings.ContainsRune("\"<>\\^`{|}", char) {
 			if strings.ContainsRune(parsed.Host, char) {
-				return fmt.Errorf("%s must be a valid URI: write the host %s in its ASCII form, which starts with xn--", name, parsed.Host)
+				return fmt.Errorf("%s must be a valid URI: write the host %s in its ASCII form, with xn-- names", name, parsed.Host)
 			}
 			quoted := strings.ReplaceAll(strconv.QuoteRune(char), `\\`, `\`)
 			return fmt.Errorf("%s must be a valid URI: write %s as %s", name, quoted, url.PathEscape(string(char)))
+		}
+	}
+	return nil
+}
+
+// parseLocalizationURI refuses values that are no absolute URI.
+func parseLocalizationURI(name, value string) (*url.URL, error) {
+	// The request schema declares these attributes as URI-formatted strings.
+	// Scheme-specific suitability remains a non-blocking validation concern.
+	parsed, err := url.Parse(value)
+	if err != nil || !parsed.IsAbs() || strings.ContainsAny(value, " \t\r\n") {
+		return nil, fmt.Errorf("%s must be a valid URI", name)
+	}
+	return parsed, nil
+}
+
+// validateUploadURLs checks the URLs of the locales an upload sends. It runs
+// after the read, because a locale that matches App Store Connect is skipped.
+func validateUploadURLs(valuesByLocale map[string]map[string]string, unchanged func(string, map[string]string) bool) error {
+	for _, locale := range slices.Sorted(maps.Keys(valuesByLocale)) {
+		values := valuesByLocale[locale]
+		if unchanged(locale, values) {
+			continue
+		}
+		for _, name := range []string{"marketingUrl", "supportUrl", "privacyPolicyUrl", "privacyChoicesUrl"} {
+			if err := ValidateLocalizationURI(name, values[name]); err != nil {
+				return newLocalizationInputError(fmt.Errorf("locale %q: %w", locale, err))
+			}
 		}
 	}
 	return nil
@@ -148,13 +175,23 @@ func ValidateAppInfoLocalizationAttributes(attrs asc.AppInfoLocalizationAttribut
 	return ValidateLocalizationURI("privacyChoicesUrl", attrs.PrivacyChoicesURL)
 }
 
-// ValidateVersionLocalizationValues validates .strings keys and value limits for one locale.
+// ValidateVersionLocalizationValues validates .strings keys and value limits
+// for one locale. The upload itself checks the characters of changed URLs.
 func ValidateVersionLocalizationValues(locale string, values map[string]string) error {
 	if err := ValidateVersionLocalizationKeys(locale, values); err != nil {
 		return err
 	}
-	if err := ValidateVersionLocalizationAttributes(buildVersionLocalizationAttributes(locale, values, false)); err != nil {
+	attributes := buildVersionLocalizationAttributes(locale, values, false)
+	attributes.MarketingURL, attributes.SupportURL = "", ""
+	if err := ValidateVersionLocalizationAttributes(attributes); err != nil {
 		return fmt.Errorf("locale %q: %w", locale, err)
+	}
+	for _, name := range []string{"marketingUrl", "supportUrl"} {
+		if values[name] != "" {
+			if _, err := parseLocalizationURI(name, values[name]); err != nil {
+				return fmt.Errorf("locale %q: %w", locale, err)
+			}
+		}
 	}
 	return nil
 }
@@ -200,7 +237,7 @@ func ValidateAppInfoLocalizationKeys(locale string, values map[string]string) er
 }
 
 // ValidateAppInfoLocalizationValueSet validates every locale before auth or
-// remote state is read.
+// remote state is read. The upload itself checks the URLs that change.
 func ValidateAppInfoLocalizationValueSet(valuesByLocale map[string]map[string]string) error {
 	locales := make([]string, 0, len(valuesByLocale))
 	for locale := range valuesByLocale {
@@ -215,7 +252,9 @@ func ValidateAppInfoLocalizationValueSet(valuesByLocale map[string]map[string]st
 		if err := ValidateAppInfoLocalizationKeys(locale, values); err != nil {
 			return err
 		}
-		if err := ValidateAppInfoLocalizationAttributes(buildAppInfoLocalizationAttributes(locale, values, false)); err != nil {
+		attributes := buildAppInfoLocalizationAttributes(locale, values, false)
+		attributes.PrivacyPolicyURL, attributes.PrivacyChoicesURL = "", ""
+		if err := ValidateAppInfoLocalizationAttributes(attributes); err != nil {
 			return fmt.Errorf("locale %q: %w", locale, err)
 		}
 	}
@@ -517,6 +556,12 @@ func uploadPrevalidatedVersionLocalizationsWithWarningsTo(ctx context.Context, s
 	if err := validateVersionLocalizationCreates(valuesByLocale, existingByLocale); err != nil {
 		return nil, nil, newLocalizationInputError(err)
 	}
+	if err := validateUploadURLs(valuesByLocale, func(locale string, values map[string]string) bool {
+		item, ok := existingItems[locale]
+		return ok && versionLocalizationMatchesValues(item.Attributes, values)
+	}); err != nil {
+		return nil, nil, err
+	}
 
 	mode := SubmitReadinessCreateModeApplied
 	if dryRun {
@@ -638,6 +683,12 @@ func UploadAppInfoLocalizations(ctx context.Context, client appInfoLocalizationC
 	}
 	if err := validateAppInfoLocalizationCreates(valuesByLocale, existingByLocale); err != nil {
 		return nil, newLocalizationInputError(err)
+	}
+	if err := validateUploadURLs(valuesByLocale, func(locale string, values map[string]string) bool {
+		item, ok := existingItems[locale]
+		return ok && appInfoLocalizationMatchesValues(item.Attributes, values)
+	}); err != nil {
+		return nil, err
 	}
 
 	return uploadLocalizationValues(valuesByLocale, existingByLocale, dryRun, func(locale string, values map[string]string, existingID string) (asc.LocalizationUploadLocaleResult, error) {
