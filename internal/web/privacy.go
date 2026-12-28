@@ -354,7 +354,7 @@ func (c *Client) CreateAppDataUsage(ctx context.Context, appID string, tuple Dat
 		Data jsonAPIResource `json:"data"`
 	}
 	if err := json.Unmarshal(responseBody, &payload); err != nil {
-		return nil, fmt.Errorf("failed to parse create app data usage response: %w", err)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to parse create app data usage response: %w", err)}
 	}
 	usage := decodeAppDataUsageResource(payload.Data)
 	return &usage, nil
@@ -395,7 +395,7 @@ func (c *Client) UpdateAppDataUsage(ctx context.Context, appDataUsageID string, 
 		Data jsonAPIResource `json:"data"`
 	}
 	if err := json.Unmarshal(responseBody, &payload); err != nil {
-		return nil, fmt.Errorf("failed to parse update app data usage response: %w", err)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to parse update app data usage response: %w", err)}
 	}
 	usage := decodeAppDataUsageResource(payload.Data)
 	return &usage, nil
@@ -426,7 +426,7 @@ func (c *Client) GetAppDataUsagesPublishState(ctx context.Context, appID string)
 		Data jsonAPIResource `json:"data"`
 	}
 	if err := json.Unmarshal(responseBody, &payload); err != nil {
-		return nil, fmt.Errorf("failed to parse data usage publish state response: %w", err)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to parse data usage publish state response: %w", err)}
 	}
 	state := decodeAppDataUsagesPublishStateResource(payload.Data)
 	return &state, nil
@@ -457,7 +457,7 @@ func (c *Client) SetAppDataUsagesPublished(ctx context.Context, publishStateID s
 		Data jsonAPIResource `json:"data"`
 	}
 	if err := json.Unmarshal(responseBody, &payload); err != nil {
-		return nil, fmt.Errorf("failed to parse publish state update response: %w", err)
+		return nil, &UnreadableResponseError{Err: fmt.Errorf("failed to parse publish state update response: %w", err)}
 	}
 	state := decodeAppDataUsagesPublishStateResource(payload.Data)
 	return &state, nil

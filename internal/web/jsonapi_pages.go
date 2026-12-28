@@ -41,10 +41,13 @@ func (c *Client) fetchJSONAPIPagesFromWithOptions(ctx context.Context, baseURL, 
 		Included: make([]jsonAPIResource, 0),
 	}
 	var pages asc.NextPageGuard
+	unreadable := func(format string, args ...any) error {
+		return &UnreadableResponseError{Err: fmt.Errorf(format, args...)}
+	}
 
 	for nextPath != "" {
 		if pages.Repeats(nextPath) {
-			return jsonAPIListPayload{}, fmt.Errorf("%s pagination loop detected", responseName)
+			return jsonAPIListPayload{}, unreadable("%s pagination loop detected", responseName)
 		}
 		currentPath := nextPath
 
@@ -57,43 +60,43 @@ func (c *Client) fetchJSONAPIPagesFromWithOptions(ctx context.Context, baseURL, 
 			Links json.RawMessage `json:"links"`
 		}
 		if err := json.Unmarshal(responseBody, &envelope); err != nil {
-			return jsonAPIListPayload{}, fmt.Errorf("failed to parse %s response: %w", responseName, err)
+			return jsonAPIListPayload{}, unreadable("failed to parse %s response: %w", responseName, err)
 		}
 		trimmedData := bytes.TrimSpace(envelope.Data)
 		if len(trimmedData) == 0 || bytes.Equal(trimmedData, []byte("null")) {
-			return jsonAPIListPayload{}, fmt.Errorf("%s response missing non-null data", responseName)
+			return jsonAPIListPayload{}, unreadable("%s response missing non-null data", responseName)
 		}
 		if requireLinks {
 			trimmedLinks := bytes.TrimSpace(envelope.Links)
 			if len(trimmedLinks) == 0 || bytes.Equal(trimmedLinks, []byte("null")) {
-				return jsonAPIListPayload{}, fmt.Errorf("%s response missing non-null links", responseName)
+				return jsonAPIListPayload{}, unreadable("%s response missing non-null links", responseName)
 			}
 			var links struct {
 				Self json.RawMessage `json:"self"`
 			}
 			if err := json.Unmarshal(trimmedLinks, &links); err != nil {
-				return jsonAPIListPayload{}, fmt.Errorf("failed to parse %s response links: %w", responseName, err)
+				return jsonAPIListPayload{}, unreadable("failed to parse %s response links: %w", responseName, err)
 			}
 			trimmedSelf := bytes.TrimSpace(links.Self)
 			if len(trimmedSelf) == 0 || bytes.Equal(trimmedSelf, []byte("null")) {
-				return jsonAPIListPayload{}, fmt.Errorf("%s response missing non-null links.self", responseName)
+				return jsonAPIListPayload{}, unreadable("%s response missing non-null links.self", responseName)
 			}
 			var self string
 			if err := json.Unmarshal(trimmedSelf, &self); err != nil || strings.TrimSpace(self) == "" {
-				return jsonAPIListPayload{}, fmt.Errorf("%s response links.self must be a non-empty string", responseName)
+				return jsonAPIListPayload{}, unreadable("%s response links.self must be a non-empty string", responseName)
 			}
 		}
 
 		var payload jsonAPIListPayload
 		if err := json.Unmarshal(responseBody, &payload); err != nil {
-			return jsonAPIListPayload{}, fmt.Errorf("failed to parse %s response: %w", responseName, err)
+			return jsonAPIListPayload{}, unreadable("failed to parse %s response: %w", responseName, err)
 		}
 		combined.Data = append(combined.Data, payload.Data...)
 		combined.Included = append(combined.Included, payload.Included...)
 
 		nextLink, err := extractNextLink(payload.Links)
 		if err != nil {
-			return jsonAPIListPayload{}, fmt.Errorf("failed to parse %s pagination links: %w", responseName, err)
+			return jsonAPIListPayload{}, unreadable("failed to parse %s pagination links: %w", responseName, err)
 		}
 		if strings.TrimSpace(nextLink) == "" {
 			nextPath = ""
@@ -101,7 +104,7 @@ func (c *Client) fetchJSONAPIPagesFromWithOptions(ctx context.Context, baseURL, 
 		}
 		nextPath, err = resolveJSONAPINextPath(nextLink, currentPath, baseURL)
 		if err != nil {
-			return jsonAPIListPayload{}, fmt.Errorf("failed to normalize %s pagination link: %w", responseName, err)
+			return jsonAPIListPayload{}, unreadable("failed to normalize %s pagination link: %w", responseName, err)
 		}
 	}
 

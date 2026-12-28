@@ -430,6 +430,9 @@ func TestWebSandboxDeleteRefusesIncompleteListBeforeMutation(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "only 1 of 2") {
 		t.Fatalf("expected incomplete-list refusal, got %v", err)
 	}
+	if diagnostic, _ := shared.DiagnosticFromError(err); diagnostic.Code != shared.DiagnosticStateNotReady || !strings.Contains(shared.JSONRecoveryHint(err), "in App Store Connect") {
+		t.Fatalf("diagnostic = %+v, JSON hint = %q, want the refusal typed with the manual step", diagnostic, shared.JSONRecoveryHint(err))
+	}
 	if deleteCalls != 0 {
 		t.Fatalf("delete calls = %d, want 0", deleteCalls)
 	}
@@ -472,6 +475,9 @@ func TestWebSandboxDeleteReportsUnknownTransportOutcome(t *testing.T) {
 	err := cmd.Exec(context.Background(), nil)
 	if err == nil || !strings.Contains(err.Error(), "outcome unknown") {
 		t.Fatalf("expected unknown-outcome error, got %v", err)
+	}
+	if _, ok := errors.AsType[*shared.MutationOutcomeUnknownError](err); !ok || !strings.Contains(shared.JSONRecoveryHint(err), "asc sandbox list") {
+		t.Fatalf("err = %v, JSON hint = %q, want an unknown write outcome with the command that checks it", err, shared.JSONRecoveryHint(err))
 	}
 	if listCalls != 1 {
 		t.Fatalf("list calls = %d, want 1 after ambiguous delete", listCalls)

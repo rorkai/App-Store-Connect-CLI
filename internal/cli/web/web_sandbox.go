@@ -149,7 +149,12 @@ Examples:
 
 func validateSandboxDeletePreflight(snapshot *webcore.SandboxAccountListResponse, requestedIDs []string) error {
 	if err := validateSandboxAccountListSnapshot(snapshot); err != nil {
-		return fmt.Errorf("web sandbox delete failed: %w", err)
+		err = fmt.Errorf("web sandbox delete failed: %w", err)
+		if snapshot != nil && snapshot.TotalAccounts > len(snapshot.Accounts) {
+			const hint = "Apple returned only part of this team's sandbox testers (its web list stops at 50), so asc deleted nothing. Delete the tester in App Store Connect under Users and Access > Sandbox."
+			return shared.WithDiagnostic(shared.WithRecoveryHints(err, hint, hint), shared.DiagnosticStateNotReady, "")
+		}
+		return err
 	}
 
 	requested := make(map[string]struct{}, len(requestedIDs))
@@ -168,7 +173,8 @@ func validateSandboxDeletePreflight(snapshot *webcore.SandboxAccountListResponse
 		accounts := matches[id]
 		switch len(accounts) {
 		case 0:
-			return fmt.Errorf("web sandbox delete failed: sandbox account %q was not found in Apple's private account list", id)
+			err := fmt.Errorf("web sandbox delete failed: sandbox account %q was not found in Apple's private account list", id)
+			return shared.WithDiagnostic(err, shared.DiagnosticResourceNotFound, "--id")
 		case 1:
 			account := accounts[0]
 			if account.IsInFamily == nil {
@@ -238,7 +244,11 @@ func sandboxDeleteUnknownOutcome(stage string, err error) error {
 	if err == nil {
 		return fmt.Errorf("web sandbox delete failed: outcome unknown after %s", stage)
 	}
-	return fmt.Errorf("web sandbox delete failed: outcome unknown after %s; Apple may have processed the request, so do not retry until a fresh sandbox account list confirms state: %w", stage, err)
+	err = fmt.Errorf("web sandbox delete failed: outcome unknown after %s; Apple may have processed the request, so do not retry until a fresh sandbox account list confirms state: %w", stage, err)
+	return shared.WithJSONRecoveryHint(
+		&shared.MutationOutcomeUnknownError{Err: err},
+		"Apple may have deleted the testers. Check with asc sandbox list --paginate before deleting them again.",
+	)
 }
 
 func sandboxDeleteVerifiedOutputError(ids []string, err error) error {

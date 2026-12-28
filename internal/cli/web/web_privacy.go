@@ -1159,12 +1159,12 @@ func parsePrivacyDeclarationFile(d *shared.Deps, path string) (privacyDeclaratio
 	}
 	root, name, err := privacyDeclarationRoot(d, path)
 	if err != nil {
-		return privacyDeclarationFile{}, err
+		return privacyDeclarationFile{}, &privacyFileReadError{err}
 	}
 	defer root.Close()
 	data, err := root.ReadFile(name)
 	if err != nil {
-		return privacyDeclarationFile{}, fmt.Errorf("failed to read %s: %w", path, err)
+		return privacyDeclarationFile{}, &privacyFileReadError{fmt.Errorf("failed to read %s: %w", path, err)}
 	}
 	var declaration privacyDeclarationFile
 	decoder := json.NewDecoder(bytes.NewReader(data))
@@ -1188,6 +1188,26 @@ func parsePrivacyDeclarationFile(d *shared.Deps, path string) (privacyDeclaratio
 		return privacyDeclarationFile{}, err
 	}
 	return declarationFromTupleSet(tuples), nil
+}
+
+// privacyFileReadError is a --file that could not be opened or read, as
+// opposed to one whose content is not a privacy declaration.
+type privacyFileReadError struct{ error }
+
+func (e *privacyFileReadError) Unwrap() error { return e.error }
+
+// privacyFileUsageError reports a --file that cannot be read or is not a
+// privacy declaration.
+func privacyFileUsageError(d *shared.Deps, err error) error {
+	code := shared.DiagnosticFileInvalidFormat
+	var hint shared.JSONHint = "The --file JSON is not a valid privacy declaration: " + privacyDeclarationShape + "."
+	if readErr, ok := errors.AsType[*privacyFileReadError](err); ok {
+		if code, ok = shared.LocalFileDiagnostic(readErr, shared.DiagnosticInvalidInput); !ok {
+			return d.UsageErr(err)
+		}
+		hint = "Pass --file a readable regular file, not a directory or symlink. Write a declaration file with asc web privacy pull --app APP_ID --out FILE."
+	}
+	return shared.WithJSONRecoveryHint(shared.WithDiagnostic(d.UsageErr(err), code, "--file"), hint)
 }
 
 // privacyDeclarationShape states the declaration file format. It follows a
@@ -1930,11 +1950,11 @@ Examples:
 
 			declaration, err := parsePrivacyDeclarationFile(d, resolvedFilePath)
 			if err != nil {
-				return d.UsageErr(err)
+				return privacyFileUsageError(d, err)
 			}
 			desiredTuples, err := declarationToTupleSet(declaration)
 			if err != nil {
-				return d.UsageErr(err)
+				return privacyFileUsageError(d, err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
@@ -2035,11 +2055,11 @@ Examples:
 
 			declaration, err := parsePrivacyDeclarationFile(d, resolvedFilePath)
 			if err != nil {
-				return d.UsageErr(err)
+				return privacyFileUsageError(d, err)
 			}
 			desiredTuples, err := declarationToTupleSet(declaration)
 			if err != nil {
-				return d.UsageErr(err)
+				return privacyFileUsageError(d, err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
