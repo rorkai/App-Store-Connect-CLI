@@ -243,6 +243,30 @@ func TestBuildsExpireAllVersionCombinesWithOlderThan(t *testing.T) {
 	}
 }
 
+func TestBuildsExpireAllZeroDateCutoffExpiresNothing(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	var mu sync.Mutex
+	patched := []string{}
+	server := buildsExpireAllVersionServer(t, &patched, &mu)
+	t.Cleanup(server.Close)
+	setBuildsExpireAllTestClient(t, server)
+
+	stdout, stderr, err := runCommand(t, []string{
+		"builds", "expire-all", "--app", "app-1", "--version", "1.2.3",
+		"--older-than", "0001-01-01", "--confirm", "--output", "json",
+	})
+	if err != nil {
+		t.Fatalf("run error: %v; stderr=%q", err, stderr)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(patched) != 0 || !strings.Contains(stdout, `"selectedCount":0`) {
+		t.Fatalf("expired %v with a cutoff before every build; stdout=%q", patched, stdout)
+	}
+}
+
 func TestBuildsExpireAllVersionDryRunDoesNotExpire(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")

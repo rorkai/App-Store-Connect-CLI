@@ -163,7 +163,7 @@ Examples:
 				}
 			}
 
-			if !olderThanThreshold.IsZero() {
+			if olderThanValue != "" {
 				filtered := candidates[:0]
 				for _, candidate := range candidates {
 					if candidate.uploadedAt.Before(olderThanThreshold) {
