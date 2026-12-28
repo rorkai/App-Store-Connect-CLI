@@ -215,7 +215,7 @@ func TestRunBuildsUploadTransportRecovery(t *testing.T) {
 				}
 			})
 			args := []string{"builds", "upload", "--app", "123456789", "--pkg", pkg, "--version", "1.0", "--build-number", "42", "--wait"}
-			checkRunJSONRuntimeHint(t, shared.DefaultDeps(), args, ExitError, "command_failed", 0, tc.want, []string{"123456789", "upload-1", "file-1", "sample.pkg", "upload.example.com", "secret"})
+			checkRunJSONRuntimeHint(t, shared.DefaultDeps(), args, ExitError, "request_failed", 0, tc.want, []string{"123456789", "upload-1", "file-1", "sample.pkg", "upload.example.com", "secret"})
 			event, ok := telemetry.BuildEventWithContext("asc builds upload", "1.0.0", 0, outcome.exitCode, outcome.context)
 			if !ok || event.UploadPhase == nil || *event.UploadPhase != tc.phase || event.UploadSizeBucket != nil {
 				t.Errorf("expected only the %s phase, got %+v", tc.phase, event)

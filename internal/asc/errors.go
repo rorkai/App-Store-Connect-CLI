@@ -99,6 +99,23 @@ func IsUnreadableWriteResponse(err error) bool {
 	return ok && readErr.write
 }
 
+// unansweredWriteError is a write that was sent and got no response.
+type unansweredWriteError struct {
+	err error
+}
+
+func (e *unansweredWriteError) Error() string { return e.err.Error() }
+
+func (e *unansweredWriteError) Unwrap() error { return e.err }
+
+// IsUnansweredWrite reports whether a write was sent to App Store Connect but
+// the connection or the time limit ended before a response, so the change may
+// have been applied. A write the caller canceled is not reported.
+func IsUnansweredWrite(err error) bool {
+	_, unanswered := errors.AsType[*unansweredWriteError](err)
+	return unanswered && !errors.Is(err, context.Canceled)
+}
+
 // IsUnreadableSuccessResponse reports whether App Store Connect accepted a
 // request but its response body could not be read or decoded.
 func IsUnreadableSuccessResponse(err error) bool {
