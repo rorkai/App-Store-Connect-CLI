@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPlatformReportsOptimizationEndpointSpecs(t *testing.T) {
@@ -108,7 +109,7 @@ func TestPlatformReportsOptimizationPayloadGuidance(t *testing.T) {
 		want        []string
 	}{
 		{path: []string{"reports", "apps", "campaigns"}, fileExample: "report.json", want: []string{"nested timeRange", "{offset,pageSize}", "EMPTY_METRICS", "filters"}},
-		{path: []string{"insights", "impression-share", "find"}, fileExample: "query.json", want: []string{"promotedObjectId", "UTC", "maximum 30 days", "FIRST_SLOT", "pageSize max 5000"}},
+		{path: []string{"insights", "impression-share", "find"}, fileExample: "query.json", want: []string{"promotedObjectId", "UTC", "maximum 30 days", "FIRST_SLOT", "pageSize max 10000"}},
 		{path: []string{"insights", "search-term-popularity", "find"}, fileExample: "query.json", want: []string{"timeRange", "WEEKLY_SUN_SAT", "MONTHLY", "2 sort fields"}},
 		{path: []string{"suggestions", "phrases", "find"}, fileExample: "query.json", want: []string{"queryType EQUALS SUGGESTION", "queryType EQUALS SEARCH", "promotedObjectType", "Sorting by popularity is not supported"}},
 		{path: []string{"suggestions", "keywords", "find"}, fileExample: "query.json", want: []string{"promotedObjectId", "promotedObjectType", "pageSize max 1000"}},
@@ -221,6 +222,48 @@ func TestInsightStarterPayloadsUseUTCTimeZone(t *testing.T) {
 				t.Errorf("timeRange.timeZone = %q, want UTC", payload.TimeRange.TimeZone)
 			}
 		})
+	}
+}
+
+func TestStarterPayloadsUseDatesAppleStillKeeps(t *testing.T) {
+	original := starterNow
+	t.Cleanup(func() { starterNow = original })
+	for _, test := range []struct{ now, start, end string }{
+		{now: "2026-12-28T06:59:59Z", start: "2026-12-13", end: "2026-12-19"},
+		{now: "2026-12-28T07:00:00Z", start: "2026-12-20", end: "2026-12-26"},
+	} {
+		now, err := time.Parse(time.RFC3339, test.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		starterNow = func() time.Time { return now }
+		for _, path := range [][]string{
+			{"insights", "impression-share", "find"},
+			{"insights", "search-term-popularity", "find"},
+			{"change-history", "find"},
+		} {
+			spec, _ := PlatformEndpointByCommandPath(path...)
+			if !strings.Contains(spec.BodyExample, `"`+test.start+`"`) || !strings.Contains(spec.BodyExample, `"`+test.end+`"`) {
+				t.Errorf("%s starter payload on %s = %s, want %s to %s", strings.Join(path, " "), test.now, spec.BodyExample, test.start, test.end)
+			}
+		}
+	}
+}
+
+func TestImpressionShareStarterPayloadFiltersAppsWithIN(t *testing.T) {
+	spec, _ := PlatformEndpointByCommandPath("insights", "impression-share", "find")
+	var payload struct {
+		Filters []struct {
+			Field    string
+			Operator string
+			Value    []string
+		}
+	}
+	if err := json.Unmarshal([]byte(spec.BodyExample), &payload); err != nil {
+		t.Fatalf("starter payload must hold array values: %v", err)
+	}
+	if len(payload.Filters) != 1 || payload.Filters[0].Field != "promotedObjectId" || payload.Filters[0].Operator != "IN" {
+		t.Fatalf("filters = %+v, want promotedObjectId with IN", payload.Filters)
 	}
 }
 
