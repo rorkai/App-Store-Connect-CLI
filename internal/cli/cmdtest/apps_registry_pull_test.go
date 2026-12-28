@@ -95,7 +95,8 @@ func TestAppsRegistryPullDryRunMergesAndPreservesLocalFields(t *testing.T) {
 		Preserved int  `json:"preserved"`
 		Pruned    int  `json:"pruned"`
 		Registry  struct {
-			Apps []map[string]any `json:"apps"`
+			Schema json.Number      `json:"schema"`
+			Apps   []map[string]any `json:"apps"`
 		} `json:"registry"`
 	}
 	if err := json.Unmarshal([]byte(stdout), &result); err != nil {
@@ -110,7 +111,8 @@ func TestAppsRegistryPullDryRunMergesAndPreservesLocalFields(t *testing.T) {
 	if existing["key"] != "existing-key" || existing["platform"] != "IOS" || existing["repo_path"] != "/tmp/existing" || existing["ga4_property_id"] != "123" {
 		t.Fatalf("local fields were not preserved: %#v", existing)
 	}
-	if !strings.Contains(stdout, `"team":{"owner":"mobile"}`) || !strings.Contains(stdout, `"schema":9007199254740993`) {
+	team, _ := existing["team"].(map[string]any)
+	if team["owner"] != "mobile" || result.Registry.Schema != "9007199254740993" {
 		t.Fatalf("fields the registry does not know were dropped: %s", stdout)
 	}
 	if existing["name"] != "Fresh Name" || existing["bundle_id"] != "com.example.fresh" {

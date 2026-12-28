@@ -82,8 +82,12 @@ func decodeKeepingUnknownFields(data []byte, known any, unknown *map[string]json
 		return err
 	}
 	maps.DeleteFunc(all, func(name string, _ json.RawMessage) bool {
-		_, isKnown := names[strings.ToLower(name)]
-		return isKnown
+		for known := range names {
+			if strings.EqualFold(known, name) {
+				return true
+			}
+		}
+		return false
 	})
 	*unknown = all
 	return nil
