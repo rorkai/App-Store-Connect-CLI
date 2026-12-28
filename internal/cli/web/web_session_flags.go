@@ -33,7 +33,7 @@ func bindWebSessionFlags(fs *flag.FlagSet) webSessionFlags {
 		twoFactorCodeCommand: fs.String("two-factor-code-command", "", "Shell command that prints the 2FA code to stdout if verification is required"),
 		twoFactorDelivery:    bindTwoFactorDeliveryFlags(fs),
 		providerID:           fs.Int64("provider-id", 0, "Numeric App Store Connect provider ID to select for this web session (refused under --read-only or --dry-run when it names another provider)"),
-		publicProviderID:     fs.String("public-provider-id", "", "Public App Store Connect provider/team ID to select for this web session (refused under --read-only or --dry-run when it names another provider)"),
+		publicProviderID:     fs.String("public-provider-id", "", "Public App Store Connect provider ID (a GUID, not a Developer team ID) to select for this web session (refused under --read-only or --dry-run when it names another provider)"),
 	}
 }
 

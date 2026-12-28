@@ -2374,7 +2374,10 @@ func TestResolveSessionAutoReauthRestoresCachedProvider(t *testing.T) {
 		wantPosts                    []int64
 		wantRefusedProvider          int64
 		metadataAppleID              string
+		wantUnknown                  bool
 	}{
+		{name: "unknown provider keeps the sign-in on the cached provider", providerFlag: "--public-provider-id", provider: "ABCDE12345", wantProvider: 42, wantUnknown: true},
+		{name: "unknown provider keeps the cached provider after fresh fallback", providerFlag: "--public-provider-id", provider: "ABCDE12345", fresh: true, wantProvider: 42, wantUnknown: true},
 		{name: "read-only cannot restore cached provider when selecting Apple default", providerFlag: "--provider-id", provider: "7", readOnly: true, wantRefusedProvider: 42},
 		{name: "dry-run cannot restore cached provider after fresh fallback", providerFlag: "--public-provider-id", provider: "TEAM7", dryRun: true, fresh: true, wantRefusedProvider: 42},
 		{name: "read-only cannot select cached provider after sign-in lands elsewhere", providerFlag: "--provider-id", provider: "42", readOnly: true, wantRefusedProvider: 42},
@@ -2485,6 +2488,12 @@ func TestResolveSessionAutoReauthRestoresCachedProvider(t *testing.T) {
 			if !reflect.DeepEqual(cachedProviders, wantCachedProviders) {
 				t.Errorf("providers written to cache = %v, want %v", cachedProviders, wantCachedProviders)
 			}
+			if test.wantUnknown {
+				if !errors.Is(err, webcore.ErrInvalidProviderSelection) {
+					t.Fatalf("err = %v, want an unknown provider", err)
+				}
+				return
+			}
 			if test.wantRefusedProvider != 0 {
 				wantSetting := "--read-only"
 				if test.dryRun {
@@ -2513,7 +2522,7 @@ func TestResolveSessionAutoReauthRestoresCachedProvider(t *testing.T) {
 				}
 				if test.dryRun {
 					jsonHint := shared.JSONRecoveryHint(err)
-					if !strings.Contains(jsonHint, "asc web auth login --public-provider-id TEAM_ID") || (test.provider != "" && strings.Contains(jsonHint, test.provider)) {
+					if !strings.Contains(jsonHint, "asc web auth login --public-provider-id PUBLIC_PROVIDER_ID") || (test.provider != "" && strings.Contains(jsonHint, test.provider)) {
 						t.Fatalf("invalid public-provider recovery: %q", jsonHint)
 					}
 				}

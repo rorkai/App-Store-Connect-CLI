@@ -1481,6 +1481,8 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 				if err := restoreCachedWebProvider(ctx, d, session, expiredCachedSession, refuseProviderSwitchUnder); err != nil {
 					return nil, "", false, err
 				}
+			} else {
+				session.RememberSavedProvider(expiredCachedSession)
 			}
 			if opts.persistAutoReauth != nil {
 				opts.persistAutoReauth(session)
@@ -1737,6 +1739,8 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 		if err := restoreCachedWebProvider(ctx, d, session, cachedProviderSession, refuseProviderSwitchUnder); err != nil {
 			return nil, "", err
 		}
+	} else {
+		session.RememberSavedProvider(cachedProviderSession)
 	}
 	if opts.persistFresh != nil {
 		if err := opts.persistFresh(session); err != nil {
@@ -1926,10 +1930,14 @@ func reportProviderSwitchRefusal(d *shared.Deps, refused *webcore.ProviderSwitch
 	if refused.Setting == "--dry-run" {
 		fmt.Fprintf(d.IO.ErrOut, "Error: %s\nHint: %s\n", refused.Error(), hint)
 		err := shared.NewErrorWithCause(shared.NewReportedUsageError(shared.UsageErrorOther, refused.Error()), refused)
-		return shared.WithJSONRecoveryHint(err, "Verify the intended provider. Establish its session with asc web auth login --provider-id PROVIDER_ID or asc web auth login --public-provider-id TEAM_ID, then repeat the preview with --dry-run.")
+		return shared.WithJSONRecoveryHint(err, "Verify the intended provider. Establish its session with asc web auth login --provider-id PROVIDER_ID or asc web auth login --public-provider-id PUBLIC_PROVIDER_ID, then repeat the preview with --dry-run.")
 	}
 	return &shared.HintedError{Err: refused, Hint: hint}
 }
+
+const providerSelectionHint = "--public-provider-id takes an App Store Connect provider GUID and --provider-id its numeric ID; a Developer team ID is neither. " +
+	"asc web auth status prints both for the current provider. " +
+	"To choose a Developer Portal team, pass --developer-team to the commands that have it."
 
 func selectResolvedWebSessionProviderWith(ctx context.Context, d *shared.Deps, session *webcore.AuthSession, selection webcore.ProviderSelection) error {
 	if selection.ProviderID == 0 && strings.TrimSpace(selection.PublicProviderID) == "" {
@@ -1941,9 +1949,7 @@ func selectResolvedWebSessionProviderWith(ctx context.Context, d *shared.Deps, s
 	defer cancel()
 	if err := selectWebProviderFn(providerCtx, session, selection); err != nil {
 		if refused, ok := errors.AsType[*webcore.ProviderSwitchRefusedError](err); ok {
-			// The session is still on its own provider. Cache it anyway, so a
-			// sign-in this command just made is not lost with the refusal.
-			printSessionCacheWriteWarningWith(d, persistWebSessionFn(session))
+			persistSessionOnSavedProvider(d, session)
 			return providerSwitchRefusal(d, refused)
 		}
 		err = fmt.Errorf("web provider selection failed: %w", err)
@@ -1957,12 +1963,26 @@ func selectResolvedWebSessionProviderWith(ctx context.Context, d *shared.Deps, s
 		if strings.TrimSpace(selection.PublicProviderID) != "" {
 			parameter = "--public-provider-id"
 		}
-		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, parameter)
+		err = shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, parameter)
+		if session.Brokered {
+			return err
+		}
+		persistSessionOnSavedProvider(d, session)
+		return shared.WithRecoveryHints(err, providerSelectionHint, providerSelectionHint)
 	}
 	if err := persistWebSessionFn(session); err != nil {
 		return webSessionCacheWriteError("web provider selection succeeded", err)
 	}
 	return nil
+}
+
+// persistSessionOnSavedProvider caches a session whose provider selection was
+// refused, so a sign-in this command just made is not lost. Apple can resume or
+// sign in to another provider than the account was saved on; the cache keeps
+// the saved one, or the next command would run on Apple's choice.
+func persistSessionOnSavedProvider(d *shared.Deps, session *webcore.AuthSession) {
+	session.ReturnToSavedProvider()
+	printSessionCacheWriteWarningWith(d, persistWebSessionFn(session))
 }
 
 func resolveSession(ctx context.Context, d *shared.Deps, appleID, password, twoFactorCode string, twoFactorCodeCommand ...string) (*webcore.AuthSession, string, error) {
@@ -2034,12 +2054,12 @@ func newWebAuthLoginCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web auth login", flag.ExitOnError)
 	signInFlags := BindSignInFlags(fs)
 	providerID := fs.Int64("provider-id", 0, "Numeric App Store Connect provider ID to select for this web session (refused in read-only mode when it names another provider)")
-	publicProviderID := fs.String("public-provider-id", "", "Public App Store Connect provider/team ID to select for this web session (refused in read-only mode when it names another provider)")
+	publicProviderID := fs.String("public-provider-id", "", "Public App Store Connect provider ID (a GUID, not a Developer team ID) to select for this web session (refused in read-only mode when it names another provider)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "login",
-		ShortUsage: "asc web auth login [--apple-id EMAIL] [--public-provider-id TEAM_ID]",
+		ShortUsage: "asc web auth login [--apple-id EMAIL] [--public-provider-id PUBLIC_PROVIDER_ID]",
 		ShortHelp:  "Authenticate Apple web session.",
 		LongHelp: fmt.Sprintf(
 			`WEB SESSION WORKFLOWS
@@ -2102,7 +2122,8 @@ Security-key example:
   asc web auth login --apple-id "user@example.com" --two-factor-method security-key
 
 Provider selection:
-  - --public-provider-id selects the public App Store Connect provider/team ID
+  - --public-provider-id selects the public App Store Connect provider ID, a GUID;
+    a 10-character Developer team ID is not one
   - --provider-id selects Apple's numeric App Store Connect provider ID
   - Under --read-only or ASC_READ_ONLY, signing in still works, but switching
     an existing session to another provider is refused (exit 6)
@@ -2110,7 +2131,7 @@ Provider selection:
 Examples:
   # Interactive (in a terminal)
   asc web auth login --apple-id "user@example.com"
-  asc web auth login --apple-id "user@example.com" --public-provider-id "Z4N6A5FQKW"
+  asc web auth login --apple-id "user@example.com" --public-provider-id "PUBLIC_PROVIDER_ID"
 
   # Non-interactive (agents, CI): supply the password and a 2FA code source
   %s %s='osascript /path/to/get-apple-2fa-code.scpt' asc web auth login --apple-id "user@example.com"

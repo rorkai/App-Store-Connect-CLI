@@ -324,6 +324,28 @@ func (s *AuthSession) CachedProviderID() int64 {
 	return s.cachedSession.ProviderID
 }
 
+// RememberSavedProvider records the provider saved is on, for a new sign-in
+// that replaces it without restoring that provider.
+func (s *AuthSession) RememberSavedProvider(saved *AuthSession) {
+	if s != nil && saved != nil {
+		s.savedProvider = saved
+	}
+}
+
+// ReturnToSavedProvider makes the session's cache entry keep the provider and
+// team the account was saved on, instead of the ones Apple picked.
+func (s *AuthSession) ReturnToSavedProvider() {
+	if s == nil {
+		return
+	}
+	if s.savedProvider != nil && s.savedProvider.ProviderID != 0 {
+		s.ProviderID, s.DeveloperTeamID = s.savedProvider.ProviderID, s.savedProvider.DeveloperTeamID
+	} else if id := s.CachedProviderID(); id != 0 {
+		// A resumed session already carries the saved team.
+		s.ProviderID = id
+	}
+}
+
 // resumeCloudKitConsoleSession resumes a cached web session that CloudKit
 // Console accepts, keeping the provider it was saved with.
 func resumeCloudKitConsoleSession(ctx context.Context, client *http.Client, sess persistedSession) (*AuthSession, bool, error) {
