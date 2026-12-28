@@ -144,7 +144,7 @@ Examples:
 			return d.UsageErr(shared.WithDiagnostic(fmt.Errorf("asset-library videos upload: %w", err), shared.DiagnosticFileInvalidFormat, "--file"))
 		}
 		if err := checkPosterFrameInVideo(selectedTimeCode, staged.properties); err != nil {
-			return d.InvalidUsageErrorf("asset-library videos upload: --time-code %w", err)
+			return d.InvalidUsageErrorf("asset-library videos upload: --time-code %v", err)
 		}
 		if _, err := staged.file.Seek(0, io.SeekStart); err != nil {
 			return err

@@ -278,7 +278,7 @@ Examples:
 				if shared.FlagProvided(fs, "preview-frame-time-code") {
 					flagName = "--preview-frame-time-code"
 				}
-				return d.InvalidUsageErrorf("app-events video-clips create: %s %w", flagName, err)
+				return d.InvalidUsageErrorf("app-events video-clips create: %s %v", flagName, err)
 			}
 
 			client, err := d.Client()

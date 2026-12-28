@@ -220,7 +220,7 @@ func decodeCreativeManifest(data []byte) (creativeManifest, error) {
 		if entry.PreviewFrameTimeCode != nil {
 			value := strings.TrimSpace(*entry.PreviewFrameTimeCode)
 			if mediaType != "VIDEO" || !libraryTimeCode.MatchString(value) {
-				return manifest, fmt.Errorf("entry %d previewFrameTimeCode requires a video and HH:MM:SS:FF, where FF is a frame number", i+1)
+				return manifest, fmt.Errorf("entry %d previewFrameTimeCode requires video and HH:MM:SS:FF, where FF is a frame number", i+1)
 			}
 			entry.PreviewFrameTimeCode = &value
 		}
