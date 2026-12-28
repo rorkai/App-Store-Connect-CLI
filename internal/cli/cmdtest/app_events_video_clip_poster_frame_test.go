@@ -24,10 +24,10 @@ func TestAppEventVideoClipsTimeCodeUsageErrorsBeforeHTTP(t *testing.T) {
 		args    []string
 		wantErr string
 	}{
-		{"create rejects a malformed value on the older flag", append(create[:9:9], "--preview-frame-time-code", "5s"), "--preview-frame-time-code must be in HH:MM:SS:FF or HH:MM:SS.mmm format"},
-		{"create does not ignore an explicitly empty time code", append(create[:9:9], "--time-code", " "), "--time-code must be in HH:MM:SS:FF or HH:MM:SS.mmm format"},
+		{"create rejects a malformed value on the older flag", append(create[:9:9], "--preview-frame-time-code", "5s"), "--preview-frame-time-code must be in HH:MM:SS:FF format"},
+		{"create does not ignore an explicitly empty time code", append(create[:9:9], "--time-code", " "), "--time-code must be in HH:MM:SS:FF format"},
 		{"create rejects both spellings", append(create[:9:9], "--time-code", "00:00:05:00", "--preview-frame-time-code", "00:00:06:00"), "--time-code and --preview-frame-time-code are mutually exclusive"},
-		{"set-poster-frame rejects a malformed time code", append(setPosterFrame[:5:5], "--time-code", "00:00:60:00"), "--time-code must be in HH:MM:SS:FF or HH:MM:SS.mmm format"},
+		{"set-poster-frame rejects a malformed time code", append(setPosterFrame[:5:5], "--time-code", "00:00:05.000"), "--time-code must be in HH:MM:SS:FF format"},
 		{"set-poster-frame requires a time code", setPosterFrame, "--time-code is required"},
 	}
 
@@ -45,6 +45,23 @@ func TestAppEventVideoClipsTimeCodeUsageErrorsBeforeHTTP(t *testing.T) {
 	}
 }
 
+// Catches Apple getting a clip whose poster frame is past its end: it accepts
+// the upload and then fails the clip without a reason.
+func TestAppEventVideoClipsCreateRefusesTimeCodePastTheEnd(t *testing.T) {
+	dir := t.TempDir()
+	clip := filepath.Join(dir, "clip.mov")
+	if err := os.WriteFile(clip, []byte("clip-bytes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeFFprobeFixture(t, dir, `"width":886,"height":1920`)
+
+	_, stderr, exitCode := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), "app-events", "video-clips", "create", "--localization-id", "LOC_1", "--path", clip, "--asset-type", "EVENT_CARD", "--time-code", "00:59:00:00")
+
+	if want := "--time-code 00:59:00:00 is past the end of the video, which is 5 seconds long"; exitCode != rootcmd.ExitUsage || !strings.Contains(stderr, want) {
+		t.Fatalf("exit code %d, stderr %q; want %q", exitCode, stderr, want)
+	}
+}
+
 // Catches either spelling not reaching the POST, and an omitted flag sending a
 // time code. Every status read reports no frame state, and a second read fails
 // the test, so it also catches create polling for a frame.
@@ -55,7 +72,7 @@ func TestAppEventVideoClipsCreateTimeCodeRequestWiring(t *testing.T) {
 		wantCode any
 	}{
 		{"time code", []string{"--time-code", " 00:00:05:00 "}, "00:00:05:00"},
-		{"older spelling", []string{"--preview-frame-time-code", "00:00:05.000"}, "00:00:05.000"},
+		{"older spelling", []string{"--preview-frame-time-code", "00:00:05:00"}, "00:00:05:00"},
 		{"omitted", nil, nil},
 	}
 

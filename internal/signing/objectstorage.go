@@ -378,12 +378,15 @@ type ObjectStorageRotationReport struct {
 //     to its live key. A failure removes the staged copies and leaves every
 //     live artifact unchanged.
 //  2. Verify: every live object must still have the generation observed by
-//     Fetch. A change aborts the rotation before any live write.
+//     Fetch, and no artifact may have been added. A change aborts the rotation
+//     before any live write.
 //  3. Swap: each live object is replaced only if it still has the observed
-//     generation. If a swap fails, the already replaced artifacts are
-//     restored from previous, again conditionally. If restoration also
-//     fails, the staged copies are kept and the error lists which artifacts
-//     use the new password and how to finish the rotation.
+//     generation. If a swap fails, or an artifact was added meanwhile, the
+//     already replaced artifacts are restored from previous, again
+//     conditionally. A write that reports a failure is read back, because it
+//     may have taken effect. If restoration also fails or cannot be
+//     confirmed, the staged copies are kept and the error lists the affected
+//     artifacts and how to finish the rotation.
 //
 // Staged copies are deleted after a successful swap or a complete rollback.
 // previous must hold the fetched ciphertext of every artifact.
@@ -447,20 +450,40 @@ func (s *ObjectStorageStore) PublishRotation(ctx context.Context, store Artifact
 		return ObjectStorageRotationReport{}, fmt.Errorf("object storage: %s: %w; no live artifact was changed, pull the current artifacts and retry%s", object.key, ErrObjectStorageConflict, leftover)
 	}
 
+	if err := s.checkNoArtifactAdded(ctx); err != nil {
+		leftover := s.abortStaged(ctx, staged)
+		return ObjectStorageRotationReport{}, fmt.Errorf("%w; no live artifact was changed%s", err, leftover)
+	}
+
 	// Phase 3: swap.
 	var swapped []swappedObject
 	for _, object := range pending {
 		etag, err := s.putObject(ctx, object.key, object.ciphertext, objectWriteCondition{ifMatch: s.observed[object.key].etag})
 		if err != nil {
-			return ObjectStorageRotationReport{}, s.rollBackRotation(ctx, s.writeError(object.key, err), swapped, previous, staged, rotationID)
+			cause := s.writeError(object.key, err)
+			recoveryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), objectStorageRecoveryTimeout)
+			liveETag, landed, readErr := s.readBack(recoveryCtx, object.key, object.sha256)
+			cancel()
+			if readErr != nil {
+				return ObjectStorageRotationReport{}, s.rollBackRotation(ctx, cause, swapped, []string{object.key}, previous, staged, rotationID)
+			}
+			if !landed {
+				return ObjectStorageRotationReport{}, s.rollBackRotation(ctx, cause, swapped, nil, previous, staged, rotationID)
+			}
+			etag = liveETag
 		}
 		swapped = append(swapped, swappedObject{object: object, etag: etag})
 		if etag == "" {
 			// Without the new entity tag, restoring this object could only
 			// be an unconditional write, so it is reported, never restored.
 			cause := fmt.Errorf("object storage: %s was replaced but the service returned no entity tag", object.key)
-			return ObjectStorageRotationReport{}, s.rollBackRotation(ctx, cause, swapped, previous, staged, rotationID)
+			return ObjectStorageRotationReport{}, s.rollBackRotation(ctx, cause, swapped, nil, previous, staged, rotationID)
 		}
+	}
+	// A push that added an artifact during the swap encrypted it with the
+	// current password, so the new password would not open the whole store.
+	if err := s.checkNoArtifactAdded(ctx); err != nil {
+		return ObjectStorageRotationReport{}, s.rollBackRotation(ctx, err, swapped, nil, previous, staged, rotationID)
 	}
 	for _, entry := range swapped {
 		s.observed[entry.object.key] = observedObject{etag: entry.etag, sha256: entry.object.sha256}
@@ -476,10 +499,37 @@ type swappedObject struct {
 	etag   string
 }
 
+// checkNoArtifactAdded reports a conflict when the store holds an artifact
+// that Fetch did not see.
+func (s *ObjectStorageStore) checkNoArtifactAdded(ctx context.Context) error {
+	live, err := s.listArtifacts(ctx)
+	if err != nil {
+		return err
+	}
+	for _, key := range live {
+		if _, known := s.observed[key]; !known {
+			return fmt.Errorf("object storage: %s: %w; it was added after the rotation started, pull the current artifacts and retry", key, ErrObjectStorageConflict)
+		}
+	}
+	return nil
+}
+
+// readBack settles a write that reported a failure: the service may have
+// applied it before the response was lost, and an automatic retry of an
+// applied conditional write reports a conflict with itself.
+func (s *ObjectStorageStore) readBack(ctx context.Context, key string, want [sha256.Size]byte) (string, bool, error) {
+	ciphertext, etag, err := s.getObject(ctx, key)
+	if err != nil {
+		return "", false, err
+	}
+	return etag, sha256.Sum256(ciphertext) == want, nil
+}
+
 // rollBackRotation restores the already swapped artifacts from their previous
-// ciphertext. Restoration uses its own bounded context so canceling the
-// command does not also cancel recovery.
-func (s *ObjectStorageStore) rollBackRotation(ctx context.Context, cause error, swapped []swappedObject, previous map[string][]byte, staged []string, rotationID string) error {
+// ciphertext. unknown lists keys whose swap could not be confirmed either way.
+// Restoration uses its own bounded context so canceling the command does not
+// also cancel recovery.
+func (s *ObjectStorageStore) rollBackRotation(ctx context.Context, cause error, swapped []swappedObject, unknown []string, previous map[string][]byte, staged []string, rotationID string) error {
 	recoveryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), objectStorageRecoveryTimeout)
 	defer cancel()
 	var unrestored []string
@@ -489,19 +539,33 @@ func (s *ObjectStorageStore) rollBackRotation(ctx context.Context, cause error, 
 			unrestored = append(unrestored, entry.object.key)
 			continue
 		}
-		if _, err := s.putObject(recoveryCtx, entry.object.key, previous[entry.object.relPath], objectWriteCondition{ifMatch: entry.etag}); err != nil {
-			unrestored = append(unrestored, entry.object.key)
+		ciphertext := previous[entry.object.relPath]
+		if _, err := s.putObject(recoveryCtx, entry.object.key, ciphertext, objectWriteCondition{ifMatch: entry.etag}); err != nil {
+			_, restored, readErr := s.readBack(recoveryCtx, entry.object.key, sha256.Sum256(ciphertext))
+			if readErr != nil {
+				unknown = append(unknown, entry.object.key)
+			} else if !restored {
+				unrestored = append(unrestored, entry.object.key)
+			}
 		}
 	}
-	if len(unrestored) == 0 {
+	if len(unrestored) == 0 && len(unknown) == 0 {
 		leftover := describeLeftoverStaged(s.deleteStaged(recoveryCtx, staged))
 		return fmt.Errorf("rotation failed and was rolled back: %w; restored %d already rotated artifacts, so every artifact still uses the current password%s", cause, len(swapped), leftover)
 	}
-	sort.Strings(unrestored)
+	var states []string
+	if len(unrestored) > 0 {
+		sort.Strings(unrestored)
+		states = append(states, "these artifacts could not be restored and now use the new password: "+strings.Join(unrestored, ", "))
+	}
+	if len(unknown) > 0 {
+		sort.Strings(unknown)
+		states = append(states, "these artifacts could not be read back and may use the current or the new password, or hold another writer's change, so check them before you replace them: "+strings.Join(unknown, ", "))
+	}
 	return fmt.Errorf(
-		"rotation failed: %w; these artifacts could not be restored and now use the new password while the rest use the current password: %s. "+
-			"Every artifact's new-password ciphertext is staged at <key>%s%s; copy each staged object over its live key to finish the rotation, then delete the staged objects",
-		cause, strings.Join(unrestored, ", "), objectStorageStagedMarker, rotationID,
+		"rotation failed: %w; %s; the rest use the current password. "+
+			"The new-password ciphertext of every fetched artifact is staged at <key>%s%s; copy each staged object over its live key to finish the rotation, then delete the staged objects",
+		cause, strings.Join(states, "; "), objectStorageStagedMarker, rotationID,
 	)
 }
 

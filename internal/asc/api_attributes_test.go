@@ -38,6 +38,8 @@ func TestAPIAttributesRoundTripAppleObject(t *testing.T) {
 		{"build icon", &BuildIconAttributes{}, `{"masked":false}`},
 		{"nomination", &NominationAttributes{}, `{"hasInAppEvents":false,"launchInSelectMarketsFirst":false,"preOrderEnabled":false}`},
 		{"app clip advanced experience", &AppClipAdvancedExperienceAttributes{}, `{"isPoweredBy":false}`},
+		{"app price", &AppPriceV2Attributes{}, `{"manual":false,"startDate":null,"endDate":null}`},
+		{"in-app purchase price", &InAppPurchasePriceAttributes{}, `{"manual":false,"startDate":null,"endDate":null}`},
 		{"territory availability", &TerritoryAvailabilityAttributes{}, `{"available":false,"preOrderEnabled":false}`},
 		{"webhook", &WebhookAttributes{}, `{"enabled":false}`},
 		{"subscription grace period", &SubscriptionGracePeriodAttributes{}, `{"optIn":false,"sandboxOptIn":false}`},

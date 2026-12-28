@@ -580,6 +580,9 @@ func resolveVersionWithRetryCommand(ctx context.Context, d *shared.Deps, client 
 		}
 		return id, state, platform, err
 	}
+	if err := shared.RequireSingleFilterValue("--version", version); err != nil {
+		return "", "", "", d.UsageErr(err)
+	}
 
 	resp, err := client.GetAppStoreVersions(
 		ctx,

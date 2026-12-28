@@ -477,6 +477,12 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			notWant:     []string{"asc users invites list --email"},
 		},
 		{
+			name:        "accessibility declaration for an unavailable device family",
+			commandPath: "asc accessibility update",
+			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.CANNOT_PUBLISH_APP_MUST_BE_AVAILABLE_ON_APP_STORE_WITH_IPHONE_DEVICE_FAMILY","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Apple conflict detail."}]}`,
+			wantSubstr:  []string{"Hint:", "asc versions list --app APP_ID"},
+		},
+		{
 			name:        "asset library image reference name taken",
 			commandPath: "asc asset-library images upload",
 			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","title":"Duplicate","detail":"Apple conflict detail.","source":{"pointer":"/data/attributes/referenceName"}}]}`,

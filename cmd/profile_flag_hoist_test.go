@@ -182,7 +182,7 @@ func TestHoistRootProfileFlag(t *testing.T) {
 	}
 }
 
-func TestMarkLeadingSearchFlagTerminator(t *testing.T) {
+func TestMarkLeadingFlagTerminator(t *testing.T) {
 	root := newHoistTestRoot()
 	tests := []struct {
 		name string
@@ -218,9 +218,9 @@ func TestMarkLeadingSearchFlagTerminator(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := markLeadingSearchFlagTerminator(root, tt.args)
+			got := markLeadingFlagTerminator(root, tt.args)
 			if !slices.Equal(got, tt.want) {
-				t.Fatalf("markLeadingSearchFlagTerminator() = %q, want %q", got, tt.want)
+				t.Fatalf("markLeadingFlagTerminator() = %q, want %q", got, tt.want)
 			}
 		})
 	}
@@ -446,7 +446,7 @@ func TestRun_TrailingProfileWithAliasesAndGroupShorthands(t *testing.T) {
 	t.Run("group shorthand with trailing profile", func(t *testing.T) {
 		root := RootCommand("1.0.0")
 		args := []string{"versions", "--app", "123", "--profile", "prod"}
-		aliased := resolveCommandAliases(root, args)
+		aliased, _ := resolveCommandAliases(root, args, false)
 		got := hoistRootProfileFlag(root, aliased)
 		want := []string{"--profile=prod", "versions", "list", "--app", "123"}
 		if !slices.Equal(got, want) {

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
@@ -33,5 +34,21 @@ func TestLocalizationsDownloadWritesEveryPageWithoutPaginateFlag(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 			t.Fatalf("expected %s to be written: %v", name, err)
 		}
+	}
+}
+
+func TestLocalizationsDownloadRefusesNextURLOfAnotherVersion(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_APP_ID", "")
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	dir := filepath.Join(t.TempDir(), "localizations")
+
+	_, stderr, err := runCommand(t, []string{"localizations", "download", "--version", "version-1", "--path", dir, "--next", "https://api.appstoreconnect.apple.com/v1/appStoreVersions/version-2/appStoreVersionLocalizations?cursor=page-2"})
+	if err == nil || !strings.Contains(stderr, "rejected scoped pagination URL path") {
+		t.Fatalf("err = %v, stderr = %q, want a refusal of the other version's page", err, stderr)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("output directory exists after refusal: %v", err)
 	}
 }

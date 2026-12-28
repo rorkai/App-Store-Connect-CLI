@@ -97,6 +97,7 @@ var zeroArgRequests = map[string][]string{
 	"xcode-cloud xcode-versions list":       {"GET /v1/ciXcodeVersions"},
 	"categories list":                       {"GET /v1/appCategories"},
 	"notarization list":                     {"GET /notary/v2/submissions"},
+	"nominations list":                      {"GET /v1/nominations"},
 	"game-center matchmaking queues list":   {"GET /v1/gameCenterMatchmakingQueues"},
 	"game-center matchmaking rule-sets list": {
 		"GET /v1/gameCenterMatchmakingRuleSets",

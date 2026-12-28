@@ -437,7 +437,12 @@ func requireEnvironment(d *shared.Deps, common commonFlags, want storekitapi.Env
 	return nil
 }
 
+// serverRequest sends a request that changes no customer's purchase.
 func serverRequest(ctx context.Context, d *shared.Deps, command string, common commonFlags, call func(context.Context, *storekitapi.Client) (json.RawMessage, error)) (json.RawMessage, error) {
+	return sendServerRequest(ctx, d, command, common, false, call)
+}
+
+func sendServerRequest(ctx context.Context, d *shared.Deps, command string, common commonFlags, write bool, call func(context.Context, *storekitapi.Client) (json.RawMessage, error)) (json.RawMessage, error) {
 	client, environment, err := resolveClient(ctx, d, common)
 	if err != nil {
 		return nil, usageOrWrap(d, command, err)
@@ -446,7 +451,7 @@ func serverRequest(ctx context.Context, d *shared.Deps, command string, common c
 	defer cancel()
 	raw, err := call(requestCtx, client)
 	if err != nil {
-		return nil, notFoundInEnvironmentError(command, environment, err)
+		return nil, notFoundInEnvironmentError(command, environment, write, err)
 	}
 	return raw, nil
 }
@@ -457,7 +462,10 @@ func serverRequest(ctx context.Context, d *shared.Deps, command string, common c
 // them and documents retrying in sandbox when production returns 4040010.
 var transactionNotFoundCodes = []string{"4040010", "4040005", "4040023"}
 
-func notFoundInEnvironmentError(command string, environment storekitapi.Environment, err error) error {
+// notFoundInEnvironmentError suggests rerunning a read in the other
+// environment, and only looking the ID up there after a write, because running
+// a write again could change a real customer's purchase.
+func notFoundInEnvironmentError(command string, environment storekitapi.Environment, write bool, err error) error {
 	apiErr, ok := errors.AsType[*storekitapi.APIError](err)
 	if !ok || apiErr.StatusCode != http.StatusNotFound {
 		return fmt.Errorf("%s: %w", command, err)
@@ -470,8 +478,12 @@ func notFoundInEnvironmentError(command string, environment storekitapi.Environm
 	if environment == storekitapi.Sandbox {
 		other = storekitapi.Production
 	}
-	hint := fmt.Sprintf("Apple returned %s in %s. Apple finds a transaction ID only in the environment that created it and only for the app in --bundle-id. Rerun `asc %s` with the same flags and --environment %s. If %s also returns %s, the ID belongs to neither environment or to another app.",
-		apiErr.Code, environment, command, other, other, apiErr.Code)
+	next := fmt.Sprintf("Rerun `asc %s` with the same flags and --environment %s.", command, other)
+	if write {
+		next = fmt.Sprintf("Nothing was changed. Look the ID up first with `asc storekit transactions view --transaction-id ID --environment %s`, which only reads, and the same --storekit-profile and --bundle-id.", other)
+	}
+	hint := fmt.Sprintf("Apple returned %s in %s. Apple finds a transaction ID only in the environment that created it and only for the app in --bundle-id. %s If %s also returns %s, the ID belongs to neither environment or to another app.",
+		apiErr.Code, environment, next, other, apiErr.Code)
 	return shared.WithRecoveryHints(err, hint, shared.JSONHint(hint))
 }
 

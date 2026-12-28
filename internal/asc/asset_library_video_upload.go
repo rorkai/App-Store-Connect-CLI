@@ -287,13 +287,13 @@ func (c *Client) UploadAssetLibraryVideoWithCategory(ctx context.Context, stderr
 		videoURL, parseErr := url.Parse(mediaURL)
 		videoAvailable := parseErr == nil && videoURL.Host != "" && (videoURL.Scheme == "https" || videoURL.Scheme == "http")
 		frameReady := previewFrameTimeCode == "" || frameState == "COMPLETE"
+		if frameState == "COMPLETE" && previewFrameTimeCode != "" && attrs.PreviewFrameTimeCode != "" && attrs.PreviewFrameTimeCode != previewFrameTimeCode {
+			return false, fmt.Errorf("processed video has poster frame %s instead of the requested %s", attrs.PreviewFrameTimeCode, previewFrameTimeCode)
+		}
 		if placementReadiness {
 			if attrs.State == "PREPARE_FOR_SUBMISSION" && attrs.SpecID != "" && frameState == "COMPLETE" {
 				if attrs.PreviewFrameTimeCode == "" {
 					return false, fmt.Errorf("processed video poster identity is unavailable")
-				}
-				if previewFrameTimeCode != "" && attrs.PreviewFrameTimeCode != previewFrameTimeCode {
-					return false, fmt.Errorf("processed video poster differs from requested time code")
 				}
 			}
 			frameReady = frameState == "COMPLETE" && width > 0 && height > 0 && attrs.PreviewFrameTimeCode != ""

@@ -163,17 +163,21 @@ func TestDetectPreviewMimeType(t *testing.T) {
 func TestUploadPreviewsRejectsUnsupportedFileBeforeRequests(t *testing.T) {
 	tests := []struct {
 		name    string
+		file    string
+		content string
 		replace bool
 		dryRun  bool
+		wantErr string
 	}{
-		{name: "replace", replace: true},
-		{name: "dry run", dryRun: true},
+		{name: "replace", file: "poster.png", content: "not-empty", replace: true, wantErr: `unsupported preview file extension ".png"`},
+		{name: "dry run", file: "poster.png", content: "not-empty", dryRun: true, wantErr: `unsupported preview file extension ".png"`},
+		{name: "downloaded streaming playlist", file: "preview.mp4", content: "#EXTM3U\n#EXT-X-VERSION:7\n", replace: true, wantErr: "streaming playlist, not a video"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			filePath := filepath.Join(t.TempDir(), "poster.png")
-			if err := os.WriteFile(filePath, []byte("not-empty"), 0o600); err != nil {
+			filePath := filepath.Join(t.TempDir(), tt.file)
+			if err := os.WriteFile(filePath, []byte(tt.content), 0o600); err != nil {
 				t.Fatalf("write invalid preview: %v", err)
 			}
 
@@ -202,7 +206,7 @@ func TestUploadPreviewsRejectsUnsupportedFileBeforeRequests(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected unsupported preview file error")
 			}
-			if !strings.Contains(err.Error(), `unsupported preview file extension ".png"`) {
+			if !strings.Contains(err.Error(), tt.wantErr) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 			if requests != 0 {
@@ -847,28 +851,27 @@ func TestNormalizePreviewType(t *testing.T) {
 	}
 }
 
-func TestIsValidPreviewFrameTimeCode(t *testing.T) {
+func TestValidPreviewFrameTimeCode(t *testing.T) {
 	tests := []struct {
 		name  string
 		value string
 		want  bool
 	}{
 		{name: "frame format", value: "00:00:05:00", want: true},
-		{name: "millisecond format", value: "00:00:05.000", want: true},
+		{name: "millisecond format", value: "00:00:05.000", want: false},
 		{name: "frame upper bound", value: "99:59:59:29", want: true},
 		{name: "non numeric", value: "abc", want: false},
 		{name: "missing component", value: "00:00:05", want: false},
 		{name: "invalid minute", value: "00:60:05:00", want: false},
-		{name: "invalid second", value: "00:00:60.000", want: false},
+		{name: "invalid second", value: "00:00:60:00", want: false},
 		{name: "invalid frame", value: "00:00:05:30", want: false},
-		{name: "invalid millisecond width", value: "00:00:05.00", want: false},
 		{name: "invalid separator", value: "00-00-05-00", want: false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := isValidPreviewFrameTimeCode(tt.value); got != tt.want {
-				t.Fatalf("isValidPreviewFrameTimeCode(%q) = %t, want %t", tt.value, got, tt.want)
+			if got := ValidPreviewFrameTimeCode(tt.value); got != tt.want {
+				t.Fatalf("ValidPreviewFrameTimeCode(%q) = %t, want %t", tt.value, got, tt.want)
 			}
 		})
 	}
@@ -2071,7 +2074,7 @@ func TestDeleteExistingPreviewsContinuesPastMissingPreview(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	err := deleteExistingPreviews(context.Background(), client, []asc.Resource[asc.AppPreviewAttributes]{{ID: "one"}, {ID: "two"}})
+	_, err := deleteExistingPreviews(context.Background(), client, []asc.Resource[asc.AppPreviewAttributes]{{ID: "one"}, {ID: "two"}})
 	if want := []string{"DELETE /v1/appPreviews/one", "DELETE /v1/appPreviews/two"}; err != nil || !reflect.DeepEqual(deleted, want) {
 		t.Fatalf("err = %v, requests = %v, want %v", err, deleted, want)
 	}

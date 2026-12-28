@@ -932,6 +932,9 @@ are uploaded only when every file passes. Without --no-wait the command exits
 zero only when every file is COMPLETE in App Store Connect or skipped; otherwise
 it exits non-zero, prints the receipt, and writes a failure artifact for --resume.
 
+Files are uploaded in name order. Numbers in names count as numbers, so 2.png
+comes before 10.png.
+
 --replace makes each target set match the sorted local files. It retains COMPLETE
 screenshots with matching source checksums, deletes only unwanted screenshots,
 uploads missing files, and verifies their order. A repeated successful run makes

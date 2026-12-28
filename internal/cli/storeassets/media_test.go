@@ -32,7 +32,7 @@ func TestDuoPreviewPreflight(t *testing.T) {
 			runProbeCommand = func(ctx context.Context, executable string, _ ...string) *exec.Cmd {
 				return exec.CommandContext(ctx, executable, "-test.run=^TestDuoProbeProcess$", "--", report)
 			}
-			err := validateVideo(context.Background(), "duo.mp4", "IPHONE_DUO", "00:00:05.000")
+			err := validateVideo(context.Background(), "duo.mp4", "IPHONE_DUO", "00:00:05:00")
 			if tc.wantErr {
 				if err == nil || !strings.Contains(err.Error(), "unsupported IPHONE_DUO preview dimensions") {
 					t.Fatalf("expected screenshot resolution rejection, got %v", err)

@@ -102,7 +102,8 @@ func PrepareBuildUpload(ctx context.Context, client *asc.Client, appID string, f
 }
 
 // CommitBuildUploadFile marks a reserved upload file as uploaded and optionally
-// persists source-file checksums. When the mutation result is ambiguous, it
+// persists source-file checksums. A file that App Store Connect answers with the
+// delivery state FAILED is an error. When the mutation result is ambiguous, it
 // reads the parent build upload once and accepts success only when App Store
 // Connect reports that processing has started or completed. A reconciled
 // success returns a nil response because no authoritative file payload exists.
@@ -121,6 +122,11 @@ func CommitBuildUploadFile(ctx context.Context, client *asc.Client, uploadID, fi
 
 	resp, err := client.UpdateBuildUploadFile(ctx, fileID, req)
 	if err == nil {
+		if resp != nil {
+			if delivery := resp.Data.Attributes.AssetDeliveryState; delivery != nil && delivery.State != nil && *delivery.State == "FAILED" {
+				return nil, failedBuildUploadError(fmt.Sprintf("App Store Connect refused file %q of build upload %q with state FAILED", fileID, uploadID), delivery.Errors)
+			}
+		}
 		return resp, nil
 	}
 

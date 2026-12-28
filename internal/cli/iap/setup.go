@@ -17,6 +17,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
 const (
@@ -305,6 +306,9 @@ Examples:
 			}
 			if shared.FlagProvided(fs, "review-note") && opts.ReviewNote == "" {
 				return d.InvalidUsageError("--review-note cannot be empty")
+			}
+			if message := validation.ProductReviewNoteOverLimit("--review-note", opts.ReviewNote); message != "" {
+				return d.InvalidUsageError(message)
 			}
 
 			hasLocalization := opts.Locale != "" || opts.DisplayName != "" || opts.Description != "" ||
