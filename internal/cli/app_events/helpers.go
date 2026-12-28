@@ -340,7 +340,7 @@ func checkAppEventLocalizationSelectors(ctx context.Context, d *shared.Deps, cli
 		}
 		actualLocale = resp.Data.Attributes.Locale
 	}
-	if locale != "" && !strings.EqualFold(actualLocale, locale) {
+	if locale != "" && !strings.EqualFold(actualLocale, shared.NormalizeLocaleCode(locale)) {
 		return d.InvalidUsageErrorf("--localization-id %q is for locale %q, not --locale %q", localizationID, actualLocale, locale)
 	}
 	return nil
