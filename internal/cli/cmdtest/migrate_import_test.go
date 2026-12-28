@@ -667,6 +667,43 @@ func TestMigrateImportAllowsSubtitleOnlyAppInfoUpdatesFromLaterPages(t *testing.
 	api.assertComplete(t, 3)
 }
 
+func TestMigrateImportUpdatesAppInfoLocalizationAddedWithNewVersionLocalization(t *testing.T) {
+	root := writeMigrateImportMetadata(t, map[string]map[string]string{
+		"sk": {"description.txt": "Slovak description", "release_notes.txt": "Notes", "name.txt": "Slovak name"},
+	})
+	api := newMigrateImportAPI(t, append(migrateImportPlanningExpectations(`{"data":[]}`), []migrateImportExpectation{
+		{
+			method:   http.MethodPost,
+			path:     "/v1/appStoreVersionLocalizations",
+			response: `{"data":{"type":"appStoreVersionLocalizations","id":"loc-sk","attributes":{"locale":"sk"}}}`,
+		},
+		{
+			method:   http.MethodGet,
+			path:     "/v1/appInfos/appinfo-1/appInfoLocalizations",
+			response: `{"data":[{"type":"appInfoLocalizations","id":"appinfo-loc-sk","attributes":{"locale":"sk","name":"Primary name"}}]}`,
+		},
+		{
+			method:   http.MethodPatch,
+			path:     "/v1/appInfoLocalizations/appinfo-loc-sk",
+			body:     `{"data":{"type":"appInfoLocalizations","id":"appinfo-loc-sk","attributes":{"name":"Slovak name"}}}`,
+			response: `{"data":{"type":"appInfoLocalizations","id":"appinfo-loc-sk","attributes":{"locale":"sk","name":"Slovak name"}}}`,
+		},
+	}...)...)
+
+	stdout, _, runErr := runMigrateImport(t, root)
+	if runErr != nil {
+		t.Fatalf("run error: %v", runErr)
+	}
+	var result migrate.MigrateImportResult
+	if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+		t.Fatalf("unmarshal result: %v", err)
+	}
+	if len(result.AppInfoUploaded) != 1 || result.AppInfoUploaded[0].Action != "update" || result.AppInfoUploaded[0].LocalizationID != "appinfo-loc-sk" {
+		t.Fatalf("unexpected app info upload result: %#v", result.AppInfoUploaded)
+	}
+	api.assertComplete(t, 2)
+}
+
 func TestMigrateImportAppInfoAmbiguityListsSupportedLookup(t *testing.T) {
 	root := writeMigrateImportMetadata(t, validMigrateAppInfoMetadata())
 	expectations := migrateImportPlanningExpectations("")[:3]

@@ -481,6 +481,32 @@ func fetchVersionLocalizationsForPlan(ctx context.Context, d *shared.Deps, clien
 	return allPages.Data, nil
 }
 
+// adoptAppInfoLocalizations fills in the app info localizations App Store
+// Connect added by itself when this import created the version localization, so
+// they are updated instead of created a second time.
+func adoptAppInfoLocalizations(ctx context.Context, d *shared.Deps, client *asc.Client, plan appInfoLocalizationPlan, versionUploads []LocalizationUploadItem) error {
+	if !slices.ContainsFunc(plan.localizations, func(item preparedAppInfoLocalization) bool {
+		return item.localizationID == "" && slices.ContainsFunc(versionUploads, func(upload LocalizationUploadItem) bool {
+			return upload.Action == "create" && upload.Locale == item.localization.Locale
+		})
+	}) {
+		return nil
+	}
+	remote, err := fetchAppInfoLocalizationsForPlan(ctx, d, client, plan.appInfoID)
+	if err != nil {
+		return fmt.Errorf("migrate import: failed to fetch app info localizations after creating version localizations: %w", err)
+	}
+	for i := range plan.localizations {
+		item := &plan.localizations[i]
+		for _, loc := range remote {
+			if item.localizationID == "" && loc.Attributes.Locale == item.localization.Locale {
+				item.localizationID = loc.ID
+			}
+		}
+	}
+	return nil
+}
+
 func uploadAppInfoLocalizations(ctx context.Context, d *shared.Deps, client *asc.Client, plan appInfoLocalizationPlan) ([]LocalizationUploadItem, error) {
 	results := make([]LocalizationUploadItem, 0, len(plan.localizations))
 	for _, prepared := range plan.localizations {
