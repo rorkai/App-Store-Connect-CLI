@@ -433,11 +433,15 @@ func BuildUploadFailureError(upload *asc.BuildUploadResponse) error {
 		return nil
 	}
 
-	message := fmt.Sprintf("build upload %q failed with state %s", upload.Data.ID, state)
-	if details := buildUploadStateDetails(upload.Data.Attributes.State.Errors); details != "" {
-		message += ": " + details
+	return failedBuildUploadError(fmt.Sprintf("build upload %q failed with state %s", upload.Data.ID, state), upload.Data.Attributes.State.Errors)
+}
+
+// failedBuildUploadError adds Apple's error details and recovery guidance to message.
+func failedBuildUploadError(message string, details []asc.StateDetail) error {
+	if text := buildUploadStateDetails(details); text != "" {
+		message += ": " + text
 	}
-	if recovery := buildUploadRecoveryGuidance(upload.Data.Attributes.State.Errors); recovery != "" {
+	if recovery := buildUploadRecoveryGuidance(details); recovery != "" {
 		message += "; recovery: " + recovery
 	}
 	return buildStateFailure(errors.New(message))
