@@ -70,12 +70,12 @@ func exportPlan(ctx context.Context, d *shared.Deps, client *asc.Client, version
 					return nil, nil, err
 				}
 				if header != nil && header.Data.ID != "" {
+					if err := failedHeaderError(header.Data); err != nil {
+						return nil, nil, err
+					}
 					// Request PNG delivery to match the canonical filename.
 					url, err := assets.ResolveImageAssetDownloadURL(header.Data.Attributes.ImageAsset, "header_image.png")
 					if err != nil {
-						if failed := failedHeaderError(header.Data); failed != nil {
-							return nil, nil, failed
-						}
 						return nil, nil, fmt.Errorf("app clip header %s for %s is not available to download: %w", header.Data.ID, loc.Attributes.Locale, err)
 					}
 					files = append(files, ExportFile{Path: filepath.Join(base, "header_image.png"), URL: url})
