@@ -10,6 +10,8 @@ type AppPriceV2Attributes struct {
 	StartDate string `json:"startDate,omitempty"`
 	EndDate   string `json:"endDate,omitempty"`
 	Manual    bool   `json:"manual,omitempty"`
+
+	api apiAttributes
 }
 
 // AppAvailabilityV2Attributes describes app availability metadata.

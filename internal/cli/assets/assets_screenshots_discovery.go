@@ -667,7 +667,7 @@ func collectLocaleAssetFilesRecursiveWithLimit(rootPath, displayType string, max
 	if len(files) == 0 {
 		return nil, noMatchingScreenshotFilesError(rootPath, displayType, sawCandidate)
 	}
-	sort.Strings(files)
+	SortMediaPaths(files)
 	if err := validateUniqueScreenshotUploadFileNames(files); err != nil {
 		return nil, err
 	}
@@ -751,7 +751,7 @@ func collectSupportedScreenshotCandidateFiles(rootPath string) ([]string, error)
 	if err != nil {
 		return nil, err
 	}
-	sort.Strings(files)
+	SortMediaPaths(files)
 	return files, nil
 }
 

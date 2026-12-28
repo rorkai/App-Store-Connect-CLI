@@ -20,10 +20,11 @@ type EndUserLicenseAgreementResource struct {
 	Relationships *EndUserLicenseAgreementRelationships `json:"relationships,omitempty"`
 }
 
-// EndUserLicenseAgreementResponse is the response from EULA endpoints.
+// EndUserLicenseAgreementResponse is the response from EULA endpoints. Data is
+// nil for an app without a custom EULA.
 type EndUserLicenseAgreementResponse struct {
-	Data  EndUserLicenseAgreementResource `json:"data"`
-	Links Links                           `json:"links"`
+	Data  *EndUserLicenseAgreementResource `json:"data"`
+	Links Links                            `json:"links"`
 }
 
 func buildTerritoryRelationship(ids []string) *RelationshipList {

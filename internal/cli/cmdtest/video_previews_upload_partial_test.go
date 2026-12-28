@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 )
@@ -345,7 +347,7 @@ func TestVideoPreviewsUploadPosterFrame(t *testing.T) {
 			if len(receipt.Failures) != len(test.wantFailures) || (err != nil) != (len(test.wantFailures) > 0 || test.orderFails) {
 				t.Fatalf("err = %v, stderr = %q, stdout = %s", err, stderr, stdout)
 			}
-			if test.orderFails && (!strings.Contains(err.Error(), "order not readable") || !strings.Contains(err.Error(), "rerun with --skip-existing and without --replace")) {
+			if test.orderFails && (!strings.Contains(err.Error(), "order not readable") || !strings.Contains(err.Error(), "rerun with --skip-existing and without --replace or --confirm")) {
 				t.Fatalf("order error = %v", err)
 			}
 			for i, want := range test.wantFailures {
@@ -449,6 +451,99 @@ func TestVideoPreviewsUploadFailureNamesPhase(t *testing.T) {
 			}
 			if len(payload.Failures) != 1 || payload.Failures[0].FailedPhase != test.phase || !strings.HasPrefix(payload.Failures[0].Error, test.wantError) {
 				t.Fatalf("failures = %+v, want one %s failure", payload.Failures, test.phase)
+			}
+		})
+	}
+}
+
+// Catches --replace deleting working previews before the new ones are usable,
+// and advice after a partial run that would reorder or strand previews.
+func TestVideoPreviewsUploadReplaceKeepsPreviewsUntilNewOnesAreReady(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		members     []string
+		states      []string // videoDeliveryState of each new preview
+		flags       []string
+		orderFails  bool
+		wantMembers []string
+		wantErr     string
+		notInErr    string
+	}{
+		{name: "all ready", members: []string{"old-1"}, states: []string{"COMPLETE", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"new-1", "new-2"}},
+		{name: "last one refused", members: []string{"old-1"}, states: []string{"COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1"}, wantErr: "SPEC_MISMATCH"},
+		{name: "refused in a full set", members: []string{"old-1", "old-2"}, states: []string{"COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-2"}, wantErr: "already deleted to make room: old-1"},
+		{name: "first one still processing", members: []string{"old-1"}, states: []string{"PROCESSING", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "new-1"}, wantErr: "not replaced yet: old-1; once the new ones are ready, delete each one that is not among your files with asc video-previews delete"},
+		{name: "video refused while setting its poster frame", members: []string{"old-1"}, states: []string{"COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm", "--time-code", "00:00:01:00"}, wantMembers: []string{"old-1", "new-1", "new-2"}, wantErr: "not replaced yet: old-1"},
+		{name: "order unreadable after replace", members: []string{"old-1"}, states: []string{"COMPLETE", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, orderFails: true, wantMembers: []string{"old-1", "new-1", "new-2"}, wantErr: "rerun with --skip-existing and without --replace or --confirm"},
+		{name: "order unreadable after append", members: []string{"old-1"}, states: []string{"COMPLETE", "COMPLETE"}, orderFails: true, wantMembers: []string{"old-1", "new-1", "new-2"}, wantErr: `asc video-previews list --version-localization "LOC_123"`, notInErr: "--skip-existing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ASC_UPLOAD_TIMEOUT", "5m")
+			dir := t.TempDir()
+			writePreviewFile(t, filepath.Join(dir, "01-first.mov"))
+			writePreviewFile(t, filepath.Join(dir, "02-second.mov"))
+			members, created := slices.Clone(tc.members), 0
+			preview := func(id string) string {
+				state, assetState := "COMPLETE", "COMPLETE"
+				if index, isNew := strings.CutPrefix(id, "new-"); isNew {
+					state = tc.states[int(index[0]-'1')]
+				}
+				if state == "PROCESSING" {
+					assetState = "UPLOAD_COMPLETE"
+				}
+				return fmt.Sprintf(`{"type":"appPreviews","id":%q,"attributes":{"previewFrameTimeCode":"00:00:01:00","assetDeliveryState":{"state":%q},"videoDeliveryState":{"state":%q,"errors":[{"code":"SPEC_MISMATCH"}]},"uploadOperations":[{"method":"PUT","url":"https://upload.example/part","length":1,"offset":0}]}}`, id, assetState, state)
+			}
+			list := func(item func(string) string) string {
+				items := make([]string, len(members))
+				for i, member := range members {
+					items[i] = item(member)
+				}
+				return `{"data":[` + strings.Join(items, ",") + `]}`
+			}
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				id := strings.TrimPrefix(req.URL.Path, "/v1/appPreviews/")
+				switch {
+				case req.URL.Host == "upload.example":
+					return jsonHTTPResponse(http.StatusOK, ""), nil
+				case req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123/appPreviewSets":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"appPreviewSets","id":"set-1","attributes":{"previewType":"IPHONE_65"}}]}`), nil
+				case req.URL.Path == "/v1/appPreviewSets/set-1/appPreviews":
+					return jsonHTTPResponse(http.StatusOK, list(preview)), nil
+				case req.URL.Path == "/v1/appPreviewSets/set-1/relationships/appPreviews":
+					if tc.orderFails {
+						return jsonHTTPResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"order not readable"}]}`), nil
+					}
+					return jsonHTTPResponse(http.StatusOK, list(func(id string) string { return fmt.Sprintf(`{"type":"appPreviews","id":%q}`, id) })), nil
+				case req.Method == http.MethodPost && req.URL.Path == "/v1/appPreviews":
+					if len(members) >= 3 {
+						t.Error("the set already has three previews")
+					}
+					created++
+					members = append(members, fmt.Sprintf("new-%d", created))
+					return jsonHTTPResponse(http.StatusCreated, `{"data":`+preview(members[len(members)-1])+`}`), nil
+				case req.Method == http.MethodDelete && slices.Contains(members, id):
+					members = slices.DeleteFunc(members, func(member string) bool { return member == id })
+					return jsonHTTPResponse(http.StatusNoContent, ""), nil
+				case slices.Contains(members, id):
+					return jsonHTTPResponse(http.StatusOK, `{"data":`+preview(id)+`}`), nil
+				}
+				t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+				return jsonHTTPResponse(http.StatusBadRequest, `{}`), nil
+			})
+			installDefaultTransport(t, transport)
+			d, _, _ := newTestDeps(t, stubClient(t, transport))
+			root := rootcmd.RootCommandWithDeps("1.2.3", d)
+			args := append([]string{"video-previews", "upload", "--version-localization", "LOC_123", "--path", dir, "--device-type", "IPHONE_65", "--output", "json"}, tc.flags...)
+			if err := root.Parse(args); err != nil {
+				t.Fatal(err)
+			}
+			var err error
+			synctest.Test(t, func(*testing.T) { err = root.Run(context.Background()) })
+			if !slices.Equal(members, tc.wantMembers) || (err != nil) != (tc.wantErr != "") {
+				t.Fatalf("previews %v, error %v; want %v", members, err, tc.wantMembers)
+			}
+			if err != nil && (!strings.Contains(err.Error(), tc.wantErr) || (tc.notInErr != "" && strings.Contains(err.Error(), tc.notInErr))) {
+				t.Fatalf("error = %v, want %q", err, tc.wantErr)
 			}
 		})
 	}

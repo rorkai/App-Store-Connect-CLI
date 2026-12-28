@@ -45,6 +45,11 @@ func TestWebSandboxCreateValidationErrors(t *testing.T) {
 			wantErr: "--password must be at least 8 characters and include uppercase, lowercase, and numeric characters",
 		},
 		{
+			name:    "password with a trailing line break",
+			args:    []string{"--first-name", "Jane", "--last-name", "Tester", "--email", "jane@example.com", "--password", "Passwordtest1\n", "--territory", "USA"},
+			wantErr: "--password must not contain line breaks",
+		},
+		{
 			name:    "invalid territory",
 			args:    []string{"--first-name", "Jane", "--last-name", "Tester", "--email", "jane@example.com", "--password", "Passwordtest1", "--territory", "ZZZ"},
 			wantErr: "--territory must be a valid App Store territory code",
@@ -74,8 +79,8 @@ func TestWebSandboxCreateValidationErrors(t *testing.T) {
 	}
 }
 
-func TestNormalizeWebSandboxPasswordCountsCharactersNotBytes(t *testing.T) {
-	_, err := normalizeWebSandboxPassword("Aéééé1b")
+func TestValidateWebSandboxPasswordCountsCharactersNotBytes(t *testing.T) {
+	err := validateWebSandboxPassword("Aéééé1b")
 	if err == nil {
 		t.Fatal("expected too-short password error")
 	}
@@ -148,7 +153,7 @@ func TestWebSandboxCreateSubmitsNormalizedRequest(t *testing.T) {
 		"--first-name", " Jane ",
 		"--last-name", " Tester ",
 		"--email", "jane+sandbox@example.com",
-		"--password", "Passwordtest1",
+		"--password", " Passwordtest1 ",
 		"--territory", "usa",
 		"--output", "json",
 	}); err != nil {
@@ -188,7 +193,7 @@ func TestWebSandboxCreateSubmitsNormalizedRequest(t *testing.T) {
 	if received.AccountName != "jane+sandbox@example.com" {
 		t.Fatalf("expected account name email, got %q", received.AccountName)
 	}
-	if received.AccountPassword != "Passwordtest1" {
+	if received.AccountPassword != " Passwordtest1 " {
 		t.Fatalf("expected password preserved, got %q", received.AccountPassword)
 	}
 	if received.StoreFront != "USA" {

@@ -15,7 +15,6 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/ads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/analytics"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/api"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assets"
@@ -191,7 +190,8 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		}
 	case ExitAuth:
 		kind, message, hint = "authentication_required", "Authentication or authorization failed.", "Check the active credentials with asc auth status and verify access to the selected resource."
-		if errors.Is(err, appleads.ErrMissingCredentials) || errors.Is(err, appleads.ErrOAuthCredentialsRejected) {
+		_, adsAPI := errors.AsType[*appleads.APIError](err)
+		if adsAPI || errors.Is(err, appleads.ErrMissingCredentials) || errors.Is(err, appleads.ErrOAuthCredentialsRejected) {
 			hint = "Check Apple Ads credentials with asc ads auth status. Verify the ASC_ADS_* settings or configure a profile with asc ads auth login."
 		}
 		if errors.Is(err, storekit.ErrMissingCredentials) {
@@ -220,11 +220,6 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 	default:
 		if status != 0 {
 			kind, message, hint = "request_failed", "The provider rejected the request.", "Check the HTTP status and verify the outcome before repeating any write."
-			if status == http.StatusBadRequest {
-				if recoveryHint := ads.SuggestionQueryRecoveryHint(err); recoveryHint != "" {
-					hint = recoveryHint
-				}
-			}
 		} else {
 			kind, message, hint = "command_failed", "The command could not finish.", "Check the command inputs and verify any reported changes before retrying."
 			if isMalformedUpstreamResponse(err) {

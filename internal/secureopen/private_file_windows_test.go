@@ -26,20 +26,16 @@ func TestPrivateFileCreatorProtectsDACLAtCreation(t *testing.T) {
 	defer file.Close()
 	defer root.Remove(name)
 
-	currentUser, err := privateFileCurrentUserSID()
-	if err != nil {
-		t.Fatalf("privateFileCurrentUserSID() error = %v", err)
+	if err := VerifyPrivateFile(file); err != nil {
+		t.Fatalf("VerifyPrivateFile() error = %v, want owner-only DACL at creation", err)
 	}
-	descriptor, err := windows.GetSecurityInfo(
-		windows.Handle(file.Fd()),
-		windows.SE_FILE_OBJECT,
-		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION,
-	)
+	inherited, err := os.Create(filepath.Join(directory, "inherited"))
 	if err != nil {
-		t.Fatalf("GetSecurityInfo(%q) error = %v", filepath.Join(directory, name), err)
+		t.Fatal(err)
 	}
-	if err := privateFileVerifyProtectedDACL(descriptor, currentUser); err != nil {
-		t.Fatalf("privateFileVerifyProtectedDACL() error = %v, want owner-only DACL at creation", err)
+	defer inherited.Close()
+	if err := VerifyPrivateFile(inherited); err == nil {
+		t.Fatal("VerifyPrivateFile() accepted a file with an inherited DACL")
 	}
 	if err := PreparePrivateFile(file, 0o600); err != nil {
 		t.Fatalf("PreparePrivateFile() error = %v after creation-time protection", err)

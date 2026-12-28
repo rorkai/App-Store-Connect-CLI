@@ -2,21 +2,26 @@ package asc
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/url"
 )
 
 // AppCategory represents an app category resource.
 type AppCategory struct {
-	Type       ResourceType          `json:"type"`
-	ID         string                `json:"id"`
-	Attributes AppCategoryAttributes `json:"attributes"`
+	Type          ResourceType          `json:"type"`
+	ID            string                `json:"id"`
+	Attributes    AppCategoryAttributes `json:"attributes"`
+	Relationships json.RawMessage       `json:"relationships,omitempty"`
+	Links         json.RawMessage       `json:"links,omitempty"`
 }
 
 // AppCategoriesResponse is the response from app categories endpoint.
 type AppCategoriesResponse struct {
-	Data  []AppCategory `json:"data"`
-	Links Links         `json:"links"`
+	Data     []AppCategory   `json:"data"`
+	Links    Links           `json:"links"`
+	Included json.RawMessage `json:"included,omitempty"`
+	Meta     json.RawMessage `json:"meta,omitempty"`
 }
 
 // GetLinks returns the links field for pagination.

@@ -10,23 +10,28 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
-func TestReconcileKeepsKnownMemoryRequestsUnmanaged(t *testing.T) {
+func TestReconcilePortalCapabilities(t *testing.T) {
 	for _, item := range []struct{ key, capability string }{
 		{"com.apple.developer.kernel.increased-memory-limit", "INCREASED_MEMORY_LIMIT"},
 		{"com.apple.developer.kernel.increased-debugging-memory-limit", "INCREASED_MEMORY_LIMIT_DEBUGGING"},
+		{"com.apple.developer.usernotifications.time-sensitive", "USERNOTIFICATIONS_TIMESENSITIVE"},
 	} {
-		for _, mode := range []string{"plan", "ignore-unknown", "apply"} {
+		for _, mode := range []string{"plan", "ignore-unknown", "apply", "apply when enabled"} {
 			t.Run(item.capability+"/"+mode, func(t *testing.T) {
+				enabled := mode == "apply when enabled"
 				writes := 0
 				client := newReconcileClient(t, func(req *http.Request) *http.Response {
 					if req.Method != http.MethodGet {
 						writes++
-						t.Fatalf("unmanaged request allowed mutation: %s %s", req.Method, req.URL.Path)
+						return reconcileJSON(201, `{"data":{"type":"bundleIdCapabilities","id":"push-1"}}`)
 					}
 					switch req.URL.Path {
 					case "/v1/bundleIds/bundle-1":
 						return reconcileJSON(200, `{"data":{"type":"bundleIds","id":"bundle-1"}}`)
 					case "/v1/bundleIds/bundle-1/bundleIdCapabilities":
+						if enabled {
+							return reconcileJSON(200, `{"data":[{"type":"bundleIdCapabilities","id":"portal-1","attributes":{"capabilityType":"`+item.capability+`"}}]}`)
+						}
 						return reconcileJSON(200, `{"data":[]}`)
 					default:
 						t.Fatalf("unexpected read %s", req.URL.Path)
@@ -35,7 +40,7 @@ func TestReconcileKeepsKnownMemoryRequestsUnmanaged(t *testing.T) {
 				})
 				d, out, _ := newReconcileDeps(func() (*asc.Client, error) { return client, nil })
 				path := writeEntitlements(t, map[string]any{item.key: true, "aps-environment": "development"})
-				apply := mode == "apply"
+				apply := mode == "apply" || enabled
 				name := "plan"
 				if apply {
 					name = "apply"
@@ -48,8 +53,8 @@ func TestReconcileKeepsKnownMemoryRequestsUnmanaged(t *testing.T) {
 					args = append(args, "--ignore-unknown")
 				}
 				err := capabilityReconcileCommand(d, name, apply).ParseAndRun(context.Background(), args)
-				if apply {
-					if err == nil || !strings.Contains(err.Error(), "unmanaged") {
+				if apply && !enabled {
+					if err == nil || !strings.Contains(err.Error(), "nothing was changed") {
 						t.Fatalf("apply error=%v", err)
 					}
 				} else if err != nil {
@@ -61,20 +66,38 @@ func TestReconcileKeepsKnownMemoryRequestsUnmanaged(t *testing.T) {
 				if err := json.Unmarshal(out.Bytes(), &result); err != nil {
 					t.Fatal(err)
 				}
+				wantAction, wantWrites := "needsWebSession", 0
+				if enabled {
+					wantAction, wantWrites = "keep", 1
+				}
 				found := false
 				for _, action := range result.Actions {
-					if action.Entitlement != item.key {
+					if action.Capability != item.capability {
 						continue
 					}
-					found = true
-					if action.Action != "unmanaged" || action.Capability != item.capability || action.Status != "unverified" || action.Error == "" || action.Command != "" {
-						t.Fatalf("unsupported operation claimed: %+v", action)
+					if found || action.Action != wantAction || action.Entitlement != item.key || strings.Contains(action.Command, "--capability "+item.capability+" ") == enabled {
+						t.Fatalf("actions = %+v, want one %s for %s", result.Actions, wantAction, item.capability)
 					}
+					found = true
 				}
-				if !found || writes != 0 {
+				if !found || writes != wantWrites {
 					t.Fatalf("found=%v writes=%d receipt=%s", found, writes, out)
 				}
 			})
 		}
+	}
+}
+
+func TestReconcileAcceptsFamilyControlsDistribution(t *testing.T) {
+	d, _, _ := newReconcileDeps(nil)
+	desired, err := readDesiredEntitlements(d, writeEntitlements(t, map[string]any{"com.apple.developer.family-controls": true}), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := buildCapabilityReconcilePlan("bundle-1", desired, []asc.Resource[asc.BundleIDCapabilityAttributes]{{
+		ID: "family-1", Attributes: asc.BundleIDCapabilityAttributes{CapabilityType: "FAMILY_CONTROLS_DISTRIBUTION"},
+	}}, false)
+	if len(plan.Actions) != 1 || plan.Actions[0].Action != "keep" || plan.Actions[0].CapabilityID != "family-1" {
+		t.Fatalf("actions = %+v, want one keep", plan.Actions)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -172,8 +173,15 @@ func executeSigningKeychainInstallWith(ctx context.Context, options signingKeych
 		return nil, shared.NewValidationError(fmt.Errorf("signing keychain install requires a cgo-enabled macOS build"))
 	}
 	resolvedKeychainPath, err := preflightSigningKeychainPath(options.KeychainPath)
+	if errors.Is(err, os.ErrExist) {
+		return nil, &signingInputError{
+			parameter: "--keychain",
+			code:      shared.DiagnosticResourceConflict,
+			err:       fmt.Errorf("signing keychain install: %s already exists, and install only creates a new keychain; pass another --keychain path: %w", options.KeychainPath, err),
+		}
+	}
 	if err != nil {
-		return nil, fmt.Errorf("signing keychain install: preflight destination: %w", err)
+		return nil, signingInputReadError("--keychain", fmt.Errorf("signing keychain install: preflight destination: %w", err))
 	}
 	if err := requireSigningKeychainInstallDeps(deps, options); err != nil {
 		return nil, err

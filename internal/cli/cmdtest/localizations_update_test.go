@@ -415,6 +415,52 @@ func TestLocalizationsUpdate_RejectsInvalidVersionFieldsBeforeClientCreation(t *
 	}
 }
 
+func TestAppInfoLocalizationValuesAreRejectedBeforeClientCreation(t *testing.T) {
+	const badURL = "example.com/privacy"
+	dir := t.TempDir()
+	for path, content := range map[string]string{
+		"strings/en-US.strings":       `"privacyPolicyUrl" = "` + badURL + `";`,
+		"url/app-info/en-US.json":     `{"name":"App","privacyChoicesUrl":"` + badURL + `"}`,
+		"url/version/1.0/en-US.json":  `{"description":"Text"}`,
+		"name/app-info/en-US.json":    `{"name":"` + strings.Repeat("n", 31) + `"}`,
+		"name/version/1.0/en-US.json": `{"description":"Text"}`,
+	} {
+		path = filepath.Join(dir, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, path, content)
+	}
+
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{"localizations update", []string{"localizations", "update", "--app", "100000001", "--type", "app-info", "--locale", "en-US", "--privacy-policy-url", badURL}, "--privacy-policy-url: privacyPolicyUrl must be a valid URI"},
+		{"localizations upload", []string{"localizations", "upload", "--app", "100000001", "--type", "app-info", "--path", filepath.Join(dir, "strings")}, `locale "en-US": privacyPolicyUrl must be a valid URI`},
+		{"app-setup info set", []string{"app-setup", "info", "set", "--app", "100000001", "--locale", "en-US", "--privacy-choices-url", badURL}, "--privacy-choices-url: privacyChoicesUrl must be a valid URI"},
+		{"metadata push URL", []string{"metadata", "push", "--app", "100000001", "--version", "1.0", "--dir", filepath.Join(dir, "url"), "--dry-run"}, "privacyChoicesUrl must be a valid URI"},
+		{"metadata push name", []string{"metadata", "push", "--app", "100000001", "--version", "1.0", "--dir", filepath.Join(dir, "name"), "--dry-run"}, "name is 31 characters; App Store Connect allows at most 30"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Cleanup(shared.SetASCClientFactoryForTesting(func() (*asc.Client, error) {
+				t.Error("client should not be created")
+				return nil, errors.New("client should not be created")
+			}))
+			stdout, stderr := captureOutput(t, func() {
+				if code := cmd.Run(test.args, "1.2.3"); code != cmd.ExitUsage {
+					t.Errorf("exit code = %d, want %d", code, cmd.ExitUsage)
+				}
+			})
+			if stdout != "" || !strings.Contains(stderr, test.wantErr) {
+				t.Fatalf("stdout = %q, stderr = %q, want %q", stdout, stderr, test.wantErr)
+			}
+		})
+	}
+}
+
 func TestLocalizationsUpdate_AllowsForwardCompatibleLocaleCodes(t *testing.T) {
 	setupLocUpdateAuth(t)
 

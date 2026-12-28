@@ -4,7 +4,7 @@ import "github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 
 func unverifiedEntitlementIdentifiers(key string, value any) []asc.CapabilityIdentifierLink {
 	switch key {
-	case "com.apple.security.application-groups", "com.apple.developer.in-app-payments", "com.apple.developer.icloud-container-identifiers", "com.apple.developer.ubiquity-container-identifiers":
+	case "com.apple.security.application-groups", "com.apple.developer.in-app-payments", "com.apple.developer.icloud-container-identifiers", "com.apple.developer.icloud-container-development-container-identifiers", "com.apple.developer.ubiquity-container-identifiers":
 	default:
 		return nil
 	}

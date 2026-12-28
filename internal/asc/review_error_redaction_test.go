@@ -19,7 +19,15 @@ func echoedPasswordErrorResponse() *http.Response {
 			submittedPasswordErrorSentinel+
 			` is rejected","meta":{"associatedErrors":{"reviewDetail":[{"detail":"bad `+
 			submittedPasswordErrorSentinel+
-			`"}]}}}]}`,
+			`"},{"title":"Rejected `+
+			submittedPasswordErrorSentinel+
+			`","source":{"pointer":"/`+
+			submittedPasswordErrorSentinel+
+			`"}}]}}},{"code":"BAD_REQUEST","title":"Invalid `+
+			submittedPasswordErrorSentinel+
+			`","source":{"pointer":"/`+
+			submittedPasswordErrorSentinel+
+			`"}}]}`,
 	)
 }
 
