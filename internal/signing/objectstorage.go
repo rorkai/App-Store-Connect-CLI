@@ -369,6 +369,9 @@ type ObjectStorageRotationReport struct {
 	// LeftoverStagedKeys lists staged copies that could not be deleted after
 	// a successful swap. They are ignored by fetches and safe to delete.
 	LeftoverStagedKeys []string
+	// AddedCheckError is set when every fetched artifact was replaced but the
+	// store could not be listed again to confirm that no push added one.
+	AddedCheckError error
 }
 
 // PublishRotation replaces every fetched artifact with its re-encrypted local
@@ -384,7 +387,8 @@ type ObjectStorageRotationReport struct {
 //     generation. If a swap fails, or an artifact was added meanwhile, the
 //     already replaced artifacts are restored from previous, again
 //     conditionally. A write that reports a failure is read back, because it
-//     may have taken effect. If restoration also fails or cannot be
+//     may have taken effect; one that got no answer may still do so later. If
+//     restoration also fails or cannot be
 //     confirmed, the staged copies are kept and the error lists the affected
 //     artifacts and how to finish the rotation.
 //
@@ -458,13 +462,14 @@ func (s *ObjectStorageStore) PublishRotation(ctx context.Context, store Artifact
 	// Phase 3: swap.
 	var swapped []swappedObject
 	for _, object := range pending {
-		etag, err := s.putObject(ctx, object.key, object.ciphertext, objectWriteCondition{ifMatch: s.observed[object.key].etag})
+		sent := ctx.Err() == nil
+		etag, err := s.putObject(ctx, object.key, object.ciphertext, objectWriteCondition{ifMatch: s.observed[object.key].etag, singleAttempt: true})
 		if err != nil {
 			cause := s.writeError(object.key, err)
 			recoveryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), objectStorageRecoveryTimeout)
 			liveETag, landed, readErr := s.readBack(recoveryCtx, object.key, object.sha256)
 			cancel()
-			if readErr != nil {
+			if readErr != nil || (!landed && sent && !isObjectWriteRefused(err)) {
 				return ObjectStorageRotationReport{}, s.rollBackRotation(ctx, cause, swapped, []string{object.key}, previous, staged, rotationID)
 			}
 			if !landed {
@@ -482,16 +487,17 @@ func (s *ObjectStorageStore) PublishRotation(ctx context.Context, store Artifact
 	}
 	// A push that added an artifact during the swap encrypted it with the
 	// current password, so the new password would not open the whole store.
-	if err := s.checkNoArtifactAdded(ctx); err != nil {
-		return ObjectStorageRotationReport{}, s.rollBackRotation(ctx, err, swapped, nil, previous, staged, rotationID)
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), objectStorageRecoveryTimeout)
+	defer cancel()
+	addedErr := s.checkNoArtifactAdded(cleanupCtx)
+	if errors.Is(addedErr, ErrObjectStorageConflict) {
+		return ObjectStorageRotationReport{}, s.rollBackRotation(ctx, addedErr, swapped, nil, previous, staged, rotationID)
 	}
 	for _, entry := range swapped {
 		s.observed[entry.object.key] = observedObject{etag: entry.etag, sha256: entry.object.sha256}
 	}
 
-	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), objectStorageRecoveryTimeout)
-	defer cancel()
-	return ObjectStorageRotationReport{LeftoverStagedKeys: s.deleteStaged(cleanupCtx, staged)}, nil
+	return ObjectStorageRotationReport{LeftoverStagedKeys: s.deleteStaged(cleanupCtx, staged), AddedCheckError: addedErr}, nil
 }
 
 type swappedObject struct {
@@ -503,15 +509,12 @@ type swappedObject struct {
 // that Fetch did not see.
 func (s *ObjectStorageStore) checkNoArtifactAdded(ctx context.Context) error {
 	live, err := s.listArtifacts(ctx)
-	if err != nil {
-		return err
-	}
 	for _, key := range live {
 		if _, known := s.observed[key]; !known {
 			return fmt.Errorf("object storage: %s: %w; it was added after the rotation started, pull the current artifacts and retry", key, ErrObjectStorageConflict)
 		}
 	}
-	return nil
+	return err
 }
 
 // readBack settles a write that reported a failure: the service may have
@@ -540,9 +543,9 @@ func (s *ObjectStorageStore) rollBackRotation(ctx context.Context, cause error, 
 			continue
 		}
 		ciphertext := previous[entry.object.relPath]
-		if _, err := s.putObject(recoveryCtx, entry.object.key, ciphertext, objectWriteCondition{ifMatch: entry.etag}); err != nil {
+		if _, err := s.putObject(recoveryCtx, entry.object.key, ciphertext, objectWriteCondition{ifMatch: entry.etag, singleAttempt: true}); err != nil {
 			_, restored, readErr := s.readBack(recoveryCtx, entry.object.key, sha256.Sum256(ciphertext))
-			if readErr != nil {
+			if readErr != nil || (!restored && !isObjectWriteRefused(err)) {
 				unknown = append(unknown, entry.object.key)
 			} else if !restored {
 				unrestored = append(unrestored, entry.object.key)
@@ -560,11 +563,11 @@ func (s *ObjectStorageStore) rollBackRotation(ctx context.Context, cause error, 
 	}
 	if len(unknown) > 0 {
 		sort.Strings(unknown)
-		states = append(states, "these artifacts could not be read back and may use the current or the new password, or hold another writer's change, so check them before you replace them: "+strings.Join(unknown, ", "))
+		states = append(states, "the outcome of the write is unknown for these artifacts; they may use the current or the new password, or hold another writer's change, so check them before you replace them: "+strings.Join(unknown, ", "))
 	}
 	return fmt.Errorf(
 		"rotation failed: %w; %s; the rest use the current password. "+
-			"The new-password ciphertext of every fetched artifact is staged at <key>%s%s; copy each staged object over its live key to finish the rotation, then delete the staged objects",
+			"The new-password ciphertext of every fetched artifact is staged at <key>%s%s; copy each staged object over its live key to finish the rotation, then delete the staged objects. An artifact without a staged copy was added by another push and keeps the current password",
 		cause, strings.Join(states, "; "), objectStorageStagedMarker, rotationID,
 	)
 }
@@ -610,6 +613,9 @@ func (s *ObjectStorageStore) writeError(key string, err error) error {
 type objectWriteCondition struct {
 	ifMatch     string
 	ifNoneMatch string
+	// singleAttempt turns automatic retries off. A refused retry says nothing
+	// about an earlier attempt that got no answer and may still be applied.
+	singleAttempt bool
 }
 
 // Each request is bounded separately so a stalled request cannot hang a whole
@@ -638,7 +644,11 @@ func (s *ObjectStorageStore) putObject(ctx context.Context, key string, body []b
 	if condition.ifNoneMatch != "" {
 		input.IfNoneMatch = aws.String(condition.ifNoneMatch)
 	}
-	output, err := s.client.PutObject(requestCtx, input)
+	output, err := s.client.PutObject(requestCtx, input, func(options *s3.Options) {
+		if condition.singleAttempt {
+			options.RetryMaxAttempts = 1
+		}
+	})
 	if err != nil {
 		return "", err
 	}
@@ -690,7 +700,8 @@ func (s *ObjectStorageStore) getObject(ctx context.Context, key string) ([]byte,
 }
 
 // listArtifacts maps each in-scope relative path to its object key. Objects
-// that do not end in .enc, including staged rotation copies, are ignored.
+// that do not end in .enc, including staged rotation copies, are ignored. A
+// failure returns the artifacts seen until then.
 func (s *ObjectStorageStore) listArtifacts(ctx context.Context) (map[string]string, error) {
 	artifacts := make(map[string]string)
 	prefix := s.listPrefix()
@@ -705,7 +716,7 @@ func (s *ObjectStorageStore) listArtifacts(ctx context.Context) (map[string]stri
 		})
 		cancel()
 		if err != nil {
-			return nil, fmt.Errorf("object storage: list %s: %w", s.Locator(), sanitizedObjectStorageError(err))
+			return artifacts, fmt.Errorf("object storage: list %s: %w", s.Locator(), sanitizedObjectStorageError(err))
 		}
 		for _, object := range output.Contents {
 			key := aws.ToString(object.Key)
@@ -716,23 +727,23 @@ func (s *ObjectStorageStore) listArtifacts(ctx context.Context) (map[string]stri
 			if relPath == "" {
 				continue
 			}
-			if err := validateRemoteArtifactRelativePath(relPath); err != nil {
-				return nil, fmt.Errorf("object storage: %w", err)
-			}
 			artifacts[relPath] = key
+			if err := validateRemoteArtifactRelativePath(relPath); err != nil {
+				return artifacts, fmt.Errorf("object storage: %w", err)
+			}
 			if len(artifacts) > s.maxArtifacts {
-				return nil, fmt.Errorf("object storage: %s holds more than %d encrypted artifacts", s.Locator(), s.maxArtifacts)
+				return artifacts, fmt.Errorf("object storage: %s holds more than %d encrypted artifacts", s.Locator(), s.maxArtifacts)
 			}
 		}
 		if !aws.ToBool(output.IsTruncated) {
 			return artifacts, nil
 		}
 		if strings.TrimSpace(aws.ToString(output.NextContinuationToken)) == "" {
-			return nil, errors.New("object storage: truncated listing has no continuation token")
+			return artifacts, errors.New("object storage: truncated listing has no continuation token")
 		}
 		token = output.NextContinuationToken
 	}
-	return nil, fmt.Errorf("object storage: listing exceeded %d pages", objectStorageMaxListPages)
+	return artifacts, fmt.Errorf("object storage: listing exceeded %d pages", objectStorageMaxListPages)
 }
 
 func isObjectPreconditionFailed(err error) bool {
@@ -745,6 +756,15 @@ func isObjectPreconditionFailed(err error) bool {
 	}
 	var responseError *transporthttp.ResponseError
 	return errors.As(err, &responseError) && responseError.HTTPStatusCode() == http.StatusPreconditionFailed
+}
+
+// isObjectWriteRefused reports whether the service answered that it did not
+// apply a write. Without such an answer the write may still be applied after
+// the object was read back. Restoring the old ciphertext would not prevent
+// that, because equal content usually has an equal entity tag.
+func isObjectWriteRefused(err error) bool {
+	var responseError *transporthttp.ResponseError
+	return errors.As(err, &responseError) && responseError.HTTPStatusCode() >= 400 && responseError.HTTPStatusCode() < 500
 }
 
 func isObjectNotFound(err error) bool {

@@ -688,6 +688,74 @@ func TestObjectStorageRotationKeepsTheCurrentPasswordWhenAnArtifactIsAdded(t *te
 	}
 }
 
+func TestObjectStorageRotationKeepsStagedCopiesWhenASwapGetsNoAnswer(t *testing.T) {
+	unansweredKey := objectKey(objectRotationPaths[1])
+	for _, test := range []struct {
+		name   string
+		cancel bool
+	}{
+		{name: "canceled", cancel: true},
+		{name: "a retry would be refused"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fake := newObjectTestServer(t)
+			remote, local, previous := seedObjectRotation(t, fake, objectRotationPaths)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var attempts atomic.Int32
+			fake.BeforeRequest = func(method, key string) int {
+				if method != http.MethodPut || key != unansweredKey {
+					return 0
+				}
+				if attempts.Add(1) > 1 {
+					return http.StatusConflict
+				}
+				if test.cancel {
+					cancel()
+				}
+				panic(http.ErrAbortHandler)
+			}
+
+			_, err := remote.PublishRotation(ctx, local, previous)
+			if err == nil || !strings.Contains(err.Error(), "check them before you replace them: "+unansweredKey) {
+				t.Fatalf("PublishRotation() error = %v, want %s reported as uncertain", err, unansweredKey)
+			}
+			staged := slices.DeleteFunc(fake.Keys(), func(key string) bool { return !strings.Contains(key, ".asc-rotation-") })
+			if len(staged) != len(objectRotationPaths) {
+				t.Fatalf("staged objects = %v, want every staged copy kept for recovery", staged)
+			}
+		})
+	}
+}
+
+func TestObjectStorageRotationFinishesWhenTheLastListingFails(t *testing.T) {
+	fake := newObjectTestServer(t)
+	remote, local, previous := seedObjectRotation(t, fake, objectRotationPaths)
+	lastSwap := objectKey(objectRotationPaths[len(objectRotationPaths)-1])
+	var swapped atomic.Bool
+	fake.AfterRequest = func(method, key string) {
+		if method == http.MethodPut && key == lastSwap {
+			swapped.Store(true)
+		}
+	}
+	fake.BeforeRequest = func(method, key string) int {
+		if key == "" && swapped.Load() {
+			return http.StatusForbidden
+		}
+		return 0
+	}
+
+	report, err := remote.PublishRotation(context.Background(), local, previous)
+	if err != nil || report.AddedCheckError == nil {
+		t.Fatalf("PublishRotation() = %+v, %v, want a finished rotation with an unconfirmed listing", report, err)
+	}
+	for _, relPath := range objectRotationPaths {
+		if stored, _ := fake.Object(objectKey(relPath)); !bytes.Equal(stored, readLocalCiphertext(t, local, relPath)) {
+			t.Fatalf("%s does not use the new password", relPath)
+		}
+	}
+}
+
 func TestObjectStorageRotationRequiresTheCompleteFetchedSet(t *testing.T) {
 	fake := newObjectTestServer(t)
 	remote, local, previous := seedObjectRotation(t, fake, objectRotationPaths)
