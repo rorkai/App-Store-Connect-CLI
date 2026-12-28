@@ -520,7 +520,10 @@ func GetCredentialsWithSource(profile string) (*config.Config, string, error) {
 		return configCfg, "config", nil
 	}
 
-	lookup, err := lookupKeychainCredential(profile)
+	lookup, keyFile, err := lookupKeychainCredentialForRun(profile)
+	if keyFile != nil {
+		return keyFile, "config", nil
+	}
 	if err == nil {
 		if lookup.found {
 			maybeBackfillCredentialMetadata(lookup.credential)
@@ -713,6 +716,41 @@ type keychainLookup struct {
 	// stored counts the credentials in the keychain, whether or not one was
 	// selected.
 	stored int
+}
+
+var (
+	waitsForKeychainApproval = keychainprompt.WaitsForApproval
+	suppressKeychainPrompts  = keychainprompt.Suppress
+	// approvalLookupMu keeps the prompts one lookup turns off from failing
+	// another lookup that needs its dialog.
+	approvalLookupMu sync.Mutex
+)
+
+// lookupKeychainCredentialForRun is lookupKeychainCredential for a run that may
+// have nobody there to answer an approval dialog. It reads without a dialog
+// first. If that needs approval and the key file recorded for the credential
+// still holds the same key, it returns the credentials from that file; without
+// such a file it reads again and opens the dialog.
+func lookupKeychainCredentialForRun(profile string) (keychainLookup, *config.Config, error) {
+	if !waitsForKeychainApproval() {
+		lookup, err := lookupKeychainCredential(profile)
+		return lookup, nil, err
+	}
+	approvalLookupMu.Lock()
+	defer approvalLookupMu.Unlock()
+	promptsOn := suppressKeychainPrompts()
+	lookup, err := lookupKeychainCredential(profile)
+	promptsOn()
+	if !isKeychainInteractionNotAllowedError(err) {
+		return lookup, nil, err
+	}
+	if selected, _, nameErr := selectedCredentialName(profile); nameErr == nil {
+		if cfg, ok := credentialsFromRecordedKeyFile(selected); ok {
+			return keychainLookup{}, cfg, nil
+		}
+	}
+	lookup, err = lookupKeychainCredential(profile)
+	return lookup, nil, err
 }
 
 // lookupKeychainCredential resolves the credential selected by profile, by the

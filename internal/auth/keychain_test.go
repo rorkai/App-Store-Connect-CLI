@@ -2122,6 +2122,74 @@ func TestGetCredentialsWithSourceUsesRecordedKeyFileWhenKeychainNeedsApproval(t 
 	}
 }
 
+// approvalKeyring needs approval for every read. With prompts on it opens a
+// dialog, which someone approves.
+type approvalKeyring struct {
+	keyring.Keyring
+	promptsOff *bool
+	dialogs    *int
+}
+
+func (k approvalKeyring) Get(key string) (keyring.Item, error) {
+	if *k.promptsOff {
+		return keyring.Item{}, fmt.Errorf("%w (-25308)", ErrKeychainInteractionNotAllowed)
+	}
+	*k.dialogs++
+	return k.Keyring.Get(key)
+}
+
+func TestRunWithoutTerminalOpensApprovalDialogOnlyWithoutKeyFile(t *testing.T) {
+	tests := []struct {
+		name        string
+		terminal    bool
+		removeFile  bool
+		wantDialogs int
+		wantSource  string
+	}{
+		{name: "key file still there", wantSource: "config"},
+		{name: "key file removed", removeFile: true, wantDialogs: 1, wantSource: "keychain"},
+		{name: "run with a terminal", terminal: true, wantDialogs: 1, wantSource: "keychain"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			kr, _ := withSeparateKeyrings(t)
+			keyPath := filepath.Join(t.TempDir(), "AuthKey_KEY.p8")
+			writeECDSAPEM(t, keyPath, 0o600, true)
+			keyPEM, err := os.ReadFile(keyPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := StoreCredentialsWithKeyType("agent", "KEY", "ISS", keyPath, config.CredentialKeyTypeTeam); err != nil {
+				t.Fatalf("StoreCredentialsWithKeyType() error: %v", err)
+			}
+			if test.removeFile {
+				if err := os.Remove(keyPath); err != nil {
+					t.Fatal(err)
+				}
+			}
+			promptsOff, dialogs := false, 0
+			keyringOpener = func() (keyring.Keyring, error) {
+				return approvalKeyring{Keyring: kr, promptsOff: &promptsOff, dialogs: &dialogs}, nil
+			}
+			previousWaits, previousSuppress := waitsForKeychainApproval, suppressKeychainPrompts
+			t.Cleanup(func() { waitsForKeychainApproval, suppressKeychainPrompts = previousWaits, previousSuppress })
+			waitsForKeychainApproval = func() bool { return !test.terminal }
+			suppressKeychainPrompts = func() func() {
+				promptsOff = true
+				return func() { promptsOff = false }
+			}
+
+			got, source, err := GetCredentialsWithSource("")
+			if err != nil || source != test.wantSource || got.KeyID != "KEY" || got.PrivateKeyPEM != string(keyPEM) {
+				t.Fatalf("GetCredentialsWithSource() = %+v, %q, %v; want the stored key from %s", got, source, err, test.wantSource)
+			}
+			if dialogs != test.wantDialogs {
+				t.Fatalf("approval dialogs = %d, want %d", dialogs, test.wantDialogs)
+			}
+		})
+	}
+}
+
 func TestRecordedKeyFileLeavesRepoConfigUntouched(t *testing.T) {
 	kr, _ := withSeparateKeyrings(t)
 	t.Setenv("ASC_CONFIG_PATH", "")
