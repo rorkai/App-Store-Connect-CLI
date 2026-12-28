@@ -16,6 +16,8 @@ import (
 // live on 2026-11-22 (app ID replaced).
 const reviewSubmissionNeedsVersionBody = `{"errors":[{"id":"55fd262d-edd0-42fe-8986-c7e82a3b1818","status":"409","code":"ENTITY_ERROR.RELATIONSHIP.REQUIRED","title":"Relationship is required","detail":"App app-1 must have an approved appStoreVersions for at least one of platforms [IOS], or an appStoreVersions must be included in this review submission.","source":{"pointer":"/data/relationships/appStoreVersionForReview"}}]}`
 
+const submitVersionStateConflictBody = `{"errors":[{"status":"409","code":"STATE_ERROR.ENTITY_STATE_INVALID","title":"The request cannot be fulfilled because of the state of another resource.","detail":"appStoreVersions with id 'version-1' is not in valid state."}]}`
+
 func TestReviewSubmissionsSubmitNeedsVersionHintNamesTheVersionToAdd(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -118,5 +120,23 @@ func TestReviewSubmissionsSubmitRerunReportsAlreadySubmitted(t *testing.T) {
 				t.Fatalf("stdout = %q, want the submission read back", stdout)
 			}
 		})
+	}
+}
+
+// Right after a version is added to a submission, App Store Connect can still
+// report it in its old state and refuse the submit. Without the hint the
+// refusal reads like a metadata problem.
+func TestReviewSubmissionsSubmitSaysToWaitForTheVersion(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	const draft = `{"data":{"type":"reviewSubmissions","id":"sub-1","attributes":{"platform":"IOS","state":"READY_FOR_REVIEW"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}},"included":[{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.2.3","appVersionState":"PREPARE_FOR_SUBMISSION"}}]}`
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.PATCH("/v1/reviewSubmissions/sub-1"), asctest.JSON(http.StatusConflict, submitVersionStateConflictBody))
+	reg.Register(asctest.GET("/v1/reviewSubmissions/sub-1", "include=app"), asctest.JSON(http.StatusOK, draft))
+	reg.Register(asctest.GET("/v1/reviewSubmissions/sub-1", "include=appStoreVersionForReview"), asctest.JSON(http.StatusOK, draft))
+
+	_, stderr, code := runWithDeps(t, stubClient(t, reg), "review", "submissions-submit", "--id", "sub-1", "--confirm")
+	if code != cmd.ExitConflict || !strings.Contains(stderr, "Hint: Version 1.2.3 (version-1) is on submission sub-1, but App Store Connect still reports it as PREPARE_FOR_SUBMISSION.") {
+		t.Fatalf("exit = %d, stderr = %q", code, stderr)
 	}
 }
