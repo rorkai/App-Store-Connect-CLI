@@ -197,8 +197,8 @@ At least one field flag must be provided.`,
 					locale:                localeValue,
 					name:                  *name,
 					subtitle:              *subtitle,
-					privacyPolicyURL:      *privacyPolicyURL,
-					privacyChoicesURL:     *privacyChoicesURL,
+					privacyPolicyURL:      strings.TrimSpace(*privacyPolicyURL),
+					privacyChoicesURL:     strings.TrimSpace(*privacyChoicesURL),
 					privacyPolicyText:     *privacyPolicyText,
 					clearSubtitle:         *clearSubtitle,
 					clearPrivacyPolicyURL: *clearPrivacyPolicyURL,
@@ -405,8 +405,8 @@ func updateAppInfoLocalization(ctx context.Context, d *shared.Deps, p updateAppI
 		flag  string
 		attrs asc.AppInfoLocalizationAttributes
 	}{
-		{"--privacy-policy-url", asc.AppInfoLocalizationAttributes{PrivacyPolicyURL: strings.TrimSpace(p.privacyPolicyURL)}},
-		{"--privacy-choices-url", asc.AppInfoLocalizationAttributes{PrivacyChoicesURL: strings.TrimSpace(p.privacyChoicesURL)}},
+		{"--privacy-policy-url", asc.AppInfoLocalizationAttributes{PrivacyPolicyURL: p.privacyPolicyURL}},
+		{"--privacy-choices-url", asc.AppInfoLocalizationAttributes{PrivacyChoicesURL: p.privacyChoicesURL}},
 	} {
 		if err := shared.ValidateAppInfoLocalizationAttributes(field.attrs); err != nil {
 			return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("%s: %w", field.flag, err)), shared.DiagnosticInvalidInput, field.flag)
