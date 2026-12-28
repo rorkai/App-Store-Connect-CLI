@@ -167,10 +167,14 @@ func TestAccountStatusForbidden(t *testing.T) {
 			if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
 				t.Fatalf("unmarshal output: %v\nstdout=%s", err, stdout)
 			}
+			var apiStatus string
 			for _, check := range payload.Checks {
-				if check.Name == "api_access" && check.Status != test.wantStatus {
-					t.Errorf("api_access status = %q, want %q", check.Status, test.wantStatus)
+				if check.Name == "api_access" {
+					apiStatus = check.Status
 				}
+			}
+			if apiStatus != test.wantStatus {
+				t.Errorf("api_access status = %q, want %q", apiStatus, test.wantStatus)
 			}
 			if payload.Summary.Health != test.wantHealth || !strings.Contains(payload.Summary.NextAction, test.wantMessage) {
 				t.Errorf("summary = %+v, want %s and %q", payload.Summary, test.wantHealth, test.wantMessage)
