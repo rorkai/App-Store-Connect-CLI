@@ -726,8 +726,9 @@ unless `--create-missing` is also set.
 `push --force-for-new-devices` compares the devices of a development or ad hoc
 profile with `--device`, or with every enabled device of that profile type. An
 unchanged set leaves the profile alone. A different set deletes the profile
-and recreates it with the same name and certificates. Other profile types exit
-2. `--include-mac-in-profiles` adds enabled Apple silicon Macs to
+and recreates it with the same name and certificates, including those of other
+developers when `--identity` selects yours. A stored identity stays bound to the
+new profile. Other profile types exit 2. `--include-mac-in-profiles` adds enabled Apple silicon Macs to
 `IOS_APP_DEVELOPMENT` and `IOS_APP_ADHOC` device sets; App Store Connect has no
 separate Mac-inclusion attribute on profiles, so the option works through the
 device list, requires `--force-for-new-devices`, and cannot be combined with
@@ -767,6 +768,10 @@ change, deletes profiles, then revokes certificates. A failure does not stop
 the remaining operations: the receipt lists each failure, keeps the encrypted
 artifacts of anything not confirmed deleted or revoked, and the command exits
 1.
+
+Before it changes App Store Connect, push opens every stored artifact with the
+sync password and checks that the repository stays within the 256 encrypted
+files that pull accepts.
 
 ### Current sync scope
 

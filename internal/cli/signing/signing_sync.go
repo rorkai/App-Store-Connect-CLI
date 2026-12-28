@@ -444,8 +444,12 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			store := newSigningSyncStore(transport, tmpDir, repo, *branch)
 			defer func() { _ = store.Cleanup() }()
 
+			var stored signingPushRepository
+			var replacedProfile *asc.Resource[asc.ProfileAttributes]
 			prepareRepository := onceAfterSuccess(func() error {
-				return transport.Fetch(ctx, store, true)
+				var err error
+				stored, err = fetchSigningPushRepository(ctx, transport, store, pass)
+				return err
 			})
 			var identityArtifacts *signingIdentityArtifacts
 
@@ -523,6 +527,9 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 						}
 						profileExtension := shared.ProvisioningProfileExtension("", profType)
 						profilePath := filepath.Join("profiles", profileDirectoryName(profType), safeFileName(plan.ProfileName, "profile")+profileExtension)
+						if err := new(signingPushFileCount).check(store, stored.newCertificateRepositoryPaths(profilePath, bundle, profType), nil); err != nil {
+							return err
+						}
 						return preflightSigningAssetDestinationsForProfile(store, plan, profType, profilePath)
 					},
 					AfterCertificateCreate: func(created createdSigningIdentity) error {
@@ -564,12 +571,23 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 						if err := preflightSigningAssetDestinationsForProfile(store, plan, profType, profilePath); err != nil {
 							return err
 						}
+						superseded, err := supersededProfileArtifacts(store, stored, bundle, profType, plan.Replaced, profilePath)
+						if err != nil {
+							return err
+						}
+						if err := new(signingPushFileCount).check(store, plannedPaths, superseded); err != nil {
+							return err
+						}
+						ownContextPath := ""
 						if identity != nil {
 							if err := preflightSigningIdentityArtifactsForContextUpdate(store, identityArtifacts, pass); err != nil {
 								return err
 							}
+							ownContextPath = identityArtifacts.BindingPath
 						}
-						return nil
+						replacedProfile = plan.Replaced
+						contexts := stored.identityContexts(plan.Replaced, profilePath, ownContextPath)
+						return checkIdentityContextsKeepCertificate(contexts, bundle, plan.ProfileCertificates)
 					},
 					CreateContext: func() (context.Context, context.CancelFunc) {
 						return d.Timeout(ctx)
@@ -645,6 +663,14 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			if _, err := preflightSigningProfileArtifact(store, profileRelPath, profileContent, pass, profileMetadata); err != nil {
 				return reportPartial(fmt.Errorf("preflight profile: %w", err))
 			}
+			ownContextPath := ""
+			if identity != nil {
+				ownContextPath = identityArtifacts.BindingPath
+			}
+			storedContexts, err := rebindIdentityContexts(stored.identityContexts(replacedProfile, profileRelPath, ownContextPath), profile, profileRelPath, profileContent)
+			if err != nil {
+				return reportPartial(fmt.Errorf("update stored signing identity: %w", err))
+			}
 
 			// Write encrypted files.
 			var files []string
@@ -683,8 +709,17 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 				fmt.Fprintf(d.IO.ErrOut, "  Encrypted %s\n", identityArtifacts.BindingPath)
 			}
 
-			if replacedID := signingLifecycleReplacedProfileID(progress.Lifecycle); replacedID != "" {
-				removed, removeErr := removeSupersededProfileArtifacts(store, pass, bundle, profType, replacedID, profileRelPath)
+			for _, identityContext := range storedContexts {
+				if err := store.ReplaceEncryptedFileWithMetadata(identityContext.BindingPath, identityContext.BindingData, pass, identityContext.BindingMetadata); err != nil {
+					return reportPartial(fmt.Errorf("encrypt signing identity context: %w", err))
+				}
+				files = append(files, identityContext.BindingPath)
+				partialResult.Files = append(partialResult.Files, identityContext.BindingPath)
+				fmt.Fprintf(d.IO.ErrOut, "  Encrypted %s\n", identityContext.BindingPath)
+			}
+
+			if signingLifecycleReplacedProfileID(progress.Lifecycle) != "" {
+				removed, removeErr := removeSupersededProfileArtifacts(store, stored, bundle, profType, replacedProfile, profileRelPath)
 				if removeErr != nil {
 					return reportPartial(fmt.Errorf("remove replaced profile artifacts: %w", removeErr))
 				}
@@ -695,7 +730,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 
 			// Publish every encrypted artifact through the selected storage.
 			commitMsg := fmt.Sprintf("Update signing assets for %s (%s)", bundle, profType)
-			if err := transport.Publish(ctx, store, commitMsg); err != nil {
+			if err := publishSigningPush(ctx, transport, store, commitMsg); err != nil {
 				partialResult.PublicationState = "unknown"
 				return reportPartial(err)
 			}
@@ -976,23 +1011,31 @@ func decryptAndValidateSigningFiles(d *shared.Deps, store *signingpkg.GitStore, 
 	return decrypted, nil
 }
 
-func loadAndValidateSigningFiles(d *shared.Deps, store *signingpkg.GitStore, encryptedFiles []string, password string) ([]decryptedSigningFile, map[string]struct{}, error) {
+// checkEncryptedSigningRepositorySize applies the file and byte limits.
+func checkEncryptedSigningRepositorySize(store *signingpkg.GitStore, encryptedFiles []string) error {
 	if len(encryptedFiles) > maxEncryptedSigningFiles {
-		return nil, nil, fmt.Errorf("encrypted signing repository contains %d files; limit is %d", len(encryptedFiles), maxEncryptedSigningFiles)
+		return fmt.Errorf("encrypted signing repository contains %d files; limit is %d", len(encryptedFiles), maxEncryptedSigningFiles)
 	}
 	if err := signingpkg.ValidateEncryptedRepositoryPaths(encryptedFiles); err != nil {
-		return nil, nil, err
+		return err
 	}
 	var cumulativeSize int64
 	for _, relPath := range encryptedFiles {
 		size, err := store.EncryptedFileSize(relPath)
 		if err != nil {
-			return nil, nil, fmt.Errorf("inspect encrypted artifact %s: %w", relPath, err)
+			return fmt.Errorf("inspect encrypted artifact %s: %w", relPath, err)
 		}
 		if size < 0 || size > maxEncryptedSigningBytes-cumulativeSize {
-			return nil, nil, fmt.Errorf("encrypted signing repository exceeds the %d-byte cumulative size limit", maxEncryptedSigningBytes)
+			return fmt.Errorf("encrypted signing repository exceeds the %d-byte cumulative size limit", maxEncryptedSigningBytes)
 		}
 		cumulativeSize += size
+	}
+	return nil
+}
+
+func loadAndValidateSigningFiles(d *shared.Deps, store *signingpkg.GitStore, encryptedFiles []string, password string) ([]decryptedSigningFile, map[string]struct{}, error) {
+	if err := checkEncryptedSigningRepositorySize(store, encryptedFiles); err != nil {
+		return nil, nil, err
 	}
 	decrypted := make([]decryptedSigningFile, 0, len(encryptedFiles))
 	for _, relPath := range encryptedFiles {
