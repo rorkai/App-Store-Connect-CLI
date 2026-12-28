@@ -595,6 +595,23 @@ func loginConfigPath(local bool) (string, error) {
 	return config.DefaultWritePath()
 }
 
+// savedDefaultProfile returns the default profile name in the config file that
+// auth login updates, or "" when it holds none.
+func savedDefaultProfile(bypassKeychain, local bool) string {
+	path, err := loginConfigPath(local)
+	if !bypassKeychain {
+		path, err = authsvc.ConfigStorePath()
+	}
+	if err != nil {
+		return ""
+	}
+	cfg, err := config.LoadAt(path)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(cfg.DefaultKeyName)
+}
+
 // warnRetainedGlobalCredentials tells the user when logout left credentials in
 // ~/.asc/config.json because ASC_CONFIG_PATH scoped cleanup to another file.
 // An empty name refers to all stored credentials.
@@ -701,6 +718,9 @@ Add --local to write ./.asc/config.json for the current repo.
 
 --name may be omitted on a first login: with no stored profiles the key is saved
 as "default". Once profiles exist, --name is required and the error lists them.
+
+The profile you store becomes the default for commands that name no profile. Use
+asc auth switch to choose another one.
 
 The private key file must not be readable by other users. An over-permissive key
 fails validation and, when its path is safe to render, prints the exact chmod
@@ -848,6 +868,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 				return wrapAuthConfigError("auth login", err)
 			}
 			fmt.Fprintln(d.IO.Out, storageMessage)
+			previousDefault := savedDefaultProfile(bypassKeychainEnabled, *local)
 
 			// Store credentials securely
 			writtenKeyPath := ""
@@ -882,7 +903,16 @@ so commands continue to work even if the original .p8 file is removed.`,
 				fmt.Fprintf(d.IO.ErrOut, "Private key from --key-json saved to %s\n", shared.SanitizeTerminal(writtenKeyPath))
 			}
 
-			fmt.Fprintf(d.IO.Out, "Successfully registered API key '%s'\n", strings.TrimSpace(*name))
+			registered := strings.TrimSpace(*name)
+			fmt.Fprintf(d.IO.Out, "Successfully registered API key '%s'\n", registered)
+			// Commands that name no profile now use this key, possibly of another team.
+			switch previousDefault {
+			case registered:
+			case "":
+				fmt.Fprintf(d.IO.Out, "Default profile set to '%s'\n", registered)
+			default:
+				fmt.Fprintf(d.IO.Out, "Default profile set to '%s' (was '%s')\n", registered, shared.SanitizeTerminal(previousDefault))
+			}
 			return nil
 		},
 	}

@@ -229,3 +229,41 @@ func TestAuthLoginWithoutNameListsKeychainProfiles(t *testing.T) {
 		}
 	})
 }
+
+func TestAuthLoginNamesTheDefaultProfileItReplaces(t *testing.T) {
+	keyPath := writeTempECDSAKeyFile(t)
+	for store, bypassKeychain := range map[string]string{"keychain": "0", "config file": "1"} {
+		t.Run(store, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			isolateLoginEnv(t, home)
+			t.Setenv("ASC_BYPASS_KEYCHAIN", bypassKeychain)
+			t.Cleanup(authsvc.SetKeyringForTest(keyring.NewArrayKeyring(nil)))
+			login := func(name string) string {
+				t.Helper()
+				d := newAuthTestDeps()
+				cmd := newAuthLoginCommand(d)
+				if err := cmd.FlagSet.Parse([]string{"--name", name, "--key-id", defaultNameTestKeyID, "--issuer-id", defaultNameTestIssuerID, "--private-key", keyPath, "--skip-validation"}); err != nil {
+					t.Fatal(err)
+				}
+				var err error
+				stdout, _ := captureAuthOutput(t, d, func() { err = cmd.Exec(context.Background(), nil) })
+				if err != nil {
+					t.Fatalf("login as %q: %v", name, err)
+				}
+				return stdout
+			}
+
+			login("work")
+			if got := login("client"); !strings.Contains(got, "Default profile set to 'client' (was 'work')") {
+				t.Errorf("output of a login that replaced the default = %q, want it to name both profiles", got)
+			}
+			// Storing the default profile again, for example with a new key,
+			// leaves the default as it is.
+			if got := login("client"); strings.Contains(got, "Default profile") {
+				t.Errorf("output of a login to the default profile = %q, want no default change", got)
+			}
+		})
+	}
+}

@@ -141,7 +141,10 @@ asc auth login --name "MyKey" --key-json /path/to/api_key.json
 ```
 Storing credentials in system keychain
 Successfully registered API key 'MyKey'
+Default profile set to 'MyKey'
 ```
+
+The profile you store becomes the default for commands that name no profile. When it replaces another default, the last line names that one too, as in `Default profile set to 'MyKey' (was 'WorkKey')`. Use [`asc auth switch`](#asc-auth-switch) to choose another default.
 
 ***
 

@@ -256,6 +256,14 @@ asc auth login \
   --private-key ~/keys/AuthKey_WORK123.p8
 ```
 
+The profile you store becomes the default, and login names the one it replaces:
+
+```
+Storing credentials in system keychain
+Successfully registered API key 'WorkApp'
+Default profile set to 'WorkApp' (was 'MyApp')
+```
+
 ### List all profiles
 
 ```bash
@@ -272,15 +280,15 @@ Stored credentials:
 ┌─────────┬────────────┬─────────┬───────────┐
 │  Name   │   Key ID   │ Default │ Stored In │
 ├─────────┼────────────┼─────────┼───────────┤
-│ MyApp   │ ABC123DEFG │ yes     │ keychain  │
-│ WorkApp │ WORK123    │ no      │ keychain  │
+│ MyApp   │ ABC123DEFG │ no      │ keychain  │
+│ WorkApp │ WORK123    │ yes     │ keychain  │
 └─────────┴────────────┴─────────┴───────────┘
 ```
 
 ### Switch default profile
 
 ```bash
-asc auth switch --name "WorkApp"
+asc auth switch --name "MyApp"
 ```
 
 ### Use a specific profile
@@ -317,7 +325,7 @@ The upward search in step 2 does not stop at your home directory. When the curre
 
 `asc auth login --bypass-keychain` or a truthy `ASC_BYPASS_KEYCHAIN` controls where that login writes: the `ASC_CONFIG_PATH` file when it is set, otherwise the global config, or local config with `--local`. `asc auth init` writes its template to the same default file. An explicit `--local` still writes `./.asc/config.json` when `ASC_CONFIG_PATH` is set, and prints a warning because later commands read only the `ASC_CONFIG_PATH` file. The environment variable also controls how later commands read credentials; the login flag does not persist the read behavior.
 
-Within stored credentials, an explicitly selected profile wins. Without one, `asc` uses the default profile (`default_key_name` in the config file, set by `asc auth switch`). It looks for either name in the keychain first and then in the config file. A default that names no stored credential is never replaced by another stored credential.
+Within stored credentials, an explicitly selected profile wins. Without one, `asc` uses the default profile (`default_key_name` in the config file, set by `asc auth login` and `asc auth switch`). It looks for either name in the keychain first and then in the config file. A default that names no stored credential is never replaced by another stored credential.
 
 When no profile is selected and no default is set, `asc` looks at one store at a time:
 
