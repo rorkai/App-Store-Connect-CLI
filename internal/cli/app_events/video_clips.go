@@ -2,8 +2,10 @@ package app_events
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -372,12 +374,24 @@ Examples:
 
 			resp, err := client.UpdateAppEventVideoClip(requestCtx, id, asc.AppEventVideoClipUpdateAttributes{PreviewFrameTimeCode: &tc})
 			if err != nil {
-				return fmt.Errorf("app-events video-clips set-poster-frame: failed to update: %w", err)
+				return withProcessedClipHint(fmt.Errorf("app-events video-clips set-poster-frame: failed to update: %w", err), id)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+// withProcessedClipHint names the way out of the internal server error App
+// Store Connect answers when the poster frame of a processed clip changes.
+func withProcessedClipHint(err error, clipID string) error {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusInternalServerError {
+		return err
+	}
+	return shared.WithRecoveryHints(err,
+		fmt.Sprintf("Check whether the frame changed with `asc app-events video-clips view --clip-id %q --output json`. If it did not, retry later. App Store Connect can keep answering this for a clip it has already processed; if you still have the video file, delete the clip with `%s %q --confirm` and upload it again with `asc app-events video-clips create` and `--time-code`.", clipID, appEventVideoClipDeleteCommand, clipID),
+		"Check whether the frame changed with asc app-events video-clips view --clip-id CLIP_ID --output json. If it did not, retry later. App Store Connect can keep answering this for a clip it has already processed; if you still have the video file, delete the clip with asc app-events video-clips delete --clip-id CLIP_ID --confirm and upload it again with asc app-events video-clips create and --time-code.")
 }
 
 // videoClipCreateTimeCode returns the validated time code from whichever

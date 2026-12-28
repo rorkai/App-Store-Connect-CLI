@@ -313,6 +313,11 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 
 - Devices have no DELETE endpoint; enable or disable via `PATCH`. Registration requires a UDID (iOS) or Hardware UUID (macOS). Resetting the device list is portal-only once per membership year, and disabling does not free slots.
 
+## In-app events
+
+- Live-verified on a draft event: the schedule must follow `publishStart <= eventStart < eventEnd`. A `publishStart` after `eventStart` answers 409 `ENTITY_ERROR.ATTRIBUTE.INVALID.TERRITORY_SCHEDULES_TIMESTAMPS_OUT_OF_ORDER` at `/data/attributes/territorySchedules[0]/eventStart`, even when all dates are in the future.
+- Live-verified on a clip whose `videoDeliveryState` was `COMPLETE`: `PATCH /v1/appEventVideoClips/{id}` with a valid `previewFrameTimeCode` answered 500 and left the time code unchanged, also when it repeated the stored value. Sending `uploaded: true` with it answered `STATE_ERROR.APP_EVENT_ASSET_UPLOAD_NOT_ALLOWED`. Whether another clip state accepts the change is not known.
+
 ## Featuring nominations
 
 - `GET /v1/nominations` accepts exactly one `filter[state]` value, although the OpenAPI schema types it as an array: several values fail with 400 "Expect one of DRAFT,SUBMITTED,ARCHIVED" (observed live on 2026-12-22). `filter[type]` and `filter[relatedApps]` accept several.

@@ -134,7 +134,7 @@ func buildAppEventTerritorySchedule(territories []string, publishStart, start, e
 }
 
 // App Store Connect's limits on an event schedule: an event lasts from 15
-// minutes to 31 days, and is published at most 14 days before it starts.
+// minutes to 31 days, and is published at the start or at most 14 days before.
 const (
 	appEventMinDuration        = 15 * time.Minute
 	appEventMaxDuration        = 31 * 24 * time.Hour
@@ -169,8 +169,8 @@ func validateAppEventScheduleWindow(start, end, publishStart string) error {
 	if startTime.Sub(publishTime) > appEventMaxPublishLeadTime {
 		return fmt.Errorf("--publish-start must be at most 14 days before --start (earliest: %s)", startTime.Add(-appEventMaxPublishLeadTime).Format(time.RFC3339))
 	}
-	if publishTime.After(endTime) {
-		return fmt.Errorf("--publish-start must not be after --end")
+	if publishTime.After(startTime) {
+		return fmt.Errorf("--publish-start must not be after --start")
 	}
 	return nil
 }
