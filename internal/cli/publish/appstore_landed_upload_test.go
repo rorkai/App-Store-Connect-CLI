@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/peterbourgon/ff/v3/ffcli"
+
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
@@ -90,6 +92,89 @@ func TestPublishAppStoreNamesCommandsThatContinueWithUploadedBuild(t *testing.T)
 			}
 			if errors.Is(tc.uploadErr, committed) && !strings.Contains(err.Error(), `build upload "upload-1"`) {
 				t.Fatalf("error = %v, want it to name the upload", err)
+			}
+		})
+	}
+}
+
+func TestPublishLocalBuildContinuesWithTheUploadedBuildWhenToldToRunAgain(t *testing.T) {
+	version := `{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.2.3","appVersionState":"PREPARE_FOR_SUBMISSION"}}`
+	ageRating := `"datingAndRelationships":false,"sharedLocation":false,"advertising":false,"gambling":false,"healthOrWellnessTopics":false,"lootBox":false,"messagingAndChat":false,"parentalControls":false,"ageAssurance":false,"socialMedia":false,"socialMediaAgeRestricted":false,"unrestrictedWebAccess":false,"userGeneratedContent":false,"alcoholTobaccoOrDrugUseOrReferences":"NONE","contests":"NONE","gamblingSimulated":"NONE","gunsOrOtherWeapons":"NONE","medicalOrTreatmentInformation":"NONE","profanityOrCrudeHumor":"NONE","sexualContentGraphicAndNudity":"NONE","sexualContentOrNudity":"NONE","horrorOrFearThemes":"NONE","matureOrSuggestiveThemes":"NONE","violenceCartoonOrFantasy":"NONE","violenceRealistic":"NONE","violenceRealisticProlongedGraphicOrSadistic":"NONE"`
+	draft := `{"type":"reviewSubmissions","id":"review-1","attributes":{"state":"READY_FOR_REVIEW","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"app-123"}}}}`
+	for _, tc := range []struct {
+		name       string
+		newCommand func(*shared.Deps) *ffcli.Command
+		args       []string
+		responses  map[string]string
+		wantErr    string
+		wantHint   []string
+	}{
+		{
+			name:       "appstore",
+			newCommand: newPublishAppStoreCommand,
+			args:       []string{"--submit", "--confirm"},
+			responses: map[string]string{
+				"GET /v1/apps/app-123/appStoreVersions":                           `{"data":[` + version + `]}`,
+				"GET /v1/apps/app-123/appInfos":                                   `{"data":[{"type":"appInfos","id":"info-1","attributes":{"state":"PREPARE_FOR_SUBMISSION"},"relationships":{"ageRatingDeclaration":{"data":{"type":"ageRatingDeclarations","id":"age-1"}}}}],"included":[{"type":"ageRatingDeclarations","id":"age-1","attributes":{` + ageRating + `}}]}`,
+				"GET /v1/appStoreVersions/version-1":                              `{"data":` + version + `}`,
+				"GET /v1/appStoreVersions/version-1/build":                        `{"data":{"type":"builds","id":"build-123"}}`,
+				"GET /v1/appStoreVersions/version-1/appStoreVersionLocalizations": `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US","description":"Demo","keywords":"demo","supportUrl":"https://example.com","whatsNew":"Fixes"}}]}`,
+				"GET /v1/apps/app-123/reviewSubmissions":                          `{"data":[` + draft + `],"links":{"self":"/v1/apps/app-123/reviewSubmissions"}}`,
+				"GET /v1/reviewSubmissions/review-1":                              `{"data":` + draft + `}`,
+				"GET /v1/reviewSubmissions/review-1/items":                        `{"data":[{"type":"reviewSubmissionItems","id":"item-1","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}],"links":{"self":"/v1/reviewSubmissions/review-1/items"}}`,
+			},
+			wantErr: "is not in valid state",
+			wantHint: []string{
+				"App Store Connect still reports it as PREPARE_FOR_SUBMISSION",
+				"uploads a second one",
+				"`asc review submit --app app-123 --version 1.2.3 --build-number 42 --platform IOS --wait --confirm`",
+			},
+		},
+		{
+			name:       "testflight",
+			newCommand: newPublishTestFlightCommand,
+			args:       []string{"--group", "External"},
+			responses: map[string]string{
+				"GET /v1/apps/app-123/betaGroups": publishListExternalBetaGroups.body,
+			},
+			wantErr: "Not Found",
+			wantHint: []string{
+				"before retrying",
+				"uploads a second one",
+				"`asc publish testflight --app app-123 --build-number 42 --version 1.2.3 --platform IOS --group External --wait`",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stubPublishCommandSeams(t)
+			stubPublishIPAUpload(asc.BuildProcessingStateValid)
+			stubPublishArchiveAndExport()
+			waitForPublishBuildProcessingFn = func(*shared.Deps, context.Context, *asc.Client, string, string, time.Duration) (*asc.BuildResponse, error) {
+				return publishUploadOnlyResult("1.2.3", "42", asc.BuildProcessingStateValid).Build, nil
+			}
+			swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Method == http.MethodPatch && req.URL.Path == "/v1/reviewSubmissions/review-1" {
+					return publishCommandJSONResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR.ENTITY_STATE_INVALID","title":"The request cannot be fulfilled because of the state of another resource.","detail":"appStoreVersions with id 'version-1' is not in valid state."}]}`)
+				}
+				if body, ok := tc.responses[req.Method+" "+req.URL.Path]; ok {
+					return publishCommandJSONResponse(http.StatusOK, body)
+				}
+				return publishCommandJSONResponse(http.StatusNotFound, publishNotFoundBody)
+			}))
+
+			args := append([]string{"--app", "app-123", "--version", "1.2.3", "--build-number", "42", "--workspace", "Demo.xcworkspace", "--scheme", "Demo", "--export-options", "ExportOptions.plist", "--wait"}, tc.args...)
+			_, stderr, err := runPublishCommandOnFakeClock(t, tc.newCommand, args)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("error = %v, want %q\nstderr=%s", err, tc.wantErr, stderr)
+			}
+			hinted, ok := errors.AsType[*shared.HintedError](err)
+			if !ok {
+				t.Fatalf("error has no next step: %v", err)
+			}
+			for _, want := range tc.wantHint {
+				if !strings.Contains(hinted.Hint, want) {
+					t.Fatalf("hint = %q, want %q", hinted.Hint, want)
+				}
 			}
 		})
 	}

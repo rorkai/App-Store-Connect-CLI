@@ -53,9 +53,25 @@ func (c appStoreContinuation) explain(err error, localBuild, localBuildUploaded 
 		return err
 	}
 	if _, hinted := errors.AsType[*shared.HintedError](err); hinted {
-		return err
+		return withUploadedBuildSteps(err, c.steps(), appStoreStepsJSONHint)
 	}
 	return shared.WithRecoveryHints(err, committedUploadLead+c.steps(), committedUploadLead+appStoreStepsJSONHint)
+}
+
+// withUploadedBuildSteps adds steps to an err with a next step of its own,
+// which may say to run the command again. A local-build run archives and
+// uploads a second build then. The refusal of an opposite export compliance
+// answer already names what to do after a local build.
+func withUploadedBuildSteps(err error, steps string, jsonSteps shared.JSONHint) error {
+	hinted, ok := errors.AsType[*shared.HintedError](err)
+	if _, opposite := errors.AsType[*oppositeComplianceAnswerError](err); !ok || opposite {
+		return err
+	}
+	jsonHint := uploadedBuildLead + jsonSteps
+	if carried := shared.CarriedJSONHint(err); carried != "" {
+		jsonHint = carried + " " + jsonHint
+	}
+	return shared.WithRecoveryHints(err, hinted.Hint+" "+uploadedBuildLead+steps, jsonHint)
 }
 
 func (c appStoreContinuation) steps() string {
