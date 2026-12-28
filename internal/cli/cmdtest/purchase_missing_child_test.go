@@ -1,6 +1,8 @@
 package cmdtest
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -53,6 +55,38 @@ func TestMissingChildOfPurchaseIsNotReportedAsAWrongID(t *testing.T) {
 			}
 			if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, test.wantHint) {
 				t.Fatalf("hint = %q, want %q", hint, test.wantHint)
+			}
+		})
+	}
+}
+
+func TestPurchaseWriteForbiddenNamesTheRole(t *testing.T) {
+	for _, test := range []struct {
+		name, wantHint string
+		args           []string
+	}{
+		{"availability", "Admin or App Manager role", []string{"iap", "pricing", "availability", "set", "--iap-id", "9000000001", "--territories", "US"}},
+		{"purchase", "Admin, App Manager, Developer, or Marketing", []string{"iap", "delete", "--id", "9000000001", "--confirm"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			t.Setenv("ASC_APP_ID", "")
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				if req.Method == http.MethodGet {
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = w.Write([]byte(`{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"This request is forbidden for security reasons","detail":"The API key in use does not allow this request"}]}`))
+			}))
+			t.Cleanup(server.Close)
+			useServerTransport(t, server)
+
+			var code int
+			_, stderr := captureOutput(t, func() { code = cmd.Run(test.args, "1.2.3") })
+			if code == 0 || !strings.Contains(stderr, test.wantHint) {
+				t.Fatalf("exit = %d, stderr = %q, want %q", code, stderr, test.wantHint)
 			}
 		})
 	}

@@ -37,6 +37,6 @@ func withMissingAvailabilityHint(err error) error {
 	if !asc.IsMissingResourceOfType(err, "subscriptionAvailabilities") {
 		return err
 	}
-	const hint = "App Store Connect refuses this read because a subscription in it has no availability yet. Leave subscriptionAvailability out of --include, and read availability with asc subscriptions pricing availability view --subscription-id SUB_ID."
+	const hint = "App Store Connect refuses this read because a subscription in it has no availability yet. Leave subscriptionAvailability out of --include, and --availability-fields with it, and read availability with asc subscriptions pricing availability view --subscription-id SUB_ID."
 	return shared.WithDiagnostic(shared.WithRecoveryHints(err, hint, hint), shared.DiagnosticResourceNotFound, "--include")
 }

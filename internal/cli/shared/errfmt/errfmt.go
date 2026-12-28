@@ -81,25 +81,40 @@ func forbiddenRoleHint(path string, err error) string {
 	if hint := analyticsForbiddenHint(err); hint != "" {
 		return hint
 	}
+	if hint := purchaseWriteForbiddenHint(err); hint != "" {
+		return hint
+	}
 	switch {
 	case path == "asc analytics sales":
 		return "The API key likely lacks Sales and Trends access, which needs a Team API key with the Admin, Finance, or Sales role; Individual API keys cannot access Sales and Trends. Run asc auth status to inspect your active profile."
 	case isProvisioningCommandPath(path):
 		return "The API key likely lacks provisioning access, which needs a Team API key with Access to Certificates, Identifiers & Profiles (Admin, or an authorized App Manager or Developer role); Individual API keys cannot access provisioning endpoints. Run asc auth status to inspect your active profile."
-	case isPurchasePricingCommandPath(path):
-		return "The API key likely lacks the Admin or App Manager role, which prices and availability of in-app purchases and subscriptions need. Run asc auth status to inspect your active profile."
-	case strings.HasPrefix(path, "asc iap "), strings.HasPrefix(path, "asc subscriptions "):
-		return "The API key likely lacks a role that can edit in-app purchases and subscriptions: Admin, App Manager, Developer, or Marketing. Run asc auth status to inspect your active profile."
 	default:
 		return ""
 	}
 }
 
-// isPurchasePricingCommandPath reports whether path sets a price or
-// availability, which fewer roles may do than editing the purchase itself.
-func isPurchasePricingCommandPath(path string) bool {
-	return strings.HasPrefix(path, "asc iap pricing ") || strings.HasPrefix(path, "asc subscriptions pricing ") ||
-		path == "asc iap setup" || path == "asc subscriptions setup"
+// purchaseWriteForbiddenHint names the roles App Store Connect Help lists for
+// changing in-app purchases and subscriptions. Prices and availability need a
+// narrower set, so the rejected request decides, not the command.
+func purchaseWriteForbiddenHint(err error) string {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr == nil {
+		return ""
+	}
+	method, requestPath := apiErr.RejectedRequest()
+	segments := strings.Split(strings.Trim(requestPath, "/"), "/")
+	if method == "" || method == http.MethodGet || len(segments) < 2 {
+		return ""
+	}
+	switch resource := segments[1]; {
+	case resource == "inAppPurchasePriceSchedules", resource == "inAppPurchaseAvailabilities", resource == "subscriptionPrices",
+		resource == "subscriptionAvailabilities", resource == "subscriptionPlanAvailabilities":
+		return "The API key likely lacks the Admin or App Manager role, which prices and availability of in-app purchases and subscriptions need. Run asc auth status to inspect your active profile."
+	case strings.HasPrefix(resource, "inAppPurchase"), strings.HasPrefix(resource, "subscription"):
+		return "The API key likely lacks a role that can edit in-app purchases and subscriptions: Admin, App Manager, Developer, or Marketing. Run asc auth status to inspect your active profile."
+	}
+	return ""
 }
 
 // accountHolderCertificateHint covers certificates only the Account Holder can
@@ -421,8 +436,6 @@ var conflictNextSteps = map[string]string{
 	"asc bundle-ids create":                                    "If your team already registered this identifier, find it with `asc bundle-ids list --identifier IDENTIFIER` and use that bundle ID instead of creating another; an identifier another team registered cannot be reused, so choose a different --identifier. Apple also rejects a --name with non-ASCII letters or special characters such as @ & * ' \"; use letters, digits and spaces.",
 	"asc subscriptions offers offer-codes generate":            "Check the offer code and its existing batches with `asc subscriptions offers offer-codes view --offer-code-id OFFER_CODE_ID` and `asc subscriptions offers offer-codes one-time-codes list --offer-code-id OFFER_CODE_ID`.",
 	"asc subscriptions offers offer-codes custom-codes create": "Check the offer code's existing custom codes with `asc subscriptions offers offer-codes custom-codes list --offer-code-id OFFER_CODE_ID` and the offer code with `asc subscriptions offers offer-codes view --offer-code-id OFFER_CODE_ID`.",
-	"asc iap offer-codes create":                               "Offer code names are unique within an in-app purchase. See the names in use with `asc iap offer-codes list --iap-id IAP_ID`, and pass a different --name if this one is taken.",
-	"asc subscriptions offers offer-codes create":              "Offer names are unique within a subscription. See the names in use with `asc subscriptions offers offer-codes list --subscription-id SUB_ID`, and pass a different --name if this one is taken.",
 	"asc subscriptions pricing prices set":                     "Check the subscription's current and scheduled prices with `asc subscriptions pricing prices list --subscription-id SUB_ID --territory TERRITORY`, and pick a price point listed for that subscription and territory with `asc subscriptions pricing price-points list --subscription-id SUB_ID --territory TERRITORY`.",
 	"asc users invite":                                         "Check whether this email already belongs to a team member with `asc users list --email EMAIL` or has a pending invitation with `asc users invites list`.",
 
@@ -438,6 +451,7 @@ var conflictNextSteps = map[string]string{
 // nameTakenCode is Apple's 409 code for an app name that an app on another
 // developer account already uses.
 const (
+	duplicateValueCode                             = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE"
 	nameTakenCode                                  = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT"
 	nameTakenNextStep                              = "Another developer's app already uses this name, so App Store Connect kept the current one. Retry with a different --name."
 	metadataConflictNextStep                       = "The failed action's error on stdout names what App Store Connect rejected. Check the states of the app info and version this targets with `asc apps info list --app APP_ID --fields state` and `asc versions view --app APP_ID --version VERSION`, and pass --app-info APP_INFO_ID to target a different app info."
@@ -463,8 +477,10 @@ const (
 // conflictCodeNextSteps replaces a command's conflictNextSteps entry when
 // Apple's 409 carries an error code whose recovery differs from the usual one.
 var conflictCodeNextSteps = map[string]map[string]string{
-	"asc apps rename":        {nameTakenCode: nameTakenNextStep},
-	"asc app-setup info set": {nameTakenCode: nameTakenNextStep},
+	"asc iap offer-codes create":                  {duplicateValueCode: "Offer code names are unique within an in-app purchase. See the names in use with `asc iap offer-codes list --iap-id IAP_ID`, and pass a different --name."},
+	"asc subscriptions offers offer-codes create": {duplicateValueCode: "Offer names are unique within a subscription. See the names in use with `asc subscriptions offers offer-codes list --subscription-id SUB_ID`, and pass a different --name."},
+	"asc apps rename":                             {nameTakenCode: nameTakenNextStep},
+	"asc app-setup info set":                      {nameTakenCode: nameTakenNextStep},
 	"asc localizations update": {
 		nameTakenCode: nameTakenNextStep,
 		"ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": "Apple rejected characters it doesn't accept in the localization field its error names. Emoji and other symbols are the likely cause, followed by pasted formatting or control characters; remove them from that field and retry.",

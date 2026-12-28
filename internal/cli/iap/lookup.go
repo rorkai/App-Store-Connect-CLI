@@ -18,7 +18,7 @@ func withMissingAvailabilityHint(err error) error {
 	if !asc.IsMissingResourceOfType(err, "inAppPurchaseAvailabilities") {
 		return err
 	}
-	const hint = "App Store Connect refuses this read because an in-app purchase in it has no availability yet. Leave inAppPurchaseAvailability out of --include, and read availability with asc iap pricing availability view --iap-id IAP_ID."
+	const hint = "App Store Connect refuses this read because an in-app purchase in it has no availability yet. Leave inAppPurchaseAvailability out of --include, and --iap-availability-fields with it, and read availability with asc iap pricing availability view --iap-id IAP_ID."
 	return shared.WithDiagnostic(shared.WithRecoveryHints(err, hint, hint), shared.DiagnosticResourceNotFound, "--include")
 }
 

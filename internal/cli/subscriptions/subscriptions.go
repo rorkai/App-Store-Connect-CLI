@@ -449,10 +449,11 @@ Examples:
 			}
 
 			withGroupIDRecovery := func(err error) error {
+				err = withMissingAvailabilityHint(err)
 				if nextURL != "" {
 					return err
 				}
-				return shared.WithNotFoundRecovery(withMissingAvailabilityHint(err), "--group-id", subscriptionGroupIDHint)
+				return shared.WithNotFoundRecovery(err, "--group-id", subscriptionGroupIDHint)
 			}
 
 			opts := []asc.SubscriptionsOption{
