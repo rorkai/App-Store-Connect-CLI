@@ -18,7 +18,6 @@ type bundleIDsQuery struct {
 	fields                     []string
 	profilesFields             []string
 	bundleIDCapabilitiesFields []string
-	appFields                  []string
 	include                    []string
 	profilesLimit              int
 	bundleIDCapabilitiesLimit  int
@@ -121,7 +120,6 @@ func buildBundleIDsQuery(query *bundleIDsQuery) string {
 	addCSV(values, "fields[bundleIds]", query.fields)
 	addCSV(values, "fields[profiles]", query.profilesFields)
 	addCSV(values, "fields[bundleIdCapabilities]", query.bundleIDCapabilitiesFields)
-	addCSV(values, "fields[apps]", query.appFields)
 	addCSV(values, "include", query.include)
 	if query.profilesLimit > 0 {
 		values.Set("limit[profiles]", strconv.Itoa(query.profilesLimit))
@@ -383,13 +381,6 @@ func WithBundleIDsProfilesFields(fields []string) BundleIDsOption {
 func WithBundleIDsCapabilitiesFields(fields []string) BundleIDsOption {
 	return func(q *bundleIDsQuery) {
 		q.bundleIDCapabilitiesFields = normalizeList(fields)
-	}
-}
-
-// WithBundleIDsAppFields sets fields[apps] for the included app.
-func WithBundleIDsAppFields(fields []string) BundleIDsOption {
-	return func(q *bundleIDsQuery) {
-		q.appFields = normalizeList(fields)
 	}
 }
 

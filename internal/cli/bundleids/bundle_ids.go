@@ -56,7 +56,7 @@ func newBundleIDsListCommand(d *shared.Deps) *ffcli.Command {
 	fields := fs.String("fields", "", "Fields to include: "+strings.Join(bundleIDFieldsList(), ", "))
 	profileFields := fs.String("profile-fields", "", "Profile fields to include: "+strings.Join(bundleIDProfileFieldsList(), ", "))
 	capabilityFields := fs.String("capability-fields", "", "Capability fields to include: "+strings.Join(bundleIDCapabilityFieldsList(), ", "))
-	fs.String("app-fields", "", "Not available: App Store Connect does not return apps with bundle IDs; use asc bundle-ids app view")
+	appFields := fs.String("app-fields", "", "Not available: App Store Connect does not return apps with bundle IDs; use asc bundle-ids app view")
 	include := fs.String("include", "", "Include relationships: "+strings.Join(bundleIDIncludeList(), ", "))
 	profilesLimit := fs.Int("profiles-limit", 0, "Maximum included profiles (1-50)")
 	capabilitiesLimit := fs.Int("capabilities-limit", 0, "Maximum included capabilities (1-50)")
@@ -107,7 +107,7 @@ Examples:
 				return bundleIDsListAppUnavailableUsageError(d, "--include")
 			case slices.Contains(shared.SplitCSV(*fields), "app"):
 				return bundleIDsListAppUnavailableUsageError(d, "--fields")
-			case shared.FlagProvided(fs, "app-fields"):
+			case strings.TrimSpace(*appFields) != "":
 				return bundleIDsListAppUnavailableUsageError(d, "--app-fields")
 			}
 			fieldValues, err := shared.NormalizeSelection(*fields, bundleIDFieldsList(), "--fields")

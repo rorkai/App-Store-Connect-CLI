@@ -57,6 +57,7 @@ func TestBundleIDsListEmitsQuerySurface(t *testing.T) {
 		"--fields", "name,identifier",
 		"--profile-fields", "name,expirationDate",
 		"--capability-fields", "capabilityType,settings",
+		"--app-fields", "", // an unset variable
 		"--include", "profiles,bundleIdCapabilities",
 		"--profiles-limit", "7",
 		"--capabilities-limit", "8",
