@@ -70,7 +70,7 @@ Examples:
 		NextConflicts:        []string{"app", "status", "type", "sort", "fields", "include", "in-app-events-limit", "related-apps-limit", "supported-territories-limit"},
 		Deps:                 d,
 		Flags: func(fs *flag.FlagSet) func() error {
-			next, limit, paginate := fs.Lookup("next").Value, fs.Lookup("limit").Value, fs.Lookup("paginate").Value
+			next, limit := fs.Lookup("next").Value, fs.Lookup("limit").Value
 			appIDs = fs.String("app", "", "Filter by related app(s), comma-separated: app ID, exact bundle ID, or exact app name")
 			status := fs.String("status", "", "Filter by status(es), comma-separated (default: every status): "+strings.Join(nominationStateList(), ", "))
 			nomType := fs.String("type", "", "Filter by type(s), comma-separated: "+strings.Join(nominationTypeList(), ", "))
@@ -107,7 +107,7 @@ Examples:
 					if strings.TrimSpace(*sort) != "" {
 						return shared.WithDiagnostic(d.InvalidUsageError("nominations list: --sort requires --status with one value"), shared.DiagnosticConflictingInput, "--sort")
 					}
-					if limit.String() != "0" && paginate.String() != "true" {
+					if limit.String() != "0" {
 						return shared.WithDiagnostic(d.InvalidUsageError("nominations list: --limit requires --status with one value"), shared.DiagnosticConflictingInput, "--limit")
 					}
 				}
@@ -150,7 +150,7 @@ Examples:
 			relatedApps := shared.SplitCSV(*appIDs)
 			if strings.TrimSpace(next) == "" {
 				var err error
-				if relatedApps, err = resolveNominationApps(ctx, client, relatedApps); err != nil {
+				if relatedApps, err = resolveNominationApps(ctx, client, shared.AppSelectorFromFlag, relatedApps); err != nil {
 					return nil, err
 				}
 			}
@@ -325,7 +325,8 @@ Examples:
 				visited[f.Name] = true
 			})
 
-			relatedApps := shared.SplitCSV(d.ResolveAppID(appID.String()))
+			appSelector := d.ResolveAppSelector(appID.String())
+			relatedApps := shared.SplitCSV(appSelector.Value)
 			if len(relatedApps) == 0 {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")
 				return shared.MissingRequiredUsageError("--app")
@@ -396,7 +397,7 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
-			relatedApps, err = resolveNominationApps(requestCtx, client, relatedApps)
+			relatedApps, err = resolveNominationApps(requestCtx, client, appSelector.Source, relatedApps)
 			if err != nil {
 				return fmt.Errorf("nominations create: %w", err)
 			}
@@ -671,7 +672,7 @@ Examples:
 			defer cancel()
 
 			if len(appValues) > 0 {
-				appValues, err = resolveNominationApps(requestCtx, client, appValues)
+				appValues, err = resolveNominationApps(requestCtx, client, shared.AppSelectorFromFlag, appValues)
 				if err != nil {
 					return fmt.Errorf("nominations update: %w", err)
 				}
@@ -712,10 +713,10 @@ Examples:
 	})
 }
 
-func resolveNominationApps(ctx context.Context, client *asc.Client, selectors []string) ([]string, error) {
+func resolveNominationApps(ctx context.Context, client *asc.Client, source shared.AppSelectorSource, selectors []string) ([]string, error) {
 	appIDs := make([]string, 0, len(selectors))
 	for _, selector := range selectors {
-		appID, err := shared.ResolveAppIDWithLookup(ctx, client, selector)
+		appID, err := shared.ResolveScopedAppID(ctx, client, shared.AppSelector{Value: selector, Source: source})
 		if err != nil {
 			return nil, err
 		}

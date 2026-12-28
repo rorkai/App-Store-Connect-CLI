@@ -475,7 +475,7 @@ func TestAccountAndDistributionInputValidationReturnsUsageExitCode(t *testing.T)
 		},
 		{
 			name:    "nominations list limit across statuses",
-			args:    []string{"nominations", "list", "--status", "DRAFT,SUBMITTED", "--limit", "5"},
+			args:    []string{"nominations", "list", "--status", "DRAFT,SUBMITTED", "--limit", "5", "--paginate"},
 			deps:    true,
 			wantErr: "nominations list: --limit requires --status with one value",
 		},

@@ -178,19 +178,22 @@ func TestNominationsListReadsEveryStatus(t *testing.T) {
 func TestNominationsWritesResolveNames(t *testing.T) {
 	const relationships = `"relationships":{"relatedApps":{"data":[{"type":"apps","id":"123456789"}]},"supportedTerritories":{"data":[{"type":"territories","id":"USA"},{"type":"territories","id":"FRA"}]}}`
 	for _, test := range []struct {
-		name  string
-		args  []string
-		write asctest.Matcher
+		name   string
+		args   []string
+		write  asctest.Matcher
+		status int
 	}{
 		{
-			name:  "create",
-			args:  []string{"create", "--name", "Launch", "--type", "APP_LAUNCH", "--description", "desc", "--publish-start-date", "2026-02-01T08:00:00Z"},
-			write: asctest.POST("/v1/nominations").JSONBody(`{"data":{"type":"nominations","attributes":{"name":"Launch","type":"APP_LAUNCH","description":"desc","submitted":false,"publishStartDate":"2026-02-01T08:00:00Z"},` + relationships + `}}`),
+			name:   "create",
+			args:   []string{"create", "--name", "Launch", "--type", "APP_LAUNCH", "--description", "desc", "--publish-start-date", "2026-02-01T08:00:00Z"},
+			write:  asctest.POST("/v1/nominations").JSONBody(`{"data":{"type":"nominations","attributes":{"name":"Launch","type":"APP_LAUNCH","description":"desc","submitted":false,"publishStartDate":"2026-02-01T08:00:00Z"},` + relationships + `}}`),
+			status: http.StatusCreated,
 		},
 		{
-			name:  "update",
-			args:  []string{"update", "--id", "nom-1"},
-			write: asctest.PATCH("/v1/nominations/nom-1").JSONBody(`{"data":{"type":"nominations","id":"nom-1","attributes":{"submitted":false},` + relationships + `}}`),
+			name:   "update",
+			args:   []string{"update", "--id", "nom-1"},
+			write:  asctest.PATCH("/v1/nominations/nom-1").JSONBody(`{"data":{"type":"nominations","id":"nom-1","attributes":{"submitted":false},` + relationships + `}}`),
+			status: http.StatusOK,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -198,8 +201,8 @@ func TestNominationsWritesResolveNames(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			reg.Install()
 			reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=com.example.app", "limit=200"),
-				asctest.JSON(http.StatusOK, `{"data":[{"type":"apps","id":"123456789","attributes":{"name":"Example","bundleId":"com.example.app"}}]}`))
-			reg.Register(test.write, asctest.JSON(http.StatusOK, `{"data":{"type":"nominations","id":"nom-1"}}`))
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"apps","id":"123456789","attributes":{"name":"Example","bundleId":"com.example.app"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps"}}`))
+			reg.Register(test.write, asctest.JSON(test.status, `{"data":{"type":"nominations","id":"nom-1"},"links":{"self":"https://api.appstoreconnect.apple.com/v1/nominations/nom-1"}}`))
 
 			args := append([]string{"nominations"}, test.args...)
 			args = append(args, "--submitted=false", "--app", "com.example.app", "--supported-territories", "US,France")
