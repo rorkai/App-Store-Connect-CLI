@@ -129,7 +129,7 @@ func TestBundleIDCapabilitiesAddWithSettings(t *testing.T) {
 	if payload := reg.Requests()[1].Body; string(payload) != wantPayload {
 		t.Fatalf("request body = %q, want %q", payload, wantPayload)
 	}
-	if !strings.Contains(stderr, "asc profiles list --stale-only") || strings.Count(stderr, "\n") != 1 {
+	if !strings.Contains(stderr, "asc bundle-ids profiles list --id ") || strings.Count(stderr, "\n") != 1 {
 		t.Fatalf("stderr = %q, want only the provisioning profile note", stderr)
 	}
 	if !strings.Contains(stdout, `"id":"cap1"`) {
@@ -158,7 +158,7 @@ func TestBundleIDCapabilitiesUpdateSuccessOutput(t *testing.T) {
 		t.Fatalf("request body = %q, want %q", payload, wantPayload)
 	}
 
-	if !strings.Contains(stderr, "asc profiles list --stale-only") || strings.Count(stderr, "\n") != 1 {
+	if !strings.Contains(stderr, "asc bundle-ids profiles list --id ") || strings.Count(stderr, "\n") != 1 {
 		t.Fatalf("stderr = %q, want only the provisioning profile note", stderr)
 	}
 	if !strings.Contains(stdout, `"id":"cap1"`) {
@@ -186,7 +186,7 @@ func TestBundleIDCapabilitiesUpdateWithCapabilityType(t *testing.T) {
 		t.Fatalf("run error: %v", err)
 	}
 
-	if !strings.Contains(stderr, "asc profiles list --stale-only") || strings.Count(stderr, "\n") != 1 {
+	if !strings.Contains(stderr, "asc bundle-ids profiles list --id ") || strings.Count(stderr, "\n") != 1 {
 		t.Fatalf("stderr = %q, want only the provisioning profile note", stderr)
 	}
 	if !strings.Contains(stdout, `"id":"cap1"`) {

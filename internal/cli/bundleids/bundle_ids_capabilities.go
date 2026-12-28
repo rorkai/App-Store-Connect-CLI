@@ -23,13 +23,14 @@ const capabilityBundleHelp = `--bundle accepts the bundle ID's resource ID or it
 matches several, rerun with one of the listed resource IDs.`
 
 const capabilityProfilesHelp = `Changing the capabilities of an App ID makes the provisioning profiles that
-contain it invalid. List them with "asc profiles list --stale-only" and create
-new ones before the next signed build.`
+contain it invalid. List them with "asc bundle-ids profiles list --id
+BUNDLE_RESOURCE_ID --paginate" and create new ones before the next signed build.`
 
 // printCapabilityProfilesNote tells the caller that a successful capability
 // change can invalidate existing provisioning profiles.
-func printCapabilityProfilesNote(d *shared.Deps) {
-	fmt.Fprintln(d.IO.ErrOut, `Note: provisioning profiles that contain this App ID may now be invalid. List them with "asc profiles list --stale-only" and create new ones before the next signed build.`)
+func printCapabilityProfilesNote(d *shared.Deps, bundleID string) {
+	fmt.Fprintf(d.IO.ErrOut, "Note: provisioning profiles that contain this App ID may now be invalid. Check profileState with `asc bundle-ids profiles list --id %s --paginate` and create new ones before the next signed build.\n",
+		shared.ShellQuoteFlagValueOr(bundleID, "BUNDLE_RESOURCE_ID"))
 }
 
 // newBundleIDsCapabilitiesCommand returns the bundle IDs capabilities command group.
@@ -245,7 +246,7 @@ the API cannot create, even when that capability is already enabled.`,
 					capabilityValue, bundleValue, existing.Data.ID, outcome, ifExistsMode)
 			}
 			if changed {
-				printCapabilityProfilesNote(d)
+				printCapabilityProfilesNote(d, resolvedBundle)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -312,7 +313,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("bundle-ids capabilities update: failed to update: %w", err)
 			}
-			printCapabilityProfilesNote(d)
+			printCapabilityProfilesNote(d, "BUNDLE_RESOURCE_ID")
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
@@ -339,7 +340,7 @@ Examples:
 			if err := client.DeleteBundleIDCapability(ctx, id); err != nil {
 				return err
 			}
-			printCapabilityProfilesNote(d)
+			printCapabilityProfilesNote(d, "BUNDLE_RESOURCE_ID")
 			return nil
 		},
 		Result: func(id string) any {

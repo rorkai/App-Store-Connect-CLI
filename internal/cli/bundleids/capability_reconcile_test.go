@@ -621,7 +621,7 @@ func TestReconcileApplyPrintsPartialReceiptOnAPIFailure(t *testing.T) {
 	}
 	runErr := cmd.Run(context.Background())
 	stdout := stdoutBuf.String()
-	if !strings.Contains(stderrBuf.String(), "asc profiles list --stale-only") {
+	if !strings.Contains(stderrBuf.String(), "asc bundle-ids profiles list --id bundle-1 --paginate") {
 		t.Fatalf("stderr = %q, want the provisioning profile note after an applied action", stderrBuf.String())
 	}
 	if runErr == nil || posts != 2 {
@@ -672,7 +672,7 @@ func TestReconcileApplyRefusesWebOnlyCapabilityBeforeWrites(t *testing.T) {
 	}
 	runErr := cmd.Run(context.Background())
 	stdout := stdoutBuf.String()
-	if strings.Contains(stderrBuf.String(), "asc profiles list --stale-only") {
+	if strings.Contains(stderrBuf.String(), "asc bundle-ids profiles list --id bundle-1 --paginate") {
 		t.Fatalf("stderr = %q, want no provisioning profile note when nothing changed", stderrBuf.String())
 	}
 	var reportedErr shared.ReportedError

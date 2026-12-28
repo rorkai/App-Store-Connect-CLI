@@ -116,7 +116,7 @@ func capabilityReconcileCommand(d *shared.Deps, name string, apply bool) *ffcli.
 			if apply {
 				err := applyCapabilityReconcilePlan(requestCtx, client, resolved, plan)
 				if slices.ContainsFunc(plan.Actions, func(action asc.CapabilityReconcileAction) bool { return action.Status == "applied" }) {
-					printCapabilityProfilesNote(d)
+					printCapabilityProfilesNote(d, resolved)
 				}
 				if err != nil {
 					if outputErr := d.PrintOutput(plan, *output.Output, *output.Pretty); outputErr != nil {
