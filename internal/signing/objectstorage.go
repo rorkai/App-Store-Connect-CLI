@@ -369,6 +369,9 @@ type ObjectStorageRotationReport struct {
 	// LeftoverStagedKeys lists staged copies that could not be deleted after
 	// a successful swap. They are ignored by fetches and safe to delete.
 	LeftoverStagedKeys []string
+	// AddedCheckError is set when every fetched artifact was replaced but the
+	// store could not be listed again to confirm that no push added one.
+	AddedCheckError error
 }
 
 // PublishRotation replaces every fetched artifact with its re-encrypted local
@@ -384,7 +387,8 @@ type ObjectStorageRotationReport struct {
 //     generation. If a swap fails, or an artifact was added meanwhile, the
 //     already replaced artifacts are restored from previous, again
 //     conditionally. A write that reports a failure is read back, because it
-//     may have taken effect. If restoration also fails or cannot be
+//     may have taken effect; one that got no answer may still do so later. If
+//     restoration also fails or cannot be
 //     confirmed, the staged copies are kept and the error lists the affected
 //     artifacts and how to finish the rotation.
 //
@@ -458,13 +462,14 @@ func (s *ObjectStorageStore) PublishRotation(ctx context.Context, store Artifact
 	// Phase 3: swap.
 	var swapped []swappedObject
 	for _, object := range pending {
+		sent := ctx.Err() == nil
 		etag, err := s.putObject(ctx, object.key, object.ciphertext, objectWriteCondition{ifMatch: s.observed[object.key].etag})
 		if err != nil {
 			cause := s.writeError(object.key, err)
 			recoveryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), objectStorageRecoveryTimeout)
 			liveETag, landed, readErr := s.readBack(recoveryCtx, object.key, object.sha256)
 			cancel()
-			if readErr != nil {
+			if readErr != nil || (!landed && sent && !isObjectWriteRefused(err)) {
 				return ObjectStorageRotationReport{}, s.rollBackRotation(ctx, cause, swapped, []string{object.key}, previous, staged, rotationID)
 			}
 			if !landed {
@@ -482,8 +487,9 @@ func (s *ObjectStorageStore) PublishRotation(ctx context.Context, store Artifact
 	}
 	// A push that added an artifact during the swap encrypted it with the
 	// current password, so the new password would not open the whole store.
-	if err := s.checkNoArtifactAdded(ctx); err != nil {
-		return ObjectStorageRotationReport{}, s.rollBackRotation(ctx, err, swapped, nil, previous, staged, rotationID)
+	addedErr := s.checkNoArtifactAdded(ctx)
+	if errors.Is(addedErr, ErrObjectStorageConflict) {
+		return ObjectStorageRotationReport{}, s.rollBackRotation(ctx, addedErr, swapped, nil, previous, staged, rotationID)
 	}
 	for _, entry := range swapped {
 		s.observed[entry.object.key] = observedObject{etag: entry.etag, sha256: entry.object.sha256}
@@ -491,7 +497,7 @@ func (s *ObjectStorageStore) PublishRotation(ctx context.Context, store Artifact
 
 	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), objectStorageRecoveryTimeout)
 	defer cancel()
-	return ObjectStorageRotationReport{LeftoverStagedKeys: s.deleteStaged(cleanupCtx, staged)}, nil
+	return ObjectStorageRotationReport{LeftoverStagedKeys: s.deleteStaged(cleanupCtx, staged), AddedCheckError: addedErr}, nil
 }
 
 type swappedObject struct {
@@ -560,11 +566,11 @@ func (s *ObjectStorageStore) rollBackRotation(ctx context.Context, cause error, 
 	}
 	if len(unknown) > 0 {
 		sort.Strings(unknown)
-		states = append(states, "these artifacts could not be read back and may use the current or the new password, or hold another writer's change, so check them before you replace them: "+strings.Join(unknown, ", "))
+		states = append(states, "the outcome of the write is unknown for these artifacts; they may use the current or the new password, or hold another writer's change, so check them before you replace them: "+strings.Join(unknown, ", "))
 	}
 	return fmt.Errorf(
 		"rotation failed: %w; %s; the rest use the current password. "+
-			"The new-password ciphertext of every fetched artifact is staged at <key>%s%s; copy each staged object over its live key to finish the rotation, then delete the staged objects",
+			"The new-password ciphertext of every fetched artifact is staged at <key>%s%s; copy each staged object over its live key to finish the rotation, then delete the staged objects. An artifact without a staged copy was added by another push and keeps the current password",
 		cause, strings.Join(states, "; "), objectStorageStagedMarker, rotationID,
 	)
 }
@@ -745,6 +751,15 @@ func isObjectPreconditionFailed(err error) bool {
 	}
 	var responseError *transporthttp.ResponseError
 	return errors.As(err, &responseError) && responseError.HTTPStatusCode() == http.StatusPreconditionFailed
+}
+
+// isObjectWriteRefused reports whether the service answered that it did not
+// apply a write. Without such an answer the write may still be applied after
+// the object was read back. Restoring the old ciphertext would not prevent
+// that, because equal content usually has an equal entity tag.
+func isObjectWriteRefused(err error) bool {
+	var responseError *transporthttp.ResponseError
+	return errors.As(err, &responseError) && responseError.HTTPStatusCode() >= 400 && responseError.HTTPStatusCode() < 500
 }
 
 func isObjectNotFound(err error) bool {

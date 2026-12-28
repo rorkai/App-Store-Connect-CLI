@@ -267,6 +267,9 @@ func (t *signingSyncObjectRotationTarget) Publish(ctx context.Context, store *si
 	if err != nil {
 		return err
 	}
+	if report.AddedCheckError != nil {
+		fmt.Fprintf(t.stderr, "Warning: every fetched artifact now uses the new password, but could not confirm that no other push added one with the current password: %v\n", report.AddedCheckError)
+	}
 	for _, key := range report.LeftoverStagedKeys {
 		fmt.Fprintf(t.stderr, "Warning: could not delete staged rotation object %s; it is ignored by pulls and safe to delete\n", key)
 	}
