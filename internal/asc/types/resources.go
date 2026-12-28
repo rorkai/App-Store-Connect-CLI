@@ -219,12 +219,18 @@ type Resource[T any] struct {
 	attributesDecoded bool
 	attributesPresent bool
 	attributesNull    bool
+	null              bool
 }
 
 // UnmarshalJSON records whether attributes was absent, null, or present so
 // sparse JSON:API responses can be rendered without inventing an attributes
-// object that Apple did not return.
+// object that Apple did not return. A null resource, as Apple answers for an
+// empty to-one relationship, stays null.
 func (r *Resource[T]) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(data, []byte("null")) {
+		*r = Resource[T]{null: true}
+		return nil
+	}
 	var decoded struct {
 		Type          ResourceType    `json:"type"`
 		ID            string          `json:"id"`
@@ -254,6 +260,9 @@ func (r *Resource[T]) UnmarshalJSON(data []byte) error {
 // MarshalJSON preserves decoded attribute presence while keeping the existing
 // behavior for resources constructed directly by callers.
 func (r Resource[T]) MarshalJSON() ([]byte, error) {
+	if r.null {
+		return []byte("null"), nil
+	}
 	var attributes json.RawMessage
 	if !r.attributesDecoded || r.attributesPresent {
 		if r.attributesNull {

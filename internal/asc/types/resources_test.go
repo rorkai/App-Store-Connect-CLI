@@ -36,6 +36,11 @@ func TestResourcePreservesDecodedAttributesPresence(t *testing.T) {
 		attributes bool
 	}{
 		{
+			name:  "null resource",
+			input: `null`,
+			want:  `null`,
+		},
+		{
 			name:       "absent",
 			input:      `{"type":"apps","id":"app-1"}`,
 			want:       `{"type":"apps","id":"app-1"}`,

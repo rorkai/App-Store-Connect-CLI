@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
@@ -37,5 +38,19 @@ func TestEULANormalizesTerritories(t *testing.T) {
 				t.Fatalf("run error: %v", err)
 			}
 		})
+	}
+}
+
+func TestEULAViewReportsAppWithoutCustomEULA(t *testing.T) {
+	const body = `{"data":null,"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/100000001/endUserLicenseAgreement"}}`
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps/100000001/endUserLicenseAgreement"), asctest.JSON(http.StatusOK, body))
+
+	stdout, _, err := runRootWithDeps(t, stubClient(t, reg), "eula", "view", "--app", "100000001", "--output", "json")
+	if err != nil {
+		t.Fatalf("run error: %v", err)
+	}
+	if got := strings.TrimSpace(stdout); got != body {
+		t.Fatalf("stdout = %s, want %s", got, body)
 	}
 }
