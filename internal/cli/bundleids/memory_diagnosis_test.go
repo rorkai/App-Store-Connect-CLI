@@ -101,3 +101,55 @@ func TestReconcileAcceptsFamilyControlsDistribution(t *testing.T) {
 		t.Fatalf("actions = %+v, want one keep", plan.Actions)
 	}
 }
+
+func TestReconcileNeverRemovesCapabilityWithUnknownValue(t *testing.T) {
+	const access = "com.apple.developer.healthkit.access"
+	for _, test := range []struct {
+		name       string
+		values     []string
+		wantAction string
+	}{
+		{"known and unknown value", []string{"health-records", "unrecognized"}, "keep"},
+		{"only an unknown value", []string{"unrecognized"}, "unmanaged"},
+	} {
+		for _, mode := range []string{"plan", "apply"} {
+			t.Run(test.name+"/"+mode, func(t *testing.T) {
+				var removed []string
+				client := newReconcileClient(t, func(req *http.Request) *http.Response {
+					if req.Method == http.MethodDelete {
+						removed = append(removed, req.URL.Path)
+						return &http.Response{StatusCode: http.StatusNoContent, Header: http.Header{}, Body: http.NoBody}
+					}
+					if strings.HasSuffix(req.URL.Path, "/bundleIdCapabilities") {
+						return reconcileJSON(200, `{"data":[{"type":"bundleIdCapabilities","id":"health-1","attributes":{"capabilityType":"HEALTHKIT"}},{"type":"bundleIdCapabilities","id":"push-1","attributes":{"capabilityType":"PUSH_NOTIFICATIONS"}}]}`)
+					}
+					return reconcileJSON(200, `{"data":{"type":"bundleIds","id":"bundle-1"}}`)
+				})
+				d, out, _ := newReconcileDeps(func() (*asc.Client, error) { return client, nil })
+				args := []string{"--bundle", "bundle-1", "--entitlements", writeEntitlements(t, map[string]any{access: test.values}), "--ignore-unknown", "--allow-remove", "--output", "json"}
+				wantRemoved := ""
+				if mode == "apply" {
+					args = append(args, "--confirm")
+					wantRemoved = "/v1/bundleIdCapabilities/push-1"
+				}
+				if err := capabilityReconcileCommand(d, mode, mode == "apply").ParseAndRun(context.Background(), args); err != nil {
+					t.Fatal(err)
+				}
+				var plan asc.CapabilityReconcilePlan
+				if err := json.Unmarshal(out.Bytes(), &plan); err != nil {
+					t.Fatal(err)
+				}
+				actions := map[string]string{}
+				for _, action := range plan.Actions {
+					actions[action.Capability] = action.Action
+				}
+				if actions["HEALTHKIT"] != test.wantAction || actions["PUSH_NOTIFICATIONS"] != "remove" || actions[""] != "ignored" {
+					t.Fatalf("actions = %+v, want HEALTHKIT %s, push removed and the entitlement reported as ignored", plan.Actions, test.wantAction)
+				}
+				if got := strings.Join(removed, ","); got != wantRemoved {
+					t.Fatalf("removed %q, want %q", got, wantRemoved)
+				}
+			})
+		}
+	}
+}

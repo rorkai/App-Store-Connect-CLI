@@ -168,7 +168,7 @@ func TestReadDesiredEntitlementsMapsCapabilities(t *testing.T) {
 		{
 			name:         "value that a separate capability grants",
 			entitlements: map[string]any{"com.apple.developer.user-fonts": []string{"app-usage", "font-enumeration"}},
-			wantErr:      []string{`unknown value "font-enumeration"`, "--ignore-unknown"},
+			wantErr:      []string{`unknown value "font-enumeration"`, "asc web bundle-ids capabilities list --bundle-id BUNDLE_RESOURCE_ID", "--ignore-unknown"},
 		},
 		{
 			name:         "App Clip link needs no capability",
