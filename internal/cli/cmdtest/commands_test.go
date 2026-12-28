@@ -1286,7 +1286,12 @@ func TestSubscriptionsValidationErrors(t *testing.T) {
 		{
 			name:    "subscriptions pricing availability edit missing territory",
 			args:    []string{"subscriptions", "pricing", "availability", "edit", "--subscription-id", "SUB_ID"},
-			wantErr: "--territories is required",
+			wantErr: "--territories or --all-territories is required",
+		},
+		{
+			name:    "subscriptions pricing availability edit territories with all territories",
+			args:    []string{"subscriptions", "pricing", "availability", "edit", "--subscription-id", "SUB_ID", "--territories", "USA", "--all-territories"},
+			wantErr: "--territories and --all-territories are mutually exclusive",
 		},
 		{
 			name:    "subscriptions pricing availability view missing id",

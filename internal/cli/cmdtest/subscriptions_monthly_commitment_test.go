@@ -109,6 +109,7 @@ func TestSubscriptionsPricingAvailabilityEditMonthlyCommitmentRequiresConfirmati
 	for _, args := range [][]string{
 		{"subscriptions", "pricing", "availability", "edit", "--subscription-id", "sub-1", "--territories", "Norway", "--billing-mode", "monthly-commitment"},
 		{"subscriptions", "pricing", "availability", "edit", "--subscription-id", "sub-1", "--territories", "Norway", "--billing-mode", "monthly-commitment", "--confirm=false"},
+		{"subscriptions", "pricing", "availability", "edit", "--subscription-id", "sub-1", "--all-territories", "--billing-mode", "monthly-commitment"},
 		{"subscriptions", "pricing", "availability", "edit", "--subscription-id", "sub-1", "--territories", "Norway", "--billing-mode", "monthly-commitment", "--confirm", "false"},
 	} {
 		clientRequested = false

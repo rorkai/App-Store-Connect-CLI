@@ -878,7 +878,7 @@ ok subscriptions offers introductory --help
 ok subscriptions offers introductory create --subscription-id X --app X --all-territories --offer-duration X --offer-mode X --number-of-periods X --output X
 ok subscriptions offers introductory create --subscription-id X --app X --all-territories --offer-duration X --offer-mode X --number-of-periods X --pretty
 ok subscriptions offers introductory delete --id X --confirm
-unknown-flag subscriptions pricing availability edit --subscription-id X --all-territories
+ok subscriptions pricing availability edit --subscription-id X --all-territories
 ok subscriptions pricing availability edit --subscription-id X --available-in-new-territories --territories X
 ok subscriptions pricing availability view --subscription-id X
 ok subscriptions pricing equalize --help

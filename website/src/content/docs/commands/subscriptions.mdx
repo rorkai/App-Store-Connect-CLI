@@ -363,7 +363,9 @@ asc subscriptions create \
 
 `asc subscriptions setup` accepts `--review-note` and `--group-level` too. When
 setup finds an existing subscription for the product ID, it stops with a
-conflict if either value differs instead of changing that subscription.
+conflict if either value differs instead of changing that subscription. Pass
+`--all-territories` instead of `--territories` to make the subscription
+available in every territory in Apple's current territory catalog.
 
 ### Get Subscription
 
@@ -903,7 +905,14 @@ asc subscriptions pricing availability view --subscription-id "SUB_ID"
 asc subscriptions pricing availability edit \
   --subscription-id "SUB_ID" \
   --territories "USA,CAN,GBR"
+
+asc subscriptions pricing availability edit \
+  --subscription-id "SUB_ID" \
+  --all-territories
 ```
+
+`--all-territories` selects every territory in Apple's current territory catalog
+and cannot be combined with `--territories`.
 
 **Optional Flags:**
 
@@ -967,7 +976,9 @@ the plan availability resource and fails if they do not match the request.
 **Flags:**
 
 * `--plan-type` - Required: `UPFRONT` or `MONTHLY`
-* `--territories` - Required: the complete desired territory list
+* `--territories` - The complete desired territory list; required unless
+  `--all-territories` is set
+* `--all-territories` - Every territory in Apple's current territory catalog
 * `--available-in-new-territories` - `UPFRONT` plans only. Without it, a new plan
   is created with the setting off, and an existing plan keeps its current setting
 * `--confirm` - Required, because the write can remove territories

@@ -2302,8 +2302,9 @@ func newSubscriptionsAvailabilityEditCommand(d *shared.Deps) *ffcli.Command {
 
 	subID := shared.BindResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or exact current name")
 	appID := addSubscriptionLookupAppFlag(fs)
-	territories := fs.String("territories", "", "Territory IDs, comma-separated")
+	territories := fs.String("territories", "", "Territory inputs (comma-separated; accepts alpha-2, alpha-3, or exact English country names; required unless --all-territories)")
 	lastBool := &lastVisitedBoolFlag{}
+	allTerritories := &bindVisitedBoolFlag(fs, lastBool, "all-territories", "Make the subscription available in every territory in Apple's current territory catalog (mutually exclusive with --territories)").value
 	availableInNewFlag := bindVisitedBoolFlag(fs, lastBool, "available-in-new-territories", "Include new territories automatically")
 	availableInNew := &availableInNewFlag.value
 	billingMode := fs.String("billing-mode", string(subscriptionBillingModeUpfront), "Billing mode: upfront or monthly-commitment")
@@ -2313,28 +2314,25 @@ func newSubscriptionsAvailabilityEditCommand(d *shared.Deps) *ffcli.Command {
 
 	return &ffcli.Command{
 		Name:       "edit",
-		ShortUsage: "asc subscriptions pricing availability edit [flags]",
+		ShortUsage: "asc subscriptions pricing availability edit --subscription-id \"SUB_ID\" (--territories \"US,Canada\" | --all-territories) [flags]",
 		ShortHelp:  "Edit subscription availability in territories.",
 		LongHelp: `Edit subscription availability in territories.
 
 Pass --subscription-id (App Store Connect sets availability by subscription rather than availability ID; for plan-level availability see "asc subscriptions pricing plan-availability set").
 
+--all-territories selects every territory in Apple's current territory catalog
+instead of a --territories list.
+
 Examples:
   asc subscriptions pricing availability edit --subscription-id "SUB_ID" --territories "US,Canada"
+  asc subscriptions pricing availability edit --subscription-id "SUB_ID" --all-territories --available-in-new-territories
   asc subscriptions pricing availability edit --subscription-id "SUB_ID" --billing-mode monthly-commitment --territories "Norway,Germany" --confirm
 
 Confirmation is required when --billing-mode monthly-commitment is selected.`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			var trailingBool *bool
-			switch lastBool.name {
-			case "available-in-new-territories":
-				trailingBool = availableInNew
-			case "confirm":
-				trailingBool = confirm
-			}
-			if err := d.RecoverBoolFlagTailArgs(fs, args, trailingBool); err != nil {
+			if err := d.RecoverBoolFlagTailArgs(fs, args, lastBool.value); err != nil {
 				return err
 			}
 
@@ -2343,12 +2341,16 @@ Confirmation is required when --billing-mode monthly-commitment is selected.`,
 				return d.RequiredFlag("--subscription-id")
 			}
 
+			if (strings.TrimSpace(*territories) != "" || shared.FlagProvided(fs, "territories")) && *allTerritories {
+				fmt.Fprintln(d.IO.ErrOut, "Error: --territories and --all-territories are mutually exclusive")
+				return shared.WithDiagnostic(shared.InvalidValueUsageError("--all-territories"), shared.DiagnosticConflictingInput, "--all-territories")
+			}
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
 				return d.UsageErr(err)
 			}
-			if len(territoryIDs) == 0 {
-				return d.RequiredFlag("--territories")
+			if len(territoryIDs) == 0 && !*allTerritories {
+				return d.RequiredFlagError("--territories", "--territories or --all-territories is required")
 			}
 			normalizedBillingMode, err := normalizeSubscriptionBillingMode(*billingMode)
 			if err != nil {
@@ -2360,7 +2362,7 @@ Confirmation is required when --billing-mode monthly-commitment is selected.`,
 				}
 				var excluded []string
 				territoryIDs, excluded = filterMonthlyCommitmentTerritories(territoryIDs)
-				if len(territoryIDs) == 0 {
+				if len(territoryIDs) == 0 && !*allTerritories {
 					return d.UsageError("no eligible monthly-commitment territories remain after excluding USA")
 				}
 				if !*confirm {
@@ -2377,6 +2379,13 @@ Confirmation is required when --billing-mode monthly-commitment is selected.`,
 			id, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, id)
 			if err != nil {
 				return err
+			}
+
+			if *allTerritories {
+				territoryIDs, _, err = fetchAllTerritoryIDs(ctx, d, client, normalizedBillingMode == subscriptionBillingModeMonthlyCommitment)
+				if err != nil {
+					return fmt.Errorf("subscriptions pricing availability edit: %w", err)
+				}
 			}
 
 			if normalizedBillingMode == subscriptionBillingModeMonthlyCommitment {
