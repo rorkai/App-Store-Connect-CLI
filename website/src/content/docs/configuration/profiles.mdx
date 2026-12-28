@@ -23,7 +23,7 @@ asc auth login \
   --private-key /path/to/AuthKey_ABC123.p8
 ```
 
-This stores the credentials in the keychain (or config file as fallback) with the name "PersonalApp".
+This stores the credentials in the keychain (or config file as fallback) with the name "PersonalApp" and makes it the default profile. Each later login makes the profile it stores the default.
 
 ## Using profiles
 
@@ -186,9 +186,9 @@ asc auth login --name "ClientB" --key-id KEY_B --issuer-id ISSUER_B --private-ke
 # Use Client A credentials
 asc --profile ClientA apps list
 
-# Switch to Client B
-asc auth switch --name ClientB
-asc apps list  # Uses ClientB by default now
+# ClientB is the default because it was stored last. Switch to Client A
+asc auth switch --name ClientA
+asc apps list  # Uses ClientA by default now
 ```
 
 ### CI/CD with environment credentials
