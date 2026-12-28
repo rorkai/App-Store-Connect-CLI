@@ -193,6 +193,8 @@ Examples:
 	})
 }
 
+const declarationNotNeededHint shared.JSONHint = "This app needs no declaration. Answer the encryption question for the build instead with asc builds update --build-id BUILD_ID --uses-non-exempt-encryption=false, or =true if the app uses encryption that is not exempt. To set the answer for later builds, use asc encryption declarations exempt-declare --plist ./Info.plist when the app uses no encryption or only exempt encryption."
+
 func newEncryptionDeclarationsCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("encryption declarations create", flag.ExitOnError)
 
@@ -208,6 +210,13 @@ func newEncryptionDeclarationsCreateCommand(d *shared.Deps) *ffcli.Command {
 		ShortUsage: "asc encryption declarations create --app \"APP_ID\" [flags]",
 		ShortHelp:  "Create a new encryption declaration.",
 		LongHelp: `Create a new encryption declaration.
+
+App Store Connect creates a declaration only when
+--contains-proprietary-cryptography is true, or when
+--contains-third-party-cryptography and --available-on-french-store are both
+true. For any other app, answer the build's encryption question instead with
+asc builds update --uses-non-exempt-encryption, or set it in Info.plist with
+asc encryption declarations exempt-declare.
 
 Examples:
   asc encryption declarations create --app "APP_ID" --app-description "Uses TLS" --contains-proprietary-cryptography=false --contains-third-party-cryptography=true --available-on-french-store=true`,
@@ -237,6 +246,10 @@ Examples:
 			}
 			if !visited["available-on-french-store"] {
 				return d.RequiredFlag("--available-on-french-store")
+			}
+			if !*containsProprietary && (!*containsThirdParty || !*availableOnFrenchStore) {
+				usageErr := d.InvalidUsageError("App Store Connect creates an encryption declaration only with --contains-proprietary-cryptography=true, or with both --contains-third-party-cryptography=true and --available-on-french-store=true")
+				return shared.WithDiagnostic(d.WithUsageHint(usageErr, declarationNotNeededHint), shared.DiagnosticConflictingInput, "--contains-proprietary-cryptography")
 			}
 
 			client, err := d.Client()
