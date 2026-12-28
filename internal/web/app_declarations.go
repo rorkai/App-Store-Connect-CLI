@@ -176,21 +176,8 @@ func (r *medicalDeviceFormResponse) affirmativeRegions() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := medicalDeviceRegistrationInfo(medicalData)
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
+	if _, hasRows := medicalData["registrationInfo"]; !hasRows {
 		return r.countriesOrRegions(), nil
 	}
-	var regions []string
-	for _, value := range rows {
-		row, _ := value.(map[string]any)
-		declaration, _ := row["declaration"].(string)
-		if region := medicalDeviceRegistrationRegion(value); region != "" && strings.EqualFold(strings.TrimSpace(declaration), medicalDeviceDeclarationYes) {
-			regions = append(regions, region)
-		}
-	}
-	slices.Sort(regions)
-	return slices.Compact(regions), nil
+	return medicalDevicePersistedAffirmativeRegions(r)
 }

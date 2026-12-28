@@ -88,8 +88,8 @@ Remove an approved auto-renewable subscription from sale using the same internal
 as App Store Connect. Apple allows this action only for Account Holder users.
 
 A subscription with a monthly commitment has two plans, UPFRONT and MONTHLY.
-Without --plan-availability-id only the UPFRONT plan is removed from sale, and
-a note on stderr names a plan that may still be on sale.
+When both exist, omitting --plan-availability-id removes only the UPFRONT plan
+from sale, and a note on stderr names the other plan if it may still be on sale.
 
 Examples:
   asc web subscriptions availability remove-from-sale --subscription-id "SUB_ID" --confirm
