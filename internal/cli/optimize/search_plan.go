@@ -574,7 +574,7 @@ func normalizedPhraseContains(field, term string) bool {
 func normalizeSearchTerm(value string) string {
 	var builder strings.Builder
 	space := true
-	for _, r := range norm.NFC.String(strings.ToLower(strings.TrimSpace(value))) {
+	for _, r := range strings.ToLower(norm.NFC.String(strings.TrimSpace(value))) {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) || (unicode.IsMark(r) && !space) {
 			builder.WriteRune(r)
 			space = false

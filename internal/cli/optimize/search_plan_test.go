@@ -329,10 +329,11 @@ func TestMetadataCandidateArtifactHonorsKeywordLimitAndDuplicates(t *testing.T) 
 func TestMetadataCandidateArtifactKeepsExistingKeywords(t *testing.T) {
 	report := SearchPlanReport{
 		Locale:   "hi",
-		Metadata: searchMetadataSnapshot{Keywords: "दिन,दान,c++,c,cafe\u0301"},
+		Metadata: searchMetadataSnapshot{Keywords: "दिन,दान,c++,c,cafe\u0301,TAKSI\u0307"},
 		Rows: []SearchPlanRow{
 			{Term: "दीन", Actions: []string{"metadata_candidate"}},
 			{Term: "caf\u00e9", Actions: []string{"metadata_candidate"}},
+			{Term: "TAKS\u0130", Actions: []string{"metadata_candidate"}},
 			{Term: "\u2764\ufe0f", Actions: []string{"metadata_candidate"}},
 		},
 	}
@@ -340,7 +341,7 @@ func TestMetadataCandidateArtifactKeepsExistingKeywords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "locale,keywords\nhi,\"दिन,दान,c++,c,café,दीन\"\n"; string(data) != want {
+	if want := "locale,keywords\nhi,\"दिन,दान,c++,c,café,TAKSİ,दीन\"\n"; string(data) != want {
 		t.Fatalf("metadata candidates = %q, want %q", data, want)
 	}
 }
