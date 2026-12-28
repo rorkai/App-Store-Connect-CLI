@@ -410,7 +410,7 @@ func mergeAppRegistry(existing appRegistryFile, resources []asc.Resource[asc.App
 
 	sortAppRegistryEntries(merged)
 	result.Total = len(merged)
-	return result, appRegistryFile{Apps: merged}, nil
+	return result, appRegistryFile{Apps: merged, unknown: existing.unknown}, nil
 }
 
 func validateUniqueRegistryKeys(apps []appRegistryEntry) error {
