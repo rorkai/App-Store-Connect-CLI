@@ -31,6 +31,20 @@ type lifecycleProfileState struct {
 	// devices already match the enabled device list.
 	otherBundle         string
 	otherProfileCurrent bool
+	// certificates, when set, replaces the JSON items of the certificate lists.
+	certificates string
+	// content, when set, replaces the default content of the profile.
+	content func(profileID string) []byte
+	// createdCertificates are the certificate IDs of the last created profile.
+	createdCertificates []string
+}
+
+func (state *lifecycleProfileState) profileContent() string {
+	content := []byte("profile-" + state.id)
+	if state.content != nil {
+		content = state.content(state.id)
+	}
+	return base64.StdEncoding.EncodeToString(content)
 }
 
 func lifecycleStateAPI(t *testing.T, state *lifecycleProfileState, enabledDevices []string, events *[]string) *asc.Client {
@@ -60,9 +74,11 @@ func lifecycleStateAPI(t *testing.T, state *lifecycleProfileState, enabledDevice
 				return signingFetchJSONResponse(http.StatusOK, `{"data":[]}`)
 			}
 			return signingFetchJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":[{"type":"profiles","id":%q,"attributes":{"name":%q,"profileType":%q,"profileState":"ACTIVE","expirationDate":%q,"profileContent":%q}}]}`,
-				state.id, state.name, state.profile, state.expiration, base64.StdEncoding.EncodeToString([]byte("profile-"+state.id))))
+				state.id, state.name, state.profile, state.expiration, state.profileContent()))
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/certificates" && state.noCertificates:
 			return signingFetchJSONResponse(http.StatusOK, `{"data":[]}`)
+		case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/certificates") && state.certificates != "":
+			return signingFetchJSONResponse(http.StatusOK, `{"data":[`+state.certificates+`]}`)
 		case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/certificates"):
 			return signingFetchJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":[{"type":"certificates","id":"cert-1","attributes":{"serialNumber":"serial-1","certificateType":"IOS_DISTRIBUTION","activated":true,"expirationDate":"2100-01-01T00:00:00Z","certificateContent":%q}}]}`, certificate))
 		case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/devices") && strings.HasPrefix(req.URL.Path, "/v1/profiles/"):
@@ -92,8 +108,12 @@ func lifecycleStateAPI(t *testing.T, state *lifecycleProfileState, enabledDevice
 			state.name = payload.Data.Attributes.Name
 			state.expiration = "2100-01-01T00:00:00Z"
 			state.devices = createDeviceIDs(t, payload)
+			state.createdCertificates = nil
+			for _, certificate := range payload.Data.Relationships.Certificates.Data {
+				state.createdCertificates = append(state.createdCertificates, certificate.ID)
+			}
 			return signingFetchJSONResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"profiles","id":"profile-new","attributes":{"name":%q,"profileType":%q,"profileState":"ACTIVE","expirationDate":%q,"profileContent":%q}}}`,
-				state.name, state.profile, state.expiration, base64.StdEncoding.EncodeToString([]byte("profile-profile-new"))))
+				state.name, state.profile, state.expiration, state.profileContent()))
 		default:
 			t.Fatalf("unexpected request %s %s", req.Method, req.URL.String())
 			return signingFetchJSONResponse(http.StatusInternalServerError, `{}`)
