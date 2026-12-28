@@ -83,7 +83,7 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			args:     []string{"product-pages", "custom-pages", "localizations", "search-keywords", "add", "--localization-id", "loc-1", "--keywords", "alpha"},
 			request:  asctest.POST("/v1/appCustomProductPageLocalizations/loc-1/relationships/searchKeywords").JSONBody(`{"data":[{"type":"appKeywords","id":"alpha"}]}`),
 			body:     `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"Apple conflict detail."}]}`,
-			wantHint: "Hint: Apple accepts only keywords that the latest approved version has in this language. List them with `asc apps search-keywords list --app APP_ID --platform IOS --locale LOCALE` and retry with those.",
+			wantHint: "Hint: Apple accepts only keywords that the latest approved version has in this language. List them with `asc apps search-keywords list --app APP_ID --platform PLATFORM --locale LOCALE` and retry with those.",
 		},
 		{
 			args:     []string{"iap", "versions", "create", "--iap-id", "iap-1"},

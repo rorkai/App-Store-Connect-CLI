@@ -424,7 +424,6 @@ var conflictNextSteps = map[string]string{
 	"asc product-pages custom-pages localizations preview-sets upload":              customPageMediaConflictHint,
 	"asc product-pages experiments treatments localizations preview-sets upload":    treatmentMediaConflictHint,
 	"asc product-pages custom-pages localizations preview-sets sync":                customPageMediaConflictHint,
-	"asc product-pages experiments treatments localizations preview-sets sync":      treatmentMediaConflictHint,
 
 	"asc screenshots delete":                        "App Store Connect changes screenshots only while their App Store version is editable. A version created with --copy-metadata-from has its own localizations and screenshots with different IDs. Find the editable version with `asc versions list --app APP_ID`, then list its screenshots with `asc screenshots list --version VERSION_ID` and delete those.",
 	"asc screenshots upload":                        "Apple changes screenshots only while the App Store version is editable. Check the version's state with `asc versions view --version-id VERSION_ID`, and inspect the current sets with `asc screenshots list --version-localization VERSION_LOCALIZATION_ID` before retrying.",
@@ -484,7 +483,7 @@ var conflictCodeNextSteps = map[string]map[string]string{
 	},
 	"asc product-pages custom-pages localizations search-keywords add": {
 		"STATE_ERROR.NO_RELEASED_LOCALIZATION": "Apple accepts search keywords for a language only after a version with that language is released on the App Store. Check the app's versions and their states with `asc versions list --app APP_ID` and the released version's languages with `asc localizations list --version VERSION_ID`, and retry after a release that includes this language.",
-		"ENTITY_ERROR.RELATIONSHIP.INVALID":    "Apple accepts only keywords that the latest approved version has in this language. List them with `asc apps search-keywords list --app APP_ID --platform IOS --locale LOCALE` and retry with those.",
+		"ENTITY_ERROR.RELATIONSHIP.INVALID":    "Apple accepts only keywords that the latest approved version has in this language. List them with `asc apps search-keywords list --app APP_ID --platform PLATFORM --locale LOCALE` and retry with those.",
 	},
 	"asc asset-library images upload": {
 		"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE": "Another image in this Asset Library already uses this reference name, which Apple derives from the file name when --reference-name is omitted. Find it with `asc asset-library images list --library-id LIBRARY_ID --reference-name NAME` and reuse it, or retry with a different --reference-name.",
