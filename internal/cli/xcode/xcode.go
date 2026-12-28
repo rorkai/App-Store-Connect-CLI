@@ -479,6 +479,9 @@ Examples:
 			})
 			if err != nil {
 				if *timeout > 0 && errors.Is(err, context.DeadlineExceeded) {
+					if directUpload {
+						return shared.MarkTimeoutFlagDeadline(fmt.Errorf("xcode export: timed out after %s while running xcodebuild -exportArchive; the build may already be uploaded, so look for it with `asc builds uploads list --app APP_ID` before you export again with a longer --timeout: %w", timeout.String(), err))
+					}
 					return shared.MarkTimeoutFlagDeadline(fmt.Errorf("xcode export: timed out after %s while running xcodebuild -exportArchive; rerun with a longer --timeout: %w", timeout.String(), err))
 				}
 				return xcodeCommandError("xcode export", err)
