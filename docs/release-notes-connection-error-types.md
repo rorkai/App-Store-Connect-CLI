@@ -9,7 +9,11 @@ still no `http_status`.
 
 When a change was sent and the connection or the time limit ended before the
 answer, the change may already be applied. The error now says so, and the hint
-is to check the current state instead of only to retry.
+is to check the current state instead of only to retry. In the JSON error, the
+message is "The write outcome is unknown; the provider may have applied the
+change." and the hint is "Verify the current state before retrying the write."
+When time ran out, the hint also names the setting that raises the limit. Every
+other connection failure has the message "The request got no answer."
 
 A script that matched `command_failed` for connection failures should accept
 `request_failed`.
