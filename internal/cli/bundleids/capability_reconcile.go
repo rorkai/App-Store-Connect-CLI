@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 
@@ -41,11 +42,13 @@ web read commands in the receipt to inspect links with the correct team and
 Portal resource identity. Do not infer absence from incomplete relationship data.
 
 Existing sub-feature settings, such as broadcast push, are preserved. Removal
-requires --allow-remove and only applies to capability types this mapping knows.
+requires --allow-remove and only applies to capability types this mapping can add.
 
-Known memory-limit requests remain unmanaged and unverified; this CLI cannot
-activate them or establish account approval. Apply refuses these requests before
-any capability write. The debugging entitlement must be removed before distribution.
+The public API lists some capabilities, such as WeatherKit, Time Sensitive
+Notifications and Increased Memory Limit, but cannot add them. They are keep when
+the App ID already has them. Otherwise the action is needsWebSession with the
+"asc web bundle-ids capabilities enable" command that turns them on, and apply
+stops before any change until they are on. Apple's approval still applies.
 
 Examples:
   asc bundle-ids capabilities reconcile plan --bundle "BUNDLE_ID" --entitlements ./App/App.entitlements
@@ -151,10 +154,7 @@ func readDesiredEntitlements(d *shared.Deps, path string, ignoreUnknown bool) ([
 		item, ok := catalog[key]
 		if !ok {
 			if !ignoreUnknown && !needsNoCapability(key) {
-				return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(
-					d.InvalidUsageErrorf("unknown entitlement key %q; pass --ignore-unknown to skip it", key),
-					"The entitlements file has a key this capability mapping does not know. Pass --ignore-unknown to skip unknown keys, or remove them from the file.",
-				), shared.DiagnosticInvalidInput, "--entitlements")
+				return nil, unknownEntitlementError(d, fmt.Sprintf("unknown entitlement key %q", key))
 			}
 			selected = append(selected, desiredEntitlement{spec: entitlementCapability{Key: key}, value: raw[key]})
 			continue
@@ -164,6 +164,13 @@ func readDesiredEntitlements(d *shared.Deps, path string, ignoreUnknown bool) ([
 			return nil, err
 		}
 		if !requested {
+			continue
+		}
+		if value, ok := uncoveredEntitlementValue(item, raw[key]); ok {
+			if !ignoreUnknown {
+				return nil, unknownEntitlementError(d, fmt.Sprintf("unknown value %q for entitlement key %q", value, key))
+			}
+			selected = append(selected, desiredEntitlement{spec: entitlementCapability{Key: key}, value: raw[key]})
 			continue
 		}
 		if key == "com.apple.developer.default-data-protection" {
@@ -195,6 +202,26 @@ func readDesiredEntitlements(d *shared.Deps, path string, ignoreUnknown bool) ([
 		selected = append(selected, desiredEntitlement{spec: item, value: raw[key], identifierLinks: links})
 	}
 	return selected, nil
+}
+
+func unknownEntitlementError(d *shared.Deps, problem string) error {
+	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(
+		d.InvalidUsageErrorf("%s; if it needs a capability, find it with \"asc web bundle-ids capabilities list\", then pass --ignore-unknown to skip it here", problem),
+		"The entitlements file has a key or value this capability mapping does not know. Check whether it needs a Developer Portal capability with asc web bundle-ids capabilities list --bundle-id BUNDLE_RESOURCE_ID, then pass --ignore-unknown to skip it.",
+	), shared.DiagnosticInvalidInput, "--entitlements")
+}
+
+func uncoveredEntitlementValue(item entitlementCapability, value any) (string, bool) {
+	if len(item.Values) == 0 {
+		return "", false
+	}
+	values, _ := entitlementStringArray(value)
+	for _, text := range values {
+		if !slices.Contains(item.Values, text) {
+			return text, true
+		}
+	}
+	return "", false
 }
 
 func entitlementValueRequested(d *shared.Deps, key string, value any, kind entitlementValueKind) (bool, error) {
@@ -235,19 +262,17 @@ func buildCapabilityReconcilePlan(bundleID string, desired []desiredEntitlement,
 	requested := map[string]struct{}{}
 	actions := make([]asc.CapabilityReconcileAction, 0)
 	for _, item := range desired {
-		if item.spec.UnsupportedCapability != "" {
-			guidance := "This CLI does not manage this entitlement; provider availability and approval remain unverified. Inspect the selected Developer Portal team before proceeding."
-			if item.spec.Key == "com.apple.developer.kernel.increased-debugging-memory-limit" {
-				guidance += " Apple limits the debugging entitlement to development, ad hoc and internal TestFlight; remove it before distribution."
+		if capability := item.spec.PortalCapability; capability != "" {
+			current, ok := byType[capability]
+			if alternative, granted := byType[item.spec.ManagedAlternative]; !ok && granted {
+				capability, current, ok = item.spec.ManagedAlternative, alternative, true
 			}
-			requested[item.spec.UnsupportedCapability] = struct{}{}
-			actions = append(actions, asc.CapabilityReconcileAction{Action: "unmanaged", Capability: item.spec.UnsupportedCapability, Entitlement: item.spec.Key, Status: "unverified", Error: guidance})
-			continue
-		}
-		if item.spec.WebCommand != "" {
-			action := asc.CapabilityReconcileAction{Action: "needsWebSession", Entitlement: item.spec.Key}
-			if quotedBundleID, ok := shared.ShellQuote(bundleID); ok {
-				action.Command = item.spec.WebCommand + " --bundle-id " + quotedBundleID + " --confirm"
+			requested[capability] = struct{}{}
+			action := asc.CapabilityReconcileAction{Action: "needsWebSession", Capability: capability, Entitlement: item.spec.Key, Error: item.spec.PortalNote}
+			if ok {
+				action = asc.CapabilityReconcileAction{Action: "keep", Capability: capability, Entitlement: item.spec.Key, CapabilityID: current.ID, Settings: current.Attributes.Settings}
+			} else if quotedBundleID, ok := shared.ShellQuote(bundleID); ok {
+				action.Command = "asc web bundle-ids capabilities enable --capability " + capability + " --bundle-id " + quotedBundleID + " --confirm"
 			} else {
 				action.Error = "bundle ID cannot be safely rendered in a shell command"
 			}
@@ -341,16 +366,20 @@ func listBundleCapabilities(ctx context.Context, client *asc.Client, bundleID st
 }
 
 func applyCapabilityReconcilePlan(ctx context.Context, client *asc.Client, bundleID string, plan *asc.CapabilityReconcilePlan) error {
+	var portalOnly []string
 	for index := range plan.Actions {
 		action := &plan.Actions[index]
-		if action.Action == "unmanaged" && action.Entitlement != "" && action.Status == "unverified" {
-			return fmt.Errorf("entitlement %s remains unmanaged: %s", action.Entitlement, action.Error)
+		if action.Action != "needsWebSession" {
+			continue
 		}
-		if action.Action == "needsWebSession" {
-			action.Status = "failed"
-			action.Error = "requires a web session; run " + action.Command
-			return fmt.Errorf("entitlement %s requires a web session", action.Entitlement)
+		action.Status = "failed"
+		if action.Command != "" {
+			action.Error = strings.TrimSpace(action.Error + " Requires a web session; run " + action.Command)
 		}
+		portalOnly = append(portalOnly, action.Entitlement+": "+action.Error)
+	}
+	if len(portalOnly) > 0 {
+		return fmt.Errorf("nothing was changed; enable these capabilities in the Developer Portal first:\n%s", strings.Join(portalOnly, "\n"))
 	}
 	for index := range plan.Actions {
 		action := &plan.Actions[index]
