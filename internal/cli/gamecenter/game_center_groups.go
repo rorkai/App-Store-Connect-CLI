@@ -67,14 +67,20 @@ Examples:
 		NoSpinner:            true,
 		LookupParent:         gameCenterDetailParent[asc.GameCenterGroupAttributes]("game-center groups list"),
 		FetchPage: func(ctx context.Context, client *asc.Client, gcDetailID string, limit int, next string) (asc.PaginatedResponse, error) {
-			opts := []asc.GCGroupsOption{
-				asc.Limit[asc.GCGroupsOption](limit),
-				asc.NextURL[asc.GCGroupsOption](next),
+			if gcDetailID == "" {
+				return client.GetGameCenterGroups(ctx, asc.NextURL[asc.GCGroupsOption](next))
 			}
-			if gcDetailID != "" {
-				opts = append(opts, asc.WithGCGroupsGameCenterDetailIDs([]string{gcDetailID}))
+			// Apple answers filter[gameCenterDetails] on the groups collection
+			// with a 404 for details that exist. An app has at most one group.
+			group, err := client.GetGameCenterDetailGameCenterGroup(ctx, gcDetailID)
+			if err != nil {
+				return nil, err
 			}
-			return client.GetGameCenterGroups(ctx, opts...)
+			groups := &asc.GameCenterGroupsResponse{Data: []asc.Resource[asc.GameCenterGroupAttributes]{}, Links: group.Links}
+			if group.Data.ID != "" {
+				groups.Data = append(groups.Data, group.Data)
+			}
+			return groups, nil
 		},
 		Deps: d,
 	})
