@@ -26,6 +26,7 @@ const (
 	publishPlanStepExportLocalBuild       = "export_local_build"
 	publishPlanStepUploadBuild            = "upload_build"
 	publishPlanStepWaitForBuildProcessing = "wait_for_build_processing"
+	publishPlanStepAnswerExportCompliance = "answer_export_compliance"
 	publishPlanStepEnsureVersion          = "ensure_version"
 	publishPlanStepApplyMetadata          = "apply_metadata"
 	publishPlanStepAttachBuild            = "attach_build"
@@ -36,9 +37,11 @@ const (
 	publishCompletedStageExport           = "export"
 	publishCompletedStageUpload           = "upload"
 	publishCompletedStageBuildProcessing  = "build_processing"
+	publishCompletedStageExportCompliance = "export_compliance"
 	publishCompletedStageTestNotes        = "test_notes"
 	publishCompletedStageBetaDistribution = "beta_group_distribution"
 	publishFailureStageBuildProcessing    = "build_processing"
+	publishFailureStageExportCompliance   = "export_compliance"
 	publishFailureStageTestNotes          = "test_notes"
 	publishFailureStageBetaDistribution   = "beta_group_distribution"
 	publishFailureStageNotification       = "notification"
@@ -89,6 +92,7 @@ func newPublishTestFlightCommand(d *shared.Deps) *ffcli.Command {
 	timeout := fs.Duration("timeout", 0, "Override upload + processing timeout (e.g., 30m)")
 	testNotes := fs.String("test-notes", "", "What to Test notes for the build")
 	locale := fs.String("locale", "", "Locale for --test-notes (e.g., en-US)")
+	encryption := bindPublishEncryptionFlag(fs)
 	localBuild := bindPublishLocalBuildFlags(fs)
 	output := d.BindOutputFlags(fs)
 
@@ -100,10 +104,17 @@ func newPublishTestFlightCommand(d *shared.Deps) *ffcli.Command {
 
 Steps:
 1. Build locally with Xcode or upload an IPA or macOS PKG (unless --build-id/--build-number is provided)
-2. Wait for processing when needed (--wait, --test-notes, or --submit)
+2. Wait for processing when needed (--wait, --test-notes, --submit, or --uses-non-exempt-encryption)
 3. Stop and return the build metadata with --upload-only, or add the build to specified beta groups
 4. Optionally request build-wide notification with --notify
 5. Optionally submit for beta app review with --submit --confirm
+
+--uses-non-exempt-encryption answers export compliance for a build that has no
+answer yet, which is a build whose Info.plist does not set
+ITSAppUsesNonExemptEncryption. It waits for processing, leaves a build with the
+same answer unchanged, and stops when the build has the opposite answer.
+Without the flag the command never answers for you. An app that answers true
+may also need an encryption declaration (asc encryption declarations).
 
 With --submit and external groups, readiness is checked before changing notes,
 assigning groups or notifying testers. Existing external group assignments are
@@ -127,6 +138,7 @@ Examples:
   asc publish testflight --app "123" --ipa app.ipa --group "External Testers"
   asc publish testflight --app "123" --ipa app.ipa --group "G1,G2" --wait --notify
   asc publish testflight --app "123" --ipa app.ipa --group "External Testers" --submit --confirm
+  asc publish testflight --app "123" --ipa app.ipa --group "External Testers" --uses-non-exempt-encryption false --submit --confirm
   asc publish testflight --app "123" --ipa app.ipa --group "GROUP_ID" --test-notes "Test instructions" --locale "en-US" --wait
   asc publish testflight --app "123" --build-id "BUILD_ID" --group "GROUP_ID" --wait
   asc publish testflight --app "123" --build-number "42" --group "GROUP_ID" --wait`,
@@ -254,6 +266,10 @@ Examples:
 				}
 			}
 
+			encryptionAnswer, err := publishEncryptionAnswer(d, fs, *encryption)
+			if err != nil {
+				return err
+			}
 			if *pollInterval <= 0 {
 				return d.InvalidUsageError("--poll-interval must be greater than 0")
 			}
@@ -477,7 +493,7 @@ Examples:
 				return writePublishFailure(d, *output.Output, *output.Pretty, result, failure)
 			}
 
-			if *wait || testNotesValue != "" || (*submit && !isPublishBuildProcessed(buildResp)) {
+			if *wait || encryptionAnswer != nil || testNotesValue != "" || (*submit && !isPublishBuildProcessed(buildResp)) {
 				cancel()
 				requestCtx, cancel = newPublishRequestCtx()
 				defer cancel()
@@ -500,7 +516,23 @@ Examples:
 				defer cancel()
 			}
 
+			answerExportCompliance := func() error {
+				if encryptionAnswer == nil {
+					return nil
+				}
+				answered, err := answerPublishExportCompliance(requestCtx, d, client, buildResp, *encryptionAnswer)
+				if err != nil {
+					return reportPartialFailure(publishFailureStageExportCompliance, fmt.Errorf("publish testflight: %w", err))
+				}
+				hasProgress = hasProgress || answered
+				completedStages = append(completedStages, publishCompletedStageExportCompliance)
+				return nil
+			}
+
 			if *uploadOnly {
+				if err := answerExportCompliance(); err != nil {
+					return err
+				}
 				attachTestFlightLocalPublishResult(result, localBuildResult)
 				return d.PrintOutput(result, *output.Output, *output.Pretty)
 			}
@@ -512,6 +544,9 @@ Examples:
 			}
 			if err := validatePublishBuildDistribution(buildResp, hasExternalGroups); err != nil {
 				return reportPartialFailure(publishFailureStageBetaDistribution, err)
+			}
+			if err := answerExportCompliance(); err != nil {
+				return err
 			}
 			groupsToAssign := resolvedGroups
 			submissionGroupIDs := resolvedPublishBetaGroupIDs(resolvedGroups)
@@ -672,6 +707,7 @@ func newPublishAppStoreCommand(d *shared.Deps) *ffcli.Command {
 	pollInterval := fs.Duration("poll-interval", shared.PublishDefaultPollInterval, "Polling interval for --wait and build discovery")
 	timeout := fs.Duration("timeout", 0, "Override upload + processing timeout; also applies to submission with --submit (e.g., 30m)")
 	restart := fs.Bool("restart", false, "Ignore the journal of an earlier run of this publish and start from the first step")
+	encryption := bindPublishEncryptionFlag(fs)
 	localBuild := bindPublishLocalBuildFlags(fs)
 	output := d.BindOutputFlags(fs)
 
@@ -683,11 +719,18 @@ func newPublishAppStoreCommand(d *shared.Deps) *ffcli.Command {
 
 Workflow:
 1. Build locally with Xcode or upload an IPA or macOS PKG
-2. Wait for build processing (if --wait)
+2. Wait for build processing (if --wait or --uses-non-exempt-encryption)
 3. Find or create the App Store version
 4. Apply version localization metadata (if --metadata-dir)
 5. Attach the build to the version
 6. Optionally submit for review with --submit --confirm
+
+--uses-non-exempt-encryption answers export compliance for a build that has no
+answer yet, which is a build whose Info.plist does not set
+ITSAppUsesNonExemptEncryption. It waits for processing, leaves a build with the
+same answer unchanged, and stops when the build has the opposite answer.
+Without the flag the command never answers for you. An app that answers true
+may also need an encryption declaration (asc encryption declarations).
 
 If the version is already in a draft review submission that also holds
 subscription items, --submit sends them to App Review with the version: it
@@ -714,6 +757,7 @@ Examples:
   asc publish appstore --app "123" --pkg MacApp.pkg --version 1.2.3 --build-number 42
   asc publish appstore --app "123" --ipa app.ipa --version 1.2.3 --metadata-dir ./metadata --submit --confirm
   asc publish appstore --app "123" --ipa app.ipa --version 1.2.3 --submit --dry-run
+  asc publish appstore --app "123" --ipa app.ipa --version 1.2.3 --uses-non-exempt-encryption false --submit --confirm
   asc publish appstore --app "123" --workspace App.xcworkspace --scheme App --version 1.2.3
   asc publish appstore --app "123" --workspace MacApp.xcworkspace --scheme MacApp --version 1.2.3 --platform MAC_OS --pkg-path .asc/artifacts/MacApp.pkg
   asc publish appstore --app "123" --workspace App.xcworkspace --scheme App --version 1.2.3 --signing-style manual --team-id TEAM_ID
@@ -785,6 +829,11 @@ Examples:
 					return err
 				}
 			}
+			encryptionAnswer, err := publishEncryptionAnswer(d, fs, *encryption)
+			if err != nil {
+				return err
+			}
+			waitForProcessing := *wait || encryptionAnswer != nil
 			if *pollInterval <= 0 {
 				return d.InvalidUsageError("--poll-interval must be greater than 0")
 			}
@@ -917,7 +966,7 @@ Examples:
 			}
 
 			if *dryRun {
-				result := plannedAppStorePublishResult(mode, versionValue, buildNumberValue, *wait, *submit, metadataDirValue != "", localBuildMode, localBuildConfig)
+				result := plannedAppStorePublishResult(mode, versionValue, buildNumberValue, waitForProcessing, encryptionAnswer != nil, *submit, metadataDirValue != "", localBuildMode, localBuildConfig)
 				for i, step := range result.Plan {
 					if run != nil && run.prior.done(step.Name) {
 						result.Plan[i].Status = publishPlanStatusVerify
@@ -943,6 +992,9 @@ Examples:
 				}
 				if *pollInterval != shared.PublishDefaultPollInterval && rerun != "" {
 					rerun += " --poll-interval " + pollInterval.String()
+				}
+				if encryptionAnswer != nil && rerun != "" {
+					rerun += fmt.Sprintf(" --%s %t", publishEncryptionFlag, *encryptionAnswer)
 				}
 				defer func() {
 					if retErr == nil || run.current == "" {
@@ -1016,7 +1068,7 @@ Examples:
 				run.finish(publishPlanStepUploadBuild, !uploaded, reuploadReason)
 			}
 
-			if *wait {
+			if waitForProcessing {
 				run.start(publishPlanStepWaitForBuildProcessing)
 				processed := run.priorDone(publishPlanStepWaitForBuildProcessing) && !uploaded && isPublishBuildProcessed(buildResp)
 				if !processed {
@@ -1030,6 +1082,17 @@ Examples:
 				}
 				if run != nil {
 					run.finish(publishPlanStepWaitForBuildProcessing, processed, fmt.Sprintf("build %s was not processed", buildResp.Data.ID))
+				}
+			}
+
+			if encryptionAnswer != nil {
+				run.start(publishPlanStepAnswerExportCompliance)
+				answered, err := answerPublishExportCompliance(ctx, d, client, buildResp, *encryptionAnswer)
+				if err != nil {
+					return fmt.Errorf("publish appstore: %w", err)
+				}
+				if run != nil {
+					run.finish(publishPlanStepAnswerExportCompliance, !answered, fmt.Sprintf("build %s had no export compliance answer", buildResp.Data.ID))
 				}
 			}
 
@@ -1202,7 +1265,7 @@ Examples:
 	}
 }
 
-func plannedAppStorePublishResult(mode asc.PublishMode, version, buildNumber string, wait, submit, applyMetadata, localBuildMode bool, localBuildConfig publishLocalBuildConfig) *asc.AppStorePublishResult {
+func plannedAppStorePublishResult(mode asc.PublishMode, version, buildNumber string, wait, answerEncryption, submit, applyMetadata, localBuildMode bool, localBuildConfig publishLocalBuildConfig) *asc.AppStorePublishResult {
 	result := &asc.AppStorePublishResult{
 		Mode:         mode,
 		DryRun:       true,
@@ -1211,7 +1274,7 @@ func plannedAppStorePublishResult(mode asc.PublishMode, version, buildNumber str
 		Uploaded:     false,
 		Attached:     false,
 		Submitted:    false,
-		Plan:         plannedAppStorePublishSteps(localBuildMode, mode == asc.PublishModePKGUpload || localBuildConfig.PKGPath != "", wait, submit, applyMetadata),
+		Plan:         plannedAppStorePublishSteps(localBuildMode, mode == asc.PublishModePKGUpload || localBuildConfig.PKGPath != "", wait, answerEncryption, submit, applyMetadata),
 	}
 
 	if !localBuildMode {
@@ -1238,7 +1301,7 @@ func plannedAppStorePublishResult(mode asc.PublishMode, version, buildNumber str
 	return result
 }
 
-func plannedAppStorePublishSteps(localBuildMode, pkgArtifact, wait, submit, applyMetadata bool) []asc.PublishPlanStep {
+func plannedAppStorePublishSteps(localBuildMode, pkgArtifact, wait, answerEncryption, submit, applyMetadata bool) []asc.PublishPlanStep {
 	steps := make([]asc.PublishPlanStep, 0, 8)
 	if localBuildMode {
 		artifactName := "IPA"
@@ -1259,6 +1322,9 @@ func plannedAppStorePublishSteps(localBuildMode, pkgArtifact, wait, submit, appl
 	steps = append(steps, newPublishPlanStep(publishPlanStepUploadBuild, "Upload the "+artifactName+" to App Store Connect and wait for the build record to appear."))
 	if wait {
 		steps = append(steps, newPublishPlanStep(publishPlanStepWaitForBuildProcessing, "Wait for App Store Connect build processing to reach a terminal state."))
+	}
+	if answerEncryption {
+		steps = append(steps, newPublishPlanStep(publishPlanStepAnswerExportCompliance, "Answer export compliance for the build if it has no answer yet."))
 	}
 	steps = append(steps, newPublishPlanStep(publishPlanStepEnsureVersion, "Find the requested App Store version or create it if missing."))
 	if applyMetadata {

@@ -72,7 +72,7 @@ func testFlightNextSteps(d *shared.Deps, fs *flag.FlagSet, appID, version, build
 
 	set := collectSetFlags(fs)
 	args := append([]string{"publish", "testflight"}, selector...)
-	for _, name := range []string{"group", "test-notes", "locale", "poll-interval", "timeout", "output"} {
+	for _, name := range []string{"group", "test-notes", "locale", publishEncryptionFlag, "poll-interval", "timeout", "output"} {
 		if set[name] {
 			args = append(args, "--"+name, d.TypedFlagValue(fs.Lookup(name)))
 		}

@@ -244,7 +244,7 @@ func TestPlannedAppStoreMacOSLocalBuildUsesPKG(t *testing.T) {
 		Scheme: "Demo", Configuration: "Release",
 		ArchivePath: "Demo.xcarchive", PKGPath: "Demo.pkg",
 	}
-	result := plannedAppStorePublishResult(asc.PublishModeLocalBuild, "1.2.3", "42", false, false, false, true, config)
+	result := plannedAppStorePublishResult(asc.PublishModeLocalBuild, "1.2.3", "42", false, false, false, false, true, config)
 	if result.Export == nil || result.Export.PKGPath != "Demo.pkg" || result.Export.IPAPath != "" {
 		t.Fatalf("unexpected planned export: %#v", result.Export)
 	}

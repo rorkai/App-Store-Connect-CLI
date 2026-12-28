@@ -225,6 +225,8 @@ func publishFailureMessage(stage string) string {
 		return "The selected build could not be verified."
 	case publishFailureStageBuildProcessing:
 		return "Build processing could not be verified."
+	case publishFailureStageExportCompliance:
+		return "Export compliance could not be answered."
 	case publishFailureStageTestNotes:
 		return "Test notes could not be saved."
 	case publishFailureStageBetaDistribution:

@@ -1,0 +1,57 @@
+package publish
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+)
+
+const publishEncryptionFlag = "uses-non-exempt-encryption"
+
+func bindPublishEncryptionFlag(fs *flag.FlagSet) *string {
+	return fs.String(publishEncryptionFlag, "", "Answer export compliance for a build that has no answer yet: true or false (waits for processing)")
+}
+
+// publishEncryptionAnswer returns the value of --uses-non-exempt-encryption,
+// or nil when the flag was not passed.
+func publishEncryptionAnswer(d *shared.Deps, fs *flag.FlagSet, value string) (*bool, error) {
+	if !collectSetFlags(fs)[publishEncryptionFlag] {
+		return nil, nil
+	}
+	answer := false
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "true":
+		answer = true
+	case "false":
+	default:
+		return nil, d.InvalidUsageError("--uses-non-exempt-encryption must be 'true' or 'false'")
+	}
+	return &answer, nil
+}
+
+// answerPublishExportCompliance saves answer on a processed build that has no
+// export compliance answer. It reports whether it changed the build, and
+// refuses a build that already carries the opposite answer.
+func answerPublishExportCompliance(ctx context.Context, d *shared.Deps, client *asc.Client, build *asc.BuildResponse, answer bool) (bool, error) {
+	buildID := build.Data.ID
+	if current := build.Data.Attributes.UsesNonExemptEncryption; current != nil {
+		if *current == answer {
+			return false, nil
+		}
+		err := shared.NewValidationError(fmt.Errorf("build %q already has usesNonExemptEncryption=%t, not the requested %t; nothing was changed", buildID, *current, answer))
+		const hint = "Upload a build whose Info.plist sets ITSAppUsesNonExemptEncryption to the right value, or leave out --uses-non-exempt-encryption to continue with the answer the build has."
+		return false, shared.WithDiagnostic(shared.WithRecoveryHints(err, hint, hint), shared.DiagnosticConflictingInput, "--"+publishEncryptionFlag)
+	}
+	updateCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+	if _, err := client.UpdateBuild(updateCtx, buildID, asc.BuildUpdateAttributes{UsesNonExemptEncryption: &answer}); err != nil {
+		return false, fmt.Errorf("answer export compliance for build %q: %w", buildID, err)
+	}
+	build.Data.Attributes.UsesNonExemptEncryption = &answer
+	fmt.Fprintf(d.IO.ErrOut, "Answered export compliance for build %s: usesNonExemptEncryption=%t.\n", shared.SanitizeTerminal(buildID), answer)
+	return true, nil
+}

@@ -147,6 +147,16 @@ asc publish appstore \
   Upload and optionally wait for the build without group distribution or beta review
 </ParamField>
 
+<ParamField path="--uses-non-exempt-encryption" type="true | false">
+  Answer export compliance for a build that has no answer yet, because its
+  `Info.plist` does not set `ITSAppUsesNonExemptEncryption`. Also available on
+  `asc publish appstore`.
+
+  It waits for processing, leaves a build with the same answer unchanged, and
+  stops when the build already has the opposite answer. Without the flag, the
+  command never answers for you.
+</ParamField>
+
 ## 1.0 migration note
 
 If older automation still invokes the deprecated `asc release run`, replace it with
