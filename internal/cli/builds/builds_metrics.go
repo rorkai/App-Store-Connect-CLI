@@ -33,7 +33,7 @@ func newBuildsMetricsBetaUsagesCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("metrics beta-usages", flag.ExitOnError)
 
 	selectors := bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{})
-	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
+	limit := fs.Int("limit", 0, "No effect: App Store Connect returns one total for the build")
 	next := fs.String("next", "", shared.NextFlagUsage)
 	output := d.BindOutputFlags(fs)
 
@@ -45,8 +45,7 @@ func newBuildsMetricsBetaUsagesCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc builds metrics beta-usages --build-id "BUILD_ID"
-  asc builds metrics beta-usages --app "123456789" --latest
-  asc builds metrics beta-usages --app "123456789" --latest --limit 50`,
+  asc builds metrics beta-usages --app "123456789" --latest`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -61,6 +60,10 @@ Examples:
 				}
 			} else if err := selectors.validateNextPageSelectorFlags(); err != nil {
 				return fmt.Errorf("builds metrics beta-usages: %w", err)
+			}
+
+			if *limit != 0 {
+				fmt.Fprintln(d.IO.ErrOut, "Note: --limit has no effect here: App Store Connect returns one total for the build.")
 			}
 
 			client, err := d.Client()
@@ -79,12 +82,7 @@ Examples:
 				}
 			}
 
-			opts := []asc.BetaBuildUsagesOption{
-				asc.Limit[asc.BetaBuildUsagesOption](*limit),
-				asc.NextURL[asc.BetaBuildUsagesOption](*next),
-			}
-
-			resp, err := client.GetBuildBetaUsagesMetrics(requestCtx, buildID, opts...)
+			resp, err := client.GetBuildBetaUsagesMetrics(requestCtx, buildID, asc.NextURL[asc.BetaBuildUsagesOption](*next))
 			if err != nil {
 				return fmt.Errorf("builds metrics beta-usages: failed to fetch: %w", err)
 			}
