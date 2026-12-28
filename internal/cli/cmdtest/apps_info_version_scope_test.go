@@ -1,10 +1,14 @@
 package cmdtest
 
 import (
+	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	cmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
@@ -247,6 +251,66 @@ func TestAppsInfoViewCursorHonorsPlatformAndStateFilters(t *testing.T) {
 				}
 			} else if err == nil || stdout != "" || count != 1 || !strings.Contains(err.Error()+stderr, "does not match "+test.flag) {
 				t.Fatalf("stdout=%q stderr=%q err=%v requests=%d, want filter refusal", stdout, stderr, err, count)
+			}
+		})
+	}
+}
+
+func TestAppsInfoEditVersionSelectorsHonorPlatformAndStateFilters(t *testing.T) {
+	const version = `{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.0","appStoreState":"PREPARE_FOR_SUBMISSION","appVersionState":"PREPARE_FOR_SUBMISSION"},"relationships":{"app":{"data":{"type":"apps","id":"100000001"}}}}`
+	for _, test := range []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{"app and version ID on another platform", []string{"--app", "100000001", "--version-id", "version-1", "--platform", "MAC_OS"}, `is on platform "IOS", not MAC_OS`},
+		{"version ID alone in another state", []string{"--version-id", "version-1", "--state", "READY_FOR_SALE"}, "is PREPARE_FOR_SUBMISSION, not READY_FOR_SALE"},
+		{"version number in another state", []string{"--app", "100000001", "--version", "1.0", "--platform", "IOS", "--state", "READY_FOR_SALE"}, "is PREPARE_FOR_SUBMISSION, not READY_FOR_SALE"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.Method + " " + req.URL.Path {
+				case "GET /v1/appStoreVersions/version-1":
+					return cloudKitJSONResponse(http.StatusOK, `{"data":`+version+`}`), nil
+				case "GET /v1/apps/100000001/appStoreVersions":
+					return cloudKitJSONResponse(http.StatusOK, `{"data":[`+version+`]}`), nil
+				}
+				return nil, fmt.Errorf("unexpected request after the version was read: %s %s", req.Method, req.URL)
+			}))
+			_, stderr, err := runCommand(t, append([]string{"apps", "info", "edit", "--locale", "en-US", "--whats-new", "Fixes"}, test.args...))
+			if err == nil || !strings.Contains(err.Error()+stderr, test.wantErr) {
+				t.Fatalf("err=%v stderr=%q, want %q", err, stderr, test.wantErr)
+			}
+		})
+	}
+}
+
+func TestAppsInfoEditRejectsTwoSpellingsOfOneLocale(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"en-US.json", "EN-us.json"} {
+		writeFile(t, filepath.Join(dir, name), `{"description":"`+name+`"}`)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name string
+		args []string
+		want string
+		skip bool
+	}{
+		{"files", []string{"--from-dir", dir}, "duplicate locale", len(entries) < 2},
+		{"list", []string{"--locales", "en-US,EN-us", "--description", "New"}, "--locales names EN-us more than once", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if test.skip {
+				t.Skip("needs a case-sensitive file system")
+			}
+			_, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), append([]string{"apps", "info", "edit", "--app", "100000001"}, test.args...)...)
+			if code != cmd.ExitUsage || !strings.Contains(stderr, test.want) {
+				t.Fatalf("code=%d stderr=%q, want %q", code, stderr, test.want)
 			}
 		})
 	}
