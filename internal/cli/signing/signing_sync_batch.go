@@ -132,6 +132,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 	}
 	// beforeProfileCreate runs every local and repository check for one
 	// target's profile creation before App Store Connect is changed.
+	var fileCount signingPushFileCount
 	beforeProfileCreate := func(bundleID string) func(profileCreatePlan) error {
 		return func(plan profileCreatePlan) error {
 			if identity != nil {
@@ -142,6 +143,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 			if err := prepareRepository(); err != nil {
 				return err
 			}
+			plannedPaths := []string{signingSyncBatchProfilePath(bundleID, options.ProfileType, "new")}
 			for _, certificate := range plan.Certificates {
 				certificateContent, err := decodeBase64Content("certificate", certificate.Attributes.CertificateContent)
 				if err != nil {
@@ -151,6 +153,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 				if _, err := preflightSigningSyncLegacyArtifact(store, relPath, certificateContent, options.Password); err != nil {
 					return fmt.Errorf("preflight certificate destination: %w", err)
 				}
+				plannedPaths = append(plannedPaths, relPath)
 			}
 			ownContextPath := ""
 			if identity != nil {
@@ -167,6 +170,14 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 					return fmt.Errorf("preflight signing identity context: %w", err)
 				}
 				ownContextPath = artifacts.BindingPath
+				plannedPaths = append(plannedPaths, artifacts.IdentityPath, artifacts.BindingPath)
+			}
+			superseded, err := supersededProfileArtifacts(store, options.Password, bundleID, options.ProfileType, plan.ReplacedProfileID, "")
+			if err != nil {
+				return err
+			}
+			if err := fileCount.check(store, plannedPaths, superseded); err != nil {
+				return err
 			}
 			contexts, err := identityContextsForProfile(store, options.Password, plan.ReplacedProfileID, "", ownContextPath)
 			if err != nil {
@@ -314,6 +325,9 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 					}
 					profileExtension := shared.ProvisioningProfileExtension("", options.ProfileType)
 					profilePath := filepath.Join("profiles", profileDirectoryName(options.ProfileType), safeFileName(plan.ProfileName, "profile")+profileExtension)
+					if err := new(signingPushFileCount).check(store, newCertificateRepositoryPaths(profilePath), nil); err != nil {
+						return err
+					}
 					return preflightSigningAssetDestinationsForProfile(store, plan, options.ProfileType, profilePath)
 				},
 				BeforeCreate: beforeProfileCreate(bundleID),
@@ -461,7 +475,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 	}
 
 	commitMessage := fmt.Sprintf("Update signing assets for %s (%d targets)", options.ProfileType, len(targets))
-	if err := transport.Publish(ctx, store, commitMessage); err != nil {
+	if err := publishSigningPush(ctx, transport, store, commitMessage); err != nil {
 		return partial(err, targets)
 	}
 	fmt.Fprintln(d.IO.ErrOut, "Done")

@@ -170,3 +170,48 @@ func TestSigningSyncDeviceRefreshRefusesToOrphanStoredIdentity(t *testing.T) {
 		t.Fatalf("mutations = %v, want none", got)
 	}
 }
+
+func TestSigningSyncPushRefusesMoreFilesThanPullAccepts(t *testing.T) {
+	remoteURL, _ := newSigningSyncBareRemote(t)
+	t.Setenv(signingSyncPasswordEnvVar, "repository-password")
+	seed := &signingpkg.GitStore{RepoURL: remoteURL, LocalDir: filepath.Join(t.TempDir(), "seed"), Branch: "main"}
+	t.Cleanup(func() { _ = seed.Cleanup() })
+	if err := seed.Clone(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.WriteEncryptedFile("certs/distribution/0.cer", []byte("certificate"), "repository-password"); err != nil {
+		t.Fatal(err)
+	}
+	ciphertext, err := seed.ReadEncryptedArtifact("certs/distribution/0.cer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for index := 1; index < maxEncryptedSigningFiles; index++ {
+		if err := seed.WriteEncryptedArtifact(fmt.Sprintf("certs/distribution/%d.cer", index), ciphertext); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := seed.CommitAndPush(context.Background(), "fill the repository"); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []struct {
+		name  string
+		state *lifecycleProfileState
+		args  []string
+	}{
+		{name: "existing profile", state: &lifecycleProfileState{id: "profile-old", name: "Store", profile: "IOS_APP_STORE", expiration: "2100-01-01T00:00:00Z"}},
+		{name: "new profile", state: &lifecycleProfileState{profile: "IOS_APP_STORE"}, args: []string{"--create-missing"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var events []string
+			err := runLifecyclePush(t, lifecycleStateAPI(t, test.state, nil, &events), remoteURL, "IOS_APP_STORE", test.args...)
+			if err == nil || !strings.Contains(err.Error(), "258 files") {
+				t.Fatalf("error = %v, want the file limit", err)
+			}
+			if got := mutationEvents(events); len(got) != 0 {
+				t.Fatalf("mutations = %v, want none", got)
+			}
+		})
+	}
+}

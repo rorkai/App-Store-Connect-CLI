@@ -32,6 +32,63 @@ func fetchSigningPushRepository(ctx context.Context, transport signingSyncTransp
 	return nil
 }
 
+// signingPushFileCount counts the files a push would leave in the repository,
+// before it writes any, across all of its targets.
+type signingPushFileCount struct {
+	planned map[string]struct{}
+	removed map[string]struct{}
+}
+
+// check adds the paths one target writes and removes. It refuses a repository
+// with more files than pull accepts.
+func (count *signingPushFileCount) check(store *signingpkg.GitStore, planned, removed []string) error {
+	if count.planned == nil {
+		count.planned = make(map[string]struct{})
+		count.removed = make(map[string]struct{})
+	}
+	for _, path := range planned {
+		count.planned[canonicalSigningPullPath(path)] = struct{}{}
+	}
+	for _, path := range removed {
+		count.removed[canonicalSigningPullPath(path)] = struct{}{}
+	}
+	existing, err := store.ListEncryptedFiles()
+	if err != nil {
+		return err
+	}
+	total := len(count.planned)
+	for _, path := range existing {
+		canonical := canonicalSigningPullPath(path)
+		_, replaced := count.planned[canonical]
+		_, gone := count.removed[canonical]
+		if !replaced && !gone {
+			total++
+		}
+	}
+	if total > maxEncryptedSigningFiles {
+		return fmt.Errorf("the signing repository would contain %d files; pull accepts at most %d", total, maxEncryptedSigningFiles)
+	}
+	return nil
+}
+
+// newCertificateRepositoryPaths are the files a push adds together with a
+// certificate that does not exist yet, under stand-in names.
+func newCertificateRepositoryPaths(profilePath string) []string {
+	return []string{profilePath, "certs/new.cer", "identities/new.p12"}
+}
+
+// publishSigningPush publishes the store unless pull would refuse its size.
+func publishSigningPush(ctx context.Context, transport signingSyncTransport, store *signingpkg.GitStore, message string) error {
+	files, err := store.ListEncryptedFiles()
+	if err != nil {
+		return err
+	}
+	if err := checkEncryptedSigningRepositorySize(store, files); err != nil {
+		return err
+	}
+	return transport.Publish(ctx, store, message)
+}
+
 // identityContextsForProfile returns the stored identity contexts that point
 // at a profile artifact this push replaces: the profile with replacedProfileID
 // or the artifact at profilePath. Pull rejects the whole repository when such a

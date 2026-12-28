@@ -263,6 +263,17 @@ func signingLifecycleReplacedProfileID(lifecycle *asc.SigningSyncProfileLifecycl
 // the target-scoped batch path that embeds that ID, so artifacts of other
 // profiles are never touched.
 func removeSupersededProfileArtifacts(store *signingpkg.GitStore, password, bundleID, profileType, replacedProfileID, keepPath string) ([]string, error) {
+	selected, err := supersededProfileArtifacts(store, password, bundleID, profileType, replacedProfileID, keepPath)
+	if err != nil || len(selected) == 0 {
+		return nil, err
+	}
+	if err := removeEncryptedSigningFiles(store, selected); err != nil {
+		return nil, err
+	}
+	return selected, nil
+}
+
+func supersededProfileArtifacts(store *signingpkg.GitStore, password, bundleID, profileType, replacedProfileID, keepPath string) ([]string, error) {
 	replacedProfileID = strings.TrimSpace(replacedProfileID)
 	if store == nil || replacedProfileID == "" {
 		return nil, nil
@@ -293,12 +304,6 @@ func removeSupersededProfileArtifacts(store *signingpkg.GitStore, password, bund
 		case metadata.Version == 0 && (canonical == batchPath || canonical == batchLegacyPath):
 			selected = append(selected, file)
 		}
-	}
-	if len(selected) == 0 {
-		return nil, nil
-	}
-	if err := removeEncryptedSigningFiles(store, selected); err != nil {
-		return nil, err
 	}
 	return selected, nil
 }
