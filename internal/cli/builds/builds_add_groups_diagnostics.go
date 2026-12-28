@@ -226,7 +226,7 @@ func externalBetaStateGuidance(buildID, state string) []string {
 			"Or upload a replacement macOS build: asc builds upload --app \"APP_ID\" --pkg \"PATH_TO_PKG\" --version \"VERSION\" --build-number \"BUILD_NUMBER\"",
 		}
 	case "IN_EXPORT_COMPLIANCE_REVIEW":
-		return []string{fmt.Sprintf("Re-check the state and retry after review finishes: asc builds info --build-id %q", buildID)}
+		return []string{fmt.Sprintf("Re-check the state and retry after review finishes: asc builds build-beta-detail view --build-id %q", buildID)}
 	case "EXPIRED":
 		return []string{"Pick a build that has not expired: asc builds list --app \"APP_ID\" --limit 5"}
 	case "BETA_REJECTED":

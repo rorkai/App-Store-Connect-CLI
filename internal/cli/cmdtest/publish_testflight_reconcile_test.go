@@ -33,6 +33,7 @@ func TestPublishTestflightPreflightsAndReconcilesExternalRelease(t *testing.T) {
 		{name: "build for internal testing only", submit: true, noNotify: true, failure: "INTERNAL_ONLY"},
 		{name: "terminal detail EXPIRED", submit: true, failure: "EXPIRED"},
 		{name: "terminal detail NOT_APPLICABLE", submit: true, failure: "NOT_APPLICABLE"},
+		{name: "terminal detail PROCESSING_EXCEPTION", submit: true, failure: "PROCESSING_EXCEPTION"},
 		{name: "without submit"},
 		{name: "existing review rejected", submit: true, noNotify: true, failure: "rejected"},
 		{name: "missing export compliance", submit: true, noNotify: true, failure: "export compliance"},
@@ -60,7 +61,7 @@ func TestPublishTestflightPreflightsAndReconcilesExternalRelease(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ready, assigned, submitted := false, false, false
 			writes, buildReads, ownerReads, detailReads := 0, 0, 0, 0
-			terminalDetail := tc.failure == "EXPIRED" || tc.failure == "NOT_APPLICABLE"
+			terminalDetail := tc.failure == "EXPIRED" || tc.failure == "NOT_APPLICABLE" || tc.failure == "PROCESSING_EXCEPTION"
 			pendingNotes := tc.failure == "unknown_delivery" || terminalDetail
 			if pendingNotes {
 				assigned = true

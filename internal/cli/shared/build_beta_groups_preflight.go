@@ -94,7 +94,12 @@ func WaitForSettledExternalBuildState(ctx context.Context, stderr io.Writer, cli
 
 	waitCtx, cancel := context.WithTimeout(ctx, externalStateWaitLimit)
 	defer cancel()
+	alreadyRead := true
 	_, err = asc.PollUntilTolerant(waitCtx, pollInterval, func(pollCtx context.Context) (struct{}, bool, error) {
+		if alreadyRead {
+			alreadyRead = false
+			return struct{}{}, false, nil
+		}
 		next, err := client.GetBuildBuildBetaDetail(pollCtx, buildID)
 		if err != nil {
 			return struct{}{}, false, err
@@ -373,7 +378,7 @@ func evaluateBuildBetaGroupExternalState(buildID string, attributes asc.BuildAtt
 	case externalBetaStateInExportComplianceRev:
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s is in export-compliance review (externalBuildState %s), so external beta groups cannot be assigned yet", buildID, state),
-			Fix:     fmt.Sprintf("Re-check the state and retry once review finishes: asc builds info --build-id %q", buildID),
+			Fix:     fmt.Sprintf("Re-check the state and retry once review finishes: asc builds build-beta-detail view --build-id %q", buildID),
 		}, true
 	case externalBetaStateExpired:
 		return buildBetaGroupPrecondition{
@@ -396,7 +401,7 @@ func evaluateBuildBetaGroupExternalState(buildID string, attributes asc.BuildAtt
 	case externalBetaStateNotReadyForTesting:
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s is not ready for external testing (externalBuildState %s), so external beta groups cannot be assigned yet", buildID, state),
-			Fix:     fmt.Sprintf("Re-check the current build state, then retry: asc builds info --build-id %q", buildID),
+			Fix:     fmt.Sprintf("Re-check the current build state, then retry: asc builds build-beta-detail view --build-id %q", buildID),
 		}, true
 	case externalBetaStateWaitingForBetaReview, externalBetaStateInBetaReview,
 		externalBetaStateReadyForBetaTesting, externalBetaStateReadyForTesting, externalBetaStateInBetaTesting, externalBetaStateBetaApproved:
@@ -438,7 +443,7 @@ func unknownBuildStatePrecondition(buildID, reason string) (buildBetaGroupPrecon
 func unknownExternalStatePrecondition(buildID, reason string) (buildBetaGroupPrecondition, bool) {
 	return buildBetaGroupPrecondition{
 		Summary: fmt.Sprintf("builds add-groups: cannot prove build %s is ready for external beta-group assignment: %s", buildID, reason),
-		Fix:     fmt.Sprintf("Re-check the current build state, then retry: asc builds info --build-id %q", buildID),
+		Fix:     fmt.Sprintf("Re-check the current build state, then retry: asc builds build-beta-detail view --build-id %q", buildID),
 	}, true
 }
 
