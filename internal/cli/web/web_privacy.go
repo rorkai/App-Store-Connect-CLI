@@ -1190,6 +1190,21 @@ func parsePrivacyDeclarationFile(d *shared.Deps, path string) (privacyDeclaratio
 	return declarationFromTupleSet(tuples), nil
 }
 
+// privacyFileUsageError reports a --file that cannot be read or is not a
+// privacy declaration.
+func privacyFileUsageError(d *shared.Deps, err error) error {
+	code, ok := shared.LocalFileDiagnostic(err, shared.DiagnosticFileInvalidFormat)
+	usageErr := d.UsageErr(err)
+	if !ok {
+		return usageErr
+	}
+	hint := shared.JSONHint("Check the --file path. Write a declaration file with asc web privacy pull --app APP_ID --out FILE.")
+	if code == shared.DiagnosticFileInvalidFormat {
+		hint = "The --file JSON is not a valid privacy declaration: " + privacyDeclarationShape + "."
+	}
+	return shared.WithJSONRecoveryHint(shared.WithDiagnostic(usageErr, code, "--file"), hint)
+}
+
 // privacyDeclarationShape states the declaration file format. It follows a
 // field or type error, because the decoder only names the first field it
 // rejects and a hand-written file often differs in several.
@@ -1930,11 +1945,11 @@ Examples:
 
 			declaration, err := parsePrivacyDeclarationFile(d, resolvedFilePath)
 			if err != nil {
-				return d.UsageErr(err)
+				return privacyFileUsageError(d, err)
 			}
 			desiredTuples, err := declarationToTupleSet(declaration)
 			if err != nil {
-				return d.UsageErr(err)
+				return privacyFileUsageError(d, err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
@@ -2035,11 +2050,11 @@ Examples:
 
 			declaration, err := parsePrivacyDeclarationFile(d, resolvedFilePath)
 			if err != nil {
-				return d.UsageErr(err)
+				return privacyFileUsageError(d, err)
 			}
 			desiredTuples, err := declarationToTupleSet(declaration)
 			if err != nil {
-				return d.UsageErr(err)
+				return privacyFileUsageError(d, err)
 			}
 
 			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)

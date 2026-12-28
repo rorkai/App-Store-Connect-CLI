@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -3087,5 +3088,35 @@ func TestPrivacyApplyConvergedRejectsResidualSkippedDeletes(t *testing.T) {
 		Adds: []privacyPlanChange{{Key: "A|P|DATA_LINKED_TO_YOU"}},
 	}, clean) {
 		t.Fatal("a residual executable change is not convergence")
+	}
+}
+
+func TestWebPrivacyPlanNamesTheRejectedFile(t *testing.T) {
+	invalid := filepath.Join(t.TempDir(), "privacy.json")
+	if err := os.WriteFile(invalid, []byte(`{"schemaVersion":1,"dataUsages":[{"categories":["EMAIL_ADDRESS"]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name, file, wantHint string
+		wantCode             shared.DiagnosticCode
+	}{
+		{name: "missing", file: filepath.Join(t.TempDir(), "missing.json"), wantCode: shared.DiagnosticFileNotFound, wantHint: "asc web privacy pull --app APP_ID --out FILE"},
+		{name: "wrong field", file: invalid, wantCode: shared.DiagnosticFileInvalidFormat, wantHint: `only "category"`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			d, _, _ := newWebTestDeps()
+			cmd := newWebPrivacyPlanCommand(d)
+			if err := cmd.FlagSet.Parse([]string{"--app", "123456789", "--file", test.file}); err != nil {
+				t.Fatal(err)
+			}
+			err := cmd.Exec(context.Background(), nil)
+			diagnostic, _ := shared.DiagnosticFromError(err)
+			if !errors.Is(err, flag.ErrHelp) || diagnostic.Code != test.wantCode || diagnostic.Parameter != "--file" {
+				t.Fatalf("err = %v, diagnostic = %+v, want usage error %q for --file", err, diagnostic, test.wantCode)
+			}
+			if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, test.wantHint) {
+				t.Fatalf("JSON hint = %q, want %q", hint, test.wantHint)
+			}
+		})
 	}
 }
