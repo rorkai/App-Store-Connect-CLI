@@ -372,7 +372,7 @@ func TestWebReviewSandboxEntitlementsRefusesBeforeWriting(t *testing.T) {
 		{
 			name:    "a version without App Review details",
 			prepare: func(f *sandboxEntitlementsFixture) { f.reviewDetailID = "" },
-			wantErr: "asc review details-create --version-id version-1 --contact-first-name NAME --contact-email EMAIL --contact-phone PHONE",
+			wantErr: "asc review details-create --version-id version-1 --contact-first-name NAME --contact-phone PHONE",
 		},
 		{
 			name:        "an entitlement key outside the catalog",
