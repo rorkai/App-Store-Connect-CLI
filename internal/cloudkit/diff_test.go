@@ -298,6 +298,12 @@ RECORD TYPE Legacy (
 			want:      []asc.CloudKitSchemaChange{{RecordType: "Metric", Field: "p", Kind: ChangeFieldTypeChanged, Severity: SeverityBreaking, Detail: "NUMBER PREFERRED AS INT64 -> NUMBER PREFERRED AS DOUBLE"}},
 		},
 		{
+			name:      "index dropped while NUMBER gains PREFERRED AS",
+			deployed:  "RECORD TYPE Metric (\n n NUMBER QUERYABLE\n);",
+			candidate: "RECORD TYPE Metric (\n n NUMBER PREFERRED AS DOUBLE\n);",
+			want:      []asc.CloudKitSchemaChange{{RecordType: "Metric", Field: "n", Kind: ChangeIndexRemoved, Severity: SeverityBreaking, Detail: "QUERYABLE"}},
+		},
+		{
 			name:      "system field retyped while production omits it",
 			candidate: "RECORD TYPE Article (\n \"___createTime\" TIMESTAMP SORTABLE,\n \"___modTime\" STRING,\n title STRING QUERYABLE SEARCHABLE,\n views INT64,\n tags LIST<STRING>\n);\nRECORD TYPE Legacy ( note STRING );",
 			want:      []asc.CloudKitSchemaChange{{RecordType: "Article", Field: "___modTime", Kind: ChangeFieldTypeChanged, Severity: SeverityBreaking, Detail: "TIMESTAMP -> STRING"}},

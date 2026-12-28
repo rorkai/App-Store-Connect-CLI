@@ -234,8 +234,11 @@ func compareSchemas(from, to schemaModel, toIsProduction bool) []asc.CloudKitSch
 				continue
 			}
 			if cand.typ != dep.typ {
-				add(name, field, ChangeFieldTypeChanged, dep.typ+" -> "+cand.typ, dep.typ != "NUMBER" || !strings.HasPrefix(cand.typ, "NUMBER PREFERRED AS "))
-				continue
+				breaking := dep.typ != "NUMBER" || !strings.HasPrefix(cand.typ, "NUMBER PREFERRED AS ")
+				add(name, field, ChangeFieldTypeChanged, dep.typ+" -> "+cand.typ, breaking)
+				if breaking {
+					continue
+				}
 			}
 			for _, opt := range dep.options {
 				if !slices.Contains(cand.options, opt) {
