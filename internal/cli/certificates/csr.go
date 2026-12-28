@@ -186,6 +186,14 @@ func generateCSRFiles(d *shared.Deps, opts csrGenerateOptions) (*csrGenerateResu
 		}
 	}
 
+	alias, err := shared.OutputPathsAlias(d.OSPath(keyOutValue), d.OSPath(csrOutValue))
+	if err != nil {
+		return nil, nil, fmt.Errorf("compare --key-out and --csr-out: %w", err)
+	}
+	if alias {
+		return nil, nil, d.InvalidUsageError("--key-out and --csr-out must be different paths")
+	}
+
 	privateKey, err := rsa.GenerateKey(rand.Reader, opts.KeySize)
 	if err != nil {
 		return nil, nil, fmt.Errorf("generate key: %w", err)
