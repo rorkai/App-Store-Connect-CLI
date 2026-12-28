@@ -331,7 +331,12 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 					}
 					profileExtension := shared.ProvisioningProfileExtension("", options.ProfileType)
 					profilePath := filepath.Join("profiles", profileDirectoryName(options.ProfileType), safeFileName(plan.ProfileName, "profile")+profileExtension)
-					if err := new(signingPushFileCount).check(store, stored.newCertificateRepositoryPaths(profilePath, bundleID, options.ProfileType), nil); err != nil {
+					superseded, err := supersededProfileArtifacts(store, stored, bundleID, options.ProfileType, plan.Replaced, "")
+					if err != nil {
+						return err
+					}
+					newProfilePath := signingSyncBatchProfilePath(bundleID, options.ProfileType, "new")
+					if err := new(signingPushFileCount).check(store, stored.newCertificateRepositoryPaths(newProfilePath, bundleID, options.ProfileType), superseded); err != nil {
 						return err
 					}
 					return preflightSigningAssetDestinationsForProfile(store, plan, options.ProfileType, profilePath)

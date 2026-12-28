@@ -75,6 +75,8 @@ func lifecycleStateAPI(t *testing.T, state *lifecycleProfileState, enabledDevice
 			}
 			return signingFetchJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":[{"type":"profiles","id":%q,"attributes":{"name":%q,"profileType":%q,"profileState":"ACTIVE","expirationDate":%q,"profileContent":%q}}]}`,
 				state.id, state.name, state.profile, state.expiration, state.profileContent()))
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/certificates" && state.noCertificates:
+			return signingFetchJSONResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR"}]}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/certificates" && state.noCertificates:
 			return signingFetchJSONResponse(http.StatusOK, `{"data":[]}`)
 		case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/certificates") && state.certificates != "":

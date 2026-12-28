@@ -180,8 +180,9 @@ func TestSigningSyncDeviceRefreshRefusesToOrphanStoredIdentity(t *testing.T) {
 	}
 }
 
-func TestSigningSyncPushRefusesMoreFilesThanPullAccepts(t *testing.T) {
-	remoteURL, _ := newSigningSyncBareRemote(t)
+// fillSigningRepository stores count certificates and the given further files.
+func fillSigningRepository(t *testing.T, remoteURL string, count int, further ...string) {
+	t.Helper()
 	t.Setenv(signingSyncPasswordEnvVar, "repository-password")
 	seed := &signingpkg.GitStore{RepoURL: remoteURL, LocalDir: filepath.Join(t.TempDir(), "seed"), Branch: "main"}
 	t.Cleanup(func() { _ = seed.Cleanup() })
@@ -195,14 +196,38 @@ func TestSigningSyncPushRefusesMoreFilesThanPullAccepts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for index := 1; index < maxEncryptedSigningFiles; index++ {
-		if err := seed.WriteEncryptedArtifact(fmt.Sprintf("certs/distribution/%d.cer", index), ciphertext); err != nil {
+	for index := 1; index < count; index++ {
+		further = append(further, fmt.Sprintf("certs/distribution/%d.cer", index))
+	}
+	for _, path := range further {
+		if err := seed.WriteEncryptedArtifact(path, ciphertext); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if err := seed.CommitAndPush(context.Background(), "fill the repository"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestSigningSyncPushDeductsTheReplacedProfileBeforeCreatingACertificate(t *testing.T) {
+	remoteURL, _ := newSigningSyncBareRemote(t)
+	// The push removes the old profile and adds four files.
+	fillSigningRepository(t, remoteURL, maxEncryptedSigningFiles-4, signingSyncBatchProfilePath("com.example.app", "IOS_APP_STORE", "profile-old"))
+	identityPassword := filepath.Join(t.TempDir(), "password")
+	writePrivateTestFile(t, identityPassword, []byte("identity-password"))
+
+	var events []string
+	state := &lifecycleProfileState{id: "profile-old", name: "Store", profile: "IOS_APP_STORE", expiration: "2000-01-01T00:00:00Z", noCertificates: true}
+	err := runLifecyclePush(t, lifecycleStateAPI(t, state, nil, &events), remoteURL, "IOS_APP_STORE",
+		"--renew-expired", "--create-missing", "--create-missing-certificate", "--identity-password-file", identityPassword)
+	if got := mutationEvents(events); len(got) == 0 || got[0] != "POST /v1/certificates" {
+		t.Fatalf("mutations = %v, error = %v, want the certificate requested", got, err)
+	}
+}
+
+func TestSigningSyncPushRefusesMoreFilesThanPullAccepts(t *testing.T) {
+	remoteURL, _ := newSigningSyncBareRemote(t)
+	fillSigningRepository(t, remoteURL, maxEncryptedSigningFiles)
 
 	for _, test := range []struct {
 		name  string
