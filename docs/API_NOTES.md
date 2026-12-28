@@ -309,6 +309,10 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 
 - `GET /v1/nominations` accepts exactly one `filter[state]` value, although the OpenAPI schema types it as an array: several values fail with 400 "Expect one of DRAFT,SUBMITTED,ARCHIVED" (observed live on 2026-12-22). `filter[type]` and `filter[relatedApps]` accept several.
 
+## In-app purchase and subscription review notes
+
+- `reviewNote` on `/v2/inAppPurchases` and `/v1/subscriptions` holds at most 4000 UTF-8 bytes. A longer note is answered with a bare 500 `UNEXPECTED_ERROR` on create and update, and nothing is saved (live-verified 2026-12-28: 2000 two-byte characters are accepted and 2001 are not). `asc` checks this before sending (`validation.ProductReviewNoteOverLimit`).
+
 ## Subscription Offer Codes
 
 - `POST /v1/subscriptionOfferCodes` requires the `prices` relationship for all modes: `FREE_TRIAL` must omit `subscriptionPricePoint` (`--prices "DEU,FRA"`, otherwise 409 `ENTITY_ERROR.RELATIONSHIP.INVALID`), while paid modes require `--prices "DEU:PRICE_POINT_ID"`.
