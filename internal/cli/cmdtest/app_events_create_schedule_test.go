@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func newAppEventsTestClient(t *testing.T, transport roundTripFunc) *asc.Client {
@@ -648,6 +649,56 @@ func TestAppEventsSubmitWarnsWhenEventHasNoDeepLinkAndStillSubmits(t *testing.T)
 			}
 			if stderr != test.wantStderr {
 				t.Fatalf("stderr = %q, want %q", stderr, test.wantStderr)
+			}
+		})
+	}
+}
+
+// Catches an event that cannot be submitted leaving a review draft behind, or
+// leaving one behind without naming it.
+func TestAppEventsSubmitExplainsRefusedEvent(t *testing.T) {
+	const notReviewable = `{"errors":[{"status":"409","code":"STATE_ERROR.ENTITY_STATE_INVALID","title":"appEvents with id 'event-1' is not in valid state.","detail":"This resource cannot be reviewed, please check associated errors to see why."}]}`
+	for _, test := range []struct {
+		name, state string
+		writes      int
+		want        []string
+	}{
+		{"already in review", "IN_REVIEW", 0, []string{`event "event-1" is IN_REVIEW and cannot be submitted; nothing was created`}},
+		{"not reviewable yet", "DRAFT", 2, []string{
+			"asc review items add --submission sub-1 --item-type appEvents --item-id event-1",
+			"asc review submissions-submit --id sub-1 --confirm",
+			"fix the associated errors listed above",
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			writes := 0
+			client := newAppEventsTestClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.Method + " " + req.URL.Path {
+				case "GET /v1/appEvents/event-1":
+					return jsonResponse(http.StatusOK, `{"data":{"type":"appEvents","id":"event-1","attributes":{"deepLink":"https://example.com","eventState":"`+test.state+`"}}}`)
+				case "POST /v1/reviewSubmissions":
+					writes++
+					return jsonResponse(http.StatusCreated, `{"data":{"type":"reviewSubmissions","id":"sub-1"}}`)
+				case "POST /v1/reviewSubmissionItems":
+					writes++
+					return jsonResponse(http.StatusConflict, notReviewable)
+				}
+				t.Fatalf("unexpected request: %s %s", req.Method, req.URL.Path)
+				return nil, nil
+			}))
+			_, _, err := runRootWithDeps(t, func() (*asc.Client, error) { return client, nil },
+				"app-events", "submit", "--event-id", "event-1", "--app", "app-123", "--confirm")
+			if err == nil || writes != test.writes {
+				t.Fatalf("err = %v, writes = %d, want an error after %d", err, writes, test.writes)
+			}
+			message := err.Error()
+			if hinted, ok := errors.AsType[*shared.HintedError](err); ok {
+				message += hinted.Hint
+			}
+			for _, want := range test.want {
+				if !strings.Contains(message, want) {
+					t.Fatalf("message = %q, want %q", message, want)
+				}
 			}
 		})
 	}

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	submitcli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/submit"
 )
 
 // newAppEventsSubmitCommand returns the app events submit subcommand.
@@ -60,7 +63,9 @@ Examples:
 				return fmt.Errorf("app-events submit: %w", err)
 			}
 
-			warnIfAppEventMissingDeepLink(ctx, d, client, id)
+			if err := checkAppEventBeforeSubmit(ctx, d, client, id); err != nil {
+				return fmt.Errorf("app-events submit: %w", err)
+			}
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
@@ -91,12 +96,13 @@ Examples:
 
 			itemResp, err := client.CreateReviewSubmissionItem(requestCtx, reviewSubmission.Data.ID, asc.ReviewSubmissionItemTypeAppEvent, id)
 			if err != nil {
-				return fmt.Errorf("app-events submit: failed to add event to submission: %w", err)
+				return withAppEventNotReviewableHint(fmt.Errorf("app-events submit: failed to add event to submission: %w; %s", err, appEventDraftNextStep(reviewSubmission.Data.ID, id)), id)
 			}
 
 			submitResp, err := client.SubmitReviewSubmission(requestCtx, reviewSubmission.Data.ID)
 			if err != nil {
-				return fmt.Errorf("app-events submit: failed to submit for review: %w", err)
+				submissionID := strings.TrimSpace(reviewSubmission.Data.ID)
+				return fmt.Errorf("app-events submit: failed to submit for review: %w; the event is on review submission %q: check its state with `asc review submissions-get --id %s` and, if it is still READY_FOR_REVIEW, send it with `asc review submissions-submit --id %s --confirm`", err, submissionID, submissionID, submissionID)
 			}
 
 			submittedDate := submitResp.Data.Attributes.SubmittedDate
@@ -119,21 +125,46 @@ Examples:
 	}
 }
 
-// warnIfAppEventMissingDeepLink warns when the event has no deep link.
-// App Store Connect asks for one, but the API accepts an event without it, so
-// the warning is advisory and a failed lookup never blocks the submission.
-func warnIfAppEventMissingDeepLink(ctx context.Context, d *shared.Deps, client *asc.Client, eventID string) {
+// appEventDraftNextStep names the draft left behind when the event could
+// not be added to it. App Store Connect does not cancel an unsubmitted draft,
+// and rerunning app-events submit would create another one.
+func appEventDraftNextStep(submissionID, eventID string) string {
+	return fmt.Sprintf("review submission %q was created and stays an unsubmitted draft: add the event with `asc review items add --submission %s --item-type appEvents --item-id %s` and send it with `asc review submissions-submit --id %s --confirm`", submissionID, submissionID, eventID, submissionID)
+}
+
+func withAppEventNotReviewableHint(err error, eventID string) error {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusConflict || apiErr.Code != submitcli.NotReviewableCode {
+		return err
+	}
+	hint, recovery := submitcli.NotReviewableHints(apiErr, asc.ReviewSubmissionItemTypeAppEvent, eventID, "add the event to the draft again")
+	return shared.WithRecoveryHints(err, hint, recovery)
+}
+
+// appEventClosedStates are the states of an event that is already with App
+// Review or over, so a new submission for it would only leave an empty draft.
+var appEventClosedStates = []string{"WAITING_FOR_REVIEW", "IN_REVIEW", "PAST", "ARCHIVED"}
+
+// checkAppEventBeforeSubmit refuses an event that cannot be submitted in its
+// state and warns when it has no deep link. App Store Connect asks for a deep
+// link, but the API accepts an event without it. The lookup is best effort: a
+// failed one never blocks the submission.
+func checkAppEventBeforeSubmit(ctx context.Context, d *shared.Deps, client *asc.Client, eventID string) error {
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 	lookupCtx, cancelLookup := shared.ContextWithTimeoutDuration(requestCtx, 5*time.Second)
 	defer cancelLookup()
 	event, err := client.GetAppEvent(lookupCtx, eventID)
 	if err != nil || event == nil {
-		return
+		return nil
+	}
+	if state := strings.TrimSpace(event.Data.Attributes.EventState); slices.Contains(appEventClosedStates, state) {
+		return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("event %q is %s and cannot be submitted; nothing was created", eventID, state)), shared.DiagnosticStateNotReady, "--event-id")
 	}
 	if strings.TrimSpace(event.Data.Attributes.DeepLink) != "" {
-		return
+		return nil
 	}
 	safeID := shared.SanitizeTerminal(eventID)
 	fmt.Fprintf(d.IO.ErrOut, "Warning: app-events submit: event %q has no deep link; App Store Connect asks for one so Open on the event card leads to the event in your app. Set it while the event is editable. After submitting, remove the event from review before updating it. Update with: asc app-events update --event-id %s --deep-link \"URL\"\n", safeID, safeID)
+	return nil
 }
