@@ -1132,7 +1132,7 @@ func TestSubscriptionsPricingMonthlyCommitmentEnableOmitsPlanTypeOnUpdate(t *tes
 		"--subscription-id", "8000000001",
 		"--price", "10.00",
 		"--price-territory", "Norway",
-		"--territories", "Norway",
+		"--territories", "Norway,NOR",
 	}); err != nil {
 		t.Fatalf("parse error: %v", err)
 	}

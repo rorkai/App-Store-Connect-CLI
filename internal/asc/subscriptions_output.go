@@ -425,6 +425,10 @@ func subscriptionIntroductoryOfferDeleteSummaryRows(summary *SubscriptionIntrodu
 		fmt.Sprintf("%d", summary.Deleted),
 		fmt.Sprintf("%d", summary.Failed),
 	)
+	if len(summary.RemainingTerritories) > 0 {
+		headers = append(headers, "Remaining Territories")
+		row = append(row, strings.Join(summary.RemainingTerritories, ","))
+	}
 	return headers, [][]string{row}
 }
 

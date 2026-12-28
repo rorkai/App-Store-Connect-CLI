@@ -258,7 +258,7 @@ func formatBulkIntroductoryOfferError(commandPrefix, singular, plural, retry str
 	case res.rateLimited > 0:
 		hint = fmt.Sprintf("App Store Connect rate-limited %d %s; %s", res.rateLimited, pluralizeWord(res.rateLimited, singular, plural), retry)
 	case res.repeatWouldFail && res.refused == nil:
-		hint = "Check the reported failures, then " + retry
+		hint = bulkDeleteCheckFirst + retry
 	}
 	if hint != "" {
 		hinted := &shared.HintedError{Err: err, Hint: hint}
@@ -478,12 +478,12 @@ func executeBulkIntroductoryOfferDelete(ctx context.Context, d *shared.Deps, opt
 	)
 	var remaining []string
 	for idx, target := range targets {
-		if !opts.dryRun && !gone[idx] && !slices.Contains(remaining, target.territory) {
+		if !opts.dryRun && !gone[idx] && target.territory != "" && !slices.Contains(remaining, target.territory) {
 			remaining = append(remaining, target.territory)
 		}
 	}
 	byTerritory := len(opts.selectedTerritories) > 0
-	retry, jsonRetry := bulkDeleteRetry(byTerritory, remaining)
+	retry, jsonRetry := bulkDeleteRetry(byTerritory, remaining, res.rateLimited > 0)
 	res.repeatWouldFail = byTerritory && len(remaining) > 0
 
 	failures := buildIntroductoryOfferBulkFailures(targets, res.failures)

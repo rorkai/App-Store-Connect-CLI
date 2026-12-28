@@ -208,14 +208,15 @@ Examples:
 				_, priced := monthlyPrices[territoryID]
 				return priced && !slices.Contains(territoryIDs, territoryID)
 			})
-			if len(priceTerritoryIDs) > len(territoryIDs) {
+			unnamed := func(territoryID string) bool { return !slices.Contains(territoryIDs, territoryID) }
+			if slices.ContainsFunc(priceTerritoryIDs, unnamed) {
 				anyMonthlyPrices, err := fetchMonthlySubscriptionPrices(ctx, d, client, id, time.Date(9999, time.December, 31, 0, 0, 0, 0, time.UTC))
 				if err != nil {
 					return fmt.Errorf("subscriptions pricing monthly-commitment enable: %w", err)
 				}
 				priceTerritoryIDs = slices.DeleteFunc(priceTerritoryIDs, func(territoryID string) bool {
 					_, priced := anyMonthlyPrices[territoryID]
-					return priced && !slices.Contains(territoryIDs, territoryID)
+					return priced && unnamed(territoryID)
 				})
 			}
 			upfrontPrices, err := validateMonthlyCommitmentUpfrontPrices(ctx, d, client, id, availabilityTerritoryIDs, priceTerritoryIDs, monthlyPrice)
