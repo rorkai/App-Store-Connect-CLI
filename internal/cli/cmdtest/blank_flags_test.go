@@ -19,6 +19,7 @@ func TestBlankFlagsThatNarrowAWriteAreRefused(t *testing.T) {
 		{"--locale", []string{"app-setup", "localizations", "upload", "--version", "ver-1", "--path", "localizations", "--locale", ""}},
 		{"--platform", []string{"apps", "info", "edit", "--app", "123456789", "--platform", " ", "--locale", "en-US", "--description", "New"}},
 		{"--version-id", []string{"apps", "info", "edit", "--app", "123456789", "--version-id", "", "--locale", "en-US", "--description", "New"}},
+		{"--response-state", []string{"reviews", "respond-batch", "--app", "123456789", "--file", "replies.json", "--response-state", "", "--confirm"}},
 	} {
 		t.Run(strings.Join(test.args[:3], " ")+" "+test.flag, func(t *testing.T) {
 			stdout, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), test.args...)
