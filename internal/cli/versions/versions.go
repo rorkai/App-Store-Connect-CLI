@@ -655,6 +655,11 @@ be combined with skip, which would leave the build unattached.`,
 				attrs.ReviewType = normalizedReviewType
 			}
 
+			if copyMetadataFromValue != "" {
+				if err := shared.RequireVersionMetadataCopySource(requestCtx, client, resolvedAppID, normalizedPlatform, copyMetadataFromValue); err != nil {
+					return fmt.Errorf("versions create: %w", err)
+				}
+			}
 			resp, err := client.CreateAppStoreVersionWithBuild(requestCtx, resolvedAppID, attrs, buildIDValue)
 			action := asc.IdempotentWriteActionCreated
 			copyMetadata := copyMetadataFromValue != ""

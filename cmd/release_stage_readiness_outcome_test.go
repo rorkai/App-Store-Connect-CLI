@@ -72,17 +72,18 @@ func TestRunReleaseStageReadinessBlockersAreExpectedNegative(t *testing.T) {
 		gotContext = eventContext
 	}
 
+	stage := []string{
+		"release", "stage",
+		"--app", "app-1",
+		"--version", "1.0.0",
+		"--build-id", "build-1",
+		"--copy-metadata-from", "0.9.0",
+		"--checkpoint-file", filepath.Join(t.TempDir(), "stage.json"),
+		"--output", "json",
+		"--confirm",
+	}
 	stdout, stderr := captureCommandOutput(t, func() {
-		if code := Run([]string{
-			"release", "stage",
-			"--app", "app-1",
-			"--version", "1.0.0",
-			"--build-id", "build-1",
-			"--copy-metadata-from", "0.9.0",
-			"--checkpoint-file", filepath.Join(t.TempDir(), "stage.json"),
-			"--output", "json",
-			"--confirm",
-		}, "5.10.1"); code != ExitError {
+		if code := Run(stage, "5.10.1"); code != ExitError {
 			t.Fatalf("Run() exit code = %d, want %d", code, ExitError)
 		}
 	})
@@ -100,5 +101,10 @@ func TestRunReleaseStageReadinessBlockersAreExpectedNegative(t *testing.T) {
 		gotContext.OutcomeKind != telemetry.OutcomeExpectedNegative ||
 		gotContext.FailureStage != telemetry.FailureStageValidation {
 		t.Fatalf("telemetry exit=%d context=%+v, want expected_negative validation", gotExitCode, gotContext)
+	}
+
+	_, stderr = captureCommandOutput(t, func() { Run(append([]string{"--error-format", "json"}, stage...), "5.10.1") })
+	if !strings.Contains(stderr, `"type":"state_not_ready"`) || !strings.Contains(stderr, "validate_readiness step of the stdout result") {
+		t.Fatalf("JSON stderr = %q, want the not-ready type and where to find the blockers", stderr)
 	}
 }

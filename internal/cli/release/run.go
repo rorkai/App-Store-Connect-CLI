@@ -414,6 +414,11 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 			if pageHasNext {
 				return stepOutcome{}, fmt.Errorf("ensure version: %w", shared.MarkAmbiguousSelectionSample(shared.AmbiguousAppStoreVersionError(opts.Version, opts.Platform, versionResp.Data, "", "")))
 			}
+			if opts.CopyMetadataFrom != "" {
+				if sourceErr := shared.RequireVersionMetadataCopySource(requestCtx, client, opts.AppID, opts.Platform, opts.CopyMetadataFrom); sourceErr != nil {
+					return stepOutcome{Remediation: "Pass an existing version to --copy-metadata-from (try `asc versions list --app <id>`) and rerun."}, fmt.Errorf("ensure version: %w", sourceErr)
+				}
+			}
 			if opts.DryRun {
 				// App Store Connect usually refuses a create while the
 				// platform has a version that is not live yet; fail the plan

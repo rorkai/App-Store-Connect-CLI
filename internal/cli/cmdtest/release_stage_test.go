@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -66,6 +67,7 @@ func TestReleaseStage_DryRunCopyMetadataFromVersion(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			reg.Register(asctest.GET("/v1/builds/BUILD_123", "include=app,preReleaseVersion"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"BUILD_123","attributes":{"version":"42","buildAudienceType":"APP_STORE_ELIGIBLE"},"relationships":{"app":{"data":{"type":"apps","id":"APP_123"}},"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"PRE_RELEASE_123"}}}},"included":[{"type":"apps","id":"APP_123"},{"type":"preReleaseVersions","id":"PRE_RELEASE_123","attributes":{"version":"1.2.3","platform":"IOS"}}]}`))
 			reg.Register(asctest.GET("/v1/apps/APP_123/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.3", "limit=10"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+			reg.Register(asctest.GET("/v1/apps/APP_123/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.2", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"VERSION_122","attributes":{"platform":"IOS","versionString":"1.2.2","appVersionState":"READY_FOR_DISTRIBUTION"}}]}`))
 			reg.Register(asctest.GET("/v1/apps/APP_123/appStoreVersions", "filter[platform]=IOS", "limit=200"), test.listing)
 
 			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), []string{
@@ -100,8 +102,8 @@ func TestReleaseStage_DryRunCopyMetadataFromVersion(t *testing.T) {
 			if !strings.Contains(stdout, `"name":"validate_build","status":"dry-run"`) {
 				t.Fatalf("expected the build precondition check in the plan, got %q", stdout)
 			}
-			if requestCount := len(reg.Requests()); requestCount != 3 {
-				t.Fatalf("expected one build read, the version lookup, and the platform's versions, got %d requests", requestCount)
+			if requestCount := len(reg.Requests()); requestCount != 4 {
+				t.Fatalf("expected one build read, the version lookup, the metadata source, and the platform's versions, got %d requests", requestCount)
 			}
 		})
 	}
@@ -122,6 +124,37 @@ func TestReleaseStage_MissingBuildExitsNotFound(t *testing.T) {
 	}
 }
 
+// A metadata source that cannot be applied is refused before the version is
+// created, and by the dry run. Creating first leaves an empty version behind.
+func TestReleaseStage_RefusesUnusableMetadataBeforeCreatingTheVersion(t *testing.T) {
+	const build = `{"data":{"type":"builds","id":"BUILD_123","attributes":{"version":"42","buildAudienceType":"APP_STORE_ELIGIBLE"},"relationships":{"app":{"data":{"type":"apps","id":"APP_123"}},"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"PRE_RELEASE_123"}}}},"included":[{"type":"apps","id":"APP_123"},{"type":"preReleaseVersions","id":"PRE_RELEASE_123","attributes":{"version":"1.2.3","platform":"IOS"}}]}`
+	setupAuth(t)
+	t.Chdir(t.TempDir())
+	writeMetadataScopeFile(t, filepath.Join("invalid", "version", "1.2.3", "en-US.json"), `{"descripton":"Typo"}`)
+	stage := []string{"release", "stage", "--app", "APP_123", "--version", "1.2.3", "--build-id", "BUILD_123"}
+
+	for _, mode := range []string{"--confirm", "--dry-run"} {
+		t.Run("missing copy source "+mode, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/builds/BUILD_123", "include=app,preReleaseVersion"), asctest.JSON(http.StatusOK, build))
+			reg.Register(asctest.GET("/v1/apps/APP_123/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.3", "limit=10"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+			reg.Register(asctest.GET("/v1/apps/APP_123/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=9.9.9", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+			_, stderr, code := runWithDeps(t, stubClient(t, reg), append(slices.Clone(stage), "--copy-metadata-from", "9.9.9", mode)...)
+			if code != cmd.ExitNotFound || !strings.Contains(stderr, `source version "9.9.9" not found for platform IOS`) {
+				t.Fatalf("exit = %d, stderr = %q", code, stderr)
+			}
+		})
+	}
+	for dir, want := range map[string]string{"missing": "--metadata-dir does not exist: missing", "invalid": "descripton"} {
+		t.Run(dir+" metadata directory", func(t *testing.T) {
+			_, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), append(slices.Clone(stage), "--metadata-dir", dir, "--confirm")...)
+			if code != cmd.ExitUsage || !strings.Contains(stderr, want) {
+				t.Fatalf("exit = %d, stderr = %q, want %q", code, stderr, want)
+			}
+		})
+	}
+}
+
 // A rerun for the same build may name another metadata source: the default
 // checkpoint of the earlier run must not refuse it.
 func TestReleaseStage_ResumesWithAnotherMetadataSource(t *testing.T) {
@@ -133,10 +166,13 @@ func TestReleaseStage_ResumesWithAnotherMetadataSource(t *testing.T) {
 	first.Register(asctest.GET("/v1/builds/BUILD_123", "include=app,preReleaseVersion"), asctest.JSON(http.StatusOK, build))
 	first.Register(asctest.GET("/v1/apps/APP_123/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.3", "limit=10"), asctest.JSON(http.StatusOK, `{"data":[]}`))
 	first.Register(asctest.POST("/v1/appStoreVersions"), asctest.JSON(http.StatusCreated, `{"data":{"type":"appStoreVersions","id":"VERSION_123","attributes":{"versionString":"1.2.3","platform":"IOS"}}}`))
-	first.Register(asctest.GET("/v1/apps/APP_123/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.1", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+	for range 2 {
+		first.Register(asctest.GET("/v1/apps/APP_123/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.1", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"VERSION_121","attributes":{"platform":"IOS","versionString":"1.2.1","appVersionState":"READY_FOR_DISTRIBUTION"}}]}`))
+	}
+	first.Register(asctest.GET("/v1/appStoreVersions/VERSION_121/appStoreVersionLocalizations", "limit=200"), asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"This request is forbidden for security reasons"}]}`))
 	stage := []string{"--error-format", "json", "release", "stage", "--app", "APP_123", "--version", "1.2.3", "--build-id", "BUILD_123", "--confirm", "--copy-metadata-from"}
 	if _, stderr, code := runWithDeps(t, stubClient(t, first), append(stage, "1.2.1")...); code == cmd.ExitSuccess {
-		t.Fatalf("first run succeeded, want a missing metadata source\n%s", stderr)
+		t.Fatalf("first run succeeded, want an unreadable metadata source\n%s", stderr)
 	}
 
 	second := asctest.NewRegistry(t)
@@ -201,6 +237,7 @@ func TestReleaseStage_ResolvesTrimmedCheckpointFile(t *testing.T) {
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v1/builds/BUILD_123", "include=app,preReleaseVersion"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"BUILD_123","attributes":{"version":"42","buildAudienceType":"APP_STORE_ELIGIBLE"},"relationships":{"app":{"data":{"type":"apps","id":"APP_123"}},"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"PRE_RELEASE_123"}}}},"included":[{"type":"apps","id":"APP_123"},{"type":"preReleaseVersions","id":"PRE_RELEASE_123","attributes":{"version":"1.2.3","platform":"IOS"}}]}`))
 	reg.Register(asctest.GET("/v1/apps/APP_123/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.3", "limit=10"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+	reg.Register(asctest.GET("/v1/apps/APP_123/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.2", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"VERSION_122","attributes":{"platform":"IOS","versionString":"1.2.2","appVersionState":"READY_FOR_DISTRIBUTION"}}]}`))
 	reg.Register(asctest.GET("/v1/apps/APP_123/appStoreVersions", "filter[platform]=IOS", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
 
 	stdout, _, err := runRootWithDeps(t, stubClient(t, reg), []string{
@@ -253,6 +290,7 @@ func TestReleaseStage_ExplainsRefusedVersionCreate(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			reg.Register(asctest.GET("/v1/builds/BUILD_123", "include=app,preReleaseVersion"), asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"BUILD_123","attributes":{"version":"42","buildAudienceType":"APP_STORE_ELIGIBLE"},"relationships":{"app":{"data":{"type":"apps","id":"APP_123"}},"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"PRE_RELEASE_123"}}}},"included":[{"type":"apps","id":"APP_123"},{"type":"preReleaseVersions","id":"PRE_RELEASE_123","attributes":{"version":"1.2.4","platform":"IOS"}}]}`))
 			reg.Register(asctest.GET("/v1/apps/APP_123/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.4", "limit=10"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+			reg.Register(asctest.GET("/v1/apps/APP_123/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.2", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"VERSION_122","attributes":{"platform":"IOS","versionString":"1.2.2","appVersionState":"READY_FOR_DISTRIBUTION"}}]}`))
 			if test.flag == "--confirm" {
 				reg.Register(asctest.POST("/v1/appStoreVersions"), asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"You cannot create a new version of the App in the current state."}]}`))
 			}

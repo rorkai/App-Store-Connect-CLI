@@ -754,10 +754,19 @@ func TestReleaseStageCommandSuccessHandoff(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	metadataDir := t.TempDir()
+	versionDir := filepath.Join(metadataDir, "version", "2.4.0")
+	if err := os.MkdirAll(versionDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(versionDir, "en-US.json"), []byte(`{"description":"Local description"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
 	cmd := newReleaseStageCommand(d)
 	if err := cmd.FlagSet.Parse([]string{
 		"--app", "APP_123", "--version", "2.4.0", "--build-id", "BUILD_123", "--platform", "MAC_OS",
-		"--metadata-dir", "./metadata/version/2.4.0", "--confirm", "--output", "json",
+		"--metadata-dir", metadataDir, "--confirm", "--output", "json",
 		"--checkpoint-file", filepath.Join(t.TempDir(), "release-checkpoint.json"),
 	}); err != nil {
 		t.Fatal(err)
