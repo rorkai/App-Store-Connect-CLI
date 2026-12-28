@@ -48,3 +48,48 @@ func TestLocalizationsScreenshotSetsListInclude(t *testing.T) {
 		})
 	}
 }
+
+func TestLocalizationsMediaSetViewInclude(t *testing.T) {
+	tests := []struct {
+		name      string
+		group     string
+		include   string
+		wantPath  string
+		wantQuery string
+		included  string
+		wantErr   string
+	}{
+		{name: "screenshots", group: "screenshot-sets", include: "appScreenshots", wantPath: "/v1/appScreenshotSets/set-1", wantQuery: "include=appScreenshots&limit%5BappScreenshots%5D=50", included: `{"type":"appScreenshots","id":"media-1","attributes":{"fileName":"home.png"}}`},
+		{name: "previews and parent", group: "preview-sets", include: "appStoreVersionLocalization,appPreviews", wantPath: "/v1/appPreviewSets/set-1", wantQuery: "include=appStoreVersionLocalization%2CappPreviews&limit%5BappPreviews%5D=50", included: `{"type":"appPreviews","id":"media-1","attributes":{"fileName":"home.mov"}}`},
+		{name: "parent only", group: "screenshot-sets", include: "appCustomProductPageLocalization", wantPath: "/v1/appScreenshotSets/set-1", wantQuery: "include=appCustomProductPageLocalization", included: `{"type":"appCustomProductPageLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}`},
+		{name: "previews on screenshot set", group: "screenshot-sets", include: "appPreviews", wantErr: "Error: localizations screenshot-sets view: --include must be one of: appStoreVersionLocalization, appCustomProductPageLocalization, appStoreVersionExperimentTreatmentLocalization, appScreenshots"},
+		{name: "screenshots on preview set", group: "preview-sets", include: "appScreenshots", wantErr: "Error: localizations preview-sets view: --include must be one of: appStoreVersionLocalization, appCustomProductPageLocalization, appStoreVersionExperimentTreatmentLocalization, appPreviews"},
+		{name: "empty", group: "screenshot-sets", include: "", wantErr: "Error: localizations screenshot-sets view: --include must not be empty"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var gotPath, gotQuery string
+			installScreenshotsListTestClient(t, func(w http.ResponseWriter, req *http.Request) {
+				gotPath, gotQuery = req.URL.Path, req.URL.RawQuery
+				writeScreenshotsListJSON(t, w, `{"data":{"type":"resources","id":"set-1","attributes":{}},"included":[`+tt.included+`],"links":{}}`)
+			})
+
+			stdout, stderr, err := runRootCommand(t, []string{"localizations", tt.group, "view", "--id", "set-1", "--include", tt.include, "--output", "json"})
+			if tt.wantErr != "" {
+				if !isUsageClassError(err) || gotPath != "" || stdout != "" || !strings.HasPrefix(stderr, tt.wantErr) {
+					t.Fatalf("expected usage error before any request, got err=%v path=%q stdout=%q stderr=%q", err, gotPath, stdout, stderr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("view error: %v (stderr %q)", err, stderr)
+			}
+			if gotPath != tt.wantPath || gotQuery != tt.wantQuery {
+				t.Fatalf("request = %s?%s, want %s?%s", gotPath, gotQuery, tt.wantPath, tt.wantQuery)
+			}
+			if !strings.Contains(stdout, `"included":[`+tt.included+`]`) {
+				t.Fatalf("stdout lost included resources: %s", stdout)
+			}
+		})
+	}
+}
