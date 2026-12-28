@@ -627,6 +627,9 @@ Examples:
 			if strings.TrimSpace(*email) == "" {
 				return d.RequiredFlag("--email")
 			}
+			if err := requireOneTesterEmail(d, *email); err != nil {
+				return err
+			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
 			}
@@ -1109,6 +1112,9 @@ Examples:
 			}
 			if strings.TrimSpace(*email) == "" {
 				return d.RequiredFlag("--email")
+			}
+			if err := requireOneTesterEmail(d, *email); err != nil {
+				return err
 			}
 
 			client, err := d.Client()

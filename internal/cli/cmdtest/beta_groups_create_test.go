@@ -251,6 +251,25 @@ func TestBetaGroupsCreateSendsRelationshipsInOneRequest(t *testing.T) {
 	}
 }
 
+// Apple reads a comma in filter[name] as OR, so the lookups around a create read
+// the app's groups instead and still find a group with a comma in its name.
+func TestBetaGroupsCreateFailureFindsPartialGroupWithCommaInName(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "fields[betaGroups]=name", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"bg-staff","attributes":{"name":"Staff"}}],"links":{}}`))
+	reg.Register(asctest.POST("/v1/betaGroups"),
+		asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'builds' with id 'missing-build'"}]}`))
+	reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "fields[betaGroups]=name", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"bg-staff","attributes":{"name":"Staff"}},{"type":"betaGroups","id":"bg-partial","attributes":{"name":"Staff,Family"}}],"links":{}}`))
+
+	_, _, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "groups", "create", "--app", "app-1", "--name", "Staff,Family", "--build-id", "missing-build")
+	if err == nil || !strings.Contains(err.Error(), `created group "bg-partial" despite the failure`) {
+		t.Fatalf("error = %v, want the created group named", err)
+	}
+}
+
 // Live App Store Connect created the group even though the create request
 // failed with 404 for a missing build, so the error must name that group. A
 // same-name group that existed before the create must never be called new.

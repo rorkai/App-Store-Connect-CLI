@@ -325,6 +325,16 @@ func TestBetaCreateRejectsEmptyRelationshipFlagsBeforeRequest(t *testing.T) {
 	}
 }
 
+func TestTestFlightTesterCommandsTakeOneEmail(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	for _, args := range [][]string{
+		{"testflight", "testers", "remove", "--app", "app-1", "--email", "a@example.com,b@example.com", "--confirm"},
+		{"testflight", "testers", "invite", "--app", "app-1", "--email", "a@example.com,b@example.com"},
+	} {
+		assertUsageExitWithDeps(t, nil, args, "--email takes one address, not a comma-separated list")
+	}
+}
+
 func TestTestFlightBetaTestersRemoveOutput(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
@@ -707,6 +717,7 @@ func TestTestFlightBetaTestersRejectsBuildFromAnotherApp(t *testing.T) {
 		{"add other app from ASC_APP_ID", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" does not belong to app "app-1" from ASC_APP_ID or config`, "app-1", 2, []string{"testflight", "testers", "add", "--email", "tester@example.com", "--build-id", "other-build"}},
 		{"list ignores app from ASC_APP_ID", "", "", "app-1", 0, listArgs},
 		{"list without any app", "", "", "", 0, listArgs},
+		{"export other app", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" does not belong to --app "app-1"`, "", 2, []string{"testflight", "testers", "export", "--app", "app-1", "--build-id", "other-build", "--output", "testers.csv"}},
 		{"list missing app", `{"data":null}`, "no verified owning app", "", 1, []string{"testflight", "testers", "list", "--app", "app-1", "--build-id", "other-build"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {

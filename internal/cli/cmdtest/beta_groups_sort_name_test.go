@@ -81,6 +81,25 @@ func TestBetaGroupsListNameFilterUsesTopLevelEndpoint(t *testing.T) {
 			wantStdout: `"id":"bg-default"`,
 		},
 		{
+			// Apple reads the comma as OR and would answer with "QA".
+			name:     "a name with a comma selects that group by ID",
+			nameFlag: "QA,Family",
+			requests: []request{
+				{"/v1/apps/app-1/betaGroups", "", `{"data":[{"type":"betaGroups","id":"bg-qa","attributes":{"name":"QA"}},{"type":"betaGroups","id":"bg-both","attributes":{"name":"QA,Family"}}]}`},
+				{"/v1/betaGroups", "id:bg-both", `{"data":[{"type":"betaGroups","id":"bg-both","attributes":{"name":"QA,Family"}}]}`},
+			},
+			wantStdout: `"id":"bg-both"`,
+		},
+		{
+			name:     "a list of names still filters by each name",
+			nameFlag: "QA,Beta",
+			requests: []request{
+				{"/v1/apps/app-1/betaGroups", "", appGroups},
+				{"/v1/betaGroups", "QA,Beta", `{"data":[{"type":"betaGroups","id":"bg-qa","attributes":{"name":"QA"}}]}`},
+			},
+			wantStdout: `"id":"bg-qa"`,
+		},
+		{
 			name:     "no match prints the empty envelope after one lookup",
 			nameFlag: "Missing Group",
 			requests: []request{
@@ -98,6 +117,9 @@ func TestBetaGroupsListNameFilterUsesTopLevelEndpoint(t *testing.T) {
 				query := []string{"fields[betaGroups]=name", "limit=200"}
 				if want.path == "/v1/betaGroups" {
 					query = []string{"filter[app]=app-1", "filter[name]=" + want.name}
+					if id, ok := strings.CutPrefix(want.name, "id:"); ok {
+						query[1] = "filter[id]=" + id
+					}
 				}
 				reg.Register(asctest.GET(want.path, query...), asctest.JSON(http.StatusOK, want.body))
 			}
