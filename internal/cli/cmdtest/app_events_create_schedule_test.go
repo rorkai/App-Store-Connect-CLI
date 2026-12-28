@@ -663,13 +663,14 @@ func TestAppEventsSubmitExplainsRefusedEvent(t *testing.T) {
 		writes      int
 		exitCode    int
 		want        []string
+		jsonWant    string
 	}{
-		{"already in review", "IN_REVIEW", 0, rootcmd.ExitError, []string{`event "event-1" is IN_REVIEW and cannot be submitted; nothing was created`}},
+		{"already in review", "IN_REVIEW", 0, rootcmd.ExitError, []string{`event "event-1" is IN_REVIEW and cannot be submitted; nothing was created`}, "The event is IN_REVIEW, so it is already submitted; nothing was created."},
 		{"not reviewable yet", "DRAFT", 2, rootcmd.ExitConflict, []string{
 			"asc review items add --submission sub-1 --item-type appEvents --item-id event-1 --if-exists skip",
 			"asc review submissions-submit --id sub-1 --confirm",
 			"fix the associated errors listed above",
-		}},
+		}, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			writes := 0
@@ -696,6 +697,13 @@ func TestAppEventsSubmitExplainsRefusedEvent(t *testing.T) {
 				if !strings.Contains(stderr, want) {
 					t.Fatalf("stderr = %q, want %q", stderr, want)
 				}
+			}
+			if test.jsonWant == "" {
+				return
+			}
+			if _, stderr, _ := runWithDeps(t, func() (*asc.Client, error) { return client, nil },
+				"--error-format", "json", "app-events", "submit", "--event-id", "event-1", "--app", "app-123", "--confirm"); !strings.Contains(stderr, test.jsonWant) {
+				t.Fatalf("JSON stderr = %q, want %q", stderr, test.jsonWant)
 			}
 		})
 	}

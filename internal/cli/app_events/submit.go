@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -141,12 +140,16 @@ func withAppEventNotReviewableHint(err error, eventID string) error {
 	return shared.WithRecoveryHints(err, hint, recovery)
 }
 
-// appEventClosedStates are the states of an event that is already with App
-// Review or over, so a new submission for it would only leave an empty draft.
-var appEventClosedStates = []string{"WAITING_FOR_REVIEW", "IN_REVIEW", "PAST", "ARCHIVED"}
+// appEventReviewStateHints has the states of an event that is already with App
+// Review, where a new submission would only leave an empty draft, and the JSON
+// hint for each.
+var appEventReviewStateHints = map[string]shared.JSONHint{
+	"WAITING_FOR_REVIEW": "The event is WAITING_FOR_REVIEW, so it is already submitted; nothing was created. Check it with asc app-events view --event-id EVENT_ID.",
+	"IN_REVIEW":          "The event is IN_REVIEW, so it is already submitted; nothing was created. Check it with asc app-events view --event-id EVENT_ID.",
+}
 
-// checkAppEventBeforeSubmit refuses an event that cannot be submitted in its
-// state and warns when it has no deep link. App Store Connect asks for a deep
+// checkAppEventBeforeSubmit refuses an event that is already with App Review
+// and warns when it has no deep link. App Store Connect asks for a deep
 // link, but the API accepts an event without it. The lookup is best effort: a
 // failed one never blocks the submission.
 func checkAppEventBeforeSubmit(ctx context.Context, d *shared.Deps, client *asc.Client, eventID string) error {
@@ -158,8 +161,10 @@ func checkAppEventBeforeSubmit(ctx context.Context, d *shared.Deps, client *asc.
 	if err != nil || event == nil {
 		return nil
 	}
-	if state := strings.TrimSpace(event.Data.Attributes.EventState); slices.Contains(appEventClosedStates, state) {
-		return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("event %q is %s and cannot be submitted; nothing was created", eventID, state)), shared.DiagnosticStateNotReady, "--event-id")
+	state := strings.TrimSpace(event.Data.Attributes.EventState)
+	if hint, ok := appEventReviewStateHints[state]; ok {
+		refused := shared.NewValidationError(fmt.Errorf("event %q is %s and cannot be submitted; nothing was created", eventID, state))
+		return shared.WithDiagnostic(shared.WithRecoveryHints(refused, fmt.Sprintf("Check it with `asc app-events view --event-id %s`.", shared.ShellQuoteFlagValueOr(eventID, "EVENT_ID")), hint), shared.DiagnosticStateNotReady, "--event-id")
 	}
 	if strings.TrimSpace(event.Data.Attributes.DeepLink) != "" {
 		return nil
