@@ -38,6 +38,9 @@ type comparePeriod struct {
 	Start        string `json:"start"`
 	End          string `json:"end"`
 	ReportsFound int    `json:"reportsFound"`
+	// NoSalesDates are published periods for which Apple has no report because
+	// nothing was sold. They count as zero.
+	NoSalesDates []string `json:"noSalesDates,omitempty"`
 }
 
 type compareMetric struct {
@@ -92,7 +95,8 @@ delta and percentage-change output scoped to the specified app.
 
 For WEEKLY frequency, each boundary must be a Monday (week start) or Sunday
 (week end). All requested report dates in both ranges must be available and
-parse successfully before comparison output is produced.
+parse successfully before comparison output is produced. A published date for
+which Apple reports no sales counts as zero and is listed in noSalesDates.
 
 For SALES SUMMARY reports, use --by-currency to multiply per-unit amounts by Units
 and compare each currency separately. JSON lists the comparisons in byCurrency.
@@ -205,8 +209,8 @@ Examples:
 					ReportSubType: string(subType),
 					Frequency:     string(freq),
 				},
-				Baseline:    comparePeriod{Start: baselineStart, End: baselineEnd, ReportsFound: baseline.found},
-				Comparison:  comparePeriod{Start: compStart, End: compEnd, ReportsFound: comparison.found},
+				Baseline:    comparePeriod{Start: baselineStart, End: baselineEnd, ReportsFound: baseline.found, NoSalesDates: baseline.noSalesDates},
+				Comparison:  comparePeriod{Start: compStart, End: compEnd, ReportsFound: comparison.found, NoSalesDates: comparison.noSalesDates},
 				Metrics:     buildCompareMetrics(baseline.metrics, comparison.metrics, *byCurrency),
 				GeneratedAt: d.Now().UTC().Format(time.RFC3339),
 			}
@@ -251,13 +255,15 @@ const salesReportFetchConcurrency = 4
 
 type salesReportFetchResult struct {
 	metrics insights.SalesMetrics
+	noSales bool
 	err     error
 }
 
 type salesPeriodResult struct {
-	metrics insights.SalesMetrics
-	found   int
-	err     error
+	metrics      insights.SalesMetrics
+	found        int
+	noSalesDates []string
+	err          error
 }
 
 // fetchAndAggregate downloads every period's reports through one bounded pool
@@ -313,16 +319,19 @@ func fetchAndAggregate(ctx context.Context, d *shared.Deps, client *asc.Client, 
 					ReportDate:    periods[job.period][job.index],
 					Version:       defaultSalesReportVersion(salesType, subType, freq),
 				}, scope, byCurrency)
-				results[job.period][job.index] <- salesReportFetchResult{metrics: metrics, err: err}
+				noSales := isPublishedWithoutSales(err, freq, periods[job.period][job.index], d.Now())
+				if noSales {
+					err = nil
+				}
+				results[job.period][job.index] <- salesReportFetchResult{metrics: metrics, noSales: noSales, err: err}
 			}
 		})
 	}
 
 	reduced := make([]salesPeriodResult, len(periods))
 	for period, dates := range periods {
-		metrics, found, err := reduceSalesPeriod(ctx, dates, results[period])
+		reduced[period] = reduceSalesPeriod(ctx, dates, results[period])
 		cancels[period]()
-		reduced[period] = salesPeriodResult{metrics: metrics, found: found, err: err}
 	}
 	return reduced
 }
@@ -342,9 +351,15 @@ func fetchSalesReportMetrics(ctx context.Context, d *shared.Deps, client *asc.Cl
 	return metrics, nil
 }
 
-func reduceSalesPeriod(ctx context.Context, dates []string, results []chan salesReportFetchResult) (insights.SalesMetrics, int, error) {
-	var aggregate insights.SalesMetrics
-	found := 0
+func reduceSalesPeriod(ctx context.Context, dates []string, results []chan salesReportFetchResult) salesPeriodResult {
+	// Zero for every metric, until a report without a column makes it unavailable.
+	period := salesPeriodResult{metrics: insights.SalesMetrics{
+		UnitsColumnPresent:             true,
+		DownloadUnitsAvailable:         true,
+		DeveloperProceedsColumnPresent: true,
+		CustomerPriceColumnPresent:     true,
+		SubscriptionColumnPresent:      true,
+	}}
 	missingDates := make([]string, 0)
 	// Reduce in date order so completion timing cannot change totals or errors.
 	for index, date := range dates {
@@ -352,35 +367,34 @@ func reduceSalesPeriod(ctx context.Context, dates []string, results []chan sales
 		select {
 		case result = <-results[index]:
 		case <-ctx.Done():
-			return aggregate, found, fmt.Errorf("download report %s: %w", date, ctx.Err())
+			period.err = fmt.Errorf("download report %s: %w", date, ctx.Err())
+			return period
+		}
+		if result.noSales {
+			period.noSalesDates = append(period.noSalesDates, date)
+			continue
 		}
 		if result.err != nil {
 			if asc.IsNotFound(result.err) {
 				missingDates = append(missingDates, date)
 				continue
 			}
-			return aggregate, found, result.err
+			period.err = result.err
+			return period
 		}
-
-		// Seed from the first parsed report so availability flags reflect real coverage.
-		if found == 0 {
-			aggregate = result.metrics
-		} else {
-			aggregate = aggregateSalesMetrics(aggregate, result.metrics)
-		}
-		found++
+		period.metrics = aggregateSalesMetrics(period.metrics, result.metrics)
+		period.found++
 	}
 
-	if found == 0 {
-		if len(missingDates) > 0 {
-			return aggregate, 0, analyticsNotReadyError(fmt.Errorf("no reports available for the requested period (missing %s)", summarizeMissingReportDates(missingDates)))
-		}
-		return aggregate, 0, analyticsNotReadyError(fmt.Errorf("no reports available for the requested period"))
+	known := period.found + len(period.noSalesDates)
+	switch {
+	case len(missingDates) == 0:
+	case known == 0:
+		period.err = analyticsNotReadyError(fmt.Errorf("no reports available for the requested period (missing %s)", summarizeMissingReportDates(missingDates)))
+	default:
+		period.err = analyticsNotReadyError(fmt.Errorf("requested range is incomplete: found %d of %d reports (missing %s)", known, len(dates), summarizeMissingReportDates(missingDates)))
 	}
-	if found != len(dates) {
-		return aggregate, found, analyticsNotReadyError(fmt.Errorf("requested range is incomplete: found %d of %d reports (missing %s)", found, len(dates), summarizeMissingReportDates(missingDates)))
-	}
-	return aggregate, found, nil
+	return period
 }
 
 func isAnalyticsNotReadyDiagnostic(err error) bool {
@@ -571,12 +585,20 @@ func ptrFloat(v float64) *float64 {
 	return &v
 }
 
+func formatComparePeriod(period comparePeriod) string {
+	noSales := ""
+	if count := len(period.NoSalesDates); count > 0 {
+		noSales = fmt.Sprintf(", %d without sales", count)
+	}
+	return fmt.Sprintf("%s to %s (%d reports%s)", period.Start, period.End, period.ReportsFound, noSales)
+}
+
 func renderCompareOutput(d *shared.Deps, resp *compareResponse, markdown bool) {
 	contextRows := [][]string{
 		{"appId", resp.AppID},
 		{"source", resp.Source.Name},
-		{"baseline", fmt.Sprintf("%s to %s (%d reports)", resp.Baseline.Start, resp.Baseline.End, resp.Baseline.ReportsFound)},
-		{"comparison", fmt.Sprintf("%s to %s (%d reports)", resp.Comparison.Start, resp.Comparison.End, resp.Comparison.ReportsFound)},
+		{"baseline", formatComparePeriod(resp.Baseline)},
+		{"comparison", formatComparePeriod(resp.Comparison)},
 		{"frequency", resp.Source.Frequency},
 		{"generatedAt", resp.GeneratedAt},
 	}

@@ -10,7 +10,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
@@ -735,6 +737,43 @@ func TestAnalyticsCompareSalesCurrencyOptIn(t *testing.T) {
 				t.Fatalf("run error: %v, stderr=%q", err, stderr)
 			}
 			assertInsightsCurrencyMetric(t, findMetric(t, decodeInsightsMetrics(t, stdout), "developer_proceeds"), tc.want, nil)
+		})
+	}
+}
+
+func TestAnalyticsCompareCountsPublishedDaysWithoutSalesAsZero(t *testing.T) {
+	const noSales = "There were no sales for the date specified."
+	for _, tc := range []struct {
+		name      string
+		now       time.Time
+		detail    string
+		wantUnits string
+	}{
+		{"published without sales", time.Date(2026, 2, 21, 0, 0, 0, 0, time.UTC), noSales, `{"name":"units","unit":"count","baseline":2,"comparison":0,"delta":-2,"deltaPercent":-100,"status":"ok"}`},
+		{"unfinished day", time.Date(2026, 2, 19, 12, 0, 0, 0, time.UTC), noSales, ""},
+		{"not published", time.Date(2026, 2, 21, 0, 0, 0, 0, time.UTC), "Report is not available yet. Daily reports for the Americas are available by 5 am Pacific Time.", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := registerInsightsSalesReports(t, "DAILY", "2026-02-16", nil, "2026-02-17", []string{
+				"foo\tcom.example.app.plus\tiap-1\texample-sku-1\tRenewal\t2\t3.50\tUSD\tUSD\t5.00",
+			})
+			for _, date := range []string{"2026-02-18", "2026-02-19"} {
+				reg.Register(asctest.GET("/v1/salesReports", "filter[vendorNumber]=12345678", "filter[reportType]=SALES", "filter[reportSubType]=SUMMARY", "filter[frequency]=DAILY", "filter[reportDate]="+date, "filter[version]=1_0"), asctest.JSON(http.StatusNotFound,
+					`{"errors":[{"status":"404","code":"NOT_FOUND","title":"The request expected results but none were found","detail":"`+tc.detail+`"}]}`))
+			}
+			d, stdout, stderr := newTestDeps(t, stubClient(t, reg))
+			d.Now = func() time.Time { return tc.now }
+			code := cmd.RunWithDeps([]string{"analytics", "compare", "--app", "app-1", "--source", "sales", "--vendor", "12345678", "--from", "2026-02-16", "--from-end", "2026-02-18", "--to", "2026-02-19", "--frequency", "DAILY", "--by-currency", "--output", "json"}, "1.2.3", d)
+			if tc.wantUnits == "" {
+				if code == cmd.ExitSuccess || !strings.Contains(stderr.String(), "missing 2026-02-19") {
+					t.Fatalf("exit = %d, stderr = %q, want the day reported as missing", code, stderr)
+				}
+				return
+			}
+			if code != cmd.ExitSuccess || !strings.Contains(stdout.String(), tc.wantUnits) ||
+				!strings.Contains(stdout.String(), `"reportsFound":2,"noSalesDates":["2026-02-18"]`) || !strings.Contains(stdout.String(), `"reportsFound":0,"noSalesDates":["2026-02-19"]`) {
+				t.Fatalf("exit = %d, stdout = %s, stderr = %q", code, stdout, stderr)
+			}
 		})
 	}
 }
