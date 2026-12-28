@@ -1299,7 +1299,9 @@ func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, loc
 		replaced = existingPreviews
 	}
 	var frameFailures []asc.AssetUploadFailureItem
+	finished := false
 	finish := func(uploadedResults []asc.AssetUploadResultItem) error {
+		finished = true
 		err := syncPreviewOrder(uploadCtx, client, set.ID, runFiles, skippedResults, uploadedResults)
 		if err != nil {
 			recovery := "rerun with --skip-existing and without --replace or --confirm to set their order"
@@ -1334,12 +1336,16 @@ func uploadPreviews(ctx context.Context, d *shared.Deps, client *asc.Client, loc
 	if failure, ok := errors.AsType[*previewUploadFailure](err); ok {
 		result.Results, result.Failures = previewUploadFailureReceipt(result.Results, err)
 		if keepProcessing && previewCommitted(failure.Item.State) {
-			err = previewProcessingHint(err, localizationID, uploadedResults, previewsNotAmongFiles(failure.Left, files), timeCode)
-		} else if timeCode != "" {
-			kept := slices.DeleteFunc(slices.Clone(uploadedResults), func(item asc.AssetUploadResultItem) bool { return !strings.EqualFold(item.State, "COMPLETE") })
-			failures, frameErr := setPreviewFrames(uploadCtx, client, kept, timeCode, videoStateTracker)
-			result.Failures = append(result.Failures, failures...)
-			err = errors.Join(err, frameErr)
+			err = previewProcessingHint(err, localizationID, uploadedResults, previewsNotAmongFiles(failure.Left, files[len(uploadedResults):]), timeCode)
+			return result, err
+		}
+	}
+	if err != nil && !finished && timeCode != "" {
+		kept := slices.DeleteFunc(slices.Clone(uploadedResults), func(item asc.AssetUploadResultItem) bool { return !strings.EqualFold(item.State, "COMPLETE") })
+		failures, frameErr := setPreviewFrames(uploadCtx, client, kept, timeCode, videoStateTracker)
+		result.Failures = append(result.Failures, failures...)
+		if frameErr != nil {
+			err = fmt.Errorf("%w\n%v", err, frameErr) // the first failure decides the exit code
 		}
 	}
 	return result, err
@@ -1461,18 +1467,26 @@ func replacePreviewFiles(uploadCtx, rollbackBase context.Context, timeout func(c
 		if err != nil {
 			return nil, fmt.Errorf("read the preview order before replacing a full set: %w; nothing was changed", err)
 		}
+		if len(order) != len(left) || slices.ContainsFunc(left, func(preview asc.Resource[asc.AppPreviewAttributes]) bool { return !slices.Contains(order, preview.ID) }) {
+			return nil, fmt.Errorf("the previews in set %q changed while they were read; nothing was changed, so rerun the command", setID)
+		}
 		slices.SortStableFunc(left, func(a, b asc.Resource[asc.AppPreviewAttributes]) int {
 			return cmp.Compare(slices.Index(order, a.ID), slices.Index(order, b.ID))
 		})
 	}
 	var deleted []asc.Resource[asc.AppPreviewAttributes]
+	var results []asc.AssetUploadResultItem
 	explain := func(err error) error {
 		if len(deleted) > 0 {
 			err = fmt.Errorf("%w; existing previews already deleted: %s", err, previewIDs(deleted))
 		}
+		if len(left) > 0 && !slices.ContainsFunc(results, func(item asc.AssetUploadResultItem) bool { return previewCommitted(item.State) }) {
+			return fmt.Errorf("%w; previews still in the set: %s", err, previewIDs(left))
+		}
 		return replacedPreviewsLeft(err, left)
 	}
-	results, err := uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase, timeout, client, setID, setCreated, keepProcessing, files[:fitting], upload)
+	var err error
+	results, err = uploadPreviewFilesWithSetCleanup(uploadCtx, rollbackBase, timeout, client, setID, setCreated, keepProcessing, files[:fitting], upload)
 	for _, file := range files[fitting:] {
 		if err != nil {
 			break

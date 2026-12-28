@@ -474,18 +474,23 @@ func TestVideoPreviewsUploadReplaceKeepsPreviewsUntilNewOnesAreReady(t *testing.
 		notInErr    string
 		files       int    // default 2
 		keeps       string // preview whose DELETE is refused
-		reuses      string // old preview with the content of the second file
+		reuses      string // old preview with the content of the last file
 		posts       int    // reservations accepted before one is refused; 0 for all
 		wantFrames  int
+		frameFails  bool
+		wantExit    int
 	}{
 		{name: "all ready", members: []string{"old-1"}, states: []string{"COMPLETE", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"new-1", "new-2"}},
 		{name: "last one refused", members: []string{"old-1"}, states: []string{"COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1"}, wantErr: "SPEC_MISMATCH"},
 		{name: "refused in a full set", members: []string{"old-1", "old-2"}, states: []string{"COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "new-1"}, wantErr: "existing previews already deleted: old-2; previews not replaced yet: old-1"},
-		{name: "first of three refused in a full set", files: 3, members: []string{"old-1", "old-2", "old-3"}, states: []string{"FAILED", "COMPLETE", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "old-2"}, wantErr: "already deleted: old-3; previews not replaced yet: old-1, old-2"},
+		{name: "first of three refused in a full set", files: 3, members: []string{"old-1", "old-2", "old-3"}, states: []string{"FAILED", "COMPLETE", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "old-2"}, wantErr: "already deleted: old-3; previews still in the set: old-1, old-2", notInErr: "once the new ones"},
 		{name: "last of three refused in a full set", files: 3, members: []string{"old-1", "old-2", "old-3"}, states: []string{"COMPLETE", "COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"new-1", "new-2"}, wantErr: "already deleted: old-3, old-2, old-1"},
 		{name: "last delete refused", files: 1, members: []string{"old-1", "old-2", "old-3"}, states: []string{"COMPLETE"}, flags: []string{"--replace", "--confirm"}, keeps: "old-2", wantMembers: []string{"old-2", "new-1"}, wantErr: "already deleted: old-3, old-1; previews not replaced yet: old-2;"},
 		{name: "first one still processing", members: []string{"old-1"}, states: []string{"PROCESSING", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "new-1"}, wantErr: "not replaced yet: old-1; once the new ones are ready, delete each one that is not among your files with asc video-previews delete"},
 		{name: "timeout spares a preview the rerun reuses", members: []string{"old-1", "old-2"}, reuses: "old-2", states: []string{"PROCESSING"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "old-2", "new-1"}, wantErr: "before that rerun: asc video-previews delete --id old-1 --confirm", notInErr: "delete --id old-2"},
+		{name: "timeout gives up the old copy of a file already uploaded", files: 1, members: []string{"old-1", "old-2", "old-3"}, reuses: "old-1", states: []string{"PROCESSING"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "old-2", "new-1"}, wantErr: "delete --id old-1 --confirm"},
+		{name: "poster frame set on the one kept when the next slot stays taken", members: []string{"old-1", "old-2"}, keeps: "old-2", states: []string{"COMPLETE"}, flags: []string{"--replace", "--confirm", "--time-code", "00:00:01:00"}, wantMembers: []string{"old-1", "old-2", "new-1"}, wantErr: "not replaced yet: old-1, old-2", wantFrames: 1},
+		{name: "poster frame of a kept one refused after a refusal", members: []string{"old-1", "old-2"}, states: []string{"COMPLETE", "ASSET_FAILED"}, flags: []string{"--replace", "--confirm", "--time-code", "00:00:01:00"}, wantMembers: []string{"old-1", "new-1"}, frameFails: true, wantErr: "frame refused", wantFrames: 1, wantExit: rootcmd.ExitError},
 		{name: "poster frame set on the one kept after a refusal", members: []string{"old-1", "old-2"}, posts: 1, states: []string{"COMPLETE"}, flags: []string{"--replace", "--confirm", "--time-code", "00:00:01:00"}, wantMembers: []string{"old-1", "new-1"}, wantErr: "already deleted: old-2", wantFrames: 1},
 		{name: "video refused while setting its poster frame", members: []string{"old-1"}, states: []string{"COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm", "--time-code", "00:00:01:00"}, wantMembers: []string{"old-1", "new-1", "new-2"}, wantErr: "not replaced yet: old-1"},
 		{name: "order unreadable after replace", members: []string{"old-1"}, states: []string{"COMPLETE", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, orderFails: true, wantMembers: []string{"old-1", "new-1", "new-2"}, wantErr: "rerun with --skip-existing and without --replace or --confirm"},
@@ -501,10 +506,13 @@ func TestVideoPreviewsUploadReplaceKeepsPreviewsUntilNewOnesAreReady(t *testing.
 			preview := func(id string) string {
 				state, assetState, checksum := "COMPLETE", "COMPLETE", ""
 				if id == tc.reuses {
-					checksum = fmt.Sprintf("%x", md5.Sum([]byte("preview-bytes-02.mov")))
+					checksum = fmt.Sprintf("%x", md5.Sum(fmt.Appendf(nil, "preview-bytes-0%d.mov", cmp.Or(tc.files, 2))))
 				}
 				if index, isNew := strings.CutPrefix(id, "new-"); isNew {
 					state = tc.states[int(index[0]-'1')]
+				}
+				if state == "ASSET_FAILED" {
+					state, assetState = "FAILED", "FAILED"
 				}
 				if state == "PROCESSING" {
 					assetState = "UPLOAD_COMPLETE"
@@ -555,6 +563,9 @@ func TestVideoPreviewsUploadReplaceKeepsPreviewsUntilNewOnesAreReady(t *testing.
 						body, _ := io.ReadAll(req.Body)
 						if strings.Contains(string(body), "previewFrameTimeCode") {
 							frames++
+							if tc.frameFails {
+								return jsonHTTPResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"frame refused"}]}`), nil
+							}
 						}
 					}
 					return jsonHTTPResponse(http.StatusOK, `{"data":`+preview(id)+`}`), nil
@@ -576,6 +587,9 @@ func TestVideoPreviewsUploadReplaceKeepsPreviewsUntilNewOnesAreReady(t *testing.
 			}
 			if tc.wantFrames != 0 && frames != tc.wantFrames {
 				t.Fatalf("%d poster frames set, want %d", frames, tc.wantFrames)
+			}
+			if code := rootcmd.ExitCodeFromError(err); tc.wantExit != 0 && code != tc.wantExit {
+				t.Fatalf("exit code %d, want %d", code, tc.wantExit)
 			}
 			message := fmt.Sprint(err)
 			if hinted, ok := errors.AsType[*shared.HintedError](err); ok {
