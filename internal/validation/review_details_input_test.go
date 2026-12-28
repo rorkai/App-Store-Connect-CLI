@@ -90,3 +90,9 @@ func TestNANPNationalDigitCount(t *testing.T) {
 		})
 	}
 }
+
+func TestProductReviewNoteOverLimitAcceptsExactlyTheLimit(t *testing.T) {
+	if got := ProductReviewNoteOverLimit("--review-note", strings.Repeat("é", 2000)); got != "" {
+		t.Fatalf("a note of 4000 bytes was refused: %s", got)
+	}
+}

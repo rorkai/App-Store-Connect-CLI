@@ -110,8 +110,8 @@ Examples:
 				Truncated:   data.SuggestionsTruncated,
 			})
 			if len(report.Keywords) == 0 {
-				if cause := unavailableSuggestionCause(report.Sources); cause != "" {
-					return keywordDiscoverUnavailableError(errors.New(cause))
+				if cause := unavailableSuggestionCause(data.Sources); cause != nil {
+					return keywordDiscoverUnavailableError(cause)
 				}
 			}
 
@@ -232,17 +232,19 @@ func suggestionSources(sources []ads.SearchOptimizationSourceStatus) []asc.Keywo
 	return filtered
 }
 
-func unavailableSuggestionCause(sources []asc.KeywordDiscoverSourceStatus) string {
-	causes := make([]string, 0, len(sources))
+func unavailableSuggestionCause(sources []ads.SearchOptimizationSourceStatus) error {
+	var messages []string
+	var causes []error
 	for _, source := range sources {
 		if source.Status == keywordStatusUnavailable {
-			causes = append(causes, source.Name+": "+source.Error)
+			messages = append(messages, source.Name+": "+source.Error)
+			causes = append(causes, source.Err)
 		}
 	}
-	if len(causes) == 0 {
-		return ""
+	if len(messages) == 0 {
+		return nil
 	}
-	return strings.Join(causes, "; ")
+	return shared.NewErrorWithCause(errors.New(strings.Join(messages, "; ")), errors.Join(causes...))
 }
 
 func suggestionScope(name string) string {

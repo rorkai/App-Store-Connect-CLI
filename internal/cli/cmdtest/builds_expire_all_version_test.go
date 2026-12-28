@@ -75,6 +75,9 @@ func buildsExpireAllVersionServer(t *testing.T, patched *[]string, mu *sync.Mute
 				if len(allowed) > 0 && !allowed[build.preReleaseVersionID] {
 					continue
 				}
+				if query.Get("filter[preReleaseVersion.platform]") == "IOS" && build.preReleaseVersionID != "prv-123" {
+					continue
+				}
 				payload, err := json.Marshal(map[string]any{
 					"type": "builds",
 					"id":   build.id,
@@ -243,6 +246,54 @@ func TestBuildsExpireAllVersionCombinesWithOlderThan(t *testing.T) {
 	}
 }
 
+func TestBuildsExpireAllPlatformKeepsOtherPlatforms(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	var mu sync.Mutex
+	patched := []string{}
+	server := buildsExpireAllVersionServer(t, &patched, &mu)
+	t.Cleanup(server.Close)
+	setBuildsExpireAllTestClient(t, server)
+
+	stdout, stderr, err := runCommand(t, []string{
+		"builds", "expire-all", "--app", "app-1", "--platform", "ios",
+		"--keep-latest", "1", "--confirm", "--output", "json",
+	})
+	if err != nil {
+		t.Fatalf("run error: %v; stderr=%q", err, stderr)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(patched) != 1 || patched[0] != "build-old-123" || !strings.Contains(stdout, `"platform":"IOS"`) {
+		t.Fatalf("expired %v, want only build-old-123; stdout=%q", patched, stdout)
+	}
+}
+
+func TestBuildsExpireAllZeroDateCutoffExpiresNothing(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	var mu sync.Mutex
+	patched := []string{}
+	server := buildsExpireAllVersionServer(t, &patched, &mu)
+	t.Cleanup(server.Close)
+	setBuildsExpireAllTestClient(t, server)
+
+	stdout, stderr, err := runCommand(t, []string{
+		"builds", "expire-all", "--app", "app-1", "--version", "1.2.3",
+		"--older-than", "0001-01-01", "--confirm", "--output", "json",
+	})
+	if err != nil {
+		t.Fatalf("run error: %v; stderr=%q", err, stderr)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(patched) != 0 || !strings.Contains(stdout, `"selectedCount":0`) {
+		t.Fatalf("expired %v with a cutoff before every build; stdout=%q", patched, stdout)
+	}
+}
+
 func TestBuildsExpireAllVersionDryRunDoesNotExpire(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
@@ -307,6 +358,11 @@ func TestBuildsExpireAllVersionUsageErrors(t *testing.T) {
 			name:       "missing confirm",
 			args:       []string{"builds", "expire-all", "--app", "app-1", "--version", "1.2.3", "--keep-latest", "1"},
 			wantStderr: "Error: --confirm is required unless --dry-run is set\n",
+		},
+		{
+			name:       "blank older-than",
+			args:       []string{"builds", "expire-all", "--app", "app-1", "--older-than", "", "--keep-latest", "5", "--confirm"},
+			wantStderr: "builds expire-all: --older-than must not be empty",
 		},
 		{
 			name:       "empty version",

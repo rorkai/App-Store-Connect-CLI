@@ -463,11 +463,10 @@ Examples:
 			if err != nil {
 				return d.UsageErr(err)
 			}
-			outputDirValue := strings.TrimSpace(*outputDir)
-			if outputDirValue == "" {
+			if strings.TrimSpace(*outputDir) == "" {
 				return d.RequiredFlagError("--output-dir", "--output-dir is required")
 			}
-			outputRoot, err := rootfs.New(d.OSPath(outputDirValue))
+			outputRoot, err := rootfs.New(d.OSPath(*outputDir))
 			if err != nil {
 				return d.InvalidUsageErrorf("invalid --output-dir: %v", err)
 			}

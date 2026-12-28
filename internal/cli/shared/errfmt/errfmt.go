@@ -143,6 +143,26 @@ func analyticsForbiddenHint(err error) string {
 	return ""
 }
 
+const vendorNumberLocation = "the vendor number is below the legal entity name in the Reports section of App Store Connect, and the API cannot look it up"
+
+// reportVendorHint covers a report request that Apple refused over its vendor
+// number. For a well-formed number of another team, /v1/salesReports answers
+// HTTP 500 instead of an error about the parameter (live, 2026-12-28).
+func reportVendorHint(apiErr *asc.APIError) string {
+	_, requestPath := apiErr.RejectedRequest()
+	switch status := apiErr.HTTPStatusCode(); {
+	case requestPath == "/v1/salesReports" && status == http.StatusInternalServerError:
+		return "App Store Connect also answers this way when --vendor is not a vendor number of this API key's team. Check it first: " + vendorNumberLocation + ". If it is right, check Apple's service health with `asc system-status --service \"App Store Connect\"`."
+	case status != http.StatusBadRequest || !strings.Contains(apiErr.Detail, "Invalid vendor number"):
+		return ""
+	case requestPath == "/v1/salesReports":
+		return "Check --vendor: " + vendorNumberLocation + ". Apple also answers this way for a report type that this vendor does not have, such as NEWSSTAND."
+	case requestPath == "/v1/financeReports":
+		return "Check --vendor: " + vendorNumberLocation + "."
+	}
+	return ""
+}
+
 func isProvisioningCommandPath(path string) bool {
 	for _, group := range provisioningCommandGroups {
 		if path == group || strings.HasPrefix(path, group+" ") {
@@ -244,6 +264,9 @@ func classify(path string, err error) ClassifiedError {
 
 	var apiErr *asc.APIError
 	if errors.As(err, &apiErr) && apiErr.HTTPStatusCode() >= 500 {
+		if hint := reportVendorHint(apiErr); hint != "" {
+			return ClassifiedError{Message: err.Error(), Hint: hint}
+		}
 		return ClassifiedError{
 			Message: err.Error(),
 			Hint:    systemStatusHint,
@@ -411,6 +434,8 @@ var conflictNextSteps = map[string]string{
 	"asc subscriptions offers offer-codes generate":            "Check the offer code and its existing batches with `asc subscriptions offers offer-codes view --offer-code-id OFFER_CODE_ID` and `asc subscriptions offers offer-codes one-time-codes list --offer-code-id OFFER_CODE_ID`.",
 	"asc subscriptions offers offer-codes custom-codes create": "Check the offer code's existing custom codes with `asc subscriptions offers offer-codes custom-codes list --offer-code-id OFFER_CODE_ID` and the offer code with `asc subscriptions offers offer-codes view --offer-code-id OFFER_CODE_ID`.",
 	"asc subscriptions pricing prices set":                     "Check the subscription's current and scheduled prices with `asc subscriptions pricing prices list --subscription-id SUB_ID --territory TERRITORY`, and pick a price point listed for that subscription and territory with `asc subscriptions pricing price-points list --subscription-id SUB_ID --territory TERRITORY`.",
+	"asc accessibility create":                                 "An app has one draft declaration per device family. Find it with `asc accessibility list --app APP_ID --device-family FAMILY --state DRAFT` and change it with `asc accessibility update --id DECLARATION_ID` and the same --supports flags.",
+	"asc accessibility update":                                 "Check the declaration with `asc accessibility view --id DECLARATION_ID`. Apple publishes it only when a version of the app for its device family is available on the App Store; see `asc versions list --app APP_ID`, and keep the declaration a draft until then.",
 	"asc users invite":                                         "Check whether this email already belongs to a team member with `asc users list --email EMAIL` or has a pending invitation with `asc users invites list`.",
 
 	"asc screenshots delete":                        "App Store Connect changes screenshots only while their App Store version is editable. A version created with --copy-metadata-from has its own localizations and screenshots with different IDs. Find the editable version with `asc versions list --app APP_ID`, then list its screenshots with `asc screenshots list --version VERSION_ID` and delete those.",
@@ -633,6 +658,9 @@ func rejectedReadSelectorHint(path string, apiErr *asc.APIError) string {
 	if path == "asc bundle-ids app view" && apiErr.HTTPStatusCode() == http.StatusNotFound &&
 		strings.Contains(apiErr.Detail, "The relationship 'app' does not exist on resource 'bundleIds'") {
 		return "Run asc bundle-ids view --id BUNDLE_ID, then use data.attributes.identifier with asc apps list --bundle-id IDENTIFIER."
+	}
+	if hint := reportVendorHint(apiErr); hint != "" {
+		return hint
 	}
 	if apiErr.HTTPStatusCode() != http.StatusBadRequest {
 		return ""

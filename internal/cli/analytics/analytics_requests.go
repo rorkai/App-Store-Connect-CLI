@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -181,9 +182,20 @@ Examples:
 				if err != nil {
 					return fmt.Errorf("analytics requests: failed to fetch: %w", err)
 				}
+				if strings.TrimSpace(*appID) != "" {
+					// The request itself does not name its app.
+					owned, err := listAnalyticsReportRequestsForReuse(requestCtx, client, resolvedAppID)
+					if err != nil {
+						return fmt.Errorf("analytics requests: %w", err)
+					}
+					if !slices.ContainsFunc(owned.Data, func(request asc.AnalyticsReportRequestResource) bool { return request.ID == single.Data.ID }) {
+						return analyticsNotFoundError(fmt.Errorf("analytics requests: request %q does not belong to app %q", single.Data.ID, resolvedAppID), "--request-id")
+					}
+				}
 				response = &asc.AnalyticsReportRequestsResponse{
-					Data:  []asc.AnalyticsReportRequestResource{single.Data},
-					Links: single.Links,
+					Data:     []asc.AnalyticsReportRequestResource{single.Data},
+					Included: single.Included,
+					Links:    single.Links,
 				}
 			} else {
 				opts := []asc.AnalyticsReportRequestsOption{
@@ -389,27 +401,29 @@ Examples:
 	}
 }
 
-func validateAnalyticsViewCursor(next, requestID string) error {
-	next = strings.TrimSpace(next)
+// validateAnalyticsViewCursor returns the ID of the report request that --next
+// or --request-id names.
+func validateAnalyticsViewCursor(next, requestID string) (string, error) {
+	next, requestID = strings.TrimSpace(next), strings.TrimSpace(requestID)
 	if next == "" {
-		return nil
+		return requestID, nil
 	}
 	if err := shared.ValidateNextURL(next); err != nil {
-		return err
+		return "", err
 	}
 	parsed, err := url.Parse(next)
 	if err != nil {
-		return err
+		return "", err
 	}
 	path, hasPrefix := strings.CutPrefix(parsed.Path, "/v1/analyticsReportRequests/")
 	cursorRequestID, hasSuffix := strings.CutSuffix(path, "/reports")
 	if _, err := asc.ValidateResourcePathSegment(cursorRequestID); !hasPrefix || !hasSuffix || err != nil {
-		return errors.New("--next must point to an analytics report request's reports")
+		return "", errors.New("--next must point to an analytics report request's reports")
 	}
-	if requestID = strings.TrimSpace(requestID); requestID != "" && !strings.EqualFold(requestID, cursorRequestID) {
-		return errors.New("--request-id must match the report request in --next")
+	if requestID != "" && !strings.EqualFold(requestID, cursorRequestID) {
+		return "", errors.New("--request-id must match the report request in --next")
 	}
-	return nil
+	return cursorRequestID, nil
 }
 
 // newAnalyticsViewCommand retrieves analytics reports and instances for a request.
@@ -474,7 +488,8 @@ Examples:
 					return d.UsageErr(fmt.Errorf("analytics view: --instance-id: %w", err))
 				}
 			}
-			if err := validateAnalyticsViewCursor(*next, *requestID); err != nil {
+			reportRequestID, err := validateAnalyticsViewCursor(*next, *requestID)
+			if err != nil {
 				return d.UsageErr(fmt.Errorf("analytics view: %w", err))
 			}
 
@@ -502,7 +517,7 @@ Examples:
 
 			targetInstanceID := strings.TrimSpace(*instanceID)
 			paginateReports := *paginate || (strings.TrimSpace(*next) == "" && targetInstanceID != "")
-			result := &asc.AnalyticsReportGetResult{RequestID: strings.TrimSpace(*requestID)}
+			result := &asc.AnalyticsReportGetResult{RequestID: reportRequestID}
 			instanceOpts := make([]asc.AnalyticsReportInstancesOption, 0, 2)
 			if processingDateFilter != "" {
 				instanceOpts = append(instanceOpts, asc.WithAnalyticsReportInstancesProcessingDates([]string{processingDateFilter}))
@@ -541,7 +556,7 @@ Examples:
 			}
 
 			if targetInstanceID != "" && len(result.Data) == 0 {
-				return analyticsViewLookupMiss(fmt.Errorf("analytics view: instance %q not found for request %q", targetInstanceID, strings.TrimSpace(*requestID)), "--instance-id", result.Links.Next != "")
+				return analyticsViewLookupMiss(fmt.Errorf("analytics view: instance %q not found for request %q", targetInstanceID, reportRequestID), "--instance-id", result.Links.Next != "")
 			}
 			if processingDateFilter != "" && len(result.Data) == 0 {
 				if strings.TrimSpace(*next) == "" && !*paginate {

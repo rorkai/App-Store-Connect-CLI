@@ -268,19 +268,34 @@ func TestExecuteSigningKeychainInstallRollsBackWhenCreateReportsPostCreateFailur
 	}
 }
 
-func TestExecuteSigningKeychainInstallRejectsExistingDestinationBeforeSecrets(t *testing.T) {
-	keychainPath := filepath.Join(t.TempDir(), "existing.keychain-db")
-	if err := os.WriteFile(keychainPath, []byte("existing"), 0o600); err != nil {
+func TestExecuteSigningKeychainInstallRejectsUnusableDestinationBeforeSecrets(t *testing.T) {
+	dir := t.TempDir()
+	existing := filepath.Join(dir, "existing.keychain-db")
+	if err := os.WriteFile(existing, []byte("existing"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := executeSigningKeychainInstallWith(context.Background(), signingKeychainInstallOptions{
-		IdentityPath:         filepath.Join(t.TempDir(), "missing-identity"),
-		IdentityPasswordPath: filepath.Join(t.TempDir(), "missing-identity-password"),
-		KeychainPath:         keychainPath,
-		KeychainPasswordPath: filepath.Join(t.TempDir(), "missing-keychain-password"),
-	}, signingKeychainInstallDeps{GOOS: "darwin", SecurityAvailable: true})
-	if err == nil || !strings.Contains(err.Error(), "already exists") {
-		t.Fatalf("error = %v, want existing destination error", err)
+	for _, test := range []struct {
+		name     string
+		keychain string
+		want     string
+		code     shared.DiagnosticCode
+	}{
+		{name: "existing keychain", keychain: existing, want: "already exists", code: shared.DiagnosticResourceConflict},
+		{name: "missing folder", keychain: filepath.Join(dir, "missing", "new.keychain-db"), want: "resolve keychain parent", code: shared.DiagnosticFileNotFound},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := executeSigningKeychainInstallWith(context.Background(), signingKeychainInstallOptions{
+				IdentityPath:         filepath.Join(dir, "missing-identity"),
+				IdentityPasswordPath: filepath.Join(dir, "missing-identity-password"),
+				KeychainPath:         test.keychain,
+				KeychainPasswordPath: filepath.Join(dir, "missing-keychain-password"),
+			}, signingKeychainInstallDeps{GOOS: "darwin", SecurityAvailable: true})
+			err = classifySigningInputError(err)
+			diagnostic, _ := shared.DiagnosticFromError(err)
+			if err == nil || !strings.Contains(err.Error(), test.want) || diagnostic.Code != test.code || diagnostic.Parameter != "--keychain" {
+				t.Fatalf("error = %v, diagnostic = %+v, want %s for --keychain", err, diagnostic, test.code)
+			}
+		})
 	}
 }
 

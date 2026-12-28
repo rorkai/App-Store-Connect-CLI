@@ -1,9 +1,9 @@
 package insights
 
 import (
+	"bufio"
 	"compress/gzip"
 	"context"
-	"encoding/csv"
 	"errors"
 	"flag"
 	"fmt"
@@ -59,7 +59,7 @@ func newInsightsWeeklyCommand(d *shared.Deps) *ffcli.Command {
 
 	appID := fs.String("app", "", "App Store Connect app ID (required, or ASC_APP_ID env)")
 	source := fs.String("source", "", "Insights source: analytics or sales")
-	week := fs.String("week", "", "Week start date (YYYY-MM-DD)")
+	week := fs.String("week", "", "Week start date (YYYY-MM-DD); a Monday for --source sales")
 	vendor := fs.String("vendor", "", "Vendor number for sales source (or ASC_VENDOR_NUMBER)")
 	byCurrency := fs.Bool("by-currency", false, "Compare money by currency using per-unit amounts (requires --source sales)")
 	output := d.BindOutputFlags(fs)
@@ -113,6 +113,11 @@ Examples:
 				resolvedVendor = d.ResolveVendorNumber(*vendor)
 				if resolvedVendor == "" {
 					return d.MissingUsageError("--vendor is required for --source sales (or set ASC_VENDOR_NUMBER)")
+				}
+				if weekStart.Weekday() != time.Monday {
+					monday := weekStart.AddDate(0, 0, -int(weekStart.Weekday()+6)%7)
+					return d.InvalidUsageErrorf("--week %s is a %s; Apple's weekly sales reports start on a Monday, such as %s",
+						weekStart.Format(time.DateOnly), weekStart.Weekday(), monday.Format(time.DateOnly))
 				}
 			}
 
@@ -788,6 +793,10 @@ func fetchAppSalesReports(ctx context.Context, client *asc.Client, appID string,
 	}
 	close(scopeReady)
 	workers.Wait()
+	if errs[0] != nil || errs[1] != nil {
+		// An interrupted run is a failure, not an unavailable report.
+		return scope, metrics, errs, ctx.Err()
+	}
 	return scope, metrics, errs, nil
 }
 
@@ -800,24 +809,21 @@ func ParseSalesReportMetrics(reader io.Reader, scope salesScope, byCurrency bool
 	}
 	defer gzipReader.Close()
 
-	tsvReader := csv.NewReader(gzipReader)
-	tsvReader.Comma = '\t'
-	tsvReader.FieldsPerRecord = -1
-	tsvReader.LazyQuotes = true
+	lines := bufio.NewReader(gzipReader)
 
 	if strings.TrimSpace(scope.AppSKU) != "" {
-		tsvReader.ReuseRecord = true
-		headers, err := tsvReader.Read()
-		if err == io.EOF {
+		headers, err := readSalesReportRow(lines, nil)
+		if errors.Is(err, io.EOF) {
 			return salesWeekMetrics{}, fmt.Errorf("report is empty")
 		}
 		if err != nil {
 			return salesWeekMetrics{}, fmt.Errorf("parse report rows: %w", err)
 		}
 		accumulator, headerErr := newSalesReportAccumulator(headers, scope, byCurrency)
+		var row []string
 		for {
-			row, err := tsvReader.Read()
-			if err == io.EOF {
+			row, err = readSalesReportRow(lines, row)
+			if errors.Is(err, io.EOF) {
 				break
 			}
 			if err != nil {
@@ -828,7 +834,7 @@ func ParseSalesReportMetrics(reader io.Reader, scope salesScope, byCurrency bool
 			}
 		}
 		// Read the entire stream before reporting header errors, matching the
-		// buffered path's CSV and gzip checksum error precedence.
+		// buffered path's row and gzip checksum error precedence.
 		if headerErr != nil {
 			return salesWeekMetrics{}, headerErr
 		}
@@ -837,9 +843,16 @@ func ParseSalesReportMetrics(reader io.Reader, scope salesScope, byCurrency bool
 
 	// A missing SKU may be discovered after linked IAP rows. Retain the
 	// full report so enrichment precedes aggregation for this fallback.
-	rows, err := tsvReader.ReadAll()
-	if err != nil {
-		return salesWeekMetrics{}, fmt.Errorf("parse report rows: %w", err)
+	var rows [][]string
+	for {
+		row, err := readSalesReportRow(lines, nil)
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return salesWeekMetrics{}, fmt.Errorf("parse report rows: %w", err)
+		}
+		rows = append(rows, row)
 	}
 	if len(rows) == 0 {
 		return salesWeekMetrics{}, fmt.Errorf("report is empty")
@@ -853,6 +866,21 @@ func ParseSalesReportMetrics(reader io.Reader, scope salesScope, byCurrency bool
 		accumulator.add(row)
 	}
 	return accumulator.metrics, nil
+}
+
+// readSalesReportRow returns the next line's tab-separated fields, stored in row
+// when it has room. Apple's reports are not CSV: a quotation mark, as in a
+// product title, is plain text.
+func readSalesReportRow(lines *bufio.Reader, row []string) ([]string, error) {
+	for {
+		line, err := lines.ReadString('\n')
+		if err != nil && (!errors.Is(err, io.EOF) || line == "") {
+			return nil, err
+		}
+		if line = strings.TrimRight(line, "\r\n"); line != "" {
+			return slices.AppendSeq(row[:0], strings.SplitSeq(line, "\t")), nil
+		}
+	}
 }
 
 // salesReportAccumulator retains column indexes and totals, never input rows.

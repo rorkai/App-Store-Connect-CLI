@@ -451,6 +451,12 @@ func TestMigrateImportRejectsLocalValidationBeforeClientCreation(t *testing.T) {
 			wantError: `migrate import: locale "ja": supportUrl must be a valid URI`,
 		},
 		{
+			name:      "privacy URI",
+			file:      "privacy_url.txt",
+			value:     "example.com/privacy",
+			wantError: `migrate import: locale "ja": privacyPolicyUrl must be a valid URI`,
+		},
+		{
 			name:      "app name length",
 			file:      "name.txt",
 			value:     strings.Repeat("n", validation.LimitName+1),
@@ -1275,6 +1281,51 @@ func TestMigrateImportSkippedStagesDoNotReportPartial(t *testing.T) {
 	}
 	if stdout != "" {
 		t.Fatalf("stdout = %q, want nothing because no change reached App Store Connect", stdout)
+	}
+}
+
+func TestMigrateImportReportsReorderedScreenshotsBeforeLaterFailure(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	fastlaneDir := filepath.Join(t.TempDir(), "fastlane")
+	screenshotsDir := filepath.Join(fastlaneDir, "screenshots", "en-US")
+	for _, dir := range []string{screenshotsDir, filepath.Join(fastlaneDir, "metadata")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writePNGForMigrate(t, filepath.Join(screenshotsDir, "iphone_55_a.png"), 1242, 2208)
+	writePNGForMigrate(t, filepath.Join(screenshotsDir, "iphone_55_b.png"), 1242, 2208)
+	writePNGForMigrate(t, filepath.Join(screenshotsDir, "iphone_65_a.png"), 1242, 2688)
+
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/appStoreVersions/VERSION_ID", "include=app"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"APP_ID"}}}}}`))
+	reg.Register(asctest.GET("/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}]}`))
+	reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc-1/appScreenshotSets"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_55"}}]}`))
+	reg.Register(asctest.GET("/v1/appScreenshotSets/set-1/relationships/appScreenshots", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"shot-b"},{"type":"appScreenshots","id":"shot-a"}],"links":{}}`))
+	reg.Register(asctest.GET("/v1/appScreenshotSets/set-1/appScreenshots"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"shot-b","attributes":{"fileName":"iphone_55_b.png"}},{"type":"appScreenshots","id":"shot-a","attributes":{"fileName":"iphone_55_a.png"}}]}`))
+	reg.Register(asctest.PATCH("/v1/appScreenshotSets/set-1/relationships/appScreenshots").JSONBody(`{"data":[{"type":"appScreenshots","id":"shot-a"},{"type":"appScreenshots","id":"shot-b"}]}`),
+		asctest.JSON(http.StatusNoContent, ""))
+	reg.Register(asctest.POST("/v1/appScreenshotSets"),
+		asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Request failed","detail":"set rejected"}]}`))
+
+	stdout, _, err := runCommand(t, []string{"migrate", "import", "--app", "APP_ID", "--version-id", "VERSION_ID", "--fastlane-dir", fastlaneDir, "--confirm"})
+	if err == nil {
+		t.Fatal("expected the second screenshot set to fail")
+	}
+	var result migrate.MigrateImportResult
+	if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+		t.Fatalf("no partial receipt for the applied order: %v (stdout %q)", err, stdout)
+	}
+	if result.Status != "partial" || len(result.ScreenshotResults) != 1 || !strings.Contains(stdout, `"reordered":true`) {
+		t.Fatalf("result = %s, want the reordered APP_IPHONE_55 set", stdout)
 	}
 }
 

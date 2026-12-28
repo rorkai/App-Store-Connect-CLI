@@ -202,14 +202,7 @@ Examples:
 				if err != nil {
 					return localInputError("migrate import", err)
 				}
-				for _, entry := range localeDirs {
-					if entry.Default {
-						entry.Default = false
-						entry.Locale = defaultMetadataDirName
-						localeDirs = append(localeDirs, entry)
-						break
-					}
-				}
+				localeDirs = appendDefaultTemplateDir(localeDirs)
 
 				localizations, err = readFastlaneMetadataFromLocaleDirs(d, metadataDir, localeDirs)
 				if err != nil {
@@ -635,10 +628,10 @@ func migrateReviewInfoApplied(result *ReviewInfoResult) bool {
 // migrateScreenshotsApplied reports whether the screenshot stage changed App
 // Store Connect. A result that only lists assets which already existed left the
 // version untouched, while a created set counts even when no asset finished
-// uploading into it.
+// uploading into it, and so does a new order of existing screenshots.
 func migrateScreenshotsApplied(results []ScreenshotUploadResult) bool {
 	for _, result := range results {
-		if len(result.Uploaded) > 0 || result.createdSet {
+		if len(result.Uploaded) > 0 || result.Reordered || result.createdSet {
 			return true
 		}
 	}
@@ -1621,6 +1614,7 @@ Examples:
 					return localInputError("migrate validate", err)
 				}
 				skipped = append(skipped, metadataSkipped...)
+				localeDirs = appendDefaultTemplateDir(localeDirs)
 
 				localizations, err = readFastlaneMetadataFromLocaleDirs(d, metadataDir, localeDirs)
 				if err != nil {
@@ -1666,6 +1660,12 @@ Examples:
 			var locales []string
 
 			for _, loc := range localizations {
+				if loc.Locale == defaultMetadataDirName {
+					// The template is checked like the import does; it need
+					// not have a description.
+					issues = append(issues, slices.DeleteFunc(validateVersionLocalization(loc), func(issue ValidationIssue) bool { return issue.Severity != "error" })...)
+					continue
+				}
 				locales = append(locales, loc.Locale)
 				// migrate import rejects these locales when it has to create a
 				// localization, so report them here instead of passing a tree

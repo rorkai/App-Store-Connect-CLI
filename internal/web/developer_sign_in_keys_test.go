@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -14,6 +15,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 func TestDeveloperSignInKeyLifecycle(t *testing.T) {
@@ -270,6 +273,7 @@ func TestDeveloperKeyRevoke(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
 		detail      string
+		status      int
 		listAfter   string
 		revoke      func(*Client) error
 		wantRevoke  bool
@@ -279,6 +283,7 @@ func TestDeveloperKeyRevoke(t *testing.T) {
 		{name: "wrong service", detail: apnsKey, revoke: func(c *Client) error { return c.RevokeDeveloperSignInKey(context.Background(), "KEY123") }, wantErrText: "not a Sign in with Apple key"},
 		{name: "key shared with other services", detail: `{"resultCode":0,"keys":[{"keyId":"KEY123","canRevoke":true,"services":[{"id":"U27F4V844T"},{"id":"APPLE_ID_AUTH_KEY_CONFIGURATION"},{"id":"DEVICE_CHECK"}]}]}`, revoke: func(c *Client) error { return c.RevokeDeveloperPushKey(context.Background(), "KEY123") }, wantErrText: "also serves APPLE_ID_AUTH_KEY_CONFIGURATION, DEVICE_CHECK"},
 		{name: "not revocable", detail: `{"resultCode":0,"keys":[{"keyId":"KEY123","canRevoke":false,"services":[{"id":"U27F4V844T"}]}]}`, revoke: func(c *Client) error { return c.RevokeDeveloperPushKey(context.Background(), "KEY123") }, wantErrText: "cannot be revoked"},
+		{name: "unknown outcome", detail: apnsKey, status: http.StatusBadGateway, revoke: func(c *Client) error { return c.RevokeDeveloperPushKey(context.Background(), "KEY123") }, wantRevoke: true, wantErrText: "outcome is unknown; inspect asc web sign-in-keys list --developer-team TEAM123456"},
 		{name: "still listed", detail: apnsKey, listAfter: `{"resultCode":0,"keys":[{"keyId":"KEY123"}]}`, revoke: func(c *Client) error { return c.RevokeDeveloperPushKey(context.Background(), "KEY123") }, wantRevoke: true, wantErrText: "still listed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -301,7 +306,7 @@ func TestDeveloperKeyRevoke(t *testing.T) {
 						t.Fatalf("wrong revoke request %s %s csrf=%q", r.Method, body, r.Header.Get("csrf"))
 					}
 					revoked = true
-					return developerPortalTestResponse(200, `{"resultCode":0}`, nil), nil
+					return developerPortalTestResponse(cmp.Or(tc.status, 200), `{"resultCode":0}`, nil), nil
 				default:
 					t.Fatalf("unexpected %s", r.URL)
 					return nil, nil
@@ -318,5 +323,64 @@ func TestDeveloperKeyRevoke(t *testing.T) {
 				t.Fatalf("err = %v, want %q", err, tc.wantErrText)
 			}
 		})
+	}
+}
+
+func TestDeveloperPushKeyCreateFailuresSayWhetherAKeyExists(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, want string
+		status           int
+	}{
+		{name: "refused", status: 200, body: `{"resultCode":1100,"userString":"Access denied"}`, want: "key was not created: "},
+		{name: "rejected request", status: 400, want: "key was not created: "},
+		{name: "server error", status: 502, want: "outcome is unknown; inspect asc web sign-in-keys list --developer-team TEAM123456"},
+		{name: "unreadable answer", status: 200, body: `<html>`, want: "outcome is unknown; inspect asc web sign-in-keys list --developer-team TEAM123456"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := developerPortalTestClient(t, func(r *http.Request) (*http.Response, error) {
+				switch r.URL.Path {
+				case developerPortalTeamsPath:
+					return developerPortalTestResponse(200, developerPortalTeamsFixture(), http.Header{"csrf": {"team"}, "csrf_ts": {"team-ts"}}), nil
+				case developerPortalLegacyPath + "/account/auth/key/list":
+					return developerPortalTestResponse(200, `{"resultCode":0,"keys":[]}`, http.Header{"csrf": {"key"}, "csrf_ts": {"key-ts"}}), nil
+				default:
+					return developerPortalTestResponse(tc.status, tc.body, nil), nil
+				}
+			})
+			_, err := client.CreateDeveloperPushKey(context.Background(), "Push")
+			if err == nil || !strings.HasPrefix(strings.TrimPrefix(err.Error(), "key creation "), tc.want) {
+				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestDeveloperKeysUnderReadOnly(t *testing.T) {
+	readonly.SetFlagEnabled(true)
+	t.Cleanup(func() { readonly.SetFlagEnabled(false) })
+	client := developerPortalTestClient(t, func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Path {
+		case developerPortalTeamsPath:
+			return developerPortalTestResponse(200, developerPortalTeamsFixture(), http.Header{"csrf": {"team"}, "csrf_ts": {"team-ts"}}), nil
+		case developerPortalLegacyPath + "/account/auth/key/list", developerPortalLegacyPath + "/account/auth/key/get":
+			return developerPortalTestResponse(200, `{"resultCode":0,"keys":[{"keyId":"KEY123","canDownload":true,"canRevoke":true,"services":[{"id":"U27F4V844T"}]}]}`, http.Header{"csrf": {"key"}, "csrf_ts": {"key-ts"}}), nil
+		default:
+			t.Errorf("read-only mode sent %s %s", r.Method, r.URL.Path)
+			return developerPortalTestResponse(200, `{"resultCode":0}`, nil), nil
+		}
+	})
+	ctx := context.Background()
+	if _, err := client.ListDeveloperSignInKeys(ctx); err != nil {
+		t.Errorf("list: %v", err)
+	}
+	if _, err := client.GetDeveloperSignInKey(ctx, "KEY123"); err != nil {
+		t.Errorf("view: %v", err)
+	}
+	_, createErr := client.CreateDeveloperPushKey(ctx, "Push")
+	_, downloadErr := client.DownloadDeveloperPushKey(ctx, "KEY123")
+	for name, err := range map[string]error{"create": createErr, "download": downloadErr, "revoke": client.RevokeDeveloperPushKey(ctx, "KEY123")} {
+		if !errors.Is(err, readonly.ErrRefused) || strings.Contains(err.Error(), "unknown") {
+			t.Errorf("%s error = %v, want a plain read-only refusal", name, err)
+		}
 	}
 }

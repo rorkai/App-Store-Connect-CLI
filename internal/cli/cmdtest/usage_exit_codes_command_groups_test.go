@@ -503,6 +503,24 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 			deps:    true,
 		},
 		{
+			name:    "apps search-keywords list missing platform",
+			args:    []string{"apps", "search-keywords", "list", "--app", "APP_ID", "--locale", "en-US"},
+			wantErr: "--platform is required",
+			deps:    true,
+		},
+		{
+			name:    "apps search-keywords list missing locale",
+			args:    []string{"apps", "search-keywords", "list", "--app", "APP_ID", "--platform", "IOS"},
+			wantErr: "--locale is required",
+			deps:    true,
+		},
+		{
+			name:    "apps search-keywords list several locales",
+			args:    []string{"apps", "search-keywords", "list", "--app", "APP_ID", "--platform", "IOS", "--locale", "en-US,de-DE"},
+			wantErr: "apps search-keywords list: --locale takes one value",
+			deps:    true,
+		},
+		{
 			name:    "apps search-keywords list invalid platform",
 			args:    []string{"apps", "search-keywords", "list", "--app", "APP_ID", "--platform", "ANDROID"},
 			wantErr: "apps search-keywords list: --platform must be one of: IOS, MAC_OS, TV_OS, VISION_OS",
@@ -656,6 +674,12 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 			name:    "localizations download limit",
 			args:    []string{"localizations", "download", "--limit", "201"},
 			wantErr: "localizations download: --limit must be between 1 and 200",
+			deps:    true,
+		},
+		{
+			name:    "localizations download next with locale",
+			args:    []string{"localizations", "download", "--version", "version-a", "--next", "https://api.appstoreconnect.apple.com/v1/appStoreVersions/version-a/appStoreVersionLocalizations?cursor=2", "--locale", "ja"},
+			wantErr: "localizations download: --next cannot be combined with --locale",
 			deps:    true,
 		},
 		{

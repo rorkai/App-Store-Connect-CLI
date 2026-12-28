@@ -98,7 +98,7 @@ Videos also support `rename`, `archive`, `unarchive`, and `delete` with `--id`. 
 
 Only approved assets can be archived. Archived assets cannot be used in new placements; restoring an asset makes it available for new uses, subject to Apple's checks. Apple validates whether an asset can be deleted based on its current state and usage. To remove an assignment while retaining the media, delete its placement instead.
 
-Poster changes affect every placement using that library video. Poster frames cannot be edited after the asset is approved. `--time-code` accepts `HH:MM:SS:FF` or `HH:MM:SS.mmm`; the CLI does not interpret frame values as a particular playback frame rate.
+Poster changes affect every placement using that library video. Poster frames cannot be edited after the asset is approved. `--time-code` takes `HH:MM:SS:FF`, where `FF` is a frame number below the video's frame rate.
 
 Apple validates lifecycle eligibility. These commands do not submit assets for review.
 

@@ -3,6 +3,7 @@ package appleads
 import (
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Starter payloads mirror the worked request examples in Apple's Platform API
@@ -28,18 +29,25 @@ const (
 }`
 	impressionShareStarterPayload = `{
   "filters": [
-    {"field": "promotedObjectId", "operator": "EQUALS", "value": "123456789"}
+    {"field": "promotedObjectId", "operator": "IN", "value": ["123456789"]}
   ],
   "options": {"impressionShareReportType": "FIRST_SLOT"},
-  "timeRange": {"start": "2025-01-01", "end": "2025-01-07", "timeZone": "UTC", "granularity": "DAILY"},
+  "timeRange": {"start": "%s", "end": "%s", "timeZone": "UTC", "granularity": "DAILY"},
   "pagination": {"offset": 0, "pageSize": 20}
 }`
 	searchTermPopularityStarterPayload = `{
-  "timeRange": {"start": "2025-01-05", "end": "2025-01-11", "timeZone": "UTC", "granularity": "WEEKLY_SUN_SAT"},
+  "timeRange": {"start": "%s", "end": "%s", "timeZone": "UTC", "granularity": "WEEKLY_SUN_SAT"},
   "filters": [
     {"field": "countryOrRegion", "operator": "EQUALS", "value": "US"}
   ],
   "sorting": [{"field": "rankInGenre", "sortOrder": "ASC"}],
+  "pagination": {"offset": 0, "pageSize": 20}
+}`
+	changeHistoryStarterPayload = `{
+  "filters": [
+    {"field": "eventTime", "operator": "BETWEEN", "value": ["%s", "%s"]},
+    {"field": "entityType", "operator": "IN", "value": ["Campaign", "AdGroup"]}
+  ],
   "pagination": {"offset": 0, "pageSize": 20}
 }`
 	suggestionSearchPayload = `{
@@ -54,6 +62,12 @@ const (
     {"field": "promotedObjectType", "operator": "EQUALS", "value": ["APPSTORE_APP"]}
   ],
   "pagination": {"offset": 0, "pageSize": 20}
+}`
+	targetCpaSuggestionStarterPayload = `{
+  "filters": [
+    {"field": "promotedObjectId", "operator": "EQUALS", "value": ["123456"]},
+    {"field": "promotedObjectType", "operator": "EQUALS", "value": ["APPSTORE_APP"]}
+  ]
 }`
 	dailyBudgetApplyStarterPayload = `[
   {
@@ -86,6 +100,19 @@ const (
   }
 ]`
 )
+
+// Apple keeps insights and change history for a limited time, so their starter
+// payloads use recent dates.
+var starterNow = time.Now
+
+// latestReportedWeek returns the newest Sunday-to-Saturday week with search term
+// popularity data, which Apple generates on the following Monday at 07:00 UTC.
+func latestReportedWeek() (start, end string) {
+	const publishedAfterSaturdayStarts = 55 * time.Hour
+	latest := starterNow().UTC().Add(-publishedAfterSaturdayStarts)
+	saturday := latest.AddDate(0, 0, -((int(latest.Weekday()) + 1) % 7))
+	return saturday.AddDate(0, 0, -6).Format(time.DateOnly), saturday.Format(time.DateOnly)
+}
 
 // platformReportsOptimizationEndpointSpecs returns the Platform API v1
 // reporting, insights, recommendations, suggestions, and change-history
@@ -143,6 +170,7 @@ func platformReportsOptimizationEndpointSpecs() []EndpointSpec {
 		platform("platform-query-change-history", "v1/change-history/query", []string{"change-history", "find"}, BodyObject, "AuditQuery", "AuditSummaryResponse"),
 	}
 
+	weekStart, weekEnd := latestReportedWeek()
 	for index := range specs {
 		spec := &specs[index]
 		switch {
@@ -159,23 +187,34 @@ func platformReportsOptimizationEndpointSpecs() []EndpointSpec {
 			}
 		case spec.Name == "platform-query-app-impression-share-data":
 			spec.BodyFileExample = "query.json"
-			spec.BodyHint = "Required: filters must include promotedObjectId, plus a complete timeRange. Use UTC and DAILY (maximum 30 days) or WEEKLY_SUN_SAT (maximum 4 weeks, starting Sunday). impressionShareReportType is FIRST_SLOT or ALL_SLOTS; pageSize max 5000; at most 2 sort fields."
-			spec.BodyExample = impressionShareStarterPayload
+			spec.BodyHint = "Required: a complete timeRange. Use UTC and DAILY (maximum 30 days) or WEEKLY_SUN_SAT (maximum 4 weeks, starting Sunday). promotedObjectId is optional and accepts only IN with an array of app IDs. impressionShareReportType is FIRST_SLOT or ALL_SLOTS; pageSize max 10000; at most 2 sort fields."
+			spec.BodyExample = fmt.Sprintf(impressionShareStarterPayload, weekStart, weekEnd)
 		case spec.Name == "platform-query-app-search-term-popularity-data":
 			spec.BodyFileExample = "query.json"
-			spec.BodyHint = "Required: timeRange. Use UTC and WEEKLY_SUN_SAT or MONTHLY; pageSize max 5000; at most 2 sort fields. This endpoint uses sorting[].sortOrder with ASC or DESC."
-			spec.BodyExample = searchTermPopularityStarterPayload
+			spec.BodyHint = "Required: timeRange. Use UTC and WEEKLY_SUN_SAT (the last 65 weeks) or MONTHLY (the last 15 months); pageSize max 5000; at most 2 sort fields. This endpoint uses sorting[].sortOrder with ASC or DESC."
+			spec.BodyExample = fmt.Sprintf(searchTermPopularityStarterPayload, weekStart, weekEnd)
+		case spec.Name == "platform-query-change-history":
+			spec.BodyFileExample = "query.json"
+			spec.BodyHint = "filters must include eventTime and entityType. eventTime takes BETWEEN with two dates, or GREATER_THAN or LESS_THAN with one, and reaches back at most 183 days. entityType takes EQUALS or IN with Campaign, AdGroup, Keyword, NegativeKeyword, Ad, Creative, LocationGroup, AdAccount, or Org. All other filters take only EQUALS or IN."
+			spec.BodyExample = fmt.Sprintf(changeHistoryStarterPayload, weekStart, weekEnd)
 		case strings.HasPrefix(spec.Path, "v1/suggestions/categories/") || strings.HasPrefix(spec.Path, "v1/suggestions/phrases/"):
 			spec.BodyFileExample = "query.json"
 			field := "category"
 			if spec.Name == "platform-query-phrase-suggestions" {
 				field = "phrase"
 			}
-			spec.BodyHint = fmt.Sprintf("For queryType SEARCH, use %s with IN for exact matches or LIKE for partial matches. This is an exception to the generic request schema. For queryType SUGGESTION, supply promotedObjectId and promotedObjectType for an app or brand you can access.", field)
+			spec.BodyHint = fmt.Sprintf("Filters in --file need queryType EQUALS SUGGESTION with promotedObjectId and promotedObjectType, or queryType EQUALS SEARCH with a %s filter using IN or LIKE. Every filter value is an array. Sorting by popularity is not supported.", field)
 			spec.BodyExample = fmt.Sprintf(suggestionSearchPayload, field)
+		case spec.Name == "platform-query-target-cpa-suggestion":
+			spec.BodyFileExample = "query.json"
+			spec.BodyHint = "filters must include promotedObjectId and promotedObjectType APPSTORE_APP. Every filter value is an array. The request takes only filters, without sorting or pagination."
+			spec.BodyExample = targetCpaSuggestionStarterPayload
 		case strings.HasPrefix(spec.Path, "v1/suggestions/") || (strings.HasPrefix(spec.Path, "v1/recommendations/") && strings.HasSuffix(spec.Path, "/query")):
 			spec.BodyFileExample = "query.json"
-			spec.BodyHint = "filters must include promotedObjectId and promotedObjectType. Pagination defaults to offset 0 and pageSize 20, with pageSize max 1000."
+			spec.BodyHint = "filters must include promotedObjectId and promotedObjectType. Every filter value is an array. Pagination defaults to offset 0 and pageSize 20, with pageSize max 1000."
+			if spec.Name == "platform-query-keyword-suggestions" {
+				spec.BodyHint += " Sorting by popularity is not supported."
+			}
 			spec.BodyExample = recommendationQueryStarterPayload
 		case spec.RequiresConfirm || spec.RiskConfirm:
 			spec.BodyFileExample = "recommendations.json"

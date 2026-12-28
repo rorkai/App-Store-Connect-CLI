@@ -271,6 +271,22 @@ func TestConcurrentScreenshotUploadReservesScreenshotsInFileOrder(t *testing.T) 
 		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/appScreenshots/"):
 			id := strings.TrimPrefix(req.URL.Path, "/v1/appScreenshots/")
 			return assetsJSONResponse(http.StatusOK, asctest.CompletedScreenshot(t, id, filepath.Join(sourceRoot, id)))
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set/appScreenshots":
+			mu.Lock()
+			defer mu.Unlock()
+			items := make([]json.RawMessage, len(created))
+			for i, id := range created {
+				var screenshot struct{ Data json.RawMessage }
+				if err := json.Unmarshal([]byte(asctest.CompletedScreenshot(t, id, filepath.Join(sourceRoot, id))), &screenshot); err != nil {
+					return nil, err
+				}
+				items[i] = screenshot.Data
+			}
+			body, err := json.Marshal(map[string]any{"data": items})
+			if err != nil {
+				return nil, err
+			}
+			return assetsJSONResponse(http.StatusOK, string(body))
 		default:
 			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
 			return nil, nil

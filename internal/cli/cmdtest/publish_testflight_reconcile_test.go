@@ -24,8 +24,10 @@ func TestPublishTestflightPreflightsAndReconcilesExternalRelease(t *testing.T) {
 		incremental    string
 		noNotify       bool
 		autoNotify     bool
+		settling       bool
 	}{
 		{name: "submit", submit: true},
+		{name: "submit while TestFlight still prepares the build", submit: true, settling: true},
 		{name: "reconcile assigned group with pending notes and review", submit: true, failure: "unknown_delivery"},
 		{name: "build expired after approval", submit: true, noNotify: true, failure: "expired"},
 		{name: "build for internal testing only", submit: true, noNotify: true, failure: "INTERNAL_ONLY"},
@@ -57,7 +59,7 @@ func TestPublishTestflightPreflightsAndReconcilesExternalRelease(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ready, assigned, submitted := false, false, false
-			writes, buildReads, ownerReads := 0, 0, 0
+			writes, buildReads, ownerReads, detailReads := 0, 0, 0, 0
 			terminalDetail := tc.failure == "EXPIRED" || tc.failure == "NOT_APPLICABLE"
 			pendingNotes := tc.failure == "unknown_delivery" || terminalDetail
 			if pendingNotes {
@@ -136,6 +138,11 @@ func TestPublishTestflightPreflightsAndReconcilesExternalRelease(t *testing.T) {
 				case "GET /v1/betaAppReviewDetails":
 					payload = `{"data":[{"type":"betaAppReviewDetails","id":"d1","attributes":{"contactFirstName":"Dev","contactLastName":"Tester","contactPhone":"+1 408 555 0100","contactEmail":"test@example.com"}}]}`
 				case "GET /v1/builds/b1/buildBetaDetail":
+					if ready && tc.settling && detailReads < 2 {
+						detailReads++
+						payload = `{"data":{"type":"buildBetaDetails","id":"bd1","attributes":{"externalBuildState":"PROCESSING"}}}`
+						break
+					}
 					if ready && terminalDetail {
 						payload = fmt.Sprintf(`{"data":{"type":"buildBetaDetails","id":"bd1","attributes":{"externalBuildState":%q}}}`, tc.failure)
 					} else if ready && tc.failure == "INTERNAL_ONLY" {
@@ -278,6 +285,9 @@ func TestPublishTestflightPreflightsAndReconcilesExternalRelease(t *testing.T) {
 					notes = "Changed notes"
 				}
 				args := []string{"publish", "testflight", "--app", "123", "--build-id", "b1", "--group", groupNames, "--test-notes", notes, "--locale", "en-US"}
+				if tc.settling {
+					args = append(args, "--poll-interval", "1ms")
+				}
 				if !tc.noNotify {
 					args = append(args, "--notify")
 				}
@@ -366,6 +376,9 @@ func TestPublishTestflightPreflightsAndReconcilesExternalRelease(t *testing.T) {
 			var output asc.TestFlightPublishResult
 			if err := json.Unmarshal([]byte(stdout), &output); err != nil {
 				t.Fatal(err)
+			}
+			if tc.settling && detailReads != 2 {
+				t.Fatalf("beta detail read %d times while settling, want 2", detailReads)
 			}
 			if tc.submit && (output.BetaReviewSubmitted == nil || !*output.BetaReviewSubmitted) {
 				t.Fatalf("output=%s", stdout)

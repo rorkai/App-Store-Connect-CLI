@@ -227,6 +227,7 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 
 ## App Store version text (`appStoreVersionLocalizations`)
 
+- `GET /v1/apps/{id}/searchKeywords` refuses a request unless it has exactly one `filter[platform]` and one `filter[locale]` value ("Filter 'locale' is required for this operation", "must have exactly one value"), although the OpenAPI schema marks both optional and types them as arrays. A bare language such as `en` returns an empty list (live-verified 2026-12-28).
 - An update whose `whatsNew` contains an HTML comment (`<!-- … -->`) is refused: `An attribute value has invalid characters.: What's New In This Version in English (U.S.) must not contain markup language (for example, HTML tags).` Seen on 2026-12-19 through `asc release stage --metadata-dir`, which had already created the version. App Store Connect Help says of the description that "HTML format isn't supported"; no API refusal of description markup has been recorded. `asc metadata validate` reports markup in `whatsNew` as an error and in `description` as a warning.
 
 ## App Store review details (`appStoreReviewDetails`)
@@ -308,6 +309,10 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 ## Featuring nominations
 
 - `GET /v1/nominations` accepts exactly one `filter[state]` value, although the OpenAPI schema types it as an array: several values fail with 400 "Expect one of DRAFT,SUBMITTED,ARCHIVED" (observed live on 2026-12-22). `filter[type]` and `filter[relatedApps]` accept several.
+
+## In-app purchase and subscription review notes
+
+- `reviewNote` on `/v2/inAppPurchases` and `/v1/subscriptions` holds at most 4000 UTF-8 bytes. A longer note is answered with a bare 500 `UNEXPECTED_ERROR` on create and update, and nothing is saved (live-verified 2026-12-28: 2000 two-byte characters are accepted and 2001 are not). `asc` checks this before sending (`validation.ProductReviewNoteOverLimit`).
 
 ## Subscription Offer Codes
 

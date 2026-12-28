@@ -240,38 +240,17 @@ func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) (
 			})
 		}
 
-		switch {
-		case pre.availResolved:
-			enrichments[index].availabilityStatus = pre.availabilityStatus
-		case pre.availHeaderResolved:
-			availID := pre.availabilityID
-			availInNew := pre.availabilityInNewTerritories
-			metadataTasks = append(metadataTasks, func(taskCtx context.Context) error {
-				territories, status, fetchErr := fetchSubscriptionAvailabilityTerritoriesByID(taskCtx, client, availID)
-				if fetchErr != nil {
-					return fmt.Errorf("fetch subscription availability for %s: %w", subscriptionID, fetchErr)
-				}
-				if status.Verified {
-					enrichments[index].availabilityID = availID
-					enrichments[index].availabilityTerritories = territories
-					enrichments[index].availabilityInNewTerritories = availInNew
-				}
-				enrichments[index].availabilityStatus = status
-				return nil
-			})
-		default:
-			metadataTasks = append(metadataTasks, func(taskCtx context.Context) error {
-				id, territories, availableInNew, status, fetchErr := fetchSubscriptionAvailabilityTerritories(taskCtx, client, subscriptionID)
-				if fetchErr != nil {
-					return fmt.Errorf("fetch subscription availability for %s: %w", subscriptionID, fetchErr)
-				}
-				enrichments[index].availabilityID = id
-				enrichments[index].availabilityTerritories = territories
-				enrichments[index].availabilityInNewTerritories = availableInNew
-				enrichments[index].availabilityStatus = status
-				return nil
-			})
-		}
+		metadataTasks = append(metadataTasks, func(taskCtx context.Context) error {
+			id, territories, availableInNew, status, fetchErr := fetchSubscriptionAvailabilityTerritories(taskCtx, client, subscriptionID)
+			if fetchErr != nil {
+				return fmt.Errorf("fetch subscription availability for %s: %w", subscriptionID, fetchErr)
+			}
+			enrichments[index].availabilityID = id
+			enrichments[index].availabilityTerritories = territories
+			enrichments[index].availabilityInNewTerritories = availableInNew
+			enrichments[index].availabilityStatus = status
+			return nil
+		})
 
 		switch {
 		case pre.plansResolved:
@@ -465,11 +444,6 @@ type subscriptionCompoundData struct {
 	reviewScreenshotAssetDeliveryState  string
 	reviewScreenshotAssetDeliveryErrors []string
 	reviewScreenshotStatus              metadataCheckStatus
-	availResolved                       bool
-	availHeaderResolved                 bool
-	availabilityID                      string
-	availabilityInNewTerritories        *bool
-	availabilityStatus                  metadataCheckStatus
 	plansResolved                       bool
 	planHeadersResolved                 bool
 	planResources                       []asc.Resource[asc.SubscriptionPlanAvailabilityAttributes]
@@ -498,7 +472,6 @@ func fetchSubscriptionsForGroupWithCompound(ctx context.Context, client *asc.Cli
 			"prices",
 			"subscriptionLocalizations",
 			"appStoreReviewScreenshot",
-			"subscriptionAvailability",
 			"planAvailabilities",
 			"introductoryOffers",
 			"promotionalOffers",
@@ -593,28 +566,6 @@ func extractSubscriptionCompoundData(sub asc.Resource[asc.SubscriptionAttributes
 	case compoundLinkageResolved:
 		data.reviewScreenshotID, data.reviewScreenshotAssetDeliveryState, data.reviewScreenshotAssetDeliveryErrors, data.reviewScreenshotStatus = evaluateSubscriptionReviewScreenshot(shot.ID, shot.Attributes)
 		data.shotResolved = data.reviewScreenshotAssetDeliveryState != ""
-	}
-
-	avail, availState := resolveCompoundToOne[asc.SubscriptionAvailabilityAttributes](
-		sub.Relationships,
-		included,
-		"subscriptionAvailability",
-		asc.ResourceTypeSubscriptionAvailabilities,
-	)
-	switch availState {
-	case compoundLinkageEmpty:
-		data.availResolved = true
-		data.availabilityStatus = metadataCheckStatus{Verified: true}
-	case compoundLinkageResolved:
-		if strings.TrimSpace(avail.ID) == "" {
-			data.availResolved = true
-			data.availabilityStatus = metadataCheckStatus{Verified: true}
-		} else {
-			data.availHeaderResolved = true
-			data.availabilityID = strings.TrimSpace(avail.ID)
-			availInNew := avail.Attributes.AvailableInNewTerritories
-			data.availabilityInNewTerritories = &availInNew
-		}
 	}
 
 	if plans, ok := resolveCompoundToMany[asc.SubscriptionPlanAvailabilityAttributes](

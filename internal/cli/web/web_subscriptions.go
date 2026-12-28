@@ -17,8 +17,8 @@ var (
 	listWebSubscriptionPlanAvailabilitiesFn = func(ctx context.Context, client *webcore.Client, subscriptionID string) ([]webcore.SubscriptionPlanAvailability, error) {
 		return client.ListSubscriptionPlanAvailabilities(ctx, subscriptionID)
 	}
-	removeWebSubscriptionPlanAvailabilityFromSaleFn = func(ctx context.Context, client *webcore.Client, planAvailabilityID string) (*webcore.SubscriptionPlanAvailability, error) {
-		return client.RemoveSubscriptionPlanAvailabilityFromSale(ctx, planAvailabilityID)
+	removeWebSubscriptionPlanAvailabilityFromSaleFn = func(ctx context.Context, client *webcore.Client, planAvailabilityID, planType string) (*webcore.SubscriptionPlanAvailability, error) {
+		return client.RemoveSubscriptionPlanAvailabilityFromSale(ctx, planAvailabilityID, planType)
 	}
 )
 
@@ -87,6 +87,10 @@ func newWebSubscriptionsAvailabilityRemoveFromSaleCommand(d *shared.Deps) *ffcli
 Remove an approved auto-renewable subscription from sale using the same internal web API flow
 as App Store Connect. Apple allows this action only for Account Holder users.
 
+A subscription with a monthly commitment has two plans, UPFRONT and MONTHLY.
+When both exist, omitting --plan-availability-id removes only the UPFRONT plan
+from sale, and a note on stderr names the other plan if it may still be on sale.
+
 Examples:
   asc web subscriptions availability remove-from-sale --subscription-id "SUB_ID" --confirm
   asc web subscriptions availability remove-from-sale --app "APP_ID" --subscription-id "com.example.monthly" --confirm
@@ -96,6 +100,9 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
+			if err := d.RejectBlankFlags(fs, "plan-availability-id"); err != nil {
+				return err
+			}
 			trimmedSubscriptionID := strings.TrimSpace(*subscriptionID)
 			trimmedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			trimmedPlanAvailabilityID := strings.TrimSpace(*planAvailabilityID)
@@ -147,7 +154,7 @@ Examples:
 			}
 
 			removed, err := withWebSpinnerValueWith(d, "Removing subscription from sale", func() (*webcore.SubscriptionPlanAvailability, error) {
-				return removeWebSubscriptionPlanAvailabilityFromSaleFn(requestCtx, client, trimmedPlanAvailabilityID)
+				return removeWebSubscriptionPlanAvailabilityFromSaleFn(requestCtx, client, trimmedPlanAvailabilityID, selected.PlanType)
 			})
 			if err != nil {
 				return withWebAccountHolderHint(err, "web subscriptions availability remove-from-sale")
@@ -178,6 +185,14 @@ Examples:
 					verified.AvailableTerritoriesLoaded,
 					len(verified.AvailableTerritories),
 				)
+			}
+
+			if strings.TrimSpace(*planAvailabilityID) == "" {
+				for _, other := range verifiedAvailabilities {
+					if !strings.EqualFold(other.ID, trimmedPlanAvailabilityID) && !subscriptionPlanAvailabilityRemovedFromSale(other) {
+						fmt.Fprintf(d.IO.ErrOut, "Note: only the %s plan was removed from sale. The %s plan %q was not changed and may still be on sale; remove it with --plan-availability-id %q.\n", verified.PlanType, other.PlanType, other.ID, other.ID)
+					}
+				}
 			}
 
 			result := webSubscriptionRemoveFromSaleResult{

@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -36,6 +37,9 @@ type introductoryOfferBulkResult struct {
 	refused      error
 	firstFailure error
 	rateLimited  int
+	// repeatWouldFail is set when the same command cannot finish the work, so
+	// every failure needs the retry advice, not only a rate limit.
+	repeatWouldFail bool
 }
 
 type introductoryOfferTarget struct {
@@ -232,7 +236,7 @@ func runIntroductoryOfferBulkWork(
 	return res
 }
 
-func formatBulkIntroductoryOfferError(commandPrefix, singular, plural, rateLimitExtra string, jsonRecoveryHint shared.JSONHint, res introductoryOfferBulkResult) error {
+func formatBulkIntroductoryOfferError(commandPrefix, singular, plural, retry string, jsonRecoveryHint shared.JSONHint, res introductoryOfferBulkResult) error {
 	if res.operationErr != nil {
 		err := fmt.Errorf("%s: operation stopped: %w", commandPrefix, res.operationErr)
 		if res.refused != nil {
@@ -249,11 +253,14 @@ func formatBulkIntroductoryOfferError(commandPrefix, singular, plural, rateLimit
 		cause = res.firstFailure
 	}
 	err := fmt.Errorf("%s: %d %s failed", commandPrefix, failed, pluralizeWord(failed, singular, plural))
-	if res.rateLimited > 0 {
-		hint := fmt.Sprintf("App Store Connect rate-limited %d %s; rerun the same command later.", res.rateLimited, pluralizeWord(res.rateLimited, singular, plural))
-		if rateLimitExtra != "" {
-			hint += " " + rateLimitExtra
-		}
+	hint := ""
+	switch {
+	case res.rateLimited > 0:
+		hint = fmt.Sprintf("App Store Connect rate-limited %d %s; %s", res.rateLimited, pluralizeWord(res.rateLimited, singular, plural), retry)
+	case res.repeatWouldFail && res.refused == nil:
+		hint = bulkDeleteCheckFirst + retry
+	}
+	if hint != "" {
 		hinted := &shared.HintedError{Err: err, Hint: hint}
 		return shared.WithJSONRecoveryHint(shared.NewReportedError(shared.NewErrorWithCause(hinted, cause)), jsonRecoveryHint)
 	}
@@ -353,7 +360,7 @@ func createSubscriptionIntroductoryOffersForAllTerritories(
 		"subscriptions introductory-offers create",
 		"territory",
 		"territories",
-		"Territories whose existing introductory offer overlaps the new one, or holds the one future slot, are skipped.",
+		"rerun the same command later. Territories whose existing introductory offer overlaps the new one, or holds the one future slot, are skipped.",
 		"Inspect the territory results. After rate limiting clears, repeat the same all-territories command to continue; territories with a blocking offer for the selected plan are skipped.",
 		res,
 	)
@@ -427,7 +434,7 @@ func executeBulkIntroductoryOfferUpdate(ctx context.Context, d *shared.Deps, opt
 		"subscriptions introductory-offers update",
 		"offer",
 		"offers",
-		"",
+		"rerun the same command later.",
 		"Inspect the offer results. After rate limiting clears, repeat the same bulk command to retry failed offers.",
 		res,
 	)
@@ -453,6 +460,7 @@ func executeBulkIntroductoryOfferDelete(ctx context.Context, d *shared.Deps, opt
 		return fmt.Errorf("subscriptions introductory-offers delete: %w", err)
 	}
 
+	gone := make([]bool, len(targets))
 	res := runIntroductoryOfferBulkWork(
 		operationCtx,
 		len(targets),
@@ -463,9 +471,20 @@ func executeBulkIntroductoryOfferDelete(ctx context.Context, d *shared.Deps, opt
 		func(idx int) error {
 			reqCtx, reqCancel := d.Timeout(operationCtx)
 			defer reqCancel()
-			return client.DeleteSubscriptionIntroductoryOffer(reqCtx, targets[idx].offerID)
+			err := client.DeleteSubscriptionIntroductoryOffer(reqCtx, targets[idx].offerID)
+			gone[idx] = err == nil || asc.IsNotFound(err)
+			return err
 		},
 	)
+	var remaining []string
+	for idx, target := range targets {
+		if !opts.dryRun && !gone[idx] && target.territory != "" && !slices.Contains(remaining, target.territory) {
+			remaining = append(remaining, target.territory)
+		}
+	}
+	byTerritory := len(opts.selectedTerritories) > 0
+	retry, jsonRetry := bulkDeleteRetry(byTerritory, remaining, res.rateLimited > 0)
+	res.repeatWouldFail = byTerritory && len(remaining) > 0
 
 	failures := buildIntroductoryOfferBulkFailures(targets, res.failures)
 	summary := &asc.SubscriptionIntroductoryOfferDeleteSummary{
@@ -478,6 +497,8 @@ func executeBulkIntroductoryOfferDelete(ctx context.Context, d *shared.Deps, opt
 		Deleted:         res.succeeded,
 		Failed:          len(failures),
 		Failures:        failures,
+
+		RemainingTerritories: remaining,
 	}
 
 	if err := d.PrintOutput(summary, opts.output, opts.pretty); err != nil {
@@ -487,8 +508,8 @@ func executeBulkIntroductoryOfferDelete(ctx context.Context, d *shared.Deps, opt
 		"subscriptions introductory-offers delete",
 		"offer",
 		"offers",
-		"",
-		"Inspect the offer results. After rate limiting clears, repeat the same bulk command to retry failed offers.",
+		retry,
+		jsonRetry,
 		res,
 	)
 }

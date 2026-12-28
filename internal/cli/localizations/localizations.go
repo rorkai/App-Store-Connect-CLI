@@ -717,7 +717,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "localizations download", 200); err != nil {
+			if err := d.ValidatePaginationFlags(ctx, fs, "localizations download", 200, "locale"); err != nil {
 				return err
 			}
 
@@ -751,9 +751,8 @@ Examples:
 				requestCtx, cancel := d.Timeout(ctx)
 				defer cancel()
 				appSelector := d.ResolveAppSelector(*appID)
-				scopedToApp := appSelector.Value != ""
-				if scopedToApp {
-					requestCtx = asc.WithNoRedirectReads(requestCtx)
+				requestCtx = asc.WithNoRedirectReads(requestCtx)
+				if appSelector.Value != "" {
 					resolvedAppID, resolveErr := shared.ResolveScopedAppID(requestCtx, client, appSelector)
 					if resolveErr != nil {
 						return fmt.Errorf("localizations download: resolve app: %w", resolveErr)
@@ -769,7 +768,7 @@ Examples:
 				}
 
 				nextValue := strings.TrimSpace(*next)
-				if scopedToApp && nextValue != "" {
+				if nextValue != "" {
 					expectedPath := fmt.Sprintf("/v1/appStoreVersions/%s/appStoreVersionLocalizations", url.PathEscape(resolvedVersionID))
 					validatedNextURL, nextErr := client.ValidateNoRedirectReadContinuation(requestCtx, nextValue, expectedPath)
 					if nextErr != nil {
@@ -792,9 +791,6 @@ Examples:
 				}
 
 				resp, err := asc.PaginateAll(requestCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
-					if !scopedToApp {
-						return client.GetAppStoreVersionLocalizations(ctx, resolvedVersionID, asc.NextURL[asc.AppStoreVersionLocalizationsOption](nextURL))
-					}
 					expectedPath := fmt.Sprintf("/v1/appStoreVersions/%s/appStoreVersionLocalizations", url.PathEscape(resolvedVersionID))
 					scopedNextURL, nextErr := client.ValidateNoRedirectReadContinuation(ctx, nextURL, expectedPath)
 					if nextErr != nil {
@@ -963,6 +959,9 @@ Examples:
 				return appInfoRequiresAppInfoTypeError(d, "upload")
 			}
 
+			if err := d.RejectBlankFlags(fs, "locale"); err != nil {
+				return err
+			}
 			locales := shared.SplitCSV(*locale)
 
 			switch normalizedType {

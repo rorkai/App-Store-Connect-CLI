@@ -101,17 +101,39 @@ func ValidateVersionLocalizationAttributes(attrs asc.AppStoreVersionLocalization
 		{name: "marketingUrl", value: attrs.MarketingURL},
 		{name: "supportUrl", value: attrs.SupportURL},
 	} {
-		if field.value == "" {
-			continue
-		}
-		// The request schema declares these attributes as URI-formatted strings.
-		// Scheme-specific suitability remains a non-blocking validation concern.
-		parsed, err := url.Parse(field.value)
-		if err != nil || !parsed.IsAbs() || strings.ContainsAny(field.value, " \t\r\n") {
-			return fmt.Errorf("%s must be a valid URI", field.name)
+		if err := validateLocalizationURI(field.name, field.value); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+func validateLocalizationURI(name, value string) error {
+	if value == "" {
+		return nil
+	}
+	// The request schema declares these attributes as URI-formatted strings.
+	// Scheme-specific suitability remains a non-blocking validation concern.
+	parsed, err := url.Parse(value)
+	if err != nil || !parsed.IsAbs() || strings.ContainsAny(value, " \t\r\n") {
+		return fmt.Errorf("%s must be a valid URI", name)
+	}
+	return nil
+}
+
+// ValidateAppInfoLocalizationAttributes validates app-info localization
+// attributes that App Store Connect refuses whatever the app's state.
+func ValidateAppInfoLocalizationAttributes(attrs asc.AppInfoLocalizationAttributes) error {
+	if issues := validation.AppInfoLocalizationLengthIssues(validation.AppInfoLocalization{
+		Name:     attrs.Name,
+		Subtitle: attrs.Subtitle,
+	}); len(issues) > 0 {
+		return errors.New(issues[0].Message())
+	}
+	if err := validateLocalizationURI("privacyPolicyUrl", attrs.PrivacyPolicyURL); err != nil {
+		return err
+	}
+	return validateLocalizationURI("privacyChoicesUrl", attrs.PrivacyChoicesURL)
 }
 
 // ValidateVersionLocalizationValues validates .strings keys and value limits for one locale.
@@ -180,6 +202,9 @@ func ValidateAppInfoLocalizationValueSet(valuesByLocale map[string]map[string]st
 		}
 		if err := ValidateAppInfoLocalizationKeys(locale, values); err != nil {
 			return err
+		}
+		if err := ValidateAppInfoLocalizationAttributes(buildAppInfoLocalizationAttributes(locale, values, false)); err != nil {
+			return fmt.Errorf("locale %q: %w", locale, err)
 		}
 	}
 	return nil

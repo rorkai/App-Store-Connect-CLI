@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"image"
 	_ "image/jpeg"
@@ -19,6 +18,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assets"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
@@ -114,7 +114,8 @@ func Validate(ctx context.Context, clip *AppClipLayout, previews []PreviewLayout
 			return cleanup, err
 		}
 		if !p.reference {
-			if p.reference, err = isPlaylistFile(staged); err != nil {
+			// Older exports saved App Store Connect's HLS playlist under the video's name.
+			if p.reference, err = assets.IsStreamingPlaylist(staged); err != nil {
 				return cleanup, err
 			}
 		}
@@ -139,21 +140,6 @@ func Validate(ctx context.Context, clip *AppClipLayout, previews []PreviewLayout
 	}
 	success = true
 	return cleanup, nil
-}
-
-// Older exports saved App Store Connect's HLS playlist under the video's name.
-func isPlaylistFile(path string) (bool, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return false, err
-	}
-	defer file.Close()
-	header := make([]byte, len("#EXTM3U"))
-	n, err := io.ReadFull(file, header)
-	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
-		return false, err
-	}
-	return string(header[:n]) == "#EXTM3U", nil
 }
 
 var (

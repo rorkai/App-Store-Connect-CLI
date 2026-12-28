@@ -18,8 +18,8 @@ func TestVideoPreviewsSetPosterFrameUsageErrors(t *testing.T) {
 		},
 		{
 			name:    "invalid time code",
-			args:    []string{"video-previews", "set-poster-frame", "--id", "PREVIEW_123", "--time-code", "abc"},
-			wantErr: "HH:MM:SS:FF or HH:MM:SS.mmm",
+			args:    []string{"video-previews", "set-poster-frame", "--id", "PREVIEW_123", "--time-code", "00:00:05.000"},
+			wantErr: "HH:MM:SS:FF",
 			deps:    true,
 		},
 		{
