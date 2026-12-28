@@ -18,14 +18,18 @@ func TestMetadataPreviewsPreserveLocalizationPolicy(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX executable fixture")
 	}
-	for _, policy := range []string{"skip", "update", "unmanaged-version"} {
+	for _, policy := range []string{"skip", "update", "unmanaged-version", "new-app-info-locale"} {
 		t.Run(policy, func(t *testing.T) {
 			setupAuth(t)
 			t.Chdir(t.TempDir())
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 			root := t.TempDir()
+			appInfoOnly := policy == "unmanaged-version" || policy == "new-app-info-locale"
+			infoCreates := 0
 			if policy == "unmanaged-version" {
 				writeMetadataScopeFile(t, filepath.Join(root, "app-info", "ja.json"), `{"subtitle":null}`)
+			} else if policy == "new-app-info-locale" {
+				writeMetadataScopeFile(t, filepath.Join(root, "app-info", "ja.json"), `{"name":"App"}`)
 			} else {
 				writeMetadataScopeFile(t, filepath.Join(root, "version", "1.2.3", "ja.json"), `{"description":"Planned JA description","whatsNew":"Planned JA release notes"}`)
 			}
@@ -39,12 +43,19 @@ func TestMetadataPreviewsPreserveLocalizationPolicy(t *testing.T) {
 				case "GET /v1/apps/123456789/appStoreVersions":
 					return cloudKitJSONResponse(200, metadataPushVersionsList), nil
 				case "GET /v1/apps/123456789/appInfos":
-					if policy != "unmanaged-version" {
+					if !appInfoOnly {
 						t.Error("version-only metadata must not resolve app-info")
 					}
 					return cloudKitJSONResponse(200, metadataPushAppInfosList), nil
 				case "GET /v1/appInfos/appinfo-1/appInfoLocalizations":
+					if policy == "new-app-info-locale" && infoCreates == 0 {
+						return cloudKitJSONResponse(200, metadataPushEmptyList), nil
+					}
 					return cloudKitJSONResponse(200, `{"data":[{"type":"appInfoLocalizations","id":"INFO_LOC","attributes":{"locale":"ja","name":"App","subtitle":"Clear me"}}]}`), nil
+				case "POST /v1/appInfoLocalizations":
+					// App Store Connect also adds the version localization.
+					infoCreates++
+					return cloudKitJSONResponse(201, `{"data":{"type":"appInfoLocalizations","id":"INFO_LOC","attributes":{"locale":"ja","name":"App"}}}`), nil
 				case "PATCH /v1/appInfoLocalizations/INFO_LOC":
 					body, err := io.ReadAll(req.Body)
 					if err != nil {
@@ -53,7 +64,7 @@ func TestMetadataPreviewsPreserveLocalizationPolicy(t *testing.T) {
 					cleared = strings.Contains(string(body), `"subtitle":null`)
 					return cloudKitJSONResponse(200, `{"data":{"type":"appInfoLocalizations","id":"INFO_LOC","attributes":{"locale":"ja","name":"App"}}}`), nil
 				case "GET /v1/appStoreVersions/version-1/appStoreVersionLocalizations":
-					if policy != "unmanaged-version" && localeCreates == 0 {
+					if policy != "unmanaged-version" && localeCreates == 0 && infoCreates == 0 {
 						return cloudKitJSONResponse(200, metadataPushEmptyList), nil
 					}
 					return cloudKitJSONResponse(200, metadataPushVersionLocalizationsRemote), nil
@@ -98,7 +109,7 @@ func TestMetadataPreviewsPreserveLocalizationPolicy(t *testing.T) {
 			args := []string{"metadata", "push", "--app", "123456789", "--version", "1.2.3", "--dir", root, "--include", "localizations,previews", "--confirm", "--output", "json"}
 			if policy == "unmanaged-version" {
 				args = append(args, "--allow-deletes")
-			} else {
+			} else if !appInfoOnly {
 				args = append(args, "--if-exists", policy)
 			}
 			var runErr error
@@ -113,6 +124,8 @@ func TestMetadataPreviewsPreserveLocalizationPolicy(t *testing.T) {
 				if !cleared {
 					t.Fatal("managed app-info clear did not send JSON null")
 				}
+			case "new-app-info-locale":
+				wantCreates = 0
 			case "update":
 				wantPatches = 1
 			}

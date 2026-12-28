@@ -426,7 +426,11 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 				localeIDs[action.Locale] = action.LocalizationID
 			}
 		}
-		receipts, assetErr := assetPlan.Apply(ctx, client, localeIDs)
+		assetErr := addAppInfoCreatedPreviewLocales(ctx, d, client, versionIDValue, actions, previews, localeIDs)
+		var receipts []asc.StoreAssetResult
+		if assetErr == nil {
+			receipts, assetErr = assetPlan.Apply(ctx, client, localeIDs)
+		}
 		appendStoreAssetActions(&result, receipts)
 		if assetErr != nil {
 			applyErr = assetErr
