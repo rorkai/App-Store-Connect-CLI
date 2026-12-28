@@ -1,11 +1,14 @@
 package certificates
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
@@ -109,13 +112,13 @@ func TestCertificatesCreateCommand_RefusesUnusableCSRFile(t *testing.T) {
 	}
 }
 
-func newTestCSR(t *testing.T) []byte {
+func newTestCSR(t *testing.T, rawSubject []byte) []byte {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{}, key)
+	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{RawSubject: rawSubject}, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,21 +126,35 @@ func newTestCSR(t *testing.T) []byte {
 }
 
 func TestEncodeCSRContentAcceptsEveryRequestEncoding(t *testing.T) {
-	der := newTestCSR(t)
+	der := newTestCSR(t, nil)
 	content := base64.StdEncoding.EncodeToString(der)
 	key := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("key")})
+	subject, err := asn1.Marshal(pkix.RDNSequence{{{
+		Type:  asn1.ObjectIdentifier{2, 5, 4, 3},
+		Value: asn1.RawValue{Tag: asn1.TagPrintableString, Bytes: []byte("my_app@example.com")},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	unusual := newTestCSR(t, subject)
+	if _, err := x509.ParseCertificateRequest(unusual); err == nil {
+		t.Fatal("the x509 package parses the unusual name")
+	}
 	for _, test := range []struct {
 		name string
 		data []byte
+		want string
 	}{
 		{name: "PEM", data: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})},
 		{name: "PEM with the older header", data: pem.EncodeToMemory(&pem.Block{Type: "NEW CERTIFICATE REQUEST", Bytes: der})},
 		{name: "key before the request", data: append(key, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})...)},
 		{name: "bare base64", data: []byte(content[:64] + "\n" + content[64:] + "\n")},
 		{name: "DER", data: der},
+		{name: "name that Go does not parse", data: unusual, want: base64.StdEncoding.EncodeToString(unusual)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if got, err := encodeCSRContent(test.data); err != nil || got != content {
+			want := cmp.Or(test.want, content)
+			if got, err := encodeCSRContent(test.data); err != nil || got != want {
 				t.Fatalf("encodeCSRContent() = %q, %v, want the request", got, err)
 			}
 		})
@@ -231,7 +248,7 @@ func TestCertificatesCreateCommand_PassTypeIDRejectsIncompatibleTypeBeforeCSRGen
 
 func TestCertificatesCreateCommand_PassTypeIDRelationship(t *testing.T) {
 	csrPath := filepath.Join(t.TempDir(), "pass.csr")
-	if err := os.WriteFile(csrPath, newTestCSR(t), 0o600); err != nil {
+	if err := os.WriteFile(csrPath, newTestCSR(t, nil), 0o600); err != nil {
 		t.Fatalf("write CSR: %v", err)
 	}
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/x509"
+	"encoding/asn1"
 	"encoding/base64"
 	"encoding/pem"
 	"errors"
@@ -549,10 +550,40 @@ func encodeCSRContent(data []byte) (string, error) {
 			break
 		}
 	}
-	if _, err := x509.ParseCertificateRequest(der); err != nil {
+	if _, err := x509.ParseCertificateRequest(der); err != nil && !hasSigningRequestShape(der) {
 		return "", errors.New("the file has no valid certificate signing request")
 	}
 	return base64.StdEncoding.EncodeToString(der), nil
+}
+
+// hasSigningRequestShape reports whether der has the outer structure of a
+// PKCS#10 request. The x509 package refuses names and keys that other tools
+// write and App Store Connect may accept.
+func hasSigningRequestShape(der []byte) bool {
+	var request struct {
+		Info struct {
+			Version   int
+			Subject   asn1.RawValue
+			PublicKey struct {
+				Algorithm asn1.RawValue
+				Key       asn1.BitString
+			}
+			Attributes asn1.RawValue `asn1:"optional"`
+		}
+		Algorithm asn1.RawValue
+		Signature asn1.BitString
+	}
+	rest, err := asn1.Unmarshal(der, &request)
+	if err != nil || len(rest) != 0 {
+		return false
+	}
+	for _, value := range []asn1.RawValue{request.Info.Subject, request.Info.PublicKey.Algorithm, request.Algorithm} {
+		if value.Class != asn1.ClassUniversal || value.Tag != asn1.TagSequence || !value.IsCompound {
+			return false
+		}
+	}
+	attributes := request.Info.Attributes
+	return len(attributes.FullBytes) == 0 || attributes.Class == asn1.ClassContextSpecific && attributes.Tag == 0
 }
 
 func normalizeCertificateSort(value string) (string, error) {
