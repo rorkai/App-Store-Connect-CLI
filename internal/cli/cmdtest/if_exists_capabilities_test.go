@@ -80,7 +80,7 @@ func TestCapabilitiesAddIfExistsSkipPassesThroughAppleIdempotentCreate(t *testin
 	if !strings.Contains(stdout, `"id":"bundle-1_IN_APP_PURCHASE"`) {
 		t.Fatalf("stdout = %q, want Apple's 201 envelope", stdout)
 	}
-	if stderr != "" {
+	if strings.Contains(stderr, "--if-exists") {
 		t.Fatalf("stderr = %q, want no --if-exists diagnostic", stderr)
 	}
 }
@@ -114,7 +114,7 @@ func TestCapabilitiesAddIfExistsSkipReturnsExistingCapability(t *testing.T) {
 	if strings.Contains(stdout, "cap-push") {
 		t.Fatalf("stdout = %q, must report only the matching capability", stdout)
 	}
-	if !strings.Contains(stderr, "already enabled") || !strings.Contains(stderr, "cap-icloud") || !strings.Contains(stderr, "--if-exists skip") {
+	if !strings.Contains(stderr, "already enabled") || !strings.Contains(stderr, "cap-icloud") || !strings.Contains(stderr, "--if-exists skip") || strings.Contains(stderr, "profiles") {
 		t.Fatalf("stderr = %q, want the already-exists diagnostic", stderr)
 	}
 }

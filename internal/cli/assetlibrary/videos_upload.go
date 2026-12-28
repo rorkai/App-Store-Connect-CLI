@@ -21,7 +21,7 @@ import (
 func normalizeAssetCategory(value string) (string, error) {
 	category := strings.ToUpper(strings.TrimSpace(value))
 	if category != "CREATIVE_ASSETS" && category != "APP_SCREENSHOTS_AND_PREVIEWS" {
-		return "", fmt.Errorf("--category must be CREATIVE_ASSETS or APP_SCREENSHOTS_AND_PREVIEWS")
+		return "", &shared.InvalidFlagValueError{Flag: "--category", Allowed: []string{"CREATIVE_ASSETS", "APP_SCREENSHOTS_AND_PREVIEWS"}, Message: "--category must be CREATIVE_ASSETS or APP_SCREENSHOTS_AND_PREVIEWS"}
 	}
 	return category, nil
 }
@@ -111,11 +111,11 @@ Examples:
 		}
 		selectedReferenceName, err := uploadReferenceName(fs, *referenceName)
 		if err != nil {
-			return d.UsageErr(fmt.Errorf("asset-library videos upload: %w", err))
+			return d.UsageErr(shared.WithDiagnostic(fmt.Errorf("asset-library videos upload: %w", err), shared.DiagnosticInvalidInput, "--reference-name"))
 		}
 		selectedTimeCode, err := uploadTimeCode(fs, *timeCode)
 		if err != nil {
-			return d.UsageErr(fmt.Errorf("asset-library videos upload: %w", err))
+			return d.UsageErr(shared.WithDiagnostic(fmt.Errorf("asset-library videos upload: %w", err), shared.DiagnosticInvalidInput, "--time-code"))
 		}
 		id, appValue := strings.TrimSpace(*library), strings.TrimSpace(*app)
 		if err := validateLibrarySelector(d, "asset-library videos upload", id, appValue); err != nil {
@@ -191,32 +191,55 @@ func (v *stagedLibraryVideo) close() {
 	os.RemoveAll(v.dir)
 }
 
+// libraryFileError reports a local file that cannot be uploaded and names the
+// flag that selected it, unless err already says what else is wrong.
+func libraryFileError(d *shared.Deps, flagName string, err error) error {
+	if _, diagnosed := shared.DiagnosticFromError(err); !diagnosed && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
+		if errors.Is(err, rootfs.ErrSymlink) {
+			return shared.WithJSONRecoveryHint(d.UsageErr(shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, flagName)), "The path goes through a symbolic link. Pass the path of the file itself.")
+		}
+		if code, ok := shared.LocalFileDiagnostic(err, shared.DiagnosticFileInvalidFormat); ok {
+			err = shared.WithDiagnostic(err, code, flagName)
+		}
+	}
+	var hint shared.JSONHint
+	switch diagnostic, _ := shared.DiagnosticFromError(err); diagnostic.Code {
+	case shared.DiagnosticFileNotFound:
+		hint = "Check that the path names an existing file, then retry."
+	case shared.DiagnosticFileInvalidFormat:
+		hint = "The Asset Library accepts PNG and JPEG images and MP4, M4V, and MOV videos of at most 500 MiB. Check the file against asc asset-library specs."
+	case shared.DiagnosticDependencyFailed:
+		hint = "The video is checked with ffprobe before the upload. Install FFmpeg and put ffprobe on PATH, then retry."
+	}
+	return shared.WithJSONRecoveryHint(d.UsageErr(err), hint)
+}
+
 // stageLibraryVideo inspects a private staged copy. Callers upload that same
 // copy so a source-path replacement cannot change the bytes validated by ffprobe.
 func stageLibraryVideo(ctx context.Context, d *shared.Deps, command, flagName, source string) (result *stagedLibraryVideo, err error) {
 	switch strings.ToLower(filepath.Ext(source)) {
 	case ".mp4", ".m4v", ".mov":
 	default:
-		return nil, d.InvalidUsageErrorf("%s: %s must have a .mp4, .m4v, or .mov extension", command, flagName)
+		return nil, libraryFileError(d, flagName, fmt.Errorf("%s: %s must have a .mp4, .m4v, or .mov extension", command, flagName))
 	}
 	file, err := rootfs.OpenFile(source)
 	if err != nil {
-		return nil, d.UsageErr(fmt.Errorf("%s: %s: %w", command, flagName, err))
+		return nil, libraryFileError(d, flagName, fmt.Errorf("%s: %s: %w", command, flagName, err))
 	}
 	defer file.Close()
-	return stageLibraryVideoFile(ctx, d, command, source, file)
+	return stageLibraryVideoFile(ctx, d, command, flagName, source, file)
 }
 
-func stageLibraryVideoFile(ctx context.Context, d *shared.Deps, command, source string, file *os.File) (result *stagedLibraryVideo, err error) {
+func stageLibraryVideoFile(ctx context.Context, d *shared.Deps, command, flagName, source string, file *os.File) (result *stagedLibraryVideo, err error) {
 	info, err := file.Stat()
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", command, err)
 	}
 	if err := asc.ValidateAssetFileInfo(source, info); err != nil {
-		return nil, d.UsageErr(fmt.Errorf("%s: %w", command, err))
+		return nil, libraryFileError(d, flagName, fmt.Errorf("%s: %w", command, err))
 	}
 	if info.Size() > 524288000 {
-		return nil, d.InvalidUsageErrorf("%s: file exceeds 500 MiB", command)
+		return nil, libraryFileError(d, flagName, fmt.Errorf("%s: file exceeds 500 MiB", command))
 	}
 	staged := &stagedLibraryVideo{size: info.Size()}
 	if staged.dir, err = os.MkdirTemp("", "asc-library-video-"); err != nil {
@@ -244,7 +267,7 @@ func stageLibraryVideoFile(ctx context.Context, d *shared.Deps, command, source 
 		return nil, err
 	}
 	if staged.properties, err = inspectLibraryVideo(ctx, filepath.Join(staged.dir, stagedName)); err != nil {
-		return nil, d.UsageErr(fmt.Errorf("%s: %w", command, err))
+		return nil, libraryFileError(d, flagName, fmt.Errorf("%s: %w", command, err))
 	}
 	return staged, nil
 }

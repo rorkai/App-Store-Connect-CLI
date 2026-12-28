@@ -132,7 +132,8 @@ func (e *DeveloperAppGroupInUseError) Error() string {
 }
 
 // DeveloperAppGroupUnverifiedError is returned when the Developer Portal
-// accepted an App Group mutation but the follow-up read could not confirm it.
+// accepted an App Group mutation, or gave no verdict on it, and the follow-up
+// read could not confirm it.
 // Callers should assume the write may have been applied.
 type DeveloperAppGroupUnverifiedError struct {
 	Err error

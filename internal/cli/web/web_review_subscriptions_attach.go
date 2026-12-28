@@ -162,15 +162,24 @@ func printReviewSubscriptionReviewItemsOutput(d *shared.Deps, payload reviewSubs
 	)
 }
 
+// requireReviewSubscriptionDraft refuses a --submission that is not one of the
+// app's drafts.
+func requireReviewSubscriptionDraft(d *shared.Deps, drafts submitcli.ReviewSubscriptionDrafts, submissionID string) error {
+	if submissionID != "" && !slices.Contains(drafts.IDs, submissionID) {
+		return d.UsageError("--submission must identify a READY_FOR_REVIEW review submission of --app")
+	}
+	return nil
+}
+
 // selectReviewSubscriptionDraft picks the draft to add items to: --submission
 // when given; for a first subscription, the one draft that already holds an
 // app version; the only draft (on --platform when it is set); or a new one for
 // --platform when there is none.
 func selectReviewSubscriptionDraft(ctx context.Context, d *shared.Deps, client *asc.Client, appID string, drafts *submitcli.ReviewSubscriptionDrafts, opts reviewSubscriptionDraftFlags, first bool) (submitcli.ReviewSubscriptionDraftChoice, error) {
+	if err := requireReviewSubscriptionDraft(d, *drafts, opts.SubmissionID); err != nil {
+		return submitcli.ReviewSubscriptionDraftChoice{}, err
+	}
 	if opts.SubmissionID != "" {
-		if !slices.Contains(drafts.IDs, opts.SubmissionID) {
-			return submitcli.ReviewSubscriptionDraftChoice{}, d.UsageError("--submission must identify a READY_FOR_REVIEW review submission of --app")
-		}
 		return submitcli.ReviewSubscriptionDraftChoice{ID: opts.SubmissionID}, nil
 	}
 	candidates := drafts.IDs
@@ -385,6 +394,9 @@ func runReviewSubscriptionAttachGroupWithReviewItems(ctx context.Context, d *sha
 	drafts, err := submitcli.LoadReviewSubscriptionDrafts(requestCtx, client, req.AppID)
 	if err != nil {
 		return fmt.Errorf("web review subscriptions attach-group: %w", err)
+	}
+	if err := requireReviewSubscriptionDraft(d, drafts, req.Draft.SubmissionID); err != nil {
+		return err
 	}
 
 	toAttach := []submitcli.ReviewSubscriptionPlannedItem{}
