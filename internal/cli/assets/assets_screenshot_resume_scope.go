@@ -228,7 +228,9 @@ type screenshotDeliveryPoll struct {
 func (p *screenshotDeliveryPoll) read(ctx context.Context, client *asc.Client, assetID string) (*asc.AppScreenshotResponse, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if _, ok := p.unread[assetID]; !ok {
+	// Callers check after their commit, so an entry still waiting for the
+	// upload was read before it.
+	if item, ok := p.unread[assetID]; !ok || screenshotSetState(item) == "AWAITING_UPLOAD" {
 		response, err := client.GetAppScreenshots(ctx, p.setID)
 		if err != nil {
 			return nil, err
@@ -239,11 +241,18 @@ func (p *screenshotDeliveryPoll) read(ctx context.Context, client *asc.Client, a
 		}
 	}
 	item, ok := p.unread[assetID]
-	if !ok {
+	delete(p.unread, assetID)
+	if !ok || screenshotSetState(item) == "COMPLETE" && strings.TrimSpace(item.Attributes.SourceFileChecksum) == "" {
 		return client.GetAppScreenshot(ctx, assetID)
 	}
-	delete(p.unread, assetID)
 	return &asc.AppScreenshotResponse{Data: item}, nil
+}
+
+func screenshotSetState(item asc.Resource[asc.AppScreenshotAttributes]) string {
+	if item.Attributes.AssetDeliveryState == nil {
+		return ""
+	}
+	return strings.ToUpper(strings.TrimSpace(item.Attributes.AssetDeliveryState.State))
 }
 
 // Delivery polls read the asset from its independently selected set. The initial
