@@ -505,13 +505,13 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 		{
 			name:    "apps search-keywords list missing platform",
 			args:    []string{"apps", "search-keywords", "list", "--app", "APP_ID", "--locale", "en-US"},
-			wantErr: "Error: --platform is required",
+			wantErr: "--platform is required",
 			deps:    true,
 		},
 		{
 			name:    "apps search-keywords list missing locale",
 			args:    []string{"apps", "search-keywords", "list", "--app", "APP_ID", "--platform", "IOS"},
-			wantErr: "Error: --locale is required",
+			wantErr: "--locale is required",
 			deps:    true,
 		},
 		{
