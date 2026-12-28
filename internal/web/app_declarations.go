@@ -176,7 +176,11 @@ func (r *medicalDeviceFormResponse) affirmativeRegions() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, hasRows := medicalData["registrationInfo"]; !hasRows {
+	rows, err := medicalDeviceRegistrationInfo(medicalData)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
 		return r.countriesOrRegions(), nil
 	}
 	return medicalDevicePersistedAffirmativeRegions(r)
