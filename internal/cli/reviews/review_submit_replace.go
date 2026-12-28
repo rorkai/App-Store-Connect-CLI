@@ -28,8 +28,9 @@ var replaceInReviewWaitStates = []asc.ReviewSubmissionState{
 // cancelSubmissionForReplace cancels the review submission that holds the
 // version and waits until it is no longer CANCELING, so a new submission can
 // take the version. It cancels only a submission waiting for or in review
-// that holds nothing but the version; one already CANCELING is only waited on.
-func cancelSubmissionForReplace(ctx context.Context, d *shared.Deps, client *asc.Client, submissionID, versionID string) error {
+// that holds nothing but the version, and only after checkReplacement accepts
+// what replaces it; one already CANCELING is only waited on.
+func cancelSubmissionForReplace(ctx context.Context, d *shared.Deps, client *asc.Client, submissionID, versionID string, checkReplacement func() error) error {
 	readCtx, readCancel := d.Timeout(ctx)
 	current, err := client.GetReviewSubmissionStrict(readCtx, submissionID)
 	readCancel()
@@ -51,6 +52,9 @@ func cancelSubmissionForReplace(ctx context.Context, d *shared.Deps, client *asc
 				"review submission %s also holds %d other review item(s) that canceling it would withdraw from App Review, so nothing was canceled; list them with `asc review items list --submission %s`, and to withdraw them too, cancel it with `asc submit cancel --id %s --confirm` and rerun this command",
 				submissionID, others, submissionID, submissionID,
 			), asc.ErrConflict), shared.DiagnosticResourceConflict, "")
+		}
+		if err := checkReplacement(); err != nil {
+			return fmt.Errorf("nothing was canceled: %w", err)
 		}
 		cancelCtx, cancel := d.Timeout(ctx)
 		_, err = client.CancelReviewSubmission(cancelCtx, submissionID)

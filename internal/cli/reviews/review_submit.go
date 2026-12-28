@@ -190,6 +190,14 @@ Examples:
 			}
 
 			hasSubscriptions := len(*subscriptionIDs) > 0 || len(*subscriptionGroupIDs) > 0
+			preflight := func() error {
+				requestTimeout := d.ResolveTimeout(shared.RequestTimeoutSetting, asc.DefaultTimeout)
+				if err := submitcli.SubmissionLocalizationPreflightWithTimeout(ctx, d, client, resolvedAppID, resolvedVersionID, effectivePlatform, requestTimeout, "asc review submit"); err != nil {
+					return err
+				}
+				return submitcli.SubmissionAgeRatingPreflightWith(ctx, d, client, resolvedAppID, resolvedVersionID, requestTimeout, "asc review submit")
+			}
+			replacementChecked := false
 			submitOnce := func(afterReplace bool) (reviewSubmitResult, error) {
 				requestTimeout := d.ResolveTimeout(shared.RequestTimeoutSetting, asc.DefaultTimeout)
 
@@ -216,11 +224,10 @@ Examples:
 					}, nil
 				}
 
-				if err := submitcli.SubmissionLocalizationPreflightWithTimeout(ctx, d, client, resolvedAppID, resolvedVersionID, effectivePlatform, requestTimeout, "asc review submit"); err != nil {
-					return reviewSubmitResult{}, err
-				}
-				if err := submitcli.SubmissionAgeRatingPreflightWith(ctx, d, client, resolvedAppID, resolvedVersionID, requestTimeout, "asc review submit"); err != nil {
-					return reviewSubmitResult{}, err
+				if !replacementChecked {
+					if err := preflight(); err != nil {
+						return reviewSubmitResult{}, err
+					}
 				}
 				if !hasSubscriptions {
 					submitcli.SubmissionSubscriptionPreflightWithTimeout(ctx, d, client, resolvedAppID, requestTimeout, "asc review submit")
@@ -283,23 +290,27 @@ Examples:
 				if !*replaceInReview {
 					return withReplaceInReviewHint(err, resolvedAppID, resolvedVersionID, buildID, hasSubscriptions)
 				}
-				if !build.NeedsScope() {
-					buildCtx, buildCancel := d.Timeout(ctx)
-					err := builds.CheckVersionBuild(buildCtx, client, buildID, buildScope)
-					buildCancel()
-					if err != nil {
-						return fmt.Errorf("review submit: nothing was canceled: %w", builds.ExplainBuildIDScopeMismatch(err))
+				checkReplacement := func() error {
+					if !build.NeedsScope() {
+						buildCtx, buildCancel := d.Timeout(ctx)
+						err := builds.CheckVersionBuild(buildCtx, client, buildID, buildScope)
+						buildCancel()
+						if err != nil {
+							return builds.ExplainBuildIDScopeMismatch(err)
+						}
 					}
-				}
-				if hasSubscriptions {
-					checkCtx, checkCancel := d.Timeout(ctx)
-					err := submitcli.CheckReviewSubmitSubscriptionSelectors(checkCtx, d, client, resolvedAppID, effectivePlatform, resolvedVersionID, *subscriptionIDs, *subscriptionGroupIDs)
-					checkCancel()
-					if err != nil {
-						return fmt.Errorf("review submit: nothing was canceled: %w", err)
+					if hasSubscriptions {
+						checkCtx, checkCancel := d.Timeout(ctx)
+						err := submitcli.CheckReviewSubmitSubscriptionSelectors(checkCtx, d, client, resolvedAppID, effectivePlatform, resolvedVersionID, *subscriptionIDs, *subscriptionGroupIDs)
+						checkCancel()
+						if err != nil {
+							return err
+						}
 					}
+					replacementChecked = true
+					return preflight()
 				}
-				if err := cancelSubmissionForReplace(ctx, d, client, holder.ID, resolvedVersionID); err != nil {
+				if err := cancelSubmissionForReplace(ctx, d, client, holder.ID, resolvedVersionID, checkReplacement); err != nil {
 					return fmt.Errorf("review submit: %w", err)
 				}
 				result, err = submitOnce(true)
