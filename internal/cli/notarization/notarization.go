@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -187,10 +188,10 @@ Examples:
 				if isStaplerTargetUsageError(err) {
 					return d.UsageErr(fmt.Errorf("notarization staple: %w", err))
 				}
-				return reportStaplerTargetFilesystemFailure(d.IO.ErrOut, "staple")
+				return reportStaplerTargetFilesystemFailure(d.IO.ErrOut, "staple", err)
 			}
 			if target == nil {
-				return reportStaplerTargetFilesystemFailure(d.IO.ErrOut, "staple")
+				return reportStaplerTargetFilesystemFailure(d.IO.ErrOut, "staple", nil)
 			}
 			defer target.close()
 			pathValue := target.path
@@ -321,10 +322,10 @@ Examples:
 				if isStaplerTargetUsageError(err) {
 					return d.UsageErr(fmt.Errorf("notarization validate: %w", err))
 				}
-				return reportStaplerTargetFilesystemFailure(d.IO.ErrOut, "validate")
+				return reportStaplerTargetFilesystemFailure(d.IO.ErrOut, "validate", err)
 			}
 			if target == nil {
-				return reportStaplerTargetFilesystemFailure(d.IO.ErrOut, "validate")
+				return reportStaplerTargetFilesystemFailure(d.IO.ErrOut, "validate", nil)
 			}
 			defer target.close()
 			pathValue := target.path
@@ -1409,10 +1410,17 @@ func staplerStapleChildFailure(err error) bool {
 	return errors.As(err, &commandErr) && commandErr.Operation == string(localxcode.StaplerOperationStaple)
 }
 
-func reportStaplerTargetFilesystemFailure(stderr io.Writer, command string) error {
+// reportStaplerTargetFilesystemFailure leaves out cause's text, which can hold
+// the artifact's path, and names only a denied permission.
+func reportStaplerTargetFilesystemFailure(stderr io.Writer, command string, cause error) error {
 	message := fmt.Sprintf("notarization %s: could not inspect artifact filesystem", command)
+	err := errors.New(message)
+	if errors.Is(cause, fs.ErrPermission) {
+		message += ": permission denied"
+		err = shared.ClassifyLocalFileError(shared.NewErrorWithCause(errors.New(message), fs.ErrPermission), "--file", "")
+	}
 	fmt.Fprintln(stderr, "Error: "+message)
-	return shared.NewStderrReportedError(errors.New(message))
+	return shared.NewStderrReportedError(err)
 }
 
 // isStaplerTargetStageError reports whether err came from a stage boundary
@@ -1502,7 +1510,7 @@ Examples:
 			osPath := d.OSPath(pathValue)
 			pathInfo, err := os.Lstat(osPath)
 			if err != nil {
-				return fmt.Errorf("notarization submit: %w", err)
+				return shared.ClassifyLocalFileError(fmt.Errorf("notarization submit: %w", err), "--file", "")
 			}
 			if pathInfo.Mode()&os.ModeSymlink != 0 {
 				return fmt.Errorf("notarization submit: refusing to read symlink %q", pathValue)
@@ -1516,7 +1524,7 @@ Examples:
 
 			fileHandle, err := secureopen.OpenExistingNoFollow(osPath)
 			if err != nil {
-				return fmt.Errorf("notarization submit: failed to open file: %w", err)
+				return shared.ClassifyLocalFileError(fmt.Errorf("notarization submit: failed to open file: %w", err), "--file", "")
 			}
 			defer fileHandle.Close()
 
