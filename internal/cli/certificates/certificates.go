@@ -539,21 +539,20 @@ func encodeCSRContent(data []byte) (string, error) {
 		return "", errors.New("CSR file is empty")
 	}
 	der := data
-	content := base64.StdEncoding.EncodeToString(data)
 	bare := strings.Join(strings.Fields(string(data)), "")
 	if decoded, err := base64.RawStdEncoding.DecodeString(strings.TrimRight(bare, "=")); err == nil {
-		der, content = decoded, bare
+		der = decoded
 	}
 	for block, rest := pem.Decode(data); block != nil; block, rest = pem.Decode(rest) {
 		if block.Type == "CERTIFICATE REQUEST" || block.Type == "NEW CERTIFICATE REQUEST" {
-			der, content = block.Bytes, base64.StdEncoding.EncodeToString(block.Bytes)
+			der = block.Bytes
 			break
 		}
 	}
 	if _, err := x509.ParseCertificateRequest(der); err != nil {
 		return "", errors.New("the file has no valid certificate signing request")
 	}
-	return content, nil
+	return base64.StdEncoding.EncodeToString(der), nil
 }
 
 func normalizeCertificateSort(value string) (string, error) {
