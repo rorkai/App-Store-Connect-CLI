@@ -36,6 +36,13 @@ func TestMissingChildOfPurchaseIsNotReportedAsAWrongID(t *testing.T) {
 			wantHint: "Leave inAppPurchaseAvailability out of --include",
 		},
 		{
+			name:     "included purchase availability in a next URL",
+			path:     "/v1/apps/123456789/inAppPurchasesV2",
+			body:     missing("inAppPurchaseAvailabilities", "123456789"),
+			args:     []string{"iap", "list", "--next", "https://api.appstoreconnect.apple.com/v1/apps/123456789/inAppPurchasesV2?cursor=2&include=inAppPurchaseAvailability"},
+			wantHint: "Start the list again without that include",
+		},
+		{
 			name:     "included subscription availability",
 			path:     "/v1/subscriptions/8000000001",
 			body:     missing("subscriptionAvailabilities", "8000000001"),

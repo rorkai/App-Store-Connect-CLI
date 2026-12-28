@@ -258,7 +258,7 @@ func formatBulkIntroductoryOfferError(commandPrefix, singular, plural, retry str
 	case res.rateLimited > 0:
 		hint = fmt.Sprintf("App Store Connect rate-limited %d %s; %s", res.rateLimited, pluralizeWord(res.rateLimited, singular, plural), retry)
 	case res.repeatWouldFail && res.refused == nil:
-		hint = fmt.Sprintf(bulkDeleteCheckFirst, "asc subscriptions offers introductory list --subscription-id SUB_ID") + retry
+		hint = "Check the reported failures; " + retry
 	}
 	if hint != "" {
 		hinted := &shared.HintedError{Err: err, Hint: hint}
@@ -483,7 +483,8 @@ func executeBulkIntroductoryOfferDelete(ctx context.Context, d *shared.Deps, opt
 		}
 	}
 	byTerritory := len(opts.selectedTerritories) > 0
-	retry, jsonRetry := bulkDeleteRetry(byTerritory, remaining, res.rateLimited > 0)
+	unknown := slices.ContainsFunc(res.failures, func(item introductoryOfferBulkFailureItem) bool { return bulkDeleteOutcomeUnknown(item.err) })
+	retry, jsonRetry := bulkDeleteRetry(byTerritory, remaining, res.rateLimited > 0, unknown, "`asc subscriptions offers introductory list --subscription-id SUB_ID --include territory --paginate --output json`")
 	res.repeatWouldFail = byTerritory && len(remaining) > 0
 
 	failures := buildIntroductoryOfferBulkFailures(targets, res.failures)

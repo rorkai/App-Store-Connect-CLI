@@ -481,6 +481,7 @@ enqueueLoop:
 	var firstFailure error
 	var rateLimitCause error
 	rateLimited := 0
+	unknown := false
 	var remaining []string
 	for idx, outcome := range outcomes {
 		gone := outcome.attempted && (outcome.err == nil || asc.IsNotFound(outcome.err))
@@ -501,6 +502,7 @@ enqueueLoop:
 				Error:     outcome.err.Error(),
 			})
 			refused = shared.KeepReadOnlyRefusal(refused, outcome.err)
+			unknown = unknown || bulkDeleteOutcomeUnknown(outcome.err)
 			if firstFailure == nil {
 				firstFailure = outcome.err
 			}
@@ -539,13 +541,13 @@ enqueueLoop:
 			cause = firstFailure
 		}
 		err := fmt.Errorf("subscriptions prices delete: %d scheduled price(s) failed to delete", summary.Failed)
-		retry, jsonRetry := bulkDeleteRetry(!summary.AllTerritories, remaining, rateLimited > 0)
+		retry, jsonRetry := bulkDeleteRetry(!summary.AllTerritories, remaining, rateLimited > 0, unknown, "`asc subscriptions pricing prices delete --subscription-id SUB_ID --all-territories --dry-run` and the same --start-date and --plan-type, if any")
 		hint := ""
 		switch {
 		case rateLimited > 0:
 			hint = fmt.Sprintf("App Store Connect rate-limited %d request(s); %s", rateLimited, retry)
 		case refused == nil && !summary.AllTerritories && len(remaining) > 0:
-			hint = fmt.Sprintf(bulkDeleteCheckFirst, "asc subscriptions pricing prices list --subscription-id SUB_ID") + retry
+			hint = "Check the reported failures; " + retry
 		}
 		if hint != "" {
 			hinted := &shared.HintedError{Err: err, Hint: hint}
@@ -557,25 +559,36 @@ enqueueLoop:
 	return nil
 }
 
-// bulkDeleteCheckFirst precedes the retry advice after a failure whose outcome
-// may be unknown, such as a timeout.
-const bulkDeleteCheckFirst = "A failed request may still have deleted its target. List what is left with `%s`, then "
-
 // bulkDeleteRetry tells how to finish a bulk delete that failed in part.
 // Repeating a --territory list would fail on the territories already done,
-// because a listed territory without a match is an error. A target that is
-// already gone needs no retry either.
-func bulkDeleteRetry(byTerritory bool, remaining []string, rateLimited bool) (string, shared.JSONHint) {
+// because a listed territory without a match is an error. With an unknown
+// outcome that can be any remaining territory, so listing what is left comes first.
+func bulkDeleteRetry(byTerritory bool, remaining []string, rateLimited, unknown bool, listWith string) (string, shared.JSONHint) {
 	if !byTerritory {
 		return "rerun the same command later.", "Inspect the results. After rate limiting clears, repeat the same bulk command to delete what remains."
 	}
 	when := ""
-	jsonRetry := shared.JSONHint("Inspect the failures in the results. A failed request may still have deleted its target, so list what is left, then repeat the bulk command with --territory set to only the territories that are not finished.")
 	if rateLimited {
 		when = " later"
-		jsonRetry = "Inspect the failures in the results. After rate limiting clears, repeat the bulk command with --territory set to only the territories that are not finished."
 	}
-	return fmt.Sprintf("rerun the command%s with --territory %q, the territories that are not finished.", when, strings.Join(remaining, ",")), jsonRetry
+	territories := strings.Join(remaining, ",")
+	if unknown {
+		return fmt.Sprintf("a delete without a clear answer may have been applied, so list what is left with %s, then rerun the command%s with --territory set to those of %s that are still listed.", listWith, when, territories),
+			"Inspect the failures in the results. A delete without a clear answer may have been applied, so list what is left first. Then, once any rate limit has cleared, repeat the bulk command with --territory set to only the unfinished territories that are still listed."
+	}
+	return fmt.Sprintf("rerun the command%s with --territory %q, the territories that are not finished.", when, territories),
+		"Inspect the failures in the results. Once any rate limit has cleared, repeat the bulk command with --territory set to only the territories that are not finished."
+}
+
+// bulkDeleteOutcomeUnknown reports whether a failed delete may still have been
+// applied. Only a 4xx answer other than a timeout proves that it was not.
+func bulkDeleteOutcomeUnknown(err error) bool {
+	var statusErr interface{ HTTPStatusCode() int }
+	if !errors.As(err, &statusErr) {
+		return true
+	}
+	status := statusErr.HTTPStatusCode()
+	return status < http.StatusBadRequest || status >= http.StatusInternalServerError || status == http.StatusRequestTimeout
 }
 
 func isSubscriptionPriceBulkDeleteRateLimited(err error) bool {
