@@ -431,6 +431,48 @@ func TestBackgroundAssetsSubmitValidationErrors(t *testing.T) {
 	}
 }
 
+// Catches items a reused draft already holds being sent to App Review without
+// a word, and an unset background asset linkage blocking such a draft.
+func TestBackgroundAssetsSubmitNamesOtherItemsOfReusedDraft(t *testing.T) {
+	const items = `{"data":[
+		{"type":"reviewSubmissionItems","id":"item-1","relationships":{"backgroundAssetVersion":{"data":{"type":"backgroundAssetVersions","id":"ver-1"}}}},
+		{"type":"reviewSubmissionItems","id":"item-app","relationships":{"backgroundAssetVersion":{"data":null}}}
+	],"links":{"self":"https://api.appstoreconnect.apple.com/v1/reviewSubmissions/sub-existing/items","next":""}}`
+	for _, tc := range []struct{ mode, sends string }{{"--dry-run", "would also send"}, {"--confirm", "also sends"}} {
+		t.Run(tc.mode, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/reviewSubmissions/sub-existing", "include=app"),
+				asctest.JSON(http.StatusOK, backgroundReviewSubmissionDetailJSON("reviewSubmissions", "sub-existing", "READY_FOR_REVIEW", "IOS", "123456789")))
+			reg.Register(asctest.GET("/v1/reviewSubmissions/sub-existing/items", "include=backgroundAssetVersion", "limit=200"), asctest.JSON(http.StatusOK, items))
+			if tc.mode == "--confirm" {
+				reg.Register(asctest.POST("/v1/reviewSubmissionItems").JSONBody(backgroundReviewSubmissionItemBody("sub-existing", "ver-2")),
+					asctest.JSON(http.StatusCreated, `{"data":{"type":"reviewSubmissionItems","id":"item-2"}}`))
+				reg.Register(asctest.PATCH("/v1/reviewSubmissions/sub-existing").JSONBody(backgroundReviewSubmissionPatchBody("sub-existing", "submitted")),
+					asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"sub-existing","attributes":{"state":"WAITING_FOR_REVIEW"}}}`))
+			}
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "background-assets", "submit", "--app", "123456789",
+				"--version-id", "ver-2", "--review-submission-id", "sub-existing", tc.mode, "--output", "json")
+			if err != nil {
+				t.Fatalf("run error: %v\nstderr=%s", err, stderr)
+			}
+			for _, want := range []string{
+				"holds 2 item(s) this command did not name; submitting it " + tc.sends + " them to App Review.",
+				`Not named: background asset version ver-1 (review item item-1). To leave it out, remove it before submitting: asc review items remove --id "item-1" --confirm`,
+				"Not named: review item item-app.",
+			} {
+				if !strings.Contains(stderr, want) {
+					t.Fatalf("stderr = %q, want %q", stderr, want)
+				}
+			}
+			if want := `"otherReviewItems":[{"reviewSubmissionItemId":"item-1","backgroundAssetVersionId":"ver-1"},{"reviewSubmissionItemId":"item-app"}]`; !strings.Contains(stdout, want) {
+				t.Fatalf("stdout = %s, want %s", stdout, want)
+			}
+		})
+	}
+}
+
 func TestBackgroundAssetsSubmitDryRunWithExplicitVersionIDsDoesNotCallNetwork(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 

@@ -52,6 +52,10 @@ For --all, --asset-pack-identifier, and --background-asset-id the newest
 version in state COMPLETE is selected per background asset; an error is
 returned if a selected background asset has no COMPLETE version.
 
+A review submission is submitted as a whole. With --review-submission-id, items
+it already holds that you did not select are named on stderr and listed under
+otherReviewItems, also with --dry-run.
+
 Examples:
   asc background-assets submit --app "APP_ID" --background-asset-id "ASSET_ID" --confirm
   asc background-assets submit --app "APP_ID" --asset-pack-identifier "com.example.assetpack" --confirm
@@ -102,7 +106,8 @@ Examples:
 
 			needsClientForResolve := len(explicitVersionIDs) == 0
 			var client backgroundAssetSubmitClient
-			if needsClientForResolve || !*dryRun {
+			currentSubmissionID := strings.TrimSpace(*submissionID)
+			if needsClientForResolve || !*dryRun || currentSubmissionID != "" {
 				realClient, err := d.Client()
 				if err != nil {
 					return fmt.Errorf("background-assets submit: %w", err)
@@ -134,11 +139,22 @@ Examples:
 			}
 
 			if *dryRun {
+				if currentSubmissionID != "" {
+					result.SubmissionID = currentSubmissionID
+					if err := validateBackgroundAssetReviewSubmissionBeforeAdd(ctx, d, client, currentSubmissionID, resolvedAppID, normalizedPlatform); err != nil {
+						return fmt.Errorf("background-assets submit: validate review submission %q: %w", currentSubmissionID, err)
+					}
+					draftItems, err := fetchBackgroundAssetDraftItems(ctx, d, client, currentSubmissionID)
+					if err != nil {
+						return fmt.Errorf("background-assets submit: inspect existing items on submission %q: %w", currentSubmissionID, err)
+					}
+					result.splitDraftItems(draftItems)
+					warnOtherBackgroundAssetDraftItems(d, result, false)
+				}
 				result.Messages = append(result.Messages, fmt.Sprintf("dry-run: would submit %d background asset version(s) for review", len(items)))
 				return printBackgroundAssetsSubmitResult(d, result, *output.Output, *output.Pretty)
 			}
 
-			currentSubmissionID := strings.TrimSpace(*submissionID)
 			createdHere := false
 			if currentSubmissionID == "" {
 				createCtx, createCancel := backgroundAssetSubmitRequestContext(ctx, d)
@@ -176,7 +192,7 @@ Examples:
 				}
 				return fmt.Errorf("background-assets submit: validate review submission %q before adding items: %w", currentSubmissionID, err)
 			}
-			alreadyAttached, err := fetchAlreadyAttachedBackgroundAssetVersions(ctx, d, client, currentSubmissionID)
+			draftItems, err := fetchBackgroundAssetDraftItems(ctx, d, client, currentSubmissionID)
 			if err != nil {
 				if createdHere {
 					return rollbackBackgroundAssetReviewSubmission(ctx, d, client, currentSubmissionID, "inspect existing items", err)
@@ -184,9 +200,11 @@ Examples:
 				return fmt.Errorf("background-assets submit: inspect existing items on submission %q: %w", currentSubmissionID, err)
 			}
 
+			result.splitDraftItems(draftItems)
+			warnOtherBackgroundAssetDraftItems(d, result, !*noSubmit)
+
 			for i, item := range items {
-				if _, skip := alreadyAttached[item.BackgroundAssetVersionID]; skip {
-					result.SkippedAlreadyAttached = append(result.SkippedAlreadyAttached, item)
+				if slices.Contains(result.SkippedAlreadyAttached, item) {
 					continue
 				}
 				attachCtx, attachCancel := backgroundAssetSubmitRequestContext(ctx, d)
@@ -285,7 +303,54 @@ type backgroundAssetsSubmitResult struct {
 	NoSubmit               bool                               `json:"noSubmit,omitempty"`
 	Items                  []backgroundAssetsSubmitResultItem `json:"items"`
 	SkippedAlreadyAttached []backgroundAssetsSubmitResultItem `json:"skippedAlreadyAttached,omitempty"`
+	OtherReviewItems       []backgroundAssetsSubmitDraftItem  `json:"otherReviewItems,omitempty"`
 	Messages               []string                           `json:"messages,omitempty"`
+}
+
+// backgroundAssetsSubmitDraftItem is an item the review submission already
+// held. The version ID is empty for an item that is not a background asset.
+type backgroundAssetsSubmitDraftItem struct {
+	ReviewSubmissionItemID   string `json:"reviewSubmissionItemId"`
+	BackgroundAssetVersionID string `json:"backgroundAssetVersionId,omitempty"`
+}
+
+// splitDraftItems records which selected versions the submission already held,
+// and which of its items were not selected but are submitted with it.
+func (r *backgroundAssetsSubmitResult) splitDraftItems(draftItems []backgroundAssetsSubmitDraftItem) {
+	for _, item := range r.Items {
+		if slices.ContainsFunc(draftItems, func(d backgroundAssetsSubmitDraftItem) bool {
+			return d.BackgroundAssetVersionID == item.BackgroundAssetVersionID
+		}) {
+			r.SkippedAlreadyAttached = append(r.SkippedAlreadyAttached, item)
+		}
+	}
+	for _, draftItem := range draftItems {
+		if !slices.ContainsFunc(r.Items, func(i backgroundAssetsSubmitResultItem) bool {
+			return i.BackgroundAssetVersionID == draftItem.BackgroundAssetVersionID
+		}) {
+			r.OtherReviewItems = append(r.OtherReviewItems, draftItem)
+		}
+	}
+}
+
+// warnOtherBackgroundAssetDraftItems names the items that travel with the
+// selected versions, because App Store Connect submits a draft as a whole.
+func warnOtherBackgroundAssetDraftItems(d *shared.Deps, result backgroundAssetsSubmitResult, submitting bool) {
+	if len(result.OtherReviewItems) == 0 {
+		return
+	}
+	sends := "would also send"
+	if submitting {
+		sends = "also sends"
+	}
+	fmt.Fprintf(d.IO.ErrOut, "Review submission %s holds %d item(s) this command did not name; submitting it %s them to App Review.\n", shared.SanitizeTerminal(result.SubmissionID), len(result.OtherReviewItems), sends)
+	for _, item := range result.OtherReviewItems {
+		name := "review item " + item.ReviewSubmissionItemID
+		if item.BackgroundAssetVersionID != "" {
+			name = fmt.Sprintf("background asset version %s (%s)", item.BackgroundAssetVersionID, name)
+		}
+		fmt.Fprintln(d.IO.ErrOut, shared.SanitizeTerminal(fmt.Sprintf("Not named: %s. To leave it out, remove it before submitting: asc review items remove --id %q --confirm", name, item.ReviewSubmissionItemID)))
+	}
 }
 
 func printBackgroundAssetsSubmitResult(d *shared.Deps, result backgroundAssetsSubmitResult, format string, pretty bool) error {
@@ -605,8 +670,8 @@ func fetchAllBackgroundAssets(ctx context.Context, d *shared.Deps, client backgr
 	return first.Data, nil
 }
 
-func fetchAlreadyAttachedBackgroundAssetVersions(ctx context.Context, d *shared.Deps, client backgroundAssetSubmitClient, submissionID string) (map[string]struct{}, error) {
-	attached := map[string]struct{}{}
+func fetchBackgroundAssetDraftItems(ctx context.Context, d *shared.Deps, client backgroundAssetSubmitClient, submissionID string) ([]backgroundAssetsSubmitDraftItem, error) {
+	var draftItems []backgroundAssetsSubmitDraftItem
 	opts := []asc.ReviewSubmissionItemsOption{
 		asc.Limit[asc.ReviewSubmissionItemsOption](backgroundAssetsMaxLimit),
 		asc.WithReviewSubmissionItemsInclude([]string{"backgroundAssetVersion"}),
@@ -621,10 +686,12 @@ func fetchAlreadyAttachedBackgroundAssetVersions(ctx context.Context, d *shared.
 	var nextGuard asc.NextPageGuard
 	for pageNumber := 1; ; pageNumber++ {
 		for _, item := range page.Data {
-			if item.Relationships == nil || item.Relationships.BackgroundAssetVersion == nil {
+			if strings.EqualFold(string(item.Attributes.State), "REMOVED") {
 				continue
 			}
-			if strings.EqualFold(string(item.Attributes.State), "REMOVED") {
+			draftItem := backgroundAssetsSubmitDraftItem{ReviewSubmissionItemID: strings.TrimSpace(item.ID)}
+			if item.Relationships == nil || item.Relationships.BackgroundAssetVersion == nil || item.Relationships.BackgroundAssetVersionUnset() {
+				draftItems = append(draftItems, draftItem)
 				continue
 			}
 			backgroundAssetVersion := item.Relationships.BackgroundAssetVersion.Data
@@ -635,7 +702,8 @@ func fetchAlreadyAttachedBackgroundAssetVersions(ctx context.Context, d *shared.
 			if bgVer == "" {
 				return nil, fmt.Errorf("review submission item %q returned an empty background asset version relationship ID", strings.TrimSpace(item.ID))
 			}
-			attached[bgVer] = struct{}{}
+			draftItem.BackgroundAssetVersionID = bgVer
+			draftItems = append(draftItems, draftItem)
 		}
 
 		nextURL := page.Links.Next
@@ -655,7 +723,7 @@ func fetchAlreadyAttachedBackgroundAssetVersions(ctx context.Context, d *shared.
 			return nil, fmt.Errorf("paginate submission items: page %d: %w", pageNumber+1, err)
 		}
 	}
-	return attached, nil
+	return draftItems, nil
 }
 
 func fetchAllBackgroundAssetVersions(ctx context.Context, d *shared.Deps, client backgroundAssetSubmitClient, backgroundAssetID string) ([]ascBackgroundAssetVersionItem, error) {
