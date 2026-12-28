@@ -235,6 +235,8 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 - `GET /v1/apps/{id}/searchKeywords` refuses a request unless it has exactly one `filter[platform]` and one `filter[locale]` value ("Filter 'locale' is required for this operation", "must have exactly one value"), although the OpenAPI schema marks both optional and types them as arrays. A bare language such as `en` returns an empty list (live-verified 2026-12-28).
 - An update whose `whatsNew` contains an HTML comment (`<!-- … -->`) is refused: `An attribute value has invalid characters.: What's New In This Version in English (U.S.) must not contain markup language (for example, HTML tags).` Seen on 2026-12-19 through `asc release stage --metadata-dir`, which had already created the version. App Store Connect Help says of the description that "HTML format isn't supported"; no API refusal of description markup has been recorded. `asc metadata validate` reports markup in `whatsNew` as an error and in `description` as a warning.
 
+- `marketingUrl` is refused with "does not match the uri pattern must be a valid RFC 3986 URI" when it contains one of `|`, `"`, `<`, `>`, `\`, `^`, `{`, `}`, a backtick, a non-ASCII letter in the path, or a non-ASCII host. The percent-encoded form and the `xn--` host are accepted (live-verified 2026-12-28).
+
 ## App Store review details (`appStoreReviewDetails`)
 
 - `notes`: rejected over 4000 characters; `asc review details-create` and `details-update` count Unicode characters of trimmed text with CRLF as 1 (`validation.ReviewNotesLength`) and exit 2 before sending when over 4000.
@@ -279,7 +281,7 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 
 ## Authentication & Rate Limiting
 
-- App Store Connect JWTs are valid for 10 minutes. `--api-debug` / `ASC_DEBUG=api` logs `X-Rate-Limit` to stderr. A 429 whose `X-Rate-Limit` reports `user-hour-rem:0` names the hourly limit in the error and tells the caller to stop parallel `asc` calls on that key and wait, because backoff retries cannot outlast an hourly quota. A 429 with a `Retry-After` says to wait at least that long, and to raise `ASC_MAX_RETRIES` only when the wait is within `ASC_MAX_DELAY` and the time left for the request, because `asc` does not retry after a longer one. Any other 429 that reaches the caller says to wait, or to raise `ASC_MAX_RETRIES` or `ASC_BASE_DELAY` for a longer backoff, and points to `--retry-log`.
+- App Store Connect JWTs are valid for 10 minutes. `--api-debug` / `ASC_DEBUG=api` logs `X-Rate-Limit` to stderr. A 429 whose `X-Rate-Limit` reports `user-hour-rem:0` names the hourly limit in the error and tells the caller to stop parallel `asc` calls on that key and wait, because backoff retries cannot outlast an hourly quota. A 429 with a `Retry-After` says to wait at least that long. The advice to raise `ASC_MAX_RETRIES` is added only when the automatic retries ran out, not when `ASC_MAX_RETRIES=0` turns them off, nor when the wait exceeds `ASC_MAX_DELAY` or the time left for the request. Any other 429 that reaches the caller says to wait, or to raise `ASC_MAX_RETRIES` or `ASC_BASE_DELAY` for a longer backoff, and points to `--retry-log`.
 - Retries (`ASC_MAX_RETRIES`, `ASC_BASE_DELAY`, `ASC_MAX_DELAY`, `ASC_RETRY_LOG`; `ASC_MAX_RETRIES=0` disables):
   - GET/HEAD retry transient 408/429/5xx and transport errors.
   - Ordinary POST/PATCH/PUT/DELETE replay only on 429 (ambiguous 408/5xx and transport errors are not replayed); explicitly idempotent mutations retry transient failures.
@@ -319,6 +321,14 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 
 - Live-verified on a draft event: the schedule must follow `publishStart <= eventStart < eventEnd`. A `publishStart` after `eventStart` answers 409 `ENTITY_ERROR.ATTRIBUTE.INVALID.TERRITORY_SCHEDULES_TIMESTAMPS_OUT_OF_ORDER` at `/data/attributes/territorySchedules[0]/eventStart`, even when all dates are in the future.
 - Live-verified on a clip whose `videoDeliveryState` was `COMPLETE`: `PATCH /v1/appEventVideoClips/{id}` with a valid `previewFrameTimeCode` answered 500 and left the time code unchanged, also when it repeated the stored value. Sending `uploaded: true` with it answered `STATE_ERROR.APP_EVENT_ASSET_UPLOAD_NOT_ALLOWED`. Whether another clip state accepts the change is not known.
+
+## Video poster frame times
+
+Live-verified on 2026-12-28 on a test app:
+
+- Times with milliseconds (`00:00:02.500`) are refused. Asset Library videos answer "is not a valid timecode. Use the 'HH:MM:SS:FF' format", app previews answer "Invalid format!", and in-app event clips refuse them too.
+- Asset Library videos accept a time after the end of the video (`00:00:40:00` for 16 seconds) and a frame number at or above the frame rate (`00:00:03:45` at 30 frames per second) at the upload, and the asset fails after processing.
+- In-app event clips with 24 frames per second were refused after processing with every poster frame tried, and accepted with 30.
 
 ## Featuring nominations
 
