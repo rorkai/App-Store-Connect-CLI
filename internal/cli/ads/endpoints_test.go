@@ -323,6 +323,7 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 	validAppsReport := json.RawMessage(`{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"timeRange":{"start":"2026-08-01","end":"2026-08-02","timeZone":"ORTZ","granularity":"DAILY"},"fields":["impressions"],"pagination":{"offset":0,"pageSize":5}}`)
 	validCategorySuggestion := json.RawMessage(`{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"category","operator":"LIKE","value":["music"]}]}`)
 	validPhraseSuggestion := json.RawMessage(`{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"phrase","operator":"LIKE","value":["music"]}]}`)
+	validChangeHistory := json.RawMessage(`{"filters":[{"field":"eventTime","operator":"GREATER_THAN","value":"2026-08-01"},{"field":"entityType","operator":"IN","value":["Campaign"]}],"sorting":[{"field":"eventTime","order":"DESC"}],"pagination":{"offset":0,"pageSize":5}}`)
 	validSearchTermPopularity := json.RawMessage(`{"filters":[{"field":"countryOrRegion","operator":"EQUALS","value":"US"}],"sorting":[{"field":"rankInGenre","sortOrder":"DESC"}],"pagination":{"offset":0,"pageSize":5}}`)
 	legacyConditions := json.RawMessage(`{"conditions":null}`)
 	for _, spec := range querySpecs {
@@ -333,6 +334,8 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 				validBody = validSearchTermPopularity
 			case spec.BodyType == "AppsReportingRequest":
 				validBody = validAppsReport
+			case spec.BodyType == "AuditQuery":
+				validBody = validChangeHistory
 			case spec.Name == "platform-query-category-suggestions":
 				validBody = validCategorySuggestion
 			case spec.Name == "platform-query-phrase-suggestions":
@@ -1535,6 +1538,31 @@ func setRequiredPathParams(t *testing.T, fs *flag.FlagSet, spec appleads.Endpoin
 	}
 }
 
+func TestPlatformChangeHistoryQueryRequiresTimeAndEntityFilters(t *testing.T) {
+	spec, ok := appleads.PlatformEndpointByCommandPath("change-history", "find")
+	if !ok {
+		t.Fatal("missing change-history find")
+	}
+	for name, test := range map[string]struct{ body, wantErr string }{
+		"no filters":    {`{}`, "requires an eventTime filter"},
+		"no entityType": {`{"filters":[{"field":"eventTime","operator":"GREATER_THAN","value":"2026-08-01"}]}`, "requires an entityType filter"},
+		"help example":  {spec.BodyExample, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := validateEndpointBody(spec, json.RawMessage(test.body), false)
+			if test.wantErr == "" {
+				if err != nil {
+					t.Fatalf("validateEndpointBody() error = %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("validateEndpointBody() error = %v, want %q", err, test.wantErr)
+			}
+		})
+	}
+}
+
 func TestPlatformSuggestionQueryValidation(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -2210,7 +2238,7 @@ func TestExecuteEndpointHTTP400AttachesBodyHint(t *testing.T) {
 		},
 		{
 			name:       "http 400 without body hint",
-			path:       []string{"change-history", "find"},
+			path:       []string{"campaigns", "find"},
 			statusCode: http.StatusBadRequest,
 		},
 		{

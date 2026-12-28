@@ -3,6 +3,7 @@ package appleads
 import (
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Starter payloads mirror the worked request examples in Apple's Platform API
@@ -28,18 +29,25 @@ const (
 }`
 	impressionShareStarterPayload = `{
   "filters": [
-    {"field": "promotedObjectId", "operator": "EQUALS", "value": "123456789"}
+    {"field": "promotedObjectId", "operator": "IN", "value": ["123456789"]}
   ],
   "options": {"impressionShareReportType": "FIRST_SLOT"},
-  "timeRange": {"start": "2025-01-01", "end": "2025-01-07", "timeZone": "UTC", "granularity": "DAILY"},
+  "timeRange": {"start": "%s", "end": "%s", "timeZone": "UTC", "granularity": "DAILY"},
   "pagination": {"offset": 0, "pageSize": 20}
 }`
 	searchTermPopularityStarterPayload = `{
-  "timeRange": {"start": "2025-01-05", "end": "2025-01-11", "timeZone": "UTC", "granularity": "WEEKLY_SUN_SAT"},
+  "timeRange": {"start": "%s", "end": "%s", "timeZone": "UTC", "granularity": "WEEKLY_SUN_SAT"},
   "filters": [
     {"field": "countryOrRegion", "operator": "EQUALS", "value": "US"}
   ],
   "sorting": [{"field": "rankInGenre", "sortOrder": "ASC"}],
+  "pagination": {"offset": 0, "pageSize": 20}
+}`
+	changeHistoryStarterPayload = `{
+  "filters": [
+    {"field": "eventTime", "operator": "BETWEEN", "value": ["%s", "%s"]},
+    {"field": "entityType", "operator": "IN", "value": ["Campaign", "AdGroup"]}
+  ],
   "pagination": {"offset": 0, "pageSize": 20}
 }`
 	suggestionSearchPayload = `{
@@ -86,6 +94,18 @@ const (
   }
 ]`
 )
+
+// Apple keeps insights and change history for a limited time, so their starter
+// payloads use recent dates.
+var starterNow = time.Now
+
+// latestReportedWeek returns the newest Sunday-to-Saturday week with search term
+// popularity data, which Apple generates on the following Monday at 07:00 UTC.
+func latestReportedWeek() (start, end string) {
+	latest := starterNow().UTC().AddDate(0, 0, -3)
+	saturday := latest.AddDate(0, 0, -((int(latest.Weekday()) + 1) % 7))
+	return saturday.AddDate(0, 0, -6).Format(time.DateOnly), saturday.Format(time.DateOnly)
+}
 
 // platformReportsOptimizationEndpointSpecs returns the Platform API v1
 // reporting, insights, recommendations, suggestions, and change-history
@@ -143,6 +163,7 @@ func platformReportsOptimizationEndpointSpecs() []EndpointSpec {
 		platform("platform-query-change-history", "v1/change-history/query", []string{"change-history", "find"}, BodyObject, "AuditQuery", "AuditSummaryResponse"),
 	}
 
+	weekStart, weekEnd := latestReportedWeek()
 	for index := range specs {
 		spec := &specs[index]
 		switch {
@@ -159,12 +180,16 @@ func platformReportsOptimizationEndpointSpecs() []EndpointSpec {
 			}
 		case spec.Name == "platform-query-app-impression-share-data":
 			spec.BodyFileExample = "query.json"
-			spec.BodyHint = "Required: filters must include promotedObjectId, plus a complete timeRange. Use UTC and DAILY (maximum 30 days) or WEEKLY_SUN_SAT (maximum 4 weeks, starting Sunday). impressionShareReportType is FIRST_SLOT or ALL_SLOTS; pageSize max 5000; at most 2 sort fields."
-			spec.BodyExample = impressionShareStarterPayload
+			spec.BodyHint = "Required: a complete timeRange. Use UTC and DAILY (maximum 30 days) or WEEKLY_SUN_SAT (maximum 4 weeks, starting Sunday). promotedObjectId is optional and accepts only IN with an array of app IDs. impressionShareReportType is FIRST_SLOT or ALL_SLOTS; pageSize max 10000; at most 2 sort fields."
+			spec.BodyExample = fmt.Sprintf(impressionShareStarterPayload, weekStart, weekEnd)
 		case spec.Name == "platform-query-app-search-term-popularity-data":
 			spec.BodyFileExample = "query.json"
-			spec.BodyHint = "Required: timeRange. Use UTC and WEEKLY_SUN_SAT or MONTHLY; pageSize max 5000; at most 2 sort fields. This endpoint uses sorting[].sortOrder with ASC or DESC."
-			spec.BodyExample = searchTermPopularityStarterPayload
+			spec.BodyHint = "Required: timeRange. Use UTC and WEEKLY_SUN_SAT (the last 65 weeks) or MONTHLY (the last 15 months); pageSize max 5000; at most 2 sort fields. This endpoint uses sorting[].sortOrder with ASC or DESC."
+			spec.BodyExample = fmt.Sprintf(searchTermPopularityStarterPayload, weekStart, weekEnd)
+		case spec.Name == "platform-query-change-history":
+			spec.BodyFileExample = "query.json"
+			spec.BodyHint = "filters must include eventTime and entityType. eventTime takes BETWEEN with two dates, or GREATER_THAN or LESS_THAN with one, and reaches back at most 183 days. entityType takes EQUALS or IN with Campaign, AdGroup, Keyword, NegativeKeyword, Ad, Creative, LocationGroup, AdAccount, or Org. All other filters take only EQUALS or IN."
+			spec.BodyExample = fmt.Sprintf(changeHistoryStarterPayload, weekStart, weekEnd)
 		case strings.HasPrefix(spec.Path, "v1/suggestions/categories/") || strings.HasPrefix(spec.Path, "v1/suggestions/phrases/"):
 			spec.BodyFileExample = "query.json"
 			field := "category"
