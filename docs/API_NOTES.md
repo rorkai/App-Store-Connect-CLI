@@ -359,7 +359,7 @@ Live-verified on 2026-12-28 on a test app:
 
 - Exposed via `subscriptionPlanAvailabilities` (`/v1/subscriptions/{id}/planAvailabilities`) with `planType=MONTHLY` (upfront availability stays on `subscriptionAvailability`).
 - `/v1/subscriptionPricePoints/{id}/adjustedEqualizations` accepts only `filter[planType]=MONTHLY` (rejects `UPFRONT`).
-- Unavailable in `USA`; the CLI strips that territory before writing monthly-commitment plan availability.
+- Unavailable in `USA` and `SGP`; the CLI strips both territories before writing monthly-commitment plan availability. A `MONTHLY` plan that names `SGP` is refused with a 409 (`The provided territory is not supported for your subscription and planType. (Territory: SGP)`), and the other 173 territories are accepted (live-verified 2026-12-28).
 
 ## Introductory Offer End Dates
 

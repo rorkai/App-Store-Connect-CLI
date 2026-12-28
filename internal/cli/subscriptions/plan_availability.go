@@ -172,8 +172,8 @@ sale; use "asc web subscriptions availability remove-from-sale" for that flow.
 
 --available-in-new-territories applies to UPFRONT plans only. Without it, a new
 UPFRONT plan is created with the setting off, and an existing plan keeps its
-current setting. USA is removed from MONTHLY requests because Apple excludes
-that storefront.
+current setting. USA and Singapore are removed from MONTHLY requests because
+Apple excludes those storefronts.
 
 Examples:
   asc subscriptions pricing plan-availability set --subscription-id "SUB_ID" --plan-type UPFRONT --territories "United States,Canada" --confirm
@@ -225,7 +225,7 @@ Examples:
 			if normalizedPlanType == asc.SubscriptionPlanTypeMonthly {
 				territoryIDs, excludedTerritoryIDs = filterMonthlyCommitmentTerritories(territoryIDs)
 				if len(territoryIDs) == 0 && !*allTerritories {
-					return d.UsageError("no eligible monthly-commitment territories remain after excluding USA")
+					return d.UsageError(noMonthlyCommitmentTerritories)
 				}
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {

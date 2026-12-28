@@ -12,7 +12,7 @@ import (
 
 func TestSubscriptionsAllTerritories(t *testing.T) {
 	const (
-		monthlyWarning   = "Warning: monthly-commitment billing is unavailable in USA; removed from --territories."
+		monthlyWarning   = "Warning: monthly-commitment billing is unavailable in USA; left out."
 		planTerritories  = "/v1/subscriptionPlanAvailabilities/plan-1/relationships/availableTerritories"
 		everyTerritory   = `{"type":"territories","id":"USA"},{"type":"territories","id":"FRA"},{"type":"territories","id":"CAN"}`
 		monthlyTerritory = `{"type":"territories","id":"FRA"},{"type":"territories","id":"CAN"}`

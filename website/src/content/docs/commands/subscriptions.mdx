@@ -704,7 +704,7 @@ asc subscriptions pricing prices set \
 * `--territory` - Territory ID (e.g., `USA`) - required for `--tier` or `--price`
 * `--start-date` - Price change start date (`YYYY-MM-DD`)
 * `--preserved` - Preserve existing customer pricing
-* `--plan-type` - Billing plan: `MONTHLY` or `UPFRONT`. Omit it to send no plan type. `MONTHLY` cannot be combined with `--force` or USA
+* `--plan-type` - Billing plan: `MONTHLY` or `UPFRONT`. Omit it to send no plan type. `MONTHLY` cannot be combined with `--force`, USA, or Singapore
 * `--refresh` - Force refresh of tier cache
 * `--additional-price-tiers` - JSON file of additional quantity tiers for an `UPFRONT` price. Use `-` to read from stdin
 
@@ -797,7 +797,8 @@ AUS,7.99
 ```
 
 The optional `plan_type` column accepts `MONTHLY` or `UPFRONT`. Rows without a
-value use `--plan-type`, then `UPFRONT`. `MONTHLY` rows cannot target USA.
+value use `--plan-type`, then `UPFRONT`. `MONTHLY` rows cannot target USA or
+Singapore.
 
 The optional `price_point_id` column must hold the subscription's price point for
 the row's price and territory. A row whose ID belongs to another price fails.
@@ -984,8 +985,9 @@ the plan availability resource and fails if they do not match the request.
 * `--confirm` - Required, because the write can remove territories
 
 Emptying availability is rejected; removing a subscription from sale runs
-through `asc web subscriptions availability remove-from-sale`. USA is removed
-from `MONTHLY` requests with a warning because Apple excludes that storefront.
+through `asc web subscriptions availability remove-from-sale`. USA and Singapore
+are removed from `MONTHLY` requests with a warning because Apple excludes those
+storefronts.
 
 ### Monthly With 12-Month Commitment
 
@@ -1039,8 +1041,8 @@ Current CLI behavior:
 * Treats `--price` as the monthly customer price and checks the 12-payment total
   against the upfront annual price: total must be `>= upfront` and `<= 1.5x
   upfront`.
-* Removes USA from `--territories` with a warning because Apple excludes that
-  storefront.
+* Removes USA and Singapore from `--territories` with a warning because Apple
+  excludes those storefronts.
 * Requires an existing UPFRONT subscription price in each eligible territory.
 * Creates or updates `subscriptionPlanAvailabilities` with `planType=MONTHLY`
   before creating MONTHLY `subscriptionPrices`, as required by Apple.
@@ -1075,9 +1077,9 @@ not combine them with `--next`; the next-page URL already contains the server's
 query state. Use the version-scoped commands below for localization and image
 writes.
 
-Monthly with 12-Month Commitment is available only outside the United States,
-requires devices on OS version 26.4 or later, excludes watchOS, and requires
-apps built with SDK 26.5 or later.
+Monthly with 12-Month Commitment is available only outside the United States and
+Singapore, requires devices on OS version 26.4 or later, excludes watchOS, and
+requires apps built with SDK 26.5 or later.
 
 ## Version-Scoped Localizations
 
