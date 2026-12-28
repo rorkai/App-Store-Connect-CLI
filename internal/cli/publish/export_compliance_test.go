@@ -30,7 +30,8 @@ func TestPublishAnswersExportComplianceOnlyWhenUnanswered(t *testing.T) {
 		for _, tc := range []struct {
 			name      string
 			current   *bool
-			late      *bool // the build's own answer, readable only after VALID
+			late      *bool  // the build's own answer, readable only after VALID
+			betaState string // fixed TestFlight state; "404" for a build without a record
 			args      []string
 			wantPatch string
 			wantErr   string
@@ -39,6 +40,8 @@ func TestPublishAnswersExportComplianceOnlyWhenUnanswered(t *testing.T) {
 			{name: "false on an unanswered build", args: []string{"--uses-non-exempt-encryption", "false"}, wantPatch: `{"data":{"type":"builds","id":"build-123","attributes":{"usesNonExemptEncryption":false}}}`},
 			{name: "true on an unanswered build", args: []string{"--uses-non-exempt-encryption", "true"}, wantPatch: `{"data":{"type":"builds","id":"build-123","attributes":{"usesNonExemptEncryption":true}}}`},
 			{name: "own answer arrives after processing", late: &yes, args: []string{"--uses-non-exempt-encryption", "false"}, wantErr: `build "build-123" already has usesNonExemptEncryption=true, not the requested false`},
+			{name: "no TestFlight record", betaState: "404", args: []string{"--uses-non-exempt-encryption", "false"}, wantPatch: `{"data":{"type":"builds","id":"build-123","attributes":{"usesNonExemptEncryption":false}}}`},
+			{name: "TestFlight never ready", betaState: "PROCESSING", args: []string{"--uses-non-exempt-encryption", "false"}, wantErr: `TestFlight is still preparing build "build-123"`},
 			{name: "same answer", current: &no, args: []string{"--uses-non-exempt-encryption", "false"}},
 			{name: "opposite answer", current: &yes, args: []string{"--uses-non-exempt-encryption", "false"}, wantErr: `build "build-123" already has usesNonExemptEncryption=true, not the requested false`},
 		} {
@@ -67,8 +70,13 @@ func TestPublishAnswersExportComplianceOnlyWhenUnanswered(t *testing.T) {
 					case "GET /v1/builds/build-123":
 						return publishCommandJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":{"type":"builds","id":"build-123","attributes":{"version":"42","processingState":"VALID"%s}}}`, usesNonExemptEncryptionField(tc.late)))
 					case "GET /v1/builds/build-123/buildBetaDetail":
+						if tc.betaState == "404" {
+							return publishCommandJSONResponse(http.StatusNotFound, publishNotFoundBody)
+						}
 						state := "MISSING_EXPORT_COMPLIANCE"
-						if patch != "" {
+						if tc.betaState != "" {
+							state = tc.betaState
+						} else if patch != "" {
 							if staleStates == 0 {
 								state, settled = "READY_FOR_BETA_SUBMISSION", true
 							}
@@ -81,7 +89,7 @@ func TestPublishAnswersExportComplianceOnlyWhenUnanswered(t *testing.T) {
 						return publishCommandJSONResponse(http.StatusOK, publishListExternalBetaGroups.body)
 					case "POST /v1/builds/build-123/relationships/betaGroups":
 						attached = true
-						if strings.Contains(patch, "false") && !settled {
+						if strings.Contains(patch, "false") && !settled && tc.betaState == "" {
 							t.Error("groups were assigned while the build was still MISSING_EXPORT_COMPLIANCE")
 						}
 						return publishCommandJSONResponse(http.StatusNoContent, "")
@@ -97,16 +105,20 @@ func TestPublishAnswersExportComplianceOnlyWhenUnanswered(t *testing.T) {
 					return nil, errors.New("unexpected request")
 				}))
 
-				args := append([]string{"--app", "app-123", "--ipa", writePublishIPA(t, "iPhoneOS"), "--version", "1.2.3", "--build-number", "42", "--output", "json", "--poll-interval", "1ms"}, command.args...)
-				stdout, _, err := runPublishCommand(t, command.new, append(args, tc.args...))
+				args := append([]string{"--app", "app-123", "--ipa", writePublishIPA(t, "iPhoneOS"), "--version", "1.2.3", "--build-number", "42", "--output", "json", "--poll-interval", "1m"}, command.args...)
+				stdout, _, err := runPublishCommandOnFakeClock(t, command.new, append(args, tc.args...))
 				if waits != 1 || patch != tc.wantPatch || patchedLate {
 					t.Fatalf("waits = %d, PATCH body = %q, sent after the build was attached = %t; want one wait and %q first", waits, patch, patchedLate, tc.wantPatch)
 				}
 				if tc.wantErr != "" {
+					hinted, ok := errors.AsType[*shared.HintedError](err)
+					if command.name == "testflight" && (!ok || !strings.Contains(hinted.Hint, "asc publish testflight again with --build-id build-123")) {
+						t.Fatalf("error = %v, want a hint that continues with the uploaded build", err)
+					}
 					if err == nil || !strings.Contains(err.Error(), tc.wantErr) || attached {
 						t.Fatalf("error = %v, attached = %t, want %q and no attached build", err, attached, tc.wantErr)
 					}
-					if strings.Contains(stdout, `"fix"`) {
+					if tc.betaState == "" && strings.Contains(stdout, `"fix"`) {
 						t.Fatalf("stdout = %s, want no command that fails the same way again", stdout)
 					}
 					return
