@@ -762,7 +762,11 @@ Examples:
 					return fmt.Errorf("beta-testers add-groups: failed to add groups: %w (failed to verify beta group membership: %w)", err, verificationErr)
 				}
 				if !alreadySatisfied {
-					return fmt.Errorf("beta-testers add-groups: failed to add groups: %w", err)
+					refusal := fmt.Errorf("beta-testers add-groups: failed to add groups: %w", err)
+					if !isHTTPConflict(err) {
+						return refusal
+					}
+					return explainInternalGroupRefusal(ctx, d, client, refusal, "", groupIDs)
 				}
 				action = asc.BetaGroupTestersActionSkipped
 			}

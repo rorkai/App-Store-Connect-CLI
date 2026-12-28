@@ -150,6 +150,43 @@ func TestBetaGroupsCreateRejectsInternalPublicLinkControlsBeforeRequest(t *testi
 	}
 }
 
+// Live App Store Connect answered 422 "Cannot add internal group to a build"
+// for this combination and still created the group.
+func TestBetaGroupsCreateRejectsBuildsForAllBuildsGroupBeforeRequest(t *testing.T) {
+	assertUsageExitWithDeps(t, nil, []string{"testflight", "groups", "create", "--app", "app-1", "--name", "Staff", "--internal", "--access-all-builds", "--build-id", "build-1"},
+		"--build-id cannot be used with --internal --access-all-builds: such a group already gets every build")
+}
+
+func TestBetaGroupsCreateExplainsWhatAppleDidNotDo(t *testing.T) {
+	for _, test := range []struct {
+		name, body, wantStderr string
+		status                 int
+		args                   []string
+	}{
+		{
+			// Live App Store Connect accepted the request and answered null.
+			name: "all builds on an external group", args: []string{"--access-all-builds"}, status: http.StatusCreated,
+			body:       `{"data":{"type":"betaGroups","id":"bg-1","attributes":{"name":"Beta","isInternalGroup":false,"hasAccessToAllBuilds":null}}}`,
+			wantStderr: `--access-all-builds had no effect on group "bg-1": only internal groups can get every build`,
+		},
+		{
+			name: "app relationship refused", status: http.StatusConflict,
+			body:       `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value"}]}`,
+			wantStderr: "If the app was just created, TestFlight may still be getting it ready: wait about 30 seconds and run the same command again.",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.POST("/v1/betaGroups"), asctest.JSON(test.status, test.body))
+			args := append([]string{"testflight", "groups", "create", "--app", "app-1", "--name", "Beta"}, test.args...)
+			_, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
+			if (code == 0) != (test.status == http.StatusCreated) || !strings.Contains(stderr, test.wantStderr) {
+				t.Fatalf("code = %d, stderr = %q, want %q", code, stderr, test.wantStderr)
+			}
+		})
+	}
+}
+
 func TestBetaGroupsCreateRejectsInvalidPublicLinkLimitBeforeRequest(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))

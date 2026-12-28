@@ -94,7 +94,7 @@ func reconcileBetaTesterRelationships(ctx context.Context, d *shared.Deps, clien
 			if !isHTTPConflict(err) {
 				return nil, refusal
 			}
-			return nil, explainUnacceptedTeamInvitation(ctx, d, client, refusal, tester.Data.Attributes.Email, missingGroups)
+			return nil, explainInternalGroupRefusal(ctx, d, client, refusal, tester.Data.Attributes.Email, missingGroups)
 		}
 	}
 	if len(missingBuilds) > 0 {
@@ -117,23 +117,29 @@ func reconcileBetaTesterRelationships(ctx context.Context, d *shared.Deps, clien
 	}, nil
 }
 
-// explainUnacceptedTeamInvitation adds the open team invitation to a refused
-// group add when one of the groups is internal. It returns refusal unchanged
-// when no group is internal, no invitation is open, or either cannot be read.
-func explainUnacceptedTeamInvitation(ctx context.Context, d *shared.Deps, client *asc.Client, refusal error, email string, groupIDs []string) error {
-	email = strings.TrimSpace(email)
-	if email == "" {
-		return refusal
-	}
+const internalGroupRefusalHint shared.JSONHint = "GROUP_ID is an internal group, and internal groups take only users of your App Store Connect team who can see this app. Look the person up with `asc users list --email EMAIL`. If they are not on the team, add them to an external group instead."
+
+// explainInternalGroupRefusal explains a refused group add when one of the
+// groups is internal: with the open team invitation of email when there is one,
+// else with who an internal group takes. email may be empty when more than one
+// tester or no address is known. It returns refusal unchanged when no group is
+// internal or the groups cannot be read.
+func explainInternalGroupRefusal(ctx context.Context, d *shared.Deps, client *asc.Client, refusal error, email string, groupIDs []string) error {
 	internal, err := internalBetaGroupNames(ctx, d, client, groupIDs)
 	if err != nil || len(internal) == 0 {
 		return refusal
 	}
-	invitation := pendingTeamInvitation(ctx, d, client, email)
-	if invitation == nil {
-		return refusal
+	if email = strings.TrimSpace(email); email != "" {
+		if invitation := pendingTeamInvitation(ctx, d, client, email); invitation != nil {
+			return unacceptedTeamInvitationRefusal(refusal, email, internal, invitation)
+		}
 	}
-	return unacceptedTeamInvitationRefusal(refusal, email, internal, invitation)
+	return shared.WithRecoveryHints(
+		refusal,
+		fmt.Sprintf("%s is an internal group, and internal groups take only users of your App Store Connect team who can see this app. Look the person up with asc users list --email %s. If they are not on the team, add them to an external group instead.",
+			strings.Join(internal, ", "), shared.ShellQuoteFlagValueOr(email, "EMAIL")),
+		internalGroupRefusalHint,
+	)
 }
 
 // unacceptedTeamInvitationRefusal says that email joins internalGroups once

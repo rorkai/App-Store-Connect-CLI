@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 // Apple's live 409 on POST /v1/betaGroups/{id}/relationships/betaTesters when
@@ -185,6 +187,8 @@ func TestBetaGroupsAddTestersPartialMembershipStillFails(t *testing.T) {
 		"tester-1": {"group-1"},
 		"tester-2": {},
 	}, http.StatusOK)
+	requests.Register(asctest.GET("/v1/betaGroups/group-1"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"betaGroups","id":"group-1","attributes":{"name":"Staff","isInternalGroup":true}}}`))
 
 	_, _, err := runAddTesters(
 		t,
@@ -201,10 +205,13 @@ func TestBetaGroupsAddTestersPartialMembershipStillFails(t *testing.T) {
 		!strings.Contains(err.Error(), "not in group group-1: tester-2") {
 		t.Fatalf("expected the diagnostic to name both sides, got %v", err)
 	}
+	if hinted, ok := errors.AsType[*shared.HintedError](err); !ok || !strings.Contains(hinted.Hint, `"Staff" (group-1) is an internal group, and internal groups take only users of your App Store Connect team`) {
+		t.Fatalf("expected the refusal to explain the internal group, got %v", err)
+	}
 	// One read-back resolves the whole batch: the requested testers are
 	// filtered server-side rather than read one membership at a time.
-	if got := requests.Requests(); len(got) != 2 {
-		t.Fatalf("expected one POST and one batched read-back, got %v", got)
+	if got := requests.Requests(); len(got) != 3 {
+		t.Fatalf("expected one POST, one batched read-back and one group read, got %v", got)
 	}
 }
 

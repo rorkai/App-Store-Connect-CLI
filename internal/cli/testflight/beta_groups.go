@@ -2,8 +2,10 @@ package testflight
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -945,6 +947,17 @@ Examples:
 				return err
 			}
 
+			if len(buildIDs) > 0 && internal.Value() && accessAllBuilds.Value() {
+				return shared.WithDiagnostic(
+					shared.WithJSONRecoveryHint(
+						d.InvalidUsageError("--build-id cannot be used with --internal --access-all-builds: such a group already gets every build"),
+						"An internal group with access to all builds already gets every build. Omit --build-id, or omit --access-all-builds to choose the builds.",
+					),
+					shared.DiagnosticConflictingInput,
+					"--build-id",
+				)
+			}
+
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("beta-groups create: %w", err)
@@ -977,7 +990,7 @@ Examples:
 			if err != nil {
 				err = fmt.Errorf("beta-groups create: failed to create: %w", err)
 				if !hasRelationships {
-					return err
+					return explainNewAppBetaGroupRefusal(err)
 				}
 				if existingIDs == nil {
 					return maybeCreatedBetaGroupError(err, resolvedAppID, attrs.Name)
@@ -985,9 +998,27 @@ Examples:
 				return explainPartialBetaGroupCreate(ctx, d, client, resolvedAppID, attrs.Name, existingIDs, buildIDs, testerIDs, err)
 			}
 
-			return d.PrintOutput(group, *output.Output, *output.Pretty)
+			if err := d.PrintOutput(group, *output.Output, *output.Pretty); err != nil {
+				return err
+			}
+			if accessAllBuilds.Value() && !group.Data.Attributes.HasAccessToAllBuilds {
+				fmt.Fprintf(d.IO.ErrOut, "Warning: --access-all-builds had no effect on group %q: only internal groups can get every build. Add builds with asc builds add-groups --build-id BUILD_ID --group %q\n",
+					group.Data.ID, group.Data.ID)
+			}
+			return nil
 		},
 	}
+}
+
+// explainNewAppBetaGroupRefusal explains a create without builds or testers
+// that Apple refused for a relationship: the app is the only one it had.
+func explainNewAppBetaGroupRefusal(err error) error {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusConflict || !slices.Contains(apiErr.AllCodes, "ENTITY_ERROR.RELATIONSHIP.INVALID") {
+		return err
+	}
+	const hint shared.JSONHint = "App Store Connect did not accept the app for a TestFlight group. If the app was just created, TestFlight may still be getting it ready: wait about 30 seconds and run the same command again."
+	return shared.WithRecoveryHints(err, string(hint), hint)
 }
 
 // explainPartialBetaGroupCreate adds what a failed create left behind. Live App
@@ -1365,7 +1396,12 @@ Examples:
 					)
 				}
 				if !membership.satisfied() {
-					return fmt.Errorf("beta-groups add-testers: failed to add testers: %w%s", addErr, membership.diagnostic())
+					onlyEmail := ""
+					if len(testerEmails) == 1 && len(testerIDs) == 1 {
+						onlyEmail = testerEmails[0]
+					}
+					refusal := fmt.Errorf("beta-groups add-testers: failed to add testers: %w%s", addErr, membership.diagnostic())
+					return explainInternalGroupRefusal(ctx, d, client, refusal, onlyEmail, []string{groupID})
 				}
 
 				result := &asc.BetaGroupTestersUpdateResult{
