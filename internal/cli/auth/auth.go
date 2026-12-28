@@ -906,13 +906,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 			registered := strings.TrimSpace(*name)
 			fmt.Fprintf(d.IO.Out, "Successfully registered API key '%s'\n", registered)
 			// Commands that name no profile now use this key, possibly of another team.
-			switch previousDefault {
-			case registered:
-			case "":
-				fmt.Fprintf(d.IO.Out, "Default profile set to '%s'\n", registered)
-			default:
-				fmt.Fprintf(d.IO.Out, "Default profile set to '%s' (was '%s')\n", registered, shared.SanitizeTerminal(previousDefault))
-			}
+			shared.PrintDefaultProfileChange(d.IO.Out, previousDefault, registered)
 			return nil
 		},
 	}
