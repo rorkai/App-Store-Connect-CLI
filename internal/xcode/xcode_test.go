@@ -1465,7 +1465,7 @@ func TestExportWritesPKGAtExactPathAndReturnsArchiveMetadata(t *testing.T) {
 	t.Setenv("ASC_XCODE_HELPER_EXPORT_PKG", "1")
 	t.Cleanup(restore)
 
-	pkgPath := filepath.Join(tempDir, "artifacts", "Demo.pkg")
+	pkgPath := filepath.Join(tempDir, "[Release]", "Demo.pkg")
 	result, err := Export(context.Background(), ExportOptions{
 		ArchivePath:   archivePath,
 		ExportOptions: exportOptionsPath,

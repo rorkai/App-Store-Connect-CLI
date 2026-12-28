@@ -1750,6 +1750,12 @@ func TestXcodeTimeoutFlagDeadlineNamesTimeoutFlag(t *testing.T) {
 			want:    "timed out after 1ms while running xcodebuild -exportArchive",
 		},
 		{
+			name:    "export with direct upload",
+			command: newXcodeExportCommand,
+			args:    []string{"--archive-path", "Demo.xcarchive", "--export-options", "Upload.plist", "--timeout", "1ms"},
+			want:    "the build may already be uploaded",
+		},
+		{
 			name:    "devices",
 			command: newXcodeDevicesCommand,
 			args:    []string{"--timeout", "5s"},
@@ -1765,6 +1771,7 @@ func TestXcodeTimeoutFlagDeadlineNamesTimeoutFlag(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			restore := overrideXcodeCommandTestHooks(t)
 			defer restore()
+			isDirectUploadExportOptionsFn = func(path string) bool { return path == "Upload.plist" }
 			oldDevices, oldInstallSimulator := runListDevices, runInstallSimulator
 			t.Cleanup(func() { runListDevices, runInstallSimulator = oldDevices, oldInstallSimulator })
 
@@ -1796,6 +1803,9 @@ func TestXcodeTimeoutFlagDeadlineNamesTimeoutFlag(t *testing.T) {
 			}
 			if !strings.Contains(runErr.Error(), tc.want) || !strings.Contains(runErr.Error(), "--timeout") {
 				t.Fatalf("error = %v, want %q naming --timeout", runErr, tc.want)
+			}
+			if hint := shared.JSONRecoveryHint(runErr); strings.Contains(tc.want, "uploaded") != strings.Contains(hint, "asc builds uploads list") {
+				t.Fatalf("JSON hint = %q for %q", hint, tc.want)
 			}
 			if hint := errfmt.Classify(runErr).Hint; hint != "" {
 				t.Fatalf("hint = %q, want none: --timeout is not the request timeout", hint)

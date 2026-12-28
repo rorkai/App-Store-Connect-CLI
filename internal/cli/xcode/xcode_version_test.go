@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -736,4 +737,28 @@ func captureXcodeVersionOutput(t *testing.T, d *shared.Deps, fn func()) (string,
 
 	fn()
 	return depsOutput(d)
+}
+
+func TestXcodeVersionWritesRejectEmptySelectors(t *testing.T) {
+	originalSet, originalBump := runSetVersion, runBumpVersion
+	t.Cleanup(func() { runSetVersion, runBumpVersion = originalSet, originalBump })
+	runSetVersion = func(context.Context, localxcode.SetVersionOptions) (*localxcode.SetVersionResult, error) {
+		t.Error("edited a wider scope than requested")
+		return &localxcode.SetVersionResult{}, nil
+	}
+	runBumpVersion = func(context.Context, localxcode.BumpVersionOptions) (*localxcode.BumpVersionResult, error) {
+		t.Error("bumped a wider scope than requested")
+		return &localxcode.BumpVersionResult{}, nil
+	}
+
+	for _, command := range [][]string{{"edit", "--build-number", "42"}, {"bump", "--type", "build"}} {
+		for _, name := range []string{"--target", "--configuration"} {
+			t.Run(command[0]+" "+name, func(t *testing.T) {
+				_, _, err := runXcodeVersionCommand(t, append(slices.Clone(command), name, " "))
+				if !errors.Is(err, flag.ErrHelp) || !strings.Contains(err.Error(), name+" must not be empty") {
+					t.Fatalf("error = %v, want a usage error naming %s", err, name)
+				}
+			})
+		}
+	}
 }
