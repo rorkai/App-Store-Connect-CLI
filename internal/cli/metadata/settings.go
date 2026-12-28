@@ -138,12 +138,16 @@ func metadataSettingsNeedAppInfo(scopes []metadataSettingScope) bool {
 	return false
 }
 
-// requireMetadataDir reports a missing metadata directory before any selected
-// scope reads from it. Other failures to open it surface when a scope reads it.
+// requireMetadataDir reports a missing metadata directory, or a file in its
+// place, before any selected scope reads from it. Other failures to open it
+// surface when a scope reads it.
 func requireMetadataDir(d *shared.Deps, dir, dirFlag string, includes []string) error {
 	root, err := rootfs.NewExisting(dir)
 	if err == nil {
 		return root.Close()
+	}
+	if info, statErr := os.Stat(dir); statErr == nil && !info.IsDir() {
+		return shared.WithDiagnostic(d.InvalidUsageErrorf("%s must be a directory; %q is a file", dirFlag, dir), shared.DiagnosticInvalidInput, dirFlag)
 	}
 	if !errors.Is(err, os.ErrNotExist) {
 		return nil

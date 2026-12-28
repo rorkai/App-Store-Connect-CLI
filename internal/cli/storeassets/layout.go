@@ -1,6 +1,7 @@
 package storeassets
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -314,6 +315,16 @@ func readDirOptional(root rootfs.Root, name string) ([]os.DirEntry, bool, error)
 		return nil, false, nil
 	}
 	return entries, err == nil, err
+}
+
+// LocalInputError types a problem with the operator's own files, so it is not
+// reported as an unexplained command failure. Errors that already carry a
+// diagnostic and cancellations are returned as they are.
+func LocalInputError(err error, parameter string) error {
+	if _, typed := shared.DiagnosticFromError(err); typed || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return shared.ClassifyLocalFileError(err, parameter, shared.DiagnosticInvalidInput)
 }
 
 func readText(root rootfs.Root, name string) (string, bool, error) {
