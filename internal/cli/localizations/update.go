@@ -401,6 +401,17 @@ func updateAppInfoLocalization(ctx context.Context, d *shared.Deps, p updateAppI
 		flagName := "--" + issue.Field
 		return shared.WithMaxLengthDiagnostic(d.InvalidUsageError("--"+issue.Message()), flagName, issue.Limit)
 	}
+	for _, field := range []struct {
+		flag  string
+		attrs asc.AppInfoLocalizationAttributes
+	}{
+		{"--privacy-policy-url", asc.AppInfoLocalizationAttributes{PrivacyPolicyURL: strings.TrimSpace(p.privacyPolicyURL)}},
+		{"--privacy-choices-url", asc.AppInfoLocalizationAttributes{PrivacyChoicesURL: strings.TrimSpace(p.privacyChoicesURL)}},
+	} {
+		if err := shared.ValidateAppInfoLocalizationAttributes(field.attrs); err != nil {
+			return shared.WithDiagnostic(d.UsageErr(fmt.Errorf("%s: %w", field.flag, err)), shared.DiagnosticInvalidInput, field.flag)
+		}
+	}
 
 	client, err := d.Client()
 	if err != nil {
