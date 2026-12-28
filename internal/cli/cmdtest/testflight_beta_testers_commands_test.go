@@ -720,6 +720,7 @@ func TestTestFlightBetaTestersRejectsBuildFromAnotherApp(t *testing.T) {
 		{"list ignores app from ASC_APP_ID", "", "", "app-1", 0, listArgs},
 		{"list without any app", "", "", "", 0, listArgs},
 		{"export other app", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" does not belong to --app "app-1"`, "", 2, []string{"testflight", "testers", "export", "--app", "app-1", "--build-id", "other-build", "--output", "testers.csv"}},
+		{"export ignores app from ASC_APP_ID", "", "", "app-1", 0, []string{"testflight", "testers", "export", "--build-id", "other-build", "--output", filepath.Join(t.TempDir(), "testers.csv")}},
 		{"list missing app", `{"data":null}`, "no verified owning app", "", 1, []string{"testflight", "testers", "list", "--app", "app-1", "--build-id", "other-build"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {

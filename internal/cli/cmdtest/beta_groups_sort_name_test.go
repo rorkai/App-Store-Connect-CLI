@@ -59,6 +59,7 @@ func TestBetaGroupsListNameFilterUsesTopLevelEndpoint(t *testing.T) {
 	tests := []struct {
 		name       string
 		nameFlag   string
+		args       []string
 		requests   []request
 		wantStdout string
 	}{
@@ -100,6 +101,17 @@ func TestBetaGroupsListNameFilterUsesTopLevelEndpoint(t *testing.T) {
 			wantStdout: `"id":"bg-qa"`,
 		},
 		{
+			name:     "every spelling is tried when a filter excludes the exact one",
+			nameFlag: "QA Team",
+			args:     []string{"--internal"},
+			requests: []request{
+				{"/v1/betaGroups", "QA Team", `{"data":[]}`},
+				{"/v1/apps/app-1/betaGroups", "", `{"data":[{"type":"betaGroups","id":"bg-external","attributes":{"name":"QA Team"}},{"type":"betaGroups","id":"bg-internal","attributes":{"name":"QA\u00a0Team","isInternalGroup":true}}]}`},
+				{"/v1/betaGroups", "QA Team,QA\u00a0Team", `{"data":[{"type":"betaGroups","id":"bg-internal","attributes":{"name":"QA\u00a0Team","isInternalGroup":true}}]}`},
+			},
+			wantStdout: `"id":"bg-internal"`,
+		},
+		{
 			name:     "no match prints the empty envelope after one lookup",
 			nameFlag: "Missing Group",
 			requests: []request{
@@ -124,7 +136,7 @@ func TestBetaGroupsListNameFilterUsesTopLevelEndpoint(t *testing.T) {
 				reg.Register(asctest.GET(want.path, query...), asctest.JSON(http.StatusOK, want.body))
 			}
 
-			stdout, stderr := runBetaGroupsList(t, reg, "--app", "app-1", "--name", test.nameFlag, "--output", "json")
+			stdout, stderr := runBetaGroupsList(t, reg, append([]string{"--app", "app-1", "--name", test.nameFlag, "--output", "json"}, test.args...)...)
 
 			if stderr != "" {
 				t.Fatalf("expected empty stderr, got %q", stderr)

@@ -106,12 +106,14 @@ Examples:
 				return fmt.Errorf("beta-testers export: %w", err)
 			}
 
-			for _, id := range shared.SplitCSV(*buildID) {
-				requestCtx, cancel := d.Timeout(ctx)
-				_, err := betaTesterBuildOwner(requestCtx, d, client, "beta-testers export", resolvedAppID, strings.TrimSpace(*appID) != "", id)
-				cancel()
-				if err != nil {
-					return err
+			if strings.TrimSpace(*appID) != "" {
+				for _, id := range shared.SplitCSV(*buildID) {
+					requestCtx, cancel := d.Timeout(ctx)
+					_, err := betaTesterBuildOwner(requestCtx, d, client, "beta-testers export", resolvedAppID, true, id)
+					cancel()
+					if err != nil {
+						return err
+					}
 				}
 			}
 
