@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/publish"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -61,6 +62,7 @@ type publishJournalServer struct {
 	buildReadFails   bool
 	uploadFails      bool
 	uploadReadFails  bool
+	uploadRejected   bool
 	falseAppNotFound bool
 	legacySubmission string
 	appBundleID      string
@@ -95,6 +97,9 @@ func (s *publishJournalServer) RoundTrip(req *http.Request) (*http.Response, err
 	case req.Method == http.MethodGet && req.URL.Path == "/v1/buildUploads/upload-1":
 		if s.uploadReadFails {
 			return jsonResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`)
+		}
+		if s.uploadRejected {
+			return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleShortVersionString":"1.2.3","cfBundleVersion":"42","platform":"IOS","state":{"state":"FAILED","errors":[{"code":"90189"}]}}}}`)
 		}
 		uploadedBuild := "build-42"
 		if s.rejectedState != "" {
@@ -340,6 +345,22 @@ func TestPublishAppStoreFirstStepFailureNamesNoUnwrittenJournal(t *testing.T) {
 	}
 	if receipt.Journal != "" {
 		t.Fatalf("expected no journal in the receipt when none was written, got %q", receipt.Journal)
+	}
+}
+
+func TestPublishAppStoreRejectedUploadIsNotReportedAsUploaded(t *testing.T) {
+	server := &publishJournalServer{uploadRejected: true}
+	_, args := setupPublishJournalTest(t, server)
+	t.Cleanup(shared.SetBuildUploadFailureDiagnosticsForTesting(func(context.Context, *asc.Client, string, *asc.BuildUploadResponse) (string, error) {
+		return "", nil
+	}))
+
+	stdout, _, err := runRootWithDeps(t, stubClient(t, server), args...)
+	if err == nil || !strings.Contains(err.Error(), "90189") {
+		t.Fatalf("expected App Store Connect to reject the upload, got %v", err)
+	}
+	if receipt := parsePublishJournalReceipt(t, stdout); receipt.statuses() != "upload_build=failed" || receipt.Uploaded {
+		t.Fatalf("expected a failed upload that is not reported as uploaded, got %s", stdout)
 	}
 }
 

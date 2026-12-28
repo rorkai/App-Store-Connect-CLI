@@ -1023,7 +1023,8 @@ Examples:
 				}
 				uploadResult, err := uploadArtifact(requestCtx, d, client, resolvedPublishAppID, artifactPath, fileInfo, versionValue, buildNumberValue, platformValue, *pollInterval, timeoutValue, timeoutOverride)
 				if err != nil {
-					_, uploaded = errors.AsType[*committedUploadError](err)
+					_, committed := errors.AsType[*committedUploadError](err)
+					uploaded = committed && !buildUploadRejected(err)
 					run.recordCommittedUpload(err)
 					return fmt.Errorf("publish appstore: %w", err)
 				}
