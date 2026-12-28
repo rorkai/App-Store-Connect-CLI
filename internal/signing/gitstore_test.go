@@ -1427,3 +1427,34 @@ func TestGitStoreRejectsOptionLikeRepoURLAndBranch(t *testing.T) {
 		t.Fatalf("CommitAndPush(option-like Branch) = %v, want '-' rejection", err)
 	}
 }
+
+func TestGitStoreCommitsWithoutAGitIdentity(t *testing.T) {
+	environment := standaloneTestGitEnvironment(t)
+	remoteDir := filepath.Join(t.TempDir(), "remote.git")
+	runTestGitWithEnvironment(t, environment, "init", "--quiet", "--bare", "--initial-branch=main", remoteDir)
+	globalConfig := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(globalConfig, []byte("[user]\n\tuseConfigOnly = true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", globalConfig)
+	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
+	for _, key := range []string{"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "EMAIL", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS"} {
+		t.Setenv(key, "")
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	store := &GitStore{RepoURL: remoteDir, LocalDir: filepath.Join(t.TempDir(), "clone"), Branch: "main"}
+	t.Cleanup(func() { _ = store.Cleanup() })
+	if err := store.Clone(context.Background(), true); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.WriteEncryptedFile("certs/distribution/one.cer", []byte("certificate"), "password"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CommitAndPush(context.Background(), "Update signing assets"); err != nil {
+		t.Fatalf("CommitAndPush() error = %v, want the artifacts published", err)
+	}
+	runTestGitWithEnvironment(t, environment, "--git-dir", remoteDir, "rev-parse", "--verify", "main")
+}
