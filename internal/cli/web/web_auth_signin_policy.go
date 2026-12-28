@@ -166,7 +166,7 @@ func checkSigninBackoff(d *shared.Deps, appleID string) error {
 	)
 	return shared.WithJSONRecoveryHint(
 		shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, ""),
-		"Automatic web sign-in is paused after Apple's sign-in service failed. asc web auth status --apple-id EMAIL shows when it resumes (autoSignInPausedUntil). An explicit sign-in is not paused: asc web auth login, or asc cloudkit console login for CloudKit Console, with --apple-id EMAIL.",
+		"Automatic web sign-in is paused after Apple's sign-in service failed. Wait until autoSignInPausedUntil in asc web auth status --apple-id EMAIL, because every attempt counts toward Apple's limit. To sign in before that anyway, run asc web auth login --apple-id EMAIL, or asc cloudkit console login --apple-id EMAIL for CloudKit Console.",
 	)
 }
 

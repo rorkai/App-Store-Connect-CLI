@@ -1813,7 +1813,7 @@ func webSessionCacheWriteError(stage string, err error) error {
 // classified a diagnostic and a next step. Local failures are classified where they happen,
 // so what remains came from a request to Apple.
 func classifyWebAuthLoginError(err error) error {
-	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, flag.ErrHelp) || errors.Is(err, shared.ErrMissingWebSession) || shared.IsReportedUsageError(err) || shared.IsValidationError(err) {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, flag.ErrHelp) || errors.Is(err, shared.ErrMissingWebSession) || errors.Is(err, shared.ErrPromptInterrupted) || shared.IsReportedUsageError(err) || shared.IsValidationError(err) {
 		return err
 	}
 	if _, ok := shared.DiagnosticFromError(err); ok {
