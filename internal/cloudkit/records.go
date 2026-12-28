@@ -173,8 +173,38 @@ func ParseFilter(expr string) (Filter, error) {
 	return Filter{FieldName: parts[0], Comparator: comparator, Value: value}, nil
 }
 
+var errCompoundFilter = errors.New("a filter takes one condition; repeat --filter for each condition, or quote a value that contains AND or OR")
+
+// joinsConditions reports whether raw goes on to a second condition, as in
+// "draft AND region == US".
+func joinsConditions(raw string) bool {
+	tokens := strings.Fields(raw)
+	for i := 1; i+1 < len(tokens); i++ {
+		switch strings.ToUpper(tokens[i]) {
+		case "AND", "OR", "&&", "||":
+			if strings.ContainsAny(tokens[i+1], "=<>") {
+				return true
+			}
+			if i+2 < len(tokens) {
+				comparator := strings.ToUpper(tokens[i+2])
+				if comparators[comparator] || comparatorAliases[comparator] != "" {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func parseFilterValue(raw string) (any, error) {
-	if len(raw) >= 2 && (raw[0] == '"' || raw[0] == '\'') && raw[len(raw)-1] == raw[0] {
+	quoted := len(raw) >= 2 && (raw[0] == '"' || raw[0] == '\'') && raw[len(raw)-1] == raw[0]
+	if quoted && strings.IndexByte(raw[1:], raw[0]) == len(raw)-2 {
+		return raw[1 : len(raw)-1], nil
+	}
+	if !strings.HasPrefix(raw, "[") && joinsConditions(raw) {
+		return nil, errCompoundFilter
+	}
+	if quoted {
 		return raw[1 : len(raw)-1], nil
 	}
 	if strings.HasPrefix(raw, "[") {
@@ -183,6 +213,9 @@ func parseFilterValue(raw string) (any, error) {
 		var list []any
 		if err := decoder.Decode(&list); err != nil {
 			return nil, fmt.Errorf("list value must be a JSON array: %w", err)
+		}
+		if strings.TrimSpace(raw[decoder.InputOffset():]) != "" {
+			return nil, errCompoundFilter
 		}
 		for i, item := range list {
 			if b, ok := item.(bool); ok {
