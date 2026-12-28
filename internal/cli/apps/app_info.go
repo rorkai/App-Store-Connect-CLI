@@ -1256,8 +1256,9 @@ func checkAppInfoVersionFilters(version asc.Resource[asc.AppStoreVersionAttribut
 		err := fmt.Errorf("version %q is on platform %q, not %s", version.ID, platform, strings.Join(platforms, " or "))
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticConflictingInput, "--platform")
 	}
-	if !asc.AppStoreVersionMatchesStateFilter(version.Attributes, states) {
-		err := fmt.Errorf("version %q is %s, not %s", version.ID, shared.ResolveAppStoreVersionState(version.Attributes), strings.Join(states, " or "))
+	state := shared.ResolveAppStoreVersionState(version.Attributes)
+	if !asc.AppStoreVersionMatchesStateFilter(version.Attributes, states) && !slices.Contains(states, state) {
+		err := fmt.Errorf("version %q is %s, not %s", version.ID, state, strings.Join(states, " or "))
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticConflictingInput, "--state")
 	}
 	return nil

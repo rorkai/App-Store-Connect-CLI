@@ -69,7 +69,7 @@ func TestAppsInfoEditVersionIDScopesSelectedApp(t *testing.T) {
 			}
 
 			versionPath := "/v1/appStoreVersions/" + test.versionID
-			versionBody := `{"data":{"type":"appStoreVersions","id":"` + test.versionID + `","attributes":{"platform":"IOS"}`
+			versionBody := `{"data":{"type":"appStoreVersions","id":"` + test.versionID + `","attributes":{"platform":"IOS","appVersionState":"PREPARE_FOR_SUBMISSION"}`
 			if test.ownerAppID != "" {
 				versionBody += `,"relationships":{"app":{"data":{"type":"apps","id":"` + test.ownerAppID + `"}}}`
 			}
@@ -94,6 +94,9 @@ func TestAppsInfoEditVersionIDScopesSelectedApp(t *testing.T) {
 			args := []string{"apps", "info", "edit"}
 			if test.appFlag != "" {
 				args = append(args, "--app", test.appFlag)
+			}
+			if test.wantError == "" {
+				args = append(args, "--platform", "IOS", "--state", "PREPARE_FOR_SUBMISSION")
 			}
 			args = append(args, "--version-id", test.versionID, "--locale", "en-US", "--whats-new", "Bug fixes", "--output", "json")
 			stdout, _, err := runRootWithDeps(t, stubClient(t, reg), args...)
