@@ -62,7 +62,7 @@ func TestGameCenterPlayerCountsSendExplicitZero(t *testing.T) {
 				}
 				data, err := io.ReadAll(req.Body)
 				body = string(data)
-				return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"t","id":"ID","attributes":{}}}`), err
+				return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"`+strings.Split(test.path, "/")[2]+`","id":"ID","attributes":{}}}`), err
 			}))
 			args := append([]string{"game-center"}, test.args...)
 			if _, _, err := runRootWithDeps(t, client, append(args, "--id", "ID", "--min-players", "0", "--max-players", "4", "--output", "json")...); err != nil {
