@@ -119,8 +119,12 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 		}
 	}
 
+	var identityContexts signingIdentityContexts
+	replacedProfiles := make(map[string]*asc.Resource[asc.ProfileAttributes])
 	prepareRepository := onceAfterSuccess(func() error {
-		return fetchSigningPushRepository(ctx, transport, store, options.Password)
+		var err error
+		identityContexts, err = fetchSigningPushRepository(ctx, transport, store, options.Password)
+		return err
 	})
 
 	fmt.Fprintln(d.IO.ErrOut, "Fetching signing assets from App Store Connect...")
@@ -172,18 +176,16 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 				ownContextPath = artifacts.BindingPath
 				plannedPaths = append(plannedPaths, artifacts.IdentityPath, artifacts.BindingPath)
 			}
-			superseded, err := supersededProfileArtifacts(store, options.Password, bundleID, options.ProfileType, plan.ReplacedProfileID, "")
+			superseded, err := supersededProfileArtifacts(store, options.Password, bundleID, options.ProfileType, plan.Replaced, "")
 			if err != nil {
 				return err
 			}
 			if err := fileCount.check(store, plannedPaths, superseded); err != nil {
 				return err
 			}
-			contexts, err := identityContextsForProfile(store, options.Password, plan.ReplacedProfileID, "", ownContextPath)
-			if err != nil {
-				return err
-			}
-			if err := checkIdentityContextsKeepCertificate(contexts, plan.Certificates); err != nil {
+			replacedProfiles[bundleID] = plan.Replaced
+			contexts := identityContexts.forProfile(plan.Replaced, "", ownContextPath)
+			if err := checkIdentityContextsKeepCertificate(contexts, plan.ProfileCertificates); err != nil {
 				return err
 			}
 			return preflightSigningSyncBatchProfileCreate(store, plan, options.ProfileType)
@@ -265,7 +267,11 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 			if err := prepareRepository(); err != nil {
 				return partial(err, targets)
 			}
-			if _, _, err := preflightSigningSyncBatchRepository(d, store, unchanged, identity, options.Password); err != nil {
+			legacyFiles, _, err := preflightSigningSyncBatchRepository(d, store, unchanged, identity, options.Password)
+			if err != nil {
+				return partial(err, targets)
+			}
+			if err := fileCount.check(store, signingSyncBatchRepositoryPaths(legacyFiles, unchanged), nil); err != nil {
 				return partial(err, targets)
 			}
 		}
@@ -442,16 +448,12 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 
 	for index := range targets {
 		target := &targets[index]
-		replacedID := signingLifecycleReplacedProfileID(target.ProfileLifecycle)
+		replaced := replacedProfiles[target.BundleID]
 		ownContextPath := ""
 		if target.IdentityArtifacts != nil {
 			ownContextPath = target.IdentityArtifacts.BindingPath
 		}
-		storedContexts, err := identityContextsForProfile(store, options.Password, replacedID, target.ProfilePath, ownContextPath)
-		if err != nil {
-			return partial(err, targets)
-		}
-		storedContexts, err = rebindIdentityContexts(storedContexts, target.Profile, target.ProfilePath, target.ProfileContent)
+		storedContexts, err := rebindIdentityContexts(identityContexts.forProfile(replaced, target.ProfilePath, ownContextPath), target.Profile, target.ProfilePath, target.ProfileContent)
 		if err != nil {
 			return partial(fmt.Errorf("update stored signing identity for %s: %w", target.BundleID, err), targets)
 		}
@@ -462,10 +464,10 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 			target.Files = append(target.Files, stored.BindingPath)
 			fmt.Fprintf(d.IO.ErrOut, "  Encrypted %s\n", stored.BindingPath)
 		}
-		if replacedID == "" {
+		if signingLifecycleReplacedProfileID(target.ProfileLifecycle) == "" {
 			continue
 		}
-		removed, err := removeSupersededProfileArtifacts(store, options.Password, target.BundleID, target.ProfileType, replacedID, target.ProfilePath)
+		removed, err := removeSupersededProfileArtifacts(store, options.Password, target.BundleID, target.ProfileType, replaced, target.ProfilePath)
 		if err != nil {
 			return partial(fmt.Errorf("remove replaced profile artifacts for %s: %w", target.BundleID, err), targets)
 		}
@@ -608,17 +610,7 @@ func preflightSigningSyncBatchRepository(d *shared.Deps, store *signingpkg.GitSt
 	if err != nil {
 		return nil, "", err
 	}
-	plannedPaths := make([]string, 0, len(legacyFiles)+len(targets)*2)
-	for _, file := range legacyFiles {
-		plannedPaths = append(plannedPaths, file.RelativePath)
-	}
-	for _, target := range targets {
-		if target.IdentityArtifacts == nil {
-			continue
-		}
-		plannedPaths = append(plannedPaths, target.IdentityArtifacts.IdentityPath, target.IdentityArtifacts.BindingPath)
-	}
-	if err := store.CheckEncryptedRepositoryPaths(plannedPaths); err != nil {
+	if err := store.CheckEncryptedRepositoryPaths(signingSyncBatchRepositoryPaths(legacyFiles, targets)); err != nil {
 		return nil, "", fmt.Errorf("preflight repository paths: %w", err)
 	}
 	for _, file := range legacyFiles {
@@ -641,6 +633,19 @@ func preflightSigningSyncBatchRepository(d *shared.Deps, store *signingpkg.GitSt
 		}
 	}
 	return legacyFiles, identityCore, nil
+}
+
+func signingSyncBatchRepositoryPaths(legacyFiles []signingSyncBatchLegacyFile, targets []signingSyncBatchTarget) []string {
+	paths := make([]string, 0, len(legacyFiles)+len(targets)*2)
+	for _, file := range legacyFiles {
+		paths = append(paths, file.RelativePath)
+	}
+	for _, target := range targets {
+		if target.IdentityArtifacts != nil {
+			paths = append(paths, target.IdentityArtifacts.IdentityPath, target.IdentityArtifacts.BindingPath)
+		}
+	}
+	return paths
 }
 
 func prepareSigningSyncBatchFiles(d *shared.Deps, store *signingpkg.GitStore, targets []signingSyncBatchTarget, identity *signingIdentity, password string) ([]signingSyncBatchLegacyFile, string, error) {

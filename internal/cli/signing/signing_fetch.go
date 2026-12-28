@@ -1042,8 +1042,11 @@ type signingAssetsOptions struct {
 type profileCreatePlan struct {
 	ProfileName  string
 	Certificates []asc.Resource[asc.CertificateAttributes]
-	// ReplacedProfileID is the profile that is deleted before the creation.
-	ReplacedProfileID string
+	// ProfileCertificates are the certificates the new profile embeds:
+	// Certificates and any others the replaced profile had.
+	ProfileCertificates []asc.Resource[asc.CertificateAttributes]
+	// Replaced is the profile that is deleted before the creation, if any.
+	Replaced *asc.Resource[asc.ProfileAttributes]
 }
 
 type signingAssetsProgress struct {
@@ -1338,7 +1341,7 @@ func refreshSigningProfileDevices(
 	if strings.TrimSpace(profileName) == "" {
 		profileName = profileCreateNameForTarget(options.ProfileType, options.BundleIdentifier, options.Now())
 	}
-	replacement := &profileReplacement{Profile: profile.Data, Lifecycle: lifecycle, CertificateIDs: extractIDs(associated)}
+	replacement := &profileReplacement{Profile: profile.Data, Lifecycle: lifecycle, Certificates: associated}
 	created, err := createSigningProfile(ctx, client, options, profileName, certificates.Data, desired, replacement)
 	if err != nil {
 		return nil, nil, false, err
@@ -1359,13 +1362,17 @@ func createSigningProfile(
 	deviceIDs []string,
 	replacement *profileReplacement,
 ) (*asc.ProfileResponse, error) {
+	profileCertificates := certificates
+	if replacement != nil && len(replacement.Certificates) > 0 {
+		profileCertificates = replacement.Certificates
+	}
 	if options.BeforeCreate != nil {
 		if options.Progress != nil {
 			options.Progress.Certificates = append([]asc.Resource[asc.CertificateAttributes](nil), certificates...)
 		}
-		plan := profileCreatePlan{ProfileName: profileName, Certificates: certificates}
+		plan := profileCreatePlan{ProfileName: profileName, Certificates: certificates, ProfileCertificates: profileCertificates}
 		if replacement != nil {
-			plan.ReplacedProfileID = replacement.Profile.ID
+			plan.Replaced = &replacement.Profile
 		}
 		if err := options.BeforeCreate(plan); err != nil {
 			return nil, fmt.Errorf("preflight before creating profile: %w", err)
@@ -1407,17 +1414,13 @@ func createSigningProfile(
 		options.Progress.Certificates = append([]asc.Resource[asc.CertificateAttributes](nil), certificates...)
 		options.Progress.ProfileCreateAttempted = true
 	}
-	certificateIDs := extractIDs(certificates)
-	if replacement != nil && len(replacement.CertificateIDs) > 0 {
-		certificateIDs = replacement.CertificateIDs
-	}
 	profile, err := createProfile(
 		createCtx,
 		client,
 		options.BundleIDResourceID,
 		profileName,
 		options.ProfileType,
-		certificateIDs,
+		extractIDs(profileCertificates),
 		deviceIDs,
 	)
 	if err != nil {

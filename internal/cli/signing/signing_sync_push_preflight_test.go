@@ -134,8 +134,17 @@ func TestSigningSyncDeviceRefreshKeepsTeamCertificatesAndStoredIdentity(t *testi
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := decryptAndValidateSigningFiles(testSigningDeps(), store, files, "repository-password"); err != nil {
+			pulled, err := decryptAndValidateSigningFiles(testSigningDeps(), store, files, "repository-password")
+			if err != nil {
 				t.Fatalf("pull rejects the refreshed repository: %v", err)
+			}
+			bound := false
+			for _, file := range pulled {
+				bound = bound || file.Metadata.Kind == "identity-context" && file.Metadata.ProfileResourceID == "profile-new" &&
+					file.Metadata.CertificateSHA256 == signingCertificateSHA256(alice)
+			}
+			if !bound {
+				t.Fatal("the stored identity is not bound to the new profile")
 			}
 		})
 	}

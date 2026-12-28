@@ -432,8 +432,12 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			store := newSigningSyncStore(transport, tmpDir, repo, *branch)
 			defer func() { _ = store.Cleanup() }()
 
+			var identityContexts signingIdentityContexts
+			var replacedProfile *asc.Resource[asc.ProfileAttributes]
 			prepareRepository := onceAfterSuccess(func() error {
-				return fetchSigningPushRepository(ctx, transport, store, pass)
+				var err error
+				identityContexts, err = fetchSigningPushRepository(ctx, transport, store, pass)
+				return err
 			})
 			var identityArtifacts *signingIdentityArtifacts
 
@@ -555,7 +559,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 						if err := preflightSigningAssetDestinationsForProfile(store, plan, profType, profilePath); err != nil {
 							return err
 						}
-						superseded, err := supersededProfileArtifacts(store, pass, bundle, profType, plan.ReplacedProfileID, profilePath)
+						superseded, err := supersededProfileArtifacts(store, pass, bundle, profType, plan.Replaced, profilePath)
 						if err != nil {
 							return err
 						}
@@ -569,11 +573,9 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 							}
 							ownContextPath = identityArtifacts.BindingPath
 						}
-						contexts, err := identityContextsForProfile(store, pass, plan.ReplacedProfileID, profilePath, ownContextPath)
-						if err != nil {
-							return err
-						}
-						return checkIdentityContextsKeepCertificate(contexts, plan.Certificates)
+						replacedProfile = plan.Replaced
+						contexts := identityContexts.forProfile(plan.Replaced, profilePath, ownContextPath)
+						return checkIdentityContextsKeepCertificate(contexts, plan.ProfileCertificates)
 					},
 					CreateContext: func() (context.Context, context.CancelFunc) {
 						return d.Timeout(ctx)
@@ -653,11 +655,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			if identity != nil {
 				ownContextPath = identityArtifacts.BindingPath
 			}
-			storedContexts, err := identityContextsForProfile(store, pass, signingLifecycleReplacedProfileID(progress.Lifecycle), profileRelPath, ownContextPath)
-			if err != nil {
-				return reportPartial(err)
-			}
-			storedContexts, err = rebindIdentityContexts(storedContexts, profile, profileRelPath, profileContent)
+			storedContexts, err := rebindIdentityContexts(identityContexts.forProfile(replacedProfile, profileRelPath, ownContextPath), profile, profileRelPath, profileContent)
 			if err != nil {
 				return reportPartial(fmt.Errorf("update stored signing identity: %w", err))
 			}
@@ -708,8 +706,8 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 				fmt.Fprintf(d.IO.ErrOut, "  Encrypted %s\n", stored.BindingPath)
 			}
 
-			if replacedID := signingLifecycleReplacedProfileID(progress.Lifecycle); replacedID != "" {
-				removed, removeErr := removeSupersededProfileArtifacts(store, pass, bundle, profType, replacedID, profileRelPath)
+			if signingLifecycleReplacedProfileID(progress.Lifecycle) != "" {
+				removed, removeErr := removeSupersededProfileArtifacts(store, pass, bundle, profType, replacedProfile, profileRelPath)
 				if removeErr != nil {
 					return reportPartial(fmt.Errorf("remove replaced profile artifacts: %w", removeErr))
 				}

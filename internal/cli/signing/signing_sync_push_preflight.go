@@ -7,29 +7,40 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	signingpkg "github.com/rudrankriyam/App-Store-Connect-CLI/internal/signing"
 )
 
+// signingIdentityContexts is the authenticated metadata of the stored identity
+// contexts by repository path, as fetched.
+type signingIdentityContexts map[string]signingpkg.EncryptedFileMetadata
+
 // fetchSigningPushRepository fetches the encrypted store and authenticates
 // every artifact in it. A push with another password would publish a store no
 // single password opens, so this runs before App Store Connect is changed.
-func fetchSigningPushRepository(ctx context.Context, transport signingSyncTransport, store *signingpkg.GitStore, password string) error {
+func fetchSigningPushRepository(ctx context.Context, transport signingSyncTransport, store *signingpkg.GitStore, password string) (signingIdentityContexts, error) {
 	if err := transport.Fetch(ctx, store, true); err != nil {
-		return err
+		return nil, err
 	}
 	files, err := store.ListEncryptedFiles()
 	if err != nil {
-		return err
+		return nil, err
 	}
+	contexts := make(signingIdentityContexts)
 	for _, file := range files {
-		if _, _, err := store.ReadEncryptedFileWithMetadata(file, password); err != nil {
-			return fmt.Errorf("the sync password does not open %s in the signing repository: %w", file, err)
+		_, metadata, err := store.ReadEncryptedFileWithMetadata(file, password)
+		if err != nil {
+			return nil, fmt.Errorf("the sync password does not open %s in the signing repository: %w", file, err)
+		}
+		if metadata.Kind == "identity-context" {
+			contexts[file] = metadata
 		}
 	}
-	return nil
+	return contexts, nil
 }
 
 // signingPushFileCount counts the files a push would leave in the repository,
@@ -74,7 +85,7 @@ func (count *signingPushFileCount) check(store *signingpkg.GitStore, planned, re
 // newCertificateRepositoryPaths are the files a push adds together with a
 // certificate that does not exist yet, under stand-in names.
 func newCertificateRepositoryPaths(profilePath string) []string {
-	return []string{profilePath, "certs/new.cer", "identities/new.p12"}
+	return []string{profilePath, "certs/new.cer", "identities/new.p12", "identity-contexts/new.json"}
 }
 
 // publishSigningPush publishes the store unless pull would refuse its size.
@@ -89,38 +100,31 @@ func publishSigningPush(ctx context.Context, transport signingSyncTransport, sto
 	return transport.Publish(ctx, store, message)
 }
 
-// identityContextsForProfile returns the stored identity contexts that point
-// at a profile artifact this push replaces: the profile with replacedProfileID
-// or the artifact at profilePath. Pull rejects the whole repository when such a
-// context still describes the earlier profile. The context at ownPath is
-// written from the identity this push supplies and is left out.
-func identityContextsForProfile(store *signingpkg.GitStore, password, replacedProfileID, profilePath, ownPath string) ([]*signingIdentityArtifacts, error) {
-	files, err := store.ListEncryptedFiles()
-	if err != nil {
-		return nil, err
-	}
-	var contexts []*signingIdentityArtifacts
-	for _, file := range files {
-		canonical := canonicalSigningPullPath(file)
-		if !strings.HasPrefix(canonical, "identity-contexts/") || canonical == canonicalSigningPullPath(ownPath) {
+// forProfile returns the stored contexts that point at a profile this push
+// replaces: the deleted profile or the artifact at profilePath. Pull rejects the
+// whole repository when such a context still describes the earlier profile. The
+// context at ownPath is written from the identity this push supplies and is
+// left out.
+func (contexts signingIdentityContexts) forProfile(replaced *asc.Resource[asc.ProfileAttributes], profilePath, ownPath string) []*signingIdentityArtifacts {
+	var selected []*signingIdentityArtifacts
+	for _, file := range slices.Sorted(maps.Keys(contexts)) {
+		metadata := contexts[file]
+		if canonicalSigningPullPath(file) == canonicalSigningPullPath(ownPath) {
 			continue
 		}
-		_, metadata, err := store.ReadEncryptedFileWithMetadata(file, password)
-		if err != nil {
-			return nil, fmt.Errorf("authenticate %s: %w", file, err)
-		}
-		replaced := replacedProfileID != "" && metadata.ProfileResourceID == replacedProfileID
-		overwritten := profilePath != "" && canonicalSigningPullPath(metadata.ProfilePath) == canonicalSigningPullPath(profilePath)
-		if metadata.Kind != "identity-context" || (!replaced && !overwritten) {
+		// An imported profile has no resource ID, so its context is found by UUID.
+		points := replaced != nil && (metadata.ProfileResourceID == replaced.ID || sameProfileUUID(metadata.ProfileUUID, replaced.Attributes.UUID))
+		points = points || profilePath != "" && canonicalSigningPullPath(metadata.ProfilePath) == canonicalSigningPullPath(profilePath)
+		if !points {
 			continue
 		}
-		contexts = append(contexts, &signingIdentityArtifacts{
+		selected = append(selected, &signingIdentityArtifacts{
 			IdentityMetadata: signingpkg.EncryptedFileMetadata{CertificateSHA256: metadata.CertificateSHA256, TeamID: metadata.TeamID},
 			BindingPath:      file,
 			BindingMetadata:  metadata,
 		})
 	}
-	return contexts, nil
+	return selected
 }
 
 func errStoredIdentityNotInProfile(fingerprint string) error {

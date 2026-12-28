@@ -228,9 +228,9 @@ func normalizedProfileExpiry(value string) string {
 type profileReplacement struct {
 	Profile   asc.Resource[asc.ProfileAttributes]
 	Lifecycle *asc.SigningSyncProfileLifecycle
-	// CertificateIDs, when set, are the certificates the replacement keeps,
+	// Certificates, when set, are the certificates the replacement keeps,
 	// including other developers' that this push does not publish.
-	CertificateIDs []string
+	Certificates []asc.Resource[asc.CertificateAttributes]
 }
 
 // deleteReplacedProfile deletes the profile being replaced and records the
@@ -259,11 +259,11 @@ func signingLifecycleReplacedProfileID(lifecycle *asc.SigningSyncProfileLifecycl
 
 // removeSupersededProfileArtifacts removes encrypted artifacts of a profile
 // that push replaced, except the path the replacement was written to. An
-// artifact is selected only by its authenticated profile resource ID, or by
-// the target-scoped batch path that embeds that ID, so artifacts of other
-// profiles are never touched.
-func removeSupersededProfileArtifacts(store *signingpkg.GitStore, password, bundleID, profileType, replacedProfileID, keepPath string) ([]string, error) {
-	selected, err := supersededProfileArtifacts(store, password, bundleID, profileType, replacedProfileID, keepPath)
+// artifact is selected only by its authenticated profile resource ID, by the
+// target-scoped batch path that embeds that ID, or by the UUID of an imported
+// profile, so artifacts of other profiles are never touched.
+func removeSupersededProfileArtifacts(store *signingpkg.GitStore, password, bundleID, profileType string, replaced *asc.Resource[asc.ProfileAttributes], keepPath string) ([]string, error) {
+	selected, err := supersededProfileArtifacts(store, password, bundleID, profileType, replaced, keepPath)
 	if err != nil || len(selected) == 0 {
 		return nil, err
 	}
@@ -273,11 +273,11 @@ func removeSupersededProfileArtifacts(store *signingpkg.GitStore, password, bund
 	return selected, nil
 }
 
-func supersededProfileArtifacts(store *signingpkg.GitStore, password, bundleID, profileType, replacedProfileID, keepPath string) ([]string, error) {
-	replacedProfileID = strings.TrimSpace(replacedProfileID)
-	if store == nil || replacedProfileID == "" {
+func supersededProfileArtifacts(store *signingpkg.GitStore, password, bundleID, profileType string, replaced *asc.Resource[asc.ProfileAttributes], keepPath string) ([]string, error) {
+	if store == nil || replaced == nil || strings.TrimSpace(replaced.ID) == "" {
 		return nil, nil
 	}
+	replacedProfileID := strings.TrimSpace(replaced.ID)
 	files, err := store.ListEncryptedFiles()
 	if err != nil {
 		return nil, err
@@ -292,7 +292,7 @@ func supersededProfileArtifacts(store *signingpkg.GitStore, password, bundleID, 
 		if canonical == keep || !strings.HasPrefix(canonical, "profiles/") {
 			continue
 		}
-		_, metadata, readErr := store.ReadEncryptedFileWithMetadata(file, password)
+		plaintext, metadata, readErr := store.ReadEncryptedFileWithMetadata(file, password)
 		if readErr != nil {
 			return nil, fmt.Errorf("authenticate %s: %w", file, readErr)
 		}
@@ -301,11 +301,22 @@ func supersededProfileArtifacts(store *signingpkg.GitStore, password, bundleID, 
 			if metadata.ProfileResourceID == replacedProfileID && strings.EqualFold(metadata.ProfileType, profileType) {
 				selected = append(selected, file)
 			}
-		case metadata.Version == 0 && (canonical == batchPath || canonical == batchLegacyPath):
+		case metadata.Version == 0 && (canonical == batchPath || canonical == batchLegacyPath || isReplacedProfileContent(plaintext, replaced)):
 			selected = append(selected, file)
 		}
 	}
 	return selected, nil
+}
+
+func isReplacedProfileContent(content []byte, replaced *asc.Resource[asc.ProfileAttributes]) bool {
+	profile, err := parseIdentityMobileProvision(content)
+	return err == nil && sameProfileUUID(profile.UUID, replaced.Attributes.UUID)
+}
+
+func sameProfileUUID(first, second string) bool {
+	normalizedFirst, firstErr := normalizeIdentityProfileUUID(first)
+	normalizedSecond, secondErr := normalizeIdentityProfileUUID(second)
+	return firstErr == nil && secondErr == nil && normalizedFirst != "" && normalizedFirst == normalizedSecond
 }
 
 // removeEncryptedSigningFiles deletes encrypted artifacts from the local
