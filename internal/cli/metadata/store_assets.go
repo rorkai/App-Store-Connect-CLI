@@ -52,11 +52,15 @@ func loadStoreAssetInputs(ctx context.Context, dir string, includes []string) (*
 // Connect added when this run created their app-info localization, so preview
 // uploads use them instead of creating them a second time.
 func addAppInfoCreatedPreviewLocales(ctx context.Context, d *shared.Deps, client *asc.Client, versionID string, actions []ApplyAction, previews []storeassets.PreviewLayout, localeIDs map[string]string) error {
-	if !slices.ContainsFunc(previews, func(preview storeassets.PreviewLayout) bool {
-		return localeIDs[preview.Locale] == "" && slices.ContainsFunc(actions, func(action ApplyAction) bool {
-			return action.Scope == appInfoDirName && action.Locale == preview.Locale && action.Status == metadataActionStatusSucceeded
-		})
-	}) {
+	added := map[string]bool{}
+	for _, preview := range previews {
+		if localeIDs[preview.Locale] == "" && slices.ContainsFunc(actions, func(action ApplyAction) bool {
+			return action.Locale == preview.Locale && action.createdAppInfoLocalization()
+		}) {
+			added[preview.Locale] = true
+		}
+	}
+	if len(added) == 0 {
 		return nil
 	}
 	items, err := fetchVersionLocalizations(ctx, d, client, versionID)
@@ -64,7 +68,9 @@ func addAppInfoCreatedPreviewLocales(ctx context.Context, d *shared.Deps, client
 		return fmt.Errorf("read the version localizations of new app-info locales: %w", err)
 	}
 	for _, item := range items {
-		localeIDs[item.Attributes.Locale] = item.ID
+		if added[item.Attributes.Locale] {
+			localeIDs[item.Attributes.Locale] = item.ID
+		}
 	}
 	return nil
 }

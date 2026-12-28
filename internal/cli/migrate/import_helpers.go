@@ -485,11 +485,12 @@ func fetchVersionLocalizationsForPlan(ctx context.Context, d *shared.Deps, clien
 // Connect added by itself when this import created the version localization, so
 // they are updated instead of created a second time.
 func adoptAppInfoLocalizations(ctx context.Context, d *shared.Deps, client *asc.Client, plan appInfoLocalizationPlan, versionUploads []LocalizationUploadItem) error {
-	if !slices.ContainsFunc(plan.localizations, func(item preparedAppInfoLocalization) bool {
+	addedByVersion := func(item preparedAppInfoLocalization) bool {
 		return item.localizationID == "" && slices.ContainsFunc(versionUploads, func(upload LocalizationUploadItem) bool {
 			return upload.Action == "create" && upload.Locale == item.localization.Locale
 		})
-	}) {
+	}
+	if !slices.ContainsFunc(plan.localizations, addedByVersion) {
 		return nil
 	}
 	remote, err := fetchAppInfoLocalizationsForPlan(ctx, d, client, plan.appInfoID)
@@ -498,8 +499,11 @@ func adoptAppInfoLocalizations(ctx context.Context, d *shared.Deps, client *asc.
 	}
 	for i := range plan.localizations {
 		item := &plan.localizations[i]
+		if !addedByVersion(*item) {
+			continue
+		}
 		for _, loc := range remote {
-			if item.localizationID == "" && loc.Attributes.Locale == item.localization.Locale {
+			if loc.Attributes.Locale == item.localization.Locale {
 				item.localizationID = loc.ID
 			}
 		}
