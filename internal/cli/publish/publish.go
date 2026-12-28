@@ -946,6 +946,16 @@ Examples:
 			}
 
 			uploaded, attached := false, false
+			defer func() {
+				retErr = appStoreContinuation{
+					appID:       resolvedPublishAppID,
+					version:     versionValue,
+					buildNumber: buildNumberValue,
+					platform:    normalizedPlatform,
+					metadataDir: d.TypedFlagValue(fs.Lookup("metadata-dir")),
+					submit:      *submit,
+				}.explain(retErr, localBuildMode, uploaded)
+			}()
 			if run != nil {
 				if len(run.prior.Completed) > 0 {
 					fmt.Fprintf(d.IO.ErrOut, "Resuming after step %s, journal %s.\n", run.prior.Completed[len(run.prior.Completed)-1], run.path)
@@ -964,6 +974,9 @@ Examples:
 					rerun += " --poll-interval " + pollInterval.String()
 				}
 				defer func() {
+					if _, refused := errors.AsType[*landedUploadError](retErr); refused {
+						rerun = ""
+					}
 					if retErr == nil || run.current == "" {
 						return
 					}
