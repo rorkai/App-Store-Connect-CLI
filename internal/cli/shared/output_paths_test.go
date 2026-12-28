@@ -6,6 +6,15 @@ import (
 	"testing"
 )
 
+func TestOutputPathsAliasRefusesPathsThatAreNoFile(t *testing.T) {
+	root := filepath.VolumeName(t.TempDir()) + string(filepath.Separator)
+	for _, path := range []string{root, "..", filepath.Join("missing", "..", "..")} {
+		if _, err := OutputPathsAlias(filepath.Join(t.TempDir(), "key.pem"), path); err == nil {
+			t.Fatalf("OutputPathsAlias(%q) error = nil, want it refused", path)
+		}
+	}
+}
+
 func TestOutputPathsAliasTouchesNoOtherFile(t *testing.T) {
 	for _, test := range []struct {
 		name   string

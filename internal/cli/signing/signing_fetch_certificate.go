@@ -304,12 +304,7 @@ func (outputs *signingCertificateOutputs) Prepare(paths []string, replace bool) 
 		}
 		canonical := filepath.Join(physicalParent, filepath.Base(absolute))
 		for _, previous := range prepared {
-			alias, err := shared.OutputPathsAlias(previous.canonical, canonical)
-			if err != nil {
-				closeOnError()
-				return fmt.Errorf("compare output paths %s and %s: %w", previous.original, path, err)
-			}
-			if alias {
+			if previous.canonical == canonical {
 				closeOnError()
 				return fmt.Errorf("output paths must be distinct: %s aliases %s", path, previous.original)
 			}
@@ -357,9 +352,30 @@ func (outputs *signingCertificateOutputs) Prepare(paths []string, replace bool) 
 	for _, root := range rootByParent {
 		outputs.roots = append(outputs.roots, root)
 	}
-	if err := outputs.preflight(); err != nil {
+	err := outputs.preflight()
+	if err == nil {
+		err = outputs.checkAliases()
+	}
+	if err != nil {
 		_ = outputs.Close()
 		return err
+	}
+	return nil
+}
+
+// checkAliases finds paths that only the filesystem knows to be one file. It
+// writes next to the outputs, so preflight must accept their folders first.
+func (outputs *signingCertificateOutputs) checkAliases() error {
+	for index, output := range outputs.paths {
+		for _, previous := range outputs.paths[:index] {
+			alias, err := shared.OutputPathsAlias(previous.canonical, output.canonical)
+			if err != nil {
+				return fmt.Errorf("compare output paths %s and %s: %w", previous.original, output.original, err)
+			}
+			if alias {
+				return fmt.Errorf("output paths must be distinct: %s aliases %s", output.original, previous.original)
+			}
+		}
 	}
 	return nil
 }

@@ -361,7 +361,15 @@ func TestCertificatesCSRGenerate_ForceKeepsKeyWhenOutputsNameOneFile(t *testing.
 				t.Skipf("symlinks are unavailable: %v", err)
 			}
 			_, foldErr := os.Lstat("REAL")
-			sameFile := strings.HasPrefix(test.name, "symlinked") || foldErr == nil
+			sameFile := foldErr == nil
+			if strings.HasPrefix(test.name, "symlinked") {
+				keyFolder, keyErr := os.Stat(strings.TrimSuffix(test.keyOut, "app.pem"))
+				csrFolder, csrErr := os.Stat(strings.TrimSuffix(test.csrOut, "app.pem"))
+				if keyErr != nil || csrErr != nil {
+					t.Fatal(keyErr, csrErr)
+				}
+				sameFile = os.SameFile(keyFolder, csrFolder)
+			}
 
 			_, stderr, runErr := runRootWithDeps(t, nil,
 				"certificates", "csr", "generate", "--key-out", test.keyOut, "--csr-out", test.csrOut, "--force", "--output", "json")
