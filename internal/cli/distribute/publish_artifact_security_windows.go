@@ -7,6 +7,8 @@ import (
 	"os"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
 
 func validateProtectedPublishArtifactPlatform(file *os.File, _ os.FileInfo) error {
@@ -18,23 +20,8 @@ func validateProtectedPublishArtifactPlatform(file *os.File, _ os.FileInfo) erro
 	if info.NumberOfLinks != 1 {
 		return fmt.Errorf("must not have multiple hard links")
 	}
-	descriptor, err := windows.GetSecurityInfo(handle, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
-	if err != nil {
-		return fmt.Errorf("inspect artifact owner: %w", err)
-	}
-	if descriptor == nil {
-		return fmt.Errorf("inspect artifact owner: missing security descriptor")
-	}
-	owner, _, err := descriptor.Owner()
-	if err != nil {
-		return fmt.Errorf("inspect artifact owner: %w", err)
-	}
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
-	if err != nil {
-		return fmt.Errorf("inspect current process owner: %w", err)
-	}
-	if owner == nil || user == nil || user.User.Sid == nil || !windows.EqualSid(owner, user.User.Sid) {
-		return fmt.Errorf("must be owned by the current user")
+	if err := secureopen.VerifyPrivateFile(file); err != nil {
+		return fmt.Errorf("must be accessible only to the current user: %w", err)
 	}
 	return nil
 }

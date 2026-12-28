@@ -1229,21 +1229,22 @@ func ensurePinnedKoubouVersion(ctx context.Context, minimumVersion string) (stri
 		return "", fmt.Errorf("kou --version output does not include a semantic version: %q", strings.TrimSpace(string(output)))
 	}
 	if (detectedVersion != pinnedKoubouVersion && detectedVersion != compatibleKoubouVersion) || semver.Compare("v"+detectedVersion, "v"+minimumVersion) < 0 {
+		nextStep := fmt.Sprintf("Install the supported Koubou version with `%s`.", pinnedKoubouInstallCommand())
 		if semver.Compare("v"+detectedVersion, "v"+pinnedKoubouVersion) < 0 {
-			return "", fmt.Errorf(
+			return "", &KoubouSetupError{NextStep: nextStep, Err: fmt.Errorf(
 				"unsupported Koubou version %s; this ASC release is pinned to %s. Upgrade with: %s (Homebrew: %s)",
 				detectedVersion,
 				pinnedKoubouVersion,
 				pinnedKoubouUpgradeCommand(),
 				pinnedKoubouBrewUpgradeCommand,
-			)
+			)}
 		}
-		return "", fmt.Errorf(
+		return "", &KoubouSetupError{NextStep: nextStep, Err: fmt.Errorf(
 			"unsupported Koubou version %s; this ASC release is pinned to %s. Install with: %s",
 			detectedVersion,
 			pinnedKoubouVersion,
 			pinnedKoubouInstallCommand(),
-		)
+		)}
 	}
 
 	koubouVersionCacheMu.Lock()
@@ -1280,16 +1281,22 @@ func ensurePinnedKoubouFrames(ctx context.Context, kouBinaryPath string) error {
 	cmd := exec.CommandContext(ctx, kouBinaryPath, "setup-frames")
 	cmd.Env = sanitizedScreenshotChildEnv()
 	output, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		return fmt.Errorf("kou setup-frames: %w", ctx.Err())
+	}
 	if err != nil {
 		trimmedOutput := strings.TrimSpace(string(output))
 		setupHint := fmt.Sprintf(
 			"Koubou requires downloaded device frames; run `%s` with network access once before framing",
 			pinnedKoubouSetupFramesCommand(),
 		)
-		if trimmedOutput == "" {
-			return fmt.Errorf("kou setup-frames: %w. %s", err, setupHint)
+		if trimmedOutput != "" {
+			err = fmt.Errorf("%w (output: %s)", err, trimmedOutput)
 		}
-		return fmt.Errorf("kou setup-frames: %w (output: %s). %s", err, trimmedOutput, setupHint)
+		return &KoubouSetupError{
+			Err:      fmt.Errorf("kou setup-frames: %w. %s", err, setupHint),
+			NextStep: fmt.Sprintf("Run `%s` with network access once before framing.", pinnedKoubouSetupFramesCommand()),
+		}
 	}
 
 	koubouVersionCacheMu.Lock()

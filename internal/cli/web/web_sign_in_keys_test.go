@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
@@ -533,5 +534,39 @@ func TestWebPushKeysRevokeRequiresConfirmThenRevokesAPNsKey(t *testing.T) {
 	})
 	if len(revoked) != 1 || revoked[0] != "KEY123" || strings.TrimSpace(stdout) != `{"keyId":"KEY123","revoked":true}` {
 		t.Fatalf("revoked=%v stdout=%q", revoked, stdout)
+	}
+}
+
+func TestWebPushKeysCreateRefusalNamesListAndRevoke(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("private P8 publication is unsupported on Windows")
+	}
+	originalResolve, originalClient, originalCreate := resolveSessionFn, newWebClientFn, createDeveloperPushKeyFn
+	t.Cleanup(func() {
+		resolveSessionFn, newWebClientFn, createDeveloperPushKeyFn = originalResolve, originalClient, originalCreate
+	})
+	resolveSessionFn = func(context.Context, string, string, string) (*webcore.AuthSession, string, error) {
+		return &webcore.AuthSession{}, "cache", nil
+	}
+	newWebClientFn = func(*webcore.AuthSession) *webcore.Client { return &webcore.Client{} }
+	refusal := &webcore.DeveloperPortalResultError{ResultCode: 1100, Message: "Access denied"}
+	createErr := error(&webcore.DeveloperKeyNotCreatedError{Err: refusal})
+	createDeveloperPushKeyFn = func(context.Context, *webcore.Client, string) (*webcore.DeveloperSignInKey, error) {
+		return nil, createErr
+	}
+
+	d, _, _ := newWebTestDeps()
+	command := newWebPushKeysCommand(d).Subcommands[0]
+	if err := command.FlagSet.Parse([]string{"--name", "Push", "--output-dir", t.TempDir(), "--confirm"}); err != nil {
+		t.Fatal(err)
+	}
+	hint := shared.JSONRecoveryHint(command.Exec(context.Background(), nil))
+	if !strings.Contains(hint, "asc web sign-in-keys list") || !strings.Contains(hint, "asc web push-keys revoke") {
+		t.Fatalf("JSON hint = %q, want the list and revoke commands", hint)
+	}
+
+	createErr = fmt.Errorf("key KEY123 created, but configuration verification failed: %w", refusal)
+	if hint := shared.JSONRecoveryHint(command.Exec(context.Background(), nil)); strings.Contains(hint, "revoke") {
+		t.Fatalf("JSON hint = %q for a key that exists, want no revoke advice", hint)
 	}
 }

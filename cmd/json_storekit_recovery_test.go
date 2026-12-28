@@ -37,6 +37,9 @@ func TestRunStoreKitTransactionNotFoundNamesOtherEnvironment(t *testing.T) {
 		environment string
 		status      int
 		code        int
+		// write marks a command that changes the transaction, which must not
+		// be told to run again in the other environment.
+		write bool
 		// wantHint is the text and JSON hint; empty means no environment hint.
 		wantHint []string
 	}{
@@ -65,6 +68,12 @@ func TestRunStoreKitTransactionNotFoundNamesOtherEnvironment(t *testing.T) {
 			wantHint: []string{"4040023 in production", "--environment sandbox"},
 		},
 		{
+			name:    "extension in sandbox",
+			command: []string{"storekit", "subscriptions", "extend", "--days", "7", "--reason", "3", "--request-id", "outage-1", "--confirm"}, environment: "sandbox",
+			status: http.StatusNotFound, code: 4040005, write: true,
+			wantHint: []string{"4040005 in sandbox", "`asc storekit transactions view --transaction-id ID --environment production`", "the same --storekit-profile and --bundle-id"},
+		},
+		{
 			name:    "account not found",
 			command: []string{"storekit", "transactions", "history"}, environment: "production",
 			status: http.StatusNotFound, code: 4040001,
@@ -83,7 +92,7 @@ func TestRunStoreKitTransactionNotFoundNamesOtherEnvironment(t *testing.T) {
 			var requests atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				requests.Add(1)
-				if r.Method != http.MethodGet || r.Host != wantHost || !strings.HasSuffix(r.URL.Path, "/"+transaction) {
+				if (r.Method == http.MethodGet) == test.write || r.Host != wantHost || !strings.HasSuffix(r.URL.Path, "/"+transaction) {
 					t.Errorf("unexpected request: %s %s%s", r.Method, r.Host, r.URL)
 				}
 				w.Header().Set("Content-Type", "application/json")
@@ -103,7 +112,11 @@ func TestRunStoreKitTransactionNotFoundNamesOtherEnvironment(t *testing.T) {
 				var stdout, stderr bytes.Buffer
 				d.IO.Out, d.IO.ErrOut = &stdout, &stderr
 				args := append([]string{"--error-format=" + errorFormat}, test.command...)
-				args = append(args, "--transaction-id", transaction, "--environment", test.environment)
+				idFlag := "--transaction-id"
+				if test.write {
+					idFlag = "--original-transaction-id"
+				}
+				args = append(args, idFlag, transaction, "--environment", test.environment)
 				if code := RunWithDeps(args, "test-version", d); code != ExitError || requests.Load() != 1 {
 					t.Fatalf("exit = %d, requests = %d, stderr = %q", code, requests.Load(), stderr.String())
 				}
@@ -122,6 +135,9 @@ func TestRunStoreKitTransactionNotFoundNamesOtherEnvironment(t *testing.T) {
 				if !strings.Contains(text, "Hint: ") || !strings.Contains(text, want) {
 					t.Errorf("text stderr %q is missing hint text %q", text, want)
 				}
+			}
+			if test.write && strings.Contains(text, "Rerun") {
+				t.Errorf("text stderr %q tells the user to repeat a write", text)
 			}
 			if len(test.wantHint) == 0 && strings.Contains(text, "--environment") {
 				t.Errorf("text stderr %q names another environment", text)

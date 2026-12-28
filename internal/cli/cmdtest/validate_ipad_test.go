@@ -195,6 +195,8 @@ func TestValidateIPARejectsMismatchedBinary(t *testing.T) {
 	otherBuild["CFBundleVersion"] = "0.9"
 	otherTrain := validateIPAInfo([]int{1})
 	otherTrain["CFBundleShortVersionString"] = "2.0"
+	tvOS := validateIPAInfo([]int{3})
+	tvOS["CFBundleSupportedPlatforms"] = []string{"AppleTVOS"}
 	nonIOSFixture := validateIPadFixture()
 	nonIOSFixture.version = `{"data":{"type":"appStoreVersions","id":"ver-1","attributes":{"platform":"MAC_OS","versionString":"1.0","appVersionState":"PREPARE_FOR_SUBMISSION","copyright":"2026 Test Company"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`
 
@@ -209,6 +211,12 @@ func TestValidateIPARejectsMismatchedBinary(t *testing.T) {
 			fixture: validateIPadFixture(),
 			info:    otherBundle,
 			wantErr: `--ipa bundle ID "com.example.other" does not match the app's bundle ID "com.example.demo"`,
+		},
+		{
+			name:    "tvOS build of the same app, version and build number",
+			fixture: validateIPadFixture(),
+			info:    tvOS,
+			wantErr: "--ipa is built for AppleTVOS, not for iOS",
 		},
 		{
 			name:    "different build of the same app",

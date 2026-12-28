@@ -212,6 +212,7 @@ func cleanupScreenshotAssets(ctx context.Context, requestContext func(context.Co
 
 func uploadScreenshotsConcurrently(ctx context.Context, stderr io.Writer, requestContext func(context.Context) (context.Context, context.CancelFunc), client *asc.Client, setID string, progress screenshotUploadProgress, files []string, sourceRootPath string, openedFiles openedScreenshotFiles, syncIfNoNew, syncAfterUpload bool, concurrency int) (screenshotUploadProgress, error) {
 	stderr = newLockedWriter(stderr)
+	ctx = context.WithValue(ctx, screenshotDeliveryPollKey{}, &screenshotDeliveryPoll{setID: setID})
 	slots, failed, cleanupFailures, cleanupErr := runScreenshotUploadPool(ctx, requestContext, client, files, concurrency, func(ctx context.Context, filePath string) (asc.AssetUploadResultItem, screenshotPendingAsset, error) {
 		return uploadOneScreenshot(ctx, stderr, client, setID, filePath, sourceRootPath, openedFiles)
 	})

@@ -66,9 +66,7 @@ func resolveBetaTesterAddConflict(
 func reconcileBetaTesterRelationships(ctx context.Context, d *shared.Deps, client *asc.Client, tester *asc.BetaTesterResponse, groupIDs, buildIDs []string) (*betaTesterAddConflictOutcome, error) {
 	testerID := strings.TrimSpace(tester.Data.ID)
 
-	missingGroups, err := missingBetaTesterLinkages(ctx, d, client, groupIDs, "/v1/betaTesters/"+url.PathEscape(testerID)+"/relationships/betaGroups", func(ctx context.Context, opts ...asc.LinkagesOption) (*asc.LinkagesResponse, error) {
-		return client.GetBetaTesterBetaGroupsRelationships(ctx, testerID, opts...)
-	})
+	missingGroups, err := missingBetaTesterGroups(ctx, d, client, testerID, groupIDs)
 	if err != nil {
 		return nil, fmt.Errorf("read groups of tester %s: %w", testerID, err)
 	}
@@ -94,7 +92,7 @@ func reconcileBetaTesterRelationships(ctx context.Context, d *shared.Deps, clien
 			if !isHTTPConflict(err) {
 				return nil, refusal
 			}
-			return nil, explainUnacceptedTeamInvitation(ctx, d, client, refusal, tester.Data.Attributes.Email, missingGroups)
+			return nil, explainInternalGroupRefusal(ctx, d, client, refusal, tester.Data.Attributes.Email, missingGroups)
 		}
 	}
 	if len(missingBuilds) > 0 {
@@ -117,23 +115,29 @@ func reconcileBetaTesterRelationships(ctx context.Context, d *shared.Deps, clien
 	}, nil
 }
 
-// explainUnacceptedTeamInvitation adds the open team invitation to a refused
-// group add when one of the groups is internal. It returns refusal unchanged
-// when no group is internal, no invitation is open, or either cannot be read.
-func explainUnacceptedTeamInvitation(ctx context.Context, d *shared.Deps, client *asc.Client, refusal error, email string, groupIDs []string) error {
-	email = strings.TrimSpace(email)
-	if email == "" {
-		return refusal
-	}
+const internalGroupRefusalHint shared.JSONHint = "GROUP_ID is an internal group, and internal groups take only users of your App Store Connect team who can see this app. Look the person up with `asc users list --email EMAIL`. If they are not on the team, add them to an external group instead."
+
+// explainInternalGroupRefusal explains a refused group add when one of the
+// groups is internal: with the open team invitation of email when there is one,
+// else with who an internal group takes. email may be empty when more than one
+// tester or no address is known. It returns refusal unchanged when no group is
+// internal or the groups cannot be read.
+func explainInternalGroupRefusal(ctx context.Context, d *shared.Deps, client *asc.Client, refusal error, email string, groupIDs []string) error {
 	internal, err := internalBetaGroupNames(ctx, d, client, groupIDs)
 	if err != nil || len(internal) == 0 {
 		return refusal
 	}
-	invitation := pendingTeamInvitation(ctx, d, client, email)
-	if invitation == nil {
-		return refusal
+	if email = strings.TrimSpace(email); email != "" {
+		if invitation := pendingTeamInvitation(ctx, d, client, email); invitation != nil {
+			return unacceptedTeamInvitationRefusal(refusal, email, internal, invitation)
+		}
 	}
-	return unacceptedTeamInvitationRefusal(refusal, email, internal, invitation)
+	return shared.WithRecoveryHints(
+		refusal,
+		fmt.Sprintf("%s is an internal group, and internal groups take only users of your App Store Connect team who can see this app. Look the person up with asc users list --email %s. If they are not on the team, add them to an external group instead.",
+			strings.Join(internal, ", "), shared.ShellQuoteFlagValueOr(email, "EMAIL")),
+		internalGroupRefusalHint,
+	)
 }
 
 // unacceptedTeamInvitationRefusal says that email joins internalGroups once
@@ -150,6 +154,13 @@ func unacceptedTeamInvitationRefusal(refusal error, email string, internalGroups
 			email, invitationID, expires, strings.Join(internalGroups, ", "), invitationID),
 		"The person has not accepted their App Store Connect team invitation yet, and an internal TestFlight group accepts only team users. Run this command again after they accept; check the invitation with asc users invites view --id INVITATION_ID.",
 	)
+}
+
+// missingBetaTesterGroups returns the groupIDs the tester is not in yet.
+func missingBetaTesterGroups(ctx context.Context, d *shared.Deps, client *asc.Client, testerID string, groupIDs []string) ([]string, error) {
+	return missingBetaTesterLinkages(ctx, d, client, groupIDs, "/v1/betaTesters/"+url.PathEscape(testerID)+"/relationships/betaGroups", func(ctx context.Context, opts ...asc.LinkagesOption) (*asc.LinkagesResponse, error) {
+		return client.GetBetaTesterBetaGroupsRelationships(ctx, testerID, opts...)
+	})
 }
 
 // missingBetaTesterLinkages returns the requested IDs the tester's

@@ -46,8 +46,7 @@ const (
 // command again is refused or uploads a second build.
 func explainTestFlightUpload(d *shared.Deps, err error, fs *flag.FlagSet, appID, platform string, uploadOnly bool) error {
 	if committed, ok := errors.AsType[*committedUploadError](err); ok {
-		if diagnostic, ok := shared.DiagnosticFromError(err); ok && diagnostic.Code == shared.DiagnosticStateNotReady {
-			// App Store Connect rejected the upload, so no build will appear.
+		if buildUploadRejected(err) {
 			return err
 		}
 		err = fmt.Errorf("build upload %q for version %s build %s is committed, but its build was not found yet: %w", committed.uploadID, committed.version, committed.buildNumber, err)
@@ -59,6 +58,13 @@ func explainTestFlightUpload(d *shared.Deps, err error, fs *flag.FlagSet, appID,
 		return shared.WithRecoveryHints(err, landedUploadLead+steps, landedUploadLead+testFlightStepsJSONHint)
 	}
 	return err
+}
+
+// buildUploadRejected reports whether App Store Connect rejected a committed
+// upload, so that no build will appear.
+func buildUploadRejected(err error) bool {
+	diagnostic, ok := shared.DiagnosticFromError(err)
+	return ok && diagnostic.Code == shared.DiagnosticStateNotReady
 }
 
 // testFlightNextSteps names the command that waits for an uploaded build,

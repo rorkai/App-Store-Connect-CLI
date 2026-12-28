@@ -134,3 +134,26 @@ func TestOptimizeKeywordCommandsReportAMissingAdAccountOnce(t *testing.T) {
 		})
 	}
 }
+
+func TestOptimizeKeywordsDiscoverKeepsTheAppleAdsFailureStatus(t *testing.T) {
+	forbidden := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Host != "api.ads.apple.com" {
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+		}
+		return &http.Response{
+			StatusCode: http.StatusForbidden,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body:       io.NopCloser(strings.NewReader(`{"code":"FORBIDDEN","message":"no access to this ad account"}`)),
+		}, nil
+	})
+	t.Setenv("ASC_ADS_BYPASS_KEYCHAIN", "1")
+	t.Setenv("ASC_ADS_PROFILE", "")
+	t.Setenv("ASC_ADS_STRICT_AUTH", "")
+	t.Setenv("ASC_ADS_ACCESS_TOKEN", "token")
+
+	_, stderr, code := runWithHTTPTransport(t, nil, forbidden,
+		"--error-format", "json", "optimize", "keywords", "discover", "--app", "1234567890", "--ad-account", "987654321")
+	if code != cmd.ExitAuth || !strings.Contains(stderr, `"http_status":403`) || !strings.Contains(stderr, "asc ads auth status") {
+		t.Fatalf("exit code = %d, stderr = %q, want exit %d with the HTTP 403 and the Apple Ads hint", code, stderr, cmd.ExitAuth)
+	}
+}

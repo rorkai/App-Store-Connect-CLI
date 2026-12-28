@@ -441,7 +441,7 @@ Example:
 
 // developerAppGroupMutationError keeps the auth hint behavior of every other
 // web command, converts a user-fixable App Group argument into the usage-error
-// contract, and additionally warns when the portal accepted a write that could
+// contract, and additionally warns when a write may have been applied but could
 // not be verified, because the App ID may already have changed. Every returned
 // failure carries a diagnostic code so no App Group failure is reported as an
 // unclassified internal error.
@@ -460,8 +460,7 @@ func developerAppGroupMutationError(d *shared.Deps, session *webcore.AuthSession
 		// Persist before returning so a later command without --developer-team
 		// still targets the team that accepted the write.
 		persistDeveloperPortalSessionWith(d, session)
-		_, _ = fmt.Fprintln(d.IO.ErrOut, "Warning: the Developer Portal accepted the change but it could not be verified; assume it was applied.")
-		warnDeveloperAppGroupProfileInvalidation(d, true)
+		_, _ = fmt.Fprintln(d.IO.ErrOut, "Warning: the change may have been applied, but it could not be verified. Check the App Group before you retry. An applied change invalidates existing provisioning profiles that contain the affected App ID; regenerate them before the next signed build.")
 	}
 	return developerAppGroupError(err, command)
 }

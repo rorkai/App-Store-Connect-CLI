@@ -363,16 +363,18 @@ Run the exact leaf command with `--help` before creating a payload because
 valid `groupBy` and report options differ by entity. `EMPTY_METRICS` cannot be
 combined with `groupBy`, and brand reports support only `GRAND_TOTAL`.
 
-Insights also require body files. Impression share needs a
-`promotedObjectId` filter and a complete UTC `timeRange`; search-term
-popularity needs a UTC `timeRange`. The command help lists the granularity and
-date-window limits Apple publishes for each endpoint.
+Insights also require body files with a UTC `timeRange`. Impression share
+accepts an optional `promotedObjectId` filter, only with operator `IN`.
+Change history needs an `eventTime` filter from the last 183 days and an
+`entityType` filter. The command help prints a starter file with recent dates
+and lists the limits Apple publishes for each endpoint.
 
-Suggestion requests have two routes that Apple documents inconsistently.
-`queryType: "SUGGESTION"` uses `promotedObjectId` and
-`promotedObjectType`; `queryType: "SEARCH"` uses the phrase or category
-filter described on the endpoint page. The CLI sends the reviewed body
-unchanged instead of rejecting the documented SEARCH form.
+Phrase and category suggestions have two routes. `queryType` `SUGGESTION`
+uses `promotedObjectId` and `promotedObjectType`; `queryType` `SEARCH` uses a
+`phrase` or `category` filter with `IN` or `LIKE`. All other suggestion and
+recommendation queries need `promotedObjectId` and `promotedObjectType`. Write
+every filter value as an array, even a single one, and do not sort suggestions
+by `popularity`, which Apple rejects.
 
 ## Complete Platform API v1 command inventory
 

@@ -119,9 +119,9 @@ It also catches the renamed operator and sort values (`STARTSWITH` and
 to `ASC` and `DESC`).
 
 The schema-aware part of the guard handles members that do not have one
-universal replacement. Only `AppsReportingRequest` and
-`BrandsReportingRequest` accept top-level `fields`; other query bodies reject
-the legacy projection member. Reporting dates, time zone, and granularity move
+universal replacement. Every query body except `AuditQuery` accepts top-level
+`fields`, so `selector.fields` moves there; `AuditQuery` rejects the member.
+Reporting dates, time zone, and granularity move
 under `timeRange`, while grand totals and empty app-metric rows move to
 `options.includeRows`. `returnRowTotals` has no v1 request field, and brand
 reports do not support `EMPTY_METRICS`. The v5 custom impression-share

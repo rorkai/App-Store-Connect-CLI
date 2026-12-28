@@ -313,7 +313,7 @@ func testMetadataPushPosterFrameAfterPreflightProcessing(t *testing.T, uploadRea
 				return nil, fmt.Errorf("poster frame PATCH re-sent")
 			}
 			patchedAfterPoll = videoPolls
-			return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO_1","attributes":{"videoDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:02.000"}}}`), nil
+			return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO_1","attributes":{"videoDeliveryState":{"state":"COMPLETE"},"previewFrameTimeCode":"00:00:02:00"}}}`), nil
 		default:
 			return nil, fmt.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
 		}
@@ -325,7 +325,7 @@ func testMetadataPushPosterFrameAfterPreflightProcessing(t *testing.T, uploadRea
 	if runErr != nil {
 		t.Fatalf("export: %v", runErr)
 	}
-	if err := os.WriteFile(filepath.Join(root, "app_previews", "en-US", "iphone_65", "preview-1.poster_frame.txt"), []byte("00:00:02.000"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "app_previews", "en-US", "iphone_65", "preview-1.poster_frame.txt"), []byte("00:00:02:00"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	phase = "import"

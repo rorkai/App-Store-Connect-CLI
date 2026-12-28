@@ -2512,22 +2512,25 @@ func captureAuthOutput(t *testing.T, d *shared.Deps, fn func()) (string, string)
 	return stdout.String(), stderr.String()
 }
 
-func TestDoctorMigrationSuggestionRequiresExactBundleID(t *testing.T) {
+func TestDoctorMigrationSuggestionRequiresExactMatches(t *testing.T) {
 	for _, test := range []struct {
-		name      string
-		bundleID  string
-		wantAppID string
+		name          string
+		bundleID      string
+		versions      string
+		wantAppID     string
+		wantVersionID string
 	}{
-		{"prefix alone leaves placeholders", "com.example.app.preview", ""},
-		{"exact bundle enriches selected app", "com.example.app", "123"},
+		{"prefix alone leaves placeholders", "com.example.app.preview", "", "", ""},
+		{"exact bundle enriches selected app", "com.example.app", `{"type":"appStoreVersions","id":"version-1"}`, "123", "version-1"},
+		{"version on two platforms stays a placeholder", "com.example.app", `{"type":"appStoreVersions","id":"mac-1","attributes":{"platform":"MAC_OS"}},{"type":"appStoreVersions","id":"ios-1","attributes":{"platform":"IOS"}}`, "123", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=com.example.app", "limit=200"),
 				asctest.JSON(http.StatusOK, `{"data":[{"type":"apps","id":"123","attributes":{"bundleId":"`+test.bundleID+`"}}]}`))
 			if test.wantAppID != "" {
-				reg.Register(asctest.GET("/v1/apps/123/appStoreVersions", "filter[versionString]=1.2.3", "limit=1"),
-					asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1"}]}`))
+				reg.Register(asctest.GET("/v1/apps/123/appStoreVersions", "filter[versionString]=1.2.3", "limit=2"),
+					asctest.JSON(http.StatusOK, `{"data":[`+test.versions+`]}`))
 			}
 			client, err := asc.NewClientWithHTTPClient("KEY", "ISSUER", writeTempECDSAKeyFile(t), &http.Client{Transport: reg})
 			if err != nil {
@@ -2539,11 +2542,7 @@ func TestDoctorMigrationSuggestionRequiresExactBundleID(t *testing.T) {
 			got := doctorMigrationSuggestionResolver(context.Background(), d)(authsvc.MigrationSuggestionResolverInput{
 				AppIdentifier: "com.example.app", MarketingVersion: "1.2.3", NeedAppID: true, NeedVersionID: true,
 			})
-			wantVersionID := ""
-			if test.wantAppID != "" {
-				wantVersionID = "version-1"
-			}
-			if got != (authsvc.MigrationSuggestionResolverOutput{AppID: test.wantAppID, VersionID: wantVersionID}) {
+			if got != (authsvc.MigrationSuggestionResolverOutput{AppID: test.wantAppID, VersionID: test.wantVersionID}) {
 				t.Fatalf("migration suggestions enriched unexpected targets: %#v", got)
 			}
 		})

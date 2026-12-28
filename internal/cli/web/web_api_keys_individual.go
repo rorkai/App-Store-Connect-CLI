@@ -85,15 +85,14 @@ Examples:
 			if userIDValue == "" {
 				return d.RequiredFlagError("--user-id", "--user-id is required")
 			}
-			outputDirValue := strings.TrimSpace(*outputDir)
-			if outputDirValue == "" {
+			if strings.TrimSpace(*outputDir) == "" {
 				return d.RequiredFlagError("--output-dir", "--output-dir is required")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
 			}
 
-			outputRoot, err := rootfs.New(d.OSPath(outputDirValue))
+			outputRoot, err := rootfs.New(d.OSPath(*outputDir))
 			if err != nil {
 				return d.InvalidUsageErrorf("invalid --output-dir: %v", err)
 			}

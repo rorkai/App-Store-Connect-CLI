@@ -82,13 +82,18 @@ func TestAnalyticsCompareValidationErrors(t *testing.T) {
 			wantErr: "--type for analytics compare must be",
 		},
 		{
+			name:    "report type without the compared columns",
+			args:    []string{"analytics", "compare", "--source", "sales", "--app", "123", "--vendor", "V", "--from", "2026-01-01", "--to", "2026-02-01", "--frequency", "DAILY", "--type", "SUBSCRIPTION"},
+			wantErr: "--type for analytics compare must be SALES, PRE_ORDER, or NEWSSTAND",
+		},
+		{
 			name:    "sales-only report subtype",
 			args:    []string{"analytics", "compare", "--source", "sales", "--app", "123", "--vendor", "V", "--from", "2026-01-01", "--to", "2026-02-01", "--frequency", "DAILY", "--subtype", "SUMMARY_CHANNEL"},
 			wantErr: "--subtype for analytics compare must be",
 		},
 		{
 			name:    "currency breakdown requires summary sales reports",
-			args:    []string{"analytics", "compare", "--source", "sales", "--app", "123", "--vendor", "V", "--from", "2026-01-01", "--to", "2026-02-01", "--frequency", "DAILY", "--type", "SUBSCRIPTION", "--by-currency"},
+			args:    []string{"analytics", "compare", "--source", "sales", "--app", "123", "--vendor", "V", "--from", "2026-01-01", "--to", "2026-02-01", "--frequency", "DAILY", "--type", "PRE_ORDER", "--by-currency"},
 			wantErr: "--by-currency requires --type SALES and --subtype SUMMARY",
 		},
 		{
@@ -544,33 +549,6 @@ func TestFetchAndAggregate_SingleReportKeepsAvailableColumns(t *testing.T) {
 	}
 }
 
-func TestFetchAndAggregate_UsesSubscriptionVersion1_4(t *testing.T) {
-	client := newCompareTestClient(t, func(req *http.Request) (*http.Response, error) {
-		if got := req.URL.Query().Get("filter[version]"); got != "1_4" {
-			t.Fatalf("filter[version] = %q, want 1_4", got)
-		}
-		return &http.Response{
-			StatusCode: http.StatusOK,
-			Header:     make(http.Header),
-			Body:       io.NopCloser(bytes.NewReader(gzipCompareText(t, compareSalesReportTSV()))),
-			Request:    req,
-		}, nil
-	})
-
-	_, found, err := fetchAndAggregateOne(
-		context.Background(),
-		client,
-		[]string{"2026-01-01"},
-		asc.SalesReportTypeSubscription,
-	)
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if found != 1 {
-		t.Fatalf("expected 1 found report, got %d", found)
-	}
-}
-
 func TestFetchAndAggregate_ReturnsParseError(t *testing.T) {
 	client := newCompareTestClient(t, func(req *http.Request) (*http.Response, error) {
 		return &http.Response{
@@ -585,7 +563,6 @@ func TestFetchAndAggregate_ReturnsParseError(t *testing.T) {
 		context.Background(),
 		client,
 		[]string{"2026-01-01"},
-		asc.SalesReportTypeSales,
 	)
 	if err == nil {
 		t.Fatal("expected parse error")
@@ -620,7 +597,6 @@ func TestFetchAndAggregate_ReturnsIncompleteRangeError(t *testing.T) {
 		context.Background(),
 		client,
 		[]string{"2026-01-01", "2026-01-02"},
-		asc.SalesReportTypeSales,
 	)
 	if err == nil {
 		t.Fatal("expected incomplete-range error")

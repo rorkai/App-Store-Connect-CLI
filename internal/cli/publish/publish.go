@@ -158,6 +158,12 @@ Examples:
 			buildIDValue := strings.TrimSpace(*buildID)
 			buildNumberValue := strings.TrimSpace(*buildNumber)
 			versionValue := strings.TrimSpace(*version)
+			if err := shared.RequireSingleFilterValue("--version", versionValue); err != nil {
+				return d.UsageErr(err)
+			}
+			if err := shared.RequireSingleFilterValue("--build-number", buildNumberValue); err != nil {
+				return d.UsageErr(err)
+			}
 			testNotesValue := strings.TrimSpace(*testNotes)
 			localeValue := strings.TrimSpace(*locale)
 			localBuildMode := localBuild.localBuildMode()
@@ -557,7 +563,11 @@ Examples:
 						return reportPartialFailure(publishFailureStageBetaReview, fmt.Errorf("publish testflight: %w", err))
 					}
 				}
-				if err := shared.CheckBuildBetaReviewReadiness(requestCtx, client, resolvedPublishAppID, buildResp.Data.ID); err != nil {
+				if err := shared.CheckBuildBetaReviewReadiness(requestCtx, client, resolvedPublishAppID, buildResp.Data.ID, shared.BuildBetaReviewReadinessOptions{
+					UsesNonExemptEncryption: buildResp.Data.Attributes.UsesNonExemptEncryption,
+					PollInterval:            *pollInterval,
+					Stderr:                  d.IO.ErrOut,
+				}); err != nil {
 					return reportPartialFailure(publishFailureStageBetaReview, fmt.Errorf("publish testflight: %w", err))
 				}
 			}
@@ -785,6 +795,12 @@ Examples:
 			pkgValue := strings.TrimSpace(*pkgPath)
 			versionValue := strings.TrimSpace(*version)
 			buildNumberValue := strings.TrimSpace(*buildNumber)
+			if err := shared.RequireSingleFilterValue("--version", versionValue); err != nil {
+				return d.UsageErr(err)
+			}
+			if err := shared.RequireSingleFilterValue("--build-number", buildNumberValue); err != nil {
+				return d.UsageErr(err)
+			}
 			metadataDirValue := strings.TrimSpace(*metadataDir)
 			localBuildMode := localBuild.localBuildMode()
 			if err := validateLocalBuildFlagUsage(d, localBuild, setFlags); err != nil {
@@ -856,6 +872,7 @@ Examples:
 			}
 
 			var fileInfo os.FileInfo
+			ipaBundleID := ""
 			if ipaValue != "" || pkgValue != "" {
 				if pkgValue != "" {
 					fileInfo, err = validatePublishPKGPathFn(d.OSPath(pkgValue))
@@ -863,6 +880,7 @@ Examples:
 					var info shared.IPABundleInfo
 					fileInfo, info, err = resolvePublishIPA(d, ipaValue, *version, *buildNumber, normalizedPlatform, setFlags["platform"])
 					versionValue, buildNumberValue, normalizedPlatform = info.Version, info.BuildNumber, string(info.Platform)
+					ipaBundleID = info.BundleID
 				}
 				if err != nil {
 					return fmt.Errorf("publish appstore: %w", err)
@@ -976,6 +994,7 @@ Examples:
 				return d.PrintOutput(result, *output.Output, *output.Pretty)
 			}
 
+			uploaded, attached := false, false
 			if run != nil {
 				if len(run.prior.Completed) > 0 {
 					fmt.Fprintf(d.IO.ErrOut, "Resuming after step %s, journal %s.\n", run.prior.Completed[len(run.prior.Completed)-1], run.path)
@@ -1010,6 +1029,8 @@ Examples:
 						BuildNumber:  buildNumberValue,
 						BuildID:      run.journal.BuildID,
 						VersionID:    run.journal.VersionID,
+						Uploaded:     uploaded,
+						Attached:     attached,
 						Journal:      run.recordedPath(),
 						Steps:        run.steps,
 					}
@@ -1018,7 +1039,6 @@ Examples:
 			}
 
 			var buildResp *asc.BuildResponse
-			uploaded := false
 			reuploadReason := ""
 			var localBuildResult *publishLocalBuildExecutionResult
 			if localBuildMode {
@@ -1032,6 +1052,15 @@ Examples:
 				uploaded = localBuildResult.Uploaded
 			} else {
 				run.start(publishPlanStepUploadBuild)
+				if ipaBundleID != "" && run.priorDone(publishPlanStepUploadBuild) {
+					// The upload checks this itself; a resumed run skips the upload.
+					lookupCtx, lookupCancel := d.Timeout(requestCtx)
+					err := shared.ValidateIPAAppBundleID(lookupCtx, client, resolvedPublishAppID, ipaBundleID)
+					lookupCancel()
+					if err != nil {
+						return fmt.Errorf("publish appstore: %w", err)
+					}
+				}
 				if run != nil && run.prior.BuildUploadID != "" {
 					buildResp, reuploadReason, err = resumeCommittedUpload(requestCtx, d, client, resolvedPublishAppID, run.prior.BuildUploadID, versionValue, buildNumberValue, normalizedPlatform, *pollInterval)
 					if err != nil {
@@ -1048,6 +1077,13 @@ Examples:
 						return fmt.Errorf("publish appstore: %w", unverifiedJournalError("build "+run.prior.BuildID, getErr))
 					}
 				}
+				if buildResp != nil {
+					state := strings.ToUpper(strings.TrimSpace(buildResp.Data.Attributes.ProcessingState))
+					if state == asc.BuildProcessingStateFailed || state == asc.BuildProcessingStateInvalid {
+						reuploadReason = fmt.Sprintf("App Store Connect could not process journaled build %s (processingState %s)", buildResp.Data.ID, state)
+						buildResp = nil
+					}
+				}
 			}
 			if !localBuildMode && buildResp == nil {
 				uploadArtifact := uploadBuildAndWaitForIDFn
@@ -1058,6 +1094,8 @@ Examples:
 				}
 				uploadResult, err := uploadArtifact(requestCtx, d, client, resolvedPublishAppID, artifactPath, fileInfo, versionValue, buildNumberValue, platformValue, *pollInterval, timeoutValue, timeoutOverride)
 				if err != nil {
+					_, committed := errors.AsType[*committedUploadError](err)
+					uploaded = committed && !buildUploadRejected(err)
 					run.recordCommittedUpload(err)
 					return fmt.Errorf("publish appstore: %w", err)
 				}
@@ -1231,6 +1269,8 @@ Examples:
 				submitResult, err := submitcli.SubmitResolvedVersionWith(ctx, d, client, submitcli.SubmitResolvedVersionOptions{
 					AppID:                    resolvedPublishAppID,
 					VersionID:                versionResp.Data.ID,
+					VersionString:            versionValue,
+					VersionState:             shared.ResolveAppStoreVersionState(versionResp.Data.Attributes),
 					BuildID:                  buildResp.Data.ID,
 					Platform:                 normalizedPlatform,
 					RequestTimeout:           timeoutValue,
@@ -1241,19 +1281,24 @@ Examples:
 						fmt.Fprintln(d.IO.ErrOut, message)
 					},
 				})
+				if run != nil && err == nil {
+					run.journal.SubmissionID = submitResult.SubmissionID
+				}
+				if attachment := submitResult.BuildAttachment; attachment != nil {
+					attached = attachment.Attached || attachment.AlreadyAttached
+					result.Attached = attached
+					if run != nil && attached {
+						run.finish(publishPlanStepAttachBuild, attachment.AlreadyAttached, fmt.Sprintf("version %s no longer carried build %s", versionResp.Data.ID, buildResp.Data.ID))
+						run.start(publishPlanStepSubmitReview)
+					}
+				}
 				if err != nil {
 					return fmt.Errorf("publish appstore: %w", err)
 				}
 				result.ReviewItems = submitResult.ReviewItems
-				if submitResult.BuildAttachment != nil {
-					result.Attached = submitResult.BuildAttachment.Attached || submitResult.BuildAttachment.AlreadyAttached
-				}
 				result.SubmissionID = submitResult.SubmissionID
 				result.Submitted = submitResult.SubmissionID != ""
 				if run != nil {
-					run.journal.SubmissionID = submitResult.SubmissionID
-					alreadyAttached := submitResult.BuildAttachment != nil && submitResult.BuildAttachment.AlreadyAttached
-					run.finish(publishPlanStepAttachBuild, alreadyAttached, fmt.Sprintf("version %s no longer carried build %s", versionResp.Data.ID, buildResp.Data.ID))
 					run.finish(publishPlanStepSubmitReview, submitResult.AlreadySubmitted, fmt.Sprintf("journaled submission %s no longer held the version", run.prior.SubmissionID))
 				}
 				result.Next = publishAppStoreNextCommand(d, resolvedPublishAppID, normalizedPlatform)
