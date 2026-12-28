@@ -227,6 +227,7 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 
 ## App Store version text (`appStoreVersionLocalizations`)
 
+- `GET /v1/apps/{id}/searchKeywords` refuses a request unless it has exactly one `filter[platform]` and one `filter[locale]` value ("Filter 'locale' is required for this operation", "must have exactly one value"), although the OpenAPI schema marks both optional and types them as arrays. A bare language such as `en` returns an empty list (live-verified 2026-12-28).
 - An update whose `whatsNew` contains an HTML comment (`<!-- … -->`) is refused: `An attribute value has invalid characters.: What's New In This Version in English (U.S.) must not contain markup language (for example, HTML tags).` Seen on 2026-12-19 through `asc release stage --metadata-dir`, which had already created the version. App Store Connect Help says of the description that "HTML format isn't supported"; no API refusal of description markup has been recorded. `asc metadata validate` reports markup in `whatsNew` as an error and in `description` as a warning.
 
 ## App Store review details (`appStoreReviewDetails`)
@@ -309,6 +310,10 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 
 - `GET /v1/nominations` accepts exactly one `filter[state]` value, although the OpenAPI schema types it as an array: several values fail with 400 "Expect one of DRAFT,SUBMITTED,ARCHIVED" (observed live on 2026-12-22). `filter[type]` and `filter[relatedApps]` accept several.
 
+## In-app purchase and subscription review notes
+
+- `reviewNote` on `/v2/inAppPurchases` and `/v1/subscriptions` holds at most 4000 UTF-8 bytes. A longer note is answered with a bare 500 `UNEXPECTED_ERROR` on create and update, and nothing is saved (live-verified 2026-12-28: 2000 two-byte characters are accepted and 2001 are not). `asc` checks this before sending (`validation.ProductReviewNoteOverLimit`).
+
 ## Subscription Offer Codes
 
 - `POST /v1/subscriptionOfferCodes` requires the `prices` relationship for all modes: `FREE_TRIAL` must omit `subscriptionPricePoint` (`--prices "DEU,FRA"`, otherwise 409 `ENTITY_ERROR.RELATIONSHIP.INVALID`), while paid modes require `--prices "DEU:PRICE_POINT_ID"`.
@@ -349,7 +354,8 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 - `asc web bundle-ids capabilities list --bundle-id ID` reads Apple’s catalog for the selected team and App ID. The portal sends a logical GET as `POST /services-account/v1/capabilities` with `filter[capabilityType]=capability,service` and `filter[includeRequestable]=true` in the URL. The JSON body contains `teamId` and `urlEncodedQueryParams` with `filter[bundleId]=ID` and `filter[platform]=IOS,MACOS`. Requestable capabilities can appear before Apple grants access.
 - The portal saves CarPlay Audio with `PATCH /services-account/v1/bundleIds/{id}`. Within `data.relationships.bundleIdCapabilities.data`, it adds a `bundleIdCapabilities` resource with `attributes: {"enabled":true,"settings":[]}` and a `capability` relationship pointing to `CARPLAY_PLAYABLE_CONTENT`. Apple’s catalog maps this ID to the provisioning entitlement `com.apple.developer.carplay-audio`.
 - `asc web bundle-ids capabilities enable` and `disable` take a catalog ID and require `--confirm`. They load the exact App ID, send only the capability they change, and verify by reading back that it was saved and that the others stayed. Regenerate affected profiles after changing an App ID.
-- The portal keeps the capabilities a `PATCH` does not name. It answers in a shorter form than it accepts: a capability that is off has no record, `settings` is `null` when nothing is on, and an option that is on is listed without `enabled`, which it also reads as on in a request. It answers 409 to links on a capability that is turned off, and, after saving the capability, to an empty `cloudContainers` list, which it reads as a container named `[]`.
+- The portal keeps the capabilities a `PATCH` does not name. It answers in a shorter form than it accepts: a capability that is off has no record, `settings` is `null` when nothing is on, and an option that is on is listed without `enabled`, which it also reads as on in a request. It answers 409 to links on a capability that is turned off, and, after saving the capability, to an empty `cloudContainers` list when no container is linked, because it reads that as a container named `[]`.
+- Apple's catalog lists no association for `ICLOUD`, but the portal links containers in the `cloudContainers` relationship of that capability, by the `id` that `GET /services-account/v1/cloudContainers` returns. The list replaces the current links, and an empty one removes the last link. An App Store profile created afterwards lists the containers.
 
 ## Developer Portal Bundle ID reads (web session)
 

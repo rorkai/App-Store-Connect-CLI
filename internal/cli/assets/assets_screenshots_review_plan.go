@@ -564,7 +564,7 @@ func appendScreenshotReviewIssue(result *screenshotReviewPlanResult, severity, k
 
 func cloneSortedFiles(files []string) []string {
 	cloned := append([]string(nil), files...)
-	sort.Strings(cloned)
+	SortMediaPaths(cloned)
 	return cloned
 }
 

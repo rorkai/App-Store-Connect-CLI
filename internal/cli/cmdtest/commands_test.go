@@ -2574,6 +2574,11 @@ func TestBuildsTestNotesValidationErrors(t *testing.T) {
 			wantErr: "--localization-id cannot be combined with build selectors or --locale",
 		},
 		{
+			name:    "builds test-notes delete localization id conflicts with exclude expired",
+			args:    []string{"builds", "test-notes", "delete", "--localization-id", "LOC_ID", "--exclude-expired", "--confirm"},
+			wantErr: "--localization-id cannot be combined with build selectors or --locale",
+		},
+		{
 			name:    "builds test-notes update missing selector",
 			args:    []string{"builds", "test-notes", "update", "--whats-new", "Notes"},
 			wantErr: "either --localization-id or (--locale and a build selector) is required",

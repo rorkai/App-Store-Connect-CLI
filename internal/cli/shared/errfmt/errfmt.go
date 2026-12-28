@@ -143,6 +143,26 @@ func analyticsForbiddenHint(err error) string {
 	return ""
 }
 
+const vendorNumberLocation = "the vendor number is below the legal entity name in the Reports section of App Store Connect, and the API cannot look it up"
+
+// reportVendorHint covers a report request that Apple refused over its vendor
+// number. For a well-formed number of another team, /v1/salesReports answers
+// HTTP 500 instead of an error about the parameter (live, 2026-12-28).
+func reportVendorHint(apiErr *asc.APIError) string {
+	_, requestPath := apiErr.RejectedRequest()
+	switch status := apiErr.HTTPStatusCode(); {
+	case requestPath == "/v1/salesReports" && status == http.StatusInternalServerError:
+		return "App Store Connect also answers this way when --vendor is not a vendor number of this API key's team. Check it first: " + vendorNumberLocation + ". If it is right, check Apple's service health with `asc system-status --service \"App Store Connect\"`."
+	case status != http.StatusBadRequest || !strings.Contains(apiErr.Detail, "Invalid vendor number"):
+		return ""
+	case requestPath == "/v1/salesReports":
+		return "Check --vendor: " + vendorNumberLocation + ". Apple also answers this way for a report type that this vendor does not have, such as NEWSSTAND."
+	case requestPath == "/v1/financeReports":
+		return "Check --vendor: " + vendorNumberLocation + "."
+	}
+	return ""
+}
+
 func isProvisioningCommandPath(path string) bool {
 	for _, group := range provisioningCommandGroups {
 		if path == group || strings.HasPrefix(path, group+" ") {
@@ -244,6 +264,9 @@ func classify(path string, err error) ClassifiedError {
 
 	var apiErr *asc.APIError
 	if errors.As(err, &apiErr) && apiErr.HTTPStatusCode() >= 500 {
+		if hint := reportVendorHint(apiErr); hint != "" {
+			return ClassifiedError{Message: err.Error(), Hint: hint}
+		}
 		return ClassifiedError{
 			Message: err.Error(),
 			Hint:    systemStatusHint,
@@ -633,6 +656,9 @@ func rejectedReadSelectorHint(path string, apiErr *asc.APIError) string {
 	if path == "asc bundle-ids app view" && apiErr.HTTPStatusCode() == http.StatusNotFound &&
 		strings.Contains(apiErr.Detail, "The relationship 'app' does not exist on resource 'bundleIds'") {
 		return "Run asc bundle-ids view --id BUNDLE_ID, then use data.attributes.identifier with asc apps list --bundle-id IDENTIFIER."
+	}
+	if hint := reportVendorHint(apiErr); hint != "" {
+		return hint
 	}
 	if apiErr.HTTPStatusCode() != http.StatusBadRequest {
 		return ""

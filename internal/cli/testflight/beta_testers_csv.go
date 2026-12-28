@@ -461,9 +461,7 @@ Examples:
 						continue
 					}
 
-					groupIDs, err = missingBetaTesterLinkages(ctx, d, client, groupIDs, "/v1/betaTesters/"+url.PathEscape(testerID)+"/relationships/betaGroups", func(requestCtx context.Context, opts ...asc.LinkagesOption) (*asc.LinkagesResponse, error) {
-						return client.GetBetaTesterBetaGroupsRelationships(requestCtx, testerID, opts...)
-					})
+					groupIDs, err = missingBetaTesterGroups(ctx, d, client, testerID, groupIDs)
 					if err != nil {
 						apiFailure = cmp.Or(apiFailure, err)
 						summary.Failed++
@@ -871,9 +869,7 @@ func betaTesterGroupConflictAlreadySatisfied(
 		return false, nil
 	}
 
-	missing, err := missingBetaTesterLinkages(ctx, d, client, requestedGroupIDs, "/v1/betaTesters/"+url.PathEscape(testerID)+"/relationships/betaGroups", func(requestCtx context.Context, opts ...asc.LinkagesOption) (*asc.LinkagesResponse, error) {
-		return client.GetBetaTesterBetaGroupsRelationships(requestCtx, testerID, opts...)
-	})
+	missing, err := missingBetaTesterGroups(ctx, d, client, testerID, requestedGroupIDs)
 	return err == nil && len(missing) == 0, err
 }
 

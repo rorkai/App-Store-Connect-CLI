@@ -2,10 +2,8 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"math/big"
-	"net/http"
 	"net/url"
 	"strings"
 )
@@ -33,13 +31,9 @@ func (c *Client) ListSubscriptionPricePoints(ctx context.Context, subscriptionID
 	query.Set("include", "territory")
 	query.Set("limit", "1000")
 	path := queryPath("/subscriptions/"+url.PathEscape(subscriptionID)+"/pricePoints", query)
-	responseBody, err := c.doRequest(ctx, http.MethodGet, path, nil)
+	payload, err := c.fetchJSONAPIPages(ctx, path, "subscription price points")
 	if err != nil {
 		return nil, err
-	}
-	var payload jsonAPIListPayload
-	if err := json.Unmarshal(responseBody, &payload); err != nil {
-		return nil, fmt.Errorf("failed to parse subscription price points response: %w", err)
 	}
 	result := make([]SubscriptionPricePoint, 0, len(payload.Data))
 	for _, resource := range payload.Data {

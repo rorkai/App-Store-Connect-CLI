@@ -40,6 +40,14 @@ func applyDeveloperCapabilityAssociations(metadata developerCapabilityMetadataAt
 	if err != nil {
 		return capability, err
 	}
+	_, listed := definitions["cloudContainers"]
+	if _, wanted := requested["cloudContainers"]; wanted && !listed {
+		// Apple's metadata names no association for iCloud, although the portal
+		// links containers in this relationship.
+		if id, err := developerBundleIDCapabilityID(capability); err == nil && strings.EqualFold(id, "ICLOUD") {
+			definitions["cloudContainers"] = developerCapabilityAssociation{RelationshipName: "cloudContainers", RelationshipType: "cloudContainers", AllowedInstances: "MULTIPLE"}
+		}
+	}
 	capability.Relationships = cloneRawMessageMap(capability.Relationships)
 	if capability.Relationships == nil {
 		capability.Relationships = make(map[string]json.RawMessage)
