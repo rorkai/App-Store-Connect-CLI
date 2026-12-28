@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -466,8 +467,15 @@ func TestBackgroundAssetsSubmitNamesOtherItemsOfReusedDraft(t *testing.T) {
 					t.Fatalf("stderr = %q, want %q", stderr, want)
 				}
 			}
-			if want := `"otherReviewItems":[{"reviewSubmissionItemId":"item-1","backgroundAssetVersionId":"ver-1"},{"reviewSubmissionItemId":"item-app"}]`; !strings.Contains(stdout, want) {
-				t.Fatalf("stdout = %s, want %s", stdout, want)
+			var receipt struct {
+				OtherReviewItems []map[string]string `json:"otherReviewItems"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
+				t.Fatalf("invalid JSON on stdout: %v\n%s", err, stdout)
+			}
+			want := []map[string]string{{"reviewSubmissionItemId": "item-1", "backgroundAssetVersionId": "ver-1"}, {"reviewSubmissionItemId": "item-app"}}
+			if !reflect.DeepEqual(receipt.OtherReviewItems, want) {
+				t.Fatalf("otherReviewItems = %v, want %v", receipt.OtherReviewItems, want)
 			}
 		})
 	}

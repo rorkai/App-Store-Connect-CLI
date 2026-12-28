@@ -319,13 +319,13 @@ type backgroundAssetsSubmitDraftItem struct {
 func (r *backgroundAssetsSubmitResult) splitDraftItems(draftItems []backgroundAssetsSubmitDraftItem) {
 	for _, item := range r.Items {
 		if slices.ContainsFunc(draftItems, func(d backgroundAssetsSubmitDraftItem) bool {
-			return d.BackgroundAssetVersionID == item.BackgroundAssetVersionID
+			return d.BackgroundAssetVersionID != "" && d.BackgroundAssetVersionID == item.BackgroundAssetVersionID
 		}) {
 			r.SkippedAlreadyAttached = append(r.SkippedAlreadyAttached, item)
 		}
 	}
 	for _, draftItem := range draftItems {
-		if !slices.ContainsFunc(r.Items, func(i backgroundAssetsSubmitResultItem) bool {
+		if draftItem.BackgroundAssetVersionID == "" || !slices.ContainsFunc(r.Items, func(i backgroundAssetsSubmitResultItem) bool {
 			return i.BackgroundAssetVersionID == draftItem.BackgroundAssetVersionID
 		}) {
 			r.OtherReviewItems = append(r.OtherReviewItems, draftItem)
@@ -354,7 +354,7 @@ func warnOtherBackgroundAssetDraftItems(d *shared.Deps, result backgroundAssetsS
 }
 
 func printBackgroundAssetsSubmitResult(d *shared.Deps, result backgroundAssetsSubmitResult, format string, pretty bool) error {
-	headers := []string{"App ID", "Platform", "Submission ID", "State", "Items", "Attached", "Dry Run"}
+	headers := []string{"App ID", "Platform", "Submission ID", "State", "Items", "Attached", "Other Items", "Dry Run"}
 	rows := [][]string{{
 		result.AppID,
 		result.Platform,
@@ -362,6 +362,7 @@ func printBackgroundAssetsSubmitResult(d *shared.Deps, result backgroundAssetsSu
 		result.SubmissionState,
 		strconv.Itoa(len(result.Items)),
 		strconv.Itoa(result.AttachedItems),
+		strconv.Itoa(len(result.OtherReviewItems)),
 		strconv.FormatBool(result.DryRun),
 	}}
 	return d.PrintOutputRows(result, format, pretty, headers, rows)
