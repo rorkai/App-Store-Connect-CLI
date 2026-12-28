@@ -592,7 +592,7 @@ func resolveWebReviewSandboxTarget(ctx context.Context, client *webcore.Client, 
 		return nil, fmt.Errorf("version %q is on platform %q; App Sandbox Information applies only to %s versions", versionID, target.Platform, asc.PlatformMacOS)
 	}
 	if target.ReviewDetailID == "" {
-		return nil, fmt.Errorf("version %q has no App Review details yet; create them first with asc review details-create --version-id %s --contact-first-name NAME --contact-phone PHONE", versionID, versionID)
+		return nil, fmt.Errorf("version %q has no App Review details yet; create them first with asc review details-create --version-id %s --contact-first-name NAME --contact-email EMAIL --contact-phone PHONE", versionID, versionID)
 	}
 	return target, nil
 }
