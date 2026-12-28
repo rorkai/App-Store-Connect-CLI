@@ -33,7 +33,7 @@ func TestLocalFileFailuresNameTheirCause(t *testing.T) {
 		{name: "notarization submit", wantType: "file_not_found", wantText: "no such file", args: []string{"notarization", "submit", "--file", missing + ".dmg"}},
 		{name: "notarization validate", wantType: "file_permission_denied", wantText: "permission denied", permissions: true, args: []string{"notarization", "validate", "--file", unreadable}},
 		{name: "workflows create", wantType: "file_not_found", wantText: "no such file", args: []string{"xcode-cloud", "workflows", "create", "--file", missing}},
-		{name: "workflows update", wantType: "file_invalid_format", wantText: "invalid JSON", args: []string{"xcode-cloud", "workflows", "update", "--id", "WORKFLOW_ID", "--file", malformed}},
+		{name: "workflows update", wantType: "invalid_input", wantText: "invalid JSON", args: []string{"xcode-cloud", "workflows", "update", "--id", "WORKFLOW_ID", "--file", malformed}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if runtime.GOOS == "windows" || test.permissions && os.Geteuid() == 0 {

@@ -174,7 +174,7 @@ Examples:
 
 			payload, err := d.ReadJSONFilePayload(fileValue)
 			if err != nil {
-				return shared.ClassifyLocalFileError(fmt.Errorf("xcode-cloud workflows create: %w", err), "--file", shared.DiagnosticFileInvalidFormat)
+				return shared.ClassifyLocalFileError(fmt.Errorf("xcode-cloud workflows create: %w", err), "--file", shared.DiagnosticInvalidInput)
 			}
 
 			client, err := d.Client()
@@ -224,7 +224,7 @@ Examples:
 
 			payload, err := d.ReadJSONFilePayload(fileValue)
 			if err != nil {
-				return shared.ClassifyLocalFileError(fmt.Errorf("xcode-cloud workflows update: %w", err), "--file", shared.DiagnosticFileInvalidFormat)
+				return shared.ClassifyLocalFileError(fmt.Errorf("xcode-cloud workflows update: %w", err), "--file", shared.DiagnosticInvalidInput)
 			}
 			if err := validateWorkflowUpdate(d, idValue, payload); err != nil {
 				return err
