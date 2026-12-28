@@ -395,6 +395,9 @@ Examples:
 			if err := shared.ValidateAppStoreVersionStateFilterCombination(states); err != nil {
 				return d.UsageErr(err)
 			}
+			if err := d.RejectBlankFlags(fs, "version", "version-id", "platform", "state"); err != nil {
+				return err
+			}
 			if err := validateAppInfoVersionPlatform(d, *version, platforms); err != nil {
 				return err
 			}

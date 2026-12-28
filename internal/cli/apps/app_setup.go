@@ -479,6 +479,9 @@ Examples:
 				return d.UsageErr(fmt.Errorf("app-setup localizations upload: %w", err))
 			}
 
+			if err := d.RejectBlankFlags(fs, "locale"); err != nil {
+				return err
+			}
 			locales := shared.SplitCSV(*locale)
 
 			switch normalizedType {
