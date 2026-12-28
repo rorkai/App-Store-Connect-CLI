@@ -130,7 +130,7 @@ func TestReleaseStage_RefusesUnusableMetadataBeforeCreatingTheVersion(t *testing
 	const build = `{"data":{"type":"builds","id":"BUILD_123","attributes":{"version":"42","buildAudienceType":"APP_STORE_ELIGIBLE"},"relationships":{"app":{"data":{"type":"apps","id":"APP_123"}},"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"PRE_RELEASE_123"}}}},"included":[{"type":"apps","id":"APP_123"},{"type":"preReleaseVersions","id":"PRE_RELEASE_123","attributes":{"version":"1.2.3","platform":"IOS"}}]}`
 	setupAuth(t)
 	t.Chdir(t.TempDir())
-	writeMetadataScopeFile(t, filepath.Join("invalid", "version", "1.2.3", "en-US.json"), `{"descripton":"Typo"}`)
+	writeMetadataScopeFile(t, filepath.Join("invalid", "version", "1.2.3", "en-US.json"), `{"summaryText":"Typo"}`)
 	stage := []string{"release", "stage", "--app", "APP_123", "--version", "1.2.3", "--build-id", "BUILD_123"}
 
 	for _, mode := range []string{"--confirm", "--dry-run"} {
@@ -145,7 +145,7 @@ func TestReleaseStage_RefusesUnusableMetadataBeforeCreatingTheVersion(t *testing
 			}
 		})
 	}
-	for dir, want := range map[string]string{"missing": "--metadata-dir does not exist: missing", "invalid": "descripton"} {
+	for dir, want := range map[string]string{"missing": "--metadata-dir does not exist: missing", "invalid": "summaryText"} {
 		t.Run(dir+" metadata directory", func(t *testing.T) {
 			_, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), append(slices.Clone(stage), "--metadata-dir", dir, "--confirm")...)
 			if code != cmd.ExitUsage || !strings.Contains(stderr, want) {
