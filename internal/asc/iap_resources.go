@@ -60,6 +60,8 @@ type InAppPurchasePriceAttributes struct {
 	StartDate string `json:"startDate,omitempty"`
 	EndDate   string `json:"endDate,omitempty"`
 	Manual    bool   `json:"manual,omitempty"`
+
+	api apiAttributes
 }
 
 type InAppPurchasePricesResponse = Response[InAppPurchasePriceAttributes]
