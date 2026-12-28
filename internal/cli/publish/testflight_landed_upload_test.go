@@ -18,7 +18,7 @@ func TestPublishTestFlightNamesCommandsThatContinueWithUploadedBuild(t *testing.
 	const (
 		waitCommand     = `asc builds wait --app app-1 --build-number 42 --version 1.2.3 --platform IOS`
 		continueCommand = `asc publish testflight --app app-1 --build-number 42 --version 1.2.3 --platform IOS --group External --notify --wait`
-		infoCommand     = `asc builds info --app app-1 --build-number 42 --version 1.2.3 --platform IOS --include buildBetaDetail`
+		infoCommand     = `asc builds info --app app-1 --build-number 42 --version 1.2.3 --platform IOS --include buildBetaDetail --output json`
 		updateCommand   = `asc builds update --app app-1 --build-number 42 --version 1.2.3 --platform IOS --uses-non-exempt-encryption false`
 		forbidden       = `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`
 		processing      = `"attributes":{"cfBundleShortVersionString":"1.2.3","cfBundleVersion":"42","platform":"IOS","state":{"state":"PROCESSING"}}`

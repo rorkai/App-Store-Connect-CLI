@@ -860,7 +860,7 @@ func PlanReviewSubmitSubscriptions(
 
 // ApplyReviewSubscriptionItems adds planned items not already present on
 // draft.ID in order. When one fails, it rolls back every item added by this run
-// (including priorAdded) and cancels draft if this run created it.
+// (including priorAdded). The draft itself stays.
 func ApplyReviewSubscriptionItems(
 	ctx context.Context,
 	d *shared.Deps,
@@ -907,8 +907,8 @@ func ApplyReviewSubscriptionItems(
 }
 
 // RollbackReviewSubscriptionItems removes only the items with Added=true in
-// reverse order under a fresh timeout, and attempts to cancel draft if Created
-// is true. When emit is non-nil, each rollback note is emitted to stderr.
+// reverse order under a fresh timeout. A draft this run created stays, and a
+// note says how to reuse it. When emit is non-nil, each note goes to stderr.
 func RollbackReviewSubscriptionItems(
 	ctx context.Context,
 	d *shared.Deps,
