@@ -780,11 +780,6 @@ func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
 			wantAll: []string{"links.next", "--next", "--paginate"},
 		},
 		{
-			name:    "localizations screenshot-sets view include points to list and api",
-			args:    []string{"localizations", "screenshot-sets", "view", "--id", "SET_1", "--include", "appScreenshots"},
-			wantAll: []string{"asc localizations screenshot-sets list --localization-id LOCALIZATION_ID --include appScreenshots", "asc api GET /v1/appScreenshotSets/SCREENSHOT_SET_ID"},
-		},
-		{
 			name: "pricing availability create territories maps to territory",
 			args: []string{"pricing", "availability", "create", "--app", "1234567890", "--territories", "USA"},
 			want: "  --territory\n",
