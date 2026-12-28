@@ -689,26 +689,42 @@ func TestObjectStorageRotationKeepsTheCurrentPasswordWhenAnArtifactIsAdded(t *te
 }
 
 func TestObjectStorageRotationKeepsStagedCopiesWhenASwapGetsNoAnswer(t *testing.T) {
-	fake := newObjectTestServer(t)
-	remote, local, previous := seedObjectRotation(t, fake, objectRotationPaths)
 	unansweredKey := objectKey(objectRotationPaths[1])
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	fake.BeforeRequest = func(method, key string) int {
-		if method == http.MethodPut && key == unansweredKey {
-			cancel()
-			panic(http.ErrAbortHandler)
-		}
-		return 0
-	}
+	for _, test := range []struct {
+		name   string
+		cancel bool
+	}{
+		{name: "canceled", cancel: true},
+		{name: "a retry would be refused"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fake := newObjectTestServer(t)
+			remote, local, previous := seedObjectRotation(t, fake, objectRotationPaths)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var attempts atomic.Int32
+			fake.BeforeRequest = func(method, key string) int {
+				if method != http.MethodPut || key != unansweredKey {
+					return 0
+				}
+				if attempts.Add(1) > 1 {
+					return http.StatusConflict
+				}
+				if test.cancel {
+					cancel()
+				}
+				panic(http.ErrAbortHandler)
+			}
 
-	_, err := remote.PublishRotation(ctx, local, previous)
-	if err == nil || !strings.Contains(err.Error(), "check them before you replace them: "+unansweredKey) {
-		t.Fatalf("PublishRotation() error = %v, want %s reported as uncertain", err, unansweredKey)
-	}
-	staged := slices.DeleteFunc(fake.Keys(), func(key string) bool { return !strings.Contains(key, ".asc-rotation-") })
-	if len(staged) != len(objectRotationPaths) {
-		t.Fatalf("staged objects = %v, want every staged copy kept for recovery", staged)
+			_, err := remote.PublishRotation(ctx, local, previous)
+			if err == nil || !strings.Contains(err.Error(), "check them before you replace them: "+unansweredKey) {
+				t.Fatalf("PublishRotation() error = %v, want %s reported as uncertain", err, unansweredKey)
+			}
+			staged := slices.DeleteFunc(fake.Keys(), func(key string) bool { return !strings.Contains(key, ".asc-rotation-") })
+			if len(staged) != len(objectRotationPaths) {
+				t.Fatalf("staged objects = %v, want every staged copy kept for recovery", staged)
+			}
+		})
 	}
 }
 

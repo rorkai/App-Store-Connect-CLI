@@ -53,11 +53,14 @@ new objects first and then swaps them in:
      no artifact may have been added. A concurrent push aborts the rotation
      before any live write.
   3. Each live object is replaced only if it still matches the fetched
-     version. If one replacement fails, or a push added an artifact, the
-     artifacts already replaced are restored, so every artifact keeps the
-     current password. If restoring also fails or cannot be confirmed, the
-     error lists the affected artifacts, and the staged objects are kept so
-     you can finish the rotation by copying each one over its live key.
+     version. If the service refuses a replacement, or a push added an
+     artifact, the artifacts already replaced are restored, so every
+     artifact keeps the current password. If restoring also fails, or the
+     outcome of a write is unknown, the error lists the affected artifacts,
+     and the staged objects are kept so you can finish the rotation by
+     copying each one over its live key.
+  4. The store is listed once more. If that fails, the rotation is complete,
+     and a warning says that an artifact added meanwhile was not ruled out.
 
 Staged objects are deleted after a successful rotation; any that cannot be
 deleted are reported and are safe to remove. A process killed during step 3

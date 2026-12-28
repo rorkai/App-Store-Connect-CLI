@@ -463,7 +463,7 @@ func (s *ObjectStorageStore) PublishRotation(ctx context.Context, store Artifact
 	var swapped []swappedObject
 	for _, object := range pending {
 		sent := ctx.Err() == nil
-		etag, err := s.putObject(ctx, object.key, object.ciphertext, objectWriteCondition{ifMatch: s.observed[object.key].etag})
+		etag, err := s.putObject(ctx, object.key, object.ciphertext, objectWriteCondition{ifMatch: s.observed[object.key].etag, singleAttempt: true})
 		if err != nil {
 			cause := s.writeError(object.key, err)
 			recoveryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), objectStorageRecoveryTimeout)
@@ -543,9 +543,9 @@ func (s *ObjectStorageStore) rollBackRotation(ctx context.Context, cause error, 
 			continue
 		}
 		ciphertext := previous[entry.object.relPath]
-		if _, err := s.putObject(recoveryCtx, entry.object.key, ciphertext, objectWriteCondition{ifMatch: entry.etag}); err != nil {
+		if _, err := s.putObject(recoveryCtx, entry.object.key, ciphertext, objectWriteCondition{ifMatch: entry.etag, singleAttempt: true}); err != nil {
 			_, restored, readErr := s.readBack(recoveryCtx, entry.object.key, sha256.Sum256(ciphertext))
-			if readErr != nil {
+			if readErr != nil || (!restored && !isObjectWriteRefused(err)) {
 				unknown = append(unknown, entry.object.key)
 			} else if !restored {
 				unrestored = append(unrestored, entry.object.key)
@@ -613,6 +613,9 @@ func (s *ObjectStorageStore) writeError(key string, err error) error {
 type objectWriteCondition struct {
 	ifMatch     string
 	ifNoneMatch string
+	// singleAttempt turns automatic retries off. A refused retry says nothing
+	// about an earlier attempt that got no answer and may still be applied.
+	singleAttempt bool
 }
 
 // Each request is bounded separately so a stalled request cannot hang a whole
@@ -641,7 +644,11 @@ func (s *ObjectStorageStore) putObject(ctx context.Context, key string, body []b
 	if condition.ifNoneMatch != "" {
 		input.IfNoneMatch = aws.String(condition.ifNoneMatch)
 	}
-	output, err := s.client.PutObject(requestCtx, input)
+	output, err := s.client.PutObject(requestCtx, input, func(options *s3.Options) {
+		if condition.singleAttempt {
+			options.RetryMaxAttempts = 1
+		}
+	})
 	if err != nil {
 		return "", err
 	}
