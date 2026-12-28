@@ -62,7 +62,7 @@ func TestRunWebAuthLoginSignInFailuresAreClassified(t *testing.T) {
 			wantExit:      ExitAuth,
 			wantStderr:    "Unlock the account at https://iforgot.apple.com",
 			wantJSONHint:  "unlock it at https://iforgot.apple.com",
-			wantOutcome:   telemetry.OutcomeExpectedNegative,
+			wantOutcome:   telemetry.OutcomeAuthError,
 			wantStatus:    http.StatusForbidden,
 			wantDiagnosis: shared.DiagnosticStateNotReady,
 		},
