@@ -69,6 +69,9 @@ func resolveVersionID(ctx context.Context, client *asc.Client, versionFlag strin
 	if err != nil {
 		return "", err
 	}
+	if err := shared.RequireSingleFilterValue("Deliverfile app_version", config.AppVersion); err != nil {
+		return "", err
+	}
 	return shared.ResolveAppStoreVersionID(ctx, client, appID, config.AppVersion, normalizedPlatform)
 }
 

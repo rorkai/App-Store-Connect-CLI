@@ -146,6 +146,12 @@ Examples:
 			buildIDValue := strings.TrimSpace(*buildID)
 			buildNumberValue := strings.TrimSpace(*buildNumber)
 			versionValue := strings.TrimSpace(*version)
+			if err := shared.RequireSingleFilterValue("--version", versionValue); err != nil {
+				return d.UsageErr(err)
+			}
+			if err := shared.RequireSingleFilterValue("--build-number", buildNumberValue); err != nil {
+				return d.UsageErr(err)
+			}
 			testNotesValue := strings.TrimSpace(*testNotes)
 			localeValue := strings.TrimSpace(*locale)
 			localBuildMode := localBuild.localBuildMode()
@@ -741,6 +747,12 @@ Examples:
 			pkgValue := strings.TrimSpace(*pkgPath)
 			versionValue := strings.TrimSpace(*version)
 			buildNumberValue := strings.TrimSpace(*buildNumber)
+			if err := shared.RequireSingleFilterValue("--version", versionValue); err != nil {
+				return d.UsageErr(err)
+			}
+			if err := shared.RequireSingleFilterValue("--build-number", buildNumberValue); err != nil {
+				return d.UsageErr(err)
+			}
 			metadataDirValue := strings.TrimSpace(*metadataDir)
 			localBuildMode := localBuild.localBuildMode()
 			if err := validateLocalBuildFlagUsage(d, localBuild, setFlags); err != nil {
