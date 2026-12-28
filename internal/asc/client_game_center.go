@@ -332,6 +332,11 @@ func (c *Client) CreateGameCenterLeaderboardV2(ctx context.Context, gcDetailID s
 // gameCenterImageDeliveryError reports an image that App Store Connect could
 // not process after the upload was committed.
 func gameCenterImageDeliveryError(imageID string, state *AssetDeliveryState) error {
+	return imageDeliveryError(imageID, state, "delete it, then upload a corrected file")
+}
+
+// imageDeliveryError reports a FAILED image together with its remedy.
+func imageDeliveryError(imageID string, state *AssetDeliveryState, remedy string) error {
 	if state == nil || !strings.EqualFold(strings.TrimSpace(state.State), "FAILED") {
 		return nil
 	}
@@ -354,5 +359,5 @@ func gameCenterImageDeliveryError(imageID string, state *AssetDeliveryState) err
 	if len(details) > 0 {
 		reason = strings.Join(details, "; ")
 	}
-	return fmt.Errorf("image %s delivery failed: %s; delete it, then upload a corrected file", imageID, reason)
+	return fmt.Errorf("image %s delivery failed: %s; %s", imageID, reason, remedy)
 }

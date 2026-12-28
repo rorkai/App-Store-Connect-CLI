@@ -85,13 +85,10 @@ func Validate(ctx context.Context, clip *AppClipLayout, previews []PreviewLayout
 			if err != nil {
 				return cleanup, err
 			}
-			cfg, format, err := image.DecodeConfig(f)
+			err = validateHeaderImage(f, path)
 			f.Close()
 			if err != nil {
-				return cleanup, fmt.Errorf("app clip header %s is not a decodable image: %w", path, err)
-			}
-			if format != "png" || cfg.Width != 1800 || cfg.Height != 1200 {
-				return cleanup, fmt.Errorf("app clip header %s must be PNG at 1800 x 1200 pixels", path)
+				return cleanup, err
 			}
 			clip.stagedHeaders[locale] = staged
 			hash, err := asc.ComputeFileChecksum(staged, asc.ChecksumAlgorithmMD5)
@@ -138,6 +135,25 @@ func Validate(ctx context.Context, clip *AppClipLayout, previews []PreviewLayout
 	}
 	success = true
 	return cleanup, nil
+}
+
+// A header can replace the one in use, so the whole image must decode: the
+// dimensions alone are also readable from a cut-off file.
+func validateHeaderImage(file io.ReadSeeker, path string) error {
+	cfg, format, err := image.DecodeConfig(file)
+	if err != nil {
+		return fmt.Errorf("app clip header %s is not a decodable image: %w", path, err)
+	}
+	if format != "png" || cfg.Width != 1800 || cfg.Height != 1200 {
+		return fmt.Errorf("app clip header %s must be PNG at 1800 x 1200 pixels", path)
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	if _, _, err := image.Decode(file); err != nil {
+		return fmt.Errorf("app clip header %s is not a decodable image: %w", path, err)
+	}
+	return nil
 }
 
 // Older exports saved App Store Connect's HLS playlist under the video's name.
