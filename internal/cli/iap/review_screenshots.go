@@ -99,6 +99,10 @@ Examples:
 			if err != nil {
 				return shared.WithNotFoundRecovery(fmt.Errorf("iap review-screenshots view: failed to fetch: %w", err), "--iap-id", iapIDNotFoundHint)
 			}
+			if strings.TrimSpace(resp.Data.ID) == "" {
+				safeID := asc.SanitizeTerminalText(iapValue)
+				fmt.Fprintf(d.IO.ErrOut, "In-app purchase %s has no review screenshot yet; upload one with: asc iap review-screenshots create --iap-id %s --file \"./screenshot.png\"\n", safeID, safeID)
+			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},

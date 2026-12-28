@@ -258,7 +258,7 @@ func formatBulkIntroductoryOfferError(commandPrefix, singular, plural, retry str
 	case res.rateLimited > 0:
 		hint = fmt.Sprintf("App Store Connect rate-limited %d %s; %s", res.rateLimited, pluralizeWord(res.rateLimited, singular, plural), retry)
 	case res.repeatWouldFail && res.refused == nil:
-		hint = bulkDeleteCheckFirst + retry
+		hint = fmt.Sprintf(bulkDeleteCheckFirst, "asc subscriptions offers introductory list --subscription-id SUB_ID") + retry
 	}
 	if hint != "" {
 		hinted := &shared.HintedError{Err: err, Hint: hint}
