@@ -231,6 +231,16 @@ profiles reference. It cannot be combined with --next. With --fields, both
 				opts = append(opts, asc.WithProfilesSort(profileSort))
 			}
 			if len(profileFields) > 0 {
+				if *staleOnly {
+					// Apple omits the relationships of a sparse profile unless
+					// the fields name them, and the stale view keeps only the
+					// included resources a profile references.
+					for _, name := range includeValues {
+						if !slices.Contains(profileFields, name) {
+							profileFields = append(profileFields, name)
+						}
+					}
+				}
 				opts = append(opts, asc.WithProfilesFields(profileFields))
 			}
 			if len(bundleIDFieldsValue) > 0 {

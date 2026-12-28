@@ -109,10 +109,73 @@ func processHTTPTransport() http.RoundTripper {
 // reads whatever os.Stdin is when it is called, so its terminal state is taken
 // from that stream at the same moment, as the package functions do.
 func (s *IO) stdinTerminal() bool {
-	if _, ok := s.In.(processStdin); ok {
+	in := s.In
+	if cancelable, ok := in.(*cancelableReader); ok {
+		in = cancelable.Reader
+	}
+	if _, ok := in.(processStdin); ok {
 		return isTerminal(int(os.Stdin.Fd()))
 	}
 	return s.StdinTTY
+}
+
+// cancelableReader ends a blocked read when ctx is canceled. Reads go through
+// its own buffer, because an abandoned read may still write to it.
+type cancelableReader struct {
+	io.Reader
+	ctx    context.Context
+	buffer []byte
+}
+
+// CancelStdinWith makes reads from s.In return ctx's error once ctx is
+// canceled.
+func (s *IO) CancelStdinWith(ctx context.Context) {
+	if s.In != nil {
+		s.In = &cancelableReader{Reader: s.In, ctx: ctx, buffer: make([]byte, 64<<10)}
+	}
+}
+
+func (r *cancelableReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	type result struct {
+		n   int
+		err error
+	}
+	buffer := r.buffer[:min(len(p), len(r.buffer))]
+	done := make(chan result, 1)
+	go func() {
+		n, err := r.Reader.Read(buffer)
+		done <- result{n, err}
+	}()
+	select {
+	case <-r.ctx.Done():
+		if r.interrupt() {
+			<-done
+			if deadline, ok := r.Reader.(readDeadliner); ok {
+				_ = deadline.SetReadDeadline(time.Time{})
+			}
+		}
+		return 0, r.ctx.Err()
+	case read := <-done:
+		return copy(p, buffer[:read.n]), read.err
+	}
+}
+
+type readDeadliner interface{ SetReadDeadline(time.Time) error }
+
+// interrupt ends the blocked read and reports whether it could. The operating
+// system cannot interrupt a read from an inherited pipe or terminal, so that
+// read is abandoned.
+func (r *cancelableReader) interrupt() bool {
+	switch reader := r.Reader.(type) {
+	case readDeadliner:
+		return reader.SetReadDeadline(time.Now()) == nil
+	case *io.PipeReader:
+		return reader.Close() == nil
+	}
+	return false
 }
 
 // StdinTerminal reports whether the stdin a command reads is a terminal.

@@ -839,6 +839,10 @@ func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, conf
 		}
 	}
 	switch spec.Name {
+	case "platform-query-change-history":
+		if err := validateChangeHistoryQuery(body); err != nil {
+			return withBodyHint(err, spec)
+		}
 	case "platform-query-keywords", "platform-query-negative-keywords":
 		if err := validateKeywordQuerySelector(spec.Name, body); err != nil {
 			return withBodyHint(err, spec)
@@ -1194,6 +1198,21 @@ func withBodyHint(err error, spec appleads.EndpointSpec) error {
 
 func starterBodyHint(spec appleads.EndpointSpec) string {
 	return "See asc ads " + strings.Join(spec.CommandPath, " ") + " --help for a starter file."
+}
+
+func validateChangeHistoryQuery(body json.RawMessage) error {
+	var payload struct {
+		Filters []querySelectorFilter `json:"filters"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return fmt.Errorf("invalid AuditQuery filters: %w", bodyShapeError(err))
+	}
+	for _, field := range []string{"eventTime", "entityType"} {
+		if !slices.ContainsFunc(payload.Filters, func(f querySelectorFilter) bool { return f.Field == field }) {
+			return bodyRule(fmt.Sprintf("change-history find requires an %s filter", field))
+		}
+	}
+	return nil
 }
 
 func validateKeywordQuerySelector(specName string, body json.RawMessage) error {

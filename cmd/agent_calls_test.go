@@ -65,7 +65,7 @@ func TestAgentCallShapesKeepResolving(t *testing.T) {
 // agentCallStatus reports whether args select a command and all of its flags
 // after the same alias rewrites Run applies.
 func agentCallStatus(root *ffcli.Command, args []string) string {
-	args = resolveCommandAliases(root, args)
+	args, _ = resolveCommandAliases(root, args, false)
 	if resolved, err := resolveFlagAliases(root, args, nil); err == nil {
 		args = resolved
 	}

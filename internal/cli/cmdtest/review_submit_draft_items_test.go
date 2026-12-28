@@ -2,13 +2,16 @@ package cmdtest
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
@@ -131,6 +134,7 @@ func TestPublishAppStoreSubmitNamesDraftItemsItDidNotName(t *testing.T) {
 	ipaSize := writeBuildUploadReconciliationIPA(t, ipaPath)
 
 	var writes []string
+	versionState := "PREPARE_FOR_SUBMISSION"
 	rt := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if resp, err, ok := respondToPublishAppLookup(t, req); ok {
 			return resp, err
@@ -151,7 +155,7 @@ func TestPublishAppStoreSubmitNamesDraftItemsItDidNotName(t *testing.T) {
 		case route == "GET /v1/builds/build-42":
 			return jsonResponse(http.StatusOK, `{"data":{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"VALID"}}}`)
 		case route == "GET /v1/apps/app-1/appStoreVersions" && query.Get("filter[versionString]") == "1.2.3":
-			return jsonResponse(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS"}}]}`)
+			return jsonResponse(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS","appVersionState":"`+versionState+`"}}]}`)
 		case route == "GET /v1/apps/app-1/appStoreVersions" && isReleasedVersionStateQuery(query):
 			return jsonResponse(http.StatusOK, `{"data":[]}`)
 		case route == "GET /v1/appStoreVersions/version-1/appStoreVersionSubmission", route == "GET /v1/appStoreVersions/version-1/build":
@@ -208,6 +212,18 @@ func TestPublishAppStoreSubmitNamesDraftItemsItDidNotName(t *testing.T) {
 	want := `[{"id":"version-1","named":true,"reviewSubmissionItemId":"item-v","type":"appStoreVersions"},{"id":"sub-ver-1","named":false,"reviewSubmissionItemId":"item-s","type":"subscriptionVersions"},{"id":"group-ver-1","named":false,"reviewSubmissionItemId":"item-g","type":"subscriptionGroupVersions"}]`
 	if string(got) != want {
 		t.Fatalf("reviewItems = %s, want %s", got, want)
+	}
+
+	versionState = "PENDING_DEVELOPER_RELEASE"
+	writes = nil
+	synctest.Test(t, func(t *testing.T) {
+		_, _, err = runRootWithDeps(t, stubClient(t, rt), args...)
+	})
+	if !errors.Is(err, asc.ErrConflict) || !strings.Contains(err.Error(), "version 1.2.3 (version-1) is PENDING_DEVELOPER_RELEASE, so it cannot be submitted for review") {
+		t.Fatalf("approved version: error = %v, want a refusal", err)
+	}
+	if slices.Contains(writes, "PATCH /v1/reviewSubmissions/draft-1") {
+		t.Fatalf("approved version: writes = %v, want no submit", writes)
 	}
 }
 

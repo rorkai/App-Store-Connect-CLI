@@ -341,6 +341,9 @@ func requiredAgreementFallbackReport(opts validateOptions) validation.Report {
 }
 
 func resolveVersionID(ctx context.Context, client *asc.Client, appID, version, platform string) (string, error) {
+	if err := shared.RequireSingleFilterValue("--version", version); err != nil {
+		return "", shared.UsageErr(err)
+	}
 	opts := []asc.AppStoreVersionsOption{
 		asc.WithAppStoreVersionsVersionStrings([]string{version}),
 		asc.Limit[asc.AppStoreVersionsOption](20),
