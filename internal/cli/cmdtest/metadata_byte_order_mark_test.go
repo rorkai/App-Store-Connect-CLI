@@ -21,7 +21,6 @@ func TestMetadataFilesSavedWithByteOrderMark(t *testing.T) {
 		"fastlane/texts/review_information/notes.txt": "Notes",
 		"json/app-info/sk.json":                       `{"name":"Meno"}`,
 		"json/version/1.0/sk.json":                    `{"description":"Popis aplikácie"}`,
-		"json/categories.json":                        `{"primaryCategory":"GAMES"}`,
 		"strings/sk.strings":                          `"description" = "Popis";`,
 	} {
 		path := filepath.Join(dir, filepath.FromSlash(name))

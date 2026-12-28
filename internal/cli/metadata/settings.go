@@ -321,12 +321,7 @@ func resolveMetadataSecretValue(d *shared.Deps, dir string, field metadataSettin
 		if err != nil {
 			return "", fmt.Errorf("%s: cannot read the referenced file below the JSON file's directory: %w", field.name, err)
 		}
-		resolved = string(data)
-		if strings.HasSuffix(resolved, "\r\n") {
-			resolved = strings.TrimSuffix(resolved, "\r\n")
-		} else {
-			resolved = strings.TrimSuffix(resolved, "\n")
-		}
+		resolved = shared.IndirectFileText(data)
 	default:
 		if value == asc.RedactedValuePlaceholder {
 			return "", fmt.Errorf("%s contains the redacted placeholder %q and must reference the secret with @env:NAME or @file:PATH instead of storing it in the file (or omit %s to leave it unchanged)", field.name, asc.RedactedValuePlaceholder, field.name)
