@@ -545,6 +545,18 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			wantSubstr:  []string{"Hint:", "asc subscriptions offers offer-codes custom-codes list --offer-code-id OFFER_CODE_ID"},
 		},
 		{
+			name:        "iap offer code name taken",
+			commandPath: "asc iap offer-codes create",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","title":"An attribute value is invalid.","detail":"The attribute 'referenceName' is already used."}]}`,
+			wantSubstr:  []string{"Hint:", "asc iap offer-codes list --iap-id IAP_ID", "different --name"},
+		},
+		{
+			name:        "subscription offer code name taken",
+			commandPath: "asc subscriptions offers offer-codes create",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","title":"The provided entity includes an attribute with a value that has already been used","detail":"Name is not unique among all existing offers"}]}`,
+			wantSubstr:  []string{"Hint:", "asc subscriptions offers offer-codes list --subscription-id SUB_ID", "different --name"},
+		},
+		{
 			name:        "prices set start date too early",
 			commandPath: "asc subscriptions pricing prices set",
 			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"Invalid startDate=2026-12-15, a future date is expected, and must be on or after 2026-12-16"}]}`,
@@ -645,6 +657,8 @@ func TestForbiddenRoleHintsAndSalesBadRequest(t *testing.T) {
 		{path: "asc certificates list", err: forbidden, want: []string{"likely", "Access to Certificates, Identifiers & Profiles", "asc auth status"}},
 		{path: "asc signing fetch", err: forbidden, want: []string{"likely", "Access to Certificates, Identifiers & Profiles", "asc auth status"}},
 		{path: "asc analytics sales", err: forbidden, want: []string{"likely", "Admin, Finance, or Sales role", "asc auth status"}},
+		{path: "asc iap pricing availability set", err: forbidden, want: []string{"likely", "Admin or App Manager role", "asc auth status"}},
+		{path: "asc iap versions localizations update", err: forbidden, want: []string{"likely", "Admin, App Manager, Developer, or Marketing", "asc auth status"}},
 		{path: "asc analytics sales", err: salesBadReq, want: []string{"--vendor, --type, --subtype, --frequency, and --date", "If --type is INSTALLS"}},
 	} {
 		t.Run(tc.path, func(t *testing.T) {

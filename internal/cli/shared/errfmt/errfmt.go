@@ -86,9 +86,20 @@ func forbiddenRoleHint(path string, err error) string {
 		return "The API key likely lacks Sales and Trends access, which needs a Team API key with the Admin, Finance, or Sales role; Individual API keys cannot access Sales and Trends. Run asc auth status to inspect your active profile."
 	case isProvisioningCommandPath(path):
 		return "The API key likely lacks provisioning access, which needs a Team API key with Access to Certificates, Identifiers & Profiles (Admin, or an authorized App Manager or Developer role); Individual API keys cannot access provisioning endpoints. Run asc auth status to inspect your active profile."
+	case isPurchasePricingCommandPath(path):
+		return "The API key likely lacks the Admin or App Manager role, which prices and availability of in-app purchases and subscriptions need. Run asc auth status to inspect your active profile."
+	case strings.HasPrefix(path, "asc iap "), strings.HasPrefix(path, "asc subscriptions "):
+		return "The API key likely lacks a role that can edit in-app purchases and subscriptions: Admin, App Manager, Developer, or Marketing. Run asc auth status to inspect your active profile."
 	default:
 		return ""
 	}
+}
+
+// isPurchasePricingCommandPath reports whether path sets a price or
+// availability, which fewer roles may do than editing the purchase itself.
+func isPurchasePricingCommandPath(path string) bool {
+	return strings.HasPrefix(path, "asc iap pricing ") || strings.HasPrefix(path, "asc subscriptions pricing ") ||
+		path == "asc iap setup" || path == "asc subscriptions setup"
 }
 
 // accountHolderCertificateHint covers certificates only the Account Holder can
@@ -410,6 +421,8 @@ var conflictNextSteps = map[string]string{
 	"asc bundle-ids create":                                    "If your team already registered this identifier, find it with `asc bundle-ids list --identifier IDENTIFIER` and use that bundle ID instead of creating another; an identifier another team registered cannot be reused, so choose a different --identifier. Apple also rejects a --name with non-ASCII letters or special characters such as @ & * ' \"; use letters, digits and spaces.",
 	"asc subscriptions offers offer-codes generate":            "Check the offer code and its existing batches with `asc subscriptions offers offer-codes view --offer-code-id OFFER_CODE_ID` and `asc subscriptions offers offer-codes one-time-codes list --offer-code-id OFFER_CODE_ID`.",
 	"asc subscriptions offers offer-codes custom-codes create": "Check the offer code's existing custom codes with `asc subscriptions offers offer-codes custom-codes list --offer-code-id OFFER_CODE_ID` and the offer code with `asc subscriptions offers offer-codes view --offer-code-id OFFER_CODE_ID`.",
+	"asc iap offer-codes create":                               "Offer code names are unique within an in-app purchase. See the names in use with `asc iap offer-codes list --iap-id IAP_ID`, and pass a different --name if this one is taken.",
+	"asc subscriptions offers offer-codes create":              "Offer names are unique within a subscription. See the names in use with `asc subscriptions offers offer-codes list --subscription-id SUB_ID`, and pass a different --name if this one is taken.",
 	"asc subscriptions pricing prices set":                     "Check the subscription's current and scheduled prices with `asc subscriptions pricing prices list --subscription-id SUB_ID --territory TERRITORY`, and pick a price point listed for that subscription and territory with `asc subscriptions pricing price-points list --subscription-id SUB_ID --territory TERRITORY`.",
 	"asc users invite":                                         "Check whether this email already belongs to a team member with `asc users list --email EMAIL` or has a pending invitation with `asc users invites list`.",
 
