@@ -158,6 +158,34 @@ func TestSearchPlanCommandRendersSupportedOutputsAndWritesArtifacts(t *testing.T
 	}
 }
 
+func TestSearchPlanCommandKeepsArtifactsWhenCancelled(t *testing.T) {
+	stubSearchPlanResolversToFail(t)
+	resolveSearchMetadataForPlan = func(context.Context, *shared.Deps, string, string, string, string, string) (resolvedSearchMetadata, error) {
+		return resolvedSearchMetadata{AppID: "123456789"}, nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	collectSearchDataForPlan = func(context.Context, *shared.Deps, string, string, ads.SearchOptimizationRequest) (ads.SearchOptimizationData, error) {
+		cancel()
+		return ads.SearchOptimizationData{Sources: []ads.SearchOptimizationSourceStatus{{Name: "keyword_suggestions", Status: "available", Count: 1}}}, nil
+	}
+	dir := t.TempDir()
+	saved := filepath.Join(dir, searchPlanReportArtifact)
+	if err := os.WriteFile(saved, []byte("complete"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	err := newSearchPlanCommand(newOptimizeTestDeps(nil)).ParseAndRun(ctx, []string{
+		"--app", "123456789", "--version", "4.4.4", "--ad-account", "987654321", "--country", "US", "--genre", "PRODUCTIVITY_UTILITIES", "--locale", "en-US", "--out-dir", dir,
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("error = %v, want the cancellation", err)
+	}
+	if data, readErr := os.ReadFile(saved); readErr != nil || string(data) != "complete" {
+		t.Errorf("saved report = %q, %v; want it unchanged", data, readErr)
+	}
+}
+
 // newOptimizeTestDeps returns deps with buffered streams whose public App
 // Store requests go through transport.
 func newOptimizeTestDeps(transport http.RoundTripper) *shared.Deps {

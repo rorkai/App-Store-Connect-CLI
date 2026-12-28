@@ -326,6 +326,25 @@ func TestMetadataCandidateArtifactHonorsKeywordLimitAndDuplicates(t *testing.T) 
 	}
 }
 
+func TestMetadataCandidateArtifactKeepsExistingKeywords(t *testing.T) {
+	report := SearchPlanReport{
+		Locale:   "hi",
+		Metadata: searchMetadataSnapshot{Keywords: "दिन,दान,c++,c,cafe\u0301"},
+		Rows: []SearchPlanRow{
+			{Term: "दीन", Actions: []string{"metadata_candidate"}},
+			{Term: "caf\u00e9", Actions: []string{"metadata_candidate"}},
+			{Term: "\u2764\ufe0f", Actions: []string{"metadata_candidate"}},
+		},
+	}
+	data, err := buildMetadataCandidatesCSV(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "locale,keywords\nhi,\"दिन,दान,c++,c,café,दीन\"\n"; string(data) != want {
+		t.Fatalf("metadata candidates = %q, want %q", data, want)
+	}
+}
+
 func TestWriteSearchPlanArtifactsRejectsFileAsOutputDirectory(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "not-a-directory")
 	if err := os.WriteFile(path, []byte("occupied"), 0o600); err != nil {

@@ -126,7 +126,7 @@ func splitMetadataKeywords(value string) []string {
 	seen := map[string]struct{}{}
 	for _, part := range parts {
 		trimmed := strings.TrimSpace(part)
-		key := normalizeSearchTerm(trimmed)
+		key := strings.ToLower(trimmed)
 		if key == "" {
 			continue
 		}
