@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
@@ -350,8 +352,19 @@ func CheckBuildAppOwnership(ctx context.Context, client betaReviewReadinessClien
 	return nil
 }
 
-// CheckBuildBetaReviewReadiness checks external testing requirements before mutations.
-func CheckBuildBetaReviewReadiness(ctx context.Context, client buildBetaReviewSubmissionClient, appID, buildID string) error {
+// BuildBetaReviewReadinessOptions controls how CheckBuildBetaReviewReadiness
+// waits for the external beta state of the build to settle.
+type BuildBetaReviewReadinessOptions struct {
+	// UsesNonExemptEncryption is the value the build reports, nil when it has none.
+	UsesNonExemptEncryption *bool
+	// PollInterval is how often a settling state is read again; zero uses the default.
+	PollInterval time.Duration
+	Stderr       io.Writer
+}
+
+// CheckBuildBetaReviewReadiness checks external testing requirements before
+// mutations. It waits for a limited time while TestFlight still prepares the build.
+func CheckBuildBetaReviewReadiness(ctx context.Context, client buildBetaReviewSubmissionClient, appID, buildID string, opts BuildBetaReviewReadinessOptions) error {
 	submission, err := client.GetBuildBetaAppReviewSubmission(ctx, buildID)
 	if err == nil {
 		if submission == nil || submission.Data.Type != "betaAppReviewSubmissions" || strings.TrimSpace(submission.Data.ID) == "" {
@@ -370,7 +383,7 @@ func CheckBuildBetaReviewReadiness(ctx context.Context, client buildBetaReviewSu
 	if err != nil {
 		return fmt.Errorf("read beta review details: %w", err)
 	}
-	beta, err := client.GetBuildBuildBetaDetail(ctx, buildID)
+	beta, err := WaitForSettledExternalBuildState(ctx, opts.Stderr, client, buildID, opts.UsesNonExemptEncryption, opts.PollInterval)
 	if err != nil {
 		return fmt.Errorf("read beta build details: %w", err)
 	}
@@ -381,6 +394,11 @@ func CheckBuildBetaReviewReadiness(ctx context.Context, client buildBetaReviewSu
 	case externalBetaStateExpired, externalBetaStateNotApplicable:
 		err := fmt.Errorf("build %q cannot be distributed to external beta groups (externalBuildState %s)", buildID, state)
 		return WithDiagnostic(NewValidationError(err), DiagnosticStateNotReady, "")
+	default:
+		if externalStateSettling(state, opts.UsesNonExemptEncryption) {
+			err := fmt.Errorf("TestFlight is still preparing build %q (externalBuildState %s), so it cannot be submitted for beta review yet. %s", buildID, state, ExternalStateSettlingFix(buildID))
+			return WithDiagnostic(NewValidationError(err), DiagnosticStateNotReady, "")
+		}
 	}
 	if details != nil {
 		for _, detail := range details.Data {
