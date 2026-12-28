@@ -233,7 +233,7 @@ func TestAppsSearchKeywordsSetTableOutput(t *testing.T) {
 	}
 }
 
-func TestAppsSearchKeywordsUsageErrors(t *testing.T) {
+func TestAppsSearchKeywordsSetUsageErrors(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 
 	tests := []struct {
@@ -255,16 +255,6 @@ func TestAppsSearchKeywordsUsageErrors(t *testing.T) {
 			name:    "locale is required",
 			args:    []string{"apps", "search-keywords", "set", "--app", "app-1", "--version", "1.2.3", "--keywords", "one,two", "--confirm"},
 			wantErr: "--locale is required to select a version localization",
-		},
-		{
-			name:    "list needs the platform Apple requires",
-			args:    []string{"apps", "search-keywords", "list", "--app", "123456789", "--locale", "en-US", "--next", ""},
-			wantErr: "--platform is required",
-		},
-		{
-			name:    "list needs the locale Apple requires",
-			args:    []string{"apps", "search-keywords", "list", "--app", "123456789", "--platform", "IOS"},
-			wantErr: "--locale is required",
 		},
 		{
 			name:    "confirm is required",

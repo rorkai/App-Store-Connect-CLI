@@ -25,6 +25,7 @@ resource as read-only. The set command preserves its released spelling but
 updates the supported App Store version-localization keywords attribute.
 
 Examples:
+  asc apps search-keywords list --app "APP_ID"
   asc apps search-keywords list --app "APP_ID" --platform IOS --locale "en-US"
   asc apps search-keywords set --app "APP_ID" --version "1.2.3" --locale "en-US" --platform IOS --keywords "kw1,kw2" --confirm`,
 	},
@@ -230,11 +231,12 @@ func newAppsSearchKeywordsListCommand(d *shared.Deps) *ffcli.Command {
 		Deps:        d,
 		FlagSetName: "apps search-keywords list",
 		Name:        "list",
-		ShortUsage:  "asc apps search-keywords list --app \"APP_ID\" --platform IOS --locale \"en-US\"",
+		ShortUsage:  "asc apps search-keywords list --app \"APP_ID\"",
 		ShortHelp:   "List search keywords for an app.",
 		LongHelp: `List search keywords for an app.
 
 Examples:
+  asc apps search-keywords list --app "APP_ID"
   asc apps search-keywords list --app "APP_ID" --platform IOS --locale "en-US"`,
 		ParentFlag:           "app",
 		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID env)",
@@ -243,8 +245,8 @@ Examples:
 		NoSpinner:            true,
 		NextConflicts:        []string{"platform", "locale"},
 		Flags: func(fs *flag.FlagSet) func() error {
-			platform := fs.String("platform", "", "Platforms to list: IOS, MAC_OS, TV_OS, VISION_OS (comma-separated, required unless --next is set)")
-			locale := fs.String("locale", "", "Locales to list, comma-separated (required unless --next is set)")
+			platform := fs.String("platform", "", "Filter by platform: IOS, MAC_OS, TV_OS, VISION_OS (comma-separated)")
+			locale := fs.String("locale", "", "Filter by locale(s), comma-separated")
 			return func() (err error) {
 				if platforms, err = shared.NormalizeAppStoreVersionPlatforms(*platform); err != nil {
 					return d.UsageErr(fmt.Errorf("apps search-keywords list: %w", err))
@@ -252,15 +254,6 @@ Examples:
 				locales = shared.SplitCSV(*locale)
 				if err := shared.ValidateBuildLocalizationLocales(locales); err != nil {
 					return d.UsageErr(fmt.Errorf("apps search-keywords list: %w", err))
-				}
-				if strings.TrimSpace(fs.Lookup("next").Value.String()) != "" {
-					return nil
-				}
-				if len(platforms) == 0 {
-					return d.RequiredFlag("--platform")
-				}
-				if len(locales) == 0 {
-					return d.RequiredFlag("--locale")
 				}
 				return nil
 			}
