@@ -258,7 +258,7 @@ func TestAppsSearchKeywordsUsageErrors(t *testing.T) {
 		},
 		{
 			name:    "list needs the platform Apple requires",
-			args:    []string{"apps", "search-keywords", "list", "--app", "123456789", "--locale", "en-US"},
+			args:    []string{"apps", "search-keywords", "list", "--app", "123456789", "--locale", "en-US", "--next", ""},
 			wantErr: "--platform is required",
 		},
 		{

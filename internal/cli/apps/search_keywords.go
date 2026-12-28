@@ -253,7 +253,7 @@ Examples:
 				if err := shared.ValidateBuildLocalizationLocales(locales); err != nil {
 					return d.UsageErr(fmt.Errorf("apps search-keywords list: %w", err))
 				}
-				if shared.FlagProvided(fs, "next") {
+				if strings.TrimSpace(fs.Lookup("next").Value.String()) != "" {
 					return nil
 				}
 				if len(platforms) == 0 {
