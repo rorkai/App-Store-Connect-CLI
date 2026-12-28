@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -627,37 +628,16 @@ func resolveReviewSubscriptionGroupRecord(subscriptions []ReviewSubscriptionReco
 	return selected, nil
 }
 
-// CheckReviewSubmitSubscriptionSelectors resolves --subscription-id and
-// --subscription-group-id and checks that each named subscription has a
-// version to submit, without reading drafts, so a caller can stop before a
-// step it cannot undo.
-func CheckReviewSubmitSubscriptionSelectors(ctx context.Context, client *asc.Client, appID string, subscriptionSelectors, groupSelectors []string) error {
-	subscriptions, err := LoadAPIReviewSubscriptions(ctx, client, appID)
+// CheckReviewSubmitSubscriptionSelectors plans the requested subscriptions
+// the way the submit does, without changing anything, so a caller can stop
+// before a step it cannot undo.
+func CheckReviewSubmitSubscriptionSelectors(ctx context.Context, d *shared.Deps, client *asc.Client, appID, platform, versionID string, subscriptionSelectors, groupSelectors []string) error {
+	prepared, err := prepareReviewSubmissionForDryRun(ctx, d.IO.ErrOut, client, appID, platform, versionID, func(string) {})
 	if err != nil {
-		return err
+		return fmt.Errorf("prepare review submission: %w", err)
 	}
-	for _, selector := range subscriptionSelectors {
-		selected, err := FindReviewSubscriptionRecord(subscriptions, strings.TrimSpace(selector))
-		if err != nil {
-			return fmt.Errorf("subscription lookup for app %q failed: %w", appID, WithReviewSelectorDiagnostic(err, "--subscription-id"))
-		}
-		if strings.EqualFold(selected.State, "MISSING_METADATA") {
-			return ReviewSubscriptionMissingMetadataError("", appID, selected.ID)
-		}
-		subVersionID, states, err := ResolveReviewSubscriptionVersion(ctx, client, selected.ID)
-		if err != nil {
-			return err
-		}
-		if subVersionID == "" {
-			return ReviewSubscriptionNoVersionError("", selected.ID, states)
-		}
-	}
-	for _, selector := range groupSelectors {
-		if _, err := resolveReviewSubscriptionGroupRecord(subscriptions, strings.TrimSpace(selector), "--subscription-group-id"); err != nil {
-			return fmt.Errorf("subscription group lookup for app %q failed: %w", appID, WithReviewSelectorDiagnostic(err, "--subscription-group-id"))
-		}
-	}
-	return nil
+	_, err = PlanReviewSubmitSubscriptions(ctx, client, appID, prepared.reuseSubmissionID, subscriptionSelectors, groupSelectors)
+	return err
 }
 
 // PlanReviewSubmitSubscriptions resolves repeatable --subscription-id and
@@ -996,28 +976,26 @@ func verifyOpenSubmissionIncludesSubscriptions(
 		return err
 	}
 
-	subVersionsCache := map[string][]string{}
-	subscriptionInOpenSubmission := func(subID string) (bool, error) {
-		versionIDs, ok := subVersionsCache[subID]
+	versionsBySubscription := map[string][]asc.Resource[asc.SubscriptionVersionAttributes]{}
+	// subscriptionInOpenSubmission reports whether the open submission holds
+	// the subscription and, if not, whether it has a version left to submit.
+	subscriptionInOpenSubmission := func(subID string) (included, submittable bool, err error) {
+		versions, ok := versionsBySubscription[subID]
 		if !ok {
-			versions, err := client.GetSubscriptionVersions(ctx, subID, asc.Limit[asc.SubscriptionVersionsOption](200))
+			resp, err := client.GetSubscriptionVersions(ctx, subID, asc.Limit[asc.SubscriptionVersionsOption](200))
 			if err != nil {
-				return false, fmt.Errorf("list versions of subscription %q: %w", subID, err)
+				return false, false, fmt.Errorf("list versions of subscription %q: %w", subID, err)
 			}
-			versionIDs = make([]string, 0, len(versions.Data))
-			for _, v := range versions.Data {
-				if trimmed := strings.TrimSpace(v.ID); trimmed != "" {
-					versionIDs = append(versionIDs, trimmed)
-				}
-			}
-			subVersionsCache[subID] = versionIDs
+			versions = resp.Data
+			versionsBySubscription[subID] = versions
 		}
-		for _, vID := range versionIDs {
-			if _, ok := openItems[ReviewItemKey(asc.ReviewSubmissionItemTypeSubscriptionVersion, vID)]; ok {
-				return true, nil
+		for _, version := range versions {
+			if _, ok := openItems[ReviewItemKey(asc.ReviewSubmissionItemTypeSubscriptionVersion, strings.TrimSpace(version.ID))]; ok {
+				return true, false, nil
 			}
+			submittable = submittable || slices.Contains(ReviewSubscriptionSubmittableVersionStates, version.Attributes.State)
 		}
-		return false, nil
+		return false, submittable, nil
 	}
 
 	for _, rawSelector := range subscriptionSelectors {
@@ -1029,7 +1007,7 @@ func verifyOpenSubmissionIncludesSubscriptions(
 		if err != nil {
 			return fmt.Errorf("subscription lookup for app %q failed: %w", appID, WithReviewSelectorDiagnostic(err, "--subscription-id"))
 		}
-		included, err := subscriptionInOpenSubmission(selected.ID)
+		included, _, err := subscriptionInOpenSubmission(selected.ID)
 		if err != nil {
 			return err
 		}
@@ -1055,15 +1033,26 @@ func verifyOpenSubmissionIncludesSubscriptions(
 		}
 		groupID := strings.TrimSpace(selectedGroup.GroupID)
 		groupIncluded := false
+		var missing []string
 		for _, sub := range FindReviewSubscriptionRecordsByGroup(subscriptions, groupID) {
-			included, err := subscriptionInOpenSubmission(sub.ID)
+			included, submittable, err := subscriptionInOpenSubmission(sub.ID)
 			if err != nil {
 				return err
 			}
 			if included {
 				groupIncluded = true
-				break
+			} else if submittable && !strings.EqualFold(sub.State, "MISSING_METADATA") {
+				missing = append(missing, strconv.Quote(sub.ID))
 			}
+		}
+		if groupIncluded && len(missing) > 0 {
+			return reviewSubmissionConflict(
+				fmt.Errorf(
+					"version %s is already in review submission %s (%s), which holds subscription group %q without subscription %s; cancel it with `asc submit cancel --version-id %q --confirm` before resubmitting with those subscriptions",
+					versionID, open.id, open.state, groupID, strings.Join(missing, ", "), versionID,
+				),
+				"--subscription-group-id",
+			)
 		}
 		if !groupIncluded {
 			return reviewSubmissionConflict(
