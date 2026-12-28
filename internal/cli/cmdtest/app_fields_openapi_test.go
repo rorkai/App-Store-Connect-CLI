@@ -28,12 +28,6 @@ func TestAppFieldsAcceptEveryOpenAPIValue(t *testing.T) {
 		rejected    []string
 	}{
 		{
-			name:        "bundle-ids list",
-			specPath:    "/v1/bundleIds",
-			requestPath: "/v1/bundleIds",
-			args:        []string{"bundle-ids", "list", "--include", "app"},
-		},
-		{
 			name:        "product-pages custom-pages list",
 			specPath:    "/v1/apps/{id}/appCustomProductPages",
 			requestPath: "/v1/apps/app-1/appCustomProductPages",

@@ -2,6 +2,7 @@ package bundleids
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"net/url"
@@ -42,7 +43,20 @@ Examples:
 		IDUsage: "Bundle ID",
 		IDType:  "bundleIds",
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			return client.GetBundleIDApp(ctx, id)
+			// Apple's /v1/bundleIds/{id}/app answers that the relationship does
+			// not exist, so find the app by its identifier.
+			bundle, err := client.GetBundleID(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			appID, err := shared.ResolveAppIDByExactBundleID(ctx, client, bundle.Data.Attributes.Identifier)
+			if errors.Is(err, asc.ErrNotFound) {
+				return nil, shared.WithDiagnostic(err, shared.DiagnosticResourceNotFound, "--id")
+			}
+			if err != nil {
+				return nil, err
+			}
+			return client.GetApp(ctx, appID)
 		},
 	})
 }
