@@ -33,7 +33,7 @@ func (e *landedUploadError) Unwrap() error { return e.err }
 
 const (
 	testFlightWaitTemplate       = "asc builds wait --app APP_ID --build-number BUILD_NUMBER --version VERSION --platform PLATFORM"
-	testFlightInfoTemplate       = "asc builds info --app APP_ID --build-number BUILD_NUMBER --version VERSION --platform PLATFORM --include buildBetaDetail"
+	testFlightInfoTemplate       = "asc builds info --app APP_ID --build-number BUILD_NUMBER --version VERSION --platform PLATFORM --include buildBetaDetail --output json"
 	testFlightComplianceTemplate = "asc builds update --app APP_ID --build-number BUILD_NUMBER --version VERSION --platform PLATFORM --uses-non-exempt-encryption ANSWER"
 	testFlightContinueTemplate   = "asc publish testflight --app APP_ID --build-number BUILD_NUMBER --version VERSION --platform PLATFORM --group GROUP_ID --wait"
 
@@ -78,7 +78,7 @@ func testFlightNextSteps(d *shared.Deps, fs *flag.FlagSet, appID, version, build
 	set := collectSetFlags(fs)
 	if uploadOnly {
 		if set[publishEncryptionFlag] {
-			info := renderPublishCommand(testFlightInfoTemplate, append(append([]string{"builds", "info"}, selector...), "--include", "buildBetaDetail"))
+			info := renderPublishCommand(testFlightInfoTemplate, append(append([]string{"builds", "info"}, selector...), "--include", "buildBetaDetail", "--output", "json"))
 			answer := renderPublishCommand(testFlightComplianceTemplate, append(append([]string{"builds", "update"}, selector...), "--"+publishEncryptionFlag, d.TypedFlagValue(fs.Lookup(publishEncryptionFlag))))
 			return fmt.Sprintf("Wait for it with `%s`, then read its export compliance answer with `%s`. Only if usesNonExemptEncryption has no value and externalBuildState is no longer PROCESSING, answer with `%s`.", wait, info, answer)
 		}
