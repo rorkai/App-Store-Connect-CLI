@@ -343,6 +343,9 @@ Examples:
 					webPasswordEnv,
 				), shared.DiagnosticInvalidInput, "--password")
 			}
+			if err := d.RejectBlankFlags(fs, "primary-locale", "platform", "version", "access"); err != nil {
+				return err
+			}
 			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, webAppCreateIfExistsModes...)
 			if err != nil {
 				return err

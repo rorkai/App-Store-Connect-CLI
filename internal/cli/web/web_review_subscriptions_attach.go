@@ -61,11 +61,10 @@ func validateReviewSubscriptionAttachDraftFlags(d *shared.Deps, fs *flag.FlagSet
 			return reviewSubscriptionDraftFlags{}, d.InvalidUsageErrorf("--%s belongs to the web-session flow; drop it with --review-items", name)
 		}
 	}
-	submissionID := *flags.submissionID
-	trimmedSubmissionID := strings.TrimSpace(submissionID)
-	if submissionID != "" && trimmedSubmissionID == "" {
-		return reviewSubscriptionDraftFlags{}, d.InvalidUsageError("--submission must not be blank")
+	if err := d.RejectBlankFlags(fs, "submission"); err != nil {
+		return reviewSubscriptionDraftFlags{}, err
 	}
+	trimmedSubmissionID := strings.TrimSpace(*flags.submissionID)
 	normalized, err := shared.NormalizeAppStoreVersionPlatform(*flags.platform)
 	if err != nil {
 		return reviewSubscriptionDraftFlags{}, shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--platform")
