@@ -329,6 +329,19 @@ func TestWebReviewSubscriptionsAttachReviewItems(t *testing.T) {
 			wantStderr: []string{"--submission and --platform require --review-items"},
 		},
 		{
+			name: "refuses an unknown --submission for a group that is already on a draft",
+			args: []string{"attach-group", "--group-id", "group-1", "--submission", "rs-other"},
+			register: func(reg *asctest.Registry) {
+				registerAttachLookups(reg)
+				registerAttachDrafts(reg, map[string]string{"rs-1": attachItemsBody("rs-1", "item-1", "ver-1")}, "rs-1")
+				reg.Register(asctest.GET("/v1/subscriptions/sub-1/versions", "limit=200"), asctest.JSON(http.StatusOK, attachVersionsBody("ver-1", "READY_FOR_REVIEW")))
+				reg.Register(asctest.GET("/v1/subscriptions/sub-3/versions", "limit=200"), asctest.JSON(http.StatusOK, attachVersionsBody("ver-3", "IN_REVIEW")))
+				reg.Register(asctest.GET("/v1/subscriptions/sub-4/versions", "limit=200"), asctest.JSON(http.StatusOK, attachVersionsBody("ver-4", "APPROVED")))
+			},
+			wantUsage:  true,
+			wantStderr: []string{"--submission must identify a READY_FOR_REVIEW review submission of --app"},
+		},
+		{
 			name: "first subscription removes what it added when a later item fails",
 			args: []string{"attach", "--subscription-id", "sub-1", "--submission", "rs-1"},
 			register: func(reg *asctest.Registry) {

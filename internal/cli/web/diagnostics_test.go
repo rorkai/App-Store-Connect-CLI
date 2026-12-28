@@ -212,25 +212,30 @@ func TestWebReviewShowInvalidInputExposesStructuredDiagnostics(t *testing.T) {
 }
 
 func TestChooseSubmissionForShowUnknownSubmissionExposesStructuredDiagnostic(t *testing.T) {
-	submissions := []webcore.ReviewSubmission{{ID: "submission-1", State: "COMPLETE"}}
+	for name, submissions := range map[string][]webcore.ReviewSubmission{
+		"other submission": {{ID: "submission-1", State: "COMPLETE"}},
+		"no submissions":   nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := chooseSubmissionForShow(submissions, "submission-404")
+			if err == nil {
+				t.Fatal("expected error")
+			}
+			if want := "submission \"submission-404\" was not found for this app"; err.Error() != want {
+				t.Fatalf("error = %q, want %q", err, want)
+			}
+			if errors.Is(err, flag.ErrHelp) {
+				t.Fatalf("error = %v, want non-usage failure contract", err)
+			}
 
-	_, _, err := chooseSubmissionForShow(submissions, "submission-404")
-	if err == nil {
-		t.Fatal("expected error")
-	}
-	if want := "submission \"submission-404\" was not found for this app"; err.Error() != want {
-		t.Fatalf("error = %q, want %q", err, want)
-	}
-	if errors.Is(err, flag.ErrHelp) {
-		t.Fatalf("error = %v, want non-usage failure contract", err)
-	}
-
-	diagnostic, ok := shared.DiagnosticFromError(err)
-	if !ok {
-		t.Fatalf("DiagnosticFromError(%v) found no metadata", err)
-	}
-	if diagnostic.Code != shared.DiagnosticResourceNotFound || diagnostic.Parameter != "--submission" {
-		t.Fatalf("diagnostic = %+v, want resource_not_found for --submission", diagnostic)
+			diagnostic, ok := shared.DiagnosticFromError(err)
+			if !ok {
+				t.Fatalf("DiagnosticFromError(%v) found no metadata", err)
+			}
+			if diagnostic.Code != shared.DiagnosticResourceNotFound || diagnostic.Parameter != "--submission" {
+				t.Fatalf("diagnostic = %+v, want resource_not_found for --submission", diagnostic)
+			}
+		})
 	}
 }
 

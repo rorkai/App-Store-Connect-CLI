@@ -581,9 +581,6 @@ func newerSubmission(a, b webcore.ReviewSubmission) bool {
 }
 
 func chooseSubmissionForShow(submissions []webcore.ReviewSubmission, preferredID string) (*webcore.ReviewSubmission, string, error) {
-	if len(submissions) == 0 {
-		return nil, "none", nil
-	}
 	preferredID = strings.TrimSpace(preferredID)
 	if preferredID != "" {
 		for i := range submissions {
@@ -597,6 +594,9 @@ func chooseSubmissionForShow(submissions []webcore.ReviewSubmission, preferredID
 			shared.DiagnosticResourceNotFound,
 			"--submission",
 		)
+	}
+	if len(submissions) == 0 {
+		return nil, "none", nil
 	}
 
 	var unresolved *webcore.ReviewSubmission
