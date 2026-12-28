@@ -296,6 +296,11 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			if strings.TrimSpace(*identitySHA256) != "" && identityInput == "" && privateKeyInput == "" {
 				return d.UsageError("--identity-sha256 requires --identity or --private-key")
 			}
+			if identityInput != "" {
+				if err := d.RejectBlankFlags(fs, "identity-sha256"); err != nil {
+					return err
+				}
+			}
 			if strings.TrimSpace(*identityPasswordFile) != "" && identityInput == "" && !*createMissingCertificate {
 				return d.UsageError("--identity-password-file requires --identity")
 			}
