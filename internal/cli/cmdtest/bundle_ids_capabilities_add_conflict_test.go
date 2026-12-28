@@ -31,12 +31,12 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 	}{
 		{
 			name:       "type the API cannot enable",
-			wantJSON:   "Developer portal",
+			wantJSON:   "asc web bundle-ids capabilities enable --bundle-id",
 			bundle:     "BUNDLE1234",
 			capability: "FAMILY_CONTROLS",
 			body:       fmt.Sprintf(notInEnum, "FAMILY_CONTROLS"),
 			want: fmt.Sprintf(wrongType, "FAMILY_CONTROLS") +
-				"Hint: The App Store Connect API does not accept FAMILY_CONTROLS (Apple lists the capability types it accepts above), and retrying with other flags or --if-exists does not change that. If FAMILY_CONTROLS is a capability the Apple Developer portal offers, enable it on this App ID there (Certificates, Identifiers & Profiles > Identifiers), then regenerate the provisioning profiles that use the App ID.\n",
+				`Hint: The App Store Connect API does not accept FAMILY_CONTROLS (Apple lists the capability types it accepts above), and retrying with other flags or --if-exists does not change that. If asc web bundle-ids capabilities list --bundle-id "BUNDLE1234" shows it, enable it through a web session with asc web bundle-ids capabilities enable --bundle-id "BUNDLE1234" --capability FAMILY_CONTROLS --confirm, or in the Apple Developer portal (Certificates, Identifiers & Profiles > Identifiers). Then regenerate the provisioning profiles that use the App ID.` + "\n",
 		},
 		{
 			name:       "misspelling of a type the API accepts",
@@ -49,30 +49,30 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 		},
 		{
 			name:       "longer name that starts with a type the API accepts",
-			wantJSON:   "Developer portal",
+			wantJSON:   "asc web bundle-ids capabilities enable --bundle-id",
 			bundle:     "BUNDLE1234",
 			capability: "HEALTHKIT_RECALIBRATE_ESTIMATES",
 			body:       fmt.Sprintf(notInEnum, "HEALTHKIT_RECALIBRATE_ESTIMATES"),
 			want: fmt.Sprintf(wrongType, "HEALTHKIT_RECALIBRATE_ESTIMATES") +
-				"Hint: The App Store Connect API does not accept HEALTHKIT_RECALIBRATE_ESTIMATES (Apple lists the capability types it accepts above), and retrying with other flags or --if-exists does not change that. If HEALTHKIT_RECALIBRATE_ESTIMATES is a capability the Apple Developer portal offers, enable it on this App ID there (Certificates, Identifiers & Profiles > Identifiers), then regenerate the provisioning profiles that use the App ID.\n",
+				`Hint: The App Store Connect API does not accept HEALTHKIT_RECALIBRATE_ESTIMATES (Apple lists the capability types it accepts above), and retrying with other flags or --if-exists does not change that. If asc web bundle-ids capabilities list --bundle-id "BUNDLE1234" shows it, enable it through a web session with asc web bundle-ids capabilities enable --bundle-id "BUNDLE1234" --capability HEALTHKIT_RECALIBRATE_ESTIMATES --confirm, or in the Apple Developer portal (Certificates, Identifiers & Profiles > Identifiers). Then regenerate the provisioning profiles that use the App ID.` + "\n",
 		},
 		{
 			name:       "longer lower-case hyphenated name that starts with a type the API accepts",
-			wantJSON:   "Developer portal",
+			wantJSON:   "asc web bundle-ids capabilities enable --bundle-id",
 			bundle:     "BUNDLE1234",
 			capability: "healthkit-recalibrate-estimates",
 			body:       fmt.Sprintf(notInEnum, "healthkit-recalibrate-estimates"),
 			want: fmt.Sprintf(wrongType, "healthkit-recalibrate-estimates") +
-				"Hint: The App Store Connect API does not accept HEALTHKIT-RECALIBRATE-ESTIMATES (Apple lists the capability types it accepts above), and retrying with other flags or --if-exists does not change that. If HEALTHKIT-RECALIBRATE-ESTIMATES is a capability the Apple Developer portal offers, enable it on this App ID there (Certificates, Identifiers & Profiles > Identifiers), then regenerate the provisioning profiles that use the App ID.\n",
+				`Hint: The App Store Connect API does not accept HEALTHKIT-RECALIBRATE-ESTIMATES (Apple lists the capability types it accepts above), and retrying with other flags or --if-exists does not change that. If asc web bundle-ids capabilities list --bundle-id "BUNDLE1234" shows it, enable it through a web session with asc web bundle-ids capabilities enable --bundle-id "BUNDLE1234" --capability HEALTHKIT-RECALIBRATE-ESTIMATES --confirm, or in the Apple Developer portal (Certificates, Identifiers & Profiles > Identifiers). Then regenerate the provisioning profiles that use the App ID.` + "\n",
 		},
 		{
 			name:       "longer hyphenated name that starts with a two-word type the API accepts",
-			wantJSON:   "Developer portal",
+			wantJSON:   "asc web bundle-ids capabilities enable --bundle-id",
 			bundle:     "BUNDLE1234",
 			capability: "APPLE-PAY-LATER",
 			body:       fmt.Sprintf(notInEnum, "APPLE-PAY-LATER"),
 			want: fmt.Sprintf(wrongType, "APPLE-PAY-LATER") +
-				"Hint: The App Store Connect API does not accept APPLE-PAY-LATER (Apple lists the capability types it accepts above), and retrying with other flags or --if-exists does not change that. If APPLE-PAY-LATER is a capability the Apple Developer portal offers, enable it on this App ID there (Certificates, Identifiers & Profiles > Identifiers), then regenerate the provisioning profiles that use the App ID.\n",
+				`Hint: The App Store Connect API does not accept APPLE-PAY-LATER (Apple lists the capability types it accepts above), and retrying with other flags or --if-exists does not change that. If asc web bundle-ids capabilities list --bundle-id "BUNDLE1234" shows it, enable it through a web session with asc web bundle-ids capabilities enable --bundle-id "BUNDLE1234" --capability APPLE-PAY-LATER --confirm, or in the Apple Developer portal (Certificates, Identifiers & Profiles > Identifiers). Then regenerate the provisioning profiles that use the App ID.` + "\n",
 		},
 		{
 			name:       "type rejection reported after another errors entry",
@@ -203,6 +203,16 @@ func TestBundleIDsCapabilitiesBundleIdentifier(t *testing.T) {
 			matches:    iosBundle + "," + macBundle,
 			wantCode:   cmd.ExitError,
 			wantStderr: "Error: bundle-ids capabilities add: 2 bundle IDs match \"com.example.app\"; pass --bundle with one of:\n  IOS1234567  com.example.app  IOS\n  MAC1234567  com.example.app  MAC_OS\n",
+		},
+		{
+			name:    "add names the resource ID in the web commands",
+			args:    []string{"add", "--capability", "FAMILY_CONTROLS"},
+			matches: iosBundle,
+			register: func(reg *asctest.Registry) {
+				reg.Register(asctest.POST("/v1/bundleIdCapabilities"), asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.TYPE","title":"An attribute in the provided entity has the wrong type","detail":"'FAMILY_CONTROLS' is not a valid value for the attribute 'capabilityType'. Expected one of: 'ICLOUD'"}]}`))
+			},
+			wantCode:   cmd.ExitConflict,
+			wantStderr: `If asc web bundle-ids capabilities list --bundle-id "IOS1234567" shows it, enable it through a web session with asc web bundle-ids capabilities enable --bundle-id "IOS1234567" --capability FAMILY_CONTROLS --confirm, or in the Apple Developer portal (Certificates, Identifiers & Profiles > Identifiers). Then regenerate the provisioning profiles that use the App ID.` + "\n",
 		},
 		{
 			name:       "list names the lookup when no bundle ID matches",
