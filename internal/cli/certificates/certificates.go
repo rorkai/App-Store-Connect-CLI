@@ -520,17 +520,27 @@ Examples:
 func readCSRContent(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "", err
+		return "", shared.ClassifyLocalFileError(err, "--csr", "")
 	}
-	return encodeCSRContent(data)
+	content, err := encodeCSRContent(data)
+	if err != nil {
+		return "", shared.ClassifyLocalFileError(fmt.Errorf("--csr %s: %w", path, err), "--csr", shared.DiagnosticFileInvalidFormat)
+	}
+	return content, nil
 }
 
 func encodeCSRContent(data []byte) (string, error) {
 	if len(bytes.TrimSpace(data)) == 0 {
 		return "", fmt.Errorf("CSR file is empty")
 	}
-	if block, _ := pem.Decode(data); block != nil {
-		return base64.StdEncoding.EncodeToString(block.Bytes), nil
+	for block, rest := pem.Decode(data); block != nil; block, rest = pem.Decode(rest) {
+		if block.Type == "CERTIFICATE REQUEST" || block.Type == "NEW CERTIFICATE REQUEST" {
+			return base64.StdEncoding.EncodeToString(block.Bytes), nil
+		}
+	}
+	// The file may hold a private key, which must never be uploaded.
+	if bytes.Contains(data, []byte("-----BEGIN ")) {
+		return "", fmt.Errorf("the file has no certificate signing request")
 	}
 	normalized := strings.Join(strings.Fields(string(data)), "")
 	if normalized == "" {
