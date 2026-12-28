@@ -1196,6 +1196,9 @@ Examples:
 						fmt.Fprintln(d.IO.ErrOut, message)
 					},
 				})
+				if run != nil && err == nil {
+					run.journal.SubmissionID = submitResult.SubmissionID
+				}
 				if attachment := submitResult.BuildAttachment; attachment != nil {
 					attached = attachment.Attached || attachment.AlreadyAttached
 					result.Attached = attached
@@ -1211,7 +1214,6 @@ Examples:
 				result.SubmissionID = submitResult.SubmissionID
 				result.Submitted = submitResult.SubmissionID != ""
 				if run != nil {
-					run.journal.SubmissionID = submitResult.SubmissionID
 					run.finish(publishPlanStepSubmitReview, submitResult.AlreadySubmitted, fmt.Sprintf("journaled submission %s no longer held the version", run.prior.SubmissionID))
 				}
 				result.Next = publishAppStoreNextCommand(d, resolvedPublishAppID, normalizedPlatform)

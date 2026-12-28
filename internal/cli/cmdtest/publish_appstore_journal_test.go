@@ -64,7 +64,9 @@ type publishJournalServer struct {
 	falseAppNotFound bool
 	legacySubmission string
 	appBundleID      string
-	buildState       string
+	// rejectedState, when set, is the processing state of build-42; an upload
+	// then creates build-43.
+	rejectedState string
 }
 
 func (s *publishJournalServer) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -94,13 +96,19 @@ func (s *publishJournalServer) RoundTrip(req *http.Request) (*http.Response, err
 		if s.uploadReadFails {
 			return jsonResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`)
 		}
-		return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleShortVersionString":"1.2.3","cfBundleVersion":"42","platform":"IOS"},"relationships":{"build":{"data":{"type":"builds","id":"build-42"}}}}}`)
+		uploadedBuild := "build-42"
+		if s.rejectedState != "" {
+			uploadedBuild = "build-43"
+		}
+		return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleShortVersionString":"1.2.3","cfBundleVersion":"42","platform":"IOS"},"relationships":{"build":{"data":{"type":"builds","id":"`+uploadedBuild+`"}}}}}`)
 	case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-42":
-		state := s.buildState
-		if state == "" || s.uploads > 0 {
-			state = "VALID"
+		state := "VALID"
+		if s.rejectedState != "" {
+			state = s.rejectedState
 		}
 		return jsonResponse(http.StatusOK, `{"data":{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"`+state+`"}}}`)
+	case s.rejectedState != "" && req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-43":
+		return jsonResponse(http.StatusOK, `{"data":{"type":"builds","id":"build-43","attributes":{"version":"42","processingState":"VALID"}}}`)
 	case req.Method == http.MethodGet && req.URL.Path == "/v1/preReleaseVersions":
 		return jsonResponse(http.StatusOK, `{"data":[{"type":"preReleaseVersions","id":"prv-1","attributes":{"version":"1.2.3","platform":"IOS"}}]}`)
 	case req.Method == http.MethodGet && req.URL.Path == "/v1/builds":
@@ -124,7 +132,15 @@ func (s *publishJournalServer) RoundTrip(req *http.Request) (*http.Response, err
 		}
 		return jsonResponse(http.StatusOK, `{"data":{"type":"builds","id":"`+s.versionBuild+`"}}`)
 	case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersions/version-1/relationships/build":
-		s.versionBuild = "build-42"
+		var body struct {
+			Data struct {
+				ID string `json:"id"`
+			} `json:"data"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+			t.Fatalf("decode build attachment: %v", err)
+		}
+		s.versionBuild = body.Data.ID
 		return jsonResponse(http.StatusNoContent, "")
 	case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionLocalizations":
 		return jsonResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-en","attributes":{"locale":"en-US","description":"Description","keywords":"keyword","supportUrl":"https://example.com/support","whatsNew":"Bug fixes"}}]}`)
@@ -375,7 +391,7 @@ func TestPublishAppStoreSubmitStopsAfterSubmitAndNamesNextCommand(t *testing.T) 
 func TestPublishAppStoreResumeUploadsAgainWhenAppleRejectedTheBuild(t *testing.T) {
 	for _, state := range []string{"FAILED", "INVALID"} {
 		t.Run(state, func(t *testing.T) {
-			server := &publishJournalServer{buildState: state}
+			server := &publishJournalServer{rejectedState: state}
 			journalPath, args := setupPublishJournalTest(t, server)
 			if err := os.MkdirAll(filepath.Dir(journalPath), 0o755); err != nil {
 				t.Fatal(err)
@@ -386,8 +402,8 @@ func TestPublishAppStoreResumeUploadsAgainWhenAppleRejectedTheBuild(t *testing.T
 			}
 
 			stdout, _, err := runRootWithDeps(t, stubClient(t, server), append(args, "--wait")...)
-			if err != nil || server.uploads != 1 {
-				t.Fatalf("err=%v, uploads=%d; want the replacement binary uploaded", err, server.uploads)
+			if err != nil || server.uploads != 1 || server.versionBuild != "build-43" {
+				t.Fatalf("err=%v, uploads=%d, version build=%q; want the replacement uploaded and attached", err, server.uploads, server.versionBuild)
 			}
 			step := parsePublishJournalReceipt(t, stdout).Steps[0]
 			if step.Status != "redone" || step.Reason != "App Store Connect could not process journaled build build-42 (processingState "+state+")" {
