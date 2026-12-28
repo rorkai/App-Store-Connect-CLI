@@ -61,6 +61,10 @@ func newWebRequestContextWith(ctx context.Context, d *shared.Deps) (context.Cont
 // returned cancel func is never nil, so it is safe to defer before checking err.
 // The password and two-factor prompts still read and write the terminal itself.
 func resolveWebSessionForCommandWith(ctx context.Context, d *shared.Deps, flags webSessionFlags) (*webcore.AuthSession, context.Context, context.CancelFunc, error) {
+	if err := d.RejectBlankFlags(flags.flagSet, "public-provider-id"); err != nil {
+		requestCtx, cancel := newWebRequestContextWith(ctx, d)
+		return nil, requestCtx, cancel, err
+	}
 	if flags.sessionFromEnv != nil && *flags.sessionFromEnv {
 		if err := refuseUnderWebBroker(d, "--session-from-env"); err != nil {
 			requestCtx, cancel := newWebRequestContextWith(ctx, d)

@@ -2133,6 +2133,9 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
+			if err := d.RejectBlankFlags(fs, "public-provider-id"); err != nil {
+				return err
+			}
 			selection := webcore.ProviderSelection{
 				ProviderID:        *providerID,
 				PublicProviderID:  *publicProviderID,

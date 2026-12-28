@@ -29,3 +29,21 @@ func TestBlankFlagsThatNarrowAWriteAreRefused(t *testing.T) {
 		})
 	}
 }
+
+// Without this, the command would run on the account's saved or default team.
+func TestBlankPublicProviderIDIsRefusedBeforeSignIn(t *testing.T) {
+	for _, args := range [][]string{
+		{"web", "auth", "login", "--apple-id", "user@example.com"},
+		{"web", "agreements", "status"},
+		{"web", "app-groups", "create", "--name", "Shared", "--identifier", "group.com.example.shared", "--confirm"},
+		{"web", "bundle-ids", "capabilities", "enable", "--bundle-id", "BUNDLE1234", "--capability", "ICLOUD", "--confirm"},
+	} {
+		t.Run(strings.Join(args[:3], " "), func(t *testing.T) {
+			isolateEmptyWebSessionCache(t)
+			stdout, stderr, code := runWithDeps(t, stubClient(t, asctest.NewRegistry(t)), append(args, "--public-provider-id", "")...)
+			if code != cmd.ExitUsage || stdout != "" || !strings.Contains(stderr, "--public-provider-id must not be empty") {
+				t.Fatalf("code=%d stdout=%q stderr=%q, want a refusal naming --public-provider-id", code, stdout, stderr)
+			}
+		})
+	}
+}
