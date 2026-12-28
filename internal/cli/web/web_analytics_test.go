@@ -456,10 +456,10 @@ func TestWebAnalyticsMetricsRejectedQueryNamesTheProblem(t *testing.T) {
 	}{
 		{
 			name: "unlisted measure and dimension", status: 400, settings: settings,
-			args:     []string{"--start", "2025-12-24", "--end", "2026-03-23", "--measures", "units,crashes,eventOpens,downloads", "--filter", "campaignId=a", "--filter", "country=US"},
-			want:     []string{"--measures downloads is not a measure Apple lists", "--filter country is not a dimension Apple lists", "redownloads"},
-			wantJSON: []string{"--measures has a key", "--filter has a dimension", "redownloads"},
-			notWant:  []string{"--end 2026", "--start 2025", "--frequency month"},
+			args:     []string{"--start", "2025-12-24", "--end", "2026-03-23", "--measures", "units,crashes,eventOpens,downloads", "--filter", "inAppEvent=a", "--filter", "country=US"},
+			want:     []string{"Possible reasons: --measures downloads is not a measure Apple lists", "--filter country is not a dimension Apple lists", "redownloads"},
+			wantJSON: []string{"Possible reasons: --measures has a key", "--filter has a dimension", "redownloads"},
+			notWant:  []string{"inAppEvent,country", "--end 2026", "--start 2025", "--frequency month"},
 		},
 		{
 			name: "dates and frequency", status: 452, settings: settings,
@@ -473,7 +473,7 @@ func TestWebAnalyticsMetricsRejectedQueryNamesTheProblem(t *testing.T) {
 			args:     []string{"--start", "2025-12-24", "--end", "2026-03-23", "--measures", "downloads"},
 			want:     []string{"Known --measures keys include", "--frequency"},
 			wantJSON: []string{"Known --measures keys include", "--frequency"},
-			notWant:  []string{"does not match"},
+			notWant:  []string{"Possible reasons"},
 		},
 		{
 			name: "server error", status: 500, settings: settings,

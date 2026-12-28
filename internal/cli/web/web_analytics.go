@@ -227,7 +227,9 @@ func analyticsQueryProblems(req webcore.AnalyticsMeasuresRequest, settings *webc
 		}
 	}
 	if len(settings.Dimensions) > 0 {
-		var used, listed []string
+		// Keys asc uses or recommends itself, so never name them.
+		listed := []string{"source", "campaignId", "inAppEvent", "appVersion", "inAppPurchase", "storefront", "subscriptionPlanId", "productPage", "peerGroupId"}
+		var used []string
 		for _, filter := range req.DimensionFilters {
 			key, _ := filter["dimensionKey"].(string)
 			used = append(used, key)
@@ -275,7 +277,8 @@ func withAnalyticsMetricsHint(err error, problems []string, problemsHint shared.
 		". Also check --filter, --frequency, --start, and --end. For cohort-* keys, use asc web analytics cohorts."
 	text := hint
 	if len(problems) > 0 {
-		text = "This query does not match Apple's analytics settings: " + strings.Join(problems, "; ") + ". " + hint
+		text = "Possible reasons: " + strings.Join(problems, "; ") + ". " + hint
+		problemsHint = "Possible reasons: " + problemsHint
 	}
 	return shared.WithRecoveryHints(err, text, problemsHint+hint)
 }
