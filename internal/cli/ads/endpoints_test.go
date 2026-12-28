@@ -1795,10 +1795,15 @@ func TestPlatformAppsReportValidation(t *testing.T) {
 			body: `{"timeRange":{"start":"2026-02-01","end":"2026-04-30","granularity":"MONTHLY"}}`,
 		},
 		{
-			name:    "monthly granularity under three months",
+			name: "monthly granularity across 90 days that end before three calendar months",
+			path: []string{"reports", "apps", "campaigns"},
+			body: `{"timeRange":{"start":"2026-06-01","end":"2026-08-29","granularity":"MONTHLY"}}`,
+		},
+		{
+			name:    "monthly granularity under 90 days and three months",
 			path:    []string{"reports", "apps", "campaigns"},
 			body:    `{"timeRange":{"start":"2026-02-01","end":"2026-04-29","granularity":"MONTHLY"}}`,
-			wantErr: "MONTHLY granularity requires a timeRange of at least 3 months",
+			wantErr: "MONTHLY granularity requires a timeRange of at least 90 days",
 		},
 		{
 			name: "daily granularity across 90 days",
