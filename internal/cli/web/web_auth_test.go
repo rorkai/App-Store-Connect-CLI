@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
@@ -510,6 +511,21 @@ func TestReadTwoFactorCodeFromCommand(t *testing.T) {
 		}
 		if code != "123456" {
 			t.Fatalf("expected code %q, got %q", "123456", code)
+		}
+	})
+
+	t.Run("does not wait for a process that keeps stdout open", func(t *testing.T) {
+		// The background cat holds stdout open until the test opens the pipe.
+		pipe := filepath.Join(t.TempDir(), "hold")
+		t.Setenv("HOLD_PIPE", pipe)
+		t.Cleanup(func() {
+			if release, err := os.OpenFile(pipe, os.O_WRONLY, 0); err == nil {
+				_ = release.Close()
+			}
+		})
+		code, err := readTwoFactorCodeFromCommand(context.Background(), `mkfifo "$HOLD_PIPE"; echo 123456; cat <"$HOLD_PIPE" &`)
+		if err != nil || code != "123456" {
+			t.Fatalf("code = %q, err = %v, want 123456", code, err)
 		}
 	})
 

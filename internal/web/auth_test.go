@@ -1792,6 +1792,28 @@ func generateSelfSignedCertPEM(t *testing.T) ([]byte, *x509.Certificate) {
 	return pem.EncodeToMemory(block), cert
 }
 
+func TestSubmitTwoFactorCodeReportsLostTrustAnswerAfterAcceptedCode(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/appleauth/auth/2sv/trust" {
+			panic(http.ErrAbortHandler)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+	session := &AuthSession{
+		Client:           newTestServerRoutedClient(t, server),
+		ServiceKey:       "service-key",
+		AppleIDSessionID: "session-id",
+		SCNT:             "scnt-token",
+		twoFactorMethod:  twoFactorMethodTrustedDevice,
+	}
+
+	err := SubmitTwoFactorCode(context.Background(), session, "123456")
+	if _, ok := errors.AsType[*TwoFactorFinalizationError](err); !ok || !errors.Is(err, io.EOF) {
+		t.Fatalf("error = %v, want a finalization failure that keeps the lost connection", err)
+	}
+}
+
 // A stale cached cookie jar makes the post-2FA App Store Connect session
 // bootstrap fail with 401 even though Apple already accepted the 2FA code.
 // The error must identify that as a finalization failure carrying the status.

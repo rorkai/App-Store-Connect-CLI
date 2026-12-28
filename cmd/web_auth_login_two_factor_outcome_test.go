@@ -68,7 +68,7 @@ func TestRunWebAuthLoginFailuresAreClassified(t *testing.T) {
 			authOptions:   http.StatusServiceUnavailable,
 			wantSignIn:    true,
 			wantExit:      ExitHTTPServiceUnavailable,
-			wantStderr:    "Error: web auth login failed: 2fa challenge setup failed: auth options failed: web api error (status 503)\n",
+			wantStderr:    "Error: web auth login failed: 2fa challenge setup failed: auth options failed: web api error (status 503)\nHint: Apple's sign-in service is unavailable or is throttling sign-ins. Wait several minutes, then run the command again; every attempt counts toward Apple's limit.\n",
 			wantOutcome:   telemetry.OutcomeAPIServerError,
 			wantDiagnosis: shared.DiagnosticRequestFailed,
 		},
