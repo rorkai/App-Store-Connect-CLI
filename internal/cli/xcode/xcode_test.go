@@ -1804,7 +1804,7 @@ func TestXcodeTimeoutFlagDeadlineNamesTimeoutFlag(t *testing.T) {
 			if !strings.Contains(runErr.Error(), tc.want) || !strings.Contains(runErr.Error(), "--timeout") {
 				t.Fatalf("error = %v, want %q naming --timeout", runErr, tc.want)
 			}
-			if hint := shared.JSONRecoveryHint(runErr); strings.Contains(tc.want, "uploaded") != strings.Contains(string(hint), "asc builds uploads list") {
+			if hint := shared.JSONRecoveryHint(runErr); strings.Contains(tc.want, "uploaded") != strings.Contains(hint, "asc builds uploads list") {
 				t.Fatalf("JSON hint = %q for %q", hint, tc.want)
 			}
 			if hint := errfmt.Classify(runErr).Hint; hint != "" {
