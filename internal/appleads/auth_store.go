@@ -93,9 +93,15 @@ func StoreCredentials(name string, credentials Credentials) error {
 	}
 	if !ShouldBypassKeychain() {
 		if err := storeInKeychain(name, payload); err == nil {
-			_ = removeFromConfigIfPresent(name)
-			if err := saveDefaultName(name, payload.OrgID, payload.AdAccountID); err != nil {
-				_, kept, _ := findCredentialInActiveConfig(name)
+			// Removing the last local profile would make adsConfigPath select
+			// the global config, so both changes use the path found first.
+			path, err := adsConfigPath()
+			if err == nil {
+				_ = removeFromConfigIfPresent(path, name)
+				err = saveDefaultName(path, name, payload.OrgID, payload.AdAccountID)
+			}
+			if err != nil {
+				_, kept, _ := findCredentialInConfig(name)
 				return &auth.DefaultProfileSaveError{Name: strings.TrimSpace(name), Err: err, ConfigEntryKept: kept}
 			}
 			return nil
@@ -171,12 +177,12 @@ func payloadFromCredentials(credentials Credentials, includePEM bool) (credentia
 // GetCredentialsWithSource resolves Apple Ads credentials by profile.
 func GetCredentialsWithSource(profile string) (Credentials, string, error) {
 	if strings.TrimSpace(profile) != "" {
-		if selected, ok, err := findCredentialInActiveConfig(profile); err != nil {
+		if selected, ok, err := findCredentialInConfig(profile); err != nil {
 			return Credentials{}, "", err
 		} else if ok {
 			return selected.Credentials, "config", nil
 		}
-	} else if selected, ok, err := findDefaultCredentialInActiveConfig(); err != nil {
+	} else if selected, ok, err := findDefaultCredentialInConfig(); err != nil {
 		return Credentials{}, "", err
 	} else if ok {
 		return selected.Credentials, "config", nil
@@ -210,7 +216,8 @@ func GetCredentialsWithSource(profile string) (Credentials, string, error) {
 	return selected.Credentials, "config", nil
 }
 
-// ListCredentials lists Apple Ads credentials.
+// ListCredentials lists Apple Ads credentials. A profile stored in both places
+// is listed from the config, which is the one GetCredentialsWithSource returns.
 func ListCredentials() ([]StoredCredential, error) {
 	var keychainCreds []StoredCredential
 	var keychainErr error
@@ -230,7 +237,7 @@ func ListCredentials() ([]StoredCredential, error) {
 	if keychainErr != nil || ShouldBypassKeychain() {
 		return normalizeDefaults(configCreds), nil
 	}
-	return normalizeDefaults(mergeCredentials(keychainCreds, configCreds)), nil
+	return normalizeDefaults(mergeCredentials(configCreds, keychainCreds)), nil
 }
 
 // RemoveCredentials removes one Apple Ads credential.
@@ -247,7 +254,10 @@ func RemoveCredentials(name string) error {
 			removed = true
 		}
 	}
-	configErr := removeFromConfigIfPresent(name)
+	path, configErr := adsConfigPath()
+	if configErr == nil {
+		configErr = removeFromConfigIfPresent(path, name)
+	}
 	if configErr == nil {
 		removed = true
 	}
@@ -260,7 +270,7 @@ func RemoveCredentials(name string) error {
 	if !removed {
 		return keyring.ErrKeyNotFound
 	}
-	return clearDefaultNameIf(name)
+	return clearDefaultNameIf(path, name)
 }
 
 // SetDefaultCredentials switches the default Apple Ads profile.
@@ -275,7 +285,11 @@ func SetDefaultCredentials(name string) error {
 	}
 	for _, cred := range credentials {
 		if cred.Name == name {
-			return saveDefaultName(name, cred.OrgID, cred.AdAccountID)
+			path, err := adsConfigPath()
+			if err != nil {
+				return err
+			}
+			return saveDefaultName(path, name, cred.OrgID, cred.AdAccountID)
 		}
 	}
 	return fmt.Errorf("credentials not found for profile %q", name)
@@ -460,11 +474,7 @@ func storeInConfigAt(name string, payload credentialPayload, path string) error 
 	})
 }
 
-func removeFromConfigIfPresent(name string) error {
-	path, err := adsConfigPath()
-	if err != nil {
-		return err
-	}
+func removeFromConfigIfPresent(path, name string) error {
 	return config.UpdateAt(context.Background(), path, func(cfg *config.Config, exists bool) error {
 		if !exists {
 			return config.ErrNotFound
@@ -506,11 +516,7 @@ func clearConfigCredentials() error {
 	})
 }
 
-func saveDefaultName(name, orgID, adAccountID string) error {
-	path, err := adsConfigPath()
-	if err != nil {
-		return err
-	}
+func saveDefaultName(path, name, orgID, adAccountID string) error {
 	return config.UpdateAt(context.Background(), path, func(cfg *config.Config, _ bool) error {
 		cfg.Ads.DefaultKeyName = strings.TrimSpace(name)
 		cfg.Ads.OrgID = strings.TrimSpace(orgID)
@@ -519,11 +525,7 @@ func saveDefaultName(name, orgID, adAccountID string) error {
 	})
 }
 
-func clearDefaultNameIf(name string) error {
-	path, err := adsConfigPath()
-	if err != nil {
-		return err
-	}
+func clearDefaultNameIf(path, name string) error {
 	return config.UpdateAt(context.Background(), path, func(cfg *config.Config, _ bool) error {
 		if cfg.Ads.DefaultKeyName == name {
 			cfg.Ads.DefaultKeyName = ""
@@ -542,31 +544,23 @@ func listFromConfig() ([]StoredCredential, error) {
 	return storedCredentialsFromConfig(cfg, path), nil
 }
 
-func findCredentialInActiveConfig(profile string) (StoredCredential, bool, error) {
-	path, err := config.Path()
-	if err != nil {
-		return StoredCredential{}, false, err
-	}
-	cfg, err := config.LoadAt(path)
+func findCredentialInConfig(profile string) (StoredCredential, bool, error) {
+	credentials, err := listFromConfig()
 	if err != nil {
 		if errors.Is(err, config.ErrNotFound) {
-			return StoredCredential{}, false, nil
+			err = nil
 		}
 		return StoredCredential{}, false, err
 	}
-	selected, ok := selectCredential(profile, storedCredentialsFromConfig(cfg, path))
+	selected, ok := selectCredential(profile, credentials)
 	return selected, ok, nil
 }
 
-func findDefaultCredentialInActiveConfig() (StoredCredential, bool, error) {
-	path, err := config.Path()
-	if err != nil {
-		return StoredCredential{}, false, err
-	}
-	cfg, err := config.LoadAt(path)
+func findDefaultCredentialInConfig() (StoredCredential, bool, error) {
+	cfg, _, err := loadConfigWithPath()
 	if err != nil {
 		if errors.Is(err, config.ErrNotFound) {
-			return StoredCredential{}, false, nil
+			err = nil
 		}
 		return StoredCredential{}, false, err
 	}
@@ -574,8 +568,7 @@ func findDefaultCredentialInActiveConfig() (StoredCredential, bool, error) {
 	if defaultName == "" {
 		return StoredCredential{}, false, nil
 	}
-	selected, ok := selectCredential(defaultName, storedCredentialsFromConfig(cfg, path))
-	return selected, ok, nil
+	return findCredentialInConfig(defaultName)
 }
 
 func storedCredentialsFromConfig(cfg *config.Config, path string) []StoredCredential {
@@ -697,6 +690,9 @@ func normalizeDefaults(credentials []StoredCredential) []StoredCredential {
 				return credentials
 			}
 		}
+		// The chosen default is missing. Another profile may belong to another
+		// ad account, so none takes its place.
+		return credentials
 	}
 	if len(credentials) == 1 {
 		credentials[0].IsDefault = true

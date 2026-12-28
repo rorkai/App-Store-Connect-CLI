@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -689,6 +690,130 @@ func TestStoreCredentialsReportsStoredKeyWhenDefaultCannotBeSaved(t *testing.T) 
 			}
 			if got, _, err := GetCredentialsWithSource("Work"); err != nil || got.KeyID != want {
 				t.Fatalf("profile selects key %q, %v; want %q", got.KeyID, err, want)
+			}
+		})
+	}
+}
+
+// useRepoAndGlobalAdsConfig enters a repository whose local config is local and
+// returns the global config path after saving global there.
+func useRepoAndGlobalAdsConfig(t *testing.T, local, global *config.Config) string {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("ASC_CONFIG_PATH", "")
+	globalPath, err := config.GlobalPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SaveAt(globalPath, global); err != nil {
+		t.Fatal(err)
+	}
+	repo := t.TempDir()
+	if err := config.SaveAt(filepath.Join(repo, ".asc", "config.json"), local); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(repo)
+	return globalPath
+}
+
+func configAdsCredential(name, adAccountID string) config.AdsCredential {
+	return config.AdsCredential{
+		Name: name, ClientID: "CLIENT", TeamID: "TEAM", KeyID: "KEY",
+		PrivateKeyPath: "/keys/ads.pem", OrgID: "10", AdAccountID: adAccountID,
+	}
+}
+
+func useAdsKeychain(t *testing.T, name, adAccountID string) {
+	t.Helper()
+	t.Setenv(adsBypassKeychainEnvVar, "")
+	data, err := json.Marshal(credentialPayload{
+		ClientID: "KEYCHAIN_CLIENT", TeamID: "TEAM", KeyID: "KEY", PrivateKeyPEM: "pem", AdAccountID: adAccountID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := map[string]keyring.Item{keyringKey(name): {Key: keyringKey(name), Data: data}}
+	original := openKeyring
+	openKeyring = func() (keyring.Keyring, error) { return fakeAdsKeyring{items: items}, nil }
+	t.Cleanup(func() { openKeyring = original })
+}
+
+func TestDefaultProfileIsNeverReplacedByAnotherAccount(t *testing.T) {
+	t.Run("global default inside a repo without Apple Ads config", func(t *testing.T) {
+		useRepoAndGlobalAdsConfig(t, &config.Config{AppID: "123"}, &config.Config{
+			Ads: config.AdsConfig{Keys: []config.AdsCredential{configAdsCredential("work", "111")}},
+		})
+		useAdsKeychain(t, "personal", "222")
+		if err := SetDefaultCredentials("work"); err != nil {
+			t.Fatal(err)
+		}
+		creds, source, err := GetCredentialsWithSource("")
+		if err != nil || creds.Profile != "work" || creds.AdAccountID != "111" || source != "config" {
+			t.Fatalf("credentials = %+v from %q, error %v; want work for account 111", creds, source, err)
+		}
+	})
+	t.Run("default missing from every store", func(t *testing.T) {
+		configPath := filepath.Join(t.TempDir(), "config.json")
+		t.Setenv("ASC_CONFIG_PATH", configPath)
+		if err := config.SaveAt(configPath, &config.Config{Ads: config.AdsConfig{DefaultKeyName: "work"}}); err != nil {
+			t.Fatal(err)
+		}
+		useAdsKeychain(t, "personal", "222")
+		if creds, _, err := GetCredentialsWithSource(""); !errors.Is(err, ErrDefaultCredentialsNotFound) {
+			t.Fatalf("credentials = %+v, error %v; want ErrDefaultCredentialsNotFound", creds, err)
+		}
+	})
+}
+
+func TestListCredentialsReturnsTheCredentialCommandsUse(t *testing.T) {
+	useRepoAndGlobalAdsConfig(t, &config.Config{AppID: "123"}, &config.Config{
+		Ads: config.AdsConfig{DefaultKeyName: "shared", Keys: []config.AdsCredential{configAdsCredential("shared", "111")}},
+	})
+	useAdsKeychain(t, "shared", "222")
+	for _, profile := range []string{"", "shared"} {
+		used, _, err := GetCredentialsWithSource(profile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed, err := ListCredentials()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if used.AdAccountID != "111" || len(listed) != 1 || !listed[0].IsDefault || listed[0].Credentials != used {
+			t.Fatalf("profile %q: listed %+v, commands use %+v", profile, listed, used)
+		}
+	}
+}
+
+func TestLocalProfileChangesLeaveGlobalDefaultAlone(t *testing.T) {
+	tests := map[string]func(t *testing.T) error{
+		"logout of the last local profile": func(t *testing.T) error {
+			t.Setenv(adsBypassKeychainEnvVar, "1")
+			return RemoveCredentials("work")
+		},
+		"login that moves the last local profile to the keychain": func(t *testing.T) error {
+			useAdsKeychain(t, "unrelated", "222")
+			return StoreCredentials("work", testAdsCredentials())
+		},
+	}
+	for name, change := range tests {
+		t.Run(name, func(t *testing.T) {
+			global := config.AdsConfig{
+				DefaultKeyName: "work", OrgID: "10", AdAccountID: "111",
+				Keys: []config.AdsCredential{configAdsCredential("work", "111"), configAdsCredential("other", "333")},
+			}
+			globalPath := useRepoAndGlobalAdsConfig(t, &config.Config{
+				Ads: config.AdsConfig{DefaultKeyName: "work", Keys: []config.AdsCredential{configAdsCredential("work", "444")}},
+			}, &config.Config{Ads: global})
+			if err := change(t); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := config.LoadAt(globalPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(cfg.Ads, global) {
+				t.Fatalf("global Apple Ads config = %+v, want %+v", cfg.Ads, global)
 			}
 		})
 	}
