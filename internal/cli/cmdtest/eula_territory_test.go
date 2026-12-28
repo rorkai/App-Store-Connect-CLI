@@ -2,7 +2,6 @@ package cmdtest
 
 import (
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
@@ -50,7 +49,5 @@ func TestEULAViewReportsAppWithoutCustomEULA(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run error: %v", err)
 	}
-	if got := strings.TrimSpace(stdout); got != body {
-		t.Fatalf("stdout = %s, want %s", got, body)
-	}
+	assertJSONDocumentEqual(t, []byte(stdout), []byte(body))
 }
