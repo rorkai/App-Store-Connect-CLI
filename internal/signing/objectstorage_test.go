@@ -677,21 +677,35 @@ func TestObjectStorageRotationSettlesAnAddedArtifact(t *testing.T) {
 		name       string
 		addAfter   func(key string) bool
 		added      []byte
+		failPage   bool
 		wantErrors []string
 		rotated    bool
 		staged     int
 	}{
 		{name: "while staging", addAfter: staging, added: encrypt(objectTestNext), wantErrors: []string{addedKey, "no live artifact was changed"}},
 		{name: "current password", addAfter: swapping, added: encrypt(objectTestPassword), wantErrors: []string{addedKey, "every artifact still uses the current password"}},
+		{name: "current password in an incomplete listing", addAfter: swapping, added: encrypt(objectTestPassword), failPage: true, wantErrors: []string{addedKey, "could not be listed completely"}, rotated: true, staged: len(objectRotationPaths)},
 		{name: "new password", addAfter: swapping, added: encrypt(objectTestNext), rotated: true},
 		{name: "another password", addAfter: swapping, added: encrypt("another password"), wantErrors: []string{addedKey, "rotation is not confirmed"}, rotated: true, staged: len(objectRotationPaths)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			fake := newObjectTestServer(t)
 			remote, local, previous := seedObjectRotation(t, fake, objectRotationPaths)
+			var added atomic.Bool
+			var pages atomic.Int32
 			fake.AfterRequest = func(method, key string) {
 				if method == http.MethodPut && test.addAfter(key) {
 					fake.Put(addedKey, test.added)
+					added.Store(true)
+				}
+			}
+			if test.failPage {
+				fake.PageSize = 2*len(objectRotationPaths) - 1
+				fake.BeforeRequest = func(_, key string) int {
+					if key == "" && added.Load() && pages.Add(1) == 2 {
+						return http.StatusForbidden
+					}
+					return 0
 				}
 			}
 

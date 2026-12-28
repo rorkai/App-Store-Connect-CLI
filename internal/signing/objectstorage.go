@@ -504,13 +504,18 @@ func (s *ObjectStorageStore) PublishRotation(ctx context.Context, store Artifact
 		allCurrent = allCurrent && current
 	}
 	if len(notNew) > 0 {
-		if allCurrent {
+		// Artifacts beyond a failed listing may already use the new password.
+		if allCurrent && listErr == nil {
 			return ObjectStorageRotationReport{}, s.rollBackRotation(ctx, addedArtifactError(notNew[0]), swapped, nil, previous, staged, rotationID)
 		}
+		incomplete := ""
+		if listErr != nil {
+			incomplete = "; there may be more, because the store could not be listed completely: " + listErr.Error()
+		}
 		return ObjectStorageRotationReport{}, fmt.Errorf(
-			"rotation is not confirmed: every fetched artifact now uses the new password, but these artifacts were added meanwhile and could not be opened with it: %s; nothing was rolled back, so check them and push them again with the new password. "+
+			"rotation is not confirmed: every fetched artifact now uses the new password, but these artifacts were added meanwhile and could not be opened with it: %s%s; nothing was rolled back, so check them and push them again with the new password. "+
 				"The new-password ciphertext of every fetched artifact stays at <key>%s%s; delete those staged objects afterwards",
-			strings.Join(notNew, ", "), objectStorageStagedMarker, rotationID,
+			strings.Join(notNew, ", "), incomplete, objectStorageStagedMarker, rotationID,
 		)
 	}
 	for _, entry := range swapped {
