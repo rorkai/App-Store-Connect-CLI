@@ -1228,26 +1228,30 @@ func TestReconcileReusesProfileWithAssociatedDomainsWildcard(t *testing.T) {
 
 func TestPlanSigningTargetUsesVerifiedProfileForSettingConstrainedEntitlements(t *testing.T) {
 	target := signingTarget{BundleID: "com.example.app", Entitlements: map[string]any{
-		"com.apple.developer.team-identifier":   "TEAM1",
-		"com.apple.security.application-groups": []any{"group.com.example.shared"},
-		"com.example.level":                     json.Number("2"), // as read back from a saved plan
+		"com.apple.developer.team-identifier":              "TEAM1",
+		"com.apple.security.application-groups":            []any{"group.com.example.shared"},
+		"com.apple.developer.icloud-container-environment": "Production",
+		"com.example.level":                                json.Number("2"), // as read back from a saved plan
 	}}
 	for _, test := range []struct {
 		name         string
 		profileGroup string
+		environments []string
 		wantAction   string
 		wantBlocked  bool
 	}{
-		{"profile contains the signed group", "group.com.example.shared", actionDownloadProfile, false},
-		{"profile lacks the signed group", "group.com.example.other", actionCreateProfile, true},
+		{"profile grants every signed value", "group.com.example.shared", []string{"Development", "Production"}, actionDownloadProfile, false},
+		{"profile lacks the signed group", "group.com.example.other", []string{"Development", "Production"}, actionCreateProfile, true},
+		{"profile lacks the signed iCloud environment", "group.com.example.shared", []string{"Development"}, actionCreateProfile, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			account := &reconcileProfileAccount{
 				profiles: []asc.Resource[asc.ProfileAttributes]{reconcileTestProfile("profile-1", reconcileTestProfileName, asc.ProfileStateActive, "2100-01-01T00:00:00Z")},
 				entitlements: map[string]any{
-					"com.apple.developer.team-identifier":   "TEAM1",
-					"com.apple.security.application-groups": []string{test.profileGroup},
-					"com.example.level":                     2,
+					"com.apple.developer.team-identifier":              "TEAM1",
+					"com.apple.security.application-groups":            []string{test.profileGroup},
+					"com.apple.developer.icloud-container-environment": test.environments,
+					"com.example.level":                                2,
 				},
 			}
 			client, plan, devices := newReconcileProfileAccountClient(t, account)
