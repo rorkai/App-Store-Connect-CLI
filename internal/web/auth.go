@@ -138,6 +138,7 @@ type AuthSession struct {
 	cachedGeneration string
 	cachedSource     CachedSessionSource
 	cachedSession    *persistedSession
+	savedProvider    *AuthSession
 	persistMu        sync.Mutex
 
 	// Prepared 2FA delivery state so callers can request code delivery before prompting.

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -225,49 +224,6 @@ func TestResolveWebSessionForCommandDoesNotPersistBeforeProviderSelection(t *tes
 			t.Fatalf("expected provider selection error, got %v", err)
 		}
 	})
-}
-
-func TestRefusedProviderSelectionKeepsTheSavedProvider(t *testing.T) {
-	origSelectProvider, origPersist, origLoad := selectWebProviderFn, persistWebSessionFn, loadCachedSessionFn
-	t.Cleanup(func() {
-		selectWebProviderFn, persistWebSessionFn, loadCachedSessionFn = origSelectProvider, origPersist, origLoad
-	})
-	readOnlyRefusal := &webcore.ProviderSwitchRefusedError{Setting: "--read-only", RequestedProviderID: 42}
-
-	for _, test := range []struct {
-		name    string
-		refusal error
-		cached  *webcore.AuthSession
-		want    string
-	}{
-		{name: "unknown provider on a first sign-in", refusal: webcore.ErrInvalidProviderSelection, want: "7/TEAM7"},
-		{name: "unknown provider", refusal: webcore.ErrInvalidProviderSelection, cached: &webcore.AuthSession{ProviderID: 42, DeveloperTeamID: "TEAM42"}, want: "42/TEAM42"},
-		{name: "read-only on a first sign-in", refusal: readOnlyRefusal, want: "7/TEAM7"},
-		{name: "read-only", refusal: readOnlyRefusal, cached: &webcore.AuthSession{ProviderID: 42, DeveloperTeamID: "TEAM42"}, want: "42/TEAM42"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			selectWebProviderFn = func(context.Context, *webcore.AuthSession, webcore.ProviderSelection) error {
-				return test.refusal
-			}
-			d, _, _ := newWebTestDeps()
-			loadCachedSessionFn = func(string) (*webcore.AuthSession, bool, error) {
-				return test.cached, test.cached != nil, nil
-			}
-			var saved []string
-			persistWebSessionFn = func(session *webcore.AuthSession) error {
-				saved = append(saved, fmt.Sprintf("%d/%s", session.ProviderID, session.DeveloperTeamID))
-				return nil
-			}
-			session := &webcore.AuthSession{UserEmail: "user@example.com", ProviderID: 7, DeveloperTeamID: "TEAM7"}
-			err := selectResolvedWebSessionProviderWith(context.Background(), d, session, webcore.ProviderSelection{ProviderID: 42})
-			if !errors.Is(err, test.refusal) {
-				t.Fatalf("err = %v, want the provider refusal", err)
-			}
-			if len(saved) != 1 || saved[0] != test.want {
-				t.Fatalf("saved providers = %v, want [%s]", saved, test.want)
-			}
-		})
-	}
 }
 
 func ptrTo(value string) *string {

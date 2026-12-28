@@ -1474,6 +1474,8 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 				if err := restoreCachedWebProvider(ctx, d, session, expiredCachedSession, refuseProviderSwitchUnder); err != nil {
 					return nil, "", false, err
 				}
+			} else {
+				session.RememberSavedProvider(expiredCachedSession)
 			}
 			if opts.persistAutoReauth != nil {
 				opts.persistAutoReauth(session)
@@ -1727,6 +1729,8 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 		if err := restoreCachedWebProvider(ctx, d, session, cachedProviderSession, refuseProviderSwitchUnder); err != nil {
 			return nil, "", err
 		}
+	} else {
+		session.RememberSavedProvider(cachedProviderSession)
 	}
 	if opts.persistFresh != nil {
 		if err := opts.persistFresh(session); err != nil {
@@ -1897,8 +1901,8 @@ func reportProviderSwitchRefusal(d *shared.Deps, refused *webcore.ProviderSwitch
 	return &shared.HintedError{Err: refused, Hint: hint}
 }
 
-const providerSelectionHint = "--public-provider-id takes an App Store Connect provider GUID, not a Developer team ID. " +
-	"The error text lists the account's providers, and asc web auth status prints the IDs of the current one. " +
+const providerSelectionHint = "--public-provider-id takes an App Store Connect provider GUID and --provider-id its numeric ID; a Developer team ID is neither. " +
+	"asc web auth status prints both for the current provider. " +
 	"To choose a Developer Portal team, pass --developer-team to the commands that have it."
 
 func selectResolvedWebSessionProviderWith(ctx context.Context, d *shared.Deps, session *webcore.AuthSession, selection webcore.ProviderSelection) error {
@@ -1940,14 +1944,7 @@ func selectResolvedWebSessionProviderWith(ctx context.Context, d *shared.Deps, s
 // sign in to another provider than the account was saved on; the cache keeps
 // the saved one, or the next command would run on Apple's choice.
 func persistSessionOnSavedProvider(d *shared.Deps, session *webcore.AuthSession) {
-	saved, _, err := loadCachedSessionFn(session.UserEmail)
-	if err != nil {
-		printSessionCacheWriteWarningWith(d, err)
-		return
-	}
-	if saved != nil && saved.ProviderID != 0 {
-		session.ProviderID, session.DeveloperTeamID = saved.ProviderID, saved.DeveloperTeamID
-	}
+	session.ReturnToSavedProvider()
 	printSessionCacheWriteWarningWith(d, persistWebSessionFn(session))
 }
 
