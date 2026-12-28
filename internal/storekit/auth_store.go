@@ -83,7 +83,7 @@ func StoreCredentials(name string, credentials Credentials) error {
 			// Removing the last local profile would make storeKitConfigPath
 			// select the global config, so the path is found first.
 			path, err := storeKitConfigPath()
-			_ = removeFromConfigIfPresent(name)
+			_ = removeFromConfigIfPresent(name, true)
 			if err == nil {
 				err = saveDefaultNameAt(name, path)
 			}
@@ -283,7 +283,7 @@ func RemoveCredentials(name string) error {
 			removed = true
 		}
 	}
-	configErr := removeFromConfigIfPresent(name)
+	configErr := removeFromConfigIfPresent(name, false)
 	if configErr == nil {
 		removed = true
 	}
@@ -481,7 +481,10 @@ func storeInConfigAt(name string, payload credentialPayload, path string) error 
 	})
 }
 
-func removeFromConfigIfPresent(name string) error {
+// removeFromConfigIfPresent removes a credential from the active and the global
+// config. keepDefault is for a credential that moved to the keychain: each file
+// it was the default of still names it as the default.
+func removeFromConfigIfPresent(name string, keepDefault bool) error {
 	paths, err := configStoragePaths()
 	if err != nil {
 		return err
@@ -489,7 +492,7 @@ func removeFromConfigIfPresent(name string) error {
 	removed := false
 	var mutationErrors []error
 	for _, path := range paths {
-		err := removeFromConfigAtIfPresent(name, path)
+		err := removeFromConfigAtIfPresent(name, path, keepDefault)
 		if err == nil {
 			removed = true
 			continue
@@ -508,7 +511,7 @@ func removeFromConfigIfPresent(name string) error {
 	return nil
 }
 
-func removeFromConfigAtIfPresent(name, path string) error {
+func removeFromConfigAtIfPresent(name, path string, keepDefault bool) error {
 	return config.UpdateAt(context.Background(), path, func(cfg *config.Config, exists bool) error {
 		if !exists {
 			return config.ErrNotFound
@@ -526,7 +529,7 @@ func removeFromConfigAtIfPresent(name, path string) error {
 			return keyring.ErrKeyNotFound
 		}
 		cfg.StoreKit.Keys = filtered
-		if cfg.StoreKit.DefaultKeyName == name {
+		if !keepDefault && cfg.StoreKit.DefaultKeyName == name {
 			cfg.StoreKit.DefaultKeyName = ""
 		}
 		return nil

@@ -267,3 +267,58 @@ func TestAuthLoginNamesTheDefaultProfileItReplaces(t *testing.T) {
 		})
 	}
 }
+
+// Storing the only profile of a repo config in the keychain empties that config.
+// The default still belongs there, and the global config that other folders use
+// keeps its own, also when that is a profile with the same name.
+func TestAuthLoginKeepsTheDefaultOfEachConfig(t *testing.T) {
+	keyPath := writeTempECDSAKeyFile(t)
+	for _, globalDefault := range []string{"work", "client"} {
+		t.Run("global default "+globalDefault, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			isolateLoginEnv(t, home)
+			t.Setenv("ASC_CONFIG_PATH", "")
+			t.Setenv("ASC_BYPASS_KEYCHAIN", "0")
+			t.Chdir(t.TempDir())
+			t.Cleanup(authsvc.SetKeyringForTest(keyring.NewArrayKeyring(nil)))
+			globalPath, err := config.GlobalPath()
+			if err != nil {
+				t.Fatal(err)
+			}
+			repoPath, err := config.LocalPath()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defaults := map[string]string{globalPath: globalDefault, repoPath: "client"}
+			for path, name := range defaults {
+				if err := authsvc.StoreCredentialsConfigAt(name, defaultNameTestKeyID, defaultNameTestIssuerID, keyPath, path); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			d := newAuthTestDeps()
+			cmd := newAuthLoginCommand(d)
+			if err := cmd.FlagSet.Parse([]string{"--name", "client", "--key-id", defaultNameTestKeyID, "--issuer-id", defaultNameTestIssuerID, "--private-key", keyPath, "--skip-validation"}); err != nil {
+				t.Fatal(err)
+			}
+			stdout, _ := captureAuthOutput(t, d, func() { err = cmd.Exec(context.Background(), nil) })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(stdout, "Default profile") {
+				t.Errorf("login reports a change although 'client' was already the default here: %q", stdout)
+			}
+			for path, name := range defaults {
+				cfg, err := config.LoadAt(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if cfg.DefaultKeyName != name {
+					t.Errorf("default in %s = %q, want %q", path, cfg.DefaultKeyName, name)
+				}
+			}
+		})
+	}
+}

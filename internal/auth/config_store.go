@@ -38,7 +38,10 @@ func clearConfigCredentialsAt(path string) error {
 	})
 }
 
-func removeFromConfigIfPresent(name string, includeGlobal bool) error {
+// removeFromConfigIfPresent removes a credential from the config files that
+// configCleanupPaths returns. keepDefault is for a credential that moved to the
+// keychain: each file it was the default of still names it as the default.
+func removeFromConfigIfPresent(name string, includeGlobal, keepDefault bool) error {
 	paths, err := configCleanupPaths(includeGlobal)
 	if err != nil {
 		return err
@@ -48,9 +51,13 @@ func removeFromConfigIfPresent(name string, includeGlobal bool) error {
 	err = config.UpdateAllAt(context.Background(), paths, func(cfgs []*config.Config, exists []bool) error {
 		removed, missingCredential = false, false
 		for i, cfg := range cfgs {
+			isDefault := strings.TrimSpace(cfg.DefaultKeyName) == name
 			// A missing config file holds no matching credential.
 			if exists[i] && removeCredentialFromConfig(cfg, name) {
 				removed = true
+				if keepDefault && isDefault {
+					cfg.DefaultKeyName = name
+				}
 			} else {
 				missingCredential = true
 			}
@@ -466,10 +473,14 @@ func SetDefaultCredentials(name string) error {
 }
 
 func saveDefaultName(name string) error {
-	_, path, err := loadDefaultNameConfig()
-	if err != nil && !errors.Is(err, config.ErrNotFound) {
+	path, err := ConfigStorePath()
+	if err != nil {
 		return err
 	}
+	return saveDefaultNameAt(name, path)
+}
+
+func saveDefaultNameAt(name, path string) error {
 	return config.UpdateAt(context.Background(), path, func(cfg *config.Config, _ bool) error {
 		setDefaultName(cfg, name)
 		return nil

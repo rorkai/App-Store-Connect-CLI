@@ -431,7 +431,7 @@ func RemoveCredentialsWithOptions(name string, opts RemoveOptions) error {
 		}
 	}
 
-	configErr := removeFromConfigIfPresent(name, opts.IncludeGlobalConfig)
+	configErr := removeFromConfigIfPresent(name, opts.IncludeGlobalConfig, false)
 	if configErr != nil &&
 		!errors.Is(configErr, config.ErrNotFound) &&
 		!errors.Is(configErr, keyring.ErrKeyNotFound) {
