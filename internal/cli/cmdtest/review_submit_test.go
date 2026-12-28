@@ -364,7 +364,16 @@ func TestReviewSubmitRefusesApprovedVersionBeforeCreatingSubmission(t *testing.T
 			body:     `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.2.3","appStoreState":"PENDING_DEVELOPER_RELEASE","appVersionState":"PENDING_DEVELOPER_RELEASE"}}]}`,
 			mode:     "--dry-run",
 			wantErr:  "version 1.2.3 (version-1) is PENDING_DEVELOPER_RELEASE",
-			wantHint: `asc versions release --version-id "version-1" --confirm`,
+			wantHint: `asc versions view --version-id "version-1" --include-build`,
+		},
+		{
+			name:     "legacy state only",
+			selector: []string{"--version-id", "version-1"},
+			read:     byID,
+			body:     `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.2.3","appStoreState":"PREORDER_READY_FOR_SALE"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`,
+			mode:     "--dry-run",
+			wantErr:  "version 1.2.3 (version-1) is PREORDER_READY_FOR_SALE",
+			wantHint: `asc versions view --version-id "version-1"`,
 		},
 	}
 	for _, test := range tests {
@@ -372,12 +381,6 @@ func TestReviewSubmitRefusesApprovedVersionBeforeCreatingSubmission(t *testing.T
 			reg := asctest.NewRegistry(t)
 			reg.Register(test.read, asctest.JSON(http.StatusOK, test.body))
 			reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionSubmission"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
-			reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US","description":"Description","keywords":"keyword","supportUrl":"https://example.com/support","whatsNew":"Fixes"}}]}`))
-			reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[appStoreState]=READY_FOR_SALE,DEVELOPER_REMOVED_FROM_SALE,REMOVED_FROM_SALE", "filter[platform]=IOS", "limit=1"), asctest.JSON(http.StatusOK, `{"data":[]}`))
-			reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[appVersionState]=READY_FOR_DISTRIBUTION", "filter[platform]=IOS", "limit=1"), asctest.JSON(http.StatusOK, `{"data":[]}`))
-			reg.Register(asctest.GET("/v1/apps/app-1/subscriptionGroups", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
-			registerSubmitPreflightAppInfos(reg, completeAgeRatingAttributes)
-			reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "filter[state]=UNRESOLVED_ISSUES,WAITING_FOR_REVIEW,IN_REVIEW", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 
 			args := append([]string{"review", "submit", "--app", "app-1", "--build-id", "build-1", test.mode}, test.selector...)
 			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), args...)

@@ -217,6 +217,11 @@ Examples:
 					}, nil
 				}
 
+				if existingSubmissionID == "" {
+					if err := submitcli.RequireVersionNotApproved(resolvedAppID, resolvedVersionID, versionString, effectivePlatform, versionState); err != nil {
+						return reviewSubmitResult{}, err
+					}
+				}
 				if err := submitcli.SubmissionLocalizationPreflightWithTimeout(ctx, d, client, resolvedAppID, resolvedVersionID, effectivePlatform, requestTimeout, "asc review submit"); err != nil {
 					return reviewSubmitResult{}, err
 				}
@@ -230,8 +235,6 @@ Examples:
 				submitResult, err := submitcli.SubmitResolvedVersionWith(ctx, d, client, submitcli.SubmitResolvedVersionOptions{
 					AppID:                      resolvedAppID,
 					VersionID:                  resolvedVersionID,
-					VersionString:              versionString,
-					VersionState:               versionState,
 					BuildID:                    buildID,
 					Platform:                   effectivePlatform,
 					SubscriptionIDs:            *subscriptionIDs,
