@@ -254,13 +254,15 @@ Examples:
 
 			envFilePaths := make([]string, len(envFiles))
 			for i, path := range envFiles {
-				if envFilePaths[i], err = d.Abs(path); err != nil {
-					return fmt.Errorf("workflow run: resolve path: %w", err)
-				}
+				envFilePaths[i] = d.OSPath(path)
 			}
 			fileEnv, err := wf.LoadEnvFiles(envFilePaths)
 			if err != nil {
 				return d.UsageErr(fmt.Errorf("--env-file: %w", err))
+			}
+
+			if envFilePaths, err = absoluteEnvFiles(d, envFiles); err != nil {
+				return fmt.Errorf("workflow run: resolve path: %w", err)
 			}
 
 			progressSet := shared.FlagProvided(fs, "progress-file")
@@ -303,6 +305,32 @@ Examples:
 			return printJSON(d.IO.Out, result, *pretty)
 		},
 	}
+}
+
+// absoluteEnvFiles returns paths that open the same files from any folder. A
+// path with ".." is not cleaned, because the element before it can be a
+// symbolic link.
+func absoluteEnvFiles(d *shared.Deps, paths []string) ([]string, error) {
+	absolute := make([]string, len(paths))
+	for i, path := range paths {
+		switch {
+		case filepath.IsAbs(path):
+			absolute[i] = path
+		case strings.Contains(path, ".."):
+			wd, err := d.Getwd()
+			if err != nil {
+				return nil, err
+			}
+			absolute[i] = wd + string(filepath.Separator) + path
+		default:
+			resolved, err := d.Abs(path)
+			if err != nil {
+				return nil, err
+			}
+			absolute[i] = resolved
+		}
+	}
+	return absolute, nil
 }
 
 func workflowValidateCommand(d *shared.Deps) *ffcli.Command {

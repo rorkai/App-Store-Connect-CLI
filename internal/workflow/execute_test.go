@@ -1999,13 +1999,14 @@ func TestRun_RepeatedSubWorkflowDoesNotReuseEarlierOutputs(t *testing.T) {
 		"env": {"LEDGER": %q, "ALLOW": %q},
 		"workflows": {
 			"ship": {"steps": [
+				{"name": "write", "run": "echo '{\"id\":\"B\"}'", "outputs": {"ID": "$.id"}},
 				{"workflow": "one", "with": {"LOOKUP": "1"}},
-				{"workflow": "one", "with": {"LOOKUP": "0"}}
+				{"workflow": "one", "with": {"LOOKUP": "0", "CALLER": "${steps.write.ID}"}}
 			]},
 			"one": {"steps": [
 				{"workflow": "find", "if": "LOOKUP"},
 				{"name": "gate", "run": "test -f \"$ALLOW\""},
-				"echo ${steps.lookup.ID} >> \"$LEDGER\""
+				{"name": "write", "run": "echo ${steps.lookup.ID} >> \"$LEDGER\""}
 			]},
 			"find": {"steps": [
 				{"name": "lookup", "run": "echo '{\"id\":\"A\"}'", "outputs": {"ID": "$.id"}}

@@ -353,7 +353,9 @@ func outputsFromState(state *persistedRunState, keyPrefix string) map[string]map
 func (r *runner) resetOutputs(workflowName, callPath string) {
 	for name := range workflowsReachableFrom(r.def, workflowName, map[string]map[string]struct{}{}, map[string]bool{}) {
 		for _, step := range r.def.Workflows[name].Steps {
-			delete(r.outputs, step.Name)
+			if len(step.Outputs) > 0 {
+				delete(r.outputs, step.Name)
+			}
 		}
 	}
 	maps.Copy(r.outputs, outputsFromState(r.state, callPath+"/"))
