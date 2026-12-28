@@ -3,6 +3,7 @@ package iap
 import (
 	"context"
 	"flag"
+	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -14,9 +15,13 @@ const iapIDNotFoundHint = "--iap-id takes the in-app purchase's ID, product ID o
 
 // withMissingAvailabilityHint explains Apple's 404 for a read that includes
 // inAppPurchaseAvailability when an in-app purchase in it has none yet.
-func withMissingAvailabilityHint(err error) error {
+func withMissingAvailabilityHint(err error, next string) error {
 	if !asc.IsMissingResourceOfType(err, "inAppPurchaseAvailabilities") {
 		return err
+	}
+	if strings.TrimSpace(next) != "" {
+		const nextHint = "App Store Connect refuses this read because an in-app purchase in it has no availability yet and the --next URL includes inAppPurchaseAvailability. Start the list again without that include, and read availability with asc iap pricing availability view --iap-id IAP_ID."
+		return shared.WithDiagnostic(shared.WithRecoveryHints(err, nextHint, nextHint), shared.DiagnosticResourceNotFound, "--next")
 	}
 	const hint = "App Store Connect refuses this read because an in-app purchase in it has no availability yet. Leave inAppPurchaseAvailability out of --include, and --iap-availability-fields with it, and read availability with asc iap pricing availability view --iap-id IAP_ID."
 	return shared.WithDiagnostic(shared.WithRecoveryHints(err, hint, hint), shared.DiagnosticResourceNotFound, "--include")

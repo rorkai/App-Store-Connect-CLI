@@ -255,14 +255,14 @@ Examples:
 
 				firstPage, err := client.GetInAppPurchasesV2(requestCtx, resolvedAppID, paginateOpts...)
 				if err != nil {
-					return withMissingAvailabilityHint(fmt.Errorf("iap list: failed to fetch: %w", err))
+					return withMissingAvailabilityHint(fmt.Errorf("iap list: failed to fetch: %w", err), *next)
 				}
 
 				resp, err := asc.PaginateAll(requestCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
 					return client.GetInAppPurchasesV2(ctx, resolvedAppID, asc.NextURL[asc.IAPOption](nextURL))
 				})
 				if err != nil {
-					return withMissingAvailabilityHint(fmt.Errorf("iap list: %w", err))
+					return withMissingAvailabilityHint(fmt.Errorf("iap list: %w", err), *next)
 				}
 
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -279,7 +279,7 @@ Examples:
 
 			resp, err := client.GetInAppPurchasesV2(requestCtx, resolvedAppID, opts...)
 			if err != nil {
-				return withMissingAvailabilityHint(fmt.Errorf("iap list: failed to fetch: %w", err))
+				return withMissingAvailabilityHint(fmt.Errorf("iap list: failed to fetch: %w", err), *next)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -398,7 +398,7 @@ Examples:
 			}
 			resp, err := client.GetInAppPurchaseV2(ctx, id, opts...)
 			if err != nil {
-				return nil, withMissingAvailabilityHint(err)
+				return nil, withMissingAvailabilityHint(err, "")
 			}
 			return resp, nil
 		},
