@@ -13,11 +13,13 @@ import (
 	"time"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 // Catches concurrent uploads checking every screenshot with its own request,
 // which uses up the hourly request limit when many languages are uploaded.
 func TestScreenshotsUploadSharesProcessingChecks(t *testing.T) {
+	t.Cleanup(asc.SetMediaPollIntervalsForTest(2*time.Second, 15*time.Second))
 	dir := t.TempDir()
 	const files = 5
 	checksums := make([]string, files)
