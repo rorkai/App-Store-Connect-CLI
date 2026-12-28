@@ -55,7 +55,7 @@ Examples:
 			}
 			territoryValue, err := ascterritory.Normalize(territoryInput)
 			if err != nil {
-				return d.UsageErr(err)
+				return d.UsageErr(shared.TerritoryFlagError("--territory", err))
 			}
 
 			client, err := d.Client()

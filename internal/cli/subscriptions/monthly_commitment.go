@@ -122,7 +122,7 @@ Examples:
 
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageErr(err)
+				return d.UsageErr(shared.TerritoryFlagError("--territories", err))
 			}
 			if len(territoryIDs) == 0 {
 				return d.RequiredFlagError("--territories", "--territories is required")
@@ -293,7 +293,7 @@ Examples:
 			}
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageErr(err)
+				return d.UsageErr(shared.TerritoryFlagError("--territories", err))
 			}
 			if len(territoryIDs) == 0 {
 				return d.RequiredFlagError("--territories", "--territories is required")
@@ -472,7 +472,7 @@ func normalizeMonthlyCommitmentTerritory(value string, flagName string) (string,
 	}
 	territory, err := ascterritory.Normalize(trimmed)
 	if err != nil {
-		return "", err
+		return "", shared.TerritoryFlagError(flagName, err)
 	}
 	return territory, nil
 }

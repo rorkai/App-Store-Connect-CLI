@@ -133,7 +133,7 @@ Examples:
 				var err error
 				territoryFilter, err = ascterritory.Normalize(territoryFilter)
 				if err != nil {
-					return d.UsageErr(err)
+					return d.UsageErr(shared.TerritoryFlagError("--territory", err))
 				}
 			}
 			upfrontIDs, err := normalizeOptionalCSVFilter(fs, "upfront-price-point-id", *upfrontPricePointIDs, false)
@@ -557,7 +557,7 @@ func normalizeOptionalTerritoryFilter(fs *flag.FlagSet, raw string) ([]string, e
 	if err != nil || values == nil {
 		return values, err
 	}
-	return shared.NormalizeASCTerritoryCSV(raw)
+	return shared.NormalizeASCTerritoryFlagCSV("--territory", raw)
 }
 
 func normalizeOptionalSubscriptionPlanTypes(fs *flag.FlagSet, name, raw string) ([]string, error) {

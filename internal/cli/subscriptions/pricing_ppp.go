@@ -87,7 +87,7 @@ Examples:
 			}
 			territory, err := ascterritory.Normalize(*baseTerritory)
 			if err != nil {
-				return d.InvalidUsageError(fmt.Sprintf("invalid --base-territory: %v", err))
+				return shared.WithDiagnostic(d.InvalidUsageError(fmt.Sprintf("invalid --base-territory: %v", err)), shared.DiagnosticInvalidInput, "--base-territory")
 			}
 			baseLevel, indexed := pppindex.PriceLevel(territory)
 			if !indexed {

@@ -188,7 +188,7 @@ func TestIAPSetupValidationErrors(t *testing.T) {
 				"--product-id", "coins",
 				"--territories", "US,Atlantis",
 			},
-			wantErr: `territory "Atlantis" could not be mapped to an App Store Connect territory ID`,
+			wantErr: `--territories: territory "Atlantis" could not be mapped to an App Store Connect territory ID`,
 		},
 		{
 			name: "available in new territories without territories",

@@ -429,6 +429,9 @@ func (e *InvalidFlagValueError) Error() string {
 }
 
 func (e *InvalidFlagValueError) recoveryHint() JSONHint {
+	if len(e.Allowed) == 0 {
+		return JSONHint("Check the value of "+e.Flag+". ") + e.Hint
+	}
 	hint := JSONHint(fmt.Sprintf("%s must be one of: %s.", e.Flag, strings.Join(e.Allowed, ", ")))
 	if e.List {
 		hint = JSONHint(fmt.Sprintf("Pass a comma-separated %s list from: %s.", e.Flag, strings.Join(e.Allowed, ", ")))
@@ -437,6 +440,19 @@ func (e *InvalidFlagValueError) recoveryHint() JSONHint {
 		hint += " " + e.Hint
 	}
 	return hint
+}
+
+// TerritoryFlagError names the flag whose value ascterritory rejected, for
+// people in the message and for JSON callers in the diagnostic.
+func TerritoryFlagError(flagName string, err error) error {
+	if err == nil || errors.Is(err, inputerror.ErrRequired) {
+		return err
+	}
+	return &InvalidFlagValueError{
+		Flag:    flagName,
+		Message: flagName + ": " + err.Error(),
+		Hint:    "Use a three-letter territory ID such as USA, a two-letter code such as US, or the exact English country name. List territories with asc pricing territories list --paginate.",
+	}
 }
 
 // MissingFlagError reports that a required flag was not given. Validators

@@ -68,8 +68,8 @@ func TestPricingScheduleCreateInvalidInputExposesStructuredDiagnostics(t *testin
 		{
 			name:       "unmappable base territory",
 			args:       []string{"--app", "APP", "--price-point", "PP", "--base-territory", "Neverland", "--start-date", "2024-03-01"},
-			wantError:  "territory \"Neverland\" could not be mapped to an App Store Connect territory ID",
-			wantStderr: "Error: territory \"Neverland\" could not be mapped to an App Store Connect territory ID\n",
+			wantError:  "--base-territory: territory \"Neverland\" could not be mapped to an App Store Connect territory ID; use a three-letter ID such as USA, a two-letter code such as US, or the exact English country name, and list territories with: asc pricing territories list --paginate",
+			wantStderr: "Error: --base-territory: territory \"Neverland\" could not be mapped to an App Store Connect territory ID; use a three-letter ID such as USA, a two-letter code such as US, or the exact English country name, and list territories with: asc pricing territories list --paginate\n",
 			wantUsage:  true,
 			wantCode:   shared.DiagnosticInvalidInput,
 			wantParam:  "--base-territory",

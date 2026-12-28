@@ -20,7 +20,7 @@ func TestNormalize(t *testing.T) {
 		{name: "punctuation-less us virgin islands maps", input: "US Virgin Islands", want: "VIR"},
 		{name: "punctuation-less us outlying islands maps", input: "US Outlying Islands", want: "UMI"},
 		{name: "whitespace and case normalize", input: "  united states  ", want: "USA"},
-		{name: "unknown rejected", input: "ZZZ", wantErr: "could not be mapped"},
+		{name: "unknown rejected", input: "ZZZ", wantErr: "or the exact English country name, and list territories with: asc pricing territories list --paginate"},
 		{name: "unsupported region rejected", input: "Antarctica", wantErr: "could not be mapped"},
 		{name: "ambiguous alias rejected", input: "Congo", wantErr: "is ambiguous"},
 		{name: "empty rejected", input: "   ", wantErr: "territory is required"},

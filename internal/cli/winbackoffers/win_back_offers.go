@@ -379,7 +379,7 @@ Examples:
 				}
 				freeTrialTerritories, err = shared.NormalizeASCTerritoryCSV(territories.String())
 				if err != nil {
-					return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers create: %w", err))
+					return d.UsageErrCtx(ctx, fmt.Errorf("win-back-offers create: %w", shared.TerritoryFlagError("--territory", err)))
 				}
 				if len(freeTrialTerritories) == 0 {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --territory is required when --offer-mode is FREE_TRIAL")

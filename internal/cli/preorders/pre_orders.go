@@ -165,7 +165,7 @@ Examples:
 
 			territories, err := shared.NormalizeASCTerritoryCSV(*territory)
 			if err != nil {
-				return d.UsageErr(err)
+				return d.UsageErr(shared.TerritoryFlagError("--territory", err))
 			}
 			if len(territories) == 0 {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --territory must include at least one value")

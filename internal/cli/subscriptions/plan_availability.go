@@ -210,7 +210,7 @@ Examples:
 			}
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(territories.String())
 			if err != nil {
-				return d.UsageErr(err)
+				return d.UsageErr(shared.TerritoryFlagError("--territories", err))
 			}
 			if len(territoryIDs) == 0 && !*allTerritories {
 				return d.UsageError(

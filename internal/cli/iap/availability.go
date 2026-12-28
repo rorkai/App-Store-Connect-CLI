@@ -142,7 +142,7 @@ Examples:
 			if !*allTerritories {
 				normalized, err := shared.NormalizeASCTerritoryCSV(territories.String())
 				if err != nil {
-					return d.UsageErr(err)
+					return d.UsageErr(shared.TerritoryFlagError("--territories", err))
 				}
 				if len(normalized) == 0 {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --territories or --all-territories is required")

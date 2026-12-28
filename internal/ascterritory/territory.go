@@ -43,7 +43,7 @@ func Normalize(raw string) (string, error) {
 
 	lookup, ok := territoryNameMap()[normalizeName(trimmed)]
 	if !ok {
-		return "", fmt.Errorf("territory %q could not be mapped to an App Store Connect territory ID", trimmed)
+		return "", fmt.Errorf("territory %q could not be mapped to an App Store Connect territory ID; use a three-letter ID such as USA, a two-letter code such as US, or the exact English country name, and list territories with: asc pricing territories list --paginate", trimmed)
 	}
 	if lookup.ambiguous || lookup.id == "" {
 		return "", fmt.Errorf("territory %q is ambiguous; use a 3-letter territory ID like USA", trimmed)

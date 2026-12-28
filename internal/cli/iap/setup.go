@@ -243,13 +243,13 @@ Examples:
 			if baseTerritoryValue != "" {
 				baseTerritoryValue, err = ascterritory.Normalize(baseTerritoryValue)
 				if err != nil {
-					return d.UsageErr(err)
+					return d.UsageErr(shared.TerritoryFlagError("--base-territory", err))
 				}
 			}
 
 			territoryValues, err := shared.NormalizeASCTerritoryCSV(*territories)
 			if err != nil {
-				return d.UsageErr(err)
+				return d.UsageErr(shared.TerritoryFlagError("--territories", err))
 			}
 			if shared.FlagProvided(fs, "territories") && len(territoryValues) == 0 {
 				return d.InvalidUsageError("--territories cannot be empty")
