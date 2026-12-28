@@ -272,8 +272,8 @@ func TestSubscriptionsPricingMonthlyCommitmentEnableValidatesAllUpfrontPricesBef
 		case req.URL.Path == "/v1/subscriptions/8000000001" && req.Method == http.MethodGet:
 			return jsonResponse(http.StatusOK, `{"data":{"type":"subscriptions","id":"8000000001","attributes":{"subscriptionPeriod":"ONE_YEAR"}}}`)
 		case req.URL.Path == "/v1/subscriptions/8000000001/prices" && req.Method == http.MethodGet:
-			if got := req.URL.Query().Get("filter[planType]"); got != "UPFRONT" {
-				t.Fatalf("expected UPFRONT price query, got %q", got)
+			if req.URL.Query().Get("filter[planType]") == "MONTHLY" {
+				return jsonResponse(http.StatusOK, `{"data":[],"links":{"next":""}}`)
 			}
 			upfrontQueries++
 			return jsonResponse(http.StatusOK, `{

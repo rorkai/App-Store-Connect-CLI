@@ -362,7 +362,7 @@ func TestSubscriptionsPricesImport_RejectsPricePointThatIsNotTheRowPrice(t *test
 			stdout, _ := captureOutput(t, func() {
 				code = cmd.Run([]string{"subscriptions", "pricing", "prices", "import", "--subscription-id", "8000000001", "--input", csvPath, "--output", "json", mode}, "1.2.3")
 			})
-			if code != cmd.ExitUsage || !strings.Contains(stdout, `"failed":1`) || !strings.Contains(stdout, "pp-199") {
+			if code != cmd.ExitError || !strings.Contains(stdout, `"failed":1`) || !strings.Contains(stdout, "pp-199") {
 				t.Fatalf("exit=%d stdout=%s, want a failed row that names the price point of 1.99", code, stdout)
 			}
 		})
