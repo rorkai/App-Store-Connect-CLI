@@ -163,17 +163,21 @@ func TestDetectPreviewMimeType(t *testing.T) {
 func TestUploadPreviewsRejectsUnsupportedFileBeforeRequests(t *testing.T) {
 	tests := []struct {
 		name    string
+		file    string
+		content string
 		replace bool
 		dryRun  bool
+		wantErr string
 	}{
-		{name: "replace", replace: true},
-		{name: "dry run", dryRun: true},
+		{name: "replace", file: "poster.png", content: "not-empty", replace: true, wantErr: `unsupported preview file extension ".png"`},
+		{name: "dry run", file: "poster.png", content: "not-empty", dryRun: true, wantErr: `unsupported preview file extension ".png"`},
+		{name: "downloaded streaming playlist", file: "preview.mp4", content: "#EXTM3U\n#EXT-X-VERSION:7\n", replace: true, wantErr: "streaming playlist, not a video"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			filePath := filepath.Join(t.TempDir(), "poster.png")
-			if err := os.WriteFile(filePath, []byte("not-empty"), 0o600); err != nil {
+			filePath := filepath.Join(t.TempDir(), tt.file)
+			if err := os.WriteFile(filePath, []byte(tt.content), 0o600); err != nil {
 				t.Fatalf("write invalid preview: %v", err)
 			}
 
@@ -202,7 +206,7 @@ func TestUploadPreviewsRejectsUnsupportedFileBeforeRequests(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected unsupported preview file error")
 			}
-			if !strings.Contains(err.Error(), `unsupported preview file extension ".png"`) {
+			if !strings.Contains(err.Error(), tt.wantErr) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 			if requests != 0 {
@@ -2071,7 +2075,7 @@ func TestDeleteExistingPreviewsContinuesPastMissingPreview(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	err := deleteExistingPreviews(context.Background(), client, []asc.Resource[asc.AppPreviewAttributes]{{ID: "one"}, {ID: "two"}})
+	_, err := deleteExistingPreviews(context.Background(), client, []asc.Resource[asc.AppPreviewAttributes]{{ID: "one"}, {ID: "two"}})
 	if want := []string{"DELETE /v1/appPreviews/one", "DELETE /v1/appPreviews/two"}; err != nil || !reflect.DeepEqual(deleted, want) {
 		t.Fatalf("err = %v, requests = %v, want %v", err, deleted, want)
 	}
