@@ -69,7 +69,7 @@ func TestUsersListQuerySurfaceEmitsSupportedParameters(t *testing.T) {
 	}
 }
 
-func TestUsersListQuerySurfaceAcceptsCommaSeparatedSort(t *testing.T) {
+func TestUsersListQuerySurfaceAcceptsCommaSeparatedSortAndBlankFilters(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
 	var gotQuery url.Values
@@ -85,7 +85,7 @@ func TestUsersListQuerySurfaceAcceptsCommaSeparatedSort(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	stdout, stderr, runErr := runRootWithDeps(t, usersListTestClient(t, server), "users", "list", "--sort", " username, -lastName ", "--output", "json")
+	stdout, stderr, runErr := runRootWithDeps(t, usersListTestClient(t, server), "users", "list", "--email", "", "--role", "", "--sort", " username, -lastName ", "--output", "json")
 
 	if runErr != nil {
 		t.Fatalf("run error: %v; stderr=%q", runErr, stderr)
@@ -163,8 +163,6 @@ func TestUsersListRejectsInvalidQueryValuesBeforeClient(t *testing.T) {
 		{name: "app fields whitespace", args: []string{"--app-fields", " \t"}, want: "users list: --app-fields must not be empty"},
 		{name: "include", args: []string{"--include", "apps"}, want: "users list: --include must be one of"},
 		{name: "include separators only", args: []string{"--include", ","}, want: "users list: --include must not be empty"},
-		{name: "email empty", args: []string{"--email", ""}, want: "users list: --email must not be empty"},
-		{name: "role empty", args: []string{"--role", ""}, want: "users list: --role must not be empty"},
 		{name: "visible app empty", args: []string{"--visible-app", ""}, want: "users list: --visible-app must not be empty"},
 		{name: "visible app separators only", args: []string{"--visible-app", ","}, want: "users list: --visible-app must not be empty"},
 		{name: "visible apps limit zero", args: []string{"--visible-apps-limit", "0"}, want: "users list: --visible-apps-limit must be between 1 and 50"},

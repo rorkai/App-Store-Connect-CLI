@@ -2,6 +2,7 @@ package auth
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -769,7 +770,7 @@ func readMigrationFile(path string) ([]byte, error) {
 	if closeErr != nil {
 		return nil, closeErr
 	}
-	return data, nil
+	return bytes.TrimPrefix(data, []byte("\ufeff")), nil
 }
 
 func hasGitMarker(dir string) bool {

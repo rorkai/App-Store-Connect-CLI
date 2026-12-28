@@ -45,8 +45,8 @@ func TestWebSandboxCreateValidationErrors(t *testing.T) {
 			wantErr: "--password must be at least 8 characters and include uppercase, lowercase, and numeric characters",
 		},
 		{
-			name:    "password with a trailing line break",
-			args:    []string{"--first-name", "Jane", "--last-name", "Tester", "--email", "jane@example.com", "--password", "Passwordtest1\n", "--territory", "USA"},
+			name:    "password with a line break inside",
+			args:    []string{"--first-name", "Jane", "--last-name", "Tester", "--email", "jane@example.com", "--password", "Password\ntest1\n", "--territory", "USA"},
 			wantErr: "--password must not contain line breaks",
 		},
 		{
@@ -153,7 +153,7 @@ func TestWebSandboxCreateSubmitsNormalizedRequest(t *testing.T) {
 		"--first-name", " Jane ",
 		"--last-name", " Tester ",
 		"--email", "jane+sandbox@example.com",
-		"--password", " Passwordtest1 ",
+		"--password", " Passwordtest1 \r\n",
 		"--territory", "usa",
 		"--output", "json",
 	}); err != nil {

@@ -469,6 +469,13 @@ func TestWebAnalyticsMetricsRejectedQueryNamesTheProblem(t *testing.T) {
 			notWant:  []string{"Apple lists"},
 		},
 		{
+			name: "first and last day of the data", status: 400,
+			settings: `{"measures": [{"key": "units"}], "configuration": {"dataStartDate": "2025-01-01T08:00:00Z", "dataEndDate": "2026-03-22T17:00:00-07:00"}}`,
+			args:     []string{"--start", "2025-01-01", "--end", "2026-03-23", "--measures", "units"},
+			want:     []string{"Known --measures keys include"},
+			notWant:  []string{"Possible reasons"},
+		},
+		{
 			name: "settings unavailable", status: 400,
 			args:     []string{"--start", "2025-12-24", "--end", "2026-03-23", "--measures", "downloads"},
 			want:     []string{"Known --measures keys include", "--frequency"},
