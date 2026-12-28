@@ -64,7 +64,7 @@ Example workflow file (.asc/workflow.json):
   "error": "echo workflow_failed",
   "workflows": {
     "beta": {
-      "description": "Distribute a build to a TestFlight group",
+      "description": "Distribute the latest iOS build to a TestFlight group",
       "env": {
         "GROUP_ID": ""
       },
@@ -122,7 +122,7 @@ Try it:
   asc workflow validate
   asc workflow list
   asc workflow run --dry-run beta
-  asc workflow run beta BUILD_ID:123456789 GROUP_ID:abcdef
+  asc workflow run beta GROUP_ID:abcdef
   asc workflow run beta --resume beta-20260312T120000Z-deadbeef
 
 More docs:
@@ -209,7 +209,7 @@ Tip: See "asc workflow --help" for a complete workflow.json example and file for
 
 Examples:
   asc workflow run beta
-  asc workflow run beta BUILD_ID:123456789 GROUP_ID:abcdef
+  asc workflow run beta GROUP_ID:abcdef
   asc workflow run --env-file ./release.env beta
   asc workflow run --dry-run beta
   asc workflow run beta --resume beta-20260312T120000Z-deadbeef
