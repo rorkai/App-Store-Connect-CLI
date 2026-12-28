@@ -146,3 +146,43 @@ func assertBackgroundAssetUploadFileID(t *testing.T, output, want string) {
 		t.Fatalf("output ID = %q, want %q", response.Data.ID, want)
 	}
 }
+
+// Catches a failed upload that does not say which upload file it left behind,
+// so an already transferred file cannot be committed.
+func TestBackgroundAssetsUploadFilesCreateNamesUnfinishedUploadFile(t *testing.T) {
+	filePath := filepath.Join(t.TempDir(), "asset.zip")
+	if err := os.WriteFile(filePath, []byte("background"), 0o600); err != nil {
+		t.Fatalf("write fixture: %v", err)
+	}
+	for _, test := range []struct {
+		name     string
+		transfer int
+		want     string
+	}{
+		{"transfer refused", http.StatusForbidden, `upload file "UPLOAD_ID" failed`},
+		{"commit refused", http.StatusOK, `asc background-assets upload-files update --upload-file-id "UPLOAD_ID" --uploaded true`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch {
+				case req.Method == http.MethodPost && req.URL.Path == "/v1/backgroundAssetUploadFiles":
+					return statusJSONResponse(`{"data":{"type":"backgroundAssetUploadFiles","id":"UPLOAD_ID","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/file","length":10,"offset":0}]}}}`), nil
+				case req.Method == http.MethodPut && req.URL.Host == "upload.example":
+					return &http.Response{StatusCode: test.transfer, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
+				case req.Method == http.MethodPatch && req.URL.Path == "/v1/backgroundAssetUploadFiles/UPLOAD_ID":
+					return jsonHTTPResponse(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE","title":"Unprocessable"}]}`), nil
+				}
+				t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+				return nil, fmt.Errorf("unexpected request")
+			})
+			installDefaultTransport(t, transport)
+			_, _, err := runRootWithDeps(t, stubClient(t, transport),
+				"background-assets", "upload-files", "create", "--version-id", "VERSION_ID", "--file", filePath, "--asset-type", "ASSET")
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("err = %v, want it to contain %q", err, test.want)
+			}
+		})
+	}
+}
