@@ -133,6 +133,35 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			wantHint: "Hint: Read the stored declaration with `asc age-rating view --app APP_ID` (or --app-info-id or --version-id), then retry with the rejected flag's prerequisites: --social-media true needs --user-generated-content true, and --social-media-age-restricted true needs --age-assurance, --social-media, and --user-generated-content true. Content levels take NONE, INFREQUENT, or FREQUENT.",
 		},
 		{
+			args:     []string{"age-rating", "edit", "--id", "decl-1", "--gambling", "false"},
+			request:  asctest.PATCH("/v1/ageRatingDeclarations/decl-1"),
+			body:     `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.REQUIRED","title":"The provided entity is missing a required attribute","detail":"Apple conflict detail.","source":{"pointer":"/data/attributes/matureOrSuggestiveThemes"}}]}`,
+			wantHint: "Hint: App Store Connect also needs answers this declaration does not have yet. Pass the rejected flag in the same command, or answer every question with `asc age-rating edit --app APP_ID --all-none` plus the flags that differ.",
+		},
+		{
+			args:     []string{"localizations", "create", "--version", "version-1", "--locale", "sr"},
+			request:  asctest.POST("/v1/appStoreVersionLocalizations"),
+			body:     `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"Apple conflict detail.","source":{"pointer":"/data/attributes/locale"}}]}`,
+			wantHint: "Hint: App Store Connect does not offer this locale. List the accepted codes with `asc localizations supported-locales`.",
+		},
+		{
+			args:     []string{"localizations", "create", "--version", "version-1", "--locale", "sk"},
+			request:  asctest.POST("/v1/appStoreVersionLocalizations"),
+			body:     `{"errors":[{"status":"409","code":"STATE_ERROR.DUPLICATE_NAME.DIFFERENT_ACCOUNT","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Apple conflict detail."}]}`,
+			wantHint: "Hint: App Store Connect gives a new locale the app's primary name, and another developer's app already uses that name there. Add the locale with its own name first, using `asc apps rename --app APP_ID --locale LOCALE --name NAME`, then set its texts with `asc localizations update`.",
+		},
+		{
+			args:     []string{"versions", "update", "--version-id", "version-1", "--release-type", "MANUAL"},
+			request:  asctest.PATCH("/v1/appStoreVersions/version-1"),
+			body:     `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_STATE","title":"An attribute value is not acceptable for the current resource state.","detail":"Apple conflict detail.","source":{"pointer":"/data/attributes/releaseType"}}]}`,
+			wantHint: "Hint: App Store Connect changes this attribute only while the version is editable, such as PREPARE_FOR_SUBMISSION. Check its state with `asc versions view --version-id VERSION_ID`.",
+		},
+		{
+			args:     []string{"versions", "delete", "--version-id", "version-1", "--confirm"},
+			request:  asctest.DELETE("/v1/appStoreVersions/version-1"),
+			wantHint: "Hint: App Store Connect does not delete a version in its current state. A version that is PREPARE_FOR_SUBMISSION can be deleted. Check the state with `asc versions view --version-id VERSION_ID`.",
+		},
+		{
 			args:      []string{"localizations", "update", "--id", "loc-1", "--description", "Description"},
 			readsBack: asctest.GET("/v1/appStoreVersionLocalizations/loc-1", "include=appStoreVersion", "fields[appStoreVersionLocalizations]=appStoreVersion"),
 			request:   asctest.PATCH("/v1/appStoreVersionLocalizations/loc-1").JSONBody(`{"data":{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"description":"Description"}}}`),

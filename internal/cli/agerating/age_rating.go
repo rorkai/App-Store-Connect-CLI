@@ -424,6 +424,13 @@ var ageRatingAttributeFlags = map[string]string{
 	"developerAgeRatingInfoUrl":                   "--developer-age-rating-info-url",
 }
 
+// ageRatingPrerequisiteFlags maps the STATE_ERROR codes App Store Connect uses
+// for answers that contradict each other, not for an app info it has locked.
+var ageRatingPrerequisiteFlags = map[string]string{
+	"STATE_ERROR.SOCIAL_MEDIA_REQUIRES_USER_GENERATED_CONTENT":                        "--social-media",
+	"STATE_ERROR.SOCIAL_MEDIA_AGE_RESTRICTED_REQUIRES_AGE_ASSURANCE_AND_SOCIAL_MEDIA": "--social-media-age-restricted",
+}
+
 const ageRatingStateConflictHint = "App Store Connect changes the age rating only while its app info is editable, such as PREPARE_FOR_SUBMISSION. Check app info states with `asc apps info list --app APP_ID` and retry with --app-info-id APP_INFO_ID on an editable one, or create the next version with `asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM` first."
 
 const ageRatingEditableAppInfoHint shared.JSONHint = "App info APP_INFO_ID is not editable; the app's editable app info is EDITABLE_APP_INFO_ID. Retry with --app-info-id EDITABLE_APP_INFO_ID, or omit --app-info-id to let --app select it."
@@ -469,6 +476,9 @@ func explainAgeRatingEditError(ctx context.Context, client *asc.Client, err erro
 			code := strings.TrimSpace(asc.SanitizeTerminalText(entry.Code))
 			return shared.WithDiagnostic(fmt.Errorf("age-rating edit: App Store Connect rejected %s (%s): %w", flagName, code, err), shared.DiagnosticInvalidInput, flagName)
 		}
+	}
+	if flagName := ageRatingPrerequisiteFlags[apiErr.Code]; flagName != "" {
+		return shared.WithDiagnostic(wrapped, shared.DiagnosticInvalidInput, flagName)
 	}
 	if strings.HasPrefix(apiErr.Code, "STATE_ERROR") {
 		if editable := editableAppInfoID(ctx, client, appID, appInfoID); editable != "" {
