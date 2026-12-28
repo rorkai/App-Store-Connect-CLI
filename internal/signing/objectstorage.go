@@ -384,8 +384,8 @@ type ObjectStorageRotationReport struct {
 //     Fetch, and no artifact may have been added. A change aborts the rotation
 //     before any live write.
 //  3. Swap: each live object is replaced only if it still has the observed
-//     generation. If a swap fails, or an artifact was added meanwhile, the
-//     already replaced artifacts are restored from previous, again
+//     generation. If a swap fails, or an artifact was added meanwhile with
+//     the current password, the already replaced artifacts are restored from previous, again
 //     conditionally. A write that reports a failure is read back, because it
 //     may have taken effect; one that got no answer may still do so later. If
 //     restoration also fails or cannot be
@@ -393,8 +393,9 @@ type ObjectStorageRotationReport struct {
 //     artifacts and how to finish the rotation.
 //
 // Staged copies are deleted after a successful swap or a complete rollback.
-// previous must hold the fetched ciphertext of every artifact.
-func (s *ObjectStorageStore) PublishRotation(ctx context.Context, store ArtifactStore, previous map[string][]byte) (ObjectStorageRotationReport, error) {
+// previous must hold the fetched ciphertext of every artifact, and opens
+// reports which of the two passwords decrypts a ciphertext.
+func (s *ObjectStorageStore) PublishRotation(ctx context.Context, store ArtifactStore, previous map[string][]byte, opens func(ciphertext []byte) (current, next bool)) (ObjectStorageRotationReport, error) {
 	pending, err := s.pendingObjects(store)
 	if err != nil {
 		return ObjectStorageRotationReport{}, err
@@ -485,19 +486,38 @@ func (s *ObjectStorageStore) PublishRotation(ctx context.Context, store Artifact
 			return ObjectStorageRotationReport{}, s.rollBackRotation(ctx, cause, swapped, nil, previous, staged, rotationID)
 		}
 	}
-	// A push that added an artifact during the swap encrypted it with the
-	// current password, so the new password would not open the whole store.
+	// An artifact added during the swap decides which password can open the
+	// whole store: a push may have used the current or already the new one.
 	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), objectStorageRecoveryTimeout)
 	defer cancel()
-	addedErr := s.checkNoArtifactAdded(cleanupCtx)
-	if errors.Is(addedErr, ErrObjectStorageConflict) {
-		return ObjectStorageRotationReport{}, s.rollBackRotation(ctx, addedErr, swapped, nil, previous, staged, rotationID)
+	added, listErr := s.addedArtifacts(cleanupCtx)
+	var notNew []string
+	allCurrent := true
+	for _, key := range added {
+		var current, next bool
+		if ciphertext, _, err := s.getObject(cleanupCtx, key); err == nil {
+			current, next = opens(ciphertext)
+		}
+		if !next {
+			notNew = append(notNew, key)
+		}
+		allCurrent = allCurrent && current
+	}
+	if len(notNew) > 0 {
+		if allCurrent {
+			return ObjectStorageRotationReport{}, s.rollBackRotation(ctx, addedArtifactError(notNew[0]), swapped, nil, previous, staged, rotationID)
+		}
+		return ObjectStorageRotationReport{}, fmt.Errorf(
+			"rotation is not confirmed: every fetched artifact now uses the new password, but these artifacts were added meanwhile and could not be opened with it: %s; nothing was rolled back, so check them and push them again with the new password. "+
+				"The new-password ciphertext of every fetched artifact stays at <key>%s%s; delete those staged objects afterwards",
+			strings.Join(notNew, ", "), objectStorageStagedMarker, rotationID,
+		)
 	}
 	for _, entry := range swapped {
 		s.observed[entry.object.key] = observedObject{etag: entry.etag, sha256: entry.object.sha256}
 	}
 
-	return ObjectStorageRotationReport{LeftoverStagedKeys: s.deleteStaged(cleanupCtx, staged), AddedCheckError: addedErr}, nil
+	return ObjectStorageRotationReport{LeftoverStagedKeys: s.deleteStaged(cleanupCtx, staged), AddedCheckError: listErr}, nil
 }
 
 type swappedObject struct {
@@ -508,13 +528,29 @@ type swappedObject struct {
 // checkNoArtifactAdded reports a conflict when the store holds an artifact
 // that Fetch did not see.
 func (s *ObjectStorageStore) checkNoArtifactAdded(ctx context.Context) error {
-	live, err := s.listArtifacts(ctx)
-	for _, key := range live {
-		if _, known := s.observed[key]; !known {
-			return fmt.Errorf("object storage: %s: %w; it was added after the rotation started, pull the current artifacts and retry", key, ErrObjectStorageConflict)
-		}
+	added, err := s.addedArtifacts(ctx)
+	if len(added) > 0 {
+		return addedArtifactError(added[0])
 	}
 	return err
+}
+
+// addedArtifacts returns the keys that Fetch did not see. A failure returns the
+// ones found until then.
+func (s *ObjectStorageStore) addedArtifacts(ctx context.Context) ([]string, error) {
+	live, err := s.listArtifacts(ctx)
+	var added []string
+	for _, key := range live {
+		if _, known := s.observed[key]; !known {
+			added = append(added, key)
+		}
+	}
+	sort.Strings(added)
+	return added, err
+}
+
+func addedArtifactError(key string) error {
+	return fmt.Errorf("object storage: %s: %w; it was added after the rotation started, pull the current artifacts and retry", key, ErrObjectStorageConflict)
 }
 
 // readBack settles a write that reported a failure: the service may have
