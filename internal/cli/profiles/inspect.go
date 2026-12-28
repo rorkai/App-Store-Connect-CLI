@@ -78,20 +78,14 @@ Examples:
 				return d.RequiredFlag("--path")
 			}
 
-			file, err := shared.OpenExistingNoFollow(pathValue)
+			data, err := readProfileInput(pathValue)
 			if err != nil {
-				return fmt.Errorf("profiles inspect: open input: %w", err)
-			}
-			defer file.Close()
-
-			data, err := io.ReadAll(file)
-			if err != nil {
-				return fmt.Errorf("profiles inspect: read input: %w", err)
+				return fmt.Errorf("profiles inspect: %w", err)
 			}
 
 			parsed, err := parseMobileProvision(data)
 			if err != nil {
-				return fmt.Errorf("profiles inspect: %w", err)
+				return shared.ClassifyLocalFileError(fmt.Errorf("profiles inspect: %s is not a provisioning profile: %w", pathValue, err), "--path", shared.DiagnosticFileInvalidFormat)
 			}
 
 			result := buildProfileInspectResult(pathValue, parsed, d.Now())

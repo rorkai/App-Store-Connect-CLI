@@ -88,7 +88,9 @@ concurrent-create convergence and again before profile creation. Capability
 presence alone is insufficient for entitlements with value-specific settings
 such as App Groups, Apple Pay merchant identifiers, Network Extensions, and
 Wallet pass identifiers. Those entitlements remain blocked as unverifiable
-rather than risking creation of an unusable profile.
+rather than risking creation of an unusable profile. A reusable existing profile
+lifts this blocker because its signed content already grants the target's
+entitlements and the plan only downloads it.
 
 Certificate selection considers only active, unexpired iOS distribution
 certificates. More than one eligible certificate is a blocker unless

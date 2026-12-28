@@ -463,6 +463,9 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, a
 			filePath := filepath.Join(appInfoDir, entry.Name())
 			patch, readErr := readAppInfoLocalizationPatchFromFile(filePath)
 			if readErr != nil {
+				if _, ok := errors.AsType[localizationAttributeError](readErr); ok {
+					return localMetadataBundle{}, metadataUsageHintError(d, "", fmt.Errorf("invalid metadata schema in %s: %w", filePath, readErr), metadataLocalizationAttrHint)
+				}
 				return localMetadataBundle{}, localizationSchemaUsageError(d, appInfoDirName, filePath, readErr)
 			}
 			if resolvedLocale == DefaultLocale {
@@ -724,8 +727,13 @@ func readAppInfoLocalizationPatchFromFile(path string) (appInfoLocalPatch, error
 		return appInfoLocalPatch{}, fmt.Errorf("at least one app-info field is %w", inputerror.ErrRequired)
 	}
 
+	normalized := NormalizeAppInfoLocalization(loc)
+	if err := shared.ValidateAppInfoLocalizationAttributes(appInfoAttributes("", normalized, false)); err != nil {
+		return appInfoLocalPatch{}, localizationAttributeError{error: err}
+	}
+
 	return appInfoLocalPatch{
-		localization: NormalizeAppInfoLocalization(loc),
+		localization: normalized,
 		setFields:    setFields,
 		clearFields:  clearFields,
 	}, nil

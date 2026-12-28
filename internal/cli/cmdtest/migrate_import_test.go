@@ -451,6 +451,12 @@ func TestMigrateImportRejectsLocalValidationBeforeClientCreation(t *testing.T) {
 			wantError: `migrate import: locale "ja": supportUrl must be a valid URI`,
 		},
 		{
+			name:      "privacy URI",
+			file:      "privacy_url.txt",
+			value:     "example.com/privacy",
+			wantError: `migrate import: locale "ja": privacyPolicyUrl must be a valid URI`,
+		},
+		{
 			name:      "app name length",
 			file:      "name.txt",
 			value:     strings.Repeat("n", validation.LimitName+1),

@@ -3,10 +3,12 @@ package ads
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -58,8 +60,8 @@ func TestFetchSearchOptimizationDataUsesOfficialEndpointsAndPreservesPartialFail
 		case "/v1/suggestions/target-cpas/query":
 			assertFilter(t, body, "promotedObjectId", "123456789")
 			assertFilter(t, body, "promotedObjectType", "APPSTORE_APP")
-			assertFilter(t, body, "countryOrRegion", "US")
-			writeJSON(t, w, `{"result":{"promotedObjectId":"123456789","suggestedTargetCPA":{"amount":"1.20","currency":"USD"},"countryOrRegion":["US"],"appCategory":"Productivity"}}`)
+			assertFilter(t, body, "countriesOrRegions", "US")
+			writeJSON(t, w, `{"result":{"promotedObjectId":"123456789","suggestedTargetCPA":{"amount":"1.20","currency":"USD"},"countriesOrRegions":["US"],"appCategory":"Productivity"}}`)
 		case "/v1/insights/apps/search-term-popularity/query":
 			assertFilter(t, body, "countryOrRegion", "US")
 			assertFilter(t, body, "genre", "PRODUCTIVITY_UTILITIES")
@@ -70,7 +72,9 @@ func TestFetchSearchOptimizationDataUsesOfficialEndpointsAndPreservesPartialFail
 			assertSorting(t, body, "rankInGenre", "sortOrder", "ASC")
 			writeJSON(t, w, `{"result":{"rows":[{"week":"2026-08-09","countryOrRegion":"US","genre":"PRODUCTIVITY_UTILITIES","searchTerm":"habit tracker","rankInGenre":2,"searchPopularity1to100":88,"searchPopularity1to5":5}]},"pagination":{"offset":0,"pageSize":5000,"totalCount":1}}`)
 		case "/v1/insights/apps/impression-share/query":
-			assertFilter(t, body, "promotedObjectId", "123456789")
+			if want := map[string]any{"field": "promotedObjectId", "operator": "IN", "value": []any{"123456789"}}; !slices.ContainsFunc(body["filters"].([]any), func(filter any) bool { return reflect.DeepEqual(filter, want) }) {
+				t.Errorf("filters = %#v, want %#v", body["filters"], want)
+			}
 			assertFilter(t, body, "countryOrRegion", "US")
 			assertNestedValue(t, body, "options", "impressionShareReportType", "ALL_SLOTS")
 			assertNestedValue(t, body, "timeRange", "timeZone", "UTC")
@@ -717,6 +721,9 @@ func TestFetchSearchOptimizationDataFailsWhenEveryIntelligenceSourceIsUnavailabl
 	})
 	if err == nil || !strings.Contains(err.Error(), "all official Apple Ads optimization sources are unavailable") {
 		t.Fatalf("error = %v", err)
+	}
+	if apiErr, ok := errors.AsType[*appleads.APIError](err); !ok || apiErr.StatusCode != http.StatusBadRequest {
+		t.Fatalf("error = %v, want the HTTP 400 that made the sources unavailable", err)
 	}
 	if source := findOptimizationSource(t, data.Sources, "search_term_performance"); source.Status != "unavailable" || !strings.Contains(source.Error, "campaign scope unavailable") {
 		t.Fatalf("search term source = %+v", source)

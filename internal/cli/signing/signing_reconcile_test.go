@@ -1226,6 +1226,46 @@ func TestReconcileReusesProfileWithAssociatedDomainsWildcard(t *testing.T) {
 	}
 }
 
+func TestPlanSigningTargetUsesVerifiedProfileForSettingConstrainedEntitlements(t *testing.T) {
+	target := signingTarget{BundleID: "com.example.app", Entitlements: map[string]any{
+		"com.apple.developer.team-identifier":   "TEAM1",
+		"com.apple.security.application-groups": []any{"group.com.example.shared"},
+		"com.example.level":                     json.Number("2"), // as read back from a saved plan
+	}}
+	for _, test := range []struct {
+		name         string
+		profileGroup string
+		wantAction   string
+		wantBlocked  bool
+	}{
+		{"profile contains the signed group", "group.com.example.shared", actionDownloadProfile, false},
+		{"profile lacks the signed group", "group.com.example.other", actionCreateProfile, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			account := &reconcileProfileAccount{
+				profiles: []asc.Resource[asc.ProfileAttributes]{reconcileTestProfile("profile-1", reconcileTestProfileName, asc.ProfileStateActive, "2100-01-01T00:00:00Z")},
+				entitlements: map[string]any{
+					"com.apple.developer.team-identifier":   "TEAM1",
+					"com.apple.security.application-groups": []string{test.profileGroup},
+					"com.example.level":                     2,
+				},
+			}
+			client, plan, devices := newReconcileProfileAccountClient(t, account)
+			desired, _, err := resolveApplyDesiredDevices(context.Background(), client, devices)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, actions, blockers, err := planSigningTarget(context.Background(), time.Now, client, target, desired, plan.Certificate, plan.MinimumValidityDays)
+			if err != nil || len(actions) != 1 || actions[0].Kind != test.wantAction {
+				t.Fatalf("actions = %#v, error = %v, want %s", actions, err, test.wantAction)
+			}
+			if blocked := strings.Contains(strings.Join(blockers, "\n"), "cannot be verified safely"); blocked != test.wantBlocked || len(blockers) > 1 {
+				t.Fatalf("blockers = %v, want blocked %t", blockers, test.wantBlocked)
+			}
+		})
+	}
+}
+
 func TestDecodeReconcileMobileProvisionRejectsForgedCMS(t *testing.T) {
 	certificate, key := newReconcileTestCertificate(t, "Signer")
 	signed := buildReconcileTestMobileProvision(t, map[string]any{

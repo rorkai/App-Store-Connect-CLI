@@ -86,6 +86,9 @@ Examples:
 			if trimmedVersion == "" {
 				return d.RequiredFlagError("--version", "--version is required")
 			}
+			if err := shared.RequireSingleFilterValue("--version", trimmedVersion); err != nil {
+				return d.UsageErr(err)
+			}
 			trimmedBuildID := strings.TrimSpace(*buildID)
 			if trimmedBuildID == "" {
 				return d.RequiredFlagError("--build-id", "--build-id is required")

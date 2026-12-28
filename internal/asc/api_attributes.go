@@ -348,6 +348,26 @@ func (a TerritoryAvailabilityAttributes) MarshalJSON() ([]byte, error) {
 	return a.api.marshal(alias(a))
 }
 
+func (a *AppPriceV2Attributes) UnmarshalJSON(data []byte) error {
+	type alias AppPriceV2Attributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a AppPriceV2Attributes) MarshalJSON() ([]byte, error) {
+	type alias AppPriceV2Attributes
+	return a.api.marshal(alias(a))
+}
+
+func (a *InAppPurchasePriceAttributes) UnmarshalJSON(data []byte) error {
+	type alias InAppPurchasePriceAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a InAppPurchasePriceAttributes) MarshalJSON() ([]byte, error) {
+	type alias InAppPurchasePriceAttributes
+	return a.api.marshal(alias(a))
+}
+
 func (a *WebhookAttributes) UnmarshalJSON(data []byte) error {
 	type alias WebhookAttributes
 	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)

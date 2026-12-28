@@ -569,6 +569,9 @@ func findPreReleaseVersionIDsWithMaxPagesTo(ctx context.Context, stderr io.Write
 
 func findPreReleaseVersionIDs(ctx context.Context, stderr io.Writer, client *asc.Client, appID, version, platform string, maxPages int) ([]string, error) {
 	requestedVersion := strings.TrimSpace(version)
+	if err := RequireSingleFilterValue("--version", requestedVersion); err != nil {
+		return nil, usageErrTo(stderr, err.Error(), err)
+	}
 
 	variants := versionQueryVariants(requestedVersion)
 	if len(variants) == 0 {

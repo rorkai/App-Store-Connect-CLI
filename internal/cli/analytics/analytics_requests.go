@@ -182,8 +182,9 @@ Examples:
 					return fmt.Errorf("analytics requests: failed to fetch: %w", err)
 				}
 				response = &asc.AnalyticsReportRequestsResponse{
-					Data:  []asc.AnalyticsReportRequestResource{single.Data},
-					Links: single.Links,
+					Data:     []asc.AnalyticsReportRequestResource{single.Data},
+					Included: single.Included,
+					Links:    single.Links,
 				}
 			} else {
 				opts := []asc.AnalyticsReportRequestsOption{

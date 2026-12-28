@@ -1,6 +1,10 @@
 package appleads
 
-import "net/http"
+import (
+	"fmt"
+	"net/http"
+	"time"
+)
 
 func platformCampaignEndpointSpecs() []EndpointSpec {
 	resourceID := func(flag string) ParamSpec {
@@ -83,8 +87,24 @@ func platformCampaignEndpointSpecs() []EndpointSpec {
 	campaignUpdate.RiskConfirmBodyValue = "PAUSED"
 	campaignUpdate.RiskConfirmAllowedBodyFields = []string{"name", "status"}
 
+	adGroupCreate := spendRisk(platform("platform-create-ad-group", http.MethodPost, "v1/adgroups", []string{"ad-groups", "create"}, ContextAdAccount, BodyObject, false, "AdGroupCreate", "AdGroupResponse", nil, nil))
+	adGroupCreate.BodyHint = "Required fields: name, campaignId, pricingModel, and startTime. Use a campaignId from asc ads campaigns find. pricingModel is CPT for a campaign with billingEvent TAPS and CPM for one with IMPRESSIONS. Omit startTime only when automatedKeywordsRequired is true."
+	adGroupCreate.BodyFileExample = "ad-group.json"
+	adGroupCreate.BodyExample = fmt.Sprintf(`{
+  "name": "US search",
+  "campaignId": 444555666,
+  "pricingModel": "CPT",
+  "status": "PAUSED",
+  "startTime": "%sT00:00:00.000",
+  "bidStrategy": {
+    "bidStrategyType": "MANUAL_CPT",
+    "bidStrategyGoal": "TAP",
+    "bid": {"amount": "1.00", "currency": "USD"}
+  }
+}`, starterNow().UTC().AddDate(0, 0, 2).Format(time.DateOnly))
+
 	return []EndpointSpec{
-		spendRisk(platform("platform-create-ad-group", http.MethodPost, "v1/adgroups", []string{"ad-groups", "create"}, ContextAdAccount, BodyObject, false, "AdGroupCreate", "AdGroupResponse", nil, nil)),
+		adGroupCreate,
 		query("platform-query-ad-groups", "v1/adgroups/query", []string{"ad-groups", "find"}, ContextAdAccount, "AdGroupQueryResponse", nil),
 		platform("platform-delete-ad-group", http.MethodDelete, "v1/adgroups/{id}", []string{"ad-groups", "delete"}, ContextAdAccount, BodyNone, false, "", "Response", []ParamSpec{adGroupID}, nil),
 		platform("platform-get-ad-group", http.MethodGet, "v1/adgroups/{id}", []string{"ad-groups", "view"}, ContextAdAccount, BodyNone, false, "", "AdGroupResponse", []ParamSpec{adGroupID}, nil),

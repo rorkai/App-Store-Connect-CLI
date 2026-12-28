@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -206,5 +207,33 @@ func TestProfilesListStaleOnlyKeepsOnlyReferencedIncludedResources(t *testing.T)
 	}
 	if got := strings.Join(ids, ","); got != "bundleIds/bundle-old,certificates/cert-shared" {
 		t.Fatalf("included = %q, want only resources the stale profile references", got)
+	}
+}
+
+// Apple omits a profile's relationships unless --fields names them, and the
+// stale view needs them to keep the included devices.
+func TestProfilesListStaleOnlyKeepsIncludedDevicesWithSparseFields(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		relationships := ""
+		if slices.Contains(strings.Split(req.URL.Query().Get("fields[profiles]"), ","), "devices") {
+			relationships = `,"relationships":{"devices":{"data":[{"type":"devices","id":"device-1"}]}}`
+		}
+		writeSigningFetchOutputJSON(t, w, http.StatusOK, `{"data":[
+			{"type":"profiles","id":"invalid-1","attributes":{"name":"Old","profileState":"INVALID","expirationDate":"2100-01-01T00:00:00Z"}`+relationships+`}
+		],"included":[{"type":"devices","id":"device-1","attributes":{"name":"Phone"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/profiles"}}`)
+	}))
+	t.Cleanup(server.Close)
+
+	code, stdout, stderr := runProfilesList(t, stubServerClient(t, server), "--stale-only", "--fields", "name,profileState,expirationDate", "--include", "devices", "--device-fields", "name", "--output", "json")
+	var payload struct {
+		Included []struct {
+			ID string `json:"id"`
+		} `json:"included"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &payload); code != rootcmd.ExitSuccess || err != nil {
+		t.Fatalf("exit code = %d, decode error = %v, stderr = %q", code, err, stderr)
+	}
+	if len(payload.Included) != 1 || payload.Included[0].ID != "device-1" {
+		t.Fatalf("included = %+v, want the stale profile's device", payload.Included)
 	}
 }

@@ -408,6 +408,11 @@ Examples:
 			if localeValue != "" && len(localesValue) > 0 {
 				return d.InvalidUsageError("--locale and --locales are mutually exclusive")
 			}
+			for i, value := range localesValue {
+				if shared.ContainsFoldTrimmed(localesValue[:i], value) {
+					return shared.WithDiagnostic(d.InvalidUsageErrorf("--locales names %s more than once", value), shared.DiagnosticInvalidInput, "--locales")
+				}
+			}
 			if fromDirValue != "" {
 				if localeValue != "" || len(localesValue) > 0 {
 					return d.InvalidUsageError("--from-dir cannot be used with --locale or --locales")
@@ -998,6 +1003,7 @@ func readAppInfoSetLocalesFromDir(dirPath string) (map[string]asc.AppStoreVersio
 	}
 
 	valuesByLocale := make(map[string]asc.AppStoreVersionLocalizationAttributes)
+	files := make(map[string]string)
 	for _, entry := range entries {
 		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" {
 			continue
@@ -1010,9 +1016,10 @@ func readAppInfoSetLocalesFromDir(dirPath string) (map[string]asc.AppStoreVersio
 		if err := shared.ValidateBuildLocalizationLocale(locale); err != nil {
 			return nil, fmt.Errorf("invalid locale %q from --from-dir file %q: %w", locale, entry.Name(), err)
 		}
-		if _, exists := valuesByLocale[locale]; exists {
-			return nil, fmt.Errorf("duplicate locale %q in --from-dir", locale)
+		if other, exists := files[strings.ToLower(locale)]; exists {
+			return nil, fmt.Errorf("duplicate locale %q in --from-dir (files %q and %q)", locale, other, entry.Name())
 		}
+		files[strings.ToLower(locale)] = entry.Name()
 
 		path := filepath.Join(dirPath, entry.Name())
 		file, err := shared.OpenExistingNoFollow(path)
@@ -1182,13 +1189,17 @@ func resolveAppStoreVersionForAppInfo(
 	}
 	if strings.TrimSpace(versionID) != "" {
 		if strings.TrimSpace(appID) != "" {
-			return shared.ResolveOwnedAppStoreVersionByID(readCtx, client, appID, versionID, "")
+			owned, err := shared.ResolveOwnedAppStoreVersionByID(readCtx, client, appID, versionID, "")
+			if err != nil {
+				return asc.Resource[asc.AppStoreVersionAttributes]{}, err
+			}
+			return owned, checkAppInfoVersionFilters(owned, platforms, states)
 		}
 		resp, err := client.GetAppStoreVersion(readCtx, versionID)
 		if err != nil {
 			return asc.Resource[asc.AppStoreVersionAttributes]{}, err
 		}
-		return resp.Data, nil
+		return resp.Data, checkAppInfoVersionFilters(resp.Data, platforms, states)
 	}
 
 	if strings.TrimSpace(appID) == "" {
@@ -1207,7 +1218,7 @@ func resolveAppStoreVersionForAppInfo(
 		if err != nil {
 			return asc.Resource[asc.AppStoreVersionAttributes]{}, err
 		}
-		return resp.Data, nil
+		return resp.Data, checkAppInfoVersionFilters(resp.Data, platforms, states)
 	}
 
 	opts := []asc.AppStoreVersionsOption{
@@ -1238,6 +1249,22 @@ func resolveAppStoreVersionForAppInfo(
 	}
 
 	return selectLatestAppStoreVersion(versions.Data), nil
+}
+
+// checkAppInfoVersionFilters refuses a version the caller named that --platform
+// or --state rules out.
+func checkAppInfoVersionFilters(version asc.Resource[asc.AppStoreVersionAttributes], platforms, states []string) error {
+	platform := string(version.Attributes.Platform)
+	if len(platforms) > 0 && !slices.Contains(platforms, platform) {
+		err := fmt.Errorf("version %q is on platform %q, not %s", version.ID, platform, strings.Join(platforms, " or "))
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticConflictingInput, "--platform")
+	}
+	state := shared.ResolveAppStoreVersionState(version.Attributes)
+	if !asc.AppStoreVersionMatchesStateFilter(version.Attributes, states) && !slices.Contains(states, state) {
+		err := fmt.Errorf("version %q is %s, not %s", version.ID, state, strings.Join(states, " or "))
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticConflictingInput, "--state")
+	}
+	return nil
 }
 
 func selectLatestAppStoreVersion(versions []asc.Resource[asc.AppStoreVersionAttributes]) asc.Resource[asc.AppStoreVersionAttributes] {

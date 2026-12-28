@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"flag"
 	"slices"
 	"strconv"
 	"strings"
@@ -106,8 +107,8 @@ var helpTopicAliases = map[string][]string{
 const rootHelpToken = "help"
 
 // resolveCommandAliases rewrites a guessed command to the command it means, so
-// `asc versions get` runs `asc versions view`, `asc app-infos list` runs `asc
-// apps info list`, and `asc help builds list` runs `asc builds list --help`. It only
+// `asc versions get` runs `asc versions view` and `asc app-infos list` runs `asc
+// apps info list`. It only
 // rewrites a token that would otherwise be an unknown command: the token must
 // sit where a subcommand of a command group belongs and match no subcommand of
 // that group. A read verb must name a leaf of that group; a path alias
@@ -115,10 +116,12 @@ const rootHelpToken = "help"
 // flag sits between those command tokens. The walk follows analyzeInvocation
 // and stops at `--`, at an unknown flag, and at a leaf's own arguments. The
 // aliases stay out of help, and parsing, diagnostics and telemetry see only the
-// canonical command.
-func resolveCommandAliases(root *ffcli.Command, args []string) []string {
+// canonical command. The second result reports that the invocation asks for the
+// command's help through the `help` token, which is dropped from the arguments;
+// pass it back in as help when resolving them again.
+func resolveCommandAliases(root *ffcli.Command, args []string, help bool) ([]string, bool) {
 	if root == nil {
-		return args
+		return args, help
 	}
 	resolved := args
 	copied := false
@@ -134,7 +137,6 @@ func resolveCommandAliases(root *ffcli.Command, args []string) []string {
 	path := []string{root.Name}
 	pathStart := -1
 	contiguous := true
-	help := false
 	index := 0
 walk:
 	for index < len(resolved) {
@@ -245,17 +247,63 @@ walk:
 		}
 		break
 	}
-	if help {
-		edit()
-		// `--help` goes after the command's own flags but before `--`, which
-		// would make it a positional.
-		end := len(resolved)
-		if terminator := slices.Index(resolved, "--"); terminator >= 0 {
-			end = terminator
+	return resolved, help
+}
+
+// insertHelpFlag spells `asc help <command>` as `asc <command> --help`. The
+// flag goes last, so the flags before it are still validated, but never where
+// a flag without its value could take it as the value or a payload could absorb
+// it: either would run the command.
+func insertHelpFlag(root *ffcli.Command, args []string) []string {
+	command, path := root, []string{root.Name}
+	position, firstPositional := 0, -1
+	// Flag parsing stops at an empty argument, as it does at a terminator.
+	for index := 0; index < len(args) && args[index] != "--" && args[index] != ""; position = index {
+		token := args[index]
+		if firstPositional < 0 {
+			if subcommand := findDirectSubcommand(command, token); subcommand != nil {
+				command, path = subcommand, append(path, subcommand.Name)
+				index++
+				continue
+			}
 		}
-		resolved = slices.Insert(resolved, end, "--help")
+		if next, consumed := consumeFlagToken(command.FlagSet, token, args, index); consumed {
+			if next == len(args) && flagMissesValue(command.FlagSet, args[index:]) {
+				break
+			}
+			index = next
+			continue
+		}
+		isFlag := strings.HasPrefix(token, "-") && token != "-"
+		if commandAcceptsPositionalPayload(path) && (!isFlag || firstPositional >= 0) {
+			if isFlag {
+				position = firstPositional
+				break
+			}
+			if firstPositional < 0 {
+				firstPositional = index
+			}
+			index++
+			continue
+		}
+		// Parsing reports this token instead of running the command.
+		position = len(args)
+		if terminator := slices.Index(args[index:], "--"); terminator >= 0 {
+			position = index + terminator
+		}
+		break
 	}
-	return resolved
+	return slices.Insert(slices.Clone(args), position, "--help")
+}
+
+// flagMissesValue reports whether the last argument is a flag that takes a
+// value and has none.
+func flagMissesValue(flags *flag.FlagSet, args []string) bool {
+	if len(args) != 1 {
+		return false
+	}
+	name, hasInlineValue := splitFlagToken(strings.TrimLeft(args[0], "-"))
+	return !hasInlineValue && !isBoolFlag(flags.Lookup(name))
 }
 
 // readVerbTarget returns the leaf subcommand of group that a guessed read verb

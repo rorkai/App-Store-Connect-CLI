@@ -29,7 +29,7 @@ type CiMacOsVersionResource struct {
 // CiMacOsVersionsResponse is the response from CI macOS versions endpoints.
 type CiMacOsVersionsResponse struct {
 	Data     []CiMacOsVersionResource `json:"data"`
-	Included []CiXcodeVersionResource `json:"included,omitempty"`
+	Included json.RawMessage          `json:"included,omitempty"`
 	Links    Links                    `json:"links"`
 	Meta     json.RawMessage          `json:"meta,omitempty"`
 }
@@ -89,7 +89,7 @@ type CiXcodeVersionResource struct {
 // CiXcodeVersionsResponse is the response from CI Xcode versions endpoints.
 type CiXcodeVersionsResponse struct {
 	Data     []CiXcodeVersionResource `json:"data"`
-	Included []CiMacOsVersionResource `json:"included,omitempty"`
+	Included json.RawMessage          `json:"included,omitempty"`
 	Links    Links                    `json:"links"`
 	Meta     json.RawMessage          `json:"meta,omitempty"`
 }

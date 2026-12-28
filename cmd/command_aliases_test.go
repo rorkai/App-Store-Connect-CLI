@@ -106,11 +106,21 @@ func TestResolveCommandAliasesRewritesOnlyUnknownReadVerbs(t *testing.T) {
 		{name: "no screenshot set delete alias", args: "screenshots sets delete --id S --confirm", want: "screenshots sets delete --id S --confirm"},
 		{name: "bare help", args: "help", want: "--help"},
 		{name: "help after a terminator stays a positional", args: "help builds -- x", want: "builds --help -- x"},
+		{name: "help never becomes a flag value", args: "help versions update --version-id V --copyright", want: "versions update --version-id V --help --copyright"},
+		{name: "help with a terminator as a flag value", args: "help versions update --version-id -- --copyright", want: "versions update --version-id -- --help --copyright"},
+		{name: "help stays out of a payload", args: "help snitch --dry-run title", want: "snitch --dry-run title --help"},
+		{name: "help stays out of a command to run", args: "help signing run tool --unknown", want: "signing run --help tool --unknown"},
+		{name: "help keeps validating flags", args: "help builds list --bogus", want: "builds list --bogus --help"},
+		{name: "help keeps an unknown command", args: "help reviewsubmissions list --app A", want: "reviewsubmissions list --app A --help"},
 	}
 	root := RootCommand("1.0.0")
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got := strings.Join(resolveCommandAliases(root, strings.Fields(test.args)), " ")
+			args, help := resolveCommandAliases(root, strings.Fields(test.args), false)
+			if help {
+				args = insertHelpFlag(root, args)
+			}
+			got := strings.Join(args, " ")
 			if got != test.want {
 				t.Fatalf("resolveCommandAliases(%q) = %q, want %q", test.args, got, test.want)
 			}
@@ -127,6 +137,7 @@ func TestRunResolvesGuessedCommands(t *testing.T) {
 		args      []string
 		wantCode  int
 		wantFirst string
+		wantUsage string
 	}{
 		{name: "get runs view", args: []string{"builds", "build-beta-detail", "get"}, wantCode: ExitUsage, wantFirst: "Error: --build-id or --app is required (or set ASC_APP_ID)"},
 		{name: "path alias into another top-level command", args: []string{"testflight", "builds", "list"}, wantCode: ExitUsage, wantFirst: "Error: --app is required (or set ASC_APP_ID)"},
@@ -134,7 +145,8 @@ func TestRunResolvesGuessedCommands(t *testing.T) {
 		{name: "alias after a spaced root boolean", args: []string{"--debug", "false", "apps", "get"}, wantCode: ExitUsage, wantFirst: "Error: --id is required"},
 		{name: "spaced boolean after an alias", args: []string{"builds", "build-beta-detail", "get", "--pretty", "false"}, wantCode: ExitUsage, wantFirst: "Error: --build-id or --app is required (or set ASC_APP_ID)"},
 		{name: "group flags with a spaced boolean", args: []string{"builds", "--paginate", "true"}, wantCode: ExitUsage, wantFirst: "Error: --app is required (or set ASC_APP_ID)"},
-		{name: "help names a leaf", args: []string{"help", "builds", "list"}, wantCode: ExitSuccess, wantFirst: "DESCRIPTION"},
+		{name: "help names a leaf", args: []string{"help", "builds", "list"}, wantCode: ExitSuccess, wantFirst: "DESCRIPTION", wantUsage: "asc builds list [flags]"},
+		{name: "help follows aliases across top-level commands", args: []string{"help", "testflight", "groups", "builds", "add"}, wantCode: ExitSuccess, wantFirst: "DESCRIPTION", wantUsage: "asc builds add-groups"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -150,8 +162,8 @@ func TestRunResolvesGuessedCommands(t *testing.T) {
 			output := stderr
 			if test.wantCode == ExitSuccess {
 				output = stdout
-				if !strings.Contains(stdout, "asc builds list [flags]") {
-					t.Fatalf("stdout = %q, want builds list help", stdout)
+				if !strings.Contains(stdout, test.wantUsage) {
+					t.Fatalf("stdout = %q, want %q help", stdout, test.wantUsage)
 				}
 			}
 			if first, _, _ := strings.Cut(output, "\n"); first != test.wantFirst {
@@ -197,7 +209,7 @@ func TestReadVerbAliasesNeverShadowRealSubcommands(t *testing.T) {
 			subPath := append(slices.Clone(path), sub.Name)
 			if _, ok := readVerbAliases[sub.Name]; ok {
 				args := append(slices.Clone(subPath), "--help")
-				if got := resolveCommandAliases(root, args); !slices.Equal(got, args) {
+				if got, _ := resolveCommandAliases(root, args, false); !slices.Equal(got, args) {
 					t.Errorf("asc %s rewritten to %q", strings.Join(args, " "), got)
 				}
 				checked++
