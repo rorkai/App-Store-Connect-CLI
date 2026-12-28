@@ -237,7 +237,13 @@ func fetchAppCurrentSchedulePrices(ctx context.Context, d *shared.Deps, client *
 // '{appId}'". The appPriceSchedules shape is accepted as well in case Apple
 // starts rejecting the schedule read itself.
 func isAppPriceScheduleNotConfigured(err error) bool {
-	return asc.IsMissingResourceOfType(err, "appPriceSchedules") || asc.IsMissingResourceOfType(err, "null")
+	return asc.IsMissingResourceOfType(err, "appPriceSchedules") || isAppPriceScheduleNeverCreated(err)
+}
+
+// isAppPriceScheduleNeverCreated reports the 404 above for a schedule ID that
+// asc pricing schedule view returned, unlike the 404 for an unknown ID.
+func isAppPriceScheduleNeverCreated(err error) bool {
+	return asc.IsMissingResourceOfType(err, "null")
 }
 
 // reportAppPriceScheduleNotConfigured prints the configured=false receipt on
@@ -251,9 +257,14 @@ func reportAppPriceScheduleNotConfigured(d *shared.Deps, appID, format string, p
 	fmt.Fprintf(d.IO.ErrOut, "App %s has no price schedule configured yet; create it with: %s\n", safeAppID, appPriceScheduleCreateHint(safeAppID, "USA"))
 	return shared.NewNotConfiguredReportedError(
 		fmt.Errorf("pricing current: app %q has no price schedule configured", appID),
-		"This app has no price schedule yet. Create one with asc pricing schedule create --app APP_ID --base-territory USA and either --free or --price PRICE.",
+		appPriceScheduleMissingHint,
 	)
 }
+
+// appPriceScheduleMissingHint is the next step for an app whose price schedule
+// was never created. Reading that schedule still succeeds, so checking it with
+// asc pricing schedule view would not help.
+const appPriceScheduleMissingHint shared.JSONHint = "This app has no price schedule yet. Create one with asc pricing schedule create --app APP_ID --base-territory USA and either --free or --price PRICE."
 
 // currentPriceMissingTerritoryHint names the command that lists every
 // territory with a current price.

@@ -32,6 +32,8 @@ func TestPricingScheduleEditPreservesIntervals(t *testing.T) {
 		{name: "default end retains next change", point: "sale", wantUnchanged: []string{"next", "other"}, wantPrices: []asc.AppPriceSchedulePrice{{PricePointID: "regular", EndDate: "2027-01-05"}, {PricePointID: "sale", StartDate: "2027-01-05", EndDate: "2027-01-20"}}},
 		{name: "end at next boundary", point: "sale", end: "2027-01-20", wantUnchanged: []string{"next", "other"}, wantPrices: []asc.AppPriceSchedulePrice{{PricePointID: "regular", EndDate: "2027-01-05"}, {PricePointID: "sale", StartDate: "2027-01-05", EndDate: "2027-01-20"}}},
 		{name: "restore price beyond an intervening change", point: "sale", end: "2027-01-25", wantUnchanged: []string{"other"}, wantPrices: []asc.AppPriceSchedulePrice{{PricePointID: "regular", EndDate: "2027-01-05"}, {PricePointID: "sale", StartDate: "2027-01-05", EndDate: "2027-01-25"}, {PricePointID: "later", StartDate: "2027-01-25"}}},
+		{name: "next price from an earlier date joins its interval", point: "later", wantUnchanged: []string{"other"}, wantPrices: []asc.AppPriceSchedulePrice{{PricePointID: "regular", EndDate: "2027-01-05"}, {PricePointID: "later", StartDate: "2027-01-05"}}},
+		{name: "current price from the next change cancels it", point: "regular", start: "2027-01-20", wantPrices: []asc.AppPriceSchedulePrice{{PricePointID: "regular"}, {PricePointID: "can"}}},
 		{name: "matching price skips write", point: "regular", end: "2027-01-10", noop: true},
 		{name: "incomplete second page", point: "sale", fail: "page", wantError: "manual prices"},
 		{name: "missing territory", point: "sale", fail: "territory", wantError: "territory"},
@@ -136,7 +138,7 @@ func TestPricingScheduleEditPreservesIntervals(t *testing.T) {
 					if r.URL.Query().Get("filter[territory]") != "USA" {
 						t.Errorf("territory filter = %q", r.URL.Query().Get("filter[territory]"))
 					}
-					fmt.Fprint(w, `{"data":[{"type":"appPricePoints","id":"sale"},{"type":"appPricePoints","id":"regular"}]}`)
+					fmt.Fprint(w, `{"data":[{"type":"appPricePoints","id":"sale"},{"type":"appPricePoints","id":"regular"},{"type":"appPricePoints","id":"later"}]}`)
 				case "POST /v1/appPriceSchedules":
 					writes++
 					if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {

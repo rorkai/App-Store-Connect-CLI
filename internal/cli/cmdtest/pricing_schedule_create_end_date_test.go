@@ -222,11 +222,6 @@ func TestPricingScheduleCreateTemporaryPriceUsageErrors(t *testing.T) {
 			args:       []string{"--end-date", "2026-11-08", "--return-price-point", "pp-regular"},
 			wantStderr: "--confirm is required with --end-date because this replaces the app's whole price schedule",
 		},
-		{
-			name:       "confirm without a temporary price",
-			args:       []string{"--confirm"},
-			wantStderr: "--confirm requires --end-date",
-		},
 	}
 
 	for _, test := range tests {

@@ -277,9 +277,6 @@ func validateTemporaryPriceFlags(d *Deps, fs *flag.FlagSet, endDate, returnPrice
 		if returnPricePoint != "" {
 			return "", WithDiagnostic(d.UsageError("--return-price-point requires --end-date"), DiagnosticInvalidInput, "--return-price-point")
 		}
-		if confirm {
-			return "", WithDiagnostic(d.UsageError("--confirm requires --end-date"), DiagnosticInvalidInput, "--confirm")
-		}
 		return "", nil
 	}
 	normalized, err := parsePricingDate("--end-date", strings.TrimSpace(endDate))
