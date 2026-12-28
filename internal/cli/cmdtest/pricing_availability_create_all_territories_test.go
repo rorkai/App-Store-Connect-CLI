@@ -158,6 +158,11 @@ func TestPricingAvailabilityCreateSendsPreOrderAttributesToSelectedTerritoriesOn
 			want:  map[string]map[string]any{"USA": preOrder, "GBR": preOrder},
 		},
 		{
+			name:  "pre-order without a release date is sent",
+			extra: []string{"--territory", "USA", "--pre-order-enabled", "true"},
+			want:  map[string]map[string]any{"USA": {"available": true, "preOrderEnabled": true}, "GBR": unselected},
+		},
+		{
 			name:  "explicit false is sent",
 			extra: []string{"--territory", "USA", "--pre-order-enabled", "false"},
 			want:  map[string]map[string]any{"USA": {"available": true, "preOrderEnabled": false}, "GBR": unselected},
@@ -240,11 +245,6 @@ func TestPricingAvailabilityCreatePreOrderFlagValidation(t *testing.T) {
 			name:    "release date without a pre-order",
 			extra:   []string{"--release-date", "2026-12-01"},
 			wantErr: "--release-date requires --pre-order-enabled true",
-		},
-		{
-			name:    "pre-order without a release date",
-			extra:   []string{"--pre-order-enabled", "true"},
-			wantErr: "--release-date is required with --pre-order-enabled true",
 		},
 		{
 			name:    "release date while disabling pre-orders",

@@ -709,7 +709,7 @@ func newPricingAvailabilityCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs.Var(&available, "available", "Set availability for specified territories: true or false (required)")
 	releaseDate := fs.String("release-date", "", "Pre-order release date for the selected territories (YYYY-MM-DD); requires --available true and --pre-order-enabled true")
 	var preOrderEnabled shared.OptionalBool
-	fs.Var(&preOrderEnabled, "pre-order-enabled", "Set pre-order enabled for the selected territories: true or false; requires --available true, and true requires --release-date")
+	fs.Var(&preOrderEnabled, "pre-order-enabled", "Set pre-order enabled for the selected territories: true or false; requires --available true")
 	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip, shared.IfExistsUpdate)
 	output := d.BindOutputFlags(fs)
 
@@ -728,9 +728,9 @@ the record.
 
 --release-date and --pre-order-enabled set those attributes on the selected
 territories in the same request, so pre-order setup needs no per-territory
-follow-up. A pre-order needs both. They require --available true and do not work with --if-exists
-update; use "asc pre-orders enable" or "asc pre-orders update" on an existing
-record.
+follow-up. Both require --available true, and --release-date also requires
+--pre-order-enabled true. Neither works with --if-exists update; use
+"asc pre-orders enable" or "asc pre-orders update" on an existing record.
 
 Examples:
   asc pricing availability create --app "123456789" --territory "USA,GBR,DEU" --available true --available-in-new-territories true
@@ -818,8 +818,6 @@ bootstrap, keeps failing.`,
 				if !preOrderEnabled.IsSet() {
 					return d.RequiredFlagError("--pre-order-enabled", "--release-date requires --pre-order-enabled true, because Apple sets a release date only for a pre-order")
 				}
-			} else if preOrderEnabled.IsSet() && preOrderEnabled.Value() {
-				return d.RequiredFlagError("--release-date", "--release-date is required with --pre-order-enabled true")
 			}
 			if preOrderEnabled.IsSet() {
 				v := preOrderEnabled.Value()
