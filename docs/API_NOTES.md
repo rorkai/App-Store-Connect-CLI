@@ -227,6 +227,7 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 
 ## App Store version text (`appStoreVersionLocalizations`)
 
+- `GET /v1/apps/{id}/searchKeywords` refuses a request unless it has exactly one `filter[platform]` and one `filter[locale]` value ("Filter 'locale' is required for this operation", "must have exactly one value"), although the OpenAPI schema marks both optional and types them as arrays. A bare language such as `en` returns an empty list (live-verified 2026-12-28).
 - An update whose `whatsNew` contains an HTML comment (`<!-- … -->`) is refused: `An attribute value has invalid characters.: What's New In This Version in English (U.S.) must not contain markup language (for example, HTML tags).` Seen on 2026-12-19 through `asc release stage --metadata-dir`, which had already created the version. App Store Connect Help says of the description that "HTML format isn't supported"; no API refusal of description markup has been recorded. `asc metadata validate` reports markup in `whatsNew` as an error and in `description` as a warning.
 
 ## App Store review details (`appStoreReviewDetails`)
