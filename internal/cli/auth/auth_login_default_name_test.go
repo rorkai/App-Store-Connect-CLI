@@ -281,7 +281,12 @@ func TestAuthLoginKeepsTheDefaultOfEachConfig(t *testing.T) {
 			isolateLoginEnv(t, home)
 			t.Setenv("ASC_CONFIG_PATH", "")
 			t.Setenv("ASC_BYPASS_KEYCHAIN", "0")
-			t.Chdir(t.TempDir())
+			// Without .git, the search for a repo config goes on above this folder.
+			repo := t.TempDir()
+			if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(repo)
 			t.Cleanup(authsvc.SetKeyringForTest(keyring.NewArrayKeyring(nil)))
 			globalPath, err := config.GlobalPath()
 			if err != nil {

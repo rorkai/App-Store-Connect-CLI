@@ -30,7 +30,7 @@ func TestAuthLoginNamesTheDefaultProfileItReplaces(t *testing.T) {
 			t.Setenv("USERPROFILE", home)
 			t.Setenv("ASC_CONFIG_PATH", "")
 			t.Setenv("ASC_STOREKIT_BYPASS_KEYCHAIN", "")
-			t.Chdir(t.TempDir())
+			chdirTempRepo(t)
 			t.Cleanup(storekitapi.SetKeyringForTest(keyring.NewArrayKeyring(nil)))
 			keyPath := filepath.Join(home, "key.pem")
 			if err := os.WriteFile(keyPath, []byte("key"), 0o600); err != nil {
@@ -77,7 +77,7 @@ func testAuthLoginKeepsTheDefaultOfEachConfig(t *testing.T, globalDefault string
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("ASC_CONFIG_PATH", "")
 	t.Setenv("ASC_STOREKIT_BYPASS_KEYCHAIN", "")
-	t.Chdir(t.TempDir())
+	chdirTempRepo(t)
 	t.Cleanup(storekitapi.SetKeyringForTest(keyring.NewArrayKeyring(nil)))
 	keyPath := filepath.Join(home, "key.p8")
 	if err := os.WriteFile(keyPath, []byte("key"), 0o600); err != nil {
@@ -119,4 +119,15 @@ func testAuthLoginKeepsTheDefaultOfEachConfig(t *testing.T, globalDefault string
 			t.Errorf("default in %s = %q, want %q", path, cfg.StoreKit.DefaultKeyName, name)
 		}
 	}
+}
+
+// chdirTempRepo changes to a temporary repo. Without .git, the search for a
+// repo config goes on above the temporary folder.
+func chdirTempRepo(t *testing.T) {
+	t.Helper()
+	repo := t.TempDir()
+	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(repo)
 }
