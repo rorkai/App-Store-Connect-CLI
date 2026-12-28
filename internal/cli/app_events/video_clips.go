@@ -2,8 +2,10 @@ package app_events
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -366,12 +368,24 @@ Examples:
 
 			resp, err := client.UpdateAppEventVideoClip(requestCtx, id, asc.AppEventVideoClipUpdateAttributes{PreviewFrameTimeCode: &tc})
 			if err != nil {
-				return fmt.Errorf("app-events video-clips set-poster-frame: failed to update: %w", err)
+				return withProcessedClipHint(fmt.Errorf("app-events video-clips set-poster-frame: failed to update: %w", err), id)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+// withProcessedClipHint explains the internal server error App Store Connect
+// answers every poster frame change with once it has processed the clip.
+func withProcessedClipHint(err error, clipID string) error {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusInternalServerError {
+		return err
+	}
+	return shared.WithRecoveryHints(err,
+		fmt.Sprintf("App Store Connect can answer this for a clip it has already processed. To use another poster frame, delete the clip with `%s %q --confirm`, then upload it again with `asc app-events video-clips create` and `--time-code`.", appEventVideoClipDeleteCommand, clipID),
+		"App Store Connect can answer this for a clip it has already processed. To use another poster frame, delete the clip with asc app-events video-clips delete --clip-id CLIP_ID --confirm, then upload it again with asc app-events video-clips create and --time-code.")
 }
 
 // videoClipCreateTimeCode returns the validated time code from whichever

@@ -78,9 +78,9 @@ func TestAppEventsValidationErrors(t *testing.T) {
 			wantErr: "Error: --publish-start must be at most 14 days before --start (earliest: 2026-11-15T17:00:00Z)\n",
 		},
 		{
-			name:    "create publish after event end",
-			args:    []string{"app-events", "create", "--app", "APP_ID", "--name", "Launch", "--publish-start", "2026-12-02T00:00:00Z", "--start", "2026-12-01T00:00:00Z", "--end", "2026-12-01T23:00:00Z", "--territories", "USA"},
-			wantErr: "Error: --publish-start must not be after --end\n",
+			name:    "create publish after event start",
+			args:    []string{"app-events", "create", "--app", "APP_ID", "--name", "Launch", "--publish-start", "2026-12-01T12:00:00Z", "--start", "2026-12-01T00:00:00Z", "--end", "2026-12-01T23:00:00Z", "--territories", "USA"},
+			wantErr: "Error: --publish-start must not be after --start\n",
 		},
 		{
 			name:    "update event longer than 31 days",
