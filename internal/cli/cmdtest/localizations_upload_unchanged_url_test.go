@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"net/http"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,13 +17,13 @@ func TestLocalizationsUploadChecksOnlyTheURLsItSends(t *testing.T) {
 	version := []string{"--version", "ver-1"}
 	appInfo := []string{"--type", "app-info", "--app", "100000001", "--app-info", "info-1"}
 	for _, test := range []struct {
-		name, field, resource, remoteURL, wantErr, extraFile string
-		target                                               []string
+		name, field, resource, remoteURL, wantErr, extraFile, extraJSON string
+		target                                                          []string
 	}{
-		{"version unchanged", "marketingUrl", "/v1/appStoreVersions/ver-1/appStoreVersionLocalizations", "https://example.com/ü", "", `"whatsNew" = "Fixes";`, version},
-		{"version changed", "marketingUrl", "/v1/appStoreVersions/ver-1/appStoreVersionLocalizations", "https://example.com/", `locale "ja": marketingUrl must be a valid URI: write 'ü' as %C3%BC`, `"whatsNew" = "Fixes";`, version},
-		{"app info unchanged", "privacyPolicyUrl", "/v1/appInfos/info-1/appInfoLocalizations", "https://example.com/ü", "", "", appInfo},
-		{"app info changed", "privacyPolicyUrl", "/v1/appInfos/info-1/appInfoLocalizations", "https://example.com/", `locale "ja": privacyPolicyUrl must be a valid URI: write 'ü' as %C3%BC`, "", appInfo},
+		{"version unchanged", "marketingUrl", "/v1/appStoreVersions/ver-1/appStoreVersionLocalizations", "https://example.com/ü", "", `"whatsNew" = "Fixes";`, `"whatsNew":"Fixes",`, version},
+		{"version changed", "marketingUrl", "/v1/appStoreVersions/ver-1/appStoreVersionLocalizations", "https://example.com/", `locale "ja": marketingUrl must be a valid URI: write 'ü' as %C3%BC`, `"whatsNew" = "Fixes";`, `"whatsNew":"Fixes",`, version},
+		{"app info unchanged", "privacyPolicyUrl", "/v1/appInfos/info-1/appInfoLocalizations", "https://example.com/ü", "", "", "", appInfo},
+		{"app info changed", "privacyPolicyUrl", "/v1/appInfos/info-1/appInfoLocalizations", "https://example.com/", `locale "ja": privacyPolicyUrl must be a valid URI: write 'ü' as %C3%BC`, "", "", appInfo},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setupLocUpdateAuth(t)
@@ -32,7 +33,7 @@ func TestLocalizationsUploadChecksOnlyTheURLsItSends(t *testing.T) {
 			if test.field == "privacyPolicyUrl" {
 				reg.Register(asctest.GET("/v1/appInfos/info-1", "include=app"), asctest.JSON(http.StatusOK, `{"data":{"type":"appInfos","id":"info-1","relationships":{"app":{"data":{"type":"apps","id":"100000001"}}}}}`))
 			}
-			reg.Register(asctest.GET(test.resource, "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"id":"loc-ja","attributes":{"locale":"ja","whatsNew":"Fixes","`+test.field+`":"`+test.remoteURL+`"}}]}`))
+			reg.Register(asctest.GET(test.resource, "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"`+path.Base(test.resource)+`","id":"loc-ja","attributes":{"locale":"ja",`+test.extraJSON+`"`+test.field+`":"`+test.remoteURL+`"}}]}`))
 
 			args := append([]string{"localizations", "upload", "--path", dir, "--output", "json"}, test.target...)
 			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
