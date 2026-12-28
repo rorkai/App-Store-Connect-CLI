@@ -93,7 +93,6 @@ Examples:
 			}
 			if strings.TrimSpace(resp.Data.ID) == "" {
 				fmt.Fprintf(d.IO.ErrOut, "In-app purchase %s has no content hosted by Apple.\n", asc.SanitizeTerminalText(iapValue))
-				return d.PrintOutput(&asc.NullResponse{Links: resp.Links, Resource: resp}, *output.Output, *output.Pretty)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
