@@ -66,6 +66,10 @@ func (c *Client) GetMedicalDeviceDeclaration(ctx context.Context, accountID, app
 	if err != nil {
 		return nil, err
 	}
+	countriesOrRegions, err := form.affirmativeRegions()
+	if err != nil {
+		return nil, err
+	}
 
 	return &MedicalDeviceDeclarationState{
 		AppID:              strings.TrimSpace(appID),
@@ -75,7 +79,7 @@ func (c *Client) GetMedicalDeviceDeclaration(ctx context.Context, accountID, app
 		FormID:             requirement.FormID,
 		Required:           requirement.IsRequired,
 		Declaration:        form.declaration(),
-		CountriesOrRegions: form.countriesOrRegions(),
+		CountriesOrRegions: countriesOrRegions,
 	}, nil
 }
 
@@ -155,4 +159,29 @@ func (r *medicalDeviceFormResponse) countriesOrRegions() []string {
 	}
 	slices.Sort(regions)
 	return slices.Compact(regions)
+}
+
+// affirmativeRegions returns the regions a stored "yes" covers. Updates change
+// only the registration rows, so once those exist the outer region list can be
+// out of date.
+func (r *medicalDeviceFormResponse) affirmativeRegions() ([]string, error) {
+	if r.declaration() != medicalDeviceDeclarationYes {
+		return r.countriesOrRegions(), nil
+	}
+	formData, err := medicalDeviceFormObject(r)
+	if err != nil {
+		return nil, err
+	}
+	medicalData, _, err := medicalDeviceFormMedicalData(r, formData)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := medicalDeviceRegistrationInfo(medicalData)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return r.countriesOrRegions(), nil
+	}
+	return medicalDevicePersistedAffirmativeRegions(r)
 }
