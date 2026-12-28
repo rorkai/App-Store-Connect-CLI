@@ -223,10 +223,10 @@ the API cannot create, even when that capability is already enabled.`,
 				if resolveErr != nil {
 					resolveErr = shared.WithIfExistsSkipHint(fmt.Errorf("bundle-ids capabilities add: failed to create: %w", resolveErr), ifExistsMode, capabilitiesAddExistsCodes,
 						fmt.Sprintf("capability %s is already enabled on bundle ID %s", capabilityValue, bundleValue), d.IfExistsSkipRerun("asc bundle-ids capabilities add", fs))
-					return withCapabilitiesAddConflictHint(resolveErr, bundleValue, capabilityValue)
+					return withCapabilitiesAddConflictHint(resolveErr, resolvedBundle, capabilityValue)
 				}
 				if !handled {
-					return withCapabilitiesAddConflictHint(fmt.Errorf("bundle-ids capabilities add: failed to create: %w", err), bundleValue, capabilityValue)
+					return withCapabilitiesAddConflictHint(fmt.Errorf("bundle-ids capabilities add: failed to create: %w", err), resolvedBundle, capabilityValue)
 				}
 				resp = existing
 				outcome := "left unchanged"
@@ -585,9 +585,9 @@ func capabilityTypeRejectedHint(bundle, capability string, jsonMode bool) string
 		return fmt.Sprintf("%s is not a capability type the App Store Connect API recognizes; the closest ones it accepts are %s. Rerun with the one you meant, for example: %s", capability, strings.Join(closest, ", "), command)
 	}
 	if jsonMode {
-		return "App Store Connect does not accept this capability type. Verify the required capability in the Apple Developer portal and regenerate provisioning profiles only after the intended change."
+		return "The App Store Connect API does not accept this capability type. If asc web bundle-ids capabilities list --bundle-id BUNDLE_ID shows it, enable it through a web session with asc web bundle-ids capabilities enable --bundle-id BUNDLE_ID --capability CAPABILITY_ID --confirm, or in the Apple Developer portal. Then regenerate the provisioning profiles that use the App ID."
 	}
-	return fmt.Sprintf("The App Store Connect API does not accept %s (Apple lists the capability types it accepts above), and retrying with other flags or --if-exists does not change that. If %s is a capability the Apple Developer portal offers, enable it on this App ID there (Certificates, Identifiers & Profiles > Identifiers), then regenerate the provisioning profiles that use the App ID.", capability, capability)
+	return fmt.Sprintf("The App Store Connect API does not accept %s (Apple lists the capability types it accepts above), and retrying with other flags or --if-exists does not change that. If asc web bundle-ids capabilities list --bundle-id %q shows it, enable it through a web session with asc web bundle-ids capabilities enable --bundle-id %q --capability %s --confirm, or in the Apple Developer portal (Certificates, Identifiers & Profiles > Identifiers). Then regenerate the provisioning profiles that use the App ID.", capability, bundle, bundle, shared.ShellQuoteFlagValueOr(capability, "CAPABILITY_ID"))
 }
 
 // closestAPICapabilityTypes returns up to three API capability types the
