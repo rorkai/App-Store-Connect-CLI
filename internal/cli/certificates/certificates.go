@@ -531,42 +531,29 @@ func readCSRContent(path string) (string, error) {
 	return content, nil
 }
 
+// encodeCSRContent returns the base64 DER of the signing request in data, given
+// as PEM, bare base64, or DER. Anything else, such as the private key that
+// belongs to a request, must never be uploaded.
 func encodeCSRContent(data []byte) (string, error) {
 	if len(bytes.TrimSpace(data)) == 0 {
-		return "", fmt.Errorf("CSR file is empty")
+		return "", errors.New("CSR file is empty")
+	}
+	der := data
+	content := base64.StdEncoding.EncodeToString(data)
+	bare := strings.Join(strings.Fields(string(data)), "")
+	if decoded, err := base64.RawStdEncoding.DecodeString(strings.TrimRight(bare, "=")); err == nil {
+		der, content = decoded, bare
 	}
 	for block, rest := pem.Decode(data); block != nil; block, rest = pem.Decode(rest) {
 		if block.Type == "CERTIFICATE REQUEST" || block.Type == "NEW CERTIFICATE REQUEST" {
-			if isPrivateKeyDER(block.Bytes) {
-				return "", errNoSigningRequest
-			}
-			return base64.StdEncoding.EncodeToString(block.Bytes), nil
+			der, content = block.Bytes, base64.StdEncoding.EncodeToString(block.Bytes)
+			break
 		}
 	}
-	normalized := strings.Join(strings.Fields(string(data)), "")
-	if normalized == "" {
-		return "", fmt.Errorf("CSR file is empty")
+	if _, err := x509.ParseCertificateRequest(der); err != nil {
+		return "", errors.New("the file has no valid certificate signing request")
 	}
-	der, _ := base64.StdEncoding.DecodeString(normalized)
-	if bytes.Contains(data, []byte("-----BEGIN ")) || isPrivateKeyDER(data) || isPrivateKeyDER(der) {
-		return "", errNoSigningRequest
-	}
-	return normalized, nil
-}
-
-// errNoSigningRequest refuses a file such as the private key that belongs to a
-// request: the key must never be uploaded.
-var errNoSigningRequest = errors.New("the file has no certificate signing request")
-
-func isPrivateKeyDER(der []byte) bool {
-	if _, err := x509.ParsePKCS8PrivateKey(der); err == nil {
-		return true
-	}
-	if _, err := x509.ParsePKCS1PrivateKey(der); err == nil {
-		return true
-	}
-	_, err := x509.ParseECPrivateKey(der)
-	return err == nil
+	return content, nil
 }
 
 func normalizeCertificateSort(value string) (string, error) {

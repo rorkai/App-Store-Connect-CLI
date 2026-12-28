@@ -1,8 +1,10 @@
 package cmdtest
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"flag"
 	"io"
@@ -16,15 +18,16 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
-// applePayCSRPEM wraps applePayCSRBody so the create command encodes the PEM
-// block body as csrContent.
-const (
-	applePayCSRBody = "MERCHANT_CSR_CONTENT"
-	applePayCSRPEM  = `-----BEGIN CERTIFICATE REQUEST-----
-TUVSQ0hBTlRfQ1NSX0NPTlRFTlQ=
+// applePayCSRPEM is a signing request; the create command sends its DER as
+// csrContent.
+const applePayCSRPEM = `-----BEGIN CERTIFICATE REQUEST-----
+MIHOMHUCAQAwEzERMA8GA1UEAwwITWVyY2hhbnQwWTATBgcqhkjOPQIBBggqhkjO
+PQMBBwNCAATpKNQby8fsOYH1JNFl0QaVELRk/nCpkkWIZKPhaJFo5f0ELiY4pD1W
+wk+DM/j473bJQlVAqJKyW85HEIXCGgVvoAAwCgYIKoZIzj0EAwIDSQAwRgIhANK7
+fjkAMTedl3tMKxUIzVObdZoxzO18IWS3drQ94ClMAiEAuXkqLisw4k5n2S/j2/5R
+68+IfBOIw6GRC7OLriu/TO0=
 -----END CERTIFICATE REQUEST-----
 `
-)
 
 func writeApplePayCSR(t *testing.T) string {
 	t.Helper()
@@ -71,7 +74,7 @@ func assertMerchantIDRelationship(t *testing.T, payload asc.CertificateCreateReq
 	if err != nil {
 		t.Fatalf("decode csrContent: %v", err)
 	}
-	if string(decoded) != applePayCSRBody {
+	if block, _ := pem.Decode([]byte(applePayCSRPEM)); !bytes.Equal(decoded, block.Bytes) {
 		t.Fatalf("expected the CSR file contents to be sent, got %q", decoded)
 	}
 	if payload.Data.Relationships == nil || payload.Data.Relationships.MerchantID == nil {

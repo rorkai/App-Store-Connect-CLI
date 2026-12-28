@@ -73,7 +73,11 @@ func TestCertificatesCreateCommand_RefusesUnusableCSRFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	barePath := filepath.Join(dir, "bare.key")
-	if err := os.WriteFile(barePath, []byte(base64.StdEncoding.EncodeToString(keyDER)), 0o600); err != nil {
+	if err := os.WriteFile(barePath, []byte(base64.RawStdEncoding.EncodeToString(keyDER)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	textPath := filepath.Join(dir, "notes.txt")
+	if err := os.WriteFile(textPath, []byte("not a request"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
@@ -87,6 +91,7 @@ func TestCertificatesCreateCommand_RefusesUnusableCSRFile(t *testing.T) {
 	}{
 		{name: "private key", path: keyPath, code: shared.DiagnosticFileInvalidFormat},
 		{name: "private key without PEM lines", path: barePath, code: shared.DiagnosticFileInvalidFormat},
+		{name: "text", path: textPath, code: shared.DiagnosticFileInvalidFormat},
 		{name: "missing file", path: filepath.Join(dir, "missing.csr"), code: shared.DiagnosticFileNotFound},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -99,6 +104,41 @@ func TestCertificatesCreateCommand_RefusesUnusableCSRFile(t *testing.T) {
 			err := cmd.Exec(context.Background(), nil)
 			if diagnostic, _ := shared.DiagnosticFromError(err); diagnostic.Code != test.code || diagnostic.Parameter != "--csr" {
 				t.Fatalf("error = %v, diagnostic = %+v, want %s for --csr", err, diagnostic, test.code)
+			}
+		})
+	}
+}
+
+func newTestCSR(t *testing.T) []byte {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return der
+}
+
+func TestEncodeCSRContentAcceptsEveryRequestEncoding(t *testing.T) {
+	der := newTestCSR(t)
+	content := base64.StdEncoding.EncodeToString(der)
+	key := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("key")})
+	for _, test := range []struct {
+		name string
+		data []byte
+	}{
+		{name: "PEM", data: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})},
+		{name: "PEM with the older header", data: pem.EncodeToMemory(&pem.Block{Type: "NEW CERTIFICATE REQUEST", Bytes: der})},
+		{name: "key before the request", data: append(key, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})...)},
+		{name: "bare base64", data: []byte(content[:64] + "\n" + content[64:] + "\n")},
+		{name: "DER", data: der},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got, err := encodeCSRContent(test.data); err != nil || got != content {
+				t.Fatalf("encodeCSRContent() = %q, %v, want the request", got, err)
 			}
 		})
 	}
@@ -191,7 +231,7 @@ func TestCertificatesCreateCommand_PassTypeIDRejectsIncompatibleTypeBeforeCSRGen
 
 func TestCertificatesCreateCommand_PassTypeIDRelationship(t *testing.T) {
 	csrPath := filepath.Join(t.TempDir(), "pass.csr")
-	if err := os.WriteFile(csrPath, []byte("CSR_CONTENT"), 0o600); err != nil {
+	if err := os.WriteFile(csrPath, newTestCSR(t), 0o600); err != nil {
 		t.Fatalf("write CSR: %v", err)
 	}
 
