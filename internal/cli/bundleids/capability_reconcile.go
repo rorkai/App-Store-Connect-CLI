@@ -25,6 +25,8 @@ type desiredEntitlement struct {
 	// partlyUnknown names the capability of an ignored entry whose value is not
 	// fully known. The file still asks for it, so it is never removed.
 	partlyUnknown string
+	// skipMissing ignores a portal-only capability the App ID does not list.
+	skipMissing bool
 }
 
 func newBundleIDsCapabilitiesReconcileCommand(d *shared.Deps) *ffcli.Command {
@@ -54,7 +56,9 @@ The public API lists some capabilities, such as WeatherKit, Time Sensitive
 Notifications and Increased Memory Limit, but cannot add them. They are keep when
 the App ID already has them. Otherwise the action is needsWebSession with the
 "asc web bundle-ids capabilities enable" command that turns them on, and apply
-stops before any change until they are on. Apple's approval still applies.
+stops before any change until they are on. With --ignore-unknown the action is
+ignored with the same command, and apply names them on stderr and changes the
+rest. Apple's approval still applies.
 
 Examples:
   asc bundle-ids capabilities reconcile plan --bundle "BUNDLE_ID" --entitlements ./App/App.entitlements
@@ -69,7 +73,7 @@ func capabilityReconcileCommand(d *shared.Deps, name string, apply bool) *ffcli.
 	fs := d.NewFlagSet(name, flag.ExitOnError)
 	bundleID := shared.BindResourceIDFlag(fs, "bundle", "bundleIds", "Bundle ID resource ID or identifier")
 	entitlements := fs.String("entitlements", "", "Path to an entitlements plist")
-	ignoreUnknown := fs.Bool("ignore-unknown", false, "Ignore entitlement keys this mapping does not know")
+	ignoreUnknown := fs.Bool("ignore-unknown", false, "Ignore entitlement keys this mapping does not know and portal-only capabilities the App ID does not list")
 	allowRemove := fs.Bool("allow-remove", false, "Remove mapped capabilities that the entitlements file does not request")
 	confirm := false
 	if apply {
@@ -119,6 +123,7 @@ func capabilityReconcileCommand(d *shared.Deps, name string, apply bool) *ffcli.
 			}
 			plan := buildCapabilityReconcilePlan(resolved, desired, existing, *allowRemove)
 			if apply {
+				printSkippedPortalCapabilities(d, plan)
 				err := applyCapabilityReconcilePlan(requestCtx, client, resolved, plan)
 				if slices.ContainsFunc(plan.Actions, func(action asc.CapabilityReconcileAction) bool { return action.Status == "applied" }) {
 					printCapabilityProfilesNote(d, resolved)
@@ -212,7 +217,7 @@ func readDesiredEntitlements(d *shared.Deps, path string, ignoreUnknown bool) ([
 			}
 			seen[item.Capability] = len(selected)
 		}
-		selected = append(selected, desiredEntitlement{spec: item, value: raw[key], identifierLinks: links})
+		selected = append(selected, desiredEntitlement{spec: item, value: raw[key], identifierLinks: links, skipMissing: ignoreUnknown})
 	}
 	return selected, nil
 }
@@ -286,7 +291,11 @@ func buildCapabilityReconcilePlan(bundleID string, desired []desiredEntitlement,
 				}
 			}
 			requested[capability] = struct{}{}
-			action := asc.CapabilityReconcileAction{Action: "needsWebSession", Capability: capability, Entitlement: item.spec.Key, Error: item.spec.PortalNote}
+			missing := "needsWebSession"
+			if item.skipMissing {
+				missing = "ignored"
+			}
+			action := asc.CapabilityReconcileAction{Action: missing, Capability: capability, Entitlement: item.spec.Key, Error: item.spec.PortalNote}
 			if ok {
 				action = asc.CapabilityReconcileAction{Action: "keep", Capability: capability, Entitlement: item.spec.Key, CapabilityID: current.ID, Settings: current.Attributes.Settings}
 			} else if quotedBundleID, ok := shared.ShellQuote(bundleID); ok {
@@ -382,6 +391,20 @@ func listBundleCapabilities(ctx context.Context, client *asc.Client, bundleID st
 		return nil, fmt.Errorf("unexpected capabilities response")
 	}
 	return resp.Data, nil
+}
+
+// printSkippedPortalCapabilities names the portal-only capabilities that
+// --ignore-unknown left off.
+func printSkippedPortalCapabilities(d *shared.Deps, plan *asc.CapabilityReconcilePlan) {
+	var skipped []string
+	for _, action := range plan.Actions {
+		if action.Action == "ignored" && action.Capability != "" {
+			skipped = append(skipped, action.Capability)
+		}
+	}
+	if len(skipped) > 0 {
+		fmt.Fprintf(d.IO.ErrOut, "Warning: --ignore-unknown skipped capabilities the App ID does not list: %s. Turn each on with the command in its action, or in the Developer Portal.\n", strings.Join(skipped, ", "))
+	}
 }
 
 func applyCapabilityReconcilePlan(ctx context.Context, client *asc.Client, bundleID string, plan *asc.CapabilityReconcilePlan) error {
