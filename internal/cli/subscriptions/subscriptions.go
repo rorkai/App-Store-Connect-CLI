@@ -476,7 +476,7 @@ Examples:
 					return client.GetSubscriptions(ctx, id, asc.NextURL[asc.SubscriptionsOption](nextURL))
 				})
 				if err != nil {
-					return fmt.Errorf("subscriptions list: %w", err)
+					return withMissingAvailabilityHint(fmt.Errorf("subscriptions list: %w", err))
 				}
 
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)

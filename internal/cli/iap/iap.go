@@ -261,7 +261,7 @@ Examples:
 					return client.GetInAppPurchasesV2(ctx, resolvedAppID, asc.NextURL[asc.IAPOption](nextURL))
 				})
 				if err != nil {
-					return fmt.Errorf("iap list: %w", err)
+					return withMissingAvailabilityHint(fmt.Errorf("iap list: %w", err))
 				}
 
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
