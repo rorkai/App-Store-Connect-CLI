@@ -15,6 +15,25 @@ func TestOutputPathsAliasRefusesPathsThatAreNoFile(t *testing.T) {
 	}
 }
 
+func TestOutputPathsAliasStopsBelowAnUnreadableFolder(t *testing.T) {
+	closed := filepath.Join(t.TempDir(), "closed")
+	if err := os.MkdirAll(filepath.Join(closed, "work"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(filepath.Join(closed, "work"))
+	if err := os.Chmod(closed, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(closed, 0o755) })
+	above := filepath.Join("..", "..")
+	if _, err := os.Stat(above); err == nil {
+		t.Skip("the folder stays readable for this user")
+	}
+	if _, err := OutputPathsAlias(filepath.Join(above, "key.pem"), filepath.Join(above, "req.csr")); err == nil {
+		t.Fatal("OutputPathsAlias() error = nil, want the paths refused")
+	}
+}
+
 func TestOutputPathsAliasTouchesNoOtherFile(t *testing.T) {
 	for _, test := range []struct {
 		name   string
