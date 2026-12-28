@@ -2,6 +2,7 @@ package reviews
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	submitcli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/submit"
 )
 
 // reviewSubmissionNeedsVersionText is in Apple's 409 on submit when the app
@@ -62,7 +64,7 @@ func withSubmissionNeedsVersionHint(ctx context.Context, client *asc.Client, sub
 				return hinted
 			}
 		}
-		return withSubmissionStateConflictHint(submission, submissionID, submitErr)
+		return withSubmissionStateConflictHint(ctx, client, submission, submissionID, submitErr)
 	}
 	if submission == nil || submission.Data.Relationships == nil || submission.Data.Relationships.App == nil {
 		return submitErr
@@ -95,12 +97,15 @@ func withSubmissionNeedsVersionHint(ctx context.Context, client *asc.Client, sub
 	return shared.WithRecoveryHints(submitErr, hint, recovery)
 }
 
-func withSubmissionStateConflictHint(submission *asc.ReviewSubmissionResponse, submissionID string, submitErr error) error {
+func withSubmissionStateConflictHint(ctx context.Context, client *asc.Client, submission *asc.ReviewSubmissionResponse, submissionID string, submitErr error) error {
 	if submission == nil {
 		return submitErr
 	}
 	state := strings.TrimSpace(string(submission.Data.Attributes.SubmissionState))
-	if state == "" || state == string(asc.ReviewSubmissionStateReadyForReview) {
+	if state == string(asc.ReviewSubmissionStateReadyForReview) {
+		return withVersionNotYetReadyHint(ctx, client, submissionID, submitErr)
+	}
+	if state == "" {
 		return submitErr
 	}
 	appID := ""
@@ -122,6 +127,32 @@ func withSubmissionStateConflictHint(submission *asc.ReviewSubmissionResponse, s
 	default:
 		return submitErr
 	}
+}
+
+// withVersionNotYetReadyHint says to wait when App Store Connect refused a
+// draft whose version it has not moved to READY_FOR_REVIEW yet.
+func withVersionNotYetReadyHint(ctx context.Context, client *asc.Client, submissionID string, submitErr error) error {
+	if !submitcli.SubmitRefusedByState(submitErr) {
+		return submitErr
+	}
+	submission, err := client.GetReviewSubmission(ctx, submissionID, asc.WithReviewSubmissionInclude([]string{"appStoreVersionForReview"}))
+	if err != nil || len(submission.Included) == 0 {
+		return submitErr
+	}
+	var included []asc.Resource[asc.AppStoreVersionAttributes]
+	if json.Unmarshal(submission.Included, &included) != nil {
+		return submitErr
+	}
+	for _, version := range included {
+		state := submissionVersionState(version.Attributes)
+		if version.Type != asc.ResourceTypeAppStoreVersions || !submitcli.VersionNotYetReadyForReview(state) {
+			continue
+		}
+		return shared.WithRecoveryHints(submitErr,
+			fmt.Sprintf("Version %s (%s) is on submission %s, but App Store Connect still reports it as %s. Right after a version is added this takes a few minutes; wait, then submit again. If the state does not change, check the version with `asc validate`.", version.Attributes.VersionString, version.ID, submissionID, state),
+			"The submission's version is not READY_FOR_REVIEW yet. Right after a version is added this takes a few minutes; wait, then submit again. If the state does not change, check the version with asc validate --app APP_ID --version-id VERSION_ID.")
+	}
+	return submitErr
 }
 
 // submissionVersionState prefers appVersionState, which replaces the
