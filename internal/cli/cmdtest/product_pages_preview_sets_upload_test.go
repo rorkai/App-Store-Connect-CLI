@@ -212,7 +212,7 @@ func TestProductPagesPreviewSetsRerunAfterProcessingTimeoutLeavesOneCopy(t *test
 		wantTimeout, wantComplete []string
 	}{
 		{"custom page upload", append(slices.Clone(customPage), "upload"), []string{"old"}, []string{"old", "new-2"}},
-		{"custom page sync", append(slices.Clone(customPage), "sync", "--confirm"), []string{"new-1"}, []string{"new-2"}},
+		{"custom page sync", append(slices.Clone(customPage), "sync", "--confirm"), []string{"old", "new-1"}, []string{"new-2"}},
 		{"treatment upload", []string{"product-pages", "experiments", "treatments", "localizations", "preview-sets", "upload"}, []string{"old"}, []string{"old", "new-2"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

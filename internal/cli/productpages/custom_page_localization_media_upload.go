@@ -189,6 +189,8 @@ func newCustomPageLocalizationsPreviewSetsSyncCommand(d *shared.Deps) *ffcli.Com
 		LongHelp: `Sync previews for a custom product page localization.
 
 This replaces existing previews in the matching preview-type set with files from --path.
+Existing previews are deleted only after the new ones are uploaded and processed;
+when the set has no room for both, only the slots the new files need are cleared first.
 
 Examples:
   asc product-pages custom-pages localizations preview-sets sync --localization-id "LOCALIZATION_ID" --path "./previews" --device-type "IPHONE_65" --confirm`,
@@ -371,6 +373,9 @@ func uploadLocalizationPreviews(ctx context.Context, d *shared.Deps, opts locali
 
 	// A rerun of sync replaces kept previews; a rerun of upload would duplicate them.
 	results, failures, err := assets.UploadPreviewFiles(requestCtx, ctx, client, set.ID, setCreated, opts.sync, replaced, files)
+	if err != nil && len(results) == 0 {
+		return nil, err
+	}
 
 	return &localizationPreviewUpload{
 		localizationID: trimmedLocalizationID,
