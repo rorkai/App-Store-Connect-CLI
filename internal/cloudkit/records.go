@@ -173,8 +173,30 @@ func ParseFilter(expr string) (Filter, error) {
 	return Filter{FieldName: parts[0], Comparator: comparator, Value: value}, nil
 }
 
+var errCompoundFilter = errors.New("a filter takes one condition; repeat --filter for conditions that must all hold, use IN for several values of one field, and quote a value that contains AND or OR")
+
+// secondCondition matches text that goes on from a value to a second
+// condition, as in ` AND region == US` or `&&region==US`. IN counts only with a
+// list, so "Jack and Jill in Paris" stays a plain value.
+var secondCondition = &lazyregexp.Regexp{Expr: `^(?:["'\s)]+(?i:AND|OR)\s|["'\s)]*(?:&&|\|\|))[\s(]*(?i:NOT\s+)?[A-Za-z_]\w*(?:\s*(?:[=<>]|!=)|\s+(?i:(?:NOT_)?IN\s*\[)|\s+(?i:EQUALS|NOT_EQUALS|\w+_THAN(?:_OR_EQUALS)?|\w*BEGINS_WITH|CONTAINS_\w+|\w+_CONTAINS(?:_\w+)?)\s)`}
+
+// hasSecondCondition looks for a second condition anywhere after a bare value,
+// and only behind a closing quote after a quoted one.
+func hasSecondCondition(raw string, quoted bool) bool {
+	for i := 1; i < len(raw); i++ {
+		if (!quoted || raw[i] == raw[0]) && secondCondition.MatchString(raw[i:]) {
+			return true
+		}
+	}
+	return false
+}
+
 func parseFilterValue(raw string) (any, error) {
-	if len(raw) >= 2 && (raw[0] == '"' || raw[0] == '\'') && raw[len(raw)-1] == raw[0] {
+	quoted := len(raw) >= 2 && (raw[0] == '"' || raw[0] == '\'') && raw[len(raw)-1] == raw[0]
+	if !strings.HasPrefix(raw, "[") && hasSecondCondition(raw, quoted) {
+		return nil, errCompoundFilter
+	}
+	if quoted {
 		return raw[1 : len(raw)-1], nil
 	}
 	if strings.HasPrefix(raw, "[") {
@@ -183,6 +205,9 @@ func parseFilterValue(raw string) (any, error) {
 		var list []any
 		if err := decoder.Decode(&list); err != nil {
 			return nil, fmt.Errorf("list value must be a JSON array: %w", err)
+		}
+		if strings.TrimSpace(raw[decoder.InputOffset():]) != "" {
+			return nil, errCompoundFilter
 		}
 		for i, item := range list {
 			if b, ok := item.(bool); ok {
