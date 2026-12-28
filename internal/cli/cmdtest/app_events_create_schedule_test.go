@@ -14,7 +14,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	cmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 func newAppEventsTestClient(t *testing.T, transport roundTripFunc) *asc.Client {
@@ -559,6 +561,43 @@ func TestAppEventsSubmitReportsPartialCreateWithoutAddingOrSubmitting(t *testing
 	}
 	if stdout != "" || stderr != "" {
 		t.Fatalf("stdout = %q, stderr = %q, want no command output", stdout, stderr)
+	}
+}
+
+// A refused event or submit leaves the draft the command just created. Without
+// its ID a rerun starts another draft instead of finishing this one.
+func TestAppEventsSubmitNamesTheDraftItLeaves(t *testing.T) {
+	const refused = `{"errors":[{"status":"409","code":"STATE_ERROR.ENTITY_STATE_INVALID","title":"appEvents with id 'event-1' is not in valid state.","detail":"This resource cannot be reviewed, please check associated errors to see why.","meta":{"associatedErrors":{"/v1/appEvents/event-1":[{"code":"ENTITY_ERROR.ATTRIBUTE.REQUIRED","detail":"You must provide a value for the attribute 'purpose'"}]}}}]}`
+	tests := []struct {
+		name  string
+		added bool
+		want  []string
+	}{
+		{name: "event refused", want: []string{`review submission "sub-1", which stays as a draft`, "Hint: App Store Connect cannot review this item yet: fix the associated errors listed above, then add the event to the draft with asc review items add"}},
+		{name: "submit refused", added: true, want: []string{`event "event-1" was added to review submission "sub-1", but submitting it failed; submit that draft with ` + "`asc review submissions-submit --id sub-1 --confirm`"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/appEvents/event-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"appEvents","id":"event-1","attributes":{"deepLink":"https://example.com/event"}}}`))
+			reg.Register(asctest.POST("/v1/reviewSubmissions"), asctest.JSON(http.StatusCreated, `{"data":{"type":"reviewSubmissions","id":"sub-1"}}`))
+			if test.added {
+				reg.Register(asctest.POST("/v1/reviewSubmissionItems"), asctest.JSON(http.StatusCreated, `{"data":{"type":"reviewSubmissionItems","id":"item-1"}}`))
+				reg.Register(asctest.PATCH("/v1/reviewSubmissions/sub-1"), asctest.JSON(http.StatusConflict, refused))
+			} else {
+				reg.Register(asctest.POST("/v1/reviewSubmissionItems"), asctest.JSON(http.StatusConflict, refused))
+			}
+
+			_, stderr, code := runWithDeps(t, stubClient(t, reg), "app-events", "submit", "--event-id", "event-1", "--app", "123", "--confirm")
+			if code != cmd.ExitConflict {
+				t.Fatalf("exit = %d, stderr = %q", code, stderr)
+			}
+			for _, want := range test.want {
+				if !strings.Contains(stderr, want) {
+					t.Fatalf("stderr = %q, want %q", stderr, want)
+				}
+			}
+		})
 	}
 }
 

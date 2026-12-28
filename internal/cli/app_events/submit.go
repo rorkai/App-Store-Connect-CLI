@@ -12,6 +12,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	submitcli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/submit"
 )
 
 // newAppEventsSubmitCommand returns the app events submit subcommand.
@@ -91,12 +92,16 @@ Examples:
 
 			itemResp, err := client.CreateReviewSubmissionItem(requestCtx, reviewSubmission.Data.ID, asc.ReviewSubmissionItemTypeAppEvent, id)
 			if err != nil {
-				return fmt.Errorf("app-events submit: failed to add event to submission: %w", err)
+				if apiErr, ok := errors.AsType[*asc.APIError](err); ok && apiErr.Code == submitcli.NotReviewableCode {
+					hint, recovery := submitcli.NotReviewableHints(apiErr, asc.ReviewSubmissionItemTypeAppEvent, id, "add the event to the draft with asc review items add and send it with asc review submissions-submit")
+					err = shared.WithRecoveryHints(err, hint, recovery)
+				}
+				return fmt.Errorf("app-events submit: failed to add event %q to review submission %q, which stays as a draft: %w", id, reviewSubmission.Data.ID, err)
 			}
 
 			submitResp, err := client.SubmitReviewSubmission(requestCtx, reviewSubmission.Data.ID)
 			if err != nil {
-				return fmt.Errorf("app-events submit: failed to submit for review: %w", err)
+				return fmt.Errorf("app-events submit: event %q was added to review submission %q, but submitting it failed; submit that draft with `asc review submissions-submit --id %s --confirm`: %w", id, reviewSubmission.Data.ID, reviewSubmission.Data.ID, err)
 			}
 
 			submittedDate := submitResp.Data.Attributes.SubmittedDate
