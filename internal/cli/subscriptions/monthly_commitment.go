@@ -25,8 +25,11 @@ const (
 )
 
 var monthlyCommitmentExcludedTerritories = map[string]struct{}{
+	"SGP": {},
 	"USA": {},
 }
+
+const noMonthlyCommitmentTerritories = "no eligible monthly-commitment territories remain after excluding USA and Singapore"
 
 // newSubscriptionsPricingMonthlyCommitmentCommand returns the monthly-commitment command group.
 func newSubscriptionsPricingMonthlyCommitmentCommand(d *shared.Deps) *ffcli.Command {
@@ -39,7 +42,7 @@ func newSubscriptionsPricingMonthlyCommitmentCommand(d *shared.Deps) *ffcli.Comm
 
 App Store Connect API 4.4 exposes subscriptionPlanAvailabilities for configuring
 monthly subscriptions with a 12-month commitment. The subscription must use
-subscriptionPeriod ONE_YEAR. USA is excluded by Apple.
+subscriptionPeriod ONE_YEAR. USA and Singapore are excluded by Apple.
 
 Examples:
   asc subscriptions pricing monthly-commitment enable --subscription-id "SUB_ID" --price "9.99" --price-territory "Norway" --territories "Norway,Germany,France" --confirm
@@ -60,7 +63,7 @@ func newSubscriptionsPricingMonthlyCommitmentEnableCommand(d *shared.Deps) *ffcl
 	appID := addSubscriptionLookupAppFlag(fs)
 	price := fs.String("price", "", "Monthly customer price; total commitment is price x 12")
 	priceTerritory := fs.String("price-territory", "", "Territory used to compare the upfront annual price")
-	territories := fs.String("territories", "", "Territories to enable, comma-separated; USA is excluded")
+	territories := fs.String("territories", "", "Territories to enable, comma-separated; USA and Singapore are excluded")
 	startDate := fs.String("start-date", "", "Start date (YYYY-MM-DD) for scheduled MONTHLY prices")
 	preserved := fs.Bool("preserved", false, "Preserve current prices for existing subscribers")
 	availableInNew := fs.Bool("available-in-new-territories", false, "Unsupported for MONTHLY plan availability")
@@ -73,11 +76,11 @@ func newSubscriptionsPricingMonthlyCommitmentEnableCommand(d *shared.Deps) *ffcl
 		ShortHelp:  "Enable monthly-commitment availability.",
 		LongHelp: `Enable Monthly with 12-Month Commitment availability.
 
-The subscription must use subscriptionPeriod ONE_YEAR. USA is removed from
---territories because Apple excludes that storefront. The CLI also checks that
-the 12-payment total is at least the upfront annual price and no more than 1.5x
-the upfront annual price when the current upfront price can be read from App
-Store Connect. The CLI configures MONTHLY plan availability before
+The subscription must use subscriptionPeriod ONE_YEAR. USA and Singapore are
+removed from --territories because Apple excludes those storefronts. The CLI
+also checks that the 12-payment total is at least the upfront annual price and
+no more than 1.5x the upfront annual price when the current upfront price can be
+read from App Store Connect. The CLI configures MONTHLY plan availability before
 creating MONTHLY subscriptionPrices because Apple rejects the reverse order.
 Each eligible territory must already have an UPFRONT subscription price.
 Territories that already offer monthly commitment but are not in --territories
@@ -117,7 +120,7 @@ Examples:
 				return d.UsageErr(err)
 			}
 			if _, excluded := monthlyCommitmentExcludedTerritories[priceTerritoryID]; excluded {
-				return d.InvalidUsageError("--price-territory cannot be USA for monthly-commitment billing")
+				return d.InvalidUsageError("--price-territory cannot be USA or Singapore for monthly-commitment billing")
 			}
 
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territories)
@@ -130,7 +133,7 @@ Examples:
 			territoryIDs, excluded := filterMonthlyCommitmentTerritories(territoryIDs)
 			printMonthlyCommitmentTerritoryWarning(d, excluded)
 			if len(territoryIDs) == 0 {
-				return d.UsageError("no eligible monthly-commitment territories remain after excluding USA")
+				return d.UsageError(noMonthlyCommitmentTerritories)
 			}
 			explicitStartDate, effectiveAt, err := normalizeEqualizeStartDate(d, *startDate)
 			if err != nil {
@@ -272,7 +275,7 @@ func newSubscriptionsPricingMonthlyCommitmentDisableCommand(d *shared.Deps) *ffc
 
 	subscriptionID := shared.BindResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or exact current name")
 	appID := addSubscriptionLookupAppFlag(fs)
-	territories := fs.String("territories", "", "Territories to disable, comma-separated; USA is excluded")
+	territories := fs.String("territories", "", "Territories to disable, comma-separated; USA and Singapore are excluded")
 	confirm := fs.Bool("confirm", false, "Confirm disabling monthly-commitment availability")
 	output := d.BindOutputFlags(fs)
 
@@ -301,7 +304,7 @@ Examples:
 			territoryIDs, excluded := filterMonthlyCommitmentTerritories(territoryIDs)
 			printMonthlyCommitmentTerritoryWarning(d, excluded)
 			if len(territoryIDs) == 0 {
-				return d.UsageError("no eligible monthly-commitment territories remain after excluding USA")
+				return d.UsageError(noMonthlyCommitmentTerritories)
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
@@ -510,7 +513,7 @@ func fetchAllTerritoryIDs(ctx context.Context, d *shared.Deps, client *asc.Clien
 	}
 	territoryIDs, excluded := filterMonthlyCommitmentTerritories(territoryIDs)
 	if len(territoryIDs) == 0 {
-		return nil, nil, errors.New("no eligible monthly-commitment territories remain after excluding USA")
+		return nil, nil, errors.New(noMonthlyCommitmentTerritories)
 	}
 	printMonthlyCommitmentTerritoryWarning(d, excluded)
 	return territoryIDs, excluded, nil
@@ -520,7 +523,7 @@ func printMonthlyCommitmentTerritoryWarning(d *shared.Deps, excluded []string) {
 	if len(excluded) == 0 {
 		return
 	}
-	fmt.Fprintf(d.IO.ErrOut, "Warning: monthly-commitment billing is unavailable in %s; removed from --territories.\n", strings.Join(excluded, ","))
+	fmt.Fprintf(d.IO.ErrOut, "Warning: monthly-commitment billing is unavailable in %s; left out.\n", strings.Join(excluded, ","))
 }
 
 // validateMonthlyCommitmentPriceRange checks that 12 payments of monthlyPrice

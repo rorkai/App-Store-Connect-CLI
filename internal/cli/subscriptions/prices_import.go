@@ -135,7 +135,7 @@ A price_point_id must be the subscription's price point for the row's territory
 and price; a row where they differ fails and is not written.
 
 plan_type is MONTHLY or UPFRONT. Rows without it use --plan-type, then UPFRONT.
-MONTHLY rows need MONTHLY plan availability and cannot target USA.
+MONTHLY rows need MONTHLY plan availability and cannot target USA or Singapore.
 
 Header aliases:
   Countries or Regions -> territory

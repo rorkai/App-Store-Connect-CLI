@@ -1715,7 +1715,7 @@ prices. Use [] to select a single-tier price. Changing an existing volume price
 requires this file so its removal is explicit. This flag cannot combine with --force.
 
 --plan-type MONTHLY sets a Monthly with 12-Month Commitment price. It cannot be
-combined with --force or USA, and it needs MONTHLY plan availability.`,
+combined with --force, USA, or Singapore, and it needs MONTHLY plan availability.`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -2363,7 +2363,7 @@ Confirmation is required when --billing-mode monthly-commitment is selected.`,
 				var excluded []string
 				territoryIDs, excluded = filterMonthlyCommitmentTerritories(territoryIDs)
 				if len(territoryIDs) == 0 && !*allTerritories {
-					return d.UsageError("no eligible monthly-commitment territories remain after excluding USA")
+					return d.UsageError(noMonthlyCommitmentTerritories)
 				}
 				if !*confirm {
 					return d.MissingUsageError("--confirm is required for monthly-commitment availability changes")

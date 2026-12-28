@@ -124,8 +124,8 @@ resolution but does not mutate App Store Connect.
 				return d.RequiredFlagError("--subscription-id", "--subscription-id is required")
 			case len(territoryID) != 3:
 				return d.InvalidUsageError("--territory must be a three-letter territory ID")
-			case territoryID == "USA":
-				return d.InvalidUsageError("--territory cannot be USA for monthly-commitment pricing")
+			case territoryID == "USA" || territoryID == "SGP":
+				return d.InvalidUsageError("--territory cannot be USA or Singapore for monthly-commitment pricing")
 			case (upfrontID == "") == (upfrontAmount == ""):
 				return d.MissingUsageError("exactly one of --upfront-price or --upfront-price-point-id is required")
 			case (monthlyID == "") == (monthlyAmount == ""):
