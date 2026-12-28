@@ -106,7 +106,7 @@ Examples:
 				return fmt.Errorf("beta-testers export: %w", err)
 			}
 
-			if id := strings.TrimSpace(*buildID); id != "" {
+			for _, id := range shared.SplitCSV(*buildID) {
 				requestCtx, cancel := d.Timeout(ctx)
 				_, err := betaTesterBuildOwner(requestCtx, d, client, "beta-testers export", resolvedAppID, strings.TrimSpace(*appID) != "", id)
 				cancel()

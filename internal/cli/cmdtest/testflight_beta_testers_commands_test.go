@@ -325,16 +325,6 @@ func TestBetaCreateRejectsEmptyRelationshipFlagsBeforeRequest(t *testing.T) {
 	}
 }
 
-func TestTestFlightTesterCommandsTakeOneEmail(t *testing.T) {
-	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
-	for _, args := range [][]string{
-		{"testflight", "testers", "remove", "--app", "app-1", "--email", "a@example.com,b@example.com", "--confirm"},
-		{"testflight", "testers", "invite", "--app", "app-1", "--email", "a@example.com,b@example.com"},
-	} {
-		assertUsageExitWithDeps(t, nil, args, "--email takes one address, not a comma-separated list")
-	}
-}
-
 func TestTestFlightBetaTestersRemoveOutput(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
@@ -388,6 +378,18 @@ func TestTestFlightBetaTestersSelectorUsageErrors(t *testing.T) {
 			args:    []string{"testflight", "testers", "add", "--email", "one@example.com,two@example.com", "--build-id", "build-1"},
 			deps:    true,
 			wantErr: "Error: invalid email format",
+		},
+		{
+			name:    "RemoveRejectsEmailList",
+			args:    []string{"testflight", "testers", "remove", "--app", "app-1", "--email", "a@example.com,b@example.com", "--confirm"},
+			deps:    true,
+			wantErr: "Error: --email takes one address, not a comma-separated list",
+		},
+		{
+			name:    "InviteRejectsEmailList",
+			args:    []string{"testflight", "testers", "invite", "--app", "app-1", "--email", "a@example.com,b@example.com"},
+			deps:    true,
+			wantErr: "Error: --email takes one address, not a comma-separated list",
 		},
 		{
 			name:    "ListRejectsGroupAndBuildID",
