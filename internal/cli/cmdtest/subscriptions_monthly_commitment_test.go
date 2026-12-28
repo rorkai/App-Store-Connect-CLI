@@ -272,8 +272,12 @@ func TestSubscriptionsPricingMonthlyCommitmentEnableValidatesAllUpfrontPricesBef
 		case req.URL.Path == "/v1/subscriptions/8000000001" && req.Method == http.MethodGet:
 			return jsonResponse(http.StatusOK, `{"data":{"type":"subscriptions","id":"8000000001","attributes":{"subscriptionPeriod":"ONE_YEAR"}}}`)
 		case req.URL.Path == "/v1/subscriptions/8000000001/prices" && req.Method == http.MethodGet:
-			if req.URL.Query().Get("filter[planType]") == "MONTHLY" {
+			switch got := req.URL.Query().Get("filter[planType]"); got {
+			case "MONTHLY":
 				return jsonResponse(http.StatusOK, `{"data":[],"links":{"next":""}}`)
+			case "UPFRONT":
+			default:
+				t.Fatalf("unexpected plan type filter %q", got)
 			}
 			upfrontQueries++
 			return jsonResponse(http.StatusOK, `{
@@ -1030,11 +1034,12 @@ func TestSubscriptionsPricingMonthlyCommitmentEnableOmitsPlanTypeOnUpdate(t *tes
 							"attributes":{"startDate":"2024-01-01"},
 							"relationships":{
 								"territory":{"data":{"type":"territories","id":"FRA"}},
-								"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-upfront-deu"}}
+								"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-upfront-fra"}}
 							}
 						}
 					],
 					"included":[
+						{"type":"subscriptionPricePoints","id":"pp-upfront-fra","attributes":{"customerPrice":"75.00"}},
 						{"type":"subscriptionPricePoints","id":"pp-upfront-nor","attributes":{"customerPrice":"120.00"}},
 						{"type":"subscriptionPricePoints","id":"pp-upfront-deu","attributes":{"customerPrice":"120.00"}},
 						{"type":"territories","id":"NOR","attributes":{"currency":"NOK"}},
