@@ -102,7 +102,8 @@ var starterNow = time.Now
 // latestReportedWeek returns the newest Sunday-to-Saturday week with search term
 // popularity data, which Apple generates on the following Monday at 07:00 UTC.
 func latestReportedWeek() (start, end string) {
-	latest := starterNow().UTC().AddDate(0, 0, -3)
+	const publishedAfterSaturdayStarts = 55 * time.Hour
+	latest := starterNow().UTC().Add(-publishedAfterSaturdayStarts)
 	saturday := latest.AddDate(0, 0, -((int(latest.Weekday()) + 1) % 7))
 	return saturday.AddDate(0, 0, -6).Format(time.DateOnly), saturday.Format(time.DateOnly)
 }

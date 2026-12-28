@@ -229,8 +229,8 @@ func TestStarterPayloadsUseDatesAppleStillKeeps(t *testing.T) {
 	original := starterNow
 	t.Cleanup(func() { starterNow = original })
 	for _, test := range []struct{ now, start, end string }{
-		{now: "2026-12-28T12:00:00Z", start: "2026-12-13", end: "2026-12-19"},
-		{now: "2026-12-29T00:00:00Z", start: "2026-12-20", end: "2026-12-26"},
+		{now: "2026-12-28T06:59:59Z", start: "2026-12-13", end: "2026-12-19"},
+		{now: "2026-12-28T07:00:00Z", start: "2026-12-20", end: "2026-12-26"},
 	} {
 		now, err := time.Parse(time.RFC3339, test.now)
 		if err != nil {
@@ -252,8 +252,18 @@ func TestStarterPayloadsUseDatesAppleStillKeeps(t *testing.T) {
 
 func TestImpressionShareStarterPayloadFiltersAppsWithIN(t *testing.T) {
 	spec, _ := PlatformEndpointByCommandPath("insights", "impression-share", "find")
-	if want := `{"field": "promotedObjectId", "operator": "IN", "value": ["123456789"]}`; !strings.Contains(spec.BodyExample, want) {
-		t.Fatalf("starter payload = %s, want filter %s", spec.BodyExample, want)
+	var payload struct {
+		Filters []struct {
+			Field    string
+			Operator string
+			Value    []string
+		}
+	}
+	if err := json.Unmarshal([]byte(spec.BodyExample), &payload); err != nil {
+		t.Fatalf("starter payload must hold array values: %v", err)
+	}
+	if len(payload.Filters) != 1 || payload.Filters[0].Field != "promotedObjectId" || payload.Filters[0].Operator != "IN" {
+		t.Fatalf("filters = %+v, want promotedObjectId with IN", payload.Filters)
 	}
 }
 
