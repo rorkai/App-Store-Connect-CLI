@@ -997,6 +997,11 @@ func TestSigningSyncPushRejectsIdentityFlagConflictsBeforeSecretsOrClient(t *tes
 			want: "--identity-sha256 requires --identity or --private-key",
 		},
 		{
+			name: "identity with a blank fingerprint",
+			args: []string{"--identity", "identity.p12", "--identity-sha256", ""},
+			want: "--identity-sha256 must not be empty",
+		},
+		{
 			name: "identity password without identity",
 			args: []string{"--identity-password-file", "password"},
 			want: "--identity-password-file requires --identity",
