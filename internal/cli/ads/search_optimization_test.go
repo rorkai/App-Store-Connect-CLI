@@ -3,6 +3,7 @@ package ads
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -717,6 +718,9 @@ func TestFetchSearchOptimizationDataFailsWhenEveryIntelligenceSourceIsUnavailabl
 	})
 	if err == nil || !strings.Contains(err.Error(), "all official Apple Ads optimization sources are unavailable") {
 		t.Fatalf("error = %v", err)
+	}
+	if apiErr, ok := errors.AsType[*appleads.APIError](err); !ok || apiErr.StatusCode != http.StatusBadRequest {
+		t.Fatalf("error = %v, want the HTTP 400 that made the sources unavailable", err)
 	}
 	if source := findOptimizationSource(t, data.Sources, "search_term_performance"); source.Status != "unavailable" || !strings.Contains(source.Error, "campaign scope unavailable") {
 		t.Fatalf("search term source = %+v", source)

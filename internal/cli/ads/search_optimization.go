@@ -35,6 +35,8 @@ type SearchOptimizationSourceStatus struct {
 	Status string `json:"status"`
 	Count  int    `json:"count"`
 	Error  string `json:"error,omitempty"`
+	// Err is the failure behind Error, set by CollectSearchSuggestions.
+	Err error `json:"-"`
 }
 
 // SearchSuggestion is one keyword or phrase returned by Apple's suggestion
@@ -204,10 +206,14 @@ func runBoundedOptimizationTasks(tasks []func()) {
 func fetchSearchOptimizationData(ctx context.Context, client *appleads.Client, request SearchOptimizationRequest) (SearchOptimizationData, error) {
 	data := SearchOptimizationData{}
 	successfulIntelligenceSources := 0
+	var firstErr error
 	record := func(name string, count int, err error, intelligence bool) {
 		status := SearchOptimizationSourceStatus{Name: name, Count: count}
 		switch {
 		case err != nil:
+			if firstErr == nil {
+				firstErr = err
+			}
 			status.Status = "unavailable"
 			status.Error = err.Error()
 		case count == 0:
@@ -350,7 +356,7 @@ func fetchSearchOptimizationData(ctx context.Context, client *appleads.Client, r
 	record("search_term_performance", len(data.SearchTerms), joinedOptimizationError(searchTermErrors), true)
 
 	if successfulIntelligenceSources == 0 {
-		return data, fmt.Errorf("all official Apple Ads optimization sources are unavailable")
+		return data, fmt.Errorf("all official Apple Ads optimization sources are unavailable: %w", firstErr)
 	}
 	return data, nil
 }
@@ -373,6 +379,7 @@ func fetchSearchSuggestions(ctx context.Context, client *appleads.Client, reques
 		case err != nil:
 			status.Status = "unavailable"
 			status.Error = err.Error()
+			status.Err = err
 		case len(suggestions) == 0:
 			status.Status = "empty"
 		default:
