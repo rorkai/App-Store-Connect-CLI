@@ -426,7 +426,7 @@ func loadSessionFromPersistedSession(sess persistedSession) (*AuthSession, bool,
 	}
 	loaded := hydrateCookieJar(jar, sess)
 	if loaded == 0 {
-		return nil, false, nil
+		return cachedProviderMetadata(sess), false, nil
 	}
 	return &AuthSession{
 		Client:           newWebHTTPClient(newSessionCookieTrackingJarWithCached(jar, &sess), http.DefaultTransport),

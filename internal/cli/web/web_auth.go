@@ -1911,9 +1911,7 @@ func selectResolvedWebSessionProviderWith(ctx context.Context, d *shared.Deps, s
 	defer cancel()
 	if err := selectWebProviderFn(providerCtx, session, selection); err != nil {
 		if refused, ok := errors.AsType[*webcore.ProviderSwitchRefusedError](err); ok {
-			// The session is still on its own provider. Cache it anyway, so a
-			// sign-in this command just made is not lost with the refusal.
-			printSessionCacheWriteWarningWith(d, persistWebSessionFn(session))
+			persistSessionOnSavedProvider(d, session)
 			return providerSwitchRefusal(d, refused)
 		}
 		err = fmt.Errorf("web provider selection failed: %w", err)
@@ -1928,18 +1926,29 @@ func selectResolvedWebSessionProviderWith(ctx context.Context, d *shared.Deps, s
 		if session.Brokered {
 			return err
 		}
-		// Nothing was switched, so keep a sign-in this command just made. Later
-		// commands still return to the provider the account was saved on.
-		if cached, ok, loadErr := loadCachedSessionFn(session.UserEmail); loadErr == nil && ok && cached.ProviderID != 0 {
-			session.ProviderID, session.DeveloperTeamID = cached.ProviderID, cached.DeveloperTeamID
-		}
-		printSessionCacheWriteWarningWith(d, persistWebSessionFn(session))
+		persistSessionOnSavedProvider(d, session)
 		return shared.WithRecoveryHints(err, providerSelectionHint, providerSelectionHint)
 	}
 	if err := persistWebSessionFn(session); err != nil {
 		return webSessionCacheWriteError("web provider selection succeeded", err)
 	}
 	return nil
+}
+
+// persistSessionOnSavedProvider caches a session whose provider selection was
+// refused, so a sign-in this command just made is not lost. Apple can resume or
+// sign in to another provider than the account was saved on; the cache keeps
+// the saved one, or the next command would run on Apple's choice.
+func persistSessionOnSavedProvider(d *shared.Deps, session *webcore.AuthSession) {
+	saved, _, err := loadCachedSessionFn(session.UserEmail)
+	if err != nil {
+		printSessionCacheWriteWarningWith(d, err)
+		return
+	}
+	if saved != nil && saved.ProviderID != 0 {
+		session.ProviderID, session.DeveloperTeamID = saved.ProviderID, saved.DeveloperTeamID
+	}
+	printSessionCacheWriteWarningWith(d, persistWebSessionFn(session))
 }
 
 func resolveSession(ctx context.Context, d *shared.Deps, appleID, password, twoFactorCode string, twoFactorCodeCommand ...string) (*webcore.AuthSession, string, error) {

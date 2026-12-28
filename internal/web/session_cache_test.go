@@ -2777,6 +2777,9 @@ func TestTryResumeSessionRetainsProviderWhenCacheCannotResume(t *testing.T) {
 			if !errors.Is(err, test.wantErr) || (test.wantErr == nil && err != nil) || ok || session == nil || session.Client != nil || session.UserEmail != appleID || session.ProviderID != 42 || session.DeveloperTeamID != "TEAM42" {
 				t.Fatalf("resume = (%+v, %t, %v), want only same-account provider metadata and error %v", session, ok, err, test.wantErr)
 			}
+			if cached, _, err := LoadCachedSession(appleID); err != nil || cached == nil || cached.ProviderID != 42 {
+				t.Fatalf("LoadCachedSession() = (%+v, %v), want the saved provider", cached, err)
+			}
 		})
 	}
 }
