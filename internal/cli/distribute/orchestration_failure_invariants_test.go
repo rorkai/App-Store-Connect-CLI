@@ -227,6 +227,24 @@ func TestDistributionResumeClassifiesPublicationReverificationFailures(t *testin
 	}
 }
 
+func TestDistributionApplyReportsExpiredPublication(t *testing.T) {
+	plan := validPersistedDistributionPlan(t)
+	for _, failure := range []error{core.ErrPrivatePublishLinkExpired, core.ErrPrivatePublishProfileExpired} {
+		deps := validApplyDistributionOrchestrationDependencies(t, plan)
+		deps.writeRun = func(_ string, state persistedDistributionRunState) error {
+			return validatePersistedDistributionRunState(state)
+		}
+		deps.publish = func(context.Context, *shared.Deps, privatePublishIntentRequest) (publishExecutionResult, error) {
+			return publishExecutionResult{}, fmtWrapped(failure)
+		}
+		installDistributionOrchestrationDependencies(t, deps)
+		result, err := executeDistributionApply(context.Background(), distributionTestDepsAt(distributionTestNow), distributionApplyRequest{PlanPath: "/plans/plan.json", Confirmation: plan.PlanHash})
+		if err == nil || result == nil || result.Status != "blocked" || result.Stage != "publish" || result.Recoverable || result.LastFailureCode != "publication_expired" {
+			t.Fatalf("%v: result = %#v error = %v, want blocked publish/publication_expired", failure, result, err)
+		}
+	}
+}
+
 func TestDistributionProfileCopyFailureClassification(t *testing.T) {
 	tests := []struct {
 		name        string
