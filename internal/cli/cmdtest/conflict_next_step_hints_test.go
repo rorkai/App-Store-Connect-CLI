@@ -57,6 +57,18 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			wantHint: "Hint: Check which locales the treatment already has with `asc product-pages experiments treatments localizations list --treatment-id TREATMENT_ID` before creating another.",
 		},
 		{
+			args:     []string{"app-events", "localizations", "create", "--event-id", "event-1", "--locale", "fr-FR", "--name", "Event"},
+			request:  asctest.POST("/v1/appEventLocalizations"),
+			body:     `{"errors":[{"status":"409","code":"STATE_ERROR.ADD_LOCALIZATION_NOT_ALLOWED","title":"Localization cannot be added.","detail":"Apple conflict detail."}]}`,
+			wantHint: "Hint: Check the event's state with `asc app-events view --event-id EVENT_ID` and the languages it already has with `asc app-events localizations list --event-id EVENT_ID`. App Store Connect adds a language only while the event is editable.",
+		},
+		{
+			args:     []string{"product-pages", "experiments", "create", "--version-id", "version-1", "--name", "Icon Test", "--traffic-proportion", "25"},
+			request:  asctest.POST("/v1/appStoreVersionExperiments"),
+			body:     `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Apple conflict detail."}]}`,
+			wantHint: "Hint: Check the experiments that already exist and their states with `asc product-pages experiments list --v2 --app APP_ID`, or `asc product-pages experiments list --version-id VERSION_ID` for a version.",
+		},
+		{
 			args:     []string{"product-pages", "custom-pages", "localizations", "search-keywords", "add", "--localization-id", "loc-1", "--keywords", "alpha"},
 			request:  asctest.POST("/v1/appCustomProductPageLocalizations/loc-1/relationships/searchKeywords").JSONBody(`{"data":[{"type":"appKeywords","id":"alpha"}]}`),
 			wantHint: "Hint: Check which keywords the localization already has with `asc product-pages custom-pages localizations search-keywords list --localization-id LOCALIZATION_ID` before adding more.",
@@ -65,7 +77,13 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			args:     []string{"product-pages", "custom-pages", "localizations", "search-keywords", "add", "--localization-id", "loc-1", "--keywords", "alpha"},
 			request:  asctest.POST("/v1/appCustomProductPageLocalizations/loc-1/relationships/searchKeywords").JSONBody(`{"data":[{"type":"appKeywords","id":"alpha"}]}`),
 			body:     `{"errors":[{"status":"409","code":"STATE_ERROR.NO_RELEASED_LOCALIZATION","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Apple conflict detail."}]}`,
-			wantHint: "Hint: Apple accepts search keywords on a custom product page only after the app has a version released on the App Store. Check the app's versions and their states with `asc versions list --app APP_ID`, and retry after the first release.",
+			wantHint: "Hint: Apple accepts search keywords for a language only after a version with that language is released on the App Store. Check the app's versions and their states with `asc versions list --app APP_ID` and the released version's languages with `asc localizations list --version VERSION_ID`, and retry after a release that includes this language.",
+		},
+		{
+			args:     []string{"product-pages", "custom-pages", "localizations", "search-keywords", "add", "--localization-id", "loc-1", "--keywords", "alpha"},
+			request:  asctest.POST("/v1/appCustomProductPageLocalizations/loc-1/relationships/searchKeywords").JSONBody(`{"data":[{"type":"appKeywords","id":"alpha"}]}`),
+			body:     `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"Apple conflict detail."}]}`,
+			wantHint: "Hint: Apple accepts only keywords that the latest approved version has in this language. List them with `asc apps search-keywords list --app APP_ID --platform IOS --locale LOCALE` and retry with those.",
 		},
 		{
 			args:     []string{"iap", "versions", "create", "--iap-id", "iap-1"},

@@ -413,6 +413,19 @@ var conflictNextSteps = map[string]string{
 	"asc subscriptions pricing prices set":                     "Check the subscription's current and scheduled prices with `asc subscriptions pricing prices list --subscription-id SUB_ID --territory TERRITORY`, and pick a price point listed for that subscription and territory with `asc subscriptions pricing price-points list --subscription-id SUB_ID --territory TERRITORY`.",
 	"asc users invite":                                         "Check whether this email already belongs to a team member with `asc users list --email EMAIL` or has a pending invitation with `asc users invites list`.",
 
+	"asc app-events localizations create":                                           "Check the event's state with `asc app-events view --event-id EVENT_ID` and the languages it already has with `asc app-events localizations list --event-id EVENT_ID`. App Store Connect adds a language only while the event is editable.",
+	"asc app-events screenshots create":                                             "Check the localization's current screenshots with `asc app-events screenshots list --localization-id LOC_ID`. To replace one, delete it first with `asc app-events screenshots delete --screenshot-id SCREENSHOT_ID --confirm`.",
+	"asc app-events video-clips create":                                             "Check the localization's current clips with `asc app-events video-clips list --localization-id LOC_ID`. To replace one, delete it first with `asc app-events video-clips delete --clip-id CLIP_ID --confirm`.",
+	"asc product-pages experiments create":                                          "Check the experiments that already exist and their states with `asc product-pages experiments list --v2 --app APP_ID`, or `asc product-pages experiments list --version-id VERSION_ID` for a version.",
+	"asc product-pages custom-pages localizations screenshot-sets upload":           customPageMediaConflictHint,
+	"asc product-pages experiments treatments localizations screenshot-sets upload": treatmentMediaConflictHint,
+	"asc product-pages custom-pages localizations screenshot-sets sync":             customPageMediaConflictHint,
+	"asc product-pages experiments treatments localizations screenshot-sets sync":   treatmentMediaConflictHint,
+	"asc product-pages custom-pages localizations preview-sets upload":              customPageMediaConflictHint,
+	"asc product-pages experiments treatments localizations preview-sets upload":    treatmentMediaConflictHint,
+	"asc product-pages custom-pages localizations preview-sets sync":                customPageMediaConflictHint,
+	"asc product-pages experiments treatments localizations preview-sets sync":      treatmentMediaConflictHint,
+
 	"asc screenshots delete":                        "App Store Connect changes screenshots only while their App Store version is editable. A version created with --copy-metadata-from has its own localizations and screenshots with different IDs. Find the editable version with `asc versions list --app APP_ID`, then list its screenshots with `asc screenshots list --version VERSION_ID` and delete those.",
 	"asc screenshots upload":                        "Apple changes screenshots only while the App Store version is editable. Check the version's state with `asc versions view --version-id VERSION_ID`, and inspect the current sets with `asc screenshots list --version-localization VERSION_LOCALIZATION_ID` before retrying.",
 	"asc video-previews set-poster-frame":           "Apple accepts a poster frame only after the preview's video finishes processing. Check its `videoDeliveryState` with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID` and retry once it is COMPLETE.",
@@ -432,6 +445,8 @@ const (
 	metadataInvalidCharactersNextStep              = "Apple rejected characters it doesn't accept in the localization field its error names. Emoji and other symbols are the likely cause, followed by pasted formatting or control characters; remove them from that field in its localization file under --dir and retry."
 	certificateLimitNextStep                       = "If Apple refused a new certificate because the team already has the maximum for this type, list them with `asc certificates list --certificate-type TYPE` and revoke one no longer used with `asc certificates revoke --id CERT_ID --confirm`."
 	iapReviewScreenshotCreateConflictHint          = "An in-app purchase can have only one review screenshot and only accepts uploads in an editable state. Inspect any existing screenshot with `asc iap review-screenshots view --iap-id IAP_ID`, delete it with `asc iap review-screenshots delete --screenshot-id SCREENSHOT_ID --confirm` if replacing it, or check the in-app purchase state with `asc iap view --iap-id IAP_ID`."
+	customPageMediaConflictHint                    = "App Store Connect changes this media only while the custom product page version is editable. Check its state with `asc product-pages custom-pages versions list --custom-page-id PAGE_ID`; to change an approved page, create a new version with `asc product-pages custom-pages versions create --custom-page-id PAGE_ID`."
+	treatmentMediaConflictHint                     = "App Store Connect changes this media only while the experiment is editable. Check its state with `asc product-pages experiments view --experiment-id EXPERIMENT_ID --v2`."
 	gameCenterAchievementImageExistsConflictHint   = "Each Game Center achievement localization can have only one image. Inspect the existing image with `asc game-center achievements localizations image view --id LOC_ID`, delete it with `asc game-center achievements images delete --id IMAGE_ID --confirm` if replacing it, then retry the upload."
 	gameCenterAchievementV2ImageExistsConflictHint = "Each Game Center achievement localization can have only one image. Inspect the existing image with `asc game-center achievements v2 images view --localization-id LOC_ID`, delete it with `asc game-center achievements v2 images delete --id IMAGE_ID --confirm` if replacing it, then retry the upload."
 )
@@ -468,7 +483,8 @@ var conflictCodeNextSteps = map[string]map[string]string{
 		"ENTITY_ERROR.MEDIA_ASSET_CREATION_NOT_ALLOWED": iapReviewScreenshotCreateConflictHint,
 	},
 	"asc product-pages custom-pages localizations search-keywords add": {
-		"STATE_ERROR.NO_RELEASED_LOCALIZATION": "Apple accepts search keywords on a custom product page only after the app has a version released on the App Store. Check the app's versions and their states with `asc versions list --app APP_ID`, and retry after the first release.",
+		"STATE_ERROR.NO_RELEASED_LOCALIZATION": "Apple accepts search keywords for a language only after a version with that language is released on the App Store. Check the app's versions and their states with `asc versions list --app APP_ID` and the released version's languages with `asc localizations list --version VERSION_ID`, and retry after a release that includes this language.",
+		"ENTITY_ERROR.RELATIONSHIP.INVALID":    "Apple accepts only keywords that the latest approved version has in this language. List them with `asc apps search-keywords list --app APP_ID --platform IOS --locale LOCALE` and retry with those.",
 	},
 	"asc asset-library images upload": {
 		"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE": "Another image in this Asset Library already uses this reference name, which Apple derives from the file name when --reference-name is omitted. Find it with `asc asset-library images list --library-id LIBRARY_ID --reference-name NAME` and reuse it, or retry with a different --reference-name.",
