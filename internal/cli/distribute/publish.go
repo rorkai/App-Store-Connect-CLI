@@ -765,7 +765,7 @@ func readStableProtectedPublishArtifact(root *os.Root, name string, file *os.Fil
 
 // ownerOnlyPublishArtifactMode reports whether info's mode keeps other users
 // out. Windows has no such mode bits: Go reports 0666 there for every writable
-// file, and the ACL and owner decide instead.
+// file, and validateProtectedPublishArtifactPlatform checks the ACL instead.
 func ownerOnlyPublishArtifactMode(info os.FileInfo) bool {
 	return runtime.GOOS == "windows" || info.Mode().Perm()&0o077 == 0
 }
@@ -893,7 +893,7 @@ type stagedFile struct {
 }
 
 func stageFile(parent *os.Root, finalName string) (*stagedFile, error) {
-	file, tempName, err := secureopen.CreateTempNoFollowInRoot(parent, ".", ".asc-publish-*", 0o600)
+	file, tempName, err := secureopen.CreateTempNoFollowInRootWithCreator(parent, ".", ".asc-publish-*", 0o600, secureopen.OpenNewPrivateFileNoFollowInRoot)
 	if err != nil {
 		return nil, err
 	}
