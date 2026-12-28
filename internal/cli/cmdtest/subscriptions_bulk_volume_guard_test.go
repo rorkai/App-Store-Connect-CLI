@@ -165,6 +165,12 @@ func TestSubscriptionPriceImportPreservesUnaffectedWrites(t *testing.T) {
 					t.Fatalf("unexpected mutation %s %s", req.Method, req.URL.Path)
 				}
 				switch req.URL.Path {
+				case "/v1/subscriptions/8000000001/pricePoints":
+					id := point
+					if mode == "tiers added between rows" && req.URL.Query().Get("filter[territory]") == "CAN" {
+						id = "point-can"
+					}
+					return jsonHTTPResponse(200, `{"data":[{"type":"subscriptionPricePoints","id":"`+id+`","attributes":{"customerPrice":"9.99"}}],"links":{}}`), nil
 				case "/v1/subscriptions/8000000001/prices":
 					if mode == "incomplete price collection" {
 						return jsonHTTPResponse(200, `{"data":[],"meta":{"paging":{"total":1}}}`), nil

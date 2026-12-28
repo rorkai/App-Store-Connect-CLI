@@ -131,6 +131,8 @@ Optional columns:
 
 When supplied, currency_code must match Apple's currency for the territory,
 including rows with price_point_id. Prices are not converted between currencies.
+A price_point_id must be the subscription's price point for the row's territory
+and price; a row where they differ fails and is not written.
 
 plan_type is MONTHLY or UPFRONT. Rows without it use --plan-type, then UPFRONT.
 MONTHLY rows need MONTHLY plan availability and cannot target USA.
@@ -251,13 +253,11 @@ Examples:
 				if rowErr != nil {
 					return resolvedRow, rowErr
 				}
-				if resolvedRow.pricePointID == "" {
-					pricePointID, err := lookupCache.lookupPricePointID(ctx, d, client, summary.SubscriptionID, resolvedRow.territoryID, resolvedRow.priceKey, resolvedRow.price)
-					if err != nil {
-						return resolvedRow, err
-					}
-					resolvedRow.pricePointID = pricePointID
+				pricePointID, err := lookupCache.lookupPricePointID(ctx, d, client, summary.SubscriptionID, resolvedRow)
+				if err != nil {
+					return resolvedRow, err
 				}
+				resolvedRow.pricePointID = pricePointID
 				return resolvedRow, nil
 			}
 
@@ -265,7 +265,7 @@ Examples:
 			if *continueOnError {
 				var lookupTerritories []string
 				for _, csvRow := range rows {
-					if row, rowErr := validateRow(csvRow); rowErr == nil && row.pricePointID == "" && !slices.Contains(lookupTerritories, row.territoryID) {
+					if row, rowErr := validateRow(csvRow); rowErr == nil && !slices.Contains(lookupTerritories, row.territoryID) {
 						lookupTerritories = append(lookupTerritories, row.territoryID)
 					}
 				}
