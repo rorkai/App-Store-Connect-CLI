@@ -197,7 +197,7 @@ asc install-skills
 `da95dd9813fc8f8b8f26d6f65a3213c6b3d7d68b` and copies its 26 skills directly
 into `~/.agents/skills`, the global agent-skills directory. It verifies the complete pack
 and every installed file before succeeding, preserves unrelated skills and
-unrelated lock entries, and pins the 25 ASC lock entries to the same reviewed
+unrelated lock entries, and pins the 26 ASC lock entries to the same reviewed
 commit so external checks cannot update them from a mutable branch. It rolls
 back the pack if any replacement fails. Only
 `git` is required; the command does not execute Node.js, `npx`, npm packages,
@@ -213,7 +213,7 @@ claude plugin install asc@rorkai
 
 <Note>
   Upgrading the skill pack is an explicit change to the pinned commit and the
-  reviewed 25-skill manifest in `internal/cli/install/install.go`.
+  reviewed 26-skill manifest in `internal/cli/install/install.go`.
 </Note>
 
 ## Shell completion
