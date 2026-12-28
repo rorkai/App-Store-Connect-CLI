@@ -97,6 +97,9 @@ func (s *publishJournalServer) RoundTrip(req *http.Request) (*http.Response, err
 	case req.Method == http.MethodGet && req.URL.Path == "/v1/builds":
 		return jsonResponse(http.StatusOK, `{"data":[{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"VALID"}}],"links":{"next":""}}`)
 	case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/appStoreVersions":
+		if isReleasedVersionStateQuery(req.URL.Query()) {
+			return jsonResponse(http.StatusOK, `{"data":[]}`)
+		}
 		return jsonResponse(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS"}}]}`)
 	case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionSubmission":
 		if s.legacySubmission == "" {
@@ -114,6 +117,14 @@ func (s *publishJournalServer) RoundTrip(req *http.Request) (*http.Response, err
 	case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersions/version-1/relationships/build":
 		s.versionBuild = "build-42"
 		return jsonResponse(http.StatusNoContent, "")
+	case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionLocalizations":
+		return jsonResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-en","attributes":{"locale":"en-US","description":"Description","keywords":"keyword","supportUrl":"https://example.com/support","whatsNew":"Bug fixes"}}]}`)
+	case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/appInfos":
+		return jsonResponse(http.StatusOK, submitPreflightAppInfosJSON("app-1", completeAgeRatingAttributes))
+	case req.Method == http.MethodGet && (req.URL.Path == "/v1/apps/app-1/subscriptionGroups" || req.URL.Path == "/v1/apps/app-1/reviewSubmissions"):
+		return jsonResponse(http.StatusOK, `{"data":[],"links":{"self":"`+req.URL.Path+`"}}`)
+	case req.Method == http.MethodPost && req.URL.Path == "/v1/reviewSubmissions":
+		return jsonResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`)
 	default:
 		t.Fatalf("unexpected request: %s %s?%s", req.Method, req.URL.Path, req.URL.RawQuery)
 		return nil, nil
@@ -165,6 +176,9 @@ func TestPublishAppStoreAutoResumesFromJournalAfterFailure(t *testing.T) {
 	failed := parsePublishJournalReceipt(t, stdout)
 	if got := failed.statuses(); got != "upload_build=done,ensure_version=done,attach_build=failed" {
 		t.Fatalf("failure receipt steps = %s", got)
+	}
+	if !failed.Uploaded || failed.Attached {
+		t.Fatalf("failure receipt uploaded=%t attached=%t, want the finished upload and no attached build", failed.Uploaded, failed.Attached)
 	}
 	wantFix := "asc --profile release publish appstore --app app-1 --ipa '" + ipaPath + "' --version 1.2.3 --build-number 42 --platform IOS --timeout 1h30m0s --poll-interval 1ms"
 	if fix := failed.Steps[2].Fix; fix != wantFix {
@@ -229,8 +243,8 @@ func TestPublishAppStoreResumesCommittedUploadWithoutUploadingAgain(t *testing.T
 	if got := parsePublishJournalReceipt(t, stdout).statuses(); got != "upload_build=skipped-verified,ensure_version=done,attach_build=done" {
 		t.Fatalf("resume receipt steps = %s", got)
 	}
-	if got := failed.statuses(); got != "upload_build=failed" || failed.Journal != publishJournalRelPath {
-		t.Fatalf("expected the failed run to name its journal, got steps %s, journal %q", got, failed.Journal)
+	if got := failed.statuses(); got != "upload_build=failed" || failed.Journal != publishJournalRelPath || !failed.Uploaded {
+		t.Fatalf("expected the failed run to name its journal and the committed upload, got steps %s, journal %q, uploaded %t", got, failed.Journal, failed.Uploaded)
 	}
 }
 
@@ -346,6 +360,23 @@ func TestPublishAppStoreSubmitStopsAfterSubmitAndNamesNextCommand(t *testing.T) 
 	}
 	if !receipt.Submitted || !strings.HasSuffix(receipt.statuses(), "submit_review=skipped-verified") {
 		t.Fatalf("expected a verified submission receipt, got %s", stdout)
+	}
+}
+
+func TestPublishAppStoreFailedSubmitReceiptKeepsAttachedBuild(t *testing.T) {
+	server := &publishJournalServer{}
+	_, args := setupPublishJournalTest(t, server)
+
+	stdout, _, err := runRootWithDeps(t, stubClient(t, server), append(args, "--submit", "--confirm")...)
+	if err == nil || !strings.Contains(err.Error(), "create review submission") {
+		t.Fatalf("expected the review submission to fail, got %v", err)
+	}
+	receipt := parsePublishJournalReceipt(t, stdout)
+	if got := receipt.statuses(); got != "upload_build=done,ensure_version=done,attach_build=done,submit_review=failed" {
+		t.Fatalf("failure receipt steps = %s", got)
+	}
+	if !receipt.Uploaded || !receipt.Attached || receipt.Submitted {
+		t.Fatalf("expected an uploaded and attached build that was not submitted, got %s", stdout)
 	}
 }
 
