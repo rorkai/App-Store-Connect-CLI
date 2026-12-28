@@ -2497,7 +2497,7 @@ func TestResolveSessionAutoReauthRestoresCachedProvider(t *testing.T) {
 				}
 				if test.dryRun {
 					jsonHint := shared.JSONRecoveryHint(err)
-					if !strings.Contains(jsonHint, "asc web auth login --public-provider-id TEAM_ID") || (test.provider != "" && strings.Contains(jsonHint, test.provider)) {
+					if !strings.Contains(jsonHint, "asc web auth login --public-provider-id PUBLIC_PROVIDER_ID") || (test.provider != "" && strings.Contains(jsonHint, test.provider)) {
 						t.Fatalf("invalid public-provider recovery: %q", jsonHint)
 					}
 				}
