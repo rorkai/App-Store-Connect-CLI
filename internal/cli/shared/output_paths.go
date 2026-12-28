@@ -72,20 +72,20 @@ func OutputPathsAlias(first, second string) (bool, error) {
 // out of a missing directory is taken back into the directory, so the rest of
 // the path stays below it unless the path itself ends in "..".
 func existingOutputParent(path string) (string, string) {
-	name := ""
+	given, name := path, ""
 	for {
 		parent, base := filepath.Split(path)
 		name = filepath.Join(base, name)
 		leaves := strings.HasPrefix(name, ".."+string(filepath.Separator)) && filepath.Base(name) != ".."
 		if parent == "" {
-			if leaves {
+			if leaves && name != given {
 				return existingOutputParent(name)
 			}
 			return ".", name
 		}
 		trimmed := strings.TrimRightFunc(parent, func(r rune) bool { return r < 0x80 && os.IsPathSeparator(uint8(r)) })
 		_, err := os.Stat(parent)
-		if err == nil && leaves {
+		if err == nil && leaves && parent+name != given {
 			return existingOutputParent(parent + name)
 		}
 		if err == nil || trimmed == filepath.VolumeName(parent) {

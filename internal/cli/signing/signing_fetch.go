@@ -1255,6 +1255,9 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 		}
 		if options.BeforeCertificateCreate != nil {
 			plan := profileCreatePlan{ProfileName: profileName}
+			if replacement != nil {
+				plan.Replaced = &replacement.Profile
+			}
 			if err := options.BeforeCertificateCreate(plan); err != nil {
 				return nil, nil, false, fmt.Errorf("preflight before creating certificate: %w", err)
 			}

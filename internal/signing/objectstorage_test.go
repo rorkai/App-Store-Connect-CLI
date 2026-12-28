@@ -346,7 +346,7 @@ func TestObjectStorageReadOnlyAllowsFetchButRefusesWrites(t *testing.T) {
 		t.Fatalf("Publish() error = %v, want readonly.ErrRefused", err)
 	}
 	previous := map[string][]byte{relPath: []byte("old ciphertext")}
-	if _, err := remote.PublishRotation(context.Background(), local, previous); !errors.Is(err, readonly.ErrRefused) {
+	if _, err := remote.PublishRotation(context.Background(), local, previous, objectRotationPasswords); !errors.Is(err, readonly.ErrRefused) {
 		t.Fatalf("PublishRotation() error = %v, want readonly.ErrRefused", err)
 	}
 	if mutations := fake.Mutations(); len(mutations) != 0 {
@@ -437,6 +437,12 @@ func seedObjectRotation(t *testing.T, fake *objectstoretest.Server, relPaths []s
 	return remote, local, previous
 }
 
+func objectRotationPasswords(ciphertext []byte) (bool, bool) {
+	_, _, currentErr := DecryptFile(ciphertext, objectTestPassword)
+	_, _, nextErr := DecryptFile(ciphertext, objectTestNext)
+	return currentErr == nil, nextErr == nil
+}
+
 func objectKey(relPath string) string {
 	return objectTestPrefix + "/" + relPath + EncryptedArtifactSuffix
 }
@@ -452,7 +458,7 @@ func TestObjectStorageRotationStagesThenSwapsThenCleansUp(t *testing.T) {
 	remote, local, previous := seedObjectRotation(t, fake, objectRotationPaths)
 	before := len(fake.Mutations())
 
-	report, err := remote.PublishRotation(context.Background(), local, previous)
+	report, err := remote.PublishRotation(context.Background(), local, previous, objectRotationPasswords)
 	if err != nil {
 		t.Fatalf("PublishRotation() error: %v", err)
 	}
@@ -510,7 +516,7 @@ func TestObjectStorageRotationAbortsBeforeSwapWhenAnObjectChanged(t *testing.T) 
 		}
 	}
 
-	_, err := remote.PublishRotation(context.Background(), local, previous)
+	_, err := remote.PublishRotation(context.Background(), local, previous, objectRotationPasswords)
 	if !errors.Is(err, ErrObjectStorageConflict) {
 		t.Fatalf("PublishRotation() error = %v, want ErrObjectStorageConflict", err)
 	}
@@ -546,7 +552,7 @@ func TestObjectStorageRotationRollsBackAPartialSwap(t *testing.T) {
 		return 0
 	}
 
-	_, err := remote.PublishRotation(context.Background(), local, previous)
+	_, err := remote.PublishRotation(context.Background(), local, previous, objectRotationPasswords)
 	if err == nil || !strings.Contains(err.Error(), "restored") || !strings.Contains(err.Error(), "current password") {
 		t.Fatalf("PublishRotation() error = %v, want a restored-to-current-password failure", err)
 	}
@@ -581,7 +587,7 @@ func TestObjectStorageRotationReportsMixedStateWhenRollbackFails(t *testing.T) {
 		return 0
 	}
 
-	_, err := remote.PublishRotation(context.Background(), local, previous)
+	_, err := remote.PublishRotation(context.Background(), local, previous, objectRotationPasswords)
 	if err == nil {
 		t.Fatal("PublishRotation() error = nil")
 	}
@@ -624,7 +630,7 @@ func TestObjectStorageRotationFinishesWhenASwapLandedWithoutAResponse(t *testing
 	remote, local, previous := seedObjectRotation(t, fake, objectRotationPaths)
 	loseSwapResponse(t, local, fake, objectRotationPaths[1], func(string, string) int { return 0 })
 
-	if _, err := remote.PublishRotation(context.Background(), local, previous); err != nil {
+	if _, err := remote.PublishRotation(context.Background(), local, previous, objectRotationPasswords); err != nil {
 		t.Fatalf("PublishRotation() error = %v, want the landed swap recognized", err)
 	}
 	for _, relPath := range objectRotationPaths {
@@ -645,7 +651,7 @@ func TestObjectStorageRotationKeepsStagedCopiesWhenASwapCannotBeReadBack(t *test
 		return 0
 	})
 
-	_, err := remote.PublishRotation(context.Background(), local, previous)
+	_, err := remote.PublishRotation(context.Background(), local, previous, objectRotationPasswords)
 	if err == nil || !strings.Contains(err.Error(), "check them before you replace them: "+uncertainKey) {
 		t.Fatalf("PublishRotation() error = %v, want %s reported as uncertain", err, uncertainKey)
 	}
@@ -655,34 +661,75 @@ func TestObjectStorageRotationKeepsStagedCopiesWhenASwapCannotBeReadBack(t *test
 	}
 }
 
-func TestObjectStorageRotationKeepsTheCurrentPasswordWhenAnArtifactIsAdded(t *testing.T) {
+func TestObjectStorageRotationSettlesAnAddedArtifact(t *testing.T) {
 	addedKey := objectKey("profiles/appstore/added.mobileprovision")
 	lastSwap := objectKey(objectRotationPaths[len(objectRotationPaths)-1])
+	encrypt := func(password string) []byte {
+		ciphertext, err := Encrypt([]byte("concurrent push"), password)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ciphertext
+	}
+	staging := func(key string) bool { return strings.Contains(key, ".asc-rotation-") }
+	swapping := func(key string) bool { return key == lastSwap }
 	for _, test := range []struct {
-		name      string
-		addAfter  func(key string) bool
-		wantError string
+		name       string
+		addAfter   func(key string) bool
+		added      []byte
+		failPage   bool
+		wantErrors []string
+		rotated    bool
+		staged     int
 	}{
-		{name: "while staging", addAfter: func(key string) bool { return strings.Contains(key, ".asc-rotation-") }, wantError: "no live artifact was changed"},
-		{name: "while swapping", addAfter: func(key string) bool { return key == lastSwap }, wantError: "every artifact still uses the current password"},
+		{name: "while staging", addAfter: staging, added: encrypt(objectTestNext), wantErrors: []string{addedKey, "no live artifact was changed"}},
+		{name: "current password", addAfter: swapping, added: encrypt(objectTestPassword), wantErrors: []string{addedKey, "every artifact still uses the current password"}},
+		{name: "current password in an incomplete listing", addAfter: swapping, added: encrypt(objectTestPassword), failPage: true, wantErrors: []string{addedKey, "could not be listed completely"}, rotated: true, staged: len(objectRotationPaths)},
+		{name: "new password", addAfter: swapping, added: encrypt(objectTestNext), rotated: true},
+		{name: "another password", addAfter: swapping, added: encrypt("another password"), wantErrors: []string{addedKey, "rotation is not confirmed"}, rotated: true, staged: len(objectRotationPaths)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			fake := newObjectTestServer(t)
 			remote, local, previous := seedObjectRotation(t, fake, objectRotationPaths)
+			var added atomic.Bool
+			var pages atomic.Int32
 			fake.AfterRequest = func(method, key string) {
 				if method == http.MethodPut && test.addAfter(key) {
-					fake.Put(addedKey, []byte("concurrent push"))
+					fake.Put(addedKey, test.added)
+					added.Store(true)
+				}
+			}
+			if test.failPage {
+				fake.PageSize = 2*len(objectRotationPaths) - 1
+				fake.BeforeRequest = func(_, key string) int {
+					if key == "" && added.Load() && pages.Add(1) == 2 {
+						return http.StatusForbidden
+					}
+					return 0
 				}
 			}
 
-			_, err := remote.PublishRotation(context.Background(), local, previous)
-			if !errors.Is(err, ErrObjectStorageConflict) || !strings.Contains(err.Error(), addedKey) || !strings.Contains(err.Error(), test.wantError) {
-				t.Fatalf("PublishRotation() error = %v, want a conflict on %s with %q", err, addedKey, test.wantError)
+			_, err := remote.PublishRotation(context.Background(), local, previous, objectRotationPasswords)
+			if (err != nil) != (len(test.wantErrors) > 0) {
+				t.Fatalf("PublishRotation() error = %v, want %q", err, test.wantErrors)
+			}
+			for _, want := range test.wantErrors {
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("PublishRotation() error = %v, want %q", err, want)
+				}
 			}
 			for _, relPath := range objectRotationPaths {
-				if stored, _ := fake.Object(objectKey(relPath)); !bytes.Equal(stored, previous[relPath]) {
-					t.Fatalf("%s does not use the current password", relPath)
+				want := previous[relPath]
+				if test.rotated {
+					want = readLocalCiphertext(t, local, relPath)
 				}
+				if stored, _ := fake.Object(objectKey(relPath)); !bytes.Equal(stored, want) {
+					t.Fatalf("%s is not in the wanted state, rotated = %t", relPath, test.rotated)
+				}
+			}
+			staged := slices.DeleteFunc(fake.Keys(), func(key string) bool { return !staging(key) })
+			if len(staged) != test.staged {
+				t.Fatalf("staged objects = %v, want %d", staged, test.staged)
 			}
 		})
 	}
@@ -716,7 +763,7 @@ func TestObjectStorageRotationKeepsStagedCopiesWhenASwapGetsNoAnswer(t *testing.
 				panic(http.ErrAbortHandler)
 			}
 
-			_, err := remote.PublishRotation(ctx, local, previous)
+			_, err := remote.PublishRotation(ctx, local, previous, objectRotationPasswords)
 			if err == nil || !strings.Contains(err.Error(), "check them before you replace them: "+unansweredKey) {
 				t.Fatalf("PublishRotation() error = %v, want %s reported as uncertain", err, unansweredKey)
 			}
@@ -745,7 +792,7 @@ func TestObjectStorageRotationFinishesWhenTheLastListingFails(t *testing.T) {
 		return 0
 	}
 
-	report, err := remote.PublishRotation(context.Background(), local, previous)
+	report, err := remote.PublishRotation(context.Background(), local, previous, objectRotationPasswords)
 	if err != nil || report.AddedCheckError == nil {
 		t.Fatalf("PublishRotation() = %+v, %v, want a finished rotation with an unconfirmed listing", report, err)
 	}
@@ -760,14 +807,14 @@ func TestObjectStorageRotationRequiresTheCompleteFetchedSet(t *testing.T) {
 	fake := newObjectTestServer(t)
 	remote, local, previous := seedObjectRotation(t, fake, objectRotationPaths)
 	delete(previous, objectRotationPaths[0])
-	if _, err := remote.PublishRotation(context.Background(), local, previous); err == nil {
+	if _, err := remote.PublishRotation(context.Background(), local, previous, objectRotationPasswords); err == nil {
 		t.Fatal("PublishRotation() accepted an incomplete previous ciphertext set")
 	}
 	if err := local.WriteEncryptedFile("certs/distribution/extra.cer", []byte("extra"), objectTestNext); err != nil {
 		t.Fatal(err)
 	}
 	previous[objectRotationPaths[0]] = []byte("x")
-	if _, err := remote.PublishRotation(context.Background(), local, previous); err == nil {
+	if _, err := remote.PublishRotation(context.Background(), local, previous, objectRotationPasswords); err == nil {
 		t.Fatal("PublishRotation() accepted an artifact that was never fetched")
 	}
 	for _, mutation := range fake.Mutations() {
@@ -784,7 +831,7 @@ func TestObjectStorageRotationNeverRestoresWithoutAnEntityTag(t *testing.T) {
 	before := len(fake.Mutations())
 	fake.OmitPutETag = func(key string) bool { return key == firstKey }
 
-	_, err := remote.PublishRotation(context.Background(), local, previous)
+	_, err := remote.PublishRotation(context.Background(), local, previous, objectRotationPasswords)
 	if err == nil || !strings.Contains(err.Error(), "no entity tag") || !strings.Contains(err.Error(), firstKey) {
 		t.Fatalf("PublishRotation() error = %v, want the missing entity tag reported for %s", err, firstKey)
 	}
@@ -812,7 +859,7 @@ func TestObjectStorageRotationCleansUpStagingAfterCancellation(t *testing.T) {
 		}
 	}
 
-	if _, err := remote.PublishRotation(ctx, local, previous); err == nil || !strings.Contains(err.Error(), "no live artifact was changed") {
+	if _, err := remote.PublishRotation(ctx, local, previous, objectRotationPasswords); err == nil || !strings.Contains(err.Error(), "no live artifact was changed") {
 		t.Fatalf("PublishRotation() error = %v, want a canceled stage", err)
 	}
 	for _, key := range fake.Keys() {
@@ -835,7 +882,7 @@ func TestObjectStorageRotationReportsStagedObjectsItCannotDelete(t *testing.T) {
 		return 0
 	}
 
-	_, err := remote.PublishRotation(context.Background(), local, previous)
+	_, err := remote.PublishRotation(context.Background(), local, previous, objectRotationPasswords)
 	if err == nil || !strings.Contains(err.Error(), "could not delete staged objects") || !strings.Contains(err.Error(), objectKey(objectRotationPaths[0])+".asc-rotation-") {
 		t.Fatalf("PublishRotation() error = %v, want the leftover staged keys", err)
 	}

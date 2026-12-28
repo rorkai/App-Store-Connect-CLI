@@ -527,7 +527,11 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 						}
 						profileExtension := shared.ProvisioningProfileExtension("", profType)
 						profilePath := filepath.Join("profiles", profileDirectoryName(profType), safeFileName(plan.ProfileName, "profile")+profileExtension)
-						if err := new(signingPushFileCount).check(store, stored.newCertificateRepositoryPaths(profilePath, bundle, profType), nil); err != nil {
+						superseded, err := supersededProfileArtifacts(store, stored, bundle, profType, plan.Replaced, profilePath)
+						if err != nil {
+							return err
+						}
+						if err := new(signingPushFileCount).check(store, stored.newCertificateRepositoryPaths(profilePath, bundle, profType), superseded); err != nil {
 							return err
 						}
 						return preflightSigningAssetDestinationsForProfile(store, plan, profType, profilePath)

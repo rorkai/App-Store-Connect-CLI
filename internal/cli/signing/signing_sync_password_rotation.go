@@ -54,11 +54,11 @@ new objects first and then swaps them in:
      before any live write.
   3. Each live object is replaced only if it still matches the fetched
      version. If the service refuses a replacement, or a push added an
-     artifact, the artifacts already replaced are restored, so every
-     artifact keeps the current password. If restoring also fails, or the
-     outcome of a write is unknown, the error lists the affected artifacts,
-     and the staged objects are kept so you can finish the rotation by
-     copying each one over its live key.
+     artifact with the current password, the artifacts already replaced
+     are restored, so every artifact keeps the current password. If
+     restoring also fails, or the outcome of a write is unknown, the error
+     lists the affected artifacts, and the staged objects are kept so you
+     can finish the rotation by copying each one over its live key.
   4. The store is listed once more. If that fails, the rotation is complete,
      and a warning says that an artifact added meanwhile was not ruled out.
 
@@ -135,7 +135,7 @@ Examples:
 				if err != nil {
 					return fmt.Errorf("signing sync rotate-password: %w", err)
 				}
-				target = &signingSyncObjectRotationTarget{backend: backend, stderr: d.IO.ErrOut}
+				target = &signingSyncObjectRotationTarget{backend: backend, currentPassword: currentPassword, nextPassword: nextPassword, stderr: d.IO.ErrOut}
 			} else {
 				target = signingSyncGitRotationTarget{repoURL: repo, branch: selectedBranch, stderr: d.IO.ErrOut}
 			}
@@ -240,9 +240,11 @@ func (t signingSyncGitRotationTarget) Storage() *asc.SigningSyncStorage {
 // signingSyncObjectRotationTarget keeps the fetched ciphertext so a failed
 // swap can restore the artifacts that were already replaced.
 type signingSyncObjectRotationTarget struct {
-	backend  *signingpkg.ObjectStorageStore
-	previous map[string][]byte
-	stderr   io.Writer
+	backend         *signingpkg.ObjectStorageStore
+	previous        map[string][]byte
+	currentPassword string
+	nextPassword    string
+	stderr          io.Writer
 }
 
 func (t *signingSyncObjectRotationTarget) Fetch(ctx context.Context, store *signingpkg.GitStore) error {
@@ -266,7 +268,11 @@ func (t *signingSyncObjectRotationTarget) Fetch(ctx context.Context, store *sign
 }
 
 func (t *signingSyncObjectRotationTarget) Publish(ctx context.Context, store *signingpkg.GitStore) error {
-	report, err := t.backend.PublishRotation(ctx, store, t.previous)
+	report, err := t.backend.PublishRotation(ctx, store, t.previous, func(ciphertext []byte) (bool, bool) {
+		_, _, currentErr := signingpkg.DecryptFile(ciphertext, t.currentPassword)
+		_, _, nextErr := signingpkg.DecryptFile(ciphertext, t.nextPassword)
+		return currentErr == nil, nextErr == nil
+	})
 	if err != nil {
 		return err
 	}
