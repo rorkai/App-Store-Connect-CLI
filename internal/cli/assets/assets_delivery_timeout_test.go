@@ -191,8 +191,8 @@ func TestVideoPreviewsUploadKeepsPreviewsStillProcessingAtTheDeadline(t *testing
 			t.Fatalf("hint = %q, want %q: the --skip-existing rerun sets no frame on this preview", hinted.Hint, command)
 		}
 	}
-	if len(previews) != 2 || len(result.Results) != 2 || result.Results[0].State != "COMPLETE" || result.Results[1].State != "PROCESSING" || len(result.Failures) != 1 {
-		t.Fatalf("set = %+v, receipt = %+v; want both new previews kept", previews, result)
+	if len(previews) != 3 || len(result.Results) != 2 || result.Results[0].State != "COMPLETE" || result.Results[1].State != "PROCESSING" || len(result.Failures) != 1 {
+		t.Fatalf("set = %+v, receipt = %+v; want the old preview and both new ones kept", previews, result)
 	}
 
 	if result, err = upload("--skip-existing"); err != nil || created != 4 || len(result.Results) != 2 || !result.Results[0].Skipped || !result.Results[1].Skipped {
