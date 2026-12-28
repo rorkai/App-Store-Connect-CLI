@@ -14,6 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
@@ -648,6 +649,61 @@ func TestAppEventsSubmitWarnsWhenEventHasNoDeepLinkAndStillSubmits(t *testing.T)
 			}
 			if stderr != test.wantStderr {
 				t.Fatalf("stderr = %q, want %q", stderr, test.wantStderr)
+			}
+		})
+	}
+}
+
+// Catches an event that cannot be submitted leaving a review draft behind, or
+// leaving one behind without naming it.
+func TestAppEventsSubmitExplainsRefusedEvent(t *testing.T) {
+	const notReviewable = `{"errors":[{"status":"409","code":"STATE_ERROR.ENTITY_STATE_INVALID","title":"appEvents with id 'event-1' is not in valid state.","detail":"This resource cannot be reviewed, please check associated errors to see why."}]}`
+	for _, test := range []struct {
+		name, state string
+		writes      int
+		exitCode    int
+		want        []string
+		jsonWant    string
+	}{
+		{"already in review", "IN_REVIEW", 0, rootcmd.ExitError, []string{`event "event-1" is IN_REVIEW and cannot be submitted; nothing was created`}, "The event is IN_REVIEW, so it is already submitted; nothing was created."},
+		{"not reviewable yet", "DRAFT", 2, rootcmd.ExitConflict, []string{
+			"asc review items add --submission sub-1 --item-type appEvents --item-id event-1 --if-exists skip",
+			"asc review submissions-submit --id sub-1 --confirm",
+			"fix the associated errors listed above",
+		}, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			writes := 0
+			client := newAppEventsTestClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.Method + " " + req.URL.Path {
+				case "GET /v1/appEvents/event-1":
+					return jsonResponse(http.StatusOK, `{"data":{"type":"appEvents","id":"event-1","attributes":{"deepLink":"https://example.com","eventState":"`+test.state+`"}}}`)
+				case "POST /v1/reviewSubmissions":
+					writes++
+					return jsonResponse(http.StatusCreated, `{"data":{"type":"reviewSubmissions","id":"sub-1"}}`)
+				case "POST /v1/reviewSubmissionItems":
+					writes++
+					return jsonResponse(http.StatusConflict, notReviewable)
+				}
+				t.Fatalf("unexpected request: %s %s", req.Method, req.URL.Path)
+				return nil, nil
+			}))
+			_, stderr, exitCode := runWithDeps(t, func() (*asc.Client, error) { return client, nil },
+				"app-events", "submit", "--event-id", "event-1", "--app", "app-123", "--confirm")
+			if exitCode != test.exitCode || writes != test.writes {
+				t.Fatalf("exit code = %d, writes = %d, want %d and %d; stderr = %q", exitCode, writes, test.exitCode, test.writes, stderr)
+			}
+			for _, want := range test.want {
+				if !strings.Contains(stderr, want) {
+					t.Fatalf("stderr = %q, want %q", stderr, want)
+				}
+			}
+			if test.jsonWant == "" {
+				return
+			}
+			if _, stderr, _ := runWithDeps(t, func() (*asc.Client, error) { return client, nil },
+				"--error-format", "json", "app-events", "submit", "--event-id", "event-1", "--app", "app-123", "--confirm"); !strings.Contains(stderr, test.jsonWant) {
+				t.Fatalf("JSON stderr = %q, want %q", stderr, test.jsonWant)
 			}
 		})
 	}
