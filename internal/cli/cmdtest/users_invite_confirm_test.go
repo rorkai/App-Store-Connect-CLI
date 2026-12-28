@@ -35,12 +35,6 @@ func TestUsersInviteRequiresConfirm(t *testing.T) {
 			wantCode: 0,
 		},
 		{
-			name:     "blank --visible-app is refused beside --all-apps",
-			args:     append(append([]string{}, base...), "--all-apps", "--visible-app", "", "--confirm"),
-			wantCode: 2,
-			wantErr:  "Error: --visible-app must not be empty",
-		},
-		{
 			// The access flags are required flags, so they are reported first.
 			name:     "missing access is reported before --confirm",
 			args:     base,

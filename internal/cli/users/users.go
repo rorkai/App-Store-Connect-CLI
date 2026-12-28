@@ -91,8 +91,8 @@ Examples:
 				if provided["visible-apps-limit"] && (*visibleAppsLimit < 1 || *visibleAppsLimit > 50) {
 					return d.InvalidUsageErrorf("users list: --visible-apps-limit must be between 1 and 50")
 				}
-				if err := d.RejectBlankFlags(fs, "email", "role"); err != nil {
-					return err
+				if provided["email"] && strings.TrimSpace(*email) == "" {
+					return d.InvalidUsageErrorf("users list: --email must not be empty")
 				}
 				visibleAppValues = shared.SplitCSV(*visibleApp)
 				if provided["visible-app"] && len(visibleAppValues) == 0 {
@@ -101,6 +101,9 @@ Examples:
 				var err error
 				if roleValues, err = normalizeUserRoles(*role, "--role"); err != nil {
 					return d.UsageErr(fmt.Errorf("users list: %w", err))
+				}
+				if provided["role"] && len(roleValues) == 0 {
+					return d.InvalidUsageErrorf("users list: --role must not be empty")
 				}
 				if sortValues, err = normalizeUsersSort(*sort, "--sort"); err != nil {
 					return d.UsageErr(fmt.Errorf("users list: %w", err))
@@ -387,9 +390,6 @@ Examples:
 			}
 			warnDeprecatedUserRoles(d, roleValues)
 
-			if err := d.RejectBlankFlags(fs, "visible-app"); err != nil {
-				return err
-			}
 			if *allApps && strings.TrimSpace(visibleApps.String()) != "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --all-apps and --visible-app cannot be used together")
 				return flag.ErrHelp
