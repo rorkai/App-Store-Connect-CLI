@@ -136,7 +136,7 @@ func platformCampaignEndpointSpecs() []EndpointSpec {
 		}),
 		platform("platform-resolve-geo-locations", http.MethodPost, "v1/search/geo", []string{"geo", "resolve"}, ContextAdAccount, BodyObject, false, "GeoSearchPostRequest", "GeoSearchResponse", nil, nil),
 
-		withStarter(spendRisk(platform("platform-create-keyword", http.MethodPost, "v1/keywords", []string{"targeting-keywords", "create"}, ContextAdAccount, BodyObject, false, "KeywordCreate", "KeywordResponse", nil, nil)), "keyword.json", "Required fields: adGroupId and text. Use an adGroupId from asc ads ad-groups find. matchType is EXACT, BROAD, PHRASE, or CATEGORY. Omit bid to use the bid of the ad group.", `{
+		withStarter(spendRisk(platform("platform-create-keyword", http.MethodPost, "v1/keywords", []string{"targeting-keywords", "create"}, ContextAdAccount, BodyObject, false, "KeywordCreate", "KeywordResponse", nil, nil)), "keyword.json", "Required fields: adGroupId and text. Use an adGroupId from asc ads ad-groups find. matchType is EXACT or BROAD for App Store campaigns; PHRASE and CATEGORY are for Apple Maps only. Omit bid to use the bid of the ad group.", `{
   "adGroupId": 555666777,
   "text": "photo editor",
   "matchType": "EXACT",
@@ -148,7 +148,7 @@ func platformCampaignEndpointSpecs() []EndpointSpec {
 		platform("platform-get-keyword", http.MethodGet, "v1/keywords/{id}", []string{"targeting-keywords", "view"}, ContextAdAccount, BodyNone, false, "", "KeywordResponse", []ParamSpec{keywordID}, nil),
 		spendRisk(platform("platform-update-keyword", http.MethodPut, "v1/keywords/{id}", []string{"targeting-keywords", "update"}, ContextAdAccount, BodyObject, false, "KeywordUpdate", "KeywordResponse", []ParamSpec{keywordID}, nil)),
 
-		withStarter(spendRisk(platform("platform-create-negative-keyword", http.MethodPost, "v1/negative-keywords", []string{"negative-keywords", "create"}, ContextAdAccount, BodyObject, false, "NegativeKeywordCreate", "NegativeKeywordResponse", nil, nil)), "negative-keyword.json", "Required fields: text and either campaignId or adGroupId, not both. campaignId blocks the term in the whole campaign, adGroupId in one ad group. matchType is EXACT, BROAD, or PHRASE and defaults to BROAD; status defaults to ENABLED.", `{
+		withStarter(spendRisk(platform("platform-create-negative-keyword", http.MethodPost, "v1/negative-keywords", []string{"negative-keywords", "create"}, ContextAdAccount, BodyObject, false, "NegativeKeywordCreate", "NegativeKeywordResponse", nil, nil)), "negative-keyword.json", "Required fields: text and either campaignId or adGroupId, not both. campaignId blocks the term in the whole campaign, adGroupId in one ad group. matchType is EXACT or BROAD (the default) for App Store campaigns; PHRASE is for Apple Maps only. status defaults to ENABLED.", `{
   "campaignId": 444555666,
   "text": "free app",
   "matchType": "EXACT",
