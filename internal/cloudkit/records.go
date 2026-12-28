@@ -453,9 +453,9 @@ func canonicalNumbers(v any) any {
 	switch t := v.(type) {
 	case json.Number:
 		if f, ok := new(big.Float).SetPrec(200).SetString(string(t)); ok {
-			return f.Text('g', -1)
+			return json.Number(f.Text('g', -1))
 		}
-		return string(t)
+		return t
 	case []any:
 		out := make([]any, len(t))
 		for i, item := range t {
