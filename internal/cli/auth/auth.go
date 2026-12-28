@@ -612,6 +612,21 @@ func savedDefaultProfile(bypassKeychain, local bool) string {
 	return strings.TrimSpace(cfg.DefaultKeyName)
 }
 
+// warnFolderHasOwnCredentials tells the user when asc reads credentials from
+// this folder's own config file instead of the one login wrote.
+func warnFolderHasOwnCredentials(d *shared.Deps, writtenPath string) {
+	path, _, err := authsvc.CredentialConfig()
+	if err != nil || config.SamePath(path, writtenPath) {
+		return
+	}
+	fmt.Fprintf(
+		d.IO.ErrOut,
+		"Warning: in this folder, asc reads %s instead of %s; to store the credentials for this folder, log in again with --local and the same --name.\n",
+		shared.SanitizeTerminal(path),
+		shared.SanitizeTerminal(writtenPath),
+	)
+}
+
 // warnRetainedGlobalCredentials tells the user when logout left credentials in
 // ~/.asc/config.json because ASC_CONFIG_PATH scoped cleanup to another file.
 // An empty name refers to all stored credentials.
@@ -887,6 +902,8 @@ so commands continue to work even if the original .p8 file is removed.`,
 				}
 				if *local {
 					d.WarnLocalConfigShadowed(path)
+				} else {
+					warnFolderHasOwnCredentials(d, path)
 				}
 			} else {
 				var err error

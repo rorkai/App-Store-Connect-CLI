@@ -327,3 +327,45 @@ func TestAuthLoginKeepsTheDefaultOfEachConfig(t *testing.T) {
 		})
 	}
 }
+
+func TestAuthLoginWarnsWhenTheFolderHasItsOwnCredentials(t *testing.T) {
+	keyPath := writeTempECDSAKeyFile(t)
+	for name, test := range map[string]struct {
+		folderConfig config.Config
+		wantWarning  bool
+	}{
+		"own credentials":     {config.Config{KeyID: "OLDKEY", IssuerID: defaultNameTestIssuerID, PrivateKeyPath: keyPath}, true},
+		"only a default name": {config.Config{DefaultKeyName: "client"}, false},
+		"other settings":      {config.Config{AppID: "123"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			withTempRepo(t, func(string) {
+				home := t.TempDir()
+				t.Setenv("HOME", home)
+				t.Setenv("USERPROFILE", home)
+				isolateLoginEnv(t, home)
+				t.Setenv("ASC_CONFIG_PATH", "")
+				folderPath, err := config.LocalPath()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := config.SaveAt(folderPath, &test.folderConfig); err != nil {
+					t.Fatal(err)
+				}
+
+				d := newAuthTestDeps()
+				cmd := newAuthLoginCommand(d)
+				if err := cmd.FlagSet.Parse([]string{"--name", "client", "--key-id", defaultNameTestKeyID, "--issuer-id", defaultNameTestIssuerID, "--private-key", keyPath, "--bypass-keychain", "--skip-validation"}); err != nil {
+					t.Fatal(err)
+				}
+				_, stderr := captureAuthOutput(t, d, func() { err = cmd.Exec(context.Background(), nil) })
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := strings.Contains(stderr, "asc reads "+folderPath+" instead of"); got != test.wantWarning {
+					t.Errorf("warning about the folder's own credentials = %t, want %t: %q", got, test.wantWarning, stderr)
+				}
+			})
+		})
+	}
+}
