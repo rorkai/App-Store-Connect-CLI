@@ -12,12 +12,16 @@ import (
 // flag package stops at the first positional token, so commands with a
 // positional payload call this from Exec to accept `asc cmd VALUE --flag`.
 //
-// A leading `--` was already consumed by flag parsing, so when the first
-// remaining argument still starts with a dash it was escaped and the whole
-// list is returned as positional arguments. A later `--` ends flag parsing.
+// A leading `--` makes the whole list positional. The root hands it over as
+// FlagTerminatorSentinel because flag parsing consumes it; without the root, a
+// first argument that still starts with a dash was escaped the same way. A
+// later `--` ends flag parsing.
 func ParseInterspersedFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 	if fs == nil || len(args) == 0 {
 		return args, nil
+	}
+	if args[0] == FlagTerminatorSentinel {
+		return args[1:], nil
 	}
 	if strings.HasPrefix(args[0], "-") {
 		return args, nil

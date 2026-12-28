@@ -63,6 +63,11 @@ func (p *ImportPlan) checkHeaderTargets(ctx context.Context, client *asc.Client)
 		if currentID != previous.ID || !strings.EqualFold(checksum, previous.Attributes.SourceFileChecksum) {
 			return fmt.Errorf("app clip header for %s changed since preflight; retry", locale)
 		}
+		if current != nil && p.headerMatches[locale] {
+			if err := failedHeaderError(current.Data); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"errors"
+	"flag"
 	"io"
 	"net/http"
 	"os"
@@ -184,6 +185,53 @@ func TestAppEventMediaCreateFailedCommitDeletesOnlyRefusedMedia(t *testing.T) {
 			)
 			if err == nil || deleted != test.refused || strings.Contains(err.Error(), "may still have been accepted") == test.refused {
 				t.Fatalf("err = %v, deleted = %t, want the media deleted only when the commit was refused", err, deleted)
+			}
+		})
+	}
+}
+
+// Catches media being uploaded to another event or locale when
+// --localization-id contradicts --event-id or --locale, and a matching
+// combination being refused.
+func TestAppEventMediaRejectsContradictingLocalizationSelectors(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "card.png")
+	if err := os.WriteFile(path, []byte("card-bytes"), 0o600); err != nil {
+		t.Fatalf("write media: %v", err)
+	}
+	for _, test := range []struct {
+		name, want string
+		args       []string
+	}{
+		{"screenshot for another event", `"LOC_2" does not belong to --event-id "EVENT_1"`, []string{"screenshots", "create", "--event-id", "EVENT_1", "--localization-id", "LOC_2", "--path", path, "--asset-type", "EVENT_CARD"}},
+		{"video clip for another locale of the event", `is for locale "en-US", not --locale "fr-FR"`, []string{"video-clips", "create", "--event-id", "EVENT_1", "--localization-id", "LOC_1", "--locale", "fr-FR", "--path", path, "--asset-type", "EVENT_CARD"}},
+		{"list for another locale", `is for locale "fr-FR", not --locale "en-US"`, []string{"screenshots", "list", "--localization-id", "LOC_2", "--locale", "en-US"}},
+		{"matching event and locale", "", []string{"screenshots", "list", "--event-id", "EVENT_1", "--localization-id", "LOC_1", "--locale", "en_US"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.Method + " " + req.URL.Path {
+				case "GET /v1/appEvents/EVENT_1/localizations":
+					return statusJSONResponse(`{"data":[{"type":"appEventLocalizations","id":"LOC_1","attributes":{"locale":"en-US"}}]}`), nil
+				case "GET /v1/appEventLocalizations/LOC_1/appEventScreenshots":
+					return statusJSONResponse(`{"data":[]}`), nil
+				case "GET /v1/appEventLocalizations/LOC_2":
+					return statusJSONResponse(`{"data":{"type":"appEventLocalizations","id":"LOC_2","attributes":{"locale":"fr-FR"}}}`), nil
+				}
+				t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+				return nil, errors.New("unexpected request")
+			})
+			installDefaultTransport(t, transport)
+			_, stderr, err := runRootWithDeps(t, stubClient(t, transport), append([]string{"app-events"}, test.args...)...)
+			if test.want == "" {
+				if err != nil {
+					t.Fatalf("matching selectors refused: %v, stderr = %q", err, stderr)
+				}
+				return
+			}
+			if !errors.Is(err, flag.ErrHelp) || !strings.Contains(stderr, test.want) {
+				t.Fatalf("err = %v, stderr = %q, want a usage error with %q", err, stderr, test.want)
 			}
 		})
 	}

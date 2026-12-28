@@ -67,7 +67,9 @@ func redactSubmittedSecretFromError(err error, secret *string) error {
 			safe.Entries = make([]APIErrorEntry, len(apiError.Entries))
 			for index, entry := range apiError.Entries {
 				// Keep each code verbatim for the same reason as Code above.
+				entry.Title = redact(entry.Title)
 				entry.Detail = redact(entry.Detail)
+				entry.Pointer = redact(entry.Pointer)
 				safe.Entries[index] = entry
 			}
 		}
@@ -77,7 +79,9 @@ func redactSubmittedSecretFromError(err error, secret *string) error {
 				safeEntries := make([]APIAssociatedError, len(entries))
 				for index, entry := range entries {
 					entry.Code = redact(entry.Code)
+					entry.Title = redact(entry.Title)
 					entry.Detail = redact(entry.Detail)
+					entry.Pointer = redact(entry.Pointer)
 					safeEntries[index] = entry
 				}
 				safe.AssociatedErrors[redact(resource)] = safeEntries

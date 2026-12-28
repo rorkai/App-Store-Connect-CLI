@@ -29,6 +29,7 @@ func newBuildsExpireAllCommand(d *shared.Deps) *ffcli.Command {
 
 	appID := fs.String("app", "", "App Store Connect app ID (required, or ASC_APP_ID env)")
 	version := fs.String("version", "", "Only consider builds of this marketing version (CFBundleShortVersionString)")
+	platform := fs.String("platform", "", "Only consider builds of this platform: IOS, MAC_OS, TV_OS, VISION_OS")
 	olderThan := fs.String("older-than", "", "Expire builds older than duration (e.g., 90d, 2w, 30d) or date (YYYY-MM-DD)")
 	keepLatest := fs.Int("keep-latest", 0, "Keep the N most recent builds")
 	dryRun := fs.Bool("dry-run", false, "Preview builds that would be expired without expiring")
@@ -49,11 +50,13 @@ Use --version to restrict the candidate set to one marketing version
 (CFBundleShortVersionString). It only narrows candidates and never expires
 anything on its own, so it must still be combined with --older-than or
 --keep-latest. Builds of other versions are left untouched, and an empty
---version is rejected.
+--version or --older-than is rejected.
 
 Candidates are ordered newest first by uploaded date, so --keep-latest N
 preserves the N most recently uploaded candidates, and it is applied after the
---version filter.
+--version filter. It counts the builds of all platforms together: for an app
+with iOS and macOS builds, --keep-latest 1 keeps one build in total. Use
+--platform to consider the builds of one platform only.
 
 Examples:
   asc builds expire-all --app "123456789" --older-than 90d --dry-run
@@ -61,6 +64,7 @@ Examples:
   asc builds expire-all --app "123456789" --keep-latest 5 --confirm
   asc builds expire-all --app "123456789" --version "1.2.3" --keep-latest 1 --confirm
   asc builds expire-all --app "123456789" --version "1.2.3" --older-than 30d --confirm
+  asc builds expire-all --app "123456789" --platform MAC_OS --keep-latest 1 --confirm
   asc builds expire-all --app "123456789" --older-than "2025-01-01" --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -76,7 +80,19 @@ Examples:
 				return d.InvalidUsageErrorf("builds expire-all: --version must not be empty")
 			}
 
+			platformValue := ""
+			if shared.FlagProvided(fs, "platform") {
+				normalized, err := shared.NormalizePlatform("--platform", *platform)
+				if err != nil {
+					return d.UsageErr(fmt.Errorf("builds expire-all: %w", err))
+				}
+				platformValue = string(normalized)
+			}
+
 			olderThanValue := strings.TrimSpace(*olderThan)
+			if olderThanValue == "" && shared.FlagProvided(fs, "older-than") {
+				return d.InvalidUsageErrorf("builds expire-all: --older-than must not be empty")
+			}
 			if olderThanValue == "" && *keepLatest == 0 {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --older-than or --keep-latest is required")
 				return shared.MissingRequiredUsageError("")
@@ -109,7 +125,7 @@ Examples:
 			versionMatchedNoTrain := false
 			if versionValue != "" {
 				lookupCtx, lookupCancel := d.Timeout(ctx)
-				preReleaseVersionIDs, lookupErr := d.FindPreReleaseVersionIDs(lookupCtx, client, resolvedAppID, versionValue, "")
+				preReleaseVersionIDs, lookupErr := d.FindPreReleaseVersionIDs(lookupCtx, client, resolvedAppID, versionValue, platformValue)
 				lookupCancel()
 				if lookupErr != nil {
 					return fmt.Errorf("builds expire-all: %w", lookupErr)
@@ -119,6 +135,10 @@ Examples:
 				} else {
 					filterOpts = append(filterOpts, asc.WithBuildsPreReleaseVersions(preReleaseVersionIDs))
 				}
+			}
+			if platformValue != "" {
+				// The version lookup can also return trains of other platforms.
+				filterOpts = append(filterOpts, asc.WithBuildsPreReleaseVersionPlatforms([]string{platformValue}))
 			}
 
 			var fetchedBuilds []asc.Resource[asc.BuildAttributes]
@@ -163,7 +183,7 @@ Examples:
 				}
 			}
 
-			if !olderThanThreshold.IsZero() {
+			if olderThanValue != "" {
 				filtered := candidates[:0]
 				for _, candidate := range candidates {
 					if candidate.uploadedAt.Before(olderThanThreshold) {
@@ -238,6 +258,7 @@ Examples:
 				DryRun:              *dryRun,
 				AppID:               resolvedAppID,
 				Version:             versionPtr,
+				Platform:            platformValue,
 				OlderThan:           olderThanPtr,
 				KeepLatest:          keepLatestPtr,
 				SelectedCount:       len(candidates),

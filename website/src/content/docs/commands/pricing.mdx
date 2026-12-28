@@ -393,13 +393,13 @@ of `--territory` or `--all-territories`.
 </ParamField>
 
 <ParamField path="--release-date" type="string">
-  Release date for the selected territories (YYYY-MM-DD). Requires
-  `--available true`. Cannot be combined with `--pre-order-enabled false`.
+  Pre-order release date for the selected territories (YYYY-MM-DD). Requires
+  `--available true` and `--pre-order-enabled true`.
 </ParamField>
 
 <ParamField path="--pre-order-enabled" type="boolean">
   Set pre-order enabled for the selected territories (true or false). Requires
-  `--available true`.
+  `--available true`, and `true` requires `--release-date`.
 </ParamField>
 
 <ParamField path="--if-exists" type="string" default="fail">

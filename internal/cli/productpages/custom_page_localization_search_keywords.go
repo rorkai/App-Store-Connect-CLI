@@ -74,6 +74,9 @@ func newCustomPageLocalizationsSearchKeywordsAddCommand(d *shared.Deps) *ffcli.C
 		ShortHelp:  "Add search keywords to a custom product page localization.",
 		LongHelp: `Add search keywords to a custom product page localization.
 
+Apple accepts only keywords that the latest approved version has in this
+language. List them with asc apps search-keywords list.
+
 Examples:
   asc product-pages custom-pages localizations search-keywords add --localization-id "LOCALIZATION_ID" --keywords "kw1,kw2"`,
 		FlagSet:   fs,

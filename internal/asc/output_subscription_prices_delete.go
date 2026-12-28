@@ -38,6 +38,9 @@ type SubscriptionPriceBulkDeleteSummary struct {
 	Failed          int                                  `json:"failed"`
 	Prices          []SubscriptionPriceBulkDeleteTarget  `json:"prices,omitempty"`
 	Failures        []SubscriptionPriceBulkDeleteFailure `json:"failures,omitempty"`
+
+	// RemainingTerritories still have a targeted price after a partial failure.
+	RemainingTerritories []string `json:"remainingTerritories,omitempty"`
 }
 
 func registerSubscriptionPriceBulkDeleteRenderers() {
@@ -82,6 +85,10 @@ func subscriptionPriceBulkDeleteSummaryRows(summary *SubscriptionPriceBulkDelete
 		fmt.Sprintf("%d", summary.Deleted),
 		fmt.Sprintf("%d", summary.Failed),
 	)
+	if len(summary.RemainingTerritories) > 0 {
+		headers = append(headers, "Remaining Territories")
+		row = append(row, strings.Join(summary.RemainingTerritories, ","))
+	}
 	return headers, [][]string{row}
 }
 

@@ -456,6 +456,28 @@ func TestInstallLockNeverMutatesPreexistingHardlink(t *testing.T) {
 	}
 }
 
+func TestPinnedSkillLockReadsNullObjectsAsEmpty(t *testing.T) {
+	name := expectedSkillNames[0]
+	for _, original := range []string{
+		`null`,
+		`{"version":3,"skills":null}`,
+		`{"version":3,"skills":{"` + name + `":null}}`,
+	} {
+		data, err := buildPinnedSkillLock([]byte(original), []string{name}, time.Unix(0, 0).UTC())
+		if err != nil {
+			t.Fatalf("buildPinnedSkillLock(%s) error: %v", original, err)
+		}
+		var lock struct {
+			Skills map[string]struct {
+				Ref string `json:"ref"`
+			} `json:"skills"`
+		}
+		if err := json.Unmarshal(data, &lock); err != nil || lock.Skills[name].Ref != skillsSourceCommit {
+			t.Fatalf("lock from %s = %s (%v), want %s pinned", original, data, err, name)
+		}
+	}
+}
+
 func TestUntrackedRecoveryLockRemovesOnlyASCEntries(t *testing.T) {
 	original := []byte(`{
   "version": 3,

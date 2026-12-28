@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assets"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
@@ -29,6 +30,8 @@ type ScreenshotUploadResult struct {
 	DisplayType string                      `json:"displayType"`
 	Uploaded    []asc.AssetUploadResultItem `json:"uploaded,omitempty"`
 	Skipped     []SkippedItem               `json:"skipped,omitempty"`
+	// Reordered reports that screenshots already in the set changed places.
+	Reordered bool `json:"reordered,omitempty"`
 	// createdSet records that this run created the screenshot set, so a later
 	// failure still reports the App Store Connect state it left behind even
 	// when no asset finished uploading.
@@ -197,7 +200,7 @@ func discoverScreenshotPlanWithOpenFiles(d *shared.Deps, screenshotsDir string, 
 
 	result := make([]ScreenshotPlan, 0, len(plans))
 	for key, files := range plans {
-		sort.Strings(files.paths)
+		assets.SortMediaPaths(files.paths)
 		plan := ScreenshotPlan{
 			Locale:      key.locale,
 			DisplayType: key.displayType,

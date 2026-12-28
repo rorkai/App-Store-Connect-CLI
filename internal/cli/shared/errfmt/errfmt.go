@@ -81,6 +81,9 @@ func forbiddenRoleHint(path string, err error) string {
 	if hint := analyticsForbiddenHint(err); hint != "" {
 		return hint
 	}
+	if hint := purchaseWriteForbiddenHint(err); hint != "" {
+		return hint
+	}
 	switch {
 	case path == "asc analytics sales":
 		return "The API key likely lacks Sales and Trends access, which needs a Team API key with the Admin, Finance, or Sales role; Individual API keys cannot access Sales and Trends. Run asc auth status to inspect your active profile."
@@ -89,6 +92,34 @@ func forbiddenRoleHint(path string, err error) string {
 	default:
 		return ""
 	}
+}
+
+// purchaseWriteForbiddenHint names the roles Apple lists for changing in-app
+// purchases and subscriptions. Creating one takes fewer rights than editing,
+// pricing or submitting it, so the rejected request decides, not the command.
+func purchaseWriteForbiddenHint(err error) string {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr == nil {
+		return ""
+	}
+	method, requestPath := apiErr.RejectedRequest()
+	segments := strings.Split(strings.Trim(requestPath, "/"), "/")
+	if method == "" || method == http.MethodGet || len(segments) < 2 {
+		return ""
+	}
+	resource := segments[1]
+	if !strings.HasPrefix(resource, "inAppPurchase") && !strings.HasPrefix(resource, "subscription") {
+		return ""
+	}
+	if method == http.MethodPost && len(segments) == 2 {
+		switch resource {
+		case "inAppPurchases", "subscriptions", "subscriptionGroups":
+			return "The API key likely lacks a role that can create in-app purchases and subscriptions: Admin, App Manager, Developer, or Marketing. Run asc auth status to inspect your active profile."
+		case "inAppPurchaseOfferCodes", "subscriptionOfferCodes", "subscriptionIntroductoryOffers", "subscriptionPromotionalOffers":
+			return "The API key likely lacks a role that can set up offers: Admin, App Manager, or Marketing. Run asc auth status to inspect your active profile."
+		}
+	}
+	return "The API key likely lacks the Admin or App Manager role, which editing, pricing and submitting in-app purchases and subscriptions need. Run asc auth status to inspect your active profile."
 }
 
 // accountHolderCertificateHint covers certificates only the Account Holder can
@@ -139,6 +170,26 @@ func analyticsForbiddenHint(err error) string {
 		return "The API key likely lacks the Admin role: Apple lets only Admin keys manage analytics report requests, while Finance and Sales and Reports keys can only read the reports of a request an Admin created. Run asc auth status to inspect your active profile."
 	case segments[1] == "analyticsReportRequests", segments[1] == "analyticsReports", segments[1] == "analyticsReportInstances", segments[1] == "analyticsReportSegments":
 		return "The API key likely lacks access to analytics reports, which needs a Team API key with the Admin, Finance, or Sales and Reports role. Run asc auth status to inspect your active profile."
+	}
+	return ""
+}
+
+const vendorNumberLocation = "the vendor number is below the legal entity name in the Reports section of App Store Connect, and the API cannot look it up"
+
+// reportVendorHint covers a report request that Apple refused over its vendor
+// number. For a well-formed number of another team, /v1/salesReports answers
+// HTTP 500 instead of an error about the parameter (live, 2026-12-28).
+func reportVendorHint(apiErr *asc.APIError) string {
+	_, requestPath := apiErr.RejectedRequest()
+	switch status := apiErr.HTTPStatusCode(); {
+	case requestPath == "/v1/salesReports" && status == http.StatusInternalServerError:
+		return "App Store Connect also answers this way when --vendor is not a vendor number of this API key's team. Check it first: " + vendorNumberLocation + ". If it is right, check Apple's service health with `asc system-status --service \"App Store Connect\"`."
+	case status != http.StatusBadRequest || !strings.Contains(apiErr.Detail, "Invalid vendor number"):
+		return ""
+	case requestPath == "/v1/salesReports":
+		return "Check --vendor: " + vendorNumberLocation + ". Apple also answers this way for a report type that this vendor does not have, such as NEWSSTAND."
+	case requestPath == "/v1/financeReports":
+		return "Check --vendor: " + vendorNumberLocation + "."
 	}
 	return ""
 }
@@ -244,6 +295,9 @@ func classify(path string, err error) ClassifiedError {
 
 	var apiErr *asc.APIError
 	if errors.As(err, &apiErr) && apiErr.HTTPStatusCode() >= 500 {
+		if hint := reportVendorHint(apiErr); hint != "" {
+			return ClassifiedError{Message: err.Error(), Hint: hint}
+		}
 		return ClassifiedError{
 			Message: err.Error(),
 			Hint:    systemStatusHint,
@@ -403,16 +457,32 @@ var conflictNextSteps = map[string]string{
 	"asc apps rename":                                          "Check the locale's current name with `asc localizations list --app APP_ID --type app-info --locale LOCALE` before retrying the rename.",
 	"asc metadata push":                                        metadataConflictNextStep,
 	"asc metadata apply":                                       metadataConflictNextStep,
-	"asc versions delete":                                      "App Store Connect does not delete a version in its current state. A version that is PREPARE_FOR_SUBMISSION can be deleted. Check the state with `asc versions view --version-id VERSION_ID`.",
+	"asc versions delete":                                      "App Store Connect does not delete a version in its current state. Check the state with `asc versions view --version-id VERSION_ID`.",
 	"asc localizations update":                                 "Check the version's state with `asc versions view --version-id VERSION_ID`, or for app-info localizations `asc localizations list --app APP_ID --type app-info --app-info-fields state`.",
 	"asc testflight testers add":                               "Check the tester's current state with `asc testflight testers list --app APP_ID --email EMAIL`.",
 	"asc testflight testers invite":                            "Check the tester's current state with `asc testflight testers list --app APP_ID --email EMAIL`.",
 	"asc analytics request":                                    "Check existing analytics report requests with `asc analytics requests list --app APP_ID`, or retry with `--reuse-existing` to reuse a matching active request.",
+	"asc app-clips default-experiences create":                 "Each App Store version releases one App Clip default experience, and only an editable version accepts one. Check the existing ones with `asc app-clips default-experiences list --app-clip-id APP_CLIP_ID` and change that experience with `asc app-clips default-experiences update --experience-id EXPERIENCE_ID --action ACTION` (or --release-version-id VERSION_ID).",
+	"asc app-clips header-images create":                       "A localization holds one header image, and it changes only while the App Store version of its experience is editable. Check the current image with `asc app-clips default-experiences header-image view --localization-id LOCALIZATION_ID`. To replace it, delete it first with `asc app-clips header-images delete --id IMAGE_ID --confirm`.",
 	"asc bundle-ids create":                                    "If your team already registered this identifier, find it with `asc bundle-ids list --identifier IDENTIFIER` and use that bundle ID instead of creating another; an identifier another team registered cannot be reused, so choose a different --identifier. Apple also rejects a --name with non-ASCII letters or special characters such as @ & * ' \"; use letters, digits and spaces.",
 	"asc subscriptions offers offer-codes generate":            "Check the offer code and its existing batches with `asc subscriptions offers offer-codes view --offer-code-id OFFER_CODE_ID` and `asc subscriptions offers offer-codes one-time-codes list --offer-code-id OFFER_CODE_ID`.",
 	"asc subscriptions offers offer-codes custom-codes create": "Check the offer code's existing custom codes with `asc subscriptions offers offer-codes custom-codes list --offer-code-id OFFER_CODE_ID` and the offer code with `asc subscriptions offers offer-codes view --offer-code-id OFFER_CODE_ID`.",
 	"asc subscriptions pricing prices set":                     "Check the subscription's current and scheduled prices with `asc subscriptions pricing prices list --subscription-id SUB_ID --territory TERRITORY`, and pick a price point listed for that subscription and territory with `asc subscriptions pricing price-points list --subscription-id SUB_ID --territory TERRITORY`.",
+	"asc accessibility create":                                 "An app has one draft declaration per device family. Find it with `asc accessibility list --app APP_ID --device-family FAMILY --state DRAFT` and change it with `asc accessibility update --id DECLARATION_ID` and the same --supports flags.",
+	"asc accessibility update":                                 "Check the declaration with `asc accessibility view --id DECLARATION_ID`. Apple publishes it only when a version of the app for its device family is available on the App Store; see `asc versions list --app APP_ID`, and keep the declaration a draft until then.",
 	"asc users invite":                                         "Check whether this email already belongs to a team member with `asc users list --email EMAIL` or has a pending invitation with `asc users invites list`.",
+
+	"asc app-events localizations create":                                           "Check the event's state with `asc app-events view --event-id EVENT_ID` and the languages it already has with `asc app-events localizations list --event-id EVENT_ID`. App Store Connect adds a language only while the event is editable.",
+	"asc app-events screenshots create":                                             "Check the localization's current screenshots with `asc app-events screenshots list --localization-id LOC_ID`. To replace one, delete it first with `asc app-events screenshots delete --screenshot-id SCREENSHOT_ID --confirm`.",
+	"asc app-events video-clips create":                                             "Check the localization's current clips with `asc app-events video-clips list --localization-id LOC_ID`. To replace one, delete it first with `asc app-events video-clips delete --clip-id CLIP_ID --confirm`.",
+	"asc product-pages experiments create":                                          "Check the experiments that already exist and their states with `asc product-pages experiments list --v2 --app APP_ID`, or `asc product-pages experiments list --version-id VERSION_ID` for a version.",
+	"asc product-pages custom-pages localizations screenshot-sets upload":           customPageMediaConflictHint,
+	"asc product-pages experiments treatments localizations screenshot-sets upload": treatmentMediaConflictHint,
+	"asc product-pages custom-pages localizations screenshot-sets sync":             customPageMediaConflictHint,
+	"asc product-pages experiments treatments localizations screenshot-sets sync":   treatmentMediaConflictHint,
+	"asc product-pages custom-pages localizations preview-sets upload":              customPageMediaConflictHint,
+	"asc product-pages experiments treatments localizations preview-sets upload":    treatmentMediaConflictHint,
+	"asc product-pages custom-pages localizations preview-sets sync":                customPageMediaConflictHint,
 
 	"asc screenshots delete":                        "App Store Connect changes screenshots only while their App Store version is editable. A version created with --copy-metadata-from has its own localizations and screenshots with different IDs. Find the editable version with `asc versions list --app APP_ID`, then list its screenshots with `asc screenshots list --version VERSION_ID` and delete those.",
 	"asc screenshots upload":                        "Apple changes screenshots only while the App Store version is editable. Check the version's state with `asc versions view --version-id VERSION_ID`, and inspect the current sets with `asc screenshots list --version-localization VERSION_LOCALIZATION_ID` before retrying.",
@@ -426,6 +496,7 @@ var conflictNextSteps = map[string]string{
 // nameTakenCode is Apple's 409 code for an app name that an app on another
 // developer account already uses.
 const (
+	duplicateValueCode                             = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE"
 	nameTakenCode                                  = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT"
 	nameTakenNextStep                              = "Another developer's app already uses this name, so App Store Connect kept the current one. Retry with a different --name."
 	newLocaleNameTakenCode                         = "STATE_ERROR.DUPLICATE_NAME.DIFFERENT_ACCOUNT"
@@ -437,6 +508,8 @@ const (
 	metadataInvalidCharactersNextStep              = "Apple rejected characters it doesn't accept in the localization field its error names. Emoji and other symbols are the likely cause, followed by pasted formatting or control characters; remove them from that field in its localization file under --dir and retry."
 	certificateLimitNextStep                       = "If Apple refused a new certificate because the team already has the maximum for this type, list them with `asc certificates list --certificate-type TYPE` and revoke one no longer used with `asc certificates revoke --id CERT_ID --confirm`."
 	iapReviewScreenshotCreateConflictHint          = "An in-app purchase can have only one review screenshot and only accepts uploads in an editable state. Inspect any existing screenshot with `asc iap review-screenshots view --iap-id IAP_ID`, delete it with `asc iap review-screenshots delete --screenshot-id SCREENSHOT_ID --confirm` if replacing it, or check the in-app purchase state with `asc iap view --iap-id IAP_ID`."
+	customPageMediaConflictHint                    = "App Store Connect changes this media only while the custom product page version is editable. Check its state with `asc product-pages custom-pages versions list --custom-page-id PAGE_ID`; to change an approved page, create a new version with `asc product-pages custom-pages versions create --custom-page-id PAGE_ID`."
+	treatmentMediaConflictHint                     = "App Store Connect changes this media only while the experiment is editable. Check its state with `asc product-pages experiments view --experiment-id EXPERIMENT_ID` (add `--v2` for an experiment created with it)."
 	gameCenterAchievementImageExistsConflictHint   = "Each Game Center achievement localization can have only one image. Inspect the existing image with `asc game-center achievements localizations image view --id LOC_ID`, delete it with `asc game-center achievements images delete --id IMAGE_ID --confirm` if replacing it, then retry the upload."
 	gameCenterAchievementV2ImageExistsConflictHint = "Each Game Center achievement localization can have only one image. Inspect the existing image with `asc game-center achievements v2 images view --localization-id LOC_ID`, delete it with `asc game-center achievements v2 images delete --id IMAGE_ID --confirm` if replacing it, then retry the upload."
 )
@@ -455,8 +528,10 @@ const (
 // conflictCodeNextSteps replaces a command's conflictNextSteps entry when
 // Apple's 409 carries an error code whose recovery differs from the usual one.
 var conflictCodeNextSteps = map[string]map[string]string{
-	"asc apps rename":        {nameTakenCode: nameTakenNextStep},
-	"asc app-setup info set": {nameTakenCode: nameTakenNextStep},
+	"asc iap offer-codes create":                  {duplicateValueCode: "Another offer in the app already uses this name. Pass a different --name; `asc iap offer-codes list --iap-id IAP_ID` lists the names of one in-app purchase."},
+	"asc subscriptions offers offer-codes create": {duplicateValueCode: "Another offer already uses this name. Pass a different --name; `asc subscriptions offers offer-codes list --subscription-id SUB_ID` lists the names of one subscription."},
+	"asc apps rename":                             {nameTakenCode: nameTakenNextStep},
+	"asc app-setup info set":                      {nameTakenCode: nameTakenNextStep},
 	"asc apps info edit": {
 		newLocaleNameTakenCode: newLocaleNameTakenNextStep,
 		"STATE_ERROR":          appInfoEditStateNextStep,
@@ -468,8 +543,8 @@ var conflictCodeNextSteps = map[string]map[string]string{
 	},
 	"asc versions update": {"ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_STATE": "App Store Connect changes this attribute only while the version is editable, such as PREPARE_FOR_SUBMISSION. Check its state with `asc versions view --version-id VERSION_ID`."},
 	"asc localizations create": {
-		newLocaleNameTakenCode:                     newLocaleNameTakenNextStep,
-		"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE": "Check which locales the version already has with `asc localizations list --version VERSION_ID`, and change an existing one with `asc localizations update`.",
+		newLocaleNameTakenCode: newLocaleNameTakenNextStep,
+		duplicateValueCode:     "Check which locales the version already has with `asc localizations list --version VERSION_ID`, and change an existing one with `asc localizations update`.",
 	},
 	"asc localizations update": {
 		nameTakenCode: nameTakenNextStep,
@@ -487,7 +562,8 @@ var conflictCodeNextSteps = map[string]map[string]string{
 		"ENTITY_ERROR.MEDIA_ASSET_CREATION_NOT_ALLOWED": iapReviewScreenshotCreateConflictHint,
 	},
 	"asc product-pages custom-pages localizations search-keywords add": {
-		"STATE_ERROR.NO_RELEASED_LOCALIZATION": "Apple accepts search keywords on a custom product page only after the app has a version released on the App Store. Check the app's versions and their states with `asc versions list --app APP_ID`, and retry after the first release.",
+		"STATE_ERROR.NO_RELEASED_LOCALIZATION": "Apple accepts search keywords for a language only after a version with that language is released on the App Store. Check the app's versions and their states with `asc versions list --app APP_ID` and the released version's languages with `asc localizations list --version VERSION_ID`, and retry after a release that includes this language.",
+		"ENTITY_ERROR.RELATIONSHIP.INVALID":    "Apple accepts only keywords that the latest approved version has in this language. List them with `asc apps search-keywords list --app APP_ID --platform PLATFORM --locale LOCALE` and retry with those.",
 	},
 	"asc asset-library images upload": {
 		"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE": "Another image in this Asset Library already uses this reference name, which Apple derives from the file name when --reference-name is omitted. Find it with `asc asset-library images list --library-id LIBRARY_ID --reference-name NAME` and reuse it, or retry with a different --reference-name.",
@@ -654,6 +730,9 @@ func rejectedReadSelectorHint(path string, apiErr *asc.APIError) string {
 	if path == "asc bundle-ids app view" && apiErr.HTTPStatusCode() == http.StatusNotFound &&
 		strings.Contains(apiErr.Detail, "The relationship 'app' does not exist on resource 'bundleIds'") {
 		return "Run asc bundle-ids view --id BUNDLE_ID, then use data.attributes.identifier with asc apps list --bundle-id IDENTIFIER."
+	}
+	if hint := reportVendorHint(apiErr); hint != "" {
+		return hint
 	}
 	if apiErr.HTTPStatusCode() != http.StatusBadRequest {
 		return ""

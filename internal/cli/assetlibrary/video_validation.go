@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 )
 
@@ -24,6 +26,39 @@ type libraryVideoProperties struct {
 	Codec         string
 	MIMEType      string
 }
+
+// checkPosterFrameInVideo refuses a poster frame the video does not have, which
+// App Store Connect accepts on upload and fails only after processing.
+func checkPosterFrameInVideo(timeCode string, properties libraryVideoProperties) error {
+	if timeCode == "" {
+		return nil
+	}
+	var hours, minutes, seconds, frame int
+	if _, err := fmt.Sscanf(timeCode, "%d:%d:%d:%d", &hours, &minutes, &seconds, &frame); err != nil {
+		return err
+	}
+	if rate := math.Ceil(properties.FPS); float64(frame) >= rate {
+		return fmt.Errorf("%s names frame %d, but the video has %g frames per second; frame numbers go from 00 to %02g", timeCode, frame, properties.FPS, rate-1)
+	}
+	if at := float64(hours*3600+minutes*60+seconds) + float64(frame)/properties.FPS; at >= properties.Duration {
+		return fmt.Errorf("%s is past the end of the video, which is %g seconds long", timeCode, properties.Duration)
+	}
+	return nil
+}
+
+// CheckPosterFrame refuses a time code that the video at path does not have. It
+// needs ffprobe, and accepts every time code when it cannot read the video.
+func CheckPosterFrame(ctx context.Context, path, timeCode string) error {
+	if timeCode == "" {
+		return nil
+	}
+	properties, err := inspectLibraryVideo(ctx, path)
+	if err != nil {
+		return nil //nolint:nilerr // ffprobe is optional here
+	}
+	return checkPosterFrameInVideo(timeCode, properties)
+}
+
 type videoProbeBuffer struct {
 	bytes.Buffer
 	truncated bool
@@ -44,7 +79,7 @@ func inspectLibraryVideo(ctx context.Context, path string) (libraryVideoProperti
 	var properties libraryVideoProperties
 	executable, err := exec.LookPath("ffprobe")
 	if err != nil {
-		return properties, fmt.Errorf("ffprobe is %w; install FFmpeg and put ffprobe on PATH", inputerror.ErrRequired)
+		return properties, shared.WithDiagnostic(fmt.Errorf("ffprobe is %w; install FFmpeg and put ffprobe on PATH", inputerror.ErrRequired), shared.DiagnosticDependencyFailed, "")
 	}
 	bounded, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -61,7 +96,11 @@ func inspectLibraryVideo(ctx context.Context, path string) (libraryVideoProperti
 		if bounded.Err() != nil {
 			return properties, fmt.Errorf("ffprobe: %w", bounded.Err())
 		}
-		return properties, fmt.Errorf("ffprobe could not inspect video: %w", err)
+		err = fmt.Errorf("ffprobe could not inspect video: %w", err)
+		if _, ran := errors.AsType[*exec.ExitError](err); !ran {
+			err = shared.WithDiagnostic(err, shared.DiagnosticDependencyFailed, "")
+		}
+		return properties, err
 	}
 	if buffer.truncated {
 		return properties, fmt.Errorf("ffprobe output exceeded 64 KiB")

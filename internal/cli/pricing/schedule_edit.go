@@ -86,6 +86,9 @@ Examples:
 			ctx = asc.WithNoRedirectReads(ctx)
 			run := appPriceRequestRunner(d.Timeout)
 			baseline, err := readPriceScheduleState(ctx, client, run, appID)
+			if isAppPriceScheduleNeverCreated(err) {
+				err = shared.WithRecoveryHints(err, string(appPriceScheduleMissingHint), appPriceScheduleMissingHint)
+			}
 			if err != nil {
 				return fmt.Errorf("pricing schedule edit: %w", err)
 			}
@@ -181,15 +184,16 @@ func samePriceScheduleState(a, b *appPriceScheduleState) bool {
 		return false
 	}
 	type identity struct {
-		id               string
-		typeName         asc.ResourceType
-		attributes       asc.AppPriceV2Attributes
-		territory, point string
+		id                 string
+		typeName           asc.ResourceType
+		startDate, endDate string
+		manual             bool
+		territory, point   string
 	}
 	identities := func(prices []asc.Resource[asc.AppPriceV2Attributes]) []identity {
 		result := make([]identity, 0, len(prices))
 		for _, p := range prices {
-			result = append(result, identity{p.ID, p.Type, p.Attributes, appPriceRelationshipID(p.Relationships, "territory"), appPriceRelationshipID(p.Relationships, "appPricePoint")})
+			result = append(result, identity{p.ID, p.Type, p.Attributes.StartDate, p.Attributes.EndDate, p.Attributes.Manual, appPriceRelationshipID(p.Relationships, "territory"), appPriceRelationshipID(p.Relationships, "appPricePoint")})
 		}
 		sort.Slice(result, func(i, j int) bool { return result[i].id < result[j].id })
 		return result
@@ -441,5 +445,26 @@ func planAppPriceInterval(resources []asc.Resource[asc.AppPriceV2Attributes], te
 	if suffix != nil {
 		result = append(result, *suffix)
 	}
-	return result, true, nil
+	return joinEqualAppPriceIntervals(result), true, nil
+}
+
+// joinEqualAppPriceIntervals joins an interval with the one that starts on its
+// end date when both have the same price point, because Apple refuses adjacent
+// intervals with equal price points.
+func joinEqualAppPriceIntervals(prices []asc.AppPriceSchedulePrice) []asc.AppPriceSchedulePrice {
+	for i := 0; i < len(prices); {
+		next := slices.IndexFunc(prices, func(p asc.AppPriceSchedulePrice) bool {
+			return prices[i].EndDate != "" && p.StartDate == prices[i].EndDate && p.PricePointID == prices[i].PricePointID
+		})
+		if next < 0 {
+			i++
+			continue
+		}
+		prices[i].EndDate = prices[next].EndDate
+		prices = slices.Delete(prices, next, next+1)
+		if next < i {
+			i--
+		}
+	}
+	return prices
 }

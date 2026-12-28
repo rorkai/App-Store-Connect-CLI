@@ -253,9 +253,9 @@ Examples:
 			if group == "" {
 				// Get Game Center detail ID first
 				var err error
-				gcDetailID, err = client.GetGameCenterDetailID(requestCtx, resolvedAppID)
+				gcDetailID, err = requireGameCenterDetailID(requestCtx, client, resolvedAppID, "game-center achievements create")
 				if err != nil {
-					return fmt.Errorf("game-center achievements create: failed to get Game Center detail: %w", err)
+					return err
 				}
 			}
 
@@ -327,7 +327,7 @@ Examples:
 				hasUpdate = true
 			}
 
-			if *points != 0 {
+			if shared.FlagProvided(fs, "points") {
 				if *points < 1 || *points > 100 {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --points must be between 1 and 100")
 					return flag.ErrHelp
@@ -771,9 +771,9 @@ Examples:
 			defer cancel()
 
 			// Get Game Center detail ID first
-			gcDetailID, err := client.GetGameCenterDetailID(requestCtx, resolvedAppID)
+			gcDetailID, err := requireGameCenterDetailID(requestCtx, client, resolvedAppID, "game-center achievements releases create")
 			if err != nil {
-				return fmt.Errorf("game-center achievements releases create: failed to get Game Center detail: %w", err)
+				return err
 			}
 
 			resp, err := client.CreateGameCenterAchievementRelease(requestCtx, gcDetailID, id)

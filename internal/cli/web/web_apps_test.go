@@ -637,6 +637,27 @@ func TestResolveAppCreateSessionPromptedWhitespacePasswordReturnsUsageError(t *t
 	}
 }
 
+func TestResolveAppCreateSessionReturnsPromptInterruptUnchanged(t *testing.T) {
+	d, _, _ := newWebTestDeps()
+	origTryResume := tryResumeSessionFn
+	origAskOne := appCreateAskOneFn
+	origCanPrompt := appCreateCanPromptInteractivelyFn
+	t.Cleanup(func() {
+		tryResumeSessionFn = origTryResume
+		appCreateAskOneFn = origAskOne
+		appCreateCanPromptInteractivelyFn = origCanPrompt
+	})
+	tryResumeSessionFn = func(context.Context, string) (*webcore.AuthSession, bool, error) { return nil, false, nil }
+	appCreateCanPromptInteractivelyFn = func() bool { return true }
+	appCreateAskOneFn = func(any, *string, ...shared.PromptValidator) error { return shared.ErrPromptInterrupted }
+
+	_, _, err := resolveAppCreateSession(context.Background(), d, "user@example.com", "", "")
+	diagnostic, classified := shared.DiagnosticFromError(err)
+	if !errors.Is(err, shared.ErrPromptInterrupted) || classified || shared.JSONRecoveryHint(err) != "" {
+		t.Fatalf("err = %v, diagnostic = %+v, hint = %q, want the plain interrupt", err, diagnostic, shared.JSONRecoveryHint(err))
+	}
+}
+
 func TestResolveAppCreateSessionKeepsFreshSessionWhenCachePersistFails(t *testing.T) {
 	d, _, _ := newWebTestDeps()
 	origTryResume := tryResumeSessionFn

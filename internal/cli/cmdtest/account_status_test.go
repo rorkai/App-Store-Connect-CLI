@@ -126,46 +126,60 @@ func runAccountStatusAgreementsCheck(t *testing.T, brokerURL, brokerToken string
 	return agreementsMessage
 }
 
-func TestAccountStatusForbiddenProducesWarning(t *testing.T) {
-	setupAuth(t)
-	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
-	t.Setenv("ASC_APP_ID", "")
-
-	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/apps", "limit=1"), asctest.JSON(http.StatusForbidden, `{
-		"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden","detail":"permission denied"}]
-	}`))
-
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "account", "status")
-	if err != nil {
-		t.Fatalf("run error: %v", err)
+func TestAccountStatusForbidden(t *testing.T) {
+	const agreement = `{"errors":[{"status":"403","code":"FORBIDDEN.REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED","title":"A required agreement is missing or has expired","detail":"This request requires an in-effect agreement that has not been signed or has expired."}]}`
+	tests := []struct {
+		name        string
+		appID       string
+		request     asctest.Matcher
+		body        string
+		wantStatus  string
+		wantHealth  string
+		wantMessage string
+	}{
+		{"role", "", asctest.GET("/v1/apps", "limit=1"), `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden","detail":"permission denied"}]}`, "warn", "yellow", ""},
+		{"agreement", "", asctest.GET("/v1/apps", "limit=1"), agreement, "fail", "red", "An Account Holder must accept it"},
+		{"agreement with an app", "123", asctest.GET("/v1/apps/123"), agreement, "fail", "red", "An Account Holder must accept it"},
 	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			t.Setenv("ASC_APP_ID", test.appID)
 
-	if stderr != "" {
-		t.Fatalf("expected empty stderr, got %q", stderr)
-	}
+			reg := asctest.NewRegistry(t)
+			reg.Register(test.request, asctest.JSON(http.StatusForbidden, test.body))
 
-	var payload map[string]any
-	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
-		t.Fatalf("unmarshal output: %v\nstdout=%s", err, stdout)
-	}
-
-	checks, ok := payload["checks"].([]any)
-	if !ok {
-		t.Fatalf("expected checks array, got %T", payload["checks"])
-	}
-	var apiStatus string
-	for _, item := range checks {
-		check, ok := item.(map[string]any)
-		if !ok {
-			continue
-		}
-		if check["name"] == "api_access" {
-			apiStatus, _ = check["status"].(string)
-		}
-	}
-	if apiStatus != "warn" {
-		t.Fatalf("expected api_access warn status, got %q", apiStatus)
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "account", "status")
+			if err != nil || stderr != "" {
+				t.Fatalf("run error: %v, stderr %q", err, stderr)
+			}
+			var payload struct {
+				Summary struct {
+					Health     string `json:"health"`
+					NextAction string `json:"nextAction"`
+				} `json:"summary"`
+				Checks []struct {
+					Name   string `json:"name"`
+					Status string `json:"status"`
+				} `json:"checks"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+				t.Fatalf("unmarshal output: %v\nstdout=%s", err, stdout)
+			}
+			var apiStatus string
+			for _, check := range payload.Checks {
+				if check.Name == "api_access" {
+					apiStatus = check.Status
+				}
+			}
+			if apiStatus != test.wantStatus {
+				t.Errorf("api_access status = %q, want %q", apiStatus, test.wantStatus)
+			}
+			if payload.Summary.Health != test.wantHealth || !strings.Contains(payload.Summary.NextAction, test.wantMessage) {
+				t.Errorf("summary = %+v, want %s and %q", payload.Summary, test.wantHealth, test.wantMessage)
+			}
+		})
 	}
 }
 

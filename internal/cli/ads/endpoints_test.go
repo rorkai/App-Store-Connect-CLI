@@ -1,6 +1,7 @@
 package ads
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -305,9 +306,9 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 		t.Fatalf("Platform query schemas = %#v, want %#v", schemaCounts, wantSchemaCounts)
 	}
 	for schema := range wantSchemaCounts {
-		wantFields := schema == "AppsReportingRequest" || schema == "BrandsReportingRequest"
-		wantTimeRange := wantFields || schema == "ImpressionShareQueryRequest" || schema == "SearchTermPopularityQueryRequest"
-		wantReport := wantFields
+		wantFields := schema != "AuditQuery"
+		wantReport := schema == "AppsReportingRequest" || schema == "BrandsReportingRequest"
+		wantTimeRange := wantReport || schema == "ImpressionShareQueryRequest" || schema == "SearchTermPopularityQueryRequest"
 		if got := platformQuerySupportsFields(schema); got != wantFields {
 			t.Errorf("platformQuerySupportsFields(%q) = %v, want %v", schema, got, wantFields)
 		}
@@ -323,6 +324,8 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 	validAppsReport := json.RawMessage(`{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"timeRange":{"start":"2026-08-01","end":"2026-08-02","timeZone":"ORTZ","granularity":"DAILY"},"fields":["impressions"],"pagination":{"offset":0,"pageSize":5}}`)
 	validCategorySuggestion := json.RawMessage(`{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"category","operator":"LIKE","value":["music"]}]}`)
 	validPhraseSuggestion := json.RawMessage(`{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"phrase","operator":"LIKE","value":["music"]}]}`)
+	validChangeHistory := json.RawMessage(`{"filters":[{"field":"eventTime","operator":"GREATER_THAN","value":"2026-08-01"},{"field":"entityType","operator":"IN","value":["Campaign"]}],"sorting":[{"field":"eventTime","order":"DESC"}],"pagination":{"offset":0,"pageSize":5}}`)
+	validPromotedObjectQuery := json.RawMessage(`{"filters":[{"field":"promotedObjectId","operator":"EQUALS","value":["123"]},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}],"pagination":{"offset":0,"pageSize":5}}`)
 	validSearchTermPopularity := json.RawMessage(`{"filters":[{"field":"countryOrRegion","operator":"EQUALS","value":"US"}],"sorting":[{"field":"rankInGenre","sortOrder":"DESC"}],"pagination":{"offset":0,"pageSize":5}}`)
 	legacyConditions := json.RawMessage(`{"conditions":null}`)
 	for _, spec := range querySpecs {
@@ -333,10 +336,14 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 				validBody = validSearchTermPopularity
 			case spec.BodyType == "AppsReportingRequest":
 				validBody = validAppsReport
+			case spec.BodyType == "AuditQuery":
+				validBody = validChangeHistory
 			case spec.Name == "platform-query-category-suggestions":
 				validBody = validCategorySuggestion
 			case spec.Name == "platform-query-phrase-suggestions":
 				validBody = validPhraseSuggestion
+			case spec.BodyType == "RecommendationQueryRequest":
+				validBody = validPromotedObjectQuery
 			}
 			if err := validateEndpointBody(spec, validBody, false); err != nil {
 				t.Fatalf("valid Platform v1 query rejected: %v", err)
@@ -384,7 +391,7 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 		{name: "pagination limit", body: `{"pagination":{"limit":null}}`, want: `"pagination.limit" -> "pagination.pageSize"`},
 		{name: "legacy starts with", body: `{"filters":[{"field":"name","operator":"STARTSWITH","value":"x"}]}`, want: `"STARTSWITH"/"ENDSWITH" -> "STARTS_WITH"/"ENDS_WITH"`},
 		{name: "legacy sort direction", body: `{"sorting":[{"field":"id","order":"DESCENDING"}]}`, want: `"ASCENDING"/"DESCENDING" -> "ASC"/"DESC"`},
-		{name: "unsupported field projection", body: `{"fields":null}`, want: `QueryRequest has no field-projection member`},
+		{name: "selector field projection", body: `{"selector":{"fields":["id"]}}`, want: `"selector.fields" -> top-level "fields"`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := validateEndpointBody(campaigns, json.RawMessage(test.body), false)
@@ -1535,6 +1542,31 @@ func setRequiredPathParams(t *testing.T, fs *flag.FlagSet, spec appleads.Endpoin
 	}
 }
 
+func TestPlatformChangeHistoryQueryRequiresTimeAndEntityFilters(t *testing.T) {
+	spec, ok := appleads.PlatformEndpointByCommandPath("change-history", "find")
+	if !ok {
+		t.Fatal("missing change-history find")
+	}
+	for name, test := range map[string]struct{ body, wantErr string }{
+		"no filters":    {`{}`, "requires an eventTime filter"},
+		"no entityType": {`{"filters":[{"field":"eventTime","operator":"GREATER_THAN","value":"2026-08-01"}]}`, "requires an entityType filter"},
+		"help example":  {spec.BodyExample, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := validateEndpointBody(spec, json.RawMessage(test.body), false)
+			if test.wantErr == "" {
+				if err != nil {
+					t.Fatalf("validateEndpointBody() error = %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("validateEndpointBody() error = %v, want %q", err, test.wantErr)
+			}
+		})
+	}
+}
+
 func TestPlatformSuggestionQueryValidation(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -1589,6 +1621,29 @@ func TestPlatformSuggestionQueryValidation(t *testing.T) {
 			path:    []string{"suggestions", "phrases", "find"},
 			body:    `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SUGGESTION"]},{"field":"promotedObjectId","operator":"IN","value":["123456"]},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
 			wantErr: "promotedObjectId filter must use operator EQUALS",
+		},
+		{
+			name:    "phrase suggestion with a single value outside an array",
+			path:    []string{"suggestions", "phrases", "find"},
+			body:    `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SUGGESTION"]},{"field":"promotedObjectId","operator":"EQUALS","value":123456},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
+			wantErr: "non-empty JSON array of strings",
+		},
+		{
+			name:    "keyword suggestion with a single value outside an array",
+			path:    []string{"suggestions", "keywords", "find"},
+			body:    `{"filters":[{"field":"promotedObjectId","operator":"EQUALS","value":"123456"},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
+			wantErr: "non-empty JSON array of strings",
+		},
+		{
+			name:    "daily budget recommendation without promotedObjectType",
+			path:    []string{"recommendations", "daily-budgets", "find"},
+			body:    `{"filters":[{"field":"promotedObjectId","operator":"EQUALS","value":["123456"]}]}`,
+			wantErr: "filters must include promotedObjectId and promotedObjectType",
+		},
+		{
+			name: "phrase suggestion with a numeric promotedObjectId",
+			path: []string{"suggestions", "phrases", "find"},
+			body: `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SUGGESTION"]},{"field":"promotedObjectId","operator":"EQUALS","value":[123456]},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
 		},
 		{
 			name: "category valid search",
@@ -1795,10 +1850,15 @@ func TestPlatformAppsReportValidation(t *testing.T) {
 			body: `{"timeRange":{"start":"2026-02-01","end":"2026-04-30","granularity":"MONTHLY"}}`,
 		},
 		{
-			name:    "monthly granularity under three months",
+			name: "monthly granularity across 90 days that end before three calendar months",
+			path: []string{"reports", "apps", "campaigns"},
+			body: `{"timeRange":{"start":"2026-06-01","end":"2026-08-29","granularity":"MONTHLY"}}`,
+		},
+		{
+			name:    "monthly granularity under 90 days and three months",
 			path:    []string{"reports", "apps", "campaigns"},
 			body:    `{"timeRange":{"start":"2026-02-01","end":"2026-04-29","granularity":"MONTHLY"}}`,
-			wantErr: "MONTHLY granularity requires a timeRange of at least 3 months",
+			wantErr: "MONTHLY granularity requires a timeRange of at least 90 days",
 		},
 		{
 			name: "daily granularity across 90 days",
@@ -2090,36 +2150,6 @@ func TestExecuteEndpointRetriesKeywordConcurrentUpdate(t *testing.T) {
 	})
 }
 
-func TestPlatformSuggestionQueryAllowsScalarEquals(t *testing.T) {
-	spec, ok := appleads.PlatformEndpointByCommandPath("suggestions", "phrases", "find")
-	if !ok {
-		t.Fatal("missing suggestions phrases find endpoint")
-	}
-	for _, tc := range []struct {
-		name string
-		body string
-	}{
-		{
-			name: "scalar string EQUALS",
-			body: `{"filters":[{"field":"queryType","operator":"EQUALS","value":"SEARCH"},{"field":"phrase","operator":"LIKE","value":["photo"]}]}`,
-		},
-		{
-			name: "numeric array promotedObjectId",
-			body: `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SUGGESTION"]},{"field":"promotedObjectId","operator":"EQUALS","value":[123456]},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
-		},
-		{
-			name: "scalar numeric promotedObjectId",
-			body: `{"filters":[{"field":"queryType","operator":"EQUALS","value":"SUGGESTION"},{"field":"promotedObjectId","operator":"EQUALS","value":123456},{"field":"promotedObjectType","operator":"EQUALS","value":"APPSTORE_APP"}]}`,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if err := validateEndpointBody(spec, json.RawMessage(tc.body), false); err != nil {
-				t.Fatalf("validateEndpointBody() rejected valid query: %v", err)
-			}
-		})
-	}
-}
-
 func TestExecuteEndpointDoesNotRetryKeywordCreateOnConcurrentUpdate(t *testing.T) {
 	previousDelays := concurrentUpdateRetryDelays
 	concurrentUpdateRetryDelays = []time.Duration{0, 0}
@@ -2193,24 +2223,32 @@ func TestExecuteEndpointHTTP400AttachesBodyHint(t *testing.T) {
 		name       string
 		path       []string
 		flags      map[string]string
+		body       string
 		noFile     bool
 		statusCode int
 		want       string
 	}{
 		{
 			name:       "http 400 with body hint",
-			path:       []string{"suggestions", "keywords", "find"},
+			path:       []string{"apps", "eligibility", "find"},
 			statusCode: http.StatusBadRequest,
-			want:       "filters must include promotedObjectId and promotedObjectType. Pagination defaults to offset 0 and pageSize 20, with pageSize max 1000.",
+			want:       "Use an adamId filter with a single numeric app ID from asc ads apps search --return-owned-apps.",
+		},
+		{
+			name:       "http 400 for a category search",
+			path:       []string{"suggestions", "categories", "find"},
+			body:       `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"category","operator":"LIKE","value":["music"]}]}`,
+			statusCode: http.StatusBadRequest,
+			want:       "Filters in --file need queryType EQUALS SUGGESTION with promotedObjectId and promotedObjectType, or queryType EQUALS SEARCH with a category filter using IN or LIKE. Every filter value is an array. Sorting by popularity is not supported.",
 		},
 		{
 			name:       "http 500 with body hint",
-			path:       []string{"suggestions", "keywords", "find"},
+			path:       []string{"apps", "eligibility", "find"},
 			statusCode: http.StatusInternalServerError,
 		},
 		{
 			name:       "http 400 without body hint",
-			path:       []string{"change-history", "find"},
+			path:       []string{"campaigns", "find"},
 			statusCode: http.StatusBadRequest,
 		},
 		{
@@ -2257,7 +2295,7 @@ func TestExecuteEndpointHTTP400AttachesBodyHint(t *testing.T) {
 			}
 
 			file := filepath.Join(t.TempDir(), "query.json")
-			if err := os.WriteFile(file, []byte(`{"filters":[]}`), 0o600); err != nil {
+			if err := os.WriteFile(file, []byte(cmp.Or(tc.body, `{"filters":[]}`)), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			fs, flags := bindEndpointFlags(d, spec, strings.Join(tc.path, " "))

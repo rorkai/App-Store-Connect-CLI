@@ -54,12 +54,12 @@ func NewCategoriesSetCommand(config CategoriesSetCommandConfig) *ffcli.Command {
 			if err != nil {
 				return err
 			}
-			primaryValue := strings.TrimSpace(*primary)
-			secondaryValue := strings.TrimSpace(*secondary)
-			primarySubOneValue := strings.TrimSpace(*primarySubOne)
-			primarySubTwoValue := strings.TrimSpace(*primarySubTwo)
-			secondarySubOneValue := strings.TrimSpace(*secondarySubOne)
-			secondarySubTwoValue := strings.TrimSpace(*secondarySubTwo)
+			primaryValue := strings.ToUpper(strings.TrimSpace(*primary))
+			secondaryValue := strings.ToUpper(strings.TrimSpace(*secondary))
+			primarySubOneValue := strings.ToUpper(strings.TrimSpace(*primarySubOne))
+			primarySubTwoValue := strings.ToUpper(strings.TrimSpace(*primarySubTwo))
+			secondarySubOneValue := strings.ToUpper(strings.TrimSpace(*secondarySubOne))
+			secondarySubTwoValue := strings.ToUpper(strings.TrimSpace(*secondarySubTwo))
 
 			appInfoIDValue := ""
 			if appInfoID != nil {

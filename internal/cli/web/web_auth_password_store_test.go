@@ -688,6 +688,8 @@ func TestWebAuthStatusReportsWhetherCommandsSignInAutomatically(t *testing.T) {
 		noAutoLogin      string
 		twoFactorCommand string
 		noPrompt         bool
+		securityKey      bool
+		securityKeyPIN   string
 		backoff          *webcore.SigninBackoff
 		wantAuto         string
 		wantPaused       bool
@@ -731,6 +733,8 @@ func TestWebAuthStatusReportsWhetherCommandsSignInAutomatically(t *testing.T) {
 			noPrompt:         true,
 			wantAuto:         `"autoSignIn":true`,
 		},
+		{name: "security key", stored: true, securityKey: true, wantAuto: `"autoSignIn":true`},
+		{name: "security key PIN", stored: true, securityKey: true, securityKeyPIN: "1234", wantAuto: `"autoSignIn":false`},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -744,6 +748,13 @@ func TestWebAuthStatusReportsWhetherCommandsSignInAutomatically(t *testing.T) {
 			})
 			t.Setenv(webDontStorePasswordEnv, "")
 			t.Setenv(webNoAutoLoginEnv, test.noAutoLogin)
+			t.Setenv(webSecurityKeyPINEnv, test.securityKeyPIN)
+			if test.securityKey {
+				t.Setenv(webTwoFactorMethodEnv, "security-key")
+			}
+			origSecurityKey := securityKeyAvailableFn
+			t.Cleanup(func() { securityKeyAvailableFn = origSecurityKey })
+			securityKeyAvailableFn = func() bool { return true }
 			t.Setenv(webPasswordEnv, test.envPassword)
 			t.Setenv(webTwoFactorCodeCommandEnv, test.twoFactorCommand)
 			t.Setenv("ASC_BYPASS_KEYCHAIN", "")

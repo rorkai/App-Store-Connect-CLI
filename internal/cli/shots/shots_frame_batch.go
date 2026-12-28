@@ -48,9 +48,9 @@ func runFrameBatch(ctx context.Context, opts frameBatchOptions) error {
 	if err != nil {
 		return fmt.Errorf("screenshots frame: resolve --output-dir: %w", err)
 	}
-	inputRoot, err := rootfs.New(absInputDir)
+	inputRoot, err := rootfs.NewExisting(absInputDir)
 	if err != nil {
-		return fmt.Errorf("screenshots frame: read --input-dir: %w", err)
+		return shared.ClassifyLocalFileError(fmt.Errorf("screenshots frame: read --input-dir: %w", err), "--input-dir", "")
 	}
 	defer inputRoot.Close()
 	same, err := sameRootedDirectory(inputRoot, absOutputDir)
@@ -71,7 +71,7 @@ func runFrameBatch(ctx context.Context, opts frameBatchOptions) error {
 	defer outputRoot.Close()
 	inputs, err := listFramePNGs(inputRoot, absInputDir)
 	if err != nil {
-		return fmt.Errorf("screenshots frame: read --input-dir: %w", err)
+		return shared.ClassifyLocalFileError(fmt.Errorf("screenshots frame: read --input-dir: %w", err), "--input-dir", "")
 	}
 	if len(inputs) == 0 {
 		return shared.WithDiagnostic(d.InvalidUsageError("--input-dir contains no PNG files: "+absInputDir), shared.DiagnosticInvalidInput, "--input-dir")

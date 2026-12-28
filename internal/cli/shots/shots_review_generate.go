@@ -2,6 +2,7 @@ package shots
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -49,7 +50,11 @@ func NewShotsReviewGenerateCommand(d *shared.Deps) *ffcli.Command {
 				ApprovalPath: *approvalPath,
 			})
 			if err != nil {
-				return fmt.Errorf("screenshots review-generate: %w", err)
+				err = fmt.Errorf("screenshots review-generate: %w", err)
+				if _, ok := errors.AsType[*screenshots.FramedDirectoryError](err); ok {
+					return shared.ClassifyLocalFileError(err, "--framed-dir", "")
+				}
+				return err
 			}
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
 		},

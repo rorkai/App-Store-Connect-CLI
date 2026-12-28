@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -63,6 +64,38 @@ func TestMigrateValidateAcceptsSupportedLocales(t *testing.T) {
 
 	if !result.Valid || result.ErrorCount != 0 {
 		t.Fatalf("result = %+v, want a clean validation", result)
+	}
+}
+
+func TestMigrateValidateChecksDefaultTemplateLikeImport(t *testing.T) {
+	root := t.TempDir()
+	for path, content := range map[string]string{
+		"en-US/description.txt":     "English description",
+		"en-US/name.txt":            "App",
+		"default/keywords.txt":      strings.Repeat("k", 101),
+		"en-US/keywords.txt":        "short",
+		"default/name.txt":          strings.Repeat("n", 31),
+		"default/release_notes.txt": "Fixes",
+	} {
+		file := filepath.Join(root, "metadata", filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, file, content)
+	}
+
+	result := runMigrateValidate(t, root)
+
+	var fields []string
+	for _, issue := range result.Issues {
+		fields = append(fields, issue.Locale+" "+issue.Field)
+	}
+	slices.Sort(fields)
+	if result.Valid || strings.Join(fields, ",") != "default keywords,default name" {
+		t.Fatalf("valid = %v, issues = %+v, want the two template limits", result.Valid, result.Issues)
+	}
+	if len(result.Locales) != 1 || result.Locales[0] != "en-US" {
+		t.Fatalf("locales = %v, want only en-US", result.Locales)
 	}
 }
 

@@ -109,6 +109,19 @@ func resolveIndirectEnvValue(lookupEnv func(string) (string, bool), flagName, na
 	return value, nil
 }
 
+// IndirectFileText is the value an @file: reference stands for. It removes a
+// leading byte order mark, which some Windows editors save, and exactly one
+// trailing line ending: the complete CRLF pair or a lone LF. A lone CR is data,
+// not a line ending asc recognizes, so it survives in secrets and payload text
+// that legitimately end in `\r`.
+func IndirectFileText(data []byte) string {
+	value := strings.TrimPrefix(string(data), "\ufeff")
+	if strings.HasSuffix(value, "\r\n") {
+		return value[:len(value)-2]
+	}
+	return strings.TrimSuffix(value, "\n")
+}
+
 func resolveIndirectFileValue(flagName, path string) (string, error) {
 	if path == "" {
 		return "", indirectValueUsageError(flagName, "@file: requires a file path")
@@ -137,15 +150,7 @@ func resolveIndirectFileValue(flagName, path string) (string, error) {
 	if len(data) > MaxIndirectFileValueSize {
 		return "", indirectValueUsageError(flagName, "file "+label+" exceeds the 1 MiB limit")
 	}
-	// Remove exactly one trailing line ending: the complete CRLF pair or a
-	// lone LF. A lone CR is data, not a line ending asc recognizes, so it
-	// survives in secrets and payload text that legitimately end in `\r`.
-	value := string(data)
-	if strings.HasSuffix(value, "\r\n") {
-		value = value[:len(value)-2]
-	} else {
-		value = strings.TrimSuffix(value, "\n")
-	}
+	value := IndirectFileText(data)
 	if value == "" {
 		return "", indirectValueUsageError(flagName, "file "+label+" is empty")
 	}

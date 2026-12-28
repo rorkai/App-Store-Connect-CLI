@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-func TestGameCenterImageUploadsFailWhenCommittedDeliveryFailed(t *testing.T) {
+func TestImageUploadsFailWhenCommittedDeliveryFailed(t *testing.T) {
 	tests := []struct {
 		name   string
 		upload func(*Client, string) error
@@ -48,6 +48,14 @@ func TestGameCenterImageUploadsFailWhenCommittedDeliveryFailed(t *testing.T) {
 		}},
 		{"challenge", func(c *Client, file string) error {
 			_, err := c.UploadGameCenterChallengeImage(context.Background(), "loc-1", "", file)
+			return err
+		}},
+		{"app clip header", func(c *Client, file string) error {
+			_, err := c.UploadAppClipHeaderImage(context.Background(), "loc-1", file)
+			return err
+		}},
+		{"app clip advanced experience", func(c *Client, file string) error {
+			_, err := c.UploadAppClipAdvancedExperienceImage(context.Background(), file)
 			return err
 		}},
 	}

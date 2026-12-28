@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -101,7 +102,8 @@ Prefer asc subscriptions pricing monthly-commitment enable for normal setup.
 Use this command when you specifically need App Store Connect's
 paired web pricing workflow or a paired scheduled price change.
 
-Prices may be supplied as exact customer prices or price point IDs. Use
+Prices may be supplied as exact customer prices or price point IDs. A price
+point ID must belong to the subscription in --territory. Use
 --start-date for a scheduled paired price change. --preserve-current-price
 applies only to scheduled changes. --dry-run performs all reads and price
 resolution but does not mutate App Store Connect.
@@ -174,6 +176,9 @@ resolution but does not mutate App Store Connect.
 					id,
 					territoryID,
 				)
+			}
+			if err := requireMonthlyCommitmentPricePoints(requestCtx, d, client, id, territoryID, strings.TrimSpace(*upfrontPricePointID), strings.TrimSpace(*monthlyPricePointID)); err != nil {
+				return withWebAuthHint(err, "web subscriptions pricing monthly-commitment bootstrap")
 			}
 			if *dryRun {
 				result := asc.WebSubscriptionMonthlyCommitmentBootstrapResult{
@@ -284,6 +289,33 @@ func newWebSubscriptionsPricingAdjustedEqualizationsViewCommand(d *shared.Deps) 
 			return d.PrintOutputRows(result, *output.Output, *output.Pretty, []string{"ID", "Territory", "Customer Price", "Currency"}, rows)
 		},
 	}
+}
+
+// requireMonthlyCommitmentPricePoints refuses a caller's price point ID that is
+// not one of the subscription's price points in the territory. The price PATCH
+// carries no territory, so Apple would change the ID's own territory instead.
+func requireMonthlyCommitmentPricePoints(ctx context.Context, d *shared.Deps, client *webcore.Client, subscriptionID, territoryID, upfrontID, monthlyID string) error {
+	if upfrontID == "" && monthlyID == "" {
+		return nil
+	}
+	points, err := client.ListSubscriptionPricePoints(ctx, subscriptionID, territoryID)
+	if err != nil {
+		return fmt.Errorf("check price point IDs: %w", err)
+	}
+	for _, requested := range []struct{ flag, id string }{
+		{"--upfront-price-point-id", upfrontID},
+		{"--monthly-price-point-id", monthlyID},
+	} {
+		if requested.id != "" && !slices.ContainsFunc(points, func(point webcore.SubscriptionPricePoint) bool {
+			return point.ID == requested.id && point.Territory == territoryID
+		}) {
+			return shared.WithDiagnostic(
+				d.InvalidUsageErrorf("%s %q is not a price point of subscription %q in %s", requested.flag, requested.id, subscriptionID, territoryID),
+				shared.DiagnosticInvalidInput, requested.flag,
+			)
+		}
+	}
+	return nil
 }
 
 func findPlanAvailabilityByType(availabilities []webcore.SubscriptionPlanAvailability, planType string) (webcore.SubscriptionPlanAvailability, bool) {

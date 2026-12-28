@@ -181,6 +181,9 @@ Examples:
 				return d.RequiredFlagError("--file", "--file is required")
 			}
 
+			if err := d.RejectBlankFlags(fs, "response-state"); err != nil {
+				return err
+			}
 			normalizedResponseState, err := normalizeReviewResponseState(*responseState)
 			if err != nil {
 				return shared.WithDiagnostic(d.UsageErr(err), shared.DiagnosticInvalidInput, "--response-state")

@@ -1,6 +1,7 @@
 package apps
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -395,6 +396,9 @@ Examples:
 			if err := shared.ValidateAppStoreVersionStateFilterCombination(states); err != nil {
 				return d.UsageErr(err)
 			}
+			if err := d.RejectBlankFlags(fs, "version", "version-id", "platform", "state"); err != nil {
+				return err
+			}
 			if err := validateAppInfoVersionPlatform(d, *version, platforms); err != nil {
 				return err
 			}
@@ -404,6 +408,11 @@ Examples:
 			fromDirValue := strings.TrimSpace(*fromDir)
 			if localeValue != "" && len(localesValue) > 0 {
 				return d.InvalidUsageError("--locale and --locales are mutually exclusive")
+			}
+			for i, value := range localesValue {
+				if shared.ContainsFoldTrimmed(localesValue[:i], value) {
+					return shared.WithDiagnostic(d.InvalidUsageErrorf("--locales names %s more than once", value), shared.DiagnosticInvalidInput, "--locales")
+				}
 			}
 			if fromDirValue != "" {
 				if localeValue != "" || len(localesValue) > 0 {
@@ -563,7 +572,7 @@ Examples:
 				*dryRun,
 			)
 			if batchErr != nil && batchResult == nil {
-				return fmt.Errorf("apps info edit: %w", batchErr)
+				return explainAppInfoEditError(fmt.Errorf("apps info edit: %w", batchErr))
 			}
 			if err := d.PrintOutput(batchResult, *output.Output, *output.Pretty); err != nil {
 				return err
@@ -725,7 +734,7 @@ func runAppInfoSetSingleLocale(
 	}
 	resp, updateErr := client.UpdateAppStoreVersionLocalization(ctx, localizationID, updateAttrs.UpdateAttributes())
 	if updateErr != nil {
-		return fmt.Errorf("apps info edit: %w", updateErr)
+		return explainAppInfoEditError(fmt.Errorf("apps info edit: %w", updateErr))
 	}
 	if err := d.PrintOutput(resp, *output.Output, *output.Pretty); err != nil {
 		return err
@@ -995,6 +1004,7 @@ func readAppInfoSetLocalesFromDir(dirPath string) (map[string]asc.AppStoreVersio
 	}
 
 	valuesByLocale := make(map[string]asc.AppStoreVersionLocalizationAttributes)
+	files := make(map[string]string)
 	for _, entry := range entries {
 		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" {
 			continue
@@ -1007,9 +1017,10 @@ func readAppInfoSetLocalesFromDir(dirPath string) (map[string]asc.AppStoreVersio
 		if err := shared.ValidateBuildLocalizationLocale(locale); err != nil {
 			return nil, fmt.Errorf("invalid locale %q from --from-dir file %q: %w", locale, entry.Name(), err)
 		}
-		if _, exists := valuesByLocale[locale]; exists {
-			return nil, fmt.Errorf("duplicate locale %q in --from-dir", locale)
+		if other, exists := files[strings.ToLower(locale)]; exists {
+			return nil, fmt.Errorf("duplicate locale %q in --from-dir (files %q and %q)", locale, other, entry.Name())
 		}
+		files[strings.ToLower(locale)] = entry.Name()
 
 		path := filepath.Join(dirPath, entry.Name())
 		file, err := shared.OpenExistingNoFollow(path)
@@ -1036,6 +1047,7 @@ func readAppInfoSetLocalesFromDir(dirPath string) (map[string]asc.AppStoreVersio
 }
 
 func parseAppInfoSetLocaleJSON(data []byte, fileName string) (asc.AppStoreVersionLocalizationAttributes, error) {
+	data = bytes.TrimPrefix(data, []byte("\ufeff"))
 	trimmed := strings.TrimSpace(string(data))
 	if trimmed == "" {
 		return asc.AppStoreVersionLocalizationAttributes{}, fmt.Errorf("locale file %q is empty", fileName)
@@ -1179,13 +1191,17 @@ func resolveAppStoreVersionForAppInfo(
 	}
 	if strings.TrimSpace(versionID) != "" {
 		if strings.TrimSpace(appID) != "" {
-			return shared.ResolveOwnedAppStoreVersionByID(readCtx, client, appID, versionID, "")
+			owned, err := shared.ResolveOwnedAppStoreVersionByID(readCtx, client, appID, versionID, "")
+			if err != nil {
+				return asc.Resource[asc.AppStoreVersionAttributes]{}, err
+			}
+			return owned, checkAppInfoVersionFilters(owned, platforms, states)
 		}
 		resp, err := client.GetAppStoreVersion(readCtx, versionID)
 		if err != nil {
 			return asc.Resource[asc.AppStoreVersionAttributes]{}, err
 		}
-		return resp.Data, nil
+		return resp.Data, checkAppInfoVersionFilters(resp.Data, platforms, states)
 	}
 
 	if strings.TrimSpace(appID) == "" {
@@ -1204,7 +1220,7 @@ func resolveAppStoreVersionForAppInfo(
 		if err != nil {
 			return asc.Resource[asc.AppStoreVersionAttributes]{}, err
 		}
-		return resp.Data, nil
+		return resp.Data, checkAppInfoVersionFilters(resp.Data, platforms, states)
 	}
 
 	opts := []asc.AppStoreVersionsOption{
@@ -1235,6 +1251,32 @@ func resolveAppStoreVersionForAppInfo(
 	}
 
 	return selectLatestAppStoreVersion(versions.Data), nil
+}
+
+// explainAppInfoEditError tells a refused What's New apart from a version that
+// can no longer be edited: App Store Connect answers both with STATE_ERROR.
+func explainAppInfoEditError(err error) error {
+	if !shared.IsWhatsNewOnlyStateError(err) {
+		return err
+	}
+	const hint = "App Store Connect takes no What's New on an app's first version; leave out --whats-new there. On a later version, check that it is still editable with `asc versions list --app APP_ID`."
+	return shared.WithRecoveryHints(err, hint, hint)
+}
+
+// checkAppInfoVersionFilters refuses a version the caller named that --platform
+// or --state rules out.
+func checkAppInfoVersionFilters(version asc.Resource[asc.AppStoreVersionAttributes], platforms, states []string) error {
+	platform := string(version.Attributes.Platform)
+	if len(platforms) > 0 && !slices.Contains(platforms, platform) {
+		err := fmt.Errorf("version %q is on platform %q, not %s", version.ID, platform, strings.Join(platforms, " or "))
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticConflictingInput, "--platform")
+	}
+	state := shared.ResolveAppStoreVersionState(version.Attributes)
+	if !asc.AppStoreVersionMatchesStateFilter(version.Attributes, states) && !slices.Contains(states, state) {
+		err := fmt.Errorf("version %q is %s, not %s", version.ID, state, strings.Join(states, " or "))
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticConflictingInput, "--state")
+	}
+	return nil
 }
 
 func selectLatestAppStoreVersion(versions []asc.Resource[asc.AppStoreVersionAttributes]) asc.Resource[asc.AppStoreVersionAttributes] {

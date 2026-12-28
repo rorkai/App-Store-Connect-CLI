@@ -388,14 +388,12 @@ Examples:
 			attrs := asc.GameCenterMatchmakingRuleSetUpdateAttributes{}
 			hasUpdate := false
 
-			if *minPlayers > 0 {
-				value := *minPlayers
-				attrs.MinPlayers = &value
+			if shared.FlagProvided(fs, "min-players") {
+				attrs.MinPlayers = minPlayers
 				hasUpdate = true
 			}
-			if *maxPlayers > 0 {
-				value := *maxPlayers
-				attrs.MaxPlayers = &value
+			if shared.FlagProvided(fs, "max-players") {
+				attrs.MaxPlayers = maxPlayers
 				hasUpdate = true
 			}
 
@@ -841,14 +839,12 @@ Examples:
 
 			attrs := asc.GameCenterMatchmakingTeamUpdateAttributes{}
 			hasUpdate := false
-			if *minPlayers > 0 {
-				value := *minPlayers
-				attrs.MinPlayers = &value
+			if shared.FlagProvided(fs, "min-players") {
+				attrs.MinPlayers = minPlayers
 				hasUpdate = true
 			}
-			if *maxPlayers > 0 {
-				value := *maxPlayers
-				attrs.MaxPlayers = &value
+			if shared.FlagProvided(fs, "max-players") {
+				attrs.MaxPlayers = maxPlayers
 				hasUpdate = true
 			}
 			if !hasUpdate {

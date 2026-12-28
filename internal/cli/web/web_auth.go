@@ -23,6 +23,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/securitykey"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
@@ -451,7 +452,7 @@ func readTwoFactorCodeFromCommand(ctx context.Context, command string) (string, 
 	if hasRequestedAt {
 		cmd.Env = append(os.Environ(), webTwoFactorCodeRequestedAtEnv+"="+requestedAt.UTC().Format(time.RFC3339Nano))
 	}
-	output, err := cmd.Output()
+	output, err := shared.ShellCommandOutput(cmd)
 	if err != nil {
 		if ctxErr := commandCtx.Err(); ctxErr != nil {
 			return "", fmt.Errorf("2fa required: two-factor code command interrupted: %w", ctxErr)
@@ -868,7 +869,10 @@ func twoFactorSubmitFailure(err error, afterPhoneDelivery, smsCode bool) error {
 	var keyRejected *webcore.SecurityKeyAssertionRejectedError
 	if errors.As(err, &keyRejected) {
 		err = fmt.Errorf("%s: Apple rejected the security-key assertion: %w", stage, err)
-		return shared.WithDiagnostic(err, shared.DiagnosticAuthenticationRejected, "")
+		return shared.WithJSONRecoveryHint(
+			shared.WithDiagnostic(err, shared.DiagnosticAuthenticationRejected, ""),
+			"Apple rejected the security key. Run the command again with a key registered to this Apple Account.",
+		)
 	}
 	if !errors.Is(err, webcore.ErrTwoFactorCodeRejected) {
 		return fmt.Errorf("%s: %w", stage, err)
@@ -880,7 +884,10 @@ func twoFactorSubmitFailure(err error, afterPhoneDelivery, smsCode bool) error {
 		reason += "; enter the code from the latest SMS, not one shown on a trusted device"
 	}
 	err = fmt.Errorf("%s: %s: %w", stage, reason, err)
-	return shared.WithDiagnostic(err, shared.DiagnosticAuthenticationRejected, "")
+	return shared.WithJSONRecoveryHint(
+		shared.WithDiagnostic(err, shared.DiagnosticAuthenticationRejected, ""),
+		"Apple rejected the verification code. Run the command again and enter the new code; with --two-factor-code-command, check that the command prints the latest code.",
+	)
 }
 
 func loginWithOptionalTwoFactorUsing(ctx context.Context, d *shared.Deps, progressMessage, appleID, password, twoFactorCode string, loginFn func(context.Context, webcore.LoginCredentials) (*webcore.AuthSession, error), twoFactorStarted func(), readCommandCode twoFactorCodeCommandReader, twoFactorCodeCommand ...string) (*webcore.AuthSession, error) {
@@ -1184,7 +1191,7 @@ func resolveWebSessionWith(ctx context.Context, d *shared.Deps, appleID, passwor
 		alternative:  publicAPIAlternativeFromContext(ctx),
 	}
 	session, source, err := resolveWebSessionWithPolicy(ctx, d, appleID, password, twoFactorCode, opts, policy)
-	return session, source, policy.finish(d, err)
+	return session, source, classifyWebAuthLoginError(policy.finish(d, err))
 }
 
 // webSignInPolicy decides whether a resolution may contact Apple's sign-in
@@ -1474,6 +1481,8 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 				if err := restoreCachedWebProvider(ctx, d, session, expiredCachedSession, refuseProviderSwitchUnder); err != nil {
 					return nil, "", false, err
 				}
+			} else {
+				session.RememberSavedProvider(expiredCachedSession)
 			}
 			if opts.persistAutoReauth != nil {
 				opts.persistAutoReauth(session)
@@ -1718,7 +1727,10 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 		}
 		err = fmt.Errorf("web auth login failed: %w", err)
 		if errors.Is(err, webcore.ErrAppleAccountActionRequired) {
-			return nil, "", shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
+			return nil, "", shared.WithJSONRecoveryHint(
+				shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, ""),
+				"Apple holds this sign-in until the account owner completes a prompt. Sign in at https://account.apple.com in a browser, finish the prompt, then run the command again.",
+			)
 		}
 		return nil, "", err
 	}
@@ -1727,6 +1739,8 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 		if err := restoreCachedWebProvider(ctx, d, session, cachedProviderSession, refuseProviderSwitchUnder); err != nil {
 			return nil, "", err
 		}
+	} else {
+		session.RememberSavedProvider(cachedProviderSession)
 	}
 	if opts.persistFresh != nil {
 		if err := opts.persistFresh(session); err != nil {
@@ -1741,7 +1755,10 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 // account owner can change, not an authentication failure asc can retry.
 func appleAccountLockedError(appleID string, err error) error {
 	err = fmt.Errorf("web auth login failed: %w; %s", err, appleAccountLockedHint(appleID))
-	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
+	return shared.WithJSONRecoveryHint(
+		shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, ""),
+		appleAccountLockedJSONHint,
+	)
 }
 
 // isSigninServerError reports a 5xx from an Apple IdMSA sign-in stage, which
@@ -1750,6 +1767,14 @@ func isSigninServerError(err error) bool {
 	var serviceErr *webcore.SigninServiceError
 	return errors.As(err, &serviceErr) && serviceErr.IsServerError()
 }
+
+// isServerStatusError reports a 5xx from any request a sign-in makes.
+func isServerStatusError(err error) bool {
+	var statusErr interface{ HTTPStatusCode() int }
+	return errors.As(err, &statusErr) && statusErr.HTTPStatusCode() >= http.StatusInternalServerError
+}
+
+const signinUnavailableHint = "Apple's sign-in service is unavailable or is throttling sign-ins. Wait several minutes, then run the command again; every attempt counts toward Apple's limit."
 
 func signinServerErrorHint(appleID string) string {
 	return fmt.Sprintf("Apple's sign-in service is unavailable or is throttling sign-ins for this account. Wait several minutes before retrying, because every attempt counts toward Apple's limit. If it keeps failing, run `asc web auth logout --apple-id %s` to clear the cached web session, then sign in again", printedAppleID(appleID))
@@ -1789,10 +1814,10 @@ func webSessionCacheWriteError(stage string, err error) error {
 }
 
 // classifyWebAuthLoginError gives a sign-in failure that no earlier step
-// classified a diagnostic. Local failures are classified where they happen,
+// classified a diagnostic and a next step. Local failures are classified where they happen,
 // so what remains came from a request to Apple.
 func classifyWebAuthLoginError(err error) error {
-	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, flag.ErrHelp) || shared.IsReportedUsageError(err) || shared.IsValidationError(err) {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, flag.ErrHelp) || errors.Is(err, shared.ErrMissingWebSession) || errors.Is(err, shared.ErrPromptInterrupted) || shared.IsReportedUsageError(err) || shared.IsValidationError(err) {
 		return err
 	}
 	if _, ok := shared.DiagnosticFromError(err); ok {
@@ -1804,24 +1829,33 @@ func classifyWebAuthLoginError(err error) error {
 	var phoneSelection *appleauth.TrustedPhoneSelectionError
 	switch {
 	case errors.Is(err, webcore.ErrInvalidAppleAccountCredentials):
-		err = fmt.Errorf("%w; Apple rejected the password for this Apple Account: set %s to the correct password and re-run asc web auth login", err, webPasswordEnv)
-		return shared.WithDiagnostic(err, shared.DiagnosticAuthenticationRejected, "")
+		err = fmt.Errorf("%w; Apple rejected the password for this Apple Account: set %s to the correct password and run the command again", err, webPasswordEnv)
+		return shared.WithJSONRecoveryHint(
+			shared.WithDiagnostic(err, shared.DiagnosticAuthenticationRejected, ""),
+			"Apple rejected the Apple Account email or password. Set "+webPasswordEnv+" to the correct password, then run the command again.",
+		)
 	case errors.As(err, &phoneSelection) && phoneSelection.RequestedID != 0:
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--two-factor-phone-id")
 	case errors.As(err, &phoneSelection):
 		return shared.WithJSONRecoveryHint(
 			shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticRequiredInputMissing, "--two-factor-phone-id"),
-			"Pass one of the listed phone IDs with --two-factor-phone-id or set "+webTwoFactorPhoneIDEnv+", then re-run asc web auth login.",
+			"Pass one of the listed phone IDs with --two-factor-phone-id or set "+webTwoFactorPhoneIDEnv+", then run the command again.",
 		)
 	case errors.Is(err, appleauth.ErrNoTrustedPhoneNumbers):
-		err = fmt.Errorf("%w; this Apple Account offers no trusted phone number for verification: add one in the Apple Account settings, then re-run asc web auth login", err)
+		err = fmt.Errorf("%w; this Apple Account offers no trusted phone number for verification: add one in the Apple Account settings, then run the command again", err)
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
 	case errors.Is(err, errSecurityKeyPreflight):
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticDependencyFailed, "--two-factor-method")
+	case isSigninServerError(err):
+		return shared.WithJSONRecoveryHint(shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, ""), signinUnavailableHint)
+	case isServerStatusError(err):
+		return shared.WithRecoveryHints(shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, ""), signinUnavailableHint, signinUnavailableHint)
+	case errfmt.IsNetworkFailure(err) || errors.Is(err, context.DeadlineExceeded):
+		return shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, "")
 	default:
 		return shared.WithJSONRecoveryHint(
 			shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, ""),
-			"Verify the Apple Account credentials, 2FA code or method, and provider flags, then re-run asc web auth login.",
+			"Verify the Apple Account credentials, 2FA code or method, and provider flags, then run the command again.",
 		)
 	}
 }
@@ -1867,7 +1901,11 @@ func restoreCachedWebProvider(ctx context.Context, d *shared.Deps, session, cach
 		providerCtx, cancel := d.Timeout(shared.ContextWithoutTimeout(ctx))
 		defer cancel()
 		if err := selectWebProviderFn(providerCtx, session, webcore.ProviderSelection{ProviderID: cached.ProviderID}); err != nil {
-			return fmt.Errorf("web auth signed in, but could not switch back to provider %d used by the cached web session: %w; run 'asc web auth login --provider-id ID' to choose another provider", cached.ProviderID, err)
+			err = fmt.Errorf("web auth signed in, but could not switch back to provider %d used by the cached web session: %w; run 'asc web auth login --provider-id ID' to choose another provider", cached.ProviderID, err)
+			return shared.WithJSONRecoveryHint(
+				shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, ""),
+				"The sign-in worked, but switching back to the saved provider failed. Run the command again, or choose a provider with asc web auth login --provider-id PROVIDER_ID.",
+			)
 		}
 	}
 	session.DeveloperTeamID = cached.DeveloperTeamID
@@ -1892,10 +1930,14 @@ func reportProviderSwitchRefusal(d *shared.Deps, refused *webcore.ProviderSwitch
 	if refused.Setting == "--dry-run" {
 		fmt.Fprintf(d.IO.ErrOut, "Error: %s\nHint: %s\n", refused.Error(), hint)
 		err := shared.NewErrorWithCause(shared.NewReportedUsageError(shared.UsageErrorOther, refused.Error()), refused)
-		return shared.WithJSONRecoveryHint(err, "Verify the intended provider. Establish its session with asc web auth login --provider-id PROVIDER_ID or asc web auth login --public-provider-id TEAM_ID, then repeat the preview with --dry-run.")
+		return shared.WithJSONRecoveryHint(err, "Verify the intended provider. Establish its session with asc web auth login --provider-id PROVIDER_ID or asc web auth login --public-provider-id PUBLIC_PROVIDER_ID, then repeat the preview with --dry-run.")
 	}
 	return &shared.HintedError{Err: refused, Hint: hint}
 }
+
+const providerSelectionHint = "--public-provider-id takes an App Store Connect provider GUID and --provider-id its numeric ID; a Developer team ID is neither. " +
+	"asc web auth status prints both for the current provider. " +
+	"To choose a Developer Portal team, pass --developer-team to the commands that have it."
 
 func selectResolvedWebSessionProviderWith(ctx context.Context, d *shared.Deps, session *webcore.AuthSession, selection webcore.ProviderSelection) error {
 	if selection.ProviderID == 0 && strings.TrimSpace(selection.PublicProviderID) == "" {
@@ -1907,25 +1949,40 @@ func selectResolvedWebSessionProviderWith(ctx context.Context, d *shared.Deps, s
 	defer cancel()
 	if err := selectWebProviderFn(providerCtx, session, selection); err != nil {
 		if refused, ok := errors.AsType[*webcore.ProviderSwitchRefusedError](err); ok {
-			// The session is still on its own provider. Cache it anyway, so a
-			// sign-in this command just made is not lost with the refusal.
-			printSessionCacheWriteWarningWith(d, persistWebSessionFn(session))
+			persistSessionOnSavedProvider(d, session)
 			return providerSwitchRefusal(d, refused)
 		}
 		err = fmt.Errorf("web provider selection failed: %w", err)
 		if !errors.Is(err, webcore.ErrInvalidProviderSelection) {
-			return err
+			return shared.WithJSONRecoveryHint(
+				shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, ""),
+				"The sign-in worked, but selecting the provider failed. Run the command again with the same provider flag.",
+			)
 		}
 		parameter := "--provider-id"
 		if strings.TrimSpace(selection.PublicProviderID) != "" {
 			parameter = "--public-provider-id"
 		}
-		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, parameter)
+		err = shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, parameter)
+		if session.Brokered {
+			return err
+		}
+		persistSessionOnSavedProvider(d, session)
+		return shared.WithRecoveryHints(err, providerSelectionHint, providerSelectionHint)
 	}
 	if err := persistWebSessionFn(session); err != nil {
 		return webSessionCacheWriteError("web provider selection succeeded", err)
 	}
 	return nil
+}
+
+// persistSessionOnSavedProvider caches a session whose provider selection was
+// refused, so a sign-in this command just made is not lost. Apple can resume or
+// sign in to another provider than the account was saved on; the cache keeps
+// the saved one, or the next command would run on Apple's choice.
+func persistSessionOnSavedProvider(d *shared.Deps, session *webcore.AuthSession) {
+	session.ReturnToSavedProvider()
+	printSessionCacheWriteWarningWith(d, persistWebSessionFn(session))
 }
 
 func resolveSession(ctx context.Context, d *shared.Deps, appleID, password, twoFactorCode string, twoFactorCodeCommand ...string) (*webcore.AuthSession, string, error) {
@@ -1997,12 +2054,12 @@ func newWebAuthLoginCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web auth login", flag.ExitOnError)
 	signInFlags := BindSignInFlags(fs)
 	providerID := fs.Int64("provider-id", 0, "Numeric App Store Connect provider ID to select for this web session (refused in read-only mode when it names another provider)")
-	publicProviderID := fs.String("public-provider-id", "", "Public App Store Connect provider/team ID to select for this web session (refused in read-only mode when it names another provider)")
+	publicProviderID := fs.String("public-provider-id", "", "Public App Store Connect provider ID (a GUID, not a Developer team ID) to select for this web session (refused in read-only mode when it names another provider)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "login",
-		ShortUsage: "asc web auth login [--apple-id EMAIL] [--public-provider-id TEAM_ID]",
+		ShortUsage: "asc web auth login [--apple-id EMAIL] [--public-provider-id PUBLIC_PROVIDER_ID]",
 		ShortHelp:  "Authenticate Apple web session.",
 		LongHelp: fmt.Sprintf(
 			`WEB SESSION WORKFLOWS
@@ -2065,7 +2122,8 @@ Security-key example:
   asc web auth login --apple-id "user@example.com" --two-factor-method security-key
 
 Provider selection:
-  - --public-provider-id selects the public App Store Connect provider/team ID
+  - --public-provider-id selects the public App Store Connect provider ID, a GUID;
+    a 10-character Developer team ID is not one
   - --provider-id selects Apple's numeric App Store Connect provider ID
   - Under --read-only or ASC_READ_ONLY, signing in still works, but switching
     an existing session to another provider is refused (exit 6)
@@ -2073,7 +2131,7 @@ Provider selection:
 Examples:
   # Interactive (in a terminal)
   asc web auth login --apple-id "user@example.com"
-  asc web auth login --apple-id "user@example.com" --public-provider-id "Z4N6A5FQKW"
+  asc web auth login --apple-id "user@example.com" --public-provider-id "PUBLIC_PROVIDER_ID"
 
   # Non-interactive (agents, CI): supply the password and a 2FA code source
   %s %s='osascript /path/to/get-apple-2fa-code.scpt' asc web auth login --apple-id "user@example.com"

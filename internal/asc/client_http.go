@@ -1220,7 +1220,7 @@ func ParseErrorWithStatus(body []byte, statusCode int) error {
 				allCodes = append(allCodes, code)
 			}
 			allDetails = append(allDetails, entry.Detail)
-			entries = append(entries, APIErrorEntry{Code: strings.TrimSpace(entry.Code), Detail: entry.Detail, Pointer: strings.TrimSpace(entry.Source.Pointer)})
+			entries = append(entries, APIErrorEntry{Code: strings.TrimSpace(entry.Code), Title: entry.Title, Detail: entry.Detail, Pointer: strings.TrimSpace(entry.Source.Pointer)})
 		}
 		return &APIError{
 			Code:             errResp.Errors[0].Code,
@@ -1280,17 +1280,23 @@ func parseAssociatedErrors(metaRaw json.RawMessage) map[string][]APIAssociatedEr
 		for _, rawEntry := range rawEntries {
 			var parsed struct {
 				Code   string `json:"code"`
+				Title  string `json:"title"`
 				Detail string `json:"detail"`
+				Source struct {
+					Pointer string `json:"pointer"`
+				} `json:"source"`
 			}
 			if err := json.Unmarshal(rawEntry, &parsed); err != nil {
 				continue
 			}
-			if strings.TrimSpace(parsed.Code) == "" && strings.TrimSpace(parsed.Detail) == "" {
+			if strings.TrimSpace(parsed.Code+parsed.Title+parsed.Detail) == "" {
 				continue
 			}
 			entries = append(entries, APIAssociatedError{
-				Code:   parsed.Code,
-				Detail: parsed.Detail,
+				Code:    parsed.Code,
+				Title:   parsed.Title,
+				Detail:  parsed.Detail,
+				Pointer: parsed.Source.Pointer,
 			})
 		}
 

@@ -82,6 +82,9 @@ type SubscriptionIntroductoryOfferDeleteSummary struct {
 	Deleted         int                                        `json:"deleted"`
 	Failed          int                                        `json:"failed"`
 	Failures        []SubscriptionIntroductoryOfferBulkFailure `json:"failures,omitempty"`
+
+	// RemainingTerritories still have a targeted offer after a partial failure.
+	RemainingTerritories []string `json:"remainingTerritories,omitempty"`
 }
 
 func subscriptionGroupsRows(resp *SubscriptionGroupsResponse) ([]string, [][]string) {
@@ -422,6 +425,10 @@ func subscriptionIntroductoryOfferDeleteSummaryRows(summary *SubscriptionIntrodu
 		fmt.Sprintf("%d", summary.Deleted),
 		fmt.Sprintf("%d", summary.Failed),
 	)
+	if len(summary.RemainingTerritories) > 0 {
+		headers = append(headers, "Remaining Territories")
+		row = append(row, strings.Join(summary.RemainingTerritories, ","))
+	}
 	return headers, [][]string{row}
 }
 

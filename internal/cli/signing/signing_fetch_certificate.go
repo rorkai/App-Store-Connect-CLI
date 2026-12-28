@@ -280,7 +280,6 @@ func (outputs *signingCertificateOutputs) Prepare(paths []string, replace bool) 
 		}
 	}
 	rootByParent := make(map[string]*rootfs.Root, len(paths))
-	seen := make(map[string]string, len(paths))
 	prepared := make([]signingCertificateOutput, 0, len(paths))
 	closeOnError := func() {
 		for _, root := range rootByParent {
@@ -304,11 +303,17 @@ func (outputs *signingCertificateOutputs) Prepare(paths []string, replace bool) 
 			return fmt.Errorf("inspect output parent %s: %w", parent, err)
 		}
 		canonical := filepath.Join(physicalParent, filepath.Base(absolute))
-		if previous, exists := seen[canonical]; exists {
-			closeOnError()
-			return fmt.Errorf("output paths must be distinct: %s aliases %s", path, previous)
+		for _, previous := range prepared {
+			alias, err := shared.OutputPathsAlias(previous.canonical, canonical)
+			if err != nil {
+				closeOnError()
+				return fmt.Errorf("compare output paths %s and %s: %w", previous.original, path, err)
+			}
+			if alias {
+				closeOnError()
+				return fmt.Errorf("output paths must be distinct: %s aliases %s", path, previous.original)
+			}
 		}
-		seen[canonical] = path
 
 		anchor := parent
 		if basePath != "" && pathWithinDirectory(basePath, absolute) {

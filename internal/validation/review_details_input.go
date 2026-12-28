@@ -76,3 +76,18 @@ func NANPNationalDigitCount(phone string) (count int, ok bool) {
 	}
 	return len(national), true
 }
+
+// LimitProductReviewNote is the review note limit on in-app purchases and
+// subscriptions. Unlike App Review notes it counts UTF-8 bytes, and App Store
+// Connect answers a longer note with a 500 instead of naming the limit.
+const LimitProductReviewNote = 4000
+
+// ProductReviewNoteOverLimit returns "" when note fits LimitProductReviewNote,
+// and otherwise a message naming field, its size and how much to remove.
+func ProductReviewNoteOverLimit(field, note string) string {
+	over := len(note) - LimitProductReviewNote
+	if over <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s is %d bytes, over the limit of %d for an in-app purchase or subscription; remove at least %d (accented letters, emoji and non-Latin text take 2 to 4 bytes each)", field, len(note), LimitProductReviewNote, over)
+}

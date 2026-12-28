@@ -1,13 +1,14 @@
 package storeassets
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assets"
@@ -189,7 +190,7 @@ func ReadPreviews(base string) (previews []PreviewLayout, err error) {
 					return nil, err
 				}
 				if preview.PosterFrame != "" && !assets.ValidPreviewFrameTimeCode(preview.PosterFrame) {
-					return nil, fmt.Errorf("invalid poster frame %s; use HH:MM:SS:FF or HH:MM:SS.mmm", poster)
+					return nil, fmt.Errorf("invalid poster frame %s; use HH:MM:SS:FF, where FF is a frame number", poster)
 				}
 				if names[preview.FileName] {
 					return nil, fmt.Errorf("%s has more than one preview named %q", deviceDir, preview.FileName)
@@ -304,7 +305,7 @@ func readDir(root rootfs.Root, name string) ([]os.DirEntry, error) {
 	}
 	defer f.Close()
 	entries, err := f.ReadDir(-1)
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+	slices.SortFunc(entries, func(a, b os.DirEntry) int { return assets.CompareMediaPaths(a.Name(), b.Name()) })
 	return entries, err
 }
 
@@ -314,6 +315,16 @@ func readDirOptional(root rootfs.Root, name string) ([]os.DirEntry, bool, error)
 		return nil, false, nil
 	}
 	return entries, err == nil, err
+}
+
+// LocalInputError types a problem with the operator's own files, so it is not
+// reported as an unexplained command failure. Errors that already carry a
+// diagnostic and cancellations are returned as they are.
+func LocalInputError(err error, parameter string) error {
+	if _, typed := shared.DiagnosticFromError(err); typed || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return shared.ClassifyLocalFileError(err, parameter, shared.DiagnosticInvalidInput)
 }
 
 func readText(root rootfs.Root, name string) (string, bool, error) {
@@ -332,7 +343,7 @@ func readText(root rootfs.Root, name string) (string, bool, error) {
 	if len(data) > 1<<20 {
 		return "", true, fmt.Errorf("asset metadata %s exceeds 1 MiB", name)
 	}
-	return strings.TrimSpace(string(data)), true, nil
+	return strings.TrimSpace(strings.TrimPrefix(string(data), "\ufeff")), true, nil
 }
 
 func (clip *AppClipLayout) Close() {

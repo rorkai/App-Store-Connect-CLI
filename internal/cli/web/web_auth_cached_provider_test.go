@@ -141,3 +141,31 @@ func TestResolveSessionKeepsRequestedProviderUnderReadOnly(t *testing.T) {
 		t.Fatalf("cached session = %s, want 222/TEAM222", onDisk)
 	}
 }
+
+func TestRefusedProviderSelectionKeepsTheSavedProvider(t *testing.T) {
+	for name, refusal := range map[string]error{
+		"read-only":        &webcore.ProviderSwitchRefusedError{Setting: "ASC_READ_ONLY", RequestedProviderID: 222},
+		"unknown provider": webcore.ErrInvalidProviderSelection,
+	} {
+		t.Run(name, func(t *testing.T) {
+			selection := webcore.ProviderSelection{ProviderID: 222, RefuseSwitchUnder: "ASC_READ_ONLY"}
+			session, _, _, _, err := resolveCachedSessionOnServerProvider(t, "provider-refused@example.com", 111, selection)
+			if err != nil {
+				t.Fatal(err)
+			}
+			selectWebProviderFn = func(context.Context, *webcore.AuthSession, webcore.ProviderSelection) error { return refusal }
+			var saved []string
+			persistWebSessionFn = func(session *webcore.AuthSession) error {
+				saved = append(saved, fmt.Sprintf("%d/%s", session.ProviderID, session.DeveloperTeamID))
+				return nil
+			}
+			d, _, _ := newWebTestDeps()
+			if err := selectResolvedWebSessionProviderWith(context.Background(), d, session, selection); !errors.Is(err, refusal) {
+				t.Fatalf("err = %v, want the refusal", err)
+			}
+			if len(saved) != 1 || saved[0] != "222/TEAM222" {
+				t.Fatalf("saved = %v, want [222/TEAM222]", saved)
+			}
+		})
+	}
+}

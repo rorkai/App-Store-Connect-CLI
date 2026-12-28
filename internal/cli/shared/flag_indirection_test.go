@@ -105,6 +105,7 @@ func TestResolveFlagValueIndirectionReadsFile(t *testing.T) {
 		{name: "crlf trimmed", content: "hunter2\r\n", want: "hunter2"},
 		{name: "only one trailing newline trimmed", content: "line one\nline two\n\n", want: "line one\nline two\n"},
 		{name: "no trailing newline", content: "hunter2", want: "hunter2"},
+		{name: "leading byte order mark removed", content: "\ufeffhunter2", want: "hunter2"},
 		{name: "interior whitespace preserved", content: "  padded  \n", want: "  padded  "},
 		{name: "lone trailing carriage return preserved", content: "hunter2\r", want: "hunter2\r"},
 		{name: "only the crlf pair is trimmed", content: "hunter2\r\r\n", want: "hunter2\r"},

@@ -58,8 +58,17 @@ func runMaintenanceWorker(workerPath string, store spoolStore, deliver eventSend
 	}
 	defer unlock()
 
-	return flushSpoolWhileEnabled(store, deliver, func() (bool, error) {
-		return telemetryDeliveryAllowed(store)
+	// An event keeps the install ID it was queued with, which the user may have
+	// deleted or replaced since.
+	var installID string
+	return flushSpoolWhileEnabled(store, func(event Event, endpoint string) error {
+		if event.InstallID != nil && *event.InstallID != installID {
+			event.InstallID = nil
+		}
+		return deliver(event, endpoint)
+	}, func() (allowed bool, err error) {
+		allowed, installID = telemetryDeliveryAllowed(store)
+		return allowed, nil
 	})
 }
 
@@ -113,21 +122,26 @@ func flushSpoolWhileEnabled(
 	}
 }
 
-func telemetryDeliveryAllowed(store spoolStore) (bool, error) {
+// telemetryDeliveryAllowed reports whether queued events may be sent and the
+// install ID they may carry, empty when none.
+func telemetryDeliveryAllowed(store spoolStore) (allowed bool, installID string) {
 	if reason := environmentOptOutReason(); reason != "" {
 		purgeSpoolAfterOptOut(store, reason)
-		return false, nil
+		return false, ""
 	}
 	state, err := loadCurrentState()
 	if err != nil {
 		debugf("telemetry worker disabled: %v", err)
-		return false, nil
+		return false, ""
 	}
 	if enabled, reason := enabledFromState(state); !enabled {
 		purgeSpoolAfterOptOut(store, reason)
-		return false, nil
+		return false, ""
 	}
-	return true, nil
+	if state.InstallIDOptIn {
+		installID = state.InstallID
+	}
+	return true, installID
 }
 
 func purgeSpoolAfterOptOut(store spoolStore, reason string) {

@@ -22,6 +22,19 @@ func FlagProvided(fs *flag.FlagSet, names ...string) bool {
 	return provided
 }
 
+// RejectBlankFlags reports the first named flag that was given without a value,
+// such as one fed by an unset shell variable, so a command does not run as if
+// the flag had been left out. A list of only commas counts as blank.
+func (d *Deps) RejectBlankFlags(fs *flag.FlagSet, names ...string) error {
+	for _, name := range names {
+		if FlagProvided(fs, name) && len(SplitCSV(fs.Lookup(name).Value.String())) == 0 {
+			err := WithJSONRecoveryHint(d.InvalidUsageErrorf("--%s must not be empty", name), "Give the flag a value, or leave it out if you do not need it.")
+			return WithDiagnostic(err, DiagnosticInvalidInput, "--"+name)
+		}
+	}
+	return nil
+}
+
 func FirstNonEmpty(values ...string) string {
 	for _, value := range values {
 		if trimmed := strings.TrimSpace(value); trimmed != "" {

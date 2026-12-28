@@ -433,7 +433,8 @@ func (state *pinnedSkillLock) untrack(names []string) error {
 func buildPinnedSkillLock(original []byte, names []string, now time.Time) ([]byte, error) {
 	document := make(map[string]json.RawMessage)
 	if len(strings.TrimSpace(string(original))) != 0 {
-		if err := json.Unmarshal(original, &document); err != nil {
+		var err error
+		if document, err = decodeSkillLockObject(original); err != nil {
 			return nil, fmt.Errorf("invalid version 3 lock JSON: %w", err)
 		}
 	}
@@ -448,7 +449,8 @@ func buildPinnedSkillLock(original []byte, names []string, now time.Time) ([]byt
 
 	entries := make(map[string]json.RawMessage)
 	if rawSkills, ok := document["skills"]; ok {
-		if err := json.Unmarshal(rawSkills, &entries); err != nil {
+		var err error
+		if entries, err = decodeSkillLockObject(rawSkills); err != nil {
 			return nil, fmt.Errorf("invalid skills object: %w", err)
 		}
 	}
@@ -456,7 +458,8 @@ func buildPinnedSkillLock(original []byte, names []string, now time.Time) ([]byt
 	for _, name := range names {
 		entry := make(map[string]json.RawMessage)
 		if rawEntry, ok := entries[name]; ok {
-			if err := json.Unmarshal(rawEntry, &entry); err != nil {
+			var err error
+			if entry, err = decodeSkillLockObject(rawEntry); err != nil {
 				return nil, fmt.Errorf("invalid lock entry for %s: %w", name, err)
 			}
 		}
@@ -500,6 +503,19 @@ func buildPinnedSkillLock(original []byte, names []string, now time.Time) ([]byt
 		return nil, err
 	}
 	return append(data, '\n'), nil
+}
+
+// decodeSkillLockObject decodes one JSON object of the lock file. A null one
+// counts as empty.
+func decodeSkillLockObject(raw []byte) (map[string]json.RawMessage, error) {
+	object := make(map[string]json.RawMessage)
+	if err := json.Unmarshal(raw, &object); err != nil {
+		return nil, err
+	}
+	if object == nil {
+		object = make(map[string]json.RawMessage)
+	}
+	return object, nil
 }
 
 func buildUntrackedSkillLock(original []byte, names []string) ([]byte, error) {

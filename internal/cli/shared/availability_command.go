@@ -285,6 +285,34 @@ type availabilityUpdateSummary struct {
 	FailedTerritories         []string
 }
 
+// CreateAppAvailabilityHint is the next step for an app without availability.
+const CreateAppAvailabilityHint JSONHint = "App APP_ID has no availability yet. Create it with asc pricing availability create --app APP_ID --territory USA --available true --available-in-new-territories true."
+
+// AppAvailabilityNotFoundError reports that appID has no availability to read.
+// cause is the 404 for which IsAppAvailabilityMissing is true, or nil when
+// Apple's answer named no availability. createHint is the next step for an app
+// whose availability was never created.
+func AppAvailabilityNotFoundError(appID string, cause error, createHint JSONHint) error {
+	hint := JSONHint("Verify the app ID with asc apps list --output json.")
+	switch {
+	case cause == nil:
+		hint = "Verify the app ID with asc apps list --output json, or check and create app availability with asc pricing availability view --app APP_ID and asc pricing availability create --app APP_ID --territory USA --available true --available-in-new-territories true."
+	case asc.IsMissingResourceOfType(cause, "appAvailabilities"):
+		hint = createHint
+	}
+	err := NewErrorWithCause(fmt.Errorf("app availability not found for app %q: %w", appID, asc.ErrNotFound), cause)
+	return WithDiagnostic(WithRecoveryTemplate(err, hint, "APP_ID", asc.SanitizeTerminalText(appID)), DiagnosticResourceNotFound, "--app")
+}
+
+// MissingTerritoryAvailabilityError reports territories without a record in
+// the app's availability, before anything was changed.
+func MissingTerritoryAvailabilityError(territories []string) error {
+	return availabilityPreflightError(
+		fmt.Errorf("territory availability not found for territories: %s", strings.Join(territories, ", ")),
+		DiagnosticResourceNotFound, "--territory",
+		"Check --territory against asc pricing availability territory-availabilities --app APP_ID --paginate. Only existing territory records can be edited.")
+}
+
 func availabilityPreflightError(err error, code DiagnosticCode, flag string, hint JSONHint) error {
 	return WithDiagnostic(WithRecoveryHints(NewValidationError(err), string(hint), hint), code, flag)
 }
@@ -360,9 +388,7 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 			targets = append(targets, availabilityEditTarget{TerritoryID: territoryID, AvailabilityID: availability.ID, Available: availability.Attributes.Available})
 		}
 		if len(missingTerritories) > 0 {
-			missing := fmt.Errorf("%s: territory availability not found for territories: %s", request.ErrorPrefix, strings.Join(missingTerritories, ", "))
-			return nil, summary, availabilityPreflightError(missing, DiagnosticResourceNotFound, "--territory",
-				"Check --territory against asc pricing availability territory-availabilities --app APP_ID --paginate. Only existing territory records can be edited.")
+			return nil, summary, fmt.Errorf("%s: %w", request.ErrorPrefix, MissingTerritoryAvailabilityError(missingTerritories))
 		}
 	}
 

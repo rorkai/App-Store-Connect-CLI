@@ -219,7 +219,7 @@ func externalBetaStateGuidance(buildID, state string) []string {
 			fmt.Sprintf("Otherwise, assign the applicable encryption declaration: asc encryption declarations assign-builds --id \"DECLARATION_ID\" --build-id %q", buildID),
 		}
 	case "PROCESSING":
-		return []string{fmt.Sprintf("Wait for processing to finish, then retry: asc builds wait --build-id %q", buildID)}
+		return []string{shared.ExternalStateSettlingFix(buildID)}
 	case "PROCESSING_EXCEPTION":
 		return []string{
 			"Upload a replacement iOS build: asc builds upload --app \"APP_ID\" --ipa \"PATH_TO_IPA\"",

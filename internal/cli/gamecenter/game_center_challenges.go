@@ -177,9 +177,9 @@ Examples:
 			gcDetailID := ""
 			if group == "" {
 				var err error
-				gcDetailID, err = client.GetGameCenterDetailID(requestCtx, resolvedAppID)
+				gcDetailID, err = requireGameCenterDetailID(requestCtx, client, resolvedAppID, "game-center challenges create")
 				if err != nil {
-					return fmt.Errorf("game-center challenges create: failed to get Game Center detail: %w", err)
+					return err
 				}
 			}
 

@@ -213,10 +213,10 @@ expose the public numeric ASC IAP id, so that numeric id is not resolved by this
 		Exec: func(ctx context.Context, args []string) error {
 			trimmedAppID := strings.TrimSpace(d.ResolveAppID(*appID))
 			trimmedIAPID := strings.TrimSpace(*iapID)
-			trimmedSubmissionID := strings.TrimSpace(*submissionID)
-			if *submissionID != "" && trimmedSubmissionID == "" {
-				return d.InvalidUsageError("--submission must not be blank")
+			if err := d.RejectBlankFlags(fs, "submission"); err != nil {
+				return err
 			}
+			trimmedSubmissionID := strings.TrimSpace(*submissionID)
 			if err := validateReviewIAPAttachInputs(d, trimmedAppID, trimmedIAPID, *confirm); err != nil {
 				return err
 			}

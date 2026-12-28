@@ -45,6 +45,11 @@ func TestInsightsWeeklyValidationErrors(t *testing.T) {
 			wantErr: "--vendor is required for --source sales",
 		},
 		{
+			name:    "sales week that does not start on a Monday",
+			args:    []string{"insights", "weekly", "--app", "app-1", "--source", "sales", "--vendor", "12345678", "--week", "2026-02-22"},
+			wantErr: "--week 2026-02-22 is a Sunday; Apple's weekly sales reports start on a Monday, such as 2026-02-16",
+		},
+		{
 			name:    "currency breakdown requires sales",
 			args:    []string{"insights", "weekly", "--app", "app-1", "--source", "analytics", "--week", "2026-02-16", "--by-currency"},
 			wantErr: "--by-currency requires --source sales",

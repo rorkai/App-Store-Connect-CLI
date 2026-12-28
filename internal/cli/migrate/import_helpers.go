@@ -16,7 +16,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assets"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/inputerror"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
 // migrateRequestContext bounds a single outbound request. It derives from the
@@ -68,6 +67,9 @@ func resolveVersionID(ctx context.Context, client *asc.Client, versionFlag strin
 	normalizedPlatform, err := normalizeDeliverfilePlatform(config.Platform)
 	if err != nil {
 		return "", err
+	}
+	if err := shared.RequireSingleFilterValue("Deliverfile app_version", config.AppVersion); err != nil {
+		return "", shared.UsageErr(err)
 	}
 	return shared.ResolveAppStoreVersionID(ctx, client, appID, config.AppVersion, normalizedPlatform)
 }
@@ -287,11 +289,8 @@ func prepareAppInfoLocalizationAttributes(localizations []AppInfoFastlaneLocaliz
 			Subtitle:         loc.Subtitle,
 			PrivacyPolicyURL: loc.PrivacyURL,
 		}
-		for _, issue := range validation.AppInfoLocalizationLengthIssues(validation.AppInfoLocalization{
-			Name:     attrs.Name,
-			Subtitle: attrs.Subtitle,
-		}) {
-			return nil, fmt.Errorf("migrate import: locale %q: %s", loc.Locale, issue.Message())
+		if err := shared.ValidateAppInfoLocalizationAttributes(attrs); err != nil {
+			return nil, fmt.Errorf("migrate import: locale %q: %w", loc.Locale, err)
 		}
 		prepared = append(prepared, preparedAppInfoLocalization{
 			localization: loc,
@@ -767,6 +766,7 @@ func uploadScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, 
 				results = append(results, result)
 				return sortedScreenshotResults(results), fmt.Errorf("migrate import: failed to reorder screenshots for %s: %w", setID, err)
 			}
+			result.Reordered = existingScreenshotsMoved(existingOrderByType[canonicalDisplayType], orderedIDs)
 			existingOrderByType[canonicalDisplayType] = orderedIDs
 			for name, id := range uploadedIDsByName {
 				if strings.TrimSpace(id) != "" {
@@ -848,6 +848,11 @@ func buildPlannedScreenshotOrder(planFiles []string, existingOrder []string, exi
 	}
 
 	return orderedIDs
+}
+
+func existingScreenshotsMoved(before, after []string) bool {
+	kept := slices.DeleteFunc(slices.Clone(after), func(id string) bool { return !slices.Contains(before, id) })
+	return !slices.Equal(before, kept)
 }
 
 func isNotFoundReviewDetail(err error) bool {

@@ -38,6 +38,10 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 	const noInstallableBuildsBody = `{"errors":[{"status":"409","code":"STATE_ERROR.TESTER_INVITE.NO_INSTALLABLE_BUILDS","title":"Tester invite cannot be sent","detail":"Apple conflict detail."}]}`
 	buildsInBetaReview := asctest.GET("/v1/builds", "filter[app]=app-1", "filter[betaAppReviewSubmission.betaReviewState]=WAITING_FOR_REVIEW,IN_REVIEW", "filter[expired]=false", "limit=1")
 
+	appInfoEditLookups := []conflictLookup{
+		{asctest.GET("/v1/appStoreVersions/version-1"), `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","appVersionState":"PREPARE_FOR_SUBMISSION"}}}`},
+		{asctest.GET("/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "filter[locale]=en-US", "limit=200"), `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}]}`},
+	}
 	tests := []struct {
 		args                []string
 		lookupTester        bool
@@ -57,6 +61,18 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			wantHint: "Hint: Check which locales the treatment already has with `asc product-pages experiments treatments localizations list --treatment-id TREATMENT_ID` before creating another.",
 		},
 		{
+			args:     []string{"app-events", "localizations", "create", "--event-id", "event-1", "--locale", "fr-FR", "--name", "Event"},
+			request:  asctest.POST("/v1/appEventLocalizations"),
+			body:     `{"errors":[{"status":"409","code":"STATE_ERROR.ADD_LOCALIZATION_NOT_ALLOWED","title":"Localization cannot be added.","detail":"Apple conflict detail."}]}`,
+			wantHint: "Hint: Check the event's state with `asc app-events view --event-id EVENT_ID` and the languages it already has with `asc app-events localizations list --event-id EVENT_ID`. App Store Connect adds a language only while the event is editable.",
+		},
+		{
+			args:     []string{"product-pages", "experiments", "create", "--version-id", "version-1", "--name", "Icon Test", "--traffic-proportion", "25"},
+			request:  asctest.POST("/v1/appStoreVersionExperiments"),
+			body:     `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Apple conflict detail."}]}`,
+			wantHint: "Hint: Check the experiments that already exist and their states with `asc product-pages experiments list --v2 --app APP_ID`, or `asc product-pages experiments list --version-id VERSION_ID` for a version.",
+		},
+		{
 			args:     []string{"product-pages", "custom-pages", "localizations", "search-keywords", "add", "--localization-id", "loc-1", "--keywords", "alpha"},
 			request:  asctest.POST("/v1/appCustomProductPageLocalizations/loc-1/relationships/searchKeywords").JSONBody(`{"data":[{"type":"appKeywords","id":"alpha"}]}`),
 			wantHint: "Hint: Check which keywords the localization already has with `asc product-pages custom-pages localizations search-keywords list --localization-id LOCALIZATION_ID` before adding more.",
@@ -65,7 +81,13 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			args:     []string{"product-pages", "custom-pages", "localizations", "search-keywords", "add", "--localization-id", "loc-1", "--keywords", "alpha"},
 			request:  asctest.POST("/v1/appCustomProductPageLocalizations/loc-1/relationships/searchKeywords").JSONBody(`{"data":[{"type":"appKeywords","id":"alpha"}]}`),
 			body:     `{"errors":[{"status":"409","code":"STATE_ERROR.NO_RELEASED_LOCALIZATION","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Apple conflict detail."}]}`,
-			wantHint: "Hint: Apple accepts search keywords on a custom product page only after the app has a version released on the App Store. Check the app's versions and their states with `asc versions list --app APP_ID`, and retry after the first release.",
+			wantHint: "Hint: Apple accepts search keywords for a language only after a version with that language is released on the App Store. Check the app's versions and their states with `asc versions list --app APP_ID` and the released version's languages with `asc localizations list --version VERSION_ID`, and retry after a release that includes this language.",
+		},
+		{
+			args:     []string{"product-pages", "custom-pages", "localizations", "search-keywords", "add", "--localization-id", "loc-1", "--keywords", "alpha"},
+			request:  asctest.POST("/v1/appCustomProductPageLocalizations/loc-1/relationships/searchKeywords").JSONBody(`{"data":[{"type":"appKeywords","id":"alpha"}]}`),
+			body:     `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"Apple conflict detail."}]}`,
+			wantHint: "Hint: Apple accepts only keywords that the latest approved version has in this language. List them with `asc apps search-keywords list --app APP_ID --platform PLATFORM --locale LOCALE` and retry with those.",
 		},
 		{
 			args:     []string{"iap", "versions", "create", "--iap-id", "iap-1"},
@@ -157,9 +179,22 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			wantHint: "Hint: App Store Connect changes this attribute only while the version is editable, such as PREPARE_FOR_SUBMISSION. Check its state with `asc versions view --version-id VERSION_ID`.",
 		},
 		{
+			args:     []string{"apps", "info", "edit", "--version-id", "version-1", "--locale", "en-US", "--description", "New"},
+			request:  asctest.PATCH("/v1/appStoreVersionLocalizations/loc-1"),
+			lookups:  appInfoEditLookups,
+			wantHint: "Hint: App Store Connect changes these fields only while the version is editable. Find an editable version with `asc versions list --app APP_ID`, or create the next one with `asc versions create --app APP_ID --version NEXT_VERSION --platform PLATFORM`.",
+		},
+		{
+			args:     []string{"apps", "info", "edit", "--version-id", "version-1", "--locale", "en-US", "--whats-new", "First release"},
+			request:  asctest.PATCH("/v1/appStoreVersionLocalizations/loc-1"),
+			lookups:  appInfoEditLookups,
+			body:     `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Attribute 'whatsNew' cannot be edited at this time. Apple conflict detail."}]}`,
+			wantHint: "Hint: App Store Connect takes no What's New on an app's first version; leave out --whats-new there. On a later version, check that it is still editable with `asc versions list --app APP_ID`.",
+		},
+		{
 			args:     []string{"versions", "delete", "--version-id", "version-1", "--confirm"},
 			request:  asctest.DELETE("/v1/appStoreVersions/version-1"),
-			wantHint: "Hint: App Store Connect does not delete a version in its current state. A version that is PREPARE_FOR_SUBMISSION can be deleted. Check the state with `asc versions view --version-id VERSION_ID`.",
+			wantHint: "Hint: App Store Connect does not delete a version in its current state. Check the state with `asc versions view --version-id VERSION_ID`.",
 		},
 		{
 			args:      []string{"localizations", "update", "--id", "loc-1", "--description", "Description"},
