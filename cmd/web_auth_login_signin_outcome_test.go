@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -39,7 +40,7 @@ func TestRunWebAuthLoginSignInFailuresAreClassified(t *testing.T) {
 			name:          "rejected password",
 			responses:     map[string]string{"POST /appleauth/auth/signin/complete": `401 {"serviceErrors":[{"code":"-20101"}]}`},
 			wantExit:      ExitAuth,
-			wantStderr:    "incorrect Apple Account email or password; Apple rejected the password for this Apple Account: set ASC_WEB_PASSWORD to the correct password and re-run asc web auth login",
+			wantStderr:    "incorrect Apple Account email or password; Apple rejected the password for this Apple Account: set ASC_WEB_PASSWORD to the correct password and run the command again",
 			wantJSONHint:  "Set ASC_WEB_PASSWORD to the correct password",
 			wantOutcome:   telemetry.OutcomeAuthError,
 			wantStatus:    http.StatusUnauthorized,
@@ -50,7 +51,7 @@ func TestRunWebAuthLoginSignInFailuresAreClassified(t *testing.T) {
 			args:          []string{"web", "teams", "list", "--apple-id", "user@example.com"},
 			responses:     map[string]string{"POST /appleauth/auth/signin/complete": `401 {"serviceErrors":[{"code":"-20101"}]}`},
 			wantExit:      ExitAuth,
-			wantStderr:    "set ASC_WEB_PASSWORD to the correct password and re-run asc web auth login",
+			wantStderr:    "set ASC_WEB_PASSWORD to the correct password and run the command again",
 			wantJSONHint:  "Set ASC_WEB_PASSWORD to the correct password",
 			wantOutcome:   telemetry.OutcomeAuthError,
 			wantStatus:    http.StatusUnauthorized,
@@ -201,11 +202,18 @@ func TestRunWebAuthLoginSignInFailuresAreClassified(t *testing.T) {
 			if args == nil {
 				args = []string{"web", "auth", "login", "--apple-id", "user@example.com"}
 			}
-			_, jsonStderr := captureCommandOutput(t, func() {
-				Run(append([]string{"--error-format", "json"}, args...), "5.10.0")
-			})
-			if !strings.Contains(jsonStderr, test.wantJSONHint) {
-				t.Fatalf("JSON stderr = %q, want hint %q", jsonStderr, test.wantJSONHint)
+			if test.wantJSONHint != "" {
+				_, jsonStderr := captureCommandOutput(t, func() {
+					Run(append([]string{"--error-format", "json"}, args...), "5.10.0")
+				})
+				var envelope struct {
+					Error struct {
+						Hint string `json:"hint"`
+					} `json:"error"`
+				}
+				if err := json.Unmarshal([]byte(jsonStderr), &envelope); err != nil || !strings.Contains(envelope.Error.Hint, test.wantJSONHint) {
+					t.Fatalf("JSON stderr = %q, want error.hint %q", jsonStderr, test.wantJSONHint)
+				}
 			}
 
 			var code int
