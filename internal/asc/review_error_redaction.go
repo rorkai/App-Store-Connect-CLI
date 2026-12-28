@@ -27,6 +27,17 @@ func redactSubmittedSecret(ctx context.Context, value string) string {
 	return value
 }
 
+// submittedSecretRedactedError hides the secret in a failure without an API
+// error and keeps its cause for classification.
+type submittedSecretRedactedError struct {
+	message string
+	cause   error
+}
+
+func (e *submittedSecretRedactedError) Error() string { return e.message }
+
+func (e *submittedSecretRedactedError) Unwrap() error { return e.cause }
+
 // redactSubmittedSecret removes the secret submitted with ctx from the text
 // App Store Connect sent. Code, AllCodes, and the code of each entry are
 // protocol values used to classify the error, so a short password must not

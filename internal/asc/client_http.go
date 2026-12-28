@@ -542,6 +542,9 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 	elapsed := time.Since(start)
 
 	if err != nil {
+		if message := redactSubmittedSecret(ctx, err.Error()); message != err.Error() {
+			err = &submittedSecretRedactedError{message: message, cause: err}
+		}
 		if debugSettings.verboseHTTP {
 			debugLogger.Info(
 				"← HTTP Error",
