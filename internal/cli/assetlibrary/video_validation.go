@@ -44,6 +44,19 @@ func checkPosterFrameInVideo(timeCode string, properties libraryVideoProperties)
 	return nil
 }
 
+// CheckPosterFrame refuses a time code that the video at path does not have. It
+// needs ffprobe, and accepts every time code when it cannot read the video.
+func CheckPosterFrame(ctx context.Context, path, timeCode string) error {
+	if timeCode == "" {
+		return nil
+	}
+	properties, err := inspectLibraryVideo(ctx, path)
+	if err != nil {
+		return nil //nolint:nilerr // ffprobe is optional here
+	}
+	return checkPosterFrameInVideo(timeCode, properties)
+}
+
 type videoProbeBuffer struct {
 	bytes.Buffer
 	truncated bool

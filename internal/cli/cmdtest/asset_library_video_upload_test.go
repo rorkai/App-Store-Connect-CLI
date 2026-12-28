@@ -62,10 +62,23 @@ func runLibraryVideoUploadCase(t *testing.T, pending, objectSpec, requestDeadlin
 
 type libraryVideoUploadAttributes struct{ referenceName, timeCode, frameState, failPhase, wantRefusal string }
 
-func runLibraryVideoUploadCaseWith(t *testing.T, pending, objectSpec, requestDeadline bool, attributes libraryVideoUploadAttributes) {
+// writeFFprobeFixture puts an ffprobe on PATH that reports a five second H.264
+// video with 30 frames per second.
+func writeFFprobeFixture(t *testing.T, dir, size string) {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX ffprobe fixture")
 	}
+	probe := `#!/bin/sh
+printf '%s' '{"streams":[{"codec_type":"video","codec_name":"h264",` + size + `,"avg_frame_rate":"30/1"}],"format":{"duration":"5","format_name":"mov,mp4,m4a,3gp,3g2,mj2","tags":{"major_brand":"isom"}}}'
+`
+	if err := os.WriteFile(filepath.Join(dir, "ffprobe"), []byte(probe), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func runLibraryVideoUploadCaseWith(t *testing.T, pending, objectSpec, requestDeadline bool, attributes libraryVideoUploadAttributes) {
 	setupAuth(t)
 	dir := t.TempDir()
 	file := filepath.Join(dir, "video.mp4")
@@ -73,16 +86,11 @@ func runLibraryVideoUploadCaseWith(t *testing.T, pending, objectSpec, requestDea
 	if err := os.WriteFile(file, content, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	probe := `#!/bin/sh
-printf '%s' '{"streams":[{"codec_type":"video","codec_name":"h264","width":1920,"height":1280,"avg_frame_rate":"30/1"}],"format":{"duration":"5","format_name":"mov,mp4,m4a,3gp,3g2,mj2","tags":{"major_brand":"isom"}}}'
-`
+	size := `"width":1920,"height":1280`
 	if objectSpec {
-		probe = strings.ReplaceAll(probe, `"width":1920,"height":1280`, `"width":3840,"height":1646`)
+		size = `"width":3840,"height":1646`
 	}
-	if err := os.WriteFile(filepath.Join(dir, "ffprobe"), []byte(probe), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	writeFFprobeFixture(t, dir, size)
 	t.Setenv("ASC_UPLOAD_TIMEOUT", "3s")
 	if pending {
 		t.Setenv("ASC_UPLOAD_TIMEOUT", "100ms")

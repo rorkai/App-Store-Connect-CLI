@@ -9,6 +9,7 @@ import (
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assetlibrary"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assets"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
@@ -272,6 +273,13 @@ Examples:
 				return fmt.Errorf("app-events video-clips create: %w", err)
 			}
 			defer file.Close()
+			if err := assetlibrary.CheckPosterFrame(ctx, pathValue, timeCode); err != nil {
+				flagName := "--time-code"
+				if shared.FlagProvided(fs, "preview-frame-time-code") {
+					flagName = "--preview-frame-time-code"
+				}
+				return d.InvalidUsageErrorf("app-events video-clips create: %s %w", flagName, err)
+			}
 
 			client, err := d.Client()
 			if err != nil {
