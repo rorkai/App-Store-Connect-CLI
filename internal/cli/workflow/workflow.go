@@ -241,6 +241,9 @@ Examples:
 			if err != nil {
 				return d.UsageErr(fmt.Errorf("%w", err))
 			}
+			if shared.FlagProvided(fs, "resume") && strings.TrimSpace(*resume) == "" {
+				return d.UsageError("--resume requires a value")
+			}
 			if *dryRun && strings.TrimSpace(*resume) != "" {
 				return d.InvalidUsageError("--resume cannot be used with --dry-run")
 			}
