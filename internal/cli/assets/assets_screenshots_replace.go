@@ -389,6 +389,8 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		if len(plan.Remove) > 0 {
 			removalFailure.Error = cause.Error()
 			result.Failures = append(result.Failures, removalFailure)
+		} else if len(progress.Refused) > 0 {
+			result.Failures = append(result.Failures, progress.Refused...)
 		} else {
 			appendScreenshotUploadFailure(&result, progress, cause)
 		}
@@ -454,6 +456,9 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 			return finish(screenshotStateConflict(fmt.Errorf("screenshot %s appeared before replacement ordering", id)))
 		}
 	}
+	if err := progress.failUndelivered(inventory); err != nil {
+		return finish(err)
+	}
 	if !sameAssetIDOrder(current, desired) {
 		if err := SetOrderedAppScreenshots(uploadCtx, cfg.Client, set.ID, desired); err != nil {
 			return finish(err)
@@ -466,8 +471,9 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		if !sameAssetIDOrder(confirmed, desired) {
 			return finish(screenshotStateNotReady(errors.New("replacement screenshot order was not confirmed by App Store Connect")))
 		}
+		return finish(progress.failUndelivered(inventory))
 	}
-	return finish(progress.failUndelivered(inventory))
+	return finish(nil)
 }
 
 // failUndelivered moves uploaded screenshots that App Store Connect has since
@@ -476,7 +482,7 @@ func (progress *screenshotUploadProgress) failUndelivered(inventory []asc.Resour
 	failures := make(map[string]error)
 	for _, item := range inventory {
 		if delivery := item.Attributes.AssetDeliveryState; delivery != nil && strings.EqualFold(strings.TrimSpace(delivery.State), "FAILED") {
-			failures[item.ID] = screenshotDeliveryFailedError(item.ID, delivery.Errors)
+			failures[item.ID] = fmt.Errorf("%w; delete it with asc screenshots delete --id %s --confirm before replacing again", screenshotDeliveryFailedError(item.ID, delivery.Errors), item.ID)
 		}
 	}
 	var delivered []asc.AssetUploadResultItem
@@ -488,6 +494,7 @@ func (progress *screenshotUploadProgress) failUndelivered(inventory []asc.Resour
 			continue
 		}
 		errs = append(errs, err)
+		progress.Refused = append(progress.Refused, asc.AssetUploadFailureItem{FileName: item.FileName, FilePath: item.FilePath, Error: err.Error()})
 		progress.PendingFiles = append(progress.PendingFiles, item.FilePath)
 		progress.PendingAssets = append(progress.PendingAssets, screenshotPendingAsset{AssetID: item.AssetID, FileName: item.FileName, FilePath: item.FilePath, State: "FAILED"})
 	}
@@ -495,7 +502,6 @@ func (progress *screenshotUploadProgress) failUndelivered(inventory []asc.Resour
 		return nil
 	}
 	progress.Results = delivered
-	progress.FailedFile = progress.PendingFiles[0]
 	return errors.Join(errs...)
 }
 

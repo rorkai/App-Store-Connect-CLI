@@ -253,7 +253,7 @@ func TestAssetLibraryImageUpload(t *testing.T) {
 					t.Fatalf("processing failure did not stop with partial receipt: receipt=%+v err=%v reads=%d calls=%d stderr=%q", receipt, err, reads, calls, stderr)
 				}
 			}
-			if mode == "unclear-commit-failed" && (!receipt.Uploaded || receipt.State != "FAILED" || !strings.Contains(stringError(err), "FAILED: INVALID_ASSET_FILE_FORMAT")) {
+			if mode == "unclear-commit-failed" && (reads != 1 || !receipt.Uploaded || receipt.State != "FAILED" || !strings.Contains(stringError(err), "FAILED: INVALID_ASSET_FILE_FORMAT")) {
 				t.Fatalf("processing failure after an unclear commit lost its reason: receipt=%+v err=%v", receipt, err)
 			}
 			if mode == "invalid-reservation" && calls != 1 {

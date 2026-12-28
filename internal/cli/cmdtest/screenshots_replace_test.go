@@ -181,9 +181,9 @@ func TestRunScreenshotsReplaceRetainsVerifiedFiles(t *testing.T) {
 	}
 }
 
-// Catches success being reported for a screenshot that App Store Connect failed
-// while a later file of the same run was uploading.
-func TestRunScreenshotsReplaceReportsScreenshotFailedDuringRun(t *testing.T) {
+// Catches success being reported for screenshots that App Store Connect failed
+// after their upload, or only one of them being named.
+func TestRunScreenshotsReplaceReportsScreenshotsFailedDuringRun(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
 	dir := t.TempDir()
@@ -206,7 +206,7 @@ func TestRunScreenshotsReplaceReportsScreenshotFailedDuringRun(t *testing.T) {
 		case path == "/v1/appScreenshotSets/set-1/appScreenshots":
 			var items []string
 			for index := range created {
-				items = append(items, screenshot(index, []string{"FAILED", "UPLOAD_COMPLETE"}[index]))
+				items = append(items, screenshot(index, "FAILED"))
 			}
 			return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[`+strings.Join(items, ",")+`],"links":{}}`)
 		case path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots" && req.Method == http.MethodGet:
@@ -228,10 +228,10 @@ func TestRunScreenshotsReplaceReportsScreenshotFailedDuringRun(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &result); err != nil {
 		t.Fatalf("receipt: %v: %s stderr=%s", err, stdout, stderr)
 	}
-	if code != cmd.ExitError || len(result.Failures) != 1 || result.Failures[0].FileName != "01-home.png" || !strings.Contains(result.Failures[0].Error, "screenshot shot-1 delivery failed: IMAGE_BAD") {
+	if code != cmd.ExitError || result.Failed != 2 || len(result.Failures) != 2 || result.Failures[1].FileName != "02-profile.png" || !strings.Contains(result.Failures[0].Error, "screenshot shot-1 delivery failed: IMAGE_BAD") {
 		t.Fatalf("code=%d receipt=%s stderr=%s", code, stdout, stderr)
 	}
-	if len(result.Results) != 1 || result.Results[0].AssetID != "shot-2" || !strings.Contains(stderr, "asc screenshots delete") {
+	if result.Uploaded != 0 || !strings.Contains(stderr, "asc screenshots delete --id shot-2 --confirm") {
 		t.Fatalf("receipt=%s stderr=%s", stdout, stderr)
 	}
 }
