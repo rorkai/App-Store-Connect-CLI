@@ -95,7 +95,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"app-review-details":          {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
 		"app-store-review-details":    {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
 		"review-information":          {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
-		"content-rights":              {"asc apps update --id APP_ID --content-rights DOES_NOT_USE_THIRD_PARTY_CONTENT"},
+		"content-rights":              {"asc apps content-rights view --app APP_ID", "asc apps update --id APP_ID --content-rights DOES_NOT_USE_THIRD_PARTY_CONTENT"},
 		"iaps":                        {"asc iap list --app APP_ID"},
 		"products":                    {"asc iap list --app APP_ID", "asc subscriptions list --app APP_ID --paginate"},
 		"prices":                      {"asc pricing current --app APP_ID", "asc iap pricing summary --app APP_ID"},
@@ -227,7 +227,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"submit":              {"asc review submit --app APP_ID --version VERSION --build-id BUILD_ID --confirm", "asc publish appstore --app APP_ID --ipa PATH --version VERSION --submit --confirm"},
 		"attach":              {"asc versions attach-build --version-id VERSION_ID --build-id BUILD_ID"},
 		"link":                {"asc versions attach-build --version-id VERSION_ID --build-id BUILD_ID"},
-		"delete":              {"asc builds expire --build-id BUILD_ID --confirm", "asc builds expire-all --app APP_ID --older-than 90d --confirm"},
+		"delete":              {"asc builds expire --build-id BUILD_ID --confirm"},
 		"remove":              {"asc builds expire --build-id BUILD_ID --confirm", "asc builds remove-groups --build-id BUILD_ID --group GROUP_ID --confirm"},
 		"rm":                  {"asc builds expire --build-id BUILD_ID --confirm", "asc builds remove-groups --build-id BUILD_ID --group GROUP_ID --confirm"},
 		"testers":             {"asc builds individual-testers list --build-id BUILD_ID", "asc builds individual-testers add --build-id BUILD_ID --tester TESTER_ID"},
@@ -271,6 +271,12 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	},
 	"asc encryption": {
 		"list": {"asc encryption declarations list --app APP_ID"},
+	},
+	"asc finance": {
+		"sales": {"asc analytics sales --vendor VENDOR_NUMBER --type SALES --subtype SUMMARY --frequency DAILY"},
+	},
+	"asc game-center achievements v2": {
+		"create": {"asc game-center achievements create --app APP_ID --reference-name NAME --vendor-id VENDOR_ID --points POINTS --v2"},
 	},
 	"asc iap": {
 		"add": {"asc iap create --app APP_ID --product-id PRODUCT_ID --ref-name NAME --type TYPE"},
@@ -334,7 +340,8 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	},
 	"asc localizations": {
 		"add":         {"asc localizations create --version VERSION_ID --locale LOCALE"},
-		"delete":      {"asc localizations screenshot-sets delete --id SCREENSHOT_SET_ID --confirm", "asc localizations search-keywords delete --localization-id LOCALIZATION_ID --keywords KEYWORDS --confirm"},
+		"delete":      {"asc localizations list --version VERSION_ID", "asc build-localizations delete --id LOCALIZATION_ID --confirm"},
+		"remove":      {"asc localizations list --version VERSION_ID", "asc build-localizations delete --id LOCALIZATION_ID --confirm"},
 		"screenshots": {"asc localizations screenshot-sets list --localization-id LOCALIZATION_ID", "asc screenshots list --version-localization VERSION_LOCALIZATION_ID"},
 		"version":     {"asc localizations list --version VERSION_ID", "asc localizations update --version VERSION_ID --locale LOCALE --description DESCRIPTION"},
 	},
@@ -354,7 +361,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	"asc pricing": {
 		"view": {"asc pricing current --app APP_ID", "asc pricing availability view --app APP_ID"},
 		"list": {"asc pricing current --app APP_ID", "asc pricing schedule view --app APP_ID"},
-		"edit": {"asc pricing availability edit --app APP_ID --territory TERRITORY --available true", "asc pricing schedule edit --app APP_ID --price-point PRICE_POINT_ID --start-date YYYY-MM-DD --confirm"},
+		"edit": {"asc pricing schedule edit --app APP_ID --price-point PRICE_POINT_ID --start-date YYYY-MM-DD --confirm"},
 		"set": {
 			"asc pricing schedule create --app APP_ID --price-point PRICE_POINT_ID --base-territory TERRITORY",
 			"asc pricing schedule create --app APP_ID --free --base-territory TERRITORY",
@@ -500,12 +507,12 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"upload":     {"asc publish testflight --app APP_ID --ipa IPA_PATH --group GROUP_NAME", "asc builds upload --app APP_ID --ipa IPA_PATH"},
 		"publish":    {"asc publish testflight --app APP_ID --ipa IPA_PATH --group GROUP_NAME", "asc builds upload --app APP_ID --ipa IPA_PATH"},
 		"distribute": {"asc publish testflight --app APP_ID --ipa IPA_PATH --group GROUP_NAME", "asc builds upload --app APP_ID --ipa IPA_PATH"},
-		"submit":     {"asc publish testflight --app APP_ID --ipa IPA_PATH --group GROUP_NAME", "asc builds upload --app APP_ID --ipa IPA_PATH"},
+		"submit":     {"asc testflight review submit --build-id BUILD_ID --confirm"},
 		"invite": {
 			"asc testflight testers add --app APP_ID --email EMAIL --group GROUP_NAME",
 			"asc testflight groups add-testers --group GROUP_ID --email EMAIL",
 		},
-		"build-localizations": {"asc build-localizations list --build-id BUILD_ID", "asc builds test-notes list --build-id BUILD_ID"},
+		"build-localizations": {"asc builds test-notes list --build-id BUILD_ID"},
 	},
 	"asc testflight feedback": {
 		"crashes": {"asc testflight crashes list --app APP_ID"},
@@ -552,6 +559,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	"asc web": {
 		"account": {"asc web auth status", "asc web auth login --apple-id EMAIL"},
 	},
+	"asc web agreements": {
+		"list": {"asc web agreements status"},
+	},
 	"asc web apps": {
 		"list": {"asc apps list", "asc web removed-apps list --paginate"},
 	},
@@ -561,11 +571,23 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	"asc web bundle-ids": {
 		"create": {"asc bundle-ids create --identifier BUNDLE_ID --name NAME --platform IOS"},
 	},
+	"asc web bundle-ids capabilities": {
+		"add":    {"asc web bundle-ids capabilities enable --bundle-id BUNDLE_RESOURCE_ID --capability CAPABILITY_ID --confirm"},
+		"set":    {"asc web bundle-ids capabilities enable --bundle-id BUNDLE_RESOURCE_ID --capability CAPABILITY_ID --confirm"},
+		"delete": {"asc web bundle-ids capabilities disable --bundle-id BUNDLE_RESOURCE_ID --capability CAPABILITY_ID --confirm"},
+		"remove": {"asc web bundle-ids capabilities disable --bundle-id BUNDLE_RESOURCE_ID --capability CAPABILITY_ID --confirm"},
+	},
 	"asc web business": {
 		"status": {"asc web business agreements list --output json", "asc web business dsa status --output json"},
 	},
 	"asc web business agreements": {
 		"status": {"asc web business agreements list --output json", "asc web agreements status"},
+	},
+	"asc web business dsa": {
+		"view": {"asc web business dsa status --output json"},
+	},
+	"asc web privacy": {
+		"view": {"asc web privacy pull --app APP_ID"},
 	},
 	"asc web sandbox": {
 		"list": {"asc sandbox list"},

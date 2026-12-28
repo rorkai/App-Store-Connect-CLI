@@ -26,7 +26,7 @@ func TestUnknownFlagSuggestsTheIntendedFlag(t *testing.T) {
 			name: "review submissions-get --app",
 			args: []string{"review", "submissions-get", "--app", "PRIVATE_VALUE"},
 			want: "Error: unknown flag `--app` for `asc review submissions-get`\n" +
-				"Try:\n  --id\n" +
+				"Pass --id SUBMISSION_ID. Find review submissions with asc review submissions-list --app APP_ID.\n" +
 				"For help:\n  asc review submissions-get --help\n",
 		},
 		{
@@ -63,14 +63,14 @@ func TestUnknownFlagSuggestsTheIntendedFlag(t *testing.T) {
 			name: "single-dash spelling",
 			args: []string{"review", "submissions-get", "-app", "PRIVATE_VALUE"},
 			want: "Error: unknown flag `-app` for `asc review submissions-get`\n" +
-				"Try:\n  --id\n" +
+				"Pass --id SUBMISSION_ID. Find review submissions with asc review submissions-list --app APP_ID.\n" +
 				"For help:\n  asc review submissions-get --help\n",
 		},
 		{
 			name: "inline value is never echoed",
 			args: []string{"review", "submissions-get", "--app=PRIVATE_VALUE"},
 			want: "Error: unknown flag `--app` for `asc review submissions-get`\n" +
-				"Try:\n  --id\n" +
+				"Pass --id SUBMISSION_ID. Find review submissions with asc review submissions-list --app APP_ID.\n" +
 				"For help:\n  asc review submissions-get --help\n",
 		},
 		{

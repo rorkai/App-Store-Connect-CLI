@@ -163,7 +163,6 @@ func TestRun_UnknownChildOffersSynonymSuggestions(t *testing.T) {
 			wantStderr: "Error: unknown command `asc builds delete`\n" +
 				"Try:\n" +
 				"  asc builds expire --build-id BUILD_ID --confirm\n" +
-				"  asc builds expire-all --app APP_ID --older-than 90d --confirm\n" +
 				"For help:\n" +
 				"  asc builds --help\n",
 		},
@@ -542,7 +541,17 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 		{
 			args:  []string{"localizations", "delete"},
 			group: "asc localizations",
-			want:  []string{"asc localizations screenshot-sets delete --id SCREENSHOT_SET_ID --confirm", "asc localizations search-keywords delete --localization-id LOCALIZATION_ID --keywords KEYWORDS --confirm"},
+			want:  []string{"asc localizations list --version VERSION_ID", "asc build-localizations delete --id LOCALIZATION_ID --confirm"},
+		},
+		{
+			args:  []string{"testflight", "submit"},
+			group: "asc testflight",
+			want:  []string{"asc testflight review submit --build-id BUILD_ID --confirm"},
+		},
+		{
+			args:  []string{"pricing", "edit"},
+			group: "asc pricing",
+			want:  []string{"asc pricing schedule edit --app APP_ID --price-point PRICE_POINT_ID --start-date YYYY-MM-DD --confirm"},
 		},
 		{
 			args:  []string{"apps", "privacy"},
@@ -924,6 +933,8 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc bundle-ids profiles",
 		"asc certificates",
 		"asc encryption",
+		"asc finance",
+		"asc game-center achievements v2",
 		"asc iap",
 		"asc iap pricing",
 		"asc iap pricing availability",
@@ -959,11 +970,15 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc users invites",
 		"asc versions",
 		"asc web",
+		"asc web agreements",
 		"asc web apps",
 		"asc web apps availability",
 		"asc web business",
 		"asc web business agreements",
+		"asc web business dsa",
 		"asc web bundle-ids",
+		"asc web bundle-ids capabilities",
+		"asc web privacy",
 		"asc web push-keys",
 		"asc web sandbox",
 		"asc xcode-cloud",
