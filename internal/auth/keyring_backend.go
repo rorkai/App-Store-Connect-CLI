@@ -265,6 +265,9 @@ func credentialsFromRecordedKeyFile(name string) (*config.Config, bool) {
 	if entry.IssuerID == "" && !config.IsIndividualCredentialKeyType(entry.KeyType) {
 		return nil, false
 	}
+	if keychainHoldsAnotherKey(entry) {
+		return nil, false
+	}
 	privateKeyPEMBytes, err := ReadValidatedKeyFile(entry.PrivateKeyPath)
 	if err != nil {
 		return nil, false
@@ -281,6 +284,24 @@ func credentialsFromRecordedKeyFile(name string) (*config.Config, bool) {
 		KeyType:        normalizedStoredKeyType(entry.KeyType),
 		DefaultKeyName: name,
 	}, true
+}
+
+// keychainHoldsAnotherKey reports whether the keychain credential was replaced
+// since entry was recorded. A login with another ASC_CONFIG_PATH does that and
+// leaves entry as it was. It compares details the keychain shows without
+// approval; a credential that shows none counts as the same.
+func keychainHoldsAnotherKey(entry config.KeychainMetadata) bool {
+	kr, err := keyringOpener()
+	if err != nil {
+		return false
+	}
+	metadata, err := kr.GetMetadata(keyringKey(entry.Name))
+	if err != nil || metadata.Item == nil {
+		return false
+	}
+	current := parseCredentialMetadataDescription(metadata.Description)
+	return hasCredentialMetadata(current) &&
+		!credentialMetadataMatchesPayload(current, credentialPayload{KeyID: entry.KeyID, IssuerID: entry.IssuerID, KeyType: entry.KeyType})
 }
 
 func metadataRequiresSecretRead(err error) bool {

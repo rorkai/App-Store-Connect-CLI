@@ -716,6 +716,8 @@ type keychainLookup struct {
 	// stored counts the credentials in the keychain, whether or not one was
 	// selected.
 	stored int
+	// unreadable names the selected credential when reading it failed.
+	unreadable string
 }
 
 var (
@@ -732,22 +734,20 @@ var (
 // still holds the same key, it returns the credentials from that file; without
 // such a file it reads again and opens the dialog.
 func lookupKeychainCredentialForRun(profile string) (keychainLookup, *config.Config, error) {
+	approvalLookupMu.Lock()
+	defer approvalLookupMu.Unlock()
 	if !waitsForKeychainApproval() {
 		lookup, err := lookupKeychainCredential(profile)
 		return lookup, nil, err
 	}
-	approvalLookupMu.Lock()
-	defer approvalLookupMu.Unlock()
 	promptsOn := suppressKeychainPrompts()
 	lookup, err := lookupKeychainCredential(profile)
 	promptsOn()
 	if !isKeychainInteractionNotAllowedError(err) {
 		return lookup, nil, err
 	}
-	if selected, _, nameErr := selectedCredentialName(profile); nameErr == nil {
-		if cfg, ok := credentialsFromRecordedKeyFile(selected); ok {
-			return keychainLookup{}, cfg, nil
-		}
+	if cfg, ok := credentialsFromRecordedKeyFile(lookup.unreadable); ok {
+		return keychainLookup{}, cfg, nil
 	}
 	lookup, err = lookupKeychainCredential(profile)
 	return lookup, nil, err
@@ -791,7 +791,7 @@ func lookupKeychainCredential(profile string) (keychainLookup, error) {
 	}
 	cred, found, err := credentialFromKeyringKey(kr, keyringKey(selected), defaultKey, nil)
 	if err != nil {
-		return keychainLookup{}, keychainReadError{err}
+		return keychainLookup{unreadable: selected}, keychainReadError{err}
 	}
 	if !found {
 		// The item disappeared after Keys returned it. Do not let a stale
@@ -810,7 +810,8 @@ func lookupKeychainCredential(profile string) (keychainLookup, error) {
 func lookupKeychainCredentialFromListing(profile string) (keychainLookup, error) {
 	credentials, err := listFromKeychain()
 	if err != nil {
-		return keychainLookup{}, keychainReadError{err}
+		selected, _, _ := selectedCredentialName(profile)
+		return keychainLookup{unreadable: selected}, keychainReadError{err}
 	}
 	lookup := keychainLookup{stored: len(credentials)}
 	selected, defaultKey, err := selectedCredentialName(profile)

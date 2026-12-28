@@ -2138,21 +2138,33 @@ func (k approvalKeyring) Get(key string) (keyring.Item, error) {
 	return k.Keyring.Get(key)
 }
 
+func (k approvalKeyring) GetMetadata(key string) (keyring.Metadata, error) {
+	item, err := k.Keyring.Get(key)
+	item.Data = nil
+	return keyring.Metadata{Item: &item}, err
+}
+
 func TestRunWithoutTerminalOpensApprovalDialogOnlyWithoutKeyFile(t *testing.T) {
 	tests := []struct {
 		name        string
 		terminal    bool
+		noDefault   bool
+		oldKeychain bool
 		removeFile  bool
+		replaced    bool
 		wantDialogs int
 		wantSource  string
 	}{
 		{name: "key file still there", wantSource: "config"},
+		{name: "only profile without a default", noDefault: true, wantSource: "config"},
+		{name: "old keychain still has profiles", oldKeychain: true, wantSource: "config"},
+		{name: "profile replaced with another config", replaced: true, wantDialogs: 1, wantSource: "keychain"},
 		{name: "key file removed", removeFile: true, wantDialogs: 1, wantSource: "keychain"},
 		{name: "run with a terminal", terminal: true, wantDialogs: 1, wantSource: "keychain"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			kr, _ := withSeparateKeyrings(t)
+			kr, oldKr := withSeparateKeyrings(t)
 			keyPath := filepath.Join(t.TempDir(), "AuthKey_KEY.p8")
 			writeECDSAPEM(t, keyPath, 0o600, true)
 			keyPEM, err := os.ReadFile(keyPath)
@@ -2161,6 +2173,24 @@ func TestRunWithoutTerminalOpensApprovalDialogOnlyWithoutKeyFile(t *testing.T) {
 			}
 			if err := StoreCredentialsWithKeyType("agent", "KEY", "ISS", keyPath, config.CredentialKeyTypeTeam); err != nil {
 				t.Fatalf("StoreCredentialsWithKeyType() error: %v", err)
+			}
+			if test.oldKeychain {
+				storeCredentialInKeyring(t, oldKr, "old", "OLDKEY", "ISS", keyPath)
+			}
+			wantKeyID := "KEY"
+			if test.noDefault {
+				if err := saveDefaultName(""); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if test.replaced {
+				configPath := os.Getenv("ASC_CONFIG_PATH")
+				t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "other.json"))
+				wantKeyID = "NEWKEY"
+				if err := StoreCredentialsWithKeyType("agent", wantKeyID, "ISS", keyPath, config.CredentialKeyTypeTeam); err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("ASC_CONFIG_PATH", configPath)
 			}
 			if test.removeFile {
 				if err := os.Remove(keyPath); err != nil {
@@ -2180,8 +2210,8 @@ func TestRunWithoutTerminalOpensApprovalDialogOnlyWithoutKeyFile(t *testing.T) {
 			}
 
 			got, source, err := GetCredentialsWithSource("")
-			if err != nil || source != test.wantSource || got.KeyID != "KEY" || got.PrivateKeyPEM != string(keyPEM) {
-				t.Fatalf("GetCredentialsWithSource() = %+v, %q, %v; want the stored key from %s", got, source, err, test.wantSource)
+			if err != nil || source != test.wantSource || got.KeyID != wantKeyID || got.PrivateKeyPEM != string(keyPEM) {
+				t.Fatalf("GetCredentialsWithSource() = %+v, %q, %v; want %s from %s", got, source, err, wantKeyID, test.wantSource)
 			}
 			if dialogs != test.wantDialogs {
 				t.Fatalf("approval dialogs = %d, want %d", dialogs, test.wantDialogs)
