@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -468,10 +469,15 @@ func TestVideoPreviewsUploadReplaceKeepsPreviewsUntilNewOnesAreReady(t *testing.
 		wantMembers []string
 		wantErr     string
 		notInErr    string
+		files       int    // default 2
+		keeps       string // preview whose DELETE is refused
 	}{
 		{name: "all ready", members: []string{"old-1"}, states: []string{"COMPLETE", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"new-1", "new-2"}},
 		{name: "last one refused", members: []string{"old-1"}, states: []string{"COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1"}, wantErr: "SPEC_MISMATCH"},
-		{name: "refused in a full set", members: []string{"old-1", "old-2"}, states: []string{"COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-2"}, wantErr: "already deleted to make room: old-1"},
+		{name: "refused in a full set", members: []string{"old-1", "old-2"}, states: []string{"COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "new-1"}, wantErr: "existing previews already deleted: old-2; previews not replaced yet: old-1"},
+		{name: "first of three refused in a full set", files: 3, members: []string{"old-1", "old-2", "old-3"}, states: []string{"FAILED", "COMPLETE", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "old-2"}, wantErr: "already deleted: old-3; previews not replaced yet: old-1, old-2"},
+		{name: "last of three refused in a full set", files: 3, members: []string{"old-1", "old-2", "old-3"}, states: []string{"COMPLETE", "COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"new-1", "new-2"}, wantErr: "already deleted: old-3, old-2, old-1"},
+		{name: "last delete refused", files: 1, members: []string{"old-1", "old-2", "old-3"}, states: []string{"COMPLETE"}, flags: []string{"--replace", "--confirm"}, keeps: "old-2", wantMembers: []string{"old-2", "new-1"}, wantErr: "already deleted: old-3, old-1; previews not replaced yet: old-2;"},
 		{name: "first one still processing", members: []string{"old-1"}, states: []string{"PROCESSING", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, wantMembers: []string{"old-1", "new-1"}, wantErr: "not replaced yet: old-1; once the new ones are ready, delete each one that is not among your files with asc video-previews delete"},
 		{name: "video refused while setting its poster frame", members: []string{"old-1"}, states: []string{"COMPLETE", "FAILED"}, flags: []string{"--replace", "--confirm", "--time-code", "00:00:01:00"}, wantMembers: []string{"old-1", "new-1", "new-2"}, wantErr: "not replaced yet: old-1"},
 		{name: "order unreadable after replace", members: []string{"old-1"}, states: []string{"COMPLETE", "COMPLETE"}, flags: []string{"--replace", "--confirm"}, orderFails: true, wantMembers: []string{"old-1", "new-1", "new-2"}, wantErr: "rerun with --skip-existing and without --replace or --confirm"},
@@ -480,8 +486,9 @@ func TestVideoPreviewsUploadReplaceKeepsPreviewsUntilNewOnesAreReady(t *testing.
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ASC_UPLOAD_TIMEOUT", "5m")
 			dir := t.TempDir()
-			writePreviewFile(t, filepath.Join(dir, "01-first.mov"))
-			writePreviewFile(t, filepath.Join(dir, "02-second.mov"))
+			for i := range cmp.Or(tc.files, 2) {
+				writePreviewFile(t, filepath.Join(dir, fmt.Sprintf("0%d.mov", i+1)))
+			}
 			members, created := slices.Clone(tc.members), 0
 			preview := func(id string) string {
 				state, assetState := "COMPLETE", "COMPLETE"
@@ -521,6 +528,8 @@ func TestVideoPreviewsUploadReplaceKeepsPreviewsUntilNewOnesAreReady(t *testing.
 					created++
 					members = append(members, fmt.Sprintf("new-%d", created))
 					return jsonHTTPResponse(http.StatusCreated, `{"data":`+preview(members[len(members)-1])+`}`), nil
+				case req.Method == http.MethodDelete && id == tc.keeps:
+					return jsonHTTPResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR"}]}`), nil
 				case req.Method == http.MethodDelete && slices.Contains(members, id):
 					members = slices.DeleteFunc(members, func(member string) bool { return member == id })
 					return jsonHTTPResponse(http.StatusNoContent, ""), nil

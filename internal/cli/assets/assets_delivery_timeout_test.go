@@ -186,6 +186,9 @@ func TestVideoPreviewsUploadKeepsPreviewsStillProcessingAtTheDeadline(t *testing
 	if !ok || !strings.Contains(hinted.Hint, `asc video-previews list --version-localization LOC_ID`) || !strings.Contains(hinted.Hint, "--skip-existing") {
 		t.Fatalf("hint = %+v, want the status command and --skip-existing", hinted)
 	}
+	if command := "asc video-previews delete --id old --confirm"; !strings.Contains(hinted.Hint, command) {
+		t.Fatalf("hint = %q, want %q: the rerun leaves the old preview in the set", hinted.Hint, command)
+	}
 	for _, id := range []string{"new-3", "new-4"} {
 		if command := "asc video-previews set-poster-frame --id " + id + " --time-code 00:00:07:00"; !strings.Contains(hinted.Hint, command) {
 			t.Fatalf("hint = %q, want %q: the --skip-existing rerun sets no frame on this preview", hinted.Hint, command)
@@ -195,7 +198,7 @@ func TestVideoPreviewsUploadKeepsPreviewsStillProcessingAtTheDeadline(t *testing
 		t.Fatalf("set = %+v, receipt = %+v; want the old preview and both new ones kept", previews, result)
 	}
 
-	previews = previews[1:] // the old preview, deleted as the error says
+	previews = previews[1:] // the old preview, deleted as the hint says
 	if result, err = upload("--skip-existing"); err != nil || created != 4 || len(result.Results) != 2 || !result.Results[0].Skipped || !result.Results[1].Skipped {
 		t.Fatalf("rerun: error %v, %d reservations, receipt %+v; want both files skipped", err, created, result)
 	}
