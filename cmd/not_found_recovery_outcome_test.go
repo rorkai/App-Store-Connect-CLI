@@ -89,6 +89,22 @@ func TestRunNotFoundNamesFlagAndDiscoveryCommand(t *testing.T) {
 			wantParameter: "--schedule",
 		},
 		{
+			name:          "manual prices of a schedule that was never created",
+			args:          []string{"pricing", "schedule", "manual-prices", "--schedule", "100000001"},
+			path:          "/v1/appPriceSchedules/100000001/manualPrices",
+			missingType:   "null",
+			wantHint:      "Hint: This app has no price schedule yet. Create one with asc pricing schedule create --app APP_ID --base-territory USA and either --free or --price PRICE.\n",
+			wantParameter: "--schedule",
+		},
+		{
+			name:          "pre-orders of an app without availability",
+			args:          []string{"pre-orders", "view", "--app", "100000001"},
+			path:          "/v1/apps/100000001/appAvailabilityV2",
+			missingType:   "appAvailabilities",
+			wantHint:      "Hint: App 100000001 has no availability yet. Create it with asc pricing availability create --app 100000001 --territory USA --available true --available-in-new-territories true.\n",
+			wantParameter: "--app",
+		},
+		{
 			name:          "builds add-groups",
 			args:          []string{"builds", "add-groups", "--build-id", "42", "--group", "group-1"},
 			path:          "/v1/builds/42/app",

@@ -501,6 +501,9 @@ Examples:
 				if strings.TrimSpace(*next) != "" {
 					return err
 				}
+				if isAppPriceScheduleNeverCreated(err) {
+					return shared.WithNotFoundRecovery(err, "--schedule", appPriceScheduleMissingHint)
+				}
 				return shared.WithNotFoundRecovery(err, "--schedule", "Check the price schedule with asc pricing schedule view --app APP_ID --output json and pass its data.id to --schedule.")
 			}
 
@@ -675,27 +678,15 @@ func resolveTerritoryAvailabilitiesAvailability(ctx context.Context, d *shared.D
 	resp, err := client.GetAppAvailabilityV2(requestCtx, appID)
 	if err != nil {
 		if shared.IsAppAvailabilityMissing(err) {
-			hint := shared.JSONHint("Verify the app ID with asc apps list --output json.")
-			if asc.IsMissingResourceOfType(err, "appAvailabilities") {
-				hint = "App APP_ID has no availability yet. Create it with asc pricing availability create --app APP_ID --territory USA --available true --available-in-new-territories true."
-			}
-			return territoryAvailabilitiesAppNotFound(appID, err, hint)
+			err = shared.AppAvailabilityNotFoundError(appID, err)
 		}
 		return fmt.Errorf("pricing availability territory-availabilities: %w", err)
 	}
 	resolvedID := strings.TrimSpace(resp.Data.ID)
 	if resolvedID == "" {
-		return territoryAvailabilitiesAppNotFound(appID, nil, "Verify the app ID with asc apps list --output json, or check and create app availability with asc pricing availability view --app APP_ID and asc pricing availability create --app APP_ID --territory USA --available true --available-in-new-territories true.")
+		return fmt.Errorf("pricing availability territory-availabilities: %w", shared.AppAvailabilityNotFoundError(appID, nil))
 	}
 	return fs.Set("availability", resolvedID)
-}
-
-func territoryAvailabilitiesAppNotFound(appID string, cause error, hint shared.JSONHint) error {
-	err := fmt.Errorf("pricing availability territory-availabilities: app availability not found for app %q: %w", appID, asc.ErrNotFound)
-	if cause != nil {
-		err = shared.NewErrorWithCause(err, cause)
-	}
-	return shared.WithDiagnostic(shared.WithRecoveryTemplate(err, hint, "APP_ID", asc.SanitizeTerminalText(appID)), shared.DiagnosticResourceNotFound, "--app")
 }
 
 func isPricingAvailabilityTerritoryAvailabilitiesUsageError(err error) bool {
@@ -716,9 +707,9 @@ func newPricingAvailabilityCreateCommand(d *shared.Deps) *ffcli.Command {
 	allTerritories := fs.Bool("all-territories", false, "Apply --available to every territory in Apple's current territory catalog (mutually exclusive with --territory)")
 	var available shared.OptionalBool
 	fs.Var(&available, "available", "Set availability for specified territories: true or false (required)")
-	releaseDate := fs.String("release-date", "", "Release date for the selected territories (YYYY-MM-DD); requires --available true")
+	releaseDate := fs.String("release-date", "", "Pre-order release date for the selected territories (YYYY-MM-DD); requires --available true and --pre-order-enabled true")
 	var preOrderEnabled shared.OptionalBool
-	fs.Var(&preOrderEnabled, "pre-order-enabled", "Set pre-order enabled for the selected territories: true or false; requires --available true")
+	fs.Var(&preOrderEnabled, "pre-order-enabled", "Set pre-order enabled for the selected territories: true or false; requires --available true, and true requires --release-date")
 	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip, shared.IfExistsUpdate)
 	output := d.BindOutputFlags(fs)
 
@@ -737,7 +728,7 @@ the record.
 
 --release-date and --pre-order-enabled set those attributes on the selected
 territories in the same request, so pre-order setup needs no per-territory
-follow-up. Both require --available true and neither works with --if-exists
+follow-up. A pre-order needs both. They require --available true and do not work with --if-exists
 update; use "asc pre-orders enable" or "asc pre-orders update" on an existing
 record.
 
@@ -818,6 +809,11 @@ bootstrap, keeps failing.`,
 				if ifExistsMode == shared.IfExistsUpdate {
 					return d.InvalidUsageError("--release-date and --pre-order-enabled cannot be used with --if-exists update; use \"asc pre-orders enable\" or \"asc pre-orders update\" on the existing record")
 				}
+			}
+			if preOrder := preOrderEnabled.IsSet() && preOrderEnabled.Value(); preOrder && !releaseDateProvided {
+				return d.RequiredFlagError("--release-date", "--release-date is required with --pre-order-enabled true")
+			} else if releaseDateProvided && !preOrderEnabled.IsSet() {
+				return d.RequiredFlagError("--pre-order-enabled", "--release-date requires --pre-order-enabled true, because Apple sets a release date only for a pre-order")
 			}
 			if releaseDateProvided {
 				selection.ReleaseDate, err = shared.NormalizeDate(*releaseDate, "--release-date")
