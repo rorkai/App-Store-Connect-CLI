@@ -148,7 +148,12 @@ Examples:
 
 func validateSandboxDeletePreflight(snapshot *webcore.SandboxAccountListResponse, requestedIDs []string) error {
 	if err := validateSandboxAccountListSnapshot(snapshot); err != nil {
-		return fmt.Errorf("web sandbox delete failed: %w", err)
+		err = fmt.Errorf("web sandbox delete failed: %w", err)
+		if snapshot != nil && snapshot.TotalAccounts > len(snapshot.Accounts) {
+			const hint = "Apple's web list returns at most 50 sandbox testers, so asc cannot check this team's full list and deleted nothing. Delete the tester in App Store Connect under Users and Access > Sandbox."
+			return shared.WithDiagnostic(shared.WithRecoveryHints(err, hint, hint), shared.DiagnosticStateNotReady, "")
+		}
+		return err
 	}
 
 	requested := make(map[string]struct{}, len(requestedIDs))
@@ -167,7 +172,8 @@ func validateSandboxDeletePreflight(snapshot *webcore.SandboxAccountListResponse
 		accounts := matches[id]
 		switch len(accounts) {
 		case 0:
-			return fmt.Errorf("web sandbox delete failed: sandbox account %q was not found in Apple's private account list", id)
+			err := fmt.Errorf("web sandbox delete failed: sandbox account %q was not found in Apple's private account list", id)
+			return shared.WithDiagnostic(err, shared.DiagnosticResourceNotFound, "--id")
 		case 1:
 			account := accounts[0]
 			if account.IsInFamily == nil {
