@@ -3,7 +3,6 @@ package shared
 import (
 	"flag"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -16,13 +15,14 @@ import (
 // A leading `--` makes the whole list positional. The root hands it over as
 // FlagTerminatorSentinel because flag parsing consumes it; without the root, a
 // first argument that still starts with a dash was escaped the same way. A
-// later `--` ends flag parsing.
+// later `--` ends flag parsing. A flag of fs after `--` and a positional argument
+// is reported as a FlagAfterTerminatorError.
 func ParseInterspersedFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 	if fs == nil || len(args) == 0 {
 		return args, nil
 	}
 	if args[0] == FlagTerminatorSentinel {
-		return args[1:], nil
+		return positionalAfterTerminator(fs, nil, args[1:])
 	}
 	if strings.HasPrefix(args[0], "-") {
 		return args, nil
@@ -34,8 +34,7 @@ func ParseInterspersedFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
-			positional = append(positional, args[i+1:]...)
-			break
+			return positionalAfterTerminator(fs, positional, args[i+1:])
 		}
 
 		name, value, hasValue, isFlag := SplitInterspersedFlagArg(arg)
@@ -71,22 +70,26 @@ func ParseInterspersedFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 	return positional, nil
 }
 
-// FlagsAfterTerminatorError reports a flag of fs given after `--`, where it is
-// an argument and does nothing. args are the arguments ParseInterspersedFlags
-// read.
-func FlagsAfterTerminatorError(fs *flag.FlagSet, args []string) error {
-	terminator := slices.IndexFunc(args, func(arg string) bool {
-		return arg == FlagTerminatorSentinel || arg == "--"
-	})
-	if terminator < 0 {
-		return nil
-	}
-	for _, arg := range args[terminator+1:] {
-		if name, _, _, isFlag := SplitInterspersedFlagArg(arg); isFlag && fs.Lookup(name) != nil {
-			return NewFlagSyntaxError(fmt.Errorf("`--%s` comes after `--`, so it is read as an argument; put flags before `--`", name))
+// FlagAfterTerminatorError is the ParseInterspersedFlags error for a flag that
+// follows `--` and a positional argument, where it does nothing. The positional
+// arguments are returned with it, for a command that can use such a literal.
+type FlagAfterTerminatorError struct{ name string }
+
+func (e FlagAfterTerminatorError) Error() string {
+	return fmt.Sprintf("`--%s` comes after `--`, so it is read as an argument; put flags before `--`", e.name)
+}
+
+// positionalAfterTerminator appends the arguments after `--` to positional. A
+// flag of fs before any positional argument is an escaped literal.
+func positionalAfterTerminator(fs *flag.FlagSet, positional, args []string) ([]string, error) {
+	var misplaced error
+	for _, arg := range args {
+		if name, _, _, isFlag := SplitInterspersedFlagArg(arg); isFlag && misplaced == nil && len(positional) > 0 && fs.Lookup(name) != nil {
+			misplaced = NewFlagSyntaxError(FlagAfterTerminatorError{name: name})
 		}
+		positional = append(positional, arg)
 	}
-	return nil
+	return positional, misplaced
 }
 
 func SplitInterspersedFlagArg(arg string) (name, value string, hasValue, isFlag bool) {
